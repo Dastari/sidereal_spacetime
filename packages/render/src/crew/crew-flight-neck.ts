@@ -4,6 +4,7 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { stepUntil } from "../steps";
 import { packOf } from "./crew-sling";
 
 /**
@@ -26,6 +27,8 @@ const FULL = [0.53, 0.7];
 /** Steps in which the tilt is searched, and how far gear may touch, voxels. */
 const STEPS = 24,
   TOUCH = 0.6;
+/** Of a picture, for that search. */
+const SEARCH_MS = 2;
 
 type Triangles = Float32Array;
 type Shapes = { head: Triangles; pack: Triangles };
@@ -178,11 +181,39 @@ export function createFlightNeck(
         node.shown,
       );
   };
-  let most: number | undefined;
+  let most: number | undefined,
+    /** Radians that are known to be free while the search goes on. */
+    free = 0,
+    search: Generator<void, void> | undefined;
+  /** Finds how far back the head can go, a small part in each picture. */
+  function* measure(): Generator<void, void> {
+    free = 0;
+    const shapes = headAndPack(meshes());
+    yield;
+    if (shapes.pack.length && shapes.head.length) {
+      const depth = headInPack(shapes);
+      yield;
+      show(0, "full");
+      // Some gear already touches in the rest pose.
+      const allowed = Math.max(0, depth(pose())) + TOUCH;
+      for (let i = 1; i <= STEPS; i++) {
+        yield;
+        show(i / STEPS, "full");
+        const at = pose();
+        if (depth(at) > allowed) {
+          most = free;
+          return;
+        }
+        free = tilt(at);
+      }
+    }
+    most = Infinity;
+  }
   return {
     /** Something else is worn: measure again before the next flight. */
     forget() {
-      most = undefined;
+      most = search = undefined;
+      free = 0;
     },
     restore() {
       for (const node of nodes) {
@@ -197,26 +228,12 @@ export function createFlightNeck(
       if (wanted <= 0 || (most !== undefined && wanted <= most)) return;
       for (const node of nodes) node.sampled = node.joint.rotationQuaternion!;
       if (most === undefined) {
-        const shapes = headAndPack(meshes());
-        most = Infinity;
-        if (shapes.pack.length && shapes.head.length) {
-          const depth = headInPack(shapes);
-          show(0, "full");
-          // Some gear already touches in the rest pose.
-          const allowed = Math.max(0, depth(pose())) + TOUCH;
-          let reached = 0;
-          for (let i = 1; i <= STEPS; i++) {
-            show(i / STEPS, "full");
-            const at = pose();
-            if (depth(at) > allowed) {
-              most = reached;
-              break;
-            }
-            reached = tilt(at);
-          }
-        }
+        search ??= measure();
+        if (stepUntil(search, performance.now() + SEARCH_MS))
+          search = undefined;
       }
-      show(Math.min(1, most / wanted), "sampled");
+      // As far as is known to be free by now: the head goes back while it is measured.
+      show(Math.min(1, (most ?? free) / wanted), "sampled");
     },
   };
 }

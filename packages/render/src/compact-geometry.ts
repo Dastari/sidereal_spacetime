@@ -237,3 +237,85 @@ export function uploadGeometry(mesh: Mesh) {
   const indices = geometry.getIndices();
   if (indices?.length) geometry.setIndices(indices);
 }
+
+/** One kind of numbers of a mesh, as its buffer holds them. */
+export interface PointChannel {
+  kind: string;
+  data: Float32Array | Int16Array | Uint16Array | Uint8Array;
+  /** Numbers from one point to the next. */
+  stride: number;
+  /** Two channels with the same one can be laid behind each other. */
+  format: string;
+}
+/** Undefined for a buffer that holds more than the points of its mesh. */
+export function pointChannel(
+  buffer: VertexBuffer | null,
+  vertices: number,
+): PointChannel | undefined {
+  const data = buffer?.getData();
+  if (
+    !buffer ||
+    !(
+      data instanceof Float32Array ||
+      data instanceof Int16Array ||
+      data instanceof Uint16Array ||
+      data instanceof Uint8Array
+    )
+  )
+    return undefined;
+  const stride = buffer.byteStride / data.BYTES_PER_ELEMENT;
+  if (
+    buffer.byteOffset ||
+    buffer.getIsInstanced() ||
+    data.length !== stride * vertices
+  )
+    return undefined;
+  const kind = buffer.getKind();
+  return {
+    kind,
+    data,
+    stride,
+    format: [
+      buffer.getSize(),
+      buffer.type,
+      Number(buffer.normalized),
+      stride,
+    ].join(),
+  };
+}
+/** A still mesh of numbers that are in their buffers' form already. It has no corners yet. */
+export function meshOfChannels(
+  name: string,
+  scene: Scene,
+  channels: readonly PointChannel[],
+  vertices: number,
+) {
+  const mesh = new Mesh(name, scene),
+    geometry = new Geometry(Geometry.RandomId(), scene);
+  for (const { kind, data, stride, format } of channels) {
+    const [size, type, normalized] = format.split(",").map(Number) as [
+      number,
+      number,
+      number,
+    ];
+    geometry.setVerticesBuffer(
+      new VertexBuffer(
+        scene.getEngine(),
+        data,
+        kind,
+        false,
+        true,
+        stride * data.BYTES_PER_ELEMENT,
+        false,
+        0,
+        size,
+        type,
+        !!normalized,
+        true,
+      ),
+      vertices,
+    );
+  }
+  geometry.applyToMesh(mesh);
+  return mesh;
+}

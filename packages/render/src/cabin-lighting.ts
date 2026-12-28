@@ -358,11 +358,11 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       rimPeople();
       dirty = true;
     },
-    /** Start the EVA variant of a dressed crew mesh under the loading cover.
-     * No draw or await may see the temporary light list. */
+    /** Start the EVA variant of a dressed crew mesh: under the loading cover, and when other clothes are put
+     * on. No draw or await may see the temporary light list. False when it is not in cabin light yet. */
     prepareOutside(mesh: AbstractMesh) {
-      if (!covered.has(mesh) || mesh.isDisposed() || !mesh.getTotalVertices())
-        return;
+      if (mesh.isDisposed() || !mesh.getTotalVertices()) return true;
+      if (!covered.has(mesh)) return false;
       const mask = mesh.layerMask;
       const material = mesh.material;
       const coat =
@@ -382,6 +382,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
         mesh.layerMask = mask;
         mesh._resyncLightSources();
       }
+      return true;
     },
     refresh() {
       // F3 just reapplied the preferred finish, including an explicit OFF.

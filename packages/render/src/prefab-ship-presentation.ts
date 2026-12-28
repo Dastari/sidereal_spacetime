@@ -34,8 +34,9 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { fetchAhead } from "./asset-downloads";
 import { shipModelUrls } from "./prefab-ship/ship-models";
 import { buildShadersAhead } from "./mesh-readiness";
+import { shaderBudget } from "./shader-budget";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { readShipPrefab } from "@sidereal/content/ship-prefab";
+import { sharedShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { createGlowOccluders } from "./glow-occluders";
 import { createShipGlowOccluders } from "./ship-glow-occluders";
@@ -252,7 +253,7 @@ export async function loadPrefabShipPresentation(
 ): Promise<PrefabShipViewHandle | undefined> {
   const binding = readBinding(documentJson);
   if (!binding || typeof binding.catalog !== "string") return undefined;
-  let doc = readShipPrefab(binding.document);
+  let doc = sharedShipPrefab(binding.document, binding.catalog);
   const catalog = prefabComponentCatalogFor(binding.catalog);
   fetchAhead(shipModelUrls(doc), "auto");
   const [
@@ -673,13 +674,20 @@ export async function loadPrefabShipPresentation(
       setWounds(text) {
         const whole = woundText === "";
         woundText = text;
-        // From outside all that a hit needs is made ready while the ship is whole.
-        if (!wounds && !text && (interior || text === undefined)) return false;
+        // All that a hit needs is made ready while the ship is whole, best in a calm moment aboard.
+        if (
+          !wounds &&
+          !text &&
+          (text === undefined ||
+            (interior && shaderBudget(scene).due("background")))
+        )
+          return false;
         if (!wounds) {
           wounds = createShipWoundLayer(scene, view.root, doc, catalog, {
             view: interior ? "deck" : "flight",
             hide: createHiddenPieces(view.root),
             outside: systems.outside,
+            closed: (draw) => handle.withHullClosed(draw),
           });
           // The first damage of a whole ship is news.
           if (whole) wounds.set("");
@@ -697,7 +705,7 @@ export async function loadPrefabShipPresentation(
       },
       async prepareRooms(nextJson, nextFurnishings, pause, cabin) {
         const next = readBinding(nextJson),
-          known = next && readShipPrefab(next.document);
+          known = next && sharedShipPrefab(next.document, String(next.catalog));
         if (
           !structureDoors ||
           !view.prepareRooms ||
