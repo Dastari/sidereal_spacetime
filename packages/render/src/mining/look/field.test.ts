@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { rockMaterial } from "./material";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
@@ -13,6 +15,19 @@ import {
 import { createAppearFades } from "../../appear-fade";
 import { createRockField } from "./field";
 import { madeFor, stepFor } from "./models";
+
+test("rock detail stops at zero weight while coarse crystals still use both grain layers", () => {
+  const scene = new Scene(new NullEngine()),
+    plugin = rockMaterial(scene).pluginManager!.getPlugin("RockGrain")!;
+  for (const language of [ShaderLanguage.GLSL, ShaderLanguage.WGSL]) {
+    const code = plugin.getCustomCode("fragment", language)!.CUSTOM_FRAGMENT_BEFORE_LIGHTS!.replace(/\s+/g, "");
+    expect(code).toContain("if(rockNear>0.0||rockBig>0.0){rockE=rockGrain(");
+    expect(code).toContain("if(rockFine>0.0){rockB=rockGrain(");
+    expect(code).toContain("if(rockFine>0.0){rockF=rockShard(");
+    expect(code).toContain("if(rockOre>0.01&&rockSharp>0.0){rockC=rockShard(");
+  }
+  scene.dispose();
+});
 
 test("rocks of a field share their pictures, and each has its own place and size", () => {
   const engine = new NullEngine(),
