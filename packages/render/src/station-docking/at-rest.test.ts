@@ -131,7 +131,8 @@ it.each(STATION_PLANS.map((plan) => [`${plan.id}@${plan.revision}`, plan]))(
     await run(8);
     const after = drawn(scene);
     // Lights, floating lamps, glass, the crane's lamp and one for each of docks, crane and guns.
-    expect(draws(after)).toBeLessThanOrEqual(Math.min(7, draws(before) - 3));
+    // One more for the gates when they open for the ship and the docks do not (#2558).
+    expect(draws(after)).toBeLessThanOrEqual(Math.min(8, draws(before) - 2));
     expectSame(spots(after), was);
 
     // A ship docks: the arms and the walkway go out and are drawn wherever they are.
