@@ -1339,10 +1339,10 @@ export class CanvasUI {
   /** Something in this part changed. It alone is painted again, or everything where that is not
    * possible: it is not in the picture, or something else stands at its place. `every` is the
    * least time between two pictures of it, in ms: nobody reads a number faster than ten times a
-   * second. */
-  repaint(id: string, every = 33) {
+   * second. `area` is where it changed, for a part that stands in a clip. */
+  repaint(id: string, every = 33, area?: Rect) {
     const widget = this.widgets?.get(id);
-    if (!widget) return this.invalidate();
+    if (!widget) return area ? this.invalidatePart(area) : this.invalidate();
     widget.due = Math.min(widget.due ?? Infinity, widget.paintedAt + every);
   }
   /** Paints the parts that are due. False when the whole picture must be painted. */
@@ -1351,6 +1351,13 @@ export class CanvasUI {
       if (widget.due === undefined || now < widget.due) continue;
       if (!this.paintPiece(widget, now)) return false;
     }
+    return true;
+  }
+  /** What stands beside things of the world goes with them in the same picture. */
+  private follow(now: number) {
+    const all = this.followPieces.map((id) => this.widgets.get(id));
+    if (!all.length || !all.every(Boolean)) return false;
+    for (const widget of all) widget!.due = now;
     return true;
   }
   private paintPiece(widget: Widget, now: number) {
@@ -1410,7 +1417,7 @@ export class CanvasUI {
     if (!again || this.overlayQueue.length || this.dirty) return false;
     widget.paintedAt = now;
     this.pieceCount++;
-    const layer = this.surface?.layer;
+    const layer: SurfaceLayer["layer"] | undefined = this.surface?.layer;
     if (layer?.bands && again.ink)
       layer.bands = widenBands(layer.bands, again.ink);
     for (const area of again.changed) this.send(this.texture, area);
@@ -1484,6 +1491,8 @@ export class CanvasUI {
   /** Read after `frameRevision`: what is drawn beside things of the world, such
    * as a tooltip on an object. It is painted again in the same frame. */
   followRevision?: () => string;
+  /** The parts that show it, when they are pieces: only they are painted again. */
+  followPieces: readonly string[] = [];
   private lastFollowRevision = "";
   /** Only with a surface: a plain canvas is not sent anywhere. */
   private ink?: ReturnType<typeof measureInk>;
@@ -2733,21 +2742,20 @@ export class CanvasUI {
     // frame so it tracks the pointer 1:1; everything else keeps the 30 Hz HUD cadence.
     const fluid = this.fluid || !!this.active?.moved;
     // A part that could not be painted alone may have left its place empty: everything, at once.
+    if (this.part && this.widgets?.size)
+      for (const { due } of this.widgets.values())
+        if (due !== undefined) this.dirty = true;
     const now = performance.now(),
-      broken =
-        !this.dirty &&
-        !this.part &&
-        !followed &&
-        !fluid &&
-        !!this.widgets?.size &&
-        !this.paintPieces(now);
-    if (broken) this.dirty = true;
+      pieces = !this.dirty && !this.part && !fluid && this.widgets?.size,
+      moved = followed && pieces ? this.follow(now) : !followed,
+      broken = !moved || (!!pieces && !this.paintPieces(now));
+    if (!broken) this.lastFollowRevision = follow;
+    else this.dirty = true;
     if (
-      (!this.dirty && !this.part && !followed) ||
+      (!this.dirty && !this.part) ||
       (!resized &&
         !fluid &&
         !projectionChanged &&
-        !followed &&
         !broken &&
         now - this.lastPaint < 33)
     )
@@ -2755,8 +2763,7 @@ export class CanvasUI {
     this.lastPaint = performance.now();
     this.lastFrameRevision = frameRevision;
     this.lastFollowRevision = follow;
-    const part =
-      this.dirty || fluid || followed ? undefined : this.partPixels(pixelRatio);
+    const part = this.dirty || fluid ? undefined : this.partPixels(pixelRatio);
     this.part = undefined;
     this.dirty = false;
     this.width = w / this.scale;
