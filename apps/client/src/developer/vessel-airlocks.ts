@@ -49,6 +49,7 @@ export function chooseAirlock(
       )
       .join(" / ");
   const available = (id: string, lock?: string) =>
+    !buttons.some((b) => b.doors.includes(id)) &&
     !locks.some(
       (l) => l.id !== lock && (l.outer === id || l.inner.includes(id)),
     );
@@ -207,6 +208,20 @@ export function chooseAirlock(
         };
       }),
       ...inputs,
+      {
+        ...option("remove", "Remove controller", () =>
+          choose("Remove this airlock’s controls?", [
+            option("back", "Keep controller", () => edit(lock, n)),
+            option(
+              "confirm",
+              "Release doors and buttons",
+              () => commit({ do: "remove-airlock", id: lock.id }),
+              "The doors will no longer interlock",
+            ),
+          ]),
+        ),
+        group: "Disconnect all wires",
+      },
     ]);
   }
   function menu() {

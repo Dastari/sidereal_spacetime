@@ -36,6 +36,7 @@ export type LockCircuit = {
   cycleS: number;
 };
 export type VesselFittingCommand =
+  | { do: "remove-airlock"; id: string }
   | ({ do: "airlock-doors" } & LockCircuit)
   | { do: "airlock-button"; id: string; controller: string; signal: LockSignal }
   | { do: "add-button"; at: Point; normal: LogicFacing; doors: string[] }
@@ -367,7 +368,44 @@ export function editFittings(
       document: { ...withButtons(command.logic), skylights: command.skylights },
       ...{ undo, words: "Buttons and skylights as before" },
     };
+  if (command.do === "remove-airlock") {
+    if (!airlockCircuits(doc).some((l) => l.id === command.id))
+      return { refusal: "That controller is gone" };
+    const links = logic.links.filter(
+      (l) => l.from.device !== command.id && l.to.device !== command.id,
+    );
+    const released = new Set(
+      logic.links
+        .filter((l) => l.from.device === command.id && l.to.port === "command")
+        .map((l) => l.to.device),
+    );
+    for (const l of links) {
+      released.delete(l.from.device);
+      released.delete(l.to.device);
+    }
+    const devices = logic.devices.filter(
+      (d) => d.id !== command.id && !released.has(d.id),
+    );
+    return done(
+      withButtons({ devices, links }),
+      "Removed an airlock controller",
+    );
+  }
   if (command.do === "airlock-doors") {
+    const old = airlockCircuits(doc).find((l) => l.id === command.id);
+    if (
+      old &&
+      old.outer === command.outer &&
+      old.inner.length === command.inner.length &&
+      old.inner.every((door, i) => door === command.inner[i])
+    ) {
+      if (old.cycleS === command.cycleS)
+        return { refusal: "That airlock already has these settings" };
+      const devices = logic.devices.map((d) =>
+        d.id === old.id ? { ...d, cycleS: command.cycleS } : d,
+      );
+      return done(withButtons({ ...logic, devices }), "Changed airlock timing");
+    }
     const next = doorCircuit(logic, command);
     if (typeof next === "string") return { refusal: next };
     return done(
@@ -584,6 +622,8 @@ export function readFittingCommand(
         ? [...new Set(v.doors.map(text))]
         : wrong();
   switch (v.do) {
+    case "remove-airlock":
+      return { do: v.do, id: text(v.id) };
     case "airlock-button":
       if (
         v.signal !== "cycle" &&

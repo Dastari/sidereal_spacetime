@@ -195,6 +195,19 @@ describe("a draft", () => {
     change(id, { do: "redo" });
     change(id, { do: "redo" });
     expect(airlockCircuits(read(id).document)[0].cycleS).toBe(7.5);
+    edit({ do: "remove-airlock", id: lock.id });
+    expect(airlockCircuits(read(id).document)).toHaveLength(0);
+    edit({
+      do: "airlock-doors",
+      inner: lock.inner,
+      outer: lock.outer,
+      cycleS: 2,
+    });
+    expect(airlockCircuits(read(id).document)[0]).toMatchObject({
+      inner: lock.inner,
+      outer: lock.outer,
+      cycleS: 2,
+    });
   });
 
   test("wall buttons and skylights are steps of the draft, and are published with it", () => {
