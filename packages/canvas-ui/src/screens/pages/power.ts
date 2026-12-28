@@ -9,6 +9,7 @@ import {
 } from "../../ship-refuel";
 import type {
   createShipSystemsWindow,
+  ShipReading,
   ShipSystemsState,
 } from "../../ship-systems";
 import { creditsText, repairsText } from "../../station-repair";
@@ -26,8 +27,10 @@ type Actions = Parameters<typeof createShipSystemsWindow>[1];
 export interface ScreenPower {
   readonly madeKw: number;
   readonly usedKw: number;
+  readonly ratedKw?: number;
+  readonly brownout?: boolean;
 }
-/** Only its owner sees figures of a ship. */
+/** The room and busy pictures never include the reader's private figures. */
 export const powerRoomPage: RoomPage = {
   ...{ title: "Power", icon: "bolt", tone: "good" },
 };
@@ -40,13 +43,19 @@ export function createPowerSource(
   >,
   options: { readonly window?: () => void; readonly change: () => void },
 ): ScreenSource {
-  let at: "home" | "fuel" | "repair" | "quantum" = "home";
+  let at: "home" | "fuel" | "repair" | "quantum" | "readings" = "home";
+  let selected = "";
   const go = (next: typeof at) => {
     at = next;
     options.change();
   };
   const back = () => {
     if (at === "home") return false;
+    if (selected) {
+      selected = "";
+      options.change();
+      return true;
+    }
     go("home");
     return true;
   };
@@ -57,18 +66,35 @@ export function createPowerSource(
 
   function home(s: ShipSystemsState): ScreenSheet {
     const p = power(),
-      share = p && p.madeKw > 0 ? p.usedKw / p.madeKw : 0,
-      tone: ScreenTone =
-        !p || share > 1 ? "danger" : share > 0.9 ? "warning" : "good",
-      // An engine is only "Engine 2" here; its place is on the plan.
+      share = p?.ratedKw ? p.usedKw / p.ratedKw : undefined,
+      tone: ScreenTone = !p
+        ? "quiet"
+        : p.brownout
+          ? "danger"
+          : (share ?? 0) > 0.9
+            ? "warning"
+            : "good",
+      // Use the same short name on a switch and its meter. The full
+      // location stays in the description and the Ship systems window.
+      names = new Map(s.instruments?.map((part) => [part.mountId, part.name])),
       tiles: ScreenTile[] = s.engines.map(
-        ({ id, label, connected, enabled }) => ({
-          ...{ id, label, art: "thruster", value: connected ? "On" : "Off" },
+        ({ id, label, connected, enabled }, i) => ({
+          id,
+          label: names.get("mount:" + id) ?? "Engine " + (i + 1),
+          description: label + (connected ? ", On" : ", Off"),
+          value: connected ? "On" : "Off",
           tone: connected ? "good" : "quiet",
           ...{ on: connected, disabled: !enabled || !!s.pending },
           run: () => actions.power(id, !connected),
         }),
       );
+    if (s.ready && s.readings?.length)
+      tiles.unshift({
+        id: "readings",
+        label: "Readings",
+        art: "gauge",
+        run: () => go("readings"),
+      });
     if (s.fuel?.hasTank) {
       const left = s.fuel.remainingL / Math.max(1, s.fuel.capacityL);
       tiles.push({
@@ -100,9 +126,11 @@ export function createPowerSource(
               tone,
               share,
             },
-            label: `used of ${Math.round(p.madeKw)}`,
+            label: p.ratedKw
+              ? `of ${Math.round(p.ratedKw)} kW`
+              : `${Math.round(p.madeKw)} kW made`,
           }
-        : { art: "bolt", value: s.ready ? "No power" : "Wait", tone },
+        : { art: "bolt", value: s.ready ? "No data" : "Wait", tone },
       text: s.error || s.powerIssue,
       keys: options.window
         ? [
@@ -114,6 +142,50 @@ export function createPowerSource(
             },
           ]
         : [],
+    };
+  }
+  function readings(s: ShipSystemsState): ScreenSheet {
+    // Recheck both views on each change. Never keep a copy of a previous
+    // fitting's figures after a refit, a closed door or a lost crew grant.
+    if (!s.ready || !s.readings?.length) {
+      selected = "";
+      at = "home";
+      return home(s);
+    }
+    const part = s.instruments?.find((p) => p.id === selected);
+    if (!part) selected = "";
+    const facts = (rows: readonly ShipReading[]): ScreenTile[] =>
+      rows.map(({ label, value, short }) => ({
+        id: label,
+        label,
+        value: short ?? value,
+      }));
+    if (part)
+      return {
+        id: "meter-" + part.id,
+        title: part.name,
+        icon: "gauge",
+        back,
+        tiles: facts(part.figures),
+      };
+    return {
+      id: "readings",
+      title: "Readings",
+      icon: "gauge",
+      back,
+      tiles: [
+        ...facts(s.readings),
+        ...(s.instruments ?? []).map(({ id, name, warning }): ScreenTile => ({
+          id: "meter-" + id,
+          label: name,
+          tone: warning ? "warning" : undefined,
+          art: warning ? "warning" : "chevron-right",
+          run: () => {
+            selected = id;
+            options.change();
+          },
+        })),
+      ],
     };
   }
   function fuel(s: ShipSystemsState): ScreenSheet {
@@ -213,6 +285,7 @@ export function createPowerSource(
     back,
     sheet() {
       const s = read();
+      if (at === "readings") return readings(s);
       return at === "fuel"
         ? fuel(s)
         : at === "repair"
