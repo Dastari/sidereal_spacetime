@@ -1472,13 +1472,20 @@ export class CanvasUI {
    * clicks, changing the cursor, or invalidating every world pointer move. */
   passiveHover(r: Rect): boolean {
     (this.passiveRegions ??= []).push(r);
-    const p = this.pointerPosition();
+    const p = this.pointer ?? { x: -1, y: -1 };
     return contains(r, p.x, p.y);
   }
+  /** Whatever asks for it while it draws is painted again when the pointer moves. */
   pointerPosition() {
+    this.pointerRead = true;
     return this.pointer ?? { x: -1, y: -1 };
   }
+  private pointerRead = true;
   pointerAction: (event: PointerAction) => boolean = () => false;
+  /** One pixel of the screen in canvas units: what moves by less looks the same. */
+  get devicePixel() {
+    return 1 / ((this.pixelRatio || 1) * (this.scale || 1));
+  }
   private dirty = true;
   private unwatchFonts?: () => void;
   private lastPaint = 0;
@@ -1947,7 +1954,8 @@ export class CanvasUI {
           contains(r, this.pointer.x, this.pointer.y),
       ) ||
       this.hover !== previousHover ||
-      this.hover !== "" ||
+      // Something there follows the pointer. Otherwise it looks the same all over a control.
+      (this.hover !== "" && this.pointerRead) ||
       !!this.active ||
       this.holding ||
       this.fluid
@@ -2794,6 +2802,7 @@ export class CanvasUI {
     this.sceneKeyCodes = undefined;
     this.sceneDraws = undefined;
     this.fluid = false;
+    this.pointerRead = false;
     this.wakeAt = 0;
     this.actionMenu = undefined;
     this.overlayQueue = [];

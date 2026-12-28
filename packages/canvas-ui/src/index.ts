@@ -4660,9 +4660,22 @@ export function createGameUI(
         prev.connected &&
         next.status === "ready" &&
         prev.status === "ready";
+      // The map alone: a ship that moved by less than a pixel moved nothing on it.
+      const onChart =
+        tactical.open &&
+        !menu &&
+        !factions.open &&
+        !skills.open &&
+        !kitGallery.isOpen() &&
+        !inventory?.isOpen() &&
+        !activeActions.readService?.()
+          ? { differs: tactical.differs(prev, next) }
+          : undefined;
       const stateEqual = normalFlight
         ? visualStateEqual(flightHudPixels(prev), flightHudPixels(next))
-        : visualStateEqual(prev, next);
+        : onChart
+          ? !onChart.differs
+          : visualStateEqual(prev, next);
       const readingsOnly =
         normalFlight &&
         !stateEqual &&
@@ -4732,6 +4745,13 @@ export function createGameUI(
         ui.repaint(READINGS, READABLE_MS);
         return;
       }
+      if (
+        onChart?.differs === "words" &&
+        actionsEqual &&
+        !serviceChanged &&
+        !graphicsExternalChanged
+      )
+        return ui.wake(READABLE_MS);
       change();
     },
     /** The chart of this star system, with this place in the middle. */

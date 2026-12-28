@@ -197,6 +197,122 @@ test("a changed part is painted and sent alone", () => {
   expect(measure).toHaveBeenCalledWith("22 m/s");
 });
 
+/** A plate with a number, a label beside something in the world, and a button. */
+function pieces() {
+  const { ui, frame } = kit(),
+    shown = { speed: "22", at: 100 },
+    all = vi.fn();
+  ui.followRevision = () => String(shown.at);
+  ui.followPieces = ["label"];
+  ui.draw = () => {
+    all();
+    ui.ctx.fillRect(0, 0, 60, 20);
+    ui.piece("speed", () => {
+      ui.panels.push({ x: 10, y: 200, w: 80, h: 30 });
+      ui.ctx.fillRect(10, 200, 80, 30);
+      ui.ctx.fillText(shown.speed, 20, 210);
+    });
+    ui.piece("label", () => {
+      ui.hits.push({
+        id: "use",
+        label: "Use",
+        rect: { x: shown.at, y: 100, w: 40, h: 20 },
+      } as never);
+      ui.ctx.fillRect(shown.at, 100, 40, 20);
+    });
+    ui.ctx.fillRect(300, 200, 50, 50);
+    ui.hits.push({
+      id: "last",
+      label: "Last",
+      rect: { x: 300, y: 200, w: 50, h: 50 },
+    } as never);
+  };
+  frame();
+  all.mockClear();
+  const parts = (ms?: number) => frame(ms).map(({ part }) => part!);
+  return { ui, parts, shown, all };
+}
+
+test("one moving number is painted and sent alone, ten times a second at most", () => {
+  const { ui, parts, shown, all } = pieces();
+  const say = (speed: string) => {
+    shown.speed = speed;
+    ui.repaint("speed", 100);
+  };
+  say("23");
+  const [field, ...more] = parts(100);
+  expect(more).toEqual([]);
+  // Its own field, not the plate it stands on.
+  expect(field!.w).toBeLessThan(100);
+  say("24");
+  expect(parts(16)).toEqual([]);
+  expect(parts(100)).toEqual([field]);
+  expect(all).not.toHaveBeenCalled();
+  expect(ui.paintMetrics()).toMatchObject({ repaints: 1, pieces: 2 });
+  expect(ui.panels).toHaveLength(1);
+  // And then nothing for a second.
+  for (let i = 0; i < 60; i++) expect(parts(16)).toEqual([]);
+  // The next whole picture knows what stands there.
+  ui.invalidate();
+  expect(parts()).toEqual([]);
+  // The number changed again just before something else did: both are in the picture.
+  say("25");
+  ui.invalidatePart({ x: 0, y: 0, w: 60, h: 20 });
+  expect(parts()).toEqual([field]);
+});
+
+test("a label goes with its object in the same picture, with its place for the pointer", () => {
+  const { ui, parts, shown, all } = pieces();
+  shown.at = 110;
+  expect(parts(5)).toEqual([{ x: 199, y: 199, w: 102, h: 42 }]);
+  expect(all).not.toHaveBeenCalled();
+  expect(ui.hits.map(({ id, rect }) => [id, rect.x])).toEqual([
+    ["use", 110],
+    ["last", 300],
+  ]);
+});
+
+test("a part that comes to stand on something else has everything painted again", () => {
+  const { ui, parts, shown, all } = pieces();
+  ui.draw = ((draw) => () => {
+    draw();
+    ui.ctx.fillRect(150, 90, 20, 40);
+  })(ui.draw);
+  ui.invalidate();
+  parts();
+  all.mockClear();
+  shown.at = 140;
+  expect(parts(5).length).toBeGreaterThan(0);
+  expect(all).toHaveBeenCalledTimes(1);
+});
+
+test("a pointer that moves over a control paints nothing, unless something there follows it", () => {
+  const { ui, parts, all } = pieces();
+  const move = (x: number) =>
+    (ui as unknown as { move(e: unknown): void }).move({
+      ...{ clientX: x, clientY: 210, pointerType: "mouse" },
+      ...{ preventDefault() {}, stopImmediatePropagation() {} },
+    });
+  Object.assign(ui.canvas, {
+    getBoundingClientRect: () => ({ left: 0, top: 0 }),
+  });
+  move(310);
+  parts();
+  expect(all).toHaveBeenCalledTimes(1);
+  move(320);
+  parts();
+  expect(all).toHaveBeenCalledTimes(1);
+  ui.draw = ((draw) => () => {
+    draw();
+    ui.pointerPosition();
+  })(ui.draw);
+  ui.invalidate();
+  parts();
+  move(330);
+  parts();
+  expect(all).toHaveBeenCalledTimes(3);
+});
+
 test("speed and heading alone leave the other panels as they are", () => {
   const flying = {
     speed: 10,
