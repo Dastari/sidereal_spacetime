@@ -1,11 +1,7 @@
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import type { Material } from "@babylonjs/core/Materials/material";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
-import {
-  TransmissionHelper,
-  type ITransmissionHelperHolder,
-} from "@babylonjs/loaders/glTF/2.0/Extensions/transmissionHelper";
+import { createPlanetIceCopy, type PlanetIceCopy } from "./planet-ice-copy";
 import { PBRMaterialLoadingAdapter } from "@babylonjs/loaders/glTF/2.0/pbrMaterialLoadingAdapter";
 export type ReferenceTransmissionRole = {
   transmissionFactor?: number;
@@ -47,56 +43,41 @@ export function applyReferenceTransmission(
     adapter.volumeThickness = thickness;
   }
 }
-/** The helper makes an adapter of every material in the scene, and the installed adapter then smooths the
- * highlights of each: gate, station and ship lamps built all their shaders again when an icy planet came
- * near (#1637). A look must change nothing. */
-class LookingAdapter extends PBRMaterialLoadingAdapter {
-  constructor(material: Material) {
-    const own = material as PBRMaterial,
-      smooth = own.enableSpecularAntiAliasing;
-    super(own);
-    own.enableSpecularAntiAliasing = smooth;
-  }
-}
 type Lease = {
-  helper: TransmissionHelper;
+  copy: PlanetIceCopy;
   owners: number;
-  borrowed: boolean;
   materials: Map<PBRMaterial, number>;
 };
 const leases = new WeakMap<Scene, Lease>();
-/** One opaque refraction target per isolated scene, shared across body materials
- * and every retained LOD. A helper owned by an existing loader is borrowed. */
+/** One picture of what lies behind the ice per scene, shared across body materials and every retained LOD.
+ * Babylon's glTF helper is not used: its picture holds the whole scene. */
 export function acquireReferenceTransmission(
   scene: Scene,
   materials: readonly PBRMaterial[],
 ) {
-  const glass = materials.filter(
-    (m) =>
-      m.subSurface.isRefractionEnabled && m.subSurface.refractionIntensity > 0,
+  const glass = new Set(
+    materials.filter(
+      (m) =>
+        m.subSurface.isRefractionEnabled &&
+        m.subSurface.refractionIntensity > 0,
+    ),
   );
-  if (!glass.length) return { target: undefined, dispose() {} };
-  if (glass.some((m) => m.getScene() !== scene))
+  if (!glass.size) return { target: undefined, dispose() {} };
+  if ([...glass].some((m) => m.getScene() !== scene))
     throw new Error("Transmission materials must belong to this scene");
   let lease = leases.get(scene);
   if (!lease) {
-    const existing = (scene as Scene & Partial<ITransmissionHelperHolder>)
-      ._transmissionHelper;
+    const owned = new Map<PBRMaterial, number>();
     lease = {
-      helper: existing ?? new TransmissionHelper({}, scene),
+      copy: createPlanetIceCopy(scene, owned),
       owners: 0,
-      borrowed: Boolean(existing),
-      materials: new Map(),
+      materials: owned,
     };
-    lease.helper.addMaterialImpl({
-      materialClass: PBRMaterial,
-      adapterClass: LookingAdapter,
-    });
     leases.set(scene, lease);
   }
   lease.owners++;
-  const target = lease.helper.getOpaqueTarget()!;
-  for (const material of new Set(glass)) {
+  const { target } = lease.copy;
+  for (const material of glass) {
     lease.materials.set(material, (lease.materials.get(material) ?? 0) + 1);
     material.subSurface.refractionTexture = target;
   }
@@ -106,7 +87,7 @@ export function acquireReferenceTransmission(
     dispose() {
       if (disposed) return;
       disposed = true;
-      for (const material of new Set(glass)) {
+      for (const material of glass) {
         const owners = lease!.materials.get(material)! - 1;
         if (owners > 0) lease!.materials.set(material, owners);
         else {
@@ -117,7 +98,7 @@ export function acquireReferenceTransmission(
       }
       lease!.owners--;
       if (lease!.owners === 0) {
-        if (!lease!.borrowed) lease!.helper.dispose();
+        lease!.copy.dispose();
         leases.delete(scene);
       }
     },

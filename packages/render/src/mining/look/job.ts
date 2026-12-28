@@ -2,6 +2,12 @@ import type { GiantPlan } from "@sidereal/sim/giant-asteroid";
 import { formGrid } from "@sidereal/sim/rock-pieces";
 import { buildCave, GIANT_PARTS } from "./cave";
 import {
+  buildWorks,
+  buildWorksDrift,
+  type WorksDrift,
+  type WorksPlan,
+} from "./works";
+import {
   rockBuilder,
   rockLid,
   type RockMineral,
@@ -42,6 +48,16 @@ export type RockJob =
     }
   /** A giant asteroid (`cave.ts`): its parts in the order of `GIANT_PARTS`. */
   | { kind: "giant"; plan: GiantPlan; rough?: boolean }
+  /** The rock that a station was built into: the body, then each group of loose stones about its middle. */
+  | {
+      kind: "works";
+      works: WorksPlan;
+      step: number;
+      drift: readonly {
+        middle: readonly [number, number, number];
+        stones: WorksDrift;
+      }[];
+    }
   /** The last bit of a rock flies apart: per cell the number of its piece, from 1 on. */
   | { kind: "pieces"; rock: RockModel; told: Int8Array; of: Uint8Array };
 
@@ -185,6 +201,13 @@ export function runRockJob(job: RockJob): (PackedRock | undefined)[] {
     );
     return GIANT_PARTS.map((name) => done(cave[name]));
   }
+  if (job.kind === "works")
+    return [
+      done(buildWorks(job.works, job.step)),
+      ...job.drift.map(({ middle, stones }) =>
+        done(buildWorksDrift(job.works.rock, stones, middle)),
+      ),
+    ];
   if (job.kind === "whole") return [done(rockBuilder(volumeOf(job.rock))())];
   const volume = volumeOf(job.rock, job.told);
   if (job.kind === "pieces")

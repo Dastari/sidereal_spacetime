@@ -105,7 +105,7 @@ export function createDiplomacy(
         drawButton(
           ui,
           "faction-" + f.id,
-          nameText(f.name),
+          f.name,
           { x: r.x + i * (each + gap), y: r.y, w: each, h },
           () => choose(f.id),
           { selected: f.id === row.id, fontSize: 15, description: stateOf(f) },
@@ -290,7 +290,9 @@ export function createDiplomacy(
   }
 
   function draw(r: Rect, state: Factions, pending = false, error = "") {
-    const { rows, sentinel } = state;
+    // Names stand in capitals here as everywhere else.
+    const rows = state.rows.map((f) => ({ ...f, name: nameText(f.name) })),
+      { sentinel } = state;
     const base = rows.find((row) => row.id === sentinel?.factionId);
     const row = rows.find((row) => row.id === selected) ?? base ?? rows[0];
     if (!row) return;

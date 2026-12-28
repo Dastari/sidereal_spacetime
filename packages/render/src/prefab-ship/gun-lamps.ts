@@ -1,11 +1,15 @@
 /** The lamps of the guns on one ship (#761), by the state of each gun: power lamps
  * always show whether it has power, armed lamps burn only while it is armed. */
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import type { ShipThemeId } from "@sidereal/content/ship-prefab";
+import { lightsCyan } from "@sidereal/content/ship-themes";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { markPulsing, markSteady, setGlowStrength } from "../glow-strength";
 import {
   GUN_LAMPS,
   PLASMA_LAMP,
+  PLASMA_WARM,
+  plasmaChamber,
   plasmaLamp,
   type GunState,
 } from "../gun-kit/pieces";
@@ -13,11 +17,24 @@ import { actionActive } from "../orbital-parts";
 import type { MachineState } from "../machine-state";
 import type { Playback } from "../orbital-motion";
 
-/** Tint the lens and its light. Playback owns intensity, including outages. */
-export function repaintPlasmaLamp(piece: string, material: PBRMaterial) {
-  if (!plasmaLamp(piece, material.name)) return false;
-  material.albedoColor.copyFromFloats(...PLASMA_LAMP).scaleInPlace(0.12);
-  material.emissiveColor.copyFromFloats(...PLASMA_LAMP);
+/** Tint the lens and its light. Playback owns intensity, including outages.
+ * On a ship with cyan light the chamber is warm as well. */
+export function repaintPlasmaLamp(
+  piece: string,
+  material: PBRMaterial,
+  theme?: ShipThemeId,
+) {
+  const colour: readonly [number, number, number] | undefined = plasmaLamp(
+    piece,
+    material.name,
+  )
+    ? PLASMA_LAMP
+    : theme && lightsCyan(theme) && plasmaChamber(piece, material.name)
+      ? PLASMA_WARM
+      : undefined;
+  if (!colour) return false;
+  material.emissiveColor.copyFromFloats(...colour);
+  material.albedoColor.copyFrom(material.emissiveColor).scaleInPlace(0.12);
   return true;
 }
 

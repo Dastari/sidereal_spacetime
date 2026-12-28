@@ -65,6 +65,11 @@ export interface DesignerWorldProps {
   readonly project: PlanProjection;
   /** The ground the hull plan gives, and the ship that stands on it. */
   readonly plan?: DesignerPlan;
+  /** The line between the two sides, while both are built at once. */
+  readonly middle?: readonly [
+    readonly [number, number],
+    readonly [number, number],
+  ];
   /** Squares of the floor, shown while a piece is placed. */
   readonly floors?: readonly DesignerBox["rect"][];
   readonly hovered?: DesignerBox;
@@ -166,7 +171,7 @@ export function drawDesignerWorld(
     }
   };
   /** Drawn before all else, because the ship then wipes away what stands behind it. */
-  const ground = ({ rect, label, crossed, solid, solidM }: DesignerPlan) => {
+  const ground = ({ rect, crossed, solid, solidM }: DesignerPlan) => {
     const [x0, y0, x1, y1] = rect,
       color = crossed ? toneColor("danger") : palette.gold;
     // Tile by tile: a line of which one end is off the picture still shows.
@@ -228,11 +233,16 @@ export function drawDesignerWorld(
     }
     c.fill();
     c.restore();
+  };
+  /** The size of the plan, above the tiles that lie on it. */
+  const planLabel = ({ rect, label, crossed }: DesignerPlan) => {
+    // While a piece crosses the border, its own reason says how big the plan is.
+    if (crossed) return;
     // At the corner that is nearest to the viewer, where nothing sticks out over it.
     // The bar of the piece in the hand stands at the foot of the picture.
-    const bottom = free.y + free.h - (p.held ? 90 : 0);
-    // While a piece crosses the border, its own reason says how big the plan is.
-    const near = ring(rect, 0)
+    const bottom = free.y + free.h - (p.held ? 90 : 0),
+      color = palette.gold,
+      near = ring(rect, 0)
         .filter((q) => !!q)
         .sort((a, b) => b.y - a.y),
       seen =
@@ -243,7 +253,7 @@ export function drawDesignerWorld(
             q.y > free.y &&
             q.y < bottom - 44,
         ) ?? near[0];
-    if (!seen || crossed) return;
+    if (!seen) return;
     const size = 15,
       w = textWidth(ui, label, size) + 24,
       x = Math.max(
@@ -265,6 +275,16 @@ export function drawDesignerWorld(
   c.rect(area.x, area.y, area.w, area.h);
   c.clip();
   if (p.plan) ground(p.plan);
+  if (p.middle) {
+    const ends = p.middle.map(([x, y]) => p.project(x, y, 0.03));
+    if (path(ends, false)) {
+      c.setLineDash([10, 7]);
+      c.lineWidth = 2;
+      c.strokeStyle = alpha(palette.gold, 0.8);
+      c.stroke();
+      c.setLineDash([]);
+    }
+  }
   c.lineWidth = 1;
   c.strokeStyle = alpha(palette.blue, 0.28);
   for (const square of p.floors ?? []) if (path(ring(square, 0.02))) c.stroke();
@@ -362,6 +382,7 @@ export function drawDesignerWorld(
     const at = p.project(point.at[0], point.at[1], point.z);
     return at ? [{ ...point, dot: at }] : [];
   });
+  if (p.plan) planLabel(p.plan);
   if (points.length) {
     points.sort((a, b) => a.dot.x - b.dot.x);
     const size = 13,

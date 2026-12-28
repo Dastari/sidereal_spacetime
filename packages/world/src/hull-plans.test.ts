@@ -10,7 +10,6 @@ import {
   SHIP_BUILD_SHOP_ID,
   type ShipsAtCounter,
 } from "@sidereal/sim/ship-build-quote";
-import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { shipBerths } from "@sidereal/sim/station-docking";
 import { wingToStation } from "@sidereal/sim/station-structure";
 import {
@@ -25,7 +24,7 @@ import { payExperience } from "./progression";
 import { shipsAtCounter } from "./ship-build";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
-import { keepFreight } from "./station-freight";
+import { craftedFreight, keepFreight } from "./station-freight";
 import { placeOnStation } from "./station-plan-host";
 
 const STATION = "hull-keystone";
@@ -244,8 +243,10 @@ it("credits non-daily-bonus XP via the single progression hook, rejects bought s
       "common",
       HULL_PLAN_REQUIREMENTS.M.trialKg,
       Infinity,
-      CRAFTED_ITEM_SOURCE,
+      HULL_PLAN_REQUIREMENTS.M.trialKg,
     );
+    // Bought ones that wait in the same row (#2287).
+    keepFreight(ctx, actor, STATION, "metal-frame", "common", 30, Infinity);
   });
   const deliverFrames = () =>
     world.harness.withReducerTx(session.auth, (ctx) =>
@@ -264,6 +265,10 @@ it("credits non-daily-bonus XP via the single progression hook, rejects bought s
   expect(db().characterHullPlan.characterId.find(me)!.trialDeliveredKg).toBe(
     BigInt(HULL_PLAN_REQUIREMENTS.M.trialKg),
   );
+  const [frames] = [...db().stationFreight.by_character.filter(me)].filter(
+    (row: any) => row.definitionId === "metal-frame",
+  );
+  expect([frames.quantity, craftedFreight(db(), frames)]).toEqual([30, 0]);
 
   // Claim still fails while XP and skills are missing.
   expect(() =>

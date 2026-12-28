@@ -93,8 +93,11 @@ export function pirateNotice(
     dealt.until ??= nowS + NEWS_S;
     if (helmOut && nowS < dealt.until + HELM_NEWS_S - NEWS_S)
       return {
-        title: "Your helm is broken, and the pirate stops",
+        ...{ icon: "helm", tone: "warning", folds: true },
+        title: "Your helm is broken",
+        short: "Stand up and patch it",
         lines: [
+          "The pirate stops now.",
           "Stand up and patch the helm. That costs nothing.",
           "Then fly away: with cargo aboard it warns you again.",
         ],
@@ -102,6 +105,7 @@ export function pirateNotice(
     if (nowS >= dealt.until) return void (dealt = undefined);
     return {
       title: "The pirate lets you go",
+      ...{ icon: "siren", tone: "good", short: "", seconds: 6 },
       lines: ["It wants nothing more from this ship for now."],
     };
   }
@@ -124,6 +128,11 @@ export function pirateNotice(
       ? { shipId }
       : undefined;
   if (!row) return;
+  // How far, and on which side: enough for the line.
+  const at = whereItIs(db, shipId, row.shipId),
+    near = at.includes(" m away")
+      ? `It is ${at[0]!.toLowerCase()}${at.slice(1).replace(" away.", "")}`
+      : "";
   const place = [
     whereItIs(db, shipId, row.shipId) +
       (outside ? ` ${outside} looks outside.` : ""),
@@ -132,6 +141,8 @@ export function pirateNotice(
     case "hunting":
       return {
         title: "A supply ship calls for help",
+        ...{ icon: "siren", tone: "warning", folds: true },
+        short: near.replace("It", "The pirate"),
         lines: [
           "A pirate shoots at it.",
           db.visibleShipMotion.shipId.find(row.shipId)
@@ -142,6 +153,10 @@ export function pirateNotice(
     case "watching":
       return {
         title: "Pirate ship",
+        ...{ icon: "siren", tone: "warning", seconds: 8 },
+        short: row.tooSmall
+          ? "It watches you, and wants nothing"
+          : "It watches you",
         lines: [
           row.tooSmall
             ? "It watches you. It takes no cargo from a ship this small."
@@ -153,7 +168,10 @@ export function pirateNotice(
     case "warning": {
       const left = Math.ceil(Number(row.attackMicros) / 1e6 - now);
       return {
-        title: "Pirate ship",
+        title: "Pirate wants your cargo",
+        ...{ icon: "siren", tone: "danger", rank: 2, folds: true },
+        short:
+          left > 0 ? `Fly away. It opens fire in ${left}\u00a0s` : "Fly away",
         lines: [
           "It wants your cargo. Fly away, and it lets you go.",
           ...place,
@@ -165,6 +183,20 @@ export function pirateNotice(
     case "attack":
       return {
         title: "Pirate ship attacks",
+        ...{ icon: "siren", tone: "danger", rank: 2, folds: true },
+        short: [
+          !returnFire || returnFire.on
+            ? "Fly away"
+            : `${returnFire.key}: shoot back. Or fly away`,
+          // Its mark says how far it is and where, so the line has room for the help.
+          [...db.ownPatrolNotices.iter()].some(
+            ({ stage }) => stage === "coming",
+          )
+            ? "Help is coming"
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
         lines: [
           "It shoots at your guns and engines.",
           !returnFire
@@ -179,6 +211,7 @@ export function pirateNotice(
     case "leaving":
       return {
         title: "The pirate flees",
+        ...{ icon: "siren", tone: "good", short: "", seconds: 6 },
         lines: [
           [...db.ownPatrolNotices.iter()].some((p) => p.stage === "attack")
             ? "The Common Watch has driven it off."
@@ -188,6 +221,8 @@ export function pirateNotice(
     case "beaten":
       return {
         title: "The pirate has given up",
+        ...{ icon: "container", tone: "good", seconds: 8 },
+        short: "Its wreck is yours for 30 minutes",
         lines: [
           "Rounds, scrap and often a whole ship part lie at its wreck.",
           `They are yours for 30 minutes. ${place[0]}`,

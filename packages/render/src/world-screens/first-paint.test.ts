@@ -70,10 +70,10 @@ test("a page that nobody can read has no canvas: the loading screen would wait f
     // Behind the camera, too far away, and switched off.
     list = [
       screen("near"),
-      screen("behind", { at: [0, 40, 1] }),
+      screen("behind", { at: [0, -40, 1] }),
       screen("back", { facingDeg: 0 }),
       screen("edge", { facingDeg: 90 }),
-      screen("far", { at: [0, -900, 1] }),
+      screen("far", { at: [0, 900, 1] }),
       screen("off", { shows: { kind: "off" } }),
     ];
   frame(list);
@@ -117,4 +117,25 @@ test("a distant page owns no scene resources and wakes on return", () => {
   expect(canvases(scene)).toHaveLength(0);
   frame([near]);
   expect(painted).toEqual(["reader", "reader"]);
+});
+
+test("a till too small to read keeps its housing, and a glass of a wall panel goes", () => {
+  const painted: string[] = [],
+    { scene, frame } = setup((id) => painted.push(id)),
+    // About four pixels high.
+    small = { widthM: 0.08, heightM: 0.08 },
+    names = () => scene.meshes.map(({ name }) => name);
+  frame([screen("till", { ...small, mount: "desk" })]);
+  expect(names()).toContain("page-screen housing");
+  expect(painted).toEqual([]);
+  expect(canvases(scene)).toHaveLength(0);
+  frame([screen("panel", { ...small, mount: "panel" })]);
+  expect(names()).toEqual([]);
+  // About eight: still not to be read, but it has light.
+  const lit = { widthM: 0.16, heightM: 0.16 };
+  frame([
+    screen("till", { ...lit, mount: "desk" }),
+    screen("panel", { ...lit, mount: "panel" }),
+  ]);
+  expect(painted).toEqual(["till"]);
 });

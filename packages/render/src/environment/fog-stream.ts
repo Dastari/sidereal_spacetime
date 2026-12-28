@@ -21,6 +21,7 @@ import {
   PING_FOG_UNIFORMS,
 } from "../sensor-ping/fog";
 import { AREA_FOG_ORDER, FOG_LIGHTS, type FogLight } from "./area-fog";
+import { fromHigh } from "./area-far";
 import { softCeiling } from "./area-sky";
 import { FLOW_M, type FogFlow } from "./fog-flow";
 
@@ -40,8 +41,13 @@ precision highp float;
 varying vec2 at;
 uniform sampler2D sheet;
 uniform vec4 flowAt;
+uniform float point; // a third of a point of the picture, in turns of the sheet, and 0 from near
 void main(){
- gl_FragColor=texture2DLodEXT(sheet,(at+flowAt.xy)/flowAt.z+.5,0.);
+ vec2 uv=(at+flowAt.xy)/flowAt.z+.5;
+ // From far above a point of the picture holds several of the sheet: a mean of them, or thin lines break into combs.
+ if(point<=0.){gl_FragColor=texture2DLodEXT(sheet,uv,0.);return;}
+ vec2 a=vec2(point,point*.4),b=vec2(-a.y,a.x);
+ gl_FragColor=.25*(texture2DLodEXT(sheet,uv+a,0.)+texture2DLodEXT(sheet,uv-a,0.)+texture2DLodEXT(sheet,uv+b,0.)+texture2DLodEXT(sheet,uv-b,0.));
 }`;
 
 // Shade the bank on its own world grid. The depth-tested sheet above only
@@ -62,6 +68,7 @@ uniform vec4 strike;   // place from the ship, how bright
 uniform vec3 strikeHue;
 uniform float lights;
 uniform float smoke;
+uniform float wide;    // 0 from near, 1 from far above: there only its large shapes are left
 uniform vec4 lightAt[${FOG_LIGHTS}];
 uniform vec4 lightHue[${FOG_LIGHTS}];
 ${softCeiling(0.34, 1.9)}
@@ -70,9 +77,9 @@ void main(){
  vec2 at=(vUV-.5)*flowAt.z-flowAt.xy;
  float len=length(at);
  float there=(1.-smoothstep(${(REACH_M * 0.55).toFixed(1)},${REACH_M.toFixed(1)},len))*how.y;
- // Along the sheet it would be a hard line.
+ // Along the sheet it would be a hard line, and a wavy one across the lower half of a window.
  vec3 ray=normalize(vec3(at.x,${HEIGHT_M.toFixed(1)},at.y)-eye);
- there*=smoothstep(.02,.22,abs(ray.y));
+ there*=smoothstep(.40,.78,abs(ray.y));
  if(there<.004){gl_FragColor=vec4(0.);return;}
  vec2 uv=vUV;
  vec4 speed=texture2DLodEXT(flowSpeed,uv,0.);
@@ -83,12 +90,15 @@ void main(){
  vec2 rise=vec2(east,south)-body.z;
  // Smoke folds over the lip of a hollow. Compress the longest displacements
  // so that fast jets turn into broad curls instead of stretched ribbons.
- vec2 shift=body.xy/(1.+smoke*.025*length(body.xy));
+ vec2 shift=body.xy/(1.+max(smoke,wide)*.025*length(body.xy));
  vec3 ping=pingHue.w>.5?pingFog(at):vec3(0.);
  vec2 q=place.xy+(at-shift-ping.yz+smoke*rise*4.)*how.x;
  vec4 big=texture2DLodEXT(areaNoise,q+place.zw,0.);
  vec2 bend=(big.rg-.5)*.17;
  vec4 mid=texture2DLodEXT(areaNoise,q*4.+bend-place.zw*2.6,0.);
+ // Its end is as torn as the banks and begins nearer to the ship the higher one looks from, so it goes over
+ // into the fog out there without a ring.
+ if(wide>0.)there*=1.-wide*smoothstep(${(REACH_M * 0.2).toFixed(1)},${REACH_M.toFixed(1)},len+110.*clamp(.4+(big.g-.5)*1.3+(mid.r-.5)*.8,0.,1.));
  // Each octave repeats after a whole turn, even as two area looks blend.
  vec2 threads=q*15.+(mid.rg-.5)*.62+place.zw*4.;
  vec2 puffs=q*7.+(mid.gr-.5)*.24+(big.rg-.5)*.20+place.wz*2.;
@@ -106,6 +116,8 @@ void main(){
  float hole=clamp(-body.z,0.,1.);
  float heap=smoothstep(0.,1.1,body.z);
  float stir=clamp(body.w,0.,1.);
+ // Thin bright rims are for a look from near.
+ thread=mix(thread,.35,.85*wide);heap*=1.-.94*wide;stir*=1.-.85*wide;hole*=1.-.35*wide;
  // The slope of a heap catches the light on one side: that is what makes it look round.
  float slope=clamp(.5+dot(rise,vec2(-.62,-.78))*1.6,0.,1.);
  float puff=smoothstep(.22,.83,.20*big.g+.32*mid.r+.48*fine.g);
@@ -174,7 +186,7 @@ export function createFogStream(
     { vertexSource, fragmentSource },
     {
       attributes: ["position"],
-      uniforms: ["worldViewProjection", "flowAt"],
+      uniforms: ["worldViewProjection", "flowAt", "point"],
       samplers: ["sheet"],
       needAlphaBlending: true,
     },
@@ -194,6 +206,7 @@ export function createFogStream(
       "strikeHue",
       "lights",
       "smoke",
+      "wide",
       "lightAt",
       "lightHue",
       ...PING_FOG_UNIFORMS,
@@ -251,6 +264,7 @@ export function createFogStream(
       kind === "auto" ? (fog.smoke ?? 0) : kind === "smoke" ? 1 : 0,
     );
     effect.setFloat("lights", n);
+    effect.setFloat("wide", fromHigh(camera.globalPosition.y));
     bindPingFog(effect, scene, (...hue) => effect.setFloat4("pingHue", ...hue));
 
     effect.setArray4("lightAt", at);
@@ -277,6 +291,17 @@ export function createFogStream(
       frame = undefined;
       material.setTexture("sheet", flow.sheet);
       material.setVector4("flowAt", flow.place as Vector4);
+      // Metres of a point of the picture on the sheet, against those of the sheet itself.
+      const high = Math.max(1, camera.globalPosition.y - HEIGHT_M),
+        metres =
+          (2 * Math.tan(camera.fov / 2) * high) /
+          scene.getEngine().getRenderHeight();
+      material.setFloat(
+        "point",
+        metres > (1.2 * FLOW_M) / flow.sheet.getSize().width
+          ? (0.34 * metres) / FLOW_M
+          : 0,
+      );
       mesh.setEnabled(true);
     },
     dispose() {

@@ -8,7 +8,11 @@
       "manner": "dry",
       "hair": ["hair.short_side", "#1F1B1E"],
       "clothes": "wardrobe-study-clothing-mechanic",
-      "place": { "deck": 2, "at": [28.6, 28.9], "faceDeg": 190 }
+      "place": {
+        "deck": 2,
+        "at": [28.6, 28.9],
+        "faceDeg": 190
+      }
     },
     {
       "id": "plant-hand",
@@ -18,7 +22,11 @@
       "manner": "grumpy",
       "hair": ["hair.bun", "#743A2A"],
       "clothes": "wardrobe-study-clothing-engineer",
-      "place": { "deck": 2, "at": [54.32, 6.01], "faceDeg": 12 }
+      "place": {
+        "deck": 2,
+        "at": [54.32, 6.01],
+        "faceDeg": 12
+      }
     },
     {
       "id": "loader",
@@ -28,7 +36,11 @@
       "manner": "cheerful",
       "hair": ["hair.high_ponytail", "#8A8D93"],
       "clothes": "wardrobe-study-clothing-mechanic",
-      "place": { "deck": 2, "at": [15.4, 27.3], "faceDeg": 180 }
+      "place": {
+        "deck": 2,
+        "at": [15.4, 27.3],
+        "faceDeg": 180
+      }
     },
     {
       "id": "visitor-hall",
@@ -38,7 +50,9 @@
       "manner": "cheerful",
       "hair": ["hair.tousled", "#5A3A28"],
       "clothes": "wardrobe-study-clothing-civilian",
-      "place": { "seat": "hall/den.seat.can-2/1" }
+      "place": {
+        "seat": "hall/den.seat.can-2/1"
+      }
     },
     {
       "id": "visitor-quay",
@@ -48,7 +62,9 @@
       "manner": "bored",
       "hair": ["hair.short_bob", "#1F1B1E"],
       "clothes": "wardrobe-study-clothing-civilian_f",
-      "place": { "seat": "quay/seat.row.3-1/2" }
+      "place": {
+        "seat": "quay/seat.row.3-1/2"
+      }
     },
     {
       "id": "heavy-1",
@@ -58,9 +74,17 @@
       "manner": "dry",
       "hair": ["hair.crop", "#1F1B1E"],
       "clothes": "wardrobe-study-clothing-mechanic",
-      "place": { "deck": 2, "at": [20.95, 10.55], "faceDeg": 20 },
+      "place": {
+        "deck": 2,
+        "at": [20.95, 10.55],
+        "faceDeg": 20
+      },
       "reaction": "wary",
-      "watches": { "seesM": 12, "angleDeg": 150, "hearsM": 14 },
+      "watches": {
+        "seesM": 12,
+        "angleDeg": 150,
+        "hearsM": 14
+      },
       "mate": "heavy-2"
     },
     {
@@ -71,9 +95,17 @@
       "manner": "grumpy",
       "hair": ["hair.short_side", "#8A8D93"],
       "clothes": "wardrobe-study-clothing-engineer",
-      "place": { "deck": 2, "at": [22.35, 10.6], "faceDeg": -25 },
+      "place": {
+        "deck": 2,
+        "at": [22.35, 10.6],
+        "faceDeg": -25
+      },
       "reaction": "wary",
-      "watches": { "seesM": 12, "angleDeg": 150, "hearsM": 14 },
+      "watches": {
+        "seesM": 12,
+        "angleDeg": 150,
+        "hearsM": 14
+      },
       "mate": "heavy-1"
     },
     {
@@ -84,7 +116,12 @@
       "manner": "brisk",
       "hair": ["hair.tousled", "#743A2A"],
       "clothes": "wardrobe-study-clothing-civilian",
-      "place": { "deck": 2, "at": [24.4, 8.62], "faceDeg": 0 }
+      "place": {
+        "deck": 2,
+        "at": [24.4, 8.62],
+        "faceDeg": 0,
+        "desk": [24.4, 10.5]
+      }
     },
     {
       "id": "board-hand",
@@ -94,7 +131,11 @@
       "manner": "cheerful",
       "hair": ["hair.short_side", "#5A3A28"],
       "clothes": "wardrobe-study-clothing-civilian",
-      "place": { "deck": 2, "at": [15, 15.3], "faceDeg": 170 }
+      "place": {
+        "deck": 2,
+        "at": [13.4, 14.3],
+        "faceDeg": 170
+      }
     },
     {
       "id": "stall-hand",
@@ -104,7 +145,11 @@
       "manner": "bored",
       "hair": ["hair.short_bob", "#743A2A"],
       "clothes": "wardrobe-study-clothing-civilian_f",
-      "place": { "deck": 2, "at": [-5.94, 10.67], "faceDeg": 202 }
+      "place": {
+        "deck": 2,
+        "at": [-5.94, 10.67],
+        "faceDeg": 202
+      }
     },
     {
       "id": "visitor-row",
@@ -114,17 +159,91 @@
       "manner": "grumpy",
       "hair": ["hair.high_ponytail", "#1F1B1E"],
       "clothes": "wardrobe-study-clothing-civilian_f",
-      "place": { "seat": "bunks/den.seat.can-1/1" }
+      "place": {
+        "seat": "bunks/den.seat.can-1/1"
+      }
+    },
+    {
+      "id": "punter-1",
+      "trade": "visitor",
+      "role": "Punter",
+      "bodyType": "male",
+      "manner": "cheerful",
+      "hair": ["hair.crop", "#8A8D93"],
+      "clothes": "wardrobe-study-clothing-mechanic",
+      "place": {
+        "deck": 2,
+        "at": [11.5, 14.1],
+        "faceDeg": -70
+      },
+      "mate": "punter-2"
+    },
+    {
+      "id": "punter-2",
+      "trade": "visitor",
+      "role": "Punter",
+      "bodyType": "female",
+      "manner": "dry",
+      "hair": ["hair.short_side", "#743A2A"],
+      "clothes": "wardrobe-study-clothing-civilian_f",
+      "place": {
+        "deck": 2,
+        "at": [12.35, 13.45],
+        "faceDeg": -28
+      },
+      "mate": "punter-1"
+    },
+    {
+      "id": "sleeper-row",
+      "trade": "visitor",
+      "role": "Lodger",
+      "bodyType": "male",
+      "manner": "bored",
+      "hair": ["hair.tousled", "#1F1B1E"],
+      "clothes": "wardrobe-study-clothing-civilian",
+      "place": {
+        "seat": "bunks/den.mattress-1/1"
+      },
+      "asleep": true
+    },
+    {
+      "id": "heavy-row",
+      "trade": "watch",
+      "role": "House heavy",
+      "bodyType": "male",
+      "manner": "bored",
+      "hair": ["hair.short_side", "#5A3A28"],
+      "clothes": "wardrobe-study-clothing-engineer",
+      "place": {
+        "seat": "bunks/den.seat.can-2/1"
+      },
+      "reaction": "wary"
     }
   ],
   "rounds": [
     {
       "postId": "loader",
       "stops": [
-        { "at": [15.4, 27.3], "faceDeg": 180, "minutes": 2 },
-        { "at": [26.6, 3.6], "faceDeg": 0, "minutes": 2 },
-        { "at": [16, 14.6], "faceDeg": 20, "minutes": 1.5 },
-        { "at": [22.2, 29.9], "faceDeg": 0, "minutes": 1 }
+        {
+          "at": [15.4, 27.3],
+          "faceDeg": 180,
+          "minutes": 2
+        },
+        {
+          "at": [26.6, 3.6],
+          "faceDeg": 0,
+          "minutes": 2
+        },
+        {
+          "at": [16, 14.6],
+          "faceDeg": 20,
+          "minutes": 1.5
+        },
+        {
+          "at": [22.2, 29.9],
+          "faceDeg": 0,
+          "minutes": 1
+        }
       ],
       "party": "loader",
       "behindS": 0,
@@ -134,28 +253,29 @@
         [[15.4, 27.3]],
         [
           [15.4, 27.3],
-          [18.75, 27],
-          [20.75, 25.25],
+          [18.5, 28],
+          [19.25, 28],
+          [20.25, 26.75],
+          [20.75, 25],
           [20.75, 11.75],
           [20, 11],
           [19.25, 8],
           [19.25, 7.75],
-          [21.25, 6],
-          [23.25, 5],
-          [24.75, 3.5],
+          [24.25, 3.5],
           [26.6, 3.6]
         ],
         [
           [26.6, 3.6],
           [24.5, 3.75],
-          [20.75, 6.75],
           [19.5, 7.5],
           [17.75, 10.75],
           [16, 14.6]
         ],
         [
           [16, 14.6],
-          [20.75, 15.75],
+          [17.5, 14.75],
+          [20.5, 15.5],
+          [20.75, 16.5],
           [22.2, 29.9]
         ],
         [
@@ -167,10 +287,24 @@
     {
       "postId": "visitor-hall",
       "stops": [
-        { "seat": "hall/den.seat.can-2/1", "minutes": 5 },
-        { "at": [15.8, 15.2], "faceDeg": 0, "minutes": 1 },
-        { "at": [28, 15.6], "faceDeg": 0, "minutes": 2 },
-        { "seat": "hall/den.bench.red-1/1", "minutes": 4 }
+        {
+          "seat": "hall/den.seat.can-2/1",
+          "minutes": 5
+        },
+        {
+          "at": [14.8, 14.2],
+          "faceDeg": 0,
+          "minutes": 1
+        },
+        {
+          "at": [28, 15.6],
+          "faceDeg": 0,
+          "minutes": 2
+        },
+        {
+          "seat": "hall/den.bench.red-1/1",
+          "minutes": 4
+        }
       ],
       "party": "visitor-hall",
       "behindS": 0,
@@ -181,21 +315,20 @@
         [
           [23.62, 10.25],
           [23.75, 11],
-          [15.8, 15.2]
+          [14.8, 14.2]
         ],
         [
-          [15.8, 15.2],
-          [24.5, 15.75],
+          [14.8, 14.2],
           [26.75, 16.25],
           [28, 15.6]
         ],
         [
           [28, 15.6],
           [25.75, 13],
-          [14.4, 9.54]
+          [13.9, 9.54]
         ],
         [
-          [14.4, 9.54],
+          [13.9, 9.54],
           [22.25, 11.5],
           [23.25, 11.5],
           [23.75, 11],
@@ -206,9 +339,19 @@
     {
       "postId": "visitor-quay",
       "stops": [
-        { "seat": "quay/seat.row.3-1/2", "minutes": 6 },
-        { "at": [21.5, 30.4], "faceDeg": 0, "minutes": 1 },
-        { "seat": "hall/den.seat.can-6/1", "minutes": 5 }
+        {
+          "seat": "quay/seat.row.3-1/2",
+          "minutes": 6
+        },
+        {
+          "at": [21.5, 30.4],
+          "faceDeg": 0,
+          "minutes": 1
+        },
+        {
+          "seat": "hall/den.seat.can-6/1",
+          "minutes": 5
+        }
       ],
       "party": "visitor-quay",
       "behindS": 0,
@@ -218,12 +361,11 @@
         [[11.9, 28.5]],
         [
           [11.9, 28.5],
-          [20.25, 29.75],
           [21.5, 30.4]
         ],
         [
           [21.5, 30.4],
-          [22, 19.75],
+          [21.75, 19.5],
           [22.25, 16.75],
           [23, 14.25],
           [24, 13.25],
@@ -236,8 +378,8 @@
           [23, 14.25],
           [20.75, 23],
           [20.75, 25.25],
-          [20, 26],
-          [18.25, 27.5],
+          [20, 27],
+          [19.25, 28],
           [11.9, 28.5]
         ]
       ]
@@ -245,35 +387,43 @@
     {
       "postId": "visitor-row",
       "stops": [
-        { "seat": "bunks/den.seat.can-1/1", "minutes": 6 },
-        { "at": [-7.25, 10.08], "faceDeg": 12, "minutes": 1.5 },
-        { "at": [16.6, 15.2], "faceDeg": 0, "minutes": 2 }
+        {
+          "seat": "bunks/den.seat.can-1/1",
+          "minutes": 6
+        },
+        {
+          "at": [-7.25, 10.08],
+          "faceDeg": 12,
+          "minutes": 1.5
+        },
+        {
+          "at": [16.9, 14.2],
+          "faceDeg": 0,
+          "minutes": 2
+        }
       ],
       "party": "visitor-row",
       "behindS": 0,
       "deck": 2,
       "everyMinutes": 0,
       "ways": [
-        [[47.84, 10.14]],
+        [[47.46, 9.81]],
         [
-          [47.84, 10.14],
-          [16.75, 11.5],
-          [-5.25, 10],
-          [-5.75, 9.75],
+          [47.46, 9.81],
+          [18, 11.5],
+          [-6.5, 9.75],
           [-7.25, 10.08]
         ],
         [
           [-7.25, 10.08],
-          [1.25, 10.25],
-          [2.75, 10.5],
-          [15.5, 14.5],
-          [16.6, 15.2]
+          [2, 10.25],
+          [6.25, 10.5],
+          [16.9, 14.2]
         ],
         [
-          [16.6, 15.2],
-          [26.5, 13],
-          [46.5, 10.25],
-          [47.84, 10.14]
+          [16.9, 14.2],
+          [29.25, 13],
+          [47.46, 9.81]
         ]
       ]
     }

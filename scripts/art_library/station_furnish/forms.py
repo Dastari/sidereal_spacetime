@@ -36,6 +36,8 @@ sector, GRAPHITE, STEEL = structure.sector, structure.GRAPHITE, structure.STEEL
 FITTINGS = {}
 # Edges from here on get all their steps; thinner ones than FINE_M stay sharp; a round thing may miss its circle by CHORD_M.
 ROUND_M, FINE_M, CHORD_M = 0.06, 0.009, 0.0055
+# Capitals of this height are still read when the far version of a piece is on the screen.
+READ_M = 0.09
 
 
 class Fitting(Piece):
@@ -45,6 +47,7 @@ class Fitting(Piece):
         self.pins, self.hinges, self.uses, self.solids = [], {}, [], None
         self._pin, self._hide = "", 0
         self.caps, self._gone = [], []
+        self.bodies, self.cables = [], []  # what solids.py writes down for the layout: solid parts, and ends of cables
         self.breath = {}  # face number -> lamp of the ships that breathes (packages/render/src/orbital-motion.ts)
 
     # ---- what a face belongs to ----------------------------------------------------------------
@@ -69,11 +72,19 @@ class Fitting(Piece):
         if not self._hide:
             self.caps.append((slot, [self.matrix @ Vector(q) for q in points], (turn @ Vector(normal)).normalized(), shade, self._pin, self.part))
 
+    def body(self, points):
+        """Notes a solid part as a box in the local frame: its middle, half its size, and two of its axes."""
+        if not self._hide and not self.lod and points:
+            lo, hi = ([f(q[i] for q in points) for i in range(3)] for f in (min, max))
+            turn = self.matrix.to_3x3()
+            self.bodies.append((self.matrix @ Vector([(a + b) / 2 for a, b in zip(lo, hi)]), [(b - a) / 2 for a, b in zip(lo, hi)], turn @ Vector((1, 0, 0)), turn @ Vector((0, 1, 0))))
+
     def _solid(self, bm, slot, bevel, segments, shade, keep=lambda n: True):
         """As the kit's, but it remembers the sides that were left out. The camera of the game shows 45 to 110 dots
         for each metre: an edge under 9 mm is no dot wide, and up to 6 cm one step looks as round as two."""
         bevel, segments = (bevel, segments) if bevel >= ROUND_M else (bevel if bevel >= FINE_M else 0, 1)
         bm.normal_update()
+        self.body([v.co for v in bm.verts])
         gone = self._gone + [([v.co.copy() for v in f.verts], f.normal.copy()) for f in bm.faces if not keep(f.normal)]
         self._gone, first = [], len(self.verts)
         super()._solid(bm, slot, bevel, segments, shade, keep)
@@ -95,6 +106,17 @@ class Fitting(Piece):
         if not self.lod:
             sides = min(sides, max(6, 2 * ceil(pi / acos(1 - min(1.0, CHORD_M / max(r for r, _ in profile))) / 2)))
         super().lathe(slot, profile, centre, sides, start, sweep, shade, sharp)
+        # A round part is two boxes across each other, which together stay inside it.
+        r, zs, first = max(q for q, _ in profile), [z for _, z in profile], self.matrix
+        for turn in (0, pi / 4) if abs(sweep - 2 * pi) < 1e-6 else ():
+            k = r * 0.76
+            self.matrix = first @ Matrix.Translation((*centre, 0)) @ Matrix.Rotation(turn, 4, "Z")
+            self.body([(-k, -k, min(zs)), (k, k, max(zs))])
+        self.matrix = first
+        if abs(sweep - 2 * pi) >= 1e-6:  # a shell that is open on one side: short walls along it
+            at = lambda i: (centre[0] + r * cos(start + sweep * i / 8), centre[1] + r * sin(start + sweep * i / 8))
+            for i in range(8):
+                self.rod((*at(i), 0), (*at(i + 1), 0), 0.03, min(zs), max(zs))
         if len(self.faces) == n or abs(sweep - 2 * pi) > 1e-6 or profile[0] == profile[-1]:
             return
         k = max(6, sides // 2) if self.lod else sides
@@ -124,6 +146,16 @@ class Fitting(Piece):
         self.hinges[name] = [round(v, 3) for v in self.matrix @ Vector(pivot)]
         yield
         self.part = old
+
+    def text(self, slot, string, x, y, z, cap=0.3, *rest, **more):
+        """Words on a board stay on it from far away: a board that goes blank when one walks away looks broken."""
+        lod = self.lod
+        if lod and self.group == "den" and cap >= READ_M:
+            self.lod, more["resolution"] = 0, 1
+        try:
+            return super().text(slot, string, x, y, z, cap, *rest, **more)
+        finally:
+            self.lod = lod
 
     @contextmanager
     def fine(self):
@@ -168,6 +200,11 @@ class Fitting(Piece):
 
     def tube(self, slot, points, radius, *rest, **more):
         """Rails and handles stay in LOD1 too; only wires go."""
+        first = len(self.bodies)
+        for a, b in zip(points, points[1:]):
+            self.rod(a, b, radius * 0.8)
+        if not more.get("closed") and not self._hide and not self.lod:
+            self.cables.append((radius, self.matrix @ Vector(points[0]), self.matrix @ Vector(points[-1]), range(first, len(self.bodies))))
         n = len(self.faces)
         super().tube(slot, points, max(radius, 0.025) if self.lod and radius >= 0.014 else radius, *rest, **more)
         if self.lod and len(self.faces) - n >= 4 and not more.get("closed"):
@@ -176,6 +213,15 @@ class Fitting(Piece):
                 q = [self.verts[f[k]] for f, k in ends]
                 normal = (q[1] - q[0]).cross(q[2] - q[1]).normalized()
                 self.caps.append((slot, q, normal, more.get("shade", 1.0), self._pin, self.part))
+
+    def rod(self, a, b, radius, z0=None, z1=None):
+        """Notes a straight run, or an upright plate between two points."""
+        a, b, old = Vector(a), Vector(b), self.matrix
+        if (b - a).length > 1e-6:
+            self.matrix = old @ Matrix.Translation(a) @ Vector((1, 0, 0)).rotation_difference(b - a).to_matrix().to_4x4()
+            z0, z1 = (-radius, radius) if z0 is None else (z0, z1)
+            self.body([(0, -radius, z0), ((b - a).length, radius, z1)])
+            self.matrix = old
 
     def edge(self, a, b, z=0.0, tilt=0.0):
         """Local frame on a plan edge: +X runs from a to b and -Y looks out of the piece."""

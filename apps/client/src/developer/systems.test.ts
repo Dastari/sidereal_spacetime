@@ -76,6 +76,7 @@ function bench(o: { may?: boolean; edit?: boolean; home?: Doc } = {}) {
           drafts.set(a.draftId, {
             ...detail("live:system:home"),
             ...{ id: a.draftId, name: c.name, revision },
+            ...("document" in c && { document: c.document }),
           });
         else if (c.do === "edit" || c.do === "undo") {
           const commands = c.do === "edit" ? c.commands : undos.pop()!,
@@ -263,6 +264,16 @@ it("shows an area in the world while it is changed, and a slider is one step", a
     AMBIENCE_LOOKS.find(({ id }) => id === "dark-field")!.ambience.fog!.density,
   );
 
+  // Where two areas overlap, the one with the higher rank is seen.
+  field("priority").onChange(3);
+  await b.settle();
+  const zone = () =>
+    b.room.region("home")!.zones!.find((z) => !z.root)!.priority;
+  expect(zone()).toBe(3);
+  field("priority").onChange(0);
+  await b.settle();
+  expect(zone()).toBeUndefined();
+
   expect(field("area-intensity").value).toBe(100);
   field("area-intensity").onChange(200);
   await b.settle();
@@ -294,6 +305,51 @@ it("shows an area in the world while it is changed, and a slider is one step", a
   await b.settle();
   expect(fog()).toEqual({ look: "dark-field", sky: "green-storm" });
   expect(b.room.region("elsewhere")).toBeUndefined();
+});
+it("bends the line on both sides of a round point by hand", async () => {
+  const b = bench();
+  b.room.open();
+  await b.settle();
+  await b.press("draft");
+  let view = await b.press("new-zones");
+  view.placing!.put({ x: 0, y: 5e6 });
+  view = await b.settle();
+  const zone = () => [...b.drafts.values()][0]!.document.zones![0]!,
+    set = (id: string, to: unknown) => {
+      const field = b.ui.view
+        .form!.groups.flatMap((g) => g.fields)
+        .find((f) => f.id === id);
+      (field as { onChange: (v: unknown) => void }).onChange(to);
+      return b.settle();
+    },
+    bends = () =>
+      b.ui.view.handles!.filter((h) => h.id.startsWith("bend")).length;
+  await set("shape", "polygon");
+  b.ui.view.pickHandle!("point-0");
+  view = await b.settle();
+  expect(bends()).toBe(0);
+  view = await set("round", true);
+  expect(bends()).toBe(2);
+  const at = zone().vertices[0]!,
+    pull = (x: number, y: number) => {
+      const { x: zx, y: zy } = zone();
+      const to = { x: zx + at.x + x, y: zy + at.y + y };
+      b.ui.view.pickHandle!("bend-out");
+      b.ui.view.reshape!("bend-out", to, true);
+      return b.settle();
+    };
+  await pull(3000, 0);
+  let bent = zone().vertices[0]!;
+  expect(bent.out).toEqual({ x: 3000, y: 0 });
+  // The other side keeps in line with it.
+  expect(bent.in!.x).toBeLessThan(0);
+  expect(bent.in!.y).toBeCloseTo(0);
+  await set("even", false);
+  const before = zone().vertices[0]!.in;
+  await pull(0, 4000);
+  bent = zone().vertices[0]!;
+  expect(bent.out).toEqual({ x: 0, y: 4000 });
+  expect(bent.in).toEqual(before);
 });
 it("keeps the number of asteroids when a legacy field is stretched", async () => {
   const b = bench();
@@ -544,3 +600,43 @@ it.each(["zones", "fields"] as const)(
     expect(read()).toEqual([first]);
   },
 );
+
+it("begins a new star system in a free place, and asks for its name before it goes live", async () => {
+  const { room, choose, settle, live, drafts } = bench();
+  room.open();
+  const view = await settle();
+  (
+    view.tools.find((t) => t.id === "open") as unknown as { action(): void }
+  ).action();
+  const items = choose.mock.calls.at(-1)![1] as {
+    id: string;
+    run(): void;
+  }[];
+  items.find(({ id }) => id === "new-system")!.run();
+  let now = await settle();
+  now = await settle();
+  const [draft] = [...drafts.values()],
+    map = draft!.document;
+  expect(now.map!.bodies).toHaveLength(1);
+  expect(map.primaryStarId).toBe(map.bodies[0]!.id);
+  expect(Math.hypot(map.center.x, map.center.y)).toBeGreaterThan(
+    HOME.radius + map.radius,
+  );
+  expect(now.live).toMatchObject({
+    blocked: "Give the star system a name first",
+  });
+  drafts.set(draft!.id, {
+    ...draft!,
+    document: { ...map, name: "Lodestar" },
+  });
+  room.refresh();
+  now = await settle();
+  expect(now.live!.blocked).toBeUndefined();
+  now.live!.run();
+  await settle();
+  expect(live.mock.calls.at(-1)).toMatchObject([
+    { do: "map", draftId: draft!.id },
+    "Put Lodestar into the world?",
+    "Go live",
+  ]);
+});

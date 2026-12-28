@@ -24,7 +24,7 @@ export interface NpcPlace {
   /** One metre ahead of them. */
   faces: readonly [number, number];
   /** Where customers stand along the counter, which may be longer than a voice carries. For somebody
-   * at a post: where they stand themselves. */
+   * at a post: where they stand themselves, or before their bar. */
   desks: readonly (readonly [number, number])[];
 }
 const places = new WeakMap<CompiledStation, ReadonlyMap<string, NpcPlace>>();
@@ -42,6 +42,7 @@ export function npcPlaces(
             post &&
             post.trade !== "visitor" &&
             !post.cameraDesk &&
+            !post.asleep &&
             !post.round &&
             stationPostPlace(station, post);
         if (!place) continue;
@@ -54,7 +55,7 @@ export function npcPlaces(
           x,
           y,
           faces: [x - Math.sin(facing), y + Math.cos(facing)],
-          desks: [[x, y]],
+          desks: [("desk" in post.place && post.place.desk) || [x, y]],
         });
         continue;
       }

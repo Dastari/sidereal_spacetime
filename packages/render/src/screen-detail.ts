@@ -59,6 +59,10 @@ export function watchDetail(
   });
 }
 
+const nearParts = new WeakMap<Mesh, { vertices: number; indices: number }>();
+/** How much of the buffers of a mesh is its near version, when a far one lies behind it. */
+export const nearPartOf = (mesh: Mesh) => nearParts.get(mesh);
+
 /** Adds the far version to a mesh of one part. Both lie in the same buffers and
  * only the range that is drawn changes, so copies, picking and paint stay one. */
 export function addFarVersion(mesh: Mesh, far: VertexData) {
@@ -82,6 +86,7 @@ export function addFarVersion(mesh: Mesh, far: VertexData) {
     [part.verticesStart, part.verticesCount, part.indexStart, part.indexCount] =
       ranges[which];
   };
+  nearParts.set(mesh, { vertices, indices });
   // The size of the thing is that of its near version.
   mesh.buildBoundingInfo(minimum, maximum);
   show("near");

@@ -25,7 +25,7 @@ sys.dont_write_bytecode = True
 import cabin, cargo, control, counters, displays, goods, green, habitat, living, machines, seating, security, works  # noqa: E402,E401,F401
 from forms import FITTINGS, fillet, fitting, octagon, screen  # noqa: E402
 
-import ship_first_wayfarer, ship_sofas  # noqa: E402,E401,F401
+import ship_first_wayfarer, ship_sofas, ship_works  # noqa: E402,E401,F401
 from ship_paint import LAMPS, PAINT, rows, surface, turned  # noqa: E402
 from ship_parts import ROOT, model  # noqa: E402
 
@@ -106,6 +106,8 @@ SHIP = {
     "cabin.table.operating": "Operating table", "cabin.scanner": "Wall scanner", "cabin.camera": "Room camera", "cabin.stretcher": "Stretcher",
     "cabin.cell.bed": ("Cell bunk", "bunk.cell"), "cabin.cell.toilet": ("Cell toilet with basin", "toilet.steel"),
     "cabin.desk.custody": ("Custody desk", "desk.staff.l", custody), "cabin.tree": "Tree in a planter", "cabin.crystal": "Singing crystal",
+    "cabin.bed.head": "Sickbed panel", "cabin.monitor": ("Bedside monitor", "monitor.medical"), "cabin.drill": "Pillar drill", "cabin.pump": "Pump in pieces",
+    "cabin.lifter": ("Fork lifter", "lifter", ship_works.bright), "cabin.cabinet.power": "Power cabinet", "cabin.planter": "Planter",
 }  # fmt: skip
 STORAGE = (
     "cabin.locker.suit",

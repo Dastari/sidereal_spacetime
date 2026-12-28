@@ -14,7 +14,7 @@ export const DEPOT_SHOP: StationShop = {
   id: "depot",
   planId: DEPOT_PLAN,
   name: "Depot",
-  neon: { text: "DEPOT", icon: "fuel", color: "cyan" },
+  neon: { icon: "fuel", color: "cyan" },
   kind: "kiosk",
   fitout: "workshop",
   place: { room: "depot" },
@@ -44,7 +44,7 @@ export const PUMP_ID = "fuel-pump";
 export const stationPump = (planId: string): StationShop => ({
   ...DEPOT_SHOP,
   ...{ id: PUMP_ID, planId, name: "Fuel pump", sells: [] },
-  neon: { text: "FUEL", icon: "fuel", color: "cyan" },
+  neon: { icon: "fuel", color: "cyan" },
   place: { room: "berths" },
 });
 /** Five tanks of a medium ship. */

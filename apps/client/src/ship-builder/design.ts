@@ -18,6 +18,7 @@ import {
   turnQuarterSteps,
   type ShipRoomStamp,
 } from "@sidereal/content/ship-room-stamps";
+import { defaultCentreline } from "@sidereal/content/prefab-symmetry";
 import {
   deriveInterior,
   fixtureDesignTexels,
@@ -38,6 +39,15 @@ import {
   isUnfinishedShip,
   STOPS_FLYING,
 } from "@sidereal/sim/ship-build-check";
+import { sameRect } from "@sidereal/content/prefab-symmetry";
+import {
+  mirrorBox,
+  mirrorPoint,
+  OTHER_SIDE,
+  twinIn,
+  twinPiece,
+  twinTile,
+} from "./twin";
 import {
   lookChanges,
   lookLabel,
@@ -152,6 +162,9 @@ const CLOSE_M = 0.35;
 /** So near to a side of the hull a lamp in the hand goes onto it, metres. */
 const LAMP_SIDE_REACH_M = 1.5;
 
+/** Arrow keys carry a piece this far, metres. */
+const NUDGE_M = { part: 1, furniture: 0.25 } as const;
+
 type WallCommand = Extract<VesselCommand, { do: "wall" } | { do: "room-part" }>;
 
 const TURNS: readonly Turn[] = ["fore", "port", "aft", "starboard"];
@@ -161,6 +174,8 @@ interface Step {
   readonly back: VesselCommand[];
   /** The ship before and after a room was parted: the order tells the two sides apart. */
   readonly parted?: readonly [ShipPrefabDocumentV1, ShipPrefabDocumentV1];
+  /** The piece that the arrow keys carried. */
+  readonly nudged?: string;
 }
 /** Steps that somebody else keeps, such as the drafts of developer mode: the window shows a step at
  * once, and the keeper answers with `take`. */
@@ -181,6 +196,12 @@ export interface DesignPreview {
   readonly replaces?: string;
   readonly polygon?: readonly (readonly [number, number])[];
   readonly pieces: VesselPiece[];
+  /** What goes to the other side with it. */
+  readonly twins?: readonly Twin[];
+}
+interface Twin {
+  readonly piece: VesselPiece;
+  readonly polygon?: readonly (readonly [number, number])[];
 }
 
 export interface HeldPiece {
@@ -226,6 +247,8 @@ export function createShipDesign(
     /** Guns on the roof that the one in the hand can replace. */
     roofSwaps: readonly string[] = [],
     near: readonly [number, number] | undefined,
+    /** The middle of the ship while both sides are built at once. */
+    middle: number | undefined,
     serial = 0;
   let baseProblemsCache: ReadonlySet<string> | undefined;
   const unfinished = !!profile.unbuilt || isUnfinishedShip(original, catalog);
@@ -388,6 +411,34 @@ export function createShipDesign(
     undone = [];
     return [];
   };
+  /** The same step with its twin on the other side. Both are done, or none. */
+  const changeBoth = (
+    label: string,
+    forward: VesselCommand[],
+    twins: readonly VesselCommand[],
+  ) => {
+    const said = change(label, [...forward, ...twins]);
+    if (!said.length || !twins.length) return said;
+    return editVessel(ship, forward, { catalog, profile }).ok
+      ? [{ ...said[0]!, text: OTHER_SIDE + said[0]!.text }]
+      : said;
+  };
+  /** The piece on the other side that is changed along with this one. */
+  const twinOf = (p: VesselPiece | undefined) =>
+    p && middle !== undefined ? twinIn(pieces, p, middle) : undefined;
+  /** The same room on the other side of the ship. */
+  const roomTwinOf = (room: PrefabRoom | undefined) => {
+    if (!room || middle === undefined) return undefined;
+    const there = mirrorBox(room.rect, middle);
+    return ship.rooms.find(
+      (r) =>
+        r.id !== room.id &&
+        r.type === room.type &&
+        r.stamp === room.stamp &&
+        (r.deck ?? 0) === (room.deck ?? 0) &&
+        sameRect(r.rect, there),
+    );
+  };
   const freshId = (what: string) => {
     const base = what.replace(/[^a-z0-9]+/g, "-");
     let id: string;
@@ -468,8 +519,15 @@ export function createShipDesign(
         : [];
   };
   const replace = (old: VesselPiece, what: string) => {
-    const swap = replacing(old.id, what);
-    const said = change(`Swap ${nameText(old.name)}`, swap);
+    const swap = replacing(old.id, what),
+      other = twinOf(old);
+    const said = changeBoth(
+      `Swap ${nameText(old.name)}`,
+      swap,
+      other && !swap.some((c) => c.do === "replace" && c.id === other.id)
+        ? replacing(other.id, what)
+        : [],
+    );
     const mine = swap.find((c) => c.do === "replace" && c.id === old.id);
     if (!said.length && mine?.do === "replace") selected = mine.newId;
     return said;
@@ -666,10 +724,150 @@ export function createShipDesign(
     };
   };
 
+  /** What a click does with the piece in the hand. */
+  const placing = (at: NonNullable<ReturnType<typeof wanted>>) => {
+    if (at.plan) return at.plan;
+    const { id, what, turn } = at,
+      { from, roof, roomFrom } = held!;
+    if (roomFrom)
+      return {
+        ...{ do: "room-move", id, at: at.at, turn },
+      } satisfies VesselCommand;
+    if (isRoomTool(what))
+      return {
+        ...{ do: "room-stamp", id, stamp: roomStampIdFromTool(what)! },
+        ...{ at: at.at, turn },
+      } satisfies VesselCommand;
+    if (isHullTool(what)) {
+      const cell: [number, number] = [at.at[0], at.at[1]],
+        spec = heldHullSpec(held);
+      return (
+        spec
+          ? {
+              ...{ do: "hull-add", cell },
+              ...(spec.shape !== "square" || spec.rot !== 0 || spec.reflected
+                ? spec
+                : {}),
+            }
+          : { do: "hull-remove", cell }
+      ) satisfies VesselCommand;
+    }
+    const spot = { id, at: at.at, ...(roof ? {} : { turn }) };
+    return (
+      from
+        ? { do: "move", ...spot }
+        : { do: "place", what, ...spot, ...(roof ? { roof } : {}) }
+    ) satisfies VesselCommand;
+  };
+  /** The same on the other side: a new piece, or the one that stands there already. */
+  const twinsOf = (
+    mine: VesselCommand,
+    lands: VesselPiece | undefined,
+  ): VesselCommand[] => {
+    if (middle === undefined) return [];
+    const tile = twinTile(mine, middle);
+    if (tile) return [tile];
+    const twin = lands && twinPiece(lands, middle);
+    if (!twin) return [];
+    const { at, turn } = twin;
+    if (mine.do === "room-stamp" || mine.do === "room-move") {
+      // A room over the middle is on both sides already.
+      if (lands.rect[1] < middle && lands.rect[3] > middle) return [];
+      const at: [number, number] = [twin.rect[0], twin.rect[1]];
+      if (mine.do === "room-stamp")
+        return [{ ...mine, id: freshId(mine.stamp), at, turn }];
+      const other = roomTwinOf(ship.rooms.find((r) => r.id === mine.id));
+      return other ? [{ ...mine, id: other.id, at, turn }] : [];
+    }
+    if (mine.do === "move") {
+      const other = twinOf(pieces.find((p) => p.id === mine.id));
+      return other
+        ? [{ do: "move", id: other.id, at, ...(mine.turn ? { turn } : {}) }]
+        : [];
+    }
+    if (mine.do !== "place") return [];
+    return [
+      {
+        ...{ do: "place", id: freshId(mine.what), what: mine.what, at },
+        ...(mine.roof
+          ? { roof: { ...mine.roof, facing: turn! } }
+          : turn
+            ? { turn }
+            : {}),
+      },
+    ];
+  };
+  let twinSeen:
+    | {
+        one: DesignPreview;
+        ship: ShipPrefabDocumentV1;
+        middle: number;
+        value: DesignPreview;
+      }
+    | undefined;
+  /** With what goes to the other side, and why it does not fit there. */
+  const withTwins = (one: DesignPreview | undefined) => {
+    const at = middle === undefined || !one ? undefined : wanted();
+    if (!one || !at || middle === undefined) return one;
+    if (
+      twinSeen?.one === one &&
+      twinSeen.ship === ship &&
+      twinSeen.middle === middle
+    )
+      return twinSeen.value;
+    const line = middle,
+      mine = placing(at),
+      lands = one.pieces.find(({ id }) => id === at.id),
+      takes = roofSwap(),
+      other = twinOf(takes),
+      more = takes
+        ? other
+          ? replacing(other.id, at.what)
+          : []
+        : twinsOf(mine, lands),
+      edit =
+        one.why || !more.length
+          ? undefined
+          : editVessel(
+              ship,
+              [...(takes ? replacing(takes.id, at.what) : [mine]), ...more],
+              { catalog, profile },
+            ),
+      twin = more.length && lands ? twinPiece(lands, line) : undefined,
+      value: DesignPreview = {
+        ...one,
+        ...(edit && !edit.ok
+          ? {
+              why: OTHER_SIDE + edit.problems[0]!.text,
+              code: edit.problems[0]!.code,
+            }
+          : {}),
+        ...(twin
+          ? {
+              twins: [
+                {
+                  piece: { ...twin, id: `${twin.id}~` },
+                  polygon: one.polygon?.map((p) => mirrorPoint(p, line)),
+                },
+              ],
+            }
+          : {}),
+      };
+    twinSeen = { one, ship, middle, value };
+    return value;
+  };
+
   return {
     original,
     catalog,
     profile,
+    /** Both sides are built at once; the number is the line between them. */
+    get middle() {
+      return middle;
+    },
+    bothSides(on: boolean) {
+      middle = on ? defaultCentreline(ship) : undefined;
+    },
     /** The squares one can walk on. */
     get floors() {
       return floorsOf();
@@ -895,9 +1093,12 @@ export function createShipDesign(
         (r) => (r.deck ?? 0) === 0 && r.id === roomId,
       );
       if (!room) return [];
-      const said = change(`Take out ${nameText(room.label)}`, [
-        { do: "room-remove", id: roomId },
-      ]);
+      const other = roomTwinOf(room),
+        said = changeBoth(
+          `Take out ${nameText(room.label)}`,
+          [{ do: "room-remove", id: roomId }],
+          other ? [{ do: "room-remove", id: other.id }] : [],
+        );
       if (!said.length) selectedRoomId = undefined;
       return said;
     },
@@ -1024,8 +1225,12 @@ export function createShipDesign(
     },
     /** Nothing in the hand any more; what is chosen stays chosen. */
     drop: letGo,
-    /** Everything the hand carries, and why it does not fit here (memoized per snapped position). */
+    /** Everything the hand carries, what goes to the other side, and why it does not fit. */
     preview(): DesignPreview | undefined {
+      return withTwins(this.previewOne());
+    },
+    /** Without the other side (memoized per snapped position). */
+    previewOne(): DesignPreview | undefined {
       const at = wanted();
       if (!at) return undefined;
       const takes = roofSwap();
@@ -1259,77 +1464,68 @@ export function createShipDesign(
       const seen = this.preview();
       if (seen?.code === "lock") return [{ code: "lock", text: seen.why! }];
       if (at.plan) {
-        const said = change(wallWords(at.plan), [at.plan]);
+        const said = changeBoth(
+          wallWords(at.plan),
+          [at.plan],
+          twinsOf(at.plan, undefined),
+        );
         // A second click would close the new door again.
         if (!said.length && at.plan.do === "room-part") letGo();
         return said;
       }
       if (held.roomFrom) {
-        const said = change(`Move ${nameText(held.roomFrom.label)}`, [
-          { do: "room-move", id: held.id, at: at.at, turn: at.turn },
-        ]);
+        const mine = placing(at),
+          said = changeBoth(
+            `Move ${nameText(held.roomFrom.label)}`,
+            [mine],
+            twinsOf(mine, seen?.pieces[0]),
+          );
         if (said.length) return said;
         selectedRoomId = held.id;
         letGo();
         return [];
       }
       if (isRoomTool(at.what)) {
-        const stampId = roomStampIdFromTool(at.what)!;
-        const said = change(`Add ${nameText(name(at.what))}`, [
-          {
-            do: "room-stamp",
-            id: at.id,
-            stamp: stampId,
-            at: at.at,
-            turn: at.turn,
-          },
-        ]);
+        const stampId = roomStampIdFromTool(at.what)!,
+          mine = placing(at),
+          said = changeBoth(
+            `Add ${nameText(name(at.what))}`,
+            [mine],
+            twinsOf(mine, seen?.pieces[0]),
+          );
         if (said.length) return said;
         held = { ...held, id: freshId(stampId) };
         refreshExteriorGuides();
         return [];
       }
+      const mine = placing(at),
+        twins = twinsOf(
+          mine,
+          seen?.pieces.find(({ id }) => id === at.id),
+        );
       if (isHullTool(at.what)) {
-        const cell: [number, number] = [at.at[0], at.at[1]];
         const hullSpec = heldHullSpec(held);
-        const cmd: VesselCommand = hullSpec
-          ? {
-              do: "hull-add",
-              cell,
-              ...(hullSpec.shape !== "square" ||
-              hullSpec.rot !== 0 ||
-              hullSpec.reflected
-                ? {
-                    shape: hullSpec.shape,
-                    rot: hullSpec.rot,
-                    reflected: hullSpec.reflected,
-                  }
-                : {}),
-            }
-          : { do: "hull-remove", cell };
-        const said = change(
+        const said = changeBoth(
           hullSpec
             ? hullSpec.shape === "square"
               ? "Add hull tile"
               : `Add ${G.shapeTiles[hullSpec.shape].label}`
             : "Remove hull tile",
-          [cmd],
+          [mine],
+          twins,
         );
         if (!said.length) refreshExteriorGuides();
         return said;
       }
       const { from, roof } = held;
-      const { id, what, turn } = at;
+      const { id, what } = at;
       if (roof) {
         const takes = roofSwap();
         if (takes) return replace(takes, what);
-        const said = change(
+        const said = changeBoth(
           `${from ? "Move" : "Add"} ${nameText(name(what))}`,
-          [
-            from
-              ? { do: "move", id, at: at.at }
-              : { do: "place", id, what, at: at.at, roof },
-          ],
+          [mine],
+          twins,
         );
         if (said.length) return said;
         if (from) {
@@ -1338,11 +1534,11 @@ export function createShipDesign(
         } else held = { ...held, id: freshId(what) };
         return [];
       }
-      const said = change(`${from ? "Move" : "Add"} ${nameText(name(what))}`, [
-        from
-          ? { do: "move", id, at: at.at, turn }
-          : { do: "place", id, what, at: at.at, turn },
-      ]);
+      const said = changeBoth(
+        `${from ? "Move" : "Add"} ${nameText(name(what))}`,
+        [mine],
+        twins,
+      );
       if (said.length) return said;
       if (from) {
         selected = id;
@@ -1357,6 +1553,52 @@ export function createShipDesign(
       }
       return [];
     },
+    /** Carries the chosen piece a little further, along the lines of the plan. */
+    nudge(dx: number, dy: number) {
+      const piece = pieces.find((p) => p.id === selected);
+      if (!piece || held) return [];
+      const step =
+          piece.kind === "furniture" ? NUDGE_M.furniture : NUDGE_M.part,
+        at: [number, number] = [
+          piece.at[0] + dx * step,
+          piece.at[1] + dy * step,
+        ],
+        [x0, y0, x1, y1] = piece.rect,
+        roof = piece.on !== undefined,
+        mine: VesselCommand = {
+          ...{ do: "move", id: piece.id, at },
+          ...(roof || !piece.turn ? {} : { turn: piece.turn }),
+        },
+        label = `Move ${nameText(piece.name)}`,
+        last = keeper ? undefined : done.at(-1),
+        said = changeBoth(
+          label,
+          [mine],
+          twinsOf(mine, {
+            ...{ ...piece, at },
+            rect: [
+              x0 + dx * step,
+              y0 + dy * step,
+              x1 + dx * step,
+              y1 + dy * step,
+            ],
+          }),
+        );
+      // Several presses in a row are one step to undo.
+      if (!said.length && last?.label === label && last.nudged === piece.id) {
+        const { forward, back } = done.pop()!;
+        done[done.length - 1] = {
+          ...last,
+          ...{ forward: [...last.forward, ...forward] },
+          back: [...back, ...last.back],
+        };
+      }
+      if (!said.length) {
+        const now = done.at(-1);
+        if (now) done[done.length - 1] = { ...now, nudged: piece.id };
+      }
+      return said;
+    },
     takeOut(id: string) {
       const piece = pieces.find((p) => p.id === id);
       if (!piece) return [];
@@ -1365,9 +1607,17 @@ export function createShipDesign(
         piece.on === undefined
           ? [piece]
           : pieces.filter((p) => p.on === piece.on);
-      return change(
+      const out = ({ id }: VesselPiece) => ({ do: "remove" as const, id });
+      const twin = twinOf(piece),
+        others = !twin
+          ? []
+          : twin.on === undefined
+            ? [twin]
+            : pieces.filter((p) => p.on === twin.on);
+      return changeBoth(
         `Take out ${nameText(piece.name)}`,
-        all.map((p) => ({ do: "remove" as const, id: p.id })),
+        all.map(out),
+        others.filter((p) => !all.includes(p)).map(out),
       );
     },
     /** Several tries of the same kind one after another are one step to undo. */

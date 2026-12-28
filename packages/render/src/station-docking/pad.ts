@@ -16,7 +16,14 @@ import {
 } from "@sidereal/sim/station-pad";
 import { wingToStation } from "@sidereal/sim/station-structure";
 import { opensForShip } from "../see-player";
-import type { BerthDetail, BerthKit, BerthPart, BerthRow } from "./berth-kit";
+import type {
+  BerthDetail,
+  BerthKit,
+  BerthPart,
+  BerthRow,
+  Put,
+} from "./berth-kit";
+import { floorArrows, floorName, floorRing } from "../station-kit/hangar-floor";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
 import { hullFloor, HULL_FLOOR_SHAPES } from "./hull-floor";
 import { solidBuilder, solidMaterial } from "./solids";
@@ -38,8 +45,9 @@ export const bayLeft = (hatch: number) =>
 const LEAF_TOP_M = -2.05,
   LEAF_FRONT_M = 0.6,
   /** Room for the open leaves beside the opening (m). They push together in there: at their full
-   * width they would stick out of the station. */
-  LEAF_ROOM_M = 2,
+   * width they would stick out of the station. With more room they show below the wall of the bay,
+   * because the camera looks under it at them. */
+  LEAF_ROOM_M = 0.8,
   RIM_M = 2.02,
   /** Height of a wall piece of the kit (m). */
   WALL_M = 1.5,
@@ -49,6 +57,22 @@ const LEAF_TOP_M = -2.05,
   DARK = "#1c2433",
   AMBER = [1, 0.42, 0.04] as const,
   GREEN = [0.1, 1, 0.42] as const;
+
+/** Paint on one leaf: its half of the ring, the name of the pad, and arrows from
+ * the mouth to the middle. The other leaf is the same, turned half round. */
+function paintLeaf(put: Put, name: string, long: number, wide: number) {
+  const z = LEAF_TOP_M + 0.012,
+    ring = Math.min(2, (wide - 2) / 4.4),
+    lay = (
+      ...[id, x, y, up, stretch, turn]: Parameters<
+        Parameters<typeof floorName>[0]
+      >
+    ) => put(id, x, y, up, [...stretch], turn, "primary");
+  floorRing(lay, [0, 0], ring * 3.6, 0.5, z, 0.5);
+  floorName(lay, name, [0, ring * 1.75], ring * 1.9, z);
+  for (const to of [-1, 1] as const)
+    floorArrows(lay, [-to * (long - 4), wide / 2], to, 2.4, z);
+}
 
 export function createPad(
   scene: Scene,
@@ -124,7 +148,7 @@ export function createPad(
       kit.part(
         `pad-leaf-${berth.id}-${i}`,
         leaf,
-        `pad-leaf:${long}:${wide}`,
+        `pad-leaf:${long}:${wide}:${berth.id}`,
         "far",
         (put) => {
           const end = wide + LEAF_ROOM_M,
@@ -139,6 +163,7 @@ export function createPad(
                 1,
               ]);
           }
+          paintLeaf(put, berth.id, long, wide);
         },
       ),
     );

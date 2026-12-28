@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createErrorNote, ERROR_LEAST_MS, ERROR_NOTE_MS } from "./error-note";
+import {
+  createErrorNote,
+  ERROR_LEAST_MS,
+  ERROR_NOTE_MS,
+  playerWords,
+} from "./error-note";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -37,4 +42,20 @@ it("goes when the same thing works, and by itself after a while (#1589)", () => 
   note.say("Connection lost.");
   vi.advanceTimersByTime(60_000);
   expect(shown).toBe("Connection lost.");
+});
+
+it("tells a player what to do, not what the program calls it", () => {
+  expect(playerWords("SenderError: Your ship can fly.")).toBe(
+    "Your ship can fly.",
+  );
+  expect(playerWords("Choose the crates to release")).toContain("release");
+  expect(playerWords("SenderError: Current input lease required")).toContain(
+    "another window",
+  );
+  const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+  expect(playerWords("SenderError: Suit revision conflict")).toContain(
+    "Try again",
+  );
+  expect(log).toHaveBeenCalledWith("Suit revision conflict");
+  log.mockRestore();
 });

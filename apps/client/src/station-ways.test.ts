@@ -180,6 +180,23 @@ it("leads back to the ship in its own hangar", () => {
   ).toMatchObject({ x: 47, y: 18 });
 });
 
+it("leads to the shuttle when the own ship is not at a berth there", () => {
+  const lead = (x: number, y: number, shuttle: boolean) =>
+    questLead({
+      target: { kind: "station", planId: "tumbe" },
+      spot: {
+        station: { ...station, planRevision: KEYSTONE_PLAN.revision },
+        ...{ deck: 2, x, y },
+      },
+      shuttle,
+      stations: [],
+    }).deck;
+  expect(lead(89, 72, true)?.label).toBe("Go here");
+  expect(lead(121, 111, true)?.label).toBe("Shuttle");
+  // While the ship is still coming in, nothing leads anywhere.
+  expect(lead(89, 72, false)).toBeUndefined();
+});
+
 it("tells only the person at the door that it is shut for them", () => {
   const way = [...ways.doorways.values()].find(({ staffOnly }) => staffOnly)!,
     across = 1 - way.axis;

@@ -10,6 +10,7 @@ import {
   gateState,
   jumpDriveHud,
   jumpGateScene,
+  leavesSystem,
 } from "./jump-gate";
 
 const wren = prefabById("fed.s.wren")!,
@@ -99,6 +100,30 @@ it("offers the way there, then the gate, and says what is missing", () => {
     fare: 0,
     command: { id: "open" },
   });
+});
+
+it("knows from the order on that the ship goes to another star system", () => {
+  const through = (phase: string, own: boolean, to: string) => {
+    const db = world(front, phase, own);
+    for (const gate of db.visibleTransitGates.iter())
+      gate.destinationSystemId = to;
+    return leavesSystem(db);
+  };
+  expect(through("alignment", true, "far")).toBe(true);
+  expect(through("alignment", true, "s")).toBe(false);
+  expect(through("alignment", false, "far")).toBe(false);
+  expect(through("cooldown", true, "far")).toBe(false);
+  const driven = (phase: string, targetSystemId: string) => {
+    const db = world(front) as unknown as Record<string, unknown>;
+    db.visibleShipJumpDrives = table("shipId", [
+      { shipId: "wren", phase, targetSystemId },
+    ]);
+    return leavesSystem(db as unknown as Parameters<typeof leavesSystem>[0]);
+  };
+  expect(driven("charging", "far")).toBe(true);
+  expect(driven("charging", "s")).toBe(false);
+  // The last target stays in the row.
+  expect(driven("standby", "far")).toBe(false);
 });
 
 it("names the fare, and what is missing at home", () => {

@@ -1,12 +1,16 @@
 import { stepEngineHeat } from "./afterburner";
 
+const STEPS = 20;
 /** Instruments only. The flight computer still uses its own trip and relight rules.
- * Once per second sample the delivered load of this unit, then apply the same
- * 20 Hz heat curve for one second. Keep tenths of a percent so cooling reaches zero. */
-export function driveHeat(previous: number, load: number, burning: boolean) {
+ * Once per second: the load of this unit summed over the steps without afterburner,
+ * and how many steps had it. The heat curve of 20 steps a second is applied to both,
+ * so a short burst warms its unit by what it was. Tenths of a percent let it cool to zero. */
+export function driveHeat(previous: number, load: number, lit: number) {
+  const burn = Math.min(STEPS, lit),
+    rest = burn < STEPS ? load / (STEPS - burn) : 0;
   let state = { heat: previous / 1000, locked: false };
-  for (let i = 0; i < 20; i++)
-    state = stepEngineHeat(state, load, burning ? "burn" : "");
+  for (let i = 0; i < STEPS; i++)
+    state = stepEngineHeat(state, rest, i < burn ? "burn" : "");
   return Math.round(state.heat * 1000);
 }
 

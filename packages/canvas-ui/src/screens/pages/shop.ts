@@ -113,7 +113,7 @@ export function createShopSource(
         run: () => go({ at: "jobs" }),
       });
     return {
-      ...{ id: "home", title: view.sign, icon: view.icon, tiles },
+      ...{ id: "home", title: view.name, icon: view.icon, tiles },
       ...(view.closed && {
         figure: { value: "Closed", tone: "quiet", art: "lock" },
         text: view.closed,

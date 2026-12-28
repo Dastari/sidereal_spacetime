@@ -279,6 +279,45 @@ export interface StationOutsideItem {
   /** Hold rings: the lane they belong to. */
   lane?: string;
 }
+/** A place in or on the rock of a station: where, how wide, and at what height (over the dock deck). */
+export type StationRockSpot = [x: number, y: number, r: number, z: number];
+/** A lamp that lights the stone round it: where, how high, its colour, and metres that it reaches. */
+export type StationRockLamp = [
+  x: number,
+  y: number,
+  z: number,
+  color: "red" | "green" | "warm" | "cold",
+  reachM: number,
+];
+/** The rock that a station was built into. Ships, people and shots meet its masses; the picture is made
+ * from the same lines, so that nobody flies through stone or into nothing (`station-rock.ts`). */
+export interface StationRock {
+  seed: number;
+  /** Where it is as high as ships and higher: convex, counter-clockwise, side by side or over each
+   * other. A room under one keeps its roof free. */
+  masses: { id: string; topM: number; outline: StationPoint[] }[];
+  /** All other stone lies lower than ships hang: under this height, and so far round the masses. */
+  foot: { topM: number; reachM: number };
+  /** Stone that lies on roofs. */
+  covers?: StationRockSpot[];
+  /** Level ground, for what stands on it. */
+  flats?: StationRockSpot[];
+  /** Open pits: benches that wind down to the floor. */
+  pits?: { at: StationPoint; r: number; topM: number; floorM: number }[];
+  /** Cuts for ways and tunnels. The floor is level, or climbs from `z` at `a` to `end` at `b`. */
+  cuts?: {
+    a: StationPoint;
+    b: StationPoint;
+    halfM: number;
+    z: number;
+    end?: number;
+  }[];
+  /** Funnels where the ground fell in; the height is that of the bottom. */
+  holes?: StationRockSpot[];
+  /** Heaps of broken stone; the height is that of the top. */
+  heaps?: StationRockSpot[];
+  lamps?: StationRockLamp[];
+}
 export interface StationPlan {
   /** Finish of the plant and lifting gear. Omitted on the original stations. */
   plantTechnology?: Technology;
@@ -313,12 +352,12 @@ export interface StationPlan {
   /** The service "docking control": it flies a ship with a berth in, when its pilot asks. Read it
    * through `hasDockingControl`. */
   dockingControl?: boolean;
-  /** Small parts on every plate of the roofs, and berth numbers beside the
-   * airlocks: for a small station, which is seen from near. */
+  /** Small parts on every plate of the roofs: for a small station, which is seen from near. */
   detailedOutside?: boolean;
   /** Nobody maintains it unless it breaks: about this often the light of the whole station sags for
    * some seconds and comes back room by room; see `@sidereal/sim/station-failing-power`. */
   failingPower?: { dipEveryS: number };
+  rock?: StationRock;
   /** Who works and sits here, when it was changed in the game (#876); see `stationPeople`. */
   people?: StationPeople;
   /** Rooms whose furniture was changed in the game (#876), in place of what ships
@@ -739,6 +778,15 @@ export function stationPlanErrors(plan: StationPlan): string[] {
     seen.add(id);
     queue.push(...(next.get(id) ?? []));
   }
+  for (const { id, outline } of plan.rock?.masses ?? [])
+    if (
+      outline.some(([x, y], i) => {
+        const [ax, ay] = outline[(i + 1) % outline.length]!,
+          [bx, by] = outline[(i + 2) % outline.length]!;
+        return (ax - x) * (by - ay) - (ay - y) * (bx - ax) <= 0;
+      })
+    )
+      errors.push(`the rock ${id} is not convex and counter-clockwise`);
   // Without any berth nobody goes in: only its outside is there, like a jump gate's.
   for (const { id } of plan.berths.length ? solid : [])
     if (!seen.has(id)) errors.push(`${id} cannot be reached from a berth`);

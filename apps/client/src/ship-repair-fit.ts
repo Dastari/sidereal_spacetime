@@ -210,7 +210,7 @@ export function nearestRoom(
   return best;
 }
 
-/** Plain-word hull location from nearest room and ship side (e.g. "Hull at the bridge, port side"). */
+/** Plain-word hull location from nearest room and ship side (e.g. "Hull, bridge, port side"). */
 export function hullSpotBaseName(
   cx: number,
   cy: number,
@@ -221,7 +221,7 @@ export function hullSpotBaseName(
   const room = nearestRoom(cx, cy, deckIndex, doc)?.label?.trim();
   if (room) {
     const clean = room.replace(/^the\s+/i, "").toLowerCase();
-    return `Hull at the ${clean}, ${side}`;
+    return `Hull, ${clean}, ${side}`;
   }
   return `Hull, deck ${deckIndex + 1}, ${side}`;
 }

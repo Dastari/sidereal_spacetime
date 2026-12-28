@@ -5,7 +5,12 @@
  */
 import { nameText } from "@sidereal/canvas-ui/kit";
 import { npcId, npcProfile } from "@sidereal/content/npcs";
-import { chitsOf, CREDITS, moneyText } from "@sidereal/content/currencies";
+import {
+  CHIT_FACTIONS,
+  chitsOf,
+  CREDITS,
+  moneyText,
+} from "@sidereal/content/currencies";
 import type {
   PrefabComponentCatalog,
   ShipPrefabDocumentV1,
@@ -100,7 +105,7 @@ export function nextGoal(at: Means): string | undefined {
     const keeper = npcProfile(npcId(quartermaster.planId, quartermaster.id));
     const who = nameText(keeper?.name ?? quartermaster.name);
     return at.chits.balance < gun.price
-      ? `Next goal: a better gun, ${of(at.chits.balance, gun.price, chitsOf(quartermaster.faction!))} · Ask ${who}.`
+      ? `Next goal: a better gun, ${of(at.chits.balance, gun.price, chitsOf(quartermaster.faction!))} from ${CHIT_FACTIONS[quartermaster.faction!].name} jobs · Ask ${who}.`
       : `You can pay for a better gun. Ask ${who}.`;
   }
   // Before the ship is known there is no telling what it lacks.

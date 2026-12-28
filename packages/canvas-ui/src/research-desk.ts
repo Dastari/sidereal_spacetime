@@ -244,51 +244,55 @@ export function createResearchDesk(
     );
     return high;
   }
+  type Said = readonly [text: string, color?: string];
+  /** One thing on the desk's list: its picture, its name and what is said about it. Returns the places
+   * for its buttons, beside the words, or below them where the desk is narrow. */
   type Row = (
     high: number,
     picture: InventoryDefinition,
-  ) => { x: number; y: number; w: number; button: Rect };
+    name: string,
+    said: readonly Said[],
+    buttons?: number,
+  ) => Rect[];
   function paintPlan(
     ui: CanvasUI,
     view: ResearchView,
     plan: ResearchPlan,
     row: Row,
   ) {
-    const at = row(ROW, plan.picture),
-      text = (t: string, dy: number, color: string = palette.muted) =>
-        drawText(ui, t, at.x, at.y + dy, { size: 14, color, width: at.w });
-    drawText(ui, plan.name, at.x, at.y + 18, {
-      name: true,
-      size: 17,
-      width: at.w,
-    });
+    const list = (said: readonly Said[], buttons = 0) =>
+      row(ROW, plan.picture, plan.name, said, buttons)[0]!;
     if (plan.known) {
-      text("You have this plan", 42, palette.green);
-      text("Your machines can make it", 64);
+      list([
+        ["You have this plan", palette.green],
+        ["Your machines can make it"],
+      ]);
       return;
     }
     if (plan.studying) {
-      text("On the desk now", 42, palette.blue);
-      text("Collect it above when it is ready", 64);
+      list([
+        ["On the desk now", palette.blue],
+        ["Collect it above when it is ready"],
+      ]);
       return;
     }
     const { spare, needs, takesMs } = plan,
       block = plan.barred ?? (spare ? researchBlock(view, needs) : plan.bring);
-    text(
-      spare ? `Takes apart ${spare.text}` : plan.bring,
-      42,
-      spare ? palette.gold : palette.muted,
-    );
-    text(
-      plan.barred ?? `${needText(needs)}, ${workTime(takesMs)}`,
-      64,
-      plan.barred || (spare && short(needs)) ? palette.gold : palette.muted,
+    const at = list(
+      [
+        spare ? [`Takes apart ${spare.text}`, palette.gold] : [plan.bring],
+        [
+          plan.barred ?? `${needText(needs)}, ${workTime(takesMs)}`,
+          plan.barred || (spare && short(needs)) ? palette.gold : undefined,
+        ],
+      ],
+      1,
     );
     drawButton(
       ui,
       `research-plan-${plan.id}`,
       "Study",
-      at.button,
+      at,
       () => spare && actions.studyPlan?.(plan.id, spare.partId),
       {
         variant: "primary",
@@ -315,34 +319,77 @@ export function createResearchDesk(
       button = 116;
     drawShopFront(ui, { x: r.x, y: r.y, w: r.w, h: FRONT }, view, "research");
     let y = r.y + FRONT + 12;
-    const row = (high: number, picture: InventoryDefinition) => {
-      const at = { x: r.x, y, w: r.w, h: high };
+    const narrow = r.w < 480;
+    const row: Row = (high, picture, name, said, buttons = 0) => {
+      const icon = Math.min(high - 16, 64),
+        x = r.x + icon + 18,
+        beside = narrow ? 0 : buttons * (button + GAP),
+        w = r.x + r.w - 14 - beside - x,
+        size = high < ROW ? 16 : 17,
+        lines = said.flatMap(([text, color]) =>
+          clampLines(ui, text, w, 3, 14, "label").lines.map(
+            (line) => [line, color] as const,
+          ),
+        ),
+        words = 24 + lines.length * 18,
+        body = Math.max(high, words + 24),
+        whole = body + (narrow && buttons ? h + 12 : 0),
+        at = { x: r.x, y, w: r.w, h: whole };
       drawSurface(ui, at, { kind: "raised" });
-      const icon = Math.min(high - 16, 64);
       drawInventoryIcon(ui, picture, {
         x: at.x + 8,
-        y: at.y + (high - icon) / 2,
+        y: at.y + (body - icon) / 2,
         w: icon,
         h: icon,
       });
-      y += high + GAP;
-      return {
-        x: at.x + icon + 18,
-        w: r.w - icon - 18 - button - 22,
-        y: at.y,
-        button: {
-          x: at.x + r.w - button - 12,
-          y: at.y + (high - h) / 2,
-          w: button,
-          h,
-        },
-      };
+      const top = at.y + (body - words) / 2;
+      drawText(ui, name, x, top, { name: true, size, width: w });
+      lines.forEach(([line, color], i) =>
+        drawText(ui, line, x, top + 24 + i * 18, {
+          size: 14,
+          color: color ?? palette.muted,
+        }),
+      );
+      y += whole + GAP;
+      const wide = narrow
+        ? (r.w - 24 - (buttons - 1) * GAP) / Math.max(1, buttons)
+        : button;
+      return Array.from({ length: buttons }, (_, i) => ({
+        x: narrow
+          ? r.x + 12 + i * (wide + GAP)
+          : r.x + r.w - 12 - button - (buttons - 1 - i) * (button + GAP),
+        y: narrow ? at.y + body : at.y + (whole - h) / 2,
+        w: wide,
+        h,
+      }));
     };
     const { job } = view;
     if (job) {
-      const at = row(JOB, job.definition),
-        ready = job.leftMs <= 0;
-      drawText(ui, job.text, at.x, at.y + 20, { size: 17, width: at.w });
+      const ready = job.leftMs <= 0,
+        top = y,
+        at = { x: r.x + 82, y: top, w: r.w - 82 - (narrow ? 14 : button + 26) },
+        collect = narrow
+          ? { x: r.x + 12, y: top + JOB, w: r.w - 24, h }
+          : {
+              x: r.x + r.w - button - 12,
+              y: top + (JOB - h) / 2,
+              w: button,
+              h,
+            },
+        whole = JOB + (narrow ? h + 12 : 0);
+      drawSurface(ui, { x: r.x, y, w: r.w, h: whole }, { kind: "raised" });
+      drawInventoryIcon(ui, job.definition, {
+        x: r.x + 8,
+        y: top + (JOB - 64) / 2,
+        w: 64,
+        h: 64,
+      });
+      y += whole + GAP;
+      drawText(ui, job.text, at.x, at.y + 20, {
+        size: 17,
+        least: 13,
+        width: at.w,
+      });
       drawMeterBar(
         ui,
         { x: at.x, y: at.y + 38, w: at.w, h: 12 },
@@ -353,7 +400,7 @@ export function createResearchDesk(
         ui,
         ready
           ? "Ready. It waits here for you"
-          : `${workTime(job.leftMs)} left. It goes on while you are away`,
+          : `${workTime(job.leftMs)} left. ${narrow ? "You can go away" : "It goes on while you are away"}`,
         at.x,
         at.y + 70,
         { size: 14, color: palette.muted, width: at.w },
@@ -361,19 +408,12 @@ export function createResearchDesk(
       const block = !view.connected
         ? "Offline"
         : (view.closed ?? (ready ? undefined : "Not ready yet"));
-      drawButton(
-        ui,
-        "research-collect",
-        "Collect",
-        at.button,
-        actions.collect,
-        {
-          variant: "primary",
-          pending: view.pending,
-          disabled: !!block,
-          reason: block,
-        },
-      );
+      drawButton(ui, "research-collect", "Collect", collect, actions.collect, {
+        variant: "primary",
+        pending: view.pending,
+        disabled: !!block,
+        reason: block,
+      });
     }
     const { plans = [] } = view;
     if (plans.length) {
@@ -429,30 +469,28 @@ export function createResearchDesk(
               : " Crates in asteroid fields and wrecks of warships have such pieces."),
         ) + GAP;
     for (const b of view.blueprints) {
-      const at = row(ROW, b.picture),
-        text = (t: string, dy: number, color: string = palette.muted) =>
-          drawText(ui, t, at.x, at.y + dy, { size: 14, color, width: at.w });
-      drawText(ui, b.name, at.x, at.y + 18, {
-        name: true,
-        size: 17,
-        width: at.w,
-      });
+      const list = (said: readonly Said[], buttons = 0) =>
+        row(ROW, b.picture, b.name, said, buttons)[0]!;
       if (b.known) {
-        text("You have this blueprint", 42, palette.green);
         const above = b.makes > view.level;
-        text(
-          above
-            ? `Pieces come out at level ${b.makes}, too high for you yet`
-            : `Pieces come out at level ${b.makes}`,
-          64,
-          above ? palette.gold : palette.muted,
+        const at = list(
+          [
+            ["You have this blueprint", palette.green],
+            [
+              above
+                ? `Pieces come out at level ${b.makes}, too high for you yet`
+                : `Pieces come out at level ${b.makes}`,
+              above ? palette.gold : undefined,
+            ],
+          ],
+          1,
         );
         const shown = open === b.id;
         drawButton(
           ui,
           `research-open-${b.id}`,
           shown ? "Hide pieces" : "Show pieces",
-          at.button,
+          at,
           () => {
             open = shown ? undefined : b.id;
             ui.invalidate();
@@ -462,24 +500,25 @@ export function createResearchDesk(
         if (shown)
           for (const p of b.pieces) {
             const { id } = p.definition,
-              // Beside two buttons the material needs more than one line.
-              bill = clampLines(
-                ui,
-                `${needText(p.needs)}, ${workTime(view.make.takesMs)}`,
-                r.w - 64 - 40 - button - (p.order ? button + GAP : 0),
-                3,
-                14,
-              ).lines,
-              piece = row(PIECE + (bill.length - 1) * 18, p.definition),
+              places = row(
+                PIECE,
+                p.definition,
+                p.definition.name,
+                [
+                  [
+                    `${needText(p.needs)}, ${workTime(view.make.takesMs)}`,
+                    short(p.needs) ? palette.gold : undefined,
+                  ],
+                ],
+                p.order ? 2 : 1,
+              ),
               block = researchBlock(view, p.needs);
             if (p.order) {
-              const at = { ...piece.button, x: piece.button.x - button - GAP };
-              piece.w -= button + GAP;
               drawButton(
                 ui,
                 `research-stats-${id}`,
                 ordering === id ? "Hide stats" : "Pick stats",
-                at,
+                places[0]!,
                 () => {
                   ordering = ordering === id ? undefined : id;
                   ui.invalidate();
@@ -499,23 +538,11 @@ export function createResearchDesk(
                     p.order,
                   ) + GAP;
             }
-            drawText(ui, p.definition.name, piece.x, piece.y + 20, {
-              name: true,
-              size: 16,
-              width: piece.w,
-            });
-            bill.forEach((text, i) =>
-              drawText(ui, text, piece.x, piece.y + 44 + i * 18, {
-                size: 14,
-                color: short(p.needs) ? palette.gold : palette.muted,
-                width: piece.w,
-              }),
-            );
             drawButton(
               ui,
               `research-make-${p.definition.id}`,
               "Make",
-              piece.button,
+              places.at(-1)!,
               () => actions.make(p.definition.id),
               {
                 variant: "primary",
@@ -529,31 +556,33 @@ export function createResearchDesk(
         continue;
       }
       if (b.studying) {
-        text("On the desk now", 42, palette.blue);
-        text("Collect it above when it is ready", 64);
+        list([
+          ["On the desk now", palette.blue],
+          ["Collect it above when it is ready"],
+        ]);
         continue;
       }
       const { needs, takesMs } = view.study,
         block = b.spare
           ? researchBlock(view, needs)
           : "Bring a spare piece of this set";
-      text(
-        b.spare
-          ? `Takes apart ${b.spare.text}`
-          : "Bring a spare piece of this set",
-        42,
-        b.spare ? palette.gold : palette.muted,
-      );
-      text(
-        `${needText(needs)}, ${workTime(takesMs)}`,
-        64,
-        b.spare && short(needs) ? palette.gold : palette.muted,
+      const at = list(
+        [
+          b.spare
+            ? [`Takes apart ${b.spare.text}`, palette.gold]
+            : ["Bring a spare piece of this set"],
+          [
+            `${needText(needs)}, ${workTime(takesMs)}`,
+            b.spare && short(needs) ? palette.gold : undefined,
+          ],
+        ],
+        1,
       );
       drawButton(
         ui,
         `research-study-${b.id}`,
         "Study",
-        at.button,
+        at,
         () => b.spare && actions.study(b.spare.itemId),
         {
           variant: "primary",

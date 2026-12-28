@@ -69,6 +69,8 @@ export const STATION_CORE_PLAN = prefab({
     module("battery", "battery.md", [4, 1], "starboard"),
     module("life", "life-support.md", [6, 2], "starboard"),
     module("oxygen", "oxygen-tank.md", [8, 2], "starboard"),
+    // Without a pump its radiator cools nothing, and no machine could be set up.
+    module("pump", "coolant-pump.sm", [10, 2], "starboard"),
     module("core", "computer-core.md", [8, -3], "port"),
     module("helm", "console.navigation.sm", [12, -0.5]),
   ],

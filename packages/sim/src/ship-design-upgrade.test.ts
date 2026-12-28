@@ -140,4 +140,50 @@ describe("planDesignUpgrade (#1065)", () => {
     expect(plan.applied).toHaveLength(2);
     expect(plan.merged.fixtures?.some((f) => f.id === "locker-a")).toBe(false);
   });
+
+  it("new stock furniture gives way to a player's own piece, and only the piece in its way", () => {
+    const own: VesselCommand[] = [
+        { do: "remove", id: "locker-a" },
+        {
+          do: "place",
+          id: "own-planter",
+          what: "cabin.planter",
+          at: [1.5, -1],
+          turn: "aft",
+        },
+      ],
+      edited = editVessel(WREN_PLAN, own, { catalog, profile: PLAYER_PROFILE });
+    if (!edited.ok) throw Error("Expected edit to succeed");
+    const planter = (id: string, at: [number, number]) => ({
+        id,
+        design: "cabin.planter" as const,
+        at,
+        facing: "aft" as const,
+      }),
+      // The newer plan has a planter in the same place and one beside it, and no locker.
+      latest = {
+        ...WREN_PLAN,
+        revision: WREN_PLAN.revision + 1,
+        fixtures: [
+          ...WREN_PLAN.fixtures!.filter((f) => f.id !== "locker-a"),
+          planter("planter-1", [1.5, -0.5]),
+          planter("planter-2", [2, -3]),
+        ],
+      },
+      plan = planDesignUpgrade({
+        current: edited.document,
+        latest,
+        catalog,
+        base: WREN_PLAN,
+      })!,
+      ids = plan.merged.fixtures!.map((f) => f.id);
+    expect(plan.canApply).toBe(true);
+    expect(ids).toContain("own-planter");
+    expect(ids).not.toContain("planter-1");
+    expect(ids).toContain("planter-2");
+    // The same orders give the same ship the next time.
+    expect(
+      editVessel(latest, plan.applied, { catalog, profile: PLAYER_PROFILE }),
+    ).toMatchObject({ ok: true, document: { fixtures: plan.merged.fixtures } });
+  });
 });

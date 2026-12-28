@@ -31,6 +31,7 @@ import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { FACILITY_NAMES, goesToFreight } from "@sidereal/content/factory";
 import { FACTORY_GOODS_IDS } from "@sidereal/content/factory-goods";
 import { REPAIRS, type Bill } from "@sidereal/content/industry-core";
+import { addBill } from "@sidereal/content/ship-materials";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import {
   applyScheduledMachineRepairs,
@@ -102,7 +103,26 @@ import {
   stationDeckId,
   wingToStation,
 } from "@sidereal/sim/station-structure";
-import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+import {
+  CRAFTED_ITEM_SOURCE,
+  SHOP_ITEM_SOURCE,
+} from "@sidereal/sim/station-shops";
+import {
+  agree,
+  firstInside,
+  insideOf,
+  ranOn,
+  readyIn,
+  type InsideGoods,
+} from "./factory-origins";
+import {
+  addOrigins,
+  lotsOf,
+  noOrigins,
+  originsOf,
+  takeLot,
+  type Origins,
+} from "./goods-origin";
 import { activeCharacterFor } from "./active-character";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import { forgetRoll } from "./item-rolls";
@@ -245,8 +265,6 @@ function stockOf(
   const total = Object.values(stock).reduce((sum, n) => sum + n, 0);
   return { stock, capacity: total + Math.max(0, room), other };
 }
-/** Make the items in a crate agree with what the line did. No revision changes:
- * a person who moves a stack at the same time is checked against the items. */
 function wakeCraneOrders(ctx: Context, id: string) {
   if (id && ctx.db.factoryCrane) {
     for (const job of [
@@ -257,25 +275,46 @@ function wakeCraneOrders(ctx: Context, id: string) {
         ctx.db.factoryCrane.id.update({ ...job, active: 1 });
   }
 }
+/** Make the items in a crate agree with what the line did. No revision changes:
+ * a person who moves a stack at the same time is checked against the items.
+ * Returns what was taken out and where it came from. */
+const sourceOf = (ctx: Pick<Context, "db">, { id }: { id: string }) => {
+  const { source } = ctx.db.inventoryItemPin.itemId.find(id) ?? {};
+  return source === CRAFTED_ITEM_SOURCE || source === SHOP_ITEM_SOURCE
+    ? source
+    : undefined;
+};
 function writeCrate(
   ctx: Context,
   defs: Definitions,
-  crate: Crate,
-  before: Record<string, number>,
-  after: Record<string, number>,
-  source?: string,
-) {
-  const { container, items, taken } = crate;
+  { container, items, taken, free }: Crate,
+  before: Bill,
+  after: Bill,
+  origins?: Origins,
+): InsideGoods {
+  const out: InsideGoods = { goods: {}, origins: noOrigins() };
+  const coming: Bill = {};
+  for (const id of Object.keys(after))
+    coming[id] = Math.max(0, after[id]! - (before[id] ?? 0));
+  const nextCell = () => {
+    for (let y = 0; y < container.height; y++)
+      for (let x = 0; x < container.width; x++) {
+        if (taken.has(x + "," + y)) continue;
+        taken.add(x + "," + y);
+        return [x, y] as const;
+      }
+    return undefined;
+  };
   let notified = false;
-  const put = (item: Item, quantity: number) =>
-    ctx.db.inventoryItem.id.update({ ...item, quantity });
   for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
     let change = (after[id] ?? 0) - (before[id] ?? 0);
     if (change && !notified) {
       wakeCraneOrders(ctx, container.id);
       notified = true;
     }
-    const mine = items.filter((item) => itemKey(item) === id);
+    const mine = items
+      .filter((item) => itemKey(item) === id)
+      .map((item) => ({ ...item }));
     if (change < 0) {
       // Small stacks go first, so that cells come free.
       mine.sort((a, b) => (a.quantity ?? 1) - (b.quantity ?? 1));
@@ -283,7 +322,13 @@ function writeCrate(
         if (!change) break;
         const n = Math.min(-change, item.quantity ?? 1);
         change += n;
-        if (n < (item.quantity ?? 1)) put(item, (item.quantity ?? 1) - n);
+        addBill(out.goods, { [id]: n });
+        addOrigins(out.origins, originsOf(id, n, sourceOf(ctx, item)));
+        if (n < (item.quantity ?? 1))
+          ctx.db.inventoryItem.id.update({
+            ...item,
+            quantity: (item.quantity ?? 1) - n,
+          });
         else {
           ctx.db.inventoryItem.id.delete(item.id);
           ctx.db.inventoryItemMembership.itemId.delete(item.id);
@@ -294,32 +339,47 @@ function writeCrate(
       continue;
     }
     if (!change) continue;
-    const { maxStack = 1 } = defs.preview(stockId(id));
-    for (const item of mine) {
-      const n = Math.min(change, maxStack - (item.quantity ?? 1));
-      if (n > 0) {
-        put(item, (item.quantity ?? 1) + n);
-        if (source === CRAFTED_ITEM_SOURCE) {
-          const pin = ctx.db.inventoryItemPin.itemId.find(item.id);
-          if (pin && pin.source !== CRAFTED_ITEM_SOURCE)
-            ctx.db.inventoryItemPin.itemId.update({
-              ...pin,
-              source: CRAFTED_ITEM_SOURCE,
-            });
-        }
+    const stackOf = (key: string) => defs.preview(stockId(key)).maxStack ?? 1,
+      maxStack = stackOf(id);
+    // On stacks of the same origin first, then into free cells while all that still comes has room
+    // without them. In a full crate goods join any stack, which is then no work of a player (#2478).
+    const put = (n: number, source: string | undefined, full: boolean) => {
+      for (const item of mine) {
+        if (!full && sourceOf(ctx, item) !== source) continue;
+        const more = Math.min(n, maxStack - (item.quantity ?? 1));
+        if (more <= 0) continue;
+        item.quantity = (item.quantity ?? 1) + more;
+        ctx.db.inventoryItem.id.update(item);
+        const pin =
+          full &&
+          source !== CRAFTED_ITEM_SOURCE &&
+          ctx.db.inventoryItemPin.itemId.find(item.id);
+        if (pin && pin.source === CRAFTED_ITEM_SOURCE)
+          ctx.db.inventoryItemPin.itemId.update({
+            ...pin,
+            source: source ?? "created",
+          });
+        n -= more;
+        coming[id]! -= more;
       }
-      change -= Math.max(0, n);
-    }
-    for (let y = 0; y < container.height && change; y++)
-      for (let x = 0; x < container.width && change; x++) {
-        if (taken.has(x + "," + y)) continue;
-        taken.add(x + "," + y);
-        const quantity = Math.min(change, maxStack);
-        change -= quantity;
-        const itemId = ctx.newUuidV4().toString();
-        defs.stage(itemId, stockId(id));
-        ctx.db.inventoryItem.insert({
-          id: itemId,
+      while (n > 0) {
+        const quantity = Math.min(n, maxStack);
+        const later = Object.entries({
+          ...coming,
+          [id]: coming[id]! - quantity,
+        }).reduce(
+          (sum, [key, units]) => sum + Math.ceil(units / stackOf(key)),
+          0,
+        );
+        if (!full && free - 1 < later) break;
+        const cell = nextCell();
+        if (!cell) break;
+        free--;
+        n -= quantity;
+        coming[id]! -= quantity;
+        const [x, y] = cell;
+        const item = {
+          id: ctx.newUuidV4().toString(),
           characterId: "",
           definitionId: stockId(id),
           grade: stockGrade(id),
@@ -329,18 +389,27 @@ function writeCrate(
           y,
           rotated: false,
           quantity,
-        });
-        commitPin(ctx, defs, itemId, source);
+        };
+        defs.stage(item.id, item.definitionId);
+        ctx.db.inventoryItem.insert(item);
+        commitPin(ctx, defs, item.id, source);
         ctx.db.inventoryItemMembership.insert({
-          itemId,
+          itemId: item.id,
           revision: 1n,
           containerId: container.id,
           rootContainerId: container.id,
           rootCharacterId: "",
         });
+        mine.push(item);
       }
-    if (change) throw new Error("Line made more than its crate can hold");
+      return n;
+    };
+    const lots = lotsOf(id, change, origins ?? noOrigins());
+    const late = lots.map((lot) => put(lot.quantity, lot.source, false));
+    if (late.some((n, i) => n && put(n, lots[i]!.source, true)))
+      throw new Error("Line made more than its crate can hold");
   }
+  return out;
 }
 
 /** Take so many of these goods out of a crate that holds them. */
@@ -352,7 +421,7 @@ export function takeFromCrate(
 ) {
   const defs = itemDefinitions(ctx);
   const crate = crateOf(ctx, defs, containerId);
-  writeCrate(ctx, defs, crate, { [id]: quantity }, { [id]: 0 });
+  return writeCrate(ctx, defs, crate, { [id]: quantity }, { [id]: 0 }).origins;
 }
 /** Put up to so many of these goods into a crate. Returns how many it took. */
 export function crateRoom(ctx: Context, containerId: string, id: string) {
@@ -373,7 +442,15 @@ export function addToCrate(
   const crate = crateOf(ctx, defs, containerId);
   const { stock, capacity } = stockOf(crate, defs, [id]);
   const n = Math.min(quantity, capacity - (stock[id] ?? 0));
-  if (n > 0) writeCrate(ctx, defs, crate, { [id]: 0 }, { [id]: n }, source);
+  if (n > 0)
+    writeCrate(
+      ctx,
+      defs,
+      crate,
+      { [id]: 0 },
+      { [id]: n },
+      originsOf(id, n, source),
+    );
   return Math.max(0, n);
 }
 
@@ -507,7 +584,13 @@ function openLine(ctx: Context, line: LineRow, run: RunRow) {
     run.stateJson,
     (id, goods) => (stock[id] = stockOf(crates.get(id)!, defs, goods)),
   );
-  return { defs, floor, stock, crates };
+  const inside = run.originsJson
+    ? {
+        goods: insideOf(floor),
+        origins: JSON.parse(run.originsJson) as Origins,
+      }
+    : firstInside(floor);
+  return { defs, floor, stock, crates, inside, ready: readyIn(floor) };
 }
 const stockJson = ({ state }: Floor, before: LineStock) =>
   JSON.stringify(
@@ -624,7 +707,8 @@ function replay(floor: Floor, run: RunRow, now: bigint, steps: number) {
 export function settleLine(
   ctx: Context,
   lineId: string,
-  change?: (floor: Floor) => void,
+  /** Whoever puts goods in or takes some out and knows what they are changes `inside` too. */
+  change?: (floor: Floor, inside: InsideGoods) => void,
   steps = STEP_BUDGET,
 ): Floor | undefined {
   const line = ctx.db.factoryLine.id.find(lineId);
@@ -643,17 +727,32 @@ export function settleLine(
     console.error(`Factory line ${lineId} cannot go on: ${String(error)}`);
     return undefined;
   }
-  const { defs, floor, stock, crates } = open;
-  for (const [id, crate] of crates)
-    writeCrate(
-      ctx,
-      defs,
-      crate,
-      stock[id]!.stock,
-      floor.state.bins[id]!.stock,
-      CRAFTED_ITEM_SOURCE,
-    );
+  const { defs, floor, stock, crates, inside, ready } = open;
   const { at, turns, coolTurns, finished, behind } = done;
+  // First what left the crates, then what came: only so is it known where that is from.
+  const stored = [...crates].map(([id, crate]) => {
+    const was = stock[id]!.stock,
+      now = floor.state.bins[id]!.stock,
+      [less, more]: [Bill, Bill] = [{}, {}];
+    for (const good of new Set([...Object.keys(was), ...Object.keys(now)])) {
+      const n = (now[good] ?? 0) - (was[good] ?? 0);
+      if (n) (n > 0 ? more : less)[good] = Math.abs(n);
+    }
+    return { crate, less, more };
+  });
+  const taken: InsideGoods = { goods: {}, origins: noOrigins() };
+  for (const { crate, less } of stored) {
+    const { goods, origins } = writeCrate(ctx, defs, crate, less, {});
+    addBill(taken.goods, goods);
+    addOrigins(taken.origins, origins);
+  }
+  const into = ranOn(inside, floor, catalog(), {
+    ...{ ready, taken, batches: finished },
+    into: stored.map(({ more }) => more),
+  });
+  stored.forEach(({ crate, more }, i) =>
+    writeCrate(ctx, defs, crate, {}, more, into[i]),
+  );
   payOrders(ctx, lineId, finished, floor.state.plants);
   let turned =
     turns.length < run.turns.length || coolTurns.length < run.coolTurns.length;
@@ -670,7 +769,9 @@ export function settleLine(
     floor,
     Number(nowOf(ctx) / 1000n),
   );
-  change?.(floor);
+  change?.(floor, inside);
+  agree(inside, insideOf(floor));
+  const originsJson = JSON.stringify(inside.origins);
   for (const { machine, id } of openBoxes(ctx, line, floor.state.layout))
     fillMachineBox(ctx, defs, floor, machine.id, id);
   const changed = !!change || turned || behind || autoRepaired;
@@ -685,7 +786,8 @@ export function settleLine(
     turns.length !== run.turns.length ||
     coolTurns.length !== run.coolTurns.length ||
     stateJson !== run.stateJson ||
-    stockNow !== run.stockJson
+    stockNow !== run.stockJson ||
+    originsJson !== run.originsJson
   )
     ctx.db.factoryRun.lineId.update({
       lineId,
@@ -695,6 +797,7 @@ export function settleLine(
       turns,
       coolTurns,
       restMicros,
+      originsJson,
     });
   if (changed) wakeAt(ctx, lineId, nowOf(ctx) + SOON_MICROS);
   if (change || finished.length)
@@ -717,18 +820,12 @@ export function settleLine(
 }
 
 /** Put another layout under a line that is up to date. Returns the goods of
- * pieces that are gone. The caller has emptied the crates that go, has made the
+ * pieces that are gone and where they came from. The caller has emptied the crates that go, has made the
  * new ones, and settles the line afterwards. */
 export function relayLine(ctx: Context, line: LineRow, layout: FactoryLayout) {
   const run = ctx.db.factoryRun.lineId.find(line.id)!;
   closeMachineBoxes(ctx, line, true);
-  const { floor } = openLine(ctx, line, run);
-  const produced = new Set<string>();
-  for (const plant of Object.values(floor.state.plants)) {
-    if (plant.target) produced.add(plant.target);
-    if (plant.job?.product) produced.add(plant.job.product);
-    for (const id of Object.keys(plant.output)) produced.add(id);
-  }
+  const { floor, inside, ready } = openLine(ctx, line, run);
   for (const job of [...(ctx.db.factoryCrane?.by_line.filter(line.id) ?? [])]) {
     if (
       !layout.overhead?.some((p) => p.id === job.craneId) ||
@@ -748,17 +845,25 @@ export function relayLine(ctx: Context, line: LineRow, layout: FactoryLayout) {
       BUILD_MACHINES[machineKindOf(facility, size)].target,
   );
   serveOrders(floor, isItem);
+  // What a machine had ready it has made itself; the rest lay on belts and in inputs.
+  const made = addBill(ready, readyIn(floor), -1);
+  const origins = takeLot(
+    inside.goods,
+    inside.origins,
+    addBill({ ...goods }, made, -1),
+  );
+  addBill(origins.crafted, made);
   ctx.db.factoryLine.id.update({ ...line, layoutJson: JSON.stringify(layout) });
   ctx.db.factoryRun.lineId.update({
     ...run,
     stateJson: saveLine(floor),
     restMicros: 0n,
+    originsJson: JSON.stringify(inside.origins),
   });
   for (const { id } of [...ctx.db.factoryOrder.by_line.filter(line.id)])
     if (!floor.state.plants[id.slice(line.id.length + 1)])
       ctx.db.factoryOrder.id.delete(id);
-  const crafted = new Set(Object.keys(goods).filter((id) => produced.has(id)));
-  return { goods, crafted };
+  return { goods, origins };
 }
 
 // ------------------------------------------------------------------- the timer
@@ -1069,7 +1174,7 @@ function freeMachines(ctx: Context, line: LineRow) {
         "common",
         n,
         Infinity,
-        id === made ? CRAFTED_ITEM_SOURCE : undefined,
+        id === made ? n : 0,
         stockGrade(id),
       );
   }
@@ -1726,6 +1831,7 @@ export function standLine(
     restMicros: 0n,
     turns: [],
     coolTurns: [],
+    originsJson: "",
   });
   spot.makeRoom?.();
   settleLine(ctx, id, () => {});

@@ -229,7 +229,7 @@ export function createDockingPanel() {
       actions: DockingPanelActions,
     ) {
       const command = primary(state),
-        out = state.phase === "docked",
+        out = leavesBerth(state),
         self =
           !!state.control &&
           (out || (state.phase === "assigned" && !state.flies)),
@@ -271,15 +271,18 @@ export function createDockingPanel() {
         size: 16,
         width: width - used - 10,
       });
-      const approach = !state.flies && state.approach;
-      drawText(
-        ui,
-        state.error ||
+      const approach = !state.flies && state.approach,
+        said =
+          state.error ||
           (approach
             ? `${metres(approach.distanceM)}, ${readings(approach)[1]![1]}. ${approach.text}`
             : state.cargo
               ? cargoNote(state.cargo)
-              : note(state, "")),
+              : note(state, ""));
+      drawText(
+        ui,
+        // Rather one whole sentence than two halves.
+        textWidth(ui, said, 14) > width ? said.split(". ")[0]! : said,
         x,
         r.y + 27,
         { size: 14, color: state.error ? palette.red : palette.muted, width },
@@ -339,9 +342,12 @@ export function createDockingPanel() {
           label: "Keep the guns fed",
           description: "No shields. Takes 50% longer",
         },
-        gunsH = guns === undefined ? 0 : choiceRowHeight(ui, gunsRow) + 8;
+        gunsH =
+          guns === undefined
+            ? 0
+            : choiceRowHeight(ui, gunsRow, area.w - 24) + 8;
       const command = primary(state),
-        out = state.phase === "docked",
+        out = leavesBerth(state),
         self =
           !!state.control &&
           (out || (state.phase === "assigned" && !state.flies)),
@@ -509,7 +515,6 @@ export function createDockingPanel() {
           });
           drawText(ui, value!, x + i * third, y + 16, {
             size: 18,
-            face: "number",
             width: third - 6,
           });
         });
@@ -683,7 +688,7 @@ function cargoNote({ aboard, waiting, flying, stored, wait }: Cargo) {
     ? `${crates(aboard)} aboard, ${stored} at the station.`
     : "No crates aboard or at the station.";
 }
-function cargoButtons({ aboard, waiting, flying, stored }: Cargo) {
+export function cargoButtons({ aboard, waiting, flying, stored }: Cargo) {
   if (waiting || flying) return [{ id: "dock-stop", text: "Cargo queue" }];
   return [
     ...(aboard
@@ -695,7 +700,8 @@ function cargoButtons({ aboard, waiting, flying, stored }: Cargo) {
 const badge = (s: DockingPanelState) => (s.phase === "hold" ? "" : s.berthId);
 function note(s: DockingPanelState, ranOut: string) {
   if (s.gate) return s.gate.text;
-  if (s.phase === "hold") return "All berths are taken. Wait at the hold ring.";
+  if (s.phase === "hold")
+    return `Number ${s.queue} in line. Wait at the hold ring.`;
   if (s.flies)
     return s.flies === "waits"
       ? "Something is in the way. Your ship waits."
@@ -716,6 +722,17 @@ function note(s: DockingPanelState, ranOut: string) {
     ? "1 free berth fits your ship."
     : `${count} free berths fit your ship.`;
 }
+/** What to do next in one sentence, with the berth it is about. */
+export const dockingWords = (s: DockingPanelState) => {
+  const text = (s.flies ? undefined : s.approach?.text) || note(s, "");
+  if (s.phase !== "assigned" || !s.berthId)
+    return text || (s.cargo ? cargoNote(s.cargo) : "");
+  const name = berthName({ id: s.berthId, kind: s.kind });
+  return text ? `${name}: ${text}` : name;
+};
+/** The station can fly it out: it is docked, or stopped just after it was let go. */
+export const leavesBerth = ({ phase, flies }: DockingPanelState) =>
+  phase === "docked" || (phase === "departing" && !flies);
 export function primary(
   s: DockingPanelState,
 ): { id: string; text: string; gate?: GateCommand } | undefined {
@@ -732,7 +749,7 @@ export function primary(
   if (s.phase === "hold")
     return {
       id: "dock-cancel",
-      text: `Leave the queue (place ${s.queue})`,
+      text: "Leave the line",
     };
   if (s.flies) return { id: "dock-by-hand", text: "Fly by hand" };
   if (s.phase === "assigned")

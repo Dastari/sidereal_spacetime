@@ -22,8 +22,8 @@ def rock_face(p, w, h, seed, step=0.5):
     grid = []
     for k in range(nz + 1):
         z = h * k / nz
-        # Leans out above the head, and never into what stands on the floor.
-        most = 0.17 if z < 1.2 else 0.17 + 0.16 * (z - 1.2) / 2.8
+        # Never further out than what stands before it or hangs on it.
+        most = STAND
         a = 0.09 + end.random() * (most - 0.09)
         row = []
         for i in range(nx + 1):
@@ -55,7 +55,14 @@ for w in (4, 2, 1):
             def _(p, w=w, h=h, v=v):
                 with p.pin("den:rock"):
                     rock_face(p, w, h, v)
+                rear(p, w, h)
                 p.solid()
+
+
+def rear(p, w, h):
+    """The side that looks away from the room. Behind a wall that is cut low one would else see through it."""
+    with p.pin("den:iron"):
+        p.face("dark", [(w / 2, 0, 0), (-w / 2, 0, 0), (-w / 2, 0, h), (w / 2, 0, h)], shade=1.4)
 
 
 def rib(p, h):
@@ -120,7 +127,14 @@ def plates(p, w, h, seed):
                     for j, slot in enumerate(("trim", "metal", "accent")):
                         z = z0 + 0.2 + j * 0.24
                         p.tube(slot, [(x, -0.09, z), (x + n, -0.09, z)], 0.045, 6, shade=0.8, caps=False)
-                    p.tube("secondary", fillet([(a + 0.2, -0.10, z1), (a + 0.24, -0.13, z0 + 0.5), (a + 0.42, -0.12, z0 + 0.12)], 0.1), 0.02, 5)
+                        for s in (0, 1):  # each goes on through a cheek of the opening
+                            c = x + s * n
+                            p.box("metal", (c - 0.05, c - 0.035) if s else (c + 0.035, c + 0.05), (-0.145, -0.04), (z - 0.065, z + 0.065), 0, skip="b", shade=0.6)
+                    for lo, hi in ((x, x + 0.035), (x + n - 0.035, x + n)):
+                        p.box("secondary", (lo, hi), (-0.15, 0), (z0, z1), 0, skip="b", shade=1.1)
+                    # The wire that came down ends in the box somebody screwed on for it.
+                    p.box("trim", (a + 0.34, a + 0.52), (-0.15, -0.04), (z0 + 0.02, z0 + 0.15), 0.01, skip="b", shade=0.8)
+                    p.tube("secondary", fillet([(a + 0.2, -0.10, z1), (a + 0.24, -0.12, z0 + 0.6), (a + 0.42, -0.10, z0 + 0.4), (a + 0.42, -0.10, z0 + 0.1)], 0.1), 0.02, 5)
             else:
                 pin, slot, shade = r.choice((("", "primary", 0.8), ("", "primary", 0.62), ("", "secondary", 1.5), ("den:iron", "primary", 0.7), ("den:iron", "trim", 0.8), ("den:iron", "metal", 0.55)))
                 tilt = r.uniform(-0.02, 0.02) if h > 2 else 0
@@ -149,6 +163,7 @@ for w in (4, 2, 1):
             @fitting(f"{name}.{w}.{v}", (w, 0.4, h), "Old wall plates, some missing", "worn")
             def _(p, w=w, h=h, v=v):
                 plates(p, w, h, v)
+                rear(p, w, h)
                 p.solid()
 
 
@@ -236,7 +251,7 @@ def _(p):
         p.prism("metal", cut_rect((-0.988, 0.988), (-0.488, 0.488), 0.05), -0.03, 0, "z", 0, 1, 0.5, "0")
         for x in (-0.9, -0.55, -0.32, 0.1, 0.62):
             p.plate("accent", x, -0.42, x + r.uniform(0.12, 0.3), -0.33, 0.005, 0, "top", r.uniform(0.3, 0.6))
-        grime(p, r, 2, 1, 1)
+        grime(p, r, 2, 1, 0)
         with p.fine():
             for x in (-0.92, 0.92):
                 for y in (-0.42, 0.42):
@@ -258,14 +273,22 @@ def _(p):
             p.plate("metal", cut[0] - 0.02, a, cut[0] + 0.02, a + 0.055, 0.003, 0, "top", r.uniform(0.8, 1.3))
 
 
-@tile("rubber.2", 2, 2, "Dark rubber matting over a bad place")
+@tile("rubber.2", 2, 2, "Rubber matting over a bad place, screwed down at its corners and worn through to the plate")
 def _(p):
     gap(p, 2, 2)
+    r = Random("rubber")
     with p.pin("den:iron"):
-        p.prism("dark", cut_rect((-0.98, 0.98), (-0.97, 0.97), 0.1), -0.03, 0.004, "z", 0, 1, 2.6, "0")
-        for i in range(12):
-            y = -0.88 + i * 0.16
-            p.plate("dark", -0.9, y, 0.9, y + 0.05, 0.0075, 0, "top", 4.2)
+        p.prism("metal", cut_rect((-0.988, 0.988), (-0.988, 0.988), 0.04), -0.03, 0, "z", 0, 1, 0.42, "0")
+        p.prism("secondary", [(-0.88, -0.80), (0.70, -0.86), (0.90, -0.62), (0.86, 0.84), (-0.52, 0.88), (-0.86, 0.70)], 0.0, 0.012, "z", 0, 1, 1.9, "0")
+        for i in range(10):
+            y = -0.74 + i * 0.16
+            p.plate("secondary", -0.80 + 0.03 * (i % 2), y, 0.80 - 0.04 * (i % 3), y + 0.06, 0.0135, 0, "top", 2.9)
+        for x0, x1, y in ((-0.35, 0.3, -0.36), (-0.12, 0.42, -0.2), (-0.3, 0.16, -0.04), (0.1, 0.38, 0.12)):
+            p.flat("metal", [(x0, y - 0.03), (x1 - 0.06, y - 0.036), (x1, y + 0.01), (x1 - 0.1, y + 0.032), (x0 + 0.05, y + 0.026)], 0, 0, 0.0145, "top", 0.62)
+        with p.fine():
+            for x, y in ((-0.78, -0.72), (0.74, -0.7), (0.76, 0.74), (-0.7, 0.72)):
+                p.cylinder("metal", (x, y), 0.03, (0.012, 0.02), 6, 0, 0.9)
+        grime(p, r, 2, 2, 0)
 
 
 def grate(p, n, below):
@@ -273,11 +296,11 @@ def grate(p, n, below):
     with p.pin("den:iron"):
         for a, b, c, d in ((-n / 2, n / 2, -n / 2, -n / 2 + 0.05), (-n / 2, n / 2, n / 2 - 0.05, n / 2), (-n / 2, -n / 2 + 0.05, -n / 2 + 0.05, n / 2 - 0.05), (n / 2 - 0.05, n / 2, -n / 2 + 0.05, n / 2 - 0.05)):
             p.box("metal", (a, b), (c, d), (-0.05, 0), 0, skip="d", shade=0.6)
-        step = 0.16 if p.lod else 0.1
+        step, thick = (0.16, 0.036) if p.lod else (0.1, 0.014)  # from afar fewer bars, and thick enough to be seen
         k = int((n - 0.1) / step)
         for i in range(1, k):
             x = -n / 2 + 0.05 + (n - 0.1) * i / k
-            p.box("metal", (x - 0.014, x + 0.014), (-n / 2 + 0.05, n / 2 - 0.05), (-0.035, 0), 0, skip="dfb", shade=0.75)
+            p.box("metal", (x - thick, x + thick), (-n / 2 + 0.05, n / 2 - 0.05), (-0.035, 0), 0, skip="dfb", shade=0.75)
         for y in (-n / 6, n / 6):
             p.box("metal", (-n / 2 + 0.05, n / 2 - 0.05), (y - 0.02, y + 0.02), (-0.045, -0.006), 0, skip="dlr", shade=0.5)
     if below:

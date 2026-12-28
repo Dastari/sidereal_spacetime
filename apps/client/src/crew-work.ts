@@ -1,8 +1,14 @@
-import type {
-  CrewWorkKind,
-  CrewWorkState,
+import {
+  isShortWork,
+  readPassing,
+  type CrewWorkKind,
+  type CrewWorkState,
 } from "@sidereal/render/crew/crew-work";
 import type { TipBox, TipCommand } from "./object-tip";
+import { HAND_START } from "./prefab-objects";
+import { REFILL_SUIT_PROPELLANT } from "./suit-propellant";
+
+export { isShortWork };
 
 /** A row of `visible_crew_work`. */
 export interface CrewWorkRow {
@@ -12,6 +18,8 @@ export interface CrewWorkRow {
   y: number;
   heightM: number;
   startedMicros: bigint;
+  thing?: string;
+  passedMicros?: bigint;
 }
 const known = new WeakMap<CrewWorkRow, CrewWorkState>();
 /** Whose hands are busy, by character, in the form the renderer takes. */
@@ -26,6 +34,7 @@ export function worksOf(rows: Iterable<CrewWorkRow>) {
         (work = {
           ...{ kind: kind as CrewWorkKind, x, y, heightM },
           key: String(startedMicros),
+          thing: readPassing(row.thing, row.passedMicros),
         }),
       );
     }
@@ -34,13 +43,32 @@ export function worksOf(rows: Iterable<CrewWorkRow>) {
   return out;
 }
 
+/** Before a counter with somebody behind it one talks, before a map, a sign or goods one reads, and at
+ * everything else that opens a window one types. */
+const workOfPanel = (panel: string): CrewWorkKind =>
+  /^(talk:|contraband$)/.test(panel)
+    ? "talk"
+    : /^(read:|station-map|shop:[^:]+:)/.test(panel)
+      ? "read"
+      : "type";
+
 /** What the hands do for a command. Nothing where the body does something of its own. */
 export function workOfCommand(command: TipCommand): CrewWorkKind | undefined {
   switch (command.kind) {
     case "panel":
-      return "type";
+      return workOfPanel(command.panel);
     case "container":
       return "search";
+    case "object":
+      // A locker or a crate aboard. A switch that is thrown by hand, a hose to the suit.
+      if (/^(open-storage|repair-stock)$/.test(command.action)) return "search";
+      if (command.action === "component-control") return "type";
+      if (command.action === "trade") return "talk";
+      return command.action === REFILL_SUIT_PROPELLANT ||
+        command.action.startsWith(HAND_START) ||
+        command.action.startsWith("repair-bay:")
+        ? "touch"
+        : undefined;
     case "repair-machine":
       return "mend";
     case "button":
@@ -55,6 +83,9 @@ export function workOfCommand(command: TipCommand): CrewWorkKind | undefined {
     case "screen":
     case "ship-screen":
       return "touch";
+    case "carry":
+      // Into a storage or out of it: the server says where.
+      return command.action === "lift" ? "touch" : undefined;
     default:
       return undefined;
   }
@@ -75,8 +106,13 @@ export function workPlace(
       return between(n, lo + d, hi - d);
     };
   const comfortable = kind === "touch" ? 1 : 0.9,
+    // A push on a plate goes well into it, not to its rim.
+    rim = kind === "touch" ? Math.min(0.15, (z1 - z0) / 2) : 0,
     // The top of what is low, and the front of what is tall.
-    heightM = z1 <= 1.15 ? between(z1, z0, 1.15) : between(comfortable, z0, z1);
+    heightM =
+      z1 <= 1.15
+        ? between(z1, z0, 1.15)
+        : between(comfortable, z0 + rim, z1 - rim);
   return {
     x: into(body.x, x0, x1),
     y: into(body.y, y0, y1),
@@ -88,6 +124,8 @@ export function workPlace(
 const MEND_MS = 2600;
 /** Whoever has moved further than this since has walked away, metres. */
 const LEFT_M = 0.2;
+/** After a step of its own, the news of it take so long to get here. */
+const SETTLES_MS = 700;
 
 /**
  * What the own hands are at, from the moment of the click. The server is told when it starts and
@@ -101,8 +139,13 @@ export function createCrewWork(
     work: CrewWorkState | undefined,
     from = { x: 0, y: 0 },
     until = Infinity,
+    settled = 0,
     /** Its window has been seen open: from then on it lasts as long as that. */
     opened = false,
+    /** What the server began by itself: a load that goes into a storage or comes out of it. */
+    begun: string | undefined,
+    /** What went through these hands before the player came. */
+    before: string | undefined,
     place: ReturnType<typeof workPlace> | undefined;
   const start = (
     kind: CrewWorkKind,
@@ -117,44 +160,67 @@ export function createCrewWork(
     tell({ kind, ...at });
   };
   const end = (told = true) => {
-    if (work && work.kind !== "touch" && told) tell(undefined);
+    if (work && !isShortWork(work.kind) && told) tell(undefined);
     work = undefined;
   };
   return {
-    command(command: TipCommand, box: TipBox, body: { x: number; y: number }) {
+    command(
+      command: TipCommand,
+      box: TipBox,
+      body: { x: number; y: number },
+      /** It has just come here with a step. */
+      stepped = false,
+    ) {
       const kind = workOfCommand(command);
       if (!kind) return;
       place = workPlace(kind, box, body);
       start(kind, place, body);
+      settled = stepped ? now() + SETTLES_MS : 0;
     },
     /**
      * Once per picture. `open`: a window of the thing is open. `lock`: what is done to a lock now.
+     * `said`: what the server says of these hands.
      */
     read(
       body: { x: number; y: number } | undefined,
       open: boolean,
       lock: "pick" | "cut" | undefined,
+      said?: CrewWorkState,
     ): CrewWorkState | undefined {
       if (!body) {
         work = place = undefined;
         return undefined;
       }
+      if (now() < settled) from = { ...body };
       const moved = Math.hypot(body.x - from.x, body.y - from.y) > LEFT_M;
       if (moved) place = undefined;
+      before ??= said?.thing?.key ?? "";
+      const load = /^(stow|fetch|take|give)$/.test(said?.kind ?? "")
+        ? said
+        : undefined;
+      if (load && load.key !== begun && !lock) {
+        // Not what was over before the player came.
+        if (begun !== undefined) [work, from] = [load, { ...body }];
+        begun = load.key;
+      } else begun ??= "";
       if (lock) {
         if (work?.kind !== lock)
           start(lock, place ?? { ...body, heightM: 0.95 }, body);
         until = Infinity;
         return work;
       }
-      if (!work) return undefined;
+      if (!work) return said?.kind === "mend" ? said : undefined;
       // The server ends it by itself for whoever walks.
-      if (moved && work.kind !== "touch") end(false);
+      if (moved && !isShortWork(work.kind)) end(false);
       else if (work.kind === "pick" || work.kind === "cut") end();
-      else if (work.kind === "type" || work.kind === "search") {
+      else if (/^(type|search|talk|read)$/.test(work.kind)) {
         opened ||= open;
         if (opened ? !open : now() > until) end();
       } else if (work.kind === "mend" && now() > until) end();
+      // What goes in or out while the window is open goes through the hands too.
+      const thing = said?.thing;
+      if (work && work !== said && thing && thing.key !== before)
+        if (work.thing?.key !== thing.key) work = { ...work, thing };
       return work;
     },
   };

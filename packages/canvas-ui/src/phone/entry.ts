@@ -295,7 +295,7 @@ export function rosterPage(
   drawButton(
     ui,
     "customize",
-    "Customize",
+    "Change look",
     rect(bar.x + w + 10, y, w, 52),
     p.edit,
     { disabled: !ready, fontSize: 16 },

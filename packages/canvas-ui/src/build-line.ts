@@ -119,9 +119,17 @@ export function buildLineLayout(
   const singlePitch = Math.min(58, Math.floor((view.h - 360 - extra) / places));
   const cols = view.w >= 900 && (grouped || singlePitch < 44) ? 2 : 1;
   const wideRows = Math.ceil(places / cols);
-  const pitch = Math.min(58, Math.floor((view.h - 360 - extra) / wideRows));
-  const wide = view.w >= 900 && pitch >= 44;
-  const barW = Math.min(wide ? 700 : 720, view.w - 2 * edge);
+  const pitchIn = (h: number) =>
+    Math.min(58, Math.floor((h - extra) / wideRows));
+  let pitch = pitchIn(view.h - 360);
+  // Where the pieces do not fit above the bar, the bar goes beside them: over the middle
+  // of the screen it would hide the very room in which one builds.
+  const panelW = cols === 2 ? 372 : 286,
+    besideW = view.w - panelW - 3 * edge,
+    beside = pitch < 44 && besideW >= 560 && pitchIn(view.h - 244) >= 40;
+  if (beside) pitch = pitchIn(view.h - 244);
+  const wide = beside || (view.w >= 900 && pitch >= 44);
+  const barW = Math.min(wide ? 700 : 720, beside ? besideW : view.w - 2 * edge);
   const stacked = barW < 560;
   // Names need room for a word: as many rows as that takes, up to half the screen.
   const most = Math.floor((view.h / 2 - (stacked ? 158 : 78)) / 46);
@@ -138,7 +146,8 @@ export function buildLineLayout(
   };
   if (!wide) bar.x = view.x + (view.w - barW) / 2;
   if (wide) {
-    const w = cols === 2 ? 372 : 286;
+    const w = panelW;
+    if (beside) bar.x -= w + edge;
     const panel = {
       x: view.x + view.w - edge - w,
       y: view.y + 30,

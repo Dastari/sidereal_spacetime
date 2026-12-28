@@ -104,6 +104,7 @@ import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 import { pictureOfExterior } from "./ship-picture";
 import { tradeOf } from "./shop-trade";
+import { atJobBoard } from "@sidereal/content/station-job-boards";
 import { jobsOf } from "./station-jobs";
 import { haulsOf, ordersOf } from "./station-orders";
 import type { StationSpot } from "./component-control-station";
@@ -356,7 +357,6 @@ function frontOf(
   return {
     row,
     name: shop.name,
-    sign: shop.neon.text,
     icon: shopIcon(shop.neon.icon),
     accent: shop.neon.color,
     currency: shopCurrency(shop),
@@ -823,6 +823,11 @@ export function openStationShopService(
     const trade = tradeOf(connection, shop!, left, (host.now ?? Date.now)());
     const bulletin =
       row && front.connected && !front.closed && !atShelf ? trade : undefined;
+    const spot = host.spot?.(),
+      room = spot && station?.roomAt(spot.deck, spot.x, spot.y)?.id,
+      /** A board on the wall has the jobs, not the goods. */
+      atBoard =
+        !!room && atJobBoard(shop!.planId, shopId, room, [spot.x, spot.y]);
     /** What this shop gives for one now, and why not. */
     const pays = (
       worth: bigint,
@@ -971,9 +976,10 @@ export function openStationShopService(
         name: CHIT_FACTIONS[shop!.faction].name,
         earned: purse(connection, shopCurrency(shop!))?.earned ?? 0,
       },
-      jobs: bulletin
-        ? jobsOf(connection, shopId, (host.now ?? Date.now)())
-        : [],
+      jobs:
+        bulletin || (row && front.connected && !front.closed && atBoard)
+          ? jobsOf(connection, shopId, (host.now ?? Date.now)())
+          : [],
       ...(bulkOffers(shop!).length && {
         orders: ordersOf(connection, shopId, (host.now ?? Date.now)(), atShelf),
       }),
