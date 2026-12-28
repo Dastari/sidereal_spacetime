@@ -531,6 +531,7 @@ export function applyPrefabReplacement(
       table === "shipPlumes" ||
       table === "shipFuelMeter" ||
       table === "shipPowerMeter" ||
+      table === "shipPingCharge" ||
       table === "shipBurnerMeter"
     ) {
       const named = new Set(
