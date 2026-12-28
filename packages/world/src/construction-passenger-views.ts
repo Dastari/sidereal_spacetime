@@ -371,7 +371,7 @@ export function currentInteriorCrew(ctx: Context) {
   const visible = visibleBodiesToDraw(ctx);
   return visible ? crewRows(ctx, visible.bodies) : [];
 }
-/** Where somebody on a station looks and which room comes to them through its shared lists. Undefined: not
+/** Where somebody on a station looks and which rooms come to them through shared lists. Undefined: not
  * on a station, or their own rows are not there yet. */
 function stationOutlook(ctx: Context, looks: boolean) {
   const a = ctx.db.crewSpotRoom && currentActor(ctx),
@@ -383,15 +383,22 @@ function stationOutlook(ctx: Context, looks: boolean) {
     actor: a,
     place,
     shared,
-    rooms: [...sight.rooms].filter((room) => room !== shared),
+    rooms: [...sight.rooms].filter((room) => !shared?.has(room)),
     /** Those in no single room, in sight: on stairs, in lifts, in doorways, in the own hangar of a ship. */
     *apart() {
       const { stationId } = place;
-      for (const { characterId } of ctx.db.stationSeen.by_shared.filter([
-        stationId,
-        "",
-      ])) {
-        if (shared && isSeenFrom(ctx.db, characterId, shared)) continue;
+      for (const row of ctx.db.stationSeen.by_shared.filter([stationId, ""])) {
+        const { characterId } = row,
+          seenFrom = shared && (JSON.parse(row.seenRoomsJson) as string[]);
+        if (
+          seenFrom &&
+          isSeenFrom(
+            ctx.db,
+            characterId,
+            seenFrom.filter((room) => shared.has(room)),
+          )
+        )
+          continue;
         const visit = ctx.db.stationVisit.characterId.find(characterId);
         if (
           visit?.stationId !== stationId ||

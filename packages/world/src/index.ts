@@ -3433,7 +3433,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
     crewSpots.stepCrewSpots(ctx);
-    crewReaders.stepCrewReaders(ctx);
+    crewReaders.stepCrewReaders(ctx, secondChanged);
     screenFeeds.checkScreenWatchers(ctx);
     screenUseRules.checkScreenUse(ctx);
     if (!asleep && secondChanged) {
@@ -5831,6 +5831,12 @@ export const roomEffects = db.anonymousView(
   { pass: t.string() },
   t.array(itemEffects.activeEffectProjection),
   (ctx, args) => crewPasses.roomEffects(placedContext(ctx), args),
+);
+export const roomDrones = db.anonymousView(
+  { name: "room_drones", public: true },
+  { pass: t.string() },
+  t.array(droneTables.droneProjection),
+  (ctx, args) => crewPasses.roomDrones(placedContext(ctx), args),
 );
 export const currentInteriorCrew = db.view(
   { name: "current_interior_crew", public: true },

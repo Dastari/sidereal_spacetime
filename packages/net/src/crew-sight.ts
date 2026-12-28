@@ -1,5 +1,5 @@
 /** A room subscription carries only what everyone in it may see: where people
- * stand, their looks, last actions and effects. Until it has applied, the
+ * stand, their looks, last actions and effects, and the guards. Until it has applied, the
  * ordinary views carry the same rows. The
  * server revokes the old pass atomically, so there is no grace period here. */
 import type { DbConnection } from "./generated";
@@ -7,6 +7,7 @@ import type {
   CrewPresentation,
   InteriorCrew,
   VisibleActiveEffect,
+  VisibleDrone,
   CombatActionStatus,
 } from "./generated/types";
 import type { createConnectionResources } from "./connection-resources";
@@ -14,6 +15,13 @@ import { JoinedRows, type Context, type Source } from "./ship-sight";
 
 type Connection = Pick<DbConnection, "db" | "subscriptionBuilder" | "reducers">;
 type Resources = ReturnType<typeof createConnectionResources>;
+const LISTS = [
+  "room_crew",
+  "room_looks",
+  "room_actions",
+  "room_effects",
+  "room_drones",
+];
 const installed = new WeakMap<object, ReturnType<typeof install>>();
 export function crewSight(connection: Connection) {
   if (!connection.db.ownCrewPass) return;
@@ -88,7 +96,14 @@ function install(connection: Connection) {
       (row) => row.id,
       "own",
     ),
-    joined = [crew, looks, actions, effects];
+    // One with a warning to the player comes to them alone.
+    drones = join<VisibleDrone>(
+      db.visibleDrones,
+      db.roomDrones,
+      (row) => row.id,
+      "own",
+    ),
+    joined = [crew, looks, actions, effects, drones];
   const table = <R>({ rows }: { rows: JoinedRows<R> }, key: string) => ({
     enumerable: true,
     value: {
@@ -102,6 +117,7 @@ function install(connection: Connection) {
     visibleCrewPresentation: table(looks, "characterId"),
     visibleCombatActions: table(actions, "characterId"),
     visibleActiveEffects: table(effects, "id"),
+    visibleDrones: table(drones, "id"),
   } as PropertyDescriptorMap);
   let disposed = false,
     started = false;
@@ -150,7 +166,7 @@ function install(connection: Connection) {
           )
           .onError(() => queueMicrotask(failed))
           .subscribe(
-            ["room_crew", "room_looks", "room_actions", "room_effects"].map(
+            LISTS.map(
               (list) =>
                 `SELECT * FROM ${list}('${pass.replaceAll("'", "''")}')`,
             ),

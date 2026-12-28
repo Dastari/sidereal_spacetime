@@ -1806,6 +1806,7 @@ export const CrewPassGroup = __t.object("CrewPassGroup", {
   serial: __t.u64(),
   id: __t.string(),
   membersJson: __t.string(),
+  roomsJson: __t.string(),
 });
 export type CrewPassGroup = __Infer<typeof CrewPassGroup>;
 
@@ -4841,6 +4842,11 @@ export const RoomCrew = __t.object("RoomCrew", {
   pass: __t.string(),
 });
 export type RoomCrew = __Infer<typeof RoomCrew>;
+
+export const RoomDrones = __t.object("RoomDrones", {
+  pass: __t.string(),
+});
+export type RoomDrones = __Infer<typeof RoomDrones>;
 
 export const RoomEffects = __t.object("RoomEffects", {
   pass: __t.string(),

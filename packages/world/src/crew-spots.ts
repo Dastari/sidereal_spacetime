@@ -240,32 +240,36 @@ export function* crewInRoom(
   for (const spot of db.crewSpot.by_room.filter([stationId, room]))
     yield toldOf(spot);
 }
-/** Everybody who is seen from this room, also in its doorways and on its stairs. */
-export function* crewSeenFrom(db: View, stationId: string, room: string) {
-  yield* crewInRoom(db, stationId, room);
-  for (const { characterId } of db.crewSpotRoom.by_room.filter([
-    stationId,
-    room,
-  ])) {
+type Rooms = Iterable<string>;
+/** Those in no single room who are seen from one of these: in doorways and on stairs. */
+function betweenRooms(db: View, stationId: string, rooms: Rooms) {
+  const found = new Set<string>();
+  for (const room of rooms)
+    for (const row of db.crewSpotRoom.by_room.filter([stationId, room]))
+      found.add(row.characterId);
+  return found;
+}
+/** Everybody who is seen from one of these rooms. */
+export function crewSeenFrom(db: View, stationId: string, rooms: Rooms) {
+  const out = [];
+  for (const room of rooms) out.push(...crewInRoom(db, stationId, room));
+  for (const characterId of betweenRooms(db, stationId, rooms)) {
     const spot = db.crewSpot.characterId.find(characterId);
-    if (spot) yield toldOf(spot);
+    if (spot) out.push(toldOf(spot));
   }
+  return out;
 }
 /** The same people without where they stand: whoever asks does not run when they walk. */
-export function* idsSeenFrom(db: View, stationId: string, room: string) {
-  for (const { characterId } of db.stationSeen.by_shared.filter([
-    stationId,
-    room,
-  ]))
-    yield characterId;
-  for (const { characterId } of db.crewSpotRoom.by_room.filter([
-    stationId,
-    room,
-  ]))
-    yield characterId;
+export function idsSeenFrom(db: View, stationId: string, rooms: Rooms) {
+  const out = [];
+  for (const room of rooms)
+    for (const row of db.stationSeen.by_shared.filter([stationId, room]))
+      out.push(row.characterId);
+  return [...out, ...betweenRooms(db, stationId, rooms)];
 }
 export const isSeenFrom = (
   db: Pick<View, "crewSpotRoom">,
   characterId: string,
-  room: string,
-) => !!db.crewSpotRoom.id.find(linkId(characterId, room));
+  rooms: Rooms,
+) =>
+  [...rooms].some((room) => db.crewSpotRoom.id.find(linkId(characterId, room)));

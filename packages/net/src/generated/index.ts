@@ -583,6 +583,7 @@ import OwnYardOffersRow from "./own_yard_offers_table";
 import PublishedItemDefinitionsRow from "./published_item_definitions_table";
 import RoomActionsRow from "./room_actions_table";
 import RoomCrewRow from "./room_crew_table";
+import RoomDronesRow from "./room_drones_table";
 import RoomEffectsRow from "./room_effects_table";
 import RoomLooksRow from "./room_looks_table";
 import VisibleAbilityCuesRow from "./visible_ability_cues_table";
@@ -1971,6 +1972,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, RoomCrewRow),
+  roomDrones: __table({
+    name: 'room_drones',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RoomDronesRow),
   roomEffects: __table({
     name: 'room_effects',
     indexes: [
@@ -2913,7 +2921,7 @@ const REMOTE_MODULE = {
     cliVersion: "2.19.0" as const,
   },
   tables: tablesSchema.schemaType.tables,
-  viewsWithArgs: ["area_ship_exhaust", "area_ship_motion", "room_actions", "room_crew", "room_effects", "room_looks"],
+  viewsWithArgs: ["area_ship_exhaust", "area_ship_motion", "room_actions", "room_crew", "room_drones", "room_effects", "room_looks"],
   reducers: reducersSchema.reducersType.reducers,
   ...proceduresSchema,
 } satisfies __RemoteModule<
