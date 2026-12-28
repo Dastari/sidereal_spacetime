@@ -5,8 +5,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { appearFades } from "../../appear-fade";
 import { renderRootReady } from "../../mesh-readiness";
 import { rockLookOf, rockMesh } from "./material";
-import type { RockModel } from "./job";
-import { madeFor, rockModel, stepFor, type SeenRock } from "./models";
+import { madeFor, fieldRockKey, stepFor, type SeenRock } from "./models";
 import { rockBuilderOf } from "./rock-builder";
 
 /** Pictures that no rock shows any more are kept for the next one, up to so much. */
@@ -54,8 +53,6 @@ export function createRockField(root: TransformNode, useInstances = true) {
     fades = appearFades(scene),
     kinds = new Map<string, Kind>();
   let count = 0;
-  const keyOf = ({ form, n, radius, ores, skin, step }: RockModel) =>
-    [form, n, radius, ores[0], skin.join(""), step.toFixed(3)].join();
   function drop(kind: Kind) {
     kind.stop?.();
     kind.mesh?.dispose();
@@ -119,9 +116,9 @@ export function createRockField(root: TransformNode, useInstances = true) {
     if (!fades || fades.still) gone();
     else fades.swap(old.mesh, mesh, gone);
   }
-  function order(kind: Kind, rock: RockModel) {
+  function order(kind: Kind, body: SeenRock, step: number) {
     kind.stop = builder.build(
-      { kind: "whole", rock },
+      { kind: "whole", body, step },
       // What is not to be seen yet goes first, then the largest in the picture.
       () => {
         let rank = Infinity;
@@ -150,8 +147,16 @@ export function createRockField(root: TransformNode, useInstances = true) {
     );
   }
   return (body: SeenRock & { id: string }): FieldRock => {
+    // Only the public model inputs travel to the worker, never the scene node
+    // or other properties of a live body.
+    const { seed, radius, appearance, minerals, skin } = body;
     const node = new TransformNode("physical-asteroid-" + body.id, scene),
-      rock: Rock = { node, body: { ...body }, px: 0, before: new Set() },
+      rock: Rock = {
+        node,
+        body: { seed, radius, appearance, minerals, skin },
+        px: 0,
+        before: new Set(),
+      },
       made = madeFor(body.radius);
     node.parent = root;
     node.scaling.setAll(body.radius);
@@ -176,8 +181,7 @@ export function createRockField(root: TransformNode, useInstances = true) {
         )
           return;
         rock.step = step;
-        const model = rockModel(rock.body, step),
-          key = keyOf(model);
+        const key = fieldRockKey(rock.body, step);
         forget(rock);
         if (rock.shown?.kind.key === key) return;
         let kind = kinds.get(key);
@@ -196,7 +200,7 @@ export function createRockField(root: TransformNode, useInstances = true) {
           );
         kind.waiting.add(rock);
         rock.wanted = kind;
-        if (fresh) order(kind, model);
+        if (fresh) order(kind, rock.body, step);
       },
     };
   };
