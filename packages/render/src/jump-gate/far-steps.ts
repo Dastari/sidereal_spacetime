@@ -13,18 +13,17 @@ import {
 } from "../station/geometry";
 
 /**
- * Below so many dots of the screen for a metre each step is shown, and so many metres it may be off: about a tenth
- * of a dot. With more, the thin plates of the roofs sink into the ones below them and the ribs turn darker.
+ * Below so many dots of the screen for a metre each step is shown, and so many metres it may be off: a twentieth of
+ * a dot. With more, or nearer, thin roof plates sink into the ones below them and bright stains show on them.
  */
 export const GATE_STEPS = [
-  { dots: 1.2, offM: 0.09 },
-  { dots: 0.5, offM: 0.22 },
-  { dots: 0.2, offM: 0.6 },
+  { dots: 0.5, offM: 0.1 },
+  { dots: 0.2, offM: 0.25 },
 ] as const;
 /** What is near stays near a little longer, so nothing flickers at the edge. */
 const KEEP = 1.15;
 /** Differences as large as these count as much as the whole allowed error of the shape. */
-const NORMAL_STEP = 0.1,
+const NORMAL_STEP = 0.03,
   LIGHT_STEP = 0.02;
 
 type Range = readonly [start: number, count: number];

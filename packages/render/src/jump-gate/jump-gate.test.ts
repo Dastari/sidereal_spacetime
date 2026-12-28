@@ -184,9 +184,9 @@ it("shows ever fewer triangles far away, in the same draws", async () => {
   const middle = await from(1500),
     far = await from(12_000);
   // The ring is drawn four times.
-  expect(middle[1]).toBeLessThan(near[1]! * 0.4);
-  expect(far[1]).toBeLessThan(near[1]! * 0.14);
-  expect(far[0]).toBeLessThan(near[0]! * 0.4);
+  expect(middle[1]).toBeLessThan(near[1]! * 0.6);
+  expect(far[1]).toBeLessThan(near[1]! * 0.4);
+  expect(far[0]).toBeLessThan(near[0]! * 0.7);
   expect(far.every((count) => count > 0)).toBe(true);
   expect(parts().every((mesh) => mesh.subMeshes.length === 1)).toBe(true);
   // Back near it is whole, while a second one far off has a step of its own.
@@ -206,11 +206,8 @@ it("shows ever fewer triangles far away, in the same draws", async () => {
 }, 30_000);
 it("does not flicker between two steps", () => {
   expect(gateStep(10, 0)).toBe(0);
-  expect(gateStep(1.1, 0)).toBe(1);
-  expect(gateStep(1.3, 1)).toBe(1);
-  expect(gateStep(1.4, 1)).toBe(0);
-  expect(gateStep(0.4, 0)).toBe(2);
-  expect(gateStep(0.55, 2)).toBe(2);
-  expect(gateStep(0.6, 2)).toBe(1);
-  expect(gateStep(0.1, 0)).toBe(3);
+  expect(gateStep(0.45, 0)).toBe(1);
+  expect(gateStep(0.55, 1)).toBe(1);
+  expect(gateStep(0.6, 1)).toBe(0);
+  expect(gateStep(0.1, 0)).toBe(2);
 });
