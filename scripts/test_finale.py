@@ -23,7 +23,7 @@ class FinaleTests(unittest.TestCase):
         for channel in song['channels']:
             if channel['sample'] == 'riff':
                 effects = [fx['type'] for fx in channel['inserts']]
-                self.assertLess(effects.index('amp'), effects.index('cabinet'))
+                self.assertLess(effects.index('highGain'), effects.index('cabinet'))
             for ref in channel['patterns']:
                 pattern = song['patterns'][ref]
                 for start, key, duration, velocity, *effects in pattern['notes']:
@@ -36,6 +36,30 @@ class FinaleTests(unittest.TestCase):
                     if channel['sample'] == 'drumKit':
                         pads.add(key)
         self.assertTrue({'C2', 'D2', 'F#2', 'A#2', 'C#3', 'D#3', 'F2'} <= pads)
+
+    def test_original_piano_and_string_pickup(self):
+        patterns = self.song['patterns']
+        opening = patterns['Grand - intro']['notes']
+        self.assertEqual(len(opening), 291)
+        self.assertEqual(len(patterns['Grand']['notes']), 73)
+        # The D chord rings across the gap. Only the two original inner notes
+        # sound before the piano returns on G.
+        self.assertEqual([n[:2] for n in opening if 3460 <= n[0] < 3844],
+                         [[3703, 'B3'], [3794, 'A3']])
+        self.assertTrue(any(3460 < n[0] < 3844 for n in patterns['Strings - intro']['notes']))
+
+    def test_band_lands_together_and_uses_row_articulation(self):
+        patterns = self.song['patterns']
+        for name in ('Rhythm L', 'Rhythm R', 'Bass', 'Kick', 'Cymbals'):
+            self.assertLessEqual(patterns[name]['notes'][0][0], 2)
+        for name in ('Rhythm L', 'Rhythm R'):
+            notes = patterns[name]['notes']
+            self.assertTrue(any(fx['damping'] >= .75 and fx['releaseMs'] <= 30
+                                for _, _, _, _, fx in notes))
+            self.assertTrue(any(fx['damping'] < .1 and length >= 90
+                                for _, _, length, _, fx in notes))
+        cymbals = next(c for c in self.song['channels'] if c['patterns'][-1] == 'Cymbals')
+        self.assertEqual(cymbals['articulation'], 'ring')
 
     def test_template_is_empty_and_playable_from_step_zero(self):
         template = finale.band_template(self.song)

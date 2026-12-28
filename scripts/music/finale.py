@@ -1,4 +1,4 @@
-"""Export Finale and a reusable band for Composer with Soundplan 0.17.
+"""Export Finale and a reusable band for Composer with Soundplan 0.19.
 
     python3 scripts/music/finale.py /path/to/soundplan-composer/public/bank /tmp/listen
 
