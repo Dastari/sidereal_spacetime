@@ -37,7 +37,7 @@ const far = (metres: number) =>
 
 export interface Idea {
   readonly text: string;
-  /** A person or a station, for the marker and the autopilot. Written as in a quest. */
+  /** A person, a station or the nearest asteroid field, for the marker and the autopilot. Written as in a quest. */
   readonly leadsTo?: string;
 }
 export function ideaInSpace(at: Surroundings): Idea | undefined {
@@ -78,6 +78,7 @@ export function ideaInSpace(at: Surroundings): Idea | undefined {
   if (field)
     return {
       text: `You could cut ore in the ${nameText(field.one.name)}, ${far(field.metres)} away.`,
+      leadsTo: "field",
     };
   const [home] = stations;
   if (home)
