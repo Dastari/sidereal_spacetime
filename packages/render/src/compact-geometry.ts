@@ -57,6 +57,8 @@ export interface CompactOptions {
   /** Four bytes for a colour, for a material that `readsPackedLight`: `pack`
    * them, or `keep` the ones that a mesh with such colours handed out. */
   light?: "pack" | "keep";
+  /** Already packed by the vertex builder. Supply instead of data.colors. */
+  packedLight?: Uint8Array;
   /** Leaves the mesh off the graphics card until `uploadGeometry`. It must not
    * be drawn before. */
   held?: boolean;
@@ -193,10 +195,19 @@ export function createCompactMesh(
   name: string,
   scene: Scene,
   data: VertexData,
-  { light, held = false }: CompactOptions = {},
+  { light, packedLight, held = false }: CompactOptions = {},
 ) {
   const mesh = new Mesh(name, scene),
     geometry = compactGeometry(scene, data, light);
+  if (packedLight)
+    put(
+      geometry,
+      VertexBuffer.ColorKind,
+      4,
+      packedLight,
+      VertexBuffer.UNSIGNED_BYTE,
+      4,
+    );
   if (!held) {
     geometry.applyToMesh(mesh);
     return mesh;
