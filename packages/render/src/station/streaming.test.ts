@@ -566,6 +566,50 @@ it("patches a newly visible visitor room without replacing the deck underfoot", 
   }
 });
 
+it.each([false, true])(
+  "continues a cold plan when live rows overtake its preview (kit pending: %s)",
+  async (pending) => {
+    const { registerStationPlanDocument, forgetPublishedStationPlan } =
+      await import("@sidereal/sim/station-structure");
+    const plan = { ...station.plan, revision: pending ? 1_007_967 : 1_007_968 };
+    registerStationPlanDocument({ plan });
+    const { scene, engine } = setup();
+    const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
+    const ready = vi.fn(() => true);
+    const exterior = createStationExteriors(scene, {
+      fadeInMs: 600,
+      ready,
+      pieces: pending ? () => new Promise(() => {}) : undefined,
+    });
+    const pose = {
+      ...KEYSTONE,
+      planRevision: plan.revision,
+      x: 0,
+      y: 0,
+      heading: 0,
+    };
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (now += 0.1));
+    const draw = () => exterior.update([pose], pose, undefined, camera, 720);
+    try {
+      expect(exterior.prepare([pose], 2)).toBe(false);
+      draw();
+      expect(ready).not.toHaveBeenCalled();
+      expect(exterior.assembling(pose.id)).toBe(true);
+      expect(exterior.root(pose.id)).toBeUndefined();
+      for (let frame = 0; !ready.mock.calls.length && frame < 1000; frame++)
+        draw();
+      expect(ready).toHaveBeenCalledWith(expect.objectContaining({ plan }));
+      if (pending) expect(exterior.root(pose.id)).toBeUndefined();
+      else expect(exterior.root(pose.id)?.isEnabled()).toBe(false);
+    } finally {
+      exterior.dispose();
+      engine.dispose();
+      forgetPublishedStationPlan(plan.id + "@" + plan.revision);
+    }
+  },
+);
+
 it("keeps late gear hidden even if the visibility row missed every transit frame", () => {
   const { scene, engine } = setup();
   const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);

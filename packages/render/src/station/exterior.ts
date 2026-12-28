@@ -21,6 +21,7 @@ import {
 import {
   homeStationName,
   hostedStation,
+  pinnedStationPlan,
   prepareStationPlan,
   rectsWithout,
   type CompiledStation,
@@ -1004,7 +1005,31 @@ export function createStationExteriors(
       string,
       { own: Entry; fade: ReturnType<typeof createFadeOut> }
     >();
-  const compiling = new Map<string, ReturnType<typeof prepareStationPlan>>();
+  const compiling = new Map<
+    string,
+    { plan: StationPlan; work: ReturnType<typeof prepareStationPlan> }
+  >();
+  // A live row may overtake a preview, even while the kit is downloading.
+  // Finish its existing iterator before hostedStation can compile synchronously.
+  function planReady(pose: StationPose, until: number) {
+    const plan = pinnedStationPlan(pose.planId, pose.planRevision)?.plan;
+    if (!plan) {
+      compiling.delete(pose.id);
+      return true;
+    }
+    let current = compiling.get(pose.id);
+    if (current?.plan !== plan) {
+      current = {
+        plan,
+        work: prepareStationPlan({ ...pose, stationId: pose.id }),
+      };
+      compiling.set(pose.id, current);
+    }
+    if (performance.now() >= until || !stepUntil(current.work, until))
+      return false;
+    compiling.delete(pose.id);
+    return performance.now() < until;
+  }
   /** Whether the outside is needed next, or only for later. */
   let rank: ShaderPriority = "background";
   const retiring: {
@@ -1081,12 +1106,13 @@ export function createStationExteriors(
     entries.set(id, own);
     return own;
   }
-  function entry(pose: StationPose, pieces: StationPieceSet) {
+  function entry(pose: StationPose, pieces: StationPieceSet, until = Infinity) {
     const key = `${pose.planId}@${pose.planRevision}:${pose.factionId ?? ""}:${homeStationName(pose.id) ?? ""}`;
     let found = entries.get(pose.id);
     if (found?.key === key) return found;
     const same = !found && twin(pose.id, key);
     if (same) return same;
+    if (until !== Infinity && !planReady(pose, until)) return found;
     const structure = hostedStation({ ...pose, stationId: pose.id });
     if (!structure) {
       // Published revisions (>= 1_000_000) are fetched once on demand; keep the
@@ -1268,7 +1294,6 @@ export function createStationExteriors(
     prepare(poses: readonly StationPose[], until: number) {
       if (!poses.length) return true;
       ask();
-      if (!pieces) return false;
       for (const pose of poses) {
         if (UNDRAWN_PLANS.has(pose.planId)) continue;
         const cached = entries.get(pose.id);
@@ -1276,19 +1301,11 @@ export function createStationExteriors(
         if (performance.now() >= until) return false;
         const key = pose.id;
         arriving.add(key);
-        if (!cached) {
-          let work = compiling.get(key);
-          if (!work)
-            compiling.set(
-              key,
-              (work = prepareStationPlan({ ...pose, stationId: key })),
-            );
-          while (!work.next().done)
-            if (performance.now() >= until) return false;
-          compiling.delete(key);
-          if (performance.now() >= until) return false;
+        if (!pieces) {
+          if (!planReady(pose, until)) return false;
+          continue;
         }
-        const own = entry(pose, pieces);
+        const own = entry(pose, pieces, until);
         if (!own) continue;
         own.root.setEnabled(false);
         if (own.work && performance.now() < until) build(own, until);
@@ -1357,13 +1374,6 @@ export function createStationExteriors(
       if (quiet) rank = quiet;
       const lean = viewLean(camera, scene.getEngine().getAspectRatio(camera));
       if (stations.length && opened) ask();
-      // Together with the walls, not after them.
-      if (asked && !pieces && options.ready)
-        for (const pose of stations) {
-          if (UNDRAWN_PLANS.has(pose.planId)) continue;
-          const structure = hostedStation({ ...pose, stationId: pose.id });
-          if (structure) options.ready(structure);
-        }
       const kept = new Set(stations.map(({ id }) => id));
       if (preview)
         for (const pose of preview) {
@@ -1386,6 +1396,14 @@ export function createStationExteriors(
         travelling || arriving.size || options.fadeInMs
           ? performance.now() + BUILD_SLICE_MS
           : Infinity;
+      // Together with the walls, not after them.
+      if (asked && !pieces && options.ready)
+        for (const pose of stations) {
+          if (UNDRAWN_PLANS.has(pose.planId)) continue;
+          if (until !== Infinity && !planReady(pose, until)) break;
+          const structure = hostedStation({ ...pose, stationId: pose.id });
+          if (structure) options.ready(structure);
+        }
       for (const [id, old] of entries)
         if (!kept.has(id)) {
           if (!old.shown && (old.warmed || old.work)) retire(old);
@@ -1411,7 +1429,7 @@ export function createStationExteriors(
         const sliced =
           arriving.has(pose.id) && !inside && !hangars.has(pose.id);
         if (sliced && performance.now() >= until) continue;
-        const own = entry(pose, pieces!);
+        const own = entry(pose, pieces!, sliced ? until : Infinity);
         if (!own) continue;
         const known = !!own.built && !!own.shown;
         // Nobody sees it from inside or from afar, so there it may take its time.

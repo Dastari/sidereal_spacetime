@@ -51,6 +51,21 @@ export interface SeenRock {
   minerals?: string;
   skin?: string;
 }
+/** A small rock's skin follows only its form, grid size and first ore.
+ * A large one also needs the exact skin supplied by the server. Keep that
+ * encoded so grouping the field does not have to generate or unpack cells. */
+export function fieldRockKey(rock: SeenRock, step: number) {
+  const { seed, radius, minerals, appearance } = rock;
+  return [
+    formSeed(seed),
+    rockResolution(radius),
+    madeFor(radius),
+    mineralOf(minerals?.split(",", 1)[0] ?? appearance),
+    radius < LARGE_M ? "" : rock.skin,
+    step.toFixed(3),
+  ].join();
+}
+
 /** What the picture of a rock is made from, with triangles of about `step` metres. */
 export function rockModel(rock: SeenRock, step: number): RockModel {
   const { seed, radius, minerals, appearance } = rock,
