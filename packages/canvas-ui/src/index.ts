@@ -84,7 +84,9 @@ export type { ProgressState } from "./skills-window";
 import {
   drawNoticeMeter,
   NOTICE_METER_H,
-  noticeMeterRevision,
+  drawWatched,
+  noticeMeterLevel,
+  noticeMeterWords,
   noticeMeterShows,
   type NoticeMeterState,
 } from "./notice-meter";
@@ -469,7 +471,8 @@ const NEW_PLAYER_LEVEL = 3;
 const READINGS = "readings",
   HELM = "helm",
   GROUND = "ground",
-  BESIDE = "beside";
+  BESIDE = "beside",
+  WATCHED = "watched";
 /** Nobody reads a number faster than ten times a second. */
 const READABLE_MS = 100;
 export type GameUIState = {
@@ -1963,7 +1966,8 @@ export function createGameUI(
     },
   };
   ui.near = actions.nearPage;
-  let slow = { at: -Infinity, text: "" };
+  let slow = { at: -Infinity, text: "" },
+    lastLevel = -1;
   ui.frameRevision = () => {
     if (ui.phone) ui.phonePage = !!(windowOpen() || talking());
     ui.worldMoved();
@@ -2006,6 +2010,11 @@ export function createGameUI(
           // The seconds of a station's warning, and before radiation wears the ship.
           wayRevision(ui, state.stationNotice),
       };
+    const noticed = noticedState(),
+      level = noticeMeterLevel(noticed);
+    // Its words change the picture, its time only the ring around the eye.
+    if (level !== lastLevel) ui.repaint(WATCHED, 50);
+    lastLevel = level;
     const cue =
       (chat?.update() ?? "") +
       slow.text +
@@ -2017,7 +2026,7 @@ export function createGameUI(
         ? `scene:${activeScene.title}:${Math.round(activeScene.fadeAlpha * 100)}:${Math.round(activeScene.progress * 100)}`
         : "") +
       (talk ? `talk:${talk.key}${talk.pending}${talk.connected}` : "") +
-      noticeMeterRevision(noticedState()) +
+      noticeMeterWords(noticed) +
       (state.hasActor &&
       !menu &&
       currentActions.questTracker &&
@@ -2031,7 +2040,7 @@ export function createGameUI(
     if (showHatches()) return cue;
     if (menu || kitGallery.isOpen() || actions.readService?.()) {
       following = "";
-      return "";
+      return noticeMeterWords(noticed);
     }
     const ground =
       state.interior && showGroundLabels
@@ -2133,7 +2142,7 @@ export function createGameUI(
   );
   const docking = createDockingPanel();
   const noticedState = () =>
-    state.hasActor && state.connected && !menu && !inventory?.isOpen()
+    state.hasActor && state.connected && !menu
       ? actions.noticed?.()
       : undefined;
   const speechNow = (playersOnly = false): readonly SpeechBubble[] =>
@@ -2707,6 +2716,8 @@ export function createGameUI(
     const { height } = ui,
       { w, right } = columnPlace(bar),
       way = wayShown(ui, notice),
+      noticed = noticedState(),
+      watched = noticeMeterShows(noticed),
       { lines, signs } = messagesShown(
         ui,
         [
@@ -2714,13 +2725,25 @@ export function createGameUI(
           ...(way?.form === "line" ? [wayMessage(way)] : []),
         ],
         false,
-        (height < 620 || windowOpen() ? 2 : 3) - (shout ? 1 : 0),
+        Math.max(
+          1,
+          (height < 620 || windowOpen() ? 2 : 3) -
+            (shout ? 1 : 0) -
+            (watched ? 1 : 0),
+        ),
       ),
       rects: Rect[] = [];
     let bottom = height - 14;
     for (const r of [...taken].sort((a, b) => b.y + b.h - a.y - a.h))
       if (r.x + r.w > right - w && r.y + r.h > bottom - 60)
         bottom = Math.min(bottom, r.y - 10);
+    if (watched) {
+      const at = { right, bottom, w };
+      ui.piece(WATCHED, () => {
+        rects[0] = drawWatched(ui, at, noticedState() ?? noticed!);
+      });
+      bottom = rects[0]!.y - 10;
+    }
     let x = right;
     const ring = (
       ...more: [Message, Parameters<typeof drawMessageRing>[3]]
@@ -2739,7 +2762,7 @@ export function createGameUI(
         ...{ id: "message-sign-" + m.id, press: "open" },
         action: () => unfoldMessage(ui, m),
       });
-    if (rects.length) bottom = Math.min(...rects.map((r) => r.y)) - 10;
+    if (x < right) bottom = Math.min(...rects.map((r) => r.y)) - 10;
     const say = (
       ...more: Parameters<typeof drawMessageRow> extends [
         unknown,
@@ -3657,13 +3680,12 @@ export function createGameUI(
         if (used > 0) questPanel = { ...rect, h: used };
       }
       const noticed = noticedState();
-      if (noticeMeterShows(noticed)) {
+      if (!column && noticeMeterShows(noticed)) {
         const width = Math.min(236, w - 24);
         drawNoticeMeter(
           ui,
           {
             x: (w - width) / 2,
-            // Right under the messages: never over the person.
             y: Math.max(messages.bottom, menuButton.y + menuButton.h) + 6,
             w: width,
             h: NOTICE_METER_H,

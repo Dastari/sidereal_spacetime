@@ -1,6 +1,11 @@
 import { uiTheme } from "@sidereal/ui/theme";
 import type { LiveHealth } from "./character-sheet";
-import { drawEvaLockerHint, evaMeters, type EvaReserves } from "./eva-reserves";
+import {
+  drawEvaLockerHint,
+  evaMeters,
+  healthColor,
+  type EvaReserves,
+} from "./eva-reserves";
 import { drawKeyPrompt, drawShade } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
 import { alpha, drawText } from "./kit/display/text";
@@ -27,7 +32,7 @@ const { colors, surface } = uiTheme,
   OPEN = Math.PI * 0.64,
   SWEEP = Math.PI * 1.72;
 
-/** Quiet while it is well, gold from a half, red from a quarter. */
+/** What a suit has left: quiet while it is well. */
 const tone = (part: number, well: string) =>
   part <= 0.25 ? palette.red : part <= 0.5 ? palette.gold : well;
 
@@ -43,10 +48,8 @@ function paintHealth(
     y = r.y + r.h / 2,
     radius = r.w / 2 - 12,
     full = part !== undefined && part >= 0.99,
-    color = tone(part ?? 1, colors.health),
-    danger = color === colors.danger,
-    // Letters are paler, so that they can be read. The mark is not.
-    mark = danger ? colors.signalRed : color;
+    mark = healthColor(part),
+    danger = part !== undefined && part <= 0.25;
   const arc = (end: number, stroke: string, width: number) => {
     c.beginPath();
     c.arc(x, y, radius, OPEN, OPEN + SWEEP * end);
@@ -84,7 +87,12 @@ function paintHealth(
   c.restore();
   drawText(ui, text, x, y - 19, {
     ...{ size: 34, align: "center", width: 2 * radius - 26 },
-    color: part !== undefined && part <= 0.5 ? color : palette.text,
+    color: danger
+      ? // Letters are paler, so that they can be read.
+        colors.danger
+      : part !== undefined && part <= 0.5
+        ? mark
+        : palette.text,
   });
   drawIcon(ui, { x: x - 9, y: y + radius - 16, w: 18, h: 18 }, "heart", {
     color: mark,

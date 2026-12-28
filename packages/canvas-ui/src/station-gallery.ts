@@ -28,7 +28,7 @@ import {
   type TargetReading,
   type TargetView,
 } from "./target-window";
-import { drawNoticeMeter } from "./notice-meter";
+import { drawNoticeMeter, drawWatched } from "./notice-meter";
 import {
   drawQuestOffer,
   drawQuestTracker,
@@ -553,12 +553,20 @@ const lift: KitPage = {
                   reported: true,
                 },
               ] as const
-            ).entries())
+            ).entries()) {
+              const y = r.y + i * 46;
+              // Left for touch, right as the lowest line of the messages.
               drawNoticeMeter(
                 ui,
-                { x: r.x, y: r.y + i * 46, w: Math.min(236, r.w), h: 40 },
+                { x: r.x, y, w: Math.min(236, r.w / 2 - 8), h: 40 },
                 state,
               );
+              drawWatched(
+                ui,
+                { right: r.x + r.w, bottom: y + 42, w: r.w / 2 - 8 },
+                state,
+              );
+            }
           },
         },
         {
