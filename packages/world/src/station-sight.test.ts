@@ -9,7 +9,10 @@ import {
   claimInputControl,
   sayCrewReady,
   setIntent,
+  roomActions,
   roomCrew,
+  roomEffects,
+  roomLooks,
 } from "./index";
 import { createWorldTestContext } from "./module-test-harness";
 import {
@@ -29,7 +32,9 @@ import {
 } from "./station-ways";
 import { answer, show } from "./view-scenario-test-support";
 
-const stationId = "test-keystone";
+const stationId = "test-keystone",
+  big = (_: string, value: unknown) =>
+    typeof value === "bigint" ? `${value}n` : value;
 function visitor() {
   const w = createWorldTestContext();
   w.configureStarterPrefab();
@@ -556,21 +561,21 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
   const watched = countingPositions(view());
   expect(show("currentInteriorCrew", watched.ctx)).toBe("[]");
   expect(pass(watched.ctx)).toBe(key);
+  // Another door changes the outlook of this person, but not the pass of everybody in the room.
   const sameRoom = {
     ...watched.ctx,
     db: Object.create(watched.ctx.db, {
       stationSight: {
         get() {
-          throw Error(
-            "Outlook through other doors should not invalidate this room",
-          );
+          throw Error("The pass must not ask for the outlook");
         },
       },
     }),
   };
   expect(pass(sameRoom)).toBe(key);
-  for (const name of crewViews)
-    expect(show(name, sameRoom)).toEqual(show(name, view()));
+  // A page from before the shared looks has said only the pass, and still gets every look itself.
+  for (const name of crewViews) show(name, watched.ctx);
+  expect(show("visibleCrewPresentation", watched.ctx)).toContain(other);
   expect(watched.read).toEqual([]);
   harness.withReducerTx(operatorAuth, (ctx) => {
     const body = ctx.db.character.id.find(other)!;
@@ -678,6 +683,66 @@ test("whoever leaves a crowded room makes only the passes of a few void (#1858)"
   expect(show("currentInteriorCrew", harness.viewContext(reader.auth))).toBe(
     "[]",
   );
+  // Looks, last actions and effects come through the pass as well, and are the same rows (#2544).
+  const lists = [
+      ["visibleCrewPresentation", roomLooks],
+      ["visibleCombatActions", roomActions],
+      ["visibleActiveEffects", roomEffects],
+    ] as const,
+    watcher = () => harness.viewContext(reader.auth),
+    sorted = (rows: object[]) => rows.map((r) => JSON.stringify(r, big)).sort(),
+    shared = (view: unknown, key = pass) =>
+      (
+        view as (ctx: object, a: { pass: string }) => { characterId?: string }[]
+      )({ db: harness.db }, { pass: key }).filter(
+        (row) => row.characterId !== reader.id,
+      );
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    ctx.db.activeEffect.insert({
+      ...{ id: "shield", targetId: reader.id, arenaId: "", effect: "shield" },
+      ...{ sourceId: "", weaponId: "", startedMicros: 1n, untilMicros: 2n },
+      ...{ amount: 7, readyMicros: 0n, stepMicros: 0n },
+    });
+    ctx.db.activeEffect.insert({
+      ...{ id: "fire", targetId: stay[1]!.id, arenaId: "", effect: "burning" },
+      ...{ sourceId: "", weaponId: "", startedMicros: 1n, untilMicros: 2n },
+      ...{ amount: 0, readyMicros: 0n, stepMicros: 0n },
+    });
+  });
+  const alone = lists.map(([name]) => JSON.parse(show(name, watcher())));
+  expect(alone[0]).toHaveLength(stay.length - 1);
+  expect(alone[2]).toHaveLength(2);
+  harness.withReducerTx(reader.auth, (ctx) =>
+    sayCrewReady(ctx, { pass: "all " + pass }),
+  );
+  expect(sorted(shared(roomLooks))).toEqual(sorted(alone[0]));
+  // What is left of a shield is only for its owner, who still gets it apart.
+  const own = JSON.parse(show("visibleActiveEffects", watcher()));
+  expect(own).toHaveLength(1);
+  expect(own[0]).toMatchObject({ targetId: reader.id, shieldLeft: 7 });
+  expect(
+    shared(roomEffects).map(
+      (row) => (row as { shieldLeft?: number }).shieldLeft,
+    ),
+  ).toEqual([0, 0]);
+  expect(show("visibleCrewPresentation", watcher())).toBe("[]");
+  expect(show("currentInteriorCrew", watcher())).toBe("[]");
+  for (const [, view] of lists) expect(shared(view, before[0])).toEqual([]);
+  // Whoever comes joins a group and makes no pass void.
+  const kept = stay.map(passOf);
+  put(people[0]!.id, "atrium");
+  expect(stay.map(passOf)).toEqual(kept);
+  expect(shared(roomLooks).map((row) => row.characterId)).toContain(
+    people[0]!.id,
+  );
+  // But they are a reader now: when they go, the pass goes.
+  const joined = passOf(people[0]!);
+  put(people[0]!.id, "factory");
+  expect(shared(roomLooks, joined)).toEqual([]);
+  const latest = passOf(reader);
+  harness.withReducerTx(reader.auth, (ctx) =>
+    sayCrewReady(ctx, { pass: "all " + latest }),
+  );
   // A turn between two steps of the world moves the walker at once, and the lists with the next step.
   const walker = stay[1]!,
     list = () => JSON.stringify(roomRows(reader)),
@@ -707,7 +772,7 @@ test("whoever leaves a crowded room makes only the passes of a few void (#1858)"
   expect(answer("currentInteriorCrew", raw)).toBe(
     answer("currentInteriorCrew", {
       ...raw,
-      db: Object.create(raw.db, { crewSpot: { value: undefined } }),
+      db: Object.create(raw.db, { crewSpotRoom: { value: undefined } }),
     }),
   );
 });

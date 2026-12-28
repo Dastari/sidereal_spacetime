@@ -13,9 +13,13 @@ import {
   type AnonymousViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
-import { crewInRoom } from "./crew-spots";
-import { hasGameReadAccess } from "./game-read-access";
+import { activeCharacterFor } from "./active-character";
+import { visibleCombatActions } from "./combat";
+import { bodyPresentation } from "./crew-presentation";
+import { crewGroup, groupOf } from "./crew-readers";
+import { crewSeenFrom, idsSeenFrom } from "./crew-spots";
+import { itemDefinitions } from "./item-definitions";
+import { visibleActiveEffects } from "./item-effects";
 import { lastingSecret } from "./lasting-secret";
 import {
   archiveJson,
@@ -26,6 +30,7 @@ import {
   stationPeople,
   stationPlace,
   stationStructureOf,
+  visitDeckId,
 } from "./station-visit";
 import { checkStationSights, stationSeenAt } from "./station-ways";
 import { leaveOutQueryBuilder } from "./view-query-builder";
@@ -107,101 +112,38 @@ function seal(ctx: Shared, area: string) {
   const bytes = lastingSecret(ctx.db, "station-crew-area", area);
   return bytes && bytesToHex(bytes);
 }
-type Reader = readonly [
-  characterId: string,
-  visitId: string,
-  connectionId: string,
-];
-/** Only the deterministic encoding is reusable. Every call still reads the
- * live server seal and all the rows that decide who may read the room. A
- * different order simply signs the canonical list again. */
-const recent = new Map<
-  string,
-  { generation: string; area: string; readers: Reader[]; pass: string }
->();
+/** The same area and number give the same pass, so the signature is kept. The live seal is asked each time. */
+const recent = new Map<string, { seal: string; pass: string }>();
 function signedRoom(
   ctx: Shared,
   generation: string,
   area: string,
-  readers: Reader[],
+  serial: bigint,
 ) {
   const prefix = seal(ctx, area);
   if (!prefix) return;
-  const old = recent.get(prefix);
-  if (
-    old &&
-    old.generation === generation &&
-    old.area === area &&
-    old.readers.length === readers.length &&
-    readers.every(([id, visit, connection], i) => {
-      const member = old.readers[i]!;
-      return (
-        id === member[0] && visit === member[1] && connection === member[2]
-      );
-    })
-  )
-    return old.pass;
-  const signature = lastingSecret(
-    ctx.db,
-    "station-crew",
-    JSON.stringify([
-      generation,
-      area,
-      readers.map((r) => JSON.stringify(r)).sort(),
-    ]),
-  );
+  const key = JSON.stringify([generation, area, serial.toString()]),
+    old = recent.get(key);
+  if (old?.seal === prefix) return old.pass;
+  const signature = lastingSecret(ctx.db, "station-crew", key);
   if (!signature) return;
   const pass = prefix + bytesToHex(signature) + area;
-  if (readers.length <= 512) {
-    if (recent.size >= 64 && !old) recent.clear();
-    recent.set(prefix, { generation, area, readers, pass });
-  }
+  if (recent.size >= 256) recent.clear();
+  recent.set(key, { seal: prefix, pass });
   return pass;
-}
-/** Whoever comes or goes makes the pass of all its readers void, and until they have the next one each
- * of them is told of everybody apart. In a full hall that happens every second. So the readers of a
- * room are several groups, each with a pass of its own for the same list. */
-const GROUPS = 6;
-function groupOf(characterId: string) {
-  let sum = 0;
-  for (let i = 0; i < characterId.length; i++)
-    sum = (sum * 31 + characterId.charCodeAt(i)) % 65_521;
-  return sum % GROUPS;
 }
 /** The room for one group of its readers. */
 function room(ctx: Shared, stationId: string, roomId: string, group: number) {
-  const generation = generationOf(ctx);
-  if (!generation) return;
-  const station = stationStructureOf(ctx, stationId);
-  if (!station?.rooms.has(roomId)) return;
-  const readers: Reader[] = [];
-  for (const { body, visit } of stationPeople(
-    ctx,
-    stationId,
-    "",
-    (visit) =>
-      groupOf(visit.characterId) === group &&
-      stationSeenAt(ctx, { station, stationId, deck: visit.deck, visit })
-        ?.sharedRoom === roomId,
-  )) {
-    if (
-      !body.connected ||
-      !hasGameReadAccess(ctx.db, body.owner) ||
-      activeCharacterIdFor(ctx.db, body.owner) !== body.id
-    )
-      continue;
-    for (const session of ctx.db.authSession.by_owner.filter(body.owner))
-      if (session.game)
-        readers.push([body.id, visit.visitId, session.connectionId]);
-  }
-  if (!readers.length) return;
+  const generation = generationOf(ctx),
+    found = generation && crewGroup(ctx, stationId, roomId, group);
+  if (!found) return;
   const pass = signedRoom(
     ctx,
-    generation,
+    generation!,
     JSON.stringify([stationId, roomId, group]),
-    readers,
+    found.serial,
   );
-  if (pass) return { pass, readers, roomId };
+  return pass ? { pass, members: found.members, roomId, stationId } : undefined;
 }
 
 function ownRoom(ctx: View) {
@@ -215,28 +157,28 @@ function ownRoom(ctx: View) {
   const id = stationSeenAt(ctx, place)?.sharedRoom;
   if (!id) return;
   const found = room(ctx, place.stationId, id, groupOf(actor.id));
-  if (found?.readers.some(([reader]) => reader === actor.id)) return found;
+  if (found?.members.some(([reader]) => reader === actor.id)) return found;
 }
 export function ownCrewPass(ctx: View) {
   const found = ownRoom(ctx);
   return found ? [{ pass: found.pass }] : [];
 }
 
-/** `ctx` is a placed context (character-place.ts). */
-export function roomCrew(ctx: Shared, { pass }: { pass: string }) {
+/** The room of a pass that still counts. `ctx` is a placed context (character-place.ts). */
+function opened(ctx: Shared, pass: unknown) {
   leaveOutQueryBuilder();
   if (
     typeof pass !== "string" ||
     pass.length > 1024 ||
     !/^[0-9a-f]{128}\["/.test(pass)
   )
-    return [];
-  if (seal(ctx, pass.slice(128)) !== pass.slice(0, 64)) return [];
+    return;
+  if (seal(ctx, pass.slice(128)) !== pass.slice(0, 64)) return;
   let area: unknown;
   try {
     area = JSON.parse(pass.slice(128));
   } catch {
-    return [];
+    return;
   }
   if (
     !Array.isArray(area) ||
@@ -245,13 +187,44 @@ export function roomCrew(ctx: Shared, { pass }: { pass: string }) {
     typeof area[1] !== "string" ||
     typeof area[2] !== "number"
   )
-    return [];
-  // Who may read asks nothing about where they stand, so a turn of one of them runs nothing here.
-  return room(ctx, area[0], area[1], area[2])?.pass === pass
-    ? [...crewInRoom(ctx.db, area[0], area[1])]
+    return;
+  const found = room(ctx, area[0], area[1], area[2]);
+  return found?.pass === pass ? found : undefined;
+}
+/** Everybody who is seen from the room. Whoever may read a room sees all of them (`seesPerson`). */
+export function roomCrew(ctx: Shared, { pass }: { pass: string }) {
+  const found = opened(ctx, pass);
+  return found ? [...crewSeenFrom(ctx.db, found.stationId, found.roomId)] : [];
+}
+function bodiesOf(ctx: Shared, pass: string) {
+  const found = opened(ctx, pass);
+  return found
+    ? [...idsSeenFrom(ctx.db, found.stationId, found.roomId)].map((id) => ({
+        body: { id, shipId: found.stationId },
+      }))
     : [];
 }
+/** Their looks, as `visible_crew_presentation` tells them. */
+export function roomLooks(ctx: Shared, { pass }: { pass: string }) {
+  const bodies = bodiesOf(ctx, pass);
+  if (!bodies.length) return [];
+  const defs = itemDefinitions(ctx);
+  return bodies.flatMap(({ body }) => {
+    const visit = ctx.db.stationVisit.characterId.find(body.id);
+    return visit
+      ? [{ deckId: visitDeckId(visit), ...bodyPresentation(ctx, body, defs) }]
+      : [];
+  });
+}
+/** Their last shots, throws and reloads, as `visible_combat_actions` tells them. */
+export const roomActions = (ctx: Shared, { pass }: { pass: string }) =>
+  visibleCombatActions(ctx, { bodies: bodiesOf(ctx, pass) });
+/** What is at work on them. What is left of a shield is only for its owner. */
+export const roomEffects = (ctx: Shared, { pass }: { pass: string }) =>
+  visibleActiveEffects(ctx, { bodies: bodiesOf(ctx, pass) }, []);
 
+/** Said before the pass by pages that also read looks, actions and effects through it. */
+const ALL = "all ";
 /** Pages that do not understand the pass, or have not received their rows
  * yet, keep the complete crew. A readiness claim can only subtract rows. */
 export function sayCrewReady(ctx: Context, { pass }: { pass: string }) {
@@ -261,25 +234,25 @@ export function sayCrewReady(ctx: Context, { pass }: { pass: string }) {
     table.connectionId.delete(connectionId);
     return;
   }
-  if (ownRoom(ctx as unknown as View)?.pass !== pass)
+  const key = pass.startsWith(ALL) ? pass.slice(ALL.length) : pass;
+  if (ownRoom(ctx as unknown as View)?.pass !== key)
     throw new SenderError("The room changed");
   const row = { connectionId, pass };
   if (table.connectionId.find(connectionId)) table.connectionId.update(row);
   else table.insert(row);
 }
-/** The room whose people come to the caller through its shared list, if there is one. */
-export function sharedCrew(ctx: View) {
+/** The room whose people come to the caller through its shared lists, if there is one. */
+export function sharedCrew(ctx: View, looks = false) {
+  // Nearly always nobody has said a word, or all have; so this is asked before the room itself.
+  const said = new Set<string | undefined>();
+  for (const session of ctx.db.authSession.by_owner.filter(ctx.sender))
+    if (session.game)
+      said.add(ctx.db.crewReady.connectionId.find(session.connectionId)?.pass);
+  if (!said.size || said.has(undefined)) return;
   const found = ownRoom(ctx);
   if (!found) return;
-  let ready = false;
-  for (const session of ctx.db.authSession.by_owner.filter(ctx.sender)) {
-    if (!session.game) continue;
-    if (
-      ctx.db.crewReady.connectionId.find(session.connectionId)?.pass !==
-      found.pass
-    )
-      return;
-    ready = true;
-  }
-  if (ready) return found.roomId;
+  const all = ALL + found.pass;
+  for (const pass of said)
+    if (pass !== all && (looks || pass !== found.pass)) return;
+  return found.roomId;
 }

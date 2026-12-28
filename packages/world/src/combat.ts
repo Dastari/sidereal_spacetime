@@ -1501,10 +1501,10 @@ export const combatActionProjection = t.row("CombatActionStatus", {
  * or target identities, and only actions taken aboard the viewer's ship.
  */
 export function visibleCombatActions(
-  ctx: ReadContext,
+  ctx: Pick<ReadContext, "db">,
   visible:
     | {
-        actor: { id: string };
+        actor?: { id: string };
         bodies: readonly { body: { id: string; shipId: string } }[];
       }
     | undefined,

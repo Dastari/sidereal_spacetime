@@ -4,7 +4,7 @@ import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { HAND_LOOK } from "@sidereal/content/gun-looks";
 import { itemDefinitions } from "./item-definitions";
 import { itemLookKey } from "./gun-looks";
-import { visibleBodiesToDraw } from "./construction-passenger-views";
+import { bodiesToTell } from "./construction-passenger-views";
 import { wearsRescueSuit } from "./rescue-suit";
 import { bodyLamps, type BodyLampKind } from "@sidereal/content/body-lamps";
 import { inRescueSuit } from "@sidereal/content/crew-wardrobe";
@@ -69,7 +69,7 @@ export function visibleEquipment(
  * private projections.
  */
 export function visibleCrewPresentation(ctx: Context) {
-  const visible = visibleBodiesToDraw(ctx);
+  const visible = bodiesToTell(ctx, "looks");
   if (!visible) return [];
   const defs = itemDefinitions(ctx);
   return visible.bodies

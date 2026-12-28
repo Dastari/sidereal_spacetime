@@ -1,10 +1,16 @@
-/** A room subscription carries only positions that everyone in it may see.
- * Until it has applied, the ordinary crew view carries the same rows. The
+/** A room subscription carries only what everyone in it may see: where people
+ * stand, their looks, last actions and effects. Until it has applied, the
+ * ordinary views carry the same rows. The
  * server revokes the old pass atomically, so there is no grace period here. */
 import type { DbConnection } from "./generated";
-import type { InteriorCrew } from "./generated/types";
+import type {
+  CrewPresentation,
+  InteriorCrew,
+  VisibleActiveEffect,
+  CombatActionStatus,
+} from "./generated/types";
 import type { createConnectionResources } from "./connection-resources";
-import { JoinedRows } from "./ship-sight";
+import { JoinedRows, type Context, type Source } from "./ship-sight";
 
 type Connection = Pick<DbConnection, "db" | "subscriptionBuilder" | "reducers">;
 type Resources = ReturnType<typeof createConnectionResources>;
@@ -16,40 +22,89 @@ export function crewSight(connection: Connection) {
   return sight;
 }
 
-function install(connection: Connection) {
-  const { currentInteriorCrew, roomCrew, ownCrewPass } = connection.db;
-  type Context = Parameters<
-    Parameters<typeof currentInteriorCrew.onInsert>[0]
-  >[0];
-  let disposed = false,
-    started = false;
+/** Shared lists bring rows for several readers. What the server says to this player alone comes first. */
+function join<R>(
+  personal: Source<R>,
+  shared: Source<R>,
+  keyOf: (row: R) => string,
+  /** `latest`: the row that came last, for what moves. `own`: always the personal one. */
+  first: "latest" | "own",
+  hidden: (row: R) => boolean = () => false,
+) {
+  let disposed = false;
   const settle = (id: string, ctx: Context) => {
     if (disposed) return;
     const row = rows.best(id);
-    if (row) rows.show(id, row, ctx);
+    if (row && !hidden(row)) rows.show(id, row, ctx);
     else rows.hide(id, ctx);
   };
-  // SDK argument views remove and add a moving row in the same transaction.
-  const rows = new JoinedRows<InteriorCrew>(
-    (row) => row.characterId,
-    undefined,
+  // SDK argument views remove and add a changed row in the same transaction.
+  const rows = new JoinedRows<R>(
+    keyOf,
+    first === "latest" ? undefined : () => false,
     () => true,
     settle,
     (id, ctx) => queueMicrotask(() => settle(id, ctx)),
   );
-  const remove = rows.listen(currentInteriorCrew, roomCrew);
-  const properties = Object.getOwnPropertyDescriptors(connection.db) as Record<
-    string,
-    PropertyDescriptor
-  >;
-  properties.currentInteriorCrew = {
+  const remove = rows.listen(personal, shared);
+  return {
+    rows,
+    stop() {
+      disposed = true;
+      for (const stop of remove) stop();
+    },
+  };
+}
+
+function install(connection: Connection) {
+  const { db } = connection,
+    { ownCrewPass } = db,
+    byPerson = (row: { characterId: string }) => row.characterId;
+  // A shared list also names the reader. Their own look has other sources.
+  const isOwn = (row: { characterId: string }) =>
+    [...db.ownCharacters.iter()].some(({ id }) => id === row.characterId);
+  const crew = join<InteriorCrew>(
+      db.currentInteriorCrew,
+      db.roomCrew,
+      byPerson,
+      "latest",
+    ),
+    looks = join<CrewPresentation>(
+      db.visibleCrewPresentation,
+      db.roomLooks,
+      byPerson,
+      "latest",
+      isOwn,
+    ),
+    actions = join<CombatActionStatus>(
+      db.visibleCombatActions,
+      db.roomActions,
+      byPerson,
+      "latest",
+    ),
+    effects = join<VisibleActiveEffect>(
+      db.visibleActiveEffects,
+      db.roomEffects,
+      (row) => row.id,
+      "own",
+    ),
+    joined = [crew, looks, actions, effects];
+  const table = <R>({ rows }: { rows: JoinedRows<R> }, key: string) => ({
     enumerable: true,
     value: {
       ...rows.table,
-      characterId: { find: (id: string) => rows.shown.get(id) ?? null },
+      [key]: { find: (id: string) => rows.shown.get(id) ?? null },
     },
-  };
-  (connection as { db: unknown }).db = Object.create(null, properties);
+  });
+  (connection as { db: unknown }).db = Object.create(null, {
+    ...Object.getOwnPropertyDescriptors(db),
+    currentInteriorCrew: table(crew, "characterId"),
+    visibleCrewPresentation: table(looks, "characterId"),
+    visibleCombatActions: table(actions, "characterId"),
+    visibleActiveEffects: table(effects, "id"),
+  } as PropertyDescriptorMap);
+  let disposed = false,
+    started = false;
 
   let ready = false;
   return {
@@ -86,14 +141,19 @@ function install(connection: Connection) {
             queueMicrotask(() => {
               if (!resources.applied(handle) || active !== pass || disposed)
                 return;
-              void connection.reducers.sayCrewReady({ pass }).then(() => {
-                if (!disposed && active === pass) ready = true;
-              }, failed);
+              void connection.reducers
+                .sayCrewReady({ pass: "all " + pass })
+                .then(() => {
+                  if (!disposed && active === pass) ready = true;
+                }, failed);
             }),
           )
           .onError(() => queueMicrotask(failed))
           .subscribe(
-            "SELECT * FROM room_crew('" + pass.replaceAll("'", "''") + "')",
+            ["room_crew", "room_looks", "room_actions", "room_effects"].map(
+              (list) =>
+                `SELECT * FROM ${list}('${pass.replaceAll("'", "''")}')`,
+            ),
           );
         resources.retain("crew-room", handle);
       }
@@ -105,7 +165,7 @@ function install(connection: Connection) {
         clearTimeout(retry);
         ownCrewPass.removeOnInsert(changed);
         ownCrewPass.removeOnDelete(changed);
-        for (const stop of remove) stop();
+        for (const { stop } of joined) stop();
       });
       // Older servers may reject this one subscription. Their crew stays complete.
       const passes = connection

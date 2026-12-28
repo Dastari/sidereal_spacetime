@@ -4,7 +4,10 @@
  * in sim); this file reads and writes their rows. Every rule asks where a person
  * really stands. Tables may be missing in the small databases of older tests.
  */
-import { syncCrewSpot } from "./crew-spots";
+import { syncCrewReader } from "./crew-readers";
+import { forgetCrewSpot, syncCrewSpot } from "./crew-spots";
+import { sightStamp, stationSeenAt, type Whereabouts } from "./station-seen";
+export { stationSeenAt };
 import { stationStaff } from "./station-staff";
 import {
   SenderError,
@@ -193,27 +196,6 @@ function doorsAhead(ctx: WaysContext, place: StationPlace, reachM: number) {
       !live.door(id)?.locked,
   );
 }
-type Whereabouts = Pick<StationPlace, "station" | "stationId" | "deck"> & {
-  visit: { characterId: string; linkId: string };
-};
-/** Doors and lifts are not in it: who changes one renews the rows (`station-sight-changes.ts`), and
- * a view that asked for them would run for every door of the station. */
-const sightStamp = ({
-  station: { plan },
-  visit: { linkId },
-}: Omit<Whereabouts, "deck">) => {
-  // Each view asks this twice for everybody in the room.
-  let stamps = sightStamps.get(plan);
-  if (!stamps) sightStamps.set(plan, (stamps = new Map()));
-  let stamp = stamps.get(linkId);
-  if (!stamp)
-    stamps.set(
-      linkId,
-      (stamp = JSON.stringify([plan.id, plan.revision, linkId])),
-    );
-  return stamp;
-};
-const sightStamps = new WeakMap<object, Map<string, string>>();
 /** The row of this person, when it is for this place. */
 function rememberedSight(
   ctx: WaysContext,
@@ -256,11 +238,7 @@ export function syncStationSight(
   const place = stationPlace(ctx, actor);
   const old = table.characterId.find(actor.id);
   if (!place) {
-    if (old) {
-      table.characterId.delete(actor.id);
-      db.stationSeen?.characterId.delete(actor.id);
-      db.crewSpot?.characterId.delete(actor.id);
-    }
+    if (old) forgetSight(ctx.db, actor.id);
     return;
   }
   const { stationId, deck } = place;
@@ -322,17 +300,12 @@ export function syncStationSight(
   )
     db.stationSeen.characterId.update(row);
   const body = db.crewSpot && db.character?.id.find(characterId);
-  if (body) syncCrewSpot(db, body, place.visit, sharedRoom, walking);
-}
-
-/** Same plan, deck and link guard as rememberedSight. */
-export function stationSeenAt(ctx: WaysContext, at: Whereabouts) {
-  const row = ctx.db.stationSeen?.characterId.find(at.visit.characterId);
-  return row?.stationId === at.stationId &&
-    row.deck === at.deck &&
-    row.seenStamp === sightStamp(at)
-    ? row
-    : undefined;
+  if (body) syncCrewSpot(db, body, place.visit, sharedRoom, seenRooms, walking);
+  if (prev?.sharedRoom !== sharedRoom || prev.stationId !== stationId) {
+    if (prev?.sharedRoom)
+      syncCrewReader(ctx, characterId, prev.stationId, prev.sharedRoom);
+    if (sharedRoom) syncCrewReader(ctx, characterId, stationId, sharedRoom);
+  }
 }
 
 /** `stationPersonRooms` for a view that shows other people: it reads their exact position only
@@ -372,11 +345,16 @@ export function checkStationSights(db: Context["db"]) {
     if (
       !db.stationVisit.characterId.find(characterId) ||
       !db.character.id.find(characterId)
-    ) {
-      db.stationSight.characterId.delete(characterId);
-      db.stationSeen?.characterId.delete(characterId);
-      db.crewSpot?.characterId.delete(characterId);
-    }
+    )
+      forgetSight(db, characterId);
+}
+function forgetSight(db: Context["db"], characterId: string) {
+  const seen = db.stationSeen?.characterId.find(characterId);
+  db.stationSight.characterId.delete(characterId);
+  db.stationSeen?.characterId.delete(characterId);
+  forgetCrewSpot(db, characterId);
+  if (seen?.sharedRoom)
+    syncCrewReader({ db }, characterId, seen.stationId, seen.sharedRoom);
 }
 
 /** Only ordinary station views share this range. The map and the outlook

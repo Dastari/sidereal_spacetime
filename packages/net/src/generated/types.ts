@@ -1802,6 +1802,13 @@ export const CrewPass = __t.object("CrewPass", {
 });
 export type CrewPass = __Infer<typeof CrewPass>;
 
+export const CrewPassGroup = __t.object("CrewPassGroup", {
+  serial: __t.u64(),
+  id: __t.string(),
+  membersJson: __t.string(),
+});
+export type CrewPassGroup = __Infer<typeof CrewPassGroup>;
+
 export const CrewPassSwitch = __t.object("CrewPassSwitch", {
   id: __t.u8(),
   generation: __t.string(),
@@ -1830,6 +1837,32 @@ export const CrewReady = __t.object("CrewReady", {
   pass: __t.string(),
 });
 export type CrewReady = __Infer<typeof CrewReady>;
+
+export const CrewSpot = __t.object("CrewSpot", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  room: __t.string(),
+  name: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  visitId: __t.string(),
+  locationRevision: __t.string(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  standingElevationM: __t.f64(),
+  connected: __t.bool(),
+  sprinting: __t.bool(),
+  dead: __t.bool(),
+});
+export type CrewSpot = __Infer<typeof CrewSpot>;
+
+export const CrewSpotRoom = __t.object("CrewSpotRoom", {
+  id: __t.string(),
+  characterId: __t.string(),
+  stationId: __t.string(),
+  room: __t.string(),
+});
+export type CrewSpotRoom = __Infer<typeof CrewSpotRoom>;
 
 export const CrewStance = __t.object("CrewStance", {
   characterId: __t.string(),
@@ -4799,10 +4832,25 @@ export const RockAhead = __t.object("RockAhead", {
 });
 export type RockAhead = __Infer<typeof RockAhead>;
 
+export const RoomActions = __t.object("RoomActions", {
+  pass: __t.string(),
+});
+export type RoomActions = __Infer<typeof RoomActions>;
+
 export const RoomCrew = __t.object("RoomCrew", {
   pass: __t.string(),
 });
 export type RoomCrew = __Infer<typeof RoomCrew>;
+
+export const RoomEffects = __t.object("RoomEffects", {
+  pass: __t.string(),
+});
+export type RoomEffects = __Infer<typeof RoomEffects>;
+
+export const RoomLooks = __t.object("RoomLooks", {
+  pass: __t.string(),
+});
+export type RoomLooks = __Infer<typeof RoomLooks>;
 
 export const RosterEquipment = __t.object("RosterEquipment", {
   characterId: __t.string(),
@@ -7466,6 +7514,7 @@ export const StationDrone = __t.object("StationDrone", {
   woundedMs: __t.f64(),
   raysJson: __t.string(),
   hitSequence: __t.u32(),
+  room: __t.string(),
 });
 export type StationDrone = __Infer<typeof StationDrone>;
 

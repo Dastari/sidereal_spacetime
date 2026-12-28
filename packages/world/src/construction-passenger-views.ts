@@ -7,7 +7,7 @@ import {
 import { hasGameReadAccess } from "./game-read-access";
 import { activeCharacterFor } from "./active-character";
 import { sharedCrew } from "./crew-passes";
-import { crewInRoom } from "./crew-spots";
+import { crewInRoom, crewRow, isSeenFrom, personOf } from "./crew-spots";
 import { supportedBody } from "./character-place";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
@@ -16,9 +16,13 @@ import {
   isBodyVisible,
   resolveInteriorVisibility,
 } from "./interior-visibility";
-import { crewRow, personOf } from "./crew-spots";
 import { stationPeopleSeenFromSpace } from "./station-outside";
-import { stationPeople, stationPlace, stationSight } from "./station-visit";
+import {
+  stationPeople,
+  stationPlace,
+  stationSight,
+  visitDeckId,
+} from "./station-visit";
 import { stationSeenAt } from "./station-ways";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type StationInstanceRow = NonNullable<
@@ -367,47 +371,101 @@ export function currentInteriorCrew(ctx: Context) {
   const visible = visibleBodiesToDraw(ctx);
   return visible ? crewRows(ctx, visible.bodies) : [];
 }
-/** The same people as `visibleBodiesToDraw`, for somebody on a station, from the finished rows of the
- * rooms in sight. Undefined: not on a station, or their own rows are not there yet. */
-function stationCrew(ctx: Context) {
-  const a = ctx.db.crewSpot && currentActor(ctx),
+/** Where somebody on a station looks and which room comes to them through its shared lists. Undefined: not
+ * on a station, or their own rows are not there yet. */
+function stationOutlook(ctx: Context, looks: boolean) {
+  const a = ctx.db.crewSpotRoom && currentActor(ctx),
     place = a && stationPlace(ctx, a);
   if (!place || !stationSeenAt(ctx, place)) return undefined;
-  const { stationId } = place,
-    sight = stationSight(ctx, place),
-    shared = sharedCrew(ctx),
-    out = [];
-  for (const room of sight.rooms)
-    if (room !== shared) out.push(...crewInRoom(ctx.db, stationId, room));
-  // Those in no single room: on stairs, in lifts, in doorways, in the own hangar of a ship.
-  const apart = [];
-  for (const { characterId } of ctx.db.stationSeen.by_shared.filter([
-    stationId,
-    "",
-  ])) {
-    const visit = ctx.db.stationVisit.characterId.find(characterId);
-    if (
-      visit?.stationId !== stationId ||
-      (visit.hangarId && visit.hangarId !== place.hangarId)
-    )
-      continue;
-    const body = ctx.db.character.id.find(characterId);
-    if (body?.shipId !== stationId) continue;
-    const person = {
-      body,
-      visit,
-      deck: visit.deck,
-      get x() {
-        return body.localX;
-      },
-      get y() {
-        return body.localY;
-      },
-    };
-    if (characterId === a.id || sight.seesPerson(person))
-      apart.push(personOf(stationId, person));
-  }
-  return [...out, ...crewRows(ctx, apart)];
+  const sight = stationSight(ctx, place),
+    shared = sharedCrew(ctx, looks);
+  return {
+    actor: a,
+    place,
+    shared,
+    rooms: [...sight.rooms].filter((room) => room !== shared),
+    /** Those in no single room, in sight: on stairs, in lifts, in doorways, in the own hangar of a ship. */
+    *apart() {
+      const { stationId } = place;
+      for (const { characterId } of ctx.db.stationSeen.by_shared.filter([
+        stationId,
+        "",
+      ])) {
+        if (shared && isSeenFrom(ctx.db, characterId, shared)) continue;
+        const visit = ctx.db.stationVisit.characterId.find(characterId);
+        if (
+          visit?.stationId !== stationId ||
+          (visit.hangarId && visit.hangarId !== place.hangarId)
+        )
+          continue;
+        const body = ctx.db.character.id.find(characterId);
+        if (body?.shipId !== stationId) continue;
+        const person = {
+          body,
+          visit,
+          deck: visit.deck,
+          get x() {
+            return body.localX;
+          },
+          get y() {
+            return body.localY;
+          },
+        };
+        if (characterId === a.id || sight.seesPerson(person)) yield person;
+      }
+    },
+  };
+}
+/** The same people as `visibleBodiesToDraw`, from the finished rows of the rooms in sight. */
+function stationCrew(ctx: Context) {
+  const outlook = stationOutlook(ctx, false);
+  if (!outlook) return undefined;
+  const { stationId } = outlook.place;
+  return [
+    ...outlook.rooms.flatMap((room) => [
+      ...crewInRoom(ctx.db, stationId, room),
+    ]),
+    ...crewRows(
+      ctx,
+      [...outlook.apart()].map((person) => personOf(stationId, person)),
+    ),
+  ];
+}
+/** The same people as `visibleBodiesToDraw`, but without those whose looks, actions and effects come
+ * through the shared lists of the room, and without where they stand. */
+export function bodiesToTell(
+  ctx: Context,
+  /** `fight`: never those behind the glass of a station, and always the caller, who may know more of themselves. */
+  what: "looks" | "fight",
+) {
+  const outlook = stationOutlook(ctx, true);
+  if (!outlook)
+    return what === "looks"
+      ? visibleBodiesToDraw(ctx)
+      : visibleInteriorBodies(ctx);
+  const { actor, place } = outlook,
+    { stationId } = place;
+  const bodies: {
+    body: { id: string; shipId: string };
+    location: { deckId: string };
+  }[] = [];
+  for (const room of outlook.rooms)
+    for (const { characterId } of ctx.db.stationSeen.by_shared.filter([
+      stationId,
+      room,
+    ])) {
+      const visit = ctx.db.stationVisit.characterId.find(characterId);
+      if (visit)
+        bodies.push({
+          body: { id: characterId, shipId: stationId },
+          location: { deckId: visitDeckId(visit) },
+        });
+    }
+  for (const { body, visit } of outlook.apart())
+    bodies.push({ body, location: { deckId: visitDeckId(visit) } });
+  if (what === "fight" && !bodies.some(({ body }) => body.id === actor.id))
+    bodies.push({ body: actor, location: { deckId: place.deckId } });
+  return { actor, bodies };
 }
 export function crewRows(
   ctx: Pick<Context, "db">,
