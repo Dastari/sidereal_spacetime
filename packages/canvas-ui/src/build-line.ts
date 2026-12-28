@@ -521,6 +521,7 @@ export function drawBuildLine(
           {
             ...level,
             picture: undefined,
+            compactPrice: undefined,
             detail: undefined,
             hint: undefined,
             icon: "layers" as const,
