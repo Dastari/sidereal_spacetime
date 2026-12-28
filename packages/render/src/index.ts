@@ -461,7 +461,8 @@ import {
   withoutRoofLamps,
 } from "./ship-lamps/ships";
 export type { ShipLampState } from "./ship-lamps/ships";
-import { createFirstFrameGate } from "./first-frame-gate";
+import { paceSlowLinks } from "./webgl-frame-pace";
+import { createFirstFrameGate, pausePartialDraws } from "./first-frame-gate";
 import { droneActions } from "./station-drones/actions";
 import {
   aimFreeCamera,
@@ -1045,6 +1046,9 @@ async function buildWorld(
   }
   const engine = createdEngine.engine;
   guardShaderDisposal(engine);
+  const slowLinks = options.sharedWorld?.ships
+    ? paceSlowLinks(engine)
+    : undefined;
   keepShaders(engine);
   backend = createRenderBackendPreference(
     createdEngine.active,
@@ -3147,6 +3151,7 @@ async function buildWorld(
           : playerView,
   );
   const firstFrameGate = createFirstFrameGate(scene);
+  const waitingForFiles = pausePartialDraws();
   /** The same for the rooms of a station, which the loading screen waits for. */
   const createStationGate = () =>
     createFirstFrameGate(
@@ -3268,6 +3273,16 @@ async function buildWorld(
     // submitting the hidden scene while the user recovers from that failure.
     if (assetFailure) return;
     const frameStarted = performance.now();
+    if (
+      firstFrame &&
+      initialStateApplied &&
+      slowLinks?.(frameStarted) &&
+      waitingForFiles(
+        frameStarted,
+        !!crewOutfit?.pending || scene.getWaitingItemsCount() > 0,
+      )
+    )
+      return;
     const resized = resizePending;
     if (resized) {
       resizePending = false;
