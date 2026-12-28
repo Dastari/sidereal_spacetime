@@ -1,3 +1,4 @@
+import { createEntryBeam, ENTRY_BEAM_MS } from "./entry-beam";
 import { deviceQuality, limitedScale } from "./render-quality";
 import { measureHangar } from "./quality-measurement";
 import { installBabylonDownloads } from "./babylon-downloads";
@@ -34,7 +35,6 @@ import type { CharacterPreviewAppearance } from "./character-preview";
 import { afterStudioPrefilter } from "./studio-prefilter";
 import { withSceneCoordinateContext } from "./scene-coordinate-context";
 import {
-  FRAME,
   HANGAR_PLATE,
   PLATFORM,
   plateProjection,
@@ -42,11 +42,7 @@ import {
   type StageLayout,
 } from "./character-stage-layout";
 import { dissolveMaterials } from "./character-stage-dissolve";
-import {
-  createHangarPlate,
-  createStageSet,
-  type StagePlatform,
-} from "./character-stage-set";
+import { createStageSet, type StagePlatform } from "./character-stage-set";
 
 export type StageCharacter = {
   id: string;
@@ -71,7 +67,7 @@ const PORTRAIT = 176;
 const DESKTOP_PIXELS = 3_700_000,
   TOUCH_PIXELS = 1_300_000;
 
-/** The character screen: one engine and one scene for the painted hangar and every
+/** The character screen: one transparent 3D scene for the platforms and every
  * character in it. The layout is shared with the interface that draws over it. */
 export function createCharacterStage(options: StageOptions) {
   return withSceneCoordinateContext(undefined, () => build(options));
@@ -96,7 +92,7 @@ function build({
     pending = 0,
     subjectsDirty = true,
     lost = false;
-  let plateState: "loading" | "ready" | "error" = "loading";
+  let departure: ReturnType<typeof createEntryBeam> | undefined;
   let error: string | undefined;
   const invalidate = () => {
     if (disposed) return;
@@ -105,7 +101,7 @@ function build({
   };
 
   const engine = new Engine(canvas, true, {
-    alpha: false,
+    alpha: true,
     stencil: false,
     powerPreference: "high-performance",
     loseContextOnDispose: true,
@@ -124,7 +120,7 @@ function build({
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
   dissolveMaterials(scene);
-  scene.clearColor = Color4.FromHexString("#070b22ff");
+  scene.clearColor = new Color4(0, 0, 0, 0);
   scene.skipPointerMovePicking =
     scene.skipPointerDownPicking =
     scene.skipPointerUpPicking =
@@ -178,8 +174,7 @@ function build({
   );
   scene.environmentTexture = environment;
   scene.environmentIntensity = 0.4;
-  // Match the painting's deep shadows and strong colour. The painting itself is
-  // exempt (see createHangarPlate).
+  // Keep bright cloth distinct from the cyan projections.
   const grade = scene.imageProcessingConfiguration;
   grade.toneMappingEnabled = true;
   // Keeps shading in white suits, and the hue of strong colours.
@@ -193,7 +188,7 @@ function build({
   grade.colorCurves.highlightsSaturation = -60;
   grade.colorCurvesEnabled = true;
 
-  // The painting is lit by cool ceiling strips, amber wall lamps and a blue haze.
+  // Blue rim and cool fill pick out the silhouette against the grid.
   const ambient = new HemisphericLight("stage-ambient", Vector3.Up(), scene);
   ambient.diffuse = new Color3(0.78, 0.7, 1);
   ambient.groundColor = new Color3(0.06, 0.3, 0.6);
@@ -228,11 +223,6 @@ function build({
   shadows.normalBias = 0.012;
   shadows.setDarkness(0.5);
 
-  const plate = createHangarPlate(scene, (failed) => {
-    plateState = failed ? "error" : "ready";
-    if (failed) error = `Hangar image unavailable: ${failed}`;
-    invalidate();
-  });
   const mirror = new MirrorTexture(
     "stage-floor-reflection",
     { width: 480, height: 270 },
@@ -513,12 +503,7 @@ function build({
   const probe = measureHangar(engine, measure, coarse);
   const defaults = deviceQuality();
   const measuring = () =>
-    probe?.active &&
-    !busy &&
-    !lost &&
-    plateState === "ready" &&
-    !pending &&
-    !layout.moving;
+    probe?.active && !busy && !lost && !departure && !pending && !layout.moving;
   let quality = 1,
     slowFrames = 0,
     lastFrame = 0,
@@ -582,10 +567,16 @@ function build({
     const staged = new Set<string>();
     platforms.forEach((platform, i) => {
       const spot = spots[i];
-      if (!spot) return platform.set(0, 0, 0);
+      if (!spot || (!spot.id && !spots.some((s) => s.id) && busy))
+        return platform.set(0, 0, 0);
       platform.root.position.set(spot.x, 0, spot.z);
       platform.reflect(settings.reflections);
-      platform.set(spot.focus, spot.id ? 1 : 0, spot.shown);
+      platform.set(
+        spot.focus,
+        spot.id ? 1 : 0,
+        spot.shown,
+        reduced ? 0 : now / 1000,
+      );
       const actor = spot.id ? actors.get(spot.id) : undefined;
       if (!spot.id || !actor) return;
       staged.add(spot.id);
@@ -598,31 +589,18 @@ function build({
     });
     for (const [id, actor] of actors)
       if (!staged.has(id)) actor.place(0, 4, 0, 0);
-    const centre = spots.find((spot) => spot.focus > 0.5);
-    const focus = centre ? Math.max(0, centre.focus * 2 - 1) * centre.shown : 0;
-    const home = spots[0];
-    set.screen.setEnabled(!!home?.id && focus > 0.01);
-    if (home) {
-      // Just behind the shoulders, so the character stands inside the frame.
-      set.screen.position.set(
-        layout.centre.x,
-        (FRAME.bottom + FRAME.top) / 2,
-        layout.centre.z - 0.34,
-      );
-      set.glass.setFloat("shown", focus);
-      set.glass.setFloat("time", reduced ? 0 : (now / 1000) % 1000);
-    }
     if (subjectsDirty) listSubjects();
     for (const actor of actors.values()) actor.animate(reduced);
     withSceneCoordinateContext(scene, () => {
       engine.beginFrame();
-      scene.render();
+      if (departure) departure.draw(now, () => scene.render());
+      else scene.render();
       const settled = scene.isReady();
       dirty =
         !settled ||
         moving ||
         [...actors.values()].some((actor) => actor.waiting);
-      if (settled && !moving && !busy) {
+      if (settled && !moving && !busy && !departure) {
         const due = [...actors.values()].find((actor) => actor.portraitDue);
         if (due) {
           due.capture();
@@ -684,11 +662,7 @@ function build({
     engine,
     camera,
     get status(): StageStatus {
-      return disposed
-        ? "disposed"
-        : lost || plateState === "loading"
-          ? "loading"
-          : plateState;
+      return disposed ? "disposed" : lost ? "loading" : "ready";
     },
     get error() {
       return error;
@@ -737,6 +711,26 @@ function build({
     },
     /** The game loads behind it: no portraits, and most of the time of a slow
      * computer goes to the loading. */
+    depart(id: string) {
+      const actor = actors.get(id);
+      if (
+        !actor ||
+        actor.status !== "ready" ||
+        reducedMotion() ||
+        lost ||
+        disposed
+      )
+        return 0;
+      departure?.dispose();
+      departure = createEntryBeam(actor.root, false);
+      dirty = true;
+      return ENTRY_BEAM_MS;
+    },
+    cancelDeparture() {
+      departure?.dispose();
+      departure = undefined;
+      dirty = true;
+    },
     setBusy(value: boolean) {
       if (busy && !value) dirty = true;
       busy = value;
@@ -759,6 +753,7 @@ function build({
     dispose() {
       if (disposed) return;
       disposed = true;
+      departure?.dispose();
       probe?.stop();
       running = false;
       cancelAnimationFrame(raf);

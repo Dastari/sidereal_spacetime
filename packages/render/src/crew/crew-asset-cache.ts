@@ -1,3 +1,4 @@
+import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import type { Scene } from "@babylonjs/core/scene";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
@@ -9,6 +10,25 @@ import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import "@babylonjs/loaders/glTF";
 
+// A GPU buffer belongs to its engine. Retain only the common body GLB
+// (mesh data and embedded textures) across the stage and world engines.
+let bodyBytes: Promise<Uint8Array> | undefined;
+function sourceFor(url: string): string | Promise<Uint8Array> {
+  if (
+    url !== crewStudyUrl(CREW_STUDY.body.file) ||
+    typeof window === "undefined"
+  )
+    return url;
+  return (bodyBytes ??= fetch(url)
+    .then(async (response) => {
+      if (!response.ok) throw new Error("Crew model unavailable");
+      return new Uint8Array(await response.arrayBuffer());
+    })
+    .catch((error) => {
+      bodyBytes = undefined;
+      throw error;
+    }));
+}
 const caches = new WeakMap<Scene, Map<string, Promise<AssetContainer>>>();
 
 /**
@@ -33,18 +53,15 @@ export function sharedCrewContainer(
   }
   let pending = cache.get(url);
   if (!pending) {
-    const loading = SceneLoader.LoadAssetContainerAsync(
-      "",
-      url,
-      scene,
-      undefined,
-      ".glb",
+    const loading = Promise.resolve(sourceFor(url)).then((source) =>
+      SceneLoader.LoadAssetContainerAsync("", source, scene, undefined, ".glb"),
     );
     pending = loading;
     cache.set(url, loading);
     // A failed load may be retried by the next caller.
     loading.catch(() => {
       if (cache.get(url) === loading) cache.delete(url);
+      if (url === crewStudyUrl(CREW_STUDY.body.file)) bodyBytes = undefined;
     });
   }
   return pending;
