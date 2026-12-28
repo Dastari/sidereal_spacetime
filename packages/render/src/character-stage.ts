@@ -18,8 +18,7 @@ import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTextur
 import { MirrorTexture } from "@babylonjs/core/Materials/Textures/mirrorTexture";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
-import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
-import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
+import { gradeCrew } from "./crew/crew-colour";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Plane } from "@babylonjs/core/Maths/math.plane";
@@ -176,18 +175,7 @@ function build({
   scene.environmentTexture = environment;
   scene.environmentIntensity = 0.4;
   // Keep bright cloth distinct from the cyan projections.
-  const grade = scene.imageProcessingConfiguration;
-  grade.toneMappingEnabled = true;
-  // Keeps shading in white suits, and the hue of strong colours.
-  grade.toneMappingType =
-    ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
-  grade.contrast = 1.24;
-  grade.exposure = 1.1;
-  grade.colorCurves = new ColorCurves();
-  grade.colorCurves.globalSaturation = 40;
-  // White cloth stays white where the light falls; only its shade takes the haze.
-  grade.colorCurves.highlightsSaturation = -60;
-  grade.colorCurvesEnabled = true;
+  gradeCrew(scene.imageProcessingConfiguration);
 
   // Blue rim and cool fill pick out the silhouette against the grid.
   const ambient = new HemisphericLight("stage-ambient", Vector3.Up(), scene);
