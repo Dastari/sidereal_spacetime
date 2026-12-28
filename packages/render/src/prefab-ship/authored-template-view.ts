@@ -1,3 +1,4 @@
+import { byInstallation, workerEnabled } from "../structure/work";
 import type { ShipStructureView } from "../structure/ship";
 import {
   replacedByStructure,
@@ -159,6 +160,29 @@ export async function buildAuthoredTemplateView(
     !review && !options.standinComponents && usesPartsPaint(scene, doc);
   const decor = resolveOrbitalDecor(doc, review);
   const level = options.installations?.deckIndex ?? review?.level ?? 0;
+  const { previous, pause } = options;
+  // Only visiting a changed layout needs separate batches. Keep the split
+  // through the last reveal, when there are no anonymous rooms left.
+  const split =
+    layered &&
+    !options.exteriorOnly &&
+    (doc.rooms.some((r) => r.id.startsWith("unseen-")) ||
+      previous?.banks.some((b) => b.room !== undefined));
+  // A visiting deck must first be divided into authorised room banks.
+  // Give its common layer plan the time spent fetching the kit.
+  const deckNow =
+    split && workerEnabled()
+      ? byInstallation(
+          import("../structure/ship").then((layers) =>
+            layers
+              .planShipStructure(scene, doc, options.catalog, "deck", {
+                theme: options.theme,
+                deck: level,
+              })
+              .buildAhead(),
+          ),
+        )
+      : undefined;
   // Assign the same panel layout before fetching art for either the local
   // model or the public exterior. Distant hulls bake from this exterior.
   if (!review && !options.standinComponents && !layered)
@@ -477,14 +501,6 @@ export async function buildAuthoredTemplateView(
       ? plan.instances.filter((r) => !replacedByStructure(r))
       : plan.instances,
     rows = [...fixed, ...objectRows, ...propulsion.instances];
-  const { previous, pause } = options;
-  // Only visiting a changed layout needs separate batches. Keep the split
-  // through the last reveal, when there are no anonymous rooms left.
-  const split =
-    layered &&
-    !options.exteriorOnly &&
-    (doc.rooms.some((r) => r.id.startsWith("unseen-")) ||
-      previous?.banks.some((b) => b.room !== undefined));
   const loose = split && new Set<(typeof rows)[number]>(objectRows);
   const cells = doc.rooms.filter((r) => r.deck === level);
 
@@ -520,7 +536,9 @@ export async function buildAuthoredTemplateView(
           deck: level,
         }),
         full =
-          split && tag === "deck" ? await planned!.buildAhead() : undefined;
+          split && tag === "deck"
+            ? (deckNow?.() ?? planned!.build())
+            : undefined;
       if (!full || !loose) {
         yield {
           tag,
@@ -599,6 +617,10 @@ export async function buildAuthoredTemplateView(
         banks.push(kept);
         continue;
       }
+      // Overlap structure with the required fittings and light maps.
+      // Start only after ruling out a bank borrowed from the previous view.
+      const preparedNow =
+        planned && byInstallation(planned.prepare(batch, !!decals));
       const parent = new TransformNode(
         `authored-template:${doc.id}:${tag}` + (room ? ":" + room : ""),
         scene,
@@ -1065,9 +1087,7 @@ export async function buildAuthoredTemplateView(
         const controls = review?.playback ?? options.playback ?? playback();
         if (layers) {
           await rest();
-          const prepared = await planned!.prepare(batch, !!decals);
-          if (parent.isDisposed() || scene.isDisposed)
-            throw Error("Authored view load cancelled");
+          const prepared = preparedNow?.();
           const built = prepared ? undefined : (batch ?? planned!.build()),
             drawn =
               built &&

@@ -140,6 +140,60 @@ function start(scene: Scene) {
   };
 }
 
+// Remember the last immutable design per view. Repeated ships often arrive
+// together. Coalesce concurrent requests too, without sharing live geometry,
+// cabin weights, room state or mutable Babylon index buffers between ships.
+interface Design {
+  key: string;
+  ready: Promise<ShipBuffers | undefined>;
+}
+const designs = new WeakMap<Scene, Map<boolean, Design>>();
+function fits(ship: ShipBuffers) {
+  let bytes = 0;
+  for (const p of ship.parts.values())
+    bytes +=
+      p.positions.byteLength +
+      p.normals.byteLength +
+      p.indices.byteLength +
+      p.shades.byteLength +
+      p.uvs.byteLength +
+      (p.weights?.byteLength ?? 0);
+  return bytes <= 12 * 1024 * 1024;
+}
+export async function prepareDesign(scene: Scene, task: ShipTask) {
+  if (!workerEnabled()) return;
+  const run = async () =>
+    (await prepareStructure(scene, { kind: "ship", task }))?.ship;
+  // Split rooms may differ with visibility. Never reuse a partial deck.
+  if ("layers" in task.source) return run();
+  let byView = designs.get(scene);
+  if (!byView) designs.set(scene, (byView = new Map()));
+  const key = JSON.stringify(task);
+  let entry = byView.get(task.inside);
+  if (!entry || entry.key !== key) {
+    entry = { key, ready: run() };
+    byView.set(task.inside, entry);
+  }
+  const ship = await entry.ready;
+  if ((!ship || !fits(ship)) && byView.get(task.inside) === entry)
+    byView.delete(task.inside);
+  return ship && structuredClone(ship);
+}
+/** Fittings and light maps can hide a worker round trip. Once the scene
+ * is ready for these buffers, a cold or busy worker must not delay it.
+ * A late reply may warm the design cache but never installs a second mesh. */
+export function byInstallation<T>(work: Promise<T | undefined>) {
+  let ready: T | undefined;
+  void work.then(
+    (value) => {
+      ready = value;
+    },
+    () => {
+      /* use the inline builder */
+    },
+  );
+  return () => ready;
+}
 export async function prepareStructure<
   T extends Extract<Request, { kind: "ship" | "plan" }>,
 >(scene: Scene, request: T) {

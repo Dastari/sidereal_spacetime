@@ -28,7 +28,7 @@ import { buildStructure } from "@sidereal/sim/structure/build";
 import { structureOfShip } from "@sidereal/sim/structure/from-ship";
 import { structureDecals } from "./marks";
 import { shipBuffers } from "./ship-buffers";
-import type { Message } from "./work";
+import { byInstallation, type Message } from "./work";
 import { createShipStructure, planShipStructure } from "./ship";
 import {
   configureShipStructure,
@@ -336,9 +336,22 @@ it.each(["flight", "deck"] as const)(
     vi.stubGlobal("Worker", TestWorker);
     try {
       const batch = view === "deck" ? await planned.buildAhead() : undefined;
-      const prepared = await planned.prepare(batch);
+      const requested = planned.prepare(batch);
+      const preparedNow = byInstallation(requested);
+      expect(preparedNow()).toBeUndefined();
+      const prepared = await requested;
+      expect(preparedNow()).toBe(prepared);
       expect(messages).toEqual(view === "deck" ? ["plan", "ship"] : ["ship"]);
       expect(prepared).toBeDefined();
+      if (view === "flight") {
+        const again = await planned.prepare();
+        expect(messages).toEqual(["ship"]);
+        expect(again!.parts.get("hull")!.indices.buffer).not.toBe(
+          prepared!.parts.get("hull")!.indices.buffer,
+        );
+        await planned.prepare(undefined, false);
+        expect(messages).toEqual(["ship", "ship"]);
+      }
       const make = (warm: boolean) =>
         createShipStructure(
           scene,
