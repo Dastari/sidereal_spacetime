@@ -6,6 +6,7 @@ import { AREA_NEIGHBOURS } from "./area-passes";
 import { saveCharacter } from "./character-place";
 import {
   createWorldTestContext,
+  DEFAULT_TEST_START_MICROS,
   type TestSession,
 } from "./module-test-harness";
 import {
@@ -224,6 +225,77 @@ test("a pass counts in its period and the next one, and not after the passes wer
   expect(w.passes(reader)).toEqual([]);
   expect([...w.db.shipArea.iter()]).toEqual([]);
   w.expectAsBefore(reader, "off");
+});
+
+test("adjacent areas renew separately with overlap and the same pass for both readers", () => {
+  w.place(reader, 10, 10);
+  w.place(other, -10, 10);
+  w.step();
+  const at = (who: typeof reader, x: number) =>
+    w.passes(who).find(({ area }) => area.endsWith(`/${x}/0`))!.pass;
+  const ships = (pass: string) =>
+    w.open("areaShipMotion", pass).map((r) => r.shipId);
+  const west = at(reader, -1),
+    east = at(reader, 0);
+  const stepAt = (seconds: bigint) => {
+    const then = DEFAULT_TEST_START_MICROS + seconds * 1_000_000n;
+    w.world.advanceMicros(
+      then - w.harness.clock.now().microsSinceUnixEpoch - 50_000n,
+    );
+    w.step();
+  };
+  // Negative coordinates round down into the block just west of the origin.
+  stepAt(552n);
+  expect(at(reader, -1)).toBe(west);
+  stepAt(553n);
+  const renewed = at(other, -1);
+  expect(renewed).not.toBe(west);
+  expect(at(reader, -1)).toBe(renewed);
+  expect(at(other, 0)).toBe(east);
+  expect(ships(renewed)).toEqual([other.shipId]);
+  expect(ships(west)).toEqual(ships(renewed));
+  w.expectAsBefore(reader, "western subscriptions overlap");
+  w.place(reader, -1, 10);
+  w.step();
+  expect(ships(west).sort()).toEqual([reader.shipId, other.shipId].sort());
+  expect(ships(renewed).sort()).toEqual(ships(west).sort());
+  w.place(reader, 10, 10);
+  stepAt(600n);
+  expect(at(reader, 0)).not.toBe(east);
+  expect(ships(east)).toEqual([reader.shipId]);
+  stepAt(1153n);
+  expect(ships(west)).toEqual([]);
+  expect(ships(renewed)).toEqual([other.shipId]);
+  expect(ships(east)).toEqual([reader.shipId]);
+  stepAt(1200n);
+  expect(ships(east)).toEqual([]);
+  w.expectAsBefore(other, "both initial passes expired");
+});
+
+test("an old database seeds the clocks on its next step and off/on catches up before issuing", () => {
+  w.place(reader, -10, 10);
+  w.place(other, 10, 10);
+  const pass = () =>
+    w.passes(reader).find((r) => r.area.endsWith("/-1/0"))!.pass;
+  const open = (value: string) => w.open("areaShipMotion", value).length;
+  const first = pass();
+  w.operator(({ db }) => {
+    for (const { id } of [...db.areaPassSwitch.iter()])
+      if (id) db.areaPassSwitch.id.delete(id);
+  });
+  expect(pass()).toBe(first);
+  expect(open(first)).toBe(1);
+  w.world.advanceMicros(560_000_000n);
+  w.step();
+  const next = pass();
+  expect(next).not.toBe(first);
+  expect([open(first), open(next)]).toEqual([1, 1]);
+  w.turn(false);
+  expect(open(next)).toBe(0);
+  w.world.advanceMicros(1_800_000_000n);
+  w.turn(true);
+  expect([open(first), open(next), open(pass())]).toEqual([0, 0, 1]);
+  w.expectAsBefore(reader, "new switch, before another step");
 });
 
 test("with passes a player sees the same ships as before, at every border and below zero", () => {
