@@ -1,6 +1,9 @@
 import { changeMoney, moneyOf } from "./wallet";
 import { CREDITS } from "@sidereal/content/currencies";
 import type { ownFlightCalls } from "./flight-calls";
+import { addShipMotion } from "./ship-place";
+import { roomForTraffic } from "./traffic-watch";
+import { ENCOUNTERS } from "@sidereal/content/economy-private";
 import { expect, test } from "vitest";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
@@ -609,3 +612,56 @@ test("a warning is one offer to the current helm at the quoted price", () => {
   expect(balance()).toBe(start - call.credits);
   expect(db.pirateBase.id.find(v.base.id)?.loot).toBe(Number(call.credits));
 }, 90000);
+
+test("an attack cannot carry over to a new victim or keep flying without witnesses", () => {
+  const v = visit("new-warning");
+  v.until(() => !!v.pirate(), 160);
+  near(v);
+  v.until(() => v.pirate()!.stage === "warning", 40);
+  const old = v.pirate()!;
+  v.operator((ctx) =>
+    ctx.db.pirateShip.shipId.update({
+      ...old,
+      stage: "attack",
+      targetShipId: "previous",
+    }),
+  );
+  v.stepWorldTicks(6);
+  expect(v.pirate()).toMatchObject({
+    stage: "warning",
+    targetShipId: v.shipId,
+  });
+  expect(v.pirate()!.stageMicros).toBeGreaterThan(old.stageMicros);
+  v.move({ x: BASE.x + 20000, y: BASE.y + 20000, vx: 0, vy: 0 });
+  v.stepWorldTicks(6);
+  expect(v.pirate()).toBeUndefined();
+});
+
+test("freighters, raiders and the Watch share a system limit and leave wrecks out of it", () => {
+  const v = visit("flight-limit");
+  v.until(() => !!v.pirate(), 160);
+  const source = v.pirate()!,
+    motion = v.at();
+  v.operator((ctx) => {
+    const db = ctx.db;
+    for (let i = 1; i < ENCOUNTERS.flying; i++) {
+      const shipId = "traffic-" + i;
+      addShipMotion(db, { ...motion, shipId });
+      db.freighter.insert({
+        shipId,
+        deliveryId: shipId,
+        stationId: "",
+        arrivesMicros: 1n,
+        stage: "hauling",
+        stageMicros: 1n,
+        threatShipId: "",
+        stuckMicros: 0n,
+        aloneMicros: 0n,
+      });
+    }
+    expect(roomForTraffic(db, motion.systemId)).toBe(false);
+    expect(roomForTraffic(db, motion.systemId, true)).toBe(false);
+    db.pirateShip.shipId.update({ ...source, stage: "beaten" });
+    expect(roomForTraffic(db, motion.systemId, true)).toBe(true);
+  });
+});
