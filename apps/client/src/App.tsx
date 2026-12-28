@@ -177,7 +177,10 @@ import {
 } from "./ship-trouble";
 import { actorShipLocalPos } from "./ship-repair-fit";
 import type { ObjectPlacementState } from "@sidereal/canvas-ui";
-import { FurnishingPlacement, preparePlacement } from "./FurnishingPlacement";
+import {
+  FurnishingPlacement,
+  createPlacementReader,
+} from "./FurnishingPlacement";
 import {
   furnishingRequest,
   type FurnishingRequest,
@@ -2876,10 +2879,11 @@ export default function App({
           crew: worksHere,
         })
       : undefined;
+  const [readPlacement] = useState(createPlacementReader);
   const placementBinding = useMemo(
     () =>
-      ownsCurrentShip && prefabShip ? preparePlacement(prefabShip) : undefined,
-    [ownsCurrentShip, prefabShip],
+      ownsCurrentShip && prefabShip ? readPlacement(prefabShip) : undefined,
+    [ownsCurrentShip, prefabShip, readPlacement],
   );
   const currentShipDamage =
     c && ready && ownsCurrentShip && ship
@@ -8578,7 +8582,7 @@ export default function App({
                   actor?.localY ?? 0,
                 )
               : prefabSeatPresentation(
-                  prefabShip,
+                  placementBinding ?? prefabShip,
                   actor?.localX ?? 0,
                   actor?.localY ?? 0,
                 )
@@ -8651,7 +8655,11 @@ export default function App({
                       mate.localX,
                       mate.localY,
                     )
-                  : prefabSeatPresentation(prefabShip, mate.localX, mate.localY)
+                  : prefabSeatPresentation(
+                      placementBinding ?? prefabShip,
+                      mate.localX,
+                      mate.localY,
+                    )
                 : undefined;
               return {
                 ...crewWithMedkit(mate, medkitUsers),
@@ -8946,6 +8954,7 @@ export default function App({
     sceneKey,
     acceptedInterior,
     awaitingInterior,
+    placementBinding,
     prefabShip,
     constructionInstance?.id,
     constructionInstance?.furnishingsJson,
