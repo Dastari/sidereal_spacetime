@@ -3832,9 +3832,7 @@ async function buildWorld(
       });
     if (!kicked) viewKick.setAll(0);
     if (jolted) viewKick.addInPlace(jolted);
-    const shaken =
-      !options.onFrameCamera &&
-      cabinBlows?.(
+    const blown = cabinBlows?.(
         dt,
         cabinShown && !stationVessel
           ? [displayed.localX, displayed.localY]
@@ -3842,7 +3840,9 @@ async function buildWorld(
         mountEffects.blows,
         state.shipSystems?.leaks,
         !!state.reducedMotion,
-      );
+      ),
+      // A film has a camera of its own.
+      shaken = options.onFrameCamera ? undefined : blown;
     if (shaken) {
       const sin = Math.sin(displayed.heading),
         cos = Math.cos(displayed.heading);
