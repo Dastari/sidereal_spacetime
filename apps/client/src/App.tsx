@@ -4641,6 +4641,7 @@ export default function App({
         room: stationNow.roomAt(spot.deck, spot.x, spot.y)?.id,
       });
       const tips = stationTips(stationNow, {
+          withinMs: 4,
           machinePages,
           captains: [...c.db.visibleCaptains.iter()],
           spot,

@@ -383,7 +383,11 @@ import { createShipArea, type ShipFrame } from "./see-ship";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { createStationAhead, type StationDoorstep } from "./station/ahead";
 import { createStationInspector } from "./station/inspect";
-import { createStationVessel, type StationVessel } from "./station/vessel";
+import {
+  createStationVessel,
+  seatStationAhead,
+  type StationVessel,
+} from "./station/vessel";
 import { arrivalView, createLastPicture } from "./last-picture";
 import { createVesselAhead } from "./vessel-ahead";
 import type { ShopStock } from "./station-shops/attach";
@@ -4777,6 +4781,7 @@ async function buildWorld(
     let prefab: PrefabShipViewHandle | undefined;
     try {
       if (!ahead) loadProgress.begin("place");
+      if (input.station) await seatStationAhead(input.station);
       loaded = input.station
         ? createStationVessel(scene, root, input.station, {
             glow: stationGlow,
