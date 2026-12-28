@@ -79,3 +79,34 @@ it("draws through a stalled file and immediately after the last upload", () => {
   expect(pause(732, false)).toBe(false);
   expect(pause(750, false)).toBe(false);
 });
+
+it("waits for extra readiness (such as WebGPU pipelines) with honest progress and patience fallback", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  let pipelinesReady = false;
+  let remaining = ["hull", "crew"];
+  const gate = createFirstFrameGate(
+    { isReady: () => true },
+    1000,
+    () => remaining,
+    () => pipelinesReady,
+  );
+  expect(gate.open(0)).toBe(false);
+  expect(gate.waiting(0)).toEqual({ parts: ["hull", "crew"], part: 0 });
+  remaining = ["crew"];
+  expect(gate.open(600)).toBe(false);
+  expect(gate.waiting(600)).toEqual({ parts: ["crew"], part: 0.5 });
+  pipelinesReady = true;
+  expect(gate.open(700)).toBe(true);
+  expect(warn).not.toHaveBeenCalled();
+
+  const stuck = createFirstFrameGate(
+    { isReady: () => true },
+    1000,
+    () => ["pipelines"],
+    () => false,
+  );
+  expect(run(stuck, 10_000, 10_900)).toBeUndefined();
+  expect(stuck.open(11_000)).toBe(true);
+  expect(warn).toHaveBeenCalledWith(expect.stringMatching(/: pipelines$/));
+  warn.mockRestore();
+});

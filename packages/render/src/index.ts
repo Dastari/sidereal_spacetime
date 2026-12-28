@@ -1128,9 +1128,16 @@ async function buildWorld(
       (firstFrame || !shaderFrameBusy(scene))
     ) {
       const mesh = suitMeshes.pop()!;
-      if (deckLight.prepareOutside(mesh)) {
+      if (
+        mesh.isDisposed() ||
+        mesh.getTotalVertices() <= 0 ||
+        !mesh.material ||
+        !mesh.subMeshes?.length
+      ) {
+        suited.add(mesh);
+      } else if (deckLight.prepareOutside(mesh)) {
         if (worldPipelinePrewarm.supported) {
-          const outsideEffects = mesh.subMeshes?.map((sub) => sub.effect) ?? [];
+          const outsideEffects = mesh.subMeshes.map((sub) => sub.effect);
           if (outsideEffects.some((effect) => effect?.isReady())) {
             worldPipelinePrewarm.enqueueOutsideVariant(
               mesh,
@@ -1141,13 +1148,9 @@ async function buildWorld(
             worldPipelinePrewarm.enqueueShadowCasters(mesh, "eva");
             // Restore the cabin effect on the subMesh before the next cabin draw.
             mesh.isReady(true);
-            suited.add(mesh);
-          } else {
-            waiting.push(mesh);
           }
-        } else {
-          suited.add(mesh);
         }
+        suited.add(mesh);
       } else waiting.push(mesh);
     }
     const all = !suitMeshes.length;
@@ -1925,6 +1928,7 @@ async function buildWorld(
     // What is joined for drawing says nothing of what somebody puts on.
     clothes = mine.filter(isWorn).reduce((sum, mesh) => sum + mesh.uniqueId, 0);
     suitMeshes = mine.filter((mesh) => inPicture(mesh) && !suited.has(mesh));
+    evaPrewarmDirty = true;
   };
   setGlowOccludingActors(scene, crew?.root.getChildMeshes() ?? []);
   // Voxel crew parts that loaded before this point get the shared finish and light rig now.
@@ -3219,7 +3223,8 @@ async function buildWorld(
         return parts;
       const first = worldPipelinePrewarm.pendingForTag("first-view");
       if (first.total > 0) return [...new Set([...parts, ...first.names])];
-      if (!firstViewPipelinesReady) return [...new Set([...parts, "pipelines"])];
+      if (!firstViewPipelinesReady)
+        return [...new Set([...parts, "pipelines"])];
       if (
         nextViewPendingCount() > 0 &&
         firstViewReadyAt !== undefined &&
@@ -4052,7 +4057,13 @@ async function buildWorld(
         worldPipelinePrewarm.enqueueShadowCasters(
           vesselRoot.getChildMeshes(),
           "ship-bank",
+          true,
         );
+      }
+      if (crew && !crew.root.isDisposed()) {
+        const worn = crew.root.getChildMeshes().filter(inPicture);
+        worldPipelinePrewarm.enqueue(worn, "ship-bank");
+        worldPipelinePrewarm.enqueueShadowCasters(worn, "ship-bank");
       }
       for (const pose of state.stations ?? []) {
         if (stationExteriors.assembling(pose.id)) continue;
@@ -5009,14 +5020,21 @@ async function buildWorld(
       loadProgress.begin("finish");
       loadProgress.advance("finish", waiting.part, undefined, waiting.parts);
     }
-    if (prepareEva && initialStateApplied && !crewOutfit?.pending) {
-      // The uniform can arrive after the initial readiness pass, already
-      // under cabin lights. Give it the real exterior lights in small steps.
-      prepareEva = !suitUp(LOAD_SLICE_MS);
-    } else if (
+    if (
       firstFrame &&
       initialStateApplied &&
       !crewOutfit?.pending &&
+      (prepareEva || (worldPipelinePrewarm.supported && suitMeshes.length > 0))
+    ) {
+      // The uniform can arrive after the initial readiness pass, already
+      // under cabin lights. Give it the real exterior lights in small steps.
+      prepareEva = !suitUp(LOAD_SLICE_MS);
+    }
+    if (
+      firstFrame &&
+      initialStateApplied &&
+      !crewOutfit?.pending &&
+      (!prepareEva || worldPipelinePrewarm.supported) &&
       // Not before the rooms in view stand.
       (stationVessel?.station.settled() ?? true) &&
       firstFrameGate.open(performance.now()) &&

@@ -194,13 +194,13 @@ export function rackThings(
                 ),
               );
               for (const part of good.parts) part.dispose();
+              dirty = true;
             })
             .finally(() => {
               inFlight = Math.max(0, inFlight - 1);
               if (gone) return;
-              dirty = true;
               if (inFlight === 0) flush();
-              else if (timer === undefined)
+              else if (dirty && timer === undefined)
                 timer = setTimeout(flush, RACK_COALESCE_MS);
             }),
         ]);

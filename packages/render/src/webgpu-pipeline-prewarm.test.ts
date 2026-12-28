@@ -28,8 +28,10 @@ import { createWebGPUShaderHarness } from "./webgpu-shader-harness";
 import {
   WEBGPU_ASYNC_PIPELINES_STORAGE_KEY,
   buildMeshPipelineOptions,
+  buildShadowPipelineOptions,
   createWebGPUPipelinePrewarm,
   enqueueWebGPUPipelinePrewarm,
+  ensureScenePassTarget,
   getWebGPUPipelinePrewarm,
   readWebGPUAsyncPipelines,
   resolveScenePassTarget,
@@ -1087,6 +1089,218 @@ it("binds the non-filterable helm palettes by PBR sampler name even without shad
     expect(
       filtered.status === "ready" && filtered.entries[0]?.textures,
     ).toBeUndefined();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("prewarms first-view pipelines asynchronously under the loading cover with bounded concurrency", async () => {
+  const resolvers: Array<() => void> = [];
+  const { engine, scene, calls } = createMockWebGPUScene({
+    createRenderPipelineAsync: (entries) =>
+      entries.map(
+        () =>
+          new Promise<GPURenderPipeline>((resolve) => {
+            resolvers.push(() => resolve({} as GPURenderPipeline));
+          }),
+      ),
+  });
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    const meshes = Array.from({ length: 5 }, (_, i) => {
+      const m = CreateBox(`deck-${i}`, {}, scene);
+      m.material = new StandardMaterial(`deck-mat-${i}`, scene);
+      attachReadyEffect(m, 600 + i);
+      return m;
+    });
+    expect(prewarm.enqueueFirstView("first-view")).toBe(meshes.length);
+    // Normal step() does nothing before markFirstFrameReady(), while stepLoading() runs under cover.
+    expect(prewarm.step()).toBe(0);
+    expect(calls).toHaveLength(0);
+
+    // Concurrency cap maxInFlight=2 holds remaining meshes in queue until earlier promises settle.
+    expect(
+      prewarm.stepLoading({ maxPipelinesPerFrame: 4, maxInFlight: 2 }),
+    ).toBe(2);
+    expect(prewarm.pendingForTag("first-view")).toMatchObject({
+      queued: 3,
+      inFlight: 2,
+      total: 5,
+    });
+    expect(
+      prewarm.stepLoading({ maxPipelinesPerFrame: 4, maxInFlight: 2 }),
+    ).toBe(0);
+
+    resolvers.splice(0).forEach((r) => r());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(
+      prewarm.stepLoading({ maxPipelinesPerFrame: 4, maxInFlight: 2 }),
+    ).toBe(2);
+    resolvers.splice(0).forEach((r) => r());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(
+      prewarm.stepLoading({ maxPipelinesPerFrame: 4, maxInFlight: 2 }),
+    ).toBe(1);
+    resolvers.splice(0).forEach((r) => r());
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(prewarm.pendingForTag("first-view").total).toBe(0);
+    expect(calls).toHaveLength(5);
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("derives PCF shadow writeMask=0 (filter=6) and non-PCF writeMask=0xf in buildShadowPipelineOptions", () => {
+  const { engine, scene } = createMockWebGPUScene();
+  try {
+    const mesh = CreateBox("caster", {}, scene);
+    mesh.material = new PBRMaterial("caster-mat", scene);
+    const shadowEffect = {
+      uniqueId: 777,
+      isReady: () => true,
+      _pipelineContext: {
+        shaderProcessingContext: { attributeNamesFromEffect: ["position"] },
+      },
+    };
+    const subMesh = mesh.subMeshes[0]!;
+    const drawSpy = vi.spyOn(subMesh, "_getDrawWrapper").mockReturnValue({
+      effect: shadowEffect,
+    } as never);
+    const fakeShadowMap = {
+      renderPassId: 99,
+      renderTarget: {
+        isMulti: false,
+        samples: 1,
+        _disableEngineYFlip: false,
+        texture: { _hardwareTexture: { format: "rgba16float" } },
+        depthStencilTexture: {
+          format: Constants.TEXTUREFORMAT_DEPTH32_FLOAT,
+          _hardwareTexture: { format: "depth32float" },
+        },
+      },
+    };
+    const mkGenerator = (filter: number) =>
+      ({
+        _filter: filter,
+        filter,
+        forceBackFacesOnly: true,
+        getShadowMap: () => fakeShadowMap,
+        getShadowMapForRendering: () => fakeShadowMap,
+        isReady: () => true,
+      }) as never;
+
+    const pcf = buildShadowPipelineOptions(scene, mesh, mkGenerator(6));
+    expect(pcf.result.status).toBe("ready");
+    if (pcf.result.status === "ready") {
+      expect(pcf.result.entries[0]?.writeMask).toBe(0);
+      expect(pcf.result.entries[0]?.cullEnabled).toBe(true);
+    }
+
+    const plain = buildShadowPipelineOptions(scene, mesh, mkGenerator(0));
+    expect(plain.result.status).toBe("ready");
+    if (plain.result.status === "ready") {
+      expect(plain.result.entries[0]?.writeMask).toBe(0xf);
+    }
+    drawSpy.mockRestore();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("ensureTargetReady reuses matching main-pass pipelines and gates mismatched targets until async warm finishes", async () => {
+  const resolvers: Array<() => void> = [];
+  const { engine, scene } = createMockWebGPUScene({
+    createRenderPipelineAsync: (entries) =>
+      entries.map(
+        () =>
+          new Promise<GPURenderPipeline>((resolve) => {
+            resolvers.push(() => resolve({} as GPURenderPipeline));
+          }),
+      ),
+  });
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    const mesh = CreateBox("feed-wall", {}, scene);
+    mesh.material = new StandardMaterial("feed-wall-mat", scene);
+    attachReadyEffect(mesh, 801);
+
+    // Camera RTT with matching single-target format & samples (after main pass is warmed).
+    const rtt = {
+      renderTarget: {
+        isMulti: false,
+        samples: 4,
+        _disableEngineYFlip: false,
+        texture: { _hardwareTexture: { format: "rgba8unorm" } },
+        depthStencilTexture: {
+          format: Constants.TEXTUREFORMAT_DEPTH24_STENCIL8,
+          _hardwareTexture: { format: "depth24plus-stencil8" },
+        },
+      },
+    } as unknown as RenderTargetTexture;
+
+    // Not warmed yet: returns false and enqueues async warm-up.
+    expect(prewarm.ensureTargetReady([mesh], rtt, "scene")).toBe(false);
+    expect(prewarm.stepLoading()).toBe(1);
+    // Still in-flight: must keep returning false so feeds do not draw synchronously.
+    expect(prewarm.ensureTargetReady([mesh], rtt, "scene")).toBe(false);
+
+    resolvers.splice(0).forEach((r) => r());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prewarm.ensureTargetReady([mesh], rtt, "scene")).toBe(true);
+
+    // ensureScenePassTarget resizes an unallocated first post-process without drawing.
+    let resized = false;
+    const fakePass = {
+      _options: 1,
+      samples: 4,
+      renderTargetSamplingMode: 2,
+      inputTexture: null as unknown,
+      resize: () => {
+        resized = true;
+        fakePass.inputTexture = rtt.renderTarget;
+      },
+    };
+    scene.activeCamera!._postProcesses = [fakePass as never];
+    expect(ensureScenePassTarget(scene)).toBe(true);
+    expect(resized).toBe(true);
+    scene.activeCamera!._postProcesses = [];
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("re-enqueues a previously warmed mesh when its compiled effect changes (e.g. late lighting update)", async () => {
+  const { engine, scene, calls } = createMockWebGPUScene();
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    const mesh = CreateBox("guest-face", {}, scene);
+    mesh.material = new StandardMaterial("guest-face-mat", scene);
+    attachReadyEffect(mesh, 901);
+
+    expect(prewarm.enqueueFirstView("first-view")).toBe(1);
+    expect(prewarm.stepLoading()).toBe(1);
+    await Promise.resolve();
+    expect(calls).toHaveLength(1);
+    // Same effect: skipped cleanly.
+    expect(prewarm.enqueueFirstView("first-view")).toBe(0);
+
+    // Lighting changes produce a new effect.uniqueId: must re-enqueue and warm the new variant.
+    attachReadyEffect(mesh, 902);
+    expect(prewarm.enqueueFirstView("first-view")).toBe(1);
+    expect(prewarm.stepLoading()).toBe(1);
+    expect(calls).toHaveLength(2);
+    prewarm.dispose();
   } finally {
     scene.dispose();
     engine.dispose();

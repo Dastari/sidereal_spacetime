@@ -22,6 +22,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Material } from "@babylonjs/core/Materials/material";
 import { Constants } from "@babylonjs/core/Engines/constants";
+import { rigWorld } from "./shadow-transform-refresh";
 import {
   canPrewarmIsolated,
   createIsolatedPipelinesAsync,
@@ -586,6 +587,10 @@ export function resolveScenePassTarget(
   };
 }
 
+/** Babylon 9.40 ShadowGenerator filter constants (avoid runtime value import). */
+const SHADOW_FILTER_PCF = 6;
+const SHADOW_FILTER_PCSS = 7;
+
 function collectShadowDepthTextures(
   scene: Scene,
   mesh: AbstractMesh,
@@ -606,15 +611,18 @@ function collectShadowDepthTextures(
     if (light.shadowEnabled) {
       const sg = light.getShadowGenerator() as ShadowGeneratorInternals | null;
       const filter = sg?._filter ?? sg?.filter;
-      // Babylon's ShadowGenerator.bindShadowLight binds depthStencilTexture for PCF (5) and PCSS (6).
-      if (sg && (filter === 5 || filter === 6)) {
+      // Babylon's ShadowGenerator.bindShadowLight binds depthStencilTexture for PCF (6) and PCSS (7).
+      if (
+        sg &&
+        (filter === SHADOW_FILTER_PCF || filter === SHADOW_FILTER_PCSS)
+      ) {
         const shadowMap = sg.getShadowMapForRendering?.() ?? sg.getShadowMap();
         const depth = shadowMap?.depthStencilTexture;
         if (depth) {
           textures ??= {};
           textures[`shadowTexture${lightIndex}`] = depth;
         }
-        if (filter === 6) {
+        if (filter === SHADOW_FILTER_PCSS) {
           const internal = shadowMap?.getInternalTexture?.();
           if (internal) {
             textures ??= {};
@@ -701,7 +709,7 @@ function resolveFrontFace(
   material: Material,
   invertY: boolean,
 ): number {
-  mesh.computeWorldMatrix(true);
+  if (!mesh.isWorldMatrixFrozen) rigWorld(mesh);
   const renderingMesh = subMesh.getRenderingMesh() as MeshInternals;
   const sideOrientation =
     typeof renderingMesh._getDrawSideOrientation === "function"
@@ -910,14 +918,14 @@ export function buildShadowPipelineOptions(
 
   engine.currentRenderPassId = shadowMap.renderPassId;
   try {
-    mesh.computeWorldMatrix(true);
+    if (!mesh.isWorldMatrixFrozen) rigWorld(mesh);
     const useRHS = scene.useRightHandedSystem;
     const detNeg =
       typeof (mesh as MeshInternals)._getWorldMatrixDeterminant === "function"
         ? (mesh as MeshInternals)._getWorldMatrixDeterminant!() < 0
         : false;
     const filter = sg._filter ?? sg.filter;
-    const writeMask = filter === 5 /* FILTER_PCF */ ? 0 : 0xf;
+    const writeMask = filter === SHADOW_FILTER_PCF ? 0 : 0xf;
     const depthCompare = engine.useReverseDepthBuffer
       ? Constants.GEQUAL
       : Constants.LEQUAL;
@@ -1013,7 +1021,8 @@ export function buildShadowPipelineOptions(
     engine.currentRenderPassId = prevPassId;
   }
 
-  if (!sawMaterial) return { result: { status: "skip", reason: "no-material" }, target };
+  if (!sawMaterial)
+    return { result: { status: "skip", reason: "no-material" }, target };
   if (entries.length === 0 && skippedInstancedOnly)
     return { result: { status: "skip", reason: "instanced" }, target };
   if (entries.length === 0)
@@ -1069,7 +1078,7 @@ export function buildGlowPipelineOptions(
 
   engine.currentRenderPassId = mainTexture.renderPassId;
   try {
-    mesh.computeWorldMatrix(true);
+    if (!mesh.isWorldMatrixFrozen) rigWorld(mesh);
     const detNeg =
       typeof (mesh as MeshInternals)._getWorldMatrixDeterminant === "function"
         ? (mesh as MeshInternals)._getWorldMatrixDeterminant!() < 0
@@ -1151,13 +1160,31 @@ export function buildGlowPipelineOptions(
       const cullFace = (material.cullBackFaces ?? true) ? 1 : 2;
       const writeMask = material.disableColorWrite ? 0 : 0xf;
       const stencilEnabled = !!material.stencil?.enabled;
+      let extraTextures = useOwnMaterial
+        ? collectShadowDepthTextures(scene, mesh, material)
+        : undefined;
+      if (!useOwnMaterial && !engine.getCaps().textureFloatLinearFiltering) {
+        const addFloat = (sampler: string, tex: unknown) => {
+          const internal = (
+            tex as { getInternalTexture?: () => InternalTexture | null } | null
+          )?.getInternalTexture?.();
+          if (internal?.type === Constants.TEXTURETYPE_FLOAT) {
+            extraTextures ??= {};
+            extraTextures[sampler] = internal;
+          }
+        };
+        addFloat("emissiveSampler", emissiveTex);
+        addFloat("diffuseSampler", material.getAlphaTestTexture());
+        addFloat(
+          "opacitySampler",
+          (material as { opacityTexture?: unknown }).opacityTexture,
+        );
+      }
       const textures = collectFloatTextures(
         scene,
         mesh,
         material,
-        useOwnMaterial
-          ? collectShadowDepthTextures(scene, mesh, material)
-          : undefined,
+        extraTextures,
         useOwnMaterial,
       );
 
@@ -1214,7 +1241,8 @@ export function buildGlowPipelineOptions(
     engine.currentRenderPassId = prevPassId;
   }
 
-  if (!sawMaterial) return { result: { status: "skip", reason: "no-material" }, target };
+  if (!sawMaterial)
+    return { result: { status: "skip", reason: "no-material" }, target };
   if (entries.length === 0 && skippedInstancedOnly)
     return { result: { status: "skip", reason: "instanced" }, target };
   if (entries.length === 0)
@@ -1297,6 +1325,7 @@ export interface WebGPUPipelinePrewarmController {
   enqueueShadowCasters(
     meshes: AbstractMesh | readonly AbstractMesh[],
     tag: WebGPUPipelinePrewarmTag,
+    onlyListed?: boolean,
   ): number;
   /** Enqueue a mesh with an alternate light list and compiled effects (e.g. outside-light crew). */
   enqueueOutsideVariant(
@@ -1527,7 +1556,12 @@ export function createWebGPUPipelinePrewarm(
   const getCopyPass = (texture: RenderTargetTexture) => {
     let pass = copyPasses.get(texture);
     if (!pass) {
-      pass = { kind: "copy", texture, queued: new Set(), warmed: new WeakMap() };
+      pass = {
+        kind: "copy",
+        texture,
+        queued: new Set(),
+        warmed: new WeakMap(),
+      };
       copyPasses.set(texture, pass);
     }
     return pass;
@@ -1582,18 +1616,35 @@ export function createWebGPUPipelinePrewarm(
     if (!supported || disposed || !prefs.prewarmEnabled) return false;
     const mesh = resolveCandidateMesh(candidate);
     if (!mesh) return false;
-    if (copyEffect && (!pass || pass.kind !== "copy" || mesh.subMeshes?.length !== 1))
+    if (
+      copyEffect &&
+      (!pass || pass.kind !== "copy" || mesh.subMeshes?.length !== 1)
+    )
       return false;
     const queued = pass?.queued ?? queuedMeshes;
     if (queued.has(mesh)) return false;
     if (queue.length >= baseBudget.maxQueueSize) return false;
-    // Skip re-queueing if already warmed for the latest known target signature.
-    if (
-      !pass &&
-      lastTargetSignature &&
-      warmed.get(mesh)?.startsWith(lastTargetSignature + "|")
-    ) {
-      return false;
+    // Skip re-queueing only if already warmed for the latest target signature AND
+    // every subMesh still uses the same compiled effect (lighting or material changes
+    // produce a new effect.uniqueId and must warm the new variant).
+    if (!pass && lastTargetSignature) {
+      const prevWarm = warmed.get(mesh);
+      if (prevWarm?.startsWith(lastTargetSignature + "|")) {
+        const effectPart = prevWarm.slice(lastTargetSignature.length + 1);
+        const subs = mesh.subMeshes;
+        let sameEffects = true;
+        if (subs?.length) {
+          for (let i = 0; i < subs.length; i++) {
+            const sub = subs[i]!;
+            const eff = sub.effect ?? sub.getMaterial()?.getEffect();
+            if (eff && !effectPart.includes(`${i}:${eff.uniqueId}:`)) {
+              sameEffects = false;
+              break;
+            }
+          }
+        }
+        if (sameEffects) return false;
+      }
     }
     queued.add(mesh);
     byTag[tag].queued++;
@@ -1635,7 +1686,11 @@ export function createWebGPUPipelinePrewarm(
     // With nothing queued, still notice a changed target now and then: targetRevision() is what
     // makes the owners of hidden banks queue them again (SSAO or MSAA switched live).
     const idle = queue.length === 0;
-    if (!allowBeforeFirstFrame && idle && idleSteps++ % IDLE_TARGET_CHECK_STEPS !== 0)
+    if (
+      !allowBeforeFirstFrame &&
+      idle &&
+      idleSteps++ % IDLE_TARGET_CHECK_STEPS !== 0
+    )
       return 0;
     const defaultSet = allowBeforeFirstFrame
       ? LOADING_WEBGPU_PREWARM_BUDGET
@@ -1893,8 +1948,13 @@ export function createWebGPUPipelinePrewarm(
       return added;
     },
 
-    enqueueShadowCasters(meshes, tag) {
-      if (!supported || disposed || !prefs.prewarmEnabled || !scene.shadowsEnabled)
+    enqueueShadowCasters(meshes, tag, onlyListed = false) {
+      if (
+        !supported ||
+        disposed ||
+        !prefs.prewarmEnabled ||
+        !scene.shadowsEnabled
+      )
         return 0;
       const list = Array.isArray(meshes) ? meshes : [meshes as AbstractMesh];
       if (!list.length) return 0;
@@ -1904,9 +1964,18 @@ export function createWebGPUPipelinePrewarm(
         if (!light.isEnabled() || !light.shadowEnabled) continue;
         const sg = light.getShadowGenerator() as ShadowGenerator | null;
         if (!sg) continue;
+        const listed = onlyListed
+          ? new Set(
+              (sg.getShadowMapForRendering?.() ?? sg.getShadowMap())
+                ?.renderList ?? [],
+            )
+          : undefined;
+        if (listed && listed.size === 0) continue;
         const pass = getShadowPass(sg);
         for (let j = 0; j < list.length; j++) {
-          if (enqueueOne(list[j]!, tag, pass)) added++;
+          const mesh = list[j]!;
+          if (listed && !listed.has(mesh)) continue;
+          if (enqueueOne(mesh, tag, pass)) added++;
         }
       }
       return added;
@@ -1947,7 +2016,8 @@ export function createWebGPUPipelinePrewarm(
           const light = scene.lights[i]!;
           if (!light.isEnabled() || !light.shadowEnabled) continue;
           const sg = light.getShadowGenerator() as ShadowGenerator | null;
-          const shadowMap = sg?.getShadowMapForRendering?.() ?? sg?.getShadowMap();
+          const shadowMap =
+            sg?.getShadowMapForRendering?.() ?? sg?.getShadowMap();
           const casters = shadowMap?.renderList;
           if (!sg || !casters?.length) continue;
           const pass = getShadowPass(sg);

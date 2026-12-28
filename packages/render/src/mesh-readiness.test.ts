@@ -10,6 +10,7 @@ import { cabinLighting } from "./cabin-lighting";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import {
   buildShadersAhead,
+  framePassed,
   renderRootReady,
   waitForRenderRoot,
 } from "./mesh-readiness";
@@ -277,4 +278,28 @@ test("what is only for later waits after a change of view, and goes on at once w
   expect(built.size).toBe(2);
   // One in a picture, also then.
   expect(pictures).toBe(41);
+});
+
+test("framePassed reuses one persistent after-render observer across frames and cleans up on dispose", async () => {
+  const { scene } = fixture();
+  const addSpy = vi.spyOn(scene.onAfterRenderObservable, "add");
+  const addOnceSpy = vi.spyOn(scene.onAfterRenderObservable, "addOnce");
+  const removeSpy = vi.spyOn(scene.onAfterRenderObservable, "remove");
+
+  const resolved: string[] = [];
+  const p1 = framePassed(scene).then(() => resolved.push("a1"));
+  const p2 = framePassed(scene).then(() => resolved.push("a2"));
+  scene.onAfterRenderObservable.notifyObservers(scene);
+  await Promise.all([p1, p2]);
+
+  const p3 = framePassed(scene).then(() => resolved.push("b1"));
+  scene.onAfterRenderObservable.notifyObservers(scene);
+  await p3;
+
+  expect(resolved).toEqual(["a1", "a2", "b1"]);
+  expect(addSpy).toHaveBeenCalledTimes(1);
+  expect(addOnceSpy).not.toHaveBeenCalled();
+
+  scene.dispose();
+  expect(removeSpy).toHaveBeenCalledTimes(1);
 });

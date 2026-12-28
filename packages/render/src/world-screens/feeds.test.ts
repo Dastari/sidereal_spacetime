@@ -1,15 +1,16 @@
 import { setSceneQuality, QUALITY } from "../quality-presets";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import type { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
+import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import "@babylonjs/core/Materials/standardMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
+import { createWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import {
   createCameraFeeds,
   FEED_EVERY_MS,
@@ -190,3 +191,62 @@ test.each([16 / 9, 4 / 3, 1, 0.5, 2.2, 5])(
 /** What the engine does for a picture of this shape. */
 const projection = (eye: Camera, aspect: number) =>
   Matrix.PerspectiveFovRH(eye.fov, aspect, eye.minZ, eye.maxZ);
+
+test("on WebGPU a camera feed waits until its target pipelines are ready before rendering", () => {
+  const engine = new NullEngine();
+  Object.defineProperty(engine, "isWebGPU", {
+    value: true,
+    configurable: true,
+  });
+  (
+    engine as unknown as {
+      asynchronousPipelineCreation: boolean;
+      createRenderPipelineAsync: () => Promise<GPURenderPipeline>[];
+    }
+  ).asynchronousPipelineCreation = false;
+  (
+    engine as unknown as {
+      createRenderPipelineAsync: () => Promise<GPURenderPipeline>[];
+    }
+  ).createRenderPipelineAsync = () => [];
+
+  const scene = new Scene(engine);
+  scene.activeCamera = new FreeCamera("player", Vector3.Zero(), scene);
+  const prewarm = createWebGPUPipelinePrewarm(scene);
+  const box = CreateBox("room-wall", { size: 1 }, scene);
+  box.position.set(0, 1.4, -5);
+
+  let pipelinesReady = false;
+  const readySpy = vi
+    .spyOn(RenderTargetTexture.prototype, "isReadyForRendering")
+    .mockReturnValue(true);
+  const ensureSpy = vi
+    .spyOn(prewarm, "ensureTargetReady")
+    .mockImplementation(() => pipelinesReady);
+  const renderSpy = vi.spyOn(RenderTargetTexture.prototype, "render");
+
+  const feeds = createCameraFeeds(scene, new TransformNode("place", scene), {
+    pose: () => ({ room: "hall", x: 0, y: 0, z: 2.6, yaw: 0 }),
+    withRoom: (_, draw) => (draw([box]), true),
+  });
+  const wanted = [{ id: "cam", shape: 16 / 9, main: true }];
+
+  // While WebGPU pipelines are still compiling, no render runs and no picture appears.
+  expect(feeds.frame(wanted, 1000)).toBe(false);
+  expect(ensureSpy).toHaveBeenCalledTimes(1);
+  expect(renderSpy).not.toHaveBeenCalled();
+  expect(feeds.picture("cam", 16 / 9)).toBeUndefined();
+
+  // Once pipelines are ready, the feed draws normally.
+  pipelinesReady = true;
+  feeds.frame(wanted, 1500);
+  feeds.frame(wanted, 1700);
+  expect(renderSpy).toHaveBeenCalledTimes(2);
+  expect(feeds.picture("cam", 16 / 9)).toBeDefined();
+
+  readySpy.mockRestore();
+  renderSpy.mockRestore();
+  prewarm.dispose();
+  feeds.dispose();
+  engine.dispose();
+});
