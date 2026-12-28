@@ -145,6 +145,15 @@ export function sortTriangles(
       if (visit(x, -z) === false) return;
     }
   };
+  /** The room nearest to a triangle at the foot of the hull, where none lies beside it. */
+  const nearest = () => {
+    const room = map.nearest(
+      (p[0] + p[3] + p[6]) / 3,
+      -(p[2] + p[5] + p[8]) / 3,
+      WALL_NEAR_M,
+    );
+    if (room !== undefined) seen.push(map.ids.indexOf(room));
+  };
   const flat = () => {
     // Floors, light pools, contact shadows and loose fittings lie inside their room.
     seen.length = 0;
@@ -168,7 +177,12 @@ export function sortTriangles(
       ny = uz * vx - ux * vz,
       nz = ux * vy - uy * vx;
     const length = Math.hypot(nx, ny, nz);
-    if (!length) return flat();
+    if (!length) {
+      const group = flat();
+      if (group !== ALWAYS || !inner) return group;
+      nearest();
+      return groupOf(seen);
+    }
     const across = Math.hypot(nx, nz) / length;
     let outside = false;
     seen.length = 0;
@@ -199,10 +213,10 @@ export function sortTriangles(
       // An inner wall ends in the hull. Its cut top there stands just above the covers and still
       // belongs to the rooms at its sides, or the one side a slanted hull leaves; the hull itself is
       // cut higher.
-      const top = Math.max(p[1], p[4], p[7]);
-      return outside && !(innerCut(top) && seen.length)
-        ? ALWAYS
-        : groupOf(seen);
+      // A post in the corner of a slanted hull has no room straight beside it.
+      const cut = innerCut(Math.max(p[1], p[4], p[7]));
+      if (outside && cut && !seen.length) nearest();
+      return outside && !(cut && seen.length) ? ALWAYS : groupOf(seen);
     }
     const side = facing(triangle, nx, ny, nz);
     const dx = (nx / (length * across)) * (side || 1),
@@ -222,12 +236,9 @@ export function sortTriangles(
     // The end of an inner wall at a slanted hull looks out through it. It stands just above the
     // covers, so it belongs to the rooms around it and not to the hull.
     if (outside && (role === "wall" || role === "post") && innerCut(top)) {
-      const x = (p[0] + p[3] + p[6]) / 3,
-        y = -(p[2] + p[5] + p[8]) / 3;
       for (const reach of [WALL_REACH_M, -WALL_REACH_M])
         samples((sx, sy) => look(sx + dx * reach, sy + dy * reach));
-      const beside = map.nearest(x, y, WALL_NEAR_M);
-      if (beside !== undefined) seen.push(map.ids.indexOf(beside));
+      nearest();
       return groupOf(seen);
     }
     if (outside) return ALWAYS;

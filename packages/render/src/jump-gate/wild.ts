@@ -217,9 +217,9 @@ function kept(
   }
   return shape;
 }
-/** The same triangles again. */
-function copyOf(mesh: Mesh, root: TransformNode, material: Material) {
-  const copy = mesh.clone(mesh.name, root);
+/** The same triangles again. With a role, its paints can rest: they stay as they are (`static-material-freeze.ts`). */
+export function copyOf(mesh: Mesh, root: TransformNode, material: Material) {
+  const copy = setMeshRole(mesh.clone(mesh.name, root), "hull");
   copy.material = material;
   copy.isPickable = false;
   copy.setEnabled(true);
@@ -287,7 +287,7 @@ export function createPods(
   const turning = finish(scene, "jump-gate-horns", barrel, lampColor).mesh,
     frames = pods.map((pod) => along(podFrame(pod, leanDeg), BOILER)),
     matrices = new Float32Array(16 * pods.length);
-  turning.parent = root;
+  setMeshRole(turning, "equipment").parent = root;
   turning.material = solid;
   turning.isPickable = false;
   far.setEnabled(false);

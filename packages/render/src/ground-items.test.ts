@@ -11,7 +11,9 @@ import {
   REPAIR_STOCK_ITEM_IDS,
 } from "@sidereal/content/inventory";
 import { PROVISIONS } from "@sidereal/content/provisions";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { CrewAppearance } from "./crew/appearance";
+import { loadHandover } from "./load-handover";
 import {
   createGroundItems,
   groundItemMeshUrl,
@@ -127,6 +129,9 @@ describe("ground item meshes", () => {
 
       // Emptying removes all remaining items.
       ground.update([], true);
+      // For a moment, in case that somebody lifts them; then they are gone.
+      vi.spyOn(performance, "now").mockReturnValue(performance.now() + 200);
+      ground.update([], true);
       expect(nodeB.isDisposed()).toBe(true);
       expect(nodeC.isDisposed()).toBe(true);
     } finally {
@@ -136,6 +141,38 @@ describe("ground item meshes", () => {
     }
   });
 
+  it("keeps a small thing out of sight on the floor until the hand has let go of it", () => {
+    vi.spyOn(SceneLoader, "LoadAssetContainerAsync").mockImplementation(
+      () => new Promise(() => {}),
+    );
+    let now = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      ground = createGroundItems(scene, new TransformNode("ship", scene)),
+      row = { id: "a", definitionId: "power-cell", localX: 1, localY: 2 };
+    try {
+      ground.update([], true);
+      const hand = loadHandover(scene).bear(
+        "item",
+        "power-cell",
+        () => new Vector3(1, 0.5, -2),
+      );
+      const drawn = () => {
+        ground.update([{ ...row, reachable: true }], true);
+        return scene.getTransformNodeByName("ground-item:a")!.isEnabled(false);
+      };
+      expect(drawn()).toBe(false);
+      now += 400;
+      expect(drawn()).toBe(false);
+      hand.release();
+      expect(drawn()).toBe(true);
+    } finally {
+      ground.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  });
   it("loads a dropped backpack again when the viewer paints their suit, and nothing else", () => {
     vi.spyOn(SceneLoader, "LoadAssetContainerAsync").mockImplementation(
       () => new Promise(() => {}),
@@ -233,6 +270,8 @@ describe("ground item meshes", () => {
           0.12,
         );
       }
+      ground.update([], true);
+      vi.spyOn(performance, "now").mockReturnValue(performance.now() + 200);
       ground.update([], true);
       expect(scene.meshes).toEqual([]);
     } finally {

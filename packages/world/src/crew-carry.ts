@@ -57,6 +57,7 @@ import { clearAim } from "./combat";
 import { isDead } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { visibleBodiesToDraw } from "./construction-passenger-views";
+import { beginCrewWork, placeAtStorage, type LoadWork } from "./crew-work";
 import { waysAround } from "./crate-ways";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 import { groundWrapper } from "./inventory-ground";
@@ -284,15 +285,19 @@ function liftGoods(ctx: Context, actor: Actor, id: string) {
     fail("Too heavy to carry all of them. Split the stack first");
   weigh(definition.massKg * quantity, false);
   const lying = groundItemsInSight(ctx).find((g) => g.id === id);
-  let wrapperId: string;
+  let wrapperId: string, from: string | undefined;
   if (lying) {
     if (!lying.reachable()) fail("Item is out of reach");
     wrapperId = lying.containerId;
     if (item.characterId !== actor.id) takeOver(ctx, actor, item, wrapperId);
-  } else wrapperId = outOfStorage(ctx, actor, item);
+  } else {
+    from = readCargo(ctx).rootForContainer(item.containerId);
+    wrapperId = outOfStorage(ctx, actor, item);
+  }
   const [held] = ctx.db.inventoryItem.by_container.filter(wrapperId);
   if (!held) fail("Item is out of reach");
   bindPickedUp(ctx, actor.id, held.id);
+  if (from) showAtStorage(ctx, actor, "fetch", from);
   const massKg = massIn(ctx, wrapperId);
   const at = takeUp(ctx, actor, weigh(massKg, false), {
     kind: "item",
@@ -513,6 +518,17 @@ function lay(ctx: Context, wrapperId: string, at: Place) {
     if (ctx.db.ship.id.find(id)) markShipFlightDirty(ctx, id);
 }
 
+/** For everybody's eyes: the body turns to the storage and the load goes over its edge. */
+function showAtStorage(
+  ctx: Context,
+  actor: Actor,
+  kind: LoadWork,
+  storageId: string,
+) {
+  const place = placeAtStorage(ctx, actor, storageId);
+  if (place) beginCrewWork(ctx, actor, kind, place.at, place.heightM);
+}
+
 /** Goods into a storage: onto the same goods first, then into a free place. What finds no room
  * stays in the arms. */
 function store(ctx: Context, actor: Actor, row: Row, containerId: string) {
@@ -577,6 +593,7 @@ function store(ctx: Context, actor: Actor, row: Row, containerId: string) {
     containerId,
     same ? { x: same.i.x, y: same.i.y, rotated: same.i.rotated } : spot(),
   );
+  showAtStorage(ctx, actor, "stow", root);
   const [left] = ctx.db.inventoryItem.by_container.filter(row.subjectId);
   if (left) {
     const massKg = massIn(ctx, row.subjectId);

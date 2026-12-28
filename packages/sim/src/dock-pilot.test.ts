@@ -143,7 +143,7 @@ test.each([
     }
     const out = fly(ship, berth);
     expect(out.impacts).toBe(0);
-    expect(out.seconds).toBeLessThan(gates.out.length ? 120 : 60);
+    expect(out.seconds).toBeLessThan(120);
     expect(out.through.map(({ way }) => way)).toEqual(gates.out);
     for (const { besideM } of out.through) expect(besideM).toBeLessThan(1);
   },

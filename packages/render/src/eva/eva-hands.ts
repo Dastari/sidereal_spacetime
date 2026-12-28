@@ -57,6 +57,8 @@ export function poseOutside<
     to = still || pulls ? (work?.at ?? hold?.to) : undefined,
     upright = !!eva.hull || !!work || pulls || (still && hold?.kind === "beam");
   if (!upright) return eva;
+  /** What is done to a thing begins with a pull on it, from as far as one reaches it. */
+  const near = !!eva.hull || !!work;
   let { localHeading } = eva,
     hangs: number | undefined;
   if (to && Math.abs(eva.turn) < 0.05) {
@@ -67,14 +69,14 @@ export function poseOutside<
       x = there.x - at.x,
       z = there.z - at.z;
     const far = Math.hypot(x, z),
-      aside = eva.hull && still ? (ASIDE[work?.kind ?? ""] ?? 0) : 0;
+      aside = near && still ? (ASIDE[work?.kind ?? ""] ?? 0) : 0;
     if (far > 0.1) localHeading = Math.atan2(-x, -z) + aside;
     // Armour stands out below the plates that the hands hold: the legs stay clear of it.
-    if (eva.hull && still)
+    if (near && still)
       hangs = Math.max(
         -GOES_M,
         Math.min(
-          GOES_M,
+          work ? PULLS_M : GOES_M,
           far * Math.cos(aside) - (HANGS_M[work?.kind ?? ""] ?? HANGS_M.hold),
         ),
       );
@@ -107,7 +109,9 @@ const HANGS_M: Partial<Record<string, number>> & { hold: number } = {
     mend: 0.44,
     cut: 0.44,
   },
-  GOES_M = 0.36;
+  GOES_M = 0.36,
+  /** From here a body pulls itself to a button or a seam, as far as those can be used. */
+  PULLS_M = 1.4;
 /** What the right hand does lies before that shoulder, and never behind the own helmet: the body
  * turns so far to the left of it, radians. */
 const ASIDE: Partial<Record<string, number>> = {

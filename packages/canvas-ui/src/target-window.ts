@@ -159,23 +159,3 @@ export function drawTargetNote(
   if (!view?.docking) words(view?.error, palette.red);
   return y - r.y;
 }
-
-/** Near a place that is not selected: one line, and a click selects it. */
-export function drawTargetHint(
-  ui: CanvasUI,
-  at: { x: number; y: number; w: number },
-  hint: TargetHint,
-  select: () => void,
-): Rect {
-  const h = ui.pointerType === "touch" ? 44 : 34,
-    text = `${nameText(hint.name)} · ${hint.text}`,
-    w = Math.min(at.w, textWidth(ui, text, 15) + 52),
-    r = { x: at.x, y: at.y, w, h };
-  // The guns do not aim through it.
-  ui.panels.push(r);
-  drawButton(ui, "target-hint", text, r, select, {
-    fontSize: 15,
-    icon: "scan",
-  });
-  return r;
-}

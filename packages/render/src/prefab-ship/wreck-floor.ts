@@ -23,7 +23,7 @@ import {
   tornPlate,
   type Paint,
 } from "./torn-metal";
-import type { Tear } from "./wreck-hull";
+import { wholeHoles, type Tear } from "./wreck-tears";
 
 const CABLES: readonly Paint[] = [
   [0.85, 0.36, 0.03, 1],
@@ -109,9 +109,11 @@ export function* wreckFloor(
       soot.tri(dark[i]!, end[j]!, dark[j]!);
     }
   }
-  for (const [n, { at, reach, outline }] of tears.entries()) {
+  for (const [n, { at, reach, outline, crack }] of wholeHoles(
+    tears,
+  ).entries()) {
     // The crack goes through the deck as well.
-    if (outline.length === 4) {
+    if (crack) {
       const [a, b, c, d] = outline as [P2, P2, P2, P2],
         points: Vector3[] = [];
       for (let i = 0; i <= 6; i++) {
@@ -160,7 +162,7 @@ export function* wreckFloor(
             0.1 * (h - 0.5),
           ),
           plate = tornPlate(v(x, 0.06 + size * 0.4, z), turn, size, n * 13 + i);
-        if (plate.edge.some((k) => !free(k.x, k.z, 0.02))) continue;
+        if (plate.edge.some((k) => !free(k.x, k.z, 0.04))) continue;
         blot(x, z, size * 1.9, n * 5 + i);
         plate.add(
           metal,
@@ -173,7 +175,12 @@ export function* wreckFloor(
         const long = 0.8 + 1.3 * h,
           ex = x + Math.sin(a * 3) * long,
           ez = z + Math.cos(a * 3) * long;
-        if (!free(ex, ez, 0.14) || !free((x + ex) / 2, (z + ez) / 2, 0.1))
+        if (
+          !free(ex, ez, 0.14) ||
+          [0.2, 0.4, 0.6, 0.8].some(
+            (k) => !free(x + (ex - x) * k, z + (ez - z) * k, 0.1),
+          )
+        )
           continue;
         addBar(
           metal,
@@ -211,7 +218,7 @@ export function* wreckFloor(
             px = x + Math.sin(t) * far,
             pz = z + Math.cos(t) * far,
             size = 0.05 + 0.1 * k;
-          if (!free(px, pz, 0.17)) continue;
+          if (!free(px, pz, 0.19)) continue;
           metal.tri(
             metal.point(px - size, 0.06, pz, STEEL),
             metal.point(px + size, 0.07, pz - size * 0.6, STEEL_DIM),

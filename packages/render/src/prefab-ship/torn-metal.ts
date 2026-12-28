@@ -50,7 +50,7 @@ export class Shape {
   }
 }
 
-const LIGHT = new Vector3(0.35, 0.85, 0.4).normalize();
+export const LIGHT = new Vector3(0.35, 0.85, 0.4).normalize();
 export type BarOf = [
   a: Vector3,
   b: Vector3,
