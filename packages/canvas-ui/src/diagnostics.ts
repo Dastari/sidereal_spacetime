@@ -481,6 +481,21 @@ export function createDiagnosticsUI(
         { icon: "refresh" },
       );
       at.y += 46;
+      const gait = url.searchParams.get("gaitTracks") === "1";
+      drawButton(
+        ui,
+        "diagnostics-gait-tracks",
+        gait
+          ? "Reload with all animation tracks"
+          : "Reload skipping duplicate gait tracks",
+        { x: at.x, y: at.y, w: at.w, h: 36 },
+        () => {
+          url.searchParams.set("gaitTracks", gait ? "0" : "1");
+          location.assign(url);
+        },
+        { icon: "refresh" },
+      );
+      at.y += 46;
       const ahead = prepareRooms(url.searchParams);
       const limited = !!ui.phone || quality.preset === "low";
       drawButton(

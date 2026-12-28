@@ -6,6 +6,7 @@ export const switches = [
   "graph",
   "chunks",
   "roomAhead",
+  "gaitTracks",
   "structureWorker",
   "next",
 ] as const;
