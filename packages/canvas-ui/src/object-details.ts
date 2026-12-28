@@ -251,6 +251,8 @@ const metres = ({
 }: NonNullable<ObjectDetailsState["schematic"]>) =>
   `${widthM.toFixed(2)} × ${depthM.toFixed(2)} × ${heightM.toFixed(2)} m`;
 /** Head of the window and the space under the last row. */
+/** The card in flight: a part of its own. */
+const CARD = "target-card";
 const TOP = 52,
   PAD = 14,
   /** With the page of a screen: letters of 16 are then drawn at about their size. */
@@ -787,6 +789,7 @@ export function createObjectDetailsUI(
       if (next === numbers.shown) return;
       // With the first number or without the last one the rest of the window moves.
       if (!next || !numbers.shown) invalidate();
+      else if (card) ui.repaint(CARD);
       else ui.invalidatePart(numbers.at);
     },
     /** The wheel over this window never reaches the world behind it. */
@@ -835,13 +838,18 @@ export function createObjectDetailsUI(
         fit = fitTargetCard(ui, model, y, floor);
       if (!fit) return;
       const { r } = fit;
-      const readings = orders.readings();
       card = r;
-      numbers = {
-        at: drawTargetCard(ui, r, fit.model, readings, { more: unfold, close }),
-        shown: readingsRevision(readings),
-        read: performance.now(),
-      };
+      ui.piece(CARD, () => {
+        const readings = orders.readings();
+        numbers = {
+          at: drawTargetCard(ui, r, fit.model, readings, {
+            more: unfold,
+            close,
+          }),
+          shown: readingsRevision(readings),
+          read: performance.now(),
+        };
+      });
       return r;
     },
     /** `offers`: what the tooltip of this object says now. `floor`: the top of the panel

@@ -39,23 +39,14 @@ function sidesOf(mesh: Mesh) {
   ].join();
 }
 
-/**
- * The parts of a ship that stand still, merged for the shadow map alone. People move a little in every
- * picture, so the map is drawn again in every picture, and each part of the ship was a draw of its own in it.
- * The merged meshes have the same corners, normals and sides: the shadow is the same. The camera, the glow and
- * the pointer never meet them. The light still fits itself to the parts. A part that changes or disappears
- * brings all of them back at once, and they are merged again later.
- */
-export function mergeStillCasters(
-  shadow: ShadowGenerator,
-  /** All of them stand still in `frame`. */
-  sources: readonly Mesh[],
-  frame: TransformNode,
-  now = () => performance.now(),
-) {
-  const scene = frame.getScene(),
-    map = shadow.getShadowMap();
-  if (!map || map.getCustomRenderList) return { dispose() {} };
+/** Parts that stand still in `frame`. */
+export interface StillBank {
+  frame: TransformNode;
+  sources: readonly Mesh[];
+}
+
+function mergeBank({ frame, sources }: StillBank, now: () => number) {
+  const scene = frame.getScene();
   let making: Generator<void, void> | undefined,
     parts: Part[] = [],
     merged: Mesh[] = [],
@@ -190,38 +181,65 @@ export function mergeStillCasters(
       for (const mesh of made) mesh.dispose(false, false);
     }
   }
+  return {
+    drop,
+    step() {
+      if (merged.length || !frame.isEnabled() || calm++ < CALM) return;
+      making ??= build();
+      const until = now() + SLICE_MS;
+      do {
+        if (!making.next().done) continue;
+        making = undefined;
+        if (!parts.length || !same()) drop();
+        break;
+      } while (now() < until);
+    },
+    /** The same list with the merged meshes in place of the parts. */
+    swap(all: readonly AbstractMesh[]) {
+      // Hidden as a whole it draws nothing, and is still merged when it comes back.
+      if (!merged.length || !frame.isEnabled()) return all;
+      if (!same()) {
+        drop();
+        return all;
+      }
+      for (const mesh of merged)
+        mesh.freezeWorldMatrix(frame.computeWorldMatrix());
+      return [...all.filter((mesh) => !replaced.has(mesh)), ...merged];
+    },
+  };
+}
+
+/**
+ * The parts of a ship that stand still, merged for the shadow map alone. People move a little in every
+ * picture, so the map is drawn again in every picture, and each part of the ship was a draw of its own in it.
+ * The merged meshes have the same corners, normals and sides: the shadow is the same. The camera, the glow and
+ * the pointer never meet them. The light still fits itself to the parts. A part that changes or disappears
+ * brings all of them back at once, and they are merged again later.
+ */
+export function mergeStillCasters(
+  shadow: ShadowGenerator,
+  still: readonly StillBank[],
+  now = () => performance.now(),
+) {
+  const scene = shadow.getLight().getScene(),
+    map = shadow.getShadowMap();
+  if (!map || map.getCustomRenderList) return { dispose() {} };
+  const banks = still.map((bank) => mergeBank(bank, now));
   const step = scene.onBeforeRenderObservable.add(() => {
-    if (merged.length || !scene.shadowsEnabled) return;
-    if (!frame.isEnabled() || calm++ < CALM) return;
-    making ??= build();
-    const until = now() + SLICE_MS;
-    do {
-      if (!making.next().done) continue;
-      making = undefined;
-      if (!parts.length || !same()) drop();
-      break;
-    } while (now() < until);
+    if (scene.shadowsEnabled) for (const bank of banks) bank.step();
   });
   const list = (
     _: number,
     all: readonly (AbstractMesh | undefined)[] | null,
     count: number,
   ) => {
-    if (!merged.length || !all) return null;
-    if (!same()) {
-      drop();
-      return null;
-    }
-    const out: AbstractMesh[] = [];
-    for (let i = 0; i < count; i++) {
-      const mesh = all[i];
-      if (mesh && !replaced.has(mesh)) out.push(mesh);
-    }
-    for (const mesh of merged) {
-      mesh.freezeWorldMatrix(frame.computeWorldMatrix());
-      out.push(mesh);
-    }
-    return out;
+    if (!all) return null;
+    const own = all.slice(0, count).filter((mesh) => mesh !== undefined);
+    const out = banks.reduce<readonly AbstractMesh[]>(
+      (meshes, bank) => bank.swap(meshes),
+      own,
+    );
+    return out === own ? null : out;
   };
   map.getCustomRenderList = list as unknown as NonNullable<
     typeof map.getCustomRenderList
@@ -231,7 +249,7 @@ export function mergeStillCasters(
       scene.onBeforeRenderObservable.remove(step);
       if (map.getCustomRenderList === (list as unknown))
         map.getCustomRenderList = null;
-      drop();
+      for (const bank of banks) bank.drop();
     },
   };
 }

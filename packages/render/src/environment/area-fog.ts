@@ -1,3 +1,7 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
+import { FOG_FAR_WGSL } from "./area-far";
+import { PING_FOG_WGSL } from "../sensor-ping/fog";
 import { qualityOf } from "../quality-presets";
 /**
  * Fog of an area. It is cut into slices that stand across the line of sight, drawn from far to near with the
@@ -407,8 +411,13 @@ export function createAreaFog(
     const material = new ShaderMaterial(
       name,
       scene,
-      { vertexSource, fragmentSource },
+      useNativeShaders(scene)
+        ? { vertexSource: vertexSourceWGSL, fragmentSource: fragmentSourceWGSL }
+        : { vertexSource, fragmentSource },
       {
+        shaderLanguage: useNativeShaders(scene)
+          ? ShaderLanguage.WGSL
+          : ShaderLanguage.GLSL,
         attributes: ["position"],
         uniforms: [
           ...["worldViewProjection", "ahead", "right", "up", "span", "eye"],
@@ -625,3 +634,241 @@ export function createAreaFog(
     },
   };
 }
+
+const vertexSourceWGSL = /* wgsl */ `
+attribute position: vec3f;
+uniform worldViewProjection: mat4x4f;
+uniform ahead: vec3f;
+uniform right: vec3f;
+uniform up: vec3f;
+uniform span: vec4f;
+varying fromEye: vec3f;
+varying thick: f32;
+varying part: f32;
+varying ahead_: f32;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  let u = (vertexInputs.position.z + .5) / uniforms.span.z;
+  let k = uniforms.span.y / uniforms.span.x;
+  let depth = uniforms.span.x * pow(k, u);
+  let ray = uniforms.ahead + uniforms.right * vertexInputs.position.x + uniforms.up * vertexInputs.position.y;
+  vertexOutputs.thick = depth * log(k) / uniforms.span.z * length(ray);
+  vertexOutputs.part = log(k) / uniforms.span.z;
+  vertexOutputs.ahead_ = depth;
+  vertexOutputs.fromEye = ray * depth;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexOutputs.fromEye, 1.);
+}
+`;
+
+const fragmentSourceWGSL = /* wgsl */ `
+varying fromEye: vec3f;
+varying thick: f32;
+varying part: f32;
+#ifdef DOTS
+varying ahead_: f32;
+uniform depthOf: vec4f;
+fn four(atIn: vec2f) -> f32 {
+  var at = atIn;
+  at = ((floor(at)) - (2.) * floor((floor(at)) / (2.)));
+  return ((2. * at.x + 3. * at.y) - (4.) * floor((2. * at.x + 3. * at.y) / (4.)));
+}
+#endif
+var areaNoiseSampler: sampler;
+var areaNoise: texture_2d<f32>;
+var fogBodySampler: sampler;
+var fogBody: texture_2d<f32>;
+uniform fogFlow: vec4f;
+uniform eye: vec3f;
+uniform fogPlace: vec4f;
+uniform fogShape: vec4f;
+uniform fogSize: vec4f;
+uniform fogColor: vec3f;
+uniform fogGlow: vec3f;
+uniform fogStrike: vec4f;
+uniform fogStrikeHue: vec3f;
+uniform fogStrikeWide: f32;
+uniform fogTrailFrom: array<vec4f, ${FOG_TRAILS}>;
+uniform fogTrailTo: array<vec4f, ${FOG_TRAILS}>;
+uniform fogThreads: vec4f;
+uniform fogPoint: f32;
+uniform fogEdge: vec2f;
+uniform fogLights: f32;
+uniform fogLightAt: array<vec4f, ${FOG_LIGHTS}>;
+uniform fogLightHue: array<vec4f, ${FOG_LIGHTS}>;
+${FOG_FAR_WGSL}
+fn ceiling(c: vec3f) -> vec3f {
+  let m = max(c.r, max(c.g, c.b));
+  return c / (1. + max(0., m - 0.30) * 2.20);
+}
+fn skyPlane(d: vec3f) -> vec2f {
+  return d.xz * 2.34 * exp(1.2 * d.y);
+}
+${PING_FOG_WGSL}
+fn threadBent(q: vec2f) -> vec2f {
+  let inIt = (q + uniforms.fogFlow.xy) / uniforms.fogFlow.z;
+  return select(vec2f(0.), textureSampleLevel(fogBody, fogBodySampler, inIt + .5, 0.).xy * uniforms.fogFlow.w, max(abs(inIt.x), abs(inIt.y)) < .5);
+}
+fn threadLines(q: vec2f, stirred: bool, crisp: f32, lod: f32) -> vec2f {
+  let to = uniforms.fogPlace.xy + (q - (select(vec2f(0.), threadBent(q), stirred))) * uniforms.fogSize.x;
+  let wide = textureSampleLevel(areaNoise, areaNoiseSampler, to * 1.1 + uniforms.fogPlace.zw, 0.).rb;
+  let jag = textureSampleLevel(areaNoise, areaNoiseSampler, to * 11. - uniforms.fogPlace.wz * 5., crisp).rg;
+  return textureSampleLevel(areaNoise, areaNoiseSampler, to * 2.2 + (wide - .5) * .30 + (jag - .5) * .014 + vec2f(uniforms.fogPlace.w, -uniforms.fogPlace.z) * 3.1 + .43, lod).rg - .5;
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let p = uniforms.eye + fragmentInputs.fromEye;
+  let len = length(p.xz);
+  let ray = normalize(fragmentInputs.fromEye);
+  let sheet = ((select(38., -24., ray.y < 0.)) - uniforms.eye.y) / (select(fragmentInputs.fromEye.y, .001, abs(fragmentInputs.fromEye.y) < .001));
+  let threads = uniforms.fogThreads.w > .001 && sheet > 0. && abs(log(max(.0001, sheet))) <= .53 * fragmentInputs.part;
+  var stays: f32 = 1.;
+  var gone: f32 = 0.;
+  if (uniforms.fogFar.x > 0.) {
+    gone = farOut(ray, uniforms.eye);
+    stays = 1. - farOn(ray) * slicesGo(gone, p.y, 1.);
+    if (stays < .004 && !threads && uniforms.fogTrailTo[0].w < .001) { discard; }
+  }
+  let most = smoothstep(uniforms.fogShape.y * .55, uniforms.fogShape.z, len + uniforms.fogShape.z * .21 + 7.);
+  let high = mix(-9., ${ABOVE_M.toFixed(1)}, most * most * (3. - 2. * most)) + 15.;
+  if (p.y > high || p.y < ${(-BELOW_M).toFixed(1)}) { discard; }
+  let s = uniforms.fogSize.x;
+  let level = 1. - smoothstep(.5, .78, -ray.y);
+  var lies: vec2f = p.xz + p.y * mix(vec2f(.41, -.29), vec2f(.52, .74), level);
+  if (uniforms.fogFar.w > 0.) { lies = mix(lies, uniforms.eye.xz - ray.xz * (uniforms.eye.y + 6.) / min(-.05, ray.y), uniforms.fogFar.w * farOn(ray) / uniforms.fogFar.x); }
+  var at: vec2f = uniforms.fogPlace.xy + lies * s;
+  var stream: vec4f = vec4f(0.);
+  let height = abs(p.y + 6.);
+  let tall = mix(42., 20., level);
+  if (uniforms.fogFlow.w > 0. && height < tall * 1.33) {
+    let uv = (p.xz + uniforms.fogFlow.xy) / uniforms.fogFlow.z;
+    let h = height / tall;
+    if (max(abs(uv.x), abs(uv.y)) < .5) { stream = textureSampleLevel(fogBody, fogBodySampler, uv + .5, 0.) * uniforms.fogFlow.w * exp(-h * h) * (1. - smoothstep(tall * .81, tall * 1.33, height)) * smoothstep(6., 34., length(fragmentInputs.fromEye)); }
+  }
+  at -= stream.xy * (1. - .92 * level) * s;
+  let ping = select(vec3f(0.), pingFog(p.xz), uniforms.pingHue.w > .5);
+  at -= ping.yz * s;
+  let soft = max(.001, level * fragmentInputs.thick * s * 12.8);
+  let big = textureSampleLevel(areaNoise, areaNoiseSampler, at + uniforms.fogPlace.zw, max(0., log2(soft)));
+  let bend = (big.rg - .5) * .17;
+  let small = textureSampleLevel(areaNoise, areaNoiseSampler, at * 4. + bend - uniforms.fogPlace.zw * 2.6, max(uniforms.fogFar.w * 3.3, log2(soft * 10.)));
+  let cloud = big.r * .66 + small.g * .34;
+  let bank = smoothstep(.30, .70, cloud);
+  if (uniforms.fogFar.x > 0.) { stays = 1. - farOn(ray) * slicesGo(gone, p.y, clamp(.5 + (big.g - .5) * .7 + (small.r - .5) * .9, 0., 1.)); }
+  let r = len + (big.g - .5) * uniforms.fogShape.z * .42 + (small.r - .5) * 14.;
+  let away = smoothstep(uniforms.fogShape.y * .55, uniforms.fogShape.z, r);
+  let top = mix(-9., ${ABOVE_M.toFixed(1)}, away * away * (3. - 2. * away)) + (small.r - .5) * 16.;
+  let body = smoothstep(top + 7., top - 9. - .09 * max(0., len - 150.), p.y) * smoothstep(${(-BELOW_M).toFixed(1)}, ${(-BELOW_M * 0.55).toFixed(1)}, p.y);
+  let lane = mix(1., .14 + 1.5 * bank, uniforms.fogShape.w);
+  var sigma: f32 = max(0., 1. + stream.z) * uniforms.fogShape.x * lane * body * (.0035 + .040 * away * away * (60. / (60. + uniforms.fogShape.z * .25)));
+  sigma *= clamp(1. + dot(uniforms.fogEdge, p.xz + (big.rg - .5) * 140.), 0., 1.6);
+  let a = (1. - exp(-sigma * fragmentInputs.thick)) * uniforms.fogSize.y * stays;
+  if (a < .0015 && !threads && uniforms.fogTrailTo[0].w < .001) { discard; }
+  let deep = clamp(-p.y / ${BELOW_M.toFixed(1)}, 0., 1.);
+  let open = 1. - bank;
+  let edge = open * (.35 + .65 * small.b);
+  let alike = select(0., farOn(ray) * smoothstep(.3, .8, gone / uniforms.fogFar.y), uniforms.fogFar.x > 0.);
+  var folds: f32 = .35 * alike;
+  if (away > .01 && alike < .97) {
+    let far = skyPlane(ray) + ray.y * vec2f(.68, -.50);
+    let sky = textureSampleLevel(areaNoise, areaNoiseSampler, far * (.62 + .2 * level) + uniforms.fogPlace.xy * .35 + (big.ba - .5) * .10 - uniforms.fogPlace.zw * .5, 0.);
+    folds = mix(smoothstep(.44, .84, sky.r * .7 + small.g * .3), folds, smoothstep(.4, .96, alike));
+  }
+  var c: vec3f = uniforms.fogColor * (.12 + 1.5 * cloud * cloud) + uniforms.fogGlow * (edge * edge * (.08 + .58 * deep) + .03 * small.r) * (1. - .5 * away);
+  c += uniforms.fogGlow * away * (.015 + .58 * folds * folds + .26 * folds * small.b);
+  if (alike > 0.) {
+    let far = (uniforms.fogColor * (.17 + .35 * bank) + uniforms.fogGlow * (.17 + .28 * bank)) * .84 * farRise(gone / uniforms.fogFar.y, uniforms.fogShape.w, uniforms.fogShape.x);
+    c = mix(c, far, alike);
+  }
+  let billow = .015 + 2.7 * cloud * cloud * cloud * (.4 + 1.2 * small.g);
+  c += uniforms.fogStrikeHue * uniforms.fogSize.w * (.035 * billow + .05 * deep * edge + .20 * away * folds * folds);
+  if (uniforms.fogStrike.w > .001) {
+    let d = p - uniforms.fogStrike.xyz;
+    var gap: f32 = dot(d, d);
+    gap /= uniforms.fogStrikeWide;
+    c += uniforms.fogStrikeHue * uniforms.fogStrike.w * (.95 * exp(-gap / 2600.) + .11 * exp(-gap / 9000.)) * billow;
+  }
+  var left: vec3f = vec3f(0.);
+  if (uniforms.fogTrailTo[0].w > .001) {
+    let torn = (vec3f(small.r, big.g, small.b) - .5) * vec3f(34., 18., 34.);
+    var glow: f32 = 0.;
+    let soft = fragmentInputs.thick * fragmentInputs.thick * .55;
+    for (var i: i32 = 0; i < ${FOG_TRAILS}; i++) {
+      let a = p + torn - uniforms.fogTrailFrom[i].xyz;
+      let b = uniforms.fogTrailTo[i].xyz - uniforms.fogTrailFrom[i].xyz;
+      let on = clamp(dot(a, b) / max(1., dot(b, b)), 0., 1.);
+      let d = a - b * on;
+      let gap = dot(d, d);
+      glow = max(glow, mix(uniforms.fogTrailFrom[i].w, uniforms.fogTrailTo[i].w, on) * (.78 * exp(-gap / (190. + soft)) * 190. / (190. + soft) * (1. + fragmentInputs.thick / 14.) + .22 * exp(-gap / (1900. + soft))));
+    }
+    left = uniforms.fogStrikeHue * glow * (.18 + .9 * billow) * min(1., fragmentInputs.thick / 22.) * uniforms.fogSize.y * (2.4 - 1.4 * stays);
+  }
+  for (var i: i32 = 0; i < ${FOG_LIGHTS}; i++) {
+    if (f32(i) >= uniforms.fogLights) { break; }
+    let d = p - uniforms.fogLightAt[i].xyz;
+    let reach = uniforms.fogLightAt[i].w;
+    let q = 1. - min(1., dot(d, d) / (reach * reach));
+    c += uniforms.fogLightHue[i].rgb * q * q * q * (.35 + .9 * cloud);
+  }
+  if (ping.x > .001) { c += uniforms.pingHue.rgb * ping.x * (.05 + .95 * billow + .30 * small.b * cloud); }
+  c = ceiling(c) * a + ceiling(left);
+  if (threads) {
+    let q = (uniforms.eye + fragmentInputs.fromEye * sheet).xz;
+    let far = length(q);
+    let share = .5 + log(sheet) / fragmentInputs.part;
+    var seen: f32 = uniforms.fogThreads.w * uniforms.fogSize.y * (1. - smoothstep(120., 420., far)) * 1.2 * clamp((.53 - abs(share - .5)) / .06, 0., 1.);
+    if (seen > .002) {
+      seen *= pow(max(.001, 1. - a), clamp(share, 0., 1.));
+      let point = uniforms.fogPoint * sheet * length(fragmentInputs.fromEye);
+      let slant = point / max(.03, abs(ray.y));
+      let coarse = mix(point, slant, .7);
+      let stirred = ray.y < 0. && uniforms.fogFlow.w > 0.;
+      let bent = select(vec2f(0.), threadBent(q), stirred);
+      let to = uniforms.fogPlace.xy + (q - bent) * s;
+      let crisp = max(0., log2(max(.001, coarse * s * 1408.)));
+      let wide = textureSampleLevel(areaNoise, areaNoiseSampler, to * 1.1 + uniforms.fogPlace.zw, 0.);
+      let jag = textureSampleLevel(areaNoise, areaNoiseSampler, to * 11. - uniforms.fogPlace.wz * 5., crisp);
+      var some: vec2f = smoothstep(vec2f(.46, .56), vec2f(.70, .76), vec2f(wide.g * .7 + jag.b * .3, wide.b * .6 + wide.a * .4));
+      if (some.x + some.y > .002) {
+        let on = to * 2.2 + (wide.rb - .5) * .30 + (jag.rg - .5) * .014 + vec2f(uniforms.fogPlace.w, -uniforms.fogPlace.z) * 3.1 + .43;
+        let lod = max(0., log2(max(.001, coarse * s * 281.6)));
+        let e = exp2(lod) / 128.;
+        let here = textureSampleLevel(areaNoise, areaNoiseSampler, on, lod).rg - .5;
+        some *= max(vec2f(0.), .45 + .55 * sin(uniforms.fogSize.z * vec2f(.9, 1.3) + wide.gr * 23. + here.yx * 7. + 3.5));
+        let east = textureSampleLevel(areaNoise, areaNoiseSampler, on + vec2f(e, 0.), lod).rg - .5 - here;
+        let south = textureSampleLevel(areaNoise, areaNoiseSampler, on + vec2f(0., e), lod).rg - .5 - here;
+        let rest = max(vec2f(.012), sqrt(east * east + south * south)) * 2.2 * s / e;
+        let m = abs(here) / rest;
+        let wideNow = max(1., coarse);
+        let close = 1. - smoothstep(vec2f(6. * wideNow), vec2f(10. * wideNow), m);
+        var aside: vec2f = vec2f(0.);
+        var ahead: vec2f = vec2f(0.);
+        if (dot(some, close) > .002) {
+          let onward = select(vec2f(1., 0.), normalize(ray.xz), length(ray.xz) > .001);
+          let beside = vec2f(-onward.y, onward.x);
+          let reach = max(vec2f(point, slant), vec2f(1. / (563.2 * s)));
+          let u = beside * reach.x;
+          let v = onward * reach.y;
+          aside = (abs(threadLines(q + u, stirred, crisp, lod) - here) + abs(threadLines(q - u, stirred, crisp, lod) - here)) * .5 / reach.x;
+          ahead = (abs(threadLines(q + v, stirred, crisp, lod) - here) + abs(threadLines(q - v, stirred, crisp, lod) - here)) * .5 / reach.y;
+        }
+        let across = sqrt(aside * aside * point * point + ahead * ahead * slant * slant) / rest * close;
+        some *= mix(vec2f(1.), smoothstep(vec2f(8.), vec2f(3.), sqrt(aside * aside + ahead * ahead) / rest), close);
+        let fine = .16 + far * .0022;
+        let w = max(vec2f(fine), 1.2 * across);
+        let near = max(vec2f(1.1), across);
+        let wider = max(vec2f(5.), across);
+        let core = smoothstep(w * 2., w * .4, m) * pow(fine / w, vec2f(.85));
+        let glow = exp(-m / near) * .374 / near + exp(-m / wider) * .65 / wider;
+        c += (mix(uniforms.fogThreads.rgb, vec3f(1.), .78 * smoothstep(.1, .5, uniforms.fogThreads.w)) * dot(core, some) * 1.15 + uniforms.fogThreads.rgb * dot(glow, some)) * seen;
+      }
+    }
+  }
+  let grain = fract(52.9829189 * fract(dot(fragmentInputs.position.xy, vec2f(.06711056, .00583715)))) - .5;
+  fragmentOutputs.color = vec4f(c + grain / 255. / 4., a);
+#ifdef DOTS
+  let turn = (four(fragmentInputs.position.xy) * 4. + four(fragmentInputs.position.xy * .5) + .5) / 16. - .5;
+  let reaches = fragmentInputs.ahead_ * exp(fragmentInputs.part * turn * ${DOTS});
+  fragmentOutputs.fragDepth = clamp((uniforms.depthOf.x + uniforms.depthOf.y / reaches) * uniforms.depthOf.z + uniforms.depthOf.w, 0., 1.);
+#endif
+}
+`;

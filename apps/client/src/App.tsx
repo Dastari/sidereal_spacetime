@@ -9823,7 +9823,9 @@ export default function App({
                 location: evaBody
                   ? evaBody.systemId === HOME_SYSTEM
                     ? "Bosona"
-                    : (STAR_SYSTEMS.find((system) => system.id === evaBody.systemId)?.name ?? "Deep space")
+                    : (STAR_SYSTEMS.find(
+                        (system) => system.id === evaBody.systemId,
+                      )?.name ?? "Deep space")
                   : stationVisit
                     ? stationHere?.name
                     : awaitingShip

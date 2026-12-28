@@ -15,7 +15,14 @@
     "lifter",
     "pallet",
     "rack.pallet.3",
-    "trolley"
+    "trolley",
+    "mark.line.4",
+    "mark.arrow.2",
+    "mark.bay.3",
+    "mark.cross.4",
+    "bay.ore.iron",
+    "bay.ore.crystal",
+    "bay.ore.ice"
   ],
   "combat": [
     "cover.glass.1",
@@ -42,7 +49,9 @@
     "dummy.spar",
     "mat.spar.3",
     "mat.corner.2",
-    "case.cups.2"
+    "case.cups.2",
+    "mark.ring.6",
+    "mark.zone.6"
   ],
   "control": [
     "console.desk.2",
@@ -50,7 +59,8 @@
     "picture.screen.wall.2",
     "picture.screen.wall.4",
     "screen.wall.2",
-    "screen.wall.4"
+    "screen.wall.4",
+    "table.lanes.4"
   ],
   "counters": [
     "bar.case.1",
@@ -116,7 +126,7 @@
     "vend.drink",
     "vend.snack"
   ],
-  "drones": ["console.drone"],
+  "drones": ["console.drone", "rack.drones.3", "mark.drone.3"],
   "gantry": [
     "gantry.bracket.1",
     "gantry.bracket.2",
@@ -238,7 +248,8 @@
     "table.council",
     "top.mug",
     "top.tablet",
-    "banner.hang.1"
+    "banner.hang.1",
+    "seal.floor.5"
   ],
   "power": [
     "board.main",
