@@ -19,7 +19,7 @@ const SIZE = {
   ...{ ship: 25, "large-ship": 90, station: 220, gate: 90, ring: 260 },
   ...{ "wild-gate": 260, wreck: 6, piece: 4, crate: 2, ore: 2, "air-cache": 2 },
   ...{ rock: 12, planet: 64, ringed: 100, moon: 24, person: 2, drone: 3 },
-  missile: 3,
+  ...{ missile: 3, "burning-ship": 30, docks: 220, tether: 16, wake: 40 },
 };
 mkdirSync(out, { recursive: true });
 process.env.NO_HMR = "1";
