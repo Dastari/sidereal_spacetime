@@ -469,14 +469,20 @@ describe("creating a character", () => {
     f.type("Ana");
     f.press("create-character");
     f.press("story-miner");
-    if (!f.control("change-perks")) f.press("background-next");
-    f.settle();
+    const compact = !f.control("change-perks");
+    if (compact) {
+      expect(f.ui.layout.spots).toHaveLength(0);
+      f.press("background-next");
+    }
+    expect(f.ui.layout.spots.length).toBeGreaterThan(0);
     const top = f.ui.layout.characterRect(f.ui.layout.centre).y;
     const heading = f.text.find(
       (t) => t.value === "2 / 3" || t.value === "NEW CHARACTER",
     );
     expect(heading).toBeDefined();
     expect(top).toBeGreaterThan(heading!.y + 24);
+    f.press("background-next");
+    if (compact) expect(f.ui.layout.spots).toHaveLength(0);
     f.ui.dispose();
   });
   it("opens for an account without characters and submits the typed name", async () => {

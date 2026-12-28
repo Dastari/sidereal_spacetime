@@ -1228,7 +1228,11 @@ export function createCanvasEntryUI(
       spread: 1,
       platforms: state.kind === "loading" && !cast.length ? 0 : count,
     });
-    layout.aim({ w: ui.width, h: ui.height }, plate);
+    layout.aim(
+      { w: ui.width, h: ui.height },
+      plate,
+      solo && choosing ? (draft?.showStage() ? "snap" : "hide") : "glide",
+    );
   }
 
   ui.draw = () => {

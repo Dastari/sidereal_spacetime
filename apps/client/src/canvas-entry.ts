@@ -113,6 +113,8 @@ export function startCanvasClient(parent: HTMLElement) {
     stageLoading = stageFailed = stalled = false;
   };
   const failStage = () => {
+    // A failed preview must never leave the game waiting on a cancelled timer.
+    if (transit?.timer !== undefined) presentation?.departed?.();
     disposeStage();
     stageFailed = true;
     ui.invalidate();
