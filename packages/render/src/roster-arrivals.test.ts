@@ -40,6 +40,7 @@ it("contains the same landing inside the walking capsule or above the upper or l
           () => {
             const col = scene.meshes[0],
               bottom = 8 + (height ?? 0);
+            expect(arrivals.ownDeckY).toBe(8);
             expect(col.rotation.y).toBeCloseTo(root.rotation.y);
             expect(col.position.y - col.scaling.y * 3).toBeCloseTo(bottom);
             expect(col.position.y + col.scaling.y * 3).toBeCloseTo(
@@ -92,6 +93,7 @@ it("draws once for simultaneous arrivals and stops at sight loss without replay 
         throw Error("lost");
       }),
     ).toThrow("lost");
+    expect(arrivals.ownDeckY).toBeUndefined();
     expect(a.scaling.x).toBe(1);
     expect(b.scaling.x).toBe(1);
     arrivals.sync([], "a", 200);

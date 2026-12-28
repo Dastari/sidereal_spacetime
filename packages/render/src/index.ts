@@ -6281,8 +6281,9 @@ async function buildWorld(
       part?: boolean;
     }) {
       if (state.dead || state.awaitingInterior || focusedBodyId) return {};
-      const floor = state.eva ? 0 : avatar.position.y,
-        { x, y, z } = avatar.position,
+      const { x, z } = avatar.position,
+        y = arrivals.ownDeckY ?? avatar.position.y,
+        floor = state.eva ? 0 : y,
         { box } = object;
       const own = object.part
         ? undefined
