@@ -398,6 +398,7 @@ export function createQuests(host: QuestHost) {
   /** Whoever has work for somebody new without any, as a lead of its own. The nearest one stays it until
    * the player has stood there and walked on. */
   let nextWork: string | undefined,
+    pickedWork = false,
     lookedAt = -Infinity;
   const walkedOn = new Set<string>();
   /** Who paid last. Their next job waits: the way goes on to somebody else, if there is one. */
@@ -408,9 +409,9 @@ export function createQuests(host: QuestHost) {
     // Before the server has sent the quests there is no telling that there are none.
     if (!station || !owner || !host.newcomer?.() || rows().some(goesOn))
       return void (nextWork = undefined);
-    // Hauling ore is nothing for somebody's first day.
+    // A newcomer can ask for directions to a haul, but we never suggest one.
     const people = workRows().flatMap(({ npcId, ready, order }) =>
-        ready || order ? [] : [npcId],
+        ready || (order && !(pickedWork && nextWork === npcId)) ? [] : [npcId],
       ),
       metres = (id: string) => {
         const at = npcPlaces(station).get(id);
@@ -426,6 +427,7 @@ export function createQuests(host: QuestHost) {
     ) {
       const now = performance.now();
       nextWork = undefined;
+      pickedWork = false;
       // Off the ways, as on a gangway, there is nobody to find: not a search in every frame.
       if (now - lookedAt < 500) return undefined;
       lookedAt = now;
@@ -801,11 +803,13 @@ export function createQuests(host: QuestHost) {
             else host.chart?.(target!);
           },
           visit(id) {
-            const room = roomOf(
-              `person:${id.slice("work:".length)}`,
-              host.spot(),
-            );
+            const person = id.slice("work:".length),
+              room = roomOf(`person:${person}`, host.spot());
             if (!room) return;
+            // Keep the star and the tracker with the route chosen in the log.
+            nextWork = person;
+            pickedWork = true;
+            walkedOn.delete(person);
             host.guide(room);
             close();
           },

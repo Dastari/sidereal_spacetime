@@ -214,6 +214,17 @@ it("leads somebody new without a quest to the nearest person with work, and on w
   expect(next()[0]![0]).toBe("work:keystone.freight");
   spot = here;
   expect(next()[0]![0]).toBe("work:keystone.arrivals-baggage");
+  // Show the way can return to a previous contact, including a haul.
+  work[1]!.order = true;
+  quests.open(() => {});
+  log.visit("work:keystone.freight");
+  expect(next()[0]![0]).toBe("work:keystone.freight");
+  expect(quests.target()).toMatchObject({ person: "keystone.freight" });
+  expect(host.guide).toHaveBeenLastCalledWith("exchange");
+  spot = { ...here, deck: freight.deck, x: freight.x, y: freight.y };
+  expect(next()[0]![0]).toBe("work:keystone.freight");
+  spot = here;
+  expect(next()[0]![0]).toBe("work:keystone.arrivals-baggage");
   // Goods for a shop are on the map, and no first errand.
   const people = work;
   work = [
