@@ -6,6 +6,7 @@ import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
@@ -221,5 +222,23 @@ test("a part whose paint has values of its own keeps that paint", () => {
   (plates[1]!.material as PBRMaterial).metallic = 1;
   frames(2, 90);
   expect(drawn()).toEqual(["gun", "pane", "plate0:formation", "plate1"]);
+  engine.dispose();
+});
+
+test("the shutters of a ship that runs dark keep their slats", () => {
+  const { engine, scene, plates, frames, drawn } = ship();
+  for (const n of [3, 4]) {
+    const paint = plates[n]!.material as PBRMaterial;
+    paint.albedoColor = Color3.White();
+    paint.albedoTexture = new Texture(null, scene);
+  }
+  frames(2, 70);
+  expect(drawn()).toEqual([
+    "gun",
+    "pane",
+    "plate0:formation",
+    "plate3",
+    "plate4",
+  ]);
   engine.dispose();
 });

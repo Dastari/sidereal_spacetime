@@ -35,7 +35,7 @@ import type {
 } from "@sidereal/sim/ship-systems";
 import { currentShipPower } from "./ship-power";
 import { prefabBindingOf } from "./combat-damage";
-import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { isShipCrew } from "./ship-crew-access";
 import { isDark } from "./ship-power-level";
 import { visibleShipIds, type SharedViewContext } from "./shared-world-views";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
@@ -434,7 +434,7 @@ function summary(row: StateRow, access: "owner" | "crew") {
 }
 
 /**
- * The actor's own ships (owner) and the ship the actor is aboard as an accepted passenger (crew).
+ * The actor's own ships (owner) and the ship where the actor has both admission and cargo access (crew).
  * Summary only; the per-component report and the damage rows stay owner-only.
  */
 export function ownShipNetworks(ctx: ReadContext) {
@@ -453,9 +453,7 @@ export function ownShipNetworks(ctx: ReadContext) {
   for (const actor of activeCharacterListFor(ctx.db, ctx.sender)) {
     if (++actors > 4) break;
     if (seen.has(actor.shipId)) continue;
-    const visit = ctx.db.constructionPassengerVisit.characterId.find(actor.id);
-    if (!visit || visit.shipId !== actor.shipId) continue;
-    if (!acceptedPassengerAccess(ctx, actor.id).readInterior) continue;
+    if (!isShipCrew(ctx, actor, actor.shipId)) continue;
     const row = ctx.db.shipSystemsState.shipId.find(actor.shipId);
     if (row) {
       seen.add(actor.shipId);

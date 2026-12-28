@@ -691,6 +691,7 @@ function createStation(
     });
     const gates = createLaneGates(kit, lamps, plan);
     return {
+      kit,
       collars,
       pads,
       hatches,
@@ -909,6 +910,7 @@ function createStation(
         )
           changed = true;
       }
+      if (berths?.kit.settle(!state.inside)) changed = true;
       return changed;
     },
     levels: () =>
