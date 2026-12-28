@@ -1,6 +1,6 @@
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3, type Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
@@ -23,14 +23,14 @@ function look(
   { mesh }: ReturnType<typeof createStationSurround>,
   dir: Vector3,
 ) {
-  const { _vectors3, _vectors2, _vectors4Arrays } = mesh!
+  const { _vectors3, _vectors4, _vectors4Arrays } = mesh!
       .material as unknown as {
-      _vectors3: { eye: Vector3; counts?: Vector3 };
-      _vectors2: { counts?: Vector3 };
+      _vectors3: { eye: Vector3 };
+      _vectors4: { counts: Vector4 };
       _vectors4Arrays: Record<string, number[]>;
     },
     { eye } = _vectors3,
-    counts = (_vectors2.counts ?? _vectors3.counts)!,
+    { counts } = _vectors4,
     row = (name: string, i: number) =>
       _vectors4Arrays[name]!.slice(i * 4, i * 4 + 4) as [
         number,
@@ -70,14 +70,14 @@ function look(
   }
   for (let i = 0; i < counts.y; i++) {
     const [ax, az, bx, bz] = row("openingEnds", i),
-      [floor, , top, drawn] = row("openingSize", i),
+      [floor, , top] = row("openingSize", i),
       width = Math.hypot(bx - ax, bz - az),
       [ux, uz] = [(bx - ax) / width, (bz - az) / width],
       out = (x: number, z: number) => (z - az) * ux - (x - ax) * uz,
       along = (x: number, z: number) => (x - ax) * ux + (z - az) * uz,
       at = (t: number) => eye.add(dir.scale(t)),
       outward = dir.z * ux - dir.x * uz;
-    if (drawn && outward > 0) {
+    if (outward > 0) {
       const t = -out(eye.x, eye.z) / outward,
         hit = at(t),
         u = along(hit.x, hit.z),
@@ -94,7 +94,7 @@ function look(
     }
   }
   let under = 0;
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < counts.w; i++) {
     const [x, z, outX, outZ] = row("shipPlace", i),
       [half, long, floor] = row("shipSize", i),
       ground = (floor - eye.y) / dir.y,
@@ -233,10 +233,18 @@ describe("what a player on the station sees of the outside, zoomed out", () => {
   });
   it("draws no sky for glass that is cut low", () => {
     const { surround, from } = stand(2, [100, 134]);
+    const live = () =>
+      (surround.mesh!.material as unknown as { _vectors4: { counts: Vector4 } })
+        ._vectors4.counts.y;
     from(90);
+    expect(surround.openings.length).toBeGreaterThan(0);
+    expect(live()).toBe(0);
     expect(surround.skyless).toBe(true);
     from(270);
+    expect(live()).toBeGreaterThan(0);
     expect(surround.skyless).toBe(false);
+    from(90);
+    expect(live()).toBe(0);
   });
   it("hides a ship outside that is not docked, and the empty gates", () => {
     const { surround, from } = stand(2, [100, 134]);

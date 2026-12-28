@@ -1240,6 +1240,7 @@ async function buildWorld(
   /** Set with the first picture. */
   const quietBuild = createQuietBuild(scene),
     viewCalm = createViewCalm(scene);
+  let receivingRooms = false;
   const jumpPreparation = createJumpPreparation(
     scene,
     () => environment.prepareJump(),
@@ -1284,6 +1285,9 @@ async function buildWorld(
         firstFrame,
         vesselRoot,
         stationVessel?.station.rooms.visible,
+        // A visitor can open a door without changing the vessel root.
+        interiorScope?.revision,
+        options.construction?.documentJson,
         state.shipLogic?.outerOpen,
         !!state.eva,
         !!state.seated,
@@ -1298,6 +1302,7 @@ async function buildWorld(
         state.ordnanceImpacts?.length ||
         state.shieldImpacts?.length
       ),
+      receivingRooms,
     );
     if (nowMs >= quietAt) {
       if (!quietBuilt && !shaderBudget(scene).due("background")) {
@@ -1306,8 +1311,15 @@ async function buildWorld(
       }
       quietBuild(nowMs);
     }
-    // Before the player walks out in other clothes than at the start.
-    if (!firstFrame && suitMeshes.length) suitUp(SUIT_MS);
+    // On a visit, outdoor clothing shaders can wait for the room behind
+    // the door. Keep their normal priority during loading and on EVA.
+    if (
+      !firstFrame &&
+      suitMeshes.length &&
+      (!(state.interior && state.interiorScope) ||
+        !shaderBudget(scene).due("background"))
+    )
+      suitUp(SUIT_MS);
     // Preparing only at charge was too late for the very first frame.
     // A drive at rest can build these variants before it has a destination.
     if (near && nowMs >= quietAt) {
@@ -3376,7 +3388,11 @@ async function buildWorld(
       predictedWalk && walkCommand
         ? walkCommand.sprint && !state.crouched
         : !!state.sprinting;
-    blend += ((cameraInterior ? 1 : 0) - blend) * transition;
+    // The warm-up view of space stays behind the roster. Start on the
+    // occupied deck with its roof already open, even on a slow first draw.
+    const firstDeck = cameraInterior && !shownDeck;
+    if (firstDeck) blend = 1;
+    else blend += ((cameraInterior ? 1 : 0) - blend) * transition;
     // Count quiet time from the end of the camera movement. On a slow
     // renderer the whole grace period can pass while crossing the hull.
     if (resumePlanetShaders) {
@@ -3645,14 +3661,6 @@ async function buildWorld(
             : undefined,
       });
     if (avatar.isEnabled() && !crewOutfit?.pending) ownJoined?.step(dt);
-    remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
-      reducedMotion: state.reducedMotion,
-      heightOf: stationHeight(),
-      shows: placeShown,
-      names: !freeCamera,
-      groundAt: stationVessel?.groundAt,
-      ladderAt: stationVessel?.ladderAt,
-    });
     stationExteriors.framePeople(debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
     });
@@ -3753,7 +3761,7 @@ async function buildWorld(
       dt,
       awaiting: awaitingView,
       // A station and space have their own north: the camera turns behind the fading picture.
-      cut: selectedView.cut || (throughLock && lastPicture.active),
+      cut: firstDeck || selectedView.cut || (throughLock && lastPicture.active),
       reducedMotion: state.reducedMotion,
     });
     camera.alpha = framing.alpha;
@@ -3881,6 +3889,16 @@ async function buildWorld(
     }
     prefabView?.setInterior(state.interior);
     updateInteriorScope();
+    // Place bodies and names against this picture’s room list. A guest can
+    // reveal or lose sight of a crewmate on this very frame.
+    remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
+      reducedMotion: state.reducedMotion,
+      heightOf: stationHeight(),
+      shows: placeShown,
+      names: !freeCamera,
+      groundAt: stationVessel?.groundAt,
+      ladderAt: stationVessel?.ladderAt,
+    });
     const helmNext =
       state.nextView === "helm" && !state.eva && !state.airlockCycle;
     if (
@@ -4735,7 +4753,7 @@ async function buildWorld(
     if (vesselPresented && !state.awaitingInterior && !lastPicture.active) {
       const deck =
         stationVessel?.station.input.id ?? options.construction?.instanceId;
-      if (deck && deck !== shownDeck) {
+      if (deck && deck !== shownDeck && (!state.interior || cameraInterior)) {
         shownDeck = deck;
         options.onDeckShown?.(deck);
       }
@@ -5178,7 +5196,64 @@ async function buildWorld(
       evaPrewarmDirty = true;
     }
   }
+  // The guest already has the ship's geometry and cargo bounds. Room details
+  // change what can be selected and what can be placed inside.
+  function bindDeck(input: VesselInput) {
+    prefabBinding = prefabView
+      ? prefabBindingOf(
+          input.construction?.documentJson,
+          input.construction?.furnishingsJson,
+        )
+      : undefined;
+    shipCargo ??= mountCargo();
+    shipRacks = mountRacks();
+    cabinLife = mountCabinLife();
+    if (prefabBinding) {
+      prefabPicker = createPrefabObjectPicker(
+        scene,
+        canvas,
+        shipRoot,
+        prefabBinding,
+        () => state.interior,
+        roomShown,
+        objectAsks,
+      );
+      prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding, aboard);
+      furnishingPreview = createFurnishingPreview(
+        scene,
+        canvas,
+        shipRoot,
+        prefabBinding,
+        () => {
+          fastSnapshot?.invalidate();
+          flightActiveSet.invalidate();
+          antialiasing.resetHistory();
+        },
+        outlinePreview,
+      );
+      acceptedFurnishings = createAcceptedFurnishings(
+        scene,
+        shipRoot,
+        prefabBinding,
+        {
+          instanceId: input.construction!.instanceId,
+          revision: input.construction!.furnishingRevision ?? 0n,
+          json: input.construction!.furnishingsJson ?? "{}",
+        },
+        () => furnishingPreview?.clear(),
+        (meshes) => {
+          invalidatePrefabShipTriangles(meshes);
+          invalidateStaticMaterials(scene);
+          fastSnapshot?.invalidate();
+          flightActiveSet.invalidate();
+          antialiasing.resetHistory();
+        },
+      );
+    }
+  }
   const clearVessel = () => {
+    roomsAsked++;
+    receivingRooms = false;
     loosePieces?.dispose();
     loosePieces = undefined;
     interiorScope?.dispose();
@@ -5350,57 +5425,7 @@ async function buildWorld(
       );
       if (input.authoredFlightEffects)
         flightEffects = createFlightEffects(scene, shipRoot);
-      prefabBinding = prefab
-        ? prefabBindingOf(
-            input.construction?.documentJson,
-            input.construction?.furnishingsJson,
-          )
-        : undefined;
-      shipCargo = mountCargo();
-      shipRacks = mountRacks();
-      cabinLife = mountCabinLife();
-      if (prefabBinding) {
-        prefabPicker = createPrefabObjectPicker(
-          scene,
-          canvas,
-          shipRoot,
-          prefabBinding,
-          () => state.interior,
-          roomShown,
-          objectAsks,
-        );
-        prefabBeamClip = createPrefabBeamClip(shipRoot, prefabBinding, aboard);
-        furnishingPreview = createFurnishingPreview(
-          scene,
-          canvas,
-          shipRoot,
-          prefabBinding,
-          () => {
-            fastSnapshot?.invalidate();
-            flightActiveSet.invalidate();
-            antialiasing.resetHistory();
-          },
-          outlinePreview,
-        );
-        acceptedFurnishings = createAcceptedFurnishings(
-          scene,
-          shipRoot,
-          prefabBinding,
-          {
-            instanceId: input.construction!.instanceId,
-            revision: input.construction!.furnishingRevision ?? 0n,
-            json: input.construction!.furnishingsJson ?? "{}",
-          },
-          () => furnishingPreview?.clear(),
-          (meshes) => {
-            invalidatePrefabShipTriangles(meshes);
-            invalidateStaticMaterials(scene);
-            fastSnapshot?.invalidate();
-            flightActiveSet.invalidate();
-            antialiasing.resetHistory();
-          },
-        );
-      }
+      bindDeck(input);
       objects = createObjectPresentation(
         canvas,
         scene,
@@ -5430,6 +5455,7 @@ async function buildWorld(
       const here = options.construction,
         next = input.construction,
         mine = ++roomsAsked;
+      receivingRooms = false;
       if (
         !here ||
         !next ||
@@ -5438,55 +5464,59 @@ async function buildWorld(
         here.deckId !== next.deckId
       )
         return;
-      const old = prefabView,
-        // Its outside stays, and the rooms are made a step for each frame.
-        rooms = await old
-          ?.prepareRooms?.(
-            next.documentJson,
-            next.furnishingsJson,
-            () => new Promise((done) => setTimeout(done)),
-            deckLight.cover,
-          )
-          .catch((error) => {
-            // The player has left this ship meanwhile.
-            if (prefabView === old) throw error;
-          });
-      if (prefabView !== old) return rooms?.drop();
-      if (rooms) {
-        const loaded = deckInUse.receive(rooms, mine === roomsAsked);
-        if (!loaded) return;
-        const value: LoadedVessel = {
-          input,
-          root: vesselRoot,
-          loaded,
-          prefab: old,
-          cabin: undefined,
-        };
-        vesselRoot = new TransformNode("empty-vessel", scene);
-        vesselRoot.parent = shipRoot;
-        prefabView = undefined;
-        disposeConstruction = undefined;
-        fromAhead = {
-          root: value.root,
-          // After everything that belongs to the old rooms was taken away.
-          ready: Promise.resolve().then(() => (rooms.show(), value)),
-          loaded: true,
-        };
-      } else {
-        const root = new TransformNode("local-vessel", scene);
-        root.parent = aheadFrame;
-        root.setEnabled(false);
-        const value = await loadVessel(input, root, true);
-        if (
-          mine !== roomsAsked ||
-          !old ||
-          prefabView !== old ||
-          root.isDisposed()
+      const old = prefabView;
+      receivingRooms = !!old?.prepareRooms;
+      const rooms = await old
+        ?.prepareRooms?.(
+          next.documentJson,
+          next.furnishingsJson,
+          () => new Promise((done) => requestAnimationFrame(() => done())),
+          deckLight.cover,
         )
-          return discardVessel(value);
-        fromAhead = { root, ready: Promise.resolve(value), loaded: true };
-        root.parent = shipRoot;
+        .catch((error) => {
+          // The player has left this ship meanwhile.
+          if (prefabView === old && mine === roomsAsked) throw error;
+        })
+        .finally(() => {
+          if (mine === roomsAsked) receivingRooms = false;
+        });
+      if (prefabView !== old || mine !== roomsAsked) return rooms?.drop();
+      if (rooms) {
+        const current = vesselLifecycle.revise(vesselKey(input));
+        if (!deckInUse.receive(rooms, current)) return;
+        // The layout, hull, cargo bounds, crew and walking surface all stay.
+        // Keep their live buffers and the room cover (including a fade in progress).
+        debugFeatures.beforeGeometryChange();
+        shipRacks?.dispose();
+        cabinLife?.dispose();
+        furnishingPreview?.dispose();
+        prefabPicker?.dispose();
+        rooms.show();
+        Object.assign(options, input);
+        bindDeck(input);
+        debugCollision = createDebugCollisionSource(next);
+        deckLight.structure(vesselRoot.getChildMeshes(), true);
+        interiorScope?.extend(prefabBinding?.doc);
+        prefabPicker?.select(state.selectedObject);
+        fastSnapshot?.invalidate();
+        flightActiveSet.invalidate();
+        antialiasing.resetHistory();
+        return;
       }
+      // Non-structural review models have no independently staged rooms.
+      const root = new TransformNode("local-vessel", scene);
+      root.parent = aheadFrame;
+      root.setEnabled(false);
+      const value = await loadVessel(input, root, true);
+      if (
+        mine !== roomsAsked ||
+        !old ||
+        prefabView !== old ||
+        root.isDisposed()
+      )
+        return discardVessel(value);
+      fromAhead = { root, ready: Promise.resolve(value), loaded: true };
+      root.parent = shipRoot;
       const presented = vesselPresented;
       const placed = vesselLifecycle.replace(vesselKey(input), input);
       fromAhead = undefined;
@@ -6290,8 +6320,9 @@ async function buildWorld(
       part?: boolean;
     }) {
       if (state.dead || state.awaitingInterior || focusedBodyId) return {};
-      const floor = state.eva ? 0 : avatar.position.y,
-        { x, y, z } = avatar.position,
+      const { x, z } = avatar.position,
+        y = arrivals.ownDeckY ?? avatar.position.y,
+        floor = state.eva ? 0 : y,
         { box } = object;
       const own = object.part
         ? undefined

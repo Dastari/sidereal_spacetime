@@ -31,3 +31,20 @@ it("steps aside where the column has no free height", () => {
   expect(taken.some((r) => overlaps(r, markerBounds(free!)))).toBe(true);
   for (const r of taken) expect(overlaps(r, markerBounds(at!))).toBe(false);
 });
+
+it("reserves space for the direction alone at the edge of the screen", () => {
+  const [mark] = edgeLayout(960, 540, [
+    {
+      kind: "objective",
+      label: "To the General store",
+      waypoint: true,
+      dx: 1000,
+      dy: 0,
+      distance: 139,
+    },
+  ]);
+  const box = markerBounds(mark!);
+  expect(box.w).toBeGreaterThan(160);
+  expect(box.x + box.w).toBeLessThan(960);
+  expect(box.h).toBe(markerBounds({ x: 0, y: 0 }).h);
+});

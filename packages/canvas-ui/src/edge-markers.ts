@@ -19,6 +19,8 @@ export type BearingMarker = {
   dx: number;
   dy: number;
   distance: number;
+  /** A door or lift on the route. The job line shows the distance to the goal. */
+  waypoint?: boolean;
   /** A name under the range, for a place that explains itself by it. */
   label?: string;
   /** What to do there, one short line each, under the range. */
@@ -73,10 +75,10 @@ const HALF = 40,
   BELOW = 24,
   NAME = 20,
   LINE_HALF = 92;
-type Texts = Pick<BearingMarker, "label" | "lines">;
-const halfOf = (p: Texts) => (p.lines?.length ? LINE_HALF : HALF);
+type Texts = Pick<BearingMarker, "label" | "lines" | "waypoint">;
+const halfOf = (p: Texts) => (p.waypoint || p.lines?.length ? LINE_HALF : HALF);
 const belowOf = (p: Texts) =>
-  BELOW + NAME * ((p.label ? 1 : 0) + (p.lines?.length ?? 0));
+  BELOW + NAME * ((p.label && !p.waypoint ? 1 : 0) + (p.lines?.length ?? 0));
 /** Where a marker with its range is painted. */
 export const markerBounds = ({
   x,
@@ -291,6 +293,10 @@ export function drawMarker(
   c.lineWidth = 2;
   c.stroke();
   c.restore();
+  if (p.waypoint && p.label) {
+    drawValueTag(ui, nameText(p.label), x, y + 6, color);
+    return;
+  }
   drawValueTag(ui, rangeLabel(p.distance), x, y + 6, color);
   // On a plate like the range: bare letters are lost on a light floor.
   if (p.label) drawValueTag(ui, nameText(p.label), x, y + 6 + NAME, color);

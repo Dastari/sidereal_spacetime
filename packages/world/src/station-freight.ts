@@ -1,3 +1,4 @@
+import { workshopGrids } from "./workshop-grid";
 import { stockId, stockGrade } from "@sidereal/content/material-stock";
 /**
  * Goods too heavy to carry (#490). A bought ship part goes into a crate of the
@@ -105,11 +106,12 @@ function loadShip(
   itemSource: string = SHOP_ITEM_SOURCE,
   grade = 1,
   preview = false,
+  workshop?: readonly ReturnType<typeof resolveContainerAccess>[],
 ): number {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const d = defs.preview(definitionId);
   const maxStack = d.maxStack ?? 1;
-  const crates = gridStorageOf(ctx.db, shipId)
+  const crates = (workshop ?? gridStorageOf(ctx.db, shipId))
     .map(({ container }) => container)
     .filter(
       (c) =>
@@ -120,7 +122,9 @@ function loadShip(
     // The smallest that takes it, so the big one stays free.
     .sort((a, b) => a.maxMassKg - b.maxMassKg || (a.id < b.id ? -1 : 1))
     .map((c) => {
-      const access = resolveContainerAccess(ctx, actor, c.id, now);
+      const access =
+        workshop?.find((a) => a.container.id === c.id) ??
+        resolveContainerAccess(ctx, actor, c.id, now);
       return {
         access,
         state: buildContainerState(ctx, defs, access),
@@ -213,7 +217,7 @@ function loadShip(
           rootCharacterId: "",
         });
         recordLifecycleEvent(ctx, mentioned(id), "object.created", cause, {
-          reason: "bought",
+          reason: workshop ? "workshop" : "bought",
           quantity: units,
           grade,
         });
@@ -248,7 +252,7 @@ function loadShip(
           cause,
           {
             quantity: total,
-            bought: units,
+            ...(workshop ? { made: units } : { bought: units }),
           },
         );
       }
@@ -266,7 +270,40 @@ function loadShip(
   const bumped = new Set<string>();
   for (const crate of crates)
     if (crate.used) bumpContainerRevision(ctx, crate.access, now, bumped);
-  if (left < quantity) markShipFlightDirty(ctx, shipId);
+  if (left < quantity && !workshop) markShipFlightDirty(ctx, shipId);
+  return quantity - left;
+}
+
+/** The workshop uses the same packing, provenance and capacity checks as the
+ * Freight exchange. Only the owner's validated grids may be destinations. */
+export function packWorkshopOutput(
+  ctx: Context,
+  actor: Character,
+  stationId: string,
+  goods: string,
+  quantity: number,
+  causationId: string,
+) {
+  const defs = itemDefinitions(ctx);
+  let left = quantity;
+  for (const [shipId, crates] of workshopGrids(ctx, actor, stationId)) {
+    if (!left) break;
+    const loaded = loadShip(
+      ctx,
+      actor,
+      defs,
+      shipId,
+      stockId(goods),
+      left,
+      causationId,
+      CRAFTED_ITEM_SOURCE,
+      stockGrade(goods),
+      false,
+      crates,
+    );
+    if (loaded && shipId !== stationId) markShipFlightDirty(ctx, shipId);
+    left -= loaded;
+  }
   return quantity - left;
 }
 

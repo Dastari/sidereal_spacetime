@@ -190,7 +190,11 @@ import {
 } from "./ground-loot";
 import type { GroundItemLabel } from "@sidereal/render/ground-items";
 import type { LocalLightLimit } from "@sidereal/render/local-light-budget";
-import type { QualityControls, Preset } from "@sidereal/render/render-quality";
+import {
+  stationIdleInput,
+  type QualityControls,
+  type Preset,
+} from "@sidereal/render/render-quality";
 import { flightButtons, topHudLayout } from "./system-menu-layout";
 import { shipSpeed, drawHelmStrip, helmStripRect } from "./helm-strip";
 import {
@@ -474,6 +478,7 @@ export {
 export type MenuService = { id: string; label: string };
 /** Where the followed quest leads on this deck, and how far that is in metres. */
 export interface QuestGuide {
+  waypoint?: boolean;
   x: number;
   y: number;
   distance: number;
@@ -1529,6 +1534,19 @@ export function createGameUI(
     ui.blocked();
   const windowOpen = () =>
     !!inventory?.isOpen() || blocksChat() || !!ui.phone?.accessOpen(ui, state);
+  const stopIdleInput =
+    scene &&
+    stationIdleInput(
+      scene,
+      () =>
+        !ui.phone &&
+        !windowOpen() &&
+        !diagnostics.isOpen() &&
+        !comms.isOpen() &&
+        !objectDetails?.isOpen() &&
+        !talking() &&
+        !currentActions.scene?.(),
+    );
   controls.situation = () =>
     state.eva ? "eva" : state.seated ? "helm" : "foot";
   // A key the interface answers itself never reaches the controls, and counts as well.
@@ -1879,7 +1897,7 @@ export function createGameUI(
     if (!at) return;
     const x = at.x / ui.scale,
       over = aboveWords(
-        { x, y: at.y / ui.scale, label: at.label },
+        { x, y: at.y / ui.scale, label: at.label, waypoint: at.waypoint },
         (at.bodies ?? []).map((r) => ({
           ...{ x: r.x / ui.scale, y: r.y / ui.scale },
           ...{ w: r.w / ui.scale, h: r.h / ui.scale },
@@ -1887,13 +1905,14 @@ export function createGameUI(
       ),
       // At the upper edge there is no room over somebody.
       y = over > 40 ? over : at.y / ui.scale,
-      mark = markerBounds({ x, y, label: at.label });
+      mark = markerBounds({ x, y, label: at.label, waypoint: at.waypoint });
     return {
       x,
       y,
       shown:
         x > 24 &&
         x < ui.width - 24 &&
+        (!at.waypoint || (mark.x >= 4 && mark.x + mark.w <= ui.width - 4)) &&
         y > 40 &&
         y < ui.height - 60 &&
         // Not under a panel: there it goes to the edge like every other mark.
@@ -1903,6 +1922,7 @@ export function createGameUI(
         dx: x - ui.width / 2,
         dy: y - ui.height / 2,
         distance: at.distance,
+        waypoint: at.waypoint,
         label: at.label,
       },
     };
@@ -1961,7 +1981,9 @@ export function createGameUI(
       [...edge, ...(guide ? [guide] : [])]
         .map((p) => Math.round(p.x) + "," + Math.round(p.y))
         .join("|"),
-      guide && guide.marker.label + rangeLabel(guide.marker.distance),
+      guide &&
+        guide.marker.label +
+          (guide.marker.waypoint ? "" : rangeLabel(guide.marker.distance)),
       hatches,
       fire &&
         [
@@ -2710,7 +2732,32 @@ export function createGameUI(
         atHelm() &&
         state.interior;
     if (!gunsNow) gunsNote = undefined;
-    const near = targetHint();
+    const near =
+      targetShown() || !(ui.phone || dockingState()) ? targetHint() : undefined;
+    // Keep the landing cue until the station itself shows the same instruction.
+    // The short card can lose its advice or make way for Comms (#2778).
+    const cue = state.contextNotice;
+    const onStation =
+      cue?.short && state.seated && !state.interior && !ui.phone
+        ? targetView()?.docking
+        : undefined;
+    const repeated =
+      cue?.short &&
+      onStation?.phase === "assigned" &&
+      onStation.approach?.text === cue.short &&
+      !onStation.error &&
+      (wholeTarget() ||
+        (objectDetails?.cardNote()?.includes(cue.short) &&
+          ui.hits.some((hit) => hit.id === "target-more")));
+    // A closed card also offers Select with the same landing words. Keep
+    // one action there, preferring docking control when it is available.
+    const samePad =
+      !gunsNow &&
+      !ui.phone &&
+      cue?.short &&
+      near?.id.startsWith("space:station:") &&
+      near.name === cue.title &&
+      near.text === cue.short;
     return gameMessages({
       // The window in the middle says what else is wrong.
       connection:
@@ -2732,7 +2779,9 @@ export function createGameUI(
             lines: [`Look outside: ${hintWords(ui, { action: "view" })}`],
             ...{ seconds: GUNS_NOTE_S, icon: "guns" },
           }
-        : state.contextNotice,
+        : repeated || (samePad && !cue?.action)
+          ? undefined
+          : cue,
       security: securitySays(),
       attack: attack && {
         ...attack,
@@ -2754,10 +2803,9 @@ export function createGameUI(
       gain,
       skill: state.skillNote,
       // A phone has its own button for it, and beside the berth panel it says nothing new.
-      near:
-        targetShown() || !(ui.phone || dockingState())
-          ? near && { ...near, lasting: near.lasting || !targetShown() }
-          : undefined,
+      near: !(samePad && cue?.action)
+        ? near && { ...near, lasting: near.lasting || !targetShown() }
+        : undefined,
       select: selectTarget,
       quality: lastQualityHint,
       useQuality:
@@ -5404,6 +5452,7 @@ export function createGameUI(
       objectDetails?.dispose();
       networkInfo.close();
       clearTimeout(graphicsTimer);
+      stopIdleInput?.();
       diagnostics.dispose();
       ui.dispose();
     },

@@ -369,17 +369,32 @@ export function createMachineWindow(
         icon: "package",
         tone: "success",
         title: "Station core ready",
-        text: a.toGrid
-          ? "Put an empty large crate on this station’s cargo grid. Choose To cargo grid."
-          : v.exchange
-            ? "Choose To freight. Load an empty large crate on your ship’s cargo grid at the Freight exchange. Place the core from the helm."
-            : "Dock at a station and choose To freight. Load the core into an empty large crate on your ship’s cargo grid. Place it from the helm.",
+        text:
+          a.toGrid && v.exchange && v.crates
+            ? "Choose To cargo grid with an empty large crate on your docked ship or in station storage. Place the core from the helm."
+            : a.toGrid
+              ? "Put an empty large crate on this station’s cargo grid. Choose To cargo grid."
+              : v.exchange
+                ? "Choose To freight. Load an empty large crate on your ship’s cargo grid at the Freight exchange. Place the core from the helm."
+                : "Dock at a station and choose To freight. Load the core into an empty large crate on your ship’s cargo grid. Place it from the helm.",
       };
     }
     const name = inSentence(v.output.item.name);
     const missing = v.inputs
       .filter((i) => i.count + i.staged < i.batch && !arrives(v, i.item.id))
       .map((i) => inSentence(i.item.name));
+    if (a.start && o && v.inputs.length > 2 && !o.active) {
+      const short = v.inputs.filter((i) => i.count + i.staged < i.batch).length;
+      return {
+        icon: "clock",
+        tone: "neutral",
+        title: short ? "Parts needed" : "Ready to start",
+        text: short
+          ? `${short} of ${v.inputs.length} parts ${short === 1 ? "is" : "are"} missing`
+          : "Press Start.",
+        progress,
+      };
+    }
     const recipe = v.product.recipe;
     if (o && a.start && recipe?.id.startsWith("workshop/")) {
       const n = o.endless ? 1 : o.batches;
@@ -442,7 +457,9 @@ export function createMachineWindow(
     stock: MachineStock | undefined,
     used: number,
     v: MachineView,
+    freightOutput = false,
   ) {
+    if (freightOutput && !stock?.count) return;
     const name = stock
       ? nameText(stock.item.name)
       : used
@@ -460,7 +477,9 @@ export function createMachineWindow(
     );
     drawText(
       ui,
-      `${number(used)} of ${number(v.buffer.capacity)}`,
+      freightOutput
+        ? number(used)
+        : `${number(used)} of ${number(v.buffer.capacity)}`,
       x,
       y + (lines.length > 1 ? 35 : 26),
       { size: 14, color: palette.muted, width: w },
@@ -500,11 +519,22 @@ export function createMachineWindow(
             "check",
             { color: colors.success },
           );
-        drawText(ui, i.item.name, view.x + 30, y + 8, {
-          name: true,
-          size: 14,
-          width: view.w - used - 36,
-        });
+        const { lines, size } = nameLines(
+          ui,
+          i.item.name,
+          view.w - used - 36,
+          2,
+          14,
+        );
+        lines.forEach((line, k) =>
+          drawText(
+            ui,
+            line,
+            view.x + 30,
+            y + (lines.length === 1 ? 8 : k * 15),
+            { size },
+          ),
+        );
       });
       return { h: v.inputs.length * PART_ROW };
     });
@@ -652,11 +682,13 @@ export function createMachineWindow(
       y += 6;
       drawText(
         ui,
-        v.crates
-          ? "In your bag and crates here"
-          : v.exchange
-            ? "In your bag and at the Freight exchange"
-            : "In your bag",
+        v.exchange && v.crates
+          ? "Grid crates, bag and freight"
+          : v.crates
+            ? "In your bag and crates here"
+            : v.exchange
+              ? "In your bag and at the Freight exchange"
+              : "In your bag",
         r.x,
         y,
         {
@@ -753,7 +785,10 @@ export function createMachineWindow(
       {
         icon: "crate",
         disabled: !kept.count || !!v.pending,
-        description: `Store it on this station’s cargo grid. Oversized parts need ${box.footprintCellsX} × ${box.footprintCellsY} m of clear floor.`,
+        description:
+          v.exchange && v.crates
+            ? "Load your docked ship’s grid crates, then your crates in station storage."
+            : `Store it on this station’s cargo grid. Oversized parts need ${box.footprintCellsX} × ${box.footprintCellsY} m of clear floor.`,
       },
     );
   }
@@ -799,13 +834,20 @@ export function createMachineWindow(
     );
     const x = r.x + size + 10,
       w = r.w - size - 10;
-    slotLabel({ x, y, w }, kept.count ? kept : undefined, v.buffer.output, v);
+    slotLabel(
+      { x, y, w },
+      kept.count ? kept : undefined,
+      v.buffer.output,
+      v,
+      kept.item.freight,
+    );
     y += size + 12;
     y += beltRow(r, y, v, "out", mode === "short");
     if (a.collect) {
       const h = ui.phone ? 48 : controlHeight(ui, "md");
       const part = kept.item.freight;
-      if (part && a.toGrid) gridButton(r, y, h, kept, v, a.toGrid);
+      if (a.toGrid && (part || (v.exchange && v.crates && a.toExchange)))
+        gridButton(r, y, h, kept, v, a.toGrid);
       else
         drawButton(
           ui,
@@ -822,7 +864,18 @@ export function createMachineWindow(
           },
         );
       y += h + 8;
-      if (a.toExchange && !part) {
+      if (v.exchange && v.crates && a.toGrid && !part && a.toExchange) {
+        drawButton(
+          ui,
+          `${id}-bag`,
+          "Collect in bag",
+          { x: r.x, y, w: Math.min(r.w, 158), h },
+          a.collect,
+          { icon: "backpack", disabled: !kept.count || !!v.pending },
+        );
+        y += h + 8;
+      }
+      if (a.toExchange && (!part || a.toGrid)) {
         drawButton(
           ui,
           `${id}-to-exchange`,
