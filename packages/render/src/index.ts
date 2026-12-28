@@ -150,7 +150,9 @@ import {
 } from "./render-backend";
 import {
   createWebGPUPipelinePrewarm,
+  ensureScenePassTarget,
   prepareDrawsAhead,
+  resolveScenePassTarget,
   WEBGPU_ASYNC_PIPELINES_STORAGE_KEY,
   readWebGPUAsyncPipelines,
   writeWebGPUAsyncPipelines,
@@ -463,7 +465,11 @@ import {
 } from "./ship-lamps/ships";
 export type { ShipLampState } from "./ship-lamps/ships";
 import { paceSlowLinks } from "./webgl-frame-pace";
-import { createFirstFrameGate, pausePartialDraws } from "./first-frame-gate";
+import {
+  createFirstFrameGate,
+  pausePartialDraws,
+  unreadyParts,
+} from "./first-frame-gate";
 import { droneActions } from "./station-drones/actions";
 import {
   aimFreeCamera,
@@ -1105,7 +1111,8 @@ async function buildWorld(
   const worldPipelinePrewarm = pipelinePrewarm;
   let lastPipelineTargetRevision = -1;
   let evaPrewarmDirty = true;
-  let prepareEva = !engine.isWebGPU && !!options.sharedWorld?.ships;
+  let prepareEva =
+    !!options.sharedWorld?.ships || worldPipelinePrewarm.supported;
   /** What the player wears and what has no shaders for outside yet. */
   let suitMeshes: AbstractMesh[] = [];
   /** Another number whenever something is put on or taken off. */
@@ -1121,8 +1128,27 @@ async function buildWorld(
       (firstFrame || !shaderFrameBusy(scene))
     ) {
       const mesh = suitMeshes.pop()!;
-      if (deckLight.prepareOutside(mesh)) suited.add(mesh);
-      else waiting.push(mesh);
+      if (deckLight.prepareOutside(mesh)) {
+        if (worldPipelinePrewarm.supported) {
+          const outsideEffects = mesh.subMeshes?.map((sub) => sub.effect) ?? [];
+          if (outsideEffects.some((effect) => effect?.isReady())) {
+            worldPipelinePrewarm.enqueueOutsideVariant(
+              mesh,
+              "eva",
+              outsideEffects,
+              outside,
+            );
+            worldPipelinePrewarm.enqueueShadowCasters(mesh, "eva");
+            // Restore the cabin effect on the subMesh before the next cabin draw.
+            mesh.isReady(true);
+            suited.add(mesh);
+          } else {
+            waiting.push(mesh);
+          }
+        } else {
+          suited.add(mesh);
+        }
+      } else waiting.push(mesh);
     }
     const all = !suitMeshes.length;
     suitMeshes.push(...waiting);
@@ -3158,7 +3184,52 @@ async function buildWorld(
           ? "helm"
           : playerView,
   );
-  const firstFrameGate = createFirstFrameGate(scene);
+  /** Upper bound (ms) to spend under the loading cover on likely-next views after first-view pipelines finish. */
+  const NEXT_VIEW_COVER_MS = 2500;
+  let firstViewEnqueued = false;
+  let firstViewPipelinesReady = false;
+  let firstViewReadyAt: number | undefined;
+  const nextViewPendingCount = () =>
+    worldPipelinePrewarm.pendingForTag("ship-bank").total +
+    worldPipelinePrewarm.pendingForTag("eva").total +
+    worldPipelinePrewarm.pendingForTag("planet-arrival").total +
+    worldPipelinePrewarm.pendingForTag("scene").total;
+  const loadingPipelinesReady = (nowMs: number) => {
+    if (
+      !worldPipelinePrewarm.supported ||
+      !worldPipelinePrewarm.snapshot().prewarmEnabled
+    )
+      return true;
+    if (!firstViewPipelinesReady) return false;
+    if (worldPipelinePrewarm.pendingForTag("first-view").total > 0)
+      return false;
+    firstViewReadyAt ??= nowMs;
+    if (nextViewPendingCount() === 0) return true;
+    return nowMs - firstViewReadyAt >= NEXT_VIEW_COVER_MS;
+  };
+  const firstFrameGate = createFirstFrameGate(
+    scene,
+    undefined,
+    () => {
+      const parts = unreadyParts(scene);
+      if (
+        !worldPipelinePrewarm.supported ||
+        !worldPipelinePrewarm.snapshot().prewarmEnabled
+      )
+        return parts;
+      const first = worldPipelinePrewarm.pendingForTag("first-view");
+      if (first.total > 0) return [...new Set([...parts, ...first.names])];
+      if (!firstViewPipelinesReady) return [...new Set([...parts, "pipelines"])];
+      if (
+        nextViewPendingCount() > 0 &&
+        firstViewReadyAt !== undefined &&
+        performance.now() - firstViewReadyAt < NEXT_VIEW_COVER_MS
+      )
+        return [...new Set([...parts, "next-view pipelines"])];
+      return parts;
+    },
+    () => loadingPipelinesReady(performance.now()),
+  );
   const waitingForFiles = pausePartialDraws();
   /** The same for the rooms of a station, which the loading screen waits for. */
   const createStationGate = () =>
@@ -3707,7 +3778,10 @@ async function buildWorld(
               )
             : undefined,
       });
-    if (avatar.isEnabled() && !crewOutfit?.pending) ownJoined?.step(dt);
+    if (avatar.isEnabled() && !crewOutfit?.pending)
+      ownJoined?.step(
+        firstFrame && worldPipelinePrewarm.supported ? Math.max(dt, 1) : dt,
+      );
     stationExteriors.framePeople(debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
     });
@@ -3946,6 +4020,56 @@ async function buildWorld(
       groundAt: stationVessel?.groundAt,
       ladderAt: stationVessel?.ladderAt,
     });
+    const enqueueLikelyNextPipelines = () => {
+      if (remoteShips) {
+        const localMeshes = remoteShips.warmLocalMeshes();
+        worldPipelinePrewarm.enqueue(localMeshes, "eva");
+        worldPipelinePrewarm.enqueueShadowCasters(localMeshes, "eva");
+      }
+      const evaPack = scene.getTransformNodeByName("eva-pack");
+      if (evaPack && !evaPack.isDisposed()) {
+        worldPipelinePrewarm.enqueueRoot(evaPack, "eva");
+        worldPipelinePrewarm.enqueueShadowCasters(
+          evaPack.getChildMeshes(),
+          "eva",
+        );
+      }
+      if (parkedEvaRoot && !parkedEvaRoot.isDisposed()) {
+        worldPipelinePrewarm.enqueueRoot(parkedEvaRoot, "eva");
+        worldPipelinePrewarm.enqueueShadowCasters(
+          parkedEvaRoot.getChildMeshes(),
+          "eva",
+        );
+      }
+      if (vesselAhead.value) {
+        worldPipelinePrewarm.enqueueRoot(vesselAhead.value.root, "eva");
+        worldPipelinePrewarm.enqueueShadowCasters(
+          vesselAhead.value.root.getChildMeshes(),
+          "eva",
+        );
+      }
+      if (vesselPresented && !vesselRoot.isDisposed()) {
+        worldPipelinePrewarm.enqueueShadowCasters(
+          vesselRoot.getChildMeshes(),
+          "ship-bank",
+        );
+      }
+      for (const pose of state.stations ?? []) {
+        if (stationExteriors.assembling(pose.id)) continue;
+        const root = stationExteriors.root(pose.id);
+        if (root && !root.isDisposed()) {
+          worldPipelinePrewarm.enqueueRoot(root, "scene");
+          worldPipelinePrewarm.enqueueShadowCasters(
+            root.getChildMeshes(),
+            "scene",
+          );
+        }
+      }
+      worldPipelinePrewarm.enqueue(
+        environment.prewarmMeshes(),
+        "planet-arrival",
+      );
+    };
     const helmNext =
       state.nextView === "helm" && !state.eva && !state.airlockCycle;
     if (
@@ -3953,19 +4077,23 @@ async function buildWorld(
       !state.awaitingInterior &&
       prefabView?.warmInactiveBank
     ) {
-      // Share the shader budget with other preparations. At the chair a
-      // flight draw can be needed next, even before the usual quiet delay.
-      const budget = shaderBudget(scene);
-      for (
-        let i = 0;
-        i < 2 &&
-        !budget.due(helmNext && state.interior ? "next" : "background");
-        i++
-      ) {
-        const at = performance.now();
-        const more = prefabView.warmInactiveBank(1);
-        budget.charge(at);
-        if (!more) break;
+      // Share the shader budget with other preparations. Under the WebGPU loading cover
+      // warm the inactive flight bank directly so its pipelines can compile asynchronously.
+      if (firstFrame && worldPipelinePrewarm.supported) {
+        prefabView.warmInactiveBank(6);
+      } else {
+        const budget = shaderBudget(scene);
+        for (
+          let i = 0;
+          i < 2 &&
+          !budget.due(helmNext && state.interior ? "next" : "background");
+          i++
+        ) {
+          const at = performance.now();
+          const more = prefabView.warmInactiveBank(1);
+          budget.charge(at);
+          if (!more) break;
+        }
       }
     }
     if (!firstFrame && worldPipelinePrewarm.supported) {
@@ -3973,22 +4101,7 @@ async function buildWorld(
       if (targetRev !== lastPipelineTargetRevision || evaPrewarmDirty) {
         lastPipelineTargetRevision = targetRev;
         evaPrewarmDirty = false;
-        if (remoteShips) {
-          worldPipelinePrewarm.enqueue(remoteShips.warmLocalMeshes(), "eva");
-        }
-        const evaPack = scene.getTransformNodeByName("eva-pack");
-        if (evaPack && !evaPack.isDisposed()) {
-          worldPipelinePrewarm.enqueueRoot(evaPack, "eva");
-        }
-        if (parkedEvaRoot && !parkedEvaRoot.isDisposed()) {
-          worldPipelinePrewarm.enqueueRoot(parkedEvaRoot, "eva");
-        }
-        if (vesselAhead.value)
-          worldPipelinePrewarm.enqueueRoot(vesselAhead.value.root, "eva");
-        worldPipelinePrewarm.enqueue(
-          environment.prewarmMeshes(),
-          "planet-arrival",
-        );
+        enqueueLikelyNextPipelines();
       } else if (state.transitArrival && ++arrivalFeedTick % 30 === 0) {
         worldPipelinePrewarm.enqueue(
           environment.prewarmMeshes(),
@@ -4780,8 +4893,7 @@ async function buildWorld(
       })
     )
       fastSnapshot?.invalidate();
-    const drawStart = meter ? performance.now() : 0;
-    if (firstFrame || !lastPicture.draw(frameStarted, resized)) {
+    const drawScene = () => {
       if (arrivals.active) {
         fastSnapshot?.invalidate();
         if (state.reducedFlash || state.reducedMotion) arrivals.clear();
@@ -4818,6 +4930,48 @@ async function buildWorld(
           () => scene.render(),
         );
       } else scene.render();
+    };
+    const holdFirstWebGPUDraw =
+      firstFrame &&
+      worldPipelinePrewarm.supported &&
+      worldPipelinePrewarm.snapshot().prewarmEnabled;
+    const drawStart = meter ? performance.now() : 0;
+    if (holdFirstWebGPUDraw) {
+      // Under the loading cover on WebGPU, prepare real targets and compile first-view
+      // (and bounded next-view) pipelines asynchronously before issuing the first draw.
+      scene.incrementRenderId();
+      (scene as unknown as { _frameId: number })._frameId++;
+      camera.update();
+      scene.onBeforeRenderObservable.notifyObservers(scene);
+      if (!antialiasing.snapshot().pending && ensureScenePassTarget(scene)) {
+        const sceneAssembled =
+          initialStateApplied &&
+          !crewOutfit?.pending &&
+          (stationVessel?.station.settled() ?? true) &&
+          (vesselPresented || !(options.construction || options.station));
+        if (sceneAssembled && resolveScenePassTarget(scene).ready) {
+          worldPipelinePrewarm.enqueueFirstView("first-view");
+          firstViewEnqueued = true;
+          const targetRev = worldPipelinePrewarm.targetRevision();
+          if (targetRev !== lastPipelineTargetRevision || evaPrewarmDirty) {
+            lastPipelineTargetRevision = targetRev;
+            evaPrewarmDirty = false;
+            enqueueLikelyNextPipelines();
+          }
+          worldPipelinePrewarm.preferHelm(helmNext);
+          worldPipelinePrewarm.stepLoading();
+          if (
+            firstViewEnqueued &&
+            scene.isReady() &&
+            worldPipelinePrewarm.pendingForTag("first-view").total === 0
+          ) {
+            firstViewPipelinesReady = true;
+          }
+        }
+      }
+      scene.onAfterRenderObservable.notifyObservers(scene);
+    } else if (firstFrame || !lastPicture.draw(frameStarted, resized)) {
+      drawScene();
     }
     const drawMs = meter ? performance.now() - drawStart : 0;
     // Installation precedes shader readiness, the first draw and the old picture fading out.
@@ -4829,7 +4983,7 @@ async function buildWorld(
         options.onDeckShown?.(deck);
       }
     }
-    kickBack?.();
+    if (!holdFirstWebGPUDraw) kickBack?.();
     if (sampleUntil && frameStarted > sampleUntil) {
       sampleUntil = 0;
       if (!diagnosticsOpen) diagnostics.read(false);
@@ -4868,6 +5022,10 @@ async function buildWorld(
       firstFrameGate.open(performance.now()) &&
       !assetFailure
     ) {
+      if (holdFirstWebGPUDraw) {
+        drawScene();
+        kickBack?.();
+      }
       firstFrame = false;
       quietAt = performance.now() + QUIET_MS;
       appearances.settle();
@@ -4885,6 +5043,8 @@ async function buildWorld(
       lateFiles.play();
       onReady("Vessel ready");
       presentationFrames.ready();
+    } else if (holdFirstWebGPUDraw) {
+      kickBack?.();
     }
   };
   // Prepare the disabled fans too when the player enters with all lights off.

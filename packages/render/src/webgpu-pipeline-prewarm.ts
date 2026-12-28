@@ -15,8 +15,11 @@ import type { InternalTexture } from "@babylonjs/core/Materials/Textures/interna
 import type { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import type { RenderTargetWrapper } from "@babylonjs/core/Engines/renderTargetWrapper";
 import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
+import type { Light } from "@babylonjs/core/Lights/light";
+import type { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Material } from "@babylonjs/core/Materials/material";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import {
@@ -34,9 +37,15 @@ export const WEBGPU_ASYNC_PIPELINES_STORAGE_KEY =
 
 /** Categories of upcoming content warmed ahead of transitions. */
 export type WebGPUPipelinePrewarmTag =
-  "eva" | "ship-bank" | "planet-arrival" | "planet-lod" | "scene";
+  | "first-view"
+  | "eva"
+  | "ship-bank"
+  | "planet-arrival"
+  | "planet-lod"
+  | "scene";
 
 const TAG_PRIORITY: Record<WebGPUPipelinePrewarmTag, number> = {
+  "first-view": 50,
   eva: 40,
   "ship-bank": 30,
   "planet-arrival": 25,
@@ -48,6 +57,7 @@ const TAG_PRIORITY: Record<WebGPUPipelinePrewarmTag, number> = {
 const IDLE_TARGET_CHECK_STEPS = 15;
 
 const ALL_TAGS: readonly WebGPUPipelinePrewarmTag[] = [
+  "first-view",
   "eva",
   "ship-bank",
   "planet-arrival",
@@ -78,7 +88,18 @@ export const DEFAULT_WEBGPU_PREWARM_BUDGET: Readonly<WebGPUPipelinePrewarmBudget
     maxCpuMsPerFrame: 2.0,
     maxInFlight: 6,
     maxRetriesPerMesh: 3,
-    maxQueueSize: 512,
+    maxQueueSize: 1024,
+  });
+
+/** Bounded loading-cover budget: starts several pipelines in parallel without queueing seconds of GPU work. */
+export const LOADING_WEBGPU_PREWARM_BUDGET: Readonly<WebGPUPipelinePrewarmBudget> =
+  Object.freeze({
+    maxMeshesPerFrame: 24,
+    maxPipelinesPerFrame: 4,
+    maxCpuMsPerFrame: 8.0,
+    maxInFlight: 6,
+    maxRetriesPerMesh: 16,
+    maxQueueSize: 1024,
   });
 
 type Store = Pick<Storage, "getItem"> & Partial<Pick<Storage, "setItem">>;
@@ -242,6 +263,21 @@ type RenderTargetWrapperInternals = RenderTargetWrapper & {
 type PostProcessInternals = {
   _shareOutputWithPostProcess?: PostProcess;
   _forcedOutputTexture?: RenderTargetWrapper;
+  _options?: number | { width?: number; height?: number };
+  _textures?: {
+    length: number;
+    forEach(cb: (texture: RenderTargetWrapper) => void): void;
+  };
+  inputTexture?: RenderTargetWrapper | null;
+  renderTargetSamplingMode?: number;
+  samples: number;
+  resize?(
+    width: number,
+    height: number,
+    camera?: unknown,
+    needMipMaps?: boolean,
+    forceDepthStencil?: boolean,
+  ): void;
 };
 
 type EffectInternals = Effect & {
@@ -254,15 +290,54 @@ type EffectInternals = Effect & {
 
 type MaterialInternals = Material & {
   _isReverseSide?: (overrideOrientation?: number | null) => boolean;
+  _getEffectiveOrientation?: (mesh: AbstractMesh) => number;
+  _glowModeEnabled?: boolean;
+  _getDrawWrapper?: () => { effect?: Effect | null } | null;
+  shadowDepthWrapper?: {
+    getEffect(
+      subMesh: SubMesh,
+      shadowGenerator: ShadowGenerator,
+      passId: number,
+    ): { effect?: Effect | null } | null;
+  } | null;
 };
 
 type MeshInternals = AbstractMesh & {
   sideOrientation?: number;
   _getDrawSideOrientation?: (material: Material, mesh: AbstractMesh) => number;
+  _getWorldMatrixDeterminant?: () => number;
+  _internalAbstractMeshDataInfo?: {
+    _materialForRenderPass?: Record<number, MaterialInternals | undefined>;
+  };
 };
 
 type ShadowGeneratorInternals = ShadowGenerator & {
   _filter?: number;
+  isReady?(
+    subMesh: SubMesh,
+    useInstances: boolean,
+    isTransparent: boolean,
+  ): boolean;
+  customAllowRendering?: (subMesh: SubMesh) => boolean;
+};
+
+type ThinEffectLayerInternals = {
+  _emissiveTextureAndColor?: { texture?: unknown };
+  _setEmissiveTextureAndColor?: (
+    mesh: AbstractMesh,
+    subMesh: SubMesh,
+    material: Material,
+  ) => void;
+  _isSubMeshReady?: (
+    subMesh: SubMesh,
+    useInstances: boolean,
+    emissiveTexture: unknown,
+  ) => boolean;
+  _useMeshMaterial?: (mesh: AbstractMesh) => boolean;
+};
+
+type GlowLayerInternals = GlowLayer & {
+  _thinEffectLayer?: ThinEffectLayerInternals;
 };
 
 /** Feature-detect Babylon 9.40 WebGPUEngine pipeline APIs without importing WebGPU runtime code. */
@@ -358,6 +433,78 @@ function resolveCopyTarget(
   };
 }
 
+function sameSingleTarget(
+  a: WebGPUPipelineTargetDescriptor,
+  b: WebGPUPipelineTargetDescriptor,
+): boolean {
+  return (
+    !a.mrt &&
+    !b.mrt &&
+    a.ready &&
+    b.ready &&
+    a.colorFormat === b.colorFormat &&
+    a.depthStencilFormat === b.depthStencilFormat &&
+    a.sampleCount === b.sampleCount &&
+    a.invertY === b.invertY
+  );
+}
+
+/**
+ * Allocate the active camera's first post-process render target (or update the pre-pass
+ * renderer) without drawing a frame, so WebGPU pipelines can be prewarmed asynchronously
+ * for the real attachment formats and sample count under the loading cover.
+ */
+export function ensureScenePassTarget(scene: Scene): boolean {
+  if (scene.isDisposed) return false;
+  const prepass = scene.prePassRenderer;
+  if (prepass?.enabled) {
+    prepass.update();
+    return resolveScenePassTarget(scene).ready;
+  }
+  const camera = scene.activeCamera;
+  const firstPass = camera?._postProcesses?.find(
+    (pass): pass is PostProcess => !!pass,
+  ) as unknown as PostProcessInternals | undefined;
+  if (!firstPass) return resolveScenePassTarget(scene).ready;
+  const owner = (firstPass._shareOutputWithPostProcess ??
+    firstPass) as unknown as PostProcessInternals;
+  if (
+    !firstPass._forcedOutputTexture &&
+    !owner.inputTexture?.texture &&
+    typeof owner.resize === "function"
+  ) {
+    const engine = scene.getEngine();
+    const rawW = engine.getRenderWidth(true);
+    const rawH = engine.getRenderHeight(true);
+    if (rawW > 0 && rawH > 0) {
+      const opts = owner._options;
+      let desiredWidth: number;
+      let desiredHeight: number;
+      if (typeof opts === "number") {
+        desiredWidth = Math.max(1, (rawW * opts) | 0);
+        desiredHeight = Math.max(1, (rawH * opts) | 0);
+      } else {
+        desiredWidth = Math.max(1, opts?.width || rawW);
+        desiredHeight = Math.max(1, opts?.height || rawH);
+      }
+      const mode = owner.renderTargetSamplingMode ?? 2;
+      const needMipMaps = mode !== 7 && mode !== 1 && mode !== 2;
+      owner.resize(desiredWidth, desiredHeight, camera, needMipMaps, false);
+      if (
+        owner._textures &&
+        typeof engine.updateRenderTargetTextureSampleCount === "function"
+      ) {
+        owner._textures.forEach((rt) => {
+          if (rt.samples !== owner.samples) {
+            engine.updateRenderTargetTextureSampleCount(rt, owner.samples);
+          }
+        });
+      }
+    }
+  }
+  return resolveScenePassTarget(scene).ready;
+}
+
 /**
  * Inspect the scene's actual main-pass render target (matching capture-diagnostics /
  * antialiasing-pipeline) so prewarmed pipelines use the exact color format, depth format,
@@ -443,9 +590,10 @@ function collectShadowDepthTextures(
   scene: Scene,
   mesh: AbstractMesh,
   material: Material,
+  lightsOverride?: readonly Light[],
 ): Record<string, InternalTexture> | undefined {
   if (!scene.shadowsEnabled || !mesh.receiveShadows) return undefined;
-  const lights = mesh.lightSources;
+  const lights = lightsOverride ?? mesh.lightSources;
   if (!lights?.length) return undefined;
   const maxLights =
     (material as Material & { maxSimultaneousLights?: number })
@@ -476,6 +624,73 @@ function collectShadowDepthTextures(
       }
     }
     lightIndex++;
+  }
+  return textures;
+}
+
+function collectFloatTextures(
+  scene: Scene,
+  mesh: AbstractMesh,
+  material: Material | null | undefined,
+  textures?: Record<string, InternalTexture>,
+  includeMaterial = true,
+): Record<string, InternalTexture> | undefined {
+  const engine = scene.getEngine();
+  if (engine.getCaps().textureFloatLinearFiltering) return textures;
+  // Skinned meshes using float32 bone textures add a textureState bit on devices
+  // without float32 linear filtering (including shadow, glow and main passes).
+  if (
+    mesh.useBones &&
+    mesh.computeBonesUsingShaders &&
+    mesh.skeleton?.isUsingTextureForMatrices &&
+    typeof mesh.skeleton.getTransformMatrixTexture === "function"
+  ) {
+    let boneTex = mesh.skeleton.getTransformMatrixTexture(mesh);
+    if (!boneTex && typeof mesh.skeleton.prepare === "function") {
+      mesh.skeleton.prepare(true);
+      boneTex = mesh.skeleton.getTransformMatrixTexture(mesh);
+    }
+    const internal = boneTex?.getInternalTexture();
+    if (internal?.type === Constants.TEXTURETYPE_FLOAT) {
+      textures ??= {};
+      textures["boneSampler"] = internal;
+    }
+  }
+  if (!includeMaterial || !material) return textures;
+  if (material instanceof PBRMaterial) {
+    for (const [sampler, texture] of [
+      ["albedoSampler", material.albedoTexture],
+      ["emissiveSampler", material.emissiveTexture],
+      [
+        "reflectivitySampler",
+        material.metallicTexture ?? material.reflectivityTexture,
+      ],
+      ["bumpSampler", material.bumpTexture],
+      ["ambientSampler", material.ambientTexture],
+      ["opacitySampler", material.opacityTexture],
+      ["microSurfaceSampler", material.microSurfaceTexture],
+    ] as const) {
+      const internal = texture?.getInternalTexture();
+      if (internal?.type === Constants.TEXTURETYPE_FLOAT) {
+        textures ??= {};
+        textures[sampler] = internal;
+      }
+    }
+  } else if (material instanceof StandardMaterial) {
+    for (const [sampler, texture] of [
+      ["diffuseSampler", material.diffuseTexture],
+      ["emissiveSampler", material.emissiveTexture],
+      ["specularSampler", material.specularTexture],
+      ["bumpSampler", material.bumpTexture],
+      ["ambientSampler", material.ambientTexture],
+      ["opacitySampler", material.opacityTexture],
+    ] as const) {
+      const internal = texture?.getInternalTexture();
+      if (internal?.type === Constants.TEXTURETYPE_FLOAT) {
+        textures ??= {};
+        textures[sampler] = internal;
+      }
+    }
   }
   return textures;
 }
@@ -525,6 +740,8 @@ export function buildMeshPipelineOptions(
   target: WebGPUPipelineTargetDescriptor,
   allowInstanced = false,
   copyEffect?: Effect,
+  lightsOverride?: readonly Light[],
+  effectsOverride?: readonly (Effect | null | undefined)[],
 ): BuildMeshPipelineOptionsResult {
   if (mesh.isDisposed() || scene.isDisposed)
     return { status: "skip", reason: "disposed" };
@@ -546,7 +763,8 @@ export function buildMeshPipelineOptions(
     const material = subMesh.getMaterial();
     if (!material) continue;
     sawMaterial = true;
-    const effect = (copyEffect ??
+    const effect = (effectsOverride?.[i] ??
+      copyEffect ??
       subMesh.effect ??
       material.getEffect()) as EffectInternals | null;
     if (!effect || !effect.isReady() || !effect._pipelineContext) {
@@ -585,30 +803,12 @@ export function buildMeshPipelineOptions(
     const writeMask = material.disableColorWrite ? 0 : 0xf;
     const stencilEnabled = !!material.stencil?.enabled;
     const fillMode = material.fillMode;
-    let textures = collectShadowDepthTextures(scene, mesh, material);
-    // The helm batches bind float32 palettes. Without float32 filtering
-    // Babylon gives each bound palette a bit alongside the shadow map in
-    // the pipeline key. Use the sampler names from PBRBaseMaterial.bind.
-    if (
-      mesh.metadata?.helmBatch &&
-      material instanceof PBRMaterial &&
-      !engine.getCaps().textureFloatLinearFiltering
-    ) {
-      for (const [sampler, texture] of [
-        ["albedoSampler", material.albedoTexture],
-        ["emissiveSampler", material.emissiveTexture],
-        [
-          "reflectivitySampler",
-          material.metallicTexture ?? material.reflectivityTexture,
-        ],
-      ] as const) {
-        const internal = texture?.getInternalTexture();
-        if (internal?.type === Constants.TEXTURETYPE_FLOAT) {
-          textures ??= {};
-          textures[sampler] = internal;
-        }
-      }
-    }
+    const textures = collectFloatTextures(
+      scene,
+      mesh,
+      material,
+      collectShadowDepthTextures(scene, mesh, material, lightsOverride),
+    );
 
     if (transparent && material.needDepthPrePass) {
       entries.push({
@@ -673,13 +873,392 @@ export function buildMeshPipelineOptions(
   };
 }
 
-// An offscreen picture can need the same mesh and shader as the camera,
-// with different colour, depth or sample settings. Keep their queue entries independent.
-interface ExtraPass {
-  texture: RenderTargetTexture;
-  queued: Set<AbstractMesh>;
-  warmed: WeakMap<AbstractMesh, string>;
+/**
+ * Derive exact Babylon 9.40 pipeline options for a shadow-caster mesh in a ShadowGenerator pass.
+ */
+export function buildShadowPipelineOptions(
+  scene: Scene,
+  mesh: AbstractMesh,
+  generator: ShadowGenerator,
+  allowInstanced = false,
+): {
+  result: BuildMeshPipelineOptionsResult;
+  target?: WebGPUPipelineTargetDescriptor;
+} {
+  if (mesh.isDisposed() || scene.isDisposed)
+    return { result: { status: "skip", reason: "disposed" } };
+  if (mesh instanceof InstancedMesh)
+    return { result: { status: "skip", reason: "instanced" } };
+  const geometry = mesh.geometry;
+  if (!geometry || mesh.getTotalVertices() <= 0 || !mesh.subMeshes?.length)
+    return { result: { status: "skip", reason: "no-geometry" } };
+
+  const sg = generator as ShadowGeneratorInternals;
+  const shadowMap = sg.getShadowMapForRendering?.() ?? sg.getShadowMap();
+  if (!shadowMap || typeof sg.isReady !== "function")
+    return { result: { status: "skip", reason: "no-material" } };
+  const target = resolveCopyTarget(shadowMap);
+  if (!target) return { result: { status: "skip", reason: "no-material" } };
+
+  const engine = scene.getEngine();
+  const prevPassId = engine.currentRenderPassId;
+  const entries: IWebGPURenderPipelineAsyncCreationOptions[] = [];
+  const effectIds: string[] = [];
+  let sawMaterial = false;
+  let skippedInstancedOnly = false;
+  let instanced = false;
+
+  engine.currentRenderPassId = shadowMap.renderPassId;
+  try {
+    mesh.computeWorldMatrix(true);
+    const useRHS = scene.useRightHandedSystem;
+    const detNeg =
+      typeof (mesh as MeshInternals)._getWorldMatrixDeterminant === "function"
+        ? (mesh as MeshInternals)._getWorldMatrixDeterminant!() < 0
+        : false;
+    const filter = sg._filter ?? sg.filter;
+    const writeMask = filter === 5 /* FILTER_PCF */ ? 0 : 0xf;
+    const depthCompare = engine.useReverseDepthBuffer
+      ? Constants.GEQUAL
+      : Constants.LEQUAL;
+
+    for (let i = 0; i < mesh.subMeshes.length; i++) {
+      const subMesh = mesh.subMeshes[i]!;
+      const material = subMesh.getMaterial() as MaterialInternals | null;
+      if (!material || subMesh.verticesCount === 0) continue;
+      if (sg.customAllowRendering && !sg.customAllowRendering(subMesh))
+        continue;
+      sawMaterial = true;
+      const renderingMesh = subMesh.getRenderingMesh() as MeshInternals;
+      const hasHwInst =
+        !!engine.getCaps().instancedArrays &&
+        (renderingMesh.hasThinInstances ||
+          (hasPlainInstances(scene, renderingMesh) &&
+            (renderingMesh as { instances?: AbstractMesh[] }).instances
+              ?.length! > 0));
+      const isTransparent = material.needAlphaBlendingForMesh(renderingMesh);
+      if (!sg.isReady(subMesh, hasHwInst, isTransparent)) {
+        return { result: { status: "not-ready" }, target };
+      }
+      const drawWrapper =
+        material.shadowDepthWrapper?.getEffect(
+          subMesh,
+          generator,
+          shadowMap.renderPassId,
+        ) ?? subMesh._getDrawWrapper();
+      const effect = drawWrapper?.effect as EffectInternals | null | undefined;
+      if (!effect || !effect.isReady() || !effect._pipelineContext) {
+        return { result: { status: "not-ready" }, target };
+      }
+      if (usesInstanceBuffers(mesh, effect)) {
+        if (!allowInstanced || !hasPlainInstances(scene, mesh)) {
+          skippedInstancedOnly = true;
+          continue;
+        }
+        instanced = true;
+      }
+
+      let sideOrientation =
+        typeof material._getEffectiveOrientation === "function"
+          ? material._getEffectiveOrientation(renderingMesh)
+          : (material.sideOrientation ?? renderingMesh.sideOrientation ?? 1);
+      if ((detNeg && !useRHS) || (!detNeg && useRHS)) {
+        sideOrientation = sideOrientation === 0 ? 1 : 0;
+      }
+      const forceBack = !!generator.forceBackFacesOnly;
+      const reverseSide = forceBack ? true : sideOrientation === 0;
+      const frontFace = reverseSide
+        ? target.invertY
+          ? 1
+          : 2
+        : target.invertY
+          ? 2
+          : 1;
+      const cullEnabled = forceBack ? true : material.backFaceCulling;
+      const cullFace = (material.cullBackFaces ?? true) ? 1 : 2;
+      const textures = collectFloatTextures(
+        scene,
+        mesh,
+        material,
+        undefined,
+        false,
+      );
+
+      entries.push({
+        effect,
+        mesh,
+        subMesh,
+        fillMode: material.fillMode,
+        sampleCount: target.sampleCount,
+        ...(target.colorFormat ? { colorFormat: target.colorFormat } : {}),
+        ...(target.depthStencilFormat
+          ? { depthStencilFormat: target.depthStencilFormat }
+          : {}),
+        alphaMode: Constants.ALPHA_DISABLE,
+        depthWrite: true,
+        depthTest: true,
+        depthCompare,
+        cullEnabled,
+        cullFace,
+        frontFace,
+        writeMask,
+        stencilEnabled: false,
+        ...(textures ? { textures } : {}),
+      });
+      effectIds.push(
+        `sm:${i}:${effect.uniqueId}:${writeMask}:${frontFace}:${cullEnabled ? 1 : 0}:${textures ? Object.keys(textures).join(",") : ""}`,
+      );
+    }
+  } finally {
+    engine.currentRenderPassId = prevPassId;
+  }
+
+  if (!sawMaterial) return { result: { status: "skip", reason: "no-material" }, target };
+  if (entries.length === 0 && skippedInstancedOnly)
+    return { result: { status: "skip", reason: "instanced" }, target };
+  if (entries.length === 0)
+    return { result: { status: "skip", reason: "no-material" }, target };
+
+  return {
+    target,
+    result: {
+      status: "ready",
+      entries,
+      effectSignature: effectIds.join(";"),
+      instanced,
+    },
+  };
 }
+
+/**
+ * Derive exact Babylon 9.40 pipeline options for a mesh rendered by an active GlowLayer.
+ */
+export function buildGlowPipelineOptions(
+  scene: Scene,
+  mesh: AbstractMesh,
+  layer: GlowLayer,
+  allowInstanced = false,
+): {
+  result: BuildMeshPipelineOptionsResult;
+  target?: WebGPUPipelineTargetDescriptor;
+} {
+  if (mesh.isDisposed() || scene.isDisposed || !layer.isEnabled)
+    return { result: { status: "skip", reason: "disposed" } };
+  if (mesh instanceof InstancedMesh)
+    return { result: { status: "skip", reason: "instanced" } };
+  const geometry = mesh.geometry;
+  if (!geometry || mesh.getTotalVertices() <= 0 || !mesh.subMeshes?.length)
+    return { result: { status: "skip", reason: "no-geometry" } };
+  if (!layer.hasMesh(mesh))
+    return { result: { status: "skip", reason: "no-material" } };
+
+  const mainTexture = layer.mainTexture;
+  const thin = (layer as GlowLayerInternals)._thinEffectLayer;
+  if (!mainTexture || !thin?._isSubMeshReady)
+    return { result: { status: "skip", reason: "no-material" } };
+  const target = resolveCopyTarget(mainTexture);
+  if (!target) return { result: { status: "skip", reason: "no-material" } };
+
+  const engine = scene.getEngine();
+  const prevPassId = engine.currentRenderPassId;
+  const entries: IWebGPURenderPipelineAsyncCreationOptions[] = [];
+  const effectIds: string[] = [];
+  let sawMaterial = false;
+  let skippedInstancedOnly = false;
+  let instanced = false;
+
+  engine.currentRenderPassId = mainTexture.renderPassId;
+  try {
+    mesh.computeWorldMatrix(true);
+    const detNeg =
+      typeof (mesh as MeshInternals)._getWorldMatrixDeterminant === "function"
+        ? (mesh as MeshInternals)._getWorldMatrixDeterminant!() < 0
+        : false;
+    const depthTest = engine.getDepthBuffer();
+
+    for (let i = 0; i < mesh.subMeshes.length; i++) {
+      const subMesh = mesh.subMeshes[i]!;
+      const material = subMesh.getMaterial() as MaterialInternals | null;
+      if (!material) continue;
+      sawMaterial = true;
+      const renderingMesh = subMesh.getRenderingMesh() as MeshInternals;
+      const hasHwInst =
+        renderingMesh.hasThinInstances ||
+        (hasPlainInstances(scene, renderingMesh) &&
+          (renderingMesh as { instances?: AbstractMesh[] }).instances?.length! >
+            0);
+      const useOwnMaterial = !!thin._useMeshMaterial?.(renderingMesh);
+      thin._setEmissiveTextureAndColor?.(renderingMesh, subMesh, material);
+      const emissiveTex = thin._emissiveTextureAndColor?.texture ?? null;
+      if (!thin._isSubMeshReady(subMesh, hasHwInst, emissiveTex)) {
+        return { result: { status: "not-ready" }, target };
+      }
+
+      const renderingMaterial =
+        renderingMesh._internalAbstractMeshDataInfo?._materialForRenderPass?.[
+          mainTexture.renderPassId
+        ];
+      const drawWrapper =
+        subMesh._getDrawWrapper() ?? renderingMaterial?._getDrawWrapper?.();
+      const effect = (
+        useOwnMaterial
+          ? (drawWrapper?.effect ?? subMesh.effect ?? material.getEffect())
+          : drawWrapper?.effect
+      ) as EffectInternals | null | undefined;
+      if (!effect || !effect.isReady() || !effect._pipelineContext) {
+        return { result: { status: "not-ready" }, target };
+      }
+      if (usesInstanceBuffers(mesh, effect)) {
+        if (!allowInstanced || !hasPlainInstances(scene, mesh)) {
+          skippedInstancedOnly = true;
+          continue;
+        }
+        instanced = true;
+      }
+
+      const transparent = material.needAlphaBlendingForMesh(renderingMesh);
+      const alphaMode = transparent
+        ? material.alphaMode
+        : Constants.ALPHA_DISABLE;
+      const depthWrite = transparent
+        ? !!material.forceDepthWrite
+        : !material.disableDepthWrite;
+      const depthCompare =
+        material.depthFunction !== 0
+          ? material.depthFunction
+          : engine.useReverseDepthBuffer
+            ? Constants.GEQUAL
+            : Constants.LEQUAL;
+      let sideOrientation =
+        typeof material._getEffectiveOrientation === "function"
+          ? material._getEffectiveOrientation(renderingMesh)
+          : (material.sideOrientation ?? renderingMesh.sideOrientation ?? 1);
+      if (detNeg) {
+        sideOrientation =
+          sideOrientation === Material.ClockWiseSideOrientation
+            ? Material.CounterClockWiseSideOrientation
+            : Material.ClockWiseSideOrientation;
+      }
+      const reverse = sideOrientation === Material.ClockWiseSideOrientation;
+      const frontFace = reverse
+        ? target.invertY
+          ? 1
+          : 2
+        : target.invertY
+          ? 2
+          : 1;
+      const cullEnabled = material.backFaceCulling;
+      const cullFace = (material.cullBackFaces ?? true) ? 1 : 2;
+      const writeMask = material.disableColorWrite ? 0 : 0xf;
+      const stencilEnabled = !!material.stencil?.enabled;
+      const textures = collectFloatTextures(
+        scene,
+        mesh,
+        material,
+        useOwnMaterial
+          ? collectShadowDepthTextures(scene, mesh, material)
+          : undefined,
+        useOwnMaterial,
+      );
+
+      if (transparent && material.needDepthPrePass) {
+        entries.push({
+          effect,
+          mesh,
+          subMesh,
+          fillMode: material.fillMode,
+          sampleCount: target.sampleCount,
+          ...(target.colorFormat ? { colorFormat: target.colorFormat } : {}),
+          ...(target.depthStencilFormat
+            ? { depthStencilFormat: target.depthStencilFormat }
+            : {}),
+          alphaMode: Constants.ALPHA_DISABLE,
+          depthWrite: true,
+          depthTest,
+          depthCompare,
+          cullEnabled,
+          cullFace,
+          frontFace,
+          writeMask: 0,
+          stencilEnabled,
+          ...(textures ? { textures } : {}),
+        });
+      }
+
+      entries.push({
+        effect,
+        mesh,
+        subMesh,
+        fillMode: material.fillMode,
+        sampleCount: target.sampleCount,
+        ...(target.colorFormat ? { colorFormat: target.colorFormat } : {}),
+        ...(target.depthStencilFormat
+          ? { depthStencilFormat: target.depthStencilFormat }
+          : {}),
+        alphaMode,
+        depthWrite,
+        depthTest,
+        depthCompare,
+        cullEnabled,
+        cullFace,
+        frontFace,
+        writeMask,
+        stencilEnabled,
+        ...(textures ? { textures } : {}),
+      });
+      effectIds.push(
+        `gl:${i}:${effect.uniqueId}:${alphaMode}:${depthWrite ? 1 : 0}:${frontFace}:${textures ? Object.keys(textures).join(",") : ""}`,
+      );
+    }
+  } finally {
+    engine.currentRenderPassId = prevPassId;
+  }
+
+  if (!sawMaterial) return { result: { status: "skip", reason: "no-material" }, target };
+  if (entries.length === 0 && skippedInstancedOnly)
+    return { result: { status: "skip", reason: "instanced" }, target };
+  if (entries.length === 0)
+    return { result: { status: "skip", reason: "no-material" }, target };
+
+  return {
+    target,
+    result: {
+      status: "ready",
+      entries,
+      effectSignature: effectIds.join(";"),
+      instanced,
+    },
+  };
+}
+
+// An offscreen picture, shadow map, glow layer, or alternate lighting variant can need
+// its own pipeline for the same mesh. Keep each pass's queue/warm tracking independent.
+type ExtraPass =
+  | {
+      kind: "copy";
+      texture: RenderTargetTexture;
+      queued: Set<AbstractMesh>;
+      warmed: WeakMap<AbstractMesh, string>;
+    }
+  | {
+      kind: "shadow";
+      generator: ShadowGenerator;
+      queued: Set<AbstractMesh>;
+      warmed: WeakMap<AbstractMesh, string>;
+    }
+  | {
+      kind: "glow";
+      layer: GlowLayer;
+      queued: Set<AbstractMesh>;
+      warmed: WeakMap<AbstractMesh, string>;
+    }
+  | {
+      kind: "variant";
+      lights: readonly Light[];
+      effects: readonly (Effect | null | undefined)[];
+      queued: Set<AbstractMesh>;
+      warmed: WeakMap<AbstractMesh, string>;
+    };
 
 interface QueueEntry {
   /** The one-submesh copy can have a different image processing shader. */
@@ -690,6 +1269,13 @@ interface QueueEntry {
   priority: number;
   seq: number;
   attempts: number;
+}
+
+export interface WebGPUPipelineTagPending {
+  queued: number;
+  inFlight: number;
+  total: number;
+  names: string[];
 }
 
 export interface WebGPUPipelinePrewarmController {
@@ -705,9 +1291,34 @@ export interface WebGPUPipelinePrewarmController {
     tag: WebGPUPipelinePrewarmTag,
     filter?: (mesh: AbstractMesh) => boolean,
   ): number;
+  /** Enqueue all enabled first-view meshes across main, shadow, glow and transmission passes. */
+  enqueueFirstView(tag?: WebGPUPipelinePrewarmTag): number;
+  /** Enqueue meshes against every active shadow generator pass on the scene. */
+  enqueueShadowCasters(
+    meshes: AbstractMesh | readonly AbstractMesh[],
+    tag: WebGPUPipelinePrewarmTag,
+  ): number;
+  /** Enqueue a mesh with an alternate light list and compiled effects (e.g. outside-light crew). */
+  enqueueOutsideVariant(
+    mesh: AbstractMesh,
+    tag: WebGPUPipelinePrewarmTag,
+    effects: readonly (Effect | null | undefined)[],
+    lights: readonly Light[],
+  ): number;
+  /** Check if every eligible mesh has ready WebGPU pipelines for `texture`, enqueuing misses asynchronously. */
+  ensureTargetReady(
+    meshes: readonly AbstractMesh[],
+    texture: RenderTargetTexture,
+    tag?: WebGPUPipelinePrewarmTag,
+  ): boolean;
   /** At the chair the flight bank is needed before the EVA exterior. */
   preferHelm(near: boolean): void;
+  /** Step bounded background prewarming after the first frame is ready. */
   step(budgetOverride?: Partial<WebGPUPipelinePrewarmBudget>): number;
+  /** Step bounded async prewarming under the loading cover (before first-frame release). */
+  stepLoading(budgetOverride?: Partial<WebGPUPipelinePrewarmBudget>): number;
+  /** Inspect remaining queued and in-flight work for a specific tag (for loading progress and gating). */
+  pendingForTag(tag: WebGPUPipelinePrewarmTag): WebGPUPipelineTagPending;
   markFirstFrameReady(): void;
   setSuspended(suspended: boolean): void;
   setAsyncPipelineCreation(enabled: boolean, persist?: boolean): void;
@@ -784,6 +1395,7 @@ function emptyTagStats(): Record<
   WebGPUPipelineTagStats
 > {
   return {
+    "first-view": { queued: 0, warmed: 0, created: 0 },
     eva: { queued: 0, warmed: 0, created: 0 },
     "ship-bank": { queued: 0, warmed: 0, created: 0 },
     "planet-arrival": { queued: 0, warmed: 0, created: 0 },
@@ -792,10 +1404,22 @@ function emptyTagStats(): Record<
   };
 }
 
+function emptyTagCounts(): Record<WebGPUPipelinePrewarmTag, number> {
+  return {
+    "first-view": 0,
+    eva: 0,
+    "ship-bank": 0,
+    "planet-arrival": 0,
+    "planet-lod": 0,
+    scene: 0,
+  };
+}
+
 /**
  * Scene-owned controller for Babylon 9.40 WebGPU pipeline prewarming and opt-in
  * asynchronousPipelineCreation:
  * - Bounded per-frame prewarming via WebGPUEngine.createRenderPipelineAsync.
+ * - Loading-cover async prewarming for main, shadow, glow and transmission passes.
  * - Opt-in asynchronousPipelineCreation stays OFF during initial startup / first-frame
  *   readiness, on WebGL2, while suspended, and automatically falls back to synchronous
  *   creation on any async pipeline error or WebGPU failure.
@@ -820,6 +1444,7 @@ export function createWebGPUPipelinePrewarm(
   let suspended = false;
   let fallbackReason: string | undefined;
   let lastTargetSignature: string | undefined;
+  let lastTarget: WebGPUPipelineTargetDescriptor | undefined;
   let targetRevision = 0;
   let seq = 0;
   let inFlight = 0;
@@ -843,6 +1468,9 @@ export function createWebGPUPipelinePrewarm(
   const queuedMeshes = new Set<AbstractMesh>();
   let warmed = new WeakMap<AbstractMesh, string>();
   const byTag = emptyTagStats();
+  const inFlightByTag = emptyTagCounts();
+  const pendingByKey = new Map<string, number>();
+  const failedKeys = new Set<string>();
 
   const syncAsyncFlag = () => {
     if (!webgpuEngine || webgpuEngine.isDisposed) return;
@@ -876,15 +1504,59 @@ export function createWebGPUPipelinePrewarm(
     queue.splice(idx, 0, entry);
   };
 
-  const passes = new WeakMap<RenderTargetTexture, ExtraPass>();
-  const enqueueOne = (
+  const copyPasses = new WeakMap<
+    RenderTargetTexture,
+    Extract<ExtraPass, { kind: "copy" }>
+  >();
+  const shadowPasses = new WeakMap<
+    ShadowGenerator,
+    Extract<ExtraPass, { kind: "shadow" }>
+  >();
+  const glowPasses = new WeakMap<
+    GlowLayer,
+    Extract<ExtraPass, { kind: "glow" }>
+  >();
+  const variantPass: Extract<ExtraPass, { kind: "variant" }> = {
+    kind: "variant",
+    lights: [],
+    effects: [],
+    queued: new Set(),
+    warmed: new WeakMap(),
+  };
+
+  const getCopyPass = (texture: RenderTargetTexture) => {
+    let pass = copyPasses.get(texture);
+    if (!pass) {
+      pass = { kind: "copy", texture, queued: new Set(), warmed: new WeakMap() };
+      copyPasses.set(texture, pass);
+    }
+    return pass;
+  };
+  const getShadowPass = (generator: ShadowGenerator) => {
+    let pass = shadowPasses.get(generator);
+    if (!pass) {
+      pass = {
+        kind: "shadow",
+        generator,
+        queued: new Set(),
+        warmed: new WeakMap(),
+      };
+      shadowPasses.set(generator, pass);
+    }
+    return pass;
+  };
+  const getGlowPass = (layer: GlowLayer) => {
+    let pass = glowPasses.get(layer);
+    if (!pass) {
+      pass = { kind: "glow", layer, queued: new Set(), warmed: new WeakMap() };
+      glowPasses.set(layer, pass);
+    }
+    return pass;
+  };
+
+  const resolveCandidateMesh = (
     candidate: AbstractMesh,
-    tag: WebGPUPipelinePrewarmTag,
-    pass?: ExtraPass,
-    copyEffect?: Effect,
-  ): boolean => {
-    if (!supported || disposed || !prefs.prewarmEnabled) return false;
-    // Hardware instances are drawn by their source mesh, so that is what gets warmed (once).
+  ): AbstractMesh | undefined => {
     const mesh =
       candidate instanceof InstancedMesh &&
       !candidate.isDisposed() &&
@@ -896,9 +1568,22 @@ export function createWebGPUPipelinePrewarm(
       mesh instanceof InstancedMesh ||
       mesh.getTotalVertices() <= 0
     ) {
-      return false;
+      return undefined;
     }
-    if (copyEffect && (!pass || mesh.subMeshes?.length !== 1)) return false;
+    return mesh;
+  };
+
+  const enqueueOne = (
+    candidate: AbstractMesh,
+    tag: WebGPUPipelinePrewarmTag,
+    pass?: ExtraPass,
+    copyEffect?: Effect,
+  ): boolean => {
+    if (!supported || disposed || !prefs.prewarmEnabled) return false;
+    const mesh = resolveCandidateMesh(candidate);
+    if (!mesh) return false;
+    if (copyEffect && (!pass || pass.kind !== "copy" || mesh.subMeshes?.length !== 1))
+      return false;
     const queued = pass?.queued ?? queuedMeshes;
     if (queued.has(mesh)) return false;
     if (queue.length >= baseBudget.maxQueueSize) return false;
@@ -931,16 +1616,259 @@ export function createWebGPUPipelinePrewarm(
     options.onFallback?.(reason);
   };
 
+  const stepImpl = (
+    budgetOverride: Partial<WebGPUPipelinePrewarmBudget> | undefined,
+    allowBeforeFirstFrame: boolean,
+  ): number => {
+    lastStepMs = 0;
+    if (
+      !webgpuEngine ||
+      disposed ||
+      scene.isDisposed ||
+      webgpuEngine.isDisposed ||
+      !prefs.prewarmEnabled ||
+      (!allowBeforeFirstFrame && !firstFrameReady) ||
+      suspended
+    ) {
+      return 0;
+    }
+    // With nothing queued, still notice a changed target now and then: targetRevision() is what
+    // makes the owners of hidden banks queue them again (SSAO or MSAA switched live).
+    const idle = queue.length === 0;
+    if (!allowBeforeFirstFrame && idle && idleSteps++ % IDLE_TARGET_CHECK_STEPS !== 0)
+      return 0;
+    const defaultSet = allowBeforeFirstFrame
+      ? LOADING_WEBGPU_PREWARM_BUDGET
+      : baseBudget;
+    const budget: WebGPUPipelinePrewarmBudget = budgetOverride
+      ? { ...defaultSet, ...budgetOverride }
+      : defaultSet;
+    if (!idle && inFlight >= budget.maxInFlight) return 0;
+
+    const target = resolveScenePassTarget(scene);
+    if (!target.ready) return 0;
+    lastTarget = target;
+    if (target.signature !== lastTargetSignature) {
+      lastTargetSignature = target.signature;
+      targetRevision++;
+      warmed = new WeakMap<AbstractMesh, string>();
+      variantPass.warmed = new WeakMap<AbstractMesh, string>();
+    }
+    prePassSeen ||= target.mrt;
+    if (idle) return 0;
+    const isolated = canPrewarmIsolated(webgpuEngine);
+    // A single-target pipeline is never the one a pre-pass draw uses, so do not pretend.
+    if (target.mrt && !isolated) {
+      skippedMrt++;
+      return 0;
+    }
+
+    const stepStart = now();
+    let inspected = 0;
+    let startedPipelines = 0;
+    const deferred: QueueEntry[] = [];
+
+    while (
+      queue.length > 0 &&
+      inspected < budget.maxMeshesPerFrame &&
+      startedPipelines < budget.maxPipelinesPerFrame &&
+      inFlight < budget.maxInFlight
+    ) {
+      if (inspected > 0 && now() - stepStart >= budget.maxCpuMsPerFrame) {
+        break;
+      }
+      const entry = queue.pop()!;
+      (entry.pass?.queued ?? queuedMeshes).delete(entry.mesh);
+      byTag[entry.tag].queued = Math.max(0, byTag[entry.tag].queued - 1);
+
+      if (entry.mesh.isDisposed() || entry.copyEffect?.isDisposed) continue;
+      inspected++;
+      meshesInspected++;
+      const pass = entry.pass;
+      let drawTarget: WebGPUPipelineTargetDescriptor | undefined;
+      let built: BuildMeshPipelineOptionsResult;
+      let ignoreDepthBias = false;
+      const cache = pass?.warmed ?? warmed;
+
+      if (pass?.kind === "shadow") {
+        const res = buildShadowPipelineOptions(
+          scene,
+          entry.mesh,
+          pass.generator,
+          isolated,
+        );
+        drawTarget = res.target;
+        built = res.result;
+        ignoreDepthBias = true;
+      } else if (pass?.kind === "glow") {
+        const res = buildGlowPipelineOptions(
+          scene,
+          entry.mesh,
+          pass.layer,
+          isolated,
+        );
+        drawTarget = res.target;
+        built = res.result;
+      } else if (pass?.kind === "variant") {
+        drawTarget = target;
+        built = buildMeshPipelineOptions(
+          scene,
+          entry.mesh,
+          drawTarget,
+          isolated,
+          undefined,
+          pass.lights,
+          pass.effects,
+        );
+      } else {
+        drawTarget = pass ? resolveCopyTarget(pass.texture) : target;
+        if (!drawTarget) continue;
+        // The pre-pass has its own shader variants. Hidden meshes keep the previous variant until
+        // asked again, and warming that one would be useless, so refresh the effect first.
+        built =
+          !entry.copyEffect && prePassSeen && !entry.mesh.isReady(true)
+            ? { status: "not-ready" }
+            : buildMeshPipelineOptions(
+                scene,
+                entry.mesh,
+                drawTarget,
+                isolated,
+                entry.copyEffect,
+              );
+        if (built.status === "not-ready" && !prePassSeen && !entry.copyEffect) {
+          // Trigger bounded shader readiness once; never spin in a blocking loop.
+          if (entry.mesh.isReady(true)) {
+            built = buildMeshPipelineOptions(
+              scene,
+              entry.mesh,
+              drawTarget,
+              isolated,
+            );
+          }
+        }
+      }
+
+      if (!drawTarget) continue;
+      if (built.status === "not-ready") {
+        if (entry.attempts < budget.maxRetriesPerMesh) {
+          entry.attempts++;
+          deferred.push(entry);
+        }
+        continue;
+      }
+      if (built.status === "skip") {
+        if (built.reason === "instanced") skippedInstanced++;
+        continue;
+      }
+
+      const warmKey = `${drawTarget.signature}|${built.effectSignature}`;
+      if (cache.get(entry.mesh) === warmKey) continue;
+
+      let promises: Promise<GPURenderPipeline>[];
+      try {
+        promises =
+          drawTarget.mrt ||
+          built.instanced ||
+          ignoreDepthBias ||
+          (isolated && built.entries.some((e) => e.alphaMode))
+            ? createIsolatedPipelinesAsync(
+                webgpuEngine as unknown as WebGPUEngine,
+                drawTarget.prepass,
+                built.entries,
+                ignoreDepthBias,
+              )
+            : webgpuEngine.createRenderPipelineAsync(built.entries);
+      } catch (error) {
+        pipelinesFailed++;
+        failedKeys.add(warmKey);
+        if (prefs.asyncPipelineCreation) {
+          fallback(
+            `WebGPU async pipeline prewarm threw: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+        continue;
+      }
+
+      cache.set(entry.mesh, warmKey);
+      meshesWarmed++;
+      byTag[entry.tag].warmed++;
+
+      if (promises.length === 0) {
+        pipelinesAlreadyCached += built.entries.length;
+      } else {
+        if (built.entries.length > promises.length) {
+          pipelinesAlreadyCached += built.entries.length - promises.length;
+        }
+        startedPipelines += promises.length;
+        pipelinesCreated += promises.length;
+        if (drawTarget.mrt) mrtPipelinesCreated += promises.length;
+        byTag[entry.tag].created += promises.length;
+        inFlight += promises.length;
+        inFlightByTag[entry.tag] += promises.length;
+        pendingByKey.set(
+          warmKey,
+          (pendingByKey.get(warmKey) ?? 0) + promises.length,
+        );
+        const entryTag = entry.tag;
+        for (let p = 0; p < promises.length; p++) {
+          const promise = promises[p]!;
+          const targetMesh = entry.mesh;
+          const finishKey = () => {
+            inFlight = Math.max(0, inFlight - 1);
+            inFlightByTag[entryTag] = Math.max(0, inFlightByTag[entryTag] - 1);
+            const left = (pendingByKey.get(warmKey) ?? 1) - 1;
+            if (left <= 0) pendingByKey.delete(warmKey);
+            else pendingByKey.set(warmKey, left);
+          };
+          promise.then(
+            () => {
+              finishKey();
+            },
+            (error) => {
+              finishKey();
+              if (disposed) return;
+              pipelinesFailed++;
+              failedKeys.add(warmKey);
+              if (cache.get(targetMesh) === warmKey) {
+                cache.delete(targetMesh);
+              }
+              if (prefs.asyncPipelineCreation) {
+                fallback(
+                  `WebGPU async render pipeline failed: ${error instanceof Error ? error.message : String(error)}`,
+                );
+              }
+            },
+          );
+        }
+      }
+    }
+
+    // Re-enqueue deferred shader-compiling entries for a subsequent frame.
+    for (let i = 0; i < deferred.length; i++) {
+      const entry = deferred[i]!;
+      if (
+        !entry.mesh.isDisposed() &&
+        !(entry.pass?.queued ?? queuedMeshes).has(entry.mesh) &&
+        queue.length < baseBudget.maxQueueSize
+      ) {
+        (entry.pass?.queued ?? queuedMeshes).add(entry.mesh);
+        byTag[entry.tag].queued++;
+        entry.seq = ++seq;
+        insertQueueEntry(entry);
+      }
+    }
+
+    lastStepMs = Math.max(0, now() - stepStart);
+    totalStepMs += lastStepMs;
+    return startedPipelines;
+  };
+
   const controller: WebGPUPipelinePrewarmController = {
     supported,
 
     enqueue(meshes, tag, texture, copyEffect) {
       if (!supported || disposed || !prefs.prewarmEnabled) return 0;
-      let pass = texture && passes.get(texture);
-      if (texture && !pass) {
-        pass = { texture, queued: new Set(), warmed: new WeakMap() };
-        passes.set(texture, pass);
-      }
+      const pass = texture ? getCopyPass(texture) : undefined;
       if (Array.isArray(meshes)) {
         if (copyEffect) return 0;
         let added = 0;
@@ -965,6 +1893,168 @@ export function createWebGPUPipelinePrewarm(
       return added;
     },
 
+    enqueueShadowCasters(meshes, tag) {
+      if (!supported || disposed || !prefs.prewarmEnabled || !scene.shadowsEnabled)
+        return 0;
+      const list = Array.isArray(meshes) ? meshes : [meshes as AbstractMesh];
+      if (!list.length) return 0;
+      let added = 0;
+      for (let i = 0; i < scene.lights.length; i++) {
+        const light = scene.lights[i]!;
+        if (!light.isEnabled() || !light.shadowEnabled) continue;
+        const sg = light.getShadowGenerator() as ShadowGenerator | null;
+        if (!sg) continue;
+        const pass = getShadowPass(sg);
+        for (let j = 0; j < list.length; j++) {
+          if (enqueueOne(list[j]!, tag, pass)) added++;
+        }
+      }
+      return added;
+    },
+
+    enqueueOutsideVariant(mesh, tag, effects, lights) {
+      if (!supported || disposed || !prefs.prewarmEnabled) return 0;
+      if (!effects.length || !effects.some((e) => e?.isReady())) return 0;
+      const pass: Extract<ExtraPass, { kind: "variant" }> = {
+        kind: "variant",
+        lights,
+        effects,
+        queued: variantPass.queued,
+        warmed: variantPass.warmed,
+      };
+      return enqueueOne(mesh, tag, pass) ? 1 : 0;
+    },
+
+    enqueueFirstView(tag = "first-view") {
+      if (!supported || disposed || !prefs.prewarmEnabled) return 0;
+      let added = 0;
+      const camMask = scene.activeCamera?.layerMask ?? 0x0fffffff;
+      // 1. Main scene pass: all enabled, visible meshes in the active camera mask.
+      for (let i = 0; i < scene.meshes.length; i++) {
+        const mesh = scene.meshes[i]!;
+        if (
+          !mesh.isEnabled() ||
+          !mesh.isVisible ||
+          mesh.visibility <= 0 ||
+          !(mesh.layerMask & camMask)
+        )
+          continue;
+        if (enqueueOne(mesh, tag)) added++;
+      }
+      // 2. Shadow map passes for every active shadow-casting light.
+      if (scene.shadowsEnabled) {
+        for (let i = 0; i < scene.lights.length; i++) {
+          const light = scene.lights[i]!;
+          if (!light.isEnabled() || !light.shadowEnabled) continue;
+          const sg = light.getShadowGenerator() as ShadowGenerator | null;
+          const shadowMap = sg?.getShadowMapForRendering?.() ?? sg?.getShadowMap();
+          const casters = shadowMap?.renderList;
+          if (!sg || !casters?.length) continue;
+          const pass = getShadowPass(sg);
+          for (let j = 0; j < casters.length; j++) {
+            const caster = casters[j]!;
+            if (
+              !caster.isEnabled() ||
+              !caster.isVisible ||
+              caster.visibility <= 0 ||
+              pass.warmed.has(caster)
+            )
+              continue;
+            if (enqueueOne(caster, tag, pass)) added++;
+          }
+        }
+      }
+      // 3. Glow layer passes for every enabled GlowLayer.
+      for (let i = 0; i < scene.effectLayers.length; i++) {
+        const layer = scene.effectLayers[i] as GlowLayer;
+        if (!layer?.isEnabled || !layer.mainTexture) continue;
+        const pass = getGlowPass(layer);
+        for (let j = 0; j < scene.meshes.length; j++) {
+          const mesh = scene.meshes[j]!;
+          if (
+            !mesh.isEnabled() ||
+            !mesh.isVisible ||
+            mesh.visibility <= 0 ||
+            pass.warmed.has(mesh) ||
+            !layer.hasMesh(mesh)
+          )
+            continue;
+          if (enqueueOne(mesh, tag, pass)) added++;
+        }
+      }
+      // 4. Transmission opaque helper pass, if active and needed by visible materials.
+      const helper = (
+        scene as Scene & {
+          _transmissionHelper?: {
+            getOpaqueTarget?: () => RenderTargetTexture | null | undefined;
+          };
+        }
+      )._transmissionHelper;
+      const opaqueTarget = helper?.getOpaqueTarget?.();
+      if (opaqueTarget && opaqueTarget._shouldRender?.()) {
+        const copyPass = getCopyPass(opaqueTarget);
+        const list = opaqueTarget.renderList ?? scene.meshes;
+        for (let i = 0; i < list.length; i++) {
+          const mesh = list[i]!;
+          if (
+            !mesh.isEnabled() ||
+            !mesh.isVisible ||
+            mesh.visibility <= 0 ||
+            copyPass.warmed.has(mesh)
+          )
+            continue;
+          if (enqueueOne(mesh, tag, copyPass)) added++;
+        }
+      }
+      return added;
+    },
+
+    ensureTargetReady(meshes, texture, tag = "scene") {
+      if (!supported || disposed || !prefs.prewarmEnabled) return true;
+      const drawTarget = resolveCopyTarget(texture);
+      if (!drawTarget) return true;
+      const pass = getCopyPass(texture);
+      const isolated = canPrewarmIsolated(webgpuEngine);
+      const urgentTag: WebGPUPipelinePrewarmTag = firstFrameReady
+        ? "eva"
+        : "first-view";
+      let allReady = true;
+      for (let i = 0; i < meshes.length; i++) {
+        const mesh = resolveCandidateMesh(meshes[i]!);
+        if (!mesh) continue;
+        const built = buildMeshPipelineOptions(
+          scene,
+          mesh,
+          drawTarget,
+          isolated,
+        );
+        if (built.status === "skip") continue;
+        if (built.status === "not-ready") {
+          enqueueOne(mesh, urgentTag, pass);
+          allReady = false;
+          continue;
+        }
+        const warmKey = `${drawTarget.signature}|${built.effectSignature}`;
+        if (failedKeys.has(warmKey)) continue;
+        if (pass.warmed.get(mesh) === warmKey) {
+          if (pendingByKey.has(warmKey)) allReady = false;
+          continue;
+        }
+        // If this RTT has identical single-target formats/samples/invertY to the main pass
+        // and the mesh is already warmed & settled in the main pass, it hits Babylon's cache.
+        if (lastTarget && sameSingleTarget(drawTarget, lastTarget)) {
+          const mainKey = `${lastTarget.signature}|${built.effectSignature}`;
+          if (warmed.get(mesh) === mainKey && !pendingByKey.has(mainKey)) {
+            pass.warmed.set(mesh, warmKey);
+            continue;
+          }
+        }
+        enqueueOne(mesh, tag === "scene" ? urgentTag : tag, pass);
+        allReady = false;
+      }
+      return allReady;
+    },
+
     preferHelm(near) {
       if (near === helmFirst) return;
       helmFirst = near;
@@ -975,187 +2065,23 @@ export function createWebGPUPipelinePrewarm(
     },
 
     step(budgetOverride) {
-      lastStepMs = 0;
-      if (
-        !webgpuEngine ||
-        disposed ||
-        scene.isDisposed ||
-        webgpuEngine.isDisposed ||
-        !prefs.prewarmEnabled ||
-        !firstFrameReady ||
-        suspended
-      ) {
-        return 0;
+      return stepImpl(budgetOverride, false);
+    },
+
+    stepLoading(budgetOverride) {
+      return stepImpl(budgetOverride, true);
+    },
+
+    pendingForTag(tag): WebGPUPipelineTagPending {
+      const names: string[] = [];
+      for (let i = 0; i < queue.length && names.length < 16; i++) {
+        const item = queue[i]!;
+        if (item.tag === tag) names.push(item.mesh.name);
       }
-      // With nothing queued, still notice a changed target now and then: targetRevision() is what
-      // makes the owners of hidden banks queue them again (SSAO or MSAA switched live).
-      const idle = queue.length === 0;
-      if (idle && idleSteps++ % IDLE_TARGET_CHECK_STEPS !== 0) return 0;
-      const budget: WebGPUPipelinePrewarmBudget = budgetOverride
-        ? { ...baseBudget, ...budgetOverride }
-        : baseBudget;
-      if (!idle && inFlight >= budget.maxInFlight) return 0;
-
-      const target = resolveScenePassTarget(scene);
-      if (!target.ready) return 0;
-      if (target.signature !== lastTargetSignature) {
-        lastTargetSignature = target.signature;
-        targetRevision++;
-        warmed = new WeakMap<AbstractMesh, string>();
-      }
-      prePassSeen ||= target.mrt;
-      if (idle) return 0;
-      const isolated = canPrewarmIsolated(webgpuEngine);
-      // A single-target pipeline is never the one a pre-pass draw uses, so do not pretend.
-      if (target.mrt && !isolated) {
-        skippedMrt++;
-        return 0;
-      }
-
-      const stepStart = now();
-      let inspected = 0;
-      let startedPipelines = 0;
-      const deferred: QueueEntry[] = [];
-
-      while (
-        queue.length > 0 &&
-        inspected < budget.maxMeshesPerFrame &&
-        startedPipelines < budget.maxPipelinesPerFrame &&
-        inFlight < budget.maxInFlight
-      ) {
-        if (inspected > 0 && now() - stepStart >= budget.maxCpuMsPerFrame) {
-          break;
-        }
-        const entry = queue.pop()!;
-        (entry.pass?.queued ?? queuedMeshes).delete(entry.mesh);
-        byTag[entry.tag].queued = Math.max(0, byTag[entry.tag].queued - 1);
-
-        if (entry.mesh.isDisposed() || entry.copyEffect?.isDisposed) continue;
-        inspected++;
-        meshesInspected++;
-        const pass = entry.pass;
-        const drawTarget = pass ? resolveCopyTarget(pass.texture) : target;
-        if (!drawTarget) continue;
-        const cache = pass?.warmed ?? warmed;
-
-        // The pre-pass has its own shader variants. Hidden meshes keep the previous variant until
-        // asked again, and warming that one would be useless, so refresh the effect first.
-        let built: BuildMeshPipelineOptionsResult =
-          !entry.copyEffect && prePassSeen && !entry.mesh.isReady(true)
-            ? { status: "not-ready" }
-            : buildMeshPipelineOptions(
-                scene,
-                entry.mesh,
-                drawTarget,
-                isolated,
-                entry.copyEffect,
-              );
-        if (built.status === "not-ready" && !prePassSeen && !entry.copyEffect) {
-          // Trigger bounded shader readiness once; never spin in a blocking loop.
-          if (entry.mesh.isReady(true)) {
-            built = buildMeshPipelineOptions(
-              scene,
-              entry.mesh,
-              drawTarget,
-              isolated,
-            );
-          }
-        }
-        if (built.status === "not-ready") {
-          if (entry.attempts < budget.maxRetriesPerMesh) {
-            entry.attempts++;
-            deferred.push(entry);
-          }
-          continue;
-        }
-        if (built.status === "skip") {
-          if (built.reason === "instanced") skippedInstanced++;
-          continue;
-        }
-
-        const warmKey = `${drawTarget.signature}|${built.effectSignature}`;
-        if (cache.get(entry.mesh) === warmKey) continue;
-
-        let promises: Promise<GPURenderPipeline>[];
-        try {
-          promises =
-            drawTarget.mrt ||
-            built.instanced ||
-            (isolated && built.entries.some((entry) => entry.alphaMode))
-              ? createIsolatedPipelinesAsync(
-                  webgpuEngine as unknown as WebGPUEngine,
-                  drawTarget.prepass,
-                  built.entries,
-                )
-              : webgpuEngine.createRenderPipelineAsync(built.entries);
-        } catch (error) {
-          pipelinesFailed++;
-          if (prefs.asyncPipelineCreation) {
-            fallback(
-              `WebGPU async pipeline prewarm threw: ${error instanceof Error ? error.message : String(error)}`,
-            );
-          }
-          continue;
-        }
-
-        cache.set(entry.mesh, warmKey);
-        meshesWarmed++;
-        byTag[entry.tag].warmed++;
-
-        if (promises.length === 0) {
-          pipelinesAlreadyCached += built.entries.length;
-        } else {
-          if (built.entries.length > promises.length) {
-            pipelinesAlreadyCached += built.entries.length - promises.length;
-          }
-          startedPipelines += promises.length;
-          pipelinesCreated += promises.length;
-          if (drawTarget.mrt) mrtPipelinesCreated += promises.length;
-          byTag[entry.tag].created += promises.length;
-          inFlight += promises.length;
-          for (let p = 0; p < promises.length; p++) {
-            const promise = promises[p]!;
-            const targetMesh = entry.mesh;
-            promise.then(
-              () => {
-                inFlight = Math.max(0, inFlight - 1);
-              },
-              (error) => {
-                inFlight = Math.max(0, inFlight - 1);
-                if (disposed) return;
-                pipelinesFailed++;
-                if (cache.get(targetMesh) === warmKey) {
-                  cache.delete(targetMesh);
-                }
-                if (prefs.asyncPipelineCreation) {
-                  fallback(
-                    `WebGPU async render pipeline failed: ${error instanceof Error ? error.message : String(error)}`,
-                  );
-                }
-              },
-            );
-          }
-        }
-      }
-
-      // Re-enqueue deferred shader-compiling entries for a subsequent frame.
-      for (let i = 0; i < deferred.length; i++) {
-        const entry = deferred[i]!;
-        if (
-          !entry.mesh.isDisposed() &&
-          !(entry.pass?.queued ?? queuedMeshes).has(entry.mesh) &&
-          queue.length < baseBudget.maxQueueSize
-        ) {
-          (entry.pass?.queued ?? queuedMeshes).add(entry.mesh);
-          byTag[entry.tag].queued++;
-          entry.seq = ++seq;
-          insertQueueEntry(entry);
-        }
-      }
-
-      lastStepMs = Math.max(0, now() - stepStart);
-      totalStepMs += lastStepMs;
-      return startedPipelines;
+      const queued = byTag[tag].queued;
+      const active = inFlightByTag[tag];
+      if (active > 0 && names.length < 16) names.push("pipelines");
+      return { queued, inFlight: active, total: queued + active, names };
     },
 
     markFirstFrameReady() {
@@ -1191,8 +2117,10 @@ export function createWebGPUPipelinePrewarm(
 
     invalidateTarget() {
       lastTargetSignature = undefined;
+      lastTarget = undefined;
       targetRevision++;
       warmed = new WeakMap<AbstractMesh, string>();
+      variantPass.warmed = new WeakMap<AbstractMesh, string>();
     },
 
     fallback,
@@ -1232,6 +2160,7 @@ export function createWebGPUPipelinePrewarm(
           ? { targetSignature: lastTargetSignature }
           : {}),
         byTag: {
+          "first-view": { ...byTag["first-view"] },
           eva: { ...byTag.eva },
           "ship-bank": { ...byTag["ship-bank"] },
           "planet-arrival": { ...byTag["planet-arrival"] },
@@ -1246,7 +2175,13 @@ export function createWebGPUPipelinePrewarm(
       disposed = true;
       queue.length = 0;
       queuedMeshes.clear();
-      for (const tag of ALL_TAGS) byTag[tag].queued = 0;
+      variantPass.queued.clear();
+      pendingByKey.clear();
+      failedKeys.clear();
+      for (const tag of ALL_TAGS) {
+        byTag[tag].queued = 0;
+        inFlightByTag[tag] = 0;
+      }
       if (webgpuEngine && !webgpuEngine.isDisposed) {
         webgpuEngine.asynchronousPipelineCreation = false;
       }

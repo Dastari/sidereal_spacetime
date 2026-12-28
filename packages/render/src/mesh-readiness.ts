@@ -81,11 +81,29 @@ export function waitForRenderRoot(
   });
 }
 
-/** The pause between two frames, for `buildShadersAhead`. */
-export const framePassed = (scene: Scene) =>
-  new Promise<void>((done) =>
-    scene.onAfterRenderObservable.addOnce(() => done()),
-  );
+const frameWaiters = new WeakMap<Scene, (() => void)[]>();
+/** The pause between two frames, for `buildShadersAhead`. One lasting listener per scene avoids
+ * Babylon's deferred-unregister `setTimeout` churn on every frame. */
+export function framePassed(scene: Scene): Promise<void> {
+  if (scene.isDisposed) return new Promise(() => {});
+  let list = frameWaiters.get(scene);
+  if (!list) {
+    list = [];
+    frameWaiters.set(scene, list);
+    const after = scene.onAfterRenderObservable.add(() => {
+      const pending = list!.splice(0);
+      for (let i = 0; i < pending.length; i++) pending[i]!();
+    });
+    scene.onDisposeObservable.addOnce(() => {
+      scene.onAfterRenderObservable.remove(after);
+      list!.length = 0;
+      frameWaiters.delete(scene);
+    });
+  }
+  return new Promise<void>((done) => {
+    list!.push(done);
+  });
+}
 
 const draws = new WeakMap<
   Scene,

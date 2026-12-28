@@ -22,6 +22,7 @@ export function createFirstFrameGate(
   scene: Pick<Scene, "isReady">,
   patienceMs = FIRST_FRAME_PATIENCE_MS,
   unready: () => readonly string[] = () => unreadyParts(scene as Scene),
+  extraReady: () => boolean = () => true,
 ) {
   let last: number | undefined,
     lookedAt = -Infinity,
@@ -45,7 +46,7 @@ export function createFirstFrameGate(
       return { parts, part: most ? 1 - parts.length / most : 0 };
     },
     open(nowMs: number) {
-      if (scene.isReady()) return true;
+      if (scene.isReady() && extraReady()) return true;
       waited += Math.min(nowMs - (last ?? nowMs), LONGEST_FRAME_MS);
       last = nowMs;
       look(nowMs);
