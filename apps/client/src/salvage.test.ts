@@ -1,13 +1,14 @@
 import { prefabById } from "@sidereal/content/prefabs";
 import { prefabCargoGrids } from "@sidereal/content/ship-prefab";
 import { salvageHold } from "./grid-storage";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { readObjectTip } from "./object-tip";
 import { moveCargoBatch, moveScopedCargo } from "./scoped-cargo";
 import {
   deckSalvageTips,
   openPiles,
+  oreCollector,
   pileContainer,
   pullIn,
   salvageOnDeck,
@@ -143,6 +144,79 @@ test("the beam brings a pile to where it can be opened", async () => {
     "updateTractorTarget",
   ]);
   expect(calls[1]![1]).toMatchObject({ holdX: 1002.5, expectedRevision: 1n });
+});
+
+test("the tractor follows a rock through its fragments until stopped, one checked request at a time", async () => {
+  const ice = {
+    ...pile(1110),
+    kind: "ore_chunk",
+    oreRock: "rock",
+    sourceName: "Water ice",
+    looseKg: 5,
+    pulledBy: "",
+  };
+  const pieces = [
+    { ...ice, id: "one" },
+    { ...ice, id: "elsewhere", oreRock: "other" },
+    { ...ice, id: "taken", pulledBy: "someone" },
+    { ...ice, id: "two" },
+    { ...ice, id: "three" },
+  ];
+  const collectSalvage = vi.fn(async () => {});
+  const table = {
+    iter: () => pieces,
+    id: { find: (id: string) => pieces.find((p) => p.id === id) },
+    onDelete: vi.fn(),
+    onUpdate: vi.fn(),
+    removeOnUpdate: vi.fn(),
+    removeOnDelete: vi.fn(),
+  };
+  const c = {
+    db: {
+      visibleSalvageContainers: table,
+      visibleShipSalvageDrones: { iter: () => [] },
+    },
+    reducers: { collectSalvage },
+  } as unknown as DbConnection;
+  const collector = oreCollector();
+  const leave = collector.listen(c, "mine", vi.fn());
+  const arrive = (id: string) =>
+    table.onDelete.mock.calls[0]![0](null, { ...ice, id, pulledBy: "mine" });
+  const tip = () =>
+    shipSalvageTips({
+      ship: { ...ship, id: "mine" },
+      piles: pieces,
+      projectors: [{ mountId: "tractor", at: [0, 0], rangeM: 180 }],
+      veins: [
+        { rockId: "rock~1.0", remainingUnits: 23 },
+        { rockId: "rock~1.1", remainingUnits: 4 },
+        { rockId: "rock~1.2", remainingUnits: 79, known: false },
+      ],
+      collecting: collector.active(),
+    })[0]!;
+  expect(tip().note).toBe("15 kg loose, 27 kg in the rock");
+  await collector.collect(c, "mine", "one");
+  expect(collectSalvage).toHaveBeenCalledTimes(1);
+  expect(tip().offers[0]?.label).toBe("Stop after this piece");
+  arrive("one");
+  expect(collectSalvage).toHaveBeenLastCalledWith({
+    shipId: "mine",
+    salvageId: "two",
+  });
+  await collector.collect(c, "mine", "three");
+  arrive("two");
+  expect(collectSalvage).toHaveBeenCalledTimes(2);
+  await collector.collect(c, "mine", "three");
+  table.onUpdate.mock.calls[0]![0](
+    null,
+    { ...ice, id: "three", pulledBy: "mine" },
+    { ...ice, oreRock: "" },
+  );
+  expect(collector.active()).toBeUndefined();
+  leave();
+  expect(table.removeOnDelete).toHaveBeenCalledWith(
+    table.onDelete.mock.calls[0]![0],
+  );
 });
 
 test("ship salvage tooltip offers drone collection alongside tractor beam with clear refusals", () => {
