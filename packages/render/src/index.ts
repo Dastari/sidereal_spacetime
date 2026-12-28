@@ -3655,14 +3655,6 @@ async function buildWorld(
             : undefined,
       });
     if (avatar.isEnabled() && !crewOutfit?.pending) ownJoined?.step(dt);
-    remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
-      reducedMotion: state.reducedMotion,
-      heightOf: stationHeight(),
-      shows: placeShown,
-      names: !freeCamera,
-      groundAt: stationVessel?.groundAt,
-      ladderAt: stationVessel?.ladderAt,
-    });
     stationExteriors.framePeople(debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
     });
@@ -3891,6 +3883,16 @@ async function buildWorld(
     }
     prefabView?.setInterior(state.interior);
     updateInteriorScope();
+    // Place bodies and names against this picture’s room list. A guest can
+    // reveal or lose sight of a crewmate on this very frame.
+    remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
+      reducedMotion: state.reducedMotion,
+      heightOf: stationHeight(),
+      shows: placeShown,
+      names: !freeCamera,
+      groundAt: stationVessel?.groundAt,
+      ladderAt: stationVessel?.ladderAt,
+    });
     const helmNext =
       state.nextView === "helm" && !state.eva && !state.airlockCycle;
     if (
@@ -5477,7 +5479,7 @@ async function buildWorld(
         bindDeck(input);
         debugCollision = createDebugCollisionSource(next);
         deckLight.structure(vesselRoot.getChildMeshes(), true);
-        interiorScope?.extend();
+        interiorScope?.extend(prefabBinding?.doc);
         prefabPicker?.select(state.selectedObject);
         fastSnapshot?.invalidate();
         flightActiveSet.invalidate();

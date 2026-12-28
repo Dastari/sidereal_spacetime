@@ -30,6 +30,8 @@ import {
   splitVisitorDocument,
 } from "@sidereal/sim/visitor-document";
 import { cabinLighting } from "../cabin-lighting";
+import { createInteriorScope } from "../interior-scope";
+import { prefabBindingOf } from "../prefab-ship-interaction";
 import { moldedLightRig } from "../molded-plastic";
 import { createPbrLightBudget, protectPbrLight } from "../pbr-light-budget";
 import { loadPrefabShipPresentation } from "../prefab-ship-presentation";
@@ -220,10 +222,29 @@ it("stages the airlock and its threshold paint without rebuilding either neighbo
     );
   const first = ["room-hall", "room-eng", "room-bridge", "room-cabin"];
   const root = new TransformNode("ship", scene);
+  const place = { instanceId: "ship", deckId: PREFAB_DECK_ID };
+  const current = doc(...first);
+  const revealed = doc(...first, "room-lock");
+  const scope = createInteriorScope(scene, {
+    ...place,
+    root,
+    documentJson: current,
+    prefab: prefabBindingOf(current)!.doc,
+    glowMasks: () => [],
+    setFittings() {},
+  })!;
+  const frame = (visibleRooms: string[], x = 0, y = 1) =>
+    scope.frame({
+      scope: { ...place, visibleRooms },
+      interior: true,
+      x,
+      y,
+      dt: 0.05,
+    });
   const view = (await loadPrefabShipPresentation(
     scene,
     root,
-    doc(...first),
+    current,
     undefined,
     "{}",
     undefined,
@@ -238,13 +259,27 @@ it("stages the airlock and its threshold paint without rebuilding either neighbo
     .getChildMeshes()
     .filter((mesh) => mesh.name.includes(":batch:"));
   const fresh = () => banks().filter((node) => !old.has(node));
-  const next = (await view.prepareRooms!(
-    doc(...first, "room-lock"),
-    "{}",
-    async () => {},
-  ))!;
+  frame(first);
+  const visible = [...first, "room-lock"];
+  frame(visible);
+  const next = (await view.prepareRooms!(revealed, "{}", async () => {}))!;
   expect(fresh().every((node) => !node.isEnabled())).toBe(true);
+  expect(scope.diagnostics().drawn.sort()).toEqual([...first].sort());
+  expect(scope.shows(2.7, 1.55)).toBe(false);
+  // Movement can outrun the build. Only the cover under the visitor
+  // drops to deck level, leaving the empty shell out of the draw list.
+  frame(visible, 2.7, 1.55);
+  expect(scope.shows(2.7, 1.55)).toBe(false);
+  const cover = scene.getMeshByName("room-cover")!;
+  expect(cover.getBoundingInfo().boundingBox.minimum.y).toBe(0);
+  expect(cover.getBoundingInfo().boundingBox.maximum.y).toBeGreaterThan(1);
+  frame(visible);
   next.show();
+  scope.extend(prefabBindingOf(revealed)!.doc);
+  frame(visible);
+  expect(scope.shows(2.7, 1.55)).toBe(true);
+  expect(Object.keys(scope.diagnostics().fading)).toEqual(["room-lock"]);
+  scope.dispose();
   expect(
     fresh()
       .map((node) => node.name.split(":").at(-1))
