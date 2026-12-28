@@ -375,6 +375,9 @@ export async function createWayfarerLiveView(
         {
           parent: root,
           batchRegions: regions,
+          mergeFurniture:
+            typeof location !== "undefined" &&
+            new URLSearchParams(location.search).get("chunks") === "1",
           assetLighting,
           reuseSources: true,
           transformGeometry: surface,

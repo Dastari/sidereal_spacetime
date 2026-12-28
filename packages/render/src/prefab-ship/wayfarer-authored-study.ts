@@ -4,7 +4,7 @@ import { primeCombatPick } from "../combat-pick";
 import { steps } from "../steps";
 import { shieldPart } from "../shield-motion";
 import { batteryDisplay, isChargeLamp } from "./store-lights";
-import { paintFamily, type PaintSpan } from "./ship-palette";
+import { paintFamily, plainSurface, type PaintSpan } from "./ship-palette";
 import { ShipFinishes, solidFinish, solidKey } from "./ship-finishes";
 import { takesCoating } from "./orbital-surface";
 import { registerOwnedShadowCasterBank } from "../shadow-transform-refresh";
@@ -560,6 +560,8 @@ export async function loadAuthoredStudy(
     /** Merge static deck equipment surfaces while preserving exact `CabinBounce`,
      * `reactor-bounce`, `sheltered`, and spinning `rotor` boundaries. */
     mergeDeckStatic?: boolean;
+    /** The pinned Wayfarer deck never changes theme. Only identical cabin paints may share. */
+    mergeFurniture?: boolean;
     /** Source-pinned reusable object metadata; independent of scene and placement names. */
     assetLighting?: ReadonlyMap<string, AuthoredAssetLighting>;
     /** Optional grammar clipping/deformation, after the native node and instance transforms.
@@ -724,8 +726,28 @@ export async function loadAuthoredStudy(
         const gameStrength = ownedEmission
           ? sourceStrength
           : Math.min(sourceStrength, 1);
+        // The numeric suffix on cabin paints can vary even where the GLB
+        // colours are identical. Keep the slot and every shading input. Using
+        // the same vertex format avoids a shader variant for vertex colours.
+        const alias =
+          options.mergeFurniture &&
+          !options.themed &&
+          !options.paintKit &&
+          !ownedEmission &&
+          piece.id.startsWith("prop.") &&
+          family === "rubber" &&
+          !definition.extensions &&
+          /^cab_[a-z]+_\d+$/.test(original.name) &&
+          plainSurface(original) &&
+          original.name.replace(/_\d+$/, "");
         const sourceKey = canonical([
-          sourceMaterialIdentity(source, definition, family),
+          alias
+            ? authoredMaterialIdentity(
+                source.document,
+                { ...definition, name: alias, extras: { sr_family: family } },
+                family,
+              )
+            : sourceMaterialIdentity(source, definition, family),
           ...(original.name === "ion" && piece.id.startsWith("reactor.")
             ? ["reactor"]
             : []),
@@ -734,7 +756,7 @@ export async function loadAuthoredStudy(
           ...(shieldEmitterSurface(piece.id, original.name)
             ? ["shield-emitter"]
             : []),
-          palette[original.name]?.sourceSlotName ?? null,
+          alias || (palette[original.name]?.sourceSlotName ?? null),
           options.themed
             ? (authoredThemeSlot(original.name, palette) ?? null)
             : null,
