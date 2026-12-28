@@ -5,6 +5,11 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "../mesh-roles";
+import {
+  SHIP_OPENING_GLSL,
+  SHIP_OPENING_UNIFORMS,
+  bindShipOpening,
+} from "../see-player";
 
 /** All light of the lanes in one draw: no real lights, textures or glow passes. */
 const vertexSource = `
@@ -17,7 +22,9 @@ uniform mat4 worldViewProjection;
 varying vec2 coord;
 varying vec4 tint;
 varying float shape;
+varying vec3 place;
 void main(){
+  place=position;
   coord=uv;
   tint=color;
   shape=profile;
@@ -28,6 +35,8 @@ precision highp float;
 varying vec2 coord;
 varying vec4 tint;
 varying float shape;
+varying vec3 place;
+${SHIP_OPENING_GLSL}
 void main(){
   float r=length(coord);
   float core=0.0;
@@ -73,7 +82,7 @@ void main(){
     vec2 h=abs(dot(a,a)<dot(b,b)?a:b);
     light=0.16+0.5*smoothstep(0.42,0.49,max(h.y,dot(h,vec2(0.866025,0.5))));
   }
-  gl_FragColor=vec4((tint.rgb*light+vec3(core))*tint.a,0.0);
+  gl_FragColor=vec4((tint.rgb*light+vec3(core))*tint.a*(1.0-openedForShip(place)),0.0);
 }`;
 export const enum GlowShape {
   Lamp,
@@ -111,13 +120,14 @@ export function createGlowMesh(
     { vertexSource, fragmentSource },
     {
       attributes: ["position", "uv", "color", "profile"],
-      uniforms: ["worldViewProjection"],
+      uniforms: ["worldViewProjection", ...SHIP_OPENING_UNIFORMS],
       needAlphaBlending: true,
     },
   );
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
   material.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF;
+  bindShipOpening(material);
   mesh.material = material;
   mesh.isPickable = false;
   mesh.parent = parent;
