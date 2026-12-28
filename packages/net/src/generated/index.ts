@@ -439,6 +439,7 @@ import OwnCharacterWalletRow from "./own_character_wallet_table";
 import OwnCharactersRow from "./own_characters_table";
 import OwnChatRow from "./own_chat_table";
 import OwnCombatRow from "./own_combat_table";
+import OwnCombatActionRow from "./own_combat_action_table";
 import OwnCombatImpactRow from "./own_combat_impact_table";
 import OwnConstructionBlueprintsRow from "./own_construction_blueprints_table";
 import OwnConstructionDecksRow from "./own_construction_decks_table";
@@ -961,6 +962,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnCombatRow),
+  ownCombatAction: __table({
+    name: 'own_combat_action',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnCombatActionRow),
   ownCombatImpact: __table({
     name: 'own_combat_impact',
     indexes: [

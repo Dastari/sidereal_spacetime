@@ -598,6 +598,7 @@ import {
   type ShipInside,
 } from "./station-boarding";
 import {
+  actionsInSight,
   combatActionsFromView,
   crewmatesFromViews,
   presentationLook,
@@ -3215,9 +3216,7 @@ export default function App({
   );
   const ownCombatAction =
     c && ready && actor?.connected
-      ? [...c.db.visibleCombatActions.iter()].find(
-          (row) => row.characterId === actor.id,
-        )
+      ? (c.db.ownCombatAction.characterId.find(actor.id) ?? undefined)
       : undefined;
   const reloadNow = reloadClock.current.read(
     ownCombatAction,
@@ -8522,7 +8521,7 @@ export default function App({
       selfCharacterId: actor?.id,
       combatActions:
         deliverInterior && ready && c && actor?.connected
-          ? combatActionsFromView(c.db.visibleCombatActions.iter())
+          ? combatActionsFromView(actionsInSight(c.db))
           : [],
       drones:
         deliverInterior && ready && c && stationVisit

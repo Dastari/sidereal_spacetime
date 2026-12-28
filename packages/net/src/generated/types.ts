@@ -3552,6 +3552,9 @@ export type OwnChat = __Infer<typeof OwnChat>;
 export const OwnCombat = __t.object("OwnCombat", {});
 export type OwnCombat = __Infer<typeof OwnCombat>;
 
+export const OwnCombatAction = __t.object("OwnCombatAction", {});
+export type OwnCombatAction = __Infer<typeof OwnCombatAction>;
+
 export const OwnCombatImpact = __t.object("OwnCombatImpact", {});
 export type OwnCombatImpact = __Infer<typeof OwnCombatImpact>;
 

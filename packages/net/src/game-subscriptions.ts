@@ -91,6 +91,7 @@ export const GAME_VIEW_KEYS = [
   "ownShipMountSlots",
   "ownShipVoxelDamage",
   "visibleCombatActions",
+  "ownCombatAction",
   "ownConstructionDoors",
   "ownConstructionNativePressure",
   "ownNativeAirlocks",

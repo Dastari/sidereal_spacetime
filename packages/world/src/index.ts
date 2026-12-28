@@ -3954,6 +3954,11 @@ export const visibleCombatActions = db.view(
     ),
   ),
 );
+export const ownCombatAction = db.view(
+  { name: "own_combat_action", public: true },
+  t.array(combatTold.combatActionProjection),
+  auth.gameView(combatTold.ownCombatAction),
+);
 
 /** Additive (#471): the player's own level, trained skills and bought tree nodes. */
 export const ownProgress = db.view(

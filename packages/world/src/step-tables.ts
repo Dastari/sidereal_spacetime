@@ -81,15 +81,25 @@ function nameOf(key: unknown): string | bigint | undefined {
   return typeof identity === "bigint" ? identity : undefined;
 }
 
+/** Counts the steps and commands. A table forgets when it is next asked: most commands ask few of them,
+ * and to empty them all cost more than a small command itself. */
+let moment = 0;
+
 function rememberTable(table: Handle, key: string, list?: string) {
   const rows = new Map<string | bigint, Row | null>(),
     lists = new Map<string | bigint, Row[]>();
+  let of = moment;
   const forget = () => {
     rows.clear();
     lists.clear();
+    of = moment;
+  };
+  const current = () => {
+    if (of !== moment) forget();
   };
   const own = (row: Row | null) => row && { ...row };
   const written = (row: Row) => {
+    current();
     const name = nameOf(row[key]);
     if (name === undefined) forget();
     else rows.set(name, { ...row });
@@ -139,6 +149,7 @@ function rememberTable(table: Handle, key: string, list?: string) {
           value: (at: unknown) => {
             const name = nameOf(at);
             if (name === undefined) return primary.find(at);
+            current();
             let row = rows.get(name);
             if (row === undefined)
               rows.set(name, (row = primary.find(at) ?? null));
@@ -149,6 +160,7 @@ function rememberTable(table: Handle, key: string, list?: string) {
           value: (at: unknown) => {
             const name = nameOf(at),
               gone = primary.delete(at);
+            current();
             if (name === undefined) forget();
             else rows.set(name, null);
             lists.clear();
@@ -161,6 +173,7 @@ function rememberTable(table: Handle, key: string, list?: string) {
         value: (at: unknown) => {
           const name = nameOf(at);
           if (name === undefined) return index.filter!(at);
+          current();
           let found = lists.get(name);
           if (!found) {
             lists.set(name, (found = [...index.filter!(at)]));
@@ -171,10 +184,10 @@ function rememberTable(table: Handle, key: string, list?: string) {
       });
     Object.defineProperty(handle, accessor, { value: out, enumerable: true });
   }
-  return { handle, forget };
+  return handle;
 }
 
-const kept = new WeakMap<object, { db: object; forget(): void }>();
+const kept = new WeakMap<object, object>();
 const remembers = new WeakSet<object>();
 /** The same context with a `db` that remembers, for as long as `run` takes: a step of the world or one
  * command of a player. */
@@ -187,30 +200,27 @@ export function rememberingTables<C extends { db: object }, T>(
   if (remembers.has(db)) return run();
   let wrapped = kept.get(db);
   if (!wrapped) {
-    const tables: PropertyDescriptorMap = {},
-      forgets: (() => void)[] = [];
+    const tables: PropertyDescriptorMap = {};
     for (const [name, keys] of Object.entries(REMEMBERED)) {
       const [key, list] = keys as readonly [string, string?];
       const table = (db as Record<string, Handle | undefined>)[name];
       // Small databases of tests have only some of the tables.
       if (!(table?.[key] as Index | undefined)?.find) continue;
-      const { handle, forget } = rememberTable(table!, key, list);
-      tables[name] = { value: handle, enumerable: true };
-      forgets.push(forget);
+      tables[name] = {
+        value: rememberTable(table!, key, list),
+        enumerable: true,
+      };
     }
-    wrapped = {
-      db: Object.create(db, tables),
-      forget: () => forgets.forEach((f) => f()),
-    };
+    wrapped = Object.create(db, tables) as object;
     kept.set(db, wrapped);
-    remembers.add(wrapped.db);
+    remembers.add(wrapped);
   }
-  wrapped.forget();
-  ctx.db = wrapped.db;
+  moment++;
+  ctx.db = wrapped;
   try {
     return run();
   } finally {
     ctx.db = db;
-    wrapped.forget();
+    moment++;
   }
 }
