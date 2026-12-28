@@ -635,6 +635,16 @@ export function equip(
     );
   }
   commitItems(ctx, a, items);
+  if (slot === "hand") findPlaceOnBar(ctx, a.actor.id, itemId);
+}
+/** What is taken into the hands goes to the first free place of the bar, if it has none yet. */
+function findPlaceOnBar(ctx: Context, characterId: string, itemId: string) {
+  const places = [0, 1, 2, 3, 4].map((slot) =>
+    ctx.db.inventoryHotbar.id.find(`${characterId}:${slot}`),
+  );
+  if (places.some((place) => place?.itemId === itemId)) return;
+  const free = places.find((place) => place && !place.itemId);
+  if (free) ctx.db.inventoryHotbar.id.update({ ...free, itemId });
 }
 export function moveItem(
   ctx: Context,

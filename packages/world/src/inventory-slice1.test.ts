@@ -657,6 +657,12 @@ describe("Slice 1 Part 2: dedicated unequip + hotbar consumables", () => {
       expectedRevision: s.rev(ownerId),
       operationId: "equip-pistol",
     });
+    // A gun taken into the hands takes the first free place of the bar, once.
+    const onBar = () =>
+      f.db.inventoryHotbar.rows
+        .filter((h: Row) => h.characterId === ownerId)
+        .map((h: Row) => h.itemId);
+    expect(onBar()).toEqual([pistol.id, "", "", "", ""]);
     f.db.combatAim.insert({
       characterId: ownerId,
       active: true,
@@ -683,6 +689,7 @@ describe("Slice 1 Part 2: dedicated unequip + hotbar consumables", () => {
       expectedRevision: s.rev(ownerId),
       operationId: "re-equip-pistol",
     });
+    expect(onBar()).toEqual([pistol.id, "", "", "", ""]);
     f.db.combatAim.characterId.update({
       ...f.db.combatAim.characterId.find(ownerId),
       active: true,

@@ -90,7 +90,7 @@ export function drawBar(
       radius = (on ? BIG : SMALL) * scale,
       x = left + radius,
       held = ui.hover === id || ui.focus === id,
-      off = !!place.disabled || feedback === "disabled",
+      off = (!!place.disabled && !wait) || feedback === "disabled",
       box = { x: x - radius, y: middle - radius, w: 2 * radius, h: 2 * radius };
     left += 2 * radius;
     c.save();
