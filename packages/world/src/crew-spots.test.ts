@@ -61,7 +61,7 @@ test("five groups can read one room once and see moves, doors, station changes a
     for (let i = 0; i < 5; i++) {
       const [row] = read("hall");
       expect(row?.localX).toBe(1);
-      row!.localX = 99;
+      expect(Reflect.set(row!, "localX", 99)).toBe(false);
     }
     expect(scans).toBe(2);
     stand("hall");

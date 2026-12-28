@@ -254,16 +254,18 @@ const toldOf = ({ stationId: _, room: __, ...told }: Spot) => ({
   operatorSnapshot: undefined,
 });
 /** Everybody who stands in this room alone, as `current_interior_crew` tells of them. */
-export function* crewInRoom(
+export function crewInRoom(
   db: Pick<View, "crewSpot">,
   stationId: string,
   room: string,
 ) {
-  const read = () =>
-    Array.from(db.crewSpot.by_room.filter([stationId, room]), toldOf);
-  if (!room || !remembers(db)) return yield* read();
-  for (const row of sharedRows(db, roomTopic(stationId, room), read))
-    yield { ...row };
+  const rows = () => db.crewSpot.by_room.filter([stationId, room]);
+  if (!room || !remembers(db)) return Array.from(rows(), toldOf);
+  // The projection is flat. Each view builds its own list from the same
+  // immutable rows, so one reader cannot change what the next sees.
+  return sharedRows(db, roomTopic(stationId, room), () =>
+    Object.freeze(Array.from(rows(), (spot) => Object.freeze(toldOf(spot)))),
+  );
 }
 type Rooms = Iterable<string>;
 /** Those in no single room who are seen from one of these: in doorways and on stairs. */

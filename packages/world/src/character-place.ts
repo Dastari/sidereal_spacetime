@@ -225,6 +225,8 @@ const ASKED_OFTEN = {
   gameShipAccess: ["shipId", "ofShip"],
   ship: ["id", "ofShip"],
   // No mark stands for these.
+  // Every member of a room pass checks the same station in this view.
+  stationPlanHost: ["stationId"],
   evaBody: ["characterId"],
   constructionDeck: ["id"],
   viewMark: ["id"],
