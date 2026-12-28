@@ -2,6 +2,7 @@
  * In a dedicated, idle checkout after npm ci:
  *   node scripts/babylon-compare.mjs preview npm run prefab:harness -- --force
  *   node scripts/babylon-compare.mjs <full Babylon commit> npx vitest run packages/render/src
+ *   node scripts/babylon-compare.mjs <commit> --pair node scripts/prefab-render-harness/babylon-sample.mjs "scene=A&backend=webgl&quality=high"
  * Without a command, only resolve, build and fingerprint the two tarballs.
  */
 import { execFileSync } from "node:child_process";
@@ -16,7 +17,11 @@ import {
 } from "node:fs";
 import { resolve, join } from "node:path";
 
-const [ref, command, ...args] = process.argv.slice(2);
+const [ref, ...rest] = process.argv.slice(2);
+const paired = rest[0] === "--pair";
+if (paired) rest.shift();
+const [command, ...args] = rest;
+if (paired && !command) throw Error("--pair requires a command");
 const source = /^[0-9a-f]{40}$/.test(ref);
 if (!source && !/^(latest|preview|\d+\.\d+\.\d+(-[a-zA-Z0-9.-]+)?)$/.test(ref))
   throw Error("Supply latest, preview, a version or a full Babylon.js commit");
@@ -110,6 +115,8 @@ for (const path of tarballs)
     path,
   );
 if (command) {
+  if (paired) run(process.cwd(), command, ...args);
+  process.env.SIDEREAL_BABYLON_CANDIDATE = version;
   // A terminal interrupt must also run the restore block after the child exits.
   process.on("SIGINT", () => {
     process.exitCode = 130;

@@ -178,6 +178,16 @@ function repositoryAssets(): Plugin {
 }
 
 export default defineConfig({
+  // A source build can advertise exactly the installed release version.
+  // Its prebundled modules must not leak into the next baseline or vice versa.
+  ...(process.env.SIDEREAL_BABYLON_CANDIDATE && {
+    cacheDir: join(
+      repo,
+      "node_modules/.cache/babylon",
+      process.env.SIDEREAL_BABYLON_CANDIDATE,
+      "vite",
+    ),
+  }),
   define: {
     __PREFAB_SOURCE__: JSON.stringify({
       head: execFileSync("git", ["rev-parse", "HEAD"], {
