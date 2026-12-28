@@ -51,6 +51,8 @@ export const builds: {
   ) => void;
   /** The ground of a chosen row, if the usual letters are read on it. */
   chosen?: () => string | undefined;
+  /** The colours of the states, as they are read on this ground. */
+  tones?: (fill: string) => UiSkin["colors"];
 } = {};
 
 /** False in a look without borders: what a thing is made of says where it ends. */
@@ -73,7 +75,7 @@ export function onControl(style: ControlStyle, paint: () => void) {
       colors: {
         ...skin.colors,
         ...{ text, textSecondary: soft, textMuted: soft, primary: text },
-        ...{ input: fill, border: soft },
+        ...{ input: fill, border: soft, ...builds.tones?.(fill) },
       },
     };
     known.set(key, made);

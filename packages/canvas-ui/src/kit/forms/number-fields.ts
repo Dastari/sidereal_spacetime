@@ -619,11 +619,13 @@ export function drawCoordinatesField(
         selected: action.selected,
         description: action.label,
       });
-      drawFormIcon(
-        ui,
-        b,
-        action.icon,
-        action.icon === "check" ? palette.green : palette.blue,
+      ui.onButton(() =>
+        drawFormIcon(
+          ui,
+          b,
+          action.icon,
+          action.icon === "check" ? palette.green : palette.blue,
+        ),
       );
     }
     return height + second;

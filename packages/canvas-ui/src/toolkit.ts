@@ -37,7 +37,7 @@ import {
   type GlassA11yMeta,
   type GlassInputModality,
 } from "./glass-focus";
-import { builds, leanOf } from "./later-builds";
+import { builds, leanOf, onControl } from "./later-builds";
 import { drawChosenMark, drawFormedBar } from "./form-marks";
 import { canvasPen, type LinePen } from "./line-pen";
 import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
@@ -3350,6 +3350,13 @@ export class CanvasUI {
       y += size + 6;
     }
   }
+  /** The style of the button drawn last. */
+  private drawn?: ControlStyle;
+  /** Paints on the button drawn last, in the letters that are read on it. */
+  onButton(paint: () => void) {
+    if (this.drawn) onControl(this.drawn, paint);
+    else paint();
+  }
   button(
     id: string,
     label: string,
@@ -3471,7 +3478,12 @@ export class CanvasUI {
         this.measureWidth(canvasFont(size), text) > r.w - inset - 8 ||
         variant === "primary" ||
         (options.variant !== undefined && !id.includes(":choice:")));
-    options.content?.({ style, offset: down ? 1 : 0, hovered: !!active });
+    this.drawn = style;
+    const { content } = options;
+    if (content)
+      this.onButton(() =>
+        content({ style, offset: down ? 1 : 0, hovered: !!active }),
+      );
     const block = size + (caption ? 16 : 0);
     const textY = r.y + (r.h - block) / 2 + (down ? 1 : 0);
     if (options.pending && !options.content) {
@@ -3994,18 +4006,20 @@ export class CanvasUI {
     const x = r.x + r.w - 46,
       y = r.y + (r.h - 18) / 2;
     c.save();
-    this.text(
-      label,
-      r.x + 11,
-      r.y + (r.h - 15) / 2,
-      15,
-      disabled ? uiTheme.colors.textMuted : palette.text,
-      Math.max(0, r.w - 62),
-    );
-    this.switchTrack(
-      { x, y, w: 36, h: 18 },
-      { on: value, disabled, hovered: id === this.hover },
-    );
+    this.onButton(() => {
+      this.text(
+        label,
+        r.x + 11,
+        r.y + (r.h - 15) / 2,
+        15,
+        disabled ? uiTheme.colors.textMuted : palette.text,
+        Math.max(0, r.w - 62),
+      );
+      this.switchTrack(
+        { x, y, w: 36, h: 18 },
+        { on: value, disabled, hovered: id === this.hover },
+      );
+    });
     c.restore();
   }
   slider(

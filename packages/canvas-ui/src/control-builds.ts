@@ -7,7 +7,12 @@ import {
   resolveControlStyle,
   uiTheme,
 } from "@sidereal/ui/theme";
-import { contrast, loadBuildColors, mix } from "@sidereal/ui/theme-builds";
+import {
+  contrast,
+  firstReadable,
+  loadBuildColors,
+  mix,
+} from "@sidereal/ui/theme-builds";
 import { controlCornerCut } from "./component-state";
 import { drawChosenMark } from "./form-marks";
 import { builds, leanOf } from "./later-builds";
@@ -206,6 +211,16 @@ export function loadBuilds() {
       return fill && contrast(fill, uiTheme.colors.text) >= 4.5
         ? fill
         : undefined;
+    },
+    tones(fill) {
+      const { danger, warning, success } = uiTheme.colors,
+        on = (now: string, bright: string) =>
+          firstReadable([now, bright], fill);
+      return {
+        danger: on(danger, "#ff8eaa"),
+        warning: on(warning, "#ffd26d"),
+        success: on(success, "#74dcbb"),
+      };
     },
   } satisfies typeof builds);
 }

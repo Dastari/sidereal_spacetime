@@ -1,3 +1,4 @@
+import { uiTheme } from "@sidereal/ui/theme";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createScrollArea } from "./kit/data/scroll-area";
 import { CanvasUI } from "./toolkit";
@@ -444,5 +445,54 @@ describe("createWindowManager", () => {
     f.pointer("pointerup", x, y - 120, { pointerType: "touch" });
     expect(area.y).toBeGreaterThan(60);
     expect(tapped).toEqual([2]);
+  });
+
+  it("dresses each window in its own look, and what it opens in the same", () => {
+    const f = createManagerFixture(1024, 700);
+    const looks = {
+      place: { colors: { text: "#000001" } },
+      own: { colors: { text: "#000002" } },
+    };
+    const manager = createWindowManager(f.ui);
+    let seen: string[] = [];
+    const note = (what: string) => seen.push(what + uiTheme.colors.text);
+    const spec = (id: string, look?: "place"): ManagedWindowSpec => ({
+      ...{ id, title: id, look },
+      rect: { x: look ? 20 : 500, y: 60, w: 300, h: 240 },
+      draw: ({ content }) => {
+        note(id);
+        f.ui.overlay({
+          ...{ id: id + "-list", rect: content, dismiss() {} },
+          draw: () => note(id + "-list"),
+        });
+      },
+    });
+    f.ui.draw = () => {
+      note("page");
+      manager.draw([spec("ship", "place"), spec("bag")], {
+        bounds: { x: 0, y: 0, w: 1024, h: 700 },
+      });
+    };
+    const plain = uiTheme.colors.text;
+    manager.open("ship");
+    manager.open("bag");
+    f.paint();
+    expect(new Set(seen)).toEqual(
+      new Set(
+        ["page", "ship", "bag", "ship-list", "bag-list"].map((s) => s + plain),
+      ),
+    );
+    seen = [];
+    f.ui.looks = looks;
+    f.paint();
+    expect(new Set(seen)).toEqual(
+      new Set([
+        "page" + plain,
+        "ship#000001",
+        "ship-list#000001",
+        "bag#000002",
+        "bag-list#000002",
+      ]),
+    );
   });
 });
