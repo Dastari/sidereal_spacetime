@@ -4425,7 +4425,8 @@ async function buildWorld(
     if (firstFrame || !lastPicture.draw(frameStarted, resized)) {
       if (arrival) {
         fastSnapshot?.invalidate();
-        if (!arrival.draw(frameStarted, () => scene.render())) arrival = undefined;
+        if (!arrival.draw(frameStarted, () => scene.render()))
+          arrival = undefined;
       } else scene.render();
     }
     const drawMs = meter ? performance.now() - drawStart : 0;
@@ -5950,7 +5951,13 @@ async function buildWorld(
       });
     },
     arriveFromRoster() {
-      if (!crew || !avatar.isEnabled() || state.reducedMotion || state.reducedFlash) return;
+      if (
+        !crew ||
+        !avatar.isEnabled() ||
+        state.reducedMotion ||
+        state.reducedFlash
+      )
+        return;
       arrival?.dispose();
       arrival = createEntryBeam(avatar, true);
       fastSnapshot?.invalidate();
