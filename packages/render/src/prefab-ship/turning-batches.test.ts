@@ -132,3 +132,27 @@ test("a gun that is marked or hidden brings the separate meshes back", () => {
   expect(guns.every(({ turret }) => turret.layerMask === 0)).toBe(true);
   engine.dispose();
 });
+
+test("a lamp that dims and takes the colour of its glass along stays in the one mesh", () => {
+  const { engine, bank, guns, drawn, ready } = ship(),
+    joined = turningBatches(bank)!;
+  ready();
+  joined.update(true);
+  const paint = drawn().find((m) => m.metadata.helmBatch)!
+      .material as PBRMaterial,
+    texels = (of: "albedoTexture" | "emissiveTexture") =>
+      paint[of]!.getInternalTexture()!._bufferView as Float32Array;
+  // The dish and the shield emitters of a flying ship do this in every picture.
+  const { lamp } = guns[1]!;
+  lamp.albedoColor.set(0.25, 0.5, 0.75);
+  lamp.emissiveColor.set(0, 0, 0);
+  joined.update(true);
+  expect(drawn()).toHaveLength(3);
+  // Turret, lamp, turret, lamp …
+  expect([...texels("albedoTexture").subarray(12, 15)]).toEqual([
+    0.25, 0.5, 0.75,
+  ]);
+  expect([...texels("emissiveTexture").subarray(12, 15)]).toEqual([0, 0, 0]);
+  expect([...texels("albedoTexture").subarray(4, 7)]).toEqual([1, 1, 1]);
+  engine.dispose();
+});

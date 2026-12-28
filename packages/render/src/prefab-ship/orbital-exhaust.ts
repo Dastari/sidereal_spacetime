@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
@@ -81,30 +83,6 @@ export function orbitalNozzles(
   });
 }
 
-/** Reverse jets start in the middle of the drive and come out at its sides. A model that is shorter
- * than the flight data would have them start in the air behind it, so they move in, behind the lit
- * floor of its nozzle. */
-function insideDrive(
-  jet: ExhaustJet,
-  exits: readonly { nozzleX: number; nozzleY: number; radius: number }[],
-): ExhaustJet {
-  // The jets point forward, so a start behind the model is negative along them.
-  const ahead = Math.min(
-    ...exits.map(
-      (e) =>
-        (jet.nozzleX - e.nozzleX) * jet.exhaustX +
-        (jet.nozzleY - e.nozzleY) * jet.exhaustY,
-    ),
-  );
-  if (ahead >= 0) return jet;
-  const forward = 1.3 * Math.min(...exits.map((e) => e.radius)) - ahead;
-  return {
-    ...jet,
-    nozzleX: jet.nozzleX + forward * jet.exhaustX,
-    nozzleY: jet.nozzleY + forward * jet.exhaustY,
-  };
-}
-
 /** Bind each bank to its original actuator once. Both local and remote ships
  * pass achieved output through this adapter, including zero and loss of input. */
 export function mountExhaust(
@@ -138,10 +116,6 @@ export function mountExhaust(
   if (!bySource.size) return undefined;
   return (jets: ExhaustJet[]) =>
     jets.flatMap((jet) => {
-      if (jet.kind === "reverser") {
-        const exits = bySource.get(jet.id.replace(/#.*/, ""));
-        return [exits ? insideDrive(jet, exits) : jet];
-      }
       // The centre actuator feeds every forward-facing port of a steering
       // cluster. The lateral jets keep their own fixed, along-face positions.
       const id = jet.kind === "rcs" ? jet.id.split("#", 1)[0]! : jet.id;
@@ -290,8 +264,11 @@ export function previewPlumes(
   const material = new ShaderMaterial(
     "orbital-nozzle",
     scene,
-    { vertexSource, fragmentSource },
+    useNativeShaders(scene) ? nativeSource : { vertexSource, fragmentSource },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position", "axis", "uv"],
       uniforms: [
         "worldView",
@@ -359,3 +336,62 @@ export function previewPlumes(
   mesh.onDisposeObservable.addOnce(() => material.dispose());
   return mesh;
 }
+
+const nativeSource = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+attribute axis: vec3f;
+uniform ionPhase: f32;
+uniform worldView: mat4x4f;
+uniform projection: mat4x4f;
+varying plane: vec2f;
+varying direction: vec3f;
+varying phase: f32;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  var centerValue: vec4f = uniforms.worldView * vec4f(vertexInputs.position, 1.);
+  let exitAxis = mat3x3f(uniforms.worldView[0].xyz, uniforms.worldView[1].xyz, uniforms.worldView[2].xyz) * vertexInputs.axis;
+  vertexOutputs.direction = normalize(exitAxis);
+  vertexOutputs.plane = vertexInputs.uv;
+  vertexOutputs.phase = uniforms.ionPhase + dot(vertexInputs.position, vec3f(1.83, 3.17, .43));
+  centerValue = vec4f(centerValue.xy+(vertexInputs.uv * length(exitAxis)), centerValue.zw);
+  vertexOutputs.position = uniforms.projection * centerValue;
+}`,
+  fragmentSource: /* wgsl */ `
+uniform plume: vec3f;
+uniform supply: f32;
+uniform overload: f32;
+uniform thrust: f32;
+varying plane: vec2f;
+varying direction: vec3f;
+varying phase: f32;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let side = length(fragmentInputs.direction.xy);
+  let dir = fragmentInputs.direction.xy / max(.001, side);
+  let along = dot(fragmentInputs.plane, dir);
+  let across = abs(dot(fragmentInputs.plane, vec2f(-dir.y, dir.x)));
+  let radius2 = dot(fragmentInputs.plane, fragmentInputs.plane);
+  let profile = smoothstep(.22, .95, side);
+  let arc = along + .38 * across * across;
+  let waist = mix(.81, .39, smoothstep(.15, 1.42, arc));
+  let collar = smoothstep(-.26, -.02, along) * (1. - smoothstep(.58, .95, arc)) * (1. - smoothstep(waist - .12, waist, across));
+  let band = 1. - smoothstep(.025, .095, min(abs(arc - .17), abs(arc - .49)));
+  let offset = fragmentInputs.plane - fragmentInputs.direction.xy * .47;
+  let flare = exp(-1.8 * dot(offset, offset)) + .32 * exp(-.82 * radius2);
+  let lengthScale = .18 + .82 * uniforms.thrust + .36 * uniforms.overload;
+  let travel = along / lengthScale;
+  let pressure = .5 + .5 * cos(8. * travel - fragmentInputs.phase);
+  let tailWidth = mix(.48, .03, smoothstep(.15, 1.74, travel)) * (.84 + .16 * pressure);
+  let tail = profile * smoothstep(.06, .38, along) * (1. - smoothstep(.36, 1.75, travel)) * (1. - smoothstep(.1 * tailWidth, tailWidth, across));
+  let lip = (1. - profile) * (1. - smoothstep(.02, .19, abs(radius2 - .57)));
+  let tint = uniforms.plume;
+  let ion = tint * tint;
+  let corona = ion * ion * flare * (1.32 + .12 * sin(fragmentInputs.phase));
+  var core: vec3f = profile * collar * (ion * 1.85 + tint * (.35 + band * .92));
+  core += tint * (.68 * exp(-6. * radius2) + lip * (.16 + .1 * pressure));
+  core += mix(tint, vec3f(1.), .36) * tail * (.51 + 1.62 * pressure);
+  fragmentOutputs.color = vec4f((corona + core) * uniforms.supply, 1.);
+}`,
+};

@@ -4,13 +4,14 @@
  * it on every step, and the client to show a step at once.
  */
 import {
+  newSystemMap,
   systemCenter,
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
 import { celestialAsset } from "@sidereal/content/celestial-assets";
 import { gateLook } from "@sidereal/content/jump-gates";
 import { readAreaAmbience } from "./area-rules";
-import { fieldCount, validateSystemMap } from "./system-map";
+import { fieldCount, MAP_LIMITS, validateSystemMap } from "./system-map";
 
 export const SYSTEM_LISTS = [
   "bodies",
@@ -442,3 +443,57 @@ export function systemStepWords(
     ? `${lines[0]} and ${lines.length - 1} more`
     : (lines[0] ?? "Nothing changes");
 }
+
+/** The name a new star system begins with. Nothing goes live with it. */
+export const UNNAMED_SYSTEM = "New system";
+type Extent = Pick<SystemMapDocument, "center" | "radius">;
+const NEW_SYSTEM = {
+    ...{ radius: 40_000_000, feather: 1_000_000, height: -160 },
+    /** Empty space that stays between two systems. */
+    gap: 100_000_000,
+  },
+  FIRST_STAR = { appearance: "yellow-main-sequence-r013", seed: 3901 };
+/** Two systems share one space, so that ways between them have a length. */
+export const systemsOverlap = (a: Extent, b: Extent, gap = 0) =>
+  Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) <
+  a.radius + b.radius + gap;
+/** A star system with one star, in a free place as near to the first of the others as it goes. */
+export function newStarSystem(
+  id: string,
+  starId: string,
+  others: readonly Extent[],
+): SystemMapDocument {
+  const { radius, feather, height, gap } = NEW_SYSTEM,
+    from = others[0]?.center ?? { x: 0, y: 0 },
+    most = MAP_LIMITS.coordinate - radius;
+  for (let ring = others.length ? 1 : 0; ring < 40; ring++)
+    for (let i = 0; i < Math.max(1, ring * 8); i++) {
+      const angle = (i / Math.max(1, ring * 8)) * 2 * Math.PI,
+        far = ring * 50_000_000,
+        center = {
+          x: Math.round(from.x + Math.cos(angle) * far),
+          y: Math.round(from.y + Math.sin(angle) * far),
+          height,
+        };
+      if (Math.abs(center.x) > most || Math.abs(center.y) > most) continue;
+      if (others.some((o) => systemsOverlap({ center, radius }, o, gap)))
+        continue;
+      const star = {
+        ...{ id: starId, name: "New star", kind: "star", parentId: null },
+        ...{ ...center, radius: 72, ...FIRST_STAR },
+      };
+      return {
+        ...newSystemMap(id, [star]),
+        ...{ name: UNNAMED_SYSTEM, center, radius, feather },
+      };
+    }
+  return refuse("There is no room for another star system");
+}
+/** What a system is before it is in the world, and after it is gone. */
+export const emptySystem = (map: SystemMapDocument): SystemMapDocument => ({
+  ...{ version: 1, id: map.id, name: map.name },
+  ...{ center: map.center, radius: map.radius, feather: map.feather },
+  ...{ backgroundId: map.backgroundId, bodies: [], fields: [] },
+  // Said out loud, or the gates would stay.
+  gates: [],
+});

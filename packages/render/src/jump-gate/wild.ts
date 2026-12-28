@@ -3,6 +3,8 @@
  * middle until a hole opens there. Nothing holds them together. Look approved by the owner on
  * 25 December 2026. Where they hang is said in `@sidereal/content/jump-gates`.
  */
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -217,9 +219,9 @@ function kept(
   }
   return shape;
 }
-/** The same triangles again. */
-function copyOf(mesh: Mesh, root: TransformNode, material: Material) {
-  const copy = mesh.clone(mesh.name, root);
+/** The same triangles again. With a role, its paints can rest: they stay as they are (`static-material-freeze.ts`). */
+export function copyOf(mesh: Mesh, root: TransformNode, material: Material) {
+  const copy = setMeshRole(mesh.clone(mesh.name, root), "hull");
   copy.material = material;
   copy.isPickable = false;
   copy.setEnabled(true);
@@ -287,7 +289,7 @@ export function createPods(
   const turning = finish(scene, "jump-gate-horns", barrel, lampColor).mesh,
     frames = pods.map((pod) => along(podFrame(pod, leanDeg), BOILER)),
     matrices = new Float32Array(16 * pods.length);
-  turning.parent = root;
+  setMeshRole(turning, "equipment").parent = root;
   turning.material = solid;
   turning.isPickable = false;
   far.setEnabled(false);
@@ -594,8 +596,13 @@ export function createStorm(
   const material = new ShaderMaterial(
     "jump-gate-storm",
     scene,
-    { vertexSource: VERTEX, fragmentSource: FRAGMENT },
+    useNativeShaders(scene)
+      ? nativeSource
+      : { vertexSource: VERTEX, fragmentSource: FRAGMENT },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position", "normal", "uv", "part"],
       uniforms: [
         ...["worldViewProjection", "eye", "across", "upward"],
@@ -653,3 +660,86 @@ export function createStorm(
     },
   };
 }
+
+const nativeSource = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute normal: vec3f;
+attribute uv: vec2f;
+attribute part: vec4f;
+uniform worldViewProjection: mat4x4f;
+uniform eye: vec3f;
+uniform across: vec3f;
+uniform upward: vec3f;
+varying at: vec2f;
+varying what: vec4f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  var p: vec3f = vertexInputs.position;
+  if (vertexInputs.part.x > 1.5) {
+    let side = cross(vertexInputs.normal, uniforms.eye - vertexInputs.position);
+    p += side / max(length(side), 0.0001) * vertexInputs.uv.x * vertexInputs.part.y;
+  } else if (vertexInputs.part.x > 0.0) {
+    p += (uniforms.across * vertexInputs.uv.x + uniforms.upward * vertexInputs.uv.y) * vertexInputs.part.y;
+  }
+  vertexOutputs.at = vertexInputs.uv;
+  vertexOutputs.what = vertexInputs.part;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(p, 1.0);
+}`,
+  fragmentSource: /* wgsl */ `
+varying at: vec2f;
+varying what: vec4f;
+uniform tint: vec3f;
+uniform power: f32;
+uniform time: f32;
+uniform wind: f32;
+fn hash(p: vec2f) -> f32 {
+  return fract(sin(dot(p, vec2f(41.3, 289.1))) * 43758.5);
+}
+fn noise(p: vec2f) -> f32 {
+  let i = floor(p);
+  var f: vec2f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2f(1.0, 0.0)), f.x), mix(hash(i + vec2f(0.0, 1.0)), hash(i + vec2f(1.0, 1.0)), f.x), f.y);
+}
+fn cloud(p: vec2f) -> f32 {
+  return noise(p) * 0.55 + noise(p * 2.1 + 3.0) * 0.3 + noise(p * 4.3 + 7.0) * 0.15;
+}
+fn bump(d: f32, w: f32) -> f32 {
+  return exp(-d * d / (w * w));
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let white = vec3f(1.0);
+  var light: vec3f = vec3f(0.0);
+  let open = smoothstep(0.48, 0.8, uniforms.power);
+  var r: f32 = length(fragmentInputs.at);
+  let a = select(0.0, atan2(fragmentInputs.at.y, fragmentInputs.at.x), r > 0.001);
+  if (fragmentInputs.what.x < 0.5) {
+    r /= max(0.02, smoothstep(0.46, 1.0, uniforms.power));
+    let v = vec2f(cos(a), sin(a)) * r;
+    let turn = a * 3.0 + 9.0 * log(r + 0.06) + uniforms.wind;
+    let arms = pow(0.5 + 0.5 * sin(turn + 3.0 * cloud(v * 3.0)), 3.0);
+    let fine = pow(0.5 + 0.5 * sin(turn * 4.0 + 6.0 * cloud(v * 6.0 + 2.0)), 7.0);
+    let fall = 1.0 - smoothstep(0.75, 1.0, r);
+    let eye = smoothstep(0.1, 0.17, r);
+    light = uniforms.tint * (arms * 0.75 + 0.14) * fall * eye + mix(uniforms.tint, white, 0.65) * (fine * 0.55 * fall * eye * (1.2 - r) + bump(r - 0.17, 0.05) * 1.6);
+    light += mix(uniforms.tint, white, 0.5) * bump(r - 0.965, 0.02) * 0.9;
+    light *= 0.95 * open;
+  } else if (fragmentInputs.what.x < 1.5) {
+    let glow = exp(-r * r * 26.0) * 2.4 + exp(-r * 4.2) * 0.9;
+    let ray = pow(noise(vec2f(a * 5.0, 1.0 + uniforms.time * 0.7)), 2.0) * exp(-r * 3.4) * 1.2;
+    let shell = bump(r - 0.36, 0.012) * 0.7 + bump(r - 0.55, 0.01) * 0.4;
+    light = (uniforms.tint * (glow * 0.8 + ray + shell) + white * exp(-r * r * 90.0) * 2.0) * (1.0 - smoothstep(0.8, 1.0, r));
+    light *= select(0.85 * smoothstep(0.08, 0.4, uniforms.power) * (1.0 - open), 0.35 * open, fragmentInputs.what.z > 0.5);
+  } else {
+    let d = abs(fragmentInputs.at.x);
+    light = (uniforms.tint * (exp(-d * d * 9.0) * 0.8 + exp(-d * 3.0) * 0.25) * (1.0 - d) + white * exp(-d * d * 120.0) * 1.1);
+    let now = ((uniforms.time * (4.0 + 3.0 * fragmentInputs.what.w) + floor(fragmentInputs.what.w * ${FLASHES}.0)) - (${FLASHES}.0) * floor((uniforms.time * (4.0 + 3.0 * fragmentInputs.what.w) + floor(fragmentInputs.what.w * ${FLASHES}.0)) / (${FLASHES}.0)));
+    let off = abs(now - fragmentInputs.what.z);
+    light *= smoothstep(0.2, 0.8, 1.0 - min(off, ${FLASHES}.0 - off));
+    light *= select(0.8 * smoothstep(0.1, 0.16, uniforms.power - 0.14 * floor(fragmentInputs.what.w * 3.0)) * (1.0 - open), 1.15 * open, fragmentInputs.what.x > 2.5);
+  }
+  fragmentOutputs.color = vec4f(light, 1.0);
+}`,
+};

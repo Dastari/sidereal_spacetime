@@ -5,6 +5,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Constants } from "@babylonjs/core/Engines/constants";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { moldedLightRig } from "../molded-plastic";
 import { shipBatchesEnabled } from "./ship-palette";
@@ -14,6 +15,39 @@ import { hasShipFinishes } from "./ship-finishes";
 // material has no compatible glow proxy (for example an access indicator).
 const hidden = new WeakSet<AbstractMesh>();
 export const inHelmBatch = (mesh: AbstractMesh) => hidden.has(mesh);
+
+/** Whether a part stands, points or is sized otherwise than at the last call. */
+function moved(
+  { position, rotation, rotationQuaternion, scaling }: Mesh,
+  last: Float64Array,
+) {
+  const turn = rotationQuaternion ?? rotation,
+    w = rotationQuaternion ? rotationQuaternion.w : 2;
+  if (
+    last[0] === position.x &&
+    last[1] === position.y &&
+    last[2] === position.z &&
+    last[3] === turn.x &&
+    last[4] === turn.y &&
+    last[5] === turn.z &&
+    last[6] === w &&
+    last[7] === scaling.x &&
+    last[8] === scaling.y &&
+    last[9] === scaling.z
+  )
+    return false;
+  last[0] = position.x;
+  last[1] = position.y;
+  last[2] = position.z;
+  last[3] = turn.x;
+  last[4] = turn.y;
+  last[5] = turn.z;
+  last[6] = w;
+  last[7] = scaling.x;
+  last[8] = scaling.y;
+  last[9] = scaling.z;
+  return true;
+}
 
 // The authored vertices already live in the flight bank. Apply the current
 // joint-local matrix (including its pivot), never the moving world origin.
@@ -40,6 +74,8 @@ export function jointVertices(
         source,
         offset,
         pose: Matrix.Zero(),
+        /** Place, turn and size at the last look. */
+        stand: new Float64Array(10).fill(NaN),
         p: source.getVerticesData("position")!,
         n: normals ? source.getVerticesData("normal") : null,
       };
@@ -55,7 +91,9 @@ export function jointVertices(
     );
   return () => {
     let changed = false;
-    for (const { source, offset, pose, p, n } of parts) {
+    for (const { source, offset, pose, stand, p, n } of parts) {
+      // Nearly every joint rests. Ten numbers say so; its matrix costs ten times as much.
+      if (!moved(source, stand)) continue;
       // Only the local pose goes into the batch. A forced world update
       // would also rebuild the ship and all ancestors for every part.
       if (
@@ -255,6 +293,10 @@ function batch(sources: Mesh[], near = false) {
     roughness: materials[i].roughness,
   }));
   const colors = materials.map((m) => m.albedoColor.clone());
+  /** A lamp takes the colour of its glass along when it dims, so those of a dish or a shield never rest.
+   * With lamps among the parts the colours are read anew like the light, else they are painted on the corners. */
+  const lamps =
+    !keep && materials.some((m) => !m.emissiveColor.equalsFloats(0, 0, 0));
   // VertexData.merge can extend the first index array in place. Leave every
   // original buffer intact for shadows, selection and returning to close view.
   const parts = sources.map((source, i) => {
@@ -264,7 +306,7 @@ function batch(sources: Mesh[], near = false) {
     data.indices = source.getIndices(true, true)!;
     const count = source.getTotalVertices();
     const color = source.getVerticesData("color");
-    const tint = colors[i];
+    const tint = lamps ? Color3.White() : colors[i];
     const values = new Float32Array(count * 4);
     const uv = new Float32Array(count * 2);
     for (let j = 0; j < count; j++) {
@@ -302,27 +344,40 @@ function batch(sources: Mesh[], near = false) {
     textures.push(t);
     return t;
   }
-  const emission = new Float32Array(sources.length * 4);
-  // shipSystems still drives the original materials during a brownout or hit.
-  function sample() {
-    let dirty = false;
-    for (let i = 0; i < materials.length; i++) {
-      const m = materials[i],
-        c = m.emissiveColor,
-        j = i * 4;
-      const r = Math.fround(c.r * m.emissiveIntensity),
-        g = Math.fround(c.g * m.emissiveIntensity),
-        b = Math.fround(c.b * m.emissiveIntensity);
-      if (emission[j] === r && emission[j + 1] === g && emission[j + 2] === b)
-        continue;
-      dirty = true;
-      emission[j] = r;
-      emission[j + 1] = g;
-      emission[j + 2] = b;
-      emission[j + 3] = 1;
-    }
-    return dirty;
+  /** One value of each paint, as one texel for each part. */
+  function palette(read: (m: PBRMaterial, into: Color3) => void) {
+    const data = new Float32Array(sources.length * 4).fill(1),
+      now = new Color3();
+    let shown: RawTexture | undefined;
+    const sample = () => {
+      let dirty = false;
+      for (let i = 0; i < materials.length; i++) {
+        read(materials[i], now);
+        const j = i * 4,
+          r = Math.fround(now.r),
+          g = Math.fround(now.g),
+          b = Math.fround(now.b);
+        if (data[j] === r && data[j + 1] === g && data[j + 2] === b) continue;
+        dirty = true;
+        data[j] = r;
+        data[j + 1] = g;
+        data[j + 2] = b;
+      }
+      return dirty;
+    };
+    sample();
+    return {
+      make: () => (shown = texture(data)),
+      refresh() {
+        if (shown && sample()) shown.update(data);
+      },
+    };
   }
+  // shipSystems still drives the original materials during a brownout or hit.
+  const emission = palette((m, c) =>
+      m.emissiveColor.scaleToRef(m.emissiveIntensity, c),
+    ),
+    paint = palette((m, c) => c.copyFrom(m.albedoColor));
   if (!keep) {
     // Babylon clones restore hot swapping. A previous light layout can have
     // different uniform sizes and shadow samplers after a camera change.
@@ -347,8 +402,9 @@ function batch(sources: Mesh[], near = false) {
       finish.useMetallnessFromMetallicTextureBlue = true;
       finish.metallic = finish.roughness = 1;
     }
-    if (sample()) {
-      finish.emissiveTexture = texture(emission);
+    if (lamps) {
+      finish.albedoTexture = paint.make();
+      finish.emissiveTexture = emission.make();
       finish.emissiveIntensity = 1;
       finish.emissiveColor.set(1, 1, 1);
     }
@@ -375,14 +431,15 @@ function batch(sources: Mesh[], near = false) {
   }
   return {
     update(enabled: boolean) {
-      if (!enabled) return swap(false);
+      // One parent for all: ask it once, and each part only for itself.
+      if (!enabled || !parent?.isEnabled()) return swap(false);
       const lights = mesh.lightSources;
       for (let i = 0; i < sources.length; i++) {
         const s = sources[i],
           m = materials[i];
         if (
           s.isDisposed() ||
-          !s.isEnabled() ||
+          !s.isEnabled(false) ||
           !s.isVisible ||
           s.visibility !== 1 ||
           s.renderOutline ||
@@ -399,7 +456,7 @@ function batch(sources: Mesh[], near = false) {
           s.parent !== parent ||
           !rigid(s) ||
           m.alpha !== 1 ||
-          !m.albedoColor.equals(colors[i]) ||
+          (!lamps && !m.albedoColor.equals(colors[i])) ||
           s.lightSources.length !== lights.length ||
           (!finish.emissiveTexture && !m.emissiveColor.equalsFloats(0, 0, 0))
         )
@@ -407,8 +464,8 @@ function batch(sources: Mesh[], near = false) {
         for (let j = 0; j < lights.length; j++)
           if (lights[j] !== s.lightSources[j]) return swap(false);
       }
-      if (finish.emissiveTexture && sample())
-        (finish.emissiveTexture as RawTexture).update(emission);
+      paint.refresh();
+      emission.refresh();
       move?.();
       return swap(active || mesh.isReady(true));
     },

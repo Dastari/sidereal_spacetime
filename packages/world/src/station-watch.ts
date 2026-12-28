@@ -123,6 +123,8 @@ function floorsOf(station: CompiledStation) {
         beat,
         model: compileBeat(station, beat),
         wing: station.plan.wings.find(({ id }) => id === beat.wing)!,
+        station,
+        rooms: beat.rooms,
       }));
     floors.set(station, list);
   }
@@ -158,7 +160,7 @@ function alarmAt(db: ReadContext["db"], stationId: string) {
 }
 function refreshSignal(ctx: Context, stationId: string) {
   const table = ctx.db.watchSignalState;
-  if (!table || !ctx.db.crewPassSwitch?.id.find(0)) return;
+  if (!table) return;
   const old = table.stationId.find(stationId),
     alarm = alarmAt(ctx.db, stationId);
   if (!old) table.insert({ stationId, alarm });

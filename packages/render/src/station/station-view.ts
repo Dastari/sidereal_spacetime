@@ -4,12 +4,14 @@
  * the server decides separately which people and items are sent, with the same
  * rules.
  */
+import { roomAvailable, visitorRooms } from "@sidereal/sim/station-blueprint";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import "@babylonjs/core/Meshes/instancedMesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { dotsPerMetre, showsNear } from "../screen-detail";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import {
@@ -58,6 +60,7 @@ import type { StationKitPaint } from "../station-kit/paints";
 import { alarmGlowCards, createStationGlow } from "./glow-cards";
 import { createStationMaterials, stationPaletteRow } from "./materials";
 import { STATION_AHEAD_M, stationRoomsAhead } from "./near-rooms";
+import { createStationFloorShade, type StationFloorShade } from "./floor-shade";
 import { createRoomFade } from "./room-fade";
 import {
   createStationPieces,
@@ -281,22 +284,44 @@ export function createStationView(
   }
   const roomWorldVP = new Matrix();
   /** Screen-space thresholds for keeping full-detail room walls (`lod0`).
-   * Rooms in plain sight always stay near; only off-screen or tiny edge slivers
-   * use the far wall LOD, with hysteresis to prevent popping while walking. */
+   * Rooms in plain sight are near once the player zooms in, like the furniture in
+   * them (screen-detail.ts); from the usual height, off-screen and in tiny edge
+   * slivers they use the far wall LOD, with hysteresis to prevent popping. */
   const SCREEN_NEAR_AREA = 0.015;
   const SCREEN_KEEP_AREA = 0.005;
   const FALLBACK_NEAR_M = 24;
   const FALLBACK_KEEP_M = 28;
+  const eye = new Vector3(),
+    toStation = new Matrix();
+  /** Metres from the camera to the nearest place of a room. */
+  const awayFrom = (
+    box: NonNullable<ReturnType<(typeof roomBoxes)["get"]>>,
+  ) => {
+    parent.computeWorldMatrix(false).invertToRef(toStation);
+    Vector3.TransformCoordinatesToRef(
+      scene.activeCamera!.globalPosition,
+      toStation,
+      eye,
+    );
+    const [x0, y0, x1, y1, z0, z1] = box;
+    return Math.hypot(
+      Math.max(x0 - eye.x, 0, eye.x - x1),
+      Math.max(y0 + eye.z, 0, -eye.z - y1),
+      Math.max(z0 - eye.y, 0, eye.y - z1),
+    );
+  };
   const structureIsNear = (
     id: string,
     at: StationPoint,
     ownRoom: string | undefined,
     was = false,
   ) => {
+    const box = roomBoxes.get(id),
+      camera = scene.activeCamera;
+    if (box && camera && !showsNear(dotsPerMetre(scene, awayFrom(box)), was))
+      return false;
     if (id === ownRoom) return true;
-    const box = roomBoxes.get(id);
     if (!box) return true;
-    const camera = scene.activeCamera;
     if (!camera) {
       const dist = Math.hypot(
         Math.max(box[0] - at[0], 0, at[0] - box[2]),
@@ -384,7 +409,8 @@ export function createStationView(
     started = startedNode = undefined;
   }
   const canBuild = (id: string) =>
-    tried.has(id) || (options.ready?.(station, id) ?? true);
+    tried.has(id) ||
+    (roomAvailable(station.plan, id) && (options.ready?.(station, id) ?? true));
   function room(id: string) {
     if (!tried.has(id)) buildUntil(id, Infinity);
     return rooms.get(id);
@@ -529,6 +555,40 @@ export function createStationView(
       }),
       ...more,
     ]);
+
+  /** The shade on the floors of all rooms in view, in one mesh. */
+  let shade: Mesh | undefined,
+    shaded: readonly StationFloorShade[] = [];
+  function layShade(name: string, rooms: readonly StationFloorShade[]) {
+    const mesh = createStationFloorShade(scene, name, materials.shade, rooms);
+    if (mesh) setMeshRole(mesh, "effect").layerMask |= COVERED;
+    return mesh;
+  }
+  function shadeFloors() {
+    const now = [...visible].flatMap((id) => rooms.get(id)?.shade ?? []);
+    if (now.length === shaded.length && now.every((s, i) => s === shaded[i]))
+      return;
+    shaded = now;
+    shade?.dispose();
+    shade = layShade("station-floor-shade", now);
+    if (shade) shade.parent = parent;
+  }
+  /** The shade of one room alone, for the picture of a camera. */
+  const lensShades = new WeakMap<StationRoomView, Mesh | undefined>();
+  function lensShade(view: StationRoomView) {
+    if (view.shade && !lensShades.has(view)) {
+      const mesh = layShade(`station:${view.id}:shade`, [
+        { ...view.shade, upM: 0 },
+      ]);
+      if (mesh) {
+        mesh.parent = view.node;
+        mesh.isVisible = false;
+        scene.removeMesh(mesh);
+      }
+      lensShades.set(view, mesh);
+    }
+    return lensShades.get(view);
+  }
 
   /** Rooms that can soon be in view, with the walk until then in metres. */
   let ahead: ReadonlyMap<string, number> = new Map(),
@@ -805,6 +865,16 @@ export function createStationView(
       lastBuildFocus = { player: frame.player, own };
       // All are asked, so that everything they need comes in together.
       const late = new Set([...inView].filter((id) => !canBuild(id)));
+      // A newly delivered room can take several frames. Keep the other
+      // batches and the frame loop alive while its generator runs.
+      if (!first && visitorRooms(station.plan)) {
+        const until = performance.now() + TEND.from;
+        for (const id of inView) {
+          if (late.has(id) || tried.has(id)) continue;
+          if (performance.now() >= until || !buildUntil(id, until))
+            late.add(id);
+        }
+      }
       settled = !late.size;
       if (late.size) next = new Set([...inView].filter((id) => !late.has(id)));
       if (first || frame.overview) {
@@ -840,7 +910,8 @@ export function createStationView(
         for (const id of visible) room(id);
         for (const [id, { node }] of rooms) node.setEnabled(visible.has(id));
       }
-      if (!first && !moved) tend(frame);
+      if (!first && !moved && (!late.size || !visitorRooms(station.plan)))
+        tend(frame);
       // One square of furniture in full detail a frame, so walking stays even.
       let most = first ? Infinity : 1;
       let structureUp = first ? Infinity : 2;
@@ -892,7 +963,10 @@ export function createStationView(
         });
         if (roomChanged) view?.syncBatches();
       }
-      if (changed) light();
+      if (changed) {
+        light();
+        shadeFloors();
+      }
       if (glow.sync() || fading) changed = true;
       for (const door of doors.values()) {
         const { opening } = door,
@@ -966,6 +1040,7 @@ export function createStationView(
       const view = rooms.get(id);
       if (!view) return false;
       const hidden = !view.node.isEnabled(false),
+        floor = lensShade(view),
         /** The leaves of its doors, and those that only the camera shows. */
         leaves: InstancedMesh[] = [],
         lent: InstancedMesh[] = [];
@@ -986,6 +1061,7 @@ export function createStationView(
           }
         }
       }
+      if (floor) floor.isVisible = true;
       try {
         draw([
           ...view.node
@@ -994,6 +1070,7 @@ export function createStationView(
           ...leaves,
         ]);
       } finally {
+        if (floor) floor.isVisible = false;
         if (hidden) {
           view.node.setEnabled(false);
           for (const leaf of lent) leaf.setEnabled(false);
@@ -1013,6 +1090,7 @@ export function createStationView(
       for (const { node } of rooms.values())
         for (const mesh of node.getChildMeshes()) count(mesh);
       if (glow.mesh) count(glow.mesh);
+      if (shade) count(shade);
       return { rooms: visible.size, draws, triangles };
     },
     dispose() {
@@ -1020,6 +1098,7 @@ export function createStationView(
       cut.clear();
       giveUp();
       fade.dispose();
+      shade?.dispose();
       for (const { node } of rooms.values()) node.dispose();
       for (const door of doors.values())
         for (const leaf of door.leaves) leaf.dispose();

@@ -1,3 +1,6 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
+import * as wgsl from "./shaders-wgsl";
 import { setMeshRole } from "../mesh-roles";
 import type { Scene } from "@babylonjs/core/scene";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -72,6 +75,7 @@ export function createNativePlanetAtmosphere(
     lightDirection,
     haze,
     spread,
+    style === "moon" && /^crystal-/.test(id),
   );
 }
 
@@ -90,6 +94,8 @@ export function createPlanetAtmosphere(
   lightDirection = new Vector3(0.6, 1, -0.45).normalize(),
   haze = 0,
   spread = 0,
+  /** Light between loose plates, not air round a whole ground. */
+  within = false,
 ) {
   const mesh = CreatePlane(
     name + "-atmosphere-glow",
@@ -102,16 +108,26 @@ export function createPlanetAtmosphere(
   const material = new ShaderMaterial(
     name + "-atmosphere-material",
     scene,
-    { vertexSource: planetHaloVertex, fragmentSource: planetHaloFragment },
+    useNativeShaders(scene)
+      ? {
+          vertexSource: wgsl.planetHaloVertex,
+          fragmentSource: wgsl.planetHaloFragment,
+        }
+      : { vertexSource: planetHaloVertex, fragmentSource: planetHaloFragment },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position"],
       uniforms: [
         "world",
         "viewProjection",
         "primary",
         "strength",
+        "open",
         "haze",
         "spread",
+        "within",
         "lightDirection",
         "radius",
       ],
@@ -125,8 +141,18 @@ export function createPlanetAtmosphere(
   material.setFloat("radius", radius);
   material.setColor3("primary", color);
   material.setFloat("strength", strength);
+  material.setFloat("open", 0);
   material.setFloat("haze", haze);
   material.setFloat("spread", spread);
+  material.setFloat("within", within ? 1 : 0);
   mesh.material = material;
-  return { mesh, material };
+  return {
+    mesh,
+    material,
+    /** How much of the planet is there, 0 to 1. */
+    shine(share: number) {
+      material.setFloat("strength", strength * share);
+      material.setFloat("open", share < 1 ? 1 : 0);
+    },
+  };
 }

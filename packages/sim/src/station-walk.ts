@@ -38,6 +38,7 @@ interface Colliders {
   links: { key: string; obstacle: DeckObstacle }[];
 }
 interface Index {
+  blockers: CompiledStationDeck["blockers"];
   whole: Colliders;
   cells: Map<string, Colliders>;
 }
@@ -92,10 +93,11 @@ function gantryFrame(station: CompiledStation, model: GantryModel) {
 }
 function indexOf(station: CompiledStation, deck: CompiledStationDeck): Index {
   let index = indexes.get(deck);
-  if (!index)
+  if (index?.blockers !== deck.blockers)
     indexes.set(
       deck,
       (index = {
+        blockers: deck.blockers,
         cells: new Map(),
         whole: {
           floors: deck.rooms.flatMap((room) => room.floors),
@@ -267,6 +269,32 @@ export function stationBeamModel(
     bow: [],
     bounds: [-512, -512, 512, 512],
   };
+}
+
+/** Less than the thinnest wall and a body together: nobody comes out on the other side of one. */
+const OUT_OF_WALL_M = 0.2;
+/** Where a body that overlaps a wall by a little comes free, or undefined. A door or a rail
+ * that was moved in an update may stand where somebody already was, and no step begins inside a wall. */
+export function outOfWall(
+  frame: DeckCollisionFrame,
+  [x, y]: StationPoint,
+): StationPoint | undefined {
+  for (let far = 0.025; far <= OUT_OF_WALL_M; far += 0.025)
+    for (let n = 0; n < 16; n++) {
+      const position: StationPoint = [
+        x + far * Math.cos((n * Math.PI) / 8),
+        y + far * Math.sin((n * Math.PI) / 8),
+      ];
+      if (
+        canOccupyDeck(
+          frame,
+          { shipId: frame.shipId, deckId: frame.deckId, position },
+          STATION_BODY_RADIUS_M,
+        )
+      )
+        return position;
+    }
+  return undefined;
 }
 
 /** A free place to stand within three rings of a point, for arrivals. */

@@ -47,9 +47,7 @@ const overlays: readonly [DebugFeature, string][] = [
   ["collision", "Collision"],
 ];
 const experiments: readonly [DebugFeature, string][] = [
-  ["captureListCache", "Capture list cache"],
-  ["captureOnMotion", "Capture on motion"],
-  ["captureGlobalsOnly", "Capture globals only"],
+  ["directFxaa", "Direct FXAA"],
   ["exhaustInstances", "Exhaust instances"],
 ];
 type Finish = Exclude<keyof RenderQuality, "renderScale" | "fogMotion">;
@@ -58,6 +56,7 @@ const finishes: readonly [Finish, string][] = [
   ["ssao", "SSAO"],
   ["clearCoat", "Clear coat"],
   ["glow", "Glow and bloom"],
+  ["fogDots", "Soft shapes in fog"],
 ];
 const ID = "diagnostics";
 const known = (v: number | undefined, unit: string, digits = 2) =>
@@ -212,7 +211,13 @@ export function createDiagnosticsUI(
   controls?: {
     metricsOnly?: boolean;
     capture?: CaptureControls;
-    frameReport?: () => { label(): string; start(): boolean } | undefined;
+    frameReport?: () =>
+      | {
+          label(): string;
+          jumpLabel?(): string;
+          start(travel?: boolean): boolean;
+        }
+      | undefined;
     toggle?: (key: DebugFeature) => void;
     reset?: () => void;
     quality?: (patch: Partial<RenderQuality>) => void;
@@ -287,7 +292,7 @@ export function createDiagnosticsUI(
   ) => {
     const row = { label, on, disabled: !change, change: change ?? (() => {}) };
     drawSwitch(ui, id, { x: at.x - 8, y: at.y, w: at.w + 16, h: 0 }, row);
-    at.y += choiceRowHeight(ui, row) + 2;
+    at.y += choiceRowHeight(ui, row, at.w + 16) + 2;
   };
 
   function report(at: Column, capture: CaptureControls) {
@@ -334,6 +339,25 @@ export function createDiagnosticsUI(
   function visuals(at: Column, data: RenderDiagnostics) {
     const setQuality = controls?.quality;
     at.y += drawRendererSetting(ui, at, controls?.backend?.()) + 14;
+    if (data.renderBackend === "webgpu" && globalThis.location) {
+      // A fresh engine keeps Babylon's cached effects separate between the two runs.
+      const url = new URL(location.href);
+      const native = url.searchParams.get("wgsl") === "1";
+      drawButton(
+        ui,
+        "diagnostics-wgsl",
+        native
+          ? "Disable native WGSL trial and reload"
+          : "Try native WGSL and reload",
+        { x: at.x, y: at.y, w: at.w, h: 36 },
+        () => {
+          url.searchParams.set("wgsl", native ? "0" : "1");
+          location.assign(url.href);
+        },
+        { icon: "refresh", fontSize: 14 },
+      );
+      at.y += 46;
+    }
     heading(at, "Render cost");
     drawText(
       ui,
@@ -407,6 +431,26 @@ export function createDiagnosticsUI(
     group("Render features", features, true);
     group("Debug overlays", overlays, false);
     group("Experiments", experiments, false);
+    // Furniture is batched when the deck is built. A fresh scene also
+    // keeps comparisons independent of the previous shader cache.
+    if (typeof location !== "undefined") {
+      const url = new URL(location.href);
+      const merged = url.searchParams.get("chunks") === "1";
+      drawButton(
+        ui,
+        "diagnostics-chunks",
+        merged
+          ? "Reload with separate furniture paints"
+          : "Reload with merged furniture paints",
+        { x: at.x, y: at.y, w: at.w, h: 36 },
+        () => {
+          url.searchParams.set("chunks", merged ? "0" : "1");
+          location.assign(url);
+        },
+        { icon: "refresh" },
+      );
+      at.y += 46;
+    }
     drawButton(
       ui,
       "diagnostics-reset",
@@ -520,6 +564,24 @@ export function createDiagnosticsUI(
                     at,
                     "Closes F3 and copies the next 300 frames. Reopen F3 to check or retry.",
                   );
+                  if (frames.jumpLabel) {
+                    drawButton(
+                      ui,
+                      "diagnostics-jump",
+                      frames.jumpLabel(),
+                      { x: at.x, y: at.y, w: at.w, h: 32 },
+                      () => {
+                        if (controls?.frameReport?.()?.start(true)) close();
+                        else ui.invalidate();
+                      },
+                      { fontSize: 14 },
+                    );
+                    at.y += 38;
+                    write(
+                      at,
+                      "Copies JSON five seconds after arrival. Reopen F3 to cancel or retry.",
+                    );
+                  }
                 }
                 for (const [title, facts] of measured(
                   data,

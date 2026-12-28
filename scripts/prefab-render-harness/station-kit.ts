@@ -1,7 +1,8 @@
 /**
  * Review scene for the station kit: a station plan drawn by the game's own
- * station view with the kit files, seen by its deck camera. No server.
- *   station-kit.html?faction=riftjack
+ * station view with the kit files, seen by its deck camera. No server. For what the game has no
+ * such view of; rooms as players see them come from station-room.ts, the same page without `parts`.
+ *   station-kit.html?parts&faction=riftjack
  *   window.__kit.look({ x, y, deck, orbit, zoom, people, crew, outside })
  */
 import { prefabById } from "@sidereal/content/prefabs";
@@ -28,6 +29,8 @@ import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTexture";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
@@ -45,8 +48,15 @@ import {
 import { loadCanvasFonts } from "../../packages/canvas-ui/src/typography";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
+import { createSeePlayer } from "../../packages/render/src/see-player";
+import {
+  createShipArea,
+  openRoundShip,
+  type ShipFrame,
+} from "../../packages/render/src/see-ship";
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
 import { createStationFailingLights } from "../../packages/render/src/station-failing-lights";
+import { createStationSmallLife } from "../../packages/render/src/station-small-life";
 import { createStationView } from "../../packages/render/src/station/station-view";
 import { attachStationShops } from "../../packages/render/src/station-shops/attach";
 import { attachStationSigns } from "../../packages/render/src/station-signs/attach";
@@ -137,6 +147,8 @@ scene.environmentTexture = new HDRCubeTexture(
   true,
 );
 scene.environmentIntensity = 0.28;
+/** `?see`: what hides a ship opens in dots, as in the game. Before the first material. */
+const opening = params.has("see") ? createSeePlayer(scene) : undefined;
 const camera = new ArcRotateCamera(
   "deck",
   0,
@@ -183,6 +195,8 @@ interface Look {
   stock?: { shopId: string; definitionId: string; left: number }[];
   /** The station from space, as from a ship. */
   outside?: boolean;
+  /** Straight from above, as from the helm of a ship; `zoom` is then the helm's own. */
+  helm?: boolean;
   /** Where the ship is, for the rooms that are looked into through the glass. */
   viewer?: [number, number];
   /** Ships made fast at a berth: prefab and berth. */
@@ -196,6 +210,8 @@ interface Look {
   /** Machines that are switched off, and what part of their power the reactors give. */
   resting?: string[];
   load?: number;
+  /** Seconds that the drips and lost machines have gone on. */
+  small?: number;
   /** Rooms without power; the whole power section of each goes dark. */
   dark?: string[];
 }
@@ -242,6 +258,7 @@ void (async () => {
     });
   const armoury = attachStationArmoury(scene, view);
   const cranes = attachStationCranes(scene, view);
+  const smallLife = createStationSmallLife(scene, root, view);
   /** The production lines of the plan, at work. */
   const lines = params.has("lines")
     ? LINE_DESIGNS.flatMap((design) => {
@@ -406,6 +423,7 @@ void (async () => {
     crew = [],
     people = crew.length ? crew.map(({ at }) => at) : [[x, y]],
     outside = false,
+    helm = false,
     all = false,
     viewer: [vx, vy] = [1e4, 1e4],
     ships = [],
@@ -418,13 +436,14 @@ void (async () => {
     load = 0.3,
     cranes: craneSeconds = 0,
     clock,
+    small = 0,
   }: Look) {
     const a = (orbit * Math.PI) / 180,
       from = performance.now();
     root.setEnabled(!outside);
     shownDeck = deck;
     camera.alpha = Math.PI / 2 - a;
-    camera.beta = RPG_BETA;
+    camera.beta = helm ? 0.015 : RPG_BETA;
     camera.radius = zoom / Math.tan(camera.fov / 2);
     camera.minZ = Math.max(0.1, camera.radius * 0.02);
     camera.maxZ = 3000;
@@ -486,9 +505,12 @@ void (async () => {
     for (let i = 0; i < 60; i++) {
       cranes.update(shown, crates, i ? 0 : 0.1);
       factory.update(lines, 0.02);
+      smallLife.update({ dt: 0, people: [] });
       if (i > 3 && !lines.length) break;
       await new Promise((done) => setTimeout(done, 50));
     }
+    for (let s = 0; s < small; s += 0.05)
+      smallLife.update({ dt: 0.05, people: [] });
     await stand(crew, (deck - 2) * plan.deckPitchM);
     const hull = () =>
       exteriors.update(
@@ -498,6 +520,11 @@ void (async () => {
         camera,
         engine.getRenderHeight(),
         { x: vx, y: vy },
+        true,
+        false,
+        true,
+        clock,
+        clock === undefined,
       );
     hull();
     // The pieces of the outside come later; ask until it stands.
@@ -507,6 +534,16 @@ void (async () => {
     }
     // Its far version is measured in small steps.
     while (outside && !scene.getMeshByName("station-exterior:far")) hull();
+    // The rock is made by a worker of its own.
+    while (
+      outside &&
+      plan.rock &&
+      !(
+        scene.getMeshByName("station-exterior:rock") &&
+        scene.getMeshByName("station-exterior:rock:far")
+      )
+    )
+      await new Promise((done) => setTimeout(done, 100));
     hull();
     await moor(ships, outside);
     // The roof of its hangar opens for it.
@@ -516,6 +553,10 @@ void (async () => {
     // People dress over a few drawn frames; small ones do for that.
     engine.setHardwareScalingLevel(16);
     await shops?.ready();
+    // Those without a counter dress after them.
+    if (small)
+      for (let i = 0; i < 300; i++)
+        await new Promise((done) => setTimeout(done, 20));
     engine.setHardwareScalingLevel(1);
     await scene.whenReadyAsync();
     scene.render();
@@ -536,6 +577,127 @@ void (async () => {
       rooms: view.rooms.visible.size,
     };
   }
+  let flown:
+    | { id: string; node: TransformNode; half: number; frame: ShipFrame }
+    | undefined;
+  /**
+   * How much of a ship the station hides (0 to 1), for each place and camera. The ship is drawn
+   * alone and with the station before it, in plain colours; lights do not count.
+   */
+  async function cover(
+    id: string,
+    places: {
+      x: number;
+      y: number;
+      heading: number;
+      /** Turn of the deck camera (`cameraAlpha`); left out: straight from above, as at the helm. */
+      alpha?: number;
+      zoom?: number;
+    }[],
+    picture = false,
+  ) {
+    const doc = prefabById(id)!,
+      gl = engine._gl as WebGL2RenderingContext,
+      area = createShipArea();
+    if (flown?.id !== id) {
+      flown?.node.dispose();
+      const node = new TransformNode("flown", scene);
+      await createPrefabShipView(scene, doc, {
+        catalog,
+        view: "flight",
+        parent: node,
+      });
+      await scene.whenReadyAsync();
+      const { min, max } = node.getHierarchyBoundingVectors();
+      flown = {
+        id,
+        node,
+        half: Math.max(max.x - min.x, max.z - min.z) / 2,
+        frame: {
+          centerX: (min.x + max.x) / 2,
+          centerY: -(min.z + max.z) / 2,
+          halfExtent: 0,
+          halfX: (max.x - min.x) / 2,
+          halfY: (max.z - min.z) / 2,
+        },
+      };
+    }
+    const { node, half, frame } = flown,
+      plain = (hex: string) => {
+        const m = new StandardMaterial("cover", scene);
+        m.disableLighting = true;
+        m.emissiveColor = Color3.FromHexString(hex);
+        m.backFaceCulling = false;
+        return m;
+      },
+      own = plain("#ff00ff"),
+      other = plain("#000000"),
+      ofShip = new Set<AbstractMesh>(node.getChildMeshes());
+    const count = () => {
+      scene.render();
+      const [w, h] = [engine.getRenderWidth(), engine.getRenderHeight()],
+        px = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4)
+        if (px[i]! > 127 && px[i + 2]! > 127 && px[i + 1]! < 100) n++;
+      return n;
+    };
+    engine.stopRenderLoop();
+    const drawn = scene.meshes.filter(
+        (m) => m.isEnabled() && m.isVisible && m.getTotalVertices(),
+      ),
+      kept = drawn.map((m) => [m, m.material, m.layerMask] as const),
+      { r, g, b } = scene.clearColor,
+      out: number[] = [];
+    if (!picture) {
+      scene.clearColor.set(0, 0.5, 0, 1);
+      for (const m of drawn) {
+        const light =
+          m.metadata?.role === "effect" ||
+          !m.material ||
+          (m.material.needAlphaBlendingForMesh(m) && !ofShip.has(m));
+        if (light) m.layerMask = 0;
+        else if (!(m instanceof InstancedMesh))
+          m.material = ofShip.has(m) ? own : other;
+      }
+    }
+    const masks = drawn.map((m) => m.layerMask);
+    for (const { x, y, heading, alpha, zoom } of places) {
+      node.position.set(x, 0, -y);
+      node.rotation.y = heading;
+      camera.alpha = alpha ?? Math.PI / 2;
+      camera.beta = alpha === undefined ? 0.015 : RPG_BETA;
+      camera.radius = (zoom ?? half * 1.25) / Math.tan(camera.fov / 2);
+      camera.minZ = 0.5;
+      camera.target.set(x, 0.8, -y);
+      camera.getViewMatrix(true);
+      opening?.update(
+        undefined,
+        camera.globalPosition,
+        1,
+        true,
+        area(node, frame, 0.1875, openRoundShip(alpha === undefined)),
+      );
+      if (picture) {
+        scene.render();
+        break;
+      }
+      const seen = count();
+      drawn.forEach((m) => ofShip.has(m) || (m.layerMask = 0));
+      const all = count();
+      drawn.forEach((m, i) => (m.layerMask = masks[i]!));
+      out.push(all ? 1 - seen / all : 0);
+    }
+    for (const [m, material, mask] of kept) {
+      if (!picture && !(m instanceof InstancedMesh)) m.material = material;
+      m.layerMask = mask;
+    }
+    scene.clearColor.set(r, g, b, 1);
+    own.dispose();
+    other.dispose();
+    return out;
+  }
   const loop = () => scene.render();
   engine.runRenderLoop(loop);
   /** One picture of a film of what `look` shows: cranes and belts `dt` seconds further. */
@@ -548,7 +710,7 @@ void (async () => {
     return engine.getRenderingCanvas()!.toDataURL("image/jpeg", 0.92);
   };
   Object.assign(window, {
-    __kit: { look, film, scene, engine, glow },
+    __kit: { look, film, cover, plan, scene, engine, glow },
     __kitReady: true,
   });
 })();

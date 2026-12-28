@@ -101,7 +101,7 @@ export function estimateShipSystems(
 const kw = (v: number) => `${Math.round(v).toLocaleString("en-GB")} kW`;
 const signedKw = (v: number) => `${v >= 0 ? "+" : "−"}${kw(Math.abs(v))}`;
 function duration(s: number | undefined) {
-  if (s === undefined) return "sustainable";
+  if (s === undefined) return "never";
   if (s < 60) return `${Math.round(s)} s`;
   if (s < 3600) return `${Math.round(s / 60)} min`;
   return `${(s / 3600).toFixed(1)} h`;
@@ -112,27 +112,29 @@ export function budgetLines(b: ShipBudget): { label: string; value: string }[] {
   const lines = [
     {
       label: "Power",
-      value: `${kw(b.generationKw)} generated · cruise ${signedKw(b.cruiseBalanceKw)}${b.cruiseBrownout ? " (brownout)" : ""} · combat ${signedKw(b.combatBalanceKw)}${b.combatBrownout ? " (brownout)" : ""}`,
+      value: `${kw(b.generationKw)} rated · cruise ${signedKw(b.cruiseBalanceKw)}${b.cruiseBrownout ? " (too little power)" : ""} · combat ${signedKw(b.combatBalanceKw)}${b.combatBrownout ? " (too little power)" : ""}`,
     },
     {
       label: "Heat",
-      value: `combat ${signedKw(b.combatHeatBalanceKw)} · overheat ${duration(b.combatOverheatS)}`,
+      value: `combat ${signedKw(b.combatHeatBalanceKw)} · ${b.combatOverheatS === undefined ? "never too hot" : `too hot after ${duration(b.combatOverheatS)}`}`,
     },
     {
       label: "Coolant",
-      value: `${b.coolantSupplyLps.toFixed(1)} of ${b.coolantDemandLps.toFixed(1)} L/s`,
+      value: `${b.coolantSupplyLps.toFixed(1)} L/s, needs ${b.coolantDemandLps.toFixed(1)}`,
     },
     {
       label: "Fuel",
-      value: `${Math.round(b.fuelCapacityL)} L · cruise ${b.cruiseFuelEnduranceS === undefined ? "no burn" : duration(b.cruiseFuelEnduranceS)}`,
+      value: `${Math.round(b.fuelCapacityL)} L capacity · cruise on full tanks ${b.cruiseFuelEnduranceS === undefined ? "no burn" : duration(b.cruiseFuelEnduranceS)}`,
     },
     {
       label: "Data",
-      value: `${Math.round(b.dataDemandKbps)} of ${Math.round(b.dataSupplyKbps)} kbit/s · ${b.controlSlotsUsed}/${b.controlSlots} control slots`,
+      value: `${Math.round(b.dataDemandKbps)} of ${Math.round(b.dataSupplyKbps)} kbit/s · ${b.controlSlotsUsed} of ${b.controlSlots} controls in use`,
     },
     {
+      // The design report counts standalone tanks. Without one the
+      // maker can still have an internal reserve in the live readings.
       label: "Life support",
-      value: `${b.lifeSupportCrew} crew${b.oxygenReserveHours ? ` · ${b.oxygenReserveHours} h O₂ reserve` : ""}`,
+      value: `${b.lifeSupportCrew} crew rated${b.oxygenReserveHours ? ` · ${b.oxygenReserveHours} h O₂ on full tanks, minimum crew` : ""}`,
     },
     {
       label: "Mass",
@@ -149,10 +151,10 @@ export function budgetLines(b: ShipBudget): { label: string; value: string }[] {
 
 /** Headline: catalogue rule status (budgets only; nothing is gated on it yet). */
 export function budgetStatus(b: ShipBudget) {
-  if (b.status === "ok") return "All systems within budget";
+  if (b.status === "ok") return "Within design limits";
   const parts = [
     b.errors ? `${b.errors} error${b.errors === 1 ? "" : "s"}` : "",
     b.warnings ? `${b.warnings} warning${b.warnings === 1 ? "" : "s"}` : "",
   ].filter(Boolean);
-  return `Outside catalogue budget: ${parts.join(", ")}`;
+  return `Design limits exceeded: ${parts.join(", ")}`;
 }

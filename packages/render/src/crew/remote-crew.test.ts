@@ -208,23 +208,31 @@ describe("remote crew", () => {
   });
 
   it("draws nobody before their clothes and hair are there", async () => {
+    // The hair stays away until the body alone has been looked at.
+    let bring!: () => void;
+    const hair = new Promise<void>((done) => (bring = done));
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.includes("/hair/")) await hair;
+      return new Response(asset(url));
+    });
     const s = scene();
+    let changed!: () => void;
+    const body = new Promise<void>((done) => (changed = done));
     const remote = createRemoteCrew(s, new TransformNode("ship", s), {
       assetUrl: bodyUrl,
       now: () => 0,
+      onMeshesChanged: changed,
     });
     remote.sync([mate()], { x: 0, y: 0 });
-    await vi.waitFor(() => expect(remote.diagnostics()[0].loaded).toBe(true));
+    await body;
+    expect(remote.diagnostics()[0].loaded).toBe(true);
     remote.frame(true);
     const bare = remote.meshes().length;
     expect(remote.diagnostics()[0].enabled).toBe(false);
-    await vi.waitFor(
-      () => {
-        remote.frame(true);
-        expect(remote.diagnostics()[0].enabled).toBe(true);
-      },
-      { timeout: 5000 },
-    );
+    bring();
+    // Turns of the event loop, no time: only the test itself has a limit.
+    for (; !remote.diagnostics()[0].enabled; remote.frame(true))
+      await new Promise((turn) => setTimeout(turn));
     expect(remote.meshes().length).toBeGreaterThan(bare);
     remote.dispose();
   });

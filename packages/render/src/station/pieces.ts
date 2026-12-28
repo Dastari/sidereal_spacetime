@@ -20,6 +20,7 @@ import type {
   StationOutsideRow,
 } from "@sidereal/content/station-furnish";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
+import type { LandingFloor } from "../station-kit/hangar-floor";
 import type { StationSink } from "./geometry";
 import type { StationFront } from "./facades";
 import type { StationRoomStyle } from "./layout";
@@ -59,8 +60,10 @@ export interface StationWallSpec extends StationLookSpec {
   /** The near side of the camera: only the lowest 1.1 m stands. */
   low: boolean;
   outer: boolean;
-  /** Spans along the wall with furniture or a room code: flat plates only. */
+  /** Spans along the wall with a room code or a screen: flat plates only. */
   plain?: readonly (readonly [number, number])[];
+  /** Spans with furniture that stands or hangs right before the wall. */
+  behind?: readonly (readonly [number, number])[];
   /** Seen only from another room or far away: use lighter kit LOD. */
   far?: boolean;
 }
@@ -119,6 +122,10 @@ export interface StationFloorSpec extends StationLookSpec {
   street?: boolean;
   /** The opening over a landing pad, x0, y0, x1, y1: nothing lies there. */
   hole?: readonly [number, number, number, number];
+  /** Divided by channels for cables, when it is large enough. */
+  hall?: boolean;
+  /** Where the plate of a landing pad comes down in its hangar. */
+  landing?: LandingFloor;
   /** Seen only from another room or far away: use lighter kit LOD. */
   far?: boolean;
 }
@@ -432,8 +439,9 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
     });
     sink.box("accent", [-w / 2, -d / 2 - 0.02, 0.8], [w / 2, -d / 2, 0.95]);
     for (const x of [-w / 2, w / 2 - 0.12])
-      sink.box("metal", [x, d / 2 - 0.12, 1], [x + 0.12, d / 2, h], {
-        skip: "d",
+      // Up to the roof, not through it: faces in one plane flicker.
+      sink.box("metal", [x, d / 2 - 0.12, 1], [x + 0.12, d / 2, h - 0.2], {
+        skip: "du",
       });
     sink.box(
       "primary",
@@ -467,6 +475,7 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
   "berth-board"() {},
   "supply-board"() {},
   "drill-panel"() {},
+  "damage-board"() {},
   "route-map"() {},
   "drone-pad"(sink, { size: [w, d] }) {
     const r = Math.max(w, d, 2) / 2;
@@ -546,6 +555,8 @@ const roof: StationPiece<{
   clear?: readonly StationRect[];
   /** Where something stands on the roof: bare deck. */
   taken?: readonly StationRect[];
+  /** Where something lies on the plates of a hangar: no small parts there. */
+  plain?: readonly StationRect[];
   /** Small parts on the plates too (`StationPlan.detailedOutside`). */
   busy?: boolean;
 }> = (sink, { w, d, bay }) => {
@@ -749,7 +760,12 @@ export type StationPieceSet = typeof plain & {
     solid: StationSink,
     clear: StationSink,
     /** `free`: nothing stands on it yet, so its lamps are out. */
-    spec: { row: StationFurnishRow; far?: boolean; free?: boolean },
+    spec: {
+      row: StationFurnishRow;
+      far?: boolean;
+      free?: boolean;
+      underGuide?: boolean;
+    },
   ) => void;
   /** What stands round a station outside, in the frame of the station. */
   scenery?: (sink: StationSink, row: StationOutsideRow, far?: boolean) => void;
@@ -761,6 +777,8 @@ export type StationPieceSet = typeof plain & {
       length: number;
       low: boolean;
       rock: boolean;
+      /** Where the plan stands its ribs, metres from the start; without it they are spaced evenly. */
+      ribs?: readonly number[];
       seed: number;
       far?: boolean;
     }>;

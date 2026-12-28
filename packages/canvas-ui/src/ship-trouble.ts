@@ -7,7 +7,7 @@ import { drawMeterBar } from "./kit/charts/meters";
 import { drawButton, buttonWidth } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
-import { clampLines, drawText, textWidth } from "./kit/display/text";
+import { drawText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -22,6 +22,8 @@ export interface ShipTrouble {
   readonly losingAir?: boolean;
   /** What to pass on to start the patch. Only while the damage is in reach. */
   readonly patch?: string;
+  /** Hands can patch it too, from closer. */
+  readonly far?: boolean;
 }
 export interface ShipRepairWork {
   readonly label: string;
@@ -70,16 +72,17 @@ const droneButton = (ui: CanvasUI, { order, price }: DroneRepair) => {
   const label = price ?? (order ? ORDERS[order] : "");
   return { label, width: buttonWidth(ui, label) };
 };
-/** What the drones do. What they wait for has to be read to its end, so it may take three lines. */
+/** What the drones do. What they wait for is an instruction: always whole, on as many lines as it
+ * needs. */
 const droneLines = (ui: CanvasUI, drones: DroneRepair, w: number) =>
   drones.waiting
-    ? clampLines(
-        ui,
-        drones.detail,
-        w - 56 - (drones.order ? droneButton(ui, drones).width : 0),
-        3,
-        13,
-      ).lines
+    ? ui
+        .wrap(
+          drones.detail,
+          w - 56 - (drones.order ? droneButton(ui, drones).width : 0),
+          13,
+        )
+        .map((line) => line.trimEnd())
     : [drones.detail];
 
 /** For a narrow screen, where the list would cover the ship: the worst fault or the work that goes
@@ -208,7 +211,16 @@ export function drawShipTrouble(
       w,
       h: fixed + shown * ROW + (more ? MORE : 0),
     };
-  const danger = state.items.some((item) => item.danger);
+  const danger = state.items.some((item) => item.danger),
+    // Nothing is in reach: say that hands can do it, for nothing.
+    tip =
+      !top &&
+      !state.items.some((item) => item.patch) &&
+      state.items.some((item) => item.far)
+        ? "Go close to patch"
+        : state.items.length > 1
+          ? "Worst first"
+          : "";
   drawPlate(ui, r, {
     accent: danger
       ? palette.red
@@ -238,17 +250,11 @@ export function drawShipTrouble(
       drawIcon(ui, { x: r.x + w - 28, y, w: 16, h: 16 }, "chevron-up", {
         color: palette.muted,
       });
-    } else if (state.items.length > 1)
-      drawText(
-        ui,
-        "Worst first",
-        r.x + w - 12 - textWidth(ui, "Worst first", 13),
-        y + 3,
-        {
-          size: 13,
-          color: palette.muted,
-        },
-      );
+    } else if (tip)
+      drawText(ui, tip, r.x + w - 12 - textWidth(ui, tip, 13), y + 3, {
+        size: 13,
+        color: palette.muted,
+      });
     y += HEAD - 8;
   }
   if (state.work) {

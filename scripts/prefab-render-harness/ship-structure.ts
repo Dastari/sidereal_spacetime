@@ -650,8 +650,19 @@ void (async () => {
       ...counts(),
     };
   };
+  /** Turns guns, each by its mount and in degrees from where it rests. */
+  const guns = (to: Record<string, number>) =>
+    shown.activeMounts?.(
+      new Set(),
+      new Map(
+        Object.entries(to).map(([id, d]) => [
+          `mount:${id}`,
+          (d * Math.PI) / 180,
+        ]),
+      ),
+    );
   Object.assign(window, {
-    __kit: { look, measure, scene, engine, shown, doors, gear },
+    __kit: { look, measure, scene, engine, shown, doors, gear, guns },
     __kitReady: true,
   });
 })().catch((e: unknown) => {

@@ -4,6 +4,7 @@
  * in sim); this file reads and writes their rows. Every rule asks where a person
  * really stands. Tables may be missing in the small databases of older tests.
  */
+import { syncCrewSpot } from "./crew-spots";
 import { stationStaff } from "./station-staff";
 import {
   SenderError,
@@ -34,6 +35,7 @@ import {
   readStationDeckId,
   stationDeckElevation,
   stationDeckId,
+  wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import {
@@ -81,6 +83,7 @@ import {
   noteStationClosed,
 } from "./station-state";
 import { hangarOf } from "./station-hangars";
+import { placeOnStation } from "./station-plan-host";
 import {
   ALL_HANGARS,
   stationPeople,
@@ -195,8 +198,22 @@ type Whereabouts = Pick<StationPlace, "station" | "stationId" | "deck"> & {
 };
 /** Doors and lifts are not in it: who changes one renews the rows (`station-sight-changes.ts`), and
  * a view that asked for them would run for every door of the station. */
-const sightStamp = ({ station: { plan }, visit }: Omit<Whereabouts, "deck">) =>
-  JSON.stringify([plan.id, plan.revision, visit.linkId]);
+const sightStamp = ({
+  station: { plan },
+  visit: { linkId },
+}: Omit<Whereabouts, "deck">) => {
+  // Each view asks this twice for everybody in the room.
+  let stamps = sightStamps.get(plan);
+  if (!stamps) sightStamps.set(plan, (stamps = new Map()));
+  let stamp = stamps.get(linkId);
+  if (!stamp)
+    stamps.set(
+      linkId,
+      (stamp = JSON.stringify([plan.id, plan.revision, linkId])),
+    );
+  return stamp;
+};
+const sightStamps = new WeakMap<object, Map<string, string>>();
 /** The row of this person, when it is for this place. */
 function rememberedSight(
   ctx: WaysContext,
@@ -230,6 +247,8 @@ export function syncStationSight(
   actor: Parameters<typeof stationPlace>[1],
   /** What `openForSight` says of this station, when many people ask. */
   known?: ReadonlySet<string>,
+  /** A walk: the world step brings the position along for others (crew-spots.ts). */
+  walking = false,
 ) {
   const table = db.stationSight;
   if (!table) return;
@@ -240,6 +259,7 @@ export function syncStationSight(
     if (old) {
       table.characterId.delete(actor.id);
       db.stationSeen?.characterId.delete(actor.id);
+      db.crewSpot?.characterId.delete(actor.id);
     }
     return;
   }
@@ -272,10 +292,12 @@ export function syncStationSight(
     old.seenRoomsJson !== next.seenRoomsJson
   )
     table.characterId.update(next);
-  if (!db.stationSeen || !db.crewPassSwitch?.id.find(0)) return;
+  if (!db.stationSeen) return;
   const { characterId, roomId, seenStamp, seenRoomsJson } = next;
   const sharedRoom =
     roomId &&
+    !place.visit.linkId &&
+    !place.visit.hangarId &&
     rooms.has(roomId) &&
     seenRooms.length === 1 &&
     seenRooms[0] === roomId
@@ -299,6 +321,8 @@ export function syncStationSight(
     prev.sharedRoom !== sharedRoom
   )
     db.stationSeen.characterId.update(row);
+  const body = db.crewSpot && db.character?.id.find(characterId);
+  if (body) syncCrewSpot(db, body, place.visit, sharedRoom, walking);
 }
 
 /** Same plan, deck and link guard as rememberedSight. */
@@ -351,6 +375,7 @@ export function checkStationSights(db: Context["db"]) {
     ) {
       db.stationSight.characterId.delete(characterId);
       db.stationSeen?.characterId.delete(characterId);
+      db.crewSpot?.characterId.delete(characterId);
     }
 }
 
@@ -444,6 +469,8 @@ function walkersOf(
   const walkers: StationWalker[] = [];
   // The doors open for everybody, also for who comes out of a ship's own hangar.
   for (const person of stationPeople(ctx, stationId, ALL_HANGARS)) {
+    // Who has left the game opens no door, holds none and starts no lift (#2489).
+    if (!person.body.connected) continue;
     const at = wingPlaceOf(station, person);
     if (!at) continue;
     const prev = sweptFrom?.get(person.body.id);
@@ -614,9 +641,62 @@ export function stepStationWaysFor(
         ...changes.arrivals.map(({ lift }) => lift),
       ]),
     );
+  clearShutWays(ctx, stationId, station, changes);
   for (const [gateId, state] of changes.gates)
     if (state) saveGate(ctx, stationId, gateId, state);
     else db.stationGateState.id.delete(keyOf(stationId, gateId));
+}
+/** Whoever left the game in a door that shuts now, of a room or of a lift, stands a step beside it. */
+function clearShutWays(
+  ctx: Context,
+  stationId: string,
+  station: CompiledStation,
+  changes: ReturnType<typeof stepStationWays>,
+) {
+  const ways = stationWaysOf(station),
+    shut = [...changes.doors].flatMap(([id, state]) =>
+      state?.open ? [] : [ways.doorways.get(id)],
+    ),
+    lifts = [...changes.lifts].flatMap(([id, { phase, from, to }]) =>
+      phase === "closing" || phase === "moving"
+        ? [from, to].map((deck) => ({ shaft: ways.shafts.get(id)!, deck }))
+        : [],
+    );
+  if (!shut.length && !lifts.length) return;
+  for (const person of [...stationPeople(ctx, stationId, ALL_HANGARS)]) {
+    const at =
+      !person.body.connected &&
+      !person.visit.linkId &&
+      wingPlaceOf(station, person);
+    if (!at) continue;
+    const felt = senseStationDoors(ways, [
+        { ...at, id: person.body.id, staff: false },
+      ]),
+      door =
+        shut.find((way) => way && felt.get(way.id)?.blocked) ??
+        lifts
+          .find(({ shaft, deck }) => stationShaftBlocked(shaft, deck, [at]))
+          ?.shaft.doors.get(at.deck);
+    if (!door) continue;
+    const { wing: wingId } = at,
+      wing = station.plan.wings.find(({ id }) => id === wingId)!,
+      across = door.a[0] === door.b[0] ? 0 : 1,
+      here = [at.x, at.y] as [number, number],
+      side = here[across] < door.a[across] ? -1 : 1;
+    stand: for (const way of [side, -side])
+      for (const away of [0.95, 1.2, 1.5]) {
+        const to: [number, number] = [...here];
+        to[across] = door.a[across] + way * away;
+        const [x, y] = wingToStation(wing, to);
+        if (
+          placeOnStation(ctx, person.body.id, stationId, {
+            ...{ deck: person.deck, x, y, exact: true },
+            hangarId: person.visit.hangarId,
+          })
+        )
+          break stand;
+      }
+  }
 }
 function saveDoor(
   ctx: Context,

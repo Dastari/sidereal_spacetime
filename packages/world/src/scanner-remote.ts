@@ -15,6 +15,7 @@ import { ownScannerPlot } from "./ship-mount-activation";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { poweredBeacon, beaconPlot } from "./scanner-beacon";
 import { scannerMarks } from "./scanner-marks";
+import { lastStepMicros } from "./world-clock";
 import { signalsFor } from "./scanner-signals";
 import {
   EXPLORATION_CHUNK_M,
@@ -41,7 +42,8 @@ function live(ctx: Read, g: Grant) {
     g.capability === "inventory.transfer" &&
     !g.revoked &&
     ctx.db.ship.id.find(g.shipId)?.owner.isEqual(g.owner) &&
-    given.revision === g.revision
+    given.revision === g.revision &&
+    (lastStepMicros(ctx.db) ?? g.expiresMicros) < g.expiresMicros
   );
 }
 export function setScannerShare(

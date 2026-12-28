@@ -4,10 +4,14 @@ import type { Scene } from "@babylonjs/core/scene";
 export interface InterfaceWork {
   readonly repaints: number;
   readonly markPaints?: number;
+  /** Parts painted alone, without the rest of the interface. */
+  readonly pieces?: number;
   readonly uploadedBytes?: number;
   readonly panelPixels?: number;
   readonly markPixels?: number;
   readonly paintMs?: number;
+  /** What made it paint, and how often. Names of the code only, never what a player sees or writes. */
+  readonly causes?: ReadonlyMap<string, number>;
 }
 /** Active only for the developer's bounded frame report. */
 export const frameWork = new WeakMap<
@@ -24,3 +28,17 @@ export const interfaceWork = new WeakMap<Scene, () => InterfaceWork>();
 
 /** Paint and draw just the game interface over a retained picture, without a camera pass. */
 export const drawInterface = new WeakMap<Scene, () => void>();
+
+/** Developer jump recording only. Fixed scope names, never object identifiers. */
+export const jumpWork = new WeakMap<
+  Scene,
+  (
+    scope: "environment" | "stations" | "gates" | "ships" | "preload" | "other",
+  ) => void
+>();
+export const audioDecodeWork = new Set<(elapsedMs: number) => void>();
+
+export const rockWork = new WeakMap<
+  Scene,
+  (workerMs: number, uploadMs: number) => void
+>();

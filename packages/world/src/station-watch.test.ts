@@ -3,9 +3,10 @@ vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
 vi.mock("./auth", () => ({ requireGame: () => {} }));
+// First: it must be the one that loads station-ways, or it gets the real one instead of the mock below.
+import { onStationLeave } from "./station-hooks";
 import { damageCharacter } from "./combat-damage";
 import { droneInRay, dronesNear, hitDrone, visibleDrones } from "./drones";
-import { onStationLeave } from "./station-hooks";
 import { investigate } from "./station-witness";
 import { ownStationAlarm } from "./station-alarm";
 import {
@@ -111,6 +112,29 @@ describe("the patrol at the checkpoint", () => {
     });
     expect(seen().map((d) => d.id)).not.toContain(drone.id);
     expect(seen()).toHaveLength(1);
+  });
+  test("neither one out of sight nor the beat itself makes the view run (#2524)", () => {
+    const { droneArena, stationDrone } = w.db,
+      asked: string[] = [];
+    const shown = seen();
+    for (const { id, deck, x, y } of shown)
+      expect(stationDrone.id.find(id).room).toBe(
+        stationStructure("keystone", 3)!.roomAt(deck, x, y)!.id,
+      );
+    expect(shown.length).toBeGreaterThan(0);
+    w.db.droneArena = undefined;
+    w.db.stationDrone = {
+      by_room: {
+        filter: (key: [string, string]) => {
+          asked.push(key[1]);
+          return stationDrone.by_room.filter(key);
+        },
+      },
+    };
+    expect(seen()).toEqual(shown);
+    Object.assign(w.db, { droneArena, stationDrone });
+    expect(asked).toContain("arrivals");
+    expect(asked).not.toContain("medical");
   });
   test("they keep going round and leave a person alone", () => {
     const before = seen().map((d) => [d.x, d.y]);

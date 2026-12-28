@@ -3,6 +3,7 @@
  * kit (issue #1683). The gates of a station are one draw, the lamps another. Their light is in the
  * one draw of all lane lights: see `gateLights`.
  */
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import {
@@ -11,6 +12,7 @@ import {
   laneLamps,
   type LaneSignal,
 } from "@sidereal/sim/station-lanes";
+import { opensForShip } from "../see-player";
 import type { BerthDetail, BerthKit, BerthPart } from "./berth-kit";
 import { GlowShape, type GlowQuad } from "./glow";
 
@@ -148,7 +150,12 @@ export function createLaneGates(
         detail,
         gatePieces(laneGates(plan)),
       );
-      gates[detail].node.setEnabled(true);
+      const { node } = gates[detail];
+      opensForShip(node);
+      // What a copy looks like is asked of its source, which no other part shares.
+      for (const mesh of node.getChildMeshes())
+        if (mesh instanceof InstancedMesh) opensForShip(mesh.sourceMesh);
+      node.setEnabled(true);
       return true;
     },
     dispose() {

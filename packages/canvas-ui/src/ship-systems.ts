@@ -117,8 +117,11 @@ export type ShipSystemsState = {
   status: string;
   error: string;
   pending: string;
+  readings?: readonly { label: string; value: string }[];
   budget: readonly { label: string; value: string }[];
   issues: readonly string[];
+  /** The first of them that is about power, for the page that shows only that. */
+  powerIssue?: string;
   engines: readonly {
     id: string;
     label: string;
@@ -267,7 +270,7 @@ export function createShipSystemsWindow(
           { tone: "danger", title: state.error },
         ) + 10;
     // The budget is what the ship was built for; a brownout is happening now.
-    const brownout = state.power?.startsWith("Brownout");
+    const brownout = state.power?.startsWith("Too little power");
     if (brownout)
       y +=
         drawCallout(
@@ -277,7 +280,7 @@ export function createShipSystemsWindow(
           {
             tone: "danger",
             icon: "bolt",
-            title: "Brownout",
+            title: "Too little power",
             detail:
               "Equipment asks for more power than the ship generates. Switch something off, or start another reactor.",
           },
@@ -302,20 +305,17 @@ export function createShipSystemsWindow(
   }
 
   function budget(ui: CanvasUI, r: Row, state: ShipSystemsState) {
-    if (!state.budget.length) return 0;
-    const top = heading(ui, r, "Budget");
-    return (
-      top +
-      drawFactList(
-        ui,
-        { ...r, y: r.y + top, h: 0 },
-        budgetFacts(state.budget),
-        {
-          size: 14,
-        },
-      ) +
-      18
-    );
+    let y = r.y;
+    function facts(title: string, lines: ShipSystemsState["budget"]) {
+      if (!lines.length) return;
+      y += heading(ui, { ...r, y }, title);
+      y +=
+        drawFactList(ui, { ...r, y, h: 0 }, budgetFacts(lines), { size: 14 }) +
+        18;
+    }
+    if (state.readings) facts("Live readings", state.readings);
+    facts("Design budget", state.budget);
+    return y - r.y;
   }
 
   function connections(ui: CanvasUI, r: Row, state: ShipSystemsState) {
@@ -343,7 +343,7 @@ export function createShipSystemsWindow(
         { x: r.x - 8, y, w: r.w + 16, h: 0 },
         row,
       );
-      y += choiceRowHeight(ui, row) + (ui.phone ? 8 : 2);
+      y += choiceRowHeight(ui, row, r.w + 16) + (ui.phone ? 8 : 2);
     }
     return y + 16 - r.y;
   }
@@ -368,7 +368,7 @@ export function createShipSystemsWindow(
         { x: r.x - 8, y, w: r.w + 16, h: 0 },
         row,
       );
-      y += choiceRowHeight(ui, row) + (ui.phone ? 8 : 2);
+      y += choiceRowHeight(ui, row, r.w + 16) + (ui.phone ? 8 : 2);
     }
     return y + 16 - r.y;
   }
@@ -772,7 +772,7 @@ export function createShipSystemsWindow(
             drawButton(
               ui,
               `mount-socket-${fit.mountId}-${part.itemId}`,
-              part.compatible ? "Fit part" : "Refused",
+              part.compatible ? "Fit part" : "Does not fit",
               { x: r.x + r.w - btnW, y, w: btnW, h: 32 },
               () => actions.socketPart!(fit.mountId, part.itemId),
               {
@@ -789,9 +789,9 @@ export function createShipSystemsWindow(
     }
     if (entry.group !== "Cargo" && entry.group !== "Hull") {
       y += heading(ui, { ...r, y }, "Connections", String(entry.links.length));
-      y += lines(y, entry.links, "No explicit links reported");
+      y += lines(y, entry.links, "Connected to nothing");
       if (entry.ports.length) {
-        y += heading(ui, { ...r, y }, "Declared ports");
+        y += heading(ui, { ...r, y }, "Ports");
         y += lines(y, entry.ports, "");
       }
     }

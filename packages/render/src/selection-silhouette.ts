@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "./native-shaders";
 import { placementTriangleIndices } from "./structural-batches";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
@@ -10,6 +12,19 @@ import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
 
+const vertexWGSL = /* wgsl */ `
+attribute position: vec3f;
+uniform worldViewProjection: mat4x4f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.0);
+}`;
+const fragmentWGSL = /* wgsl */ `
+uniform selected: f32;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  fragmentOutputs.color = vec4f(uniforms.selected, uniforms.selected, uniforms.selected, 1.0);
+}`;
 const vertexSource = `precision highp float;
 attribute vec3 position;
 uniform mat4 worldViewProjection;
@@ -36,6 +51,26 @@ void main() {
   }
   float edge = clamp(nearby - center, 0.0, 1.0);
   gl_FragColor = vec4(mix(sceneColor.rgb, vec3(0.494, 0.937, 1.0), edge), sceneColor.a);
+}`;
+ShaderStore.ShadersStoreWGSL.siderealSelectionEdgeFragmentShader = /* wgsl */ `
+varying vUV: vec2f;
+var textureSamplerSampler: sampler;
+var textureSampler: texture_2d<f32>;
+var selectionMaskSampler: sampler;
+var selectionMask: texture_2d<f32>;
+uniform texel: vec2f;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let sceneColor = textureSample(textureSampler, textureSamplerSampler, fragmentInputs.vUV);
+  let centerValue = textureSample(selectionMask, selectionMaskSampler, fragmentInputs.vUV).r;
+  var nearby: f32 = centerValue;
+  for (var x: i32 = -3; x <= 3; x++) {
+    for (var y: i32 = -3; y <= 3; y++) {
+      if (x * x + y * y <= 10) { nearby = max(nearby, textureSample(selectionMask, selectionMaskSampler, fragmentInputs.vUV + vec2f(f32(x), f32(y)) * uniforms.texel).r); }
+    }
+  }
+  let edge = clamp(nearby - centerValue, 0.0, 1.0);
+  fragmentOutputs.color = vec4f(mix(sceneColor.rgb, vec3f(0.494, 0.937, 1.0), edge), sceneColor.a);
 }`;
 
 /** One cached union mask; no selection render passes while inactive. */
@@ -105,11 +140,15 @@ export function createSelectionSilhouette(
   });
   mask.activeCamera = scene.activeCamera;
   const materials = [0, 1].map((selected) => {
+    const native = useNativeShaders(scene);
     const material = new ShaderMaterial(
       `selection-mask-${selected}`,
       scene,
-      { vertexSource, fragmentSource },
+      native
+        ? { vertexSource: vertexWGSL, fragmentSource: fragmentWGSL }
+        : { vertexSource, fragmentSource },
       {
+        shaderLanguage: native ? ShaderLanguage.WGSL : ShaderLanguage.GLSL,
         attributes: ["position"],
         uniforms: ["worldViewProjection", "selected"],
       },
@@ -128,12 +167,15 @@ export function createSelectionSilhouette(
   const edge = new PostProcess(
     "object-selection-silhouette",
     "siderealSelectionEdge",
-    ["texel"],
-    ["selectionMask"],
-    1,
-    null,
-    Texture.NEAREST_SAMPLINGMODE,
-    engine,
+    {
+      uniforms: ["texel"],
+      samplers: ["selectionMask"],
+      samplingMode: Texture.NEAREST_SAMPLINGMODE,
+      engine,
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
+    },
   );
   edge.onApply = (effect) => {
     effect.setTexture("selectionMask", mask);

@@ -1,7 +1,7 @@
 import { powerSignal } from "./shown-figures";
 import { giantKnownTo } from "./giant-discovery";
 import { isShipCrew } from "./ship-crew-access";
-import { shipPart } from "./ship-parts-kept";
+import { shipPart, shipPlan } from "./ship-parts-kept";
 import { ammoBoxes, fireRounds, weaponLoad } from "./ship-ammo-stores";
 import { ammoCapacity, ammoStore } from "@sidereal/sim/ship-ammo-store";
 import {
@@ -1581,9 +1581,21 @@ export function scannersSee(
 }
 const partGone = ({ db }: Context, shipId: string, mountId: string) =>
   (db.shipComponentDamage.id.find(`${shipId}|mount:${mountId}`)?.hp ?? 1) <= 0;
-/** A gun that still works has a round for its next shot. Without power there is no telling: true. */
+/** A captain loses its firing solution with the last dish. A temporary
+ * power cut, or a design that never carried a dish, is not a lost part. */
+function lostScanners(ctx: Context, rig: Rig) {
+  let fitted = false;
+  for (const arc of rig.arcs) {
+    if (!rig.installed(arc.mount)?.sensor || arc.rangeM <= 0) continue;
+    if (!partGone(ctx, rig.shipId, arc.mount)) return false;
+    fitted = true;
+  }
+  return fitted;
+}
+/** Can a computer captain still put a round on target? Without power there is no telling. */
 export function gunsLoaded(ctx: Context, shipId: string) {
   const rig = loadRig(ctx, shipId);
+  if (rig && lostScanners(ctx, rig)) return false;
   return (
     !rig ||
     rig.arcs.some(
@@ -1616,7 +1628,8 @@ export function fireAtPart(
     );
   if (!guns.length || isShipLockedInTransit(db, shipId)) return;
   const rig = loadRig(ctx, shipId);
-  if (!rig) return;
+  // A shot may fall between the hit and the captain's next decision.
+  if (!rig || lostScanners(ctx, rig)) return;
   let field: ReturnType<typeof fieldAround> | null = null;
   const look = () => {
     if (field !== null) return field;
@@ -2135,6 +2148,7 @@ function workingScanners(
   ctx: ReadContext,
   longRange: boolean,
   remote?: { shipId: string; characterId: string },
+  surveying = false,
 ) {
   let access: { shipId: string; characterId: string } | undefined =
     remote ?? ownGameShipAccess(ctx)[0];
@@ -2152,7 +2166,11 @@ function workingScanners(
   // Nobody to scan: the own position, which changes at every step of a flight, is not read.
   if (!longRange && visibleShipIds(ctx).length < 2) return;
   if (isShipLockedInTransit(ctx.db, shipId)) return;
-  const power = currentShipPower(ctx, shipId);
+  const power = currentShipPower(
+    ctx,
+    shipId,
+    surveying ? (shipPlan(ctx.db, shipId) ?? undefined) : undefined,
+  );
   if (!power?.corePowered) return;
   const rig = readShipArmament(ctx, shipId);
   if (!rig || isShipDestroyed(ctx, shipId)) return;
@@ -2358,11 +2376,12 @@ export function targetSignature(
   id: string,
   station: boolean,
   now: bigint,
+  surveying = false,
 ) {
   return signatureInTheDark(
     ctx.db,
     id,
-    fittedSignature(ctx, id, station, now),
+    fittedSignature(ctx, id, station, now, surveying),
     now,
   );
 }
@@ -2371,11 +2390,16 @@ function fittedSignature(
   id: string,
   station: boolean,
   now: bigint,
+  surveying = false,
 ) {
   const signature = hullSignature(station);
   const target = readShipArmament(ctx, id);
   if (!target) return signature;
-  const power = currentShipPower(ctx, id);
+  const power = currentShipPower(
+    ctx,
+    id,
+    surveying ? (shipPlan(ctx.db, id) ?? undefined) : undefined,
+  );
   // Keep the old estimate only for a grid that has yet to solve after the upgrade.
   // With a meter, mounts below contribute mass and cooling weapon heat only.
   const meter = power && powerSignal(ctx.db, id);
@@ -2435,51 +2459,23 @@ function fittedSignature(
   return signature;
 }
 
-// Subscribe on demand. Scope by system, then test the exact mount cone BEFORE
-// reading target fittings. Round only the final display coordinates.
-export function ownScannerPlot(
+type Receiver = NonNullable<ReturnType<typeof workingScanners>>;
+type FlightSurvey = import("./scanner-survey").FlightSurvey;
+/** Passive returns, before any map decoration. Both uses share the exact
+ * mount, power, area, occlusion, signature, dark and transit checks. */
+function passiveShips(
   ctx: ReadContext,
-  scenes?: Map<string, ReturnType<typeof signalsFor>>,
-  remote?: { shipId: string; characterId: string; systemId: string },
-  survey?: import("./scanner-survey").FlightSurvey,
+  working: Receiver,
+  source: ShipMotionRow,
+  { ships, signatureOf }: ReturnType<typeof signalsFor>,
+  mark: ReturnType<typeof scannerMarks>,
+  survey?: FlightSurvey,
+  remote?: { readerShip?: string },
 ) {
-  const working = workingScanners(ctx, true, remote);
-  if (!working) return [];
-  // The access check above ties the source to the occupied deck. Reading
-  // exact motion or all nearby ships here would wake the view every tick.
-  const admission = ctx.db.worldAdmission?.characterId.find(
-    working.characterId,
-  );
-  if (
-    !remote &&
-    (ctx.db.worldAdmission
-      ? !admission ||
-        admission.shipId !== working.shipId ||
-        !admission.owner.isEqual(ctx.sender)
-      : !visibleShipIds(ctx).includes(working.shipId))
-  )
-    return [];
-  const { scan, now, identify, characterId, rig } = working,
+  const { scan, now, identify, rig } = working,
     { doc } = rig;
-  const at = remote ?? admission ?? shipMotionOf(ctx.db, working.shipId);
-  if (!at) return [];
-  let scene =
-    survey?.scene(working.shipId, at.systemId) ?? scenes?.get(at.systemId);
-  if (!scene) {
-    scene = signalsFor(ctx, at.systemId);
-    scenes?.set(at.systemId, scene);
-  }
-  const { ships, bodies, signatureOf } = scene;
-  const own = ships.find((ship) => ship.shipId === working.shipId);
-  if (!own) return [];
-  const source: ShipMotionRow = own;
   const past = sightPastGiants(ctx.db, source.systemId, () => source, true);
-  const share = areaRulesReader(ctx.db)(source).sensorShare;
-  const arcs = scan.map((arc) => {
-    const [x, y] = mountOrigin(doc, arc);
-    const { boresightRad, arcDeg, rangeM } = arc;
-    return { x, y, boresightRad, arcDeg, rangeM: rangeM * share };
-  });
+  const share = (survey?.areaAt ?? areaRulesReader(ctx.db))(source).sensorShare;
   // An area of the map may let scanners reach less far. Asked with the ship of the shared picture:
   // the position of `at` changes at every step, and the plot would run again with it.
   const receivers = scan.map((arc) => ({
@@ -2489,7 +2485,7 @@ export function ownScannerPlot(
     sensitivity:
       SIGNATURE_GRADES[componentGrade(rig.installed(arc.mount)!)].sensitivity,
   }));
-  const mark = scannerMarks(ctx.db, characterId, source.shipId);
+
   function receive(
     id: string,
     point: { x: number; y: number },
@@ -2513,7 +2509,7 @@ export function ownScannerPlot(
       )
         continue;
       signal ??= signatureOf(id, station, () =>
-        targetSignature(ctx, id, station, now()),
+        targetSignature(ctx, id, station, now(), !!survey),
       );
       const { channel, fraction } = resolveSignal(signal, sensitivity);
       if (d2 <= rangeSq * fraction * fraction)
@@ -2540,11 +2536,11 @@ export function ownScannerPlot(
   );
   let count = 0;
   for (const row of survey?.near(source, maxRangeSq) ?? ships) {
-    if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) return [];
+    if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) return;
     const d2 = (row.x - source.x) ** 2 + (row.y - source.y) ** 2;
     if (
       row.shipId === source.shipId ||
-      row.shipId === admission?.shipId ||
+      row.shipId === remote?.readerShip ||
       (!remote && d2 <= SPACE_DISCOVERY_RADIUS_METERS ** 2) ||
       d2 > maxRangeSq
     )
@@ -2573,16 +2569,126 @@ export function ownScannerPlot(
     const echo = receive(row.shipId, row, hit.platform);
     if (echo) {
       // The mark of a dark ship says that something is there, not whose it is.
-      const { faction, hostile, atWar, platform } = isRunningDark(
-        ctx.db,
-        row.shipId,
-      )
-        ? UNKNOWN
-        : hit;
+      const { faction, hostile, atWar, platform } =
+        survey || isRunningDark(ctx.db, row.shipId) ? UNKNOWN : hit;
       echoes.push({ faction, hostile, atWar, platform, ...echo });
     }
   }
-  count = 0;
+
+  return { echoes, share, receivers, receive };
+}
+function receiverKey({ scan, rig }: Receiver) {
+  return JSON.stringify(
+    scan.map((a) => [
+      a.mount,
+      rig.installed(a.mount)?.id,
+      a.rangeM,
+      a.arcDeg,
+      a.boresightRad,
+    ]),
+  );
+}
+/** Check the current reader and actual working mounts again on a held
+ * subscription, including between samples. */
+export function stillReceiving(
+  ctx: ReadContext,
+  shipId: string,
+  characterId: string,
+  key: string,
+) {
+  const reader = workingScanners(ctx, true);
+  return (
+    reader?.shipId === shipId &&
+    reader.characterId === characterId &&
+    receiverKey(reader) === key
+  );
+}
+/** One filtered update per receiver, irrespective of crew count. The
+ * temporary keys below never cross the server boundary. Each authorised
+ * reader supplies their own opaque mark after the physical measurement. */
+export function flightReturns(
+  ctx: ReadContext,
+  shipId: string,
+  characterId: string,
+  systemId: string,
+  survey: FlightSurvey,
+) {
+  const working = workingScanners(ctx, true, undefined, true);
+  if (working?.shipId !== shipId || working.characterId !== characterId) return;
+  let group = survey.receivers.get(shipId);
+  if (!group) {
+    const scene = survey.scene(shipId, systemId),
+      source = scene.ships[0];
+    if (!source) return;
+    const detected = passiveShips(
+      ctx,
+      working,
+      source,
+      scene,
+      (id) => id,
+      survey,
+    );
+    if (!detected) return;
+    group = { key: receiverKey(working), hits: detected.echoes };
+    survey.receivers.set(shipId, group);
+  }
+  return group;
+}
+
+// Subscribe on demand. Scope by system, then test the exact mount cone BEFORE
+// reading target fittings. Round only the final display coordinates.
+export function ownScannerPlot(
+  ctx: ReadContext,
+  scenes?: Map<string, ReturnType<typeof signalsFor>>,
+  remote?: { shipId: string; characterId: string; systemId: string },
+) {
+  const working = workingScanners(ctx, true, remote);
+  if (!working) return [];
+  // The access check above ties the source to the occupied deck. Reading
+  // exact motion or all nearby ships here would wake the view every tick.
+  const admission = ctx.db.worldAdmission?.characterId.find(
+    working.characterId,
+  );
+  if (
+    !remote &&
+    (ctx.db.worldAdmission
+      ? !admission ||
+        admission.shipId !== working.shipId ||
+        !admission.owner.isEqual(ctx.sender)
+      : !visibleShipIds(ctx).includes(working.shipId))
+  )
+    return [];
+  const { scan, characterId, rig } = working,
+    { doc } = rig;
+  const at = remote ?? admission ?? shipMotionOf(ctx.db, working.shipId);
+  if (!at) return [];
+  let scene = scenes?.get(at.systemId);
+  if (!scene) {
+    scene = signalsFor(ctx, at.systemId);
+    scenes?.set(at.systemId, scene);
+  }
+  const { ships, bodies } = scene;
+  const own = ships.find((ship) => ship.shipId === working.shipId);
+  if (!own) return [];
+  const source: ShipMotionRow = own;
+  const mark = scannerMarks(ctx.db, characterId, source.shipId);
+  const passiveHits = passiveShips(
+    ctx,
+    working,
+    source,
+    scene,
+    mark,
+    undefined,
+    remote ? { readerShip: admission?.shipId } : undefined,
+  );
+  if (!passiveHits) return [];
+  const { echoes, share, receivers, receive } = passiveHits;
+  const arcs = scan.map((arc) => {
+    const [x, y] = mountOrigin(doc, arc);
+    const { boresightRad, arcDeg, rangeM } = arc;
+    return { x, y, boresightRad, arcDeg, rangeM: rangeM * share };
+  });
+  let count = 0;
   for (const row of ctx.db.stationInstance.by_system.filter(source.systemId)) {
     if (++count > 64) break;
     if (
@@ -2594,9 +2700,7 @@ export function ownScannerPlot(
     const echo = receive(row.constructionInstanceId, row, true);
     if (echo)
       echoes.push({
-        ...(survey
-          ? UNKNOWN
-          : stationDisposition(ctx, characterId, row.factionId)),
+        ...stationDisposition(ctx, characterId, row.factionId),
         platform: false,
         ...echo,
       });

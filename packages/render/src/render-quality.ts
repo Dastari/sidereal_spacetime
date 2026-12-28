@@ -8,9 +8,12 @@
  * - ssao: the contact-shading SSAO pass (contact-shading.ts); OFF by default for frame rate;
  * - clearCoat: the plastic clear-coat lobe (off by default, as in #59);
  * - glow: bloom (every effect layer);
- * - renderScale: canvas resolution relative to CSS pixels (hardware scaling 1 / scale).
+ * - renderScale: resolution of the 3D picture relative to CSS pixels; the interface always has
+ *   all pixels of the screen (world-resolution.ts).
  *
  * - fogMotion: how fine the fog of an area moves with ships and blasts (environment/fog-flow.ts).
+ * - fogDots: at the helm and at a window things come out of the fog dot by dot (environment/area-fog.ts). The card
+ *   then also works out the fog behind hulls; off, a slice of the fog cuts a rock in two for a moment.
  *
  * URL overrides for reviews and harnesses (not saved): `ao=0|1`, `coat=0|1`, `plastic=0|1`,
  * `glow=0|1`, `renderScale=<0.5..1.5>`, `fogMotion=off|low|full`.
@@ -120,10 +123,17 @@ export function writeRenderQuality(
   }
 }
 
-/** Hardware scaling level for a render scale (Babylon renders at CSS size / level). */
-export function hardwareScalingForRenderScale(scale: number) {
-  return 1 / clampScale(scale);
-}
+/** As many pixels as a window of 1280 by 720 draws. */
+const SMALL_SCREEN = 1280 * 720;
+/** A phone has two or three pixels where the page counts one. Its 3D picture gets
+ * more of them too, but never more than a small window draws. */
+export const smallScreenPixels = (w: number, h: number, pixelRatio = 1) =>
+  w > 0 && h > 0
+    ? Math.max(
+        1,
+        Math.min(pixelRatio || 1, 2, Math.sqrt(SMALL_SCREEN / (w * h))),
+      )
+    : 1;
 
 /** Conservative allowance for colour, depth, MSAA and intermediate targets.
  * Never downscale the existing 1x view to fit a supersampling request. */

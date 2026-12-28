@@ -39,6 +39,9 @@ const FACE = 0.165,
   STEP = 0.125;
 /** Goes away with its wall although it stands on the floor. */
 const PANELS = new Set(["slats.2", "plant.hang"]);
+/** And in rooms with a mood of their own: cut low, only the feet of these would be behind the wall. */
+const ROUGH_PANELS =
+  /^(shelf$|junk\.(soot|riser)|locker\.row|cabinet\.power|vend\.|den\.(door\.|column|cables\.|tags\.|welded\.|locker\.stall|hexframe|backbar))/;
 /** Stands under or round a machine of the plan. */
 const ROUND_MACHINES = /^(plinth\.|frame\.battery)/;
 /** May stand at any angle and off the grid. */
@@ -292,7 +295,9 @@ export function dressRoom(room: StationRoom, rows: StationFurnishRow[]) {
         )[Math.round(turn % 360)];
       return at &&
         at[1] < 0.5 &&
-        (factsOf(piece)!.bounds[2] > 0.25 || PANELS.has(piece)) &&
+        (factsOf(piece)!.bounds[2] > 0.25 ||
+          PANELS.has(piece) ||
+          (!!room.mood && ROUGH_PANELS.test(piece))) &&
         !piece.startsWith("rack.end")
         ? at[0]
         : undefined;

@@ -31,6 +31,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { AUTO_DOOR_APPROACH_M } from "@sidereal/sim/interior-visibility";
+import { airRooms, roomsAtHole } from "@sidereal/sim/hull-air";
 import { hullHoles } from "@sidereal/sim/hull-holes";
 import { voxelToMetresCenter } from "@sidereal/sim/ship-voxel-damage";
 import {
@@ -73,11 +74,6 @@ type CharacterRow = NonNullable<ReturnType<Db["character"]["id"]["find"]>>;
 const MAX_STEP_ROWS = 4096;
 const MAX_STEP_SECONDS = 5;
 const MAX_RECEIPTS_PER_ACTOR = 128;
-/** Margin outside a room's inner rect to catch breached exterior hull wall voxels (m). */
-const HULL_BREACH_MARGIN_M = 0.5;
-const FLOOR_BREACH_MAX_Z_M = 0.25;
-const ROOF_BREACH_MIN_Z_M = 2.25;
-
 interface CompartmentRoomGeometry {
   readonly id: string;
   readonly bounds: readonly [number, number, number, number];
@@ -149,18 +145,9 @@ function compartmentGeometry(binding: ShipPrefabBinding): CompartmentGeometry {
     zero(-(p[1] - oy)),
     zero(p[0] - ox),
   ];
-  const rooms: CompartmentRoomGeometry[] = binding.doc.rooms.map((room) => {
-    const a = toShip([room.rect[0], room.rect[1]]);
-    const b = toShip([room.rect[2], room.rect[3]]);
-    const x0 = Math.min(a[0], b[0]);
-    const y0 = Math.min(a[1], b[1]);
-    const x1 = Math.max(a[0], b[0]);
-    const y1 = Math.max(a[1], b[1]);
-    return {
-      id: room.id,
-      bounds: [x0, y0, x1, y1] as const,
-      areaM2: Math.max(1, zero((x1 - x0) * (y1 - y0))),
-    };
+  const rooms: CompartmentRoomGeometry[] = airRooms(binding.doc).map((room) => {
+    const [x0, y0, x1, y1] = room.bounds;
+    return { ...room, areaM2: Math.max(1, zero((x1 - x0) * (y1 - y0))) };
   });
 
   // Non-sealing edges (open edges, half walls) permanently connect rooms.
@@ -242,18 +229,6 @@ function compartmentGeometry(binding: ShipPrefabBinding): CompartmentGeometry {
   return geo;
 }
 
-function pointInAnyRoom(
-  rooms: readonly CompartmentRoomGeometry[],
-  x: number,
-  y: number,
-): boolean {
-  for (const room of rooms) {
-    const [x0, y0, x1, y1] = room.bounds;
-    if (x >= x0 && x <= x1 && y >= y0 && y <= y1) return true;
-  }
-  return false;
-}
-
 /**
  * Open unshielded exterior doors for `binding.shipId` (O(exterior doors)).
  */
@@ -301,28 +276,10 @@ function shipVoxelBreaches(
   const partitionHoles = new Set<string>();
   for (const row of hullHoles(table.by_ship.filter(binding.shipId))) {
     if (row.deckIndex !== 0) continue;
-    const [cx, cy, cz] = voxelToMetresCenter(row);
-    const touching: string[] = [];
-    for (const room of geo.rooms) {
-      const [x0, y0, x1, y1] = room.bounds;
-      if (
-        cx >= x0 - HULL_BREACH_MARGIN_M &&
-        cx <= x1 + HULL_BREACH_MARGIN_M &&
-        cy >= y0 - HULL_BREACH_MARGIN_M &&
-        cy <= y1 + HULL_BREACH_MARGIN_M
-      ) {
-        touching.push(room.id);
-      }
-    }
+    const at = roomsAtHole(geo.rooms, ...voxelToMetresCenter(row)),
+      touching = at.rooms.map(({ id }) => id);
     if (touching.length === 0) continue;
-    const isHullBoundary =
-      cz <= FLOOR_BREACH_MAX_Z_M ||
-      cz >= ROOF_BREACH_MIN_Z_M ||
-      !pointInAnyRoom(geo.rooms, cx + HULL_BREACH_MARGIN_M, cy) ||
-      !pointInAnyRoom(geo.rooms, cx - HULL_BREACH_MARGIN_M, cy) ||
-      !pointInAnyRoom(geo.rooms, cx, cy + HULL_BREACH_MARGIN_M) ||
-      !pointInAnyRoom(geo.rooms, cx, cy - HULL_BREACH_MARGIN_M);
-    if (isHullBoundary) {
+    if (at.toSpace) {
       for (const id of touching)
         hullLeakCells.set(id, (hullLeakCells.get(id) ?? 0) + 1);
     } else if (touching.length >= 2) {

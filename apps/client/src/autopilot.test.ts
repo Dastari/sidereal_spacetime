@@ -138,6 +138,8 @@ it("tells everybody aboard where the ship flies, hits on the way and why it ende
   expect(notice("a", left, 0)?.lines).toEqual([
     "The ship comes to rest by itself.",
   ]);
+  // Not to the one who sits there and has let go of the keys.
+  expect(notice("a", left, 0, true)).toBeUndefined();
   expect(notice("a", { ...left, active: false }, 0)).toBeUndefined();
   // Done as asked is no fault.
   notice("a", quiet, 0);

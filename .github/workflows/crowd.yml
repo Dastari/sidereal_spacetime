@@ -3,14 +3,14 @@ on:
   workflow_dispatch:
     inputs:
       players:
-        description: Player count (40 also repeats with 20 waiting)
+        description: Player count (station is 40 and 60, and 40 also repeats with 20 waiting)
         type: choice
-        options: [all, "40", "50", "100", "200"]
+        options: [all, station, "20", "40", "50", "60", "100", "200"]
         default: all
       scene:
         description: Scene
         type: choice
-        options: [all, atrium, space, mixed]
+        options: [all, atrium, door, space, mixed]
         default: all
       phases:
         description: Profile exclusive step phases and decoded rows in the private build
@@ -21,7 +21,7 @@ on:
         type: boolean
         default: false
 concurrency:
-  group: crowd-${{ github.ref }}
+  group: crowd-${{ github.ref }}-${{ inputs.scene }}-${{ inputs.shared }}-${{ inputs.phases }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
       max-parallel: 2
       fail-fast: false
       matrix:
-        players: ${{ fromJSON(inputs.players == 'all' && '[50,100,200]' || format('[{0}]', inputs.players)) }}
+        players: ${{ fromJSON(inputs.players == 'all' && '[50,100,200]' || inputs.players == 'station' && '[40,60]' || format('[{0}]', inputs.players)) }}
         scene: ${{ fromJSON(inputs.scene == 'all' && '["atrium","space","mixed"]' || format('["{0}"]', inputs.scene)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30

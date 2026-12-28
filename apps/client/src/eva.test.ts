@@ -2,8 +2,17 @@ import { airlockReadout } from "./airlock-readout";
 import { describe, expect, it } from "vitest";
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { EVA, prefabEvaModel, shipToWorld } from "@sidereal/sim/eva";
-import { inDoorway, shipLogicModel } from "@sidereal/sim/ship-logic-model";
+import {
+  EVA,
+  prefabEvaModel,
+  shipToWorld,
+  worldToShip,
+} from "@sidereal/sim/eva";
+import {
+  inChamber,
+  inDoorway,
+  shipLogicModel,
+} from "@sidereal/sim/ship-logic-model";
 import {
   evaReserves,
   evaStatusLabel,
@@ -19,6 +28,7 @@ import {
   publishedExteriorModels,
   evaHomeVisit,
   evaScene,
+  hullBeside,
   localAimAngle,
   airlockNotice,
   logicButtonAction,
@@ -239,6 +249,31 @@ describe("same-plane scene", () => {
     expect(s.localX).toBeCloseTo(20, 9);
     expect(s.localY).toBeCloseTo(-3, 9);
   });
+  it("finds the hull beside a body, also of another ship, and none for whoever flies past", () => {
+    const other = { ...ship, x: 160, heading: 2 },
+      hullOf = (id: string) => ({
+        hull: model,
+        pose: id === "wren" ? ship : other,
+      }),
+      beside = (more: Partial<EvaBodyRow>) =>
+        hullBeside(body(more), ship, hullOf);
+    // The outermost point of the hull on one side, and a body half a metre further out.
+    const [edge] = model.hull
+        .flatMap(({ outline }) => outline.outer)
+        .sort((a, b) => b[0] - a[0]),
+      out: [number, number] = [edge[0] + 0.5, edge[1]],
+      at = beside({ localX: out[0], localY: out[1] })!;
+    expect(at.x).toBeCloseTo(edge[0], 6);
+    expect(at.y).toBeCloseTo(edge[1], 6);
+    expect(
+      beside({ localX: out[0], localY: out[1], vx: ship.vx + 2 }),
+    ).toBeUndefined();
+    expect(beside({ localX: out[0] + 0.6, localY: out[1] })).toBeUndefined();
+    const [x, y] = shipToWorld(other, out),
+      there = beside({ anchorShipId: "kite", x, y })!,
+      goal = worldToShip(ship, shipToWorld(other, edge as [number, number]));
+    expect(Math.hypot(there.x - goal[0], there.y - goal[1])).toBeLessThan(1e-6);
+  });
   it("keeps the home visit while outside", () => {
     expect(evaHomeVisit(body(), { id: "cap", shipId: "wren" })).toMatchObject({
       instanceId: "wren",
@@ -313,6 +348,56 @@ describe("wall buttons (E)", () => {
       expect.objectContaining({ id: "panel:btn-hall", enabled: true }),
     );
   });
+  it("offers the button of the lock in a room that opens only onto it", () => {
+    const crescent = shipLogicModel(
+        prefabById("au.m.crescent-plan")!,
+        catalog,
+      )!,
+      chamber = crescent.chambers[0]!;
+    const row = (deviceId: string, over: Partial<ShipLogicRow>) => ({
+      shipId: "crescent",
+      deviceId,
+      kind: "door",
+      state: "",
+      light: "",
+      open: false,
+      endsMicros: 0n,
+      pressedMicros: 0n,
+      ...over,
+    });
+    const offered = (open: boolean) =>
+      crescent.graph.wires
+        .get(chamber.controllerId + ".inner")!
+        .flatMap(({ device }) => {
+          const { center, normal } = crescent.doors.find(
+            (d) => d.deviceId === device,
+          )!;
+          return [0.6, -0.6]
+            .map((by): [number, number] => [
+              center[0] + normal[0] * by,
+              center[1] + normal[1] * by,
+            ])
+            .filter((at) => !inChamber(chamber, at))
+            .map(
+              (aboard) =>
+                logicButtonAction({
+                  shipId: "crescent",
+                  logic: crescent,
+                  aboard,
+                  rows: [
+                    row(chamber.controllerId, {
+                      kind: "airlock-controller",
+                      state: open ? "pressurised" : "vacuum",
+                    }),
+                    row(device, { open }),
+                  ],
+                })?.label,
+            );
+        });
+    expect(offered(true).every((label) => !label)).toBe(true);
+    expect(offered(false).every((label) => !!label)).toBe(true);
+    expect(offered(false)).toContain("Open inner door");
+  });
   it("guides the player through an interlocked exit without offering repeated cycles", () => {
     const at = panel("btn-lock-in").front;
     const controller: ShipLogicRow = {
@@ -365,7 +450,8 @@ describe("wall buttons (E)", () => {
     );
     expect(notice()?.title).toBe("Inner door blocked");
     controller.endsMicros = 4000000n;
-    expect(notice()?.title).toBe("Depressurising");
+    // The panel of the airlock counts, and an open hatch is seen.
+    expect(notice()).toBeUndefined();
     controller.state = "vacuum";
     controller.endsMicros = 0n;
     expect(notice()).toBeUndefined();
@@ -375,10 +461,7 @@ describe("wall buttons (E)", () => {
       kind: "door",
       open: true,
     });
-    expect(notice([3, 0])).toMatchObject({
-      title: "Outer hatch open",
-      seconds: 5,
-    });
+    expect(notice([3, 0])).toBeUndefined();
     expect(notice([0, 0])).toBeUndefined();
     // At a station's collar the hatch is open and the chamber keeps its air.
     controller.state = "pressurised";
@@ -388,20 +471,14 @@ describe("wall buttons (E)", () => {
     expect(action()?.label).toBe("Open inner door");
     // Coming in: the button works in the hatch's doorway, but the hatch cannot close on a body.
     expect(action()).not.toHaveProperty("step");
-    expect(notice()?.lines).toEqual([
-      "Walk out, or use the panel to go back in.",
-    ]);
     expect(
       logicButtonAction({ shipId: "wren", logic, aboard: [3, 0], rows }),
     ).toMatchObject({
       label: "Open inner door",
       step: "Step further inside",
     });
-    expect(notice([3, 0])?.lines).toEqual([
-      "Walk out, or step further inside to go back in.",
-    ]);
     controller.state = "pressurising";
-    expect(notice([3, 0])).toEqual({
+    expect(notice([3, 0])).toMatchObject({
       title: "Outer hatch blocked",
       lines: ["Step further inside to let the hatch close."],
     });

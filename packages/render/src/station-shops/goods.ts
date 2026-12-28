@@ -24,10 +24,8 @@ import {
 } from "@sidereal/content/inventory";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationShop } from "@sidereal/content/station-shops";
-import {
-  type NpcLook,
-  shopKeeperLook,
-} from "@sidereal/content/station-shop-keepers";
+import { shopNpc } from "@sidereal/content/npcs";
+import type { NpcLook } from "@sidereal/content/station-shop-keepers";
 import { shipPart } from "@sidereal/content/ship-part-items";
 import { wornModel } from "@sidereal/content/item-models";
 import { provision } from "@sidereal/content/provisions";
@@ -43,6 +41,7 @@ import { repaintPlasmaLamp } from "../prefab-ship/gun-lamps";
 import { shownPart } from "../prefab-ship/part-looks";
 import { createInsetNativeBatches } from "../inset-native-batches";
 import { readsPackedLight } from "../packed-light";
+import { makeFarForJoining } from "../screen-detail";
 import {
   inspectModelFromMeshes,
   rayHitsTransformedBox,
@@ -119,6 +118,10 @@ export function seatGood(
 
 /** A figure on its round plinth fits under the lamp of the stand. */
 const FIGURE_SCALE = 0.94;
+/** The shelves of a shop fill and empty as one, this far from the nearest good, metres: about where
+ * its room comes into sight and goes out of it. An empty shelf means sold out. */
+const GOODS_COME_M = 18,
+  GOODS_STAY_M = 28;
 
 /** What shows a good that is not worn: the address of a file or, for a part of
  * a ship, the bytes that the ships themselves are drawn from. */
@@ -205,12 +208,15 @@ export async function loadGood(
   }
 }
 
+/** Triangles of a good on its shelf as the whole shop is seen: a third, but not less than this. */
+const FAR_GOOD = { share: 1 / 3, least: 150 };
 /** How many models are read at the same time. */
 const LOADS_AT_ONCE = 3;
 
 export function createShopGoods(
   scene: Scene,
-  lookOf = (shop: StationShop): NpcLook => shopKeeperLook(shop.id, shop.fitout),
+  lookOf = (shop: StationShop): NpcLook =>
+    shopNpc(shop, { id: shop.planId })!.look,
 ) {
   const models = new Map<string, Promise<Model | undefined>>();
   let grey: StandardMaterial | undefined;
@@ -256,8 +262,15 @@ export function createShopGoods(
       });
     }
   }
-  const load = (d: InventoryDefinition) =>
-    loadGood(scene, d, finishes, () => disposed);
+  async function load(d: InventoryDefinition) {
+    const goods = await loadGood(scene, d, finishes, () => disposed);
+    for (const part of goods?.parts ?? [])
+      await makeFarForJoining(
+        part,
+        Math.max(FAR_GOOD.least, (part.getTotalIndices() / 3) * FAR_GOOD.share),
+      );
+    return goods;
+  }
 
   /** Put one shop's goods (and its plain furniture) under a wing's node. */
   function show(
@@ -401,6 +414,7 @@ export function createShopGoods(
         namePrefix: `shop-batch:${layout.rooms[0]}`,
         manualUpdate: true,
         tileSizeM: 16,
+        leaveScene: true,
       });
     }
     function scheduleRebatch() {
@@ -424,13 +438,28 @@ export function createShopGoods(
       look([x, y]: StationPoint, own: boolean) {
         const come: { display: ShopDisplay; distance: number }[] = [];
         let toggled = false;
+        const far = ({ at }: ShopDisplay) => Math.hypot(at[0] - x, at[1] - y),
+          shelves = layout.displays.filter(({ floor }) => !floor),
+          filled = shelves.some(({ id }) => near.has(id)),
+          fill =
+            Math.min(...shelves.map(far)) <
+            (filled ? GOODS_STAY_M : GOODS_COME_M),
+          // From the room beside it, a hall of stands comes and goes as one too.
+          onFloor = layout.displays.filter(({ floor }) => floor),
+          hall =
+            own ||
+            Math.min(...onFloor.map(far)) <
+              (onFloor.some(({ id }) => near.has(id))
+                ? GOODS_STAY_M
+                : GOODS_COME_M);
         for (const display of layout.displays) {
-          const distance = Math.hypot(display.at[0] - x, display.at[1] - y),
+          const distance = far(display),
             was = near.has(display.id),
             // An empty stand means sold out, so what stands on a floor shows
             // from anywhere in its own hall.
             is =
-              (own && !!display.floor) ||
+              (hall && !!display.floor) ||
+              (!display.floor && fill) ||
               stationFurnitureIsNear(distance, own, was);
           if (is === was) continue;
           if (is) near.add(display.id);
@@ -469,10 +498,12 @@ export function createShopGoods(
       setWallLow(normal: readonly [number, number], low: boolean) {
         let toggled = false;
         for (const { piece, node } of groups.values()) {
-          // Furniture of the plan stays when its wall is cut; so do its goods.
+          // Furniture of the plan stays when its wall is cut, and so do its
+          // goods, unless it hangs on that wall.
           if (
-            piece.placed ||
-            (piece.kind !== "wall-case" && piece.kind !== "shelf")
+            piece.placed
+              ? !piece.hung
+              : piece.kind !== "wall-case" && piece.kind !== "shelf"
           )
             continue;
           const turn = (piece.rotationDeg * Math.PI) / 180;

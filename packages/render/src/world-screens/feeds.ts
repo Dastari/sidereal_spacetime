@@ -43,6 +43,14 @@ export const FEED_GAP_MS = 70;
 /** Between two pictures of the camera on the large part, and on the small ones. */
 export const FEED_EVERY_MS = { main: 250, small: 500 } as const;
 
+/** The first pass into a new picture changes what the shaders of the room need, and
+ * whatever has to wait for them is left out: nobody gets to see that one. The next
+ * pass waits until all of them are there again. */
+const FIRST_PASSES = 1;
+/** A picture that stands still is taken this often before it stays: what comes a
+ * moment later, a lamp or a shader, would be missing on it for good. */
+export const STILL_PASSES = FIRST_PASSES + 3;
+
 /** One camera that is on a glass in view. */
 export interface WantedFeed {
   id: string;
@@ -148,6 +156,8 @@ interface Feed extends Turn {
   size: keyof typeof FEED_PX;
   /** The picture of another size, until there is a new one. */
   before?: RenderTargetTexture;
+  /** So many times it was drawn. */
+  passes: number;
   /** A picture is on it. */
   drawn: boolean;
   /** Where the lens points: it follows slowly. */
@@ -192,7 +202,7 @@ export function createCameraFeeds(
     texture.activeCamera = eye;
     return {
       ...{ id, camera, shape, texture, eye, size, everyMs: 0 },
-      ...{ drawnAt: -Infinity, drawn: false },
+      ...{ drawnAt: -Infinity, passes: 0, drawn: false },
     };
   }
   function drop(feed: Feed) {
@@ -283,7 +293,7 @@ export function createCameraFeeds(
       if (now - lastAt < FEED_GAP_MS) return false;
       const next = nextFeed(
         [...feeds.values()].filter(
-          ({ id, drawn }) => sizes.has(id) && (rate || !drawn),
+          ({ id, passes }) => sizes.has(id) && (rate || passes < STILL_PASSES),
         ),
         now,
       );
@@ -296,12 +306,13 @@ export function createCameraFeeds(
         next.drawnAt = now - next.everyMs / 2;
         return false;
       }
-      next.drawnAt = now;
-      next.drawn = true;
-
+      next.passes++;
+      next.drawn = next.passes > FIRST_PASSES;
+      // The real one follows at once.
+      next.drawnAt = next.drawn ? now : -Infinity;
       pictures++;
       spentMs += performance.now() - started;
-      return true;
+      return next.drawn;
     },
     /** The last picture. Undefined: there is none yet. */
     picture(id: string, shape: number): RenderTargetTexture | undefined {

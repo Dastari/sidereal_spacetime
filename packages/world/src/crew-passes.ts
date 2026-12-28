@@ -1,5 +1,5 @@
 /** Shared station positions (#1858). Only ordinary rooms participate. A pass
- * binds the room to the complete set of game sessions entitled to receive it.
+ * binds the room to a fixed group of game sessions entitled to receive it.
  * The anonymous view reads those dependencies too, so leaving or losing
  * access retracts its rows even from a subscription that never lets go. */
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -14,7 +14,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
-import { crewRows } from "./construction-passenger-views";
+import { crewInRoom } from "./crew-spots";
 import { hasGameReadAccess } from "./game-read-access";
 import { lastingSecret } from "./lasting-secret";
 import {
@@ -22,7 +22,6 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
-import { personOf } from "./station-outside";
 import {
   stationPeople,
   stationPlace,
@@ -35,14 +34,25 @@ type Schema = InferSchema<typeof world>;
 type Context = ReducerCtx<Schema>;
 type View = Pick<ViewCtx<Schema>, "db" | "sender">;
 type Shared = Pick<AnonymousViewCtx<Schema>, "db">;
+/** Without a row rooms are shared as soon as the world has its lasting secret. A row is what an
+ * operator said last: a new generation, or an empty one while sharing is off. */
 export const crewPassSwitch = table(
   { name: "crew_pass_switch" },
   { id: t.u8().primaryKey(), generation: t.string() },
 );
 /** Where others see a body changes much less often than the list of rooms
- * that body sees. Written alongside station_sight, only while enabled. */
+ * that body sees. Written alongside station_sight, also while no room is shared. */
 export const stationSeen = table(
-  { name: "station_seen" },
+  {
+    name: "station_seen",
+    indexes: [
+      {
+        accessor: "by_shared",
+        algorithm: "btree",
+        columns: ["stationId", "sharedRoom"],
+      },
+    ],
+  },
   {
     characterId: t.string().primaryKey(),
     stationId: t.string(),
@@ -69,17 +79,12 @@ export function setCrewPasses(
   if (priorOperation(db, ctx.sender, args.operationId, kind, request)) return;
   if (args.on && !db.lastingSecretRow.id.find(0))
     throw new SenderError("The world has no secret yet");
-  db.crewPassSwitch.id.delete(0);
+  const row = { id: 0, generation: args.on ? args.operationId : "" };
+  if (db.crewPassSwitch.id.find(0)) db.crewPassSwitch.id.update(row);
+  else db.crewPassSwitch.insert(row);
   for (const row of [...db.crewReady.iter()])
     db.crewReady.connectionId.delete(row.connectionId);
-  for (const row of [...db.stationSeen.iter()])
-    db.stationSeen.characterId.delete(row.characterId);
-  for (const row of [...db.watchSignalState.iter()])
-    db.watchSignalState.stationId.delete(row.stationId);
-  if (args.on) {
-    db.crewPassSwitch.insert({ id: 0, generation: args.operationId });
-    checkStationSights(db);
-  }
+  if (args.on) checkStationSights(db);
   db.shipOperatorOperation.insert({
     operationId: args.operationId,
     principal: ctx.sender,
@@ -89,6 +94,13 @@ export function setCrewPasses(
     createdMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
 }
+
+/** Undefined: nobody shares a room now. */
+const generationOf = (ctx: Shared) => {
+  const row = ctx.db.crewPassSwitch?.id.find(0);
+  if (row) return row.generation || undefined;
+  return ctx.db.lastingSecretRow?.id.find(0) ? "from the start" : undefined;
+};
 
 // Reject fabricated areas before scanning the station or depending on its rows.
 function seal(ctx: Shared, area: string) {
@@ -141,35 +153,37 @@ function signedRoom(
   if (!signature) return;
   const pass = prefix + bytesToHex(signature) + area;
   if (readers.length <= 512) {
-    if (recent.size >= 8 && !old) recent.clear();
+    if (recent.size >= 64 && !old) recent.clear();
     recent.set(prefix, { generation, area, readers, pass });
   }
   return pass;
 }
-function room(ctx: Shared, stationId: string, roomId: string) {
-  const generation = ctx.db.crewPassSwitch.id.find(0)?.generation;
+/** Whoever comes or goes makes the pass of all its readers void, and until they have the next one each
+ * of them is told of everybody apart. In a full hall that happens every second. So the readers of a
+ * room are several groups, each with a pass of its own for the same list. */
+const GROUPS = 6;
+function groupOf(characterId: string) {
+  let sum = 0;
+  for (let i = 0; i < characterId.length; i++)
+    sum = (sum * 31 + characterId.charCodeAt(i)) % 65_521;
+  return sum % GROUPS;
+}
+/** The room for one group of its readers. */
+function room(ctx: Shared, stationId: string, roomId: string, group: number) {
+  const generation = generationOf(ctx);
   if (!generation) return;
   const station = stationStructureOf(ctx, stationId);
   if (!station?.rooms.has(roomId)) return;
-  const bodies = [],
-    readers: Reader[] = [];
-  // Filter before reading a body. The shared position view needs exact
-  // character rows for this room only. The personal views still use places.
-  for (const person of stationPeople(
+  const readers: Reader[] = [];
+  for (const { body, visit } of stationPeople(
     ctx,
     stationId,
     "",
     (visit) =>
-      !visit.linkId &&
-      stationSeenAt(ctx, {
-        station,
-        stationId,
-        deck: visit.deck,
-        visit,
-      })?.sharedRoom === roomId,
+      groupOf(visit.characterId) === group &&
+      stationSeenAt(ctx, { station, stationId, deck: visit.deck, visit })
+        ?.sharedRoom === roomId,
   )) {
-    const { body, visit } = person;
-    bodies.push(personOf(stationId, person));
     if (
       !body.connected ||
       !hasGameReadAccess(ctx.db, body.owner) ||
@@ -181,30 +195,35 @@ function room(ctx: Shared, stationId: string, roomId: string) {
         readers.push([body.id, visit.visitId, session.connectionId]);
   }
   if (!readers.length) return;
-  const area = JSON.stringify([stationId, roomId]);
-  const pass = signedRoom(ctx, generation, area, readers);
-  if (pass) return { pass, bodies };
+  const pass = signedRoom(
+    ctx,
+    generation,
+    JSON.stringify([stationId, roomId, group]),
+    readers,
+  );
+  if (pass) return { pass, readers, roomId };
 }
 
 function ownRoom(ctx: View) {
-  if (!ctx.db.crewPassSwitch?.id.find(0)) return;
+  if (!generationOf(ctx)) return;
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return;
   const place = stationPlace(ctx, actor);
-  if (!place || place.hangarId || place.visit.linkId) return;
+  if (!place) return;
   // sharedRoom is set only when this person sees the room and is
   // visible there alone. Their outlook through other doors is irrelevant.
   const id = stationSeenAt(ctx, place)?.sharedRoom;
   if (!id) return;
-  const group = room(ctx, place.stationId, id);
-  if (group?.bodies.some(({ body }) => body.id === actor.id)) return group;
+  const found = room(ctx, place.stationId, id, groupOf(actor.id));
+  if (found?.readers.some(([reader]) => reader === actor.id)) return found;
 }
 export function ownCrewPass(ctx: View) {
-  const group = ownRoom(ctx);
-  return group ? [{ pass: group.pass }] : [];
+  const found = ownRoom(ctx);
+  return found ? [{ pass: found.pass }] : [];
 }
 
-export function roomCrew(raw: Shared, { pass }: { pass: string }) {
+/** `ctx` is a placed context (character-place.ts). */
+export function roomCrew(ctx: Shared, { pass }: { pass: string }) {
   leaveOutQueryBuilder();
   if (
     typeof pass !== "string" ||
@@ -212,7 +231,7 @@ export function roomCrew(raw: Shared, { pass }: { pass: string }) {
     !/^[0-9a-f]{128}\["/.test(pass)
   )
     return [];
-  if (seal(raw, pass.slice(128)) !== pass.slice(0, 64)) return [];
+  if (seal(ctx, pass.slice(128)) !== pass.slice(0, 64)) return [];
   let area: unknown;
   try {
     area = JSON.parse(pass.slice(128));
@@ -221,12 +240,16 @@ export function roomCrew(raw: Shared, { pass }: { pass: string }) {
   }
   if (
     !Array.isArray(area) ||
-    area.length !== 2 ||
-    !area.every((x) => typeof x === "string")
+    area.length !== 3 ||
+    typeof area[0] !== "string" ||
+    typeof area[1] !== "string" ||
+    typeof area[2] !== "number"
   )
     return [];
-  const group = room(raw, area[0], area[1]);
-  return group?.pass === pass ? crewRows(raw, group.bodies) : [];
+  // Who may read asks nothing about where they stand, so a turn of one of them runs nothing here.
+  return room(ctx, area[0], area[1], area[2])?.pass === pass
+    ? [...crewInRoom(ctx.db, area[0], area[1])]
+    : [];
 }
 
 /** Pages that do not understand the pass, or have not received their rows
@@ -244,18 +267,19 @@ export function sayCrewReady(ctx: Context, { pass }: { pass: string }) {
   if (table.connectionId.find(connectionId)) table.connectionId.update(row);
   else table.insert(row);
 }
+/** The room whose people come to the caller through its shared list, if there is one. */
 export function sharedCrew(ctx: View) {
-  const group = ownRoom(ctx);
-  if (!group) return;
+  const found = ownRoom(ctx);
+  if (!found) return;
   let ready = false;
   for (const session of ctx.db.authSession.by_owner.filter(ctx.sender)) {
     if (!session.game) continue;
     if (
       ctx.db.crewReady.connectionId.find(session.connectionId)?.pass !==
-      group.pass
+      found.pass
     )
       return;
     ready = true;
   }
-  if (ready) return new Set(group.bodies.map(({ body }) => body.id));
+  if (ready) return found.roomId;
 }

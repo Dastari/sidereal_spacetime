@@ -10,6 +10,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { fraction, type Playback, type StoreCharge } from "../orbital-motion";
+import { dyingLight } from "./dying-light";
 import {
   advanceDark,
   DARK_ROOM,
@@ -199,6 +200,7 @@ export function shipSystems(
     lowColour = Color3.FromArray(low);
   const lowLight = (from: Color3, amount: number, out: Color3) =>
     Color3.LerpToRef(from, lowColour, amount, out);
+  const light = dyingLight();
   let runningDark = 0,
     darkAt: number | undefined,
     wasInside: boolean | undefined;
@@ -345,10 +347,16 @@ export function shipSystems(
     // Hold through rapid solver changes so marginal supply cannot strobe.
     if (power && !power.corePowered) {
       screenAt = now + 450;
-      if (power.generationW <= 0 && power.energyJ <= 0) machineryAt = now + 450;
+      if (power.generationW === 0 && power.energyJ === 0)
+        machineryAt = now + 450;
     }
     if (power?.brownout) recoveryAt = now + 450;
-    const offline = now < machineryAt;
+    const loss = controls.wreck
+        ? "lost"
+        : now < machineryAt
+          ? "dark"
+          : undefined,
+      offline = !light(loss, now, reduced);
     const dark = now < screenAt;
     const limited = dark || now < recoveryAt;
     // One shallow dip, then a smooth half-second recovery. Repeated damage
@@ -360,14 +368,17 @@ export function shipSystems(
     // The solver publishes delivered watts (including storage charging).
     // Demand divided by delivered watts would show full load almost constantly.
     const load =
-      power && ratedW > 0 ? fraction(power.generationW / ratedW) : undefined;
-    const generating = power ? power.generationW > 0 : undefined;
+      power && power.generationW >= 0 && ratedW > 0
+        ? fraction(power.generationW / ratedW)
+        : undefined;
+    const generating =
+      power && power.generationW >= 0 ? power.generationW > 0 : undefined;
     // A ship seen for the first time shows as it is, without the fade.
     const dt = (now - (darkAt ?? -Infinity)) / 1000;
     runningDark = advanceDark(runningDark, !!state?.dark, dt, reduced);
     darkAt = now;
     const failing = powerLight(
-      lightsFollowPower ? lastLights : "normal",
+      !lightsFollowPower ? "normal" : controls.wreck ? "out" : lastLights,
       now / 1000,
       dt,
       reduced,

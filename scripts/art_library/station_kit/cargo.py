@@ -175,11 +175,11 @@ def _(p):
     p.face("dark", [(0, 0, -0.03), (4, 0, -0.03), (4, 4, -0.03), (0, 4, -0.03)])
     p.prism("metal", octagon(0.02, 0.02, 3.98, 3.98, 0.03), -0.03, 0, "z", 0.014, 1, GRAPHITE * 1.5, skip_ends="0")
     p.prism("metal", octagon(0.42, 0.42, 3.58, 3.58, 0.30), -0.02, 0.012, "z", 0.010, 1, STEEL * 0.62, skip_ends="0")
-    # Cells of the cargo grid.
+    # Cells of the cargo grid. One way lies a little over the other, or both share a plane where they cross.
     for i in range(1, 6):
         c = 0.5 + i * 0.5
         p.flat("dark", [(c - 0.008, 0.62), (c + 0.008, 0.62), (c + 0.008, 3.38), (c - 0.008, 3.38)], 0, 0, 0.014, "top")
-        p.flat("dark", [(0.62, c - 0.008), (3.38, c - 0.008), (3.38, c + 0.008), (0.62, c + 0.008)], 0, 0, 0.014, "top")
+        p.flat("dark", [(0.62, c - 0.008), (3.38, c - 0.008), (3.38, c + 0.008), (0.62, c + 0.008)], 0, 0, 0.0154, "top")
     for turn in range(4):
         with p.at(2, 2, 0, turn * pi / 2):
             p.flat("yellow", [(-1.86, -1.86), (-0.70, -1.86), (-0.70, -1.70), (-1.70, -1.70), (-1.70, -0.70), (-1.86, -0.70)], 0, 0, 0.006, "top")

@@ -4,13 +4,30 @@ import * as world from "./index";
 import { pilotedShip } from "./pilot-test-support";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { poweredBeacon } from "./scanner-beacon";
+import { shipMotionOf } from "./ship-motion";
+import { saveShipMotion } from "./ship-place";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { remoteReturns } from "./scanner-remote";
 
 test("cargo alone grants no remote scanner and neither closing the map nor renewing the grant keeps it", () => {
   const w = pilotedShip("remote-owner", FED_WREN_PLAN_PIN),
     guest = w.connectDevPlayer("remote-guest"),
-    { characterId } = w.enterPlayer(guest, "Guest"),
+    { characterId, shipId: readerShip } = w.enterPlayer(guest, "Guest"),
+    target = w.enterPlayer(w.connectDevPlayer("remote-target"), "Target"),
     m = w.motion();
+  w.move({ heading: 0, omega: 0 });
+  const place = (id: string, distance: number) =>
+    w.operator(({ db }) => {
+      const location = { ...shipMotionOf(db, id)!, x: m.x, y: m.y + distance };
+      const cell = spatialCell(location);
+      saveShipMotion(db, {
+        ...location,
+        cellX: BigInt(cell.cellX),
+        cellY: BigInt(cell.cellY),
+      });
+    });
+  place(readerShip, -25_000);
+  place(target.shipId, 550);
   w.stepWorldTicks(24);
   const focus = (active: boolean, offset = 0) =>
     w.run(guest.auth, (ctx) =>
@@ -53,8 +70,32 @@ test("cargo alone grants no remote scanner and neither closing the map nor renew
   expect(seen()).toEqual([]);
   focus(true);
   expect(seen()).toHaveLength(1);
+  w.stepWorldTicks(24);
+  const fix = seen()[0]!.echoes[0]!;
+  expect(fix).toBeDefined();
+  const read = () => w.harness.viewContext(guest.auth);
+  expect(world.ownFlightBearings(read())).toEqual([]);
+  expect(world.ownScannerHistory(read())).toEqual([]);
+  const shared = [...w.db.scannerShare.iter()][0]!;
+  const current = w.db.worldStep.id.find(0)!;
+  w.operator(({ db }) =>
+    db.worldStep.id.update({ ...current, last: shared.expiresMicros }),
+  );
+  expect(seen()).toEqual([]);
+  expect(world.ownScannerShares(w.harness.viewContext(w.pilot.auth))).toEqual(
+    [],
+  );
+  w.operator(({ db }) => db.worldStep.id.update(current));
   share(false);
   expect(seen()).toEqual([]);
+  place(target.shipId, 800);
+  w.stepWorldTicks(24);
+  const frozen = world
+    .ownScannerHistory(read())
+    .find((hit) => hit.contactId === fix.contactId);
+  expect(frozen).toMatchObject({ x: fix.x, y: fix.y, channel: fix.channel });
+  expect(world.ownFlightBearings(read())).toEqual([]);
+  expect(JSON.stringify(frozen)).not.toContain(target.shipId);
   share(true);
   grant(false, 1n);
   expect(seen()).toEqual([]);
@@ -96,6 +137,39 @@ test("one real scanner and cell leave the pack once and taking the cell silences
       pile.containerId,
     );
   }
+  expect(remoteReturns(here())).toHaveLength(1);
+  const guest = w.connectDevPlayer("beacon-visitor");
+  const visitor = w.enterPlayer(guest, "Guest");
+  w.run(guest.auth, (ctx) =>
+    world.setExplorationFocus(ctx, {
+      active: true,
+      systemId: m.systemId,
+      chunkX: Math.floor(m.x / EXPLORATION_CHUNK_M),
+      chunkY: Math.floor(m.y / EXPLORATION_CHUNK_M),
+    }),
+  );
+  const outsider = () => w.harness.viewContext(guest.auth);
+  expect(poweredBeacon(outsider(), characterId)).toBeUndefined();
+  expect(poweredBeacon(outsider(), visitor.characterId)).toBeUndefined();
+  expect(remoteReturns(outsider())).toEqual([]);
+  // Losing the ship neither drops nor transfers the character's beacon.
+  const original = db.ship.id.find(w.shipId)!;
+  w.operator(({ db }) => db.ship.id.delete(w.shipId));
+  expect(poweredBeacon(here(), characterId)?.id).toBe(pile.id);
+  expect(remoteReturns(outsider())).toEqual([]);
+  w.operator(({ db }) => db.ship.insert(original));
+  expect(remoteReturns(here())).toHaveLength(1);
+  const clock = db.worldStep.id.find(0)!;
+  w.operator(({ db }) => {
+    db.salvageContainer.id.update({
+      ...pile,
+      expiresMicros: pile.expiresMicros + 1_000_000n,
+    });
+    db.worldStep.id.update({ ...clock, last: pile.expiresMicros });
+  });
+  expect(poweredBeacon(here(), characterId)).toBeUndefined();
+  expect(remoteReturns(here())).toEqual([]);
+  w.operator(({ db }) => db.worldStep.id.update(clock));
   expect(remoteReturns(here())).toHaveLength(1);
   w.operator((ctx) => ctx.db.inventoryItem.id.delete(args.cellId));
   expect(remoteReturns(here())).toEqual([]);

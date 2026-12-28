@@ -1,3 +1,5 @@
+import { LEVELS } from "@sidereal/content/progression";
+import { levelProgress } from "@sidereal/sim/progression";
 import type {
   CharacterEntry,
   EntryCast,
@@ -70,7 +72,8 @@ export function dressed(
 
 /** What the 3D stage shows, with unsaved edits over the worn equipment. */
 export const stageCharacters = (cast: readonly EntryCast[]): StageCharacter[] =>
-  cast.map(({ id, look, character }) => {
+  cast.flatMap(({ id, look, character }) => {
+    if (character?.unseen) return [];
     const appearance =
       character?.look === look
         ? character.appearance
@@ -83,7 +86,7 @@ export const stageCharacters = (cast: readonly EntryCast[]): StageCharacter[] =>
                 }))
               : STARTER_EQUIPMENT,
           );
-    return { id, preset: look.outfit ?? "engineer", appearance };
+    return [{ id, preset: look.outfit ?? "engineer", appearance }];
   });
 
 /** Equipped catalogue ids by character, from the server's roster view. An older
@@ -112,6 +115,7 @@ export function createRosterReader() {
       extra: { location?: string; helmetOpen?: boolean } = {},
     ): CharacterEntry[] {
       const active = activeCharacter(db);
+      const progress = [...(db.ownProgress?.iter() ?? [])];
       const ships = [...db.ownShips.iter()];
       // Aboard a station, a character's "ship" is that station. The server tells of those in the
       // system of the active character only; the others are known by their plan.
@@ -127,9 +131,8 @@ export function createRosterReader() {
         a.id < b.id ? -1 : 1,
       );
       return rows.map((row) => {
-        const look = parseLook(
-          looks.find((entry) => entry.characterId === row.id)?.appearanceJson,
-        );
+        const saved = looks.find((entry) => entry.characterId === row.id),
+          look = parseLook(saved?.appearanceJson);
         const station = stations.find(
           ({ stationId }) => stationId === row.shipId,
         );
@@ -138,12 +141,26 @@ export function createRosterReader() {
           : (ships.find((ship) => ship.id === row.shipId)?.name ??
             station?.name ??
             "Another ship");
+        const xp = progress.find((p) => p.characterId === row.id);
+        // A ship in the account's fleet is only a location if the character
+        // occupies it. EVA and station visits take precedence over that row.
+        const location =
+          (row.id === active?.id ? extra.location : undefined) ??
+          station?.name ??
+          ships.find((item) => item.id === row.shipId)?.name;
         const entry: CharacterEntry = {
+          ...(xp && {
+            level: levelProgress(Number(xp.experience), LEVELS).level,
+          }),
+          ...(location && { location }),
+
           id: row.id,
           name: row.name,
           shipName,
           onStation: !!station,
           look,
+          // A new character is here before their look. Until then nobody is shown, not somebody else.
+          ...(!saved && { unseen: true }),
           appearance: dressed(
             look,
             equipped.get(row.id) ?? lastWorn.get(row.id) ?? [],
@@ -189,7 +206,7 @@ export function createRosterReader() {
             ...dressed(look, worn),
             visorOpen: extra.helmetOpen,
           },
-          location: extra.location,
+
           health: vitals && { value: vitals.health, max: vitals.maxHealth },
           suit: suit && {
             oxygen: {

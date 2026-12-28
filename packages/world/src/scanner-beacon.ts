@@ -23,6 +23,7 @@ import { isShipLockedInTransit } from "./transit-gate";
 import { isRunningDark } from "./ship-running-dark";
 import { areaRulesReader } from "./zones";
 import { sightPastGiants } from "./giant-asteroids";
+import { activeCharacterFor } from "./active-character";
 import { lastStepMicros } from "./world-clock";
 import { scannerMarks } from "./scanner-marks";
 import type { signalsFor } from "./scanner-signals";
@@ -35,13 +36,17 @@ export const scannerBeacon = table(
     pileId: t.string(),
     scannerId: t.string(),
     cellId: t.string(),
+    powerUntilMicros: t.u64(),
   },
 );
 export function poweredBeacon(ctx: Read, characterId: string) {
   const b = ctx.db.scannerBeacon.characterId.find(characterId);
-  if (!b) return;
+  if (!b || activeCharacterFor(ctx.db, ctx.sender)?.id !== characterId) return;
+  // A cell is independent of the deploying ship and of later crate extensions.
+  const now = lastStepMicros(ctx.db);
+  if (!now || now >= b.powerUntilMicros) return;
   const pile = ctx.db.salvageContainer.id.find(b.pileId);
-  if (!pile || pile.kind !== "loot_crate") return;
+  if (!pile || pile.kind !== "loot_crate" || now >= pile.expiresMicros) return;
   const fits = (id: string, kind: string) => {
     const item = ctx.db.inventoryItem.id.find(id);
     return (
@@ -143,6 +148,7 @@ export function deployScanner(
           pileId: pile.id,
           scannerId: args.scannerId,
           cellId: args.cellId,
+          powerUntilMicros: pile.expiresMicros,
         };
       if (beacons.characterId.find(id)) beacons.characterId.update(next);
       else beacons.insert(next);

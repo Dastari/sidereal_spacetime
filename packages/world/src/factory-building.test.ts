@@ -28,7 +28,15 @@ import {
   settleStorage,
   shipInBerth,
 } from "./ship-build";
+import {
+  availableMaterials,
+  reserveAvailableMaterials,
+} from "./ship-build-queue";
+import { fitPartBoxes } from "./boxed-part";
+import { readOrigins, takeLot } from "./goods-origin";
+import { issueCargoCrate } from "./ship-stores-fit";
 import { payFromCrates } from "./building-metal";
+import { addToCrate } from "./factory-lines";
 import { access, transaction } from "./inventory";
 import {
   createWorldTestContext,
@@ -165,6 +173,16 @@ function stow(definitionId: string, containerId: string) {
     expectedDestinationRevision: scope.revision,
     expectedCharacterRevision: revision(owner),
   });
+}
+/** All units of a product, by what the pins of its stacks say. */
+function madeOf(definitionId: string) {
+  const sum: Bill = {};
+  for (const item of db().inventoryItem.iter()) {
+    if (item.definitionId !== definitionId) continue;
+    const { source } = db().inventoryItemPin.itemId.find(item.id)!;
+    sum[source] = (sum[source] ?? 0) + (item.quantity ?? 1);
+  }
+  return sum;
 }
 /** A cargo crate of the player on the cargo grid (#1241), at a place in metres of the ship. */
 function deckCrate(at: [number, number]) {
@@ -1147,13 +1165,94 @@ test("hand-unloaded and dismantled machine outputs are marked crafted, raw input
   pass(20_000_000n);
   const crate = deckCrate([9, -2]);
   build([{ do: "take", x: 1, y: 5 }]);
-  const allIngots = [...db().inventoryItem.iter()].filter(
-    (i) => i.definitionId === "iron-ingot",
-  );
-  expect(allIngots.length).toBeGreaterThan(0);
-  for (const item of allIngots)
-    expect(db().inventoryItemPin.itemId.find(item.id)?.source).toBe("crafted");
+  // The metal that the machine had cost comes back as what it was.
+  expect(madeOf("iron-ingot")).toEqual({
+    crafted: 8,
+    created: BUILD_PRICES.smelter!["iron-ingot"],
+  });
   expect(holds(crate)).toBeGreaterThanOrEqual(0);
+});
+
+test("bought metal in a machine is not the work of the player when the line also makes that metal (#2463)", () => {
+  strip(owner);
+  const cost = addBills([BUILD_PRICES.smelter!, BUILD_PRICES.press!]);
+  const crate = deckCrate([9, -2]);
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    for (const [id, n] of Object.entries(cost))
+      addToCrate(ctx as any, crate, id, n);
+  });
+  build([SMELTER]);
+  const { id: lineId, x, y } = lineRow()!;
+  put(owner, x + 3.4, y + 5.5);
+  build([{ do: "press", x: 1.5, y: 2, turns: 1 }]);
+  give(owner, { "iron-ore": 10, "iron-ingot": 7 });
+  for (const [machineId, productId, part, units, at] of [
+    ["p1", "iron-ingot", "iron-ore", 10, 5.5],
+    ["p2", "alloy-sheet", "iron-ingot", 7, 2],
+  ] as const) {
+    put(owner, x + 3.4, y + at);
+    as(owner, "orderFactoryMachine", {
+      ...{ lineId, machineId, productId, batches: 1 },
+    });
+    as(owner, "loadFactoryMachine", {
+      ...{ lineId, machineId, productId: part, units },
+      ...operation(owner),
+    });
+  }
+  pass(20_000_000n);
+  expect(state().plants).toMatchObject({
+    p1: { output: { "iron-ingot": 8 } },
+    p2: { input: { "iron-ingot": 7 } },
+  });
+  build([
+    { do: "take", x: 1, y: 5 },
+    { do: "take", x: 1, y: 2 },
+  ]);
+  expect(lineRow()).toBeUndefined();
+  expect(madeOf("iron-ingot")).toEqual({
+    crafted: 8,
+    created: cost["iron-ingot"]! + 7,
+  });
+});
+
+test("in a backpack made goods lie apart from bought ones, and bought ones never become made (#2478)", () => {
+  strip(owner);
+  const move = (goods: Bill, source?: string) => {
+    const once = operation(owner);
+    world.harness.withReducerTx(owner.session.auth, (ctx) =>
+      transaction(ctx as any, once, "test", goods, (a) =>
+        changePack(ctx as any, a, goods, "test", source),
+      ),
+    );
+  };
+  move({ "iron-ingot": 5 }, "shop");
+  move({ "iron-ingot": 1 }, "crafted");
+  move({ "iron-ingot": 2 }, "shop");
+  move({ "iron-ingot": 3 }, "crafted");
+  expect(madeOf("iron-ingot")).toEqual({ shop: 7, crafted: 4 });
+  // What is bought is spent first.
+  move({ "iron-ingot": -6 });
+  expect(madeOf("iron-ingot")).toEqual({ shop: 1, crafted: 4 });
+
+  // No cell is free now: units have to share a stack, and the work of the player is the last.
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    for (const box of [
+      ...ctx.db.inventoryContainer.by_character.filter(owner.id),
+    ])
+      if (box.kind === "grid")
+        ctx.db.inventoryContainer.id.update({
+          ...{ ...box, height: 1 },
+          width: box.parentItemId ? 2 : 1,
+        });
+  });
+  move({ "copper-cathode": 1 });
+  move({ "iron-ingot": 1 }, "found");
+  move({ "iron-ingot": 1 }, "crafted");
+  expect(madeOf("iron-ingot")).toEqual({ shop: 2, crafted: 5 });
+  move({ "iron-ingot": -2 });
+  move({ "alloy-sheet": 1 });
+  move({ "iron-ingot": 1 }, "shop");
+  expect(madeOf("iron-ingot")).toEqual({ shop: 6 });
 });
 
 test("every one of the six ship materials can be made from raw goods to the end on placed machines with carried items", () => {
@@ -1455,9 +1554,18 @@ test("every one of the six ship materials can be made from raw goods to the end 
   expectCrafted("hull-paint", 9);
 });
 
-test("an engine of a large ship is made from what lies in the crates here, and leaves by the Freight exchange", () => {
+function finishedEngine(ENGINE = "component:thrust-block.lg") {
   strip(owner);
-  const ENGINE = "component:thrust-block.lg";
+  if (ENGINE.endsWith(".xl"))
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      ctx.db.ownStation.insert({
+        shipId,
+        characterId: owner.id,
+        ownerName: "Builder",
+        soldBy: "",
+        createdMicros: 0n,
+      });
+    });
   const { inputs, seconds } = manufacturingCatalog().get(ENGINE)!.recipe!;
   const here = deckCrate([9, -1.5]);
   const next = deckCrate([-8, 1]);
@@ -1538,6 +1646,18 @@ test("an engine of a large ship is made from what lies in the crates here, and l
   pass(BigInt(seconds + 5) * 1_000_000n);
   expect(state().plants[machineId!].output).toEqual({ [ENGINE]: 1 });
 
+  return { at, collect };
+}
+
+test("an engine of a large ship is made from what lies in the crates here, and leaves by the Freight exchange", () => {
+  const { at, collect } = finishedEngine();
+  expect(() =>
+    as(owner, "unloadFactoryMachine", {
+      ...at,
+      slot: "grid",
+      ...operation(owner),
+    }),
+  ).toThrow("Only a player station");
   expect(collect).toThrow("Dock at a station");
   expect(() => build([{ do: "take", x: 1, y: 5 }])).toThrow(
     "Take the finished part out",
@@ -1585,6 +1705,240 @@ test("an engine of a large ship is made from what lies in the crates here, and l
   );
   expect(collect).toThrow("Nothing lies in this slot");
 });
+
+test.each(["collect", "dismantle"])(
+  "an anchored station can %s with a finished engine, once, on its own cargo grid",
+  (action) => {
+    const { at, collect } = finishedEngine();
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      ctx.db.ownStation.insert({
+        shipId,
+        characterId: owner.id,
+        ownerName: "Builder",
+        soldBy: "",
+        createdMicros: 0n,
+      });
+    });
+    const dismantle = () => build([{ do: "take", x: 1, y: 5 }]);
+    const source = at.lineId + "/box/" + at.machineId;
+    as(owner, "openFactoryMachine", at);
+    const [engine] = [...db().inventoryItem.by_container.filter(source)];
+    expect(engine?.definitionId).toBe("part.thrust-block.lg");
+    const pin = db().inventoryItemPin.itemId.find(engine!.id);
+    expect(pin?.source).toBe("crafted");
+    const rev = revision(owner);
+    expect(collect).toThrow(/No room on the cargo grid.*cells and 1800 kg/);
+    expect(dismantle).toThrow("No room on the cargo grid");
+    expect(revision(owner)).toBe(rev);
+    expect(db().inventoryItem.id.find(engine!.id)).toEqual(engine);
+    expect(state().plants[at.machineId!].output).toEqual({
+      "component:thrust-block.lg": 1,
+    });
+
+    const crate = world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      issueCargoCrate(ctx as any, shipId),
+    );
+    expect(db().inventoryContainer.id.find(crate)?.width).toBe(16);
+    const once = operation(owner);
+    const seenJson = lineRow()!.layoutJson;
+    const send = () =>
+      action === "collect"
+        ? as(owner, "unloadFactoryMachine", { ...at, slot: "grid", ...once })
+        : build([{ do: "take", x: 1, y: 5 }], owner, { ...once, seenJson });
+    send();
+    const after = revision(owner);
+    send();
+    expect(revision(owner)).toBe(after);
+    expect(db().inventoryItem.id.find(engine!.id)).toMatchObject({
+      containerId: crate,
+      quantity: 1,
+    });
+    expect(db().inventoryItemMembership.itemId.find(engine!.id)).toMatchObject({
+      containerId: crate,
+      rootContainerId: crate,
+      revision: 2n,
+    });
+    expect(db().inventoryItemPin.itemId.find(engine!.id)).toEqual(pin);
+    expect(
+      [...db().lifecycleEvent.iter()].filter(
+        (e) =>
+          e.objectId === engine!.id &&
+          e.causationId === owner.id + ":" + once.operationId,
+      ),
+    ).toHaveLength(1);
+    expect([...db().stationFreight.by_character.filter(owner.id)]).toHaveLength(
+      0,
+    );
+    if (action === "collect") {
+      expect(collect).toThrow("Nothing lies");
+    } else expect(lineRow()).toBeUndefined();
+  },
+);
+
+test.each(["collect", "dismantle"])(
+  "oversized station output survives %s, relocation, reservation and cancellation as one boxed part",
+  (action) => {
+    const definitionId = "part.thrust-block.xl";
+    const { at } = finishedEngine("component:thrust-block.xl");
+    as(owner, "openFactoryMachine", at);
+    const source = at.lineId + "/box/" + at.machineId;
+    const [item] = [...db().inventoryItem.by_container.filter(source)];
+    const pin = db().inventoryItemPin.itemId.find(item!.id);
+    const once = operation(owner),
+      { layoutJson: seenJson, deckId } = lineRow()!;
+    const send = () =>
+      action === "collect"
+        ? as(owner, "unloadFactoryMachine", { ...at, slot: "grid", ...once })
+        : build([{ do: "take", x: 1, y: 5 }], owner, { ...once, seenJson });
+    // The crane has the whole floor reserved. Retry the identical operation
+    // after it clears, with the original output and inventory revision.
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      ctx.db.shipHoldCrane.insert({
+        shipId,
+        containerId: "lift",
+        deckId,
+        x: -100,
+        y: -100,
+        width: 200,
+        height: 200,
+        baseZM: 0,
+        startMicros: 0n,
+        pausedMicros: 0n,
+      });
+    });
+    expect(send).toThrow(/No room on the cargo grid.*2 × 2 m.*3800 kg/);
+    expect(db().inventoryItem.id.find(item!.id)).toEqual(item);
+    expect(db().inventoryItemPin.itemId.find(item!.id)).toEqual(pin);
+    world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+      ctx.db.shipHoldCrane.shipId.delete(shipId);
+    });
+    send();
+    send();
+    const boxes = () =>
+      [...db().shipCargoContainer.by_ship.filter(shipId)].filter(
+        (c) => c.sizeClass === "ship-part-box",
+      );
+    expect(boxes()).toHaveLength(1);
+    const [box] = boxes();
+    const containerId = box!.id;
+    expect(db().inventoryContainer.id.find(containerId)).toMatchObject({
+      maxMassKg: 3800,
+      shipId,
+    });
+    expect(db().inventoryItem.id.find(item!.id)).toMatchObject({
+      containerId,
+      definitionId,
+    });
+    expect(db().inventoryItemPin.itemId.find(item!.id)).toEqual(pin);
+    const move = {
+      containerId,
+      deckId: box!.deckId,
+      x: box!.x,
+      y: box!.y,
+      quarterTurns: (box!.quarterTurns + 1) % 4,
+      expectedRevision: box!.revision,
+      operationId: op(),
+    };
+    expect(() =>
+      as(owner, "moveCargoContainer", { ...move, x: 1e6 }),
+    ).toThrow();
+    as(owner, "moveCargoContainer", move);
+    as(owner, "moveCargoContainer", move);
+    expect(boxes()[0]?.quarterTurns).toBe(move.quarterTurns);
+    world.harness.withReducerTx(owner.session.auth, (ctx) => {
+      const actor = ctx.db.character.id.find(owner.id)!;
+      expect(
+        availableMaterials(ctx, owner.id, shipId, "").get(definitionId),
+      ).toBe(1);
+      const { reserved, origins } = reserveAvailableMaterials(
+        ctx,
+        actor,
+        shipId,
+        "",
+        { [definitionId]: 1 },
+        true,
+        true,
+      );
+      const saved = readOrigins(JSON.stringify(origins), reserved);
+      expect(saved.boxes).toEqual([
+        {
+          containerId,
+          itemId: item!.id,
+          definitionId,
+          source: pin!.source,
+          massKg: 3800,
+          itemRevision: pin!.itemRevision.toString(),
+        },
+      ]);
+      ctx.db.shipBuildQueue.insert({
+        shipId,
+        characterId: owner.id,
+        stationId: "",
+        operationId: op(),
+        droneTier: "small",
+        droneCount: 1,
+        targetDocumentJson: "{}",
+        stepsJson: "[]",
+        currentStep: 0,
+        stepStartedMicros: 1n,
+        stepFinishesMicros: 100n,
+        workSecondsUsed: 0,
+        reservedJson: JSON.stringify(reserved),
+        spentJson: "{}",
+        craftedJson: JSON.stringify(saved),
+        status: "active",
+        statusReason: "",
+        materialsRevision: 1,
+        createdMicros: 1n,
+        revision: 1n,
+        heldJson: "",
+        newShipJson: "",
+        boughtJson: "",
+      });
+      expect(
+        availableMaterials(ctx, owner.id, shipId, "").get(definitionId) ?? 0,
+      ).toBe(0);
+    });
+    expect(() =>
+      as(owner, "moveCargoContainer", {
+        ...move,
+        operationId: op(),
+        expectedRevision: boxes()[0]!.revision,
+      }),
+    ).toThrow("reserved for a station build");
+    const stop = { shipId, operationId: op() };
+    as(owner, "cancelShipBuildQueue", stop);
+    as(owner, "cancelShipBuildQueue", stop);
+    expect(madeOf(definitionId)).toEqual({ crafted: 1 });
+    world.harness.withReducerTx(owner.session.auth, (ctx) => {
+      const actor = ctx.db.character.id.find(owner.id)!;
+      expect(ctx.db.inventoryItem.id.find(item!.id)?.containerId).toBe(
+        containerId,
+      );
+      expect(
+        availableMaterials(ctx, owner.id, shipId, "").get(definitionId),
+      ).toBe(1);
+      const second = reserveAvailableMaterials(
+        ctx,
+        actor,
+        shipId,
+        "",
+        { [definitionId]: 1 },
+        true,
+        true,
+      );
+      const taken = takeLot(second.reserved, second.origins, {
+        [definitionId]: 1,
+      });
+      fitPartBoxes(ctx, shipId, taken, {
+        actorId: owner.id,
+        causationId: op(),
+      });
+      expect(ctx.db.inventoryItem.id.find(item!.id)).toBeFalsy();
+      expect(ctx.db.shipCargoContainer.id.find(containerId)).toBeFalsy();
+    });
+  },
+);
 
 test("an unavailable line cannot pay from a crate it did not debit", () => {
   strip(owner);

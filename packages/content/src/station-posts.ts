@@ -30,7 +30,7 @@ export interface StationPost {
   reaction?: NpcReaction;
   /** Mates and neighbours look different: a cut and a colour. */
   hair: readonly [style: `hair.${string}`, colour: string];
-  /** What they wear over the plain body and the deck boots. */
+  /** What they wear: an outfit of `station-wardrobe.ts`, or only their kind of work. */
   clothes: string;
   place:
     | {
@@ -39,6 +39,8 @@ export interface StationPost {
         at: StationPoint;
         /** 0 looks to +Y, counter-clockwise, like a seat. */
         faceDeg: number;
+        /** Where people stand who talk with them, when a bar is in between. */
+        desk?: StationPoint;
       }
     | { /** `<room>/<piece>-<n>/<place>`, a seat of the plan. */ seat: string };
   /** The post they chat with now and then; it names this one back. */
@@ -47,6 +49,8 @@ export interface StationPost {
   round?: PostRound;
   /** What they see and hear, the security of the station knows. */
   watches?: PostWatch;
+  /** On a bed or a bench with closed eyes: they see and answer nobody. */
+  asleep?: boolean;
   /** Seated at a monitor. During a break the seat stays reserved. */
   cameraDesk?: boolean;
 }
@@ -244,6 +248,169 @@ const KEYSTONE: readonly Omit<StationPost, "planId">[] = [
     clothes: CIVILIAN,
     place: { seat: "arrivals/seat.row.3-1/2" },
   },
+  {
+    // Behind the counter, with an eye on the street door.
+    id: "store-clerk",
+    trade: "dock",
+    role: "Store clerk",
+    bodyType: "female",
+    manner: "dry",
+    hair: ["hair.high_ponytail", "#1F1B1E"],
+    clothes: MECHANIC,
+    place: stands(71.7, 66, 90),
+  },
+  {
+    id: "traffic-1",
+    trade: "dock",
+    role: "Traffic controller",
+    bodyType: "female",
+    manner: "brisk",
+    hair: ["hair.short_bob", "#5A3A28"],
+    clothes: ENGINEER,
+    place: { seat: "traffic/chair.desk-5/1" },
+    mate: "traffic-2",
+  },
+  {
+    id: "traffic-2",
+    trade: "dock",
+    role: "Traffic controller",
+    bodyType: "male",
+    manner: "dry",
+    hair: ["hair.short_side", "#8A8D93"],
+    clothes: ENGINEER,
+    place: { seat: "traffic/chair.desk-6/1" },
+    mate: "traffic-1",
+  },
+  {
+    id: "freight-control",
+    trade: "dock",
+    role: "Freight controller",
+    bodyType: "male",
+    manner: "grumpy",
+    hair: ["hair.crop", "#5A3A28"],
+    clothes: ENGINEER,
+    place: { seat: "fcontrol/chair.desk-9/1" },
+  },
+  {
+    id: "office-clerk",
+    trade: "dock",
+    role: "Clerk",
+    bodyType: "female",
+    manner: "cheerful",
+    hair: ["hair.bun", "#5A3A28"],
+    clothes: CIVILIAN_F,
+    place: { seat: "office/chair.desk-2/1" },
+  },
+  {
+    id: "reactor-operator",
+    trade: "dock",
+    role: "Reactor operator",
+    bodyType: "male",
+    manner: "dry",
+    hair: ["hair.tousled", "#1F1B1E"],
+    clothes: ENGINEER,
+    place: { seat: "plant/chair.desk-2/1" },
+  },
+  {
+    id: "air-hand",
+    trade: "dock",
+    role: "Plant hand",
+    bodyType: "female",
+    manner: "cheerful",
+    hair: ["hair.short_bob", "#743A2A"],
+    clothes: ENGINEER,
+    place: { seat: "life/chair.desk-2/1" },
+  },
+  {
+    id: "refinery-hand",
+    trade: "dock",
+    role: "Plant hand",
+    bodyType: "male",
+    manner: "bored",
+    hair: ["hair.crop", "#743A2A"],
+    clothes: MECHANIC,
+    place: stands(33.6, 75.4, 300, 1),
+  },
+  {
+    id: "factory-hand",
+    trade: "dock",
+    role: "Plant hand",
+    bodyType: "female",
+    manner: "brisk",
+    hair: ["hair.high_ponytail", "#743A2A"],
+    clothes: MECHANIC,
+    place: stands(97.6, 49, 20, 1),
+  },
+  {
+    id: "recycling-hand",
+    trade: "dock",
+    role: "Plant hand",
+    bodyType: "male",
+    manner: "cheerful",
+    hair: ["hair.short_side", "#5A3A28"],
+    clothes: MECHANIC,
+    place: stands(72.4, 31.8, 180, 1),
+  },
+  {
+    id: "refit-hand",
+    trade: "dock",
+    role: "Mechanic",
+    bodyType: "female",
+    manner: "brisk",
+    hair: ["hair.bun", "#1F1B1E"],
+    clothes: MECHANIC,
+    place: stands(184, 36.9, 0),
+  },
+  {
+    id: "parts-hand",
+    trade: "dock",
+    role: "Mechanic",
+    bodyType: "male",
+    manner: "dry",
+    hair: ["hair.crop", "#2A211C"],
+    clothes: MECHANIC,
+    place: stands(165.5, 64.3, 180, 1),
+  },
+  {
+    id: "suit-fitter",
+    trade: "dock",
+    role: "Suit fitter",
+    bodyType: "male",
+    manner: "cheerful",
+    hair: ["hair.tousled", "#743A2A"],
+    clothes: ENGINEER,
+    place: stands(106, 123.4, -90),
+  },
+  {
+    id: "medic",
+    trade: "dock",
+    role: "Medic",
+    bodyType: "female",
+    manner: "gentle",
+    hair: ["hair.short_bob", "#1F1B1E"],
+    clothes: SCIENTIST,
+    place: { seat: "medical/chair.desk-1/1" },
+  },
+  {
+    id: "counter-clerk",
+    trade: "dock",
+    role: "Clerk",
+    bodyType: "male",
+    manner: "brisk",
+    hair: ["hair.short_side", "#5A3A28"],
+    clothes: CIVILIAN,
+    place: { seat: "counter/chair.desk-1/1" },
+  },
+  {
+    id: "hotel-host",
+    trade: "dock",
+    role: "Receptionist",
+    bodyType: "female",
+    manner: "cheerful",
+    hair: ["hair.high_ponytail", "#8A8D93"],
+    clothes: CIVILIAN_F,
+    place: { seat: "hotel/chair.desk-1/1" },
+  },
 ];
 /** The outpost at the wild gate: who works there and who waits for a berth. */
 const TUMBE: readonly Omit<StationPost, "planId">[] = [
@@ -297,6 +464,17 @@ const TUMBE: readonly Omit<StationPost, "planId">[] = [
     hair: ["hair.short_bob", "#1F1B1E"],
     clothes: CIVILIAN_F,
     place: { seat: "quay/seat.row.3-1/2" },
+  },
+  {
+    // Minds the gauges between the two large tanks.
+    id: "tank-hand",
+    trade: "dock",
+    role: "Fuel hand",
+    bodyType: "male",
+    manner: "dry",
+    hair: ["hair.crop", "#1F1B1E"],
+    clothes: MECHANIC,
+    place: stands(32.7, 8.3, 180),
   },
 ];
 export const STATION_POSTS: readonly StationPost[] = [

@@ -1,4 +1,4 @@
-/** A ship without air (#1563): what keeps its people alive, and the tow that one press calls. The server
+/** A ship without air (#1563) or one that cannot fly any more: what keeps its people alive, and the tow that one press calls. The server
  * decides whether it comes. The same lines stand under the death screen and at the top of the picture. */
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
@@ -9,6 +9,10 @@ import { palette, type CanvasUI } from "./toolkit";
 export interface RescueState {
   /** The viewer wears the rescue suit now. */
   readonly suit: boolean;
+  /** There is air again, and the tow still comes. */
+  readonly air?: boolean;
+  /** There is air, but the ship cannot get anywhere by itself: "No fuel". */
+  readonly stranded?: string;
   /** A tow can be called, or comes at this server time (µs since the epoch). */
   readonly tow?: "offer" | { readonly atMicros: bigint };
 }
@@ -31,7 +35,7 @@ export function deathChoices(
 
 /** Exported for tests. */
 export function rescueText(
-  { suit, tow }: RescueState,
+  { suit, tow, air, stranded }: RescueState,
   dead: boolean,
   wallMicros: number,
 ) {
@@ -40,15 +44,19 @@ export function rescueText(
       ? Math.ceil((Number(tow.atMicros) - wallMicros) / 1e6)
       : 0;
   return {
-    title: dead
-      ? "No air aboard. You wake up in a rescue suit"
-      : suit
-        ? "No air aboard. Your suit holds"
-        : "No air aboard",
+    title: air
+      ? tow === "offer" && stranded
+        ? `${stranded}. The ship cannot fly`
+        : "Tow on its way"
+      : dead
+        ? "No air aboard. You wake up in a rescue suit"
+        : suit
+          ? "No air aboard. Your suit holds"
+          : "No air aboard",
     tow:
       typeof tow === "object"
         ? left > 0
-          ? `A tow takes the ship to a station in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
+          ? `${air ? "At" : "A tow takes the ship to"} a station in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
           : "The tow is here. It waits for a free berth"
         : undefined,
   };

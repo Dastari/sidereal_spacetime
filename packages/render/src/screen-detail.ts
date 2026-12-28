@@ -59,6 +59,10 @@ export function watchDetail(
   });
 }
 
+const nearParts = new WeakMap<Mesh, { vertices: number; indices: number }>();
+/** How much of the buffers of a mesh is its near version, when a far one lies behind it. */
+export const nearPartOf = (mesh: Mesh) => nearParts.get(mesh);
+
 /** Adds the far version to a mesh of one part. Both lie in the same buffers and
  * only the range that is drawn changes, so copies, picking and paint stay one. */
 export function addFarVersion(mesh: Mesh, far: VertexData) {
@@ -82,28 +86,43 @@ export function addFarVersion(mesh: Mesh, far: VertexData) {
     [part.verticesStart, part.verticesCount, part.indexStart, part.indexCount] =
       ranges[which];
   };
+  nearParts.set(mesh, { vertices, indices });
   // The size of the thing is that of its near version.
   mesh.buildBoundingInfo(minimum, maximum);
   show("near");
   watchDetail(mesh.getScene(), mesh, (close) => show(close ? "near" : "far"));
 }
 
+const plainer = new WeakMap<Mesh, VertexData>();
+/** The far version of a thing that is joined with others into one mesh: that mesh shows it, see
+ * `createInsetNativeBatches`. By itself the thing stays as it is. */
+export const farOfJoined = (mesh: Mesh) => plainer.get(mesh);
+export async function makeFarForJoining(mesh: Mesh, triangles: number) {
+  const far = await plainerVersion(pointsOf(mesh), triangles);
+  // Less than a third saved is not worth a second version.
+  if (far && far.indices!.length * 1.5 < mesh.getTotalIndices())
+    plainer.set(mesh, far);
+}
+
 let simplifier: Promise<
   (typeof import("meshoptimizer/simplifier"))["MeshoptSimplifier"] | undefined
 >;
-/** A far version made on the spot, for things that are put together in the game.
- * Undefined where that is not possible; the near version then stays. */
-export async function plainerVersion(data: VertexData, triangles: number) {
-  simplifier ??= import("meshoptimizer/simplifier")
+/** What thins out triangles, or undefined where that is not possible. */
+export const loadSimplifier = () =>
+  (simplifier ??= import("meshoptimizer/simplifier")
     .then(async ({ MeshoptSimplifier }) => {
       await MeshoptSimplifier.ready;
       return MeshoptSimplifier.supported ? MeshoptSimplifier : undefined;
     })
-    .catch(() => undefined);
-  const tool = await simplifier,
+    .catch(() => undefined));
+/** A far version made on the spot, for things that are put together in the game.
+ * Undefined where that is not possible; the near version then stays. */
+export async function plainerVersion(data: VertexData, triangles: number) {
+  const tool = await loadSimplifier(),
     { positions, normals, colors, indices } = data;
   if (!tool || !positions || !normals || !colors || !indices) return undefined;
-  if (indices.length <= triangles * 3) return undefined;
+  const wanted = Math.round(triangles) * 3;
+  if (indices.length <= wanted) return undefined;
   const count = positions.length / 3,
     // Side and colour count as much as shape: a stripe must not run into its neighbour.
     looks = new Float32Array(count * 6);
@@ -120,7 +139,7 @@ export async function plainerVersion(data: VertexData, triangles: number) {
     6,
     [0.15, 0.15, 0.15, 0.6, 0.6, 0.6],
     null,
-    triangles * 3,
+    wanted,
     0.05,
     ["Permissive", "Prune"],
   );

@@ -6,7 +6,8 @@ import {
 } from "./typography";
 import type { Layer } from "@babylonjs/core/Layers/layer";
 import { contains, type Rect } from "./layout";
-import { measureInk, unite } from "./ink";
+import { screenPixels } from "@sidereal/render/screen-pixels";
+import { measureInk, unite, widenBands } from "./ink";
 import {
   createPadInput,
   padEvent,
@@ -330,6 +331,8 @@ export interface CanvasUIPaintMetrics {
   readonly textureUploads: number;
   /** Paints of the marks under the panels, which are not counted above. */
   readonly markPaints?: number;
+  /** Parts painted alone: `repaint`. */
+  readonly pieces?: number;
   /** Bytes of canvas sent to the graphics card, for panels and marks. */
   readonly uploadedBytes?: number;
   readonly panelPixels?: number;
@@ -337,6 +340,27 @@ export interface CanvasUIPaintMetrics {
   /** Time spent on the interface since the start, also for looking whether
    * anything changed. */
   readonly paintMs?: number;
+  /** What made it paint, and how often. Names of the code only, never what a player sees or writes. */
+  readonly causes?: ReadonlyMap<string, number>;
+}
+/** A part of the last picture, with its place in the lists of that picture. */
+interface Widget {
+  readonly id: string;
+  readonly draw: () => void;
+  readonly begin: NonNullable<
+    ReturnType<ReturnType<typeof measureInk>["setting"]>
+  >;
+  from: number;
+  to: number;
+  hit: number;
+  hits: number;
+  panel: number;
+  panels: number;
+  region: number;
+  regions: number;
+  paintedAt: number;
+  /** When it is painted again. */
+  due?: number;
 }
 const MAX_VISUAL_STATE_DEPTH = 32;
 const MAX_MEASURE_CACHE_ENTRIES = 1024;
@@ -532,7 +556,8 @@ interface SurfaceTexture {
 }
 interface SurfaceLayer {
   texture: SurfaceTexture;
-  layer: Layer;
+  /** Only its bands are drawn. */
+  layer: Layer & { bands?: readonly Rect[] };
 }
 /** What the interface needs of the place it is on: the canvas of the page, or
  * the glass of a screen in the world, which has no element of its own. */
@@ -644,6 +669,8 @@ export class CanvasUI {
           phoneSize(this.canvas.clientWidth, this.canvas.clientHeight)
         ) {
           this.phone = layout;
+          // Sizes and key marks as for a thumb, before the first touch too.
+          this.pointerType = "touch";
           this.invalidate();
         }
       })
@@ -658,7 +685,8 @@ export class CanvasUI {
   hover = "";
   keyboard = false;
   inputModality: GlassInputModality = "pointer";
-  pointerType: CanvasPointerType = "mouse";
+  /** Until the first press: what the device says of itself. */
+  pointerType: CanvasPointerType = this.touched ? "touch" : "mouse";
   /** What a player presses for an action of the game, on the device in use. */
   actionHints?: (id: ActionId) => readonly InputHint[];
   /** Who has the controller while no window is open. */
@@ -1274,8 +1302,135 @@ export class CanvasUI {
    * animation and delays use this instead of holding the 30 Hz cadence. */
   wake(ms: number) {
     const at = performance.now() + ms;
-    if (!this.wakeAt || at < this.wakeAt) this.wakeAt = at;
+    const { widget } = this;
+    if (widget) widget.due = Math.min(widget.due ?? Infinity, at);
+    else if (!this.wakeAt || at < this.wakeAt) this.wakeAt = at;
   }
+  /** The parts of the last picture that can be painted alone. */
+  private widgets = new Map<string, Widget>();
+  private widget?: Widget;
+  /** Draws a part of the interface that can later be painted again without the rest: see
+   * `repaint`. `draw` reads what it shows anew each time and says where it stands only by its own
+   * ink. `wake` inside of it wakes only this part. */
+  piece(id: string, draw: () => void) {
+    const begin = !this.widget && this.ink?.setting();
+    if (!begin) return draw();
+    const { hits, panels } = this,
+      regions = (this.passiveRegions ??= []),
+      widget: Widget = {
+        ...{ id, draw, begin },
+        ...{ from: this.ink!.at(), hit: hits.length, panel: panels.length },
+        ...{ region: regions.length, to: 0, hits: 0, panels: 0, regions: 0 },
+        paintedAt: performance.now(),
+      };
+    this.widgets.set(id, widget);
+    this.widget = widget;
+    const queued = this.overlayQueue.length;
+    try {
+      draw();
+    } finally {
+      this.widget = undefined;
+    }
+    widget.to = this.ink!.at();
+    widget.hits = hits.length - widget.hit;
+    widget.panels = panels.length - widget.panel;
+    widget.regions = regions.length - widget.region;
+    // What it hangs over the picture belongs to the whole of it.
+    if (this.overlayQueue.length > queued) this.widgets.delete(id);
+  }
+  /** Something in this part changed. It alone is painted again, or everything where that is not
+   * possible: it is not in the picture, or something else stands at its place. `every` is the
+   * least time between two pictures of it, in ms: nobody reads a number faster than ten times a
+   * second. `area` is where it changed, for a part that stands in a clip. */
+  repaint(id: string, every = 33, area?: Rect) {
+    const widget = this.widgets?.get(id);
+    if (!widget) return area ? this.invalidatePart(area) : this.invalidate();
+    widget.due = Math.min(widget.due ?? Infinity, widget.paintedAt + every);
+  }
+  /** Paints the parts that are due. Tells which one needs the whole picture painted. */
+  private paintPieces(now: number) {
+    for (const widget of this.widgets.values()) {
+      if (widget.due === undefined || now < widget.due) continue;
+      if (!this.paintPiece(widget, now)) return widget.id;
+    }
+  }
+  /** What stands beside things of the world goes with them in the same picture. */
+  private follow(now: number) {
+    const all = this.followPieces.map((id) => this.widgets.get(id));
+    if (!all.length || !all.every(Boolean)) return false;
+    for (const widget of all) widget!.due = now;
+    return true;
+  }
+  private paintPiece(widget: Widget, now: number) {
+    const { ink, hits, panels } = this,
+      regions = (this.passiveRegions ??= []);
+    // A press in progress or an open menu counts its controls from the start of the list.
+    if (!ink || this.hasOverlay() || this.leaving?.length) return false;
+    // It is drawn twice: to see what differs, and at these places.
+    const draw = () => {
+      this.hits = [];
+      this.panels = [];
+      this.passiveRegions = [];
+      this.overlayQueue = [];
+      widget.draw();
+    };
+    widget.due = undefined;
+    this.widget = widget;
+    let again: ReturnType<typeof ink.again>;
+    try {
+      again = ink.again(
+        widget.from,
+        widget.to,
+        widget.begin,
+        this.backingWidth,
+        this.backingHeight,
+        draw,
+      );
+    } finally {
+      this.widget = undefined;
+      const own = {
+        ...{ hits: this.hits, panels: this.panels },
+        regions: this.passiveRegions,
+      };
+      this.hits = hits;
+      this.panels = panels;
+      this.passiveRegions = regions;
+      if (again) {
+        hits.splice(widget.hit, widget.hits, ...own.hits);
+        panels.splice(widget.panel, widget.panels, ...own.panels);
+        regions.splice(widget.region, widget.regions, ...own.regions);
+        const more = {
+          ink: again.grew,
+          hits: own.hits.length - widget.hits,
+          panels: own.panels.length - widget.panels,
+          regions: own.regions.length - widget.regions,
+        };
+        widget.to += more.ink;
+        widget.hits = own.hits.length;
+        widget.panels = own.panels.length;
+        widget.regions = own.regions.length;
+        for (const other of this.widgets.values())
+          if (other.from >= widget.from && other !== widget) {
+            other.from += more.ink;
+            other.to += more.ink;
+            other.hit += more.hits;
+            other.panel += more.panels;
+            other.region += more.regions;
+          }
+      }
+    }
+    if (!again || this.overlayQueue.length || this.dirty) return false;
+    widget.paintedAt = now;
+    this.pieceCount++;
+    this.countCause(widget.id + ", alone");
+    const layer: SurfaceLayer["layer"] | undefined = this.surface?.layer;
+    if (layer?.bands && again.ink)
+      layer.bands = widenBands(layer.bands, again.ink);
+    for (const area of again.changed) this.send(this.texture, area);
+    if (again.changed.length) this.textureUploadCount++;
+    return true;
+  }
+  private pieceCount = 0;
   /** World cursor from the scene: a CSS value, or "default" for the themed arrow. */
   setWorldCursor(cursor: string) {
     this.worldCursor = cursor;
@@ -1323,13 +1478,20 @@ export class CanvasUI {
    * clicks, changing the cursor, or invalidating every world pointer move. */
   passiveHover(r: Rect): boolean {
     (this.passiveRegions ??= []).push(r);
-    const p = this.pointerPosition();
+    const p = this.pointer ?? { x: -1, y: -1 };
     return contains(r, p.x, p.y);
   }
+  /** Whatever asks for it while it draws is painted again when the pointer moves. */
   pointerPosition() {
+    this.pointerRead = true;
     return this.pointer ?? { x: -1, y: -1 };
   }
+  private pointerRead = true;
   pointerAction: (event: PointerAction) => boolean = () => false;
+  /** One pixel of the screen in canvas units: what moves by less looks the same. */
+  get devicePixel() {
+    return 1 / ((this.pixelRatio || 1) * (this.scale || 1));
+  }
   private dirty = true;
   private unwatchFonts?: () => void;
   private lastPaint = 0;
@@ -1342,6 +1504,8 @@ export class CanvasUI {
   /** Read after `frameRevision`: what is drawn beside things of the world, such
    * as a tooltip on an object. It is painted again in the same frame. */
   followRevision?: () => string;
+  /** The parts that show it, when they are pieces: only they are painted again. */
+  followPieces: readonly string[] = [];
   private lastFollowRevision = "";
   /** Only with a surface: a plain canvas is not sent anywhere. */
   private ink?: ReturnType<typeof measureInk>;
@@ -1360,6 +1524,8 @@ export class CanvasUI {
   private panelPixels = 0;
   private markPixels = 0;
   private paintMs = 0;
+  private why?: Set<string>;
+  private causes?: Map<string, number>;
   private visible = true;
   /** The only part to paint again, in canvas units. */
   private part?: Rect;
@@ -1496,6 +1662,14 @@ export class CanvasUI {
   invalidate() {
     this.dirty = true;
   }
+  /** Names what the next paint is for, for the F3 record. */
+  because(cause: string) {
+    (this.why ??= new Set()).add(cause);
+  }
+  private countCause(cause: string) {
+    const causes = (this.causes ??= new Map());
+    causes.set(cause, (causes.get(cause) ?? 0) + 1);
+  }
   /** Only the controls inside `part` changed, and none of them moved or grew:
    * the rest of the picture stays as it is. */
   invalidatePart(part: Rect) {
@@ -1528,10 +1702,12 @@ export class CanvasUI {
       skippedUnchanged: this.skippedUnchangedCount ?? 0,
       textureUploads: this.textureUploadCount ?? 0,
       markPaints: this.markPaintCount ?? 0,
+      pieces: this.pieceCount ?? 0,
       uploadedBytes: this.uploadedBytes ?? 0,
       panelPixels: this.panelPixels ?? 0,
       markPixels: this.markPixels ?? 0,
       paintMs: this.paintMs ?? 0,
+      causes: this.causes,
     };
   }
   blocked(allowModalWalking = false) {
@@ -1795,7 +1971,8 @@ export class CanvasUI {
           contains(r, this.pointer.x, this.pointer.y),
       ) ||
       this.hover !== previousHover ||
-      this.hover !== "" ||
+      // Something there follows the pointer. Otherwise it looks the same all over a control.
+      (this.hover !== "" && this.pointerRead) ||
       !!this.active ||
       this.holding ||
       this.fluid
@@ -2451,7 +2628,7 @@ export class CanvasUI {
     if (this.disposed) return;
     const began = performance.now();
     this.paintPanels();
-    if (this.marks && this.surface?.marks) {
+    if (this.visible && this.marks && this.surface?.marks) {
       if (this.marks.lines && this.surface.lines)
         this.sendLines(this.marks.lines, this.surface.lines);
       this.paintMarks(this.marks, this.surface.marks);
@@ -2534,6 +2711,7 @@ export class CanvasUI {
       this.backingHeight,
     );
     this.marksArea = ink;
+    layer.bands = ink && [ink];
     layer.isEnabled = this.visible && !!this.marksArea;
     this.markPaintCount++;
     for (const part of changed) this.send(texture, part);
@@ -2552,8 +2730,13 @@ export class CanvasUI {
       this.textInput?.owns()
     )
       this.controller?.poll();
-    if (this.wakeAt && performance.now() >= this.wakeAt) this.dirty = true;
+    if (this.wakeAt && performance.now() >= this.wakeAt) {
+      this.dirty = true;
+      this.because("clock");
+    }
     let frameRevision = this.frameRevision();
+    // Another tool has the screen. `setVisible` asks for the whole picture when it is over.
+    if (!this.visible) return;
     // Without a canvas of their own the marks are a part of this picture.
     const marks = this.surface?.marks ? undefined : this.marks;
     if (marks) frameRevision += this.marksNow(marks);
@@ -2563,9 +2746,7 @@ export class CanvasUI {
     const followed = follow !== (this.lastFollowRevision ?? "");
     const w = Math.max(1, Math.round(this.canvas.clientWidth)),
       h = Math.max(1, Math.round(this.canvas.clientHeight));
-    const pixelRatio = this.onGlass
-      ? 1
-      : Math.min(window.devicePixelRatio || 1, 2);
+    const pixelRatio = this.onGlass ? 1 : screenPixels(window.devicePixelRatio);
     this.pixelRatio = pixelRatio;
     this.selectLayout(w, h);
     const rev = `${w}:${h}:${this.scale}:${pixelRatio}`;
@@ -2590,20 +2771,38 @@ export class CanvasUI {
     // Pointer-following content (a dragged or held item, a release glide) paints every
     // frame so it tracks the pointer 1:1; everything else keeps the 30 Hz HUD cadence.
     const fluid = this.fluid || !!this.active?.moved;
+    // A part that could not be painted alone may have left its place empty: everything, at once.
+    if (this.part && this.widgets?.size)
+      for (const { due } of this.widgets.values())
+        if (due !== undefined) this.dirty = true;
+    const now = performance.now(),
+      pieces = !this.dirty && !this.part && !fluid && this.widgets?.size,
+      moved = followed && pieces ? this.follow(now) : !followed,
+      broken = !moved || (!!pieces && this.paintPieces(now));
+    if (!broken) this.lastFollowRevision = follow;
+    else this.dirty = true;
     if (
-      (!this.dirty && !this.part && !followed) ||
+      (!this.dirty && !this.part) ||
       (!resized &&
         !fluid &&
         !projectionChanged &&
-        !followed &&
-        performance.now() - this.lastPaint < 33)
+        !broken &&
+        now - this.lastPaint < 33)
     )
       return;
     this.lastPaint = performance.now();
+    if (projectionChanged) this.because("words over the picture");
+    if (typeof broken === "string")
+      this.because(`${broken}, beside something else`);
+    else if (broken) this.because("labels in the world");
+    if (resized) this.because("size");
+    if (fluid) this.because("held by the pointer");
+    if (!this.why?.size) this.because("control or window");
+    for (const cause of this.why!) this.countCause(cause);
+    this.why!.clear();
     this.lastFrameRevision = frameRevision;
     this.lastFollowRevision = follow;
-    const part =
-      this.dirty || fluid || followed ? undefined : this.partPixels(pixelRatio);
+    const part = this.dirty || fluid ? undefined : this.partPixels(pixelRatio);
     this.part = undefined;
     this.dirty = false;
     this.width = w / this.scale;
@@ -2617,7 +2816,7 @@ export class CanvasUI {
       this.ctx.clip();
     }
     this.ctx.clearRect(0, 0, w * pixelRatio, h * pixelRatio);
-    this.ink?.start();
+    this.ink?.start(!!part);
     this.ctx.setTransform(
       pixelRatio * this.scale,
       0,
@@ -2634,9 +2833,11 @@ export class CanvasUI {
     this.sceneKeyCodes = undefined;
     this.sceneDraws = undefined;
     this.fluid = false;
+    this.pointerRead = false;
     this.wakeAt = 0;
     this.actionMenu = undefined;
     this.overlayQueue = [];
+    this.widgets?.clear();
     if (marks) this.drawMarks(marks);
     this.draw();
     this.textKeyboard?.draw();
@@ -2664,10 +2865,17 @@ export class CanvasUI {
       this.canvas.setAttribute("aria-label", nextAriaLabel);
     }
     this.repaintCount = (this.repaintCount ?? 0) + 1;
-    if (part) this.ink?.drop(part);
-    const changed = part
-      ? [part]
-      : (this.ink?.end(this.backingWidth, this.backingHeight).changed ?? []);
+    const layer: SurfaceLayer["layer"] | undefined = this.surface?.layer;
+    let changed: Rect[];
+    if (part) {
+      this.ink?.drop(part);
+      changed = [part];
+      if (layer?.bands) layer.bands = widenBands(layer.bands, part);
+    } else {
+      const all = this.ink?.end(this.backingWidth, this.backingHeight);
+      changed = all?.changed ?? [];
+      if (layer) layer.bands = all?.bands;
+    }
     for (const area of changed) this.send(this.texture, area);
     if (!changed.length) return;
     this.textureUploadCount = (this.textureUploadCount ?? 0) + 1;
@@ -2895,13 +3103,20 @@ export class CanvasUI {
     };
     const tone = hit.disabled ? uiTheme.colors.textMuted : palette.text;
     this.text(format(value), r.x + 9, r.y + (r.h - 14) / 2, 14, tone, r.w - 25);
-    this.text(
-      "▾",
-      r.x + r.w - 15,
-      r.y + (r.h - 15) / 2,
-      14,
-      hit.disabled ? tone : palette.blue,
-    );
+    // The same arrow as the kit's own pickers.
+    const c = this.ctx,
+      x = r.x + r.w - 13,
+      y = r.y + r.h / 2;
+    c.save();
+    c.beginPath();
+    c.moveTo(x - 5, y - 2.5);
+    c.lineTo(x, y + 2.5);
+    c.lineTo(x + 5, y - 2.5);
+    c.strokeStyle = hit.disabled ? tone : palette.blue;
+    c.lineWidth = 1.6;
+    c.lineCap = c.lineJoin = "round";
+    c.stroke();
+    c.restore();
   }
   /** The chamfered control outline. Insets stay parallel at the corners. */
   private framePath(r: Rect, inset = 0) {
@@ -2935,6 +3150,9 @@ export class CanvasUI {
     const { surface, glow } = uiTheme;
     const alpha = strong ? surface.windowOpacity : this.opacity;
     c.save();
+    // Its corners are blunt. With the browser's limit of 10 its edge would count as far out as the
+    // longest spike a sharp corner could have, and touch its neighbours.
+    c.miterLimit = 2;
     const frame = panelFrameGeometry(r.w, r.h);
     this.polylines(r, [frame.outline]);
     c.closePath();
@@ -2984,7 +3202,7 @@ export class CanvasUI {
       cache.set(key, cached);
       return cached;
     }
-    if (font && c.font !== font) c.font = font;
+    if (font) c.font = font;
     const width = c.measureText(text).width;
     if (cache.size >= MAX_MEASURE_CACHE_ENTRIES) {
       const oldest = cache.keys().next().value;
@@ -3029,9 +3247,10 @@ export class CanvasUI {
       size = this.screen.least;
     }
     const font = canvasFont(size, face);
-    if (c.font !== font) c.font = font;
+    c.font = font;
     c.fillStyle = color;
     c.textBaseline = "top";
+    if (maxWidth !== undefined) text = text.trimEnd();
     if (maxWidth !== undefined && this.measureWidth(font, text) > maxWidth) {
       this.screen?.cut?.(text);
       if (maxWidth <= 0 || this.measureWidth(font, "…") > maxWidth) return;

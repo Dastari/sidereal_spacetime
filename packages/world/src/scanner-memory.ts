@@ -11,9 +11,9 @@ import {
 import type { Identity } from "spacetimedb";
 import { remoteReturns, onPage } from "./scanner-remote";
 import type world from "./index";
-import { ownScannerPlot } from "./ship-mount-activation";
+import { flightReturns, stillReceiving } from "./ship-mount-activation";
 import { scannerMarks } from "./scanner-marks";
-import { shipMotionOf } from "./ship-motion";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import { isRunningDark } from "./ship-running-dark";
 import {
@@ -22,8 +22,20 @@ import {
   visibleShipMotion,
 } from "./shared-world-views";
 import { flightSurvey, dueForSurvey } from "./scanner-survey";
-import { isShipCrew } from "./ship-crew-access";
 
+/** Live, already filtered updates. The history table is written separately
+ * only when a return ends or a checkpoint is due. */
+export const scannerReception = table(
+  { name: "scanner_reception" },
+  {
+    characterId: t.string().primaryKey(),
+    sourceId: t.string(),
+    key: t.string(),
+    sample: t.string(),
+    sampledMs: t.f64(),
+    checkpointMs: t.f64(),
+  },
+);
 export const scannerMemory = table(
   { name: "scanner_memory" },
   {
@@ -51,126 +63,235 @@ type Fix = {
   receiver?: string;
 };
 const LIMIT = 32;
-type Contact = Omit<Fix, "seenMs">;
+type Contact = Omit<Fix, "seenMs"> & { seenMs?: number };
+
+const CHECKPOINT_MS = 10000;
+type Context = ReducerCtx<InferSchema<typeof world>>;
+type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
+type Db = Context["db"];
+type Reception = NonNullable<
+  ReturnType<Db["scannerReception"]["characterId"]["find"]>
+>;
 export function recordFixes(
   log: string | undefined,
-  contacts: Contact[],
+  contacts: readonly Contact[],
   now: number,
 ) {
-  const live = new Map<string, Fix>();
-  for (const {
-    contactId,
-    systemId,
-    x,
-    y,
-    channel,
-    station,
-    receiver,
-  } of contacts) {
-    live.set(contactId, {
+  const prior: Fix[] = log ? JSON.parse(log) : [];
+  const fixes = new Map<string, Fix>();
+  for (const hit of contacts) {
+    if (fixes.size === LIMIT) break;
+    const { contactId, x, y, station, channel, systemId } = hit;
+    fixes.set(contactId, {
       contactId,
-      systemId,
       x,
       y,
-      channel,
       station,
-      seenMs: 0,
-      receiver,
+      channel,
+      systemId,
+      seenMs: hit.seenMs ?? now,
     });
-    if (live.size === LIMIT) break;
   }
-  const previous: Fix[] = log ? JSON.parse(log) : [];
-  const lost = previous
-    .filter((p) => !live.has(p.contactId))
-    .map((p) => (p.seenMs ? p : { ...p, seenMs: now }))
-    .sort((a, b) => b.seenMs - a.seenMs);
-  return JSON.stringify([...live.values(), ...lost].slice(0, LIMIT));
+  for (const f of prior) {
+    if (fixes.size === LIMIT) break;
+    if (!fixes.has(f.contactId)) fixes.set(f.contactId, f);
+  }
+  return JSON.stringify([...fixes.values()]);
 }
-
-type Context = ReducerCtx<InferSchema<typeof world>>;
-/** The map belongs to the tab that opened it. A loss of all reception
- * starts the clock here, even if the pilot next logs in days later. */
+function save(db: Db, characterId: string, ended: Contact[], now: number) {
+  if (!ended.length) return;
+  const table = db.scannerMemory,
+    current = table.characterId.find(characterId);
+  const log = recordFixes(current?.log, ended, now);
+  if (!current) table.insert({ characterId, log });
+  else if (log !== current.log) table.characterId.update({ characterId, log });
+}
+/** A lost fix comes exclusively from the previous filtered sample. Never
+ * read the departing target's current position, even on revocation. */
+function finish(db: Db, current: Reception) {
+  save(db, current.characterId, JSON.parse(current.sample), current.sampledMs);
+  db.scannerReception.characterId.delete(current.characterId);
+}
 export function endScans(ctx: Context, characterId: string, last: boolean) {
   const focus = ctx.db.explorationFocus?.characterId.find(characterId);
   if (focus && (last || focus.connectionId === ctx.connectionId?.toHexString()))
     ctx.db.explorationFocus.characterId.delete(characterId);
   if (!last) return;
-  const row = ctx.db.scannerMemory?.characterId.find(characterId);
-  if (!row) return;
-  const log = recordFixes(
-    row.log,
-    [],
-    Number(ctx.timestamp.microsSinceUnixEpoch / 1000n),
-  );
-  if (log !== row.log)
-    ctx.db.scannerMemory.characterId.update({ characterId, log });
+  const current = ctx.db.scannerReception?.characterId.find(characterId);
+  if (current) finish(ctx.db, current);
 }
-export function rememberScans(
+function update(
+  db: Db,
+  now: number,
+  characterId: string,
+  sourceId: string,
+  key: string,
+  contacts: Contact[],
+) {
+  const table = db.scannerReception,
+    current = table.characterId.find(characterId);
+  if (!contacts.length) {
+    if (current) finish(db, current);
+    return;
+  }
+  const sample = JSON.stringify(contacts);
+  if (!current) {
+    table.insert({
+      characterId,
+      sourceId,
+      key,
+      sample,
+      sampledMs: now,
+      checkpointMs: now,
+    });
+    return;
+  }
+  const checkpoint = now - current.checkpointMs >= CHECKPOINT_MS;
+  if (
+    !checkpoint &&
+    current.sample === sample &&
+    current.sourceId === sourceId &&
+    current.key === key
+  )
+    return;
+  const active = new Set(contacts.map((c) => c.contactId));
+  const ended = (JSON.parse(current.sample) as Contact[]).filter(
+    (c) => !active.has(c.contactId),
+  );
+  // Even on loss, use the timestamp of the saved measurement. A stationary
+  // return need not update its row between checkpoints.
+  save(
+    db,
+    characterId,
+    checkpoint
+      ? [...ended, ...contacts.map((c) => ({ ...c, seenMs: now }))]
+      : ended,
+    current.sampledMs,
+  );
+  table.characterId.update({
+    characterId,
+    sourceId,
+    key,
+    sample,
+    sampledMs: now,
+    checkpointMs: checkpoint ? now : current.checkpointMs,
+  });
+}
+export function updateBearings(
   { db, timestamp }: Context,
   crew: Iterable<{ id: string; owner: Identity; shipId: string }>,
   completedSteps: number,
-  positions?: ReadonlyMap<string, import("./ship-motion").ShipMotionRow>,
+  positions?: ReadonlyMap<string, ShipMotionRow>,
 ) {
-  if (!db.scannerMemory) return;
+  if (!db.scannerReception) return;
+  const now = Number(timestamp.microsSinceUnixEpoch / 1000n);
+  let survey: ReturnType<typeof flightSurvey> | undefined;
   const scenes = new Map<
     string,
     ReturnType<typeof import("./scanner-signals").signalsFor>
   >();
-  let survey: ReturnType<typeof flightSurvey> | undefined;
-  for (const { id: characterId, owner: sender, shipId: receiver } of crew) {
-    if (!dueForSurvey(receiver, completedSteps)) continue;
-    survey ??= flightSurvey(db, positions);
+  for (const { id: characterId, owner: sender, shipId } of crew) {
+    if (!dueForSurvey(shipId, completedSteps)) continue;
     const ctx = { db, sender },
-      current = db.scannerMemory.characterId.find(characterId);
-    const origin = spaceObserver(ctx);
-    if (!origin || origin.admitted.characterId !== characterId) continue;
-    const { shipId, systemId } = origin.admitted;
-    const plot = ownScannerPlot(ctx, undefined, undefined, survey)[0];
-    const contacts: Contact[] =
-      plot?.echoes.map((e) => ({ ...e, systemId, receiver: shipId })) ?? [];
-    // Reuse this step's personal 400 m visibility answer. A suit has no
-    // anchored contact row, so it measures from the body itself.
-    const ids = origin.observerId
-      ? db.spaceContacts.observerId.find(origin.observerId)
-      : undefined;
-    const visible =
-      ids?.systemId === systemId
-        ? (JSON.parse(ids.shipsJson) as string[])
-        : visibleShipMotion(ctx).map((m) => m.shipId);
+      admission = ownWorldAdmission(ctx)[0];
+    if (
+      !admission ||
+      admission.characterId !== characterId ||
+      admission.shipId !== shipId
+    ) {
+      const previous = db.scannerReception.characterId.find(characterId);
+      if (previous) finish(db, previous);
+      continue;
+    }
+    const { systemId } = admission;
+    survey ??= flightSurvey(db, positions);
+    const feed = flightReturns(ctx, shipId, characterId, systemId, survey);
     const mark = scannerMarks(db, characterId, shipId);
-    if (mark)
-      for (const id of visible) {
-        if (id === shipId) continue;
-        const point = shipMotionOf(db, id);
-        if (
-          point?.systemId !== systemId ||
-          Math.hypot(origin.point.x - point.x, origin.point.y - point.y) >
-            SPACE_DISCOVERY_RADIUS_METERS ||
-          !origin.seesShip(point)
-        )
-          continue;
+    const contacts: Contact[] = [];
+    if (feed && mark)
+      for (const { contactId, x, y, station, channel } of feed.hits) {
         contacts.push({
-          contactId: mark(isRunningDark(db, id) ? id + "|dark" : id),
-          x: Math.round(point.x / 100) * 100,
-          y: Math.round(point.y / 100) * 100,
-          station: false,
+          contactId: mark(contactId),
+          x,
+          y,
+          station,
+          channel,
           systemId,
-          channel: "Visual",
+          receiver: shipId,
         });
+        if (contacts.length === LIMIT) break;
       }
-    if (db.explorationFocus.characterId.find(characterId))
+    // Reuse the contact set from this very step. A suit has its own eye position.
+    const eyes = db.spaceContacts.observerId.find(shipId);
+    if (
+      mark &&
+      (eyes?.shipsJson !== JSON.stringify([shipId]) ||
+        db.evaBody.characterId.find(characterId))
+    ) {
+      const origin = spaceObserver(ctx);
+      if (origin) {
+        const ids =
+          origin.observerId === shipId
+            ? eyes
+            : origin.observerId
+              ? db.spaceContacts.observerId.find(origin.observerId)
+              : undefined;
+        const visible =
+          ids?.systemId === systemId
+            ? (JSON.parse(ids.shipsJson) as string[])
+            : visibleShipMotion(ctx).map((m) => m.shipId);
+        for (const id of visible) {
+          if (contacts.length === LIMIT) break;
+          if (id === shipId) continue;
+          const point = positions?.get(id) ?? shipMotionOf(db, id);
+          if (
+            point?.systemId !== systemId ||
+            Math.hypot(origin.point.x - point.x, origin.point.y - point.y) >
+              SPACE_DISCOVERY_RADIUS_METERS ||
+            !origin.seesShip(point)
+          )
+            continue;
+          contacts.push({
+            contactId: mark(isRunningDark(db, id) ? id + "|dark" : id),
+            x: Math.round(point.x / 100) * 100,
+            y: Math.round(point.y / 100) * 100,
+            channel: "Visual",
+            station: false,
+            systemId,
+          });
+        }
+      }
+    }
+    // No remote pictures outside a current chart session. Use the same page,
+    // character, power and grant checks as the live view, with no receiver field
+    // so remote returns never become flight bearings.
+    if (
+      contacts.length < LIMIT &&
+      db.explorationFocus.characterId.find(characterId)
+    )
       for (const remote of remoteReturns(ctx, scenes))
-        for (const echo of remote.echoes) contacts.push({ ...echo, systemId });
-    if (!contacts.length && !current) continue;
-    const log = recordFixes(
-      current?.log,
-      contacts,
-      Number(timestamp.microsSinceUnixEpoch / 1000n),
-    );
-    if (!current) db.scannerMemory.insert({ characterId, log });
-    else if (current.log !== log)
-      db.scannerMemory.characterId.update({ characterId, log });
+        for (const { x, y, contactId, channel, station } of remote.echoes) {
+          if (contacts.length === LIMIT) break;
+          contacts.push({ x, y, contactId, channel, station, systemId });
+        }
+    update(db, now, characterId, shipId, feed?.key ?? "", contacts);
   }
+}
+export function flightBearings(ctx: Read) {
+  const [actor] = ownWorldAdmission(ctx);
+  if (!actor) return [];
+  const { characterId, shipId, systemId } = actor;
+  const row = ctx.db.scannerReception.characterId.find(characterId);
+  if (
+    !row ||
+    row.sourceId !== shipId ||
+    !row.key ||
+    !stillReceiving(ctx, shipId, characterId, row.key)
+  )
+    return [];
+  return (JSON.parse(row.sample) as Contact[]).flatMap(({ receiver, ...f }) =>
+    receiver === shipId && f.systemId === systemId ? [{ ...f, seenMs: 0 }] : [],
+  );
 }
 export function ownScannerHistory(
   ctx: Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">,
@@ -188,21 +309,17 @@ export function ownScannerHistory(
         ? requested
         : undefined;
   const fixes: Fix[] = JSON.parse(row.log);
-  // Eye and remote observations can contribute history but never become
-  // live bearings. Revoke an aboard share even between two survey ticks.
-  let allowed: boolean | undefined;
-  const hasReceiver = () =>
-    (allowed ??=
-      !ctx.db.evaBody.characterId.find(actor.characterId) &&
-      (ctx.db.ship.id.find(actor.shipId)?.owner.isEqual(ctx.sender) ||
-        isShipCrew(
-          ctx,
-          { id: actor.characterId, shipId: actor.shipId },
-          actor.shipId,
-        )));
-  return fixes.flatMap(({ receiver, ...f }) => {
-    if (f.systemId !== actor.systemId) return [];
-    if (!f.seenMs) return receiver === actor.shipId && hasReceiver() ? [f] : [];
-    return onPage(anchor, f) || onPage(focus, f) ? [f] : [];
-  });
+  const current = ctx.db.scannerReception.characterId.find(actor.characterId);
+  const active = new Set(
+    current
+      ? (JSON.parse(current.sample) as Contact[]).map((c) => c.contactId)
+      : [],
+  );
+  return fixes.filter(
+    (f) =>
+      f.seenMs > 0 &&
+      f.systemId === actor.systemId &&
+      !active.has(f.contactId) &&
+      (onPage(anchor, f) || onPage(focus, f)),
+  );
 }

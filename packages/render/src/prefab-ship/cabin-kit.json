@@ -1,6 +1,6 @@
 {
-  "bytes": 545331,
-  "sha256": "cee966818dea472156ceab91ff880d8b64a54c9c3e8b905f33ef6311f4b8d3fc",
+  "bytes": 610367,
+  "sha256": "08318c8a4d8b06548de670b27345dfa2864cb58cfd7a289a7301d53d8f837763",
   "pieces": [
     {
       "id": "prop.cabin.shower",
@@ -345,6 +345,62 @@
       "bytes": 60540,
       "boundsMin": [-0.75, -0.75, 0],
       "boundsMax": [0.75, 0.75, 2.1]
+    },
+    {
+      "id": "prop.cabin.bed.head",
+      "sha256": "f2458e3206f505968aad9c016fdf89af0f63c0a8ca8cc3d42cd33024b72d5c3d",
+      "triangles": 638,
+      "bytes": 32164,
+      "boundsMin": [-0.625, -0.125, 0],
+      "boundsMax": [0.625, 0.125, 1.75]
+    },
+    {
+      "id": "prop.cabin.monitor",
+      "sha256": "9e19dd4d6978399abdf89f1732f40ff93990adbe26be365df186dca8c05e199c",
+      "triangles": 562,
+      "bytes": 24292,
+      "boundsMin": [-0.3, -0.25, 0],
+      "boundsMax": [0.3, 0.25, 1.7]
+    },
+    {
+      "id": "prop.cabin.drill",
+      "sha256": "a69e3cb2812ccdc9811e53bf4a19716b0721e90e3988becff4435ce2c65404db",
+      "triangles": 1253,
+      "bytes": 60952,
+      "boundsMin": [-0.375, -0.4375, 0],
+      "boundsMax": [0.375, 0.4375, 1.75]
+    },
+    {
+      "id": "prop.cabin.pump",
+      "sha256": "1b1e48edeb5d628525b309f79aa4b0bdf3c7cee4819db0e80edef05ab4423516",
+      "triangles": 2086,
+      "bytes": 82056,
+      "boundsMin": [-0.6875, -0.4375, 0],
+      "boundsMax": [0.6875, 0.4375, 1.0]
+    },
+    {
+      "id": "prop.cabin.lifter",
+      "sha256": "2d23c7dbca3544388a6b2508259f7852711bd9aa240299ed3bf2c90d944a1ba5",
+      "triangles": 1044,
+      "bytes": 31668,
+      "boundsMin": [-1.05, -0.55, 0],
+      "boundsMax": [1.05, 0.55, 1.9]
+    },
+    {
+      "id": "prop.cabin.cabinet.power",
+      "sha256": "881d1829cbcee6f592b0357861ac1feac60e8fcbd2ec3eae1974e9a1baabb9ef",
+      "triangles": 431,
+      "bytes": 22976,
+      "boundsMin": [-0.5, -0.25, 0],
+      "boundsMax": [0.5, 0.25, 2.0]
+    },
+    {
+      "id": "prop.cabin.planter",
+      "sha256": "685c610d511a89b228f5a75d641343d494d8f543f1104a168a598d7c80c32730",
+      "triangles": 996,
+      "bytes": 55304,
+      "boundsMin": [-0.5, -0.5, 0],
+      "boundsMax": [0.5, 0.5, 1.5]
     },
     {
       "id": "prop.cabin.sofa.3",

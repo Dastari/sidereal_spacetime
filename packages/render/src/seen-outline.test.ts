@@ -8,6 +8,7 @@ import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import { createSight } from "./in-sight";
+import { createObjectOutline, restOutlines } from "./object-outline";
 import { setMeshRole } from "./mesh-roles";
 import { createSeePlayer } from "./see-player";
 import { createSeenOutline } from "./seen-outline";
@@ -163,4 +164,30 @@ describe("the outline of what shows", () => {
     expect(lists().sort()).toEqual(["counter", "thing"]);
     outline.dispose();
   });
+});
+
+it("rests while a screen of the world is read, and is there again after it", () => {
+  const outline = createObjectOutline(scene),
+    masks = () =>
+      scene.customRenderTargets.filter(
+        ({ name }) => name === "object-outline-mask",
+      ).length;
+  outline.select(box("desk", 0));
+  scene.render();
+  expect(masks()).toBe(1);
+  restOutlines(scene, true);
+  scene.render();
+  expect([outline.active, outline.attached, masks()]).toEqual([
+    false,
+    false,
+    0,
+  ]);
+  // What is chosen meanwhile waits too.
+  outline.select(box("chair", 1));
+  scene.render();
+  expect(masks()).toBe(0);
+  restOutlines(scene, false);
+  scene.render();
+  expect([outline.active, masks()]).toEqual([true, 1]);
+  outline.dispose();
 });

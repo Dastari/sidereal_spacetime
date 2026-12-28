@@ -8,6 +8,8 @@ import {
 } from "./planet_reference_materials";
 import { acquireReferenceTransmission } from "./planet_reference_transmission";
 import { applyNativeGeology } from "./native-geology";
+import type { PlanetPart } from "./coarser-planet";
+import { moonTint, surfaceGain } from "./surface-roles";
 
 export interface ReviewedMaterialHeader {
   readonly layout: string;
@@ -209,30 +211,43 @@ export async function createReviewedMaterialSet(
     }
     check();
     transmission = acquireReferenceTransmission(scene, materials);
-    return { materials, weather, transmission, dispose };
+    const far = new Map<string, PBRMaterial>();
+    return {
+      materials,
+      weather,
+      transmission,
+      /** Several of them in one for the version far away: opaque, their colours are in the corners. */
+      joined({
+        roles,
+        roughness,
+        metallic,
+      }: NonNullable<PlanetPart["joined"]>) {
+        check();
+        const key = roles.join(),
+          known = far.get(key);
+        if (known) return known;
+        const first = options.header.materials[roles[0]!]!,
+          material = referenceMaterial(scene, {
+            ...first,
+            ...{ linearColor: [1, 1, 1], roughness, metallic },
+          });
+        applyNativeGeology(material, options.header.layout, first.name);
+        material.directIntensity = materials[roles[0]!]!.directIntensity;
+        materials.push(material);
+        far.set(key, material);
+        return material;
+      },
+      dispose,
+    };
   } catch (error) {
     dispose();
     throw error;
   }
 }
 
-/** The pictures of the moons are shades of clay. These tints give each its own
- * place beside its planet; the dark insides of the craters keep theirs (#240). */
-const MOON_COLOURS: Record<string, readonly [number, number, number]> = {
-  "desert-moon-1": [1.45, 0.52, 0.44],
-  "desert-moon-2": [1.6, 1.12, 0.62],
-  "rocky-moon-2": [1.9, 1.02, 0.48],
-  "gas-giant-moon-1": [1.3, 0.92, 1.45],
-  "gas-giant-moon-2": [0.82, 1.08, 1.75],
-  "gas-giant-moon-3": [1.24, 0.94, 1.5],
-  "ocean-moon-1": [0.75, 1.15, 1.45],
-  "ocean-moon-2": [0.6, 1.2, 1.5],
-};
 function moonColour(material: PBRMaterial, role: string) {
-  const [, moon, part] = /^planets--([a-z-]+-moon-\d)-(.+)$/.exec(role) ?? [];
-  const tint = moon && MOON_COLOURS[moon];
-  if (!tint || part!.includes("cavity")) return;
-  if (/mineral|cap$/.test(part!)) return;
+  const tint = moonTint(role);
+  if (!tint) return;
   const { albedoColor } = material;
   albedoColor.set(
     albedoColor.r * tint[0],
@@ -268,32 +283,6 @@ function daylightGain(layout: string) {
       return 1.7;
     case "gas-bands-and-rings":
       return 1.84;
-    default:
-      return 1;
-  }
-}
-
-// Recover detail in the darkest facets and accent seams under the shared
-// distant key light. This gain applies only to direct illumination.
-function surfaceGain(role: string) {
-  switch (role) {
-    case "deep-cobalt":
-      return 1.51;
-    case "crystal-violet":
-    case "crystal-magenta":
-    case "crystal-bright-edge":
-      return 4.2;
-    case "crystal-dark-facet":
-      return 2.3;
-    case "warm-mineral":
-      return 3.5;
-    case "chemical-crust":
-    case "chemical-liquid":
-    case "chemical-shallow":
-      return 1.75;
-    case "cobalt-ice":
-    case "cyan-ice-face":
-      return 1.3;
     default:
       return 1;
   }

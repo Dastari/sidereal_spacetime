@@ -51,6 +51,7 @@ import { stationToWing } from "@sidereal/sim/station-structure";
 import { prepareDrawsAhead } from "../webgpu-pipeline-prewarm";
 import { framePassed } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
+import { opensForShip } from "../see-player";
 import type { StationMounts } from "../ship-activation";
 import type { StationField } from "../ship-shield-wave";
 import { stationThingId } from "@sidereal/content/station-things";
@@ -75,7 +76,7 @@ import { createHatch, type HatchNow } from "./hatch";
 import {
   CODE_FONT_PX,
   CODE_ROW_PX,
-  stationBerthSigns,
+  roofHeight,
   stationRoofCodes,
 } from "./roof-codes";
 import {
@@ -473,31 +474,23 @@ export function stationLights(plan: StationPlan) {
 const PYLON_GLOW_M = 4.75,
   PYLON_LEVEL = 0.9;
 
-/** Height of the roof over a point, above the dock deck. */
-export function roofHeight(plan: StationPlan, at: StationPoint) {
-  const dock = plan.rooms.find(({ id }) => id === plan.berths[0]?.room)!.deck;
-  let top = 0;
-  for (const wing of plan.wings) {
-    const [x, y] = stationToWing(wing, at);
-    for (const { wing: id, rect, deck, storeys } of plan.rooms)
-      if (
-        id === wing.id &&
-        x >= rect[0] &&
-        x <= rect[2] &&
-        y >= rect[1] &&
-        y <= rect[3]
-      )
-        top = Math.max(top, (deck - dock + (storeys ?? 1)) * plan.deckPitchM);
-  }
-  return top;
-}
+export { roofHeight };
 
 const PALE = "#dfe6f0";
 
-/** Berth numbers over the collars, gate signs and HOLD marks: one texture, one draw. */
+/** Just above the top of an armour plate, which ends 0.36 m over the deck pitch. */
+const CODE_UP_M = 0.45;
+
+/** Berth numbers on the roofs, gate signs and HOLD marks: one texture, one draw. */
 function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
   if (typeof document === "undefined") return;
-  type Mark = { text: string; at: StationPoint; up: number; height: number };
+  type Mark = {
+    text: string;
+    at: StationPoint;
+    up: number;
+    height: number;
+    turn?: number;
+  };
   const colors: string[] = [];
   const marks: Mark[] = [];
   const add = (mark: Mark, color: string) => {
@@ -524,15 +517,10 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
       district(ring.lane)?.color ?? PALE,
     );
   const onLanes = marks.length;
-  for (const { berth, text, at, height } of stationRoofCodes(plan))
+  for (const { berth, text, at, height, turn } of stationRoofCodes(plan))
     add(
-      { text, at, up: roofHeight(plan, at) + 0.6, height },
+      { text, at, up: roofHeight(plan, at) + CODE_UP_M, height, turn },
       berth.kind === "eva" ? "#ffffff" : (district(berth.lane)?.color ?? PALE),
-    );
-  for (const { berth, text, at, roofAt, height } of stationBerthSigns(plan))
-    add(
-      { text, at, up: roofHeight(plan, roofAt) + 0.6, height },
-      district(berth.lane)?.color ?? PALE,
     );
   const row = CODE_ROW_PX,
     width = 512,
@@ -554,20 +542,24 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
   const paint = () => {
     ctx.clearRect(0, 0, width * cols, row * rows);
     ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+    ctx.textBaseline = "alphabetic";
     ctx.font = `700 ${CODE_FONT_PX}px Rajdhani, "Barlow Condensed", sans-serif`;
     marks.forEach(({ text }, i) => {
       ctx.fillStyle = colors[i]!;
+      // The letters themselves in the middle, not their line of text.
+      const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } =
+        ctx.measureText(text);
       ctx.fillText(
         text,
         width * ((i % cols) + 0.5),
-        row * (Math.floor(i / cols) + 0.54),
+        row * (Math.floor(i / cols) + 0.5) + (up - down) / 2,
       );
     });
     texture.update();
   };
-  marks.forEach(({ at, up, height }, i) => {
-    const h = height / 2,
+  marks.forEach(({ at, up, height, turn = 0 }, i) => {
+    const [c, s] = [Math.cos(turn), Math.sin(turn)],
+      h = height / 2,
       w = (h * width) / row,
       n = quads.positions.length / 3;
     for (const [u, v] of [
@@ -576,7 +568,11 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
       [1, 1],
       [-1, 1],
     ] as const) {
-      quads.positions.push(at[0] + u * w, up, -(at[1] + v * h));
+      quads.positions.push(
+        at[0] + c * u * w - s * v * h,
+        up,
+        -(at[1] + s * u * w + c * v * h),
+      );
       quads.normals.push(0, 1, 0);
       quads.uvs.push(
         ((i % cols) + (u + 1) / 2) / cols,
@@ -597,6 +593,7 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
   mesh.material = material;
   mesh.isPickable = false;
   mesh.parent = root;
+  opensForShip(mesh);
   paint();
   // The game's own typeface may still be loading.
   void document.fonts?.load("700 118px Rajdhani").then(
@@ -694,6 +691,7 @@ function createStation(
     });
     const gates = createLaneGates(kit, lamps, plan);
     return {
+      kit,
       collars,
       pads,
       hatches,
@@ -912,6 +910,7 @@ function createStation(
         )
           changed = true;
       }
+      if (berths?.kit.settle(!state.inside)) changed = true;
       return changed;
     },
     levels: () =>
@@ -985,8 +984,11 @@ export function createStationDockingView(
       liftM = 0,
       /** There is time to prepare the docks of a station that is still far away. */
       quiet = false,
+      /** Prepare the fittings behind the incomplete exterior without drawing them. */
+      assembling = false,
     ): boolean {
       const near =
+        !assembling &&
         state &&
         Math.hypot(state.pose.x - origin.x, state.pose.y - origin.y) <
           VISIBLE_M;

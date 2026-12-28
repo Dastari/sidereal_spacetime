@@ -141,3 +141,48 @@ it("keeps existing UniformBuffer._updateMatrixForUniformOverride working when an
     worldEngine.dispose();
   }
 });
+
+it("a world goes on drawing when the world before it ends without any guard", () => {
+  const before = new NullEngine(),
+    now = new NullEngine();
+  const old = new Scene(before, { useFloatingOrigin: true }),
+    world = new Scene(now, { useFloatingOrigin: true });
+  const camera = new FreeCamera("world", new Vector3(12, 100, -30), world);
+  camera.getViewMatrix(true);
+  // What a buffer takes from its prototype when it is made, on a graphics card.
+  const buffer = () => {
+    const values = new Float32Array(16),
+      ubo = new UniformBuffer(now);
+    ubo.updateMatrix = (
+      UniformBuffer.prototype as unknown as {
+        _updateMatrixForUniform: typeof ubo.updateMatrix;
+      }
+    )._updateMatrixForUniform;
+    Object.assign(ubo, {
+      _bufferData: values,
+      _uniformLocations: { world: 0 },
+      _uniformSizes: { world: 16 },
+      _uniformArraySizes: {},
+    });
+    return (x: number) => {
+      ubo.updateMatrix("world", Matrix.Translation(x, 0, 0));
+      return [values[12], values[13], values[14]];
+    };
+  };
+  const made = buffer();
+  old.dispose();
+  before.dispose();
+  const later = buffer();
+  FloatingOriginCurrentScene.getScene = () => world;
+  try {
+    expect(made(10)).toEqual([-2, -100, 30]);
+    // A buffer made after the end of the old world still takes the origin off.
+    expect(later(11)).toEqual([-1, -100, 30]);
+  } finally {
+    world.dispose();
+    now.dispose();
+  }
+  // Without any floating scene a matrix passes unchanged.
+  FloatingOriginCurrentScene.getScene = () => undefined;
+  expect(made(12)).toEqual([12, 0, 0]);
+});

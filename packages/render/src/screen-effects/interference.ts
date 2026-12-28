@@ -13,9 +13,9 @@ interface StormView {
 
 /** One swell per strike, regardless of how often the bolt flickers or how long the fog glows. */
 function pulse(age: number) {
-  if (age <= 0 || age >= 0.85) return 0;
-  const fall = Math.max(0, (age - 0.09) / 0.76);
-  return Math.min(1, age / 0.06) * (1 - fall * fall * (3 - 2 * fall));
+  if (age <= 0 || age >= 0.55) return 0;
+  const fall = Math.max(0, (age - 0.08) / 0.47);
+  return Math.min(1, age / 0.05) * (1 - fall * fall * (3 - 2 * fall));
 }
 
 export function stormInterference(

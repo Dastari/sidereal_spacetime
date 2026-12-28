@@ -2,6 +2,7 @@
  * What is wrong with the ship around the player, worst first, and the clock of a repair by hand
  * (#422). Reads accepted rows only; the server checks reach, material and time again.
  */
+import { nameText } from "@sidereal/canvas-ui/kit";
 import type {
   DroneRepair,
   ShipTrouble,
@@ -160,7 +161,7 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
           kPa! > COMPARTMENT_PRESSURE.vacuumThresholdKpa && {
             losingAir: true,
           }),
-        ...(near.d <= HAND_REPAIR_REACH_M && { patch: near.id }),
+        ...(near.d <= HAND_REPAIR_REACH_M ? { patch: near.id } : { far: true }),
       },
     });
   }
@@ -202,7 +203,7 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
       item: {
         id: part.objectId,
         icon,
-        title: `${spec?.name ?? "Part"}: broken`,
+        title: `${nameText(spec?.name ?? "Part")}: broken`,
         detail: [
           vital && kind === "reactor"
             ? power
@@ -214,7 +215,9 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
           .filter(Boolean)
           .join(" · "),
         danger: vital,
-        ...(distance <= HAND_REPAIR_REACH_M && { patch: part.objectId }),
+        ...(distance <= HAND_REPAIR_REACH_M
+          ? { patch: part.objectId }
+          : { far: true }),
       },
     });
   }
@@ -232,7 +235,12 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
         },
       });
   return found
-    .sort((a, b) => a.rank - b.rank || a.distance - b.distance)
+    .sort(
+      (a, b) =>
+        Number(!!b.item.danger) - Number(!!a.item.danger) ||
+        a.rank - b.rank ||
+        a.distance - b.distance,
+    )
     .map(({ item }) => item);
 }
 
@@ -274,6 +282,13 @@ export function droneRepair(
         order: "pay",
         ...(offer.credits && { price: creditsText(offer.credits) }),
       };
+    // Too little money: they still work with what the player brings.
+    if (offer?.possible)
+      return {
+        title: "Station drones",
+        detail: `Costs ${creditsText(offer.possibleCredits)}, or bring material`,
+        order: "send",
+      };
     // A station lends its drones; away from it the ship needs a bay of its own.
     const bay = Array.from(ship.mounts).some(({ component }) =>
       component.startsWith("drone-bay."),
@@ -296,7 +311,10 @@ export function droneRepair(
     };
   return {
     title: `Drones wait · ${progress}`,
-    detail: queue.statusReason,
+    // The first way is enough here, and the title says already that they wait.
+    detail: sentence(
+      queue.statusReason.split(" or ")[0]!.replace(/^Waiting for /, ""),
+    ),
     waiting: true,
     // They go on by themselves when the shooting ends, or back at their berth.
     order: ["paused_combat", "paused_undocked"].includes(queue.status)

@@ -39,13 +39,14 @@ import {
   stationOutlineDistance,
   worldToStation,
 } from "@sidereal/sim/station-docking";
-import { gateNear, gateState, type GateState } from "./jump-gate";
+import { gateNear, gateState, inHyperspace, type GateState } from "./jump-gate";
 import { isCarvedRock, rockContents } from "./mining";
 import { courseTo, middleOf } from "./places";
 import { pilesInSpace } from "./salvage";
 import { bodyDisplayName } from "./shared-body-presentation";
 import { contactPanel, contactVitals, targetIntel } from "./space-selection";
 import { planOf } from "./station-near";
+import { radioAction, radioContacts } from "./flight-calls";
 import { factionName } from "./station-objects";
 
 type Db = DbConnection["db"];
@@ -338,6 +339,7 @@ export function commsContacts(
         : undefined,
     });
   }
+  radioContacts(db, offer);
   return found.sort((a, b) => a.m - b.m).map(({ m: _, ...contact }) => contact);
 }
 /** The next one farther away, or the one before it, and round again at the end. From scrap, a rock or a
@@ -375,7 +377,7 @@ function bodyFacts(
   db: Db,
   body: TargetBody,
   systemId: string,
-): Pick<ObjectDetailsState, "name" | "category" | "stats" | "image"> {
+): Pick<ObjectDetailsState, "name" | "category" | "stats" | "image" | "brief"> {
   const asset = celestialAsset(body.appearance),
     own = familyOf.get(body.id),
     parent = own?.parentId ? familyOf.get(own.parentId) : undefined,
@@ -416,6 +418,20 @@ function bodyFacts(
     category:
       dead && asset ? asset.label : star ? "Star" : moon ? "Moon" : "Planet",
     image: asset && portraitUrl(asset.id),
+    brief: {
+      icon: star ? "sun" : moon ? "moon" : "planet",
+      line: words(
+        dead && asset
+          ? asset.label
+          : // "Temperate" alone says little; "Gas giant" and "Rocky moon" do.
+            upper(type ?? body.kind) +
+              (type && !star && !moon && !/giant|planet|world/.test(type)
+                ? " planet"
+                : ""),
+        size,
+        harm && "Radiation",
+      ),
+    },
     stats: stats([
       [
         "Class",
@@ -473,6 +489,8 @@ function sizeText(db: Db, from: Observer, id: string) {
 }
 
 /** What stays the same while one looks at it: the numbers come from `targetReadings`. */
+const words = (...parts: readonly (string | false | undefined)[]) =>
+  parts.filter(Boolean).join(" · ");
 export function targetDetails(
   c: DbConnection,
   key: string,
@@ -509,6 +527,10 @@ export function targetDetails(
         return card({
           name: own.name,
           category: "Player's station",
+          brief: {
+            icon: "station",
+            line: own.mine ? "Your station" : `Station of ${own.ownerName}`,
+          },
           stats: stats([
             ["Owner", own.mine ? "You" : own.ownerName],
             ["Size", "Small, 33 × 24 m"],
@@ -516,15 +538,21 @@ export function targetDetails(
           ]),
           vitals: contactVitals(key, intel),
         });
+      const category = platform ? "Defense station" : "Ship",
+        tier = intel?.tier ?? 0,
+        make = type && `${type.sizeClass} · ${type.name}`,
+        side = tier >= 1 && iff?.faction;
       return card({
-        ...contactPanel(
-          key,
-          intel,
-          iff,
-          type && `${type.sizeClass} · ${type.name}`,
-        ),
+        ...contactPanel(key, intel, iff, make),
         name: look?.displayName || "Contact",
-        category: platform ? "Defense station" : "Ship",
+        category,
+        brief: {
+          icon: platform ? "station" : "ship",
+          line: words(
+            tier >= 2 && make ? make : category,
+            side || "not identified",
+          ),
+        },
         about: db.visibleShipTows.shipId.find(id)
           ? "Waits for a tow home."
           : sizeText(db, from, id),
@@ -538,6 +566,13 @@ export function targetDetails(
         ...contactPanel(key, intel, undefined, undefined, row.payload),
         name: "Missile",
         category: (intel?.tier ?? 0) >= 2 ? upper(row.variant) : "Ordnance",
+        brief: {
+          icon: "missile",
+          line:
+            (intel?.tier ?? 0) >= 2
+              ? words(upper(row.variant), row.payload.toUpperCase())
+              : "Not identified",
+        },
       });
     }
     case "body": {
@@ -550,6 +585,14 @@ export function targetDetails(
       return card({
         name: row.name,
         category: "Jump gate",
+        brief: {
+          icon: "jump-gate",
+          line: words(
+            gate?.leadsTo ? `Jump gate to ${gate.leadsTo}` : "Jump gate",
+            gate?.fare !== undefined &&
+              (gate.fare ? `${gate.fare} credits` : "Free"),
+          ),
+        },
         stats: stats([
           ["Leads to", gate?.leadsTo],
           [
@@ -586,6 +629,10 @@ export function targetDetails(
       return card({
         name: row.name,
         category: stationKind(plan),
+        brief: {
+          icon: "station",
+          line: words(stationKind(plan), factionName(row.factionId)),
+        },
         stats: stats([
           ["Owner", factionName(row.factionId)],
           ["Berths", berths ? String(berths) : undefined],
@@ -598,6 +645,7 @@ export function targetDetails(
       return card({
         name: field.name,
         category: "Asteroid field",
+        brief: { icon: "asteroid", line: "Asteroid field" },
         noPicture: true,
         about: "Rocks to mine with a laser. Fly slowly in between them.",
         stats: [],
@@ -616,6 +664,13 @@ export function targetDetails(
       return card({
         name: isCarvedRock(row, shapes) ? "Massive asteroid" : "Asteroid",
         category: "Asteroid",
+        brief: {
+          icon: "asteroid",
+          line: words(
+            `${Math.round(row.radius * 2)} m`,
+            found || "Nothing to cut",
+          ),
+        },
         stats: stats([
           ["Diameter", `${Math.round(row.radius * 2)} m`],
           [
@@ -629,17 +684,19 @@ export function targetDetails(
       });
     }
     case "salvage": {
-      const row = pilesInSpace(db).find((pile) => pile.id === id)!;
+      const row = pilesInSpace(db).find((pile) => pile.id === id)!,
+        [category, icon] =
+          (
+            {
+              corpse: ["Lost crew", "suit"],
+              loot_crate: ["Crate", "crate"],
+              ore_chunk: ["Ore", "ore"],
+            } as const
+          )[row.kind as "corpse"] ?? (["Wreck", "hull"] as const);
       return card({
         name: row.sourceName,
-        category:
-          row.kind === "corpse"
-            ? "Lost crew"
-            : row.kind === "loot_crate"
-              ? "Crate"
-              : row.kind === "ore_chunk"
-                ? "Ore"
-                : "Wreck",
+        category,
+        brief: { icon, line: category },
         stats: [],
       });
     }
@@ -663,6 +720,7 @@ export function targetReadings(
   /** The station that one is inside of: nothing is far away there. */
   inside?: string,
 ): TargetReading[] {
+  if (inHyperspace(c.db, from.shipId)) return [];
   if (approach) return approachReadings(approach);
   if (inside && key === "space:station:" + inside) return [];
   const at = targetAt(c.db, key, from, places);
@@ -857,6 +915,10 @@ export function targetView(
     if (own.mine)
       rows.push({ id: STATION_GUESTS, label: "Who may enter", allowed: true });
   } else if (target.kind === "ship") {
+    const heard = helm && db.ownFlightCalls?.shipId.find(target.id),
+      at = heard && db.visibleShipMotion.shipId.find(target.id);
+    if (at && heard)
+      note = radioAction(heard, rows, Math.hypot(at.x - from.x, at.y - from.y));
     const row = db.ownScannerContacts.shipId.find(target.id),
       iff = row?.sourceId === from.shipId ? row : undefined;
     if (iff)
@@ -940,15 +1002,9 @@ export function targetNear(
   if (docking?.phase && station !== selected) {
     const way = docking.approach?.text,
       name = berthName({ id: docking.berthId, kind: docking.kind });
-    return {
-      id: station!,
-      text:
-        docking.phase === "docked"
-          ? "Select the station to undock"
-          : way
-            ? `${name}: ${way}`
-            : name,
-    };
+    return docking.phase === "docked"
+      ? { id: station!, name: docking.station, text: "Docked" }
+      : { id: station!, name, text: way ?? "Your berth", lasting: !!way };
   }
   // The nearer one of the two.
   const near = gateNear(db),
@@ -957,8 +1013,8 @@ export function targetNear(
   if (gate && near.rangeM < HINT_M && !(free && docking.rangeM < near.rangeM))
     return gate === selected
       ? undefined
-      : { id: gate, text: "Select the gate to jump" };
+      : { id: gate, name: near.gate.name, text: "Close enough to jump" };
   return free && station !== selected
-    ? { id: station!, text: "Select the station to dock" }
+    ? { id: station!, name: docking.station, text: "Close enough to dock" }
     : undefined;
 }

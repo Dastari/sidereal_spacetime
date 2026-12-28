@@ -1,7 +1,11 @@
 /** The place just inside a berth's hatch: where people from the ship there come in (#694). */
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { berthFrame } from "./station-docking";
-import { stationDockDeck, type CompiledStation } from "./station-structure";
+import {
+  stationDockDeck,
+  wingToStation,
+  type CompiledStation,
+} from "./station-structure";
 
 /** A docked ship is at most this far from its hatch, metres. */
 const TUBE_M = 20;
@@ -26,14 +30,15 @@ export function berthDoorstep(
   if (berth.hangar) {
     // Beside the ship in its own hangar, on the side of the lock.
     const door = station.plan.doors.find(({ a }) => a === berth.hangar),
-      room = station.plan.rooms.find(({ id }) => id === berth.hangar);
-    if (!door || !room) return;
+      room = station.plan.rooms.find(({ id }) => id === berth.hangar),
+      wing = station.plan.wings.find(({ id }) => id === room?.wing);
+    if (!door || !room || !wing) return;
     // The wall runs along `axis`; the hangar is on the side of its middle.
     const across = door.axis === "x" ? 1 : 0,
       middle = (room.rect[across]! + room.rect[across + 2]!) / 2,
       at: [number, number] = [door.at[0], door.at[1]];
     at[across] += Math.sign(middle - at[across]!) * HATCH_STEP_M;
-    return at;
+    return wingToStation(wing, at);
   }
   const { at, out } = berthFrame(station.plan, berth),
     deck = stationDockDeck(station.plan);

@@ -775,12 +775,14 @@ export function createFeelPlayer(
       );
   }
 
+  const onPerson = (surface?: HitMaterial) =>
+    surface === "body" || surface === "armor";
   /** Straight back along the shot, squared to the ship. Good for walls; a normal wins if given. */
   function surfaceNormal({ ray, from, at }: HitInput, out: Vector3) {
     if (ray.normal) return out.copyFrom(ray.normal).normalize();
     const dx = at.x - from.x,
       dz = at.z - from.z;
-    if (ray.surface === "body" || ray.surface === "armor") {
+    if (onPerson(ray.surface)) {
       const l = Math.hypot(dx, dz) || 1;
       return out.set(-dx / l, 0, -dz / l);
     }
@@ -844,6 +846,16 @@ export function createFeelPlayer(
   }
   const n = new Vector3(),
     out = new Vector3();
+  /** Splinters, sparks and marks are larger the more of the room the picture shows: from the usual height
+   * a pistol's hit is otherwise two or three points. 1 close by, 2.2 at the most. */
+  function seenFrom(at: { x: number; y: number; z: number }) {
+    const camera = scene.activeCamera;
+    if (!camera) return 1;
+    const eye = camera.globalPosition,
+      away = Math.hypot(eye.x - at.x, eye.y - at.y, eye.z - at.z),
+      shownM = 2 * away * Math.tan(camera.fov / 2);
+    return Math.min(2.2, Math.max(1, shownM / 12));
+  }
   function strike(hit: HitInput) {
     const { ray, at, share, look, impact: f, color } = hit;
     if (!ray.struck) return;
@@ -864,7 +876,8 @@ export function createFeelPlayer(
     surfaceNormal(hit, n);
     const flat = n.y > 0.7;
     const deck = ray.deckY ?? 0;
-    const size = f.sizeM * (0.55 + 0.45 * share) * on.flash;
+    const size = f.sizeM * (0.55 + 0.45 * share) * on.flash,
+      far = seenFrom(at);
     // Just off the surface.
     const x = at.x + n.x * 0.03,
       y = at.y + n.y * 0.03,
@@ -914,9 +927,10 @@ export function createFeelPlayer(
       add(Shape.Flame, color, {
         ...burst,
         hot: 1,
-        size: size * (look === "plasma" ? 1 : 1.15),
+        size: size * (look === "plasma" ? 1 : 1.15) * Math.sqrt(far),
         roll: random() * 6.28,
-        life: look === "plasma" ? 0.11 : 0.05,
+        // Nothing stays on a person that shows where they were hit, so it is seen a moment longer.
+        life: look === "plasma" ? 0.11 : onPerson(ray.surface) ? 0.1 : 0.05,
       });
     // Off the face, and on past it: a grazing round throws its sparks along the wall.
     out.copyFrom(at).subtractInPlace(hit.from).normalize();
@@ -944,7 +958,7 @@ export function createFeelPlayer(
         drag: 1.8,
         floor: deck + 0.02,
         streak: drop ? 0.04 : 0.03,
-        size: drop ? 0.023 : 0.014,
+        size: (drop ? 0.023 : 0.014) * far,
         life: (drop ? 0.28 : 0.15) + random() * 0.28,
         fade: Fade.Linear,
       });
@@ -957,7 +971,7 @@ export function createFeelPlayer(
     ] as const)
       pieces(
         some(knocked * share * part),
-        ...([x, y, z, n, tone.chips, deck, pace, big] as const),
+        ...([x, y, z, n, tone.chips, deck, pace, big * far] as const),
       );
     const dusty = look === "ballistic";
     // Energy burns: its own colour runs through what comes off.
@@ -980,7 +994,7 @@ export function createFeelPlayer(
           vy: 0.2 + n.y * 0.3 + random() * 0.45,
           vz: n.z * (0.5 + random() * 0.8) + spread(0.25),
           drag: 3,
-          size: f.sizeM * (0.55 + 0.45 * share) * (0.3 + random() * 0.15),
+          size: f.sizeM * (0.55 + 0.45 * share) * (0.3 + random() * 0.15) * far,
           grow: 2.8,
           life: on.dust.lifeS * (dusty ? 1 : 1.3) * (0.8 + random() * 0.5),
           power: dusty ? 0.42 : 0.26,
@@ -1013,7 +1027,8 @@ export function createFeelPlayer(
           (mark === Shape.Crack ? 4.2 : 1.35) *
           on.markScale *
           (0.85 + random() * 0.35) *
-          (0.6 + 0.4 * share),
+          (0.6 + 0.4 * share) *
+          (mark === Shape.Crack ? 1 : far),
         life: f.markS,
       });
     }

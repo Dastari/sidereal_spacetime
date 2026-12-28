@@ -402,6 +402,28 @@ export function continueFirstJob(ctx: Context, characterId: string) {
   openQuest(ctx, characterId, "first-job", one.ref, one.rule);
 }
 
+const INTRODUCTIONS = {
+  keystone: ["port-message", "first-job"],
+  nelcynda: ["first-job", "port-message"],
+} as const;
+/** Whoever lands somewhere else than their introduction says goes on with the one of that port, as
+ * long as neither is finished. It is one introduction: only the one that ends there is paid. */
+export function introduceAt(ctx: Context, characterId: string, planId: string) {
+  const [from, to] = INTRODUCTIONS[planId as keyof typeof INTRODUCTIONS] ?? [];
+  if (!from || !to) return;
+  const table = ctx.db.characterQuest,
+    old = table?.id.find(keyOf(from, characterId)),
+    other = table?.id.find(keyOf(to, characterId)),
+    actor = ctx.db.character.id.find(characterId);
+  if (!old?.open || old.finished || other?.open || other?.finished || !actor)
+    return;
+  const one = runningQuest(ctx, to);
+  if (!one || isJobQuest(one.rule) || !knowsTheWay(ctx, actor.owner, one.rule))
+    return;
+  table.id.update({ ...old, open: false, givenUp: true, waits: "" });
+  openQuest(ctx, characterId, to, one.ref, one.rule);
+}
+
 /** May this account know every station that the quest leads to? */
 function knowsTheWay(ctx: Db, owner: Context["sender"], quest: StepQuest) {
   const known = new Set(
@@ -953,11 +975,31 @@ function stepRow(ctx: Db, row: QuestRow, aboard?: string) {
     state = openQuestState(quest, row, has),
     over = !row.open && !row.failed,
     paused = row.open && piloting(quest.steps[row.step]) && aboard;
+  // A purchase can go to the ship. Only carried goods can be handed over,
+  // once, at the start of this step. Never inspect a distant crate.
+  const current = quest.steps[row.step];
+  const need =
+    row.open && !row.have && current && "takes" in current && current.takes;
+  const fetchItem =
+    need &&
+    quest.steps
+      .slice(0, row.step)
+      .some(
+        (earlier) => earlier.kind === "buy" && earlier.item === need.item,
+      ) &&
+    has(need.item) < need.count
+      ? need.item
+      : undefined;
   const steps = quest.steps.slice(0, row.step + 1).map((step, i) => {
     const of = stepCount(step),
       done = i < row.step;
     return {
-      text: !done && paused ? paused : step.text,
+      text: done
+        ? step.text
+        : paused ||
+          (fetchItem
+            ? `Put the ${inventoryDefinition(fetchItem).name.toLowerCase()} in your bag. Check your ship’s crate.`
+            : step.text),
       done,
       of,
       have: done
@@ -979,7 +1021,9 @@ function stepRow(ctx: Db, row: QuestRow, aboard?: string) {
           ? [...steps, { text: REPORT, done: false, have: 0, of: 0 }]
           : steps,
       leadsTo:
-        over || paused ? "" : leadsTo(quest, row.step, state === "ready", has),
+        over || paused || fetchItem
+          ? ""
+          : leadsTo(quest, row.step, state === "ready", has),
       music: over ? "" : questMusicOf(quest, row.step),
     },
   ];

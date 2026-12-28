@@ -4,10 +4,8 @@
  * skinned meshes and the face, so that waking somebody up adds no draws.
  */
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { Color4 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -17,8 +15,15 @@ import type { createVoxelCrewVisual } from "../crew/voxel-crew";
 import type { VoxelCrewMotion } from "../crew/voxel-crew-clips";
 import type { VoxelCrewUse } from "../crew/crew-use";
 import { dress, type Finishes, painted } from "../station-shops/bake";
-import { AT_COUNTER_M, createHands, jobHands } from "./hands";
+import {
+  AT_COUNTER_M,
+  createHands,
+  jobHands,
+  type Job,
+  type Side,
+} from "./hands";
 import type { Act } from "./mind";
+import { makeProp, PROPS } from "./props";
 
 /** The crew body looks to -Z, a customer stands at +Z. */
 const HOME = Math.PI;
@@ -80,58 +85,30 @@ export function livingBody(
     dress(mesh);
   }
 
-  const props = new Map<"wipe" | "tablet", Mesh>();
+  const props = new Map<string, Mesh>();
   /** What a hand holds at a job, made when it is first needed. */
-  function prop(job: "wipe" | "tablet") {
-    let mesh = props.get(job);
+  function prop(job: Job, side: Side) {
+    const key = job + side;
+    let mesh = props.get(key);
     if (!mesh) {
-      const color = (r: number, g: number, b: number) =>
-        Array.from({ length: 6 }, () => new Color4(r, g, b, 1));
-      const box = (size: Point, at: Point, paint: Color4[]) => {
-        const part = MeshBuilder.CreateBox(
-          `station-person:${job}`,
-          {
-            width: size[0],
-            height: size[1],
-            depth: size[2],
-            faceColors: paint,
-          },
-          scene,
-        );
-        part.position.set(...at);
-        part.bakeCurrentTransformIntoVertices();
-        return part;
-      };
-      const parts =
-        job === "wipe"
-          ? [
-              box(
-                [0.016, 0.17, 0.2],
-                [-0.04, 0.0, -0.03],
-                color(0.06, 0.42, 0.48),
-              ),
-            ]
-          : [
-              box(
-                [0.016, 0.2, 0.27],
-                [0.045, 0.02, -0.06],
-                color(0.05, 0.06, 0.08),
-              ),
-              box(
-                [0.004, 0.17, 0.235],
-                [0.055, 0.02, -0.06],
-                color(0.1, 0.42, 0.5),
-              ),
-            ];
-      mesh = parts.length > 1 ? Mesh.MergeMeshes(parts, true)! : parts[0]!;
-      mesh.name = `station-person:${job}`;
+      mesh = makeProp(`station-person:${job}`, PROPS[job]![side]!, scene);
       mesh.material = finishes.lit;
-      mesh.parent = crew.joints.get(job === "wipe" ? "prop.R" : "prop.L")!;
+      mesh.parent = crew.joints.get("prop." + side)!;
       mesh.setEnabled(false);
       dress(mesh);
-      props.set(job, mesh);
+      props.set(key, mesh);
     }
     return mesh;
+  }
+  /** The things of this job in the hands, and no others. */
+  function holdProps(job: Job) {
+    for (const side of ["R", "L"] as const) {
+      const held =
+        !!PROPS[job]?.[side] && hands.part(side) > 0.55 ? job + side : "";
+      if (held) prop(job, side);
+      for (const [key, mesh] of props)
+        if (key.endsWith(side)) mesh.setEnabled(key === held);
+    }
   }
 
   const hands = createHands(crew.root, {
@@ -201,11 +178,7 @@ export function livingBody(
         ),
         act.gesture?.hands,
       );
-      for (const job of ["wipe", "tablet"] as const) {
-        const held =
-          act.job === job && hands.part(job === "wipe" ? "R" : "L") > 0.55;
-        if (held || props.has(job)) prop(job).setEnabled(held);
-      }
+      holdProps(act.job);
       if (act.gesture && act.gesture.count !== gestures) {
         gestures = act.gesture.count;
         crew.play(act.gesture.clip as VoxelCrewAction);
@@ -230,5 +203,4 @@ export function livingBody(
     },
   };
 }
-type Point = readonly [number, number, number];
 export type LivingBody = ReturnType<typeof livingBody>;

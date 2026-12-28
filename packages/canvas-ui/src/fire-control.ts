@@ -26,7 +26,8 @@ export type FireCone = {
   inner: (P | undefined)[];
 };
 export type FireOverlay = {
-  part?: { name: string; percent: number };
+  /** What the guns would hit: a part of the ship or station `of`. */
+  part?: { name: string; percent: number; of?: string };
   origin: P;
   pointer?: P;
   arc: number;
@@ -286,6 +287,8 @@ export function drawEnvelope(
   overlay: FireOverlay,
   missile: FireControl["missile"],
   framed: readonly Rect[] = [],
+  /** The card of the target names the part already. */
+  named = false,
 ) {
   const c = ui.ctx,
     w = ui.width,
@@ -327,7 +330,7 @@ export function drawEnvelope(
   }
   if (f.pointer && f.distance > 1) {
     drawReticle(ui, x(f.pointer), y(f.pointer), 14, "aim", tone);
-    if (f.part) {
+    if (f.part && !named) {
       const label = nameText(f.part.name) + " · " + f.part.percent + "%",
         width = textWidth(ui, label, 14) + 12,
         place = placeReadout(

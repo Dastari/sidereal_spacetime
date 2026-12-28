@@ -19,6 +19,7 @@ import {
 } from "@sidereal/content/cabin-furniture";
 import { cabinIcon, shipPartIcon } from "@sidereal/content/item-models";
 import {
+  prefabBounds,
   prefabStats,
   volumeGeometry,
   type PrefabComponentSpec,
@@ -201,12 +202,14 @@ const roomsFor = ({
 };
 const noRoomFor = ({ ship }: ShipDesign, { bow, lock }: ShipRoomStamp) =>
   bow
-    ? ship.rooms.some((r) => G.roomTypes[r.type].control)
-      ? "The ship has it already"
-      : "The bow has to be free and as it was"
+    ? {
+        off: ship.rooms.some((r) => G.roomTypes[r.type].control)
+          ? "The ship has it already"
+          : "The bow has to be free and as it was",
+      }
     : lock
-      ? "Needs a free straight side of the hull"
-      : "Add free hull tiles first";
+      ? { off: "Needs a free straight side of the hull" }
+      : { off: "Add free hull tiles first", first: HULL_ADD_TOOL };
 
 const WALL_SIZES: Readonly<Record<WallTool, string>> = {
   "__wall-door__": "1 or 2 m",
@@ -356,7 +359,7 @@ export function shelfGroups(
             price: materialCostLabel(
               roomStampEstimate(stamp, design.catalog).rawTotal,
             ),
-            ...(fits ? {} : { off: noRoomFor(design, stamp) }),
+            ...(fits ? {} : noRoomFor(design, stamp)),
           };
         }
         const cost = shop?.room ? shop.room(stamp.id) : shop ? undefined : 0;
@@ -366,7 +369,7 @@ export function shelfGroups(
           size,
           price: shop ? (cost === undefined ? "" : price(cost)) : "",
           ...(!fits
-            ? { off: noRoomFor(design, stamp) }
+            ? noRoomFor(design, stamp)
             : shop?.room && cost === undefined
               ? { off: "No material for it here" }
               : {}),
@@ -622,7 +625,15 @@ export function numberGroups(
       title: "How it runs",
       fields: [
         level("power", "Power", now.powerDrawW, now.powerGenerationW),
-        level("heat", "Heat", now.heatGenerationW, now.heatDissipationW),
+        level("heat", "Heat", now.heatGenerationW, now.heatUsableW),
+        ...(now.heatUsableW < now.heatDissipationW
+          ? [
+              {
+                ...plain("pump", "Cooling", "Add a coolant pump"),
+                tone: "warning" as const,
+              },
+            ]
+          : []),
       ],
     },
     {
@@ -1113,6 +1124,7 @@ export function worldView(
           },
         }
       : {}),
+    ...(design.middle === undefined ? {} : { middle: middleOf(design) }),
     modelled: holdingRoom || holdingWall ? false : modelled,
     ...(fitting
       ? { places: fitting.places.map(box) }
@@ -1179,6 +1191,10 @@ export function worldView(
                   ? {}
                   : { front: frontOf(p) }),
               })),
+              ...(preview.twins ?? []).map(({ piece, polygon }) => ({
+                ...box(piece),
+                ...(polygon ? { polygon } : {}),
+              })),
               ...(doorBox ? [doorBox] : []),
             ],
             label:
@@ -1214,6 +1230,14 @@ export function worldView(
   };
 }
 
+/** The line between the two sides, a little longer than the ship. */
+function middleOf({ ship, middle }: ShipDesign) {
+  const [x0, , x1] = prefabBounds(ship.volumes.map(volumeGeometry));
+  return [
+    [x0 - 2, middle!],
+    [x1 + 2, middle!],
+  ] as const;
+}
 const LOOKS = {
   fore: "ahead",
   aft: "back",

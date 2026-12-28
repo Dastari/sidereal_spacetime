@@ -3,6 +3,7 @@ import {
   type GlassSize,
   fitScreen,
   glassPixels,
+  useView,
   LEAST_LETTER_PX,
 } from "@sidereal/content/screen-fit";
 import {
@@ -23,6 +24,7 @@ import {
   sampleScreen,
   sampleSource,
 } from "./samples";
+import { drawSheet, type ScreenSheet } from "./sheet";
 import { createSheetView } from "./sheet-view";
 
 /** A canvas that draws nothing, with the letter widths of the real fonts. */
@@ -149,6 +151,45 @@ test("letters keep 14 real pixels on every glass and monitor, or are left out", 
         LEAST_LETTER_PX,
       );
   }
+});
+
+test("a glass in use stays whole over the key for leaving, in every window", () => {
+  for (const size of SAMPLE_SIZES)
+    for (const [aspect, foot] of [
+      [16 / 9, 0],
+      [16 / 9, 60 / 1080],
+      [16 / 9, 60 / 640],
+      [2.1, 60 / 360],
+      [9 / 19, 60 / 800],
+    ] as const) {
+      const { highM, downM } = useView(size, aspect, foot),
+        high = size.heightM / highM,
+        middle = 0.5 - downM / highM;
+      // From the upper edge of the view to the free part, and from side to side.
+      expect(middle - high / 2, size.id).toBeGreaterThan(0.019);
+      expect(middle + high / 2).toBeLessThan(1 - foot + 1e-9);
+      expect(size.widthM / (highM * aspect)).toBeLessThan(0.941);
+    }
+});
+
+test("the letters of a flat glass are about as large as those of the others", () => {
+  const letter = (id: string) => {
+    const size = SAMPLE_SIZES.find((s) => s.id === id)!,
+      real = glassPixels(size, "use", { width: 1920, height: 1080 }),
+      fit = fitScreen(size, "use");
+    return (fit.least * real.height) / fit.height;
+  };
+  expect(letter("machine")).toBeGreaterThan(letter("centre") * 0.95);
+  // Lanes, what goes in and the keys all are on its first page.
+  const { said } = open(
+    "machine-lanes",
+    SAMPLE_SIZES.find(({ id }) => id === "machine")!,
+    "plain",
+  );
+  expect(said).toEqual(
+    expect.arrayContaining(["Lane 1", "Lane 2", "Full window"]),
+  );
+  expect(said).not.toContain("1/2");
 });
 
 test("wall actions keep their words on every glass, including beside page keys (#2142)", () => {
@@ -452,4 +493,46 @@ test("the bedside page never puts readings on the room or busy picture", () => {
     expect(other.makeView).not.toHaveBeenCalled();
     expect(other.said.join(" ")).not.toMatch(/78|16%/);
   }
+});
+
+test("a room pressed on the map leads back to the map, by its key and by Escape", () => {
+  const { host, leave, press, keys, paint } = open(
+      "map",
+      { widthM: 0.65, heightM: 0.36 },
+      "plain",
+    ),
+    room = () => keys().find((id) => id.startsWith("map-room-"));
+  press(room()!);
+  expect(keys()).toContain("key-stop");
+  press("key-back");
+  expect(room()).toBeDefined();
+  press(room()!);
+  host.key(Object.create({ key: "Escape", code: "Escape", repeat: false }));
+  paint();
+  expect(room()).toBeDefined();
+  expect(leave).not.toHaveBeenCalled();
+});
+
+test("a map is as high as the glass where its keys have room beside it", () => {
+  const ui = open("map", { widthM: 0.81, heightM: 0.29 }, "plain").host.ui!,
+    r = { x: 14, y: 50, w: 776, h: 226 },
+    heightOf = (more: Partial<ScreenSheet>) => {
+      let h = 0;
+      drawSheet(
+        ui,
+        r,
+        {
+          ...{ id: "map", title: "Map", headline: "Hangar 2" },
+          ...{ picture: (_, part) => (h = part.h), pictureShape: 1.4 },
+          keys: [{ id: "find", label: "Find a place", run: () => {} }],
+          ...more,
+        },
+        { page: 0, turn: () => {} },
+      );
+      return h;
+    };
+  expect(heightOf({})).toBe(r.h);
+  // The way back stands below the map, and a picture of goods keeps its place.
+  expect(heightOf({ back: () => {} })).toBeLessThan(r.h - 40);
+  expect(heightOf({ pictureShape: undefined })).toBeLessThan(r.h - 40);
 });

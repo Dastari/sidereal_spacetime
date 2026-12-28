@@ -1,0 +1,221 @@
+/**
+ * A small thing in one hand on its way: up from the floor, out of a crate or over a counter and into
+ * a pocket, or the same way back. The thing is seen until it is where it belongs.
+ */
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import { layDown, loadGroundItem } from "../ground-items";
+import { loadHandover, type LoadBearer } from "../load-handover";
+import type { Side } from "../station-people/hands";
+
+export interface PassingThing {
+  /** Its definition. */
+  what: string;
+  /** Into the hands, or out of them. */
+  way: "take" | "give";
+  /** Another one for each time. */
+  key: string;
+}
+/** A row says `+` or `-` before the definition. */
+export const readPassing = (
+  thing: string | undefined,
+  passedMicros: bigint | undefined,
+): PassingThing | undefined =>
+  thing
+    ? {
+        what: thing.slice(1),
+        way: thing[0] === "+" ? "take" : "give",
+        key: String(passedMicros),
+      }
+    : undefined;
+
+/** Seconds from the start: the hand is at the place, has the thing or lets go of it, is back at the
+ * pocket, and free again. Down to the floor and up again takes longer. */
+export const PASS = { there: 0.36, holds: 0.42, back: 0.9, over: 1 } as const,
+  PASS_LOW = { there: 0.52, holds: 0.62, back: 1.18, over: 1.3 } as const;
+/** Below this height over the floor one goes down for it, metres. */
+export const LOW_M = 0.42;
+/** The pocket at the hip, in the frame of the body, for the right hand. */
+const POCKET = [0.25, 0.68, -0.13] as const;
+/** From the grip to the middle of what lies in the palm, metres. */
+const IN_PALM = 0.05;
+/** So small it is when it is quite in the pocket. */
+const IN_POCKET = 0.3;
+const smooth = (n: number) => {
+  const c = Math.min(1, Math.max(0, n));
+  return c * c * (3 - 2 * c);
+};
+
+export function createPassingThing(
+  root: TransformNode,
+  grips: Readonly<Record<Side, TransformNode>>,
+  shown?: (meshes: AbstractMesh[]) => void,
+) {
+  const scene = root.getScene(),
+    handover = loadHandover(scene);
+  let now:
+    | {
+        thing: PassingThing;
+        side: Side;
+        t: number;
+        low: boolean;
+        abort: AbortController;
+        node: TransformNode;
+        /** Half its thickness, once it is there. */
+        half?: number;
+        /** The floor draws it until the hand has it. */
+        from?: { drawn: () => void };
+        bearer?: LoadBearer;
+        dispose?: () => void;
+      }
+    | undefined;
+  let last: string | undefined;
+  const stop = () => {
+    if (!now) return;
+    now.abort.abort();
+    now.from?.drawn();
+    now.bearer?.release();
+    now.dispose?.();
+    now.node.dispose();
+    now = undefined;
+  };
+  function start(
+    thing: PassingThing,
+    side: Side,
+    place: Vector3,
+    low: boolean,
+  ) {
+    stop();
+    const d = itemDefinitionOf({ definitionId: thing.what });
+    if (!d) return;
+    const node = new TransformNode("crew-thing", scene);
+    node.parent = root.parent;
+    node.rotationQuaternion = new Quaternion();
+    node.setEnabled(false);
+    const mine = (now = {
+      ...{ thing, side, low, node, t: 0, abort: new AbortController() },
+      from:
+        thing.way === "take"
+          ? handover.take("item", thing.what, place)
+          : undefined,
+      bearer:
+        thing.way === "give"
+          ? handover.bear("item", thing.what, () => place)
+          : undefined,
+    } as NonNullable<typeof now>);
+    void loadGroundItem(scene, d)
+      .then(({ asset, root: model }) => {
+        const dispose = () => {
+          model.dispose();
+          asset.dispose();
+        };
+        if (now !== mine) return dispose();
+        layDown(model, d);
+        model.computeWorldMatrix(true);
+        for (const mesh of model.getChildMeshes())
+          mesh.computeWorldMatrix(true);
+        const { min, max } = model.getHierarchyBoundingVectors(true);
+        model.parent = node;
+        // By its middle.
+        model.position.subtractInPlace(min.add(max).scale(0.5));
+        mine.half = (max.y - min.y) / 2;
+        mine.dispose = dispose;
+        for (const mesh of model.getChildMeshes()) {
+          mesh.isPickable = false;
+          mesh.metadata = { ...mesh.metadata, partId: "crew-thing" };
+        }
+        shown?.(model.getChildMeshes());
+      })
+      .catch(() => undefined);
+  }
+  const at = new Vector3(),
+    scale = new Vector3(),
+    turn = new Quaternion();
+  return {
+    /** What was passed before this body came into sight is over. */
+    forget(key: string | undefined) {
+      last = key;
+    },
+    get passing() {
+      return (
+        now && {
+          side: now.side,
+          low: now.low,
+          times: now.low ? PASS_LOW : PASS,
+          t: now.t,
+          way: now.thing.way,
+        }
+      );
+    },
+    stop,
+    /** Before the hands move. `place`: where it comes from or goes to, `heightM` over the floor. */
+    step(
+      dt: number,
+      thing: PassingThing | undefined,
+      side: Side,
+      place: Vector3 | undefined,
+      heightM: number,
+    ) {
+      if (now) {
+        now.t += dt;
+        const { over } = now.low ? PASS_LOW : PASS;
+        if (now.t >= over || !place) stop();
+      }
+      if (thing && thing.key !== last) {
+        last = thing.key;
+        if (place) start(thing, side, place, heightM < LOW_M);
+      }
+    },
+    /** After the hands have moved: it lies in the palm. */
+    follow() {
+      if (!now) return;
+      const { t, thing, half, node, side, low } = now,
+        { holds, back } = low ? PASS_LOW : PASS,
+        takes = thing.way === "take",
+        // Back at the pocket it goes in; out of it, it comes at the start.
+        out = takes ? smooth((back - t) / 0.16) : smooth((t - 0.1) / 0.16),
+        held = takes ? t >= holds && t < back : t > 0.1 && t < holds;
+      const visible = held && half !== undefined;
+      if (takes && t >= holds) now.from?.drawn();
+      if (!takes && t >= holds) now.bearer?.release();
+      node.setEnabled(visible);
+      if (!visible) return;
+      grips[side].computeWorldMatrix(true).decompose(scale, undefined, at);
+      root.computeWorldMatrix(true).decompose(scale, turn);
+      node.position.copyFrom(at);
+      // On the palm when it is carried, under it when it lies low.
+      node.position.y +=
+        (low && Math.abs(t - holds) < 0.2 ? -1 : 1) * (IN_PALM + half * 0.5);
+      node.rotationQuaternion!.copyFrom(turn);
+      node.scaling.setAll(IN_POCKET + (1 - IN_POCKET) * out);
+    },
+  };
+}
+/** Where the hand is: at the place or at the pocket, in the frame of the body. */
+export function passingHand(
+  {
+    side,
+    times,
+    t,
+    way,
+  }: NonNullable<ReturnType<typeof createPassingThing>["passing"]>,
+  place: Vector3,
+): { at: Vector3; there: boolean } | undefined {
+  if (t >= times.back) return undefined;
+  // Out of the pocket first, and there at the same moment as for a take.
+  const there =
+    way === "take" ? t < times.holds : t > 0.18 && t < times.holds + 0.06;
+  if (way === "give" && t >= times.holds + 0.06) return undefined;
+  return {
+    there,
+    at: there
+      ? place
+      : new Vector3(
+          side === "R" ? POCKET[0] : -POCKET[0],
+          POCKET[1],
+          POCKET[2],
+        ),
+  };
+}

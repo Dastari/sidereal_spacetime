@@ -1,6 +1,11 @@
 import { createChatLog } from "./chat-log";
 import { palette } from "../../toolkit";
-import { createContextNotice } from "../../context-notice";
+import {
+  drawMessageLine,
+  drawMessageRing,
+  drawMessageRow,
+  type Message,
+} from "../../message-line";
 import { drawButton } from "../display/button";
 import { drawSpecimens, type KitPage } from "../gallery-page";
 import { createActivityFeed, type FeedEvent } from "./activity-feed";
@@ -17,6 +22,21 @@ import {
   type NotificationItem,
 } from "./notification-list";
 
+const SAID: readonly Message[] = [
+  {
+    ...{ id: "0", icon: "check", tone: "good", title: "Step done" },
+    text: "Next: bring two medkits to the quartermaster",
+  },
+  {
+    ...{ id: "1", icon: "cargo", tone: "warning", title: "Cargo hold full" },
+    text: "Make room by unloading heavy goods.",
+  },
+  {
+    ...{ id: "2", icon: "siren", tone: "danger", title: "Station attacked" },
+    ...{ text: "Keystone", action: { id: "map", label: "Map", run() {} } },
+  },
+  { id: "3", icon: "error", tone: "danger", text: "The berth is taken." },
+];
 const MIN = 60_000;
 /** Midday, so that no sample crosses a day when captured near midnight. */
 const now = new Date(2348, 5, 12, 14, 32).getTime();
@@ -124,8 +144,6 @@ export const feedPage: KitPage = {
     const wide = createLeaderboard(ui, "salvage-wide", {
       label: "Top salvage crews",
     });
-    const passing = createContextNotice(ui);
-    let hatch = true;
     const next = sequence(4);
     let score = 184_200;
     const entries: LeaderboardEntry[] = Array.from({ length: 240 }, (_, i) => {
@@ -222,30 +240,36 @@ export const feedPage: KitPage = {
             },
           },
           {
-            label: "Notice that goes away after five seconds",
-            height: 130,
+            label: "The one line for what the game says",
+            height: 190,
+            wide: true,
+            draw(r) {
+              for (const [i, m] of SAID.entries())
+                drawMessageLine(ui, { ...r, y: r.y + i * 42 }, m, {
+                  ...{ id: "said-" + i, hide() {} },
+                });
+            },
+          },
+          {
+            label: "The column at the bottom right, the newest last",
+            height: 230,
+            wide: true,
             draw: (r) => {
-              passing.draw(
-                hatch
-                  ? {
-                      title: "Outer hatch open",
-                      lines: ["Walk out, or use the panel to go back in."],
-                      seconds: 5,
-                    }
-                  : undefined,
-                r,
-              );
-              if (!hatch) ui.wake(1);
-              hatch = true;
-              drawButton(
-                ui,
-                "notice-again",
-                "Show again",
-                { x: r.x, y: r.y + 86, w: 130, h: 36 },
-                () => {
-                  hatch = false;
-                },
-              );
+              const right = r.x + r.w - 12;
+              let bottom = r.y + 224;
+              drawMessageRing(ui, { right, bottom }, SAID[2]!, {
+                ...{ id: "column-sign", word: "ASH FIELD", press: "open" },
+                action() {},
+              });
+              bottom -= 40;
+              for (const m of SAID.slice(0, 3))
+                bottom =
+                  drawMessageRow(
+                    ui,
+                    { right, bottom, w: Math.min(360, r.w - 24) },
+                    m,
+                    { id: "column-" + m.id, hide() {} },
+                  ).y - 10;
             },
           },
         ],

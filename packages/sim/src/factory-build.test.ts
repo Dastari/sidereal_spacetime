@@ -439,11 +439,29 @@ test("room, power and cooling are the limit, and the tool says which", () => {
   expect(
     says({ budget: { ...kw, powerKw: 100 }, elsewhere: smelters(1) }),
   ).toBe(
-    "Not enough power: it needs 60 kW, and the ship has 40 kW left. Put in a reactor at a Ship Hall.",
+    "Not enough power: it needs 60 kW, and there are 40 kW left. Put in a reactor first.",
   );
   // The reactor gets hotter too: 6 kW for the 60 that it makes.
   expect(says({ budget: { ...kw, heatKw: 40, heatPerKw: 0.1 } })).toBe(
-    "Not enough cooling: with it the ship gets 8 kW more heat than it can carry away. Put in a radiator at a Ship Hall.",
+    "Not enough cooling: with it there is 8 kW more heat than can be carried away. Put in a radiator first.",
+  );
+  const doc = prefabById("ind.s.station-core")!;
+  const core = machineBudget(doc, components.revision);
+  const noPump = machineBudget(
+    {
+      ...doc,
+      mounts: doc.mounts.filter((m) => m.component !== "coolant-pump.sm"),
+    },
+    components.revision,
+  );
+  expect(says({ budget: noPump })).toMatch(
+    /more cooling.*Build on this station.*a coolant pump\./,
+  );
+  expect(says({ budget: { ...core, heatKw: -1000 } })).toContain(
+    "a coolant pump and a radiator",
+  );
+  expect(says({ budget: { ...core, powerKw: 0 } })).toContain(
+    "Build on this station",
   );
   expect(says({ elsewhere: smelters(16) })).toBe(
     "A ship may have 16 machines at most.",

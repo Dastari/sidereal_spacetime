@@ -52,7 +52,9 @@ def frame(p, kind, w, d, head, cut, one=False, **_):
     back = 0.0 if one else d
     core = GRAPHITE * (1.0 if kind in ("staff", "glass") else 0.85)
     # Chamfered arch in two halves: one mould for every width.
-    half = [(-OUT, 0), (IN, 0), (IN, head - cut), (IN + cut, head), (w / 2, head), (w / 2, H - 0.12), (-OUT, H - 0.12)]
+    # Without rims the far version would end in the planes of the plates before it, and flicker.
+    side = -OUT + 0.006 * p.lod
+    half = [(side, 0), (IN, 0), (IN, head - cut), (IN + cut, head), (w / 2, head), (w / 2, H - 0.12), (side, H - 0.12)]
     for pts in (half, [(w - x, z) for x, z in half]):
         p.prism("metal", pts, -d + 0.06, 0.0 if one else d - 0.06, "y", 0.03, 2, core, skip_ends="1" if one else "")
     heavy = kind in ("cargo", "blast", "arch", "airlock")
@@ -79,7 +81,7 @@ def frame(p, kind, w, d, head, cut, one=False, **_):
                 q = [(IN + 0.03, head - cut + 0.04), (IN + cut - 0.04, head - 0.03), (IN + cut - 0.09, head + 0.02), (IN - 0.02, head - cut + 0.09)]
                 p.prism("emit_b", [(w - x, z) for x, z in q][::-1] if m else q, -d + 0.035, -d + 0.07, "y", 0.006)
         if kind == "staff":
-            armour(p, "metal", -OUT, head + 0.14, w + OUT, H - 0.02, 0.10, -d + 0.08, -d, 0.025, shade=STEEL * 0.72)
+            armour(p, "metal", side, head + 0.14, w - side, H - 0.02, 0.10, -d + 0.08, -d, 0.025, shade=STEEL * 0.72)
             bar_lamp(p, w / 2 - 0.35, w / 2 + 0.35, head + 0.07, -d + 0.06, 0.05)
             continue
         # Header: black chamfered board with a warm bar under it; code prints the name on it.
@@ -99,7 +101,7 @@ def frame(p, kind, w, d, head, cut, one=False, **_):
         p.socket("sign.plate", w / 2, -d - 0.005, (head + H) / 2 + 0.06, [min(w, 1.6), 0.6])
     # Finished top for the cutaway, and a threshold.
     p.box("secondary", (-OUT, w + OUT), (-d + 0.02, back - 0.02 * (not one)), (H - 0.14, H + 0.04), 0.03, 2, skip="d")
-    p.box("metal", (0.1, w - 0.1), (-d * 0.45, back * 0.45), (H + 0.036, H + 0.052), 0.006, skip="d", shade=0.55)
+    p.box("metal", (0.1, w - 0.1), (-d * 0.45, back * 0.45 - 0.006 * (one and p.lod)), (H + 0.036, H + 0.052), 0.006, skip="d", shade=0.55)
     p.box("metal", (IN, w - IN), (-d, back), (0, 0.008), 0.004, skip="d", shade=STEEL * 0.9)
     if kind != "arch":
         for y in (-0.12,) if one else (-0.12, 0.12):

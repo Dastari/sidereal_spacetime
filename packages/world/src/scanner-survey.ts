@@ -5,6 +5,7 @@ import type { Signature } from "@sidereal/sim/sensor-signature";
 import type { ReducerCtx, InferSchema } from "spacetimedb/server";
 import type world from "./index";
 import { shipsBelow, shipMotionOf, type ShipMotionRow } from "./ship-motion";
+import { areaRulesReader } from "./zones";
 import { STEP_MICROS } from "./world-clock";
 import type { signalsFor } from "./scanner-signals";
 
@@ -33,6 +34,20 @@ export function flightSurvey(
     return cells;
   }
   return {
+    areaAt: areaRulesReader(db),
+    receivers: new Map<
+      string,
+      {
+        key: string;
+        hits: readonly {
+          contactId: string;
+          x: number;
+          y: number;
+          channel: string;
+          station: boolean;
+        }[];
+      }
+    >(),
     scene(id: string, systemId: string): ReturnType<typeof signalsFor> {
       const source = excluded.has(id)
         ? undefined
@@ -72,5 +87,10 @@ const SURVEY_STEPS = Number(1_000_000n / STEP_MICROS);
  * so all aboard see the same sample. A slow step cannot skip a group. */
 export function dueForSurvey(shipId: string, completedSteps: number) {
   const group = parseInt(shipId.slice(-4), 16) || 0;
-  return group % SURVEY_STEPS === completedSteps % SURVEY_STEPS;
+  // Several receivers share a cell index, area rules and measured signals.
+  const cohorts = 4;
+  return (
+    (group % cohorts) * (SURVEY_STEPS / cohorts) ===
+    completedSteps % SURVEY_STEPS
+  );
 }

@@ -13,6 +13,7 @@ export function flightHudPixels(s: GameUIState) {
     ...s,
     x: undefined,
     y: undefined,
+    eva: s.eva,
     // Only the marks at the edge read these, every frame.
     floating: undefined,
     airlocks: undefined,
@@ -36,10 +37,15 @@ export function flightHudPixels(s: GameUIState) {
     helmLine: ship && helmLine(ship, s.shipTrouble),
     shipHud: ship && {
       ...ship,
+      integrity: ship.integrity,
       grid: grid && [
         Math.round(grid.demandW / 1000),
         Math.round(grid.generationW / 1000),
         grid.brownout,
+        // Without a reactor the plate shows the battery and how long it lasts.
+        grid.battery?.source === "battery"
+          ? [Math.round(grid.battery.level * 100), grid.battery.left]
+          : grid.battery?.source,
       ],
       propellant: fuel && [
         fuel.remainingL.toFixed(1),
@@ -53,41 +59,98 @@ export function flightHudPixels(s: GameUIState) {
           Math.round(burner.heat * 100),
         ],
       shields: ship.shields?.map(
+        // Shown in percent. They charge with every row.
         ({ sector, chargeHp, capacityHp, powered }) => [
           sector,
-          chargeHp,
-          capacityHp,
           powered,
+          Math.round((100 * chargeHp) / capacityHp),
         ],
       ),
     },
   };
 }
 
-/** Speed, heading, fuel and power change with nearly every row in flight, and
- * stand in one plate. True when nothing else on the HUD changed, and nothing
- * on it runs on a clock, so that plate alone can be painted again. */
-export function onlyReadingsDiffer(prev: GameUIState, next: GameUIState) {
+/** What a window in front of the game can show: everything but the numbers of the flight behind it.
+ * Those change with nearly every row, and a window covers them. */
+export function windowPixels(s: GameUIState) {
+  const { inventory, shipHud } = s;
+  return {
+    ...flightHudPixels(s),
+    ...{ speed: undefined, heading: undefined, mass: undefined },
+    factions: s.factions,
+    // Its item menu tells how much still goes into the tank.
+    inventory: inventory?.shipFuel
+      ? {
+          ...inventory,
+          shipFuel: {
+            ...inventory.shipFuel,
+            remainingL: Math.round(inventory.shipFuel.remainingL),
+          },
+        }
+      : inventory,
+    helmLine: undefined,
+    shipHud: shipHud && {
+      ...shipHud,
+      ...{ integrity: undefined, shields: undefined, grid: undefined },
+      ...{ propellant: undefined, afterburner: undefined },
+    },
+  };
+}
+
+/** Speed, heading, fuel, power, hull, shields and what a suit has left change with nearly every
+ * row in flight, and stand in one plate. What the ship does now stands in the strip of the helm:
+ * its speed in transit, the way that is left, the heat of its burner. Tells which of the two is to
+ * be painted again, alone. Undefined when anything else changed or something runs on a clock. */
+export function changedReadings(prev: GameUIState, next: GameUIState) {
   if (
     next.suitWarning ||
     next.effects?.length ||
     next.shipHud?.dark?.row ||
-    !prev.shipHud !== !next.shipHud
+    !prev.shipHud !== !next.shipHud ||
+    !prev.eva !== !next.eva
   )
-    return false;
+    return;
   const was = flightHudPixels(prev),
-    now = flightHudPixels(next);
-  return visualStateEqual(
-    {
-      ...was,
-      speed: now.speed,
-      heading: now.heading,
-      shipHud: was.shipHud && {
-        ...was.shipHud,
-        grid: now.shipHud!.grid,
-        propellant: now.shipHud!.propellant,
-      },
-    },
-    now,
-  );
+    now = flightHudPixels(next),
+    same = (cut: (s: Pixels) => object) => visualStateEqual(cut(was), cut(now));
+  if (!same((s) => withoutStrip(withoutPlate(s)))) return;
+  return {
+    helm: !same(withoutPlate),
+    // In transit it shows the speed of the field.
+    plate:
+      !same(withoutStrip) ||
+      was.shipHud?.transitSpeed !== now.shipHud?.transitSpeed,
+  };
+}
+type Pixels = ReturnType<typeof flightHudPixels>;
+const withoutPlate = (s: Pixels): Pixels => ({
+  ...{ ...s, speed: undefined, heading: undefined },
+  shipHud: s.shipHud && {
+    ...{ ...s.shipHud, grid: undefined, propellant: undefined },
+    ...{ shields: undefined, integrity: undefined },
+  },
+  eva: s.eva && { ...s.eva, reserves: undefined! },
+});
+const withoutStrip = (s: Pixels): Pixels => ({
+  ...{ ...s, helmLine: undefined },
+  shipHud: s.shipHud && {
+    ...{ ...s.shipHud, transitSpeed: undefined, cruiseSpeed: undefined },
+    ...{ route: undefined, afterburner: undefined },
+  },
+});
+
+/** Which fields made the HUD paint again, those of the ship each by name. For the F3 record: names only. */
+export function changedFields(prev: GameUIState, next: GameUIState) {
+  const names: string[] = [];
+  const compare = (was: object, now: object, before: string) => {
+    for (const key of new Set([...Object.keys(was), ...Object.keys(now)])) {
+      const a = (was as Record<string, unknown>)[key],
+        b = (now as Record<string, unknown>)[key];
+      if (visualStateEqual(a, b)) continue;
+      if (key === "shipHud" && a && b) compare(a, b, "shipHud.");
+      else names.push(before + key);
+    }
+  };
+  compare(flightHudPixels(prev), flightHudPixels(next), "");
+  return names;
 }

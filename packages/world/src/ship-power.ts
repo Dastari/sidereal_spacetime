@@ -94,6 +94,7 @@ import {
 } from "./world-clock";
 import { lampsAreOn, noteLampPower } from "./ship-lamps";
 import { noteCameraPower } from "./ship-screens";
+import { noteShipDark } from "./ship-wounds";
 import {
   dropPowerLevel,
   isDark,
@@ -1033,7 +1034,6 @@ export function stepShipPower(
     );
     const instrumentLoads: PropulsionSample | undefined = instruments
       ? {
-          drives: new Map(),
           flying:
             !!actor?.connected &&
             actor.shipId === shipId &&
@@ -1058,7 +1058,7 @@ export function stepShipPower(
         motion,
         componentById: meta.componentById,
         deferFuelSave: true,
-        instrumentLoads,
+        measured: !!ctx.db.shipInstruments,
       },
     );
     const disrupted = hasDisruption
@@ -1399,6 +1399,12 @@ export function stepShipPower(
       else ctx.db.shipPowerState.insert(next);
       wakeShipPower(ctx.db, shipId);
     }
+    if (!corePowered || !previous?.corePowered)
+      noteShipDark(
+        ctx,
+        shipId,
+        !corePowered && next.generationW <= 0 && next.energyJ <= 0,
+      );
     current.add(shipId);
     if (lines) linesSupplyChanged(ctx, shipId, previous, supply);
     if (
@@ -1720,23 +1726,26 @@ function ownedShips(ctx: ReadContext) {
   return ids;
 }
 const EMPTY_STRINGS: ReadonlySet<string> = new Set();
-function readableShipsWithActors(ctx: ReadContext) {
+function readableShips(
+  ctx: ReadContext,
+  access: "cabin" | "instruments",
+  actors = activeCharacterListFor(ctx.db, ctx.sender),
+) {
   const ids = ownedShips(ctx);
-  const actors = activeCharacterListFor(ctx.db, ctx.sender);
   let count = 0;
   for (const actor of actors) {
     if (++count > 4) break;
-    const visit = ctx.db.constructionPassengerVisit.characterId.find(actor.id);
+    if (ids.has(actor.shipId)) continue;
     if (
-      visit?.shipId === actor.shipId &&
-      acceptedPassengerAccess(ctx, actor.id).readInterior
+      access === "instruments"
+        ? isShipCrew(ctx, actor, actor.shipId)
+        : ctx.db.constructionPassengerVisit.characterId.find(actor.id)
+            ?.shipId === actor.shipId &&
+          acceptedPassengerAccess(ctx, actor.id).readInterior
     )
       ids.add(actor.shipId);
   }
-  return { ids, actors };
-}
-function readableShips(ctx: ReadContext) {
-  return readableShipsWithActors(ctx).ids;
+  return ids;
 }
 export const tankProjection = t.row("ShipTankStatus", {
   id: t.string().primaryKey(),
@@ -1745,8 +1754,7 @@ export const tankProjection = t.row("ShipTankStatus", {
   remainingL: t.f64(),
   capacityL: t.f64(),
 });
-/** In whole litres, for the owner: only they can open the card of a tank. Everybody aboard reads the
- * total below. */
+/** In whole litres, for the owner: only they can open the card of a tank. Crew share the total below. */
 export function ownShipTanks(ctx: ReadContext) {
   return [...ownedShips(ctx)].flatMap((shipId) =>
     shownTanks(ctx.db, shipId).map((tank) => ({ shipId, ...tank })),
@@ -1759,7 +1767,7 @@ export const propellantProjection = t.row("ShipPropellantStatus", {
 });
 /** To a tenth of a litre. */
 export function ownShipPropellant(ctx: ReadContext) {
-  return [...readableShips(ctx)].flatMap((shipId) => {
+  return [...readableShips(ctx, "instruments")].flatMap((shipId) => {
     const fuel = shownFuel(ctx.db, shipId);
     return fuel
       ? [{ shipId, remainingL: fuel.remainingL, capacityL: fuel.capacityL }]
@@ -1844,24 +1852,28 @@ const NOTHING = { energyJ: 0, generationW: 0, demandW: 0 };
  * otherwise runs at every step (#512, #616). `tick` is the last solve that changed the state. Nobody
  * reads `networksJson` here any more; a published column stays. */
 export function ownShipPower(ctx: ReadContext) {
-  const { ids, actors } = readableShipsWithActors(ctx);
-  return [...ids].flatMap((id) => {
+  const actors = activeCharacterListFor(ctx.db, ctx.sender);
+  return [...readableShips(ctx, "cabin", actors)].flatMap((id) => {
     const row = currentShipPower(ctx, id);
     if (!row) return [];
-    const { tick } = ctx.db.shipPowerState.shipId.find(id)!;
     const { shipId, instanceRevision, brownout, corePowered, supplyJson } = row;
-    const { energyJ, generationW, demandW } = isDark(row)
-      ? NOTHING
-      : (shownGrid(ctx.db, id) ?? row);
     const reads =
       ctx.db.ship.id.find(id)?.owner.isEqual(ctx.sender) ||
       actors.some((actor) => isShipCrew(ctx, actor, id));
+    // Guests see the room go dark and the screens go out. A negative
+    // figure means unavailable, as for the two signal readings below.
+    const dark = isDark(row);
+    const { energyJ, generationW, demandW } = reads
+      ? dark
+        ? NOTHING
+        : (shownGrid(ctx.db, id) ?? row)
+      : { generationW: dark ? 0 : -1, energyJ: dark ? 0 : -1, demandW: -1 };
     const signal = reads ? powerSignal(ctx.db, id) : undefined;
     return [
       {
         shipId,
         instanceRevision,
-        tick,
+        tick: reads ? ctx.db.shipPowerState.shipId.find(id)!.tick : 0n,
         energyJ,
         generationW,
         demandW,
@@ -1879,7 +1891,7 @@ export function ownShipPower(ctx: ReadContext) {
  * of the parts in sight, for a row says what its owner has built in (#493). */
 export function ownShipPowerDevices(ctx: ReadContext) {
   const owned = ownedShips(ctx);
-  return [...readableShips(ctx)].flatMap((shipId) => {
+  return [...readableShips(ctx, "cabin")].flatMap((shipId) => {
     const shown = shownPower(ctx.db, shipId);
     const all = [
       ...(shown ? fittedDevices(ctx.db, shipId) : devicesOf(ctx.db, shipId)),
@@ -1904,13 +1916,7 @@ export function ownShipPowerDevices(ctx: ReadContext) {
 /** The ship's instruments are private. A watcher still sees the exhaust outside.
  * An admitted crew member loses these readings with either grant. */
 export function ownShipInstruments(ctx: ReadContext) {
-  const { ids, actors } = readableShipsWithActors(ctx);
-  return [...ids].flatMap((shipId) => {
-    if (
-      !ctx.db.ship.id.find(shipId)?.owner.isEqual(ctx.sender) &&
-      !actors.some((actor) => isShipCrew(ctx, actor, shipId))
-    )
-      return [];
+  return [...readableShips(ctx, "instruments")].flatMap((shipId) => {
     const all = [...fittedDevices(ctx.db, shipId)];
     const samples = readSamples(ctx.db, shipId);
     const air = airReadings(
@@ -1923,18 +1929,18 @@ export function ownShipInstruments(ctx: ReadContext) {
     return all.flatMap(({ id, mountId, definition }) => {
       const plant = air?.get(id);
       const tank = samples?.tanks[id];
-      const drive = /\/(ion-drive|thrust-block|resonance-drive|rcs)\./.test(
-        definition,
-      );
+      // A sampled ship omits cold drives from the sparse heat map.
+      // Before the first sample the meter has no reading at all.
+      const drive =
+        samples &&
+        /\/(ion-drive|thrust-block|resonance-drive|rcs)\./.test(definition);
       if (!drive && !tank && !plant) return [];
       return [
         {
           id,
           shipId,
           mountId,
-          heatPct: drive
-            ? Math.round((samples?.heat[id] ?? 0) / 10)
-            : undefined,
+          heatPct: drive ? Math.round((samples.heat[id] ?? 0) / 10) : undefined,
           fuelMlS: tank?.flow,
           fuelL: tank && Math.floor(tank.ml / 1000),
           airLps:

@@ -17,6 +17,7 @@ import {
   watchRenderPasses,
   type VisibleWork,
 } from "./render-passes";
+import { measureComputer, watchFrameParts } from "./frame-parts";
 
 export const CAPTURE_MS = 10000;
 export interface CaptureControls {
@@ -190,15 +191,30 @@ export function createFrameCapture(
       last = drawn;
     drawn = now;
     if (!now || !last) return {};
-    const since = (k: keyof InterfaceWork) => (now[k] ?? 0) - (last[k] ?? 0);
+    const since = (k: Exclude<keyof InterfaceWork, "causes">) =>
+      (now[k] ?? 0) - (last[k] ?? 0);
     return {
       interfaceMs: since("paintMs"),
       interfacePaints: since("repaints"),
       interfaceMarkPaints: since("markPaints"),
+      interfacePartPaints: since("pieces"),
       interfaceSentKB: since("uploadedBytes") / 1000,
     };
   };
+  let causesBefore: ReadonlyMap<string, number> | undefined;
+  /** What the interface painted for during the recording, the most frequent first. */
+  const interfaceCauses = () =>
+    Object.fromEntries(
+      [...(interfaceWork.get(scene)?.().causes ?? [])]
+        .map(
+          ([cause, n]) => [cause, n - (causesBefore?.get(cause) ?? 0)] as const,
+        )
+        .filter(([, n]) => n > 0)
+        .sort((a, b) => b[1] - a[1]),
+    );
   let passes: ReturnType<typeof watchRenderPasses> | undefined;
+  let parts: ReturnType<typeof watchFrameParts> | undefined;
+  let computer: ReturnType<typeof measureComputer> | undefined;
   let work: VisibleWork | undefined;
   let hidden = false;
   const visibility = () => {
@@ -210,8 +226,9 @@ export function createFrameCapture(
     timer = undefined;
     engine.onBeforeShaderCompilationObservable.removeCallback(shader);
     scene.onNewTextureAddedObservable.removeCallback(texture);
+    parts?.stop();
     passes?.stop();
-    passes = undefined;
+    parts = passes = undefined;
     if (typeof document !== "undefined")
       document.removeEventListener("visibilitychange", visibility);
     if (instrument) {
@@ -225,8 +242,9 @@ export function createFrameCapture(
     frames = [];
   };
   function complete() {
-    const seen = passes?.stop();
-    passes = undefined;
+    const named = parts?.stop(),
+      seen = passes?.stop();
+    parts = passes = undefined;
     try {
       const info = (
         engine as typeof engine & {
@@ -262,6 +280,10 @@ export function createFrameCapture(
         devicePixelRatio: globalThis.devicePixelRatio ?? 1,
         ...summarizeFrames(frames),
         passes: seen,
+        frameParts: named,
+        interfaceCauses: interfaceCauses(),
+        // The same sum before and after: a busy computer shows here, not in the counts.
+        computer: { before: computer, after: measureComputer() },
         visibleAtStart: work,
         visibleAtEnd: readVisibleWork(scene),
         start: before,
@@ -293,7 +315,9 @@ export function createFrameCapture(
       read = snapshot;
       before = captureSettings(snapshot());
       work = readVisibleWork(scene);
+      computer = measureComputer();
       passes = watchRenderPasses(scene);
+      parts = watchFrameParts(scene);
       hidden = false;
       if (typeof document !== "undefined") {
         visibility();
@@ -305,6 +329,7 @@ export function createFrameCapture(
       i.captureRenderTime = true;
       gpuCount = gpu.getGPUFrameTimeCounter?.().count ?? 0;
       drawn = interfaceWork.get(scene)?.();
+      causesBefore = new Map(drawn?.causes);
       begin = performance.now();
       timer = setTimeout(complete, CAPTURE_MS);
     },
@@ -368,6 +393,7 @@ export function createFrameCapture(
         flightTargetMs: flight?.targetMs,
         flightHeld: flight && Number(flight.held),
       });
+      parts?.frame();
       shaders = textures = 0;
       lastPipelines = pipelines ?? 0;
       previous = start;

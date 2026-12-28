@@ -64,12 +64,16 @@ import {
   settleLine,
 } from "./factory-lines";
 import { assertShipSizeAllowed } from "./hull-plans";
+import { showPassing } from "./crew-work";
 import { transaction } from "./inventory";
+import { storeStationOutput } from "./machine-box";
+import { isOwnStation } from "./own-station";
 import { breakUp } from "./inventory-operations";
 import { carriedGoods, changePack, goodsText, packTakes } from "./pack-goods";
 import { berthClaimOf } from "./station-berths";
 import { freightRow, keepFreight, takeFreight } from "./station-freight";
 import { deliver } from "./station-shops";
+import { takeLot } from "./goods-origin";
 import { characterLevel } from "./item-gear";
 import { usableNow } from "./ship-stores-fit";
 
@@ -245,10 +249,27 @@ export function buildFactoryLine(
         restMicros: 0n,
         turns: [],
         coolTurns: [],
+        originsJson: "",
       });
     }
     const line = db.factoryLine.id.find(lineId)!;
-    const { goods, crafted } = relayLine(ctx, line, layout);
+    if (standing && back.length && isOwnStation(db, shipId)) {
+      const cargoCount = db.shipCargoContainer.count();
+      const settled = settleLine(ctx, lineId, (floor) => {
+        for (const { id } of floor.state.layout.machines)
+          if (back.includes(id))
+            storeStationOutput(ctx, line, floor, id, {
+              actorId: actor.id,
+              causationId: a.causationId!,
+            });
+      });
+      if (!settled) fail("This line cannot go on");
+      // New machines were checked against the old cargo. Do not let a new
+      // box and a new machine claim the same floor in one set of edits.
+      if (added.length && db.shipCargoContainer.count() !== cargoCount)
+        fail("Collect the boxed parts before adding equipment");
+    }
+    const { goods, origins } = relayLine(ctx, line, layout);
     const stores = [...db.factoryStore.by_line.filter(lineId)];
     for (const { storeId, containerId } of stores) {
       if (removed.includes(storeId)) {
@@ -306,17 +327,22 @@ export function buildFactoryLine(
           ? "Take the finished part out of the machine first"
           : "Stop its order and let the machine run empty first",
       );
-    const change = addBills([
-      ...returns,
-      ...added.map(({ kind }) => minus(BUILD_PRICES[kind])),
-    ]);
+    const price = addBills(added.map(({ kind }) => BUILD_PRICES[kind]));
+    const change = addBills([...returns, minus(price)]);
+    // New pieces are paid out of what comes back, the work of the player last.
+    const left = addBills(returns);
+    for (const [id, n] of Object.entries(price))
+      takeLot(left, origins, { [id]: Math.min(n, left[id] ?? 0) });
     // The pack first, then the crates in this room, both ways.
-    const sourceOf = (id: string) =>
-      crafted.has(id) ? CRAFTED_ITEM_SOURCE : undefined;
     const due = payFromCrates(ctx, a, room, deckId, change);
     const taken = packTakes(ctx, a, due);
     const rest = addBills([due, minus(taken)]);
-    const homeless = storeInCrates(ctx, a, room, deckId, rest, sourceOf);
+    const packed = takeLot(
+      left,
+      origins,
+      Object.fromEntries(Object.entries(taken).filter(([, n]) => n > 0)),
+    );
+    const homeless = storeInCrates(ctx, a, room, deckId, rest, origins);
     if (Object.keys(homeless).length)
       fail(
         `Your pack has no room for ${goodsText(a, homeless)}` +
@@ -327,7 +353,7 @@ export function buildFactoryLine(
               ? ". Leave one crate here until last, and they go into it"
               : ". Make room in it first"),
       );
-    changePack(ctx, a, taken, "factory-building", sourceOf);
+    changePack(ctx, a, taken, "factory-building", packed);
     if (
       !layout.pieces.length &&
       !layout.machines.length &&
@@ -418,6 +444,7 @@ export function loadFactoryMachine(
       handLoad(now, machineId, productId, n);
     });
     if (!floor) fail("This line cannot go on");
+    showPassing(ctx, a.actor, "give", ofHands(productId) ?? productId);
   });
 }
 /** Put a worn or unwanted thing from the bag into a recycler, which counts it as scrap (#1045): one
@@ -483,7 +510,7 @@ function sendToFreight(
         "common",
         n,
         undefined,
-        CRAFTED_ITEM_SOURCE,
+        n,
         stockGrade(good),
       );
       handTake(now, machineId, "out", { [id]: n });
@@ -491,22 +518,32 @@ function sendToFreight(
   });
   if (!floor) fail("This line cannot go on");
 }
-/** Take goods out of a slot of a small machine: as much as the pack takes. What is too heavy for
- * that, as every ship part is, people of the station bring to its Freight exchange, where drones and
- * yards look for it. Slot "freight" sends all that is made there from a machine of the station.
- * A gun or a garment gets its quality here, at the level of whoever ordered it. */
+/** Take goods by hand. Heavy goods go to freight, or to the local cargo grid on a
+ * player station. The grid action handles only heavy output across the machine's lanes.
+ * A gun or garment gets its quality at the level of whoever ordered it. */
 export function unloadFactoryMachine(
   ctx: Context,
   args: Operation & { lineId: string; machineId: string; slot: string },
 ) {
   const { lineId, machineId, slot } = args;
-  if (slot !== "in" && slot !== "out" && slot !== "freight")
+  if (slot !== "in" && slot !== "out" && slot !== "freight" && slot !== "grid")
     return fail("Unknown slot");
   const request = [lineId, machineId, slot];
   transaction(ctx, args, "unload-factory-machine", request, (a) => {
     const { line } = commanded(ctx, args, true);
     if (slot === "freight") return sendToFreight(ctx, a.actor, line, machineId);
     const floor = settleLine(ctx, lineId, (now) => {
+      const onStation = isOwnStation(ctx.db, line.instanceId);
+      const toGrid = () =>
+        storeStationOutput(ctx, line, now, machineId, {
+          actorId: a.actor.id,
+          causationId: a.causationId!,
+        });
+      if (slot === "grid") {
+        if (!onStation) fail("Only a player station stores its output here");
+        if (!toGrid()) fail("No heavy goods are ready");
+        return;
+      }
       const goods = handStock(now, machineId, slot);
       if (!Object.keys(goods).length) fail("Nothing lies in this slot");
       const things = Object.keys(goods).filter(ofHands),
@@ -540,9 +577,14 @@ export function unloadFactoryMachine(
           },
         );
         handTake(now, machineId, slot, { [light]: fits });
+        showPassing(ctx, a.actor, "take", id);
         return;
       }
       if (things.length) {
+        if (slot === "out" && onStation) {
+          toGrid();
+          return;
+        }
         const berth = berthClaimOf(ctx.db, line.instanceId);
         const stationId =
           readStationDeckId(line.deckId)?.stationId ??
@@ -561,7 +603,7 @@ export function unloadFactoryMachine(
             "common",
             n!,
             undefined,
-            CRAFTED_ITEM_SOURCE,
+            n!,
           );
           handTake(now, machineId, slot, { [id]: n! });
         }
@@ -578,6 +620,7 @@ export function unloadFactoryMachine(
         slot === "out" ? CRAFTED_ITEM_SOURCE : undefined,
       );
       handTake(now, machineId, slot, taken);
+      showPassing(ctx, a.actor, "take", Object.keys(taken)[0]!);
     });
     if (!floor) fail("This line cannot go on");
   });

@@ -425,7 +425,9 @@ it("shows a room to a camera without showing it to the player", () => {
       people: [],
     },
     lowWalls = () =>
-      scene.meshes.filter(({ name }) => name.startsWith(`station:${room}:low`));
+      (view.rooms.node(room)?.getChildMeshes() ?? []).filter(({ name }) =>
+        name.startsWith(`station:${room}:low`),
+      );
   view.update({ ...inside, dt: Infinity });
   const drawn = () =>
     scene.meshes
@@ -461,4 +463,112 @@ it("shows a room to a camera without showing it to the player", () => {
   expect(remote!.isDisposed()).toBe(true);
   expect(lowWalls().length).toBeGreaterThan(0);
   engine.dispose();
+});
+
+it("patches a newly visible visitor room without replacing the deck underfoot", async () => {
+  const { registerPublishedStationPlan, forgetPublishedStationPlan } =
+    await import("@sidereal/sim/station-structure");
+  const { STATION_BLUEPRINT_SCHEMA, parseStationPlanBlueprint, visitorRooms } =
+    await import("@sidereal/sim/station-blueprint");
+  const revision = 1_007_966;
+  const plan = parseStationPlanBlueprint(
+    JSON.stringify({
+      schema: STATION_BLUEPRINT_SCHEMA,
+      baseRevision: station.plan.revision,
+      visitor: true,
+      plan: { ...station.plan, revision },
+    }),
+  );
+  registerPublishedStationPlan(plan);
+  const { engine, scene, root } = setup();
+  try {
+    const received = visitorRooms(plan)!;
+    received.add("atrium");
+    const view = createStationView(scene, root, {
+      ...KEYSTONE,
+      planRevision: revision,
+    });
+    const rooms = new Set(["atrium", "wharf"]);
+    view.update({ ...atrium, rooms, dt: Infinity });
+    const before = view.rooms.node("atrium");
+    expect(before?.isEnabled()).toBe(true);
+    expect(view.rooms.node("wharf")).toBeUndefined();
+    received.add("wharf");
+    let frames = 0;
+    do view.update({ ...atrium, rooms, dt: 0.05 });
+    while (!view.settled() && ++frames < 200);
+    expect(view.rooms.node("wharf")?.isEnabled()).toBe(true);
+    expect(view.rooms.node("atrium")).toBe(before);
+    expect(before?.isDisposed()).toBe(false);
+  } finally {
+    engine.dispose();
+    forgetPublishedStationPlan(plan.id + "@" + revision);
+  }
+});
+
+it("finishes arrival exteriors behind a disabled root even when the jump ends early", () => {
+  const { scene, engine } = setup();
+  const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
+  const exterior = createStationExteriors(scene, { fadeInMs: 600 });
+  const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  let now = 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => (now += 0.25));
+  const draw = (hidden = false) =>
+    exterior.update(
+      [pose],
+      pose,
+      undefined,
+      camera,
+      720,
+      undefined,
+      true,
+      hidden,
+    );
+  try {
+    draw(true);
+    const root = exterior.root("k")!;
+    expect(root.isEnabled()).toBe(false);
+    draw();
+    expect(root.isEnabled()).toBe(false);
+    expect(exterior.assembling("k")).toBe(true);
+    let partial = false,
+      frames = 0;
+    while (!root.isEnabled() && ++frames < 5000) {
+      const children = root.getChildMeshes();
+      if (children.length) partial = true;
+      expect(children.some((m) => m.isEnabled())).toBe(false);
+      draw();
+    }
+    expect(frames).toBeLessThan(5000);
+    expect(partial).toBe(true);
+    expect(exterior.assembling("k")).toBe(false);
+    const shell = scene.getMeshByName("station-exterior:shell")!;
+    expect(shell.visibility).toBe(0);
+    now += 601;
+    draw();
+    expect(shell.visibility).toBe(1);
+    const reference = createStationExteriors(scene);
+    reference.update(
+      [{ ...pose, id: "immediate" }],
+      pose,
+      undefined,
+      camera,
+      720,
+    );
+    const describe = (id: string, owner: typeof exterior) =>
+      owner
+        .root(id)!
+        .getChildMeshes()
+        .map((m) => [
+          m.name,
+          m.getTotalVertices(),
+          m.getTotalIndices(),
+          m.isEnabled(),
+        ]);
+    expect(describe("k", exterior)).toEqual(describe("immediate", reference));
+    reference.dispose();
+  } finally {
+    exterior.dispose();
+    engine.dispose();
+  }
 });
