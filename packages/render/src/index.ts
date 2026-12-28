@@ -305,7 +305,13 @@ import {
   toneCrewEmissive,
 } from "./crew/voxel-crew-outfit";
 import { setGlowOccludingActors } from "./glow-occluders";
-import { givesShape, inPicture } from "./crew/joined-body";
+import {
+  createJoinedBody,
+  givesShape,
+  inPicture,
+  isWorn,
+  type JoinedBody,
+} from "./crew/joined-body";
 import { frameWork, jumpWork } from "./interface-work";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -1362,6 +1368,8 @@ async function buildWorld(
   let crewOutfit: ReturnType<typeof createVoxelCrewOutfit> | undefined;
   /** Voxel crew: the held r001 item with draw/holster transitions. */
   let heldItem: VoxelHeldItem | undefined;
+  /** The own body in a few draws, while nothing on it changes. */
+  let ownJoined: JoinedBody | undefined;
   // Set once lighting and glow exist; outfit parts that load later re-register through it.
   let refreshCrewPresentation = () => {};
   let avatar = new TransformNode("crew-unloaded", scene);
@@ -1469,12 +1477,19 @@ async function buildWorld(
         onLoad: (meshes) => lightLoad(meshes),
       });
       crew = voxel;
+      const joined = (ownJoined = createJoinedBody(scene, voxel, () =>
+        refreshCrewPresentation(),
+      ));
       crewOutfit = createVoxelCrewOutfit(scene, voxel, {
-        onChange: () => refreshCrewPresentation(),
+        onChange: () => {
+          joined.touch();
+          refreshCrewPresentation();
+        },
         onVisor: (event) => options.onVisor?.(null, event),
       });
       heldItem = createVoxelHeldItem(scene, voxel, {
         onChange: () => {
+          joined.touch();
           antialiasing.resetHistory();
           refreshCrewPresentation();
         },
@@ -2373,6 +2388,7 @@ async function buildWorld(
         mesh.metadata?.role !== "effect" &&
         ((!!prefabView && mesh.isDescendantOf(vesselRoot)) ||
           (mesh.metadata?.role === "crew" &&
+            isWorn(mesh) &&
             mesh.isDescendantOf(shipRoot) &&
             !mesh.isDescendantOf(avatar))),
     );
@@ -3496,6 +3512,7 @@ async function buildWorld(
               )
             : undefined,
       });
+    if (avatar.isEnabled() && !crewOutfit?.pending) ownJoined?.step(dt);
     remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
       heightOf: stationHeight(),
@@ -4475,7 +4492,7 @@ async function buildWorld(
     if (prepareEva && initialStateApplied && !crewOutfit?.pending) {
       // The uniform can arrive after the initial readiness pass, already
       // under cabin lights. Give it the real exterior lights in small steps.
-      suitMeshes ??= avatar.getChildMeshes();
+      suitMeshes ??= avatar.getChildMeshes().filter(inPicture);
       const until = performance.now() + LOAD_SLICE_MS;
       while (suitMeshes.length && performance.now() < until)
         deckLight.prepareOutside(suitMeshes.pop()!);
@@ -4552,6 +4569,7 @@ async function buildWorld(
     const appearanceKey = JSON.stringify(next);
     if (customizedCrew !== crew || appearanceKey !== temporalAppearance) {
       antialiasing.resetHistory();
+      ownJoined?.touch();
       crew.customize(next);
       crewOutfit?.apply(next);
       customizedCrew = crew;
@@ -6352,6 +6370,7 @@ async function buildWorld(
       partMark.dispose();
       faultGlow.dispose();
       fxPlayer?.dispose();
+      ownJoined?.dispose();
       heldItem?.dispose();
       up();
       observer.disconnect();

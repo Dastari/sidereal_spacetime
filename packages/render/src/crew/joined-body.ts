@@ -4,8 +4,9 @@
  * draws for one body. While nothing changes on it, a body is drawn joined: one mesh for each finish in the
  * picture, and one for all of it in the shadow and in the glow. The same triangles, colours and joints.
  *
- * The worn parts stay as they are and are only not drawn. The moment one of them changes they show
- * themselves again, and a little later the body is joined anew.
+ * The worn parts stay as they are and are only not drawn, from the moment that the graphics card is ready to
+ * draw the joined ones. When one of them changes they show themselves again, and a little later the body is
+ * joined anew.
  */
 import { Bone } from "@babylonjs/core/Bones/bone";
 import { Skeleton } from "@babylonjs/core/Bones/skeleton";
@@ -32,12 +33,14 @@ export const givesShape = (mesh: AbstractMesh) => {
   const part = parts.get(mesh);
   return part !== "worn" && part !== "picture";
 };
-/** What somebody wears and holds, without what was made from it for drawing. */
+/** Of a person as it is, not made from it for drawing. */
+export const isWorn = (mesh: AbstractMesh) => {
+  const part = parts.get(mesh);
+  return part === undefined || part === "worn";
+};
+/** What somebody wears and holds. */
 export const wornMeshes = (root: TransformNode) =>
-  root.getChildMeshes(false).filter((mesh) => {
-    const part = parts.get(mesh as AbstractMesh);
-    return part === undefined || part === "worn";
-  });
+  root.getChildMeshes(false).filter(isWorn);
 
 const shapes = new WeakMap<Scene, Set<Mesh>>();
 /** Shapes are no part of the picture. A pass that draws what the camera sees has to ask for them. */
@@ -300,7 +303,12 @@ const kindsOf = (mesh: Source["mesh"]) => {
     ? [...SHAPE_KINDS, COLOUR]
     : kinds
         .sort()
-        .map((kind) => ({ kind, size: mesh.getVertexBuffer(kind)!.getSize() }));
+        // A colour is read as four numbers, whatever it was written as.
+        .map((kind) =>
+          kind === COLOUR.kind
+            ? COLOUR
+            : { kind, size: mesh.getVertexBuffer(kind)!.getSize() },
+        );
 };
 /** Corners without a colour are white, and those without an opacity solid. */
 function dataOf(mesh: Mesh, { kind, size }: { kind: string; size: number }) {
@@ -353,6 +361,8 @@ export function createJoinedBody(
         drawn: Mesh[];
         skeleton: Skeleton;
         names: string;
+        /** It is drawn in place of the parts. */
+        shown: boolean;
       }
     | undefined;
 
@@ -482,10 +492,7 @@ export function createJoinedBody(
       if (!all) shapes.set(scene, (all = new Set()));
       all.add(shape);
     }
-    for (const { mesh } of sources) {
-      parts.set(mesh, "worn");
-      mesh.isVisible = false;
-    }
+    for (const mesh of drawn) mesh.isVisible = false;
     now = {
       sources: sources.map(({ mesh }) => ({
         mesh,
@@ -497,7 +504,30 @@ export function createJoinedBody(
       drawn,
       skeleton: joints.skeleton,
       names: "",
+      shown: false,
     };
+  }
+  /** Until its shaders are there the parts go on, unless they lack something themselves. */
+  function show() {
+    if (!now) return;
+    const { drawn, sources } = now;
+    const ready = (mesh: Mesh) =>
+      !inPicture(mesh) ||
+      mesh.isReady(true) ||
+      sources.some(
+        (part) => part.material === mesh.material && !part.mesh.isReady(true),
+      );
+    if (!drawn.every(ready)) return;
+    now.shown = true;
+    for (const mesh of drawn) mesh.isVisible = true;
+    for (const { mesh } of sources) {
+      parts.set(mesh, "worn");
+      mesh.isVisible = false;
+    }
+    now.names = namesOf(candidates());
+    look = 0;
+    waiting = "";
+    changed();
   }
   /** Whether each part is still what was joined. */
   const holds = ({ sources, held }: NonNullable<typeof now>) =>
@@ -523,6 +553,7 @@ export function createJoinedBody(
         part();
         return changed();
       }
+      if (now && !now.shown) return show();
       calm += dt;
       look += dt;
       const frame = scene.getFrameId();
@@ -540,15 +571,10 @@ export function createJoinedBody(
       lastBuilt.set(scene, frame);
       build();
       if (!now) calm = -LOOK_S;
-      else {
-        now.names = namesOf(candidates());
-        look = 0;
-        waiting = "";
-      }
       changed();
     },
     get joined() {
-      return !!now;
+      return !!now?.shown;
     },
     dispose: part,
   };

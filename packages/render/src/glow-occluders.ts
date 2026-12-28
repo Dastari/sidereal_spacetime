@@ -40,6 +40,7 @@ export function addBodyShapes(layer: GlowLayer, list: AbstractMesh[]) {
   const scene = layer.mainTexture.getScene()!;
   for (const shape of bodyShapes(scene))
     if (
+      shape.isVisible &&
       shape.isEnabled() &&
       layer.hasMesh(shape) &&
       shape.isInFrustum(scene.frustumPlanes)

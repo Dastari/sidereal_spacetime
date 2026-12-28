@@ -5,6 +5,7 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { givesShape, inPicture, wornMeshes } from "./joined-body";
@@ -150,7 +151,8 @@ it("draws a dressed and armed person in a few pieces that move as the parts do",
   };
   const body = () => crew.body("a")!.crew;
   const meshes = () => body().root.getChildMeshes(false);
-  const joined = () => meshes().some((mesh) => !givesShape(mesh));
+  const joined = () =>
+    meshes().some((mesh) => mesh.name === "crew-joined" && mesh.isVisible);
   for (let i = 0; i < 60 && !(crew.body("a") && joined()); i++)
     await pictures(20);
   expect(joined()).toBe(true);
@@ -171,6 +173,14 @@ it("draws a dressed and armed person in a few pieces that move as the parts do",
   // It was three times the number of the parts.
   expect(shapes.length).toBeLessThanOrEqual(4);
   expect(picture.length).toBeLessThan(worn.length);
+  // Nobody is there twice, or not at all.
+  expect(worn.some((mesh) => mesh.isVisible)).toBe(false);
+  // Each number that the graphics card is told of is there.
+  for (const mesh of drawn)
+    for (const kind of (mesh as Mesh).getVerticesDataKinds())
+      expect(mesh.getVerticesData(kind)).toHaveLength(
+        mesh.getTotalVertices() * mesh.getVertexBuffer(kind)!.getSize(),
+      );
   const parts = corners(worn);
   for (const pass of [shapes, picture]) {
     const found = corners(pass);
