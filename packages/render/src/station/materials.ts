@@ -335,6 +335,8 @@ export function createStationMaterials(
   shade.disableDepthWrite = true;
   shade.backFaceCulling = false;
   shade.transparencyMode = StandardMaterial.MATERIAL_ALPHABLEND;
+  for (const made of [clear, shade])
+    made.metadata = { ...made.metadata, rests: true };
   const paint = albedo.slice(0, BLOCK),
     glow = emissive.slice(0, BLOCK);
   /** One block, lit in one way; made when it is first asked for. */
@@ -401,8 +403,11 @@ export function createStationMaterials(
   let sag:
     | { albedo: Uint8Array<ArrayBuffer>; emissive: Uint8Array<ArrayBuffer> }
     | undefined;
+  /** Counts every change of the tables. */
+  let revision = 0;
   /** The tables as they are, or less bright where the power sags. */
   function send(paints = true) {
+    revision++;
     if (!sag) {
       if (paints) colors.update(albedo);
       lamps.update(emissive);
@@ -527,6 +532,22 @@ export function createStationMaterials(
         number,
         number,
       ];
+    },
+    /** Changes when `look` may say something else. */
+    revision: () => revision,
+    /** What a row shows now in some of its slots, by the power it has. Two rows with the same look can
+     * be one draw. */
+    look(row: number, slots: readonly number[]) {
+      const paints = sag?.albedo ?? albedo,
+        glows = sag?.emissive ?? emissive;
+      return slots
+        .flatMap((slot) => {
+          const at = (row * COLUMNS + slot) * 4;
+          return [paints, glows, finish].map((data) =>
+            data.subarray(at, at + 3).join(),
+          );
+        })
+        .join("|");
     },
     /** The colour a lamp throws, linear, its strongest part 1. */
     lampColor(slot: StationSlot, row: number): [number, number, number] {

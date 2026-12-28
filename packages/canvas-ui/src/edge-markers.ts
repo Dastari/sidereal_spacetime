@@ -19,6 +19,8 @@ export type BearingMarker = {
   dx: number;
   dy: number;
   distance: number;
+  /** A door or lift on the route. The job line shows the distance to the goal. */
+  waypoint?: boolean;
   /** A name under the range, for a place that explains itself by it. */
   label?: string;
   /** What to do there, one short line each, under the range. */
@@ -73,10 +75,10 @@ const HALF = 40,
   BELOW = 24,
   NAME = 20,
   LINE_HALF = 92;
-type Texts = Pick<BearingMarker, "label" | "lines">;
-const halfOf = (p: Texts) => (p.lines?.length ? LINE_HALF : HALF);
+type Texts = Pick<BearingMarker, "label" | "lines" | "waypoint">;
+const halfOf = (p: Texts) => (p.waypoint || p.lines?.length ? LINE_HALF : HALF);
 const belowOf = (p: Texts) =>
-  BELOW + NAME * ((p.label ? 1 : 0) + (p.lines?.length ?? 0));
+  BELOW + NAME * ((p.label && !p.waypoint ? 1 : 0) + (p.lines?.length ?? 0));
 /** Where a marker with its range is painted. */
 export const markerBounds = ({
   x,
@@ -108,7 +110,7 @@ export function aboveWords(
       y = r.y - belowOf(mark) - 6;
   return y;
 }
-/** The nearest height at which a marker at `x` is clear of every panel. */
+/** The nearest height at which a marker at `x` is clear of every panel, if there is one. */
 function clearHeight(
   x: number,
   y: number,
@@ -126,11 +128,14 @@ function clearHeight(
         at <= h - below &&
         !avoid.some((r) => covers(r, x, at, below, half)),
     );
-  return free.reduce(
-    (best, at) => (Math.abs(at - y) < Math.abs(best - y) ? at : best),
-    free[0] ?? y,
-  );
+  return free.length
+    ? free.reduce((best, at) =>
+        Math.abs(at - y) < Math.abs(best - y) ? at : best,
+      )
+    : undefined;
 }
+/** How far a marker steps aside where its column has no free height, the nearest first. */
+const ASIDE = [0, 36, -36, 72, -72, 108, -108];
 /** Intersect the projected bearing with the viewport and stagger coincident
  * labels. Markers stay clear of the instruments in `avoid`. */
 export function edgeLayout<T extends BearingMarker>(
@@ -188,18 +193,17 @@ export function edgeLayout<T extends BearingMarker>(
     }
     x = Math.max(half + 4, Math.min(w - half - 4, x));
     y = Math.max(24, Math.min(h - below, y));
-    placed.push({
-      ...p,
-      x,
-      y: clearHeight(
-        x,
-        y,
-        h,
-        [...avoid, ...placed.map(markerBounds)],
-        below,
-        half,
-      ),
-    });
+    const taken = [...avoid, ...placed.map(markerBounds)];
+    for (const step of ASIDE) {
+      const at = x + step;
+      if (at < half + 4 || at > w - half - 4) continue;
+      const free = clearHeight(at, y, h, taken, below, half);
+      if (free === undefined) continue;
+      x = at;
+      y = free;
+      break;
+    }
+    placed.push({ ...p, x, y });
   }
   return placed;
 }
@@ -289,6 +293,10 @@ export function drawMarker(
   c.lineWidth = 2;
   c.stroke();
   c.restore();
+  if (p.waypoint && p.label) {
+    drawValueTag(ui, nameText(p.label), x, y + 6, color);
+    return;
+  }
   drawValueTag(ui, rangeLabel(p.distance), x, y + 6, color);
   // On a plate like the range: bare letters are lost on a light floor.
   if (p.label) drawValueTag(ui, nameText(p.label), x, y + 6 + NAME, color);

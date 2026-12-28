@@ -1,5 +1,6 @@
 import type { GiantPlan } from "@sidereal/sim/giant-asteroid";
 import { formGrid } from "@sidereal/sim/rock-pieces";
+import { rockModel, type SeenRock } from "./models";
 import { buildCave, GIANT_PARTS } from "./cave";
 import {
   buildWorks,
@@ -30,7 +31,7 @@ export interface RockModel {
   step: number;
 }
 export type RockJob =
-  | { kind: "whole"; rock: RockModel }
+  | { kind: "whole"; body: SeenRock; step: number }
   | {
       kind: "parts";
       rock: RockModel;
@@ -208,7 +209,10 @@ export function runRockJob(job: RockJob): (PackedRock | undefined)[] {
         done(buildWorksDrift(job.works.rock, stones, middle)),
       ),
     ];
-  if (job.kind === "whole") return [done(rockBuilder(volumeOf(job.rock))())];
+  if (job.kind === "whole") {
+    const model = rockModel(job.body, job.step);
+    return [done(rockBuilder(volumeOf(model))())];
+  }
   const volume = volumeOf(job.rock, job.told);
   if (job.kind === "pieces")
     return Array.from({ length: Math.max(0, ...job.of) }, (_, i) =>

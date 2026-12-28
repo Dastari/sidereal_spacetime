@@ -110,6 +110,12 @@ export type ComponentDirectory = readonly {
   mountFit?: MountFittingInfo;
   repairBay?: RepairBayInfo;
 }[];
+export interface ShipReading {
+  label: string;
+  value: string;
+  /** The same measurement without capacity or service advice, for a small screen. */
+  short?: string;
+}
 export type ShipSystemsState = {
   directory?: ComponentDirectory;
   directoryKey?: string;
@@ -119,7 +125,14 @@ export type ShipSystemsState = {
   status: string;
   error: string;
   pending: string;
-  readings?: readonly { label: string; value: string }[];
+  readings?: readonly ShipReading[];
+  instruments?: readonly {
+    id: string;
+    mountId: string;
+    name: string;
+    figures: readonly ShipReading[];
+    warning?: boolean;
+  }[];
   budget: readonly { label: string; value: string }[];
   issues: readonly string[];
   /** The first of them that is about power, for the page that shows only that. */
@@ -316,6 +329,11 @@ export function createShipSystemsWindow(
         18;
     }
     if (state.readings) facts("Live readings", state.readings);
+    // Crew have no design directory. Keep their visible meters here without
+    // inventing any of the owner's connections, switches or repair actions.
+    if (!state.canInspect)
+      for (const instrument of state.instruments ?? [])
+        facts(instrument.name, instrument.figures);
     facts("Design budget", state.budget);
     return y - r.y;
   }
@@ -507,16 +525,16 @@ export function createShipSystemsWindow(
       y += 4;
     }
     if (!entry.hullRepair && !entry.partRepair) {
-      for (const reading of entry.status.split(" · ")) {
-        drawText(ui, reading, r.x, y, {
-          size: 15,
-          color: /^No |^Unoccupied/.test(reading)
-            ? palette.muted
-            : palette.text,
-          width: r.w,
-        });
-        y += 21;
-      }
+      for (const reading of entry.status.split(" · "))
+        for (const line of ui.wrap(reading, r.w, 15)) {
+          drawText(ui, line.trimEnd(), r.x, y, {
+            size: 15,
+            color: /^No |^Unoccupied/.test(reading)
+              ? palette.muted
+              : palette.text,
+          });
+          y += 21;
+        }
       y += 8;
     }
     if (entry.hullRepair) {

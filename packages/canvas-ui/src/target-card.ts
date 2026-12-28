@@ -16,7 +16,8 @@ import {
 import { showsRings } from "./action-bar";
 import { helmStripRect } from "./helm-strip";
 import { drawMeterBar } from "./kit/charts/meters";
-import { drawPlate, onPicture } from "./kit/display/hud";
+import { drawPlate, drawShade, onPicture } from "./kit/display/hud";
+import { thumbButton } from "./kit/phone/thumb";
 import { drawRingGauge } from "./kit/display/ring-gauge";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import {
@@ -239,84 +240,75 @@ export function drawPhoneTarget(
     first = open.on || model.pending ? undefined : model.actions[0],
     color = chip ? toneColor(chip.tone) : palette.blue,
     act = first
-      ? Math.min(r.w * 0.42, Math.max(76, textWidth(ui, first.label, 14) + 26))
+      ? Math.min(r.w * 0.42, Math.max(76, textWidth(ui, first.label, 14) + 12))
       : 0,
-    w = r.w - act - 40;
-  drawPlate(ui, r, {
-    accent: chip?.tone === "danger" ? palette.red : undefined,
-    opacity: 0.94,
+    side = Math.min(r.h, 58),
+    at = { x: r.x, y: r.y + (r.h - side) / 2, w: side, h: side },
+    x = r.x + side + 8,
+    end = r.x + r.w - act - (act ? 10 : 0),
+    w = end - x;
+  drawShade(ui, { ...r, w: r.w - act }, 0.6);
+  drawTargetRing(ui, at, model, color, 20);
+  // The name first: the colour of the sign says what the word would.
+  const word =
+      chip && textWidth(ui, chip.text, 14) <= w * 0.42 ? chip.text : "",
+    said = word ? textWidth(ui, word, 14) + 8 : 0,
+    name = Math.min(textWidth(ui, nameText(model.name), 17), w - 24 - said);
+  drawText(ui, model.name, x, r.y + 7, {
+    ...{ name: true, size: 17, width: name + 1, least: 13 },
   });
-  drawIcon(ui, { x: r.x + 10, y: r.y + 8, w: 20, h: 20 }, model.icon, {
-    color,
-  });
-  const x = r.x + 38,
-    // On the narrowest one the name comes first: the colour of the sign says what the word would.
-    said =
-      chip &&
-      textWidth(ui, nameText(model.name), 16) +
-        Math.min(w * 0.42, textWidth(ui, chip.text, 14)) +
-        34 <=
-        w
-        ? drawText(ui, chip.text, x + w - 26, r.y + 10, {
-            ...{ size: 14, align: "right", color, width: w * 0.42, least: 11 },
-          }) + 8
-        : 0;
-  drawText(ui, model.name, x, r.y + 9, {
-    ...{ name: true, size: 16, width: w - 26 - said },
-  });
+  if (word) drawText(ui, word, x + name + 8, r.y + 10, { size: 14, color });
   drawIcon(
     ui,
-    { x: x + w - 20, y: r.y + 10, w: 14, h: 14 },
+    { x: x + name + said + 8, y: r.y + 10, w: 14, h: 14 },
     !open.on === !!open.below ? "chevron-down" : "chevron-up",
     { color: palette.muted },
   );
-  const known = model.meters.filter(({ percent }) => percent !== undefined),
-    numbers = readings
-      .slice(0, 2)
-      .map(({ value }) => value)
-      .filter((value) => value !== "—"),
-    all = numbers.join("  "),
-    // A sign with "100%" beside it. On a narrow phone they go before the speed.
-    tight =
-      x + textWidth(ui, all, 14) + 14 + known.length * 52 > x + w - 10
-        ? numbers[0]
-        : all;
-  let at =
-    x +
-    drawText(ui, tight ?? "", x, r.y + 33, {
-      size: 14,
-    }) +
-    14;
-  const room = x + w - 10 - at;
-  if (known.length) {
-    // The signs and colours of the own gauges at the top.
-    // A sign without its number says nothing. Then only the worst one, or none.
-    const fit = Math.min(known.length, Math.floor(room / 44)),
-      worst = Math.min(...known.map(({ percent }) => percent!)),
-      shown =
-        fit === known.length
-          ? known
-          : known.filter(({ percent }) => percent === worst).slice(0, fit),
-      each = Math.min(74, room / shown.length);
-    for (const meter of shown) {
-      const { kind, percent } = meter;
-      drawIcon(ui, { x: at, y: r.y + 32, w: 15, h: 15 }, kind, {
-        color: hue(meter),
-      });
-      drawText(ui, percent + "%", at + 19, r.y + 33, {
-        ...{ size: 14, color: hue(meter), width: each - 21, least: 11 },
-      });
-      at += each;
+  const parts: { text: string; size: number; color: string; icon?: KitIcon }[] =
+    [
+      ...readings
+        .slice(0, 2)
+        .filter(({ value }) => value !== "—")
+        .map(({ value }, i) => ({
+          ...{ text: value, size: i ? 14 : 17 },
+          color: i ? palette.muted : palette.text,
+        })),
+      ...model.meters
+        .filter(({ percent }) => percent !== undefined)
+        .map((meter) => ({
+          ...{ text: meter.percent + "%", icon: meter.kind },
+          ...{ size: 14, color: hue(meter) },
+        })),
+    ];
+  // How whole it is goes before how fast it flies.
+  const long = (part: (typeof parts)[number]) =>
+    textWidth(ui, part.text, part.size) + (part.icon ? 18 : 0) + 11;
+  if (
+    parts.reduce((sum, part) => sum + long(part), 0) > w + 11 &&
+    parts.length > 2 &&
+    !parts[1]!.icon
+  )
+    parts.splice(1, 1);
+  let from = x;
+  for (const part of parts) {
+    if (from + long(part) > end + 12) break;
+    if (part.icon) {
+      drawIcon(ui, { x: from, y: r.y + 34, w: 14, h: 14 }, part.icon, part);
+      from += 18;
     }
-  } else {
+    from +=
+      drawText(ui, part.text, from, r.y + (part.size > 14 ? 31 : 33), part) +
+      11;
+  }
+  if (!model.meters.some(({ percent }) => percent !== undefined)) {
     // Whole words or none. While the orders are open the advice stands over them.
     const words = [
       open.on ? undefined : note,
       refused ? "Not possible now" : model.line,
-    ].find((text) => text && textWidth(ui, text, 13) <= room);
+    ].find((text) => text && textWidth(ui, text, 14) <= end - from);
     if (words)
-      drawText(ui, words, at, r.y + 34, {
-        ...{ size: 13, color: refused ? palette.red : palette.muted },
+      drawText(ui, words, from, r.y + 33, {
+        ...{ size: 14, color: refused ? palette.red : palette.muted },
       });
   }
   ui.hits.push({
@@ -325,23 +317,42 @@ export function drawPhoneTarget(
     label: `${nameText(model.name)}. ${open.on ? "Close the orders" : "All orders"}`,
     action: open.toggle,
   });
-  if (!first) return;
-  const box = { x: r.x + r.w - act, y: r.y + 4, w: act - 6, h: r.h - 8 };
-  ui.button("phone-first", first.label, box, first.run, {
-    variant: "primary",
-    content: ({ style }) => {
-      drawIcon(
-        ui,
-        { x: box.x + box.w / 2 - 10, y: box.y + 5, w: 20, h: 20 },
-        first.icon ?? "chevron-right",
-        { color: style.text },
-      );
-      drawText(ui, first.label, box.x + box.w / 2, box.y + box.h - 19, {
-        ...{ size: 14, align: "center", width: box.w - 6, least: 11 },
-        color: style.text,
-      });
-    },
-  });
+  if (first)
+    thumbButton(
+      ui,
+      "phone-first",
+      first.label,
+      first.icon ?? "chevron-right",
+      { x: r.x + r.w - act, y: r.y, w: act, h: r.h },
+      first.run,
+    );
+}
+/** Its hull as the ring, its shield as the one around it, in the middle what it is. */
+function drawTargetRing(
+  ui: CanvasUI,
+  at: Rect,
+  { meters, icon }: TargetCardModel,
+  color: string,
+  size: number,
+) {
+  const hull = meters.find(({ label }) => label === "Hull"),
+    shield = meters.find(({ label }) => label === "Shield"),
+    ring = drawRingGauge(ui, at, {
+      part: hull?.percent === undefined ? undefined : hull.percent / 100,
+      color: hull ? hue(hull) : color,
+      plain: !hull,
+      faces: shield && [
+        {
+          part: shield.percent === undefined ? undefined : shield.percent / 100,
+        },
+      ],
+    });
+  drawIcon(
+    ui,
+    { x: ring.x - size / 2, y: ring.y - size / 2, w: size, h: size },
+    icon,
+    { color },
+  );
 }
 /** Without a panel: the ring at the left, the words beside it, the orders under both. */
 const RING = 78,
@@ -501,19 +512,7 @@ function drawOpenTarget(
     at = { x: r.x, y: r.y, w: RING, h: RING },
     x = r.x + BESIDE,
     w = r.w - BESIDE;
-  const ring = drawRingGauge(ui, at, {
-    part: hull?.percent === undefined ? undefined : hull.percent / 100,
-    color: hull ? hue(hull) : color,
-    plain: !hull,
-    faces: shield && [
-      {
-        part: shield.percent === undefined ? undefined : shield.percent / 100,
-      },
-    ],
-  });
-  drawIcon(ui, { x: ring.x - 14, y: ring.y - 14, w: 28, h: 28 }, model.icon, {
-    color,
-  });
+  drawTargetRing(ui, at, model, color, 28);
   // Everything stands in one column beside the ring, so that it is one thing without a box.
   let left =
     x +

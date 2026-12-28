@@ -53,10 +53,16 @@ function setup(paint: (id: string) => void) {
     scene.dispose();
     engine.dispose();
   });
+  /** Whose state was asked for. */
+  const asked: string[] = [],
+    now = (at: PageScreen) => (asked.push(at.id), at);
   return {
     scene,
+    asked,
     frame: (list: PageScreen[]) =>
-      pages.frame({ list, camera, nowMs: 0, inView: () => true }),
+      pages.frame({
+        ...{ list, screen: now, camera, nowMs: 0, inView: () => true },
+      }),
   };
 }
 const canvases = (scene: Scene) =>
@@ -105,11 +111,12 @@ test("many pages that change at once are painted over some frames, the one in us
 
 test("a distant page owns no scene resources and wakes on return", () => {
   const painted: string[] = [];
-  const { scene, frame } = setup((id) => painted.push(id));
+  const { scene, asked, frame } = setup((id) => painted.push(id));
   const near = screen("reader"),
     far = screen("reader", { at: [0, 900, 1] });
   frame([far]);
   expect(scene.meshes).toHaveLength(0);
+  expect(asked).toEqual([]);
   frame([near]);
   expect(canvases(scene)).toHaveLength(1);
   frame([far]);

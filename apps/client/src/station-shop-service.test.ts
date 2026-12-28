@@ -444,6 +444,7 @@ it("offers for resale only what is still carried", async () => {
   ]);
   windows.actions.sell("gun", 240);
   await settled();
+  expect(windows.read().notice.text).toMatch(/for at least 240 cr$/);
   expect(w.sellShopItem.mock.calls[0]![0]).toMatchObject({
     itemId: "gun",
     expectedCredits: 240n,
@@ -456,7 +457,9 @@ it("sells goods out of the ship, but not those beside its cargo grid", async () 
     quality: "common",
     credits: 600n,
   };
+  const changes: unknown[] = [];
   const w = world("weapons", {
+    ownCurrencyChanges: changes,
     ownCargoResaleOffers: [
       { ...goods, itemId: "locked", containerName: "", refusal: "In a locker" },
       { ...goods, itemId: "crated", containerName: "Crate", refusal: "" },
@@ -474,7 +477,14 @@ it("sells goods out of the ship, but not those beside its cargo grid", async () 
     cargo: "In a locker",
   });
   windows.actions.sell("crated", first.credits);
+  changes.push({
+    id: "paid",
+    currency: "credits",
+    reason: "shop-sell",
+    delta: 240n,
+  });
   await settled();
+  expect(windows.read().notice.text).toMatch(/out of your ship for 240 cr$/);
   expect(w.sellShopItem).not.toHaveBeenCalled();
   expect(w.sellShipCargo.mock.calls[0]![0]).toMatchObject({
     itemId: "crated",
@@ -490,8 +500,16 @@ it("sells ore by the kilogram, as much as the shop has room and money for", asyn
     ...{ id: "o", shopId: "hull-and-paint", definitionId: "iron-ore" },
     ...{ quality: "common", quantity, sinceMicros: 0n },
   });
+  const old = {
+    id: "old",
+    currency: "credits",
+    reason: "shop-sell",
+    delta: 19n,
+  };
+  const changes = [old];
   const offer = (quantity: number, credits: bigint) => {
     const w = world("hull-and-paint", {
+      ownCurrencyChanges: changes,
       ownBulkOffers: [ore],
       visibleShopShelves: [shelf(quantity)],
       visibleStationPurse: [
@@ -504,7 +522,15 @@ it("sells ore by the kilogram, as much as the shop has room and money for", asyn
   expect(item.bulk).toMatchObject({ have: 1_500, most: 800 });
   expect(item.cargo).toMatch(/room for 800 kg.*makes iron ingot/i);
   windows.actions.sell(item.itemId, item.bulk.credits(300), 300);
+  const paid = item.bulk.credits(300) + 1;
+  changes.push(
+    { ...old, id: "job", reason: "job", delta: 90n },
+    { ...old, id: "ore", delta: BigInt(paid) },
+  );
   await settled();
+  expect(windows.read().notice.text).toBe(
+    `Sold 300 kg of iron ore for ${paid.toLocaleString("en-AU")} cr`,
+  );
   expect(w.sellBulkGoods.mock.calls[0]![0]).toMatchObject({
     ...{ definitionId: "iron-ore", quantity: 300 },
     expectedCredits: BigInt(item.bulk.credits(300)),

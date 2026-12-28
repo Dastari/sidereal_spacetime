@@ -11,7 +11,13 @@ import { Scene } from "@babylonjs/core/scene";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { SURFACE_FINISHES, type SurfaceFamily } from "../molded-plastic";
 import { finishRow } from "../prefab-ship/ship-finishes";
-import { givesShape, inPicture, wornMeshes } from "./joined-body";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import {
+  givesShape,
+  inPicture,
+  joinedIndices,
+  wornMeshes,
+} from "./joined-body";
 import { createRemoteCrew, type RemoteCrewState } from "./remote-crew";
 
 const asset = (url: string) =>
@@ -168,6 +174,13 @@ const ROWS = Array.from({ length: 16 }, (_, row) =>
   ),
 ) as SurfaceFamily[];
 
+it("keeps joint 256 on a rig extended past the byte range", () => {
+  expect(joinedIndices(1, 256)).toBeInstanceOf(Uint8Array);
+  const ids = joinedIndices(1, 257);
+  ids[0] = 256;
+  expect(ids[0]).toBe(256);
+});
+
 it("draws a dressed and armed person in a few pieces that move as the parts do", async () => {
   let t = 1000;
   vi.spyOn(performance, "now").mockImplementation(() => t);
@@ -209,6 +222,13 @@ it("draws a dressed and armed person in a few pieces that move as the parts do",
   expect(shapes.length).toBeLessThanOrEqual(4);
   expect(picture.length).toBeLessThan(worn.length / 2);
   expect(paints(picture)).toEqual(paints(worn));
+  const channels = (name: string) =>
+    picture
+      .find((mesh) => mesh.material?.name === name)
+      ?.getVertexBuffer(VertexBuffer.ColorKind)
+      ?.getSize();
+  expect(channels("crew.face")).toBe(3);
+  expect(channels("crew-solid")).toBe(4);
   // Nobody is there twice, or not at all.
   expect(worn.some((mesh) => mesh.isVisible)).toBe(false);
   // Each number that the graphics card is told of is there.
@@ -217,6 +237,17 @@ it("draws a dressed and armed person in a few pieces that move as the parts do",
       expect(mesh.getVerticesData(kind)).toHaveLength(
         mesh.getTotalVertices() * mesh.getVertexBuffer(kind)!.getSize(),
       );
+  for (const mesh of drawn) {
+    const joints = mesh.getVertexBuffer(VertexBuffer.MatricesIndicesKind)!;
+    if (givesShape(mesh) || mesh.material?.name === "crew.face")
+      expect(joints.type).toBe(VertexBuffer.UNSIGNED_BYTE);
+    if (mesh.material?.name === "crew-solid")
+      expect(joints.type).toBe(VertexBuffer.FLOAT);
+    expect(joints.normalized).toBe(false);
+    expect(mesh.getVertexBuffer(VertexBuffer.MatricesWeightsKind)!.type).toBe(
+      VertexBuffer.FLOAT,
+    );
+  }
   const parts = corners(worn);
   for (const pass of [shapes, picture]) {
     const found = corners(pass);

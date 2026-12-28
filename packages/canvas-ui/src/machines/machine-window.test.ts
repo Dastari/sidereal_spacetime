@@ -159,12 +159,12 @@ test("a finished station core points to the available route instead of another o
   };
   const words: string[] = [];
   f.ui.ctx.fillText = (text) => void words.push(text);
-  const advice = (exchange: boolean, toGrid?: () => void) => {
+  const advice = (exchange: boolean, toGrid?: () => void, crates = false) => {
     words.length = 0;
     f.ui.draw = () =>
       window.draw(
         { x: 20, y: 60, w: 950, h: 700 },
-        { ...view, output, exchange },
+        { ...view, output, exchange, crates },
         { collect: vi.fn(), toGrid },
       );
     f.paint();
@@ -173,8 +173,62 @@ test("a finished station core points to the available route instead of another o
   expect(advice(false)).toContain("Dock at a station and choose To freight");
   expect(advice(true)).toContain("Freight exchange");
   expect(advice(false, vi.fn())).toContain("on this station’s cargo grid");
+  expect(advice(true, vi.fn())).toContain("on this station’s cargo grid");
+  expect(advice(true, vi.fn(), true)).toContain("on your docked ship");
   output.count = 0;
   expect(advice(false)).not.toContain("Station core ready");
+});
+
+test("a single core shows the part names, shortage and no empty freight capacity", () => {
+  const f = kitFixture(960, 540);
+  const screen = createMachineWindow(f.ui, "core");
+  const { view, bench } = stateSample("idle");
+  const words: string[] = [];
+  f.ui.ctx.fillText = (text) => void words.push(text);
+  function draw(have: number) {
+    words.length = 0;
+    const inputs = [
+      "Metal frame · G1",
+      "Alloy sheet",
+      "Pressure vessel",
+      "Logic board",
+      "Battery cell",
+      "Servo",
+    ].map((name, i) => ({
+      ...view.inputs[0]!,
+      item: { ...view.inputs[0]!.item, name },
+      batch: 1500,
+      count: i < have ? 1500 : 0,
+      staged: 0,
+    }));
+    f.ui.draw = () =>
+      screen.draw(
+        { x: 22, y: 62, w: 915, h: 450 },
+        {
+          ...view,
+          inputs,
+          order: { batches: 1, done: 0, active: false, endless: false },
+          buffer: { ...view.buffer, capacity: 32768, output: 0 },
+          output: {
+            ...view.output,
+            count: 0,
+            item: {
+              ...view.output.item,
+              id: "item:station-core",
+              freight: true,
+            },
+          },
+        },
+        { ...bench.actions, start: vi.fn() },
+      );
+    f.paint();
+    return words.join(" ");
+  }
+  const missing = draw(0);
+  expect(missing).toContain("6 of 6 parts are missing");
+  expect(missing).toContain("METAL FRAME · G1");
+  expect(missing).not.toContain("0 of 32,768");
+  expect(draw(6)).toContain("Ready to start");
 });
 
 test("a recycler asks before it breaks a thing up, and takes loose scrap at once", () => {

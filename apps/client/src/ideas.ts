@@ -24,7 +24,7 @@ export interface Surroundings {
   /** The ship can cut rock. */
   readonly laser: boolean;
   /** Only aboard an own ship with a helm. */
-  readonly flight?: { seated: boolean; key: string };
+  readonly flight?: () => { seated: boolean; key: string };
   readonly jobs: readonly {
     readonly jobId: string;
     readonly readyMicros: bigint;
@@ -77,15 +77,8 @@ export function ideaInSpace(at: Surroundings): Idea | undefined {
       leadsTo: `person:${job.person}`,
     };
   // The chart's centre can be hundreds of metres away while the ship is already among the rocks.
-  if (at.laser && at.fields.some(({ id }) => at.zoneIds.includes(id))) {
-    if (at.flight?.seated)
-      return { text: "Point at a rock to see what you can mine." };
-    if (at.flight)
-      return {
-        text: `Take the helm (${at.flight.key}) to mine the rocks here.`,
-      };
-    return undefined;
-  }
+  if (at.laser && at.fields.some(({ id }) => at.zoneIds.includes(id)))
+    return flightHint(at.flight, true);
   if (field)
     return {
       text: `You could cut ore in the ${nameText(field.one.name)}, ${far(field.metres)} away.`,
@@ -97,11 +90,27 @@ export function ideaInSpace(at: Surroundings): Idea | undefined {
       text: `You could dock at ${nameText(home.one.name)}, ${far(home.metres)} away, and ask for work.`,
       ...(home.one.planId && { leadsTo: `station:${home.one.planId}` }),
     };
-  if (!at.flight) return undefined;
+  return flightHint(at.flight, false);
+}
+
+// The tracker can keep the same idea across a seat change. Read the control
+// state and binding together when its text is requested, including on foot.
+function flightHint(
+  flight: Surroundings["flight"],
+  mining: boolean,
+): Idea | undefined {
+  if (!flight) return undefined;
   return {
-    text: at.flight.seated
-      ? `Open the map (${at.flight.key}) to choose a destination.`
-      : `Walk to the bridge. Take the helm (${at.flight.key}) to fly.`,
+    get text() {
+      const { seated, key } = flight();
+      if (mining)
+        return seated
+          ? "Point at a rock to see what you can mine."
+          : `Take the helm (${key}) to mine.`;
+      return seated
+        ? `Choose a route on the map (${key}).`
+        : `Take the bridge helm (${key}).`;
+    },
   };
 }
 

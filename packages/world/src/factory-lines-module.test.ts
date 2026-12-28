@@ -9,6 +9,8 @@ import {
   type TestSession,
   type WorldTestContext,
 } from "./module-test-harness";
+import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import { gridStorageOf } from "./grid-storage";
 import { settleLine } from "./factory-lines";
 import { transaction } from "./inventory";
 import { changePack } from "./pack-goods";
@@ -413,6 +415,103 @@ describe("the hand machines of the hall", () => {
       slot: "out",
     });
 
+  test("a public order takes only its owner's docked grid stock and returns it to a crate", () => {
+    operator("operatorPlaceFactoryLine", {
+      instanceId: STATION,
+      designId: "keystone-benches",
+    });
+    world.configureStarterPrefab(FED_WREN_PLAN_PIN);
+    const ada = visitor("Ada", false, 91.5, 49.9);
+    const { characterId } = ada,
+      shipId = db().stationVisit.characterId.find(characterId)!.returnShipId;
+    db().stationBerthClaim.insert({
+      shipId,
+      stationId: STATION,
+      berthKey: `${STATION}/a`,
+      berthId: "a",
+      wantedBerthId: "",
+      entryId: "",
+      kind: "collar",
+      characterId,
+      phase: "docked",
+      collarM: 0,
+      shiftM: 0,
+      fromX: 0,
+      fromY: 0,
+      fromVx: 0,
+      fromVy: 0,
+      fromHeading: 0,
+      fromOmega: 0,
+      toX: 0,
+      toY: 0,
+      toHeading: 0,
+      moveSeconds: 0,
+      collarOut: true,
+      doorOpened: false,
+      queuedMicros: 0n,
+      expiresMicros: 0n,
+      phaseMicros: 0n,
+      revision: 1n,
+    });
+
+    const box = gridStorageOf(db(), shipId)[0]!.container.id;
+    const inBox = (id: string) =>
+      [...db().inventoryItem.by_container.filter(box)].reduce(
+        (n, i) => n + (i.definitionId === id ? (i.quantity ?? 1) : 0),
+        0,
+      );
+    const send = () =>
+      as(ada.session, "unloadFactoryMachine", {
+        ...once(ada),
+        ...MACHINE,
+        slot: "grid",
+      });
+    const grid = () =>
+      worldModule.ownBuildingMetal(world.harness.viewContext(ada.session.auth));
+    give(ada, { "iron-ore": 10 });
+    order(ada);
+    load(ada);
+    pass(60_000_000n);
+    const docked = db().stationBerthClaim.shipId.find(shipId)!;
+    db().stationBerthClaim.shipId.update({ ...docked, phase: "releasing" });
+    expect(() => send()).toThrow(/Make room/);
+    db().stationBerthClaim.shipId.update(docked);
+    send();
+    expect(inBox("iron-ingot")).toBe(8);
+    expect(JSON.parse(grid()[0]!.goodsJson)["iron-ingot"]).toBe(8);
+    const bo = visitor("Bo", false, 96, 49.9);
+    const press = { lineId: BENCHES, machineId: "press" };
+    const atPress = (person: Person) =>
+      as(person.session, "loadFactoryMachine", {
+        ...once(person),
+        ...press,
+        productId: "iron-ingot",
+        units: 10,
+      });
+    const orderSheets = (person: Person) =>
+      as(person.session, "orderFactoryMachine", {
+        ...press,
+        productId: "alloy-sheet",
+        batches: 1,
+      });
+    expect(
+      worldModule.ownBuildingMetal(world.harness.viewContext(bo.session.auth)),
+    ).toEqual([]);
+    orderSheets(bo);
+    expect(() => atPress(bo)).toThrow(/carry no/);
+    as(bo.session, "changeFactoryOrder", { ...press, change: "stop" });
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      placeOnStation(ctx, characterId, STATION, { deck: 1, x: 96, y: 49.9 }),
+    );
+    orderSheets(ada);
+    db().stationBerthClaim.shipId.update({ ...docked, phase: "releasing" });
+    expect(() => atPress(ada)).toThrow(/carry no/);
+    expect(inBox("iron-ingot")).toBe(8);
+    db().stationBerthClaim.shipId.update(docked);
+    atPress(ada);
+    expect(inBox("iron-ingot")).toBe(0);
+    expect(grid()).toEqual([]);
+  }, 60000);
   test("anybody melts their own ore, and nobody else takes the ingots", () => {
     operator("operatorPlaceFactoryLine", {
       instanceId: STATION,
