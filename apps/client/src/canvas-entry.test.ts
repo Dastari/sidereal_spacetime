@@ -601,7 +601,7 @@ it("returns to sign-in when reconnect auth expiry notifies onAuthExpired", async
   }
 });
 
-it("waits for one departure and arrives only once on the first world handoff", async () => {
+it("starts loading on the press and holds the world until one full departure", async () => {
   const client = await setup();
   try {
     const enter = vi.fn(),
@@ -611,11 +611,15 @@ it("waits for one departure and arrives only once on the first world handoff", a
     harness.stage.depart.mockReturnValueOnce(1750);
     harness.actions!.enter();
     harness.actions!.enter();
+    expect(enter).toHaveBeenCalledExactlyOnceWith(true);
+    const departed = vi.fn();
+    harness.receive!({ ...loading, ...{ departed } });
     vi.advanceTimersByTime(1749);
-    expect(enter).not.toHaveBeenCalled();
+    expect(harness.read!()).toMatchObject({ kind: "character", busy: "enter" });
+    expect(departed).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(enter).toHaveBeenCalledOnce();
-    harness.receive!(loading);
+    expect(departed).toHaveBeenCalledOnce();
+    expect(harness.read!()).toMatchObject({ kind: "loading" });
     const world = { state: { kind: "world" as const }, arrive };
     harness.receive!(world);
     harness.receive!(world);
@@ -634,15 +638,64 @@ it("cancels the beam when the authoritative character changes during charge", as
     await vi.waitFor(() => expect(harness.view?.()).toBeDefined());
     harness.stage.depart.mockReturnValueOnce(1750);
     harness.actions!.enter();
-    harness.receive!({ ...choosing(people, { activeId: "b" }), ...{ enter } });
+    const departed = vi.fn(),
+      cancel = vi.fn();
+    harness.receive!({
+      ...choosing(people, { activeId: "b" }),
+      ...{ enter, departed, cancel },
+    });
     vi.advanceTimersByTime(2000);
-    expect(enter).not.toHaveBeenCalled();
-    expect(harness.stage.cancelDeparture).toHaveBeenCalled();
+    expect(enter).toHaveBeenCalledOnce();
+    expect(departed).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(harness.stage.cancelDeparture).toHaveBeenCalledWith(true);
     expect(harness.read!()).toMatchObject({ activeId: "b" });
   } finally {
     client.dispose();
   }
 });
+
+it.each(["cancel", "failure", "disconnect"])(
+  "reverses an interrupted departure on %s",
+  async (reason) => {
+    const client = await setup();
+    try {
+      const enter = vi.fn(),
+        cancel = vi.fn(),
+        departed = vi.fn();
+      const choice = { ...choosing([person("a")]), enter, cancel, departed };
+      harness.receive!(choice);
+      await vi.waitFor(() => expect(harness.view?.()).toBeDefined());
+      harness.stage.depart.mockReturnValueOnce(1750);
+      harness.actions!.enter();
+      vi.advanceTimersByTime(950);
+      const error = reason === "failure" ? "Load interrupted" : "";
+      harness.receive!({
+        ...choice,
+        state: {
+          kind: "loading",
+          error,
+          reconnecting: reason === "disconnect",
+        },
+      });
+      if (reason === "cancel") harness.actions!.cancel!();
+      expect(cancel).toHaveBeenCalledOnce();
+      if (error) expect(cancel).toHaveBeenCalledWith(error);
+      expect(harness.stage.cancelDeparture).toHaveBeenCalledWith(true);
+      harness.receive!(choice);
+      vi.advanceTimersByTime(2000);
+      expect(departed).not.toHaveBeenCalled();
+      expect(harness.read!()).toMatchObject({
+        kind: "character",
+        activeId: "a",
+      });
+      harness.actions!.enter();
+      expect(enter).toHaveBeenCalledTimes(2);
+    } finally {
+      client.dispose();
+    }
+  },
+);
 
 it.each(["failure", "expired"])(
   "uses the same tab on the next press after popup %s",
