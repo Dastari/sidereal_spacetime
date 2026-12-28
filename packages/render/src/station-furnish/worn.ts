@@ -3,6 +3,7 @@
  * room, so every player sees the same one. No GPU here. */
 import type { StationPieceSet } from "../station/pieces";
 import type { StationKit } from "../station-kit/kit-file";
+import { landingTaken } from "../station-kit/hangar-floor";
 import { kitRandom } from "../station-kit/runs";
 
 /** The file with all of it, for rooms that need it (`stationFurnishFiles`). */
@@ -51,7 +52,7 @@ export function stationWornPieces(
           lod,
         });
     },
-    floor(sink, { w, d, grate, seed, far }) {
+    floor(sink, { w, d, grate, landing, seed, far }) {
       const random = kitRandom(seed),
         lod = far ? 1 : 0,
         [nx, ny] = [w, d].map((n) => Math.max(1, Math.round(n))) as [
@@ -60,6 +61,11 @@ export function stationWornPieces(
         ],
         [sx, sy] = [w / nx, d / ny],
         taken = new Set<number>();
+      if (landing) {
+        const under = landingTaken(landing);
+        for (let y = 0; y < ny; y++)
+          for (let x = 0; x < nx; x++) if (under(x, y)) taken.add(y * nx + x);
+      }
       const lay = (id: string, x: number, y: number, a: number, b: number) => {
         for (let i = 0; i < a; i++)
           for (let j = 0; j < b; j++) taken.add((y + j) * nx + x + i);

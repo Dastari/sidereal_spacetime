@@ -269,7 +269,12 @@ function clock() {
         [...text.matchAll(/"last"\s*:\s*"?(\d+)/g)].map((m) => Number(m[1])),
       ),
     ].sort((a, b) => a - b);
-    return Math.max(0, ...times.slice(1).map((t, i) => (t - times[i]!) / 1000));
+    const gaps = times
+      .slice(1)
+      .map((t, i) => (t - times[i]!) / 1000)
+      .sort((a, b) => a - b);
+    const at = (part: number) => gaps[Math.floor(gaps.length * part)] ?? 0;
+    return { median: at(0.5), late: at(0.95), longest: gaps.at(-1) ?? 0 };
   };
 }
 async function run(players: Player[], waiting = 0) {
@@ -391,7 +396,7 @@ async function run(players: Player[], waiting = 0) {
   done = true;
   const shots = fight?.stop();
   const after = await metrics(),
-    pause = stopClock(),
+    gaps = stopClock(),
     rx = probe.bytes.incomingPayloadBytes - bytes,
     allRx = everybody() - allBytes;
   const movement = await Promise.all(moving),
@@ -449,7 +454,7 @@ async function run(players: Player[], waiting = 0) {
     serverRssMiB: after.rssMiB,
     activeQueries: after.gauges.spacetime_active_queries ?? null,
     hz: step.count / seconds,
-    pause: pause || peak,
+    pause: gaps.longest || peak,
     stepMs: step.mean * 1000,
     p95UpperMs:
       step.p95Bucket.upper === null ? null : step.p95Bucket.upper * 1000,
@@ -487,6 +492,15 @@ async function run(players: Player[], waiting = 0) {
         views: views.reduce((sum, v) => sum + v.runs, 0),
         inputMs: perStep.inputReducerMs,
         viewMs: result.viewMsPerStep,
+        // What a pair of runs is judged by (crowd.py).
+        hz: result.hz,
+        medianGapMs: gaps.median,
+        lateGapMs: gaps.late,
+        pauseMs: result.pause,
+        inputP95Ms: result.inputP95Ms ?? 0,
+        stepMs: result.stepMs,
+        stepOwnMs: perStep.stepReducerMs,
+        serverCpuMs: perStep.serverCpuMs,
       }) + "\n",
     );
   }
@@ -545,14 +559,21 @@ async function run(players: Player[], waiting = 0) {
         .map(([key, rows]) => table([key, rows / step.count]))
         .join(""),
   );
-  if (failed || !views.length || !active || !replies || (!pause && !peak))
+  if (
+    failed ||
+    !views.length ||
+    !active ||
+    !replies ||
+    (!gaps.longest && !peak)
+  )
     throw Error("Incomplete measurement");
   return result;
 }
 const players = await setup();
 await run(players);
 const line: Awaited<ReturnType<typeof socket>>[] = [];
-if (n === 40) {
+// A pair compares the minute above. The line of waiting people has its own run.
+if (n === 40 && !process.env.CROWD_BASE) {
   // Same process, accounts, subscriptions and server, only the line changes.
   for (let i = 0; i < 20; i++) {
     const waiter = await socket();

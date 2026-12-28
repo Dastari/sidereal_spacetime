@@ -103,6 +103,7 @@ function world(charge = 100) {
     shipLightning: table("shipId"),
     shipDisruption: table("key"),
     shieldImpact: table("key"),
+    shieldImpactDue: table("key"),
     shipMountActivation: { by_ship: { filter: () => [] } },
     shieldSector: table("key"),
     shipComponentDamage: {
@@ -226,7 +227,7 @@ describe("lightning", () => {
     w.wait(20);
     expect(w.shields()).toBe(1600 - 90 * 1.5);
     // So a client knows this hit from a shot.
-    const [impact] = [...w.db.shieldImpact.rows.values()],
+    const [impact] = [...w.db.shieldImpactDue.rows.values()],
       [strike] = [...w.db.shipLightning.rows.values()];
     expect(impact.activatedMicros).toBe(strike.hitMicros);
   });

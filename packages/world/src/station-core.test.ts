@@ -1,3 +1,9 @@
+import { HOME_PAD_PLAN, homePadId } from "@sidereal/content/home-pad";
+import { stationPlanErrors } from "@sidereal/content/station-plan";
+import { padPowered } from "./home-pad-power";
+import { padBill, padOverlap, crossHomePad } from "./home-pad";
+import { visibleStations } from "./station-plan-host";
+import { stampHomePad } from "./index";
 import { bridgeStampId } from "@sidereal/content/ship-starts";
 import { insertPart } from "./ship-parts-kept";
 import { startNewShip, cancelShipBuildQueue, undockShip } from "./index";
@@ -125,6 +131,32 @@ function deployCore() {
   expect(autopilot).not.toThrow();
   return { ...w, home };
 }
+function paintStation(w: ReturnType<typeof deployCore>, start: () => void) {
+  const { db, characterId, home } = w;
+  const queue = () => db.shipBuildQueue.shipId.find(home);
+  w.operator((ctx) => {
+    const blueprintId = "station-pattern-federation";
+    ctx.db.characterBlueprint.insert({
+      id: characterId + "|" + blueprintId,
+      characterId,
+      blueprintId,
+      learnedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+    const { ops } = gridRoomFor(ctx, home, { "hull-paint": 100 });
+    putGoods(ctx, ctx.db.character.id.find(characterId)!, home, ops);
+  });
+  start();
+  for (let i = 0; queue() && i < 3; i++) {
+    expect(queue()?.status, queue()?.statusReason).toBe("active");
+    w.advanceMicros(1000000000n);
+    w.operator((ctx) =>
+      wakeShipBuildQueue(ctx, {
+        wake: ctx.db.shipBuildWake.shipId.find(home)!,
+      }),
+    );
+  }
+  expect(shipPrefabBinding(db, home)!.doc.theme).toBe("federation");
+}
 it("uses one core once, then builds a room by hand only aboard the deployed station", () => {
   const w = deployCore(),
     { db, shipId, home, characterId } = w;
@@ -235,28 +267,7 @@ it("uses one core once, then builds a room by hand only aboard the deployed stat
     look: { ...look, theme: "federation" },
   });
   expect(start).toThrow(/research desk/);
-  w.operator((ctx) => {
-    const blueprintId = "station-pattern-federation";
-    ctx.db.characterBlueprint.insert({
-      id: characterId + "|" + blueprintId,
-      characterId,
-      blueprintId,
-      learnedMicros: ctx.timestamp.microsSinceUnixEpoch,
-    });
-    const { ops } = gridRoomFor(ctx, home, { "hull-paint": 100 });
-    putGoods(ctx, ctx.db.character.id.find(characterId)!, home, ops);
-  });
-  start();
-  for (let i = 0; queue() && i < 3; i++) {
-    expect(queue()?.status, queue()?.statusReason).toBe("active");
-    w.advanceMicros(1000000000n);
-    w.operator((ctx) =>
-      wakeShipBuildQueue(ctx, {
-        wake: ctx.db.shipBuildWake.shipId.find(home)!,
-      }),
-    );
-  }
-  expect(shipPrefabBinding(db, home)!.doc.theme).toBe("federation");
+  paintStation(w, start);
   // A damaged station fitting uses the same recovery rule as one aboard a ship.
   const solar = "solar-array.md";
   const full = partMaterials(solar, station.catalog.get(solar)!.massKg);
@@ -622,4 +633,146 @@ it("builds a separate hull on station drones, pauses, refunds unspent goods and 
     }),
   );
   expect([...db.shipDockingLink.by_ship_b.filter(id)][0]?.state).toBe("docked");
+}, 120000);
+
+it("stamps one XL landing pad, powers it from the core and links the lobby to the workshop", () => {
+  const w = deployCore(),
+    { home, shipId, pilot, characterId, db } = w;
+  const { station } = boardCore(w);
+  expect(stationPlanErrors(HOME_PAD_PLAN)).toEqual([]);
+  const quote = () =>
+    JSON.parse(w.harness.withReducerTx(pilot.auth, shipsAtCounter)).ships[0]
+      .pad;
+  expect(quote().problem).toMatch(/XL/);
+  w.operator((ctx) => {
+    const row = ctx.db.characterHullPlan.characterId.find(characterId);
+    if (row)
+      ctx.db.characterHullPlan.characterId.update({
+        ...row,
+        highestPlan: "XL",
+      });
+    else
+      ctx.db.characterHullPlan.insert({
+        characterId,
+        highestPlan: "XL",
+        planXpSinceUnlock: 0n,
+        trialDeliveredKg: 0n,
+        researchDelivered: 0n,
+        revision: 1n,
+        updatedMicros: 0n,
+        waysJson: "{}",
+        madeKg: 0n,
+      });
+    const owner = ctx.db.character.id.find(characterId)!.owner;
+    if (!ctx.db.stationTester.owner.find(owner))
+      ctx.db.stationTester.insert({ owner, visitor: false, addedMicros: 0n });
+  });
+  const expectedRevision = db.constructionInstance.id.find(home)!.revision;
+  const buy = (q: string) =>
+    w.run(pilot.auth, (ctx) =>
+      stampHomePad(ctx, {
+        shipId: home,
+        expectedRevision,
+        quote: q,
+        operationId: "one-pad",
+      }),
+    );
+
+  expect(quote().problem).toMatch(/cargo/);
+  expect(() => buy("")).toThrow(/cargo/);
+  const bill = padBill();
+  w.operator((ctx) => {
+    const { ops, fits } = gridRoomFor(ctx, shipId, bill);
+    expect(fits).toMatchObject(bill);
+    putGoods(
+      ctx,
+      ctx.db.character.id.find(characterId)!,
+      shipId,
+      ops,
+      CRAFTED_ITEM_SOURCE,
+    );
+  });
+  const q = quote();
+  expect(q.problem).toBe("");
+  const setGrid = (brownout: boolean) =>
+    w.operator((ctx) => {
+      const grid = ctx.db.shipPowerState.shipId.find(home)!;
+      ctx.db.shipPowerState.shipId.update({ ...grid, brownout });
+    });
+  setGrid(true);
+  expect(() => buy(JSON.stringify(q))).toThrow(/kW spare/);
+  setGrid(false);
+  const block = vi.spyOn(rocks, "rockInCircle").mockReturnValue(true);
+  try {
+    expect(() => buy(JSON.stringify(q))).toThrow(/rock/);
+  } finally {
+    block.mockRestore();
+  }
+  expect(() => buy("{}")).toThrow(/bill/);
+  const pad = homePadId(home);
+  buy(JSON.stringify(q));
+  buy(JSON.stringify(q));
+  expect(quote()).toBeUndefined();
+  expect(db.stationPlanHost.stationId.find(pad)?.planId).toBe(HOME_PAD_PLAN.id);
+  w.stepWorldTicks(8);
+  expect(padPowered(db, home)).toBe(true);
+  w.run(pilot.auth, (ctx) => {
+    const have = availableMaterials(ctx, characterId, home, "");
+    for (const id of Object.keys(bill)) expect(have.get(id) ?? 0).toBe(0);
+    const berthed = shipInBerth(
+      ctx,
+      ctx.db.character.id.find(characterId)!,
+      "",
+      home,
+      { requireStation: false },
+    );
+    const grown = designAfter(berthed, [{ do: "hull-add", cell: [14, 0] }]);
+    expect(padOverlap(grown)).toBe(true);
+  });
+  const guest = w.connectDevPlayer("uninvited-pad");
+  w.enterPlayer(guest, "Other");
+  expect(
+    visibleStations(w.harness.viewContext(guest.auth)).some(
+      (s) => s.stationId === pad,
+    ),
+  ).toBe(false);
+  const wing = () =>
+    visibleStations(w.harness.viewContext(pilot.auth)).find(
+      (s) => s.stationId === pad,
+    );
+  expect(wing()).toMatchObject({ factionId: "", paint: station.doc.theme });
+  paintStation(w, () =>
+    w.run(pilot.auth, (ctx) =>
+      startShipBuildQueue(ctx, {
+        shipId: home,
+        expectedInstanceRevision: expectedRevision,
+        commandsJson: JSON.stringify([
+          {
+            do: "look",
+            look: { ...shipLookOf(station.doc), theme: "federation" },
+          },
+        ]),
+        operationId: "paint-hangar",
+      }),
+    ),
+  );
+  expect(wing()).toMatchObject({ factionId: "", paint: "federation" });
+  const step = (localX: number, localY: number, dx: number, dy: number) =>
+    w.run(pilot.auth, (ctx) => {
+      const actor = {
+        ...ctx.db.character.id.find(characterId)!,
+        localX,
+        localY,
+      };
+      saveCharacter(ctx, actor);
+      expect(crossHomePad(ctx, actor, { dx, dy })).toBe(true);
+    });
+  step(2, 6.6, 0, 1);
+  expect(db.stationVisit.characterId.find(characterId)?.stationId).toBe(pad);
+  step(49.6, 2, 1, 0);
+  expect(
+    db.constructionLocation.characterId.find(characterId)?.instanceId,
+  ).toBe(home);
+  expect(db.character.id.find(characterId)?.shipId).toBe(home);
+  expect(padOverlap(station.doc)).toBe(false);
 }, 120000);

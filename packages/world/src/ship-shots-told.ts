@@ -61,8 +61,21 @@ export const barrelOf = ({
   barrelMask,
 });
 
+/** The shields that were hit since the last step. */
+export function tellShields({
+  db,
+}: {
+  db: Pick<Db, "shieldImpact" | "shieldImpactDue">;
+}) {
+  for (const row of [...db.shieldImpactDue.iter()]) {
+    db.shieldImpactDue.key.delete(row.key);
+    if (db.shieldImpact.key.find(row.key)) db.shieldImpact.key.update(row);
+    else db.shieldImpact.insert(row);
+  }
+}
 /** World step, after every gun that fires in it. */
 export function stepShotsTold({ db }: { db: Db }) {
+  tellShields({ db });
   for (const { key } of [...db.shipShotDue.iter()]) {
     db.shipShotDue.key.delete(key);
     const trace = db.shipMountTrace.key.find(key),
@@ -70,7 +83,8 @@ export function stepShotsTold({ db }: { db: Db }) {
     if (!trace) db.shipTraceTold.key.delete(key);
     else if (db.shipTraceTold.key.find(key)) db.shipTraceTold.key.update(trace);
     else db.shipTraceTold.insert(trace);
-    if (!cycle?.sequence) db.shipBarrelTold.key.delete(key);
+    // Without a shot there is no barrel to tell of: the ship is gone, or has other guns now.
+    if (!trace || !cycle?.sequence) db.shipBarrelTold.key.delete(key);
     else if (db.shipBarrelTold.key.find(key))
       db.shipBarrelTold.key.update(barrelOf(cycle));
     else db.shipBarrelTold.insert(barrelOf(cycle));

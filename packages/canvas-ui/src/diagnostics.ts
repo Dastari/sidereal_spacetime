@@ -4,6 +4,7 @@ import type {
 } from "@sidereal/render/diagnostics";
 import type { DebugFeature } from "@sidereal/render/debug-features";
 import {
+  mergeFurniture,
   RENDER_QUALITY_DEFAULTS,
   RENDER_SCALES,
   type RenderQuality,
@@ -455,7 +456,7 @@ export function createDiagnosticsUI(
         { icon: "refresh" },
       );
       at.y += 46;
-      const merged = url.searchParams.get("chunks") === "1";
+      const merged = mergeFurniture(url.searchParams);
       drawButton(
         ui,
         "diagnostics-chunks",

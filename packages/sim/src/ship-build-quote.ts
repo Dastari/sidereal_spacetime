@@ -208,6 +208,7 @@ export interface ShipsAtCounter {
     name: string;
     revision: string;
     documentJson: string;
+    pad?: { bill: Record<string, number>; kw: number; problem: string };
     stationThemes?: ShipThemeId[];
     stationPlan?: HullPlanStatus["highestPlan"];
     deckId: string;

@@ -51,6 +51,7 @@ export interface StationKitHints {
 type Kinds =
   | "floor"
   | "floorGrate"
+  | "landing"
   | "wall"
   | "wallPost"
   | "windowRib"
@@ -326,6 +327,7 @@ export function stationKitPieces(
   }
 
   return {
+    landing: (sink, { landing, far }) => landingFloor(kit, sink, landing, far),
     floor(sink, spec) {
       const {
           w,

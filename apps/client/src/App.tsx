@@ -92,7 +92,7 @@ import {
   stationReader,
   syncVisibleStationPlans,
 } from "./station-plan-loader";
-import { helmLayout, helmTrigger } from "./helm-mounts";
+import { helmLayout, helmTrigger, mountShots } from "./helm-mounts";
 import {
   enterOnFreshPower,
   isDamageUpdate,
@@ -342,6 +342,7 @@ import {
   getDomainRevisionHandle,
   getDomainRevisions,
   getSharedWorldBinding,
+  scannerBearings,
   type DbConnection,
   type RevisionDomain,
   type CharacterRow,
@@ -611,6 +612,7 @@ import {
   type ShipInside,
 } from "./station-boarding";
 import {
+  actionsInSight,
   combatActionsFromView,
   crewmatesFromViews,
   presentationLook,
@@ -2056,6 +2058,7 @@ export default function App({
     stationHere?.stationId,
     stationHere?.planId,
     stationHere?.planRevision,
+    stationHere?.paint,
     stationPlanReady,
   ]);
   const vesselNow = {
@@ -2068,7 +2071,7 @@ export default function App({
             id: stationHere.stationId,
             planId: stationHere.planId,
             planRevision: stationHere.planRevision,
-            factionId: stationHere.factionId,
+            factionId: stationHere.paint ?? stationHere.factionId,
           }
         : undefined,
     authoredFlightEffects: true,
@@ -3245,9 +3248,7 @@ export default function App({
   );
   const ownCombatAction =
     c && ready && actor?.connected
-      ? [...c.db.visibleCombatActions.iter()].find(
-          (row) => row.characterId === actor.id,
-        )
+      ? (c.db.ownCombatAction.characterId.find(actor.id) ?? undefined)
       : undefined;
   const reloadNow = reloadClock.current.read(
     ownCombatAction,
@@ -7053,6 +7054,21 @@ export default function App({
                     autopilot.set(nav.scope, point);
                     refresh((v) => v + 1);
                   },
+                  scannerBearings: () => {
+                    const conn = connection.current;
+                    const {
+                      ship,
+                      uiState: { tactical: nav },
+                    } = live.current;
+                    return conn && ship && nav && !nav.onStation
+                      ? scannerBearings(
+                          conn,
+                          nav.characterId,
+                          nav.systemId,
+                          ship.id,
+                        )
+                      : [];
+                  },
                   chartContacts: () => {
                     const conn = connection.current;
                     const { ship, uiState } = live.current;
@@ -8253,7 +8269,11 @@ export default function App({
           (constructionInstance
             ? constructionVisit?.standingElevationM
             : undefined)),
-      stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
+      stations: stationRows.map((row) => ({
+        ...row,
+        id: row.stationId,
+        factionId: row.paint ?? row.factionId,
+      })),
       captains:
         c && stationVisit ? [...c.db.visibleCaptains.iter()] : undefined,
       shopStock: c && stationVisit ? shopStock(c) : undefined,
@@ -8350,23 +8370,16 @@ export default function App({
       mountCharges: ready && c ? [...c.db.visibleShipRailCharges.iter()] : [],
       mountEvents:
         ready && c
-          ? [...c.db.visibleShipMountTraces.iter()].map((event) => {
-              const row = c.db.visibleShipBarrels.key.find(event.key);
-              if (row && row.sequence === event.sequence)
-                return {
-                  ...event,
-                  componentId: row.component,
-                  barrelMask: row.barrelMask,
-                };
-              return event.shipId === ship?.id
-                ? {
+          ? mountShots(c.db).map((event) =>
+              event.componentId || event.shipId !== ship?.id
+                ? event
+                : {
                     ...event,
                     componentId: helmMounts.find(
                       (m) => m.mount === event.mountId,
                     )?.component,
-                  }
-                : event;
-            })
+                  },
+            )
           : [],
       engineRedline:
         !!uiState.shipHud?.afterburner?.active ||
@@ -8619,7 +8632,7 @@ export default function App({
       selfCharacterId: actor?.id,
       combatActions:
         deliverInterior && ready && c && actor?.connected
-          ? combatActionsFromView(c.db.visibleCombatActions.iter())
+          ? combatActionsFromView(actionsInSight(c.db))
           : [],
       drones:
         deliverInterior && ready && c && stationVisit
