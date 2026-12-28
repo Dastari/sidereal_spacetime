@@ -9,6 +9,7 @@ import {
   drawMarker,
   edgeLayout,
   markerBounds,
+  markRange,
   rangeLabel,
   type BearingMarker,
 } from "./edge-markers";
@@ -1972,7 +1973,7 @@ export function createGameUI(
           m.kind +
           m.alert +
           m.label +
-          rangeLabel(m.distance) +
+          (m.quiet ? "" : markRange(m)) +
           m.lines?.join() +
           m.vitals?.hull +
           "," +
@@ -3953,7 +3954,7 @@ export function createGameUI(
                 ...{ ...leaving, open },
                 dock: dockFor(leaving),
               });
-          const chatWindow = chat?.window();
+          const chatPlace = chat?.place();
           const at = drawActionTip(ui, "object-tip", {
             ...tip,
             rows,
@@ -3976,7 +3977,7 @@ export function createGameUI(
               ...(lock ? [airlock] : []),
               ...(details ? [details] : []),
               ...(stationPanel ? [stationPanel] : []),
-              ...(chatWindow ? [chatWindow] : []),
+              ...(chatPlace ? [chatPlace] : []),
               ...(seat ? [seat] : []),
             ],
             bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },

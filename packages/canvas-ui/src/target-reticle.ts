@@ -7,7 +7,7 @@ import {
   drawMarker,
   drawMarkerLines,
   markerColors,
-  rangeLabel,
+  markRange,
   type BearingMarker,
 } from "./edge-markers";
 
@@ -39,9 +39,40 @@ const rank = {
 };
 const MIN_SIDE = 26;
 const EDGE = 6;
+/** How far before a gate its way in lies at most. */
+const ENTRY_M = 400;
 const known = (v?: number): v is number =>
   v !== undefined && Number.isFinite(v) && v >= 0;
 
+/** The very same place: a berth has its own, close to its station. */
+const samePlace = (a: TrackedMarker, b: TrackedMarker) =>
+  !!a.position &&
+  !!b.position &&
+  Math.hypot(a.position.x - b.position.x, a.position.y - b.position.y) <= 5;
+/** Each place says once how far it is: the star of the job for what is selected as well, and at a
+ * gate the way in for both of them (#2848). */
+function oneRange(markers: readonly TrackedMarker[]) {
+  const star = markers.find((m) => m.kind === "objective"),
+    chosen = markers.find((m) => m.kind === "selection"),
+    entry =
+      !!chosen?.key?.startsWith("space:gate:") &&
+      markers.some(
+        (m) =>
+          m.kind === "waypoint" &&
+          !!m.position &&
+          !!chosen.position &&
+          Math.hypot(
+            m.position.x - chosen.position.x,
+            m.position.y - chosen.position.y,
+          ) <= ENTRY_M,
+      ),
+    both = !!star && !!chosen && samePlace(star, chosen);
+  return markers.map((m) =>
+    (m === chosen && (entry || both)) || (m === star && entry && both)
+      ? { ...m, quiet: true }
+      : m,
+  );
+}
 /** Split markers between the object itself and the screen border. Each contact
  * is drawn once, in its most urgent role. */
 export function resolveMarkers(
@@ -67,17 +98,23 @@ export function resolveMarkers(
       };
     }
   }
-  const frames = unique.length
-    ? read?.(unique.map((m) => ({ key: m.key, ...m.position })))
+  const shown = oneRange(unique);
+  const frames = shown.length
+    ? read?.(shown.map((m) => ({ key: m.key, ...m.position })))
     : undefined;
   const framed: FramedMarker[] = [],
     edge: TrackedMarker[] = [];
-  unique.forEach((marker, i) => {
+  shown.forEach((marker, i) => {
     const frame = frames?.[i];
     // The visible hull already tells the pilot where the contact is.
     if (frame === "gone" || (frame && marker.kind === "sensor")) return;
     if (frame) framed.push({ ...marker, frame });
-    else edge.push(marker);
+    // At the edge the star says all of it.
+    else if (
+      marker.kind !== "selection" ||
+      !shown.some((m) => m.kind === "objective" && samePlace(m, marker))
+    )
+      edge.push(marker);
   });
   // A waypoint dropped on a framed contact would only repeat its brackets.
   return {
@@ -222,7 +259,8 @@ export function drawTargetReticle(
       bar.color,
     ),
   );
-  drawValueTag(ui, rangeLabel(marker.distance), at.label.x, at.label.y, color);
+  if (!marker.quiet)
+    drawValueTag(ui, markRange(marker), at.label.x, at.label.y, color);
   const lines = marker.lines?.length ?? 0;
   if (lines)
     drawMarkerLines(

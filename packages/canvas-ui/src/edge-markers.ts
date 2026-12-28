@@ -27,6 +27,8 @@ export type BearingMarker = {
   lines?: readonly string[];
   /** Something is wrong there: the mark turns red. */
   alert?: boolean;
+  /** Another mark of the same place says how far it is. */
+  quiet?: boolean;
 };
 const colorOf = (p: Pick<BearingMarker, "kind" | "alert">) =>
   p.alert ? markerColors.target : markerColors[p.kind];
@@ -69,6 +71,11 @@ export function rangeLabel(m: number) {
       ? (m / 1000).toFixed(1) + " km"
       : Math.round(m / 1000).toLocaleString("en") + " km";
 }
+/** At a way point whole metres, as in the card. */
+export const markRange = (p: Pick<BearingMarker, "kind" | "distance">) =>
+  p.kind === "waypoint" && p.distance < 10
+    ? Math.round(p.distance) + " m"
+    : rangeLabel(p.distance);
 /** Half width, and the reach above and below, of a marker with its range. */
 const HALF = 40,
   ABOVE = 20,
@@ -297,10 +304,17 @@ export function drawMarker(
     drawValueTag(ui, nameText(p.label), x, y + 6, color);
     return;
   }
-  drawValueTag(ui, rangeLabel(p.distance), x, y + 6, color);
+  let row = y + 6;
+  if (!p.quiet) {
+    drawValueTag(ui, markRange(p), x, row, color);
+    row += NAME;
+  }
   // On a plate like the range: bare letters are lost on a light floor.
-  if (p.label) drawValueTag(ui, nameText(p.label), x, y + 6 + NAME, color);
-  drawMarkerLines(ui, p, x, y + 6 + (p.label ? NAME * 2 : NAME));
+  if (p.label) {
+    drawValueTag(ui, nameText(p.label), x, row, color);
+    row += NAME;
+  }
+  drawMarkerLines(ui, p, x, row);
 }
 /** What to do at the place, under its range. */
 export function drawMarkerLines(
