@@ -12,6 +12,8 @@ import {
  */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
+import { shipPart } from "@sidereal/content/ship-part-items";
+import { crateOnGrid } from "./ship-stores-fit";
 import { CARGO_CONTAINER_SPECS } from "@sidereal/content/cargo-containers";
 import { goesToFreight, machineName } from "@sidereal/content/factory";
 import { itemTags } from "@sidereal/content/item-tags";
@@ -238,22 +240,25 @@ function spaceNeeded(def: ReturnType<Definitions["preview"]>) {
   return `${def.name} needs ${def.width} × ${def.height} cells and ${def.massKg} kg`;
 }
 
-/** An anchored station can never visit a freight counter. Refuse only impossible
- * orders here. A suitable crate need not be empty until collection. */
+function fitsCrate(def: ReturnType<Definitions["preview"]>) {
+  const crate = CARGO_CONTAINER_SPECS["cargo-crate-large"];
+  return (
+    def.massKg <= crate.maxMassKg &&
+    Math.max(def.width, def.height) <= crate.gridWidth &&
+    Math.min(def.width, def.height) <= crate.gridHeight
+  );
+}
+
+/** Only ship components can stand in their own sealed packaging. */
 export function checkStationProduct(
   ctx: Context,
   shipId: string,
   product: string,
 ) {
   const id = ofHands(product);
-  if (!id || !isOwnStation(ctx.db, shipId)) return;
+  if (!id || !isOwnStation(ctx.db, shipId) || shipPart(id)) return;
   const def = itemDefinitions(ctx).preview(id);
-  const crate = CARGO_CONTAINER_SPECS["cargo-crate-large"];
-  if (
-    def.massKg > crate.maxMassKg ||
-    Math.max(def.width, def.height) > crate.gridWidth ||
-    Math.min(def.width, def.height) > crate.gridHeight
-  )
+  if (!fitsCrate(def))
     throw Error(
       `${spaceNeeded(def)}. No cargo crate can hold it. Make it aboard a ship and collect it at a freight counter`,
     );
@@ -280,21 +285,65 @@ export function storeStationOutput(
     bill[id] = (bill[id] ?? 0) + count;
   }
   if (!Object.keys(goods).length) return false;
+  const source = machineBoxId(line.id, machineId);
+  const shown = sidesOf(ctx, source).filter(({ side }) => side === "out");
   const defs = itemDefinitions(ctx);
   const crates = gridStorageOf(db, line.instanceId).map(({ container }) => ({
     id: container.id,
     isShip: true,
   }));
+  // A boxed component owns the entire footprint. Place it on the same
+  // station and deck, with the usual checks for doors, equipment and crew.
+  // A refusal anywhere rolls back every placement with the operation.
+  const boxed = [];
+  for (const [definitionId, count] of Object.entries(bill)) {
+    if (!shipPart(definitionId)) continue;
+    const current = shown.find(
+      ({ item }) => item.definitionId === definitionId,
+    );
+    const def = current ? defs.item(current.item) : defs.preview(definitionId);
+    if (fitsCrate(def)) continue;
+    delete bill[definitionId];
+    for (let n = 0; n < count; n++) {
+      const sizeClass = "ship-part-box";
+      const containerId = crateOnGrid(ctx, line.instanceId, [
+        { sizeClass, label: `Boxed ${def.name}` },
+      ]);
+      if (
+        !containerId ||
+        db.shipCargoContainer.id.find(containerId)?.deckId !== line.deckId
+      ) {
+        const spec = CARGO_CONTAINER_SPECS[sizeClass];
+        throw Error(
+          `No room on the cargo grid. Boxed ${def.name} needs ${spec.footprintCellsX} × ${spec.footprintCellsY} m of clear floor on this deck and weighs ${def.massKg} kg`,
+        );
+      }
+      const root = db.inventoryContainer.id.find(containerId)!;
+      db.inventoryContainer.id.update({
+        ...root,
+        width: def.width,
+        height: def.height,
+        maxMassKg: def.massKg,
+      });
+      boxed.push({
+        kind: "insert" as const,
+        definitionId,
+        containerId,
+        x: 0,
+        y: 0,
+        rotated: false,
+        quantity: 1,
+      });
+    }
+  }
   const plan = planContainerReturn(ctx, defs, crates, bill, () => false);
   if (!plan.ok)
     throw Error(
       `No room on the cargo grid. ${spaceNeeded(defs.preview(plan.definitionId))} in a crate on this station`,
     );
 
-  const source = machineBoxId(line.id, machineId);
-  const shown = sidesOf(ctx, source).filter(({ side }) => side === "out");
   const touched = new Set<string>();
-  for (const op of plan.ops) {
+  for (const op of [...plan.ops, ...boxed]) {
     if (op.kind !== "insert") throw Error("Expected a free cargo space");
     const { definitionId, containerId, x, y, rotated, quantity } = op;
     const at = shown.findIndex(

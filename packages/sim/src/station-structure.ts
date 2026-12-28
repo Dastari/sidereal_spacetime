@@ -845,6 +845,13 @@ export const PINNED_STATION_PLANS: readonly StationPlanDocument[] = [
 ];
 const registeredPlans = new Map<string, StationPlanDocument>();
 
+/** Discard a client-loaded plan and all of its room patches on a change of reader. */
+export function forgetPublishedStationPlan(key: string) {
+  if (!registeredPlans.delete(key)) return;
+  for (const cached of byStation.keys())
+    if (cached.endsWith("|" + key)) byStation.delete(cached);
+}
+
 /** Registers a runtime-published station plan document for client-side `hostedStation` lookups. */
 export function registerStationPlanDocument(doc: StationPlanDocument): void {
   const baseRev = doc.plan.baseRevision;

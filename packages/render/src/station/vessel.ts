@@ -19,6 +19,7 @@ import {
   readStationDeckId,
   stationDeckId,
 } from "@sidereal/sim/station-structure";
+import { seatSteps } from "@sidereal/sim/station-seats";
 import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import {
@@ -142,6 +143,17 @@ interface Displayed {
 
 /** Of a picture in play, for the signs of rooms that came into view. */
 const SIGNS_MS = 3;
+/** Of a picture in play, for the seats of a new station. */
+const SEATS_MS = 6;
+/** Where people sit on a station that is new here, worked out before it is built
+ * and with pictures in between: some 0.1 s on Keystone. */
+export async function seatStationAhead(input: StationInput) {
+  const station = hostedStation({ ...input, stationId: input.id });
+  if (!station) return;
+  const work = seatSteps(station);
+  while (!stepUntil(work, performance.now() + SEATS_MS))
+    await new Promise<void>((next) => setTimeout(next));
+}
 export function createStationVessel(
   scene: Scene,
   parent: TransformNode,
@@ -590,7 +602,12 @@ export function createStationVessel(
           reducedMotion: state.reducedMotion,
         }) || changed;
       if (live) {
-        const drawn = ways.draw(at, toCamera, view.rooms.visible);
+        const drawn = ways.draw(
+          at,
+          toCamera,
+          view.rooms.visible,
+          dt === Infinity ? (sliceMs ?? Infinity) : undefined,
+        );
         const of = [ways.glows(), batteries?.glows() ?? none];
         if (of.some((cards, i) => cards !== soft.of[i]))
           soft = { of, all: of.flat() };

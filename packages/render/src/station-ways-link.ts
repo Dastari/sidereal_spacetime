@@ -396,6 +396,7 @@ export function createStationWaysLink(
       displayed: At,
       toCamera: StationPoint,
       rooms: ReadonlySet<string>,
+      ms?: number,
     ): boolean {
       let changed = false;
       const wing =
@@ -407,14 +408,12 @@ export function createStationWaysLink(
       );
       for (const view of views)
         if (
-          view.update(live, now, {
-            wing,
-            x,
-            y,
-            height: feet.z,
-            camera: toCamera,
-            rooms,
-          })
+          view.update(
+            live,
+            now,
+            { wing, x, y, height: feet.z, camera: toCamera, rooms },
+            ms,
+          )
         )
           changed = true;
       return changed;

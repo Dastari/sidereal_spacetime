@@ -117,6 +117,7 @@ import {
   takeLot,
   type Origins,
 } from "./goods-origin";
+import { freePartBoxes, fitPartBoxes } from "./boxed-part";
 import { keptSource } from "./stack-marks";
 import { gridStorageOf, otherStorageOf, whereNotOnGrid } from "./grid-storage";
 import { isShipLockedInTransit } from "./gate-hold";
@@ -486,10 +487,11 @@ function sourceContainers(
   actorId: string,
   shipId: string,
   stationId: string,
-): { id: string; isShip: boolean }[] {
+  includeParts = false,
+): { id: string; isShip: boolean; boxed?: boolean }[] {
   const { db } = ctx;
   const seen = new Set<string>();
-  const out: { id: string; isShip: boolean }[] = [];
+  const out: { id: string; isShip: boolean; boxed?: boolean }[] = [];
   const push = (id: string, isShip: boolean) => {
     if (seen.has(id)) return;
     const c = db.inventoryContainer.id.find(id);
@@ -501,6 +503,9 @@ function sourceContainers(
   for (const { container } of gridStorageOf(db, shipId))
     push(container.id, true);
   if (isOwnStation(db, shipId)) {
+    if (includeParts)
+      for (const { crate } of freePartBoxes(db, shipId))
+        out.push({ id: crate.id, isShip: true, boxed: true });
     // The station is always A in a station docking link. Passes never grant a claim on guest freight.
     for (const link of db.shipDockingLink.by_ship_a.filter(shipId)) {
       const access = db.gameShipAccess.shipId.find(link.shipBId);
@@ -582,6 +587,7 @@ export function availableMaterialSources(
     actorId,
     shipId,
     stationId,
+    true,
   ))
     scan(containerId, (id, n) => add(id, isShip ? "crates" : "inventory", n));
   for (const container of otherStorageOf(ctx.db, shipId))
@@ -616,7 +622,13 @@ export function availableMaterials(
         add(row.definitionId, row.quantity);
     }
   }
-  for (const { id } of sourceContainers(ctx, actorId, shipId, stationId)) {
+  for (const { id } of sourceContainers(
+    ctx,
+    actorId,
+    shipId,
+    stationId,
+    true,
+  )) {
     for (const item of ctx.db.inventoryItem.by_container.filter(id)) {
       if (item.equipmentSlot || (item.grade ?? 1) !== 1) continue;
       if ([...ctx.db.inventoryContainer.by_parent_item.filter(item.id)].length)
@@ -735,12 +747,19 @@ export function reserveAvailableMaterials(
   bill: Readonly<Bill>,
   /** Not for what is paid back whole to the owner: that would set free what stays with the ship. */
   useKept = true,
+  reserveBoxes = false,
 ): {
   reserved: Bill;
   missing: { definitionId: string; quantity: number }[];
   origins: Origins;
 } {
-  const containers = sourceContainers(ctx, actor.id, shipId, stationId);
+  const containers = sourceContainers(
+    ctx,
+    actor.id,
+    shipId,
+    stationId,
+    reserveBoxes,
+  );
   const touchedShip = new Set<string>();
   const origins = noOrigins();
   const reserved: Bill = {};
@@ -765,7 +784,7 @@ export function reserveAvailableMaterials(
       }
     }
     // 2. Ship hold, crates aboard, personal inventory
-    for (const { id: containerId, isShip } of containers) {
+    for (const { id: containerId, isShip, boxed } of containers) {
       if (left <= 0) break;
       const items = [...ctx.db.inventoryItem.by_container.filter(containerId)]
         .filter(
@@ -792,7 +811,19 @@ export function reserveAvailableMaterials(
           SHOP_ITEM_SOURCE
         )
           addBill(origins.shop, { [definitionId]: take });
-        if (take < have) {
+        if (boxed) {
+          if (take !== 1 || have !== 1 || !isCraftedItem(ctx.db, item.id))
+            fail("Invalid boxed part");
+          const definitions = itemDefinitions(ctx);
+          (origins.boxes ??= []).push({
+            source: CRAFTED_ITEM_SOURCE,
+            massKg: definitions.item(item).massKg,
+            itemRevision: definitions.pin(item).itemRevision.toString(),
+            containerId,
+            itemId: item.id,
+            definitionId,
+          });
+        } else if (take < have) {
           ctx.db.inventoryItem.id.update({ ...item, quantity: have - take });
         } else {
           ctx.db.inventoryItem.id.delete(item.id);
@@ -801,6 +832,7 @@ export function reserveAvailableMaterials(
         }
         left -= take;
         took += take;
+        if (boxed) continue;
         if (isShip) touchedShip.add(containerId);
         else touchedPersonal = true;
       }
@@ -1599,6 +1631,9 @@ export function giveBack(
   reserved: Readonly<Bill>,
 ) {
   const own = ownersPart(ctx, shipId, bill, reserved);
+  // These parts never left the grid. Do not also refund their materials.
+  for (const { definitionId } of origins.boxes ?? [])
+    if (own[definitionId]) addBill(own, { [definitionId]: 1 }, -1);
   if (Object.keys(own).length)
     returnMaterials(
       ctx,
@@ -1750,6 +1785,8 @@ export function startShipBuildQueue(
     shipId,
     dockedStationId,
     required,
+    true,
+    home,
   );
 
   const now = ctx.timestamp.microsSinceUnixEpoch;
@@ -2021,6 +2058,8 @@ export function startShipRepairQueue(
     shipId,
     plan.stationId,
     remainingStepsNeed(plan.steps, 0),
+    true,
+    isOwnStation(ctx.db, shipId),
   );
   queueRepair(ctx, actor, shipId, operationId, { ...plan, ...material });
   writeStationReceipt(ctx, {
@@ -2418,6 +2457,8 @@ export function waitForMaterial(
       shipId,
       liveStationId,
       shortfall,
+      true,
+      isOwnStation(ctx.db, shipId),
     );
     addBill(reserved, topUp.reserved);
     addOrigins(origins, topUp.origins);
@@ -2576,7 +2617,11 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     )) {
       const taken = Math.min(qty, reserved[id] ?? 0);
       if (taken > 0) {
-        takeLot(reserved, origins, { [id]: taken });
+        const lot = takeLot(reserved, origins, { [id]: taken });
+        fitPartBoxes(ctx, shipId, lot, {
+          actorId: actor.id,
+          causationId: activeQueue.operationId,
+        });
         addBill(spent, { [id]: taken });
       }
     }
@@ -2727,11 +2772,17 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   });
 
   // Move this step's material from reserved -> spent.
+  const fittedBoxes: NonNullable<Origins["boxes"]> = [];
   const spent = JSON.parse(activeQueue.spentJson) as Bill;
   for (const [id, qty] of Object.entries(step.materialBill)) {
     const taken = Math.min(qty, reserved[id] ?? 0);
     if (taken > 0) {
-      takeLot(reserved, origins, { [id]: taken });
+      const lot = takeLot(reserved, origins, { [id]: taken });
+      fitPartBoxes(ctx, shipId, lot, {
+        actorId: actor.id,
+        causationId: `${activeQueue.operationId}:step:${activeQueue.currentStep}`,
+      });
+      if (lot.boxes) fittedBoxes.push(...lot.boxes);
       addBill(spent, { [id]: taken });
     }
   }
@@ -2750,6 +2801,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
     operationId: `${activeQueue.operationId}:step:${activeQueue.currentStep}`,
     commands: JSON.stringify(step.commands),
     parts: JSON.stringify({
+      ...(fittedBoxes.length && { fittedBoxes }),
       own: Object.fromEntries(
         Object.entries(step.materialBill).filter(([id]) => !!shipPart(id)),
       ),

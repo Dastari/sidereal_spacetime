@@ -1,3 +1,4 @@
+import { useNativeShaders } from "../native-shaders";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
@@ -216,7 +217,11 @@ export function attachPrints(
   tex.hasAlpha = true;
   tex.anisotropicFilteringLevel = 4;
   const faces = instrumentCoordinates(prints);
-  const material = new StandardMaterial("Orbital/print", scene, !!faces);
+  const material = new StandardMaterial(
+    "Orbital/print",
+    scene,
+    !!faces && !useNativeShaders(scene),
+  );
   const motion = faces && new InstrumentMotion(material);
   material.disableLighting = true;
   material.diffuseColor = Color3.Black();

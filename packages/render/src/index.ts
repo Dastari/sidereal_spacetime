@@ -385,7 +385,11 @@ import { createShipArea, type ShipFrame } from "./see-ship";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { createStationAhead, type StationDoorstep } from "./station/ahead";
 import { createStationInspector } from "./station/inspect";
-import { createStationVessel, type StationVessel } from "./station/vessel";
+import {
+  createStationVessel,
+  seatStationAhead,
+  type StationVessel,
+} from "./station/vessel";
 import { arrivalView, createLastPicture } from "./last-picture";
 import { createVesselAhead } from "./vessel-ahead";
 import type { ShopStock } from "./station-shops/attach";
@@ -3644,7 +3648,12 @@ async function buildWorld(
     // On the way to a screen that the player uses, and back.
     const clearM = freePose
       ? 0
-      : (pageScreens()?.aim(camera, dt, state.reducedMotion) ?? 0);
+      : (pageScreens()?.aim(
+          camera,
+          dt,
+          state.reducedMotion,
+          state.pageScreens?.foot,
+        ) ?? 0);
     restOutlines(scene, clearM > 0);
     options.onFrameCamera?.(camera);
     // Drawn only: undone right after the render, so picking and the aim sent never see it.
@@ -4816,6 +4825,7 @@ async function buildWorld(
     let prefab: PrefabShipViewHandle | undefined;
     try {
       if (!ahead) loadProgress.begin("place");
+      if (input.station) await seatStationAhead(input.station);
       loaded = input.station
         ? createStationVessel(scene, root, input.station, {
             glow: stationGlow,
