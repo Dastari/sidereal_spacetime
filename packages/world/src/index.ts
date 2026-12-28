@@ -3551,6 +3551,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       syncOutlooks(ctx.db, connected) ||
         physics.changedMotions > 0 ||
         secondChanged,
+      secondChanged,
     );
     if (placesResult.changed)
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);

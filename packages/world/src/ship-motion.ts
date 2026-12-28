@@ -62,6 +62,10 @@ const plain = (wide: WideRow, moving: Omit<SmallRow, "id">): ShipMotionRow => {
  */
 type Known = { wide: WideRow; small: boolean; motion: ShipMotionRow };
 const SHIPS = Symbol("ship motions");
+const CROSSED = Symbol("ship cell crossings");
+/** Only meaningful inside one world step. Outside it, check all places. */
+export const changedShipCells = (db: object) =>
+  rowsOfStep(db, CROSSED, () => new Set<string>());
 /** One row serves many readers, so nobody may write into it. */
 const known = (wide: WideRow, small?: Omit<SmallRow, "id">): Known => ({
   wide,
@@ -273,6 +277,12 @@ export function writeShipMotion(db: object, row: ShipMotionRow, every = false) {
     ships = knownShips(db),
     before = ships?.get(row.shipId),
     wide = ships ? before?.wide : shipWorldMotion.shipId.find(row.shipId);
+  const crossed =
+    !wide ||
+    wide.systemId !== row.systemId ||
+    wide.cellX !== row.cellX ||
+    wide.cellY !== row.cellY;
+  if (crossed) changedShipCells(db)?.add(row.shipId);
   if (!wide || !shipMotion) {
     const next = { ...row, motionId: 0 };
     moved(db, row.systemId, wide?.systemId);
@@ -291,15 +301,7 @@ export function writeShipMotion(db: object, row: ShipMotionRow, every = false) {
   else shipMotion.insert(small);
   const age = serverTick - wide.serverTick;
   let next = wide;
-  if (
-    every ||
-    !old ||
-    wide.systemId !== row.systemId ||
-    wide.cellX !== row.cellX ||
-    wide.cellY !== row.cellY ||
-    age < 0n ||
-    age >= WIDE_TICKS
-  )
+  if (every || !old || crossed || age < 0n || age >= WIDE_TICKS)
     shipWorldMotion.shipId.update((next = { ...row, motionId: id }));
   ships?.set(row.shipId, known(next, small));
 }
@@ -308,6 +310,7 @@ export function insertShipMotion(db: object, row: ShipMotionRow) {
     ships = knownShips(db);
   moved(db, row.systemId);
   (db as MotionDb).shipWorldMotion.insert(wide);
+  changedShipCells(db)?.add(row.shipId);
   ships?.set(row.shipId, known(wide));
 }
 /** Before the wide row is archived or removed: it holds everything again, the small row is gone. */
