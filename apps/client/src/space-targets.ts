@@ -102,6 +102,10 @@ export function readTargetId(key: string | undefined) {
 
 /** A station that a player owns. It is a vessel like a ship; only it stays, and everybody knows of it at
  * any distance. */
+const veinOf = (db: Db, rockId: string) =>
+  [...(db.nearbyFieldRockVeins?.iter() ?? [])].find(
+    (vein) => vein.rockId === rockId,
+  );
 const ownedStation = (db: Db, id: string) =>
   db.visibleOwnStations?.shipId.find(id);
 
@@ -651,9 +655,7 @@ export function targetDetails(
     case "rock": {
       const row = db.nearbyFieldAsteroids.id.find(id)!,
         shapes = [...(db.nearbyRockShapes?.iter() ?? [])],
-        vein = [...(db.nearbyFieldRockVeins?.iter() ?? [])].find(
-          (vein) => vein.rockId === id,
-        ),
+        vein = veinOf(db, id),
         found = rockContents(row, vein, shapes),
         buyers =
           found && vein
@@ -927,8 +929,17 @@ export function targetView(
           ? { text: "Hostile", tone: "danger" }
           : { text: "Neutral", tone: "success" };
   }
-  if (target.kind === "rock" && helm && !offers.length)
-    note = "This ship has no mining laser for it.";
+  if (target.kind === "rock" && helm && !offers.length) {
+    const rock = db.nearbyFieldAsteroids.id.find(target.id);
+    // An empty rock says so itself. No laser would help there.
+    if (
+      rock &&
+      rockContents(rock, veinOf(db, target.id), [
+        ...(db.nearbyRockShapes?.iter() ?? []),
+      ])
+    )
+      note = "This ship has no mining laser for it.";
+  }
   if (target.kind === "salvage" && !offers.length)
     note = helm
       ? "A salvage projector or a salvage drone brings it aboard. Or go out to it."
