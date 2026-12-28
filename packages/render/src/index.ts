@@ -243,7 +243,7 @@ import type { SeatContact } from "./crew/seat-presentation";
 import { createVoxelCrewVisual } from "./crew/voxel-crew";
 import type { VisorEvent } from "./crew/crew-visor";
 import type { CrewLoadState } from "./crew/crew-load";
-import { EVA } from "@sidereal/sim/eva";
+import { EVA, prefabEvaModel } from "@sidereal/sim/eva";
 import { shownWork, workFacing, type CrewWorkState } from "./crew/crew-work";
 import { createRemoteCrew, type RemoteCrewState } from "./crew/remote-crew";
 import {
@@ -385,7 +385,13 @@ import type { StationStateRow } from "./station-signs/attach";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { bodiesFromStation } from "./station/space-openings";
 import { createStationSurround } from "./station/surround";
-import { createShipArea, type ShipFrame } from "./see-ship";
+import {
+  createShipArea,
+  nearStation,
+  openRoundShip,
+  type ShipFrame,
+  wholeShip,
+} from "./see-ship";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { createStationAhead, type StationDoorstep } from "./station/ahead";
 import { createStationInspector } from "./station/inspect";
@@ -3876,16 +3882,24 @@ async function buildWorld(
           !eva &&
           // Over a pad the station stays open round the ship until none of it is drawn any more.
           (!insideStation || (!!pad?.liftM && !pad.hangar.alone)) &&
-          ((state.interior &&
-            state.berthHeading !== undefined &&
-            constructionFrame) ||
-            pad?.liftM)
+          (pad?.liftM ||
+            (constructionFrame &&
+              docksNow &&
+              nearStation(docksNow, viewerPoint())))
           ? shipArea(
               shipRoot,
-              constructionFrame ?? { centerX: 0, centerY: 0, halfExtent: 16 },
+              prefabBinding
+                ? wholeShip(
+                    prefabEvaModel(prefabBinding.doc, prefabBinding.catalog),
+                  )
+                : (constructionFrame ?? {
+                    centerX: 0,
+                    centerY: 0,
+                    halfExtent: 16,
+                  }),
               walkingElevation,
               // Under a landing pad all that lies above goes, as its hatch shuts.
-              pad?.openM,
+              openRoundShip(!state.interior, pad?.openM),
             )
           : undefined,
         !!eva && (eva.upright ? "upright" : "flat"),
