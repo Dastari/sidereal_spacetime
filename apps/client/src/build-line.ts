@@ -186,7 +186,8 @@ const machines: BuildTool[] = BUILD_KINDS.filter(isMachineKind).map((id) => {
     group: sizeGroup[size],
     name: machineName(facility, size),
     short: FACILITY_NAMES[facility],
-    text: shortPrice(BUILD_PRICES[id]),
+    text: goodsText(BUILD_PRICES[id]).replace(" and ", ", "),
+    compactPrice: shortPrice(BUILD_PRICES[id]),
     icon: icons[family],
     picture: `/assets/factory/icons/${facility}-${size}.webp`,
     get detail() {

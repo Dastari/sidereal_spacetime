@@ -97,7 +97,7 @@ function openIn(prefabId: string, tool: string, smeltersElsewhere = 0, outside?:
     ),
   } as unknown as DbConnection;
   const buttons = new Map<string, () => void>();
-  let said = "";
+  let said = "", bill = "";
   const ui = serviceTestUi({
     button: ((
       id: string,
@@ -107,6 +107,7 @@ function openIn(prefabId: string, tool: string, smeltersElsewhere = 0, outside?:
       o?: { description?: string },
     ) => {
       buttons.set(id, run);
+      if (id === "build-tool-" + tool) bill = o?.description ?? "";
       if (id === "build-commit") said = o?.description ?? "";
     }) as never,
   });
@@ -147,6 +148,7 @@ function openIn(prefabId: string, tool: string, smeltersElsewhere = 0, outside?:
     );
   return {
     said: read,
+    bill: () => (display.draw(ui), bill),
     mouse,
     submit,
     commit: () => buttons.get("build-commit")!(),
@@ -237,4 +239,9 @@ test("outside the starter hold the heavy fabricator flags the footprint before b
   expect(aboard("fed.s.wren-plan", "heavyFabricator")).toContain("No hold fits 5 × 3 m.");
   expect(aboard("fed.s.wren-plan", "smelter")).toContain("Go into a cargo room");
   expect(aboard("fed.l.albatross-plan", "heavyFabricator")).toContain("Go into a cargo room");
+});
+
+test("machine bills name the goods to buy even before entering the hold", () => {
+  const build = openIn("fed.s.wren-plan", "heavyFabricator", 0, { group: "Small", highestPlan: "S" });
+  expect(build.bill()).toContain("62 iron ingots, 16 copper cathodes");
 });
