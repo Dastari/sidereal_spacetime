@@ -9078,6 +9078,8 @@ export const VisibleSalvageContainerStatus = __t.object("VisibleSalvageContainer
   pulledBy: __t.string(),
   pulledMount: __t.string(),
   pullSeconds: __t.f64(),
+  oreRock: __t.string(),
+  looseKg: __t.f64(),
 });
 export type VisibleSalvageContainerStatus = __Infer<typeof VisibleSalvageContainerStatus>;
 
