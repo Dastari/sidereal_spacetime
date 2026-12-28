@@ -961,7 +961,15 @@ function plateBefore({ doc, catalog }: HullPlan, at: P2) {
   platesAsked ??= import("@sidereal/sim/structure/skin")
     .then((m) => (plates = m))
     .catch(() => (platesAsked = undefined));
-  return plates?.hullAtHands(doc, catalog, at);
+  // The outside of the hull is worked out over some pictures: until then the hands are free (#1904).
+  const since = performance.now();
+  return plates?.evaBodyModelAhead(
+    doc,
+    catalog,
+    () => performance.now() - since >= 2,
+  )
+    ? plates.hullAtHands(doc, catalog, at)
+    : undefined;
 }
 /** How far from the middle of a body its hands reach a hull, metres. */
 const HULL_REACH_M = EVA.bodyRadiusM + 0.5;
