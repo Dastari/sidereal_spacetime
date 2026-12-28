@@ -1226,9 +1226,9 @@ async function buildWorld(
     viewCalm = createViewCalm(scene);
   let quietAt = Infinity,
     quietBuilt = false,
+    wavePrepared = false,
     jumpPrepared = false;
-  /** A jump may come: on the way to a gate, or the own drive charges. Its shaders are built then, one at a
-   * time, and never while the game is still loading (#1637). */
+  /** A gate in range or the start of charging gives the next draw priority. */
   const jumpAhead = () =>
     performance.now() >= quietAt &&
     (/charging|opening/.test(gatesNow?.drive?.phase ?? "") ||
@@ -1246,8 +1246,9 @@ async function buildWorld(
             beyond &&
             Math.hypot(x - displayed.x, y - displayed.y) < BEYOND_NEAR_M,
         )?.beyond);
-  const showJumpWaves = () => {
-    const near = !!gatesNow?.gates.length || !!gatesNow?.driveTank,
+  const showJumpWaves = (fogMotion: ReturnType<typeof fogMotionNow>) => {
+    const near =
+        !!gatesNow?.gates.length || !!gatesNow?.driveTank || !!gatesNow?.drive,
       // Players on weak machines turn the smoothing off, and with it all that bends the picture.
       off = antialiasing.snapshot().effective.mode === "off";
     jumpWaves.update(near ? (gatesNow?.waves ?? []) : [], displayed, {
@@ -1285,8 +1286,21 @@ async function buildWorld(
     }
     // Before the player walks out in other clothes than at the start.
     if (!firstFrame && suitMeshes.length) suitUp(SUIT_MS);
-    if (!jumpPrepared && jumpAhead())
-      jumpPrepared = (off || jumpWaves.prepare()) && environment.prepareJump();
+    // Preparing only at charge was too late for the very first frame.
+    // A drive at rest can build these variants before it has a destination.
+    if (near && nowMs >= quietAt) {
+      const urgent = jumpAhead();
+      if (!jumpPrepared || (!off && !wavePrepared)) {
+        const budget = shaderBudget(scene);
+        if (budget.due(urgent ? "next" : "background")) return;
+        const started = performance.now();
+        if (!off && !wavePrepared) wavePrepared = jumpWaves.prepare();
+        else if (!jumpPrepared) jumpPrepared = environment.prepareJump();
+        budget.charge(started);
+      } else if (!jumpNow() && !state.reducedMotion) {
+        environment.prepareJumpFog(fogMotion);
+      }
+    }
   };
   /** True while one is drawn. */
   const showSensorPings = () => {
@@ -4263,7 +4277,7 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
-    showJumpWaves();
+    showJumpWaves(fogMotion);
     mark?.("other");
     const requestedEffects = effectsAsked();
     state.equipmentAudio?.(requestedEffects);

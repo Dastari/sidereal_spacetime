@@ -900,6 +900,7 @@ export function createSpaceEnvironment(
     },
     /** The sky of a jump, a shader at a time. True when it is all there. */
     prepareJump: () => jumpSky?.prepare() ?? true,
+    prepareJumpFog: (motion: FogMotion) => area.prepareJumpFog(motion),
     /** What space is like in this picture, blended (`@sidereal/sim/ambience`), and the lightning of now. */
     get area() {
       return seen;
@@ -958,6 +959,7 @@ export function createSpaceEnvironment(
     /** Disabled/arrival celestial body meshes ready for bounded WebGPU pipeline prewarming. */
     prewarmMeshes(): AbstractMesh[] {
       const meshes = reviewedSystem.prewarmMeshes();
+      if (jumpSky) meshes.push(...jumpSky.prewarmMeshes());
       for (const entry of entries.values()) {
         if (!entry.node.isDisposed() && !entry.node.isEnabled(false)) {
           meshes.push(...entry.node.getChildMeshes());

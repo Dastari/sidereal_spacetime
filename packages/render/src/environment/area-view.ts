@@ -398,6 +398,18 @@ export function createAreaView(scene: Scene, root: TransformNode) {
   let warmedFlow: FogMotion = "off",
     probeAt = 0;
   return {
+    // The flow programs are the same in every system. No destination data
+    // is read here, and no fog mesh is activated by the warm-up.
+    prepareJumpFog(motion: FogMotion) {
+      if (motion === "off" || (warmedFlow === motion && flowMotion === motion))
+        return true;
+      if (budget.due("background")) return false;
+      const started = performance.now();
+      const ready = prepareFlow(motion);
+      if (ready) warmedFlow = motion;
+      budget.charge(started);
+      return ready;
+    },
     prepareArrival(
       next: SpaceRegion,
       motion: FogMotion,
