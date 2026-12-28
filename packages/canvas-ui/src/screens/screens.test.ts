@@ -383,6 +383,43 @@ test("private instrument pages fit every glass and disappear with the visible pa
     }
 });
 
+test("the last gauge keeps company without repeating or dropping a reading", () => {
+  const tiles = Array.from({ length: 13 }, (_, i) => ({
+    id: String(i),
+    label: "Drive " + (i + 1),
+    value: 31 + i + "%",
+    share: (31 + i) / 100,
+  }));
+  const page = open(
+    "power",
+    SAMPLE_SIZES.find((s) => s.id === "systems")!,
+    "plain",
+    "own",
+    () =>
+      createSheetView(
+        {
+          sheet: () => ({
+            id: "readings",
+            title: "Readings",
+            icon: "bolt",
+            tiles,
+          }),
+          room: () => ({ title: "Power", icon: "bolt" }),
+        },
+        vi.fn(),
+      ),
+  );
+  const seen: string[] = [];
+  for (let i = 0; i < tiles.length; i++) {
+    const values = page.said.filter((word) => word.endsWith("%"));
+    expect(values.length).toBeGreaterThan(1);
+    seen.push(...values);
+    if (!page.keys().includes("key-next")) break;
+    page.press("key-next");
+  }
+  expect(seen).toEqual(tiles.map((t) => t.value));
+});
+
 test("touch keeps its identity and the wheel turns a long sheet on the glass", () => {
   const page = open("shop", SAMPLE_SIZES[4], "plain", "own", () =>
     createSheetView(
