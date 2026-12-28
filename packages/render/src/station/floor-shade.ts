@@ -145,26 +145,39 @@ export function stationFloorShade(
   return { points, alphas, indices };
 }
 
+/** The shade of one room, and the height of its floor. */
+export type StationFloorShade = ReturnType<typeof stationFloorShade> & {
+  upM: number;
+};
+/** One mesh for the shade of any number of rooms, station frame. */
 export function createStationFloorShade(
   scene: Scene,
   name: string,
   material: StandardMaterial,
-  { points, alphas, indices }: ReturnType<typeof stationFloorShade>,
+  rooms: readonly StationFloorShade[],
 ) {
-  if (!indices.length) return;
+  const count = rooms.reduce((n, { alphas }) => n + alphas.length, 0),
+    indices: number[] = [];
+  if (!rooms.some(({ indices }) => indices.length)) return;
   const data = new VertexData(),
-    positions = new Float32Array(alphas.length * 3),
-    colors = new Float32Array(alphas.length * 4);
-  alphas.forEach((alpha, i) => {
-    positions.set([points[i * 2]!, OVER_M, -points[i * 2 + 1]!], i * 3);
-    colors[i * 4 + 3] = alpha;
-  });
+    positions = new Float32Array(count * 3),
+    colors = new Float32Array(count * 4);
+  let from = 0;
+  for (const room of rooms) {
+    room.alphas.forEach((alpha, i) => {
+      positions.set(
+        [room.points[i * 2]!, room.upM + OVER_M, -room.points[i * 2 + 1]!],
+        (from + i) * 3,
+      );
+      colors[(from + i) * 4 + 3] = alpha;
+    });
+    for (const i of room.indices) indices.push(from + i);
+    from += room.alphas.length;
+  }
   data.positions = positions;
   data.colors = colors;
   data.indices =
-    alphas.length < 65_536
-      ? new Uint16Array(indices)
-      : new Uint32Array(indices);
+    count < 65_536 ? new Uint16Array(indices) : new Uint32Array(indices);
   const mesh = new Mesh(name, scene);
   data.applyToMesh(mesh);
   mesh.hasVertexAlpha = true;
