@@ -4,7 +4,7 @@
  *
  * A large hull has a hundred thousand triangles. All of them at once held up the picture for 4 to 40 ms in
  * the moment of a hit, so a cut is work in small steps (`cutting`), done a little in each picture. The search
- * for the surface under a hole (`surfaceNear`) goes the same way: seven rays through all of the hull took more.
+ * for the surface under a hole (`surfaceMeshes`) goes the same way: seven rays through all of the hull took more.
  */
 import type { DataArray } from "@babylonjs/core/types";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -36,15 +36,14 @@ export interface Cut {
     d: number,
   ])[];
 }
-/** A corner of the cut surface: where it lies between the corners of one triangle. */
-export type Corner = readonly [
-  a: number,
-  b: number,
-  c: number,
-  u: number,
-  v: number,
-  w: number,
-];
+import {
+  A_STEP,
+  clip,
+  inMesh,
+  type Corner,
+  type SurfaceMesh,
+} from "./hole-surface";
+export { A_STEP, type Corner };
 /** Larger things are painted first; what is small on them is left out after so many. */
 const MOST_PAINTS = 3;
 
@@ -99,61 +98,6 @@ export function prismCut(
       }),
     ],
   };
-}
-
-/** Triangles, or corners, between two looks at the clock. */
-export const A_STEP = 1200;
-
-/** The triangles of one mesh inside of the planes, given in its own frame. */
-function* clip(
-  positions: ArrayLike<number>,
-  indices: ArrayLike<number>,
-  planes: readonly (readonly number[])[],
-): Generator<void, Corner[][]> {
-  const out: Corner[][] = [],
-    away = (i: number, p: readonly number[]) =>
-      positions[i * 3]! * p[0]! +
-      positions[i * 3 + 1]! * p[1]! +
-      positions[i * 3 + 2]! * p[2]! -
-      p[3]!;
-  triangles: for (let t = 0; t + 2 < indices.length; t += 3) {
-    if (t && t % (3 * A_STEP) === 0) yield;
-    const a = indices[t]!,
-      b = indices[t + 1]!,
-      c = indices[t + 2]!;
-    let crossed = false;
-    for (const p of planes) {
-      const da = away(a, p),
-        db = away(b, p),
-        dc = away(c, p);
-      if (da > 0 && db > 0 && dc > 0) continue triangles;
-      crossed ||= da > 0 || db > 0 || dc > 0;
-    }
-    let shape: Corner[] = [
-      [a, b, c, 1, 0, 0],
-      [a, b, c, 0, 1, 0],
-      [a, b, c, 0, 0, 1],
-    ];
-    if (crossed)
-      for (const p of planes) {
-        const d = [away(a, p), away(b, p), away(c, p)],
-          far = (k: Corner) => k[3] * d[0]! + k[4] * d[1]! + k[5] * d[2]!,
-          next: Corner[] = [];
-        shape.forEach((from, i) => {
-          const to = shape[(i + 1) % shape.length]!,
-            f = far(from),
-            g = far(to);
-          if (f <= 0) next.push(from);
-          if (f <= 0 === g <= 0) return;
-          const k = f / (f - g),
-            mix = (n: 3 | 4 | 5) => from[n] + (to[n] - from[n]) * k;
-          next.push([a, b, c, mix(3), mix(4), mix(5)]);
-        });
-        if ((shape = next).length < 3) continue triangles;
-      }
-    out.push(shape);
-  }
-  return out;
 }
 
 /** Square metres of the triangles as they lie in the plan. Those of a closed skin over the cut fill it once. */
@@ -315,25 +259,13 @@ type NearMesh = Exclude<
   void
 >;
 
-/** Planes of the ship in the frame of one of its meshes. */
-const inMesh = (planes: Cut["planes"], m: ArrayLike<number>) =>
-  planes.map(([x, y, z, d]) => [
-    x * m[0]! + y * m[1]! + z * m[2]!,
-    x * m[4]! + y * m[5]! + z * m[6]!,
-    x * m[8]! + y * m[9]! + z * m[10]!,
-    d - (x * m[12]! + y * m[13]! + z * m[14]!),
-  ]);
-
-/** The surface of a ship inside of a cut, in the frame of the ship, to be looked at along lines. */
-export function* surfaceNear(
+/** Snapshot only geometry, never send scene objects to a worker. */
+export function* surfaceMeshes(
   root: TransformNode,
   skip: TransformNode,
   cut: Cut,
-): Generator<
-  void,
-  (from: Vector3, along: Vector3) => SurfacePoint | undefined
-> {
-  const triangles: Vector3[] = [];
+): Generator<void, SurfaceMesh[]> {
+  const meshes: SurfaceMesh[] = [];
   for (const mesh of meshesNear(
     root,
     (mesh) =>
@@ -345,53 +277,18 @@ export function* surfaceNear(
   )) {
     yield;
     if (!mesh) continue;
-    const { positions: p, place } = mesh;
-    for (const [corner] of yield* clip(
-      ...([p, mesh.indices, inMesh(cut.planes, place.m)] as const),
-    ))
-      for (let k = 0; k < 3; k++) {
-        const i = corner![k]! * 3;
-        triangles.push(
-          Vector3.TransformCoordinatesFromFloatsToRef(
-            ...([p[i]!, p[i + 1]!, p[i + 2]!, place] as const),
-            new Vector3(),
-          ),
-        );
-      }
-  }
-  return (from, along) => {
-    let best = Infinity,
-      normal: Vector3 | undefined;
-    for (let i = 0; i < triangles.length; i += 3) {
-      const a = triangles[i]!,
-        ab = triangles[i + 1]!.subtract(a),
-        ac = triangles[i + 2]!.subtract(a),
-        h = Vector3.Cross(along, ac),
-        det = Vector3.Dot(ab, h);
-      if (Math.abs(det) < 1e-9) continue;
-      const s = from.subtract(a),
-        u = Vector3.Dot(s, h) / det,
-        q = Vector3.Cross(s, ab),
-        v = Vector3.Dot(along, q) / det,
-        far = Vector3.Dot(ac, q) / det;
-      if (u < 0 || v < 0 || u + v > 1 || far < 0 || far >= best) continue;
-      best = far;
-      normal = Vector3.Cross(ab, ac);
-    }
-    if (!normal) return;
-    normal.normalize();
-    return {
-      at: from.add(along.scale(best)),
-      normal: Vector3.Dot(normal, along) > 0 ? normal.negate() : normal,
-    };
-  };
-}
-export interface SurfacePoint {
-  at: Vector3;
-  /** Against the line it was found along. */
-  normal: Vector3;
-}
 
+    meshes.push({
+      fixed:
+        !!mesh.from.metadata?.shipStructure &&
+        !mesh.from.getVertexBuffer(VertexBuffer.PositionKind)?.isUpdatable(),
+      positions: mesh.positions,
+      indices: mesh.indices,
+      matrix: mesh.place.m,
+    });
+  }
+  return meshes;
+}
 /** All of a cut at once: only where no picture waits for it. */
 export function cutPiece(...of: Parameters<typeof cutting>) {
   const work = cutting(...of);

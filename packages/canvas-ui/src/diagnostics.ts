@@ -434,6 +434,21 @@ export function createDiagnosticsUI(
     // keeps comparisons independent of the previous shader cache.
     if (typeof location !== "undefined") {
       const url = new URL(location.href);
+      const worker = url.searchParams.get("structureWorker") === "1";
+      drawButton(
+        ui,
+        "diagnostics-structure-worker",
+        worker
+          ? "Reload without structure worker"
+          : "Reload with structure worker",
+        { x: at.x, y: at.y, w: at.w, h: 36 },
+        () => {
+          url.searchParams.set("structureWorker", worker ? "0" : "1");
+          location.assign(url);
+        },
+        { icon: "refresh" },
+      );
+      at.y += 46;
       const merged = url.searchParams.get("chunks") === "1";
       drawButton(
         ui,
