@@ -2178,7 +2178,16 @@ function workingScanners(
   );
   if (!power?.corePowered) return;
   const rig = readShipArmament(ctx, shipId);
-  if (!rig || isShipDestroyed(ctx, shipId)) return;
+  // The fitted rig already has the exact plan and catalogue used for
+  // destruction checks. Avoid decoding the wide construction row twice.
+  if (
+    !rig ||
+    isShipDestroyed(ctx, shipId, {
+      doc: rig.doc,
+      catalog: rig.catalog.revision,
+    })
+  )
+    return;
   const supply = JSON.parse(power.supplyJson);
   // Read only where something is timed: it changes at every step (ship-power-level.ts).
   const now = () => power.solvedMicros;
@@ -2200,7 +2209,7 @@ function workingScanners(
       !isDisrupted(shipId + "|" + a.mount),
   );
   if (!scan.length) return;
-  const defense = ctx.db.shipDefense.shipId.find(shipId);
+  const defense = surveying ? undefined : ctx.db.shipDefense.shipId.find(shipId);
   const identify = (id: string) => {
     if (id === shipId || isShipLockedInTransit(ctx.db, id)) return;
     const attacked = defense?.attacker === id && defense.untilMicros > now();
@@ -2390,6 +2399,9 @@ function targetSignature(
     now,
   );
 }
+// A changed plan or refit has a different Armament. Only the installed
+// mass is constant. Meter output, weapon heat and dark mode remain live.
+const quietMass = new WeakMap<Armament, number>();
 function fittedSignature(
   ctx: ReadContext,
   id: string,
@@ -2420,6 +2432,18 @@ function fittedSignature(
       row,
     ]),
   );
+  if (meter && !station && !cycles.size) {
+    const cached = quietMass.get(target);
+    if (cached !== undefined) signature.mass = cached;
+    else {
+      for (const mount of target.doc.mounts) {
+        const component = target.installed(mount.id);
+        if (component) addComponentSignature(signature, component, 0, 0, 0);
+      }
+      quietMass.set(target, signature.mass);
+    }
+    return signature;
+  }
   const flight = meter
     ? undefined
     : ctx.db.constructionFlightCompiled.shipId.find(id);
