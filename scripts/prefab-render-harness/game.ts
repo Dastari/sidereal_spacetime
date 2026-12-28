@@ -39,6 +39,7 @@ import { EVA, prefabEvaModel } from "@sidereal/sim/eva";
 import { fitBerth, shipDockProfile } from "@sidereal/sim/station-docking";
 import type { StationDockingState } from "../../packages/render/src/station-docking";
 import { visitorRooms } from "./visitor-rooms";
+import { splitVisitorDocument,mergeVisitorDocument } from "@sidereal/sim/visitor-document";
 import { createPerformanceProbe } from "./performance-probe";
 import { sceneSurface } from "../../packages/canvas-ui/src/scene-surface";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
@@ -218,6 +219,16 @@ async function main() {
     doc,
     defaultPrefabComponentCatalog(),
   );
+  // Compare the former whole-plan delivery with the same walk on a guest shell.
+  const rooms = q.has("visitor") ? visitorRooms(construction,doc):undefined;
+  const full = JSON.stringify(construction);
+  const split = q.get("visitor")==="rooms"?splitVisitorDocument(full):undefined;
+  const shown = (x:number,y:number)=>{
+    if(!split||!rooms)return full;
+    const visible = new Set(rooms(x,y));
+    return mergeVisitorDocument(split.shellJson,split.rooms.filter(r=>visible.has(r.roomId)).map(r=>r.pieces));
+  };
+  const firstDocument = shown(Number(q.get("x")??0),Number(q.get("y")??0));
   // Production-renderer fleet fixture: one occupied ship plus public-only
   // exterior projections. These accepted-shaped rows never connect to a DB.
   const fleetSize = Math.max(1, Math.min(140, Number(q.get("fleet")) || 1));
@@ -339,7 +350,7 @@ async function main() {
                   : undefined,
       construction: {
         instanceId: construction.layout.id,
-        documentJson: JSON.stringify(construction),
+        documentJson: firstDocument,
         deckId: "deck-0",
       },
       onScene: (s) => {
@@ -532,11 +543,10 @@ async function main() {
       },
     });
   }
-  if (q.has("visitor")) {
-    const rooms = visitorRooms(construction, doc);
+  if (rooms) {
     const answer = () => {
       state.interiorScope =
-        q.get("visitor") === "1"
+        q.get("visitor") === "1" || split
           ? {
               instanceId: construction.layout.id,
               deckId: "deck-0",
@@ -546,11 +556,14 @@ async function main() {
     };
     answer();
     Object.assign(window, {
-      __prefabMove: (x: number, y: number) => {
+      __prefabMove: async (x: number, y: number) => {
         state.localX = x;
         state.localY = y;
         answer();
+        const documentJson=shown(x,y);
+        if(split) await world.showRooms({construction:{instanceId:construction.layout.id,deckId:"deck-0",documentJson}});
         world.update({ ...state });
+        return state.interiorScope?.visibleRooms;
       },
     });
   }
