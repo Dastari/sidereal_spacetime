@@ -38,6 +38,7 @@ import {
   type TargetPart,
 } from "@sidereal/sim/ship-captain";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
+import { visibleShipIds } from "./shared-world-views";
 import { activeCharacterFor } from "./active-character";
 import { rockInCircle, rocksOnTheWay } from "./asteroid-fields";
 import { isDead, isShipDestroyed } from "./combat-damage";
@@ -248,7 +249,8 @@ function supplyShips(db: Context["db"], systemId: string) {
   const found = new Map<string, ShipMotionRow>();
   if (db.freighter.count() === 0n) return found;
   for (const { shipId, stage } of db.freighter.iter()) {
-    if (stage !== "hauling" && stage !== "fleeing") continue;
+    if (stage !== "hauling" && stage !== "fleeing" && stage !== "adrift")
+      continue;
     const ship = shipMotionOf<ShipMotionRow>(db, shipId);
     if (ship?.systemId === systemId) found.set(shipId, ship);
   }
@@ -780,19 +782,25 @@ export function removeShip(ctx: Context, shipId: string) {
 export function ownPirateNotices(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.shipId) return [];
-  const systemId = ctx.db.worldAdmission.characterId.find(actor.id)?.systemId;
-  // Everybody in the system hears a supply ship that is shot at.
+  if (
+    !ctx.db.pirateShip.count() ||
+    ctx.db.evaBody.characterId.find(actor.id) ||
+    ctx.db.stationVisit.characterId.find(actor.id)
+  )
+    return [];
+  const here = new Set(visibleShipIds(ctx));
+  // A freighter can identify the robber to a nearby witness. A distant
+  // scanner gets only the caller's anonymous echo in ownFlightCalls.
   const calls = [...ctx.db.freighter.iter()].flatMap((row) =>
-    row.stage !== "beaten" &&
-    shipMotionOf(ctx.db, row.shipId)?.systemId === systemId
+    row.stage !== "beaten" && here.has(row.shipId)
       ? [...ctx.db.pirateShip.by_target.filter(row.shipId)]
-          .filter(({ stage }) => stage === "attack")
-          .map((pirate) => ({ ...pirate, stage: "hunting" }))
+          .filter((p) => p.stage === "attack" && here.has(p.shipId))
+          .map((p) => ({ ...p, stage: "hunting" }))
       : [],
   );
   // One that only comes nearer has not said a word yet.
   const own = [...ctx.db.pirateShip.by_target.filter(actor.shipId)].filter(
-    ({ stage }) => stage !== "patrol",
+    ({ stage, shipId }) => stage !== "patrol" && here.has(shipId),
   );
   return [...own, ...calls].map(({ shipId, baseId, stage, stageMicros }) => {
     const base = PIRATE_BASES.find((b) => b.id === baseId);

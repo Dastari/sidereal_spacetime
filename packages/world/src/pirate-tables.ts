@@ -46,7 +46,7 @@ export const pirateShip = table(
   },
 );
 /** For everybody aboard the ship it watches, warns or fights. Stage `hunting`: it shoots at a supply ship, and
- * everybody in that system hears the call for help. */
+ * only a witness with both contacts hears who is attacking. */
 export const ownPirateNoticeProjection = t.row("PirateNotice", {
   shipId: t.string().primaryKey(),
   name: t.string(),

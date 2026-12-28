@@ -33,6 +33,7 @@ import {
   type PatrolStage,
 } from "@sidereal/sim/ship-patrol";
 import { stationHullModel } from "@sidereal/sim/station-hull";
+import { visibleShipIds } from "./shared-world-views";
 import { activeCharacterFor } from "./active-character";
 import { rockInCircle, rocksOnTheWay } from "./asteroid-fields";
 import { isShipDestroyed } from "./combat-damage";
@@ -444,11 +445,18 @@ function clearWreck(
 /** For everybody aboard the ship that it helps. */
 export function ownPatrolNotices(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
-  if (!actor?.shipId) return [];
-  return [...ctx.db.patrolShip.by_helped.filter(actor.shipId)].map(
-    ({ shipId, stage, stageMicros }) => ({
+  if (
+    !actor?.shipId ||
+    !ctx.db.patrolShip.count() ||
+    ctx.db.evaBody.characterId.find(actor.id) ||
+    ctx.db.stationVisit.characterId.find(actor.id)
+  )
+    return [];
+  const here = visibleShipIds(ctx);
+  return [...ctx.db.patrolShip.by_helped.filter(actor.shipId)]
+    .filter((row) => here.includes(row.shipId))
+    .map(({ shipId, stage, stageMicros }) => ({
       ...{ shipId, stage, stageMicros },
       name: ctx.db.ship.id.find(shipId)?.name ?? "",
-    }),
-  );
+    }));
 }
