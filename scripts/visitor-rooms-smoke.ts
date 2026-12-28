@@ -138,19 +138,27 @@ export async function visitorRoomsSmoke(options: {
       operationId: crypto.randomUUID(),
     });
     await wait(() => guest.actor().shipId === shipId, "guest aboard");
-    /** The rooms of a built ship have ids of their own; the design names them. */
+    const [{ document_json }] = options.sql(
+        ["document_json"],
+        `construction_instance WHERE id = '${shipId}'`,
+      ),
+      document = JSON.parse(String(document_json)),
+      { document: design, identities } = document.prefab as {
+        document: typeof STARTER_PREFAB;
+        identities: Record<string, string>;
+      };
+    // The owner supplies the test's key. The guest shell cannot name even a stock room.
     const seen = () => {
       const row = [...spy.db.ownInteriorVisibility.iter()][0],
         ship = [...spy.db.ownConstructionInstances.iter()].find(
           ({ id }) => id === shipId,
         );
       if (!row || !ship) return [];
-      const ids = JSON.parse(row.visibleRoomIdsJson) as string[],
-        names = JSON.parse(ship.documentJson).prefab.identities as Record<
-          string,
-          string
-        >;
-      return Object.keys(names).filter((name) => ids.includes(names[name]));
+      const ids = JSON.parse(row.visibleRoomIdsJson) as string[];
+      const shell = JSON.parse(ship.documentJson).prefab;
+      assert(shell.document.rooms.every((room: {label:string})=>room.label==="Room"));
+      assert(!Object.keys(shell.identities).some(key=>key.startsWith("room-")));
+      return Object.keys(identities).filter((name) => ids.includes(identities[name]));
     };
     await wait(
       () => seen().length > 0 && spy.db.ownInteriorRooms.count() > 0n,
@@ -166,16 +174,7 @@ export async function visitorRoomsSmoke(options: {
     );
     assert(known.length < all.length, "some rooms stay hidden");
 
-    const [{ document_json }] = options.sql(
-        ["document_json"],
-        `construction_instance WHERE id = '${shipId}'`,
-      ),
-      document = JSON.parse(String(document_json)),
-      { document: design, identities } = document.prefab as {
-        document: typeof STARTER_PREFAB;
-        identities: Record<string, string>;
-      },
-      nameOf = (room: string) => `Owner's name of ${room}`;
+    const nameOf = (room: string) => `Owner's name of ${room}`;
     for (const room of design.rooms) {
       Object.assign(room, { label: nameOf(room.id) });
       const built = document.layout.rooms.find(
@@ -213,7 +212,7 @@ export async function visitorRoomsSmoke(options: {
     await wait(
       () =>
         ofShip().every((room) =>
-          found(room).some((f) => f.startsWith("ownInteriorRooms")),
+          found(room).includes(`ownInteriorRooms: ${nameOf(room.id)}`),
         ),
       "new names of the rooms in sight",
     );
