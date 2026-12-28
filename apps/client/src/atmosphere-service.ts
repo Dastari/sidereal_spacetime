@@ -1,3 +1,4 @@
+import { stationVisitFor } from "./station-visit";
 import { nameText } from "@sidereal/canvas-ui/kit";
 import {
   createServiceWindow,
@@ -296,13 +297,22 @@ export function openAtmosphereService(
       );
       return view;
     }
-    const groups = new Map<string, AirReading[]>([[character.shipId, []]]);
+    const visit = stationVisitFor(character, db.ownStationVisit.iter());
+    const groups = new Map<string, AirReading[]>();
+    if (!visit) groups.set(character.shipId, []);
     for (const row of db.ownShipAtmosphere.iter()) {
       const group = groups.get(row.shipId);
       if (group) group.push(row);
       else groups.set(row.shipId, [row]);
     }
-    if (!groups.get(character.shipId)?.length)
+    if (visit && !groups.size)
+      rows.push({
+        kind: "empty",
+        icon: "life-support",
+        title: "No ship readings available",
+        detail: "Board a ship to check its atmosphere.",
+      });
+    else if (!visit && !groups.get(character.shipId)?.length)
       rows.push({
         kind: "empty",
         icon: "life-support",

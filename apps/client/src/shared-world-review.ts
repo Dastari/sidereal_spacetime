@@ -1,3 +1,5 @@
+import { stationVisitFor, type StationVisit } from "./station-visit";
+
 /** True only when a construction visit is a separate review, not the active character's own live ship. */
 export function isInConstructionReview(
   characters: readonly { shipId: string; connected: boolean }[],
@@ -13,6 +15,7 @@ export function sharedWorldJoinDecision(input: {
   active: boolean;
   admissionReady: boolean;
   inConstructionReview: boolean;
+  visits?: readonly StationVisit[];
   characters: readonly { id: string; shipId: string; connected: boolean }[];
   ships: readonly { id: string; revision: bigint }[];
   admissions: readonly {
@@ -31,12 +34,22 @@ export function sharedWorldJoinDecision(input: {
   if (actors.length !== 1)
     return blocked("A single active character is required.");
   const actor = actors[0]!;
-  const ships = input.ships.filter((row) => row.id === actor.shipId);
-  if (ships.length !== 1)
-    return blocked("The active character’s ship is not available.");
   if (input.admissions.length > 1)
     return blocked("Multiple admissions require explicit character selection.");
   const admission = input.admissions[0];
+  const visit = stationVisitFor(actor, input.visits ?? []);
+  if (visit) {
+    if (
+      admission &&
+      admission.characterId === actor.id &&
+      admission.shipId === visit.returnShipId
+    )
+      return { kind: "admitted" as const, admission };
+    return blocked("Board a ship to enter the shared system.");
+  }
+  const ships = input.ships.filter((row) => row.id === actor.shipId);
+  if (ships.length !== 1)
+    return blocked("The active character’s ship is not available.");
   if (admission) {
     if (admission.characterId === actor.id && admission.shipId === actor.shipId)
       return { kind: "admitted" as const, admission };

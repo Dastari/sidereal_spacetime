@@ -53,6 +53,7 @@ export function useSharedWorldEntry(
       admissionReady: !!getSharedWorldBinding(c)?.readiness.getSnapshot(),
       inConstructionReview: isInConstructionReview(characters, locations),
       characters,
+      visits: c ? [...c.db.ownStationVisit.iter()] : [],
       ships: c ? [...c.db.ownShips.iter()] : [],
       admissions: c ? [...c.db.ownWorldAdmission.iter()] : [],
     };

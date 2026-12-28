@@ -132,6 +132,11 @@ function setup() {
     }[],
     ownShipPower: [] as { shipId: string; instanceRevision: bigint }[],
     ownConstructionInstances: [{ id: "a", revision: 6n }],
+    ownStationVisit: [] as {
+      characterId: string;
+      stationId: string;
+      returnShipId: string;
+    }[],
     ownCharacters: [{ id: "me", shipId: "a", connected: true }],
     ownWorldAdmission: [
       { characterId: "me", shipId: "a", systemId: HOME_SYSTEM, revision: 1n },
@@ -759,4 +764,23 @@ it("offers the owner a tow home, first in another star system and last at home (
   expect(reducers.callShipTow).toHaveBeenLastCalledWith({ call: false });
   data.ownShips.length = 0;
   expect(paint().buttons).toEqual([]);
+});
+
+it("distinguishes a station visit from an admission still loading and rechecks a request after leaving the ship", async () => {
+  const { data, paint, reducers } = setup();
+  const request = paint().get("Request docking");
+  data.ownCharacters[0]!.shipId = "port";
+  data.ownStationVisit.push({
+    characterId: "me",
+    stationId: "port",
+    returnShipId: "a",
+  });
+  expect(paint().text).toContain("Board a ship");
+  expect(paint().buttons).toEqual([]);
+  await request();
+  expect(reducers.requestShipDock).not.toHaveBeenCalled();
+  data.ownStationVisit.length = 0;
+  expect(paint().text).toContain("Waiting for ship");
+  data.ownCharacters[0]!.shipId = "a";
+  expect(paint().get("Request docking")).toBeDefined();
 });

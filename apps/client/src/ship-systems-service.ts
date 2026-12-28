@@ -1,3 +1,4 @@
+import { stationVisitFor } from "./station-visit";
 import { thrustByMount } from "./remote-exhaust";
 import { shipReadings, visibleInstruments } from "./part-readings";
 import { kilowatts } from "@sidereal/sim/component-control";
@@ -99,7 +100,12 @@ export function openShipSystemsService(
     const actors = [...connection.db.ownCharacters.iter()].filter(
       (row) => row.connected,
     );
-    const actor = actors.length === 1 ? actors[0] : undefined;
+    const connected = actors.length === 1 ? actors[0] : undefined;
+    const visit = stationVisitFor(
+      connected,
+      connection.db.ownStationVisit.iter(),
+    );
+    const actor = visit ? undefined : connected;
     const owned = [...connection.db.ownShips.iter()].some(
       (row) => row.id === actor?.shipId,
     );
@@ -111,7 +117,7 @@ export function openShipSystemsService(
           (row) => row.id === actor?.shipId,
         )
       : undefined;
-    return { actor, owned, binding, instance };
+    return { actor, owned, binding, instance, visit };
   }
   let map: ReturnType<typeof systemsMap> | undefined;
   function closeInspection() {
@@ -246,8 +252,7 @@ export function openShipSystemsService(
     );
   // The owner can check the design revision. Crew have no owner document.
   // Negative demand is the server's "unavailable" for other passengers.
-  const readableGrid = () => {
-    const { actor, instance, owned } = context();
+  const readableGrid = ({ actor, instance, owned } = context()) => {
     if (!ready || !actor) return;
     const grid = instance
       ? gridOf(instance)
@@ -267,7 +272,8 @@ export function openShipSystemsService(
   // when other parts go short.
   function refreshPower() {
     if (disposed) return;
-    const supply = readableGrid(),
+    const here = context(),
+      supply = readableGrid(here),
       grid = supply?.grid;
     if (grid?.shortJson !== listedShort) {
       listedShort = grid?.shortJson;
@@ -283,7 +289,9 @@ export function openShipSystemsService(
         (supply?.ratedKw === undefined
           ? kilowatts(grid.demandW / 1000) + " demand"
           : powerText(grid, supply.ratedKw))
-      : "Grid reading unavailable";
+      : here.visit
+        ? "On foot at a station"
+        : "Grid reading unavailable";
     if (state.power !== power) {
       state.power = power;
       callbacks.invalidate();
@@ -291,7 +299,7 @@ export function openShipSystemsService(
   }
   function refresh() {
     if (disposed) return;
-    const { actor, owned, binding, instance } = context();
+    const { actor, owned, binding, instance, visit } = context();
     if (
       inspection &&
       (!owned ||
@@ -306,7 +314,7 @@ export function openShipSystemsService(
       documentJson = instance?.documentJson;
       source = systemsDesignSource(documentJson);
     }
-    const crew = isCrewHere(connection.db);
+    const crew = !visit && isCrewHere(connection.db);
     const network = [...connection.db.ownShipNetworks.iter()].find(
       (r) => r.shipId === actor?.shipId,
     );
@@ -368,12 +376,14 @@ export function openShipSystemsService(
     );
     state = {
       ready,
-      name: nameHere(),
-      status: budget
-        ? (estimate ? "Estimate · " : "") + budgetStatus(budget)
-        : !owned && !crew
-          ? "Only the owner and crew can read ship systems"
-          : "No compatible power installation",
+      name: visit ? "Ship systems" : nameHere(),
+      status: visit
+        ? "Board a ship to check its systems"
+        : budget
+          ? (estimate ? "Estimate · " : "") + budgetStatus(budget)
+          : !owned && !crew
+            ? "Only the owner and crew can read ship systems"
+            : "No compatible power installation",
       error,
       pending,
       budget: budget
@@ -738,6 +748,7 @@ export function openShipSystemsService(
   const watched = [
     connection.db.ownConstructionInstances,
     connection.db.ownCharacters,
+    connection.db.ownStationVisit,
     connection.db.ownShips,
     connection.db.ownAuthoredFlights,
     connection.db.ownAuthoredFlightPowerFittings,
