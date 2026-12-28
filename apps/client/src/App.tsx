@@ -34,6 +34,7 @@ import { chartView } from "./chart-view";
 import { targetWindowChoice } from "./target-window-choice";
 import { openOwnStationService, ownStationHere } from "./own-station-service";
 import { letGoMark } from "./let-go";
+import { planOf } from "./station-plan";
 import { courseTo, goalPlaces, placeAt, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
@@ -8716,8 +8717,7 @@ export default function App({
         : undefined;
     const host = claim && c?.db.visibleStations.stationId.find(claim.stationId);
     const berth =
-      host &&
-      hostedStation(host)?.plan.berths.find((b) => b.id === claim?.berthId);
+      host && planOf(host)?.berths.find((b) => b.id === claim?.berthId);
     const rounds =
       combat && combat.shotCost > 0
         ? Math.floor(combat.energy / combat.shotCost)
