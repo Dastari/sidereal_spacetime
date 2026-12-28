@@ -204,6 +204,7 @@ export const exercisePrefabPowerSmoke = db.reducer({action:t.string()},auth.game
     ctx.db.shipPowerDevice.id.update({...battery,energyJ:123456});
     // The owner reads the exact joules while nobody steps the shown figures.
     for(const row of [...ctx.db.shipPowerMeter.iter()])ctx.db.shipPowerMeter.id.delete(row.id);
+    for(const row of [...ctx.db.shipPingCharge.iter()])ctx.db.shipPingCharge.id.delete(row.id);
   }else if(args.action==="recompile"){
     ctx.db.shipPowerState.shipId.delete(ship.id);
     // The game always drops both together.

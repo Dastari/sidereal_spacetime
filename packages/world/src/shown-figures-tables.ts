@@ -88,6 +88,16 @@ export const shipPowerMeter = table(
     em: t.f64().default(-1),
   },
 );
+/** Same run id and rounding as ship_power_meter. The ping button only needs the crossing.
+ * Keep the cost too so a tuning change can immediately fall back to the displayed charge. */
+export const shipPingCharge = table(
+  { name: "ship_ping_charge" },
+  {
+    id: t.u32().primaryKey(),
+    costJ: t.f64(),
+    low: t.bool(),
+  },
+);
 /** Compact per-ship shown afterburner state, keyed by `ship_running_order.runId` (#558).
  * `flags`: bit 0 = requested, bit 1 = active (`mode === "burn"`), bit 2 = locked. */
 export const shipBurnerMeter = table(
