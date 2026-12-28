@@ -440,10 +440,10 @@ export function prefabObjectDetails(
       });
   }
   if (def.power.generationKw > 0)
-    stats.push({ label: "Power output", value: kw(def.power.generationKw) });
+    stats.push({ label: "Rated output", value: kw(def.power.generationKw) });
   if (def.power.activeKw > 0)
     stats.push({
-      label: "Power draw",
+      label: "Rated draw",
       value:
         def.power.idleKw > 0 && def.power.idleKw !== def.power.activeKw
           ? `${kw(def.power.activeKw)} (idle ${kw(def.power.idleKw)})`
@@ -454,7 +454,7 @@ export function prefabObjectDetails(
   if (def.heat.activeKw > 0)
     stats.push({ label: "Rated heat", value: kw(def.heat.activeKw) });
   if (def.heat.rejectionKw > 0)
-    stats.push({ label: "Heat rejection", value: kw(def.heat.rejectionKw) });
+    stats.push({ label: "Rated cooling", value: kw(def.heat.rejectionKw) });
   if (def.propulsion)
     stats.push({
       label: def.propulsion.role === "main" ? "Thrust" : "Manoeuvre thrust",

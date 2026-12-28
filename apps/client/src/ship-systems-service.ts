@@ -1,3 +1,4 @@
+import { shipReadings } from "./part-readings";
 import { shipName } from "@sidereal/content/display-names";
 import { systemsMap } from "./systems-map";
 import { tables, type DbConnection } from "@sidereal/net";
@@ -208,7 +209,11 @@ export function openShipSystemsService(
         : shipId && hullEntries.length
           ? JSON.stringify([actor?.id ?? "", shipId, "hull"])
           : "";
-    const next = JSON.stringify([key, directory]);
+    state.readings =
+      ready && actor && shipId
+        ? shipReadings(shipId, db.ownShipInstruments.iter())
+        : undefined;
+    const next = JSON.stringify([key, directory, state.readings]);
     state.directory = directory;
     state.directoryKey = key;
     refreshPower();
@@ -330,8 +335,10 @@ export function openShipSystemsService(
       ready,
       name: nameHere(),
       status: budget
-        ? budgetStatus(budget)
-        : "No compatible power installation",
+        ? (estimate ? "Estimate · " : "") + budgetStatus(budget)
+        : !owned && !isCrewHere(connection.db)
+          ? "Only the owner and crew can read ship systems"
+          : "No compatible power installation",
       error,
       pending,
       budget: budget

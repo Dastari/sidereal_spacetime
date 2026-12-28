@@ -77,6 +77,18 @@ test("a ship without any power says so once, and a notice goes when the power is
   expect(news("s", undefined, undefined)).toBeUndefined();
 });
 
+test("a hot air motor gets cooling advice and clears while the battery still drains", () => {
+  const news = powerNews();
+  const stores = read(rows(0.8, -100), "s")!;
+  const instruments = new Map([
+    ["plant", { airWarning: "Air motor hot" as const, figures: [] }],
+  ]);
+  expect(
+    news("s", { ...stores, instruments }, "normal")?.lines.join(" "),
+  ).toContain("cool");
+  expect(news("s", stores, "normal")).toBeNull();
+});
+
 test("lets parts rest that are switched off or get nothing, and no others", () => {
   const row = (mountId: string, enabled: boolean, shipId = "s") => ({
     ...{ shipId, mountId, enabled },

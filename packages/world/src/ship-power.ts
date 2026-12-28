@@ -1929,18 +1929,18 @@ export function ownShipInstruments(ctx: ReadContext) {
     return all.flatMap(({ id, mountId, definition }) => {
       const plant = air?.get(id);
       const tank = samples?.tanks[id];
-      const drive = /\/(ion-drive|thrust-block|resonance-drive|rcs)\./.test(
-        definition,
-      );
+      // A sampled ship omits cold drives from the sparse heat map.
+      // Before the first sample the meter has no reading at all.
+      const drive =
+        samples &&
+        /\/(ion-drive|thrust-block|resonance-drive|rcs)\./.test(definition);
       if (!drive && !tank && !plant) return [];
       return [
         {
           id,
           shipId,
           mountId,
-          heatPct: drive
-            ? Math.round((samples?.heat[id] ?? 0) / 10)
-            : undefined,
+          heatPct: drive ? Math.round((samples.heat[id] ?? 0) / 10) : undefined,
           fuelMlS: tank?.flow,
           fuelL: tank && Math.floor(tank.ml / 1000),
           airLps:
