@@ -183,7 +183,7 @@ test("the letters of a flat glass are about as large as those of the others", ()
   // Lanes, what goes in and the keys all are on its first page.
   const { said } = open(
     "machine-lanes",
-    SAMPLE_SIZES.find(({ id }) => id === "machine"),
+    SAMPLE_SIZES.find(({ id }) => id === "machine")!,
     "plain",
   );
   expect(said).toEqual(
