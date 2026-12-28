@@ -84,6 +84,7 @@ import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import {
   hasStationPlan,
   hostedStation,
+  nameHomeStations,
   visitDeckId,
 } from "@sidereal/sim/station-structure";
 import { addStationRooms } from "./station-room-loader";
@@ -1813,6 +1814,7 @@ export default function App({
   // Plan stations (#490): on foot in one, the station takes the ship's place.
   stationReader(c ?? undefined, actor?.id);
   const stationRows = c ? [...c.db.visibleStations.iter()] : [];
+  nameHomeStations(stationRows);
   const stationRowsRef = useRef(stationRows);
   stationRowsRef.current = stationRows;
   const stationPlanKeys = stationRows
@@ -2226,6 +2228,8 @@ export default function App({
           "Deck",
       )
     : undefined;
+  const entryDeck =
+    vesselInput.station?.id ?? vesselInput.construction?.instanceId;
   loadingRef.current =
     changingDeck ||
     showingDeckLoad ||
@@ -2234,10 +2238,8 @@ export default function App({
     loadedSceneKey !== sceneKey ||
     status !== "ready" ||
     paused ||
-    // Wait for the first station too, before the world opens.
-    (!enteredWorld &&
-      !!vesselInput.station &&
-      shownDeck !== vesselInput.station.id);
+    // A ship, like a station, may be installed a frame before the deck camera draws.
+    (!enteredWorld && !!entryDeck && shownDeck !== entryDeck);
   localShipId.current =
     acceptedInterior && installedSceneKey.current === sceneKey
       ? ship?.id
@@ -3494,7 +3496,9 @@ export default function App({
               seated &&
               [...c.db.ownStationOffers.iter()].some((row) => !row.ownId)
             ? [{ id: "own-station", label: "Place station core" }]
-            : []),
+            : ready && c && seated
+              ? [{ id: "own-station", label: "How to build a station" }]
+              : []),
         ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
         ...developer.menu,
       ];
@@ -7522,7 +7526,11 @@ export default function App({
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
-                  quests: () => withGoal(quests.followed(), goal.current),
+                  quests: () =>
+                    withGoal(
+                      quests.followed(questWayRef.current.deck?.distance),
+                      goal.current,
+                    ),
                   workMarks: () => {
                     const marks = quests.marks();
                     return marks.size
@@ -7567,6 +7575,7 @@ export default function App({
                       point && {
                         ...point,
                         label: at.label,
+                        waypoint: at.waypoint,
                         distance,
                         bodies: [
                           { x: localX, y: localY },

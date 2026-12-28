@@ -193,21 +193,27 @@ function bodiesOf(ctx: Shared, pass: string) {
       }))
     : [];
 }
-/** Their looks, as `visible_crew_presentation` tells them. */
-export function roomLooks(ctx: Shared, { pass }: { pass: string }) {
-  const bodies = bodiesOf(ctx, pass);
-  if (!bodies.length) return [];
-  const defs = itemDefinitions(ctx);
-  return bodies.flatMap(({ body }) => {
+function bodiesOnDeck(ctx: Shared, pass: string) {
+  return bodiesOf(ctx, pass).flatMap(({ body }) => {
     const visit = ctx.db.stationVisit.characterId.find(body.id);
-    return visit
-      ? [{ deckId: visitDeckId(visit), ...lookOf(ctx, body, defs) }]
+    return visit?.stationId === body.shipId
+      ? [{ body, location: { deckId: visitDeckId(visit) } }]
       : [];
   });
 }
+/** Their looks, as `visible_crew_presentation` tells them. */
+export function roomLooks(ctx: Shared, { pass }: { pass: string }) {
+  const bodies = bodiesOnDeck(ctx, pass);
+  if (!bodies.length) return [];
+  const defs = itemDefinitions(ctx);
+  return bodies.map(({ body, location }) => ({
+    deckId: location.deckId,
+    ...lookOf(ctx, body, defs, location.deckId),
+  }));
+}
 /** Their last shots, throws and reloads, as `visible_combat_actions` tells them. */
 export const roomActions = (ctx: Shared, { pass }: { pass: string }) =>
-  visibleCombatActions(ctx, { bodies: bodiesOf(ctx, pass) });
+  visibleCombatActions(ctx, { bodies: bodiesOnDeck(ctx, pass) });
 /** What is at work on them. What is left of a shield is only for its owner. */
 export const roomEffects = (ctx: Shared, { pass }: { pass: string }) =>
   visibleActiveEffects(ctx, { bodies: bodiesOf(ctx, pass) }, []);

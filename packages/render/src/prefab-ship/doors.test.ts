@@ -14,6 +14,7 @@ import {
   DOOR_TRAVEL_S,
   airlockOuterTarget,
   createPrefabDoors,
+  exteriorDoorSpecs,
   interiorLeafM,
   prefabDoorSpecs,
   stepDoor,
@@ -51,6 +52,22 @@ describe("prefab door specs", () => {
         expect(Math.hypot(...d.along)).toBeCloseTo(1, 6);
         expect(Math.hypot(...d.normal)).toBeCloseTo(1, 6);
       }
+    }
+  });
+
+  it("keeps the same exterior leaves for every ship without laying out its rooms", () => {
+    for (const doc of PREFAB_SHIPS) {
+      const expected = prefabDoorSpecs(doc, catalog).filter(
+        (spec) => spec.exterior,
+      );
+      const rooms = new Proxy(doc.rooms, {
+        get() {
+          throw Error("A remote hatch should not read cabin cells");
+        },
+      });
+      expect(exteriorDoorSpecs({ ...doc, rooms }, catalog), doc.id).toEqual(
+        expected,
+      );
     }
   });
 

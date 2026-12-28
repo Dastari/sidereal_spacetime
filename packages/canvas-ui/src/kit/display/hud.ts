@@ -9,13 +9,25 @@ import { alpha, drawText, textWidth } from "./text";
 const { colors, surface, frame } = uiTheme;
 
 /** Dark without an edge under words that stand on the picture itself: they stay readable over a
- * bright floor or a planet, and nothing looks like a frame. */
-export function drawShade(ui: CanvasUI, r: Rect, strength = 0.72) {
+ * bright floor or a planet, and nothing looks like a frame. Beside the edge of the screen it is half
+ * of a round one, so it is darkest there and still ends round. */
+export function drawShade(
+  ui: CanvasUI,
+  r: Rect,
+  strength: number = uiTheme.open.strength,
+) {
   const c = ui.ctx,
-    rx = r.w * 0.68 + 26,
-    ry = r.h * 0.72 + 18;
+    /** Middle and radius along one side of the screen. */
+    along = (from: number, long: number, screen: number, more: number) =>
+      from < NEAR
+        ? [0, (from + long) * 1.42 + more]
+        : from + long > screen - NEAR
+          ? [screen, (screen - from) * 1.42 + more]
+          : [from + long / 2, long * 0.7 + more],
+    [x = 0, rx = 1] = along(r.x, r.w, ui.width, 24),
+    [y = 0, ry = 1] = along(r.y, r.h, ui.height, 18);
   c.save();
-  c.translate(r.x + r.w / 2, r.y + r.h / 2);
+  c.translate(x, y);
   c.scale(1, ry / rx);
   const fill = c.createRadialGradient(0, 0, 0, 0, 0, rx);
   for (const [at, part] of [
@@ -24,10 +36,31 @@ export function drawShade(ui: CanvasUI, r: Rect, strength = 0.72) {
     [0.78, 0.3],
     [1, 0],
   ] as const)
-    fill.addColorStop(at, alpha(surface.scrim, strength * part));
+    fill.addColorStop(at, alpha(uiTheme.open.ground, strength * part));
+  // Behind all that stands there: the ground of one readout never dims the words of another.
+  c.globalCompositeOperation = "destination-over";
   c.fillStyle = fill;
   c.fillRect(-rx, -rx, 2 * rx, 2 * rx);
   c.restore();
+}
+/** So close, it belongs to the edge of the screen. */
+const NEAR = 34;
+
+/** Words and signs straight on the picture: a soft dark under `r`, and a thin dark line around each. */
+export function onPicture<T>(
+  ui: CanvasUI,
+  r: Rect | undefined,
+  paint: () => T,
+  strength?: number,
+): T {
+  if (r) drawShade(ui, r, strength);
+  const before = ui.bare;
+  ui.bare = true;
+  try {
+    return paint();
+  } finally {
+    ui.bare = before;
+  }
 }
 
 /** Window frame for instruments over the game. It is painted every frame, so

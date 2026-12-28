@@ -1707,6 +1707,32 @@
       "lod1": { "triangles": 172, "vertices": 264, "draws": 1 }
     },
     {
+      "id": "board.own.3",
+      "group": "habitat",
+      "note": "Empty board under a lamp for the owner's own sign",
+      "size": [3, 0.2, 2.12],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.5, -0.1, 1.02],
+        [1.5, 0.05, 2.12]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "metal", "emit_a"],
+      "pinned": ["cargo:dark", "lamp"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": {
+        "triangles": 206,
+        "vertices": 204,
+        "draws": 1
+      },
+      "lod1": {
+        "triangles": 62,
+        "vertices": 108,
+        "draws": 1
+      }
+    },
+    {
       "id": "mug.wall.1",
       "group": "habitat",
       "note": "Wall with height lines for photographs of who is brought in",

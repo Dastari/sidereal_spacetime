@@ -292,7 +292,7 @@ export function createObjectDetailsUI(
     side: ScrollState = scrollState(),
     sideX = Infinity;
   /** Where the card of a target stands while the window is folded. */
-  let card: Rect | undefined;
+  let card: Rect | undefined, cardNote: string | undefined;
   /** Folds the window back into the card, where there may be one. */
   let fold: (() => void) | undefined;
   const docking = createDockingPanel();
@@ -768,6 +768,8 @@ export function createObjectDetailsUI(
     isOpen: () => !!card || stack.windows.length > 0,
     /** It is the small card in flight, which leaves the rest of the game as it is. */
     folded: () => !!card,
+    /** A small card drops its advice first when space runs out. */
+    cardNote: () => card && cardNote,
     /** Where it is, while it is open. */
     bounds: () => card ?? stack.windows[0]?.rect,
     close,
@@ -839,6 +841,7 @@ export function createObjectDetailsUI(
       if (!fit) return;
       const { r } = fit;
       card = r;
+      cardNote = fit.model.note;
       ui.piece(CARD, () => {
         const readings = orders.readings();
         numbers = {

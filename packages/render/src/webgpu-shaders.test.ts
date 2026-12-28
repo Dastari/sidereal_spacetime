@@ -131,7 +131,12 @@ let harness: WebGPUShaderHarness;
 const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 async function compileMaterial(material: Material, mesh: AbstractMesh) {
   await Promise.race([
-    material.forceCompilationAsync(mesh).catch(() => {}),
+    material
+      // Copies are drawn with the instanced program; the plain one never runs for them.
+      .forceCompilationAsync(mesh, {
+        useInstances: mesh.hasInstances || mesh.hasThinInstances,
+      })
+      .catch(() => {}),
     settle(5000),
   ]);
 }
@@ -741,6 +746,19 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     sky.dispose();
     fog.dispose();
     scene.dispose();
+  });
+  it("skips colourless sky layers before the first texture read", () => {
+    const sky = environmentShaders.skyCubeFragment.replace(/\s+/g, "");
+    expect(sky).toMatch(/if\(!first&&!second\)\{?returnvec3f?\(0\.\)/);
+    expect(sky).toMatch(
+      /if\((?:uniforms\.)?gasStrength!=0\.\)\{?gas=texture(?:Cube|Sample)\(skyCube,/,
+    );
+    // Both projections can contribute during a transition, with independent tints.
+    expect(
+      sky.match(
+        /if\((first|second)\)\{?\w+=texture(?:2DLodEXT|SampleLevel)\(nebula2?,/g,
+      ),
+    ).toHaveLength(4);
   });
   it("environment surface shaders (sky, planets, rings, corona, halo)", async () => {
     const scene = sceneWithCamera();

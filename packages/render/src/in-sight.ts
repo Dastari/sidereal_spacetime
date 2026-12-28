@@ -30,6 +30,23 @@ const hides = (mesh: AbstractMesh) =>
 
 const DRAWN = { copies: true, drawn: true };
 
+// Disposing even an unrelated mesh clears Babylon's whole active list.
+// Pointer events and before-render observers still refer to the last picture
+// until the next evaluation, including when that next picture is empty.
+const pictures = new WeakMap<Scene, AbstractMesh[]>();
+function lastPicture(scene: Scene) {
+  const existing = pictures.get(scene);
+  if (existing) return existing;
+  const meshes: AbstractMesh[] = [];
+  pictures.set(scene, meshes);
+  scene.onAfterActiveMeshesEvaluationObservable.add(() => {
+    const active = scene.getActiveMeshes();
+    meshes.length = active.length;
+    for (let i = 0; i < active.length; i++) meshes[i] = active.data[i];
+  });
+  return meshes;
+}
+
 export interface Surface {
   /** Way along the ray in metres; Infinity where nothing solid is drawn. */
   at: number;
@@ -37,16 +54,24 @@ export interface Surface {
 }
 export function createSight(scene: Scene) {
   const distance = createDistanceTest();
+  const picture = lastPicture(scene);
   /** `direction` of length one; nothing farther than `maxM` is looked at. */
   return (origin: Vector3, direction: Vector3, maxM = Infinity): Surface => {
     const drawn = scene.getActiveMeshes(),
+      data = drawn.length ? drawn.data : picture,
+      count = drawn.length || picture.length,
       opened = openedForPlayer(scene, origin, direction),
       forShip = openedForShip(scene, origin, direction),
       start = new Vector3(),
       seen: Surface = { at: Infinity };
     let best = Math.min(maxM, 1e7);
-    for (let i = 0; i < drawn.length; i++) {
-      const mesh = drawn.data[i]!;
+    for (let i = 0; i < count; i++) {
+      const mesh = data[i]!;
+      if (
+        !drawn.length &&
+        (mesh.isDisposed() || !mesh.isVisible || !mesh.isEnabled())
+      )
+        continue;
       if (!hides(mesh)) continue;
       const skipped = Math.max(
           opened && opensForPlayer(mesh) ? opened : 0,

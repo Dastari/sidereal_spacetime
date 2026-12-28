@@ -268,6 +268,7 @@ function samplePower(
     state,
     () => ({
       madeKw: 480,
+      ratedKw: 480,
       usedKw: engines.filter((e) => e.connected).length * 104,
     }),
     {

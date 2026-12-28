@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kitFixture } from "../kit/test-fixture";
 import type { LeadView } from "./knowledge";
 import { createQuestLog, type QuestLogView, type QuestView } from "./quest-log";
+import { drawNextStep } from "./next-step";
 import { drawQuestTracker, lessonKeys, questRevision } from "./quest-tracker";
 
 const quest = (id: string, more: Partial<QuestView> = {}): QuestView => ({
@@ -122,6 +123,58 @@ it("shows the keys of the moment under the first job, and under nothing else", (
   // Nor while the station takes the ship down to its hangar.
   expect(does({ held: true })).toEqual([]);
 });
+it("shows on a wide screen the next step of the job that leads, and lets go of it", () => {
+  const act = {
+      ...{ follow: vi.fn(), choose: vi.fn(), toggleMore: vi.fn() },
+      more: false,
+    },
+    jobs = [
+      quest("a", { steps: [{ text: "Second", done: false }] }),
+      quest("b", {
+        leads: true,
+        routeLength: "190 m",
+        steps: [
+          { text: "Done before", done: true },
+          { text: "Go there", done: false },
+          { text: "What comes after", done: false },
+        ],
+      }),
+      quest("c", { tracked: false }),
+    ];
+  let high = 0;
+  kit.ui.draw = () =>
+    void (high = drawNextStep(
+      kit.ui,
+      { x: 400, y: 10, w: 260, h: 0 },
+      jobs,
+      3,
+      [],
+      act,
+    ));
+  again();
+  expect(high).toBeGreaterThan(80);
+  expect(words).toEqual(
+    expect.arrayContaining([
+      "Go there",
+      "QUEST B",
+      "190 m",
+      "Second",
+      "1 more",
+    ]),
+  );
+  // Of the other one no name, and nothing that is done or comes later.
+  for (const word of ["QUEST A", "Done before", "What comes after"])
+    expect(words).not.toContain(word);
+  kit.click("tracker-a");
+  expect(act.choose).toHaveBeenCalledWith("a");
+  kit.click("tracker-more");
+  expect(act.toggleMore).toHaveBeenCalled();
+  // With the keys every control is there.
+  kit.ui.keyboard = true;
+  again();
+  kit.click("tracker-eye-b");
+  expect(act.follow).toHaveBeenCalledWith("b");
+});
 it("says a whole step beside its count at the edge of the screen", () => {
   const text = "Leave the last glass in the East gallery and wait";
   kit.ui.draw = () =>
@@ -154,6 +207,12 @@ it("is painted again for a new quest, a step, a clock and a notice, and for noth
     questRevision([quest("a", step(1)), quest("b", { tracked: false })]),
     questRevision([]),
     questRevision([quest("a", step(2))]),
+    questRevision([
+      quest("a", { ...step(1), leads: true, routeLength: "50 m" }),
+    ]),
+    questRevision([
+      quest("a", { ...step(1), leads: true, routeLength: "40 m" }),
+    ]),
     questRevision([quest("a", { ...step(1), leftS: 9.5 })]),
     questRevision([quest("a", { ...step(1), leftS: 8.5 })]),
     questRevision([quest("a", step(1))], {
@@ -162,7 +221,7 @@ it("is painted again for a new quest, a step, a clock and a notice, and for noth
       until: 1,
     }),
   ];
-  expect(new Set([a, ...others]).size).toBe(7);
+  expect(new Set([a, ...others]).size).toBe(9);
 });
 it("shows who has work here, also without a quest, and leads there", () => {
   const visit = vi.fn();

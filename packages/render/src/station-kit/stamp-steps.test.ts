@@ -70,3 +70,33 @@ it("pauses within a single front mesh without changing its paint, light or share
   expect(sliced.shades()).toEqual(reference.shades());
   expect(sliced.lamps).toEqual(reference.lamps);
 });
+
+it("pauses every eight floor stamps without moving a lamp or changing the tile sequence", () => {
+  const run = (sliced: boolean) => {
+    const tiles: unknown[] = [];
+    const pieces = stationKitPieces({
+      ...createStationKit([]),
+      stamp: (_sink, ...args) => void tiles.push(args),
+    });
+    const geometry = createStationGeometry(2);
+    const sink = geometry.at(11, 3, 1, 0.7);
+    const spec = { w: 32, d: 20, bay: false, street: true, seed: 591 };
+    let largest = 0;
+    if (sliced) {
+      const steps = pieces.floorSteps!(sink, spec);
+      for (;;) {
+        const before = tiles.length;
+        const { done } = steps.next();
+        largest = Math.max(largest, tiles.length - before);
+        if (done) break;
+      }
+    } else pieces.floor(sink, spec);
+    return { tiles, lamps: geometry.lamps, largest };
+  };
+  const whole = run(false),
+    sliced = run(true);
+  expect(whole.tiles.length).toBeGreaterThan(32);
+  expect(sliced.largest).toBe(8);
+  expect(sliced.tiles).toEqual(whole.tiles);
+  expect(sliced.lamps).toEqual(whole.lamps);
+});

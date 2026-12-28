@@ -1048,6 +1048,20 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
     expect(ownShipCargoContainers(passCtx)).toEqual([]);
   });
 
+  it("never substitutes an owner's one-piece document for a missing guest shell (#493)", () => {
+    const { db, shipId } = seedWrenFixture();
+    const ship = db.constructionInstance.id.find(shipId);
+    const documentJson = JSON.stringify(
+      prefabConstructionDocument(
+        prefabById("fed.m.wayfarer")!,
+        defaultPrefabComponentCatalog(),
+      ),
+    );
+    db.constructionInstance.id.update({ ...ship, documentJson });
+    expect(ownInstances(ctxFor(db, OWNER))[0]!.documentJson).toBe(documentJson);
+    expect(ownInstances(ctxFor(db, PASSENGER))).toEqual([]);
+  });
+
   it("tells a passenger what stands in a changed ship room by room, and the owner everything (#493)", () => {
     const { db, shipId, roomPos } = seedWrenFixture(),
       passenger = ctxFor(db, PASSENGER),
@@ -1065,9 +1079,10 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
         .map((row) => row.roomId)
         .sort();
     const stock = db.constructionInstance.id.find(shipId);
-    // The design itself is known to everybody.
-    expect(ownInstances(passenger)[0]!.documentJson).toBe(stock.documentJson);
-    expect(told()).toEqual([]);
+    // The guest gets the same shell before and after moving between rooms.
+    const shell = ownInstances(passenger)[0]!.documentJson;
+    expect(shell).not.toBe(stock.documentJson);
+    expect(told()).toEqual(["room-engine"]);
 
     // Its owner moves a crate in the hold; the guest is in the engine room.
     const moved = {
@@ -1092,11 +1107,15 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
     });
     expect(ownInstances(owner)[0]!.furnishingsJson).toContain(crate.sourceId);
     expect(ownInstances(passenger)[0]!.furnishingsJson).toBe("{}");
-    expect(told()).toEqual([]);
+    expect(told()).toEqual(["room-engine"]);
     go("hold");
-    expect(told()).toEqual(["room-hold"]);
+    expect(ownInstances(passenger)[0]!.documentJson).toBe(shell);
+    expect(told()).toEqual(["room-bridge", "room-hold"]);
     expect(
-      JSON.parse(ownInteriorRooms(passenger)[0]!.contentJson).furnishings,
+      JSON.parse(
+        ownInteriorRooms(passenger).find((row) => row.roomId === "room-hold")!
+          .contentJson,
+      ).furnishings,
     ).toEqual({ [crate.sourceId]: moved });
 
     // Now the plan itself is another: only the shell and the rooms in sight are told.
