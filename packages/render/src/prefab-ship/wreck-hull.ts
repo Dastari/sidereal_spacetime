@@ -468,7 +468,7 @@ export function createWreckHull(
             // The light of its engines goes out before it breaks.
             material: cover === "engines" ? from.metadata?.unlit : undefined,
           },
-          piece: Wears = { mesh, role: pieces, coloured: false };
+          piece: Wears = { mesh, role: pieces, coloured: true };
         // Lamps and panes are not on a piece. What is torn of them on a ship near by is their dark twin,
         // which has its shaders already (remote-dark.ts).
         if (cover === "lamp" || cover === "glass") return single ? [torn] : [];

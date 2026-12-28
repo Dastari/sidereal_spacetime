@@ -1,3 +1,5 @@
+import { sensorPicture } from "./sensor-contacts";
+import { radioSuffix } from "./flight-calls";
 import { tables, type DbConnection } from "@sidereal/net";
 import {
   decodeExplorationChunk,
@@ -51,6 +53,13 @@ export function openExploration(
       queueMicrotask(rebuild);
     }
   }
+  const plot = c.db.ownScannerPlot;
+  const history = c.db.ownScannerHistory;
+  for (const source of [plot, history]) {
+    source.onInsert(invalidate);
+    source.onUpdate(invalidate);
+    source.onDelete(invalidate);
+  }
   discoveries.onInsert(schedule);
   discoveries.onUpdate(schedule);
   discoveries.onDelete(schedule);
@@ -72,8 +81,9 @@ export function openExploration(
     })
     .subscribe([
       tables.ownExplorationChunks,
-      tables.ownScannerPlot,
       tables.ownGiantDiscoveries,
+      tables.ownScannerPlot,
+      tables.ownScannerHistory,
     ]);
   return {
     detail,
@@ -90,15 +100,18 @@ export function openExploration(
     },
     get scanner() {
       if (ready && !closed && sourceId) {
-        const row = c.db.ownScannerPlot.sourceId.find(sourceId);
-        if (row?.systemId !== systemId) return;
-        if (!row.echoes.some((echo) => echo.pingedUntilMs !== undefined))
+        const row = sensorPicture(c, characterId, systemId, sourceId);
+        if (
+          !c.db.ownFlightCalls?.count() &&
+          !row.echoes.some((echo) => echo.pingedUntilMs !== undefined)
+        )
           return row;
         const now = serverSeconds([]);
         return {
           ...row,
           echoes: row.echoes.map(({ pingedUntilMs, ...echo }) => ({
             ...echo,
+            channel: echo.channel + radioSuffix(c.db, "echo:" + echo.contactId),
             pingS:
               pingedUntilMs === undefined
                 ? undefined
@@ -134,6 +147,11 @@ export function openExploration(
       if (closed) return;
       closed = true;
       clearTimeout(timer);
+      for (const source of [plot, history]) {
+        source.removeOnInsert(invalidate);
+        source.removeOnUpdate(invalidate);
+        source.removeOnDelete(invalidate);
+      }
       discoveries.removeOnInsert(schedule);
       discoveries.removeOnUpdate(schedule);
       discoveries.removeOnDelete(schedule);

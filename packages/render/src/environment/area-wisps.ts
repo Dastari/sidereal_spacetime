@@ -1,3 +1,6 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
+import { PING_FOG_WGSL } from "../sensor-ping/fog";
 /**
  * Thin strands of fog that cross rocks and their edges when they are seen from above. Rocks stand higher than
  * the banks, so the fog itself never does. One sheet, drawn over what stands there, only round the nearest
@@ -136,8 +139,13 @@ export function createAreaWisps(
   const material = new ShaderMaterial(
     "area-wisps",
     scene,
-    { vertexSource, fragmentSource },
+    useNativeShaders(scene)
+      ? { vertexSource: vertexSourceWGSL, fragmentSource: fragmentSourceWGSL }
+      : { vertexSource, fragmentSource },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position"],
       uniforms: [
         ...["worldViewProjection", "place", "how", "glow", "strike"],
@@ -254,3 +262,79 @@ export function createAreaWisps(
     },
   };
 }
+
+const vertexSourceWGSL = /* wgsl */ `
+attribute position: vec3f;
+uniform worldViewProjection: mat4x4f;
+varying at: vec2f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.at = vertexInputs.position.xz;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.);
+}
+`;
+
+const fragmentSourceWGSL = /* wgsl */ `
+varying at: vec2f;
+var areaNoiseSampler: sampler;
+var areaNoise: texture_2d<f32>;
+var fogBodySampler: sampler;
+var fogBody: texture_2d<f32>;
+uniform fogFlow: vec4f;
+uniform place: vec4f;
+uniform how: vec4f;
+uniform smoke: f32;
+uniform glow: vec3f;
+uniform strike: vec3f;
+uniform rocks: array<vec4f, ${ROCKS}>;
+uniform ships: array<vec4f, ${SHIPS}>;
+uniform shade: vec3f;
+${PING_FOG_WGSL}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  var there: f32 = 0.;
+  var over: f32 = 0.;
+  var dark: f32 = 0.;
+  var free: f32 = 1.;
+  for (var i: i32 = 0; i < ${ROCKS}; i++) {
+    let rock = uniforms.rocks[i];
+    there = max(there, smoothstep(rock.w * 2.3 + 10., rock.w * .8, distance(fragmentInputs.at, rock.xz)) * rock.y);
+    if (rock.w > .1) {
+      let q = (fragmentInputs.at - rock.xz) / rock.w;
+      let away = normalize(rock.xz - uniforms.shade.yz + .01);
+      over = max(over, (1. - length(q)) * rock.y);
+      let t = dot(q, away);
+      let s = abs(dot(q, vec2f(-away.y, away.x)));
+      dark = max(dark, smoothstep(1., .15, s + .08 * t) * smoothstep(.1, .5, t) * smoothstep(3.8, .9, t) * rock.y);
+    }
+  }
+  for (var i: i32 = 0; i < ${SHIPS}; i++) {
+    let ship = uniforms.ships[i];
+    free *= smoothstep(ship.w + 2., ship.w + 18., distance(fragmentInputs.at, ship.xz));
+  }
+  there *= free * smoothstep(uniforms.how.z * .62, uniforms.how.z, length(fragmentInputs.at)) * uniforms.how.y;
+  dark *= free * uniforms.shade.x;
+  if (there < .004 && dark < .004) { discard; }
+  var stream: vec4f = vec4f(0.);
+  let inFlow = abs(fragmentInputs.at + uniforms.fogFlow.xy) / uniforms.fogFlow.z;
+  if (uniforms.fogFlow.w > 0. && max(inFlow.x, inFlow.y) < .5) { stream = textureSampleLevel(fogBody, fogBodySampler, (fragmentInputs.at + uniforms.fogFlow.xy) / uniforms.fogFlow.z + .5, 0.) * uniforms.fogFlow.w; }
+  let ping = select(vec3f(0.), pingFog(fragmentInputs.at), uniforms.pingHue.w > .5);
+  let p = uniforms.place.xy + (fragmentInputs.at - stream.xy - ping.yz) * uniforms.how.x;
+  let big = textureSampleLevel(areaNoise, areaNoiseSampler, p + uniforms.place.zw, 0.);
+  let small = textureSampleLevel(areaNoise, areaNoiseSampler, p * 4. - uniforms.place.zw * 2.6, 0.);
+  let curl = (big.rg - .5) * .42 + (small.rg - .5) * .30;
+  there *= 1. - .72 * smoothstep(.0, .45, over + (small.g - .5) * .9 + (big.r - .5) * .5);
+  there *= smoothstep(.05, .55, there + (small.r - .5) * 1.3 + (big.b - .5) * .8);
+  let along = vec2f(p.x * 1.7 + p.y * 1.25, p.y * 6. - p.x * 4.5);
+  var one: f32 = textureSampleLevel(areaNoise, areaNoiseSampler, along + curl + vec2f(-uniforms.place.w, uniforms.place.z) * 3.7 + .29, 0.).g;
+  var two: f32 = textureSampleLevel(areaNoise, areaNoiseSampler, vec2f(p.x * 2.4 + p.y * 1.7, p.y * 7.2 - p.x * 5.4) - curl * 1.4 + vec2f(uniforms.place.z, -uniforms.place.w) * 2.9 + .61, 0.).b;
+  one = 1. - abs(one * 2. - 1.);
+  two = 1. - abs(two * 2. - 1.);
+  var strand: f32 = smoothstep(.5, .98, one) * .62 + smoothstep(.72, .98, two) * .48;
+  strand = mix(strand, smoothstep(.32, .79, big.g * .3 + small.r * .7), uniforms.smoke);
+  let veil = smoothstep(.34, .66, small.b * .6 + big.b * .4);
+  let a = min(.55, 1.5 * strand * (.35 + .65 * veil) + veil * .10) * there * clamp(1. + stream.z, 0., 1.6);
+  if (a < .004 && dark < .004) { discard; }
+  fragmentOutputs.color = vec4f((uniforms.glow * (.55 + .75 * strand) + uniforms.strike * uniforms.how.w * .34 * (1. - dark) + uniforms.pingHue.rgb * ping.x * (.25 + .6 * strand)) * a, a + (1. - a) * dark);
+}
+`;

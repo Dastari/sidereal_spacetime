@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { shipFuelGauges } from "./ship-fuel-gauges";
-import { partReading } from "./part-readings";
+import { partReading, shipReadings } from "./part-readings";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 
 it("reads the two outlets independently and shows neither flow nor filling without a sample", () => {
@@ -55,7 +55,7 @@ it("uses the private oxygen level for the correct glass and distinguishes wear f
       waterMaxL: 8,
       motorC: 85,
       motorLimitC: 80,
-      airFlying: true,
+      airFlying: false,
     },
     prefabComponentDefinition("life-support.sm")!,
   )!;
@@ -66,4 +66,24 @@ it("uses the private oxygen level for the correct glass and distinguishes wear f
     "Limited",
   );
   expect(partReading({}, tank)).toBeUndefined();
+});
+
+it("keeps the current ship's live readings separate from ratings and other ships", () => {
+  const rows = [
+    { shipId: "here", heatPct: 27, outletMlS: 19 },
+    { shipId: "here", heatPct: 9, outletMlS: 0 },
+    { shipId: "here", oxygenHours: 1.25, oxygenMax: 48 },
+    { shipId: "here", oxygenHours: 0, airLps: 0 },
+    { shipId: "away", heatPct: 96, outletMlS: 500, oxygenHours: 48 },
+  ];
+  expect(shipReadings("here", rows).map((line) => line.value)).toEqual([
+    "27% of limit",
+    "0.019 L/s",
+    "1.25 crew-h",
+    "0 L/s",
+  ]);
+  expect(shipReadings("away", rows).map((line) => line.label)).not.toContain(
+    "Air delivered",
+  );
+  expect(shipReadings("here", [])).toEqual([]);
 });

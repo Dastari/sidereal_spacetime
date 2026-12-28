@@ -12,6 +12,7 @@ import {
   type StationField,
 } from "./ship-shield-wave";
 import { shipFx } from "./ship-breaks";
+import type { FightDetail } from "./fight-budget";
 import {
   dice,
   SIZE_GAIN,
@@ -108,8 +109,8 @@ export type MountFrame = {
   stationMounts?: (id: string) => StationMounts | undefined;
   /** What is drawn at the end of a shot. Without it every hit is one in open space. */
   struck?: StruckQuery;
-  /** Share of the small pieces of a hit, 1 is all of them. */
-  pieces?: number;
+  /** What the effects may cost. */
+  detail?: FightDetail;
   /** Mining lasers that are on: each turns to its rock and gets the place of its lens. */
   tools?: readonly AimedTool[];
 };
@@ -126,6 +127,7 @@ export type MountOrigin = {
 };
 
 const MAX_BURSTS = 48;
+const ALL: FightDetail = { pieces: 1, layers: Infinity };
 /** The last picture of a flight may come late; the hit is still seen. */
 const LAND_MS = 140;
 const BURST_SPACING_MS = PDC_BURST.periodMs / PDC_BURST.rounds;
@@ -895,7 +897,8 @@ export function createMountEffects(scene: Scene) {
     turned = new Map<string, ReadonlyMap<string, number>>(),
     standing = new Matrix();
   const empty: readonly never[] = [];
-  const pool: Burst[] = [];
+  const pool: Burst[] = [],
+    heeded: number[] = [];
   const idle: Burst[] = [];
   let previousOwn: string | undefined,
     initialized = false;
@@ -1069,6 +1072,8 @@ export function createMountEffects(scene: Scene) {
           c * origin.z -
           Math.cos(yaw + heading) * range;
         if (b.hit) {
+          // What the player shoots at is what they look at.
+          if (event.shipId === own) heeded.push(b.endX, -b.endZ);
           b.shield = shieldAt(b);
           // Holes show when the shot is there, not when it is fired.
           const root =
@@ -1083,6 +1088,11 @@ export function createMountEffects(scene: Scene) {
         pool.push(b);
       }
       initialized = true;
+      const { budget } = (batch ?? {}) as Partial<CombatBatch>;
+      budget?.begin(now, frame, frame.detail ?? ALL);
+      for (let i = 0; i < heeded.length; i += 2)
+        budget?.heed(heeded[i]!, heeded[i + 1]!);
+      heeded.length = 0;
       // Retain recent sequences across brief visibility gaps. Removing a
       // trace from the view must not let the shot play a second time.
       if (seen.size > Math.max(512, events.length)) {
@@ -1241,7 +1251,7 @@ export function createMountEffects(scene: Scene) {
         if (!frame.cabin)
           fx.draw(
             ...([batch, frame, now, pass.scale] as const),
-            ...([frame.pieces ?? 1, reduced] as const),
+            ...([batch.budget.share, reduced] as const),
           );
       }
       return (batch?.flush() ?? false) || reloaded;

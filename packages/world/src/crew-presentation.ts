@@ -4,7 +4,7 @@ import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { HAND_LOOK } from "@sidereal/content/gun-looks";
 import { itemDefinitions } from "./item-definitions";
 import { itemLookKey } from "./gun-looks";
-import { visibleBodiesToDraw } from "./construction-passenger-views";
+import { bodiesToTell } from "./construction-passenger-views";
 import { wearsRescueSuit } from "./rescue-suit";
 import { bodyLamps, type BodyLampKind } from "@sidereal/content/body-lamps";
 import { inRescueSuit } from "@sidereal/content/crew-wardrobe";
@@ -17,7 +17,7 @@ type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
  * targets. Position, elevation, sprint and name stay in `current_interior_crew`, so a moving body
  * does not resend this row.
  */
-export const crewPresentationProjection = t.row("CrewPresentation", {
+export const crewPresentationFields = {
   characterId: t.string().primaryKey(),
   shipId: t.string(),
   deckId: t.string(),
@@ -38,7 +38,11 @@ export const crewPresentationProjection = t.row("CrewPresentation", {
   shotY: t.f64(),
   /** The latest shot stopped at something (wall, body, hull ...) rather than running out of range. */
   shotStruck: t.bool(),
-});
+};
+export const crewPresentationProjection = t.row(
+  "CrewPresentation",
+  crewPresentationFields,
+);
 
 /** Equipped slot -> catalogue id for items whose definition belongs in that slot. */
 export function visibleEquipment(
@@ -69,15 +73,23 @@ export function visibleEquipment(
  * private projections.
  */
 export function visibleCrewPresentation(ctx: Context) {
-  const visible = visibleBodiesToDraw(ctx);
+  const visible = bodiesToTell(ctx, "looks");
   if (!visible) return [];
   const defs = itemDefinitions(ctx);
   return visible.bodies
     .filter(({ body }) => body.id !== visible.actor.id)
     .map(({ body, location }) => ({
       deckId: location.deckId,
-      ...bodyPresentation(ctx, body, defs),
+      ...lookOf(ctx, body, defs),
     }));
+}
+/** For the lists of a crew: somebody on a station has a finished row (crew-looks.ts). Whoever asks has
+ * checked that the body may be seen. */
+export function lookOf(
+  ...[ctx, body, defs]: Parameters<typeof bodyPresentation>
+) {
+  const row = ctx.db.crewLook?.characterId.find(body.id);
+  return row?.shipId === body.shipId ? row : bodyPresentation(ctx, body, defs);
 }
 /** How a body looks and stands now. Whoever asks has checked that it may be seen. */
 export function bodyPresentation(

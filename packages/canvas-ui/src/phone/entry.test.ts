@@ -1,7 +1,7 @@
 import { it, expect } from "vitest";
 import { entryBoxes, readyToPlay } from "./entry";
 import { safeRect } from "../kit/phone/frame";
-it("keeps the stage clear of the crew and Play in either orientation", () => {
+it("keeps the stage clear of the crew and version in either orientation", () => {
   for (const [w, h] of [
     [667, 375],
     [844, 390],

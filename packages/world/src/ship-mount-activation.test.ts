@@ -1,3 +1,4 @@
+import { stepShotsTold } from "./ship-shots-told";
 import { giantAsRow } from "./giant-asteroids";
 import { TEST_HEART, TEST_SHELL } from "./giant-test-plan";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
@@ -467,6 +468,26 @@ test("manual turret bearings cross the stern while fixed cones still constrain m
   expect(
     ctx.db.shipMountTrace.key.find("wren/guns-a").localHeading,
   ).toBeCloseTo(-0.2);
+});
+
+test("others are told of a shot with the next world step, whoever is aboard at once", () => {
+  const { ctx, advance } = fixture();
+  for (const name of ["shipShotDue", "shipTraceTold", "shipBarrelTold"])
+    ctx.db[name] = rows("key");
+  const other = { ...ctx, sender: "stranger", contacts: [{ shipId }] },
+    told = (who: any) => [visibleShipMountTraces(who), visibleShipBarrels(who)];
+  fire(ctx, cmd);
+  const live = told(ctx);
+  expect(live.map((list) => list.length)).toEqual([1, 1]);
+  expect(told(other)).toEqual([[], []]);
+  stepShotsTold(ctx);
+  expect(told(other)).toEqual(live);
+  advance();
+  fire(ctx, { ...cmd, operationId: "second" });
+  expect(told(other)).toEqual(live);
+  stepShotsTold(ctx);
+  expect(told(other)).toEqual(told(ctx));
+  expect(told(other)[1]![0]).toMatchObject({ sequence: 2n });
 });
 
 test("rotated helm salvo damages only the first admitted hull on the requested bearing", () => {
@@ -1847,6 +1868,12 @@ test("a rock echo is anonymous, coarse and goes away with coverage", () => {
   ctx.db.giantAsteroidPlan = rows("id");
   ctx.db.giantAsteroid.insert(place);
   ctx.db.giantAsteroidPlan.insert(place);
+  ctx.db.giantDiscovery = rows("key");
+  expect(plot().echoes).toEqual([]);
+  ctx.db.giantDiscovery.insert({
+    ...place,
+    key: JSON.stringify(["pilot", "home", place.id]),
+  });
   expect(plot().echoes).toEqual([
     {
       channel: "Rock",

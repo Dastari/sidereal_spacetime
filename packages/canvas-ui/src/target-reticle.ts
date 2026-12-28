@@ -25,6 +25,7 @@ export type TrackedMarker = BearingMarker & {
 export type FramedMarker = TrackedMarker & { frame: TargetFrame };
 
 const rank = {
+  sensor: -1,
   airlock: 0,
   salvage: 0,
   exit: 0,
@@ -159,7 +160,7 @@ export function drawTargetReticle(
   height = ui.height,
 ) {
   // An empty place in space: brackets would say that something is there.
-  if (marker.kind === "exit")
+  if (marker.kind === "exit" || marker.kind === "sensor")
     return drawMarker(ui, marker, frame.x * width, frame.y * height);
   const c = ui.ctx,
     color = markerColors[marker.kind];

@@ -48,7 +48,6 @@ const overlays: readonly [DebugFeature, string][] = [
 ];
 const experiments: readonly [DebugFeature, string][] = [
   ["directFxaa", "Direct FXAA"],
-  ["exhaustInstances", "Exhaust instances"],
 ];
 type Finish = Exclude<keyof RenderQuality, "renderScale" | "fogMotion">;
 const finishes: readonly [Finish, string][] = [
@@ -431,6 +430,26 @@ export function createDiagnosticsUI(
     group("Render features", features, true);
     group("Debug overlays", overlays, false);
     group("Experiments", experiments, false);
+    // Furniture is batched when the deck is built. A fresh scene also
+    // keeps comparisons independent of the previous shader cache.
+    if (typeof location !== "undefined") {
+      const url = new URL(location.href);
+      const merged = url.searchParams.get("chunks") === "1";
+      drawButton(
+        ui,
+        "diagnostics-chunks",
+        merged
+          ? "Reload with separate furniture paints"
+          : "Reload with merged furniture paints",
+        { x: at.x, y: at.y, w: at.w, h: 36 },
+        () => {
+          url.searchParams.set("chunks", merged ? "0" : "1");
+          location.assign(url);
+        },
+        { icon: "refresh" },
+      );
+      at.y += 46;
+    }
     drawButton(
       ui,
       "diagnostics-reset",

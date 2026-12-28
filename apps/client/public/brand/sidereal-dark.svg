@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 112" width="580" height="112"><title>Sidereal</title><g transform="scale(.4375)"><defs>
+  <path id="star" d="M128 8 153 103 241 128 153 153 128 248 103 153 15 128 103 103Z"/>
+  <path id="orbit" transform="rotate(-35 128 128)" d="M10 119a118 27 0 0 0 236 0"/>
+  <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+   <rect width="256" height="256" fill="white"/>
+   <use href="#orbit" fill="none" stroke="black" stroke-width="28" stroke-linecap="round"/>
+  </mask>
+  <mask id="behind" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+   <rect width="256" height="256" fill="white"/>
+   <use href="#star" fill="black" stroke="black" stroke-linejoin="round" stroke-width="16"/>
+  </mask>
+  <clipPath id="tip"><path transform="rotate(-35 128 128)" d="M10 119a118 27 0 0 0 236 0v160H10Z"/></clipPath>
+ </defs>
+ <g mask="url(#behind)">
+  <path transform="rotate(-35 128 128)" d="M10 119a118 27 0 0 1 236 0" fill="none" stroke="#2fe6ff" stroke-width="12" stroke-linecap="round"/>
+ </g>
+ <g mask="url(#gap)">
+  <use href="#star" fill="#f3fbff"/>
+  <path d="M103 153L128 128L153 153L128 248Z" fill="#2fe6ff" clip-path="url(#tip)"/>
+ </g>
+ <use href="#orbit" stroke="#2fe6ff" stroke-width="12" stroke-linecap="round" fill="none"/>
+</g><g transform="translate(122 31)"><g fill="#f3fbff"><g transform="translate(0 0)"><path d="M10 0H54L48 10H14L11 13V17L14 20H44L54 30V40L44 50H0L6 40H40L43 37V33L40 30H10L0 20V10Z"/></g><g transform="translate(64 0)"><path d="M0 0H11V50H0Z"/></g><g transform="translate(85 0)"><path d="M0 0H42L57 15V35L42 50H0V14H11V40H37L46 31V19L37 10H0Z"/></g><g transform="translate(152 0)"><path d="M0 0H50L44 10H0ZM0 20H42L36 30H11V40H50L44 50H0Z"/></g><g transform="translate(212 0)"><path d="M0 0H45L54 9V24L45 33H40L56 50H41L25 33H11V50H0V14H11V23H40L43 20V13L40 10H0Z"/></g><g transform="translate(278 0)"><path d="M0 0H50L44 10H0ZM0 20H42L36 30H11V40H50L44 50H0Z"/></g><g transform="translate(338 0)"><path d="M0 50L26 0H37L63 50H50L31.5 13L13 50Z"/><path fill="#2fe6ff" d="M31.5 30L39 45H24Z"/></g><g transform="translate(411 0)"><path d="M0 0H11V40H47L41 50H0Z"/></g></g></g></svg>

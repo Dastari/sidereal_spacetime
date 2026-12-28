@@ -8,6 +8,28 @@ import { alpha, drawText, textWidth } from "./text";
 
 const { colors, surface, frame } = uiTheme;
 
+/** Dark without an edge under words that stand on the picture itself: they stay readable over a
+ * bright floor or a planet, and nothing looks like a frame. */
+export function drawShade(ui: CanvasUI, r: Rect, strength = 0.72) {
+  const c = ui.ctx,
+    rx = r.w * 0.68 + 26,
+    ry = r.h * 0.72 + 18;
+  c.save();
+  c.translate(r.x + r.w / 2, r.y + r.h / 2);
+  c.scale(1, ry / rx);
+  const fill = c.createRadialGradient(0, 0, 0, 0, 0, rx);
+  for (const [at, part] of [
+    [0, 1],
+    [0.5, 0.82],
+    [0.78, 0.3],
+    [1, 0],
+  ] as const)
+    fill.addColorStop(at, alpha(surface.panelBottom, strength * part));
+  c.fillStyle = fill;
+  c.fillRect(-rx, -rx, 2 * rx, 2 * rx);
+  c.restore();
+}
+
 /** Window frame for instruments over the game. It is painted every frame, so
  * it has the lit brackets of a window without their blur. */
 export function drawPlate(
@@ -27,6 +49,8 @@ export function drawPlate(
   const opacity = options.opacity ?? 0.9;
   const c = ui.ctx;
   c.save();
+  // Blunt corners: see `CanvasUI.panel`.
+  c.miterLimit = 2;
   c.beginPath();
   outline.forEach(([x, y], i) =>
     i ? c.lineTo(r.x + x, r.y + y) : c.moveTo(r.x + x, r.y + y),

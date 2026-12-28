@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "./native-shaders";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -201,11 +203,19 @@ void main() { gl_FragColor = vLight; }`,
 
 /** One surface for every projection of a real object in the game. */
 export function hologramMaterial(name: string, scene: Scene) {
-  const material = new ShaderMaterial(name, scene, projection, {
-    attributes: ["position", "normal", "color"],
-    uniforms: ["worldView", "projection", "work", "finish", "line", "body"],
-    needAlphaBlending: true,
-  });
+  const material = new ShaderMaterial(
+    name,
+    scene,
+    useNativeShaders(scene) ? projectionWGSL : projection,
+    {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
+      attributes: ["position", "normal", "color"],
+      uniforms: ["worldView", "projection", "work", "finish", "line", "body"],
+      needAlphaBlending: true,
+    },
+  );
   // Only the nearest surface shows: seen through itself, a machine is a tangle.
   material.needDepthPrePass = true;
   material.backFaceCulling = false;
@@ -521,11 +531,19 @@ export function createBuildHologram(
           dust.parent = parent;
           dust.isPickable = false;
           dust.alphaIndex = 2;
-          dustLight = new ShaderMaterial("build-bits", scene, bits, {
-            attributes: ["position", "normal", "color", "uv"],
-            uniforms: ["worldView", "projection", "work"],
-            needAlphaBlending: true,
-          });
+          dustLight = new ShaderMaterial(
+            "build-bits",
+            scene,
+            useNativeShaders(scene) ? bitsWGSL : bits,
+            {
+              shaderLanguage: useNativeShaders(scene)
+                ? ShaderLanguage.WGSL
+                : ShaderLanguage.GLSL,
+              attributes: ["position", "normal", "color", "uv"],
+              uniforms: ["worldView", "projection", "work"],
+              needAlphaBlending: true,
+            },
+          );
           dustLight.backFaceCulling = false;
           dustLight.disableDepthWrite = true;
           dustLight.alphaMode = Constants.ALPHA_COMBINE;
@@ -619,3 +637,149 @@ export function createBuildHologram(
   };
 }
 export type BuildHologram = ReturnType<typeof createBuildHologram>;
+
+const bitsWGSL = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute normal: vec3f;
+attribute color: vec4f;
+attribute uv: vec2f;
+uniform worldView: mat4x4f;
+uniform projection: mat4x4f;
+uniform work: vec4f;
+varying vLight: vec4f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  let above = vertexInputs.position.y - uniforms.work.x;
+  let spark = step(.6, vertexInputs.color.w);
+  let t = fract(vertexInputs.color.x + uniforms.work.z * mix(.55, 1.1 + vertexInputs.color.y, spark));
+  var at: vec3f = vertexInputs.position;
+  var size: f32;
+  if (spark > .5) {
+    at += vertexInputs.normal * (.05 + .5 * t) + (vertexInputs.color.xyz - .5) * .7 * t + vec3f(0., .5 * t - 1.1 * t * t, 0.);
+    size = step(abs(above), .12) * (.045 + .05 * vertexInputs.color.y) * (1. - .7 * t);
+    vertexOutputs.vLight = vec4f(1., .93 - .3 * t, .78 - .5 * t, 1. - t * t);
+  } else {
+    let far = (1. - t) * (1. - t);
+    at += vertexInputs.normal * .55 * far + vec3f(vertexInputs.color.y - .5, .5, vertexInputs.color.z - .5) * .5 * far;
+    size = step(-.02, above) * step(above, .3) * (.05 + .1 * vertexInputs.color.y) * smoothstep(0., .3, t);
+    vertexOutputs.vLight = vec4f(mix(vec3f(.3, .75, 1.), vec3f(.9, 1., 1.), t), .35 + .6 * t);
+  }
+  var view: vec4f = uniforms.worldView * vec4f(at, 1.);
+  view = vec4f(view.xy+(vertexInputs.uv * size), view.zw);
+  vertexOutputs.position = select(vec4f(0., 0., -2., 1.), uniforms.projection * view, size > 0.);
+}`,
+  fragmentSource: /* wgsl */ `
+varying vLight: vec4f;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  fragmentOutputs.color = fragmentInputs.vLight;
+}`,
+};
+
+const projectionWGSL = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute normal: vec3f;
+attribute color: vec4f;
+uniform worldView: mat4x4f;
+uniform projection: mat4x4f;
+varying vPlace: vec3f;
+varying vAxis: vec3f;
+varying vNormal: vec3f;
+varying vEye: vec3f;
+varying vDetail: vec4f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  let view = uniforms.worldView * vec4f(vertexInputs.position, 1.);
+  vertexOutputs.position = uniforms.projection * view;
+  vertexOutputs.vPlace = vertexInputs.position;
+  vertexOutputs.vAxis = vertexInputs.normal;
+  vertexOutputs.vNormal = mat3x3f(uniforms.worldView[0].xyz, uniforms.worldView[1].xyz, uniforms.worldView[2].xyz) * vertexInputs.normal;
+  vertexOutputs.vEye = -view.xyz;
+  vertexOutputs.vDetail = vertexInputs.color;
+}`,
+  fragmentSource: /* wgsl */ `
+varying vPlace: vec3f;
+varying vAxis: vec3f;
+varying vNormal: vec3f;
+varying vEye: vec3f;
+varying vDetail: vec4f;
+uniform work: vec4f;
+uniform finish: vec4f;
+uniform line: vec3f;
+uniform body: vec3f;
+fn hash(pIn: vec3f) -> f32 {
+  var p = pIn;
+  p = fract(p * .1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let axis = abs(fragmentInputs.vAxis);
+  let n = normalize(fragmentInputs.vNormal);
+  let state = uniforms.work.y;
+  let time = uniforms.work.z;
+  let above = fragmentInputs.vPlace.y - uniforms.work.x;
+  let flat_ = step(.7, axis.y);
+  let run = mix(fragmentInputs.vPlace.y, fragmentInputs.vPlace.x, flat_);
+  let pixel = fwidth(fragmentInputs.vDetail.xyz);
+  let step_ = fwidth(run);
+  let near = 1. - smoothstep(pixel * .45, pixel * 1.25, fragmentInputs.vDetail.xyz);
+  var drawn: f32 = max(near.x, max(near.y, near.z));
+  let far = smoothstep(.006, .02, fwidth(fragmentInputs.vPlace.x) + fwidth(fragmentInputs.vPlace.y) + fwidth(fragmentInputs.vPlace.z));
+  drawn *= 1. - .6 * smoothstep(.02, .08, max(pixel.x, max(pixel.y, pixel.z)));
+  let rim = pow(1. - clamp(abs(dot(n, normalize(fragmentInputs.vEye))), 0., 1.), 2.5);
+  let key = max(0., dot(n, vec3f(-.52, .65, .54)));
+  if (state > 3.5) {
+    let at = (fragmentInputs.vPlace.y - uniforms.finish.x) / uniforms.finish.y;
+    let left = 1. - uniforms.work.w;
+    let wave = exp(-pow((at - uniforms.work.w * 1.5) * 4., 2.));
+    let coat = left * left * (.35 + .4 * rim + .6 * drawn) + wave * .7 * left;
+    fragmentOutputs.color = vec4f(mix(uniforms.body, uniforms.line, clamp(coat + wave, 0., 1.)), clamp(coat, 0., .92));
+    return fragmentOutputs;
+  }
+  let cell = floor(fragmentInputs.vPlace * 16. + .001);
+  let reach = .04 + .24 * hash(cell);
+  let busy = 1. - step(.5, state);
+  var glow: f32 = 0.;
+  if (above < 0.) {
+    glow = 1. + above / .38;
+    let ember = state > 1.5 && state < 2.5;
+    if (glow <= 0. || (busy < .5 && !ember)) { discard; }
+    glow *= glow;
+    if (ember) {
+      fragmentOutputs.color = vec4f(mix(vec3f(.8, .16, .02), vec3f(1., .72, .3), glow), glow * .9);
+      return fragmentOutputs;
+    }
+    let heat = mix(vec3f(.1, .55, 1.), vec3f(.95, 1., 1.), smoothstep(.2, .7, glow));
+    fragmentOutputs.color = vec4f(heat, glow * .92);
+    return fragmentOutputs;
+  }
+  var scan: f32 = pow(.5 + .5 * cos(100.53 * run - time * 1.5), 3.) * (1. - smoothstep(.014, .03, step_));
+  scan += (.5 + .5 * cos(402.12 * run)) * .5 * (1. - smoothstep(.003, .007, step_));
+  scan *= uniforms.finish.w;
+  var wide: f32 = pow(.5 + .5 * cos(2.1 * (fragmentInputs.vPlace.y + .35 * fragmentInputs.vPlace.x) - time * .8), 14.);
+  var shown: f32 = uniforms.finish.z;
+  var stripe: f32 = 0.;
+  if (state > 2.5) {
+    stripe = smoothstep(.46, .54, abs(fract((fragmentInputs.vPlace.x + fragmentInputs.vPlace.y + fragmentInputs.vPlace.z) * 1.6) - .5) * 2.);
+    shown = .7 + .6 * stripe;
+  } else if (state > 1.5) {
+    let slice = hash(vec3f(floor(run * 5.), 3., floor(time * 1.5)));
+    shown = mix(.22, 1.1, step(.45, slice));
+    wide = 0.;
+  } else if (state > .5) {
+    drawn *= .25 + .75 * step(.42, fract((fragmentInputs.vPlace.x + fragmentInputs.vPlace.y + fragmentInputs.vPlace.z) * 4.));
+    shown = .84 + .16 * cos(time * 1.4);
+  }
+  let light = .2 * scan + .85 * drawn + .55 * rim + .22 * wide + .16 * fragmentInputs.vDetail.w + .3 * stripe;
+  var shade: vec3f = uniforms.body * (.55 + .5 * fragmentInputs.vDetail.w + .4 * key) + uniforms.line * light * (1. - .3 * far);
+  let alpha = .36 + .34 * far + .12 * scan + .5 * drawn + .28 * rim + .1 * wide;
+  let solid = busy * (1. - smoothstep(reach * .6, reach, above));
+  let ahead = busy * exp(-above * 7.) * .35;
+  shade = mix(shade + uniforms.line * ahead, vec3f(.82, .97, 1.), solid * .85);
+  fragmentOutputs.color = vec4f(shade, clamp(alpha * shown + ahead + solid, 0., .96));
+}`,
+};

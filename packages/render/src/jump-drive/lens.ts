@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 /**
  * The light that bends round the ball of a jump drive (#248): one pass over the finished picture that moves
  * what is seen near the ball. The ball itself is a mesh, so what stands before it covers it. The pass is on
@@ -37,6 +39,38 @@ void main() {
   float ring = (p - 1.035) / 0.03, haze = (p - 1.0) / 0.2;
   c += vec3(0.93, 0.97, 1.0) * look.y * side * clear * step(0.985, p) * (exp(-ring * ring) + 0.15 * exp(-haze * haze));
   gl_FragColor = vec4(c, here.a);
+}`;
+ShaderStore.ShadersStoreWGSL.siderealJumpLensFragmentShader = /* wgsl */ `
+varying vUV: vec2f;
+var textureSamplerSampler: sampler;
+var textureSampler: texture_2d<f32>;
+uniform ball: vec4f;
+uniform look: vec4f;
+uniform body: vec4f;
+uniform bodyWide: f32;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let here = textureSample(textureSampler, textureSamplerSampler, fragmentInputs.vUV);
+  let wide = vec2f(uniforms.ball.w, 1.0);
+  let d = (fragmentInputs.vUV - uniforms.ball.xy) * wide;
+  let r = length(d);
+  let p = r / uniforms.ball.z;
+  if (p > uniforms.look.z || p < 0.9) {
+    fragmentOutputs.color = here;
+    return fragmentOutputs;
+  }
+  let leg = (uniforms.body.zw - uniforms.body.xy) * wide;
+  let to = (fragmentInputs.vUV - uniforms.body.xy) * wide;
+  let along = clamp(dot(to, leg) / max(dot(leg, leg), 0.000001), 0.0, 1.0);
+  let clear = select(1.0, smoothstep(uniforms.bodyWide * 0.8, uniforms.bodyWide * 1.3, length(to - leg * along)), uniforms.bodyWide > 0.0);
+  let close = (p - 1.0) / (0.42 * (uniforms.look.z - 1.0));
+  let k = 1.0 + uniforms.look.x * clear * step(0.985, p) * (uniforms.look.z - p) * exp(-close * close) / p;
+  var c: vec3f = textureSampleLevel(textureSampler, textureSamplerSampler, uniforms.ball.xy + d * k / wide, 0.0).rgb;
+  let side = 0.62 + 0.38 * cos(atan2(d.y, d.x) - uniforms.look.w);
+  let ring = (p - 1.035) / 0.03;
+  let haze = (p - 1.0) / 0.2;
+  c += vec3f(0.93, 0.97, 1.0) * uniforms.look.y * side * clear * step(0.985, p) * (exp(-ring * ring) + 0.15 * exp(-haze * haze));
+  fragmentOutputs.color = vec4f(c, here.a);
 }`;
 
 export interface JumpLens {
@@ -79,16 +113,14 @@ export function createJumpLens(scene: Scene) {
     attached = false;
   };
   const make = () => {
-    pass = new PostProcess(
-      "jump-lens",
-      "siderealJumpLens",
-      ["ball", "look", "body", "bodyWide"],
-      null,
-      1,
-      null,
-      Texture.BILINEAR_SAMPLINGMODE,
+    pass = new PostProcess("jump-lens", "siderealJumpLens", {
+      uniforms: ["ball", "look", "body", "bodyWide"],
+      samplingMode: Texture.BILINEAR_SAMPLINGMODE,
       engine,
-    );
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
+    });
     usable = optionalPass(pass);
     pass.onApply = (effect) => {
       if (!now || !camera) return;

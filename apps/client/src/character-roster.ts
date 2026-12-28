@@ -1,3 +1,5 @@
+import { LEVELS } from "@sidereal/content/progression";
+import { levelProgress } from "@sidereal/sim/progression";
 import type {
   CharacterEntry,
   EntryCast,
@@ -113,6 +115,7 @@ export function createRosterReader() {
       extra: { location?: string; helmetOpen?: boolean } = {},
     ): CharacterEntry[] {
       const active = activeCharacter(db);
+      const progress = [...(db.ownProgress?.iter() ?? [])];
       const ships = [...db.ownShips.iter()];
       // Aboard a station, a character's "ship" is that station. The server tells of those in the
       // system of the active character only; the others are known by their plan.
@@ -138,7 +141,19 @@ export function createRosterReader() {
           : (ships.find((ship) => ship.id === row.shipId)?.name ??
             station?.name ??
             "Another ship");
+        const xp = progress.find((p) => p.characterId === row.id);
+        // A ship in the account's fleet is only a location if the character
+        // occupies it. EVA and station visits take precedence over that row.
+        const location =
+          (row.id === active?.id ? extra.location : undefined) ??
+          station?.name ??
+          ships.find((item) => item.id === row.shipId)?.name;
         const entry: CharacterEntry = {
+          ...(xp && {
+            level: levelProgress(Number(xp.experience), LEVELS).level,
+          }),
+          ...(location && { location }),
+
           id: row.id,
           name: row.name,
           shipName,
@@ -191,7 +206,7 @@ export function createRosterReader() {
             ...dressed(look, worn),
             visorOpen: extra.helmetOpen,
           },
-          location: extra.location,
+
           health: vitals && { value: vitals.health, max: vitals.maxHealth },
           suit: suit && {
             oxygen: {

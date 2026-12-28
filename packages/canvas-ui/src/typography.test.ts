@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { loadCanvasFonts, watchCanvasFonts } from "./typography";
+import { canvasFont, loadCanvasFonts, watchCanvasFonts } from "./typography";
 
 test("rarer characters wait until they are drawn, then the interface repaints", async () => {
   const loaded: string[] = [];
@@ -25,7 +25,10 @@ test("rarer characters wait until they are drawn, then the interface repaints", 
       stop = watchCanvasFonts(changed);
     await loadCanvasFonts();
     await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
-    expect(loaded).toHaveLength(4);
+    expect(loaded).toHaveLength(5);
+    expect(
+      added.find((face) => face.family === "Sidereal Display")?.source,
+    ).toContain("SiderealDisplay-Regular.woff2");
     expect(loaded.filter((source) => source.includes("-more"))).toEqual([]);
     // Every file that waits says for which characters.
     const waiting = added.filter(({ source }) => !loaded.includes(source));
@@ -41,4 +44,12 @@ test("rarer characters wait until they are drawn, then the interface repaints", 
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test("display lettering is opt-in and keeps a fallback for missing glyphs", () => {
+  expect(canvasFont(36, "display")).toBe(
+    '400 36px "Sidereal Display", Orbitron, Rajdhani, "Fira Sans", sans-serif',
+  );
+  expect(canvasFont(36, "title")).toContain('"Orbitron"');
+  expect(canvasFont(16, "body")).toContain('"Fira Sans"');
 });
