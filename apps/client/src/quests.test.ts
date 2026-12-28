@@ -632,3 +632,22 @@ it("names the same person on the offer, tracker and next step notice", () => {
       .steps,
   ).toEqual([expected]);
 });
+
+it("updates the first job on leaving and reboarding without a new quest row", () => {
+  const step = { text: "Leave your ship and follow the line to {person:keystone.general}", done: false, have: 0, of: 0 };
+  rows = [row("first-job", { leadsTo: "place:keystone.general", steps: [step] })];
+  spot = undefined;
+  const quests = createQuests(host);
+  const aboard = quests.read()[0]!.steps[0]!.text;
+  expect(aboard).toMatch(/^Leave your ship/);
+  spot = { ...here, deck: -1, x: 47, y: 16 };
+  const next = `Follow the line to ${npcProfile("keystone.general")!.name.toUpperCase()}`;
+  expect(quests.followed()[0]!.steps[0]!.text).toBe(next);
+  expect(quests.read()[0]!.steps[0]!.text).toBe(next);
+  expect(quests.notice()).toBeUndefined();
+  spot = undefined;
+  expect(quests.followed()[0]!.steps[0]!.text).toBe(aboard);
+  spot = here;
+  rows = [row("first-job", { leadsTo: "place:keystone.general", steps: [{...step, text: "Visit the shop"}] })];
+  expect(quests.read()[0]!.steps[0]!.text).toBe("Visit the shop");
+});
