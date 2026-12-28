@@ -87,6 +87,12 @@ it("asks for any berth, then has the ship flown in, then out", () => {
   expect(docking.dockByItself).toHaveBeenCalledWith(true);
   const docked = orders("station", { phase: "docked", berthId: "P1" });
   expect(docked[0]!.id).toBe("dock-out");
+  // Stopped halfway out: it can be asked again.
+  const leaving = { phase: "departing", berthId: "P1" } as const;
+  expect(orders("station", leaving)[0]!.id).toBe("dock-out");
+  expect(
+    orders("station", { ...leaving, flies: "out" }).map(({ id }) => id),
+  ).not.toContain("dock-out");
   // Somebody else flies: there is nothing to order.
   expect(
     orders("station", { control: false, phase: "assigned" }).map(

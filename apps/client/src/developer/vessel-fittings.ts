@@ -42,6 +42,10 @@ export function fittingsOf(
         .filter((r) => r.deck === 0)
         .map(({ id, label, rect: [x0, y0, x1, y1] }) => ({
           ...{ id: `room-${id}`, name: nameText(label) },
+          // "Wash" stands in a washroom of two metres, where the whole word has no place (#2528).
+          short: nameText(label)
+            .split(" ")[0]!
+            .replace(/(?<=.)room$/i, ""),
           loops: [
             [
               toShip([x0, y0]),

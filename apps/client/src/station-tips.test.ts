@@ -1,15 +1,19 @@
-import { NELCYNDA_PLAN } from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN, NELCYNDA_PLAN } from "@sidereal/content/station-plan";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import type { InventoryState } from "@sidereal/canvas-ui";
 import { fixtureSide } from "@sidereal/sim/station-armoury";
-import { stationThingId } from "@sidereal/content/station-things";
+import {
+  stationPieceRows,
+  stationThingId,
+} from "@sidereal/content/station-things";
 import { lineDesign } from "@sidereal/sim/factory-line-designs";
-import { stationPageScreens } from "@sidereal/sim/page-screens";
+import { machineScreens, stationPageScreens } from "@sidereal/sim/page-screens";
 import { stationRacks } from "@sidereal/sim/station-racks";
 import { stationSeat, stationSeatExits } from "@sidereal/sim/station-seats";
 import {
   stationDeckId,
   stationStructure,
+  wingToStation,
 } from "@sidereal/sim/station-structure";
 import { holdsWeapons } from "@sidereal/sim/storage-shortcuts";
 import { expect, test } from "vitest";
@@ -21,7 +25,7 @@ import {
 } from "./page-screens";
 import { rackShortcutsOf } from "./scoped-cargo";
 import { droneName } from "./station-arena";
-import { stationTips } from "./station-tips";
+import { BENCH_PANEL, stationTips } from "./station-tips";
 
 test("the desk in the room is the drone console: pointing at it offers to open it", () => {
   const station = stationStructure("keystone", 3)!,
@@ -47,6 +51,33 @@ test("the desk in the room is the drone console: pointing at it offers to open i
   expect(
     stationPageScreens(station).filter((p) => p.page === "switches"),
   ).toHaveLength(2);
+});
+
+test("whoever has no ship here gets the shuttle at the departures board, not the seats before it", () => {
+  const station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
+    // Between the board of the arrivals and the row of seats under it.
+    at = { deck: 2, x: 121, y: 112.5 },
+    says = (shuttle: boolean) =>
+      readObjectTip({
+        ...stationTips(station, {
+          spot: {
+            station: {
+              stationId: "s",
+              planId: station.plan.id,
+              planRevision: station.plan.revision,
+            },
+            ...at,
+          },
+          people: [],
+          lines: [],
+          shuttle,
+        }),
+        actor: { pose: "standing" },
+        at,
+        facing: Math.PI,
+      })?.rows[0]?.label;
+  expect(says(true)).toBe("Shuttle to your ship");
+  expect(says(false)).toContain("Sit on");
 });
 
 test("a hit on a drone names the drone", () => {
@@ -389,5 +420,159 @@ test("Use lock belongs to the door or vault in reach, Use computer to the desk",
         .filter((o) => o.run.kind === "lock")
         .map((o) => [o.run, o.label]),
     ).toContainEqual([{ kind: "lock", id }, label]);
+  }
+});
+
+test("a workbench of the own hangar mends the ship on the pad, and is furniture while that is whole (#2528)", () => {
+  const { id: planId, revision: planRevision } = KEYSTONE_PLAN,
+    station = stationStructure(planId, planRevision)!,
+    room = [...station.rooms.values()].find((r) =>
+      r.id.startsWith("own-hangar-"),
+    )!,
+    wing = station.plan.wings.find((w) => w.id === room.wing)!,
+    bench = stationPieceRows(station.furnish, room.id).find(({ row }) =>
+      row[0].startsWith("bench.work."),
+    )!,
+    [bx, by] = wingToStation(wing, [bench.row[1], bench.row[2]]);
+  const tips = (mend?: string) =>
+    stationTips(station, {
+      spot: {
+        station: { stationId: "s", planId, planRevision },
+        ...{ deck: room.deck, x: bx, y: by },
+      },
+      ...{ people: [], lines: [], mend },
+    }).object(stationThingId("piece", bench.id));
+  expect(tips()?.offers ?? []).toEqual([]);
+  expect(tips("Wren")!.offers).toMatchObject([
+    { label: "Repair WREN", run: { kind: "panel", panel: BENCH_PANEL } },
+  ]);
+});
+
+test("a glass and its computer are one thing, and the key goes to the page on it", () => {
+  const station = stationStructure("keystone", 3)!,
+    places = stationPageScreens(station);
+  for (const [id, metresBefore] of [
+    ["device:guns:35:0", 0.9],
+    ["device:h2:33:0", 0.9],
+    ["panel:h2:7", 1],
+  ] as const) {
+    const place = places.find((p) => p.id === id)!,
+      turn = (place.facingDeg * Math.PI) / 180,
+      at = {
+        x: place.at[0] + Math.sin(turn) * metresBefore,
+        y: place.at[1] + Math.cos(turn) * metresBefore,
+      },
+      tips = stationTips(station, {
+        spot: {
+          station: { stationId: "s", planId: "keystone", planRevision: 3 },
+          ...{ deck: place.deck, ...at },
+        },
+        people: [],
+        lines: [],
+        shops: {
+          counter: (shop) => ({ panel: shop.id, label: "Open" }),
+          ware: () => undefined,
+        },
+      }),
+      tip = readObjectTip({
+        ...{ ...tips, at, actor: { pose: "standing" }, facing: 0 },
+        pointer: pageScreenThing(id),
+      });
+    expect(
+      tip?.rows.map(({ key, label }) => [key, label]),
+      id,
+    ).toEqual([
+      ["E", "Use the screen"],
+      ["X", "Use computer"],
+    ]);
+    // Beside it there is no second thing with the same computer.
+    expect(
+      tips.near.filter((o) =>
+        o.offers.some(
+          ({ run }) =>
+            run.kind === "panel" && readScreenPanel(run.panel)?.id === id,
+        ),
+      ),
+      id,
+    ).toHaveLength(1);
+  }
+});
+
+test("an upgraded machine opens its window with E and the page on its small glass with X", () => {
+  const station = stationStructure("keystone", 3)!,
+    at = { x: 135.4, y: 58.6 },
+    line = {
+      ...{ id: "line", deckId: "s/deck-1", x: 126, y: 57 },
+      ...{ designId: "", name: "", stateJson: "{}", stockJson: "{}" },
+      cratesJson: "{}",
+      layoutJson: JSON.stringify({
+        ...{ bounds: { x0: 0, y0: 0, x1: 21, y1: 9 }, pieces: [], stores: [] },
+        machines: [
+          {
+            ...{ id: "forge", facility: "smelter", size: "md", technology: 3 },
+            ...{ x: 9.5, y: 3.5, turns: 0 },
+          },
+        ],
+      }),
+    } as never,
+    machinePages = machineScreens([line], "s/deck-1", 1, station),
+    tips = stationTips(station, {
+      spot: {
+        station: { stationId: "s", planId: "keystone", planRevision: 3 },
+        ...{ deck: 1, ...at },
+      },
+      ...{ people: [], lines: [line], machinePages },
+    });
+  expect(machinePages).toHaveLength(1);
+  const tip = readObjectTip({
+    ...{ ...tips, at, actor: { pose: "standing" }, facing: 0 },
+  });
+  expect(tip?.rows.map(({ key, label }) => [key, label])).toEqual([
+    ["E", expect.stringMatching(/^Open .*smelter/i)],
+    ["X", "Use the screen"],
+  ]);
+});
+
+test("a desk with a glass offers its page wherever one points at it", () => {
+  const station = stationStructure("keystone", 3)!;
+  for (const [desk, glass, rows] of [
+    [
+      "factory/crane.desk-1",
+      "device:factory:64:0",
+      [
+        ["E", expect.stringMatching(/^Open crane desk/i)],
+        ["X", "Use the screen"],
+      ],
+    ],
+    [
+      "traffic/console.desk.2-1",
+      "device:traffic:0:0",
+      [["E", "Use the screen"]],
+    ],
+  ] as const) {
+    const {
+        deck,
+        at: place,
+        facingDeg,
+      } = stationPageScreens(station).find(({ id }) => id === glass)!,
+      turn = (facingDeg * Math.PI) / 180,
+      at = {
+        x: place[0] + Math.sin(turn) * 0.9,
+        y: place[1] + Math.cos(turn) * 0.9,
+      },
+      tips = stationTips(station, {
+        spot: {
+          station: { stationId: "s", planId: "keystone", planRevision: 3 },
+          ...{ deck, ...at },
+        },
+        ...{ people: [], lines: [] },
+      });
+    expect(
+      readObjectTip({
+        ...{ ...tips, at, actor: { pose: "standing" }, facing: 0 },
+        pointer: "station:piece:" + desk,
+      })?.rows.map(({ key, label }) => [key, label]),
+      desk,
+    ).toEqual(rows);
   }
 });

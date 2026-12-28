@@ -200,6 +200,8 @@ export function createShipScreens(
     get pages() {
       return pages;
     },
+    pictured: (id: string, camera: string | undefined) =>
+      !!screens?.pictured(id, camera),
     stats: () => screens?.stats(),
     dispose: clear,
   };

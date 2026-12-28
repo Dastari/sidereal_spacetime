@@ -76,6 +76,7 @@ function bench(o: { may?: boolean; edit?: boolean; home?: Doc } = {}) {
           drafts.set(a.draftId, {
             ...detail("live:system:home"),
             ...{ id: a.draftId, name: c.name, revision },
+            ...("document" in c && { document: c.document }),
           });
         else if (c.do === "edit" || c.do === "undo") {
           const commands = c.do === "edit" ? c.commands : undos.pop()!,
@@ -262,6 +263,16 @@ it("shows an area in the world while it is changed, and a slider is one step", a
   expect(field("ambience-fog-density").value).toBe(
     AMBIENCE_LOOKS.find(({ id }) => id === "dark-field")!.ambience.fog!.density,
   );
+
+  // Where two areas overlap, the one with the higher rank is seen.
+  field("priority").onChange(3);
+  await b.settle();
+  const zone = () =>
+    b.room.region("home")!.zones!.find((z) => !z.root)!.priority;
+  expect(zone()).toBe(3);
+  field("priority").onChange(0);
+  await b.settle();
+  expect(zone()).toBeUndefined();
 
   expect(field("area-intensity").value).toBe(100);
   field("area-intensity").onChange(200);
@@ -589,3 +600,43 @@ it.each(["zones", "fields"] as const)(
     expect(read()).toEqual([first]);
   },
 );
+
+it("begins a new star system in a free place, and asks for its name before it goes live", async () => {
+  const { room, choose, settle, live, drafts } = bench();
+  room.open();
+  const view = await settle();
+  (
+    view.tools.find((t) => t.id === "open") as unknown as { action(): void }
+  ).action();
+  const items = choose.mock.calls.at(-1)![1] as {
+    id: string;
+    run(): void;
+  }[];
+  items.find(({ id }) => id === "new-system")!.run();
+  let now = await settle();
+  now = await settle();
+  const [draft] = [...drafts.values()],
+    map = draft!.document;
+  expect(now.map!.bodies).toHaveLength(1);
+  expect(map.primaryStarId).toBe(map.bodies[0]!.id);
+  expect(Math.hypot(map.center.x, map.center.y)).toBeGreaterThan(
+    HOME.radius + map.radius,
+  );
+  expect(now.live).toMatchObject({
+    blocked: "Give the star system a name first",
+  });
+  drafts.set(draft!.id, {
+    ...draft!,
+    document: { ...map, name: "Lodestar" },
+  });
+  room.refresh();
+  now = await settle();
+  expect(now.live!.blocked).toBeUndefined();
+  now.live!.run();
+  await settle();
+  expect(live.mock.calls.at(-1)).toMatchObject([
+    { do: "map", draftId: draft!.id },
+    "Put Lodestar into the world?",
+    "Go live",
+  ]);
+});

@@ -75,6 +75,8 @@ export type CharacterEntry = {
   onStation?: boolean;
   /** Where the character is, in words. */
   location?: string;
+  /** The server has not sent the look yet. */
+  unseen?: boolean;
   /** Saved cosmetic choices, the starting point for editing. */
   look: CrewAppearance;
   /** The look as worn, including equipment. */

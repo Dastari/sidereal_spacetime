@@ -649,7 +649,8 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
     if (!said) return;
     const text = clampLines(ui, said, r.w - 60, 1, 14).lines[0] ?? "",
       w = textWidth(ui, text, 14) + 44,
-      note = { x: r.x + (r.w - w) / 2, y: bar.y + BAR + 16, w, h: 30 };
+      // Under the tips of the tools: the one just pressed still shows its own.
+      note = { x: r.x + (r.w - w) / 2, y: bar.y + BAR + 48, w, h: 30 };
     drawPlate(ui, note, { opacity: 0.95 });
     drawIcon(
       ui,

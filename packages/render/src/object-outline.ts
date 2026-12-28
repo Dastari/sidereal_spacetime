@@ -67,6 +67,14 @@ void main() {
 const same = <T>(a: readonly T[], b: readonly T[]) =>
   a.length === b.length && a.every((part, i) => part === b[i]);
 
+const resting = new WeakSet<Scene>();
+/** While the player reads a screen of the world no outline is drawn: that of the desk
+ * would lie across the page. What is selected stays selected. */
+export function restOutlines(scene: Scene, rest: boolean) {
+  if (rest) resting.add(scene);
+  else resting.delete(scene);
+}
+
 export function createObjectOutline(scene: Scene) {
   const engine = scene.getEngine();
   const size = () => ({
@@ -138,7 +146,8 @@ export function createObjectOutline(scene: Scene) {
     if (mask.renderTarget) mask.resize(size());
     maskRendered = false;
   });
-  const active = () => meshes.length > 0;
+  let rests = false;
+  const active = () => meshes.length > 0 && !rests;
   const detach = () => {
     if (attached) camera?.detachPostProcess(edge);
     attached = false;
@@ -149,6 +158,10 @@ export function createObjectOutline(scene: Scene) {
   // Warm the mask and the edge effect first, then attach on a frame boundary (compiling an
   // attached post-process can blank the camera for a frame).
   const frame = scene.onBeforeRenderObservable.add(() => {
+    if (rests !== resting.has(scene)) {
+      rests = !rests;
+      sync();
+    }
     if (!active()) return;
     if (scene.activeCamera !== camera) {
       if (attached) camera?.detachPostProcess(edge);

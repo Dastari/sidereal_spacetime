@@ -1341,7 +1341,10 @@ export function createShopWindow(
               (opened || (!view.talk && !view.service && !view.allowance)) &&
               view.balance !== undefined
                 ? view.name + " · " + priceText(view, view.balance)
-                : view.name,
+                : // Its name stands on the sign below.
+                  ui.phone
+                  ? view.name
+                  : "Shop",
             icon: iconPainter(view.icon),
             rect,
             minimumWidth: 300,

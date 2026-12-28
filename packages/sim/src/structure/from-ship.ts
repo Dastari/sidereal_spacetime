@@ -332,7 +332,10 @@ export function structureOfShip(
   }
   // A window in the roof keeps its place free, with a frame, like a mount.
   for (const { id, at, size } of doc.skylights)
-    mounts.push({ id, on: "roof", at: [...at], cells: [...size] });
+    mounts.push({
+      ...{ id, on: "roof", glazed: true },
+      ...{ at: [...at], cells: [...size] },
+    });
   for (const { id, a, b, exterior } of interior.doors)
     if (exterior)
       mounts.push({
