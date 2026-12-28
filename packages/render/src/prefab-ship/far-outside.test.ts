@@ -225,6 +225,19 @@ test("a part whose paint has values of its own keeps that paint", () => {
   engine.dispose();
 });
 
+test("a part without paint, or one that is thrown away meanwhile, does not stop the merging", () => {
+  const { engine, plates, frames, drawn } = ship();
+  plates[1]!.material = null;
+  // While the others are being read, one goes with its paint.
+  frames(2, 3);
+  plates[8]!.dispose(false, true);
+  expect(() => frames(2, 60)).not.toThrow();
+  expect(drawn()).toContain("plate0");
+  frames(2, 120);
+  expect(drawn()).toEqual(["gun", "pane", "plate0:formation", "plate1"]);
+  engine.dispose();
+});
+
 test("the shutters of a ship that runs dark keep their slats", () => {
   const { engine, scene, plates, frames, drawn } = ship();
   for (const n of [3, 4]) {
