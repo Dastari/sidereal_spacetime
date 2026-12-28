@@ -39,6 +39,7 @@ export type StationReadContext = {
         | "stationVisit"
         | "stationSight"
         | "stationSeen"
+        | "crewSpot"
         | "stationBerthClaim"
         | "stationHatch"
         | "constructionInstance"

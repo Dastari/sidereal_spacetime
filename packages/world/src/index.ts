@@ -84,6 +84,7 @@ import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
 import * as chat from "./player-chat";
 import { clean as plainText } from "./plain-text";
 import * as crewPasses from "./crew-passes";
+import * as crewSpots from "./crew-spots";
 import * as areaPasses from "./area-passes";
 import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
 import {
@@ -124,6 +125,7 @@ import {
   saveCharacter,
   saveWalkStep,
   syncPlace,
+  placedContext,
 } from "./character-place";
 import {
   activeCharacterSession,
@@ -1357,6 +1359,7 @@ const db = schema(
     crewPassSwitch: crewPasses.crewPassSwitch,
     crewReady: crewPasses.crewReady,
     stationSeen: crewPasses.stationSeen,
+    crewSpot: crewSpots.crewSpot,
     areaPassSwitch,
     areaReady,
     shipArea,
@@ -2656,7 +2659,7 @@ function walkFor(
     syncSight(ctx.db, after);
     // Movement can take several collision sweeps. Only the final point
     // can reach a view, in the transaction that also settles the doors.
-    if (batch) stationWays.syncStationSight(ctx.db, after);
+    if (batch) stationWays.syncStationSight(ctx.db, after, undefined, true);
     const afterVisit = ctx.db.stationVisit.characterId.find(characterId);
     if (!afterVisit && after.shipId && shipRestOf(ctx.db, after.shipId)?.air) {
       wakeShipAir(ctx.db, after.shipId);
@@ -3442,6 +3445,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     }
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
+    crewSpots.stepCrewSpots(ctx);
     screenFeeds.checkScreenWatchers(ctx);
     screenUseRules.checkScreenUse(ctx);
     if (!asleep && secondChanged) {
@@ -5819,7 +5823,7 @@ export const roomCrew = db.anonymousView(
   { name: "room_crew", public: true },
   { pass: t.string() },
   t.array(passengerViews.interiorCrewProjection),
-  crewPasses.roomCrew,
+  (ctx, args) => crewPasses.roomCrew(placedContext(ctx), args),
 );
 export const currentInteriorCrew = db.view(
   { name: "current_interior_crew", public: true },

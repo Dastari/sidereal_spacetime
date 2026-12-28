@@ -11,6 +11,7 @@
  */
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { Material } from "@babylonjs/core/Materials/material";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -101,19 +102,27 @@ export function createRemoteDarkness(scene: Scene) {
     return mesh;
   }
 
-  /** The lights of a ship go out in the middle of a fight: the shader for it is built in a quiet moment. */
-  let first: Mesh | undefined;
+  /** The lights of a ship go out in the middle of a fight: the shaders for it are built in a quiet moment.
+   * Parts with colours in their corners have one of their own. */
+  let first: Mesh[] | undefined;
   const forget = buildWhenQuiet(scene, () => {
-    if (!first) {
-      first = CreateBox("remote-dark:first", {}, scene);
-      first.material = material("lamp", "federation", true).material;
-      first.isVisible = first.isPickable = false;
-      first.receiveShadows = true;
-      first.metadata = { role: "remote" };
-      moldedLightRig(scene).include([first]);
-      first.createInstance("first").setEnabled(false);
-    }
-    return [first];
+    first ??= [false, true].map((coloured) => {
+      const box = CreateBox("remote-dark:first", {}, scene);
+      if (coloured)
+        box.setVerticesData(
+          VertexBuffer.ColorKind,
+          new Float32Array(4 * box.getTotalVertices()).fill(1),
+        );
+      box.hasVertexAlpha = false;
+      box.material = material("lamp", "federation", true).material;
+      box.isVisible = box.isPickable = false;
+      box.receiveShadows = true;
+      box.metadata = { role: "remote" };
+      moldedLightRig(scene).include([box]);
+      box.createInstance("first").setEnabled(false);
+      return box;
+    });
+    return first;
   });
 
   const isGlass = ({ material }: Mesh) =>
@@ -179,7 +188,7 @@ export function createRemoteDarkness(scene: Scene) {
     },
     dispose() {
       forget();
-      first?.dispose(false, false);
+      for (const box of first ?? []) box.dispose(false, false);
       for (const made of sources.values())
         for (const mesh of made.values()) mesh.dispose(false, false);
       sources.clear();
