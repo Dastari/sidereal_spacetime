@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+ <title>Sidereal — Northstar 02</title>
+ <defs>
+  <path id="star" d="M128 8 153 103 241 128 153 153 128 248 103 153 15 128 103 103Z"/>
+  <path id="orbit" transform="rotate(-35 128 128)" d="M10 119a118 27 0 0 0 236 0"/>
+  <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+   <rect width="256" height="256" fill="white"/>
+   <use href="#orbit" fill="none" stroke="black" stroke-width="28" stroke-linecap="round"/>
+  </mask>
+  <mask id="behind" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+   <rect width="256" height="256" fill="white"/>
+   <use href="#star" fill="black" stroke="black" stroke-linejoin="round" stroke-width="16"/>
+  </mask>
+  <clipPath id="tip"><path transform="rotate(-35 128 128)" d="M10 119a118 27 0 0 0 236 0v160H10Z"/></clipPath>
+ </defs>
+ <g mask="url(#behind)">
+  <path transform="rotate(-35 128 128)" d="M10 119a118 27 0 0 1 236 0" fill="none" stroke="#0064ad" stroke-width="12" stroke-linecap="round"/>
+ </g>
+ <g mask="url(#gap)">
+  <use href="#star" fill="#071631"/>
+  <path d="M103 153L128 128L153 153L128 248Z" fill="#0064ad" clip-path="url(#tip)"/>
+ </g>
+ <use href="#orbit" stroke="#0064ad" stroke-width="12" stroke-linecap="round" fill="none"/>
+</svg>

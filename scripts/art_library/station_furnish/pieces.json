@@ -11333,6 +11333,254 @@
       "paint": "faction",
       "lod0": { "triangles": 206, "vertices": 298, "draws": 1 },
       "lod1": { "triangles": 110, "vertices": 138, "draws": 1 }
+    },
+    {
+      "id": "mark.ring.6",
+      "group": "combat",
+      "note": "Paint on the floor of the arena: the ring in the middle, with four marks where fighters start",
+      "size": [6, 6, 0.02],
+      "cells": [6, 6],
+      "bounds": [
+        [-2.9, -2.9, 0.007],
+        [2.9, 2.9, 0.012]
+      ],
+      "lamps": 0,
+      "slots": ["primary"],
+      "pinned": ["cargo:blue", "cargo:red", "paper"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 264, "vertices": 288, "draws": 1 },
+      "lod1": { "triangles": 156, "vertices": 180, "draws": 1 }
+    },
+    {
+      "id": "mark.zone.6",
+      "group": "combat",
+      "note": "Paint on the floor: a field of one side of the arena, a frame with slanted stripes at both ends",
+      "size": [6, 4, 0.02],
+      "cells": [6, 4],
+      "bounds": [
+        [-2.95, -1.95, 0.011],
+        [2.95, 1.95, 0.012]
+      ],
+      "lamps": 0,
+      "slots": ["primary"],
+      "pinned": [],
+      "collision": [],
+      "paint": "cargo:red",
+      "lod0": { "triangles": 76, "vertices": 140, "draws": 1 },
+      "lod1": { "triangles": 76, "vertices": 140, "draws": 1 }
+    },
+    {
+      "id": "mark.line.4",
+      "group": "cargo",
+      "note": "Paint on the floor: a line of four metres",
+      "size": [4, 0.2, 0.02],
+      "cells": [4, 1],
+      "bounds": [
+        [-2.0, -0.06, 0.011],
+        [2.0, 0.06, 0.012]
+      ],
+      "lamps": 0,
+      "slots": ["primary"],
+      "pinned": ["paper"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 4, "vertices": 8, "draws": 1 },
+      "lod1": { "triangles": 4, "vertices": 8, "draws": 1 }
+    },
+    {
+      "id": "mark.arrow.2",
+      "group": "cargo",
+      "note": "Paint on the floor: an arrow for whoever drives here; it points to the south at a turn of 0",
+      "size": [2, 1, 0.02],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.42, -0.9, 0.01],
+        [0.42, 0.85, 0.013]
+      ],
+      "lamps": 0,
+      "slots": ["primary"],
+      "pinned": [],
+      "collision": [],
+      "paint": "cargo:amber",
+      "lod0": { "triangles": 6, "vertices": 14, "draws": 1 },
+      "lod1": { "triangles": 6, "vertices": 14, "draws": 1 }
+    },
+    {
+      "id": "mark.bay.3",
+      "group": "cargo",
+      "note": "Paint on the floor: a place for goods, four corners and a stripe",
+      "size": [3, 3, 0.02],
+      "cells": [3, 3],
+      "bounds": [
+        [-1.45, -1.45, 0.011],
+        [1.45, 1.45, 0.012]
+      ],
+      "lamps": 0,
+      "slots": ["primary"],
+      "pinned": [],
+      "collision": [],
+      "paint": "cargo:amber",
+      "lod0": { "triangles": 50, "vertices": 94, "draws": 1 },
+      "lod1": { "triangles": 50, "vertices": 94, "draws": 1 }
+    },
+    {
+      "id": "mark.cross.4",
+      "group": "cargo",
+      "note": "Paint on the floor: here people walk over a street",
+      "size": [4, 2, 0.02],
+      "cells": [4, 2],
+      "bounds": [
+        [-1.8, -0.95, 0.011],
+        [1.8, 0.95, 0.012]
+      ],
+      "lamps": 0,
+      "slots": ["primary"],
+      "pinned": ["paper"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 20, "vertices": 40, "draws": 1 },
+      "lod1": { "triangles": 20, "vertices": 40, "draws": 1 }
+    },
+    {
+      "id": "bay.ore.iron",
+      "group": "cargo",
+      "note": "Bay with iron ore: a rust-brown heap between blocks, with bright grains in it",
+      "size": [4, 3, 1.5],
+      "cells": [4, 3],
+      "bounds": [
+        [-1.98, -1.504, -0.001],
+        [1.98, 1.48, 1.35]
+      ],
+      "lamps": 0,
+      "slots": ["primary"],
+      "pinned": ["cargo:amber", "cargo:white", "den:iron"],
+      "collision": [[-1.98, -1.36, 1.98, 1.48, 1.35]],
+      "paint": "safety",
+      "lod0": { "triangles": 725, "vertices": 1071, "draws": 1 },
+      "lod1": { "triangles": 297, "vertices": 747, "draws": 1 }
+    },
+    {
+      "id": "bay.ore.crystal",
+      "group": "cargo",
+      "note": "Bay with crystal ore: grey rock with blue-green crystals in it",
+      "size": [4, 3, 1.5],
+      "cells": [4, 3],
+      "bounds": [
+        [-1.98, -1.504, -0.001],
+        [1.98, 1.48, 1.35]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "dark", "emit_a"],
+      "pinned": ["cargo:amber", "cargo:dark", "cargo:white", "medical"],
+      "collision": [[-1.98, -1.36, 1.98, 1.48, 1.35]],
+      "paint": "safety",
+      "lod0": { "triangles": 727, "vertices": 1077, "draws": 1 },
+      "lod1": { "triangles": 297, "vertices": 747, "draws": 1 }
+    },
+    {
+      "id": "bay.ore.ice",
+      "group": "cargo",
+      "note": "Bay with ice: a pale blue heap",
+      "size": [4, 3, 1.5],
+      "cells": [4, 3],
+      "bounds": [
+        [-1.98, -1.504, -0.001],
+        [1.98, 1.48, 1.35]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "trim"],
+      "pinned": ["cargo:amber", "cargo:blue", "cargo:white", "lamp"],
+      "collision": [[-1.98, -1.36, 1.98, 1.48, 1.35]],
+      "paint": "safety",
+      "lod0": { "triangles": 727, "vertices": 1077, "draws": 1 },
+      "lod1": { "triangles": 297, "vertices": 747, "draws": 1 }
+    },
+    {
+      "id": "table.lanes.4",
+      "group": "control",
+      "note": "Table with the lanes of the system: planets on their paths, the station in the middle, small ships on the way",
+      "size": [4, 2.0, 1.0],
+      "cells": [4, 2],
+      "bounds": [
+        [-1.95, -1.0, 0.0],
+        [1.95, 1.0, 1.055]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "dark", "emit_a"],
+      "pinned": [
+        "cargo:amber",
+        "cargo:blue",
+        "cargo:red",
+        "cargo:white",
+        "leaf",
+        "paper",
+        "screen"
+      ],
+      "collision": [[-1.95, -1.0, 1.95, 1.0, 0.9]],
+      "paint": "faction",
+      "lod0": { "triangles": 890, "vertices": 852, "draws": 1 },
+      "lod1": { "triangles": 436, "vertices": 544, "draws": 1 }
+    },
+    {
+      "id": "rack.drones.3",
+      "group": "drones",
+      "note": "Rack on the wall where small drones wait and charge: three bays on two boards, a lamp for each",
+      "size": [3, 0.7, 2.4],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.5, -0.394, 0.0],
+        [1.5, 0.34, 2.4]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": [
+        "cargo:amber",
+        "cargo:blue",
+        "cargo:white",
+        "screen",
+        "signal"
+      ],
+      "collision": [[-1.5, -0.33, 1.5, 0.33, 2.4]],
+      "paint": "faction",
+      "lod0": { "triangles": 1764, "vertices": 2108, "draws": 1 },
+      "lod1": { "triangles": 896, "vertices": 1684, "draws": 1 }
+    },
+    {
+      "id": "mark.drone.3",
+      "group": "drones",
+      "note": "Paint on the floor: a place where drones land, a ring with the mark of a drone",
+      "size": [3, 3, 0.02],
+      "cells": [3, 3],
+      "bounds": [
+        [-1.42, -1.42, 0.009],
+        [1.42, 1.42, 0.017]
+      ],
+      "lamps": 0,
+      "slots": ["primary"],
+      "pinned": ["paper"],
+      "collision": [],
+      "paint": "cargo:amber",
+      "lod0": { "triangles": 380, "vertices": 410, "draws": 1 },
+      "lod1": { "triangles": 220, "vertices": 250, "draws": 1 }
+    },
+    {
+      "id": "seal.floor.5",
+      "group": "office",
+      "note": "Inlay in the floor: the planet with its ring, the mark of the station's faction, in a gold and a red band",
+      "size": [5, 5, 0.02],
+      "cells": [5, 5],
+      "bounds": [
+        [-2.42, -2.42, 0.009],
+        [2.42, 2.42, 0.02]
+      ],
+      "lamps": 0,
+      "slots": ["primary"],
+      "pinned": ["cargo:amber", "cargo:blue", "cargo:red", "paper"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 402, "vertices": 436, "draws": 1 },
+      "lod1": { "triangles": 272, "vertices": 314, "draws": 1 }
     }
   ]
 }

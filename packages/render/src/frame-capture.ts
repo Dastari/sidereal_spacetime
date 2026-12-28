@@ -197,6 +197,7 @@ export function createFrameCapture(
       interfaceMs: since("paintMs"),
       interfacePaints: since("repaints"),
       interfaceMarkPaints: since("markPaints"),
+      interfacePartPaints: since("pieces"),
       interfaceSentKB: since("uploadedBytes") / 1000,
     };
   };

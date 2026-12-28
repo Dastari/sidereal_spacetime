@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "./native-shaders";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import type { Matrix } from "@babylonjs/core/Maths/math.vector";
@@ -67,11 +69,19 @@ function createFootprint(parent: TransformNode, spec: CargoContainerSpec) {
     ),
     "effect",
   );
-  const ink = new ShaderMaterial("cargo-footprint", scene, footprint, {
-    attributes: ["position"],
-    uniforms: ["worldViewProjection", "halfSize", "tint", "blocked"],
-    needAlphaBlending: true,
-  });
+  const ink = new ShaderMaterial(
+    "cargo-footprint",
+    scene,
+    useNativeShaders(scene) ? footprintWGSL : footprint,
+    {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
+      attributes: ["position"],
+      uniforms: ["worldViewProjection", "halfSize", "tint", "blocked"],
+      needAlphaBlending: true,
+    },
+  );
   ink.setVector2("halfSize", { x: w / 2, y: d / 2 });
   ink.disableDepthWrite = true;
   pad.material = ink;
@@ -177,3 +187,38 @@ export function createCargoPreview(
     },
   };
 }
+
+const footprintWGSL = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+uniform worldViewProjection: mat4x4f;
+varying p: vec2f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.p = vertexInputs.position.xz;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.);
+}`,
+  fragmentSource: /* wgsl */ `
+varying p: vec2f;
+uniform halfSize: vec2f;
+uniform tint: vec3f;
+uniform blocked: f32;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let inset = uniforms.halfSize - abs(fragmentInputs.p);
+  let edge = min(inset.x, inset.y);
+  let corner = 1. - smoothstep(.16, .19, max(inset.x, inset.y));
+  let line = abs(edge - .02);
+  let bracket = 1. - smoothstep(.007, .02 + .032 * corner, line);
+  let halo = exp(-24. * line);
+  let front = fragmentInputs.p.y + uniforms.halfSize.y;
+  let arrow = (1. - smoothstep(.01, .032, abs(front - .076 - abs(fragmentInputs.p.x) * .56))) * (1. - smoothstep(.105, .13, abs(fragmentInputs.p.x)));
+  let inside = smoothstep(0., .025, edge);
+  let hatch = smoothstep(.42, .48, fract((fragmentInputs.p.x + fragmentInputs.p.y) * 6.)) * .22 * uniforms.blocked;
+  let seam = min(abs(fract(2. * inset.x + .5) - .5), abs(fract(2. * inset.y + .5) - .5)) * .5;
+  let grid = (1. - smoothstep(.002, .018, seam)) * .38;
+  let light = bracket * (.58 + corner * .73) + arrow + halo * .46;
+  let alpha = clamp(light + inside * (.12 + grid + hatch), 0., 1.);
+  fragmentOutputs.color = vec4f(uniforms.tint * (.78 + light * .43) + .5 * max(0., light - .85), alpha);
+}`,
+};

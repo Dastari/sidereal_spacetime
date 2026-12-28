@@ -1,3 +1,7 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
+import * as wgsl from "./shaders-wgsl";
+import { quadVertexWGSL, nearestWGSL } from "./stellar-parts";
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -282,6 +286,9 @@ export function createNeutronStar(
       scene,
       { vertexSource, fragmentSource },
       {
+        shaderLanguage: useNativeShaders(scene)
+          ? ShaderLanguage.WGSL
+          : ShaderLanguage.GLSL,
         attributes,
         uniforms: [
           ...["world", "viewProjection", "eye", "time", "radius", "thin"],
@@ -309,19 +316,25 @@ export function createNeutronStar(
     { field, matter } = bands(scene, name, AXIS);
   ball.material = material(
     "ball-material",
-    ballVertex,
-    ballFragment,
+    useNativeShaders(scene) ? ballVertexWGSL : ballVertex,
+    useNativeShaders(scene) ? ballFragmentWGSL : ballFragment,
     ["position"],
     false,
   );
   (ball.material as ShaderMaterial).setVector3("pole", Vector3.Up());
-  halo.material = material("halo-material", quadVertex, haloFragment, [
-    "position",
-  ]);
+  halo.material = material(
+    "halo-material",
+    useNativeShaders(scene) ? quadVertexWGSL : quadVertex,
+    useNativeShaders(scene) ? haloFragmentWGSL : haloFragment,
+    ["position"],
+  );
   halo.billboardMode = Mesh.BILLBOARDMODE_ALL;
-  const threads = material("band-material", bandVertex, bandFragment, [
-    ...["position", "normal", "uv", "uv2"],
-  ]);
+  const threads = material(
+    "band-material",
+    useNativeShaders(scene) ? bandVertexWGSL : bandVertex,
+    useNativeShaders(scene) ? bandFragmentWGSL : bandFragment,
+    [...["position", "normal", "uv", "uv2"]],
+  );
   field.material = matter.material = threads;
   ball.parent = field.parent = magnet;
   matter.parent = root;
@@ -329,9 +342,12 @@ export function createNeutronStar(
     materials = [ball.material, halo.material, threads] as ShaderMaterial[];
   if (pulsar) {
     const beams = beamMesh(scene, `${name}:beams`);
-    beams.material = material("beam-material", beamVertex, beamFragment, [
-      ...["position", "uv"],
-    ]);
+    beams.material = material(
+      "beam-material",
+      useNativeShaders(scene) ? beamVertexWGSL : beamVertex,
+      useNativeShaders(scene) ? beamFragmentWGSL : beamFragment,
+      [...["position", "uv"]],
+    );
     beams.parent = magnet;
     meshes.push(beams);
     materials.push(beams.material as ShaderMaterial);
@@ -355,3 +371,166 @@ export function createNeutronStar(
     },
   };
 }
+
+const ballVertexWGSL = /* wgsl */ `
+attribute position: vec3f;
+uniform world: mat4x4f;
+uniform viewProjection: mat4x4f;
+varying vP: vec3f;
+varying vRel: vec3f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.vP = vertexInputs.position;
+  vertexOutputs.vRel = mat3x3f(uniforms.world[0].xyz, uniforms.world[1].xyz, uniforms.world[2].xyz) * vertexInputs.position / length(uniforms.world[0].xyz);
+  vertexOutputs.position = uniforms.viewProjection * uniforms.world * vec4f(vertexInputs.position, 1.);
+}
+`;
+
+const ballFragmentWGSL = /* wgsl */ `
+varying vP: vec3f;
+varying vRel: vec3f;
+uniform pole: vec3f;
+uniform eye: vec3f;
+uniform time: f32;
+uniform body: vec3f;
+uniform core: vec3f;
+uniform corona: vec3f;
+${wgsl.noise}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let p = normalize(fragmentInputs.vP);
+  let skin = noise3(p * 7. + uniforms.time * .12) * .6 + noise3(p * 19. - uniforms.time * .2) * .4;
+  let cap = smoothstep(.72, .97, abs(dot(p, uniforms.pole)));
+  let mu = clamp(dot(normalize(uniforms.eye - fragmentInputs.vRel), normalize(fragmentInputs.vRel)), 0., 1.);
+  var c: vec3f = mix(uniforms.body, uniforms.core, clamp(.35 + skin * .55 + cap * .4, 0., 1.));
+  c *= .75 + .45 * skin + cap * .3;
+  c = mix(c, uniforms.corona * 1.1, pow(1. - mu, 3.) * .7);
+  fragmentOutputs.color = vec4f(c, 1.);
+}
+`;
+
+const haloFragmentWGSL = /* wgsl */ `
+varying vRel: vec3f;
+uniform eye: vec3f;
+uniform time: f32;
+uniform body: vec3f;
+uniform core: vec3f;
+uniform corona: vec3f;
+${wgsl.noise}
+${nearestWGSL}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let n = nearest(uniforms.eye, fragmentInputs.vRel);
+  let b = n.w;
+  if (b > ${NEUTRON_REACH.toFixed(1)} || b < .9) { discard; }
+  let h = b - 1.;
+  let soft = noise3(n.xyz * 3. + uniforms.time * .05);
+  var light: f32 = exp(-h * 3.2) * .6 + exp(-h * .62) * (.2 + .16 * soft) + exp(-h * .24) * .055;
+  light *= 1. - smoothstep(${(NEUTRON_REACH * 0.6).toFixed(1)}, ${NEUTRON_REACH.toFixed(1)}, b);
+  fragmentOutputs.color = vec4f(mix(uniforms.corona, uniforms.core, exp(-h * 1.5) * .8) * light, 1.);
+}
+`;
+
+const bandVertexWGSL = /* wgsl */ `
+attribute position: vec3f;
+attribute normal: vec3f;
+attribute uv: vec2f;
+attribute uv2: vec2f;
+uniform world: mat4x4f;
+uniform viewProjection: mat4x4f;
+uniform eye: vec3f;
+uniform thin: f32;
+varying vBand: vec4f;
+varying vFar: f32;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  let size = length(uniforms.world[0].xyz);
+  var rel: vec3f = mat3x3f(uniforms.world[0].xyz, uniforms.world[1].xyz, uniforms.world[2].xyz) * vertexInputs.position / size;
+  let along = normalize(mat3x3f(uniforms.world[0].xyz, uniforms.world[1].xyz, uniforms.world[2].xyz) * vertexInputs.normal);
+  let side = cross(along, normalize(uniforms.eye - rel));
+  let wide = select(.05 + .17 * vertexInputs.uv.x, .045, vertexInputs.uv2.x < .5);
+  let least = uniforms.thin * length(uniforms.eye - rel);
+  vertexOutputs.vFar = min(1., wide / least);
+  rel += side / max(length(side), .04) * vertexInputs.uv.y * max(wide, least);
+  vertexOutputs.vBand = vec4f(vertexInputs.uv, vertexInputs.uv2);
+  vertexOutputs.position = uniforms.viewProjection * vec4f(uniforms.world[3].xyz + rel * size, 1.);
+}
+`;
+
+const bandFragmentWGSL = /* wgsl */ `
+varying vBand: vec4f;
+varying vFar: f32;
+uniform eye: vec3f;
+uniform time: f32;
+uniform body: vec3f;
+uniform core: vec3f;
+uniform corona: vec3f;
+${wgsl.noise}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let s = fragmentInputs.vBand.x;
+  let x = 1. - fragmentInputs.vBand.y * fragmentInputs.vBand.y;
+  var c: vec3f;
+  var light: f32;
+  if (fragmentInputs.vBand.z < .5) {
+    let ends = exp(-min(s, 1. - s) * 9.);
+    let run = fract(s * 2. - uniforms.time * .16 + fragmentInputs.vBand.w * 7.31);
+    let spark = exp(-pow((run - .5) * 9., 2.));
+    let breath = .55 + .45 * sin(uniforms.time * .35 + fragmentInputs.vBand.w * 40.);
+    let out_ = 1. - .8 * smoothstep(.12, .5, min(s, 1. - s));
+    light = (.06 + .5 * fract(fragmentInputs.vBand.w * 5.7) * breath) * out_ + ends * .4 + spark * .45 * out_;
+    c = mix(uniforms.corona, uniforms.core, clamp(ends * .6 + spark * .5, 0., 1.));
+  } else {
+    let knot = noise3(vec3f(s * 15. + uniforms.time * .75, fragmentInputs.vBand.w * 17., fragmentInputs.vBand.y * .9));
+    let fine = noise3(vec3f(s * 47. + uniforms.time * 1.7, fragmentInputs.vBand.w * 5., fragmentInputs.vBand.y * 2.));
+    light = smoothstep(.4, .78, knot * .7 + fine * .3) * (1. - smoothstep(.45, 1., s)) * (.5 + 1.2 * exp(-s * 4.));
+    c = mix(vec3f(1., .3, .05), uniforms.core, smoothstep(.42, .04, s));
+  }
+  fragmentOutputs.color = vec4f(c * light * x * fragmentInputs.vFar, 1.);
+}
+`;
+
+const beamVertexWGSL = /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+uniform world: mat4x4f;
+uniform viewProjection: mat4x4f;
+uniform eye: vec3f;
+varying vBeam: vec3f;
+varying vFacing: f32;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  let size = length(uniforms.world[0].xyz);
+  let along = normalize(mat3x3f(uniforms.world[0].xyz, uniforms.world[1].xyz, uniforms.world[2].xyz) * vec3f(0., select(1., -1., vertexInputs.position.y < 0.), 0.));
+  let s = vertexInputs.uv.x;
+  var rel: vec3f = along * s * ${BEAM_LENGTH.toFixed(1)};
+  let side = cross(along, normalize(uniforms.eye - rel));
+  vertexOutputs.vFacing = length(side);
+  let wide = .8 + s * 7.;
+  rel += side / max(vertexOutputs.vFacing, .05) * vertexInputs.uv.y * wide;
+  vertexOutputs.vBeam = vec3f(s, vertexInputs.uv.y * wide, wide);
+  vertexOutputs.position = uniforms.viewProjection * vec4f(uniforms.world[3].xyz + rel * size, 1.);
+}
+`;
+
+const beamFragmentWGSL = /* wgsl */ `
+varying vBeam: vec3f;
+varying vFacing: f32;
+uniform eye: vec3f;
+uniform time: f32;
+uniform body: vec3f;
+uniform core: vec3f;
+uniform corona: vec3f;
+${wgsl.noise}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let s = fragmentInputs.vBeam.x;
+  let x = abs(fragmentInputs.vBeam.y) / fragmentInputs.vBeam.z;
+  let soft = pow(max(0., 1. - x), 2.2);
+  let middle = exp(-x * x * 26.);
+  let fade = exp(-s * 2.6) * (1. - smoothstep(.55, 1., s)) * smoothstep(0., .035, s);
+  let drift = .85 + .3 * noise3(vec3f(s * 9. - uniforms.time * .8, 2., 4.));
+  let side = smoothstep(.02, .5, fragmentInputs.vFacing);
+  fragmentOutputs.color = vec4f((uniforms.corona * soft * 1.05 + uniforms.core * middle * .75) * fade * drift * side, 1.);
+}
+`;

@@ -29,6 +29,8 @@ import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTexture";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
@@ -46,6 +48,12 @@ import {
 import { loadCanvasFonts } from "../../packages/canvas-ui/src/typography";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
+import { createSeePlayer } from "../../packages/render/src/see-player";
+import {
+  createShipArea,
+  openRoundShip,
+  type ShipFrame,
+} from "../../packages/render/src/see-ship";
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
 import { createStationFailingLights } from "../../packages/render/src/station-failing-lights";
 import { createStationSmallLife } from "../../packages/render/src/station-small-life";
@@ -139,6 +147,8 @@ scene.environmentTexture = new HDRCubeTexture(
   true,
 );
 scene.environmentIntensity = 0.28;
+/** `?see`: what hides a ship opens in dots, as in the game. Before the first material. */
+const opening = params.has("see") ? createSeePlayer(scene) : undefined;
 const camera = new ArcRotateCamera(
   "deck",
   0,
@@ -567,6 +577,127 @@ void (async () => {
       rooms: view.rooms.visible.size,
     };
   }
+  let flown:
+    | { id: string; node: TransformNode; half: number; frame: ShipFrame }
+    | undefined;
+  /**
+   * How much of a ship the station hides (0 to 1), for each place and camera. The ship is drawn
+   * alone and with the station before it, in plain colours; lights do not count.
+   */
+  async function cover(
+    id: string,
+    places: {
+      x: number;
+      y: number;
+      heading: number;
+      /** Turn of the deck camera (`cameraAlpha`); left out: straight from above, as at the helm. */
+      alpha?: number;
+      zoom?: number;
+    }[],
+    picture = false,
+  ) {
+    const doc = prefabById(id)!,
+      gl = engine._gl as WebGL2RenderingContext,
+      area = createShipArea();
+    if (flown?.id !== id) {
+      flown?.node.dispose();
+      const node = new TransformNode("flown", scene);
+      await createPrefabShipView(scene, doc, {
+        catalog,
+        view: "flight",
+        parent: node,
+      });
+      await scene.whenReadyAsync();
+      const { min, max } = node.getHierarchyBoundingVectors();
+      flown = {
+        id,
+        node,
+        half: Math.max(max.x - min.x, max.z - min.z) / 2,
+        frame: {
+          centerX: (min.x + max.x) / 2,
+          centerY: -(min.z + max.z) / 2,
+          halfExtent: 0,
+          halfX: (max.x - min.x) / 2,
+          halfY: (max.z - min.z) / 2,
+        },
+      };
+    }
+    const { node, half, frame } = flown,
+      plain = (hex: string) => {
+        const m = new StandardMaterial("cover", scene);
+        m.disableLighting = true;
+        m.emissiveColor = Color3.FromHexString(hex);
+        m.backFaceCulling = false;
+        return m;
+      },
+      own = plain("#ff00ff"),
+      other = plain("#000000"),
+      ofShip = new Set<AbstractMesh>(node.getChildMeshes());
+    const count = () => {
+      scene.render();
+      const [w, h] = [engine.getRenderWidth(), engine.getRenderHeight()],
+        px = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4)
+        if (px[i]! > 127 && px[i + 2]! > 127 && px[i + 1]! < 100) n++;
+      return n;
+    };
+    engine.stopRenderLoop();
+    const drawn = scene.meshes.filter(
+        (m) => m.isEnabled() && m.isVisible && m.getTotalVertices(),
+      ),
+      kept = drawn.map((m) => [m, m.material, m.layerMask] as const),
+      { r, g, b } = scene.clearColor,
+      out: number[] = [];
+    if (!picture) {
+      scene.clearColor.set(0, 0.5, 0, 1);
+      for (const m of drawn) {
+        const light =
+          m.metadata?.role === "effect" ||
+          !m.material ||
+          (m.material.needAlphaBlendingForMesh(m) && !ofShip.has(m));
+        if (light) m.layerMask = 0;
+        else if (!(m instanceof InstancedMesh))
+          m.material = ofShip.has(m) ? own : other;
+      }
+    }
+    const masks = drawn.map((m) => m.layerMask);
+    for (const { x, y, heading, alpha, zoom } of places) {
+      node.position.set(x, 0, -y);
+      node.rotation.y = heading;
+      camera.alpha = alpha ?? Math.PI / 2;
+      camera.beta = alpha === undefined ? 0.015 : RPG_BETA;
+      camera.radius = (zoom ?? half * 1.25) / Math.tan(camera.fov / 2);
+      camera.minZ = 0.5;
+      camera.target.set(x, 0.8, -y);
+      camera.getViewMatrix(true);
+      opening?.update(
+        undefined,
+        camera.globalPosition,
+        1,
+        true,
+        area(node, frame, 0.1875, openRoundShip(alpha === undefined)),
+      );
+      if (picture) {
+        scene.render();
+        break;
+      }
+      const seen = count();
+      drawn.forEach((m) => ofShip.has(m) || (m.layerMask = 0));
+      const all = count();
+      drawn.forEach((m, i) => (m.layerMask = masks[i]!));
+      out.push(all ? 1 - seen / all : 0);
+    }
+    for (const [m, material, mask] of kept) {
+      if (!picture && !(m instanceof InstancedMesh)) m.material = material;
+      m.layerMask = mask;
+    }
+    scene.clearColor.set(r, g, b, 1);
+    own.dispose();
+    other.dispose();
+    return out;
+  }
   const loop = () => scene.render();
   engine.runRenderLoop(loop);
   /** One picture of a film of what `look` shows: cranes and belts `dt` seconds further. */
@@ -579,7 +710,7 @@ void (async () => {
     return engine.getRenderingCanvas()!.toDataURL("image/jpeg", 0.92);
   };
   Object.assign(window, {
-    __kit: { look, film, scene, engine, glow },
+    __kit: { look, film, cover, plan, scene, engine, glow },
     __kitReady: true,
   });
 })();

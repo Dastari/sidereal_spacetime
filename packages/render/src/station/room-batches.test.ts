@@ -12,6 +12,7 @@ import { hasPackedLight } from "../compact-geometry";
 import { createInsetNativeBatches } from "../inset-native-batches";
 import { canReadPackedLight } from "../packed-light";
 import { setMeshRole } from "../mesh-roles";
+import { farOfJoined, makeFarForJoining } from "../screen-detail";
 import { opensForPlayer, staysSolid } from "../see-player";
 import { createStationGeometry } from "./geometry";
 import { createStationView } from "./station-view";
@@ -24,8 +25,14 @@ import { neonStrokes } from "@sidereal/content/station-neon-strokes";
 
 const KEYSTONE = { id: "keystone", planId: "keystone", planRevision: 3 };
 
-function setup() {
-  const engine = new NullEngine();
+function setup(renderHeight = 256) {
+  const engine = new NullEngine({
+    renderWidth: 512,
+    renderHeight,
+    textureSize: 512,
+    deterministicLockstep: false,
+    lockstepMaxSteps: 1,
+  });
   const scene = new Scene(engine);
   scene.useRightHandedSystem = true;
   const root = new TransformNode("station", scene);
@@ -340,6 +347,51 @@ describe("per-room station render batches (#493 Stage A)", () => {
     }
   });
 
+  it("draws the plainer versions of joined things while they are small on the screen", async () => {
+    const { engine, scene, root } = setup();
+    try {
+      const paint = new PBRMaterial("paint", scene);
+      const made = [-1, 1].map((x) => {
+        const ball = MeshBuilder.CreateSphere("ball", { segments: 24 }, scene);
+        ball.removeVerticesData("uv");
+        ball.setVerticesData(
+          "color",
+          new Float32Array(ball.getTotalVertices() * 4).fill(1),
+        );
+        ball.material = paint;
+        ball.parent = root;
+        ball.position.x = x;
+        return ball;
+      });
+      await makeFarForJoining(made[0]!, 200.4);
+      const near = made.map((m) => m.getTotalIndices()),
+        far = farOfJoined(made[0]!)!.indices!.length;
+      expect(far).toBeLessThan(near[0]! / 4);
+      const batches = createInsetNativeBatches(scene, root, made, {
+        allowUnidentified: true,
+      });
+      expect(batches.meshes).toHaveLength(1);
+      const drawn = () => batches.meshes[0]!.getTotalIndices();
+      expect(drawn()).toBe(near[0]! + near[1]!);
+
+      const camera = new FreeCamera("eye", new Vector3(0, 0, -60), scene);
+      camera.setTarget(Vector3.Zero());
+      scene.render();
+      // Only the one that has a plainer version changes; the other stays whole.
+      expect(drawn()).toBe(far + near[1]!);
+      made[1]!.setEnabled(false);
+      batches.update();
+      expect(drawn()).toBe(far);
+      camera.position.z = -2;
+      scene.render();
+      expect(drawn()).toBe(near[0]!);
+      batches.dispose();
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
   it("culls downward-facing interior triangles and wall-flush fixture back faces below cut height", () => {
     const plain = createStationGeometry(0);
     plain.box("metal", [0, 0, 0], [1, 1, 0.8]);
@@ -389,7 +441,8 @@ describe("per-room station render batches (#493 Stage A)", () => {
   });
 
   it("chooses far wall LOD by screen size, upgrades on approach, and preserves sibling keeper nodes", () => {
-    const { engine, scene, root } = setup();
+    // As many lines as make the rooms large enough for the near version.
+    const { engine, scene, root } = setup(4320);
     try {
       const camera = new FreeCamera("cam", new Vector3(134, 24, -64), scene);
       camera.setTarget(new Vector3(134, 0, -80));
@@ -466,6 +519,25 @@ describe("per-room station render batches (#493 Stage A)", () => {
       expect(keeper.isDisposed()).toBe(false);
       expect(keeper.parent).toBe(fcheckNode);
       expect(keeper.isEnabled()).toBe(true);
+
+      // Seen from high above, even the room one stands in shows the plainer version.
+      camera.position.y = 200;
+      camera.getViewMatrix(true);
+      view.update({
+        deck: 2,
+        player: [134, 80],
+        toCamera: [0, -1],
+        people: [{ deck: 2, x: 134, y: 80 }],
+        dt: 0.1,
+      });
+      expect(
+        view.rooms
+          .node("atrium")!
+          .getChildTransformNodes(true)
+          .some(
+            (n) => n.name === "station-room-lod:atrium:far" && n.isEnabled(),
+          ),
+      ).toBe(true);
       view.dispose();
     } finally {
       scene.dispose();

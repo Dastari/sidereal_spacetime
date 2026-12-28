@@ -1,3 +1,4 @@
+import { HOME_SYSTEM, STAR_SYSTEMS } from "@sidereal/content/star-systems";
 import { chatInbox } from "./player-chat";
 import { createFrameReport } from "./frame-report";
 import { constructionInstances } from "@sidereal/net/visited-ship";
@@ -647,6 +648,7 @@ export type GamePresentation = {
   state: EntryState;
   leaveGame?: () => Promise<void>;
   enter: () => void;
+  arrive?: () => void;
   cancel: () => void;
   /** These resolve to whether the server accepted the change. */
   select: (id: string) => Promise<boolean>;
@@ -9819,16 +9821,17 @@ export default function App({
               starter: c.db.ownBackground.iter().next().value,
               characters: roster.read(c.db, {
                 helmetOpen: evaSuitRow && !evaSuitRow.helmetSealed,
-                location:
-                  ownVitals?.state === "dead"
-                    ? "Dead"
-                    : evaBody
-                      ? "Outside the ship"
-                      : awaitingShip
-                        ? "Waiting for a ship"
-                        : stationVisit
-                          ? "On the station"
-                          : "On board",
+                location: evaBody
+                  ? evaBody.systemId === HOME_SYSTEM
+                    ? "Bosona"
+                    : (STAR_SYSTEMS.find(
+                        (system) => system.id === evaBody.systemId,
+                      )?.name ?? "Deep space")
+                  : stationVisit
+                    ? stationHere?.name
+                    : awaitingShip
+                      ? "Deep space"
+                      : undefined,
               }),
               activeId: actor?.id,
               limit: CHARACTER_SLOTS,
@@ -9867,6 +9870,7 @@ export default function App({
       enter: () => {
         if (actor && !entryBusy) setEntering(true);
       },
+      arrive: () => view.current?.arriveFromRoster(),
       cancel: () => setEntering(false),
       select: selectEntryCharacter,
       create: (name, look, choice) =>

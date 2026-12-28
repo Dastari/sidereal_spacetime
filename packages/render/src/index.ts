@@ -1,3 +1,4 @@
+import { createEntryBeam } from "./entry-beam";
 import { qualitySession } from "./quality-session";
 import { setSceneQuality, type QualityControls } from "./quality-presets";
 import type { SeenGiant } from "./mining/look/giants";
@@ -238,7 +239,7 @@ import type { SeatContact } from "./crew/seat-presentation";
 import { createVoxelCrewVisual } from "./crew/voxel-crew";
 import type { VisorEvent } from "./crew/crew-visor";
 import type { CrewLoadState } from "./crew/crew-load";
-import { EVA } from "@sidereal/sim/eva";
+import { EVA, prefabEvaModel } from "@sidereal/sim/eva";
 import { shownWork, workFacing, type CrewWorkState } from "./crew/crew-work";
 import { createRemoteCrew, type RemoteCrewState } from "./crew/remote-crew";
 import {
@@ -301,6 +302,13 @@ import {
   toneCrewEmissive,
 } from "./crew/voxel-crew-outfit";
 import { setGlowOccludingActors } from "./glow-occluders";
+import {
+  createJoinedBody,
+  givesShape,
+  inPicture,
+  isWorn,
+  type JoinedBody,
+} from "./crew/joined-body";
 import { frameWork, jumpWork } from "./interface-work";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -380,7 +388,13 @@ import type { StationStateRow } from "./station-signs/attach";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { bodiesFromStation } from "./station/space-openings";
 import { createStationSurround } from "./station/surround";
-import { createShipArea, type ShipFrame } from "./see-ship";
+import {
+  createShipArea,
+  nearStation,
+  openRoundShip,
+  type ShipFrame,
+  wholeShip,
+} from "./see-ship";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { createStationAhead, type StationDoorstep } from "./station/ahead";
 import { createStationInspector } from "./station/inspect";
@@ -1407,6 +1421,8 @@ async function buildWorld(
   let crewOutfit: ReturnType<typeof createVoxelCrewOutfit> | undefined;
   /** Voxel crew: the held r001 item with draw/holster transitions. */
   let heldItem: VoxelHeldItem | undefined;
+  /** The own body in a few draws, while nothing on it changes. */
+  let ownJoined: JoinedBody | undefined;
   // Set once lighting and glow exist; outfit parts that load later re-register through it.
   let refreshCrewPresentation = () => {};
   let avatar = new TransformNode("crew-unloaded", scene);
@@ -1514,12 +1530,19 @@ async function buildWorld(
         onLoad: (meshes) => lightLoad(meshes),
       });
       crew = voxel;
+      const joined = (ownJoined = createJoinedBody(scene, voxel, () =>
+        refreshCrewPresentation(),
+      ));
       crewOutfit = createVoxelCrewOutfit(scene, voxel, {
-        onChange: () => refreshCrewPresentation(),
+        onChange: () => {
+          joined.touch();
+          refreshCrewPresentation();
+        },
         onVisor: (event) => options.onVisor?.(null, event),
       });
       heldItem = createVoxelHeldItem(scene, voxel, {
         onChange: () => {
+          joined.touch();
           antialiasing.resetHistory();
           refreshCrewPresentation();
         },
@@ -1698,7 +1721,9 @@ async function buildWorld(
           ...(crew?.root.getChildMeshes() ?? []),
           ...(remoteCrew?.meshes() ?? []),
           ...(screenCrew?.meshes() ?? []),
-        ].filter((mesh) => mesh.isVisible && mesh.isEnabled()),
+        ].filter(
+          (mesh) => mesh.isVisible && mesh.isEnabled() && inPicture(mesh),
+        ),
       );
     } finally {
       screenCrew?.group.setEnabled(false);
@@ -1730,7 +1755,7 @@ async function buildWorld(
     localGlowOcclusion.set([
       ...flightEffects.meshes,
       ...imported.meshes,
-      ...actorMeshes(),
+      ...actorMeshes().filter(givesShape),
     ]);
     for (const mesh of flightEffects.meshes) includeLocalGlowMesh(mesh);
     localGlow.sync();
@@ -1745,13 +1770,15 @@ async function buildWorld(
   let groundMeshes = (): AbstractMesh[] => [],
     gearMeshes: AbstractMesh[] = [];
   const lightRoomActors = () =>
-    deckLight.actors([
-      ...(crew?.root.getChildMeshes() ?? avatar.getChildMeshes()),
-      ...(remoteCrew?.meshes() ?? []),
-      ...(screenCrew?.meshes() ?? []),
-      ...groundMeshes(),
-      ...(gearMeshes = gearMeshes.filter((mesh) => !mesh.isDisposed())),
-    ]);
+    deckLight.actors(
+      [
+        ...(crew?.root.getChildMeshes() ?? avatar.getChildMeshes()),
+        ...(remoteCrew?.meshes() ?? []),
+        ...(screenCrew?.meshes() ?? []),
+        ...groundMeshes(),
+        ...(gearMeshes = gearMeshes.filter((mesh) => !mesh.isDisposed())),
+      ].filter(inPicture),
+    );
   /** A crate or a part that somebody has in the arms. */
   const lightLoad = (meshes: AbstractMesh[]) => {
     lighting.addActor(meshes);
@@ -1770,23 +1797,30 @@ async function buildWorld(
   // layer, receive the actor lighting and stay capped to a small emissive accent.
   refreshCrewPresentation = () => {
     if (!crew) return;
-    const meshes = actorMeshes(),
-      onScreens = screenCrew?.meshes() ?? [];
+    const all = actorMeshes(),
+      meshes = all.filter(inPicture),
+      solid = all.filter(givesShape),
+      onScreens = (screenCrew?.meshes() ?? []).filter(inPicture);
     if (crewOutfit) {
       // Molded-plastic finish (inside toneCrewEmissive) plus the shared cool fill and rim.
       toneCrewEmissive([...meshes, ...onScreens]);
       moldedLightRig(scene).include([...meshes, ...onScreens]);
     }
     refreshLocalGlow();
-    environment.setOccluders([...imported.meshes, ...meshes]);
-    lighting.addActor(meshes);
+    environment.setOccluders([...imported.meshes, ...solid]);
+    lighting.addActor(solid);
+    lighting.addActor(
+      meshes.filter((mesh) => !givesShape(mesh)),
+      false,
+    );
     // They are hidden while the sun looks: as casters they would only cost time.
     lighting.addActor(onScreens, false);
     lightRoomActors();
-    setGlowOccludingActors(scene, meshes);
-    const worn = crew.root.getChildMeshes();
-    clothes = worn.reduce((sum, mesh) => sum + mesh.uniqueId, 0);
-    suitMeshes = worn.filter((mesh) => !suited.has(mesh));
+    setGlowOccludingActors(scene, solid);
+    const mine = crew.root.getChildMeshes();
+    // What is joined for drawing says nothing of what somebody puts on.
+    clothes = mine.filter(isWorn).reduce((sum, mesh) => sum + mesh.uniqueId, 0);
+    suitMeshes = mine.filter((mesh) => inPicture(mesh) && !suited.has(mesh));
   };
   setGlowOccludingActors(scene, crew?.root.getChildMeshes() ?? []);
   // Voxel crew parts that loaded before this point get the shared finish and light rig now.
@@ -2411,6 +2445,7 @@ async function buildWorld(
         mesh.metadata?.role !== "effect" &&
         ((!!prefabView && mesh.isDescendantOf(vesselRoot)) ||
           (mesh.metadata?.role === "crew" &&
+            isWorn(mesh) &&
             mesh.isDescendantOf(shipRoot) &&
             !mesh.isDescendantOf(avatar))),
     );
@@ -3028,6 +3063,7 @@ async function buildWorld(
     ...(state.eva ? [] : [{ x: displayed.localX, y: displayed.localY }]),
     ...(state.crewmates ?? []).map((c) => ({ x: c.localX, y: c.localY })),
   ];
+  let arrival: ReturnType<typeof createEntryBeam> | undefined;
   let firstFrame = true;
   const firstFrameGate = createFirstFrameGate(scene);
   /** The same for the rooms of a station, which the loading screen waits for. */
@@ -3534,6 +3570,7 @@ async function buildWorld(
               )
             : undefined,
       });
+    if (avatar.isEnabled() && !crewOutfit?.pending) ownJoined?.step(dt);
     remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
       heightOf: stationHeight(),
@@ -3923,16 +3960,24 @@ async function buildWorld(
           !eva &&
           // Over a pad the station stays open round the ship until none of it is drawn any more.
           (!insideStation || (!!pad?.liftM && !pad.hangar.alone)) &&
-          ((state.interior &&
-            state.berthHeading !== undefined &&
-            constructionFrame) ||
-            pad?.liftM)
+          (pad?.liftM ||
+            (constructionFrame &&
+              docksNow &&
+              nearStation(docksNow, viewerPoint())))
           ? shipArea(
               shipRoot,
-              constructionFrame ?? { centerX: 0, centerY: 0, halfExtent: 16 },
+              prefabBinding
+                ? wholeShip(
+                    prefabEvaModel(prefabBinding.doc, prefabBinding.catalog),
+                  )
+                : (constructionFrame ?? {
+                    centerX: 0,
+                    centerY: 0,
+                    halfExtent: 16,
+                  }),
               walkingElevation,
               // Under a landing pad all that lies above goes, as its hatch shuts.
-              pad?.openM,
+              openRoundShip(!state.interior, pad?.openM),
             )
           : undefined,
         !!eva && (eva.upright ? "upright" : "flat"),
@@ -4474,7 +4519,13 @@ async function buildWorld(
     )
       fastSnapshot?.invalidate();
     const drawStart = meter ? performance.now() : 0;
-    if (firstFrame || !lastPicture.draw(frameStarted, resized)) scene.render();
+    if (firstFrame || !lastPicture.draw(frameStarted, resized)) {
+      if (arrival) {
+        fastSnapshot?.invalidate();
+        if (!arrival.draw(frameStarted, () => scene.render()))
+          arrival = undefined;
+      } else scene.render();
+    }
     const drawMs = meter ? performance.now() - drawStart : 0;
     // Installation precedes shader readiness, the first draw and the old picture fading out.
     if (vesselPresented && !state.awaitingInterior && !lastPicture.active) {
@@ -4591,6 +4642,7 @@ async function buildWorld(
     const appearanceKey = JSON.stringify(next);
     if (customizedCrew !== crew || appearanceKey !== temporalAppearance) {
       antialiasing.resetHistory();
+      ownJoined?.touch();
       crew.customize(next);
       crewOutfit?.apply(next);
       customizedCrew = crew;
@@ -5993,6 +6045,18 @@ async function buildWorld(
         return low ? [{ ...p, h: Math.max(0, low.y - p.y) }] : [];
       });
     },
+    arriveFromRoster() {
+      if (
+        !crew ||
+        !avatar.isEnabled() ||
+        state.reducedMotion ||
+        state.reducedFlash
+      )
+        return;
+      arrival?.dispose();
+      arrival = createEntryBeam(avatar, true);
+      fastSnapshot?.invalidate();
+    },
     /** Where the player looks, for what is meant when nothing is pointed at:
      * 0 is +Y, clockwise, radians. */
     playerFacing: () => -avatar.rotation.y,
@@ -6334,6 +6398,7 @@ async function buildWorld(
       worldPipelinePrewarm.dispose();
       evaReturn.clear();
       vesselAhead.dispose();
+      arrival?.dispose();
       lastPicture.release();
       vesselLifecycle.dispose();
       shipCargo?.dispose();
@@ -6392,6 +6457,7 @@ async function buildWorld(
       partMark.dispose();
       faultGlow.dispose();
       fxPlayer?.dispose();
+      ownJoined?.dispose();
       heldItem?.dispose();
       up();
       observer.disconnect();

@@ -2,6 +2,8 @@
  * The lightning itself: a thin branched crack of light on a sheet that stands across the view. In the fog
  * beside the ship rocks and hulls stand before it; a far one stands behind everything near.
  */
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -134,8 +136,11 @@ export function createAreaBolt(
   const material = new ShaderMaterial(
     name,
     scene,
-    { vertexSource, fragmentSource },
+    useNativeShaders(scene) ? nativeSource : { vertexSource, fragmentSource },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position"],
       uniforms: [
         ...[
@@ -213,3 +218,87 @@ export function createAreaBolt(
     },
   };
 }
+
+const nativeSource = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+uniform worldViewProjection: mat4x4f;
+uniform along: vec3f;
+uniform across: vec3f;
+varying at: vec2f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.at = vertexInputs.position.xy;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(uniforms.along * vertexInputs.position.x + uniforms.across * vertexInputs.position.y, 1.);
+}`,
+  fragmentSource: /* wgsl */ `
+#define TIP ${BOLT_TIP}
+varying at: vec2f;
+var areaNoiseSampler: sampler;
+var areaNoise: texture_2d<f32>;
+uniform bolt: vec4f;
+uniform hue: vec3f;
+uniform tip: f32;
+uniform turns: array<vec4f, 4>;
+uniform arms: array<vec4f, 8>;
+fn hash(n: f32) -> f32 {
+  return fract(sin(n * 127.1) * 43758.5453);
+}
+fn wave(x: f32, s: f32) -> f32 {
+  let i = floor(x);
+  var f: f32 = fract(x);
+  f = f * f * (3. - 2. * f);
+  return mix(hash(i + s), hash(i + 1. + s), f) - .5;
+}
+fn way(x: f32, s: f32) -> f32 {
+  return wave(x * 2.6, s) * .42 + wave(x * 8., s + 7.) * .15 + wave(x * 24., s + 19.) * .06 + wave(x * 66., s + 31.) * .024;
+}
+fn large(x: f32) -> f32 {
+  let a = clamp(x * 2. + 2., 0., 3.999);
+  let i = floor(a);
+  let f = a - i;
+  let t = uniforms.turns[i32(i)];
+  return mix(t.x, t.y, f * f * (3. - 2. * f));
+}
+fn bend(x: f32, s: f32) -> f32 {
+  return (large(x) + wave(x * 8., s + 7.) * .15 + wave(x * 24., s + 19.) * .06 + wave(x * 66., s + 31.) * .024) * (1. - uniforms.tip * smoothstep(.35, TIP, x));
+}
+fn stroke(off: f32, w: f32, full: f32) -> f32 {
+  let least = 1.6 * length(vec2f(dpdx(off), dpdy(off)));
+  let wide = max(w, least);
+  return smoothstep(wide, wide * full, abs(off)) * min(1., w / max(1e-5, least));
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let s = uniforms.bolt.x;
+  let wide = uniforms.bolt.w;
+  let cloud = textureSample(areaNoise, areaNoiseSampler, fragmentInputs.at * .42 + s * .013);
+  let small = textureSample(areaNoise, areaNoiseSampler, fragmentInputs.at * 1.3 + s * .029 + (cloud.rg - .5) * .3);
+  let head = mix(-1., mix(1., TIP, uniforms.tip), uniforms.bolt.y);
+  let on = step(-1., fragmentInputs.at.x) * smoothstep(head + .02, head - .02, fragmentInputs.at.x);
+  let off = fragmentInputs.at.y - bend(fragmentInputs.at.x, s);
+  let d = abs(off);
+  let w = wide * (1.25 - .6 * abs(fragmentInputs.at.x));
+  var core: f32 = on * stroke(off, w, .25);
+  var glow: f32 = on * (exp(-d * 34.) * .55 + exp(-d * 9.) * .20);
+  for (var i: i32 = 0; i < 8; i++) {
+    let arm = uniforms.arms[i];
+    let x0 = arm.x;
+    let l = arm.z;
+    let k = arm.w;
+    let u = fragmentInputs.at.x - x0;
+    let q = clamp(u / l, 0., 1.);
+    let y = bend(x0, s) + u * arm.y + way(fragmentInputs.at.x * 1.6 + k * 11., s + k * 41.) * .42 * smoothstep(0., .12, q);
+    let e = abs(fragmentInputs.at.y - y);
+    let fine = stroke(fragmentInputs.at.y - y, w * .75, .1 / .75);
+    let fade = (1. - q) * step(0., u) * step(u, l) * smoothstep(head + .02, head - .02, fragmentInputs.at.x);
+    core += fade * fine * .85;
+    glow += fade * (exp(-e * 48.) * .30 + exp(-e * 13.) * .06);
+  }
+  glow += uniforms.tip * step(1., uniforms.bolt.y) * (exp(-length(fragmentInputs.at - vec2f(TIP, 0.)) * 46.) * 2.2 + exp(-length(fragmentInputs.at - vec2f(TIP, 0.)) * 15.) * .5);
+  let rim = smoothstep(1., mix(.72, .94, uniforms.tip * step(0., fragmentInputs.at.x)), abs(fragmentInputs.at.x)) * smoothstep(1., .7, abs(fragmentInputs.at.y));
+  let shape = .18 + 1.5 * pow(cloud.r * .6 + small.g * .4, 2.);
+  let c = (mix(uniforms.hue, vec3f(1.), .68) * min(1.3, core) * 1.25 + uniforms.hue * glow * shape) * uniforms.bolt.z * rim;
+  fragmentOutputs.color = vec4f(c, 1.);
+}`,
+};
