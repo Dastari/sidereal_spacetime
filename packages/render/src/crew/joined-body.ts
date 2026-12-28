@@ -32,6 +32,8 @@ import {
   solidFinish,
   solidKey,
 } from "../prefab-ship/ship-finishes";
+import { shareCrewBounds } from "../render-quality";
+import { JoinedBounds, groupCrewBounds } from "./crew-bounds";
 import { staysSolid } from "../see-player";
 
 /** What a mesh of a joined body is there for. All others are drawn in every pass. */
@@ -466,6 +468,9 @@ export function createJoinedBody(
   changed: () => void,
 ): JoinedBody {
   const { skeleton, root } = body;
+  const shared = shareCrewBounds(
+    new URLSearchParams(globalThis.location?.search),
+  );
   let calm = 0,
     look = 0,
     /** What could be joined when it was asked the last time. */
@@ -553,16 +558,20 @@ export function createJoinedBody(
 
     const drawn: Mesh[] = [],
       bounds = boundsOf(sources, place);
+    const [low, high] = bounds;
+    const shapeBox = shared && new JoinedBounds(low, high);
+    const pictureBox =
+      shared && new JoinedBounds(low.subtract(REACH), high.add(REACH));
     const add = (mesh: Mesh, like: AbstractMesh, use: Part) => {
       mesh.parent = rig;
       mesh.skeleton = joints.skeleton;
       mesh.isPickable = false;
       // A raised arm must not leave the picture before the rest of the body.
-      const [low, high] = bounds;
       mesh.setBoundingInfo(
         use === "shape"
-          ? new BoundingInfo(low, high)
-          : new BoundingInfo(low.subtract(REACH), high.add(REACH)),
+          ? shapeBox || new BoundingInfo(low, high)
+          : pictureBox ||
+              new BoundingInfo(low.subtract(REACH), high.add(REACH)),
       );
       mesh.renderingGroupId = like.renderingGroupId;
       setMeshRole(mesh, "crew");
@@ -670,6 +679,7 @@ export function createJoinedBody(
       parts.set(mesh, "worn");
       mesh.isVisible = false;
     }
+    if (shared) groupCrewBounds(root.getChildMeshes(false), body.model);
     now.names = namesOf(candidates());
     look = 0;
     waiting = "";
