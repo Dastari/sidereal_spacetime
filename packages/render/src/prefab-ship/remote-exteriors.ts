@@ -472,16 +472,22 @@ async function createExteriorAccess(
   resolved: ResolvedExterior,
   resolver?: (piece: ShipAccessDoorPiece) => Promise<Uint8Array>,
 ): Promise<ExteriorAccessHandle> {
-  if (usesShipStructure(scene, resolved.doc))
-    return (await import("../structure/doors")).createStructureDoors(
-      scene,
-      root,
-      resolved.doc,
-      resolved.catalog,
-      {
-        exteriorOnly: true,
-      },
-    );
+  if (usesShipStructure(scene, resolved.doc)) {
+    const { exteriorDoorPlan, createStructureDoors } =
+      await import("../structure/doors");
+    const { doc, catalog } = resolved;
+    const exteriorPlan = exteriorDoorPlan(doc, catalog);
+    // Never publish half an access assembly. Separate deriving the hull
+    // from creating the materials and instances, including during startup.
+    if (typeof requestAnimationFrame === "function")
+      await new Promise<void>((done) => requestAnimationFrame(() => done()));
+    if (root.isDisposed() || scene.isDisposed)
+      throw new Error("Remote exterior access cancelled");
+    return createStructureDoors(scene, root, doc, catalog, {
+      exteriorOnly: true,
+      exteriorPlan,
+    });
+  }
   if (
     isFederationFleet(resolved.doc) ||
     (resolver && resolved.exact && usesFleetAccessDoors(resolved.doc))
