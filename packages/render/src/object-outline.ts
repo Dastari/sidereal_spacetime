@@ -27,7 +27,7 @@ uniform viewProjection: mat4x4f;
 uniform nearer: vec3f;
 @vertex
 fn main(input: VertexInputs) -> FragmentInputs {
-  let finalWorld = uniforms.world;
+  var finalWorld = uniforms.world;
 #include<bonesVertex>
   vertexOutputs.position = uniforms.viewProjection * finalWorld * vec4f(vertexInputs.position, 1.0);
   if (uniforms.nearer.z > 0.0 && vertexOutputs.position.w > uniforms.nearer.z * 2.0) { vertexOutputs.position.z = (uniforms.nearer.x + uniforms.nearer.y / (vertexOutputs.position.w - uniforms.nearer.z)) * vertexOutputs.position.w; }
