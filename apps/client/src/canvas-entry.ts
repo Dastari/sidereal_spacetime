@@ -283,7 +283,7 @@ export function startCanvasClient(parent: HTMLElement) {
       state = presentation.state;
       // Keep the camera on the pads while the game reports loading.
       if (transit?.timer !== undefined)
-        state = { ...transit.choice, busy: "enter" };
+        state = { ...transit.choice, busy: "enter", error: "" };
       entry.hidden = state.kind === "world";
       entry.inert = entry.hidden;
       // Its own style keeps `hidden` from taking it away: without this the last picture of the

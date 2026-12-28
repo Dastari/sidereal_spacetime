@@ -75,7 +75,9 @@ function create(
       clip: () => void (clip = pending),
       createLinearGradient: () => ({ addColorStop: noop }),
       createRadialGradient: () => ({ addColorStop: noop }),
-      measureText: (value: string) => ({ width: value.length * 7 }),
+      measureText: (value: string) => ({
+        width: value.length * 7 + (value.match(/W/g)?.length ?? 0) * 12,
+      }),
       fillText: (value: string, x: number, y: number) =>
         void text.push({ value, x, y, clip }),
     } as Record<PropertyKey, unknown>,
@@ -452,7 +454,10 @@ describe("choosing a character", () => {
 });
 
 it("backs out while the character is leaving the pad", () => {
-  const f = create(1280, 720, chosen(crew("a"), { busy: "enter" }));
+  const f = create(960, 540, chosen(crew("a", "b", "c")));
+  expect(f.shown("CHARACTER SELECT")).toBe(true);
+  f.set(chosen(crew("a", "b", "c"), { busy: "enter" }));
+  expect(f.shown("CHARACTER SELECT")).toBe(false);
   f.key("Escape");
   expect(f.actions.cancel).toHaveBeenCalledOnce();
   f.ui.dispose();
@@ -483,6 +488,24 @@ describe("creating a character", () => {
     expect(top).toBeGreaterThan(heading!.y + 24);
     f.press("background-next");
     if (compact) expect(f.ui.layout.spots).toHaveLength(0);
+    f.ui.dispose();
+  });
+  it.each([
+    [960, 540],
+    [1280, 720],
+    [1920, 1080],
+  ])("shows every letter on the final creation step at %i by %i", (w, h) => {
+    const f = create(w, h, chosen([]));
+    const name = "W".repeat(39) + "X";
+    f.press("character-name");
+    f.type(name);
+    f.press("create-character");
+    if (!f.control("change-perks")) f.press("background-next");
+    f.press("background-next");
+    expect(f.control("confirm-character")).toBeDefined();
+    const lines = f.text.filter((t) => /^W+X?$/.test(t.value.trim()));
+    expect(lines.map((t) => t.value.trim()).join("")).toBe(name);
+    expect(lines).toHaveLength(w === 960 ? 1 : 2);
     f.ui.dispose();
   });
   it("opens for an account without characters and submits the typed name", async () => {

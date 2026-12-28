@@ -1,3 +1,4 @@
+import { barrelOf, noteShot } from "./ship-shots-told";
 import { powerSignal } from "./shown-figures";
 import { giantKnownTo } from "./giant-discovery";
 import { isShipCrew } from "./ship-crew-access";
@@ -1076,6 +1077,7 @@ export function resolve(
   const traces = ctx.db.shipMountTrace;
   if (previous) traces.key.update(visible);
   else traces.insert(visible);
+  noteShot(ctx.db, key);
 }
 type MountCommand = {
   shipId: string;
@@ -1704,9 +1706,16 @@ function visibleIds(ctx: ReadContext) {
       ids.add(actor.shipId);
   return [...ids];
 }
+/** The ship that the caller is aboard: its shots are told from the live rows. */
+const aboardOf = (ctx: ReadContext) =>
+  activeCharacterFor(ctx.db, ctx.sender)?.shipId;
 export function visibleShipMountTraces(ctx: ReadContext) {
+  const own = aboardOf(ctx);
   return visibleIds(ctx).flatMap((id) => [
-    ...ctx.db.shipMountTrace.by_ship.filter(id),
+    ...(id === own
+      ? ctx.db.shipMountTrace
+      : ctx.db.shipTraceTold
+    ).by_ship.filter(id),
   ]);
 }
 
@@ -2090,13 +2099,13 @@ export function ownShipWeapons(ctx: ReadContext) {
 }
 
 export function visibleShipBarrels(ctx: ReadContext) {
+  const own = aboardOf(ctx);
   return visibleIds(ctx).flatMap((id) =>
-    [...ctx.db.shipWeaponCycle.by_ship.filter(id)].flatMap(
-      ({ key, shipId, mountId, sequence, component, barrelMask }) =>
-        sequence > 0n
-          ? [{ key, shipId, mountId, sequence, component, barrelMask }]
-          : [],
-    ),
+    id === own
+      ? [...ctx.db.shipWeaponCycle.by_ship.filter(id)].flatMap((row) =>
+          row.sequence > 0n ? [barrelOf(row)] : [],
+        )
+      : [...ctx.db.shipBarrelTold.by_ship.filter(id)],
   );
 }
 
@@ -2173,7 +2182,16 @@ function workingScanners(
   );
   if (!power?.corePowered) return;
   const rig = readShipArmament(ctx, shipId);
-  if (!rig || isShipDestroyed(ctx, shipId)) return;
+  // The fitted rig already has the exact plan and catalogue used for
+  // destruction checks. Avoid decoding the wide construction row twice.
+  if (
+    !rig ||
+    isShipDestroyed(ctx, shipId, {
+      doc: rig.doc,
+      catalog: rig.catalog.revision,
+    })
+  )
+    return;
   const supply = JSON.parse(power.supplyJson);
   // Read only where something is timed: it changes at every step (ship-power-level.ts).
   const now = () => power.solvedMicros;
@@ -2195,7 +2213,7 @@ function workingScanners(
       !isDisrupted(shipId + "|" + a.mount),
   );
   if (!scan.length) return;
-  const defense = ctx.db.shipDefense.shipId.find(shipId);
+  const defense = surveying ? undefined : ctx.db.shipDefense.shipId.find(shipId);
   const identify = (id: string) => {
     if (id === shipId || isShipLockedInTransit(ctx.db, id)) return;
     const attacked = defense?.attacker === id && defense.untilMicros > now();
@@ -2385,6 +2403,9 @@ export function targetSignature(
     now,
   );
 }
+// A changed plan or refit has a different Armament. Only the installed
+// mass is constant. Meter output, weapon heat and dark mode remain live.
+const quietMass = new WeakMap<Armament, number>();
 function fittedSignature(
   ctx: ReadContext,
   id: string,
@@ -2415,6 +2436,18 @@ function fittedSignature(
       row,
     ]),
   );
+  if (meter && !station && !cycles.size) {
+    const cached = quietMass.get(target);
+    if (cached !== undefined) signature.mass = cached;
+    else {
+      for (const mount of target.doc.mounts) {
+        const component = target.installed(mount.id);
+        if (component) addComponentSignature(signature, component, 0, 0, 0);
+      }
+      quietMass.set(target, signature.mass);
+    }
+    return signature;
+  }
   const flight = meter
     ? undefined
     : ctx.db.constructionFlightCompiled.shipId.find(id);

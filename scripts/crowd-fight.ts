@@ -1,0 +1,139 @@
+/** Who shoots at whom in the crowd scenes "hall" and "battle", in the rhythm of the real client. */
+import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import { prefabById } from "../packages/content/src/prefabs";
+import { shipComponentCatalogFor } from "../packages/sim/src/prefab-ship-systems";
+import { LAB_WEAPONS } from "../packages/content/src/weapons";
+import type { DbConnection } from "../packages/net/src/generated";
+import { prefabPilotPose } from "../packages/sim/src/construction-pilot";
+import { prefabFlightModel } from "../packages/sim/src/prefab-flight";
+import { weaponCycle } from "../packages/sim/src/ship-defense";
+import { STARTER_CATALOG } from "./native-starter-smoke";
+
+/** A heavy gun, a flak gun and a missile pod. */
+export const FIGHT_PREFAB_ID = "rj.m.marauder-plan";
+const plan = prefabById(FIGHT_PREFAB_ID)!,
+  parts = shipComponentCatalogFor(STARTER_CATALOG.revision).components;
+export const FIGHT_POSE = prefabPilotPose(
+  prefabFlightModel(plan, STARTER_CATALOG).station!,
+).approach;
+const GUNS = plan.mounts.flatMap((mount) => {
+  const part = parts.find((c) => c.id === mount.component);
+  return part?.weapon
+    ? {
+        id: mount.id,
+        missile: part.weapon.class === "missile",
+        everyMs: weaponCycle(part).cooldownMs + 50,
+      }
+    : [];
+});
+
+function book() {
+  const tally = { shots: 0, refused: {} as Record<string, number> };
+  let over = false;
+  return {
+    over: () => over,
+    async shot(act: () => Promise<void>) {
+      try {
+        await act();
+        tally.shots++;
+      } catch (error) {
+        const why = String(error).slice(0, 70);
+        tally.refused[why] = (tally.refused[why] ?? 0) + 1;
+      }
+    },
+    stop() {
+      over = true;
+      return tally;
+    },
+  };
+}
+
+/** Everybody holds the trigger of a carbine and keeps the sight on the next person. */
+export function fightAshore(people: DbConnection[]) {
+  const log = book(),
+    place = (c: DbConnection) => [...c.db.ownCharacters.iter()][0]!,
+    { cooldownMs } = LAB_WEAPONS.carbine!;
+  people.forEach(async (c, i) => {
+    await sleep((i * 37) % 100);
+    let aimed = NaN,
+      aimedAt = 0,
+      shot = 0;
+    while (!log.over()) {
+      const me = place(c),
+        it = place(people[(i + 1) % people.length]!),
+        dx = it.localX - me.localX,
+        dy = it.localY - me.localY,
+        aimAngle = Math.atan2(dx, dy);
+      if (
+        !(Math.abs(aimAngle - aimed) < 0.005) ||
+        performance.now() - aimedAt > 300
+      ) {
+        await c.reducers
+          .setCombatAim({ active: true, angle: aimAngle })
+          .catch(() => {});
+        aimed = aimAngle;
+        aimedAt = performance.now();
+      }
+      const weapon = [...c.db.ownCombat.iter()][0];
+      if (weapon?.weaponItemId && performance.now() - shot >= cooldownMs) {
+        await log.shot(() =>
+          c.reducers.fireWeaponAt({
+            itemId: weapon.weaponItemId,
+            expectedRevision: weapon.revision,
+            operationId: randomUUID(),
+            aimAngle,
+            aimDistance: Math.hypot(dx, dy),
+            aimHeight: 1.2,
+          }),
+        );
+        shot = performance.now();
+      }
+      await sleep(15);
+    }
+  });
+  return log;
+}
+
+/** Every pilot fires all guns and missiles at the ship across the ring. */
+export function fightAboard(pilots: DbConnection[]) {
+  const log = book();
+  pilots.forEach((c, i) => {
+    const own = [...c.db.ownCharacters.iter()][0]!.shipId,
+      other = [
+        ...pilots[
+          (i + pilots.length / 2) % pilots.length
+        ]!.db.ownCharacters.iter(),
+      ][0]!.shipId;
+    for (const [g, gun] of GUNS.entries())
+      void (async () => {
+        await sleep((i * 83 + g * 31) % gun.everyMs);
+        while (!log.over()) {
+          const me = c.db.visibleShipMotion.shipId.find(own),
+            it = c.db.visibleShipMotion.shipId.find(other);
+          if (me && it) {
+            const to = Math.atan2(me.x - it.x, it.y - me.y) - me.heading,
+              shot = {
+                shipId: own,
+                mountId: gun.id,
+                operationId: randomUUID(),
+                localHeading: Math.atan2(Math.sin(to), Math.cos(to)),
+                aimM: Math.hypot(me.x - it.x, me.y - it.y),
+              };
+            await log.shot(() =>
+              gun.missile
+                ? c.reducers.launchShipMissileAtPoint({
+                    ...shot,
+                    targetShipId: "",
+                    variant: "standard",
+                    payload: "he",
+                  })
+                : c.reducers.fireShipMountAtPoint(shot),
+            );
+          }
+          await sleep(gun.everyMs);
+        }
+      })();
+  });
+  return log;
+}

@@ -510,6 +510,12 @@ export function* cutting(
     if (place.determinant() < 0)
       for (let i = 0; i < triangles.length; i += 3)
         [triangles[i], triangles[i + 1]] = [triangles[i + 1]!, triangles[i]!];
+    // A paint without colours in its corners gets white ones: then it has the shader of the torn hull.
+    if (!parts.some(({ kind }) => kind === VertexBuffer.ColorKind))
+      parts.push({
+        ...{ kind: VertexBuffer.ColorKind, size: 4 },
+        values: new Float32Array(corners.length * 4).fill(1),
+      });
     yield;
     const made = canAppear(new Mesh("ship-piece", scene));
     made.parent = node;
@@ -521,7 +527,6 @@ export function* cutting(
     made.material = material;
     made.sideOrientation = from.sideOrientation;
     made.hasVertexAlpha = from.hasVertexAlpha;
-    made.useVertexColors = from.useVertexColors;
     made.receiveShadows = from.receiveShadows;
     made.isPickable = false;
     return setMeshRole(made, role);

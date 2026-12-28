@@ -36,13 +36,13 @@ import { readSystemMap, generateMapFields } from "@sidereal/sim/system-map";
 import { constructionHash } from "@sidereal/sim/construction-transactions";
 import {
   neighboringSpatialCells,
-  withinSpaceDiscovery,
   spatialCell,
 } from "@sidereal/sim/spatial-cells";
 import { requireGrant, operation, receipt } from "./construction";
 import { allShipMotions, shipMotionOf, shipMotionsIn } from "./ship-motion";
 import {
   nearbyProceduralFieldRocks,
+  fieldRockHorizon,
   depleteFieldRock,
   proceduralRocksNear,
   pruneFieldRockStates,
@@ -246,6 +246,19 @@ function activeAdmissions(ctx: ReadContext) {
   }
   return [...ctx.db.worldAdmission.by_owner.filter(ctx.sender)];
 }
+/** The map of a system is large and nearly always the same as the last time. */
+let lastScape = { json: "", backgroundId: "", regionsJson: "" };
+function scapeOf(json: string) {
+  if (lastScape.json !== json) {
+    const doc = JSON.parse(json) as SystemMapDocument;
+    lastScape = {
+      ...{ json, backgroundId: doc.backgroundId },
+      regionsJson: JSON.stringify(spaceRegion(doc)),
+    };
+  }
+  const { backgroundId, regionsJson } = lastScape;
+  return { backgroundId, regionsJson };
+}
 export function admittedSystemScapes(ctx: ReadContext) {
   const ids = new Set<string>();
   for (const a of activeAdmissions(ctx)) {
@@ -264,15 +277,8 @@ export function admittedSystemScapes(ctx: ReadContext) {
   return [...ids].flatMap((id) => {
     const row = ctx.db.systemMapDefinition.id.find(id);
     if (!row) return id === starterScape.id ? [starterScape] : [];
-    const doc = JSON.parse(row.documentJson) as SystemMapDocument;
     // Geometry and public presentation only: no resources, body roster or edit history.
-    return [
-      {
-        id,
-        backgroundId: doc.backgroundId,
-        regionsJson: JSON.stringify(spaceRegion(doc)),
-      },
-    ];
+    return [{ id, ...scapeOf(row.documentJson) }];
   });
 }
 
@@ -620,16 +626,25 @@ export function nearbyFieldAsteroids(ctx: ReadContext) {
       continue;
     const from = vicinityOf(ctx.db, ship),
       inStation = rockInStation(ctx.db, ctx.sender, ship.systemId);
-    // In a view the cell is known without the position, which is read only near a rock.
-    for (const cell of neighboringSpatialCells(
-      placedCellOf(from)?.() ?? spatialCell(from),
-    ))
-      for (const rock of ctx.db.fieldAsteroid.by_cell.filter([
+    const lookout = fieldRockHorizon(ctx.db, ship.systemId, from);
+    // Legacy fields have rows. Use their actual bounds so a map with
+    // only procedural fields needs no legacy rock lookups.
+    const legacy = lookout.compiled?.legacy;
+    const cells = new Map<string, { cellX: number; cellY: number }>();
+    for (const { field, bounds } of legacy ?? [])
+      for (const cell of lookout.cellsFor(bounds, field.maxRadius))
+        cells.set(cell.cellX + "," + cell.cellY, cell);
+    const table = ctx.db.fieldAsteroid;
+    const search = legacy
+      ? cells.values()
+      : neighboringSpatialCells(placedCellOf(from)?.() ?? spatialCell(from));
+    for (const { cellX, cellY } of search)
+      for (const rock of table.by_cell.filter([
         ship.systemId,
-        BigInt(cell.cellX),
-        BigInt(cell.cellY),
+        BigInt(cellX),
+        BigInt(cellY),
       ])) {
-        if (withinSpaceDiscovery(from, rock) && !inStation(rock))
+        if (lookout.sees(rock) && !inStation(rock))
           result.push({
             id: rock.id,
             systemId: rock.systemId,
@@ -647,6 +662,7 @@ export function nearbyFieldAsteroids(ctx: ReadContext) {
       ship.systemId,
       from,
       inStation,
+      lookout,
     )) {
       result.push({
         id: rock.id,

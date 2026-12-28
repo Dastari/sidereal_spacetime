@@ -1797,10 +1797,58 @@ export const CrewCarryStep = __t.object("CrewCarryStep", {
 });
 export type CrewCarryStep = __Infer<typeof CrewCarryStep>;
 
+export const CrewDeed = __t.object("CrewDeed", {
+  characterId: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  definitionId: __t.string(),
+  mode: __t.string(),
+  shotSequence: __t.u64(),
+  shotMicros: __t.u64(),
+  originX: __t.f64(),
+  originY: __t.f64(),
+  pointsJson: __t.string(),
+  landX: __t.f64(),
+  landY: __t.f64(),
+  detonateMicros: __t.u64(),
+  detonated: __t.bool(),
+  blastRadiusM: __t.f64(),
+  reloadSequence: __t.u64(),
+  reloadUntilMicros: __t.u64(),
+  stunnedUntilMicros: __t.u64(),
+  stunSequence: __t.u64(),
+  spinStartMicros: __t.u64(),
+});
+export type CrewDeed = __Infer<typeof CrewDeed>;
+
+export const CrewLook = __t.object("CrewLook", {
+  characterId: __t.string(),
+  shipId: __t.string(),
+  appearanceJson: __t.string(),
+  equipmentJson: __t.string(),
+  dead: __t.bool(),
+  seated: __t.bool(),
+  aimActive: __t.bool(),
+  aimAngle: __t.f64(),
+  shotSequence: __t.u64(),
+  shotX: __t.f64(),
+  shotY: __t.f64(),
+  shotStruck: __t.bool(),
+});
+export type CrewLook = __Infer<typeof CrewLook>;
+
 export const CrewPass = __t.object("CrewPass", {
   pass: __t.string(),
 });
 export type CrewPass = __Infer<typeof CrewPass>;
+
+export const CrewPassGroup = __t.object("CrewPassGroup", {
+  serial: __t.u64(),
+  id: __t.string(),
+  membersJson: __t.string(),
+  roomsJson: __t.string(),
+});
+export type CrewPassGroup = __Infer<typeof CrewPassGroup>;
 
 export const CrewPassSwitch = __t.object("CrewPassSwitch", {
   id: __t.u8(),
@@ -1825,6 +1873,12 @@ export const CrewPresentation = __t.object("CrewPresentation", {
 });
 export type CrewPresentation = __Infer<typeof CrewPresentation>;
 
+export const CrewReader = __t.object("CrewReader", {
+  characterId: __t.string(),
+  groupId: __t.string(),
+});
+export type CrewReader = __Infer<typeof CrewReader>;
+
 export const CrewReady = __t.object("CrewReady", {
   connectionId: __t.string(),
   pass: __t.string(),
@@ -1848,6 +1902,14 @@ export const CrewSpot = __t.object("CrewSpot", {
   dead: __t.bool(),
 });
 export type CrewSpot = __Infer<typeof CrewSpot>;
+
+export const CrewSpotRoom = __t.object("CrewSpotRoom", {
+  id: __t.string(),
+  characterId: __t.string(),
+  stationId: __t.string(),
+  room: __t.string(),
+});
+export type CrewSpotRoom = __Infer<typeof CrewSpotRoom>;
 
 export const CrewStance = __t.object("CrewStance", {
   characterId: __t.string(),
@@ -4857,10 +4919,30 @@ export const RockAhead = __t.object("RockAhead", {
 });
 export type RockAhead = __Infer<typeof RockAhead>;
 
+export const RoomActions = __t.object("RoomActions", {
+  pass: __t.string(),
+});
+export type RoomActions = __Infer<typeof RoomActions>;
+
 export const RoomCrew = __t.object("RoomCrew", {
   pass: __t.string(),
 });
 export type RoomCrew = __Infer<typeof RoomCrew>;
+
+export const RoomDrones = __t.object("RoomDrones", {
+  pass: __t.string(),
+});
+export type RoomDrones = __Infer<typeof RoomDrones>;
+
+export const RoomEffects = __t.object("RoomEffects", {
+  pass: __t.string(),
+});
+export type RoomEffects = __Infer<typeof RoomEffects>;
+
+export const RoomLooks = __t.object("RoomLooks", {
+  pass: __t.string(),
+});
+export type RoomLooks = __Infer<typeof RoomLooks>;
 
 export const RosterEquipment = __t.object("RosterEquipment", {
   characterId: __t.string(),
@@ -5404,6 +5486,16 @@ export const ShipBarrelStatus = __t.object("ShipBarrelStatus", {
   barrelMask: __t.u8(),
 });
 export type ShipBarrelStatus = __Infer<typeof ShipBarrelStatus>;
+
+export const ShipBarrelTold = __t.object("ShipBarrelTold", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  component: __t.string(),
+  barrelMask: __t.u8(),
+});
+export type ShipBarrelTold = __Infer<typeof ShipBarrelTold>;
 
 export const ShipBuild = __t.object("ShipBuild", {
   id: __t.string(),
@@ -6695,6 +6787,11 @@ export const ShipShieldStatus = __t.object("ShipShieldStatus", {
 });
 export type ShipShieldStatus = __Infer<typeof ShipShieldStatus>;
 
+export const ShipShotDue = __t.object("ShipShotDue", {
+  key: __t.string(),
+});
+export type ShipShotDue = __Infer<typeof ShipShotDue>;
+
 export const ShipSystemEffects = __t.object("ShipSystemEffects", {
   shipId: __t.string(),
   power: __t.string(),
@@ -6803,6 +6900,18 @@ export const ShipTowReading = __t.object("ShipTowReading", {
   endsMicros: __t.u64(),
 });
 export type ShipTowReading = __Infer<typeof ShipTowReading>;
+
+export const ShipTraceTold = __t.object("ShipTraceTold", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  activatedMicros: __t.u64(),
+  localHeading: __t.f64(),
+  distanceM: __t.f64(),
+  hit: __t.bool(),
+});
+export type ShipTraceTold = __Infer<typeof ShipTraceTold>;
 
 export const ShipTransit = __t.object("ShipTransit", {
   shipId: __t.string(),

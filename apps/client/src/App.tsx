@@ -298,6 +298,7 @@ import {
   gateState,
   jumpDriveHud,
   jumpGateScene,
+  jumpInProgress,
   leavesSystem,
   setKeepsGuns,
 } from "./jump-gate";
@@ -953,6 +954,7 @@ export default function App({
             key: r.id,
             shipId: "",
             kind: "asteroid",
+            fieldRock: true,
             appearance:
               veinLook && veinLook !== "none" ? veinLook : rockLook(r.systemId),
             skin: skins.get(r.id),
@@ -1741,18 +1743,20 @@ export default function App({
     c && sharedAdmission
       ? c.db.ownShipZones.shipId.find(sharedAdmission.shipId)
       : undefined;
-  const zoneNames = useMemo<string[]>(
+  const zoneIds = useMemo<string[]>(
+    () => (shipZones?.activeJson ? JSON.parse(shipZones.activeJson) : []),
+    [shipZones?.activeJson],
+  );
+  const zoneNames = useMemo(
     () =>
-      shipZones?.activeJson
-        ? JSON.parse(shipZones.activeJson)
-            .map(
-              (id: string) =>
-                activeSpaceRegion?.zones?.find((z) => z.id === id)?.name ??
-                (id === sharedAdmission?.systemId ? "" : id),
-            )
-            .filter(Boolean)
-        : [],
-    [shipZones?.activeJson, activeSpaceRegion, sharedAdmission?.systemId],
+      zoneIds
+        .map(
+          (id) =>
+            activeSpaceRegion?.zones?.find((z) => z.id === id)?.name ??
+            (id === sharedAdmission?.systemId ? "" : id),
+        )
+        .filter(Boolean),
+    [zoneIds, activeSpaceRegion, sharedAdmission?.systemId],
   );
   const developerField = useRef<() => readonly SpaceBodyState[] | undefined>(
     () => undefined,
@@ -3758,7 +3762,8 @@ export default function App({
     sharedAdmission &&
     !evaBody &&
     !berthWay &&
-    !autopilot.active
+    !autopilot.active &&
+    !jumpInProgress(c.db, ship.id)
       ? ideaInSpace({
           ship,
           stations: placesOf(
@@ -3771,6 +3776,7 @@ export default function App({
               "",
           })),
           fields: activeSpaceRegion?.charted ?? [],
+          zoneIds,
           laser: shipMiningLasers.length > 0,
           flight:
             ownsCurrentShip && helmHere && !couch && !transit && !cruise.active
