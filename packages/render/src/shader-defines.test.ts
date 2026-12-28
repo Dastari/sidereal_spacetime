@@ -80,6 +80,12 @@ describe.each([
         );
       }
     }));
+  test("the order of the settings changes nothing", () => {
+    for (const build of BUILDS)
+      expect(shader(name, wgsl, [...build].reverse())).toEqual(
+        shader(name, wgsl, build),
+      );
+  });
   test("room for more lights changes nothing", () => {
     for (const build of BUILDS)
       expect(shader(name, wgsl, [...build, `${NEVER_READ} 8`], 8)).toEqual(
@@ -99,12 +105,14 @@ test("only settings that change nothing are left out", () => {
   expect(definesThatMatter(text(list))).toBe(text(["PBR", "UV1"]));
   const needed = [...list, "NORMAL", "LIGHT0", "USE_VERTEX_PULLING"];
   expect(definesThatMatter(text(needed))).toBe(
-    text(needed.filter((name) => !name.startsWith(NEVER_READ))),
+    text(needed.filter((name) => !name.startsWith(NEVER_READ)).sort()),
   );
   // Another name that only begins the same is no reason to keep a setting.
   expect(definesThatMatter(text(["NORMALXYSCALE", "NONUNIFORMSCALING"]))).toBe(
     text(["NORMALXYSCALE"]),
   );
+  const long = "#define B vec3(1.0,\n2.0, 3.0)\n#define A\n";
+  expect(definesThatMatter(long)).toBe(long);
   expect(definesThatMatter("#define UV1\n#define NONUNIFORMSCALING")).toBe(
     "#define UV1\n",
   );
@@ -129,6 +137,8 @@ test("two meshes that differ in nothing the shader reads share one", () => {
   expect(build(text(["UV1", "VERTEX_PULLING_INDEX_BUFFER_32BITS"]))).toBe(
     small,
   );
-  expect(build(text(["UV1", "NORMAL"]))).not.toBe(small);
+  const lit = build(text(["UV1", "NORMAL"]));
+  expect(lit).not.toBe(small);
+  expect(build(text(["NORMAL", "UV1"]))).toBe(lit);
   engine.dispose();
 });
