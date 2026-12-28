@@ -36,6 +36,13 @@ import {
   glassHit,
   type ScreenMode,
 } from "./screen-material";
+import {
+  type FrameParts,
+  frameData,
+  hasFrame,
+  loadScreenFrames,
+  withoutPicture,
+} from "./screen-frames";
 
 /** How a page screen stands. */
 export type ScreenMount = PageScreenPlace["mount"];
@@ -203,6 +210,10 @@ export function attachPageScreens(
     /** Whose turn it is in the next frame. */
     turn = 0;
 
+  let frames: FrameParts | undefined,
+    asked = false,
+    renewed = false,
+    gone = false;
   /** Housing, and what holds it, as one mesh. */
   function standOf({ widthM, heightM, mount, leanDeg, theme }: PageScreen) {
     const { shell, patches = [] } = HOUSINGS[theme] ?? PLAIN_HOUSING;
@@ -228,30 +239,38 @@ export function attachPageScreens(
       );
       return part;
     };
-    const parts = [
-      box(widthM + 2 * BEZEL_M, heightM + 2 * BEZEL_M, DEPTH_M, [
-        0,
-        0,
-        -DEPTH_M / 2 - 0.004,
-      ]),
-      // Plates of other devices over the worn corners, in front of the rim only.
-      ...patches.map((color, i) => {
-        const side = i % 2 ? 1 : -1,
-          up = i % 3 ? -1 : 1,
-          w = Math.min(0.16, widthM * 0.22) * (i ? 0.8 : 1);
-        return box(
-          w,
-          BEZEL_M * 1.1,
-          0.012,
-          [
-            side * (widthM / 2 - w * 0.55),
-            up * (heightM / 2 + BEZEL_M * 0.5),
-            0.004,
-          ],
-          color,
-        );
-      }),
-    ];
+    const around = frames && frameData(frames, theme, widthM, heightM),
+      frame = around && new Mesh("page-screen frame", scene);
+    if (frame) around.applyToMesh(frame);
+    const rim = frame ? 0.005 : BEZEL_M,
+      parts = [
+        // Behind a frame of its own there is only a dark back.
+        box(
+          widthM + 2 * rim,
+          heightM + 2 * rim,
+          DEPTH_M - (frame ? 0.002 : 0),
+          [0, 0, -DEPTH_M / 2 - (frame ? 0.006 : 0.004)],
+          frame ? "#14171c" : shell,
+        ),
+        ...(frame ? [frame] : []),
+        // Plates of other devices over the worn corners, in front of the rim only.
+        ...(frame ? [] : patches).map((color, i) => {
+          const side = i % 2 ? 1 : -1,
+            up = i % 3 ? -1 : 1,
+            w = Math.min(0.16, widthM * 0.22) * (i ? 0.8 : 1);
+          return box(
+            w,
+            BEZEL_M * 1.1,
+            0.012,
+            [
+              side * (widthM / 2 - w * 0.55),
+              up * (heightM / 2 + BEZEL_M * 0.5),
+              0.004,
+            ],
+            color,
+          );
+        }),
+      ];
     if (mount === "desk") {
       const lean = (leanDeg * Math.PI) / 180,
         down = heightM / 2 + 0.05,
@@ -264,7 +283,7 @@ export function attachPageScreens(
       foot.rotation.x = lean;
       parts.push(foot, neck);
     }
-    const mesh = Mesh.MergeMeshes(parts, true)!;
+    const mesh = Mesh.MergeMeshes(parts.map(withoutPicture), true)!;
     mesh.name = "page-screen housing";
     mesh.material = housing;
     mesh.isPickable = false;
@@ -352,6 +371,22 @@ export function attachPageScreens(
     bytes += part.w * part.h * 4;
     return true;
   }
+  /** Until the frames are there, and without them, a plain housing stands round the glass. */
+  function askFrames(theme: ScreenTheme) {
+    if (frames || asked || !hasFrame(theme)) return;
+    asked = true;
+    void loadScreenFrames(scene).then((parts) => {
+      if (!parts || gone) return;
+      frames = parts;
+      for (const own of shown.values())
+        if (own.stand && hasFrame(own.screen.theme)) {
+          own.stand.dispose();
+          own.stand = standOf(own.screen);
+          own.stand.parent = own.root;
+          renewed = true;
+        }
+    });
+  }
   function create(screen: PageScreen): Shown {
     const root = new TransformNode(`page-screen:${screen.id}`, scene),
       [x, y, z] = screen.at;
@@ -362,6 +397,7 @@ export function attachPageScreens(
       Math.PI - (screen.facingDeg * Math.PI) / 180,
       0,
     );
+    if (hasHousing(screen)) askFrames(screen.theme);
     const stand = hasHousing(screen) ? standOf(screen) : undefined,
       light = pictureBehind(screen)
         ? undefined
@@ -522,7 +558,8 @@ export function attachPageScreens(
     },
     /** Just before the scene is drawn. True when something on a glass changed. */
     frame({ list, used: inUse, camera, nowMs, inView }: PageScreensFrame) {
-      let changed = false;
+      let changed = renewed;
+      renewed = false;
       used = inUse;
       player = camera;
       const page = range(camera, LEAST_PX),
@@ -694,6 +731,7 @@ export function attachPageScreens(
     /** For measuring. */
     stats: () => ({ screens: shown.size, uploads, bytes, way }),
     dispose() {
+      gone = true;
       scene.onAfterRenderCameraObservable.remove(watch);
       for (const own of [...shown.values()]) remove(own);
       forget();
