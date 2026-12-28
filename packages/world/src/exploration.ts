@@ -114,6 +114,30 @@ const RESTING_M = 1;
 /** Minimum travel (metres) before re-sweeping the 100 m exploration grid between cursor flushes. */
 const SURVEY_STEP_M = 12;
 
+/** Whether `stepExploration` below would find nothing, known from four short rows (#2544). Somebody who walks
+ * on a station surveys nothing, and neither does a ship that has not moved since its place was stored:
+ * after a restart of the module nothing else remembers that. */
+function nothingToSurvey(ctx: Context, actor: { id: string; shipId: string }) {
+  const { db } = ctx,
+    admitted = db.worldAdmission.characterId.find(actor.id);
+  if (admitted?.shipId !== actor.shipId) return true;
+  const cursor = db.explorationCursor.characterId.find(actor.id);
+  if (
+    !cursor ||
+    cursor.eva ||
+    cursor.systemId !== admitted.systemId ||
+    cursor.shipId !== admitted.shipId ||
+    cursor.revision !== admitted.revision
+  )
+    return false;
+  const at = shipMotionOf(db, admitted.shipId);
+  return (
+    at?.systemId === cursor.systemId &&
+    Math.hypot(at.x - cursor.x, at.y - cursor.y) < RESTING_M &&
+    !db.evaBody.characterId.find(actor.id)
+  );
+}
+
 /** Nothing to survey and nothing to store, known from the last survey and four rows. A ship moves a few
  * metres in a step, so most steps end here (#616). `stepExploration` below comes to the same end. */
 function surveyedHere(ctx: Context, actor: { id: string; shipId: string }) {
@@ -142,7 +166,7 @@ export function stepExploration(
   ctx: Context,
   actor: { id: string; owner: Identity; shipId: string },
 ) {
-  if (surveyedHere(ctx, actor)) return;
+  if (nothingToSurvey(ctx, actor) || surveyedHere(ctx, actor)) return;
   const origin = spaceObserver({ db: ctx.db, sender: actor.owner });
   if (
     !origin ||

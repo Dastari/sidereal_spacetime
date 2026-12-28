@@ -41,6 +41,12 @@ export const shieldImpact = table(
   },
   impactFields,
 );
+/** Contacts that a command made since the last world step, which tells of them all at once: each one on
+ * its own ran the list of everybody within sight again. */
+export const shieldImpactDue = table(
+  { name: "shield_impact_due" },
+  impactFields,
+);
 export const visibleShieldImpactsProjection = t.row(
   "ShieldImpactStatus",
   impactFields,

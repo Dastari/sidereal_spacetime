@@ -96,13 +96,9 @@ FIGHT = [
 ]
 
 
-def main():
-    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
-        raise SystemExit("Requires a GitHub-hosted runner")
-    dev.require_development()
+def build():
     edits = [("packages/world/src/index.ts", None, PREPARE), *(FIGHT if sys.argv[2] in ("hall", "battle") else [])]
     originals = {name: (dev.ROOT / name).read_text() for name, *_ in edits}
-    profile = os.environ.get("CROWD_PHASES") == "true"
     try:
         for name, old, new in edits:
             text = (dev.ROOT / name).read_text()
@@ -113,29 +109,82 @@ def main():
     finally:
         for name, text in originals.items():
             (dev.ROOT / name).write_text(text)
-    env = dict(os.environ, CROWD_CLOCK_HZ=str(os.sysconf("SC_CLK_TCK")))
+    return (dev.ROOT / "packages/world/dist/bundle.js").read_text()
+
+
+def play(bundle, title):
+    """One minute with a new server and a new world."""
+    profile = os.environ.get("CROWD_PHASES") == "true"
+    paths = os.environ.get("CROWD_PATHS") == "true"
+    env = dict(os.environ, CROWD_CLOCK_HZ=str(os.sysconf("SC_CLK_TCK")), CROWD_SIDE=title)
 
     def started(pid):
         env["CROWD_SERVER_PID"] = str(pid)
 
     with TemporaryDirectory() as work, private_smoke_server(dev, host="127.0.0.1", on_started=started) as url:
-        module = dev.ROOT / "packages/world/dist/bundle.js"
-        if profile:
+        module = Path(work) / "world.js"
+        if profile or paths:
             from crowd_phases import instrument, report
-            output = Path(work) / "phases.js"
-            output.write_text(instrument(module.read_text()))
-            module = output
-            env["CROWD_WINDOWS"] = str(Path(work) / "windows.jsonl")
+            bundle = instrument(bundle, paths)
+        module.write_text(bundle)
+        env["CROWD_WINDOWS"] = str(Path(work) / "windows.jsonl")
         database = "crowd-smoke"
         _publish_group_database(dev, database, url, reset=False, env=_smoke_env_for_url(dev, url),
                                 module=module)
         dev.run(["node_modules/.bin/tsx", "scripts/crowd.ts", *sys.argv[1:]],
                 env=dict(env, SIDEREAL_SMOKE_URL=url, SIDEREAL_SMOKE_DATABASE=database))
-        if profile:
+        windows = [json.loads(line) for line in Path(env["CROWD_WINDOWS"]).read_text().splitlines()]
+        if profile or paths:
             logs = dev.run(dev.CLI + ["logs", "--server", url, "--format", "json", "--no-config", database],
                            stdout=subprocess.PIPE, text=True)
-            windows = [json.loads(line) for line in Path(env["CROWD_WINDOWS"]).read_text().splitlines()]
             report(logs.stdout, windows)
+        return windows
+
+
+def take(ref):
+    """The game code of this commit, and only of this commit. The benchmark itself stays the new one."""
+    dev.run(["git", "restore", "--source", ref, "--staged", "--worktree", "packages"])
+
+
+# What a pair is judged by, and the digits to show.
+JUDGED = {"hz": 1, "medianGapMs": 0, "lateGapMs": 0, "pauseMs": 0, "inputP95Ms": 0, "stepMs": 1, "stepOwnMs": 1, "viewMs": 1, "serverCpuMs": 1}
+
+
+def pair(base):
+    """Old, new, new, old on this one machine, so the processor and a drift of it count for both alike."""
+    dev.run(["git", "fetch", "--no-tags", "--depth=1", "origin", base])
+    old = subprocess.check_output(["git", "rev-parse", "FETCH_HEAD"], cwd=dev.ROOT, text=True).strip()
+    new = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=dev.ROOT, text=True).strip()
+    bundles = {}
+    for ref in (old, new):
+        take(ref)
+        bundles[ref] = build()
+    told = []
+    for side, ref in (("old", old), ("new", new), ("new", new), ("old", old)):
+        take(ref)
+        for window in play(bundles[ref], side):
+            row = {"side": side, "commit": ref[:10], **{key: round(window[key], digits) for key, digits in JUDGED.items()}}
+            print("PAIR", json.dumps(row), flush=True)
+            told.append(row)
+    keys = list(told[0])
+    lines = [keys, ["---"] * len(keys), *([str(row[key]) for key in keys] for row in told)]
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+        out.write(f"\n### {headline(told)}\n\n" + "".join("| " + " | ".join(line) + " |\n" for line in lines))
+
+
+def headline(told):
+    mean = {side: sum(row["hz"] for row in told if row["side"] == side) / 2 for side in ("old", "new")}
+    return f"{sys.argv[1]} in {sys.argv[2]}: {mean['old']:.1f} steps per second before, {mean['new']:.1f} after, on one machine"
+
+
+def main():
+    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+        raise SystemExit("Requires a GitHub-hosted runner")
+    dev.require_development()
+    if base := os.environ.get("CROWD_BASE"):
+        pair(base)
+    else:
+        play(build(), "new")
 
 
 if __name__ == "__main__":

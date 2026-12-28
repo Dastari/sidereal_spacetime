@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Identity } from "spacetimedb";
+import { tellShields } from "./ship-shots-told";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
@@ -73,6 +74,7 @@ beforeEach(() => {
       stationSectionPower: table("id", byStation),
       shieldSector: table("key", { by_ship: "shipId" }),
       shieldImpact: table("key", { by_ship: "shipId" }),
+      shieldImpactDue: table("key"),
       shipDisruption: table("key", { by_ship: "shipId" }),
       shipComponentDamage: table("id", { by_ship: "shipId" }),
     },
@@ -111,11 +113,22 @@ const total = () =>
 const emitter = KEYSTONE_SERVICES.equipment.find((e) => e.id === "emitter-12")!,
   /** The outer wall under it. */
   wall = [emitter.at[0], 0] as const;
-const hit = (amount: number, kind = "thermal", at: readonly number[] = wall) =>
-  applyStationStrike(ctx, ID, [at[0]!, at[1]!], amount, kind, [0, -1]) as {
-    damage: number;
-    offsetM: number;
-  };
+const hit = (
+  amount: number,
+  kind = "thermal",
+  at: readonly number[] = wall,
+) => {
+  const result = applyStationStrike(
+    ctx,
+    ID,
+    [at[0]!, at[1]!],
+    amount,
+    kind,
+    [0, -1],
+  );
+  tellShields(ctx);
+  return result as { damage: number; offsetM: number };
+};
 const broken = () =>
   ctx.db.stationPowerFault
     .iter()

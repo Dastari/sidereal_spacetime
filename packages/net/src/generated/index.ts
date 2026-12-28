@@ -442,6 +442,7 @@ import OwnCharacterWalletRow from "./own_character_wallet_table";
 import OwnCharactersRow from "./own_characters_table";
 import OwnChatRow from "./own_chat_table";
 import OwnCombatRow from "./own_combat_table";
+import OwnCombatActionRow from "./own_combat_action_table";
 import OwnCombatImpactRow from "./own_combat_impact_table";
 import OwnConstructionBlueprintsRow from "./own_construction_blueprints_table";
 import OwnConstructionDecksRow from "./own_construction_decks_table";
@@ -548,6 +549,7 @@ import OwnShipServiceFeedthroughsRow from "./own_ship_service_feedthroughs_table
 import OwnShipServiceGraphStateRow from "./own_ship_service_graph_state_table";
 import OwnShipServiceRoutesRow from "./own_ship_service_routes_table";
 import OwnShipShieldsRow from "./own_ship_shields_table";
+import OwnShipShotsRow from "./own_ship_shots_table";
 import OwnShipSwitchesRow from "./own_ship_switches_table";
 import OwnShipSystemsReportRow from "./own_ship_systems_report_table";
 import OwnShipTanksRow from "./own_ship_tanks_table";
@@ -971,6 +973,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnCombatRow),
+  ownCombatAction: __table({
+    name: 'own_combat_action',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnCombatActionRow),
   ownCombatImpact: __table({
     name: 'own_combat_impact',
     indexes: [
@@ -1713,6 +1722,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipShieldsRow),
+  ownShipShots: __table({
+    name: 'own_ship_shots',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipShotsRow),
   ownShipSwitches: __table({
     name: 'own_ship_switches',
     indexes: [

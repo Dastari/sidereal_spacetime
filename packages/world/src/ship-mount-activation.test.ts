@@ -34,7 +34,7 @@ import {
   setShipFireMode,
   visibleShipBarrels,
   readShipArmament,
-  launchShipMissile,
+  launchShipMissile as commandLaunch,
   setMissileLock,
   ownMissileLock,
   stepMissileLocks,
@@ -46,6 +46,7 @@ import {
   stepShipDefense,
   stepPlatformDefense,
   ownShipDefense,
+  ownShipShots,
   visibleShipMountTraces,
 } from "./ship-mount-activation";
 import { applyShipStrike } from "./ship-strike";
@@ -89,6 +90,11 @@ vi.mock("./shared-world-views", async (importOriginal) => ({
     (ctx.contacts ?? ctx.db.contacts ?? []).map((m: any) => m.shipId),
 }));
 
+/** With the start of the next world step, which sets the missiles flying. */
+const launchShipMissile: typeof commandLaunch = (ctx, command) => {
+  commandLaunch(ctx, command);
+  stepMissileFlights(ctx);
+};
 const shipId = "wren";
 const cmd = { shipId, mountId: "turret", operationId: "test-1" };
 const document = prefabById("fed.s.wren")!;
@@ -184,11 +190,14 @@ function fixture(
     db: {
       contacts: [{ shipId, x: 0, y: 0, heading: 0, systemId: "home" }],
       shipMissileFlight: rows("id"),
+      shipMissileDue: rows("id"),
       shipOrdnanceImpact: rows("id"),
       shipDisruption: rows("key"),
       shieldSector: rows("key"),
       shieldImpact: rows("key"),
+      shieldImpactDue: rows("key"),
       shipDefense: rows("shipId"),
+      shipLastShot: rows("shipId"),
       shipMissileLock: rows("shipId"),
       shipWeaponCycle: rows("key"),
       shipWeaponCharge: rows("key"),
@@ -197,6 +206,9 @@ function fixture(
       shipAmmoTest: rows("shipId"),
       shipAmmoSpent: rows("key"),
       shipMountTrace: rows("key"),
+      shipShotDue: rows("key"),
+      shipTraceTold: rows("key"),
+      shipBarrelTold: rows("key"),
       inputControl: {
         characterId: { find: () => ({ connectionId: "socket" }) },
       },
@@ -453,7 +465,7 @@ test("manual turret bearings cross the stern while fixed cones still constrain m
     enabled: false,
     status: "Manual",
   });
-  expect(visibleShipMountTraces(ctx)).toEqual([
+  expect(ownShipShots(ctx)).toEqual([
     expect.objectContaining({
       localHeading: Math.PI / 2,
       distanceM: 400,
@@ -472,22 +484,30 @@ test("manual turret bearings cross the stern while fixed cones still constrain m
 
 test("others are told of a shot with the next world step, whoever is aboard at once", () => {
   const { ctx, advance } = fixture();
-  for (const name of ["shipShotDue", "shipTraceTold", "shipBarrelTold"])
-    ctx.db[name] = rows("key");
   const other = { ...ctx, sender: "stranger", contacts: [{ shipId }] },
     told = (who: any) => [visibleShipMountTraces(who), visibleShipBarrels(who)];
   fire(ctx, cmd);
-  const live = told(ctx);
-  expect(live.map((list) => list.length)).toEqual([1, 1]);
+  const own = ownShipShots(ctx);
+  expect(own).toHaveLength(1);
   expect(told(other)).toEqual([[], []]);
   stepShotsTold(ctx);
-  expect(told(other)).toEqual(live);
+  const live = told(other),
+    [[trace], [barrel]] = live as any;
+  expect({ ...trace, ...barrel }).toEqual(own[0]);
   advance();
   fire(ctx, { ...cmd, operationId: "second" });
   expect(told(other)).toEqual(live);
   stepShotsTold(ctx);
-  expect(told(other)).toEqual(told(ctx));
+  expect(told(other)[0]![0]).toMatchObject({ sequence: 2n });
   expect(told(other)[1]![0]).toMatchObject({ sequence: 2n });
+  // The ship is replaced or gone just after a shot: the step does not bring its old gun back.
+  advance();
+  fire(ctx, { ...cmd, operationId: "third" });
+  for (const name of ["shipMountTrace", "shipTraceTold", "shipBarrelTold"])
+    for (const { key } of [...ctx.db[name].iter()])
+      ctx.db[name].key.delete(key);
+  stepShotsTold(ctx);
+  expect(told(other)).toEqual([[], []]);
 });
 
 test("rotated helm salvo damages only the first admitted hull on the requested bearing", () => {
@@ -507,7 +527,7 @@ test("rotated helm salvo damages only the first admitted hull on the requested b
     { ...source, shipId: "near", y: -130 },
   ];
   fireShipMountAt(ctx, { ...cmd, localHeading: Math.PI / 2 });
-  const [trace] = visibleShipMountTraces(ctx);
+  const [trace] = ownShipShots(ctx);
   expect(trace).toMatchObject({ hit: true, localHeading: Math.PI / 2 });
   expect(trace.distanceM).toBeGreaterThan(65);
   expect(trace.distanceM).toBeLessThan(80);
@@ -529,7 +549,7 @@ test("a shot at a beaten pirate can reach the outside without restarting the fig
     shipId: { find: (id: string) => id === "pirate" && { stage: "beaten" } },
   };
   fireShipMountAt(ctx, { ...cmd, localHeading: 0 });
-  expect(visibleShipMountTraces(ctx)[0].hit).toBe(true);
+  expect(ownShipShots(ctx)[0].hit).toBe(true);
   const damage = ctx.db.shipComponentDamage.by_ship.filter("pirate");
   expect(damage).toHaveLength(1);
   const mount = document.mounts.find(
@@ -624,7 +644,11 @@ test("Marauder spends eight missiles per salvo and observes its twelve-second co
   fireShipMountAt(ctx, salvo);
   expect(ownShipDefense(ctx)[0].shotsLeft).toBe(1);
   expect(ownShipDefense(ctx)[0].lastDamage).toBe(0);
+  // In no list before the step sets them flying.
+  expect(ctx.db.shipMissileFlight.count()).toBe(0n);
+  stepMissileFlights(ctx);
   expect(ctx.db.shipMissileFlight.count()).toBe(8n);
+  expect(ctx.db.shipMissileDue.count()).toBe(0n);
   expect(ctx.db.shipReserve.key.find("wren/ammo").spentGrams).toBe(360000n);
   expect(ctx.db.shipReserve.key.find("wren/mag")).toBeUndefined();
   const next = { ...salvo, operationId: "second" };
@@ -635,7 +659,7 @@ test("Marauder spends eight missiles per salvo and observes its twelve-second co
   ctx.db.contacts = [source];
   fireShipMountAt(ctx, next);
   expect(ownShipDefense(ctx)[0].shotsLeft).toBe(0);
-  expect(visibleShipMountTraces(ctx)[0]).toMatchObject({
+  expect(ownShipShots(ctx)[0]).toMatchObject({
     distanceM: 400,
     hit: false,
   });
@@ -700,7 +724,7 @@ test("only local scenery can intercept an aimed shot and no hull behind it takes
   ];
   ctx.db.systemBody = { id: { find: () => ({ radius: 6 }) } };
   fireShipMountAt(ctx, { ...cmd, localHeading: 0 });
-  const [trace] = visibleShipMountTraces(ctx);
+  const [trace] = ownShipShots(ctx);
   expect(trace.hit).toBe(true);
   expect(trace.distanceM).toBeGreaterThan(35);
   expect(trace.distanceM).toBeLessThan(45);
@@ -873,11 +897,11 @@ test("seeker acquires over server time, follows target motion, and honours repla
     /cooling/,
   );
   expect(events.size).toBe(1);
-  expect(visibleShipMountTraces(ctx)[0]).toMatchObject({
+  expect(ownShipShots(ctx)[0]).toMatchObject({
     hit: false,
     sequence: 1n,
   });
-  expect(visibleShipMountTraces(ctx)[0].localHeading).toBeLessThan(-0.1);
+  expect(ownShipShots(ctx)[0].localHeading).toBeLessThan(-0.1);
   expect(ownShipDefense(ctx)[0]).toMatchObject({ shotsLeft: 1 });
   expect(ownShipDefense(ctx)[0].lastDamage).toBe(0);
   expect(ctx.db.shipMissileFlight.count()).toBe(8n);
@@ -963,7 +987,7 @@ test("triple heavy gun rotates through all three sockets and shares cooldown wit
   });
   for (let i = 0; i < 3; i++) {
     fireShipMountAt(ctx, { ...guns, operationId: "gun-" + i });
-    expect(visibleShipBarrels(ctx)[0]).toMatchObject({
+    expect(ownShipShots(ctx)[0]).toMatchObject({
       component: "autocannon.lg",
       barrelMask: 1 << i,
       sequence: BigInt(i + 1),
@@ -981,7 +1005,7 @@ test("triple heavy gun rotates through all three sockets and shares cooldown wit
   const fire = { ...guns, operationId: "full" };
   fireShipMountAt(ctx, fire);
   fireShipMountAt(ctx, fire);
-  expect(visibleShipBarrels(ctx)[0]).toMatchObject({
+  expect(ownShipShots(ctx)[0]).toMatchObject({
     barrelMask: 7,
     sequence: 4n,
   });
@@ -997,7 +1021,7 @@ test("triple heavy gun rotates through all three sockets and shares cooldown wit
   expect(read().heatJ).toBeLessThan(heat);
   advance(1n);
   fireShipMountAt(ctx, guns);
-  expect(visibleShipBarrels(ctx)[0].barrelMask).toBe(1);
+  expect(ownShipShots(ctx)[0].barrelMask).toBe(1);
   expect(visibleShipBarrels({ ...ctx, sender: "unknown" })).toEqual([]);
   expect(() => setShipFireMode(ctx, { ...guns, mode: "bad" })).toThrow(/mode/);
   expect(() => setShipFireMode(ctx, { ...mode, mountId: "flak" })).toThrow(
@@ -1082,7 +1106,7 @@ test("Cool Hands: the pilot's guns keep their full damage 10% further out", () =
     fireShipMountAt(ctx, { ...cmd, localHeading: 0 });
     return {
       damage: ownShipDefense(ctx)[0].lastDamage,
-      distance: visibleShipMountTraces(ctx)[0].distanceM,
+      distance: ownShipShots(ctx)[0].distanceM,
     };
   };
   const near = shoot(150).damage,
@@ -1137,7 +1161,7 @@ test("with only two heavy rounds left a rejected salvo leaves both rounds availa
   expect(read().ammoLeft).toBe(2);
   expect(() => fireShipMountAt(ctx, guns)).toThrow(/Reloading: 2 of 3/);
   expect(read().heatJ).toBe(0);
-  expect(visibleShipBarrels(ctx)).toEqual([]);
+  expect(ownShipShots(ctx)).toEqual([]);
   expect(read().ammoLeft).toBe(2);
   setShipFireMode(ctx, { ...guns, mode: "rotating", operationId: "rotate" });
   fireShipMountAt(ctx, guns);
@@ -1422,6 +1446,8 @@ test("a powered sector absorbs incoming salvo and flashes at the offset surface,
     advance(50000n);
     stepMissileFlights(ctx);
   }
+  stepShotsTold(ctx);
+  expect(ctx.db.shieldImpactDue.count()).toBe(0n);
   expect(ctx.db.shieldImpact.count()).toBeGreaterThan(0n);
   expect(ctx.db.shipComponentDamage.count()).toBe(0n);
   expect([...ctx.db.shieldImpact.iter()][0].offsetM).toBeGreaterThan(0);
@@ -1542,7 +1568,7 @@ test("an uncrewed Sentinel uses each powered turret, turns its traces and pays f
   const shot = round.massKgPerRound * 1000 * 2;
   expect(initial).toBe(shot * guns.length);
   ctx.contacts = [{ shipId }];
-  const traces = visibleShipMountTraces(ctx);
+  const traces = ownShipShots(ctx);
   expect(traces).toHaveLength(guns.length);
   expect(
     traces.every(
@@ -1565,9 +1591,7 @@ test("an uncrewed Sentinel uses each powered turret, turns its traces and pays f
   tick();
   expect(spent()).toBe(2 * initial);
   expect(
-    visibleShipMountTraces(ctx).every(
-      (t) => t.sequence === 2n && t.localHeading > 0.25,
-    ),
+    ownShipShots(ctx).every((t) => t.sequence === 2n && t.localHeading > 0.25),
   ).toBe(true);
 });
 
@@ -1581,7 +1605,7 @@ test("a platform hits a ship that keeps still and mostly misses one that flies a
       shots = 0;
     for (let i = 0; i < 14; i++) {
       tick();
-      for (const { hit } of visibleShipMountTraces(ctx)) {
+      for (const { hit } of ownShipShots(ctx)) {
         shots++;
         n += +hit;
       }
@@ -1766,9 +1790,9 @@ test("the remaining Sentinel turrets defend aft using the backup magazine", () =
     db.shipReserve.key.find(shipId + "/" + magazines[1]).spentGrams,
   ).toBeGreaterThan(0n);
   ctx.contacts = [{ shipId }];
-  expect(
-    visibleShipMountTraces(ctx).every((t) => Math.abs(t.localHeading) > 3),
-  ).toBe(true);
+  expect(ownShipShots(ctx).every((t) => Math.abs(t.localHeading) > 3)).toBe(
+    true,
+  );
 });
 
 test("the chart filters admitted ships by powered scanner arc and current return-fire threat", () => {
@@ -1801,6 +1825,7 @@ test("the chart filters admitted ships by powered scanner arc and current return
   });
   expect(view()[0].hostile).toBe(true);
   advance();
+  stepShipDefense(ctx);
   expect(view()[0].hostile).toBe(false);
   ctx.db.defensePlatform.insert({ shipId: "near", factionId: "federation" });
   ctx.db.factionStance.insert({
@@ -2485,6 +2510,7 @@ test("side guns fire from the side of a hull: one shot from each barrel, and onl
   expect(spent()).toEqual([7500n]);
   fireShipMountAt(ctx, { ...cmd, mountId: "tube", localHeading: starboard });
   expect(spent()).toEqual([7500n, 600000n]);
+  stepMissileFlights(ctx);
   const [torpedo] = [...ctx.db.shipMissileFlight.values.values()] as any[];
   expect(torpedo).toMatchObject({ mountId: "tube", damage: 1400 });
   expect(torpedo.vx).toBeGreaterThan(0);
