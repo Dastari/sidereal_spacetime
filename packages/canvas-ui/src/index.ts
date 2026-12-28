@@ -468,6 +468,7 @@ export {
 export type MenuService = { id: string; label: string };
 /** Where the followed quest leads on this deck, and how far that is in metres. */
 export interface QuestGuide {
+  waypoint?: boolean;
   x: number;
   y: number;
   distance: number;
@@ -1885,7 +1886,7 @@ export function createGameUI(
     if (!at) return;
     const x = at.x / ui.scale,
       over = aboveWords(
-        { x, y: at.y / ui.scale, label: at.label },
+        { x, y: at.y / ui.scale, label: at.label, waypoint: at.waypoint },
         (at.bodies ?? []).map((r) => ({
           ...{ x: r.x / ui.scale, y: r.y / ui.scale },
           ...{ w: r.w / ui.scale, h: r.h / ui.scale },
@@ -1893,13 +1894,14 @@ export function createGameUI(
       ),
       // At the upper edge there is no room over somebody.
       y = over > 40 ? over : at.y / ui.scale,
-      mark = markerBounds({ x, y, label: at.label });
+      mark = markerBounds({ x, y, label: at.label, waypoint: at.waypoint });
     return {
       x,
       y,
       shown:
         x > 24 &&
         x < ui.width - 24 &&
+        (!at.waypoint || (mark.x >= 4 && mark.x + mark.w <= ui.width - 4)) &&
         y > 40 &&
         y < ui.height - 60 &&
         // Not under a panel: there it goes to the edge like every other mark.
@@ -1909,6 +1911,7 @@ export function createGameUI(
         dx: x - ui.width / 2,
         dy: y - ui.height / 2,
         distance: at.distance,
+        waypoint: at.waypoint,
         label: at.label,
       },
     };
@@ -1967,7 +1970,9 @@ export function createGameUI(
       [...edge, ...(guide ? [guide] : [])]
         .map((p) => Math.round(p.x) + "," + Math.round(p.y))
         .join("|"),
-      guide && guide.marker.label + rangeLabel(guide.marker.distance),
+      guide &&
+        guide.marker.label +
+          (guide.marker.waypoint ? "" : rangeLabel(guide.marker.distance)),
       hatches,
       fire &&
         [
