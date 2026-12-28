@@ -54,7 +54,11 @@ import { createGlassFade, GLASS_FADE_MS } from "./glass-fade";
 import { createStationGlow, stationGlowCards } from "./glow-cards";
 import { stationRoofBatteries, stationRoofFields } from "./roof-fields";
 import { createStationRoofPrint } from "./roof-print";
-import { createStationRoom, type StationRoomView } from "./room-mesh";
+import {
+  createStationRoom,
+  stationRoomSteps,
+  type StationRoomView,
+} from "./room-mesh";
 import {
   createStationTilt,
   roofCover,
@@ -689,7 +693,9 @@ function* buildExterior(
     halls: StationRoomView[] = [];
   // A cargo bay is open to space, so its room belongs to the outside too.
   for (const id of cargoRooms(station)) {
-    const room = createStationRoom(
+    // The exterior stays hidden until complete. Share its deadline with the
+    // room instead of finishing every floor, lamp and wall in a single step.
+    const room = yield* stationRoomSteps(
       scene,
       near,
       station,
