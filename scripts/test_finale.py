@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-import finale
+from music import finale
 
 
 class FinaleTests(unittest.TestCase):
