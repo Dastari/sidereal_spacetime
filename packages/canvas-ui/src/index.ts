@@ -491,6 +491,8 @@ export interface QuestGuide {
   label: string;
   /** The player, and the person it leads to: the mark stands over them, never on them. */
   bodies?: readonly Rect[];
+  /** The sign of the door it is at: the mark stands over it or beside it, never on its words. */
+  sign?: Rect;
 }
 /** So long the game says how a weapon comes up. */
 const NEW_PLAYER_LEVEL = 3;
@@ -1924,17 +1926,21 @@ export function createGameUI(
   const questGuide = () => {
     const at = state.interior ? actions.questGuide?.() : undefined;
     if (!at) return;
-    const x = at.x / ui.scale,
+    const texts = { label: at.label, waypoint: at.waypoint },
+      free =
+        at.sign &&
+        talkMarker(onUi(at.sign), instruments, ui.width, ui.height, texts),
+      x = free?.x ?? at.x / ui.scale,
       over = aboveWords(
-        { x, y: at.y / ui.scale, label: at.label, waypoint: at.waypoint },
+        { x, y: free?.y ?? at.y / ui.scale, ...texts },
         (at.bodies ?? []).map((r) => ({
           ...{ x: r.x / ui.scale, y: r.y / ui.scale },
           ...{ w: r.w / ui.scale, h: r.h / ui.scale },
         })),
       ),
       // At the upper edge there is no room over somebody.
-      y = over > 40 ? over : at.y / ui.scale,
-      mark = markerBounds({ x, y, label: at.label, waypoint: at.waypoint });
+      y = over > 40 ? over : (free?.y ?? at.y / ui.scale),
+      mark = markerBounds({ x, y, ...texts });
     return {
       player: at.bodies?.[0] && onUi(at.bodies[0]),
       person:

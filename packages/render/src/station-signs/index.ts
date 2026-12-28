@@ -3,6 +3,7 @@ import { placeTheme } from "@sidereal/content/world-screens";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -31,7 +32,10 @@ import {
 } from "@sidereal/sim/station-floor-signs";
 import { ARMOURY_ROOM, uniquesRacks } from "@sidereal/sim/station-armoury";
 import { stationFurnishTags } from "@sidereal/sim/station-furnish-signs";
-import { stationFixtureSize } from "@sidereal/sim/station-structure";
+import {
+  stationFixtureSize,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import {
   stationRoofPrints,
   wallPrintsOf,
@@ -143,6 +147,27 @@ const TURN_EVERY_S = 0.06,
   CALM_EVERY_S = 0.16;
 /** Neon hangs before its board and is seen from above: a little higher. */
 const NEON_RAISE_M = 0.13;
+
+/** So near to the place asked for, a door is the one meant: metres. */
+const DOOR_NEAR_M = 2.5;
+/** The corners of the box round all points from this one on. */
+const corners = (points: readonly number[], from: number) => {
+  const low = [Infinity, Infinity, Infinity],
+    high = [-Infinity, -Infinity, -Infinity];
+  for (let i = from * 3; i < points.length; i++) {
+    low[i % 3] = Math.min(low[i % 3]!, points[i]!);
+    high[i % 3] = Math.max(high[i % 3]!, points[i]!);
+  }
+  return Array.from(
+    { length: 8 },
+    (_, i) =>
+      new Vector3(
+        (i & 1 ? high : low)[0],
+        (i & 2 ? high : low)[1],
+        (i & 4 ? high : low)[2],
+      ),
+  );
+};
 
 /**
  * All signs of a station. Make it once the canvas fonts have loaded.
@@ -422,6 +447,9 @@ export function createStationSigns(
 
   /** What hangs on walls, by mesh: it goes with its wall. */
   const hung = new Map<Mesh, ReturnType<typeof createWallParts>>();
+  /** The boards of the doors, by mesh, each with the corners of its box. */
+  type DoorBoard = { door: StationDoorSign; part: WallPart; box: Vector3[] };
+  const doorBoards = new Map<Mesh, DoorBoard[]>();
   /** Keeps the vertices of a sign on a wall together. */
   function wallRanges(out: SignQuads) {
     const ranges: WallRange[] = [];
@@ -431,6 +459,7 @@ export function createStationSigns(
         const from = out.positions.length / 3;
         draw();
         ranges.push({ ...part, from, to: out.positions.length / 3 });
+        return from;
       },
     };
   }
@@ -590,13 +619,15 @@ export function createStationSigns(
             color,
             wayFrom(spec.at),
           );
-    const { ranges, add } = wallRanges(out);
+    const { ranges, add } = wallRanges(out),
+      doorsHere: DoorBoard[] = [];
     for (const door of doors)
       if (door.from === id) {
         const way = wayFrom(doorSignReader(door));
         out.cameOn = Math.max(since, doorCameOn.get(door) ?? since);
-        for (const when of ["whole", "cut"] as const)
-          add({ wall: door.facing, when }, () =>
+        for (const when of ["whole", "cut"] as const) {
+          const part = { wall: door.facing, when };
+          const from = add(part, () =>
             doorSign(out, door, z, when === "cut", {
               neon: neonWidths.get(door) ?? 0,
               icon: iconOf(door.to),
@@ -607,6 +638,8 @@ export function createStationSigns(
               cutHeight: cutWallHeight,
             }),
           );
+          doorsHere.push({ door, part, box: corners(out.positions, from) });
+        }
       }
     const mesh = meshOf(
       out,
@@ -617,8 +650,10 @@ export function createStationSigns(
       ranges.length > 0,
     );
     if (mesh) alwaysOpens(mesh);
-    if (mesh && ranges.length)
+    if (mesh && ranges.length) {
       hung.set(mesh, createWallParts(mesh, out.positions, ranges));
+      doorBoards.set(mesh, doorsHere);
+    }
     return mesh;
   }
   function meshOf(
@@ -750,7 +785,10 @@ export function createStationSigns(
   function repaint(room: string) {
     const name = `${room}/panel`,
       mesh = meshes.get(name);
-    if (mesh) hung.delete(mesh);
+    if (mesh) {
+      hung.delete(mesh);
+      doorBoards.delete(mesh);
+    }
     mesh?.dispose();
     if (meshes.delete(name)) swapped = true;
     stale.add(room);
@@ -1063,6 +1101,26 @@ export function createStationSigns(
       toCamera = [-Math.sin(bearing), -Math.cos(bearing)];
       for (const [room, was] of before)
         if (look(room).some((now, wall) => now !== was[wall])) stale.add(room);
+    },
+    /** The corners in the world of the board that shows now over the door of `room` at this
+     * place, or on its cut wall. */
+    doorBoard(room: string, [x, y]: StationPoint): Vector3[] | undefined {
+      const mesh = meshes.get(`${room}/panel`),
+        frame = plan.wings.find(({ id }) => id === rooms.get(room)?.wing);
+      if (!mesh?.isEnabled() || !frame) return;
+      const state = wallState(room),
+        far = ({ at }: StationDoorSign) => {
+          const [dx, dy] = wingToStation(frame, at);
+          return Math.hypot(dx - x, dy - y);
+        },
+        [near] = (doorBoards.get(mesh) ?? [])
+          .filter(
+            ({ door, part }) =>
+              part.when === state(part.wall) && far(door) < DOOR_NEAR_M,
+          )
+          .sort((a, b) => far(a.door) - far(b.door)),
+        world = mesh.getWorldMatrix();
+      return near?.box.map((at) => Vector3.TransformCoordinates(at, world));
     },
     /** False while rooms in view wait for their signs. */
     settled: () => !stale.size,
