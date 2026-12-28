@@ -44,7 +44,7 @@ import {
 import { stationFarView } from "./far-view";
 import { joinedMesh } from "./joined";
 import { approachFront, padRooms } from "./pad-fronts";
-import { stationFronts } from "./facades";
+import { stationFrontSteps } from "./facades";
 import { ROOF_DROP_M, stationRoomStyle, stationSeed } from "./layout";
 import { createStationDrift, drawScenery, WORN_LIGHT } from "./scenery";
 import { createStationRock } from "./rock-view";
@@ -470,7 +470,11 @@ function* buildExterior(
       pieces.front!(...args);
     };
   if (pieces.front)
-    for (const front of stationFronts(station, sections, cargoRooms(station))) {
+    for (const front of yield* stationFrontSteps(
+      station,
+      sections,
+      cargoRooms(station),
+    )) {
       const { at, turn, elevationM, walls } = front,
         row = stationWingRow(plan, walls[0]!.wing),
         place = (geometry: StationGeometry) =>
