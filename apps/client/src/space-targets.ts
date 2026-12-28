@@ -598,9 +598,9 @@ export function targetDetails(
         brief: {
           icon: "jump-gate",
           line: words(
-            gate?.leadsTo ? `Jump gate to ${gate.leadsTo}` : "Jump gate",
             gate?.fare !== undefined &&
-              (gate.fare ? `${gate.fare} credits` : "Free"),
+              (gate.fare ? `${gate.fare} cr` : "Free"),
+            gate?.leadsTo ? `To ${gate.leadsTo}` : "Jump gate",
           ),
         },
         stats: stats([
@@ -736,7 +736,13 @@ export function targetReadings(
   inside?: string,
 ): TargetReading[] {
   if (inHyperspace(c.db, from.shipId)) return [];
-  if (approach) return approachReadings(approach);
+  if (approach) {
+    const readings = approachReadings(approach);
+    // The reticle measures the gate itself. The pilot stops at the entry point.
+    if (key.startsWith("space:gate:") && readings[0])
+      readings[0].value += " to entry";
+    return readings;
+  }
   if (inside && key === "space:station:" + inside) return [];
   const at = targetAt(c.db, key, from, places);
   if (!at) return [];
@@ -1021,7 +1027,7 @@ export function targetView(
   };
 }
 
-/** So near to a gate the pilot is told that it can be used. */
+/** Show a nearby gate. Only the selected gate knows whether entry is possible. */
 const HINT_M = 1500;
 /** One line at the helm while a place is near, or has a berth for this ship, and something else or
  * nothing is selected. */
@@ -1045,7 +1051,7 @@ export function targetNear(
   if (gate && near.rangeM < HINT_M && !(free && docking.rangeM < near.rangeM))
     return gate === selected
       ? undefined
-      : { id: gate, name: near.gate.name, text: "Close enough to jump" };
+      : { id: gate, name: near.gate.name, text: "Gate nearby" };
   return free && station !== selected
     ? { id: station!, name: docking.station, text: "Close enough to dock" }
     : undefined;
