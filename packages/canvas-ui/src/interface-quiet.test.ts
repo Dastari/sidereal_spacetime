@@ -143,6 +143,18 @@ it("what a fight, a flight and a suit use up is painted in its plate, ten times 
   }
 });
 
+it("an open inventory is hardly painted for the flight behind it", () => {
+  const { game, run } = play("helm");
+  expect(game.openContainer(states.helm!.inventory!.containers[0]!.id)).toBe(
+    true,
+  );
+  run(1000, still);
+  expect(game.blocked()).toBe(true);
+  const { whole, sent } = run(1000, (t) => ({ speed: 142 + t, x: t, y: t }));
+  expect(whole).toBeLessThanOrEqual(2);
+  expect(sent).toEqual([]);
+});
+
 it("the map of a slow ship stands still, and its distances run ten times a second at most", () => {
   const { run } = play("chart"),
     { whole, sent } = run(1000, (t) => ({ x: 1284.6 + t / 1000 }));

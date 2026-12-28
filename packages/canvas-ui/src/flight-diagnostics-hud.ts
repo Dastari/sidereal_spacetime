@@ -70,6 +70,33 @@ export function flightHudPixels(s: GameUIState) {
   };
 }
 
+/** What a window in front of the game can show: everything but the numbers of the flight behind it.
+ * Those change with nearly every row, and a window covers them. */
+export function windowPixels(s: GameUIState) {
+  const { inventory, shipHud } = s;
+  return {
+    ...flightHudPixels(s),
+    ...{ speed: undefined, heading: undefined, mass: undefined },
+    factions: s.factions,
+    // Its item menu tells how much still goes into the tank.
+    inventory: inventory?.shipFuel
+      ? {
+          ...inventory,
+          shipFuel: {
+            ...inventory.shipFuel,
+            remainingL: Math.round(inventory.shipFuel.remainingL),
+          },
+        }
+      : inventory,
+    helmLine: undefined,
+    shipHud: shipHud && {
+      ...shipHud,
+      ...{ integrity: undefined, shields: undefined, grid: undefined },
+      ...{ propellant: undefined, afterburner: undefined },
+    },
+  };
+}
+
 /** Speed, heading, fuel, power, hull, shields and what a suit has left change with nearly every
  * row in flight, and stand in one plate. True when nothing else on the HUD changed, and nothing
  * on it runs on a clock, so that plate alone can be painted again. */

@@ -25,6 +25,7 @@ import {
   changedFields,
   flightHudPixels,
   onlyReadingsDiffer,
+  windowPixels,
 } from "./flight-diagnostics-hud";
 import { createFlightDiagnostics } from "./flight-diagnostics";
 import {
@@ -4697,6 +4698,14 @@ export function createGameUI(
         : onChart
           ? !onChart.differs
           : visualStateEqual(prev, next);
+      // The flight goes on behind an open window.
+      const behindWindow =
+        !normalFlight &&
+        !onChart &&
+        !navVisible &&
+        !stateEqual &&
+        windowOpen() &&
+        visualStateEqual(windowPixels(prev), windowPixels(next));
       const readingsOnly =
         normalFlight &&
         !stateEqual &&
@@ -4774,6 +4783,18 @@ export function createGameUI(
       ) {
         ui.because?.("distances on the map");
         return ui.wake(READABLE_MS);
+      }
+      if (
+        behindWindow &&
+        actionsEqual &&
+        !serviceChanged &&
+        !graphicsExternalChanged
+      ) {
+        ui.because?.("flight behind a window");
+        // The menu tells the place of the ship, and a service reads rows of its own.
+        return ui.wake(
+          menu || activeActions.readService?.() ? READABLE_MS : 5 * READABLE_MS,
+        );
       }
       for (const cause of stateEqual
         ? ["actions or service"]
