@@ -328,7 +328,8 @@ export function createStationSurround(scene: Scene) {
   }
   // The full list drives fades and outside visibility. Only drawn panes in the
   // padded view can clear the black. Cache their 24 bits across camera moves.
-  let packedMask = -1, liveCount = 0;
+  let packedMask = -1,
+    liveCount = 0;
   function setOpenings(mask: number) {
     if (mask === packedMask) return;
     packedMask = mask;
@@ -337,11 +338,15 @@ export function createStationSurround(scene: Scene) {
     // Keep one inert vec4 bound when there are no visible openings.
     material!.setArray4(
       "openingEnds",
-      liveCount ? live.flatMap(({ a, b }) => [a[0], -a[1], b[0], -b[1]]) : [0, 0, 0, 0],
+      liveCount
+        ? live.flatMap(({ a, b }) => [a[0], -a[1], b[0], -b[1]])
+        : [0, 0, 0, 0],
     );
     material!.setArray4(
       "openingSize",
-      liveCount ? live.flatMap(({ floor, top, shown }) => [floor, shown, top, 0]) : [0, 0, 0, 0],
+      liveCount
+        ? live.flatMap(({ floor, top, shown }) => [floor, shown, top, 0])
+        : [0, 0, 0, 0],
     );
   }
 

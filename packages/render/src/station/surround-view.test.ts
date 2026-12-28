@@ -234,7 +234,8 @@ describe("what a player on the station sees of the outside, zoomed out", () => {
   it("draws no sky for glass that is cut low", () => {
     const { surround, from } = stand(2, [100, 134]);
     const live = () =>
-      (surround.mesh!.material as unknown as { _vectors4: { counts: Vector4 } })._vectors4.counts.y;
+      (surround.mesh!.material as unknown as { _vectors4: { counts: Vector4 } })
+        ._vectors4.counts.y;
     from(90);
     expect(surround.openings.length).toBeGreaterThan(0);
     expect(live()).toBe(0);
