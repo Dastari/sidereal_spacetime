@@ -43,7 +43,12 @@ import {
   partDamageDirectoryEntries,
   severedRouteDirectoryEntries,
 } from "./ship-repair-fit";
-import { meteredDevices, powerText, reactorsKw, restingParts } from "./ship-stores";
+import {
+  meteredDevices,
+  powerText,
+  reactorsKw,
+  restingParts,
+} from "./ship-stores";
 import { quantumTankState, runFillQuantumTank } from "./quantum-tank";
 import { buyStationRepair, stationRepairOffer } from "./station-repair";
 import { isCrewHere } from "./component-control-ship";
@@ -245,15 +250,18 @@ export function openShipSystemsService(
     if (!grid || grid.demandW < 0 || grid.generationW < 0) return;
     // Only the owner has the full reactor list. A visitor's visible subset
     // says nothing about the ship's total generating capacity.
-    const ratedKw = owned ? reactorsKw(actor.shipId, connection.db.ownShipPowerDevices.iter()) : undefined;
-    return {grid, ratedKw};
+    const ratedKw = owned
+      ? reactorsKw(actor.shipId, connection.db.ownShipPowerDevices.iter())
+      : undefined;
+    return { grid, ratedKw };
   };
   let listedShort: string | undefined;
   // Power summaries advance every simulation tick. Never rebuild the device list for a tick, only
   // when other parts go short.
   function refreshPower() {
     if (disposed) return;
-    const supply = readableGrid(), grid = supply?.grid;
+    const supply = readableGrid(),
+      grid = supply?.grid;
     if (grid?.shortJson !== listedShort) {
       listedShort = grid?.shortJson;
       scheduleDirectory();

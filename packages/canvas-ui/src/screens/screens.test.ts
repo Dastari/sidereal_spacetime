@@ -273,9 +273,14 @@ test("private instrument pages fit every glass and disappear with the visible pa
         pending: "",
         budget: [],
         issues: [],
-        engines: [{
-          id: "left", label: "Port main drive", connected: true, enabled: true,
-        }],
+        engines: [
+          {
+            id: "left",
+            label: "Port main drive",
+            connected: true,
+            enabled: true,
+          },
+        ],
         canInspect: false,
         readings: [
           { label: "Hottest drive", value: "100% of limit", short: "100%" },
