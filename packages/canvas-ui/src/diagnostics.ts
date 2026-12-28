@@ -48,7 +48,6 @@ const overlays: readonly [DebugFeature, string][] = [
 ];
 const experiments: readonly [DebugFeature, string][] = [
   ["directFxaa", "Direct FXAA"],
-  ["exhaustInstances", "Exhaust instances"],
 ];
 type Finish = Exclude<keyof RenderQuality, "renderScale" | "fogMotion">;
 const finishes: readonly [Finish, string][] = [

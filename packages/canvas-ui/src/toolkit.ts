@@ -37,7 +37,7 @@ import {
   type GlassA11yMeta,
   type GlassInputModality,
 } from "./glass-focus";
-import { builds } from "./later-builds";
+import { builds, leanOf } from "./later-builds";
 import { drawChosenMark, drawFormedBar } from "./form-marks";
 import { canvasPen, type LinePen } from "./line-pen";
 import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
@@ -3174,8 +3174,14 @@ export class CanvasUI {
         ground: color && rgba(color, alpha),
         line: strong ? accent : palette.line,
         path: () => {
-          this.polylines(r, [frame.outline]);
-          c.closePath();
+          // A window with its title on a plate is a plain sheet below it.
+          if (strong && uiTheme.panel.head) {
+            c.beginPath();
+            c.rect(r.x, r.y, r.w, r.h);
+          } else {
+            this.polylines(r, [frame.outline]);
+            c.closePath();
+          }
         },
       });
       return;
@@ -3710,7 +3716,26 @@ export class CanvasUI {
       this.measureWidth(canvasFont(19, "title"), heading) <=
       r.w - closeReserve - 28;
     const edge = focused ? palette.blue : palette.line;
+    const { head, headInk, headLine } = uiTheme.panel;
     c.save();
+    if (head) {
+      const w = Math.min(
+          this.measureWidth(canvasFont(19, "title"), heading) + 62,
+          r.w - closeReserve + 14,
+        ),
+        end = leanOf({ x: 0, y: 0, w, h: headerH });
+      c.globalAlpha = focused ? 1 : 0.8;
+      c.fillStyle = head;
+      c.beginPath();
+      c.moveTo(r.x, r.y);
+      c.lineTo(r.x + w, r.y);
+      c.lineTo(r.x + w - end, r.y + headerH);
+      c.lineTo(r.x, r.y + headerH);
+      c.fill();
+      c.fillStyle = headLine;
+      c.fillRect(r.x, r.y + headerH, r.w, 3);
+      c.globalAlpha = 1;
+    }
     // One hairline that fades toward the close control, as in section dividers.
     const seam = Math.max(12, r.w - 28);
     const line = c.createLinearGradient(r.x + 14, 0, r.x + 14 + seam, 0);
@@ -3718,9 +3743,9 @@ export class CanvasUI {
     line.addColorStop(0.35, rgba(palette.line, 0.7));
     line.addColorStop(1, rgba(palette.line, 0.25));
     c.fillStyle = line;
-    c.fillRect(r.x + 14, r.y + headerH, seam, 1);
+    if (!head) c.fillRect(r.x + 14, r.y + headerH, seam, 1);
     for (let i = 0; i < 3; i++) {
-      c.fillStyle = rgba(edge, 1 - i * 0.23);
+      c.fillStyle = rgba(headInk || edge, 1 - i * 0.23);
       c.fillRect(r.x + 11, r.y + 13 + i * 6.5, 3, 4.5);
     }
     c.restore();
@@ -3729,7 +3754,7 @@ export class CanvasUI {
       r.x + 23,
       r.y + (lettered ? 11 : 10),
       lettered ? 19 : 20,
-      focused ? palette.text : palette.muted,
+      headInk || (focused ? palette.text : palette.muted),
       Math.max(0, r.w - closeReserve - 22),
       false,
       lettered ? "title" : "label",

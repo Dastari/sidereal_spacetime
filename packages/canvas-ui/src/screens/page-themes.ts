@@ -649,6 +649,21 @@ export function dressed(
     },
   };
 }
+/** The same look for one of the large windows of the player: its title stands on the
+ * plate of the head strip. A proposal, no window wears it yet (#2588). */
+export function windowSkin(theme: ScreenTheme): UiSkin | undefined {
+  const { skin, band } = pageLook(theme);
+  if (theme === "plain" || !skin) return undefined;
+  const { surface = {} } = skin;
+  return {
+    ...skin,
+    surface: { ...surface, raised: surface.panel },
+    panel: {
+      ...{ ...skin.panel, head: band.fill, headInk: band.ink },
+      headLine: band.markColor,
+    },
+  };
+}
 /** The look of a page on a glass. */
 export function pageLook(
   theme: ScreenTheme,

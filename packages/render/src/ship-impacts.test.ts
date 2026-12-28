@@ -59,16 +59,16 @@ it("throws the paint of the ship off its hull and keeps the burn on it as it tur
   const impacts = createShipImpacts(),
     { batch, take, clear } = paper();
   impacts.add(hit({ x: 12, struck: side }), 0, frame);
-  impacts.draw(batch, frame, 1500, 1, 1, false);
+  impacts.draw(batch, frame, 1500, 1, () => 1, false);
   expect(take(Shape.Chip).length).toBeGreaterThan(5);
   const [burn] = take(Shape.Burn);
   expect(burn!.x).toBeGreaterThan(12);
   clear();
   root.rotation.y = Math.PI;
-  impacts.draw(batch, frame, 1600, 1, 1, false);
+  impacts.draw(batch, frame, 1600, 1, () => 1, false);
   expect(take(Shape.Burn)[0]!.x).toBeCloseTo(40 - burn!.x);
   // Hours later nothing is left to draw or to keep.
-  impacts.draw(batch, frame, 1e7, 1, 1, false);
+  impacts.draw(batch, frame, 1e7, 1, () => 1, false);
   expect(impacts.size).toBe(0);
 });
 
@@ -88,7 +88,7 @@ it("sends the lightning of an EMP over the hull, or along a shield in its colour
         { batch, take } = paper();
       impacts.add(hit({ kind: "emp", x: -6.5, size: 6, ...more }), 0, frame);
       for (let now = 50; now < 1900; now += 50)
-        impacts.draw(batch, frame, now, 1, 1, false);
+        impacts.draw(batch, frame, now, 1, () => 1, false);
       return take(Shape.Wake);
     };
   const seen = bolts({ struck });
@@ -106,7 +106,7 @@ it("leaves no pieces of a hull behind a shield", () => {
   const impacts = createShipImpacts(),
     { batch, take } = paper();
   impacts.add(hit({ shield: 0x1cb3ff }), 0, frame);
-  impacts.draw(batch, frame, 100, 1, 1, false);
+  impacts.draw(batch, frame, 100, 1, () => 1, false);
   expect(take(Shape.Tracer).length).toBeGreaterThan(5);
   for (const shape of [Shape.Chip, Shape.Burn, Shape.Fire])
     expect(take(shape)).toHaveLength(0);
@@ -197,7 +197,7 @@ it("puts no burn in the space beside a narrow bow", () => {
       const impacts = createShipImpacts(),
         { batch, take } = paper();
       impacts.add(hit({ x, z, dx: 0, dz: 1, struck: struck(x, z) }), 0, frame);
-      impacts.draw(batch, frame, 16, 1, 1, false);
+      impacts.draw(batch, frame, 16, 1, () => 1, false);
       for (const burn of take(Shape.Burn)) {
         burns++;
         expect(hullSurfaceAt(model, [burn.x, -burn.z])).toBeDefined();
