@@ -4683,6 +4683,7 @@ export const PirateShip = __t.object("PirateShip", {
   stuckMicros: __t.u64(),
   aloneMicros: __t.u64(),
   laneShooters: __t.array(__t.string()),
+  warningS: __t.u32(),
 });
 export type PirateShip = __Infer<typeof PirateShip>;
 
