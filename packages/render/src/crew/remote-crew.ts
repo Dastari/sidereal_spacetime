@@ -254,7 +254,10 @@ export function createRemoteCrew(
   let lastFrameAt: number | undefined;
   const outside = options.line;
   const onEffectMesh = options.onEffectMesh;
+  /** Some bodies are drawn in other meshes. All lists are made anew for it, once in a picture. */
+  let rejoined = false;
   const changed = () => {
+    rejoined = false;
     if (!disposed) options.onMeshesChanged?.();
   };
 
@@ -418,7 +421,7 @@ export function createRemoteCrew(
         crew.root.setEnabled(false);
         entry.crew = crew;
         entry.dressBy = now() + DRESS_MS;
-        entry.joined = createJoinedBody(scene, crew, changed);
+        entry.joined = createJoinedBody(scene, crew, () => (rejoined = true));
         entry.outfit = createVoxelCrewOutfit(scene, crew, {
           onChange: () => reworn(entry),
           onVisor: (event) => options.onVisor?.(entry.state.id, event),
@@ -849,6 +852,7 @@ export function createRemoteCrew(
           tracers.splice(i, 1);
         } else tracers[i].mesh.visibility = 1 - k;
       }
+      if (rejoined) changed();
     },
     /** Every mesh of every loaded body: those that are lit and seen, those that throw a shadow, all. */
     meshes(): AbstractMesh[] {

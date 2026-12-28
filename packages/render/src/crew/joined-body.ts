@@ -511,12 +511,15 @@ export function createJoinedBody(
   function show() {
     if (!now) return;
     const { drawn, sources } = now;
-    const ready = (mesh: Mesh) =>
-      !inPicture(mesh) ||
-      mesh.isReady(true) ||
-      sources.some(
-        (part) => part.material === mesh.material && !part.mesh.isReady(true),
-      );
+    const ready = (mesh: Mesh) => {
+      if (!inPicture(mesh)) return true;
+      const { mesh: like } = sources.find(
+        (part) => part.material === mesh.material,
+      )!;
+      // The passes hear of it when it is drawn. Which shader it takes hangs on its lights.
+      mesh.lightSources.splice(0, Infinity, ...like.lightSources);
+      return mesh.isReady(true) || !like.isReady(true);
+    };
     if (!drawn.every(ready)) return;
     now.shown = true;
     for (const mesh of drawn) mesh.isVisible = true;
@@ -553,7 +556,7 @@ export function createJoinedBody(
         part();
         return changed();
       }
-      if (now && !now.shown) return show();
+      if (now && !now.shown) return void show();
       calm += dt;
       look += dt;
       const frame = scene.getFrameId();
@@ -567,11 +570,11 @@ export function createJoinedBody(
         waiting = names;
         if (!stays) return;
         part();
+        changed();
       }
       lastBuilt.set(scene, frame);
       build();
       if (!now) calm = -LOOK_S;
-      changed();
     },
     get joined() {
       return !!now?.shown;
