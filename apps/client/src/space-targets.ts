@@ -622,7 +622,11 @@ export function targetDetails(
         plan = planOf(row),
         berths = shipBerthsOf(plan);
       const services = [
-        plan && hasDockingControl(plan) && "docking control",
+        // Said before one flies there: without it the last metres are flown by hand.
+        plan &&
+          (hasDockingControl(plan)
+            ? "docking control"
+            : berths > 0 && "docking by hand"),
         plan?.berths.some(({ kind }) => kind === "cargo") && "cargo bays",
         ...(plan ? stationTrades(plan.id) : []),
         depotAt(db, from.systemId, row, 1500) && "fuel and rounds",
