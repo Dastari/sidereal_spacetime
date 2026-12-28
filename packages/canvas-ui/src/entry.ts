@@ -1,41 +1,30 @@
+import { entryGrid } from "./entry-grid";
+import { drawHologram } from "./kit/display/hologram";
 import type {
   BackgroundChoice,
   StarterOffer,
 } from "@sidereal/content/backgrounds";
 import { drawWaitingLine, type WaitingLine } from "./waiting-line";
-import { nameText } from "./kit/display/text";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import type { CharacterPreviewAppearance } from "@sidereal/render/character-preview";
 import {
   createStageLayout,
-  fitPlate,
-  HANGAR_PLATE,
   STAGE_SUBJECTS,
   type StageLayout,
 } from "@sidereal/render/character-stage-layout";
-import { downloads } from "@sidereal/render/asset-downloads";
 import { uiTheme } from "@sidereal/ui/theme";
-import { createScrollArea } from "./kit/data/scroll-area";
 import { createKitGalleryWindow } from "./kit/gallery-window";
 import { createOnScreenKeyboard } from "./kit/forms/on-screen-keyboard";
 import {
   clampLines,
-  drawAddSlot,
   drawButton,
-  drawCrewSlot,
-  drawHoloFrame,
-  drawIcon,
   drawIconButton,
   drawNamePlate,
   drawSeparator,
-  drawSurface,
   drawText,
-  drawTextTip,
-  drawVital,
   type KitButtonOptions,
   type KitIcon,
-  type Vital,
 } from "./kit/display";
 import { CHARACTER_NAME_MAX, characterNameProblem } from "./character-name";
 import {
@@ -51,8 +40,6 @@ import {
   loadPercent,
 } from "./kit/display/load-bar";
 import type { GlassMediaSource } from "./glass-media";
-import { vitalColors } from "./kit/charts/colors";
-import { drawMasthead } from "./glass-controls";
 import { contains, type Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
 import { CanvasUI, palette, rgba } from "./toolkit";
@@ -75,6 +62,7 @@ export type CharacterEntry = {
   onStation?: boolean;
   /** Where the character is, in words. */
   location?: string;
+  level?: number;
   /** The server has not sent the look yet. */
   unseen?: boolean;
   /** Saved cosmetic choices, the starting point for editing. */
@@ -123,9 +111,6 @@ export type EntryState =
       accountName?: string;
     }
   | { kind: "world" };
-/** Between the lower edge of a name plate and that of its platform, in pixels of
- * the painting. */
-const NAME_ABOVE_FLOOR = 26;
 export type EntryProgress = {
   /** 0 to 1, over everything from sign-in to the first picture. */
   fraction: number;
@@ -136,6 +121,7 @@ export type EntryProgress = {
   stuck?: boolean;
 };
 export type EntryActions = {
+  version?: string;
   readService?: () => CanvasServiceView | undefined;
   account?: () => void;
   signIn: () => void;
@@ -175,9 +161,6 @@ export type EntryCast = {
 export const NEW_CHARACTER = "new-character";
 
 const { colors } = uiTheme;
-const slotName = (slot: string) =>
-  slot.replaceAll("-", " ").replace(/^./, (letter) => letter.toUpperCase());
-
 /** Sign-in, character selection, creation and loading, drawn over the 3D hangar. */
 let characterParts: typeof import("./entry-character") | undefined,
   loadingParts: Promise<void> | undefined;
@@ -210,16 +193,11 @@ export function createCanvasEntryUI(
     });
     void gallery.open();
   }
-  const drawItem = (item: InventoryDefinition, r: Rect, look: object) =>
-    characterParts?.drawInventoryIcon(ui, item, r, look);
   const reduced = () =>
     globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
     false;
 
   const layout: StageLayout = createStageLayout();
-  const details = createScrollArea(ui, "details", {
-    label: "Character details",
-  });
   const castChanged = () => {
     actions.stageChanged?.();
     ui.invalidate();
@@ -237,7 +215,7 @@ export function createCanvasEntryUI(
     | undefined;
   let choosing = false;
   const previewLook = () => (choosing && draft ? draft.look(look) : look);
-  let mode: "select" | "create" | "customize" = "select";
+  let mode: "select" | "create" = "select";
   let roster: readonly CharacterEntry[] = [];
   /** The player's latest choice, until the server confirms or refuses it. */
   let wanted: string | undefined;
@@ -248,14 +226,11 @@ export function createCanvasEntryUI(
   let zoom = 0;
   let sawRoster = false;
   let shownSelection = "";
-  let background: HTMLImageElement | undefined;
-  const image = new Image();
-  image.onload = () => {
-    background = image;
-    ui.invalidate();
-  };
-  image.src = downloads.address(HANGAR_PLATE.url);
-
+  const grid =
+    typeof canvas.before === "function" ? entryGrid(canvas) : undefined;
+  const brand = new Image();
+  brand.onload = () => ui.invalidate();
+  brand.src = "/brand/sidereal-dark.svg";
   const selectedId = (state: EntryState & { kind: "character" }) => {
     if (wanted && state.characters.some((c) => c.id === wanted)) return wanted;
     return state.characters.some((c) => c.id === state.activeId)
@@ -304,7 +279,7 @@ export function createCanvasEntryUI(
     draft = undefined;
     zoom = 0;
     editor()?.reset();
-    details.scrollTo({ y: 0 });
+
     ui.focus = "";
     castChanged();
   };
@@ -314,14 +289,6 @@ export function createCanvasEntryUI(
     look = original = {};
     layout.resetTurn(NEW_CHARACTER);
     show("create");
-  };
-  const startCustomize = () => {
-    const state = read();
-    if (state.kind !== "character" || state.busy) return;
-    const active = state.characters.find((c) => c.id === state.activeId);
-    if (!active || active.id !== selectedId(state)) return;
-    look = original = { ...active.look };
-    show("customize");
   };
   const edit = (patch: CrewAppearance) => {
     look = Object.fromEntries(
@@ -349,13 +316,6 @@ export function createCanvasEntryUI(
       if (accepted && mode === "create") show("select");
     });
   };
-  const save = () => {
-    const state = read();
-    if (state.kind !== "character" || state.busy || !edited()) return;
-    void actions.customize(look).then((accepted) => {
-      if (accepted && mode === "customize") show("select");
-    });
-  };
   const back = () => {
     const state = read();
     if (state.kind === "waiting") state.cancel();
@@ -375,15 +335,9 @@ export function createCanvasEntryUI(
       } else show("select");
     }
   };
-  const editing = () =>
-    mode === "customize"
-      ? (wanted ?? activeOf(read()) ?? NEW_CHARACTER)
-      : NEW_CHARACTER;
-  const activeOf = (state: EntryState) =>
-    state.kind === "character" ? state.activeId : undefined;
   const centreId = (state: EntryState) =>
     mode !== "select"
-      ? editing()
+      ? NEW_CHARACTER
       : state.kind === "character"
         ? selectedId(state)
         : (wanted ?? shownSelection);
@@ -409,8 +363,7 @@ export function createCanvasEntryUI(
     }
     if (gallery?.scroll(delta)) return;
     if (x < 0) {
-      if (mode === "select") details.scrollBy(0, delta);
-      else editor()?.page(delta);
+      if (mode !== "select") editor()?.page(delta);
     } else if (mode !== "select" && stageArea && contains(stageArea, x, y))
       zoomBy(-delta / 700);
   };
@@ -489,67 +442,17 @@ export function createCanvasEntryUI(
     },
   };
 
-  function drawBackdrop(l: EntryLayout, state: EntryState) {
-    const c = ui.ctx,
-      w = ui.width,
-      h = ui.height;
-    const live = stage()?.status === "ready";
-    if (!live) {
-      c.fillStyle = colors.background;
-      c.fillRect(0, 0, w, h);
-      if (background) {
-        const { scale, x, y } = layout.view;
-        c.drawImage(
-          background,
-          -x * scale,
-          -y * scale,
-          HANGAR_PLATE.width * scale,
-          HANGAR_PLATE.height * scale,
-        );
-      }
-    }
-    const shade = (y0: number, y1: number, from: number, to: number) => {
-      const g = c.createLinearGradient(0, y0, 0, y1);
-      g.addColorStop(0, rgba(colors.background, from));
-      g.addColorStop(1, rgba(colors.background, to));
-      c.fillStyle = g;
-      c.fillRect(0, Math.min(y0, y1), w, Math.abs(y1 - y0));
-    };
-    if (state.kind === "loading") {
-      // The words under the character need a dark ground.
-      const edge = l.region.h,
-        from = edge - Math.min(90, h * 0.09);
-      shade(from, edge, 0, 1);
-      c.fillStyle = colors.background;
-      c.fillRect(0, edge - 1, w, h - edge + 1);
-    }
-    if (l.shape === "tall") {
-      shade(0, 70, 0.86, 0);
-      if (state.kind === "sign-in" || state.kind === "waiting") {
-        // The picture goes on behind the card and gets darker towards the end.
-        shade(h * 0.55, h, 0, 0.72);
-        return;
-      }
-      const edge = l.region.h;
-      shade(edge - 60, edge, 0, 1);
-      c.fillStyle = colors.background;
-      c.fillRect(0, edge - 1, w, h - edge + 1);
-    } else if (state.kind !== "sign-in" && state.kind !== "waiting") {
-      shade(0, l.region.h * 0.2, 0.62, 0);
-      // Keep the title clear of the lamps behind it.
-      const x = l.brand.x + l.brand.w * 0.4,
-        r = l.brand.w * 0.95;
-      const g = c.createRadialGradient(x, 0, 0, x, 0, r);
-      g.addColorStop(0, rgba(colors.background, 0.7));
-      g.addColorStop(0.45, rgba(colors.background, 0.5));
-      g.addColorStop(1, rgba(colors.background, 0));
-      c.fillStyle = g;
-      c.fillRect(0, 0, x + r, r);
-    }
-  }
   function drawBrand(l: EntryLayout, title: string) {
     const { x, y, size, w } = l.brand;
-    drawMasthead(ui, x, y, size, w);
+    const width = Math.min(size * 5.18, w);
+    if (brand.naturalWidth)
+      ui.ctx.drawImage(brand, x, y, width, (width * 112) / 580);
+    else
+      drawText(ui, "SIDEREAL", x, y, {
+        size: size * 0.57,
+        width,
+        face: "display",
+      });
     if (l.shape === "wide")
       drawText(ui, title.toUpperCase(), x + size * 1.2, y + size + 8, {
         size: size * 0.3,
@@ -710,162 +613,130 @@ export function createCanvasEntryUI(
     });
   }
 
-  /** Plates, frame and hand controls over the 3D characters. */
+  /** Name plates and actions follow the same projection as the crew. */
   function drawStage(
     l: EntryLayout,
     state: EntryState,
     id: string | undefined,
   ) {
-    if (state.kind === "loading" && state.destination) return;
+    if (state.kind !== "character" || state.busy === "enter") return;
     const view = stage();
     const live = view?.status === "ready";
-    const cast = castOf(state);
-    const nameOf = (key: string) =>
-      key === NEW_CHARACTER
-        ? { name: name.trim() || "New character", detail: "" }
-        : {
-            name: cast.find((c) => c.id === key)?.character?.name ?? "",
-            detail: cast.find((c) => c.id === key)?.character?.shipName ?? "",
-          };
-    const clip =
-      l.shape === "tall" ? l.region : { x: 0, y: 0, w: ui.width, h: l.bar.y };
-    const visible = l.free;
-    const behindBar = (r: Rect) =>
-      state.kind === "loading" && r.y + r.h > visible.y + visible.h + 9;
-    ui.ctx.save();
-    ui.ctx.beginPath();
-    ui.ctx.rect(clip.x, clip.y, clip.w, clip.h);
-    ui.ctx.clip();
     const centre = layout.spots.find((s) => s.id && s.id === id);
-    const arrived = centre
-      ? Math.max(0, centre.focus * 2 - 1) * centre.shown
-      : 0;
-    if (mode === "select" || zoom < 0.35)
-      drawHoloFrame(
-        ui,
-        layout.frameRect(),
-        arrived * (1 - Math.min(1, zoom * 3)),
-      );
     const order = [...layout.spots].sort((a, b) => a.z - b.z);
-    if (mode === "select")
+    if (mode === "select") {
+      let empty = 0;
+      const busy = !!state.busy || !!wanted;
       for (const spot of order) {
-        // The crew strip names the others where the stage is narrow.
-        if (!spot.id || ((l.shape === "tall" || ui.phone) && spot.focus < 0.5))
-          continue;
-        const label = nameOf(spot.id);
-        const r = { ...layout.plateRect(spot) };
-        // Keep the plates of the outer characters clear of the panels.
-        if (l.shape !== "tall")
-          r.x = Math.max(
-            visible.x + 6,
-            Math.min(visible.x + visible.w - r.w - 6, r.x),
+        if (spot.shown < 0.5 || (ui.phone && spot.focus < 0.5)) continue;
+        const body = layout.characterRect(spot),
+          target = spot.id;
+        if (!target) {
+          if (ui.phone || roster.length >= state.limit) continue;
+          drawHologram(
+            ui,
+            empty++ ? "new-character-" + empty : "new-character",
+            body,
+            "New character",
+            startCreate,
+            { empty: true, disabled: busy },
           );
-        const cover = layout.spots.some(
-          (other) =>
-            other !== spot &&
-            other.focus > 0.5 &&
-            spot.focus <= 0.5 &&
-            Math.abs(
-              layout.plateRect(other).x +
-                layout.plateRect(other).w / 2 -
-                r.x -
-                r.w / 2,
-            ) <
-              (r.w + layout.plateRect(other).w) / 2,
+          continue;
+        }
+        const person = roster.find((row) => row.id === target);
+        if (!person) continue;
+        const active = target === id;
+        if (ui.phone) {
+          // The phone list already names the character. Tap the standing
+          // figure or its selected row to enter without a second toolbar.
+          if (active)
+            drawHologram(
+              ui,
+              "enter-world",
+              body,
+              "Play as " + person.name,
+              enter,
+              { disabled: busy },
+            );
+          continue;
+        }
+        const r = layout.plateRect(spot);
+        const width = Math.min(
+          Math.max(100, body.w * 1.32),
+          ui.width / (order.length + 0.1),
+          300,
         );
-        if (cover || (ui.phone && r.y + r.h > clip.y + clip.h - 4)) continue;
-        drawNamePlate(ui, r, {
-          ...label,
+        const height = Math.max(35, Math.min(60, body.h * 0.15));
+        const plate = {
+          x: r.x + (r.w - width) / 2,
+          y: r.y + r.h * 0.5,
+          w: width,
+          h: height,
+        };
+        drawNamePlate(ui, plate, {
+          name:
+            person.name.toUpperCase() +
+            (person.level === undefined ? "" : "  ·  LV " + person.level),
+          detail: person.location?.toUpperCase(),
           emphasis: spot.focus,
-          // Out of sight mid-move, where a plate would cross the arrow buttons
-          // or the numbers of the loading bar.
-          opacity:
-            live && !behindBar(r)
-              ? spot.shown * Math.max(0, Math.abs(spot.focus * 4 - 2) - 1)
-              : 0,
+          opacity: spot.body * spot.shown,
         });
+        const label = active ? "Play as " : "Select ";
+        const hit =
+          active &&
+          (view?.status === "error" ||
+            view?.characterStatus(target) === "error")
+            ? plate
+            : { ...body, h: plate.y + height - body.y };
+        drawHologram(
+          ui,
+          active ? "enter-world" : "stage-" + target,
+          hit,
+          label + person.name,
+          active ? enter : () => select(target),
+          { disabled: busy && active },
+        );
       }
-    ui.ctx.restore();
-    if (state.kind !== "character") return;
-    if (mode === "select" && live)
-      for (const spot of order) {
-        if (!spot.id || spot.id === id || spot.shown < 0.5) continue;
-        const target = spot.id;
-        const body = layout.characterRect(spot);
-        const x = Math.max(body.x, visible.x),
-          right = Math.min(body.x + body.w, visible.x + visible.w);
-        if (right - x < 24) continue;
-        const rect = { x, y: body.y, w: right - x, h: body.h };
-        const label = "Select " + nameOf(target).name;
-        ui.hits.push({
-          id: "stage-" + target,
-          label,
-          skipTab: true,
-          rect,
-          action: () => select(target),
-        });
-        if (ui.hover === "stage-" + target && ui.pointerType === "mouse")
-          drawHoloFrame(ui, rect, 0.4);
-      }
+    }
     if (!centre) return;
     const status = view?.characterStatus(centre.id!);
     const broken = view?.status === "error" || status === "error";
     const middle = l.free.x + l.free.w / 2;
     if (!live || status !== "ready") {
+      if (!broken) return;
       const w = Math.min(250, l.free.w - 16);
       const box = {
         x: middle - w / 2,
         y: l.free.y + l.free.h * 0.36,
         w,
-        h: broken ? 118 : 62,
+        h: 118,
       };
       ui.panel(box, true);
-      drawText(
+      drawText(ui, "3D view unavailable", middle, box.y + 22, {
+        size: 17,
+        color: palette.red,
+        tracking: 0.5,
+        align: "center",
+        width: w - 20,
+      });
+      drawButton(
         ui,
-        broken ? "3D view unavailable" : "Loading 3D view",
-        middle,
-        box.y + 22,
-        {
-          size: 17,
-          color: broken ? palette.red : palette.text,
-          tracking: 0.5,
-          align: "center",
-          width: w - 20,
-        },
+        "retry-preview",
+        "Retry",
+        { x: box.x + 20, y: box.y + 56, w: w - 40, h: ui.phone ? 48 : 44 },
+        actions.retryPreview,
+        { icon: "rotate-ccw", uppercase: true },
       );
-      if (broken)
-        drawButton(
-          ui,
-          "retry-preview",
-          "Retry",
-          { x: box.x + 20, y: box.y + 56, w: w - 40, h: ui.phone ? 48 : 44 },
-          actions.retryPreview,
-          { icon: "rotate-ccw", uppercase: true },
-        );
       return;
     }
-    // The whole free area turns the character; the hits above keep priority.
-    const body = layout.characterRect(centre);
-    const top = Math.max(l.free.y, body.y - 20);
-    stageArea =
-      mode === "select"
-        ? {
-            x: Math.max(l.free.x, body.x - body.w * 0.2),
-            y: top,
-            w: Math.min(body.w * 1.4, l.free.w),
-            h: Math.min(body.h + 20, l.free.y + l.free.h - top),
-          }
-        : l.free;
+    if (mode === "select") return;
+    stageArea = l.free;
     ui.drag("entry-preview", "Rotate character", stageArea, (dx) =>
       spin(dx * 0.012),
     );
     if (choosing) return;
-    const plate = layout.plateRect(centre);
     const size = ui.phone ? 48 : l.shape === "wide" ? 42 : 44;
-    const y =
-      mode === "select"
-        ? Math.min(plate.y + plate.h / 2, l.free.y + l.free.h - 28) - size / 2
-        : l.free.y + l.free.h - size - (l.shape === "wide" ? 16 : 6);
+    const y = l.free.y + l.free.h - size - (l.shape === "wide" ? 16 : 6);
     const controls: [string, string, KitIcon, () => void, boolean?][] = [
       [
         "preview-left",
@@ -880,25 +751,17 @@ export function createCanvasEntryUI(
         () => spin(Math.PI / 4),
       ],
     ];
-    if (mode !== "select")
-      controls.splice(
-        1,
-        0,
-        ["preview-out", "Zoom out", "remove", () => zoomBy(-0.25), zoom <= 0],
-        ["preview-in", "Zoom in", "add", () => zoomBy(0.25), zoom >= 1],
-      );
-    const frame = layout.frameRect();
-    const spread =
-      mode === "select"
-        ? Math.min(l.free.w / 2 - size / 2 - 4, frame.w / 2 + size * 0.9)
-        : 0;
+    controls.splice(
+      1,
+      0,
+      ["preview-out", "Zoom out", "remove", () => zoomBy(-0.25), zoom <= 0],
+      ["preview-in", "Zoom in", "add", () => zoomBy(0.25), zoom >= 1],
+    );
     controls.forEach(([key, label, icon, run, disabled], i) => {
       const desiredX =
-        mode === "select"
-          ? frame.x + frame.w / 2 + (i ? spread : -spread) - size / 2
-          : middle +
-            (i - (controls.length - 1) / 2) * (size + (ui.phone ? 8 : 10)) -
-            size / 2;
+        middle +
+        (i - (controls.length - 1) / 2) * (size + (ui.phone ? 8 : 10)) -
+        size / 2;
       const x = ui.phone
         ? Math.max(l.free.x, Math.min(l.free.x + l.free.w - size, desiredX))
         : desiredX;
@@ -934,312 +797,6 @@ export function createCanvasEntryUI(
     };
   };
 
-  function drawSlots(
-    l: EntryLayout,
-    state: EntryState & { kind: "character" },
-    id?: string,
-  ) {
-    const { characters, limit } = state;
-    const r = l.left;
-    const locked = state.busy === "create" || state.busy === "enter";
-    const free = Math.max(0, limit - characters.length);
-    const slot = (character: CharacterEntry, i: number, box: Rect) =>
-      drawCrewSlot(
-        ui,
-        "slot-" + character.id,
-        box,
-        {
-          number: i + 1,
-          name: character.name,
-          role: character.shipName,
-          portrait: portrait(character.id),
-          disabled: locked,
-        },
-        character.id === id,
-        () => select(character.id),
-        { grid: slots },
-      );
-    const addSlot = (box: Rect) =>
-      drawAddSlot(ui, "slot-new", box, {
-        label: "Create new crew",
-        short: "Create",
-        detail: free === 1 ? "1 free slot" : `${free} free slots`,
-        disabled: !!state.busy,
-        grid: slots,
-        action: startCreate,
-      });
-    if (l.shape === "tall") {
-      const count = Math.max(limit, characters.length, 1);
-      const gap = 6;
-      const w = (r.w - gap * (count - 1)) / count;
-      for (let i = 0; i < count; i++) {
-        const box = { x: r.x + i * (w + gap), y: r.y, w, h: r.h };
-        const character = characters[i];
-        if (character) slot(character, i, box);
-        else if (i === characters.length) addSlot(box);
-        else drawSurface(ui, box, { kind: "dashed", opacity: 0.2 });
-      }
-      return;
-    }
-    const wide = l.shape === "wide";
-    ui.panel(r, true);
-    const pad = wide ? 12 : 7;
-    const head = wide ? 66 : 0;
-    if (wide) {
-      drawText(ui, "CREW SLOTS", r.x + 21, r.y + 16, {
-        size: 22,
-        color: palette.blue,
-        tracking: 1.2,
-        width: r.w - 40,
-      });
-      drawText(
-        ui,
-        `${characters.length} OF ${limit} IN USE`,
-        r.x + 21,
-        r.y + 41,
-        { size: 14, color: palette.muted, tracking: 1.68, width: r.w - 40 },
-      );
-    }
-    const rows = characters.length + (free ? 1 : 0);
-    const gap = wide ? 9 : 5;
-    const height = Math.min(
-      wide ? 84 : 66,
-      (r.h -
-        head -
-        pad -
-        (wide ? 4 : pad) -
-        gap * (Math.max(rows, limit) - 1)) /
-        Math.max(rows, limit),
-    );
-    const box = (i: number) => ({
-      x: r.x + pad,
-      y: r.y + (head || pad) + i * (height + gap),
-      w: r.w - pad * 2,
-      h: height,
-    });
-    characters.forEach((character, i) => slot(character, i, box(i)));
-    if (free) addSlot(box(characters.length));
-  }
-
-  function drawDetails(
-    l: EntryLayout,
-    state: EntryState & { kind: "character" },
-    character?: CharacterEntry,
-  ) {
-    const r = l.right;
-    const wide = l.shape === "wide";
-    ui.panel(character ? r : { ...r, h: Math.min(r.h, 132) }, true);
-    const pad = wide ? 23 : 13;
-    const x = r.x + pad,
-      w = r.w - pad * 2;
-    if (!character) {
-      const empty = !state.characters.length;
-      drawText(
-        ui,
-        empty ? "No characters" : "Choose a character",
-        x,
-        r.y + pad,
-        { size: wide ? 26 : 19, color: palette.text, width: w },
-      );
-      ui.paragraph(
-        empty
-          ? "Create a character to enter the game."
-          : "Select a crew slot to load the character.",
-        { x, y: r.y + pad + (wide ? 42 : 30), w, h: 60 },
-        15,
-      );
-      return;
-    }
-    if (shownSelection !== character.id) {
-      shownSelection = character.id;
-      details.scrollTo({ y: 0 });
-    }
-    const active = character.id === state.activeId;
-    const title = wide ? 30 : 21;
-    drawText(ui, character.name, x, r.y + (wide ? 17 : 10), {
-      name: true,
-      size: title,
-      color: palette.text,
-      width: w,
-    });
-    let head = r.y + (wide ? 17 : 10) + title + 5;
-    if (character.location) {
-      ui.text(character.location, x, head, wide ? 16 : 14, palette.blue, w);
-      head += wide ? 28 : 21;
-    }
-    drawSeparator(ui, { x: x, y: head, w: w, h: 1 });
-    const view = {
-      x,
-      y: head + 2,
-      w: r.x + r.w - (wide ? 9 : 5) - x,
-      h: r.y + r.h - head - 10,
-    };
-    details.draw(view, ({ y: top, w: width }) => {
-      const inner = Math.min(w, width);
-      let y = top + (wide ? 13 : 9);
-      const facts: [KitIcon, string, string][] = [
-        character.onStation
-          ? ["home", "Station", character.shipName]
-          : ["ship", "Ship", character.shipName],
-      ];
-      if (character.carried)
-        facts.push([
-          "cargo",
-          "Carried",
-          `${character.carried.massKg.toFixed(1)} / ${Math.round(character.carried.limitKg)} kg`,
-        ]);
-      const paired = inner >= 290;
-      const column = inner / 2;
-      const factHeight = wide ? 46 : 41;
-      facts.forEach(([icon, label, value], i) => {
-        const fx = x + (paired ? i * column : 0);
-        const fy = y + (paired ? 0 : i * factHeight);
-        const size = wide ? 30 : 20;
-        drawIcon(ui, { x: fx, y: fy + 4, w: size, h: size }, icon, {
-          color: rgba(colors.text, 0.86),
-        });
-        const room = (paired && facts.length > 1 ? column : inner) - size - 18;
-        ui.text(label, fx + size + 11, fy + 1, 14, palette.muted, room);
-        ui.text(
-          nameText(value),
-          fx + size + 11,
-          fy + 19,
-          wide ? 17 : 15,
-          palette.blue,
-          room,
-        );
-        if (i && paired) {
-          ui.ctx.fillStyle = rgba(colors.primary, 0.3);
-          ui.ctx.fillRect(fx - 9, fy + 2, 1, 36);
-        }
-      });
-      y += factHeight * (paired ? 1 : facts.length) + (wide ? 10 : 5);
-      const { suit } = character;
-      const short = ui.phone && inner < 190;
-      const meters: [
-        KitIcon,
-        string,
-        { value: number; max: number } | undefined,
-        string,
-        Partial<Vital>?,
-      ][] = [
-        ["heart", "Health", character.health, vitalColors.health],
-        [
-          "oxygen",
-          short ? "O2" : "Suit oxygen",
-          suit?.oxygen,
-          palette.blue,
-          { unit: "L" },
-        ],
-        [
-          "bolt",
-          short ? "Power" : "Suit power",
-          suit?.power,
-          vitalColors.energy,
-          { unit: "kJ" },
-        ],
-        [
-          "flame",
-          short ? "Fuel" : "Propellant",
-          suit?.propellant,
-          vitalColors.stamina,
-          { unit: "kg", decimals: 1 },
-        ],
-      ];
-      for (const [icon, label, reading, color, format] of meters) {
-        if (!reading || !(reading.max > 0)) continue;
-        const { value, max: maximum } = reading;
-        const vital = { label, icon, value, maximum, color, ...format };
-        y += drawVital(ui, { x, y, w: inner, h: 28 }, vital) + (wide ? 9 : 5);
-      }
-      const section = (text: string) => {
-        drawSeparator(ui, { x: x, y: y + 5, w: inner, h: 1 });
-        drawText(ui, text, x, y + 18, {
-          size: wide ? 18 : 16,
-          color: palette.blue,
-          tracking: 0.8,
-          width: inner,
-        });
-        y += wide ? 45 : 41;
-      };
-      if (!character.equipment) {
-        drawSeparator(ui, { x: x, y: y + 5, w: inner, h: 1 });
-        ui.paragraph(
-          active || character.id === wanted
-            ? "Loading vitals and equipment."
-            : "Select this character to load vitals and equipment.",
-          { x, y: y + 18, w: inner, h: 60 },
-          15,
-        );
-        return y + 76 - top;
-      }
-      const item = (entry: EntryItem, note: string) => {
-        const side = wide ? 48 : 40;
-        const box = { x, y, w: side + 8, h: side };
-        drawSurface(ui, box, { kind: "inset" });
-        if (entry.definition)
-          drawItem(
-            entry.definition,
-            { x: box.x + 5, y: box.y + 3, w: box.w - 10, h: box.h - 6 },
-            character.appearance,
-          );
-        const tx = box.x + box.w + 14;
-        ui.text(
-          nameText(entry.name),
-          tx,
-          y + side / 2 - 18,
-          17,
-          palette.text,
-          x + inner - tx,
-        );
-        ui.text(note, tx, y + side / 2 + 3, 14, palette.muted, x + inner - tx);
-        y += side + 9;
-      };
-      const held = character.equipment.find((e) => e.slot === "hand");
-      const quick = (character.quickSlots ?? []).filter(
-        (e) => e.id !== held?.id,
-      );
-      if (held || quick.length) {
-        section("LOADOUT");
-        if (held) item(held, "In hand");
-        for (const entry of quick.slice(0, held ? 3 : 4))
-          item(entry, "Action slot " + entry.index);
-        y += 3;
-      }
-      const worn = character.equipment.filter((e) => e.slot !== "hand");
-      section(worn.length ? "EQUIPMENT" : "EQUIPMENT: NONE WORN");
-      const columns = inner >= 300 ? 4 : inner >= 200 ? 3 : 2;
-      const gap = 9;
-      const tw = (inner - gap * (columns - 1)) / columns;
-      const th = tw * 0.72 + 26;
-      worn.forEach((entry, i) => {
-        const box = {
-          x: x + (i % columns) * (tw + gap),
-          y: y + Math.floor(i / columns) * (th + gap),
-          w: tw,
-          h: th,
-        };
-        drawSurface(ui, box, { kind: "inset" });
-        if (entry.definition)
-          drawItem(
-            entry.definition,
-            { x: box.x + 9, y: box.y + 6, w: tw - 18, h: th - 34 },
-            character.appearance,
-          );
-        drawText(ui, slotName(entry.slot), box.x + tw / 2, box.y + th - 21, {
-          size: 14,
-          color: palette.text,
-          align: "center",
-          width: tw - 6,
-        });
-        const hint = `${slotName(entry.slot)}: ${nameText(entry.name)}`;
-        if (ui.passiveHover(box) && ui.pointerType === "mouse")
-          drawTextTip(ui, "equipment-tip", box, hint);
-      });
-      y += Math.ceil(worn.length / columns) * (th + gap);
-      return y + 4 - top;
-    });
-  }
   function drawName(
     r: Rect,
     state: EntryState & { kind: "character" },
@@ -1295,8 +852,6 @@ export function createCanvasEntryUI(
     l: EntryLayout,
     state: EntryState & { kind: "character" },
   ) {
-    const creating = mode === "create";
-    const active = state.characters.find((c) => c.id === state.activeId);
     const wide = l.shape === "wide";
     const busy = !!state.busy;
     if (l.shape === "tall") {
@@ -1308,8 +863,7 @@ export function createCanvasEntryUI(
         w: l.left.w - pad * 2,
         h: l.left.h - pad * 2,
       };
-      let used = 0;
-      if (creating) used = drawName(inner, state, true) + 8;
+      const used = drawName(inner, state, true) + 8;
       editor()?.draw(
         { ...inner, y: inner.y + used, h: inner.h - used },
         look,
@@ -1346,30 +900,18 @@ export function createCanvasEntryUI(
       ...l.right,
       h: Math.min(
         l.right.h,
-        creating
-          ? (wide ? 260 : l.right.h) + (wide ? tools - 52 : 0)
-          : wide
-            ? 210
-            : l.right.h,
+        (wide ? 260 : l.right.h) + (wide ? tools - 52 : 0),
       ),
     };
     ui.panel(r, true);
-    drawText(
-      ui,
-      creating ? "New character" : (active?.name ?? "Character"),
-      x,
-      r.y + (wide ? 17 : 10),
-      { name: true, size: wide ? 28 : 19, color: palette.text, width: w },
-    );
+    drawText(ui, "New character", x, r.y + (wide ? 17 : 10), {
+      name: true,
+      size: wide ? 28 : 19,
+      color: palette.text,
+      width: w,
+    });
     let y = r.y + (wide ? 62 : 38);
-    if (creating)
-      y +=
-        drawName({ x, y, w, h: 100 }, state, !!ui.phone) + (ui.phone ? 10 : 0);
-    else {
-      const text = edited() ? "Unsaved changes." : "No changes yet.";
-      ui.text(text, x, y - 6, 15, edited() ? palette.gold : palette.muted, w);
-      y += 26;
-    }
+    y += drawName({ x, y, w, h: 100 }, state, !!ui.phone) + (ui.phone ? 10 : 0);
     const button = (
       id: string,
       label: string,
@@ -1388,7 +930,7 @@ export function createCanvasEntryUI(
     button("randomise", "Random look", "dice", randomise);
     button(
       "reset-look",
-      creating ? "Reset look" : "Undo changes",
+      "Reset look",
       "rotate-ccw",
       () => {
         look = original;
@@ -1398,7 +940,7 @@ export function createCanvasEntryUI(
     );
   }
 
-  /** Sign-in: one card, everything behind it stays visible. */
+  /** A single account action. Only errors and local development need a panel. */
   function drawCard(
     l: EntryLayout,
     state: EntryState & { kind: "sign-in" | "waiting" },
@@ -1409,7 +951,7 @@ export function createCanvasEntryUI(
         ? Math.min(460, ui.width - l.margin * 2)
         : Math.min(420, Math.max(l.left.w, 340));
     if (state.kind === "waiting") {
-      const x = l.shape === "tall" ? (ui.width - w) / 2 : l.left.x;
+      const x = (ui.width - w) / 2;
       const h = pad * 2 + 190;
       const y =
         l.shape === "tall"
@@ -1418,12 +960,25 @@ export function createCanvasEntryUI(
       drawWaitingLine(ui, { x, y, w, h }, { ...state, cancel: back });
       return;
     }
+    if (!state.development && !state.error) {
+      if (!state.ready || state.pending) return;
+      const width = Math.min(ui.width - 48, 330);
+      drawButton(
+        ui,
+        "sign-in",
+        "Sign in",
+        { x: (ui.width - width) / 2, y: ui.height * 0.56, w: width, h: 52 },
+        actions.signIn,
+        { variant: "primary", uppercase: true },
+      );
+      return;
+    }
     const buttons = 1 + (state.development ? 1 : 0);
     const lines = state.error
       ? Math.min(4, ui.wrap(state.error, w - pad * 2, 15, "body").length)
       : 0;
     const h = pad * 2 + 74 + lines * 21 + (lines ? 10 : 0) + buttons * 54 + 42;
-    const x = l.shape === "tall" ? (ui.width - w) / 2 : l.left.x;
+    const x = (ui.width - w) / 2;
     const y =
       l.shape === "tall"
         ? Math.min(ui.height - h - 24, ui.height * 0.46)
@@ -1503,10 +1058,14 @@ export function createCanvasEntryUI(
     const label = state.destination
       ? `Loading ${state.destination}`
       : now.label;
-    const { progress: r, compact } = l;
+    const { compact } = l;
     const stopped = !!state.error;
+    const r =
+      stopped || now.stuck
+        ? l.progress
+        : { ...l.progress, y: ui.height - (compact ? 74 : 112) };
     const buttons: [string, string, () => void, KitButtonOptions][] = [];
-    if (state.cancellable)
+    if (state.cancellable && (stopped || now.stuck))
       buttons.push(["cancel-loading", "Back", back, { icon: "chevron-left" }]);
     if (stopped || now.stuck)
       buttons.push([
@@ -1529,8 +1088,8 @@ export function createCanvasEntryUI(
       { x: r.x, y: r.y, w: r.w, h: loadBarHeight(compact) },
       {
         fraction: now.fraction,
-        label: stopped ? "Loading stopped" : label,
-        detail: stopped ? undefined : now.detail,
+        label: stopped ? "Loading stopped" : now.stuck ? label : "",
+        detail: !stopped && now.stuck ? now.detail : undefined,
         stopped,
         compact,
       },
@@ -1585,10 +1144,7 @@ export function createCanvasEntryUI(
     const people = state.kind === "character" ? state.characters : roster;
     const list: EntryCast[] = people.map((character) => ({
       id: character.id,
-      look:
-        mode === "customize" && character.id === editing()
-          ? look
-          : character.look,
+      look: character.look,
       character,
     }));
     if (mode === "create")
@@ -1617,8 +1173,6 @@ export function createCanvasEntryUI(
         (wanted === state.activeId || !roster.some((c) => c.id === wanted))
       )
         wanted = undefined;
-      if (mode === "customize" && !roster.some((c) => c.id === state.activeId))
-        mode = "select";
       if (!sawRoster) {
         sawRoster = true;
         // A new account starts by making its first character.
@@ -1643,51 +1197,45 @@ export function createCanvasEntryUI(
       w: a.w * Math.pow(b.w / a.w, t),
       h: a.h * Math.pow(b.h / a.h, t),
     });
+    const single = solo || !!ui.phone || state.kind === "loading";
+    const count = roster.length >= 3 ? 4 : 3;
     const subject = solo
       ? mix(one, head, zoom)
-      : l.shape === "tall"
+      : single
         ? one
-        : crew;
-    const cover = Math.max(
-      l.region.w / HANGAR_PLATE.width,
-      l.region.h / HANGAR_PLATE.height,
-    );
+        : { ...crew, w: count === 4 ? 1450 : 1110, h: 645 };
     const scale = Math.max(
-      cover,
+      0.01,
       Math.min(l.free.w / subject.w, l.free.h / subject.h),
     );
-    // On a very wide screen the painting makes the character taller than the room
-    // above the loading bar. It then moves up until its name is clear of the bar.
-    const over = (subject.h * scale - l.free.h) / 2 - NAME_ABOVE_FLOOR * scale;
-    const up = state.kind === "loading" ? Math.max(0, over) : 0;
-    const plate = fitPlate(
-        l.region,
-        { ...l.free, y: l.free.y - up },
-        // The crew stands around the centre character, not around the plate's middle.
-        subject === crew ? { ...crew, x: 836 - crew.w / 2 } : subject,
-      ),
-      // The painting ends at its edges, so the crew is not always in the middle of its room.
-      middle = (836 - plate.x) * plate.scale,
-      beside = Math.min(
-        middle - l.free.x,
-        l.free.x + l.free.w - middle,
-        l.free.w / 2,
-      );
+    const plate = {
+      scale,
+      x: subject.x + subject.w / 2 - (l.free.x + l.free.w / 2) / scale,
+      y: subject.y + subject.h / 2 - (l.free.y + l.free.h / 2) / scale,
+    };
+    if (!single)
+      plate.x =
+        836 + (count === 4 ? 164 : 0) - (l.free.x + l.free.w / 2) / scale;
     layout.arrange({
       ids: cast.map((c) => c.id),
-      selected: id,
-      solo,
-      // Neighbours close in behind the centre when there is no room beside it.
-      spread: Math.max(0.5, Math.min(1, (beside * 2) / (crew.w * scale))),
-      platforms: Math.max(3, roster.length),
+      selected: id ?? cast[0]?.id,
+      solo: single,
+      spread: 1,
+      platforms: state.kind === "loading" && !cast.length ? 0 : count,
     });
     layout.aim({ w: ui.width, h: ui.height }, plate);
   }
 
   ui.draw = () => {
-    if (gallery?.draw()) return;
+    if (gallery?.draw()) {
+      grid?.hide();
+      return;
+    }
     const state = read();
-    if (state.kind === "world") return;
+    if (state.kind === "world") {
+      grid?.hide();
+      return;
+    }
     stageArea = undefined;
     sync(state);
     const loading =
@@ -1721,21 +1269,45 @@ export function createCanvasEntryUI(
         return;
       }
     }
+    if (!ui.phone && state.kind === "character" && mode === "select") {
+      const top = l.brand.y + l.brand.size + 22;
+      l.free = {
+        x: l.margin,
+        y: top,
+        w: ui.width - 2 * l.margin,
+        h: Math.max(1, ui.height - top - 40),
+      };
+    }
     const id = centreId(state);
+    if (state.kind === "character" && mode === "select")
+      shownSelection = id ?? "";
     aim(l, state, id);
-    drawBackdrop(l, state);
+    grid?.draw(reduced() ? 0 : performance.now() / 1000);
+    if (!reduced()) ui.wake(40);
+    if (actions.version && (state.kind !== "character" || mode === "select"))
+      drawText(ui, "v" + actions.version, l.margin, ui.height - 24, {
+        size: 14,
+        color: palette.muted,
+        tracking: 1,
+      });
+
     const service = actions.readService?.();
     if (service) {
       service.draw(ui);
       return;
     }
-    if (ui.phone && (state.kind !== "character" || mode === "select")) {
+    if (
+      ui.phone &&
+      (state.kind !== "character" || mode === "select") &&
+      !(state.kind === "sign-in" && !state.development && !state.error)
+    ) {
       drawBrand(l, "");
       if (state.kind === "sign-in" || state.kind === "waiting")
         return ui.phone.accountPage(ui, state, actions);
       drawStage(l, state, id);
       if (state.kind === "loading")
         return ui.phone.loadingPage(ui, state, actions, back);
+      if (state.busy === "enter") return;
       ui.phone.rosterPage(ui, state, {
         quality: state.busy || wanted ? undefined : stage()?.qualityStatus,
         id,
@@ -1743,11 +1315,9 @@ export function createCanvasEntryUI(
         portrait,
         choose: select,
         play: enter,
-        edit: startCustomize,
         create: startCreate,
         signOut: actions.signOut,
-        waiting: state.busy === "select" || state.busy === "enter" || !!wanted,
-        details: (c, box) => drawDetails({ ...l, right: box }, state, c),
+        waiting: state.busy === "select" || !!wanted,
       });
       canvas.setAttribute(
         "aria-description",
@@ -1756,11 +1326,20 @@ export function createCanvasEntryUI(
       return;
     }
     if (state.kind !== "character") {
+      if (state.kind === "sign-in" && !state.development && !state.error) {
+        const width = Math.min(560, ui.width * 0.75, ui.height * 0.85);
+        l.brand = {
+          x: (ui.width - width) / 2,
+          y: ui.height * 0.47 - width / 5.18,
+          size: width / 5.18,
+          w: width,
+        };
+      }
       drawBrand(l, "");
       if (state.kind === "loading") {
         drawStage(l, state, id);
         drawProgress(loading!, state);
-        if (!state.cancellable) drawSignOut(l);
+        if (state.error && !state.cancellable) drawSignOut(l);
       } else drawCard(l, state);
       return;
     }
@@ -1784,110 +1363,30 @@ export function createCanvasEntryUI(
     }
     const canTransfer = !!actions.account && !roster.length;
     const error = state.error;
-    drawBrand(
-      l,
-      mode === "select"
-        ? "Character select"
-        : mode === "create"
-          ? "01   Name & look"
-          : "Change look",
-    );
+    drawBrand(l, mode === "select" ? "Character select" : "01   Name & look");
     drawStage(l, state, id);
-    drawBar(l);
     if (mode === "select") {
-      drawSlots(l, state, id);
-      drawDetails(l, state, character);
-      const ready =
-        !!character && character.id === state.activeId && !state.busy;
-      const waiting =
-        state.busy === "select" || state.busy === "enter" || !!wanted;
-      const full = roster.length >= state.limit;
-      const list: BarButton[] = [
-        {
-          id: "enter-world",
-          label: "Play",
-          icon: "play",
-          run: enter,
-          primary: true,
-          disabled: !ready && !waiting,
-          pending: waiting,
-        },
-        {
-          id: "new-character",
-          label: "New character",
-          icon: "add",
-          run: startCreate,
-          disabled: full || !!state.busy,
-        },
-        {
-          id: "customize",
-          label: "Change look",
-          icon: "wrench",
-          run: startCustomize,
-          disabled: !ready,
-        },
-      ];
-      if (l.shape === "wide")
-        list.push({
-          id: "sign-out",
-          label: "Sign out",
-          icon: "sign-out",
-          run: actions.signOut,
-          disabled: state.busy === "enter",
+      if (state.busy !== "enter") drawSignOut(l);
+      if (error)
+        drawText(ui, error, ui.width / 2, ui.height - 34, {
+          size: 16,
+          color: palette.red,
+          align: "center",
+          width: ui.width * 0.72,
         });
-      else drawSignOut(l);
-      drawActions(
-        l,
-        list,
-        error ||
-          (!waiting && character && stage()?.qualityStatus) ||
-          (l.shape !== "wide"
-            ? ""
-            : waiting
-              ? "Selecting character"
-              : !roster.length
-                ? "Create a character to continue."
-                : character
-                  ? full
-                    ? "All crew slots are in use."
-                    : ""
-                  : "Select a character to continue."),
-        error ? palette.red : palette.muted,
-      );
-      drawFooter(
-        l,
-        roster.length
-          ? ui.inputModality === "gamepad"
-            ? "D-pad changes character   ·   A to play"
-            : ui.pointerType === "touch"
-              ? "Tap a character   ·   Drag to rotate"
-              : "Arrow keys change character   ·   Drag to rotate   ·   Enter to play"
-          : "",
-        state.accountName,
-      );
     } else {
+      drawBar(l);
       drawEditor(l, state);
-      const creating = mode === "create";
-      const pending = state.busy === "create" || state.busy === "save";
+      const pending = !!state.busy;
       const list: BarButton[] = [
-        creating
-          ? {
-              id: "create-character",
-              label: "Choose your story",
-              icon: "chevron-right",
-              run: create,
-              primary: true,
-              pending,
-            }
-          : {
-              id: "save-look",
-              label: pending ? "Saving" : "Save changes",
-              icon: "check",
-              run: save,
-              primary: true,
-              pending,
-              disabled: !edited(),
-            },
+        {
+          id: "create-character",
+          label: "Choose your story",
+          icon: "chevron-right",
+          run: create,
+          primary: true,
+          pending,
+        },
       ];
       if (l.shape === "tall")
         list.push(
@@ -1924,8 +1423,7 @@ export function createCanvasEntryUI(
         run: back,
         disabled: pending,
       });
-      const problem =
-        creating && nameTouched ? characterNameProblem(name, names()) : "";
+      const problem = nameTouched ? characterNameProblem(name, names()) : "";
       drawActions(
         l,
         list,
@@ -1943,40 +1441,35 @@ export function createCanvasEntryUI(
       mode === "create"
         ? "Create a character. Choose a name between 2 and 40 characters."
         : character
-          ? `${character.name}. ${character.shipName}. ${roster.length} of ${state.limit} crew slots in use.`
+          ? `${character.name}. ${character.location ?? ""}. ${roster.length} of ${state.limit} crew slots in use.`
           : "Select a character.",
     );
   };
   function drawSignOut(l: EntryLayout) {
-    const wide = l.shape === "wide";
-    const w = wide ? 130 : ui.phone ? 48 : 44;
+    const w = ui.phone ? 48 : 44;
     const box = {
       x: ui.width - l.margin - w,
-      y: wide ? 30 : ui.phone ? l.brand.y - 8 : 3,
+      y: l.shape === "wide" ? 30 : 3,
       w,
-      h: wide ? 40 : ui.phone ? 48 : 42,
+      h: 44,
     };
-    if (wide)
-      drawButton(ui, "sign-out", "Sign out", box, actions.signOut, {
-        icon: "sign-out",
-        uppercase: true,
-        fontSize: 15,
-      });
-    else
-      drawIconButton(
-        ui,
-        "sign-out",
-        "sign-out",
-        "Sign out",
-        box,
-        actions.signOut,
-      );
+    drawIconButton(
+      ui,
+      "sign-out",
+      "sign-out",
+      "Sign out",
+      box,
+      actions.signOut,
+    );
   }
   ui.paint();
   return {
     /** Shared with the 3D stage: one projection for both. */
     layout,
-    invalidate: () => ui.invalidate(),
+    invalidate: () => {
+      if (read().kind === "world") grid?.hide();
+      ui.invalidate();
+    },
     /** Who stands on the stage, with unsaved edits applied. */
     cast: () => castOf(read()),
     snapshot: () => ({
@@ -1990,6 +1483,7 @@ export function createCanvasEntryUI(
       })),
     }),
     dispose() {
+      grid?.dispose();
       ui.dispose();
     },
   };

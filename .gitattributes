@@ -42,3 +42,5 @@ assets/runtime/ship-components/icons-r001/*.webp -filter -diff -merge -text
 assets/runtime/ship-components/pictures-r001/*.webp -filter -diff -merge -text
 # Pictures of money, for the same reason.
 assets/runtime/currencies/r001/*.webp -filter -diff -merge -text
+# Ship the 9 KiB Apple touch icon with the app shell, alongside the SVG and ICO.
+apps/client/public/brand/apple-touch-icon.png -filter -diff -merge -text
