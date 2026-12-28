@@ -132,7 +132,9 @@ test("the quiet housing has the same material and vertex data as a desk", () => 
   const { scene, frame } = setup(() => {});
   const parent = scene.getTransformNodeByName("place")!;
   parent.setEnabled(false);
-  expect(quietMeshes(scene).some(m=>m.name==="page-screen housing sample")).toBe(false);
+  expect(
+    quietMeshes(scene).some((m) => m.name === "page-screen housing sample"),
+  ).toBe(false);
   parent.setEnabled(true);
   const sample = quietMeshes(scene).find(
     (m) => m.name === "page-screen housing sample",
