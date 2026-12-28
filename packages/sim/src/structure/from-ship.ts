@@ -2,6 +2,7 @@
 import {
   canopySegments,
   deriveInterior,
+  logicWallPlacement,
   placeMount,
   prefabCargoGrids,
   placeMountTile,
@@ -267,6 +268,10 @@ export function structureOfShip(
       .sort((a, b) => place(a) - place(b))
       .map(volumeGeometry),
     interior = deriveInterior(doc, deck, catalog),
+    isCell = (id: string) =>
+      interior.sockets.some(
+        ({ room, designId }) => room === id && designId === "cabin.cell.bed",
+      ),
     rooms = doc.rooms
       .filter((r) => r.deck === deck)
       .map((room) => {
@@ -274,7 +279,8 @@ export function structureOfShip(
           { use = type, ...finish } = roomFinish(room);
         return {
           id,
-          use,
+          // Whoever is locked in finds no rifles on the wall.
+          use: use === "armory" && isCell(id) ? "cell" : use,
           finish,
           works: WORKS.has(type),
           rect: [...rect] as [number, number, number, number],
@@ -475,6 +481,13 @@ export function structureOfShip(
       }))
       .filter(inside),
     mounts,
+    buttons: (doc.logic?.devices ?? []).flatMap((device) => {
+      if (device.kind !== "button") return [];
+      const place = logicWallPlacement(doc, device, catalog);
+      return "error" in place || place.side !== "interior" || !place.room
+        ? []
+        : [{ room: place.room, at: [place.surface[0], place.surface[1]] }];
+    }),
     grids: prefabCargoGrids(doc, deck).map(({ rect }) => [...rect]),
     stands: [
       ...stands,

@@ -421,7 +421,9 @@ export async function createVoxelCrewVisual(
     ? undefined
     : createLimpArms(joints, root, rigRoot);
   const afloat = options.mannequin ? undefined : createCrewFloat(joints, root);
-  const working = options.mannequin ? undefined : createCrewWork(root, joints);
+  const working = options.mannequin
+    ? undefined
+    : createCrewWork(root, joints, options.onLoad);
   const spaceHands = options.mannequin
     ? undefined
     : createSpaceHands(root, joints);
@@ -836,13 +838,14 @@ export async function createVoxelCrewVisual(
       } else footPlanting.reset();
     }
     const work = atWork(m) ?? selfWork(m);
-    if (working?.lean && !seatSpineOriginal) {
+    const leans = Math.max(working?.lean ?? 0, loaded?.lean ?? 0);
+    if (leans && !seatSpineOriginal) {
       const spine = joints.get("spine");
       if (spine) {
         seatSpineOriginal =
           spine.rotationQuaternion?.clone() ??
           Quaternion.FromEulerVector(spine.rotation);
-        leanSeatSpine(visual, spine, -working.lean);
+        leanSeatSpine(visual, spine, -leans);
       }
     }
     afloat?.step(
@@ -912,6 +915,8 @@ export async function createVoxelCrewVisual(
         !!(m.dead || m.downed || m.sprinting) ||
         performance.now() - struckAt < 500,
       still: !!m.reducedMotion,
+      place: m.vault || m.dead || m.downed ? undefined : m.work,
+      oneHand: !!poseClass(m),
     });
     if (loaded?.busy) {
       leadHand("R", () => loaded.guide("R"));
@@ -923,6 +928,7 @@ export async function createVoxelCrewVisual(
       !!m.reducedMotion,
     );
     heldMotion?.finish(frameS);
+    working?.follow();
   });
   /**
    * Attach a part container exported with a copy of crew_rig (rigid per-bone skin): its skeleton
@@ -1958,6 +1964,7 @@ export async function createVoxelCrewVisual(
       if (disposed) return;
       disposed = true;
       loaded?.dispose();
+      working?.dispose();
       operatorPose = undefined;
       enabledObserver?.remove();
       blendObserver?.remove();

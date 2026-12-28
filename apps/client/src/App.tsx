@@ -365,7 +365,8 @@ import {
   loadsOf,
   ownLoad,
 } from "./crew-carry";
-import { createCrewWork, lockWorkOf, worksOf } from "./crew-work";
+import { createStepUp } from "./step-up";
+import { createCrewWork, isShortWork, lockWorkOf, worksOf } from "./crew-work";
 import { seatOnStation, ownSeat } from "./station-seat";
 import {
   STATION_THING_PREFIX,
@@ -2648,6 +2649,7 @@ export default function App({
         : undefined,
     };
   };
+  const [stepUp] = useState(createStepUp);
   const [handsBusy] = useState(() =>
     createCrewWork((work) => {
       // Nobody waits for it and nothing depends on it: it is for the eyes of others.
@@ -2656,21 +2658,20 @@ export default function App({
         .catch(() => undefined);
     }),
   );
-  const begun = works.get(actor?.id ?? "");
-  const ownWork =
-    handsBusy.read(
-      c && ready && actor?.connected
-        ? evaView
-          ? { x: evaView.localX, y: evaView.localY }
-          : deckHere
-            ? { x: actor.localX, y: actor.localY }
-            : undefined
-        : undefined,
-      !!servicePanel || !!gui.current?.blocked(),
-      lockWorkOf(c ? [...c.db.ownLockPanel.iter()][0] : undefined),
-    ) ?? (begun?.kind === "mend" ? begun : undefined);
+  const ownWork = handsBusy.read(
+    c && ready && actor?.connected
+      ? evaView
+        ? { x: evaView.localX, y: evaView.localY }
+        : deckHere
+          ? { x: actor.localX, y: actor.localY }
+          : undefined
+      : undefined,
+    !!servicePanel || !!gui.current?.blocked(),
+    lockWorkOf(c ? [...c.db.ownLockPanel.iter()][0] : undefined),
+    works.get(actor?.id ?? ""),
+  );
   // A window closes without a word from the server.
-  const lastingWork = !!ownWork && ownWork.kind !== "touch";
+  const lastingWork = !!ownWork && !isShortWork(ownWork.kind);
   useEffect(() => {
     if (!lastingWork) return;
     const timer = setInterval(() => refresh((v) => v + 1), 400);
@@ -4867,8 +4868,11 @@ export default function App({
   }, [heldBy]);
   const contactKeyNow = useRef<string | undefined>(undefined);
   contactKeyNow.current = contactKey;
+  /** How fast this body walks on the deck it is on, metres per second. */
+  const paceNow = useRef<number | undefined>(undefined);
   const live = useRef({
     carryNow,
+    paceMps: 0,
     observer,
     areas: activeSpaceRegion?.zones,
     systemPlaces,
@@ -4915,6 +4919,10 @@ export default function App({
   });
   live.current = {
     carryNow,
+    paceMps:
+      deckHere && !evaView && !crouched
+        ? (paceNow.current ?? 0) * (ownArms?.pace ?? 1)
+        : 0,
     observer,
     areas: activeSpaceRegion?.zones,
     systemPlaces,
@@ -5921,11 +5929,31 @@ export default function App({
     )
       gameAudio.play("hatch-refused", 0.65);
     if (!tip || !command || !current || !live.current.actor?.connected) return;
-    const target = tip.object.id;
-    handsBusy.command(command, tip.object.box, {
-      x: evaView?.localX ?? live.current.actor.localX,
-      y: evaView?.localY ?? live.current.actor.localY,
+    const target = tip.object.id,
+      { box } = tip.object;
+    const standing = () => ({
+      x: evaView?.localX ?? live.current.actor?.localX ?? 0,
+      y: evaView?.localY ?? live.current.actor?.localY ?? 0,
     });
+    // Room for the doors first, then the hands.
+    const stepMs = stepUp.begin(command, box, standing(), live.current.paceMps);
+    const afterStep = <T,>(then: () => T) =>
+      new Promise<T>((done, failed) =>
+        setTimeout(() => {
+          try {
+            done(then());
+          } catch (e) {
+            failed(e);
+          }
+        }, stepMs),
+      );
+    if (stepMs)
+      void afterStep(() => {
+        if (!live.current.actor?.connected) return;
+        handsBusy.command(command, box, standing(), true);
+        refresh((v) => v + 1);
+      });
+    else handsBusy.command(command, box, standing());
     // A window opens or the player goes elsewhere: the thing is done with. A target in space
     // stays until it is let go or gone.
     if (
@@ -5993,10 +6021,11 @@ export default function App({
         );
       case "carry": {
         if (command.action === "turn") carry.turn();
-        const { body, landing } = live.current.carryNow();
-        return void perform(() =>
-          carryCommand(current, command, body, landing),
-        );
+        return void perform(async () => {
+          if (stepMs) await afterStep(() => undefined);
+          const { body, landing } = live.current.carryNow();
+          await carryCommand(current, command, body, landing);
+        });
       }
       case "tractor":
         gameAudio.prepare("tractor-start", "tractor-stop", "tractor-catch");
@@ -7905,6 +7934,19 @@ export default function App({
         : [];
     const deliverInterior =
       acceptedInterior && installedSceneKey.current === sceneKey;
+    const walkSpeeds = braced
+      ? undefined
+      : deliverInterior && stationHere
+        ? deckWalkSpeeds(true, false)
+        : deliverInterior && c && (ownedVesselId || passengerVisit)
+          ? deckWalkSpeeds(
+              [...c.db.ownShipGravity.iter()].find(
+                (row) => row.shipId === actor?.shipId,
+              )?.effective,
+              evaSuitRow?.maglockActive,
+            )
+          : undefined;
+    paceNow.current = walkSpeeds?.walk;
     // Bodies in view that are using a medkit, own included.
     const medkitUses =
       ready && c && actor?.connected
@@ -8343,18 +8385,7 @@ export default function App({
       dead: ownVitals?.state === "dead",
       // Station visitors can meet private room rules that no view discloses.
       // Only an owned ship or an admitted passenger visit is predicted.
-      walkSpeeds: braced
-        ? undefined
-        : deliverInterior && stationHere
-          ? deckWalkSpeeds(true, false)
-          : deliverInterior && c && (ownedVesselId || passengerVisit)
-            ? deckWalkSpeeds(
-                [...c.db.ownShipGravity.iter()].find(
-                  (row) => row.shipId === actor?.shipId,
-                )?.effective,
-                evaSuitRow?.maglockActive,
-              )
-            : undefined,
+      walkSpeeds,
       // Other characters on this deck: two server views, never their inventory or health.
       // From space: people behind the open glass of a station near by.
       stationPeople:
@@ -8987,10 +9018,12 @@ export default function App({
       const wasCruising = cruise.active;
       const throttle = cruise.demand(intent.throttle, relation, suspended);
       if (wasCruising !== cruise.active) refresh((v) => v + 1);
-      const walk = view.current?.screenToDeck(
-        intent.horizontal,
-        intent.vertical,
-      ) ?? { dx: 0, dy: 0 };
+      const walk = stepUp.steer(
+        view.current?.screenToDeck(intent.horizontal, intent.vertical) ?? {
+          dx: 0,
+          dy: 0,
+        },
+      );
       view.current?.setWalkCommand(
         seated ? undefined : { ...walk, sprint: intent.sprint },
       );

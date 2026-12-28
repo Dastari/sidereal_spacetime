@@ -228,6 +228,7 @@ export function createStationPeople(
       counterM: post.counter?.gapM,
       noticeM,
       seated: !!post.seat,
+      hat: !!npc.look.equippedComponents.helmet,
     });
   /** Where somebody without a post is drawn. */
   function standing(one: One, frame: PeopleFrame) {

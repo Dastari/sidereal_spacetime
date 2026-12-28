@@ -3,6 +3,7 @@ import { inSomeonesArms } from "./cargo-in-beam";
 import { isTestCopy, refuseMixedStacks } from "./armoury";
 import { keepStackMarks, restrictedSource, stackMark } from "./stack-marks";
 import { SenderError, t } from "spacetimedb/server";
+import { showPassing } from "./crew-work";
 import { access, transaction, commitItems, equip } from "./inventory";
 import { prepareGroundDrop } from "./inventory-ground";
 import {
@@ -190,6 +191,8 @@ export function storeAll(
   );
 }
 /** Position comes entirely from the actor; a client cannot author drop transforms. */
+/** The middle of a thing on the floor, metres over it. */
+const LIES_M = 0.08;
 export function dropItem(ctx: Context, args: Mutation & { itemId: string }) {
   transaction(ctx, args, "drop-item", [args.itemId], (a) => {
     if (!a.canItem(args.itemId)) throw new SenderError("Item is out of reach");
@@ -218,6 +221,10 @@ export function dropItem(ctx: Context, args: Mutation & { itemId: string }) {
     commitItems(ctx, next, items);
     ctx.db.inventoryContainer.insert(container);
     ctx.db.storageBinding.insert(binding);
+    showPassing(ctx, a.actor, "give", item.definitionId, {
+      at: [container.localX, container.localY],
+      heightM: LIES_M,
+    });
   });
 }
 /** Get rid of an item that is bound to the character, because it cannot be dropped or given away. */
@@ -796,6 +803,10 @@ export function pickupGroundItem(
         }
       }
       if (updatedRoot.equipmentSlot) bindWorn(ctx, a.actor.id, item.id);
+      showPassing(ctx, a.actor, "take", item.definitionId, {
+        at: [container.localX, container.localY],
+        heightM: LIES_M,
+      });
       bindPickedUp(ctx, a.actor.id, item.id);
       ctx.db.storageBinding.id.delete(binding.id);
       ctx.db.inventoryContainer.id.delete(container.id);
