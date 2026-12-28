@@ -232,7 +232,8 @@ export function createMapSource(
       ...{ value: walkingDistance(place.distance!), run: choose(place) },
     }));
   const back = () => {
-    if (!finding) return false;
+    // A room pressed on the map itself has its way back too.
+    if (!finding && !chosen) return false;
     go(() => {
       if (chosen) chosen = undefined;
       else if (area) area = undefined;
@@ -299,12 +300,15 @@ export function createMapSource(
         text: place
           ? `${walkingDistance(place.distance!)} from here.`
           : `You are here, deck ${here.deck}.`,
-        keys: [
-          {
-            ...{ id: "find", label: "Find a place", icon: "search" },
-            ...{ variant: "primary", run: go(() => (finding = true)) },
-          },
-        ],
+        // Where no way leads out of there is nothing to look for.
+        keys: areas.length
+          ? [
+              {
+                ...{ id: "find", label: "Find a place", icon: "search" },
+                ...{ variant: "primary", run: go(() => (finding = true)) },
+              },
+            ]
+          : [],
       };
     },
     room: () => ({

@@ -229,7 +229,7 @@ export function createDockingPanel() {
       actions: DockingPanelActions,
     ) {
       const command = primary(state),
-        out = state.phase === "docked",
+        out = leavesBerth(state),
         self =
           !!state.control &&
           (out || (state.phase === "assigned" && !state.flies)),
@@ -347,7 +347,7 @@ export function createDockingPanel() {
             ? 0
             : choiceRowHeight(ui, gunsRow, area.w - 24) + 8;
       const command = primary(state),
-        out = state.phase === "docked",
+        out = leavesBerth(state),
         self =
           !!state.control &&
           (out || (state.phase === "assigned" && !state.flies)),
@@ -730,6 +730,9 @@ export const dockingWords = (s: DockingPanelState) => {
   const name = berthName({ id: s.berthId, kind: s.kind });
   return text ? `${name}: ${text}` : name;
 };
+/** The station can fly it out: it is docked, or stopped just after it was let go. */
+export const leavesBerth = ({ phase, flies }: DockingPanelState) =>
+  phase === "docked" || (phase === "departing" && !flies);
 export function primary(
   s: DockingPanelState,
 ): { id: string; text: string; gate?: GateCommand } | undefined {
