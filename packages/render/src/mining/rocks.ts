@@ -542,6 +542,13 @@ export function createWorkedRocks(
   }
   /** Finer or coarser, as it is nearer or farther. */
   function detail(rock: Worked) {
+    const transition = appearFades(scene);
+    // Finish the change of the rock itself before changing its detail.
+    // The worker may already have finished a picture ordered before it.
+    if (transition?.fades(rock.root)) {
+      rock.next?.picture.root.setEnabled(false);
+      return;
+    }
     if (rock.next && rock.next.step !== stepOf(rock, rock.step)) {
       rock.next.picture.dispose();
       rock.next = undefined;
@@ -557,6 +564,7 @@ export function createWorkedRocks(
     }
     for (const each of pictures(rock)) each.order();
     if (rock.next?.picture.ready) {
+      rock.next.picture.root.setEnabled(true);
       const last = { picture: rock.picture, step: rock.step };
       Object.assign(rock, { ...rock.next, next: undefined, previous: last });
       const done = () => {
@@ -564,13 +572,7 @@ export function createWorkedRocks(
         rock.previous = undefined;
         changed();
       };
-      const transition = appearFades(scene);
-      if (
-        !transition ||
-        transition.still ||
-        transition.within(rock.picture.root)
-      )
-        done();
+      if (!transition || transition.still) done();
       else transition.swap(last.picture.root, rock.picture.root, done);
       changed();
     }
@@ -750,12 +752,16 @@ export function createWorkedRocks(
         }
         root.setEnabled(!rock.waitsFor);
         if (fades && picture.ready && !rock.waitsFor && rock.gone === undefined)
-          fades.cut(body.id, {
-            node: root,
-            x: body.x,
-            y: body.y,
-            radius: body.radius,
-          });
+          fades.cut(
+            body.id,
+            {
+              node: root,
+              x: body.x,
+              y: body.y,
+              radius: body.radius,
+            },
+            rock.born > NEVER,
+          );
         opens ||=
           rock.layered &&
           picture.ready &&
