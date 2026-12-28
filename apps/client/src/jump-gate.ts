@@ -818,6 +818,17 @@ export function gateState(db: Db, gateId?: string): GateState | undefined {
       undefined,
       fare,
     );
+  // The rear of a queue can be inside the gate's alignment window. Opening
+  // it would cancel the pilot before the server rejects the occupied lane.
+  const order = db.ownShipAutopilot?.iter().next().value;
+  if (
+    order?.active &&
+    order.stage !== "Stopping" &&
+    order.shipId === ship.shipId &&
+    order.reason &&
+    Math.hypot(order.goalX - wait.x, order.goalY - wait.y) < 1
+  )
+    return state("Waiting", "wait", order.reason + ".", undefined, fare);
   if (rangeM > FLY_THERE_M)
     return state("", "ready", "", { id: "fly", text: "Fly to the gate" }, fare);
   const missing = gateAdvice(gate, look, ship);

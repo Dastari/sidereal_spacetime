@@ -4,7 +4,7 @@ import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
-import { gateToWorld } from "@sidereal/sim/jump-gate";
+import { gateToWorld, gateWait } from "@sidereal/sim/jump-gate";
 import {
   createGateCommand,
   gateState,
@@ -100,6 +100,26 @@ it("offers the way there, then the gate, and says what is missing", () => {
     leadsTo: "Gate B",
     fare: 0,
     command: { id: "open" },
+  });
+  const db = world([14, -look.waitM - 40]),
+    wait = gateWait(here, look);
+  expect(gateState(db, "a")?.command?.id).toBe("open");
+  Object.assign(db, {
+    ownShipAutopilot: table("shipId", [
+      {
+        shipId: "wren",
+        active: true,
+        goalX: wait.x,
+        goalY: wait.y,
+        stage: "Queueing",
+        reason: "Waiting for a turn",
+      },
+    ]),
+  });
+  expect(gateState(db, "a")).toMatchObject({
+    title: "Waiting",
+    command: undefined,
+    text: "Waiting for a turn.",
   });
 });
 
