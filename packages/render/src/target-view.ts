@@ -13,6 +13,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
+import { FLEET_FLAMES, fleetFlames } from "./prefab-ship/exhaust";
 
 export interface TargetBox {
   x: number;
@@ -143,8 +144,14 @@ export function createTargetView(
     const eye = new FreeCamera("target-view", Vector3.Zero(), scene, false);
     eye.fov = FOV;
     texture.activeCamera = eye;
-    texture.onBeforeBindObservable.add(() => woken?.setEnabled(true));
-    texture.onAfterUnbindObservable.add(() => woken?.setEnabled(false));
+    texture.onBeforeBindObservable.add(() => {
+      woken?.setEnabled(true);
+      fleetFlames(scene)?.alone(true);
+    });
+    texture.onAfterUnbindObservable.add(() => {
+      woken?.setEnabled(false);
+      fleetFlames(scene)?.alone(false);
+    });
     scene.customRenderTargets.push(texture);
     const layer = new Layer("target-view", null, scene, false);
     layer.texture = texture;
@@ -194,6 +201,8 @@ export function createTargetView(
       )
         return false;
       if (holdsPile(kind, mesh.name)) return true;
+      // Of all ships that burn now it shows the flames of this one (`alone`).
+      if (mesh.name.startsWith(FLEET_FLAMES)) return kind === "ship";
       const { centerWorld, radiusWorld } =
         mesh.getBoundingInfo().boundingSphere;
       return isPartOf(sphere, centerWorld, radiusWorld);
@@ -202,6 +211,7 @@ export function createTargetView(
     shown = woken = undefined;
     own?.dispose();
     own = undefined;
+    fleetFlames(scene)?.watch();
   }
   return {
     /** Can it be shown now? */
@@ -248,6 +258,7 @@ export function createTargetView(
       if (!sphere) return;
       drawnAt = now;
       aim(own.eye, sphere, ROOM[shown.kind]);
+      fleetFlames(scene)?.watch(sphere);
       const off = switchedOff?.(shown.kind, shown.id);
       if (now - listedAt >= LIST_MS || off !== woken) {
         listedAt = now;

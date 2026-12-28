@@ -1728,6 +1728,7 @@ export function createRemoteShipExteriors(
             entry.root,
             entry.prototype.theme,
             {
+              fleet: true,
               plume: entry.prototype.plume,
               mounts: entry.prototype.nativeAccess?.doc.mounts,
             },
