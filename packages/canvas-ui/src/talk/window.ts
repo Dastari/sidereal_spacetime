@@ -1,4 +1,5 @@
 import { uiTheme } from "@sidereal/ui/theme";
+import { healthColor } from "../eva-reserves";
 import { drawFactionEmblem } from "../faction-emblem";
 import { drawGlassMedia, type GlassMediaSource } from "../glass-media";
 import { drawMeterBar } from "../kit/charts/meters";
@@ -442,13 +443,13 @@ export function createTalkWindow(
     if (life !== undefined) {
       const y = p.y + 58;
       drawIcon(ui, { x: p.x + 11, y: y - 5, w: 15, h: 15 }, "heart", {
-        color: palette.red,
+        color: healthColor(life),
       });
       drawMeterBar(
         ui,
         { x: p.x + 32, y, w: Math.max(40, p.w - 50), h: 5 },
         life,
-        palette.red,
+        healthColor(life),
       );
     }
     if (view.faction)

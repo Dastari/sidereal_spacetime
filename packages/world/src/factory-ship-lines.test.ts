@@ -617,3 +617,73 @@ test("ingots of a line do not turn the bought ones in its crate into work of the
     shop: {},
   });
 });
+
+test("a core tank is commissioned once, runs dry and resumes only after a real pour", () => {
+  const tank = () => db().shipJumpDrive.shipId.find(shipId)!;
+  const box = [...db().inventoryContainer.by_character.filter(owner.id)].find(
+    (c) => c.name === "Field backpack",
+  )!.id;
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    ctx.db.ownStation.insert({
+      shipId,
+      characterId: owner.id,
+      ownerName: "Line owner",
+      soldBy: "",
+      createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+  });
+  supply(120);
+  expect(tank()).toMatchObject({ installed: false, fuelL: 140 });
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    ctx.db.shipJumpDrive.shipId.update({
+      ...ctx.db.shipJumpDrive.shipId.find(shipId)!,
+      fuelL: 0.012,
+    });
+  });
+  pass(HOUR);
+  expect(tank().fuelL).toBe(0);
+  expect(state().status.smelter).toBe("fuel");
+  pass(HOUR);
+  expect(crate("goods")).toBe(0);
+  const itemId = "sealed-canister";
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    ctx.db.inventoryItem.insert({
+      id: itemId,
+      definitionId: "quantum-canister",
+      characterId: owner.id,
+      containerId: box,
+      equipmentSlot: "hand",
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+      grade: 1,
+    });
+    ctx.db.inventoryItemMembership.insert({
+      itemId,
+      revision: 1n,
+      containerId: box,
+      rootContainerId: box,
+      rootCharacterId: owner.id,
+    });
+    ctx.db.inventoryItemPin.insert({
+      itemId,
+      definitionId: "quantum-canister",
+      itemRevision: 1n,
+      weaponRevision: 0n,
+      pinnedMicros: 0n,
+      source: "shop",
+    });
+  });
+  as(owner.session, "fillQuantumTank", {
+    itemId,
+    operationId: op(),
+    expectedRevision: db().inventoryState.characterId.find(owner.id)!.revision,
+  });
+  expect(tank().fuelL).toBe(10);
+  expect(db().inventoryItem.id.find(itemId)).toBeNull();
+  expect(crate("goods")).toBe(0);
+  pass(HOUR);
+  expect(crate("goods")).toBe(96);
+  expect(tank().fuelL).toBeLessThan(10);
+});

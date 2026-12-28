@@ -125,7 +125,7 @@ import {
   createLocalLightBudget,
   type LocalLightLimit,
 } from "./local-light-budget";
-import { createAntialiasing } from "./antialiasing-pipeline";
+import { prepareWorldAntialiasing } from "./antialiasing-pipeline";
 import { createTargetView } from "./target-view";
 import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
@@ -1153,6 +1153,11 @@ async function buildWorld(
   camera.minZ = 0.1;
   camera.maxZ = 1600;
   options.onScene?.(scene);
+  const finishAntialiasing = prepareWorldAntialiasing(scene, camera, {
+    initialMode: pageUrl?.searchParams.get("aa"),
+    initial: preferences.smoothing,
+    temporalResetIntegrated: true,
+  });
   // The canvas entry screen covers startup. Rendering each partial GLB assembly
   // compiles transient material/effect combinations before the final lighting
   // and visibility state exists, competing with asset decoding on slower GPUs.
@@ -2365,11 +2370,7 @@ async function buildWorld(
   let resizeFrame: number | undefined,
     aaFrame: number | undefined,
     ssaoFrame: number | undefined;
-  const antialiasing = createAntialiasing(scene, camera, {
-    initialMode: pageUrl?.searchParams.get("aa"),
-    initial: preferences.smoothing,
-    temporalResetIntegrated: true,
-  });
+  const antialiasing = finishAntialiasing();
   // Molded-plastic contact shading (optional SSAO over the pre-pass targets; see contact-shading.ts).
   const contactShading = createContactShading(
     scene,

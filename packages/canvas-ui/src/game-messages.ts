@@ -3,6 +3,7 @@
 import { ago } from "./chart-memory";
 import type { ContextNotice } from "./context-notice";
 import { nameText } from "./kit/display/text";
+import type { BannerProps } from "./kit/overlays/toast";
 import type { Message } from "./message-line";
 import { rescueText, type RescueState } from "./rescue-panel";
 import type { TargetHint } from "./target-window";
@@ -17,6 +18,8 @@ interface Passing {
 export interface MessageSources {
   readonly connection?: string;
   readonly error?: string;
+  /** What concerns the page and not the game. */
+  readonly page?: BannerProps;
   readonly dismissError?: () => void;
   readonly suit?: {
     readonly reason: string;
@@ -28,6 +31,8 @@ export interface MessageSources {
   readonly callTow?: () => void;
   readonly wallMicros?: number;
   readonly notice?: ContextNotice;
+  /** What station security wants of the player in this place. */
+  readonly security?: string;
   readonly attack?: {
     readonly id: string;
     readonly name: string;
@@ -99,6 +104,16 @@ export function gameMessages(s: MessageSources): Message[] {
           : undefined,
     });
   }
+  if (s.page) {
+    const { title, text, actions, dismiss } = s.page,
+      [act] = actions ?? [];
+    out.push({
+      ...{ id: "page:" + title, icon: "rotate-cw", title, text, hide: dismiss },
+      action: act && {
+        ...{ id: act.id ?? "page-act", label: act.label, run: act.action },
+      },
+    });
+  }
   if (s.error)
     out.push({
       ...{ id: "error:" + s.error, icon: "error", rank: 2, tone: "danger" },
@@ -110,6 +125,16 @@ export function gameMessages(s: MessageSources): Message[] {
     out.push({
       ...{ id: "notice:" + (more.action?.id ?? title), icon: "info" },
       ...{ title, text: short ?? advice, advice, ...more },
+    });
+  }
+  if (s.security) {
+    const wants = s.security.split(" · "),
+      last = /\bnow$/i.test(s.security);
+    out.push({
+      // Who noticed is no other message, a sharper word is one.
+      ...{ id: "security:" + wants.at(-1), icon: "shield", rank: 2 },
+      ...{ title: "Station security", text: wants.join(". ") },
+      tone: last ? "danger" : "warning",
     });
   }
   if (s.skill)

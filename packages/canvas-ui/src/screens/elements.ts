@@ -216,5 +216,6 @@ export function drawSignFrame(ui: CanvasUI, r: Rect, color = palette.line) {
       { x: r.x + 2, y: r.y + 2, w: r.w - 4, h: r.h - 4 },
       color,
     );
-  ui.panel(r, true);
+  // A sign keeps its frame whatever the pages of its theme do with theirs.
+  ui.panel(r, true, undefined, "frame");
 }
