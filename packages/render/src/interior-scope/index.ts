@@ -189,6 +189,11 @@ export function createInteriorScope(
     },
     /** Whether something at this place (ship-local metres) is drawn. */
     shows: (x: number, y: number, reach = 0) => drawnAt(x, y, reach),
+    /** A visitor learned another room on this same deck. */
+    extend() {
+      fittings = -1;
+      cull.extend();
+    },
     /** The ship's own batches were edited: sort them again. */
     refresh() {
       if (active) cull.restore();

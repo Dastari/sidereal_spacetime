@@ -8,6 +8,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { prefabById, SHIP_PLANS } from "@sidereal/content/prefabs";
@@ -197,6 +198,92 @@ it("a guest who sees another room gets the same ship as if it was built anew, an
   view.dispose();
   expect(before.isDisposed()).toBe(true);
 }, 120_000);
+
+it("stages the airlock and its threshold paint without rebuilding either neighbour", async () => {
+  serveAssets();
+  const scene = makeScene();
+  configureShipBatches(scene);
+  const { shellJson, rooms } = splitVisitorDocument(
+    JSON.stringify(
+      prefabConstructionDocument(
+        prefabById("fed.s.wren-plan")!,
+        defaultPrefabComponentCatalog(),
+      ),
+    ),
+  )!;
+  const doc = (...ids: string[]) =>
+    mergeVisitorDocument(
+      shellJson,
+      rooms
+        .filter((room) => ids.includes(room.roomId))
+        .map((room) => room.pieces),
+    );
+  const first = ["room-hall", "room-eng", "room-bridge", "room-cabin"];
+  const root = new TransformNode("ship", scene);
+  const view = (await loadPrefabShipPresentation(
+    scene,
+    root,
+    doc(...first),
+    undefined,
+    "{}",
+    undefined,
+    true,
+  ))!;
+  const banks = () =>
+    root
+      .getChildTransformNodes()
+      .filter((node) => node.name.startsWith("authored-template:"));
+  const old = new Set(banks());
+  const equipment = root
+    .getChildMeshes()
+    .filter((mesh) => mesh.name.includes(":batch:"));
+  const fresh = () => banks().filter((node) => !old.has(node));
+  const next = (await view.prepareRooms!(
+    doc(...first, "room-lock"),
+    "{}",
+    async () => {},
+  ))!;
+  expect(fresh().every((node) => !node.isEnabled())).toBe(true);
+  next.show();
+  expect(
+    fresh()
+      .map((node) => node.name.split(":").at(-1))
+      .sort(),
+  ).toEqual(["floor-marks", "lock"]);
+  expect(equipment.length).toBeGreaterThan(0);
+  expect(equipment.every((mesh) => !mesh.isDisposed())).toBe(true);
+  view.dispose();
+  expect(equipment.every((mesh) => mesh.isDisposed())).toBe(true);
+}, 120_000);
+
+it("keeps the compiled cabin finish on an existing wall while another room arrives", () => {
+  const scene = makeScene();
+  const cabin = cabinLighting(scene, []);
+  const paint = new PBRMaterial("shared", scene);
+  const outside = new Mesh("hull", scene);
+  outside.material = paint;
+  const wall = () => {
+    const mesh = new Mesh("inside", scene);
+    mesh.metadata = { role: "wall" };
+    mesh.material = paint;
+    return mesh;
+  };
+  const first = wall();
+  cabin.structure([first]);
+  cabin.update(true);
+  const indoor = first.material;
+  expect(indoor).not.toBe(paint);
+  const second = wall();
+  cabin.structure([first, second], true);
+  cabin.update(true);
+  expect(first.material).toBe(indoor);
+  expect(second.material).toBe(indoor);
+  expect(outside.material).toBe(paint);
+  first.dispose();
+  second.dispose();
+  cabin.structure([], true);
+  expect(scene.materials).not.toContain(indoor);
+});
 
 it("the shaders of new rooms, and no others, are built before the rooms are shown", async () => {
   serveAssets();

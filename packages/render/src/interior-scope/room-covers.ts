@@ -218,6 +218,7 @@ export function createRoomCovers(
     mesh.isPickable = false;
     mesh.receiveShadows = false;
     setMeshRole(mesh, "effect");
+    mesh.metadata.roomCover = true;
     return mesh;
   };
   const clear = () => {

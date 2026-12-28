@@ -1,3 +1,4 @@
+import { steps } from "../steps";
 import type { ShipStructureView } from "../structure/ship";
 import {
   replacedByStructure,
@@ -147,10 +148,12 @@ export async function buildAuthoredTemplateView(
     pause?: import("../steps").Pause;
   },
 ) {
+  const slice = steps(options.pause);
   const plan = compileAuthoredTemplatePlan(doc, {
     catalog: options.catalog,
     nativeAccess: options.nativeAccess,
   });
+  if (slice.due()) await slice.rest();
   const review = options.localTemplate;
   // Hull, walls, floors and doors built from layers (#509) take the place of the kit's.
   const layered =
@@ -554,13 +557,26 @@ export async function buildAuthoredTemplateView(
           : undefined;
         groups.get(room?.id ?? "")!.push(row);
       }
+      // Revealing an airlock adds keep-clear stripes on the adjoining
+      // floors. Keep this paint separate so neither neighbour is rebuilt.
+      const paint = full.layers.filter(
+        (layer) => layer.part === "floor.mark" || layer.part === "floor.band",
+      );
+      const marks = new Set(paint);
+      const zones = new Set(paint.map((layer) => layer.zone));
+      if (paint.length) groups.set(":floor-marks", []);
       for (const [room, instances] of groups) {
+        const marking = room === ":floor-marks";
         const owns = (zone: string) =>
           room ? zone === room : !groups.has(zone) || zone === "";
         const batch = {
           ...full,
-          layers: full.layers.filter((l) => owns(l.zone)),
-          lamps: full.lamps.filter((l) => owns(l.zone)),
+          layers: marking
+            ? paint
+            : full.layers.filter((l) => !marks.has(l) && owns(l.zone)),
+          lamps: full.lamps.filter((l) =>
+            marking ? zones.has(l.zone) : owns(l.zone),
+          ),
           ...(room ? { hood: undefined, signs: [], names: [] } : {}),
         };
         yield {
@@ -585,6 +601,7 @@ export async function buildAuthoredTemplateView(
       layers,
       decals,
     } of batches()) {
+      if (slice.due()) await slice.rest();
       const key = batch
           ? JSON.stringify([
               room,
