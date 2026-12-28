@@ -23,6 +23,9 @@ import type { Infer } from "spacetimedb/server";
 import type world from "./index";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import type { stationPeople } from "./station-visit";
+import { transactionMicros } from "./access-marks";
+import { remembers } from "./ship-place";
+import { noteChange, sharedRows } from "./view-marks";
 
 export const crewSpot = table(
   {
@@ -154,9 +157,21 @@ function syncRooms(
         room,
       });
 }
+// The readers of a crowded room have several passes. They can share the
+// positions after each has checked its own pass. Doorways and stairs have
+// no single room and their rows are always read directly.
+const roomTopic = (stationId: string, room: string) =>
+  "crew-room|" + JSON.stringify([stationId, room]);
+function changed(db: Partial<Db>, spot: Spot) {
+  if (spot.room)
+    noteChange(db, roomTopic(spot.stationId, spot.room), transactionMicros());
+}
 export function forgetCrewSpot(db: Partial<Db>, characterId: string) {
-  if (db.crewSpot?.characterId.find(characterId))
-    db.crewSpot.characterId.delete(characterId);
+  const old = db.crewSpot?.characterId.find(characterId);
+  if (old) {
+    db.crewSpot!.characterId.delete(characterId);
+    changed(db, old);
+  }
   syncRooms(db, characterId, "", []);
 }
 
@@ -195,10 +210,17 @@ export function syncCrewSpot(
   );
   const next: Spot = { ...told, stationId, room };
   if (!old) table.insert(next);
-  else if (
-    (Object.keys(next) as (keyof Spot)[]).some((key) => next[key] !== old[key])
-  )
+  else {
+    if (
+      (Object.keys(next) as (keyof Spot)[]).every(
+        (key) => next[key] === old[key],
+      )
+    )
+      return;
     table.characterId.update(next);
+    if (old.stationId !== stationId || old.room !== room) changed(db, old);
+  }
+  changed(db, next);
 }
 
 /** World step, after everybody has walked. */
@@ -237,8 +259,11 @@ export function* crewInRoom(
   stationId: string,
   room: string,
 ) {
-  for (const spot of db.crewSpot.by_room.filter([stationId, room]))
-    yield toldOf(spot);
+  const read = () =>
+    Array.from(db.crewSpot.by_room.filter([stationId, room]), toldOf);
+  if (!room || !remembers(db)) return yield* read();
+  for (const row of sharedRows(db, roomTopic(stationId, room), read))
+    yield { ...row };
 }
 type Rooms = Iterable<string>;
 /** Those in no single room who are seen from one of these: in doorways and on stairs. */
