@@ -46,9 +46,11 @@ test("the station says what it mends, for how much and with what, before anythin
     ui.hits.find((hit) => hit.id === "station-repair")!.action!();
     expect(pay).toHaveBeenCalledOnce();
 
-    expect(draw({ ...offer, affordable: 0, credits: 0 })).toContain(
-      "You do not have enough credits",
-    );
+    expect(text).not.toContain("Hands can patch");
+    const poor = draw({ ...offer, affordable: 0, credits: 0 });
+    expect(poor).toContain("You do not have enough credits");
+    // There is always a way on.
+    expect(poor).toContain("Hands can patch a broken part for nothing");
     expect(ui.hits.find((hit) => hit.id === "station-repair")?.disabled).toBe(
       true,
     );

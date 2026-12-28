@@ -1614,6 +1614,22 @@ export function areaGroups(
               else delete a.backgroundId;
             }),
         },
+        // Only what changes the sky or the light can be in each other's way.
+        ...(area.backgroundId || area.ambience
+          ? [
+              {
+                ...{ id: "priority", label: "Rank where two overlap" },
+                ...{ kind: "number" as const, disabled, min: -100, max: 100 },
+                value: area.priority ?? 0,
+                onChange: (n: number) =>
+                  change((a) => {
+                    const rank = Math.round(n);
+                    if (rank) a.priority = rank;
+                    else delete a.priority;
+                  }),
+              },
+            ]
+          : []),
         {
           ...{ id: "parent", label: "Belongs to", kind: "choice", disabled },
           value: area.parentId ?? "",
