@@ -3,6 +3,7 @@
  * Walking uses the ship's collision, speeds and step payments. Each
  * sweep covers at most 50 ms, even when saving several at once.
  */
+import { HOME_PAD_PLAN, coreOfPad } from "@sidereal/content/home-pad";
 import { stationStaff } from "./station-staff";
 import {
   SenderError,
@@ -894,6 +895,13 @@ export function visibleStations(ctx: ReadContext) {
     )
     .map(({ updatedMicros: _, ...host }) => ({
       ...host,
+      // Read the installed finish after the sight check. A refit updates the
+      // core's revision even when the hangar is occupied and cannot be moved.
+      paint:
+        host.planId === HOME_PAD_PLAN.id
+          ? (shipPrefabBinding(ctx.db, coreOfPad(host.stationId))?.doc.theme ??
+            "industrial")
+          : host.factionId,
       // Only after the existing station sight check. No cargo, sources or attackers.
       routes: deliveriesOf(ctx, host.stationId).map(
         ({ route, lastRaid, previousRaid }) => ({

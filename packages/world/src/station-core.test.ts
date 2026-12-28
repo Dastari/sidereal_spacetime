@@ -131,6 +131,32 @@ function deployCore() {
   expect(autopilot).not.toThrow();
   return { ...w, home };
 }
+function paintStation(w: ReturnType<typeof deployCore>, start: () => void) {
+  const { db, characterId, home } = w;
+  const queue = () => db.shipBuildQueue.shipId.find(home);
+  w.operator((ctx) => {
+    const blueprintId = "station-pattern-federation";
+    ctx.db.characterBlueprint.insert({
+      id: characterId + "|" + blueprintId,
+      characterId,
+      blueprintId,
+      learnedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+    const { ops } = gridRoomFor(ctx, home, { "hull-paint": 100 });
+    putGoods(ctx, ctx.db.character.id.find(characterId)!, home, ops);
+  });
+  start();
+  for (let i = 0; queue() && i < 3; i++) {
+    expect(queue()?.status, queue()?.statusReason).toBe("active");
+    w.advanceMicros(1000000000n);
+    w.operator((ctx) =>
+      wakeShipBuildQueue(ctx, {
+        wake: ctx.db.shipBuildWake.shipId.find(home)!,
+      }),
+    );
+  }
+  expect(shipPrefabBinding(db, home)!.doc.theme).toBe("federation");
+}
 it("uses one core once, then builds a room by hand only aboard the deployed station", () => {
   const w = deployCore(),
     { db, shipId, home, characterId } = w;
@@ -241,28 +267,7 @@ it("uses one core once, then builds a room by hand only aboard the deployed stat
     look: { ...look, theme: "federation" },
   });
   expect(start).toThrow(/research desk/);
-  w.operator((ctx) => {
-    const blueprintId = "station-pattern-federation";
-    ctx.db.characterBlueprint.insert({
-      id: characterId + "|" + blueprintId,
-      characterId,
-      blueprintId,
-      learnedMicros: ctx.timestamp.microsSinceUnixEpoch,
-    });
-    const { ops } = gridRoomFor(ctx, home, { "hull-paint": 100 });
-    putGoods(ctx, ctx.db.character.id.find(characterId)!, home, ops);
-  });
-  start();
-  for (let i = 0; queue() && i < 3; i++) {
-    expect(queue()?.status, queue()?.statusReason).toBe("active");
-    w.advanceMicros(1000000000n);
-    w.operator((ctx) =>
-      wakeShipBuildQueue(ctx, {
-        wake: ctx.db.shipBuildWake.shipId.find(home)!,
-      }),
-    );
-  }
-  expect(shipPrefabBinding(db, home)!.doc.theme).toBe("federation");
+  paintStation(w, start);
   // A damaged station fitting uses the same recovery rule as one aboard a ship.
   const solar = "solar-array.md";
   const full = partMaterials(solar, station.catalog.get(solar)!.massKg);
@@ -731,11 +736,27 @@ it("stamps one XL landing pad, powers it from the core and links the lobby to th
       (s) => s.stationId === pad,
     ),
   ).toBe(false);
-  expect(
-    visibleStations(w.harness.viewContext(pilot.auth)).some(
+  const wing = () =>
+    visibleStations(w.harness.viewContext(pilot.auth)).find(
       (s) => s.stationId === pad,
+    );
+  expect(wing()).toMatchObject({ factionId: "", paint: station.doc.theme });
+  paintStation(w, () =>
+    w.run(pilot.auth, (ctx) =>
+      startShipBuildQueue(ctx, {
+        shipId: home,
+        expectedInstanceRevision: expectedRevision,
+        commandsJson: JSON.stringify([
+          {
+            do: "look",
+            look: { ...shipLookOf(station.doc), theme: "federation" },
+          },
+        ]),
+        operationId: "paint-hangar",
+      }),
     ),
-  ).toBe(true);
+  );
+  expect(wing()).toMatchObject({ factionId: "", paint: "federation" });
   const step = (localX: number, localY: number, dx: number, dy: number) =>
     w.run(pilot.auth, (ctx) => {
       const actor = {

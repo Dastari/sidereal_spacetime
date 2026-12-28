@@ -4946,6 +4946,7 @@ async function buildWorld(
       input.station?.id,
       input.station?.planId,
       input.station?.planRevision,
+      input.station?.factionId,
     ]);
   /** Builds a vessel under a hidden root. `ahead`: the player is not going there yet. */
   async function loadVessel(

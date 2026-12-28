@@ -7819,6 +7819,7 @@ export const StationInView = __t.object("StationInView", {
   heading: __t.f64(),
   stage: __t.string(),
   revision: __t.u64(),
+  paint: __t.string(),
 });
 export type StationInView = __Infer<typeof StationInView>;
 

@@ -237,7 +237,7 @@ export function stampHomePad(
     planId: HOME_PAD_PLAN.id,
     planRevision: HOME_PAD_PLAN.revision,
     name: db.ship.id.find(shipId)!.name.slice(0, 48) + " · Hangar",
-    factionId: "industrial",
+    factionId: "",
     stage: "found",
   });
   wakeShipPower(db, shipId);
