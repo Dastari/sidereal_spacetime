@@ -10,6 +10,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { visitorStationShell } from "./station-room-views";
 import { placedHere } from "./station-trespass";
 import { changePlanMachines, planMachines } from "./developer-machines";
 import { giveRescueSuit } from "./rescue-suit";
@@ -933,7 +934,7 @@ export function publishedStationPlanForCaller(
         host.planId === args.planId && host.planRevision === args.planRevision,
     )
   ) {
-    return canonical;
+    return visitorStationShell(canonical);
   }
   return "";
 }
