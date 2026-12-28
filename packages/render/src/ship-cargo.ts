@@ -79,6 +79,7 @@ type Design = {
 // One digest per authored model. The simulation owns all stacking dimensions.
 // Leave a narrow panel gap on each side, never between vertical stack planes.
 function designFor(kind: CargoContainerSizeClass): Design {
+  if (kind === "ship-part-box") return designFor("cargo-crate-large");
   if (kind === "suit-propellant-tank")
     return {
       source: "/assets/ship-objects/airlock-r001/eva-propellant.glb",
@@ -114,6 +115,7 @@ async function farFreight(
   paint: ReturnType<typeof freightPaintKey>,
   signal: AbortSignal,
 ) {
+  if (kind === "ship-part-box") kind = "cargo-crate-large";
   const sha256 = (freightFarHashes as Record<string, string>)[kind];
   if (!sha256) return;
   const source = `/assets/ship-objects/freight-far-r002/${kind}.glb`;

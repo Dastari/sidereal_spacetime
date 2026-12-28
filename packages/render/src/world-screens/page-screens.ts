@@ -17,7 +17,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import {
   canvasPixels,
   type ScreenUse,
-  USE_FILLS,
+  useView,
 } from "@sidereal/content/screen-fit";
 import {
   SCREEN_FADE_MS,
@@ -48,6 +48,8 @@ export interface PageScreensState {
   /** One that is near and large enough to be used from where the player stands, and how
    * many pixels of the monitor it is high. */
   live?: { id: string; highPx: number };
+  /** Of the view, below the glass in use: nothing of the glass comes there. */
+  foot?: number;
   /** Those that somebody else uses. */
   busy?: ReadonlySet<string>;
   /** Only displays on the lines the server shows on this deck. */
@@ -389,6 +391,7 @@ export function attachPageScreens(
   }
   const middle = new Vector3(),
     front = new Vector3(),
+    upward = new Vector3(),
     aim = new Vector3(),
     offset = new Vector3(),
     way3 = new Vector3(),
@@ -396,7 +399,8 @@ export function attachPageScreens(
     /** The camera of the picture that the player looks at, and where it stood. */
     seen = Matrix.Identity(),
     eye = new Vector3();
-  let player: ArcRotateCamera | undefined;
+  let player: ArcRotateCamera | undefined,
+    foot = 0;
   const watch = scene.onAfterRenderCameraObservable.add((camera) => {
     if (camera !== player) return;
     seen.copyFrom(camera.getTransformationMatrix());
@@ -424,12 +428,19 @@ export function attachPageScreens(
     }
     front.normalize();
     const engine = scene.getEngine(),
-      aspect = engine.getRenderWidth() / Math.max(1, engine.getRenderHeight()),
-      tan = Math.tan(camera.fov / 2);
-    return (
-      Math.max(screen.heightM / (2 * tan), screen.widthM / (2 * tan * aspect)) /
-      USE_FILLS
+      { highM, downM } = useView(
+        screen,
+        engine.getRenderWidth() / Math.max(1, engine.getRenderHeight()),
+        foot,
+      );
+    // Over the player's own key for leaving, not under it.
+    Vector3.TransformNormalFromFloatsToRef(
+      ...([0, 1, 0] as const),
+      root.getWorldMatrix(),
+      upward,
     );
+    middle.subtractInPlace(upward.normalize().scaleInPlace(downM));
+    return highM / (2 * Math.tan(camera.fov / 2));
   }
   const heightPx = ({ root, screen }: Shown, camera: ArcRotateCamera) =>
     (screen.heightM * scene.getEngine().getRenderHeight()) /
@@ -443,7 +454,14 @@ export function attachPageScreens(
   return {
     /** Before the camera is final: on the way to the glass in use, and back. Gives
      * the metres before the camera in which nothing is drawn. */
-    aim(camera: ArcRotateCamera, dt: number, reducedMotion?: boolean) {
+    aim(
+      camera: ArcRotateCamera,
+      dt: number,
+      reducedMotion?: boolean,
+      /** Of the view, below the glass: the player's own keys are there. */
+      footShare = 0,
+    ) {
+      foot = footShare;
       const own = used === undefined ? undefined : shown.get(used);
       if (own) glideTo = own;
       const step = reducedMotion ? 1 : Math.min(dt, 0.1) / GLIDE_S;
