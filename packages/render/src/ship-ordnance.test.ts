@@ -231,3 +231,20 @@ it("draws as many rounds of a pod side by side as one can tell apart", () => {
   // Two of them, side by side, are never both left out.
   expect(seen(6, salvo.slice(5, 7))).toHaveLength(1);
 });
+
+it("a missile that was shot down breaks up without the wave of its warhead", () => {
+  const draw = probe(),
+    input = {
+      ordnanceImpacts: [{ ...impact, payload: "intercept", radiusM: 1.5 }],
+    };
+  draw(0, { missiles: [missile] });
+  draw(5, input);
+  const frame = draw(200, input);
+  expect(frame(Shape.Shock)).toHaveLength(0);
+  expect(frame(Shape.Fire).length).toBeGreaterThan(0);
+  // Its pieces fly on the way that it flew.
+  const chips = frame(Shape.Chip),
+    middle = chips.reduce((n, c) => n + c.startX, 0) / chips.length;
+  expect(chips.length).toBeGreaterThan(3);
+  expect(middle).toBeGreaterThan(48.3);
+});

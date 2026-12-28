@@ -33,9 +33,11 @@ export interface MessageSources {
     readonly read?: () => void;
     readonly map?: Message["action"];
   };
+  /** What a skill that runs does now, or what somebody else's does for the player. */
+  readonly skill?: string;
   readonly quest?: Passing;
   readonly gain?: Passing;
-  /** A place that is near while something else is selected. */
+  /** A place that is near and not selected. */
   readonly near?: TargetHint;
   readonly select?: (id: string) => void;
   /** A lower quality that would run better here. */
@@ -96,6 +98,12 @@ export function gameMessages(s: MessageSources): Message[] {
       ...{ title, text: short ?? advice, advice, ...more },
     });
   }
+  if (s.skill)
+    out.push({
+      // The same skill with other figures is no other message.
+      id: "skill:" + s.skill.replace(/[\d.,]+/g, "#"),
+      ...{ icon: "star", text: s.skill, folds: true },
+    });
   if (s.attack) {
     const { id, name, startedMs, read, map } = s.attack;
     out.push({

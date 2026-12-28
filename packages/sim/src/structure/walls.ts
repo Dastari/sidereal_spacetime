@@ -27,7 +27,7 @@ import {
   FACE,
 } from "./pen";
 import { bendAt, curveAt, mitreOf, smoothAt } from "./outline";
-import { equipment, service } from "./wall-equipment";
+import { equipment, NARROW_PLATE, service } from "./wall-equipment";
 import { doorway } from "./doors";
 import { glazingOf } from "./cockpit";
 
@@ -148,7 +148,8 @@ function wallFace(
     );
     const key = `${seed}:${i}`,
       kind = pen.out.equipment.get(key);
-    if (w >= 16)
+    // Beside a door there is room for one narrow thing.
+    if (w >= NARROW_PLATE)
       pen.out.walls.push({
         key,
         room: pen.zone,
@@ -415,6 +416,8 @@ export function walls(out: BuiltStructure, input: StructureInput) {
             ) ?? input.rooms[0]!
           ).id,
           { x: p[0], y: p[1], turn: 0 },
+          // Of its own, as a wall between rooms: it is covered with the rooms around it.
+          `post:${k}`,
         ),
         wall,
         floor,
