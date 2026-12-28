@@ -52,6 +52,8 @@ function crowdBatch(name) {
 let crowdNames, crowdCalled = {};
 // Which code reads the rows: the call path of every 101st decoded row of a step, command or view.
 let crowdSeen = 0, crowdPaths, crowdWho = "", crowdAsked = 0;
+// Rows and runs of each command, and of each view with the command that ran it.
+let crowdReads = {}, crowdRead1 = [0, 0], crowdCommand = "";
 const crowdTables = new WeakMap();
 function crowdTable(deserialize, name) {
   crowdTables.set(deserialize, name);
@@ -59,6 +61,7 @@ function crowdTable(deserialize, name) {
 }
 function crowdRead(deserialize) {
   crowdRows[0]++;
+  crowdRead1[0]++;
   if (!crowdPaths || ++crowdSeen % 101) return;
   const limit = Error.stackTraceLimit;
   Error.stackTraceLimit = 40;
@@ -68,9 +71,16 @@ function crowdRead(deserialize) {
   crowdPaths[key] = (crowdPaths[key] ?? 0) + 1;
 }
 // Commands and views may run in an instance of the module that never takes a step.
-function crowdAsks(who) {
+function crowdAsks(who, view) {
   crowdWho = who;
-  if (!crowdPaths || ++crowdAsked % 1000) return;
+  if (!view) crowdCommand = who;
+  if (crowdAsked++ % 1000 === 999) {
+    console.info("crowd_reads " + JSON.stringify(crowdReads));
+    crowdReads = {};
+  }
+  crowdRead1 = crowdReads[view ? who + "<" + crowdCommand : who] ??= [0, 0];
+  crowdRead1[1]++;
+  if (!crowdPaths || crowdAsked % 1000) return;
   console.info("crowd_paths " + JSON.stringify(crowdPaths));
   crowdPaths = {};
 }
@@ -78,7 +88,7 @@ function crowdView(schema, id, anonymous) {
   crowdNames ??= new Map(schema.moduleDef.views.map((v) => [v.isAnonymous + ":" + v.index, v.sourceName]));
   const name = crowdNames.get(anonymous + ":" + id);
   crowdCalled[name] = (crowdCalled[name] ?? 0) + 1;
-  crowdAsks(name);
+  crowdAsks(name, true);
 }
 function crowdNext(name) {
   if (crowdPhase) console.timeEnd("crowd_" + crowdPhase);
@@ -233,12 +243,24 @@ def readers(messages, steps):
             for kind, rows in (("tables", tables), ("functions", functions))}
 
 
+def asked(messages):
+    """Runs and rows read a run, of every command and of every view by the command that ran it."""
+    total = defaultdict(lambda: [0, 0])
+    for message in messages:
+        for who, (rows, runs) in json.loads(message.split(" ", 1)[1]).items():
+            total[who][0] += rows
+            total[who][1] += runs
+    top = sorted(total.items(), key=lambda r: -r[1][0])[:60]
+    return {who: [runs, round(rows / max(1, runs), 1)] for who, (rows, runs) in top}
+
+
 def report(logs, windows):
     # The local JS client and private database share the same wall clock. Group
     # timers by step completion, even when the first step straddled admission.
     samples = [[] for _ in windows]
     steps = [[] for _ in windows]
     paths = [[] for _ in windows]
+    reads = [[] for _ in windows]
     pending = []
     lines = logs.splitlines()
     for index, line in enumerate(lines):
@@ -257,8 +279,8 @@ def report(logs, windows):
             pending.append(message)
             continue
         is_step = message.startswith("crowd_step ")
-        if message.startswith("crowd_paths "):
-            for window, told in zip(windows, paths, strict=True):
+        if message.startswith(("crowd_paths ", "crowd_reads ")):
+            for window, told in zip(windows, paths if "crowd_paths " in message else reads, strict=True):
                 if window["start"] <= row["ts"] < window["end"]:
                     told.append(message)
             continue
@@ -276,9 +298,11 @@ def report(logs, windows):
                 sample.append(message)
         if is_step:
             pending.clear()
-    for sample, taken, told, window in zip(samples, steps, paths, windows, strict=True):
+    for sample, taken, told, read, window in zip(samples, steps, paths, reads, windows, strict=True):
         print("PHASES", json.dumps(summarize(sample, window), separators=(",", ":")))
         if late := slowest(taken):
             print("SLOW", json.dumps(late, separators=(",", ":")))
+        if read:
+            print("READS", json.dumps(asked(read), separators=(",", ":")))
         if told:
             print("READERS", json.dumps(readers(told, len(taken)), separators=(",", ":")))
