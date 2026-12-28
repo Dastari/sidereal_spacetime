@@ -1,0 +1,28 @@
+const OWN = "fed.m.wayfarer-plan";
+const { spawn } = await import("node:child_process"), { writeFileSync: wf } = await import("node:fs");
+await ev(`(() => { window.meC = () => [...conn.db.ownCharacters.iter()][0]; window.shipNow = () => conn.db.visibleShipMotion.shipId.find(meC().shipId); })()`);
+await size(960, 540);
+const ship = (await J("meC()")).shipId; op("move", ship, 0, -3000, 0); await sleep(1500);
+const stand = async (x, y) => { sql(`UPDATE character SET local_x = ${x.toFixed(2)}, local_y = ${y.toFixed(2)} WHERE id = '${me}'`); await sleep(2500); };
+const foes = {}, start = async (name, prefab, x, y, h) => { const f = "/tmp/foe-" + name; wf(f, "{}");
+  const p = spawn("npx", ["tsx", "__REPO__/tmp-pad/play/op.mts", "foe2", f, x, y, h, prefab, name].map(String), { stdio: ["ignore", "pipe", "pipe"] }), one = foes[name] = { p, x, y, h, prefab, ship: "", order: (o) => wf(f, JSON.stringify(o)) };
+  const told = (d) => { const t = String(d).trim(); say(name, t.slice(0, 300)); const k = /FOE READY \S+ (\S+)/.exec(t); if (k) one.ship = k[1]; }; p.stdout.on("data", told); p.stderr.on("data", told);
+  for (let i = 0; i < 260 && !one.ship; i++) await sleep(1000); return one; };
+const B = await start("Crescent", "au.m.crescent-plan", -40, -2997, Math.atan2(-40, -3));
+// What is heard and how the rooms stand, with the moment of the film.
+await ev(`(() => { window.__cues = []; window.states = []; let last = ""; const shot = window.__shot; window.__shot = (c) => { shot(c); const s = window.__sound; if (!s) return; const t = JSON.stringify({ alarms: s.alarms, breach: s.breach, powered: s.powered, room: s.room, kPa: s.pressureKpa && Math.round(s.pressureKpa), warn: s.localPressureWarning }); if (t !== last) { last = t; window.states.push([Math.round(performance.now()), t]); } }; })()`);
+const told = async (name, from) => { for (const c of await J("window.__cues.splice(0)")) if (c[1] !== "step") say("CUE", name, c[0] - from, c.slice(1).join(" ")); for (const c of await J("window.states.splice(0)")) say("STATE", name, c[0] - from, c[1]); 
+  say("PARTS", name, JSON.stringify(await J(`[...conn.db.ownShipComponentDamage?.iter?.() ?? []].filter((d) => d.shipId === "${ship}").map((d) => [d.objectId, Math.round(d.hp)])`).catch(() => "?")));
+  say("LOGS", name, sql(`SELECT object_id, hp FROM ship_component_damage WHERE ship_id = '${ship}'`).replace(/\s+/g, " ").slice(0, 700), "CELLS", sql(`SELECT COUNT(*) AS n FROM ship_voxel_damage WHERE ship_id = '${ship}'`).replace(/\s+/g, " ")); };
+const zoom = async (n) => { for (let i = 0; i < Math.abs(n); i++) { await send("Input.dispatchMouseEvent", { type: "mouseWheel", x: 480, y: 270, deltaX: 0, deltaY: n > 0 ? -240 : 240 }); await sleep(200); } };
+const G = JSON.parse(op("mounts", B.prefab)); say("guns", Object.entries(G).filter(([, g]) => /cannon|plasma|lance|laser|rail|flak|missile/.test(g.component)).map(([k, g]) => k + "=" + g.component).join(" "));
+const guns = Object.entries(G).filter(([, g]) => /cannon|plasma|beam|laser|rail|flak/.test(g.component) && !/point/.test(g.component)).map(([k]) => k);
+const part = async (name, seconds, x, y, during) => { await stand(x, y); await draw3d(true); await sleep(7000); await shot(name + "-before"); await draw3d(false); await ev("window.__cues.length = 0; window.states.length = 0"); const from = await ev("performance.now()"); await film(name, seconds, during, 80, 160); await told(name, from + 1500); await draw3d(true); await sleep(2500); await shot(name + "-after"); await draw3d(false); };
+const bare = async (at, from, to) => { for (let t = from; t < to; t += 700) { await at(t); opx("bare", ship); } };
+await draw3d(true); await sleep(3000); await zoom(5); await sleep(3000);
+await part("x-open", 0.4, -4, 2.5, async () => { for (let i = 0; i < 16; i++) { await opx("bare", ship); await opx("cool", B.ship); B.order({ guns, at: [-8, -2997], wide: 1.2 }); await sleep(1500); } });
+B.order({}); await sleep(6000); let on = true;
+const fill = (async () => { while (on) { await opx("sql", `UPDATE prefab_compartment_atmosphere SET pressure_kpa = 95.0 WHERE ship_id = '${ship}'`); await sleep(300); } })();
+await part("c-air", 2.6, -4, 2.5, async () => {}); on = false; await fill;
+await part("d-engine", 3, 0, -7.6, async (at) => { await at(600); opx("hurt", ship, OWN, "main-s", 0); });
+B.order({ end: true }); await sleep(500); B.p.kill(); wf("__REPO__/tmp-pad/play/cmd/stop", "");
