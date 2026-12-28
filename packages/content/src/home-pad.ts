@@ -1,6 +1,10 @@
 /** A station wing with its mouth at (0, 0). +X points aft towards the
  * fixed bow of the core. The upper and lower landings meet at that end. */
-import type { StationPlan, StationRoom } from "./station-plan";
+import {
+  STATION_NAME,
+  type StationPlan,
+  type StationRoom,
+} from "./station-plan";
 import { LANDING_PAD, landingPadSize } from "./landing-pads";
 import { G } from "./construction-grammar";
 
@@ -52,6 +56,7 @@ export const HOME_PAD_PLAN: StationPlan = {
   schema: "sidereal.station-plan.v1",
   id: "home-pad",
   name: "Station hangar",
+  home: true,
   revision: 1,
   status: "proposed",
   districts: [{ id: district, letter: "H", name: "Hangars", color: "#ffb02e" }],
@@ -63,7 +68,7 @@ export const HOME_PAD_PLAN: StationPlan = {
       shape: "rect",
       origin: [0, 0],
       angleDeg: 0,
-      bounds: [0, -span / 2, end, span / 2],
+      bounds: [0, -span / 2, end + 1, span / 2],
       decks: [below, 0, 1, deck, deck + 1],
     },
   ],
@@ -104,12 +109,31 @@ export const HOME_PAD_PLAN: StationPlan = {
       below,
       [hangar, -4, end, 4],
       "room",
-      1,
+      LANDING_PAD.hangarStoreys,
       "public",
     ),
+    // One metre inside the hull of the core: the threshold of the workshop.
+    {
+      ...room("core-door", "Build Control", "2-C1", deck, [end, 1, end + 1, 3]),
+      access: "public",
+      within: true,
+    },
     room("v-P1-3", "Open to the landing pad", "3-V1", deck + 1, top, "void"),
     ...[0, 1].map((i) =>
       room("v-P1-" + i, "Open to the hangar", i + "-V1", i, bottom, "void"),
+    ),
+    // The lift goes up in a closed shaft, never through open space.
+    ...[0, 1].map((i) =>
+      room(
+        "v-H1-" + i,
+        "Open to the passage",
+        i + "-V2",
+        i,
+        [hangar, -4, end, 4],
+        "void",
+        1,
+        "public",
+      ),
     ),
   ],
   doors: [
@@ -120,10 +144,21 @@ export const HOME_PAD_PLAN: StationPlan = {
       a: "own-hangar-P1",
       b: "hangar-way",
       axis: "y",
-      at: [hangar, 0],
+      at: [hangar, 1],
       width: 4,
       kind: "airlock",
       chamber: 3,
+    },
+    {
+      wing,
+      id: "hangar-lobby--core",
+      deck,
+      a: "hangar-lobby",
+      b: "core-door",
+      axis: "y",
+      at: [end, 2],
+      width: 2,
+      kind: "sliding",
     },
     {
       wing,
@@ -143,7 +178,7 @@ export const HOME_PAD_PLAN: StationPlan = {
       name: "Hangars",
       wing,
       kind: "lift",
-      rect: [end - 5, -3, end - 1, 1],
+      rect: [end - 5, -4, end - 1, 0],
       stops: [
         { deck: below, room: "hangar-way", side: "n" },
         { deck, room: "hangar-lobby", side: "n" },
@@ -195,12 +230,24 @@ export const HOME_PAD_PLAN: StationPlan = {
       points: [
         [end - 3, 2],
         [hangar + 2, 2],
-        [hangar + 2, 0],
-        [hangar, 0],
+        [hangar + 2, 1],
+        [hangar, 1],
       ],
     },
   ],
-  fixtures: [],
+  fixtures: [
+    // The name that the owner gave the station, written in light.
+    {
+      ...{ id: "name-hangar", wing, deck: below, room: "hangar-way" },
+      ...{ kind: "neon", at: [hangar, 1], rotationDeg: 90 },
+      ...{ text: STATION_NAME, color: "#ffb02e" },
+    },
+    {
+      ...{ id: "name-lobby", wing, deck, room: "core-door" },
+      ...{ kind: "neon", at: [end, 2], rotationDeg: 90 },
+      ...{ text: STATION_NAME, icon: "wrench", color: "#ffb02e" },
+    },
+  ],
 };
 export const homePadId = (core: string) => "pad-" + core;
 export const coreOfPad = (id: string) =>

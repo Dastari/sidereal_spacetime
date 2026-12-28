@@ -867,6 +867,11 @@ const PIECES = read({
     "Security",
     "Photos, notes and red threads. Do not lean on it.",
   ],
+  "board.own.3": [
+    "Empty sign board",
+    "Sign",
+    "The lamp works, the board is free. It waits for a sign of your own.",
+  ],
   "board.pods.2": [
     "Pod board",
     "Information",

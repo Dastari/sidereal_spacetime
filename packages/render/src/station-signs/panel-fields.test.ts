@@ -49,7 +49,9 @@ import {
 import { SIGN_MARGIN_M, signMargin, type WayOut } from "./pages";
 import { SignQuads, type SignInk } from "./quads";
 import { routeMap } from "./route-map";
+import { wallPrintsOf } from "@sidereal/sim/station-wall-signs";
 import { uniquesSign } from "./uniques";
+import { wallPrint } from "./walls";
 
 /** A canvas that draws nothing: only the places on the panels matter here. */
 const canvas = new Proxy(
@@ -461,5 +463,26 @@ it("uses the full width over the Cargo bay for the way, metres and exit", () => 
   for (const [i, { box }] of words.entries()) {
     expect(box[3] + box[1]).toBeCloseTo(0);
     expect(box[3] - box[1]).toBeGreaterThanOrEqual(i ? 0.425 : 0.5);
+  }
+});
+
+it("wears paint on a wall across and along, whichever way the wall faces", () => {
+  for (const facing of [0, 1] as const) {
+    const out = new SignQuads(atlas);
+    wallPrint(
+      out,
+      {
+        ...wallPrintsOf(KEYSTONE_PLAN).find((p) => p.kind === "room")!,
+        facing,
+      },
+      0,
+      0.1,
+    );
+    const range = (axis: number) => {
+      const on = out.uvs2.filter((_, i) => i % 2 === axis);
+      return Math.max(...on) - Math.min(...on);
+    };
+    expect(range(0)).toBeGreaterThan(0.1);
+    expect(range(1)).toBeGreaterThan(0.1);
   }
 });

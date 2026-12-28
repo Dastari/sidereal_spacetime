@@ -1,3 +1,4 @@
+import { homePadId } from "@sidereal/content/home-pad";
 import { visiblePipelines } from "./visible-pipelines";
 import { createRosterArrivals, type ArrivalCue } from "./roster-arrivals";
 import { qualitySession } from "./quality-session";
@@ -3960,6 +3961,10 @@ async function buildWorld(
     const named =
       (aboard && remoteShips?.ownName(aboard)) || state.shipName || undefined;
     if (named !== undefined) prefabView?.setName?.(named);
+    if (prefabView?.setBowDoor && aboard)
+      prefabView.setBowDoor(
+        !!state.stations?.some(({ id }) => id === homePadId(aboard)),
+      );
     deckLight.dim(
       prefabView?.darkRooms?.() ?? 0,
       prefabView?.unlitRooms?.() ?? 0,

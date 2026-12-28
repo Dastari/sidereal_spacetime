@@ -93,7 +93,8 @@ export function stationRoofFields(plan: StationPlan): StationRoofField[] {
     ...codeFields(plan),
     ...stationPrintsBesideCodes(plan).map((print) => {
       const { kind, room, at, width, cap } = print;
-      if (kind === "name") return { room, at, width, depth: cap * 1.15 };
+      if (kind === "name")
+        return { room, at, width, depth: cap * 1.15 + (plan.home ? 1.5 : 0) };
       // Slashes stand under the number, whichever way that is on the wing.
       const { angleDeg } = plan.wings.find(({ id }) => id === print.wing)!,
         down = Math.cos((angleDeg * Math.PI) / 180) < 0 ? 0.13 : -0.13;
