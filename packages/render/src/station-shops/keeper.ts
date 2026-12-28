@@ -1,14 +1,11 @@
 /**
  * The person behind a shop's counter (#490): the crew body in work clothes, put
- * in one standing pose and baked, so that a shop's staff cost three draws and
+ * in one standing pose and baked, so that a shop's staff cost two draws and
  * no animation. For a player close by, `wake` gives the same person a body that
  * moves (#877).
  */
-import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
-import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -22,9 +19,10 @@ import { createVoxelCrewVisual } from "../crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../crew/voxel-crew-outfit";
 import { type LivingBody, livingBody } from "../station-people/body";
 import { wearClothes } from "../station-people/worn-clothes";
-import { pointsOf } from "../compact-geometry";
+import { pointsOf, replacePoints } from "../compact-geometry";
 import { addFarVersion, plainerVersion } from "../screen-detail";
-import { bake, dress, type Finishes, still } from "./bake";
+import { bake, type Finishes, painted, still } from "./bake";
+import { type FacePicture, paintedFace } from "./painted-face";
 
 type Look = CrewAppearance & Pick<NpcLook, "wear"> & { figure?: true };
 /** A dressed body has 9,000 triangles and stands 80 dots high on the screen. */
@@ -35,7 +33,6 @@ const textureOf = (mesh: Mesh) =>
   mesh.material instanceof PBRMaterial ? mesh.material.albedoTexture : null;
 
 export function createShopKeepers(scene: Scene, finishes: Finishes) {
-  const owned = new Set<{ dispose(): void }>();
   let disposed = false;
 
   /** Clothes load and the pose settles while the scene draws; the half-dressed
@@ -62,49 +59,17 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     });
   }
 
-  /** The face is a small picture; it keeps its own material. */
-  function face(
-    mesh: Mesh,
-    node: TransformNode,
-    picture: { size: number; rgba: Uint8Array } | undefined,
-  ) {
-    const data = still(mesh);
-    data.transform(mesh.computeWorldMatrix(true).multiply(FACING));
-    const copy = new Mesh("shop-keeper:face", scene);
-    data.applyToMesh(copy);
-    copy.removeVerticesData(VertexBuffer.ColorKind);
-    const skin = new PBRMaterial("shop-keeper-face", scene);
-    skin.metallic = 0;
-    skin.roughness = 0.8;
-    skin.backFaceCulling = false;
-    let own: RawTexture | undefined;
-    if (picture) {
-      own = RawTexture.CreateRGBATexture(
-        picture.rgba,
-        picture.size,
-        picture.size,
-        scene,
-        false,
-        false,
-        Texture.NEAREST_SAMPLINGMODE,
-      );
-      own.wrapU = own.wrapV = Texture.CLAMP_ADDRESSMODE;
-      own.metadata = { pixels: picture };
-      skin.albedoTexture = own;
-      owned.add(own);
-    }
-    copy.material = skin;
-    copy.parent = node;
-    dress(copy);
-    owned.add(skin);
-    // The room of the shop can go long before the shops do.
-    copy.onDisposeObservable.addOnce(() => {
-      for (const thing of [skin, own]) {
-        if (!thing) continue;
-        thing.dispose();
-        owned.delete(thing);
-      }
+  /** The faces of a body as part of what is baked from it. */
+  function facesOf(body: readonly Mesh[], picture?: FacePicture) {
+    const [first, ...rest] = body.filter(textureOf).map((mesh) => {
+      const data = still(mesh);
+      return painted(
+        mesh,
+        picture ? paintedFace(data, picture) : data,
+        mesh.computeWorldMatrix(true).multiply(FACING),
+      ).part;
     });
+    return first && rest.length ? first.merge(rest, true) : first;
   }
 
   // One body is dressed at a time: a shop full of figures must not stop a frame.
@@ -225,6 +190,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         scene,
         { origin: FACING },
       );
+      const face = look.figure ? undefined : facesOf(body, features.pixels);
       for (const part of parts) {
         // Figures are joined with the goods around them later, in one version.
         const far = look.figure
@@ -233,11 +199,13 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         if (disposed || scene.isDisposed) return undefined;
         part.parent = node;
         part.isVisible = true;
+        // Only now: a plainer version must not leave an eye out.
+        if (face && part.material === finishes.lit) {
+          replacePoints(part, pointsOf(part).merge(face));
+          far?.merge(face);
+        }
         if (far) addFarVersion(part, far);
       }
-      if (!look.figure)
-        for (const mesh of body)
-          if (textureOf(mesh)) face(mesh, node, features.pixels);
       return node;
     } catch (error) {
       // The shop still trades with nobody behind the counter.
@@ -269,7 +237,6 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       ),
     dispose() {
       disposed = true;
-      for (const thing of owned) thing.dispose();
     },
   };
 }
