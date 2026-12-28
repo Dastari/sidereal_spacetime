@@ -251,6 +251,23 @@ export function stationWays(
   const leg = (room: string, a: StationPoint, b: StationPoint) =>
     walkLength(a, b, circles.get(room) ?? []);
 
+  // All signs ask about the same walks through a room. Measure each
+  // directed leg once per plan and access level. Counters and the final
+  // room still depend on the destination, and the first step on the reader.
+  type Leg = { room: string; from: WayNode; length: number };
+  const approaches = new Map<WayNode, Leg[]>();
+  function legsTo(node: WayNode) {
+    const known = approaches.get(node);
+    if (known) return known;
+    const steps: Leg[] = [];
+    for (const room of node.rooms)
+      for (const from of nodesOf.get(room)!)
+        if (from !== node)
+          steps.push({ room, from, length: leg(room, from.at, node.at) });
+    approaches.set(node, steps);
+    return steps;
+  }
+
   type Reach = { cost: number; onward?: string };
   const cache = new Map<string, Map<string, Reach>>();
   /** Cost from each node to the room, and the node after it. */
@@ -258,18 +275,17 @@ export function stationWays(
     const known = cache.get(target);
     if (known) return known;
     const best = new Map<string, Reach>();
-    const open = new Set<string>();
+    const open = new Map<string, number>();
     const closed = ({ serves }: WayNode) => !!serves && serves !== target;
     for (const node of nodesOf.get(target) ?? []) {
       if (closed(node)) continue;
       best.set(node.id, { cost: 0 });
-      open.add(node.id);
+      open.set(node.id, 0);
     }
     while (open.size) {
       let id = "",
         cost = Infinity;
-      for (const key of open) {
-        const c = best.get(key)!.cost;
+      for (const [key, c] of open) {
         if (c < cost || (c === cost && key < id)) [id, cost] = [key, c];
       }
       open.delete(id);
@@ -278,13 +294,10 @@ export function stationWays(
         const old = best.get(from);
         if (old && old.cost <= cost + step + 1e-9) return;
         best.set(from, { cost: cost + step, onward: id });
-        open.add(from);
+        open.set(from, cost + step);
       };
-      for (const room of node.rooms)
-        if (room !== target)
-          for (const other of nodesOf.get(room)!)
-            if (other !== node && !closed(other))
-              relax(other.id, leg(room, other.at, node.at));
+      for (const { room, from, length } of legsTo(node))
+        if (room !== target && !closed(from)) relax(from.id, length);
       for (const { node: other, cost: step } of node.across) relax(other, step);
     }
     cache.set(target, best);
