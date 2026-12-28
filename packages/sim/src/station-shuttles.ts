@@ -24,7 +24,6 @@ import {
   type BerthFit,
 } from "./station-docking";
 import { stationPosts } from "./station-posts";
-import type { CompiledStation } from "./station-structure";
 import { roundTimes } from "./station-visitors";
 
 const { wayInSeconds, wayOutSeconds } = DELIVERY_SHIP;
@@ -51,7 +50,7 @@ interface Line {
 }
 /** The gate for ships that a round begins and ends at. */
 export const visitorBerth = (
-  { plan }: CompiledStation,
+  { plan }: { plan: StationPlan },
   { deck, ways }: PostRound,
 ) =>
   shipBerths(plan).find(
@@ -60,10 +59,10 @@ export const visitorBerth = (
       plan.rooms.find(({ id }) => id === room)?.deck === deck &&
       Math.hypot(at[0] - ways[0]![0]![0], at[1] - ways[0]![0]![1]) < GATE_M,
   );
-const lines = new WeakMap<CompiledStation, readonly Line[]>();
+const lines = new WeakMap<StationPlan, readonly Line[]>();
 /** The parties that come through a gate for ships, and through which one. */
-function linesOf(station: CompiledStation): readonly Line[] {
-  let found = lines.get(station);
+function linesOf(station: { plan: StationPlan }): readonly Line[] {
+  let found = lines.get(station.plan);
   if (found) return found;
   const parties = new Map<string, Line>();
   for (const { round } of stationPosts(station.plan)) {
@@ -79,14 +78,14 @@ function linesOf(station: CompiledStation): readonly Line[] {
       });
     else line.behindS = Math.max(round.behindS, line.behindS);
   }
-  lines.set(station, (found = [...parties.values()]));
+  lines.set(station.plan, (found = [...parties.values()]));
   return found;
 }
 
 /** The visits whose ship is to be seen at some time between the two, the earliest first. Of two that
  * want the gates at the same time only the first comes: one hall, one shuttle. */
 export function shuttleVisits(
-  station: CompiledStation,
+  station: { plan: StationPlan },
   fromMs: number,
   toMs: number,
 ): ShuttleVisit[] {
