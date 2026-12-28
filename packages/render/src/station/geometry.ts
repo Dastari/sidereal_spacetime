@@ -245,37 +245,41 @@ export function createStationGeometry(
   let body = Infinity;
 
   /** One mesh of some of the triangles, with only the corners they use. */
-  function meshOf(
-    name: string,
-    scene: Scene,
-    part: readonly number[],
-    held: boolean,
-  ) {
-    if (!part.length) return undefined;
+  /** Yield while packing a busy part without adding draws to the finished station. */
+  function* packed(part: readonly number[]) {
     const at = new Map<number, number>(),
-      index = part.map((corner) => {
-        let own = at.get(corner);
-        if (own === undefined) at.set(corner, (own = at.size));
-        return own;
-      }),
-      pick = (from: readonly number[], size: number) => {
-        const out = new Float32Array(at.size * size);
-        for (const [corner, own] of at)
-          for (let k = 0; k < size; k++)
-            out[own * size + k] = from[corner * size + k]!;
-        return out;
-      };
+      index = new Uint32Array(part.length);
+    for (let i = 0; i < part.length; i++) {
+      if (i && i % 3072 === 0) yield;
+      const corner = part[i]!;
+      let own = at.get(corner);
+      if (own === undefined) at.set(corner, (own = at.size));
+      index[i] = own;
+    }
     const data = new VertexData();
-    data.positions = pick(positions, 3);
-    data.normals = pick(normals, 3);
-    // The second UV set (there is no first) picks the paint: column is the slot, row the district.
-    data.uvs2 = pick(paints, 2).map(
-      (value, i) =>
-        (value + 0.5) / (i % 2 ? STATION_TABLE_ROWS : STATION_PALETTE_COLUMNS),
-    );
-    data.colors = pick(colors, 4);
-    data.indices =
-      at.size < 65_536 ? new Uint16Array(index) : new Uint32Array(index);
+    const points = new Float32Array(at.size * 3),
+      directions = new Float32Array(at.size * 3),
+      paint = new Float32Array(at.size * 2),
+      light = new Float32Array(at.size * 4);
+    for (const [corner, own] of at) {
+      if (own && own % 1024 === 0) yield;
+      for (let k = 0; k < 3; k++) {
+        points[own * 3 + k] = positions[corner * 3 + k]!;
+        directions[own * 3 + k] = normals[corner * 3 + k]!;
+      }
+      // The second UV set picks the paint slot and district.
+      paint[own * 2] = (paints[corner * 2]! + 0.5) / STATION_PALETTE_COLUMNS;
+      paint[own * 2 + 1] = (paints[corner * 2 + 1]! + 0.5) / STATION_TABLE_ROWS;
+      for (let k = 0; k < 4; k++) light[own * 4 + k] = colors[corner * 4 + k]!;
+    }
+    data.positions = points;
+    data.normals = directions;
+    data.uvs2 = paint;
+    data.colors = light;
+    data.indices = at.size < 65_536 ? new Uint16Array(index) : index;
+    return data;
+  }
+  function meshOf(name: string, scene: Scene, data: VertexData, held: boolean) {
     const mesh = createCompactMesh(name, scene, data, { light: "pack", held });
     mesh.isPickable = false;
     // By its box, not only by its sphere: the sphere round a long low wall
@@ -670,7 +674,10 @@ export function createStationGeometry(
             sum[k]! * soft * (dirt ? 1 - dirt * DIRT[k]! : 1);
       }
     },
-    build: (name, scene, held = false) => meshOf(name, scene, indices, held),
+    build: (name, scene, held = false) =>
+      indices.length
+        ? meshOf(name, scene, finishSteps(packed(indices)), held)
+        : undefined,
     aside() {
       body = indices.length;
     },
@@ -678,19 +685,11 @@ export function createStationGeometry(
       return finishSteps(this.partSteps(...args));
     },
     *partSteps(name, scene, turn = 0, held = false, partM = STATION_PART_M) {
-      // A tightly detailed pad can put tens of thousands of triangles in a single
-      // spatial bucket. Bound both vertex packing and the following buffer upload.
       const builds: (() => Mesh)[] = [];
-      const batch = 3 * 2048;
       for (const [i, part] of (yield* partsOf(turn, partM)).entries()) {
-        const key = i ? `${name}#${i}` : name;
-        for (let offset = 0; offset < part.length; offset += batch) {
-          const corners =
-            part.length <= batch ? part : part.slice(offset, offset + batch);
-          const label = offset ? `${key}.${offset / batch}` : key;
-          builds.push(() => meshOf(label, scene, corners, held)!);
-          yield;
-        }
+        const data = yield* packed(part);
+        builds.push(() => meshOf(i ? `${name}#${i}` : name, scene, data, held));
+        yield;
       }
       return builds;
     },
