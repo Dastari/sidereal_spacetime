@@ -121,10 +121,11 @@ test("an order to fly to a ship arrives beside it, also when it stopped there la
   expect(late.room).toBeLessThan(100);
 }, 240_000);
 
-test("it flies round a loose rock and stops beside one", () => {
-  const { ship, fly } = between(53, 0),
-    radius = 24,
-    rock = { x: AT.x + 3, y: AT.y + 700 };
+function placeRock(
+  ship: ReturnType<typeof pilotedShip>,
+  rock: Point,
+  radius: number,
+) {
   ship.operator(({ db }) => {
     const body = [...db.systemBody.iter()].find((b) => b.kind === "asteroid")!,
       motion = db.bodyWorldMotion.bodyId.find(body.id)!;
@@ -135,6 +136,13 @@ test("it flies round a loose rock and stops beside one", () => {
       cellY: BigInt(Math.floor(rock.y / 400)),
     });
   });
+}
+
+test("it flies round a loose rock and stops beside one", () => {
+  const { ship, fly } = between(53, 0),
+    radius = 24,
+    rock = { x: AT.x + 3, y: AT.y + 700 };
+  placeRock(ship, rock, radius);
   const away = () =>
     Math.hypot(ship.motion().x - rock.x, ship.motion().y - rock.y) - radius;
   let room = Infinity;
@@ -190,15 +198,39 @@ test("behind a ship at the light of a gate it waits its turn, then goes to the l
     }
   };
   step(() => order().stage === "Queueing", 3_000);
-  expect(order()).toMatchObject({ active: true, stage: "Queueing" });
+  expect(order()).toMatchObject({
+    active: true,
+    stage: "Queueing",
+    reason: "Waiting for a turn",
+  });
   expect(room).toBeGreaterThan(30);
   expect(ship.motion().y).toBeLessThan(second.y);
-  // Longer than a ship that is held by something would be left there.
-  step(() => false, 500);
-  expect(order()).toMatchObject({ active: true, stage: "Queueing" });
+  // A queue can last longer than the three-minute no-progress limit.
+  ship.stepWorldTicks(3800);
+  expect(order()).toMatchObject({
+    active: true,
+    stage: "Queueing",
+    reason: "Waiting for a turn",
+  });
 
   put(0, { x: AT.x + 9_000, y: AT.y });
   put(1, { x: AT.x - 9_000, y: AT.y });
+  // A real obstacle can take the place of the ships. Keep the order but
+  // change the explanation, then resume without another pilot command.
+  placeRock(ship, wait, 12);
+  step(
+    () =>
+      order().reason === "Rock in the gate lane" &&
+      order().stage === "Queueing",
+    1_000,
+  );
+  expect(order()).toMatchObject({
+    active: true,
+    stage: "Queueing",
+    reason: "Rock in the gate lane",
+  });
+  expect(wait.y - ship.motion().y).toBeGreaterThan(22);
+  placeRock(ship, { x: AT.x + 8000, y: AT.y }, 12);
   step(() => !order().active, 3_000);
   expect(order().reason).toBe("Arrived");
   expect(gateAdvice(gate, look, ship.motion())).toBeUndefined();

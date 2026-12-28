@@ -121,7 +121,9 @@ const dark = (material: Material) => {
   return !emissiveIntensity || c.r + c.g + c.b === 0;
 };
 
-/** Solid, in one piece, and moved by nothing but joints and nodes. */
+/** Solid, in one piece, and moved by nothing but joints and nodes. Not in a simple paint, such as the
+ * thrusters of a suit have: none like it is there to join it with, and it would need one more shader
+ * just when somebody goes out. */
 function joinable(mesh: AbstractMesh): mesh is Mesh & { material: Material } {
   const { material } = mesh;
   return (
@@ -137,7 +139,7 @@ function joinable(mesh: AbstractMesh): mesh is Mesh & { material: Material } {
     !(mesh as Mesh).hasThinInstances &&
     !(mesh as Mesh).instances.length &&
     !mesh.isVerticesDataPresent(VertexBuffer.MatricesIndicesExtraKind) &&
-    (material instanceof PBRMaterial || material instanceof StandardMaterial) &&
+    material instanceof PBRMaterial &&
     material.fillMode === 0 &&
     !material.disableDepthWrite &&
     !material.needAlphaBlendingForMesh(mesh) &&

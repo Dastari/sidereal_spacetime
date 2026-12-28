@@ -6,6 +6,7 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { shareOf } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 import {
   SHIP_OPENING_GLSL,
@@ -38,6 +39,7 @@ varying vec2 coord;
 varying vec4 tint;
 varying float shape;
 varying vec3 place;
+uniform float share;
 ${SHIP_OPENING_GLSL}
 void main(){
   float r=length(coord);
@@ -84,7 +86,7 @@ void main(){
     vec2 h=abs(dot(a,a)<dot(b,b)?a:b);
     light=0.16+0.5*smoothstep(0.42,0.49,max(h.y,dot(h,vec2(0.866025,0.5))));
   }
-  gl_FragColor=vec4((tint.rgb*light+vec3(core))*tint.a*(1.0-openedForShip(place)),0.0);
+  gl_FragColor=vec4((tint.rgb*light+vec3(core))*tint.a*share*(1.0-openedForShip(place)),0.0);
 }`;
 export const enum GlowShape {
   Lamp,
@@ -125,7 +127,7 @@ export function createGlowMesh(
         ? ShaderLanguage.WGSL
         : ShaderLanguage.GLSL,
       attributes: ["position", "uv", "color", "profile"],
-      uniforms: ["worldViewProjection", ...SHIP_OPENING_UNIFORMS],
+      uniforms: ["worldViewProjection", "share", ...SHIP_OPENING_UNIFORMS],
       needAlphaBlending: true,
     },
   );
@@ -133,6 +135,10 @@ export function createGlowMesh(
   material.backFaceCulling = false;
   material.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF;
   bindShipOpening(material);
+  // Light has no dots: it grows and shrinks with the docks.
+  material.onBindObservable.add((mesh) =>
+    material.getEffect()?.setFloat("share", shareOf(mesh)),
+  );
   mesh.material = material;
   mesh.isPickable = false;
   mesh.parent = parent;
@@ -230,6 +236,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
 varying coord: vec2f;
 varying tint: vec4f;
 varying shape: f32;
+uniform share: f32;
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
   let r = length(fragmentInputs.coord);
@@ -266,6 +273,6 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     let h = abs(select(b, a, dot(a, a) < dot(b, b)));
     light = 0.16 + 0.5 * smoothstep(0.42, 0.49, max(h.y, dot(h, vec2f(0.866025, 0.5))));
   }
-  fragmentOutputs.color = vec4f((fragmentInputs.tint.rgb * light + vec3f(core)) * fragmentInputs.tint.a, 0.0);
+  fragmentOutputs.color = vec4f((fragmentInputs.tint.rgb * light + vec3f(core)) * fragmentInputs.tint.a * uniforms.share, 0.0);
 }`,
 };

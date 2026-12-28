@@ -158,3 +158,13 @@ export function kitFixture(width = 960, height = 640) {
     },
   };
 }
+
+/** A small screen that is touched: without it the phone layout goes away again. Undo with
+ * `vi.unstubAllGlobals()`. */
+export function touchScreen() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(pointer: coarse)",
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+}

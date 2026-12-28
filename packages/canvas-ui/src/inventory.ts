@@ -141,6 +141,7 @@ import {
 } from "./inventory-focus";
 import { contains, type Rect } from "./layout";
 import { WindowStack, type FloatingWindow } from "./windows";
+import { workArea } from "./work-area";
 import {
   createCharacterSheet,
   wornLook,
@@ -159,7 +160,12 @@ import {
   type ItemCategory,
 } from "./item-details";
 import { isBulky } from "@sidereal/sim/carry-load";
-import { actionBarRect, drawActionBar } from "./action-bar";
+import {
+  actionBarRect,
+  drawActionBar,
+  ringBarRect,
+  showsRings,
+} from "./action-bar";
 import type { AbilityState } from "./skills-window";
 import { drawMedkitSlot, type MedkitHudState } from "./medkit-hud";
 export interface InventoryItem {
@@ -1156,10 +1162,22 @@ export function createInventoryUI(
         ? Math.max(640, Math.min(ui.width - 16, grid + 262))
         : c.slotPolicy
           ? 620
-          : Math.max(440, Math.min(620, grid + 44)),
+          : gridWidth(c.width),
       h: 68 + (contentHeights.get(id) ?? 142 + c.height * INVENTORY_CELL_SIZE),
     };
   }
+  /** Beside the person there is room for all columns of a grid. */
+  const gridWidth = (cells: number) =>
+    Math.max(
+      440,
+      Math.min(workArea(ui) ? 820 : 620, cells * INVENTORY_CELL_SIZE + 44),
+    );
+  const bagWidth = () => {
+    const state = workArea(ui) && current?.state,
+      pack = state && state.items.find((i) => i.equipmentSlot === "back"),
+      grid = pack && state.containers.find((c) => c.parentItemId === pack.id);
+    return grid?.kind === "grid" ? gridWidth(grid.width) : 440;
+  };
   function windowSize(id: string) {
     const repair = id.startsWith("repair-stock:");
     const sheet = id === "character";
@@ -1173,7 +1191,7 @@ export function createInventoryUI(
     if (shortScreen())
       return { w: repair ? 460 : 640, h: Math.max(200, ui.height - 16) };
     return {
-      w: repair ? 460 : id === "inventory" ? 440 : 620,
+      w: repair ? 460 : id === "inventory" ? bagWidth() : 620,
       h: Math.max(
         290,
         Math.min(
@@ -1193,11 +1211,19 @@ export function createInventoryUI(
         ...windowSize(id),
       },
       400,
+      undefined,
+      id === "inventory" ? "left" : "right",
     );
     stack.clamp(ui.width, windowHeight(), windowBounds());
     invalidate();
   }
+  /** The storage that brought the bag with it takes it away again. */
+  let bagWith = "";
   function closeWindow(id: string) {
+    if (id === bagWith || id === "inventory") {
+      if (id === bagWith) stack.close("inventory");
+      bagWith = "";
+    }
     stack.close(id);
     contentHeights.delete(id);
     context = undefined;
@@ -2983,6 +3009,7 @@ export function createInventoryUI(
       list?: readonly AbilityState[];
       use?: (id: string) => void;
     },
+    look?: Pick<Parameters<typeof drawActionBar>[2], "held" | "strength">,
   ) {
     current = { state, pending, status: assign ? current?.status : status };
     const entry = (id: string | undefined) => {
@@ -3005,7 +3032,8 @@ export function createInventoryUI(
         quickBindings[i] = undefined;
       quickBindings[i] ??= quickItem(i, state)?.id;
     }
-    drawActionBar(ui, r, {
+    const taken = drawActionBar(ui, r, {
+      ...look,
       abilities: abilities?.list,
       useAbility: abilities?.use,
       entries: Array.from({ length: 8 }, (_, n) =>
@@ -3054,12 +3082,21 @@ export function createInventoryUI(
         wireContext(hit, item);
         if (actions.useSupply && usedAtOnce(item.definitionId))
           hit.label = hit.label?.replace("review supply", "use now");
+        const c = ui.ctx,
+          { x, y, w } = hit.rect;
+        c.save();
+        if (showsRings(ui)) {
+          c.beginPath();
+          c.arc(x + w / 2, y + w / 2, w / 2 - 2, 0, Math.PI * 2);
+          c.clip();
+        }
         const wait = drawMedkitSlot(
           ui,
           hit.rect,
           item.definitionId,
           state.medkit,
         );
+        c.restore();
         if (wait) hit.label += `; ${wait}`;
       }
     }
@@ -3072,6 +3109,7 @@ export function createInventoryUI(
         d = item && definition(item);
       if (hit && d) tooltip(state, item, d, hit.rect, false);
     }
+    return taken;
   }
   function tooltip(
     state: InventoryState,
@@ -3856,7 +3894,9 @@ export function createInventoryUI(
     if (stack.windows.length && ui.height >= 500 && !options?.hideHotbar)
       hotbar(
         state,
-        actionBarRect(ui.width, ui.height),
+        showsRings(ui)
+          ? ringBarRect(ui.width, ui.height, abilities)
+          : actionBarRect(ui.width, ui.height),
         true,
         pending,
         undefined,
@@ -4163,9 +4203,14 @@ export function createInventoryUI(
       const container = state.containers.find((c) => c.id === id);
       if (!container) return false;
       const room = windowBounds()?.w ?? ui.width;
-      // Salvage (wrecks & bodies) opens beside the player's own inventory on wide screens.
-      if (container.takeOnly && room >= 860 && !stack.has("inventory"))
+      // On a wide screen the player's own things stand on the other side.
+      if (
+        !stack.has("inventory") &&
+        (workArea(ui) ? true : container.takeOnly && room >= 860)
+      ) {
         open("inventory");
+        if (workArea(ui)) bagWith = id;
+      }
       open(id);
       // What goes on a rack or a stand comes from the player's own things.
       if (

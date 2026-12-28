@@ -51,6 +51,8 @@ export interface ManagedWindowSpec {
   readonly title: string;
   readonly compactTitle?: string;
   readonly rect: Rect;
+  /** On a wide screen a window opens beside the person, one for the whole game in the middle. */
+  readonly middle?: boolean;
   readonly minimumWidth?: number;
   readonly closable?: boolean;
   readonly closeDisabled?: boolean;

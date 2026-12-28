@@ -439,6 +439,22 @@ describe("salvage world authority", () => {
     expect(seen()).toBe(0);
     stands("char-owner", "ship-a");
     expect(seen()).toBe(1);
+    const owner = db.character.id.find("char-owner")!;
+    for (const gap of [
+      0,
+      SALVAGE_LIMITS.maxReachAboardM + 0.1,
+      SALVAGE_LIMITS.maxReachAboardM,
+    ]) {
+      db.character.id.update({
+        ...owner,
+        localX: corpse.x + gap,
+        localY: corpse.y,
+      });
+      expect(seen()).toBe(1);
+      expect(visibleSalvageItems(ctxFor(OWNER)).map((item) => item.id)).toEqual(
+        gap > SALVAGE_LIMITS.maxReachAboardM ? [] : ["loot"],
+      );
+    }
   });
 
   it("gives guns and armour in the loot a roll and a receipt, and nothing else", () => {

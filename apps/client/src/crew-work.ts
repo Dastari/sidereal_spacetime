@@ -43,6 +43,25 @@ export function worksOf(rows: Iterable<CrewWorkRow>) {
   return out;
 }
 
+/** Hands over the bench of the field, for as long as its cue: the body has it before its knee. */
+export function addBenchWork(
+  works: Map<string, CrewWorkState>,
+  cues: Iterable<{
+    characterId: string;
+    ability: string;
+    startedMicros?: bigint;
+  }>,
+) {
+  for (const { characterId, ability, startedMicros } of cues)
+    if (ability === "field-bench")
+      works.set(characterId, {
+        ...{ kind: "build", key: `bench-${startedMicros ?? 0n}` },
+        ...{ x: 0, y: 0, heightM: BENCH_TOP_M },
+      });
+}
+/** Top of the bench over the floor, metres (`skill-gear-r001/bench.glb`). */
+const BENCH_TOP_M = 0.4;
+
 /** Before a counter with somebody behind it one talks, before a map, a sign or goods one reads, and at
  * everything else that opens a window one types. */
 const workOfPanel = (panel: string): CrewWorkKind =>
@@ -71,10 +90,12 @@ export function workOfCommand(command: TipCommand): CrewWorkKind | undefined {
         : undefined;
     case "repair-machine":
       return "mend";
+    case "fixture":
+      // A small machine is fed by hand, through its gates.
+      return command.action.byHand ? "search" : "touch";
     case "button":
     case "take-all":
     case "storage":
-    case "fixture":
     case "lock":
     case "door":
     case "lift":
@@ -126,6 +147,8 @@ const MEND_MS = 2600;
 const LEFT_M = 0.2;
 /** After a step of its own, the news of it take so long to get here. */
 const SETTLES_MS = 700;
+/** The window of a lock makes room for the one of the storage behind it. */
+const TURNS_UP_MS = 900;
 
 /**
  * What the own hands are at, from the moment of the click. The server is told when it starts and
@@ -140,6 +163,8 @@ export function createCrewWork(
     from = { x: 0, y: 0 },
     until = Infinity,
     settled = 0,
+    /** Until then an open window is still the one before. */
+    turnsUp = 0,
     /** Its window has been seen open: from then on it lasts as long as that. */
     opened = false,
     /** What the server began by itself: a load that goes into a storage or comes out of it. */
@@ -176,6 +201,13 @@ export function createCrewWork(
       place = workPlace(kind, box, body);
       start(kind, place, body);
       settled = stepped ? now() + SETTLES_MS : 0;
+      turnsUp = 0;
+    },
+    /** What the hands were at has been unlocked, and now they go into it. */
+    reachIn(body: { x: number; y: number }) {
+      if (!place) return;
+      start("search", place, body);
+      turnsUp = now() + TURNS_UP_MS;
     },
     /**
      * Once per picture. `open`: a window of the thing is open. `lock`: what is done to a lock now.
@@ -195,7 +227,8 @@ export function createCrewWork(
       const moved = Math.hypot(body.x - from.x, body.y - from.y) > LEFT_M;
       if (moved) place = undefined;
       before ??= said?.thing?.key ?? "";
-      const load = /^(stow|fetch|take|give)$/.test(said?.kind ?? "")
+      if (said?.kind === "build") return said;
+      const load = /^(stow|fetch|take|give|use)$/.test(said?.kind ?? "")
         ? said
         : undefined;
       if (load && load.key !== begun && !lock) {
@@ -214,7 +247,7 @@ export function createCrewWork(
       if (moved && !isShortWork(work.kind)) end(false);
       else if (work.kind === "pick" || work.kind === "cut") end();
       else if (/^(type|search|talk|read)$/.test(work.kind)) {
-        opened ||= open;
+        opened ||= open && now() >= turnsUp;
         if (opened ? !open : now() > until) end();
       } else if (work.kind === "mend" && now() > until) end();
       // What goes in or out while the window is open goes through the hands too.

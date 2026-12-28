@@ -8,6 +8,7 @@ import {
 } from "@sidereal/sim/station-structure";
 import { shipToWorld, worldToShip } from "@sidereal/sim/eva";
 import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
+import { planOf } from "../station-plan";
 import { presentationLook } from "../crewmates";
 import { seatOnStation } from "../station-seat";
 import type {
@@ -79,7 +80,6 @@ export const structureOf = (s: LookStation) =>
     planId: s.planId,
     planRevision: s.planRevision,
   });
-const planOf = (s: LookStation) => structureOf(s)?.plan;
 
 const spans = new Map<string, { x: number; y: number; radius: number }>();
 /** Where the middle of a station is in the world. Its own place is a corner of its plan. */

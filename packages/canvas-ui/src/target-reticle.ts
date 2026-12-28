@@ -1,3 +1,4 @@
+import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 import { drawSegments } from "./flight-readouts";
 import { drawValueTag } from "./kit/display/hud";
@@ -99,6 +100,8 @@ export function reticleLayout(
   h: number,
   frame: TargetFrame,
   rows: number,
+  /** What is painted over the marks, such as the words at the helm. */
+  over: readonly Rect[] = [],
 ) {
   const side = Math.max(MIN_SIDE, frame.size * h + 10),
     cx = frame.x * w,
@@ -134,6 +137,20 @@ export function reticleLayout(
     }
   } else if (labelY + textHeight > h) labelY = barsY - textHeight - 2;
   if (labelY < 0) labelY = below - 22;
+  // The range stays readable: under a panel it goes to the other side.
+  const free = (y: number) =>
+    y >= EDGE &&
+    y + textHeight <= h - EDGE &&
+    !over.some(
+      (r) =>
+        r.x < center(36) + 36 &&
+        r.x + r.w > center(36) - 36 &&
+        r.y < y + textHeight + 2 &&
+        r.y + r.h > y - 2,
+    );
+  if (!free(labelY))
+    labelY =
+      [Math.min(barsY, box.y) - textHeight - 4, box.y + 6].find(free) ?? labelY;
   return {
     box,
     bars: {
@@ -155,6 +172,7 @@ export function drawTargetReticle(
   ui: CanvasUI,
   marker: BearingMarker & { vitals?: TargetVitals },
   frame: TargetFrame,
+  over: readonly Rect[] = [],
   width = ui.width,
   height = ui.height,
 ) {
@@ -168,7 +186,7 @@ export function drawTargetReticle(
     ...(known(shield) ? [{ value: shield, color: palette.blue }] : []),
     ...(known(hull) ? [{ value: hull, color: hullTone(hull) }] : []),
   ];
-  const at = reticleLayout(width, height, frame, bars.length);
+  const at = reticleLayout(width, height, frame, bars.length, over);
   const { x, y, w, h } = at.box;
   // In its hangar or right over it: a frame around the whole picture points at nothing.
   if (w >= width - 2 * EDGE && h >= height - 2 * EDGE) return;

@@ -190,6 +190,7 @@ export function queueConfirmView(
       Record<string, MaterialSourceBreakdown>
     >;
     readonly droneCount?: number;
+    readonly fleet?: readonly import("@sidereal/sim/drone-rules").DroneSpec[];
     readonly droneSource?: "station" | "bay";
     readonly droneQuality?: DroneQuality;
     readonly droneLevel?: number;
@@ -233,7 +234,7 @@ export function queueConfirmView(
     required,
   ] as const;
   const steps = fresh
-    ? newShipSteps(...work, stationLenderFleet())
+    ? newShipSteps(...work, ship.fleet ?? stationLenderFleet())
     : commands.length
       ? buildQueueSteps(...work)
       : [];
@@ -335,25 +336,26 @@ export function queueConfirmView(
           : design.ship.station
             ? "Extend this station?"
             : "Start building your ship?",
-      subtitle: design.ship.station
-        ? [
-            // What is missing, and where to get it, stands in the list.
-            missing.length
-              ? "Work starts when the missing material is on the cargo grid of the station or of a docked ship."
-              : "Material comes from the cargo grid of the station or of a docked ship.",
-            droneCount === 0
-              ? "Stay aboard to work by hand."
-              : "Your bay drones can work while you are away.",
-          ]
-            .filter(Boolean)
-            .join(" ")
-        : bring
-          ? `Bring ${bring.description} to station freight to use here, then check the order again.`
-          : missing.length
-            ? "The drones wait and start as soon as the missing material is on the cargo grid or in station storage."
-            : fresh
-              ? "All material is set aside when the drones start. The ship stands at a free berth when they are done."
-              : "Nothing has changed yet. All material is set aside when the drones start.",
+      subtitle:
+        design.ship.station || ship.fleet
+          ? [
+              // What is missing, and where to get it, stands in the list.
+              missing.length
+                ? "Work starts when the missing material is on the cargo grid of the station or of a docked ship."
+                : "Material comes from the cargo grid of the station or of a docked ship.",
+              droneCount === 0
+                ? "Stay aboard to work by hand."
+                : "Your bay drones can work while you are away.",
+            ]
+              .filter(Boolean)
+              .join(" ")
+          : bring
+            ? `Bring ${bring.description} to station freight to use here, then check the order again.`
+            : missing.length
+              ? "The drones wait and start as soon as the missing material is on the cargo grid or in station storage."
+              : fresh
+                ? "All material is set aside when the drones start. The ship stands at a free berth when they are done."
+                : "Nothing has changed yet. All material is set aside when the drones start.",
       prices: lines,
       totalLabel: "Build time",
       total: totalTimeText,
@@ -361,14 +363,17 @@ export function queueConfirmView(
       purse: dronesText,
       acceptLabel: missing.length ? "Queue and wait" : "Start building",
       note: {
-        title: fresh
-          ? "You get everything back if you cancel"
-          : "Cancelling returns unused material",
-        detail: fresh
-          ? "Material on hand is set aside now. Cancel anytime before the ship is done and all of it comes back, also what is built already."
-          : design.ship.station
-            ? "Finished work stays. Removed parts go back to your cargo grid."
-            : "Finished work stays on the ship. Removed parts wait at the Freight exchange.",
+        title:
+          fresh && !ship.fleet
+            ? "You get everything back if you cancel"
+            : "Cancelling returns unused material",
+        detail: ship.fleet
+          ? "Unused goods return to the cargo grid. Material in finished sections is spent."
+          : fresh
+            ? "Material on hand is set aside now. Cancel anytime before the ship is done and all of it comes back, also what is built already."
+            : design.ship.station
+              ? "Finished work stays. Removed parts go back to your cargo grid."
+              : "Finished work stays on the ship. Removed parts wait at the Freight exchange.",
       },
     },
   };
@@ -399,6 +404,7 @@ export function queuePanelView(
   actions: {
     readonly cancel: () => void;
     readonly pending?: boolean;
+    readonly home?: boolean;
   },
   /** A ship that is not there before the last piece. */
   fresh = false,
@@ -406,6 +412,7 @@ export function queuePanelView(
   readonly order: NonNullable<ShipDesignerProps["order"]>;
   readonly notice: NonNullable<ShipDesignerProps["notice"]>;
 } {
+  const home = actions.home;
   const paused = queue.status !== "active";
   const stepText = `${Math.min(queue.currentStep + 1, Math.max(1, queue.totalSteps))} of ${Math.max(1, queue.totalSteps)}`;
   const dronesText = paused
@@ -413,7 +420,7 @@ export function queuePanelView(
     : droneSummary(
         queue.droneCount,
         queue.droneTier,
-        !!queue.stationId,
+        !home && !!queue.stationId,
         parseBuildTarget(queue.currentTargetJson)?.droneLevel,
       );
   const timeLeftText = paused
@@ -441,14 +448,16 @@ export function queuePanelView(
       ? {
           tone: "warning",
           title: "Build paused",
-          detail: `${plainPauseReason(queue.status, queue.statusReason)} ${fresh ? "Cancel anytime. You get everything back." : REFIT_REFUND}`,
+          detail: `${home ? queue.statusReason : plainPauseReason(queue.status, queue.statusReason)} ${home ? "Cancel to return unused goods to the grid." : fresh ? "Cancel anytime. You get everything back." : REFIT_REFUND}`,
         }
       : {
           tone: "primary",
           title: queue.droneCount === 0 ? "Building by hand" : "Drones at work",
-          detail: fresh
-            ? "The ship stands at a free berth when they are done. Cancel anytime before and you get everything back."
-            : `Pieces appear as they finish. ${REFIT_REFUND}`,
+          detail: home
+            ? "The ship will wait beside your station. Cancelling returns unused goods to the grid."
+            : fresh
+              ? "The ship stands at a free berth when they are done. Cancel anytime before and you get everything back."
+              : `Pieces appear as they finish. ${REFIT_REFUND}`,
         },
   };
 }

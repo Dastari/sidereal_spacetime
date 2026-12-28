@@ -1,5 +1,9 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { Scene } from "@babylonjs/core/scene";
+import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HULL_ACCESS_SOURCE } from "@sidereal/content/hull-access-profile";
@@ -7,6 +11,8 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import {
   bankWarmup,
+  firstFinishes,
+  flightLampSamples,
   loadPrefabShipPresentation,
 } from "./prefab-ship-presentation";
 import { createPrefabShipView } from "./prefab-ship/ship-view";
@@ -148,4 +154,51 @@ test("inactive bank warms past slow shaders within a bounded per-frame budget", 
   expect(step(2)).toBe(false);
   expect(step(2)).toBe(false);
   expect(order).toEqual([1, 2, 3, 4, 5, 1, 3, 5]);
+});
+
+test("the first screen and glass draw precede duplicate lamp finishes, without discarding another layout", () => {
+  const lamp = {},
+    glass = {},
+    screen = {};
+  const meshes = [lamp, lamp, lamp, glass, screen, glass].map((effect) => ({
+    subMeshes: [{ effect }],
+  })) as unknown as Parameters<typeof firstFinishes>[0];
+  expect(firstFinishes(meshes).map((m) => meshes.indexOf(m))).toEqual([
+    0, 3, 4, 1, 2, 5,
+  ]);
+});
+
+test("strip-light samples keep a capped shader for each receiver group without turning on the flight bank", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const outside = new TransformNode("flight", scene);
+    outside.setEnabled(false);
+    const paint = new PBRMaterial("paint", scene);
+    paint.maxSimultaneousLights = 2;
+    const hull = CreateBox("hull", {}, scene),
+      glass = CreateBox("glass", {}, scene);
+    for (const mesh of [hull, glass]) {
+      mesh.parent = outside;
+      mesh.material = paint;
+    }
+    for (let i = 0; i < 3; i++) {
+      const lamp = new PointLight("strip", Vector3.Zero(), scene);
+      lamp.parent = outside;
+      lamp.shadowEnabled = false;
+      lamp.includedOnlyMeshes = i === 0 ? [hull, glass] : [hull];
+      lamp.setEnabled(false);
+    }
+    const samples = flightLampSamples(outside);
+    expect(samples.map((m) => m.lightSources.length)).toEqual([2, 1]);
+    expect(samples.every((m) => !m.isEnabled() && !m.isVisible)).toBe(true);
+    expect(hull.lightSources).toEqual([]);
+    expect(glass.lightSources).toEqual([]);
+    expect(scene.lights.every((l) => !l.isEnabled())).toBe(true);
+    outside.dispose();
+    expect(samples.every((m) => m.isDisposed())).toBe(true);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
 });

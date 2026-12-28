@@ -5,9 +5,11 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
+import { createAppearFades, shareOf } from "../appear-fade";
 import { createRemoteCrew, type RemoteCrewState } from "../crew/remote-crew";
 import { createVoxelCrewVisual } from "../crew/voxel-crew";
 import {
@@ -180,6 +182,73 @@ describe("projected EVA tether presentation", () => {
     expect(cable.isDisposed()).toBe(true);
     cables.dispose();
     expect(scene.getMaterialByName("eva-tether")).toBeNull();
+  });
+
+  it("lets a line come and go with the person who hangs on it, but fires and cuts it at once", () => {
+    const { scene, ship, mesh } = setup();
+    vi.spyOn(AbstractMesh.prototype, "isReady").mockReturnValue(true);
+    vi.spyOn(Mesh.prototype, "isReady").mockReturnValue(true);
+    const fades = createAppearFades(scene);
+    let ms = 0;
+    fades.settle();
+    for (; ms < 2000; ms += 100) fades.step(ms);
+    const remote = createRemoteCrew(scene, ship, {
+        fullBodies: 0,
+        now: () => ms,
+      }),
+      cables = createEvaTethers(
+        scene,
+        ship,
+        remote.tetherMount,
+        undefined,
+        remote.linePerson,
+      ),
+      anchor = {
+        ...link,
+        sourceCharacterId: "mate",
+        targetKind: "ship_anchor",
+        targetId: "ship",
+        anchor: { localX: 4, localY: 2 },
+      },
+      step = (times: number, there: boolean, on = there) => {
+        for (; times > 0; times--) {
+          remote.sync(there ? [mate] : []);
+          remote.frame(true);
+          cables.update(on ? [anchor] : []);
+          fades.step((ms += 100));
+        }
+      },
+      shares = () =>
+        [mesh(), scene.getMeshByName("eva-anchor")!].map((m) => {
+          m.computeWorldMatrix(true);
+          return shareOf(m);
+        });
+    step(3, true);
+    for (const share of shares()) {
+      expect(share).toBeGreaterThan(0);
+      expect(share).toBeLessThan(0.9);
+    }
+    step(5, true);
+    expect(shares()).toEqual([1, 1]);
+    const cable = mesh();
+    step(3, false);
+    expect(mesh()).toBe(cable);
+    for (const share of shares()) expect(share).toBeLessThan(0.9);
+    // They come back in the middle of it: the same line turns round.
+    step(6, true);
+    expect(mesh()).toBe(cable);
+    expect(shares()).toEqual([1, 1]);
+    // Cut and fired again, by somebody who stays in sight.
+    step(1, true, false);
+    expect(cables.count).toBe(0);
+    step(1, true);
+    expect(shares()).toEqual([1, 1]);
+    step(8, false);
+    expect(cables.count).toBe(0);
+    expect(scene.getMeshByName("eva-anchor")).toBeNull();
+    remote.dispose();
+    cables.dispose();
+    vi.restoreAllMocks();
   });
 
   it("projects an anchored link for a deck observer and removes unavailable endpoints immediately", () => {

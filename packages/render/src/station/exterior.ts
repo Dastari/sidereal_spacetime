@@ -30,6 +30,7 @@ import { enqueueWebGPUPipelinePrewarmRoot } from "../webgpu-pipeline-prewarm";
 import { appearFades } from "../appear-fade";
 import { answersPing } from "../sensor-ping/answers";
 import { buildShadersAhead, framePassed } from "../mesh-readiness";
+import type { ShaderPriority } from "../shader-budget";
 import { setMeshRole } from "../mesh-roles";
 import { opensForShip } from "../see-player";
 import { projectedRadiusPx } from "../presentation-lod";
@@ -44,7 +45,7 @@ import {
 import { stationFarView } from "./far-view";
 import { joinedMesh } from "./joined";
 import { approachFront, padRooms } from "./pad-fronts";
-import { stationFronts } from "./facades";
+import { stationFrontSteps } from "./facades";
 import { ROOF_DROP_M, stationRoomStyle, stationSeed } from "./layout";
 import { createStationDrift, drawScenery, WORN_LIGHT } from "./scenery";
 import { createStationRock } from "./rock-view";
@@ -54,7 +55,11 @@ import { createGlassFade, GLASS_FADE_MS } from "./glass-fade";
 import { createStationGlow, stationGlowCards } from "./glow-cards";
 import { stationRoofBatteries, stationRoofFields } from "./roof-fields";
 import { createStationRoofPrint } from "./roof-print";
-import { createStationRoom, type StationRoomView } from "./room-mesh";
+import {
+  createStationRoom,
+  stationRoomSteps,
+  type StationRoomView,
+} from "./room-mesh";
 import {
   createStationTilt,
   roofCover,
@@ -466,7 +471,11 @@ function* buildExterior(
       pieces.front!(...args);
     };
   if (pieces.front)
-    for (const front of stationFronts(station, sections, cargoRooms(station))) {
+    for (const front of yield* stationFrontSteps(
+      station,
+      sections,
+      cargoRooms(station),
+    )) {
       const { at, turn, elevationM, walls } = front,
         row = stationWingRow(plan, walls[0]!.wing),
         place = (geometry: StationGeometry) =>
@@ -689,7 +698,9 @@ function* buildExterior(
     halls: StationRoomView[] = [];
   // A cargo bay is open to space, so its room belongs to the outside too.
   for (const id of cargoRooms(station)) {
-    const room = createStationRoom(
+    // The exterior stays hidden until complete. Share its deadline with the
+    // room instead of finishing every floor, lamp and wall in a single step.
+    const room = yield* stationRoomSteps(
       scene,
       near,
       station,
@@ -886,7 +897,7 @@ export interface StationHangarSeen {
 /** The part of `createRemoteCrew` that is used here. */
 export type StationCrew = Pick<
   ReturnType<typeof createRemoteCrew>,
-  "sync" | "frame" | "meshes" | "dispose"
+  "sync" | "frame" | "meshes" | "dispose" | "body"
 >;
 /** Somebody on a station, seen from space. Position in the station frame. */
 export type StationPersonSeen = RemoteCrewState & { stationId: string };
@@ -977,6 +988,8 @@ export function createStationExteriors(
       { own: Entry; fade: ReturnType<typeof createFadeOut> }
     >();
   const compiling = new Map<string, ReturnType<typeof prepareStationPlan>>();
+  /** Whether the outside is needed next, or only for later. */
+  let rank: ShaderPriority = "background";
   const retiring: {
     own: Entry;
     children: ReturnType<TransformNode["getChildMeshes"]>;
@@ -1313,8 +1326,8 @@ export function createStationExteriors(
       opened = true,
       /** During a jump nothing of ordinary space is in the picture. */
       hidden = false,
-      /** There is time for what is not in the picture yet. */
-      quiet = false,
+      /** There is time for what is not in the picture yet: "next" when the player is about to see it. */
+      quiet: ShaderPriority | false = false,
       /** The shared clock, for lamps that sag, and whether they shall burn steady. */
       nowMs = Date.now(),
       still = false,
@@ -1322,6 +1335,7 @@ export function createStationExteriors(
       preview?: readonly StationPose[],
     ) {
       let changed = false;
+      if (quiet) rank = quiet;
       const lean = viewLean(camera, scene.getEngine().getAspectRatio(camera));
       if (stations.length && opened) ask();
       // Together with the walls, not after them.
@@ -1411,6 +1425,9 @@ export function createStationExteriors(
             root.getChildMeshes(),
             () => framePassed(scene),
             () => !root.isDisposed(),
+            false,
+            false,
+            () => rank,
           ).then(() => {
             own.shadersReady = true;
           });
@@ -1440,11 +1457,15 @@ export function createStationExteriors(
             !!built.far && px < (built.far.isEnabled(false) ? NEAR_PX : FAR_PX);
         if (showHangar(pose.id, own, built, hangar)) changed = true;
         const alone = !!hangar?.alone;
-        if (built.near.isEnabled(false) === (far || alone) || !known) {
-          built.near.setEnabled(!far && !alone);
-          built.far?.setEnabled(far && !alone);
-          changed = true;
-        }
+        // Each by itself: a hatch shuts over the viewer while either of them is drawn.
+        for (const [version, drawn] of [
+          [built.near, !far && !alone],
+          [built.far, far && !alone],
+        ] as const)
+          if (version && (version.isEnabled(false) !== drawn || !known)) {
+            version.setEnabled(drawn);
+            changed = true;
+          }
         if (built.rock?.show({ far, hidden: alone })) changed = true;
         if (alone) continue;
         if (own.failing?.update(nowMs, still)) changed = true;
@@ -1539,6 +1560,9 @@ export function createStationExteriors(
       openRoofs.set(stationId, rooms);
     },
     /** Everyone the server shows behind glass; nobody else may be passed in. */
+    person(stationId: string, id: string) {
+      return entries.get(stationId)?.crew?.body(id)?.crew.root;
+    },
     syncPeople(people: readonly StationPersonSeen[]) {
       for (const [id, own] of entries) {
         const here = people.filter(({ stationId }) => stationId === id);

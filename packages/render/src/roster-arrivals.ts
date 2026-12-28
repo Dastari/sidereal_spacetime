@@ -1,0 +1,141 @@
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { BODY_HEIGHT_M } from "@sidereal/sim/body";
+import { createEntryBeam, ENTRY_BEAM_MS } from "./entry-beam";
+import type { SeatContact } from "./crew/seat-presentation";
+
+export interface ArrivalBody {
+  root: TransformNode;
+  seatContact?: SeatContact;
+  seated?: boolean;
+  crouched?: boolean;
+}
+export interface ArrivalCue {
+  id: string;
+  targetId: string;
+  ageMs?: number;
+}
+
+/** Stay in the walking capsule or over the cushion. A bed pose is authored
+ * from the deck, so compress about the mattress, with the long axis along
+ * the body. A sitter keeps the existing hand and foot contacts. */
+export function arrivalVolume({
+  seatContact,
+  seated,
+  crouched,
+}: Omit<ArrivalBody, "root">) {
+  const use = seated && seatContact?.use;
+  if (use && use.kind === "bed")
+    return {
+      base: use.height,
+      height: 0.4,
+      radius: 0.24,
+      length: 0.76,
+      fixed: false,
+    };
+  if (seated)
+    return {
+      base: use ? use.height : 0.4,
+      height: use && use.kind === "bench" && use.under ? 0.48 : 0.85,
+      radius: 0.24,
+      length: 0.24,
+      fixed: true,
+    };
+  return {
+    base: 0,
+    height: crouched ? BODY_HEIGHT_M.crouched : BODY_HEIGHT_M.standing,
+    radius: 0.29,
+    length: 0.29,
+    fixed: false,
+  };
+}
+
+interface Flight {
+  key: string;
+  startedAt?: number;
+  root?: TransformNode;
+  volume?: ReturnType<typeof arrivalVolume>;
+  beam?: ReturnType<typeof createEntryBeam>;
+}
+
+/** The personal and shared lists can exchange the same cue while a door
+ * opens. Removing a row cuts the light immediately, never replay its start. */
+export function createRosterArrivals() {
+  const live = new Map<string, Flight>();
+  const seen = new Map<string, number>();
+  const drop = (id: string) => {
+    live.get(id)?.beam?.dispose();
+    live.delete(id);
+  };
+  const clear = () => {
+    for (const id of live.keys()) drop(id);
+  };
+  return {
+    own() {
+      drop("");
+      live.set("", { key: "" });
+    },
+    sync(rows: readonly ArrivalCue[], ownId: string | undefined, now: number) {
+      if (!rows.length && !live.size && !seen.size) return;
+      for (const [id, flight] of live)
+        if (
+          id &&
+          !rows.some((row) => row.id === flight.key && row.targetId !== ownId)
+        )
+          drop(id);
+      for (const [key, until] of seen)
+        if (now >= until && !rows.some((row) => row.id === key))
+          seen.delete(key);
+      for (const row of rows) {
+        if (row.targetId === ownId || seen.has(row.id)) continue;
+        const startedAt = now - (row.ageMs ?? 0);
+        seen.set(row.id, startedAt + ENTRY_BEAM_MS);
+        drop(row.targetId);
+        if (now < startedAt + ENTRY_BEAM_MS)
+          live.set(row.targetId, { key: row.id, startedAt });
+      }
+    },
+    get active() {
+      return !!live.size;
+    },
+    draw(
+      now: number,
+      subject: (id: string) => ArrivalBody | undefined,
+      render: () => void,
+    ) {
+      const entries = live.entries();
+      const next = (): void => {
+        const current = entries.next();
+        if (current.done) return render();
+        const [id, flight] = current.value,
+          body = subject(id);
+        if (!body || !body.root.isEnabled() || body.root.isDisposed()) {
+          // A remote model can finish loading after its row arrives.
+          // Once shown, cut it at the first frame without sight.
+          if (!flight.root && now < (seen.get(flight.key) ?? 0)) return next();
+          drop(id);
+          return next();
+        }
+        const volume = arrivalVolume(body);
+        if (
+          flight.root &&
+          (flight.root !== body.root ||
+            flight.volume?.base !== volume.base ||
+            flight.volume.height !== volume.height)
+        ) {
+          drop(id);
+          return next();
+        }
+        flight.root = body.root;
+        flight.volume = volume;
+        flight.beam ??= createEntryBeam(body.root, true, volume);
+        if (!flight.beam.draw(now, next, flight.startedAt)) drop(id);
+      };
+      next();
+    },
+    clear,
+    dispose() {
+      clear();
+      seen.clear();
+    },
+  };
+}

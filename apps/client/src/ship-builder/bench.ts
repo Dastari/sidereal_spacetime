@@ -1,3 +1,4 @@
+import { plannedControls } from "./controls";
 import { gameAudio } from "../game-audio";
 /**
  * The window in which somebody builds a ship: the picture with the design in it, the hand, the camera
@@ -494,6 +495,9 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
           now: plannedShield(design.ship, design.catalog.revision),
         },
         design.ship.station,
+        design.ship.station
+          ? undefined
+          : plannedControls(design.ship, design.catalog.revision),
       ),
       problems: problems(),
       notice: darkMachine() ?? host.notice?.(),
