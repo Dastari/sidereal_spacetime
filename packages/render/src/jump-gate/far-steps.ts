@@ -13,11 +13,11 @@ import {
 } from "../station/geometry";
 
 /**
- * Below so many dots of the screen for a metre each step is shown, and so many metres it may be off: a quarter of
- * a dot at most. With half a dot the thin light plates of the roofs sank into the dark ones below them.
+ * Below so many dots of the screen for a metre each step is shown, and so many metres it may be off: about a tenth
+ * of a dot. With more, the thin plates of the roofs sink into the ones below them and the ribs turn darker.
  */
 export const GATE_STEPS = [
-  { dots: 2.75, offM: 0.09 },
+  { dots: 1.2, offM: 0.09 },
   { dots: 0.5, offM: 0.22 },
   { dots: 0.2, offM: 0.6 },
 ] as const;
