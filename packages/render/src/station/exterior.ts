@@ -30,6 +30,7 @@ import { enqueueWebGPUPipelinePrewarmRoot } from "../webgpu-pipeline-prewarm";
 import { appearFades } from "../appear-fade";
 import { answersPing } from "../sensor-ping/answers";
 import { buildShadersAhead, framePassed } from "../mesh-readiness";
+import type { ShaderPriority } from "../shader-budget";
 import { setMeshRole } from "../mesh-roles";
 import { opensForShip } from "../see-player";
 import { projectedRadiusPx } from "../presentation-lod";
@@ -987,6 +988,8 @@ export function createStationExteriors(
       { own: Entry; fade: ReturnType<typeof createFadeOut> }
     >();
   const compiling = new Map<string, ReturnType<typeof prepareStationPlan>>();
+  /** Whether the outside is needed next, or only for later. */
+  let rank: ShaderPriority = "background";
   const retiring: {
     own: Entry;
     children: ReturnType<TransformNode["getChildMeshes"]>;
@@ -1323,8 +1326,8 @@ export function createStationExteriors(
       opened = true,
       /** During a jump nothing of ordinary space is in the picture. */
       hidden = false,
-      /** There is time for what is not in the picture yet. */
-      quiet = false,
+      /** There is time for what is not in the picture yet: "next" when the player is about to see it. */
+      quiet: ShaderPriority | false = false,
       /** The shared clock, for lamps that sag, and whether they shall burn steady. */
       nowMs = Date.now(),
       still = false,
@@ -1332,6 +1335,7 @@ export function createStationExteriors(
       preview?: readonly StationPose[],
     ) {
       let changed = false;
+      if (quiet) rank = quiet;
       const lean = viewLean(camera, scene.getEngine().getAspectRatio(camera));
       if (stations.length && opened) ask();
       // Together with the walls, not after them.
@@ -1421,6 +1425,9 @@ export function createStationExteriors(
             root.getChildMeshes(),
             () => framePassed(scene),
             () => !root.isDisposed(),
+            false,
+            false,
+            () => rank,
           ).then(() => {
             own.shadersReady = true;
           });

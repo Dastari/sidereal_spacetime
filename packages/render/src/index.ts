@@ -4322,7 +4322,9 @@ async function buildWorld(
           !state.awaitingInterior &&
           (vesselPresented || !options.station),
         environment.jumpCovers,
-        performance.now() >= quietAt,
+        // In the airlock the outside is the next thing that is seen.
+        performance.now() >= quietAt &&
+          (state.airlockCycle ? "next" : "background"),
         Date.now(),
         state.reducedMotion || state.reducedFlash,
         environment.jumpCovers ||

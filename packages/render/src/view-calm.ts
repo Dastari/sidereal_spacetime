@@ -18,7 +18,8 @@ export const MOST_HELD_MS = 30_000,
 /**
  * A door, other clothes, going outside or in, the end of a jump, a seat: the picture has enough to do then.
  * What is only prepared for later, such as the shaders of a torn hull, waits until the player has looked
- * at the new view for some seconds. In a fight it does not wait, and goes first.
+ * at the new view for some seconds. In a fight what the fight needs does not wait, and goes first; all else
+ * that is only for later waits for a break.
  *
  * Call in each picture. `view`: any values that are others when the view is another one.
  */
@@ -38,6 +39,6 @@ export function createViewCalm(scene: Scene) {
     }
     if (fighting && !scene.getEngine().isWebGPU)
       afterVolley.set(scene, nowMs + HOLD_MS);
-    budget.hold(nowMs < until, fighting);
+    budget.hold(fighting || nowMs < until, fighting);
   };
 }
