@@ -758,7 +758,7 @@ export async function createVoxelCrewVisual(
         nod: m.nod,
         idle: !m.moving && !stride?.travelling,
         ahead: stride?.ahead ?? 0,
-        point: atWork(m)?.at ?? m.lookPoint,
+        point: working?.eyesOn(atWork(m)) ?? m.lookPoint,
         level:
           !!m.vault || (onDeck && (!!m.combat || (!oneShot && !m.crouching))),
         aiming: !!m.combat,

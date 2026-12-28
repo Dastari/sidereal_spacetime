@@ -33,6 +33,10 @@ export const CREW_WORK_KINDS = [
   /** One hand takes a small thing up or puts it there. */
   "take",
   "give",
+  /** Out of the bag and to the mouth or to the suit. */
+  "use",
+  /** On one knee before the bench of the field, putting something together. */
+  "build",
   /** With somebody, with a hand that talks along. */
   "talk",
   /** Before something to read: a finger goes along with it. */
@@ -59,11 +63,14 @@ export interface CrewWorkState {
   heightM: number;
   thing?: PassingThing;
 }
+/** Where these are, the body itself says: its own mouth, and what it has put down before it. */
+export const isBodyWork = (kind: string) => /^(use|build)$/.test(kind);
 /** From the body to its work, as a renderer yaw. Nothing for what it stands on. */
 export const workFacing = (
   work: CrewWorkState | undefined,
   at: { x: number; y: number },
 ) => {
+  if (work && isBodyWork(work.kind)) return undefined;
   const dx = (work?.x ?? at.x) - at.x,
     dy = (work?.y ?? at.y) - at.y;
   return Math.hypot(dx, dy) > 0.12 ? -Math.atan2(dx, dy) : undefined;
@@ -88,7 +95,7 @@ export function shownWork(
 }
 /** Over by itself: a push, and what is put away or taken out. */
 export const isShortWork = (kind: string) =>
-  /^(touch|stow|fetch|take|give)$/.test(kind);
+  /^(touch|stow|fetch|take|give|use)$/.test(kind);
 /** What was over before this body came into sight is not shown again. */
 export function createWorkSight() {
   let first = true,
@@ -120,6 +127,10 @@ const TOUCH_S = 0.5,
   COMES_S = 1.2,
   NEAR_BY_M = 0.62,
   TAKE_S = 0.42;
+/** The middle of the bench is this far ahead of a body on one knee, and hands are over its near half. */
+const BENCH_AHEAD_M = 0.47,
+  /** Over this height a thing goes to the mouth, below it to the chest of the suit. */
+  MOUTH_M = 1.1;
 /** From the grip to the finger tips, and to the working end of a hand tool. */
 const TIP = 0.09,
   TOOL = 0.24;
@@ -296,6 +307,34 @@ function workHands(
         };
       return hands;
     }
+    case "build": {
+      // One hand holds the part and turns it now and then; the other fits something in, and taps it home.
+      const beat = t % 3.1,
+        taps =
+          beat > 2 ? Math.abs(Math.sin((beat - 2) * Math.PI * 2.7)) * 0.075 : 0,
+        fits = beat < 2 ? smooth(beat / 0.3) * smooth((2 - beat) / 0.3) : 0,
+        turned = smooth(Math.sin(t * 0.62) * 4) * 0.06;
+      hands.R = {
+        at: reach(
+          "R",
+          near(
+            0.07 + Math.cos(t * 5.2) * 0.014 * fits,
+            0.075 + taps + Math.sin(t * 5.2) * 0.01 * fits,
+            0.03 - Math.sin(t * 2.6) * 0.012 * fits,
+          ),
+        ),
+        fingers: dir(-0.45, -0.55, 0.8),
+        palm: dir(-0.8, -0.5, 0.1),
+      };
+      if (one !== "R")
+        hands.L = {
+          at: reach("L", near(-0.1, 0.06, 0.02 - turned)),
+          fingers: dir(0.5, -0.35 + turned * 4, 0.8),
+          palm: dir(0.85, -0.45, 0),
+        };
+      if (one === "L") delete hands.R;
+      return hands;
+    }
     case "pick": {
       // Two thin tools: one holds, the other feels its way in small jerks.
       const jerk = Math.sin(t * 7.3) * Math.sin(t * 2.1),
@@ -360,6 +399,7 @@ function workHands(
     case "fetch":
     case "take":
     case "give":
+    case "use":
       return hands;
   }
 }
@@ -416,7 +456,7 @@ export function createCrewWork(
     clock >
       (work.kind === "touch"
         ? TOUCH_S
-        : /^(take|give)$/.test(work.kind)
+        : /^(take|give|use)$/.test(work.kind)
           ? PASS_LOW.over
           : (ownOf(work)?.s ?? Infinity));
   const openFor = (work: VoxelCrewWork | undefined) => {
@@ -442,6 +482,19 @@ export function createCrewWork(
   const place = (work: VoxelCrewWork) => {
     root.computeWorldMatrix(true).invertToRef(inverse);
     Vector3.TransformCoordinatesToRef(work.at, inverse, to);
+    if (work.kind === "build") to.set(0, to.y, -BENCH_AHEAD_M);
+    if (work.kind !== "use") return;
+    const mouth = to.y > MOUTH_M,
+      joint = node(mouth ? "head" : "chest");
+    if (!joint) return;
+    Vector3.TransformCoordinatesToRef(
+      joint.computeWorldMatrix(true).getTranslation(),
+      inverse,
+      to,
+    );
+    to.addInPlaceFromFloats(0, mouth ? 0.07 : 0.08, -0.2);
+    atMouth = mouth;
+    to.addInPlace(passes.hold);
   };
   /** Into what is open: over the edge of a crate, or to a hatch in the side of something large. */
   const reachIn = () => {
@@ -459,7 +512,8 @@ export function createCrewWork(
     const from = node("upper_arm.R")?.computeWorldMatrix(true).getTranslation();
     return from ? Math.hypot(at.x - from.x, at.z - from.z) : 0;
   };
-  let reaches = 0;
+  let reaches = 0,
+    atMouth = false;
   /** What the hands still do by themselves, one after the other. */
   let mine: VoxelCrewWork[] = [];
   return {
@@ -505,6 +559,13 @@ export function createCrewWork(
         return false;
       place(work);
       return to.y < KNEEL_M;
+    },
+    /** What the eyes are on meanwhile. */
+    eyesOn(work: VoxelCrewWork | undefined) {
+      if (!work || !isBodyWork(work.kind)) return work?.at;
+      if (work.kind === "use") return undefined;
+      place(work);
+      return Vector3.TransformCoordinates(to, root.getWorldMatrix());
     },
     /** How far the trunk leans ahead, radians. */
     get lean() {
@@ -557,7 +618,11 @@ export function createCrewWork(
             Math.max(0, Math.hypot(to.x, to.z) - NEAR_M) * LEAN +
               (work.kind === "touch" ? 0 : 0.06),
           );
-          if (afloat || ownOf(work) || /^(stow|fetch)$/.test(work.kind))
+          if (
+            afloat ||
+            ownOf(work) ||
+            /^(stow|fetch|use|build)$/.test(work.kind)
+          )
             leans = 0;
         }
       }
@@ -571,6 +636,7 @@ export function createCrewWork(
         one ?? "R",
         place3,
         Math.max(0, to.y),
+        atMouth,
       );
       const pass = passes.passing,
         goes = pass && passingHand(pass, to);
@@ -580,12 +646,19 @@ export function createCrewWork(
           at: reach(pass.side, goes.at, inverse),
           fingers: !goes.there
             ? [-s * 0.3, -0.75, -0.6]
-            : pass.low
-              ? [0, -0.8, -0.6]
-              : [0, -0.15, -1],
-          palm: goes.there && !pass.low ? [-s * 0.4, 0.9, 0] : [-s, -0.4, 0.2],
+            : pass.way === "use"
+              ? [-s * 0.35, 0.9, -0.2]
+              : pass.low
+                ? [0, -0.8, -0.6]
+                : [0, -0.15, -1],
+          palm:
+            !goes.there || pass.low
+              ? [-s, -0.4, 0.2]
+              : pass.way === "use"
+                ? [-s, -0.2, 0.15]
+                : [-s * 0.4, 0.9, 0],
         };
-        if (goes.there)
+        if (goes.there && pass.way !== "use")
           leans = Math.max(
             leans,
             Math.min(
