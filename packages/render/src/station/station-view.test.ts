@@ -527,6 +527,7 @@ it("shows the real room through open glass from near by, and glow from afar", ()
   const outside = createStationExteriors(scene, {
     glassFadeMs: 0,
     crew: () => ({
+      body: () => undefined,
       sync: (people) => void synced.push(people.map(({ id }) => id)),
       frame() {},
       meshes: () => [],

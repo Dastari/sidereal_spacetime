@@ -892,7 +892,7 @@ export interface StationHangarSeen {
 /** The part of `createRemoteCrew` that is used here. */
 export type StationCrew = Pick<
   ReturnType<typeof createRemoteCrew>,
-  "sync" | "frame" | "meshes" | "dispose"
+  "sync" | "frame" | "meshes" | "dispose" | "body"
 >;
 /** Somebody on a station, seen from space. Position in the station frame. */
 export type StationPersonSeen = RemoteCrewState & { stationId: string };
@@ -1545,6 +1545,9 @@ export function createStationExteriors(
       openRoofs.set(stationId, rooms);
     },
     /** Everyone the server shows behind glass; nobody else may be passed in. */
+    person(stationId: string, id: string) {
+      return entries.get(stationId)?.crew?.body(id)?.crew.root;
+    },
     syncPeople(people: readonly StationPersonSeen[]) {
       for (const [id, own] of entries) {
         const here = people.filter(({ stationId }) => stationId === id);
