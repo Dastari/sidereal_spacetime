@@ -1,3 +1,4 @@
+import { setGlowLayerEnabled } from "./glow-switch";
 import { opensForPlayer } from "./see-player";
 import { cabinReceiver } from "./cabin-lighting";
 import { driveProfiles } from "./prefab-ship/drive-technology";
@@ -29,7 +30,7 @@ import {
 } from "./prefab-ship/ship-wounds";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
+import { ShipGlowLayer } from "./ship-glow-blur";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { fetchAhead } from "./asset-downloads";
 import { shipModelUrls } from "./prefab-ship/ship-models";
@@ -497,7 +498,7 @@ export async function loadPrefabShipPresentation(
         .emissiveMeshes()
         .some((mesh) => mesh.material?.metadata?.authoredAssetEmission),
     );
-    const glow = new GlowLayer("prefab-ship-glow", scene, {
+    const glow = new ShipGlowLayer(scene, {
       mainTextureFixedSize: SHIP_GLOW_PROFILE.mainTextureFixedSize,
       blurKernelSize: SHIP_GLOW_PROFILE.blurKernelSize,
       ...(halo.assetHalo
@@ -508,6 +509,7 @@ export async function loadPrefabShipPresentation(
           }
         : {}),
     });
+    setGlowLayerEnabled(scene, glow, true);
     cleanups.push(() => glow.dispose());
     applyShipGlowProfile(glow, { assetHalo: halo.assetHalo });
     // Opaque ship geometry occludes the glow (drawn black into its mask), so emitters behind
@@ -876,9 +878,7 @@ export async function loadPrefabShipPresentation(
       },
       setDormant(dormant) {
         // The render target belongs to the scene, outside the disabled ship tree.
-        const enabled = !dormant;
-        if (glow.isEnabled === enabled) return;
-        glow.isEnabled = enabled;
+        if (!setGlowLayerEnabled(scene, glow, !dormant)) return;
         notifySceneViewTransition(
           scene,
           dormant ? "view:dormant" : "view:active",

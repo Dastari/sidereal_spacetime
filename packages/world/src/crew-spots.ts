@@ -23,6 +23,9 @@ import type { Infer } from "spacetimedb/server";
 import type world from "./index";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import type { stationPeople } from "./station-visit";
+import { transactionMicros } from "./access-marks";
+import { remembers } from "./ship-place";
+import { noteChange, sharedRows } from "./view-marks";
 
 export const crewSpot = table(
   {
@@ -154,9 +157,21 @@ function syncRooms(
         room,
       });
 }
+// The readers of a crowded room have several passes. They can share the
+// positions after each has checked its own pass. Doorways and stairs have
+// no single room and their rows are always read directly.
+const roomTopic = (stationId: string, room: string) =>
+  "crew-room|" + JSON.stringify([stationId, room]);
+function changed(db: Partial<Db>, spot: Spot) {
+  if (spot.room)
+    noteChange(db, roomTopic(spot.stationId, spot.room), transactionMicros());
+}
 export function forgetCrewSpot(db: Partial<Db>, characterId: string) {
-  if (db.crewSpot?.characterId.find(characterId))
-    db.crewSpot.characterId.delete(characterId);
+  const old = db.crewSpot?.characterId.find(characterId);
+  if (old) {
+    db.crewSpot!.characterId.delete(characterId);
+    changed(db, old);
+  }
   syncRooms(db, characterId, "", []);
 }
 
@@ -195,10 +210,17 @@ export function syncCrewSpot(
   );
   const next: Spot = { ...told, stationId, room };
   if (!old) table.insert(next);
-  else if (
-    (Object.keys(next) as (keyof Spot)[]).some((key) => next[key] !== old[key])
-  )
+  else {
+    if (
+      (Object.keys(next) as (keyof Spot)[]).every(
+        (key) => next[key] === old[key],
+      )
+    )
+      return;
     table.characterId.update(next);
+    if (old.stationId !== stationId || old.room !== room) changed(db, old);
+  }
+  changed(db, next);
 }
 
 /** World step, after everybody has walked. */
@@ -232,13 +254,18 @@ const toldOf = ({ stationId: _, room: __, ...told }: Spot) => ({
   operatorSnapshot: undefined,
 });
 /** Everybody who stands in this room alone, as `current_interior_crew` tells of them. */
-export function* crewInRoom(
+export function crewInRoom(
   db: Pick<View, "crewSpot">,
   stationId: string,
   room: string,
 ) {
-  for (const spot of db.crewSpot.by_room.filter([stationId, room]))
-    yield toldOf(spot);
+  const rows = () => db.crewSpot.by_room.filter([stationId, room]);
+  if (!room || !remembers(db)) return Array.from(rows(), toldOf);
+  // The projection is flat. Each view builds its own list from the same
+  // immutable rows, so one reader cannot change what the next sees.
+  return sharedRows(db, roomTopic(stationId, room), () =>
+    Object.freeze(Array.from(rows(), (spot) => Object.freeze(toldOf(spot)))),
+  );
 }
 type Rooms = Iterable<string>;
 /** Those in no single room who are seen from one of these: in doorways and on stairs. */

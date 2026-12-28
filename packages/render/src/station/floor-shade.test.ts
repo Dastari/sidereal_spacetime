@@ -42,8 +42,18 @@ it("lies inside of its room, and leaves the ways out of it free", () => {
   let shaded = 0;
   for (const { id, kind } of station.rooms.values()) {
     const layout = stationRoomLayout(station, id)!,
-      { points } = stationFloorShade(layout.sides, []);
+      { points, indices, alphas } = stationFloorShade(layout.sides, []);
     if (kind === "void") continue;
+    // A fade can have clear corners, but must still shade some of the floor.
+    let clear = 0;
+    for (let i = 0; i < indices.length; i += 3)
+      if (
+        !alphas[indices[i]!] &&
+        !alphas[indices[i + 1]!] &&
+        !alphas[indices[i + 2]!]
+      )
+        clear++;
+    expect(clear, id).toBe(0);
     shaded += points.length;
     const { polygon } = layout.room;
     const [x0, y0, x1, y1] = [

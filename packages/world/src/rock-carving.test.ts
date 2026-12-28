@@ -1,3 +1,4 @@
+import { TUMBE_PLAN } from "@sidereal/content/station-plan";
 import { expect, test } from "vitest";
 import { resolveFixedObstacles, type RigidBody } from "@sidereal/sim/collision";
 import { isMassive } from "@sidereal/sim/rock-carving";
@@ -91,6 +92,20 @@ test(
     const [{ id: cutter }] = [...db.character.iter()] as { id: string }[],
       errand = "ice-for-the-pumps",
       step = () => db.characterQuest.id.find(`${errand}|${cutter}`)!;
+    db.stationPlanHost.insert({
+      stationId: "tumbe",
+      planId: TUMBE_PLAN.id,
+      name: TUMBE_PLAN.name,
+      planRevision: TUMBE_PLAN.revision,
+      systemId,
+      factionId: "",
+      x: 9000,
+      y: 5000,
+      heading: 0,
+      stage: "public",
+      revision: 1n,
+      updatedMicros: 0n,
+    });
     harness.withReducerTx(auth, (ctx) =>
       startQuest(ctx, cutter, "tumbe", errand, { level: () => 1 } as any),
     );

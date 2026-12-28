@@ -779,6 +779,8 @@ export function createRemoteShipExteriors(
   const shellAsked = new WeakSet<RemoteExteriorPrototype>();
   let nextShell = 0;
   markerSource.parent = group;
+  // It is only drawn as copies. One from the start: without any, the shader for a single mesh would be built.
+  markerSource.createInstance("remote-ship-marker-first").setEnabled(false);
   const prototypes = new Map<
     string,
     Promise<RemoteExteriorPrototype | undefined>

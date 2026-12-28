@@ -9,12 +9,14 @@ import {
   drawMarker,
   edgeLayout,
   markerBounds,
+  markRange,
   rangeLabel,
   type BearingMarker,
 } from "./edge-markers";
 import {
   reticleLayout,
   drawTargetReticle,
+  moveCovered,
   resolveMarkers,
   reticleRevision,
   type ReadTargetFrames,
@@ -252,6 +254,7 @@ import {
   palette,
   visualStateEqual,
   type CanvasUIPaintMetrics,
+  type WindowLooks,
 } from "./toolkit";
 import { sceneSurface } from "./scene-surface";
 import { FLY_TO_TASK, taskToFlyTo } from "./task-course";
@@ -370,6 +373,8 @@ import {
   actionBarRect,
   contextHudRects,
   ringBarRect,
+  helmRingRect,
+  tabletLift,
   showsRings,
   sidePanelRect,
   helmBarRect,
@@ -486,6 +491,8 @@ export interface QuestGuide {
   label: string;
   /** The player, and the person it leads to: the mark stands over them, never on them. */
   bodies?: readonly Rect[];
+  /** The sign of the door it is at: the mark stands over it or beside it, never on its words. */
+  sign?: Rect;
 }
 /** So long the game says how a weapon comes up. */
 const NEW_PLAYER_LEVEL = 3;
@@ -619,6 +626,8 @@ export type GameUIState = {
     /** Far from the own ship: B starts the rescue beacon. */
     stranded: boolean;
     beacon: boolean;
+    /** The stabiliser is off: the body keeps its drift. */
+    free?: boolean;
   };
   status: string;
   error: string;
@@ -658,6 +667,8 @@ export type GameUIState = {
   lamp?: boolean;
   /** People on stations make short remarks. */
   chatter?: boolean;
+  /** What the windows wear. Without it all have the framed look of the game. */
+  windowLooks?: WindowLooks;
   /** One line in space about what could be done next. */
   ideas?: boolean;
   destinations: {
@@ -766,6 +777,7 @@ export type GameUIActions = FireActions &
     faces?: () => readonly FaceOnScreen[];
     /** Their short remarks, on or off. */
     chatter?: (on: boolean) => void;
+    windowLooks?: (on: boolean) => void;
     /** The line in space about what could be done next, on or off. */
     ideas?: (on: boolean) => void;
     /** The talk with a person (#879): it takes the place of the action bar. */
@@ -1616,9 +1628,15 @@ export function createGameUI(
   const touchHud = () => {
     const now = touchNow();
     if (!now) return;
-    const bar = state.seated
-      ? helmBarRect(ui.width, ui.height, true)
-      : actionBarRect(ui.width, ui.height);
+    const { width, height } = ui,
+      rings = showsRings(ui),
+      bar = rings
+        ? state.seated
+          ? helmRingRect(width, height, true)
+          : ringBarRect(width, height, abilities(), true)
+        : state.seated
+          ? helmBarRect(width, height, true)
+          : actionBarRect(width, height);
     return {
       now,
       phone: phonePlay()
@@ -1639,6 +1657,9 @@ export function createGameUI(
         ui.width,
         now,
         controls.bindings.settings,
+        rings
+          ? playerStatusRect(width, height, !!state.seated, true)
+          : undefined,
       ),
     };
   };
@@ -1874,7 +1895,7 @@ export function createGameUI(
       ui.height,
     );
     const avoid = window ? [...instruments, window] : instruments;
-    ui.phone?.moveCoveredObjectives(ui, framed, edge, avoid);
+    moveCovered(ui.width, ui.height, framed, edge, avoid);
     const placed = edgeLayout(ui.width, ui.height, edge, avoid);
     ui.phone?.clearMarkers(ui, placed, avoid);
     const spoken = tipBox ? [...words, tipBox] : words;
@@ -1905,17 +1926,21 @@ export function createGameUI(
   const questGuide = () => {
     const at = state.interior ? actions.questGuide?.() : undefined;
     if (!at) return;
-    const x = at.x / ui.scale,
+    const texts = { label: at.label, waypoint: at.waypoint },
+      free =
+        at.sign &&
+        talkMarker(onUi(at.sign), instruments, ui.width, ui.height, texts),
+      x = free?.x ?? at.x / ui.scale,
       over = aboveWords(
-        { x, y: at.y / ui.scale, label: at.label, waypoint: at.waypoint },
+        { x, y: free?.y ?? at.y / ui.scale, ...texts },
         (at.bodies ?? []).map((r) => ({
           ...{ x: r.x / ui.scale, y: r.y / ui.scale },
           ...{ w: r.w / ui.scale, h: r.h / ui.scale },
         })),
       ),
       // At the upper edge there is no room over somebody.
-      y = over > 40 ? over : at.y / ui.scale,
-      mark = markerBounds({ x, y, label: at.label, waypoint: at.waypoint });
+      y = over > 40 ? over : (free?.y ?? at.y / ui.scale),
+      mark = markerBounds({ x, y, ...texts });
     return {
       player: at.bodies?.[0] && onUi(at.bodies[0]),
       person:
@@ -1985,7 +2010,7 @@ export function createGameUI(
           m.kind +
           m.alert +
           m.label +
-          rangeLabel(m.distance) +
+          (m.quiet ? "" : markRange(m)) +
           m.lines?.join() +
           m.vitals?.hull +
           "," +
@@ -2529,6 +2554,8 @@ export function createGameUI(
         setEffectAmount: actions.effectAmount,
         chatter: state.chatter,
         setChatter: actions.chatter,
+        looks: !!state.windowLooks,
+        setLooks: actions.windowLooks,
         ideas: state.ideas,
         setIdeas: actions.ideas,
         vistas,
@@ -2670,18 +2697,29 @@ export function createGameUI(
       h: Math.max(...rects.map((r) => r.y + r.h)) - y,
     };
   };
+  /** Rings under the thumbs. */
+  const tablet = () => showsRings(ui) && (touching() || !!touchNow());
   /** The player: read anew each time, it is painted alone. */
   const drawRing = (openLocker?: () => void) =>
-    drawYou(ui, ui.height, {
-      health: state.vitals,
-      suit: state.eva,
-      speed:
-        state.interior && !state.seated && !state.eva && (state.speed ?? 0) >= 1
-          ? shipSpeed(state.speed!, 0)
-          : undefined,
-      beacon: beaconWords(),
-      openLocker,
-    });
+    drawYou(
+      ui,
+      ui.height,
+      {
+        health: state.vitals,
+        suit: state.eva,
+        speed:
+          state.interior &&
+          !state.seated &&
+          !state.eva &&
+          (state.speed ?? 0) >= 1
+            ? shipSpeed(state.speed!, 0)
+            : undefined,
+        // A thumb has a button for it.
+        beacon: tablet() ? undefined : beaconWords(),
+        openLocker,
+      },
+      tablet() ? { lift: tabletLift(ui.width) } : undefined,
+    );
   /** What the first job says about keys, of those that are still new to the player. */
   const newKeys = (at: Parameters<typeof lessonKeys>[0]) =>
     lessonKeys(at)
@@ -2706,14 +2744,14 @@ export function createGameUI(
     state.status === "ready" &&
     state.vitals?.state !== "dead";
   /** Beside a window that has the screen: the player, the job they follow and what the game says. */
-  const drawBeside = () => {
-    if (ui.phone || touching() || !showsBeside(ui.width, ui.height)) return;
+  const drawBeside = (glass = false) => {
     if (!columnSays()) return keepClear();
     hudReadings = undefined;
     ui.piece(READINGS, () => {
       hudReadings = drawRing();
     });
-    const job = drawJob();
+    // Over a glass it would lie on the key that leaves the page.
+    const job = glass ? undefined : drawJob();
     drawMessageColumn(
       undefined,
       [],
@@ -3110,7 +3148,9 @@ export function createGameUI(
       },
     };
   };
+  const own = <T>(paint: () => T) => ui.dress("own", paint);
   ui.draw = () => {
+    ui.looks = state.windowLooks;
     if (
       inventory &&
       (!inventory.isOpen("character") ||
@@ -3140,7 +3180,7 @@ export function createGameUI(
       if (factions.open) factions.close();
       if (skills.open) skills.close();
       ui.modal = true;
-      drawBeside();
+      drawBeside(service.glass);
       service.draw(ui);
       return;
     }
@@ -3163,9 +3203,9 @@ export function createGameUI(
       skills.close();
     }
     if (networkInfo.draw() || flightInfo.draw(state)) return;
-    if (tactical.draw(state)) {
+    if (own(() => tactical.draw(state))) {
       if (!ui.phone && targetShown())
-        objectDetails?.draw(state.objectDetails, state.pending);
+        own(() => objectDetails?.draw(state.objectDetails, state.pending));
       return;
     }
     if (chat?.open() && !canChat()) chat.close();
@@ -3181,12 +3221,12 @@ export function createGameUI(
     if (ui.phone && menu) return drawSystemMenu();
     if (ui.phone && chat?.open()) {
       ui.modal = true;
-      chat.draw(ui.height);
+      own(() => chat.draw(ui.height));
       return;
     }
     // A page over the whole screen: nothing of the game shines through its words.
     if (ui.phone && talking() && !currentActions.scene?.())
-      return talkWindow.draw(ui);
+      return own(() => talkWindow.draw(ui));
     if (
       ui.phone &&
       !inventory?.isOpen() &&
@@ -3255,7 +3295,7 @@ export function createGameUI(
       onPicture(ui, undefined, () => page(play));
       instruments = [
         ...ui.hits.map((h) => h.rect),
-        ...ui.phone.zones(ui, controls, state.seated),
+        ...ui.phone.zones(ui, controls, state),
       ];
       if (canChat()) {
         const avoid = [...instruments];
@@ -3328,8 +3368,8 @@ export function createGameUI(
       !!state.shipHud,
     );
     const progress = progressState() && progressSummary(progressState()!);
-    /** On a wide screen nothing that stands at the edge has a panel. */
-    const open = !touching() && showsRings(ui);
+    /** On a wide screen and a tablet nothing that stands at the edge has a panel. */
+    const open = showsRings(ui);
     const menuWidth = narrow ? 44 : 104;
     const levelLabel =
       progress &&
@@ -3353,7 +3393,7 @@ export function createGameUI(
       state.status === "ready" &&
       !menu &&
       !inventory?.isOpen()
-        ? shipActionRects(w, h, touching(), !touching() && showsRings(ui))
+        ? shipActionRects(w, h, touching() || tablet(), open)
         : undefined;
     if (helm && state.shipHud) {
       topHud.buttons = flightButtons(topHud, w, helm.navigation);
@@ -3490,7 +3530,7 @@ export function createGameUI(
       progress &&
       `Skills. Level ${progress.level}` +
         (progress.free ? `. Points to spend: ${progress.free}` : "");
-    const inStrip = !narrow && firstButton.y === menuButton.y;
+    const inStrip = (open || !narrow) && firstButton.y === menuButton.y;
     if (inStrip) {
       const row = {
           ...firstButton,
@@ -3515,7 +3555,8 @@ export function createGameUI(
             drawStripRule(ui, menuButton.x - 2, row.y + row.h / 2 - 9, 18);
         }
         cell(menuButton, {
-          ...{ id: "menu", label: "Menu", text: "Menu", icon: "menu" },
+          ...{ id: "menu", label: "Menu", icon: "menu" },
+          text: narrow ? undefined : "Menu",
           ...{ quiet: true, state: menu ? "on" : "off", action: setMenu },
         });
       };
@@ -3563,15 +3604,16 @@ export function createGameUI(
       !!state.vaultPrompt;
     touchTop = topHud.bottom;
     const thumbs = touchHud();
-    const status = thumbs?.status ?? playerStatusRect(w, h, shipContext);
+    const status =
+      thumbs?.status ?? playerStatusRect(w, h, shipContext, tablet());
     const { interaction, weapon, airlock } =
       thumbs ?? contextHudRects(w, h, showCombat, shipContext);
     /** On a wide screen: rings, and what is in the hands in a line over them. */
-    const inRings = !thumbs && showsRings(ui),
+    const inRings = open,
       rings = inRings && !helm;
     const bar =
       helm?.weapons ??
-      (rings ? ringBarRect(w, h, abilities()) : actionBarRect(w, h));
+      (rings ? ringBarRect(w, h, abilities(), tablet()) : actionBarRect(w, h));
     if (rings)
       Object.assign(weapon, {
         ...{ x: bar.x + (bar.w - 420) / 2, y: bar.y - 38, w: 420, h: 30 },
@@ -3581,7 +3623,7 @@ export function createGameUI(
       : [];
     // At a large interface size the thumbs reach the weapon keys. Use the
     // gap between the actual controls, including the mirrored layout.
-    if (thumbs && helm && thumbs.between.w > 0) {
+    if (thumbs && helm && !inRings && thumbs.between.w > 0) {
       for (const strip of [bar, status]) {
         if (rims.some((r) => overlaps(r, strip)))
           Object.assign(strip, thumbs.between);
@@ -3589,7 +3631,7 @@ export function createGameUI(
     }
     // A phone held across: every panel goes between the thumbs, and the exit into the corner
     // under the stick, where the bar leaves one.
-    const low = thumbs?.low && helm ? thumbs.between : undefined;
+    const low = thumbs?.low && helm && !inRings ? thumbs.between : undefined;
     const corner = {
       ...{ x: rims[0] && rims[0].x > w / 2 ? w - 78 : 12, w: 66 },
       ...{ y: bar.y + bar.h - 50, h: 50 },
@@ -3610,7 +3652,7 @@ export function createGameUI(
       );
     // A short landscape screen has only the space between the thumbs below
     // the target. Share it between two rows of readings and shorter weapon keys.
-    if (room && helm && status.w < 320) {
+    if (room && helm && !inRings && status.w < 320) {
       const bottom = bar.y + bar.h + (w > h ? 6 : 0);
       status.h = 38;
       status.y = Math.min(
@@ -3658,7 +3700,13 @@ export function createGameUI(
     let payload: Rect | undefined;
     // The list of destinations takes the place of the warheads where both do not fit.
     const listOnly = navVisible && h < 680 && w < 1320;
-    if (thumbs && helm && state.shipHud?.fire?.missile && !listOnly) {
+    if (
+      thumbs &&
+      !inRings &&
+      helm &&
+      state.shipHud?.fire?.missile &&
+      !listOnly
+    ) {
       // Between the thumbs, or under the buttons at the top.
       const { y, w } = weapon,
         h = payloadHeight(w),
@@ -3686,26 +3734,50 @@ export function createGameUI(
         payload = undefined;
       else
         drawPayload(ui, payload, state.shipHud.fire.missile, actions, overlay);
-    } else if (helm && state.shipHud?.fire?.missile && !thumbs && !listOnly) {
+    } else if (helm && state.shipHud?.fire?.missile && !listOnly) {
       // The bar grows with the screen, these words need no more.
       const spare = Math.max(0, bar.w - 460) / 2,
         beside = Math.max(bar.x + spare, status.x + status.w + 12),
         end = bar.x + bar.w - spare,
         // In a small window it may be longer than the bar, so that it stays one row.
-        right = inRings ? Math.max(end, Math.min(w - 16, beside + 400)) : end;
+        // Clear of a thumb beside it.
+        right = Math.min(
+          inRings ? Math.max(end, Math.min(w - 16, beside + 400)) : end,
+          ...rims
+            .filter((r) => r.x > beside && r.y + r.h > bar.y - 51)
+            .map((r) => r.x - 6),
+        );
       const stack = right - beside < 204;
-      const x = stack ? bar.x : beside;
-      const height = payloadHeight(right - x, true);
-      const y = (stack ? status.y : bar.y) - height - 5;
+      // On a small upright tablet in two rows between the thumbs.
+      const between = stack && thumbs ? thumbs.weapon : undefined;
+      const x = between?.x ?? (stack ? bar.x : beside);
+      const wide = between?.w ?? right - x;
+      const height =
+        payloadHeight(wide, true) +
+        // A finger needs more of it.
+        (!touching() ? 0 : wide < 400 ? 16 : 8);
+      const y = between
+        ? interaction.y - height - 8
+        : (stack ? status.y : bar.y) - height - 5;
       if (y >= topHud.bottom + 4) {
-        const open = inRings && height < 60;
-        payload = { x, y, w: right - x, h: height };
+        const open = inRings;
+        payload = { x, y, w: wide, h: height };
         drawPayload(
           ...([ui, payload, state.shipHud.fire.missile] as const),
           ...([actions, overlay, open] as const),
         );
-        if (interaction.x < right && interaction.y + interaction.h + 5 > y)
-          interaction.y = y - 5 - interaction.h;
+        if (
+          !between &&
+          interaction.x < right &&
+          interaction.y + interaction.h + 5 > y
+        ) {
+          const over = y - 5 - interaction.h,
+            beside = rims[0] && rims[0].x < w / 2 ? rims[0].x + rims[0].w : 0;
+          // In a low picture the own ship is there: then beside the stick.
+          if (beside && over < h / 2 + 84 && beside + 196 < x)
+            interaction.x = beside + 6;
+          else interaction.y = over;
+        }
         if (interaction.y < topHud.bottom + 4) {
           // A short landscape view only has space under the buttons for the exit.
           interaction.x = menuButton.x + menuButton.w - 66;
@@ -3727,7 +3799,7 @@ export function createGameUI(
         state.hasActor &&
         state.status === "ready" &&
         state.vitals?.state !== "dead",
-      ringed = !thumbs && showsYou(w, h);
+      ringed = open || (!thumbs && showsYou(w, h));
     if (alive && (showStatus || columnSays())) {
       const r = status;
       const locker =
@@ -3966,7 +4038,7 @@ export function createGameUI(
                 ...{ ...leaving, open },
                 dock: dockFor(leaving),
               });
-          const chatWindow = chat?.window();
+          const chatPlace = chat?.place();
           const at = drawActionTip(ui, "object-tip", {
             ...tip,
             rows,
@@ -3989,7 +4061,7 @@ export function createGameUI(
               ...(lock ? [airlock] : []),
               ...(details ? [details] : []),
               ...(stationPanel ? [stationPanel] : []),
-              ...(chatWindow ? [chatWindow] : []),
+              ...(chatPlace ? [chatPlace] : []),
               ...(seat ? [seat] : []),
             ],
             bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
@@ -4119,7 +4191,10 @@ export function createGameUI(
           name,
           count: loaded ? reading.count : undefined,
           rest: loaded
-            ? reading.status
+            ? // A thumb has a button for that.
+              touching()
+              ? reading.status?.replace(/( · )?R (reload|stop)$/, "")
+              : reading.status
             : (state.combat.note ?? "Nothing to fire"),
           low: loaded && (waiting || reading.ratio <= 0.25),
         });
@@ -5006,23 +5081,25 @@ export function createGameUI(
       state.status === "ready"
     ) {
       if (inventory.isOpen() && !menu)
-        inventory.draw(
-          state.inventory,
-          { x: 0, y: 0, w, h },
-          state.actorName,
-          () => inventory.close(),
-          state.pending,
-          ownError(),
-          actions.dismiss,
-          actions.openService &&
-            state.connected &&
-            state.vesselServices?.some(
-              (service) => service.id === "inventory-operations",
-            )
-            ? openService("inventory-operations")
-            : undefined,
-          inventoryStatus(),
-          abilities(),
+        own(() =>
+          inventory.draw(
+            state.inventory!,
+            { x: 0, y: 0, w, h },
+            state.actorName,
+            () => inventory.close(),
+            state.pending,
+            ownError(),
+            actions.dismiss,
+            actions.openService &&
+              state.connected &&
+              state.vesselServices?.some(
+                (service) => service.id === "inventory-operations",
+              )
+              ? openService("inventory-operations")
+              : undefined,
+            inventoryStatus(),
+            abilities(),
+          ),
         );
     }
     if (ui.phone && inventory?.isOpen() && ui.modal) return;
@@ -5045,18 +5122,20 @@ export function createGameUI(
             ? undefined
             : state.objectDetails,
         tip = shown && tipNow();
-      objectDetails?.draw(
-        shown,
-        state.pending,
-        tip && tip.id === shown.placementId ? tip.rows : [],
-        thumbs ? status.y : readings?.y,
-        room,
-        inFlight && wholeTarget() ? () => showWhole(false) : undefined,
+      own(() =>
+        objectDetails?.draw(
+          shown,
+          state.pending,
+          tip && tip.id === shown.placementId ? tip.rows : [],
+          thumbs ? status.y : readings?.y,
+          room,
+          inFlight && wholeTarget() ? () => showWhole(false) : undefined,
+        ),
       );
     }
     if (!menu && trading() && state.trade && state.inventory)
       tradeWindow.draw(state.trade, state.inventory, state.pending, ownError());
-    if (canCall()) comms.draw(room);
+    if (canCall()) own(() => comms.draw(room));
     else if (comms.isOpen()) comms.close();
     // The panels between the thumbs make way for it, or come back.
     if (
@@ -5066,7 +5145,7 @@ export function createGameUI(
     )
       ui.invalidate();
     sceneOverlay.draw(ui);
-    talkWindow.draw(ui);
+    own(() => talkWindow.draw(ui));
     diagnostics.draw();
     if (context && state.objectMenuAt && actions.objectDetails)
       drawObjectActions(ui, context, state.objectMenuAt, state.pending, {
@@ -5113,17 +5192,22 @@ export function createGameUI(
         ui.phone && state.vitals?.state === "dead"
           ? deathRect(w, h)
           : undefined;
-      chat?.draw(
-        chat.open()
-          ? Math.max(160, Math.min(chatY, (payload?.y ?? h) - 8))
-          : chatY,
-        besideWindow,
-        // On a phone it stands under the news instead of behind it.
-        fallen && { x: fallen.x, y: fallen.y + fallen.h + 8, w: 94, h: 48 },
-        [hudReadings, topHud.vessel, troublePanel, berthPanel].filter(
-          (r) => !!r,
-        ),
-      );
+      const drawChat = () =>
+        chat?.draw(
+          chat.open()
+            ? Math.max(160, Math.min(chatY, (payload?.y ?? h) - 8))
+            : chatY,
+          besideWindow,
+          // On a phone it stands under the news instead of behind it.
+          fallen && { x: fallen.x, y: fallen.y + fallen.h + 8, w: 94, h: 48 },
+          [hudReadings, topHud.vessel, troublePanel, berthPanel].filter(
+            (r) => !!r,
+          ),
+        );
+      if (chat?.open()) own(drawChat);
+      else drawChat();
+      const at = chat?.place();
+      if (at) instruments.push(at);
     }
     if (
       ui.keyboard &&

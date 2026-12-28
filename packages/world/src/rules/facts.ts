@@ -23,6 +23,7 @@ import { stationPlaceOf, stationStructureOf } from "../station-visit";
 import { moneyOf } from "../wallet";
 import { canLearn, knowsFact } from "./knowledge";
 import type { runningQuests } from "./definitions";
+import { workVisibility } from "./work-visibility";
 import { questStateOf } from "./quests";
 
 export type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -38,6 +39,7 @@ export function factsOf(
   /** Whose memory `remembers` asks. */
   personId: string,
   quests?: ReturnType<typeof runningQuests>,
+  visibility?: ReturnType<typeof workVisibility>,
 ): Facts {
   const isDeveloper = (owner: Identity) =>
     !!ctx.db.constructionGrant && rightsOf(ctx, owner).length > 0;
@@ -86,7 +88,19 @@ export function factsOf(
           )
         : 0,
     atWar: (faction) => !factionDeals(ctx, characterId, faction),
-    quest: (id) => questStateOf(ctx, characterId, stationId, id, facts, quests),
+    quest: (id) =>
+      questStateOf(
+        ctx,
+        characterId,
+        stationId,
+        id,
+        facts,
+        quests,
+        (visibility ??= workVisibility(
+          ctx,
+          ctx.db.character.id.find(characterId)!.owner,
+        )),
+      ),
     note: (key) => {
       const row = ctx.db.personNote.id.find(
         noteKey(personId, characterId, key),

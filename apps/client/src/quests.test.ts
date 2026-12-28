@@ -1,5 +1,6 @@
 import { npcProfile } from "@sidereal/content/npcs";
-import { npcPlaces } from "@sidereal/sim/npc-places";
+import { NELCYNDA_PLAN } from "@sidereal/content/station-plan";
+import { canStartTalk, npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import { beforeEach, expect, it, vi } from "vitest";
 import { questLead, shownFrom } from "./quest-lead";
@@ -14,6 +15,36 @@ import {
 const station = { stationId: "s", planId: "keystone", planRevision: 3 };
 const at = npcPlaces(hostedStation(station)!).get("keystone.general")!;
 const here = { station, deck: at.deck, x: at.faces[0], y: at.faces[1] };
+
+it("guides a pilot beside the Breaker Shop keeper round to the customer side", () => {
+  const port = {
+      stationId: "nelcynda",
+      planId: NELCYNDA_PLAN.id,
+      planRevision: NELCYNDA_PLAN.revision,
+    },
+    host = hostedStation(port)!,
+    npc = npcPlaces(host).get("nelcynda.freight")!,
+    target = targetOf("person:" + npc.id),
+    lead = (x: number, y: number) =>
+      questLead({
+        target,
+        stations: [],
+        spot: { station: port, deck: npc.deck, x, y },
+      }).deck!;
+  // Beside the desk screen, then at the customer end in the private replay.
+  const step = lead(26.4, 5.71);
+  expect(step).toMatchObject({ label: "To the counter", waypoint: true });
+  expect(step.deck).toBe(npc.deck);
+  const room = host.roomAt(npc.deck, step.x, step.y)?.id;
+  expect(canStartTalk(npc, { ...step, deck: npc.deck, room })).toBe(true);
+  for (const mark of [
+    lead(step.x, step.y),
+    lead(24.7, 4.27),
+    lead(18.46, 5.71),
+  ])
+    expect(mark).toMatchObject({ label: "Talk", x: npc.x, y: npc.y });
+});
+
 const reward = {
   credits: 200,
   chitsOf: "federation",

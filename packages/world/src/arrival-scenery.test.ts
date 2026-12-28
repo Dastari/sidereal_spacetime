@@ -6,6 +6,7 @@ vi.mock("spacetimedb/server", async () =>
 import { advanceArrival, endArrival } from "./arrival-flight";
 import { cruiseArrival } from "./arrival-cruise";
 import { arrivalDuration, arrivalReady } from "./arrival-ready";
+import { newAsteroidField, newSystemMap } from "@sidereal/content/system-map";
 import { ownArrivalScenery } from "./arrival-scenery";
 
 function flight(index = 0) {
@@ -42,7 +43,7 @@ function flight(index = 0) {
   }));
   const rocks = Array.from({ length: 128 }, (_, i) => ({
     systemId,
-    id: "rock" + i,
+    id: i === 1 ? "next:keystone-ice:1" : "rock" + i,
     x: i + 5,
     y: 0,
     height: 0,
@@ -85,10 +86,15 @@ function flight(index = 0) {
       },
     },
     stationVisit: { characterId: { find: () => undefined } },
-    stationPlanHost: { by_system: { filter: () => stations } },
+    stationPlanHost: {
+      iter: () => stations,
+      by_system: { filter: () => stations },
+    },
     stationTester: { owner: { find: (): unknown => undefined } },
     transitGateStructure: { by_system: { filter: () => [] } },
-    systemMapDefinition: { id: { find: () => undefined } },
+    systemMapDefinition: {
+      id: { find: (): { documentJson: string } | undefined => undefined },
+    },
     systemBody: {
       by_system: {
         filter: () =>
@@ -143,6 +149,28 @@ function flight(index = 0) {
   };
 }
 
+test("arrival scenery uses the same station visibility as the destination chart", () => {
+  const { tick, db, read } = flight();
+  const doc = newSystemMap("next");
+  doc.fields = [
+    {
+      ...newAsteroidField("keystone-ice", 2000, 0),
+      name: "Keystone ice field",
+    },
+  ];
+  db.systemMapDefinition.id.find = () => ({
+    documentJson: JSON.stringify(doc),
+  });
+  db.stationPlanHost.iter().find((s) => s.stage === "testers")!.planId =
+    "keystone";
+  tick(0);
+  const region = tick(1000)[1]!.regionsJson;
+  expect(region).not.toMatch(/keystone/i);
+  expect(JSON.parse(region).charted).toHaveLength(1);
+  db.stationTester.owner.find = () => true;
+  expect(read()[1]!.regionsJson).toContain("Keystone ice field");
+});
+
 test("Only connected crew on the committed crossing receive the public scenery in stable pages", () => {
   const { tick, actor, admission, db, drive, read, end } = flight();
   expect(read()).toEqual([]);
@@ -157,6 +185,13 @@ test("Only connected crew on the committed crossing receive the public scenery i
   expect(all.slice(0, 2)).toEqual(second);
   expect(all.map((p) => p.rocks.length)).toEqual([0, 0, 32, 32, 32, 32]);
   expect(all[2]?.rocks[0]?.id).toBe("rock80");
+  const ice = all.flatMap((p) => p.rocks).find((r) => r.seed === 1)!;
+  expect(ice.id).toMatch(/^next:@[a-f0-9]+:1$/);
+  expect(db.shipArrivalRocks.shipId.find()).toMatchObject({
+    rocks: expect.arrayContaining([
+      expect.objectContaining({ id: "next:keystone-ice:1" }),
+    ]),
+  });
   expect(
     JSON.stringify(all, (_, v) => (typeof v === "bigint" ? String(v) : v)),
   ).not.toContain("private");

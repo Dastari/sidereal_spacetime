@@ -1756,7 +1756,11 @@ export function ownShipCargoContainers(ctx: ReadContext) {
         y: c.y,
         baseZM: c.baseZM ?? 0,
         quarterTurns: c.quarterTurns,
-        label: c.label,
+        // Older freight labels included a destination, even for other crew.
+        label:
+          c.label.startsWith("Sealed crate for ") && crateSealed(ctx.db, c.id)
+            ? "Sealed freight crate"
+            : c.label,
         gridWidth: backing?.width ?? spec.gridWidth,
         gridHeight: backing?.height ?? spec.gridHeight,
         slotCount:

@@ -1,3 +1,4 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { WebGL2ShaderProcessor } from "@babylonjs/core/Engines/WebGL/webGL2ShaderProcessors";
@@ -350,4 +351,21 @@ test("in WebGL2 both halves of a program end the block of the scene with a semic
     expect(code).toMatch(
       /uniform Scene\s*\{[^}]*mat4 inverseProjection;\s*(?:vec4 viewportInfo;\s*)?vec4 seePlayer;[^}]*\}\s*;/,
     );
+});
+
+test("shared cutout text keeps language and material records separate", () => {
+  const fragment = (language: ShaderLanguage) =>
+    new PBRMaterial("paint", scene)
+      .pluginManager!.getPlugin("SeePlayer")!
+      .getCustomCode("fragment", language)!;
+  const first = fragment(ShaderLanguage.GLSL);
+  const original = first.CUSTOM_FRAGMENT_MAIN_BEGIN;
+  expect(original).toContain("gl_FragCoord");
+  first.CUSTOM_FRAGMENT_MAIN_BEGIN = "changed by caller";
+  expect(fragment(ShaderLanguage.WGSL).CUSTOM_FRAGMENT_MAIN_BEGIN).toContain(
+    "fragmentInputs.position",
+  );
+  expect(fragment(ShaderLanguage.GLSL).CUSTOM_FRAGMENT_MAIN_BEGIN).toBe(
+    original,
+  );
 });

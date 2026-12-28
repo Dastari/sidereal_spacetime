@@ -47,16 +47,19 @@ export interface BarPlace {
 const { colors, surface } = uiTheme,
   TURN = Math.PI * 2,
   SWITCH = 19,
+  SWITCH_TOUCH = 23,
   SMALL = 26,
   BIG = 31,
   GAP = 13,
   APART = 20,
   KEY = 15;
-const radiusOf = (p: BarPlace) => (p.small ? SWITCH : p.on ? BIG : SMALL),
+/** A finger needs more of a switch than the pointer does. */
+const radiusOf = (p: BarPlace, touch: boolean) =>
+    p.small ? (touch ? SWITCH_TOUCH : SWITCH) : p.on ? BIG : SMALL,
   before = (p: BarPlace) => (p.apart ? APART + GAP : GAP),
-  widthOf = (places: readonly BarPlace[]) =>
+  widthOf = (places: readonly BarPlace[], touch: boolean) =>
     places.reduce(
-      (sum, p, i) => sum + 2 * radiusOf(p) + (i ? before(p) : 0),
+      (sum, p, i) => sum + 2 * radiusOf(p, touch) + (i ? before(p) : 0),
       0,
     );
 
@@ -74,15 +77,18 @@ export function drawBar(
 ): Rect | undefined {
   if (!places.length) return undefined;
   const c = ui.ctx,
-    full = widthOf(places),
+    touch = ui.pointerType === "touch",
+    full = widthOf(places, touch),
     scale = Math.min(1, r.w / full),
     w = full * scale,
-    middle = r.y + r.h - KEY - 5 - BIG,
+    // A finger has no keys, so the rings stand where those were.
+    key = touch ? 0 : KEY + 5,
+    middle = r.y + r.h - key - BIG,
     taken = {
       x: r.x + (r.w - w) / 2,
       y: middle - BIG,
       w,
-      h: 2 * BIG + KEY + 5,
+      h: 2 * BIG + key,
     };
   // The shade stays in the room of the bar: whoever stands beside it is painted alone.
   const dim = Math.min(w, (r.w / 2 - 24) / 0.7);
@@ -100,7 +106,7 @@ export function drawBar(
   places.forEach((place, i) => {
     if (i) left += before(place) * scale;
     const { id, on, empty, feedback, wait } = place,
-      radius = radiusOf(place) * scale,
+      radius = radiusOf(place, touch) * scale,
       x = left + radius,
       held = ui.hover === id || ui.focus === id,
       off = (!!place.disabled && !wait) || feedback === "disabled",
@@ -199,16 +205,18 @@ export function drawBar(
         ...{ size: 14, align: "center" },
       });
     }
-    const key = hintWidth(ui, place.hint, KEY + 3, true);
-    // Its own shadow: a white floor would swallow the figure.
-    c.fillStyle = alpha(surface.scrim, 0.5);
-    c.beginPath();
-    c.ellipse(x, middle + BIG + 11, key / 2 + 6, 9, 0, 0, TURN);
-    c.fill();
-    drawInputHint(ui, x - key / 2, middle + BIG + 3, place.hint, {
-      ...{ size: KEY + 3, bare: true },
-      color: on || held ? palette.text : palette.muted,
-    });
+    if (!touch) {
+      const key = hintWidth(ui, place.hint, KEY + 3, true);
+      // Its own shadow: a white floor would swallow the figure.
+      c.fillStyle = alpha(surface.scrim, 0.5);
+      c.beginPath();
+      c.ellipse(x, middle + BIG + 11, key / 2 + 6, 9, 0, 0, TURN);
+      c.fill();
+      drawInputHint(ui, x - key / 2, middle + BIG + 3, place.hint, {
+        ...{ size: KEY + 3, bare: true },
+        color: on || held ? palette.text : palette.muted,
+      });
+    }
     c.restore();
     ui.hits.push({
       ...{ id, label: place.label, rect: box },
@@ -265,7 +273,7 @@ export function drawBarTitle(
   let x = r.x + (r.w - w) / 2;
   ui.ctx.save();
   ui.ctx.globalAlpha *= strength;
-  drawShade(ui, { x, y: r.y, w, h: r.h }, 0.42);
+  drawShade(ui, { x, y: r.y, w, h: r.h }, 0.62);
   for (const { text, size, color, w } of parts) {
     drawText(ui, text, x, low - size, { size, color });
     x += w + 11;

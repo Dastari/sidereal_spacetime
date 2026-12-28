@@ -6,6 +6,7 @@ import {
   cornerShare,
 } from "../../component-state";
 import type { GlassA11yMeta } from "../../glass-focus";
+import { builds, framed } from "../../later-builds";
 import { drawHudIcon, type HudIconKind } from "../../hud-icons";
 import type { Rect } from "../../layout";
 import type { CanvasKey, CanvasUI } from "../../toolkit";
@@ -586,11 +587,21 @@ export function plate(
     c.fillStyle = state.pressed
       ? alpha(tone, 0.3)
       : state.selected
-        ? alpha(tone, 0.17)
+        ? framed()
+          ? alpha(tone, 0.17)
+          : (!state.tone && builds.chosen?.()) || alpha(tone, 0.28)
         : colors.raised;
     c.fill();
+    if (state.selected && !framed()) {
+      c.fillStyle = tone;
+      c.fillRect(r.x, r.y, 3, r.h);
+    }
+  } else if (state.outline && !framed()) {
+    chamfer(ui, r);
+    c.fillStyle = colors.input;
+    c.fill();
   }
-  if (state.selected || state.outline) {
+  if (framed() && (state.selected || state.outline)) {
     chamfer(ui, inset(r, 0.5));
     c.strokeStyle = state.selected ? tone : colors.border;
     c.lineWidth = 1;

@@ -61,10 +61,13 @@ export function fetchShipFiles(newcomer = false) {
   ])
     part.catch(() => {});
   const first = newcomer ? prefabById(FIRST_SHIP) : undefined;
-  if (first) fetchAhead(shipModelUrls(first), "auto");
-  fetchAhead(SHIP_URLS, "auto");
+
   // Whoever needs it asks again and hears of a failure.
   fleetSurface().catch(() => {});
+  return fetchAhead(
+    first ? [...shipModelUrls(first), ...SHIP_URLS] : SHIP_URLS,
+    "auto",
+  );
 }
 export interface StationPlace {
   station: StationPlanRef;

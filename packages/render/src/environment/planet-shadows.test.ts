@@ -3,8 +3,12 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Scene } from "@babylonjs/core/scene";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { canAppear, createAppearFades } from "../appear-fade";
+import { definesThatMatter } from "../shader-defines";
 import { createViewCalm, HOLD_MS } from "../view-calm";
 import { createPlanetShadows } from "./planet-shadows";
 
@@ -34,6 +38,37 @@ test("a crossing between light variants defers the next link and resumes one per
     });
     expect(links).toEqual([1, 4, 5]);
     expect(dirty).not.toHaveBeenCalled();
+  } finally {
+    shadows.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+test("prepares the very shader that the planet is drawn with, fade included", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  createAppearFades(scene);
+  const shadows = createPlanetShadows(scene);
+  try {
+    shadows.setPrimaryLight(new DirectionalLight("sun", Vector3.Down(), scene));
+    const root = canAppear(new TransformNode("planet", scene)),
+      mesh = CreateBox("ground", {}, scene),
+      material = new PBRMaterial("ground", scene);
+    mesh.parent = root;
+    mesh.metadata = { role: "planet", planetShadow: { cast: false } };
+    mesh.material = material;
+    const shader = (of: AbstractMesh) => {
+      material.isReadyForSubMesh(of, of.subMeshes[0]!);
+      return definesThatMatter(of.subMeshes[0]!.effect!.defines);
+    };
+    const made: string[] = [];
+    vi.spyOn(material, "forceCompilationAsync").mockImplementation(
+      async (of) => void made.push(shader(of)),
+    );
+    await shadows.prepare(mesh, async () => {});
+    expect(shader(mesh)).toMatch(/\bAPPEARS\b/);
+    expect(made[0]).toBe(shader(mesh));
   } finally {
     shadows.dispose();
     scene.dispose();

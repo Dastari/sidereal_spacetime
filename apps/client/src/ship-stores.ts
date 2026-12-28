@@ -379,6 +379,57 @@ export function* meteredDevices(
   }
 }
 
+/** Keep the device join and its readings until one of the two inputs changes. */
+export function shipStoreSource(
+  connection: DbConnection,
+  shipId: string,
+  read: ReturnType<typeof shipStoreReader>,
+) {
+  const sources = [
+    connection.db.ownShipPowerDevices,
+    connection.db.ownShipInstruments,
+  ];
+  let current: ShipStores | undefined;
+  let listening = false,
+    fresh = false;
+  return {
+    now() {
+      // A read before React subscribes cannot rely on notifications.
+      if (!fresh) {
+        current = read(meteredDevices(connection.db), shipId);
+        fresh = listening;
+      }
+      return current;
+    },
+    subscribe(notify: () => void) {
+      listening = true;
+      fresh = false;
+      const changed = () => {
+        fresh = false;
+        notify();
+      };
+      for (const table of sources) {
+        table.onInsert(changed);
+        table.onUpdate(changed);
+        table.onDelete(changed);
+      }
+      const subscription = connection
+        .subscriptionBuilder()
+        .onApplied(changed)
+        .subscribe([tables.ownShipPowerDevices, tables.ownShipInstruments]);
+      return () => {
+        listening = fresh = false;
+        for (const table of sources) {
+          table.removeOnInsert(changed);
+          table.removeOnUpdate(changed);
+          table.removeOnDelete(changed);
+        }
+        if (subscription.isActive()) subscription.unsubscribe();
+      };
+    },
+  };
+}
+
 /** Reads them for the ship the character is aboard. */
 export function useShipStores(
   connection: DbConnection | null,
@@ -387,33 +438,11 @@ export function useShipStores(
 ) {
   const store = useMemo(() => {
     if (!connection || !shipId || !revision) return undefined;
-    const sources = [
-        connection.db.ownShipPowerDevices,
-        connection.db.ownShipInstruments,
-      ],
-      read = shipStoreReader((id) => prefabComponentDefinition(id, revision));
-    return {
-      now: () => read(meteredDevices(connection.db), shipId),
-      subscribe(changed: () => void) {
-        for (const table of sources) {
-          table.onInsert(changed);
-          table.onUpdate(changed);
-          table.onDelete(changed);
-        }
-        const subscription = connection
-          .subscriptionBuilder()
-          .onApplied(changed)
-          .subscribe([tables.ownShipPowerDevices, tables.ownShipInstruments]);
-        return () => {
-          for (const table of sources) {
-            table.removeOnInsert(changed);
-            table.removeOnUpdate(changed);
-            table.removeOnDelete(changed);
-          }
-          if (subscription.isActive()) subscription.unsubscribe();
-        };
-      },
-    };
+    return shipStoreSource(
+      connection,
+      shipId,
+      shipStoreReader((id) => prefabComponentDefinition(id, revision)),
+    );
   }, [connection, shipId, revision]);
   return useSyncExternalStore(store?.subscribe ?? never, store?.now ?? nothing);
 }

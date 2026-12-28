@@ -51,7 +51,7 @@ interface Shape {
   normals: number[];
   shades: number[];
   /** Name of the part, and its colour. */
-  wears: (readonly [string, StructureSlot])[];
+  wears: { part: string; slot: StructureSlot; first: number; end: number }[];
   uvs: number[];
   indices: number[];
 }
@@ -78,7 +78,6 @@ function shapesOf(key: string, pieces: () => MovingPiece[], far: boolean) {
         mesh(m) {
           const into =
               row[slot === "emit_a" || slot === "emit_b" ? slot : "paint"],
-            own = [part, slot] as const,
             first = into.positions.length / 3,
             corners = m.positions.length / 3;
           for (let i = 0; i < corners * 3; i++) {
@@ -87,9 +86,10 @@ function shapesOf(key: string, pieces: () => MovingPiece[], far: boolean) {
           }
           for (let i = 0; i < m.indices.length; i++)
             into.indices.push(first + m.indices[i]!);
+          if (into !== row.paint) return;
+          into.wears.push({ part, slot, first, end: first + corners });
           for (let i = 0; i < corners; i++) {
             into.shades.push(m.shades?.[i] ?? 1);
-            into.wears.push(own);
             into.uvs.push(
               m.uvs?.[i * 2] ?? PLAIN_AT[0],
               m.uvs?.[i * 2 + 1] ?? PLAIN_AT[1],
@@ -185,40 +185,61 @@ export function createShipLanding(
     skin.second.splice(0, 3, ...paint.hull.accent);
   }
   const made = KINDS.map((kind) => {
-    const positions: number[] = [],
-      indices: number[] = [],
-      uvs: number[] = [],
-      colours: number[] = [];
+    // Allocate the final buffers once. Repeated steps and struts share the
+    // source shapes, but each ship animates its own positions and normals.
+    let vertices = 0,
+      indexCount = 0;
+    const pieces: Shape[] = [];
     for (const part of parts) {
-      part.start[kind] = positions.length / 3;
+      part.start[kind] = vertices;
       for (const name of part.names) {
-        const own = part.shapes.get(pieceOf(name))![kind],
-          { shades } = own,
-          first = positions.length / 3;
-        for (const v of own.positions) positions.push(v);
-        for (const i of own.indices) indices.push(first + i);
-        for (const v of own.uvs) uvs.push(v);
-        own.wears.forEach(([name, base], i) => {
-          const [slot, tone] = paint.parts[name] ?? [base, 1],
-            shade = shades[i]! * tone;
-          for (const v of paint.hull[slot]) colours.push(v * shade);
-          colours.push(outsideFinish(slot));
-        });
+        const own = part.shapes.get(pieceOf(name))![kind];
+        vertices += own.positions.length / 3;
+        indexCount += own.indices.length;
+        pieces.push(own);
       }
+    }
+    const positions = new Float32Array(vertices * 3),
+      indices =
+        vertices < 65_536
+          ? new Uint16Array(indexCount)
+          : new Uint32Array(indexCount),
+      uvs = kind === "paint" ? new Float32Array(vertices * 2) : undefined,
+      colours = kind === "paint" ? new Float32Array(vertices * 4) : undefined;
+    let first = 0,
+      cursor = 0;
+    for (const piece of pieces) {
+      positions.set(piece.positions, first * 3);
+      for (let i = 0; i < piece.indices.length; i++)
+        indices[cursor++] = first + piece.indices[i]!;
+      if (uvs && colours) {
+        uvs.set(piece.uvs, first * 2);
+        for (const wear of piece.wears) {
+          const [slot, tone] = paint.parts[wear.part] ?? [wear.slot, 1],
+            [r, g, b] = paint.hull[slot],
+            finish = outsideFinish(slot);
+          for (let i = wear.first; i < wear.end; i++) {
+            const j = (first + i) * 4,
+              shade = piece.shades[i]! * tone;
+            colours[j] = r * shade;
+            colours[j + 1] = g * shade;
+            colours[j + 2] = b * shade;
+            colours[j + 3] = finish;
+          }
+        }
+      }
+      first += piece.positions.length / 3;
     }
     const mesh = new Mesh(`ship-landing:${doc.id}:${kind}`, scene),
       data = new VertexData();
-    data.positions = Float32Array.from(positions);
+    data.positions = positions;
     data.normals = new Float32Array(positions.length);
-    data.indices =
-      positions.length / 3 < 65_536
-        ? Uint16Array.from(indices)
-        : Uint32Array.from(indices);
+    data.indices = indices;
     let material: PBRMaterial = body;
     if (kind === "paint") {
-      data.colors = Float32Array.from(colours);
+      data.colors = colours!;
       data.applyToMesh(mesh, true);
-      mesh.setVerticesData("shipSkin", Float32Array.from(uvs), false, 2);
+      mesh.setVerticesData("shipSkin", uvs!, false, 2);
     } else {
       data.applyToMesh(mesh, true);
       material = structureLamp(scene, kind);
@@ -256,16 +277,12 @@ export function createShipLanding(
         const { at, x: px, y: py, z: pz } = poses[name]!,
           own = part.shapes.get(pieceOf(name))![kind];
         for (let k = 0; k < own.positions.length; k += 3, i += 3) {
-          const [a, b, d] = [
-              own.positions[k]!,
-              own.positions[k + 1]!,
-              own.positions[k + 2]!,
-            ],
-            [e, f, g] = [
-              own.normals[k]!,
-              own.normals[k + 1]!,
-              own.normals[k + 2]!,
-            ],
+          const a = own.positions[k]!,
+            b = own.positions[k + 1]!,
+            d = own.positions[k + 2]!,
+            e = own.normals[k]!,
+            f = own.normals[k + 1]!,
+            g = own.normals[k + 2]!,
             u = at[0] / TEXELS + a * px[0] + b * py[0] + d * pz[0],
             v = at[1] / TEXELS + a * px[1] + b * py[1] + d * pz[1],
             up = at[2] / TEXELS + a * px[2] + b * py[2] + d * pz[2],

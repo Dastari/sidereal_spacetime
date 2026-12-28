@@ -1102,6 +1102,9 @@ export function createShipGlowOccluders(
       if (moving) movingMasks.push(jointVertices(proxy, group, false, true));
       proxy.material = black;
       proxy.layerMask = 0;
+      // Only the glow draws it, with a shader of its own. Whoever asks whether the ship is ready would
+      // build the shader of its paint, which no picture ever uses.
+      proxy.isReady = () => true;
       proxy.isPickable = false;
       proxy.sideOrientation = source.sideOrientation;
       proxy.renderingGroupId = source.renderingGroupId;

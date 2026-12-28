@@ -163,7 +163,8 @@ it("leaves out the advice, then the meters, where the window is low, and then is
   // Without a panel the meters are its ring and take no room of their own.
   expect(at(100)?.meters).toHaveLength(2);
   expect(at(60)).toBeUndefined();
-  ui.pointerType = "touch";
+  // A small touch screen has the card with a panel.
+  Object.assign(ui, { pointerType: "touch", width: 844, height: 390 });
   const high = targetCardRect(ui, card, 0).h;
   expect(at(high - 1)?.meters).toHaveLength(2);
   expect(at(high - 24)?.meters).toEqual([]);

@@ -1,3 +1,4 @@
+import { rigWorld } from "../shadow-transform-refresh";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -43,9 +44,9 @@ export function studyGripWorld(
     group.targetedAnimations[0].animation.framePerSecond;
   if (!clip.supportIK.some(([start, end]) => frame >= start && frame <= end))
     return false;
-  const itemWorld = item.computeWorldMatrix(true);
+  const itemWorld = rigWorld(item);
   itemWorld.invertToRef(scratch);
-  socket.computeWorldMatrix(true).multiplyToRef(scratch, goal);
+  rigWorld(socket).multiplyToRef(scratch, goal);
   // The socket moves with the displayed prop's scale. The glove stays at rig scale.
   goal.getRotationMatrixToRef(scratch);
   scratch.setTranslationFromFloats(goal.m[12], goal.m[13], goal.m[14]);

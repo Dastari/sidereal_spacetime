@@ -286,6 +286,18 @@ describe("opt-in asynchronousPipelineCreation guard, fallback, and disposal", ()
       cancelled.renderTarget = null;
       expect(queue.step()).toBe(0);
       expect(calls).toHaveLength(2);
+
+      // An opaque ice surface uses a different effect in the copy pass.
+      const surface = CreateBox("ice", {}, scene);
+      surface.material = new StandardMaterial("snow", scene);
+      const copy = attachReadyEffect(surface, 89);
+      const main = attachReadyEffect(surface, 90);
+      expect(queue.enqueue(surface, "planet-arrival", ice, copy as never)).toBe(
+        1,
+      );
+      expect(queue.step()).toBe(1);
+      expect(calls[2]![0]!.effect).toBe(copy);
+      expect(surface.subMeshes[0]!.effect).toBe(main);
       queue.dispose();
     } finally {
       scene.dispose();

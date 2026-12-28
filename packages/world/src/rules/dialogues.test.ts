@@ -87,6 +87,7 @@ const bye = { id: "bye", kind: "leave", text: "Bye.", go: "end" } as const;
 beforeEach(() => {
   tests++;
   w = stationWorld();
+  w.db.stationPlanHost.stationId.find(STATION).stage = "public";
   Object.assign(w.db, {
     ruleState: table("id", {
       by_owner: "owner",

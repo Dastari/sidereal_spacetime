@@ -365,6 +365,21 @@ class SeePlayer extends MaterialPluginBase {
         ? sceneBlockCode(this.owner, gpu)
         : {};
     if (type !== "fragment") return type === "vertex" ? block : null;
+    // The scene block belongs to this scene. The cutout text only varies
+    // by language. Return a fresh record even when its strings are shared.
+    let fragments = SeePlayer.fragments.get(gpu);
+    if (!fragments) {
+      fragments = SeePlayer.buildFragments(gpu);
+      SeePlayer.fragments.set(gpu, fragments);
+    }
+    return { ...block, ...fragments };
+  }
+
+  private static readonly fragments = new Map<
+    boolean,
+    Record<string, string>
+  >();
+  private static buildFragments(gpu: boolean) {
     const circle = gpu ? "scene.seePlayer" : "seePlayer",
       ship = gpu ? "scene.seeShip" : "seeShip",
       shipBox = gpu ? "scene.seeShipBox" : "seeShipBox",
@@ -383,7 +398,6 @@ class SeePlayer extends MaterialPluginBase {
           ? `fn ${name}(${args.map(([type, arg]) => `${arg}: ${type}`).join(", ")}) -> f32 {${body}}`
           : `float ${name}(${args.map(([type, arg]) => `${type} ${arg}`).join(", ")}) {${body}}`;
     return {
-      ...block,
       // The same as `outside` and `shown` above.
       CUSTOM_FRAGMENT_DEFINITIONS: `
 ${fn(

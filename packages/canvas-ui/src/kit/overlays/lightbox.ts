@@ -23,6 +23,7 @@ import {
   textWidth,
 } from "./parts";
 import { drawMenu, toggleMenu } from "./menu";
+import { framed } from "../../later-builds";
 import { popupPanel } from "./place";
 
 export interface ViewerImage {
@@ -405,13 +406,12 @@ function thumbnails(ui: CanvasUI, id: string, r: Rect, p: ViewerProps) {
     };
     const hit = `${id}-thumb-${image.id}`;
     const s = interaction(ui, hit);
-    drawGlassMedia(ui, inset(box, 2), image.media);
-    plate(ui, box, {
-      ...s,
-      hovered: false,
-      selected: i === p.index,
-      outline: true,
-    });
+    const picture = () => drawGlassMedia(ui, inset(box, 2), image.media),
+      edge = { ...s, hovered: false, selected: i === p.index, outline: true };
+    // A plate without a border is all ground, so there the picture lies on it.
+    if (framed()) picture();
+    plate(ui, box, edge);
+    if (!framed()) picture();
     press(
       ui,
       hit,

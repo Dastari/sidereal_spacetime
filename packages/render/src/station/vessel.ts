@@ -5,6 +5,7 @@ import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { preparePassageWhenQuiet } from "./ahead";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   factoryCover,
@@ -220,6 +221,7 @@ export function createStationVessel(
             doors: doorsNearPeople(view.station, at),
           }),
   });
+  const forgetPassage = preparePassageWhenQuiet(view, parent);
   const ways = createStationWaysLink(
     scene,
     parent,
@@ -355,6 +357,8 @@ export function createStationVessel(
     },
     /** What people behind the counters say now. */
     speech: shops.speech,
+    doorBoard: (room: string, x: number, y: number) =>
+      signs?.doorBoard(room, [x, y]),
     heads: shops.heads,
     faces: shops.faces,
     holdPerson: shops.hold,
@@ -759,6 +763,7 @@ export function createStationVessel(
     dispose() {
       cancelLayout?.();
       if (!signs) staged.dispose();
+      forgetPassage();
       pages?.dispose();
       screens.dispose();
       cameras.dispose();

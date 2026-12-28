@@ -75,81 +75,87 @@ export function drawPickerField(
     c.strokeStyle = p.invalid ? colors.danger : colors.primary;
     c.stroke();
   }
-  const ink = p.disabled ? colors.textMuted : colors.text;
-  let left = r.x + 11,
-    right = r.x + r.w - 27;
-  if (p.trailing) {
-    right -= 3;
-    p.trailing(
-      ui,
-      iconBox({ x: r.x + r.w - 27, y: r.y, w: 18, h: r.h }, 16),
-      p.disabled ? colors.textMuted : colors.primary,
-    );
-  } else
-    glyph(
-      ui,
-      p.disabled && p.reason ? "lock" : p.open ? "up" : "down",
-      iconBox({ x: r.x + r.w - 26, y: r.y, w: 16, h: r.h }, 13),
-      p.disabled ? colors.textMuted : colors.primary,
-    );
-  if (p.clear && !p.disabled) {
-    const box = { x: right - 20, y: r.y, w: 24, h: r.h };
-    glyph(
-      ui,
-      "cross",
-      iconBox(box, 11),
-      ui.hover === id + "-clear" ? colors.danger : colors.textMuted,
-      1.8,
-    );
-    const clear = p.clear;
-    ui.hits.push({
-      id: id + "-clear",
-      label: "Clear " + p.label,
-      rect: box,
-      skipTab: true,
-      action: () => {
-        clear();
-        ui.focus = id;
-      },
-    });
-    right -= 24;
-  }
-  if (p.invalid) {
-    glyph(
-      ui,
-      "warning",
-      iconBox({ x: right - 17, y: r.y, w: 17, h: r.h }, 15),
-      colors.danger,
-    );
-    right -= 22;
-  }
-  if (p.content) return p.content({ x: left, y: r.y, w: right - left, h: r.h });
-  if (p.icon) {
-    p.icon(
-      ui,
-      iconBox({ x: left - 1, y: r.y, w: 20, h: r.h }, 20),
-      p.disabled ? colors.textMuted : colors.primary,
-    );
-    left += 27;
-  }
-  const text =
-    p.disabled && p.reason && !p.text ? p.reason : (p.text ?? p.placeholder);
-  if (p.detail) {
-    const w = Math.min((right - left) * 0.45, textWidth(ui, p.detail, 13) + 1);
+  ui.onButton(() => {
+    const ink = p.disabled ? colors.textMuted : colors.text;
+    let left = r.x + 11,
+      right = r.x + r.w - 27;
+    if (p.trailing) {
+      right -= 3;
+      p.trailing(
+        ui,
+        iconBox({ x: r.x + r.w - 27, y: r.y, w: 18, h: r.h }, 16),
+        p.disabled ? colors.textMuted : colors.primary,
+      );
+    } else
+      glyph(
+        ui,
+        p.disabled && p.reason ? "lock" : p.open ? "up" : "down",
+        iconBox({ x: r.x + r.w - 26, y: r.y, w: 16, h: r.h }, 13),
+        p.disabled ? colors.textMuted : colors.primary,
+      );
+    if (p.clear && !p.disabled) {
+      const box = { x: right - 20, y: r.y, w: 24, h: r.h };
+      glyph(
+        ui,
+        "cross",
+        iconBox(box, 11),
+        ui.hover === id + "-clear" ? colors.danger : colors.textMuted,
+        1.8,
+      );
+      const clear = p.clear;
+      ui.hits.push({
+        id: id + "-clear",
+        label: "Clear " + p.label,
+        rect: box,
+        skipTab: true,
+        action: () => {
+          clear();
+          ui.focus = id;
+        },
+      });
+      right -= 24;
+    }
+    if (p.invalid) {
+      glyph(
+        ui,
+        "warning",
+        iconBox({ x: right - 17, y: r.y, w: 17, h: r.h }, 15),
+        colors.danger,
+      );
+      right -= 22;
+    }
+    if (p.content)
+      return p.content({ x: left, y: r.y, w: right - left, h: r.h });
+    if (p.icon) {
+      p.icon(
+        ui,
+        iconBox({ x: left - 1, y: r.y, w: 20, h: r.h }, 20),
+        p.disabled ? colors.textMuted : colors.primary,
+      );
+      left += 27;
+    }
+    const text =
+      p.disabled && p.reason && !p.text ? p.reason : (p.text ?? p.placeholder);
+    if (p.detail) {
+      const w = Math.min(
+        (right - left) * 0.45,
+        textWidth(ui, p.detail, 13) + 1,
+      );
+      line(
+        ui,
+        p.detail,
+        { x: right - w, y: r.y, w, h: r.h },
+        { size: 13, color: colors.textSecondary, align: "right" },
+      );
+      right -= w + 8;
+    }
     line(
       ui,
-      p.detail,
-      { x: right - w, y: r.y, w, h: r.h },
-      { size: 13, color: colors.textSecondary, align: "right" },
+      text ?? "",
+      { x: left, y: r.y, w: Math.max(0, right - left), h: r.h },
+      { color: p.text ? ink : colors.textMuted },
     );
-    right -= w + 8;
-  }
-  line(
-    ui,
-    text ?? "",
-    { x: left, y: r.y, w: Math.max(0, right - left), h: r.h },
-    { color: p.text ? ink : colors.textMuted },
-  );
+  });
 }
 /** `ui.input` with a hint while it is empty and keys for the list under it. */
 export function drawPickerInput(

@@ -52,9 +52,7 @@ export interface FuelSale {
 export function formatFuelLitres(litres: number): string {
   if (!Number.isFinite(litres) || litres <= MIN_FUEL_L) return "0 L";
   const rounded = Math.round(litres * 10) / 10;
-  return (
-    (Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1)) + " L"
-  );
+  return rounded.toLocaleString("en-US", { maximumFractionDigits: 1 }) + " L";
 }
 
 export function shipTankNeedL(

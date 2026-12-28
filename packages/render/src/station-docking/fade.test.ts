@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
@@ -137,4 +138,34 @@ it("lets the buoys of a practice flight come and go dot by dot", async () => {
   expect(scene.meshes).toHaveLength(0);
   expect(buoys.update(false, origin)).toBe(false);
   buoys.dispose();
+});
+
+it("waits for each new crane program in a separate picture before fading the dock in", async () => {
+  const view = createStationDockingView(scene, async () => undefined);
+  let frame = 0;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  view.update(now, origin, 0);
+  const built: number[] = [];
+  for (const name of ["track", "portal", "lamp"]) {
+    const mesh = CreateBox(name, {}, scene);
+    mesh.parent = named("station-docking");
+    let ready = false;
+    mesh.isReady = () => {
+      if (!ready) {
+        built.push(frame);
+        engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+        ready = true;
+      }
+      return true;
+    };
+  }
+  await vi.waitUntil(() => {
+    frame++;
+    fades.step((ms += 16));
+    return shown("station-docking") > 0;
+  }, 10_000);
+  expect(built).toHaveLength(3);
+  expect(new Set(built).size).toBe(3);
+  expect(frame).toBeGreaterThan(built[2]!);
+  view.dispose();
 });

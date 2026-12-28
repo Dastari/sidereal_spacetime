@@ -2,6 +2,7 @@ import { uiTheme } from "@sidereal/ui/theme";
 import { controlCornerCut, outlinePath } from "../../component-state";
 import { drawGlassFocusRing } from "../../glass-focus";
 import { drawHudIcon, type HudIcon } from "../../hud-icons";
+import { framed } from "../../later-builds";
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
 import { canvasFont, type CanvasTypeface } from "../../typography";
@@ -98,6 +99,7 @@ export function well(
   chamfer(c, inset(r, 0.5), state.cut ?? 6);
   c.fillStyle = colors.input;
   c.fill();
+  if (!framed() && !state.invalid) return;
   c.lineWidth = 1;
   c.strokeStyle = state.disabled
     ? fade(colors.border, 0.45)
@@ -142,7 +144,10 @@ export function cell(
             ? fade(body, 0.15)
             : fade(colors.border, 0.1);
     c.fill();
-    if (state.selected || state.outline || state.active) {
+    if (
+      (framed() || state.active) &&
+      (state.selected || state.outline || state.active)
+    ) {
       const glow = state.glow && state.selected && !state.disabled;
       c.lineWidth = glow ? 1.5 : 1;
       c.strokeStyle = state.disabled

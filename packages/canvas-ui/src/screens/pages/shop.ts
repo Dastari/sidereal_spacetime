@@ -385,7 +385,7 @@ export function createShopSource(
             text: delivery?.explanation,
             tiles: delivery?.choices?.map((o) => ({
               id: o.value,
-              label: o.label,
+              label: nameText(o.label),
               value: o.reason,
               chosen: o.chosen,
               disabled: o.disabled,

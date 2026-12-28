@@ -4,9 +4,12 @@ export const switches = [
   "wgsl",
   "clusters",
   "graph",
+  "earlySky",
   "chunks",
   "roomAhead",
+  "gaitTracks",
   "structureWorker",
+  "steadyCrew",
   "next",
 ] as const;
 export const scenes = ["A", "B", "C", "D"] as const;
@@ -48,6 +51,9 @@ export function plan(query: URLSearchParams) {
         });
         for (const key of switches)
           params.set(key, candidate && query.get(key) === "1" ? "1" : "0");
+        // Ship glow clipping is on by default. Compare against the full blur and merge.
+        if (candidate && query.get("glowClip") === "0")
+          params.set("glowClip", "0");
         if (query.get("aa") === "fxaa") params.set("aa", "fxaa");
         if (scene === "D" && query.get("authored") === "1")
           params.set("authored", "1");

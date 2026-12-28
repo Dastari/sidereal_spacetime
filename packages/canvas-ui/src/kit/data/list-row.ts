@@ -1,3 +1,4 @@
+import { uiTheme } from "@sidereal/ui/theme";
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
 import {
@@ -66,8 +67,27 @@ export function drawRowContent(
   row: ListRowContent,
   state: ItemState = {},
 ) {
-  drawItemSurface(ui, r, state, { card: row.card, tone: row.tone });
-  if (!row.card && !state.selected) hairline(ui, r.x, r.y + r.h - 1, r.w);
+  drawItemSurface(ui, r, state, {
+    ...{ card: row.card, tone: row.tone },
+    content: (inner) => {
+      // Every other build has a line or a ground of its own.
+      if (
+        !row.card &&
+        !state.selected &&
+        (uiTheme.build.row === "outline" || uiTheme.build.row === "fill")
+      )
+        hairline(ui, r.x, r.y + r.h - 1, r.w);
+      drawOnRow(ui, id, inner, row, state);
+    },
+  });
+}
+function drawOnRow(
+  ui: CanvasUI,
+  id: string,
+  r: Rect,
+  row: ListRowContent,
+  state: ItemState,
+) {
   const off = !!state.disabled;
   const text = off ? colors.textMuted : colors.text;
   let x = r.x + 10,

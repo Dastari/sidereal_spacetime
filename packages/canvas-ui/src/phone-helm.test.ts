@@ -799,6 +799,21 @@ it("keeps the landing message when the pilot closes the card and avoids a second
   expect(game.hit("target-hint")).toBeDefined();
 });
 
+it.each([[960, 540] as const, [1280, 720] as const])(
+  "the tip of a rock over the ship's readings leaves Chat its place at %i x %i (#2838)",
+  (w, h) => {
+    const calm = helm(w, h, "helm", {}, false).hit("open-chat")!,
+      rock = {
+        ...{ name: "Water ice", note: "(70 kg)", brief: false },
+        rows: [{ id: "mine", label: "Mine Water ice", allowed: true }],
+        anchor: { x: calm.x + 150, y: calm.y + 60, w: 20, h: 20 },
+      },
+      game = helm(w, h, "helm", { objectTip: () => rock }, false);
+    expect(game.hit("open-chat")).toEqual(calm);
+    expect(overlaps(game.hit("object-tip-mine")!, calm)).toBe(false);
+  },
+);
+
 it("counts a key that the interface answers itself among those the player knows", () => {
   const setItem = vi.fn();
   vi.stubGlobal("localStorage", { getItem: () => null, setItem });

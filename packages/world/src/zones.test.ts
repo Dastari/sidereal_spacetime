@@ -38,6 +38,7 @@ function table(key: string, indexes: Record<string, string> = {}) {
 function fixture() {
   const owner = Identity.fromString("1".repeat(64)),
     db: any = {
+      stationPlanHost: table("stationId"),
       systemZone: table("id", { by_system: "systemId" }),
       shipZoneState: table("shipId", { by_system: "systemId" }),
       shipWorldMotion: table("shipId", { by_system: "systemId" }),
@@ -157,6 +158,30 @@ test("bounded transition history retains monotonically sequenced tail and reconn
   expect(stepZones(ctx, doc.id, [ship], [], 3n)).toBe(false);
   expect(ownShipZones(ctx)[0].sequence).toBe(160n);
 });
+test("active fields and transition history use the chart's public ids without modifying saved state", () => {
+  const { ctx, db, doc } = fixture();
+  publishZones(ctx, doc, 1n);
+  const row = db.shipZoneState.shipId.find("ship");
+  db.shipZoneState.shipId.update({
+    ...row,
+    activeJson: '["keystone-ice"]',
+    transitionsJson: '[{"zoneId":"keystone-ice"}]',
+  });
+  const visible = ownShipZones(ctx)[0]!;
+  expect(visible.activeJson + visible.transitionsJson).not.toMatch(/keystone/i);
+  expect(JSON.parse(visible.transitionsJson)[0].zoneId).toBe(
+    JSON.parse(visible.activeJson)[0],
+  );
+  db.stationPlanHost.insert({
+    stationId: "port",
+    planId: "keystone",
+    stage: "public",
+  });
+  expect(JSON.parse(ownShipZones(ctx)[0]!.activeJson)).toEqual([
+    "keystone-ice",
+  ]);
+});
+
 test("filtered zone state requires connected authenticated admitted actor and matching ship scope", () => {
   const { ctx, db, doc } = fixture();
   publishZones(ctx, doc, 1n);

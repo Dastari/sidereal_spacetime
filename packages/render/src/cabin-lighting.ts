@@ -1,3 +1,4 @@
+import { cabinClothing } from "./crew/crew-colour";
 import { copyCabinBounce } from "./prefab-ship/orbital-bounce";
 import { cloneShipMaterial } from "./prefab-ship/ship-finishes";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
@@ -45,6 +46,7 @@ type ParkedCabinState = {
 };
 
 export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
+  const clothing = cabinClothing();
   const fill = new HemisphericLight("cabin-ceiling", Vector3.Up(), scene);
   fill.includeOnlyWithLayerMask = COVERED;
   fill.intensity = 1.48;
@@ -100,6 +102,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
     }
     if (amount === darkness && unlit === gone) return;
     if (!amount !== !darkness) dirty = true;
+    clothing.dim(Math.max(amount, unlit));
     darkness = amount;
     gone = unlit;
     fill.intensity =
@@ -243,12 +246,14 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       if (!materials.has(m) && !retainedMaterials.has(m)) {
         if (scene.materials.includes(m)) {
           if (m.isFrozen) m.unfreeze();
+          clothing.release(m);
           m.environmentIntensity = base.environment;
           m.clearCoat.isEnabled = base.coat;
         }
         finish.delete(m);
       }
     for (const m of materials) {
+      clothing.cover(m);
       if (
         !finish.has(m) ||
         m.environmentIntensity !== 0 ||
@@ -380,6 +385,10 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       const material = mesh.material;
       const coat =
         material instanceof PBRMaterial && finish.get(material)?.coat;
+      const restore =
+        material instanceof PBRMaterial
+          ? clothing.outside(material)
+          : undefined;
       const everyCall = material?.checkReadyOnEveryCall;
       try {
         mesh.layerMask &= ~COVERED;
@@ -390,6 +399,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
         if (material) material.checkReadyOnEveryCall = true;
         mesh.isReady(true);
       } finally {
+        restore?.();
         if (material) material.checkReadyOnEveryCall = everyCall!;
         if (coat) material.clearCoat.isEnabled = false;
         mesh.layerMask = mask;
