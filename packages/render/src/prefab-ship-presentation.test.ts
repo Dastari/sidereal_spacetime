@@ -168,29 +168,37 @@ test("the first screen and glass draw precede duplicate lamp finishes, without d
   ]);
 });
 
-test("strip-light samples keep a capped shader for each receiver group without turning on the flight bank",()=>{
- const engine=new NullEngine(), scene=new Scene(engine);
- try{
-  const outside=new TransformNode("flight",scene);
-  outside.setEnabled(false);
-  const paint=new PBRMaterial("paint",scene);
-  paint.maxSimultaneousLights=2;
-  const hull=CreateBox("hull",{},scene), glass=CreateBox("glass",{},scene);
-  for(const mesh of [hull,glass]){mesh.parent=outside;mesh.material=paint}
-  for(let i=0;i<3;i++){
-    const lamp=new PointLight("strip",Vector3.Zero(),scene);
-    lamp.parent=outside;
-    lamp.shadowEnabled=false;
-    lamp.includedOnlyMeshes=i===0?[hull,glass]:[hull];
-    lamp.setEnabled(false);
+test("strip-light samples keep a capped shader for each receiver group without turning on the flight bank", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const outside = new TransformNode("flight", scene);
+    outside.setEnabled(false);
+    const paint = new PBRMaterial("paint", scene);
+    paint.maxSimultaneousLights = 2;
+    const hull = CreateBox("hull", {}, scene),
+      glass = CreateBox("glass", {}, scene);
+    for (const mesh of [hull, glass]) {
+      mesh.parent = outside;
+      mesh.material = paint;
+    }
+    for (let i = 0; i < 3; i++) {
+      const lamp = new PointLight("strip", Vector3.Zero(), scene);
+      lamp.parent = outside;
+      lamp.shadowEnabled = false;
+      lamp.includedOnlyMeshes = i === 0 ? [hull, glass] : [hull];
+      lamp.setEnabled(false);
+    }
+    const samples = flightLampSamples(outside);
+    expect(samples.map((m) => m.lightSources.length)).toEqual([2, 1]);
+    expect(samples.every((m) => !m.isEnabled() && !m.isVisible)).toBe(true);
+    expect(hull.lightSources).toEqual([]);
+    expect(glass.lightSources).toEqual([]);
+    expect(scene.lights.every((l) => !l.isEnabled())).toBe(true);
+    outside.dispose();
+    expect(samples.every((m) => m.isDisposed())).toBe(true);
+  } finally {
+    scene.dispose();
+    engine.dispose();
   }
-  const samples=flightLampSamples(outside);
-  expect(samples.map(m=>m.lightSources.length)).toEqual([2,1]);
-  expect(samples.every(m=>!m.isEnabled()&&!m.isVisible)).toBe(true);
-  expect(hull.lightSources).toEqual([]);
-  expect(glass.lightSources).toEqual([]);
-  expect(scene.lights.every(l=>!l.isEnabled())).toBe(true);
-  outside.dispose();
-  expect(samples.every(m=>m.isDisposed())).toBe(true);
- }finally{scene.dispose();engine.dispose()}
 });

@@ -15,6 +15,7 @@ import type { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import type { RenderTargetWrapper } from "@babylonjs/core/Engines/renderTargetWrapper";
 import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Material } from "@babylonjs/core/Materials/material";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import {
@@ -557,7 +558,30 @@ export function buildMeshPipelineOptions(
     const writeMask = material.disableColorWrite ? 0 : 0xf;
     const stencilEnabled = !!material.stencil?.enabled;
     const fillMode = material.fillMode;
-    const textures = collectShadowDepthTextures(scene, mesh, material);
+    let textures = collectShadowDepthTextures(scene, mesh, material);
+    // The helm batches bind float32 palettes. Without float32 filtering
+    // Babylon gives each bound palette a bit alongside the shadow map in
+    // the pipeline key. Use the sampler names from PBRBaseMaterial.bind.
+    if (
+      mesh.metadata?.helmBatch &&
+      material instanceof PBRMaterial &&
+      !engine.getCaps().textureFloatLinearFiltering
+    ) {
+      for (const [sampler, texture] of [
+        ["albedoSampler", material.albedoTexture],
+        ["emissiveSampler", material.emissiveTexture],
+        [
+          "reflectivitySampler",
+          material.metallicTexture ?? material.reflectivityTexture,
+        ],
+      ] as const) {
+        const internal = texture?.getInternalTexture();
+        if (internal?.type === Constants.TEXTURETYPE_FLOAT) {
+          textures ??= {};
+          textures[sampler] = internal;
+        }
+      }
+    }
 
     if (transparent && material.needDepthPrePass) {
       entries.push({

@@ -981,3 +981,45 @@ it("switches already queued surfaces between helm and airlock without losing FIF
     engine.dispose();
   }
 });
+
+it("binds the non-filterable helm palettes by PBR sampler name even without shadows", () => {
+  const { engine, scene } = createMockWebGPUScene();
+  try {
+    const mesh = CreateBox("helm", {}, scene);
+    mesh.metadata = { helmBatch: true };
+    mesh.receiveShadows = false;
+    const finish = new PBRMaterial("finish", scene);
+    mesh.material = finish;
+    const texture = new BaseTexture(scene);
+    const raw = { type: Constants.TEXTURETYPE_FLOAT };
+    vi.spyOn(texture, "getInternalTexture").mockReturnValue(raw as never);
+    finish.albedoTexture = texture;
+    finish.emissiveTexture = texture;
+    finish.metallicTexture = texture;
+    attachReadyEffect(mesh, 321);
+    const caps = engine.getCaps();
+    const build = () =>
+      buildMeshPipelineOptions(scene, mesh, resolveScenePassTarget(scene));
+    caps.textureFloatLinearFiltering = false;
+    expect(build()).toMatchObject({
+      status: "ready",
+      entries: [
+        {
+          textures: {
+            albedoSampler: raw,
+            emissiveSampler: raw,
+            reflectivitySampler: raw,
+          },
+        },
+      ],
+    });
+    caps.textureFloatLinearFiltering = true;
+    const filtered = build();
+    expect(
+      filtered.status === "ready" && filtered.entries[0]?.textures,
+    ).toBeUndefined();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
