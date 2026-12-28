@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { onlyReadingsDiffer } from "./flight-diagnostics-hud";
+import { changedFields, onlyReadingsDiffer } from "./flight-diagnostics-hud";
 import type { GameUIState } from "./index";
 import type { Rect } from "./layout";
 import { CanvasUI, type CanvasSurface } from "./toolkit";
@@ -311,6 +311,68 @@ test("a pointer that moves over a control paints nothing, unless something there
   move(330);
   parts();
   expect(all).toHaveBeenCalledTimes(3);
+});
+
+test("each paint is counted with what it was for, and a rest counts nothing", () => {
+  const { ui, frame } = kit();
+  let at = 10;
+  ui.followRevision = () => String(at);
+  frame();
+  const before = new Map(ui.paintMetrics().causes);
+  const since = () =>
+    [...ui.paintMetrics().causes!]
+      .map(([cause, n]) => [cause, n - (before.get(cause) ?? 0)])
+      .filter(([, n]) => n);
+  frame();
+  expect(since()).toEqual([]);
+  at = 50;
+  frame();
+  ui.because("vitals");
+  ui.because("vitals");
+  ui.invalidate();
+  frame();
+  ui.invalidate();
+  frame();
+  expect(since().sort()).toEqual([
+    ["control or window", 1],
+    ["labels in the world", 1],
+    ["vitals", 1],
+  ]);
+});
+
+test("the fields that changed are named, those of the ship each, never with a value", () => {
+  const was = {
+    speed: 10,
+    playerName: "Somebody",
+    shipHud: { shield: 5, armour: 7 },
+  } as unknown as GameUIState;
+  expect(changedFields(was, { ...was })).toEqual([]);
+  expect(
+    changedFields(was, {
+      ...was,
+      playerName: "Else",
+      shipHud: { shield: 5, armour: 6 },
+    } as unknown as GameUIState).sort(),
+  ).toEqual(["playerName", "shipHud.armour"]);
+});
+
+test("a battery that runs down is seen, also when the ship does nothing else", () => {
+  const at = (level: number, left: string) =>
+    ({
+      shipHud: {
+        grid: {
+          generationW: 0,
+          demandW: 4000,
+          brownout: false,
+          battery: { source: "battery", level, left },
+        },
+      },
+    }) as unknown as GameUIState;
+  const full = at(0.8, "12 min");
+  expect(changedFields(full, at(0.801, "12 min"))).toEqual([]);
+  expect(changedFields(full, at(0.79, "12 min"))).toEqual(["shipHud.grid"]);
+  expect(changedFields(full, at(0.8, "11 min"))).toEqual(["shipHud.grid"]);
+  expect(onlyReadingsDiffer(full, at(0.79, "11 min"))).toBe(true);
 });
 
 test("speed and heading alone leave the other panels as they are", () => {

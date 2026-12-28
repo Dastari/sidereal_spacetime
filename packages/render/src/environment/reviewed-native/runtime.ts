@@ -12,7 +12,8 @@ import type {
 } from "./build-reviewed-planet";
 import type { createPlanetWorkerClient } from "../planet-worker-client";
 import { createPlanetLODCache } from "../planet-lod-cache";
-import { planetLOD } from "../layered-planet";
+import { planetLOD } from "../planet-lod";
+import type { PlanetPart } from "./coarser-planet";
 import { appearFades, canAppear } from "../../appear-fade";
 import { createReviewedUploadLifetime } from "./upload-lifetime";
 import { createReviewedMaterialSet } from "./material-set";
@@ -147,7 +148,7 @@ export async function createReviewedPlanetRuntime(
           bodyId,
           bodyRoot: root,
           meshes: [],
-          batches: result.batches,
+          batches: result.emitters ?? result.batches,
           emitters: CRYSTAL_REFERENCE_HERO_IDS.map((partId) => ({
             partId,
             color: [1, 0.035, 0.42],
@@ -187,10 +188,14 @@ export async function createReviewedPlanetRuntime(
           data.positions = batch.positions;
           data.normals = batch.normals;
           data.indices = batch.indices;
-          if ("uvs" in batch) data.uvs = batch.uvs;
+          if ("uvs" in batch) data.uvs = batch.uvs ?? null;
+          const { colors, joined } = batch as Partial<PlanetPart>;
+          if (colors) data.colors = colors;
           data.applyToMesh(mesh);
           mesh.sideOrientation = Material.CounterClockWiseSideOrientation;
-          mesh.material = ownedMaterials.materials[index];
+          mesh.material = joined
+            ? ownedMaterials.joined(joined)
+            : ownedMaterials.materials[index];
           mesh.parent = node;
           mesh.isPickable = true;
           mesh.receiveShadows = true;
@@ -337,7 +342,7 @@ export async function createReviewedPlanetRuntime(
       update(projected: number) {
         if (disposed) return;
         previous = planetLOD(projected, previous);
-        cache!.update(descriptor.fixedDetail ? 0 : previous, projected);
+        cache!.update(previous, projected);
         if (common) followLevels(common);
         lights?.syncWorldScale();
       },

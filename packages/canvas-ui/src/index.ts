@@ -21,7 +21,11 @@ import {
   type TargetVitals,
   type TrackedMarker,
 } from "./target-reticle";
-import { flightHudPixels, onlyReadingsDiffer } from "./flight-diagnostics-hud";
+import {
+  changedFields,
+  flightHudPixels,
+  onlyReadingsDiffer,
+} from "./flight-diagnostics-hud";
 import { createFlightDiagnostics } from "./flight-diagnostics";
 import {
   createNetworkDiagnostics,
@@ -4634,6 +4638,7 @@ export function createGameUI(
             markPaints: metrics.markPaints,
             uploadedBytes: metrics.uploadedBytes,
             paintMs: metrics.paintMs,
+            causes: metrics.causes,
           }
         : {
             repaints: 0,
@@ -4750,8 +4755,14 @@ export function createGameUI(
         actionsEqual &&
         !serviceChanged &&
         !graphicsExternalChanged
-      )
+      ) {
+        ui.because?.("distances on the map");
         return ui.wake(READABLE_MS);
+      }
+      for (const cause of stateEqual
+        ? ["actions or service"]
+        : changedFields(prev, next))
+        ui.because?.(cause);
       change();
     },
     /** The chart of this star system, with this place in the middle. */

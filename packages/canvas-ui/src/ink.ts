@@ -819,8 +819,8 @@ export function measureInk(c: CanvasRenderingContext2D) {
         c.beginPath();
         for (const { x, y, w, h } of changed) c.rect(x, y, w, h);
         c.clip();
-        for (const { x, y, w, h } of changed) c.clearRect(x, y, w, h);
         clipped = true;
+        for (const { x, y, w, h } of changed) c.clearRect(x, y, w, h);
         try {
           run();
         } finally {
@@ -843,6 +843,13 @@ export function measureInk(c: CanvasRenderingContext2D) {
         ink: pixels(areaOf(now, 0, now.length), width, height),
       };
     },
+    /** Only `part` was painted, and the picture outside it stays. */
+    drop(part: Rect) {
+      clipped = false;
+      loose = unite(loose, part);
+    },
+    /** The next picture counts as new: the canvas was emptied, or the same
+     * calls draw something else, as with a font that has arrived. */
     forget,
   };
 }

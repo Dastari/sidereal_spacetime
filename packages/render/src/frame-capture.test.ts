@@ -4,6 +4,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { createFrameCapture } from "./frame-capture";
+import { interfaceWork } from "./interface-work";
 
 it("counts builds in the gap ending at the slow picture and stops listening afterwards", () => {
   vi.useFakeTimers();
@@ -28,6 +29,39 @@ it("counts builds in the gap ending at the slow picture and stops listening afte
     expect(engine.onBeforeShaderCompilationObservable.observers).toHaveLength(
       before,
     );
+  } finally {
+    capture.dispose();
+    instrument.dispose();
+    engine.dispose();
+    vi.useRealTimers();
+  }
+});
+
+it("says what the interface painted for during the recording, not before it", () => {
+  vi.useFakeTimers();
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const instrument = new SceneInstrumentation(scene);
+  const capture = createFrameCapture(scene, () => {});
+  const causes = new Map([
+    ["size", 4],
+    ["vitals", 2],
+  ]);
+  interfaceWork.set(scene, () => ({
+    repaints: 0,
+    uploadedBytes: 0,
+    causes,
+  }));
+  try {
+    capture.start(instrument, () => undefined);
+    capture.record(performance.now(), 5, 2, 3);
+    causes.set("vitals", 3).set("clock", 7);
+    capture.record(performance.now() + 16, 5, 2, 3);
+    vi.advanceTimersByTime(10000);
+    expect(JSON.parse(capture.json()!).interfaceCauses).toEqual({
+      clock: 7,
+      vitals: 1,
+    });
   } finally {
     capture.dispose();
     instrument.dispose();

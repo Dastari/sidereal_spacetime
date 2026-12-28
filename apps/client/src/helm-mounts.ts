@@ -13,6 +13,7 @@ import {
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import type { prefabShipOf } from "./prefab-objects";
+import { isDamageUpdate, isStalePower, SEAT_RETRY_MS } from "./pilot-power";
 
 export type Battery = "guns" | "missiles";
 type Socket = {
@@ -234,6 +235,12 @@ export function helmTrigger() {
           })
           .catch((err) => {
             if (gen !== generation || scope !== id) return;
+            // Power and damage can be recomputed between shots. Let the
+            // next held input check the pilot and aim again, never replay a shot.
+            if (isStalePower(err) || isDamageUpdate(err)) {
+              due.set(token, now + SEAT_RETRY_MS);
+              return;
+            }
             if (
               /rail charging/i.test(String(err)) ||
               ((m.chargeMs || m.rotary) && /cooling down/i.test(String(err)))

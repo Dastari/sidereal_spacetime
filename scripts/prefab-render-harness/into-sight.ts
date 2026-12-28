@@ -163,6 +163,12 @@ export const KINDS: Record<string, Kind> = {
   }),
 };
 
+/** `planet:ice-r026` is any planet or moon of the catalogue. */
+const kindOf = (name: string): Kind =>
+  name.startsWith("planet:")
+    ? body("planet", name.slice(7), 30, -81)
+    : KINDS[name]!;
+
 async function main() {
   const doc = prefabById(q.get("prefab") ?? "ind.m.mule-plan")!,
     own = prefabConstructionDocument(doc, defaultPrefabComponentCatalog());
@@ -187,7 +193,7 @@ async function main() {
     half: 200,
     /** Shows a kind so many metres from the ship, or nothing. */
     show(kind?: string, x = 0, y = 60) {
-      told = kind ? KINDS[kind]!({ x: X + x, y: Y + y }) : {};
+      told = kind ? kindOf(kind)({ x: X + x, y: Y + y }) : {};
       const ships = told.ships ?? [];
       snapshot = {
         epoch: 1,
