@@ -41,7 +41,7 @@ import { itemRarity, rarityLabel } from "./item-frame";
 import type { Rect } from "./layout";
 import { availableGear, drawGearRow, gearRowHeight } from "./gear-list";
 import { drawCountTabs } from "./inventory-controls";
-import type { EvaReserves } from "./eva-reserves";
+import { healthColor, type EvaReserves } from "./eva-reserves";
 import { evaSuitCheck, isMaglockBoots } from "@sidereal/content/crew-wardrobe";
 import { evaExposureKind } from "@sidereal/sim/eva-suit";
 import type { createCharacterPreview } from "@sidereal/render/character-preview";
@@ -422,7 +422,7 @@ export function createCharacterSheet(
       "heart",
       "Health",
       health && { current: health.health, max: health.maxHealth },
-      vitalColors.health,
+      healthColor(health && health.health / health.maxHealth),
     );
     if (reserves) {
       vital("oxygen", "Suit oxygen", reserves.oxygenLitres, palette.blue, {

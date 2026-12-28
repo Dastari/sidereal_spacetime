@@ -80,6 +80,16 @@ export function drawEvaLockerHint(ui: CanvasUI, r: Rect, open: () => void) {
   );
 }
 
+const { signalGreen, warning, signalRed } = uiTheme.colors;
+/** The player's own health, wherever it is shown: calm as hull and fuel are, gold from a half, red
+ * from a quarter. */
+export const healthColor = (part?: number) =>
+  part === undefined || part > 0.5
+    ? signalGreen
+    : part > 0.25
+      ? warning
+      : signalRed;
+
 export function evaMeters(
   reserves?: EvaReserves,
   health?: { health: number; maxHealth: number },
@@ -107,7 +117,7 @@ export function evaMeters(
     {
       label: "Health",
       icon: "heart",
-      color: uiTheme.colors.health,
+      color: healthColor(health && health.health / health.maxHealth),
       current:
         health && Math.min(fullHealth!, Math.max(0, Math.ceil(health.health))),
       max: fullHealth,

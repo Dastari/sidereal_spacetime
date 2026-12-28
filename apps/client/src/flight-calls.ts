@@ -23,7 +23,7 @@ const labels: Record<string, string> = {
 const danger = (kind: string) =>
   kind === "toll" || kind === "pirate" || kind === "fleeing";
 const title = (row: Call) => labels[row.kind] ?? "Radio";
-const replyId = (row: Call) =>
+export const replyId = (row: Call) =>
   ["radio", row.shipId, row.kind, row.since, row.credits].join(":");
 const shipName = (db: Db, row: Call) =>
   nameText(

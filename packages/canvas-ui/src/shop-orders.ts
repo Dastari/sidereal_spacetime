@@ -31,6 +31,8 @@ export interface ShopOrder {
   readonly haul?: {
     /** The station it goes to. */
     readonly to: string;
+    /** The jump gate on the way, when that station is in another star system. */
+    readonly gate?: string;
     readonly deposit: number;
     /** Its floor, "1 × 1 m". */
     readonly size: string;
@@ -59,10 +61,15 @@ const NONE = {
   },
 };
 function haulLine({ haul, state }: ShopOrder, ready: boolean) {
-  const { size, back, away } = haul!,
+  const { size, back, away, gate } = haul!,
     to = nameText(haul!.to);
   if (state !== "mine")
-    return `A sealed crate of ${size} goes on the cargo grid of your docked ship. The deposit comes back with the pay.`;
+    return [
+      gate && `${to} lies behind the ${nameText(gate)}.`,
+      `A sealed crate of ${size} goes on the cargo grid of your docked ship. The deposit comes back with the pay.`,
+    ]
+      .filter(Boolean)
+      .join(" ");
   if (ready) return "The crate stands on your cargo grid.";
   if (back)
     return `Fly it to ${to} and hand it over there. As long as you are docked here, you can give it back for the whole deposit.`;

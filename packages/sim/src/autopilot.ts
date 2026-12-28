@@ -193,7 +193,12 @@ export function freeStop(
 }
 
 /** Something solid to fly around, with the free space it wants included. */
-export type RouteObstacle = Fix & { radius: number };
+export type RouteObstacle = Fix & {
+  radius: number;
+  /** For something with walls inside its circle, seen from there: the way to `outM` from its middle that
+   * turns least from the way to the goal. Undefined when that one is open, or none is. */
+  wayOut?: (from: Fix, goal: Fix, outM: number) => Fix | undefined;
+};
 /**
  * Where something that moves will be when the two come closest, if both fly on like this; undefined
  * when they already move apart. No farther ahead than `mostS`: by then it may fly elsewhere.
@@ -258,6 +263,11 @@ export function routeLeg(
   goal: Fix,
   obstacles: readonly RouteObstacle[],
 ): Fix | undefined {
+  for (const o of obstacles)
+    if (o.wayOut && Math.hypot(o.x - from.x, o.y - from.y) < o.radius) {
+      const out = o.wayOut(from, goal, o.radius * LEG_OUT + 1);
+      if (out) return out;
+    }
   const around = obstacles.map((o) => roomFor(o, goal));
   let first: RouteObstacle | undefined,
     nearest = Infinity;

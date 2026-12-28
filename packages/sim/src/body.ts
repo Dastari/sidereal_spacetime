@@ -1,3 +1,5 @@
+/** Duration of the roster beam, shared by the picture and its visibility window. */
+export const ENTRY_BEAM_MS = 1750;
 /** How far up a shot still hits a body, metres. */
 export const BODY_HEIGHT_M = { standing: 1.75, crouched: 1 } as const;
 /** Where a shot leaves a standing body, and where one aims at it. */

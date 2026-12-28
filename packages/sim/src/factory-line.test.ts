@@ -262,3 +262,31 @@ test("between beats a short advance respects its budget without reading the stor
   expect(stock).toHaveBeenCalled();
   expect(floor.state.belts.loads.some(Boolean)).toBe(true);
 });
+
+test("a metered pipe stops mid-batch at exactly the same point after sleep and reload", () => {
+  const fast = line(1200),
+    slow = line(1200);
+  for (const f of [fast, slow])
+    f.state.fuel = { remaining: 6000 * 173 + 37, capacity: 140e6, perKj: 250 };
+  plain(slow, HOUR);
+  advanceFloor(fast, 1200);
+  const reloaded = loadLine(
+    catalog,
+    fast.state.layout,
+    saveLine(fast),
+    fast.state.bins,
+  );
+  expect(advanceFloor(reloaded, HOUR - 1200).ticks).toBe(HOUR - 1200);
+  expect(shape(reloaded)).toEqual(shape(slow));
+  expect(reloaded.state.status.smelter).toBe("fuel");
+  expect(reloaded.state.fuel!.remaining).toBe(37);
+  const saved = saveLine(reloaded);
+  advanceFloor(reloaded, 6 * HOUR);
+  expect(reloaded.state.plants).toEqual(JSON.parse(saved).plants);
+  reloaded.state.fuel!.remaining += 10e6;
+  advanceFloor(reloaded, HOUR);
+  expect(reloaded.state.fuel!.remaining).toBeLessThan(10e6);
+  expect(reloaded.state.bins.out.stock["iron-ingot"]).toBeGreaterThan(
+    slow.state.bins.out.stock["iron-ingot"]!,
+  );
+});

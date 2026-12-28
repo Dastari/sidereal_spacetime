@@ -4,7 +4,8 @@ import { appearFades, canAppear } from "../appear-fade";
 import { lateFiles } from "../late-files";
 import { proxySurface } from "./hull-proxy";
 import { createFlightMotion, seenFieldSpeed } from "../flight-motion";
-import { formationBank } from "./compact-exterior";
+import { formationBank, farShipSamples } from "./compact-exterior";
+import { buildWhenQuiet } from "../shader-keeping";
 import { loadDeferredExterior } from "./deferred-exteriors";
 import { createDoorFields } from "./door-fields";
 import {
@@ -472,16 +473,22 @@ async function createExteriorAccess(
   resolved: ResolvedExterior,
   resolver?: (piece: ShipAccessDoorPiece) => Promise<Uint8Array>,
 ): Promise<ExteriorAccessHandle> {
-  if (usesShipStructure(scene, resolved.doc))
-    return (await import("../structure/doors")).createStructureDoors(
-      scene,
-      root,
-      resolved.doc,
-      resolved.catalog,
-      {
-        exteriorOnly: true,
-      },
-    );
+  if (usesShipStructure(scene, resolved.doc)) {
+    const { exteriorDoorPlan, createStructureDoors } =
+      await import("../structure/doors");
+    const { doc, catalog } = resolved;
+    const exteriorPlan = exteriorDoorPlan(doc, catalog);
+    // Never publish half an access assembly. Separate deriving the hull
+    // from creating the materials and instances, including during startup.
+    if (typeof requestAnimationFrame === "function")
+      await new Promise<void>((done) => requestAnimationFrame(() => done()));
+    if (root.isDisposed() || scene.isDisposed)
+      throw new Error("Remote exterior access cancelled");
+    return createStructureDoors(scene, root, doc, catalog, {
+      exteriorOnly: true,
+      exteriorPlan,
+    });
+  }
   if (
     isFederationFleet(resolved.doc) ||
     (resolver && resolved.exact && usesFleetAccessDoors(resolved.doc))
@@ -757,6 +764,11 @@ export function createRemoteShipExteriors(
   const panelLibrary = createExteriorPanelLibrary(scene);
   const darkness = createRemoteDarkness(scene);
   prepareShipWounds(scene);
+  let farSamples: ReturnType<typeof farShipSamples> | undefined;
+  const forgetFarSamples = buildWhenQuiet(
+    scene,
+    () => (farSamples ??= farShipSamples(scene)).meshes,
+  );
   /** Designs whose far version was asked for, and when the next may be. */
   const shellAsked = new WeakSet<RemoteExteriorPrototype>();
   let nextShell = 0;
@@ -1203,6 +1215,8 @@ export function createRemoteShipExteriors(
     loaded.clear();
     prototypeFailures.clear();
     panelLibrary.dispose();
+    forgetFarSamples();
+    farSamples?.dispose();
     markerSource.material?.dispose();
     markerSource.dispose();
     group.dispose();

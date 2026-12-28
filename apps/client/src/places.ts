@@ -2,6 +2,7 @@
  * Stations and jump gates of this star system for the map and the list of destinations. The server
  * names them at any distance; here they only get their place and the way there.
  */
+import { planOf } from "./station-plan";
 import type { ChartStation } from "@sidereal/canvas-ui";
 import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
 import { freeStop, type SolidPlace } from "@sidereal/sim/autopilot";
@@ -48,7 +49,6 @@ export interface PlaceRows {
 /** Outside the lanes, and near enough to ask for a berth. */
 const STOP_M = (STATION_DOCKING.requestRangeM * 2) / 3;
 
-const planOf = (row: StationPlanRef) => hostedStation(row)?.plan;
 /** The middle of a station: one point for the map, the markers and the berth panel, so that they
  * agree about how far it is. */
 export function middleOf(
@@ -83,14 +83,17 @@ export function placesOf(
     ...[...stations]
       // The solid parts of a jump gate are stations too; the gate itself is one place.
       .filter((row) => row.systemId === systemId && !gateLookOfPlan(row.planId))
-      .map((row) => ({
-        id: row.stationId,
-        name: row.name,
-        kind: "station" as const,
-        routes: row.routes,
-        x: middleOf(row).x,
-        y: middleOf(row).y,
-      })),
+      .map((row) => {
+        const { x, y } = middleOf(row);
+        return {
+          id: row.stationId,
+          name: row.name,
+          kind: "station" as const,
+          routes: row.routes,
+          x,
+          y,
+        };
+      }),
     // The other gate of a pair may stand in another star system.
     ...[...gates]
       .filter((row) => row.systemId === systemId)

@@ -23,7 +23,10 @@ import {
   type StationOpening,
 } from "@sidereal/sim/station-structure";
 import { padRect } from "@sidereal/sim/station-pad";
-import { wallPrintsOf, wallPrintSteps } from "@sidereal/sim/station-wall-signs";
+import {
+  type WallPrint,
+  wallPrintSteps,
+} from "@sidereal/sim/station-wall-signs";
 import {
   createStationFurniture,
   type StationFurniture,
@@ -39,12 +42,14 @@ import {
 import { finishSteps, pausing } from "../steps";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
 import {
+  LAMP_REACH_M,
   createStationGeometry,
   type StationGeometry,
   type StationGeometryOptions,
   type StationLight,
   type StationWallCullPlane,
 } from "./geometry";
+import { lampShadow, type LampWall } from "../lamp-walls";
 import { stationFloorShade, type StationFloorShade } from "./floor-shade";
 import { stationGlowCards } from "./glow-cards";
 import {
@@ -298,6 +303,7 @@ export function stationSideOfWall(
 function flatOnWall(
   { plan, furnish }: CompiledStation,
   room: { id: string; wing: string },
+  prints: readonly WallPrint[],
   { normal, turn }: StationSide,
   from: StationPoint,
   length: number,
@@ -316,9 +322,7 @@ function flatOnWall(
       : [];
   };
   return [
-    ...wallPrintsOf(plan, furnish)
-      .filter((print) => print.room === room.id)
-      .flatMap((print) => span(print.at, print.width / 2 + 0.1, 0.05)),
+    ...prints.flatMap((print) => span(print.at, print.width / 2 + 0.1, 0.05)),
     ...stationDrawRows(furnish, room.id).flatMap(([piece, x, y]) => {
       const wide = SCREEN_GLASS[piece]?.widthM ?? 0;
       return wide > 1 ? span([x, y], wide / 2 + 0.12, 0.35) : [];
@@ -433,12 +437,26 @@ export function* stationRoomSteps(
   node.parent = parent;
   node.position.y = layout.elevationM;
   yield node;
-  yield* pausing(node, wallPrintSteps(plan, station.furnish));
+  const prints = yield* pausing(
+    node,
+    wallPrintSteps(plan, station.furnish, roomId),
+  );
   let triangles = 0;
+  const walls: LampWall[] = [];
+  for (const side of layout.sides)
+    for (const { wall } of side.walls) {
+      if (wall.glass || (wall.kind !== "wall" && wall.kind !== "hull"))
+        continue;
+      walls.push([wall.a[0], -wall.a[1], wall.b[0], -wall.b[1]]);
+    }
   const lights: StationLight[] = [],
+    addLight = (light: StationLight) => {
+      light.shadow = lampShadow(walls, light.at[0], light.at[2], LAMP_REACH_M);
+      lights.push(light);
+    },
     lampsOf = (geometry: StationGeometry) => {
       for (const { at, watts, slot, row } of geometry.lamps)
-        lights.push({ at, watts, color: materials.lampColor(slot, row) });
+        addLight({ at, watts, color: materials.lampColor(slot, row) });
     };
   const finish = function* (
     geometry: ReturnType<typeof createStationGeometry>,
@@ -606,7 +624,7 @@ export function* stationRoomSteps(
       for (let i = 0; i < nx; i++)
         for (let j = 0; j < ny; j++) {
           const [u, v] = [(i + 0.5) / nx, (j + 0.5) / ny];
-          lights.push({
+          addLight({
             at: [
               a[0] + (b[0] - a[0]) * u + (d[0] - a[0]) * v,
               CEILING_M,
@@ -835,7 +853,7 @@ export function* stationRoomSteps(
           height,
           low,
           outer: wall.kind === "hull",
-          plain: flatOnWall(station, room, side, from, length),
+          plain: flatOnWall(station, room, prints, side, from, length),
           behind: behindFurniture(station, room, side, from, length),
           far,
           ...look(from),

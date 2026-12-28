@@ -82,6 +82,7 @@
     "./first-crate": "./src/first-crate.ts",
     "./power-help": "./src/power-help.ts",
     "./economy-balance": "./src/economy-balance.ts",
+    "./economy-balance-trade": "./src/economy-balance-trade.ts",
     "./economy-edit": "./src/economy-edit.ts",
     "./station-economy": "./src/station-economy.ts",
     "./route-danger": "./src/route-danger.ts",

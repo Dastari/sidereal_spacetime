@@ -1,3 +1,4 @@
+import type { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { bakeHull } from "./distant-hull";
 import "@babylonjs/core/Meshes/instancedMesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
@@ -11,6 +12,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { moldedLightRig, refreshMoldedFinishes } from "../molded-plastic";
+import { configureShipBatches } from "./ship-palette";
 import { ShipSkin } from "../structure/skin";
 import { PLAIN_AT } from "../structure/skin-map";
 import { compactExterior, formationBank } from "./compact-exterior";
@@ -440,7 +442,8 @@ it("keeps a hull in the picture while the one without a lost part is made", () =
       }
       ready = true;
       ship.prepareFull(px);
-      expect(shown()).toBe(7);
+      // Seven of the eight parts near by; from the helm of another ship still one hull, without the gun.
+      expect(shown()).toBe(px > 195 ? 7 : whole);
     }
     ship.lostMounts([]);
     ship.releaseFull();
@@ -488,10 +491,108 @@ it("builds the shaders of the single parts before a gun is lost and lights the c
     }
     for (const spy of asked) expect(spy).toHaveBeenCalledWith(true, true);
     ship.lostMounts(["gun"]);
-    ship.prepareFull(180);
+    ship.prepareFull(300);
     const cut = placed.find(({ name }) => name === "hull1:damaged")!;
     expect(cut.lightSources).toHaveLength(lights);
     expect(lights).toBeGreaterThan(1);
+  } finally {
+    engine.dispose();
+  }
+});
+
+it("draws a ship that lost a gun and its lamp as one hull and one lamp mesh, on the corners of the whole one", () => {
+  const engine = new NullEngine();
+  Object.assign(engine.getCaps(), { textureFloat: true, maxTextureSize: 2048 });
+  try {
+    const scene = new Scene(engine);
+    configureShipBatches(scene);
+    const range = (object: string, indexStart = 0) => ({
+      authoredStudy: {
+        placementRanges: [{ object, indexStart, indexCount: 36 }],
+      },
+    });
+    const parts = Array.from({ length: 12 }, (_, i) => {
+      const mesh = CreateBox("part" + i, {}, scene),
+        lamp = i > 8,
+        paint = (mesh.material = new PBRMaterial(
+          lamp ? "emit_a@" + i : "paint" + i,
+          scene,
+        ));
+      if (lamp) {
+        paint.metadata = { moldedFinish: "emissive" };
+        paint.emissiveColor.set(1, 0.5, 0);
+        paint.backFaceCulling = false;
+        paint.twoSidedLighting = true;
+        mesh.sideOrientation = 1;
+      }
+      if (i === 1 || i === 10) mesh.metadata = range("mount:gun");
+      else if (lamp) mesh.metadata = range("hull");
+      return { mesh };
+    });
+    const placed: InstancedMesh[] = [];
+    const bank = formationBank(
+      new TransformNode("bank", scene),
+      () => parts,
+      (mesh) => ({ mesh }),
+      (group, parent) => {
+        for (const { mesh } of group) {
+          const copy = mesh.createInstance("copy");
+          copy.parent = parent;
+          copy.isReady = () => true;
+          placed.push(copy);
+        }
+      },
+    );
+    const shown = () =>
+        placed
+          .filter((copy) => !copy.isDisposed() && copy.isEnabled())
+          .map(({ sourceMesh }) => sourceMesh),
+      triangles = (mesh: Mesh) => {
+        const all = mesh.getIndices()!;
+        let n = 0;
+        for (let i = 0; i < all.length; i += 3)
+          if (all[i] !== all[i + 1] || all[i] !== all[i + 2]) n++;
+        return n;
+      };
+    const ship = bank.instance(new TransformNode("ship", scene), "w"),
+      other = bank.instance(new TransformNode("other", scene), "v");
+    ship.prepareFull(150);
+    const whole = shown();
+    expect(whole.map(triangles)).toEqual([9 * 12, 3 * 12]);
+    ship.lostMounts(["gun"]);
+    ship.prepareFull(150);
+    ship.prepareFull(150);
+    const cut = shown();
+    expect(cut.map(triangles)).toEqual([8 * 12, 2 * 12]);
+    for (const [i, mesh] of cut.entries()) {
+      expect(mesh.material).toBe(whole[i]!.material);
+      expect(mesh.getVertexBuffer("position")!.getBuffer()).toBe(
+        whole[i]!.getVertexBuffer("position")!.getBuffer(),
+      );
+    }
+    // Its lamps still follow the engines, though no whole ship is there to be seen.
+    const glow = (cut[1]!.material as PBRMaterial)
+        .emissiveTexture as RawTexture,
+      update = vi.spyOn(glow, "update");
+    (parts[11]!.mesh.material as PBRMaterial).emissiveColor.set(0, 0, 1);
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    expect(update).toHaveBeenCalledOnce();
+    // The corners stay when the damaged ship goes.
+    ship.lostMounts([]);
+    ship.prepareFull(150);
+    ship.prepareFull(150);
+    expect(cut.every((mesh) => mesh.isDisposed())).toBe(true);
+    other.prepareFull(150);
+    expect(new Set(shown())).toEqual(new Set(whole));
+    for (const mesh of whole)
+      expect(mesh.getVertexBuffer("position")!.getBuffer()).toBeTruthy();
+    // And a damaged one goes with the design it belongs to.
+    ship.lostMounts(["gun"]);
+    ship.prepareFull(150);
+    const last = shown().filter((mesh) => !whole.includes(mesh));
+    expect(last).toHaveLength(2);
+    bank.dispose();
+    expect(last.every((mesh) => mesh.isDisposed())).toBe(true);
   } finally {
     engine.dispose();
   }
