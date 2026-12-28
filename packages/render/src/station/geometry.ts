@@ -57,19 +57,22 @@ export interface StationSink {
     options?: { sides?: number; shade?: number; topRadius?: number },
   ): void;
   /** Ready-made triangles, for kit meshes: positions and normals in metres. */
-  mesh(part: {
-    slot: StationSlot;
-    positions: ArrayLike<number>;
-    normals: ArrayLike<number>;
-    /** Place in a picture, for ships; nothing on a station has one. */
-    uvs?: ArrayLike<number>;
-    shades?: ArrayLike<number>;
-    /** Colour the paint is multiplied by, three numbers each, for `shades`. */
-    tints?: ArrayLike<number>;
-    /** Row of the paint table, when it is not the one of the room. */
-    palette?: number;
-    indices: ArrayLike<number>;
-  }): void;
+  mesh(
+    part: {
+      slot: StationSlot;
+      positions: ArrayLike<number>;
+      normals: ArrayLike<number>;
+      /** Place in a picture, for ships; nothing on a station has one. */
+      uvs?: ArrayLike<number>;
+      shades?: ArrayLike<number>;
+      /** Colour the paint is multiplied by, three numbers each, for `shades`. */
+      tints?: ArrayLike<number>;
+      /** Row of the paint table, when it is not the one of the room. */
+      palette?: number;
+      indices: ArrayLike<number>;
+    },
+    steps?: Generator<void, void>[],
+  ): void;
   /** A lamp that `light` may use. Draws nothing. */
   lamp?(at: Point3, watts: number, slot: StationSlot, palette?: number): void;
   /** A shining surface, for the soft light round it. Draws nothing here. */
@@ -454,6 +457,35 @@ export function createStationGeometry(
       const [nx, ny, nz] = n;
       fan(points.map(([x, y, z]) => vertex(slot, x, y, z, nx, ny, nz, shade)));
     };
+    // A single facade stamp can be much larger than one frame's budget.
+    // Keep one vertex base across pauses, including for shared corners.
+    function* meshSteps(part: Parameters<StationSink["mesh"]>[0]) {
+      const first = positions.length / 3;
+      for (let i = 0; i < part.positions.length / 3; i++) {
+        if (i && i % 256 === 0) yield;
+        const at = vertex(
+          part.slot,
+          part.positions[i * 3]!,
+          part.positions[i * 3 + 1]!,
+          part.positions[i * 3 + 2]!,
+          part.normals[i * 3]!,
+          part.normals[i * 3 + 1]!,
+          part.normals[i * 3 + 2]!,
+          part.shades?.[i] ?? 1,
+          part.palette,
+        );
+        if (part.tints)
+          for (let k = 0; k < 3; k++)
+            colors[at * 4 + k] = part.tints[i * 3 + k]!;
+      }
+      for (let i = 0; i < part.indices.length; i += 3) {
+        if (i % 1536 === 0) yield;
+        const a = first + part.indices[i]!,
+          b = first + part.indices[i + 2]!,
+          cIdx = first + part.indices[i + 1]!;
+        if (keepTri(a, b, cIdx)) indices.push(a, b, cIdx);
+      }
+    }
     return {
       box(slot, [x0, y0, z0], [x1, y1, z1], { shade = 1, skip = "" } = {}) {
         // u(p) d(own) f(ront, -y) b(ack, +y) l(eft, -x) r(ight, +x)
@@ -561,30 +593,10 @@ export function createStationGeometry(
             shade,
           );
       },
-      mesh(part) {
-        const first = positions.length / 3;
-        for (let i = 0; i < part.positions.length / 3; i++) {
-          const at = vertex(
-            part.slot,
-            part.positions[i * 3]!,
-            part.positions[i * 3 + 1]!,
-            part.positions[i * 3 + 2]!,
-            part.normals[i * 3]!,
-            part.normals[i * 3 + 1]!,
-            part.normals[i * 3 + 2]!,
-            part.shades?.[i] ?? 1,
-            part.palette,
-          );
-          if (part.tints)
-            for (let k = 0; k < 3; k++)
-              colors[at * 4 + k] = part.tints[i * 3 + k]!;
-        }
-        for (let i = 0; i < part.indices.length; i += 3) {
-          const a = first + part.indices[i]!,
-            b = first + part.indices[i + 2]!,
-            cIdx = first + part.indices[i + 1]!;
-          if (keepTri(a, b, cIdx)) indices.push(a, b, cIdx);
-        }
+      mesh(part, steps) {
+        const work = meshSteps(part);
+        if (steps) steps.push(work);
+        else finishSteps(work);
       },
       lamp([x, y, z], watts, slot, row = palette) {
         lamps.push({

@@ -460,6 +460,11 @@ function* buildExterior(
   const fronted = new Set<StationWall>();
   const fullWalls: Mesh[] = [],
     lightWalls: Mesh[] = [];
+  const drawFront =
+    pieces.frontSteps ??
+    function* (...args: Parameters<NonNullable<StationPieceSet["front"]>>) {
+      pieces.front!(...args);
+    };
   if (pieces.front)
     for (const front of stationFronts(station, sections, cargoRooms(station))) {
       const { at, turn, elevationM, walls } = front,
@@ -480,7 +485,7 @@ function* buildExterior(
         const pair = padIn(row);
         frameShell = pair.full;
         const sink = place(pair.light);
-        pieces.front(sink, {
+        yield* drawFront(sink, {
           ...frame,
           front: approachFront(
             sink,
@@ -491,8 +496,8 @@ function* buildExterior(
           ),
         });
       }
-      pieces.front(place(frameShell), { front, ...frame });
-      pieces.front(place(shellIn(row)), {
+      yield* drawFront(place(frameShell), { front, ...frame });
+      yield* drawFront(place(shellIn(row)), {
         front,
         part: "glow",
         room: (id) => closed(id) && !bayRoofs.has(id ?? ""),
@@ -501,7 +506,7 @@ function* buildExterior(
       // over it: guns and dishes on a ship stand higher (#931).
       for (const [id, roof] of bayRoofs)
         for (const part of ["glow", "beam"] as const)
-          pieces.front(place(roof), {
+          yield* drawFront(place(roof), {
             front,
             part,
             room: (other) => other === id,
@@ -511,8 +516,8 @@ function* buildExterior(
       )) {
         const { glow, clear } = glassOf(station.rooms.get(id)!),
           room = (other: string | undefined) => other === id;
-        pieces.front(place(glow), { front, part: "glow", room });
-        pieces.front(place(clear), { front, part: "clear", room });
+        yield* drawFront(place(glow), { front, part: "glow", room });
+        yield* drawFront(place(clear), { front, part: "clear", room });
       }
       yield;
     }
