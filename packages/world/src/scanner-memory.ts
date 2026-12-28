@@ -13,6 +13,8 @@ import {
   EXPLORATION_CHUNK_M,
   EXPLORATION_PAGE_CHUNKS,
 } from "@sidereal/sim/exploration";
+import { flightSurveySeconds } from "@sidereal/content/economy-private";
+import { economyFactors } from "@sidereal/content/economy-factors";
 import type world from "./index";
 import { flightReturns, stillReceiving } from "./ship-mount-activation";
 import { scannerMarks } from "./scanner-marks";
@@ -188,9 +190,15 @@ export function updateBearings(
 ) {
   if (!db.scannerReception || !surveyStep(completedSteps)) return;
   const now = Number(timestamp.microsSinceUnixEpoch / 1000n);
+  const interval = flightSurveySeconds.read(economyFactors());
   let survey: ReturnType<typeof flightSurvey> | undefined;
   for (const { id: characterId, owner: sender, shipId } of crew) {
     if (!dueForSurvey(shipId, completedSteps)) continue;
+    if (
+      !dueForSurvey(shipId, completedSteps, interval) &&
+      !db.explorationFocus.characterId.find(characterId)
+    )
+      continue;
     const ctx = { db, sender },
       admission = ownWorldAdmission(ctx)[0];
     if (

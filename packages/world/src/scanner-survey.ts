@@ -95,11 +95,17 @@ const SURVEY_STEPS = Number(1_000_000n / STEP_MICROS);
 const COHORTS = 4;
 const PERIOD = SURVEY_STEPS / COHORTS;
 export const surveyStep = (step: number) => step % PERIOD === 0;
-/** A survey is spread over one second of simulation. Group by receiver
- * so all aboard see the same sample. A slow step cannot skip a group. */
-export function dueForSurvey(shipId: string, completedSteps: number) {
+/** Split each second into four groups of receivers sharing one cell index.
+ * Keep each receiver in the same group when the map opens, adding a
+ * reading on intervening seconds. Slow steps never skip a group. */
+export function dueForSurvey(
+  shipId: string,
+  completedSteps: number,
+  seconds = 1,
+) {
   const group = parseInt(shipId.slice(-4), 16) || 0;
-  // Several receivers share a cell index, area rules and measured signals.
-
-  return (group % COHORTS) * PERIOD === completedSteps % SURVEY_STEPS;
+  return (
+    (group % (COHORTS * seconds)) * PERIOD ===
+    completedSteps % (SURVEY_STEPS * seconds)
+  );
 }
