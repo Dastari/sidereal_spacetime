@@ -15,9 +15,17 @@ import { stationBeamModel } from "@sidereal/sim/station-walk";
 import { SIGHT, type Watcher } from "@sidereal/sim/watch-sight";
 import { expect, test } from "vitest";
 import type { DronePose } from "../station-drones/motion";
-import { createStationMaterials } from "../station/materials";
+import { stationSections } from "@sidereal/sim/station-sections";
+import {
+  createStationGeometry,
+  STATION_PALETTE_COLUMNS,
+  STATION_SLOTS,
+  STATION_TABLE_ROWS,
+} from "../station/geometry";
+import { createStationMaterials, stationRoomRow } from "../station/materials";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import { areaColour } from "./areas";
+import { CAMERA_SLOTS, createCameraModels } from "./models";
 import { attachStationCameras, droneEye, type WatchFrame } from "./index";
 import {
   fanLight,
@@ -146,25 +154,95 @@ test("walls cut the seen area of a camera", () => {
   );
 });
 
+const cameraKit = () => {
+  const bytes = readFileSync(
+    new URL(
+      "../../../../assets/runtime/station/cameras-r001/cameras.glb",
+      import.meta.url,
+    ),
+  );
+  return createStationKit(
+    readStationKitFile(
+      bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.byteLength,
+      ) as ArrayBuffer,
+    ),
+  );
+};
+
+test("cameras of rooms that look the same share their draws until the power of one fails", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    { plan } = station,
+    kit = cameraKit(),
+    materials = createStationMaterials(scene, plan, [], "federation"),
+    models = createCameraModels(
+      scene,
+      new TransformNode("station", scene),
+      kit,
+      plan,
+      materials,
+    );
+  // The pieces wear nothing but the paints that are compared.
+  for (const part of ["arm", "head"])
+    for (const lod of [0, 1]) {
+      const geometry = createStationGeometry(0);
+      kit.stamp(geometry, `camera.${part}`, 0, 0, 0, 0, { lod });
+      const paint = geometry.build(part, scene)!.getVerticesData("uv2")!;
+      for (let i = 0; i < paint.length; i += 2) {
+        const slot =
+          STATION_SLOTS[Math.floor(paint[i]! * STATION_PALETTE_COLUMNS)]!;
+        expect(CAMERA_SLOTS).toContain(slot);
+        expect(Math.floor(paint[i + 1]! * STATION_TABLE_ROWS)).toBe(0);
+      }
+    }
+  scene.meshes.slice().forEach((mesh) => mesh.dispose());
+  const at = (room: string) =>
+    [...eyes.values()].find((eye) => eye.room === room)!;
+  const cameras = ["street", "inspect", "atrium", "promw"].map((room) => ({
+    eye: at(room),
+    yaw: 0,
+    lamp: [0, 1, 0] as const,
+  }));
+  const rows = cameras.map(({ eye }) =>
+      stationRoomRow(
+        plan,
+        plan.rooms.find(({ id }) => id === eye.room)!,
+      ),
+    ),
+    draws = () =>
+      scene.meshes
+        .filter((mesh) => mesh.isEnabled())
+        .map((mesh) => [mesh.name, (mesh as Mesh).thinInstanceCount]);
+  expect(new Set(rows).size).toBe(3);
+  const drawn = models.update(cameras, 0, 0);
+  // Works and public rooms are painted differently; the two public rows are not.
+  expect(draws()).toEqual([
+    ["station camera arm", 2],
+    ["station camera head", 2],
+    ["station camera lamp", 4],
+    ["station camera arm", 2],
+    ["station camera head", 2],
+  ]);
+  const section = stationSections(plan)!.ofRoom.get("promw")!;
+  materials.light(section, "emergency");
+  expect(models.update(cameras, 0, 0)).not.toBe(drawn);
+  expect(draws()).toHaveLength(7);
+  materials.light(section, "mains");
+  expect(models.update(cameras, 0, 0)).toBe(drawn);
+  models.dispose();
+  materials.dispose();
+  scene.dispose();
+  engine.dispose();
+});
+
 test("cameras turn, go dark without power, hang when broken, and cost few draws", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);
   scene.useRightHandedSystem = true;
   const root = new TransformNode("station", scene),
-    bytes = readFileSync(
-      new URL(
-        "../../../../assets/runtime/station/cameras-r001/cameras.glb",
-        import.meta.url,
-      ),
-    ),
-    kit = createStationKit(
-      readStationKitFile(
-        bytes.buffer.slice(
-          bytes.byteOffset,
-          bytes.byteOffset + bytes.byteLength,
-        ) as ArrayBuffer,
-      ),
-    ),
+    kit = cameraKit(),
     cameras = attachStationCameras(
       scene,
       root,

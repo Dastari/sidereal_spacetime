@@ -50,7 +50,9 @@ export function ringBarRect(
   const w = barWidth(
     7 + [0, 1, 2].filter((i) => abilityOnKey(abilities, "foot", i)).length,
   );
-  return { x: (width - w) / 2, y: height - 97, w, h: 87 };
+  // In a small window it begins right of what a suit has left, and is smaller before it runs over.
+  const x = Math.max((width - w) / 2, YOU_WIDTH + 134);
+  return { x, y: height - 97, w: Math.min(w, width - 16 - x), h: 87 };
 }
 /** The action bar is centred; when the centred bar would run into the
  * bottom-left player status it starts after it (narrowing to fit), and only

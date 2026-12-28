@@ -1206,10 +1206,31 @@ export function openStationShopService(
       );
     },
     sell: (itemId: string, credits: number, units = 1) => {
+      // The server guarantees a minimum, but can pay more if prices moved.
+      // A wallet balance difference could include unrelated income or spending.
+      const payments = () =>
+        [...connection.db.ownCurrencyChanges.iter()].filter(
+          (row) =>
+            row.currency === CREDITS &&
+            row.reason === "shop-sell" &&
+            row.delta > 0n,
+        );
+      const previous = new Set(payments().map((row) => row.id));
+      const receipt = (sold: string) => () => {
+        const fresh = payments().filter((row) => !previous.has(row.id));
+        const paid = fresh.length === 1 ? fresh[0]?.delta : undefined;
+        const amount =
+          paid !== undefined && paid >= BigInt(credits)
+            ? moneyText(CREDITS, Number(paid))
+            : `at least ${moneyText(CREDITS, credits)}`;
+        return `${sold} for ${amount}`;
+      };
       if (itemId.startsWith(BULK)) {
         const definitionId = itemId.slice(BULK.length);
         return void order(
-          `Sold ${kg(units)} of ${nameOf(inventoryDefinition(definitionId)).toLowerCase()}`,
+          receipt(
+            `Sold ${kg(units)} of ${nameOf(inventoryDefinition(definitionId)).toLowerCase()}`,
+          ),
           () =>
             connection.reducers.sellBulkGoods({
               shopId,
@@ -1231,13 +1252,15 @@ export function openStationShopService(
         operationId: createOperationId(),
       };
       order(
-        stored
-          ? `Sold ${nameOf(inventoryDefinition(stored.definitionId))} out of your ship`
-          : `Sold ${nameOf(
-              itemDefinitionOf(
-                host.inventory().items.find((i) => i.id === itemId),
-              ) as InventoryDefinition | undefined,
-            )}`,
+        receipt(
+          stored
+            ? `Sold ${nameOf(inventoryDefinition(stored.definitionId))} out of your ship`
+            : `Sold ${nameOf(
+                itemDefinitionOf(
+                  host.inventory().items.find((i) => i.id === itemId),
+                ) as InventoryDefinition | undefined,
+              )}`,
+        ),
         () =>
           stored
             ? connection.reducers.sellShipCargo(sale)

@@ -159,15 +159,14 @@ export function createShipScreens(
       now = f.nowMs;
       // Only who has the ship reads its figures. Without power every glass is dark.
       const drawn = pages?.frame({
-        list: [...places, ...(f.pages?.machines ?? [])]
-          .filter(
-            ({ page }) =>
-              page === "machine" ||
-              (page === "cameras"
-                ? state.outside !== "no-signal"
-                : state.inside === "live"),
-          )
-          .map((place) => pageScreen(place, owner, f.pages)),
+        list: [...places, ...(f.pages?.machines ?? [])].filter(
+          ({ page }) =>
+            page === "machine" ||
+            (page === "cameras"
+              ? state.outside !== "no-signal"
+              : state.inside === "live"),
+        ),
+        screen: (place) => pageScreen(place, owner, f.pages),
         ...{ used: f.pages?.used, camera: f.camera, nowMs: f.nowMs },
         inView: () => true,
       });

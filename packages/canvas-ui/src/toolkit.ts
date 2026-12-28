@@ -1298,6 +1298,10 @@ export class CanvasUI {
     leftField?: boolean;
   };
   private pointer = { x: -1, y: -1 };
+  /** Held down now. */
+  isDown(id: string) {
+    return this.active?.hit.id === id;
+  }
   private worldCursor = "default";
   /** An item rides the pointer (click-held or dragged): show the grab cursor. */
   holding = false;
