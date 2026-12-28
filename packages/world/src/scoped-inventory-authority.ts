@@ -404,6 +404,7 @@ export function readCargoBase(
       revision: effectivePlacedCargoRevision(id, m.revision),
       lifecycle:
         m.lifecycle === "active" &&
+        m.definitionRevision !== "cargo-container:ship-part-box" &&
         !crateInStationBeam(ctx.db, id) &&
         !crateSealed(ctx.db, id) &&
         (m.deckId !== OUTSIDE_DECK ||

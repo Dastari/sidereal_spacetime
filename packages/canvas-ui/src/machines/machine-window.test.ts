@@ -138,6 +138,7 @@ test("a heavy output names its destination before collection", () => {
   toGrid = send;
   f.paint();
   expect(label()).toContain("this station’s cargo grid");
+  expect(label()).toContain("2 × 2 m of clear floor");
   f.click("m-take");
   view = stateSample("working").view;
   f.paint();

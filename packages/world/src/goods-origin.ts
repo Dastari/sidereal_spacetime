@@ -16,11 +16,21 @@ type Bill = Record<string, number>;
 export interface Origins {
   crafted: Bill;
   shop: Bill;
+  /** Crafted station parts kept in their sealed boxes while reserved by a build. */
+  boxes?: {
+    containerId: string;
+    itemId: string;
+    definitionId: string;
+    source: string;
+    massKg: number;
+    itemRevision: string;
+  }[];
 }
 export const noOrigins = (): Origins => ({ crafted: {}, shop: {} });
 export function addOrigins(to: Origins, more: Readonly<Origins>) {
   addBill(to.crafted, more.crafted);
   addBill(to.shop, more.shop);
+  if (more.boxes?.length) (to.boxes ??= []).push(...more.boxes);
 }
 /** As it is stored beside `goods`. Before #2287 that was a list of the goods of which any unit was made. */
 export function readOrigins(json: string, goods: Readonly<Bill>): Origins {
@@ -44,6 +54,15 @@ export function takeLot(
       { [id]: shop = 0 } = origins.shop,
       fromShop = Math.min(shop, n),
       fromCrafted = Math.max(0, crafted - Math.max(0, left));
+    if (origins.boxes && fromCrafted > 0) {
+      let count = fromCrafted;
+      origins.boxes = origins.boxes.filter((box) => {
+        if (box.definitionId !== id || count === 0) return true;
+        (taken.boxes ??= []).push(box);
+        count--;
+        return false;
+      });
+    }
     addBill(goods, { [id]: n }, -1);
     for (const [to, times] of [
       [origins, -1],
