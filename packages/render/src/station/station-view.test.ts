@@ -368,6 +368,50 @@ it("draws the outside only for people who are not in it", () => {
   engine.dispose();
 });
 
+it("draws neither version of the outside over a shut hangar, at any zoom", () => {
+  const { scene, engine } = setup(),
+    camera = new FreeCamera("c", new Vector3(110, 200, -70), scene),
+    outside = createStationExteriors(scene, { glassFadeMs: 0 }),
+    pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 },
+    room = station().plan.berths.find(({ id }) => id === "P1")!.hangar!;
+  const show = (heightM: number, alone?: boolean) => {
+    camera.position.y = heightM;
+    camera.computeWorldMatrix();
+    outside.setHangar(
+      "k",
+      alone === undefined
+        ? undefined
+        : { room, liftM: alone ? 14 : 5, alone, dark: alone },
+    );
+    outside.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+    return scene.meshes
+      .filter((mesh) => mesh.isEnabled())
+      .map(({ name }) => name);
+  };
+  const [near, far] = ["station-exterior:shell", "station-exterior:far"];
+  show(9000);
+  while (!scene.getMeshByName(far)) show(9000);
+  for (const [height, drawn] of [
+    [9000, far],
+    [200, near],
+  ] as const) {
+    // On the way down, below, at every other zoom there, and on the way up.
+    expect(show(height)).toContain(drawn);
+    expect(show(height, false)).toContain(drawn);
+    for (const other of [height, 200, 9000, height]) {
+      const below = show(other, true);
+      expect(below).toContain(`station:${room}:floor`);
+      expect(
+        below.filter((name) => !name.startsWith(`station:${room}:`)),
+      ).toEqual([]);
+    }
+    expect(show(height, false)).toContain(drawn);
+    expect(show(height)).toContain(drawn);
+  }
+  outside.dispose();
+  engine.dispose();
+});
+
 it("has its roofs in the far version too when it was built from far away", () => {
   const roofs = (x: number) => {
     const { scene, engine } = setup(),

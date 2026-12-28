@@ -3,7 +3,8 @@ import {
   KEYSTONE_PLAN,
   TUMBE_PLAN,
 } from "@sidereal/content/station-plan";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import * as wayfinding from "@sidereal/content/station-wayfinding";
 import {
   stationDoorSigns,
   stationSigns,
@@ -11,7 +12,35 @@ import {
 import { STATION_PIECES } from "@sidereal/content/station-furnish-pieces";
 import { stationStructure } from "./station-structure";
 import { printCovered, printCovers, printEyes } from "./station-print-cover";
-import { printRows, wallPrintsOf } from "./station-wall-signs";
+import { finishSteps } from "./steps";
+import {
+  printRows,
+  stationWallPrints,
+  wallPrintsOf,
+  wallPrintSteps,
+} from "./station-wall-signs";
+
+it("lays out only the open cargo room on approach without caching a partial station", () => {
+  const { plan, furnish } = stationStructure("keystone", 3)!;
+  const cold = { ...furnish! };
+  const signs = vi.spyOn(wayfinding, "stationSigns");
+  try {
+    const steps = wallPrintSteps(plan, cold, "cargo");
+    expect(steps.next().done).toBe(false);
+    const cargo = steps.next();
+    expect(cargo.done).toBe(true);
+    expect(signs).not.toHaveBeenCalled();
+    const all = wallPrintsOf(plan, cold);
+    expect(signs).toHaveBeenCalledTimes(1);
+    expect(all).toEqual(stationWallPrints(plan, furnish));
+    expect(cargo.value).toEqual(all.filter((p) => p.room === "cargo"));
+    expect(finishSteps(wallPrintSteps(plan, cold, "cargo"))).toEqual(
+      cargo.value,
+    );
+  } finally {
+    signs.mockRestore();
+  }
+});
 
 it("prints nothing behind a large wall screen", () => {
   const { plan, furnish } = stationStructure("keystone", 3)!;
