@@ -255,10 +255,21 @@ it("names each kind in a few words for the card, and of a strange ship nothing t
   expect(line("space:ship:other")).toBe("Ship · not identified");
   expect(line("space:ship:other", 1)).toBe("Ship · not identified");
   expect(line("space:ship:other", 2)).toMatch(/^S · Wren/);
-  expect(line("space:gate:g")).toMatch(/^Jump gate/);
+  expect(line("space:gate:g")).toMatch(/^Free · To /);
   expect(line("asteroid:r40")).toMatch(/^12 m · /);
   expect(line("space:field:f")).toBe("Asteroid field");
   expect(line("space:body:p")).toContain("Planet");
+});
+
+it("distinguishes gate entry from the distance to the gate itself (#2815)", () => {
+  const approach = { distanceM: 2, speedMs: 0, offsetM: 1, text: "" };
+  const read = (id: string) =>
+    targetReadings(world(), id, from, places, approach).map((r) => r.value);
+  expect(read("space:gate:g")).toEqual(["2 m to entry", "0.0 m/s", "1 m"]);
+  expect(read("space:station:k")[0]).toBe("2 m");
+  expect(targetReadings(world(), "space:gate:g", from, places)[0]?.value).toBe(
+    "3.0 km",
+  );
 });
 
 it("finds the station under a click, and stops beside a planet", () => {
