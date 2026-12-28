@@ -133,7 +133,9 @@ class AppearFade extends MaterialPluginBase {
     _scene: Scene,
     mesh: AbstractMesh,
   ) {
-    defines.APPEARS = appears(mesh);
+    // What opens for the player leaves pixels out anyway: one shader serves it with a fade and without. At
+    // rest the number is 1, and nothing is left out.
+    defines.APPEARS = appears(mesh) || !!defines.SEE_PLAYER;
   }
   override getCustomCode(
     type: string,

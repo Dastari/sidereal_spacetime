@@ -9,6 +9,9 @@ import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
+import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -116,7 +119,9 @@ import { fullAreaAmbience } from "@sidereal/sim/ambience";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
 import { screenFace } from "./world-screens/screen-material";
-import { createSeePlayer, opensForShip } from "./see-player";
+import { createSeePlayer, opensForShip, staysSolid } from "./see-player";
+import { definesThatMatter } from "./shader-defines";
+import { lightMaterials } from "./ship-lamps/light";
 import { canAppear, createAppearFades } from "./appear-fade";
 import { createShipLamps } from "./ship-lamps";
 import { setMeshRole } from "./mesh-roles";
@@ -402,13 +407,15 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
             new Float32Array(mesh.getTotalVertices() * 4),
           );
       },
-      never: () => {},
+      // Opens for the player, and so has one shader with what fades.
+      opens: () => {},
+      never: (mesh: Mesh) => staysSolid(mesh),
     };
     const meshes = [PBRMaterial, StandardMaterial].flatMap((Paint) =>
       Object.entries(kinds).map(([kind, prepare]) => {
         const mesh = CreateBox(kind, {}, scene);
         mesh.material = new Paint(kind, scene);
-        if (kind !== "never") canAppear(mesh);
+        if (kind !== "never" && kind !== "opens") canAppear(mesh);
         prepare(mesh);
         return mesh;
       }),
@@ -423,6 +430,43 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
         mesh.name !== "never",
       );
     }
+    for (const [i, { name, subMeshes }] of meshes.entries())
+      if (name === "opens")
+        expect(subMeshes[0]!.effect).toBe(
+          meshes[i - Object.keys(kinds).indexOf("opens")]!.subMeshes[0]!.effect,
+        );
+    scene.dispose();
+  }, 30_000);
+
+  it("reads the shadows of both suns the same way on a globe", async () => {
+    const scene = sceneWithCamera();
+    lightMaterials(scene);
+    const material = new PBRMaterial("ground", scene),
+      globes = [ShadowGenerator.QUALITY_HIGH, ShadowGenerator.QUALITY_LOW].map(
+        (quality) => {
+          const mesh = CreateBox(`globe ${quality}`, {}, scene),
+            sun = new DirectionalLight("sun", Vector3.Down(), scene),
+            shadows = new ShadowGenerator(64, sun);
+          shadows.usePercentageCloserFiltering = true;
+          shadows.filteringQuality = quality;
+          shadows.addShadowCaster(mesh);
+          sun.includedOnlyMeshes = [mesh];
+          mesh.material = material;
+          mesh.metadata = { role: "planet" };
+          mesh.receiveShadows = true;
+          return mesh;
+        },
+      );
+    const { failures } = await compileScene(scene);
+    expectClean(failures, "globes");
+    const [far, near] = globes.map((mesh) => {
+      material.isReadyForSubMesh(mesh, mesh.subMeshes[0]!);
+      return mesh.subMeshes[0]!.effect!;
+    });
+    expect(far!.defines).toMatch(/#define SHADOWLOWQUALITY0\b/);
+    expect(definesThatMatter(far!.defines)).toBe(
+      definesThatMatter(near!.defines),
+    );
     scene.dispose();
   }, 30_000);
 

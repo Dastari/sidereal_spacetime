@@ -10,6 +10,7 @@ import {
 } from "@sidereal/sim/station-cargo";
 import { setMeshRole } from "../mesh-roles";
 import { opensForShip } from "../see-player";
+import { fadeableMaterial } from "../station/fade";
 import { createStationGeometry } from "../station/geometry";
 import {
   createStationMaterials,
@@ -58,6 +59,7 @@ export function createDockCrane(
       stationFurnishPaintSets(),
       factionId,
     );
+    fadeableMaterial(materials.solid);
     const build = (id: string) => {
       const geometry = createStationGeometry(STATION_OUTSIDE_ROW);
       if (id === "crane.track.2") {
