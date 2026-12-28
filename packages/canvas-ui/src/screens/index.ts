@@ -22,4 +22,6 @@ export * from "./room";
 export * from "./sheet";
 export * from "./sheet-view";
 export * from "./themes";
+export * from "./trend";
+export * from "./wait";
 export { stationSignKit } from "./signs";

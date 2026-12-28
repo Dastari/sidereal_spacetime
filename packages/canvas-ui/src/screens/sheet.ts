@@ -12,6 +12,8 @@ import { shapeRoom } from "../later-builds";
 import type { Rect } from "../layout";
 import { type CanvasUI, palette, rgba } from "../toolkit";
 import type { ScreenTab } from "./frame";
+import { drawTrend, type ScreenTrend, TREND_LEAST } from "./trend";
+import type { ScreenWait } from "./wait";
 import {
   amountLeast,
   cardFit,
@@ -101,6 +103,8 @@ export interface ScreenSheet {
     readonly tone?: ScreenTone;
     /** 0..1, as a bar. */
     readonly share?: number;
+    /** How it went, where there is room under it. */
+    readonly trend?: ScreenTrend;
   };
   /** One or two short sentences. */
   readonly text?: string;
@@ -128,6 +132,8 @@ export interface ScreenSheet {
     readonly total?: { readonly label: string; readonly value: string };
     readonly answer?: Parameters<typeof drawAnswer>[2];
   };
+  /** What was asked for is being done: it stands over the page until it is. */
+  readonly wait?: ScreenWait;
   /** What one can do here, at most three. */
   readonly keys?: readonly ScreenKeyButton[];
   /** What is different on a glass that is small both ways. */
@@ -502,17 +508,24 @@ function drawDeal(ui: CanvasUI, r: Rect, p: NonNullable<ScreenSheet["deal"]>) {
     return drawAnswer(ui, { x, y: r.y + 14, w, h: r.h - 28 }, p.answer);
   const facts = p.facts ?? [],
     // A low glass has the amount and what it costs in one line.
-    step = p.amount
+    least = p.amount
       ? Math.max(w < 210 ? 108 : 124, amountLeast(ui, p.amount))
       : 0,
+    // The keys take what the price leaves them.
+    step = Math.max(
+      least,
+      Math.min(210, w - 20 - textWidth(ui, p.total?.value ?? "", LARGE + 2)),
+    ),
     one =
       !!p.amount &&
       !!p.total &&
       r.h < 230 &&
-      textWidth(ui, p.total.value, LETTER) <= w - step - 6,
-    amount = p.amount ? 42 : 0,
+      textWidth(ui, p.total.value, LETTER) <= w - least - 6,
     total = p.total && !one ? 34 : 0,
     foot = r.y + r.h - 12 - total,
+    // Where the words leave room the keys for more and less are tall.
+    free = foot - r.y - 96 - facts.length * (LETTER + 6),
+    amount = !p.amount ? 0 : free < 56 ? 42 : Math.min(92, free),
     steps = foot - amount - (!total ? 0 : r.h < 160 ? 3 : 10),
     // The picture gives way to the words.
     said = Math.max(
@@ -1130,6 +1143,10 @@ function figureOf(
         y += bar + 6;
       }
       write(shown, words.x, y, words.w);
+      y += shown.length * line + 8;
+      const free = words.y + words.h - y;
+      if (f?.trend && free >= TREND_LEAST)
+        drawTrend(ui, { ...words, y, h: Math.min(free, 110) }, f.trend);
     },
     /** What the sentence has left, on as many pages as it takes. */
     more(on: Rect): Leaf[] {

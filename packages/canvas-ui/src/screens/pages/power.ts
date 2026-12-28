@@ -20,6 +20,7 @@ import type {
 } from "../sheet";
 import type { RoomPage } from "../room";
 import type { ScreenSource } from "../sheet-view";
+import { createTrend } from "../trend";
 
 type Actions = Parameters<typeof createShipSystemsWindow>[1];
 
@@ -38,9 +39,15 @@ export function createPowerSource(
     Actions,
     "power" | "refuel" | "buyFuel" | "buyRepair" | "fillQuantum"
   >,
-  options: { readonly window?: () => void; readonly change: () => void },
+  options: {
+    readonly window?: () => void;
+    readonly change: () => void;
+    /** Another memory of how the power went, for a sample. */
+    readonly trend?: ReturnType<typeof createTrend>;
+  },
 ): ScreenSource {
   let at: "home" | "fuel" | "repair" | "quantum" = "home";
+  const trend = options.trend ?? createTrend();
   const go = (next: typeof at) => {
     at = next;
     options.change();
@@ -90,6 +97,7 @@ export function createPowerSource(
         value: Math.round(s.quantum.fuelL) + " L",
         run: () => go("quantum"),
       });
+    const used = p && trend(share);
     return {
       ...{ id: "power", title: "Power", icon: "bolt", tiles },
       figure: p
@@ -97,8 +105,7 @@ export function createPowerSource(
             ...{
               art: "bolt",
               value: `${Math.round(p.usedKw)} kW`,
-              tone,
-              share,
+              ...{ tone, share, trend: used },
             },
             label: `used of ${Math.round(p.madeKw)}`,
           }

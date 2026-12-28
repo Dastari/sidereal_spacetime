@@ -362,6 +362,14 @@ export function createTradeSource(
           ...{ id, label: id === "buy" ? "Buy" : "Sell", chosen: id === at },
           run: () => tab(id),
         })),
+        wait:
+          deal && view.pending
+            ? {
+                art: "coins",
+                title: `${deal.sold ? "Selling" : "Buying"} ${deal.label}`,
+                text: deal.total,
+              }
+            : undefined,
         ...(view.closed
           ? {
               figure: { value: "Closed", tone: "quiet", art: "lock" } as const,

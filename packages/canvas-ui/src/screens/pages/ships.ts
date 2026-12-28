@@ -81,7 +81,8 @@ export function createShipsSource(
           },
           action: services.length
             ? ({
-                ...{ id, label: "Service", pending },
+                // The dialog says that it is on its way.
+                ...{ id, label: "Service", disabled: pending },
                 menu: services.map((s) => ({
                   ...s,
                   run: () => {
@@ -100,6 +101,13 @@ export function createShipsSource(
       };
       return {
         ...{ ...head, id: "ships" },
+        wait:
+          asked && pending
+            ? {
+                ...{ art: "ship", title: `${asked.what}, ${asked.ship}` },
+                text: asked.price && `The station takes ${asked.price}`,
+              }
+            : undefined,
         ...(ships.length
           ? { table }
           : {
