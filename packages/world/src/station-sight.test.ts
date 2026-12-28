@@ -613,6 +613,73 @@ test("a remembered place of somebody else counts only for the deck, lift and pla
   });
 });
 
+test("a change to a reader or a sight stamp revokes a warm pass in the same transaction", () => {
+  const { harness, operatorAuth, view, characterId, stepWorldTicks } =
+    visitor();
+  stepWorldTicks(2);
+  const pass = JSON.parse(show("ownCrewPass", view()))[0]!.pass as string;
+  const read = () =>
+    (
+      roomCrew as unknown as (
+        ctx: object,
+        args: { pass: string },
+      ) => { characterId: string }[]
+    )({ db: harness.db }, { pass }).map((row) => row.characterId);
+  const { db } = harness;
+  const reader = db.crewReader.characterId.find(characterId)!;
+  const seen = db.stationSeen.characterId.find(characterId)!;
+  const visit = db.stationVisit.characterId.find(characterId)!;
+  const body = db.characterPlace.id.find(characterId)!;
+  const grant = db.gameReadAccess.owner.find(body.owner)!;
+  const active = db.activeCharacterSession.owner.find(body.owner)!;
+  expect(read()).toEqual([characterId]);
+  expect(read()).toEqual([characterId]);
+  harness.withReducerTx(operatorAuth, ({ db }) => {
+    db.stationSeen.characterId.update({ ...seen, seenStamp: "previous-plan" });
+  });
+  expect(read()).toEqual([]);
+  harness.withReducerTx(operatorAuth, ({ db }) => {
+    db.stationSeen.characterId.update(seen);
+  });
+  expect(read()).toEqual([characterId]);
+  harness.withReducerTx(operatorAuth, ({ db }) => {
+    db.crewReader.characterId.delete(characterId);
+  });
+  expect(read()).toEqual([]);
+  harness.withReducerTx(operatorAuth, ({ db }) => {
+    db.crewReader.insert(reader);
+  });
+  expect(read()).toEqual([characterId]);
+  // No intervening world step or call to renew the pass.
+  for (const change of [
+    (db: typeof harness.db, revoke: boolean) =>
+      db.stationVisit.characterId.update(
+        revoke ? { ...visit, visitId: "another-visit" } : visit,
+      ),
+    (db: typeof harness.db, revoke: boolean) =>
+      db.characterPlace.id.update(
+        revoke ? { ...body, connected: false } : body,
+      ),
+    (db: typeof harness.db, revoke: boolean) =>
+      db.gameReadAccess.owner.update(
+        revoke ? { ...grant, allowed: false } : grant,
+      ),
+    (db: typeof harness.db, revoke: boolean) =>
+      db.activeCharacterSession.owner.update(
+        revoke ? { ...active, characterId: "another-character" } : active,
+      ),
+  ]) {
+    harness.withReducerTx(operatorAuth, ({ db }) => {
+      change(db, true);
+    });
+    expect(read()).toEqual([]);
+    harness.withReducerTx(operatorAuth, ({ db }) => {
+      change(db, false);
+    });
+    expect(read()).toEqual([characterId]);
+  }
+});
+
 test("one crew pass serves a room, revokes on exit and never reveals a closed lift or the room next door", () => {
   const w = visitor(),
     { harness, operatorAuth, characterId, view, alice } = w;
@@ -656,6 +723,27 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
     left = bobs();
   expect(JSON.parse(JSON.stringify(open(key)))).toEqual(before);
   expect(open(left)).toEqual(open(key));
+  // A second game connection of the same owner cannot keep a lost connection's pass alive.
+  const [session] = harness.db.authSession.by_owner.filter(bob.identity);
+  const extra = { ...session!, connectionId: "another-station-session" };
+  harness.withReducerTx(operatorAuth, ({ db }) => db.authSession.insert(extra));
+  expect(open(left)).toHaveLength(2);
+  for (const change of [{ owner: alice.identity }, { game: false }, null]) {
+    harness.withReducerTx(operatorAuth, ({ db }) => {
+      if (change)
+        db.authSession.connectionId.update({ ...session!, ...change });
+      else db.authSession.connectionId.delete(session!.connectionId);
+    });
+    expect(open(left)).toEqual([]);
+    harness.withReducerTx(operatorAuth, ({ db }) => {
+      if (change) db.authSession.connectionId.update(session!);
+      else db.authSession.insert(session!);
+    });
+    expect(open(left)).toHaveLength(2);
+  }
+  harness.withReducerTx(operatorAuth, ({ db }) => {
+    db.authSession.connectionId.delete(extra.connectionId);
+  });
   expect(ids(key.replace("general", "atrium"))).toEqual([]);
   expect(JSON.parse(show("currentInteriorCrew", view()))).toEqual(before);
   harness.withReducerTx(alice.auth, (ctx) => sayCrewReady(ctx, { pass: key }));
