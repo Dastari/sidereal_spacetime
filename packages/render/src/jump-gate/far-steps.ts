@@ -12,13 +12,20 @@ import {
   STATION_TABLE_ROWS,
 } from "../station/geometry";
 
-/** Below so many dots of the screen for a metre each step is shown. It may be off by half a dot there. */
-export const GATE_STEPS = [2.75, 0.75] as const;
+/**
+ * Below so many dots of the screen for a metre each step is shown, and so many metres it may be off: a quarter of
+ * a dot at most. With half a dot the thin light plates of the roofs sank into the dark ones below them.
+ */
+export const GATE_STEPS = [
+  { dots: 2.75, offM: 0.09 },
+  { dots: 0.5, offM: 0.22 },
+  { dots: 0.2, offM: 0.6 },
+] as const;
 /** What is near stays near a little longer, so nothing flickers at the edge. */
 const KEEP = 1.15;
 /** Differences as large as these count as much as the whole allowed error of the shape. */
-const NORMAL_STEP = 0.4,
-  LIGHT_STEP = 0.08;
+const NORMAL_STEP = 0.1,
+  LIGHT_STEP = 0.02;
 
 type Range = readonly [start: number, count: number];
 const rangesOf = new WeakMap<Geometry, Range[]>();
@@ -44,15 +51,14 @@ export async function addFarSteps(mesh: Mesh, pause: () => Promise<void>) {
   }
   const lists: Uint32Array[] = [near],
     ranges: Range[] = [[0, near.length]];
-  for (const dots of GATE_STEPS) {
+  for (const { offM: error } of GATE_STEPS) {
     await pause();
     if (mesh.isDisposed()) return;
-    const error = 0.5 / dots,
-      unit = error / scale,
+    const unit = error / scale,
       turned = unit / NORMAL_STEP,
       light = unit / LIGHT_STEP,
       // Never one paint for another.
-      paint = unit * 50,
+      paint = unit * 1000,
       [list] = tool.simplifyWithAttributes(
         ...([near, points, 3, looks, 8] as const),
         [turned, turned, turned, light, light, light, paint, paint],
@@ -81,7 +87,7 @@ export function gateStep(dotsPerM: number, was: number) {
   let step = 0;
   while (
     step < GATE_STEPS.length &&
-    dotsPerM < GATE_STEPS[step]! * (was > step ? KEEP : 1)
+    dotsPerM < GATE_STEPS[step]!.dots * (was > step ? KEEP : 1)
   )
     step++;
   return step;

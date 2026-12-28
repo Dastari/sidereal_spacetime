@@ -185,7 +185,7 @@ it("shows ever fewer triangles far away, in the same draws", async () => {
     far = await from(12_000);
   // The ring is drawn four times.
   expect(middle[1]).toBeLessThan(near[1]! * 0.4);
-  expect(far[1]).toBeLessThan(near[1]! * 0.12);
+  expect(far[1]).toBeLessThan(near[1]! * 0.14);
   expect(far[0]).toBeLessThan(near[0]! * 0.4);
   expect(far.every((count) => count > 0)).toBe(true);
   expect(parts().every((mesh) => mesh.subMeshes.length === 1)).toBe(true);
@@ -198,7 +198,7 @@ it("shows ever fewer triangles far away, in the same draws", async () => {
       .getChildMeshes()
       .filter((mesh) => mesh.name === "jump-gate-ring")
       .map((mesh) => mesh.subMeshes[0]!.indexCount),
-  ).toEqual([far[1]]);
+  ).toEqual([middle[1]]);
   expect(corners()[1]).toEqual([near[1]]);
   gates.dispose();
   scene.dispose();
@@ -209,7 +209,8 @@ it("does not flicker between two steps", () => {
   expect(gateStep(2.7, 0)).toBe(1);
   expect(gateStep(2.9, 1)).toBe(1);
   expect(gateStep(3.3, 1)).toBe(0);
-  expect(gateStep(0.7, 0)).toBe(2);
-  expect(gateStep(0.8, 2)).toBe(2);
-  expect(gateStep(0.9, 2)).toBe(1);
+  expect(gateStep(0.4, 0)).toBe(2);
+  expect(gateStep(0.55, 2)).toBe(2);
+  expect(gateStep(0.6, 2)).toBe(1);
+  expect(gateStep(0.1, 0)).toBe(3);
 });
