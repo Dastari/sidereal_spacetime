@@ -13,7 +13,7 @@ import {
   renderRootReady,
   waitForRenderRoot,
 } from "./mesh-readiness";
-import { shaderFrameBusy } from "./shader-budget";
+import { shaderFrameBusy, shaderBudget } from "./shader-budget";
 const engines: NullEngine[] = [];
 afterEach(() => {
   engines.splice(0).forEach((engine) => engine.dispose());
@@ -193,4 +193,26 @@ test("a long render between two warmers does not spend their shader budget", asy
   } finally {
     clock.mockRestore();
   }
+});
+
+test("a waiting exit gets the next turn before combat and background work", () => {
+  const { scene } = fixture(),
+    engine = scene.getEngine();
+  let frame = 0;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const budget = shaderBudget(scene);
+  expect(budget.due("background")).toBe(false);
+  engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+  expect(budget.due("combat")).toBe(true);
+  expect(budget.due()).toBe(true);
+  frame++;
+  expect(budget.due("background")).toBe(true);
+  expect(budget.due("combat")).toBe(true);
+  expect(budget.due()).toBe(false);
+  engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+  frame++;
+  expect(budget.due("background")).toBe(true);
+  expect(budget.due("combat")).toBe(false);
+  frame++;
+  expect(budget.due("background")).toBe(false);
 });

@@ -213,7 +213,8 @@ it("does not flicker between two steps", () => {
 });
 
 it("yields during ring preparation and can abandon an unfinished gate without drawing", async () => {
-  const engine = new NullEngine(), scene = new Scene(engine);
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
   const gates = createJumpGates(scene, { kit: () => Promise.resolve(kit) });
   const preview = [stands("next", "ring", 300)];
   let now = 0;
@@ -224,12 +225,12 @@ it("yields during ring preparation and can abandon an unfinished gate without dr
     for (let i = 0; i < 5; i++)
       expect(gates.prepare(preview, 1, now + 3)).toBe(false);
     expect(scene.meshes).toHaveLength(0);
-    gates.update([], {x:0,y:0}, 2);
+    gates.update([], { x: 0, y: 0 }, 2);
     gates.prepare(preview, 3, Infinity);
     const root = scene.getTransformNodeByName("jump-gate:next")!;
     expect(root.isEnabled()).toBe(false);
-    expect(root.getChildMeshes().some(mesh => mesh.isEnabled())).toBe(false);
-    gates.update([], {x:0,y:0}, 4);
+    expect(root.getChildMeshes().some((mesh) => mesh.isEnabled())).toBe(false);
+    gates.update([], { x: 0, y: 0 }, 4);
     expect(root.isDisposed()).toBe(true);
   } finally {
     clock.mockRestore();

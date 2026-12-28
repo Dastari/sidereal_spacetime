@@ -423,11 +423,17 @@ export function createJumpGates(
     return finishSteps(buildSolids(scene, look, kit));
   }
   /** Same geometry for both ends. Keep yielding if a live row overtakes the preview. */
-  function packAhead(state: JumpGateState, look: GateLook, kit: StationKit, usedAt: number, until: number) {
+  function packAhead(
+    state: JumpGateState,
+    look: GateLook,
+    kit: StationKit,
+    usedAt: number,
+    until: number,
+  ) {
     const key = shapeKey(state, look);
     if (shapes.has(key)) return true;
     let work = packing.get(key);
-    if (!work) packing.set(key, work = buildSolids(scene, look, kit));
+    if (!work) packing.set(key, (work = buildSolids(scene, look, kit)));
     do {
       const step = work.next();
       if (step.done) {
@@ -730,7 +736,11 @@ export function createJumpGates(
         if (!look) continue;
         let entry = entries.get(state.id);
         if (entry?.key !== keyOf(state)) {
-          if (packing.has(shapeKey(state,look)) && !packAhead(state,look,kit,seconds,performance.now()+2)) continue;
+          if (
+            packing.has(shapeKey(state, look)) &&
+            !packAhead(state, look, kit, seconds, performance.now() + 2)
+          )
+            continue;
           if (look.pods && makeAhead(state, look, kit, seconds)) continue;
           if (entry) leave(state.id, entry);
           entry = create(state, look, kit, seconds);
@@ -754,9 +764,15 @@ export function createJumpGates(
         if (entry.glow.sync()) changed = true;
       }
       if (packing.size) {
-        const needed = new Set([...near, ...(preview ?? [])].map((pose) =>
-          gateLook(pose.look)?.pods ? pose.look + "|" + pose.factionId : pose.look));
-        for (const key of packing.keys()) if (!needed.has(key)) packing.delete(key);
+        const needed = new Set(
+          [...near, ...(preview ?? [])].map((pose) =>
+            gateLook(pose.look)?.pods
+              ? pose.look + "|" + pose.factionId
+              : pose.look,
+          ),
+        );
+        for (const key of packing.keys())
+          if (!needed.has(key)) packing.delete(key);
       }
       for (const [key, shape] of shapes)
         if (seconds - shape.usedAt > KEPT_S) {

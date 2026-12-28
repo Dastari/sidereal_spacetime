@@ -1004,7 +1004,7 @@ export function createStationDockingView(
     made: NonNullable<typeof station>,
     state: StationDockingState,
     seconds: number,
-    assembling:boolean,
+    assembling: boolean,
   ) {
     const current = () => station === made;
     await Promise.all([fetchKit(), made.guns.loaded]);
@@ -1025,11 +1025,16 @@ export function createStationDockingView(
         ]),
     );
     await prepareDrawsAhead(scene, [...meshes.values()], current);
-    if(current()) finished = made;
+    if (current()) finished = made;
   }
   return {
     ready(state: StationDockingState) {
-      return !!station && station.plan === state.plan && station.factionId === state.factionId && finished === station;
+      return (
+        !!station &&
+        station.plan === state.plan &&
+        station.factionId === state.factionId &&
+        finished === station
+      );
     },
     /** `origin` is the world point at the scene's origin. True when draws were added or removed. */
     update(

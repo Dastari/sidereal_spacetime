@@ -183,7 +183,10 @@ export interface StationGeometry extends StationSink {
   /** `held` meshes wait for `uploadGeometry`: for the sources of a batch. */
   build(name: string, scene: Scene, held?: boolean): Mesh | undefined;
   /** Prepare CPU buffers only. An abandoned generator owns no Babylon resources. */
-  packSteps(): Generator<void, (name: string, scene: Scene, held?: boolean) => Mesh | undefined>;
+  packSteps(): Generator<
+    void,
+    (name: string, scene: Scene, held?: boolean) => Mesh | undefined
+  >;
   /**
    * The same picture in meshes of about `STATION_PART_M` each way, so the
    * camera leaves out what is far from the view. `turn` is the direction of the
@@ -249,7 +252,8 @@ export function createStationGeometry(
 
   /** Yield while packing a busy part without adding draws to the finished station. */
   function* packed(part: readonly number[]) {
-    const at = new Uint32Array(positions.length / 3), corners:number[] = [],
+    const at = new Uint32Array(positions.length / 3),
+      corners: number[] = [],
       index = new Uint32Array(part.length);
     for (let i = 0; i < part.length; i++) {
       if (i && i % 3072 === 0) yield;
@@ -677,7 +681,8 @@ export function createStationGeometry(
     },
     *packSteps() {
       const data = indices.length ? yield* packed(indices) : undefined;
-      return (name, scene, held = false) => data && meshOf(name, scene, data, held);
+      return (name, scene, held = false) =>
+        data && meshOf(name, scene, data, held);
     },
     build: (name, scene, held = false) =>
       indices.length

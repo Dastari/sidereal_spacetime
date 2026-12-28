@@ -36,7 +36,13 @@ export function createQuietBuild(scene: Scene) {
     );
     if (!fresh.length) return;
     for (const mesh of fresh) asked.add(mesh);
-    void prepareDrawsAhead(scene, fresh, () => !scene.isDisposed);
+    void prepareDrawsAhead(
+      scene,
+      fresh,
+      () => !scene.isDisposed,
+      "scene",
+      "background",
+    );
   };
 }
 
