@@ -2677,6 +2677,7 @@ function walkFor(
   poweredAt = ctx.timestamp,
   stationSweeps?: Map<string, Map<string, readonly [number, number]>>,
   passages?: stationPlan.WalkPassages,
+  sightDoors?: stationWays.SightDoors,
 ) {
   const before = ctx.db.character.id.find(characterId);
   const beforeVisit = ctx.db.stationVisit.characterId.find(characterId);
@@ -2713,7 +2714,7 @@ function walkFor(
     syncSight(ctx.db, after);
     // Movement can take several collision sweeps. Only the final point
     // can reach a view, in the transaction that also settles the doors.
-    if (batch) stationWays.syncStationSight(ctx.db, after, undefined, true);
+    if (batch) stationWays.syncStationSight(ctx.db, after, sightDoors, true);
     const afterVisit = ctx.db.stationVisit.characterId.find(characterId);
     if (!afterVisit && after.shipId && shipRestOf(ctx.db, after.shipId)?.air) {
       wakeShipAir(ctx.db, after.shipId);
@@ -3419,6 +3420,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepStationGuns(ctx);
     const connected: Infer<typeof character.rowType>[] = [];
     const passages: stationPlan.WalkPassages = new Map();
+    // Doors settle only after the walk sweeps. Never reuse this map for the next step.
+    const sightDoors: stationWays.SightDoors = new Map();
     const stationSweeps = new Map<
       string,
       Map<string, readonly [number, number]>
@@ -3504,6 +3507,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         ctx.timestamp,
         stationSweeps,
         passages,
+        sightDoors,
       );
     }
     for (const [stationId, sweptFrom] of stationSweeps)

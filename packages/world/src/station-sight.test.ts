@@ -3,7 +3,7 @@ import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { visibleStationRooms } from "@sidereal/sim/station-visibility";
-import { saveCharacter } from "./character-place";
+import { saveCharacter, saveWalkStep } from "./character-place";
 import {
   arriveFromRoster,
   operatorPlaceFactoryLine,
@@ -28,6 +28,7 @@ import { changeSight } from "./station-sight-changes";
 import { stationPlaceOf } from "./station-visit";
 import {
   checkStationSights,
+  syncStationSight,
   stationPersonRooms,
   stationRoomInView,
   stationRoomsOfPerson,
@@ -87,16 +88,20 @@ test("Keystone room and sight match the exact position through a doorway and on 
         stationPersonRooms(ctx, place),
       );
     };
+    let doors = new Map<string, ReadonlySet<string>>();
     const move = (localX: number, localY: number) => {
-      saveCharacter(ctx, {
+      const actor = saveWalkStep(ctx, {
         ...db.character.id.find(characterId)!,
         localX,
         localY,
       });
+      syncStationSight(db, actor, doors, true);
       check();
     };
     // The middle of the sliding door between the lobby and the atrium.
     for (let i = 0; i <= 56; i++) move(134, 53 + i / 4);
+    expect(doors.get(stationId)?.has("atrium--lobby")).toBe(false);
+    doors = new Map();
     changeSight(db, stationId, () =>
       db.stationDoorState.insert({
         id: stationId + "/atrium--lobby",
@@ -112,6 +117,7 @@ test("Keystone room and sight match the exact position through a doorway and on 
     );
     check(); // The door opened without a step.
     for (let i = 0; i <= 56; i++) move(134, 67 - i / 4);
+    expect(doors.get(stationId)?.has("atrium--lobby")).toBe(true);
     const liftId = "l1-lift-2";
     db.stationVisit.characterId.update({
       ...db.stationVisit.characterId.find(characterId)!,
