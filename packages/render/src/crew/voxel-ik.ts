@@ -31,7 +31,7 @@ function setRel(node: TransformNode, desiredRel: Matrix, rootInv: Matrix) {
   const t = new Vector3();
   local.decompose(s, q, t);
   node.rotationQuaternion = q;
-  node.computeWorldMatrix(true);
+  rigWorld(node);
 }
 
 function rotationBetween(a: Vector3, b: Vector3) {
@@ -89,7 +89,7 @@ export function leanSeatSpine(
   rotateRel(
     spine,
     Quaternion.RotationAxis(Vector3.Right(), radians),
-    model.computeWorldMatrix(true).clone().invert(),
+    rigWorld(model).clone().invert(),
   );
 }
 
