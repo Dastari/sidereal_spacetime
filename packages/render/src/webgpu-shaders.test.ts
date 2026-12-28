@@ -128,6 +128,7 @@ import { setMeshRole } from "./mesh-roles";
 import { readsPackedLight } from "./packed-light";
 import { fadeableMaterial } from "./station/fade";
 import { createStationGeometry } from "./station/geometry";
+import { createStationGlow, stationGlowCards } from "./station/glow-cards";
 import { createStationMaterials } from "./station/materials";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationStructure } from "@sidereal/sim/station-structure";
@@ -350,9 +351,27 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     scene.dispose();
   }, 30_000);
 
-  it("compiles the lights of the flight lanes and the signs of their gates", async () => {
-    const scene = sceneWithCamera();
-    createGlowMesh(scene, new TransformNode("station", scene), [
+  it("compiles the lights of station roofs, flight lanes and gate signs", async () => {
+    const scene = sceneWithCamera(),
+      station = new TransformNode("station", scene),
+      roof = createStationGlow(scene, station);
+    opensForShip(station);
+    roof.set([
+      stationGlowCards(
+        [
+          {
+            at: [0, 4, 0],
+            u: [1, 0, 0],
+            v: [0, 0.1, 0],
+            round: false,
+            slot: "emit_a",
+            row: 0,
+          },
+        ],
+        () => [1, 0.5, 0.1],
+      ),
+    ]);
+    createGlowMesh(scene, station, [
       {
         shape: GlowShape.Arrow,
         at: [0, 0, 1],
@@ -361,8 +380,9 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
       },
     ]);
     const { failures, modules } = await compileScene(scene);
-    expectClean(failures, "lane lights");
-    expect(modules).toBeGreaterThanOrEqual(2);
+    expectClean(failures, "station and lane lights");
+    expect(modules).toBeGreaterThanOrEqual(4);
+    roof.dispose();
     scene.dispose();
   }, 30_000);
 
