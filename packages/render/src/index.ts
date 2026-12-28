@@ -1,5 +1,9 @@
 import { qualitySession } from "./quality-session";
-import { setSceneQuality, type QualityControls } from "./quality-presets";
+import {
+  fightDetail,
+  setSceneQuality,
+  type QualityControls,
+} from "./quality-presets";
 import type { SeenGiant } from "./mining/look/giants";
 import type { ShipStrike } from "./environment/area-strike";
 import type { AreaView } from "./environment/area-view";
@@ -4336,7 +4340,7 @@ async function buildWorld(
           tools: mining.tools,
           pixelsPerM: pixelsPerM(),
           struck,
-          pieces: renderQuality.particles ? 1 : 0.4,
+          detail: fightDetail(renderQuality),
         },
       ) ||
       servicing ||

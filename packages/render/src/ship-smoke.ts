@@ -7,15 +7,31 @@ const SPACING_M = 1.3,
 /** A puff of a trail lies along it and reaches well over its neighbours, or the
  * trail falls apart into dabs (#841). Half its length, in spacings. */
 const REACH = 1.7;
+/** The thread of a puff that is a cloud by now: below this nobody sees it. */
+const THREAD = 0.21,
+  THREAD_UNSEEN = 0.02;
 type Point = { x: number; y: number };
 type Emitter = Point & {
   salvo: boolean;
   /** Its trail stands for those of the rounds beside it. */
   leads?: boolean;
   remainder: number;
+  /** Puffs it has left behind. */
+  puffs?: number;
   vx: number;
   vy: number;
 };
+/**
+ * How far a trail is thinned: at 1 every second puff is gone, at 2 three of four. Each puff has its turn by its
+ * place in the trail and fades, and those that stay take over its part, so nothing jumps.
+ */
+const turnOf = (n: number) => (n & 1 ? 1 : n & 2 ? 2 : n & 4 ? 3 : 9);
+const left = (thin: number) =>
+  thin < 1
+    ? 1 - thin / 2
+    : thin < 2
+      ? 0.5 - (thin - 1) / 4
+      : 0.25 - (Math.min(3, thin) - 2) / 8;
 // A bounded ring shared by all missiles. Positions stay in double precision
 // until submission so a moving camera cannot pull old smoke along with it.
 export function createSmoke() {
@@ -30,6 +46,7 @@ export function createSmoke() {
     alongY: 0,
     off: 0,
     dense: 1,
+    turn: 9,
   }));
   let head = 0,
     count = 0,
@@ -41,6 +58,7 @@ export function createSmoke() {
     thin: boolean,
     alongX: number,
     alongY: number,
+    turn: number,
   ) {
     const p = pool[head];
     head = (head + 1) % CAPACITY;
@@ -50,6 +68,7 @@ export function createSmoke() {
     p.x = x;
     p.y = y;
     p.thin = thin;
+    p.turn = turn;
     p.alongX = alongX;
     p.alongY = alongY;
     p.life = 1600 + 280 * Math.sin(serial * 3.71);
@@ -81,6 +100,7 @@ export function createSmoke() {
           f.salvo && !f.leads,
           dx / d,
           dy / d,
+          turnOf((f.puffs = (f.puffs ?? 0) + 1)),
         );
       f.remainder = (f.remainder + d) % spacing;
     },
@@ -95,29 +115,50 @@ export function createSmoke() {
         count = 0;
         return;
       }
+      const { budget } = batch,
+        // Weak machines have half of the puffs from the start.
+        always = 2 * (1 - budget.detail.pieces);
       let remaining = 0;
       for (let i = count; i > 0; i--) {
         const p = pool[(head + CAPACITY - i) % CAPACITY],
           t = (now - p.start) / p.life;
         if (t >= 1) continue;
         if (!remaining) remaining = i;
+        const x0 = p.x - frame.x,
+          z0 = frame.y - p.y,
+          // Late clouds are so wide that four or five of them lie on each other.
+          late = Math.min(1, Math.max(0, (t - 0.3) / 0.3)),
+          thin = late + always + budget.load * budget.aside(x0, z0),
+          part = Math.min(1, p.turn - thin);
+        if (part <= 0) continue;
+        const kept = left(thin),
+          more = kept ** -0.12;
         // A fine thread behind the engine. Then it swells, winds and falls apart into clouds.
         const dx = p.alongX,
           dz = -p.alongY,
           r = (0.55 + 1.9 * t ** 0.8) * (p.thin ? 0.87 : 1),
-          reach = Math.max(r, REACH * (p.thin ? SALVO_SPACING_M : SPACING_M)),
+          reach = Math.max(
+            r,
+            REACH *
+              (p.thin ? SALVO_SPACING_M : SPACING_M) *
+              Math.min(1.5, 1 / kept),
+          ),
           drift = 1.5 * t * p.off + 0.3 * t * Math.sin(p.angle),
-          x = p.x - frame.x - dz * drift,
-          z = frame.y - p.y + dx * drift,
+          x = x0 - dz * drift,
+          z = z0 + dx * drift,
           cloud = Math.min(1, Math.max(0, (t - 0.12) / 0.4)),
           energy = (p.thin ? 0.4 : 1) * p.dense;
-        if (cloud)
+        if (cloud) {
+          const alpha = 0.3 * energy * cloud * (1 - t) ** 1.4;
           batch.piece(
-            ...([Shape.Billow, x, height + 0.05, z, 1.25 * r] as const),
+            ...([Shape.Billow, x, height + 0.05, z, 1.25 * r * more] as const),
             ...([p.angle, 0x8d9cb4] as const),
-            0.3 * energy * cloud * (1 - t) ** 1.4,
+            // As dense as all that it stands for.
+            part * (1 - (1 - alpha) ** (1 / (kept * more ** 2))),
             (p.angle * 0.37) % 1,
           );
+        }
+        const thread = energy * (1 - t) ** 1.6 * (1 - 0.72 * cloud);
         batch.strip(
           Shape.Smoke,
           x - reach * dx,
@@ -128,7 +169,7 @@ export function createSmoke() {
           2 * reach,
           r,
           0xb2c3da,
-          0.21 * energy * (1 - t) ** 1.6 * (1 - 0.72 * cloud),
+          part * THREAD * (thread - (THREAD_UNSEEN / THREAD) * (1 - thread)),
         );
       }
       count = remaining;
