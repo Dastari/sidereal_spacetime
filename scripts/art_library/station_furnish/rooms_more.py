@@ -1145,7 +1145,7 @@ def zenith():
         b = r.put("bar.back.2", 15.35, 21.0 + i * 2.0, 270)
         r.on(b, "top.1", "fill.bottles")
     # Beside the door, with its front to everybody who comes in from the south and to the camera.
-    r.wall("n", 11.7, ["bar.wall.3"], gap=0)
+    r.wall("n", 12.2, ["bar.wall.3"], gap=0)
     top = r.along(["bar.end.l", "bar.mid.2", "bar.mid.1", "bar.end.r"], 10.7, 43.7)
     r.on(top[1], "top.1", "bar.taps", 180)
     r.on(top[2], "top.1", "bar.case.1")
