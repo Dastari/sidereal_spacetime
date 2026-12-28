@@ -43,7 +43,10 @@ function paintHealth(
     y = r.y + r.h / 2,
     radius = r.w / 2 - 12,
     full = part !== undefined && part >= 0.99,
-    color = tone(part ?? 1, colors.health);
+    color = tone(part ?? 1, colors.health),
+    danger = color === colors.danger,
+    // Letters are paler, so that they can be read. The mark is not.
+    mark = danger ? colors.signalRed : color;
   const arc = (end: number, stroke: string, width: number) => {
     c.beginPath();
     c.arc(x, y, radius, OPEN, OPEN + SWEEP * end);
@@ -72,19 +75,19 @@ function paintHealth(
   c.stroke();
   // Full it is a thin line. The less there is, the more it shows.
   if (!full) {
-    arc(1, alpha(palette.text, 0.2), 5);
+    arc(1, danger ? alpha(mark, 0.35) : alpha(palette.text, 0.2), 5);
     if (part) {
-      arc(part, alpha(color, 0.25), 11);
-      arc(part, color, 5);
+      arc(part, alpha(mark, 0.25), 11);
+      arc(part, mark, 5);
     }
-  } else arc(1, alpha(color, 0.85), 3);
+  } else arc(1, alpha(mark, 0.85), 3);
   c.restore();
   drawText(ui, text, x, y - 19, {
     ...{ size: 34, align: "center", width: 2 * radius - 26 },
     color: part !== undefined && part <= 0.5 ? color : palette.text,
   });
   drawIcon(ui, { x: x - 9, y: y + radius - 16, w: 18, h: 18 }, "heart", {
-    color,
+    color: mark,
   });
 }
 
