@@ -10,6 +10,12 @@ import type {
   StructureLamp,
   StructureSlot as Slot,
 } from "@sidereal/sim/structure/layers";
+import {
+  inLampShadow,
+  lampShadow,
+  type LampShadow,
+  type LampWall,
+} from "../lamp-walls";
 import type { MeshRole } from "../mesh-roles";
 import { drawLayers, type DrawnLayers, type StructureHole } from "./draw";
 import { PLAIN_AT } from "./skin-map";
@@ -49,17 +55,36 @@ const REACH_M = 5,
   LAMP_SHARE = 0.55,
   /** Of the light from the ceiling. */
   CEILING = { floor: 0.72, walls: 0.66 };
+type CabinSource = StructureLamp & { shadow?: LampShadow };
+export function cabinSources(
+  walls: readonly LampWall[],
+  [ox, oy]: readonly [number, number],
+  lamps: readonly StructureLamp[],
+) {
+  const sources = new Map<string, CabinSource[]>();
+  for (const lamp of lamps) {
+    const { zone, at } = lamp;
+    let list = sources.get(zone);
+    if (!list) sources.set(zone, (list = []));
+    list.push({
+      ...lamp,
+      shadow: lampShadow(walls, oy - at[1], ox - at[0], REACH_M),
+    });
+  }
+  return sources;
+}
+
 /** Light that a face at this place gets, in the ship's own frame: the cool lamps of its
  * room, the warm ones, screens, and the ceiling. */
 export function cabinWeight(
-  near: readonly StructureLamp[],
+  near: readonly CabinSource[],
   [x, y, z]: readonly [number, number, number],
   [nx, ny, nz]: readonly [number, number, number],
   [ox, oy]: readonly [number, number],
   floor = false,
 ): [number, number, number, number] {
   const light: [number, number] = [0, 0];
-  for (const { at, watts, slot } of near) {
+  for (const { at, watts, slot, shadow } of near) {
     const dx = oy - at[1] - x,
       dy = at[2] - y,
       dz = ox - at[0] - z,
@@ -68,7 +93,7 @@ export function cabinWeight(
     if (edge <= 0) continue;
     const facing = (dx * nx + dy * ny + dz * nz) / Math.sqrt(square + 1e-6),
       lit = facing * 0.75 + 0.25;
-    if (lit > 0)
+    if (lit > 0 && !(shadow && inLampShadow(shadow, x, z)))
       light[slot === "emit_a" ? 0 : 1] +=
         (LAMP_SHARE * watts * lit * edge * edge) / (square + 1);
   }
@@ -83,7 +108,7 @@ export function cabinWeight(
 function cabinWeights(
   part: Part,
   floor: boolean,
-  lamps: ReadonlyMap<string, readonly StructureLamp[]>,
+  lamps: ReadonlyMap<string, readonly CabinSource[]>,
   origin: readonly [number, number],
 ) {
   const { positions, normals, spans } = part,
@@ -112,10 +137,11 @@ export interface ShipTask {
   source: StructureInput | BuiltStructure;
   origin: readonly [number, number];
   inside: boolean;
+  walls: readonly LampWall[];
   decals: boolean;
 }
 export function shipBuffers(
-  { source, origin, inside, decals }: ShipTask,
+  { source, origin, inside, decals, walls }: ShipTask,
   holes?: readonly StructureHole[],
   drawn?: DrawnLayers,
 ) {
@@ -199,12 +225,7 @@ export function shipBuffers(
     drawn,
   );
 
-  const lamps = new Map<string, StructureLamp[]>();
-  for (const lamp of built.lamps) {
-    const list = lamps.get(lamp.zone);
-    if (list) list.push(lamp);
-    else lamps.set(lamp.zone, [lamp]);
-  }
+  const lamps = inside && cabinSources(walls, origin, built.lamps);
 
   const packed = new Map(
     [...parts].map(([key, part]) => {
@@ -220,7 +241,7 @@ export function shipBuffers(
         ranges,
       } = part;
       const weights =
-        inside && (kind === "floor" || kind === "walls")
+        lamps && (kind === "floor" || kind === "walls")
           ? cabinWeights(part, kind === "floor", lamps, origin)
           : undefined;
       return [

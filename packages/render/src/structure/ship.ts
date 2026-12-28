@@ -12,6 +12,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import {
+  deriveInterior,
   prefabOrigin,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
@@ -51,6 +52,7 @@ import {
   type ShipBuffers,
   type ShipPart,
 } from "./ship-buffers";
+import { deckLampWalls } from "../lamp-walls";
 import { prepareStructure } from "./work";
 export { cabinWeight } from "./ship-buffers";
 import { ShipSkin, shipSkinOptions } from "./skin";
@@ -162,6 +164,10 @@ export function planShipStructure(
   view: "deck" | "flight",
   { theme = doc.theme, deck = 0 }: { theme?: ShipThemeId; deck?: number },
 ) {
+  const walls =
+    view === "deck"
+      ? deckLampWalls(deriveInterior(doc, deck, catalog), prefabOrigin(doc))
+      : [];
   const whole = structureOfShip(
       { ...doc, theme },
       catalog,
@@ -173,6 +179,7 @@ export function planShipStructure(
       cockpit: structureCockpit(scene) ?? whole.cockpit,
     };
   return {
+    walls,
     /** The same text means the same structure. */
     key: JSON.stringify(input),
     cockpit: input.cockpit,
@@ -189,6 +196,7 @@ export function planShipStructure(
           kind: "ship",
           task: {
             source: batch ?? input,
+            walls,
             inside: view === "deck",
             origin: prefabOrigin(doc),
             decals,
@@ -234,6 +242,7 @@ export function createShipStructure(
       shipBuffers(
         {
           source: options.built ?? plan.build(),
+          walls: plan.walls,
           origin,
           inside,
           decals: !!options.decals,
