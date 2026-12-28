@@ -123,6 +123,8 @@ function floorsOf(station: CompiledStation) {
         beat,
         model: compileBeat(station, beat),
         wing: station.plan.wings.find(({ id }) => id === beat.wing)!,
+        station,
+        rooms: beat.rooms,
       }));
     floors.set(station, list);
   }

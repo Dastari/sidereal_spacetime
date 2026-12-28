@@ -26,6 +26,7 @@ import { canAppear } from "../appear-fade";
 import { moldedLightRig } from "../molded-plastic";
 import { A_STEP, unpacked, type Corner } from "./cut-piece";
 import { cloneShipMaterial, finishRow, hasShipFinishes } from "./ship-finishes";
+import type { Wears } from "./paint-ahead";
 import { darkCover } from "./remote-dark";
 import { noise } from "./torn-metal";
 import { inTear, tearsNear, type Tear } from "./wreck-tears";
@@ -453,6 +454,35 @@ export function createWreckHull(
     before?.dispose(false, false);
   }
   return {
+    /** What the torn hull will need a shader for, and the pieces that fly off, before anything is torn. */
+    wears(pieces?: string): Wears[] {
+      return wanted().flatMap((mesh) => {
+        if (mesh.hasThinInstances) return [];
+        const from = shapeOf(mesh),
+          single = mesh === from,
+          cover = darkCover(from),
+          torn: Wears = {
+            mesh,
+            role: single ? from.metadata?.role : "remote",
+            coloured: true,
+            // The light of its engines goes out before it breaks.
+            material: cover === "engines" ? from.metadata?.unlit : undefined,
+          },
+          piece: Wears = { mesh, role: pieces, coloured: false };
+        // Lamps and panes are not on a piece. What is torn of them on a ship near by is their dark twin,
+        // which has its shaders already (remote-dark.ts).
+        if (cover === "lamp" || cover === "glass") return single ? [torn] : [];
+        return cover === "joint" && !single ? [piece] : [torn, piece];
+      });
+    },
+    /** Whether the graphics card can draw all that is torn. */
+    built() {
+      let all = true;
+      for (const mesh of wanted())
+        if (keptOf(mesh)?.mesh?.isReady(true, shapeOf(mesh) !== mesh) === false)
+          all = false;
+      return all;
+    },
     /** Whether anything of it is in the picture. */
     can: () => wanted().length > 0,
     /** The next steps of tearing it. Undefined when all that is drawn now is there. */

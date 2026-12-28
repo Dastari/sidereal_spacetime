@@ -185,7 +185,7 @@ export async function shuttleHome(
       await p.c.reducers.leaveStation({});
       break;
     } catch (error) {
-      if (tries === 3 || !/berth boards/.test(String(error))) throw error;
+      if (tries === 3 || !/departures boards/.test(String(error))) throw error;
     }
   await wait(
     () =>
@@ -422,7 +422,7 @@ export async function stationSmoke(
     const seats = await stationSeatSmoke(a!, b!, wait);
     const { liftId, ...ways } = await stationWaysSmoke(a!, b!, stranger!, wait);
     const power = await stationPowerSmoke(a!, b!, stranger!, liftId, wait);
-    await assert.rejects(a!.c.reducers.leaveStation({}), /berth boards/);
+    await assert.rejects(a!.c.reducers.leaveStation({}), /departures boards/);
     const state = await stationStateLeakSmoke(a!.c, b!.c, stranger!.c, wait);
     for (const p of [a!, b!])
       await shuttleHome(operator, p, wait, shipOf.get(p)!);
