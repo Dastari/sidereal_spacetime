@@ -37,6 +37,8 @@ export interface StationInside {
   station: CompiledStation;
   visible: ReadonlySet<string>;
   open: ReadonlySet<string>;
+  /** Aboard a landed ship, the station rises around the ship in the render frame. */
+  hangar?: { x: number; z: number; heading: number; liftM: number };
 }
 const ROOMS = 32,
   OPENINGS = 24,
@@ -212,7 +214,8 @@ export function createStationSurround(scene: Scene) {
     chambers: readonly string[] = [],
     ships = 0,
     shipsOf = "";
-  const local = new Matrix(),
+  const hangarWorld = new Matrix(),
+    local = new Matrix(),
     toClip = new Matrix(),
     fromClip = new Matrix(),
     eye = new Vector3(),
@@ -441,7 +444,14 @@ export function createStationSurround(scene: Scene) {
       }
       if (setShips(inside)) changed = true;
       // Both in the station frame.
-      root.computeWorldMatrix(!root.isSynchronized()).invertToRef(local);
+      const hangar = inside?.hangar;
+      const world = hangar
+        ? Matrix.RotationYToRef(
+            hangar.heading,
+            hangarWorld,
+          ).setTranslationFromFloats(hangar.x, hangar.liftM, hangar.z)
+        : root.computeWorldMatrix(!root.isSynchronized());
+      world.invertToRef(local);
       Vector3.TransformCoordinatesToRef(camera.globalPosition, local, eye);
       Vector3.TransformCoordinatesToRef(camera.target, local, player);
       const away = Math.hypot(eye.x - player.x, eye.z - player.z) || 1,
@@ -511,7 +521,7 @@ export function createStationSurround(scene: Scene) {
       scene.clearColor = inside ? black : outside;
       if (mesh!.isEnabled() !== dark > 0) mesh!.setEnabled(dark > 0);
       if (dark) {
-        root.getWorldMatrix().multiplyToRef(camera.getViewMatrix(), local);
+        world.multiplyToRef(camera.getViewMatrix(), local);
         local.multiplyToRef(camera.getProjectionMatrix(), toClip);
         toClip.invertToRef(fromClip);
         let mask = 0;

@@ -15,6 +15,14 @@ const last = new WeakMap<
   SharedWorldStore,
   { from: object[]; bodies: Presented[] }
 >();
+// Navigation consumes immutable table snapshots. Never reuse its poses for
+// the renderer, which samples between server updates even for unchanged rows.
+const navigation = new WeakMap<
+  SharedWorldStore,
+  Pick<Snapshot, "bodyDescription" | "bodyMotion" | "admission"> & {
+    bodies: Presented[];
+  }
+>();
 /** The seed supplies display keys only. Scenic skins and depth are display-only. Motion comes from the
  * authorized projection and accepted/interpolated motion, never seed positions. */
 export function sharedBodyPresentation(
@@ -26,6 +34,16 @@ export function sharedBodyPresentation(
     admission = snapshot.admission[0];
   if (!admission) return [];
   const descriptions = snapshot.bodyDescription;
+  if (!interpolate) {
+    const saved = navigation.get(store);
+    if (
+      saved &&
+      saved.bodyDescription === descriptions &&
+      saved.bodyMotion === snapshot.bodyMotion &&
+      saved.admission === snapshot.admission
+    )
+      return saved.bodies;
+  }
   let motionById: Map<string, (typeof snapshot.bodyMotion)[number]> | undefined;
   if (!interpolate && snapshot.bodyMotion.length > 0) {
     motionById = new Map();
@@ -54,6 +72,13 @@ export function sharedBodyPresentation(
   }
   if (kept && same && kept.from.length === from.length) return kept.bodies;
   if (interpolate) last.set(store, { from, bodies });
+  else
+    navigation.set(store, {
+      bodyDescription: descriptions,
+      bodyMotion: snapshot.bodyMotion,
+      admission: snapshot.admission,
+      bodies,
+    });
   return bodies;
 }
 type Snapshot = ReturnType<SharedWorldStore["getSnapshot"]>;

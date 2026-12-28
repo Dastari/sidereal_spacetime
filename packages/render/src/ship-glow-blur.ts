@@ -1,3 +1,4 @@
+import { Constants } from "@babylonjs/core/Engines/constants";
 import type {} from "@babylonjs/core/Engines/AbstractEngine/abstractEngine.scissor";
 import {
   GlowLayer,
@@ -7,7 +8,7 @@ import type { Scene } from "@babylonjs/core/scene";
 
 export const fullGlowBlurScenes = new WeakSet<Scene>();
 
-/** Keep the mask, depth and merge intact. Only blur columns within reach of
+/** Keep mask and depth intact. Only blur and merge columns within reach of
  * the ship. Both APIs agree on horizontal coordinates, including at half size. */
 export class ShipGlowLayer extends GlowLayer {
   constructor(scene: Scene, options: Partial<IGlowLayerOptions>) {
@@ -15,10 +16,15 @@ export class ShipGlowLayer extends GlowLayer {
     const engine = scene.getEngine();
     let left = 1,
       right = 0;
+    // The merge runs even on frames that reuse the previous blur textures.
+    let mergeLeft = 1,
+      mergeRight = 0,
+      completed = 0;
     // Accumulate across all rendering groups in this mask refresh.
     this.mainTexture.onBeforeBindObservable.add(() => {
-      left = 1;
-      right = 0;
+      left = mergeLeft = 1;
+      right = mergeRight = 0;
+      completed = 0;
     });
     this.onBeforeRenderMeshToEffect.add((mesh) => {
       if (left === 0 && right === 1) return;
@@ -70,12 +76,48 @@ export class ShipGlowLayer extends GlowLayer {
         // pose outside this strip before restricting the draw.
         engine.clear(this.neutralColor, true, false, false);
         engine.enableScissor(x, 0, end - x, engine.getRenderHeight());
+        // Include one texture pixel on either side for the bilinear merge.
+        mergeLeft = Math.min(mergeLeft, (x - 1) / width);
+        mergeRight = Math.max(mergeRight, (end + 1) / width);
         clipped = true;
       });
       pass.onAfterRenderObservable.add(() => {
-        if (clipped) engine.disableScissor();
+        if (clipped) {
+          engine.disableScissor();
+          completed++;
+        }
         clipped = false;
       });
     }
+
+    // Black contributes nothing to additive RGB and leaves alpha unchanged.
+    const blend = this._options.alphaBlendingMode;
+    if (blend !== Constants.ALPHA_ADD && blend !== Constants.ALPHA_ONEONE)
+      return;
+    let merging = false;
+    this.onBeforeComposeObservable.add(() => {
+      const view = scene.activeCamera?.viewport;
+      if (
+        completed !== 4 ||
+        engine.snapshotRendering ||
+        fullGlowBlurScenes.has(scene) ||
+        !view ||
+        view.x ||
+        view.y ||
+        view.width !== 1 ||
+        view.height !== 1
+      )
+        return;
+      const width = engine.getRenderWidth();
+      const x = Math.max(0, Math.floor(mergeLeft * width));
+      const end = Math.min(width, Math.ceil(mergeRight * width));
+      if (end <= x || end - x >= width) return;
+      engine.enableScissor(x, 0, end - x, engine.getRenderHeight());
+      merging = true;
+    });
+    this.onAfterComposeObservable.add(() => {
+      if (merging) engine.disableScissor();
+      merging = false;
+    });
   }
 }

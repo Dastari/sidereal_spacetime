@@ -214,6 +214,11 @@ export function createShopWindow(
         w,
         h: TILE_H,
       });
+      // Keep every button for keyboard and controller navigation. Only the
+      // visible rows and one row on either side need pictures and text.
+      const margin = TILE_H + 8;
+      const top = view.viewport.y - margin;
+      const bottom = view.viewport.y + view.viewport.h + margin;
       const grid = tileNavigation(
         ui,
         list.map((t) => t.id),
@@ -232,6 +237,7 @@ export function createShopWindow(
           grid,
           description: `${name}, ${moneyText(tile.currency, tile.amount)}${tile.note ? ", " + tile.note : ""}`,
           content: () => {
+            if (b.y + b.h <= top || b.y >= bottom) return;
             ui.ctx.save();
             if (tile.dim) ui.ctx.globalAlpha *= 0.45;
             drawInventoryIcon(ui, tile.definition, {

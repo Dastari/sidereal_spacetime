@@ -1,3 +1,4 @@
+import { publicRockId, rockFieldAlias } from "./public-rock";
 import { isGoodOpen } from "@sidereal/content/technology";
 import { veinGrades } from "@sidereal/content/material-grades";
 import { perEconomy } from "@sidereal/content/economy-factors";
@@ -372,6 +373,18 @@ export function resolveProceduralFieldRock(
   systemId: string,
   rockId: string,
 ): ResolvedProceduralRock | undefined {
+  // Restore the server key before any piece, cell, scan or depletion lookup.
+  // Old clients and simulation callers still use the original id.
+  if (rockId.startsWith(systemId + ":@")) {
+    const end = rockId.indexOf(":", systemId.length + 1);
+    if (end < 0) return undefined;
+    const alias = rockId.slice(systemId.length + 1, end);
+    const entry = compiledFieldsFor(db, systemId)?.fields.find(
+      ({ field }) => rockFieldAlias(field.id) === alias,
+    );
+    if (!entry) return undefined;
+    rockId = systemId + ":" + entry.field.id + rockId.slice(end);
+  }
   if (isPieceId(rockId)) {
     const piece = findRockPiece(db, systemId, rockId);
     if (!piece || piece.rock.fieldId.startsWith("in:")) return piece;
@@ -686,7 +699,7 @@ export function nearbyProceduralFieldRockVeins(
           ? veinAppearanceForMaterial(primary)
           : "none";
     out.push({
-      rockId: rock.id,
+      rockId: publicRockId(rock.id),
       systemId,
       primaryMaterialId: primary,
       selectedUnits: !known
@@ -1220,7 +1233,12 @@ export function nearbyRockForms(
         : { skin: "", ore: "", minerals: "" };
     return [
       {
-        ...{ rockId: id, systemId, seed: rock.seed, rockRadius: frame.radius },
+        ...{
+          rockId: publicRockId(id),
+          systemId,
+          seed: rock.seed,
+          rockRadius: frame.radius,
+        },
         ...{ frameX: frame.x, frameY: frame.y },
         ...{ fromX: piece?.fromX ?? rock.x, fromY: piece?.fromY ?? rock.y },
         ...{ cellsLeft: state?.cellsLeft ?? "", minerals, skin, ore },

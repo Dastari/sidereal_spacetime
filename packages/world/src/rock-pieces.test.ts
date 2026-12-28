@@ -2,6 +2,7 @@ import { expect, test, vi } from "vitest";
 import { ROCK_RULES, rockGrid, unpackCells } from "@sidereal/sim/rock-pieces";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import {
+  clearCompiledFieldCache,
   fieldRocksForShot,
   nearbyFieldRocksForMover,
   resolveProceduralFieldRock,
@@ -16,6 +17,37 @@ import * as worldModule from "./index";
 import { held, miner } from "./mining-test-field";
 import { stepRockPieces, type RockPieceRow } from "./rock-pieces";
 
+test("a scan and a search still refer to the saved rock after a field reload", () => {
+  const { db, systemId, rock, ...m } = miner({
+    id: "outer:Keystone-ice",
+    finds: [{ kind: "loot-crate", chancePct: 100, rarity: "rare" }],
+  });
+  m.goTo(rock);
+  const { id: rockId } = worldModule
+    .nearbyFieldAsteroids(m.view())
+    .find((row) => row.x === rock.x && row.y === rock.y)!;
+  expect(rockId).not.toMatch(/keystone/i);
+  const scan = () =>
+    worldModule
+      .nearbyFieldRockVeins(m.view())
+      .find((row) => row.rockId === rockId);
+  const before = scan();
+  expect(before).toMatchObject({
+    hasFind: true,
+    findClaimed: false,
+    remainingUnits: rock.veins.reduce((sum, v) => sum + v.totalUnits, 0),
+  });
+  const search = (id: string) =>
+    m.harness.withReducerTx(m.auth, (ctx) =>
+      worldModule.revealRockFind(ctx, { shipId: m.shipId, rockId: id }),
+    );
+  search(rockId);
+  clearCompiledFieldCache();
+  expect(db.asteroidRockState.rockId.find(rock.id)?.findClaimed).toBe(true);
+  expect(scan()).toEqual({ ...before, findClaimed: true });
+  expect(() => search(rock.id)).toThrow("Already searched");
+});
+
 test(
   "a rock breaks into real rocks that break again, down to nothing, and no ore is lost or made",
   { timeout: 60_000 },
@@ -25,7 +57,22 @@ test(
       cutSoFar = m.afloat;
     expect(total).toBeGreaterThan(100);
     m.goTo(rock);
+    const publicId = worldModule
+      .nearbyFieldAsteroids(m.view())
+      .find((row) => row.x === rock.x && row.y === rock.y)!.id;
+    expect(publicId).not.toMatch(/keystone/i);
+    expect(resolveProceduralFieldRock(db, systemId, publicId)?.rock).toEqual(
+      rock,
+    );
+    expect(
+      resolveProceduralFieldRock(db, systemId, publicId.replace(":@", ":@bad")),
+    ).toBeUndefined();
+    // A beam already in progress can be aimed again through the public view.
     m.mine(rock.id);
+    m.mine(publicId);
+    expect(
+      worldModule.visibleMiningBeams(m.view()).map((row) => row.rockId),
+    ).toEqual([publicId, publicId]);
     while (!m.pieces().length) {
       const before = cutSoFar();
       m.cut();
@@ -40,18 +87,33 @@ test(
       [...db.shipMiningBeam.iter()][0]!.rockId,
     );
     // The old rock is gone, and each piece is seen, scanned, bumped into and shot at in its place.
+    clearCompiledFieldCache();
     const seen = worldModule.nearbyFieldAsteroids(m.view()),
       shapes = worldModule.nearbyRockShapes(m.view());
-    expect(seen.some(({ id }) => id === rock.id)).toBe(false);
+    expect(seen.some(({ id }) => id === publicId)).toBe(false);
+    expect(resolveProceduralFieldRock(db, systemId, publicId)).toBeUndefined();
+    expect(db.asteroidRockState.rockId.find(rock.id)?.depleted).toBe(true);
+    expect(db.asteroidRockState.rockId.find(publicId)).toBeNull();
+    expect(
+      worldModule.visibleSalvageContainers(m.view()).map((p) => p.oreRock),
+    ).toContain(publicId);
     for (const piece of first) {
       const { id, x, y, radius } = piece,
         grid = rockGrid(piece.seed, piece.rockRadius),
-        shape = shapes.find(({ rockId }) => rockId === id)!;
-      expect(seen.find((row) => row.id === id)).toMatchObject({ x, y, radius });
+        pieceId = id.replace(rock.id, publicId),
+        shape = shapes.find(({ rockId }) => rockId === pieceId)!;
+      expect(resolveProceduralFieldRock(db, systemId, pieceId)?.rock.id).toBe(
+        id,
+      );
+      expect(seen.find((row) => row.id === pieceId)).toMatchObject({
+        x,
+        y,
+        radius,
+      });
       expect(
         worldModule
           .nearbyFieldRockVeins(m.view())
-          .find(({ rockId }) => rockId === id)!.remainingUnits,
+          .find(({ rockId }) => rockId === pieceId)!.remainingUnits,
       ).toBe(held([piece]));
       expect(
         nearbyFieldRocksForMover(db, systemId, {
@@ -69,7 +131,7 @@ test(
     for (let i = 0; i < 80 && m.pieces().length; i++) {
       if (![...db.shipMiningBeam.iter()].length) {
         m.goTo(m.pieces()[0]!);
-        m.mine(m.pieces()[0]!.id);
+        m.mine(m.pieces()[0]!.id.replace(rock.id, publicId));
       }
       const known = new Set(m.pieces().map(({ id }) => id));
       m.cut();

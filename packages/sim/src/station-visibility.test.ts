@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { segmentBlockedByOccluders } from "./interior-visibility";
+import { stationWallTest } from "./station-sight";
 import {
   stationOpeningAlwaysOpen,
   stationStructure,
   type CompiledStationRoom,
 } from "./station-structure";
 import {
+  stationVisibilityGraph,
   shownStationRooms,
   STATION_KEEP_SIGHT_M,
   STATION_SEND_SIGHT_M,
@@ -130,5 +133,49 @@ describe("which rooms of a station show (#771)", () => {
       }
     // The Lobby is one metre away, behind a shut door.
     expect([...seen(2, 110.5, 59.5, NONE, 3)]).toEqual(["lobby"]);
+  });
+});
+
+describe("station wall groups", () => {
+  it("matches a full scan from every room to the three sight points of every portal", () => {
+    const misses: string[] = [];
+    for (const deck of station.decks.values()) {
+      const { solidWalls, portals } = stationVisibilityGraph(deck);
+      const blocked = stationWallTest(solidWalls);
+      for (const room of deck.rooms) {
+        const floor = room.floors[0] ?? room.polygon;
+        const x = floor.reduce((sum, p) => sum + p[0], 0) / floor.length;
+        const y = floor.reduce((sum, p) => sum + p[1], 0) / floor.length;
+        for (const { a, b, id } of portals)
+          for (const share of [0.25, 0.5, 0.75]) {
+            const u = a[0] + share * (b[0] - a[0]);
+            const v = a[1] + share * (b[1] - a[1]);
+            if (
+              blocked(x, y, u, v) !==
+              segmentBlockedByOccluders(x, y, u, v, solidWalls)
+            )
+              misses.push(`${room.id} to ${id} at ${share}`);
+          }
+      }
+    }
+    expect(misses).toEqual([]);
+  });
+
+  it("skips distant groups without losing nearly collinear or endpoint hits", () => {
+    let distantReads = 0;
+    const walls = Array.from({ length: 32 }, (_, i) => ({
+      get a() {
+        if (i >= 16) distantReads++;
+        return [i * 10, 0] as const;
+      },
+      b: [i * 10, 100] as const,
+    }));
+    const hit = stationWallTest(walls);
+    distantReads = 0;
+    expect(hit(-1, 100.009, 1, 100.009)).toBe(true);
+    expect(hit(-1, 100.011, 1, 100.011)).toBe(false);
+    expect(hit(-0.00009, 1, -0.00009, 2)).toBe(true);
+    expect(hit(1, 1, 2, 2)).toBe(false);
+    expect(distantReads).toBe(0);
   });
 });

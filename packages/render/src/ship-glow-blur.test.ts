@@ -1,6 +1,7 @@
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import type { Effect } from "@babylonjs/core/Materials/effect";
-import { Matrix } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Scene } from "@babylonjs/core/scene";
 import { expect, test, vi } from "vitest";
@@ -8,6 +9,11 @@ import { createDebugFeatures } from "./debug-features";
 import { ShipGlowLayer } from "./ship-glow-blur";
 
 class TestGlow extends ShipGlowLayer {
+  merge() {
+    this.onBeforeComposeObservable.notifyObservers(this);
+    this.onAfterComposeObservable.notifyObservers(this);
+  }
+
   blur() {
     for (const pass of this._postProcesses) {
       pass.onBeforeRenderObservable.notifyObservers({} as Effect);
@@ -19,6 +25,7 @@ class TestGlow extends ShipGlowLayer {
 function fixture() {
   const engine = new NullEngine(),
     scene = new Scene(engine);
+  scene.activeCamera = new FreeCamera("pilot", Vector3.Zero(), scene);
   const glow = new TestGlow(scene, {
     mainTextureFixedSize: 512,
     blurKernelSize: 32,
@@ -61,6 +68,33 @@ test("both blur sizes cover every mask group plus the halo, clearing stale light
         restore.mock.invocationCallOrder[i],
       );
     }
+  } finally {
+    engine.dispose();
+  }
+});
+
+test("the additive merge covers both blurs and their filter edges until the next mask", () => {
+  const { engine, scene, glow, clip, restore, add } = fixture();
+  try {
+    add(-1 / 8);
+    add(1 / 8);
+    glow.blur();
+    vi.mocked(engine.getRenderWidth).mockReturnValue(1920);
+    vi.mocked(engine.getRenderHeight).mockReturnValue(1080);
+    glow.merge();
+    glow.merge();
+    expect(clip.mock.calls.slice(4)).toEqual([
+      [487, 0, 946, 1080],
+      [487, 0, 946, 1080],
+    ]);
+    expect(restore).toHaveBeenCalledTimes(6);
+    scene.activeCamera!.viewport.width = 0.5;
+    glow.merge();
+    scene.activeCamera!.viewport.width = 1;
+    glow.mainTexture.onBeforeBindObservable.notifyObservers(glow.mainTexture);
+    glow.merge();
+    expect(clip).toHaveBeenCalledTimes(6);
+    expect(restore).toHaveBeenCalledTimes(6);
   } finally {
     engine.dispose();
   }

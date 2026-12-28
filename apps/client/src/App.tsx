@@ -1745,11 +1745,11 @@ export default function App({
     !!auth,
     onCanvasInvalidate,
   ]);
-  const systemScape = c
-    ? [...c.db.admittedSystemScapes.iter()].find(
-        (s) => s.id === sharedAdmission?.systemId,
-      )
-    : undefined;
+  const systemScape =
+    c && sharedAdmission
+      ? (c.db.admittedSystemScapes.id.find(sharedAdmission.systemId) ??
+        undefined)
+      : undefined;
   useEffect(() => {
     // Its row is away for a moment when the connection drops. The sky stays.
     if (!systemScape && worldStarted) return;
@@ -1815,9 +1815,7 @@ export default function App({
       : undefined;
   const passengerMotion =
     c && passengerVisit
-      ? [...c.db.visibleShipMotion.iter()].find(
-          (m) => m.shipId === passengerVisit.shipId,
-        )
+      ? (c.db.visibleShipMotion.shipId.find(passengerVisit.shipId) ?? undefined)
       : undefined;
   // Plan stations (#490): on foot in one, the station takes the ship's place.
   stationReader(c ?? undefined, actor?.id);
@@ -1939,9 +1937,11 @@ export default function App({
     const map = stationMapOfPanel(servicePanelOpen.current);
     if (!stationHere && map && !map.station) closeServicePanel();
   }, [!!stationHere, closeServicePanel]);
+  const ownedShip =
+    c && actor ? c.db.ownShips.id.find(actor.shipId) : undefined;
   const ship =
     c && actor
-      ? ([...c.db.ownShips.iter()].find((row) => row.id === actor.shipId) ??
+      ? (ownedShip ??
         (stationHere && {
           id: stationHere.stationId,
           name: stationHere.name,
@@ -1964,7 +1964,7 @@ export default function App({
   // EVA (wiki Systems/EVA): the own body outside the hull (same plane as the ship).
   const evaBody =
     c && actor
-      ? [...c.db.ownEvaBody.iter()].find((r) => r.characterId === actor.id)
+      ? (c.db.ownEvaBody.characterId.find(actor.id) ?? undefined)
       : undefined;
 
   const evaShipPose = ship
@@ -2042,9 +2042,7 @@ export default function App({
   }
   // A passenger's previous visit never qualifies for owner-only reuse.
   const ownedVesselId =
-    status === "ready" &&
-    actor?.connected &&
-    c?.db.ownShips.id.find(actor.shipId)
+    status === "ready" && actor?.connected && ownedShip
       ? actor.shipId
       : undefined;
   const evaReturnShipId = evaBody ? ownedVesselId : undefined;
@@ -2286,9 +2284,7 @@ export default function App({
     constructionScene.active && !authoredFlight.admitted && !passengerAdmitted;
   const compiledPhysics =
     c && ship
-      ? [...c.db.ownAuthoredFlightPhysics.iter()].find(
-          (p) => p.shipId === ship.id,
-        )
+      ? (c.db.ownAuthoredFlightPhysics.shipId.find(ship.id) ?? undefined)
       : undefined;
   const envelope = useMemo(
     () =>
@@ -2335,7 +2331,7 @@ export default function App({
   };
   const evaSuitRow =
     c && actor
-      ? [...c.db.ownEvaSuit.iter()].find((r) => r.characterId === actor.id)
+      ? (c.db.ownEvaSuit.characterId.find(actor.id) ?? undefined)
       : undefined;
   // Ship logic (wiki Systems/Ship Logic): wall buttons, door states and status lights.
   const logicModel = logicModelOfDocument(constructionInstance?.documentJson);
@@ -2854,10 +2850,7 @@ export default function App({
     () => (prefabShip ? miningLasers(prefabShip.doc) : []),
     [prefabShip],
   );
-  const ownsCurrentShip =
-    !!c &&
-    !!actor &&
-    [...c.db.ownShips.iter()].some((row) => row.id === actor.shipId);
+  const ownsCurrentShip = !!ownedShip;
   const worksHere = !!c && ready && isCrewHere(c.db);
   const shipFuel =
     ready &&
@@ -3305,19 +3298,15 @@ export default function App({
     shipPacts =
       c && ready && actor?.connected ? [...c.db.visibleSkillPacts.iter()] : [];
   const medkit = medkitClock.current.read(
-    c && ready
-      ? [...c.db.ownMedkitUse.iter()].find(
-          (row) => row.characterId === actor?.id,
-        )
+    c && ready && actor
+      ? (c.db.ownMedkitUse.characterId.find(actor.id) ?? undefined)
       : undefined,
     actor?.id,
     ready && !!actor?.connected,
   );
   const handRepairRow =
-    c && ready
-      ? [...c.db.ownHandRepair.iter()].find(
-          (row) => row.characterId === actor?.id,
-        )
+    c && ready && actor
+      ? (c.db.ownHandRepair.characterId.find(actor.id) ?? undefined)
       : undefined;
   const handRepair = repairClock.current.read(
     handRepairRow,
@@ -3344,17 +3333,13 @@ export default function App({
   );
   const substanceEffects = substanceClock.current(
     c && ready && actor?.connected
-      ? [...c.db.ownSubstanceState.iter()].find(
-          (row) => row.characterId === actor.id,
-        )
+      ? (c.db.ownSubstanceState.characterId.find(actor.id) ?? undefined)
       : undefined,
     ready && !!actor?.connected,
   );
   const ownVitals =
     c && ready && actor?.connected
-      ? [...c.db.ownCharacterVitals.iter()].find(
-          (row) => row.characterId === actor.id,
-        )
+      ? (c.db.ownCharacterVitals.characterId.find(actor.id) ?? undefined)
       : undefined;
   const ownStruck =
     c && ready && actor?.connected
@@ -3499,7 +3484,7 @@ export default function App({
         ...(ready && c && hasWallet(c)
           ? [{ id: "wallet", label: "Wallet" }]
           : []),
-        ...(acceptedInterior && c && !c.db.ownShipAtmosphere.iter().next().done
+        ...(acceptedInterior && c && c.db.ownShipAtmosphere.count() > 0n
           ? [{ id: "atmosphere", label: "Atmosphere" }]
           : []),
         ...(actor?.shipId
@@ -3524,7 +3509,7 @@ export default function App({
       : undefined;
   const shipOrder =
     c && ship
-      ? [...c.db.ownShipAutopilot.iter()].find((r) => r.shipId === ship.id)
+      ? (c.db.ownShipAutopilot.shipId.find(ship.id) ?? undefined)
       : undefined;
   autopilot.follow(routeScope ?? "", shipOrder);
   const job =
@@ -3600,7 +3585,7 @@ export default function App({
   );
   const magazine =
     seated && ready && c && ship && helmMounts.length
-      ? [...c.db.ownShipRearm.iter()].find((row) => row.shipId === ship.id)
+      ? (c.db.ownShipRearm.shipId.find(ship.id) ?? undefined)
       : undefined;
   /** Rounds for this weapon in crates on the cargo grid, as the helm knows them. */
   const roundsAboard = (component: string): number | undefined => {
@@ -3752,9 +3737,7 @@ export default function App({
   ];
   const depot =
     magazine && c
-      ? [...c.db.ownRearmStation.iter()].find(
-          (row) => row.shipId === magazine.shipId,
-        )
+      ? (c.db.ownRearmStation.shipId.find(magazine.shipId) ?? undefined)
       : undefined;
   const guns = weapons.selected === "guns";
   const left = magazine && (guns ? magazine.gunsLeft : magazine.missilesLeft);
@@ -4433,7 +4416,7 @@ export default function App({
                   actor,
                   ready ? displayedOutputs : [],
                   inventory.containers,
-                  c && constructionScene.active
+                  selectedObject && c && constructionScene.active
                     ? [...c.db.ownAuthoredFlightFittings.iter()]
                     : [],
                 ),
@@ -4601,7 +4584,7 @@ export default function App({
     y: ship?.y,
     floating: evaBody && { x: evaBody.x, y: evaBody.y },
     revision: ship && "revision" in ship ? ship.revision.toString() : undefined,
-    receipts: c ? [...c.db.ownEditReceipts.iter()].length : 0,
+    receipts: c ? Number(c.db.ownEditReceipts.count()) : 0,
     pending,
     vistaId,
     reducedMotion,

@@ -1,3 +1,4 @@
+import type { DbConnection } from "@sidereal/net";
 import { expect, test } from "vitest";
 import {
   batteryReading,
@@ -7,6 +8,7 @@ import {
   powerNews,
   roomPower,
   shipStoreReader,
+  shipStoreSource,
   restingParts,
 } from "./ship-stores";
 
@@ -120,4 +122,65 @@ test("passenger lights follow the room even without grid readings", () => {
     "low",
     "out",
   ]);
+});
+
+test("the device join stays fresh across updates, replacements and a gap in listening", () => {
+  const listeners = new Set<() => void>();
+  const events = {
+    onInsert: (f: () => void) => listeners.add(f),
+    onDelete: (f: () => void) => listeners.add(f),
+    onUpdate: (f: () => void) => listeners.add(f),
+    removeOnInsert: (f: () => void) => listeners.delete(f),
+    removeOnDelete: (f: () => void) => listeners.delete(f),
+    removeOnUpdate: (f: () => void) => listeners.delete(f),
+  };
+  let device = "first",
+    charge = 5,
+    reads = 0;
+  const db = {
+    ownShipPowerDevices: {
+      ...events,
+      *iter() {
+        reads++;
+        yield { ...rows(0, 0)[1], id: device, energyJ: charge };
+      },
+    },
+    ownShipInstruments: {
+      ...events,
+      id: {
+        find: (id: string) => (id === "first" ? { heatPct: 37 } : undefined),
+      },
+    },
+  };
+  const connection = {
+    db,
+    subscriptionBuilder: () => ({
+      onApplied: () => ({ subscribe: () => ({ isActive: () => false }) }),
+    }),
+  } as unknown as DbConnection;
+  let heat: number | undefined;
+  const source = shipStoreSource(connection, "s", (rows, ship) => {
+    const devices = [...rows];
+    heat = devices[0]?.heatPct;
+    return read(devices, ship);
+  });
+  expect(source.now()?.battery?.energyJ).toBe(5);
+  charge = 7;
+  let observed: number | undefined;
+  const stop = source.subscribe(() => {
+    observed = source.now()?.battery?.energyJ;
+  });
+  expect(source.now()?.battery?.energyJ).toBe(7);
+  expect(source.now()).toBe(source.now());
+  expect(reads).toBe(2);
+  expect(heat).toBe(37);
+  device = "replacement";
+  for (const notify of listeners) notify();
+  expect(observed).toBe(7);
+  expect(heat).toBeUndefined();
+  expect(reads).toBe(3);
+  stop();
+  expect(listeners.size).toBe(0);
+  device = "first";
+  expect(source.now()?.battery?.energyJ).toBe(7);
 });

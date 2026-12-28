@@ -1,3 +1,4 @@
+import { setEarlySky } from "./environment/sky-order";
 import { fullGlowBlurScenes } from "./ship-glow-blur";
 import { applyGlowSwitch } from "./glow-switch";
 import { directFxaaScenes } from "./antialiasing-settings";
@@ -22,7 +23,8 @@ export type DebugFeature =
   | "lightBounds"
   | "collision"
   | "directFxaa"
-  | "fullGlowBlur";
+  | "fullGlowBlur"
+  | "earlySky";
 export type DebugFeatures = Record<DebugFeature, boolean>;
 type EnabledNode = {
   isEnabled(checkAncestors?: boolean): boolean;
@@ -51,12 +53,15 @@ export function createDebugFeatures(
     collision: false,
     directFxaa: false,
     fullGlowBlur: false,
+    earlySky: false,
   };
   const initialFlags = { ...flags };
   const params = new URLSearchParams(globalThis.location?.search);
   flags.directFxaa = params.get("graph") === "1";
   flags.fullGlowBlur = params.get("glowClip") === "0";
+  flags.earlySky = params.get("earlySky") === "1";
   function syncExperiments() {
+    setEarlySky(scene, flags.earlySky);
     if (flags.directFxaa) directFxaaScenes.add(scene);
     else directFxaaScenes.delete(scene);
     if (flags.fullGlowBlur) fullGlowBlurScenes.add(scene);
@@ -126,7 +131,8 @@ export function createDebugFeatures(
       },
     toggle(key: DebugFeature) {
       flags[key] = !flags[key];
-      if (key === "directFxaa" || key === "fullGlowBlur") syncExperiments();
+      if (key === "directFxaa" || key === "fullGlowBlur" || key === "earlySky")
+        syncExperiments();
       restoreEquipment();
       apply();
     },
@@ -147,6 +153,7 @@ export function createDebugFeatures(
       apply();
     },
     dispose() {
+      setEarlySky(scene, false);
       fullGlowBlurScenes.delete(scene);
       directFxaaScenes.delete(scene);
       restoreEquipment();

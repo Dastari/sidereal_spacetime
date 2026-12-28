@@ -13,7 +13,6 @@ import {
   portalSight,
   segmentBlockedByOccluders,
   type DeckVisibilityGraph,
-  type VisibilitySegment,
   type VisibilityPortalKind,
 } from "./interior-visibility";
 import {
@@ -23,6 +22,7 @@ import {
   type CompiledStation,
   type CompiledStationDeck,
 } from "./station-structure";
+import { stationWallTest, type WallTest } from "./station-sight";
 import type { StationPoint } from "@sidereal/content/station-plan";
 
 const graphs = new WeakMap<CompiledStationDeck, DeckVisibilityGraph>();
@@ -91,15 +91,15 @@ export function stationVisibilityGraph(
 }
 
 type Portal = DeckVisibilityGraph["portals"][number];
-type Line = Pick<VisibilitySegment, "a" | "b">;
 interface DeckSight {
   /** Room to all rooms of its space, itself too. */
   spaces: ReadonlyMap<string, readonly string[]>;
   portals: ReadonlyMap<string, readonly Portal[]>;
   /** Doors that hide what is behind them while they are shut. */
   doors: readonly Portal[];
+  walls: WallTest;
   /** Nobody walks through these, whatever is open. */
-  barriers: readonly Line[];
+  barriers: WallTest;
   /** Cell to the free lines from it: which doors each of them needs open. */
   cells: Map<string, CellSight>;
 }
@@ -125,15 +125,18 @@ function sightOf(deck: CompiledStationDeck): DeckSight {
   for (const portal of graph.portals)
     for (const id of portal.roomIds)
       portals.set(id, [...(portals.get(id) ?? []), portal]);
+  const walls = stationWallTest(graph.solidWalls);
+  const railsAndGlass = stationWallTest([
+    ...graph.portals.filter(({ kind }) => kind === "glazed"),
+    ...deck.walls.filter(({ kind }) => kind === "rail"),
+  ]);
   sight = {
     spaces,
     portals,
     doors: graph.portals.filter(({ kind }) => kind === "door"),
-    barriers: [
-      ...graph.solidWalls,
-      ...graph.portals.filter(({ kind }) => kind === "glazed"),
-      ...deck.walls.filter(({ kind }) => kind === "rail"),
-    ],
+    walls,
+    barriers: (ax, ay, bx, by) =>
+      walls(ax, ay, bx, by) || railsAndGlass(ax, ay, bx, by),
     cells: new Map(),
   };
   sights.set(deck, sight);
@@ -142,12 +145,12 @@ function sightOf(deck: CompiledStationDeck): DeckSight {
 /** The doors a line passes, or undefined when a wall is in the way. */
 function doorsAlong(
   sight: DeckSight,
-  walls: readonly Line[],
+  walls: WallTest,
   [ax, ay]: StationPoint,
   [bx, by]: StationPoint,
   to?: Portal,
 ) {
-  if (segmentBlockedByOccluders(ax, ay, bx, by, walls)) return undefined;
+  if (walls(ax, ay, bx, by)) return undefined;
   return sight.doors
     .filter(
       (door) =>
@@ -198,11 +201,11 @@ function linesTo(deck: CompiledStationDeck, cell: CellSight, portal: Portal) {
   let lines = cell.portals.get(portal);
   if (lines) return lines;
   const { a, b } = portal,
-    { solidWalls } = stationVisibilityGraph(deck);
+    sight = sightOf(deck);
   lines = WAYS_IN.flatMap((share) => {
     const doors = doorsAlong(
-      sightOf(deck),
-      solidWalls,
+      sight,
+      sight.walls,
       cell.at,
       [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share],
       portal,

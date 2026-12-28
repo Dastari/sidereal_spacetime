@@ -67,6 +67,20 @@ const SIGNALS: Record<StationSignal, string> = {
   stop: "#ff4a3d",
   scan: "#66d9ff",
 };
+/** Staging and the working door lights share exactly the same material. */
+export function stationSignalMaterial(scene: Scene, signal: StationSignal) {
+  const made = readsPackedLight(
+    new PBRMaterial(`station signal ${signal}`, scene),
+  );
+  made.albedoColor = Color3.Black();
+  made.emissiveColor = Color3.FromHexString(SIGNALS[signal]).toLinearSpace();
+  made.emissiveIntensity = 1.8;
+  made.metallic = 0;
+  made.roughness = 0.5;
+  made.metadata = { ...made.metadata, rests: true };
+  return made;
+}
+
 /** Linear, its strongest part 1, like `lampColor` of the station's paints. */
 const signalColor = (signal: StationSignal) => {
   const { r, g, b } = Color3.FromHexString(SIGNALS[signal]).toLinearSpace(),
@@ -1038,18 +1052,8 @@ export function stationWaysKit(
   const lampOf = (signal: StationSignal) => {
     let lamp = lamps.get(signal);
     if (!lamp) {
-      const made = readsPackedLight(
-        new PBRMaterial(`station signal ${signal}`, scene),
-      );
-      made.albedoColor = Color3.Black();
-      made.emissiveColor = Color3.FromHexString(
-        SIGNALS[signal],
-      ).toLinearSpace();
-      made.emissiveIntensity = 1.8;
-      made.metallic = 0;
-      made.roughness = 0.5;
-      made.metadata = { ...made.metadata, rests: true };
-      lamps.set(signal, (lamp = made));
+      lamp = stationSignalMaterial(scene, signal);
+      lamps.set(signal, lamp);
     }
     return lamp;
   };
