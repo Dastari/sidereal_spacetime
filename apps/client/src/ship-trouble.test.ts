@@ -67,6 +67,9 @@ test("what to fix first: the air where one stands, reactor, helm, then lesser pa
     patch: "cell-8",
     detail: expect.stringContaining("Losing air, 80 kPa"),
   });
+  // The renderer draws the air to these places.
+  expect(list[0]!.leaks).toHaveLength(4);
+  expect(list[0]!.leaks![0]!.strong).toBe(1);
   // Too far away to work on it, until somebody stands there.
   const at = beside(reactor.objectId);
   expect(

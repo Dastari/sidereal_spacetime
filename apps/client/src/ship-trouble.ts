@@ -87,6 +87,13 @@ const LOSING_HOLES =
 const metres = (m: number) => (m < 10 ? m.toFixed(1) : m.toFixed(0)) + " m";
 const placeOf = (x: number, y: number, distance: number) =>
   `${shipSideLabel(x, y)}${Number.isFinite(distance) ? ` · ${metres(distance)}` : ""}`;
+const middleOf = (
+  doc: ShipPrefabDocumentV1,
+  rect: ShipPrefabDocumentV1["rooms"][number]["rect"],
+) => {
+  const [low, , high] = planRectToShip(doc, rect);
+  return [(low![0] + high![0]) / 2, (low![1] + high![1]) / 2] as const;
+};
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The list for the plate, worst first: the air where the player stands, the reactor, the helm,
@@ -109,6 +116,8 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
     string,
     {
       name: string;
+      /** Of the room, in the frame of the ship. */
+      middle: readonly [number, number] | undefined;
       deck: number;
       holes: { id: string; x: number; y: number; d: number }[];
     }
@@ -123,6 +132,7 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
         key,
         (entry = {
           name: room?.label?.trim() || `Deck ${cell.deckIndex + 1}`,
+          middle: room && prefab && middleOf(prefab.doc, room.rect),
           deck: cell.deckIndex,
           holes: [],
         }),
@@ -134,7 +144,7 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
       d: at ? Math.hypot(x - at.x, y - at.y) : Infinity,
     });
   }
-  for (const [id, { name, deck, holes }] of rooms) {
+  for (const [id, { name, middle, deck, holes }] of rooms) {
     holes.sort((a, b) => a.d - b.d);
     const near = holes[0]!,
       kPa = pressures.get(id),
@@ -160,6 +170,14 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
         ...(losing &&
           kPa! > COMPARTMENT_PRESSURE.vacuumThresholdKpa && {
             losingAir: true,
+            leaks: holes.map(({ x, y }) => ({
+              at: [x, y] as const,
+              from: middle ?? ([x, y] as const),
+              strong: Math.min(
+                1,
+                holes.length / COMPARTMENT_PRESSURE.fullLeakHullCells,
+              ),
+            })),
           }),
         ...(near.d <= HAND_REPAIR_REACH_M ? { patch: near.id } : { far: true }),
       },

@@ -15,6 +15,7 @@ import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { mountOrigins } from "../../packages/render/src/ship-activation";
 import { stationGunOrigins } from "../../packages/render/src/station-gun-origins";
 import { prefabNozzleLayout } from "../../packages/render/src/prefab-ship/exhaust";
+import type { Leak } from "../../packages/render/src/cabin-blows";
 import type { RemoteShipSnapshot } from "../../packages/render/src/prefab-ship/remote-exteriors";
 
 const q = new URLSearchParams(location.search),
@@ -87,6 +88,8 @@ interface Shot {
   reduced?: boolean;
   /** The player stands here in the own ship (`?own=`), and `at` is a place in that ship. */
   inside?: XY;
+  /** Holes in the own ship that air goes through, from a moment of the shot on. */
+  leaks?: (Leak & { t?: number })[];
   /** Keystone lies here. The player has to be in sight of it. */
   station?: XY;
   player?: XY;
@@ -284,6 +287,7 @@ async function main() {
       localY: shot.inside?.[1] ?? 0,
       shipSystems: {
         ...{ shipId: "own", revision: sequence },
+        leaks: shot.leaks?.filter((leak) => ms >= (leak.t ?? 0)),
         damage: [...damage].map(([mount, row]) => ({
           ...{ id: `own|${mount}`, objectId: `mount:${mount}`, maxHp: 100 },
           ...row,

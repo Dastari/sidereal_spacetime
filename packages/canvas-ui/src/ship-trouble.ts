@@ -20,6 +20,12 @@ export interface ShipTrouble {
   readonly danger: boolean;
   /** Air rushes out of a room right now. */
   readonly losingAir?: boolean;
+  /** Where it goes out, and the middle of that room, metres in the frame of the ship. */
+  readonly leaks?: readonly {
+    readonly at: readonly [number, number];
+    readonly from: readonly [number, number];
+    readonly strong: number;
+  }[];
   /** What to pass on to start the patch. Only while the damage is in reach. */
   readonly patch?: string;
   /** Hands can patch it too, from closer. */

@@ -103,6 +103,35 @@ it("aiming at the helm leaves the salvo shader to quiet time and firing reuses i
   expect(scene.getMeshesById("ship-salvos")).toEqual([salvo]);
 });
 
+it("tells those aboard of a shot when it lands on their ship, not one that lands beside it", () => {
+  const aboard = (x: number) => {
+    const { fx, show, scene, binding } = setup(
+        "plasma-turret.md",
+        0,
+        true,
+        true,
+      ),
+      ship = new TransformNode("own", scene);
+    // The shot flies 54 m forwards, to -z.
+    ship.position.set(x, 0, -54);
+    ship.rotation.y = Math.PI / 2;
+    const frame = { x: 0, y: 0, cabin: { ...binding, root: ship } },
+      all: (typeof fx.blows)[number][] = [];
+    for (let t = 0; t < 1500; t += 50) {
+      show(t, frame);
+      all.push(...fx.blows);
+      if (t < 200) expect(all).toHaveLength(0);
+    }
+    return all;
+  };
+  const [blow, ...more] = aboard(0);
+  expect(more).toHaveLength(0);
+  expect(blow).toMatchObject({ shield: false, strong: 1 });
+  // The ship lies across: what flies along -z comes from its side.
+  expect(Math.abs(blow!.dx)).toBeCloseTo(1, 5);
+  expect(aboard(60)).toHaveLength(0);
+});
+
 it("presents only new accepted events and reuses one bounded, light-free batch", () => {
   const { fx, show, event, scene, strips } = setup();
   expect(show(0)).toBe(true);
