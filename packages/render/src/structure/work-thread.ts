@@ -1,3 +1,5 @@
+import { buildStructure } from "@sidereal/sim/structure/build";
+import { shipBuffers } from "./ship-buffers";
 import {
   indexSurface,
   locate,
@@ -8,6 +10,26 @@ import type { Message } from "./work";
 
 const fixed = new Map<number, SurfaceMesh>();
 self.onmessage = ({ data: { id, request } }: MessageEvent<Message>) => {
+  if (request.kind === "plan") {
+    postMessage({ id, value: { built: buildStructure(request.input) } });
+    return;
+  }
+  if (request.kind === "ship") {
+    const ship = shipBuffers(request.task);
+    const transfer: Transferable[] = [];
+    for (const p of ship.parts.values()) {
+      transfer.push(
+        p.positions.buffer,
+        p.normals.buffer,
+        p.uvs.buffer,
+        p.indices.buffer,
+        p.shades.buffer,
+      );
+      if (p.weights) transfer.push(p.weights.buffer);
+    }
+    postMessage({ id, value: { ship } }, { transfer });
+    return;
+  }
   if (request.kind === "room") {
     const plate = buildPlate(request.room);
     postMessage(

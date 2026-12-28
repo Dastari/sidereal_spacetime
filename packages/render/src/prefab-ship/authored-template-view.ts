@@ -519,7 +519,8 @@ export async function buildAuthoredTemplateView(
           theme: options.theme,
           deck: level,
         }),
-        full = split && tag === "deck" ? planned!.build() : undefined;
+        full =
+          split && tag === "deck" ? await planned!.buildAhead() : undefined;
       if (!full || !loose) {
         yield {
           tag,
@@ -1064,8 +1065,12 @@ export async function buildAuthoredTemplateView(
         const controls = review?.playback ?? options.playback ?? playback();
         if (layers) {
           await rest();
-          const built = batch ?? planned!.build(),
+          const prepared = await planned!.prepare(batch, !!decals);
+          if (parent.isDisposed() || scene.isDisposed)
+            throw Error("Authored view load cancelled");
+          const built = prepared ? undefined : (batch ?? planned!.build()),
             drawn =
+              built &&
               pause &&
               (await (
                 await import("../structure/draw")
@@ -1086,6 +1091,7 @@ export async function buildAuthoredTemplateView(
               planned,
               roomOnly: !!room,
               drawn,
+              prepared,
             },
           );
           await rest();

@@ -1,11 +1,21 @@
+import type {
+  StructureInput,
+  BuiltStructure,
+} from "@sidereal/sim/structure/build";
+import type { ShipBuffers, ShipTask } from "./ship-buffers";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Probe, locate, SurfaceMesh } from "../prefab-ship/hole-surface";
 import type { RoomInput, buildPlate } from "../prefab-ship/room-plate";
 import { workOn } from "../frame-share";
 
 export type Request =
-  { kind: "surface"; probe: Probe } | { kind: "room"; room: RoomInput };
+  | { kind: "surface"; probe: Probe }
+  | { kind: "room"; room: RoomInput }
+  | { kind: "ship"; task: ShipTask }
+  | { kind: "plan"; input: StructureInput };
 type Result = {
+  ship: { ship: ShipBuffers };
+  plan: { built: BuiltStructure };
   surface: {
     spot: ReturnType<typeof locate> extends Generator<void, infer P>
       ? P
@@ -64,6 +74,7 @@ function meshSender() {
 }
 interface Ticket {
   done: boolean;
+  wake?: () => void;
   value?: Result[keyof Result];
 }
 const sessions = new WeakMap<Scene, ReturnType<typeof start>>();
@@ -92,7 +103,10 @@ function start(scene: Scene) {
     if (closed) return;
     closed = true;
     worker.terminate();
-    for (const ticket of pending.values()) ticket.done = true;
+    for (const ticket of pending.values()) {
+      ticket.done = true;
+      ticket.wake?.();
+    }
     pending.clear();
   }
   scene.onDisposeObservable.addOnce(close);
@@ -106,6 +120,7 @@ function start(scene: Scene) {
     pending.delete(data.id);
     ticket.value = data.value;
     ticket.done = true;
+    ticket.wake?.();
   };
   worker.onerror = worker.onmessageerror = close;
   return (request: Request) => {
@@ -125,6 +140,20 @@ function start(scene: Scene) {
   };
 }
 
+export async function prepareStructure<
+  T extends Extract<Request, { kind: "ship" | "plan" }>,
+>(scene: Scene, request: T) {
+  const work = structureWork(scene, request);
+  let result = work.next();
+  if (!result.done) {
+    const ticket = result.value;
+    await new Promise<void>((wake) => {
+      ticket.wake = wake;
+    });
+    result = work.next();
+  }
+  return result.done ? result.value : undefined;
+}
 export function* structureWork<T extends Request>(
   scene: Scene,
   request: T,
