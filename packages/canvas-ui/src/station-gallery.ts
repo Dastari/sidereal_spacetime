@@ -538,7 +538,7 @@ const lift: KitPage = {
         },
         {
           label: "Somebody notices the player",
-          height: 190,
+          height: 420,
           draw: (r) => {
             for (const [i, state] of (
               [
@@ -554,16 +554,18 @@ const lift: KitPage = {
                 },
               ] as const
             ).entries()) {
-              const y = r.y + i * 46;
-              // Left for touch, right as the lowest line of the messages.
+              // With touch, and as the lowest line of the messages.
               drawNoticeMeter(
                 ui,
-                { x: r.x, y, w: Math.min(236, r.w / 2 - 8), h: 40 },
+                { x: r.x, y: r.y + i * 46, w: Math.min(236, r.w), h: 40 },
                 state,
               );
               drawWatched(
                 ui,
-                { right: r.x + r.w, bottom: y + 42, w: r.w / 2 - 8 },
+                {
+                  ...{ right: r.x + r.w, bottom: r.y + 240 + i * 56 },
+                  w: Math.min(300, r.w),
+                },
                 state,
               );
             }
