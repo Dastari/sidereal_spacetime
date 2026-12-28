@@ -76,7 +76,8 @@ import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
 import { createStationGuns } from "./guns";
 import { createHatch, type HatchNow } from "./hatch";
 import {
-  CODE_FONT_PX,
+  CODE_FONT,
+  paintRoofCodes,
   CODE_ROW_PX,
   roofHeight,
   stationRoofCodes,
@@ -547,7 +548,7 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
     ctx.clearRect(0, 0, width * cols, row * rows);
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    ctx.font = `700 ${CODE_FONT_PX}px Rajdhani, "Barlow Condensed", sans-serif`;
+    ctx.font = `${CODE_FONT}, "Barlow Condensed", sans-serif`;
     marks.forEach(({ text }, i) => {
       ctx.fillStyle = colors[i]!;
       // The letters themselves in the middle, not their line of text.
@@ -598,11 +599,11 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
   mesh.isPickable = false;
   mesh.parent = root;
   opensForShip(mesh);
-  paint();
-  // The game's own typeface may still be loading.
-  void document.fonts?.load("700 118px Rajdhani").then(
-    () => !mesh.isDisposed() && paint(),
-    () => {},
+  paintRoofCodes(
+    document.fonts,
+    marks.map(({ text }) => text).join(" "),
+    paint,
+    () => mesh.isDisposed(),
   );
   let shown = "";
   return {
