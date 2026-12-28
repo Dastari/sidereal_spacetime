@@ -43,7 +43,7 @@ export function createRootWarmUp(root: TransformNode) {
   };
 }
 
-// Door states arrive only after admission. Three hidden triangles use the
+// Door states arrive only after admission. A few hidden triangles use the
 // same packed station vertices and cabin lighting as station-ways-kit,
 // without asking for any of those states. Keep them with the staged root.
 const prepared = new WeakSet<TransformNode>();
@@ -51,13 +51,16 @@ function preparePassage(vessel: StationVessel, root: TransformNode) {
   if (prepared.has(root)) return;
   prepared.add(root);
   const scene = root.getScene();
-  // Panes of doors and lifts are stamped, windows are not.
+  // Panes of lifts are stamped, windows are not. Leaves stay solid in front of the player: those of
+  // the lifts and the wide ways are stamped too, those between two rooms are ordinary copies.
   const kinds = [
-    ["clear", false],
-    ["clear", true],
-    ["solid", true],
+    ["clear", "single", true],
+    ["clear", "stamped", true],
+    ["clear", "stamped", false],
+    ["solid", "stamped", false],
+    ["solid", "copied", false],
   ] as const;
-  const probes = kinds.map(([layer, stamped]) => {
+  const probes = kinds.map(([layer, drawn, opens]) => {
     const geometry = createStationGeometry(0);
     geometry.plate(
       "primary",
@@ -76,11 +79,12 @@ function preparePassage(vessel: StationVessel, root: TransformNode) {
     mesh.material = vessel.station.materials[layer];
     mesh.layerMask |= 0x10000000;
     mesh._resyncLightSources();
-    if (layer === "solid") {
-      staysSolid(setMeshRole(mesh, "wall"));
-      mesh.receiveShadows = true;
-    } else alwaysOpens(setMeshRole(mesh, "effect"));
-    if (stamped)
+    setMeshRole(mesh, layer === "solid" ? "wall" : "effect");
+    if (opens) alwaysOpens(mesh);
+    else staysSolid(mesh);
+    if (layer === "solid") mesh.receiveShadows = drawn === "stamped";
+    if (drawn === "copied") mesh.createInstance(mesh.name).setEnabled(false);
+    if (drawn === "stamped")
       mesh.thinInstanceSetBuffer(
         "matrix",
         Float32Array.from(Matrix.IdentityReadOnly.asArray()),
