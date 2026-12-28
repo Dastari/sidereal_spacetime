@@ -537,18 +537,13 @@ export function createReviewedWorkerRegistry(
         { descriptor } = registration,
         key = [assetKey, input.bodyId, input.seed].join(":"),
         kept = whole.get(key);
+      // Two versions may be asked for at once, and the finest one gives its arrays away with its answer: so
+      // whoever works with them has them alone and hands them back at the end.
       whole.delete(key);
       const result = kept ?? composeReviewedPlanet(kit, weather, input);
       // The parts of a near version that is shared stay as they are.
       if (lod === 0 || partition?.endsWith("-banks"))
         return { ...result, buildMs: performance.now() - start };
-      if (
-        descriptor.fixedDetail &&
-        registrations.get(assetKey) === registration
-      ) {
-        whole.set(key, result);
-        if (whole.size > MAX_WHOLE) whole.delete(whole.keys().next().value!);
-      }
       const simplifier = await loadSimplifier(),
         read = options.picture ?? readPicture,
         parts = (pictures?: (file: string) => Promise<Picture>) =>
@@ -556,7 +551,7 @@ export function createReviewedWorkerRegistry(
         error = planetLODError(lod),
         far = (part?: Parameters<typeof coarser>[1]) =>
           part && coarser(simplifier, part, error);
-      return {
+      const answer = {
         ...result,
         batches: await parts((file) =>
           read(descriptor.textureBaseURL + file.replace(/\.png$/i, ".webp")),
@@ -571,6 +566,14 @@ export function createReviewedWorkerRegistry(
         }),
         buildMs: performance.now() - start,
       };
+      if (
+        descriptor.fixedDetail &&
+        registrations.get(assetKey) === registration
+      ) {
+        whole.set(key, result);
+        if (whole.size > MAX_WHOLE) whole.delete(whole.keys().next().value!);
+      }
+      return answer;
     },
     release(assetKey: string) {
       const entry = registrations.get(assetKey);
