@@ -143,11 +143,17 @@ export function questLead(input: LeadInput): QuestLead {
       const { direction, ...step } = next;
       const room = station.plan.rooms.find((r) => r.id === goal);
       const label = direction
-        ? direction.inside ? `Deck ${direction.deck}`
+        ? direction.inside
+          ? `Deck ${direction.deck}`
           : `${direction.kind === "lift" ? "Lift" : "Stairs"}, deck ${direction.deck}`
-        : board ? "To the shuttle" : ship ? "To your ship"
-          : room ? `To the ${nameText(room.name)}` : "Way through";
-      return { deck: { ...step, label, waypoint:true } };
+        : board
+          ? "To the shuttle"
+          : ship
+            ? "To your ship"
+            : room
+              ? `To the ${nameText(room.name)}`
+              : "Way through";
+      return { deck: { ...step, label, waypoint: true } };
     }
     if (point) {
       const { x, y, deck } = point;

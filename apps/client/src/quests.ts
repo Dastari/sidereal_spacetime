@@ -556,17 +556,22 @@ export function createQuests(host: QuestHost) {
       ...{ tracked: true, way: false },
     }));
   /** What stands at the edge of the screen. */
-  function followed(distance?:number): readonly QuestView[] {
-    const routeLength = distance && distance>0
-      ? distance >= 1000 ? `${(distance/1000).toFixed(1)} km` : `${Math.max(1, Math.round(distance/10))*10} m`
-      : undefined;
+  function followed(distance?: number): readonly QuestView[] {
+    const routeLength =
+      distance && distance > 0
+        ? distance >= 1000
+          ? `${(distance / 1000).toFixed(1)} km`
+          : `${Math.max(1, Math.round(distance / 10)) * 10} m`
+        : undefined;
     const all = [...read(), ...leadCards()],
       led = leader()?.questId,
       // A small screen has room for one: the one that the marker belongs to.
       quests =
         all.length > 1 || routeLength
           ? all
-              .map((q) => (q.id === led ? { ...q, leads: true,routeLength } : q))
+              .map((q) =>
+                q.id === led ? { ...q, leads: true, routeLength } : q,
+              )
               .sort((a, b) => Number(!!b.leads) - Number(!!a.leads))
           : all,
       id = workLead()?.leadsTo.slice("person:".length),
@@ -591,7 +596,7 @@ export function createQuests(host: QuestHost) {
       {
         ...person,
         name: "Find more work",
-        ...(person.id===led && {leads:true,routeLength}),
+        ...(person.id === led && { leads: true, routeLength }),
         level: 1,
         parts: [],
         steps: [

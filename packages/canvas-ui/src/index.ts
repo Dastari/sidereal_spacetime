@@ -1952,7 +1952,9 @@ export function createGameUI(
       [...edge, ...(guide ? [guide] : [])]
         .map((p) => Math.round(p.x) + "," + Math.round(p.y))
         .join("|"),
-      guide && guide.marker.label + (guide.marker.waypoint ? "" : rangeLabel(guide.marker.distance)),
+      guide &&
+        guide.marker.label +
+          (guide.marker.waypoint ? "" : rangeLabel(guide.marker.distance)),
       hatches,
       fire &&
         [

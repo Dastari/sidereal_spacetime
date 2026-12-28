@@ -291,8 +291,8 @@ export function drawMarker(
   c.lineWidth = 2;
   c.stroke();
   c.restore();
-  if(p.waypoint && p.label){
-    drawValueTag(ui, nameText(p.label), x,y+6,color);
+  if (p.waypoint && p.label) {
+    drawValueTag(ui, nameText(p.label), x, y + 6, color);
     return;
   }
   drawValueTag(ui, rangeLabel(p.distance), x, y + 6, color);

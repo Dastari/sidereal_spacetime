@@ -154,7 +154,13 @@ it("shows on a wide screen the next step of the job that leads, and lets go of i
   again();
   expect(high).toBeGreaterThan(80);
   expect(words).toEqual(
-    expect.arrayContaining(["Go there", "QUEST B", "190 m", "Second", "1 more"]),
+    expect.arrayContaining([
+      "Go there",
+      "QUEST B",
+      "190 m",
+      "Second",
+      "1 more",
+    ]),
   );
   // Of the other one no name, and nothing that is done or comes later.
   for (const word of ["QUEST A", "Done before", "What comes after"])
@@ -201,8 +207,12 @@ it("is painted again for a new quest, a step, a clock and a notice, and for noth
     questRevision([quest("a", step(1)), quest("b", { tracked: false })]),
     questRevision([]),
     questRevision([quest("a", step(2))]),
-    questRevision([quest("a", {...step(1),leads:true,routeLength:"50 m"})]),
-    questRevision([quest("a", {...step(1),leads:true,routeLength:"40 m"})]),
+    questRevision([
+      quest("a", { ...step(1), leads: true, routeLength: "50 m" }),
+    ]),
+    questRevision([
+      quest("a", { ...step(1), leads: true, routeLength: "40 m" }),
+    ]),
     questRevision([quest("a", { ...step(1), leftS: 9.5 })]),
     questRevision([quest("a", { ...step(1), leftS: 8.5 })]),
     questRevision([quest("a", step(1))], {

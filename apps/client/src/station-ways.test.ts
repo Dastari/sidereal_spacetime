@@ -120,7 +120,11 @@ it("leads into the middle of a lift, and says so to somebody in its doors", () =
     "ring",
   )!;
   expect([step.x, step.y]).toEqual(middle);
-  expect(step.direction).toMatchObject({kind:"lift",deck:3,inside:false});
+  expect(step.direction).toMatchObject({
+    kind: "lift",
+    deck: 3,
+    inside: false,
+  });
 });
 
 it("keeps the way from the hangars through the mess free of tables", () => {

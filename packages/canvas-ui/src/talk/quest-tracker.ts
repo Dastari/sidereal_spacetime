@@ -67,9 +67,10 @@ export const questRevision = (
     notice && `${notice.title}:${notice.detail}`,
     ...quests
       .filter((q) => q.tracked)
-      .map(({ id, steps, ready, failed, leftS, idea, leads,routeLength }) =>
+      .map(({ id, steps, ready, failed, leftS, idea, leads, routeLength }) =>
         [
-          leads,routeLength,
+          leads,
+          routeLength,
           idea ? steps[0]?.text : id,
           steps.map((s) => `${s.done}${s.have}`).join(),
           ready,
@@ -206,12 +207,18 @@ export function drawQuestTracker(
     }
     const route = q.leads && q.routeLength;
     const end = r.x + r.w - 12 - (own ? EYE - 8 : 0);
-    if(route) drawText(ui,route,end,y+9,{size:14,align:"right",color:palette.muted});
+    if (route)
+      drawText(ui, route, end, y + 9, {
+        size: 14,
+        align: "right",
+        color: palette.muted,
+      });
     drawText(ui, q.name, r.x + 14 + star, y + 8, {
       name: true,
       size: 16,
       color: q.search ? LEAD_COLOR : palette.gold,
-      width: end - r.x - 14 - star - (route ? textWidth(ui,route,14)+10 : 0),
+      width:
+        end - r.x - 14 - star - (route ? textWidth(ui, route, 14) + 10 : 0),
       least: 13,
     });
     lines.forEach((line, i) =>
