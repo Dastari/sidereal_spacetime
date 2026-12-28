@@ -321,7 +321,8 @@ function dataOf(mesh: Mesh, { kind, size }: { kind: string; size: number }) {
   return all;
 }
 
-/** One body is joined in a picture, never several. */
+/** One body is joined in a picture, and the next one some pictures later: a group that comes in stops nothing. */
+const APART = 4;
 const lastBuilt = new WeakMap<Scene, number>();
 
 export interface JoinedBody {
@@ -560,7 +561,11 @@ export function createJoinedBody(
       calm += dt;
       look += dt;
       const frame = scene.getFrameId();
-      if (calm < CALM_S || lastBuilt.get(scene) === frame) return;
+      if (
+        calm < CALM_S ||
+        Math.abs(frame - (lastBuilt.get(scene) ?? -Infinity)) < APART
+      )
+        return;
       if (now) {
         if (look < LOOK_S) return;
         look = 0;
