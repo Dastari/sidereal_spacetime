@@ -115,6 +115,8 @@ const softened = (light: number) => {
 };
 /** Long walls, floors and roofs are cut into meshes of about this length. */
 export const STATION_PART_M = 24;
+/** From outside one sees most of a station or little of it, so its parts are larger: each is a draw (#766). */
+export const OUTSIDE_PART_M = 72;
 const SHINES = new Set(
   STATION_SLOTS.flatMap((slot, i) => (slot.startsWith("emit") ? [i] : [])),
 );
@@ -193,6 +195,8 @@ export interface StationGeometry extends StationSink {
     scene: Scene,
     turn?: number,
     held?: boolean,
+    /** How large a part is about, metres. */
+    partM?: number,
   ): (() => Mesh)[];
   /** From here on, small things that stand off: they get no parts of their own. */
   aside(): void;
@@ -279,7 +283,7 @@ export function createStationGeometry(
     return mesh;
   }
   /** The triangles by where their middle is, in a frame turned by `turn`. */
-  function* partsOf(turn: number) {
+  function* partsOf(turn: number, partM: number) {
     const c = Math.cos(turn),
       s = Math.sin(turn),
       middles: [number, number][] = [];
@@ -302,7 +306,7 @@ export function createStationGeometry(
       }
     }
     const steps = [0, 1].map((k) =>
-        Math.max(1, Math.round((most[k]! - least[k]!) / STATION_PART_M)),
+        Math.max(1, Math.round((most[k]! - least[k]!) / partM)),
       ),
       parts = new Map<number, number[]>();
     for (const [i, at] of middles.entries()) {
@@ -672,8 +676,8 @@ export function createStationGeometry(
     parts(...args) {
       return finishSteps(this.partSteps(...args));
     },
-    *partSteps(name, scene, turn = 0, held = false) {
-      return (yield* partsOf(turn)).map(
+    *partSteps(name, scene, turn = 0, held = false, partM = STATION_PART_M) {
+      return (yield* partsOf(turn, partM)).map(
         (part, i) => () =>
           meshOf(i ? `${name}#${i}` : name, scene, part, held)!,
       );

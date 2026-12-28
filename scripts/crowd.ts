@@ -25,7 +25,7 @@ import {
   nextSequence,
 } from "./native-starter-smoke";
 import { placeKeystone, putAboard } from "./station-smoke";
-import { operatorCall } from "./smoke-operator";
+import { operatorCall, operatorSql } from "./smoke-operator";
 
 const host = process.env.SIDEREAL_SMOKE_URL!,
   database = process.env.SIDEREAL_SMOKE_DATABASE!,
@@ -36,8 +36,8 @@ const host = process.env.SIDEREAL_SMOKE_URL!,
 if (
   process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
   database !== "crowd-smoke" ||
-  ![20, 40, 50, 100, 200].includes(n) ||
-  !["atrium", "mixed", "space"].includes(scene!)
+  ![20, 40, 50, 60, 100, 200].includes(n) ||
+  !["atrium", "door", "mixed", "space"].includes(scene!)
 )
   throw Error("Invalid runner or scene");
 const operator = (name: string, ...args: string[]) =>
@@ -127,6 +127,9 @@ async function connect(index: number) {
   };
 }
 type Player = Awaited<ReturnType<typeof connect>>;
+/** In the scene "door" the last four keep walking between the atrium and the lobby, so both rooms
+ * have somebody arriving or leaving about once a second. */
+const throughDoor = scene === "door" ? [129, 131, 134, 135] : [];
 const walkers = scene === "space" ? 0 : scene === "mixed" ? n / 2 : n;
 async function setup() {
   // The capacity scenes deliberately run above the public default.
@@ -157,6 +160,12 @@ async function setup() {
     );
     for (const p of players.slice(0, walkers))
       await putAboard(operator, p, wait, "keystone-test", "atrium");
+    for (const [i, x] of throughDoor.entries())
+      operatorSql(
+        host,
+        database,
+        `UPDATE character SET local_x = ${x}.0, local_y = 64.0 WHERE id = '${ids[n - throughDoor.length + i]}'`,
+      );
   }
   if (walkers < n)
     operator(
@@ -165,7 +174,8 @@ async function setup() {
       ...STARTER_PILOT_POSE.approach.map(String),
     );
   operator("operator_set_area_passes", '"crowd-areas"', "true");
-  if (shared) operator("operator_set_crew_passes", '"crowd-rooms"', "true");
+  // Rooms are shared by themselves; without them only on request.
+  operator("operator_set_crew_passes", '"crowd-rooms"', String(shared));
   for (let i = 0; i < n; i += 10) {
     await Promise.all(
       players.slice(i, i + 10).map((p, j) => p.play(i + j >= walkers)),
@@ -265,7 +275,9 @@ async function run(players: Player[], waiting = 0) {
   const moving = players.map(async ({ c, actor }, i) => {
     const pilot = i >= walkers,
       ship = actor().shipId,
-      mid = actor().localY;
+      crossing = i >= n - throughDoor.length,
+      mid = crossing ? 60 : actor().localY,
+      reachM = crossing ? 5 : 1;
     let sent = 0,
       accepted = false,
       moved = false;
@@ -300,7 +312,7 @@ async function run(players: Player[], waiting = 0) {
     await sleep(i % 100);
     let sign = 1;
     while (!done) {
-      if (Math.abs(actor().localY - mid) > 1)
+      if (Math.abs(actor().localY - mid) > reachM)
         sign = actor().localY > mid ? -1 : 1;
       const now = performance.now();
       if (!sent) sent = now;
@@ -433,7 +445,7 @@ async function run(players: Player[], waiting = 0) {
   console.info(
     "CROWD",
     JSON.stringify(result),
-    JSON.stringify(views.slice(0, 8)),
+    JSON.stringify(views.slice(0, 16)),
   );
   console.info(
     "CREW",

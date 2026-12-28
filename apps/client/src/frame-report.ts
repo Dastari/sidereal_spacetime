@@ -150,7 +150,7 @@ export function createFrameReport() {
         // report only new samples as a separate series, never as CPU time.
         if (last !== undefined) {
           const frameMs = end - last;
-          const delta = (key: keyof InterfaceWork) =>
+          const delta = (key: Exclude<keyof InterfaceWork, "causes">) =>
             Math.max(0, (hud?.[key] ?? 0) - (previous?.[key] ?? 0));
           const hudMs = delta("paintMs");
           const frame = {
