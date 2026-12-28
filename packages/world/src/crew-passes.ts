@@ -40,7 +40,7 @@ export const crewPassSwitch = table(
   { id: t.u8().primaryKey(), generation: t.string() },
 );
 /** Where others see a body changes much less often than the list of rooms
- * that body sees. Written alongside station_sight, only while enabled. */
+ * that body sees. Written alongside station_sight, also while no room is shared. */
 export const stationSeen = table(
   { name: "station_seen" },
   {
@@ -72,10 +72,6 @@ export function setCrewPasses(
   db.crewPassSwitch.id.delete(0);
   for (const row of [...db.crewReady.iter()])
     db.crewReady.connectionId.delete(row.connectionId);
-  for (const row of [...db.stationSeen.iter()])
-    db.stationSeen.characterId.delete(row.characterId);
-  for (const row of [...db.watchSignalState.iter()])
-    db.watchSignalState.stationId.delete(row.stationId);
   if (args.on) {
     db.crewPassSwitch.insert({ id: 0, generation: args.operationId });
     checkStationSights(db);

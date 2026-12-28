@@ -30,7 +30,21 @@ export type Job =
   /** Hand over the eyes, looking far. */
   | "peer"
   /** Counts things with a finger, the other hand keeps the tally. */
-  | "count";
+  | "count"
+  /** Now and then a mouthful. */
+  | "drink"
+  | "snack"
+  /** A glass or a small part, with a cloth. */
+  | "polish"
+  /** On a board with paper. */
+  | "write"
+  /** A screwdriver at a small box. */
+  | "repair"
+  | "book"
+  /** At the back of the head. */
+  | "scratch"
+  /** Cold or eager hands. */
+  | "rub";
 type Point = readonly [x: number, y: number, z: number];
 interface Hand {
   at: Point;
@@ -85,6 +99,32 @@ export function jobHands(
       { ...hand, at: [hand.at[0], hand.at[1] + up, hand.at[2] + back] },
     ]),
   );
+}
+/** Something in the right hand that goes to the mouth each `every` seconds, for `lasts` of them. */
+function toMouth(t: number, every: number, lasts: number, tips: number): Hand {
+  const at = (t % every) - every * 0.35,
+    up = smooth(at / 0.55) * (1 - smooth((at - lasts) / 0.6)),
+    tip =
+      tips * smooth((at - 0.35) / 0.4) * (1 - smooth((at - lasts + 0.3) / 0.3));
+  return {
+    at: [
+      0.17 - up * 0.08,
+      0.83 + up * 0.235 + Math.sin(t * 1.3) * 0.003,
+      -0.25 - Math.sin(Math.PI * up) * 0.06 - up * 0.045,
+    ],
+    fingers: [-0.3 - up * 0.15, tip, -1],
+    palm: [-1, 0, 0.25],
+  };
+}
+/** A bar goes to the mouth from the side, end first. */
+function bite(t: number): Hand {
+  const at = (t % 3.4) - 1.1,
+    up = smooth(at / 0.5) * (1 - smooth((at - 0.95) / 0.5));
+  return {
+    at: [0.17 + up * 0.03, 0.83 + up * 0.25, -0.25 - up * 0.055],
+    fingers: [-0.3 - up * 0.7, up * 0.12, -1 + up],
+    palm: [-1 + up, 0, 0.25 + up * 0.75],
+  };
 }
 function standingHands(job: Job, t: number, counter?: Counter): Hands {
   const top = (counter?.topM ?? 0.9) + PALM,
@@ -247,6 +287,111 @@ function standingHands(job: Job, t: number, counter?: Counter): Hands {
           palm: [0.3, 0.9, 0.2],
         },
       };
+    }
+    case "drink":
+      return { R: toMouth(t, 6.4, 2.1, 0.75) };
+    case "snack":
+      return { R: bite(t) };
+    case "polish": {
+      const round = t * 5.2;
+      return {
+        L: {
+          at: [-0.1, 0.83 + Math.sin(t * 0.8) * 0.02, -0.26],
+          fingers: [0.35, 0.1, -1],
+          palm: [1, 0.15, 0.25],
+        },
+        R: {
+          at: [
+            0.09,
+            0.9 + Math.cos(round) * 0.035 + Math.sin(t * 0.8) * 0.02,
+            -0.285 + Math.sin(round) * 0.028,
+          ],
+          fingers: [-0.45, 0.15, -1],
+          palm: [-1, 0, 0.1],
+        },
+      };
+    }
+    case "write": {
+      // Along a line, back to the next one, and a look at what it is about.
+      const writes = smooth(Math.sin(t * 0.7) * 4 + 1.6),
+        line = (t * 0.55) % 1;
+      return {
+        L: {
+          at: [-0.08, 0.8, -0.26],
+          fingers: [0.72, 0.05, -0.68],
+          palm: [0, 0.82, 0.55],
+        },
+        R: {
+          at: [
+            0.02 + line * 0.1,
+            0.9 + (1 - writes) * 0.045 + Math.sin(t * 17) * 0.004 * writes,
+            -0.25 + Math.sin(t * 13) * 0.005 * writes,
+          ],
+          fingers: [-0.55, -0.55, -0.6],
+          palm: [-0.75, -0.55, 0.1],
+        },
+      };
+    }
+    case "repair": {
+      // A few turns, take a new hold, a few turns more.
+      const hold = (t * 1.1) % 1,
+        turns = hold < 0.7 ? hold / 0.7 : 1 - (hold - 0.7) / 0.3,
+        off = Math.sin(Math.PI * between((hold - 0.7) / 0.3, 0, 1)) * 0.02,
+        roll = -0.7 + turns * 1.5;
+      return {
+        L: {
+          at: [-0.08, 0.79, -0.25],
+          fingers: [0.55, 0, -0.85],
+          palm: [0, 0.95, 0.3],
+        },
+        R: {
+          at: [0.07, 1.005 + off, -0.24],
+          fingers: [-0.45, -0.8, -0.35],
+          palm: [-Math.cos(roll), 0, Math.sin(roll)],
+        },
+      };
+    }
+    case "book": {
+      // One leaf over every few seconds.
+      const leaf = (t % 5.5) - 4.3,
+        over = smooth(leaf / 0.35) * (1 - smooth((leaf - 0.75) / 0.4));
+      return {
+        L: {
+          at: [-0.03, 0.83, -0.27],
+          fingers: [0.35, 0.15, -0.95],
+          palm: [0, 0.86, 0.5],
+        },
+        R: {
+          at: [
+            0.17 - Math.sin(Math.PI * smooth(leaf / 1.1)) * 0.1 * over,
+            0.83 + over * 0.075,
+            -0.27,
+          ],
+          fingers: [-0.7, -0.1, -0.7],
+          palm: [-0.55, 0.5, 0.4],
+        },
+      };
+    }
+    case "scratch":
+      return {
+        R: {
+          at: [
+            0.25 + Math.sin(t * 9) * 0.008,
+            1.26 + Math.sin(t * 9 + 1) * 0.016,
+            0.03,
+          ],
+          fingers: [-0.5, 0.75, 0.35],
+          palm: [-0.9, -0.35, 0.1],
+        },
+      };
+    case "rub": {
+      const slide = Math.sin(t * 7) * 0.028 * smooth(Math.sin(t * 0.9) * 3 + 2);
+      const hand = (side: 1 | -1): Hand => ({
+        at: [side * 0.036, 0.86 + side * slide * 0.4, -0.25 - side * slide],
+        fingers: [-side * 0.15, 0.35, -1],
+        palm: [-side, 0, 0],
+      });
+      return { R: hand(1), L: hand(-1) };
     }
     case "stretch": {
       const up = smooth(t / 1.1) * (1 - smooth((t - 2.3) / 1));

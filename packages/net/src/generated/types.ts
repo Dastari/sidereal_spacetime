@@ -1874,6 +1874,8 @@ export const CrewWork = __t.object("CrewWork", {
   y: __t.f32(),
   heightM: __t.f32(),
   startedMicros: __t.u64(),
+  thing: __t.string(),
+  passedMicros: __t.u64(),
 });
 export type CrewWork = __Infer<typeof CrewWork>;
 
@@ -1884,6 +1886,8 @@ export const CrewWorkReading = __t.object("CrewWorkReading", {
   y: __t.f32(),
   heightM: __t.f32(),
   startedMicros: __t.u64(),
+  thing: __t.string(),
+  passedMicros: __t.u64(),
 });
 export type CrewWorkReading = __Infer<typeof CrewWorkReading>;
 

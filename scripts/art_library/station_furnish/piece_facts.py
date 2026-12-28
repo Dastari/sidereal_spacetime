@@ -1,7 +1,8 @@
 """What the game knows about furniture that somebody places in developer mode (#876): python3 piece_facts.py [--check]
 
 pieces.json says it for the builder; this writes the part that the rules of the game need,
-and where the glass of each screen is, for the pictures and pages that the game puts on it."""
+where the glass of each screen is, for the pictures and pages that the game puts on it, and
+which file each piece is in: the game draws a room when the files of its pieces are there."""
 
 import json
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[2] / "packages/content/src/station-furnish-pieces.v1.json"
 GLASS = OUT.with_name("station-screen-glass.v1.json")
+FILES = HERE.parents[2] / "packages/render/src/station-furnish/piece-files.json"
 # Stood by the plan itself, and pieces of tests.
 LEFT_OUT = "machine.", "worn.", "outpost.", "armoury.crate", "kiosk.shell", "pad.drone", "deck.test", "leg.test", "stair.test", "picture."
 
@@ -36,7 +38,11 @@ def glass(p):
 pieces = json.loads((HERE / "pieces.json").read_text())["pieces"]
 found = {p["id"]: facts(p) for p in pieces if not p["id"].startswith(LEFT_OUT)}
 screens = {p["id"]: g for p in pieces if (g := glass(p))}
-for out, now in ((OUT, found), (GLASS, screens)):
+files = json.loads(FILES.read_text())  # Names files that this folder does not build, too.
+for p in pieces:
+    if p["id"] not in files.setdefault(p["group"], []):
+        files[p["group"]].append(p["id"])
+for out, now in ((OUT, found), (GLASS, screens), (FILES, files)):
     if "--check" not in sys.argv:
         out.write_text(json.dumps(now, separators=(",", ":")) + "\n")
     elif json.loads(out.read_text()) != now:

@@ -229,8 +229,8 @@ export function keepsWays(
   };
 }
 
-/** Somebody comes in at `point`, and only crates are in the way: the nearest free floor behind or
- * beside them. Undefined: something else is in the way, or nothing is. */
+/** Somebody comes in at `point`, and only crates are in the way: the nearest free floor from which
+ * they can go on. Undefined: something else is in the way, or nothing is. */
 export function floorPastCrates(
   ctx: ReadContext,
   instance: Instance,
@@ -250,16 +250,33 @@ export function floorPastCrates(
       point[1] + j * CELL_M,
     ];
   if (stands(frame, point) || !stands(bare, point)) return;
+  // All floor behind the door as if there were no crates, the nearest first.
   const cells: P[] = [[0, 0]],
-    done = new Set(["0,0"]);
+    done = new Set(["0,0"]),
+    free = new Map<string, P>();
   for (const cell of cells)
     for (const next of around(cell)) {
-      if (done.has(next.join())) continue;
-      done.add(next.join());
-      const p = at(next);
-      if (Math.hypot(p[0] - point[0], p[1] - point[1]) > AROUND_M) continue;
-      if (stands(frame, p)) return p;
-      if (stands(bare, p)) cells.push(next);
+      const key = next.join(),
+        p = at(next);
+      if (
+        done.has(key) ||
+        Math.hypot(p[0] - point[0], p[1] - point[1]) > AROUND_M ||
+        !stands(bare, p)
+      )
+        continue;
+      done.add(key);
+      cells.push(next);
+      if (stands(frame, p)) free.set(key, next);
     }
-  return;
+  // Not into a gap beside the crate, but where the most floor hangs together.
+  let best: P[] = [];
+  for (const first of free.values()) {
+    const part = [first];
+    free.delete(first.join());
+    for (const cell of part)
+      for (const next of around(cell))
+        if (free.delete(next.join())) part.push(next);
+    if (part.length > best.length) best = part;
+  }
+  return best[0] && at(best[0]);
 }

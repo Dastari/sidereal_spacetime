@@ -17,7 +17,6 @@ import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import { drawActionRows } from "./kit/overlays/action-tip";
 import { drawCommsRows, type CommsContact } from "./comms-window";
 import {
-  drawTargetHint,
   drawTargetKind,
   drawTargetNote,
   drawTargetReadings,
@@ -37,6 +36,7 @@ import {
 } from "./talk";
 import { drawHangarPanel, hangarPanelHeight } from "./hangar-panel";
 import { createResearchDesk } from "./research-desk";
+import { goalLine } from "./phone/goal";
 import { sampleResearch } from "./research-gallery";
 import { drawSpeechBubble } from "./speech-bubble";
 import {
@@ -488,6 +488,14 @@ const lift: KitPage = {
             void drawQuestTracker(ui, { ...r, w: Math.min(260, r.w) }, QUESTS),
         },
         {
+          label: "The next step on a phone",
+          height: 112,
+          draw: (r) =>
+            QUESTS.forEach((q, i) =>
+              goalLine(ui, { ...r, y: r.y + i * 56, h: 52 }, q, () => {}),
+            ),
+        },
+        {
           label: "Without a quest: what one could do in space",
           height: 80,
           draw: (r) =>
@@ -932,17 +940,6 @@ const target: KitPage = {
               });
             },
           })),
-          {
-            label: "Near a place that is not selected",
-            height: 44,
-            draw: (r: Rect) =>
-              void drawTargetHint(
-                ui,
-                r,
-                { id: "", name: "Bise", text: "Close enough to jump" },
-                () => {},
-              ),
-          },
         ],
         308,
       ),

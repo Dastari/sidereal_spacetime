@@ -361,9 +361,10 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     enqueueWebGPUPipelinePrewarm(
       scene,
       [
-        ...[sky, fog, wisps, bolt, goesFor, stream].flatMap(
+        ...[sky, wisps, bolt, goesFor, stream].flatMap(
           (part) => part?.mesh ?? [],
         ),
+        ...fog.meshes,
         ...fog.far,
       ],
       "scene",

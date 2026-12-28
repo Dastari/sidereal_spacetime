@@ -384,6 +384,7 @@ test("looks, actions and effects of people on a station are the same as from the
       ctx.db.crewWork.insert({
         ...{ characterId: id, shipId: stationId, kind: "type" },
         ...{ x: 1, y: 2, heightM: 1, startedMicros: 1n },
+        ...{ thing: "", passedMicros: 0n },
       });
       ctx.db.crewCarry.insert({
         ...{ characterId: id, shipId: stationId, kind: "item" },
@@ -396,12 +397,31 @@ test("looks, actions and effects of people on a station are the same as from the
     const raw = view(),
       exact = {
         ...raw,
-        db: Object.create(raw.db, { stationSight: { value: undefined } }),
+        db: Object.create(raw.db, {
+          stationSight: { value: undefined },
+          stationSeen: { value: undefined },
+        }),
       };
-    for (const name of crewViews) {
+    for (const name of [...crewViews, "currentInteriorCrew"]) {
       const { read, ctx } = countingPositions(raw);
-      expect(show(name, ctx), name).toBe(show(name, exact));
-      expect(read, name).toEqual([]);
+      // What others look at changes at many of their steps, where they are seen at few.
+      const looks = new Set<string>(),
+        db = Object.create(ctx.db, {
+          stationSight: {
+            value: {
+              ...raw.db.stationSight,
+              characterId: {
+                find: (id: string) => {
+                  looks.add(id);
+                  return raw.db.stationSight.characterId.find(id);
+                },
+              },
+            },
+          },
+        });
+      expect(show(name, { ...ctx, db }), name).toBe(show(name, exact));
+      expect([...looks].filter((id) => id !== alice)).toEqual([]);
+      if (name !== "currentInteriorCrew") expect(read, name).toEqual([]);
     }
     return show("visibleCrewPresentation", raw);
   };

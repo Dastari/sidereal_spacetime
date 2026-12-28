@@ -103,6 +103,7 @@ export function outsideOfStructure(input: StructureInput): StructureInput {
     edges: [],
     doors: [],
     stands: [],
+    buttons: [],
     grids: [],
   };
 }

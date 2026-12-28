@@ -27,11 +27,11 @@ export function drawDesignerCamera(
 ) {
   const tall = cameraRowHeight(ui) - 12,
     row = [
-      ["left", "rotate-cw", "Turn the ship left", "Q", p.turnLeft],
-      ["right", "rotate-ccw", "Turn the ship right", "E", p.turnRight],
+      ["left", "rotate-cw", "Turn the view left", "Q", p.turnLeft],
+      ["right", "rotate-ccw", "Turn the view right", "E", p.turnRight],
       ["farther", "zoom-out", "Farther", "Wheel", p.farther],
       ["nearer", "zoom-in", "Nearer", "Wheel", p.nearer],
-      ["whole", "ship", "The whole ship", "F", p.whole],
+      ["whole", "ship", "Show all of it", "F", p.whole],
       ...(p.roof
         ? ([
             [

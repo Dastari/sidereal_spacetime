@@ -42,7 +42,7 @@ const OUTLINE: Pt[] = [
 ];
 export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.m.crest-plan",
-  revision: 4,
+  revision: 5,
   name: "Orion Crest",
   description:
     "Corvette built on one line of sight: from the command seat you see the core turn at the far end of the way.",
@@ -159,14 +159,14 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
   ],
   fixtures: [
     ...commandPost([24, -0.5]),
-    fixture("sickbed-1", bed, [5.2, -4.8], "port"),
-    fixture("cabinet-1", locker, [7.3, -3.65], "aft"),
-    fixture("bench-1", bench, [8.25, -4.8], "port"),
-    fixture("tools", locker, [9.85, -4.8], "port"),
+    fixture("sickbed-1", bed, [5.5, -4.1], "port"),
+    fixture("cabinet-1", locker, [7.05, -1.7], "starboard"),
+    fixture("bench-1", bench, [8.2, -3.95], "fore"),
+    fixture("tools", locker, [8.2, -4.75], "fore"),
     fixture("crate-1", crate, [14.8, -3.9], "aft"),
     fixture("locker-1", locker, [7.65, 1.2], "port"),
-    fixture("suits-1", "cabin.locker.suit", [19.3, -4.75], "aft"),
-    fixture("suits-2", "cabin.locker.suit", [16.2, -4], "fore"),
+    fixture("suits-1", "cabin.locker.suit", [19.3, -3.9], "aft"),
+    fixture("suits-2", "cabin.locker.suit", [16.2, -3.9], "fore"),
     fixture("shower", "cabin.shower", [9.2, 3.95], "starboard"),
     fixture("toilet", "cabin.toilet", [10.1, 4.1], "starboard"),
     fixture("basin", "cabin.basin", [9.2, 3.05], "fore"),
@@ -179,6 +179,10 @@ export const CREST_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("safe", "cabin.safe", [19.15, 1.2], "port"),
     fixture("arms", "cabin.locker.gun", [20.2, -2], "fore"),
     fixture("chair", "shipyard.equipment.pilot-seat", [23, -0.5], "fore"),
+    fixture("bed-panel", "cabin.bed.head", [5.2, -4.2], "fore"),
+    fixture("drill", "cabin.drill", [9.7, -4.7], "port"),
+    fixture("lock-bench-a", "cabin.bench.1", [16.2, -1.7], "starboard"),
+    fixture("lock-bench-b", "cabin.bench.1", [18.8, -1.7], "starboard"),
   ],
   wakeBeside: "bunk-a",
   logic: lockLogic({
