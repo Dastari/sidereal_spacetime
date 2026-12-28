@@ -79,7 +79,7 @@ export function createStationGuns(
   const root = new TransformNode("station-guns", scene);
   root.parent = parent;
   const materials = createGunMaterials(scene, factionId),
-    rest = createAtRest("station-guns", root);
+    rest = createAtRest("station-guns", root, true);
   let plasmaMaterials: GunMaterials | undefined;
   interface Gun {
     id: string;

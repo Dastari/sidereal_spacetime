@@ -51,7 +51,11 @@ function poseOf(mesh: AbstractMesh, owner: TransformNode, to: number[]) {
 const same = (a: readonly number[], b: readonly number[]) =>
   a.length === b.length && a.every((v, i) => v === b[i]);
 
-export function createAtRest(name: string, owner: TransformNode) {
+export function createAtRest(
+  name: string,
+  owner: TransformNode,
+  asInstance = false,
+) {
   const scene = owner.getScene();
   let seen = new Map<AbstractMesh, Seen>(),
     spare: number[] = [],
@@ -114,6 +118,17 @@ export function createAtRest(name: string, owner: TransformNode) {
         seePlayer: opensForPlayer(source),
         seeShip: hidesShip(source),
       };
+      // The separate guns already use the instanced program. Keep that
+      // program when they stop moving, with one copy of the joined geometry.
+      // The source owns its copy so cancellation and motion remove both.
+      if (asInstance) {
+        joined.isVisible = false;
+        const copy = joined.createInstance(joined.name + ":copy");
+        copy.parent = joined;
+        copy.layerMask = joined.layerMask;
+        copy.metadata = joined.metadata;
+        copy.isPickable = false;
+      }
       into.push(joined);
       yield;
     }
