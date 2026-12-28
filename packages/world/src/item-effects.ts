@@ -28,7 +28,7 @@ export const effectsOfItem = (db: Db["db"], itemId: string): ItemEffect[] => {
   return row ? readEffects(row.effectsJson) : [];
 };
 export const activeOn = (
-  db: Db["db"],
+  db: ReadContext["db"],
   targetId: string,
   effect: ItemEffect | "arrival",
 ) => db.activeEffect?.id.find(`${targetId}|${effect}`) ?? undefined;
