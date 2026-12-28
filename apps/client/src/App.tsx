@@ -297,6 +297,7 @@ import {
   gateState,
   jumpDriveHud,
   jumpGateScene,
+  jumpInProgress,
   leavesSystem,
   setKeepsGuns,
 } from "./jump-gate";
@@ -358,6 +359,7 @@ const UI_REACTIVE_DOMAINS: readonly RevisionDomain[] = [
 ];
 import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "@sidereal/content";
 import { LAB_BODIES } from "@sidereal/content/space";
+import { arrivalReader } from "./arrival-scenery";
 import { rockLook } from "@sidereal/content/star-systems";
 import { LAB_INTERACTIONS } from "@sidereal/content/interactions";
 import { isOwnersStorage } from "@sidereal/sim/fitted-storage";
@@ -684,6 +686,7 @@ export default function App({
   onSignOut?: () => void;
 }) {
   const [frames] = useState(createFrameReport);
+  const readArrival = useMemo(arrivalReader, []);
   const appStarted = frames.active ? performance.now() : undefined;
   const [sharedReview] = useState(() =>
     new URLSearchParams(location.search).has("sharedWorldReview"),
@@ -1741,18 +1744,20 @@ export default function App({
     c && sharedAdmission
       ? c.db.ownShipZones.shipId.find(sharedAdmission.shipId)
       : undefined;
-  const zoneNames = useMemo<string[]>(
+  const zoneIds = useMemo<string[]>(
+    () => (shipZones?.activeJson ? JSON.parse(shipZones.activeJson) : []),
+    [shipZones?.activeJson],
+  );
+  const zoneNames = useMemo(
     () =>
-      shipZones?.activeJson
-        ? JSON.parse(shipZones.activeJson)
-            .map(
-              (id: string) =>
-                activeSpaceRegion?.zones?.find((z) => z.id === id)?.name ??
-                (id === sharedAdmission?.systemId ? "" : id),
-            )
-            .filter(Boolean)
-        : [],
-    [shipZones?.activeJson, activeSpaceRegion, sharedAdmission?.systemId],
+      zoneIds
+        .map(
+          (id) =>
+            activeSpaceRegion?.zones?.find((z) => z.id === id)?.name ??
+            (id === sharedAdmission?.systemId ? "" : id),
+        )
+        .filter(Boolean),
+    [zoneIds, activeSpaceRegion, sharedAdmission?.systemId],
   );
   const developerField = useRef<() => readonly SpaceBodyState[] | undefined>(
     () => undefined,
@@ -3758,7 +3763,8 @@ export default function App({
     sharedAdmission &&
     !evaBody &&
     !berthWay &&
-    !autopilot.active
+    !autopilot.active &&
+    !jumpInProgress(c.db, ship.id)
       ? ideaInSpace({
           ship,
           stations: placesOf(
@@ -3771,6 +3777,7 @@ export default function App({
               "",
           })),
           fields: activeSpaceRegion?.charted ?? [],
+          zoneIds,
           laser: shipMiningLasers.length > 0,
           flight:
             ownsCurrentShip && helmHere && !couch && !transit && !cruise.active
@@ -4002,6 +4009,14 @@ export default function App({
       assignment.notice ??
       (c
         ? pirateNotice(c.db, actor?.shipId, {
+            payment: helmIdentity
+              ? {
+                  key: playerControls.hints("pay-passage").length
+                    ? playerControls.word("pay-passage")
+                    : "",
+                  send: (key, row) => answerRadio(key, row),
+                }
+              : undefined,
             outside:
               outsideView && acceptedInterior && interior
                 ? playerControls.word("view")
@@ -4663,6 +4678,7 @@ export default function App({
         room: stationNow.roomAt(spot.deck, spot.x, spot.y)?.id,
       });
       const tips = stationTips(stationNow, {
+          withinMs: 4,
           machinePages,
           captains: [...c.db.visibleCaptains.iter()],
           spot,
@@ -6335,6 +6351,16 @@ export default function App({
   const [wholeTarget] = useState(() =>
     targetWindowChoice(() => live.current.actor?.id),
   );
+  const answerRadio = (key: string, row: string) => {
+    const conn = connection.current,
+      control = movementControl.current;
+    if (!conn || !control?.canSend(conn) || !live.current.helmIdentity) return;
+    const reply = radioReply(conn.db, key, row);
+    if (!reply) return;
+    void orderFromHelm(conn, control, (sequence) =>
+      conn.reducers.answerFlightCall({ ...reply, sequence }),
+    ).catch((e) => setError(String(e), "autopilot"));
+  };
   const chooseTarget = (row: string) => {
     const conn = connection.current,
       key = contactKeyNow.current,
@@ -6342,16 +6368,7 @@ export default function App({
       nav = live.current.uiState.tactical;
     if (!conn || !key || !view?.rows.some((r) => r.id === row && r.allowed))
       return;
-    if (row.startsWith("radio:")) {
-      const control = movementControl.current,
-        reply = radioReply(conn.db, key, row);
-      if (!reply || !control?.canSend(conn) || !live.current.helmIdentity)
-        return;
-      void orderFromHelm(conn, control, (sequence) =>
-        conn.reducers.answerFlightCall({ ...reply, sequence }),
-      ).catch((e) => setError(String(e), "autopilot"));
-      return;
-    }
+    if (row.startsWith("radio:")) return answerRadio(key, row);
     switch (row) {
       case FLY: {
         const from = observerNow(),
@@ -6560,6 +6577,15 @@ export default function App({
                     worldSound.dockMoment(scene);
                     return scene;
                   },
+                  arrivalReady: (startMicros) => {
+                    void connection.current?.reducers
+                      .signalArrivalReady({ startMicros })
+                      .catch(() => {});
+                  },
+                  arrival: () =>
+                    readArrival(
+                      !onBench.current ? connection.current?.db : undefined,
+                    ),
                   gates: () => {
                     const gates =
                       connection.current && !onBench.current
@@ -9372,6 +9398,12 @@ export default function App({
         return true;
       };
       switch (id) {
+        case "pay-passage":
+          return once(() => {
+            const id = live.current.uiState.contextNotice?.action?.id;
+            if (id?.startsWith("passage:") && !gui.current?.movementBlocked())
+              gui.current?.pressNoticeAction(id);
+          });
         case "return-fire":
           return once(toggleDefense);
         case "sensor-ping":

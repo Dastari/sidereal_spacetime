@@ -20,11 +20,13 @@ import {
 } from "@sidereal/content/station-services";
 import {
   hostedStation,
+  prepareStationPlan,
   rectsWithout,
   type CompiledStation,
   type CompiledStationRoom,
   type StationWall,
 } from "@sidereal/sim/station-structure";
+import { enqueueWebGPUPipelinePrewarmRoot } from "../webgpu-pipeline-prewarm";
 import { appearFades } from "../appear-fade";
 import { answersPing } from "../sensor-ping/answers";
 import { buildShadersAhead, framePassed } from "../mesh-readiness";
@@ -458,6 +460,11 @@ function* buildExterior(
   const fronted = new Set<StationWall>();
   const fullWalls: Mesh[] = [],
     lightWalls: Mesh[] = [];
+  const drawFront =
+    pieces.frontSteps ??
+    function* (...args: Parameters<NonNullable<StationPieceSet["front"]>>) {
+      pieces.front!(...args);
+    };
   if (pieces.front)
     for (const front of stationFronts(station, sections, cargoRooms(station))) {
       const { at, turn, elevationM, walls } = front,
@@ -478,7 +485,7 @@ function* buildExterior(
         const pair = padIn(row);
         frameShell = pair.full;
         const sink = place(pair.light);
-        pieces.front(sink, {
+        yield* drawFront(sink, {
           ...frame,
           front: approachFront(
             sink,
@@ -489,8 +496,8 @@ function* buildExterior(
           ),
         });
       }
-      pieces.front(place(frameShell), { front, ...frame });
-      pieces.front(place(shellIn(row)), {
+      yield* drawFront(place(frameShell), { front, ...frame });
+      yield* drawFront(place(shellIn(row)), {
         front,
         part: "glow",
         room: (id) => closed(id) && !bayRoofs.has(id ?? ""),
@@ -499,7 +506,7 @@ function* buildExterior(
       // over it: guns and dishes on a ship stand higher (#931).
       for (const [id, roof] of bayRoofs)
         for (const part of ["glow", "beam"] as const)
-          pieces.front(place(roof), {
+          yield* drawFront(place(roof), {
             front,
             part,
             room: (other) => other === id,
@@ -509,8 +516,8 @@ function* buildExterior(
       )) {
         const { glow, clear } = glassOf(station.rooms.get(id)!),
           room = (other: string | undefined) => other === id;
-        pieces.front(place(glow), { front, part: "glow", room });
-        pieces.front(place(clear), { front, part: "clear", room });
+        yield* drawFront(place(glow), { front, part: "glow", room });
+        yield* drawFront(place(clear), { front, part: "clear", room });
       }
       yield;
     }
@@ -944,6 +951,7 @@ export function createStationExteriors(
     at?: { x: number; y: number };
     /** The shaders of its near and far version were asked for. */
     warmed?: boolean;
+    shadersReady?: boolean;
     materials?: StationMaterials;
     structure?: CompiledStation;
     /** The lamps of a station that nobody maintains sag outside too. */
@@ -968,10 +976,30 @@ export function createStationExteriors(
       string,
       { own: Entry; fade: ReturnType<typeof createFadeOut> }
     >();
+  const compiling = new Map<string, ReturnType<typeof prepareStationPlan>>();
+  const retiring: {
+    own: Entry;
+    children: ReturnType<TransformNode["getChildMeshes"]>;
+  }[] = [];
+  function retire(own: Entry) {
+    own.root.setEnabled(false);
+    retiring.push({ own, children: own.root.getChildMeshes() });
+  }
+  function release(until: number) {
+    while (retiring.length && performance.now() < until) {
+      const { own, children } = retiring[0]!;
+      const child = children.pop();
+      if (child) child.dispose();
+      else {
+        retiring.shift();
+        own.dispose();
+      }
+    }
+  }
   /** The gates at both ends of a jump have the same halves. Those left behind become those ahead: to put
    * them together again stopped the picture for most of a second (#1637). */
   function leave(id: string, own: Entry, jumping: boolean) {
-    if (!own.built || (jumping && own.opened.size)) return own.dispose();
+    if (!own.built || (jumping && own.opened.size)) return retire(own);
     if (!jumping) {
       if (
         !options.fadeInMs ||
@@ -1204,6 +1232,58 @@ export function createStationExteriors(
     return changed;
   }
   return {
+    /** The same entries become visible only when normal station rows arrive. */
+    prepare(poses: readonly StationPose[], until: number) {
+      if (!poses.length) return true;
+      ask();
+      if (!pieces) return false;
+      for (const pose of poses) {
+        if (UNDRAWN_PLANS.has(pose.planId)) continue;
+        const cached = entries.get(pose.id);
+        if (cached?.shown) continue;
+        if (performance.now() >= until) return false;
+        const key = pose.id;
+        arriving.add(key);
+        if (!cached) {
+          let work = compiling.get(key);
+          if (!work)
+            compiling.set(
+              key,
+              (work = prepareStationPlan({ ...pose, stationId: key })),
+            );
+          while (!work.next().done)
+            if (performance.now() >= until) return false;
+          compiling.delete(key);
+          if (performance.now() >= until) return false;
+        }
+        const own = entry(pose, pieces);
+        if (!own) continue;
+        own.root.setEnabled(false);
+        if (own.work && performance.now() < until) build(own, until);
+        if (!own.built) return false;
+        if (!own.warmed) {
+          own.warmed = true;
+          void buildShadersAhead(
+            own.root.getChildMeshes(),
+            () => framePassed(scene),
+            () => entries.get(key) === own,
+            false,
+            true,
+          ).then(() => {
+            if (entries.get(key) !== own) return;
+            enqueueWebGPUPipelinePrewarmRoot(scene, own.root, "scene");
+            own.shadersReady = true;
+          });
+        }
+        if (performance.now() >= until) return false;
+      }
+      return poses.every(
+        (p) =>
+          UNDRAWN_PLANS.has(p.planId) ||
+          entries.get(p.id)?.shown ||
+          entries.get(p.id)?.shadersReady,
+      );
+    },
     /** Under a landing pad: `undefined` when no ship goes down or up in view. */
     setHangar(stationId: string, hangar: StationHangarSeen | undefined) {
       if (hangar) hangars.set(stationId, hangar);
@@ -1239,6 +1319,7 @@ export function createStationExteriors(
       nowMs = Date.now(),
       still = false,
       travelling = hidden,
+      preview?: readonly StationPose[],
     ) {
       let changed = false;
       const lean = viewLean(camera, scene.getEngine().getAspectRatio(camera));
@@ -1251,21 +1332,41 @@ export function createStationExteriors(
           if (structure) options.ready(structure);
         }
       const kept = new Set(stations.map(({ id }) => id));
+      if (preview)
+        for (const pose of preview) {
+          if (kept.has(pose.id)) continue;
+          kept.add(pose.id);
+          // A departure may retain the same station as its destination. Revoking
+          // the ordinary row still hides the shell and removes its old crew.
+          const old = entries.get(pose.id);
+          if (old?.root.isEnabled(false)) {
+            old.root.setEnabled(false);
+            old.crew?.dispose();
+            old.crew = undefined;
+            changed = true;
+          }
+        }
+      for (const id of compiling.keys())
+        if (!kept.has(id)) compiling.delete(id);
       for (const id of arriving) if (!kept.has(id)) arriving.delete(id);
       const until =
-        travelling || arriving.size
+        travelling || arriving.size || options.fadeInMs
           ? performance.now() + BUILD_SLICE_MS
           : Infinity;
       for (const [id, old] of entries)
         if (!kept.has(id)) {
-          leave(id, old, hidden);
+          if (!old.shown && (old.warmed || old.work)) retire(old);
+          else leave(id, old, hidden);
           entries.delete(id);
           changed = true;
         }
       if (go(origin, hidden)) changed = true;
       while (left[0] && performance.now() - left[0].at > TWIN_MS)
-        left.shift()!.own.dispose();
-      if (travelling)
+        retire(left.shift()!.own);
+      if (retiring.length) release(Math.min(until, performance.now() + 1));
+      // An ordinary visibility row can arrive after the jump clock clears,
+      // or just before charge. A live exterior still has to share the frame.
+      if (travelling || options.fadeInMs)
         for (const pose of stations)
           if (!entries.get(pose.id)?.built && !UNDRAWN_PLANS.has(pose.planId))
             arriving.add(pose.id);
@@ -1310,7 +1411,9 @@ export function createStationExteriors(
             root.getChildMeshes(),
             () => framePassed(scene),
             () => !root.isDisposed(),
-          );
+          ).then(() => {
+            own.shadersReady = true;
+          });
         }
         if (hidden) continue;
         const hangar = hangars.get(pose.id);
@@ -1472,6 +1575,8 @@ export function createStationExteriors(
       disposed = true;
       for (const old of entries.values()) old.dispose();
       for (const { own } of left) own.dispose();
+      for (const { own } of retiring) own.dispose();
+      compiling.clear();
       for (const { own } of going.values()) own.dispose();
       entries.clear();
       going.clear();

@@ -6,7 +6,7 @@ import {
   LAB_CREW_CLEARANCE,
 } from "@sidereal/content/pilot-layout";
 import type { Point } from "@sidereal/content/ship-layout";
-import { prefabOrigin, readShipPrefab } from "@sidereal/content/ship-prefab";
+import { prefabOrigin, sharedShipPrefab } from "@sidereal/content/ship-prefab";
 import { cargoContainerCollision } from "@sidereal/sim/cargo-containers";
 import { withLines } from "@sidereal/sim/factory-line-designs";
 import { jumpDriveDeckObstacles } from "@sidereal/sim/jump-drive-place";
@@ -225,7 +225,7 @@ export function createDebugCollisionSource(
           const deckOrder =
             d.layout.decks.find((deck) => deck.id === deckId)?.order ?? 0;
           return {
-            doc: readShipPrefab(b.document),
+            doc: sharedShipPrefab(b.document, String(b.catalog)),
             catalog: prefabComponentCatalogFor(String(b.catalog)),
             deckOrder,
             jumpDrive: {} as Partial<

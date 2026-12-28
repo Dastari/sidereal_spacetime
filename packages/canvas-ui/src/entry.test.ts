@@ -454,7 +454,10 @@ describe("choosing a character", () => {
 });
 
 it("backs out while the character is leaving the pad", () => {
-  const f = create(1280, 720, chosen(crew("a"), { busy: "enter" }));
+  const f = create(960, 540, chosen(crew("a", "b", "c")));
+  expect(f.shown("CHARACTER SELECT")).toBe(true);
+  f.set(chosen(crew("a", "b", "c"), { busy: "enter" }));
+  expect(f.shown("CHARACTER SELECT")).toBe(false);
   f.key("Escape");
   expect(f.actions.cancel).toHaveBeenCalledOnce();
   f.ui.dispose();

@@ -5,9 +5,10 @@ const at: Surroundings = {
   ship: { x: 0, y: 0 },
   stations: [{ planId: "keystone", name: "Keystone", x: 0, y: 3000 }],
   fields: [
-    { name: "Far field", at: [9000, 0] },
-    { name: "Near field", at: [1840, 0] },
+    { id: "far", name: "Far field", at: [9000, 0] },
+    { id: "near", name: "Near field", at: [1840, 0] },
   ],
+  zoneIds: [],
   laser: true,
   jobs: [],
   nowMicros: 1000,
@@ -29,6 +30,21 @@ it("names a job never done, then the rocks, then a job again, and only what is t
   );
   expect(ideaInSpace({ ...at, stations: [], fields: [] })).toBeUndefined();
   expect(ideaInSpace({ ...at, ship: { x: 90_000, y: 0 } })).toBeUndefined();
+});
+
+it("gives the next mining step inside a charted field instead of sending the pilot to its centre", () => {
+  const here = {
+    ...at,
+    stations: [],
+    zoneIds: ["system", "near"],
+    flight: { seated: true, key: "M" },
+  };
+  expect(ideaInSpace(here)).toMatch(/Point at a rock/);
+  expect(ideaInSpace({ ...here, flight: { seated: false, key: "F" } })).toMatch(
+    /helm .*F/,
+  );
+  expect(ideaInSpace({ ...here, laser: false })).toMatch(/map .*M/);
+  expect(ideaInSpace({ ...here, zoneIds: ["system"] })).toMatch(/1.8 km away/);
 });
 
 it("uses the current controls for a first flight when there is no nearby work", () => {

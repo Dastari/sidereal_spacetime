@@ -7,6 +7,7 @@ import { shipBerths } from "@sidereal/sim/station-docking";
 import { parseCargo } from "@sidereal/sim/station-economy";
 import * as worldModule from "./index";
 import { remember } from "./captain-memory";
+import { CAPTAIN_RULES } from "@sidereal/content/shop-economy";
 import { CREDITS } from "@sidereal/content/currencies";
 import { moneyOf } from "./wallet";
 import { stepCaptains } from "./captains";
@@ -272,7 +273,13 @@ test("the captain remembers only a visible attacker, loses one load and returns 
   const v = visit("captain-robbery"),
     id = "captain.redwing";
   const captain = () => v.db.merchantCaptain.id.find(id)!;
+  const purse = () => v.db.factionPurse.id.find("federation");
   v.operator((ctx) => {
+    const station = ctx.db.stationPlanHost.stationId.find("keystone")!;
+    ctx.db.stationPlanHost.stationId.update({
+      ...station,
+      factionId: "federation",
+    });
     ctx.db.merchantCaptain.id.update({
       ...ctx.db.merchantCaptain.id.find(id)!,
       stage: "flight",
@@ -293,12 +300,15 @@ test("the captain remembers only a visible attacker, loses one load and returns 
     { event: "", volunteer: true },
   ]);
   v.move({ x: v.at().x + 250, y: v.at().y });
+  expect(purse()).toBeNull();
   for (const part of ENGINES) v.hit(part);
   v.until(() => !v.freighter(), 200);
   expect([...v.db.captainMemory.iter()]).toMatchObject([
     { event: "attacker", volunteer: false },
   ]);
   expect(captain()).toMatchObject({ stage: "lost", quantity: 0, small: false });
+  const loss = purse();
+  expect(loss?.balance).toBe(CAPTAIN_RULES.normal - CAPTAIN_RULES.raid);
   const crates = [...v.db.salvageContainer.iter()].filter(
     (s) => s.kind === "loot_crate" && s.sourceId === ship.shipId,
   );
@@ -310,6 +320,7 @@ test("the captain remembers only a visible attacker, loses one load and returns 
   v.advanceMicros(captain().due - v.now());
   v.operator((ctx) => stepCaptains(ctx, undefined));
   expect(captain()).toMatchObject({ stage: "bar", small: true, quantity: 0 });
+  expect(purse()).toEqual(loss);
 }, 240000);
 test("a pilot who volunteers and covers a real approach gets paid once by the arriving captain", () => {
   const v = visit("captain-escort"),

@@ -1,4 +1,6 @@
-import { expect, test } from "vitest";
+import { clip, indexSurface } from "./hole-surface";
+import { expect, test, vi } from "vitest";
+import type { Message } from "../structure/work";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
@@ -206,4 +208,101 @@ test("empty sockets vary by mount and keep their shape and turn across views", (
   ).toBeGreaterThan(1);
   expect(arrangement(lost.reverse())).toEqual(first);
   scene.dispose();
+});
+
+test("a salvo keeps its searches, but repair and disposal discard late replies", () => {
+  const messages: Message[] = [];
+  let worker!: Delayed;
+  class Delayed {
+    constructor() {
+      worker = this;
+    }
+    postMessage(msg: Message) {
+      messages.push(structuredClone(msg));
+    }
+    onmessage!: (e: unknown) => void;
+    onerror!: () => void;
+    terminate = vi.fn();
+    reply() {
+      const { id, request } = messages.shift()!;
+      if (request.kind !== "surface") throw Error("expected a surface search");
+      this.onmessage({
+        data: {
+          id,
+          value: { spot: { at: request.probe.fallback, normal: [0, 1, 0] } },
+        },
+      });
+    }
+  }
+  vi.stubGlobal("location", { search: "?structureWorker=1" });
+  vi.stubGlobal("Worker", Delayed);
+  const scene = testScene();
+  try {
+    const make = () => {
+      const root = new TransformNode("ship", scene);
+      MeshBuilder.CreateBox("hull", { size: 7, height: 5 }, scene).parent =
+        root;
+      const layer = createShipWoundLayer(scene, root, doc, catalog, {
+        exteriorOnly: true,
+      });
+      return {
+        layer,
+        count: () =>
+          root.getChildMeshes().filter((m) => m.name.includes(":hole:")).length,
+        step: (row: string) => {
+          for (let n = 0; n < 20; n++) layer.set(row, 1);
+        },
+      };
+    };
+    const one = make(),
+      two = make();
+    one.step("55,31|");
+    two.step("55,31|");
+    one.step("55,31 55,36|");
+    expect(messages.length).toBe(2);
+    worker.reply();
+    expect(one.count()).toBe(0);
+    one.step("55,31 55,36|");
+    expect(one.count()).toBe(1);
+    two.layer.dispose();
+    worker.reply();
+    one.step("");
+    worker.reply();
+    one.step("");
+    expect([one.count(), two.count()]).toEqual([0, 0]);
+    one.step("55,31|");
+    worker.onerror();
+    one.step("55,31|");
+    expect(one.count()).toBe(1);
+    one.layer.dispose();
+  } finally {
+    scene.dispose();
+    vi.unstubAllGlobals();
+  }
+  expect(worker.terminate).toHaveBeenCalledTimes(1);
+});
+
+test("surface blocks skip distant triangles without moving the cut at a shared edge", () => {
+  const positions = new Float32Array([
+    3, 0, 0, 4, 0, 0, 4, 0, 1, 0, 0, 0, -1, 0, 0, -1, 0, 1,
+  ]);
+  const indices = Array.from({ length: 101 }, (_, i) =>
+    i < 100 ? [0, 1, 2] : [3, 4, 5],
+  ).flat();
+  const blocks = indexSurface({ positions, indices, matrix: [] });
+  let reads = 0;
+  const inspect = new Proxy(indices, {
+    get(target, k, r) {
+      if (k !== "length") reads++;
+      return Reflect.get(target, k, r);
+    },
+  });
+  const planes = [
+    [1, 0, 0, 0],
+    [-1, 0, 0, 1],
+  ];
+  const all = clip(positions, indices, planes).next();
+  expect(all.value).toHaveLength(1);
+  expect(clip(positions, inspect, planes, blocks).next()).toEqual(all);
+  expect(reads).toBe(3);
 });

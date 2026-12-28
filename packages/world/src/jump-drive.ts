@@ -1,3 +1,5 @@
+import { arrivalDuration } from "./arrival-ready";
+import { advanceArrival, endArrival } from "./arrival-flight";
 import { QUANTUM } from "@sidereal/content/ship-fuel";
 /**
  * Server-authoritative jump drive for large ships (#248).
@@ -958,6 +960,7 @@ export function stepShipJumpDrives(
   for (const row of rows) {
     if (++processed > MAX_DRIVES_PER_TICK) break;
     if (!ctx.db.ship.id.find(row.shipId)) {
+      endArrival(ctx, row.shipId);
       ctx.db.shipJumpDrive.shipId.delete(row.shipId);
       continue;
     }
@@ -1029,7 +1032,16 @@ export function stepShipJumpDrives(
       {
         phase: row.phase,
         phaseStartedAtMicros: row.phaseStartedAtMicros,
-        phaseDurationMicros: row.phaseDurationMicros,
+        phaseDurationMicros:
+          row.phase === "transit"
+            ? arrivalDuration(
+                ctx,
+                row.shipId,
+                row.phaseStartedAtMicros,
+                row.phaseDurationMicros,
+                () => convoyOf(row.shipId),
+              )
+            : row.phaseDurationMicros,
         lastSteppedMicros: row.lastSteppedMicros,
         cooldownUntilMicros: row.cooldownUntilMicros,
         energyChargedMJ: row.energyChargedMJ,
@@ -1080,6 +1092,17 @@ export function stepShipJumpDrives(
     );
 
     const next = stepResult.state;
+    if (next.phase === "transit")
+      advanceArrival(
+        ctx,
+        row.shipId,
+        "drive",
+        row.targetSystemId,
+        arrivalX,
+        arrivalY,
+        next,
+      );
+    else if (row.phase === "transit") endArrival(ctx, row.shipId);
     // On the way nothing about the ship changes. Once a second its place is confirmed, so that somebody
     // who reloads the page learns the time of the server and sees the right moment of the jump.
     if (row.phase === "transit" && next.phase === "transit" && motion) {
@@ -1227,6 +1250,7 @@ export function stepShipJumpDrives(
 
     if (
       phaseChanged ||
+      next.phaseDurationMicros !== row.phaseDurationMicros ||
       chargedChanged ||
       fuelChanged ||
       arrivalChanged ||

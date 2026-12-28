@@ -81,12 +81,22 @@ const CONTROL_ROOMS = Object.entries(G.roomTypes)
 /** For the client: a ship as this player knows it. While rooms are missing it differs from its design,
  * so only the server's word stands for it. Without a bridge it is a ship that the player still
  * designs (#1491). */
-export const compileShownShip = (documentJson: string) =>
-  compileConstruction(documentJson, {
+export function compileShownShip(documentJson: string) {
+  let known = compiled.get(documentJson);
+  compiled.delete(documentJson);
+  known ??= compileConstruction(documentJson, {
     prefabDerivation:
       documentJson.includes(`"id":"${UNSEEN}`) ||
       !CONTROL_ROOMS.some((type) => documentJson.includes(type)),
   });
+  compiled.set(documentJson, known);
+  if (compiled.size > KEPT) compiled.delete(compiled.keys().next().value!);
+  return known;
+}
+/** The last ships aboard which somebody was: whoever comes in again does not wait for them.
+ * Readers take the text and parse it for themselves. */
+const compiled = new Map<string, ReturnType<typeof compileConstruction>>(),
+  KEPT = 3;
 
 /** Undefined for a document without a prefab or without rooms: there is nothing to hide by. */
 export function splitVisitorDocument(

@@ -8,6 +8,7 @@ import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { shaderBudget } from "../shader-budget";
 import { spaceVista, type MovingSky } from "@sidereal/content/environment";
 import {
   createAmbienceGlide,
@@ -62,6 +63,8 @@ export interface AreaFrame {
   readonly hidden: boolean;
   /** Time to build what may come later. */
   readonly quiet: boolean;
+  readonly vx?: number;
+  readonly vy?: number;
   readonly reducedFlash: boolean;
   readonly lights?: readonly FogLight[];
   /** Towards the sun, along the plane of the ships. */
@@ -172,6 +175,11 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     from = new Vector3(),
     axes = createViewAxes(),
     stone = rockPlace(scene);
+  const budget = shaderBudget(scene);
+  const density = new WeakMap<
+    SpaceRegion,
+    ReturnType<typeof prepareFogDensity>
+  >();
   const picture = () => (noise ??= createAreaNoise(scene));
   const theSky = () => (sky ??= createAreaSky(scene, root, picture()));
   const theFog = () => (fog ??= createAreaFog(scene, root, picture()));
@@ -372,7 +380,60 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       "scene",
     );
   }
+  /** A clear system may have warmed the static sky but still have no
+   * moving fog. A preview never advances the flow or enables its mesh. */
+  function prepareFlow(motion: FogMotion) {
+    if (!noise) {
+      picture();
+      return false;
+    }
+    if (!stream) {
+      theStream();
+      return false;
+    }
+    if (!stream.ready() || budget.built()) return false;
+    const now = theFlow(motion);
+    return !now || now.failed || now.ready();
+  }
+  let warmedFlow: FogMotion = "off",
+    probeAt = 0;
   return {
+    // The flow programs are the same in every system. No destination data
+    // is read here, and no fog mesh is activated by the warm-up.
+    prepareJumpFog(motion: FogMotion) {
+      if (motion === "off" || (warmedFlow === motion && flowMotion === motion))
+        return true;
+      if (budget.due("background")) return false;
+      const started = performance.now();
+      const ready = prepareFlow(motion);
+      if (ready) warmedFlow = motion;
+      budget.charge(started);
+      return ready;
+    },
+    prepareArrival(
+      next: SpaceRegion,
+      motion: FogMotion,
+      destination: { x: number; y: number },
+    ) {
+      if (!hasAmbience(next)) return true;
+      if (budget.due()) return false;
+      const started = performance.now();
+      try {
+        if (motion !== "off") {
+          let at = density.get(next);
+          if (!at) density.set(next, (at = prepareFogDensity(next)));
+          if (
+            at({ x: destination.x, y: destination.y, height: 0 }) > 0.002 &&
+            !prepareFlow(motion)
+          )
+            return false;
+        }
+        if (!warmed) prepare(motion);
+        return warmed;
+      } finally {
+        budget.charge(started);
+      }
+    },
     bindLens(
       material: import("@babylonjs/core/Materials/shaderMaterial").ShaderMaterial,
     ) {
@@ -398,7 +459,33 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         target.dust = spaceVista(f.id).dust;
       }
       const ambience = glide.update(target, f.dt, f.hidden);
-      if (any && f.quiet && !warmed) prepare(f.motion ?? "off");
+      if (any && f.quiet && !f.hidden && !budget.due("background")) {
+        const motion = f.motion ?? "off";
+        if (!warmed) {
+          const started = performance.now();
+          prepare(motion);
+          budget.charge(started);
+        } else if (
+          motion !== "off" &&
+          (warmedFlow !== motion || flowMotion !== motion) &&
+          (f.vx || f.vy) &&
+          performance.now() >= probeAt
+        ) {
+          // In ordinary flight use only the local public density function.
+          // Probe twice a second, or keep going while the passes are building.
+          const started = performance.now();
+          if (
+            densityAt({
+              x: f.x + (f.vx ?? 0) * 10,
+              y: f.y + (f.vy ?? 0) * 10,
+              height: 0,
+            }) > 0.002
+          ) {
+            if (prepareFlow(motion)) warmedFlow = motion;
+          } else probeAt = started + 500;
+          budget.charge(started);
+        }
+      }
       const skies = ambience.backdrop.flatMap(({ id, weight }) => {
           const sky = spaceVista(id).moving;
           return sky && weight > 0 ? [{ sky, weight }] : [];

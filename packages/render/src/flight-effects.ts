@@ -183,7 +183,12 @@ export function createFlightEffects(scene: Scene, shipRoot: TransformNode) {
   });
   const engines = new Map<string, { node: TransformNode; pieces: Mesh[] }>();
   const meshes: Mesh[] = [];
-  const forget = buildWhenQuiet(scene, () => meshes);
+  // Its shader is built before somebody first sits down at the helm; engines are known only then.
+  const sample = steppedVolumeMesh(scene, "exhaust-sample", 1, 1);
+  sample.material = materials[0]!;
+  sample.parent = root;
+  sample.setEnabled(false);
+  const forget = buildWhenQuiet(scene, () => [sample]);
   return {
     meshes,
     update(rows: readonly FlightEffectActuator[] = [], _reducedMotion = false) {
