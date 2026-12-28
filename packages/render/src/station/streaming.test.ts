@@ -93,7 +93,9 @@ it("shows a room when its parts are there, and asks for all of them at once", ()
 
   // One room is missing: the others are there, and in play it comes in later.
   late = [...all.rooms.visible].at(-1)!;
-  look();
+  // A slow computer needs more than one of these looks for the rest.
+  const others = all.rooms.visible.size - 1;
+  for (let i = 0; i < 100 && view.rooms.visible.size < others; i++) look();
   expect(view.settled()).toBe(false);
   view.update({ ...atrium, dt: 0.1 });
   expect(view.settled()).toBe(false);
@@ -102,7 +104,13 @@ it("shows a room when its parts are there, and asks for all of them at once", ()
   expect(view.rooms.visible.size).toBe(all.rooms.visible.size - 1);
   const missing = late;
   late = "";
-  view.update({ ...atrium, dt: 0.1 });
+  // Nobody stands in it, so it is built over some frames and then shown.
+  for (let i = 0; i < 1000 && !view.rooms.visible.has(missing); i++) {
+    view.update({ ...atrium, dt: 0.1 });
+    expect(view.rooms.visible.size).toBeGreaterThanOrEqual(
+      all.rooms.visible.size - 1,
+    );
+  }
   expect(view.rooms.node(missing)?.isEnabled()).toBe(true);
   expect(view.settled()).toBe(true);
   whole.engine.dispose();

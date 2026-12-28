@@ -142,14 +142,20 @@ function near(index: Index, x: number, y: number): Colliders {
     key = `${cx},${cy}`;
   let found = index.cells.get(key);
   if (found) return found;
+  // Asked for every edge of the deck at each new cell: no lists made here.
   const touches = (points: readonly StationPoint[]) => {
-    const xs = points.map((p) => p[0]),
-      ys = points.map((p) => p[1]);
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [px, py] of points) {
+      if (px < x0) x0 = px;
+      if (px > x1) x1 = px;
+      if (py < y0) y0 = py;
+      if (py > y1) y1 = py;
+    }
     return (
-      Math.min(...xs) <= cx + 1 + REACH_M &&
-      Math.max(...xs) >= cx - REACH_M &&
-      Math.min(...ys) <= cy + 1 + REACH_M &&
-      Math.max(...ys) >= cy - REACH_M
+      x0 <= cx + 1 + REACH_M &&
+      x1 >= cx - REACH_M &&
+      y0 <= cy + 1 + REACH_M &&
+      y1 >= cy - REACH_M
     );
   };
   const { whole } = index;
