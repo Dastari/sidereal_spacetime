@@ -12,6 +12,7 @@ import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTa
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Node } from "@babylonjs/core/node";
 import type { Scene } from "@babylonjs/core/scene";
 
 export interface TargetBox {
@@ -74,6 +75,15 @@ export function isPartOf(
   const away = Math.hypot(centre.x - x, centre.y - y, centre.z - z);
   return meshRadius <= radius * TOO_WIDE && away <= radius * 1.15;
 }
+/** The ship that this mesh is of: the id of another player's, or `own`. Undefined for all else. */
+function shipOf(mesh: AbstractMesh, own?: TransformNode) {
+  for (let node: Node | null = mesh; node; node = node.parent) {
+    if (node === own) return "own";
+    if (node.metadata?.remoteShipId)
+      return node.metadata.remoteShipId as string;
+  }
+  return undefined;
+}
 /** Where the picture lies on the screen, and which part of it a scrolled window still shows. */
 export function placeOnScreen(
   at: TargetBox,
@@ -115,6 +125,8 @@ export function createTargetView(
   locate: (kind: string, id: string) => Sphere | undefined,
   /** A part of it that the scene has switched off, and that belongs in the picture. */
   switchedOff?: (kind: string, id: string) => TransformNode | undefined,
+  /** The ship one is aboard. */
+  ownShip?: () => TransformNode | undefined,
 ) {
   let own: ReturnType<typeof create> | undefined;
   let shown: { key: string; kind: string; id: string } | undefined;
@@ -183,8 +195,9 @@ export function createTargetView(
     eye.maxZ = away + radius * 2.5;
     eye.layerMask = camera.layerMask;
   }
-  const parts = (kind: string, sphere: Sphere): AbstractMesh[] =>
-    scene.meshes.filter((mesh) => {
+  const parts = (kind: string, id: string, sphere: Sphere): AbstractMesh[] => {
+    const own = ownShip?.();
+    return scene.meshes.filter((mesh) => {
       if (
         leftOut(mesh.name) ||
         !mesh.isEnabled() ||
@@ -196,8 +209,12 @@ export function createTargetView(
       if (holdsPile(kind, mesh.name)) return true;
       const { centerWorld, radiusWorld } =
         mesh.getBoundingInfo().boundingSphere;
-      return isPartOf(sphere, centerWorld, radiusWorld);
+      if (!isPartOf(sphere, centerWorld, radiusWorld)) return false;
+      // However near a ship is to the target, it is not a part of it.
+      const ship = shipOf(mesh, own);
+      return !ship || (kind === "ship" && ship === id);
     });
+  };
   function hide() {
     shown = woken = undefined;
     own?.dispose();
@@ -256,7 +273,7 @@ export function createTargetView(
         // It has not moved along while it was off.
         for (const mesh of woken?.getChildMeshes() ?? [])
           mesh.computeWorldMatrix(true);
-        own.texture.renderList = parts(shown.kind, sphere);
+        own.texture.renderList = parts(shown.kind, shown.id, sphere);
         woken?.setEnabled(false);
       }
       own.texture.resetRefreshCounter();

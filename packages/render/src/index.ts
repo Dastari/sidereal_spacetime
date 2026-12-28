@@ -2317,6 +2317,7 @@ async function buildWorld(
     // Under the shut hatch of a hangar.
     (kind, id) =>
       kind === "station" ? stationExteriors.outsideHidden(id) : undefined,
+    () => (stationVessel ? undefined : shipRoot),
   );
   /** A point of the world on the canvas, in CSS pixels. */
   const pointOnScreen = (at: Vector3) => {
