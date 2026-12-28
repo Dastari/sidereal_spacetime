@@ -68,6 +68,21 @@ const skinOn = (mesh: Mesh) =>
  * Only static opaque paint is baked. Retain glass, lamps, masks and overlays
  * as individual sources. Never sample a private deck or an instance pose. */
 export function compactExterior(meshes: readonly Mesh[], joint = false) {
+  const steps = compactExteriorSteps(meshes, joint);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+/** So many corners between two pauses. */
+const CORNERS = 4096;
+/** The same in small steps, for a ship that is being flown. `within`: the frame it is made for, when it is
+ * not that of the world. The ship may move between two steps. */
+export function* compactExteriorSteps(
+  meshes: readonly Mesh[],
+  joint = false,
+  within?: TransformNode,
+) {
   const batches: Mesh[] = [];
   let vertices = 0,
     indices = 0;
@@ -96,7 +111,7 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
   if (
     (joint
       ? !batches.length || batches.length !== meshes.length
-      : batches.length < 8) ||
+      : batches.length < (within ? 2 : 8)) ||
     vertices > 580000
   )
     return;
@@ -118,7 +133,9 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
   let paintwork: HullSurface["paintwork"];
   // The panel lines, slots and bolts of the hull. Everything else is plain there.
   const skin = joint ? undefined : batches.map(skinOn).find(Boolean),
-    skins = skin && new Float32Array(vertices * 2);
+    skins = skin && new Float32Array(vertices * 2),
+    /** Each part keeps its own finish, named in the fourth channel of its colour. */
+    finished = !!skin || !!within;
   let base = 0,
     offset = 0;
   /** Which triangles belong to which part of the ship. */
@@ -150,7 +167,12 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
       }
       slot++;
     }
-    const world = mesh.computeWorldMatrix(true);
+    yield;
+    const world = within
+      ? mesh
+          .computeWorldMatrix(true)
+          .multiply(Matrix.Invert(within.computeWorldMatrix(true)))
+      : mesh.computeWorldMatrix(true);
     world.toNormalMatrix(normal);
     const band = patternOn(mesh, mat);
     if (band) {
@@ -170,6 +192,7 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
       for (let i = base; i < base + mesh.getTotalVertices(); i++)
         skins?.set(PLAIN_AT, i * 2);
     for (let i = 0; i < mesh.getTotalVertices(); i++) {
+      if (i % CORNERS === CORNERS - 1) yield;
       const j = 3 * i,
         k = 4 * i,
         p = 3 * (base + i),
@@ -193,7 +216,7 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
       colors[c] = tint.r * (paint?.[k] ?? 1);
       colors[c + 1] = tint.g * (paint?.[k + 1] ?? 1);
       colors[c + 2] = tint.b * (paint?.[k + 2] ?? 1);
-      colors[c + 3] = skins ? (solid ? (paint?.[k + 3] ?? 1) : row) : 1;
+      colors[c + 3] = finished ? (solid ? (paint?.[k + 3] ?? 1) : row) : 1;
     }
     for (const range of rangesOf(mesh))
       ranges.push({ ...range, indexStart: offset + range.indexStart });
@@ -208,20 +231,32 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
     }
     base += mesh.getTotalVertices();
   }
+  yield;
   const scene = batches[0].getScene();
   const mesh = new Mesh(batches[0].name + ":formation", scene);
-  const data = new VertexData();
-  data.positions = positions;
-  data.normals = normals;
-  data.colors = colors;
-  if (uvs) data.uvs = uvs;
-  data.indices = triangles;
-  data.applyToMesh(mesh);
-  if (paintwork)
-    mesh.setVerticesData(PATTERN_ATTRIBUTE, paintwork.marks, false, 3);
-  if (skins) mesh.setVerticesData("shipSkin", skins, false, 2);
-  mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
   mesh.isVisible = false;
+  let whole = false;
+  try {
+    // One buffer for each pause: a large ship sends 20 MB to the card.
+    mesh.setVerticesData("position", positions);
+    yield;
+    mesh.setVerticesData("normal", normals);
+    yield;
+    mesh.setVerticesData("color", colors);
+    yield;
+    if (uvs) mesh.setVerticesData("uv", uvs);
+    if (paintwork)
+      mesh.setVerticesData(PATTERN_ATTRIBUTE, paintwork.marks, false, 3);
+    if (skins) mesh.setVerticesData("shipSkin", skins, false, 2);
+    yield;
+    mesh.setIndices(triangles, positions.length / 3);
+    yield;
+    whole = true;
+  } finally {
+    // Whoever made it stopped halfway.
+    if (!whole) mesh.dispose();
+  }
+  mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
   mesh.isPickable = false;
   mesh.hasVertexAlpha = false;
   mesh.metadata = joint
@@ -231,17 +266,27 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
   finish.albedoColor = Color3.White();
   if (paintwork) new PatternPaint(finish, paintwork.pattern);
   // Match the public hull's key-light share across both paint and joint swaps.
-  const { directIntensity, metallicF0Factor } = batches[0]
-    .material as PBRMaterial;
+  const {
+    directIntensity,
+    metallicF0Factor,
+    maxSimultaneousLights,
+    twoSidedLighting,
+    backFaceCulling,
+  } = batches[0].material as PBRMaterial;
   finish.directIntensity = directIntensity;
+  if (within) {
+    finish.maxSimultaneousLights = maxSimultaneousLights;
+    finish.twoSidedLighting = twoSidedLighting;
+    finish.backFaceCulling = backFaceCulling;
+  }
   finish.metallicF0Factor = metallicF0Factor;
   finish.allowShaderHotSwapping = false;
   finish.metallic = 0.24;
   finish.roughness = 0.62;
-  if (skin) {
+  if (finished) {
     applySurfaceFinish(finish, "plastic-light", { clearCoat: false });
     new ShipFinishes(finish);
-    skin.putOn(finish);
+    skin?.putOn(finish);
   }
   if (emission) {
     const texture = RawTexture.CreateRGBATexture(
