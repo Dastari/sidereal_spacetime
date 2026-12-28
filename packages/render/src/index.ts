@@ -4894,6 +4894,10 @@ async function buildWorld(
       (id === state.selfCharacterId ? crew?.lineGrip(out) : undefined) ??
       evaCrew?.lineGrip(id, out) ??
       0,
+    {
+      comes: (id) => !!evaCrew?.linePerson.comes(id),
+      goes: (id, out) => !!evaCrew?.linePerson.goes(id, out),
+    },
   );
   const pileAt = new Vector3(),
     toShipRoot = new Matrix();
