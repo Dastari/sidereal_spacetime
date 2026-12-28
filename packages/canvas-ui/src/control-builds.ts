@@ -50,6 +50,7 @@ const drawBuild: NonNullable<typeof builds.control> = (c, r, style, state) => {
         ? mix(uiTheme.surface.panel, style.fill, 0.2)
         : style.fill;
   c.save();
+  c.miterLimit = 3;
   if (fill) {
     shapePath(c, r, shape);
     c.fillStyle = fill;
@@ -137,6 +138,7 @@ const drawBuild: NonNullable<typeof builds.control> = (c, r, style, state) => {
 
 const drawPanelForm: NonNullable<typeof builds.panel> = (c, r, form, paint) => {
   c.save();
+  c.miterLimit = 3;
   if (paint.ground) {
     paint.path();
     c.fillStyle = paint.ground;

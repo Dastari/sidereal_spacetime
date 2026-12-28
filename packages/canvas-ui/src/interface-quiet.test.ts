@@ -1,0 +1,172 @@
+/** The rules of what the interface may cost (owner, 2026-12-28: speed first). */
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  fixtureActions,
+  states,
+} from "../../../scripts/game-ui-review/fixtures";
+import { createGameUI, type GameUIState } from "./index";
+import { inkContext } from "./kit/test-context";
+import { kitFixture } from "./kit/test-fixture";
+import type { Rect } from "./layout";
+
+const W = 1280,
+  H = 720;
+const surface = vi.hoisted(() => ({
+  make: () => undefined as unknown,
+  paint: () => {},
+}));
+vi.mock("./scene-surface", () => ({
+  sceneSurface: () => (paint: () => void) => {
+    surface.paint = paint;
+    return surface.make();
+  },
+}));
+let sent: Rect[] = [];
+beforeEach(() => {
+  sent = [];
+  const layer = (on: Rect[]) => {
+    const ctx = inkContext();
+    return {
+      layer: { isEnabled: true, dispose() {} },
+      texture: {
+        ...{ hasAlpha: true, getContext: () => ctx, scaleTo() {} },
+        send: (part?: Rect) => void on.push(part ?? { x: 0, y: 0, w: W, h: H }),
+        dispose() {},
+      },
+    };
+  };
+  surface.make = () => ({ ...layer(sent), marks: layer([]), stop() {} });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function play(name: string, change: Partial<GameUIState> = {}) {
+  vi.stubGlobal(
+    "Image",
+    class {
+      addEventListener() {}
+    },
+  );
+  vi.stubGlobal("innerWidth", W);
+  vi.stubGlobal("innerHeight", H);
+  const f = kitFixture(W, H);
+  Object.assign(document, {
+    createElement: () => ({ getContext: () => inkContext() }),
+  });
+  let state = { ...states[name]!, ...change },
+    revision = 17;
+  const actions = fixtureActions(
+      () => state,
+      () => {},
+      () => {},
+    ),
+    game = createGameUI(f.ui.canvas, {} as never, state, actions, []);
+  /** Frames of the picture, and what the server says twenty times a second. */
+  const run = (ms: number, next: (t: number) => Partial<GameUIState>) => {
+    sent.length = 0;
+    const before = game.paintMetrics();
+    for (let t = 0; t < ms; t += 10) {
+      f.advance(10);
+      if (t % 50 === 0) {
+        state = { ...state, revision: String(++revision), ...next(t) };
+        game.update(state, actions);
+      }
+      surface.paint();
+    }
+    const now = game.paintMetrics();
+    return {
+      whole: now.repaints - before.repaints,
+      pieces: (now.pieces ?? 0) - (before.pieces ?? 0),
+      sent: [...sent],
+    };
+  };
+  if (name === "chart") game.openChart();
+  run(1000, () => ({}));
+  return { game, run };
+}
+const still = () => ({}),
+  NOTHING = { whole: 0, pieces: 0, sent: [] };
+
+it.each(["helm", "foot", "trouble", "station", "autopilot", "chart"])(
+  "a quiet %s paints nothing for a second",
+  (name) => {
+    const { run } = play(name);
+    expect(run(1000, still)).toEqual(NOTHING);
+  },
+);
+
+it("a walk paints nothing: the place alone stands nowhere on the picture", () => {
+  const { run } = play("foot");
+  expect(run(1000, (t) => ({ x: t / 100, y: t / 300 }))).toEqual(NOTHING);
+});
+
+it("a speed that runs paints its own field alone, ten times a second at most", () => {
+  const { run } = play("helm"),
+    { whole, pieces, sent } = run(1000, (t) => ({ speed: 142.6 + t / 90 }));
+  expect(whole).toBe(0);
+  expect(pieces).toBeGreaterThanOrEqual(8);
+  expect(pieces).toBeLessThanOrEqual(10);
+  // Its number, not the plate it stands on.
+  for (const { w, h } of sent) expect(w * h).toBeLessThan(90 * 45);
+});
+
+it("what a fight, a flight and a suit use up is painted in its plate, ten times a second at most", () => {
+  const plate = (name: string, next: (t: number, s: GameUIState) => object) => {
+      const { run } = play(name);
+      return run(1000, (t) => next(t, states[name]!));
+    },
+    fight = plate("helm", (t, { shipHud }) => ({
+      shipHud: {
+        ...shipHud,
+        shields: shipHud!.shields!.map((s) => ({
+          ...s,
+          chargeHp: 700 - t / 5,
+        })),
+        integrity: { ...shipHud!.integrity!, hp: 8000 - t },
+      },
+    })),
+    suit = plate("eva", (t, { eva }) => ({
+      eva: {
+        ...eva,
+        reserves: {
+          ...eva!.reserves,
+          oxygenLitres: { current: 400 - t / 10, max: 600 },
+        },
+      },
+    }));
+  for (const { whole, pieces } of [fight, suit]) {
+    expect(whole).toBe(0);
+    expect(pieces).toBeGreaterThanOrEqual(8);
+    expect(pieces).toBeLessThanOrEqual(10);
+  }
+});
+
+it("paints nothing while another tool has the screen, and everything after it", () => {
+  const { game, run } = play("helm"),
+    fly = (t: number) => ({ speed: 142 + t });
+  game.setVisible(false);
+  expect(run(1000, fly)).toEqual(NOTHING);
+  game.setVisible(true);
+  expect(run(1000, still).whole).toBeGreaterThan(0);
+});
+
+it("an open inventory is hardly painted for the flight behind it", () => {
+  const { game, run } = play("helm");
+  expect(game.openContainer(states.helm!.inventory!.containers[0]!.id)).toBe(
+    true,
+  );
+  run(1000, still);
+  expect(game.blocked()).toBe(true);
+  const { whole, sent } = run(1000, (t) => ({ speed: 142 + t, x: t, y: t }));
+  expect(whole).toBeLessThanOrEqual(2);
+  expect(sent).toEqual([]);
+});
+
+it("the map of a slow ship stands still, and its distances run ten times a second at most", () => {
+  const { run } = play("chart"),
+    { whole, sent } = run(1000, (t) => ({ x: 1284.6 + t / 1000 }));
+  expect(whole).toBeLessThanOrEqual(10);
+  for (const { w, h } of sent) expect(w * h).toBeLessThan((W * H) / 20);
+});

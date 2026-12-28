@@ -8,7 +8,6 @@
  * is a lens shift.
  */
 export const HANGAR_PLATE = {
-  url: "/assets/ui/hangar-r002.webp",
   width: 1672,
   height: 941,
   /**
@@ -138,8 +137,8 @@ export const FRAME = { width: 1.24, bottom: 0.12, top: 2.1 } as const;
 
 const CENTRE = floorPoint(836, 737);
 const SIDE = { left: floorPoint(535, 688), right: floorPoint(1131, 688) };
-/** Behind the right-hand gap, where a fourth character stays visible. */
-const REAR = floorPoint(985, 634);
+/** The fourth berth has its own column, clear of both adjacent helmets. */
+const REAR = floorPoint(1454, 688);
 
 export type StageSpot = {
   /** Character ID, or undefined for an empty platform. */

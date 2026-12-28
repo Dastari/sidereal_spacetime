@@ -812,6 +812,7 @@ import {
 } from "./station-shops-tables";
 import { SHOP_TEST_PLAN_ENV_KEY } from "./station-shop-place";
 import * as stationHull from "./station-hull";
+import * as stationRooms from "./station-room-views";
 import * as stationPlan from "./station-plan-host";
 import * as stationPlanTables from "./station-plan-tables";
 import * as stationPower from "./station-power";
@@ -6135,6 +6136,11 @@ export const visibleStations = db.view(
   { name: "visible_stations", public: true },
   t.array(stationPlanTables.visibleStationProjection),
   auth.gameView(stationPlan.visibleStations),
+);
+export const ownStationRooms = db.view(
+  { name: "own_station_rooms", public: true },
+  t.array(stationRooms.stationRoomProjection),
+  auth.gameView(stationRooms.ownStationRooms),
 );
 export const publishedStationPlan = db.procedure(
   { planId: t.string(), planRevision: t.u32() },

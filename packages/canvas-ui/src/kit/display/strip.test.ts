@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kitFixture } from "../test-fixture";
+import * as popover from "../overlays/popover";
 import { drawStripCells, drawStripProgress, type StripCell } from "./strip";
 
 let kit: ReturnType<typeof kitFixture>;
@@ -48,4 +49,19 @@ it("draws the bar of the time that is left, and only its rail without one", () =
   expect(fill).toHaveBeenCalledTimes(2);
   drawStripProgress(ui, r, { text: "Keystone", progress: 0.25 });
   expect(fill).toHaveBeenLastCalledWith(0, 0, 50, 2);
+});
+
+it("a tooltip never repeats the word on the button", () => {
+  const tips = vi.spyOn(popover, "drawTooltip"),
+    menu = { id: "menu", label: "Menu", icon: "menu" } as const,
+    draw = (cell: StripCell) => {
+      tips.mockClear();
+      kit.ui.draw = () =>
+        void drawStripCells(kit.ui, { x: 10, y: 80, w: 90, h: 36 }, [cell]);
+      kit.paint();
+      return tips.mock.calls.length > 0;
+    };
+  expect(draw(menu)).toBe(true);
+  expect(draw({ ...menu, text: "Menu" })).toBe(false);
+  expect(draw({ ...menu, text: "Menu", note: "Not now." })).toBe(true);
 });

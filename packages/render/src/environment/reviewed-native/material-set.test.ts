@@ -8,6 +8,9 @@ import { expect, test } from "vitest";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { createReviewedMaterialSet } from "./material-set";
+import { TransmissionHelper } from "@babylonjs/loaders/glTF/2.0/Extensions/transmissionHelper";
+import { PBRMaterialLoadingAdapter } from "@babylonjs/loaders/glTF/2.0/pbrMaterialLoadingAdapter";
+import { maintainSceneTransmission } from "../../transmission-lifecycle";
 import { showBehindIce } from "./planet-ice-copy";
 import { acquireReferenceTransmission } from "./planet_reference_transmission";
 import type { ReferenceMaterialRole } from "./planet_reference_materials";
@@ -83,5 +86,45 @@ test("the ice of a planet shows its own ground and the sky, never a ship or a ga
     (scene as Scene & { _transmissionHelper?: unknown })._transmissionHelper,
   ).toBeUndefined();
   glass.dispose();
+  engine.dispose();
+});
+
+test("a planet that comes after a ship with glass does not make the whole scene be drawn twice", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  scene.activeCamera = new FreeCamera("camera", new Vector3(0, 0, -200), scene);
+  // What loading the ship leaves behind.
+  const helper = new TransmissionHelper({}, scene),
+    transmission = maintainSceneTransmission(scene);
+  helper.addMaterialImpl({
+    materialClass: PBRMaterial,
+    adapterClass: PBRMaterialLoadingAdapter,
+  });
+  CreateBox("ship", { size: 10 }, scene).material = new PBRMaterial(
+    "hull",
+    scene,
+  );
+  let copies = 0;
+  (helper.getOpaqueTarget() as RenderTargetTexture).onBeforeBindObservable.add(
+    () => void copies++,
+  );
+  const clear = new PBRMaterial("ice", scene);
+  clear.subSurface.isRefractionEnabled = true;
+  const glass = acquireReferenceTransmission(scene, [clear]);
+  // Each level of detail is a mesh of its own, and each made the helper take the ice over.
+  for (const level of ["near", "far"]) {
+    CreateBox(level, { size: 60 }, scene).material = clear;
+    // The helper looks at a new mesh a moment later.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(clear.subSurface.refractionTexture).toBe(helper.getOpaqueTarget());
+    scene.render();
+    expect(clear.subSurface.refractionTexture).toBe(glass.target);
+  }
+  for (let i = 0; i < 3; i++) scene.render();
+  expect(copies).toBe(0);
+  glass.dispose();
+  scene.render();
+  expect(clear.subSurface.refractionTexture).not.toBe(glass.target);
+  transmission.dispose();
   engine.dispose();
 });
