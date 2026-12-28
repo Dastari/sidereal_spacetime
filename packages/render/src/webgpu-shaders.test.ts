@@ -817,6 +817,43 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     scene.dispose();
   }, 60_000);
 
+  it("compiles both outlines and every picture pass without translators", async () => {
+    const native = await createWebGPUShaderHarness();
+    const load = vi.spyOn(native.engine, "prepareGlslangAndTintAsync");
+    vi.stubGlobal("location", { search: "?wgsl=1" });
+    const scene = new Scene(native.engine);
+    new ArcRotateCamera("camera", 0.4, 1, 20, Vector3.Zero(), scene);
+    try {
+      createObjectOutline(scene);
+      createSelectionSilhouette(
+        scene,
+        [CreateBox("selected", {}, scene)],
+        "placement",
+      );
+      const names = Object.keys(ShaderStore.ShadersStore).filter(
+        (key) => key.startsWith("sidereal") && key.endsWith("FragmentShader"),
+      );
+      const passes = names.map((key) => {
+        expect(ShaderStore.ShadersStoreWGSL[key], key).toBeTruthy();
+        return new PostProcess(key, key.replace(/FragmentShader$/, ""), {
+          engine: native.engine,
+          shaderLanguage: ShaderLanguage.WGSL,
+        });
+      });
+      await compileScene(scene);
+      await expect
+        .poll(() => passes.every((pass) => pass.isReady()), { timeout: 10000 })
+        .toBe(true);
+      expect(native.modules.length).toBeGreaterThanOrEqual(names.length * 2);
+      expect(load).not.toHaveBeenCalled();
+      harness.modules.push(...native.modules);
+    } finally {
+      vi.unstubAllGlobals();
+      load.mockRestore();
+      scene.dispose();
+      native.dispose();
+    }
+  }, 30000);
   it("registered sidereal post-process shaders", async () => {
     const scene = sceneWithCamera();
     createObjectOutline(scene);
