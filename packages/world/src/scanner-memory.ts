@@ -35,6 +35,7 @@ export const scannerReception = table(
     sourceId: t.string(),
     key: t.string(),
     sample: t.string(),
+    sampledMs: t.f64(),
     checkpointMs: t.f64(),
   },
 );
@@ -65,7 +66,7 @@ type Fix = {
   receiver?: string;
 };
 const LIMIT = 32;
-type Contact = Omit<Fix, "seenMs">;
+type Contact = Omit<Fix, "seenMs"> & { seenMs?: number };
 
 const CHECKPOINT_MS = 10000;
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -91,7 +92,7 @@ export function recordFixes(
       station,
       channel,
       systemId,
-      seenMs: now,
+      seenMs: hit.seenMs ?? now,
     });
   }
   for (const f of prior) {
@@ -110,8 +111,8 @@ function save(db: Db, characterId: string, ended: Contact[], now: number) {
 }
 /** A lost fix comes exclusively from the previous filtered sample. Never
  * read the departing target's current position, even on revocation. */
-function finish(db: Db, current: Reception, now: number) {
-  save(db, current.characterId, JSON.parse(current.sample), now);
+function finish(db: Db, current: Reception) {
+  save(db, current.characterId, JSON.parse(current.sample), current.sampledMs);
   db.scannerReception.characterId.delete(current.characterId);
 }
 export function endScans(ctx: Context, characterId: string, last: boolean) {
@@ -120,8 +121,7 @@ export function endScans(ctx: Context, characterId: string, last: boolean) {
     ctx.db.explorationFocus.characterId.delete(characterId);
   if (!last) return;
   const current = ctx.db.scannerReception?.characterId.find(characterId);
-  if (current)
-    finish(ctx.db, current, Number(ctx.timestamp.microsSinceUnixEpoch / 1000n));
+  if (current) finish(ctx.db, current);
 }
 function update(
   db: Db,
@@ -134,12 +134,19 @@ function update(
   const table = db.scannerReception,
     current = table.characterId.find(characterId);
   if (!contacts.length) {
-    if (current) finish(db, current, now);
+    if (current) finish(db, current);
     return;
   }
   const sample = JSON.stringify(contacts);
   if (!current) {
-    table.insert({ characterId, sourceId, key, sample, checkpointMs: now });
+    table.insert({
+      characterId,
+      sourceId,
+      key,
+      sample,
+      sampledMs: now,
+      checkpointMs: now,
+    });
     return;
   }
   const checkpoint = now - current.checkpointMs >= CHECKPOINT_MS;
@@ -154,12 +161,22 @@ function update(
   const ended = (JSON.parse(current.sample) as Contact[]).filter(
     (c) => !active.has(c.contactId),
   );
-  save(db, characterId, checkpoint ? [...ended, ...contacts] : ended, now);
+  // Even on loss, use the timestamp of the saved measurement. A stationary
+  // return need not update its row between checkpoints.
+  save(
+    db,
+    characterId,
+    checkpoint
+      ? [...ended, ...contacts.map((c) => ({ ...c, seenMs: now }))]
+      : ended,
+    current.sampledMs,
+  );
   table.characterId.update({
     characterId,
     sourceId,
     key,
     sample,
+    sampledMs: now,
     checkpointMs: checkpoint ? now : current.checkpointMs,
   });
 }
@@ -182,7 +199,7 @@ export function updateBearings(
       admission.shipId !== shipId
     ) {
       const previous = db.scannerReception.characterId.find(characterId);
-      if (previous) finish(db, previous, now);
+      if (previous) finish(db, previous);
       continue;
     }
     const { systemId } = admission;

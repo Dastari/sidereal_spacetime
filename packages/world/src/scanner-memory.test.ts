@@ -20,9 +20,13 @@ test("the log holds at most 32 approved fixes and never keeps receiver IDs", () 
   const scan = recordFixes(undefined, hits, 1);
   expect(JSON.parse(scan)).toHaveLength(32);
   expect(recordFixes(scan, [], 2500)).toBe(scan);
-  const next = recordFixes(scan,[{...hits[0]!,x:200,receiver:'private'}],3000);
-  expect(JSON.parse(next)[0]).toMatchObject({x:200,seenMs:3000});
-  expect(next).not.toContain('private');
+  const next = recordFixes(
+    scan,
+    [{ ...hits[0]!, x: 200, receiver: "private" }],
+    3000,
+  );
+  expect(JSON.parse(next)[0]).toMatchObject({ x: 200, seenMs: 3000 });
+  expect(next).not.toContain("private");
   expect(JSON.parse(next)[1].seenMs).toBe(1);
 });
 test("standing up keeps the powered plot and a lost contact stays frozen for only its reader", () => {
@@ -49,7 +53,7 @@ test("standing up keeps the powered plot and a lost contact stays frozen for onl
   w.move({ heading: 0, omega: 0 });
   const read = (auth = w.pilot.auth) => ({
     plot: world.ownScannerPlot(w.harness.viewContext(auth))[0],
-    flight:world.ownFlightBearings(w.harness.viewContext(auth)),
+    flight: world.ownFlightBearings(w.harness.viewContext(auth)),
     history: world.ownScannerHistory(w.harness.viewContext(auth)),
   });
   place(550);
@@ -67,20 +71,39 @@ test("standing up keeps the powered plot and a lost contact stays frozen for onl
     seenMs: 0,
   });
   expect(live.contactId).not.toContain(second.shipId);
-  expect(read(other.auth).flight.some(f=>f.contactId===live.contactId)).toBe(false);
+  expect(
+    read(other.auth).flight.some((f) => f.contactId === live.contactId),
+  ).toBe(false);
   place(650);
   expect(w.db.scannerMemory.characterId.find(w.characterId)).toBeFalsy();
-  const last=read().flight.find(e=>e.contactId===live.contactId)!;
+  const last = read().flight.find((e) => e.contactId === live.contactId)!;
   expect(last).toBeDefined();
   w.helm(false);
-  expect(read().plot!.echoes.some(e=>e.contactId===live.contactId)).toBe(true);
+  expect(read().plot!.echoes.some((e) => e.contactId === live.contactId)).toBe(
+    true,
+  );
+  const previous = w.db.scannerReception.characterId.find(w.characterId)!;
+  const mounts = JSON.parse(previous.key) as [string][];
+  w.operator(({ db, timestamp }) => {
+    for (const [mountId] of mounts)
+      db.shipDisruption.insert({
+        shipId: w.shipId,
+        mountId,
+        key: w.shipId + "|" + mountId,
+        untilMicros: timestamp.microsSinceUnixEpoch + 10_000_000n,
+      });
+  });
+  expect(read().flight).toEqual([]);
+  expect(read().plot).toBeUndefined();
+  // A target moves while reception is down. The departing position and
+  // time cannot be inferred from the new history row.
   place(25000);
   expect(read().flight).toEqual([]);
   const known = read().history.find((e) => e.contactId === live.contactId);
   expect(known).toMatchObject({
     x: last.x,
     y: last.y,
-    seenMs: expect.any(Number),
+    seenMs: previous.sampledMs,
   });
   expect(known?.seenMs).toBeGreaterThan(0);
   expect(read(other.auth).history).not.toContainEqual(known);
@@ -99,17 +122,24 @@ test("disconnect freezes reception at departure and closes the reader's current 
       chunkY: 0,
       active: true,
     });
-    const sample=JSON.stringify([
-        {
-          contactId: "fix",
-          x: 0,
-          y: 0,
-          channel: "EM",
-          systemId,
-          station: false,
-        },
-      ]);
-    ctx.db.scannerReception.insert({characterId, sourceId:w.shipId, sample, key:"fixture",checkpointMs:1});
+    const sample = JSON.stringify([
+      {
+        contactId: "fix",
+        x: 0,
+        y: 0,
+        channel: "EM",
+        systemId,
+        station: false,
+      },
+    ]);
+    ctx.db.scannerReception.insert({
+      characterId,
+      sourceId: w.shipId,
+      sample,
+      key: "fixture",
+      sampledMs: 1234,
+      checkpointMs: 1,
+    });
 
     world.signOutGame(ctx, {});
     expect(ctx.db.explorationFocus.characterId.find(characterId)).toBeFalsy();
@@ -117,7 +147,7 @@ test("disconnect freezes reception at departure and closes the reader's current 
     expect(
       JSON.parse(ctx.db.scannerMemory.characterId.find(characterId)!.log)[0]
         .seenMs,
-    ).toEqual(Number(ctx.timestamp.microsSinceUnixEpoch / 1000n));
+    ).toEqual(1234);
   });
 });
 

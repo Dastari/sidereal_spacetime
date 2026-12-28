@@ -8,6 +8,7 @@ test("a dropped echo freezes between surveys and cannot follow a character chang
     x: 500,
     y: 0,
     hostile: true,
+    pingedUntilMs: 4000,
     faction: "Known",
     channel: "EM",
   };
@@ -19,6 +20,7 @@ test("a dropped echo freezes between surveys and cannot follow a character chang
           find: () => (active ? { systemId: "here", echoes: [echo] } : null),
         },
       },
+      ownFlightBearings: { iter: () => [] },
       ownScannerHistory: { iter: () => [] },
     },
   } as unknown as DbConnection;
@@ -26,10 +28,19 @@ test("a dropped echo freezes between surveys and cannot follow a character chang
     sensorPicture(conn, actor, "here", "ship", at).echoes;
   expect(read(100)[0]?.appearedMs).toBe(100);
   expect(read(300)[0]?.appearedMs).toBe(100);
+  expect(sensorPicture(conn, "me", "here", "ship", 400, true).echoes).toEqual(
+    [],
+  );
   active = false;
   const frozen = read(500);
   expect(frozen).toMatchObject([
-    { x: 500, seenMs: 500, hostile: false, faction: "Unknown" },
+    {
+      x: 500,
+      seenMs: 500,
+      pingedUntilMs: undefined,
+      hostile: false,
+      faction: "Unknown",
+    },
   ]);
   echo.x = 800;
   expect(read(700)).toEqual(frozen);

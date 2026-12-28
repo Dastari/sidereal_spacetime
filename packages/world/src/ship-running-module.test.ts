@@ -199,6 +199,8 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
       // Compare remembered fixes with the same contact ID masking as live echoes.
       if (name === "scannerMemory")
         list = list.map((row) => ({ ...row, log: JSON.parse(row.log) }));
+      if (name === "scannerReception")
+        list = list.map((row) => ({ ...row, sample: JSON.parse(row.sample) }));
       if (name === "shipWorldMotion")
         list = [...allShipMotions<ShipMotionRow>(db)];
       if (name === "shipPropellant")

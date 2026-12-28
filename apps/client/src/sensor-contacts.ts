@@ -19,10 +19,10 @@ type Echo = {
   pingedUntilMs?: number;
   appearedMs: number;
 };
-const readers = new WeakMap<
-  DbConnection,
-  { key: string; rows: Map<string, Echo> }
->();
+const readerCache = () =>
+  new WeakMap<DbConnection, { key: string; rows: Map<string, Echo> }>();
+const flightReaders = readerCache(),
+  mapReaders = readerCache();
 /** Keep the sub-second transition between losing the plot and the next
  * server survey. Never join an echo to a ship, or carry marks between actors. */
 export function sensorPicture(
@@ -34,9 +34,10 @@ export function sensorPicture(
   flight = false,
 ) {
   const key = JSON.stringify([characterId, systemId, sourceId]);
+  const readers = flight ? flightReaders : mapReaders;
   const before = readers.get(c),
     memory = before?.key === key ? before.rows : new Map<string, Echo>();
-  const plot = c.db.ownScannerPlot.sourceId.find(sourceId);
+  const plot = flight ? undefined : c.db.ownScannerPlot.sourceId.find(sourceId);
   const row = plot?.systemId === systemId ? plot : undefined;
   const next = new Map<string, Echo>();
   for (const echo of row?.echoes ?? []) {
@@ -82,6 +83,7 @@ export function sensorPicture(
       hostile: false,
       atWar: false,
       faction: "Unknown",
+      pingedUntilMs: undefined,
       seenMs: prior.seenMs || now,
     });
   }

@@ -1,7 +1,7 @@
 import { powerSignal } from "./shown-figures";
 import { giantKnownTo } from "./giant-discovery";
 import { isShipCrew } from "./ship-crew-access";
-import { shipPart } from "./ship-parts-kept";
+import { shipPart, shipPlan } from "./ship-parts-kept";
 import { ammoBoxes, fireRounds, weaponLoad } from "./ship-ammo-stores";
 import { ammoCapacity, ammoStore } from "@sidereal/sim/ship-ammo-store";
 import {
@@ -2148,6 +2148,7 @@ function workingScanners(
   ctx: ReadContext,
   longRange: boolean,
   remote?: { shipId: string; characterId: string },
+  surveying = false,
 ) {
   let access: { shipId: string; characterId: string } | undefined =
     remote ?? ownGameShipAccess(ctx)[0];
@@ -2161,7 +2162,11 @@ function workingScanners(
   // Nobody to scan: the own position, which changes at every step of a flight, is not read.
   if (!longRange && visibleShipIds(ctx).length < 2) return;
   if (isShipLockedInTransit(ctx.db, shipId)) return;
-  const power = currentShipPower(ctx, shipId);
+  const power = currentShipPower(
+    ctx,
+    shipId,
+    surveying ? (shipPlan(ctx.db, shipId) ?? undefined) : undefined,
+  );
   if (!power?.corePowered) return;
   const rig = readShipArmament(ctx, shipId);
   if (!rig || isShipDestroyed(ctx, shipId)) return;
@@ -2367,11 +2372,12 @@ function targetSignature(
   id: string,
   station: boolean,
   now: bigint,
+  surveying = false,
 ) {
   return signatureInTheDark(
     ctx.db,
     id,
-    fittedSignature(ctx, id, station, now),
+    fittedSignature(ctx, id, station, now, surveying),
     now,
   );
 }
@@ -2380,11 +2386,16 @@ function fittedSignature(
   id: string,
   station: boolean,
   now: bigint,
+  surveying = false,
 ) {
   const signature = hullSignature(station);
   const target = readShipArmament(ctx, id);
   if (!target) return signature;
-  const power = currentShipPower(ctx, id);
+  const power = currentShipPower(
+    ctx,
+    id,
+    surveying ? (shipPlan(ctx.db, id) ?? undefined) : undefined,
+  );
   // Keep the old estimate only for a grid that has yet to solve after the upgrade.
   // With a meter, mounts below contribute mass and cooling weapon heat only.
   const meter = power && powerSignal(ctx.db, id);
@@ -2459,7 +2470,7 @@ function passiveShips(
   const { scan, now, identify, rig } = working,
     { doc } = rig;
   const past = sightPastGiants(ctx.db, source.systemId, () => source, true);
-  const share = areaRulesReader(ctx.db)(source).sensorShare;
+  const share = (survey?.areaAt ?? areaRulesReader(ctx.db))(source).sensorShare;
   // An area of the map may let scanners reach less far. Asked with the ship of the shared picture:
   // the position of `at` changes at every step, and the plot would run again with it.
   const receivers = scan.map((arc) => ({
@@ -2493,7 +2504,7 @@ function passiveShips(
       )
         continue;
       signal ??= signatureOf(id, station, () =>
-        targetSignature(ctx, id, station, now()),
+        targetSignature(ctx, id, station, now(), !!survey),
       );
       const { channel, fraction } = resolveSignal(signal, sensitivity);
       if (d2 <= rangeSq * fraction * fraction)
@@ -2547,12 +2558,8 @@ function passiveShips(
     const echo = receive(row.shipId, row, hit.platform);
     if (echo) {
       // The mark of a dark ship says that something is there, not whose it is.
-      const { faction, hostile, atWar, platform } = isRunningDark(
-        ctx.db,
-        row.shipId,
-      )
-        ? UNKNOWN
-        : hit;
+      const { faction, hostile, atWar, platform } =
+        survey || isRunningDark(ctx.db, row.shipId) ? UNKNOWN : hit;
       echoes.push({ faction, hostile, atWar, platform, ...echo });
     }
   }
@@ -2595,7 +2602,7 @@ export function flightReturns(
   systemId: string,
   survey: FlightSurvey,
 ) {
-  const working = workingScanners(ctx, true);
+  const working = workingScanners(ctx, true, undefined, true);
   if (working?.shipId !== shipId || working.characterId !== characterId) return;
   let group = survey.receivers.get(shipId);
   if (!group) {
