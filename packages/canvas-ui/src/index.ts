@@ -4942,6 +4942,8 @@ export function createGameUI(
         !!hudReadings &&
         !flightInfo.open &&
         !networkInfo.open &&
+        // A talk shows it too.
+        (!talking() || prev.vitals?.health === next.vitals?.health) &&
         changedReadings(prev, next);
       const actionsEqual =
         nextActions === undefined || visualStateEqual(prevActions, nextActions);
