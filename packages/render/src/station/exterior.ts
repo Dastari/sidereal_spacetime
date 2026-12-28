@@ -828,20 +828,30 @@ function* buildExterior(
   );
   yield;
   // The far version is measured from what stands here now, and comes later.
-  // The hangar can already be drawn at a nonzero lift and heading. Measure
-  // the shell in station space, independent of that moving root.
-  const local = parent.computeWorldMatrix(true).clone().invert();
+  // A hangar may already have a lift and heading. Even the rounding from
+  // undoing that world transform can change which plate a roof sample hits.
+  function stationSpace(mesh: Mesh) {
+    mesh.computeWorldMatrix(true);
+    const at = mesh._localMatrix.clone();
+    for (
+      let node = mesh.parent;
+      node instanceof TransformNode && node !== parent;
+      node = node.parent
+    )
+      at.multiplyToRef(node._localMatrix, at);
+    return at;
+  }
   const far = stationFarView(
     {
       station,
-      // The staging root stays disabled through the entire build.
+      // The near version can still be disabled under the closed hatch.
       meshes: near
         .getChildMeshes(false)
         .flatMap((mesh) =>
           mesh instanceof Mesh &&
           mesh.material === materials.solid &&
           isShown(mesh, near)
-            ? [{ mesh, at: mesh.computeWorldMatrix(true).multiply(local) }]
+            ? [{ mesh, at: stationSpace(mesh) }]
             : [],
         ),
       roofs: stationRoofs(station).map(({ room, rect }) => ({
