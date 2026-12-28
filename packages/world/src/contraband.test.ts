@@ -908,8 +908,7 @@ describe("arrest", () => {
   });
 });
 it("closes the shops to who has not answered yet", () => {
-  // The station is open to testers only, and shops serve who may know it.
-  f.db.stationTester.rows.set(owner.toHexString(), { owner });
+  // A guest already ashore can reach the shop, but cannot bypass an open case.
   finds(1, 0);
   f.carry(1);
   const shop = stationShop("weapons")!,

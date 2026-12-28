@@ -1,3 +1,4 @@
+import { knowsStation } from "./rules/work-visibility";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Identity } from "spacetimedb";
 
@@ -690,6 +691,39 @@ describe("station berths", () => {
     });
   });
 
+  it("a non-tester guest can step ashore from a tester's ship and see just this host", () => {
+    const pilot = dock(f, 1, "N1", SMALL);
+    const guest = f.install(2, { x: 900, y: 900, heading: 0 });
+    f.db.stationPlanHost.stationId.find(STATION).stage = "testers";
+    f.db.stationTester.insert({ owner: pilot.owner });
+    const entry = shipPrefabBinding(f.db, pilot.shipId)!.eva.entries.find(
+      (e) => e.id === f.claim(pilot).entryId,
+    )!;
+    f.db.constructionPilotSeat.characterId.delete(guest.id);
+    Object.assign(f.db.character.id.find(guest.id), {
+      shipId: pilot.shipId,
+      localX: entry.inside[0],
+      localY: entry.inside[1],
+    });
+    Object.assign(f.db.constructionLocation.characterId.find(guest.id), {
+      instanceId: pilot.shipId,
+      deckId: pilot.shipId + ":deck",
+    });
+    const sees = () =>
+      knowsStation(f.context(guest.owner), guest.owner, STATION);
+    expect(sees()).toBe(false);
+    for (
+      let i = 0;
+      i < 60 && f.db.character.id.find(guest.id).shipId !== STATION;
+      i++
+    )
+      f.walk(guest, entry.normal[0], entry.normal[1]);
+    expect(f.db.stationVisit.characterId.find(guest.id)).toMatchObject({
+      stationId: STATION,
+      returnShipId: pilot.shipId,
+    });
+    expect(sees()).toBe(true);
+  });
   it.each([
     ["L1", LARGE],
     ["N1", SMALL],
