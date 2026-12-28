@@ -52,6 +52,7 @@ import {
   type StationInspectModel,
 } from "../station/inspect-model";
 import { stationFurnitureIsNear } from "../station/furniture";
+import { prepareShopPaints } from "./prepare";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
 import { soldOutSign } from "./sold-out";
 import { createShopKeepers } from "./keeper";
@@ -276,12 +277,17 @@ export function createShopGoods(
     return goods;
   }
 
+  let preparing = false;
   /** Put one shop's goods (and its plain furniture) under a wing's node. */
   function show(
     layout: ShopLayout,
     parent: TransformNode,
     options: { pieces?: boolean; keeper?: StationShop } = {},
   ) {
+    if (!preparing && layout.displays.length) {
+      preparing = true;
+      void prepareShopPaints(scene, finishes, () => !disposed);
+    }
     const root = new TransformNode(`shop:${layout.rooms[0]}`, scene);
     root.parent = parent;
     // One node a piece, so furniture on a cut wall goes away with its goods.
