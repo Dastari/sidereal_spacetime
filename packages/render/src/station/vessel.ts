@@ -82,6 +82,7 @@ import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationInside } from "./surround";
 import { createStationPieces } from "./pieces";
 import { stationFloorSteps } from "@sidereal/sim/station-floor-signs";
+import { stageSignTextures } from "../station-signs/atlas";
 import { scheduleFloorLayout } from "./floor-layout";
 import { stepUntil } from "../steps";
 import {
@@ -284,10 +285,10 @@ export function createStationVessel(
     dark: ReadonlySet<string> = new Set();
   // Placement uses fixed metrics, so it can run while the typefaces load.
   // Only attach the lettering at a scene update, after both are ready.
-  let placed = false,
-    fontsReady = false;
+  let placed = false;
   const unavailable = (error: unknown) => {
     signsLeft = true;
+    staged.dispose();
     console.warn("station signs unavailable", error);
   };
   const cancelLayout =
@@ -299,13 +300,14 @@ export function createStationVessel(
       },
       unavailable,
     );
-  void globalThis.document?.fonts?.ready.then(() => {
-    fontsReady = true;
-  });
+  const staged = stageSignTextures(scene, unavailable);
   function makeSigns() {
-    if (!placed || !fontsReady || signsLeft) return;
+    if (!placed || signsLeft) return;
+    const textures = staged.ready;
+    if (!textures) return;
     try {
       signs = attachStationSigns(scene, parent, view, {
+        textures,
         signKit: options.signKit,
         factionId: input.factionId,
         furnished: !!options.pieces?.dress,
@@ -756,6 +758,7 @@ export function createStationVessel(
     pages,
     dispose() {
       cancelLayout?.();
+      if (!signs) staged.dispose();
       pages?.dispose();
       screens.dispose();
       cameras.dispose();

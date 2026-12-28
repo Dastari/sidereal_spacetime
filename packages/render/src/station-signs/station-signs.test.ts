@@ -8,6 +8,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { STATION_AT_REST } from "@sidereal/content/station-panels";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { afterEach, expect, it, vi } from "vitest";
+import { stageSignTextures } from "./atlas";
 import { createStationSigns } from "./index";
 
 /** A canvas that draws nothing. */
@@ -32,6 +33,49 @@ function sceneOf() {
   engine.createCanvas = canvas as unknown as typeof engine.createCanvas;
   return new Scene(engine);
 }
+
+it("prepares one sign texture per turn and releases an interrupted visit", async () => {
+  const scene = sceneOf();
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal("document", {
+      ...document,
+      fonts: { ready: Promise.resolve() },
+    });
+    const failed = vi.fn();
+    const named = (name: string) =>
+      scene.textures.filter((t) => t.name === name);
+    const first = stageSignTextures(scene, failed);
+    await Promise.resolve();
+    expect(named("station-sign-atlas")).toHaveLength(0);
+    vi.advanceTimersToNextTimer();
+    expect(named("station-sign-atlas")).toHaveLength(1);
+    expect(first.ready).toBeUndefined();
+    first.dispose();
+    vi.runOnlyPendingTimers();
+    expect(named("station-sign-atlas")).toHaveLength(0);
+    expect(named("station-floor-wear")).toHaveLength(0);
+
+    const next = stageSignTextures(scene, failed);
+    await Promise.resolve();
+    vi.advanceTimersToNextTimer();
+    vi.advanceTimersToNextTimer();
+    expect(failed).not.toHaveBeenCalled();
+    expect(next.ready).toBeDefined();
+    const signs = createStationSigns(scene, KEYSTONE_PLAN, {
+      textures: next.ready,
+    });
+    expect(named("station-sign-atlas")).toEqual([next.ready!.texture]);
+    expect(named("station-floor-wear")).toEqual([next.ready!.wear]);
+    signs.dispose();
+    expect(named("station-sign-atlas")).toHaveLength(0);
+    expect(named("station-floor-wear")).toHaveLength(0);
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    scene.getEngine().dispose();
+  }
+});
 
 it("routes the overhead and door panels only once across floor, walls and display", () => {
   const scene = sceneOf();

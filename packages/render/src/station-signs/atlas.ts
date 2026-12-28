@@ -520,3 +520,45 @@ export function createWearTexture(scene: Scene) {
   texture.update();
   return texture;
 }
+
+/** Both canvases are needed on entry. Paint each in its own browser task
+ * during floor layout, before the station attaches any visible panels. */
+export function stageSignTextures(
+  scene: Scene,
+  failed: (error: unknown) => void,
+) {
+  let stopped = false,
+    timer: ReturnType<typeof setTimeout> | undefined;
+  let sheet: ReturnType<typeof createSignAtlas> | undefined;
+  let wear: DynamicTexture | undefined;
+  const dispose = () => {
+    stopped = true;
+    clearTimeout(timer);
+    sheet?.texture.dispose();
+    wear?.dispose();
+    sheet = wear = undefined;
+  };
+  const paint = () => {
+    if (stopped || scene.isDisposed) return;
+    try {
+      if (sheet) wear = createWearTexture(scene);
+      else {
+        sheet = createSignAtlas(scene);
+        timer = setTimeout(paint);
+      }
+    } catch (error) {
+      dispose();
+      failed(error);
+    }
+  };
+  void globalThis.document?.fonts?.ready.then(() => {
+    if (!stopped) timer = setTimeout(paint);
+  }, failed);
+  return {
+    get ready() {
+      return sheet && wear ? { ...sheet, wear } : undefined;
+    },
+    /** Until attachment the caller owns the textures. */
+    dispose,
+  };
+}

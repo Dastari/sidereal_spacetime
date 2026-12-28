@@ -41,7 +41,11 @@ import { alwaysOpens } from "../see-player";
 import type { StationRoomLight } from "../station-power-lights";
 import type { StationLighting } from "../station/materials";
 import { stationHasBand } from "../station-kit/paints";
-import { createSignAtlas, createWearTexture } from "./atlas";
+import {
+  createSignAtlas,
+  createWearTexture,
+  type stageSignTextures,
+} from "./atlas";
 import { furnishTag } from "./furniture";
 import { floorBand, floorPrint, floorRuns, ribbon } from "./floor";
 import { prepareDrawsAhead } from "../webgpu-pipeline-prewarm";
@@ -109,6 +113,8 @@ const PAINT_HEIGHT_M = 0.014;
 const PLATE_M = 0.05;
 
 export interface StationSignsOptions {
+  /** Adopt both prepared textures and release them with the signs. */
+  textures?: ReturnType<typeof stageSignTextures>["ready"];
   signKit?: SignKit;
   /** Station frame of one wing; +Y north is the renderer's -Z. */
   parent?: TransformNode;
@@ -156,6 +162,7 @@ export function createStationSigns(
   plan: StationPlan,
   {
     parent,
+    textures,
     signKit,
     cutWallHeight = STATION_CUT_WALL_M,
     wallFace = WALL_FACE_M,
@@ -186,8 +193,8 @@ export function createStationSigns(
   const rooms = new Map(plan.rooms.map((room) => [room.id, room]));
   const wingOf = (room: string) => wings.get(rooms.get(room)!.wing)!,
     nodeOf = (room: string) => wingOf(room).node;
-  const { texture, atlas } = createSignAtlas(scene);
-  const wear = createWearTexture(scene);
+  const { texture, atlas } = textures ?? createSignAtlas(scene);
+  const wear = textures?.wear ?? createWearTexture(scene);
   wear.coordinatesIndex = 1;
   const paint = new StandardMaterial("station-floor-paint", scene);
   paint.diffuseTexture = texture;
