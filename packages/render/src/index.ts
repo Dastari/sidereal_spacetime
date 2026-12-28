@@ -3447,6 +3447,7 @@ async function buildWorld(
     // planet variants wait their turn. Keep the arrival path on the same
     // one-program budget, with priority before the crossing.
     planetNext =
+      engine.isWebGPU ||
       firstFrame ||
       !!jumpNow() ||
       state.transitSpeed !== undefined ||
