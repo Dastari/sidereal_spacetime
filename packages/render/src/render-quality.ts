@@ -54,7 +54,15 @@ export const stationIdle = (scene: object) => roomIdle.get(scene)?.() ?? true;
 export const prepareRooms = (query: URLSearchParams) =>
   query.get("roomAhead") !== "0";
 
+/** The body and the F3 reload button share the same default. */
+export const skipCoveredGaitTracks = (query: URLSearchParams) =>
+  query.get("gaitTracks") !== "0";
+
 export const RENDER_QUALITY_STORAGE_KEY = "sidereal.renderQuality.v1";
+
+/** Require a steady lead before replacing a dressed walker at the detail boundary. */
+export const steadyCrewDetails = (query: URLSearchParams) =>
+  query.get("steadyCrew") !== "0";
 
 type Store = Pick<Storage, "getItem"> & Partial<Pick<Storage, "setItem">>;
 

@@ -37,6 +37,7 @@ const motion = (shipId: string, x: number, systemId = "s") => ({
   y: 0,
   vx: 0,
   vy: 4,
+  heading: 0,
 });
 const planet = {
   id: "p",
@@ -168,6 +169,54 @@ it("puts who attacks first, then other ships, and leads there from scrap", () =>
   expect(order("beaten")[0]).toBe("asteroid:r40");
   expect(stepTarget(fight, "asteroid:r60", 1, true)).toBe(fight[0]);
   expect(stepTarget(fight, fight[0], 1, true)).toBe(fight[1]);
+});
+
+it("puts whoever shot at the ship first, whatever its faction, then the enemies", () => {
+  const order = (change: Record<string, unknown>) =>
+    listTargets(
+      world({
+        visibleShipMotion: table("shipId", [
+          motion("mine", 0),
+          motion("near", 300),
+          motion("raider", 700),
+          motion("gunner", 900),
+        ]),
+        ownScannerContacts: table("shipId", [
+          { shipId: "raider", sourceId: "mine", hostile: true, atWar: false },
+        ]),
+        ...change,
+      }).db,
+      from,
+      places,
+    ).slice(0, 3);
+  const shot = (degrees: number, ms = 1000) => ({
+    visibleShipMountTraces: table("key", [
+      {
+        shipId: "gunner",
+        activatedMicros: BigInt(Date.now() - ms) * 1000n,
+        localHeading: (degrees * Math.PI) / 180,
+        distanceM: 900,
+        hit: true,
+      },
+    ]),
+  });
+  const peace = ["raider", "asteroid:r40", "asteroid:r60"],
+    names = (keys: string[]) => keys.map((k) => k.replace("space:ship:", ""));
+  expect(names(order({}))).toEqual(peace);
+  // It stands to the right and its shot goes left.
+  expect(names(order(shot(90)))).toEqual(["gunner", "raider", "near"]);
+  // At somebody else, or long ago.
+  expect(names(order(shot(60)))).toEqual(peace);
+  expect(names(order(shot(90, 9000)))).toEqual(peace);
+  const missile = (vx: number, count: number) => ({
+    visibleMissiles: table("id", [
+      { id: "m", shipId: "gunner", systemId: "s", x: 400, y: 5, vx, vy: 0 },
+    ]),
+    ownIncomingMissiles: table("shipId", [{ shipId: "mine", count }]),
+  });
+  expect(order(missile(-200, 1))[0]).toBe("space:ship:gunner");
+  expect(order(missile(200, 1))[0]).toBe("space:ship:raider");
+  expect(order(missile(-200, 0))[0]).toBe("space:ship:raider");
 });
 
 it("loses what the server no longer shows", () => {

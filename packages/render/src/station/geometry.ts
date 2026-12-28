@@ -249,12 +249,19 @@ export function createStationGeometry(
   const block = palette - (palette % STATION_PALETTE_ROWS),
     inBlock = (row: number) => (row < STATION_PALETTE_ROWS ? block + row : row);
   const positions: number[] = [],
-    normals: number[] = [],
     paints: number[] = [],
-    colors: number[] = [],
     indices: number[] = [],
     lamps: StationLamp[] = [],
     glows: StationGlow[] = [];
+  // Normal and RGB are private until packing. Grow in fixed pages so a
+  // large facade never has to copy its earlier vertices at a checkpoint.
+  // Work in doubles through culling and lighting. Only packing rounds.
+  const pages: Float64Array[] = [];
+  const pageSize = 256;
+  const offset = (corner: number) => (corner % pageSize) * 6;
+  const pageOf = (corner: number) => pages[Math.floor(corner / pageSize)]!;
+  const normal = (corner: number, axis: number) =>
+    pageOf(corner)[offset(corner) + axis]!;
   /** Corners that decide where the parts are cut. */
   let body = Infinity;
 
@@ -274,24 +281,26 @@ export function createStationGeometry(
       paint = new Float32Array(corners.length * 2),
       packedLight = new Uint8Array(corners.length * 4);
     for (let own = 0; own < corners.length; own++) {
-      const corner = corners[own]!;
+      const corner = corners[own]!,
+        page = pageOf(corner),
+        start = offset(corner);
       if (own && own % 1024 === 0) yield;
       for (let k = 0; k < 3; k++) {
         points[own * 3 + k] = positions[corner * 3 + k]!;
-        directions[own * 3 + k] = normals[corner * 3 + k]!;
+        directions[own * 3 + k] = page[start + k]!;
       }
       // The second UV set picks the paint slot and district.
       paint[own * 2] = (paints[corner * 2]! + 0.5) / STATION_PALETTE_COLUMNS;
       paint[own * 2 + 1] = (paints[corner * 2 + 1]! + 0.5) / STATION_TABLE_ROWS;
       // Preserve the old float32 rounding while spreading the conversion
       // across the same checkpoints as the corner copy.
-      const atColor = corner * 4;
+      const atColor = start + 3;
       packLightAt(
         packedLight,
         own * 4,
-        Math.fround(colors[atColor]!),
-        Math.fround(colors[atColor + 1]!),
-        Math.fround(colors[atColor + 2]!),
+        Math.fround(page[atColor]!),
+        Math.fround(page[atColor + 1]!),
+        Math.fround(page[atColor + 2]!),
       );
     }
     // The solid sheet under a grate still shows through its holes. Keep every
@@ -413,16 +422,20 @@ export function createStationGeometry(
     ) => {
       // Station (x, y, up z) is (x, z, -y) in the renderer.
       positions.push(ox + x * c - y * s, oz + z, -(oy + x * s + y * c));
-      normals.push(nx * c - ny * s, nz, -(nx * s + ny * c));
       paints.push(STATION_SLOTS.indexOf(slot), inBlock(row));
-      colors.push(shade, shade, shade, 1);
-      return positions.length / 3 - 1;
+      const corner = positions.length / 3 - 1,
+        start = offset(corner);
+      if (!start) pages.push(new Float64Array(pageSize * 6));
+      const page = pageOf(corner);
+      page[start] = nx * c - ny * s;
+      page[start + 1] = nz;
+      page[start + 2] = -(nx * s + ny * c);
+      page[start + 3] = page[start + 4] = page[start + 5] = shade;
+      return corner;
     };
     const keepTri = (v0: number, v1: number, v2: number) => {
       if (cullDownward) {
-        const ny =
-          (normals[v0 * 3 + 1]! + normals[v1 * 3 + 1]! + normals[v2 * 3 + 1]!) /
-          3;
+        const ny = (normal(v0, 1) + normal(v1, 1) + normal(v2, 1)) / 3;
         if (ny < -0.99) return false;
       }
       if (lenses) {
@@ -460,14 +473,8 @@ export function createStationGeometry(
         const z0 = positions[v0 * 3 + 1]!,
           z1 = positions[v1 * 3 + 1]!,
           z2 = positions[v2 * 3 + 1]!;
-        const snx =
-            (normals[v0 * 3]! + normals[v1 * 3]! + normals[v2 * 3]!) / 3,
-          sny =
-            -(
-              normals[v0 * 3 + 2]! +
-              normals[v1 * 3 + 2]! +
-              normals[v2 * 3 + 2]!
-            ) / 3;
+        const snx = (normal(v0, 0) + normal(v1, 0) + normal(v2, 0)) / 3,
+          sny = -(normal(v0, 2) + normal(v1, 2) + normal(v2, 2)) / 3;
         for (const w of wallBackCull) {
           if (z0 > w.maxZ || z1 > w.maxZ || z2 > w.maxZ) continue;
           if (snx * w.nx + sny * w.ny <= 0.95) continue;
@@ -547,9 +554,11 @@ export function createStationGeometry(
           part.shades?.[i] ?? 1,
           part.palette,
         );
-        if (part.tints)
-          for (let k = 0; k < 3; k++)
-            colors[at * 4 + k] = part.tints[i * 3 + k]!;
+        if (part.tints) {
+          const page = pageOf(at),
+            tint = offset(at) + 3;
+          for (let k = 0; k < 3; k++) page[tint + k] = part.tints[i * 3 + k]!;
+        }
       }
     }
     function appendTriangles(
@@ -715,7 +724,15 @@ export function createStationGeometry(
     lamps,
     glows,
     raw: () => ({ positions, indices, paints }),
-    shades: () => colors,
+    shades() {
+      const colors: number[] = [];
+      for (let i = 0; i < positions.length / 3; i++) {
+        const page = pageOf(i),
+          tint = offset(i) + 3;
+        colors.push(page[tint]!, page[tint + 1]!, page[tint + 2]!, 1);
+      }
+      return colors;
+    },
     light(...args) {
       finishSteps(this.lightSteps(...args));
     },
@@ -731,21 +748,25 @@ export function createStationGeometry(
             if (list) list.push(light);
             else grid.set(key, [light]);
           }
+      const sum = [ambient, ambient, ambient];
       let key = "",
         near: StationLight[] = [],
         cx = NaN,
         cz = NaN;
       for (let v = 0; v < positions.length; v += 3) {
         if (v && v % 768 === 0) yield;
+        const page = pageOf(v / 3),
+          start = offset(v / 3);
         const x = positions[v]!,
           y = positions[v + 1]!,
-          z = positions[v + 2]!,
-          sum = [ambient, ambient, ambient];
+          z = positions[v + 2]!;
+        sum[0] = sum[1] = sum[2] = ambient;
         if (cell(x) !== cx || cell(z) !== cz) {
           key = `${(cx = cell(x))},${(cz = cell(z))}`;
           near = grid.get(key) ?? [];
         }
-        for (const { at, watts, color, shadow } of near) {
+        for (let i = 0; i < near.length; i++) {
+          const { at, watts, color, shadow } = near[i]!;
           const dx = at[0] - x,
             dy = at[1] - y,
             dz = at[2] - z,
@@ -753,7 +774,9 @@ export function createStationGeometry(
             edge = 1 - square / (LAMP_REACH_M * LAMP_REACH_M);
           if (edge <= 0) continue;
           const facing =
-            (dx * normals[v]! + dy * normals[v + 1]! + dz * normals[v + 2]!) /
+            (dx * page[start]! +
+              dy * page[start + 1]! +
+              dz * page[start + 2]!) /
             Math.sqrt(square + 1e-6);
           // A lamp is a bar, not a point: faces along it still catch some.
           const lit = facing * 0.75 + 0.25;
@@ -763,14 +786,14 @@ export function createStationGeometry(
         }
         const soft =
           inside && paints[(v / 3) * 2] === PLATE_SLOT
-            ? softened(Math.max(...sum))
+            ? softened(Math.max(sum[0]!, sum[1]!, sum[2]!))
             : 1;
         const dirt =
           dirty && !SHINES.has(paints[(v / 3) * 2]!)
             ? dirtAt(x, y, z)
             : undefined;
         for (let k = 0; k < 3; k++)
-          colors[(v / 3) * 4 + k]! *=
+          page[start + 3 + k]! *=
             sum[k]! * soft * (dirt ? 1 - dirt * DIRT[k]! : 1);
       }
     },

@@ -362,9 +362,11 @@ export function createShopWindow(
           icon: drawInventoryIcon,
           roll,
           weapon,
-          promise: promise && [
-            `+${promise.more} more ${promise.more === 1 ? "bonus" : "bonuses"}, drawn when you buy`,
-          ],
+          promise: promise?.more
+            ? [
+                `+${promise.more} more ${promise.more === 1 ? "bonus" : "bonuses"}, drawn when you buy`,
+              ]
+            : undefined,
         });
         let y = scrollAmount ? drawAmount(page) + 8 : 0;
         const line = (text: string, color: string = palette.muted) => {
@@ -377,11 +379,13 @@ export function createShopWindow(
         };
         // What a trader decides by stands above the card: below it nobody sees it in a small window.
         const fitting = isDroneItemId(d.id)
-          ? "Needs a powered drone bay. Open the bay in Ship systems to load it."
+          ? (view.droneAdvice?.() ??
+            "Needs a powered drone bay. Open the bay in Ship systems to load it.")
           : shipPart(d.id)?.family === "weapon"
-            ? view.service && view.hullPlans
-              ? "Check the mount in Change your ship first. Buying a gun does not fit it."
-              : "Check the mount in the ship builder first. Buying a gun does not fit it."
+            ? (destination?.gunFit ??
+              (view.service && view.hullPlans
+                ? "Check the mount in Change your ship first. Buying a gun does not fit it."
+                : "Check the mount in the ship builder first. Buying a gun does not fit it."))
             : undefined;
         if (fitting)
           for (const hint of ui.wrap(fitting, page.w - 4, 14, "label"))

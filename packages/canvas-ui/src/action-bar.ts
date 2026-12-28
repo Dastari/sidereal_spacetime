@@ -38,18 +38,32 @@ const statusWidth = (width: number, height: number) =>
       ? Math.max(228, width - 2 * STATUS_EDGE - STATUS_GAP - 200)
       : STATUS_WIDTH,
   );
-/** A wide screen without touch shows what the hands hold as rings (`bar.ts`). */
+/** A wide screen and a tablet show what the hands hold as rings (`bar.ts`). */
 export const showsRings = (ui: CanvasUI) =>
-  ui.pointerType !== "touch" && !ui.phone && showsYou(ui.width, ui.height);
+  !ui.phone &&
+  (showsYou(ui.width, ui.height) ||
+    (ui.pointerType === "touch" && ui.width >= 600 && ui.height >= 800));
+/** Under the thumbs of a tablet the bar begins right of the player and their ship. Held upright it has
+ * the whole width, and the two stand in a row over it. */
+const TABLET_BAR = YOU_WIDTH + SHIP_RING.w + 22,
+  TABLET_WIDE = 900;
+export const tabletLift = (width: number) => (width < TABLET_WIDE ? 116 : 0);
+const tabletBar = (width: number, height: number, full: number, h: number) => {
+  const x = Math.max(width < TABLET_WIDE ? 12 : TABLET_BAR, (width - full) / 2),
+    w = Math.min(full, width - 12 - x);
+  return { x, y: height - 10 - h, w, h };
+};
 /** Room for all that the rings can hold, so that nothing beside them moves when one comes or goes. */
 export function ringBarRect(
   width: number,
   height: number,
   abilities?: readonly AbilityState[],
+  tablet = false,
 ): Rect {
   const w = barWidth(
     7 + [0, 1, 2].filter((i) => abilityOnKey(abilities, "foot", i)).length,
   );
+  if (tablet) return tabletBar(width, height, w, 87);
   // In a small window it begins right of what a suit has left, and is smaller before it runs over.
   const x = Math.max((width - w) / 2, YOU_WIDTH + 134);
   return { x, y: height - 97, w: Math.min(w, width - 16 - x), h: 87 };
@@ -88,7 +102,18 @@ export function helmBarRect(
   return { x: (width - w) / 2, y: height - 10 - h, w, h };
 }
 /** The same as rings, with the line over them. It grows with the screen, clear of the ship beside it. */
-export function helmRingRect(width: number, height: number): Rect {
+export function helmRingRect(
+  width: number,
+  height: number,
+  tablet = false,
+): Rect {
+  if (tablet)
+    return tabletBar(
+      width,
+      height,
+      Math.min(680, Math.max(540, width - 820)),
+      117,
+    );
   const w = Math.min(680, Math.max(HELM_BAR_WIDTH, width - 820));
   return { x: (width - w) / 2, y: height - 127, w, h: 117 };
 }
@@ -99,7 +124,12 @@ export function playerStatusRect(
   width: number,
   height: number,
   helm = false,
+  tablet = false,
 ): Rect {
+  if (tablet) {
+    const you = youRect(height, tabletLift(width));
+    return helm ? { x: YOU_WIDTH + 10, y: you.y, ...SHIP_RING } : you;
+  }
   const bar = helm ? helmBarRect(width, height) : actionBarRect(width, height);
   if (showsYou(width, height)) {
     if (!helm) return youRect(height);

@@ -482,7 +482,11 @@ import {
   readScreenPanel,
   type ScreenStand,
 } from "./page-screens";
-import { stationSignKit, type ScreenSource } from "@sidereal/canvas-ui/screens";
+import {
+  stationSignKit,
+  type ScreenSource,
+  windowLooks,
+} from "@sidereal/canvas-ui/screens";
 import {
   machineScreens,
   type PageScreenPlace,
@@ -586,6 +590,8 @@ import {
   writeEffectAmount,
   type BodyReading,
 } from "./screen-effects";
+import { readWindowColours, writeWindowColours } from "./window-colours";
+import { factionTheme, placeTheme } from "@sidereal/content/world-screens";
 import { readStationChatter, writeStationChatter } from "./station-chatter";
 import { ideaInSpace, readIdeas, writeIdeas, type Idea } from "./ideas";
 import { nextGoal, readMeans, withGoal } from "./goals";
@@ -672,6 +678,7 @@ export type GamePresentation = {
   enter: (departing?: boolean) => void;
   departed?: () => void;
   arrive?: () => void;
+  moving?: () => boolean;
   cancel: (reason?: string) => void;
   /** These resolve to whether the server accepted the change. */
   select: (id: string) => Promise<boolean>;
@@ -893,6 +900,7 @@ export default function App({
       () => helmNightVision.current,
     ),
   );
+  const [windowColours, setWindowColours] = useState(readWindowColours);
   const [chatter, setChatter] = useState(readStationChatter);
   const [ideas, setIdeas] = useState(readIdeas);
   const spaceIdea = useRef<Idea | undefined>(undefined);
@@ -1886,15 +1894,25 @@ export default function App({
     };
   const spotNow = useRef({ here: spotHere, ahead: boarding?.files });
   spotNow.current = { here: spotHere, ahead: boarding?.files };
+  const aboardShip = !!actor?.shipId && !aboardStation;
+  // The first character starts on a ship of its own: its files come while it is made.
+  const newcomer =
+    !!c && status === "ready" && !c.db.ownCharacters.iter().next().value;
+  // Keep only the server-selected character's place warm. Stop as soon as a
+  // switch begins, including one while the renderer module is still loading.
+  const waitingForChoice = !enteredWorld && (!!entryBusy || status !== "ready");
+  const placeOwner = waitingForChoice ? undefined : actor?.id;
   useEffect(() => {
-    if (!aboardStation) return;
+    if (!newcomer && (!placeOwner || (!aboardShip && !aboardStation))) return;
     let release: (() => void) | undefined,
       left = false;
     void renderModulePreloader.load().then(
-      ({ fetchStationFiles }) => {
+      ({ fetchStationFiles, fetchShipFiles }) => {
         if (left) return;
         const { here, ahead } = spotNow.current;
-        release = fetchStationFiles(here, ahead);
+        release = aboardStation
+          ? fetchStationFiles(here, ahead)
+          : fetchShipFiles(newcomer);
       },
       () => undefined,
     );
@@ -1902,19 +1920,7 @@ export default function App({
       left = true;
       release?.();
     };
-  }, [aboardStation]);
-  const aboardShip = !!actor?.shipId && !aboardStation;
-  // The first character starts on a ship of its own: its files come while it is made.
-  const newcomer =
-    !!c && status === "ready" && !c.db.ownCharacters.iter().next().value;
-  const needsShipFiles = aboardShip || newcomer;
-  useEffect(() => {
-    if (!needsShipFiles) return;
-    void renderModulePreloader.load().then(
-      ({ fetchShipFiles }) => fetchShipFiles(newcomer),
-      () => undefined,
-    );
-  }, [needsShipFiles]);
+  }, [aboardStation, aboardShip, newcomer, placeOwner]);
   const jumpsAway = !!c && status === "ready" && leavesSystem(c.db);
   useEffect(() => {
     if (!jumpsAway) return;
@@ -2362,6 +2368,7 @@ export default function App({
         maglock: false,
         stranded: evaBody.stranded,
         beacon: evaBody.returnEndsMicros > 0n,
+        free: evaSuitRow?.mode === "free",
       }
     : undefined;
   useLayoutEffect(() => {
@@ -2964,6 +2971,15 @@ export default function App({
     : prefabShip
       ? shipScreenLayout.filter(isOnShipFor)
       : [];
+  /** Whose colours the windows of this place wear. */
+  const placeLook = stationNow
+    ? placeTheme(
+        stationNow.plan,
+        stationRoom ? stationNow.rooms.get(stationRoom) : undefined,
+      )
+    : prefabShip
+      ? (factionTheme(prefabShip.doc.faction) ?? prefabShip.doc.theme)
+      : "plain";
   const machinePages = machineScreens(
     factoryLines ?? [],
     deckHere,
@@ -4598,6 +4614,7 @@ export default function App({
         helmet: wornGear.find((item) => item.slot === "helmet")?.id,
         hand: wornGear.find((item) => item.slot === "hand")?.id,
       }).length > 0,
+    windowLooks: windowColours ? windowLooks(placeLook) : undefined,
     chatter,
     ideas,
     destinations: bodyDestinations(navigationBodies),
@@ -6338,7 +6355,7 @@ export default function App({
         contactKeyNow.current,
         step,
         // One that nobody here can see is not in the list.
-        [...attackers(conn.db)].some((key) =>
+        [...attackers(conn.db, from)].some((key) =>
           targetAt(conn.db, key, from, live.current.systemPlaces),
         ),
       );
@@ -7365,6 +7382,10 @@ export default function App({
                     setEffectAmount(amount);
                     writeEffectAmount(amount);
                   },
+                  windowLooks(on) {
+                    setWindowColours(on);
+                    writeWindowColours(on);
+                  },
                   chatter: (on) => {
                     setChatter(on);
                     writeStationChatter(on);
@@ -7580,6 +7601,9 @@ export default function App({
                         label: at.label,
                         waypoint: at.waypoint,
                         distance,
+                        sign: at.room
+                          ? view.current?.doorSign(at.room, at.x, at.y)
+                          : undefined,
                         bodies: [
                           { x: localX, y: localY },
                           ...(at.label === "Talk" ? [at] : []),
@@ -8935,6 +8959,8 @@ export default function App({
     reducedMotion,
     reducedFlash,
     effectAmount,
+    windowColours,
+    placeLook,
     chatter,
     status,
     error,
@@ -10051,6 +10077,7 @@ export default function App({
           pending?.departing ? { ...pending, departing: false } : pending,
         ),
       arrive: () => view.current?.arriveFromRoster(),
+      moving: () => heldKeys.current.size > 0,
       cancel: (reason) => {
         setEntering(undefined);
         if (reason) setEntryError(reason);

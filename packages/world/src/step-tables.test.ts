@@ -44,6 +44,7 @@ function written(ctx: Any) {
     plain.stationVisit.insert(visit(id));
   const same = () => {
     const { stationVisit } = ctx.db;
+    expect([...stationVisit.iter()]).toEqual([...plain.stationVisit.iter()]);
     for (const id of ["one", "two", "three", "four"])
       expect(stationVisit.characterId.find(id) ?? null).toEqual(
         plain.stationVisit.characterId.find(id) ?? null,
@@ -67,6 +68,7 @@ function written(ctx: Any) {
     // What somebody does to their copy is theirs.
     stationVisit.characterId.find("one").deck = 9;
     for (const row of stationVisit.by_station.filter("a")) row.deck = 9;
+    for (const row of stationVisit.iter()) row.deck = 9;
     same();
     stationVisit.insert(visit("two", "b"));
     stationVisit.by_station.delete("b");
@@ -84,6 +86,51 @@ function written(ctx: Any) {
   ).toThrow("stop");
   expect(ctx.db).toBe(plain);
 }
+
+test("visits and Watch rows are read once until a write or the end of the transaction", () => {
+  let scans = 0,
+    patrols = 0;
+  const row = { characterId: "one", stationId: "port", deck: 1 };
+  const table = () => ({
+    characterId: {
+      find: (_id: string) => {
+        throw Error("already read with the group");
+      },
+      update: (next: typeof row) => Object.assign(row, next),
+    },
+    by_station: {
+      filter: (_stationId: string) => {
+        patrols++;
+        return [{ ...row }];
+      },
+    },
+    iter: () => {
+      scans++;
+      return [{ ...row }].values();
+    },
+  });
+  const ctx = { db: { stationVisit: table(), watchPerson: table() } };
+  const read = () => {
+    const { stationVisit, watchPerson } = ctx.db;
+    expect([...stationVisit.iter()]).toEqual([row]);
+    expect(stationVisit.characterId.find("one")).toEqual(row);
+    expect([...watchPerson.by_station.filter("port")]).toEqual([row]);
+    expect(watchPerson.characterId.find("one")).toEqual(row);
+  };
+  rememberingTables(ctx, () => {
+    read();
+    read();
+    expect([scans, patrols]).toEqual([1, 1]);
+    ctx.db.stationVisit.characterId.update({ ...row, deck: 2 });
+    ctx.db.watchPerson.characterId.update({ ...row, deck: 2 });
+    read();
+    read();
+    expect([scans, patrols]).toEqual([2, 2]);
+  });
+  row.deck = 3;
+  rememberingTables(ctx, read);
+  expect([scans, patrols]).toEqual([3, 3]);
+});
 
 test("a known row is not asked of the database again", () => {
   let asked = 0;

@@ -1,3 +1,4 @@
+import type { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import type { Scene } from "@babylonjs/core/scene";
 import type { ShaderPriority } from "./shader-budget";
 import { buildShadersAhead, framePassed } from "./mesh-readiness";
@@ -333,6 +334,30 @@ function colorFormatFromInternalTexture(
   return undefined;
 }
 
+/** A colour copy with its own depth attachment. Never guess the format from the canvas. */
+function resolveCopyTarget(
+  texture: RenderTargetTexture,
+): WebGPUPipelineTargetDescriptor | undefined {
+  const rt = texture.renderTarget as RenderTargetWrapperInternals | null;
+  if (!rt?.texture || rt.isMulti) return;
+  const colorFormat = colorFormatFromInternalTexture(rt.texture);
+  const depthStencilFormat = depthStencilAttachmentFormat(
+    rt.depthStencilTexture,
+  );
+  if (!colorFormat || !depthStencilFormat) return;
+  const sampleCount = rt.samples || 1,
+    invertY = !rt._disableEngineYFlip;
+  return {
+    ready: true,
+    mrt: false,
+    invertY,
+    colorFormat,
+    depthStencilFormat,
+    sampleCount,
+    signature: `copy|${colorFormat}|${depthStencilFormat}|${sampleCount}|${invertY}`,
+  };
+}
+
 /**
  * Inspect the scene's actual main-pass render target (matching capture-diagnostics /
  * antialiasing-pipeline) so prewarmed pipelines use the exact color format, depth format,
@@ -499,6 +524,7 @@ export function buildMeshPipelineOptions(
   mesh: AbstractMesh,
   target: WebGPUPipelineTargetDescriptor,
   allowInstanced = false,
+  copyEffect?: Effect,
 ): BuildMeshPipelineOptionsResult {
   if (mesh.isDisposed() || scene.isDisposed)
     return { status: "skip", reason: "disposed" };
@@ -520,7 +546,8 @@ export function buildMeshPipelineOptions(
     const material = subMesh.getMaterial();
     if (!material) continue;
     sawMaterial = true;
-    const effect = (subMesh.effect ??
+    const effect = (copyEffect ??
+      subMesh.effect ??
       material.getEffect()) as EffectInternals | null;
     if (!effect || !effect.isReady() || !effect._pipelineContext) {
       return { status: "not-ready" };
@@ -646,7 +673,18 @@ export function buildMeshPipelineOptions(
   };
 }
 
+// An offscreen picture can need the same mesh and shader as the camera,
+// with different colour, depth or sample settings. Keep their queue entries independent.
+interface ExtraPass {
+  texture: RenderTargetTexture;
+  queued: Set<AbstractMesh>;
+  warmed: WeakMap<AbstractMesh, string>;
+}
+
 interface QueueEntry {
+  /** The one-submesh copy can have a different image processing shader. */
+  copyEffect?: Effect;
+  pass?: ExtraPass;
   mesh: AbstractMesh;
   tag: WebGPUPipelinePrewarmTag;
   priority: number;
@@ -659,6 +697,8 @@ export interface WebGPUPipelinePrewarmController {
   enqueue(
     meshes: AbstractMesh | readonly AbstractMesh[],
     tag: WebGPUPipelinePrewarmTag,
+    texture?: RenderTargetTexture,
+    copyEffect?: Effect,
   ): number;
   enqueueRoot(
     root: TransformNode | undefined,
@@ -717,8 +757,11 @@ export function enqueueWebGPUPipelinePrewarm(
   scene: Scene | null | undefined,
   meshes: AbstractMesh | readonly AbstractMesh[],
   tag: WebGPUPipelinePrewarmTag,
+  texture?: RenderTargetTexture,
 ): number {
-  return scene ? (scenePrewarmers.get(scene)?.enqueue(meshes, tag) ?? 0) : 0;
+  return scene
+    ? (scenePrewarmers.get(scene)?.enqueue(meshes, tag, texture) ?? 0)
+    : 0;
 }
 
 /**
@@ -833,9 +876,12 @@ export function createWebGPUPipelinePrewarm(
     queue.splice(idx, 0, entry);
   };
 
+  const passes = new WeakMap<RenderTargetTexture, ExtraPass>();
   const enqueueOne = (
     candidate: AbstractMesh,
     tag: WebGPUPipelinePrewarmTag,
+    pass?: ExtraPass,
+    copyEffect?: Effect,
   ): boolean => {
     if (!supported || disposed || !prefs.prewarmEnabled) return false;
     // Hardware instances are drawn by their source mesh, so that is what gets warmed (once).
@@ -852,18 +898,23 @@ export function createWebGPUPipelinePrewarm(
     ) {
       return false;
     }
-    if (queuedMeshes.has(mesh)) return false;
+    if (copyEffect && (!pass || mesh.subMeshes?.length !== 1)) return false;
+    const queued = pass?.queued ?? queuedMeshes;
+    if (queued.has(mesh)) return false;
     if (queue.length >= baseBudget.maxQueueSize) return false;
     // Skip re-queueing if already warmed for the latest known target signature.
     if (
+      !pass &&
       lastTargetSignature &&
       warmed.get(mesh)?.startsWith(lastTargetSignature + "|")
     ) {
       return false;
     }
-    queuedMeshes.add(mesh);
+    queued.add(mesh);
     byTag[tag].queued++;
     insertQueueEntry({
+      copyEffect,
+      pass,
       mesh,
       tag,
       priority: priorityOf(tag),
@@ -883,16 +934,22 @@ export function createWebGPUPipelinePrewarm(
   const controller: WebGPUPipelinePrewarmController = {
     supported,
 
-    enqueue(meshes, tag) {
+    enqueue(meshes, tag, texture, copyEffect) {
       if (!supported || disposed || !prefs.prewarmEnabled) return 0;
+      let pass = texture && passes.get(texture);
+      if (texture && !pass) {
+        pass = { texture, queued: new Set(), warmed: new WeakMap() };
+        passes.set(texture, pass);
+      }
       if (Array.isArray(meshes)) {
+        if (copyEffect) return 0;
         let added = 0;
         for (let i = 0; i < meshes.length; i++) {
-          if (enqueueOne(meshes[i]!, tag)) added++;
+          if (enqueueOne(meshes[i]!, tag, pass)) added++;
         }
         return added;
       }
-      return enqueueOne(meshes as AbstractMesh, tag) ? 1 : 0;
+      return enqueueOne(meshes as AbstractMesh, tag, pass, copyEffect) ? 1 : 0;
     },
 
     enqueueRoot(root, tag, filter) {
@@ -970,26 +1027,36 @@ export function createWebGPUPipelinePrewarm(
           break;
         }
         const entry = queue.pop()!;
-        queuedMeshes.delete(entry.mesh);
+        (entry.pass?.queued ?? queuedMeshes).delete(entry.mesh);
         byTag[entry.tag].queued = Math.max(0, byTag[entry.tag].queued - 1);
 
-        if (entry.mesh.isDisposed()) continue;
+        if (entry.mesh.isDisposed() || entry.copyEffect?.isDisposed) continue;
         inspected++;
         meshesInspected++;
+        const pass = entry.pass;
+        const drawTarget = pass ? resolveCopyTarget(pass.texture) : target;
+        if (!drawTarget) continue;
+        const cache = pass?.warmed ?? warmed;
 
         // The pre-pass has its own shader variants. Hidden meshes keep the previous variant until
         // asked again, and warming that one would be useless, so refresh the effect first.
         let built: BuildMeshPipelineOptionsResult =
-          prePassSeen && !entry.mesh.isReady(true)
+          !entry.copyEffect && prePassSeen && !entry.mesh.isReady(true)
             ? { status: "not-ready" }
-            : buildMeshPipelineOptions(scene, entry.mesh, target, isolated);
-        if (built.status === "not-ready" && !prePassSeen) {
+            : buildMeshPipelineOptions(
+                scene,
+                entry.mesh,
+                drawTarget,
+                isolated,
+                entry.copyEffect,
+              );
+        if (built.status === "not-ready" && !prePassSeen && !entry.copyEffect) {
           // Trigger bounded shader readiness once; never spin in a blocking loop.
           if (entry.mesh.isReady(true)) {
             built = buildMeshPipelineOptions(
               scene,
               entry.mesh,
-              target,
+              drawTarget,
               isolated,
             );
           }
@@ -1006,18 +1073,18 @@ export function createWebGPUPipelinePrewarm(
           continue;
         }
 
-        const warmKey = `${target.signature}|${built.effectSignature}`;
-        if (warmed.get(entry.mesh) === warmKey) continue;
+        const warmKey = `${drawTarget.signature}|${built.effectSignature}`;
+        if (cache.get(entry.mesh) === warmKey) continue;
 
         let promises: Promise<GPURenderPipeline>[];
         try {
           promises =
-            target.mrt ||
+            drawTarget.mrt ||
             built.instanced ||
             (isolated && built.entries.some((entry) => entry.alphaMode))
               ? createIsolatedPipelinesAsync(
                   webgpuEngine as unknown as WebGPUEngine,
-                  target.prepass,
+                  drawTarget.prepass,
                   built.entries,
                 )
               : webgpuEngine.createRenderPipelineAsync(built.entries);
@@ -1031,7 +1098,7 @@ export function createWebGPUPipelinePrewarm(
           continue;
         }
 
-        warmed.set(entry.mesh, warmKey);
+        cache.set(entry.mesh, warmKey);
         meshesWarmed++;
         byTag[entry.tag].warmed++;
 
@@ -1043,7 +1110,7 @@ export function createWebGPUPipelinePrewarm(
           }
           startedPipelines += promises.length;
           pipelinesCreated += promises.length;
-          if (target.mrt) mrtPipelinesCreated += promises.length;
+          if (drawTarget.mrt) mrtPipelinesCreated += promises.length;
           byTag[entry.tag].created += promises.length;
           inFlight += promises.length;
           for (let p = 0; p < promises.length; p++) {
@@ -1057,8 +1124,8 @@ export function createWebGPUPipelinePrewarm(
                 inFlight = Math.max(0, inFlight - 1);
                 if (disposed) return;
                 pipelinesFailed++;
-                if (warmed.get(targetMesh) === warmKey) {
-                  warmed.delete(targetMesh);
+                if (cache.get(targetMesh) === warmKey) {
+                  cache.delete(targetMesh);
                 }
                 if (prefs.asyncPipelineCreation) {
                   fallback(
@@ -1076,10 +1143,10 @@ export function createWebGPUPipelinePrewarm(
         const entry = deferred[i]!;
         if (
           !entry.mesh.isDisposed() &&
-          !queuedMeshes.has(entry.mesh) &&
+          !(entry.pass?.queued ?? queuedMeshes).has(entry.mesh) &&
           queue.length < baseBudget.maxQueueSize
         ) {
-          queuedMeshes.add(entry.mesh);
+          (entry.pass?.queued ?? queuedMeshes).add(entry.mesh);
           byTag[entry.tag].queued++;
           entry.seq = ++seq;
           insertQueueEntry(entry);
@@ -1115,6 +1182,7 @@ export function createWebGPUPipelinePrewarm(
       if (disposed) return;
       prefs.prewarmEnabled = enabled;
       if (!enabled) {
+        for (const entry of queue) entry.pass?.queued.delete(entry.mesh);
         queue.length = 0;
         queuedMeshes.clear();
         for (const tag of ALL_TAGS) byTag[tag].queued = 0;

@@ -241,14 +241,82 @@ export function placeAtPoint(
 /** So many of the rocks about the ship are worth a press each. */
 const ROCKS = 4,
   ROCK_RANGE_M = 1000;
-/** The ships that threaten or shoot at the ship of the player now. */
-export const attackers = (db: Db): ReadonlySet<string> =>
+/** A shot this long ago still says who fires at the ship (ms). */
+const SHOT_AT_MS = 5000;
+/** The ships in sight whose last shots went at this ship, or whose missiles fly at it. */
+function shooters(db: Db, from: Observer, nowMs: number): string[] {
+  const out: string[] = [];
+  /** Does this way lead past the ship so near that it was meant? */
+  const meant = (at: Point, dx: number, dy: number, reach: number) => {
+    const x = from.x - at.x,
+      y = from.y - at.y,
+      along = Math.min(reach, x * dx + y * dy),
+      off = Math.hypot(x - dx * along, y - dy * along);
+    return along > 0 && off <= 40 + Math.hypot(x, y) * 0.05;
+  };
+  for (const shot of db.visibleShipMountTraces?.iter() ?? []) {
+    const ago = Math.max(0, nowMs - Number(shot.activatedMicros) / 1000);
+    if (shot.shipId === from.shipId || ago > SHOT_AT_MS) continue;
+    const ship = db.visibleShipMotion.shipId.find(shot.shipId);
+    if (ship?.systemId !== from.systemId) continue;
+    // Both have flown on since it was fired.
+    const s = ago / 1000,
+      at = {
+        x: ship.x - (ship.vx - from.vx) * s,
+        y: ship.y - (ship.vy - from.vy) * s,
+      },
+      angle = ship.heading + shot.localHeading;
+    if (meant(at, -Math.sin(angle), Math.cos(angle), shot.distanceM))
+      out.push(ship.shipId);
+  }
+  if (db.ownIncomingMissiles?.shipId.find(from.shipId)?.count)
+    for (const {
+      shipId,
+      systemId,
+      x,
+      y,
+      vx,
+      vy,
+    } of db.visibleMissiles.iter()) {
+      const speed = Math.hypot(vx, vy);
+      if (
+        shipId !== from.shipId &&
+        systemId === from.systemId &&
+        speed &&
+        meant({ x, y }, vx / speed, vy / speed, Infinity)
+      )
+        out.push(shipId);
+    }
+  return out;
+}
+/** The ships that threaten the ship of the player or shoot at it now, whoever they fly for. */
+export const attackers = (
+  db: Db,
+  from: Observer,
+  nowMs = Date.now(),
+): ReadonlySet<string> =>
   new Set(
-    [...db.ownPirateNotices.iter()]
-      .filter(({ stage }) => stage === "warning" || stage === "attack")
+    [
+      ...[...db.ownPirateNotices.iter()]
+        .filter(({ stage }) => stage === "warning" || stage === "attack")
+        .map(({ shipId }) => shipId),
+      ...shooters(db, from, nowMs),
+    ].map((id) => "space:ship:" + id),
+  );
+/** Those the scanner marks as enemies. A beaten one is a wreck. */
+const enemies = (db: Db, from: Observer) =>
+  new Set(
+    [...db.ownScannerContacts.iter()]
+      .filter(
+        ({ sourceId, shipId, hostile, atWar }) =>
+          sourceId === from.shipId &&
+          (hostile || atWar) &&
+          db.ownPirateNotices.shipId.find(shipId)?.stage !== "beaten",
+      )
       .map(({ shipId }) => "space:ship:" + shipId),
   );
-/** All targets, the nearest first. Under attack: who attacks, then the other ships, then the rest. */
+/** All targets, the nearest first. Before them who attacks, then the other enemies, and under attack the
+ * other ships too. */
 export function listTargets(
   db: Db,
   from: Observer,
@@ -268,13 +336,16 @@ export function listTargets(
   )
     .filter(({ m }) => m <= ROCK_RANGE_M)
     .slice(0, ROCKS);
-  const hostile = attackers(db),
+  const attack = attackers(db, from),
+    enemy = enemies(db, from),
     rank = (key: string) =>
-      hostile.has(key)
+      attack.has(key)
         ? 0
-        : hostile.size && key.startsWith("space:ship:")
+        : enemy.has(key)
           ? 1
-          : 2;
+          : attack.size && key.startsWith("space:ship:")
+            ? 2
+            : 3;
   return [
     ...near([
       ...new Set(

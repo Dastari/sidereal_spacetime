@@ -582,6 +582,7 @@ export function createPageScreens(options: PageScreenOptions) {
       now = { id, source };
       display = {
         allowWalking: true,
+        glass: true,
         draw(ui) {
           // As easy to find in a large window as in a small one.
           const h = Math.max(44, Math.min(72, ui.height / 15)),

@@ -1,3 +1,4 @@
+import type { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import {
   jumpShaderName,
   observeJumpDraws,
@@ -230,6 +231,74 @@ describe("opt-in asynchronousPipelineCreation guard, fallback, and disposal", ()
       // Disposal always resets engine flag to false.
       prewarm.dispose();
       expect(webgpu.asynchronousPipelineCreation).toBe(false);
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it("queues the sky separately for the camera and ice, within one frame budget", () => {
+    const { engine, scene, calls } = createMockWebGPUScene();
+    try {
+      const queue = createWebGPUPipelinePrewarm(scene, {
+        budget: { maxMeshesPerFrame: 1 },
+      });
+      const sky = CreateBox("sky", {}, scene);
+      sky.material = new StandardMaterial("sky", scene);
+      attachReadyEffect(sky, 88);
+      const target = {
+        renderTarget: {
+          samples: 4,
+          texture: { type: Constants.TEXTURETYPE_HALF_FLOAT },
+          depthStencilTexture: {
+            format: Constants.TEXTUREFORMAT_DEPTH32_FLOAT,
+          },
+        },
+      };
+      const ice = target as unknown as RenderTargetTexture;
+      expect(queue.enqueue(sky, "planet-arrival")).toBe(1);
+      expect(queue.enqueue(sky, "planet-arrival", ice)).toBe(1);
+      expect(queue.enqueue(sky, "planet-arrival", ice)).toBe(0);
+      expect(queue.step()).toBe(0);
+      queue.markFirstFrameReady();
+      expect(queue.step()).toBe(1);
+      expect(calls[0]![0]).toMatchObject({
+        sampleCount: 1,
+        colorFormat: "bgra8unorm",
+        depthStencilFormat: "depth24plus-stencil8",
+      });
+      expect(queue.step()).toBe(1);
+      expect(calls[1]![0]).toMatchObject({
+        sampleCount: 4,
+        colorFormat: "rgba16float",
+        depthStencilFormat: "depth32float",
+      });
+      expect(calls[1]![0]!.frontFace).not.toBe(calls[0]![0]!.frontFace);
+      expect(queue.enqueue(sky, "planet-arrival")).toBe(0);
+      const cancelled = {
+        renderTarget: target.renderTarget as typeof target.renderTarget | null,
+      };
+      queue.enqueue(
+        sky,
+        "planet-arrival",
+        cancelled as unknown as RenderTargetTexture,
+      );
+      cancelled.renderTarget = null;
+      expect(queue.step()).toBe(0);
+      expect(calls).toHaveLength(2);
+
+      // An opaque ice surface uses a different effect in the copy pass.
+      const surface = CreateBox("ice", {}, scene);
+      surface.material = new StandardMaterial("snow", scene);
+      const copy = attachReadyEffect(surface, 89);
+      const main = attachReadyEffect(surface, 90);
+      expect(queue.enqueue(surface, "planet-arrival", ice, copy as never)).toBe(
+        1,
+      );
+      expect(queue.step()).toBe(1);
+      expect(calls[2]![0]!.effect).toBe(copy);
+      expect(surface.subMeshes[0]!.effect).toBe(main);
+      queue.dispose();
     } finally {
       scene.dispose();
       engine.dispose();

@@ -106,7 +106,8 @@
       "name": "Fuel and stores",
       "code": "2-M2",
       "access": "public",
-      "storeys": 1
+      "storeys": 1,
+      "screenTheme": "industrial"
     },
     {
       "id": "tanks",

@@ -358,7 +358,7 @@ export function installAssetDownloads() {
   }).observe({ type: "resource", buffered: true });
 }
 
-const ahead = new Set<string>();
+const ahead = new Map<string, AbortSignal | null>();
 /**
  * Brings files in before their use; the browser keeps them for the real request.
  * Quietly gives up on a file that fails: its real user reports that. Returns a
@@ -371,12 +371,25 @@ export function fetchAhead(
   // Without a hash in the address the browser would ask for each file again.
   if (!globalThis.siderealAssets) return () => {};
   const stop = new AbortController();
+  const { signal } = stop;
   for (const url of urls) {
     if (ahead.has(url)) continue;
-    ahead.add(url);
-    void fetch(url, { priority, signal: stop.signal })
+    ahead.set(url, signal);
+    void fetch(url, { priority, signal })
       .then((response) => response.arrayBuffer())
-      .catch(() => ahead.delete(url));
+      .then(
+        () => {
+          if (ahead.get(url) === signal) ahead.set(url, null);
+        },
+        () => {
+          if (ahead.get(url) === signal) ahead.delete(url);
+        },
+      );
   }
-  return () => stop.abort();
+  return () => {
+    // An immediate replacement can ask for the same file before this
+    // request's rejection handler runs. It must acquire a new signal.
+    for (const url of urls) if (ahead.get(url) === signal) ahead.delete(url);
+    stop.abort();
+  };
 }

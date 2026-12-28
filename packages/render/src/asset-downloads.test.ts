@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { createDownloads, type AssetList } from "./asset-downloads";
+import { expect, it, vi } from "vitest";
+import { fetchAhead, createDownloads, type AssetList } from "./asset-downloads";
 
 const list: AssetList = {
   "/assets/station": { "hull.glb": [1000, 4000, "0123456789ab"] },
@@ -104,4 +104,33 @@ it("knows the parts of the program that the browser loads, and names a failed fi
   downloads.end("https://x/assets/crew/r1/body.glb", 2100, 2000);
   downloads.end("/assets/station/hull.glb", 1100, 1000);
   expect(downloads.state()).toMatchObject({ waiting: [], failed: undefined });
+});
+
+it("a roster switch drops the old requests and immediately reclaims shared files", async () => {
+  const requests: AbortSignal[] = [];
+  vi.stubGlobal("siderealAssets", list);
+  vi.stubGlobal(
+    "fetch",
+    (_url: string, { signal }: { signal: AbortSignal }) => {
+      requests.push(signal);
+      return new Promise<Response>((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+      });
+    },
+  );
+  try {
+    const release = fetchAhead(["old", "common"]);
+    release();
+    expect(requests.every((s) => s.aborted)).toBe(true);
+    const next = fetchAhead(["common", "new"]);
+    expect(requests).toHaveLength(4);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fetchAhead(["common"])();
+    expect(requests).toHaveLength(4);
+    expect(requests[2]!.aborted).toBe(false);
+    next();
+    expect(requests.every((s) => s.aborted)).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

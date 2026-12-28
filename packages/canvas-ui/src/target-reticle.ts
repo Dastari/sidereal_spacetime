@@ -1,5 +1,5 @@
 import { healthColor } from "./eva-reserves";
-import type { Rect } from "./layout";
+import { overlaps, type Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 import { drawSegments } from "./flight-readouts";
 import { drawValueTag } from "./kit/display/hud";
@@ -7,7 +7,7 @@ import {
   drawMarker,
   drawMarkerLines,
   markerColors,
-  rangeLabel,
+  markRange,
   type BearingMarker,
 } from "./edge-markers";
 
@@ -39,9 +39,40 @@ const rank = {
 };
 const MIN_SIDE = 26;
 const EDGE = 6;
+/** How far before a gate its way in lies at most. */
+const ENTRY_M = 400;
 const known = (v?: number): v is number =>
   v !== undefined && Number.isFinite(v) && v >= 0;
 
+/** The very same place: a berth has its own, close to its station. */
+const samePlace = (a: TrackedMarker, b: TrackedMarker) =>
+  !!a.position &&
+  !!b.position &&
+  Math.hypot(a.position.x - b.position.x, a.position.y - b.position.y) <= 5;
+/** Each place says once how far it is: the star of the job for what is selected as well, and at a
+ * gate the way in for both of them (#2848). */
+function oneRange(markers: readonly TrackedMarker[]) {
+  const star = markers.find((m) => m.kind === "objective"),
+    chosen = markers.find((m) => m.kind === "selection"),
+    entry =
+      !!chosen?.key?.startsWith("space:gate:") &&
+      markers.some(
+        (m) =>
+          m.kind === "waypoint" &&
+          !!m.position &&
+          !!chosen.position &&
+          Math.hypot(
+            m.position.x - chosen.position.x,
+            m.position.y - chosen.position.y,
+          ) <= ENTRY_M,
+      ),
+    both = !!star && !!chosen && samePlace(star, chosen);
+  return markers.map((m) =>
+    (m === chosen && (entry || both)) || (m === star && entry && both)
+      ? { ...m, quiet: true }
+      : m,
+  );
+}
 /** Split markers between the object itself and the screen border. Each contact
  * is drawn once, in its most urgent role. */
 export function resolveMarkers(
@@ -67,17 +98,23 @@ export function resolveMarkers(
       };
     }
   }
-  const frames = unique.length
-    ? read?.(unique.map((m) => ({ key: m.key, ...m.position })))
+  const shown = oneRange(unique);
+  const frames = shown.length
+    ? read?.(shown.map((m) => ({ key: m.key, ...m.position })))
     : undefined;
   const framed: FramedMarker[] = [],
     edge: TrackedMarker[] = [];
-  unique.forEach((marker, i) => {
+  shown.forEach((marker, i) => {
     const frame = frames?.[i];
     // The visible hull already tells the pilot where the contact is.
     if (frame === "gone" || (frame && marker.kind === "sensor")) return;
     if (frame) framed.push({ ...marker, frame });
-    else edge.push(marker);
+    // At the edge the star says all of it.
+    else if (
+      marker.kind !== "selection" ||
+      !shown.some((m) => m.kind === "objective" && samePlace(m, marker))
+    )
+      edge.push(marker);
   });
   // A waypoint dropped on a framed contact would only repeat its brackets.
   return {
@@ -95,6 +132,36 @@ export function resolveMarkers(
         ),
     ),
   };
+}
+
+/** Up to this side (px) brackets are a sign for a point, not a frame about something in the picture. */
+const SMALL_FRAME = 60;
+/** The star and the way point keep their place in the world while they can be read there. Under an
+ * instrument they show their bearing at the edge instead, clear of it. */
+export function moveCovered(
+  w: number,
+  h: number,
+  framed: FramedMarker[],
+  edge: TrackedMarker[],
+  avoid: readonly Rect[],
+) {
+  for (let i = framed.length - 1; i >= 0; i--) {
+    const mark = framed[i]!;
+    if (mark.kind !== "objective" && mark.kind !== "waypoint") continue;
+    const { box, label } = reticleLayout(w, h, mark.frame, 0),
+      caption = {
+        ...{ x: label.x - 40, y: label.y - 2, w: 80 },
+        h: 20 * (1 + (mark.lines?.length ?? 0)),
+      },
+      point = { x: mark.frame.x * w - 1, y: mark.frame.y * h - 1, w: 2, h: 2 },
+      parts = box.w > SMALL_FRAME ? [point] : [box, caption];
+    if (!avoid.some((r) => parts.some((part) => overlaps(r, part)))) continue;
+    framed.splice(i, 1);
+    edge.push(mark);
+  }
+  // Where marks compete for a place the way point chooses first.
+  const later = (m: TrackedMarker) => Number(m.kind !== "waypoint");
+  edge.sort((a, b) => later(a) - later(b));
 }
 
 /** Square brackets in canvas pixels, with room for the bars and range. */
@@ -222,7 +289,8 @@ export function drawTargetReticle(
       bar.color,
     ),
   );
-  drawValueTag(ui, rangeLabel(marker.distance), at.label.x, at.label.y, color);
+  if (!marker.quiet)
+    drawValueTag(ui, markRange(marker), at.label.x, at.label.y, color);
   const lines = marker.lines?.length ?? 0;
   if (lines)
     drawMarkerLines(

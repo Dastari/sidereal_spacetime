@@ -98,7 +98,8 @@ uniform samplerCube skyCube;
 ${skyPlates}
 ${skyMain}
  vec3 gas=vec3(0.);
- if(gasStrength!=0.)gas=textureCube(skyCube,p).rgb;
+ // The gas cube has no mip chain. Implicit LOD can leave dark seams at face edges on WebGL2.
+ if(gasStrength!=0.)gas=textureCubeLodEXT(skyCube,p,0.).rgb;
 ${skyOutput}`;
 export const planetFragment = /* glsl */ `
 precision highp float; varying vec3 vLocal;varying vec3 vNormal;varying vec3 vWorld;

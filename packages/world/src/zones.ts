@@ -1,3 +1,4 @@
+import { chartLabels } from "./chart-visibility";
 import { newSystemMap, mapBodyName } from "@sidereal/content/system-map";
 import type { ReducerCtx, ViewCtx, InferSchema } from "spacetimedb/server";
 import type world from "./index";
@@ -385,8 +386,23 @@ export function ownShipZones(ctx: ReadContext) {
       row &&
       motion?.systemId === admission.systemId &&
       row.systemId === admission.systemId
-    )
-      result.push(row);
+    ) {
+      const labels = chartLabels(ctx, row.activeJson + row.transitionsJson);
+      if (!labels) result.push(row);
+      else
+        result.push({
+          ...row,
+          activeJson: JSON.stringify(
+            (JSON.parse(row.activeJson) as string[]).map(labels.id),
+          ),
+          transitionsJson: JSON.stringify(
+            (JSON.parse(row.transitionsJson) as Transition[]).map((t) => ({
+              ...t,
+              zoneId: labels.id(t.zoneId),
+            })),
+          ),
+        });
+    }
   }
   return result;
 }

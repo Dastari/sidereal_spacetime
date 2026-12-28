@@ -1,4 +1,5 @@
 import { EVA } from "@sidereal/sim/eva";
+import { steadyCrewDetails } from "../render-quality";
 import { qualityOf } from "../quality-presets";
 import { BODY_HEIGHT_M, MUZZLE_HEIGHT_M } from "@sidereal/sim/body";
 import type { Scene } from "@babylonjs/core/scene";
@@ -13,6 +14,7 @@ import "@babylonjs/core/Meshes/instancedMesh";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { castCharacterBeam } from "@sidereal/sim/combat-damage";
 import { appearFades, canAppear } from "../appear-fade";
@@ -34,6 +36,7 @@ import {
   paintName,
 } from "./name-label";
 import { createVoxelCrewVisual } from "./voxel-crew";
+import { NamePlacement, placeNames } from "./name-placement";
 import { createJoinedBody, type JoinedBody } from "./joined-body";
 import type { VisorEvent } from "./crew-visor";
 import type { LampBearer } from "../ship-lamps/bodies";
@@ -45,6 +48,7 @@ import {
   assignCrewTiers,
   CREW_LOD,
   type CrewLodTier,
+  type CrewCrossings,
 } from "../presentation-lod";
 import type { CrewLoadState } from "./crew-load";
 import {
@@ -149,6 +153,7 @@ interface Entry {
   /** Name label; absent where no 2D canvas exists (headless tests). */
   label?: Mesh;
   labelKey: string;
+  namePlace?: NamePlacement;
   lastShot?: bigint;
   evaBody?: ReturnType<typeof createEvaBodyPresentation>;
   /** The way it is turned outside. */
@@ -234,6 +239,11 @@ export function createRemoteCrew(
   const group = canAppear(new TransformNode("remote-crew", scene));
   group.parent = shipRoot;
   const entries = new Map<string, Entry>();
+  const crossings: CrewCrossings | undefined = steadyCrewDetails(
+    new URLSearchParams(globalThis.location?.search),
+  )
+    ? new Map()
+    : undefined;
   const all = crews.get(scene) ?? new Set();
   crews.set(scene, all);
   /** The same person in another crew. */
@@ -346,24 +356,75 @@ export function createRemoteCrew(
     const material = entry.label.material as StandardMaterial;
     const texture = material.diffuseTexture as DynamicTexture;
     const ctx = texture.getContext();
-    paintName(
+    const place = (entry.namePlace ??= new NamePlacement(entry.state.id));
+    place.paintedFraction = paintName(
       ctx as CanvasRenderingContext2D,
       name,
       dead ? "#ff8f8f" : connected ? "#e8f1ff" : "#8b98ab",
     );
     texture.update();
   };
-  /** A name can be read from as far away as the camera goes in play. */
+  // The camera moves before this crew is posed. Use its current view, not
+  // the scene transform from the previous draw. Reuse storage for the full tier.
+  const names: NamePlacement[] = [];
+  const viewport = new Viewport(0, 0, 0, 0);
+  const point = Vector3.Zero(),
+    projected = Vector3.Zero();
+  const viewProjection = new Matrix(),
+    toBody = new Matrix();
+  const projectHeight = (y: number) => {
+    point.y = y;
+    return Vector3.ProjectToRef(
+      point,
+      Matrix.IdentityReadOnly,
+      viewProjection,
+      viewport,
+      projected,
+    ).y;
+  };
   const sizeLabel = (entry: Entry) => {
-    const { label } = entry,
+    const { label, namePlace: place } = entry,
       camera = scene.activeCamera;
-    if (!label?.isEnabled() || !camera) return;
-    const scale = nameScale(
-      pagePixelsPerMetre(camera, entry.crew!.root.getAbsolutePosition()),
-    );
+    if (!label?.isEnabled() || !place || !camera) return;
+    const at = entry.crew!.root.getAbsolutePosition();
+    const px = pagePixelsPerMetre(camera, at);
+    const scale = nameScale(px);
     if (!scale) return label.setEnabled(false);
+    if (!names.length) {
+      const engine = scene.getEngine(),
+        css = engine.getHardwareScalingLevel();
+      camera.viewport.toGlobalToRef(
+        engine.getRenderWidth() * css,
+        engine.getRenderHeight() * css,
+        viewport,
+      );
+      camera
+        .getViewMatrix()
+        .multiplyToRef(camera.getProjectionMatrix(), viewProjection);
+    }
+    const head = entry.state.dead
+      ? 0.2
+      : entry.state.crouched || entry.state.seated
+        ? BODY_HEIGHT_M.crouched
+        : BODY_HEIGHT_M.standing - 0.2;
+    const above = 2.04 + (NAME_PLATE.height * scale) / 2;
+    point.copyFrom(at);
+    place.foot = projectHeight(at.y);
+    if (projected.z < 0 || projected.z > 1) return label.setEnabled(false);
+    place.head = projectHeight(at.y + head);
+    place.chestHeight = head * 0.6;
+    place.chest = projectHeight(at.y + place.chestHeight);
+    place.x = projected.x;
+    place.y = projectHeight(at.y + above);
+    place.aboveX = projected.x;
+    place.radius = 0.28 * px;
+    place.halfWidth =
+      (NAME_PLATE.width * scale * px * place.paintedFraction) / 2;
+    place.halfHeight = NAME_PLATE.height * scale * px * 0.4;
+    place.distance = Vector3.Distance(at, camera.globalPosition);
     label.scaling.setAll(scale);
-    label.position.y = 2.04 + (NAME_PLATE.height / 2) * scale;
+    place.aboveHeight = above;
+    names.push(place);
   };
 
   const reworn = (entry: Entry) => {
@@ -459,6 +520,7 @@ export function createRemoteCrew(
     const material = entry.label?.material;
     entry.label?.dispose();
     entry.label = undefined;
+    entry.namePlace = undefined;
     material?.dispose(true, true);
     entry.evaBody?.dispose();
     entry.evaBody = undefined;
@@ -613,16 +675,22 @@ export function createRemoteCrew(
     sync(states: readonly RemoteCrewState[], local?: { x: number; y: number }) {
       if (disposed) return;
       const t = now();
+      if (!local) crossings?.clear();
       // Every delivered body is drawn; the nearest get the full tier (presentation-lod.ts).
       const tiers = assignCrewTiers(
-        states.map((s, i) => ({
-          id: s.id,
-          distanceM: local
-            ? Math.hypot(s.localX - local.x, s.localY - local.y)
-            : i,
-          previous: entries.get(s.id)?.tier,
-        })),
+        states.map((s, i) => {
+          const entry = entries.get(s.id);
+          return {
+            id: s.id,
+            distanceM: local
+              ? Math.hypot(s.localX - local.x, s.localY - local.y)
+              : i,
+            previous: entry?.tier,
+            urgent: s.aimActive || s.shotSequence !== entry?.state.shotSequence,
+          };
+        }),
         options.fullBodies ?? qualityOf(scene).crowds,
+        local && crossings ? { now: t, pending: crossings } : undefined,
       );
       for (const id of [...entries.keys()]) if (!tiers.has(id)) leave(id);
       for (const state of states) {
@@ -683,7 +751,22 @@ export function createRemoteCrew(
         options.aside ? 1 : 0.1,
         Math.max(0, (t - (lastFrameAt ?? t)) / 1000),
       );
+      // The last accepted step may be followed by silence. Finish the
+      // pending handover without pushing another motion sample.
+      if (crossings?.size) {
+        for (const [id, { at, replace }] of crossings) {
+          if (t - at < CREW_LOD.crossingMs) continue;
+          crossings.delete(id);
+          const enter = entries.get(id),
+            exit = entries.get(replace);
+          if (!enter || !exit || enter.leaving || exit.leaving) continue;
+          demote(exit);
+          promote(enter);
+          drawLabel(enter);
+        }
+      }
       lastFrameAt = t;
+      names.length = 0;
       const { heightOf } = options;
       const grounded = <T extends { x: number; y: number; z: number }>(
         at: T,
@@ -738,9 +821,8 @@ export function createRemoteCrew(
             : undefined;
         if (marker) {
           // Marker tier: position and facing only; lying down when dead.
-          marker.setEnabled(visible && entry.motion.ready);
+          marker.setEnabled(!!d);
           if (!d) {
-            marker.setEnabled(false);
             if (entry.leaving && visible) {
               destroy(state.id);
               continue;
@@ -761,23 +843,19 @@ export function createRemoteCrew(
           }
         }
         if (!crew || !entry.motion.ready) continue;
-        crew.root.setEnabled(visible);
-        // A name does not fade: it is there when all of the body is.
+        // Re-enabling a hidden body even for a moment wakes every paused clip.
+        // The room and floor must both be visible before waking it.
+        crew.root.setEnabled(!!d);
+        // Only a fully visible body may compete for a name.
         entry.label?.setEnabled(
-          visible &&
+          !!d &&
             options.names !== false &&
             entry.tier === "full" &&
             !entry.leaving &&
             !fades?.fades(crew.root),
         );
-        if (!visible) continue;
-        if (!d && entry.leaving) {
-          destroy(state.id);
-          continue;
-        }
         if (!d) {
-          crew.root.setEnabled(false);
-          entry.label?.setEnabled(false);
+          if (visible && entry.leaving) destroy(state.id);
           continue;
         }
         const seat = state.seated ? state.seatContact : undefined;
@@ -880,6 +958,39 @@ export function createRemoteCrew(
         entry.lastShot = state.shotSequence;
         if (entry.dressBy === undefined && !entry.outfit?.pending)
           entry.joined?.step(dt);
+      }
+      if (names.length) {
+        placeNames(
+          names,
+          scene.pointerX,
+          scene.pointerY,
+          reducedMotion ? 1 : dt,
+        );
+        for (const place of names) {
+          const entry = entries.get(place.id)!;
+          const label = entry.label!;
+          if (place.lower) {
+            // Bring the text just in front of the jacket or pack on the
+            // same sight line. Walls must still be able to hide the name.
+            const root = entry.crew!.root;
+            point.copyFrom(root.getAbsolutePosition());
+            point.y += place.chestHeight;
+            Vector3.LerpToRef(
+              point,
+              scene.activeCamera!.globalPosition,
+              Math.min(0.18, 0.75 / place.distance),
+              projected,
+            );
+            root.getWorldMatrix().invertToRef(toBody);
+            Vector3.TransformCoordinatesToRef(
+              projected,
+              toBody,
+              label.position,
+            );
+          } else label.position.set(0, place.aboveHeight, 0);
+          label.isVisible = place.opacity > 0;
+          label.visibility = place.opacity;
+        }
       }
       for (let i = tracers.length - 1; i >= 0; i--) {
         const k = (t - tracers[i].start) / TRACER_MS;

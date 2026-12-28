@@ -6,6 +6,7 @@ vi.mock("spacetimedb/server", async () =>
 import { advanceArrival, endArrival } from "./arrival-flight";
 import { cruiseArrival } from "./arrival-cruise";
 import { arrivalDuration, arrivalReady } from "./arrival-ready";
+import { newAsteroidField, newSystemMap } from "@sidereal/content/system-map";
 import { ownArrivalScenery } from "./arrival-scenery";
 
 function flight(index = 0) {
@@ -85,10 +86,15 @@ function flight(index = 0) {
       },
     },
     stationVisit: { characterId: { find: () => undefined } },
-    stationPlanHost: { by_system: { filter: () => stations } },
+    stationPlanHost: {
+      iter: () => stations,
+      by_system: { filter: () => stations },
+    },
     stationTester: { owner: { find: (): unknown => undefined } },
     transitGateStructure: { by_system: { filter: () => [] } },
-    systemMapDefinition: { id: { find: () => undefined } },
+    systemMapDefinition: {
+      id: { find: (): { documentJson: string } | undefined => undefined },
+    },
     systemBody: {
       by_system: {
         filter: () =>
@@ -142,6 +148,28 @@ function flight(index = 0) {
     end: () => endArrival(ctx, shipId),
   };
 }
+
+test("arrival scenery uses the same station visibility as the destination chart", () => {
+  const { tick, db, read } = flight();
+  const doc = newSystemMap("next");
+  doc.fields = [
+    {
+      ...newAsteroidField("keystone-ice", 2000, 0),
+      name: "Keystone ice field",
+    },
+  ];
+  db.systemMapDefinition.id.find = () => ({
+    documentJson: JSON.stringify(doc),
+  });
+  db.stationPlanHost.iter().find((s) => s.stage === "testers")!.planId =
+    "keystone";
+  tick(0);
+  const region = tick(1000)[1]!.regionsJson;
+  expect(region).not.toMatch(/keystone/i);
+  expect(JSON.parse(region).charted).toHaveLength(1);
+  db.stationTester.owner.find = () => true;
+  expect(read()[1]!.regionsJson).toContain("Keystone ice field");
+});
 
 test("Only connected crew on the committed crossing receive the public scenery in stable pages", () => {
   const { tick, actor, admission, db, drive, read, end } = flight();

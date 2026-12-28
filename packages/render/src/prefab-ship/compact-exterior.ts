@@ -9,7 +9,14 @@ import {
   sharedByModels,
   takeTurns,
 } from "../appear-fade";
-import { remoteJointMotion, splitRemoteJoints } from "./remote-joints";
+import { stationIdle } from "../render-quality";
+import { shaderBudget } from "../shader-budget";
+import { finishSteps, stepUntil } from "../steps";
+import {
+  remoteJointMotion,
+  splitRemoteJoints,
+  type RemoteJoints,
+} from "./remote-joints";
 import { formationLights, formationLightsSample } from "./formation-lights";
 import { withTriangles } from "./borrowed-corners";
 import type { ExhaustJet } from "./exhaust";
@@ -725,6 +732,22 @@ export function remainingExterior<T extends { mesh: Mesh }>(
 /** So many frames at most for the shaders of a hull that has lost a part. */
 const MOST_WAIT = 240;
 
+// The distant paint is optional. Finish one design at a time, behind the
+// rooms and without competing with a change of view or a new shader.
+const distantBuilds = new WeakMap<Scene, Set<Generator<void, void>>>();
+export function stepDistantHull(scene: Scene, busy: boolean) {
+  const queue = distantBuilds.get(scene);
+  if (
+    !queue?.size ||
+    busy ||
+    !stationIdle(scene) ||
+    shaderBudget(scene).due("background")
+  )
+    return;
+  const work = queue.values().next().value!;
+  if (stepUntil(work, performance.now() + 3)) queue.delete(work);
+}
+
 /** All consumers of one exterior share one merged source. Door nodes live
  * directly under full and stay independent of this distance switch. */
 export function formationBank<T extends { mesh: Mesh }>(
@@ -753,7 +776,7 @@ export function formationBank<T extends { mesh: Mesh }>(
       ) => { drop(): void })
     | undefined;
   let cancel: (() => void) | undefined;
-  let split: ReturnType<typeof splitRemoteJoints<T>> | undefined;
+  let split: RemoteJoints<T> | undefined;
   let hoods: T[] = [];
   /** Near by a ship shows its single parts instead of the merged hull. Their shaders are built while it comes
    * nearer, one in a picture. */
@@ -770,24 +793,27 @@ export function formationBank<T extends { mesh: Mesh }>(
       "combat",
     );
   };
-  const partition = (all: T[]) => {
-    if (split) return split;
+  // One build per design. Near contacts may need the joints before the
+  // merged hull, so keep a checkpoint between the two.
+  function* assemble(all: T[]) {
     hoods = all.filter(({ mesh }) => hingeOf(mesh));
-    const parts = hoods.length ? all.filter((p) => !hoods.includes(p)) : all;
-    return (split = splitRemoteJoints(parts, (meshes) => {
-      const joint = compactExterior(meshes, true)?.mesh;
+    const body = hoods.length ? all.filter((p) => !hoods.includes(p)) : all;
+    split = yield* splitRemoteJoints(body, function* (meshes) {
+      const joint = (yield* compactExteriorSteps(meshes, true))?.mesh;
       if (!joint) return;
       joint.parent = root;
       joint.receiveShadows = true;
       sources.push(joint);
       moldedLightRig(scene).include([joint]);
       return joint;
-    }));
-  };
-  const compactParts = (parts: T[], all: readonly T[]) => {
-    if (formation) return formation;
-    const result = compactExterior(parts.map((p) => p.mesh));
-    if (!result) return (formation = parts);
+    });
+    yield;
+    const parts = split.stationary;
+    const result = yield* compactExteriorSteps(parts.map((p) => p.mesh));
+    if (!result) {
+      formation = parts;
+      return;
+    }
     result.mesh.parent = root;
     // The blocks of the simple version bury the lights of the engines and have no panel
     // lines. A new hull has few triangles, so it can keep its own shape for longer.
@@ -895,8 +921,8 @@ export function formationBank<T extends { mesh: Mesh }>(
       ...remaining.filter((p) => !lights?.replaced.has(p.mesh)),
     ];
     moldedLightRig(scene).include(sources);
-    return formation;
-  };
+  }
+  let building: Generator<void, void> | undefined;
   return {
     sources,
     hasShell: () => !!relief && painted,
@@ -904,7 +930,11 @@ export function formationBank<T extends { mesh: Mesh }>(
       if (!proxy || typeof Worker === "undefined") return false;
       const parts = read();
       if (!parts) return false;
-      compactParts(partition(parts).stationary, parts);
+      if (!formation) {
+        let queue = distantBuilds.get(scene);
+        if (!queue) distantBuilds.set(scene, (queue = new Set()));
+        queue.add((building ??= assemble(parts)));
+      }
       // A scheduled bake is not an available replacement. Keep the loaded
       // formation geometry until both the relief and proxy paint exist.
       return painted;
@@ -1085,7 +1115,10 @@ export function formationBank<T extends { mesh: Mesh }>(
         prepareFull(px = Infinity) {
           const all = read();
           if (!all || full.isDisposed()) return;
-          const bank = partition(all);
+          const work = (building ??= assemble(all));
+          // If a ship arrives close, finish only what this view needs.
+          while (!split) if (work.next().done) return;
+          const bank = split;
           const parts = bank.stationary;
           const next = px < (compact ? 230 : 195);
           motion.show(bank, full, !next);
@@ -1113,7 +1146,9 @@ export function formationBank<T extends { mesh: Mesh }>(
           if (next && !distant) {
             distant = new TransformNode(full.name + ":formation", scene);
             distant.parent = full;
-            const merged = compactParts(parts, all);
+            distantBuilds.get(scene)?.delete(work);
+            finishSteps(work);
+            const merged = formation!;
             partsAhead(all);
             if (missing.size) {
               const left = remainingExterior(merged, missing, distant);
@@ -1159,6 +1194,10 @@ export function formationBank<T extends { mesh: Mesh }>(
       };
     },
     dispose() {
+      if (building) {
+        distantBuilds.get(scene)?.delete(building);
+        building.return();
+      }
       cancel?.();
       relief = undefined;
       painted = false;

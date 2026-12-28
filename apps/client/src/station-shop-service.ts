@@ -60,6 +60,8 @@ import { shipPictureFile } from "@sidereal/content/ship-pictures";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
 import type { OwnStationView } from "@sidereal/canvas-ui/shop-own-station";
 import { GUN_SKIN_NAMES } from "@sidereal/content/gun-looks";
+import { shopDroneBays } from "./shop-drone-bays";
+import { checkGunFit } from "./shop-gun-fit";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
 import type { DbConnection } from "@sidereal/net";
 import {
@@ -436,9 +438,11 @@ function deliveryAt(
     chosenShipId: string;
     ships: { id: string; name: string; full: boolean; loadable?: string[] }[];
   };
+  const fit = checkGunFit(connection.db, () => host.invalidate());
   let current: { key: string; quote?: Quote; error?: string } | undefined;
   const clear = () => {
     current = undefined;
+    fit.clear();
   };
   return {
     clear,
@@ -447,6 +451,7 @@ function deliveryAt(
       const key = JSON.stringify(args);
       if (current?.key !== key) {
         const entry: NonNullable<typeof current> = { key };
+        fit.clear();
         current = entry;
         void connection.procedures
           .shopDelivery(args)
@@ -482,6 +487,7 @@ function deliveryAt(
             ? "Choose a ship"
             : "Station freight",
         shipId: selectedShipId,
+        gunFit: fit.read(definitionId, selectedShipId),
         chosenShipId,
         loadable: chosen?.loadable,
         explanation: chosen?.full
@@ -719,6 +725,12 @@ export function openStationShopService(
   const orders = createOrders(connection, host);
   const order = orders.send;
   const destinations = deliveryAt(connection, shopId, host, orders);
+  const droneBays = shopDroneBays(
+    connection,
+    shopId,
+    () => host.invalidate(),
+    stationShop(SHIP_BUILD_SHOP_ID, shop.planId)?.name,
+  );
   const service = host.service?.(shop.id);
   const directions = () => {
     const spot = host.spot?.(),
@@ -939,6 +951,7 @@ export function openStationShopService(
       ...front,
       pending,
       delivery: destinations.read,
+      droneAdvice: droneBays.read,
       notice: way ? { text: way, tone: "danger" } : notice,
       service: service && {
         ...service,
@@ -1206,10 +1219,31 @@ export function openStationShopService(
       );
     },
     sell: (itemId: string, credits: number, units = 1) => {
+      // The server guarantees a minimum, but can pay more if prices moved.
+      // A wallet balance difference could include unrelated income or spending.
+      const payments = () =>
+        [...connection.db.ownCurrencyChanges.iter()].filter(
+          (row) =>
+            row.currency === CREDITS &&
+            row.reason === "shop-sell" &&
+            row.delta > 0n,
+        );
+      const previous = new Set(payments().map((row) => row.id));
+      const receipt = (sold: string) => () => {
+        const fresh = payments().filter((row) => !previous.has(row.id));
+        const paid = fresh.length === 1 ? fresh[0]?.delta : undefined;
+        const amount =
+          paid !== undefined && paid >= BigInt(credits)
+            ? moneyText(CREDITS, Number(paid))
+            : `at least ${moneyText(CREDITS, credits)}`;
+        return `${sold} for ${amount}`;
+      };
       if (itemId.startsWith(BULK)) {
         const definitionId = itemId.slice(BULK.length);
         return void order(
-          `Sold ${kg(units)} of ${nameOf(inventoryDefinition(definitionId)).toLowerCase()}`,
+          receipt(
+            `Sold ${kg(units)} of ${nameOf(inventoryDefinition(definitionId)).toLowerCase()}`,
+          ),
           () =>
             connection.reducers.sellBulkGoods({
               shopId,
@@ -1231,13 +1265,15 @@ export function openStationShopService(
         operationId: createOperationId(),
       };
       order(
-        stored
-          ? `Sold ${nameOf(inventoryDefinition(stored.definitionId))} out of your ship`
-          : `Sold ${nameOf(
-              itemDefinitionOf(
-                host.inventory().items.find((i) => i.id === itemId),
-              ) as InventoryDefinition | undefined,
-            )}`,
+        receipt(
+          stored
+            ? `Sold ${nameOf(inventoryDefinition(stored.definitionId))} out of your ship`
+            : `Sold ${nameOf(
+                itemDefinitionOf(
+                  host.inventory().items.find((i) => i.id === itemId),
+                ) as InventoryDefinition | undefined,
+              )}`,
+        ),
         () =>
           stored
             ? connection.reducers.sellShipCargo(sale)
@@ -1420,6 +1456,8 @@ export function openStationShopService(
   return {
     ...{ display, page },
     dispose() {
+      destinations.clear();
+      droneBays.close();
       orders.dispose();
       display.dispose();
     },

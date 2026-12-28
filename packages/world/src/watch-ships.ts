@@ -48,7 +48,7 @@ import { isWatchShip } from "./faction-relations";
 import { shipPrefabBinding } from "./ship-logic";
 import { settleShipMotion, shipMotionOf } from "./ship-motion";
 import { dropCompactShown, settleShip } from "./ship-running";
-import { WIPED_SHIP_TABLES } from "./ship-wipe";
+import { REMOVED_SHIP_TABLES } from "./ship-wipe";
 import {
   berthClaimOf,
   berthTraffic,
@@ -188,7 +188,7 @@ export function removeWatchShip(
   settleShipMotion(db, shipId);
   const seq = { next: 0 },
     deleted: Record<string, number> = {};
-  for (const table of ["stationBerthClaim", ...WIPED_SHIP_TABLES] as const) {
+  for (const table of ["stationBerthClaim", ...REMOVED_SHIP_TABLES] as const) {
     const rows = db[table] as unknown as {
       iter(): Iterable<Row>;
       delete(row: Row): boolean;

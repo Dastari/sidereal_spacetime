@@ -1,3 +1,4 @@
+import { shaderBudget } from "../shader-budget";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { useNativeShaders } from "../native-shaders";
 import { FOG_FAR_WGSL } from "./area-far";
@@ -128,10 +129,11 @@ void main(){
  float sheet=((ray.y<0.?-24.:38.)-eye.y)/(abs(fromEye.y)<.001?.001:fromEye.y);
  bool threads=fogThreads.w>.001&&sheet>0.&&abs(log(max(.0001,sheet)))<=.53*part;
  // Out of sight and seen from above, the sheets of the far fog are there instead.
- float stays=1.,gone=0.;
+ float stays=1.,gone=0.,farShare=0.;
  if(fogFar.x>0.){
   gone=farOut(ray,eye);
-  stays=1.-farOn(ray)*slicesGo(gone,p.y,1.);
+  farShare=farOn(ray);
+  stays=1.-farShare*slicesGo(gone,p.y,1.);
   if(stays<.004&&!threads&&fogTrailTo[0].w<.001)discard;
  }
  // Read without a level of detail: a browser refuses the other way after a line like that.
@@ -143,7 +145,7 @@ void main(){
  // change lies between what a window shows and what is seen from above.
  float level=1.-smoothstep(.5,.78,-ray.y);
  vec2 lies=p.xz+p.y*mix(vec2(.41,-.29),vec2(.52,.74),level);
- if(fogFar.w>0.)lies=mix(lies,eye.xz-ray.xz*(eye.y+6.)/min(-.05,ray.y),fogFar.w*farOn(ray)/fogFar.x);
+ if(fogFar.w>0.)lies=mix(lies,eye.xz-ray.xz*(eye.y+6.)/min(-.05,ray.y),fogFar.w*farShare/fogFar.x);
  vec2 at=fogPlace.xy+lies*s;
  // Ships, shots and blasts have moved it, most of all at the height of the ships.
  vec4 stream=vec4(0.);
@@ -157,7 +159,11 @@ void main(){
   vec2 uv=(p.xz+fogFlow.xy)/fogFlow.z;
   float h=height/tall;
   // The clamped border of the flow texture is zero: beyond it nothing has to be read.
-  if(max(abs(uv.x),abs(uv.y))<.5)stream=texture2DLodEXT(fogBody,uv+.5,0.)*fogFlow.w*exp(-h*h)*(1.-smoothstep(tall*.81,tall*1.33,height))*smoothstep(6.,34.,length(fromEye));
+  if(max(abs(uv.x),abs(uv.y))<.5){
+   // Right beside the eye the wake has no weight. Keep the fade outside the dependent read.
+   float wake=smoothstep(6.,34.,length(fromEye));
+   if(wake>0.)stream=texture2DLodEXT(fogBody,uv+.5,0.)*fogFlow.w*exp(-h*h)*(1.-smoothstep(tall*.81,tall*1.33,height))*wake;
+  }
  }
  at-=stream.xy*(1.-.92*level)*s;
  // A sensor ping pushes it and lights it from inside.
@@ -174,7 +180,7 @@ void main(){
  float cloud=big.r*.66+small.g*.34;
  float bank=smoothstep(.30,.70,cloud);
  // They end along the banks, not on a circle round the ship.
- if(fogFar.x>0.)stays=1.-farOn(ray)*slicesGo(gone,p.y,clamp(.5+(big.g-.5)*.7+(small.r-.5)*.9,0.,1.));
+ if(fogFar.x>0.)stays=1.-farShare*slicesGo(gone,p.y,clamp(.5+(big.g-.5)*.7+(small.r-.5)*.9,0.,1.));
  float r=len+(big.g-.5)*fogShape.z*.42+(small.r-.5)*14.;
  float away=smoothstep(fogShape.y*.55,fogShape.z,r);
  // Near the ship it lies below, far away it stands above everything.
@@ -192,7 +198,7 @@ void main(){
  float open=1.-bank;
  float edge=open*(.35+.65*small.b);
  // Towards the sheets of the far fog it takes their light, so that nothing shows where it ends over them.
- float alike=fogFar.x>0.?farOn(ray)*smoothstep(.3,.8,gone/fogFar.y):0.;
+ float alike=fogFar.x>0.?farShare*smoothstep(.3,.8,gone/fogFar.y):0.;
  // The clouds of the sky behind are seen in the thick fog too.
  float folds=.35*alike;
  if(away>.01&&alike<.97){
@@ -228,14 +234,14 @@ void main(){
    float gap=dot(d,d);
    glow=max(glow,mix(fogTrailFrom[i].w,fogTrailTo[i].w,on)*(.78*exp(-gap/(190.+soft))*190./(190.+soft)*(1.+thick/14.)+.22*exp(-gap/(1900.+soft))));
   }
-  left=fogStrikeHue*glow*(.18+.9*billow)*min(1.,thick/22.)*fogSize.y*(2.4-1.4*stays);
+  left=ceiling(fogStrikeHue*glow*(.18+.9*billow)*min(1.,thick/22.)*fogSize.y*(2.4-1.4*stays));
  }
  for(int i=0;i<int(fogLights);i++){
   vec3 d=p-fogLightAt[i].xyz;float reach=fogLightAt[i].w,q=1.-min(1.,dot(d,d)/(reach*reach));
   c+=fogLightHue[i].rgb*q*q*q*(.35+.9*cloud);
  }
  if(ping.x>.001)c+=pingHue.rgb*ping.x*(.05+.95*billow+.30*small.b*cloud);
- c=ceiling(c)*a+ceiling(left);
+ c=ceiling(c)*a+left;
  // White-hot threads that crawl through the banks and tear.
  if(threads){
    vec2 q=(eye+fromEye*sheet).xz;float far=length(q);
@@ -492,6 +498,7 @@ export function createAreaFog(
     level = make("area-fog-level", ["#define DOTS"]);
   // Under and over the slices, which go where it has come. The stream round the ships lies over both.
   const far = createAreaFar(scene, parent, noise, AREA_FOG_ORDER);
+  const budget = shaderBudget(scene);
   const axes = createViewAxes(),
     eye = new Vector3(),
     span = new Vector4(),
@@ -527,8 +534,12 @@ export function createAreaFog(
     far: far.meshes,
     /** Asked in each picture until it is: every time a part is done. */
     ready: () =>
+      !budget.built() &&
       far.ready() &&
-      [above, level].every(({ mesh, material }) => material.isReady(mesh)),
+      !budget.built() &&
+      [above, level].every(
+        ({ mesh, material }) => material.isReady(mesh) && !budget.built(),
+      ),
     /** `shown` 0 to 1: how far it has come in since it was built. */
     update(shown: number, camera: Camera | null, now: AreaFogNow) {
       const { fog } = now,
@@ -783,15 +794,17 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   let threads = uniforms.fogThreads.w > .001 && sheet > 0. && abs(log(max(.0001, sheet))) <= .53 * fragmentInputs.part;
   var stays: f32 = 1.;
   var gone: f32 = 0.;
+  var farShare = 0.;
   if (uniforms.fogFar.x > 0.) {
     gone = farOut(ray, uniforms.eye);
-    stays = 1. - farOn(ray) * slicesGo(gone, p.y, 1.);
+    farShare = farOn(ray);
+    stays = 1. - farShare * slicesGo(gone, p.y, 1.);
     if (stays < .004 && !threads && uniforms.fogTrailTo[0].w < .001) { discard; }
   }
   let s = uniforms.fogSize.x;
   let level = 1. - smoothstep(.5, .78, -ray.y);
   var lies: vec2f = p.xz + p.y * mix(vec2f(.41, -.29), vec2f(.52, .74), level);
-  if (uniforms.fogFar.w > 0.) { lies = mix(lies, uniforms.eye.xz - ray.xz * (uniforms.eye.y + 6.) / min(-.05, ray.y), uniforms.fogFar.w * farOn(ray) / uniforms.fogFar.x); }
+  if (uniforms.fogFar.w > 0.) { lies = mix(lies, uniforms.eye.xz - ray.xz * (uniforms.eye.y + 6.) / min(-.05, ray.y), uniforms.fogFar.w * farShare / uniforms.fogFar.x); }
   var at: vec2f = uniforms.fogPlace.xy + lies * s;
   var stream: vec4f = vec4f(0.);
   let height = abs(p.y + 6.);
@@ -799,7 +812,10 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   if (uniforms.fogFlow.w > 0. && height < tall * 1.33) {
     let uv = (p.xz + uniforms.fogFlow.xy) / uniforms.fogFlow.z;
     let h = height / tall;
-    if (max(abs(uv.x), abs(uv.y)) < .5) { stream = textureSampleLevel(fogBody, fogBodySampler, uv + .5, 0.) * uniforms.fogFlow.w * exp(-h * h) * (1. - smoothstep(tall * .81, tall * 1.33, height)) * smoothstep(6., 34., length(fragmentInputs.fromEye)); }
+    if (max(abs(uv.x), abs(uv.y)) < .5) {
+      let wake = smoothstep(6., 34., length(fragmentInputs.fromEye));
+      if (wake > 0.) { stream = textureSampleLevel(fogBody, fogBodySampler, uv + .5, 0.) * uniforms.fogFlow.w * exp(-h * h) * (1. - smoothstep(tall * .81, tall * 1.33, height)) * wake; }
+    }
   }
   at -= stream.xy * (1. - .92 * level) * s;
   var ping = vec3f(0.);
@@ -811,7 +827,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   let small = textureSampleLevel(areaNoise, areaNoiseSampler, at * 4. + bend - uniforms.fogPlace.zw * 2.6, max(uniforms.fogFar.w * 3.3, log2(soft * 10.)));
   let cloud = big.r * .66 + small.g * .34;
   let bank = smoothstep(.30, .70, cloud);
-  if (uniforms.fogFar.x > 0.) { stays = 1. - farOn(ray) * slicesGo(gone, p.y, clamp(.5 + (big.g - .5) * .7 + (small.r - .5) * .9, 0., 1.)); }
+  if (uniforms.fogFar.x > 0.) { stays = 1. - farShare * slicesGo(gone, p.y, clamp(.5 + (big.g - .5) * .7 + (small.r - .5) * .9, 0., 1.)); }
   let r = len + (big.g - .5) * uniforms.fogShape.z * .42 + (small.r - .5) * 14.;
   let away = smoothstep(uniforms.fogShape.y * .55, uniforms.fogShape.z, r);
   let top = mix(-9., ${ABOVE_M.toFixed(1)}, away * away * (3. - 2. * away)) + (small.r - .5) * 16.;
@@ -825,7 +841,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   let open = 1. - bank;
   let edge = open * (.35 + .65 * small.b);
   var alike = 0.;
-  if (uniforms.fogFar.x > 0.) { alike = farOn(ray) * smoothstep(.3, .8, gone / uniforms.fogFar.y); }
+  if (uniforms.fogFar.x > 0.) { alike = farShare * smoothstep(.3, .8, gone / uniforms.fogFar.y); }
   var folds: f32 = .35 * alike;
   if (away > .01 && alike < .97) {
     let far = skyPlane(ray) + ray.y * vec2f(.68, -.50);
@@ -859,7 +875,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
       let gap = dot(d, d);
       glow = max(glow, mix(uniforms.fogTrailFrom[i].w, uniforms.fogTrailTo[i].w, on) * (.78 * exp(-gap / (190. + soft)) * 190. / (190. + soft) * (1. + fragmentInputs.thick / 14.) + .22 * exp(-gap / (1900. + soft))));
     }
-    left = uniforms.fogStrikeHue * glow * (.18 + .9 * billow) * min(1., fragmentInputs.thick / 22.) * uniforms.fogSize.y * (2.4 - 1.4 * stays);
+    left = ceiling(uniforms.fogStrikeHue * glow * (.18 + .9 * billow) * min(1., fragmentInputs.thick / 22.) * uniforms.fogSize.y * (2.4 - 1.4 * stays));
   }
   for (var i: i32 = 0; i < i32(uniforms.fogLights); i++) {
     let d = p - uniforms.fogLightAt[i].xyz;
@@ -868,7 +884,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     c += uniforms.fogLightHue[i].rgb * q * q * q * (.35 + .9 * cloud);
   }
   if (ping.x > .001) { c += uniforms.pingHue.rgb * ping.x * (.05 + .95 * billow + .30 * small.b * cloud); }
-  c = ceiling(c) * a + ceiling(left);
+  c = ceiling(c) * a + left;
   if (threads) {
     let q = (uniforms.eye + fragmentInputs.fromEye * sheet).xz;
     let far = length(q);

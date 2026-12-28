@@ -23,6 +23,7 @@ import {
   type StationKitRow,
 } from "../station-kit/paints";
 import { readsPackedLight } from "../packed-light";
+import { StationLamps } from "./lamp-sampling";
 import { stationIsWorks } from "./layout";
 import {
   STATION_PALETTE_COLUMNS as COLUMNS,
@@ -286,6 +287,13 @@ export function createStationMaterials(
   }
   for (const [paint, row] of Object.entries(STATION_FIXED_PAINT_ROW))
     wear(paint as StationKitRow, row);
+  // Paint opacity is unused. Mark potential lamp reads once per lighting state.
+  // Sag and screen damage can only dim a lit texel.
+  function markLamps(paints: Uint8Array, lamps: Uint8Array) {
+    for (let i = 0; i < BLOCK; i += 4)
+      paints[i + 3] = lamps[i] || lamps[i + 1] || lamps[i + 2] ? 255 : 0;
+  }
+  markLamps(albedo, emissive);
   for (let block = 1; block < STATION_TABLE_BLOCKS; block++)
     for (const data of [albedo, emissive, finish])
       data.copyWithin(block * BLOCK, 0, BLOCK);
@@ -308,6 +316,7 @@ export function createStationMaterials(
     lamps = table(emissive, "station-lamps"),
     surface = table(finish, "station-finish");
   const solid = readsPackedLight(new PBRMaterial("station-solid", scene));
+  new StationLamps(solid);
   solid.albedoTexture = colors;
   solid.emissiveTexture = lamps;
   solid.emissiveColor = Color3.White();
@@ -320,6 +329,7 @@ export function createStationMaterials(
   solid.roughness = 1;
   // Seen through: windows, glass doors and the curtains of the bays.
   const clear = readsPackedLight(new PBRMaterial("station-clear", scene));
+  new StationLamps(clear);
   clear.albedoTexture = colors;
   clear.emissiveTexture = lamps;
   clear.emissiveColor = Color3.White();
@@ -335,6 +345,8 @@ export function createStationMaterials(
   shade.disableDepthWrite = true;
   shade.backFaceCulling = false;
   shade.transparencyMode = StandardMaterial.MATERIAL_ALPHABLEND;
+  for (const made of [clear, shade])
+    made.metadata = { ...made.metadata, rests: true };
   const paint = albedo.slice(0, BLOCK),
     glow = emissive.slice(0, BLOCK);
   /** One block, lit in one way; made when it is first asked for. */
@@ -376,6 +388,7 @@ export function createStationMaterials(
         }
       });
     }
+    markLamps(block.albedo, block.emissive);
     return block;
   }
   const lit = new Map<string, StationLighting>();
@@ -401,8 +414,11 @@ export function createStationMaterials(
   let sag:
     | { albedo: Uint8Array<ArrayBuffer>; emissive: Uint8Array<ArrayBuffer> }
     | undefined;
+  /** Counts every change of the tables. */
+  let revision = 0;
   /** The tables as they are, or less bright where the power sags. */
   function send(paints = true) {
+    revision++;
     if (!sag) {
       if (paints) colors.update(albedo);
       lamps.update(emissive);
@@ -445,6 +461,9 @@ export function createStationMaterials(
       share = tone?.in ?? 0,
       red = share * (tone?.level ?? 0);
     for (let texel = 0; texel < BLOCK; texel += 4) {
+      // The pulse can light every paint, even if the first beat is dark.
+      // Subsequent beats upload only the lamps.
+      albedo[at + texel + 3] = share > 0 ? 255 : own.albedo[texel + 3]!;
       const column = (texel / 4) % COLUMNS,
         line = ALARM_COLUMNS.find(([slot]) => slot === column)?.[1],
         lamp = GLOWING.has(STATION_SLOTS[column]!);
@@ -514,6 +533,9 @@ export function createStationMaterials(
       for (const at of blocksOf(section)) {
         albedo.set(block.albedo, at * BLOCK);
         emissive.set(block.emissive, at * BLOCK);
+        // A power change during an alarm can precede a lamp-only pulse.
+        if (alarmed.has(section) && turned > 0)
+          for (let i = 3; i < BLOCK; i += 4) albedo[at * BLOCK + i] = 255;
       }
       send();
     },
@@ -527,6 +549,22 @@ export function createStationMaterials(
         number,
         number,
       ];
+    },
+    /** Changes when `look` may say something else. */
+    revision: () => revision,
+    /** What a row shows now in some of its slots, by the power it has. Two rows with the same look can
+     * be one draw. */
+    look(row: number, slots: readonly number[]) {
+      const paints = sag?.albedo ?? albedo,
+        glows = sag?.emissive ?? emissive;
+      return slots
+        .flatMap((slot) => {
+          const at = (row * COLUMNS + slot) * 4;
+          return [paints, glows, finish].map((data) =>
+            data.subarray(at, at + 3).join(),
+          );
+        })
+        .join("|");
     },
     /** The colour a lamp throws, linear, its strongest part 1. */
     lampColor(slot: StationSlot, row: number): [number, number, number] {

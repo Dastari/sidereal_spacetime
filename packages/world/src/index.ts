@@ -176,6 +176,7 @@ import {
   shipOperatorOperation,
   shipWipeArchive,
 } from "./ship-operator-tables";
+import { sweepShipState } from "./ship-removal";
 import { wipePlayerShips } from "./ship-wipe";
 import {
   defensePlatform,
@@ -363,6 +364,8 @@ import {
 import { shipCover, visibleShipCoversProjection } from "./ship-covers-tables";
 import {
   shipWound,
+  shipWoundDue,
+  stepShipWounds,
   visibleShipWounds as shipWoundsSeen,
   visibleShipWoundsProjection,
 } from "./ship-wounds";
@@ -478,12 +481,16 @@ import {
 import {
   shipMissileDue,
   shipMissileFlight,
+  shipOrdnanceDown,
   shipOrdnanceImpact,
+  shipOrdnanceOwner,
+  ownOrdnanceProjection,
   missileFlightProjection,
   ordnanceImpactProjection,
   incomingMissileProjection,
 } from "./ordnance-tables";
 import * as missiles from "./missile-flight";
+import * as areaFights from "./area-fights";
 import * as rockShots from "./rock-shots";
 import {
   shieldSector,
@@ -1273,7 +1280,9 @@ const db = schema(
     shipMountReceipt,
     shipMissileFlight,
     shipMissileDue,
+    shipOrdnanceDown,
     shipOrdnanceImpact,
+    shipOrdnanceOwner,
     shieldSector,
     shipRadiation,
     characterRadiation,
@@ -1550,6 +1559,7 @@ const db = schema(
     medkitWait,
     ...abilityTables,
     shipWound,
+    shipWoundDue,
     handRepair,
     handRepairEnd,
     stationShopStock,
@@ -2677,6 +2687,7 @@ function walkFor(
   poweredAt = ctx.timestamp,
   stationSweeps?: Map<string, Map<string, readonly [number, number]>>,
   passages?: stationPlan.WalkPassages,
+  sightDoors?: stationWays.SightDoors,
 ) {
   const before = ctx.db.character.id.find(characterId);
   const beforeVisit = ctx.db.stationVisit.characterId.find(characterId);
@@ -2713,7 +2724,7 @@ function walkFor(
     syncSight(ctx.db, after);
     // Movement can take several collision sweeps. Only the final point
     // can reach a view, in the transaction that also settles the doors.
-    if (batch) stationWays.syncStationSight(ctx.db, after, undefined, true);
+    if (batch) stationWays.syncStationSight(ctx.db, after, sightDoors, true);
     const afterVisit = ctx.db.stationVisit.characterId.find(characterId);
     if (!afterVisit && after.shipId && shipRestOf(ctx.db, after.shipId)?.air) {
       wakeShipAir(ctx.db, after.shipId);
@@ -3393,6 +3404,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     missiles.stepMissileFlights(ctx);
     rockShots.stepRockShots(ctx);
     shotsTold.stepShotsTold(ctx);
+    stepShipWounds(ctx);
     stationHatches.stepStationHatches(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
@@ -3419,6 +3431,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepStationGuns(ctx);
     const connected: Infer<typeof character.rowType>[] = [];
     const passages: stationPlan.WalkPassages = new Map();
+    // Doors settle only after the walk sweeps. Never reuse this map for the next step.
+    const sightDoors: stationWays.SightDoors = new Map();
     const stationSweeps = new Map<
       string,
       Map<string, readonly [number, number]>
@@ -3504,6 +3518,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         ctx.timestamp,
         stationSweeps,
         passages,
+        sightDoors,
       );
     }
     for (const [stationId, sweptFrom] of stationSweeps)
@@ -5371,6 +5386,68 @@ export const areaShipExhaust = db.anonymousView(
   t.array(sharedViews.visibleShipExhaustProjection),
   areaPasses.areaShipExhaust,
 );
+/** A fight as everybody near it sees it (area-fights.ts). `visible_*` of the same lists stay for pages opened
+ * before release 79. */
+export const nearMissiles = db.view(
+  { name: "near_missiles", public: true },
+  t.array(missileFlightProjection),
+  auth.gameView(areaFights.nearMissiles),
+);
+export const areaMissiles = db.anonymousView(
+  { name: "area_missiles", public: true },
+  { pass: t.string() },
+  t.array(missileFlightProjection),
+  areaFights.areaMissiles,
+);
+export const nearOrdnanceImpacts = db.view(
+  { name: "near_ordnance_impacts", public: true },
+  t.array(ordnanceImpactProjection),
+  auth.gameView(areaFights.nearOrdnanceImpacts),
+);
+export const areaOrdnanceImpacts = db.anonymousView(
+  { name: "area_ordnance_impacts", public: true },
+  { pass: t.string() },
+  t.array(ordnanceImpactProjection),
+  areaFights.areaOrdnanceImpacts,
+);
+export const nearShipShots = db.view(
+  { name: "near_ship_shots", public: true },
+  t.array(ownShotProjection),
+  auth.gameView(areaFights.nearShipShots),
+);
+export const areaShipShots = db.anonymousView(
+  { name: "area_ship_shots", public: true },
+  { pass: t.string() },
+  t.array(ownShotProjection),
+  areaFights.areaShipShots,
+);
+export const nearShieldImpacts = db.view(
+  { name: "near_shield_impacts", public: true },
+  t.array(visibleShieldImpactsProjection),
+  auth.gameView(areaFights.nearShieldImpacts),
+);
+export const areaShieldImpacts = db.anonymousView(
+  { name: "area_shield_impacts", public: true },
+  { pass: t.string() },
+  t.array(visibleShieldImpactsProjection),
+  areaFights.areaShieldImpacts,
+);
+export const nearShipWounds = db.view(
+  { name: "near_ship_wounds", public: true },
+  t.array(visibleShipWoundsProjection),
+  auth.gameView(areaFights.nearShipWounds),
+);
+export const areaShipWounds = db.anonymousView(
+  { name: "area_ship_wounds", public: true },
+  { pass: t.string() },
+  t.array(visibleShipWoundsProjection),
+  areaFights.areaShipWounds,
+);
+export const ownShipOrdnance = db.view(
+  { name: "own_ship_ordnance", public: true },
+  t.array(ownOrdnanceProjection),
+  auth.gameView(missiles.ownShipOrdnance),
+);
 export const visibleShipDescriptions = db.view(
   { name: "visible_ship_descriptions", public: true },
   t.array(sharedViews.visibleShipDescriptionProjection),
@@ -5774,6 +5851,11 @@ export const operatorUpgradePrefabShip = db.reducer(
   withComponentSnapshots(upgradePrefabShip),
 );
 
+export const operatorSweepShipState = db.procedure(
+  { operationId: t.string(), dryRun: t.bool(), expectedRows: t.u32() },
+  t.string(),
+  (ctx, args) => ctx.withTx((tx) => sweepShipState(tx, args)),
+);
 export const operatorNewestPlan = db.procedure(
   { shipId: t.string() },
   t.string(),

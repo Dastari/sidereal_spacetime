@@ -50,6 +50,8 @@ function fixture() {
     };
   };
   const db: any = {
+    stationPlanHost: table("stationId", { by_system: "systemId" }),
+    stationTester: table("owner"),
     worldSystem: table("id"),
     systemZone: table("id", { by_system: "systemId" }),
     shipZoneState: table("shipId", { by_system: "systemId" }),
@@ -260,6 +262,46 @@ test("population safety rejection leaves no changes; nearby view redacts resourc
     shipId: "ship",
   });
   expect(nearbyFieldAsteroids(f.ctx)).toEqual([]);
+});
+
+test("charts, zone history and the cached map respect changing station grants", async () => {
+  const { systemScape, admittedSystemScapes } = await import("./system-map");
+  const { ctx, db, doc, args } = fixture();
+  const field = doc.fields[0]!;
+  field.id = "keystone-ice";
+  field.name = "Keystone ice field";
+  field.backgroundId = "orion-veil";
+  applySystemMap(ctx, { ...args, documentJson: JSON.stringify(doc) });
+  db.stationPlanHost.insert({
+    stationId: "port",
+    planId: "keystone",
+    stage: "testers",
+  });
+  const owner = ctx.sender;
+  db.character.insert({ id: "c", owner, shipId: "ship", connected: true });
+  db.worldAdmission.insert({
+    characterId: "c",
+    owner,
+    shipId: "ship",
+    systemId: "system",
+  });
+  db.shipWorldMotion.insert({ shipId: "ship", systemId: "system", x: 0, y: 0 });
+  const read = () => admittedSystemScapes(ctx)[0]!.regionsJson;
+  const ordinary = read();
+  const region = JSON.parse(ordinary);
+  expect(ordinary).not.toMatch(/keystone/i);
+  expect(region.charted[0].name).toBe("Ice field");
+  expect(region.fields[0].id).toBe(region.charted[0].id);
+  expect(region.zones[1].id).toBe(region.charted[0].id);
+  db.stationTester.insert({ owner });
+  const granted = JSON.parse(systemScape(ctx, "system")!.regionsJson);
+  expect(granted.charted[0]).toMatchObject({
+    id: field.id,
+    name: field.name,
+    loops: region.charted[0].loops,
+  });
+  db.stationTester.owner.delete(owner);
+  expect(read()).toEqual(ordinary);
 });
 
 test("authorized background projection contains only presentation geometry and disappears on disconnect", async () => {

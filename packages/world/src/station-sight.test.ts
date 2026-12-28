@@ -3,7 +3,7 @@ import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { visibleStationRooms } from "@sidereal/sim/station-visibility";
-import { saveCharacter } from "./character-place";
+import { saveCharacter, saveWalkStep } from "./character-place";
 import {
   arriveFromRoster,
   operatorPlaceFactoryLine,
@@ -28,6 +28,7 @@ import { changeSight } from "./station-sight-changes";
 import { stationPlaceOf } from "./station-visit";
 import {
   checkStationSights,
+  syncStationSight,
   stationPersonRooms,
   stationRoomInView,
   stationRoomsOfPerson,
@@ -72,6 +73,70 @@ function visitor() {
     view: () => w.harness.viewContext(alice.auth),
   };
 }
+
+test("a walk batch reads the open ways once, keeping sight exact for each position", () => {
+  const { harness, operatorAuth, characterId } = visitor();
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    const { db } = ctx;
+    const scans = {
+      stationDoorState: 0,
+      stationBerthClaim: 0,
+      stationHatch: 0,
+    };
+    const measured = Object.create(db);
+    for (const name of Object.keys(scans) as (keyof typeof scans)[]) {
+      const table = db[name];
+      Object.defineProperty(measured, name, {
+        value: Object.create(table, {
+          by_station: {
+            value: {
+              filter(id: string) {
+                scans[name]++;
+                return table.by_station.filter(id);
+              },
+            },
+          },
+        }),
+      });
+    }
+    // Sixty positions on both sides of the sliding door. The map lives only until the doors settle.
+    const batch = (doors?: Map<string, ReadonlySet<string>>) => {
+      const rows = [];
+      for (let i = 0; i < 60; i++) {
+        const actor = {
+          ...db.character.id.find(characterId)!,
+          localX: 134,
+          localY: 53 + i / 4,
+        };
+        saveWalkStep(ctx, actor);
+        syncStationSight(measured, actor, doors, true);
+        rows.push(db.stationSight.characterId.find(characterId));
+      }
+      return rows;
+    };
+    const first = batch();
+    expect(Object.values(scans)).toEqual([60, 60, 60]);
+    expect(batch(new Map())).toEqual(first);
+    expect(Object.values(scans)).toEqual([61, 61, 61]);
+    changeSight(db, stationId, () =>
+      db.stationDoorState.insert({
+        id: stationId + "/atrium--lobby",
+        stationId,
+        wayId: "atrium--lobby",
+        open: true,
+        fromOpen: 0,
+        sinceMicros: 0n,
+        locked: false,
+        refused: false,
+        clearedMicros: 0n,
+      }),
+    );
+    const open = batch(new Map());
+    expect(Object.values(scans)).toEqual([62, 62, 62]);
+    expect(open).not.toEqual(first);
+    expect(open).toEqual(batch());
+  });
+});
 
 test("Keystone room and sight match the exact position through a doorway and on a lift", () => {
   const { harness, operatorAuth, characterId } = visitor();

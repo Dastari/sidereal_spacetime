@@ -69,7 +69,7 @@ export function drawShipRing(
         : state.mode !== "Helm"
           ? state.mode
           : "";
-  drawShade(ui, { x, y: top, w: ROWS, h: rows.length * ROW }, 0.62);
+  drawShade(ui, { x, y: top, w: ROWS, h: rows.length * ROW }, 0.74);
   drawShade(ui, at, 0.7);
   const {
       x: mx,
@@ -117,7 +117,9 @@ export function drawShipRing(
       const c = ui.ctx,
         left = x + 78,
         long = x + ROWS - left;
-      c.fillStyle = alpha(palette.text, 0.22);
+      c.fillStyle = alpha(uiTheme.surface.scrim, 0.7);
+      c.fillRect(left - 1, y + 10, long + 2, 5);
+      c.fillStyle = alpha(palette.text, 0.24);
       c.fillRect(left, y + 11, long, 3);
       c.fillStyle = trouble ? tone! : palette.blue;
       c.fillRect(left, y + 11, long * fraction, 3);

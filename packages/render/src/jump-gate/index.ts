@@ -20,6 +20,7 @@ import type { ArrivalAhead } from "../environment/reviewed-system-bodies";
 import { buildShadersAhead } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import { enqueueWebGPUPipelinePrewarmRoot } from "../webgpu-pipeline-prewarm";
+import { fadeableMaterial } from "../station/fade";
 import { createStationGeometry, finishSteps } from "../station/geometry";
 import { createStationGlow, stationGlowCards } from "../station/glow-cards";
 import {
@@ -543,6 +544,7 @@ export function createJumpGates(
       { quads, lamps } = lampQuads(look),
       lights = createGlowMesh(scene, root, quads),
       glow = createStationGlow(scene, root, options.glow);
+    fadeableMaterial(materials.solid);
     const { reach } = solids,
       parts = solids.copy(root, materials);
     glow.set([

@@ -13,6 +13,7 @@ import { archiveRow } from "./ship-operator";
 import { settleShipMotion } from "./ship-motion";
 import { dropCompactShown, settleShip } from "./ship-running";
 import { notePartRow } from "./ship-parts-kept";
+import { SHIP_STATE_TABLES, MOMENTARY } from "./ship-removal";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
 import { changeRowOf } from "./station-sight-changes";
 
@@ -58,46 +59,6 @@ const KEYS = [
   ...["objectId", "stationId", "bodyId"],
 ];
 const RECEIPTS = new Set(["shipOperatorOperation", "shipWipeArchive"]);
-/** State of one ship that a wipe of all ships leaves to run out by itself. */
-export const SHIP_STATE_TABLES = [
-  "constructionFlightConsumption",
-  "interactionObjectPin",
-  "juryRig",
-  "shieldSector",
-  "shipAmmoTest",
-  "shipDisruption",
-  "shipMountActivation",
-  "shipMountSlot",
-  "shipPropellant",
-  "shipServiceFeedthrough",
-  "shipServiceGraphState",
-  "shipServiceRoute",
-  "shipWeaponCycle",
-] as const satisfies readonly (keyof Db)[];
-/** The same, but of a moment, and some name a connection: gone without a copy. */
-export const MOMENTARY = [
-  "engineVent",
-  "placedGear",
-  "airCache",
-  "skillPact",
-  "gunOvercharge",
-  "emergencyPower",
-  "fieldWork",
-  "shipWake",
-  "pushedPart",
-  "shieldFocus",
-  "shieldImpact",
-  "shieldImpactDue",
-  "shipAfterburner",
-  "shipDefense",
-  "shipLastShot",
-  "shipLoadedTubes",
-  "shipMissileLock",
-  "shipMountTrace",
-  "shipTraceTold",
-  "shipBarrelTold",
-  "shipRailCharge",
-] as const satisfies readonly (keyof Db)[];
 /** Where the captain is and what they press. */
 const OF_CAPTAIN = [
   "constructionLocation",
@@ -146,7 +107,7 @@ export function shipRows({ db }: Context, shipId: string, captainId?: string) {
   const mine = namesOf(db, shipId);
   const rows = gather(
     db,
-    ["stationBerthClaim", ...WIPED_SHIP_TABLES, ...SHIP_STATE_TABLES],
+    new Set(["stationBerthClaim", ...WIPED_SHIP_TABLES, ...SHIP_STATE_TABLES]),
     mine,
   );
   if (captainId)

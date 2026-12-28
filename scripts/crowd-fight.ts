@@ -137,3 +137,47 @@ export function fightAboard(pilots: DbConnection[]) {
   });
   return log;
 }
+
+/** How long after the shooter sees their own shot they see what it did (ms): the shield of the other ship
+ * for that very shot, and its wounds counted from the last shot. */
+export function hitDelays(pilots: DbConnection[]) {
+  const shield: number[] = [],
+    wound: number[] = [];
+  pilots.forEach((c, i) => {
+    const shipOf = (who: DbConnection) =>
+        [...who.db.ownCharacters.iter()][0]!.shipId,
+      target = shipOf(pilots[(i + pilots.length / 2) % pilots.length]!),
+      seen = new Map<bigint, number>();
+    let last = NaN;
+    const shot = ({ activatedMicros }: { activatedMicros: bigint }) => {
+      last = performance.now();
+      seen.set(activatedMicros, last);
+    };
+    c.db.ownShipShots.onInsert((_, row) => shot(row));
+    c.db.ownShipShots.onUpdate((_, _old, row) => shot(row));
+    const struck = (row: { shipId: string; activatedMicros: bigint }) => {
+        const at = seen.get(row.activatedMicros);
+        if (row.shipId === target && at !== undefined)
+          shield.push(performance.now() - at);
+      },
+      holed = ({ shipId }: { shipId: string }) => {
+        if (shipId === target && last) wound.push(performance.now() - last);
+      };
+    c.db.visibleShieldImpacts.onInsert((_, row) => struck(row));
+    c.db.visibleShieldImpacts.onUpdate((_, _old, row) => struck(row));
+    c.db.visibleShipWounds.onInsert((_, row) => holed(row));
+    c.db.visibleShipWounds.onUpdate((_, _old, row) => holed(row));
+  });
+  return () =>
+    Object.fromEntries(
+      Object.entries({ shield, wound }).map(([what, ms]) => {
+        const all = [...ms].sort((a, b) => a - b),
+          at = (part: number) =>
+            Math.round(all[Math.floor(all.length * part)] ?? -1);
+        return [
+          what,
+          { n: all.length, median: at(0.5), p95: at(0.95), most: at(0.9999) },
+        ];
+      }),
+    );
+}

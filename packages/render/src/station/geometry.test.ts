@@ -72,3 +72,24 @@ it("draws the walking surface before the backing without removing the sheet visi
     engine.dispose();
   }
 });
+
+it("keeps distinct RGB values at both ends of every lighting page", () => {
+  const geometry = createStationGeometry(0);
+  const tints = Array.from({ length: 513 * 3 }, (_, i) => i / 1703);
+  geometry.mesh({
+    slot: "metal",
+    positions: tints,
+    normals: tints,
+    tints,
+    indices: [255, 256, 512],
+  });
+  geometry.light([], 0.5);
+  const shaded = geometry.shades();
+  expect(shaded).toHaveLength(513 * 4);
+  for (const i of [0, 255, 256, 511, 512]) {
+    expect(shaded.slice(i * 4, i * 4 + 4)).toEqual([
+      ...tints.slice(i * 3, i * 3 + 3).map((n) => n * 0.5),
+      1,
+    ]);
+  }
+});

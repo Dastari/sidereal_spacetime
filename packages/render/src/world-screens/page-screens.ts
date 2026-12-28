@@ -36,6 +36,13 @@ import {
   glassHit,
   type ScreenMode,
 } from "./screen-material";
+import {
+  type FrameParts,
+  frameData,
+  hasFrame,
+  loadScreenFrames,
+  withoutPicture,
+} from "./screen-frames";
 
 /** How a page screen stands. */
 export type ScreenMount = PageScreenPlace["mount"];
@@ -56,14 +63,22 @@ export interface PageScreensState {
   /** Only displays on the lines the server shows on this deck. */
   machines?: readonly PageScreenPlace[];
 }
-export interface PageScreensFrame {
+/** Where a screen stands: enough to know that nobody can read it from here. */
+type StandingScreen = Pick<
+  PageScreen,
+  "id" | "deck" | "at" | "widthM" | "heightM" | "mount"
+>;
+export interface PageScreensFrame<T extends StandingScreen> {
   /** The screens around the player, and the one the player uses. */
-  list: readonly PageScreen[];
+  list: readonly T[];
+  /** What is on it now. Asked only for those that are near enough: there are
+   * many more on a deck. */
+  screen(place: T): PageScreen;
   used?: string;
   camera: ArcRotateCamera;
   nowMs: number;
   /** The room is drawn now, on the deck of the player. */
-  inView(screen: PageScreen): boolean;
+  inView(place: T): boolean;
 }
 /** Nobody reads a page this small, pixels of the player's screen. */
 const LEAST_PX = 12;
@@ -72,7 +87,7 @@ const LEAST_PX = 12;
 const HOUSING_PX = 3;
 /** From here on its glass has light, so that it does not look switched off. */
 const LIT_PX = 6;
-const hasHousing = ({ mount }: PageScreen) =>
+const hasHousing = ({ mount }: Pick<PageScreen, "mount">) =>
   mount === "desk" || mount === "wall";
 /** Seconds of the way to a screen and back. */
 const GLIDE_S = 0.55;
@@ -192,8 +207,11 @@ export function attachPageScreens(
     housing = new StandardMaterial("page-screen housing", scene);
   // The colour of a housing is in its corners, so that all share one material.
   housing.specularColor = Color3.FromHexString("#1a1e24");
-  // Rooms without lamps still show an outline around the light of the glass.
-  housing.emissiveColor = Color3.FromHexString("#0b0d11");
+  // Lamps hang over a housing, not before it: without some light of its own its front is nearly
+  // black. From near, where it is a large part of the picture, it has more.
+  const lightUp = (near: number) =>
+    void housing.emissiveColor.setAll(0.2 + 0.3 * near);
+  lightUp(0);
   let used: string | undefined,
     /** 0: the player's own view. 1: before the glass. */
     way = 0,
@@ -203,6 +221,10 @@ export function attachPageScreens(
     /** Whose turn it is in the next frame. */
     turn = 0;
 
+  let frames: FrameParts | undefined,
+    asked = false,
+    renewed = false,
+    gone = false;
   /** Housing, and what holds it, as one mesh. */
   function standOf({ widthM, heightM, mount, leanDeg, theme }: PageScreen) {
     const { shell, patches = [] } = HOUSINGS[theme] ?? PLAIN_HOUSING;
@@ -228,30 +250,38 @@ export function attachPageScreens(
       );
       return part;
     };
-    const parts = [
-      box(widthM + 2 * BEZEL_M, heightM + 2 * BEZEL_M, DEPTH_M, [
-        0,
-        0,
-        -DEPTH_M / 2 - 0.004,
-      ]),
-      // Plates of other devices over the worn corners, in front of the rim only.
-      ...patches.map((color, i) => {
-        const side = i % 2 ? 1 : -1,
-          up = i % 3 ? -1 : 1,
-          w = Math.min(0.16, widthM * 0.22) * (i ? 0.8 : 1);
-        return box(
-          w,
-          BEZEL_M * 1.1,
-          0.012,
-          [
-            side * (widthM / 2 - w * 0.55),
-            up * (heightM / 2 + BEZEL_M * 0.5),
-            0.004,
-          ],
-          color,
-        );
-      }),
-    ];
+    const around = frames && frameData(frames, theme, widthM, heightM),
+      frame = around && new Mesh("page-screen frame", scene);
+    if (frame) around.applyToMesh(frame);
+    const rim = frame ? 0.005 : BEZEL_M,
+      parts = [
+        // Behind a frame of its own there is only a dark back.
+        box(
+          widthM + 2 * rim,
+          heightM + 2 * rim,
+          DEPTH_M - (frame ? 0.002 : 0),
+          [0, 0, -DEPTH_M / 2 - (frame ? 0.006 : 0.004)],
+          frame ? "#14171c" : shell,
+        ),
+        ...(frame ? [frame] : []),
+        // Plates of other devices over the worn corners, in front of the rim only.
+        ...(frame ? [] : patches).map((color, i) => {
+          const side = i % 2 ? 1 : -1,
+            up = i % 3 ? -1 : 1,
+            w = Math.min(0.16, widthM * 0.22) * (i ? 0.8 : 1);
+          return box(
+            w,
+            BEZEL_M * 1.1,
+            0.012,
+            [
+              side * (widthM / 2 - w * 0.55),
+              up * (heightM / 2 + BEZEL_M * 0.5),
+              0.004,
+            ],
+            color,
+          );
+        }),
+      ];
     if (mount === "desk") {
       const lean = (leanDeg * Math.PI) / 180,
         down = heightM / 2 + 0.05,
@@ -264,7 +294,7 @@ export function attachPageScreens(
       foot.rotation.x = lean;
       parts.push(foot, neck);
     }
-    const mesh = Mesh.MergeMeshes(parts, true)!;
+    const mesh = Mesh.MergeMeshes(parts.map(withoutPicture), true)!;
     mesh.name = "page-screen housing";
     mesh.material = housing;
     mesh.isPickable = false;
@@ -352,6 +382,22 @@ export function attachPageScreens(
     bytes += part.w * part.h * 4;
     return true;
   }
+  /** Until the frames are there, and without them, a plain housing stands round the glass. */
+  function askFrames(theme: ScreenTheme) {
+    if (frames || asked || !hasFrame(theme)) return;
+    asked = true;
+    void loadScreenFrames(scene).then((parts) => {
+      if (!parts || gone) return;
+      frames = parts;
+      for (const own of shown.values())
+        if (own.stand && hasFrame(own.screen.theme)) {
+          own.stand.dispose();
+          own.stand = standOf(own.screen);
+          own.stand.parent = own.root;
+          renewed = true;
+        }
+    });
+  }
   function create(screen: PageScreen): Shown {
     const root = new TransformNode(`page-screen:${screen.id}`, scene),
       [x, y, z] = screen.at;
@@ -362,6 +408,7 @@ export function attachPageScreens(
       Math.PI - (screen.facingDeg * Math.PI) / 180,
       0,
     );
+    if (hasHousing(screen)) askFrames(screen.theme);
     const stand = hasHousing(screen) ? standOf(screen) : undefined,
       light = pictureBehind(screen)
         ? undefined
@@ -521,22 +568,31 @@ export function attachPageScreens(
       return t ** 3 * Math.max(0, camera.radius - gap);
     },
     /** Just before the scene is drawn. True when something on a glass changed. */
-    frame({ list, used: inUse, camera, nowMs, inView }: PageScreensFrame) {
-      let changed = false;
+    frame<T extends StandingScreen>({
+      list,
+      screen: screenOf,
+      used: inUse,
+      camera,
+      nowMs,
+      inView,
+    }: PageScreensFrame<T>) {
+      let changed = renewed;
+      renewed = false;
       used = inUse;
       player = camera;
+      lightUp(way);
       const page = range(camera, LEAST_PX),
         housing = range(camera, HOUSING_PX),
-        near = (screen: PageScreen, now: boolean) =>
+        near = (screen: StandingScreen, now: boolean) =>
           (hasHousing(screen) ? housing : page)(screen, now),
         wanted = new Map<string, PageScreen>(),
         readable: Shown[] = [];
-      for (const screen of list) {
+      for (const place of list) {
         if (
-          screen.id === used ||
-          (near(screen, shown.has(screen.id)) && inView(screen))
+          place.id === used ||
+          (near(place, shown.has(place.id)) && inView(place))
         )
-          wanted.set(screen.id, screen);
+          wanted.set(place.id, screenOf(place));
       }
       for (const own of [...shown.values()]) {
         const next = wanted.get(own.screen.id);
@@ -579,7 +635,10 @@ export function attachPageScreens(
         page.brightness(screen.brightness);
         page.mesh.material!.zOffsetUnits =
           own === glideTo && way === 1 ? WINS : 0;
-        own.light?.brightness(screen.brightness);
+        // From near, the frame is a large part of the picture: its own colour counts.
+        own.light?.brightness(
+          screen.brightness * (own === glideTo ? 1 - 0.7 * way : 1),
+        );
         // The distance alone gives a full-size picture even on the back of a wall.
         const world = own.root.computeWorldMatrix();
         Vector3.TransformNormalFromFloatsToRef(0, 0, 1, world, front);
@@ -691,6 +750,7 @@ export function attachPageScreens(
     /** For measuring. */
     stats: () => ({ screens: shown.size, uploads, bytes, way }),
     dispose() {
+      gone = true;
       scene.onAfterRenderCameraObservable.remove(watch);
       for (const own of [...shown.values()]) remove(own);
       forget();

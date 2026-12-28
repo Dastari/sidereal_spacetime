@@ -6,8 +6,10 @@ import { QUALITY, limitedScale } from "./render-quality";
 import { describe, expect, it } from "vitest";
 import {
   applyRenderQualityQuery,
+  steadyCrewDetails,
   mergeFurniture,
   prepareRooms,
+  skipCoveredGaitTracks,
   MERGE_FURNITURE_BY_DEFAULT,
   fogMotionNow,
   smallScreenPixels,
@@ -29,10 +31,26 @@ const memory = () => {
 };
 
 describe("render quality switches", () => {
+  it("lets a full clip comparison opt out of skipping covered rotations", () => {
+    expect(skipCoveredGaitTracks(new URLSearchParams())).toBe(true);
+    expect(skipCoveredGaitTracks(new URLSearchParams("gaitTracks=0"))).toBe(
+      false,
+    );
+    expect(skipCoveredGaitTracks(new URLSearchParams("gaitTracks=1"))).toBe(
+      true,
+    );
+  });
+
   it("lets the room comparison turn off idle work independently of furniture", () => {
     expect(prepareRooms(new URLSearchParams("chunks=0"))).toBe(true);
     expect(prepareRooms(new URLSearchParams("roomAhead=0"))).toBe(false);
     expect(prepareRooms(new URLSearchParams("roomAhead=1"))).toBe(true);
+  });
+
+  it("keeps crowd detail steady unless immediate swaps are requested", () => {
+    expect(steadyCrewDetails(new URLSearchParams())).toBe(true);
+    expect(steadyCrewDetails(new URLSearchParams("steadyCrew=0"))).toBe(false);
+    expect(steadyCrewDetails(new URLSearchParams("steadyCrew=1"))).toBe(true);
   });
 
   it("keeps the authored deck comparison independent of the furniture default", () => {

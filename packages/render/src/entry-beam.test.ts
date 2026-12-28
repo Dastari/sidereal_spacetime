@@ -86,3 +86,23 @@ it("sinks back from the last rendered pose and releases the interrupted beam", (
     engine.dispose();
   }
 });
+
+it("can hold the empty stage after the final picture and resume on cancel", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const actor = new TransformNode("actor", scene);
+    const beam = createEntryBeam(actor, false);
+    beam.draw(42, () => {});
+    beam.draw(42 + ENTRY_BEAM_MS - 1, () => {});
+    expect(beam.departed).toBe(false);
+    beam.draw(42 + ENTRY_BEAM_MS, () => {});
+    expect(beam.departed).toBe(true);
+    beam.reverse();
+    expect(beam.departed).toBe(false);
+    beam.draw(5000, () => expect(actor.position.y).toBeCloseTo(3.8));
+    expect(beam.draw(5000 + ENTRY_BEAM_MS, () => {})).toBe(false);
+  } finally {
+    engine.dispose();
+  }
+});

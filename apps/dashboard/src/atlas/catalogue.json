@@ -57372,6 +57372,19 @@
   {
     "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
+    "id": "station/furnish-r008/habitat/board.own.3",
+    "name": "Board own 3",
+    "group": "Interiors",
+    "category": "Station habitat",
+    "triangles": 206,
+    "piece": {
+      "set": "station",
+      "id": "board.own.3"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/habitat.glb",
+    "materials": [],
     "id": "station/furnish-r008/habitat/board.pods.2",
     "name": "Board pods 2",
     "group": "Interiors",

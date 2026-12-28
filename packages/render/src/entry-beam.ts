@@ -189,6 +189,10 @@ export function createEntryBeam(
   }
   return {
     dispose,
+    /** Hold the last picture only once the full departure has been drawn. */
+    get departed() {
+      return !arrival && !returning && elapsed >= ENTRY_BEAM_MS;
+    },
     /** Retrace only the part of the departure that was actually shown. */
     reverse() {
       if (arrival || returning) return;

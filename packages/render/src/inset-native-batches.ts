@@ -659,13 +659,13 @@ export function* insetNativeBatchSteps(
       for (const { mesh, geom, points, far } of extracted) {
         const pos = points.positions;
         const idx = points.indices;
-        const perTile = new Map<string, number[]>();
+        const perTile = new Map<number, number[]>();
+        let firstTile = -1;
         for (let t = 0; t < idx.length; t += 3) {
           // A thing with a far version stays whole, where its first triangle is.
-          const own = far ? 0 : t,
-            a = idx[own]! * 3,
-            b = idx[own + 1]! * 3,
-            c = idx[own + 2]! * 3;
+          const a = idx[t]! * 3,
+            b = idx[t + 1]! * 3,
+            c = idx[t + 2]! * 3;
           const cx = (pos[a]! + pos[b]! + pos[c]!) / 3;
           const cz = (pos[a + 2]! + pos[b + 2]! + pos[c + 2]!) / 3;
           const tx = Math.min(
@@ -676,7 +676,18 @@ export function* insetNativeBatchSteps(
             tilesZ - 1,
             Math.max(0, Math.floor(((cz - gMinZ) / (spanZ || 1)) * tilesZ)),
           );
-          const key = `:t${tx}_${tz}`;
+          const key = tz * tilesX + tx;
+          if (!t) {
+            firstTile = key;
+            perTile.set(key, []);
+            if (far) break;
+          }
+          // Keep the source indices until a second tile actually needs a cut.
+          if (perTile.size === 1) {
+            if (key === firstTile) continue;
+            const first = perTile.get(firstTile)!;
+            for (let i = 0; i < t; i++) first.push(idx[i]!);
+          }
           let arr = perTile.get(key);
           if (!arr) perTile.set(key, (arr = []));
           arr.push(idx[t]!, idx[t + 1]!, idx[t + 2]!);
@@ -686,7 +697,8 @@ export function* insetNativeBatchSteps(
           copied = 0;
           yield;
         }
-        for (const [key, triIndices] of perTile) {
+        for (const [tile, triIndices] of perTile) {
+          const key = `:t${tile % tilesX}_${Math.floor(tile / tilesX)}`;
           let bucket = tileMap.get(key);
           if (!bucket) tileMap.set(key, (bucket = []));
           bucket.push({

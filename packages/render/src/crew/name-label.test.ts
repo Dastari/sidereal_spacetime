@@ -19,7 +19,7 @@ it("puts the name on a plate of its own width and shortens a long one", () => {
     arc: (x: number) => arcs.push(x),
     ...{ clearRect() {}, beginPath() {}, closePath() {}, fill() {} },
   } as unknown as CanvasRenderingContext2D;
-  paintName(g, "Flight A", "#fff");
+  expect(paintName(g, "Flight A", "#fff")).toBe((8 * 24 + 56) / NAME_PLATE.px);
   expect(said).toEqual(["FLIGHT A"]);
   expect(arcs[1]! - arcs[0]!).toBe(8 * 24);
   paintName(g, "A name that is far too long for a plate", "#fff");

@@ -42,6 +42,28 @@ const NO_PASS_TICKS = 2_000_000n / STEP_MICROS;
 export const areasOn = (db: object) =>
   !!(db as AreaDb).areaPassSwitch?.id.find(0)?.on;
 
+/** The cell of something that flies by itself, as text. Empty while passes are off, and inside of a giant
+ * asteroid, whose walls no pass knows. */
+export function areaOf(
+  db: object,
+  systemId: string,
+  at: { x: number; y: number },
+): string {
+  if (!areasOn(db) || placeAtGiants(db, systemId, at, false) === "inside")
+    return "";
+  try {
+    const { cellX, cellY } = areaCellOf(at);
+    return areaText({ systemId, cellX, cellY });
+  } catch {
+    return "";
+  }
+}
+export const areaText = (cell: {
+  systemId: string;
+  cellX: number | bigint;
+  cellY: number | bigint;
+}) => `${cell.systemId}/${cell.cellX}/${cell.cellY}`;
+
 /** Never the same twice for one ship. */
 const nextSince = (old?: AreaRow | null) => {
   const now = transactionMicros();

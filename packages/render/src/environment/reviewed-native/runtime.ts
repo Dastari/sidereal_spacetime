@@ -1,3 +1,4 @@
+import type { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -39,7 +40,7 @@ export interface ReviewedRuntimeOptions {
   prepareMaterial?: (
     mesh: Mesh,
     nextFrame: () => Promise<void>,
-    opaqueRefraction: boolean,
+    opaqueRefraction: RenderTargetTexture | undefined,
   ) => Promise<void>;
 }
 
@@ -120,8 +121,9 @@ export async function createReviewedPlanetRuntime(
         ? options.prepareMaterial(
             mesh,
             nextFrame,
-            Boolean(ownedMaterials.transmission.target) &&
-              !(mesh.material as PBRMaterial).subSurface.isRefractionEnabled,
+            (mesh.material as PBRMaterial).subSurface.isRefractionEnabled
+              ? undefined
+              : ownedMaterials.transmission.target,
           )
         : mesh.material!.forceCompilationAsync(mesh);
     const build = async (
@@ -339,6 +341,7 @@ export async function createReviewedPlanetRuntime(
     );
     return {
       root,
+      iceTarget: ownedMaterials.transmission.target,
       update(projected: number) {
         if (disposed) return;
         previous = planetLOD(projected, previous);

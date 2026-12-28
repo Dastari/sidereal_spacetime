@@ -970,6 +970,7 @@ describe("scene-owned public authored sources", () => {
       scene = new Scene(engine);
     scene.useRightHandedSystem = true;
     const fetch = vi.fn(async () => bytes());
+    const flush = vi.spyOn(scene, "markAllMaterialsAsDirty");
     const load = (id: string, x = 0) =>
       loadAuthoredStudy(
         scene,
@@ -994,6 +995,9 @@ describe("scene-owned public authored sources", () => {
       const ma = a.meshes[0].material as PBRMaterial,
         mb = b.meshes[0].material as PBRMaterial;
       expect(ma).not.toBe(mb);
+      // Targeted texture changes are allowed. No scene-wide flush.
+      expect(flush.mock.calls.filter(([, filter]) => !filter)).toHaveLength(0);
+      expect(ma.blockDirtyMechanism || mb.blockDirtyMechanism).toBe(false);
       const original = mb.albedoColor.clone();
       ma.albedoColor.set(1, 0, 0);
       ma.directIntensity = 0.01;

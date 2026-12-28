@@ -5,7 +5,7 @@ import { fixture } from "./prefab-render-harness/babylon-bench/fixtures";
 it("pairs identical views and changes only requested switches before startup", () => {
   const runs = plan(
     new URLSearchParams(
-      "scene=all&backend=both&quality=LOW&aa=fxaa&graph=1&chunks=1",
+      "scene=all&backend=both&quality=LOW&aa=fxaa&graph=1&chunks=1&gaitTracks=1",
     ),
   );
   expect(runs).toHaveLength(16);
@@ -19,6 +19,7 @@ it("pairs identical views and changes only requested switches before startup", (
       ...Object.fromEntries(old),
       graph: "1",
       chunks: "1",
+      gaitTracks: "1",
     });
   }
   expect(() => plan(new URLSearchParams("backend=unknown"))).toThrow();

@@ -62,7 +62,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     shown: ChatEntry[] = [],
     notes: PlayerLine[] = [];
   let serial = 0;
-  let window: Rect | undefined;
+  let window: Rect | undefined, place: Rect | undefined;
   const unread = new Set<string>();
   const close = () => {
     open = false;
@@ -209,11 +209,17 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     if (!actor) return;
     const phone = ui.phone;
     const w = Math.min(510, ui.width - 32);
+    place = undefined;
     if (!open) {
       const area = phone?.room(ui);
-      const rect = area
-        ? (at ?? { x: area.x, y: area.y + 58, w: 94, h: 48 })
-        : { x: 16, y: bottom - 34, w: 142, h: 34 };
+      const tablet = !area && ui.pointerType === "touch" && showsRings(ui),
+        rect = area
+          ? (at ?? { x: area.x, y: area.y + 58, w: 94, h: 48 })
+          : tablet
+            ? { x: 16, y: bottom - 48, w: 48, h: 48 }
+            : { x: 16, y: bottom - 34, w: 142, h: 34 };
+      // Where it wants to be: what moves out of its way gets it back there.
+      place = { ...rect };
       const taken = (r: Rect) =>
           !area &&
           ui.pointerType !== "touch" &&
@@ -227,7 +233,9 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
       }
       const words =
         "Chat" + (unread.size ? " • " + Math.min(99, unread.size) : "");
-      if (!area && showsRings(ui)) {
+      if (area || tablet)
+        thumbSign(ui, "open-chat", "chat", words, rect, start, unread.size);
+      else if (showsRings(ui)) {
         // A key and a word: the button would be the only box at the edge.
         const id = "open-chat",
           lit = ui.hover === id || (ui.keyboard && ui.focus === id),
@@ -248,9 +256,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
           0.45,
         );
         ui.hits.push({ id, rect: at, label: words, action: start });
-      } else if (area)
-        thumbSign(ui, "open-chat", "chat", words, rect, start, unread.size);
-      else
+      } else
         drawButton(
           ui,
           "open-chat",
@@ -429,6 +435,8 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     open: () => open,
     /** Where its window stands, so nothing else is put behind it. */
     window: () => (open ? window : undefined),
+    /** What it takes of the picture, its button too, or would without a tip there. */
+    place: () => (open ? window : place),
     ...{ start, close, update, draw, bubbles },
   };
 }

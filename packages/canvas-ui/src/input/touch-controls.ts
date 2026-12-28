@@ -193,8 +193,10 @@ export function touchHudRects(
   width: number,
   now: TouchSituation,
   settings: Pick<ControlSettings, "leftHanded" | "touchSize">,
+  /** The readings of a tablet: rings, which stand under the thumbs. */
+  rings?: Rect,
 ) {
-  const status = { x: bar.x, y: bar.y - 34, w: bar.w, h: 30 };
+  const status = rings ?? { x: bar.x, y: bar.y - 34, w: bar.w, h: 30 };
   const area = {
     x: 0,
     y: Math.min(top, bar.y + bar.h - 120),

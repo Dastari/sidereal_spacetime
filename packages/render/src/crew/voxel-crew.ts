@@ -1,3 +1,4 @@
+import { skipCoveredGaitTracks } from "../render-quality";
 import { rigWorld } from "../shadow-transform-refresh";
 import { studyCrewPalette, studyMaterials } from "./crew-study-materials";
 import { BATON } from "@sidereal/content/weapon-feel";
@@ -606,7 +607,7 @@ export async function createVoxelCrewVisual(
     slideWithinReach(chain, gripGoal, gripBack.normalize(), GRIP_SLIDE);
     // Keep authored motion as the starting point of a blend. Once settled,
     // skip the expensive solve when the baked grip is already on target.
-    const current = hand.computeWorldMatrix(true);
+    const current = rigWorld(hand);
     supportError = Vector3.Distance(
       current.getTranslation(),
       gripGoal.getTranslation(),
@@ -629,7 +630,7 @@ export async function createVoxelCrewVisual(
       return;
     if (led.weight < 1)
       Matrix.DecomposeLerpToRef(
-        effector.computeWorldMatrix(true),
+        rigWorld(effector),
         led.goal,
         led.weight,
         gripScratch,
@@ -675,6 +676,70 @@ export async function createVoxelCrewVisual(
         else if (root.isEnabled()) wakeTracks();
       })
     : undefined;
+  const onFoot = (m: VoxelCrewMotion) =>
+    footIk &&
+    !disposed &&
+    !m.eva &&
+    !m.seated &&
+    !m.dead &&
+    !m.downed &&
+    !m.climbing &&
+    !m.hovering &&
+    !m.vault &&
+    !(sitsDown || (using?.sitting && !m.moving));
+  // The stand gait owns the whole rotation layer, including its own idle pose.
+  // Only a single settled loop can give those channels up. The clip still
+  // drives the face, root, pelvis and sockets, and keeps time for transitions.
+  const trimGait =
+    stride &&
+    skipCoveredGaitTracks(new URLSearchParams(globalThis.location?.search));
+  let covered: Track | undefined;
+  const sampleGait = (m: VoxelCrewMotion) => {
+    if (!gaitSet) return;
+    const settled =
+      tracks.size === 1 &&
+      blendElapsed >= blendDuration &&
+      layers &&
+      "full" in layers &&
+      !oneShot &&
+      (layers.full === "idle" ||
+        layers.full === "walk" ||
+        layers.full === "run");
+    const alone =
+      settled &&
+      onFoot(m) &&
+      !operatorPose &&
+      !inUse(m) &&
+      !using?.sitting &&
+      !using?.rising &&
+      !m.reducedMotion &&
+      m.asideS === undefined
+        ? tracks.get(lastKey)
+        : undefined;
+    const next =
+      alone?.weight === 1 && alone.group.isPlaying ? alone : undefined;
+    if (covered === next) return;
+    if (covered) covered.group.setWeightForAllAnimatables(covered.weight);
+    covered = next;
+    if (!next) return;
+    const { animatables, targetedAnimations } = next.group;
+    // Babylon skips evaluation after two zero-weight samples. Synchronise
+    // with the first channel so speed changes still land on the same frame
+    // when the next blend brings back the full clip.
+    for (let i = 1; i < animatables.length; i++) {
+      const { target, animation } = targetedAnimations[i];
+      if (
+        animation.targetProperty !== "rotationQuaternion" ||
+        target === joints.get("pelvis") ||
+        !gaitSet.joints.includes(target.name) ||
+        joints.get(target.name) !== target
+      )
+        continue;
+      const channel = animatables[i];
+      if (channel.syncRoot !== animatables[0]) channel.syncWith(animatables[0]);
+      channel.weight = 0;
+    }
+  };
   const seatResetObserver = animationScene?.onBeforeAnimationsObservable.add(
     () => {
       if (operatorPose?.frozen) return;
@@ -696,6 +761,7 @@ export async function createVoxelCrewVisual(
       flightNeck?.restore();
       followThrough?.restore();
       stride?.restore();
+      if (trimGait) sampleGait(lastMotion);
     },
   );
   const ikObserver = animationScene?.onAfterAnimationsObservable.add(() => {
@@ -713,17 +779,7 @@ export async function createVoxelCrewVisual(
     const frameS = scene.getEngine().getDeltaTime() / 1000;
     using?.set(inUse(m), !!m.moving);
     using?.step(frameS, !!m.reducedMotion);
-    const onDeck =
-      footIk &&
-      !disposed &&
-      !m.eva &&
-      !m.seated &&
-      !m.dead &&
-      !m.downed &&
-      !m.climbing &&
-      !m.hovering &&
-      !m.vault &&
-      !(sitsDown || (using?.sitting && !m.moving));
+    const onDeck = onFoot(m);
     if (stride) {
       // A seat turns the body its own way: the legs must not remember how it stood before.
       if (m.reducedMotion || using?.settled) stride.reset();

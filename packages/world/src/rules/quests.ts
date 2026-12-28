@@ -61,7 +61,7 @@ import {
 } from "../scoped-inventory-authority";
 import { openWork } from "../open-work";
 import { deliver } from "../station-shops";
-import { stationKnownTo } from "../station-plan-host";
+import { knowsStation, workVisibility } from "./work-visibility";
 import { dropStationHaul, haulQuests } from "../station-hauls";
 import { dropStationOrder, orderQuests } from "../station-orders";
 import { stationPlaceOf } from "../station-visit";
@@ -167,6 +167,7 @@ export function questStateOf(
   questId: string,
   facts: Facts,
   current?: ReturnType<typeof runningQuests>,
+  visibility?: ReturnType<typeof workVisibility>,
 ): QuestState {
   const row =
       ctx.db.characterQuest.id.find(keyOf(questId, characterId)) ?? undefined,
@@ -179,6 +180,10 @@ export function questStateOf(
         : runningQuest(ctx, questId)
       )?.rule;
   if (!quest) return "locked";
+  const access =
+    visibility ??
+    workVisibility(ctx, ctx.db.character.id.find(characterId)!.owner);
+  if (!access.quest(quest)) return "locked";
   if (isIntroduction(questId) && !row?.open) {
     if (row?.finished) return "done";
     // Both starts share one introduction. Only a pilot who gave it up can ask
@@ -191,8 +196,7 @@ export function questStateOf(
         place.station.plan.id as keyof typeof INTRODUCTIONS
       ]?.[1] !== questId ||
       !canResumeIntroduction(ctx, characterId) ||
-      isJobQuest(quest) ||
-      !knowsTheWay(ctx, ctx.db.character.id.find(characterId)!.owner, quest)
+      isJobQuest(quest)
     )
       return "locked";
   }
@@ -409,7 +413,7 @@ function openFirstQuest(ctx: Context, { characterId, questId }: QuestRow) {
   const actor = ctx.db.character.id.find(characterId),
     one = runningQuest(ctx, questId);
   if (!actor || !one || isJobQuest(one.rule)) return;
-  if (knowsTheWay(ctx, actor.owner, one.rule))
+  if (workVisibility(ctx, actor.owner).quest(one.rule))
     openQuest(ctx, characterId, questId, one.ref, one.rule);
 }
 /** An unfinished introduction can be exchanged only once, without reward. */
@@ -425,7 +429,11 @@ export function continueFirstJob(ctx: Context, characterId: string) {
   )
     return;
   const one = runningQuest(ctx, "first-job");
-  if (!one || isJobQuest(one.rule) || !knowsTheWay(ctx, actor.owner, one.rule))
+  if (
+    !one ||
+    isJobQuest(one.rule) ||
+    !workVisibility(ctx, actor.owner).quest(one.rule)
+  )
     return;
   table.id.update({ ...old, open: false, givenUp: true, waits: "" });
   openQuest(ctx, characterId, "first-job", one.ref, one.rule);
@@ -458,26 +466,14 @@ export function introduceAt(ctx: Context, characterId: string, planId: string) {
   if (!old?.open || old.finished || other?.open || other?.finished || !actor)
     return;
   const one = runningQuest(ctx, to);
-  if (!one || isJobQuest(one.rule) || !knowsTheWay(ctx, actor.owner, one.rule))
+  if (
+    !one ||
+    isJobQuest(one.rule) ||
+    !workVisibility(ctx, actor.owner).quest(one.rule)
+  )
     return;
   table.id.update({ ...old, open: false, givenUp: true, waits: "" });
   openQuest(ctx, characterId, to, one.ref, one.rule);
-}
-
-/** May this account know every station that the quest leads to? */
-function knowsTheWay(ctx: Db, owner: Context["sender"], quest: StepQuest) {
-  const known = new Set(
-    [...ctx.db.stationPlanHost.iter()]
-      .filter((host) => stationKnownTo(ctx.db, host, owner))
-      .map((host) => host.planId),
-  );
-  return quest.steps.every((_, step) => {
-    // `station:<plan>`, `place:<plan>.<room>` or `person:<plan>.<name>`
-    const plan = /^(?:station|place|person):([^.]+)/.exec(
-      leadsTo(quest, step, true, () => 0),
-    )?.[1];
-    return !plan || known.has(plan);
-  });
 }
 
 /** A passenger neither flies the host ship nor loses their own progress to its berth. */
@@ -938,12 +934,13 @@ function questCard(questId: string, quest: Quest) {
 }
 const REPORT = "Report back";
 /** The card of an offer. A step that is a surprise is not in it. */
-export function questOfferOf(ctx: Db, ref: string) {
+export function questOfferOf(ctx: ReadContext, ref: string) {
   const quest = ref ? questOf(ctx, ref) : undefined,
     card =
       quest &&
       questCard(ref.slice("quest:".length, ref.lastIndexOf("@")), quest);
-  if (!quest || !card) return undefined;
+  if (!quest || !card || !workVisibility(ctx, ctx.sender).quest(quest))
+    return undefined;
   const job = isJobQuest(quest) ? stationJob(quest.job)! : undefined;
   return {
     ...card,
@@ -1083,6 +1080,7 @@ const endedByItself = (ctx: Db, row: QuestRow) =>
 export function ownQuests(ctx: ReadContext) {
   const own = activeCharacterFor(ctx.db, ctx.sender);
   if (!own) return [];
+  const visibility = workVisibility(ctx, own.owner);
   const jobs = jobRows(ctx, own.id).filter((r) => jobOpen(r.state));
   const visit = passenger(ctx, own.id);
   const source = visit && ctx.db.ship.id.find(visit.sourceShipId);
@@ -1097,12 +1095,16 @@ export function ownQuests(ctx: ReadContext) {
       .filter((row) => {
         const quest = stepsOf(ctx, row);
         // The station may have been closed for them since they were given it.
-        return !quest?.begins || knowsTheWay(ctx, own.owner, quest);
+        return !!quest && visibility.quest(quest);
       })
       .flatMap((row) => stepRow(ctx, row, aboard)),
     ...jobs.flatMap((row) => {
       const one = questOfJob(ctx, row.jobId),
-        card = one && questCard(one.id, one.rule),
+        card =
+          one &&
+          knowsStation(ctx, ctx.sender, row.stationId) &&
+          visibility.quest(one.rule) &&
+          questCard(one.id, one.rule),
         job = stationJob(row.jobId),
         of = row.route.length / 2 - 1,
         done = row.state === "done";
@@ -1150,6 +1152,7 @@ export function ownQuests(ctx: ReadContext) {
 export function ownQuestPast(ctx: ReadContext) {
   const own = activeCharacterIdFor(ctx.db, ctx.sender);
   if (!own) return [];
+  const visibility = workVisibility(ctx, ctx.sender);
   const micros = (ms: number) => BigInt(Math.floor(ms * 1000)),
     past = [...(ctx.db.characterQuest?.by_character.filter(own) ?? [])]
       .filter((row) => !row.open && !row.failed && (row.finished || row.lostMs))
@@ -1157,7 +1160,7 @@ export function ownQuestPast(ctx: ReadContext) {
         const quest = stepsOf(ctx, row),
           card = quest && questCard(row.questId, quest),
           lost = row.lostMs > row.finishedMs;
-        if (!quest || !card) return [];
+        if (!quest || !card || !visibility.quest(quest)) return [];
         return [
           {
             ...card,
@@ -1180,7 +1183,11 @@ export function ownQuestPast(ctx: ReadContext) {
       .filter((row) => !jobOpen(row.state))
       .flatMap((row) => {
         const one = questOfJob(ctx, row.jobId),
-          card = one && questCard(one.id, one.rule),
+          card =
+            one &&
+            knowsStation(ctx, ctx.sender, row.stationId) &&
+            visibility.quest(one.rule) &&
+            questCard(one.id, one.rule),
           job = stationJob(row.jobId);
         return card && job
           ? [

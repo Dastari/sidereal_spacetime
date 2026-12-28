@@ -28,8 +28,10 @@ it("warms passage glass and instanced doors in cabin light before any door rows 
     const vessel = { station } as StationVessel;
     createStationAhead(vessel, root);
     createStationAhead(vessel, root);
-    const probes = scene.meshes.slice(before) as Mesh[];
-    expect(probes).toHaveLength(3);
+    const probes = scene.meshes
+      .slice(before)
+      .filter((m): m is Mesh => m instanceof Mesh);
+    expect(probes).toHaveLength(5);
     const checks = probes.map((m) =>
       vi.spyOn(m, "isReady").mockReturnValue(true),
     );
@@ -40,14 +42,24 @@ it("warms passage glass and instanced doors in cabin light before any door rows 
     expect(probes.map((m) => m.material)).toEqual([
       station.materials.clear,
       station.materials.clear,
+      station.materials.clear,
+      station.materials.solid,
       station.materials.solid,
     ]);
-    expect(probes.map((m) => m.hasThinInstances)).toEqual([false, true, true]);
-    expect(probes.map(opensForPlayer)).toEqual([true, true, false]);
+    expect(probes.map((m) => m.hasThinInstances)).toEqual([
+      ...[false, true, true],
+      ...[true, false],
+    ]);
+    // The leaves of a door between two rooms are ordinary copies (station-view.ts).
+    expect(probes.map((m) => m.instances.length)).toEqual([0, 0, 0, 0, 1]);
+    // Panes open for the player, but not a leaf that one walks through, be it of glass or not.
+    expect(probes.map(opensForPlayer)).toEqual([
+      ...[true, true, false],
+      ...[false, false],
+    ]);
     expect(probes.map((m) => litByLamps(m, m.material!))).toEqual([
-      false,
-      false,
-      true,
+      ...[false, false, false],
+      ...[true, true],
     ]);
     for (const [i, m] of probes.entries()) {
       expect(m.lightSources.map((l) => l.name)).toEqual(["cabin-ceiling"]);

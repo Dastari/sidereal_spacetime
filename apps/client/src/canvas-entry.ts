@@ -108,7 +108,7 @@ export function startCanvasClient(parent: HTMLElement) {
     cancelTransit();
     clearStageTimer();
     stageGeneration++;
-    stage?.dispose();
+    stage?.dispose(state.kind === "world" ? presentation?.moving : undefined);
     stage = undefined;
     stageLoading = stageFailed = stalled = false;
   };
