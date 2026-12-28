@@ -596,6 +596,8 @@ export interface DoorSignLook {
   way?: WayOut;
   /** The room the sign is in. */
   room: StationRect;
+  /** A hall with bare walls: the name may take one long line. */
+  hall?: boolean;
   cutHeight: number;
 }
 /**
@@ -608,7 +610,7 @@ export function doorSign(
   door: StationDoorSign,
   floorZ: number,
   low: boolean,
-  { neon, icon, state, way, room, cutHeight }: DoorSignLook,
+  { neon, icon, state, way, room, hall, cutHeight }: DoorSignLook,
 ) {
   const color = way ? WHITE : signColor(door.tile.color),
     body = way ? PANEL_LOOKS.evacuation.body : BODY;
@@ -726,6 +728,13 @@ export function doorSign(
       name = nameBeside(door, width, end);
     }
     if (name) break;
+  }
+  for (let wide = width; hall && wide < most;) {
+    wide = Math.min(most, wide + 0.25);
+    const line = nameBeside(door, wide, end);
+    if (line?.lines.length !== 1) continue;
+    [width, name] = [wide, line];
+    break;
   }
   const rows = Math.max(name?.lines.length ?? 0, 1),
     height = (rows > 1 ? 1.58 : 1.12) + (out.painter ? 0.14 : 0);

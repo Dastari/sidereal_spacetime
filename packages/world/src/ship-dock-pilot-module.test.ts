@@ -233,6 +233,12 @@ test("on the way out it waits for a ship before it, and a flight key takes over"
   expect(ship.order()).toMatchObject({
     ...{ active: false, reason: "Manual control", leaves: false },
   });
+  // It has left the clamps, and may still ask to be flown out (#2479).
+  expect(ship.claim()).toMatchObject({ phase: "departing" });
+  ship.undock();
+  expect(ship.order()).toMatchObject({
+    ...{ active: true, stage: "Undocking", leaves: true },
+  });
 }, 180_000);
 
 test("a flight key takes over at once, and it says why it ends without the pilot", () => {
