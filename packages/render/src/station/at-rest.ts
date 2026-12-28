@@ -8,6 +8,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Node } from "@babylonjs/core/node";
+import { hasPackedLight } from "../compact-geometry";
 import { hidesShip, opensForPlayer } from "../see-player";
 import { prepareDrawsAhead } from "../webgpu-pipeline-prewarm";
 import { joinedMesh, sourceOf } from "./joined";
@@ -76,6 +77,7 @@ export function createAtRest(name: string, owner: TransformNode) {
       material.uniqueId,
       source.sideOrientation,
       source.hasVertexAlpha,
+      hasPackedLight(source),
       mesh.receiveShadows,
       layersOf(mesh),
       // What a copy looks like is asked of its source.

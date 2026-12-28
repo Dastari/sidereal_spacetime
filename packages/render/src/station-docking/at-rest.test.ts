@@ -9,6 +9,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { STATION_PLANS } from "@sidereal/content/station-plan";
 import { shipBerths } from "@sidereal/sim/station-docking";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { hasPackedLight, lightOf } from "../compact-geometry";
 import { fleetAsset } from "../prefab-ship/fleet-test-assets";
 import { sourceOf } from "../station/joined";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
@@ -50,7 +51,7 @@ const drawn = (scene: Scene) =>
   );
 const draws = (meshes: readonly AbstractMesh[]) =>
   new Set(meshes.map(sourceOf)).size;
-/** How much there is of each paint in every cube of a metre. */
+/** How much there is of each paint and its light in every cube of a metre. */
 function spots(meshes: readonly AbstractMesh[]) {
   const out = new Map<string, number>(),
     at = new Vector3();
@@ -61,6 +62,8 @@ function spots(meshes: readonly AbstractMesh[]) {
     const points = source.getVerticesData("position")!,
       paint =
         source.getVerticesData("uv2") ?? source.getVerticesData("uv") ?? [],
+      light = lightOf(source),
+      packed = hasPackedLight(source),
       place: Matrix = mesh.computeWorldMatrix(true);
     for (const p of source.getIndices()!) {
       Vector3.TransformCoordinatesFromFloatsToRef(
@@ -74,8 +77,10 @@ function spots(meshes: readonly AbstractMesh[]) {
         ...at.asArray().map(Math.round),
         Math.round((paint[p * 2] ?? 0) * 512),
         mesh.material!.uniqueId,
+        // A material reads its light in one form only.
+        packed,
       ].join();
-      out.set(key, (out.get(key) ?? 0) + 1);
+      out.set(key, (out.get(key) ?? 0) + 1 + (light?.[p * 4] ?? 0));
     }
   }
   return out;

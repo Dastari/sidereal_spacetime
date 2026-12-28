@@ -11,7 +11,11 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Node } from "@babylonjs/core/node";
-import { createCompactMesh, pointsOf } from "../compact-geometry";
+import {
+  createCompactMesh,
+  hasPackedLight,
+  pointsOf,
+} from "../compact-geometry";
 
 const KINDS = [
   ["positions", 3],
@@ -77,7 +81,7 @@ function placeIn(mesh: AbstractMesh, owner: TransformNode) {
 }
 
 /** One mesh in the frame of `owner` with all that `meshes` show; pauses after each of them.
- * They have one material and the same kinds of points. */
+ * They have one material and the same kinds of points, kept in the same form. */
 export function* joinedMesh(
   name: string,
   meshes: readonly AbstractMesh[],
@@ -128,7 +132,8 @@ export function* joinedMesh(
   }
   const scene = owner.getScene();
   let mesh: Mesh;
-  if (data.colors)
+  // Light packed into bytes is read by the materials of a station only: the guns keep plain colours.
+  if (hasPackedLight(sourceOf(meshes[0]!)))
     mesh = createCompactMesh(name, scene, data, { light: "pack" });
   else data.applyToMesh((mesh = new Mesh(name, scene)));
   mesh.isPickable = false;
