@@ -2,7 +2,7 @@ import {
   LAB_FLIGHT_MASS,
   LAB_FLIGHT_ACTUATORS,
   LAB_FLIGHT_PROFILE,
-} from "../../content/src/flight";
+} from "@sidereal/content/flight";
 import { expect, test } from "vitest";
 import {
   pilotDesiredMotion,
@@ -518,5 +518,28 @@ test("the same request again gets the same answer, and nobody can change the rem
   const other = { ...ask, torque: -300 };
   expect(allocateThrust(list, mass, other)).toEqual(
     allocateThrust([...list], mass, other),
+  );
+});
+
+test("switching demands on one layout exactly matches fresh solves and leaves earlier commands intact", () => {
+  const list = [
+    engine("left", -2),
+    engine("right", 2),
+    engine("middle", 0),
+    engine("retro", 0, Math.PI),
+    engine("damaged", 1, Math.PI / 2, 0.4),
+  ];
+  const requests = [
+    { fx: 0, fy: 1500, torque: 0 },
+    { fx: -300, fy: -400, torque: -250 },
+    { fx: 8000, fy: -20000, torque: 50000 },
+    { fx: -0, fy: 0, torque: -0 },
+    { fx: -1e-11, fy: 2e-9, torque: 3e-8 },
+    { fx: 0, fy: 4000, torque: -2000 },
+  ];
+  const sequence = [...requests, ...requests.slice().reverse(), ...requests];
+  const actual = sequence.map((ask) => allocateThrust(list, mass, ask));
+  expect(actual).toStrictEqual(
+    sequence.map((ask) => allocateThrust([...list], mass, ask)),
   );
 });
