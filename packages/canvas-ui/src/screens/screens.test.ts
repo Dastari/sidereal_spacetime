@@ -3,6 +3,7 @@ import {
   type GlassSize,
   fitScreen,
   glassPixels,
+  useView,
   LEAST_LETTER_PX,
 } from "@sidereal/content/screen-fit";
 import {
@@ -150,6 +151,45 @@ test("letters keep 14 real pixels on every glass and monitor, or are left out", 
         LEAST_LETTER_PX,
       );
   }
+});
+
+test("a glass in use stays whole over the key for leaving, in every window", () => {
+  for (const size of SAMPLE_SIZES)
+    for (const [aspect, foot] of [
+      [16 / 9, 0],
+      [16 / 9, 60 / 1080],
+      [16 / 9, 60 / 640],
+      [2.1, 60 / 360],
+      [9 / 19, 60 / 800],
+    ] as const) {
+      const { highM, downM } = useView(size, aspect, foot),
+        high = size.heightM / highM,
+        middle = 0.5 - downM / highM;
+      // From the upper edge of the view to the free part, and from side to side.
+      expect(middle - high / 2, size.id).toBeGreaterThan(0.019);
+      expect(middle + high / 2).toBeLessThan(1 - foot + 1e-9);
+      expect(size.widthM / (highM * aspect)).toBeLessThan(0.941);
+    }
+});
+
+test("the letters of a flat glass are about as large as those of the others", () => {
+  const letter = (id: string) => {
+    const size = SAMPLE_SIZES.find((s) => s.id === id)!,
+      real = glassPixels(size, "use", { width: 1920, height: 1080 }),
+      fit = fitScreen(size, "use");
+    return (fit.least * real.height) / fit.height;
+  };
+  expect(letter("machine")).toBeGreaterThan(letter("centre") * 0.95);
+  // Lanes, what goes in and the keys all are on its first page.
+  const { said } = open(
+    "machine-lanes",
+    SAMPLE_SIZES.find(({ id }) => id === "machine")!,
+    "plain",
+  );
+  expect(said).toEqual(
+    expect.arrayContaining(["Lane 1", "Lane 2", "Full window"]),
+  );
+  expect(said).not.toContain("1/2");
 });
 
 test("wall actions keep their words on every glass, including beside page keys (#2142)", () => {

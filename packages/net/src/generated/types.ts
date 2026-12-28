@@ -1831,6 +1831,24 @@ export const CrewReady = __t.object("CrewReady", {
 });
 export type CrewReady = __Infer<typeof CrewReady>;
 
+export const CrewSpot = __t.object("CrewSpot", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  room: __t.string(),
+  name: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  visitId: __t.string(),
+  locationRevision: __t.string(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  standingElevationM: __t.f64(),
+  connected: __t.bool(),
+  sprinting: __t.bool(),
+  dead: __t.bool(),
+});
+export type CrewSpot = __Infer<typeof CrewSpot>;
+
 export const CrewStance = __t.object("CrewStance", {
   characterId: __t.string(),
   shipId: __t.string(),
@@ -4354,6 +4372,9 @@ export type OwnStationPower = __Infer<typeof OwnStationPower>;
 
 export const OwnStationRole = __t.object("OwnStationRole", {});
 export type OwnStationRole = __Infer<typeof OwnStationRole>;
+
+export const OwnStationRooms = __t.object("OwnStationRooms", {});
+export type OwnStationRooms = __Infer<typeof OwnStationRooms>;
 
 export const OwnStationState = __t.object("OwnStationState", {});
 export type OwnStationState = __Infer<typeof OwnStationState>;
@@ -7480,6 +7501,7 @@ export const StationDrone = __t.object("StationDrone", {
   woundedMs: __t.f64(),
   raysJson: __t.string(),
   hitSequence: __t.u32(),
+  room: __t.string(),
 });
 export type StationDrone = __Infer<typeof StationDrone>;
 
@@ -7814,6 +7836,16 @@ export const StationRole = __t.object("StationRole", {
   role: __t.string(),
 });
 export type StationRole = __Infer<typeof StationRole>;
+
+export const StationRoomContent = __t.object("StationRoomContent", {
+  key: __t.string(),
+  stationId: __t.string(),
+  planId: __t.string(),
+  planRevision: __t.u32(),
+  roomId: __t.string(),
+  contentJson: __t.string(),
+});
+export type StationRoomContent = __Infer<typeof StationRoomContent>;
 
 export const StationRoomFight = __t.object("StationRoomFight", {
   id: __t.string(),

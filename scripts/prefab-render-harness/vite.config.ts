@@ -214,7 +214,9 @@ export default defineConfig({
     emptyOutDir: true,
     assetsDir: "harness-code",
     rolldownOptions: {
-      input: fileURLToPath(new URL("./game.html", import.meta.url)),
+      input: ["./game.html", "./babylon-bench/index.html"].map((path) =>
+        fileURLToPath(new URL(path, import.meta.url)),
+      ),
     },
   },
   preview: { host: "127.0.0.1" },

@@ -93,7 +93,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
   "port-message": {
     name: "Two green lights",
     summary:
-      "Take the fuel hand’s message from the fuel counter to the workshop. Bring back the reply.",
+      "Take the fuel hand’s message from the fuel counter to the {place:nelcynda.workshop}. Bring back the reply.",
     giver: "nelcynda.outpost-trader",
     level: 1,
     begins: "new-character",
@@ -143,6 +143,38 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
       },
     ],
     reward: { experience: 40 },
+  },
+  "port-round": {
+    name: "Find it in the dark",
+    summary:
+      "{person:nelcynda.outpost-trader} sends nobody out who gets lost between the bar and the doctor. Meet the people one needs here, and come back.",
+    giver: "nelcynda.outpost-trader",
+    level: 1,
+    // One errand at a time: the message goes first.
+    when: {
+      not: { is: "quest", quest: "port-message", state: "active" },
+    },
+    steps: [
+      {
+        id: "bar",
+        kind: "talk",
+        person: "nelcynda.bar-hand",
+        text: "Say hello to {person:nelcynda.bar-hand} at the bar",
+      },
+      {
+        id: "workshop",
+        kind: "talk",
+        person: "nelcynda.freight",
+        text: "Talk to {person:nelcynda.freight} in the {place:nelcynda.workshop}",
+      },
+      {
+        id: "doctor",
+        kind: "talk",
+        person: "nelcynda.port-clinic",
+        text: "Find {person:nelcynda.port-clinic} behind the green tube",
+      },
+    ],
+    reward: { credits: 200, experience: 60 },
   },
   "patrol-federation": {
     name: "Patrol around the station",

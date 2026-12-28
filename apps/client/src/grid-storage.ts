@@ -107,26 +107,34 @@ export function cargoCard(db: DbConnection["db"], placementId: string) {
         heightM: spec.heightM,
       },
     }),
-    ...(row.sealed
+    ...(row.sizeClass === "ship-part-box"
       ? {
-          about:
-            "It is sealed. Give the haul up in your quest list to open it: the deposit is then gone.",
+          about: onGrid
+            ? "Keep this part boxed on the cargo grid. Fit it with Build on this station."
+            : "Move this boxed part onto a cargo grid to fit it with Build on this station.",
         }
-      : freight &&
-        !onGrid && {
-          about:
-            "Drones, beams and shops only reach storage that stands on a cargo grid.",
-        }),
+      : row.sealed
+        ? {
+            about:
+              "It is sealed. Give the haul up in your quest list to open it: the deposit is then gone.",
+          }
+        : freight &&
+          !onGrid && {
+            about:
+              "Drones, beams and shops only reach storage that stands on a cargo grid.",
+          }),
     stats: [
       ...(room ? [{ label: "Room", value: room }] : []),
-      ...(spec?.slotCount
-        ? [
-            {
-              label: "Holds",
-              value: `${spec.slotCount} slots · ${spec.maxMassKg} kg`,
-            },
-          ]
-        : []),
+      ...(row.sizeClass === "ship-part-box"
+        ? [{ label: "Mass", value: row.maxMassKg + " kg" }]
+        : spec?.slotCount
+          ? [
+              {
+                label: "Holds",
+                value: `${spec.slotCount} slots · ${spec.maxMassKg} kg`,
+              },
+            ]
+          : []),
       ...(freight
         ? [{ label: "Cargo grid", value: onGrid ? "On the grid" : "Not on it" }]
         : []),
