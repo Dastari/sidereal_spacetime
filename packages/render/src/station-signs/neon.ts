@@ -75,6 +75,10 @@ export function createNeonGlow(scene: Scene): NeonGlow {
     true,
     Texture.TRILINEAR_SAMPLINGMODE,
   );
+  // Before the first sign there is only a disabled shader sample. Let
+  // it compile without uploading an empty 2048 × 1024 atlas. Every live
+  // halo asks for its pixels below before its mesh exists.
+  texture.isBlocking = false;
   texture.hasAlpha = false;
   texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
   const c = texture.getContext() as unknown as CanvasRenderingContext2D;
@@ -133,6 +137,7 @@ export function createNeonGlow(scene: Scene): NeonGlow {
       }
       c.restore();
       texture.update();
+      texture.isBlocking = true;
       const made = {
         shape,
         uv: [
