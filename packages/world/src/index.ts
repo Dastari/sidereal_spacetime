@@ -1,6 +1,8 @@
 import {
   endScans,
-  rememberScans,
+  updateBearings,
+  scannerReception,
+  flightBearings,
   scannerMemory,
   rememberedEcho,
   ownScannerHistory as scanHistory,
@@ -1354,6 +1356,7 @@ const db = schema(
     viewMark,
     scannerMarkKey,
     scannerMemory,
+    scannerReception,
     lastingSecretRow,
     chatLine: chat.chatLine,
     chatWriter: chat.chatWriter,
@@ -3499,7 +3502,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (hasOwnStations) ownedStations.findOwnStations(ctx);
       knowledge.stepLeads(ctx, connected);
     }
-    rememberScans(
+    updateBearings(
       ctx,
       connected,
       previous?.completedSteps ?? 0,
@@ -4383,6 +4386,11 @@ export const visibleShieldImpacts = db.view(
     ...shields.visibleShieldImpacts(ctx),
     ...stationDefence.visibleStationShieldImpacts(ctx),
   ]),
+);
+export const ownFlightBearings = db.view(
+  { name: "own_flight_bearings", public: true },
+  t.array(rememberedEcho),
+  auth.gameView(flightBearings),
 );
 export const ownScannerHistory = db.view(
   { name: "own_scanner_history", public: true },

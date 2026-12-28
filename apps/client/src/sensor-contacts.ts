@@ -46,7 +46,10 @@ export function sensorPicture(
       appearedMs: last && !last.seenMs ? last.appearedMs : now,
     });
   }
-  for (const echo of c.db.ownScannerHistory.iter()) {
+  for (const echo of (flight
+    ? c.db.ownFlightBearings
+    : c.db.ownScannerHistory
+  ).iter()) {
     if (
       echo.systemId !== systemId ||
       next.has(echo.contactId) ||

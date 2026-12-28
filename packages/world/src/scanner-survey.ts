@@ -33,6 +33,19 @@ export function flightSurvey(
     return cells;
   }
   return {
+    receivers: new Map<
+      string,
+      {
+        key: string;
+        hits: readonly {
+          contactId: string;
+          x: number;
+          y: number;
+          channel: string;
+          station: boolean;
+        }[];
+      }
+    >(),
     scene(id: string, systemId: string): ReturnType<typeof signalsFor> {
       const source = excluded.has(id)
         ? undefined

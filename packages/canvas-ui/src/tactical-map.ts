@@ -62,23 +62,24 @@ import {
 } from "@sidereal/sim/exploration";
 
 type Point = { x: number; y: number };
-export type ChartContact = Point & EchoAge & {
-  shipId: string;
-  name: string;
-  faction: string;
-  hostile: boolean;
-  atWar: boolean;
-  heading: number;
-  distant?: boolean;
-  hull?: HTMLCanvasElement;
-  /** What the scanner heard it by. */
-  channel?: string;
-  station?: boolean;
-  /** A ping still holds it in its light for so long (s). */
-  pingS?: number;
-  /** So many rocks are in the same spot of the chart. */
-  rocks?: number;
-};
+export type ChartContact = Point &
+  EchoAge & {
+    shipId: string;
+    name: string;
+    faction: string;
+    hostile: boolean;
+    atWar: boolean;
+    heading: number;
+    distant?: boolean;
+    hull?: HTMLCanvasElement;
+    /** What the scanner heard it by. */
+    channel?: string;
+    station?: boolean;
+    /** A ping still holds it in its light for so long (s). */
+    pingS?: number;
+    /** So many rocks are in the same spot of the chart. */
+    rocks?: number;
+  };
 
 export type ChartPing = Point & {
   readonly front: number;
@@ -637,11 +638,11 @@ const standing = (q: ChartContact) =>
   q.seenMs
     ? "Last known position"
     : // Nobody knows whose it is, so nobody knows that it is neutral.
-  q.faction === "Unknown" && !q.hostile && !q.atWar
-    ? "Unknown"
-    : q.faction +
-      "  ·  " +
-      (q.atWar ? "AT WAR" : q.hostile ? "Hostile" : "Neutral");
+      q.faction === "Unknown" && !q.hostile && !q.atWar
+      ? "Unknown"
+      : q.faction +
+        "  ·  " +
+        (q.atWar ? "AT WAR" : q.hostile ? "Hostile" : "Neutral");
 const contactTone = (q: ChartContact) =>
   q.hostile || q.atWar ? contactColor(true) : palette.muted;
 
@@ -717,8 +718,12 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     if (survey?.scanner?.echoes.some((echo) => echo.pingS !== undefined))
       return "pinged" + Math.floor(performance.now() / 50);
     const sampled = survey?.scanner?.echoes;
-    if (sampled?.some(e=>e.seenMs||e.appearedMs && Date.now()-e.appearedMs<550))
-      return "bearing"+Math.floor(performance.now()/100);
+    if (
+      sampled?.some(
+        (e) => e.seenMs || (e.appearedMs && Date.now() - e.appearedMs < 550),
+      )
+    )
+      return "bearing" + Math.floor(performance.now() / 100);
     if (!actions.chartContacts) return "map";
     const tick = Math.floor(performance.now() / 100);
     if (tick !== lastScan) {
@@ -1208,9 +1213,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       c.restore();
     }
     if (q.distant) {
-      c.translate(at.x,at.y);
-      echoClip(c,q);
-      c.translate(-at.x,-at.y);
+      c.translate(at.x, at.y);
+      echoClip(c, q);
+      c.translate(-at.x, -at.y);
       drawContactMark(c, contactLook(q), at, {
         paper: MAP_PAPER,
         calm: ui.reducedMotion(),

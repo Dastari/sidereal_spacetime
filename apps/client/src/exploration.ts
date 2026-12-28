@@ -83,6 +83,7 @@ export function openExploration(
       tables.ownExplorationChunks,
       tables.ownGiantDiscoveries,
       tables.ownScannerPlot,
+      tables.ownScannerHistory,
     ]);
   return {
     detail,

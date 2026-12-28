@@ -178,6 +178,7 @@ const PRIVATE_TABLES = [
   "station_crane_orders",
   "scanner_mark_key",
   "scanner_memory",
+  "scanner_reception",
   "ship_sensor_ping",
   "ship_sensor_returns",
   "ship_sensor_window",
@@ -462,7 +463,10 @@ export async function visibilityLeakSmoke(options: {
       !spy.db.ownScannerPlot.sourceId.find(ownShip.id),
       "no other ship's plot",
     );
-    for (const fix of spy.db.ownScannerHistory.iter()) {
+    for (const fix of [
+      ...spy.db.ownScannerHistory.iter(),
+      ...spy.db.ownFlightBearings.iter(),
+    ]) {
       assert.match(fix.contactId, /^[0-9a-f]{32}$/);
       assert.deepEqual(Object.keys(fix).sort(), [
         "channel",
@@ -1275,12 +1279,16 @@ export async function visitorRepairSmoke(
     });
   const scan = () => spy.db.ownScannerPlot.sourceId.find(shipId);
   assert(!scan(), "boarding alone does not grant the plot");
+  assert.equal(spy.db.ownFlightBearings.count(), 0n);
   await share(true, 0n);
   await wait(() => !!scan()?.arcs.length, "crew can use the powered scanner");
   await wait(() => ref()?.routeId === marker, "crew can read both ends");
   await distantCargoSmoke(host, spy, shipId, deckId, write, wait);
   await share(false, 1n);
-  await wait(() => !scan(), "the same plot subscription loses crew access");
+  await wait(
+    () => !scan() && !spy.db.ownFlightBearings.count(),
+    "the same plot and bearing subscriptions lose crew access",
+  );
   await wait(
     () => ref()?.routeId === repair.routeId,
     "guest loses crew details without resubscribing",

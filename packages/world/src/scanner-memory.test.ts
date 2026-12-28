@@ -8,7 +8,7 @@ import { shipMotionOf } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 
-test("an unchanged plot does not write again, a loss freezes once and the log stays small", () => {
+test("the log holds at most 32 approved fixes and never keeps receiver IDs", () => {
   const hits = Array.from({ length: 50 }, (_, i) => ({
     contactId: "fix" + i,
     x: 100 * i,
@@ -19,11 +19,11 @@ test("an unchanged plot does not write again, a loss freezes once and the log st
   }));
   const scan = recordFixes(undefined, hits, 1);
   expect(JSON.parse(scan)).toHaveLength(32);
-  expect(recordFixes(scan, hits, 2500)).toBe(scan);
-  const faded = recordFixes(scan, [], 3000);
-  expect(JSON.parse(faded)[0].seenMs).toBe(3000);
-  expect(recordFixes(faded, [], 5000)).toBe(faded);
-  expect(recordFixes(faded, hits, 6000)).toBe(scan);
+  expect(recordFixes(scan, [], 2500)).toBe(scan);
+  const next = recordFixes(scan,[{...hits[0]!,x:200,receiver:'private'}],3000);
+  expect(JSON.parse(next)[0]).toMatchObject({x:200,seenMs:3000});
+  expect(next).not.toContain('private');
+  expect(JSON.parse(next)[1].seenMs).toBe(1);
 });
 test("standing up keeps the powered plot and a lost contact stays frozen for only its reader", () => {
   const w = pilotedShip("scan-history", FED_WREN_PLAN_PIN),
@@ -49,12 +49,15 @@ test("standing up keeps the powered plot and a lost contact stays frozen for onl
   w.move({ heading: 0, omega: 0 });
   const read = (auth = w.pilot.auth) => ({
     plot: world.ownScannerPlot(w.harness.viewContext(auth))[0],
+    flight:world.ownFlightBearings(w.harness.viewContext(auth)),
     history: world.ownScannerHistory(w.harness.viewContext(auth)),
   });
   place(550);
   const live = read().plot!.echoes[0]!;
   expect(live).toBeDefined();
-  expect(read().history).toContainEqual({
+  expect(read().history).toEqual([]);
+  expect(w.db.scannerMemory.characterId.find(w.characterId)).toBeFalsy();
+  expect(read().flight).toContainEqual({
     contactId: live.contactId,
     channel: live.channel,
     station: false,
@@ -64,13 +67,19 @@ test("standing up keeps the powered plot and a lost contact stays frozen for onl
     seenMs: 0,
   });
   expect(live.contactId).not.toContain(second.shipId);
+  expect(read(other.auth).flight.some(f=>f.contactId===live.contactId)).toBe(false);
+  place(650);
+  expect(w.db.scannerMemory.characterId.find(w.characterId)).toBeFalsy();
+  const last=read().flight.find(e=>e.contactId===live.contactId)!;
+  expect(last).toBeDefined();
   w.helm(false);
-  expect(read().plot!.echoes).toContainEqual(live);
+  expect(read().plot!.echoes.some(e=>e.contactId===live.contactId)).toBe(true);
   place(25000);
+  expect(read().flight).toEqual([]);
   const known = read().history.find((e) => e.contactId === live.contactId);
   expect(known).toMatchObject({
-    x: live.x,
-    y: live.y,
+    x: last.x,
+    y: last.y,
     seenMs: expect.any(Number),
   });
   expect(known?.seenMs).toBeGreaterThan(0);
@@ -90,9 +99,7 @@ test("disconnect freezes reception at departure and closes the reader's current 
       chunkY: 0,
       active: true,
     });
-    const log = recordFixes(
-      undefined,
-      [
+    const sample=JSON.stringify([
         {
           contactId: "fix",
           x: 0,
@@ -101,12 +108,12 @@ test("disconnect freezes reception at departure and closes the reader's current 
           systemId,
           station: false,
         },
-      ],
-      1,
-    );
-    ctx.db.scannerMemory.insert({ characterId, log });
+      ]);
+    ctx.db.scannerReception.insert({characterId, sourceId:w.shipId, sample, key:"fixture",checkpointMs:1});
+
     world.signOutGame(ctx, {});
     expect(ctx.db.explorationFocus.characterId.find(characterId)).toBeFalsy();
+    expect(ctx.db.scannerReception.characterId.find(characterId)).toBeFalsy();
     expect(
       JSON.parse(ctx.db.scannerMemory.characterId.find(characterId)!.log)[0]
         .seenMs,

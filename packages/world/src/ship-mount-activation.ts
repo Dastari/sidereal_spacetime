@@ -2444,49 +2444,22 @@ function fittedSignature(
   return signature;
 }
 
-// Subscribe on demand. Scope by system, then test the exact mount cone BEFORE
-// reading target fittings. Round only the final display coordinates.
-export function ownScannerPlot(
+type Receiver = NonNullable<ReturnType<typeof workingScanners>>;
+type FlightSurvey = import("./scanner-survey").FlightSurvey;
+/** Passive returns, before any map decoration. Both uses share the exact
+ * mount, power, area, occlusion, signature, dark and transit checks. */
+function passiveShips(
   ctx: ReadContext,
-  scenes?: Map<string, ReturnType<typeof signalsFor>>,
-  survey?: import("./scanner-survey").FlightSurvey,
+  working: Receiver,
+  source: ShipMotionRow,
+  { ships, signatureOf }: ReturnType<typeof signalsFor>,
+  mark: ReturnType<typeof scannerMarks>,
+  survey?: FlightSurvey,
 ) {
-  const working = workingScanners(ctx, true);
-  if (!working) return [];
-  // The access check above ties the source to the occupied deck. Reading
-  // exact motion or all nearby ships here would wake the view every tick.
-  const admission = ctx.db.worldAdmission?.characterId.find(
-    working.characterId,
-  );
-  if (
-    ctx.db.worldAdmission
-      ? !admission ||
-        admission.shipId !== working.shipId ||
-        !admission.owner.isEqual(ctx.sender)
-      : !visibleShipIds(ctx).includes(working.shipId)
-  )
-    return [];
-  const { scan, now, identify, characterId, rig } = working,
+  const { scan, now, identify, rig } = working,
     { doc } = rig;
-  const at = admission ?? shipMotionOf(ctx.db, working.shipId);
-  if (!at) return [];
-  let scene =
-    survey?.scene(working.shipId, at.systemId) ?? scenes?.get(at.systemId);
-  if (!scene) {
-    scene = signalsFor(ctx, at.systemId);
-    scenes?.set(at.systemId, scene);
-  }
-  const { ships, bodies, signatureOf } = scene;
-  const own = ships.find((ship) => ship.shipId === working.shipId);
-  if (!own) return [];
-  const source: ShipMotionRow = own;
   const past = sightPastGiants(ctx.db, source.systemId, () => source, true);
   const share = areaRulesReader(ctx.db)(source).sensorShare;
-  const arcs = scan.map((arc) => {
-    const [x, y] = mountOrigin(doc, arc);
-    const { boresightRad, arcDeg, rangeM } = arc;
-    return { x, y, boresightRad, arcDeg, rangeM: rangeM * share };
-  });
   // An area of the map may let scanners reach less far. Asked with the ship of the shared picture:
   // the position of `at` changes at every step, and the plot would run again with it.
   const receivers = scan.map((arc) => ({
@@ -2496,7 +2469,7 @@ export function ownScannerPlot(
     sensitivity:
       SIGNATURE_GRADES[componentGrade(rig.installed(arc.mount)!)].sensitivity,
   }));
-  const mark = scannerMarks(ctx.db, characterId, source.shipId);
+
   function receive(
     id: string,
     point: { x: number; y: number },
@@ -2547,7 +2520,7 @@ export function ownScannerPlot(
   );
   let count = 0;
   for (const row of survey?.near(source, maxRangeSq) ?? ships) {
-    if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) return [];
+    if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) return;
     const d2 = (row.x - source.x) ** 2 + (row.y - source.y) ** 2;
     if (d2 <= SPACE_DISCOVERY_RADIUS_METERS ** 2 || d2 > maxRangeSq) continue;
     if (
@@ -2583,7 +2556,111 @@ export function ownScannerPlot(
       echoes.push({ faction, hostile, atWar, platform, ...echo });
     }
   }
-  count = 0;
+
+  return { echoes, share, receivers, receive };
+}
+function receiverKey({ scan, rig }: Receiver) {
+  return JSON.stringify(
+    scan.map((a) => [
+      a.mount,
+      rig.installed(a.mount)?.id,
+      a.rangeM,
+      a.arcDeg,
+      a.boresightRad,
+    ]),
+  );
+}
+/** Check the current reader and actual working mounts again on a held
+ * subscription, including between samples. */
+export function stillReceiving(
+  ctx: ReadContext,
+  shipId: string,
+  characterId: string,
+  key: string,
+) {
+  const reader = workingScanners(ctx, true);
+  return (
+    reader?.shipId === shipId &&
+    reader.characterId === characterId &&
+    receiverKey(reader) === key
+  );
+}
+/** One filtered update per receiver, irrespective of crew count. The
+ * temporary keys below never cross the server boundary. Each authorised
+ * reader supplies their own opaque mark after the physical measurement. */
+export function flightReturns(
+  ctx: ReadContext,
+  shipId: string,
+  characterId: string,
+  systemId: string,
+  survey: FlightSurvey,
+) {
+  const working = workingScanners(ctx, true);
+  if (working?.shipId !== shipId || working.characterId !== characterId) return;
+  let group = survey.receivers.get(shipId);
+  if (!group) {
+    const scene = survey.scene(shipId, systemId),
+      source = scene.ships[0];
+    if (!source) return;
+    const detected = passiveShips(
+      ctx,
+      working,
+      source,
+      scene,
+      (id) => id,
+      survey,
+    );
+    if (!detected) return;
+    group = { key: receiverKey(working), hits: detected.echoes };
+    survey.receivers.set(shipId, group);
+  }
+  return group;
+}
+
+// Subscribe on demand. Scope by system, then test the exact mount cone BEFORE
+// reading target fittings. Round only the final display coordinates.
+export function ownScannerPlot(
+  ctx: ReadContext,
+  scenes?: Map<string, ReturnType<typeof signalsFor>>,
+) {
+  const working = workingScanners(ctx, true);
+  if (!working) return [];
+  // The access check above ties the source to the occupied deck. Reading
+  // exact motion or all nearby ships here would wake the view every tick.
+  const admission = ctx.db.worldAdmission?.characterId.find(
+    working.characterId,
+  );
+  if (
+    ctx.db.worldAdmission
+      ? !admission ||
+        admission.shipId !== working.shipId ||
+        !admission.owner.isEqual(ctx.sender)
+      : !visibleShipIds(ctx).includes(working.shipId)
+  )
+    return [];
+  const { scan, characterId, rig } = working,
+    { doc } = rig;
+  const at = admission ?? shipMotionOf(ctx.db, working.shipId);
+  if (!at) return [];
+  let scene = scenes?.get(at.systemId);
+  if (!scene) {
+    scene = signalsFor(ctx, at.systemId);
+    scenes?.set(at.systemId, scene);
+  }
+  const { ships, bodies } = scene;
+  const own = ships.find((ship) => ship.shipId === working.shipId);
+  if (!own) return [];
+  const source: ShipMotionRow = own;
+  const mark = scannerMarks(ctx.db, characterId, source.shipId);
+  const passiveHits = passiveShips(ctx, working, source, scene, mark);
+  if (!passiveHits) return [];
+  const { echoes, share, receivers, receive } = passiveHits;
+  const arcs = scan.map((arc) => {
+    const [x, y] = mountOrigin(doc, arc);
+    const { boresightRad, arcDeg, rangeM } = arc;
+    return { x, y, boresightRad, arcDeg, rangeM: rangeM * share };
+  });
+  let count = 0;
   for (const row of ctx.db.stationInstance.by_system.filter(source.systemId)) {
     if (++count > 64) break;
     if (
@@ -2595,9 +2672,7 @@ export function ownScannerPlot(
     const echo = receive(row.constructionInstanceId, row, true);
     if (echo)
       echoes.push({
-        ...(survey
-          ? UNKNOWN
-          : stationDisposition(ctx, characterId, row.factionId)),
+        ...stationDisposition(ctx, characterId, row.factionId),
         platform: false,
         ...echo,
       });

@@ -50,7 +50,7 @@ test("a sampled bearing survives between ticks, then stops being live immediatel
   const c = {
     db: {
       ownScannerPlot: { sourceId: { find: () => null } },
-      ownScannerHistory: { iter: () => (received ? [fix] : []) },
+      ownFlightBearings: { iter: () => (received ? [fix] : []) },
     },
   } as unknown as DbConnection;
   const read = (now: number) =>

@@ -463,6 +463,7 @@ import OwnEvaTetherLinksRow from "./own_eva_tether_links_table";
 import OwnExplorationChunksRow from "./own_exploration_chunks_table";
 import OwnExposureRow from "./own_exposure_table";
 import OwnFactionsRow from "./own_factions_table";
+import OwnFlightBearingsRow from "./own_flight_bearings_table";
 import OwnFlightCallsRow from "./own_flight_calls_table";
 import OwnGameShipAccessRow from "./own_game_ship_access_table";
 import OwnGiantDiscoveriesRow from "./own_giant_discoveries_table";
@@ -1125,6 +1126,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnFactionsRow),
+  ownFlightBearings: __table({
+    name: 'own_flight_bearings',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnFlightBearingsRow),
   ownFlightCalls: __table({
     name: 'own_flight_calls',
     indexes: [

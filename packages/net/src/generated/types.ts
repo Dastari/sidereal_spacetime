@@ -3617,6 +3617,9 @@ export type OwnExposure = __Infer<typeof OwnExposure>;
 export const OwnFactions = __t.object("OwnFactions", {});
 export type OwnFactions = __Infer<typeof OwnFactions>;
 
+export const OwnFlightBearings = __t.object("OwnFlightBearings", {});
+export type OwnFlightBearings = __Infer<typeof OwnFlightBearings>;
+
 export const OwnFlightCalls = __t.object("OwnFlightCalls", {});
 export type OwnFlightCalls = __Infer<typeof OwnFlightCalls>;
 
@@ -5016,6 +5019,15 @@ export const ScannerPlot = __t.object("ScannerPlot", {
   },
 });
 export type ScannerPlot = __Infer<typeof ScannerPlot>;
+
+export const ScannerReception = __t.object("ScannerReception", {
+  characterId: __t.string(),
+  sourceId: __t.string(),
+  key: __t.string(),
+  sample: __t.string(),
+  checkpointMs: __t.f64(),
+});
+export type ScannerReception = __Infer<typeof ScannerReception>;
 
 export const ScannerSector = __t.object("ScannerSector", {
   x: __t.f64(),
