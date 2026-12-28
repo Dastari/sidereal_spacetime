@@ -39,6 +39,7 @@ import {
 } from "./space-projection";
 import { aimAtPart } from "./aimed-part";
 import { readShipWounds } from "@sidereal/sim/ship-wounds";
+import { createHangarZoom, roomFillsView } from "./hangar-zoom";
 import { createHelmAim, pointerHeading, type PilotMount } from "./helm-aim";
 import { createStruckQuery } from "./struck-surface";
 import type { MountAudio } from "./game-sound";
@@ -2865,6 +2866,11 @@ async function buildWorld(
   /** Set on the way in through a hatch, until the deck is on screen. */
   let evaTurnCarried = false;
   let flightZoom = initialFlightZoom;
+  const hangarZoom = createHangarZoom();
+  /** The hangar round the own ship under its shut hatch, and whether the ship was there from the start. */
+  let shutHangar:
+      { room: string; docks: StationDockingState; found: boolean } | undefined,
+    onPad = false;
   // Each view keeps its own wheel setting across transitions.
   let evaZoom = EVA_FLIGHT_ZOOM;
   const playerCamera = createPlayerCameraMotion();
@@ -2961,7 +2967,9 @@ async function buildWorld(
       return;
     }
     if (playerView === "flight") {
-      flightZoom = flightWheelZoom(flightZoom, deltaY, !!constructionFrame);
+      flightZoom = hangarZoom.wheel(flightZoom, (from) =>
+        flightWheelZoom(from, deltaY, !!constructionFrame),
+      );
       return;
     }
     zoom = Math.max(
@@ -3656,7 +3664,23 @@ async function buildWorld(
         x: constructionFrame.centerX,
         y: constructionFrame.centerY,
       };
-    const deckView = playerView === "deck";
+    const deckView = playerView === "deck",
+      flightView = hangarZoom.frame(
+        flightZoom,
+        shutHangar &&
+          roomFillsView(
+            shutHangar.docks.plan,
+            shutHangar.room,
+            shutHangar.docks.pose,
+            {
+              x: displayed.x + deckCentre.x * c - deckCentre.y * s,
+              y: displayed.y + deckCentre.x * s + deckCentre.y * c,
+            },
+            aspect,
+          ),
+        dt,
+        state.reducedMotion || shutHangar?.found,
+      );
     const jumping = jumpNow();
     const framing = playerCamera.frame({
       view: playerView,
@@ -3681,7 +3705,7 @@ async function buildWorld(
       halfExtent: evaCamera
         ? evaZoom
         : Math.max(
-            deckView ? zoom : flightZoom,
+            deckView ? zoom : flightView,
             jumping && !state.reducedMotion && jumpDrawsBack(jumping)
               ? JUMP_VIEW[deckView ? "deck" : "flight"]
               : 0,
@@ -3961,6 +3985,11 @@ async function buildWorld(
       roomShown,
     );
     const pad = landingPadSeen(docksNow);
+    shutHangar =
+      docksNow && pad?.hangar.alone
+        ? { room: pad.hangar.room, docks: docksNow, found: !onPad }
+        : undefined;
+    onPad = !!pad;
     padLiftM = pad?.liftM ?? 0;
     if (docksNow) stationExteriors.setHangar(docksNow.stationId, pad?.hangar);
     if (stationVessel || pad) {
