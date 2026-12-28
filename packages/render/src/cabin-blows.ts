@@ -146,7 +146,7 @@ export function createCabinBlows(kit: EffectKit, wall?: WallQuery) {
       k = 4,
       v = (far * k) / (Math.exp(k * life) - 1),
       height = 0.3 + random() * 1.7,
-      puff = random() < 0.3,
+      puff = random() < 0.14,
       big = kit.seen({ x: at[0], y: 1, z: -at[1] });
     add(
       puff ? Shape.Smoke : Shape.Spark,
@@ -156,8 +156,8 @@ export function createCabinBlows(kit: EffectKit, wall?: WallQuery) {
         ...{ y: height, vx: -Math.cos(a) * v, vz: Math.sin(a) * v },
         ...{ vy: ((1.2 - height) / far) * v, drag: -k, life },
         ...(puff
-          ? { fade: Fade.Puff, size: 0.2 * big, grow: 0.3, power: 0.5 }
-          : { streak: 0.09, size: 0.011 * big, power: 0.7 }),
+          ? { fade: Fade.Puff, size: 0.34 * big, grow: 0.25, power: 0.3 }
+          : { streak: 0.17, size: 0.013 * big, power: 0.85 }),
         ...{ roll: random() * 6.28, delay: random() * 0.05 },
       },
       true,
@@ -185,7 +185,7 @@ export function createCabinBlows(kit: EffectKit, wall?: WallQuery) {
         if (!blow.shield) dust(blow, eye);
       }
     if (eye && leaks.length) {
-      air += Math.min(dt, 0.1) * (kit.reduced() ? 9 : 34);
+      air += Math.min(dt, 0.1) * (kit.reduced() ? 16 : 64);
       const near = leaks
         .map((leak) => {
           const dx = leak.at[0] - eye[0],
