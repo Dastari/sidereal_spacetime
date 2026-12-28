@@ -74,6 +74,7 @@ export type RunningDb = Pick<
       | "shipPlumes"
       | "shipFuelMeter"
       | "shipPowerMeter"
+      | "shipPingCharge"
       | "shipBurnerMeter"
     >
   >;
@@ -373,6 +374,7 @@ type RunIdDb = Pick<Db, "shipRunningOrder"> &
       | "shipPlumes"
       | "shipFuelMeter"
       | "shipPowerMeter"
+      | "shipPingCharge"
       | "shipBurnerMeter"
     >
   >;
@@ -387,6 +389,7 @@ function freeRunId(db: RunIdDb) {
     db.shipPlumes,
     db.shipFuelMeter,
     db.shipPowerMeter,
+    db.shipPingCharge,
     db.shipBurnerMeter,
   ] as (IdTable<{ id: number }> | undefined)[]) {
     if (!table) continue;
@@ -414,6 +417,7 @@ export function dropCompactShown(
       | "shipPlumes"
       | "shipFuelMeter"
       | "shipPowerMeter"
+      | "shipPingCharge"
       | "shipBurnerMeter"
     >
   >,
@@ -427,6 +431,7 @@ export function dropCompactShown(
     db.shipPlumes,
     db.shipFuelMeter,
     db.shipPowerMeter,
+    db.shipPingCharge,
     db.shipBurnerMeter,
   ] as (
     | {
