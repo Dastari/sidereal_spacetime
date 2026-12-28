@@ -1,3 +1,4 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
@@ -49,6 +50,9 @@ export class InstrumentMotion extends MaterialPluginBase {
     this.doNotSerialize = true;
     material.metadata = { ...material.metadata, mutableMaterial: true };
   }
+  override isCompatible(language: ShaderLanguage) {
+    return language === ShaderLanguage.GLSL || language === ShaderLanguage.WGSL;
+  }
   override getClassName() {
     return "OrbitalInstruments";
   }
@@ -69,46 +73,63 @@ export class InstrumentMotion extends MaterialPluginBase {
   override getAttributes(attributes: string[]) {
     attributes.push("instrumentFace");
   }
-  override getUniforms() {
+  override getUniforms(language = ShaderLanguage.GLSL) {
     return {
       ubo: [{ name: "instrumentClock", size: 2, type: "vec2" }],
-      fragment: "uniform vec2 instrumentClock;",
+      fragment:
+        language === ShaderLanguage.WGSL ? "" : "uniform vec2 instrumentClock;",
     };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
     buffer.updateFloat2("instrumentClock", this.cycles, this.power);
   }
-  override getCustomCode(type: string): Record<string, string> | null {
+  override getCustomCode(
+    type: string,
+    language = ShaderLanguage.GLSL,
+  ): Record<string, string> | null {
+    const gpu = language === ShaderLanguage.WGSL;
     if (type === "vertex")
       return {
-        CUSTOM_VERTEX_DEFINITIONS:
-          "attribute vec4 instrumentFace; varying vec4 vInstrumentFace;",
-        CUSTOM_VERTEX_MAIN_END: "vInstrumentFace=instrumentFace;",
+        CUSTOM_VERTEX_DEFINITIONS: gpu
+          ? "attribute instrumentFace: vec4f;\nvarying vInstrumentFace: vec4f;"
+          : "attribute vec4 instrumentFace; varying vec4 vInstrumentFace;",
+        CUSTOM_VERTEX_MAIN_END: gpu
+          ? "vertexOutputs.vInstrumentFace=vertexInputs.instrumentFace;"
+          : "vInstrumentFace=instrumentFace;",
       };
     if (type !== "fragment") return null;
+    const local = gpu ? "let" : "float",
+      pair = gpu ? "vec2f" : "vec2",
+      triple = gpu ? "vec3f" : "vec3";
+    const declarePair = gpu ? "let" : "vec2";
+    const clock = gpu ? "uniforms.instrumentClock" : "instrumentClock";
+    const face = gpu ? "fragmentInputs.vInstrumentFace" : "vInstrumentFace";
     return {
-      CUSTOM_FRAGMENT_DEFINITIONS: "varying vec4 vInstrumentFace;",
+      CUSTOM_FRAGMENT_DEFINITIONS: gpu
+        ? "varying vInstrumentFace: vec4f;"
+        : "varying vec4 vInstrumentFace;",
       CUSTOM_FRAGMENT_BEFORE_FOG: `
-      if (vInstrumentFace.z > 0.5) {
-        vec2 xy = vInstrumentFace.xy;
-        float wide = vInstrumentFace.w;
-        float id = floor(vInstrumentFace.z);
-        float phase = fract(instrumentClock.x + vInstrumentFace.z);
-        if (instrumentClock.y <= 0.0) {
-          color.rgb = vec3(0.024,0.046,0.098) + 0.034 * (1.0-xy.y/128.0);
+      if (${face}.z > 0.5) {
+        ${gpu ? "var" : "vec3"} screenInk = color.rgb;
+        ${declarePair} xy = ${face}.xy;
+        ${local} wide = ${face}.w;
+        ${local} id = floor(${face}.z);
+        ${local} phase = fract(${clock}.x + ${face}.z);
+        if (${clock}.y <= 0.0) {
+          screenInk = ${triple}(0.024,0.046,0.098) + 0.034 * (1.0-xy.y/128.0);
         } else {
           // Invert the transform of the compact dial above its diagnostics.
-          vec2 p = mix((xy-vec2(14.0,2.0))/0.78,xy,wide)-64.0;
-          float radius = length(p);
-          float trace = 0.0;
-          float alpha = phase * 6.2831853;
+          ${declarePair} p = mix((xy-${pair}(14.0,2.0))/0.78,xy,wide)-64.0;
+          ${local} radius = length(p);
+          ${gpu ? "var" : "float"} trace = 0.0;
+          ${local} alpha = phase * 6.2831853;
           if (id < 2.5) {
-            vec2 ray = vec2(cos(alpha),sin(alpha));
-            float head = dot(ray,p);
-            float side = dot(vec2(-ray.y,ray.x),p);
+            ${declarePair} ray = ${pair}(cos(alpha),sin(alpha));
+            ${local} head = dot(ray,p);
+            ${local} side = dot(${pair}(-ray.y,ray.x),p);
             if (id < 1.5) {
-              float beam = 1.0-smoothstep(0.8,3.8,abs(side));
-              float fan = smoothstep(-22.0,0.0,side)*step(side,0.0);
+              ${local} beam = 1.0-smoothstep(0.8,3.8,abs(side));
+              ${local} fan = smoothstep(-22.0,0.0,side)*step(side,0.0);
               trace = (beam+0.33*fan)*step(0.0,head)*(1.0-smoothstep(38.0,42.0,radius));
             } else {
               trace = (1.0-smoothstep(2.0,5.5,abs(radius-36.0)))*smoothstep(0.8,0.995,head/max(1.0,radius));
@@ -121,26 +142,28 @@ export class InstrumentMotion extends MaterialPluginBase {
             trace = 0.65*(1.0-smoothstep(1.0,6.0,abs(p.y+42.0-84.0*phase)))*(1.0-smoothstep(36.0,44.0,abs(p.x)));
           }
           // A chasing cursor picks out the individual telemetry bars.
-          vec2 bar = mix((xy-vec2(16.0,103.0))/vec2(6.0,8.0),(xy-vec2(135.0,84.0))/vec2(11.0,21.0),wide);
-          float cursor = step(abs(bar.y),1.0)*step(abs(bar.x-floor(fract(phase*2.0)*7.0)),0.41);
-          float strength = dot(color.rgb,vec3(0.25,0.55,0.20));
-          if (instrumentClock.y > 1.5) {
-            color.rgb = vec3(1.43,0.29+0.12*cos(2.0*alpha),0.09)*strength;
+          ${declarePair} bar = mix((xy-${pair}(16.0,103.0))/${pair}(6.0,8.0),(xy-${pair}(135.0,84.0))/${pair}(11.0,21.0),wide);
+          ${local} cursor = step(abs(bar.y),1.0)*step(abs(bar.x-floor(fract(phase*2.0)*7.0)),0.41);
+          ${local} strength = dot(screenInk,${triple}(0.25,0.55,0.20));
+          if (${clock}.y > 1.5) {
+            screenInk = ${triple}(1.43,0.29+0.12*cos(2.0*alpha),0.09)*strength;
             // Keep the overload legible without relying only on the hue.
             if (xy.y < 15.0 || xy.y > 113.0) {
-              float stripe = step(0.48,fract((xy.x-xy.y)/18.0-phase));
-              color.rgb = mix(vec3(0.10,0.024,0.019),vec3(1.0,0.72,0.14),stripe);
+              ${local} stripe = step(0.48,fract((xy.x-xy.y)/18.0-phase));
+              screenInk = mix(${triple}(0.10,0.024,0.019),${triple}(1.0,0.72,0.14),stripe);
             }
           }
-          vec3 phosphor = instrumentClock.y > 1.5 ? vec3(1.0,0.66,0.19) : mix(vec3(0.42,0.91,1.0),color.rgb,0.28);
-          color.rgb += phosphor * (trace + cursor*strength*0.86);
-          color.rgb *= min(1.0, instrumentClock.y);
+          ${gpu ? "var" : "vec3"} phosphor = mix(${triple}(0.42,0.91,1.0),screenInk,0.28);
+          if (${clock}.y > 1.5) { phosphor = ${triple}(1.0,0.66,0.19); }
+          screenInk += phosphor * (trace + cursor*strength*0.86);
+          screenInk *= min(1.0, ${clock}.y);
           // Low supply retains a readable dial with a steady amber warning rail.
-          if (instrumentClock.y < 0.5 && xy.y < 14.0) {
-            float hatch = step(0.42, fract((xy.x-xy.y)/16.0));
-            color.rgb = mix(vec3(0.10,0.05,0.01),vec3(0.98,0.46,0.04),hatch);
+          if (${clock}.y < 0.5 && xy.y < 14.0) {
+            ${local} hatch = step(0.42, fract((xy.x-xy.y)/16.0));
+            screenInk = mix(${triple}(0.10,0.05,0.01),${triple}(0.98,0.46,0.04),hatch);
           }
         }
+        color = ${gpu ? "vec4f" : "vec4"}(screenInk,color.a);
       }`,
     };
   }

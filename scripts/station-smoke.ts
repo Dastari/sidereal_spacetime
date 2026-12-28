@@ -16,7 +16,11 @@ import { roundFurniture } from "./station-smoke-route";
 import { stationCoverSmoke } from "./station-cover-smoke";
 import { stationSeatSmoke } from "./station-seat-smoke";
 import { stationWaysSmoke } from "./station-ways-smoke";
-import { crewPassSmoke, stationStateLeakSmoke } from "./visibility-leak-smoke";
+import {
+  crewPassSmoke,
+  stationStateLeakSmoke,
+  publishVisibilityStation,
+} from "./visibility-leak-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
 type Wait = (fn: () => boolean, message: string) => Promise<void>;
@@ -38,6 +42,7 @@ export async function stationPlayer(
       tables.visibleStations,
       tables.ownStationVisit,
       tables.ownStationState,
+      tables.ownStationRooms,
       tables.ownStationRole,
       tables.currentInteriorCrew,
       tables.visibleCrewPresentation,
@@ -47,6 +52,13 @@ export async function stationPlayer(
       tables.visibleStationLifts,
       tables.visibleStationGates,
       tables.visibleStationSections,
+      tables.visibleStationMachines,
+      tables.visibleStationBatteries,
+      tables.visibleBrokenCameras,
+      tables.visibleWatchingCameras,
+      tables.visibleDrones,
+      tables.visibleTractorBeamLinks,
+      tables.visibleSalvageContainers,
       tables.ownStationPower,
     ]);
   await wait(
@@ -307,6 +319,11 @@ export async function stationSmoke(
     .map((order) => order.map((n) => players[n]!))
     .sort((p, q) => gap(p[0]!, p[1]!) - gap(q[0]!, q[1]!))[0]!;
   try {
+    const layout = await publishVisibilityStation(
+      a!.c,
+      operator,
+      station.plan.id,
+    );
     const home = motionOf(a!);
     const shipOf = new Map(players.map((p) => [p, p.actor().shipId]));
     placeKeystone(
@@ -315,6 +332,8 @@ export async function stationSmoke(
       home.systemId,
       [a!.actor().id, b!.actor().id],
       motionOf(b!),
+      undefined,
+      layout.revision,
     );
     await wait(
       () =>
@@ -324,6 +343,7 @@ export async function stationSmoke(
     );
     const { stationId, planId } = [...a!.c.db.visibleStations.iter()][0]!;
     assert.equal(planId, "keystone");
+    await layout.shell(b!.c, stranger!.c);
     assert.equal(stranger!.c.db.visibleStations.count(), 0n);
     await assert.rejects(stranger!.c.reducers.enterStation({ stationId }));
     // Keep the same subscription. Losing permission removes the whole report.
@@ -371,6 +391,10 @@ export async function stationSmoke(
         (row) => row.characterId === q.actor().id,
       );
     await wait(() => !!sees(a!, b!) && !!sees(b!, a!), "both in the Wharf");
+    await wait(
+      () => layout.seesWharf(a!.c) && layout.seesWharf(b!.c),
+      "edited room visible aboard",
+    );
     assert.equal(sees(a!, b!)!.deckId, stationDeckId(stationId, 2));
 
     const crew = await crewPassSmoke(a!.c, b!.c, stranger!.c, wait, (on) =>
@@ -400,6 +424,10 @@ export async function stationSmoke(
     ]);
     assert.equal(station.roomAt(2, ...a!.at())?.id, "eva");
     await wait(() => !sees(a!, b!) && !sees(b!, a!), "door hides the Wharf");
+    await wait(
+      () => !layout.seesWharf(a!.c) && layout.seesWharf(b!.c),
+      "closed door removes the edited room from only one subscription",
+    );
     await crew.closed();
     assert.equal(stranger!.c.db.currentInteriorCrew.count(), 1n);
     await a!.walkTo([
@@ -408,6 +436,10 @@ export async function stationSmoke(
     ]);
     await wait(() => !!sees(a!, b!), "back in the Wharf, both in view");
 
+    await wait(
+      () => layout.seesWharf(a!.c),
+      "the room returns without replacing the subscription",
+    );
     disposeCrew = await crew.finish();
     const shopping = await stationShopSmoke(b!, wait);
 

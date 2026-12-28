@@ -37,6 +37,10 @@ it("names one goal at a time, says when it can be paid, and drops what the playe
   expect(nextGoal({ ...poor, chits: rich })).toMatch(
     /can pay for a better gun/,
   );
+  // Read on another station too, so it says where this person is.
+  expect(
+    nextGoal({ ...poor, stations: [{ planId: "keystone", name: "Keystone" }] }),
+  ).toMatch(/ on KEYSTONE\.$/i);
   // Bought and put away: the money that is gone tells it.
   const laser =
     /^Next goal: a mining laser and its radiator .* 500 of [\d,]+ cr/;
