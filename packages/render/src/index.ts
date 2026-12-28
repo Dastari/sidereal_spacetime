@@ -476,6 +476,7 @@ import {
 } from "./jump-gate";
 import { fogHull, type FogHull } from "./environment/fog-stir";
 import type { StarHeard } from "./environment/stellar-sound";
+import { createJumpPreparation } from "./environment/jump-preparation";
 import { createJumpWaves } from "./environment/jump-wave-pass";
 import { createSensorPings, type SensorPing } from "./sensor-ping";
 import { stormInterference } from "./screen-effects/interference";
@@ -1238,10 +1239,13 @@ async function buildWorld(
   /** Set with the first picture. */
   const quietBuild = createQuietBuild(scene),
     viewCalm = createViewCalm(scene);
+  const jumpPreparation = createJumpPreparation(
+    scene,
+    () => environment.prepareJump(),
+    () => jumpWaves.prepare(),
+  );
   let quietAt = Infinity,
-    quietBuilt = false,
-    wavePrepared = false,
-    jumpPrepared = false;
+    quietBuilt = false;
   /** A gate in range or the start of charging gives the next draw priority. */
   const jumpAhead = () =>
     performance.now() >= quietAt &&
@@ -1260,7 +1264,10 @@ async function buildWorld(
             beyond &&
             Math.hypot(x - displayed.x, y - displayed.y) < BEYOND_NEAR_M,
         )?.beyond);
-  const showJumpWaves = (fogMotion: ReturnType<typeof fogMotionNow>) => {
+  const showJumpWaves = (
+    fogMotion: ReturnType<typeof fogMotionNow>,
+    preparedEarly: boolean,
+  ) => {
     const near =
         !!gatesNow?.gates.length || !!gatesNow?.driveTank || !!gatesNow?.drive,
       // Players on weak machines turn the smoothing off, and with it all that bends the picture.
@@ -1303,14 +1310,8 @@ async function buildWorld(
     // Preparing only at charge was too late for the very first frame.
     // A drive at rest can build these variants before it has a destination.
     if (near && nowMs >= quietAt) {
-      const urgent = jumpAhead();
-      if (!jumpPrepared || (!off && !wavePrepared)) {
-        const budget = shaderBudget(scene);
-        if (budget.due(urgent ? "next" : "background")) return;
-        const started = performance.now();
-        if (!off && !wavePrepared) wavePrepared = jumpWaves.prepare();
-        else if (!jumpPrepared) jumpPrepared = environment.prepareJump();
-        budget.charge(started);
+      if (!jumpPreparation.ready(off)) {
+        if (!preparedEarly) jumpPreparation.step(false, off);
       } else if (!jumpNow() && !state.reducedMotion) {
         environment.prepareJumpFog(fogMotion);
       }
@@ -3385,6 +3386,14 @@ async function buildWorld(
     const turning = shipRoot.rotation.y !== displayed.heading;
     if (turning) shipRoot.rotation.y = displayed.heading;
     gatesNow = state.practice ? undefined : options.sharedWorld?.gates?.();
+    // At a nearby gate let the sky claim the shared budget before spare ship
+    // finishes and before the environment may need its first visible draw.
+    const prepareGate = jumpAhead();
+    if (prepareGate)
+      jumpPreparation.step(
+        true,
+        antialiasing.snapshot().effective.mode === "off",
+      );
     const stretched = jumpStretches.own(
       shipRoot,
       state.reducedMotion ? [] : gatesNow?.waves,
@@ -4370,7 +4379,7 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
-    showJumpWaves(fogMotion);
+    showJumpWaves(fogMotion, prepareGate);
     mark?.("other");
     const requestedEffects = effectsAsked();
     state.equipmentAudio?.(requestedEffects);
@@ -5050,6 +5059,7 @@ async function buildWorld(
       input.station?.id,
       input.station?.planId,
       input.station?.planRevision,
+      input.station?.factionId,
     ]);
   /** Builds a vessel under a hidden root. `ahead`: the player is not going there yet. */
   async function loadVessel(

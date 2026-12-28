@@ -33,6 +33,7 @@
     "./station-patterns": "./src/station-patterns.ts",
     "./station-plan": "./src/station-plan.ts",
     "./landing-pads": "./src/landing-pads.ts",
+    "./home-pad": "./src/home-pad.ts",
     "./jump-gates": "./src/jump-gates.ts",
     "./body-lamps": "./src/body-lamps.ts",
     "./gun-lamp-model": "./src/gun-lamp-model.ts",

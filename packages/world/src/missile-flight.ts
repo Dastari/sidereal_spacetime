@@ -41,7 +41,7 @@ import {
 } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shootRock } from "./rock-shots";
-import { applyShipStrike } from "./ship-strike";
+import { applyShipStrike, keepLastShot } from "./ship-strike";
 import {
   applyStationStrike,
   isStationContact,
@@ -79,16 +79,18 @@ export function spawnMissiles(
   locked?: Contact,
 ) {
   const n = weapon.projectilesPerShot;
-  const flights = ctx.db.shipMissileFlight;
-  const size = Number(flights.count()) + n;
+  const flights = ctx.db.shipMissileFlight,
+    due = ctx.db.shipMissileDue;
+  const size = Number(flights.count() + due.count()) + n;
   if (
     size > MAX_ACTIVE ||
     size + Number(ctx.db.shipOrdnanceImpact.count()) > MAX_TOTAL
   )
     return "Missile capacity reached";
   let own = n;
-  for (const flight of flights.iter())
-    if (flight.shipId === source.shipId) own++;
+  for (const table of [flights, due])
+    for (const flight of table.iter())
+      if (flight.shipId === source.shipId) own++;
   if (own > missilesOfShip.read(economyFactors()))
     return "Too many missiles of this ship are in flight";
   const [x, y] = shipToWorld(source, mountOrigin(doc, arc));
@@ -115,7 +117,7 @@ export function spawnMissiles(
       : [0, 0];
   for (let i = 0; i < n; i++) {
     const lane = (i - (n - 1) / 2) * 0.16;
-    flights.insert({
+    due.insert({
       id: ctx.newUuidV4().toString(),
       shipId: source.shipId,
       mountId: arc.mount,
@@ -396,12 +398,8 @@ function detonate(
       ...{ rockId: contact.blockedBy, x: row.x, y: row.y, damage: power },
       kind: row.payload === "emp" ? "emp" : "explosive",
     });
-  const pilot = ctx.db.shipDefense.shipId.find(row.shipId);
-  if (pilot && damage > 0)
-    ctx.db.shipDefense.shipId.update({
-      ...pilot,
-      lastDamage: Math.round(damage),
-    });
+  if (damage > 0)
+    keepLastShot(ctx, row.shipId, { lastDamage: Math.round(damage) });
   return offset;
 }
 
@@ -412,6 +410,10 @@ export function stepMissileFlights(ctx: Context) {
   for (const row of [...impacts.iter()])
     if (now - row.impactMicros >= TTL) impacts.id.delete(row.id);
   const systems = new Map<string, Field | undefined>();
+  for (const row of [...ctx.db.shipMissileDue.iter()]) {
+    ctx.db.shipMissileDue.id.delete(row.id);
+    flights.insert(row);
+  }
   for (const row of [...flights.iter()]) {
     if (now <= row.updatedMicros) continue;
     if (

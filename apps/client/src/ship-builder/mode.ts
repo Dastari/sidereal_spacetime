@@ -65,6 +65,12 @@ export { shipToBuild } from "./ships";
 export interface ShipBuilderCalls {
   /** `ShipsAtCounter` as text. */
   ships(): Promise<string>;
+  stampPad?(args: {
+    shipId: string;
+    expectedRevision: bigint;
+    quote: string;
+    operationId: string;
+  }): Promise<unknown>;
   choose(args: { stationId: string; shipId: string }): Promise<unknown>;
   bring(args: {
     shipId: string;
@@ -874,6 +880,36 @@ export function openShipBuilder(
     if (pending) return;
     const next = shipById(answer, id);
     const calls = host.calls();
+    if (id === "home-pad") {
+      const core = answer.ships.find((s) => s.pad);
+      if (!calls?.stampPad || !core?.pad || core.pad.problem) return;
+      pending = true;
+      try {
+        await calls.stampPad({
+          shipId: core.shipId,
+          expectedRevision: BigInt(core.revision),
+          quote: JSON.stringify(core.pad),
+          operationId: host.newOperation(),
+        });
+        bench.toasts.push({
+          tone: "success",
+          title: "Landing pad built",
+          detail:
+            "Walk to the forward starboard corner of Build Control to reach the hangar lift.",
+        });
+      } catch (error) {
+        bench.toasts.push({
+          tone: "danger",
+          title: "Could not build the pad",
+          detail: reason(error),
+        });
+      } finally {
+        pending = false;
+        await readAgain();
+        bench.ui.invalidate();
+      }
+      return;
+    }
     if (!next || !calls) return;
     pending = true;
     try {

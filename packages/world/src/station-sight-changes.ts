@@ -195,3 +195,18 @@ export function changeRowOf<T>(
       )
     : change();
 }
+
+/** Called only after the last visitor and ship have left a retired wing. */
+export function retireStationPassages(db: Db, stationId: string) {
+  const lifts = [...db.stationLiftState.by_station.filter(stationId)];
+  changeSight(
+    db,
+    stationId,
+    () => {
+      for (const row of [...db.stationDoorState.by_station.filter(stationId)])
+        db.stationDoorState.id.delete(row.id);
+      for (const row of lifts) db.stationLiftState.id.delete(row.id);
+    },
+    new Set(lifts.map((l) => l.liftId)),
+  );
+}

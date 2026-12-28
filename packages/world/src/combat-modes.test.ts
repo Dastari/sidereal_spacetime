@@ -1,4 +1,4 @@
-import { visibleCombatActions } from "./combat-told";
+import { ownCombatAction, visibleCombatActions } from "./combat-told";
 import { describe, expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
@@ -528,7 +528,6 @@ test("visible combat actions carry catalogue ids and rays, never item UUIDs or d
   const { db, shoot } = fixture("smg");
   shoot();
   const rows = visibleCombatActions({ db, sender: mateId } as any, {
-    actor: { id: "mate" },
     bodies: [
       { body: db.character.id.find("shooter") },
       { body: db.character.id.find("mate") },
@@ -543,13 +542,17 @@ test("visible combat actions carry catalogue ids and rays, never item UUIDs or d
   expect(
     JSON.stringify(rows, (_, v) => (typeof v === "bigint" ? v.toString() : v)),
   ).not.toMatch(/item-|damage/);
+  // The shooter has the same row in a list of their own, and nobody else has it there.
+  const own = (id: string) =>
+    ownCombatAction({ db, sender: db.character.id.find(id).owner } as any);
+  expect(own("shooter")).toEqual(rows);
+  expect(own("mate")).toEqual([]);
   // an action recorded aboard another ship is not in this deck's frame
   db.character.id.update({
     ...db.character.id.find("shooter"),
     shipId: "elsewhere",
   });
   const moved = visibleCombatActions({ db } as any, {
-    actor: { id: "mate" },
     bodies: [{ body: db.character.id.find("shooter") }],
   });
   expect(moved[0]).toMatchObject({ shotSequence: 0n, pointsJson: "[]" });
@@ -1387,7 +1390,6 @@ describe("a heavy gun spins up (#466)", () => {
     const f = fixture("heavy-gun");
     f.shoot();
     const [row] = visibleCombatActions(f.ctx, {
-      actor: { id: "mate" },
       bodies: [{ body: { id: "shooter", shipId: "ship" } }],
     });
     expect(row.spinStartMicros).toBe(10_000_000n);
