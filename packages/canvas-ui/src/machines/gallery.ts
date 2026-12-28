@@ -287,6 +287,16 @@ export const STATE_SAMPLES: readonly {
       },
     },
     {
+      id: "station-tank",
+      label: "Empty station tank",
+      bench: medium,
+      seconds: 66,
+      over: {
+        status: "fuel",
+        stationFuel: { capacity: 140e6, remaining: 0, perKj: 250 },
+      },
+    },
+    {
       id: "fuel",
       label: "No fuel",
       bench: medium,

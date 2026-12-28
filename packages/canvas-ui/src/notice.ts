@@ -5,6 +5,22 @@ import { CanvasUI } from "./toolkit";
 const WIDTH = 460,
   MARGIN = 6;
 
+let page: BannerProps | undefined,
+  held = false;
+const followers = new Set<() => void>();
+const tell = () => followers.forEach((changed) => changed());
+/** The message of the page, for a game that has a place of its own for it. */
+export const pageNotice = () => page;
+/** The game shows it among its own words, so it needs no canvas over the game. */
+export const holdPageNotice = (on: boolean) => void (held = on);
+export function followPageNotice(changed: () => void) {
+  followers.add(changed);
+  return () => {
+    followers.delete(changed);
+    held = false;
+  };
+}
+
 /**
  * One message at the top of the page, over every screen of the game. It covers
  * only its own area, leaves the keyboard to the game, and gives it back when a
@@ -35,8 +51,12 @@ export function mountNotice(notice: BannerProps) {
     scopedInput: true,
   });
   ui.modal = true;
+  page = notice;
+  tell();
   ui.frameRevision = () => {
     ui.scale = place(height);
+    const shown = held && page === notice ? "hidden" : "visible";
+    if (canvas.style.visibility !== shown) canvas.style.visibility = shown;
     return "";
   };
   ui.draw = () => {
@@ -59,6 +79,8 @@ export function mountNotice(notice: BannerProps) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      if (page === notice) page = undefined;
+      tell();
       const focused = document.activeElement === canvas;
       ui.dispose();
       canvas.remove();

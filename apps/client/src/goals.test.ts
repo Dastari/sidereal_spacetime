@@ -48,6 +48,19 @@ it("names one goal at a time, says when it can be paid, and drops what the playe
     laser,
   );
   expect(nextGoal(armed)).toMatch(laser);
+  // One laser is left of two, so the counter asks more, and the goal says the same.
+  const cost = (at: Means) =>
+      Number(
+        nextGoal(at)!
+          .match(/of ([\d,]+) cr/)![1]!
+          .replace(",", ""),
+      ),
+    row = {
+      shopId: "guns-and-shields",
+      definitionId: "part.mining-laser.sm",
+      ...{ quality: "common", quantity: 1, sinceMicros: 0n },
+    };
+  expect(cost({ ...armed, shelves: [row] })).toBeGreaterThan(cost(armed));
   // A counter that does not serve them is no goal.
   expect(nextGoal({ ...poor, chits: undefined })).toMatch(laser);
   expect(nextGoal({ ...armed, credits: 9_000 })).toMatch(

@@ -149,9 +149,10 @@ export function attachStationSigns(
       frame: Pick<StationViewFrame, "toCamera">,
       seconds: number,
       still: boolean,
+      ms?: number,
     ) {
       signs.setView(Math.atan2(-frame.toCamera[0], -frame.toCamera[1]));
-      return signs.update(seconds, still);
+      return signs.update(seconds, still, ms);
     },
     dispose() {
       for (const off of stop) off();

@@ -4,6 +4,7 @@ import type { ManagedWindowSpec } from "../../window-manager";
 import type { FloatingWindow, WindowStack } from "../../windows";
 import { contains, type Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
+import { placements, placeWindow, workArea } from "../../work-area";
 import {
   alpha,
   chamfer,
@@ -51,6 +52,8 @@ export interface WindowPlace {
   share?: Rect;
   minimised?: boolean;
   corner?: "ne" | "nw" | "se" | "sw";
+  /** Nobody has moved it: it stands where the screen has room for it now. */
+  auto?: boolean;
 }
 export interface DockItem {
   readonly id: string;
@@ -117,15 +120,18 @@ export function createDesktop(host: Host) {
   let flights: { from: Rect; to: Rect; at: number }[] = [];
   let lastTitle = { id: "", at: -1e9 };
 
+  const store = () =>
+    host.placements ?? (workArea(ui) ? placements() : undefined);
   const place = (win: FloatingWindow): WindowPlace => {
     let p = places.get(win.id);
     if (!p) {
-      const saved = host.placements?.read(win.id) ?? remembered.get(win.id);
+      const saved = store()?.read(win.id) ?? remembered.get(win.id);
       const size = win.preferredSize ?? win.rect;
       const asked = win.rect.x || win.rect.y ? { ...win.rect } : undefined;
       p = {
         free: saved?.rect ?? asked ?? cascadeRect(size, area, opened),
         zone: saved?.zone,
+        auto: !saved,
       };
       opened++;
       places.set(win.id, p);
@@ -134,7 +140,8 @@ export function createDesktop(host: Host) {
   };
   const save = (id: string) => {
     const p = places.get(id);
-    if (p) host.placements?.write(id, { rect: p.free, zone: p.zone });
+    if (p && (!p.auto || p.zone))
+      store()?.write(id, { rect: p.free, zone: p.zone });
   };
   const shown = () => stack.windows.filter((w) => !places.get(w.id)?.minimised);
   const top = () =>
@@ -167,8 +174,18 @@ export function createDesktop(host: Host) {
         w: Math.round(p.share.w * area.w),
         h: Math.round(p.share.h * area.h),
       };
+    const work = p.auto ? workArea(ui) : undefined;
+    if (work && spreads())
+      return placeWindow(work, {
+        ...{ w: p.free.w, h: p.free.h },
+        side: host.spec(win.id)?.middle ? undefined : "right",
+        least: Math.min(p.free.w, minimum(win).w),
+      });
     return fitRect(p.free, area);
   };
+  /** The whole screen is its room, not a part of it. */
+  const spreads = () =>
+    area.x === 0 && area.y === 0 && area.w >= ui.width && area.h >= ui.height;
   const dockRect = (id: string) =>
     ui.hits.find((h) => h.id === `${host.dockId}-${id}`)?.rect;
   const fly = (from: Rect, to: Rect | undefined) => {
@@ -239,6 +256,7 @@ export function createDesktop(host: Host) {
         list.forEach((win, i) => {
           const p = place(win);
           p.zone = p.share = undefined;
+          p.auto = false;
           p.free = cascadeRect(p.free, area, i);
           save(win.id);
         });
@@ -259,7 +277,8 @@ export function createDesktop(host: Host) {
     },
     forget(id: string) {
       const p = places.get(id);
-      if (p) remembered.set(id, { rect: p.free, zone: p.zone });
+      if (p && (!p.auto || p.zone))
+        remembered.set(id, { rect: p.free, zone: p.zone });
       places.delete(id);
     },
     dispose() {
@@ -307,7 +326,11 @@ export function createDesktop(host: Host) {
     },
     layout(bounds: Rect) {
       area = bounds;
-      for (const win of stack.windows) win.rect = resolve(win);
+      const work = workArea(ui);
+      for (const win of stack.windows) {
+        win.rect = resolve(win);
+        if (work && !places.get(win.id)?.minimised) work.windows.push(win.rect);
+      }
       const visible = shown();
       return [
         ...visible.filter((w) => !places.get(w.id)?.corner),
@@ -666,6 +689,7 @@ export function createDesktop(host: Host) {
       };
       p.zone = p.share = undefined;
     }
+    p.auto = false;
     p.free = fitRect(
       { ...grab.rect, x: grab.rect.x + dx, y: grab.rect.y + dy },
       area,
@@ -771,6 +795,7 @@ export function createDesktop(host: Host) {
         return true;
       }
       const [dx, dy] = by.map((v) => v * 16);
+      p.auto = false;
       p.free = e.shiftKey
         ? options.resizable
           ? resizeRect({ ...r }, "se", dx, dy, minimum(win), area)
@@ -846,6 +871,7 @@ export function createDesktop(host: Host) {
           if (!grab || grab.id !== key) return;
           const at = ui.pointerPosition();
           p.zone = p.share = undefined;
+          p.auto = false;
           p.free = resizeRect(
             grab.rect,
             edge,

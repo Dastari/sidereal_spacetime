@@ -6,7 +6,7 @@ import {
 } from "@sidereal/sim/prefab-deck-objects";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { prefabDoorSpecs } from "./prefab-ship/doors";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -198,6 +198,12 @@ describe("prefab ship interaction presentation", () => {
     );
     cleanup.push(() => picker.dispose());
     const world = ship.computeWorldMatrix(true);
+    const surfaces = vi.spyOn(scene, "getActiveMeshes");
+    const changed = vi.fn();
+    ship.onAfterWorldMatrixUpdateObservable.add(changed);
+    expect(picker.pick({ clientX: 5, clientY: 5 })).toBeUndefined();
+    expect(surfaces).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
     // Reactor centre: plan (1.5, 5.5, top 2.79) -> ship-root local (-2, 2.79, 4.5).
     const reactorTop = Vector3.TransformCoordinates(
       new Vector3(-2, 2.7, 4.5),
@@ -206,6 +212,8 @@ describe("prefab ship interaction presentation", () => {
     expect(picker.pick(screen(reactorTop))).toBe(
       PREFAB_OBJECT_PREFIX + "mount:reactor",
     );
+    expect(surfaces).toHaveBeenCalledTimes(1);
+    surfaces.mockRestore();
     deck = false;
     draw(binding, false);
     // A roof radiator (flight view only) above the reactor: plan (1.5, 5, top 3.59) -> ship-root

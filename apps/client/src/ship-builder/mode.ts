@@ -20,7 +20,7 @@ import { readServerAnswer } from "@sidereal/sim/server-answer";
 import { newBuildProblem } from "@sidereal/sim/ship-build-check";
 import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
 import { namedShip, shipLookOf } from "@sidereal/sim/ship-look";
-import { newShipProblem } from "@sidereal/sim/ship-new";
+import { newShipProblem, flightNeeds } from "@sidereal/sim/ship-new";
 import { crateInTheWork } from "@sidereal/sim/ship-crates-aboard";
 import { orderCommands } from "@sidereal/sim/ship-order";
 import {
@@ -269,6 +269,9 @@ export function openShipBuilder(
       const now: BuilderShip | undefined =
         shipById(next, ship.shipId) ??
         // The new ship was cancelled: back to the hull it began with, and to its design.
+        (ship.building && next.newShip?.home && !cancelledByUser
+          ? next.ships[0]
+          : undefined) ??
         (ship.building ? shipById(next, `new:${ship.startId}`) : undefined);
       if (
         now &&
@@ -349,9 +352,13 @@ export function openShipBuilder(
         title: waits
           ? "The drones wait for material"
           : "The drones build your new ship",
-        detail: waits
-          ? "They start by themselves when it is in station storage."
-          : "You can leave. The ship stands at a free berth of this station when it is done.",
+        detail: answer.newShip?.home
+          ? waits
+            ? "Put missing material on the station cargo grid or on a docked ship you own."
+            : "Your ship will dock at a free collar or wait beside the station for EVA boarding."
+          : waits
+            ? "They start by themselves when it is in station storage."
+            : "You can leave. The ship stands at a free berth of this station when it is done.",
       });
       answeredAt = -Infinity;
       await readAgain();
@@ -542,7 +549,10 @@ export function openShipBuilder(
   };
   const buildProblem = (now: ShipPrefabDocumentV1) =>
     isNew()
-      ? newShipProblem(now, design.catalog)
+      ? (newShipProblem(now, design.catalog) ??
+        (answer.newShip?.home
+          ? flightNeeds(now, design.catalog).find((n) => !n.done)?.hint
+          : undefined))
       : (newBuildProblem(design.original, now, design.catalog) ??
         (ship.crates &&
           crateInTheWork(
@@ -588,7 +598,7 @@ export function openShipBuilder(
         view: queueConfirmView(
           design,
           ship,
-          host.own,
+          answer.newShip?.home ? undefined : host.own,
           prices.part,
           ship.startId
             ? []
@@ -664,14 +674,19 @@ export function openShipBuilder(
       builtChanged: () => host.changed("scene"),
       flight: () => trial,
       tryDraft: () =>
-        design.ship.station || activeQueue() || ship.building
+        answer.newShip?.home ||
+        design.ship.station ||
+        activeQueue() ||
+        ship.building
           ? undefined
           : () => void tryDraft(),
       onDesignChange: syncPreviewHull,
       builtDocument: () => previewDoc,
       title: design.ship.station ? "Station builder" : "Ship builder",
       place: () =>
-        design.ship.station ? "AT THE BUILD CONSOLE" : "AT THE SHIP HALL",
+        answer.newShip?.home || design.ship.station
+          ? "AT THE BUILD CONSOLE"
+          : "AT THE SHIP HALL",
       look: true,
       stationThemes: () => ship.stationThemes,
       shop: () => prices,
@@ -690,7 +705,9 @@ export function openShipBuilder(
                 const s = ship.materialSources?.[itemId];
                 return s
                   ? s.station + s.crates + s.inventory
-                  : host.own(itemId);
+                  : answer.newShip?.home
+                    ? 0
+                    : host.own(itemId);
               },
             }
           : undefined,
@@ -700,7 +717,11 @@ export function openShipBuilder(
         if (q) {
           return queuePanelView(
             ...([q, serverNowMicros()] as const),
-            { cancel: () => void cancelQueueBuild(), pending },
+            {
+              cancel: () => void cancelQueueBuild(),
+              pending,
+              home: !!ship.building && !!answer.newShip?.home,
+            },
             !!ship.building,
           ).notice;
         }
@@ -726,6 +747,7 @@ export function openShipBuilder(
         const q = activeQueue();
         if (q) {
           return queuePanelView(q, serverNowMicros(), {
+            home: !!ship.building && !!answer.newShip?.home,
             cancel: () => void cancelQueueBuild(),
             pending,
           }).order;
@@ -819,7 +841,7 @@ export function openShipBuilder(
     if (!next || !calls) return;
     pending = true;
     try {
-      if (!next.startId)
+      if (!next.startId && !answer.newShip?.home)
         await calls.choose({ stationId: answer.stationId, shipId: id });
       if (!closed && id !== ship.shipId) take(next);
     } catch (error) {
@@ -954,9 +976,12 @@ export function openShipBuilder(
         bench.toasts.push({
           tone: "success",
           title: `${nameText(ship.name)} is built`,
-          detail: ship.building
-            ? "It stands at a berth of this station. What it still needs before it can fly is on the list."
-            : "All pieces are finished.",
+          detail:
+            ship.building && answer.newShip?.home
+              ? "Board at the collar or by EVA alongside. Refuel before flying."
+              : ship.building
+                ? "It stands at a berth of this station. What it still needs before it can fly is on the list."
+                : "All pieces are finished.",
         });
       }
       cancelledByUser = false;

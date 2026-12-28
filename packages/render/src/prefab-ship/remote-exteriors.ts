@@ -56,6 +56,7 @@ import {
 } from "@sidereal/sim/ship-exterior";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { renderRootMeshes, waitForRenderRoot } from "../mesh-readiness";
+import { shaderBudget } from "../shader-budget";
 import {
   enqueueWebGPUPipelinePrewarm,
   prepareDrawsAhead,
@@ -471,16 +472,22 @@ async function createExteriorAccess(
   resolved: ResolvedExterior,
   resolver?: (piece: ShipAccessDoorPiece) => Promise<Uint8Array>,
 ): Promise<ExteriorAccessHandle> {
-  if (usesShipStructure(scene, resolved.doc))
-    return (await import("../structure/doors")).createStructureDoors(
-      scene,
-      root,
-      resolved.doc,
-      resolved.catalog,
-      {
-        exteriorOnly: true,
-      },
-    );
+  if (usesShipStructure(scene, resolved.doc)) {
+    const { exteriorDoorPlan, createStructureDoors } =
+      await import("../structure/doors");
+    const { doc, catalog } = resolved;
+    const exteriorPlan = exteriorDoorPlan(doc, catalog);
+    // Never publish half an access assembly. Separate deriving the hull
+    // from creating the materials and instances, including during startup.
+    if (typeof requestAnimationFrame === "function")
+      await new Promise<void>((done) => requestAnimationFrame(() => done()));
+    if (root.isDisposed() || scene.isDisposed)
+      throw new Error("Remote exterior access cancelled");
+    return createStructureDoors(scene, root, doc, catalog, {
+      exteriorOnly: true,
+      exteriorPlan,
+    });
+  }
   if (
     isFederationFleet(resolved.doc) ||
     (resolver && resolved.exact && usesFleetAccessDoors(resolved.doc))
@@ -648,6 +655,8 @@ interface Entry extends ExteriorMotion {
   /** What is fitted over its outside parts. Built the first time that it is near. */
   covers?: ShipCovers;
   wounds?: ShipWoundLayer;
+  /** What the layer was told last. */
+  toldWounds?: string;
   /** It was seen without any, so the first ones are news. */
   whole?: boolean;
   /** Since when it is shown whole and near by. */
@@ -989,6 +998,37 @@ export function createRemoteShipExteriors(
         node.setEnabled(node === entry.full);
       }
     entry.model = entry.full && "full";
+  };
+  const woundLayerOf = (entry: Entry, { doc, catalog }: ResolvedExterior) =>
+    createShipWoundLayer(scene, entry.root, doc, catalog, {
+      exteriorOnly: true,
+      hide: entry.lostMounts,
+    });
+  /** Nobody sees the outside of the ship that the player is in. What a hit needs there is made ready
+   * now, and not when the player goes out. */
+  const readyInside = (entry: Entry, wounds: string, nowMs: number) => {
+    const design = entry.prototype?.nativeAccess;
+    if (wounds) {
+      // It was hit since. Whoever comes out sees the holes, and not once more how they were made.
+      if (entry.wounds && entry.toldWounds !== wounds) {
+        entry.wounds.dispose();
+        entry.wounds = undefined;
+      }
+      entry.whole = false;
+      entry.wholeAt = undefined;
+      return;
+    }
+    if (!options.wounds || !design || !entry.full || !entry.access) return;
+    entry.wholeAt ??= nowMs;
+    if (!entry.wounds) {
+      if (nowMs - entry.wholeAt <= SETTLED_MS) return;
+      if (shaderBudget(scene).due("background")) return;
+      entry.wounds = woundLayerOf(entry, design);
+    }
+    entry.wounds.setEnabled(true);
+    entry.wounds.setHull("full");
+    entry.toldWounds = "";
+    entry.wounds.set("");
   };
   const attach = (entry: Entry) => {
     const prototype = entry.key ? loaded.get(entry.key) : undefined;
@@ -1398,6 +1438,7 @@ export function createRemoteShipExteriors(
           if (entry.access) entry.accessNeedsSync = false;
           poseHood(entry);
           entry.panels?.update(logic?.panels);
+          readyInside(entry, options.wounds?.()?.get(id) ?? "", nowMs);
           continue;
         }
         const radius = entry.prototype?.radius ?? DEFAULT_RADIUS_M;
@@ -1644,13 +1685,7 @@ export function createRemoteShipExteriors(
           !readied && !entry.wounds && nowMs - entry.wholeAt! > SETTLED_MS;
         readied ||= ready;
         if (design && (entry.wounds || (tier < 2 && wounds) || ready)) {
-          entry.wounds ??= createShipWoundLayer(
-            scene,
-            entry.root,
-            design.doc,
-            design.catalog,
-            { exteriorOnly: true, hide: entry.lostMounts },
-          );
+          entry.wounds ??= woundLayerOf(entry, design);
           if (entry.whole) entry.wounds.set("");
           entry.whole = false;
           entry.wounds.setEnabled(tier < 2);
@@ -1659,6 +1694,7 @@ export function createRemoteShipExteriors(
             entry.wounds.setHull(
               full ? "full" : entry.prototype?.hasShell?.() ? "far" : "proxy",
             );
+          entry.toldWounds = wounds;
           if (entry.wounds.set(wounds)) options.onCoversChanged?.();
         } else if (design) entry.whole = !wounds;
         const harm = entry.wounds?.shown(),

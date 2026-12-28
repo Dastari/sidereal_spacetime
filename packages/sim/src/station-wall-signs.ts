@@ -1,3 +1,4 @@
+import { finishSteps } from "./steps";
 import type { StationFurnish } from "@sidereal/content/station-furnish";
 import { isMedicalLetter } from "@sidereal/content/station-medical-mark";
 import {
@@ -218,14 +219,19 @@ export function freeWall(
 }
 
 /** Codes and names keep clear of the furniture, if it is given. */
-export function stationWallPrints(
+export const stationWallPrints = (
   plan: StationPlan,
   furnish?: StationFurnish,
-): WallPrint[] {
+) => finishSteps(printSteps(plan, furnish));
+function* printSteps(
+  plan: StationPlan,
+  furnish?: StationFurnish,
+): Generator<void, WallPrint[]> {
   const out: WallPrint[] = [],
     signs = stationSigns(plan);
   for (const room of plan.rooms) {
     if (room.kind === "void") continue;
+    yield;
     const own = {
       kind: "room",
       code: shortCode(room),
@@ -344,10 +350,16 @@ export function stationWallPrints(
 
 const known = new WeakMap<StationPlan | StationFurnish, WallPrint[]>();
 /** The same, worked out once for each plan and its furniture. */
-export function wallPrintsOf(plan: StationPlan, furnish?: StationFurnish) {
+export const wallPrintsOf = (plan: StationPlan, furnish?: StationFurnish) =>
+  finishSteps(wallPrintSteps(plan, furnish));
+/** The same in small steps, for a station that comes near while the game goes on. */
+export function* wallPrintSteps(
+  plan: StationPlan,
+  furnish?: StationFurnish,
+): Generator<void, WallPrint[]> {
   const key = furnish ?? plan;
   let prints = known.get(key);
-  if (!prints) known.set(key, (prints = stationWallPrints(plan, furnish)));
+  if (!prints) known.set(key, (prints = yield* printSteps(plan, furnish)));
   return prints;
 }
 
