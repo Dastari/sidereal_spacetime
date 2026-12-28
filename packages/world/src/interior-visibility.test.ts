@@ -42,7 +42,7 @@ import { ownInstances } from "./construction-instances";
 import { ownInteriorRooms } from "./visitor-ship";
 import { ownShipPowerDevices } from "./ship-power";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
-import { visibleCombatActions } from "./combat";
+import { visibleCombatActions } from "./combat-told";
 import { visibleGroundItemsView } from "./inventory-operations";
 import { ownItemDefinitionPins } from "./item-definition-views";
 import { visibleTractorBeamLinks } from "./tractor-beam";

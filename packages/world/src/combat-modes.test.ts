@@ -1,3 +1,4 @@
+import { visibleCombatActions } from "./combat-told";
 import { describe, expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
@@ -16,7 +17,6 @@ import {
   reload,
   setAim,
   stepCombat,
-  visibleCombatActions,
 } from "./combat";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import { blastDamage } from "@sidereal/sim/combat";

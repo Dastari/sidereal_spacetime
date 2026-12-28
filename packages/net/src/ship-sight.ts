@@ -23,14 +23,14 @@ import {
 } from "./connection-resources";
 
 type Db = DbConnection["db"];
-type Context = Parameters<
+export type Context = Parameters<
   Parameters<Db["visibleShipMotion"]["onInsert"]>[0]
 >[0];
 
 type OnRow<R> = (context: Context, row: R) => void;
 type OnUpdate<R> = (context: Context, old: R, row: R) => void;
 /** A table of the SDK. One without a primary key never updates. */
-interface Source<R> {
+export interface Source<R> {
   iter(): Iterable<R>;
   onInsert(fn: OnRow<R>): void;
   onDelete(fn: OnRow<R>): void;
