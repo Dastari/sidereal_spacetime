@@ -235,9 +235,11 @@ function* partsOf(plan: StationPlan) {
   yield;
   const signs = stationSigns(plan);
   yield;
-  const shadows = stationSignShadows(plan);
+  const doors = stationDoorSigns(plan);
   yield;
-  return { ...floorLines, signs, shadows, doors: stationDoorSigns(plan) };
+  const shadows = stationSignShadows(plan, signs, doors);
+  yield;
+  return { ...floorLines, signs, shadows, doors };
 }
 
 /** The part of the floor that one normal view shows, and how much it may say. */
