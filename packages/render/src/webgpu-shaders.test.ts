@@ -750,8 +750,10 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
   it("skips colourless sky layers before the first texture read", () => {
     const sky = environmentShaders.skyCubeFragment.replace(/\s+/g, "");
     expect(sky).toMatch(/if\(!first&&!second\)\{?returnvec3f?\(0\.\)/);
-    expect(sky).toMatch(
-      /if\((?:uniforms\.)?gasStrength!=0\.\)\{?gas=texture(?:Cube|Sample)\(skyCube,/,
+    expect(sky).toContain(
+      native
+        ? "if(uniforms.gasStrength!=0.){gas=textureSample(skyCube,skyCubeSampler,p)"
+        : "if(gasStrength!=0.)gas=textureCubeLodEXT(skyCube,p,0.)",
     );
     // Both projections can contribute during a transition, with independent tints.
     expect(
