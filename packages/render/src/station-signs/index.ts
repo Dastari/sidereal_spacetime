@@ -598,6 +598,7 @@ export function createStationSigns(
               state: doorStates.get(door)!,
               way,
               room: room.rect,
+              hall: plan.berths.some(({ hangar }) => hangar === id),
               cutHeight: cutWallHeight,
             }),
           );
