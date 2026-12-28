@@ -1,3 +1,4 @@
+import { setGlowLayerEnabled } from "./glow-switch";
 import { opensForPlayer } from "./see-player";
 import { cabinReceiver } from "./cabin-lighting";
 import { driveProfiles } from "./prefab-ship/drive-technology";
@@ -508,6 +509,7 @@ export async function loadPrefabShipPresentation(
           }
         : {}),
     });
+    setGlowLayerEnabled(scene, glow, true);
     cleanups.push(() => glow.dispose());
     applyShipGlowProfile(glow, { assetHalo: halo.assetHalo });
     // Opaque ship geometry occludes the glow (drawn black into its mask), so emitters behind
@@ -876,9 +878,7 @@ export async function loadPrefabShipPresentation(
       },
       setDormant(dormant) {
         // The render target belongs to the scene, outside the disabled ship tree.
-        const enabled = !dormant;
-        if (glow.isEnabled === enabled) return;
-        glow.isEnabled = enabled;
+        if (!setGlowLayerEnabled(scene, glow, !dormant)) return;
         notifySceneViewTransition(
           scene,
           dormant ? "view:dormant" : "view:active",

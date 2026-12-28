@@ -1,3 +1,5 @@
+import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
+import { setGlowLayerEnabled } from "./glow-switch";
 import { createDebugFeatures } from "./debug-features";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -189,4 +191,30 @@ it("lets plain FXAA read the world directly but keeps late effects before it and
   expect(passes()).toEqual(full);
   debug.dispose();
   smoothing.dispose();
+});
+
+it("keeps glow off while boarding and restores only the current ship", () => {
+  const engine = new NullEngine();
+  engines.push(engine);
+  const scene = new Scene(engine),
+    old = new GlowLayer("parked", scene),
+    debug = createDebugFeatures(scene, []);
+  debug.toggle("glow");
+  expect(old.isEnabled).toBe(false);
+  setGlowLayerEnabled(scene, old, false);
+  const ship = new GlowLayer("loaded behind hatch", scene);
+  setGlowLayerEnabled(scene, ship, true);
+  expect(ship.isEnabled).toBe(false);
+  setGlowLayerEnabled(scene, ship, false);
+  debug.afterFrame();
+  expect(setGlowLayerEnabled(scene, ship, true)).toBe(false);
+  expect(ship.isEnabled).toBe(false);
+  debug.afterFrame();
+  debug.toggle("glow");
+  expect(old.isEnabled).toBe(false);
+  expect(ship.isEnabled).toBe(true);
+  expect(setGlowLayerEnabled(scene, ship, false)).toBe(true);
+  expect(ship.isEnabled).toBe(false);
+  debug.dispose();
+  scene.dispose();
 });

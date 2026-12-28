@@ -1,4 +1,5 @@
 import { fullGlowBlurScenes } from "./ship-glow-blur";
+import { applyGlowSwitch } from "./glow-switch";
 import { directFxaaScenes } from "./antialiasing-settings";
 import type { Scene } from "@babylonjs/core/scene";
 import { createEquipmentGeometryOverride } from "./debug-equipment-geometry";
@@ -71,10 +72,6 @@ export function createDebugFeatures(
   };
   const hidden = new Map<EnabledNode, boolean>();
   let frameKey: string | number | undefined;
-  const effects = new Map<
-    { isEnabled: boolean; isDisposed?: boolean },
-    boolean
-  >();
   function restoreEquipment() {
     geometry.restore();
     for (const [node, enabled] of hidden)
@@ -113,15 +110,7 @@ export function createDebugFeatures(
         if (!hidden.has(node)) hidden.set(node, node.isEnabled(false));
         if (node.isEnabled(false)) node.setEnabled(false);
       }
-    for (const effect of scene.effectLayers ?? []) {
-      if (!flags.glow) {
-        if (!effects.has(effect)) effects.set(effect, effect.isEnabled);
-        effect.isEnabled = false;
-      } else if (effects.has(effect)) {
-        effect.isEnabled = effects.get(effect)!;
-        effects.delete(effect);
-      }
-    }
+    applyGlowSwitch(scene, flags.glow);
   }
   return {
     // Accepted geometry/preview owners must read complete current indices,
@@ -165,8 +154,7 @@ export function createDebugFeatures(
       overlays?.dispose();
       scene.lightsEnabled = defaults.lighting;
       scene.shadowsEnabled = defaults.shadows;
-      for (const [effect, enabled] of effects) effect.isEnabled = enabled;
-      effects.clear();
+      applyGlowSwitch(scene, true);
     },
   };
 }
