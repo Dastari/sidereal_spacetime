@@ -268,9 +268,8 @@ export function rosterPage(
         at,
         {
           number: i + 1,
-          name:
-            actor.name +
-            (actor.level === undefined ? "" : " · LV " + actor.level),
+          name: actor.name,
+          level: actor.level === undefined ? undefined : "LV " + actor.level,
           role: actor.location?.toUpperCase() ?? "",
           portrait: p.portrait(actor.id),
           disabled: state.busy === "enter" || state.busy === "create",
@@ -308,7 +307,7 @@ export function editorSpace(ui: CanvasUI, l: EntryLayout) {
   l.brand = { x: a.x, y: a.y + 8, size: 24, w: 150 };
   if (l.shape === "tall") {
     l.bar = rect(0, b - 136, ui.width, 136);
-    const stageH = Math.max(154, Math.round(a.h * 0.34));
+    const stageH = Math.max(154, Math.min(a.h - 414, Math.round(a.h * 0.42)));
     l.free = rect(a.x, a.y + 52, a.w, stageH);
     l.region = rect(0, 0, ui.width, l.free.y + stageH + 10);
     const top = l.free.y + stageH + 8;

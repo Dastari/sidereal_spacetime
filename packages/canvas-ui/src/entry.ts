@@ -181,6 +181,7 @@ export function createCanvasEntryUI(
   stage: () => EntryStage | undefined,
 ) {
   const ui = new CanvasUI(canvas, undefined, {
+    compact: true,
     label:
       "Sidereal entry. F6 focuses controls. Tab moves between controls. Enter activates the focused control.",
   });
@@ -1209,14 +1210,16 @@ export function createCanvasEntryUI(
       : single
         ? one
         : { ...crew, w: count === 4 ? 1450 : 1110, h: 645 };
+    // The four touch controls have their own band below the projector.
+    const pictureH = l.free.h - (ui.phone && solo && !choosing ? 54 : 0);
     const scale = Math.max(
       0.01,
-      Math.min(l.free.w / subject.w, l.free.h / subject.h),
+      Math.min(l.free.w / subject.w, pictureH / subject.h),
     );
     const plate = {
       scale,
       x: subject.x + subject.w / 2 - (l.free.x + l.free.w / 2) / scale,
-      y: subject.y + subject.h / 2 - (l.free.y + l.free.h / 2) / scale,
+      y: subject.y + subject.h / 2 - (l.free.y + pictureH / 2) / scale,
     };
     if (!single)
       plate.x =
@@ -1310,7 +1313,8 @@ export function createCanvasEntryUI(
       (state.kind !== "character" || mode === "select") &&
       !(state.kind === "sign-in" && !state.development && !state.error)
     ) {
-      drawBrand(l, "");
+      if (state.kind !== "character" || state.busy !== "enter")
+        drawBrand(l, "");
       if (state.kind === "sign-in" || state.kind === "waiting")
         return ui.phone.accountPage(ui, state, actions);
       drawStage(l, state, id);

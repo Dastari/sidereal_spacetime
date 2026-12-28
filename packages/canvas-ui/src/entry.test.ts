@@ -1,3 +1,4 @@
+import { PLATFORM } from "@sidereal/render/character-stage-layout";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createCanvasEntryUI,
@@ -788,3 +789,39 @@ describe("before and after the roster", () => {
     f.ui.dispose();
   });
 });
+
+it.each([
+  [390, 844, true],
+  [960, 540, true],
+  [660, 780, false],
+] as const)(
+  "keeps compact levels and projector controls clear at %ix%i (touch %s)",
+  async (w, h, touch) => {
+    await import("./phone");
+    vi.stubGlobal("matchMedia", () => ({ matches: touch }));
+    const rows = [
+      person("a", { level: 7 }),
+      person("b", { level: 19, name: "WWWWWWWWWWWWWWWW" }),
+    ];
+    const f = create(w, h, chosen(rows), { stage: readyStage });
+    await vi.dynamicImportSettled();
+    f.settle();
+    expect(f.control("slot-a")).toBeDefined();
+    expect(f.shown("LV 7")).toBe(true);
+    expect(f.shown("LV 19")).toBe(true);
+    expect(f.shown("SIDEREAL")).toBe(true);
+    f.set(chosen(rows, { busy: "enter" }));
+    expect(f.shown("SIDEREAL")).toBe(false);
+    f.set(chosen(rows));
+    expect(f.shown("SIDEREAL")).toBe(true);
+    f.press("new-character");
+    f.settle();
+    const stage = f.ui.layout;
+    const rim = stage.project({
+      ...stage.centre,
+      y: PLATFORM.height,
+      z: stage.centre.z + PLATFORM.radius,
+    });
+    expect(f.control("preview-in")!.rect.y).toBeGreaterThan(rim.y);
+  },
+);
