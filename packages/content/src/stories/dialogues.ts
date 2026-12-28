@@ -778,7 +778,7 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     name: "Fuel and stores on Nelcynda",
     people: ["nelcynda.outpost-trader"],
     hello:
-      "Say what you want through the glass, {player}. Fuel and stores here. Anything heavy goes to the workshop.",
+      "Say what you want through the glass, {player}. Fuel and stores here. Anything heavy goes to the {place:nelcynda.workshop}.",
     again: "How is the ship running?",
     dry: [
       "Same glass, same prices, {player}.",
@@ -804,7 +804,7 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     news: [
       during(
         "port-message",
-        "Two green lights on the pump. Tell {person:nelcynda.freight} in the workshop and bring me their answer. They know why it matters.",
+        "Two green lights on the pump. Tell {person:nelcynda.freight} in the {place:nelcynda.workshop} and bring me their answer. They know why it matters.",
       ),
       {
         key: "pipe",
@@ -884,7 +884,7 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     name: "The stall hand on Nelcynda",
     people: ["nelcynda.stall-hand"],
     hello:
-      "Look with your eyes. If you want to buy, go to the cage. If you have something to sell that nobody should see, go to the workshop.",
+      "Look with your eyes. If you want to buy, go to the cage. If you have something to sell that nobody should see, go to the {place:nelcynda.workshop}.",
     again: "Nothing new. It is all old, that is why it is here.",
     work: "I sit beside other people’s things until they are mine.",
     hires:

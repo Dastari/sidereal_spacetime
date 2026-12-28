@@ -93,7 +93,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
   "port-message": {
     name: "Two green lights",
     summary:
-      "Take the fuel hand’s message from the fuel counter to the workshop. Bring back the reply.",
+      "Take the fuel hand’s message from the fuel counter to the {place:nelcynda.workshop}. Bring back the reply.",
     giver: "nelcynda.outpost-trader",
     level: 1,
     begins: "new-character",
