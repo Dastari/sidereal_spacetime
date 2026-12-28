@@ -37,6 +37,7 @@ type Row = Record<string, any>;
 let fixtureSequence = 0;
 const PRIMARY: Record<string, string> = {
   shipLastShot: "shipId",
+  shipWoundDue: "shipId",
   interactionObjectPin: "objectId",
   stationPlanHost: "stationId",
   shipPowerInstallation: "shipId",
@@ -568,6 +569,11 @@ test("operator counts only orphan ship state, then archives once, with no names 
   for (const objectId of ["seat", "lost-chair"])
     db.interactionObjectPin.insert({ objectId });
   for (const shipId of ["alive", "gone"]) db.shipLastShot.insert({ shipId });
+  for (const shipId of ["alive", "gone"]) {
+    db.shipOrdnanceOwner.insert({ id: "rocket-" + shipId, shipId });
+    db.shipWoundDue.insert({ shipId });
+    db.shieldImpactDue.insert({ id: "shield-" + shipId, shipId });
+  }
   db.shieldImpact.insert({ id: "hit", shipId: "station:port" });
   db.placedGear.insert({ id: "gear", shipId: "port" });
   db.shipPropellant.insert({ id: "tank", shipId: "gone" });
@@ -583,9 +589,12 @@ test("operator counts only orphan ship state, then archives once, with no names 
   const before = f.snapshot();
   const report = sweepShipState(f.ctx, args);
   expect(JSON.parse(report)).toMatchObject({
-    total: 3,
+    total: 6,
     tables: {
       shipLastShot: 1,
+      shipOrdnanceOwner: 1,
+      shipWoundDue: 1,
+      shieldImpactDue: 1,
       shipPropellant: 1,
       interactionObjectPin: 1,
       placedGear: 0,
@@ -594,14 +603,18 @@ test("operator counts only orphan ship state, then archives once, with no names 
   });
   expect(report).not.toMatch(/gone|alive|port|lost-chair|captain/);
   expect(f.snapshot()).toBe(before);
-  const apply = { ...args, dryRun: false, expectedRows: 3 };
+  const apply = { ...args, dryRun: false, expectedRows: 6 };
   expect(() => sweepShipState(f.ctx, { ...apply, expectedRows: 2 })).toThrow(
     "count changed",
   );
   expect(f.snapshot()).toBe(before);
   expect(sweepShipState(f.ctx, apply)).toBe(report);
   expect(sweepShipState(f.ctx, apply)).toBe(report);
-  expect(db.shipWipeArchive.rows).toHaveLength(3);
+  expect(db.shipWipeArchive.rows).toHaveLength(6);
+  expect(db.shipOrdnanceOwner.rows).toEqual([
+    { id: "rocket-alive", shipId: "alive" },
+  ]);
+  expect(db.shipWoundDue.rows).toEqual([{ shipId: "alive" }]);
   expect(db.shipLastShot.rows).toEqual([{ shipId: "alive" }]);
   expect(db.interactionObjectPin.rows).toEqual([{ objectId: "seat" }]);
   expect(db.shipWake.rows).toHaveLength(1);
@@ -617,6 +630,9 @@ test("apply refuses a legacy starter or stale counts, then wipes all ships and p
     expectedCharacters: 2,
   };
   f.db.shipLastShot.insert({ shipId: a.actor.shipId });
+  f.db.shipOrdnanceOwner.insert({ id: "rocket", shipId: a.actor.shipId });
+  f.db.shipWoundDue.insert({ shipId: a.actor.shipId });
+  f.db.shieldImpactDue.insert({ id: "deflected", shipId: a.actor.shipId });
   const actorsBefore = f.db.character.rows.map((r: Row) => ({ ...r }));
   const map = mapState(f);
   setStarterPrefab(f.ctx, {

@@ -339,7 +339,17 @@ async function parkSmoke(
     sql(
       `INSERT INTO ship_last_shot (ship_id,last_damage,shots_left) VALUES ('${shipId}',1,2)`,
     );
+  const tag = () =>
+    sql(
+      `SELECT ship_id FROM ship_ordnance_owner WHERE id = 'removed-${op}'`,
+    ).includes(shipId);
+  const addTag = () =>
+    sql(
+      `INSERT INTO ship_ordnance_owner (id,ship_id) VALUES ('removed-${op}','${shipId}')`,
+    );
   if (!state()) add();
+  addTag();
+  assert.ok(tag());
   const refused = await p.c.procedures.operatorSweepShipState({
     operationId: "",
     dryRun: true,
@@ -352,9 +362,13 @@ async function parkSmoke(
     JSON.stringify(shipId),
   );
   await wait(() => !ship() && !berth(), "it is gone");
-  assert.ok(!state(), "removal includes the gun state");
+  assert.ok(
+    !state() && !tag(),
+    "removal includes the gun state and ownership tag",
+  );
   // Put back a row as an older world left it. Preview, apply, then replay the same operation.
   add();
+  addTag();
   const sweep = (...extra: string[]) =>
     JSON.parse(
       execFileSync(
@@ -373,6 +387,7 @@ async function parkSmoke(
     );
   const preview = sweep();
   assert.ok(preview.tables.shipLastShot >= 1 && state());
+  assert.ok(preview.tables.shipOrdnanceOwner >= 1 && tag());
   assert.ok(!JSON.stringify(preview).includes(shipId));
   const apply = [
     "--apply",
@@ -384,7 +399,7 @@ async function parkSmoke(
     database,
   ];
   assert.deepEqual(sweep(...apply), preview);
-  assert.ok(!state());
+  assert.ok(!state() && !tag());
   assert.deepEqual(sweep(...apply), preview);
   return true;
 }

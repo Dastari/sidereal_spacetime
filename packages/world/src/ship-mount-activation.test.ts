@@ -1262,6 +1262,8 @@ test("breaking up a missile near a station offends nobody", () => {
 test("ballistic missile salvo moves across several server frames, impacts only once then expires privately", () => {
   const { ctx, advance } = lockFixture();
   ctx.observer = { admitted: { systemId: "home" }, point: { x: 0, y: 0 } };
+  ctx.db.ship = rows("id");
+  ctx.db.ship.insert({ id: shipId });
   launchShipMissile(ctx, rocket);
   launchShipMissile(ctx, rocket);
   expect(visibleMissiles(ctx)).toHaveLength(8);
@@ -1302,6 +1304,21 @@ test("ballistic missile salvo moves across several server frames, impacts only o
   advance(1250000n);
   stepMissileFlights(ctx);
   expect(visibleOrdnanceImpacts(ctx)).toEqual([]);
+});
+test("a salvo outlives a removed ship without restoring its helm state", () => {
+  const { ctx, advance } = lockFixture();
+  launchShipMissile(ctx, rocket);
+  ctx.db.ship = rows("id");
+  ctx.db.shipLastShot.shipId.delete(shipId);
+  for (const { id } of [...ctx.db.shipOrdnanceOwner.iter()])
+    ctx.db.shipOrdnanceOwner.id.delete(id);
+  for (let i = 0; i < 40; i++) {
+    advance(50000n);
+    stepMissileFlights(ctx);
+  }
+  expect(ctx.db.shipComponentDamage.count()).toBeGreaterThan(0n);
+  expect(ctx.db.shipLastShot.shipId.find(shipId)).toBeFalsy();
+  expect(ctx.db.shipOrdnanceOwner.count()).toBe(0n);
 });
 test("homing follows only its acquired contact, losing it permanently on departure", () => {
   const { ctx, target, advance } = lockFixture();

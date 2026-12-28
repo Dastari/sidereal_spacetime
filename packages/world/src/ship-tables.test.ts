@@ -65,11 +65,12 @@ const STAYS: Readonly<Record<string, readonly string[]>> = {
     "shipDockingLink",
     "shipMiningBeam",
     "shipMiningNotice",
+    // Launch and interception queues drain on the next step. Removing them could
+    // cancel an already fired missile or bring back one that was shot down.
     "shipMissileDue",
     "shipMissileFlight",
     "shipOrdnanceDown",
     "shipOrdnanceImpact",
-    "shipOrdnanceOwner",
     "shipSystemsClock",
     "shipTransit",
   ],

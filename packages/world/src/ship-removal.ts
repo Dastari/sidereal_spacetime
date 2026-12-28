@@ -48,6 +48,8 @@ export const MOMENTARY = [
   "shipLastShot",
   "shipLoadedTubes",
   "shipMissileLock",
+  // Only the helm's ownership tag. A launched missile and its impact finish independently.
+  "shipOrdnanceOwner",
   "shipMountTrace",
   "shipTraceTold",
   "shipBarrelTold",
@@ -55,7 +57,12 @@ export const MOMENTARY = [
 ] as const satisfies readonly (keyof Db)[];
 
 // Air caches and jump wakes are independent objects in space with their own lifetimes.
-export const SHIP_STATE = [...SHIP_STATE_TABLES, ...MOMENTARY] as const;
+export const SHIP_STATE = [
+  ...SHIP_STATE_TABLES,
+  ...MOMENTARY,
+  // Already in the full wipe. A pending wound also belongs in the orphan preview.
+  "shipWoundDue",
+] as const satisfies readonly (keyof Db)[];
 type StateTable = (typeof SHIP_STATE)[number];
 
 /** Station guns and shields use virtual ship ids. Gear can also be on a station deck. */
