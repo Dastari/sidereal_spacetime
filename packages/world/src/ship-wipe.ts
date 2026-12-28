@@ -1,3 +1,4 @@
+import { SHIP_STATE, shipStateOnly } from "./ship-removal";
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { saveCharacter } from "./character-place";
@@ -192,6 +193,20 @@ export const WIPED_SHIP_TABLES = [
   "input",
 ] as const satisfies readonly (keyof Db)[];
 
+/** Additional state removed with a ship. Replacement and fleet upgrades keep their own scope. */
+export const EXTRA_SHIP_STATE = SHIP_STATE.filter(
+  (name) => !(WIPED_SHIP_TABLES as readonly string[]).includes(name),
+);
+export const REMOVED_SHIP_TABLES = [
+  ...WIPED_SHIP_TABLES,
+  ...EXTRA_SHIP_STATE,
+] as const;
+function extraRows(db: Db, name: (typeof EXTRA_SHIP_STATE)[number]) {
+  return iterRows(db, name).filter(
+    (row) => name === "interactionObjectPin" || shipStateOnly(db, row),
+  );
+}
+
 export { PRESERVED_MAP_TABLES };
 
 const ROW_BUDGET = 200_000;
@@ -259,6 +274,8 @@ export function planShipWipe(ctx: Context) {
   const tables: Record<string, number> = {};
   for (const table of WIPED_SHIP_TABLES)
     tables[table] = countRows(ctx.db, table);
+  for (const table of EXTRA_SHIP_STATE)
+    tables[table] = extraRows(ctx.db, table).length;
   const derived = {
     inventoryItem: inventory.shipHeldItems.size,
     inventoryContainer: inventory.shipHeldContainers.size,
@@ -492,6 +509,9 @@ export function wipePlayerShips(ctx: Context, args: ShipWipeArgs) {
 
   // 2. Every ship/instance-scoped row.
   clearTransientBurns();
+  for (const table of EXTRA_SHIP_STATE)
+    for (const row of extraRows(ctx.db, table))
+      archiveDelete(ctx, op, sequence, table, row);
   for (const table of WIPED_SHIP_TABLES)
     for (const row of iterRows(ctx.db, table))
       archiveDelete(ctx, op, sequence, table, row);

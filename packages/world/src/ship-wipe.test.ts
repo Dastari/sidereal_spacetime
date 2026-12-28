@@ -9,12 +9,14 @@ vi.mock("./auth", () => ({
   },
   canReadGame: (ctx: { live: boolean }) => ctx.live,
 }));
+import { sweepShipState } from "./ship-removal";
 import { SHIP_OPERATOR } from "./ship-operator";
 import { ensureCanonicalSystem } from "./shared-world";
 import { stockShipCargo } from "./ship-cargo-operator";
 import "./prefab-ship-spawners";
 import { WREN_SUIT_LOCKER_SOCKET } from "./prefab-ship-pins";
 import {
+  REMOVED_SHIP_TABLES,
   PRESERVED_MAP_TABLES,
   WIPED_SHIP_TABLES,
   wipePlayerShips,
@@ -34,6 +36,9 @@ import {
 type Row = Record<string, any>;
 let fixtureSequence = 0;
 const PRIMARY: Record<string, string> = {
+  shipLastShot: "shipId",
+  interactionObjectPin: "objectId",
+  stationPlanHost: "stationId",
   shipPowerInstallation: "shipId",
   shipPowerState: "shipId",
   shipGravityState: "shipId",
@@ -554,6 +559,55 @@ test("dry-run reports counts and a per-item manifest and changes nothing but its
   expect(f.snapshot()).toBe(before);
 });
 
+test("operator counts only orphan ship state, then archives once, with no names in the report", () => {
+  const f = fixture(),
+    { db } = f;
+  db.ship.insert({ id: "alive" });
+  db.stationPlanHost.insert({ stationId: "port" });
+  db.interactionObject.insert({ id: "seat", shipId: "alive" });
+  for (const objectId of ["seat", "lost-chair"])
+    db.interactionObjectPin.insert({ objectId });
+  for (const shipId of ["alive", "gone"]) db.shipLastShot.insert({ shipId });
+  db.shieldImpact.insert({ id: "hit", shipId: "station:port" });
+  db.placedGear.insert({ id: "gear", shipId: "port" });
+  db.shipPropellant.insert({ id: "tank", shipId: "gone" });
+  db.shipWake.insert({ id: "wake", characterId: "captain" });
+  const args = {
+    operationId: "sweep-state-001",
+    dryRun: true,
+    expectedRows: 0,
+  };
+  f.as(OWNER_A);
+  expect(() => sweepShipState(f.ctx, args)).toThrow("Deployment operator");
+  f.as(SHIP_OPERATOR);
+  const before = f.snapshot();
+  const report = sweepShipState(f.ctx, args);
+  expect(JSON.parse(report)).toMatchObject({
+    total: 3,
+    tables: {
+      shipLastShot: 1,
+      shipPropellant: 1,
+      interactionObjectPin: 1,
+      placedGear: 0,
+      shieldImpact: 0,
+    },
+  });
+  expect(report).not.toMatch(/gone|alive|port|lost-chair|captain/);
+  expect(f.snapshot()).toBe(before);
+  const apply = { ...args, dryRun: false, expectedRows: 3 };
+  expect(() => sweepShipState(f.ctx, { ...apply, expectedRows: 2 })).toThrow(
+    "count changed",
+  );
+  expect(f.snapshot()).toBe(before);
+  expect(sweepShipState(f.ctx, apply)).toBe(report);
+  expect(sweepShipState(f.ctx, apply)).toBe(report);
+  expect(db.shipWipeArchive.rows).toHaveLength(3);
+  expect(db.shipLastShot.rows).toEqual([{ shipId: "alive" }]);
+  expect(db.interactionObjectPin.rows).toEqual([{ objectId: "seat" }]);
+  expect(db.shipWake.rows).toHaveLength(1);
+  expect(JSON.parse(sweepShipState(f.ctx, args)).total).toBe(0);
+});
+
 test("apply refuses a legacy starter or stale counts, then wipes all ships and preserves characters, personal kit and map", () => {
   const { f, a, personalA, stockedItem, issuedSuits } = seeded();
   f.as(SHIP_OPERATOR);
@@ -562,6 +616,7 @@ test("apply refuses a legacy starter or stale counts, then wipes all ships and p
     expectedInstances: 3,
     expectedCharacters: 2,
   };
+  f.db.shipLastShot.insert({ shipId: a.actor.shipId });
   const actorsBefore = f.db.character.rows.map((r: Row) => ({ ...r }));
   const map = mapState(f);
   setStarterPrefab(f.ctx, {
@@ -597,7 +652,7 @@ test("apply refuses a legacy starter or stale counts, then wipes all ships and p
     ...expected,
   });
 
-  for (const table of WIPED_SHIP_TABLES)
+  for (const table of REMOVED_SHIP_TABLES)
     expect([table, f.db[table].rows]).toEqual([table, []]);
   expect(counts(f)).toEqual({ ships: 0, instances: 0, characters: 2 });
   expect(mapState(f)).toBe(map);

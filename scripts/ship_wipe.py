@@ -43,6 +43,15 @@ WIPED_SHIP_TABLES = [
     'factory_line', 'factory_run', 'factory_store', 'factory_wake', 'factory_load', 'factory_order', 'factory_build', 'factory_crane',
     'construction_location', 'eva_body', 'eva_airlock_cycle', 'world_admission', 'input',
 ]
+# Additional state archived with a ship. Some tables also hold station rows.
+EXTRA_SHIP_STATE = [
+    'construction_flight_consumption', 'interaction_object_pin', 'shield_sector', 'ship_ammo_test',
+    'ship_disruption', 'ship_mount_activation', 'ship_mount_slot', 'ship_propellant',
+    'ship_service_feedthrough', 'ship_service_graph_state', 'ship_service_route', 'ship_weapon_cycle',
+    'field_work', 'shield_impact', 'shield_impact_due', 'ship_afterburner',
+    'ship_defense', 'ship_last_shot', 'ship_loaded_tubes', 'ship_missile_lock',
+    'ship_rail_charge',
+]
 # Rows the wipe partially deletes (ship-held) or rewrites (characters, personal kit).
 CHARACTER_AND_INVENTORY_TABLES = [
     'character', 'inventory_state', 'inventory_item', 'inventory_container', 'inventory_hotbar',
@@ -127,7 +136,7 @@ def require_operation_id(value):
 
 def export(args):
     tables = {}
-    for name in [*WIPED_SHIP_TABLES, *CHARACTER_AND_INVENTORY_TABLES, *MAP_TABLES, *OPERATOR_TABLES]:
+    for name in [*WIPED_SHIP_TABLES, *EXTRA_SHIP_STATE, *CHARACTER_AND_INVENTORY_TABLES, *MAP_TABLES, *OPERATOR_TABLES]:
         tables[name] = table(args.server, args.database, name)
     snapshot = {
         'format': 'sidereal-ship-wipe-backup-v1',
@@ -177,6 +186,22 @@ def policy(args):
          args.starter_prefab_id, args.catalog_revision, args.allow_legacy)
     print(json.dumps({'policy': table(args.server, args.database, 'ship_policy'),
                       **ledger(args.server, args.database, args.operation_id)}, indent=1))
+
+
+def sweep_state(args):
+    """Return only counts. Preview never changes a row or writes a receipt."""
+    if args.apply and (args.confirm_database != args.database or args.expected_rows is None or not args.operation_id):
+        raise SystemExit('Applying requires --confirm-database, --expected-rows and --operation-id')
+    operation = require_operation_id(args.operation_id) if args.apply else ''
+    raw = cli(['call', '--server', args.server, '--yes', '--no-config', '--', args.database,
+               'operator_sweep_ship_state', json.dumps(operation), json.dumps(not args.apply),
+               str(args.expected_rows if args.apply else 0)])
+    report = json.loads(raw)
+    if isinstance(report, str):
+        report = json.loads(report)
+    if "refused" in report:
+        raise SystemExit(report["refused"])
+    print(json.dumps(report, indent=1))
 
 
 def dry_run(args):
@@ -259,6 +284,12 @@ def main():
     p.add_argument('--allow-legacy', action='store_true', help='isolated legacy regression only; never on live')
     p.add_argument('--dry-run', action='store_true', help='show the starter ship now and the change; write nothing')
     p.set_defaults(func=policy)
+    p = common(sub.add_parser('sweep-state', help='count orphan ship state, or archive and remove it with --apply'))
+    p.add_argument('--apply', action='store_true')
+    p.add_argument('--expected-rows', type=int)
+    p.add_argument('--operation-id')
+    p.add_argument('--confirm-database')
+    p.set_defaults(func=sweep_state)
     p = common(sub.add_parser('dry-run', help='record wipe counts without changing state'))
     p.add_argument('--operation-id', required=True)
     p.set_defaults(func=dry_run)

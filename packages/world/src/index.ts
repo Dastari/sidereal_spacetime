@@ -176,6 +176,7 @@ import {
   shipOperatorOperation,
   shipWipeArchive,
 } from "./ship-operator-tables";
+import { sweepShipState } from "./ship-removal";
 import { wipePlayerShips } from "./ship-wipe";
 import {
   defensePlatform,
@@ -5774,6 +5775,11 @@ export const operatorUpgradePrefabShip = db.reducer(
   withComponentSnapshots(upgradePrefabShip),
 );
 
+export const operatorSweepShipState = db.procedure(
+  { operationId: t.string(), dryRun: t.bool(), expectedRows: t.u32() },
+  t.string(),
+  (ctx, args) => ctx.withTx((tx) => sweepShipState(tx, args)),
+);
 export const operatorNewestPlan = db.procedure(
   { shipId: t.string() },
   t.string(),
