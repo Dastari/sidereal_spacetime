@@ -67,6 +67,7 @@ export const GAME_VIEW_KEYS = [
   "ownEvaTetherLinks",
   "visibleEvaTetherLinks",
   "visibleShipMountTraces",
+  "ownShipShots",
   "visibleShipBarrels",
   "visibleShipRailCharges",
   "ownShipDefense",

@@ -90,7 +90,7 @@ import {
   stationReader,
   syncVisibleStationPlans,
 } from "./station-plan-loader";
-import { helmLayout, helmTrigger } from "./helm-mounts";
+import { helmLayout, helmTrigger, mountShots } from "./helm-mounts";
 import {
   enterOnFreshPower,
   isDamageUpdate,
@@ -8273,23 +8273,16 @@ export default function App({
       mountCharges: ready && c ? [...c.db.visibleShipRailCharges.iter()] : [],
       mountEvents:
         ready && c
-          ? [...c.db.visibleShipMountTraces.iter()].map((event) => {
-              const row = c.db.visibleShipBarrels.key.find(event.key);
-              if (row && row.sequence === event.sequence)
-                return {
-                  ...event,
-                  componentId: row.component,
-                  barrelMask: row.barrelMask,
-                };
-              return event.shipId === ship?.id
-                ? {
+          ? mountShots(c.db).map((event) =>
+              event.componentId || event.shipId !== ship?.id
+                ? event
+                : {
                     ...event,
                     componentId: helmMounts.find(
                       (m) => m.mount === event.mountId,
                     )?.component,
-                  }
-                : event;
-            })
+                  },
+            )
           : [],
       engineRedline:
         !!uiState.shipHud?.afterburner?.active ||

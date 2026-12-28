@@ -447,8 +447,10 @@ import {
   shipMountTrace,
   mountTraceProjection,
   shipReserve,
+  ownShotProjection,
   shipDefense,
   shipDefenseProjection,
+  shipLastShot,
 } from "./ship-mount-activation-tables";
 import {
   shipAmmoSpent,
@@ -470,6 +472,7 @@ import {
   shipWeaponProjection,
 } from "./ship-fire-control-tables";
 import {
+  shipMissileDue,
   shipMissileFlight,
   shipOrdnanceImpact,
   missileFlightProjection,
@@ -481,6 +484,7 @@ import * as rockShots from "./rock-shots";
 import {
   shieldSector,
   shieldImpact,
+  shieldImpactDue,
   shipDisruption,
   ownShipShieldsProjection,
   visibleShieldImpactsProjection,
@@ -1252,12 +1256,14 @@ const db = schema(
     shipMountSlot,
     shipMountReceipt,
     shipMissileFlight,
+    shipMissileDue,
     shipOrdnanceImpact,
     shieldSector,
     shipRadiation,
     characterRadiation,
     shipLightning,
     shieldImpact,
+    shieldImpactDue,
     shipDisruption,
     shipMountActivation,
     shipMountTrace,
@@ -1276,6 +1282,7 @@ const db = schema(
     defensePlatformBerth,
     factionStance,
     shipDefense,
+    shipLastShot,
     shipServiceRoute,
     shipServiceFeedthrough,
     shipServiceGraphState,
@@ -2863,7 +2870,11 @@ function driftWatch(
     if (isJumpDriveActivePhase(drive.phase)) ids.add(drive.shipId);
   // A berth takes a ship over from where its row says it is.
   for (const claim of db.stationBerthClaim.iter()) ids.add(claim.shipId);
-  return { ids, points, everything: db.shipMissileFlight.count() > 0n };
+  return {
+    ids,
+    points,
+    everything: db.shipMissileFlight.count() + db.shipMissileDue.count() > 0n,
+  };
 }
 /** Disconnected characters whose `input.walkOwedMicros` is already confirmed 0n (#361). */
 const DISCONNECTED_WALK_CLEARED = new Set<string>();
@@ -4347,6 +4358,11 @@ export const visibleShipMountTraces = db.view(
     ...shipMountActivations.visibleShipMountTraces(ctx),
     ...stationDefence.visibleStationTraces(ctx),
   ]),
+);
+export const ownShipShots = db.view(
+  { name: "own_ship_shots", public: true },
+  t.array(ownShotProjection),
+  auth.gameView(shipMountActivations.ownShipShots),
 );
 export const visibleShipBarrels = db.view(
   { name: "visible_ship_barrels", public: true },

@@ -4238,6 +4238,23 @@ export type OwnShipServiceRoutes = __Infer<typeof OwnShipServiceRoutes>;
 export const OwnShipShields = __t.object("OwnShipShields", {});
 export type OwnShipShields = __Infer<typeof OwnShipShields>;
 
+export const OwnShipShot = __t.object("OwnShipShot", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  activatedMicros: __t.u64(),
+  localHeading: __t.f64(),
+  distanceM: __t.f64(),
+  hit: __t.bool(),
+  component: __t.string(),
+  barrelMask: __t.u8(),
+});
+export type OwnShipShot = __Infer<typeof OwnShipShot>;
+
+export const OwnShipShots = __t.object("OwnShipShots", {});
+export type OwnShipShots = __Infer<typeof OwnShipShots>;
+
 export const OwnShipSwitches = __t.object("OwnShipSwitches", {});
 export type OwnShipSwitches = __Infer<typeof OwnShipSwitches>;
 
@@ -5297,6 +5314,21 @@ export const ShieldImpact = __t.object("ShieldImpact", {
 });
 export type ShieldImpact = __Infer<typeof ShieldImpact>;
 
+export const ShieldImpactDue = __t.object("ShieldImpactDue", {
+  key: __t.string(),
+  shipId: __t.string(),
+  sector: __t.u8(),
+  sequence: __t.u64(),
+  activatedMicros: __t.u64(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  strength: __t.f64(),
+  absorbed: __t.f64(),
+  kind: __t.string(),
+  offsetM: __t.f64(),
+});
+export type ShieldImpactDue = __Infer<typeof ShieldImpactDue>;
+
 export const ShieldImpactStatus = __t.object("ShieldImpactStatus", {
   key: __t.string(),
   shipId: __t.string(),
@@ -5958,6 +5990,13 @@ export const ShipLamps = __t.object("ShipLamps", {
 });
 export type ShipLamps = __Infer<typeof ShipLamps>;
 
+export const ShipLastShot = __t.object("ShipLastShot", {
+  shipId: __t.string(),
+  lastDamage: __t.u32(),
+  shotsLeft: __t.i32(),
+});
+export type ShipLastShot = __Infer<typeof ShipLastShot>;
+
 export const ShipLightning = __t.object("ShipLightning", {
   shipId: __t.string(),
   seed: __t.u32(),
@@ -6054,6 +6093,32 @@ export const ShipMiningNoticeStatus = __t.object("ShipMiningNoticeStatus", {
   expiresMicros: __t.u64(),
 });
 export type ShipMiningNoticeStatus = __Infer<typeof ShipMiningNoticeStatus>;
+
+export const ShipMissileDue = __t.object("ShipMissileDue", {
+  id: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  payload: __t.string(),
+  component: __t.string(),
+  variant: __t.string(),
+  vx: __t.f64(),
+  vy: __t.f64(),
+  launchedMicros: __t.u64(),
+  updatedMicros: __t.u64(),
+  targetShipId: __t.string(),
+  damage: __t.f64(),
+  radiusM: __t.f64(),
+  travelM: __t.f64(),
+  rangeM: __t.f64(),
+  aimM: __t.f64(),
+  aimX: __t.f64(),
+  aimY: __t.f64(),
+});
+export type ShipMissileDue = __Infer<typeof ShipMissileDue>;
 
 export const ShipMissileFlight = __t.object("ShipMissileFlight", {
   id: __t.string(),

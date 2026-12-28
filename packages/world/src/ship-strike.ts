@@ -64,6 +64,36 @@ export function save(ctx: Context, row: State) {
   else table.insert(row);
 }
 
+/** What the last shot of this ship did, for its own helm. */
+type LastShot = Pick<State, "shipId" | "lastDamage" | "shotsLeft">;
+export const lastShotOf = (
+  db: {
+    shipLastShot: {
+      shipId: { find(id: string): LastShot | null | undefined };
+    };
+  },
+  shipId: string,
+) =>
+  db.shipLastShot.shipId.find(shipId) ?? {
+    shipId,
+    lastDamage: 0,
+    shotsLeft: -1,
+  };
+export function keepLastShot(
+  { db }: { db: Pick<Context["db"], "shipLastShot"> },
+  shipId: string,
+  change: Partial<Pick<State, "lastDamage" | "shotsLeft">>,
+) {
+  const old = db.shipLastShot.shipId.find(shipId),
+    next = { ...lastShotOf(db, shipId), ...change };
+  if (!old) db.shipLastShot.insert(next);
+  else if (
+    old.lastDamage !== next.lastDamage ||
+    old.shotsLeft !== next.shotsLeft
+  )
+    db.shipLastShot.shipId.update(next);
+}
+
 export function applyShipStrike(
   ctx: Context,
   shipId: string,

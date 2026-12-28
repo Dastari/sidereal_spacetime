@@ -65,6 +65,7 @@ const STAYS: Readonly<Record<string, readonly string[]>> = {
     "shipDockingLink",
     "shipMiningBeam",
     "shipMiningNotice",
+    "shipMissileDue",
     "shipMissileFlight",
     "shipOrdnanceImpact",
     "shipSystemsClock",

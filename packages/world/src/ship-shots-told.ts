@@ -61,8 +61,13 @@ export const barrelOf = ({
   barrelMask,
 });
 
-/** World step, after every gun that fires in it. */
+/** World step, after every gun that fires in it. Also tells of the shields that were hit. */
 export function stepShotsTold({ db }: { db: Db }) {
+  for (const row of [...db.shieldImpactDue.iter()]) {
+    db.shieldImpactDue.key.delete(row.key);
+    if (db.shieldImpact.key.find(row.key)) db.shieldImpact.key.update(row);
+    else db.shieldImpact.insert(row);
+  }
   for (const { key } of [...db.shipShotDue.iter()]) {
     db.shipShotDue.key.delete(key);
     const trace = db.shipMountTrace.key.find(key),
