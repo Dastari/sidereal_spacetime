@@ -119,6 +119,8 @@ export type ShipSystemsState = {
   pending: string;
   budget: readonly { label: string; value: string }[];
   issues: readonly string[];
+  /** The first of them that is about power, for the page that shows only that. */
+  powerIssue?: string;
   engines: readonly {
     id: string;
     label: string;
