@@ -9,6 +9,7 @@ import type { Message } from "../message-line";
 import type { Play } from "./play";
 import { drawButton } from "../kit/display/button";
 import { frame, room } from "../kit/phone/frame";
+import { thumbWords } from "../kit/phone/thumb";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
 import { drawText, nameText } from "../kit/display/text";
 import { palette, type CanvasUI } from "../toolkit";
@@ -169,7 +170,7 @@ export function accessPrompt(
     tall = a.h > a.w;
   // Sideways it stands in the row of the readings, so a message has the whole width under it.
   const width = Math.min(164, a.w - (tall ? 102 : 386));
-  drawButton(
+  thumbWords(
     ui,
     "phone-access",
     choice[1],
@@ -177,7 +178,7 @@ export function accessPrompt(
       ? { x: a.x + a.w - width, y: a.y + 58, w: width, h: 48 }
       : { x: a.x + 262, y: a.y, w: width, h: 48 },
     () => open(ui, choice[0]),
-    { fontSize: 16 },
+    { lit: true },
   );
 }
 /** Once is enough: whoever plays upright knows it then. */
@@ -192,7 +193,12 @@ export function warnings(
   say: Play["say"],
   area: Rect,
   /** What stands there while there is nothing to say, and where, if not in the same place. */
-  quiet: { readonly text?: string; readonly at?: Rect } = {
+  quiet: {
+    readonly text?: string;
+    readonly at?: Rect;
+    /** Something must be seen at once: no advice now. */
+    readonly alarm?: boolean;
+  } = {
     text: s.zones?.join(" / "),
   },
   goal?: Play["goal"],
@@ -203,7 +209,7 @@ export function warnings(
         ...{ id: "lock:" + label, icon: "lock", tone: "warning" },
         ...{ title: label, text: status },
       })),
-      ...(ui.height > ui.width ? [SIDEWAYS] : []),
+      ...(ui.height > ui.width && !quiet.alarm ? [SIDEWAYS] : []),
     ]),
     at = quiet.at ?? area;
   if (said) return;

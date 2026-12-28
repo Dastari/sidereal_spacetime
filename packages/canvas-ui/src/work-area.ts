@@ -3,7 +3,7 @@ import {
   createPlacementStore,
   type PlacementStore,
 } from "./kit/overlays/window-geometry";
-import { showsYou } from "./you";
+import { showsBeside } from "./you";
 
 /** Where windows stand on a wide screen: beside the person in the middle, clear of what the player
  * needs while one is open. */
@@ -38,7 +38,7 @@ export function setWorkArea(
   canvas: object,
   area: Omit<WorkArea, "windows"> | undefined,
 ) {
-  if (area && showsYou(area.width, area.height))
+  if (area && showsBeside(area.width, area.height))
     areas.set(canvas, { ...area, windows: [] });
   else areas.delete(canvas);
 }
