@@ -3593,6 +3593,19 @@ export type OwnDialogueRow = __Infer<typeof OwnDialogueRow>;
 export const OwnDockedBoardingRequests = __t.object("OwnDockedBoardingRequests", {});
 export type OwnDockedBoardingRequests = __Infer<typeof OwnDockedBoardingRequests>;
 
+export const OwnDockedShipProjection = __t.object("OwnDockedShipProjection", {
+  shipId: __t.string(),
+  stationId: __t.string(),
+  berthId: __t.string(),
+  remainingL: __t.f64(),
+  capacityL: __t.f64(),
+  pumpL: __t.f64(),
+});
+export type OwnDockedShipProjection = __Infer<typeof OwnDockedShipProjection>;
+
+export const OwnDockedShips = __t.object("OwnDockedShips", {});
+export type OwnDockedShips = __Infer<typeof OwnDockedShips>;
+
 export const OwnEditReceipts = __t.object("OwnEditReceipts", {});
 export type OwnEditReceipts = __Infer<typeof OwnEditReceipts>;
 
