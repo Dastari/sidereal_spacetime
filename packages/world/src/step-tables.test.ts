@@ -1,0 +1,104 @@
+import { expect, test } from "vitest";
+import world from "./index";
+import { createWorldTestContext } from "./module-test-harness";
+import { REMEMBERED, rememberingTables } from "./step-tables";
+
+type Any = any;
+const { tables } = world.schemaType as Any;
+
+test("remembers by the primary key, and only rows that come back as they were written", () => {
+  for (const [name, [key, list]] of Object.entries<Any>(REMEMBERED)) {
+    const { columns, resolvedIndexes } = tables[name];
+    expect(columns[key].columnMetadata.isPrimaryKey, name).toBe(true);
+    // The database rounds these, and memory would not.
+    for (const [column, { typeBuilder }] of Object.entries<Any>(columns))
+      expect(typeBuilder.algebraicType.tag, name + "." + column).not.toBe(
+        "F32",
+      );
+    if (list) {
+      const [column] = resolvedIndexes.find(
+        (i: Any) => i.name === list,
+      ).columns;
+      expect(["String", "Product"]).toContain(
+        columns[column].typeBuilder.algebraicType.tag,
+      );
+    }
+  }
+});
+
+test("a step reads a row once and always sees its own writes, whichever way they are made", () => {
+  const { harness, operatorAuth } = createWorldTestContext();
+  harness.withReducerTx(operatorAuth, (c) => written(c as Any));
+});
+
+function written(ctx: Any) {
+  const plain = ctx.db;
+  const visit = (characterId: string, stationId = "a", deck = 1) => ({
+    ...{ characterId, stationId, deck, visitId: "v-" + characterId },
+    ...{ owner: ctx.sender, z: 0, linkId: "", hangarId: "" },
+    ...{ returnShipId: "", returnX: 0, returnY: 0, revision: 1n },
+  });
+  for (const id of ["one", "two", "three"])
+    plain.stationVisit.insert(visit(id));
+  const same = () => {
+    const { stationVisit } = ctx.db;
+    for (const id of ["one", "two", "three", "four"])
+      expect(stationVisit.characterId.find(id) ?? null).toEqual(
+        plain.stationVisit.characterId.find(id) ?? null,
+      );
+    for (const id of ["a", "b"])
+      expect([...stationVisit.by_station.filter(id)]).toEqual([
+        ...plain.stationVisit.by_station.filter(id),
+      ]);
+  };
+  rememberingTables(ctx, () => {
+    const { stationVisit } = ctx.db;
+    same();
+    stationVisit.characterId.update(visit("one", "b", 2));
+    same();
+    stationVisit.insert(visit("four"));
+    same();
+    stationVisit.characterId.delete("two");
+    same();
+    stationVisit.delete(stationVisit.characterId.find("three"));
+    same();
+    // What somebody does to their copy is theirs.
+    stationVisit.characterId.find("one").deck = 9;
+    for (const row of stationVisit.by_station.filter("a")) row.deck = 9;
+    same();
+    stationVisit.insert(visit("two", "b"));
+    stationVisit.by_station.delete("b");
+    same();
+    // Not a word from the memory once the step is over.
+    stationVisit.characterId.find("four");
+  });
+  expect(ctx.db).toBe(plain);
+  plain.stationVisit.characterId.update(visit("four", "b", 3));
+  expect(() =>
+    rememberingTables(ctx, () => {
+      same();
+      throw Error("stop");
+    }),
+  ).toThrow("stop");
+  expect(ctx.db).toBe(plain);
+}
+
+test("a known row is not asked of the database again", () => {
+  let asked = 0;
+  const row = { id: "one", localX: 1 },
+    character = {
+      insert: (r: object) => r,
+      id: {
+        find: () => (asked++, row),
+        update: (r: object) => r,
+      },
+    },
+    ctx = { db: { character } } as Any;
+  rememberingTables(ctx, () => {
+    ctx.db.character.id.find("one");
+    expect(ctx.db.character.id.find("one")).toEqual(row);
+    ctx.db.character.id.update({ ...row, localX: 2 });
+    expect(ctx.db.character.id.find("one").localX).toBe(2);
+  });
+  expect(asked).toBe(1);
+});

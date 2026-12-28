@@ -77,6 +77,7 @@ import {
   trustShipParts,
 } from "./ship-parts-kept";
 import { rememberingRows } from "./step-memory";
+import { rememberingTables } from "./step-tables";
 import { refreshSignals } from "./scanner-signals";
 import { findPlaces, setWildGates } from "./hidden-places";
 import { syncShipPlacesWithMotions } from "./ship-place";
@@ -2817,7 +2818,9 @@ function nobodyOnline(db: StepContext["db"]) {
  * give exactly the state of twenty transactions, but only their net change is logged. */
 function runWorldSteps(ctx: StepContext, times: bigint[], asleep: boolean) {
   for (const time of times)
-    rememberingRows(ctx.db, () => runWorldStep(ctx, time, asleep));
+    rememberingTables(ctx, () =>
+      rememberingRows(ctx.db, () => runWorldStep(ctx, time, asleep)),
+    );
 }
 /** Steps belong to the server, also when a login is what wakes the world. Returns the undo. */
 function actAsServer(ctx: StepContext, time: bigint) {
