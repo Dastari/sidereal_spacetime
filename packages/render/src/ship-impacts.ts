@@ -7,6 +7,7 @@
  * clean up. All of it goes into the one draw of the ship weapons (ship-activation-batch.ts).
  */
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Share } from "./fight-budget";
 import type { Struck } from "./struck-surface";
 import { Shape, type CombatBatch } from "./ship-activation-batch";
 import { shipFrame } from "./ship-frame";
@@ -143,6 +144,8 @@ interface Live extends Hit {
   gain: number;
   /** What the limit of strong flashes leaves of its light. */
   bright?: number;
+  /** Share of its pieces, told when it is first drawn. */
+  many?: number;
   /** Where the lightning of an EMP goes over the hull, from the hit. */
   arcs?: readonly Arc[];
 }
@@ -628,8 +631,7 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
       frame: { x: number; y: number },
       now: number,
       scale: number,
-      /** Share of the small pieces, 1 is all of them. */
-      many: number,
+      share: Share,
       reduced: boolean,
     ) {
       // Burnt places lie under everything else.
@@ -665,7 +667,12 @@ export function createShipImpacts(flashLimit = createFlashLimit()) {
               0.75 * (1 - t / 0.25),
             ] as const),
           );
-        else draw(batch, hit, now, scale, many);
+        // It keeps its pieces for as long as it lasts, or they would jump.
+        else
+          draw(
+            ...([batch, hit, now, scale] as const),
+            (hit.many ??= share(place.x, place.z)),
+          );
       }
     },
   };

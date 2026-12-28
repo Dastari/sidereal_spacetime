@@ -322,6 +322,7 @@ import SetSupercruiseReducer from "./set_supercruise_reducer";
 import SetTransitGateServiceReducer from "./set_transit_gate_service_reducer";
 import SetWalkFloorReducer from "./set_walk_floor_reducer";
 import SignOutGameReducer from "./sign_out_game_reducer";
+import SignalArrivalReadyReducer from "./signal_arrival_ready_reducer";
 import SnapTractorCargoToGridReducer from "./snap_tractor_cargo_to_grid_reducer";
 import SocketShipComponentReducer from "./socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_reducer";
@@ -424,6 +425,7 @@ import OwnAfterburnerRow from "./own_afterburner_table";
 import OwnAppearanceRow from "./own_appearance_table";
 import OwnAreaPassesRow from "./own_area_passes_table";
 import OwnArenaPrizesRow from "./own_arena_prizes_table";
+import OwnArrivalSceneryRow from "./own_arrival_scenery_table";
 import OwnAuthoredFlightActuatorsRow from "./own_authored_flight_actuators_table";
 import OwnAuthoredFlightFittingsRow from "./own_authored_flight_fittings_table";
 import OwnAuthoredFlightPhysicsRow from "./own_authored_flight_physics_table";
@@ -584,7 +586,11 @@ import OwnTractorBeamLinksRow from "./own_tractor_beam_links_table";
 import OwnWorldAdmissionRow from "./own_world_admission_table";
 import OwnYardOffersRow from "./own_yard_offers_table";
 import PublishedItemDefinitionsRow from "./published_item_definitions_table";
+import RoomActionsRow from "./room_actions_table";
 import RoomCrewRow from "./room_crew_table";
+import RoomDronesRow from "./room_drones_table";
+import RoomEffectsRow from "./room_effects_table";
+import RoomLooksRow from "./room_looks_table";
 import VisibleAbilityCuesRow from "./visible_ability_cues_table";
 import VisibleActiveEffectsRow from "./visible_active_effects_table";
 import VisibleActuatorExhaustRow from "./visible_actuator_exhaust_table";
@@ -851,6 +857,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnArenaPrizesRow),
+  ownArrivalScenery: __table({
+    name: 'own_arrival_scenery',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnArrivalSceneryRow),
   ownAuthoredFlightActuators: __table({
     name: 'own_authored_flight_actuators',
     indexes: [
@@ -1971,6 +1984,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, PublishedItemDefinitionsRow),
+  roomActions: __table({
+    name: 'room_actions',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RoomActionsRow),
   roomCrew: __table({
     name: 'room_crew',
     indexes: [
@@ -1978,6 +1998,27 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, RoomCrewRow),
+  roomDrones: __table({
+    name: 'room_drones',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RoomDronesRow),
+  roomEffects: __table({
+    name: 'room_effects',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RoomEffectsRow),
+  roomLooks: __table({
+    name: 'room_looks',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RoomLooksRow),
   visibleAbilityCues: __table({
     name: 'visible_ability_cues',
     indexes: [
@@ -2823,6 +2864,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_transit_gate_service", SetTransitGateServiceReducer),
   __reducerSchema("set_walk_floor", SetWalkFloorReducer),
   __reducerSchema("sign_out_game", SignOutGameReducer),
+  __reducerSchema("signal_arrival_ready", SignalArrivalReadyReducer),
   __reducerSchema("snap_tractor_cargo_to_grid", SnapTractorCargoToGridReducer),
   __reducerSchema("socket_ship_component", SocketShipComponentReducer),
   __reducerSchema("spawn_construction_blueprint", SpawnConstructionBlueprintReducer),
@@ -2907,7 +2949,7 @@ const REMOTE_MODULE = {
     cliVersion: "2.19.0" as const,
   },
   tables: tablesSchema.schemaType.tables,
-  viewsWithArgs: ["area_ship_exhaust", "area_ship_motion", "room_crew"],
+  viewsWithArgs: ["area_ship_exhaust", "area_ship_motion", "room_actions", "room_crew", "room_drones", "room_effects", "room_looks"],
   reducers: reducersSchema.reducersType.reducers,
   ...proceduresSchema,
 } satisfies __RemoteModule<

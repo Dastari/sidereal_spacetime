@@ -205,6 +205,20 @@ describe("Ship Hall build queue UI states (#986)", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.detail).toBe("Aboard WREN");
   });
+  it("identifies the local drone bay and its working level on a player station", () => {
+    const job = baseQueue({
+      stationId: "",
+      droneTier: "common",
+      droneCount: 2,
+      currentTargetJson: JSON.stringify({ target: [1, 2, 3], droneLevel: 3 }),
+    });
+    const view = queuePanelView(job, 1_010_000_000n, { cancel: vi.fn() });
+    expect(view.order.prices).toContainEqual({
+      label: "Drones",
+      price: "2 Common Lv 3 (drone bay)",
+    });
+  });
+
   it("running: shows now, next, time left, drones at work, Cancel, and active repair-drone flights", () => {
     const q = baseQueue();
     const cancel = vi.fn();

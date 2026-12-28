@@ -59,16 +59,20 @@ const encode = (c: number) =>
 /** The square of a painted plate at a point of a triangle, or nothing on plain paint. */
 function squareAt(
   { pattern, marks }: NonNullable<HullSurface["paintwork"]>,
-  [a, b, c]: readonly number[],
-  [w, t, s]: readonly number[],
+  a: number,
+  b: number,
+  c: number,
+  w: number,
+  t: number,
+  s: number,
 ) {
-  const rows = marks[3 * a + 2];
-  if (!rows || marks[3 * b + 2] !== rows || marks[3 * c + 2] !== rows) return;
-  const at = (k: number) =>
-    w * marks[3 * a + k] + t * marks[3 * b + k] + s * marks[3 * c + k];
-  const up = at(1);
+  // Same three-float stride as positions. Reuse the triangle offsets for every sample.
+  const rows = marks[a + 2];
+  if (!rows || marks[b + 2] !== rows || marks[c + 2] !== rows) return;
+  const up = w * marks[a + 1] + t * marks[b + 1] + s * marks[c + 1];
   if (up < 0 || up > rows) return;
-  return (Math.floor(at(0)) + Math.floor(up)) % 2 ? pattern.a : pattern.b;
+  const across = w * marks[a] + t * marks[b] + s * marks[c];
+  return (Math.floor(across) + Math.floor(up)) % 2 ? pattern.a : pattern.b;
 }
 
 export function bakeHull({
@@ -94,10 +98,13 @@ export function bakeHull({
   const grid = new Float32Array(p.length);
   for (let i = 0; i < p.length; i++)
     grid[i] = (p[i] - lo[i % 3]) / scale[i % 3] - 0.5;
+  // Each projection consumes its depths before the next one starts.
+  const near = new Float32Array(SIZE * SIZE);
+  const far = new Float32Array(near.length);
   for (let d = 0; d < 3; d++) {
     const [u, v] = axes[d];
-    const near = new Float32Array(SIZE * SIZE).fill(-Infinity);
-    const far = new Float32Array(near.length).fill(Infinity);
+    near.fill(-Infinity);
+    far.fill(Infinity);
     for (let i = 0; i < indices.length; i += 3) {
       const a = indices[i] * 3,
         b = indices[i + 1] * 3,
@@ -128,13 +135,7 @@ export function bakeHull({
           if (front) near[h] = z;
           if (back) far[h] = z;
           const offset = 4 * ((j + PAD) * WIDTH + d * TILE + k + PAD);
-          const square =
-            paintwork &&
-            squareAt(
-              paintwork,
-              [indices[i], indices[i + 1], indices[i + 2]],
-              [w, t, s],
-            );
+          const square = paintwork && squareAt(paintwork, a, b, c, w, t, s);
           for (let channel = 0; channel < 3; channel++) {
             const value = encode(
               square?.[channel] ??
@@ -163,11 +164,13 @@ export function bakeHull({
         pixels[offset] = pixels[offset + 4 * TILE * WIDTH] = 255;
       }
   }
+  const neighbours = [-4, 4, -WIDTH * 4, WIDTH * 4];
   for (let pass = 1; pass <= PAD; pass++) {
     for (let i = WIDTH + 1; i < WIDTH * (HEIGHT - 1) - 1; i++) {
       const o = i * 4;
       if (pixels[o + 3]) continue;
-      for (const n of [o - 4, o + 4, o - WIDTH * 4, o + WIDTH * 4]) {
+      for (let j = 0; j < neighbours.length; j++) {
+        const n = o + neighbours[j];
         if (pixels[n + 3] <= 255 - pass) continue;
         pixels[o] = pixels[n];
         pixels[o + 1] = pixels[n + 1];
@@ -225,8 +228,9 @@ export function bakeHull({
       top[i] = Math.max(snap(top[i]), base[i] + quantum);
     }
   // Merge equal-height rectangles; emit only exposed wall intervals.
+  const used = new Uint8Array(top.length);
   for (const heights of [top, base]) {
-    const used = new Uint8Array(top.length);
+    used.fill(0);
     for (let j = 0; j < CELLS; j++)
       for (let i = 0; i < CELLS; i++) {
         const start = j * CELLS + i,
@@ -297,11 +301,12 @@ function spread(pixels: Uint8Array) {
         const i = way > 0 ? n : TILE * TILE - 1 - n,
           at = 4 * (first + Math.floor(i / TILE) * WIDTH + (i % TILE));
         if (pixels[at + 3]) continue;
-        const from = [
-          n % TILE ? at - 4 * way : -1,
-          n >= TILE ? at - 4 * way * WIDTH : -1,
-        ].find((k) => k >= 0 && pixels[k + 3]);
-        if (from !== undefined) pixels.copyWithin(at, from, from + 4);
+        const previous = at - 4 * way;
+        const row = at - 4 * way * WIDTH;
+        if (n % TILE && pixels[previous + 3])
+          pixels.copyWithin(at, previous, previous + 4);
+        else if (n >= TILE && pixels[row + 3])
+          pixels.copyWithin(at, row, row + 4);
       }
   }
 }

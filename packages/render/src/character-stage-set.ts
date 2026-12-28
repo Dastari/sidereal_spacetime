@@ -14,106 +14,56 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { PLATFORM } from "./character-stage-layout";
 
-/** Eight flat faces around a profile of [radius, height] pairs, one face towards the viewer. */
-function octagon(
-  profile: readonly (readonly [number, number])[],
-  positions: number[],
-  indices: number[],
-) {
-  const corner = (r: number, y: number, i: number) => {
-    const a = ((i + 0.5) * Math.PI) / 4;
-    return [r * Math.sin(a), y, r * Math.cos(a)];
-  };
-  for (let i = 0; i + 1 < profile.length; i++)
-    for (let side = 0; side < 8; side++) {
-      const [r0, y0] = profile[i],
-        [r1, y1] = profile[i + 1];
-      const at = positions.length / 3;
-      positions.push(
-        ...corner(r0, y0, side - 1),
-        ...corner(r0, y0, side),
-        ...corner(r1, y1, side),
-        ...corner(r1, y1, side - 1),
-      );
-      indices.push(at, at + 1, at + 2, at, at + 2, at + 3);
+// Keep the top at the layout's foot plane. Only the thin housing hangs below it.
+const { radius, height } = PLATFORM;
+const depth = radius * 0.122;
+const segments = 120;
+type Profile = readonly (readonly [
+  radiusFraction: number,
+  y: number,
+  brightness?: number,
+])[];
+type Arc = (
+  profile: Profile,
+  count?: number,
+  gap?: number,
+  dim?: (index: number) => number,
+) => void;
+
+/** Revolve a cross-section, sharing vertices along each arc but keeping crisp bevels. */
+function discMesh(name: string, scene: Scene, build: (arc: Arc) => void) {
+  const positions: number[] = [],
+    indices: number[] = [],
+    colors: number[] = [];
+  build((profile, count = 1, gap = 0, dim = () => 1) => {
+    const steps = Math.ceil(segments / count);
+    for (let section = 0; section < count; section++) {
+      const value = dim(section);
+      for (let row = 1; row < profile.length; row++) {
+        for (let i = 0; i <= steps; i++) {
+          const angle =
+            ((section + gap / 2 + (i / steps) * (1 - gap)) * 2 * Math.PI) /
+            count;
+          const x = Math.sin(angle) * radius,
+            z = Math.cos(angle) * radius;
+          const at = positions.length / 3;
+          for (const [r, y, brightness = 1] of [
+            profile[row - 1],
+            profile[row],
+          ]) {
+            positions.push(r * x, y, r * z);
+            const level = value * brightness;
+            colors.push(level, level, level, 1);
+          }
+          if (i) indices.push(at - 2, at, at + 1, at - 2, at + 1, at - 1);
+        }
+      }
     }
-}
-function box(
-  centre: readonly [number, number, number],
-  size: readonly [number, number, number],
-  angle: number,
-  positions: number[],
-  indices: number[],
-) {
-  const [w, h, d] = size.map((v) => v / 2);
-  const c = Math.min(w, h, d) * 0.32;
-  const s = Math.sin(angle),
-    k = Math.cos(angle);
-  const add = (points: number[][]) => {
-    const at = positions.length / 3;
-    for (const [x, y, z] of points)
-      positions.push(
-        centre[0] + x * k + z * s,
-        centre[1] + y,
-        centre[2] - x * s + z * k,
-      );
-    for (let i = 2; i < points.length; i++)
-      indices.push(at, at + i - 1, at + i);
-  };
-  // Outer face with a bevel to each neighbour, then the sides and the top.
-  add([
-    [-w + c, -h, d],
-    [w - c, -h, d],
-    [w - c, h - c, d],
-    [-w + c, h - c, d],
-  ]);
-  add([
-    [-w + c, h - c, d],
-    [w - c, h - c, d],
-    [w - c, h, d - c],
-    [-w + c, h, d - c],
-  ]);
-  add([
-    [w - c, -h, d],
-    [w, -h, d - c],
-    [w, h, d - c],
-    [w - c, h - c, d],
-  ]);
-  add([
-    [-w, -h, d - c],
-    [-w + c, -h, d],
-    [-w + c, h - c, d],
-    [-w, h, d - c],
-  ]);
-  add([
-    [w, -h, d - c],
-    [w, -h, -d],
-    [w, h, -d],
-    [w, h, d - c],
-  ]);
-  add([
-    [-w, -h, -d],
-    [-w, -h, d - c],
-    [-w, h, d - c],
-    [-w, h, -d],
-  ]);
-  add([
-    [-w, h, d - c],
-    [w, h, d - c],
-    [w, h, -d],
-    [-w, h, -d],
-  ]);
-}
-function flatMesh(
-  name: string,
-  scene: Scene,
-  positions: number[],
-  indices: number[],
-) {
+  });
   const data = new VertexData();
-  // The builders wind anticlockwise as seen from outside in right-handed space.
   data.positions = positions;
   data.indices = indices;
+  if (colors.some((v) => v !== 1)) data.colors = colors;
   const normals: number[] = [];
   VertexData.ComputeNormals(positions, indices, normals, {
     useRightHandedSystem: true,
@@ -122,6 +72,7 @@ function flatMesh(
   const mesh = new Mesh(name, scene);
   data.applyToMesh(mesh);
   mesh.isPickable = false;
+  mesh.setEnabled(false);
   return mesh;
 }
 
@@ -136,8 +87,7 @@ void main() {
   vClip = worldViewProjection * vec4(position, 1.0);
   gl_Position = vClip;
 }`;
-/** Grounding under a platform: a contact shadow, the light spilling from its edge
- * and a soft reflection, all laid over the painted floor. */
+/** A dial of 24 long marks and 72 short ones, outside the luminous rim. */
 const floorFragment = `precision highp float;
 varying vec2 vUV;
 varying vec4 vClip;
@@ -147,25 +97,23 @@ uniform float shown;
 uniform float reflective;
 uniform vec2 texel;
 uniform sampler2D mirror;
-float octagon(vec2 p) {
-  p = abs(p);
-  return max(max(p.x, p.y), (p.x + p.y) * .70710678);
-}
 void main() {
-  vec2 p = (vUV - .5) * 2.0 * 2.1;
-  float edge = octagon(p) - .924;
-  float shadow = (1.0 - smoothstep(-.05, .34, edge)) * .82;
-  float spill = exp(-max(edge, 0.0) * 4.6) * step(-.12, edge);
-  float wide = exp(-max(edge, 0.0) * 1.7) * .34;
-  vec3 light = vec3(.05, .36, 1.0) * (spill * .55 + wide) * lit;
-  float angle=atan(p.y,p.x);
-  float r=length(p);
-  float outer=exp(-abs(r-1.22)*125.)*step(.28,fract(angle*1.27324+time*.21));
-  float inner=exp(-abs(r-1.13)*70.)*step(.19,fract(angle*1.90986-time*.29));
-  light+=vec3(.07,.85,1.)*(outer+inner*1.4)*lit;
+  vec2 p = (vUV - .5) * 4.2;
+  float r = length(p);
+  float edge = r - 1.0;
+  float shadow = (1.0 - smoothstep(-.05, .36, edge)) * .84;
+  float spill = exp(-abs(edge)*7.);
+  vec3 light = vec3(.02, .28, .96) * spill * lit;
+  float turn = atan(p.y, p.x) / 6.2831853 - time * .012;
+  float dial = abs(fract(turn * 96. + .5) - .5);
+  float major = 1. - step(.11, abs(fract(turn * 24. + .5) - .5));
+  float ticks = (1. - smoothstep(.027, .105, dial))
+    * (1. - smoothstep(.016, .029 + major * .042, abs(r - 1.116))) * (.42 + major * .58);
+  float rail = exp(-abs(r - 1.10) * 115.) * .5;
+  light += vec3(.19, .84, 1.) * (ticks + rail) * lit;
   vec2 at = vClip.xy / vClip.w * .5 + .5;
   vec4 image = vec4(0.0);
-  // The painted floor is brushed: it stretches reflections towards the viewer.
+  // Stretch the reflection towards the viewer.
   for (int i = 0; i < 7; i++) {
     float s = float(i) - 3.0;
     image += texture2D(mirror, at + vec2(texel.x * s * .5, texel.y * s * 1.8));
@@ -179,111 +127,76 @@ void main() {
   gl_FragColor = vec4(color, alpha);
 }`;
 export function createStageSet(scene: Scene, mirror: BaseTexture) {
-  const { radius, height } = PLATFORM;
+  const bottom = height - depth;
+  const body = discMesh("platform-body", scene, (arc) => {
+    arc([
+      [0.91, bottom],
+      [0.98, bottom + 0.009],
+      [1, bottom + 0.02],
+      [1, height - 0.021],
+      [0.98, height - 0.006],
+      [0.96, height - 0.004],
+      [0.86, height - 0.004],
+      [0.82, height],
+      [0, height],
+    ]);
+  });
   const metal = new PBRMaterial("platform-metal", scene);
-  metal.albedoColor = Color3.FromHexString("#39406a").toLinearSpace();
-  metal.metallic = 0.55;
-  metal.roughness = 0.42;
-  metal.backFaceCulling = false;
-  metal.twoSidedLighting = true;
-  const trim = metal.clone("platform-trim");
-  trim.albedoColor = Color3.FromHexString("#7a80aa").toLinearSpace();
-  trim.roughness = 0.5;
-  const deck = metal.clone("platform-deck");
-  deck.albedoColor = Color3.FromHexString("#2a3160").toLinearSpace();
-  deck.roughness = 0.3;
-
-  const build = (
-    name: string,
-    material: PBRMaterial,
-    fill: (positions: number[], indices: number[]) => void,
-  ) => {
-    const positions: number[] = [],
-      indices: number[] = [];
-    fill(positions, indices);
-    const mesh = flatMesh(name, scene, positions, indices);
-    mesh.material = material;
-    mesh.receiveShadows = true;
-    mesh.setEnabled(false);
-    return mesh;
-  };
-  const r = radius,
-    h = height;
-  const sources = [
-    build("platform-body", metal, (p, i) => {
-      octagon(
-        [
-          [r * 0.97, 0],
-          [r * 0.97, 0.05],
-          [r * 0.93, 0.066],
-          [r * 0.9, 0.07],
-          [r * 0.9, 0.1],
-          [r * 0.96, 0.112],
-          [r * 0.97, 0.12],
-          [r * 0.97, h - 0.024],
-          [r * 0.93, h],
-          [r * 0.86, h],
-          [r * 0.86, h - 0.012],
-        ],
-        p,
-        i,
-      );
-    }),
-    build("platform-deck", deck, (p, i) => {
-      octagon(
-        [
-          [r * 0.8, h - 0.012],
-          [r * 0.8, h - 0.002],
-          [r * 0.55, h - 0.002],
-          [r * 0.545, h - 0.008],
-          [r * 0.53, h - 0.008],
-          [r * 0.525, h - 0.002],
-          [0.001, h - 0.002],
-        ],
-        p,
-        i,
-      );
-    }),
-    build("platform-trim", trim, (p, i) => {
-      for (let corner = 0; corner < 8; corner++) {
-        const a = ((corner + 0.5) * Math.PI) / 4;
-        const d = r * 0.945;
-        box(
-          [Math.sin(a) * d, 0.127, Math.cos(a) * d],
-          [0.15, 0.254, 0.085],
-          a,
-          p,
-          i,
-        );
-        box(
-          [Math.sin(a) * d * 1.035, 0.035, Math.cos(a) * d * 1.035],
-          [0.2, 0.07, 0.09],
-          a,
-          p,
-          i,
-        );
-      }
-    }),
-  ];
-  const strip = build("platform-light", metal, (p, i) => {
-    octagon(
+  metal.albedoColor = Color3.FromHexString("#17406b").toLinearSpace();
+  metal.emissiveColor = new Color3(0.016, 0.068, 0.139);
+  metal.metallic = 0.45;
+  metal.roughness = 0.5;
+  body.material = metal;
+  body.receiveShadows = true;
+  const strip = discMesh("platform-light", scene, (arc) => {
+    // The outer lip stays continuous. The inner arcs and side windows move together.
+    arc([
+      [0.993, height - 0.011],
+      [0.977, height],
+      [0.966, height],
+    ]);
+    arc(
       [
-        [r * 0.855, h - 0.006],
-        [r * 0.805, h - 0.006],
+        [0.91, height],
+        [0.89, height],
       ],
-      p,
-      i,
+      8,
+      0.085,
     );
-    octagon(
+    arc(
       [
-        [r * 0.905, 0.074],
-        [r * 0.905, 0.097],
+        [0.705, height + 0.001],
+        [0.695, height + 0.001],
       ],
-      p,
-      i,
+      1,
+      0,
+      () => 0.32,
+    );
+    arc(
+      [
+        [1.002, bottom + 0.032],
+        [1.002, bottom + 0.049],
+      ],
+      27,
+      0.26,
+      (i) => (i % 3 === 0 ? 1 : 0.36),
     );
   });
 
+  // A soft pool of light on the deck and a tapering projection under a free slot.
+  const projector = discMesh("platform-projector", scene, (arc) => {
+    arc([
+      [0.86, height + 0.002, 0],
+      [0.48, height + 0.002, 0.19],
+      [0.2, height + 0.002, 0.68],
+      [0, height + 0.002, 1],
+    ]);
+    arc([
+      [0.23, height + 0.003, 0.2],
+      [0.36, height + 0.32, 0.065],
+      [0.56, height + 0.75, 0],
+    ]);
+  });
   const floorMaterial = () => {
     const m = new ShaderMaterial(
       "platform-floor-light",
@@ -318,12 +231,9 @@ export function createStageSet(scene: Scene, mirror: BaseTexture) {
   };
   const createPlatform = () => {
     const root = new TransformNode("platform", scene);
-    const parts = sources.map((source) => {
-      const part = source.createInstance(source.name);
-      part.parent = root;
-      part.isPickable = false;
-      return part;
-    });
+    const part = body.createInstance(body.name);
+    part.parent = root;
+    part.isPickable = false;
     const light = strip.clone("platform-light", root);
     light.setEnabled(true);
     const glow = new StandardMaterial("platform-light", scene);
@@ -331,32 +241,46 @@ export function createStageSet(scene: Scene, mirror: BaseTexture) {
     glow.diffuseColor = glow.specularColor = Color3.Black();
     glow.backFaceCulling = false;
     light.material = glow;
+    const projection = projector.clone("platform-projector", root);
+    const pool = glow.clone("platform-projection");
+    pool.disableDepthWrite = true;
+    pool.alphaMode = Constants.ALPHA_ADD;
+    pool.alpha = 0.76;
+    pool.emissiveColor = new Color3(0.08, 0.8, 1);
+    projection.material = pool;
     const floor = CreateGround(
       "platform-floor-light",
-      { width: r * 4.2, height: r * 4.2 },
+      { width: radius * 4.2, height: radius * 4.2 },
       scene,
     );
-    floor.position.y = 0.002;
+    floor.position.y = bottom - 0.002;
     floor.parent = root;
     floor.isPickable = false;
     const floorLight = floorMaterial();
     floor.material = floorLight;
     return {
       root,
-      parts,
+      parts: [part],
       light,
       floor,
       set(focus: number, occupied: number, shown: number, time = 0) {
         root.setEnabled(shown > 0.01);
         // Everyone's platform is lit; the centre burns brighter, an empty one stays dim.
         const power =
-          (0.48 +
-            occupied * 0.25 +
-            focus * 0.45 +
-            0.09 * Math.sin(time * 2.2)) *
+          (0.72 +
+            occupied * 0.11 +
+            focus * 0.29 +
+            0.06 * Math.sin(time * 2.2)) *
           shown;
         floorLight.setFloat("time", time);
-        glow.emissiveColor.set(0.5 * power, 0.82 * power, 1.2 * power);
+        light.rotation.y = time * 0.34;
+        projection.setEnabled(!occupied);
+        pool.alpha = power * 0.82;
+        glow.emissiveColor.set(
+          0.22 * power,
+          (0.78 + focus * 0.18) * power,
+          1.18 * power,
+        );
         floorLight.setFloat("lit", power);
         floorLight.setFloat("shown", shown);
       },
@@ -366,6 +290,7 @@ export function createStageSet(scene: Scene, mirror: BaseTexture) {
       dispose() {
         root.dispose();
         glow.dispose();
+        pool.dispose();
         floorLight.dispose();
       },
     };
@@ -400,24 +325,21 @@ uniform reflective: f32;
 uniform texel: vec2f;
 var mirrorSampler: sampler;
 var mirror: texture_2d<f32>;
-fn octagon(pIn: vec2f) -> f32 {
-  var p = pIn;
-  p = abs(p);
-  return max(max(p.x, p.y), (p.x + p.y) * .70710678);
-}
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
-  let p = (fragmentInputs.vUV - .5) * 2.0 * 2.1;
-  let edge = octagon(p) - .924;
-  let shadow = (1.0 - smoothstep(-.05, .34, edge)) * .82;
-  let spill = exp(-max(edge, 0.0) * 4.6) * step(-.12, edge);
-  let wide = exp(-max(edge, 0.0) * 1.7) * .34;
-  var light = vec3f(.05, .36, 1.0) * (spill * .55 + wide) * uniforms.lit;
-  let angle = atan2(p.y, p.x);
+  let p = (fragmentInputs.vUV - .5) * 4.2;
   let r = length(p);
-  let outer = exp(-abs(r - 1.22) * 125.) * step(.28, fract(angle * 1.27324 + uniforms.time * .21));
-  let inner = exp(-abs(r - 1.13) * 70.) * step(.19, fract(angle * 1.90986 - uniforms.time * .29));
-  light += vec3f(.07, .85, 1.) * (outer + inner * 1.4) * uniforms.lit;
+  let edge = r - 1.0;
+  let shadow = (1.0 - smoothstep(-.05, .36, edge)) * .84;
+  let spill = exp(-abs(edge)*7.);
+  var light = vec3f(.02, .28, .96) * spill * uniforms.lit;
+  let turn = atan2(p.y, p.x) / 6.2831853 - uniforms.time * .012;
+  let dial = abs(fract(turn * 96. + .5) - .5);
+  let major = 1. - step(.11, abs(fract(turn * 24. + .5) - .5));
+  let ticks = (1. - smoothstep(.027, .105, dial))
+    * (1. - smoothstep(.016, .029 + major * .042, abs(r - 1.116))) * (.42 + major * .58);
+  let rail = exp(-abs(r - 1.10) * 115.) * .5;
+  light += vec3f(.19, .84, 1.) * (ticks + rail) * uniforms.lit;
   let at = fragmentInputs.vClip.xy / fragmentInputs.vClip.w * .5 + .5;
   var image: vec4f = vec4f(0.0);
   for (var i: i32 = 0; i < 7; i++) {

@@ -1,4 +1,5 @@
 import type { Scene } from "@babylonjs/core/scene";
+import type { ShaderPriority } from "./shader-budget";
 import { buildShadersAhead, framePassed } from "./mesh-readiness";
 import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type {
@@ -662,8 +663,16 @@ export async function prepareDrawsAhead(
   meshes: readonly AbstractMesh[],
   current: () => boolean,
   tag: WebGPUPipelinePrewarmTag = "scene",
+  priority: ShaderPriority = "next",
 ) {
-  await buildShadersAhead(meshes, () => framePassed(scene), current);
+  await buildShadersAhead(
+    meshes,
+    () => framePassed(scene),
+    current,
+    false,
+    false,
+    priority,
+  );
   if (current()) enqueueWebGPUPipelinePrewarm(scene, meshes, tag);
 }
 

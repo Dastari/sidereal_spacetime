@@ -23,7 +23,7 @@ import {
   type StationOpening,
 } from "@sidereal/sim/station-structure";
 import { padRect } from "@sidereal/sim/station-pad";
-import { wallPrintsOf } from "@sidereal/sim/station-wall-signs";
+import { wallPrintsOf, wallPrintSteps } from "@sidereal/sim/station-wall-signs";
 import {
   createStationFurniture,
   type StationFurniture,
@@ -31,15 +31,22 @@ import {
 } from "./furniture";
 import { drawPipeEnd, pipeEnds } from "../station-furnish/pipe-ends";
 import { overheadRows } from "../gantry-rows";
-import { createInsetNativeBatches } from "../inset-native-batches";
+import {
+  insetNativeBatchSteps,
+  type InsetNativeBatches,
+  type InsetNativeBatchOptions,
+} from "../inset-native-batches";
+import { finishSteps, pausing } from "../steps";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
 import {
+  LAMP_REACH_M,
   createStationGeometry,
   type StationGeometry,
   type StationGeometryOptions,
   type StationLight,
   type StationWallCullPlane,
 } from "./geometry";
+import { lampShadow, type LampWall } from "../lamp-walls";
 import { stationFloorShade, type StationFloorShade } from "./floor-shade";
 import { stationGlowCards } from "./glow-cards";
 import {
@@ -125,12 +132,21 @@ export interface StationRoomView {
   triangles: number;
   /** Laid over the floor; the rooms in view share one mesh. */
   shade?: StationFloorShade;
-  /** Repacks per-room static batches after visibility, wall-cut, or furniture LOD changes. */
+  /** Tells the room's batches what is shown now, after a change of walls or furniture. */
   syncBatches(): void;
   /** Whether walls and floor currently use near (LOD 0) detail. */
   structureNear: boolean;
-  /** Switch walls and floor between near (LOD 0) and far (LOD 1) detail, building on demand. */
-  setStructureNear(near: boolean): boolean;
+  /**
+   * Walls and floor near (LOD 0) or far (LOD 1), and full detail for the
+   * furniture round the player, in small steps. The room stays as it is until
+   * the last step, which puts all that is new in its place. Undefined: it has
+   * all of that already.
+   */
+  detail(
+    near: boolean,
+    player: StationPoint,
+    own: boolean,
+  ): Generator<void, void> | undefined;
 }
 
 const wingOf = (plan: StationPlan, id: string) =>
@@ -385,11 +401,7 @@ type RoomParts = [
   farStructure?: boolean,
 ];
 export function createStationRoom(...parts: RoomParts) {
-  const steps = stationRoomSteps(...parts);
-  for (;;) {
-    const { done, value } = steps.next();
-    if (done) return value;
-  }
+  return finishSteps(stationRoomSteps(...parts));
 }
 /** The same in small steps, for a room that nobody sees yet. Its node is there
  * from the first step; the caller hides it, and disposes it to give up. */
@@ -422,21 +434,35 @@ export function* stationRoomSteps(
   const node = new TransformNode(`station-room:${roomId}`, scene);
   node.parent = parent;
   node.position.y = layout.elevationM;
+  yield node;
+  yield* pausing(node, wallPrintSteps(plan, station.furnish));
   let triangles = 0;
+  const walls: LampWall[] = [];
+  for (const side of layout.sides)
+    for (const { wall } of side.walls) {
+      if (wall.glass || (wall.kind !== "wall" && wall.kind !== "hull"))
+        continue;
+      walls.push([wall.a[0], -wall.a[1], wall.b[0], -wall.b[1]]);
+    }
   const lights: StationLight[] = [],
+    addLight = (light: StationLight) => {
+      light.shadow = lampShadow(walls, light.at[0], light.at[2], LAMP_REACH_M);
+      lights.push(light);
+    },
     lampsOf = (geometry: StationGeometry) => {
       for (const { at, watts, slot, row } of geometry.lamps)
-        lights.push({ at, watts, color: materials.lampColor(slot, row) });
+        addLight({ at, watts, color: materials.lampColor(slot, row) });
     };
-  const finish = (
+  const finish = function* (
     geometry: ReturnType<typeof createStationGeometry>,
     name: string,
     role: MeshRole,
     material = materials.solid,
     target: TransformNode = node,
-  ) => {
+    shown = true,
+  ): Generator<void, Mesh[]> {
     // From space the sun lights a room as well.
-    geometry.light(
+    yield* geometry.lightSteps(
       lights,
       fromSpace
         ? behindGlass
@@ -446,7 +472,7 @@ export function* stationRoomSteps(
       !fromSpace,
       worn,
     );
-    const meshes = geometry.buildParts(
+    const makes = yield* geometry.partSteps(
       `station:${roomId}:${name}`,
       scene,
       turnOf(room.wing),
@@ -454,12 +480,17 @@ export function* stationRoomSteps(
       !fromSpace && name !== "curtain",
     );
     triangles += geometry.triangles;
-    for (const mesh of meshes) {
+    const meshes: Mesh[] = [];
+    for (const make of makes) {
+      const mesh = make();
+      meshes.push(mesh);
+      if (!shown) mesh.setEnabled(false);
       mesh.parent = target;
       mesh.material = material;
       if (!fromSpace) mesh.layerMask |= COVERED;
       mesh.receiveShadows = false;
       setMeshRole(mesh, role);
+      yield;
     }
     return meshes;
   };
@@ -519,10 +550,14 @@ export function* stationRoomSteps(
       };
   const turnOf = (wing: string) =>
     ((plan.wings.find(({ id }) => id === wing)?.angleDeg ?? 0) * Math.PI) / 180;
-  const layBase = (far: boolean, collectLights: boolean) => {
+  const layBase = function* (
+    far: boolean,
+    collectLights: boolean,
+  ): Generator<void, { base: StationGeometry; curtains?: StationGeometry }> {
     const base = createStationGeometry(row, interiorSolidOpts);
     const curtains = collectLights ? createStationGeometry(row) : undefined;
     for (const floor of layout.room.drawnFloors) {
+      yield;
       // Floors are rectangles of the wing grid, or a joint's own small shape.
       const a = floor[0]!,
         b = floor[1]!,
@@ -584,7 +619,7 @@ export function* stationRoomSteps(
       for (let i = 0; i < nx; i++)
         for (let j = 0; j < ny; j++) {
           const [u, v] = [(i + 0.5) / nx, (j + 0.5) / ny];
-          lights.push({
+          addLight({
             at: [
               a[0] + (b[0] - a[0]) * u + (d[0] - a[0]) * v,
               CEILING_M,
@@ -595,7 +630,8 @@ export function* stationRoomSteps(
           });
         }
     }
-    for (const side of layout.sides)
+    for (const side of layout.sides) {
+      yield;
       for (const { from, length, wall } of side.walls) {
         const sink = base.at(from[0], from[1], 0, side.turn);
         if (wall.kind === "rail" && room.kind !== "void") {
@@ -631,6 +667,7 @@ export function* stationRoomSteps(
             );
         }
       }
+    }
     for (const area of deck.links) {
       if (area.room !== roomId) continue;
       const spec = plan.links.find(({ id }) => id === area.id)!,
@@ -653,9 +690,8 @@ export function* stationRoomSteps(
     return { base, curtains };
   };
   const initialFar = !fromSpace && farStructure;
-  const initialBase = layBase(initialFar, true);
+  const initialBase = yield* pausing(node, layBase(initialFar, true));
   const base = initialBase.base;
-  yield node;
   const curtains = initialBase.curtains!;
   const items: StationFurnitureItem[] = [];
   for (const fixture of plan.fixtures) {
@@ -740,10 +776,15 @@ export function* stationRoomSteps(
     fromSpace ? [] : items,
     row,
     lampsOf,
-    (geometry, name, clear) =>
-      clear
-        ? finish(geometry, name, "effect", materials.clear)
-        : finish(geometry, name, "floor"),
+    (geometry, name, clear, shown) =>
+      finish(
+        geometry,
+        name,
+        clear ? "effect" : "floor",
+        clear ? materials.clear : materials.solid,
+        node,
+        shown,
+      ),
     glowOf,
     furnitureSolidOpts,
   );
@@ -762,20 +803,22 @@ export function* stationRoomSteps(
           ? [along]
           : [];
       });
-  const drawSide = (
+  type Drawn = () => Generator<void, { meshes: Mesh[]; glow: Float32Array }>;
+  const drawSide = function* (
     side: StationSide,
     low: boolean,
     far: boolean,
     target: TransformNode,
     collectLights: boolean,
-  ) => {
+  ): Generator<void, Drawn> {
     const solid = createStationGeometry(row, interiorSolidOpts),
       clear = createStationGeometry(row),
       across = Math.abs(Math.sin(side.turn)) > 0.5,
       dx = across ? 0 : CORNER_M.along,
       dy = across ? CORNER_M.along : 0,
       up = across && low ? CORNER_M.up : 0;
-    for (const { from, length, wall } of side.walls)
+    for (const { from, length, wall } of side.walls) {
+      yield;
       if (wall.glass) {
         pieces.windowWall(solid.at(from[0] + dx, from[1] + dy, up, side.turn), {
           length,
@@ -810,6 +853,7 @@ export function* stationRoomSteps(
           far,
           ...look(from),
         });
+    }
     for (const { from, length, wall } of side.walls) {
       const cargo =
         !low &&
@@ -862,17 +906,36 @@ export function* stationRoomSteps(
         far,
       });
     if (!low) {
-      for (const { draw } of hung.get(side) ?? []) draw(solid, clear, far);
+      for (const { draw } of hung.get(side) ?? []) {
+        draw(solid, clear, far);
+        yield;
+      }
       if (collectLights) lampsOf(solid);
     }
     const name = `${low ? "low" : "full"}:${Math.round((side.turn * 180) / Math.PI)}:${side.at.map((v) => v.toFixed(1)).join()}`;
-    return () => ({
-      meshes: [
-        ...finish(solid, name, "wall", materials.solid, target),
-        ...finish(clear, `${name}:glass`, "effect", materials.clear, target),
-      ],
-      glow: glowOf(solid),
-    });
+    return function* () {
+      return {
+        meshes: [
+          ...(yield* finish(
+            solid,
+            name,
+            "wall",
+            materials.solid,
+            target,
+            !low,
+          )),
+          ...(yield* finish(
+            clear,
+            `${name}:glass`,
+            "effect",
+            materials.clear,
+            target,
+            !low,
+          )),
+        ],
+        glow: glowOf(solid),
+      };
+    };
   };
   const activeSides = layout.sides.filter(
     (side) =>
@@ -897,7 +960,7 @@ export function* stationRoomSteps(
     node: TransformNode;
     floorMeshes: Mesh[];
     sides: StationRoomView["sides"];
-    wallBatch?: ReturnType<typeof createInsetNativeBatches>;
+    wallBatch?: InsetNativeBatches;
   };
   const makeSlotNode = (far: boolean) => {
     const slotNode = new TransformNode(
@@ -911,31 +974,35 @@ export function* stationRoomSteps(
   const initialSlotNode = makeSlotNode(initialFar);
   const drawn: {
     side: StationSide;
-    full: ReturnType<typeof drawSide>;
-    low?: ReturnType<typeof drawSide>;
+    full: Drawn;
+    low?: Drawn;
   }[] = [];
   for (const side of activeSides) {
     drawn.push({
       side,
-      full: drawSide(side, false, initialFar, initialSlotNode, true),
+      full: yield* pausing(
+        node,
+        drawSide(side, false, initialFar, initialSlotNode, true),
+      ),
       low:
         fromSpace || lenses
           ? undefined
-          : drawSide(side, true, initialFar, initialSlotNode, true),
+          : yield* pausing(
+              node,
+              drawSide(side, true, initialFar, initialSlotNode, true),
+            ),
     });
-    yield node;
   }
   lampsOf(base);
-  const initialFloorMeshes = finish(
-    base,
-    "floor",
-    "floor",
-    materials.solid,
-    initialSlotNode,
+  const initialFloorMeshes = yield* pausing(
+    node,
+    finish(base, "floor", "floor", materials.solid, initialSlotNode),
   );
-  yield node;
-  finish(curtains, "curtain", "effect", materials.clear);
-  finish(glass, "furniture:glass", "effect", materials.clear);
+  yield* pausing(node, finish(curtains, "curtain", "effect", materials.clear));
+  yield* pausing(
+    node,
+    finish(glass, "furniture:glass", "effect", materials.clear),
+  );
   const furnished = yield* furniture(),
     initialSides: StationRoomView["sides"] = [];
   const shade = fromSpace
@@ -945,10 +1012,8 @@ export function* stationRoomSteps(
         upM: layout.elevationM,
       };
   for (const { side, full, low } of drawn) {
-    yield node;
-    const whole = full(),
-      cut = low?.();
-    for (const mesh of cut?.meshes ?? []) mesh.setEnabled(false);
+    const whole = yield* pausing(node, full()),
+      cut = low && (yield* pausing(node, low()));
     initialSides.push({
       side,
       full: whole.meshes,
@@ -961,26 +1026,29 @@ export function* stationRoomSteps(
     slotNode: TransformNode,
     slotSides: StationRoomView["sides"],
   ) =>
-    fromSpace
-      ? undefined
-      : createInsetNativeBatches(
-          scene,
-          slotNode,
-          slotSides.flatMap(({ full, low }) => [...full, ...low]),
-          batchOpts,
-        );
+    insetNativeBatchSteps(
+      scene,
+      slotNode,
+      slotSides.flatMap(({ full, low }) => [...full, ...low]),
+      batchOpts,
+    );
   const initialSlot: StructureSlot = {
     node: initialSlotNode,
     floorMeshes: initialFloorMeshes,
     sides: initialSides,
-    wallBatch: makeWallBatch(initialSlotNode, initialSides),
+    wallBatch: fromSpace
+      ? undefined
+      : yield* pausing(node, makeWallBatch(initialSlotNode, initialSides)),
   };
   let activeSlot: StructureSlot = initialSlot;
   let structureNear = !initialFar;
-  const buildStructureSlot = (far: boolean): StructureSlot => {
+  const buildStructureSlot = function* (
+    far: boolean,
+  ): Generator<void, StructureSlot> {
     const slotNode = makeSlotNode(far);
-    const { base: slotBase } = layBase(far, false);
-    const slotFloorMeshes = finish(
+    slotNode.setEnabled(false);
+    const { base: slotBase } = yield* layBase(far, false);
+    const slotFloorMeshes = yield* finish(
       slotBase,
       "floor",
       "floor",
@@ -989,35 +1057,45 @@ export function* stationRoomSteps(
     );
     const slotSides: StationRoomView["sides"] = [];
     for (const side of activeSides) {
-      const whole = drawSide(side, false, far, slotNode, false)(),
-        cut = fromSpace
-          ? undefined
-          : drawSide(side, true, far, slotNode, false)();
-      for (const mesh of cut?.meshes ?? []) mesh.setEnabled(false);
+      const whole = yield* (yield* drawSide(
+          side,
+          false,
+          far,
+          slotNode,
+          false,
+        ))(),
+        cut = yield* (yield* drawSide(side, true, far, slotNode, false))();
       slotSides.push({
         side,
         full: whole.meshes,
-        low: cut?.meshes ?? [],
+        low: cut.meshes,
         fullGlow: whole.glow,
-        lowGlow: cut?.glow ?? new Float32Array(),
+        lowGlow: cut.glow,
       });
     }
     return {
       node: slotNode,
       floorMeshes: slotFloorMeshes,
       sides: slotSides,
-      wallBatch: makeWallBatch(slotNode, slotSides),
+      wallBatch: yield* makeWallBatch(slotNode, slotSides),
     };
   };
-  let floorGen = furnished.generation();
+  const makeFloorBatch = (
+    slot: StructureSlot,
+    furniture: readonly Mesh[],
+    before?: InsetNativeBatches,
+    shown?: InsetNativeBatchOptions["shown"],
+  ) =>
+    insetNativeBatchSteps(
+      scene,
+      node,
+      [...slot.floorMeshes, ...furniture],
+      { ...batchOpts, shown },
+      before,
+    );
   let floorBatch = fromSpace
     ? undefined
-    : createInsetNativeBatches(
-        scene,
-        node,
-        [...activeSlot.floorMeshes, ...furnished.meshes()],
-        batchOpts,
-      );
+    : yield* pausing(node, makeFloorBatch(activeSlot, furnished.meshes()));
   node.onDisposeObservable.addOnce(() => {
     activeSlot.wallBatch?.dispose();
     floorBatch?.dispose();
@@ -1033,50 +1111,44 @@ export function* stationRoomSteps(
     get structureNear() {
       return structureNear;
     },
-    setStructureNear(near: boolean) {
-      if (fromSpace || near === structureNear) return false;
-      const prev = activeSlot;
-      const target = buildStructureSlot(!near);
-      // Mirror current wall-cut state onto the newly active structure slot.
-      prev.sides.forEach(({ low }, i) => {
-        const isLow = low.some((m) => m.isEnabled(false));
-        const nextSide = target.sides[i];
-        if (!nextSide) return;
-        for (const m of nextSide.full) m.setEnabled(!isLow);
-        for (const m of nextSide.low) m.setEnabled(isLow);
-      });
-      activeSlot = target;
-      structureNear = near;
-      roomView.sides = target.sides;
-      floorBatch?.dispose();
-      prev.wallBatch?.dispose();
-      prev.node.setEnabled(false);
-      prev.node.parent = null;
-      prev.node.dispose();
-      floorBatch = createInsetNativeBatches(
-        scene,
-        node,
-        [...activeSlot.floorMeshes, ...furnished.meshes()],
-        batchOpts,
-      );
-      activeSlot.wallBatch?.update();
-      return true;
+    detail(near, player, own) {
+      const lacks = furnished.lacks(player, own);
+      if (fromSpace || (near === structureNear && !lacks)) return undefined;
+      return (function* () {
+        const prev = activeSlot,
+          target =
+            near === structureNear ? prev : yield* buildStructureSlot(!near),
+          extra = lacks ? yield* furnished.make(player, own) : undefined;
+        floorBatch = yield* makeFloorBatch(
+          target,
+          [...furnished.meshes(), ...(extra?.meshes ?? [])],
+          floorBatch,
+          extra && ((mesh) => extra.shown(mesh as Mesh)),
+        );
+        extra?.add();
+        if (target !== prev) {
+          // Mirror current wall-cut state onto the newly active structure slot.
+          prev.sides.forEach(({ low }, i) => {
+            const isLow = low.some((m) => m.isEnabled(false));
+            const nextSide = target.sides[i];
+            if (!nextSide) return;
+            for (const m of nextSide.full) m.setEnabled(!isLow);
+            for (const m of nextSide.low) m.setEnabled(isLow);
+          });
+          activeSlot = target;
+          structureNear = near;
+          roomView.sides = target.sides;
+          target.node.setEnabled(true);
+          prev.wallBatch?.dispose();
+          prev.node.setEnabled(false);
+          prev.node.parent = null;
+          prev.node.dispose();
+        }
+        roomView.syncBatches();
+      })();
     },
     syncBatches() {
-      if (fromSpace) return;
-      const gen = furnished.generation();
-      if (gen !== floorGen) {
-        floorGen = gen;
-        floorBatch?.dispose();
-        floorBatch = createInsetNativeBatches(
-          scene,
-          node,
-          [...activeSlot.floorMeshes, ...furnished.meshes()],
-          batchOpts,
-        );
-      } else {
-        floorBatch?.update();
-      }
+      floorBatch?.update();
       activeSlot.wallBatch?.update();
     },
   };
