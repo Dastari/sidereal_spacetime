@@ -1,3 +1,4 @@
+import { healthColor } from "./eva-reserves";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 import { drawSegments } from "./flight-readouts";
@@ -165,8 +166,7 @@ export function reticleLayout(
   };
 }
 
-export const hullTone = (percent: number) =>
-  percent > 50 ? palette.green : percent > 25 ? palette.gold : palette.red;
+export const hullTone = (percent: number) => healthColor(percent / 100);
 
 /** Corner brackets around a visible object. Bars appear only for values the
  * scanner has disclosed. */

@@ -31,6 +31,15 @@ vi.mock("./talk/quest-tracker", async (original) => {
   };
   return { ...log, drawQuestTracker };
 });
+vi.mock("./talk/next-step", async (original) => {
+  const step = await original<typeof import("./talk/next-step")>();
+  const drawNextStep: typeof step.drawNextStep = (ui, r, ...rest) => {
+    const h = step.drawNextStep(ui, r, ...rest);
+    jobLine.at = { ...r, h };
+    return h;
+  };
+  return { ...step, drawNextStep };
+});
 /** The whole window of the target, or its card. */
 let whole = true;
 afterEach(() => {
@@ -699,4 +708,17 @@ it("leaves the warheads of a tablet free of the way out of the seat", () => {
     exit = game.ui.hits.find((q) => q.id.startsWith("object-tip"))!.rect;
   for (const id of ["he", "emp", "cluster"])
     expect(overlaps(game.hit("warhead-" + id)!, exit)).toBe(false);
+});
+
+it("counts a key that the interface answers itself among those the player knows", () => {
+  const setItem = vi.fn();
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem });
+  const { ui } = helm(1280, 720, states.helm!, {}, false);
+  expect(ui.shortcut("KeyN")).toBe(true);
+  // From a button it is no key.
+  expect(ui.shortcut("@navigation")).toBe(true);
+  expect(setItem).not.toHaveBeenCalled();
+  ui.shortcut("KeyN");
+  expect(setItem.mock.lastCall![1]).toBe("navigation");
+  vi.unstubAllGlobals();
 });

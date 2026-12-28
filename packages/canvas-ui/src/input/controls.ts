@@ -93,6 +93,7 @@ export function createPlayerControls(
     for (const run of deviceListeners) run(next);
   };
   const emit = (press: ActionPress) => {
+    if (press.down && !press.repeat) api.pressed(press.id);
     // A key went through the interface before it came here.
     if (
       press.down &&
@@ -179,6 +180,8 @@ export function createPlayerControls(
     situation: (() => "foot") as () => Situation,
     /** The interface is asked first. True when it used the action. */
     toInterface: (() => false) as (press: ActionPress) => boolean,
+    /** Every press that begins, whoever answers it. */
+    pressed: (() => {}) as (id: ActionId) => void,
     /** Whether the right stick points a weapon. Otherwise it turns the view. */
     aiming: (() => false) as () => boolean,
     get device() {

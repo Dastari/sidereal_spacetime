@@ -291,7 +291,7 @@ test("Ship systems shows the price before fuel is bought, and what an empty purs
     const rich = draw(500);
     expect(rich.buttons.map(({ label }) => label)).toEqual([
       "A quarter of the tank: 350 L for 88 credits",
-      "Fill the tank: 1260 L for 315 credits",
+      "Fill the tank: 1,260 L for 315 credits",
     ]);
     rich.buttons[1]!.action!();
     expect(rich.buyFuel).toHaveBeenCalledExactlyOnceWith(1260, 315);

@@ -343,6 +343,65 @@ test("row revocation and pin replacement release consumers of a delayed shared p
   remote.dispose();
 });
 
+test("a detailed exterior takes a later turn and respects retry backoff", async () => {
+  const scene = headless();
+  const store = fakeStore([{ id: "ship", x: 0, y: 0 }]);
+  const ensureFull = vi.fn(async () => true);
+  let canStart = false;
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => undefined,
+    stagePrototypes: true,
+    load: async (s, r) => ({
+      ...(await loadRemoteExteriorPrototype(s, r, { standinComponents: true })),
+      ensureFull,
+      fullReady: () => false,
+      canStartFull: () => canStart,
+    }),
+  });
+  const here = { x: 0, y: 0 };
+  remote.prepareNearest(here, Infinity);
+  await remote.settled();
+  const camera = new FreeCamera("camera", new Vector3(0, 20, 0), scene);
+  camera.getViewMatrix(true);
+  remote.update(here, 0, camera, 1000);
+  remote.prepareNearest(here, Infinity);
+  canStart = true;
+  remote.update(here, 10, camera, 1000);
+  expect(ensureFull).not.toHaveBeenCalled();
+  remote.prepareNearest(here, Infinity);
+  expect(ensureFull).toHaveBeenCalledTimes(1);
+  remote.dispose();
+});
+
+test("staged public exteriors start nearest first and discard obsolete demand", () => {
+  const scene = headless();
+  const far = { id: "far", x: 0, y: 0, exterior: "prefab:fed.m.heron-fleet" };
+  const near = { id: "near", x: 90, y: 0 };
+  const same = { id: "same", x: 85, y: 0 };
+  const store = fakeStore([far, near, same]);
+  const started: string[] = [];
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => undefined,
+    stagePrototypes: true,
+    load: (_scene, design) => {
+      started.push(design.doc.id);
+      return new Promise(() => {});
+    },
+  });
+  const here = { x: 100, y: 0 };
+  remote.prepareNearest(here, performance.now() - 1);
+  expect(started).toEqual([]);
+  remote.prepareNearest(here, Infinity);
+  expect(started).toEqual(["fed.s.wren"]);
+  store.replace([near, same]);
+  remote.prepareNearest(here, Infinity);
+  expect(started).toEqual(["fed.s.wren"]);
+  store.replace([near, same, far]);
+  remote.prepareNearest(here, Infinity);
+  expect(started).toEqual(["fed.s.wren", "fed.m.heron-fleet"]);
+  remote.dispose();
+});
+
 describe("remote prefab exteriors (other ships never render interiors)", () => {
   it("skips appearance resolution on hot poses but applies membership, pin and local-ship changes immediately", async () => {
     const scene = headless();
