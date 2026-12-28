@@ -384,7 +384,13 @@ import {
   ownLoad,
 } from "./crew-carry";
 import { createStepUp } from "./step-up";
-import { createCrewWork, isShortWork, lockWorkOf, worksOf } from "./crew-work";
+import {
+  addBenchWork,
+  createCrewWork,
+  isShortWork,
+  lockWorkOf,
+  worksOf,
+} from "./crew-work";
 import { seatOnStation, ownSeat } from "./station-seat";
 import {
   STATION_THING_PREFIX,
@@ -2666,6 +2672,7 @@ export default function App({
   );
   const stances = stancesOf(c?.db.visibleCrewStance.iter() ?? []);
   const works = worksOf(c?.db.visibleCrewWork.iter() ?? []);
+  addBenchWork(works, c?.db.visibleAbilityCues.iter() ?? []);
   const loads = loadsOf(
       c?.db.visibleCrewCarry.iter() ?? [],
       c && actor ? shipPlan(c.db, actor.shipId)?.paintKey : undefined,
@@ -2934,13 +2941,17 @@ export default function App({
       storageOf(id),
       ownsCurrentShip,
     );
+  const shipScreenLayout = useMemo(
+    () => (prefabShip ? shipPageScreens(prefabShip.doc) : []),
+    [prefabShip],
+  );
   /** The power page is the owner's. The crew choose among the wired cameras too. */
   const isOnShipFor = ({ page }: PageScreenPlace) =>
     ownsCurrentShip || (page === "cameras" && worksHere);
   screenPlaces.current = stationNow
     ? stationPageScreens(stationNow)
     : prefabShip
-      ? shipPageScreens(prefabShip.doc).filter(isOnShipFor)
+      ? shipScreenLayout.filter(isOnShipFor)
       : [];
   const machinePages = machineScreens(
     factoryLines ?? [],
@@ -7256,6 +7267,11 @@ export default function App({
                     ),
                   operateLock: (target, action) => {
                     const current = connection.current;
+                    if (action === "Open storage" && live.current.actor)
+                      handsBusy.reachIn({
+                        x: live.current.actor.localX,
+                        y: live.current.actor.localY,
+                      });
                     if (current)
                       void perform(() =>
                         current.reducers
