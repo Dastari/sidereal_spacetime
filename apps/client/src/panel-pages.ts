@@ -16,7 +16,7 @@ import {
   type CompiledStation,
   stationToWing,
 } from "@sidereal/sim/station-structure";
-import { waysOf } from "./station-map-service";
+import { waysFrom } from "./station-map-service";
 
 export function createPanelPages(host: {
   station(): CompiledStation | undefined;
@@ -27,6 +27,10 @@ export function createPanelPages(host: {
   berths(): readonly BerthNow[] | undefined;
   /** What a camera panel offers. Undefined: the server tells this player nothing. */
   cameras(screenId: string): CamerasNow | undefined;
+  /** Camera pictures stand still at the graphics quality of this player. */
+  still?(): boolean;
+  /** False: the glass in use waits for the picture of this camera. */
+  pictured?(screenId: string, cameraId: string | undefined): boolean;
   choose(screenId: string, cameraId: string): void;
   /** Every camera of the own ship, for its owner. Those of a station are wired by its plan. */
   wirable(screenId: string): readonly WirableCamera[];
@@ -41,7 +45,18 @@ export function createPanelPages(host: {
   function create(id: string, page: PageKind): ScreenSource | undefined {
     if (page === "cameras")
       return createCamerasSource(
-        () => host.cameras(id),
+        () => {
+          const now = host.cameras(id);
+          if (!now) return;
+          const camera = now.chosen ?? now.cameras[0]?.id,
+            waits =
+              now.state === "live" && host.pictured?.(id, camera) === false;
+          return {
+            ...now,
+            state: waits ? "connecting" : now.state,
+            still: host.still?.(),
+          };
+        },
         {
           choose: (cameraId) => host.choose(id, cameraId),
           wirable: () => host.wirable(id),
@@ -70,7 +85,7 @@ export function createPanelPages(host: {
     if (page !== "map" || !place || !wing) return undefined;
     const { deck, at } = place;
     return createMapSource(
-      waysOf(plan),
+      waysFrom(plan, place.room),
       {
         ...{ wing: wing.id, deck, room: place.room },
         at: stationToWing(wing, [at[0], at[1]]),
