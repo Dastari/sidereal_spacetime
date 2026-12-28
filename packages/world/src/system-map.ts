@@ -246,6 +246,19 @@ function activeAdmissions(ctx: ReadContext) {
   }
   return [...ctx.db.worldAdmission.by_owner.filter(ctx.sender)];
 }
+/** The map of a system is large and nearly always the same as the last time. */
+let lastScape = { json: "", backgroundId: "", regionsJson: "" };
+function scapeOf(json: string) {
+  if (lastScape.json !== json) {
+    const doc = JSON.parse(json) as SystemMapDocument;
+    lastScape = {
+      ...{ json, backgroundId: doc.backgroundId },
+      regionsJson: JSON.stringify(spaceRegion(doc)),
+    };
+  }
+  const { backgroundId, regionsJson } = lastScape;
+  return { backgroundId, regionsJson };
+}
 export function admittedSystemScapes(ctx: ReadContext) {
   const ids = new Set<string>();
   for (const a of activeAdmissions(ctx)) {
@@ -264,15 +277,8 @@ export function admittedSystemScapes(ctx: ReadContext) {
   return [...ids].flatMap((id) => {
     const row = ctx.db.systemMapDefinition.id.find(id);
     if (!row) return id === starterScape.id ? [starterScape] : [];
-    const doc = JSON.parse(row.documentJson) as SystemMapDocument;
     // Geometry and public presentation only: no resources, body roster or edit history.
-    return [
-      {
-        id,
-        backgroundId: doc.backgroundId,
-        regionsJson: JSON.stringify(spaceRegion(doc)),
-      },
-    ];
+    return [{ id, ...scapeOf(row.documentJson) }];
   });
 }
 
