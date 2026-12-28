@@ -25,13 +25,13 @@ type Emitter = Point & {
  * How far a trail is thinned: at 1 every second puff is gone, at 2 three of four. Each puff has its turn by its
  * place in the trail and fades, and those that stay take over its part, so nothing jumps.
  */
-const turnOf = (n: number) => (n & 1 ? 1 : n & 2 ? 2 : n & 4 ? 3 : 9);
-const left = (thin: number) =>
-  thin < 1
-    ? 1 - thin / 2
-    : thin < 2
-      ? 0.5 - (thin - 1) / 4
-      : 0.25 - (Math.min(3, thin) - 2) / 8;
+const turnOf = (n: number) => (n & 1 ? 1 : n & 2 ? 2 : 9);
+const thinTo = (kept: number) =>
+  kept >= 0.5 ? 2 * (1 - kept) : Math.min(2, 1 + 4 * (0.5 - kept));
+/** Puffs stand apart by this part of their radius at most, or the trail falls apart into dabs. On weak machines
+ * and far from what the player looks at, in a fight over its budget, they may stand a little wider. */
+const APART = 1.15,
+  WIDER = 0.4;
 // A bounded ring shared by all missiles. Positions stay in double precision
 // until submission so a moving camera cannot pull old smoke along with it.
 export function createSmoke() {
@@ -116,8 +116,7 @@ export function createSmoke() {
         return;
       }
       const { budget } = batch,
-        // Weak machines have half of the puffs from the start.
-        always = 2 * (1 - budget.detail.pieces);
+        weak = 1 - budget.detail.pieces;
       let remaining = 0;
       for (let i = count; i > 0; i--) {
         const p = pool[(head + CAPACITY - i) % CAPACITY],
@@ -126,23 +125,18 @@ export function createSmoke() {
         if (!remaining) remaining = i;
         const x0 = p.x - frame.x,
           z0 = frame.y - p.y,
-          // Late clouds are so wide that four or five of them lie on each other.
-          late = Math.min(1, Math.max(0, (t - 0.3) / 0.3)),
-          thin = late + always + budget.load * budget.aside(x0, z0),
-          part = Math.min(1, p.turn - thin);
+          spacing = p.thin ? SALVO_SPACING_M : SPACING_M,
+          r = (0.55 + 1.9 * t ** 0.8) * (p.thin ? 0.87 : 1),
+          // Late clouds are so wide that four or five of them would lie on each other.
+          apart =
+            APART + WIDER * Math.max(weak, budget.load * budget.aside(x0, z0)),
+          kept = Math.min(1, Math.max(0.25, spacing / (apart * r))),
+          part = Math.min(1, p.turn - thinTo(kept));
         if (part <= 0) continue;
-        const kept = left(thin),
-          more = kept ** -0.12;
         // A fine thread behind the engine. Then it swells, winds and falls apart into clouds.
         const dx = p.alongX,
           dz = -p.alongY,
-          r = (0.55 + 1.9 * t ** 0.8) * (p.thin ? 0.87 : 1),
-          reach = Math.max(
-            r,
-            REACH *
-              (p.thin ? SALVO_SPACING_M : SPACING_M) *
-              Math.min(1.5, 1 / kept),
-          ),
+          reach = Math.max(r, REACH * spacing * Math.min(1.5, 1 / kept)),
           drift = 1.5 * t * p.off + 0.3 * t * Math.sin(p.angle),
           x = x0 - dz * drift,
           z = z0 + dx * drift,
@@ -151,10 +145,10 @@ export function createSmoke() {
         if (cloud) {
           const alpha = 0.3 * energy * cloud * (1 - t) ** 1.4;
           batch.piece(
-            ...([Shape.Billow, x, height + 0.05, z, 1.25 * r * more] as const),
+            ...([Shape.Billow, x, height + 0.05, z, 1.25 * r] as const),
             ...([p.angle, 0x8d9cb4] as const),
             // As dense as all that it stands for.
-            part * (1 - (1 - alpha) ** (1 / (kept * more ** 2))),
+            part * (1 - (1 - alpha) ** (1 / kept)),
             (p.angle * 0.37) % 1,
           );
         }

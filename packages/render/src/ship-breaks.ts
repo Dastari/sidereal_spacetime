@@ -325,7 +325,9 @@ function create() {
         if (t < 0 || !one.root.isEnabled()) continue;
         find(one);
         // The same number for as long as it lasts, or its pieces would jump.
-        const many = (one.many ??= share(place.x, place.z));
+        const many = (one.many ??=
+          // Everybody looks at a ship that goes up: it counts as the middle of the picture.
+          one.kind === "core" ? share(0, 0) : share(place.x, place.z));
         if (one.kind === "air") air(batch, one, t, s, many, reduced);
         else if (one.kind === "fire") fire(batch, one, t, s, many, reduced);
         else if (one.kind === "core") core(batch, one, t, now, many, reduced);
