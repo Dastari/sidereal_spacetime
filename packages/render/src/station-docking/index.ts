@@ -12,6 +12,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
+import { LANDING_PAD } from "@sidereal/content/landing-pads";
 import {
   berthOpensToSpace,
   type StationBerth,
@@ -209,7 +210,8 @@ function leftForAboard({ landed, pads }: StationDockingState) {
     pad = own && pads?.find(({ berthId }) => berthId === own.berthId);
   return pad ? bayLeft(pad.motion.hatch) : 1;
 }
-/** While everything above the hangar goes, the opening grows to this (m). */
+/** In free space the whole bay can fade. In rock the projected opening must
+ * stay inside the plate, or it cuts through the hillside and the lift lobby. */
 const ALL_OPEN_M = 70;
 const HANGARS = new WeakMap<StationPlan, Map<string, ReadonlySet<string>>>();
 const NOTHING: ReadonlySet<string> = new Set();
@@ -248,7 +250,9 @@ export function landingPadSeen(
   const station = gone && stationStructure(plan.id, plan.revision);
   return {
     liftM,
-    openM: own ? (1 - pad.motion.hatch) * ALL_OPEN_M : 0,
+    openM: own
+      ? (1 - pad.motion.hatch) * (plan.rock ? LANDING_PAD.clearM : ALL_OPEN_M)
+      : 0,
     hangar: { room, liftM, alone, dark: leftForAboard(state) < 0.7 },
     inside: station
       ? {

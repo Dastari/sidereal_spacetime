@@ -29,6 +29,7 @@ import {
 import { createSight } from "./in-sight";
 import { asteroidMaterial, asteroidMesh } from "./environment/asteroid-field";
 import { createShipArea } from "./see-ship";
+import { createStationGlow, stationGlowCards } from "./station/glow-cards";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 
 let engine: NullEngine, scene: Scene, camera: ArcRotateCamera;
@@ -332,6 +333,48 @@ test("a station opens for the whole ship at its berth, but never for a wall of t
   expect(seen(5)).not.toBe(roof);
   expect(seen(14)).toBe(roof);
   expect(settled()).toBeGreaterThan(0);
+});
+
+test("the glow on a station roof follows the opening in that roof and comes back after departure", () => {
+  const station = new TransformNode("station", scene);
+  station.position.x = 3;
+  opensForShip(station);
+  const glow = createStationGlow(scene, station);
+  glow.set([
+    stationGlowCards(
+      [
+        {
+          at: [0, 4, 0],
+          u: [1, 0, 0],
+          v: [0, 0.1, 0],
+          round: false,
+          slot: "emit_a",
+          row: 0,
+        },
+      ],
+      () => [1, 0.5, 0.1],
+    ),
+  ]);
+  scene.render();
+  const effect = glow.mesh!.material!.getEffect()!,
+    set = vi.spyOn(effect, "setVector4"),
+    clear = vi.spyOn(effect, "setFloat4");
+  player.update(undefined, camera.globalPosition, 1, true, {
+    x: 4,
+    z: 0,
+    floor: -2,
+    way: [1, 0],
+    half: [6, 4],
+  });
+  scene.render();
+  expect(set).toHaveBeenCalledWith(
+    "shipAt",
+    expect.objectContaining({ x: 1, y: -2, w: 1 }),
+  );
+  player.update(undefined, camera.globalPosition, 1, true);
+  scene.render();
+  expect(clear).toHaveBeenCalledWith("shipAt", 0, 0, 0, 0);
+  glow.dispose();
 });
 
 test("in WebGL2 both halves of a program end the block of the scene with a semicolon", async () => {
