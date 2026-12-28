@@ -57,7 +57,7 @@ function outlookOf(
       { doors } = stationPassages(ctx, stationId),
       // Nobody looks ahead through a door that will not open.
       locked = [
-        ...ctx.db.stationDoorState.by_station.filter(stationId),
+        ...(ctx.db.stationDoorState?.by_station.filter(stationId) ?? []),
       ].flatMap((row) => (row.locked ? [row.wayId] : []));
     openings = {
       ...{ sightDoors, doors },
