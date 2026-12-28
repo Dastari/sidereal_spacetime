@@ -14,6 +14,11 @@ import type { Rect } from "./layout";
 
 type ControlStyle = ReturnType<typeof resolveControlStyle>;
 
+/** How far the end of a tail leans: as steep as a title plate, never a triangle. */
+const leanOf = ({ w, h }: Rect) => Math.min(h * 0.55, w * 0.3);
+/** What the form of a control leaves for its words: they never reach its slope. */
+export const shapeRoom = (r: Rect, shape: ControlShape): Rect =>
+  shape === "tail" ? { ...r, w: r.w - leanOf(r) * 0.72 } : r;
 /** The outline of a control in the form of its part. */
 export function shapePath(
   c: CanvasRenderingContext2D,
@@ -27,10 +32,10 @@ export function shapePath(
     h = Math.max(0, r.h - inset * 2),
     form = shape === "frame" ? uiTheme.frame.corner : shape;
   c.beginPath();
+  if (form === "square") return c.rect(x, y, w, h);
   if (form === "pill") return c.roundRect(x, y, w, h, Math.min(w, h) / 2);
   if (form === "tail") {
-    // As steep as the end of a title plate, and never a triangle.
-    const lean = Math.min(h * 0.55, w * 0.3);
+    const lean = leanOf({ x, y, w, h });
     c.moveTo(x, y);
     c.lineTo(x + w, y);
     c.lineTo(x + w - lean, y + h);
@@ -65,7 +70,11 @@ export function drawBuild(
     c.fillStyle = fill;
     c.fill();
   }
-  if (line && (build !== "flat" || !state.selected)) {
+  if (
+    line &&
+    !(state.ring && !fill) &&
+    (build !== "flat" || !state.selected || !fill)
+  ) {
     c.save();
     if (fill) {
       shapePath(c, r, shape);
@@ -119,9 +128,13 @@ export function drawBuild(
   }
   if (state.selected && !style.alarm && build !== "typed") {
     const form =
-      uiTheme.frame.mark === "brackets" ? "edge" : uiTheme.frame.mark;
+      style.part === "tab"
+        ? "line"
+        : uiTheme.frame.mark === "brackets"
+          ? "edge"
+          : uiTheme.frame.mark;
     c.save();
-    if (form === "edge" || form === "line") {
+    if (fill && (form === "edge" || form === "line")) {
       shapePath(c, r, shape);
       c.clip();
     }

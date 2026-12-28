@@ -98,7 +98,7 @@ export type CornerForm =
   "cut" | "round" | "scoop" | "step" | "patch" | "leaf" | "fold" | "slant";
 /** `tail`: one leaning end on the right, as the plate of a title. `pill`: half round
  * ends. */
-export type ControlShape = CornerForm | "frame" | "tail" | "pill";
+export type ControlShape = CornerForm | "frame" | "tail" | "pill" | "square";
 /** What a control is made of.
  * - `outline`: a dark box with a lit edge, the look of the game.
  * - `fill`: a solid block without an edge.
@@ -115,7 +115,15 @@ export type ControlPart =
 export type PanelForm = "frame" | "fill" | "ticks" | "line" | "open";
 /** How a measured value is filled. */
 export type BarForm =
-  "solid" | "blocks" | "slant" | "round" | "thin" | "ticks" | "hatch";
+  | "solid"
+  | "blocks"
+  | "slant"
+  | "round"
+  | "thin"
+  | "ticks"
+  | "hatch"
+  /** A track without an edge. */
+  | "plain";
 /** What marks the chosen one in a list, beside its colour. */
 export type MarkForm =
   "brackets" | "edge" | "arrow" | "line" | "gem" | "double";
@@ -206,6 +214,15 @@ export const contrast = (a: string, b: string) => {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
 const legible = new Map<string, string>();
+/** The first of these colours that can be read on `ground` as it is, else the
+ * first one made so. */
+export const firstReadable = (
+  colors: readonly string[],
+  ground: string,
+  least = 4.5,
+) =>
+  colors.find((color) => contrast(color, ground) >= least) ??
+  readable(colors[0]!, ground, least);
 /** The same colour, as much darker or lighter as it takes to be read on `ground`:
  * 4.5 for letters, 3 for large ones and for marks. */
 export function readable(color: string, ground: string, least = 4.5) {
@@ -260,6 +277,8 @@ export type ControlState = {
   /** In place of what the theme says for the part. */
   build?: ControlBuild;
   shape?: ControlShape;
+  /** What lies behind it where that is not a panel. */
+  over?: string;
 };
 
 /** Rest, hover, pressed and selected fills, the rim, and the label colour. */
@@ -349,6 +368,11 @@ function builtPaint(
 
 /** The one place that decides how a control looks. States compose: the variant's
  * hue survives selection, focus and pending. */
+/** Under the pointer: brighter behind dark letters, deeper behind light ones. */
+const lifted = (ground: string, ink: string) =>
+  contrast(ink, "#ffffff") > contrast(ink, "#000000")
+    ? mix(ground, "#ffffff", 0.6)
+    : mix(ground, "#000000", 0.2);
 export function resolveControlStyle(state: ControlState = {}) {
   const c = uiTheme.colors,
     variant = state.variant ?? "primary",
@@ -373,13 +397,15 @@ export function resolveControlStyle(state: ControlState = {}) {
       : state.pressed && interactive
         ? paint.press
         : state.selected
-          ? used && paint.chosen
-            ? mix(paint.chosen, paint.chosenInk, 0.12)
+          ? !used
+            ? paint.chosen
             : paint.chosen
+              ? lifted(paint.chosen, paint.chosenInk)
+              : paint.hover
           : used
             ? paint.hover
             : paint.rest,
-    ground = fill || uiTheme.surface.panel,
+    ground = fill || state.over || uiTheme.surface.panel,
     ink = state.selected && !state.pressed ? paint.chosenInk : paint.ink,
     edge = readable(paint.edge, ground, 3);
   return {

@@ -1,5 +1,5 @@
 import { MEDICAL_MARK } from "@sidereal/content/station-medical-mark";
-import { uiTheme } from "@sidereal/ui/theme";
+import { readable, uiTheme } from "@sidereal/ui/theme";
 import { drawFactionEmblem } from "../faction-emblem";
 import { drawButton } from "../kit/display/button";
 import { drawText, textWidth } from "../kit/display/text";
@@ -14,9 +14,21 @@ export interface ScreenPage {
   readonly short?: string;
   readonly icon?: ScreenArt;
   readonly close: () => void;
+  /** Other pages of the same place, as a part of the strip. */
+  readonly tabs?: readonly ScreenTab[];
+  /** What one has to spend, beside the way out. */
+  readonly purse?: string;
   /** Nothing is painted where the page has nothing. */
   readonly through?: boolean;
 }
+export interface ScreenTab {
+  readonly id: string;
+  readonly label: string;
+  readonly chosen?: boolean;
+  readonly run: () => void;
+}
+/** Height of a painted edge in a strip. */
+const HAZARD = 0.17;
 const STRIP = 40,
   EDGE = 12,
   LEAVE = 52;
@@ -45,29 +57,76 @@ export function drawScreenFrame(
     ...{ id: page.id + "-surface", label: page.title, rect: r },
     ...{ surface: true, skipTab: true, action: () => {} },
   });
+  const tabs = page.tabs ?? [],
+    tabW = tabs.map(({ label }) => Math.ceil(textWidth(ui, label, 18)) + 32),
+    purse = page.purse ? textWidth(ui, page.purse, 18) + 20 : 0,
+    tabsW = tabW.reduce((n, w) => n + w + 3, 0),
+    // What has no room beside a readable title is left to the page.
+    held = r.w - LEAVE - 90,
+    shownTabs = tabsW <= held ? tabsW : 0,
+    shownPurse = purse && shownTabs + purse <= held ? purse : 0,
+    leave = LEAVE + shownTabs + shownPurse;
   drawStrip(
     ui,
     look,
     { ...r, h: STRIP },
     {
-      ...{
-        title: page.title,
-        short: page.short,
-        icon: page.icon,
-        size: 20,
-        edge: EDGE,
-        leave: LEAVE,
-        cursor: true,
-      },
+      ...{ title: page.title, short: page.short, icon: page.icon },
+      ...{ size: 20, edge: EDGE, leave, cursor: true },
     },
   );
+  // What lies behind the end of the strip.
+  const over =
+    look.band.form === "plate" ? uiTheme.surface.inset : look.band.fill;
+  let x = r.w - leave;
+  if (shownTabs) {
+    // The strip opens, and the tabs stand in it as blocks of their own.
+    ui.ctx.fillStyle = uiTheme.surface.panel;
+    ui.ctx.fillRect(x, 0, shownTabs, STRIP);
+    tabs.forEach((tab, i) => {
+      drawButton(
+        ui,
+        "tab-" + tab.id,
+        tab.label,
+        { x: x + 3, y: 0, w: tabW[i]!, h: STRIP },
+        tab.run,
+        {
+          ...{ part: "tab", fontSize: 18, selected: tab.chosen },
+          a11y: { role: "tab", selected: tab.chosen },
+        },
+      );
+      x += tabW[i]! + 3;
+    });
+    ui.ctx.fillStyle = uiTheme.surface.panel;
+    ui.ctx.fillRect(x, 0, 3, STRIP);
+  }
+  if (shownPurse)
+    drawText(ui, page.purse!, r.w - LEAVE - 8, (STRIP - 18) / 2, {
+      ...{ size: 18, align: "right", color: readable(look.band.ink, over) },
+    });
+  const own = uiTheme.build.close === "outline";
   drawButton(
     ui,
     page.id + "-close",
     "",
-    { x: r.w - 50, y: 3, w: 46, h: STRIP - 7 },
+    own
+      ? { x: r.w - 50, y: 3, w: 46, h: STRIP - 7 }
+      : // The whole end of the strip, down to its line.
+        {
+          ...{ x: r.w - LEAVE, y: 0, w: LEAVE },
+          h:
+            STRIP -
+            (look.band.mark === "line"
+              ? 4
+              : look.band.mark === "hazard"
+                ? STRIP * HAZARD
+                : 0),
+        },
     page.close,
-    { icon: "close", description: "Leave the screen" },
+    {
+      ...{ icon: "close", description: "Leave the screen" },
+      ...{ part: "close", over },
+    },
   );
   // Clear of the frame of a text screen.
   const air = look.text ? 14 : 10;
@@ -128,7 +187,15 @@ export function drawStrip(
     plate = p.edge + wide + r.h * 1.1,
     bottom = r.y + r.h,
     // Checks stand under the letters, not behind them.
-    middle = r.y + (r.h - (band.mark === "checks" ? r.h / 4 : 2)) / 2;
+    middle =
+      r.y +
+      (r.h -
+        (band.mark === "checks"
+          ? r.h / 4
+          : band.mark === "hazard"
+            ? r.h * HAZARD
+            : 2)) /
+        2;
   c.fillStyle = band.fill;
   if (form === "plate") {
     c.fillStyle = uiTheme.surface.inset;
@@ -189,13 +256,35 @@ export function drawDoubleLine(ui: CanvasUI, r: Rect, color = palette.line) {
 /** What lies behind a page. */
 export function drawScreenGround(ui: CanvasUI, look: ScreenLook, r: Rect) {
   const c = ui.ctx,
-    { surface } = uiTheme;
-  const ground = c.createLinearGradient(0, r.y, 0, r.y + r.h);
-  ground.addColorStop(0, surface.panelTop);
-  ground.addColorStop(0.42, surface.panel);
-  ground.addColorStop(1, surface.panelBottom);
-  c.fillStyle = ground;
+    { surface } = uiTheme,
+    { form = "fade", mark = surface.panelTop } = look.ground ?? {};
+  if (form === "fade") {
+    const ground = c.createLinearGradient(0, r.y, 0, r.y + r.h);
+    ground.addColorStop(0, surface.panelTop);
+    ground.addColorStop(0.42, surface.panel);
+    ground.addColorStop(1, surface.panelBottom);
+    c.fillStyle = ground;
+  } else c.fillStyle = surface.panel;
   c.fillRect(r.x, r.y, r.w, r.h);
+  if (form === "dots") {
+    c.fillStyle = mark;
+    c.beginPath();
+    for (let y = r.y + 7; y < r.y + r.h; y += 11)
+      for (let x = r.x + 7; x < r.x + r.w; x += 11) c.rect(x, y, 1, 1);
+    c.fill();
+  }
+  if (form === "sheen") {
+    const far = Math.max(r.w, r.h) * 0.62,
+      light = c.createRadialGradient(
+        ...([r.x + r.w * 0.86, r.y + r.h * 0.5, 0] as const),
+        ...([r.x + r.w * 0.86, r.y + r.h * 0.5, far] as const),
+      );
+    light.addColorStop(0, rgba(mark, 0.62));
+    light.addColorStop(0.45, rgba(mark, 0.24));
+    light.addColorStop(1, rgba(mark, 0));
+    c.fillStyle = light;
+    c.fillRect(r.x, r.y, r.w, r.h);
+  }
   if (look.tube) {
     // One path, so that the lines cost a single call.
     c.fillStyle = rgba(palette.blue, 0.05);
@@ -253,6 +342,18 @@ function drawMark(
           cell,
           cell,
         );
+      break;
+    }
+    case "hazard": {
+      // A painted edge along the foot, never behind a word.
+      const h = r.h * HAZARD;
+      for (let x = r.x - h; x < r.x + r.w; x += h * 3) {
+        c.moveTo(x, bottom);
+        c.lineTo(x + h, bottom - h);
+        c.lineTo(x + h * 2.5, bottom - h);
+        c.lineTo(x + h * 1.5, bottom);
+        c.closePath();
+      }
       break;
     }
     case "studs":

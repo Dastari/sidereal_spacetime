@@ -7,6 +7,7 @@ import {
 } from "../../glass-focus";
 import type { GlassMediaSource } from "../../glass-media";
 import { drawGlassMedia } from "../../glass-media";
+import { shapeRoom } from "../../control-builds";
 import { contains, type Rect } from "../../layout";
 import { palette, type CanvasUI, type GridNavigation } from "../../toolkit";
 import { drawIcon, type KitIcon } from "./icon";
@@ -39,6 +40,7 @@ export interface KitButtonOptions extends Pick<
   | "part"
   | "build"
   | "shape"
+  | "over"
 > {
   readonly icon?: KitIcon;
   readonly trailingIcon?: KitIcon;
@@ -118,6 +120,7 @@ export function drawButton(
     part: options.part,
     build: options.build,
     shape: options.shape,
+    over: options.over,
     description: options.description,
     confirmation: options.confirmation,
     grid: options.grid,
@@ -127,6 +130,7 @@ export function drawButton(
       description: options.a11y?.description ?? options.reason,
     },
     content: ({ style, offset }) => {
+      r = shapeRoom(r, style.shape);
       const y = r.y + offset;
       const pad =
         ui.phone && r.w < 110 && !options.icon
