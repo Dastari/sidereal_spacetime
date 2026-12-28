@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   allShipMotions,
+  changedShipCells,
   insertShipMotion,
   noticeForeignMotions,
   settleShipMotion,
@@ -12,6 +13,7 @@ import {
   type ShipMotionRow,
 } from "./ship-motion";
 import { rememberingRows } from "./step-memory";
+import { syncShipPlacesWithMotions } from "./ship-place";
 import { emptyWindow } from "./simulation-stats";
 import { lastStepMicros, saveStepWindow, stepWindow } from "./world-clock";
 
@@ -24,6 +26,7 @@ function rows<R extends object>(key: keyof R) {
   };
   return {
     all,
+    count: () => BigInt(all.size),
     writes: () => writes,
     iter: () => all.values(),
     insert: put,
@@ -174,6 +177,79 @@ test("a world step reads the ships once and still sees each of its own writes", 
     agrees();
   });
   expect(shipMotionOf(db, "a")).toMatchObject({ systemId: "far", x: 900 });
+});
+
+test("a step only reads the place and cell of a ship that crossed a border", () => {
+  const db = {
+    ...world(),
+    shipPlace: rows<any>("shipId"),
+    shipCell: rows<any>("shipId"),
+    spaceContacts: rows<any>("observerId"),
+    worldSystem: rows<any>("id"),
+    systemPlace: rows<any>("id"),
+    systemBody: rows<any>("id"),
+    worldAdmission: rows<any>("characterId"),
+  };
+  for (const id of ["a", "b"]) {
+    insertShipMotion(db, at(id, 1, 0));
+    db.worldAdmission.insert({ characterId: id, shipId: id });
+  }
+  const sync = (sweep = false) =>
+    syncShipPlacesWithMotions(
+      db as any,
+      [{ id: "a" }, { id: "b" }],
+      true,
+      sweep,
+    );
+  sync();
+  const reads: string[] = [];
+  for (const table of [db.shipPlace, db.shipCell]) {
+    const { iter } = table,
+      { find } = table.shipId;
+    table.iter = () => (reads.push("all"), iter());
+    table.shipId.find = (id: string) => (reads.push(id), find(id));
+  }
+  rememberingRows(db, () => {
+    writeShipMotion(db, at("a", 2, 399));
+    sync();
+    expect(reads).toEqual([]);
+    writeShipMotion(db, at("a", 3, 400));
+    sync();
+    expect(reads).toEqual(["a", "a"]);
+    expect(db.shipCell.all.get("a").cellX).toBe(1n);
+    writeShipMotion(db, { ...at("a", 4, 400), systemId: "far" });
+    sync();
+    expect(db.shipPlace.all.get("a").systemId).toBe("far");
+    expect(db.spaceContacts.all.get("b").shipsJson).toBe('["b"]');
+    expect(db.spaceContacts.all.get("a").shipsJson).toBe('["a"]');
+  });
+  rememberingRows(db, () => {
+    reads.length = 0;
+    db.shipCell.shipId.delete("b");
+    sync();
+    expect(reads.slice(0, 2)).toEqual(["all", "all"]);
+    expect(db.shipCell.all.get("b").cellX).toBe(0n);
+    db.shipCell.all.get("b").cellX = 9n;
+    sync(true);
+    expect(db.shipCell.all.get("b").cellX).toBe(0n);
+  });
+  // Outside the world's transaction-local memory, always check both tables.
+  reads.length = 0;
+  sync();
+  expect(reads).toEqual(["all", "all"]);
+});
+
+test("a missing old motion counts as a crossing, and an abort forgets it", () => {
+  const db = world();
+  expect(() =>
+    rememberingRows(db, () => {
+      writeShipMotion(db, at("missing", 1, 10));
+      expect(changedShipCells(db)).toEqual(new Set(["missing"]));
+      throw Error("aborted");
+    }),
+  ).toThrow("aborted");
+  expect(changedShipCells(db)).toBeUndefined();
+  rememberingRows(db, () => expect(changedShipCells(db)?.size).toBe(0));
 });
 
 test("views share one reading of the ships until one of them moves", () => {
