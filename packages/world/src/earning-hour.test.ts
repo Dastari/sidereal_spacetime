@@ -85,11 +85,32 @@ import { it as test, expect } from "vitest";
 const output = process.env.SIDEREAL_INCOME_DIR;
 const it = test.runIf(!!output);
 
-function prepare(mid = false) {
+/** Module caches use ship IDs. Keep pilot, level and funds fixed, but seed a distinct
+ * hull in each database, including when the optional flight calibration runs first. */
+function prepare(
+  mid: boolean,
+  scenario:
+    | "bounty"
+    | "routes"
+    | "rescue"
+    | "mining"
+    | "salvage"
+    | "hauling"
+    | "trading",
+) {
   const pin = mid
     ? SHIP_PLAN_PINS.find((p) => p.prefabId === "ind.m.mule-plan")!
     : FED_WREN_PLAN_PIN;
-  const v = pilotedShip("earnings", pin, 760);
+  const seeds = {
+    bounty: 760,
+    routes: 762,
+    rescue: 764,
+    mining: 766,
+    salvage: 768,
+    hauling: 770,
+    trading: 772,
+  };
+  const v = pilotedShip("earnings", pin, seeds[scenario] + Number(mid));
   const { characterId, db } = v;
   v.operator((ctx) => {
     const d = ctx.db,
@@ -249,6 +270,9 @@ function fight(v: Pilot) {
   expect(isShipDestroyed({ db }, shipId)).toBe(false);
   h.elapse(Number(nowAt(v) - started) / 1e6, fuel - litres(v), 0, 0, true);
   h.log.ammo = price - ammoBill(v);
+  expect(h.log.ammo).toBeGreaterThan(0);
+  const spent = ammo - remaining(v);
+  expect(spent).toBeGreaterThan(0);
   h.site();
   ports(v);
   atShop(v, "tumbe", "outpost-trader");
@@ -278,7 +302,7 @@ function fight(v: Pilot) {
   h.log.repair = start - v.wallet();
   save("duel-" + v.mid, {
     won,
-    rounds: ammo - remaining(v),
+    rounds: spent,
     ticks,
     damage,
     wounded: wounded.length,
@@ -463,7 +487,7 @@ for (const mid of [false, true]) {
   test.runIf(!!output && !!process.env.SIDEREAL_INCOME_ROUTES)(
     "routes " + mid,
     () => {
-      const v = prepare(mid);
+      const v = prepare(mid, "routes");
       for (const metres of [5000, 1090, 2000]) {
         const p = v.motion(),
           before = litres(v);
@@ -620,7 +644,7 @@ function rescue(v: Pilot) {
 }
 /** The station gives the pilot a kit in their pack. Move that unit to the cargo grid for the beam. */
 function assist(mid: boolean) {
-  const v = prepare(mid);
+  const v = prepare(mid, "rescue");
   ports(v);
   const h = hour(v, mid);
   buy(v, "eva", "patch-kit");
@@ -735,7 +759,7 @@ function gather(v: Pilot, salvage: boolean) {
   return rocks.length * 45 + contacts * 12;
 }
 function work(mid: boolean, salvage: boolean) {
-  const v = prepare(mid);
+  const v = prepare(mid, salvage ? "salvage" : "mining");
   ports(v);
   if (!mid) fitMiner(v, salvage);
   else atShop(v, "keystone", "ship-hall");
@@ -762,7 +786,7 @@ function nowAt(v: Pilot) {
   return now;
 }
 for (const mid of [false, true]) {
-  it((mid ? "Mule" : "Wren") + " bounty", () => fight(prepare(mid)));
+  it((mid ? "Mule" : "Wren") + " bounty", () => fight(prepare(mid, "bounty")));
   it((mid ? "Mule" : "Wren") + " rescue", () => assist(mid));
   for (const salvage of [false, true])
     it((mid ? "Mule" : "Wren") + (salvage ? " salvage" : " mining"), () =>
@@ -910,7 +934,7 @@ function quote(v: Pilot, port: Port, id: string) {
 }
 /** Let shortages run out. Take no more than two fitting contracts, or trade into a positive quoted spread. */
 function commerce(mid: boolean, sealed: boolean) {
-  const v = prepare(mid);
+  const v = prepare(mid, sealed ? "hauling" : "trading");
   ports(v);
   const h = hour(v, mid);
   let port: Port = "keystone";
