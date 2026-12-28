@@ -738,9 +738,8 @@ export function createRemoteCrew(
             : undefined;
         if (marker) {
           // Marker tier: position and facing only; lying down when dead.
-          marker.setEnabled(visible && entry.motion.ready);
+          marker.setEnabled(!!d);
           if (!d) {
-            marker.setEnabled(false);
             if (entry.leaving && visible) {
               destroy(state.id);
               continue;
@@ -761,23 +760,19 @@ export function createRemoteCrew(
           }
         }
         if (!crew || !entry.motion.ready) continue;
-        crew.root.setEnabled(visible);
+        // Re-enabling a hidden body even for a moment wakes every paused clip.
+        // The room and floor must both be visible before waking it.
+        crew.root.setEnabled(!!d);
         // A name does not fade: it is there when all of the body is.
         entry.label?.setEnabled(
-          visible &&
+          !!d &&
             options.names !== false &&
             entry.tier === "full" &&
             !entry.leaving &&
             !fades?.fades(crew.root),
         );
-        if (!visible) continue;
-        if (!d && entry.leaving) {
-          destroy(state.id);
-          continue;
-        }
         if (!d) {
-          crew.root.setEnabled(false);
-          entry.label?.setEnabled(false);
+          if (visible && entry.leaving) destroy(state.id);
           continue;
         }
         const seat = state.seated ? state.seatContact : undefined;
