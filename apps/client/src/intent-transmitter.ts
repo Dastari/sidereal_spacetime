@@ -3,6 +3,11 @@ import { isDamageUpdate, isStalePower, SEAT_RETRY_MS } from "./pilot-power";
 const BEHIND_MS = 400;
 /** This long without any answer, a connection counts as dead. */
 const STALLED_MS = 8_000;
+// The game offers controls every 50 ms. Leave a little room for timer jitter.
+// Send a held command on the third beat and retry a missing reply on the
+// second. Even losing a heartbeat leaves one beat before the 300 ms expiry.
+const HELD_MS = 140;
+const RETRY_MS = 95;
 export type MovementIntent = {
   throttle: number;
   turn: number;
@@ -21,7 +26,7 @@ const moving = (a: MovementIntent) =>
 const idle = (a: MovementIntent) => !moving(a) && !a.sprint;
 /** Sequence/lease ownership belongs to the authenticated reducer adapter.
  * Piloting needs fresh zero-input commands too: zero demand asks IFCS to brake.
- * Acknowledgements must not serialize the 100ms heartbeat or key releases. */
+ * Acknowledgements must never block heartbeats or key releases. */
 export function createIntentTransmitter<T extends object>(options: {
   now: () => number;
   send: (connection: T, intent: MovementIntent) => Promise<unknown>;
@@ -32,6 +37,7 @@ export function createIntentTransmitter<T extends object>(options: {
     intent: MovementIntent;
     at: number;
     piloting: boolean;
+    release: boolean;
     acknowledged: boolean;
   };
   let previous: Attempt | undefined;
@@ -72,7 +78,12 @@ export function createIntentTransmitter<T extends object>(options: {
       const isIdle = !piloting && idle(intent);
       if (previous && same(previous.intent, intent)) {
         if (isIdle && previous.acknowledged) return false;
-        const heartbeat = piloting || moving(intent) ? 100 : 1000;
+        const heartbeat =
+          piloting || moving(intent) || previous.release
+            ? previous.acknowledged
+              ? HELD_MS
+              : RETRY_MS
+            : 1000;
         const enteredPiloting = piloting && !previous.piloting;
         if (!enteredPiloting && now - previous.at < heartbeat) return false;
       }
@@ -91,6 +102,8 @@ export function createIntentTransmitter<T extends object>(options: {
         intent: { ...intent },
         at: now,
         piloting,
+        // Retry a lost stop promptly once, then use the idle socket check.
+        release: isIdle && !!previous && moving(previous.intent),
         acknowledged: false,
       };
       const batch = pending;

@@ -1,3 +1,4 @@
+import { createIntentTransmitter } from "../apps/client/src/intent-transmitter";
 /** One measured minute after admission. Aggregate results only. */
 import { crewSight } from "../packages/net/src/crew-sight";
 import { shipSight } from "../packages/net/src/ship-sight";
@@ -339,6 +340,8 @@ async function run(players: Player[], waiting = 0) {
       players.reduce((sum, p) => sum + p.bytes.incomingPayloadBytes, 0),
     allBytes = everybody();
   told.clear();
+  let stalled=0,errors=0,offered=0,changed=0,delayed=0,highWater=0,late=0;
+  const between:number[]=[];
   const motion = movementGaps(),
     responseMs: number[] = [];
   const moving = players.map(async ({ c, actor }, i) => {
@@ -379,38 +382,45 @@ async function run(players: Player[], waiting = 0) {
         }
       });
     await sleep(i % 100);
-    let sign = 1, previous=0;
-    while (!done) {
-      if (Math.abs(actor().localY - mid) > reachM)
-        sign = actor().localY > mid ? -1 : 1;
-      const now = performance.now();
-      if (!sent) sent = now;
-      inputs++;
-      try {
-        await c.reducers.setIntent({
-          sequence: nextSequence(c),
-          // In a fight to and fro, so that the ring keeps its shape.
-          throttle: i >= firstFighter ? sway() : pilot ? 0.45 : 0,
-          turn: pilot && i < firstFighter ? 0.2 : 0,
-          dx: 0,
-          dy: pilot ? 0 : sign * 0.65,
-          sprint: false,
+    let sign=1,previous=0,last=0;
+    const requests=new Set<Promise<void>>();
+    const transmitter=createIntentTransmitter({
+      now:()=>performance.now(),
+      send:(conn,intent)=>{
+        const now=performance.now();
+        inputs++;
+        if(last){between.push(now-last);if(now-last>=300)late++}
+        last=now;
+        const request=c.reducers.setIntent({sequence:nextSequence(c),...intent}).then(()=>{
+          const cost=performance.now()-now;
+          latencies.push(cost);(pilot?flyLatencies:walkLatencies).push(cost);
+          ack++;
+          if(accepted){grouped++;if(previous===intent.dy)repeats++;else changes++}
+          previous=intent.dy;
+          if(!done&&!accepted){sent=now;accepted=true}
+        },(error)=>{
+          if(String(error).includes("power state is stale"))stalePower++;
+          refused++;if(pilot)refusedFly++;else refusedWalk++;
+          throw error;
         });
-        // Only count a changed position after a reducer reply. One outstanding
-        // probe per player, never reset its clock on a heartbeat.
-        const cost=performance.now()-now;
-        latencies.push(cost);(pilot?flyLatencies:walkLatencies).push(cost);
-        ack++;
-        if(accepted){grouped++; if(previous===sign)repeats++;else changes++}
-        previous=sign;
-        if (sent) accepted = true;
-      } catch (error) {
-        if (!accepted) sent = 0;
-        if (String(error).includes("power state is stale")) stalePower++;
-        refused++; if(pilot)refusedFly++;else refusedWalk++;
-      }
-      await sleep(Math.max(0, 100 - (performance.now() - now)));
+        requests.add(request);
+        highWater=Math.max(highWater,requests.size);
+        request.then(()=>requests.delete(request),()=>requests.delete(request));
+        return request;
+      },
+      onError:()=>{errors++},
+      onStalled:()=>{stalled++}
+    });
+    while(!done){
+      const before=sign;
+      if(!pilot&&Math.abs(actor().localY-mid)>reachM)sign=actor().localY>mid?-1:1;
+      offered++;
+      const sentNow=transmitter.offer(c,{throttle:pilot?0.45:0,turn:pilot?0.2:0,dx:0,dy:pilot?0:sign*0.65,sprint:false},pilot);
+      if(before!==sign){changed++;if(!sentNow)delayed++}
+      await sleep(50);
     }
+    await Promise.allSettled(requests);
+    transmitter.dispose();
     if(accepted) pending++;
     if (sent) oldestPending = Math.max(oldestPending, end - sent);
     return moved;
@@ -468,6 +478,8 @@ async function run(players: Player[], waiting = 0) {
   const callers=availableParallelism();
   const clientCpuSeconds=((after.client.user-before.client.user)+(after.client.system-before.client.system))/1e6;
   console.info("TIMING",JSON.stringify(Object.fromEntries(Object.keys(after.times).map(k=>[k,after.times[k]-(before.times[k]??0)]).filter(([,v])=>v))));
+  console.info("BEATS",JSON.stringify({offered,stalled,errors,changed,delayed,highWater,late,sendGap:distribution(between)}));
+  if(inputs!==ack+refused)throw Error("Undrained controls");
   console.info("PLAYER",JSON.stringify({callers,clientCpuSeconds,clientShare:clientCpuSeconds/(seconds*callers),serverShare:(after.cpuMs-before.cpuMs)/1000/(seconds*callers),ack,grouped,repeats,changes,pending,refusedWalk,refusedFly,rate:inputs/n/seconds,ackP95:distribution(latencies).p95,walkP95:distribution(walkLatencies).p95,flyP95:distribution(flyLatencies).p95}));
   const cpu =
     cpus()[0]?.model + " (" + availableParallelism() + " logical CPUs)";

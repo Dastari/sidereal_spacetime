@@ -143,7 +143,7 @@ def play(bundle, title):
 
 def take(ref):
     """The game code of this commit, and only of this commit. The benchmark itself stays the new one."""
-    dev.run(["git", "restore", "--source", ref, "--staged", "--worktree", "packages"])
+    dev.run(["git", "restore", "--source", ref, "--staged", "--worktree", "packages", "apps/client/src/intent-transmitter.ts"])
 
 
 # What a pair is judged by, and the digits to show.
