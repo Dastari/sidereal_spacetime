@@ -105,7 +105,7 @@ it.each([32, 64])(
         arrayBuffer: async () => new TextEncoder().encode(path).buffer,
       };
     });
-    // Use the shipped frame and channel counts without allocating PCM in CI.
+    // The catalogue records frames per take. The decoder loads all takes.
     class Decoder {
       constructor(
         _channels = 1,
@@ -120,14 +120,13 @@ it.each([32, 64])(
           import.meta.url,
         );
         const cue = path.split("/").pop()!.split(".")[0];
-        const { frames, channels } = JSON.parse(readFileSync(file, "utf8"))[
-          cue
-        ];
+        const bank = JSON.parse(readFileSync(file, "utf8"));
+        const { frames, channels, count } = bank[cue];
         return {
           path,
-          length: (frames * this.rate) / 48000,
+          length: (frames * count * this.rate) / 48000,
           numberOfChannels: channels,
-          duration: frames / 48000,
+          duration: (frames * count) / 48000,
         };
       }
     }
@@ -202,7 +201,7 @@ it.each([32, 64])(
         if (frame % 300 === 299) expect(decoded.length).toBe(settled);
         peak = Math.max(peak, sound.weaponStats().bytes);
       }
-      if (limit === 64) expect(peak).toBeGreaterThan(32_000_000);
+      if (limit === 64) expect(peak).toBeGreaterThan(49_000_000);
       expect(peak).toBeLessThanOrEqual(limit * 1_000_000);
       expect(sound.weaponStats().waiting).toBe(0);
       expect(requests.length).toBeGreaterThan(50);
