@@ -143,6 +143,19 @@ test("hidden skinned casters share one parent refresh and keep their own moving 
   expect(
     parts.map((part) => part.getBoundingInfo().boundingBox.centerWorld.x),
   ).toEqual([3, 4]);
+  const rig = root._childUpdateId,
+    body = parts[0]!._childUpdateId;
+  cache.update(parts);
+  cache.refreshHidden();
+  expect([root._childUpdateId, parts[0]!._childUpdateId]).toEqual([rig, body]);
+  // A lift can move again before the next render ID.
+  root.position.x += 1;
+  parts[1]!.position.x += 0.125;
+  cache.update(parts);
+  cache.refreshHidden();
+  expect(
+    parts.map((part) => part.getBoundingInfo().boundingBox.centerWorld.x),
+  ).toEqual([4, 5.125]);
   cache.dispose();
 });
 

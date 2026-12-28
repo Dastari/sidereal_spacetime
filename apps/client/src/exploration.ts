@@ -52,6 +52,12 @@ export function openExploration(
       queueMicrotask(rebuild);
     }
   }
+  // Plot-only changes (including loss of power) do not touch the survey
+  // chunks. Redraw without decoding the coverage again.
+  const plot = c.db.ownScannerPlot;
+  plot.onInsert(invalidate);
+  plot.onUpdate(invalidate);
+  plot.onDelete(invalidate);
   discoveries.onInsert(schedule);
   discoveries.onUpdate(schedule);
   discoveries.onDelete(schedule);
@@ -90,7 +96,7 @@ export function openExploration(
         : [];
     },
     get scanner() {
-      if (ready && !closed && sourceId) {
+      if (ready && !closed && c.isActive && sourceId) {
         const row = c.db.ownScannerPlot.sourceId.find(sourceId);
         if (row?.systemId !== systemId) return;
         if (
@@ -139,6 +145,9 @@ export function openExploration(
       if (closed) return;
       closed = true;
       clearTimeout(timer);
+      plot.removeOnInsert(invalidate);
+      plot.removeOnUpdate(invalidate);
+      plot.removeOnDelete(invalidate);
       discoveries.removeOnInsert(schedule);
       discoveries.removeOnUpdate(schedule);
       discoveries.removeOnDelete(schedule);

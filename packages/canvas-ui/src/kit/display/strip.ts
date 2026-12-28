@@ -43,6 +43,14 @@ const said: Record<StripState, string> = {
   on: "active",
   blocked: "not possible now",
 };
+/** What the player hears of it: key, name, state and what it does. */
+export const stripCellLabel = (ui: CanvasUI, cell: StripCell) =>
+  [
+    cell.hint && hintWords(ui, cell.hint),
+    ...[cell.label, said[cell.state ?? "off"], cell.note],
+  ]
+    .filter(Boolean)
+    .join(" · ");
 const ICON = 20,
   /** Clear of the icon: its lines go to its very edge. */
   KEY_GAP = 2;
@@ -132,13 +140,10 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
       ...{ size: 16, bare: true },
       color: on || dead ? ink : lit ? palette.text : palette.muted,
     });
-  const word = said[state];
   ui.hits.push({
     id,
     rect: r,
-    label: [cell.hint && hintWords(ui, cell.hint), cell.label, word, cell.note]
-      .filter(Boolean)
-      .join(" · "),
+    label: stripCellLabel(ui, cell),
     disabled: dead,
     action: () => cell.action?.(),
   });

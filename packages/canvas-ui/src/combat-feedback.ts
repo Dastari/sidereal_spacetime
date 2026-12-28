@@ -482,6 +482,9 @@ export function combatSupplyLine(
       : weapon.note;
   return {
     text: count + (status ? " · " + status : ""),
+    /** The same in pieces: the figure, and what else there is to know. */
+    count: count.replace(" rounds", ""),
+    status,
     ratio: supply.current / Math.max(1, supply.max),
     empty: energy < weapon.shotCost,
     reloading,

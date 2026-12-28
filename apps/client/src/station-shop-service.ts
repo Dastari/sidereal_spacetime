@@ -22,7 +22,11 @@ import {
 } from "@sidereal/content/currencies";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { createShopSource, type RoomGood } from "@sidereal/canvas-ui/screens";
+import {
+  createShopSource,
+  createTradeSource,
+  type RoomGood,
+} from "@sidereal/canvas-ui/screens";
 import type { PageOptions } from "./page-screens";
 import {
   itemDefinitionOf,
@@ -1405,7 +1409,10 @@ export function openStationShopService(
     close: host.close,
   };
   const page = ({ jobsOnly, window, change }: PageOptions) =>
-    createShopSource(read, actions, { jobsOnly, window, change });
+    // The board has the jobs alone, the desk everything the counter sells and takes.
+    jobsOnly
+      ? createShopSource(read, actions, { jobsOnly, window, change })
+      : createTradeSource(read, actions, { window, change });
   const display =
     shop.kind === "kiosk"
       ? createKioskWindow(read, actions)

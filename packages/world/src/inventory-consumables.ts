@@ -21,6 +21,7 @@ import { isDead } from "./combat-damage";
 import { normalizeSuit, writeSuit } from "./eva";
 import { access, transaction } from "./inventory";
 import { reloadTimeNow, swallow } from "./substances";
+import { showUse } from "./crew-work";
 import { interruptMedkit, spendItemUnit, startMedkit } from "./medkit-use";
 
 type Context = Parameters<typeof transaction>[0];
@@ -80,11 +81,13 @@ export function useItemInternal(
   if (effect?.kind === "substance") {
     if (nothingIsLost(ctx, a.actor.id)) fail("Not in the arena");
     swallow(ctx, a.actor.id, item.definitionId);
+    showUse(ctx, a.actor, item.definitionId, "mouth");
   } else if (effect?.kind === "ship_air") {
     if (free) fail("Use real supplies aboard your ship");
     serviceAir(ctx, a.actor, effect.service);
   } else if (effect?.kind === "suit_oxygen") {
     addSuitOxygen(ctx, a, effect.litres);
+    showUse(ctx, a.actor, item.definitionId, "suit");
   } else if (effect?.kind === "recharge_weapon") {
     const target = targetItemId
       ? a.data.items.find((i) => i.id === targetItemId)

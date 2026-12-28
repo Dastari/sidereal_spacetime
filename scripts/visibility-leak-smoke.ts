@@ -629,6 +629,14 @@ export async function visibilityLeakSmoke(options: {
       "own_incoming_missiles: only the observer's own ship",
     );
     // #1786: from aboard, wrecks in space are seen, not what is in them.
+    assert(
+      [...spy.db.visibleSalvageContainers.iter()].every(
+        (row) =>
+          (row.kind === "ore_chunk" && !row.shipId) ||
+          (!row.oreRock && !row.looseKg),
+      ),
+      "visible_salvage_containers: never disclose the mass or origin of enclosed cargo",
+    );
     const aboard = new Set(
       [...spy.db.visibleSalvageContainers.iter()]
         .filter((r) => r.shipId === observerShip)

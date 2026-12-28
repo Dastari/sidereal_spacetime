@@ -7,6 +7,7 @@ import { CREW_STUDY } from "@sidereal/content/crew-study";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import type { CrewLoadState } from "./crew-load";
 import type { VoxelCrewUse } from "./crew-use";
+import type { VoxelCrewLadder } from "./crew-ladder";
 import type { VoxelCrewVault } from "./crew-vault";
 import type { VoxelCrewWork } from "./crew-work";
 
@@ -43,6 +44,8 @@ export type VoxelCrewMotion = {
   /** A crate or a part in the arms. */
   load?: CrewLoadState;
   climbing?: boolean;
+  /** On a ladder, with `climbing`: its hands and feet are on the rungs before it. */
+  ladder?: VoxelCrewLadder;
   hovering?: boolean;
   downed?: boolean;
   dead?: boolean;
@@ -266,7 +269,7 @@ export function selectVoxelCrewLayers(
   if (motion.eva) return { full: voxelCrewEvaClip(motion.eva), speedRatio: 1 };
   if (motion.downed) return full("knocked_out");
   if (motion.seated) return full("sit_idle");
-  if (motion.climbing) return full("climb_ladder");
+  if (motion.climbing) return full(motion.ladder ? "idle" : "climb_ladder");
   if (motion.hovering) return full("jetpack_hover");
   const armed = weapon !== "none" && !motion.carrying;
   const upper: VoxelCrewAction =

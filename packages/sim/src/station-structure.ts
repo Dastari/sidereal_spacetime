@@ -5,6 +5,7 @@
  * metres (+X east, +Y north), also inside a turned wing, so nobody changes
  * coordinates when they walk through a joint.
  */
+import { HOME_PAD_PLAN } from "@sidereal/content/home-pad";
 import { workSize } from "./station-work";
 import { rockDistanceM } from "./station-rock";
 import { overheadBlockers } from "./gantry";
@@ -886,7 +887,13 @@ export const hasStationPlan = (planId: string, revision: number): boolean =>
 
 /** An older revision that no longer ships loads as the one that does: a station that was saved with it
  * still stands, and people on it still have a floor. */
-export const pinnedStationPlan = (planId: string, revision: number) =>
+export const pinnedStationPlan = (
+  planId: string,
+  revision: number,
+): StationPlanDocument | undefined =>
+  (planId === HOME_PAD_PLAN.id && revision === HOME_PAD_PLAN.revision
+    ? { plan: HOME_PAD_PLAN }
+    : undefined) ??
   registeredPlans.get(`${planId}@${revision}`) ??
   PINNED_STATION_PLANS.find(
     ({ plan }) => plan.id === planId && plan.revision >= revision,

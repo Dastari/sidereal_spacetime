@@ -114,6 +114,26 @@ it("brings the hands to the thing, kneels to what is low, and lets go to walk", 
   crew.reachOwn("helmet");
   step({ moving: true }, 45);
   expect(away("R", face())).toBeGreaterThan(0.4);
+
+  // Out of the bag and to the mouth, and the hand goes back; the body stays as it stands.
+  step({}, 100);
+  const use = (key: string, heightM: number): VoxelCrewWork => ({
+    ...work("use", world(0, heightM, 0)),
+    ...{ key, thing: { what: "distilled-water", way: "use", key } },
+  });
+  step({ work: use("drink", 1.3) }, 50);
+  expect(away("R", face())).toBeLessThan(0.35);
+  expect(head()).toBeGreaterThan(upright - 0.05);
+  step({ work: use("drink", 1.3) }, 70);
+  expect(away("R", face())).toBeGreaterThan(0.5);
+  step({ work: use("air", 0.9) }, 50);
+  expect(away("R", face())).toBeGreaterThan(0.35);
+  expect(away("R", world(0, 0.95, -0.25))).toBeLessThan(0.25);
+
+  // At the bench both hands are over it, wherever its row says it is.
+  step({ crouching: true, work: work("build", new Vector3(0, 0.4, 0)) }, 120);
+  for (const side of ["R", "L"] as const)
+    expect(away(side, world(0, 0.47, -0.47))).toBeLessThan(0.17);
   scene.dispose();
   engine.dispose();
 });
@@ -129,4 +149,8 @@ it("shows no push that was over before the body came into sight", () => {
   expect(workFacing({ ...push, key: "1" }, { x: 0, y: 0 })).toBeCloseTo(
     -Math.PI / 2,
   );
+  // What is at the body itself turns nobody.
+  expect(
+    workFacing({ ...push, kind: "build", key: "1" }, { x: 0, y: 0 }),
+  ).toBeUndefined();
 });
