@@ -38,6 +38,7 @@ import {
   berthHoldsShip,
   collarExtension,
   berthOffers,
+  berthRefusal,
   berthState,
   fitBerth,
   motionInStation,
@@ -803,7 +804,7 @@ export function dockingPanel(
       : profile && !profile.airlocks.length
         ? "This ship has no airlock that can open to a station."
         : berths && !berths.any
-          ? "No berth here is the right size for your ship."
+          ? `${berthRefusal(plan, profile)}.`
           : undefined,
     collarsOnly:
       !!profile &&

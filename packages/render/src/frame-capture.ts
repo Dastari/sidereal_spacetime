@@ -17,6 +17,7 @@ import {
   watchRenderPasses,
   type VisibleWork,
 } from "./render-passes";
+import { measureComputer, watchFrameParts } from "./frame-parts";
 
 export const CAPTURE_MS = 10000;
 export interface CaptureControls {
@@ -199,6 +200,8 @@ export function createFrameCapture(
     };
   };
   let passes: ReturnType<typeof watchRenderPasses> | undefined;
+  let parts: ReturnType<typeof watchFrameParts> | undefined;
+  let computer: ReturnType<typeof measureComputer> | undefined;
   let work: VisibleWork | undefined;
   let hidden = false;
   const visibility = () => {
@@ -210,8 +213,9 @@ export function createFrameCapture(
     timer = undefined;
     engine.onBeforeShaderCompilationObservable.removeCallback(shader);
     scene.onNewTextureAddedObservable.removeCallback(texture);
+    parts?.stop();
     passes?.stop();
-    passes = undefined;
+    parts = passes = undefined;
     if (typeof document !== "undefined")
       document.removeEventListener("visibilitychange", visibility);
     if (instrument) {
@@ -225,8 +229,9 @@ export function createFrameCapture(
     frames = [];
   };
   function complete() {
-    const seen = passes?.stop();
-    passes = undefined;
+    const named = parts?.stop(),
+      seen = passes?.stop();
+    parts = passes = undefined;
     try {
       const info = (
         engine as typeof engine & {
@@ -262,6 +267,9 @@ export function createFrameCapture(
         devicePixelRatio: globalThis.devicePixelRatio ?? 1,
         ...summarizeFrames(frames),
         passes: seen,
+        frameParts: named,
+        // The same sum before and after: a busy computer shows here, not in the counts.
+        computer: { before: computer, after: measureComputer() },
         visibleAtStart: work,
         visibleAtEnd: readVisibleWork(scene),
         start: before,
@@ -293,7 +301,9 @@ export function createFrameCapture(
       read = snapshot;
       before = captureSettings(snapshot());
       work = readVisibleWork(scene);
+      computer = measureComputer();
       passes = watchRenderPasses(scene);
+      parts = watchFrameParts(scene);
       hidden = false;
       if (typeof document !== "undefined") {
         visibility();
@@ -368,6 +378,7 @@ export function createFrameCapture(
         flightTargetMs: flight?.targetMs,
         flightHeld: flight && Number(flight.held),
       });
+      parts?.frame();
       shaders = textures = 0;
       lastPipelines = pipelines ?? 0;
       previous = start;

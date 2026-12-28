@@ -152,13 +152,15 @@ function hasAnimatedTexture(
   return false;
 }
 
+const HIDDEN_EVERY = 8;
+
 /** Freeze only fully compiled static material uses. A material shared with any
  * animated, switchable or unclassified use remains live. Geometry is untouched. */
 export function createStaticMaterialFreeze(
   scene: Scene,
   skipUndrawn: () => boolean = () => true,
   materialUses: () => readonly AbstractMesh[] = () => scene.meshes,
-  materialUseScan?: () => MaterialUseScan | undefined,
+  materialUseScan?: (hidden: boolean) => MaterialUseScan | undefined,
 ) {
   type FreezeEntry = {
     material: Material;
@@ -182,6 +184,11 @@ export function createStaticMaterialFreeze(
   let epoch = 0,
     disposed = false;
   const pendingFreeze: FreezeEntry[] = [];
+  /** Materials that a hidden, live use keeps from freezing. Such uses are many and hardly ever change, so
+   * they are looked at in every eighth frame and when the scene has another number of meshes. A use in
+   * view is asked in every frame. */
+  const vetoed = new Set<Material>();
+  let meshesThen = -1;
   const changes = new Set<Material>();
   let sceneValuesInit = false;
   let prevLightsEnabled = false;
@@ -245,7 +252,11 @@ export function createStaticMaterialFreeze(
       prevAmbientG = ambientG;
       prevAmbientB = ambientB;
     }
-    const scan = materialUseScan?.();
+    const hiddenToo =
+      epoch % HIDDEN_EVERY === 1 || meshesThen !== scene.meshes.length;
+    meshesThen = scene.meshes.length;
+    const scan = materialUseScan?.(hiddenToo);
+    if (hiddenToo) vetoed.clear();
     const uses = scan ? scan.meshes : materialUses();
     const useCount = scan ? scan.length : uses.length;
     const skipHidden = skipUndrawn();
@@ -285,6 +296,13 @@ export function createStaticMaterialFreeze(
       if (eligible && !visible && skipHidden) continue;
       const subMeshes = mesh.subMeshes;
       if (!subMeshes || !subMeshes.length) continue;
+      if (scan && !visible) {
+        for (let s = 0; s < subMeshes.length; s++) {
+          const material = subMeshes[s].getMaterial();
+          if (material) vetoed.add(material);
+        }
+        continue;
+      }
       const isInstance =
         mesh.constructor !== Mesh && mesh instanceof InstancedMesh;
       for (let s = 0; s < subMeshes.length; s++) {
@@ -403,6 +421,7 @@ export function createStaticMaterialFreeze(
     for (let i = 0; i < entryList.length; i++) {
       const entry = entryList[i];
       const material = entry.material;
+      if (vetoed.has(material)) entry.eligible = false;
       if (entry.owned && !material.isFrozen) entry.owned = false;
       if (
         entry.owned &&

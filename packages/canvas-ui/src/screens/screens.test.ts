@@ -23,6 +23,7 @@ import {
   sampleScreen,
   sampleSource,
 } from "./samples";
+import { drawSheet, type ScreenSheet } from "./sheet";
 import { createSheetView } from "./sheet-view";
 
 /** A canvas that draws nothing, with the letter widths of the real fonts. */
@@ -452,4 +453,46 @@ test("the bedside page never puts readings on the room or busy picture", () => {
     expect(other.makeView).not.toHaveBeenCalled();
     expect(other.said.join(" ")).not.toMatch(/78|16%/);
   }
+});
+
+test("a room pressed on the map leads back to the map, by its key and by Escape", () => {
+  const { host, leave, press, keys, paint } = open(
+      "map",
+      { widthM: 0.65, heightM: 0.36 },
+      "plain",
+    ),
+    room = () => keys().find((id) => id.startsWith("map-room-"));
+  press(room()!);
+  expect(keys()).toContain("key-stop");
+  press("key-back");
+  expect(room()).toBeDefined();
+  press(room()!);
+  host.key(Object.create({ key: "Escape", code: "Escape", repeat: false }));
+  paint();
+  expect(room()).toBeDefined();
+  expect(leave).not.toHaveBeenCalled();
+});
+
+test("a map is as high as the glass where its keys have room beside it", () => {
+  const ui = open("map", { widthM: 0.81, heightM: 0.29 }, "plain").host.ui!,
+    r = { x: 14, y: 50, w: 776, h: 226 },
+    heightOf = (more: Partial<ScreenSheet>) => {
+      let h = 0;
+      drawSheet(
+        ui,
+        r,
+        {
+          ...{ id: "map", title: "Map", headline: "Hangar 2" },
+          ...{ picture: (_, part) => (h = part.h), pictureShape: 1.4 },
+          keys: [{ id: "find", label: "Find a place", run: () => {} }],
+          ...more,
+        },
+        { page: 0, turn: () => {} },
+      );
+      return h;
+    };
+  expect(heightOf({})).toBe(r.h);
+  // The way back stands below the map, and a picture of goods keeps its place.
+  expect(heightOf({ back: () => {} })).toBeLessThan(r.h - 40);
+  expect(heightOf({ pictureShape: undefined })).toBeLessThan(r.h - 40);
 });

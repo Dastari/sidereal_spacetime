@@ -374,12 +374,23 @@ const byStation = new WeakMap<CompiledStation, readonly PageScreenPlace[]>();
 export function stationPageScreens(station: CompiledStation) {
   let places = byStation.get(station);
   if (!places) {
+    const devices = devicePages(station);
     places = [
-      ...shopScreens(station),
+      // Where the counter has a terminal of its own there is no second one in it.
+      ...shopScreens(station).filter(
+        ({ mount, room, at }) =>
+          mount !== "desk" ||
+          !devices.some(
+            (d) =>
+              d.room === room &&
+              d.reachM > 0 &&
+              Math.hypot(d.at[0] - at[0], d.at[1] - at[1]) < 0.4,
+          ),
+      ),
       ...wallPanels(station),
       ...kioskPages(station),
       ...consoles(station),
-      ...devicePages(station),
+      ...devices,
       ...cameraPanels(station),
     ];
     byStation.set(station, places);

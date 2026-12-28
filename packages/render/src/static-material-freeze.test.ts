@@ -326,7 +326,7 @@ test("shared materialUseScan avoids duplicate mesh walks and falls back when dis
     scene,
     () => scanEnabled,
     () => candidates.materialUses(),
-    () => candidates.materialUseScan(),
+    (hidden) => candidates.materialUseScan(hidden),
   );
   const tick = () => {
     scene.onBeforeRenderObservable.notifyObservers(scene);
@@ -336,13 +336,22 @@ test("shared materialUseScan avoids duplicate mesh walks and falls back when dis
   expect(hiddenMaterial).not.toHaveBeenCalled();
   scene.onAfterRenderObservable.notifyObservers(scene);
   expect(material.isFrozen).toBe(true);
-  // A mutable hidden use still vetoes freeze via materialUseScan.
+  // A mutable hidden use still vetoes freeze via materialUseScan, within eight frames.
   hidden.metadata.mutableMaterial = true;
-  scene.onBeforeRenderObservable.notifyObservers(scene);
+  for (let i = 0; i < 8; i++) tick();
   expect(material.isFrozen).toBe(false);
   expect(hiddenMaterial).toHaveBeenCalled();
   delete hidden.metadata.mutableMaterial;
+  for (let i = 0; i < 8; i++) tick();
+  expect(material.isFrozen).toBe(true);
+  // A use that comes into view is asked at once.
+  hidden.metadata.mutableMaterial = true;
+  hidden.setEnabled(true);
   tick();
+  expect(material.isFrozen).toBe(false);
+  delete hidden.metadata.mutableMaterial;
+  hidden.setEnabled(false);
+  for (let i = 0; i < 8; i++) tick();
   expect(material.isFrozen).toBe(true);
   // Disabling candidates falls back cleanly to scene.meshes.
   scanEnabled = false;

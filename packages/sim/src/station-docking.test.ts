@@ -10,6 +10,7 @@ import { segmentDistance } from "./cargo-carrier-collision";
 import {
   STATION_DOCKING,
   assignBerth,
+  berthRefusal,
   berthFrame,
   berthGroup,
   berthInfo,
@@ -142,6 +143,45 @@ describe("asking for a berth", () => {
     expect(assignBerth(offers)).toBe("P1");
     expect(assignBerth(offers, "N2")).toBe("N2");
     expect(assignBerth(offers, "L1")).toBeUndefined();
+  });
+
+  it("gives the nearest of the same kind", () => {
+    const offers = berthOffers(plan, wren, none),
+      near = (id: string) => (berthId: string) => (berthId === id ? 1 : 9);
+    // A pad still comes before a collar next to the ship.
+    expect(assignBerth(offers, "", near("P2"))).toBe("P2");
+    expect(assignBerth(offers, "", near("N3"))).toBe("P1");
+    const collars = offers.filter(({ kind }) => kind !== "pad");
+    expect(assignBerth(collars, "", near("N3"))).toBe("N3");
+    expect(assignBerth(offers, "N2", near("N3"))).toBe("N2");
+  });
+
+  it("says why a ship cannot dock, and where it can", () => {
+    const large = { ...wren, shipClass: "L" as const },
+      small = {
+        ...plan,
+        berths: plan.berths.filter(({ maxClass }) => maxClass !== "XL"),
+      };
+    expect(berthRefusal(plan, wren)).toBeUndefined();
+    expect(berthRefusal(plan, wren, "N2")).toBeUndefined();
+    expect(berthRefusal(plan, wren, "L1")).toMatch(
+      /^L1: Kept for large ships\. Dock at N1 or /,
+    );
+    expect(berthRefusal(plan, large, "N1")).toMatch(
+      /^N1: Too small for your ship\. Dock at .*L1/,
+    );
+    const collars = {
+      ...small,
+      berths: small.berths.filter(({ kind }) => kind === "collar"),
+    };
+    expect(berthRefusal(collars, large)).toBe(
+      "Your ship is too large to dock here. It is class L, and the berths take up to M",
+    );
+    // Asked for one of them, it is not sent to another that is just as small.
+    expect(berthRefusal(collars, large, "N1")).toMatch(
+      /too large to dock here/,
+    );
+    expect(berthRefusal(plan, wren, "nope")).toBe("No such berth");
   });
 
   it("one docked small ship never takes a second berth away", () => {
