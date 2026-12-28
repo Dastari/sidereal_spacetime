@@ -1,3 +1,4 @@
+import { shipReadings } from "./part-readings";
 import { shipName } from "@sidereal/content/display-names";
 import { systemsMap } from "./systems-map";
 import { tables, type DbConnection } from "@sidereal/net";
@@ -208,7 +209,11 @@ export function openShipSystemsService(
         : shipId && hullEntries.length
           ? JSON.stringify([actor?.id ?? "", shipId, "hull"])
           : "";
-    const next = JSON.stringify([key, directory]);
+    state.readings =
+      ready && actor && shipId
+        ? shipReadings(shipId, db.ownShipInstruments.iter())
+        : undefined;
+    const next = JSON.stringify([key, directory, state.readings]);
     state.directory = directory;
     state.directoryKey = key;
     refreshPower();
@@ -267,6 +272,7 @@ export function openShipSystemsService(
       documentJson = instance?.documentJson;
       source = systemsDesignSource(documentJson);
     }
+    const crew = isCrewHere(connection.db);
     const network = [...connection.db.ownShipNetworks.iter()].find(
       (r) => r.shipId === actor?.shipId,
     );
@@ -330,8 +336,10 @@ export function openShipSystemsService(
       ready,
       name: nameHere(),
       status: budget
-        ? budgetStatus(budget)
-        : "No compatible power installation",
+        ? (estimate ? "Estimate · " : "") + budgetStatus(budget)
+        : !owned && !crew
+          ? "Only the owner and crew can read ship systems"
+          : "No compatible power installation",
       error,
       pending,
       budget: budget
@@ -365,13 +373,14 @@ export function openShipSystemsService(
           enabled: owned,
         };
       }),
-      fuel: actor?.shipId
-        ? buildShipFuelState(connection.db, {
-            shipId: actor.shipId,
-            owned,
-            crew: isCrewHere(connection.db),
-          })
-        : undefined,
+      fuel:
+        actor?.shipId && (owned || crew)
+          ? buildShipFuelState(connection.db, {
+              shipId: actor.shipId,
+              owned,
+              crew,
+            })
+          : undefined,
       repair: actor?.shipId
         ? stationRepairOffer(connection.db, actor.shipId)
         : undefined,

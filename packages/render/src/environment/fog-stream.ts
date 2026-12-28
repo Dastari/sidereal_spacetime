@@ -1,3 +1,6 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
+import { PING_FOG_WGSL } from "../sensor-ping/fog";
 import { qualityOf } from "../quality-presets";
 /**
  * The upper side of the fog under the ships, where it is seen how it moves: wakes, whirls, tunnels and rings.
@@ -183,8 +186,13 @@ export function createFogStream(
   const material = new ShaderMaterial(
     "fog-stream",
     scene,
-    { vertexSource, fragmentSource },
+    useNativeShaders(scene)
+      ? { vertexSource: vertexSourceWGSL, fragmentSource: fragmentSourceWGSL }
+      : { vertexSource, fragmentSource },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position"],
       uniforms: ["worldViewProjection", "flowAt", "point"],
       samplers: ["sheet"],
@@ -192,9 +200,12 @@ export function createFogStream(
     },
   );
   const paint = new EffectWrapper({
+    shaderLanguage: useNativeShaders(scene)
+      ? ShaderLanguage.WGSL
+      : ShaderLanguage.GLSL,
     engine: scene.getEngine(),
     name: "fogStreamPaint",
-    fragmentShader: paintSource,
+    fragmentShader: useNativeShaders(scene) ? paintSourceWGSL : paintSource,
     uniforms: [
       "eye",
       "place",
@@ -311,3 +322,136 @@ export function createFogStream(
     },
   };
 }
+
+const vertexSourceWGSL = /* wgsl */ `
+attribute position: vec3f;
+uniform worldViewProjection: mat4x4f;
+varying at: vec2f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.at = vertexInputs.position.xz;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.);
+}
+`;
+
+const fragmentSourceWGSL = /* wgsl */ `
+varying at: vec2f;
+var sheetSampler: sampler;
+var sheet: texture_2d<f32>;
+uniform flowAt: vec4f;
+uniform point: f32;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let uv = (fragmentInputs.at + uniforms.flowAt.xy) / uniforms.flowAt.z + .5;
+  if (uniforms.point <= 0.) {
+    fragmentOutputs.color = textureSampleLevel(sheet, sheetSampler, uv, 0.);
+    return fragmentOutputs;
+  }
+  let a = vec2f(uniforms.point, uniforms.point * .4);
+  let b = vec2f(-a.y, a.x);
+  fragmentOutputs.color = .25 * (textureSampleLevel(sheet, sheetSampler, uv + a, 0.) + textureSampleLevel(sheet, sheetSampler, uv - a, 0.) + textureSampleLevel(sheet, sheetSampler, uv + b, 0.) + textureSampleLevel(sheet, sheetSampler, uv - b, 0.));
+}
+`;
+
+const paintSourceWGSL = /* wgsl */ `
+varying vUV: vec2f;
+var areaNoiseSampler: sampler;
+var areaNoise: texture_2d<f32>;
+var flowSpeedSampler: sampler;
+var flowSpeed: texture_2d<f32>;
+var flowBodySampler: sampler;
+var flowBody: texture_2d<f32>;
+uniform eye: vec3f;
+uniform place: vec4f;
+uniform flowAt: vec4f;
+uniform how: vec4f;
+uniform color: vec3f;
+uniform glow: vec3f;
+uniform strike: vec4f;
+uniform strikeHue: vec3f;
+uniform lights: f32;
+uniform smoke: f32;
+uniform wide: f32;
+uniform lightAt: array<vec4f, ${FOG_LIGHTS}>;
+uniform lightHue: array<vec4f, ${FOG_LIGHTS}>;
+fn ceiling(c: vec3f) -> vec3f {
+  let m = max(c.r, max(c.g, c.b));
+  return c / (1. + max(0., m - 0.34) * 1.90);
+}
+${PING_FOG_WGSL}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let at = (fragmentInputs.vUV - .5) * uniforms.flowAt.z - uniforms.flowAt.xy;
+  let len = length(at);
+  var there: f32 = (1. - smoothstep(${(REACH_M * 0.55).toFixed(1)}, ${REACH_M.toFixed(1)}, len)) * uniforms.how.y;
+  let ray = normalize(vec3f(at.x, ${HEIGHT_M.toFixed(1)}, at.y) - uniforms.eye);
+  there *= smoothstep(.40, .78, abs(ray.y));
+  if (there < .004) {
+    fragmentOutputs.color = vec4f(0.);
+    return fragmentOutputs;
+  }
+  let uv = fragmentInputs.vUV;
+  let speed = textureSampleLevel(flowSpeed, flowSpeedSampler, uv, 0.);
+  let body = textureSampleLevel(flowBody, flowBodySampler, uv, 0.);
+  let cell = 2.5 / uniforms.flowAt.z;
+  let east = textureSampleLevel(flowBody, flowBodySampler, uv + vec2f(cell, 0.), 0.).z;
+  let south = textureSampleLevel(flowBody, flowBodySampler, uv + vec2f(0., cell), 0.).z;
+  let rise = vec2f(east, south) - body.z;
+  let shift = body.xy / (1. + max(uniforms.smoke, uniforms.wide) * .025 * length(body.xy));
+  let ping = select(vec3f(0.), pingFog(at), uniforms.pingHue.w > .5);
+  let q = uniforms.place.xy + (at - shift - ping.yz + uniforms.smoke * rise * 4.) * uniforms.how.x;
+  let big = textureSampleLevel(areaNoise, areaNoiseSampler, q + uniforms.place.zw, 0.);
+  let bend = (big.rg - .5) * .17;
+  let mid = textureSampleLevel(areaNoise, areaNoiseSampler, q * 4. + bend - uniforms.place.zw * 2.6, 0.);
+  if (uniforms.wide > 0.) { there *= 1. - uniforms.wide * smoothstep(${(REACH_M * 0.2).toFixed(1)}, ${REACH_M.toFixed(1)}, len + 110. * clamp(.4 + (big.g - .5) * 1.3 + (mid.r - .5) * .8, 0., 1.)); }
+  let threads = q * 15. + (mid.rg - .5) * .62 + uniforms.place.zw * 4.;
+  let puffs = q * 7. + (mid.gr - .5) * .24 + (big.rg - .5) * .20 + uniforms.place.wz * 2.;
+  var fine: vec4f;
+  if (uniforms.smoke <= .001) { fine = textureSampleLevel(areaNoise, areaNoiseSampler, threads, 2.); } else if (uniforms.smoke >= .999) { fine = textureSampleLevel(areaNoise, areaNoiseSampler, puffs, 1.); } else { fine = mix(textureSampleLevel(areaNoise, areaNoiseSampler, threads, 2.), textureSampleLevel(areaNoise, areaNoiseSampler, puffs, 1.), uniforms.smoke); }
+  let cloud = big.r * .42 + mid.g * .36 + fine.g * .22;
+  let lane = smoothstep(.36, .68, cloud);
+  var threadValue: f32 = smoothstep(.22, 1., 1. - abs(fine.r * 2. - 1.)) * .46 + fine.b * .4;
+  var hole: f32 = clamp(-body.z, 0., 1.);
+  var heap: f32 = smoothstep(0., 1.1, body.z);
+  var stir: f32 = clamp(body.w, 0., 1.);
+  threadValue = mix(threadValue, .35, .85 * uniforms.wide);
+  heap *= 1. - .94 * uniforms.wide;
+  stir *= 1. - .85 * uniforms.wide;
+  hole *= 1. - .35 * uniforms.wide;
+  let slope = clamp(.5 + dot(rise, vec2f(-.62, -.78)) * 1.6, 0., 1.);
+  let puff = smoothstep(.22, .83, .20 * big.g + .32 * mid.r + .48 * fine.g);
+  let quiet = mix(1., lane, uniforms.how.z);
+  var a: f32 = .20 * quiet * (1. - .9 * hole * hole);
+  a += heap * (.10 + .42 * threadValue * (.4 + .6 * lane));
+  a += stir * (.02 + .45 * threadValue * threadValue * (.35 + .65 * lane)) * (1. - .45 * hole);
+  let rolls = (.12 + .26 * puff) * quiet + .46 * heap * (.4 + .6 * puff) + stir * (.12 + .42 * puff);
+  a = mix(a, rolls * (1. - .94 * hole * hole), uniforms.smoke);
+  a = min(.62, a) * there;
+  if (a < .003) {
+    fragmentOutputs.color = vec4f(0.);
+    return fragmentOutputs;
+  }
+  var c: vec3f = uniforms.color * (.5 + 1.2 * cloud * cloud);
+  c += uniforms.glow * (.10 + .34 * cloud * threadValue + heap * (.10 + .55 * slope * slope) * (.4 + .8 * threadValue) + stir * .30 * threadValue);
+  var billow: f32 = .05 + 1.5 * cloud * cloud * (.4 + threadValue) + heap * slope * .8;
+  let soft = uniforms.color * (.28 + .94 * puff) + uniforms.glow * (.06 + .24 * cloud + .34 * heap * slope + .24 * stir * puff);
+  c = mix(c, soft, uniforms.smoke);
+  billow = mix(billow, .08 + .82 * puff * puff + .62 * heap * slope, uniforms.smoke);
+  c += uniforms.glow * speed.w * billow * 1.1;
+  c += uniforms.strikeHue * uniforms.how.w * .10 * billow;
+  let p = vec3f(at.x, ${HEIGHT_M.toFixed(1)}, at.y);
+  if (uniforms.strike.w > .001) {
+    let d = p - uniforms.strike.xyz;
+    c += uniforms.strikeHue * uniforms.strike.w * .9 * exp(-dot(d, d) / 2600.) * billow;
+  }
+  for (var i: i32 = 0; i < ${FOG_LIGHTS}; i++) {
+    if (f32(i) >= uniforms.lights) { break; }
+    let d = p - uniforms.lightAt[i].xyz;
+    let reach = uniforms.lightAt[i].w;
+    let near = 1. - min(1., dot(d, d) / (reach * reach));
+    c += uniforms.lightHue[i].rgb * near * near * near * (.15 + .8 * billow);
+  }
+  if (ping.x > .001) { c += uniforms.pingHue.rgb * ping.x * (.05 + .9 * billow + .25 * threadValue); }
+  fragmentOutputs.color = vec4f(ceiling(c) * a, a);
+}
+`;

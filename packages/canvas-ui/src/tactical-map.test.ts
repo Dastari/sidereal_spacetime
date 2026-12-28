@@ -141,7 +141,7 @@ function open(
   };
 }
 
-it("polls an empty chart without repainting and shows the first new contact", () => {
+it("polls the contacts without repainting until one of them is new or moved a pixel", () => {
   let now = 1000;
   const chartContacts = vi.fn<NonNullable<GameUIActions["chartContacts"]>>(
     () => [],
@@ -151,23 +151,35 @@ it("polls an empty chart without repainting and shows the first new contact", ()
   const empty = chart.revision();
   now += 100;
   expect(chart.revision()).toBe(empty);
-  chartContacts.mockReturnValue([
-    {
-      shipId: "s",
-      x: 2,
-      y: 3,
-      heading: 0,
-      name: "ship",
-      faction: "",
-      hostile: false,
-      atWar: false,
-    },
-  ]);
-  now += 100;
-  const seen = chart.revision();
+  const contact = {
+    ...{ shipId: "s", x: 2, y: 3, heading: 0, name: "ship" },
+    ...{ faction: "", hostile: false, atWar: false },
+  };
+  const next = (x: number) => {
+    chartContacts.mockReturnValue([{ ...contact, x }]);
+    now += 100;
+    return chart.revision();
+  };
+  const seen = next(2);
   expect(seen).not.toBe(empty);
-  now += 100;
-  expect(chart.revision()).not.toBe(seen);
+  expect(next(2.001)).toBe(seen);
+  expect(next(900)).not.toBe(seen);
+});
+
+it("a flying ship moves the chart in whole pixels, and its distances by themselves", () => {
+  const { chart } = open({}, {}),
+    at = (x: number, more = {}) =>
+      ({
+        ...base,
+        ...more,
+        x,
+        y: 0,
+        tactical: { ...base.tactical!, waypoint: { x: 900, y: 0 } },
+      }) as GameUIState;
+  expect(chart.differs(at(0), at(0.1, { speed: 20 }))).toBeUndefined();
+  expect(chart.differs(at(0), at(0.6))).toBe("words");
+  expect(chart.differs(at(0), at(40))).toBe("chart");
+  expect(chart.differs(at(0), at(0, { heading: 90 }))).toBe("chart");
 });
 
 it("moves with every picture only while a sensor ping runs over it", () => {
@@ -612,8 +624,9 @@ it("opens as it was left: with the ship, at a place moved to, and at the ship ag
   const zoomed = saved!.scale;
   expect(again(f.chart, { x: 9000, y: 500 })).toMatchObject({
     on: "ship",
-    x: 9000,
-    y: 500,
+    // The middle of the pixel it is on.
+    x: expect.closeTo(9000, -1),
+    y: expect.closeTo(500, -1),
     scale: zoomed,
   });
   // Zoomed in on another place: that place, wherever the ship is now.
@@ -635,7 +648,7 @@ it("opens as it was left: with the ship, at a place moved to, and at the ship ag
       y: 40,
       tactical: { ...tactical, systemId: "two" },
     }),
-  ).toMatchObject({ on: "ship", x: 30, y: 40, systemId: "two" });
+  ).toMatchObject({ on: "ship", x: 32, y: 40, systemId: "two" });
 });
 
 it("shows an asteroid field by name, and not as a speck when the whole system is in view", () => {

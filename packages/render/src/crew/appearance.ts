@@ -16,7 +16,7 @@ import {
   CHARACTER_FACE_VARIANTS,
 } from "@sidereal/content/appearance";
 import { isPlainClothing } from "@sidereal/content/crew-wardrobe";
-import looks from "../../../content/src/crew-looks.json";
+import looks from "@sidereal/content/crew-looks.json";
 export type CrewLook = keyof typeof looks;
 /** Local visual slots only: these values grant no equipment or gameplay capability. */
 export type CrewAppearance = {

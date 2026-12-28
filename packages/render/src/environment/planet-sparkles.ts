@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import { setMeshRole } from "../mesh-roles";
 import { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -34,21 +36,26 @@ export function createOceanGlints(
   const material = new ShaderMaterial(
     name + "-water-glint-material",
     scene,
-    {
-      vertexSource: `precision highp float;attribute vec3 position;attribute vec3 normal;attribute float phase;uniform mat4 world;uniform mat4 worldViewProjection;varying vec3 vWorld;varying vec3 vNormal;varying float vPhase;void main(){vWorld=(world*vec4(position,1.)).xyz;vNormal=normalize(mat3(world)*normal);vPhase=phase;gl_Position=worldViewProjection*vec4(position,1.);
+    useNativeShaders(scene)
+      ? nativeSource
+      : {
+          vertexSource: `precision highp float;attribute vec3 position;attribute vec3 normal;attribute float phase;uniform mat4 world;uniform mat4 worldViewProjection;varying vec3 vWorld;varying vec3 vNormal;varying float vPhase;void main(){vWorld=(world*vec4(position,1.)).xyz;vNormal=normalize(mat3(world)*normal);vPhase=phase;gl_Position=worldViewProjection*vec4(position,1.);
 #ifndef FIXED_POINT_SIZE
 gl_PointSize=2.;
 #endif
 }`,
-      fragmentSource: `precision highp float;varying vec3 vWorld;varying vec3 vNormal;varying float vPhase;uniform vec3 cameraPosition;uniform vec3 lightDirection;uniform float time;uniform float sunIntensity;void main(){vec3 h=normalize(normalize(cameraPosition-vWorld)+lightDirection);float reflection=pow(max(dot(normalize(vNormal),h),0.),10.);float pulse=pow(.5+.5*sin(time*.6+vPhase),12.);
+          fragmentSource: `precision highp float;varying vec3 vWorld;varying vec3 vNormal;varying float vPhase;uniform vec3 cameraPosition;uniform vec3 lightDirection;uniform float time;uniform float sunIntensity;void main(){vec3 h=normalize(normalize(cameraPosition-vWorld)+lightDirection);float reflection=pow(max(dot(normalize(vNormal),h),0.),10.);float pulse=pow(.5+.5*sin(time*.6+vPhase),12.);
 #ifdef FIXED_POINT_SIZE
 float edge=1.35;
 #else
 float edge=1.-smoothstep(.25,1.,length(gl_PointCoord-.5)*2.);
 #endif
 gl_FragColor=vec4(.65,.92,1.,edge*reflection*(.12+.65*pulse)*clamp(sunIntensity/2.1,0.,2.));}`,
-    },
+        },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position", "normal", "phase"],
       uniforms: [
         "world",
@@ -80,3 +87,38 @@ gl_FragColor=vec4(.65,.92,1.,edge*reflection*(.12+.65*pulse)*clamp(sunIntensity/
   };
   return { mesh, material };
 }
+
+const nativeSource = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute normal: vec3f;
+attribute phase: f32;
+uniform world: mat4x4f;
+uniform worldViewProjection: mat4x4f;
+varying vWorld: vec3f;
+varying vNormal: vec3f;
+varying vPhase: f32;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.vWorld = (uniforms.world * vec4f(vertexInputs.position, 1.)).xyz;
+  vertexOutputs.vNormal = normalize(mat3x3f(uniforms.world[0].xyz, uniforms.world[1].xyz, uniforms.world[2].xyz) * vertexInputs.normal);
+  vertexOutputs.vPhase = vertexInputs.phase;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.);
+}`,
+  fragmentSource: /* wgsl */ `
+varying vWorld: vec3f;
+varying vNormal: vec3f;
+varying vPhase: f32;
+uniform cameraPosition: vec3f;
+uniform lightDirection: vec3f;
+uniform time: f32;
+uniform sunIntensity: f32;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let h = normalize(normalize(uniforms.cameraPosition - fragmentInputs.vWorld) + uniforms.lightDirection);
+  let reflection = pow(max(dot(normalize(fragmentInputs.vNormal), h), 0.), 10.);
+  let pulse = pow(.5 + .5 * sin(uniforms.time * .6 + fragmentInputs.vPhase), 12.);
+  let edge = 1.35;
+  fragmentOutputs.color = vec4f(.65, .92, 1., edge * reflection * (.12 + .65 * pulse) * clamp(uniforms.sunIntensity / 2.1, 0., 2.));
+}`,
+};

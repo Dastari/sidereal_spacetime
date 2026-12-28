@@ -2890,7 +2890,6 @@ export default function App({
                 ),
                 switches: [...c.db.ownShipSwitches.iter()],
                 stores: shipStores,
-                generationW: shipPower?.generationW,
                 repairBays: [...c.db.ownRepairBays.iter()],
                 powerFittings: [
                   ...c.db.ownAuthoredFlightPowerFittings.iter(),
@@ -2903,7 +2902,6 @@ export default function App({
                   shipId: ship.id,
                   switches: [...c.db.ownShipSwitches.iter()],
                   stores: shipStores,
-                  generationW: shipPower?.generationW,
                   damage: [...c.db.ownShipComponentDamage.iter()].filter(
                     (d) => d.shipId === ship.id,
                   ),
@@ -4168,12 +4166,15 @@ export default function App({
             ready && c
               ? (c.db.ownShipPropellant.shipId.find(actor.shipId) ?? undefined)
               : undefined,
-          grid: shipPower && {
-            generationW: shipPower.generationW,
-            demandW: shipPower.demandW,
-            brownout: shipPower.brownout,
-            battery: batteryReading(allStores, shipPower),
-          },
+          grid:
+            shipPower && shipPower.demandW >= 0
+              ? {
+                  generationW: shipPower.generationW,
+                  demandW: shipPower.demandW,
+                  brownout: shipPower.brownout,
+                  battery: batteryReading(allStores, shipPower),
+                }
+              : undefined,
           weapons: seated && ready && prefabShip ? weapons : undefined,
           fire:
             seated && ready && prefabShip && helmMounts.length
@@ -8676,8 +8677,8 @@ export default function App({
               destroyed: !!driveHit && driveHit.hp <= 0,
               dark:
                 !!shipPower &&
-                shipPower.generationW <= 0 &&
-                shipPower.energyJ <= 0,
+                shipPower.generationW === 0 &&
+                shipPower.energyJ === 0,
             }
           : undefined,
       station: !!stationHere,
@@ -9823,7 +9824,9 @@ export default function App({
                 location: evaBody
                   ? evaBody.systemId === HOME_SYSTEM
                     ? "Bosona"
-                    : (STAR_SYSTEMS.find((system) => system.id === evaBody.systemId)?.name ?? "Deep space")
+                    : (STAR_SYSTEMS.find(
+                        (system) => system.id === evaBody.systemId,
+                      )?.name ?? "Deep space")
                   : stationVisit
                     ? stationHere?.name
                     : awaitingShip

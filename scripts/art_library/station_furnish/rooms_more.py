@@ -6,6 +6,27 @@ BOX = "boxes", "boxes", "boxes"
 STACK = "crate.stack.a", "crate.stack.b"
 
 
+def lot(r, x, y, k, turn=0):
+    """Goods on their painted place in a hall: number k says which, no two alike side by side."""
+    r.put("mark.bay.3", x, y, turn)
+    a, b, c = (("cargo:amber", "cargo:blue", "cargo:dark"), ("cargo:white", "cargo:red", "cargo:amber"), ("cargo:blue", "cargo:white", "cargo:red"))[k % 3]
+    if k % 4 == 0:
+        for dx, paint in ((-0.62, a), (0.62, b)):
+            r.put("crate.l", x + dx, y + 0.25, 90, paint)
+        r.put("crate.m", x - 0.62, y + 0.45, 8, c, 0.95)
+    elif k % 4 == 1:
+        r.put("pallet", x - 0.62, y + 0.3, 0, "cargo:amber")
+        r.put("crate.m", x - 0.62, y + 0.3, 5, a, 0.16)
+        r.put("barrel.4", x + 0.68, y + 0.3)
+    elif k % 4 == 2:
+        r.put("cage.2", x, y + 0.4)
+        r.put("crate.m", x - 0.5, y - 0.75, 12, b)
+    else:
+        for dx, dy, paint in ((-0.55, 0.5, a), (0.55, 0.5, b), (-0.5, -0.62, c)):
+            r.put("crate.m", x + dx, y + dy, 6 * dx, paint)
+        r.put("crate.m", x - 0.5, y + 0.45, -10, b, 0.85)
+
+
 # ---- deck 2: the public ways --------------------------------------------------------------------------
 def wharf():
     r = Room("wharf", window=(56, 0, 84, 10))
@@ -558,6 +579,13 @@ def street():
         r.wall("e", y - 0.7, ["barrel.4"])
     for y in (105.0, 72.8, 41.0, 17.0):
         r.wall("e", y - 0.5, ["cabinet.power", "bin.sort"])
+    # The other side: what waits for a hold stands on its painted place, with a bench and lockers between.
+    r.wall("w", 102.2, ["bench.2", 0.3, ("locker.row.2", "cargo:blue"), 0.3, "cabinet.power"])
+    r.wall("w", 77.0, [("locker.row.2", "cargo:amber"), 0.3, "bench.2", 0.3, "bin.sort"])
+    r.wall("w", 46.0, ["cabinet.power", "cabinet.power", 0.3, "bench.2"])
+    r.wall("w", 20.0, [("locker.row.2", "cargo:red"), 0.3, "bench.2", 0.3, "cooler.1"])
+    for k, y in enumerate((92.6, 67.6, 57.6, 35.6, 5.2)):
+        lot(r, 8.2, y, k)
     for y in (94.6, 86.0, 24.5):
         r.put("lifter", 6.6, y, 100)
         r.put("pallet", 6.9, y + 1.9, 10, "cargo:amber")
@@ -1013,6 +1041,8 @@ def guild():
     r.green(1.1, 1.1, "plant.sword")
     r.green(17.0, 7.3, "plant.fern")
     r.tree(3.4, 9.2)
+    # Whoever comes in stands on the mark of the faction.
+    r.put("seal.floor.5", 8.7, 11.9)
     r.person("crew.b", 14.6, 19.6, 0)
     r.person("crew.a", 14.0, 17.2, 180)
     r.person("sit.c", 13.8, 5.9, 0)
@@ -1027,11 +1057,10 @@ def fcontrol():
         r.consoles(9.0, y, 6)
         r.put("console.end", 8.5, y)
         r.put("console.end", 21.5, y, 0)
-    t = r.put("table.council", 14.4, 14.6)
-    for k in (-1.8, -0.6, 0.6, 1.8):
-        r.put("chair.desk", 14.4 + k, 13.0, 180)
-        r.put("chair.desk", 14.4 + k, 16.2, 0)
-    r.on(t, "top.2", "top.tablet")
+    # The lanes of the system lie on a table that one walks around, between two hedges.
+    r.put("table.lanes.4", 14.4, 14.6)
+    for x in (8.0, 20.8):
+        r.hedge(x, 14.6, 90)
     for i, x in enumerate((4.0, 8.0, 12.0, 16.0, 20.0)):
         r.desk(x, 6.0, 0, (("top.monitor", "top.trays"), ("top.monitor", "top.mug"), ("top.lamp", "top.trays"))[i % 3])
     # Carpets hold the working places together; low screens part the desks.
@@ -1040,10 +1069,9 @@ def fcontrol():
             r.put("rug.6", x, y, 0, "cargo:blue")
     for x in (5.0, 11.0, 17.0):
         r.put("rug.6", x + 1, 6.6, 0, "cargo:amber")
-    r.put("rug.6", 14.4, 14.6, 0, "cargo:amber")
+    r.put("rug.10", 14.4, 14.6, 0, "cargo:amber")
     for x in (6.0, 10.0, 14.0, 18.0):
         r.put("divider.2", x, 6.4, 90)
-    r.on(t, "top.5", "top.mug")
     # Haulers who wait for their papers sit here, with the ships of the day on the wall.
     r.wall("e", 17.0, ["screen.wall.4", "screen.wall.4"])
     for y in (19.4, 24.0):
@@ -1056,7 +1084,8 @@ def fcontrol():
     r.hedge(25.6, 14.6, 90)
     r.green(1.1, 12.6)
     r.green(28.8, 1.2)
-    r.person("crew.c", 14.0, 18.8, 180)
+    r.person("crew.c", 13.4, 16.6, 0)
+    r.person("crew.b", 15.8, 12.6, 180)
     r.person("sit.a", 12.0, 22.3, 180)
     r.person("sit.c", 16.0, 26.7, 180)
     return r
@@ -1200,7 +1229,8 @@ def dcontrol():
         r.put("rug.6", 6.0, y)
     r.consoles(9.0, 4.4, 3, 180)
     r.consoles(9.0, 8.8, 3, 180)
-    r.wall("n", 1.0, ["locker.row.2", "shelf.office", "shelf.office", 0.3, "vend.drink"])
+    r.wall("n", 0.9, ["locker.row.2", 0.2, "rack.drones.3", "rack.drones.3", 0.2, "vend.drink"])
+    r.put("mark.drone.3", 4.2, 13.4)
     r.wall("e", 4.2, ["cabinet.power"] * 3)
     r.put("console.drone", 10.5, 9.0, 90)
     r.green(1.1, 15.6)
@@ -1374,6 +1404,16 @@ def ware():
     r.put("lifter", 27.0, 16.0, 200)
     d = r.put("desk.staff.l", 4.0, 32.0, 90)
     r.on(d, "top.1", "top.monitor", 180)
+    # Between the racks: the way of the lifters in paint, and beside it what goes out next.
+    for x in (8, 16, 40, 48, 54):
+        r.put("mark.line.4", x, 22.6)
+    for x, turn in ((12.0, 90), (22.0, 90), (44.0, 90)):
+        r.put("mark.arrow.2", x, 20.0, turn)
+    r.put("mark.arrow.2", 27.0, 5.0, 180)
+    for k, x in enumerate((10.4, 14.4, 18.4, 41.6, 50.4)):
+        lot(r, x, 14.4, k)
+    for x in (22.0, 54.4):
+        r.put("bench.work.3", x, 14.6)
     r.person("crew.b", 28.6, 27.0, 200)
     r.person("crew.a", 32.4, 22.0, 60)
     return r
@@ -1454,6 +1494,13 @@ def belts():
     r.wall("s", 118.0, ["barrel.4", "barrel.4", 0.4, "crate.stack.a"])
     r.wall("e", 3.0, [("tank.2", "cargo:red"), 0.3, ("tank.2", "cargo:blue")])
     r.put("lifter", 47.6, 7.2, 200)
+    # Along the wall every load has its painted place; by the west gate those who drive have theirs.
+    for k, x in enumerate((38.2, 79.6, 87.6, 95.0, 101.6, 105.0)):
+        lot(r, x, 10.2, k)
+    r.wall("n", 2.2, ["bench.2", 0.2, "vend.drink", "bin.sort", 0.3, ("locker.row.2", "cargo:amber"), ("locker.row.2", "cargo:blue")])
+    r.wall("n", 55.4, ["cage.2", "cage.2", 0.4, "barrel.4"])
+    for x in (24.0, 90.6, 120.0):
+        r.put("mark.arrow.2", x, 7.7, 90)
     r.person("crew.b", 40.6, 8.2, 30)
     r.person("crew.a", 34.0, 6.4, 0)
     return r

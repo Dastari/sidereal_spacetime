@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "./native-shaders";
 import "@babylonjs/core/Meshes/instancedMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -286,8 +288,13 @@ export function createStageSet(scene: Scene, mirror: BaseTexture) {
     const m = new ShaderMaterial(
       "platform-floor-light",
       scene,
-      { vertexSource: discVertex, fragmentSource: floorFragment },
+      useNativeShaders(scene)
+        ? floorFragmentWGSL
+        : { vertexSource: discVertex, fragmentSource: floorFragment },
       {
+        shaderLanguage: useNativeShaders(scene)
+          ? ShaderLanguage.WGSL
+          : ShaderLanguage.GLSL,
         attributes: ["position", "uv"],
         uniforms: [
           "worldViewProjection",
@@ -369,3 +376,60 @@ export function createStageSet(scene: Scene, mirror: BaseTexture) {
 export type StagePlatform = ReturnType<
   ReturnType<typeof createStageSet>["createPlatform"]
 >;
+
+const floorFragmentWGSL = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+uniform worldViewProjection: mat4x4f;
+varying vUV: vec2f;
+varying vClip: vec4f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.vUV = vertexInputs.uv;
+  vertexOutputs.vClip = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.0);
+  vertexOutputs.position = vertexOutputs.vClip;
+}`,
+  fragmentSource: /* wgsl */ `
+varying vUV: vec2f;
+varying vClip: vec4f;
+uniform time: f32;
+uniform lit: f32;
+uniform shown: f32;
+uniform reflective: f32;
+uniform texel: vec2f;
+var mirrorSampler: sampler;
+var mirror: texture_2d<f32>;
+fn octagon(pIn: vec2f) -> f32 {
+  var p = pIn;
+  p = abs(p);
+  return max(max(p.x, p.y), (p.x + p.y) * .70710678);
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let p = (fragmentInputs.vUV - .5) * 2.0 * 2.1;
+  let edge = octagon(p) - .924;
+  let shadow = (1.0 - smoothstep(-.05, .34, edge)) * .82;
+  let spill = exp(-max(edge, 0.0) * 4.6) * step(-.12, edge);
+  let wide = exp(-max(edge, 0.0) * 1.7) * .34;
+  var light = vec3f(.05, .36, 1.0) * (spill * .55 + wide) * uniforms.lit;
+  let angle = atan2(p.y, p.x);
+  let r = length(p);
+  let outer = exp(-abs(r - 1.22) * 125.) * step(.28, fract(angle * 1.27324 + uniforms.time * .21));
+  let inner = exp(-abs(r - 1.13) * 70.) * step(.19, fract(angle * 1.90986 - uniforms.time * .29));
+  light += vec3f(.07, .85, 1.) * (outer + inner * 1.4) * uniforms.lit;
+  let at = fragmentInputs.vClip.xy / fragmentInputs.vClip.w * .5 + .5;
+  var image: vec4f = vec4f(0.0);
+  for (var i: i32 = 0; i < 7; i++) {
+    let s = f32(i) - 3.0;
+    image += textureSample(mirror, mirrorSampler, at + vec2f(uniforms.texel.x * s * .5, uniforms.texel.y * s * 1.8));
+  }
+  image /= 7.0;
+  let fade = 1.0 - smoothstep(.0, 1.0, edge);
+  let mirrorAlpha = image.a * uniforms.reflective * .34 * fade;
+  let rim = 1.0 - smoothstep(.8, 1.1, length(p) / 2.0);
+  let alpha = max(shadow, mirrorAlpha) * rim * uniforms.shown;
+  var color: vec3f = (image.rgb * mirrorAlpha + light * rim * .8) * uniforms.shown;
+  fragmentOutputs.color = vec4f(color, alpha);
+}`,
+};

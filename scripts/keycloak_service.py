@@ -11,7 +11,8 @@ def build_theme():
   'import { uiThemeCssText } from "./packages/ui/src/theme.ts"; process.stdout.write(uiThemeCssText());'],
   cwd=ROOT,check=True,text=True,stdout=subprocess.PIPE).stdout
  payload['login/resources/css/tokens.css']=generated.encode()
- payload['login/resources/img/hangar-r001.webp']=(ROOT/'assets/runtime/ui/hangar-r001.webp').read_bytes()
+ payload['login/resources/img/sidereal.svg']=(ROOT/'apps/client/public/brand/sidereal-dark.svg').read_bytes()
+ payload['login/resources/img/favicon.ico']=(ROOT/'apps/client/public/favicon.ico').read_bytes()
  for family,weight in [('barlow',400),('barlow',600),('barlow-condensed',700)]:
   name=f'{family}-latin-{weight}-normal.woff2'
   payload['login/resources/fonts/'+name]=(ROOT/'node_modules/@fontsource'/family/'files'/name).read_bytes()

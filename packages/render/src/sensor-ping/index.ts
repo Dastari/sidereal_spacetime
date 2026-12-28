@@ -1,3 +1,6 @@
+import { useNativeShaders } from "../native-shaders";
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+
 /**
  * The look of a sensor ping. A thin bright front leaves the hull and spreads in the plane of the ships. What it
  * passes shows as a hologram of itself: edges close by, all of it far away and in the fog. The fog lights up from
@@ -31,8 +34,11 @@ import { PING_KINDS, pingAnswers, type PingAnswer } from "./answers";
 import { glowM, pingFogOf } from "./fog";
 import {
   answerShader,
+  answerShaderWGSL,
   frontShader,
+  frontShaderWGSL,
   hologramShader,
+  hologramShaderWGSL,
   MOST_FOES,
 } from "./shaders";
 import {
@@ -180,7 +186,12 @@ export function createSensorPings(scene: Scene) {
       source: { vertexSource: string; fragmentSource: string },
       options: ConstructorParameters<typeof ShaderMaterial>[3],
     ) => {
-      const out = new ShaderMaterial(name, scene, source, options);
+      const out = new ShaderMaterial(name, scene, source, {
+        ...options,
+        shaderLanguage: useNativeShaders(scene)
+          ? ShaderLanguage.WGSL
+          : ShaderLanguage.GLSL,
+      });
       out.backFaceCulling = false;
       return out;
     };
@@ -190,44 +201,56 @@ export function createSensorPings(scene: Scene) {
       return out;
     };
     const frontLook = clear(
-      material("sensor-ping-front", frontShader, {
-        attributes: ["position", "uv"],
-        uniforms: [
-          ...["world", "viewProjection", "pings", "holds", "hull"],
-          ...["hue", "how", "eye"],
-        ],
-        needAlphaBlending: true,
-      }),
+      material(
+        "sensor-ping-front",
+        useNativeShaders(scene) ? frontShaderWGSL : frontShader,
+        {
+          attributes: ["position", "uv"],
+          uniforms: [
+            ...["world", "viewProjection", "pings", "holds", "hull"],
+            ...["hue", "how", "eye"],
+          ],
+          needAlphaBlending: true,
+        },
+      ),
     );
     const hologram = able
       ? clear(
-          material("sensor-ping-hologram", hologramShader, {
-            attributes: ["position"],
-            uniforms: [
-              ...["eye", "ahead", "right", "up", "pixel", "depthOf"],
-              ...[
-                "pings",
-                "when",
-                "holds",
-                "count",
-                "hue",
-                "fogAt",
-                "marks",
-                "foes",
+          material(
+            "sensor-ping-hologram",
+            useNativeShaders(scene) ? hologramShaderWGSL : hologramShader,
+            {
+              attributes: ["position"],
+              uniforms: [
+                ...["eye", "ahead", "right", "up", "pixel", "depthOf"],
+                ...[
+                  "pings",
+                  "when",
+                  "holds",
+                  "count",
+                  "hue",
+                  "fogAt",
+                  "marks",
+                  "foes",
+                ],
               ],
-            ],
-            samplers: ["answers"],
-            needAlphaBlending: true,
-          }),
+              samplers: ["answers"],
+              needAlphaBlending: true,
+            },
+          ),
         )
       : undefined;
     front.material = frontLook;
     sheet.material = hologram ?? null;
     const looks = LOOKS.map((_, i) =>
-        material(`sensor-ping-answer-${i}`, answerShader, {
-          attributes: ["position", "normal"],
-          uniforms: ["world", "viewProjection", "look"],
-        }),
+        material(
+          `sensor-ping-answer-${i}`,
+          useNativeShaders(scene) ? answerShaderWGSL : answerShader,
+          {
+            attributes: ["position", "normal"],
+            uniforms: ["world", "viewProjection", "look"],
+          },
+        ),
       ),
       target =
         hologram &&
