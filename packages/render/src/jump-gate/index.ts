@@ -3,6 +3,8 @@
  * the light that opens. Everything stands where `@sidereal/content/jump-gates` says; the solid halves are
  * drawn like every station (`station/exterior.ts`). The server says what the gate does.
  */
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -18,7 +20,7 @@ import type { ArrivalAhead } from "../environment/reviewed-system-bodies";
 import { buildShadersAhead } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import { enqueueWebGPUPipelinePrewarmRoot } from "../webgpu-pipeline-prewarm";
-import { createStationGeometry } from "../station/geometry";
+import { createStationGeometry, finishSteps } from "../station/geometry";
 import { createStationGlow, stationGlowCards } from "../station/glow-cards";
 import {
   createStationMaterials,
@@ -178,8 +180,13 @@ export function createCurtain(
   const material = new ShaderMaterial(
     "jump-gate-light",
     scene,
-    { vertexSource: CURTAIN_VERTEX, fragmentSource: CURTAIN_FRAGMENT },
+    useNativeShaders(scene)
+      ? CURTAIN_VERTEXWGSL
+      : { vertexSource: CURTAIN_VERTEX, fragmentSource: CURTAIN_FRAGMENT },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position", "uv"],
       uniforms: ["worldViewProjection", "tint", "power", "time"],
       needAlphaBlending: true,
@@ -213,12 +220,13 @@ export function createCurtain(
 
 /** Roof machines, lamp bars and rings: hidden meshes that every gate of this look copies. The gate at the
  * other end of a jump then needs nothing new, and the page does not stop for it (#1637). */
-function buildSolids(scene: Scene, look: GateLook, kit: StationKit) {
+function* buildSolids(scene: Scene, look: GateLook, kit: StationKit) {
   const geometry = createStationGeometry(STATION_OUTSIDE_ROW),
     { plan } = look,
     ground = plan.wings[0]!.decks[0]!;
   for (const part of look.parts)
     for (const { piece, wing: id, room, at, turns = 0 } of look.roofs) {
+      yield;
       const wing = plan.wings.find((w) => w.id === id)!,
         { deck, storeys } = plan.rooms.find((r) => r.id === room)!,
         sink = geometry
@@ -233,24 +241,26 @@ function buildSolids(scene: Scene, look: GateLook, kit: StationKit) {
         lod: 0,
       });
     }
-  const both = (
+  function* both(
     piece: string,
     points: readonly (readonly [number, number])[],
-  ) => {
+  ) {
     for (const [x, y] of points)
-      for (const side of [x, -x])
+      for (const side of [x, -x]) {
+        yield;
         for (const layer of ["solid", "signal"] as const)
           kit.stamp(geometry, piece, side, y, 0, 0, { lod: 0, layer });
-  };
-  both(look.lampPiece ?? "dock.approach.bar", look.lamps);
-  both(look.lampPiece ?? "dock.lane.post", look.posts);
+      }
+  }
+  yield* both(look.lampPiece ?? "dock.approach.bar", look.lamps);
+  yield* both(look.lampPiece ?? "dock.lane.post", look.posts);
   // One mesh each: whoever sees a gate sees most of it, and each more is another draw (#766).
   const { rings } = look,
-    still = geometry.build("jump-gate", scene),
+    makeStill = yield* geometry.packSteps(),
     ringed = rings && createStationGeometry(STATION_OUTSIDE_ROW),
     glows = [...geometry.glows];
   if (rings && ringed) {
-    ringBody(kit, ringed);
+    yield* ringBody(kit, ringed);
     for (const along of rings)
       for (const glow of ringed.glows)
         glows.push({
@@ -258,7 +268,10 @@ function buildSolids(scene: Scene, look: GateLook, kit: StationKit) {
           at: [glow.at[0], glow.at[1] + along, glow.at[2]],
         });
   }
-  const ring = ringed?.build("jump-gate-ring", scene),
+  const makeRing = ringed && (yield* ringed.packSteps());
+  yield;
+  const still = makeStill("jump-gate", scene),
+    ring = makeRing?.("jump-gate-ring", scene),
     meshes = [still, ring].filter((mesh) => mesh !== undefined);
   for (const mesh of meshes) mesh.setEnabled(false);
   const reachOf = (mesh?: Mesh) => {
@@ -360,7 +373,7 @@ export function createJumpGates(
     dispose(): void;
   }
   interface Shape {
-    solids: ReturnType<typeof buildSolids>;
+    solids: ReturnType<typeof finishSolids>;
     wild: KeptShapes;
     steps?: ReturnType<typeof makeWildShapes>;
     usedAt: number;
@@ -412,6 +425,32 @@ export function createJumpGates(
       },
     );
   }
+  const packing = new Map<string, ReturnType<typeof buildSolids>>();
+  function finishSolids(look: GateLook, kit: StationKit) {
+    return finishSteps(buildSolids(scene, look, kit));
+  }
+  /** Same geometry for both ends. Keep yielding if a live row overtakes the preview. */
+  function packAhead(
+    state: JumpGateState,
+    look: GateLook,
+    kit: StationKit,
+    usedAt: number,
+    until: number,
+  ) {
+    const key = shapeKey(state, look);
+    if (shapes.has(key)) return true;
+    let work = packing.get(key);
+    if (!work) packing.set(key, (work = buildSolids(scene, look, kit)));
+    do {
+      const step = work.next();
+      if (step.done) {
+        packing.delete(key);
+        shapes.set(key, { solids: step.value, wild: new Map(), usedAt });
+        return performance.now() < until;
+      }
+    } while (performance.now() < until);
+    return false;
+  }
   function shapeOf(
     state: JumpGateState,
     look: GateLook,
@@ -424,7 +463,7 @@ export function createJumpGates(
       shapes.set(
         key,
         (shape = {
-          solids: buildSolids(scene, look, pieces),
+          solids: finishSolids(look, pieces),
           wild: new Map(),
           usedAt,
         }),
@@ -572,6 +611,27 @@ export function createJumpGates(
     });
     entry.lights.flush();
   }
+  function create(
+    state: JumpGateState,
+    look: GateLook,
+    kit: StationKit,
+    seconds: number,
+  ) {
+    const made = build(state, look, kit, seconds);
+    entries.set(state.id, made);
+    made.root.setEnabled(false);
+    void buildShadersAhead(
+      made.root.getChildMeshes(),
+      nextFrame,
+      () => entries.get(state.id) === made,
+    ).then(() => {
+      made.built = true;
+      if (entries.get(state.id) === made)
+        enqueueWebGPUPipelinePrewarmRoot(scene, made.root, "scene");
+      void shapes.get(made.shape)?.solids.thinOut(nextFrame);
+    });
+    return made;
+  }
   /** Where it stands, and all of it that is light. */
   function draw(
     entry: Entry,
@@ -593,12 +653,41 @@ export function createJumpGates(
     shine(entry, state, seconds, still, share);
   }
   return {
+    /** Static only. No live power, ships, light or lane state. */
+    prepare(
+      poses: import("../arrival").ArrivalScene["gates"],
+      seconds: number,
+      until: number,
+    ) {
+      if (!poses.length) return true;
+      ask();
+      if (!kit || disposed) return false;
+      for (const pose of poses) {
+        const look = gateLook(pose.look);
+        if (!look || entries.has(pose.id)) continue;
+        if (performance.now() >= until) return false;
+        const state = {
+          ...pose,
+          phase: "idle",
+          elapsed: 0,
+          length: 0,
+          shipId: "",
+          arriving: 0,
+          busy: false,
+        };
+        if (!packAhead(state, look, kit, seconds, until)) return false;
+        if (look.pods && makeAhead(state, look, kit, seconds)) return false;
+        create(state, look, kit, seconds);
+      }
+      return poses.every((p) => !gateLook(p.look) || entries.get(p.id)?.built);
+    },
     /** True when a gate came or went. */
     update(
       gates: readonly JumpGateState[],
       origin: { x: number; y: number },
       seconds: number,
       { still = false, hidden = false } = {},
+      preview?: import("../arrival").ArrivalScene["gates"],
     ): boolean {
       let changed = false;
       const near = gates.filter(
@@ -610,6 +699,26 @@ export function createJumpGates(
       );
       if (near.length) ask();
       const kept = new Set(near.map(({ id }) => id));
+      if (preview)
+        for (const pose of preview) {
+          kept.add(pose.id);
+          const gate = entries.get(pose.id);
+          if (!gate) continue;
+          if (
+            !near.some((g) => g.id === pose.id) &&
+            gate.root.isEnabled(false)
+          ) {
+            gate.root.setEnabled(false);
+            changed = true;
+          }
+          const look = gateLook(pose.look);
+          const shape =
+            look &&
+            shapes.get(
+              look.pods ? pose.look + "|" + pose.factionId : pose.look,
+            );
+          if (shape) shape.usedAt = seconds;
+        }
       for (const [id, entry] of entries)
         if (!kept.has(id)) {
           if (hidden) entry.root.setEnabled(false);
@@ -629,26 +738,23 @@ export function createJumpGates(
         changed = true;
       }
       if (!kit || disposed) return changed;
+      // Live gates can come into range without any advance notice. Share the
+      // same allowance between them, even after the preview has expired.
+      const until = performance.now() + 2;
       for (const state of near) {
         const look = gateLook(state.look);
         if (!look) continue;
         let entry = entries.get(state.id);
         if (entry?.key !== keyOf(state)) {
+          if (
+            (fades || packing.has(shapeKey(state, look))) &&
+            (performance.now() >= until ||
+              !packAhead(state, look, kit, seconds, until))
+          )
+            continue;
           if (look.pods && makeAhead(state, look, kit, seconds)) continue;
           if (entry) leave(state.id, entry);
-          const made = (entry = build(state, look, kit, seconds));
-          entries.set(state.id, made);
-          made.root.setEnabled(false);
-          void buildShadersAhead(
-            made.root.getChildMeshes(),
-            nextFrame,
-            () => entries.get(state.id) === made,
-          ).then(() => {
-            made.built = true;
-            if (entries.get(state.id) === made)
-              enqueueWebGPUPipelinePrewarmRoot(scene, made.root, "scene");
-            void shapes.get(made.shape)?.solids.thinOut(nextFrame);
-          });
+          entry = create(state, look, kit, seconds);
         }
         const shown = entry.built && !hidden;
         if (entry.root.isEnabled(false) !== shown) {
@@ -668,6 +774,17 @@ export function createJumpGates(
         if (lit !== entry.light.mesh.isEnabled(false)) changed = true;
         if (entry.glow.sync()) changed = true;
       }
+      if (packing.size) {
+        const needed = new Set(
+          [...near, ...(preview ?? [])].map((pose) =>
+            gateLook(pose.look)?.pods
+              ? pose.look + "|" + pose.factionId
+              : pose.look,
+          ),
+        );
+        for (const key of packing.keys())
+          if (!needed.has(key)) packing.delete(key);
+      }
       for (const [key, shape] of shapes)
         if (seconds - shape.usedAt > KEPT_S) {
           dropShape(shape);
@@ -686,6 +803,55 @@ export function createJumpGates(
       going.clear();
       for (const shape of shapes.values()) dropShape(shape);
       shapes.clear();
+      packing.clear();
     },
   };
 }
+
+const CURTAIN_VERTEXWGSL = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+uniform worldViewProjection: mat4x4f;
+varying at: vec2f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.at = vertexInputs.uv;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.0);
+}`,
+  fragmentSource: /* wgsl */ `
+varying at: vec2f;
+uniform tint: vec3f;
+uniform power: f32;
+uniform time: f32;
+fn line(d: f32, w: f32) -> f32 {
+  return exp(-d * d / (w * w));
+}
+fn hash(p: vec2f) -> f32 {
+  return fract(sin(dot(p, vec2f(41.3, 289.1))) * 43758.5);
+}
+fn noise(p: vec2f) -> f32 {
+  let i = floor(p);
+  var f: vec2f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2f(1.0, 0.0)), f.x), mix(hash(i + vec2f(0.0, 1.0)), hash(i + vec2f(1.0, 1.0)), f.x), f.y);
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let bulge = sqrt(max(0.0, 1.0 - fragmentInputs.at.x * fragmentInputs.at.x));
+  let s = fragmentInputs.at.y / max(0.06, bulge * 0.92);
+  var lines: f32 = 0.0;
+  for (var i: i32 = -5; i <= 5; i++) {
+    let k = f32(i) / 5.0;
+    let wave = 0.012 * sin(fragmentInputs.at.x * 9.0 + uniforms.time * 2.0 + f32(i) * 1.7);
+    lines += (0.3 + 0.3 * (1.0 - abs(k))) * line(s - k * uniforms.power - wave, 0.022 / max(0.35, bulge));
+  }
+  let body = (1.0 - smoothstep(0.0, 1.0, abs(s))) * uniforms.power * uniforms.power;
+  let n = noise(vec2f(fragmentInputs.at.x * 7.0 + uniforms.time * 0.3, s * 5.0)) * 0.6 + noise(vec2f(fragmentInputs.at.x * 18.0, s * 14.0 - uniforms.time)) * 0.4;
+  let core = line(s, 0.16) * uniforms.power * uniforms.power;
+  let side = pow(abs(fragmentInputs.at.x), 10.0) * bulge * uniforms.power * (1.0 - smoothstep(0.1, 1.0, abs(fragmentInputs.at.y) * 1.6));
+  lines *= 0.35 + 0.65 * uniforms.power;
+  let light = uniforms.tint * (lines * 0.9 + body * (0.18 + 0.5 * n) + side) + mix(uniforms.tint, vec3f(1.0), 0.75) * core * (0.55 + 0.5 * n);
+  fragmentOutputs.color = vec4f(light * (1.0 - smoothstep(0.9, 1.0, abs(fragmentInputs.at.y))) * smoothstep(0.0, 0.1, uniforms.power), 1.0);
+}`,
+};

@@ -36,6 +36,7 @@ const MOTION_COLUMNS = [
 const EXHAUST_COLUMNS = ["levels", "redline", "shipId", "sources"];
 const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   visibleShipMotion: MOTION_COLUMNS,
+  ownFlightCalls: ["credits", "kind", "reachM", "seconds", "shipId", "since"],
   visibleSensorPings: [
     "holdSeconds",
     "id",
@@ -86,7 +87,15 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   ],
 };
 /** They take a pass and answer nothing without one: `areaPassSmoke`. */
-const PASS_VIEWS = ["areaShipMotion", "areaShipExhaust", "roomCrew"];
+export const PASS_VIEWS = [
+  "areaShipMotion",
+  "areaShipExhaust",
+  "roomCrew",
+  "roomLooks",
+  "roomActions",
+  "roomEffects",
+  "roomDrones",
+];
 /** Every view that can be asked for as it is. */
 export const PLAIN_VIEWS = (
   Object.keys(tables) as (keyof typeof tables)[]
@@ -95,6 +104,8 @@ export const PLAIN_VIEWS = (
 const PREFAB_SOURCE = /^mount-[A-Za-z0-9][A-Za-z0-9._-]*(#[A-Za-z0-9._-]+)?$/;
 /** Private base tables behind the interior and exterior views; never directly subscribable. */
 const PRIVATE_TABLES = [
+  "ship_arrival",
+  "ship_arrival_rocks",
   "merchant_captain",
   "captain_memory",
   "faction_purse",
@@ -183,6 +194,9 @@ const PRIVATE_TABLES = [
   "area_pass_switch",
   "crew_pass_switch",
   "crew_ready",
+  "crew_pass_group",
+  "crew_spot",
+  "crew_spot_room",
   "station_seen",
   "watch_signal_state",
   "ship_area",
@@ -456,6 +470,11 @@ export async function visibilityLeakSmoke(options: {
   try {
     await wait(() => applied || !!failure, "observer subscribed to every view");
     assert(!failure, `every public view is subscribable: ${failure}`);
+    assert.equal(
+      spy.db.ownFlightCalls.count(),
+      0n,
+      "no radio traffic from outside the observer's contacts",
+    );
     assert.equal(
       spy.db.visibleBusyScreens.count(),
       0n,
@@ -788,6 +807,11 @@ export async function visibilityLeakSmoke(options: {
       write(`DELETE FROM station_attack_report WHERE ship_id = '${station}'`);
       write(`DELETE FROM own_station WHERE ship_id = '${station}'`);
     }
+    assert.equal(
+      spy.db.ownArrivalScenery.count(),
+      0n,
+      "A nearby ship has no right to see a destination",
+    );
     // Private base tables stay unreachable.
     const rejected: string[] = [];
     for (const name of PRIVATE_TABLES) {
@@ -1162,29 +1186,47 @@ export async function crewPassSmoke(
   );
   // The pass of the one who will leave, in the hands of the one who stays.
   const { pass } = passes(walker)[0]!;
-  const query = (key: string) =>
-    "SELECT * FROM room_crew('" + key.replaceAll("'", "''") + "')";
-  const stale = await ask(watcher, [query(pass)]);
+  const lists = [
+      "room_crew",
+      "room_looks",
+      "room_actions",
+      "room_effects",
+      "room_drones",
+    ],
+    query = (key: string) =>
+      lists.map(
+        (list) => `SELECT * FROM ${list}('${key.replaceAll("'", "''")}')`,
+      ),
+    told = ({ db }: DbConnection) =>
+      db.roomCrew.count() +
+      db.roomLooks.count() +
+      db.roomActions.count() +
+      db.roomEffects.count() +
+      db.roomDrones.count();
+  const stale = await ask(watcher, query(pass));
   assert.equal(watcher.db.roomCrew.count(), 2n);
+  assert.equal(watcher.db.roomLooks.count(), 2n);
+  // The page of the walker shows the look of the other, and never their own.
+  assert.equal(walker.db.visibleCrewPresentation.count(), 1n);
   assert.equal(walker.db.currentInteriorCrew.count(), 2n);
   const wrong = await ask(stranger, [
     "SELECT * FROM own_crew_pass",
-    query("bad"),
-    query(pass.replace("wharf", "eva")),
+    ...query("bad"),
+    ...query(pass.replace("wharf", "eva")),
   ]);
   assert.equal(stranger.db.ownCrewPass.count(), 0n);
-  assert.equal(stranger.db.roomCrew.count(), 0n);
+  assert.equal(told(stranger), 0n);
   await assert.rejects(stranger.reducers.sayCrewReady({ pass }));
   return {
     async closed() {
       await wait(
         () =>
-          watcher.db.roomCrew.count() === 0n &&
+          told(watcher) === 0n &&
           passes(watcher).length === 1 &&
           passes(watcher)[0]!.pass !== pass,
         "old subscription lost the entire room",
       );
-      assert.equal(stranger.db.roomCrew.count(), 0n);
+      assert.equal(told(stranger), 0n);
       stale.unsubscribe();
     },
     async finish() {
@@ -1192,11 +1234,12 @@ export async function crewPassSmoke(
       await wait(
         () =>
           raw.count() === 2n &&
-          walker.db.roomCrew.count() === 0n &&
+          told(walker) === 0n &&
           passes(watcher).length === 0,
         "crew fallback restored",
       );
       assert.equal(walker.db.currentInteriorCrew.count(), 2n);
+      assert.equal(walker.db.visibleCrewPresentation.count(), 1n);
       // The rest of the smoke plays as the game does.
       turn(true);
       own.unsubscribe();

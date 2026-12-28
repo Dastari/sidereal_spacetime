@@ -228,6 +228,8 @@ export function createCharacterSheet(
     previewGeneration = 0;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   const cancelDeadline = () => {
+    // Asked for by every picture: a call to the browser each time would cost.
+    if (deadline === undefined) return;
     clearTimeout(deadline);
     deadline = undefined;
   };

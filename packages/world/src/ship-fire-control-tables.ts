@@ -48,7 +48,7 @@ export const shipWeaponProjection = t.row("ShipWeaponStatus", {
   damagePerShot: t.f64(),
 });
 
-const barrelFields = {
+export const barrelFields = {
   key: t.string().primaryKey(),
   shipId: t.string(),
   mountId: t.string(),

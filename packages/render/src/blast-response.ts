@@ -83,8 +83,12 @@ export function createBlastResponse(
         recover(volume.gain, at, 10 ** ((-15 * strength) / 20), 1);
         recover(tone.frequency, at, full * (510 / full) ** strength, full);
       }
-      const buffer = enabled && bank.get(recording);
-      if (!buffer) return;
+      if (!enabled) return;
+      const buffer = bank.get(recording);
+      if (!buffer) {
+        void bank.preload(recording, false, "play");
+        return;
+      }
       const source = ctx.createBufferSource(),
         volume = ctx.createGain();
       const release = bank.hold(buffer);

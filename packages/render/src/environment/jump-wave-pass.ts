@@ -1,3 +1,8 @@
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { labelJumpShader } from "../jump-pipelines";
+import type { WebGPUEngine } from "@babylonjs/core/Engines/webgpuEngine";
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 /**
  * The pressure wave of a jump in the finished picture (#248): what is seen on the plane the ships fly in
  * moves with it, ships and gates and stars alike. No colour of its own, only a little light on the edge.
@@ -5,6 +10,15 @@
  */
 import { Camera } from "@babylonjs/core/Cameras/camera";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import {
+  getWebGPUPipelinePrewarm,
+  isWebGPUPipelineEngine,
+} from "../webgpu-pipeline-prewarm";
+import {
+  canPrewarmIsolated,
+  createIsolatedPipelinesAsync,
+} from "../webgpu-pipeline-prewarm-mrt";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
@@ -87,6 +101,88 @@ void main(){
   c=c*(1.0+sum.z*0.9)*(1.0-min(0.92,sum.w))+vec3(0.78,0.88,1.0)*sum.z*0.24;
   gl_FragColor=vec4(c,here.a);
 }`;
+ShaderStore.ShadersStoreWGSL.siderealJumpWaveFragmentShader = /* wgsl */ `
+varying vUV: vec2f;
+var textureSamplerSampler: sampler;
+var textureSampler: texture_2d<f32>;
+uniform eye: vec3f;
+uniform ahead: vec3f;
+uniform right: vec3f;
+uniform up: vec3f;
+uniform place0: vec4f;
+uniform ring0: vec4f;
+uniform pull0: vec4f;
+uniform ship0: vec4f;
+uniform hull0: vec4f;
+uniform place1: vec4f;
+uniform ring1: vec4f;
+uniform pull1: vec4f;
+uniform ship1: vec4f;
+uniform hull1: vec4f;
+fn away(p: vec2f, bow: vec2f, hull: vec4f) -> f32 {
+  if (hull.z <= 0.0) { return 1.0; }
+  let h = p - hull.xy;
+  return smoothstep(1.35, 2.1, length(vec2f(dot(h, bow) / hull.z, dot(h, vec2f(-bow.y, bow.x)) / hull.w)));
+}
+fn wave(p: vec2f, place: vec4f, ring: vec4f, pull: vec4f, ship: vec4f, hull: vec4f) -> vec4f {
+  if (ship.x <= 0.0) { return vec4f(0.0); }
+  let bow = place.zw;
+  let side = vec2f(-bow.y, bow.x);
+  let d = p - place.xy;
+  let free = away(p, bow, hull);
+  let r = max(length(d), 0.01);
+  let x = (r - ring.x) / ring.y;
+  let edge = exp(-x * x);
+  var moved: vec2f = -d / r * ring.z * edge;
+  var light: f32 = ring.w * exp(-x * x * 5.0);
+  var shade: f32 = ring.w * 0.35 * exp(-(x + 1.3) * (x + 1.3) * 1.6);
+  let s = d + bow * ship.x * 0.8;
+  let q = max(length(s), 0.01);
+  let k = q / pull.y;
+  let behind = smoothstep(-0.5, 0.7, -dot(s, bow) / q);
+  moved += s / q * pull.x * k * exp(1.0 - k) * (0.3 + 0.7 * behind);
+  if (pull.z > 0.0) {
+    let along = -dot(s, bow) / pull.z;
+    let across = dot(s, side);
+    let open = pull.w * sqrt(clamp(along * 6.0, 0.0, 1.0)) * pow(clamp(1.0 - along, 0.0, 1.0), 0.8);
+    if (open > 0.01) {
+      let a = abs(across) / open;
+      let inside = 1.0 - smoothstep(0.55, 1.0, a);
+      let rim = exp(-(a - 1.0) * (a - 1.0) * 9.0) * smoothstep(0.0, 0.15, along);
+      moved += side * sign(across) * open * (inside * 0.6 + rim * 0.8);
+      shade += ship.z * inside;
+      light += ship.z * 0.4 * rim;
+    }
+  }
+  return vec4f(moved, light, shade) * vec4f(free, free, free, free);
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let here = textureSample(textureSampler, textureSamplerSampler, fragmentInputs.vUV);
+  let at = fragmentInputs.vUV * 2.0 - 1.0;
+  let ray = uniforms.ahead + uniforms.right * at.x + uniforms.up * at.y;
+  if (ray.y * uniforms.eye.y > -0.001) {
+    fragmentOutputs.color = here;
+    return fragmentOutputs;
+  }
+  let ground = uniforms.eye - ray * (uniforms.eye.y / ray.y);
+  var sum: vec4f = wave(ground.xz, uniforms.place0, uniforms.ring0, uniforms.pull0, uniforms.ship0, uniforms.hull0) + wave(ground.xz, uniforms.place1, uniforms.ring1, uniforms.pull1, uniforms.ship1, uniforms.hull1);
+  if (dot(abs(sum), vec4f(1.0)) < 0.002) {
+    fragmentOutputs.color = here;
+    return fragmentOutputs;
+  }
+  let source = ground.xz + sum.xy;
+  sum = vec4f(sum.xy*(away(source, uniforms.place0.zw, uniforms.hull0) * away(source, uniforms.place1.zw, uniforms.hull1)), sum.zw);
+  let to = ground + vec3f(sum.x, 0.0, sum.y) - uniforms.eye;
+  let deep = max(0.01, dot(to, uniforms.ahead));
+  var uv: vec2f = 0.5 + 0.5 * vec2f(dot(to, uniforms.right) / dot(uniforms.right, uniforms.right), dot(to, uniforms.up) / dot(uniforms.up, uniforms.up)) / deep;
+  let way = uv - fragmentInputs.vUV;
+  let room = max(mix(fragmentInputs.vUV, 1.0 - fragmentInputs.vUV, step(vec2f(0.0), way)), vec2f(0.001));
+  uv = fragmentInputs.vUV + sign(way) * room * (1.0 - exp(-abs(way) / room));
+  var c: vec3f = textureSampleLevel(textureSampler, textureSamplerSampler, clamp(uv, vec2f(0.001), vec2f(0.999)), 0.0).rgb;
+  c = c * (1.0 + sum.z * 0.9) * (1.0 - min(0.92, sum.w)) + vec3f(0.78, 0.88, 1.0) * sum.z * 0.24;
+  fragmentOutputs.color = vec4f(c, here.a);
+}`;
 
 interface JumpWaveShown {
   /** Middle of the ship in the scene, and its bow. */
@@ -136,23 +232,75 @@ function createJumpWavePass(scene: Scene) {
     if (attached && pass) camera?.detachPostProcess(pass);
     attached = false;
   };
+  let wavePipeline = false;
+  function preparePipeline() {
+    if (
+      wavePipeline ||
+      !isWebGPUPipelineEngine(engine) ||
+      !canPrewarmIsolated(engine) ||
+      !getWebGPUPipelinePrewarm(scene)?.snapshot().prewarmEnabled
+    )
+      return true;
+    // The pressure wave is appended last. It uses PostProcessManager's
+    // two-component full-screen quad and the main framebuffer, not the MRT.
+    const quad = new Mesh("jump-wave", scene);
+    quad.setEnabled(false);
+    wavePipeline = true;
+    try {
+      // Mesh.setVerticesData ignores the stride when it creates the geometry.
+      // Use the same float2 layout as PostProcessManager from the first upload.
+      quad.setVerticesBuffer(
+        new VertexBuffer(
+          engine,
+          [1, 1, -1, 1, -1, -1, 1, -1],
+          VertexBuffer.PositionKind,
+          false,
+          false,
+          2,
+        ),
+      );
+      quad.setIndices([0, 1, 2, 0, 2, 3]);
+      const jobs = createIsolatedPipelinesAsync(
+        engine as unknown as WebGPUEngine,
+        undefined,
+        [
+          {
+            mesh: quad,
+            effect: pass!.getEffect(),
+            depthTest: false,
+            depthWrite: false,
+            cullEnabled: false,
+            frontFace: 1,
+            sampleCount: engine.currentSampleCount,
+          },
+        ],
+      );
+      // Optional preparation. A driver refusal still leaves the ordinary
+      // first draw and the pass's shader approval check intact.
+      void Promise.allSettled(jobs);
+    } catch (error) {
+      console.warn("Jump wave will build on first use", error);
+    } finally {
+      quad.dispose();
+    }
+    return false;
+  }
   function make() {
     const each = ["place", "ring", "pull", "ship", "hull"];
-    pass = new PostProcess(
-      "jump-wave",
-      "siderealJumpWave",
-      [
+    pass = new PostProcess("jump-wave", "siderealJumpWave", {
+      uniforms: [
         ...["eye", "ahead", "right", "up"],
         ...Array.from({ length: MOST }, (_, i) =>
           each.map((name) => `${name}${i}`),
         ).flat(),
       ],
-      null,
-      1,
-      null,
-      Texture.BILINEAR_SAMPLINGMODE,
+      samplingMode: Texture.BILINEAR_SAMPLINGMODE,
       engine,
-    );
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
+    });
+    labelJumpShader(pass.getEffect()?.name, "jump-wave");
     usable = optionalPass(pass);
     pass.onApply = (effect) => {
       if (!camera) return;
@@ -221,7 +369,7 @@ function createJumpWavePass(scene: Scene) {
   return {
     /** Compiled before it is needed: the first jump of all is seen too. True when there is nothing to wait for. */
     prepare(): boolean {
-      if (usable) return usable.settled();
+      if (usable) return usable.ready() ? preparePipeline() : usable.settled();
       make();
       return false;
     },

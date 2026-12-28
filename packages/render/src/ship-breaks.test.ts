@@ -39,7 +39,7 @@ function stage() {
   /** How many of each shape stand in the picture at this moment. */
   const look = (now: number) => {
     drawn = [];
-    fx.draw(batch, { x: 0, y: 0 }, now, 1, 1, false);
+    fx.draw(batch, { x: 0, y: 0 }, now, 1, () => 1, false);
     return (shape: Shape) => drawn.filter((s) => s === shape).length;
   };
   return { scene, ship, layer, fx, look, leak: () => leak };

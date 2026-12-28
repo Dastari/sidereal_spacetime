@@ -94,7 +94,9 @@ describe("domain subscription revisions", () => {
     bindGameTableRevisions({ db, resources, constructionReview: false });
 
     for (const key of gameViewKeys(false)) {
-      expect(db[key].inserts.size).toBe(key === "ownSimulationStats" ? 0 : 1);
+      expect(db[key].inserts.size).toBe(
+        key === "ownSimulationStats" || key === "ownArrivalScenery" ? 0 : 1,
+      );
     }
     expect(db.visibleShipExhaust.inserts.size).toBe(1);
     expect(db.visibleShipExhaust.updates.size).toBe(1);
@@ -128,6 +130,10 @@ describe("domain subscription revisions", () => {
     db.ownSimulationStats.emitInsert();
     db.ownSimulationStats.emitUpdate();
     db.ownSimulationStats.emitDelete();
+    expect(GAME_VIEW_KEYS).toContain("ownArrivalScenery");
+    db.ownArrivalScenery.emitInsert();
+    db.ownArrivalScenery.emitUpdate();
+    db.ownArrivalScenery.emitDelete();
     await flushMicrotasks();
     expect(handle.revisions()).toBe(EMPTY_DOMAIN_REVISIONS);
     expect(onChange).not.toHaveBeenCalled();

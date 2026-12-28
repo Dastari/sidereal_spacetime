@@ -221,13 +221,14 @@ export const shipUrl = (key: ShipCue | ShipLoop) =>
 export function shipSamples(ctx: BaseAudioContext) {
   const bank = sampleBank(ctx),
     last = new Map<ShipCue, number>();
-  function prepare(key: ShipCue | ShipLoop) {
+  function prepare(key: ShipCue | ShipLoop, priority?: "play") {
+    if (priority) return bank.preload(shipUrl(key), false, priority);
     return bank.preload(shipUrl(key));
   }
   function sample(key: ShipCue) {
     const buffer = bank.get(shipUrl(key));
     if (!buffer) {
-      void prepare(key);
+      void prepare(key, "play");
       return;
     }
     const count = takes[key],
@@ -247,7 +248,12 @@ export function shipSamples(ctx: BaseAudioContext) {
       release: bank.hold(buffer),
     };
   }
-  return { sample, prepare, ready: (key: ShipCue) => !!bank.get(shipUrl(key)) };
+  return {
+    sample,
+    prepare,
+    stored: (key: ShipCue) => bank.stored(shipUrl(key)),
+    ready: (key: ShipCue) => !!bank.get(shipUrl(key), false),
+  };
 }
 
 export function shipBeds(
@@ -309,7 +315,7 @@ export function shipBeds(
       const buffer = bank.get(shipUrl(key));
       if (!buffer) {
         waiting.add(key);
-        void bank.preload(shipUrl(key), true).then(() => {
+        void bank.preload(shipUrl(key), true, "play").then(() => {
           waiting.delete(key);
           if (!disposed && current && bank.get(shipUrl(key))) update(current);
         });

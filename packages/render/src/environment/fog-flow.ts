@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 /**
  * How the fog of an area moves: a small picture of the fog round the ship, 384 m across, in which it has a
  * speed, a shift and a thickness. The game is played on one plane, so one flat picture is enough. It keeps its
@@ -7,6 +9,7 @@
  * spreads, whirls keep turning, and all of it closes again in the time the field asks for. What is drawn
  * reads the shift to bend its pattern and the thickness to open and heap it (`area-fog.ts`, `fog-stream.ts`).
  */
+import { shaderBudget } from "../shader-budget";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import {
   EffectRenderer,
@@ -207,39 +210,90 @@ export function createFogFlow(
     // An integer multiple of the grid keeps fine threads fixed as the grid scrolls.
     sheet = picture("sheet", motion === "full" ? 768 : 512);
   let failed = false;
+  const budget = shaderBudget(scene);
   const wrap = (
     name: string,
     fragmentShader: string,
     uniforms: string[],
     samplers: string[],
-  ) =>
-    new EffectWrapper({
-      engine,
-      name,
-      fragmentShader,
-      uniforms,
-      samplers,
-      onError: (_effect, errors) => {
-        failed = true;
-        console.warn(`The fog stands still: ${name}`, errors);
+    apply: (effect: EffectWrapper["effect"]) => void,
+  ) => {
+    let pass: EffectWrapper | undefined;
+    return {
+      ready() {
+        if (pass) return pass.isReady();
+        if (budget.due()) return false;
+        // A wrapper also installs context restore and disposal hooks. Create
+        // it with its program so a cancelled arrival can always release it.
+        const started = performance.now();
+        const wrapper = new EffectWrapper({
+          shaderLanguage: useNativeShaders(scene)
+            ? ShaderLanguage.WGSL
+            : ShaderLanguage.GLSL,
+          engine,
+          name,
+          fragmentShader,
+          uniforms,
+          samplers,
+          onError: (_effect, errors) => {
+            failed = true;
+            console.warn(`The fog stands still: ${name}`, errors);
+          },
+        });
+        wrapper.onApplyObservable.add(() => apply(wrapper.effect));
+        pass = wrapper;
+        budget.charge(started);
+        return false;
       },
-    });
+      render(target: ReturnType<typeof picture>) {
+        if (pass) renderer.render(pass, target);
+      },
+      dispose() {
+        pass?.dispose();
+      },
+    };
+  };
   const renderer = new EffectRenderer(engine),
     speeds = wrap(
-      ...(["fogFlowSpeed", flowSpeedFragment] as const),
+      ...([
+        "fogFlowSpeed",
+        useNativeShaders(scene) ? flowSpeedFragmentWGSL : flowSpeedFragment,
+      ] as const),
       ["field", "moved", "sources", "ways", "gusts"],
       ["speedWas", "bodyWas", "areaNoise"],
+      (effect) => {
+        share(effect);
+        effect.setVector4("ways", ways);
+        effect.setVector4("gusts", gusts);
+        effect.setTexture("areaNoise", noise);
+        effect.setTexture("speedWas", speed[0]);
+        effect.setTexture("bodyWas", body[0]);
+      },
     ),
     bodies = wrap(
-      ...(["fogFlowBody", flowBodyFragment] as const),
+      ...([
+        "fogFlowBody",
+        useNativeShaders(scene) ? flowBodyFragmentWGSL : flowBodyFragment,
+      ] as const),
       ["field", "moved", "sources", "heals"],
       ["speedNow", "bodyWas"],
+      (effect) => {
+        share(effect);
+        effect.setVector4("heals", heals);
+        effect.setTexture("speedNow", speed[1]);
+        effect.setTexture("bodyWas", body[0]);
+      },
     ),
     blend = wrap(
       "fogFlowBlend",
-      flowBlendFragment,
+      useNativeShaders(scene) ? flowBlendFragmentWGSL : flowBlendFragment,
       ["blendAt"],
       ["bodyWas", "bodyNow"],
+      (effect) => {
+        effect.setVector4("blendAt", blendAt);
+        effect.setTexture("bodyWas", body[1]);
+        effect.setTexture("bodyNow", body[0]);
+      },
     );
   const packed = new Float32Array(FOG_SOURCES * 12),
     blendAt = new Vector4(),
@@ -260,29 +314,9 @@ export function createFogFlow(
     effect.setVector4("moved", moved);
     effect.setFloatArray4("sources", packed);
   };
-  speeds.onApplyObservable.add(() => {
-    const { effect } = speeds;
-    share(effect);
-    effect.setVector4("ways", ways);
-    effect.setVector4("gusts", gusts);
-    effect.setTexture("areaNoise", noise);
-    effect.setTexture("speedWas", speed[0]);
-    effect.setTexture("bodyWas", body[0]);
-  });
-  bodies.onApplyObservable.add(() => {
-    const { effect } = bodies;
-    share(effect);
-    effect.setVector4("heals", heals);
-    effect.setTexture("speedNow", speed[1]);
-    effect.setTexture("bodyWas", body[0]);
-  });
-  blend.onApplyObservable.add(() => {
-    blend.effect.setVector4("blendAt", blendAt);
-    blend.effect.setTexture("bodyWas", body[1]);
-    blend.effect.setTexture("bodyNow", body[0]);
-  });
+  // The first cloud used to start all three programs together.
   const ready = () =>
-    !failed && speeds.isReady() && bodies.isReady() && blend.isReady();
+    !failed && speeds.ready() && bodies.ready() && blend.ready();
   function step(now: FogFlowNow) {
     const next = flowPlace(now.x, now.y, points);
     moved.x = (next.cx - cx) / points;
@@ -332,8 +366,8 @@ export function createFogFlow(
       leftAfter(FLOW_STEP_S, heal * 0.8),
       0,
     );
-    renderer.render(speeds, speed[1]);
-    renderer.render(bodies, body[1]);
+    speeds.render(speed[1]);
+    bodies.render(body[1]);
     speed = [speed[1], speed[0]];
     body = [body[1], body[0]];
   }
@@ -359,7 +393,7 @@ export function createFogFlow(
         field.w ? owed / FLOW_STEP_S : 1,
         1 / points,
       );
-      renderer.render(blend, blended);
+      blend.render(blended);
       return true;
     },
     /** Out of the fog: the next one begins at rest. */
@@ -388,3 +422,135 @@ export function createFogFlow(
     },
   };
 }
+
+const sharedWGSL = /* wgsl */ `
+varying vUV: vec2f;
+uniform field: vec4f;
+uniform moved: vec4f;
+uniform sources: array<vec4f, ${FOG_SOURCES * 3}>;
+fn along(p: vec2f, line: vec4f) -> f32 {
+  let way = line.zw - line.xy;
+  return clamp(dot(p - line.xy, way) / max(.001, dot(way, way)), 0., 1.);
+}
+fn inside(uv: vec2f) -> f32 {
+  let edge = min(uv, 1. - uv);
+  return step(0., min(edge.x, edge.y));
+}
+`;
+
+export const flowSpeedFragmentWGSL = /* wgsl */ `
+${sharedWGSL}
+var speedWasSampler: sampler;
+var speedWas: texture_2d<f32>;
+var bodyWasSampler: sampler;
+var bodyWas: texture_2d<f32>;
+var areaNoiseSampler: sampler;
+var areaNoise: texture_2d<f32>;
+uniform gusts: vec4f;
+uniform ways: vec4f;
+fn press(d: f32) -> f32 {
+  return select(d * .2, d, d > 0.);
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let at = fragmentInputs.vUV + uniforms.moved.xy;
+  let t = uniforms.field.z;
+  let m = uniforms.field.x * t;
+  let dt = uniforms.field.y;
+  let e = textureSampleLevel(speedWas, speedWasSampler, at + vec2f(t, 0.), 0.);
+  let w = textureSampleLevel(speedWas, speedWasSampler, at - vec2f(t, 0.), 0.);
+  let n = textureSampleLevel(speedWas, speedWasSampler, at + vec2f(0., t), 0.);
+  let s = textureSampleLevel(speedWas, speedWasSampler, at - vec2f(0., t), 0.);
+  let here = textureSampleLevel(speedWas, speedWasSampler, at, 0.);
+  let back = at - here.xy * dt / uniforms.field.x;
+  let was = textureSampleLevel(speedWas, speedWasSampler, back, 0.) * inside(back) * uniforms.field.w;
+  var v: vec2f = was.xy;
+  let turn = (e.y - w.y - n.x + s.x) * .5 / m;
+  let dx = press(textureSampleLevel(bodyWas, bodyWasSampler, at + vec2f(t, 0.), 0.).z) - press(textureSampleLevel(bodyWas, bodyWasSampler, at - vec2f(t, 0.), 0.).z);
+  let dz = press(textureSampleLevel(bodyWas, bodyWasSampler, at + vec2f(0., t), 0.).z) - press(textureSampleLevel(bodyWas, bodyWasSampler, at - vec2f(0., t), 0.).z);
+  v -= uniforms.ways.x * vec2f(dx, dz) * .5 / m * dt * uniforms.field.w;
+  var most: vec2f = vec2f(abs(e.z) - abs(w.z), abs(n.z) - abs(s.z));
+  most /= length(most) + .02;
+  v += uniforms.ways.z * m * turn * vec2f(most.y, -most.x) * dt * uniforms.field.w;
+  let gust = textureSampleLevel(areaNoise, areaNoiseSampler, fragmentInputs.vUV * uniforms.field.x / ${GUST_M.toFixed(1)} + uniforms.gusts.xy, 0.);
+  v += (gust.rg - .5) * 2. * uniforms.gusts.z * length(v) * dt;
+  v *= uniforms.ways.y;
+  var glow: f32 = was.w * uniforms.ways.w;
+  let p = (fragmentInputs.vUV - .5) * uniforms.field.x;
+  for (var i: i32 = 0; i < ${FOG_SOURCES}; i++) {
+    if (f32(i) >= uniforms.moved.z) { break; }
+    let line = uniforms.sources[3 * i];
+    let how = uniforms.sources[3 * i + 1];
+    let go = uniforms.sources[3 * i + 2];
+    let off = p - mix(line.xy, line.zw, along(p, line));
+    let far = length(off);
+    if (far > how.x * 3. + 4.) { continue; }
+    let core = 1. - smoothstep(how.x * .55, how.x * 1.25, far);
+    let edge = (far - how.x) / (how.x * .55 + 1.2);
+    let rim = exp(-edge * edge);
+    let arm = p - (line.xy + line.zw) * .5;
+    let to = go.xy + go.z * vec2f(-arm.y, arm.x);
+    v = mix(v, to, core * go.w);
+    v += off / max(.3, far) * how.y * rim * dt * 9.;
+    glow = max(glow, how.z * core);
+  }
+  let fast = length(v);
+  v *= min(1., 55. / max(.001, fast));
+  fragmentOutputs.color = vec4f(v, turn, glow);
+}
+`;
+
+export const flowBodyFragmentWGSL = /* wgsl */ `
+${sharedWGSL}
+var speedNowSampler: sampler;
+var speedNow: texture_2d<f32>;
+var bodyWasSampler: sampler;
+var bodyWas: texture_2d<f32>;
+uniform heals: vec4f;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let t = uniforms.field.z;
+  let m = uniforms.field.x * t;
+  let dt = uniforms.field.y;
+  let now = textureSampleLevel(speedNow, speedNowSampler, fragmentInputs.vUV, 0.);
+  let back = fragmentInputs.vUV + uniforms.moved.xy - now.xy * dt / uniforms.field.x;
+  let was = textureSampleLevel(bodyWas, bodyWasSampler, back, 0.) * inside(back) * uniforms.field.w;
+  let spread = (textureSampleLevel(speedNow, speedNowSampler, fragmentInputs.vUV + vec2f(t, 0.), 0.).x - textureSampleLevel(speedNow, speedNowSampler, fragmentInputs.vUV - vec2f(t, 0.), 0.).x + textureSampleLevel(speedNow, speedNowSampler, fragmentInputs.vUV + vec2f(0., t), 0.).y - textureSampleLevel(speedNow, speedNowSampler, fragmentInputs.vUV - vec2f(0., t), 0.).y) * .5 / m;
+  let shift = (was.xy + now.xy * dt) * uniforms.heals.x;
+  let soft = (textureSampleLevel(bodyWas, bodyWasSampler, back + vec2f(t, 0.), 0.).z + textureSampleLevel(bodyWas, bodyWasSampler, back - vec2f(t, 0.), 0.).z + textureSampleLevel(bodyWas, bodyWasSampler, back + vec2f(0., t), 0.).z + textureSampleLevel(bodyWas, bodyWasSampler, back - vec2f(0., t), 0.).z) * .25 * inside(back) * uniforms.field.w;
+  var body: f32 = mix(was.z, soft, .4) * uniforms.heals.y - spread * dt * (1. + was.z);
+  var stir: f32 = max(was.w * uniforms.heals.z, smoothstep(.6, 14., length(now.xy)));
+  let p = (fragmentInputs.vUV - .5) * uniforms.field.x;
+  for (var i: i32 = 0; i < ${FOG_SOURCES}; i++) {
+    if (f32(i) >= uniforms.moved.z) { break; }
+    let line = uniforms.sources[3 * i];
+    let how = uniforms.sources[3 * i + 1];
+    let far = length(p - mix(line.xy, line.zw, along(p, line)));
+    if (far > how.x * 1.5) { continue; }
+    let core = 1. - smoothstep(how.x * .5, how.x * 1.15, far);
+    body = mix(body, -1., core * how.w * .5);
+    stir = max(stir, core * how.w);
+  }
+  let edge = min(min(fragmentInputs.vUV.x, 1. - fragmentInputs.vUV.x), min(fragmentInputs.vUV.y, 1. - fragmentInputs.vUV.y));
+  let held = smoothstep(0., .06, edge);
+  fragmentOutputs.color = vec4f(shift * held, clamp(body, -1., 1.1) * held, stir * held);
+}
+`;
+
+export const flowBlendFragmentWGSL = /* wgsl */ `
+varying vUV: vec2f;
+var bodyWasSampler: sampler;
+var bodyWas: texture_2d<f32>;
+var bodyNowSampler: sampler;
+var bodyNow: texture_2d<f32>;
+uniform blendAt: vec4f;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let q = vec2f(.75, -.75) * uniforms.blendAt.w;
+  let at = fragmentInputs.vUV + uniforms.blendAt.xy;
+  let a = (textureSampleLevel(bodyWas, bodyWasSampler, at + q.xx, 0.) + textureSampleLevel(bodyWas, bodyWasSampler, at + q.xy, 0.) + textureSampleLevel(bodyWas, bodyWasSampler, at + q.yx, 0.) + textureSampleLevel(bodyWas, bodyWasSampler, at + q.yy, 0.)) * .25;
+  let b = (textureSampleLevel(bodyNow, bodyNowSampler, fragmentInputs.vUV + q.xx, 0.) + textureSampleLevel(bodyNow, bodyNowSampler, fragmentInputs.vUV + q.xy, 0.) + textureSampleLevel(bodyNow, bodyNowSampler, fragmentInputs.vUV + q.yx, 0.) + textureSampleLevel(bodyNow, bodyNowSampler, fragmentInputs.vUV + q.yy, 0.)) * .25;
+  let edge = min(fragmentInputs.vUV, 1. - fragmentInputs.vUV);
+  fragmentOutputs.color = mix(a, b, uniforms.blendAt.z) * step(uniforms.blendAt.w, min(edge.x, edge.y));
+}
+`;

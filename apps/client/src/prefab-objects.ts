@@ -24,7 +24,7 @@ import { isWayfarerGameplay } from "@sidereal/content/wayfarer-authored-gameplay
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import {
   prefabOrigin,
-  readShipPrefab,
+  sharedShipPrefab,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
@@ -60,7 +60,7 @@ export function prefabShipOf(
     ).prefab;
     if (!binding || typeof binding.catalog !== "string") return;
     return {
-      doc: readShipPrefab(binding.document),
+      doc: sharedShipPrefab(binding.document, binding.catalog),
       catalog: prefabComponentCatalogFor(binding.catalog),
       furnishings: readFurnishingOverrides(furnishingsJson),
     };
@@ -93,8 +93,6 @@ export interface PrefabLiveState {
   repairBays?: readonly BayStatus[];
   /** What its batteries hold and which reactors run. */
   stores?: ShipStores;
-  /** Watts of the whole ship. */
-  generationW?: number;
   switches?: readonly {
     shipId: string;
     mountId: string;
@@ -404,13 +402,7 @@ export function prefabObjectDetails(
   );
   const flow =
     owner && object.kind === "component"
-      ? powerCard(
-          object.id,
-          live.stores,
-          def.power.generationKw,
-          live.generationW ?? 0,
-          control ? control.enabled : undefined,
-        )
+      ? powerCard(object.id, live.stores, control ? control.enabled : undefined)
       : undefined;
   const stats: { label: string; value: string; meter?: number }[] = [
     ...(engine ? [{ label: "Model", value: model }] : []),
@@ -440,10 +432,10 @@ export function prefabObjectDetails(
       });
   }
   if (def.power.generationKw > 0)
-    stats.push({ label: "Power output", value: kw(def.power.generationKw) });
+    stats.push({ label: "Rated output", value: kw(def.power.generationKw) });
   if (def.power.activeKw > 0)
     stats.push({
-      label: "Power draw",
+      label: "Rated draw",
       value:
         def.power.idleKw > 0 && def.power.idleKw !== def.power.activeKw
           ? `${kw(def.power.activeKw)} (idle ${kw(def.power.idleKw)})`
@@ -454,7 +446,7 @@ export function prefabObjectDetails(
   if (def.heat.activeKw > 0)
     stats.push({ label: "Rated heat", value: kw(def.heat.activeKw) });
   if (def.heat.rejectionKw > 0)
-    stats.push({ label: "Heat rejection", value: kw(def.heat.rejectionKw) });
+    stats.push({ label: "Rated cooling", value: kw(def.heat.rejectionKw) });
   if (def.propulsion)
     stats.push({
       label: def.propulsion.role === "main" ? "Thrust" : "Manoeuvre thrust",

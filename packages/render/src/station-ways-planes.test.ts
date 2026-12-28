@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
@@ -16,7 +17,9 @@ import { stationDeckId } from "@sidereal/sim/station-structure";
 import { StationWaysDouble } from "@sidereal/sim/station-ways-double";
 import { createStationKit, readStationKitFile } from "./station-kit/kit-file";
 import { opensForPlayer } from "./see-player";
+import { stationWaysKit } from "./station-ways-kit";
 import { sidesOf } from "./station-ways-pieces";
+import { createStationWaysView } from "./station-ways-view";
 import {
   flatOverlaps,
   meshFaces,
@@ -195,7 +198,8 @@ it.each(places)(
           };
         vessel.begin(state, displayed, 0.3);
         vessel.standing(displayed);
-        vessel.update(state, displayed, camera, 0.3);
+        // The first of them finishes what a new look has to build.
+        vessel.update(state, displayed, camera, i ? 0.3 : Infinity);
       }
       return (scene.meshes as Mesh[]).filter(
         (mesh) =>
@@ -222,10 +226,10 @@ it.each(places)(
         // One black line across another, a shade apart, is nothing one can see.
         lightShare: 0.25,
       })) {
-        const { a, b, areaM2, at } = found;
+        const { a, b, areaM2, at, paints } = found;
         if (!KNOWN(found))
           flicker.push(
-            `from side ${side}: ${a} and ${b}, ${(areaM2 * 1e4).toFixed(0)} cm² at ${at[0].toFixed(2)}, ${(-at[2]).toFixed(2)}, ${(at[1] - floor).toFixed(3)} up`,
+            `from side ${side}: ${a} and ${b}, ${(areaM2 * 1e4).toFixed(0)} cm² at ${at[0].toFixed(2)}, ${(-at[2]).toFixed(2)}, ${(at[1] - floor).toFixed(3)} up, ${paints.join(" on ")}`,
           );
       }
       // A cut pane, a rail or a band must end in something.
@@ -290,4 +294,85 @@ it("opens the panes of a lift for a person behind them, never the leaves of a do
   const doors = of(/ leaf\.(?!lift)/);
   expect(doors.length).toBeGreaterThan(0);
   expect(doors.some(opensForPlayer)).toBe(false);
+});
+
+it("keeps what stands still on show until its next look is complete", () => {
+  const scene = new Scene(engine),
+    root = new TransformNode("station", scene),
+    painters = stationWaysKit(scene, game.station, kit, {
+      solid: new PBRMaterial("solid", scene),
+      clear: new PBRMaterial("clear", scene),
+      lampColor: () => [1, 1, 1],
+    }),
+    made = createStationWaysView(scene, ways, "main", root, painters),
+    room = plan.rooms.find((r) => r.wing === "main")!,
+    look = (camera: [number, number], ms?: number) =>
+      made.update(
+        game.live,
+        game.now,
+        {
+          ...{ wing: "main", x: room.rect[0] + 2, y: room.rect[1] + 2 },
+          ...{ height: (room.deck - ways.zeroDeck) * plan.deckPitchM, camera },
+        },
+        ms,
+      ),
+    solids = () =>
+      scene.meshes.filter(
+        (mesh) => /^station ways \d solid/.test(mesh.name) && mesh.isEnabled(),
+      );
+  look([0, -1]);
+  const before = solids();
+  expect(before.length).toBeGreaterThan(0);
+  // From the other side it is another one, made in several pictures.
+  look([0, 1], 0);
+  expect(solids()).toEqual(before);
+  let pictures = 1;
+  for (; before.some((mesh) => !mesh.isDisposed()); pictures++) {
+    look([0, 1], 0);
+    expect(solids().length).toBeGreaterThan(0);
+    expect(pictures).toBeLessThan(5000);
+  }
+  expect(pictures).toBeGreaterThan(10);
+  made.dispose();
+  scene.dispose();
+});
+
+it("builds doors behind the hatch over many pictures, and lacks none when somebody comes in", () => {
+  const scene = new Scene(engine),
+    root = new TransformNode("station", scene),
+    painters = stationWaysKit(scene, game.station, kit, {
+      solid: new PBRMaterial("solid", scene),
+      clear: new PBRMaterial("clear", scene),
+      lampColor: () => [1, 1, 1],
+    }),
+    made = createStationWaysView(scene, ways, "main", root, painters),
+    rooms = plan.rooms.filter((r) => r.wing === "main"),
+    room = rooms[0]!,
+    some = rooms.slice(0, rooms.length / 2),
+    look = (seen: readonly { id: string }[], ms?: number) =>
+      made.update(
+        game.live,
+        game.now,
+        {
+          ...{ wing: "main", x: room.rect[0] + 2, y: room.rect[1] + 2 },
+          height: (room.deck - ways.zeroDeck) * plan.deckPitchM,
+          rooms: new Set(seen.map(({ id }) => id)),
+        },
+        ms,
+      );
+  root.setEnabled(false);
+  look(some, 0);
+  expect(made.settled()).toBe(false);
+  let pictures = 1;
+  for (; !made.settled(); pictures++) {
+    look(some, 0);
+    expect(pictures).toBeLessThan(5000);
+  }
+  expect(pictures).toBeGreaterThan(5);
+  // They come in at another place than the one that was got ready.
+  root.setEnabled(true);
+  look(rooms, 0);
+  expect(made.settled()).toBe(true);
+  made.dispose();
+  scene.dispose();
 });

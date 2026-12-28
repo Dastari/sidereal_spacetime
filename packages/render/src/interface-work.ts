@@ -4,6 +4,8 @@ import type { Scene } from "@babylonjs/core/scene";
 export interface InterfaceWork {
   readonly repaints: number;
   readonly markPaints?: number;
+  /** Parts painted alone, without the rest of the interface. */
+  readonly pieces?: number;
   readonly uploadedBytes?: number;
   readonly panelPixels?: number;
   readonly markPixels?: number;
@@ -40,3 +42,5 @@ export const rockWork = new WeakMap<
   Scene,
   (workerMs: number, uploadMs: number) => void
 >();
+
+export { observeJumpDraws, type JumpDraws } from "./jump-pipelines";

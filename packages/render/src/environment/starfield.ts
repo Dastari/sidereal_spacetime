@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -169,8 +171,13 @@ export function createDistantStarfield(scene: Scene, parent?: TransformNode) {
   const material = new ShaderMaterial(
     "distant-spherical-starfield-material",
     scene,
-    { vertexSource: starfieldVertex, fragmentSource: starfieldFragment },
+    useNativeShaders(scene)
+      ? starfieldVertexWGSL
+      : { vertexSource: starfieldVertex, fragmentSource: starfieldFragment },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position", "uv", "color", "starCenter"],
       uniforms: [
         "world",
@@ -220,3 +227,70 @@ export function createDistantStarfield(scene: Scene, parent?: TransformNode) {
     },
   };
 }
+
+const starfieldVertexWGSL = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+attribute color: vec4f;
+attribute starCenter: vec3f;
+uniform world: mat4x4f;
+uniform viewProjection: mat4x4f;
+uniform starStreak: vec4f;
+uniform starMouth: vec4f;
+uniform starLens: vec4f;
+uniform cameraFromShip: vec3f;
+varying vUV: vec2f;
+varying vColor: vec4f;
+fn bent(n: vec3f, c: vec3f, ring: f32) -> vec3f {
+  let a = acos(clamp(dot(n, c), -1., 1.));
+  let away = n - c * dot(n, c);
+  let l = length(away);
+  if (l < 1e-4) { return n; }
+  let seen = (a + sqrt(a * a + 4. * ring * ring)) * .5;
+  return c * cos(seen) + away / l * sin(seen);
+}
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.vUV = vertexInputs.uv;
+  vertexOutputs.vColor = vertexInputs.color;
+  var p: vec3f = vertexInputs.position;
+  if (uniforms.starLens.z > 0.) {
+    var n: vec3f = normalize(vertexInputs.starCenter);
+    let far = length(uniforms.starMouth.xyz);
+    let c = uniforms.starMouth.xyz / max(far, .001);
+    if (uniforms.starLens.y > 0.) { n = bent(n, normalize(-uniforms.cameraFromShip), uniforms.starLens.y); }
+    if (uniforms.starLens.x > 0.) { n = bent(n, c, uniforms.starLens.x); }
+    let inside = far < uniforms.starMouth.w || dot(n, c) > sqrt(max(0., 1. - pow(uniforms.starMouth.w / max(far, .001), 2.)));
+    let shown = select(0., 1., inside == (uniforms.starLens.w > .5));
+    p = n * 600. + (vertexInputs.position - vertexInputs.starCenter);
+    vertexOutputs.vColor = vec4f(vertexOutputs.vColor.rgb*(shown * uniforms.starLens.z), vertexOutputs.vColor.w);
+  }
+  if (uniforms.starStreak.w > 0.) {
+    let n = normalize(vertexInputs.starCenter);
+    let along = uniforms.starStreak.xyz - n * dot(uniforms.starStreak.xyz, n);
+    p += along * sign(dot(vertexInputs.position - vertexInputs.starCenter, along)) * uniforms.starStreak.w;
+  }
+  vertexOutputs.position = uniforms.viewProjection * uniforms.world * vec4f(p, 1.);
+#ifdef USE_REVERSE_DEPTHBUFFER
+#ifdef IS_NDC_HALF_ZRANGE
+  vertexOutputs.position.z = 0.;
+#else
+  vertexOutputs.position.z = -vertexOutputs.position.w;
+#endif
+#else
+  vertexOutputs.position.z = vertexOutputs.position.w;
+#endif
+}`,
+  fragmentSource: /* wgsl */ `
+varying vUV: vec2f;
+varying vColor: vec4f;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let q = fragmentInputs.vUV * 2. - 1.;
+  let r = length(q);
+  let aa = max(fwidth(r), .035);
+  let coverage = (1. - smoothstep(1. - aa, 1. + aa, r)) * exp(-r * r * 1.8);
+  fragmentOutputs.color = vec4f(fragmentInputs.vColor.rgb, coverage);
+}`,
+};

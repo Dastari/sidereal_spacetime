@@ -26,10 +26,12 @@ it("freezes CabinBounce materials in steady state and still updates uniforms on 
   mesh.metadata = { authoredStudy: true, role: "floor" };
   const mat = new PBRMaterial("deck", scene);
   mesh.material = mat;
+  // Install plugins before simulating the first compiled effect. Adding a
+  // plugin can dirty the material and require a new program.
+  bindCabinBounce(mesh, mat, controls, [1, 0.5, 0], [0, 0.5, 1]);
   const defines = new MaterialDefines();
   defines.markAsProcessed();
   mesh.subMeshes[0].setEffect({ isReady: () => true } as Effect, defines);
-  bindCabinBounce(mesh, mat, controls, [1, 0.5, 0], [0, 0.5, 1]);
   const plugin = mat.pluginManager!.getPlugin("CabinBounce") as CabinBounce;
   const freeze = createStaticMaterialFreeze(scene);
   const buffer = new UniformBuffer(engine);

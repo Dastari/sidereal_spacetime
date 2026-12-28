@@ -205,7 +205,7 @@ const all = new WeakMap<Scene, AppearFades>();
 export const appearFades = (scene: Scene) => all.get(scene);
 
 const drawable = (node: TransformNode) =>
-  renderRootReady(node) &&
+  renderRootReady(node, false, true) &&
   (!(node instanceof AbstractMesh) ||
     !node.getTotalVertices() ||
     node.isReady(true));
@@ -223,18 +223,23 @@ export function createAppearFades(scene: Scene) {
   /** For so long nothing fades. */
   let still = Infinity,
     last: number | undefined;
+  // Fixed by distance each frame. The ordinary arrival, retirement and
+  // model exchange remain independent, so they can reverse in the mist.
+  const limits = new WeakMap<TransformNode, number>();
   /** Children have the number of their parent already when their own is written. */
   const write = (node: TransformNode) => {
     const own = fading.get(node);
-    if (!own) return;
     const matrix = node.getWorldMatrix(),
       { share, sign } = read(matrix.m[15]!),
-      now = written(share * own.share, own.share < 1 ? own.sign : sign);
+      now = written(
+        share * (own?.share ?? 1) * (limits.get(node) ?? 1),
+        own && own.share < 1 ? own.sign : sign,
+      );
     if (matrix.m[15] !== now) matrix.addAtIndex(15, now - matrix.m[15]!);
   };
   const watch = (node: TransformNode, own: Fading) => {
     fading.set(node, own);
-    node.onAfterWorldMatrixUpdateObservable.add(write);
+    if (!limits.has(node)) node.onAfterWorldMatrixUpdateObservable.add(write);
     node.onDisposeObservable.addOnce(forget);
     // At once: its lamps and shadow are read before the picture is drawn.
     node.computeWorldMatrix(true);
@@ -243,7 +248,8 @@ export function createAppearFades(scene: Scene) {
   function forget(node: Node) {
     const own = node as TransformNode;
     if (!fading.delete(own)) return;
-    own.onAfterWorldMatrixUpdateObservable.removeCallback(write);
+    if (!limits.has(own))
+      own.onAfterWorldMatrixUpdateObservable.removeCallback(write);
     own.onDisposeObservable.removeCallback(forget);
     if (!own.isDisposed()) own.markAsDirty();
   }
@@ -315,7 +321,23 @@ export function createAppearFades(scene: Scene) {
     fades: (node: TransformNode) => fading.has(node),
     /** How much of it is there: for what a thing does to the picture without being drawn, such as its shadow
      * in the light of a lamp. */
-    share: (node: TransformNode) => fading.get(node)?.share ?? 1,
+    share: (node: TransformNode) =>
+      (fading.get(node)?.share ?? 1) * (limits.get(node) ?? 1),
+    limit(node: TransformNode, value: number) {
+      const next = Math.round(Math.max(0, Math.min(1, value)) * DOTS) / DOTS;
+      const held = limits.get(node);
+      if ((held ?? 1) === next) return;
+      if (next === 1) {
+        limits.delete(node);
+        if (!fading.has(node))
+          node.onAfterWorldMatrixUpdateObservable.removeCallback(write);
+      } else {
+        if (held === undefined && !fading.has(node))
+          node.onAfterWorldMatrixUpdateObservable.add(write);
+        limits.set(node, next);
+      }
+      node.markAsDirty();
+    },
     leaving: (node: TransformNode) => fading.get(node)?.to === 0,
     /** Below a model that takes turns with another one. */
     within(node: TransformNode) {
