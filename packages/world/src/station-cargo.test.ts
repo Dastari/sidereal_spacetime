@@ -63,6 +63,7 @@ import {
   previewDockCrane,
   releaseStationCargo,
   stepStationCargo,
+  storedAtStation,
   visibleStationCargo,
   withdrawStationCargo,
 } from "./station-cargo";
@@ -998,11 +999,16 @@ describe("a station's cargo bay", () => {
     expect(row).toMatchObject({ containerId: ids[0], place: "beam" });
     expect(row).not.toHaveProperty("label");
     f.run(40, () => f.stored(ids[0]!));
+    expect(storedAtStation(f.ctx(), STATION)).toEqual([]);
     expect(visibleStationCargo(f.ctx())[0]).toMatchObject({
       place: "landing",
     });
     f.run(60);
     expect(f.stored(ids[0]!).place).toBe("store");
+    expect(storedAtStation(f.ctx(), STATION).map((c) => c.id)).toEqual([
+      ids[0],
+    ]);
+    expect(storedAtStation(f.ctx(other), STATION)).toEqual([]);
     expect(visibleStationCargo(f.ctx())).toEqual([]);
     f.release([ids[1]!]);
     f.run(3);

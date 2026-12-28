@@ -594,6 +594,27 @@ function stationGrid(at: Bay, crate: Crate, stored: Stored, crane = false) {
     crate.y + size.height <= rect[3]
   );
 }
+/** A crate resting in the owner's bay store. Never a released crate, the public
+ * landing, the quay, a crate on a lift, or one that overhangs the grid. */
+export function storedAtStation(ctx: ReadContext, stationId: string) {
+  const { db } = ctx;
+  return [...db.stationCrate.by_owner.filter(ctx.sender)].flatMap((stored) => {
+    if (
+      stored.stationId !== stationId ||
+      stored.place !== "store" ||
+      db.stationCargoRelease.containerId.find(stored.containerId)
+    )
+      return [];
+    const at = bayOf(db, stationId, stored.bayId),
+      crate = db.shipCargoContainer.id.find(stored.containerId);
+    return at &&
+      crate &&
+      crate.shipId === stationId &&
+      stationGrid(at, crate, stored)
+      ? [crate]
+      : [];
+  });
+}
 function checkRelease(
   ctx: Context,
   args: Transfer,

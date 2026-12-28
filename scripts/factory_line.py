@@ -12,7 +12,7 @@ to build two small lines (#699), until a shop sells them.
 
 Designs for the station: keystone-iron, -frames, -cells, -benches and -bench-recycler in the factory
 hall, -sheets, -press, -glass and -crystals in the refinery, -recycling in Recycling (supply it with
---item raw-scrap), -bench-composite in the factory hall,
+--item raw-scrap), -bench-composite and -bench-heavy (public heavy fabricator) in the factory hall,
 -drones in the shops (supply it with --store resin --item polymer-resin, its tank, --store carbon
 --item carbon-powder and --store frames --item metal-frame), -sorting at the ore hoppers, -street-west and
 -street-east in Belt Street (each name begins with keystone-);

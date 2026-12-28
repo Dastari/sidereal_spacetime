@@ -1,3 +1,4 @@
+import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { constructionInstances } from "@sidereal/net/visited-ship";
 import { tables, type DbConnection } from "@sidereal/net";
 import type { Bill } from "@sidereal/content/industry-core";
@@ -21,6 +22,15 @@ export function watchRoomCrates(connection: DbConnection) {
   let rooms: ReturnType<typeof buildRooms> = [];
   return {
     goods(line: FactoryLineRow): Bill {
+      const station = readStationDeckId(line.deckId);
+      if (station) {
+        const summary = [...db.ownBuildingMetal.iter()].find(
+          (c) => c.containerId === station.stationId,
+        );
+        return summary?.deckId === line.deckId
+          ? (JSON.parse(summary.goodsJson) as Bill)
+          : {};
+      }
       const document = constructionInstances(db).find(
         ({ id }) => id === line.instanceId,
       )?.documentJson;

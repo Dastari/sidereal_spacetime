@@ -3450,6 +3450,17 @@
   ],
   "fixtures": [
     {
+      "id": "factory-heavy-sign",
+      "wing": "main",
+      "deck": 1,
+      "room": "factory",
+      "kind": "neon",
+      "at": [118, 76],
+      "rotationDeg": 0,
+      "text": "Heavy fabricator · Station cores",
+      "color": "#ffb02e"
+    },
+    {
       "id": "kiosk-shop-1",
       "wing": "main",
       "deck": 2,
