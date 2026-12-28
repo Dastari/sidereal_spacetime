@@ -126,6 +126,7 @@ export type ShipSystemsState = {
   readings?: readonly ShipReading[];
   instruments?: readonly {
     id: string;
+    mountId: string;
     name: string;
     figures: readonly ShipReading[];
     warning?: boolean;

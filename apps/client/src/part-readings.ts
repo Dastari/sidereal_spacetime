@@ -203,7 +203,7 @@ export function visibleInstruments(
       const kind =
         row.heatPct !== undefined
           ? part.id.startsWith("rcs.")
-            ? "Thruster"
+            ? "RCS"
             : "Drive"
           : row.fuelL !== undefined
             ? "Fuel tank"
@@ -215,6 +215,7 @@ export function visibleInstruments(
       return [
         {
           id: row.id,
+          mountId: row.mountId,
           name: kind + " " + n,
           figures: reading.figures,
           warning: reading.overloaded || (reading.heat ?? 0) >= 1,

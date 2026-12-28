@@ -74,10 +74,15 @@ export function createPowerSource(
           : (share ?? 0) > 0.9
             ? "warning"
             : "good",
-      // An engine is only "Engine 2" here; its place is on the plan.
+      // Use the same short name on a switch and its meter. The full
+      // location stays in the description and the Ship systems window.
+      names = new Map(s.instruments?.map((part) => [part.mountId, part.name])),
       tiles: ScreenTile[] = s.engines.map(
-        ({ id, label, connected, enabled }) => ({
-          ...{ id, label, art: "thruster", value: connected ? "On" : "Off" },
+        ({ id, label, connected, enabled }, i) => ({
+          id,
+          label: names.get("mount:" + id) ?? "Engine " + (i + 1),
+          description: label + (connected ? ", On" : ", Off"),
+          value: connected ? "On" : "Off",
           tone: connected ? "good" : "quiet",
           ...{ on: connected, disabled: !enabled || !!s.pending },
           run: () => actions.power(id, !connected),

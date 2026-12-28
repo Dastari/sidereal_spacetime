@@ -273,14 +273,12 @@ test("private instrument pages fit every glass and disappear with the visible pa
         pending: "",
         budget: [],
         issues: [],
-        engines: [
-          {
-            id: "left",
-            label: "Port main drive",
-            connected: true,
-            enabled: true,
-          },
-        ],
+        engines: Array.from({ length: 7 }, (_, i) => ({
+          id: "engine-" + i,
+          label: "Bow starboard thruster " + (i + 1),
+          connected: true,
+          enabled: true,
+        })),
         canInspect: false,
         readings: [
           { label: "Hottest drive", value: "100% of limit", short: "100%" },
@@ -289,6 +287,7 @@ test("private instrument pages fit every glass and disappear with the visible pa
         instruments: [
           {
             id: "plant",
+            mountId: "mount:plant",
             name: "Air unit 1",
             figures: [
               { label: "Air delivered", value: "172.5 L/s" },
@@ -302,6 +301,12 @@ test("private instrument pages fit every glass and disappear with the visible pa
               { label: "Motor", value: "82.2 °C" },
               { label: "Oxygen maker", value: "12.25 crew-h/h" },
             ],
+          },
+          {
+            id: "jet",
+            mountId: "mount:engine-0",
+            name: "RCS 1",
+            figures: [{ label: "Engine heat", value: "80%" }],
           },
         ],
       };
@@ -320,6 +325,10 @@ test("private instrument pages fit every glass and disappear with the visible pa
         tone: "good",
       });
       expect(source.sheet().figure?.value).toBe("No data");
+      expect(source.sheet().tiles?.[1]).toMatchObject({
+        label: "RCS 1",
+        description: "Bow starboard thruster 1, On",
+      });
       if (!page.keys().includes("tile-readings")) page.press("key-next");
       page.press("tile-readings");
       for (let i = 0; i < 2 && !page.keys().includes("tile-meter-plant"); i++)
