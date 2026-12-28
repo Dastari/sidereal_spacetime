@@ -56,6 +56,7 @@ export function drawNextStep(
       side = count ? textWidth(ui, count, size) + 10 : 0;
     return {
       ...{ q, main, count, size, side },
+      routeWidth:q.leads && q.routeLength ? textWidth(ui,q.routeLength,14)+10:0,
       lines: clampLines(
         ui,
         step?.text ?? stateOf(q).text,
@@ -82,11 +83,11 @@ export function drawNextStep(
     wide = Math.max(
       140,
       ...steps.map(
-        ({ q, main, lines, size, side }) =>
+        ({ q, main, lines, size, side,routeWidth }) =>
           SIGN +
           Math.max(
             side + Math.max(...lines.map((l) => textWidth(ui, l, size))),
-            main ? textWidth(ui, nameText(q.name), 14) : 0,
+            main ? Math.min(room,textWidth(ui, nameText(q.name), 14)+routeWidth) : 0,
           ),
       ),
     );
@@ -190,8 +191,9 @@ export function drawNextStep(
         continue;
       }
       let at = y + lines.length * LINE;
-      drawText(ui, q.name, right, at, {
-        ...{ name: true, size: 14, align: "right", width: room, least: 12 },
+      if(step.routeWidth)drawText(ui,q.routeLength!,right,at,{size:14,align:"right",color:palette.muted});
+      drawText(ui, q.name, right-step.routeWidth, at, {
+        ...{ name: true, size: 14, align: "right", width: room-step.routeWidth, least: 12 },
         color: owner,
       });
       if (own && on) eye(q, card.x - EYE, y - 2, () => own.follow(q.id));

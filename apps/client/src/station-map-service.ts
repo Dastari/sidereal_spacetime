@@ -161,10 +161,16 @@ export function stationNextStep(spot: StationSpot, room: string) {
     const wing = plan.wings.find(({ id }) => id === leg.wing),
       end = leg.points.at(-1);
     if (!wing || !end) return;
+    const link = leg.link;
+    const direction = link && {
+      kind: link.kind,
+      deck: link.toDeck,
+      inside: link.kind === "lift" && !!liftRoom(plan,spot.deck,spot.foot ?? [spot.x,spot.y]),
+    };
     // The near door of an airlock, not the far one on the other side of it.
     if (leg.lock) {
       const [x, y] = wingToStation(wing, leg.lock);
-      return { x, y, deck: leg.deck, distance: way.distance };
+      return { x, y, deck: leg.deck, distance: way.distance, direction };
     }
     // In the middle of a cabin: from the threshold its doors would not shut.
     const cabin =
@@ -181,7 +187,7 @@ export function stationNextStep(spot: StationSpot, room: string) {
       Math.hypot(x - spot.x, y - spot.y) < DOORWAY_M
     )
       continue;
-    return { x, y, deck: leg.deck, distance: way.distance };
+    return { x, y, deck: leg.deck, distance: way.distance, direction };
   }
 }
 const DOORWAY_M = 1.2;

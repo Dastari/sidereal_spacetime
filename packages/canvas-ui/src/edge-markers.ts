@@ -19,6 +19,8 @@ export type BearingMarker = {
   dx: number;
   dy: number;
   distance: number;
+  /** A door or lift on the route. The job line shows the distance to the goal. */
+  waypoint?: boolean;
   /** A name under the range, for a place that explains itself by it. */
   label?: string;
   /** What to do there, one short line each, under the range. */
@@ -289,6 +291,10 @@ export function drawMarker(
   c.lineWidth = 2;
   c.stroke();
   c.restore();
+  if(p.waypoint && p.label){
+    drawValueTag(ui, nameText(p.label), x,y+6,color);
+    return;
+  }
   drawValueTag(ui, rangeLabel(p.distance), x, y + 6, color);
   // On a plate like the range: bare letters are lost on a light floor.
   if (p.label) drawValueTag(ui, nameText(p.label), x, y + 6 + NAME, color);

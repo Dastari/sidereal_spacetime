@@ -521,7 +521,7 @@ it("points from every place to where the followed quest goes on", () => {
   // In the lift that hangs over the hall: out by its door, not through its glass.
   const lift = { station, deck: 3, x: 149, y: 91 },
     out = questLead({ target, stations, spot: lift }).deck!;
-  expect(out).toMatchObject({ label: "To goal", deck: 3 });
+  expect(out).toMatchObject({ label: "Deck 2", deck: 3, waypoint:true });
   const helmward = { target: targetOf("helm"), stations, spot: here },
     ownShip = { deck: 2, x: at.x + 1, y: at.y };
   expect(questLead(helmward)).toEqual({});
@@ -532,7 +532,8 @@ it("points from every place to where the followed quest goes on", () => {
   // From a room far away: to the next door on the way, with the length of the whole way.
   const arrived = { station, deck: 2, x: 100, y: 136 },
     door = questLead({ target, stations, spot: arrived }).deck!;
-  expect(door.label).toBe("To goal");
+  expect(door.label).toMatch(/to the general store/i);
+  expect(door.waypoint).toBe(true);
   expect(door.distance).toBeGreaterThan(Math.hypot(at.x - 100, at.y - 136));
   expect(Math.hypot(door.x - 100, door.y - 136)).toBeLessThan(
     door.distance! / 2,
@@ -560,6 +561,9 @@ it("keeps what is followed for each character, and leads to the chosen quest", (
     leading = () => quests.followed().find((q) => q.leads)?.id;
   quests.read();
   expect(leading()).toBe("b");
+  expect(quests.followed(174).map((q)=>q.routeLength)).toEqual(["170 m",undefined]);
+  expect(quests.followed(1674)[0]!.routeLength).toBe("1.7 km");
+  expect(quests.followed()[0]!.routeLength).toBeUndefined();
   quests.tracker.choose("a");
   expect(leading()).toBe("a");
   // No longer followed: the marker goes on to the next one.

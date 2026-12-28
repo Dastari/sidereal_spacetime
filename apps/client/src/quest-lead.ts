@@ -46,7 +46,9 @@ export interface QuestLead {
     y: number;
     deck?: number;
     label: string;
+    /** Length of the station route. Only its destination shows metres on the marker. */
     distance?: number;
+    waypoint?: boolean;
   };
 }
 type Shown = { x: number; y: number };
@@ -137,8 +139,16 @@ export function questLead(input: LeadInput): QuestLead {
         ? station.roomAt(point.deck, point.x, point.y)?.id
         : place?.room,
       next = goal && goal !== here ? stationNextStep(spot, goal) : undefined;
-    // The star points to the next door or lift, but its distance covers the whole route.
-    if (next) return { deck: { ...next, label: "To goal" } };
+    if (next) {
+      const { direction, ...step } = next;
+      const room = station.plan.rooms.find((r) => r.id === goal);
+      const label = direction
+        ? direction.inside ? `Deck ${direction.deck}`
+          : `${direction.kind === "lift" ? "Lift" : "Stairs"}, deck ${direction.deck}`
+        : board ? "To the shuttle" : ship ? "To your ship"
+          : room ? `To the ${nameText(room.name)}` : "Way through";
+      return { deck: { ...step, label, waypoint:true } };
+    }
     if (point) {
       const { x, y, deck } = point;
       return {

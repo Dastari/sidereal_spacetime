@@ -464,6 +464,7 @@ export {
 export type MenuService = { id: string; label: string };
 /** Where the followed quest leads on this deck, and how far that is in metres. */
 export interface QuestGuide {
+  waypoint?: boolean;
   x: number;
   y: number;
   distance: number;
@@ -1892,6 +1893,7 @@ export function createGameUI(
         dx: x - ui.width / 2,
         dy: y - ui.height / 2,
         distance: at.distance,
+        waypoint: at.waypoint,
         label: at.label,
       },
     };
@@ -1950,7 +1952,7 @@ export function createGameUI(
       [...edge, ...(guide ? [guide] : [])]
         .map((p) => Math.round(p.x) + "," + Math.round(p.y))
         .join("|"),
-      guide && guide.marker.label + rangeLabel(guide.marker.distance),
+      guide && guide.marker.label + (guide.marker.waypoint ? "" : rangeLabel(guide.marker.distance)),
       hatches,
       fire &&
         [

@@ -33,6 +33,7 @@ export function goalLine(
     side = [
       step?.of ? `${step.have ?? 0}${low ? "/" : " / "}${step.of}` : "",
       left === undefined ? "" : timeLeft(left),
+      q.leads ? q.routeLength ?? "" : "",
     ]
       .filter(Boolean)
       .slice(0, low ? 1 : 2),
