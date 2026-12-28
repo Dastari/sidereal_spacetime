@@ -28,7 +28,9 @@ import {
 import type world from "./index";
 import { activeCharacterIdFor } from "./active-character";
 import { hasGameReadAccess } from "./game-read-access";
-import { stationSeenAt } from "./station-seen";
+import { matchingSight } from "./station-seen";
+import { rowMemory } from "./access-marks";
+import { remembers } from "./ship-place";
 import { stationStructureOf } from "./station-visit";
 
 type Schema = InferSchema<typeof world>;
@@ -70,47 +72,75 @@ const idOf = (stationId: string, room: string, group: number) =>
 const areaOf = (groupId: string) =>
   JSON.parse(groupId) as [stationId: string, room: string, group: number];
 
-/** The game sessions with which this person reads the room now. */
-function sessionsIn(
-  ctx: Reads,
-  characterId: string,
-  groupId: string,
-): Member[] {
-  const { db } = ctx,
-    [stationId, room] = areaOf(groupId);
-  if (db.crewReader.characterId.find(characterId)?.groupId !== groupId)
-    return [];
-  const visit = db.stationVisit.characterId.find(characterId);
-  if (visit?.stationId !== stationId) return [];
+/** Only the fields a pass tests, never the result. These are all watched by
+ * access-marks.ts. Position, other rooms in sight and the clock are irrelevant. */
+function readerRows(db: Reads["db"], characterId: string) {
   const body = db.character.id.find(characterId);
-  if (body?.shipId !== stationId || !body.connected) return [];
-  const station = stationStructureOf(ctx, stationId);
-  if (
-    !station?.rooms.has(room) ||
-    !stationSeenAt(ctx, { station, stationId, deck: visit.deck, visit }) ||
-    !hasGameReadAccess(db, body.owner) ||
-    activeCharacterIdFor(db, body.owner) !== characterId
-  )
-    return [];
-  return [...db.authSession.by_owner.filter(body.owner)].flatMap((session) =>
-    session.game ? [[characterId, visit.visitId, session.connectionId]] : [],
-  );
+  if (!body) return;
+  const { owner, connected, shipId } = body;
+  return {
+    owner,
+    connected,
+    shipId,
+    groupId: db.crewReader.characterId.find(characterId)?.groupId,
+    visit: db.stationVisit.characterId.find(characterId),
+    seen: db.stationSeen.characterId.find(characterId),
+    allowed: db.gameReadAccess?.owner.find(owner)?.allowed,
+    active: db.activeCharacterSession?.owner.find(owner)?.characterId,
+    connections: [...db.authSession.by_owner.filter(owner)]
+      .filter((s) => s.game)
+      .map((s) => s.connectionId),
+  };
+}
+
+/** Ask the live owner mark once for all of a reader's rows. Reducers, unmarked
+ * readers and older worlds without places still ask for the rows themselves. */
+function readersIn(ctx: Reads, groupId: string) {
+  const { db } = ctx,
+    [stationId, room] = areaOf(groupId),
+    station = stationStructureOf(ctx, stationId),
+    memory = remembers(db) && rowMemory(db);
+  function reader(characterId: string) {
+    if (!station?.rooms.has(room)) return;
+    const rows = memory
+      ? memory.ofCharacter("crew", characterId, (from) =>
+          readerRows(from, characterId),
+        )
+      : readerRows(db, characterId);
+    if (
+      !rows ||
+      rows.groupId !== groupId ||
+      rows.shipId !== stationId ||
+      !rows.connected
+    )
+      return;
+    const { visit, seen, owner, active, allowed } = rows;
+    if (
+      visit?.stationId !== stationId ||
+      !matchingSight(seen, { station, stationId, deck: visit.deck, visit }) ||
+      !(allowed ?? hasGameReadAccess(db, owner)) ||
+      (active ?? activeCharacterIdFor(db, owner)) !== characterId
+    )
+      return;
+    return { visitId: visit.visitId, connections: rows.connections };
+  }
+  function valid([characterId, visitId, connectionId]: Member) {
+    const rows = reader(characterId);
+    return rows?.visitId === visitId && rows.connections.includes(connectionId);
+  }
+  function joining(characterId: string): Member[] {
+    const rows = reader(characterId);
+    return rows
+      ? rows.connections.map((id) => [characterId, rows.visitId, id])
+      : [];
+  }
+  return { valid, joining };
 }
 const same = (a: Member, b: Member) => a.every((value, i) => value === b[i]);
 const roomsOf = (row: { roomsJson: string }) =>
   JSON.parse(row.roomsJson) as string[];
 const membersOf = (row: { membersJson: string }) =>
   JSON.parse(row.membersJson) as Member[];
-/** Those of the row who may still read the room. */
-function lasting(ctx: Reads, members: readonly Member[], groupId: string) {
-  const sessions = new Map<string, Member[]>();
-  return members.filter((member) => {
-    let now = sessions.get(member[0]);
-    if (!now)
-      sessions.set(member[0], (now = sessionsIn(ctx, member[0], groupId)));
-    return now.some((session) => same(session, member));
-  });
-}
 export const groupOf = (ctx: Reads, characterId: string) =>
   ctx.db.crewReader?.characterId.find(characterId)?.groupId;
 /** The group while its pass counts. */
@@ -118,7 +148,7 @@ export function crewGroup(ctx: Reads, groupId: string) {
   const row = ctx.db.crewPassGroup.id.find(groupId);
   if (!row) return;
   const members = membersOf(row);
-  return lasting(ctx, members, groupId).length === members.length
+  return members.every(readersIn(ctx, groupId).valid)
     ? { serial: row.serial, members, rooms: new Set(roomsOf(row)) }
     : undefined;
 }
@@ -128,11 +158,12 @@ function syncGroup(db: Db, groupId: string, characterId?: string) {
   const table = db.crewPassGroup,
     row = table.id.find(groupId),
     members = row ? membersOf(row) : [],
-    kept = lasting({ db }, members, groupId),
+    read = readersIn({ db }, groupId),
+    kept = members.filter(read.valid),
     came = characterId
-      ? sessionsIn({ db }, characterId, groupId).filter(
-          (session) => !kept.some((member) => same(member, session)),
-        )
+      ? read
+          .joining(characterId)
+          .filter((session) => !kept.some((member) => same(member, session)))
       : [];
   if (!came.length && kept.length === members.length) return;
   const [stationId, room] = areaOf(groupId),
@@ -294,8 +325,7 @@ export function stepCrewReaders(ctx: { db: Db }, wholeSecond: boolean) {
     const members = membersOf(row);
     for (const [characterId, , connectionId] of members)
       known.add(characterId + connectionId);
-    if (lasting(ctx, members, row.id).length < members.length)
-      syncGroup(db, row.id);
+    if (!members.every(readersIn(ctx, row.id).valid)) syncGroup(db, row.id);
   }
   for (const { characterId, stationId, sharedRoom } of db.stationSeen.iter()) {
     const groupId = groupOf(ctx, characterId);

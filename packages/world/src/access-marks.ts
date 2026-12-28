@@ -44,6 +44,7 @@ const byOwner = (_: object, row: Row) => [whoTopic(row.owner as Identity)],
   byId = (_: object, row: Row) => [aboardTopic(row.id as string)];
 /** Every row an answer may rest on, by its unique key, and whose mark it moves. */
 const WATCHED = {
+  authSession: ["connectionId", byOwner],
   gameReadAccess: ["owner", byOwner],
   activeCharacterSession: ["owner", byOwner],
   characterPlace: ["id", byOwner],
@@ -52,6 +53,8 @@ const WATCHED = {
     (db: object, row: Row) => [...byOwner(db, row), ...byCharacter(db, row)],
   ],
   stationVisit: ["characterId", byCharacter],
+  crewReader: ["characterId", byCharacter],
+  stationSeen: ["characterId", byCharacter],
   constructionLocation: ["characterId", byCharacter],
   ship: ["id", byId],
   shipPlace: ["shipId", byShip],
@@ -318,6 +321,7 @@ function rowsOf(db: Db, actor: { id: string; owner: Identity }) {
       db.gameReadAccess.owner.find(actor.owner),
       db.activeCharacterSession.owner.find(actor.owner),
       db.characterPlace.id.find(actor.id),
+      ...db.authSession.by_owner.filter(actor.owner),
     ],
     aboard: [
       db.ship.id.find(shipId),

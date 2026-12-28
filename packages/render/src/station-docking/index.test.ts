@@ -18,6 +18,7 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { prefabEvaModel } from "@sidereal/sim/eva";
 import { holdRings, laneGates, laneLamps } from "@sidereal/sim/station-lanes";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { shaderBudget } from "../shader-budget";
 import { hidesShip } from "../see-player";
 import { nearStation, wholeShip } from "../see-ship";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
@@ -102,6 +103,41 @@ const state = (
   ...change,
 });
 const origin = { x: 900, y: 400 };
+
+it("stages hidden gun mounts after a quiet picture and drops a departed station", async () => {
+  const load = vi.fn(async () => kit);
+  const view = createStationDockingView(scene, load);
+  const now = state(),
+    budget = shaderBudget(scene);
+  const stage = () => view.update(now, origin, 0, false, "all", 0, true, true);
+  const next = async () => {
+    scene.onAfterRenderObservable.notifyObservers(scene);
+    await new Promise<void>((resolve) => setTimeout(resolve));
+  };
+  const guns = () => scene.getTransformNodeByName("station-guns");
+  stage();
+  await next();
+  expect(load).toHaveBeenCalledOnce();
+  expect(guns()).toBeNull();
+  view.update(undefined, origin, 1);
+  await next();
+  expect(guns()).toBeNull();
+  stage();
+  budget.hold(true, false);
+  await next();
+  await next();
+  expect(guns()).toBeNull();
+  budget.hold(false, false);
+  await next();
+  expect(guns()?.isEnabled()).toBe(false);
+  expect(view.ready(now)).toBe(false);
+  expect(drawn()).toEqual([]);
+  const mount = guns();
+  view.update(now, origin, 2);
+  expect(guns()).toBe(mount);
+  expect(guns()?.isEnabled()).toBe(true);
+  view.dispose();
+});
 
 it("keeps the docking gear hidden while an arriving station is assembled", async () => {
   const view = createStationDockingView(scene, () => Promise.resolve(kit)),
@@ -336,6 +372,49 @@ it("leaves the way through a gate free, and connects its parts", () => {
   );
   // The dish of a large ship reaches 8.5 m.
   expect(low).toBeGreaterThanOrEqual(9.5);
+});
+
+it("paints the full berth atlas on a CPU canvas from the first context request", () => {
+  const context = {
+    clearRect: vi.fn(),
+    fillText: vi.fn(),
+    measureText: () => ({
+      actualBoundingBoxAscent: 80,
+      actualBoundingBoxDescent: 10,
+    }),
+  };
+  const getContext = vi.fn(() => context);
+  const create = vi
+    .spyOn(engine, "createCanvas")
+    .mockImplementation(
+      (width, height) =>
+        ({ width, height, getContext }) as unknown as ReturnType<
+          typeof engine.createCanvas
+        >,
+    );
+  const view = createStationDockingView(scene, () =>
+    Promise.resolve(undefined),
+  );
+  vi.stubGlobal("document", {});
+  try {
+    view.update(state(), origin, 0);
+    expect(getContext).toHaveBeenNthCalledWith(1, "2d", {
+      willReadFrequently: true,
+    });
+    expect(create).toHaveBeenCalledWith(
+      1024,
+      128 * Math.ceil(context.fillText.mock.calls.length / 2),
+    );
+    expect(context.fillText).toHaveBeenCalledWith(
+      "HOLD",
+      expect.any(Number),
+      expect.any(Number),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+    create.mockRestore();
+    view.dispose();
+  }
 });
 
 it("opens its gates for the own ship: all of them stand where the game looks for it", async () => {
