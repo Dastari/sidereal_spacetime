@@ -379,15 +379,19 @@ function compareVessels(
         `Removes the room ${label}`,
       );
     }
-  if (differ((d) => d.logic))
+  if (differ((d) => d.logic)) {
+    const was = wallButtons(before, catalog).length,
+      now = wallButtons(after, catalog).length;
     tell(
       {
         ...{ id: "buttons", group: made, label: "Buttons and wiring" },
-        before: String(wallButtons(before, catalog).length),
-        after: String(wallButtons(after, catalog).length),
+        ...(was === now
+          ? { after: "Placement, wiring or timing changed" }
+          : { before: String(was), after: String(now) }),
       },
       "Changes wall buttons or airlock wiring",
     );
+  }
   if (differ((d) => d.skylights))
     tell(
       {

@@ -116,7 +116,7 @@ export function chooseAirlock(
           l.to.device === lock.id &&
           l.from.port === "pressed",
       );
-      const name = `Button ${i + 1} · ${b.at.join(", ")} m`;
+      const name = `Button ${i + 1} · ${b.at.join(", ")} m · ${b.normal}`;
       return {
         ...option(
           b.id,
