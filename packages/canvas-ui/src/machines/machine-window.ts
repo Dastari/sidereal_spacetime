@@ -315,11 +315,13 @@ export function createMachineWindow(
     if (v.stop) {
       const storage = fuelStorage(v, a);
       const run = {
+        refuel: a.refuel,
         load: a.load && firstCarried(v) && (() => a.load!(firstCarried(v)!)),
         unload: a.unload,
         collect: storage ?? a.collect,
       };
       const names = {
+        refuel: ["Fill tank", "flame"],
         load: ["Load", "package"],
         unload: ["Take out", "backpack"],
         collect: storage
@@ -1311,8 +1313,19 @@ export function createMachineWindow(
     return h;
   }
 
+  const supplyHeight = (v: MachineView) =>
+    43 + v.services.length * SERVICE_ROW + (v.fuelSource ? 22 : 0);
+  function drawFuelSource(r: Rect, v: MachineView, y: number) {
+    if (v.fuelSource)
+      drawText(ui, v.fuelSource, r.x, y, {
+        width: r.w,
+        size: 14,
+        least: 11,
+        color: palette.muted,
+      });
+  }
   function supplies(r: Rect, v: MachineView, minimum = 0) {
-    const h = Math.max(minimum, 20 + 23 + v.services.length * SERVICE_ROW);
+    const h = Math.max(minimum, supplyHeight(v));
     drawSurface(ui, { ...r, h }, { kind: "inset" });
     const box = inset(r, 14, 12);
     let y = box.y + drawPanelTitle(ui, box, "Supplies");
@@ -1320,6 +1333,7 @@ export function createMachineWindow(
       drawServiceRow(ui, { ...box, y, h: SERVICE_ROW }, s);
       y += SERVICE_ROW;
     }
+    drawFuelSource(box, v, y);
     return h;
   }
   function production(r: Rect, v: MachineView, minimum = 0) {
@@ -1369,9 +1383,10 @@ export function createMachineWindow(
   /** Supplies and production in one small panel, for a phone on its side, where
    * two full panels would be below the edge of the screen. */
   function digest(r: Rect, v: MachineView) {
-    const h = 96;
+    const h = v.fuelSource ? 118 : 96;
     drawSurface(ui, { ...r, h }, { kind: "inset" });
     const box = inset({ ...r, h }, 12, 10);
+    drawFuelSource(box, v, box.y + 81);
     row(
       { ...box, h: 34 },
       v.services.map(() => ({ grow: 1 })),
@@ -2047,10 +2062,7 @@ export function createMachineWindow(
       if (mode === "wide") {
         const used = notices(room);
         const area = { ...room, y: y + used + gap, h: room.h - used - gap };
-        const cards = Math.max(
-          v.history ? 136 : 70,
-          43 + v.services.length * SERVICE_ROW,
-        );
+        const cards = Math.max(v.history ? 136 : 70, supplyHeight(v));
         main.draw(area, (view) => {
           const h = flow(
             { x: view.x, y: view.y, w: view.w, h: 0 },

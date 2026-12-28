@@ -78,6 +78,11 @@ function deployCore() {
     sizeClass: "S",
     markings: { name: "STATION 01" },
   });
+  expect(db.shipJumpDrive.shipId.find(home)).toMatchObject({
+    installed: false,
+    tankCapacityL: 140,
+    fuelL: 140,
+  });
   expect(gridStorageOf(db, home)).toHaveLength(1);
   expect(db.shipBuildQueue.shipId.find(home)?.status).toBe("active");
   w.operator((ctx) => {
@@ -110,6 +115,10 @@ it("uses one core once, then builds a room by hand only aboard the deployed stat
       turn: "fore",
     },
   ];
+  w.operator((ctx) => {
+    const tank = ctx.db.shipJumpDrive.shipId.find(home)!;
+    ctx.db.shipJumpDrive.shipId.update({ ...tank, fuelL: 1.25 });
+  });
   const instance = () => db.constructionInstance.id.find(home)!;
   const start = () => {
     const revision = instance().revision;
@@ -210,6 +219,7 @@ it("uses one core once, then builds a room by hand only aboard the deployed stat
     );
   }
   expect(queue()).toBeFalsy();
+  expect(db.shipJumpDrive.shipId.find(home)?.fuelL).toBe(1.25);
   expect(shipPrefabBinding(db, home)!.doc.rooms.length).toBe(4);
   expect(shipMotionOf<ShipMotionRow>(db, home)).toMatchObject({
     x: initial.x,
