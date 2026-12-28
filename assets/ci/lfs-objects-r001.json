@@ -38674,6 +38674,21 @@
           "bytes": 768892
         }
       ]
+    },
+    {
+      "path": "assets/ci/station-floors-r001-lfs.tar.xz",
+      "bytes": 333292,
+      "sha256": "a81cdf4bb07be1e672e803cff6b66320254e821825c294382052d905097f72bc",
+      "objects": [
+        {
+          "sha256": "74495ae4f0314f197f75dd10d08a2c1146886aed855dbc5445ba8e8be6dc9bde",
+          "bytes": 1507704
+        },
+        {
+          "sha256": "a491c95aa84914be44a01a4355499156ce04d9e44fd02b0f1ac35bfc0bf705e2",
+          "bytes": 3536852
+        }
+      ]
     }
   ]
 }
