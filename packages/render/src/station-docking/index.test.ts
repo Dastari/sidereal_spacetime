@@ -228,6 +228,14 @@ it("builds the docks of a far station when there is time, and shows them when th
     await new Promise((later) => setTimeout(later));
   }
   expect(done()).toBe(true);
+  // No synchronous first build when the hidden roots are finally enabled.
+  const ready = scene.meshes.map((m) => m.name);
+  expect(ready.some((name) => name.startsWith("berth-source:base:"))).toBe(
+    true,
+  );
+  expect(
+    ready.some((name) => name.startsWith("berth-source:lock-quiet:")),
+  ).toBe(true);
   scene.onAfterRenderObservable.notifyObservers(scene);
   await new Promise((later) => setTimeout(later));
   expect(drawn()).toEqual([]);
