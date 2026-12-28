@@ -64,6 +64,13 @@ export interface PageScreensFrame {
 }
 /** Nobody reads a page this small, pixels of the player's screen. */
 const LEAST_PX = 12;
+/** A device with a housing of its own stands there long after its page is too small
+ * to read: in a small window that is the usual view of a till. */
+const HOUSING_PX = 3;
+/** From here on its glass has light, so that it does not look switched off. */
+const LIT_PX = 6;
+const hasHousing = ({ mount }: PageScreen) =>
+  mount === "desk" || mount === "wall";
 /** Seconds of the way to a screen and back. */
 const GLIDE_S = 0.55;
 /** In use, everything farther than this before the glass is left out. */
@@ -75,6 +82,9 @@ const LIFT_M = 0.006;
  * tablet also needs the small difference in depth between its two edges. */
 const BUILT_CLEAR_M = LIFT_M + 0.0002;
 const TABLET_TILT = 0.01;
+/** The top of a desk ends in this margin as one bright line across the page. Before the
+ * camera the page wins there, in steps of the depth picture. */
+const WINS = -20_000;
 /** From the glass of a panel back to its wall. */
 const PANEL_M = 0.19;
 const BEZEL_M = 0.025,
@@ -349,8 +359,7 @@ export function attachPageScreens(
       Math.PI - (screen.facingDeg * Math.PI) / 180,
       0,
     );
-    const own = screen.mount === "desk" || screen.mount === "wall",
-      stand = own ? standOf(screen) : undefined,
+    const stand = hasHousing(screen) ? standOf(screen) : undefined,
       light = pictureBehind(screen)
         ? undefined
         : createScreenLight(scene, `page-screen:${screen.id}:light`, {
@@ -475,7 +484,10 @@ export function attachPageScreens(
       let changed = false;
       used = inUse;
       player = camera;
-      const near = range(camera, LEAST_PX),
+      const page = range(camera, LEAST_PX),
+        housing = range(camera, HOUSING_PX),
+        near = (screen: PageScreen, now: boolean) =>
+          (hasHousing(screen) ? housing : page)(screen, now),
         wanted = new Map<string, PageScreen>(),
         readable: Shown[] = [];
       for (const screen of list) {
@@ -524,6 +536,8 @@ export function attachPageScreens(
         page.state(mode);
         own.light?.show(mode);
         page.brightness(screen.brightness);
+        page.mesh.material!.zOffsetUnits =
+          own === glideTo && way === 1 ? WINS : 0;
         own.light?.brightness(screen.brightness);
         // The distance alone gives a full-size picture even on the back of a wall.
         const world = own.root.computeWorldMatrix();
@@ -533,14 +547,15 @@ export function attachPageScreens(
           offset,
         );
         const facing = Vector3.Dot(front.normalize(), offset.normalize());
-        const high = heightPx(own, camera);
+        const high = heightPx(own, camera),
+          least = hasHousing(screen) ? LIT_PX : LEAST_PX;
         if (
           facing <= 0 ||
-          (high * facing * screen.widthM) / screen.heightM < LEAST_PX
+          (high * facing * screen.widthM) / screen.heightM < least
         )
           continue;
         if (screen.viewer !== "own") screen.highPx = high * facing;
-        if (mode === "on" && high >= LEAST_PX && camera.isInFrustum(page.mesh))
+        if (mode === "on" && high >= least && camera.isInFrustum(page.mesh))
           // What the player uses, or can use from here, answers in the same frame.
           if (screen.viewer === "own") changed = paint(own, nowMs) || changed;
           else readable.push(own);
