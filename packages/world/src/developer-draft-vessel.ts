@@ -21,21 +21,13 @@ import {
   prefabConstructionDocument,
 } from "@sidereal/sim/prefab-construction";
 import { assertPrefabSizeClass } from "@sidereal/sim/prefab-size-class";
-import {
-  describeVessel,
-  readAboutCommand,
-  vesselStepWords,
-} from "@sidereal/sim/vessel-draft";
+import { describeVessel, readAboutCommand } from "@sidereal/sim/vessel-draft";
 import {
   editFittings,
   readFittingCommand,
 } from "@sidereal/sim/vessel-fittings";
 import { editDesignLines, readLineCommand } from "@sidereal/sim/vessel-lines";
-import {
-  DEVELOPER_PROFILE,
-  editVessel,
-  readVesselCommands,
-} from "@sidereal/sim/vessel-edit";
+import { changeDeck } from "./developer-draft-decks";
 import { currentComponentCatalog } from "./component-catalog";
 import { receipt } from "./construction";
 import { requireDeveloper } from "./developer";
@@ -164,16 +156,7 @@ export const VESSEL_DRAFTS: DraftBook<ShipPrefabDocumentV1> = {
     }
     const about = readAboutCommand(given);
     if (about) return { ...describeVessel(before, about), commands: [about] };
-    const commands = readVesselCommands(given),
-      done = editVessel(before, commands, {
-        catalog,
-        profile: DEVELOPER_PROFILE,
-      });
-    if (!done.ok) return fail(done.problems.map(({ text }) => text).join("; "));
-    return {
-      ...{ document: done.document, commands, undo: done.undo },
-      words: vesselStepWords(before, commands, catalog),
-    };
+    return changeDeck(before, given, catalog, again);
   },
   designs(ctx) {
     const published = [

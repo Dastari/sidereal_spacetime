@@ -14,6 +14,9 @@ import {
 import { designLines } from "@sidereal/sim/vessel-lines";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import type { StationDraftDetail } from "@sidereal/sim/station-draft";
+import { projectDeck, UPPER_DECK_PROFILE } from "@sidereal/sim/vessel-draft";
+import { hullAddCandidates } from "@sidereal/sim/vessel-edit";
+import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import type { VesselDraftDetail } from "@sidereal/sim/vessel-draft";
 import { stationStructureFor } from "./station-plans";
 import { writeStation } from "./station-plan-host";
@@ -253,6 +256,62 @@ describe("a draft", () => {
       JSON.parse(blueprint.canonical).prefab.document.logic.devices,
     ).toHaveLength((document.logic?.devices.length ?? 0) + 2);
   });
+  test("a second deck is edited independently, never as a live ship", () => {
+    const id = open(),
+      catalog = defaultPrefabComponentCatalog();
+    const main = read(id).document;
+    const add = { do: "edit", commands: [{ do: "deck-add" }] };
+    const edit = (command: unknown) =>
+      change(id, { do: "edit", commands: [command] });
+    expect(() => change(id, add, { who: helper })).toThrow(
+      "Developer access required",
+    );
+    const op = change(id, add);
+    change(id, add, { operationId: op, revision: 1n });
+    expect(() => change(id, add, { revision: 1n })).toThrow("Somebody else");
+    const doc = read(id).document;
+    expect(doc.decks).toHaveLength(2);
+    expect(() => prefabConstructionDocument(doc, catalog)).toThrow(
+      "decks.launch",
+    );
+    const top = projectDeck(doc, 1);
+    expect(top.mounts).toEqual([]);
+    expect(() =>
+      prefabConstructionDocument(top, catalog, { unbuilt: true }),
+    ).not.toThrow();
+    expect(() =>
+      edit({ do: "deck-edit", index: 1, commands: move.commands }),
+    ).toThrow("Only hull");
+    expect(() => edit({ do: "deck-restore", ...main })).toThrow("Only undo");
+    expect(() => edit({ do: "deck-remove", index: 0 })).toThrow("Only the top");
+    const cell = hullAddCandidates(top, catalog, UPPER_DECK_PROFILE)[0]!;
+    edit({ do: "deck-edit", index: 1, commands: [{ do: "hull-add", cell }] });
+    const changed = read(id).document;
+    expect(projectDeck(changed, 0)).toEqual(main);
+    expect(projectDeck(changed, 1)).not.toEqual(top);
+    edit({ do: "deck-copy", from: 1 });
+    const copied = read(id).document;
+    expect(copied.decks).toHaveLength(3);
+    expect(projectDeck(copied, 2).volumes[0].tiles).toEqual(
+      projectDeck(changed, 1).volumes[0].tiles,
+    );
+    edit({ do: "deck-remove", index: 2 });
+    expect(read(id).document).toEqual(changed);
+    change(id, { do: "undo" });
+    expect(read(id).document).toEqual(copied);
+    change(id, { do: "undo" });
+    change(id, { do: "undo" });
+    expect(read(id).document).toEqual(doc);
+    change(id, { do: "redo" });
+    expect(read(id).document).toEqual(changed);
+    edit({ do: "deck-copy", from: 0 });
+    const copiedMain = projectDeck(read(id).document, 2);
+    expect(copiedMain.wakeBeside).toBeUndefined();
+    expect(() =>
+      prefabConstructionDocument(copiedMain, catalog, { unbuilt: true }),
+    ).not.toThrow();
+  });
+
   test("keeps pipes and cables by the rules of the player, with undo", () => {
     const id = open(),
       { document } = read(id),
