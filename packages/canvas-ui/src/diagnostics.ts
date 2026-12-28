@@ -5,6 +5,7 @@ import type {
 import type { DebugFeature } from "@sidereal/render/debug-features";
 import {
   mergeFurniture,
+  prepareRooms,
   RENDER_QUALITY_DEFAULTS,
   RENDER_SCALES,
   type RenderQuality,
@@ -480,6 +481,24 @@ export function createDiagnosticsUI(
         { icon: "refresh" },
       );
       at.y += 46;
+      const ahead = prepareRooms(url.searchParams);
+      const limited = !!ui.phone || quality.preset === "low";
+      drawButton(
+        ui,
+        "diagnostics-room-ahead",
+        limited
+          ? "Extra rooms off on Low and phones"
+          : ahead
+            ? "Reload without extra rooms at rest"
+            : "Reload with extra rooms at rest",
+        { x: at.x, y: at.y, w: at.w, h: 36 },
+        () => {
+          url.searchParams.set("roomAhead", ahead ? "0" : "1");
+          location.assign(url);
+        },
+        { icon: "refresh", disabled: limited },
+      );
+      at.y += 46;
     }
     drawButton(
       ui,
@@ -510,6 +529,7 @@ export function createDiagnosticsUI(
 
   return {
     disabled,
+    isOpen,
     toggle() {
       if (isOpen()) return close();
       refresh = setInterval(() => ui.invalidate(), 500);
