@@ -18,7 +18,7 @@ import type { ArrivalAhead } from "../environment/reviewed-system-bodies";
 import { buildShadersAhead } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import { enqueueWebGPUPipelinePrewarmRoot } from "../webgpu-pipeline-prewarm";
-import { createStationGeometry } from "../station/geometry";
+import { createStationGeometry, finishSteps } from "../station/geometry";
 import { createStationGlow, stationGlowCards } from "../station/glow-cards";
 import {
   createStationMaterials,
@@ -213,12 +213,13 @@ export function createCurtain(
 
 /** Roof machines, lamp bars and rings: hidden meshes that every gate of this look copies. The gate at the
  * other end of a jump then needs nothing new, and the page does not stop for it (#1637). */
-function buildSolids(scene: Scene, look: GateLook, kit: StationKit) {
+function* buildSolids(scene: Scene, look: GateLook, kit: StationKit) {
   const geometry = createStationGeometry(STATION_OUTSIDE_ROW),
     { plan } = look,
     ground = plan.wings[0]!.decks[0]!;
   for (const part of look.parts)
     for (const { piece, wing: id, room, at, turns = 0 } of look.roofs) {
+      yield;
       const wing = plan.wings.find((w) => w.id === id)!,
         { deck, storeys } = plan.rooms.find((r) => r.id === room)!,
         sink = geometry
@@ -233,24 +234,26 @@ function buildSolids(scene: Scene, look: GateLook, kit: StationKit) {
         lod: 0,
       });
     }
-  const both = (
+  function* both(
     piece: string,
     points: readonly (readonly [number, number])[],
-  ) => {
+  ) {
     for (const [x, y] of points)
-      for (const side of [x, -x])
+      for (const side of [x, -x]) {
+        yield;
         for (const layer of ["solid", "signal"] as const)
           kit.stamp(geometry, piece, side, y, 0, 0, { lod: 0, layer });
-  };
-  both(look.lampPiece ?? "dock.approach.bar", look.lamps);
-  both(look.lampPiece ?? "dock.lane.post", look.posts);
+      }
+  }
+  yield* both(look.lampPiece ?? "dock.approach.bar", look.lamps);
+  yield* both(look.lampPiece ?? "dock.lane.post", look.posts);
   // One mesh each: whoever sees a gate sees most of it, and each more is another draw (#766).
   const { rings } = look,
-    still = geometry.build("jump-gate", scene),
+    makeStill = yield* geometry.packSteps(),
     ringed = rings && createStationGeometry(STATION_OUTSIDE_ROW),
     glows = [...geometry.glows];
   if (rings && ringed) {
-    ringBody(kit, ringed);
+    yield* ringBody(kit, ringed);
     for (const along of rings)
       for (const glow of ringed.glows)
         glows.push({
@@ -258,7 +261,10 @@ function buildSolids(scene: Scene, look: GateLook, kit: StationKit) {
           at: [glow.at[0], glow.at[1] + along, glow.at[2]],
         });
   }
-  const ring = ringed?.build("jump-gate-ring", scene),
+  const makeRing = ringed && (yield* ringed.packSteps());
+  yield;
+  const still = makeStill("jump-gate", scene),
+    ring = makeRing?.("jump-gate-ring", scene),
     meshes = [still, ring].filter((mesh) => mesh !== undefined);
   for (const mesh of meshes) mesh.setEnabled(false);
   const reachOf = (mesh?: Mesh) => {
@@ -360,7 +366,7 @@ export function createJumpGates(
     dispose(): void;
   }
   interface Shape {
-    solids: ReturnType<typeof buildSolids>;
+    solids: ReturnType<typeof finishSolids>;
     wild: KeptShapes;
     steps?: ReturnType<typeof makeWildShapes>;
     usedAt: number;
@@ -412,6 +418,26 @@ export function createJumpGates(
       },
     );
   }
+  const packing = new Map<string, ReturnType<typeof buildSolids>>();
+  function finishSolids(look: GateLook, kit: StationKit) {
+    return finishSteps(buildSolids(scene, look, kit));
+  }
+  /** Same geometry for both ends. Keep yielding if a live row overtakes the preview. */
+  function packAhead(state: JumpGateState, look: GateLook, kit: StationKit, usedAt: number, until: number) {
+    const key = shapeKey(state, look);
+    if (shapes.has(key)) return true;
+    let work = packing.get(key);
+    if (!work) packing.set(key, work = buildSolids(scene, look, kit));
+    do {
+      const step = work.next();
+      if (step.done) {
+        packing.delete(key);
+        shapes.set(key, { solids: step.value, wild: new Map(), usedAt });
+        return performance.now() < until;
+      }
+    } while (performance.now() < until);
+    return false;
+  }
   function shapeOf(
     state: JumpGateState,
     look: GateLook,
@@ -424,7 +450,7 @@ export function createJumpGates(
       shapes.set(
         key,
         (shape = {
-          solids: buildSolids(scene, look, pieces),
+          solids: finishSolids(look, pieces),
           wild: new Map(),
           usedAt,
         }),
@@ -636,6 +662,7 @@ export function createJumpGates(
           arriving: 0,
           busy: false,
         };
+        if (!packAhead(state, look, kit, seconds, until)) return false;
         if (look.pods && makeAhead(state, look, kit, seconds)) return false;
         create(state, look, kit, seconds);
       }
@@ -703,6 +730,7 @@ export function createJumpGates(
         if (!look) continue;
         let entry = entries.get(state.id);
         if (entry?.key !== keyOf(state)) {
+          if (packing.has(shapeKey(state,look)) && !packAhead(state,look,kit,seconds,performance.now()+2)) continue;
           if (look.pods && makeAhead(state, look, kit, seconds)) continue;
           if (entry) leave(state.id, entry);
           entry = create(state, look, kit, seconds);
@@ -725,6 +753,11 @@ export function createJumpGates(
         if (lit !== entry.light.mesh.isEnabled(false)) changed = true;
         if (entry.glow.sync()) changed = true;
       }
+      if (packing.size) {
+        const needed = new Set([...near, ...(preview ?? [])].map((pose) =>
+          gateLook(pose.look)?.pods ? pose.look + "|" + pose.factionId : pose.look));
+        for (const key of packing.keys()) if (!needed.has(key)) packing.delete(key);
+      }
       for (const [key, shape] of shapes)
         if (seconds - shape.usedAt > KEPT_S) {
           dropShape(shape);
@@ -743,6 +776,7 @@ export function createJumpGates(
       going.clear();
       for (const shape of shapes.values()) dropShape(shape);
       shapes.clear();
+      packing.clear();
     },
   };
 }

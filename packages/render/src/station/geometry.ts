@@ -181,6 +181,8 @@ export interface StationGeometry extends StationSink {
   shades(): readonly number[];
   /** `held` meshes wait for `uploadGeometry`: for the sources of a batch. */
   build(name: string, scene: Scene, held?: boolean): Mesh | undefined;
+  /** Prepare CPU buffers only. An abandoned generator owns no Babylon resources. */
+  packSteps(): Generator<void, (name: string, scene: Scene, held?: boolean) => Mesh | undefined>;
   /**
    * The same picture in meshes of about `STATION_PART_M` each way, so the
    * camera leaves out what is far from the view. `turn` is the direction of the
@@ -673,6 +675,10 @@ export function createStationGeometry(
           colors[(v / 3) * 4 + k]! *=
             sum[k]! * soft * (dirt ? 1 - dirt * DIRT[k]! : 1);
       }
+    },
+    *packSteps() {
+      const data = indices.length ? yield* packed(indices) : undefined;
+      return (name, scene, held = false) => data && meshOf(name, scene, data, held);
     },
     build: (name, scene, held = false) =>
       indices.length

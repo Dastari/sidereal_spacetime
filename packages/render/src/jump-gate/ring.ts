@@ -58,12 +58,13 @@ const LAYERS = ["solid", "glow", "signal"] as const,
   ];
 
 /** One ring round (0, 0, 0), with its generators. */
-export function ringBody(kit: StationKit, sink: StationSink) {
+export function* ringBody(kit: StationKit, sink: StationSink) {
   const step = 360 / SEGMENTS,
     lo = OUTER * Math.tan((step / 2) * RAD),
     li = INNER * Math.tan((step / 2) * RAD),
     depth = OUTER - INNER;
   for (let i = 0; i < SEGMENTS; i++) {
+    yield;
     const turn = i * step - 90;
     if (Math.abs(90 - ((turn + 360) % 360)) < OPEN / 2 + step / 2 - 0.01)
       continue;
@@ -158,6 +159,7 @@ export function ringBody(kit: StationKit, sink: StationSink) {
   }
   // Generators hang on the ring, their roofs outwards.
   for (const turn of [-90, -38, -142, 34, 146]) {
+    yield;
     const { o, x } = onRing(0.4, turn, OUTER + 0.9);
     generator(
       kit,
