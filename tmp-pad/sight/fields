@@ -1,0 +1,16 @@
+
+export const crowdPrepare = db.reducer(
+ {ids:t.array(t.string()),localX:t.f64(),localY:t.f64()},
+ (ctx,{ids,localX,localY})=>{
+  crowdOperator(ctx);
+  ids.forEach((id,index)=>{
+    const actor=ctx.db.character.id.find(id)!,motion=shipMotionOf(ctx.db,actor.shipId)!;
+    const x=100000+index*62,y=100000+index*810,{cellX,cellY}=crowdCell({x,y});
+    parkCrowd(ctx.db,{...motion,x,y,cellX:BigInt(cellX),cellY:BigInt(cellY)});
+    saveCharacter(ctx,{...actor,localX,localY});
+    if(index===0){
+      salvage.spawnShipWreckSalvage(ctx,"first-wreck",motion.systemId,x-70,y+640);
+      salvage.spawnShipWreckSalvage(ctx,"second-wreck",motion.systemId,x-91,y+940);
+    }
+  });
+ });
