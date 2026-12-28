@@ -9,7 +9,12 @@ type Options = Parameters<typeof drawActionBar>[2];
 function bar(width: number, height: number, patch: Partial<Options> = {}) {
   const kit = kitFixture(width, height),
     item = (id: string, equipped = false) => ({
-      ...{ id, equipped, quantity: 1, definition: itemDefinitionOf({ definitionId: id })! },
+      ...{
+        id,
+        equipped,
+        quantity: 1,
+        definition: itemDefinitionOf({ definitionId: id })!,
+      },
     }),
     activate = vi.fn();
   const options: Options = {
