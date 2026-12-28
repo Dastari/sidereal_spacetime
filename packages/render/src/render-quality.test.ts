@@ -36,8 +36,9 @@ describe("render quality switches", () => {
     expect(prepareRooms(new URLSearchParams("roomAhead=1"))).toBe(true);
   });
 
-  it("requires an explicit comparison for steady crowd detail", () => {
-    expect(steadyCrewDetails(new URLSearchParams())).toBe(false);
+  it("keeps crowd detail steady unless immediate swaps are requested", () => {
+    expect(steadyCrewDetails(new URLSearchParams())).toBe(true);
+    expect(steadyCrewDetails(new URLSearchParams("steadyCrew=0"))).toBe(false);
     expect(steadyCrewDetails(new URLSearchParams("steadyCrew=1"))).toBe(true);
   });
 

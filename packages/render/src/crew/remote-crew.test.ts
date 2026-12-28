@@ -376,7 +376,6 @@ describe("remote crew", () => {
   });
 
   it("finishes a steady crossing even when no more positions arrive", () => {
-    vi.stubGlobal("location", new URL("https://example.org/?steadyCrew=1"));
     const s = scene();
     let now = 0;
     const remote = createRemoteCrew(s, new TransformNode("ship", s), {
