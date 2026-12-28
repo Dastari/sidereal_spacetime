@@ -1,6 +1,11 @@
 import { REPAIR_STOCK_MAX_STACK } from "@sidereal/content/inventory";
 import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
-import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import { requiredLevel } from "@sidereal/sim/item-rolls";
+import {
+  itemDefinitionOf,
+  itemRollOf,
+  viewerLevel,
+} from "@sidereal/content/item-presentation";
 import {
   isRepairPace,
   repairRecipe,
@@ -353,6 +358,58 @@ export function drawRepairStock(
   const carried = new Set(
     state.containers.filter((c) => c.carried).map((c) => c.id),
   );
+  const packed = state.items.filter(
+    (i) =>
+      i.definitionId === "repair-drone" &&
+      carried.has(i.containerId) &&
+      !i.equipmentSlot,
+  );
+  if (packed.length) {
+    const full =
+      slots !== undefined &&
+      drones.length + Number(bay.manufacturing === "repair-drone") >= slots;
+    const warning = "Fitting is permanent. Removing the bay returns parts.";
+    for (const line of ui.wrap(warning, w, 14, "label")) {
+      drawText(ui, line, x, y, { size: 14, width: w, color: palette.muted });
+      y += 20;
+    }
+    for (const item of packed) {
+      const roll = itemRollOf(item);
+      const needed = roll && requiredLevel(roll.itemLevel);
+      const tooHigh = !!needed && (viewerLevel() ?? 0) < needed;
+      if (!full && roll) {
+        drawText(ui, roll.quality + " · Level " + roll.itemLevel, x, y, {
+          size: 14,
+          width: w,
+          color: palette.text,
+        });
+        y += 22;
+      }
+      drawButton(
+        ui,
+        prefix + "-load-drone-" + item.id,
+        full
+          ? "No free drone slot"
+          : tooHigh
+            ? "Needs level " + needed
+            : "Load repair drone",
+        { x, y, w, h: 44 },
+        () =>
+          transfer?.({
+            ...command(state, bay, item.definitionId, 1),
+            itemId: item.id,
+          }),
+        {
+          disabled: !bay.canTransfer || !transfer || full || tooHigh,
+          icon: "drone",
+          description:
+            "Install the drone from your bag. Taking out the bay returns parts.",
+        },
+      );
+      y += 54;
+      if (full) break;
+    }
+  }
   const wanted = wantedOf(bay, stock);
   // The narrowest phones get the buttons under the name, so nothing is cut.
   const under = w < 340;

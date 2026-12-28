@@ -1,3 +1,6 @@
+import { isDroneItemId } from "@sidereal/content/drone-rules";
+import { droneSlotStatus } from "./repair-bay";
+import { currentShipPower } from "./ship-power";
 import { barred } from "./port-house";
 import { captainNews } from "./captains";
 import { stationStaff } from "./station-staff";
@@ -439,6 +442,44 @@ export function chooseStationShip(
   if (saved) ctx.db.stationDeliveryChoice.id.update({ id, shipId });
   else ctx.db.stationDeliveryChoice.insert({ id, shipId });
 }
+/** One answer per ship, restricted to this character's active, owned fleet.
+ * A free powered bay takes precedence over a second full or idle one. */
+export function droneBayAdvice(
+  { db, sender }: Pick<ReadContext, "db" | "sender">,
+  characterId: string,
+) {
+  return [...db.ship.by_owner.filter(sender)].flatMap(({ id }) => {
+    const grant = db.gameShipAccess.shipId.find(id);
+    if (grant?.characterId !== characterId || grant.lifecycle !== "active")
+      return [];
+    const states = new Set<string>();
+    for (const device of db.shipPowerDevice.by_ship.filter(id)) {
+      const slot = droneSlotStatus(db, device);
+      if (!slot) continue;
+      if (slot !== "free") {
+        states.add(slot);
+        continue;
+      }
+      const grid = currentShipPower({ db }, id);
+      if (!grid) states.add("check power");
+      else if (
+        !grid.corePowered ||
+        (JSON.parse(grid.supplyJson)[device.mountId] ?? 0) < 1
+      )
+        states.add("needs power");
+      else return [{ shipId: id, status: "powered" }];
+    }
+    const status = [
+      "check power",
+      "needs power",
+      "switched off",
+      "paused",
+      "full",
+    ].find((k) => states.has(k));
+    return status ? [{ shipId: id, status }] : [];
+  });
+}
+
 export function shopDelivery(
   ctx: Context,
   {
@@ -454,6 +495,13 @@ export function shopDelivery(
     shopId,
     definitionId || undefined,
   );
+  if (
+    isDroneItemId(definitionId) &&
+    quantity === 1 &&
+    shopOffers(shop).some((o) => o.definitionId === definitionId)
+  ) {
+    return JSON.stringify({ bays: droneBayAdvice(ctx, actor.id) });
+  }
   if (
     quantity < 1 ||
     quantity > SHOP_BUY_LIMIT ||

@@ -60,6 +60,7 @@ import { shipPictureFile } from "@sidereal/content/ship-pictures";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
 import type { OwnStationView } from "@sidereal/canvas-ui/shop-own-station";
 import { GUN_SKIN_NAMES } from "@sidereal/content/gun-looks";
+import { shopDroneBays } from "./shop-drone-bays";
 import { checkGunFit } from "./shop-gun-fit";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
 import type { DbConnection } from "@sidereal/net";
@@ -724,6 +725,12 @@ export function openStationShopService(
   const orders = createOrders(connection, host);
   const order = orders.send;
   const destinations = deliveryAt(connection, shopId, host, orders);
+  const droneBays = shopDroneBays(
+    connection,
+    shopId,
+    () => host.invalidate(),
+    stationShop(SHIP_BUILD_SHOP_ID, shop.planId)?.name,
+  );
   const service = host.service?.(shop.id);
   const directions = () => {
     const spot = host.spot?.(),
@@ -944,6 +951,7 @@ export function openStationShopService(
       ...front,
       pending,
       delivery: destinations.read,
+      droneAdvice: droneBays.read,
       notice: way ? { text: way, tone: "danger" } : notice,
       service: service && {
         ...service,
@@ -1426,6 +1434,7 @@ export function openStationShopService(
     ...{ display, page },
     dispose() {
       destinations.clear();
+      droneBays.close();
       orders.dispose();
       display.dispose();
     },

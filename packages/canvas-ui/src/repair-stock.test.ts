@@ -25,7 +25,12 @@ const inventory = {
     },
   ],
 } as unknown as InventoryState;
-function mount(over: Partial<RepairStock> = {}, width = 460, waiting = false) {
+function mount(
+  over: Partial<RepairStock> = {},
+  width = 460,
+  waiting = false,
+  bag = inventory,
+) {
   const f = kitFixture(width, 1000);
   const bay: RepairStock = {
     deviceId: "bay",
@@ -51,7 +56,7 @@ function mount(over: Partial<RepairStock> = {}, width = 460, waiting = false) {
     height = drawRepairStock(
       f.ui,
       { x: 12, y: 10, w: width - 24, h: 980 },
-      inventory,
+      bag,
       bay,
       waiting ? undefined : transfer,
       () => {},
@@ -130,4 +135,39 @@ test("every part has a picture of its own", () => {
   const urls = REPAIR_STOCK_DEFINITIONS.map(inventoryIconUrl);
   expect(new Set(urls).size).toBe(REPAIR_STOCK_DEFINITIONS.length);
   for (const url of urls) expect(iconBounds).toHaveProperty([url]);
+});
+
+test("a packed drone goes to a free slot, never one reserved by the fabricator", () => {
+  const bag = {
+    ...inventory,
+    items: [
+      {
+        ...inventory.items[0]!,
+        definitionId: "repair-drone",
+        id: "bought",
+        quantity: 1,
+      },
+    ],
+  };
+  const bay = {
+    componentId: "drone-bay.md",
+    dronesJson: '[{"slot":0,"phase":"docked"}]',
+  };
+  const m = mount(bay, 320, false, bag);
+  const id = "repair-stock:bay-load-drone-bought";
+  m.click(id);
+  expect(m.transfer).toHaveBeenCalledWith(
+    expect.objectContaining({
+      deviceId: "bay",
+      itemId: "bought",
+      definitionId: "repair-drone",
+      quantity: 1,
+      expectedRevision: 1n,
+      expectedInventoryRevision: 1n,
+    }),
+  );
+  expect(
+    mount({ ...bay, manufacturing: "repair-drone" }, 320, false, bag).find(id)
+      .disabled,
+  ).toBe(true);
 });
