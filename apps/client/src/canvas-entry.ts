@@ -5,6 +5,8 @@ import type { User } from "oidc-client-ts";
 import type { GamePresentation } from "./App";
 import { mountConnectionLost } from "@sidereal/canvas-ui/connection-lost";
 import { mountNotice } from "@sidereal/canvas-ui/notice";
+import { wearQuiet } from "@sidereal/canvas-ui/quiet-look";
+import { readWindowColours } from "./window-colours";
 import { watchForRelease } from "./new-release";
 import { fetchGameFiles } from "./game-files";
 import { authManager, authOrigin, gameAuthentication } from "./auth";
@@ -37,6 +39,7 @@ const deviceStorage = () => {
   }
 };
 export function startCanvasClient(parent: HTMLElement) {
+  wearQuiet(readWindowColours());
   const game = document.createElement("canvas");
   game.style.cssText =
     "position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none";

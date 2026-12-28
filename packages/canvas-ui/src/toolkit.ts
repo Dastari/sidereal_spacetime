@@ -1590,6 +1590,9 @@ export class CanvasUI {
   screen?: CanvasScreen;
   /** Other colours, corners and letters than those of the game. */
   skin?: UiSkin;
+  /** What all pages and panels of the game wear that have no look of their own. Never what is
+   * painted on a thing in the world. */
+  static common?: UiSkin;
   /** What the windows wear in place of the look of the game. */
   looks?: WindowLooks;
   /** Where the keys come from. */
@@ -2660,7 +2663,8 @@ export class CanvasUI {
     this.invalidate();
   };
   paint() {
-    if (this.skin) withSkin(this.skin, () => this.paintAll());
+    const skin = this.skin ?? (this.onGlass ? undefined : CanvasUI.common);
+    if (skin) withSkin(skin, () => this.paintAll());
     else this.paintAll();
   }
   private paintAll() {

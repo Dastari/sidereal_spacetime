@@ -485,6 +485,7 @@ import {
 import {
   stationSignKit,
   type ScreenSource,
+  wearQuiet,
   windowLooks,
 } from "@sidereal/canvas-ui/screens";
 import {
@@ -901,7 +902,11 @@ export default function App({
       () => helmNightVision.current,
     ),
   );
-  const [windowColours, setWindowColours] = useState(readWindowColours);
+  const [windowColours, setWindowColours] = useState(() => {
+    const on = readWindowColours();
+    wearQuiet(on);
+    return on;
+  });
   const [chatter, setChatter] = useState(readStationChatter);
   const [ideas, setIdeas] = useState(readIdeas);
   const spaceIdea = useRef<Idea | undefined>(undefined);
@@ -7390,6 +7395,7 @@ export default function App({
                   },
                   windowLooks(on) {
                     setWindowColours(on);
+                    wearQuiet(on);
                     writeWindowColours(on);
                   },
                   chatter: (on) => {

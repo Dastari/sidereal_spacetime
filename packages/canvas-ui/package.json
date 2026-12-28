@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./kit": "./src/kit/index.ts",
+    "./quiet-look": "./src/quiet-look.ts",
     "./docking-panel": "./src/docking-panel.ts",
     "./hangar-panel": "./src/hangar-panel.ts",
     "./comms-window": "./src/comms-window.ts",
