@@ -184,6 +184,9 @@ function seenFromAbove(
   return sum / 2;
 }
 
+/** The name of what came off a ship. It drifts away, so nobody may take it for a part of the hull. */
+export const SHIP_PIECE = "ship-piece";
+
 const drawn = (mesh: AbstractMesh, skip: TransformNode) => {
   const { material } = mesh,
     source = ((mesh as InstancedMesh).sourceMesh ?? mesh) as Mesh;
@@ -449,7 +452,7 @@ export function* cutting(
     found.push({ mesh, corners, triangles });
   }
   if (!found.length || shade < (cut.covered ?? 0)) return;
-  const node = new TransformNode("ship-piece", scene);
+  const node = new TransformNode(SHIP_PIECE, scene);
   node.parent = skip;
   node.position.copyFrom(cut.middle);
   // Not seen before all of it is there.
@@ -517,7 +520,7 @@ export function* cutting(
         values: new Float32Array(corners.length * 4).fill(1),
       });
     yield;
-    const made = canAppear(new Mesh("ship-piece", scene));
+    const made = canAppear(new Mesh(SHIP_PIECE, scene));
     made.parent = node;
     for (const { kind, values, size } of parts) {
       made.setVerticesData(kind, values, false, size);
@@ -540,7 +543,7 @@ export function* cutting(
       moldedLightRig(scene).include([made]);
       if (role !== "remote") continue;
       made.isVisible = false;
-      const shown = made.createInstance("ship-piece");
+      const shown = made.createInstance(SHIP_PIECE);
       shown.metadata = made.metadata;
       shown.parent = node;
       shown.isPickable = false;

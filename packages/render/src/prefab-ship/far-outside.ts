@@ -12,6 +12,7 @@ import {
 import { hasShipFinishes } from "./ship-finishes";
 import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { compactExteriorSteps } from "./compact-exterior";
+import { SHIP_PIECE } from "./cut-piece";
 import { formationLightsSteps } from "./formation-lights";
 import { inHelmBatch } from "./helm-detail-batches";
 import { shipBatchesEnabled } from "./ship-palette";
@@ -105,6 +106,7 @@ export function farOutside(
   const eligible = (mesh: unknown): mesh is Mesh =>
     mesh instanceof Mesh &&
     !mesh.isDisposed() &&
+    mesh.name !== SHIP_PIECE &&
     // Without paint there is nothing to merge, and nothing to ask for its finish.
     !!mesh.material &&
     mesh.isVisible &&
