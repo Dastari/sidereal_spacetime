@@ -93,7 +93,10 @@ export function haulsOf(
         ...(mine && {
           leftS: Math.max(0, Number(row.endsMicros) / 1e6 - now / 1000),
         }),
-        refusal: !mine && full ? "You have two crates on the way" : undefined,
+        refusal:
+          !mine && full
+            ? "You have two crates on the way"
+            : row.refusal || undefined,
       };
     })
     .sort(

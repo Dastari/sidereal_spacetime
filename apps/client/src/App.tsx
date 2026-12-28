@@ -3720,7 +3720,19 @@ export default function App({
   const beacon = standings.find(
     (r) => r.beaconSystem === sharedAdmission?.systemId,
   );
-  const berthWay = c && ready && ship ? berthLead(c.db) : undefined;
+  const berthWay =
+    c && ready && ship
+      ? berthLead(
+          c.db,
+          seated && helmIdentity
+            ? {
+                follows:
+                  !!cruiseRelation && !!envelope && canDockItself(envelope),
+                dock: () => orderAutopilot("berth"),
+              }
+            : undefined,
+        )
+      : undefined;
   const inSpace = {
     stations: stationRows,
     systemId: sharedAdmission?.systemId,
@@ -4029,6 +4041,7 @@ export default function App({
             },
           })
         : undefined) ??
+      berthWay?.landing ??
       (seated && c && ready ? radioNotice(c.db) : undefined) ??
       autopilotNotice(ship?.id, shipOrder, undefined, seated, () =>
         c ? dockingPanel(c.db, seated) : undefined,

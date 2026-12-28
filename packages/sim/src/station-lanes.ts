@@ -517,7 +517,7 @@ export function approachAdvice(
   const straight = Math.hypot(o.outM, o.sideM);
   // Before the door of a hangar, not beside it or somewhere behind the station.
   const close = inside
-    ? o.outM < 60 && Math.abs(o.sideM) < LANE_LAMPS.spurHalfM * 2
+    ? o.outM <= 60 && Math.abs(o.sideM) < LANE_LAMPS.spurHalfM * 2
     : straight < 45;
   if (!close) {
     if (near.distance > route.lane.width * 1.5 && !viewer.wide)
@@ -547,6 +547,13 @@ export function approachAdvice(
       straight,
       o.sideM,
     );
+  if (inside && (problem === "fast" || problem === "spin"))
+    return say(
+      "slow",
+      problem === "spin" ? "Stop turning." : "Stop over the pad.",
+      straight,
+      o.sideM,
+    );
   if (speedMs > Math.max(box.speedMs, straight / 3))
     return say(
       "slow",
@@ -564,7 +571,11 @@ export function approachAdvice(
       : say("back", "Go back along the wall.", straight, o.sideM);
   }
   // A ship has no keys for sideways: beside a wall it turns only where the clamps reach it.
-  const turnM = inside ? box.outM * 1.5 : box.outM - 2;
+  const turnM = inside
+    ? Math.abs(o.sideM) <= box.sideM
+      ? 60
+      : box.outM * 1.5
+    : box.outM - 2;
   if (Math.abs(o.turnRad) > box.headingRad && o.outM <= turnM)
     return say(
       "turn",

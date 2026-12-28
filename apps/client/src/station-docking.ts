@@ -871,9 +871,13 @@ export function hatchesIntoStation(
 
 /** Where the berth that the ship has asked for leads: a point in space to steer to, or, when the
  * ship is docked, the door to leave it by (in the frame of the ship). */
-export function berthLead(db: Db):
+export function berthLead(
+  db: Db,
+  pilot?: { follows: boolean; dock: () => void },
+):
   | {
       planId: string;
+      landing?: ContextNotice;
       space?: { x: number; y: number; lines: readonly string[] };
       exit?: { x: number; y: number };
     }
@@ -889,9 +893,14 @@ export function berthLead(db: Db):
     const door = profile?.airlocks.find(({ id }) => id === fit?.entryId);
     return { planId, exit: door && { x: door.hatch[0], y: door.hatch[1] } };
   }
+  let landing: ContextNotice | undefined;
   const mark = (at: readonly [number, number], label: string) => {
     const [x, y] = stationToWorld(host, at);
-    return { planId, space: { x, y, lines: [label] } };
+    return {
+      planId,
+      ...(landing && { landing }),
+      space: { x, y, lines: [label] },
+    };
   };
   const route = berthRoute(plan, claim.berthId);
   if (claim.phase === "hold") {
@@ -903,7 +912,15 @@ export function berthLead(db: Db):
   // The hand-flown lane guide moves with the ship. Only the final point is the berth.
   if (!fliesIn(db, shipId)) {
     const ship = motionInStation(host, motion);
-    const { step } = approachAdvice(plan, viewerOf(db, near)!, fit, ship);
+    const { step, text } = approachAdvice(plan, viewerOf(db, near)!, fit, ship);
+    if (pilot && fit.kind === "pad") {
+      landing = landingNotice(
+        claim.berthId,
+        Math.hypot(ship.x - fit.pose.x, ship.y - fit.pose.y),
+        text,
+        pilot.follows && hasDockingControl(plan) ? pilot.dock : undefined,
+      );
+    }
     if (step === "gate") {
       const gate = laneGates(plan).find(
         ({ laneId }) => laneId === route?.lane.id,
@@ -918,6 +935,33 @@ export function berthLead(db: Db):
     [fit.pose.x, fit.pose.y],
     berthName({ id: claim.berthId, kind: berthKind(db, claim) }),
   );
+}
+
+/** Use the same step as the docking panel. Keep the changing instructions
+ * in the message column, leaving the view of the pad clear. */
+export function landingNotice(
+  berthId: string,
+  metres: number,
+  step: string,
+  dock?: () => void,
+): ContextNotice | undefined {
+  if (metres > 60) return;
+  return {
+    title: `Pad ${berthId}`,
+    short: step,
+    lines: [step],
+    icon: "helm",
+    rank: 2,
+    folds: true,
+    ...(dock && {
+      action: {
+        id: `land:${berthId}`,
+        label: "Dock for me",
+        note: "Let docking control fly the ship in.",
+        run: dock,
+      },
+    }),
+  };
 }
 
 /** Sends the pilot's wishes, one at a time, and keeps the server's answer for the panel. */

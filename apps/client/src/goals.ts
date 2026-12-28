@@ -1,5 +1,5 @@
 /**
- * One thing worth saving for next (#1550), for a player without a quest. Each one can be reached and
+ * One thing worth saving for next (#1550), when no quest needs attention. Each one can be reached and
  * used with what they have now, and is gone once they have it: a better gun, a mining laser with the
  * cooling it needs, the plan for medium ships. Only words: prices and rules stay where they are.
  */
@@ -38,6 +38,8 @@ import {
   type ShelfRow,
 } from "@sidereal/sim/station-economy";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
+import { HAUL_QUEST } from "@sidereal/content/station-hauls";
+import { plannedControls, SMALL_CORE } from "./ship-builder/controls";
 import { atWarWith, purse } from "./wallet-service";
 
 export interface Means {
@@ -96,7 +98,7 @@ const priceOf = (part: string, shelves: Means["shelves"]) =>
   );
 
 const needs = new WeakMap<ShipPrefabDocumentV1, readonly string[]>();
-/** The parts that let this ship cut ore: the laser, and a radiator where its heat has no place. */
+/** Mining equipment in reverse purchase order, including any cooling and spare controls needed. */
 export function miningParts({
   doc,
   catalog,
@@ -108,6 +110,8 @@ export function miningParts({
       (shipPart(shipPartItemId(LASER))?.heat.activeKw ?? 0) > free
         ? [LASER, RADIATOR]
         : [LASER];
+    const { add } = plannedControls(doc, catalog.revision, parts);
+    if (add) parts = [...parts, ...Array<string>(add).fill(SMALL_CORE)];
     needs.set(doc, parts);
   }
   return parts;
@@ -142,11 +146,17 @@ export function nextGoal(at: Means): string | undefined {
     return undefined;
   if (!at.ship.doc.authoredGameplay && !miningLasers(at.ship.doc).length) {
     const parts = miningParts(at.ship),
-      price = parts.reduce((sum, part) => sum + priceOf(part, at.shelves), 0),
-      name = `a mining laser${parts.length > 1 ? " and its radiator" : ""}`;
+      first = parts[parts.length - 1]!,
+      price = priceOf(first, at.shelves),
+      name =
+        first === SMALL_CORE
+          ? "a small computer core for the mining laser"
+          : first === RADIATOR
+            ? "a radiator for the mining laser"
+            : "a mining laser";
     return at.credits < price
-      ? `Next goal: ${name} for your ship, ${of(at.credits, price, CREDITS)}.`
-      : `You can pay for ${name}. The ${nameText(hall.name)} fits them to your ship.`;
+      ? `Next goal: ${name}, ${of(at.credits, price, CREDITS)}.`
+      : `You can pay for ${name}. The ${nameText(hall.name)} fits it to your ship.`;
   }
   const next = at.plans?.highestPlan === "S" ? at.plans.next : undefined;
   if (!next) return undefined;
@@ -188,12 +198,23 @@ export function readMeans(
   };
 }
 
-/** The goal stands under an idea and under "Find more work", never beside a quest. */
+/** The goal stands under an idea and under "Find more work", and beside a crate in transit. */
 export function withGoal(
   quests: readonly QuestView[],
   goal: string | undefined,
 ): readonly QuestView[] {
-  return !goal || quests.some((q) => !q.idea && !q.id.startsWith("work:"))
+  return !goal ||
+    quests.some(
+      (q) =>
+        !q.idea &&
+        !q.id.startsWith("work:") &&
+        !(
+          q.id.startsWith(HAUL_QUEST) &&
+          !q.ready &&
+          !q.failed &&
+          (q.leftS === undefined || q.leftS >= 3600)
+        ),
+    )
     ? quests
     : [
         ...quests,
