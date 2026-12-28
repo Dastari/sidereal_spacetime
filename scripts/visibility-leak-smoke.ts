@@ -85,7 +85,15 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   ],
 };
 /** They take a pass and answer nothing without one: `areaPassSmoke`. */
-const PASS_VIEWS = ["areaShipMotion", "areaShipExhaust", "roomCrew"];
+export const PASS_VIEWS = [
+  "areaShipMotion",
+  "areaShipExhaust",
+  "roomCrew",
+  "roomLooks",
+  "roomActions",
+  "roomEffects",
+  "roomDrones",
+];
 /** Every view that can be asked for as it is. */
 export const PLAIN_VIEWS = (
   Object.keys(tables) as (keyof typeof tables)[]
