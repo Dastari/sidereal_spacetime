@@ -6,6 +6,7 @@ import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
 import type { InstrumentGlass } from "./prefab-ship/instrument-glass";
 import { machineryMotion, playback } from "./orbital-motion";
+import { hideAssetLight } from "./authored-asset-lighting";
 
 test("of two reactors only the one that runs turns (#1220)", () => {
   const engine = new NullEngine(),
@@ -34,6 +35,15 @@ test("of two reactors only the one that runs turns (#1220)", () => {
   for (let i = 0; i < 5; i++) step(0.05);
   expect(turned(port)).toBeGreaterThan(0);
   expect(turned(starboard)).toBe(0);
+  const spill = scene.lights[0];
+  expect(spill.isEnabled()).toBe(true);
+  hideAssetLight(spill, true);
+  spill.setEnabled(false);
+  step(0.05);
+  expect(spill.isEnabled()).toBe(false);
+  hideAssetLight(spill, false);
+  step(0.05);
+  expect(spill.isEnabled()).toBe(true);
   engine.dispose();
 });
 

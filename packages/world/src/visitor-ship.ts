@@ -1,18 +1,12 @@
 /**
  * What a visitor is told about the inside of a ship they do not own (#493).
  *
- * A ship as its maker designed it is no secret: `visible_ship_descriptions` names the design to
- * everybody and every client has the designs. What its owner made of it is one. So a visitor gets the
- * shell of a changed ship (`splitVisitorDocument`), and the contents of a room, with the furniture its
- * owner moved, only in sight or on a working screen a crew member is watching.
+ * Every visitor gets a shell and just the rooms they see or watch on a crew screen.
+ * A stock hull and the same hull after an edit follow the same path.
  */
 import { t, type InferSchema, type ViewCtx } from "spacetimedb/server";
 import type world from "./index";
-import { prefabById } from "@sidereal/content/prefabs";
-import {
-  canonicalShipPrefabJson,
-  type ShipPrefabDocumentV1,
-} from "@sidereal/content/ship-prefab";
+import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
 import { roomIdsAtPoint } from "@sidereal/sim/interior-visibility";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
@@ -36,8 +30,7 @@ interface Instance {
 }
 interface VisitorShip {
   readonly documentJson: string;
-  /** Undefined when the ship is as designed. */
-  readonly split?: VisitorDocument;
+  readonly split: VisitorDocument;
   readonly doc: ShipPrefabDocumentV1;
   readonly catalog: string;
   readonly roomIds: readonly string[];
@@ -46,14 +39,8 @@ interface VisitorShip {
   furniture?: { json: string; rooms: ReturnType<typeof furnishingsByRoom> };
 }
 /** One entry for each visited ship; made again when the ship is rebuilt. */
-const ships = new Map<string, VisitorShip | null>();
+const ships = new Map<string, VisitorShip>();
 
-function asDesigned(doc: ShipPrefabDocumentV1) {
-  const design = prefabById(doc.id, BigInt(doc.revision));
-  return (
-    !!design && canonicalShipPrefabJson(design) === canonicalShipPrefabJson(doc)
-  );
-}
 function read(instance: Instance): VisitorShip | null {
   const { documentJson } = instance,
     split = splitVisitorDocument(documentJson);
@@ -62,17 +49,13 @@ function read(instance: Instance): VisitorShip | null {
     prefab: {
       document: ShipPrefabDocumentV1;
       catalog: string;
-      furnishings?: unknown[];
-      servicePipes?: unknown[];
     };
   };
-  const plain =
-    !prefab.furnishings?.length &&
-    !prefab.servicePipes?.length &&
-    asDesigned(prefab.document);
+  // The old one-piece Wayfarer is retained for owner upgrades only.
+  if (prefab.document.authoredGameplay) return null;
   return {
     documentJson,
-    split: plain ? undefined : split,
+    split,
     doc: prefab.document,
     catalog: prefab.catalog,
     roomIds: split.rooms.map(({ roomId }) => roomId),
@@ -88,15 +71,14 @@ function read(instance: Instance): VisitorShip | null {
     ),
   };
 }
-/** Null for a ship without rooms to tell apart; its visitor gets what the owner gets. */
+/** Null means there is no guest deck. */
 function visitorShip(instance: Instance): VisitorShip | null {
   const key = `${instance.id}:${instance.revision}`,
     known = ships.get(key);
-  if (known === null || known?.documentJson === instance.documentJson)
-    return known;
+  if (known?.documentJson === instance.documentJson) return known;
   if (ships.size >= 32) ships.clear();
   const ship = read(instance);
-  ships.set(key, ship);
+  if (ship) ships.set(key, ship);
   return ship;
 }
 function furnitureOf(ship: VisitorShip, json: string) {
@@ -119,7 +101,7 @@ export function visitorShell(instance: Instance) {
   const ship = visitorShip(instance);
   return (
     ship && {
-      documentJson: ship.split?.shellJson ?? ship.documentJson,
+      documentJson: ship.split.shellJson,
       furnishingRevision: 0n,
       furnishingsJson: "{}",
     }
@@ -131,7 +113,7 @@ export function visitorSeesMount(ctx: ReadContext, shipId: string) {
     aboard = visit?.instance.id === shipId ? visit : undefined,
     instance = aboard?.instance ?? ctx.db.constructionInstance.id.find(shipId),
     ship = instance && visitorShip(instance);
-  if (!ship) return () => true;
+  if (!ship) return () => false;
   const seen = aboard?.visibility();
   return (mountId: string) => {
     const room = ship.mountRooms.get(mountId);
@@ -183,8 +165,7 @@ export const interiorRoomProjection = t.row("InteriorRoomStatus", {
   roomId: t.string(),
   contentJson: t.string(),
 });
-/** Contents of the rooms this visitor sees now. No rows for the owner, whose ship comes whole, and
- * none for a ship that nobody changed. */
+/** Contents of the rooms this visitor sees now. Owners keep their complete document. */
 export function ownInteriorRooms(ctx: ReadContext) {
   const visit = visitedDeck(ctx);
   if (!visit || visit.instance.owner.isEqual(ctx.sender)) return [];
@@ -194,12 +175,10 @@ export function ownInteriorRooms(ctx: ReadContext) {
   const { overridesJson } = furnishingState(ctx.db, instance.id),
     moved =
       overridesJson === "{}" ? undefined : furnitureOf(ship, overridesJson);
-  // Nothing to tell: then the view does not read who stands where and which doors are open.
-  if (!ship.split && !moved?.size) return [];
   const seen = visit.visibility(),
     watched = crewCameraRooms(ctx, instance.id);
   return ship.roomIds.flatMap((roomId, i) => {
-    const pieces = ship.split?.rooms[i].pieces ?? [],
+    const pieces = ship.split.rooms[i].pieces,
       furnishings = moved?.get(roomId);
     if (
       (!pieces.length && !furnishings) ||

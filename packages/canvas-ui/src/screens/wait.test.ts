@@ -51,7 +51,7 @@ test("the power page fills its graph while nothing else on the ship changes", ()
   const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
   const page = createPowerSource(
     () => ({ engines: [], ready: true }) as never,
-    () => ({ usedKw: 500, madeKw: 1800 }) as never,
+    () => ({ usedKw: 500, madeKw: 1800, ratedKw: 1800 }) as never,
     {} as never,
     { change() {} },
   );
