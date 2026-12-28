@@ -4,20 +4,29 @@ import {
   LINE_DESIGNS,
   type LineDesign,
 } from "@sidereal/sim/factory-line-designs";
-import { coreWorkshop, coreInstructions } from "./own-station-service";
+import {
+  coreStock,
+  coreWorkshop,
+  coreInstructions,
+} from "./own-station-service";
 import { sharedCatalog } from "@sidereal/content/manufacturing";
 it("lists the actual station core inputs and where to place the packed core", () => {
   const products = sharedCatalog();
-  const rows = coreInstructions();
+  const rows = coreInstructions(undefined, {});
   const bill = Object.entries(
     products.get("item:station-core")!.recipe!.inputs,
   );
-  expect(bill.length).toBeGreaterThan(0);
+  expect(bill).toHaveLength(6);
   for (const [id, n] of bill)
-    expect(rows).toContainEqual({
-      kind: "text",
-      text: `${products.get(id)!.name} × ${n.toLocaleString("en-AU")}`,
-    });
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        kind: "entry",
+        title: products.get(id)!.name,
+        icon: expect.any(Function),
+        meta: "0 / " + n.toLocaleString("en-AU"),
+        level: 0,
+      }),
+    );
   expect(rows.at(-1)).toMatchObject({
     text: expect.stringContaining("Place station core"),
   });
@@ -65,4 +74,41 @@ it("names the nearest visible public core workshop from its station plan", () =>
   expect(coreInstructions()[1]).toMatchObject({
     text: expect.stringContaining("large crate empty"),
   });
+});
+
+it("counts the parts on this ship across cargo crates, excluding factory bins and sealed freight", () => {
+  const box = { shipId: "here", sealed: false };
+  const stock = coreStock(
+    "here",
+    [
+      { ...box, id: "a" },
+      { ...box, id: "b" },
+      { ...box, id: "c", sealed: true },
+      { ...box, id: "d", shipId: "other" },
+    ],
+    ["a", "b", "c", "d", "bin"].map((containerId) => ({
+      containerId,
+      goodsJson: JSON.stringify({ "alloy-sheet": 17, servo: 100 }),
+    })),
+  );
+  expect(stock).toEqual({ "alloy-sheet": 34, servo: 200 });
+  const rows = coreInstructions(undefined, stock);
+  expect(rows).toContainEqual(
+    expect.objectContaining({
+      id: "core-alloy-sheet",
+      meta: "34 / 900",
+      detail: "866 more needed",
+    }),
+  );
+  expect(rows).toContainEqual(
+    expect.objectContaining({
+      id: "core-servo",
+      meta: "200 / 150",
+      detail: "Ready",
+      level: 1,
+    }),
+  );
+  expect(coreInstructions()).toContainEqual(
+    expect.objectContaining({ id: "core-servo", detail: "Checking cargo…" }),
+  );
 });

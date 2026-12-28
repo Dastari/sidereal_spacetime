@@ -33,7 +33,7 @@ export type ServiceStateRow =
   | { kind: "facts"; facts: readonly Fact[] }
   | ({ kind: "switch"; id: string } & SwitchProps)
   /** One of several things to open, with its reading at the end. */
-  | ({ kind: "entry"; id: string; mark?: KitIcon } & Omit<ListRowProps, "icon">)
+  | ({ kind: "entry"; id: string; mark?: KitIcon } & ListRowProps)
   | { kind: "empty"; icon?: KitIcon; title: string; detail?: string }
   | { kind: "loading"; text: string };
 
@@ -123,11 +123,17 @@ export function drawStateRow(
           ...row,
           card: true,
           icon:
-            mark &&
-            ((ui, { x, y, w, h }, color) =>
-              drawIcon(ui, { x: x + 6, y: y + 6, w: w - 12, h: h - 12 }, mark, {
-                color,
-              })),
+            row.icon ??
+            (mark &&
+              ((ui, { x, y, w, h }, color) =>
+                drawIcon(
+                  ui,
+                  { x: x + 6, y: y + 6, w: w - 12, h: h - 12 },
+                  mark,
+                  {
+                    color,
+                  },
+                ))),
         },
       );
       return;

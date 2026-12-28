@@ -1,3 +1,5 @@
+import { kitFixture } from "./kit/test-fixture";
+import { drawStateRow } from "./service-rows";
 import { afterEach, expect, it, vi } from "vitest";
 import { drawServiceChoice } from "./service-window";
 import type { CanvasUI } from "./toolkit";
@@ -190,4 +192,18 @@ it("shows where a taken item is in full, and shortens the name before it", () =>
   const [name, badge] = ui.text.mock.calls;
   expect(badge![5]).toBeGreaterThanOrEqual(16 * 7);
   expect(name![1] + name![5]).toBeLessThan(badge![1] - badge![5]);
+});
+
+it("draws a service entry picture without giving a read-only row a control", () => {
+  const f = kitFixture(400, 140),
+    icon = vi.fn();
+  f.ui.draw = () =>
+    drawStateRow(
+      f.ui,
+      { kind: "entry", id: "part", title: "Frame", meta: "3 / 5", icon },
+      { x: 5, y: 5, w: 360, h: 60 },
+    );
+  f.paint();
+  expect(icon).toHaveBeenCalled();
+  expect(f.has("part")).toBe(false);
 });
