@@ -488,6 +488,14 @@ test("others are told of a shot with the next world step, whoever is aboard at o
   stepShotsTold(ctx);
   expect(told(other)).toEqual(told(ctx));
   expect(told(other)[1]![0]).toMatchObject({ sequence: 2n });
+  // The ship is replaced or gone just after a shot: the step does not bring its old gun back.
+  advance();
+  fire(ctx, { ...cmd, operationId: "third" });
+  for (const name of ["shipMountTrace", "shipTraceTold", "shipBarrelTold"])
+    for (const { key } of [...ctx.db[name].iter()])
+      ctx.db[name].key.delete(key);
+  stepShotsTold(ctx);
+  expect(told(other)).toEqual([[], []]);
 });
 
 test("rotated helm salvo damages only the first admitted hull on the requested bearing", () => {
