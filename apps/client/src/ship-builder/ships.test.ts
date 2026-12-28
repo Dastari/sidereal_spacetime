@@ -14,6 +14,7 @@ import { createShipDesign, roomStampToolId } from "./design";
 import { queueConfirmView } from "./queue-view";
 import {
   canBegin,
+  newShipOn,
   chooserGroups,
   flightChecklist,
   linesDrawn,
@@ -161,4 +162,20 @@ it("keeps a production line where it stands in the hold when the hull grows (#16
   expect(linesDrawn(ship, before, grown.document)).toMatchObject([
     { x: 0.5, y: -8.5 },
   ]);
+});
+
+it("home offers learned hulls and uses the loaded station drones", () => {
+  const a = answer({
+    newShip: {
+      ...answer().newShip!,
+      home: { droneCount: 2, droneLevel: 3, droneQuality: "common", fleet: [] },
+    },
+  });
+  expect(chooserGroups(a).map((g) => g.id)).toEqual(["new-S"]);
+  expect(newShipOn(a, "fed.m.wayfarer-plan")).toBeUndefined();
+  expect(newShipOn(a, HULL)).toMatchObject({
+    droneSource: "bay",
+    droneCount: 2,
+    droneLevel: 3,
+  });
 });
