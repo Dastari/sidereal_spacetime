@@ -8,6 +8,9 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
+import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { SURFACE_FINISHES, type SurfaceFamily } from "../molded-plastic";
+import { finishRow } from "../prefab-ship/ship-finishes";
 import { givesShape, inPicture, wornMeshes } from "./joined-body";
 import { createRemoteCrew, type RemoteCrewState } from "./remote-crew";
 
@@ -133,6 +136,38 @@ function strays(a: string[], b: string[]) {
   ).length;
 }
 
+/** How many corners there are of each colour and roughness. */
+function paints(meshes: readonly AbstractMesh[]) {
+  const all: Record<string, number> = {};
+  for (const mesh of meshes) {
+    const material = mesh.material as PBRMaterial,
+      common = material.name === "crew-solid",
+      colours = mesh.getVerticesData("color"),
+      size = mesh.getVertexBuffer("color")?.getSize() ?? 0,
+      { albedoColor: tint } = material;
+    for (let i = 0; i < mesh.getTotalVertices(); i++) {
+      const own = [0, 1, 2].map((k) => colours?.[i * size + k] ?? 1),
+        colour = [tint.r, tint.g, tint.b].map((t, k) =>
+          Math.min(1, t * own[k]!).toFixed(4),
+        ),
+        rough = common
+          ? SURFACE_FINISHES[ROWS[Math.round((1 - colours![i * 4 + 3]!) * 16)]!]
+              .roughness
+          : material.roughness;
+      const key = [...colour, rough].join();
+      all[key] = (all[key] ?? 0) + 1;
+    }
+  }
+  return all;
+}
+/** The finishes that share a material, in their order. */
+const ROWS = Array.from({ length: 16 }, (_, row) =>
+  (Object.keys(SURFACE_FINISHES) as SurfaceFamily[]).find(
+    (family) =>
+      finishRow(family) === row && (row > 0 || family === "plastic-light"),
+  ),
+) as SurfaceFamily[];
+
 it("draws a dressed and armed person in a few pieces that move as the parts do", async () => {
   let t = 1000;
   vi.spyOn(performance, "now").mockImplementation(() => t);
@@ -172,7 +207,8 @@ it("draws a dressed and armed person in a few pieces that move as the parts do",
     picture = drawn.filter(inPicture);
   // It was three times the number of the parts.
   expect(shapes.length).toBeLessThanOrEqual(4);
-  expect(picture.length).toBeLessThan(worn.length);
+  expect(picture.length).toBeLessThan(worn.length / 2);
+  expect(paints(picture)).toEqual(paints(worn));
   // Nobody is there twice, or not at all.
   expect(worn.some((mesh) => mesh.isVisible)).toBe(false);
   // Each number that the graphics card is told of is there.

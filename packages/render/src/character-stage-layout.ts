@@ -224,6 +224,7 @@ export function createStageLayout() {
   let viewFrom = view,
     viewTo = view,
     viewStart = -Infinity;
+  let hidden = false;
   let viewport: { w: number; h: number } = { w: P.width, h: P.height };
   let now = 0,
     reduced = false,
@@ -393,7 +394,7 @@ export function createStageLayout() {
       return viewport;
     },
     get spots(): readonly StageSpot[] {
-      return spots;
+      return hidden ? [] : spots;
     },
     get revision() {
       return revision;
@@ -415,18 +416,32 @@ export function createStageLayout() {
       assign();
       advance();
     },
-    /** Resizing snaps. Changing what the view frames at one size glides. */
-    aim(size: { w: number; h: number }, next: PlateView) {
+    /** A new panel may cover the previous camera position. Snap to its
+     * preview or hide the stage without unloading the crew. */
+    aim(
+      size: { w: number; h: number },
+      next: PlateView,
+      framing: "glide" | "snap" | "hide" = "glide",
+    ) {
       const resized = size.w !== viewport.w || size.h !== viewport.h;
+      const visibilityChanged = hidden !== (framing === "hide");
+      hidden = framing === "hide";
       viewport = { w: size.w, h: size.h };
       if (
         next.scale === viewTo.scale &&
         next.x === viewTo.x &&
         next.y === viewTo.y &&
+        !visibilityChanged &&
         !resized
       )
         return;
-      viewFrom = resized || viewStart === -Infinity ? next : view;
+      viewFrom =
+        resized ||
+        visibilityChanged ||
+        framing !== "glide" ||
+        viewStart === -Infinity
+          ? next
+          : view;
       viewTo = next;
       viewStart = viewFrom === next ? now - 1e6 : now;
       revision++;

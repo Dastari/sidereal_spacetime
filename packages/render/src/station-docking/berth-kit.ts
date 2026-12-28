@@ -24,6 +24,7 @@ import {
   STATION_OUTSIDE_ROW,
 } from "../station/materials";
 import type { StampOptions, StationKit } from "../station-kit/kit-file";
+import { createAtRest } from "../station/at-rest";
 import { fadeableMaterial } from "../station/fade";
 
 const { porchDepthM: PORCH_M, porchHalfM: PORCH_HALF_M } = STATION_DOCKING;
@@ -226,6 +227,9 @@ export function createBerthKit(
 ) {
   const materials = createStationMaterials(scene, plan, [], factionId);
   fadeableMaterial(materials.solid);
+  /** Every part that is there now, and the draw they share while nothing moves. */
+  const drawn = new Set<InstancedMesh>(),
+    rest = createAtRest("station-berths", parent);
   interface Source {
     meshes: Mesh[];
     uses: number;
@@ -304,6 +308,7 @@ export function createBerthKit(
         copy.isPickable = false;
         // As its source: solid parts open up over a spacewalker, glass does not.
         copy.metadata = { ...mesh.metadata };
+        drawn.add(copy);
         return copy;
       });
       return {
@@ -312,7 +317,10 @@ export function createBerthKit(
           for (const mesh of from.meshes) mesh.visibility = left;
         },
         dispose() {
-          for (const copy of copies) copy.dispose();
+          for (const copy of copies) {
+            drawn.delete(copy);
+            copy.dispose();
+          }
           node.dispose();
           if (--from.uses) return;
           sources.delete(id);
@@ -348,7 +356,11 @@ export function createBerthKit(
         },
       };
     },
+    /** After all parts were put in place. `outside`: seen as a whole, from space. True when
+     * draws were added or removed. */
+    settle: (outside: boolean) => rest.update(outside ? drawn : []),
     dispose() {
+      rest.dispose();
       for (const { meshes } of sources.values())
         for (const mesh of meshes) mesh.dispose();
       sources.clear();
