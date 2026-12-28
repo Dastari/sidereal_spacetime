@@ -1,5 +1,18 @@
 import { expect, it } from "vitest";
-import { burn } from "./exhaust";
+import {
+  SHIP_PLANS,
+  SMALL_CRAFT,
+  prefabById,
+  SHUTTLES,
+} from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
+import {
+  boostedBow,
+  burn,
+  prefabNozzleLayout,
+  type ExhaustJet,
+} from "./exhaust";
 
 it("lights an engine with a gulp, follows the throttle and dies away", () => {
   const main = { kind: "main" as const, throttle: 1, shown: 0, kick: 0 };
@@ -15,4 +28,61 @@ it("lights an engine with a gulp, follows the throttle and dies away", () => {
   // A long frame never goes past the throttle.
   main.throttle = 0.4;
   expect(burn(main, 5)).toBeLessThanOrEqual(0.4);
+});
+
+it("the overdrive lights the small jets in the bow that push the ship back, and no others", () => {
+  const jet = (id: string, kind: ExhaustJet["kind"], y: number, throttle = 1) =>
+    ({
+      ...{ id, kind, radius: 0.1, nozzleX: 0, nozzleY: 4 * y, height: 1 },
+      ...{ exhaustX: Math.sqrt(1 - y * y), exhaustY: y, throttle },
+    }) satisfies ExhaustJet;
+  const back = [
+      jet("bow-p", "rcs", 1),
+      jet("bow-s", "rcs", 1, 0.3),
+      jet("side", "rcs", 0),
+      jet("main", "main", -1, 0),
+    ],
+    flames = (heat: number, on = true, jets: ExhaustJet[] = back) =>
+      boostedBow(jets, heat, on)
+        .slice(jets.length)
+        .map(({ id, throttle }) => [id, throttle]);
+  expect(flames(0)).toEqual([]);
+  expect(flames(1)).toEqual([
+    ["boost:bow-p", 1],
+    ["boost:bow-s", 0.3],
+  ]);
+  // It grows with the overdrive, and sinks back when that stops.
+  expect(flames(0.5)[0]![1]).toBe(0.5);
+  expect(flames(0.5, false)[0]![1]).toBe(0);
+  // Ahead at full boost the jets in the bow only steer.
+  expect(flames(1, true, [back[0]!, jet("main", "main", -1)])).toEqual([]);
+});
+
+it("no engine of any ship has a flame to the side, and every ship shows at the bow that it brakes", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  for (const doc of [
+    ...[...SHIP_PLANS, ...SMALL_CRAFT],
+    ...SHUTTLES.map((id) => prefabById(id)!),
+  ]) {
+    const jets = prefabNozzleLayout(doc, catalog),
+      steering = new Set(
+        doc.mounts
+          .filter((m) => catalog.get(m.component)?.maneuverThrustN)
+          .map((m) => `mount-${m.id}`),
+      );
+    // The engines can also push back, which their models have no opening for.
+    expect(
+      prefabFlightModel(doc, catalog).parts.some((p) =>
+        p.sourceId.endsWith("#reverser"),
+      ),
+      doc.id,
+    ).toBe(true);
+    for (const jet of jets)
+      if (!steering.has(jet.id.split("#", 1)[0]!))
+        expect(jet.exhaustY, `${doc.id} ${jet.id}`).toBeCloseTo(-1);
+    expect(
+      jets.filter((j) => j.exhaustY > 0.75).length,
+      doc.id,
+    ).toBeGreaterThan(1);
+  }
 });

@@ -37,6 +37,7 @@ import {
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { gameShipAccess } from "@sidereal/sim/game-ship-access";
 import { clearAim } from "./combat";
+import { letGo } from "./crew-carry";
 import { endCrewWork } from "./crew-work";
 import { leaveCouch } from "./interactions";
 import { recoverConstructionPilotAuthority } from "./construction-pilot-authority";
@@ -101,6 +102,7 @@ export function releaseForDeath(
   if (ctx.db.crewStance?.characterId.find(characterId))
     ctx.db.crewStance.characterId.delete(characterId);
   endCrewWork(ctx, characterId);
+  letGo(ctx, characterId);
   releaseTractorBeamForCharacter(ctx, characterId);
   leaveTalk(ctx, characterId);
   leaveReactions(ctx, characterId);
@@ -129,7 +131,7 @@ export function releaseForDeath(
   if (!nothingIsLost(ctx, characterId)) spawnCorpseSalvage(ctx, characterId);
 }
 
-function freeOfCrew(
+export function freeOfCrew(
   ctx: Context,
   shipId: string,
   deckId: string,
@@ -282,7 +284,7 @@ function comesBackAtRally(ctx: Context, characterId: string, gear: GearRow) {
   moveOnDeck(ctx, characterId, spot);
   return true;
 }
-function moveOnDeck(
+export function moveOnDeck(
   ctx: Context,
   characterId: string,
   place: RespawnPlacement,

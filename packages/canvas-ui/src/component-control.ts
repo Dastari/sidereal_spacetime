@@ -309,7 +309,7 @@ export function createComponentControlWindow(
       change,
     };
     drawSwitch(ui, `control-switch-${row.id}`, r, props);
-    return choiceRowHeight(ui, props) + 2;
+    return choiceRowHeight(ui, props, r.w) + 2;
   };
 
   function overview(

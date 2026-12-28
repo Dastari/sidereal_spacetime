@@ -1,4 +1,4 @@
-import { moneyText } from "@sidereal/content/currencies";
+import { moneyNote, moneyText } from "@sidereal/content/currencies";
 import { drawInventoryIcon } from "../inventory";
 import { drawSurface } from "../kit/display/card";
 import { drawIcon } from "../kit/display/icon";
@@ -109,7 +109,18 @@ export function drawReward(
       });
     }
   }
-  return y + TILE - r.y;
+  y += TILE;
+  // Where a kind of money is met first, it is explained.
+  const note = reward.money.map((m) => moneyNote(m.currency)).find(Boolean);
+  if (note)
+    for (const line of ui.wrap(note, r.w, 14, "body")) {
+      if (paint)
+        drawText(ui, line, r.x + 4, y, {
+          ...{ size: 14, face: "body", color: palette.muted },
+        });
+      y += 18;
+    }
+  return y - r.y;
 }
 
 const levelText = (q: QuestOfferView) =>

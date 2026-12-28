@@ -18,6 +18,7 @@ export interface ReviewedNativePlanetDescriptor extends ReviewedNativeAssetPaylo
   readonly label: string;
   readonly style: PlanetStyle;
   readonly layout: ModernNativePlanetLayout;
+  /** It is composed only once. Its versions for the distance are made from that (`coarser-planet.ts`). */
   readonly fixedDetail: boolean;
   readonly glow: boolean;
   readonly localLight: boolean;

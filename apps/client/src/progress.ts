@@ -55,7 +55,10 @@ export function progressState(
     gain: row.gainSequence
       ? {
           sequence: Number(row.gainSequence),
-          deed: row.gainDeed,
+          deed: row.gainDeed.replace(
+            /^(First visit to )(.+)$/,
+            (_, words: string, place: string) => words + nameText(place),
+          ),
           skill: row.gainSkill,
           amount: row.gainAmount,
         }

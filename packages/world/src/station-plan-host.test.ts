@@ -517,3 +517,31 @@ test("views read a position only when somebody else or a thing is there", () => 
   expect(reads).toBeGreaterThan(0);
   expect([place.x, place.y, place.room]).toEqual([118, 131, "wharf"]);
 });
+
+test("down the Atrium stair with a hand on the rail, and out of a wall that is there after an update (#2252)", () => {
+  // The upper half of the stair; it comes down towards -y.
+  expect(put(0, 118, 72, 3)).toBe(true);
+  const step = (dx: number, dy: number) =>
+    stepStationActor(
+      as(0),
+      db.character.id.find("c0"),
+      { dx, dy, sprint: false },
+      0.05,
+    );
+  for (let n = 0; n < 20; n++) step(-1, 0);
+  for (let n = 0; n < 100; n++) step(-0.3, -1);
+  expect(db.stationVisit.characterId.find("c0").deck).toBe(2);
+  expect(db.character.id.find("c0").localY).toBeLessThan(62);
+
+  // Where the old stair left people: 6 cm inside the wall of the lower deck.
+  db.character.id.update({
+    ...db.character.id.find("c0"),
+    ...{ localX: 116.36, localY: 67.94 },
+  });
+  const visit = db.stationVisit.characterId.find("c0");
+  db.stationVisit.characterId.update({ ...visit, linkId: "l1-stair-1" });
+  for (let n = 0; n < 40; n++) step(0, -1);
+  const { localX, localY } = db.character.id.find("c0");
+  expect(localY).toBeLessThan(63);
+  expect(localX).toBeLessThan(116.6);
+});

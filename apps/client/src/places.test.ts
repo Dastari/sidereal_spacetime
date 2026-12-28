@@ -16,7 +16,7 @@ import {
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { expect, it } from "vitest";
 import { createShipRoute } from "./autopilot";
-import { courseTo, goalPlaces, placesOf } from "./places";
+import { courseTo, goalPlaces, middleOf, placeAt, placesOf } from "./places";
 
 const gate = {
   gateId: "g",
@@ -169,4 +169,10 @@ it("lets a ship stop inside the range of each depot, also of one at a gate", () 
       );
     }
   }
+});
+
+it("knows the station by the mark of a job, which stands in its middle", () => {
+  const { x, y } = middleOf(keystone);
+  expect(placeAt(rows, { x, y })).toBe("k");
+  expect(placeAt(rows, { x: x + 90, y })).toBeUndefined();
 });

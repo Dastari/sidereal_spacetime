@@ -1,4 +1,8 @@
-import type { NpcReaction } from "@sidereal/content/npcs";
+import {
+  NPC_MANNERS,
+  NPC_TRADES,
+  type NpcReaction,
+} from "@sidereal/content/npcs";
 import { expect, it } from "vitest";
 import { createMind } from "./mind";
 
@@ -81,4 +85,30 @@ it("talks with the hands, and guards look round before they tell the others", ()
   }
   expect(jobs.indexOf("peer")).toBeGreaterThanOrEqual(0);
   expect(jobs[jobs.indexOf("peer") + 1]).toBe("radio");
+});
+
+it("always finds something to do, on a chair too", () => {
+  for (const trade of NPC_TRADES)
+    for (const manner of NPC_MANNERS)
+      for (const seated of [false, true]) {
+        const mind = createMind({ id: trade + manner, manner, trade, seated });
+        for (let t = 0; t < 60; t += 0.1)
+          expect(mind.step(0.1, { people: [], busy: false }).job).toBeTruthy();
+      }
+});
+
+it("two of the same trade do not all do the same three things", () => {
+  const jobsOf = (id: string, trade: "watch" | "visitor") => {
+    const mind = createMind({ id, manner: "dry", trade }),
+      jobs = new Set<string>();
+    for (let t = 0; t < 900; t += 0.1)
+      jobs.add(mind.step(0.1, { people: [], busy: false }).job);
+    return jobs;
+  };
+  for (const trade of ["watch", "visitor"] as const) {
+    const all = Array.from({ length: 8 }, (_, i) => jobsOf("p" + i, trade));
+    for (const jobs of all) expect(jobs.size).toBeGreaterThanOrEqual(6);
+    expect(new Set(all.map((jobs) => [...jobs].sort().join())).size).toBe(8);
+    expect(new Set(all.flatMap((jobs) => [...jobs])).size).toBeGreaterThan(10);
+  }
 });

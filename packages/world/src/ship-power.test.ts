@@ -2197,10 +2197,13 @@ test("only the firing RCS heats up, its own tank drains and a settled grid stops
   expect(meters().filter((r) => r.fuelMlS)).toHaveLength(1);
   const feeding = meters().find((r) => r.fuelMlS)!;
   expect(feeding.fuelMlS).toBeLessThan(0);
-  expect(feeding.outletMlS).toBe(20);
+  // The first firing step belongs to the second before.
+  expect(feeding.outletMlS).toBe(19);
+  expect(feeding.outletMlS).toBe(-feeding.fuelMlS!);
   expect(meters().filter((r) => r.outletMlS)).toHaveLength(1);
 
   // Removing a litre by hand changes the tank, without running the pump.
+  for (let i = 0; i < 20; i++) f.tick();
   const tanks = tanksOf(f.db, "ship");
   tanks.find((tank) => tank.id === feeding.id)!.remainingL -= 1;
   saveFuel(f.db, "ship", tanks);
@@ -2217,6 +2220,36 @@ test("only the firing RCS heats up, its own tank drains and a settled grid stops
   m.take();
   for (let i = 0; i < 40; i++) f.tick();
   expect(m.take().writes["shipInstruments.update"]).toBeUndefined();
+});
+
+test("a short burst between two readings warms its thruster and shows on the pump that fed it", () => {
+  const f = fixture(prefabById("fed.l.bastion")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  settle(f);
+  f.db.constructionFlightFitting.insert({
+    id: "jet",
+    shipId: "ship",
+    sourceDeviceId: "mount-rcs-bow-p#fore",
+  });
+  const now = () => f.ctx.timestamp.microsSinceUnixEpoch / 50_000n;
+  while (now() % 20n) f.tick();
+  const m = meter(f);
+  for (let step = 1; step <= 20; step++) {
+    // Four steps in the middle: the step of the reading itself finds the thruster still.
+    if (step > 5 && step < 10)
+      f.fire({ id: "jet", newtonSeconds: 56000 * 0.05 });
+    f.tick();
+  }
+  expect(m.take().writes["shipInstruments.update"]).toBe(1);
+  const read = ownShipInstruments(f.ctx);
+  const warm = read.filter((r) => r.heatPct);
+  expect(warm.map((r) => r.mountId)).toEqual(["mount:rcs-bow-p"]);
+  expect(warm[0]!.heatPct).toBe(1);
+  const feeding = read.filter((r) => r.outletMlS);
+  expect(feeding).toHaveLength(1);
+  expect(feeding[0]!.outletMlS).toBe(-feeding[0]!.fuelMlS!);
 });
 
 test("only human flight draws reserve, stopping freezes it across a long park and shore service restores it", () => {

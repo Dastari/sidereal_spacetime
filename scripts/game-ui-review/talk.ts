@@ -2,7 +2,7 @@
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { STATION_READABLES } from "@sidereal/content/station-readables";
 import { READINGS, TOPICS } from "@sidereal/content/stories/knowledge";
-import { shopKeeperLook } from "@sidereal/content/station-shop-keepers";
+import { npcProfile } from "@sidereal/content/npcs";
 import {
   createQuestLog,
   createReadingWindow,
@@ -356,7 +356,7 @@ export function createTalkReview(changed: () => void) {
     warning: WarningView | undefined,
     tracking = false;
   const portrait = createTalkPortrait({
-    look: () => shopKeeperLook("orion-quartermaster", "bright"),
+    look: () => npcProfile("keystone.orion-quartermaster")!.look,
     still: () => false,
     changed,
   });

@@ -175,3 +175,4 @@ export {
   type MapView,
   type MapViewProps,
 } from "./map-view";
+export { ageText, clockText, dateText, dayText } from "./time-text";

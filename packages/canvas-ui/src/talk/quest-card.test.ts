@@ -36,3 +36,24 @@ it("shows the whole name of a quest: a long one gets its own line, with the leve
     questOfferHeight(kit.ui, short, 300),
   );
 });
+it("says what Chits are where they are first offered, and nothing about credits (#2528)", () => {
+  const kit = kitFixture(390, 844),
+    seen: string[] = [];
+  kit.ui.ctx.fillText = (text: string) => void seen.push(text);
+  const height = (money: QuestOfferView["reward"]["money"]) => {
+    const quest: QuestOfferView = {
+      ...{ name: "Patrol", level: 1, summary: "Fly.", steps: ["Fly"] },
+      reward: { money, items: [] },
+    };
+    seen.length = 0;
+    kit.ui.draw = () =>
+      drawQuestOffer(kit.ui, "offer", { x: 0, y: 0, w: 300, h: 400 }, quest);
+    kit.paint();
+    return questOfferHeight(kit.ui, quest, 300);
+  };
+  const plain = height([{ currency: "credits", amount: 300 }]);
+  expect(seen.join(" ")).not.toContain("thanks of");
+  const chits = height([{ currency: "chits:federation", amount: 15 }]);
+  expect(seen.join(" ")).toContain("Chits are the thanks of Orion Crest");
+  expect(chits).toBeGreaterThan(plain);
+});

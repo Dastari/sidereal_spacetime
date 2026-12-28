@@ -61,6 +61,7 @@ import {
   type EvaShipModel,
   type ShipPose,
 } from "@sidereal/sim/eva";
+import { evaBodyModel } from "@sidereal/sim/structure/skin";
 import { onPlane } from "@sidereal/sim/rock-bands";
 import {
   neighboringSpatialCells,
@@ -126,6 +127,7 @@ import {
   isShipInTheLight,
   isShipLockedInTransit,
 } from "./gate-hold";
+import { floorPastCrates } from "./crate-ways";
 import { tryStepAshore } from "./station-docking";
 import {
   clearAllEvaTethersFor,
@@ -157,12 +159,13 @@ const BOARD_SPACING_M = 0.6;
 
 // ------------------------------------------------------------------ geometry
 
-/** EVA geometry of a prefab ship instance (cached per instance revision), or null. */
+/** The ship for a body outside, with its armour as it is drawn, or null. */
 export function evaModelFor(
   db: Pick<Db, "constructionInstance">,
   shipId: string,
 ): EvaShipModel | null {
-  return shipPrefabBinding(db, shipId)?.eva ?? null;
+  const ship = shipPrefabBinding(db, shipId);
+  return ship && evaBodyModel(ship.doc, ship.catalog);
 }
 
 const poseOf = (m: MotionRow): ShipPose => ({
@@ -1314,8 +1317,12 @@ function stepAboard(
       { shipId, deckId: access.deck.id, position: [point[0], point[1]] },
       EVA.bodyRadiusM,
     )
-  )
-    return false;
+  ) {
+    // Only a crate stands there: nobody is shut out of a ship by it.
+    const past = floorPastCrates(ctx, access.instance, access.deck.id, point);
+    if (!past) return false;
+    point = past;
+  }
   let count = 0;
   for (const l of ctx.db.constructionLocation.by_instance.filter(shipId)) {
     if (++count > 256) return false;
@@ -2658,6 +2665,12 @@ export function ownEvaAirlockCycle(ctx: ReadContext) {
     : [];
 }
 
+/** Whether somebody floating there is in sight for this observer. */
+export const seesOutside = (
+  origin: NonNullable<ReturnType<typeof spaceObserver>>,
+  body: { x: number; y: number },
+) => withinSpaceDiscovery(origin.point, body) && origin.sees(body);
+
 /**
  * EVA bodies a viewer can see: the same admission as `visible_ship_motion` (one admitted,
  * connected character), bodies in the observer's 3×3 spatial cells within the exact 400 m
@@ -2681,11 +2694,7 @@ export function visibleEvaBodies(ctx: ReadContext) {
     ])) {
       if (++examined > 512) return out;
       if (body.systemId !== admission.systemId) continue;
-      if (
-        body.characterId !== actor.id &&
-        !(withinSpaceDiscovery(origin.point, body) && origin.sees(body))
-      )
-        continue;
+      if (body.characterId !== actor.id && !seesOutside(origin, body)) continue;
       const character = ctx.db.character.id.find(body.characterId);
       if (!character) continue;
       const vitals = ctx.db.characterVitals.characterId.find(body.characterId),

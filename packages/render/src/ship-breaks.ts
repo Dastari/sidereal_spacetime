@@ -203,6 +203,26 @@ function create() {
           );
       trouble("fire", spot, size, now + 80, FIRE_MS, of);
     },
+    /** What broke off burns on while it drifts, and its smoke stays behind. */
+    smoulder(
+      ...[piece, size, now, lasts, speed]: [
+        piece: TransformNode,
+        size: number,
+        now: number,
+        lasts: number,
+        speed: { x: number; z: number },
+      ]
+    ) {
+      const l = Math.hypot(speed.x, speed.z) || 1;
+      trouble(
+        "fire",
+        {
+          ...{ root: piece, x: 0, y: 0, z: 0 },
+          ...{ outX: -speed.x / l, outZ: -speed.z / l },
+        },
+        ...([size, now, lasts, piece] as const),
+      );
+    },
     /** A broken part throws sparks until somebody mends it. */
     sparks(spot: Spot, sizeM: number, now: number, of: object) {
       trouble("sparks", spot, Math.min(2, sizeM / 2), now, Infinity, of);
@@ -384,9 +404,9 @@ function create() {
         sz = Math.cos(a),
         d = R * (0.3 + (1.3 + 1.9 * h) * t);
       batch.strip(
-        ...([Shape.Wake, x + sx * (d - R * 0.6 * (1 - v)), y + 0.7] as const),
+        ...([Shape.Trail, x + sx * (d - R * 0.6 * (1 - v)), y + 0.7] as const),
         ...([z + sz * (d - R * 0.6 * (1 - v)), sx, sz] as const),
-        ...([R * 0.6 * (1 - v), R * 0.035, FLAME, 0.9 * (1 - v)] as const),
+        ...([R * 0.6 * (1 - v), R * 0.05, FLAME, 0.9 * (1 - v)] as const),
       );
       batch.piece(
         ...([Shape.Fire, x + sx * d, y + 0.75, z + sz * d] as const),

@@ -131,6 +131,9 @@ export function radioNotice(db: Db): ContextNotice | undefined {
     );
     if (!row && calls.some((r) => r.kind === kind))
       return {
+        icon: "ship",
+        folds: true,
+        short: "Find the signal on the map",
         title: "Distant call · " + labels[kind],
         lines: ["Look for the signal on the map. Close in to make contact."],
       };
@@ -148,6 +151,9 @@ export function radioNotice(db: Db): ContextNotice | undefined {
                 ? "Keep clear of the patrol’s guns."
                 : "A ship is under threat.";
     return {
+      icon: "ship",
+      folds: true,
+      short: line,
       title: shipName(db, row) + " · " + title(row),
       lines: [line, "Select the ship on the map or in Comms."],
     };
@@ -175,6 +181,6 @@ export function radioChart(db: Db, sourceId: string) {
   return contacts;
 }
 export function radioSuffix(db: Db, id: string) {
-  const row = db.ownFlightCalls.shipId.find(id);
+  const row = db.ownFlightCalls?.shipId.find(id);
   return row ? " · " + title(row) : "";
 }

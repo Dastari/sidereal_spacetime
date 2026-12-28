@@ -329,6 +329,7 @@
   "hull.arc4c.c": {
     "triangles": 81884
   },
+  "hull.section.6": { "triangles": 4466 },
   "hull.straight.a": {
     "triangles": 4320
   },
@@ -391,6 +392,41 @@
   },
   "machine.smelter": {
     "triangles": 3600
+  },
+  "outpost.boom": {
+    "floor": -0.5
+  },
+  "outpost.conveyor.30": {
+    "floor": -0.1,
+    "triangles": 3256
+  },
+  "outpost.crusher.house": {
+    "floor": -2,
+    "triangles": 2548
+  },
+  "outpost.hoses": {
+    "floor": -11.27
+  },
+  "outpost.patch.a": {
+    "floor": -0.05
+  },
+  "outpost.patch.b": {
+    "floor": -0.05
+  },
+  "outpost.patch.c": {
+    "floor": -0.05
+  },
+  "outpost.rig": {
+    "floor": -0.6
+  },
+  "outpost.rubble": {
+    "floor": -0.27
+  },
+  "outpost.shaft.fallen": {
+    "floor": -9
+  },
+  "outpost.truss.28": {
+    "floor": -0.3
   },
   "planter.ring": {
     "triangles": 7360
@@ -717,5 +753,14 @@
   },
   "wayfarer-access:personnel.reverse.frame": {
     "triangles": 5662
+  },
+  "den.rack.7": {
+    "triangles": 4519
+  },
+  "den.cell.3": {
+    "triangles": 2996
+  },
+  "den.tank.4": {
+    "triangles": 2346
   }
 }

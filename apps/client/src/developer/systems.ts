@@ -47,13 +47,15 @@ import {
 import type { DeveloperChange } from "@sidereal/sim/developer-change";
 import {
   editSystemMap,
+  newStarSystem,
   systemCommands,
   systemDifference,
+  UNNAMED_SYSTEM,
   type SystemCommand,
   type SystemList,
 } from "@sidereal/sim/system-draft";
 import { fieldBounds, fieldCount } from "@sidereal/sim/system-map";
-import { splitZoneEdge } from "@sidereal/sim/zone-path";
+import { setZoneHandle, splitZoneEdge } from "@sidereal/sim/zone-path";
 import { ambienceGroups, type HasAmbience } from "./ambience-form";
 import {
   areaGroups,
@@ -543,6 +545,43 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
       `${name}, draft ${n + 1}`.slice(-40),
     );
   };
+  /** A star with nothing round it, in a free place between the systems that are there. */
+  const newSystem = async () => {
+    try {
+      await readList();
+      const others = await Promise.all(
+          (list?.designs ?? []).map(({ id }) =>
+            readOne(liveDraftId("system", id)),
+          ),
+        ),
+        n = (list?.drafts ?? []).filter((d) =>
+          d.name.startsWith(UNNAMED_SYSTEM),
+        ).length;
+      if (closed) return;
+      await newDraft(
+        {
+          document: newStarSystem(
+            crypto.randomUUID(),
+            crypto.randomUUID(),
+            others.flatMap((o) =>
+              o
+                ? [
+                    {
+                      center: systemCenter(o.document),
+                      radius: o.document.radius,
+                    },
+                  ]
+                : [],
+            ),
+          ),
+        },
+        n ? `${UNNAMED_SYSTEM} ${n + 1}` : UNNAMED_SYSTEM,
+      );
+      select("system");
+    } catch (error) {
+      say("There is no new star system", error);
+    }
+  };
   const readFile = async () => {
     let text: string | undefined;
     try {
@@ -620,6 +659,11 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
         run: () => void show(liveDraftId("system", d.id)),
       })),
       {
+        ...{ id: "new-system", label: "New star system", group: "New" },
+        ...{ detail: "One star. Nobody sees it before it goes live", icon },
+        run: () => void newSystem(),
+      },
+      {
         ...{ id: "file", label: "Read a map from a file", group: "Files" },
         icon: iconPainter("upload"),
         run: () => void readFile(),
@@ -652,7 +696,9 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     if (!now || !host.live || closed) return;
     host.live(
       { do: "map", draftId: now.id, revision: Number(now.revision) },
-      `Change ${now.document.name} for everybody?`,
+      live
+        ? `Change ${now.document.name} for everybody?`
+        : `Put ${now.document.name} into the world?`,
       "Go live",
     );
   };
@@ -716,10 +762,26 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     const isField = "seed" in area;
     const o = isField ? fieldOrigin(area, d.bodies) : area;
     if (area.shape === "polygon" || area.shape === "belt") {
-      return area.vertices.map((v, i) => ({
-        ...{ id: `point-${i}`, x: o.x + v.x, y: o.y + v.y },
-        ...{ label: `Point ${i + 1}`, chosen: i === point },
-      }));
+      const bent = area.shape === "polygon" && area.vertices[point ?? -1];
+      return [
+        ...area.vertices.map((v, i) => ({
+          ...{ id: `point-${i}`, x: o.x + v.x, y: o.y + v.y },
+          ...{ label: `Point ${i + 1}`, chosen: i === point },
+        })),
+        // How the line bends on its way to the chosen point and away from it.
+        ...(["in", "out"] as const).flatMap((side) => {
+          const pull = bent && bent[side];
+          if (!bent || !pull) return [];
+          const from = { x: o.x + bent.x, y: o.y + bent.y };
+          return [
+            {
+              ...{ id: `bend-${side}`, from },
+              ...{ x: from.x + pull.x, y: from.y + pull.y },
+              label: `Bend ${side === "in" ? "before" : "after"} point ${point! + 1}`,
+            },
+          ];
+        }),
+      ];
     }
     if (area.shape === "ring") {
       const f = area as Field;
@@ -820,6 +882,13 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
         if (corner) {
           const v = a.vertices[Number(corner[1])];
           if (v) Object.assign(v, { x: dx, y: dy });
+        } else if (handle === "bend-in" || handle === "bend-out") {
+          const v = a.vertices[point ?? -1];
+          if (v)
+            setZoneHandle(v, handle === "bend-in" ? "in" : "out", {
+              x: dx - v.x,
+              y: dy - v.y,
+            });
         } else if (handle === "outer") {
           const r = Math.max(10, Math.hypot(dx, dy));
           a.outerRadius =
@@ -1512,7 +1581,17 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     },
     /** Something changed in the world, or the connection is another one. */
     refresh() {
-      if (open && !waiting) void show(open.id);
+      if (!open || waiting) return;
+      const { id, document } = open;
+      // Systems come into the world and leave it, also this one.
+      void readList()
+        .catch(() => {})
+        .then(() => {
+          if (closed || open?.id !== id) return;
+          const gone =
+            isLive() && !list?.designs.some((d) => d.id === document.id);
+          void (gone ? start() : show(id));
+        });
     },
     close() {
       settle();
@@ -1657,7 +1736,12 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
           },
         },
         tools: tools(),
-        title: nameText(now?.name ?? d?.name ?? "Star systems"),
+        title: nameText(
+          // Once a new system has a name, that says more than the name of its draft.
+          (now?.name.startsWith(UNNAMED_SYSTEM) ? d?.name : now?.name) ??
+            d?.name ??
+            "Star systems",
+        ),
         detail: !open
           ? ""
           : !now
@@ -1672,7 +1756,9 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
             ? {
                 ...{ label: "Go live…", run: () => void goLive() },
                 blocked: !live
-                  ? "This star system is not in the world yet"
+                  ? now.document.name === UNNAMED_SYSTEM
+                    ? "Give the star system a name first"
+                    : undefined
                   : n
                     ? undefined
                     : "",
@@ -1740,6 +1826,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
             ? during(done, (map) => moveTo(map, selected!, to))
             : reshape(handle, to, done),
         pickHandle: (handle) => {
+          if (handle.startsWith("bend-")) return;
           const corner = /^point-(\d+)$/.exec(handle);
           point = corner ? Number(corner[1]) : undefined;
           ui.invalidate();

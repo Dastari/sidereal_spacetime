@@ -14,6 +14,7 @@ import type { StationSink } from "../station/geometry";
 import type { StationRoomStyle } from "../station/layout";
 import { cargoBay } from "./cargo-bay";
 import { stampFacade, stampFacadeCorner } from "./facade-pieces";
+import { litChannel, landingFloor, landingTaken } from "./hangar-floor";
 import type { StationKit, StationKitLayer } from "./kit-file";
 import {
   STATION_FIXED_PAINT_ROW,
@@ -33,6 +34,7 @@ import {
   kitRandom,
   leafPanels,
   lowRun,
+  hallFloor,
   plainRun,
   portalFor,
   wallRun,
@@ -313,7 +315,18 @@ export function stationKitPieces(
 
   return {
     floor(sink, spec) {
-      const { w, d, bay, seed, style, walls = [], street, hole: open } = spec,
+      const {
+          w,
+          d,
+          bay,
+          seed,
+          style,
+          walls = [],
+          street,
+          hole: open,
+          landing,
+          hall: divided,
+        } = spec,
         columns = Math.max(1, Math.round(w)),
         rows = Math.max(1, Math.round(d)),
         look = style ?? (bay ? "bay" : "public"),
@@ -335,7 +348,10 @@ export function stationKitPieces(
           x + 0.99 > open[0] &&
           x + 0.01 < open[2] &&
           y + 0.99 > open[1] &&
-          y + 0.01 < open[3];
+          y + 0.01 < open[3],
+        under = landing && landingTaken(landing),
+        hall = divided && !open && !landing ? hallFloor(columns, rows) : null;
+      if (landing) landingFloor(kit, sink, landing, spec.far);
       for (const { id, at, y, length, stretch, turn } of border?.parts ?? []) {
         // The rim of a landing pad has marks of its own.
         if (open) {
@@ -360,6 +376,16 @@ export function stationKitPieces(
           shade,
         });
       }
+      for (const [i, { x, y, length, turn }] of (
+        hall?.channels ?? []
+      ).entries())
+        litChannel(
+          kit,
+          sink.at(x, y, 0, (turn * Math.PI) / 2),
+          length,
+          CHANNEL_WATTS,
+          i,
+        );
       const tone = kitRandom(from + 23),
         // Whole plates on a floor of no whole metres: they fill it and end with
         // it, or they would lie on the floor beside it.
@@ -369,9 +395,14 @@ export function stationKitPieces(
         rows,
         look,
         from,
-        (x, y) => pit(x, y) || !!border?.taken(x, y),
+        (x, y) =>
+          pit(x, y) ||
+          !!under?.(x, y) ||
+          !!hall?.channel(x, y) ||
+          !!border?.taken(x, y),
         kind === "street" ? 2 : kind === "shop" ? 1 : 0,
         look === "works" ? border?.tread : undefined,
+        hall?.field,
       ))
         kit.stamp(sink, tile.id, tile.x * sx, tile.y * sy, 0, 0, {
           stretch: sx === 1 && sy === 1 ? undefined : [sx, sy, 1],
@@ -381,7 +412,15 @@ export function stationKitPieces(
               ? shade * 0.72
               : tile.id.startsWith("floor.works")
                 ? TREAD_LIGHT
-                : shade,
+                : hall && tile.id.startsWith("floor.hangar")
+                  ? tone() < 0.3
+                    ? FIELD_LIGHT * 0.86
+                    : FIELD_LIGHT
+                  : hall
+                    ? look === "works"
+                      ? AISLE_LIGHT
+                      : shade
+                    : shade,
         });
     },
     floorGrate(sink, { w, d }) {
@@ -393,10 +432,12 @@ export function stationKitPieces(
         kit.stamp(along, id, at, 0, 0, 0, { stretch: [stretch, 1, 1] });
     },
     wall(sink, spec) {
-      const { length, low, seed, style, plain, factionId, far } = spec,
+      const { length, low, seed, style, factionId, far } = spec,
         faction = stationKitFaction(factionId) ?? options.faction,
         from = seed ?? Math.round(length * 8),
-        runs = low ? lowRun(length, from) : wallRun(length, from, style, plain);
+        runs = low
+          ? lowRun(length, from)
+          : wallRun(length, from, style, spec.plain, spec.behind);
       faces(sink, runs, 0, "solid", faction, far);
       if (!low) {
         if (stationHasBand(faction)) checks(sink, runs);
@@ -589,7 +630,7 @@ export function stationKitPieces(
           });
       }
     },
-    roof(sink, { w, d, room, bay, clear, taken, busy }) {
+    roof(sink, { w, d, room, bay, clear, taken, plain, busy }) {
       let seed = w * 31 + d;
       for (const c of room) seed = (seed * 33 + c.charCodeAt(0)) >>> 0;
       // A slab closes the roof and shows as seams between sheets of 4 m, small
@@ -618,7 +659,7 @@ export function stationKitPieces(
           );
         }
       const tiles = roofTiles(w, d, seed, bay, clear, taken),
-        small = busy && roofParts(w, d, seed, tiles, bay, clear, taken);
+        small = busy && roofParts(w, d, seed, tiles, bay, clear, taken, plain);
       for (const [x0, y0, x1, y1, z] of small ? small.stripes : [])
         sink.plate(
           "accent",
@@ -713,6 +754,10 @@ const FLOOR_LIGHT = {
   works: 0.85,
 } as const satisfies Record<StationRoomStyle, number>;
 const TREAD_LIGHT = 1.4;
+/** The heavy plates between the channels of a hall, and the aisle round them. */
+const FIELD_LIGHT = 0.78,
+  AISLE_LIGHT = 1.05,
+  CHANNEL_WATTS = 12;
 /** Shade of a lamp that waits for its work. */
 const UNLIT = 0.12;
 /** Shade of the bare roof between the plates: dark grey, never black. */

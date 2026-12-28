@@ -21,6 +21,7 @@
     "./hull-outline": "./src/hull-outline.ts",
     "./ship-systems": "./src/ship-systems.ts",
     "./component-control": "./src/component-control.ts",
+    "./fittings-window": "./src/fittings-window.ts",
     "./quantum-tank": "./src/quantum-tank.ts",
     "./ship-refuel": "./src/ship-refuel.ts",
     "./ship-trouble": "./src/ship-trouble.ts",

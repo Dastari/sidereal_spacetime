@@ -104,6 +104,7 @@ import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 import { pictureOfExterior } from "./ship-picture";
 import { tradeOf } from "./shop-trade";
+import { atJobBoard } from "@sidereal/content/station-job-boards";
 import { jobsOf } from "./station-jobs";
 import { haulsOf, ordersOf } from "./station-orders";
 import type { StationSpot } from "./component-control-station";
@@ -125,15 +126,6 @@ export function shopsInReach(connection: DbConnection | null) {
     return shop ? [{ id: shopPanel(shop.id), label: shop.name }] : [];
   });
 }
-
-/** The shop with this id on the station the player is on; every station can have one called that. */
-const shopHere = (connection: DbConnection, shopId: string) =>
-  stationShop(
-    shopId,
-    [...connection.db.visibleStationShops.iter()].find(
-      (row) => row.shopId === shopId,
-    )?.planId,
-  );
 
 function ownStationOf({ db }: DbConnection): OwnStationView | undefined {
   const offer = [...(db.ownStationOffers?.iter() ?? [])][0],
@@ -351,18 +343,20 @@ function frontOf(
   connection: DbConnection,
   shop: StationShop,
   host?: Pick<ShopHost, "talk">,
+  stationId?: string,
 ): Omit<ShopFront, "pending" | "notice"> & {
   row?: { stationId: string; open: boolean; testCredits: boolean };
 } {
   const { db } = connection;
   const row = [...db.visibleStationShops.iter()].find(
-    (r) => r.shopId === shop.id,
+    (r) =>
+      r.shopId === shop.id &&
+      (stationId === undefined || r.stationId === stationId),
   );
   const actor = activeCharacter(db);
   return {
     row,
     name: shop.name,
-    sign: shop.neon.text,
     icon: shopIcon(shop.neon.icon),
     accent: shop.neon.color,
     currency: shopCurrency(shop),
@@ -683,7 +677,13 @@ export function openStationShopService(
     spot?(): StationSpot | undefined;
   },
 ) {
-  const shop = shopHere(connection, shopId);
+  // Different stations can use the same shop id. Keep this window tied
+  // to the counter where it opened, even if its row leaves the view.
+  const counter = [...connection.db.visibleStationShops.iter()].find(
+    (row) => row.shopId === shopId,
+  );
+  const stationId = counter?.stationId;
+  const shop = stationShop(shopId, counter?.planId);
   if (!shop) return undefined;
   if (shop.service === "freight") {
     gameAudio.prepare("loader-seat");
@@ -715,10 +715,7 @@ export function openStationShopService(
   const orders = createOrders(connection, host);
   const order = orders.send;
   const destinations = deliveryAt(connection, shopId, host, orders);
-  // The shop row can leave the view while its window is still open. Remember
-  // which station to use when giving directions back to the counter.
   const service = host.service?.(shop.id);
-  const stationId = service && frontOf(connection, shop).row?.stationId;
   const directions = () => {
     const spot = host.spot?.(),
       here = [...connection.db.visibleStations.iter()].find(
@@ -809,7 +806,7 @@ export function openStationShopService(
 
   function read(): ShopView {
     const { db } = connection;
-    const { row, ...front } = frontOf(connection, shop!, host);
+    const { row, ...front } = frontOf(connection, shop!, host, stationId);
     const left = shelvesOf(connection, shop!, (host.now ?? Date.now)());
     const progress = [...db.ownProgress.iter()][0];
     const hullPlans = shopId === SHIP_BUILD_SHOP_ID ? plansOf() : undefined;
@@ -824,6 +821,13 @@ export function openStationShopService(
     const { items } = host.inventory();
     const carried = new Map(items.map((i) => [i.id, i]));
     const trade = tradeOf(connection, shop!, left, (host.now ?? Date.now)());
+    const bulletin =
+      row && front.connected && !front.closed && !atShelf ? trade : undefined;
+    const spot = host.spot?.(),
+      room = spot && station?.roomAt(spot.deck, spot.x, spot.y)?.id,
+      /** A board on the wall has the jobs, not the goods. */
+      atBoard =
+        !!room && atJobBoard(shop!.planId, shopId, room, [spot.x, spot.y]);
     /** What this shop gives for one now, and why not. */
     const pays = (
       worth: bigint,
@@ -944,9 +948,9 @@ export function openStationShopService(
           section: offer.section,
           price: askPrice({ shop: shop!, offer }, left(offer), SHOP_TERMS),
           usual: offer.price,
-          coming: trade.coming(offer),
-          origin: left(offer) === 0 ? trade.origin(offer) : undefined,
-          news: trade.news(definition.id),
+          coming: bulletin?.coming(offer),
+          origin: left(offer) === 0 ? bulletin?.origin(offer) : undefined,
+          news: bulletin?.news(definition.id),
           left: left(offer),
           level: offer.level,
           opensAt: offer.opensAt,
@@ -972,7 +976,10 @@ export function openStationShopService(
         name: CHIT_FACTIONS[shop!.faction].name,
         earned: purse(connection, shopCurrency(shop!))?.earned ?? 0,
       },
-      jobs: row ? jobsOf(connection, shopId, (host.now ?? Date.now)()) : [],
+      jobs:
+        bulletin || (row && front.connected && !front.closed && atBoard)
+          ? jobsOf(connection, shopId, (host.now ?? Date.now)())
+          : [],
       ...(bulkOffers(shop!).length && {
         orders: ordersOf(connection, shopId, (host.now ?? Date.now)(), atShelf),
       }),
@@ -1020,7 +1027,7 @@ export function openStationShopService(
             ];
           }),
       ],
-      trade: row ? trade.view : undefined,
+      trade: bulletin?.view,
       ...(shopId === SHIP_BUILD_SHOP_ID
         ? {
             ownShips: [...(db.ownYardOffers?.iter() ?? [])]
@@ -1304,7 +1311,7 @@ export function openStationShopService(
             void order(
               () => {
                 const at = moored(
-                  frontOf(connection, shop!, host).row?.stationId,
+                  frontOf(connection, shop!, host, stationId).row?.stationId,
                 ).at(-1);
                 return `The ${ship ? nameText(shipName(ship.prefab)) : "ship"} is yours${at ? `, at berth ${at.berthId}` : ""}.`;
               },

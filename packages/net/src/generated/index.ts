@@ -160,6 +160,7 @@ import LeaveInterviewReducer from "./leave_interview_reducer";
 import LeaveStationReducer from "./leave_station_reducer";
 import LeaveStationBerthReducer from "./leave_station_berth_reducer";
 import LetIntoHangarReducer from "./let_into_hangar_reducer";
+import LiftLoadReducer from "./lift_load_reducer";
 import LoadFactoryMachineReducer from "./load_factory_machine_reducer";
 import LoadStationFreightReducer from "./load_station_freight_reducer";
 import LockStationDoorReducer from "./lock_station_door_reducer";
@@ -235,6 +236,7 @@ import PressShipButtonReducer from "./press_ship_button_reducer";
 import PressStationDoorReducer from "./press_station_door_reducer";
 import PublishConstructionBlueprintReducer from "./publish_construction_blueprint_reducer";
 import PublishDefinitionReducer from "./publish_definition_reducer";
+import PutLoadDownReducer from "./put_load_down_reducer";
 import ReadStationAttackReducer from "./read_station_attack_reducer";
 import ReadThingReducer from "./read_thing_reducer";
 import ReadyAbilityReducer from "./ready_ability_reducer";
@@ -592,6 +594,7 @@ import VisibleBrokenCamerasRow from "./visible_broken_cameras_table";
 import VisibleBusyScreensRow from "./visible_busy_screens_table";
 import VisibleCaptainsRow from "./visible_captains_table";
 import VisibleCombatActionsRow from "./visible_combat_actions_table";
+import VisibleCrewCarryRow from "./visible_crew_carry_table";
 import VisibleCrewPresentationRow from "./visible_crew_presentation_table";
 import VisibleCrewStanceRow from "./visible_crew_stance_table";
 import VisibleCrewWorkRow from "./visible_crew_work_table";
@@ -2037,6 +2040,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleCombatActionsRow),
+  visibleCrewCarry: __table({
+    name: 'visible_crew_carry',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleCrewCarryRow),
   visibleCrewPresentation: __table({
     name: 'visible_crew_presentation',
     indexes: [
@@ -2643,6 +2653,7 @@ const reducersSchema = __reducers(
   __reducerSchema("leave_station", LeaveStationReducer),
   __reducerSchema("leave_station_berth", LeaveStationBerthReducer),
   __reducerSchema("let_into_hangar", LetIntoHangarReducer),
+  __reducerSchema("lift_load", LiftLoadReducer),
   __reducerSchema("load_factory_machine", LoadFactoryMachineReducer),
   __reducerSchema("load_station_freight", LoadStationFreightReducer),
   __reducerSchema("lock_station_door", LockStationDoorReducer),
@@ -2718,6 +2729,7 @@ const reducersSchema = __reducers(
   __reducerSchema("press_station_door", PressStationDoorReducer),
   __reducerSchema("publish_construction_blueprint", PublishConstructionBlueprintReducer),
   __reducerSchema("publish_definition", PublishDefinitionReducer),
+  __reducerSchema("put_load_down", PutLoadDownReducer),
   __reducerSchema("read_station_attack", ReadStationAttackReducer),
   __reducerSchema("read_thing", ReadThingReducer),
   __reducerSchema("ready_ability", ReadyAbilityReducer),

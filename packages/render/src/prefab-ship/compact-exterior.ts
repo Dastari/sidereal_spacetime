@@ -1,3 +1,4 @@
+import { renderRootReady } from "../mesh-readiness";
 import { appearFades, sharedByModels, takeTurns } from "../appear-fade";
 import { remoteJointMotion, splitRemoteJoints } from "./remote-joints";
 import { formationLights } from "./formation-lights";
@@ -10,6 +11,7 @@ import {
   type HullSurface,
   type PaintBatch,
 } from "./distant-hull";
+import type { Solid } from "./far-shape";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { PATTERN_ATTRIBUTE, PatternPaint, patternOn } from "../surface-pattern";
 import {
@@ -30,6 +32,32 @@ import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
 
+interface PartRange {
+  object: string;
+  indexStart: number;
+  indexCount: number;
+}
+const rangesOf = (mesh: Mesh): readonly PartRange[] =>
+  mesh.metadata?.authoredStudy?.placementRanges ?? [];
+/** The triangles that stay when these mounts are gone: the same list when nothing goes, none when all does. */
+function trianglesLeft(
+  all: ArrayLike<number>,
+  ranges: readonly PartRange[],
+  missing: ReadonlySet<string>,
+) {
+  const cut = ranges.filter(
+    ({ object }) =>
+      /^(?:mount|propulsion|core):/.test(object) &&
+      missing.has(object.slice(object.indexOf(":") + 1)),
+  );
+  if (!cut.length || !all.length) return all;
+  if (cut.length === ranges.length) return;
+  const indices = Uint32Array.from(all);
+  for (const { indexStart, indexCount } of cut)
+    indices.fill(indices[indexStart]!, indexStart, indexStart + indexCount);
+  return indices;
+}
+
 const skinOn = (mesh: Mesh) =>
   mesh.isVerticesDataPresent("shipSkin")
     ? ((mesh.material as PBRMaterial).pluginManager?.getPlugin("ShipSkin") as
@@ -40,6 +68,21 @@ const skinOn = (mesh: Mesh) =>
  * Only static opaque paint is baked. Retain glass, lamps, masks and overlays
  * as individual sources. Never sample a private deck or an instance pose. */
 export function compactExterior(meshes: readonly Mesh[], joint = false) {
+  const steps = compactExteriorSteps(meshes, joint);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+/** So many corners between two pauses. */
+const CORNERS = 4096;
+/** The same in small steps, for a ship that is being flown. `within`: the frame it is made for, when it is
+ * not that of the world. The ship may move between two steps. */
+export function* compactExteriorSteps(
+  meshes: readonly Mesh[],
+  joint = false,
+  within?: TransformNode,
+) {
   const batches: Mesh[] = [];
   let vertices = 0,
     indices = 0;
@@ -68,7 +111,7 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
   if (
     (joint
       ? !batches.length || batches.length !== meshes.length
-      : batches.length < 8) ||
+      : batches.length < (within ? 2 : 8)) ||
     vertices > 580000
   )
     return;
@@ -90,9 +133,13 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
   let paintwork: HullSurface["paintwork"];
   // The panel lines, slots and bolts of the hull. Everything else is plain there.
   const skin = joint ? undefined : batches.map(skinOn).find(Boolean),
-    skins = skin && new Float32Array(vertices * 2);
+    skins = skin && new Float32Array(vertices * 2),
+    /** Each part keeps its own finish, named in the fourth channel of its colour. */
+    finished = !!skin || !!within;
   let base = 0,
     offset = 0;
+  /** Which triangles belong to which part of the ship. */
+  const ranges: PartRange[] = [];
   const v = Vector3.Zero(),
     normal = Matrix.Identity();
   for (const mesh of batches) {
@@ -120,7 +167,12 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
       }
       slot++;
     }
-    const world = mesh.computeWorldMatrix(true);
+    yield;
+    const world = within
+      ? mesh
+          .computeWorldMatrix(true)
+          .multiply(Matrix.Invert(within.computeWorldMatrix(true)))
+      : mesh.computeWorldMatrix(true);
     world.toNormalMatrix(normal);
     const band = patternOn(mesh, mat);
     if (band) {
@@ -140,6 +192,7 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
       for (let i = base; i < base + mesh.getTotalVertices(); i++)
         skins?.set(PLAIN_AT, i * 2);
     for (let i = 0; i < mesh.getTotalVertices(); i++) {
+      if (i % CORNERS === CORNERS - 1) yield;
       const j = 3 * i,
         k = 4 * i,
         p = 3 * (base + i),
@@ -163,8 +216,10 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
       colors[c] = tint.r * (paint?.[k] ?? 1);
       colors[c + 1] = tint.g * (paint?.[k + 1] ?? 1);
       colors[c + 2] = tint.b * (paint?.[k + 2] ?? 1);
-      colors[c + 3] = skins ? (solid ? (paint?.[k + 3] ?? 1) : row) : 1;
+      colors[c + 3] = finished ? (solid ? (paint?.[k + 3] ?? 1) : row) : 1;
     }
+    for (const range of rangesOf(mesh))
+      ranges.push({ ...range, indexStart: offset + range.indexStart });
     const ccw =
       (mesh.sideOrientation ===
         Constants.MATERIAL_CounterClockWiseSideOrientation) !==
@@ -176,20 +231,32 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
     }
     base += mesh.getTotalVertices();
   }
+  yield;
   const scene = batches[0].getScene();
   const mesh = new Mesh(batches[0].name + ":formation", scene);
-  const data = new VertexData();
-  data.positions = positions;
-  data.normals = normals;
-  data.colors = colors;
-  if (uvs) data.uvs = uvs;
-  data.indices = triangles;
-  data.applyToMesh(mesh);
-  if (paintwork)
-    mesh.setVerticesData(PATTERN_ATTRIBUTE, paintwork.marks, false, 3);
-  if (skins) mesh.setVerticesData("shipSkin", skins, false, 2);
-  mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
   mesh.isVisible = false;
+  let whole = false;
+  try {
+    // One buffer for each pause: a large ship sends 20 MB to the card.
+    mesh.setVerticesData("position", positions);
+    yield;
+    mesh.setVerticesData("normal", normals);
+    yield;
+    mesh.setVerticesData("color", colors);
+    yield;
+    if (uvs) mesh.setVerticesData("uv", uvs);
+    if (paintwork)
+      mesh.setVerticesData(PATTERN_ATTRIBUTE, paintwork.marks, false, 3);
+    if (skins) mesh.setVerticesData("shipSkin", skins, false, 2);
+    yield;
+    mesh.setIndices(triangles, positions.length / 3);
+    yield;
+    whole = true;
+  } finally {
+    // Whoever made it stopped halfway.
+    if (!whole) mesh.dispose();
+  }
+  mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
   mesh.isPickable = false;
   mesh.hasVertexAlpha = false;
   mesh.metadata = joint
@@ -199,17 +266,27 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
   finish.albedoColor = Color3.White();
   if (paintwork) new PatternPaint(finish, paintwork.pattern);
   // Match the public hull's key-light share across both paint and joint swaps.
-  const { directIntensity, metallicF0Factor } = batches[0]
-    .material as PBRMaterial;
+  const {
+    directIntensity,
+    metallicF0Factor,
+    maxSimultaneousLights,
+    twoSidedLighting,
+    backFaceCulling,
+  } = batches[0].material as PBRMaterial;
   finish.directIntensity = directIntensity;
+  if (within) {
+    finish.maxSimultaneousLights = maxSimultaneousLights;
+    finish.twoSidedLighting = twoSidedLighting;
+    finish.backFaceCulling = backFaceCulling;
+  }
   finish.metallicF0Factor = metallicF0Factor;
   finish.allowShaderHotSwapping = false;
   finish.metallic = 0.24;
   finish.roughness = 0.62;
-  if (skin) {
+  if (finished) {
     applySurfaceFinish(finish, "plastic-light", { clearCoat: false });
     new ShipFinishes(finish);
-    skin.putOn(finish);
+    skin?.putOn(finish);
   }
   if (emission) {
     const texture = RawTexture.CreateRGBATexture(
@@ -233,6 +310,7 @@ export function compactExterior(meshes: readonly Mesh[], joint = false) {
     mesh,
     replaced: new Set(batches),
     surface: { positions, colors, indices: triangles, paintwork },
+    ranges,
   };
 }
 
@@ -305,7 +383,7 @@ const LEAST_POINT = 1 / 55;
 export interface EnginePoints {
   jets: readonly Pick<
     ExhaustJet,
-    "radius" | "nozzleX" | "nozzleY" | "height" | "exhaustX" | "exhaustY"
+    "id" | "radius" | "nozzleX" | "nozzleY" | "height" | "exhaustX" | "exhaustY"
   >[];
   colour: Color3;
 }
@@ -433,18 +511,42 @@ export function reliefMesh(
   return mesh;
 }
 
-/** The crudest version of a ship wears the same paint, finish and engine lights. */
+/** What stands on the hull but is no part of its merged paint: guns, dishes, hoods and glass. */
+const alsoThere = (
+  meshes: readonly Mesh[],
+  missing: ReadonlySet<string> = new Set(),
+): Solid[] =>
+  meshes.flatMap((mesh) => {
+    const positions = mesh.getVerticesData("position"),
+      indices = trianglesLeft(mesh.getIndices() ?? [], rangesOf(mesh), missing);
+    return positions && indices
+      ? [
+          {
+            positions,
+            indices,
+            at: Float32Array.from(mesh.computeWorldMatrix(true).m),
+          },
+        ]
+      : [];
+  });
+
+/** The crudest version of a ship wears the same paint, finish and engine lights, and has its shape: until the
+ * ship is worked out it is a plan of plain blocks. */
 function paintProxy(
   mesh: Mesh,
   { material, metadata }: Mesh,
   data: BakedHull,
   engines?: EnginePoints,
 ) {
-  const p = mesh.getVerticesData("position"),
-    n = mesh.getVerticesData("normal"),
-    indices = mesh.getIndices();
-  if (!p || !n || !indices || mesh.isDisposed()) return false;
-  const world = mesh.computeWorldMatrix(true),
+  const blocks = {
+    p: mesh.getVerticesData("position"),
+    n: mesh.getVerticesData("normal"),
+    indices: mesh.getIndices(),
+  };
+  if (!blocks.p || !blocks.n || !blocks.indices || mesh.isDisposed())
+    return false;
+  const { far } = data,
+    world = mesh.computeWorldMatrix(true),
     back = Matrix.Invert(world),
     at = Vector3.Zero();
   /** To the frame of the ship and back. */
@@ -460,10 +562,11 @@ function paintProxy(
     }
     return to;
   };
-  const positions = moved(p, world, true),
-    normals = moved(n, world, false),
-    uvs = new Float32Array((2 * p.length) / 3);
-  for (let i = 0; i < p.length; i += 3)
+  const positions = far?.positions ?? moved(blocks.p, world, true),
+    normals = far?.normals ?? moved(blocks.n, world, false),
+    indices = far?.indices ?? blocks.indices,
+    uvs = new Float32Array((2 * positions.length) / 3);
+  for (let i = 0; i < positions.length; i += 3)
     projectedPaint(
       data,
       [...positions.subarray(i, i + 3)],
@@ -474,8 +577,8 @@ function paintProxy(
   const hull = { positions, normals, uvs, indices },
     made = engines?.jets.length ? withPoints(hull, engines.jets) : undefined,
     vd = new VertexData();
-  vd.positions = made ? moved(made.positions, back, true) : p;
-  vd.normals = made ? moved(made.normals, back, false) : n;
+  vd.positions = moved(made?.positions ?? positions, back, true);
+  vd.normals = moved(made?.normals ?? normals, back, false);
   vd.uvs = made?.uvs ?? uvs;
   if (made) vd.uvs2 = made.lit;
   vd.indices = made?.indices ?? indices;
@@ -534,26 +637,20 @@ export function remainingExterior<T extends { mesh: Mesh }>(
 ): T[] {
   if (!missing.size) return parts;
   return parts.flatMap((part) => {
-    const ranges = part.mesh.metadata?.authoredStudy?.placementRanges as
-      { object: string; indexStart: number; indexCount: number }[] | undefined;
-    const cut = ranges?.filter(
-      ({ object }) =>
-        /^(?:mount|propulsion|core):/.test(object) &&
-        missing.has(object.slice(object.indexOf(":") + 1)),
-    );
-    if (!cut?.length) return [part];
-    if (cut.length === ranges!.length) return [];
-    const indices = Uint32Array.from(part.mesh.getIndices() ?? []);
-    if (!indices.length) return [part];
+    const all = part.mesh.getIndices() ?? [],
+      indices = trianglesLeft(all, rangesOf(part.mesh), missing);
+    if (!indices) return [];
+    if (indices === all) return [part];
     const mesh = part.mesh.clone(part.mesh.name + ":damaged", null, true);
     mesh.makeGeometryUnique();
-    for (const { indexStart, indexCount } of cut)
-      indices.fill(indices[indexStart]!, indexStart, indexStart + indexCount);
-    mesh.setIndices(indices);
+    mesh.setIndices(indices as Uint32Array);
     parent.onDisposeObservable.addOnce(() => mesh.dispose());
     return [{ ...part, mesh }];
   });
 }
+
+/** So many frames at most for the shaders of a hull that has lost a part. */
+const MOST_WAIT = 240;
 
 /** All consumers of one exterior share one merged source. Door nodes live
  * directly under full and stay independent of this distance switch. */
@@ -573,6 +670,13 @@ export function formationBank<T extends { mesh: Mesh }>(
   let simple: readonly [below: number, until: number] = [152, 176];
   let lamps: Mesh | undefined;
   let painted = false;
+  /** The small shapes of one ship that lost parts. `drop` ends them, also before they are there. */
+  let without:
+    | ((
+        missing: ReadonlySet<string>,
+        receive: (relief: T, plain: T) => void,
+      ) => { drop(): void })
+    | undefined;
   let cancel: (() => void) | undefined;
   let split: ReturnType<typeof splitRemoteJoints<T>> | undefined;
   let hoods: T[] = [];
@@ -590,7 +694,7 @@ export function formationBank<T extends { mesh: Mesh }>(
       return joint;
     }));
   };
-  const compactParts = (parts: T[]) => {
+  const compactParts = (parts: T[], all: readonly T[]) => {
     if (formation) return formation;
     const result = compactExterior(parts.map((p) => p.mesh));
     if (!result) return (formation = parts);
@@ -599,8 +703,65 @@ export function formationBank<T extends { mesh: Mesh }>(
     // lines. A new hull has few triangles, so it can keep its own shape for longer.
     const layered = !!skinOn(result.mesh);
     if (layered) simple = [96, 112];
+    const others = all
+        .map((p) => p.mesh)
+        .filter((m) => !result.replaced.has(m)),
+      budget = proxy ? proxy.getTotalIndices() / 3 : 0;
+    if (proxy)
+      without = (missing, receive) => {
+        const made: Mesh[] = [],
+          lit = engines && {
+            ...engines,
+            jets: engines.jets.filter(
+              ({ id }) => !missing.has(id.replace(/^mount-|#.*$/g, "")),
+            ),
+          },
+          indices = trianglesLeft(
+            result.surface.indices,
+            result.ranges,
+            missing,
+          ) as Uint32Array | undefined,
+          stop =
+            indices &&
+            scheduleBake(
+              {
+                ...{ ...result.surface, indices, always: layered },
+                far: { also: alsoThere(others, missing), budget },
+              },
+              (data) => {
+                if (!data?.far || root.isDisposed() || scene.isDisposed) return;
+                const mesh = reliefMesh(
+                    root,
+                    data,
+                    result.mesh.material as PBRMaterial,
+                    lit,
+                  ),
+                  plain = proxy.clone(proxy.name + ":damaged", null, true);
+                made.push(mesh, plain);
+                plain.parent = proxy.parent;
+                plain.makeGeometryUnique();
+                paintProxy(plain, mesh, data, lit);
+                moldedLightRig(scene).include(made);
+                receive(part(mesh), part(plain));
+              },
+              layered,
+            );
+        return {
+          drop() {
+            stop?.();
+            const [mesh, plain] = made.splice(0);
+            // They share their paint.
+            plain?.dispose(false, false);
+            mesh?.dispose(false, true);
+          },
+        };
+      };
     cancel = scheduleBake(
-      { ...result.surface, always: layered },
+      {
+        ...result.surface,
+        always: layered,
+        far: proxy && { also: alsoThere(others), budget },
+      },
       (data) => {
         if (!data || root.isDisposed() || scene.isDisposed) return;
         const mesh = reliefMesh(
@@ -636,7 +797,7 @@ export function formationBank<T extends { mesh: Mesh }>(
       if (!proxy || typeof Worker === "undefined") return false;
       const parts = read();
       if (!parts) return false;
-      compactParts(partition(parts).stationary);
+      compactParts(partition(parts).stationary, parts);
       // A scheduled bake is not an available replacement. Keep the loaded
       // formation geometry until both the relief and proxy paint exist.
       return painted;
@@ -670,7 +831,62 @@ export function formationBank<T extends { mesh: Mesh }>(
         if (hood.root.parent !== parent) hood.root.parent = parent;
       };
       let missing = new Set<string>();
+      /** The small shapes of this ship alone, once it has lost something. */
+      interface Own {
+        drop(): void;
+        shell?: TransformNode;
+        plain?: TransformNode;
+      }
+      let own: Own | undefined, making: Own | undefined;
+      /** Seconds until they are made: a salvo often takes more than one. Nothing when they need not be. */
+      let wait: number | undefined;
+      const plainNode = () => own?.plain ?? (original?.[0] as TransformNode);
+      const endMaking = () => {
+        making?.drop();
+        making = undefined;
+      };
+      const endOwn = () => {
+        own?.shell?.dispose();
+        own?.plain?.dispose();
+        own?.drop();
+        own = undefined;
+      };
+      const makeOwn = () => {
+        if (!coarse || !without) return;
+        const next: Own = (making = without(missing, (fine, plain) => {
+          const node = (name: string, of: T) => {
+            const made = new TransformNode(full.name + name, scene);
+            made.parent = coarse;
+            made.setEnabled(false);
+            instantiate([of], made, shipId);
+            return made;
+          };
+          next.shell = node(":shell-damaged", fine);
+          next.plain = node(":plain-damaged", plain);
+          const before = shellVisible ? (own?.shell ?? shell) : plainNode();
+          // What is thrown away now cannot fade out.
+          takeTurns(
+            own ? undefined : before,
+            shellVisible ? next.shell : next.plain,
+          );
+          endOwn();
+          own = next;
+          making = undefined;
+        }));
+      };
+      full.onDisposeObservable.addOnce(() => {
+        endMaking();
+        endOwn();
+      });
+      /** The hull as it was before a part was lost. It stays in the picture until the new one can be drawn. */
+      let before: TransformNode[] = [],
+        waited = 0;
+      const dropBefore = () => {
+        for (const node of before) node.dispose();
+        before = [];
+      };
       const releaseFull = () => {
+        dropBefore();
         hood?.root.dispose();
         hood = undefined;
         if (shellVisible) motion.releaseDetail();
@@ -688,8 +904,22 @@ export function formationBank<T extends { mesh: Mesh }>(
           if (ids.length === missing.size && ids.every((id) => missing.has(id)))
             return false;
           missing = new Set(ids);
-          releaseFull();
           motion.lost(ids);
+          endMaking();
+          wait = missing.size ? 0.7 : undefined;
+          if (!missing.size && own) {
+            endOwn();
+            shell?.setEnabled(false);
+            plainNode()?.setEnabled(true);
+            shellVisible = false;
+          }
+          const shown = [close, distant].filter((node) => !!node);
+          // A second loss before the hull of the first one was ever drawn: the old one stays.
+          if (before.length) for (const node of shown) node.dispose();
+          else before = shown;
+          waited = 0;
+          close = distant = detail = reduced = undefined;
+          compact = simplified = false;
           return true;
         },
         releaseFull,
@@ -707,23 +937,37 @@ export function formationBank<T extends { mesh: Mesh }>(
           dt: number,
           px: number,
           level: "full" | "proxy" | "hidden",
+          dead = false,
         ) {
+          motion.stop(dead);
           // Preserve the baked silhouette below the access/door tier as well.
           // Past the readable range the single painted instance takes over.
           const visible = level === "proxy" && !!coarse && !!relief && px > 0;
+          // In time before it is so small.
+          if (
+            wait !== undefined &&
+            painted &&
+            without &&
+            (level !== "full" || px < 260) &&
+            (wait -= dt) <= 0
+          ) {
+            wait = undefined;
+            makeOwn();
+          }
           // On its way out it stays as it is.
           const goes = coarse && appearFades(scene)?.leaving(coarse);
           if (visible !== shellVisible && !goes) {
             shellVisible = visible;
-            if (visible && !shell && coarse && relief) {
+            if (visible && !shell && !own && coarse && relief) {
               shell = new TransformNode(full.name + ":shell", scene);
               shell.parent = coarse;
               instantiate([relief], shell, shipId);
             }
             // A coarse hull is one mesh.
-            const [plain] = (original ?? []) as TransformNode[];
-            if (visible) takeTurns(plain, shell);
-            else takeTurns(shell, plain);
+            const plain = plainNode(),
+              fine = own?.shell ?? shell;
+            if (visible) takeTurns(plain, fine);
+            else takeTurns(fine, plain);
           }
           if (visible && split && coarse) {
             motion.show(split, coarse, false);
@@ -740,6 +984,13 @@ export function formationBank<T extends { mesh: Mesh }>(
           motion.show(bank, full, !next);
           raiseHood(full);
           const simplify = next && !!relief && px < simple[simplified ? 1 : 0];
+          const now = next ? distant : close;
+          if (
+            before.length &&
+            now &&
+            (++waited > MOST_WAIT || renderRootReady(now))
+          )
+            dropBefore();
           if (
             next === compact &&
             (next ? distant : close) &&
@@ -750,7 +1001,7 @@ export function formationBank<T extends { mesh: Mesh }>(
           if (next && !distant) {
             distant = new TransformNode(full.name + ":formation", scene);
             distant.parent = full;
-            const merged = compactParts(parts);
+            const merged = compactParts(parts, all);
             if (cancel) {
               // Keep transparent surfaces, lamps and effects identical at both sizes.
               place(merged.slice(1), distant);

@@ -4,10 +4,17 @@ export { frame, room } from "../kit/phone/frame";
 export { coreSteps } from "./core";
 export { jobCards } from "./jobs";
 export { workshopLayout, freightPage, fuelPage } from "./industry";
-export { layout, clearMarkers, moveCoveredObjectives, zones } from "./play";
+export {
+  layout,
+  clearMarkers,
+  moveCoveredObjectives,
+  zones,
+  chatRect,
+} from "./play";
 export { accessOpen, backAccess, accessPage } from "./access";
 export { waitingForShip, assignmentPage } from "./assignment";
 export { foot, playing, pickerOpen } from "./foot";
+export { goalLine, goalOf } from "./goal";
 export { helm, canShoot } from "./helm";
 export { qualitySection, graphicChoices } from "./graphics";
 export { menu, backMenu } from "./menu";
@@ -33,4 +40,4 @@ export {
   loadingPage,
   rosterPage,
 } from "./entry";
-export { chatPage, tradePage, backTrade } from "./exchange";
+export { chatPage, tradeCard, tradePage, backTrade } from "./exchange";

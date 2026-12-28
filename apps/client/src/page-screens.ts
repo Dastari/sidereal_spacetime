@@ -195,6 +195,24 @@ export function pageScreenTip(
     ],
   };
 }
+/** Machines with a glass of their own: their window first, then the page on the glass. */
+export const withGlasses = (
+  machines: readonly TipObject[],
+  places: readonly PageScreenPlace[],
+  at: (place: PageScreenPlace) => Parameters<typeof pageScreenTip>[1],
+) =>
+  machines.map((machine) => {
+    const glass = places.find(({ id }) => id === machine.id);
+    return glass
+      ? {
+          ...machine,
+          offers: [
+            ...machine.offers,
+            ...pageScreenTip(glass, at(glass)).offers,
+          ],
+        }
+      : machine;
+  });
 /** The renderer knows it as one of the machines that stand there. */
 export const pageScreenThing = (id: string) => stationThingId("machine", id);
 

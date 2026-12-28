@@ -4,7 +4,8 @@
  *   ?prefab=ind.m.mule-plan&w=960&h=540&engine=webgl
  *   __areas.at = {x, y, heading} counts from the middle of the dark field.
  *   __areas.look = id of a ready look, "dark-field" unless set.
- *   __areas.view = "flight" | "deck" | "helm"; __areas.half = metres from the middle to the upper edge
+ *   __areas.view = "flight" | "deck" | "helm" | "eva"; __areas.half = metres from the middle to the upper edge
+ *   __areas.bodies, .gate and .station: what else lies there, x and y in metres from the ship.
  *   __areas.storm("near" | "far" | "none") stops the clock of the lightning in its brightest moment.
  */
 import { createWorld, type SceneState } from "@sidereal/render";
@@ -19,6 +20,9 @@ import { strikeAt, strikeLight } from "@sidereal/sim/ambience";
 import { fieldRocksInCell } from "@sidereal/sim/asteroid-fields";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { spaceRegion } from "@sidereal/sim/space-background";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import type { JumpGateState } from "../../packages/render/src/jump-gate";
+import type { StationDockingState } from "../../packages/render/src/station-docking";
 
 import { prefabNozzleLayout } from "../../packages/render/src/prefab-ship/exhaust";
 import { asteroidMineral } from "../../packages/render/src/environment/asteroid-voxel";
@@ -97,7 +101,11 @@ async function main() {
     ambienceLook(areas.look)?.ambience.storm?.perMinute || 14;
   const areas = {
     at: { x: 0, y: 0, heading: 0 },
-    view: "flight" as "flight" | "deck" | "helm",
+    view: "flight" as "flight" | "deck" | "helm" | "eva",
+    /** What else lies there, metres from the ship. */
+    bodies: [] as Body[],
+    gate: undefined as { x: number; y: number; look?: string } | undefined,
+    station: undefined as { x: number; y: number } | undefined,
     half: 60,
     calm: false,
     /** Which kind of field lies there. */
@@ -120,7 +128,13 @@ async function main() {
     show() {
       const x = MIDDLE.x + areas.at.x,
         y = MIDDLE.y + areas.at.y;
-      rocks = rocksNear(x, y);
+      rocks = [
+        ...rocksNear(x, y),
+        ...areas.bodies.map((b) => ({
+          ...{ vx: 0, vy: 0, heading: 0, omega: 0, seed: 117, ...b },
+          ...{ x: x + b.x, y: y + b.y },
+        })),
+      ];
       Object.assign(state, { x, y, heading: areas.at.heading });
       state.reducedFlash = areas.calm;
       state.flightActuators = nozzles.map((n) => ({
@@ -141,6 +155,13 @@ async function main() {
         ...{ payload: "he", radiusM: 9, hit: true },
         impactMicros: BigInt(Math.round(b.at * 1000)),
       }));
+      state.stations = areas.station && [
+        {
+          ...{ id: "keystone", planId: KEYSTONE_PLAN.id },
+          ...{ planRevision: KEYSTONE_PLAN.revision, factionId: "federation" },
+          ...{ x: x + areas.station.x, y: y + areas.station.y, heading: 0 },
+        },
+      ];
       world.update({ ...state });
     },
     storm(kind: "near" | "far" | "deep" | "none", after = 0) {
@@ -203,8 +224,35 @@ async function main() {
       return rocks.length;
     },
   };
+  const gates = (): JumpGateState[] =>
+      areas.gate
+        ? [
+            {
+              ...{ id: "review-gate", look: areas.gate.look ?? "ring" },
+              ...{ shipId: "", factionId: "federation", heading: 0 },
+              ...{ x: state.x + areas.gate.x, y: state.y + areas.gate.y },
+              ...{ busy: false, arriving: 0 },
+              ...{ phase: "standby", elapsed: 0, length: 1 },
+            },
+          ]
+        : [],
+    docks = (): StationDockingState | undefined =>
+      areas.station && {
+        ...{ revision: "review", stationId: "keystone", plan: KEYSTONE_PLAN },
+        factionId: "federation",
+        pose: {
+          ...{ x: state.x + areas.station.x, y: state.y + areas.station.y },
+          heading: 0,
+        },
+        traffic: { taken: new Set(), closed: new Set() },
+        ...{ ships: [], inside: false },
+      };
   const world = await createWorld(canvas, () => {}, {
-    sharedWorld: { bodies: () => rocks },
+    sharedWorld: {
+      bodies: () => rocks,
+      gates: () => ({ gates: gates() }),
+      docks,
+    },
     construction: {
       instanceId: ship.layout.id,
       documentJson: JSON.stringify(ship),
@@ -227,7 +275,7 @@ async function main() {
       }
       camera.target.set(0, 0, 0);
       camera.radius = areas.half / Math.tan(camera.fov / 2);
-      camera.beta = areas.view === "deck" ? 0.42 : 0.015;
+      camera.beta = { deck: 0.42, eva: 0.22, flight: 0.015 }[areas.view];
       camera.alpha = Math.atan2(-ahead.z, -ahead.x);
     },
   });

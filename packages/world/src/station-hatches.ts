@@ -21,6 +21,7 @@ import {
   chamberPull,
   chamberSpot,
   hatchFromInside,
+  hatchFront,
   hatchMouth,
   hatchPlace,
   hatchUse,
@@ -36,6 +37,7 @@ import {
 } from "@sidereal/sim/station-docking";
 import { activeCharacterFor } from "./active-character";
 import { isTestCopy } from "./armoury";
+import { isAway } from "./clear-doorway";
 import { saveCharacter } from "./character-place";
 import { closeVisor, isDead } from "./combat-damage";
 import { floatFree, leaveSuit, ownedDeckAccess } from "./eva";
@@ -128,6 +130,20 @@ export function peopleAt(
   return at;
 }
 
+/** Nobody who left the game or is dead stays in this hatch: others could not use it for as long as they
+ * are away (#2489). They stand in front of it from now on. */
+export function clearHatch(
+  ctx: Context,
+  host: Host,
+  plan: StationPlan,
+  hatch: StationBerth,
+) {
+  const { chamber, doorway } = peopleAt(ctx, host, plan, hatch),
+    [x, y] = hatchFront(plan, hatch);
+  for (const { body, deck } of [...chamber, ...doorway])
+    if (isAway(ctx, body))
+      placeOnStation(ctx, body.id, host.stationId, { deck, x, y });
+}
 export function startCycle(
   ctx: Context,
   stationId: string,
@@ -259,11 +275,11 @@ function stepInnerDoor(
     if (row.clearMicros) saveHatch(ctx.db, { ...row, clearMicros: 0n });
   } else if (!row.clearMicros)
     saveHatch(ctx.db, { ...row, clearMicros: now(ctx) });
-  else if (
-    now(ctx) - row.clearMicros >= LOCK.holdMicros &&
-    !placed.some(({ place }) => place === "doorway")
-  )
-    dropHatch(ctx.db, row);
+  else if (now(ctx) - row.clearMicros >= LOCK.holdMicros) {
+    if (inside.length) clearHatch(ctx, host, plan, hatch);
+    if (!peopleAt(ctx, host, plan, hatch).doorway.length)
+      dropHatch(ctx.db, row);
+  }
 }
 
 function stepCycle(

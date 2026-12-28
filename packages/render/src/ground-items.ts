@@ -10,7 +10,9 @@ import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
 import { looseLook, type CrewAppearance } from "./crew/appearance";
 import { loadWornItem } from "./crew/worn-item-view";
+import { isBulky } from "@sidereal/sim/carry-load";
 import { placeItemModel } from "./item-model-view";
+import { loadHandover } from "./load-handover";
 export type GroundItem = {
   id: string;
   definitionId: string;
@@ -56,6 +58,27 @@ export async function loadGroundItem(
   return { asset, root };
 }
 const LAID_DOWN = new Set(["uniform", "chest", "legs"]);
+/** Turns the model the way it lies on a floor, with the middle of its underside at the origin. */
+export function layDown(placement: TransformNode, d: InventoryDefinition) {
+  const magazine = AMMO_ITEM_IDS.includes(d.id);
+  // Larger than the one in the gun, so that it can be seen on a deck.
+  if (magazine) placement.scaling.setAll(0.55);
+  // Anything with a grip lies on its side, and so does a magazine.
+  if (magazine || d.equipSlot === "hand") placement.rotation.z = Math.PI / 2;
+  // The outer side of a pack and the front of everything else show.
+  // Clothes lie on their back; standing up they look like a person.
+  if (wornModel(d) && d.equipSlot !== "back") {
+    placement.rotation.y = Math.PI;
+    if (LAID_DOWN.has(d.equipSlot!)) placement.rotation.x = Math.PI / 2;
+  }
+  for (const mesh of placement.getChildMeshes()) mesh.computeWorldMatrix(true);
+  const bounds = placement.getHierarchyBoundingVectors(true);
+  placement.position.set(
+    -(bounds.min.x + bounds.max.x) / 2,
+    -bounds.min.y,
+    -(bounds.min.z + bounds.max.z) / 2,
+  );
+}
 const LABEL_OFFSET = new Vector3(0, 0.75, 0);
 
 /** Presentation only. Ground positions and item discovery are supplied by authority. */
@@ -80,20 +103,40 @@ export function createGroundItems(
       z: number;
       enabled: boolean;
       seenStamp: number;
+      fresh: boolean;
+      /** It still comes down out of somebody's arms. */
+      lands?: () => boolean;
     }
   >();
+  const handover = loadHandover(scene);
+  /** What somebody lifts now, drawn until the arms draw it. */
+  let leaving: { stays: () => boolean; gone: () => void }[] = [];
+  const load = (row: GroundItem, root: TransformNode) => ({
+    kind: "item" as const,
+    look: row.definitionId,
+    at: root.computeWorldMatrix(true).clone(),
+  });
   const labelWorld = new Vector3();
   let own: CrewAppearance | undefined,
     disposed = false,
     visible = false,
     updateStamp = 0,
     loaded = false;
-  const remove = (id: string) => {
+  const remove = (id: string, lifted = false) => {
     const entry = entries.get(id);
     if (entry) {
       entries.delete(id);
-      entry.asset?.dispose();
-      entry.root.dispose();
+      const gone = () => {
+        entry.asset?.dispose();
+        entry.root.dispose();
+      };
+      const d = lifted && entry.enabled && itemDefinitionOf(entry.row);
+      if (d)
+        leaving.push({
+          stays: handover.leave(load(entry.row, entry.root)),
+          gone,
+        });
+      else gone();
     }
   };
   function update(
@@ -102,6 +145,8 @@ export function createGroundItems(
     isVisible?: (row: GroundItem) => boolean,
   ) {
     visible = shown;
+    if (leaving.length)
+      leaving = leaving.filter(({ stays, gone }) => stays() || gone());
     if (loaded) {
       loaded = false;
       onLoaded?.();
@@ -134,6 +179,8 @@ export function createGroundItems(
         if (!d) continue;
         const root = new TransformNode("ground-item:" + row.id, scene);
         root.parent = ship;
+        // Out of sight until it is known that nobody holds it.
+        root.setEnabled(false);
         entry = {
           row,
           root,
@@ -141,8 +188,9 @@ export function createGroundItems(
           x: Number.NaN,
           y: Number.NaN,
           z: Number.NaN,
-          enabled: !shown,
+          enabled: false,
           seenStamp: stamp,
+          fresh: true,
         };
         entries.set(row.id, entry);
         const owned = entry;
@@ -155,27 +203,7 @@ export function createGroundItems(
             }
             owned.asset = asset;
             placement.name = "ground-surface:" + row.id;
-            const magazine = AMMO_ITEM_IDS.includes(d.id);
-            // Larger than the one in the gun, so that it can be seen on a deck.
-            if (magazine) placement.scaling.setAll(0.55);
-            // Anything with a grip lies on its side, and so does a magazine.
-            if (magazine || d.equipSlot === "hand")
-              placement.rotation.z = Math.PI / 2;
-            // The outer side of a pack and the front of everything else show.
-            // Clothes lie on their back; standing up they look like a person.
-            if (wornModel(d) && d.equipSlot !== "back") {
-              placement.rotation.y = Math.PI;
-              if (LAID_DOWN.has(d.equipSlot!))
-                placement.rotation.x = Math.PI / 2;
-            }
-            for (const mesh of placement.getChildMeshes())
-              mesh.computeWorldMatrix(true);
-            const bounds = placement.getHierarchyBoundingVectors(true);
-            placement.position.set(
-              -(bounds.min.x + bounds.max.x) / 2,
-              -bounds.min.y,
-              -(bounds.min.z + bounds.max.z) / 2,
-            );
+            layDown(placement, d);
             placement.parent = owned.root;
             loaded = true;
             for (const mesh of placement.getChildMeshes())
@@ -199,8 +227,19 @@ export function createGroundItems(
         entry.y = y;
         entry.z = z;
         entry.root.position.set(x, y, z);
+        if (entry.fresh && stamp > 1 && d) {
+          const owned = entry;
+          entry.lands = handover.arrive(
+            load(row, entry.root),
+            () => !!owned.asset,
+            !isBulky(d),
+          );
+        }
+        entry.fresh = false;
       }
-      const itemShown = shown && (isVisible ? isVisible(row) : true);
+      if (entry.lands && !entry.lands()) entry.lands = undefined;
+      const itemShown =
+        shown && !entry.lands && (isVisible ? isVisible(row) : true);
       if (entry.enabled !== itemShown) {
         entry.enabled = itemShown;
         entry.root.setEnabled(itemShown);
@@ -208,7 +247,7 @@ export function createGroundItems(
     }
     if (matchedExisting < previousSize) {
       for (const [id, entry] of entries) {
-        if (entry.seenStamp !== stamp) remove(id);
+        if (entry.seenStamp !== stamp) remove(id, true);
       }
     }
   }
@@ -263,6 +302,7 @@ export function createGroundItems(
     dispose() {
       disposed = true;
       for (const id of [...entries.keys()]) remove(id);
+      for (const { gone } of leaving.splice(0)) gone();
     },
   };
 }

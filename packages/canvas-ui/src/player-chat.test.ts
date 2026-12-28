@@ -98,3 +98,23 @@ it("keeps the composer and Send above a phone keyboard through rotation", () => 
     }
   }
 });
+it("stands beside the readings in a small window, or leaves the place to them", () => {
+  const f = kitFixture();
+  const chat = createPlayerChat(f.ui, {
+    actor: () => "one",
+    read: () => [],
+    head: () => undefined,
+    release: vi.fn(),
+    send: vi.fn(),
+  });
+  const readings = { x: 12, y: 400, w: 300, h: 110 };
+  let clear = [readings];
+  f.ui.draw = () => chat.draw(500, false, undefined, clear);
+  f.paint();
+  const button = () => f.ui.hits.find(({ id }) => id === "open-chat")?.rect;
+  expect(button()!.x).toBeGreaterThan(readings.x + readings.w);
+  // A second panel stands there too: Enter still opens the chat.
+  clear = [readings, { x: 312, y: 380, w: 300, h: 140 }];
+  f.paint();
+  expect(button()).toBeUndefined();
+});

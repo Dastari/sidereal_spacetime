@@ -20,7 +20,8 @@ export const MACHINE_CARD = { w: 332, h: 104 } as const;
 /** The state in one line. The window has the advice. */
 export function cardLine(v: MachineView) {
   if (v.pending) return v.pending;
-  if (v.stop) return v.stop.title;
+  // A card is narrow: what is missing says enough.
+  if (v.stop) return v.stop.title.replace(/ is arriving$/, "");
   if (v.state !== "working") return MACHINE_STATES[v.state].label;
   const left =
     v.remainingMs === undefined ? "" : lengthText(v.remainingMs / 1000);

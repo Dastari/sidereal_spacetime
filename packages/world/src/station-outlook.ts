@@ -104,9 +104,7 @@ export function syncOutlooks(
 ): boolean {
   const table = db.stationOutlook,
     left = new Set([...table.iter()].map((row) => row.characterId));
-  const windows: Windows | undefined = db.crewPassSwitch?.id.find(0)
-    ? new Map()
-    : undefined;
+  const windows: Windows = new Map();
   let changed = false;
   for (const { id } of connected) {
     if (!db.stationVisit.characterId.find(id)) continue;

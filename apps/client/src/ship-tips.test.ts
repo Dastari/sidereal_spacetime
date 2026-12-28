@@ -1,5 +1,6 @@
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { BASTION_PLAN, WREN_PLAN } from "@sidereal/content/prefabs";
+import { BASTION_PLAN, WREN_PLAN, prefabById } from "@sidereal/content/prefabs";
+import { shipLogicModel } from "@sidereal/sim/ship-logic-model";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { stationThingId } from "@sidereal/content/station-things";
@@ -7,7 +8,7 @@ import { lineDesign } from "@sidereal/sim/factory-line-designs";
 import { expect, it } from "vitest";
 import { readObjectTip, type TipObject } from "./object-tip";
 import { prefabObjectDetails } from "./prefab-objects";
-import { publishedExteriorModels } from "./eva";
+import { logicButtonAction, publishedExteriorModels } from "./eva";
 import { prefabStorageSocketKey } from "./container-selection";
 import { lineStores } from "./station-factory";
 import {
@@ -100,6 +101,55 @@ it("offers the helm at the console before the switch of the console", () => {
       .offers.map(({ label }) => label);
   expect(offers()).toEqual(["Take the helm", "Switch off"]);
   expect(offers("helm")).toEqual(["Leave the helm", "Switch off"]);
+});
+
+it("the shut door of a lock comes before the crate beside it (#2485)", () => {
+  const logic = shipLogicModel(
+      prefabById("cry.m.shard-plan")!,
+      defaultPrefabComponentCatalog(),
+    )!,
+    [x, y] = logic.doors.find((d) => d.innerRoom === "hold")!.center,
+    // In the hold, which has no other door.
+    at = { x, y: y - 0.65 };
+  const first = (open: boolean) => {
+    const rows = [
+      [
+        "lock-controller",
+        "airlock-controller",
+        open ? "pressurised" : "vacuum",
+      ],
+      ...logic.doors
+        .filter((d) => !d.exterior)
+        .map((d) => [d.deviceId, "door", ""]),
+    ].map(([deviceId, kind, state]) => ({
+      ...{ shipId: "ship", deviceId: deviceId!, kind: kind!, state: state! },
+      ...{ light: "", open, endsMicros: 0n, pressedMicros: 0n },
+    }));
+    return readObjectTip({
+      ...shipTips({
+        ...{ at, interactions: [], containers: [], cargo: [], ground: [] },
+        ...{ details: () => undefined, logic, shipId: "ship", owner: true },
+        button: logicButtonAction({
+          ...{ shipId: "ship", logic, aboard: [at.x, at.y], rows },
+        }),
+        machines: [
+          {
+            ...{ id: "crate", name: "Medium crate" },
+            box: [at.x - 0.5, at.y, 0, at.x + 0.5, at.y + 0.1, 1],
+            offers: [
+              {
+                ...{ id: "open", verb: "crate", label: "Open", reachM: 5 },
+                ...{ distanceM: 0, run: { kind: "container", id: "crate" } },
+              },
+            ],
+          },
+        ],
+      }),
+      ...{ actor: { pose: "standing" }, at, facing: 0 },
+    })?.rows[0]?.label;
+  };
+  expect(first(false)).toBe("Open inner door");
+  expect(first(true)).toBe("Open");
 });
 
 it("a crate in the own beam is what E means, though a shelf is nearer", () => {

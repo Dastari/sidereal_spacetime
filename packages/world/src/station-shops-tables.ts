@@ -74,6 +74,8 @@ export const stationFreightOrigin = table(
     /** Matches `station_freight.id`. */
     freightId: t.string().primaryKey(),
     source: t.string(),
+    /** Units of the row that were crafted (#2287). 0 in a row from before that: all of them. */
+    crafted: t.u32().default(0),
   },
 );
 export const ownStationFreightProjection = t.row("OwnFreightGoods", {

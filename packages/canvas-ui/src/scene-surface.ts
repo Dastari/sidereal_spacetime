@@ -1,8 +1,9 @@
-import { Layer } from "@babylonjs/core/Layers/layer";
+import type { Layer } from "@babylonjs/core/Layers/layer";
 import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import type { Scene } from "@babylonjs/core/scene";
 import { CanvasTexture } from "@sidereal/render/canvas-texture";
 import { drawInterface, interfaceWork } from "@sidereal/render/interface-work";
+import { BandLayer } from "./band-layer";
 import type { Rect } from "./layout";
 import { LineLayer } from "./line-layer";
 import type { CanvasSurface } from "./toolkit";
@@ -22,7 +23,7 @@ export const sceneSurface =
         false,
       );
       texture.hasAlpha = true;
-      const layer = new Layer(name, null, scene, false);
+      const layer = new BandLayer(name, scene);
       layer.texture = texture;
       layer.applyPostProcess = false;
       whole(layer);

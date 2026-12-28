@@ -27,6 +27,8 @@ export interface ManagedWindowHeaderAction {
   readonly compactLabel?: string;
   /** Free layout only: draw an icon and show the label as a tooltip. */
   readonly icon?: KitIcon;
+  /** Phone pages only: a mark behind the words, such as the arrow of a list. */
+  readonly trailingIcon?: "chevron-down" | "chevron-up";
   readonly disabled?: boolean;
   readonly onActivate: (anchor: Rect) => void;
 }

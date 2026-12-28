@@ -17,4 +17,6 @@ export default __t.row({
   y: __t.f32(),
   heightM: __t.f32().name("height_m"),
   startedMicros: __t.u64().name("started_micros"),
+  thing: __t.string(),
+  passedMicros: __t.u64().name("passed_micros"),
 });

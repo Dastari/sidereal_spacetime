@@ -23,6 +23,7 @@ import {
   type StructureInput,
 } from "./build";
 import { armourBays } from "./armour";
+import { underGlass } from "./skylight";
 import { stairsPieces, strutPieces } from "./landing";
 import { withCockpit } from "./cockpit";
 import { editVessel, PLAYER_PROFILE, type VesselCommand } from "../vessel-edit";
@@ -100,6 +101,25 @@ describe("ship structure layers", () => {
       for (const cut of [CUT, undefined])
         expect(layerErrors(ship(id, cut).built.layers), id).toEqual([]);
   });
+  it("stands every tool locker of a roof on its plate", () => {
+    let stand = 0;
+    for (const id of new Set([...ALL, ...SHIP_PLANS.map((plan) => plan.id)])) {
+      const { layers } = ship(id).built,
+        plates = layers.filter(({ part }) => part === "roof.plate");
+      for (const locker of layers.filter(({ part }) => part === "roof.bar")) {
+        const { low, high } = layerBounds(locker);
+        if (high[0]! - low[0]! !== 14 || high[1]! - low[1]! !== 7) continue;
+        stand++;
+        for (const x of [low[0]! + 0.1, high[0]! - 0.1])
+          for (const y of [low[1]! + 0.1, high[1]! - 0.1])
+            expect(
+              plates.some((plate) => layerHolds(plate, x, y, low[2]! - 0.5)),
+              `${id} at ${x / 16}, ${y / 16}`,
+            ).toBe(true);
+      }
+    }
+    expect(stand).toBeGreaterThan(20);
+  });
   it("is the same ship every time", () => {
     expect(ship("fed.s.wren", CUT).built.layers).toEqual(
       ship("fed.s.wren", CUT).built.layers,
@@ -112,6 +132,8 @@ describe("ship structure layers", () => {
     for (const layer of built.layers) {
       if (!layer.run || layer.zone === "outside") continue;
       if (layer.part === "door.sill") continue;
+      // A post between rooms stands on a corner, not along a line.
+      if (layer.run.startsWith("post:")) continue;
       const { a, b } = built.runs.get(layer.run)!,
         { low, high } = layerBounds(layer),
         k = a[0] === b[0] ? 0 : 1,
@@ -198,7 +220,14 @@ describe("no way to look inside", () => {
             ...volume,
             // Slanted glass closes what lies before the edge of the roof.
             outline: volume.nose?.roof ?? volume.outline,
-          }),
+          }).filter(
+            // A skylight: glass, with a room of its own below.
+            (place) =>
+              !underGlass(
+                input.mounts,
+                place.split(",").map(Number) as [number, number],
+              ),
+          ),
           id,
         ).toEqual([]);
     }
@@ -806,13 +835,14 @@ it("puts a single small engine between blocks of armour, and leaves its way out 
 // Doors of the struts and of the stairs in the lower hull of the ships in `ship-landing.ts`.
 // Armour round the drone bays on the roofs of Mule, Albatross and Bastion (#1241).
 // Every plan: frames of the front lights and the spot light (#1717).
+// Crest, Bastion and Cutter: glass and a lit room in its skylight (#2528).
 // The plates under the large number on the left fin of the Watch ships lie flat (#1652).
 // Shield emitters on the roofs of Crest, Long Watch, Mule, Marauder and Albatross (#1881).
 it("keeps the layers of the approved ship plans as they are", () => {
   const expected: Record<string, string> = {
     "fed.s.wren-plan": "0d792a2dc9765f01",
-    "fed.m.crest": "667b0a90ee1b024b",
-    "fed.l.bastion": "c9b0dbd44081a2bb",
+    "fed.m.crest": "0e533b8c5cd73234",
+    "fed.l.bastion": "9bb4d1c9f4f90614",
     "rj.s.jackal": "3c3b943148c0aff5",
     "rj.m.marauder": "b71a7675c453efd1",
     "rj.l.maw": "e166a641b8e25eae",
@@ -820,14 +850,14 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "au.m.crescent": "a67416430c505341",
     "au.l.cathedral": "ca5635e026bc7d7e",
     "ind.m.mule": "18f6a29102856b40",
-    "cry.m.shard": "e34c585ab53ab239",
+    "cry.m.shard": "778168e0e3f163cc",
     "fed.m.wayfarer": "1d645f95fb1a3958",
     "fed.s.petrel-fleet": "2b985544505cce8a",
     "fed.m.heron-fleet": "d8c2294de9479772",
     "fed.l.kestrel-fleet": "098cff3e33f99225",
     "fed.l.albatross-fleet": "26b9a02ae5de9148",
     "fed.m.wayfarer-plan": "f1cbd5a16c291448",
-    "fed.s.petrel-plan": "1136792189d7579e",
+    "fed.s.petrel-plan": "7f64c2ac3a10a17c",
     "fed.m.crest-plan": "e41a5613ae00dc54",
     "fed.l.kestrel-plan": "6a3508c068d51a2f",
     "fed.l.bastion-plan": "89809b52cc5947f5",
@@ -835,7 +865,7 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "au.m.crescent-plan": "6cdd73f128f50016",
     "au.l.cathedral-plan": "f028628eb6ef1e71",
     "ind.m.mule-plan": "bb5383d441efa5f1",
-    "cry.m.shard-plan": "25f35fa5430e5d20",
+    "cry.m.shard-plan": "514df4c195227fbc",
     "rj.m.marauder-plan": "622bf14654b6b122",
     "fed.m.heron-plan": "555d0d0a5892b06b",
     "fed.l.albatross-plan": "7542b76b0f28d889",
@@ -850,7 +880,7 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "ind.s.shuttle-plan": "f532f18a32194d22",
     "cry.s.shuttle-plan": "480292f67cb225e1",
     "cw.s.patrol": "c19e17e5271981b2",
-    "cw.m.cutter": "61c7d0e57b7313d7",
+    "cw.m.cutter": "a12ca9ecbfb713d4",
     "fed.s.sentinel": "4734c6bf997d657e",
     "fed.s.wren": "1cbfcd51c46d70c4",
     "fed.xs.fighter-plan": "1dad30009fd4bd72",
@@ -1331,4 +1361,44 @@ it("gives a gun platform a buttress on each slanted side, and no ship one", () =
       .sort((a, b) => a - b),
   ).toEqual([45, 135, 225, 315]);
   for (const { w } of written) expect(w).toBeLessThan(2);
+});
+
+it("shows a lit room under a skylight and no roof over it, and changes no ship without one (#2528)", () => {
+  const catalog = defaultPrefabComponentCatalog(),
+    plain = prefabById("fed.m.wayfarer-plan")!,
+    ship = {
+      ...plain,
+      skylights: [
+        {
+          id: "sky",
+          at: [16, 2] as [number, number],
+          size: [3, 2] as [number, number],
+        },
+      ],
+    },
+    seen = buildStructure(structureOfShip(ship, catalog)).layers,
+    under = (l: (typeof seen)[number]) =>
+      l.axis === "up" &&
+      l.frame.turn === 0 &&
+      holds(l.points, 17.5 * 16, 3 * 16);
+  expect(seen.filter((l) => l.part === "sky.pane")).toHaveLength(1);
+  expect(seen.some((l) => l.part === "sky.line" && l.role === "light")).toBe(
+    true,
+  );
+  // Nothing solid between the glass and the floor of the room.
+  const pane = seen.find((l) => l.part === "sky.pane")!;
+  expect(
+    seen.filter((l) => under(l) && l.slot === "dark" && l.to <= pane.from),
+  ).toEqual([]);
+  expect(
+    buildStructure(structureOfShip(plain, catalog)).layers.some((l) =>
+      l.part.startsWith("sky."),
+    ),
+  ).toBe(false);
+  // Walls that are cut low are for walking: there the real room is drawn.
+  expect(
+    buildStructure(structureOfShip(ship, catalog, 0, 32)).layers.some((l) =>
+      l.part.startsWith("sky."),
+    ),
+  ).toBe(false);
 });

@@ -7,7 +7,7 @@
 import { createWorld, type SceneState } from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
 import { DARK_FIELD, DARK_FIELD_AREA } from "@sidereal/content/mapped-fields";
-import { ambienceLook } from "@sidereal/content/ambience";
+import { ambienceLook, AMBIENCE_LOOKS } from "@sidereal/content/ambience";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabById } from "@sidereal/content/prefabs";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
@@ -17,6 +17,7 @@ import { fieldRocksInCell } from "@sidereal/sim/asteroid-fields";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { spaceRegion } from "@sidereal/sim/space-background";
 import { asteroidMineral } from "../../packages/render/src/environment/asteroid-voxel";
+import type { JumpGateState } from "../../packages/render/src/jump-gate";
 import type { RemoteShipSnapshot } from "../../packages/render/src/prefab-ship/remote-exteriors";
 
 const q = new URLSearchParams(location.search),
@@ -64,7 +65,7 @@ async function main() {
     ship = prefabConstructionDocument(doc, defaultPrefabComponentCatalog()),
     ordinary = spaceRegion(map),
     regions = new Map(
-      ["grey-fog", "plasma-storm", "dark-field"].map((look) => [
+      AMBIENCE_LOOKS.map(({ id }) => id).map((look) => [
         look,
         spaceRegion({
           ...map,
@@ -94,7 +95,8 @@ async function main() {
       })),
     };
   let scene: Scene,
-    rocks: Body[] = [];
+    rocks: Body[] = [],
+    gates: readonly JumpGateState[] = [];
   const state: SceneState = {
     ...{ heading: 0.35, x: X, y: Y, localX: 0, localY: 0 },
     ...{ interior: false, seated: true, grid: false, inspect: false },
@@ -115,10 +117,19 @@ async function main() {
     /** Seconds since the ping, below 0 before it. */
     pingS: -1,
     calm: false,
+    /** The own ship flies on: metres a second ahead, and radians a second. */
+    speedMs: 0,
+    turn: 0,
+    /** Ship id -> what a fight left on it, as the server writes it (`ship-wounds.ts`). */
+    wounds: {} as Record<string, string>,
     /** Somebody else sent it. */
     by: "own",
     place(look: string) {
-      const station = look === "clear";
+      const station = look === "clear",
+        gate = look === "gate";
+      state.x = X;
+      state.y = Y;
+      state.heading = 0.35;
       state.spaceRegion = regions.get(look) ?? ordinary;
       state.stations = station
         ? [
@@ -130,12 +141,41 @@ async function main() {
           ]
         : [];
       rocks = rocksNear(
-        (x, y) => Math.hypot(x, y) < 900 && !(station && y > 60 && x > -160),
+        (x, y) =>
+          Math.hypot(x, y) < 900 && !((station || gate) && y > 60 && x > -160),
       );
+      gates = gate
+        ? [
+            {
+              ...{ id: "gate", look: "ring", factionId: "federation" },
+              ...{ x: X + 20, y: Y + 190, heading: 0.2, shipId: "" },
+              ...{ phase: "idle", elapsed: 0, length: 1 },
+              ...{ busy: false, arriving: 0 },
+            },
+          ]
+        : [];
+    },
+    /** How long the work for each picture took, ms of the real clock: a warm-up step must not stand out. */
+    took: [] as number[],
+    /** Goes on until a strike beside the ship is so old. False: no lightning here. */
+    async toStrike(ageS: number) {
+      for (let i = 0; i < 1500; i++) {
+        const strike = world.area?.strike;
+        if (strike?.near && strike.age >= ageS && strike.age < ageS + 0.2)
+          return true;
+        await review.frame(strike?.near && strike.age < ageS ? 16 : 50);
+      }
+      return false;
     },
     /** One picture, `stepMs` after the one before. */
     async frame(stepMs: number, type?: string) {
+      const real = page.__real as Performance,
+        began = real.now();
       ms += stepMs;
+      const by = stepMs / 1000;
+      state.heading = (state.heading ?? 0) + review.turn * by;
+      state.x -= Math.sin(state.heading) * review.speedMs * by;
+      state.y += Math.cos(state.heading) * review.speedMs * by;
       state.reducedFlash = review.calm;
       state.interior = review.view === "inside";
       state.sensorPings =
@@ -154,6 +194,7 @@ async function main() {
       const run = waiting;
       waiting = [];
       for (const each of run) each(ms);
+      review.took.push(real.now() - began);
       // Later the canvas may be empty again.
       const picture = type && canvas.toDataURL(type, 0.93);
       await new Promise((r) => setTimeout(r, 0));
@@ -176,7 +217,9 @@ async function main() {
   const world = await createWorld(canvas, () => {}, {
     sharedWorld: {
       bodies: () => rocks,
+      gates: () => ({ gates }),
       ships: {
+        wounds: () => new Map(Object.entries(review.wounds)),
         localShipId: () => "own",
         store: {
           getSnapshot: () => snapshot,

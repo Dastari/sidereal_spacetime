@@ -3,51 +3,29 @@
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import { gateLookOfPlan } from "@sidereal/content/jump-gates";
 import { stationServicesOf } from "@sidereal/content/station-services";
-import { stationToWing, wingToStation } from "@sidereal/sim/station-structure";
+import { wingToStation } from "@sidereal/sim/station-structure";
 import { stationRoofPrints } from "@sidereal/sim/station-wall-signs";
-import { stationRoofCodes } from "../station-docking/roof-codes";
+import {
+  CODE_MARGIN_M,
+  roofUnder,
+  stationRoofCodes,
+} from "../station-docking/roof-codes";
 import type { StationRoofField } from "./exterior";
-
-/** Free round the letters of a code. */
-const MARGIN_M = 0.5;
-
-/** The highest room under a point of the station, and the point on its wing. */
-function roofUnder(plan: StationPlan, at: StationPoint) {
-  return plan.rooms
-    .flatMap((room) => {
-      const wing = plan.wings.find(({ id }) => id === room.wing)!,
-        [x, y] = stationToWing(wing, at),
-        [x0, y0, x1, y1] = room.rect;
-      return room.kind !== "void" && x > x0 && x < x1 && y > y0 && y < y1
-        ? [{ room, at: [x, y] as StationPoint, turn: wing.angleDeg }]
-        : [];
-    })
-    .sort(
-      // Over a hall of two storeys may lie a room of the upper deck.
-      (a, b) =>
-        b.room.deck + b.room.storeys - a.room.deck - a.room.storeys ||
-        b.room.deck - a.room.deck,
-    )[0];
-}
 
 function codeFields(plan: StationPlan): StationRoofField[] {
   return stationRoofCodes(plan).flatMap(({ at, width, cap }) => {
     // The highest roof there is the one that is painted.
     const under = roofUnder(plan, at);
-    if (!under) return [];
-    // The field lies along the wing, so it holds the letters at any angle.
-    const [c, s] = [Math.cos, Math.sin].map((f) =>
-        Math.abs(f((under.turn * Math.PI) / 180)),
-      ) as [number, number],
-      [w, h] = [width + 2 * MARGIN_M, cap + 2 * MARGIN_M];
-    return [
-      {
-        room: under.room.id,
-        at: under.at,
-        width: w * c + h * s,
-        depth: w * s + h * c,
-      },
-    ];
+    return under
+      ? [
+          {
+            room: under.room.id,
+            at: under.at,
+            width: width + 2 * CODE_MARGIN_M,
+            depth: cap + 2 * CODE_MARGIN_M,
+          },
+        ]
+      : [];
   });
 }
 
