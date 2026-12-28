@@ -1,3 +1,4 @@
+import { visiblePipelines } from "./visible-pipelines";
 import { createEntryBeam } from "./entry-beam";
 import { qualitySession } from "./quality-session";
 import {
@@ -3089,6 +3090,15 @@ async function buildWorld(
   ];
   let arrival: ReturnType<typeof createEntryBeam> | undefined;
   let firstFrame = true;
+  const pipelineHistory = visiblePipelines(scene, () =>
+    firstFrame || options.isPresentationSuspended?.() || scene.isDisposed
+      ? undefined
+      : jumpNow()
+        ? "jump"
+        : state.seated && playerView === "flight"
+          ? "helm"
+          : playerView,
+  );
   const firstFrameGate = createFirstFrameGate(scene);
   /** The same for the rooms of a station, which the loading screen waits for. */
   const createStationGate = () =>
@@ -4685,6 +4695,7 @@ async function buildWorld(
           ...fastSnapshot?.activeStats(),
           renderBackend: createdEngine.active,
           webgpuPipelines: worldPipelinePrewarm.snapshot(),
+          pipelineHistory,
           snapshotRendering: fastSnapshot?.snapshot(),
           debugFeatures: debugFeatures.snapshot(),
           debugOverlays: debugFeatures.overlaySnapshot(),
