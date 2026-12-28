@@ -308,6 +308,7 @@ import { drawMeterBar } from "./kit/charts/meters";
 import { drawStatusDot } from "./kit/display/badge";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
 import {
+  alarmRect,
   drawAlarm,
   drawPlate,
   drawShade,
@@ -2048,12 +2049,13 @@ export function createGameUI(
     alarmPlaces = places;
     if (!alarm) {
       alarmAt = 0;
-      return;
+      return undefined;
     }
     ui.piece(ALARM, () => {
       const at = alarmPlaces[(alarmAt = alarmPlace(alarm))];
       if (at) drawAlarm(ui, at, alarm, alarmBeat());
     });
+    return alarmPlaces[alarmAt] && alarmRect(ui, alarm, alarmPlaces[alarmAt]!);
   };
 
   ui.frameRevision = () => {
@@ -4870,13 +4872,23 @@ export function createGameUI(
         if (inRings) {
           const from = topHud.vessel.x + topHud.vessel.w + 8,
             to = Math.min(...topHud.buttons.map((b) => b.x)) - 8,
-            bar = helm.weapons.x + helm.weapons.w / 2,
-            top = { x: (from + to) / 2, y: topHud.vessel.y, most: to - from };
-          showAlarm(
-            // Over the bar of a low window it would touch the own ship.
-            ...(h >= 620 ? [{ x: bar, y: over - 62 }, top] : [top]),
+            bar = helm.weapons,
+            beside = bar.x + bar.w + 26;
+          // Never over the bar: a large ship reaches down to there.
+          const at = showAlarm(
+            ...(w - 18 - beside >= 190
+              ? [
+                  {
+                    ...{ x: beside, y: bar.y - 10, most: w - 18 - beside },
+                    from: "left" as const,
+                  },
+                ]
+              : []),
+            { x: (from + to) / 2, y: topHud.vessel.y, most: to - from },
             { x: w - 16, y: underButtons + 10, from: "right" },
           );
+          // Messages and marks at the edge keep clear of it.
+          if (at) instruments.push(at);
         }
         const row =
           !inRings &&

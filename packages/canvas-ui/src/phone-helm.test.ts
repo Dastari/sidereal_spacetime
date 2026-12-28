@@ -40,6 +40,17 @@ vi.mock("./talk/next-step", async (original) => {
   };
   return { ...step, drawNextStep };
 });
+/** Where the missile alarm was painted. */
+const alarms = vi.hoisted(() => [] as Rect[]);
+vi.mock("./kit/display/hud", async (original) => {
+  const hud = await original<typeof import("./kit/display/hud")>();
+  const drawAlarm: typeof hud.drawAlarm = (...of) => {
+    const r = hud.drawAlarm(...of);
+    alarms.push(r);
+    return r;
+  };
+  return { ...hud, drawAlarm };
+});
 /** The whole window of the target, or its card. */
 let whole = true;
 afterEach(() => {
@@ -708,6 +719,32 @@ it("leaves the warheads of a tablet free of the way out of the seat", () => {
     exit = game.ui.hits.find((q) => q.id.startsWith("object-tip"))!.rect;
   for (const id of ["he", "emp", "cluster"])
     expect(overlaps(game.hit("warhead-" + id)!, exit)).toBe(false);
+});
+
+it.each([
+  [1280, 720],
+  [1920, 1080],
+  [1024, 768],
+  [900, 540],
+])("a missile alarm stays off the middle of a window of %i x %i", (w, h) => {
+  alarms.length = 0;
+  const game = helm(
+    w,
+    h,
+    {
+      ...states.missiles!,
+      shipHud: { ...states.missiles!.shipHud!, incomingMissiles: 2 },
+    },
+    {},
+    false,
+  );
+  const at = alarms.at(-1)!;
+  // The own ship can fill the middle from the top row down to the bar.
+  const ship = { x: w * 0.42, y: 70, w: w * 0.16, h: h - 70 };
+  expect(overlaps(at, ship)).toBe(false);
+  expect(at.x + at.w).toBeLessThanOrEqual(w);
+  for (const { id, rect } of game.ui.hits)
+    expect(overlaps(rect, at), id).toBe(false);
 });
 
 it("counts a key that the interface answers itself among those the player knows", () => {
