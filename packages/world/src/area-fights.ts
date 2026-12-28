@@ -39,9 +39,9 @@ export const nearMissiles = nearView<ReturnType<typeof missiles.shownMissile>>(
   missiles.nearbyMissiles,
 );
 export const areaOrdnanceImpacts = sharedView((db, cell) =>
-  [...db.shipOrdnanceImpact.by_area.filter(areaText(cell))].map(
-    missiles.shownImpact,
-  ),
+  [...db.shipOrdnanceImpact.by_area.filter(areaText(cell))]
+    .filter(missiles.tellable)
+    .map(missiles.shownImpact),
 );
 export const nearOrdnanceImpacts = nearView<
   ReturnType<typeof missiles.shownImpact>

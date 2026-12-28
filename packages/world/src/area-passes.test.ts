@@ -866,6 +866,36 @@ describe("a fight", () => {
       today(reader, "OrdnanceImpacts"),
     );
     expect(shared(reader, "OrdnanceImpacts")).toHaveLength(1);
+    // A drone hit from before release 79 has the ship and the gun in its id.
+    w.operator((ctx) => {
+      const row = ctx.db.shipOrdnanceImpact.id.find("m");
+      ctx.db.shipOrdnanceImpact.insert({
+        ...{ ...row, id: `drone-hit:${other.shipId}/gun:3` },
+      });
+    });
+    for (const rows of [
+      shared(reader, "OrdnanceImpacts"),
+      ask("nearOrdnanceImpacts", w.own(other)),
+      ask("visibleOrdnanceImpacts", w.own(reader)),
+    ])
+      expect(rows).toHaveLength(1);
+    // Moved between two steps: its shots are told where it is at once, and nowhere else.
+    w.place(other, 610, 10);
+    expect(
+      w
+        .passes(reader)
+        .flatMap(({ area, pass }) =>
+          w.open("areaShipShots", pass).map(() => area.split("/")[1]),
+        ),
+    ).toEqual([]);
+    w.place(other, 210, 10);
+    expect(
+      w
+        .passes(reader)
+        .flatMap(({ area, pass }) =>
+          w.open("areaShipShots", pass).map(() => area.split("/")[1]),
+        ),
+    ).toEqual(["1"]);
   });
 
   test("a passenger has the fight of that ship, and nothing personal of it once they are on a station", () => {

@@ -573,6 +573,10 @@ export function shownMissile(row: Flight) {
     ...{ launchedMicros, updatedMicros },
   };
 }
+/** Before release 79 the id of a drone hit named the ship and the gun. Such a row can still be there for a
+ * second after the update, and is told to nobody. */
+export const tellable = ({ id }: { id: string }) =>
+  !id.startsWith("drone-hit:");
 /** An impact in the same way. */
 export function shownImpact(row: Impact) {
   const { id, systemId, x, y, payload, radiusM, hit, impactMicros } = row;
@@ -633,7 +637,7 @@ function impactsInSight(ctx: Reader) {
   if (!observer) return [];
   const recent = [
     ...ctx.db.shipOrdnanceImpact.by_system.filter(observer.admitted.systemId),
-  ];
+  ].filter(tellable);
   if (!recent.length) return [];
   const { point } = observer;
   return recent.filter(
