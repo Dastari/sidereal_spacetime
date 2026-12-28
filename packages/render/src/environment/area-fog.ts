@@ -402,23 +402,30 @@ function emptyNearSlices(
   const lower = ahead.y - Math.abs(right.y) - Math.abs(up.y),
     x = Math.abs(right.x) + Math.abs(up.x),
     z = Math.abs(right.z) + Math.abs(up.z),
-    start = fog.clearM * .55;
+    start = fog.clearM * 0.55;
   if (fog.reachM <= start) return 0;
   for (let i = 0; i < slices - 1; i++) {
-    const depth = first * (end / first) ** ((i + .5) / slices),
+    const depth = first * (end / first) ** ((i + 0.5) / slices),
       // Leave a metre plus 0.1% of the depth for shader rounding and edge pixels.
-      pad = 1 + depth * .001,
+      pad = 1 + depth * 0.001,
       low = eye.y + lower * depth - pad;
     if (low <= 6) return i;
     // Bound length(p.xz) by the enclosing rectangle, then use the shader's
     // two successive smoothsteps for the upper edge of the banks.
-    const far = Math.hypot(
-      Math.abs(eye.x + ahead.x * depth) + x * depth,
-      Math.abs(eye.z + ahead.z * depth) + z * depth,
-    ) + pad,
-    t = Math.max(0, Math.min(1, (far + fog.reachM * .21 + 7 - start) / (fog.reachM - start))),
-    most = t * t * (3 - 2 * t),
-    high = 6 + (9 + ABOVE_M) * most * most * (3 - 2 * most);
+    const far =
+        Math.hypot(
+          Math.abs(eye.x + ahead.x * depth) + x * depth,
+          Math.abs(eye.z + ahead.z * depth) + z * depth,
+        ) + pad,
+      t = Math.max(
+        0,
+        Math.min(
+          1,
+          (far + fog.reachM * 0.21 + 7 - start) / (fog.reachM - start),
+        ),
+      ),
+      most = t * t * (3 - 2 * t),
+      high = 6 + (9 + ABOVE_M) * most * most * (3 - 2 * most);
     if (low <= high) return i;
   }
   return slices - 1;
@@ -562,7 +569,16 @@ export function createAreaFog(
       // Draw the tail of the far-to-near index buffer. The shader integrates the
       // same depth span and optical thickness, even with fewer samples.
       mesh.subMeshes[0]!.indexStart = (SLICES - slices) * 6;
-      const empty = emptyNearSlices(eye, ahead, right, up, first, end, slices, fog);
+      const empty = emptyNearSlices(
+        eye,
+        ahead,
+        right,
+        up,
+        first,
+        end,
+        slices,
+        fog,
+      );
       mesh.subMeshes[0]!.indexCount = (slices - empty) * 6;
       material.setVector4("span", span.set(first, end, slices, eye.y));
       material.setVector3("eye", eye);

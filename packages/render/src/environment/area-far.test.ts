@@ -77,16 +77,22 @@ it("omits empty near slices from above without moving the other samples", () => 
     camera = new FreeCamera("eye", new Vector3(0, 150, 0.1), scene),
     noise = RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene),
     fog = createAreaFog(scene, new TransformNode("root", scene), noise),
-    look = { ...CLEAR_AMBIENCE.fog, ...fullAreaAmbience({ look: "ice-haze" }).fog, reachM: 520 },
+    look = {
+      ...CLEAR_AMBIENCE.fog,
+      ...fullAreaAmbience({ look: "ice-haze" }).fog,
+      reachM: 520,
+    },
     slices = QUALITY.high.fogSamples;
   setSceneQuality(scene, QUALITY.high);
-  camera.fov = .5;
+  camera.fov = 0.5;
   camera.setTarget(Vector3.Zero());
   camera.getViewMatrix(true);
   fog.update(1, camera, { fog: look, x: 0, y: 0, age: 0 });
-  const mesh = fog.meshes.find(m => m.isEnabled())!,
+  const mesh = fog.meshes.find((m) => m.isEnabled())!,
     draw = mesh.subMeshes[0]!,
-    { span } = (mesh.material as unknown as { _vectors4: { span: { z: number } } })._vectors4;
+    { span } = (
+      mesh.material as unknown as { _vectors4: { span: { z: number } } }
+    )._vectors4;
   expect(draw.indexCount).toBeLessThan(6 * slices);
   expect(draw.indexCount).toBeGreaterThan(0);
   expect(draw.indexStart).toBe(0);
@@ -95,7 +101,9 @@ it("omits empty near slices from above without moving the other samples", () => 
   camera.setTarget(new Vector3(10, 4, 0));
   camera.getViewMatrix(true);
   fog.update(1, camera, { fog: look, x: 0, y: 0, age: 0 });
-  expect(fog.meshes.find(m => m.isEnabled())!.subMeshes[0]!.indexCount).toBe(6 * slices);
+  expect(fog.meshes.find((m) => m.isEnabled())!.subMeshes[0]!.indexCount).toBe(
+    6 * slices,
+  );
   scene.dispose();
 });
 it("has a picture of the banks without a seam and with its contrast whole", () => {
