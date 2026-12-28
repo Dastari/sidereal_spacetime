@@ -568,6 +568,8 @@ async function main() {
         state.localY = y;
         answer();
         const documentJson = shown(x, y);
+        // Movement continues while the production client stages the new room.
+        world.update({ ...state });
         if (split)
           await world.showRooms({
             construction: {
@@ -576,7 +578,6 @@ async function main() {
               documentJson,
             },
           });
-        world.update({ ...state });
         return state.interiorScope?.visibleRooms;
       },
     });
