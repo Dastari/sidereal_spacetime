@@ -4003,7 +4003,9 @@ export default function App({
         ? pirateNotice(c.db, actor?.shipId, {
             payment: helmIdentity
               ? {
-                  key: playerControls.word("pay-passage"),
+                  key: playerControls.hints("pay-passage").length
+                    ? playerControls.word("pay-passage")
+                    : "",
                   send: (key, row) => answerRadio(key, row),
                 }
               : undefined,

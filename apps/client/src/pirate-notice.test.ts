@@ -7,6 +7,7 @@ const world = (
   it?: { x: number; y: number },
   patrol?: string,
   tooSmall = false,
+  attackMicros = 20_000_000n,
 ) => {
   const ships: Record<string, object | undefined> = {
     // The bow points to -x.
@@ -20,7 +21,7 @@ const world = (
           ? [
               {
                 ...{ shipId: "pirate", stage, name: "" },
-                ...{ stageMicros: 0n, attackMicros: 20_000_000n, fromLevel: 8 },
+                ...{ stageMicros: 0n, attackMicros, fromLevel: 8 },
                 tooSmall,
               },
             ]
@@ -113,7 +114,7 @@ it("offers payment only for a current demand, and avoids promising safety on los
   const replies: string[][] = [];
   const opts = {
     payment: {
-      key: "0",
+      key: "R",
       send: (key: string, id: string) => replies.push([key, id]),
     },
   };
@@ -124,9 +125,12 @@ it("offers payment only for a current demand, and avoids promising safety on los
   } as unknown as Db["ownFlightCalls"];
   expect(pirateNotice(db, "own")?.action).toBeUndefined();
   const button = pirateNotice(db, "own", opts)?.action;
-  expect(button?.label).toBe("Pay 8 cr · 0");
+  expect(button?.label).toBe("Pay 8 cr · R");
   button?.run();
   expect(replies).toEqual([["space:ship:pirate", "radio:pirate:toll:0:8"]]);
+  const expired = world("warning", { x: 800, y: 0 }, undefined, false, 0n);
+  expired.ownFlightCalls = db.ownFlightCalls;
+  expect(pirateNotice(expired, "own", opts)?.action).toBeUndefined();
   offer.since++;
   expect(pirateNotice(db, "own", opts)?.action).toBeUndefined();
   expect(text(world(undefined))).toContain("out of sight");

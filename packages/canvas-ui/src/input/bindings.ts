@@ -78,6 +78,19 @@ function readSaved(store?: ControlStore): Saved {
             : [];
         }),
       );
+    const keys = chosen("keys");
+    // An older profile can already have a helm action on the new default.
+    // Keep that choice and leave payment on the notice until rebound.
+    const pay = "pay-passage";
+    if (
+      keys[pay] === undefined &&
+      ACTION_IDS.some(
+        (id) =>
+          actionRow(id).when.includes("helm") &&
+          keys[id] === actionRow(pay).keys[0],
+      )
+    )
+      keys[pay] = "";
     const s = raw.settings ?? {};
     const number = (name: keyof typeof RANGES) => {
       const [low, high] = RANGES[name];
@@ -87,7 +100,7 @@ function readSaved(store?: ControlStore): Saved {
         : DEFAULT_CONTROL_SETTINGS[name];
     };
     return {
-      keys: chosen("keys"),
+      keys,
       pad: chosen("pad"),
       settings: {
         moveDeadZone: number("moveDeadZone"),

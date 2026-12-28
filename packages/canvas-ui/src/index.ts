@@ -1324,8 +1324,6 @@ export function createGameUI(
       actions.openService?.("ship-systems");
       return true;
     }
-    // Weapons of a ship reload by themselves.
-    if (on("reload") && !menu && rearmState()) return true;
     if (
       numbered("helm-skill", 3) &&
       !menu &&

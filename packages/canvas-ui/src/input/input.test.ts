@@ -464,8 +464,34 @@ it("requires a fresh press after typing interrupts a held key", () => {
   expect(controls.isHeld("forward")).toBe(true);
 });
 
-it("binds paying a demand only at the helm and keeps quick slots on foot", () => {
+it("separates paying at the helm from lights, quick slots and personal reload", () => {
   const bindings = createBindings(store());
-  expect(bindings.forKey("Digit0", "helm")).toEqual(["pay-passage"]);
+  expect(bindings.forKey("KeyR", "helm")).toEqual(["pay-passage"]);
+  expect(bindings.forKey("KeyR", "foot")).toEqual(["reload"]);
+  expect(bindings.forKey("KeyR", "eva")).toEqual(["reload"]);
+  expect(bindings.forKey("KeyO", "helm")).toEqual(["front-lights"]);
+  expect(bindings.forKey("Digit0", "helm")).toEqual([]);
   expect(bindings.forKey("Digit0", "foot")).toEqual(["quick-2"]);
+});
+
+it("emits a single fresh passage press while R is held", () => {
+  const controls = createPlayerControls(createBindings(store()));
+  controls.situation = () => "helm";
+  const seen = listen(controls);
+  controls.keyDown("KeyR", false);
+  controls.keyDown("KeyR", true);
+  controls.keyDown("KeyR", true);
+  controls.keyUp("KeyR");
+  expect(seen).toEqual(["+pay-passage", "-pay-passage"]);
+});
+
+it("keeps a saved helm shortcut from paying a pirate as well", () => {
+  const bindings = createBindings(
+    store('{"keys":{"visor":"KeyR","reload":"KeyH"}}'),
+  );
+  expect(bindings.forKey("KeyR", "helm")).toEqual(["visor"]);
+  expect(bindings.hints("pay-passage", "keyboard", "helm")).toEqual([]);
+  bindings.set("keys", "pay-passage", "KeyH");
+  expect(bindings.forKey("KeyH", "helm")).toEqual(["pay-passage"]);
+  expect(bindings.forKey("KeyH", "foot")).toEqual(["reload"]);
 });
