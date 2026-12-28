@@ -4577,6 +4577,10 @@ async function buildWorld(
       stationExteriors.setOpenRoofs(
         docksNow.stationId,
         openHangars(docksNow, viewerPoint()),
+        docksNow.viewer?.phase === "assigned" ||
+          docksNow.viewer?.phase === "clamping"
+          ? docksNow.viewer.berthId
+          : undefined,
       );
     const servicing = repairDrones.update(
       vesselPresented ? state.repairBays : undefined,
