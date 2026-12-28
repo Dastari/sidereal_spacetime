@@ -43,7 +43,19 @@ export function wingPlace(
     station.roomAt(at.deck, at.x, at.y)?.wing ??
     plan.links.find((l) => l.id === link)?.wing;
   const wing = plan.wings.find((w) => w.id === id);
-  if (!wing) return undefined;
+  if (!wing) {
+    // A landing can extend past the edge of its room. A local collision
+    // query only knows a point, so find the link under it on this deck.
+    for (const candidate of plan.links) {
+      if (!candidate.stops.some((stop) => stop.deck === at.deck)) continue;
+      const owner = plan.wings.find((w) => w.id === candidate.wing)!;
+      const [x, y] = stationToWing(owner, [at.x, at.y]);
+      const [x0, y0, x1, y1] = candidate.rect;
+      if (x >= x0 && x <= x1 && y >= y0 && y <= y1)
+        return { wing: owner.id, deck: at.deck, x, y, link: candidate.id };
+    }
+    return undefined;
+  }
   const [x, y] = stationToWing(wing, [at.x, at.y]);
   return { wing: wing.id, deck: at.deck, x, y, link };
 }

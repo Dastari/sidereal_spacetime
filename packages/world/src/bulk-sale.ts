@@ -280,7 +280,7 @@ export function buyBulkGoods(
   const { kg, ops } = roomFor(ctx, selectedShipId, definitionId, quantity);
   if (kg !== quantity)
     fail("There is no room for that on the selected ship's cargo grid");
-  putGoods(ctx, actor, selectedShipId, ops, new Set(), SHOP_ITEM_SOURCE);
+  putGoods(ctx, actor, selectedShipId, ops, SHOP_ITEM_SOURCE);
   const paid = changeMoney(ctx, actor, {
     currency: CREDITS,
     delta: -credits,

@@ -197,6 +197,16 @@ describe("the roster", () => {
     );
     expect(a.look).toEqual({});
   });
+  it("shows nobody until the look of a new character is here", () => {
+    for (const ownAppearance of [rows(), undefined]) {
+      const [made] = createRosterReader().read(
+        database(ownAppearance ? { ownAppearance } : {}),
+      );
+      expect(
+        stageCharacters([{ id: "a", look: made.look, character: made }]).length,
+      ).toBe(ownAppearance ? 0 : 1);
+    }
+  });
   it("shows unsaved edits on the stage", () => {
     const look = { hair: "#aaaaaa" };
     const [saved] = createRosterReader().read(database());

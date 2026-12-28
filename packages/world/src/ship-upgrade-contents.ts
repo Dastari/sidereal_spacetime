@@ -518,7 +518,7 @@ export function moveRounds(
       );
   if (plan.inCrates.length) {
     if (!actor) throw Error("No owner for crate returns");
-    putGoods(ctx, actor, S, plan.inCrates, new Set());
+    putGoods(ctx, actor, S, plan.inCrates);
   }
   const rows = plan.newCrates.map(({ row }) => ({
     ...row,

@@ -93,7 +93,8 @@ export const OUTSIDE_VIEW_HINT = {
   title: "Take the helm to see outside",
   lines: [],
   seconds: 4,
-};
+  icon: "helm",
+} as const;
 
 /** What a press on the view switch does. A spacewalker has one camera only: no
  * deck to switch from, so nothing happens. */
@@ -145,7 +146,11 @@ export function assignmentPresentation(
   return {
     waitingFor,
     notice: failed
-      ? { title: "Deck unavailable", lines: ["Reconnect to reload the ship."] }
+      ? {
+          title: "Deck unavailable",
+          lines: ["Reconnect to reload the ship."],
+          tone: "danger" as const,
+        }
       : {
           title: "Boarding ship",
           lines: ["Loading the deck and its fittings…"],

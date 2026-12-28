@@ -7,13 +7,15 @@ import {
 } from "@sidereal/content/system-map";
 import { SOLAR_SYSTEM } from "@sidereal/content/shared-system";
 import { ACUBENS } from "@sidereal/content/star-systems";
-import { readSystemMap } from "./system-map";
+import { readSystemMap, validateSystemMap } from "./system-map";
 import {
   editSystemMap,
+  newStarSystem,
   plainSystemMap,
   readSystemCommands,
   systemCommands,
   systemDifference,
+  systemsOverlap,
   type SystemCommand,
 } from "./system-draft";
 
@@ -178,4 +180,22 @@ test("gates and depots can be added, edited, removed, validated, and undone", ()
       item: { ...depot, radiusM: 2 },
     }),
   ).toThrow("Depot radius");
+});
+
+test("puts a new star system where no other one is, up to the edge of the world", () => {
+  const systems = [
+    { center: { x: 0, y: 0, height: 0 }, radius: 76_000_000 },
+    { center: { x: 655e6, y: -459e6, height: 0 }, radius: 40_000_000 },
+  ];
+  for (let i = 0; i < 12; i++) {
+    const made = newStarSystem(`s-${i}`, `star-${i}`, systems);
+    validateSystemMap(made);
+    expect(systems.some((s) => systemsOverlap(s, made, 1e8))).toBe(false);
+    systems.push(made);
+  }
+  expect(() =>
+    newStarSystem("s", "star", [
+      { center: { x: 0, y: 0, height: 0 }, radius: 2e9 },
+    ]),
+  ).toThrow("no room");
 });

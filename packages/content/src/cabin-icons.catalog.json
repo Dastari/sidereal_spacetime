@@ -8,6 +8,10 @@
       "sha256": "10e80455cf27ccbbb5eec39ea4a5d38e2cb0ba7d0b38e486398dc4f7cf3435dc",
       "model": "b9d244f27bd2bba340b6afd20519e2a48300e7e47d08e8b87df8fa04ae0bf964"
     },
+    "cabin.bed.head": {
+      "sha256": "54c46fa3ca5ee67274592fd0c01f4af907dbe319dc152ec793e21c9ae748c148",
+      "model": "f2458e3206f505968aad9c016fdf89af0f63c0a8ca8cc3d42cd33024b72d5c3d"
+    },
     "cabin.bench.1": {
       "sha256": "d0706995666964ab61fb789f6e0d12dcf7ff5329320b8fede8bb7d6c1a6610c9",
       "model": "beb8304ff32184c74b3bfb5de8672aa39ac7ab9480b371c352259df97c450e4f"
@@ -15,6 +19,10 @@
     "cabin.bench.2": {
       "sha256": "f432172af678176d33296d7b7b731f2643b0c36fd1c1569076f6fe132c3fdee1",
       "model": "d0085d7701e91772cb83ee74ce20c7733f05f9cc3bda7eec35aa609ab844a8d4"
+    },
+    "cabin.cabinet.power": {
+      "sha256": "beb9908bf954d452bbd841805bca9dda1c1af1c313cc40294fe1e03772147fba",
+      "model": "881d1829cbcee6f592b0357861ac1feac60e8fcbd2ec3eae1974e9a1baabb9ef"
     },
     "cabin.camera": {
       "sha256": "ef155d22f86d7b1f3c1425b3b277a200d4b7e9e25d2b5735dd2ea81022064304",
@@ -68,6 +76,10 @@
       "sha256": "48084a05fa7d95a60891961dbe92eddf58eb30f5886dd23169bc293e406632f5",
       "model": "eb50443cb437b702bd187d5037bb2263344b5f6780d16b91e88d55f6ae56f2e5"
     },
+    "cabin.drill": {
+      "sha256": "7f7a74bc28a768d5f111d7142abdad8ac8f5a82d14794deba10220e8f8f9096f",
+      "model": "a69e3cb2812ccdc9811e53bf4a19716b0721e90e3988becff4435ce2c65404db"
+    },
     "cabin.finds": {
       "sha256": "857807148b72ad6a96827a7a1e0b363d642912c7167b307dec8e35a52a20b8c9",
       "model": "7f6623b55bc6d8a67e7dafca1f85649171c9b4d9083be14373e8843d9311aee6"
@@ -75,6 +87,10 @@
     "cabin.galley": {
       "sha256": "c45905d29c6d2feda5385d914fd4440ee86d2817235b3b4d6e89ea5b77f3acc8",
       "model": "8f49c61ccaf92d5fd52f80344ab1b7a993025fae8bd2791ef4c8048cf8177191"
+    },
+    "cabin.lifter": {
+      "sha256": "3b8346b8e65ef516d0d9d7e95e3f646398f060ae54c456f423ec8a54e4199ac6",
+      "model": "2d23c7dbca3544388a6b2508259f7852711bd9aa240299ed3bf2c90d944a1ba5"
     },
     "cabin.locker.gear": {
       "sha256": "cd055d961b26eca8330fa8b785f419144254828bd492d6e3c9d868ea517a8c20",
@@ -103,6 +119,18 @@
     "cabin.mess.3": {
       "sha256": "65a0d44d3bfdf3da5eef2cf4584834a7d6d34902c180fb4db437583d4f7d81f7",
       "model": "f17fcf6c3bfcf37d7149f0a174e0d85b548e727e1ae3df47f464974cf9e22598"
+    },
+    "cabin.monitor": {
+      "sha256": "c444641af0192b6aae9137c9671e1487bced7b24665959945c6d75263ec35974",
+      "model": "9e19dd4d6978399abdf89f1732f40ff93990adbe26be365df186dca8c05e199c"
+    },
+    "cabin.planter": {
+      "sha256": "44ad3b563b243419ba3352bc22e0571d0c717fa60e7312f86b4b07eba39dc0d9",
+      "model": "685c610d511a89b228f5a75d641343d494d8f543f1104a168a598d7c80c32730"
+    },
+    "cabin.pump": {
+      "sha256": "ef117c9a642f9810c1e566a3da46f2294d8c01da114bed0c12479bfdebbc17f7",
+      "model": "1b1e48edeb5d628525b309f79aa4b0bdf3c7cee4819db0e80edef05ab4423516"
     },
     "cabin.safe": {
       "sha256": "6fa9f555c06ad8d77888ba6071c317efffe3bbbe1f36edc2d1e8c52dabc832f9",

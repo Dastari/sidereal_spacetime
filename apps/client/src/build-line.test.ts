@@ -170,7 +170,7 @@ test("before a place is chosen it says whether room, power or cooling stops a ma
     /^No room for it here: it needs 3 × 2 m and a way to walk up to it\. /,
   );
   expect(says("fed.l.albatross-plan", "smelter", 15)).toMatch(
-    /^Not enough cooling: with it the ship gets \d+ kW more heat/,
+    /^Not enough cooling: with it there is \d+ kW more heat/,
   );
 });
 
@@ -195,6 +195,8 @@ test.each([
     expect(gameAudio.play).not.toHaveBeenCalled();
     await Promise.resolve();
     expect(gameAudio.play).toHaveBeenCalledExactlyOnceWith(cue, 0.52);
+    await Promise.resolve();
+    expect(said()).toMatch(/^Built: /);
   },
 );
 

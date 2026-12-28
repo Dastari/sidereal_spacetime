@@ -116,6 +116,7 @@ const PRIMARY: Record<string, string> = {
   inventoryItemPin: "itemId",
   itemBinding: "itemId",
   combatActionPin: "characterId",
+  crewWork: "characterId",
   combatAim: "characterId",
   combatAction: "characterId",
   medkitUse: "characterId",

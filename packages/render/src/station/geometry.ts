@@ -114,6 +114,8 @@ const softened = (light: number) => {
 };
 /** Long walls, floors and roofs are cut into meshes of about this length. */
 export const STATION_PART_M = 24;
+/** From outside one sees most of a station or little of it, so its parts are larger: each is a draw (#766). */
+export const OUTSIDE_PART_M = 72;
 const SHINES = new Set(
   STATION_SLOTS.flatMap((slot, i) => (slot.startsWith("emit") ? [i] : [])),
 );
@@ -192,6 +194,8 @@ export interface StationGeometry extends StationSink {
     scene: Scene,
     turn?: number,
     held?: boolean,
+    /** How large a part is about, metres. */
+    partM?: number,
   ): (() => Mesh)[];
   /** From here on, small things that stand off: they get no parts of their own. */
   aside(): void;
@@ -280,7 +284,7 @@ export function createStationGeometry(
     return mesh;
   }
   /** The triangles by where their middle is, in a frame turned by `turn`. */
-  function* partsOf(turn: number) {
+  function* partsOf(turn: number, partM: number) {
     const c = Math.cos(turn),
       s = Math.sin(turn),
       middles: [number, number][] = [];
@@ -303,7 +307,7 @@ export function createStationGeometry(
       }
     }
     const steps = [0, 1].map((k) =>
-        Math.max(1, Math.round((most[k]! - least[k]!) / STATION_PART_M)),
+        Math.max(1, Math.round((most[k]! - least[k]!) / partM)),
       ),
       parts = new Map<number, number[]>();
     for (const [i, at] of middles.entries()) {
@@ -673,12 +677,12 @@ export function createStationGeometry(
     parts(...args) {
       return finishSteps(this.partSteps(...args));
     },
-    *partSteps(name, scene, turn = 0, held = false) {
+    *partSteps(name, scene, turn = 0, held = false, partM = STATION_PART_M) {
       // A tightly detailed pad can put tens of thousands of triangles in a single
       // spatial bucket. Bound both vertex packing and the following buffer upload.
       const builds: (() => Mesh)[] = [];
       const batch = 3 * 2048;
-      for (const [i, part] of (yield* partsOf(turn)).entries()) {
+      for (const [i, part] of (yield* partsOf(turn, partM)).entries()) {
         const key = i ? `${name}#${i}` : name;
         for (let offset = 0; offset < part.length; offset += batch) {
           const corners =

@@ -508,6 +508,10 @@ describe("quartermaster", () => {
       f.click(`shop-job-${id}`);
       expect(jobs.take).toHaveBeenCalledTimes(1);
       expect(said(f)).toMatch(/Ready in 7 min/);
+      f.state.closed = "Too far from the counter";
+      f.state.jobs = [];
+      expect(said(f)).toMatch(/Too far from the counter/);
+      expect(f.has(`shop-job-${id}`)).toBe(false);
     }
   });
 });

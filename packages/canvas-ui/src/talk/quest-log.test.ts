@@ -2,12 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kitFixture } from "../kit/test-fixture";
 import type { LeadView } from "./knowledge";
 import { createQuestLog, type QuestLogView, type QuestView } from "./quest-log";
-import {
-  drawQuestNotice,
-  drawQuestTracker,
-  lessonKeys,
-  questRevision,
-} from "./quest-tracker";
+import { drawQuestTracker, lessonKeys, questRevision } from "./quest-tracker";
 
 const quest = (id: string, more: Partial<QuestView> = {}): QuestView => ({
   id,
@@ -114,6 +109,11 @@ it("shows the keys of the moment under the first job, and under nothing else", (
     lessonKeys({ helm: true, deck: false, ...more }).map(([, what]) => what);
   expect(does({ call: true })).toContain("Call the station");
   expect(does({})).not.toContain("Call the station");
+  // Far away the autopilot is the first thing to know.
+  expect(does({ fly: "Fly there", call: true }).slice(0, 2)).toEqual([
+    "Fly there",
+    "Call the station",
+  ]);
   // At the berth nothing is left to fly.
   expect(does({ docked: true, held: true })).toEqual(["Leave the helm"]);
   // Docking control lets go at any flight key, so they are not named while it flies.
@@ -312,24 +312,4 @@ it("follows, stops and chooses on the screen itself, and lets clicks through wit
   kit.click("tracker-eye-b");
   expect(follow.mock.calls).toEqual([["a"], ["b"]]);
   expect(choose).toHaveBeenCalledWith("a");
-});
-
-it("shows the whole next step and reserves the extra line below it", () => {
-  const detail =
-    "Next: Tell the person at the fuel counter the spare pipe is holding";
-  let height = 0;
-  kit.ui.draw = () => {
-    height = drawQuestNotice(
-      kit.ui,
-      { x: 12, y: 10, w: 340 },
-      {
-        title: "Step done",
-        detail,
-        until: Infinity,
-      },
-    ).h;
-  };
-  again();
-  expect(words.join(" ")).toContain(detail);
-  expect(height).toBeGreaterThan(60);
 });

@@ -49,6 +49,15 @@ export const plasmaTurret = (id: string) =>
 export const plasmaLamp = (piece: string, name: string) =>
   plasmaTurret(piece) && /^emit_[aw]@gun(?:~|$)/.test(name);
 
+/** The chamber beside cyan light: magenta would fight with it. Linear RGB. */
+export const PLASMA_WARM = [1, 0.46, 0.1] as const;
+/** Magenta by itself: the chamber of a plasma gun, the tail of the nova missile, the tall screen. */
+export const plasmaChamber = (piece: string, name: string) =>
+  plasmaTurret(piece)
+    ? /^emit_c@gun(?:~|$)/.test(name)
+    : /(?:missile\.nova\.|wall_screen_tall)/.test(piece) &&
+      /^emit_c@mid(?:~|$)/.test(name);
+
 export const GUN_STATES = ["idle", "tracking", "firing", "off"] as const;
 export type GunState = (typeof GUN_STATES)[number];
 /** Share of a lamp's full light: power lamps and lamps that say it is armed. */

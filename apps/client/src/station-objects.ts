@@ -14,7 +14,7 @@ import {
   FACTION_EMBLEMS,
 } from "@sidereal/content/faction-emblems";
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { productName } from "@sidereal/content/item-sources";
 import {
   NPC_MANNER_TEXT,
   npcId,
@@ -29,6 +29,7 @@ import {
   type StationShop,
 } from "@sidereal/content/station-shops";
 import {
+  readLinePart,
   readStationThingId,
   STATION_THING_PREFIX,
   stationFixtureKind,
@@ -166,20 +167,15 @@ function linePart(
       stats: Stat[];
     }
   | undefined {
-  const { sort, id } = read,
-    cut = id.lastIndexOf("#"),
-    line =
-      cut < 0
-        ? undefined
-        : [...lines].find((row) => row.id === id.slice(0, cut)),
-    part = id.slice(cut + 1);
+  const { sort } = read,
+    of = readLinePart(sort, read.id),
+    line = of && [...lines].find((row) => row.id === of.line);
   if (!line) return undefined;
+  const { part, product: carried } = of;
   const layout = JSON.parse(line.layoutJson) as FactoryLayout,
     itemName = (item: string) => {
       const id = stockId(item);
-      const name =
-        manufacturingCatalog().get(id)?.name ??
-        safeInventoryDefinition(id)?.name;
+      const name = productName(id) ?? safeInventoryDefinition(id)?.name;
       return name && name + gradeMark(item);
     };
   switch (sort) {
@@ -238,8 +234,7 @@ function linePart(
       };
     }
     case "crate": {
-      const colon = part.indexOf(":"),
-        found = colon < 0 ? undefined : itemName(part.slice(colon + 1)),
+      const found = carried && itemName(carried),
         product = found && nameText(found),
         { x0, x1, y0, y1 } = layout.bounds;
       return {

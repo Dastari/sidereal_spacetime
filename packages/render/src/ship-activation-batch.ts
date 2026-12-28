@@ -84,17 +84,23 @@ void main(){
     float line=exp(-68.0*u*u);
     float cell=abs(fract(1.65*t+0.32*abs(coord.x))-0.5);
     float tiles=1.0-smoothstep(0.025,0.075,cell);
-    core=0.48*line;
-    aura=0.85*line+(0.72+0.48*tiles)*exp(-4.8*u*u);
+    core=0.2*line;
+    aura=0.95*line+(0.72+0.48*tiles)*exp(-4.8*u*u);
     aura+=0.27*exp(-260.0*(u-0.36)*(u-0.36));
   }
   else if(shape<7.5) {
-    // Expanding pressure front with a softer trailing compression ring.
+    // Expanding pressure front with a softer trailing compression ring. It is strong on one side and
+    // torn on the other, or it looks like a soap bubble.
     vec2 p=vec2(u,2.0*t-1.0);
     float r=length(p);
     float d=r-0.94;
     core=0.5*exp(-2800.0*d*d);
     aura=exp(-300.0*d*d)+0.42*exp(-100.0*(r-0.83)*(r-0.83))+0.15*(1.0-smoothstep(0.4,0.98,r));
+    // Nothing of it reaches the edge of its square.
+    float inside=1.0-smoothstep(0.95,0.995,r);
+    inside*=smoothstep(0.22,0.72,noise(p*1.9+vec2(tint.r*7.0,tint.g*5.0+3.0)));
+    core*=inside;
+    aura*=inside;
   } else if(shape<8.5){
     aura=exp(-4.5*u*u);
     core=0.45*exp(-52.0*u*u);

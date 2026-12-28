@@ -336,6 +336,7 @@ const crewViews = [
   "visibleActiveEffects",
   "visibleCrewStance",
   "visibleCrewWork",
+  "visibleCrewCarry",
 ];
 
 test("looks, actions and effects of people on a station are the same as from their exact places, without reading them (#1858)", () => {
@@ -383,6 +384,12 @@ test("looks, actions and effects of people on a station are the same as from the
       ctx.db.crewWork.insert({
         ...{ characterId: id, shipId: stationId, kind: "type" },
         ...{ x: 1, y: 2, heightM: 1, startedMicros: 1n },
+        ...{ thing: "", passedMicros: 0n },
+      });
+      ctx.db.crewCarry.insert({
+        ...{ characterId: id, shipId: stationId, kind: "item" },
+        ...{ subjectId: id, look: "part.rcs.sm", grade: 1, quantity: 1 },
+        ...{ massKg: 60, arms: 2, pace: 0.8, startedMicros: 1n },
       });
     }
   });
@@ -390,12 +397,31 @@ test("looks, actions and effects of people on a station are the same as from the
     const raw = view(),
       exact = {
         ...raw,
-        db: Object.create(raw.db, { stationSight: { value: undefined } }),
+        db: Object.create(raw.db, {
+          stationSight: { value: undefined },
+          stationSeen: { value: undefined },
+        }),
       };
-    for (const name of crewViews) {
+    for (const name of [...crewViews, "currentInteriorCrew"]) {
       const { read, ctx } = countingPositions(raw);
-      expect(show(name, ctx), name).toBe(show(name, exact));
-      expect(read, name).toEqual([]);
+      // What others look at changes at many of their steps, where they are seen at few.
+      const looks = new Set<string>(),
+        db = Object.create(ctx.db, {
+          stationSight: {
+            value: {
+              ...raw.db.stationSight,
+              characterId: {
+                find: (id: string) => {
+                  looks.add(id);
+                  return raw.db.stationSight.characterId.find(id);
+                },
+              },
+            },
+          },
+        });
+      expect(show(name, { ...ctx, db }), name).toBe(show(name, exact));
+      expect([...looks].filter((id) => id !== alice)).toEqual([]);
+      if (name !== "currentInteriorCrew") expect(read, name).toEqual([]);
     }
     return show("visibleCrewPresentation", raw);
   };
@@ -412,6 +438,8 @@ test("looks, actions and effects of people on a station are the same as from the
   expect(show("visibleActiveEffects", view())).toContain(bob);
   expect(show("visibleCrewWork", view())).toContain(bob);
   expect(show("visibleCrewWork", view())).not.toContain(cat);
+  expect(show("visibleCrewCarry", view())).toContain(bob);
+  expect(show("visibleCrewCarry", view())).not.toContain(cat);
 
   // Bob walks through the door to the atrium, first shut and then open, and is seen or not.
   const seen: boolean[] = [];

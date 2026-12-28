@@ -23,18 +23,27 @@ import {
   firstInventoryPlacement,
   validateInventory,
 } from "@sidereal/sim/inventory";
-import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+import {
+  CRAFTED_ITEM_SOURCE,
+  SHOP_ITEM_SOURCE,
+} from "@sidereal/sim/station-shops";
 import { isTestCopy } from "./armoury";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import { lotsOf, type Origins } from "./goods-origin";
 import type { access } from "./inventory";
 import { commitPin } from "./item-definitions";
 import { forgetRoll } from "./item-rolls";
 import { recordLifecycleEvent } from "./lifecycle";
+import { deliveryMark, stackMark } from "./stack-marks";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Access = NonNullable<ReturnType<typeof access>> & { causationId?: string };
 type Item = Infer<typeof inventoryItem.rowType>;
 
+/** Marks that say only where goods come from, not that they are lent or bound. The work of the player
+ * is the last that others are laid upon. */
+const OTHERS = ["", "shop||"],
+  ORIGIN_MARKS = [...OTHERS, "crafted||"];
 const count = (item: Item) => item.quantity ?? 1;
 /** Stacks of these goods that somebody has with them. Test copies are not theirs. */
 const stacksOf = (
@@ -63,15 +72,42 @@ export const goodsText = (a: Access, bill: Bill) =>
     })
     .join(" and ");
 
-/** The items after a change, or undefined when the pack has no room for it. */
-function planned(ctx: Context, a: Access, change: Bill): Item[] | undefined {
+/** Where goods come from: one place for all, one for each kind, or units counted by origin. */
+type Sources = string | ((id: string) => string | undefined) | Origins;
+interface Planned {
+  items: Item[];
+  /** The origin of new stacks, and of old ones that change it. */
+  sources: Map<string, string | undefined>;
+}
+/**
+ * The items after a change, or undefined when the pack has no room for it. Units of another origin
+ * lie on a stack of their own while there is room (#2478). In a full pack they join the others, and
+ * such a mixed stack counts as bought or found: bought goods never become the work of the player.
+ */
+const planned = (ctx: Context, a: Access, change: Bill, from?: Sources) =>
+  plannedAs(ctx, a, change, from, false) ??
+  plannedAs(ctx, a, change, from, true);
+function plannedAs(
+  ctx: Context,
+  a: Access,
+  change: Bill,
+  from: Sources | undefined,
+  mixed: boolean,
+): Planned | undefined {
   let items: Item[] = [...a.data.items];
+  const sources: Planned["sources"] = new Map();
+  const sourceOf = ({ id }: Item) =>
+    sources.has(id)
+      ? sources.get(id)
+      : ctx.db.inventoryItemPin.itemId.find(id)?.source;
   for (const [id, n] of Object.entries(change)) {
     if (n >= 0) continue;
     let left = -n;
-    // Small stacks go first, so that cells come free.
+    // Small stacks go first, so that cells come free, and the work of the player last.
+    const made = (item: Item) =>
+      !mixed && sourceOf(item) === CRAFTED_ITEM_SOURCE ? 1 : 0;
     for (const item of stacksOf(ctx, a, items, id).sort(
-      (x, y) => count(x) - count(y),
+      (x, y) => made(x) - made(y) || count(x) - count(y),
     )) {
       const taken = Math.min(left, count(item));
       left -= taken;
@@ -93,7 +129,6 @@ function planned(ctx: Context, a: Access, change: Bill): Item[] | undefined {
   const targets = [grid, a.pockets!].filter((c) => !!c).map((c) => c.id);
   for (const [id, n] of Object.entries(change)) {
     if (n <= 0) continue;
-    let left = n;
     const { maxStack = 1 } = a.defs.preview(stockId(id));
     const probe = ctx.newUuidV4().toString();
     a.defs.stage(probe, stockId(id));
@@ -101,51 +136,78 @@ function planned(ctx: Context, a: Access, change: Bill): Item[] | undefined {
       id: probe,
       definitionId: stockId(id),
     });
-    const old = new Set(stacksOf(ctx, a, items, id).map((i) => i.id));
-    items = items.map((item) => {
-      if (
-        !left ||
-        !old.has(item.id) ||
-        !targets.includes(item.containerId) ||
-        count(item) >= maxStack ||
-        a.defs.pin(item).itemRevision !== itemRevision
-      )
-        return item;
-      const add = Math.min(left, maxStack - count(item));
-      left -= add;
-      return { ...item, quantity: count(item) + add };
-    });
-    while (left > 0) {
-      const itemId = ctx.newUuidV4().toString();
-      a.defs.stage(itemId, stockId(id));
-      const candidate: Item = {
-        id: itemId,
-        characterId: a.actor.id,
-        definitionId: stockId(id),
-        containerId: "",
-        equipmentSlot: "",
-        x: 0,
-        y: 0,
-        rotated: false,
-        quantity: Math.min(left, maxStack),
-        grade: stockGrade(id),
-      };
-      let spot: ReturnType<typeof firstInventoryPlacement>;
-      for (const containerId of targets) {
-        spot = firstInventoryPlacement(
-          { items: [...items, candidate], containers: a.data.containers },
-          a.defs.grid,
-          LIQUID_DENSITY_KG_PER_LITRE,
-          a.pockets!.id,
-          a.carryLimitKg,
-          itemId,
-          containerId,
-        );
-        if (spot) break;
+    const lots =
+      typeof from === "object"
+        ? lotsOf(id, n, from)
+        : [
+            {
+              source: typeof from === "function" ? from(id) : from,
+              quantity: n,
+            },
+          ];
+    for (const { source, quantity } of lots) {
+      let left = quantity;
+      const mark = deliveryMark(stockId(id), source ?? "");
+      const markOf = (item: Item) =>
+        sources.has(item.id)
+          ? deliveryMark(item.definitionId, sources.get(item.id) ?? "")
+          : stackMark(ctx, item.id);
+      for (const marks of mixed ? [[mark], OTHERS, ORIGIN_MARKS] : [[mark]]) {
+        const open = new Set(stacksOf(ctx, a, items, id).map((i) => i.id));
+        items = items.map((item) => {
+          if (
+            !left ||
+            !open.has(item.id) ||
+            !targets.includes(item.containerId) ||
+            count(item) >= maxStack ||
+            a.defs.pin(item).itemRevision !== itemRevision ||
+            !marks.includes(markOf(item))
+          )
+            return item;
+          const add = Math.min(left, maxStack - count(item));
+          left -= add;
+          const old = sourceOf(item);
+          if (markOf(item) !== mark) {
+            if (old === CRAFTED_ITEM_SOURCE || source === SHOP_ITEM_SOURCE)
+              sources.set(item.id, source);
+          } else if (source === CRAFTED_ITEM_SOURCE && old !== source)
+            sources.set(item.id, source);
+          return { ...item, quantity: count(item) + add };
+        });
       }
-      if (!spot) return undefined;
-      items.push({ ...candidate, ...spot });
-      left -= candidate.quantity!;
+      while (left > 0) {
+        const itemId = ctx.newUuidV4().toString();
+        a.defs.stage(itemId, stockId(id));
+        const candidate: Item = {
+          id: itemId,
+          characterId: a.actor.id,
+          definitionId: stockId(id),
+          containerId: "",
+          equipmentSlot: "",
+          x: 0,
+          y: 0,
+          rotated: false,
+          quantity: Math.min(left, maxStack),
+          grade: stockGrade(id),
+        };
+        let spot: ReturnType<typeof firstInventoryPlacement>;
+        for (const containerId of targets) {
+          spot = firstInventoryPlacement(
+            { items: [...items, candidate], containers: a.data.containers },
+            a.defs.grid,
+            LIQUID_DENSITY_KG_PER_LITRE,
+            a.pockets!.id,
+            a.carryLimitKg,
+            itemId,
+            containerId,
+          );
+          if (spot) break;
+        }
+        if (!spot) return undefined;
+        items.push({ ...candidate, ...spot });
+        sources.set(itemId, source);
+        left -= candidate.quantity!;
+      }
     }
   }
   try {
@@ -159,7 +221,7 @@ function planned(ctx: Context, a: Access, change: Bill): Item[] | undefined {
   } catch {
     return undefined;
   }
-  return items;
+  return { items, sources };
 }
 
 /** The most of these goods that fit, kind by kind. Goods below zero go out first. */
@@ -189,18 +251,17 @@ const noRoom = (a: Access, change: Bill) =>
 export function checkPack(ctx: Context, a: Access, change: Bill) {
   if (!planned(ctx, a, change)) throw noRoom(a, change);
 }
-/** Add goods (above zero) to a pack and take goods (below zero) out of it. */
+/** Add goods (above zero) to a pack and take goods (below zero) out of it. `from` says where they come from. */
 export function changePack(
   ctx: Context,
   a: Access,
   change: Bill,
   reason: string,
-  sourceFor?: string | ((id: string) => string | undefined),
+  from?: Sources,
 ) {
-  const sourceOf = (id: string) =>
-    typeof sourceFor === "function" ? sourceFor(id) : sourceFor;
-  const items = planned(ctx, a, change);
-  if (!items) throw noRoom(a, change);
+  const plan = planned(ctx, a, change, from);
+  if (!plan) throw noRoom(a, change);
+  const { items, sources } = plan;
   const cause = {
     causationId: a.causationId ?? `${reason}:${a.actor.id}`,
     actorId: a.actor.id,
@@ -230,17 +291,13 @@ export function changePack(
       });
     } else if (count(item) !== count(old)) {
       ctx.db.inventoryItem.id.update(item);
-      if (
-        count(item) > count(old) &&
-        sourceOf(item.definitionId) === CRAFTED_ITEM_SOURCE
-      ) {
-        const pin = ctx.db.inventoryItemPin.itemId.find(item.id);
-        if (pin && pin.source !== CRAFTED_ITEM_SOURCE)
-          ctx.db.inventoryItemPin.itemId.update({
-            ...pin,
-            source: CRAFTED_ITEM_SOURCE,
-          });
-      }
+      const pin =
+        sources.has(item.id) && ctx.db.inventoryItemPin.itemId.find(item.id);
+      if (pin)
+        ctx.db.inventoryItemPin.itemId.update({
+          ...pin,
+          source: sources.get(item.id) ?? "created",
+        });
       recordLifecycleEvent(ctx, ref(item), "object.updated", cause, {
         quantity: count(item),
         reason,
@@ -250,7 +307,7 @@ export function changePack(
   for (const item of items) {
     if (before.has(item.id)) continue;
     ctx.db.inventoryItem.insert(item);
-    commitPin(ctx, a.defs, item.id, sourceOf(item.definitionId));
+    commitPin(ctx, a.defs, item.id, sources.get(item.id));
     recordLifecycleEvent(ctx, ref(item), "object.created", cause, {
       reason,
       quantity: count(item),

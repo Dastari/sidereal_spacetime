@@ -90,7 +90,7 @@ const descriptions: Record<string, string> = {
   "heavy-handgun":
     "A reinforced heavy sidearm with a substantial power chamber. Built to stop a threat before it closes the gap.",
   carbine:
-    "A versatile frontier carbine with a stabilized receiver and compact stock. Balanced for patrols and boarding operations.",
+    "A versatile frontier carbine with a stabilised receiver and compact stock. Balanced for patrols and boarding operations.",
   "long-rifle":
     "A precision survey rifle with an extended barrel and optical sight. Designed for deliberate fire across open terrain.",
   scanner:
@@ -112,7 +112,7 @@ const descriptions: Record<string, string> = {
   "wardrobe-basic-deck-boots":
     "Plain soft-soled boots for walking the deck, in your own colours. No armour and no magnetic grip.",
   "resource-canister":
-    "A pressure-rated fuel vessel with a sealed cap. Its reservoir remains attached when the canister changes hands.",
+    "Fuel for the engines of a ship, in a sealed canister. Aboard, the Ship systems window fills the tank from it.",
 };
 /** Filter tab of a handheld family (definition data, never an id list). */
 const HANDHELD_TABS: Record<
@@ -399,8 +399,12 @@ export function itemDetails(
         ]
       : d.reservoir
         ? [
-            ["Reservoir capacity", d.reservoir.capacityLitres + " L"],
-            ["Contents", d.reservoir.liquidType],
+            ["Holds", d.reservoir.capacityLitres + " L"],
+            [
+              "Contents",
+              d.reservoir.liquidType[0]!.toUpperCase() +
+                d.reservoir.liquidType.slice(1),
+            ],
           ]
         : (weaponStats(d.id, weapon) ??
           (d.id === QUANTUM_CANISTER_ID

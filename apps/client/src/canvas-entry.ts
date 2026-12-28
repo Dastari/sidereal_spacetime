@@ -231,6 +231,7 @@ export function startCanvasClient(parent: HTMLElement) {
         development: allowDevelopment,
       };
       entry.hidden = false;
+      entry.style.visibility = "";
       entry.inert = false;
       game.inert = true;
       disposeStage();
@@ -240,6 +241,9 @@ export function startCanvasClient(parent: HTMLElement) {
       state = presentation.state;
       entry.hidden = state.kind === "world";
       entry.inert = entry.hidden;
+      // Its own style keeps `hidden` from taking it away: without this the last picture of the
+      // loading page stayed over the game until one more frame was painted.
+      entry.style.visibility = entry.hidden ? "hidden" : "";
       game.inert = !entry.hidden || !!presentation.outage;
       if (crossing && !game.inert) game.focus();
       updateStage();
@@ -250,6 +254,7 @@ export function startCanvasClient(parent: HTMLElement) {
         error: "",
       };
       entry.hidden = false;
+      entry.style.visibility = "";
       entry.inert = false;
       game.inert = true;
       updateStage();

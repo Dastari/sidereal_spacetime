@@ -85,6 +85,8 @@ export const EVA = {
   entryDepthM: 0.45,
   /** How deep into an open doorway a spacewalker's body may float (m). */
   doorwayDepthM: 1,
+  /** How far the armour beside a door may stand out: so far before it the way in is free too (m). */
+  doorwayBeforeM: 1.2,
   /** A walker must push outward at least this much (unit input · outward normal) to step out. */
   exitPush: 0.3,
   /** Without input, a body slower than this relative to the hull is held at rest (m/s). */
@@ -388,7 +390,7 @@ function closestOnSegment(p: readonly number[], a: P2, b: P2): P2 {
 
 /** Distance from a ship-local point to the nearest hull edge (any loop of any part). */
 export function hullEdgeDistance(
-  model: EvaShipModel,
+  model: Pick<EvaShipModel, "hull">,
   local: readonly [number, number],
 ): { distance: number; point: P2 } | undefined {
   let best: { distance: number; point: P2 } | undefined;
@@ -429,7 +431,7 @@ export function evaSolidAt(
     const c = doorwayCoords(e, p);
     if (
       Math.abs(c.along) <= (e.clearHalfM ?? EVA.doorwayHalfM) &&
-      c.depth >= -0.5 &&
+      c.depth >= -EVA.doorwayBeforeM &&
       c.depth <= EVA.doorwayDepthM
     )
       return false;
@@ -537,7 +539,7 @@ function slideIntoDoorway(
     if (
       inward < EVA.exitPush * length ||
       Math.abs(at.along) > half ||
-      at.depth < -0.5 ||
+      at.depth < -EVA.doorwayBeforeM ||
       at.depth > EVA.doorwayDepthM
     )
       continue;
@@ -560,10 +562,42 @@ function slideIntoDoorway(
   }
   return;
 }
+/** Along a slanted side or over the edge of a plate: the move, put back beside the hull. */
+function glide(
+  model: EvaShipModel,
+  p: readonly [number, number],
+  delta: readonly [number, number],
+  v: readonly [number, number],
+  open: OpenEntries,
+  radius: number,
+): EvaMoveResult | undefined {
+  let point: P2 = [p[0] + delta[0], p[1] + delta[1]],
+    left: P2 = [v[0], v[1]];
+  // The wall first, then the plate in the corner, then both once more.
+  for (let turn = 0; turn < 4; turn++) {
+    const edge = hullEdgeDistance(model, point);
+    if (
+      !edge ||
+      edge.distance < 1e-6 ||
+      hullSurfaceAt(model, point) !== undefined
+    )
+      return;
+    const nx = (point[0] - edge.point[0]) / edge.distance,
+      ny = (point[1] - edge.point[1]) / edge.distance,
+      beside = radius + 0.002;
+    if (edge.distance < beside)
+      point = [edge.point[0] + nx * beside, edge.point[1] + ny * beside];
+    const speed = Math.min(0, left[0] * nx + left[1] * ny);
+    left = [left[0] - speed * nx, left[1] - speed * ny];
+    if (!evaBodyBlocked(model, point, open, radius))
+      return { point, removed: [v[0] - left[0], v[1] - left[1]] };
+  }
+  return;
+}
 /**
  * Move a body by `delta` against the hull (ship-local frame): full move, else into an open doorway,
- * else slide along one axis, else stay. `v` is the body velocity relative to the hull; the blocked axis components are
- * reported as removed (the impact).
+ * else slide along one axis or along the side it touches, whichever leads farther, else stay. `v` is
+ * the body velocity relative to the hull; what contact takes of it is reported as removed (the impact).
  */
 export function evaMove(
   model: EvaShipModel,
@@ -578,13 +612,24 @@ export function evaMove(
     return { point: full, removed: [0, 0] };
   const into = slideIntoDoorway(model, p, delta, v, open, radius);
   if (into) return into;
+  let best: EvaMoveResult = { point: [p[0], p[1]], removed: [v[0], v[1]] },
+    most = 0;
+  const take = (move: EvaMoveResult | undefined, atLeast: number) => {
+    if (!move) return;
+    const gained =
+      (move.point[0] - p[0]) * delta[0] + (move.point[1] - p[1]) * delta[1];
+    if (gained > atLeast) [best, most] = [move, gained];
+  };
   const xOnly: P2 = [p[0] + delta[0], p[1]];
   const yOnly: P2 = [p[0], p[1] + delta[1]];
   if (delta[0] !== 0 && !evaBodyBlocked(model, xOnly, open, radius))
-    return { point: xOnly, removed: [0, v[1]] };
+    take({ point: xOnly, removed: [0, v[1]] }, 0);
   if (delta[1] !== 0 && !evaBodyBlocked(model, yOnly, open, radius))
-    return { point: yOnly, removed: [v[0], 0] };
-  return { point: [p[0], p[1]], removed: [v[0], v[1]] };
+    take({ point: yOnly, removed: [v[0], 0] }, most);
+  const length = delta[0] ** 2 + delta[1] ** 2;
+  if (most < length * 0.9)
+    take(glide(model, p, delta, v, open, radius), most + length * 0.01);
+  return best;
 }
 
 /** Damage for an approach speed (m/s): none up to the safe speed, then linear. */

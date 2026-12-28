@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyRenderQualityQuery,
   fogMotionNow,
-  hardwareScalingForRenderScale,
+  smallScreenPixels,
   normalizeRenderQuality,
   readStoredRenderQuality,
   RENDER_QUALITY_DEFAULTS,
@@ -77,8 +77,6 @@ describe("render quality switches", () => {
     expect(normalizeRenderQuality({ fogMotion: "much" }).fogMotion).toBe(
       "full",
     );
-    expect(hardwareScalingForRenderScale(0.5)).toBe(2);
-    expect(hardwareScalingForRenderScale(1)).toBe(1);
   });
 
   it("moves the fog more coarsely on a weak card, and never when it is off", () => {
@@ -165,4 +163,14 @@ it("lets a player run another test when character selection finishes the queued 
   expect(menu()).toMatchObject({ queued: false, recommended: "medium" });
   menu().find();
   expect(menu().queued).toBe(true);
+});
+
+it("gives a phone its own pixels, never more than a small window draws", () => {
+  const phone = smallScreenPixels(390, 844, 3);
+  expect(phone).toBeGreaterThan(1.6);
+  expect(390 * 844 * phone ** 2).toBeLessThanOrEqual(1280 * 720 + 1);
+  expect(smallScreenPixels(1280, 720, 2)).toBe(1);
+  expect(smallScreenPixels(3840, 2160, 2)).toBe(1);
+  expect(smallScreenPixels(390, 844, 1)).toBe(1);
+  expect(smallScreenPixels(0, 0, 3)).toBe(1);
 });

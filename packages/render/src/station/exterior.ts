@@ -5,6 +5,7 @@
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { Node } from "@babylonjs/core/node";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type {
@@ -26,6 +27,8 @@ import {
   type StationWall,
 } from "@sidereal/sim/station-structure";
 import { enqueueWebGPUPipelinePrewarmRoot } from "../webgpu-pipeline-prewarm";
+import { appearFades } from "../appear-fade";
+import { answersPing } from "../sensor-ping/answers";
 import { buildShadersAhead, framePassed } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import { opensForShip } from "../see-player";
@@ -34,6 +37,7 @@ import { roomsSeenFromSpace } from "@sidereal/sim/station-visibility";
 import {
   createStationGeometry,
   finishSteps,
+  OUTSIDE_PART_M,
   type StationGeometry,
   type StationSink,
 } from "./geometry";
@@ -42,7 +46,9 @@ import { approachFront, padRooms } from "./pad-fronts";
 import { stationFronts } from "./facades";
 import { ROOF_DROP_M, stationRoomStyle, stationSeed } from "./layout";
 import { createStationDrift, drawScenery, WORN_LIGHT } from "./scenery";
-import { createFadeIn, fadeableMaterial } from "./fade";
+import { createStationRock } from "./rock-view";
+import { createStationFailingLights } from "../station-failing-lights";
+import { createFadeIn, createFadeOut, fadeableMaterial } from "./fade";
 import { createGlassFade, GLASS_FADE_MS } from "./glass-fade";
 import { createStationGlow, stationGlowCards } from "./glow-cards";
 import { stationRoofBatteries, stationRoofFields } from "./roof-fields";
@@ -155,6 +161,13 @@ export function isOnRoof(
   );
 }
 
+/** Drawn as soon as `root` is, which may still wait for the rest of the station. */
+function isShown(mesh: Mesh, root: TransformNode) {
+  for (let node: Node | null = mesh; node && node !== root; node = node.parent)
+    if (!node.isEnabled(false)) return false;
+  return true;
+}
+
 /** The bay whose roof this is: it opens for a ship. A bay two storeys high has it over its upper one. */
 export const bayUnderRoof = (
   station: CompiledStation,
@@ -240,7 +253,8 @@ function* buildExterior(
   farParts?: (sink: StationSink, plan: StationPlan) => void,
 ) {
   const { plan } = station;
-  const near = new TransformNode("station-near", scene);
+  const near = new TransformNode("station-near", scene),
+    outsideParts = [scene, 0, false, OUTSIDE_PART_M] as const;
   near.parent = parent;
   const roofs = new Map<string, Mesh>();
   /** Leaves out what the camera cannot see from where it leans. */
@@ -249,6 +263,11 @@ function* buildExterior(
   /** Lamps light the plates round them; the sun and the stars do the rest. Nobody
    * washes a station in a rock: it is dark with dirt between its lamps. */
   const worn = !!station.furnish?.outside;
+  // Old dirt does not shine: seen from straight above the roofs would be as pale as new ones.
+  if (worn) {
+    materials.solid.specularIntensity = 0.35;
+    materials.solid.metallicF0Factor = 0.4;
+  }
   function* lit(geometry: Built, lamps = geometry.lamps) {
     if (lamps.length || worn)
       yield* geometry.lightSteps(
@@ -273,8 +292,9 @@ function* buildExterior(
     name: string,
     owner: TransformNode,
     material = materials.solid,
+    isLit = false,
   ) => {
-    if (material === materials.solid) finishSteps(lit(geometry));
+    if (material === materials.solid && !isLit) finishSteps(lit(geometry));
     const mesh = geometry.build(`station-exterior:${name}`, scene);
     if (mesh) put(mesh, owner, material);
     return mesh;
@@ -329,7 +349,8 @@ function* buildExterior(
   // Bays keep a roof of their own, so a ship flying in can look inside.
   const bayRoofs = new Map<string, StationGeometry>();
   const items = stationRoofItems(plan),
-    batteries = stationRoofBatteries(plan);
+    batteries = stationRoofBatteries(plan),
+    things = Object.entries(station.furnish?.roofs ?? {});
   for (const { room, rect } of stationRoofs(station)) {
     const own = bayUnderRoof(station, room);
     if (own && !bayRoofs.has(own))
@@ -353,7 +374,17 @@ function* buildExterior(
         at[1] - depth / 2 - y0,
         at[0] + width / 2 - x0,
         at[1] + depth / 2 - y0,
-      ];
+      ],
+      lying = things
+        .filter(([id]) => isOnRoof(station, { room: id }, room))
+        .flatMap(([, rects]) =>
+          rects.map(([a, b, c, d]): StationRect => [
+            a - x0,
+            b - y0,
+            c - x0,
+            d - y0,
+          ]),
+        );
     if (room.roof === "glass") {
       pieces.roofGlass(place(shellOf(room.wing)), { ...size, part: "frame" });
       if (isOpen(room)) {
@@ -383,7 +414,10 @@ function* buildExterior(
           taken: [
             ...standing,
             ...batteriesOver(station, batteries, { room, rect }),
-          ].map(rectOf),
+          ]
+            .map(rectOf)
+            .concat(own ? [] : lying),
+          plain: own ? lying : [],
           busy: plan.detailedOutside,
         });
     }
@@ -540,7 +574,26 @@ function* buildExterior(
   // Its lamps shine on the walls and roofs too, but it is a mesh of its own: no
   // front is cut into parts by a stone.
   const scenery = createStationGeometry(STATION_OUTSIDE_ROW);
-  drawScenery(scenery, pieces, station.furnish);
+  drawScenery(scenery, pieces, station.furnish, false, (x, y, z) => {
+    for (const [id, roof] of bayRoofs) {
+      const bay = station.rooms.get(id)!,
+        { origin, angle } = turn(bay.wing),
+        [dx, dy] = [x - origin[0], y - origin[1]],
+        [u, v] = [
+          dx * Math.cos(angle) + dy * Math.sin(angle),
+          dy * Math.cos(angle) - dx * Math.sin(angle),
+        ],
+        [x0, y0, x1, y1] = bay.rect;
+      if (
+        u > x0 &&
+        u < x1 &&
+        v > y0 &&
+        v < y1 &&
+        z > station.decks.get(bay.deck)!.elevationM + top
+      )
+        return roof;
+    }
+  });
   yield;
   for (const part of shells.values()) part.aside();
   for (const { kind, at, mount } of plan.outside ?? [])
@@ -579,7 +632,7 @@ function* buildExterior(
         yield* lit(geometry, lamps);
       for (const make of yield* pad.full.partSteps(
         "station-exterior:pad-front",
-        scene,
+        ...outsideParts,
       )) {
         const mesh = make();
         put(mesh, near, materials.solid);
@@ -598,7 +651,7 @@ function* buildExterior(
     const name = row === STATION_OUTSIDE_ROW ? "shell" : `shell:${row}`;
     for (const make of yield* part.partSteps(
       `station-exterior:${name}`,
-      scene,
+      ...outsideParts,
     )) {
       put(make(), near, materials.solid);
       yield;
@@ -606,27 +659,13 @@ function* buildExterior(
   }
   yield* lit(scenery);
   for (const make of scenery.triangles
-    ? yield* scenery.partSteps("station-exterior:scenery", scene)
+    ? yield* scenery.partSteps("station-exterior:scenery", ...outsideParts)
     : []) {
     put(make(), near, materials.solid);
     yield;
   }
-  const drift = createStationDrift(
-    scene,
-    near,
-    pieces,
-    station.furnish,
-    (draw) => {
-      const geometry = createStationGeometry(STATION_OUTSIDE_ROW);
-      draw(geometry);
-      const mesh = geometry.build("station-exterior:drift", scene);
-      if (mesh) {
-        mesh.material = materials.solid;
-        setMeshRole(mesh, "remote");
-      }
-      return mesh;
-    },
-  );
+  const drift = createStationDrift(scene, near, station.furnish),
+    rock = createStationRock(scene, parent, plan, drift);
   const glow = createStationGlow(scene, parent, glowOn);
   const cards = (geometry: StationGeometry) =>
       stationGlowCards(geometry.glows, materials.lampColor),
@@ -686,14 +725,16 @@ function* buildExterior(
   const far = stationFarView(
     {
       station,
-      meshes: near.getChildMeshes(false).flatMap((mesh) =>
-        mesh instanceof Mesh &&
-        mesh.material === materials.solid &&
-        // The staging root stays disabled through the entire build.
-        mesh.isEnabled(false)
-          ? [{ mesh, at: mesh.computeWorldMatrix(true).clone() }]
-          : [],
-      ),
+      // The staging root stays disabled through the entire build.
+      meshes: near
+        .getChildMeshes(false)
+        .flatMap((mesh) =>
+          mesh instanceof Mesh &&
+          mesh.material === materials.solid &&
+          isShown(mesh, near)
+            ? [{ mesh, at: mesh.computeWorldMatrix(true).clone() }]
+            : [],
+        ),
       roofs: stationRoofs(station).map(({ room, rect }) => ({
         ...turn(room.wing),
         rect,
@@ -704,6 +745,7 @@ function* buildExterior(
     (sink, plan) => {
       farParts?.(sink, plan);
       drawScenery(sink, pieces, station.furnish, true);
+      finishSteps(lit(sink));
     },
   );
   const all = [...station.rooms.values()].flatMap(({ polygon }) => polygon),
@@ -720,6 +762,7 @@ function* buildExterior(
     light,
     tilt,
     drift,
+    rock,
     far: undefined as Mesh | undefined,
     /** Works on the far version for a while; true once it is there. */
     measureFar(sliceMs: number) {
@@ -728,7 +771,7 @@ function* buildExterior(
         const { done, value } = far.next();
         if (!done) continue;
         if (value) {
-          this.far = finish(value, "far", parent);
+          this.far = finish(value, "far", parent, materials.solid, true);
           this.far?.setEnabled(false);
           if (this.far) print.showFar(this.far);
         }
@@ -791,6 +834,8 @@ export function createStationExteriors(
     /** Pieces still on their way: no station is drawn before they come. */
     pieces?:
       Partial<StationPieceSet> | (() => Promise<Partial<StationPieceSet>>);
+    /** Whether the files with what stands in and round a station are here; asks for them when not. */
+    ready?: (station: CompiledStation) => boolean;
     /** Simple stand-ins in the far version for what stands on the outside as a
      * mesh of its own: guns, pylons. All of them are one draw with it. */
     farParts?: (sink: StationSink, plan: StationPlan) => void;
@@ -837,11 +882,15 @@ export function createStationExteriors(
     work?: ReturnType<typeof buildExterior>;
     fade?: ReturnType<typeof createFadeIn>;
     shown?: boolean;
+    /** Where it was drawn last. */
+    at?: { x: number; y: number };
     /** The shaders of its near and far version were asked for. */
     warmed?: boolean;
     shadersReady?: boolean;
     materials?: StationMaterials;
     structure?: CompiledStation;
+    /** The lamps of a station that nobody maintains sag outside too. */
+    failing?: ReturnType<typeof createStationFailingLights>;
     crew?: StationCrew;
     /** The halls whose glass is changing, and the bays whose roof is. */
     glass: ReturnType<typeof createGlassFade>;
@@ -856,7 +905,12 @@ export function createStationExteriors(
     openRoofs = new Map<string, ReadonlySet<string>>(),
     /** The hangar under a landing pad that a ship goes down into. */
     hangars = new Map<string, StationHangarSeen>(),
-    left: { own: Entry; at: number }[] = [];
+    left: { own: Entry; at: number }[] = [],
+    /** No longer there for the player: they go out of the picture (#1841). */
+    going = new Map<
+      string,
+      { own: Entry; fade: ReturnType<typeof createFadeOut> }
+    >();
   const compiling = new Map<string, ReturnType<typeof prepareStationPlan>>();
   const retiring: {
     own: Entry;
@@ -879,15 +933,52 @@ export function createStationExteriors(
   }
   /** The gates at both ends of a jump have the same halves. Those left behind become those ahead: to put
    * them together again stopped the picture for most of a second (#1637). */
-  function leave(own: Entry, jumping: boolean) {
-    if (!jumping) return own.dispose();
-    if (!own.built || own.opened.size) return retire(own);
+  function leave(id: string, own: Entry, jumping: boolean) {
+    if (!own.built || (jumping && own.opened.size)) return retire(own);
+    if (!jumping) {
+      if (
+        !options.fadeInMs ||
+        appearFades(scene)?.still ||
+        !own.at ||
+        !own.root.isEnabled(false)
+      )
+        return own.dispose();
+      own.crew?.dispose();
+      own.crew = undefined;
+      going.get(id)?.own.dispose();
+      const fade = createFadeOut(own.root.getChildMeshes(), options.fadeInMs);
+      return void going.set(id, { own, fade });
+    }
     own.crew?.dispose();
     own.crew = undefined;
     own.root.setEnabled(false);
     left.push({ own, at: performance.now() });
   }
+  /** True while one of them is still in the picture. */
+  function go(origin: { x: number; y: number }, hidden: boolean) {
+    for (const [id, { own, fade }] of going) {
+      const share = hidden ? 0 : fade(performance.now());
+      if (share) {
+        own.root.position.x = own.at!.x - origin.x;
+        own.root.position.z = origin.y - own.at!.y;
+        own.built!.glow.power(share);
+        continue;
+      }
+      own.dispose();
+      going.delete(id);
+      return true;
+    }
+    return !!going.size;
+  }
   function twin(id: string, key: string) {
+    const turned = going.get(id);
+    if (turned?.own.key === key) {
+      going.delete(id);
+      turned.fade.back();
+      turned.own.built!.glow.power(1);
+      entries.set(id, turned.own);
+      return turned.own;
+    }
     const i = left.findIndex(({ own }) => own.key === key);
     if (i < 0) return;
     const [{ own }] = left.splice(i, 1) as [(typeof left)[number]];
@@ -924,9 +1015,12 @@ export function createStationExteriors(
       entries.set(pose.id, found);
       return found;
     }
+    // The one from before stays in the picture until then.
+    if (options.ready && !options.ready(structure)) return found;
     found?.dispose();
     const root = new TransformNode(`station-exterior:${pose.id}`, scene);
     opensForShip(root);
+    answersPing(root, "station");
     const materials = createStationMaterials(
       scene,
       structure.plan,
@@ -955,11 +1049,20 @@ export function createStationExteriors(
         this.crew?.dispose();
         this.built?.glow.dispose();
         this.built?.print.dispose();
+        this.built?.rock?.dispose();
         root.dispose();
         materials.dispose();
       },
     };
     fadeableMaterial(materials.solid);
+    const own = found;
+    own.failing = createStationFailingLights(structure.plan, {
+      sag(shares, main, shown) {
+        materials.sag(shares, main, shown, main);
+        own.built?.rock?.lamps(main);
+        own.built?.glow.power(main);
+      },
+    });
     entries.set(pose.id, found);
     return found;
   }
@@ -1146,12 +1249,22 @@ export function createStationExteriors(
       hidden = false,
       /** There is time for what is not in the picture yet. */
       quiet = false,
+      /** The shared clock, for lamps that sag, and whether they shall burn steady. */
+      nowMs = Date.now(),
+      still = false,
       travelling = hidden,
       preview?: readonly StationPose[],
     ) {
       let changed = false;
       const lean = viewLean(camera, scene.getEngine().getAspectRatio(camera));
       if (stations.length && opened) ask();
+      // Together with the walls, not after them.
+      if (asked && !pieces && options.ready)
+        for (const pose of stations) {
+          if (UNDRAWN_PLANS.has(pose.planId)) continue;
+          const structure = hostedStation({ ...pose, stationId: pose.id });
+          if (structure) options.ready(structure);
+        }
       const kept = new Set(stations.map(({ id }) => id));
       if (preview)
         for (const pose of preview) {
@@ -1177,10 +1290,11 @@ export function createStationExteriors(
       for (const [id, old] of entries)
         if (!kept.has(id)) {
           if (!old.shown && (old.warmed || old.work)) retire(old);
-          else leave(old, hidden);
+          else leave(id, old, hidden);
           entries.delete(id);
           changed = true;
         }
+      if (go(origin, hidden)) changed = true;
       while (left[0] && performance.now() - left[0].at > TWIN_MS)
         retire(left.shift()!.own);
       if (retiring.length) release(Math.min(until, performance.now() + 1));
@@ -1241,6 +1355,8 @@ export function createStationExteriors(
           -(pose.y - origin.y),
         );
         root.rotation.y = pose.heading;
+        (own.at ??= { x: 0, y: 0 }).x = pose.x;
+        own.at.y = pose.y;
         const c = Math.cos(pose.heading),
           s = Math.sin(pose.heading),
           { center, radius } = built;
@@ -1261,7 +1377,9 @@ export function createStationExteriors(
           built.far?.setEnabled(far && !alone);
           changed = true;
         }
+        if (built.rock?.show({ far, hidden: alone })) changed = true;
         if (alone) continue;
+        if (own.failing?.update(nowMs, still)) changed = true;
         if (!far) built.drift?.frame(performance.now() / 1000);
         const vx = viewer.x - pose.x,
           vy = viewer.y - pose.y;
@@ -1386,7 +1504,9 @@ export function createStationExteriors(
       for (const { own } of left) own.dispose();
       for (const { own } of retiring) own.dispose();
       compiling.clear();
+      for (const { own } of going.values()) own.dispose();
       entries.clear();
+      going.clear();
     },
   };
 }

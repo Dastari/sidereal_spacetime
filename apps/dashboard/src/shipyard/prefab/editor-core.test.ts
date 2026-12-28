@@ -39,7 +39,7 @@ import {
   mirrorRoom,
   mirrorSkylight,
   mirrorTile,
-} from "./symmetry";
+} from "@sidereal/content/prefab-symmetry";
 import {
   checkEdge,
   checkMount,

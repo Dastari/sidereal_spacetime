@@ -112,6 +112,7 @@ export function frame(
     else
       drawButton(ui, a.id, a.compactLabel ?? a.label, r, act, {
         disabled: a.disabled,
+        trailingIcon: a.trailingIcon,
         fontSize: 16,
       });
     right -= 8;

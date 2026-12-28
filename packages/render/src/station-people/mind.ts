@@ -196,27 +196,59 @@ const MEETS: Readonly<Record<NpcReaction, Partial<Ways>>> = {
   silent: { greeting: ["nod", undefined], farewell: [undefined] },
 };
 const TRADES: Readonly<Record<NpcTrade, readonly Job[]>> = {
-  guns: ["wipe", "tablet", "shelf"],
-  armour: ["tablet", "shelf", "type"],
-  goods: ["type", "wipe", "shelf", "count"],
-  space: ["tablet", "type", "shelf"],
-  ship: ["type", "tablet", "tablet"],
-  food: ["wipe", "wipe", "shelf"],
-  bar: ["wipe", "wipe", "shelf"],
-  coffee: ["wipe", "shelf", "tablet"],
-  supplies: ["tablet", "shelf", "wipe", "count"],
-  freight: ["type", "tablet", "tablet", "count", "radio"],
-  crest: ["type", "tablet", "shelf"],
-  watch: ["hips", "fold", "rest", "radio", "peer"],
-  dock: ["tablet", "tablet", "hips", "count", "radio", "peer"],
-  visitor: ["tablet", "tablet", "chin", "wrist"],
+  guns: ["wipe", "repair", "polish", "shelf", "write"],
+  armour: ["polish", "repair", "shelf", "type", "write"],
+  goods: ["type", "wipe", "shelf", "count", "write"],
+  space: ["repair", "type", "shelf", "tablet"],
+  ship: ["type", "repair", "write", "tablet"],
+  food: ["wipe", "polish", "shelf", "snack", "count"],
+  bar: ["polish", "polish", "wipe", "shelf"],
+  coffee: ["polish", "wipe", "drink", "shelf"],
+  supplies: ["write", "shelf", "wipe", "count", "repair"],
+  freight: ["type", "write", "tablet", "count", "radio"],
+  crest: ["type", "book", "tablet", "shelf"],
+  watch: ["hips", "fold", "radio", "peer", "drink"],
+  dock: ["write", "tablet", "hips", "count", "radio", "peer"],
+  visitor: ["tablet", "book", "drink", "snack", "wrist", "chin"],
 };
+/** What somebody does besides, each their own two of these. */
+const HABITS: readonly Job[] = [
+  "drink",
+  "scratch",
+  "rub",
+  "snack",
+  "hips",
+  "chin",
+  "wrist",
+  "fold",
+];
+/** So many of the jobs of a trade somebody has made their own: two at one gate are not alike. */
+const OWN_JOBS = 4;
 /** What one can do on a chair. */
 const SEATED: ReadonlySet<Job> = new Set([
   "rest",
   "tablet",
   "wrist",
   "explain",
+  "drink",
+  "snack",
+  "book",
+  "write",
+  "scratch",
+  "rub",
+]);
+/** Done a step away from the counter, or the hands are over it. */
+const IN_HAND: ReadonlySet<Job> = new Set([
+  "tablet",
+  "stretch",
+  "count",
+  "drink",
+  "snack",
+  "polish",
+  "write",
+  "repair",
+  "book",
+  "rub",
 ]);
 /** How often somebody talks with their hands. */
 const EXPLAINS: Readonly<Record<NpcManner, number>> = {
@@ -248,6 +280,14 @@ const LASTS: Readonly<Record<Job, readonly [number, number]>> = {
   wrist: [1.7, 2.6],
   peer: [3, 6],
   count: [4, 8],
+  drink: [6, 13],
+  snack: [6.5, 10],
+  polish: [6, 12],
+  write: [6, 12],
+  repair: [6, 13],
+  book: [11, 22],
+  scratch: [1.6, 2.6],
+  rub: [2.5, 4.5],
 };
 const GESTURE_S: Partial<Record<Gesture, number>> = {
   nod: 20 / 24,
@@ -319,6 +359,8 @@ export interface MindOptions {
   noticeM?: number;
   /** On a chair: no steps, and only the head turns. */
   seated?: boolean;
+  /** Something on the head that a hand would go through. */
+  hat?: boolean;
 }
 /** For who has a room of their own. */
 export const NOTICE_ROOM_M = 6.6;
@@ -332,8 +374,8 @@ export function createMind(person: MindOptions) {
     return ((state ^ (state >>> 13)) >>> 0) / 0x100000000;
   };
   const within = (lo: number, hi: number) => lo + random() * (hi - lo);
-  const one = <T>(from: readonly T[]) =>
-    from[Math.floor(random() * from.length)]!;
+  const one = <T>(from: readonly T[]): T | undefined =>
+    from[Math.floor(random() * from.length)];
   const shop = servesShop(person.trade),
     ways: Ways = {
       ...WAYS[person.manner],
@@ -345,14 +387,22 @@ export function createMind(person: MindOptions) {
       (stepUp !== undefined || !needsCounter(job)) &&
       // Shelves are where the goods are.
       (shop || job !== "shelf") &&
+      !(person.hat && job === "scratch") &&
       (!person.seated || SEATED.has(job));
   const noticeM = person.noticeM ?? NOTICE_M,
     stepUp =
       person.counterM === undefined
         ? undefined
         : Math.max(0, person.counterM - AT_COUNTER_M),
+    some = (from: readonly Job[], count: number) => {
+      const left = [...new Set(from)].filter(can);
+      while (left.length > count)
+        left.splice(Math.floor(random() * left.length), 1);
+      return left;
+    },
     jobs = [
-      ...TRADES[person.trade],
+      ...some(TRADES[person.trade], OWN_JOBS),
+      ...some(HABITS, 2),
       ...ways.own,
       "stretch" as const,
       ...(shop ? [] : (["rest"] as const)),
@@ -421,16 +471,15 @@ export function createMind(person: MindOptions) {
     jobLeft = within(lo, hi) / (job === "stretch" ? 1 : ways.tempo);
     const up = needsCounter(job);
     place = {
-      ahead: up
-        ? stepUp!
-        : job === "tablet" || job === "stretch" || job === "count"
-          ? 0
-          : place.ahead,
+      ahead: up ? stepUp! : IN_HAND.has(job) ? 0 : place.ahead,
       right: up ? within(-0.22, 0.22) * (job === "type" ? 0 : 1) : place.right,
       yaw:
         job === "shelf"
           ? (random() < 0.5 ? -1 : 1) * within(0.7, TURN_MAX)
-          : job === "tablet" && !person.seated
+          : job !== "stretch" &&
+              job !== "count" &&
+              IN_HAND.has(job) &&
+              !person.seated
             ? within(-0.35, 0.35)
             : job === "peer" || job === "count"
               ? within(-0.7, 0.7)
@@ -455,12 +504,14 @@ export function createMind(person: MindOptions) {
   }
   const nextJob = (attending: boolean) =>
     begin(
-      attending
+      (attending
         ? one(serving)
         : // Between two jobs people often just stand there.
           act.job !== "rest" && random() < 0.35
           ? "rest"
-          : one(jobs.filter((job) => job !== act.job)),
+          : one(jobs.filter((job) => job !== act.job))) ??
+        // Some on a chair have nothing else to do.
+        "rest",
     );
 
   function follow(sense: Sense, dt: number) {
@@ -803,6 +854,19 @@ export function createMind(person: MindOptions) {
       }
       case "wrist":
         return at(0.3, 0.02, 0.88);
+      case "polish":
+        return at(0.35, 0, 0.9);
+      case "write":
+        // What it is about lies further ahead.
+        return Math.sin(act.jobS * 0.7) < -0.4
+          ? at(1.6, 0.4, 0.8)
+          : at(0.38, -0.02, 0.85);
+      case "repair":
+        return at(0.35, -0.02, 0.88);
+      case "book":
+        return at(0.4, 0.02, 0.85);
+      case "rub":
+        return at(0.6, 0, 0.8);
       case "radio":
         // Down and aside, as one does who listens.
         return at(1.2, 0.5 + Math.sin(act.jobS * 0.5) * 0.4, 0.8);
@@ -816,7 +880,10 @@ export function createMind(person: MindOptions) {
       case "count":
         return at(1.6, 0.7 - ((act.jobS * 1.35) % 5) * 0.3, 0.75);
       default:
-        return undefined;
+        // A guard on a chair looks at the floor until somebody comes by.
+        return person.seated && person.trade === "watch"
+          ? at(0.55, 0.1, 0.3)
+          : undefined;
     }
   }
 }

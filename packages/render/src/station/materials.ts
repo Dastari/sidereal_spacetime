@@ -169,6 +169,8 @@ function sectionBlock(plan: StationPlan, section?: string) {
   );
   return at + 1 < STATION_TABLE_BLOCKS ? at + 1 : 0;
 }
+/** The part of the light outside that comes from lamps; the sun shines on. */
+const OUTSIDE_LAMPS = 0.35;
 /** Blocks after those of the sections, for lamp circuits that sag by themselves. */
 function circuitBlocks(plan: StationPlan) {
   const from = (stationSections(plan)?.sections.size ?? 0) + 1;
@@ -415,7 +417,8 @@ export function createStationMaterials(
           const texel = block * BLOCK + (row * COLUMNS + column) * 4;
           for (let i = texel; i < texel + 3; i++) {
             // Paint is what the baked light falls on; stored as sRGB.
-            sag.albedo[i]! *= share ** (1 / 2.2);
+            sag.albedo[i]! *=
+              (block ? share : 1 - OUTSIDE_LAMPS * (1 - share)) ** (1 / 2.2);
             if (!steady.has(row)) sag.emissive[i]! *= share ** (1 / 1.6);
           }
         }
@@ -478,13 +481,20 @@ export function createStationMaterials(
     /** The light of rooms whose power sags, by wire; `main` is every room of its switchboard that has
      * no wire of its own, `shown` what broken screens show of their picture. Two small textures, like
      * `light`. */
-    sag(shares: ReadonlyMap<string, number>, main: number, shown = 1) {
+    sag(
+      shares: ReadonlyMap<string, number>,
+      main: number,
+      shown = 1,
+      /** The outside of the station: its lamps, and a little of what they shine on. */
+      outside = 1,
+    ) {
       const next = new Map(
         [...wires].map(([id, { block }]) => [block, shares.get(id) ?? 1]),
       );
       for (const id of stationSections(plan)?.sections.keys() ?? [])
         next.set(sectionBlock(plan, id), main);
       next.delete(0);
+      if (outside < 1 || sagged.has(0)) next.set(0, outside);
       if (
         shown === picture &&
         ![...next].some(([block, share]) => (sagged.get(block) ?? 1) !== share)

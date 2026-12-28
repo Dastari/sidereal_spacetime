@@ -1,6 +1,7 @@
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { answersPing } from "../../sensor-ping/answers";
 import {
   joinRocks,
   type PackedRock,
@@ -89,7 +90,7 @@ export function createCarvedPicture(
   rank: () => number,
   changed: () => void,
 ) {
-  const root = new TransformNode("carved-rock", scene),
+  const root = answersPing(new TransformNode("carved-rock", scene), "rock"),
     look = rockLookOf(scene),
     builder = rockBuilderOf(scene),
     { across, parts } = partsOf(model.radius),

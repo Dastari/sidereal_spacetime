@@ -14,7 +14,7 @@ import { drawButton } from "./kit/display/button";
 import { calloutHeight, drawCallout, drawSurface } from "./kit/display/card";
 import type { CalloutProps } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
-import { clampLines, drawText, nameText } from "./kit/display/text";
+import { clampLines, drawText, nameText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { drawMoney } from "./money";
 import { shipFactLine, shipFactRows } from "./ship-compare";
@@ -116,12 +116,14 @@ function drawSaid(ui: CanvasUI, all: readonly Said[], x: number, y: number) {
 }
 function drawTitle(ui: CanvasUI, r: Rect, title: string, note = "") {
   const w = drawText(ui, title, r.x + 2, r.y, { size: 17, face: "title" });
-  if (note)
-    drawText(ui, note, r.x + r.w - 2, r.y + 2, {
-      ...{ size: 14, align: "right", color: palette.muted },
-      width: Math.max(0, r.w - w - 20),
-    });
-  return 28;
+  if (!note) return 28;
+  // Beside the title, or under it where the shop is narrow.
+  const below = textWidth(ui, note, 14) > r.w - w - 24;
+  drawText(ui, note, below ? r.x + 2 : r.x + r.w - 2, r.y + (below ? 23 : 2), {
+    ...{ size: 14, align: below ? "left" : "right", color: palette.muted },
+    width: r.w - 4,
+  });
+  return below ? 48 : 28;
 }
 
 /** The picture of a card from above, and where the text beside it begins. */

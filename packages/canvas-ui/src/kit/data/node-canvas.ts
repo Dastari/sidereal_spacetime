@@ -197,6 +197,8 @@ export function createNodeCanvas(
     tools?: boolean;
     /** Space kept around a diagram that fits. */
     margin?: number;
+    /** The smallest scale to open at. A larger diagram begins at its start and is moved by hand. */
+    least?: number;
     reducedMotion?: () => boolean;
   },
 ) {
@@ -266,7 +268,7 @@ export function createNodeCanvas(
     // large diagram instead. Asked to show everything, it does.
     const scale = clamp(
       Math.min((box.w - pad * 2) / b.w, (box.h - pad * 2) / b.h),
-      fitted === "all" ? MIN_SCALE : 0.62,
+      fitted === "all" ? MIN_SCALE : (options.least ?? 0.62),
       1.1,
     );
     view.scale = scale;

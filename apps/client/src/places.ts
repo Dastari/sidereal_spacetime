@@ -159,6 +159,16 @@ export function stopBeside(
   return freeStop(ship, goal, solid, SHIP_ROOM_M, to);
 }
 
+/** The station or gate whose mark stands at this point. A mark is in the middle of it, and no ship goes
+ * there. */
+export const placeAt = (
+  { stations, gates }: PlaceRows,
+  at: Point,
+): string | undefined =>
+  [...stations].find((row) => near(middleOf(row), at))?.stationId ??
+  [...gates].find((row) => near(row, at))?.gateId;
+const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < 1;
+
 /** Where a ship stops that flies to this place. Undefined when it is there already. */
 export function courseTo(
   rows: PlaceRows,
