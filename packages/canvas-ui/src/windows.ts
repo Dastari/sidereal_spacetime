@@ -113,6 +113,7 @@ function standAside(panes: Set<FloatingWindow>, area: WorkArea) {
 const placeOf = (id: string) =>
   id === "inventory" || id === "character" ? id : "storage";
 const saved = (id: string) => placements().read(placeOf(id))?.rect;
+const WIDE = 1e4;
 const near = (a: Rect, b: Rect) =>
   Math.abs(a.x - b.x) < 24 && Math.abs(a.y - b.y) < 24;
 
@@ -181,11 +182,16 @@ export class WindowStack {
         limit: 0,
         preferredSize: { w: rect.w, h: rect.h },
       };
-      const kept = side && this.canvas && workArea(this.canvas) && saved(id);
+      const area = side && this.canvas && workArea(this.canvas),
+        kept = area && saved(id);
       // Two crates do not open on each other.
       if (kept && !this.windows.some((w) => near(w.rect, kept))) {
         pane.moved = true;
-        Object.assign(pane.rect, { x: kept.x, y: kept.y });
+        const { x, y } = kept,
+          room = Math.min(kept.w, area.width - margin - x);
+        // It keeps its place and gives way in width, as it did when it was left.
+        const w = Math.min(rect.w, Math.max(minimumWidth ?? rect.w, room));
+        Object.assign(pane.rect, { x, y, w });
       }
       this.windows.push(pane);
       if (this.desktop) {
@@ -200,7 +206,16 @@ export class WindowStack {
     if (index >= 0) {
       const [removed] = this.windows.splice(index, 1);
       if (removed!.moved && removed!.side && workArea(this.canvas ?? this))
-        placements().write(placeOf(id), { rect: removed!.rect });
+        placements().write(placeOf(id), {
+          rect: {
+            ...removed!.rect,
+            // Its width only where it had to be narrow: the next storage may be larger.
+            w:
+              removed!.rect.w < (removed!.preferredSize?.w ?? 0)
+                ? removed!.rect.w
+                : WIDE,
+          },
+        });
       if (this.desktop) {
         this.desktop.panes.delete(removed);
         // One that was made narrow for its neighbour gets its width back.

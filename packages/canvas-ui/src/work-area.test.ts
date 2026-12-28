@@ -132,6 +132,30 @@ it("opens a window again where the player has put it, and never two on one place
   expect(x + w).toBeLessThanOrEqual(1272);
 });
 
+it("opens a crate that had to be narrow as narrow again, at the same place", () => {
+  const { canvas } = screen(1280, 720),
+    stack = new WindowStack(canvas),
+    open = () => {
+      stack.open("crate", { ...at, w: 812, h: 640 }, 400, undefined, "right");
+      stack.open(
+        "inventory",
+        { ...at, w: 440, h: 500 },
+        400,
+        undefined,
+        "left",
+      );
+      stack.clamp(1280, 720);
+      return { ...stack.get("crate")!.rect };
+    },
+    at = { x: 8, y: 64 };
+  expect(open().w).toBeLessThan(600);
+  stack.move("crate", -80, 0, 1280, 720);
+  const { x, y, w } = stack.get("crate")!.rect;
+  stack.close("crate");
+  stack.close("inventory");
+  expect(open()).toMatchObject({ x, y, w });
+});
+
 it("gives up the job before the health where a window needs the room", () => {
   const width = 1280,
     height = 600,
