@@ -23,7 +23,11 @@ import { createVoxelCrewOutfit } from "../crew/voxel-crew-outfit";
 import { type LivingBody, livingBody } from "../station-people/body";
 import { wearClothes } from "../station-people/worn-clothes";
 import { pointsOf } from "../compact-geometry";
-import { addFarVersion, plainerVersion } from "../screen-detail";
+import {
+  addFarVersion,
+  makeFarForJoining,
+  plainerVersion,
+} from "../screen-detail";
 import { bake, dress, type Finishes, still } from "./bake";
 
 type Look = CrewAppearance & Pick<NpcLook, "wear"> & { figure?: true };
@@ -226,9 +230,9 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         { origin: FACING },
       );
       for (const part of parts) {
-        // Figures are joined with the goods around them later, in one version.
+        // Figures are joined with the goods around them later, with both versions.
         const far = look.figure
-          ? undefined
+          ? await makeFarForJoining(part, FAR_TRIANGLES)
           : await plainerVersion(pointsOf(part), FAR_TRIANGLES);
         if (disposed || scene.isDisposed) return undefined;
         part.parent = node;

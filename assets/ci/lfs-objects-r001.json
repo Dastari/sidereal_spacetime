@@ -38636,6 +38636,17 @@
           "bytes": 9103
         }
       ]
+    },
+    {
+      "path": "assets/ci/station-frames-r001-lfs.tar.xz",
+      "bytes": 178912,
+      "sha256": "7b6e477592b46f126247f28bc3c42b8589b47b95d727a218ae9665df7e29d9b2",
+      "objects": [
+        {
+          "sha256": "be783705a6336693e99cad19128c8a93a2795eba57aa85f1a7ff8b39bcd79da4",
+          "bytes": 3540308
+        }
+      ]
     }
   ]
 }
