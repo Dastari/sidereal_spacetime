@@ -351,6 +351,68 @@ describe("view", () => {
       Vector3.TransformNormal(new Vector3(0, 0, -1), matrix(body)).y,
     ).toBeLessThan(-0.02);
   });
+  test("a guard alone and far away is the same drone in a third of the draws", () => {
+    /** Every corner of drone "a": place, normal, paint and colour. */
+    const corners = (others: number, change: Partial<DroneRow>) => {
+      const { scene, view } = stage();
+      for (let i = 0; i < 30; i++)
+        view.update(
+          Array.from({ length: others + 1 }, (_, n) =>
+            row({
+              id: n ? `d${n}` : "a",
+              x: 10 + n * 50,
+              y: 20 + i * 0.04,
+              yaw: 0.4,
+              aim: 1.2,
+              ...change,
+            }),
+          ),
+          i * 16,
+          0.016,
+          { far: true },
+        );
+      const meshes = shown(scene).filter((m) => !m.name.endsWith(":pool")),
+        out: string[] = [];
+      for (const mesh of meshes) {
+        const [at, way, uv] = ["position", "normal", "uv"].map((kind) =>
+            mesh.getVerticesData(kind)!,
+          ),
+          { matrixData, instancesCount } = mesh._thinInstanceDataStorage,
+          colours = mesh._userThinInstanceBuffersStorage.data.instanceColor!;
+        for (let n = 0; n < instancesCount; n++) {
+          const m = Matrix.FromArray(matrixData!, n * 16);
+          if (m.m[12]! > 30) continue;
+          const read = (list: ArrayLike<number>, i: number) =>
+            new Vector3(list[i * 3], list[i * 3 + 1], list[i * 3 + 2]);
+          for (const i of mesh.getIndices()!)
+            // What came off a whole drone is a point without a front.
+            if (read(way!, i).length() > 0.5)
+              out.push(
+                [
+                  ...Vector3.TransformCoordinates(read(at!, i), m).asArray(),
+                  ...Vector3.TransformNormal(read(way!, i), m).asArray(),
+                  uv![i * 2]!,
+                  ...colours.slice(n * 4, n * 4 + 3),
+                ]
+                  .map((v) => (Math.round(v * 1e3) / 1e3 || 0).toFixed(3))
+                  .join(),
+              );
+        }
+      }
+      return { draws: meshes.length, corners: out.sort() };
+    };
+    for (const change of [{}, { health: 20 }, { droneType: "shield" }]) {
+      const whole = corners(0, change),
+        parts = corners(2, change);
+      expect(whole.draws).toBeLessThanOrEqual(3);
+      expect(parts.draws).toBeGreaterThan(5);
+      expect(whole.corners.length).toBe(parts.corners.length);
+      // Rounded, so a few of them fall to the other side.
+      const known = new Set(parts.corners),
+        off = whole.corners.filter((corner) => !known.has(corner));
+      expect(off.length / whole.corners.length).toBeLessThan(0.05);
+    }
+  });
   test("shell, plates and lights follow the state", () => {
     const { scene, view } = stage();
     const has = (name: string) =>
