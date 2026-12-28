@@ -1,6 +1,6 @@
 /**
  * Plain black around the rooms in view while the player is inside a station.
- * One full screen quad follows the line of sight of every pixel. It is clear only
+ * One triangle follows the line of sight of every pixel. It is clear only
  * where that goes out through glass that is drawn, or through an open mouth, and
  * black everywhere else, also where a wall in front of the camera is cut low.
  * Its depth is that of the point where the sight leaves the last room, so it
@@ -255,9 +255,14 @@ export function createStationSurround(scene: Scene) {
       material.setArray4(name, fill([], SHIPS));
     mesh = setMeshRole(new Mesh("station-surround", scene), "effect");
     const data = new VertexData();
-    data.positions = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0];
-    data.indices = [0, 1, 2, 0, 2, 3];
+    // Clip one oversized triangle to the screen. A quad runs the room
+    // search twice for pixels split across its diagonal under MSAA.
+    data.positions = [-1, -1, 0, 3, -1, 0, -1, 3, 0];
+    data.indices = [0, 1, 2];
     data.applyToMesh(mesh);
+    // The shader uses clip coordinates directly. Keep the world bounds
+    // centred at the origin for transparent sorting against floor shade.
+    mesh.position.set(-1, -1, 0);
     mesh.material = material;
     mesh.isPickable = false;
     mesh.alwaysSelectAsActiveMesh = true;
