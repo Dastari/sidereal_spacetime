@@ -666,7 +666,8 @@ export function createShipWoundLayer(
         boneWork = undefined;
       }
     }
-    const work = bones && wreckHull.work();
+    const work =
+      bones && (wreckHull.work() ?? (broken ? wreckHull.join() : undefined));
     if (work) workOn(scene, work, share);
     if (!broken) {
       if (
