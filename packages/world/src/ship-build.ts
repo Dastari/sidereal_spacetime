@@ -1,4 +1,5 @@
 import { noteShot } from "./ship-shots-told";
+import { homePadQuote, padInWay } from "./home-pad";
 import {
   atStationBuilder,
   requireStationExit,
@@ -435,6 +436,7 @@ export function matchStorage(
   after: ShipPrefabDocumentV1,
 ) {
   const { db } = ctx;
+  if (design.station) padInWay(db, ship.id, after);
   requireStationExit(db, ship.id, design, after, catalog);
   const pieces = (doc: ShipPrefabDocumentV1) => socketsOf(doc, catalog);
   const now = pieces(after),
@@ -875,6 +877,7 @@ export function checkedRefitDesign(
         fail("Learn this station pattern at a research desk first");
   }
   const after = designAfter(berthed, commands);
+  if (design.station) padInWay(ctx.db, ship.id, after);
   assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
   assertTechnologyAllowed(ctx, actor.id, design, after);
   berthFitAfter(ctx.db, ship.id, after, catalog);
@@ -1287,6 +1290,7 @@ export function shipsAtCounter(
     .map((shipId) => {
       const instance = db.constructionInstance.id.find(shipId)!,
         motion = shipMotionOf(db, shipId)!;
+      let pad: ReturnType<typeof homePadQuote>;
       let problem = "";
       let designUpdate: ReturnType<typeof summarizeDesignUpdate> | undefined,
         locks: ShipLock[] = [];
@@ -1295,6 +1299,7 @@ export function shipsAtCounter(
           requireStation: !home,
           allowDamage: !!home,
         });
+        if (home) pad = homePadQuote(ctx, actor.id, shipId, berthed.design);
         locks = [
           ...locksOfLines(db, shipId, berthed.design, berthed.catalog),
           ...locksOfPipes(db, shipId, berthed.design),
@@ -1323,6 +1328,7 @@ export function shipsAtCounter(
         documentJson: instance.documentJson,
         ...(home
           ? {
+              pad,
               stationPlan: hullPlanStatusFor(ctx, actor.id).highestPlan,
               stationThemes: stationThemesFor(ctx.db, actor.id),
             }

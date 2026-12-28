@@ -472,7 +472,7 @@ export function bodiesToTell(
     bodies.push({ body, location: { deckId: visitDeckId(visit) } });
   if (what === "fight" && !bodies.some(({ body }) => body.id === actor.id))
     bodies.push({ body: actor, location: { deckId: place.deckId } });
-  return { actor, bodies };
+  return { actor, bodies, ashore: true };
 }
 export function crewRows(
   ctx: Pick<Context, "db">,

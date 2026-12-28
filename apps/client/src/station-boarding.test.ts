@@ -21,6 +21,7 @@ const ship = {
 };
 function world(o: {
   phase?: string;
+  paint?: string;
   ashore?: readonly number[];
   connected?: boolean;
   /** Floating here, in the station frame. */
@@ -67,6 +68,7 @@ function world(o: {
         planId: "keystone",
         planRevision: 3,
         factionId: "federation",
+        paint: o.paint,
         systemId: "sol",
         x: 0,
         y: 0,
@@ -102,6 +104,15 @@ it("asks for the station's files with the berth, and for its rooms with the clam
   expect(
     boardingAhead(world({ phase: "docked", connected: false })),
   ).toBeUndefined();
+});
+
+it("refreshes the room ahead when its finish changes without changing faction or plan", () => {
+  const ahead = (paint: string) =>
+    boardingAhead(world({ phase: "docked", paint }))!;
+  const before = ahead("industrial");
+  const after = ahead("riftjack");
+  expect(after.key).not.toEqual(before.key);
+  expect(after.ahead?.input.station?.factionId).toBe("riftjack");
 });
 
 it("keeps the ship they left for somebody ashore, and loads it again near the hatch only", () => {

@@ -2,11 +2,14 @@ import "@babylonjs/loaders/glTF";
 import { readFileSync } from "node:fs";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { Scene } from "@babylonjs/core/scene";
 import { prefabById } from "@sidereal/content/prefabs";
+import { componentPaint } from "@sidereal/content/ship-component-paint";
+import { shipLampModel } from "@sidereal/content/ship-lamps";
 import { expect, it, vi } from "vitest";
 import { lampDetail } from "./detail";
 import { createShipLampModels } from "./models";
@@ -98,5 +101,131 @@ it("keeps the current detail while the camera hovers at a boundary", () => {
     expect(lampDetail(pixels * 1.04, level)).toBe(level);
     expect(lampDetail(pixels * 1.04, level + 1)).toBe(level + 1);
     expect(lampDetail(pixels * 1.2, level + 1)).toBe(level);
+  }
+});
+
+it("batches a fleet by shape, keeping each paint, lamp switch and head independent", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    models = createShipLampModels(scene);
+  const ships = [
+    "fed.l.bastion-plan",
+    "fed.m.wayfarer-plan",
+    "fed.s.wren-plan",
+    "cw.m.cutter-plan",
+    "rj.l.maw-plan",
+    "rj.m.marauder-plan",
+    "rj.s.jackal-plan",
+    "au.m.crescent-plan",
+  ].map((id) => ({
+    id,
+    doc: prefabById(id)!,
+    root: new TransformNode(id, scene),
+    state: { front: false, spot: false, heading: 0 },
+  }));
+  const sources = createShipLampSources(),
+    heads = sources.step(ships, 0);
+  const active = () =>
+    scene.meshes.filter(
+      (m) => m.isEnabled() && m.name.startsWith("ship-lamp:"),
+    ) as Mesh[];
+  try {
+    await vi.waitFor(
+      () => {
+        models.update(heads);
+        expect([...models.pieces.values()].reduce((sum, v) => sum + v, 0)).toBe(
+          3 * heads.length,
+        );
+      },
+      { timeout: 15000 },
+    );
+    expect(active()).toHaveLength(6);
+    const lamps = heads.filter((h) => h.place.spec.kind === "front");
+    const body = active().find(
+      (m) => m.name === "ship-lamp:front-light.md/head",
+    )!;
+    expect(body.thinInstanceCount).toBe(lamps.length);
+    const red = body.getVertexBuffer("lampRed")!.getData() as Float32Array;
+    const matrices = body.thinInstanceGetWorldMatrices();
+    const colours = new Set<number>();
+    lamps.forEach(({ ship, place }, i) => {
+      const paint = componentPaint(
+        ship.doc.theme,
+        "module." + place.componentId,
+        "primary",
+      )!;
+      expect(red[i * 4]).toBeCloseTo(paint[0]);
+      colours.add(red[i * 4]!);
+      expect(matrices[i]!.getRow(0)!.length()).toBeCloseTo(
+        place.componentId === "front-light.md" ? 1 : 2 / 3,
+      );
+    });
+    expect(colours.size).toBeGreaterThan(1);
+    const first = lamps[0]!;
+    const on = sources.step(
+      [
+        {
+          ...first.ship,
+          state: {
+            front: true,
+            spot: false,
+            heading: 0,
+            out: new Set([first.place.mountId]),
+          },
+        },
+      ],
+      0,
+    );
+    models.update(on, () => true);
+    expect(on.filter((h) => h.lit).length).toBeGreaterThan(0);
+    expect(models.pieces.get("front-light.md/out")).toBe(1);
+    expect(models.pieces.get("front-light.md/bright")).toBe(
+      on.filter((h) => h.lit).length,
+    );
+    models.update([]);
+    expect(active()).toHaveLength(0);
+  } finally {
+    models.dispose();
+    engine.dispose();
+  }
+}, 20000);
+
+it("shares a size only while each painted part of the source models matches", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    for (const type of ["front-light", "spot-light"]) {
+      const parts = async (size: string) => {
+        const asset = await LoadAssetContainerAsync(
+          shipLampModel(type + "." + size),
+          scene,
+        );
+        const result = new Map(
+          asset.meshes
+            .filter((m) => m.material)
+            .map((m) => [m.material!.name, m.getVerticesData("position")!]),
+        );
+        asset.dispose();
+        return result;
+      };
+      const small = await parts("sm"),
+        medium = await parts("md");
+      expect(small.size).toBeGreaterThan(0);
+      expect(medium.size).toBe(small.size);
+      for (const [slot, points] of small) {
+        const large = medium.get(slot)!;
+        expect(large.length).toBe(points.length);
+        let difference = 0;
+        for (let i = 0; i < points.length; i++)
+          difference = Math.max(
+            difference,
+            Math.abs(1.5 * points[i]! - large[i]!),
+          );
+        // The two exports round each vertex independently to five decimals.
+        expect(difference, slot).toBeLessThan(0.000013);
+      }
+    }
+  } finally {
+    engine.dispose();
   }
 });

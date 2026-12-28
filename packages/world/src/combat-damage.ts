@@ -58,6 +58,7 @@ import {
   conditionOf,
   type CharacterTarget,
 } from "@sidereal/sim/combat-damage";
+import { beamDirection } from "@sidereal/sim/prefab-beam";
 import { queueFlightDamage } from "./construction-flight-availability";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -112,12 +113,28 @@ export function requireAlive(ctx: Pick<ReadContext, "db" | "sender">) {
   if (actor && isDead(ctx, actor.id)) throw new SenderError("You are dead");
 }
 
+/** Further from the line of a shot than this nobody is hit, not even in the middle of a vault. */
+const BESIDE_SHOT_M = 5;
 /** Characters a beam fired by `actor` can hit: same ship, same deck, standing on it. */
 export function characterTargets(
   ctx: Context,
   actor: { id: string; shipId: string },
+  /** Leaves out who is far beside it, before anything else is read of them. */
+  beam?: { from: readonly [number, number]; angle: number; reachM: number },
 ): CharacterTarget[] {
   if (!actor.shipId) return [];
+  const [dx, dy] = beam ? beamDirection(beam.angle) : [0, 0];
+  const beside = (body: { localX: number; localY: number }) => {
+    if (!beam) return false;
+    const x = body.localX - beam.from[0],
+      y = body.localY - beam.from[1],
+      along = x * dx + y * dy;
+    return (
+      along < -BESIDE_SHOT_M ||
+      along > beam.reachM + BESIDE_SHOT_M ||
+      Math.abs(x * dy - y * dx) > BESIDE_SHOT_M
+    );
+  };
   const own = ctx.db.constructionLocation.characterId.find(actor.id);
   const stationDeck = stationDeckOf(ctx, actor.id);
   // On a station somebody may stand on a platform of the same deck.
@@ -128,7 +145,7 @@ export function characterTargets(
   let count = 0;
   for (const other of ctx.db.character.by_ship.filter(actor.shipId)) {
     if (++count > 256) break;
-    if (other.id === actor.id || !other.connected) continue;
+    if (other.id === actor.id || !other.connected || beside(other)) continue;
     if (isDead(ctx, other.id)) continue; // a dead body lies below the beam
     if (ctx.db.evaBody.characterId.find(other.id)) continue; // outside the hull
     if (stationDeckOf(ctx, other.id) !== stationDeck) continue;
@@ -892,6 +909,9 @@ export function stepDamage(ctx: Context) {
       continue;
     if (evaExposureFor(ctx, row.characterId) !== "none") continue;
     if (now - row.checkpointMicros < 250_000n) continue;
+    // Hit a moment ago: nothing returns yet, whatever they wear.
+    const vitals = vitalsOf(row);
+    if (settledVitals(vitals, now) === vitals) continue;
     // One write for the whole comedown: health starts to return after it.
     const until = noRecoveryUntil(ctx, row.characterId);
     if (until !== undefined && until > now) {
@@ -902,7 +922,7 @@ export function stepDamage(ctx: Context) {
       continue;
     }
     const settled = settledVitals(
-      vitalsOf(row),
+      vitals,
       now,
       REGEN_PER_SECOND * (1 + figuresNow(ctx, row.characterId).recovery / 100),
     );

@@ -1,6 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { kitFixture } from "./kit/test-fixture";
-import { drawTargetReticle, reticleLayout } from "./target-reticle";
+import {
+  drawTargetReticle,
+  reticleLayout,
+  resolveMarkers,
+} from "./target-reticle";
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -27,4 +31,24 @@ it("keeps the range readable beside the words over the picture", () => {
     words = { x: 400, y: below - 4, w: 200, h: 34 };
   expect(at([words])).toBeLessThan(below - 60);
   expect(at([{ ...words, x: 0 }])).toBe(below);
+});
+
+it("gives an offscreen scanner bearing only where there is no higher-priority marker", () => {
+  const sensor = {
+    kind: "sensor" as const,
+    key: "space:ship:a",
+    dx: 1,
+    dy: 0,
+    distance: 250,
+  };
+  const lock = { ...sensor, kind: "target" as const };
+  expect(resolveMarkers([sensor], () => [undefined], 960, 540).edge).toEqual([
+    sensor,
+  ]);
+  expect(
+    resolveMarkers([sensor, lock], () => [undefined], 960, 540).edge,
+  ).toEqual([lock]);
+  expect(
+    resolveMarkers([sensor], () => [{ x: 0.4, y: 0.5, size: 0.1 }], 960, 540),
+  ).toEqual({ edge: [], framed: [] });
 });

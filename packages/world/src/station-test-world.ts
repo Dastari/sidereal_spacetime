@@ -29,6 +29,7 @@ export function table(
     rows,
     writes: 0,
     iter: () => [...rows.values()],
+    count: () => BigInt(rows.size),
     insert: (r: any) => {
       if (rows.has(r[primary])) throw Error("duplicate " + r[primary]);
       rows.set(r[primary], r);
