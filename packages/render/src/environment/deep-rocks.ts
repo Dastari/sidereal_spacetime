@@ -5,6 +5,7 @@ import { qualityOf } from "../quality-presets";
  */
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { rockHash } from "@sidereal/sim/rock-shape";
+import { appearFades } from "../appear-fade";
 import type { RockField } from "../mining/look/field";
 import { answersPing } from "../sensor-ping/answers";
 
@@ -46,8 +47,12 @@ export function deepRockIn(
 export function createDeepRocks(root: TransformNode, make: RockField) {
   const here = new Map<
     string,
-    { node: TransformNode; rock: DeepRock; age: number }
+    { node: TransformNode; rock: DeepRock; age: number; leaving: boolean }
   >();
+  function drop(key: string) {
+    here.get(key)?.node.dispose();
+    here.delete(key);
+  }
   return {
     get size() {
       return here.size;
@@ -64,30 +69,32 @@ export function createDeepRocks(root: TransformNode, make: RockField) {
             const rock = deepRockIn(i, j, share);
             if (rock) want.set(rock.key, rock);
           }
-      for (const [key, { node }] of here)
-        if (!want.has(key)) {
-          node.dispose();
-          here.delete(key);
-        }
-      let made = false;
+      const fades = appearFades(root.getScene());
+      for (const [key, there] of here) {
+        const leaving = !want.has(key);
+        if (leaving === there.leaving) continue;
+        there.leaving = leaving;
+        if (!leaving) fades?.arrive(there.node);
+        else if (fades) fades.leave(there.node, () => drop(key));
+        else drop(key);
+      }
       for (const rock of want.values()) {
-        let there = here.get(rock.key);
-        if (!there) {
-          if (made) continue;
-          made = true;
-          const { node, detail } = make({ id: `deep-${rock.key}`, ...rock });
-          detail(DEEP_PX);
-          answersPing(node, "deep");
-          node.parent = root;
-          node.rotation.set(rock.seed % 7, rock.seed % 5, rock.seed % 3);
-          here.set(rock.key, (there = { node, rock, age: 0 }));
-        }
+        if (here.has(rock.key)) continue;
+        const { node, detail } = make({ id: `deep-${rock.key}`, ...rock });
+        detail(DEEP_PX);
+        answersPing(node, "deep");
+        node.parent = root;
+        node.rotation.set(rock.seed % 7, rock.seed % 5, rock.seed % 3);
+        here.set(rock.key, { node, rock, age: 0, leaving: false });
+        break;
+      }
+      // Those that leave stay in their place while their dots go.
+      for (const there of here.values()) {
+        const { node, rock } = there;
         there.age += dt;
         const grown = Math.min(1, there.age / GROW_S);
-        there.node.scaling.setAll(
-          rock.radius * Math.max(0.01, grown * (2 - grown)),
-        );
-        there.node.position.set(rock.x - x, -rock.depth, y - rock.y);
+        node.scaling.setAll(rock.radius * Math.max(0.01, grown * (2 - grown)));
+        node.position.set(rock.x - x, -rock.depth, y - rock.y);
       }
     },
     dispose() {

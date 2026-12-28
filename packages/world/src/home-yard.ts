@@ -8,6 +8,8 @@ import { convexPieces } from "@sidereal/sim/collision";
 import { positiveOverlap } from "@sidereal/sim/layout-geometry";
 import { G } from "@sidereal/content/construction-grammar";
 import { DOCK_PILOT } from "@sidereal/sim/dock-pilot";
+import { homePadId } from "@sidereal/content/home-pad";
+import { blocksPad } from "./home-pad";
 import { rockInCircle } from "./asteroid-fields";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
@@ -99,7 +101,9 @@ export function homeBerth(
     radius: model.radiusM,
     shape: () => parts(model, pose, host),
   }));
+  const pad = db.stationPlanHost.stationId.find(homePadId(stationId));
   return candidates.find((at) => {
+    if (pad && blocksPad(pad, at, ship.radiusM)) return false;
     if (rockInCircle(db, systemId, at, ship.radiusM)) return false;
     const hull = parts(ship, at, host);
     return !obstacles.some(

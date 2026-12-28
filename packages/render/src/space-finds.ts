@@ -114,7 +114,7 @@ export function createSpaceFinds(
     y: number;
   }
   const tanks = new Map<string, Tank>(),
-    trails = new Map<string, Mesh>(),
+    trails = new Map<string, { mesh: Mesh; x: number; y: number }>(),
     materials = new Map<string, StandardMaterial>();
   const paint = (color: string, shine: number) => {
     const key = color + shine;
@@ -135,7 +135,9 @@ export function createSpaceFinds(
     return setMeshRole(mesh, "effect") as T;
   };
   function wake(hull: string) {
-    const mesh = effect(trail(scene, WAKE_WIDTH_M[hull] ?? WAKE_WIDTH_M.S!));
+    const mesh = canAppear(
+      effect(trail(scene, WAKE_WIDTH_M[hull] ?? WAKE_WIDTH_M.S!)),
+    );
     let material = materials.get("wake");
     if (!material) {
       material = new StandardMaterial("ship-wake", scene);
@@ -212,41 +214,41 @@ export function createSpaceFinds(
       }
       for (const { id, x, y, heading, hull, jumpedMicros } of wakes) {
         here.add(id);
-        let mesh = trails.get(id);
-        if (!mesh) {
-          mesh = wake(hull);
-          mesh.rotation.y = heading;
-          trails.set(id, mesh);
+        let own = trails.get(id);
+        if (!own) {
+          trails.set(id, (own = { mesh: wake(hull), x, y }));
+          own.mesh.rotation.y = heading;
+          appearFades(scene)?.arrive(own.mesh);
           changed = true;
-        }
-        mesh.position.set(x - origin.x, 0.2, origin.y - y);
-        mesh.visibility =
+        } else if (appearFades(scene)?.leaving(own.mesh))
+          appearFades(scene)!.arrive(own.mesh);
+        Object.assign(own, { x, y });
+        own.mesh.visibility =
           0.25 + 0.75 * wakeStrength(jumpedMicros, options.nowMicros());
       }
-      for (const [id, { root, x, y }] of tanks) {
-        root.position.set(x - origin.x, HEIGHT_M, origin.y - y);
-        if (!here.has(id)) {
-          const gone = () => {
-            root.dispose();
-            tanks.delete(id);
+      const leave = (node: TransformNode, forget: () => void) => {
+        const fades = appearFades(scene),
+          gone = () => {
+            node.dispose();
+            forget();
             options.changed();
           };
-          const fades = appearFades(scene);
-          if (!fades) gone();
-          else if (!fades.leaving(root)) fades.leave(root, gone);
-        }
+        if (!fades) gone();
+        else if (!fades.leaving(node)) fades.leave(node, gone);
+      };
+      for (const [id, { root, x, y }] of tanks) {
+        root.position.set(x - origin.x, HEIGHT_M, origin.y - y);
+        if (!here.has(id)) leave(root, () => tanks.delete(id));
       }
-      for (const [id, mesh] of trails)
-        if (!here.has(id)) {
-          mesh.dispose();
-          trails.delete(id);
-          changed = true;
-        }
+      for (const [id, { mesh, x, y }] of trails) {
+        mesh.position.set(x - origin.x, 0.2, origin.y - y);
+        if (!here.has(id)) leave(mesh, () => trails.delete(id));
+      }
       if (changed) options.changed();
     },
     dispose() {
       for (const { root } of tanks.values()) root.dispose();
-      for (const mesh of trails.values()) mesh.dispose();
+      for (const { mesh } of trails.values()) mesh.dispose();
       forget();
       first?.dispose();
       for (const material of materials.values()) material.dispose();

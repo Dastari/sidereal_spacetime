@@ -11,6 +11,7 @@ import type { ActionId } from "./input/actions";
 import { drawInputHint, hintWords } from "./kit/display/input-hint";
 import { drawSurface } from "./kit/display/card";
 import { alpha, drawText, textWidth } from "./kit/display/text";
+import type { BarPlace } from "./bar";
 import type { Rect } from "./layout";
 import type { AbilityState } from "./skills-window";
 import { drawSlot } from "./slot-grid";
@@ -59,6 +60,16 @@ export const abilityOnKey = (
 export const abilityWait = (state: AbilityState, now = performance.now()) =>
   Math.max(0, Math.ceil((state.readyAt - now) / 1000));
 
+function abilityWords(
+  ui: CanvasUI,
+  seat: AbilitySeat,
+  slot: number,
+  state: AbilityState,
+) {
+  const action = ABILITY_ACTIONS[seat][slot],
+    wait = abilityWait(state);
+  return `${hintWords(ui, action ? { action } : "")}: ${abilityOf(state.id)!.name}${wait ? `; again in ${wait} s` : state.armed ? "; set in advance" : ""}`;
+}
 /** One button in the look of the action bar: picture, key, wait. */
 export function drawAbilitySlot(
   ui: CanvasUI,
@@ -69,8 +80,7 @@ export function drawAbilitySlot(
   use: ((id: string) => void) | undefined,
   narrow = false,
 ) {
-  const ability = abilityOf(state.id)!,
-    action = ABILITY_ACTIONS[seat][slot],
+  const action = ABILITY_ACTIONS[seat][slot],
     key = action ? { action } : "",
     id = `ability-${seat}-${slot}`,
     wait = abilityWait(state),
@@ -107,13 +117,30 @@ export function drawAbilitySlot(
   }
   ui.hits.push({
     id,
-    label: `${hintWords(ui, key)}: ${ability.name}${wait ? `; again in ${wait} s` : state.armed ? "; set in advance" : ""}`,
+    label: abilityWords(ui, seat, slot, state),
     rect: box,
     disabled,
     action: () => use?.(state.id),
   });
 }
 
+/** The same as a ring in the bar of a wide screen. */
+export function abilityPlace(
+  ui: CanvasUI,
+  seat: AbilitySeat,
+  slot: number,
+  state: AbilityState,
+  use: ((id: string) => void) | undefined,
+): BarPlace {
+  const action = ABILITY_ACTIONS[seat][slot];
+  return {
+    ...{ id: `ability-${seat}-${slot}`, hint: action ? { action } : "" },
+    label: abilityWords(ui, seat, slot, state),
+    icon: ABILITY_ICONS[state.id] ?? "star",
+    ...{ on: !!state.armed, wait: abilityWait(state), disabled: !use },
+    action: () => use?.(state.id),
+  };
+}
 const HELM = { size: 48, gap: 6 } as const;
 /** The room of a full row, for who lays out the screen. */
 export const HELM_ABILITIES = {
@@ -129,6 +156,15 @@ const helmSlots = (abilities: readonly AbilityState[] | undefined) =>
 export const hasHelmAbilities = (
   abilities: readonly AbilityState[] | undefined,
 ) => helmSlots(abilities).length > 0;
+/** The same for the bar of a wide screen. */
+export const helmAbilityPlaces = (
+  ui: CanvasUI,
+  abilities: readonly AbilityState[] | undefined,
+  use: ((id: string) => void) | undefined,
+) =>
+  helmSlots(abilities).map(({ slot, state }) =>
+    abilityPlace(ui, "helm", slot, state, use),
+  );
 /** The helm abilities in a row from `left`, above `bottom`. Returns their box. */
 export function drawHelmAbilities(
   ui: CanvasUI,

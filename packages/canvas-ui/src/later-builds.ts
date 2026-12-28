@@ -1,7 +1,7 @@
 /** Where `control-builds.ts` puts its painters. The toolkit draws its own boxes without
  * them, so the sign-in page need not load what only a theme uses. Whoever wears a skin
  * with other builds, or gives one control a build of its own, calls `loadBuilds()`. */
-import type { ControlStyle, PanelForm } from "@sidereal/ui/theme";
+import type { ControlShape, ControlStyle, PanelForm } from "@sidereal/ui/theme";
 import type { Rect } from "./layout";
 
 type Pen = CanvasRenderingContext2D;
@@ -42,3 +42,9 @@ export const builds: {
     tone: string | undefined,
   ) => void;
 } = {};
+
+/** How far the end of a tail leans: as steep as a title plate, never a triangle. */
+export const leanOf = ({ w, h }: Rect) => Math.min(h * 0.55, w * 0.3);
+/** What the form of a control leaves for its words: they never reach its slope. */
+export const shapeRoom = (r: Rect, shape: ControlShape): Rect =>
+  shape === "tail" ? { ...r, w: r.w - leanOf(r) * 0.72 } : r;

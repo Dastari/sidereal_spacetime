@@ -8,7 +8,6 @@ import {
   NO_OUTLOOK,
   WHOLE_OUTLOOK,
   stationOutlook,
-  type StationOutlook,
 } from "@sidereal/sim/station-outlook";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
@@ -25,31 +24,59 @@ type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 
 type Windows = Map<
   string,
-  { sightDoors: ReadonlySet<string>; doors: ReadonlySet<string> }
+  {
+    sightDoors: ReadonlySet<string>;
+    doors: ReadonlySet<string>;
+    /** Both and the locked doors in words, to know them again at the next step. */
+    key: string;
+  }
 >;
+/** Most people on a station stand still while no door moves: their last answer, and what it hangs on. */
+const stood = new Map<
+  string,
+  { station: object; on: string; x: number; y: number; json: string }
+>();
 function outlookOf(
   ctx: StationReadContext,
   characterId: string,
   windows?: Windows,
-): StationOutlook {
+): string {
   const place = stationPlaceOf(ctx, characterId);
-  if (!place) return NO_OUTLOOK;
+  if (!place) return JSON.stringify(NO_OUTLOOK);
   const { station, stationId, deck, x, y } = place;
   if (
     !place.visit.linkId &&
     !station.roomAt(deck, x, y) &&
     hatchBehind(station.plan, { deck, x, y })
   )
-    return WHOLE_OUTLOOK;
+    return JSON.stringify(WHOLE_OUTLOOK);
   // No door or berth changes while these windows are measured.
   let openings = windows?.get(stationId);
   if (windows && !openings) {
+    const sightDoors = openForSight(ctx.db, stationId, station),
+      { doors } = stationPassages(ctx, stationId),
+      // Nobody looks ahead through a door that will not open.
+      locked = [
+        ...(ctx.db.stationDoorState?.by_station.filter(stationId) ?? []),
+      ].flatMap((row) => (row.locked ? [row.wayId] : []));
     openings = {
-      sightDoors: openForSight(ctx.db, stationId, station),
-      doors: stationPassages(ctx, stationId).doors,
+      ...{ sightDoors, doors },
+      key: [sightDoors, doors, locked]
+        .map((ids) => [...ids].sort().join())
+        .join(";"),
     };
     windows.set(stationId, openings);
   }
+  // In a lift the rooms in view also change with the cabin.
+  const on = openings && !place.visit.linkId ? deck + ";" + openings.key : "",
+    last = on ? stood.get(characterId) : undefined;
+  if (
+    last?.on === on &&
+    last.station === station &&
+    last.x === x &&
+    last.y === y
+  )
+    return last.json;
   const outlook = stationOutlook(
       station,
       stationRoomsInView(
@@ -71,7 +98,12 @@ function outlookOf(
         )
         .filter((id) => station.rooms.get(id)?.kind === "bay"),
     ]);
-  return { ...outlook, bays: [...bays].sort() };
+  const json = JSON.stringify({ ...outlook, bays: [...bays].sort() });
+  if (on) {
+    if (stood.size >= 1024) stood.clear();
+    stood.set(characterId, { station, on, x, y, json });
+  }
+  return json;
 }
 
 /** For somebody who arrives between two steps: until the next one they would see nothing of space,
@@ -82,13 +114,17 @@ export function startOutlook(ctx: { db: Db }, characterId: string) {
     // Measured by what they saw before; the next step fills it in again.
     ctx.db.spaceContacts?.observerId.delete(characterId);
 }
-function save(db: Db, characterId: string, windows?: Windows): boolean {
+function save(
+  db: Db,
+  characterId: string,
+  windows?: Windows,
+  old = db.stationOutlook.characterId.find(characterId),
+): boolean {
   const table = db.stationOutlook,
     visit = db.stationVisit.characterId.find(characterId);
   if (!visit) return false;
-  const old = table.characterId.find(characterId),
-    { stationId } = visit,
-    outlookJson = JSON.stringify(outlookOf({ db }, characterId, windows));
+  const { stationId } = visit,
+    outlookJson = outlookOf({ db }, characterId, windows);
   if (old?.stationId === stationId && old.outlookJson === outlookJson)
     return false;
   const row = { characterId, stationId, outlookJson };
@@ -103,14 +139,14 @@ export function syncOutlooks(
   connected: readonly { id: string }[],
 ): boolean {
   const table = db.stationOutlook,
-    left = new Set([...table.iter()].map((row) => row.characterId));
+    left = new Map([...table.iter()].map((row) => [row.characterId, row]));
   const windows: Windows = new Map();
   let changed = false;
   for (const { id } of connected) {
     if (!db.stationVisit.characterId.find(id)) continue;
+    if (save(db, id, windows, left.get(id) ?? null)) changed = true;
     left.delete(id);
-    if (save(db, id, windows)) changed = true;
   }
-  for (const id of left) table.characterId.delete(id);
+  for (const id of left.keys()) table.characterId.delete(id);
   return changed;
 }

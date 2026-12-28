@@ -45,6 +45,8 @@ export const CREW_WORK_KINDS: ReadonlySet<string> = new Set([
 export type LoadWork = "stow" | "fetch";
 /** And a small thing, with one hand: up from where it was, or put there. */
 export type HandWork = "take" | "give";
+/** What is used up out of the bag goes to the mouth, or to the suit. */
+export type UseAt = "mouth" | "suit";
 /** Nobody works on something further away than this, metres. */
 const REACH_M = 3.5,
   HIGHEST_M = 3;
@@ -173,6 +175,33 @@ export function showPassing(
   beginCrewWork(ctx, actor, way, place.at, place.heightM);
   const row = ctx.db.crewWork.characterId.find(actor.id)!;
   ctx.db.crewWork.characterId.update({ ...row, ...passed });
+}
+
+/** For everybody's eyes: something out of the bag is swallowed, or goes into the suit. Hands that are at a
+ * window or a tool stay at it. */
+export function showUse(
+  ctx: Context,
+  actor: { id: string; shipId: string; localX: number; localY: number },
+  definitionId: string,
+  at: UseAt,
+) {
+  const now = ctx.timestamp.microsSinceUnixEpoch,
+    old = ctx.db.crewWork?.characterId.find(actor.id);
+  if (
+    !ctx.db.crewWork ||
+    (old && CREW_WORK_KINDS.has(old.kind) && old.kind !== "touch") ||
+    (old && now < old.passedMicros + PASS_MICROS)
+  )
+    return;
+  const place = placeOf(ctx, actor);
+  if (!place) return;
+  beginCrewWork(ctx, actor, "use", place, at === "mouth" ? 1.3 : 0.9);
+  const row = ctx.db.crewWork.characterId.find(actor.id)!;
+  ctx.db.crewWork.characterId.update({
+    ...row,
+    thing: "=" + definitionId,
+    passedMicros: now,
+  });
 }
 
 /** Hands down again: it is done, or the body walks on or falls. */

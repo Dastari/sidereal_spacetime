@@ -104,6 +104,22 @@ test("a step without anything to survey does not ask who may look (#616)", () =>
   observe(540, 500);
   expect(asked).toHaveBeenCalled();
 });
+test("somebody who walks on a station surveys nothing, and asks nothing for it (#2544)", () => {
+  const { db, actor, observe, writes } = setup();
+  observe(500, 500);
+  const asked = vi.spyOn(db.worldSystem.id, "find"),
+    before = writes(),
+    ship = actor.shipId;
+  // Aboard, a body carries the station in place of its ship.
+  actor.shipId = "port";
+  for (let x = 500; x < 900; x += 20) observe(x, 500);
+  expect([writes(), asked.mock.calls.length]).toEqual([before, 0]);
+  actor.shipId = ship;
+  observe(900, 500);
+  expect(db.explorationCursor.characterId.find("actor1")).toMatchObject({
+    x: 900,
+  });
+});
 test("EVA explores its actual position, a page request reveals only existing memory", () => {
   const { db, ctx, observe } = setup();
   observe(1000, 1000);

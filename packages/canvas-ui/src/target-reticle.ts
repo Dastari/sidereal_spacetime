@@ -26,6 +26,7 @@ export type TrackedMarker = BearingMarker & {
 export type FramedMarker = TrackedMarker & { frame: TargetFrame };
 
 const rank = {
+  sensor: -1,
   airlock: 0,
   salvage: 0,
   exit: 0,
@@ -72,7 +73,8 @@ export function resolveMarkers(
     edge: TrackedMarker[] = [];
   unique.forEach((marker, i) => {
     const frame = frames?.[i];
-    if (frame === "gone") return;
+    // The visible hull already tells the pilot where the contact is.
+    if (frame === "gone" || (frame && marker.kind === "sensor")) return;
     if (frame) framed.push({ ...marker, frame });
     else edge.push(marker);
   });

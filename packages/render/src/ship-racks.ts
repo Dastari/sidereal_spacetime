@@ -117,6 +117,8 @@ interface Locker {
   /** Its name in the drawn ship, so that a gun belongs to its locker. */
   drawnAs: string;
   matrix: Matrix;
+  /** A machine that is a storage as well: its width and depth, as it stands. */
+  size?: readonly [w: number, d: number];
 }
 /** The furniture of a ship that shows what it holds, by the key of its storage. */
 export const showingStorageOf = (
@@ -130,13 +132,32 @@ export function storagesOf(
   wanted: (design: string) => boolean,
 ) {
   const local = prefabToShipMetres(doc),
-    objects = prefabShipObjects(doc, catalog).filter((o) =>
-      wanted(o.designId ?? ""),
-    );
+    all = prefabShipObjects(doc, catalog),
+    objects = all.filter((o) => wanted(o.designId ?? ""));
   return new Map(
     prefabCargoSockets(doc, 0, catalog)
       .filter((s) => wanted(s.designId))
-      .map(({ key, designId, centreM: [x, y], facing }): [string, Locker] => {
+      .map((socket): [string, Locker] => {
+        const { key, designId, mountId, facing } = socket,
+          [x, y] = socket.centreM,
+          matrix = Matrix.RotationY(TURN[facing]).multiply(
+            Matrix.Translation(x, 0, -y),
+          ),
+          mount = mountId ? all.find((o) => o.id === `mount:${mountId}`) : null;
+        if (mount) {
+          const { id, min, max } = mount,
+            size = [max[0] - min[0], max[1] - min[1]] as const;
+          return [
+            key,
+            {
+              ...{ design: designId, drawnAs: id, matrix },
+              size:
+                facing === "port" || facing === "starboard"
+                  ? [size[1], size[0]]
+                  : size,
+            },
+          ];
+        }
         const object = objects.find(({ min, max }) => {
           const at = local([(min[0] + max[0]) / 2, (min[1] + max[1]) / 2]);
           return Math.hypot(at[0] - x, at[1] - y) < 0.05;
@@ -146,9 +167,7 @@ export function storagesOf(
           {
             design: designId,
             drawnAs: object?.drawnAs ?? object?.id ?? key,
-            matrix: Matrix.RotationY(TURN[facing]).multiply(
-              Matrix.Translation(x, 0, -y),
-            ),
+            matrix,
           },
         ];
       }),

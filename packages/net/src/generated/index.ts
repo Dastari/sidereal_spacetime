@@ -329,6 +329,7 @@ import SocketShipComponentReducer from "./socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_reducer";
 import SpawnDronesReducer from "./spawn_drones_reducer";
 import SplitInventoryStackReducer from "./split_inventory_stack_reducer";
+import StampHomePadReducer from "./stamp_home_pad_reducer";
 import StartCustomOrderReducer from "./start_custom_order_reducer";
 import StartDraftFlightReducer from "./start_draft_flight_reducer";
 import StartHandRepairReducer from "./start_hand_repair_reducer";
@@ -442,6 +443,7 @@ import OwnCharacterWalletRow from "./own_character_wallet_table";
 import OwnCharactersRow from "./own_characters_table";
 import OwnChatRow from "./own_chat_table";
 import OwnCombatRow from "./own_combat_table";
+import OwnCombatActionRow from "./own_combat_action_table";
 import OwnCombatImpactRow from "./own_combat_impact_table";
 import OwnConstructionBlueprintsRow from "./own_construction_blueprints_table";
 import OwnConstructionDecksRow from "./own_construction_decks_table";
@@ -458,6 +460,7 @@ import OwnCurrenciesRow from "./own_currencies_table";
 import OwnCurrencyChangesRow from "./own_currency_changes_table";
 import OwnDialogueRow from "./own_dialogue_table";
 import OwnDockedBoardingRequestsRow from "./own_docked_boarding_requests_table";
+import OwnDockedShipsRow from "./own_docked_ships_table";
 import OwnEditReceiptsRow from "./own_edit_receipts_table";
 import OwnEvaAirlockCycleRow from "./own_eva_airlock_cycle_table";
 import OwnEvaBodyRow from "./own_eva_body_table";
@@ -547,6 +550,7 @@ import OwnShipServiceFeedthroughsRow from "./own_ship_service_feedthroughs_table
 import OwnShipServiceGraphStateRow from "./own_ship_service_graph_state_table";
 import OwnShipServiceRoutesRow from "./own_ship_service_routes_table";
 import OwnShipShieldsRow from "./own_ship_shields_table";
+import OwnShipShotsRow from "./own_ship_shots_table";
 import OwnShipSwitchesRow from "./own_ship_switches_table";
 import OwnShipSystemsReportRow from "./own_ship_systems_report_table";
 import OwnShipTanksRow from "./own_ship_tanks_table";
@@ -970,6 +974,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnCombatRow),
+  ownCombatAction: __table({
+    name: 'own_combat_action',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnCombatActionRow),
   ownCombatImpact: __table({
     name: 'own_combat_impact',
     indexes: [
@@ -1082,6 +1093,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnDockedBoardingRequestsRow),
+  ownDockedShips: __table({
+    name: 'own_docked_ships',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnDockedShipsRow),
   ownEditReceipts: __table({
     name: 'own_edit_receipts',
     indexes: [
@@ -1705,6 +1723,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipShieldsRow),
+  ownShipShots: __table({
+    name: 'own_ship_shots',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipShotsRow),
   ownShipSwitches: __table({
     name: 'own_ship_switches',
     indexes: [
@@ -2872,6 +2897,7 @@ const reducersSchema = __reducers(
   __reducerSchema("spawn_construction_blueprint", SpawnConstructionBlueprintReducer),
   __reducerSchema("spawn_drones", SpawnDronesReducer),
   __reducerSchema("split_inventory_stack", SplitInventoryStackReducer),
+  __reducerSchema("stamp_home_pad", StampHomePadReducer),
   __reducerSchema("start_custom_order", StartCustomOrderReducer),
   __reducerSchema("start_draft_flight", StartDraftFlightReducer),
   __reducerSchema("start_hand_repair", StartHandRepairReducer),

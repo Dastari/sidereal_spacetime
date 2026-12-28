@@ -635,6 +635,16 @@ export function equip(
     );
   }
   commitItems(ctx, a, items);
+  if (slot === "hand") findPlaceOnBar(ctx, a.actor.id, itemId);
+}
+/** What is taken into the hands goes to the first free place of the bar, if it has none yet. */
+function findPlaceOnBar(ctx: Context, characterId: string, itemId: string) {
+  const places = [0, 1, 2, 3, 4].map((slot) =>
+    ctx.db.inventoryHotbar.id.find(`${characterId}:${slot}`),
+  );
+  if (places.some((place) => place?.itemId === itemId)) return;
+  const free = places.find((place) => place && !place.itemId);
+  if (free) ctx.db.inventoryHotbar.id.update({ ...free, itemId });
 }
 export function moveItem(
   ctx: Context,
@@ -760,12 +770,23 @@ export function assignHotbar(
       )
         fail("Hotbar requires an accessible equippable or consumable item");
     }
-    ctx.db.inventoryHotbar.id.update({
-      id: `${a.actor.id}:${args.slot}`,
-      characterId: a.actor.id,
-      slot: args.slot,
-      itemId: args.itemId,
-    });
+    const bar = ctx.db.inventoryHotbar,
+      put = (slot: number, itemId: string) =>
+        bar.id.update({
+          ...{ id: `${a.actor.id}:${slot}`, characterId: a.actor.id },
+          ...{ slot, itemId },
+        });
+    // A thing has one place on the bar. What lay on the new one takes its old one.
+    let there = bar.id.find(`${a.actor.id}:${args.slot}`)?.itemId ?? "";
+    for (let slot = 0; args.itemId && slot < 5; slot++)
+      if (
+        slot !== args.slot &&
+        bar.id.find(`${a.actor.id}:${slot}`)?.itemId === args.itemId
+      ) {
+        put(slot, there);
+        there = "";
+      }
+    put(args.slot, args.itemId);
   });
 }
 export function activateHotbar(

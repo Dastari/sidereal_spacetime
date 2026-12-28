@@ -59,7 +59,9 @@ const WALL_M = 0.75,
   CHIP_M = 6.4;
 /** Old stone far from the sun is nearly black: one sees it by the lamps of the works. */
 const DARK = 0.5,
-  LAMP_GAIN = 9;
+  LAMP_GAIN = 9,
+  /** What is left of its colour where no lamp of the works reaches: cold, not brown. */
+  UNLIT: RGB = [0.24, 0.34, 0.52];
 /** The black stone. */
 const COAL: RGB = [0.034, 0.031, 0.03];
 type Vec = [number, number, number];
@@ -560,7 +562,7 @@ function paint(
     const colour = [0, 1, 2].map((o) => {
       let v = iron.a[o]! + (iron.b[o]! - iron.a[o]!) * tone;
       v += (COAL[o]! * (0.7 + 0.8 * tone) - v) * 0.75 * black;
-      v += (warm.a[o]! * (0.6 + 0.9 * tone) - v) * 0.6 * yellow;
+      v += (warm.a[o]! * (0.6 + 0.9 * tone) - v) * 0.4 * yellow;
       return v;
     }) as [number, number, number];
     const mix = ([r, g, l]: RGB, t: number) => {
@@ -628,6 +630,7 @@ function paint(
       colors[4 * i + o] =
         colour[o]! *
         shade *
+        (UNLIT[o]! + (1 - UNLIT[o]!) * part) *
         (1 + ((glow ? lit[o]! / glow : 1) - 1) * part * 0.9);
     colors[4 * i + 3] = glow * (0.45 + 0.55 * open);
     const [main, side] = cracks.lines(x, h, z),

@@ -134,7 +134,11 @@ export function resolveShotImpact(
     [actor.localX, actor.localY],
     angle,
     structure.distanceM,
-    characterTargets(ctx, actor),
+    characterTargets(ctx, actor, {
+      from: [actor.localX, actor.localY],
+      angle,
+      reachM: structure.distanceM,
+    }),
     undefined,
     slope,
   );

@@ -12,6 +12,8 @@ export const ownStation = table(
     /** Legacy yard ID. Empty on fabricated stations. */
     soldBy: t.string(),
     createdMicros: t.i64(),
+    /** One emergency ascent between periods of full supply. */
+    padReserveSpent: t.bool().default(false),
   },
 );
 /** For the map and the target window: what the caller's own station, a pass, or sight tells them. Its name

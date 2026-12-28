@@ -1,8 +1,9 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { rigWorld } from "../shadow-transform-refresh";
 import { solveTwoBone } from "./voxel-ik";
 
 const engines: NullEngine[] = [];
@@ -81,12 +82,24 @@ test("ordinary animated elbow default is unchanged; invalid qualified poles cann
     expect(Array.from(rig.upper.computeWorldMatrix(true).m)).toEqual(before);
   }
 });
-test("a solve works out the way up to the station only once before and once after", () => {
+test("a pose sees each joint and deck change without disturbing the rest of the deck", () => {
   const rig = chain(),
-    station = new TransformNode("station", rig.root.getScene()),
-    up = vi.spyOn(station, "computeWorldMatrix");
+    station = new TransformNode("station", rig.root.getScene());
   rig.root.parent = station;
+  rigWorld(rig.end);
+  const before = station._childUpdateId;
   solveTwoBone(rig, Matrix.Translation(0.2, -0.4, 0.12));
-  // The place of the rig, the arm as it is, and the arm as it became.
-  expect(up.mock.calls.filter(([force]) => force).length).toBeLessThan(5);
+  expect(station._childUpdateId).toBe(before);
+  for (let i = 1; i <= 20; i++) {
+    station.rotation.y += 0.1;
+    station.position.y += 0.125;
+    rig.lower.rotationQuaternion!.copyFromFloats(
+      0,
+      Math.sin(i),
+      0,
+      Math.cos(i),
+    );
+    const current = Array.from(rigWorld(rig.end).m);
+    expect(current).toEqual(Array.from(rig.end.computeWorldMatrix(true).m));
+  }
 });

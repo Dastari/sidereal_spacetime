@@ -27,6 +27,7 @@ import { drawFlowLine, type FlowLineState } from "./flow-line";
 import { componentImage, page } from "./gallery-samples";
 import { drawMarker } from "../../edge-markers";
 import { drawHitDirection } from "./hit-direction";
+import { drawBar, drawBarTitle, type BarPlace } from "../../bar";
 import { drawYou, type YouState } from "../../you";
 import { drawKeyPrompt, drawPlate, drawReadings, drawValueTag } from "./hud";
 import { drawIcon, type KitIcon } from "./icon";
@@ -1096,6 +1097,21 @@ const hud = page("hud", "HUD instruments", (ui) => {
         ui.invalidate();
       },
     }));
+  const barPlaces: readonly BarPlace[] = [
+    {
+      ...{ id: "bar-1", label: "Carbine", hint: "1", icon: "crosshair" },
+      ...{ on: true, part: 0.2, low: true },
+    },
+    { id: "bar-2", label: "Cutter", hint: "2", icon: "flame" },
+    {
+      ...{ id: "bar-6", label: "Brace", hint: "6", icon: "shield" },
+      ...{ wait: 14, disabled: true },
+    },
+    {
+      ...{ id: "bar-9", label: "Field medkit", hint: "9", icon: "medkit" },
+      ...{ count: 3, apart: true },
+    },
+  ];
   return ({ area }) =>
     drawSpecimens(
       ui,
@@ -1172,6 +1188,44 @@ const hud = page("hud", "HUD instruments", (ui) => {
               readings,
               { layout: "under", columns: 2 },
             );
+          },
+        },
+        {
+          label: "The bar: a gun in the hands, a skill that rests",
+          height: 134,
+          wide: true,
+          draw: (r) => {
+            drawBarTitle(
+              ui,
+              { ...r, h: 30 },
+              {
+                ...{ count: "6 / 30", name: "Frontier carbine", low: true },
+                rest: "2 spare · R reload",
+              },
+            );
+            drawBar(ui, { ...r, y: r.y + 38, h: 87 }, barPlaces);
+          },
+        },
+        {
+          label: "The same while it is arranged: free, fits, does not fit",
+          height: 98,
+          wide: true,
+          draw: (r) => {
+            drawBar(ui, { ...r, h: 87 }, [
+              { ...barPlaces[0]!, id: "arrange-1", on: false },
+              {
+                ...{ id: "arrange-2", label: "Free", hint: "2", icon: "add" },
+                empty: true,
+              },
+              {
+                ...{ id: "arrange-3", label: "Fits", hint: "3", icon: "add" },
+                ...{ empty: true, feedback: "accept" },
+              },
+              {
+                ...{ ...barPlaces[3]!, id: "arrange-9" },
+                feedback: "reject",
+              },
+            ]);
           },
         },
         {

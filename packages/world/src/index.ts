@@ -77,6 +77,7 @@ import {
   trustShipParts,
 } from "./ship-parts-kept";
 import { rememberingRows } from "./step-memory";
+import { rememberingTables } from "./step-tables";
 import { refreshSignals } from "./scanner-signals";
 import { findPlaces, setWildGates } from "./hidden-places";
 import { syncShipPlacesWithMotions } from "./ship-place";
@@ -450,8 +451,10 @@ import {
   shipMountTrace,
   mountTraceProjection,
   shipReserve,
+  ownShotProjection,
   shipDefense,
   shipDefenseProjection,
+  shipLastShot,
 } from "./ship-mount-activation-tables";
 import {
   shipAmmoSpent,
@@ -473,6 +476,7 @@ import {
   shipWeaponProjection,
 } from "./ship-fire-control-tables";
 import {
+  shipMissileDue,
   shipMissileFlight,
   shipOrdnanceImpact,
   missileFlightProjection,
@@ -484,6 +488,7 @@ import * as rockShots from "./rock-shots";
 import {
   shieldSector,
   shieldImpact,
+  shieldImpactDue,
   shipDisruption,
   ownShipShieldsProjection,
   visibleShieldImpactsProjection,
@@ -696,7 +701,11 @@ import * as cargoContainers from "./cargo-containers";
 import { fitShipStores } from "./ship-stores-fit";
 import { refillSuitPropellant as refillSuitPropellantAction } from "./suit-propellant";
 import { fillQuantumTank as fillQuantumTankAction } from "./jump-drive-parts";
-import { buyShipFuel as buyShipFuelAction } from "./ship-fuel-sale";
+import {
+  buyShipFuel as buyShipFuelAction,
+  ownDockedShipProjection,
+  ownDockedShips as ownDockedShipsView,
+} from "./ship-fuel-sale";
 import {
   fillCanisterFromShip as fillCanisterFromShipAction,
   refuelShipFromCanister as refuelShipFromCanisterAction,
@@ -728,6 +737,7 @@ import * as yard from "./station-yard";
 import * as yardSale from "./yard-sale";
 import { stepOwnStationDefence } from "./own-station-defence";
 import * as ownedStations from "./own-station";
+import { stampHomePad as installHomePad, crossHomePad } from "./home-pad";
 import * as ownStationTrade from "./own-station-trade";
 import * as stationAlerts from "./own-station-alerts";
 import * as ownStationTables from "./own-station-tables";
@@ -1262,12 +1272,14 @@ const db = schema(
     shipMountSlot,
     shipMountReceipt,
     shipMissileFlight,
+    shipMissileDue,
     shipOrdnanceImpact,
     shieldSector,
     shipRadiation,
     characterRadiation,
     shipLightning,
     shieldImpact,
+    shieldImpactDue,
     shipDisruption,
     shipMountActivation,
     shipMountTrace,
@@ -1286,6 +1298,7 @@ const db = schema(
     defensePlatformBerth,
     factionStance,
     shipDefense,
+    shipLastShot,
     shipServiceRoute,
     shipServiceFeedthrough,
     shipServiceGraphState,
@@ -1602,8 +1615,8 @@ const db = schema(
 /** The one reducer that settles the walk itself. */
 let walkCommand: unknown;
 const settlesWalk = <F>(run: F) => ((walkCommand = run), run);
-// Every reducer writes through tables that move the marks of who may see what (access-marks.ts), and
-// works with the prices of today (developer-economy.ts).
+// Every reducer writes through tables that move the marks of who may see what (access-marks.ts), asks
+// for the same row only once (step-tables.ts), and works with the prices of today (developer-economy.ts).
 for (const kind of [
   "reducer",
   "init",
@@ -1622,9 +1635,11 @@ for (const kind of [
             return;
           const watched = watchedContext(ctx);
           try {
-            if (kind !== "init" && run !== walkCommand)
-              settleWalk(watched as WorldContext);
-            return run(watched, sent);
+            return rememberingTables(watched, () => {
+              if (kind !== "init" && run !== walkCommand)
+                settleWalk(watched as WorldContext);
+              return run(watched, sent);
+            });
           } catch (error) {
             throw kind === "reducer" && !isOwnStep(ctx as WorldContext)
               ? refusalOf(error)
@@ -2749,7 +2764,11 @@ function walkSteps(
     const step = left < WALK_STEP_MICROS ? left : WALK_STEP_MICROS;
     const command = walkFloor.turnWalk(ctx.db, actor.shipId, sent);
     // Same-plane EVA: pushing out through an open exterior door steps outside (eva.ts).
-    if (eva.tryStepOut(ctx, actor, command)) return;
+    if (
+      crossHomePad(ctx, actor, command) ||
+      eva.tryStepOut(ctx, actor, command)
+    )
+      return;
     // From a station through a collar, or up to a ship in a bay, onto its deck.
     if (stationDocking.tryBoardFromStation(ctx, actor, command)) return;
     if (
@@ -2882,7 +2901,11 @@ function driftWatch(
     if (isJumpDriveActivePhase(drive.phase)) ids.add(drive.shipId);
   // A berth takes a ship over from where its row says it is.
   for (const claim of db.stationBerthClaim.iter()) ids.add(claim.shipId);
-  return { ids, points, everything: db.shipMissileFlight.count() > 0n };
+  return {
+    ids,
+    points,
+    everything: db.shipMissileFlight.count() + db.shipMissileDue.count() > 0n,
+  };
 }
 /** Disconnected characters whose `input.walkOwedMicros` is already confirmed 0n (#361). */
 const DISCONNECTED_WALK_CLEARED = new Set<string>();
@@ -3356,7 +3379,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     shipTows.stepShipTows(ctx);
     shipLogic.stepShipLogic(ctx);
-    shipMountActivations.stepShipDefense(ctx);
+    shipMountActivations.stepShipDefense(ctx, previous?.last);
     stepDefensePlatforms(ctx, previous?.last);
     stepOwnStationDefence(ctx, previous?.last);
     pirates.stepPirates(ctx, previous?.last);
@@ -3963,6 +3986,11 @@ export const visibleCombatActions = db.view(
     ),
   ),
 );
+export const ownCombatAction = db.view(
+  { name: "own_combat_action", public: true },
+  t.array(combatTold.combatActionProjection),
+  auth.gameView(combatTold.ownCombatAction),
+);
 
 /** Additive (#471): the player's own level, trained skills and bought tree nodes. */
 export const ownProgress = db.view(
@@ -4368,6 +4396,11 @@ export const visibleShipMountTraces = db.view(
     ...stationDefence.visibleStationTraces(ctx),
   ]),
 );
+export const ownShipShots = db.view(
+  { name: "own_ship_shots", public: true },
+  t.array(ownShotProjection),
+  auth.gameView(shipMountActivations.ownShipShots),
+);
 export const visibleShipBarrels = db.view(
   { name: "visible_ship_barrels", public: true },
   t.array(shipBarrelProjection),
@@ -4522,6 +4555,11 @@ export const buyShipFuel = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(buyShipFuelAction)),
+);
+export const ownDockedShips = db.view(
+  { name: "own_docked_ships", public: true },
+  t.array(ownDockedShipProjection),
+  auth.gameView(ownDockedShipsView),
 );
 export const setShipAmmoTest = db.reducer(
   {
@@ -7274,6 +7312,15 @@ export const placeStationCore = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(ownStationTrade.placeStationCore)),
+);
+export const stampHomePad = db.reducer(
+  {
+    shipId: t.string(),
+    expectedRevision: t.u64(),
+    quote: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(installHomePad)),
 );
 export const sellOwnStation = db.reducer(
   { expectedCredits: t.u64(), operationId: t.string() },

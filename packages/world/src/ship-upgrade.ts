@@ -225,6 +225,10 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["shipTanksShown", "shipId"],
   ["shipJetsShown", "shipId"],
   ["shipEnginesShown", "shipId"],
+  // The new design can have other guns. The next shot writes them again.
+  ["shipMountTrace", "shipId"],
+  ["shipTraceTold", "shipId"],
+  ["shipBarrelTold", "shipId"],
   ["scannerSight", "observerId"],
   ["actuatorOutput", "shipId"],
   ["pilotLayoutReceipt", "shipId"],
