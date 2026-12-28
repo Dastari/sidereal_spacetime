@@ -2,6 +2,7 @@
 import {
   canopySegments,
   deriveInterior,
+  whileUnchanged,
   logicWallPlacement,
   placeMount,
   prefabCargoGrids,
@@ -258,6 +259,17 @@ export function structureOfShip(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
   deck = 0,
+  cut?: number,
+): StructureInput {
+  // Button placement, mounts and doors ask for the same deck. Share the
+  // geometry only for this synchronous read, so later edits still take effect.
+  return whileUnchanged(doc, () => buildShipInput(doc, catalog, deck, cut));
+}
+
+function buildShipInput(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  deck: number,
   cut?: number,
 ): StructureInput {
   // An edit can move a part to the end of the list, and small steps hang on its place.

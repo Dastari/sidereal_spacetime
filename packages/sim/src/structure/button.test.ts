@@ -1,4 +1,4 @@
-import { SHIP_PLANS } from "@sidereal/content/prefabs";
+import { prefabById, SHIP_PLANS } from "@sidereal/content/prefabs";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { expect, it } from "vitest";
@@ -46,4 +46,18 @@ it("puts the button of every hull on the plates that are drawn over its wall, ne
     }
   }
   expect(checked).toBeGreaterThan(30);
+});
+
+it("reads the edited deck again after placing the buttons of the previous design", () => {
+  const catalog = defaultPrefabComponentCatalog();
+  const doc = structuredClone(prefabById("fed.m.wayfarer-plan")!);
+  const before = structureOfShip(doc, catalog);
+  expect(before.buttons?.length).toBeGreaterThan(0);
+  const door = before.doors.find(({ id }) =>
+    doc.edges.some((edge) => edge.id === id),
+  )!;
+  doc.edges = doc.edges.filter(({ id }) => id !== door.id);
+  const edited = structureOfShip(doc, catalog);
+  expect(edited.doors.some(({ id }) => id === door.id)).toBe(false);
+  expect(before.doors).toContain(door);
 });
