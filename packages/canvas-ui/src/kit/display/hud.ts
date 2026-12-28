@@ -24,7 +24,7 @@ export function drawShade(ui: CanvasUI, r: Rect, strength = 0.72) {
     [0.78, 0.3],
     [1, 0],
   ] as const)
-    fill.addColorStop(at, alpha(surface.panelBottom, strength * part));
+    fill.addColorStop(at, alpha(surface.scrim, strength * part));
   c.fillStyle = fill;
   c.fillRect(-rx, -rx, 2 * rx, 2 * rx);
   c.restore();
