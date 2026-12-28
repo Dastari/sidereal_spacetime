@@ -1,7 +1,12 @@
 import { expect, test } from "vitest";
 import { stationScreens } from "@sidereal/content/station-screens";
 import type { WorldScreen } from "@sidereal/content/world-screens";
-import { createCameraPage, letterM, readable } from "./camera-page";
+import {
+  type CameraPageFeed,
+  createCameraPage,
+  letterM,
+  readable,
+} from "./camera-page";
 
 test("words on a screen are large or not there at all", () => {
   const wall = stationScreens("keystone").find(
@@ -76,3 +81,58 @@ test.each([
     ).toBe(true);
   },
 );
+
+function caption(main: boolean) {
+  const feed: CameraPageFeed = {
+    ...{ feed: "A", name: "Cabin", state: main ? "live" : "connecting", main },
+    x: 0,
+    y: 0,
+    w: 1,
+    h: 1,
+  };
+  let pixels = 40;
+  const page = createCameraPage(
+    () => [feed],
+    () => pixels,
+  );
+  const g = new Proxy(
+    {},
+    { get: () => () => ({ width: 10 }) },
+  ) as CanvasRenderingContext2D;
+  return {
+    feed,
+    paint(at = 40) {
+      pixels = at;
+      return page.paint(
+        g,
+        { width: 512, height: 288 },
+        { widthM: 1.2, heightM: 0.7 } as WorldScreen,
+        0,
+      );
+    },
+  };
+}
+
+test("a camera cut only changes the caption when the new words can be seen", () => {
+  const { feed, paint } = caption(true);
+  expect(paint()).toBeDefined();
+  feed.feed = "B";
+  feed.name = "Exit";
+  expect(paint()).toBeUndefined();
+  expect(paint(360)).toBeDefined();
+  feed.feed = "C";
+  expect(paint(360)).toBeUndefined();
+  feed.name = "Cabin";
+  expect(paint(360)).toBeDefined();
+});
+
+test("a small feed has no live dot but still shows lost signal", () => {
+  const { feed, paint } = caption(false);
+  expect(paint()).toBeDefined();
+  feed.state = "live";
+  expect(paint()).toBeUndefined();
+  feed.state = "no-signal";
+  expect(paint()).toBeDefined();
+  feed.state = "no-access";
+  expect(paint()).toBeUndefined();
+});
