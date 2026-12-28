@@ -13,4 +13,5 @@ import {
 export default __t.row({
   characterId: __t.string().primaryKey().name("character_id"),
   equipmentJson: __t.string().name("equipment_json"),
+  level: __t.u32(),
 });

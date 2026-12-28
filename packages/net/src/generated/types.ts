@@ -4996,6 +4996,7 @@ export type RoomLooks = __Infer<typeof RoomLooks>;
 export const RosterEquipment = __t.object("RosterEquipment", {
   characterId: __t.string(),
   equipmentJson: __t.string(),
+  level: __t.u32(),
 });
 export type RosterEquipment = __Infer<typeof RosterEquipment>;
 

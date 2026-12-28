@@ -124,7 +124,8 @@ export function createRosterReader() {
         ...STATION_PLANS.map(({ id, name }) => ({ stationId: id, name })),
       ];
       const looks = [...db.ownAppearance.iter()];
-      const equipped = rosterEquipment(db.ownRosterEquipment?.iter() ?? []);
+      const summaries = [...(db.ownRosterEquipment?.iter() ?? [])];
+      const equipped = rosterEquipment(summaries);
       // The server sends rows in no fixed order, and an update moves a row in the
       // cache. Slots must not change places.
       const rows = [...db.ownCharacters.iter()].sort((a, b) =>
@@ -149,9 +150,9 @@ export function createRosterReader() {
           station?.name ??
           ships.find((item) => item.id === row.shipId)?.name;
         const entry: CharacterEntry = {
-          ...(xp && {
-            level: levelProgress(Number(xp.experience), LEVELS).level,
-          }),
+          level: xp
+            ? levelProgress(Number(xp.experience), LEVELS).level
+            : summaries.find((s) => s.characterId === row.id)?.level,
           ...(location && { location }),
 
           id: row.id,
