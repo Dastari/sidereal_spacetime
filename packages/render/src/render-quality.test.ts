@@ -8,6 +8,7 @@ import {
   applyRenderQualityQuery,
   mergeFurniture,
   prepareRooms,
+  skipCoveredGaitTracks,
   MERGE_FURNITURE_BY_DEFAULT,
   fogMotionNow,
   smallScreenPixels,
@@ -29,6 +30,16 @@ const memory = () => {
 };
 
 describe("render quality switches", () => {
+  it("lets a full clip comparison opt out of skipping covered rotations", () => {
+    expect(skipCoveredGaitTracks(new URLSearchParams())).toBe(true);
+    expect(skipCoveredGaitTracks(new URLSearchParams("gaitTracks=0"))).toBe(
+      false,
+    );
+    expect(skipCoveredGaitTracks(new URLSearchParams("gaitTracks=1"))).toBe(
+      true,
+    );
+  });
+
   it("lets the room comparison turn off idle work independently of furniture", () => {
     expect(prepareRooms(new URLSearchParams("chunks=0"))).toBe(true);
     expect(prepareRooms(new URLSearchParams("roomAhead=0"))).toBe(false);

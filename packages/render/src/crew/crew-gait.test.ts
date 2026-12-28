@@ -672,7 +672,9 @@ it("skips covered rotation samples without losing a frame at a gait change", asy
   const create = async (enabled: boolean) => {
     vi.stubGlobal(
       "location",
-      new URL("https://example.org/?gaitTracks=" + Number(enabled)),
+      new URL(
+        enabled ? "https://example.org/" : "https://example.org/?gaitTracks=0",
+      ),
     );
     return createVoxelCrewVisual(
       scene,

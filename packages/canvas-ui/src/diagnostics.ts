@@ -6,6 +6,7 @@ import type { DebugFeature } from "@sidereal/render/debug-features";
 import {
   mergeFurniture,
   prepareRooms,
+  skipCoveredGaitTracks,
   RENDER_QUALITY_DEFAULTS,
   RENDER_SCALES,
   type RenderQuality,
@@ -481,7 +482,7 @@ export function createDiagnosticsUI(
         { icon: "refresh" },
       );
       at.y += 46;
-      const gait = url.searchParams.get("gaitTracks") === "1";
+      const gait = skipCoveredGaitTracks(url.searchParams);
       drawButton(
         ui,
         "diagnostics-gait-tracks",

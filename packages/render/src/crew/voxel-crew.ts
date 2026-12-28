@@ -1,3 +1,4 @@
+import { skipCoveredGaitTracks } from "../render-quality";
 import { rigWorld } from "../shadow-transform-refresh";
 import { studyCrewPalette, studyMaterials } from "./crew-study-materials";
 import { BATON } from "@sidereal/content/weapon-feel";
@@ -691,7 +692,7 @@ export async function createVoxelCrewVisual(
   // drives the face, root, pelvis and sockets, and keeps time for transitions.
   const trimGait =
     stride &&
-    new URLSearchParams(globalThis.location?.search).get("gaitTracks") === "1";
+    skipCoveredGaitTracks(new URLSearchParams(globalThis.location?.search));
   let covered: Track | undefined;
   const sampleGait = (m: VoxelCrewMotion) => {
     if (!gaitSet) return;
