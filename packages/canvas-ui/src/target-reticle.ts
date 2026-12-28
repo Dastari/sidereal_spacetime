@@ -1,5 +1,5 @@
 import { healthColor } from "./eva-reserves";
-import type { Rect } from "./layout";
+import { overlaps, type Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 import { drawSegments } from "./flight-readouts";
 import { drawValueTag } from "./kit/display/hud";
@@ -132,6 +132,33 @@ export function resolveMarkers(
         ),
     ),
   };
+}
+
+/** Up to this side (px) brackets are a sign for a point, not a frame about something in the picture. */
+const SMALL_FRAME = 60;
+/** The star and the way point keep their place in the world while they can be read there. Under an
+ * instrument they show their bearing at the edge instead, clear of it. */
+export function moveCovered(
+  w: number,
+  h: number,
+  framed: FramedMarker[],
+  edge: TrackedMarker[],
+  avoid: readonly Rect[],
+) {
+  for (let i = framed.length - 1; i >= 0; i--) {
+    const mark = framed[i]!;
+    if (mark.kind !== "objective" && mark.kind !== "waypoint") continue;
+    const { box, label } = reticleLayout(w, h, mark.frame, 0),
+      caption = {
+        ...{ x: label.x - 40, y: label.y - 2, w: 80 },
+        h: 20 * (1 + (mark.lines?.length ?? 0)),
+      },
+      point = { x: mark.frame.x * w - 1, y: mark.frame.y * h - 1, w: 2, h: 2 },
+      parts = box.w > SMALL_FRAME ? [point] : [box, caption];
+    if (!avoid.some((r) => parts.some((part) => overlaps(r, part)))) continue;
+    framed.splice(i, 1);
+    edge.push(mark);
+  }
 }
 
 /** Square brackets in canvas pixels, with room for the bars and range. */

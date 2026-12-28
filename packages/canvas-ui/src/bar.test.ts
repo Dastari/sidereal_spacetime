@@ -1,8 +1,18 @@
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import { expect, it, vi } from "vitest";
-import { drawActionBar, ringBarRect, showsRings } from "./action-bar";
+import {
+  drawActionBar,
+  helmRingRect,
+  playerStatusRect,
+  ringBarRect,
+  showsRings,
+  tabletLift,
+} from "./action-bar";
 import { createRest, REST } from "./bar";
+import { touchHudRects, touchRects } from "./input/touch-controls";
 import { kitFixture } from "./kit/test-fixture";
+import { overlaps } from "./layout";
+import { youRect } from "./you";
 
 type Options = Parameters<typeof drawActionBar>[2];
 /** A carbine on 1, a cutter on 3, a medkit on 0 and a learned skill on 6. */
@@ -76,18 +86,56 @@ it("keeps all of it on the screen and apart", () => {
   }
 });
 
-it("leaves tiny windows and fingers the bar they had", () => {
-  const at = (width: number, height: number) => {
+it("shows rings on a wide screen and a tablet, and leaves tiny windows the bar they had", () => {
+  const at = (width: number, height: number, touch = false) => {
     const { ui, paint } = kitFixture(width, height);
     paint();
+    if (touch) ui.pointerType = "touch";
     return ui;
   };
   expect(showsRings(at(1280, 720))).toBe(true);
   expect(showsRings(at(800, 480))).toBe(true);
   expect(showsRings(at(760, 480))).toBe(false);
-  const ui = at(1280, 720);
-  ui.pointerType = "touch";
-  expect(showsRings(ui)).toBe(false);
+  expect(showsRings(at(1280, 800, true))).toBe(true);
+  // Held upright a tablet has less width than a window with rings, and room over the bar.
+  expect(showsRings(at(768, 1024, true))).toBe(true);
+  expect(showsRings(at(768, 1024))).toBe(false);
+  expect(showsRings(at(844, 390, true))).toBe(false);
+});
+
+it.each([
+  [960, 600],
+  [1024, 768],
+  [1280, 800],
+  [1366, 1024],
+  [600, 960],
+  [768, 1024],
+])("keeps rings, bar and thumbs apart on a tablet of %i x %i", (w, h) => {
+  const you = youRect(h, tabletLift(w)),
+    now = {
+      ...{ aiming: true, hidden: new Set<never>() },
+      situation: "helm" as const,
+    };
+  for (const helm of [true, false])
+    for (const leftHanded of [true, false])
+      for (const touchSize of [1, 1.4]) {
+        const ship = playerStatusRect(w, h, helm, true),
+          bar = helm ? helmRingRect(w, h, true) : ringBarRect(w, h, [], true),
+          settings = { leftHanded, touchSize },
+          { area } = touchHudRects(bar, 116, w, now, settings, ship),
+          thumbs = touchRects(area, now, settings),
+          // On foot what a suit has left stands where the ship stands at the helm.
+          readings = { ...you, w: 402 - you.x };
+        expect(overlaps(bar, readings)).toBe(false);
+        expect(bar.x + bar.w).toBeLessThanOrEqual(w);
+        // The discs stay as large as a finger needs.
+        expect(bar.w).toBeGreaterThanOrEqual(helm ? 530 : 470);
+        for (const thumb of thumbs)
+          for (const r of [bar, readings]) {
+            expect(overlaps(thumb, r)).toBe(false);
+            expect(thumb.y).toBeGreaterThan(116);
+          }
+      }
 });
 
 it("stands clear of the player and their suit in a small window", () => {

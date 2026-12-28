@@ -3,6 +3,7 @@ import { markRange } from "./edge-markers";
 import { kitFixture } from "./kit/test-fixture";
 import {
   drawTargetReticle,
+  moveCovered,
   reticleLayout,
   resolveMarkers,
   type TrackedMarker,
@@ -86,4 +87,28 @@ it("says once how far a place is, and at a gate only how far its way in is (#284
   // At the edge of the screen one mark is enough.
   const { edge } = resolveMarkers([station, star(1600)], undefined, 960, 540);
   expect(edge.map((m) => m.kind)).toEqual(["objective"]);
+});
+
+it("shows the bearing of a star or a way point that an instrument covers", () => {
+  const mark = (kind: TrackedMarker["kind"], y: number, size = 0) => ({
+      ...{ kind, dx: 0, dy: -1, distance: 124, frame: { x: 0.5, y, size } },
+    }),
+    bar = [{ x: 300, y: 440, w: 360, h: 90 }],
+    left = (...framed: ReturnType<typeof mark>[]) => {
+      const edge: typeof framed = [];
+      moveCovered(960, 540, framed, edge, bar);
+      return { framed, edge };
+    };
+  const star = mark("objective", 0.9),
+    way = mark("waypoint", 0.88),
+    lock = mark("target", 0.9),
+    free = mark("waypoint", 0.5),
+    // Its frame reaches the bar, and the thing itself is seen over it.
+    station = mark("objective", 0.6, 0.5);
+  expect(left(star, way, lock, free, station)).toEqual({
+    framed: [lock, free, station],
+    edge: [way, star],
+  });
+  // What it says under the frame counts as well.
+  expect(left(mark("waypoint", 0.77)).framed).toEqual([]);
 });

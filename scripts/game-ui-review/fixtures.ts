@@ -496,6 +496,12 @@ export const states: Record<string, GameUIState> = {
   offline: { ...foot, status: "offline", connected: false },
   create: { ...foot, hasActor: false },
 };
+/** Outside with a weapon up and a ship selected. */
+states["eva-fight"] = {
+  ...states.eva!,
+  combat: states.combat!.combat,
+  objectDetails: targets.ship!.details,
+};
 const rows: ServiceRow[] = [
   {
     kind: "text",

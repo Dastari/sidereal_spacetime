@@ -21,14 +21,15 @@ const SIZE = 124,
 export const YOU_WIDTH = EDGE_X + SIZE;
 /** The ship beside them: a ring as large, and its readings. */
 export const SHIP_RING = { w: SIZE + 10 + 112, h: SIZE } as const;
-/** A tiny window has the plate with the readings, a touch screen a row of them. */
+/** A tiny window has the plate with the readings. */
 export const showsYou = (width: number, height: number) =>
   width >= 800 && height >= 480;
 /** Room for them beside an open window too. In a smaller one the window needs all of it. */
 export const showsBeside = (width: number, height: number) =>
   width >= 1000 && height >= 560;
-export const youRect = (height: number): Rect => ({
-  ...{ x: EDGE_X, y: height - EDGE_Y - SIZE },
+/** `lift`: what stands under it on an upright tablet. */
+export const youRect = (height: number, lift = 0): Rect => ({
+  ...{ x: EDGE_X, y: height - EDGE_Y - SIZE - lift },
   ...{ w: SIZE, h: SIZE },
 });
 
@@ -75,8 +76,14 @@ export interface YouState {
 }
 /** The ring, beside it what a suit has left, over it what there is to do. Returns the place it all
  * takes. */
-export function drawYou(ui: CanvasUI, height: number, state: YouState): Rect {
-  const r = youRect(height),
+export function drawYou(
+  ui: CanvasUI,
+  height: number,
+  state: YouState,
+  /** Under the thumbs of a tablet. */
+  tablet?: { readonly lift: number },
+): Rect {
+  const r = youRect(height, tablet?.lift),
     [life, ...rest] = evaMeters(state.suit?.reserves, state.health),
     ratio = ({
       current,
@@ -141,6 +148,11 @@ export function drawYou(ui: CanvasUI, height: number, state: YouState): Rect {
     drawShade(ui, at, 0.62);
     drawKeyPrompt(ui, at.x, at.y + 2, "B", state.beacon, { width: at.w });
   }
-  if (state.openLocker) drawEvaLockerHint(ui, over(36), state.openLocker);
+  if (state.openLocker) {
+    // Over the ring is a thumb there.
+    const at = tablet ? { x: x, y: r.y + r.h - 44, w: 220, h: 44 } : over(36);
+    if (tablet) all = { ...all, w: at.x + at.w - r.x };
+    drawEvaLockerHint(ui, at, state.openLocker);
+  }
   return all;
 }
