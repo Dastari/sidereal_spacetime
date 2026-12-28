@@ -12,8 +12,7 @@ import type { FogMotion } from "./fog-flow";
 import type { FogHull } from "./fog-stir";
 import { notifySceneViewTransition } from "../session-resources";
 import { sessionTemplate } from "../orbital-session";
-import { rockGrid } from "@sidereal/sim/rock-pieces";
-import { rockShadow, setRockRim } from "../ship-lamps/shadow-outlines";
+import { rockShadow } from "../ship-lamps/shadow-outlines";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import {
   createReviewedSystemBodies,
@@ -521,7 +520,6 @@ export function createSpaceEnvironment(
     const glowMeshes = new Set<Mesh>();
     if (body.kind === "asteroid") {
       ({ node, detail, ready } = rocks(body));
-      setRockRim(node, rockGrid(body.seed, body.radius).solid, body.radius);
     } else {
       node = new TransformNode("world-body-" + body.id, scene);
       node.parent = root;
