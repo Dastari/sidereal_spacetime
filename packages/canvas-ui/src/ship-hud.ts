@@ -693,6 +693,14 @@ export function pingReading(ping: NonNullable<ShipHudState["ping"]>) {
   };
 }
 
+export const incomingAlarm = ({ incomingMissiles: n = 0 }: ShipHudState) =>
+  n > 0
+    ? {
+        icon: "missile" as const,
+        text: n === 1 ? "Missile incoming" : `${n} missiles incoming`,
+      }
+    : undefined;
+
 export function drawShipActions(
   ui: CanvasUI,
   r: Rect,
@@ -755,18 +763,10 @@ export function drawShipActions(
                 (bank?.count && (bank.blocked || reading?.cold))
               ? palette.gold
               : palette.blue;
-  // Incoming missiles take priority over routine defense/dark readings in the warning slot.
-  const incomingCount = state.incomingMissiles ?? 0;
-  const incoming =
-    incomingCount > 0
-      ? {
-          text:
-            incomingCount === 1
-              ? "Missile incoming"
-              : `${incomingCount} missiles incoming`,
-          color: palette.red,
-        }
-      : undefined;
+  // Incoming missiles take priority over routine defense/dark readings in the warning slot. With
+  // the rings they have a line of their own, `incomingAlarm`.
+  const alarm = rings ? undefined : incomingAlarm(state),
+    incoming = alarm && { text: alarm.text, color: palette.red };
   // Running dark cuts the return fire too, so its reading comes first.
   const right =
     incoming ??

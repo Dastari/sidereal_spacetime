@@ -312,10 +312,20 @@ import type { CrewStatus } from "./character-sheet";
 import { drawMeterBar } from "./kit/charts/meters";
 import { drawStatusDot } from "./kit/display/badge";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
-import { drawPlate, drawShade, onPicture } from "./kit/display/hud";
+import {
+  alarmRect,
+  drawAlarm,
+  drawPlate,
+  drawShade,
+  freeAlarmPlace,
+  onPicture,
+  type Alarm,
+  type AlarmPlace,
+} from "./kit/display/hud";
 import { createKnownKeys } from "./input/known-keys";
 import { drawShipRing } from "./ship-ring";
 import { drawNextStep } from "./talk/next-step";
+import { talkMarker } from "./talk/quest-marker";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawInputHint, hintWidth, hintWords } from "./kit/display/input-hint";
 import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
@@ -380,6 +390,7 @@ import {
   drawTouchStatus,
   darkReading,
   drawShipActions,
+  incomingAlarm,
   shipActionRects,
   selectShipWeapon,
   type ShipWeaponGroup,
@@ -392,7 +403,7 @@ import { createDiagnosticsUI } from "./diagnostics";
 import { followPageNotice, holdPageNotice, pageNotice } from "./notice";
 import { setWorkArea } from "./work-area";
 import { createRest, drawBarTitle } from "./bar";
-import { drawYou, showsYou, youRect } from "./you";
+import { drawYou, showsBeside, showsYou, youRect } from "./you";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
 import { contains, destinationBearing, overlaps, type Rect } from "./layout";
 
@@ -485,7 +496,8 @@ const READINGS = "readings",
   HELM = "helm",
   GROUND = "ground",
   BESIDE = "beside",
-  WATCHED = "watched";
+  WATCHED = "watched",
+  ALARM = "alarm";
 /** Nobody reads a number faster than ten times a second. */
 const READABLE_MS = 100;
 export type GameUIState = {
@@ -1869,18 +1881,27 @@ export function createGameUI(
     ui.phone?.moveCoveredObjectives(ui, framed, edge, avoid);
     const placed = edgeLayout(ui.width, ui.height, edge, avoid);
     ui.phone?.clearMarkers(ui, placed, avoid);
+    const spoken = tipBox ? [...words, tipBox] : words;
+    const beside =
+      guide?.shown && guide.person
+        ? talkMarker(
+            guide.person,
+            [...avoid, ...spoken, ...(guide.player ? [guide.player] : [])],
+            ui.width,
+            ui.height,
+          )
+        : undefined;
     return {
       framed,
       edge: placed,
-      guide: guide?.shown
-        ? {
-            ...guide,
-            y: aboveWords(
-              { ...guide.marker, ...guide },
-              tipBox ? [...words, tipBox] : words,
-            ),
-          }
-        : undefined,
+      guide: guide?.person
+        ? beside && { ...guide, ...beside }
+        : guide?.shown
+          ? {
+              ...guide,
+              y: aboveWords({ ...guide.marker, ...guide }, spoken),
+            }
+          : undefined,
     };
   };
   /** The thing on the deck that the followed quest points at: a mark over it, or at the edge of the
@@ -1900,6 +1921,9 @@ export function createGameUI(
       y = over > 40 ? over : at.y / ui.scale,
       mark = markerBounds({ x, y, label: at.label, waypoint: at.waypoint });
     return {
+      player: at.bodies?.[0] && onUi(at.bodies[0]),
+      person:
+        at.label === "Talk" && at.bodies?.[1] ? onUi(at.bodies[1]) : undefined,
       x,
       y,
       shown:
@@ -2036,7 +2060,43 @@ export function createGameUI(
   };
   ui.near = actions.nearPage;
   let slow = { at: -Infinity, text: "" },
-    lastLevel = -1;
+    lastLevel = -1,
+    lastBeat = true;
+  /** The slow beat of an alarm, brighter and darker; it stands still for whoever wants that. */
+  const alarmBeat = () =>
+    state.reducedFlash ||
+    state.reducedMotion ||
+    Math.floor(performance.now() / 600) % 2 === 0;
+
+  /** Where it may stand, the best place first, and which it has now. */
+  let alarmPlaces: readonly AlarmPlace[] = [],
+    alarmAt = 0;
+  /** Never over what the guns are on: its frame, its bars and its distance. It stays where it is while
+   * that is free, so that it does not jump. */
+  const alarmPlace = (alarm: Alarm) =>
+    freeAlarmPlace(
+      ...([ui, alarm, alarmPlaces] as const),
+      (tracked?.framed ?? []).map(({ frame }) => {
+        const { box } = reticleLayout(ui.width, ui.height, frame, 2);
+        return { x: box.x - 24, y: box.y - 26, w: box.w + 48, h: box.h + 52 };
+      }),
+      alarmAt,
+    );
+  const incoming = () => state.shipHud && incomingAlarm(state.shipHud);
+  const showAlarm = (...places: AlarmPlace[]) => {
+    const alarm = incoming();
+    alarmPlaces = places;
+    if (!alarm) {
+      alarmAt = 0;
+      return undefined;
+    }
+    ui.piece(ALARM, () => {
+      const at = alarmPlaces[(alarmAt = alarmPlace(alarm))];
+      if (at) drawAlarm(ui, at, alarm, alarmBeat());
+    });
+    return alarmPlaces[alarmAt] && alarmRect(ui, alarm, alarmPlaces[alarmAt]!);
+  };
+
   ui.frameRevision = () => {
     if (ui.phone) ui.phonePage = !!(windowOpen() || talking());
     ui.worldMoved();
@@ -2083,6 +2143,10 @@ export function createGameUI(
       level = noticeMeterLevel(noticed);
     // Its words change the picture, its time only the ring around the eye.
     if (level !== lastLevel) ui.repaint(WATCHED, 50);
+    const alarm = incoming();
+    if (alarm && (alarmBeat() !== lastBeat || alarmPlace(alarm) !== alarmAt))
+      ui.repaint(ALARM, 50);
+    lastBeat = alarmBeat();
     lastLevel = level;
     const cue =
       (chat?.update() ?? "") +
@@ -2205,7 +2269,7 @@ export function createGameUI(
       life: () => state.vitals && state.vitals.health / state.vitals.maxHealth,
       status: () => {
         const r = playerStatusRect(ui.width, ui.height, false);
-        return showsYou(ui.width, ui.height) ? r : undefined;
+        return showsBeside(ui.width, ui.height) ? r : undefined;
       },
     },
   );
@@ -2643,7 +2707,7 @@ export function createGameUI(
   const columnSays = () =>
     !ui.phone &&
     !touching() &&
-    showsYou(ui.width, ui.height) &&
+    showsBeside(ui.width, ui.height) &&
     state.hasActor &&
     state.status === "ready" &&
     state.vitals?.state !== "dead";
@@ -2687,7 +2751,32 @@ export function createGameUI(
         atHelm() &&
         state.interior;
     if (!gunsNow) gunsNote = undefined;
-    const near = targetHint();
+    const near =
+      targetShown() || !(ui.phone || dockingState()) ? targetHint() : undefined;
+    // Keep the landing cue until the station itself shows the same instruction.
+    // The short card can lose its advice or make way for Comms (#2778).
+    const cue = state.contextNotice;
+    const onStation =
+      cue?.short && state.seated && !state.interior && !ui.phone
+        ? targetView()?.docking
+        : undefined;
+    const repeated =
+      cue?.short &&
+      onStation?.phase === "assigned" &&
+      onStation.approach?.text === cue.short &&
+      !onStation.error &&
+      (wholeTarget() ||
+        (objectDetails?.cardNote()?.includes(cue.short) &&
+          ui.hits.some((hit) => hit.id === "target-more")));
+    // A closed card also offers Select with the same landing words. Keep
+    // one action there, preferring docking control when it is available.
+    const samePad =
+      !gunsNow &&
+      !ui.phone &&
+      cue?.short &&
+      near?.id.startsWith("space:station:") &&
+      near.name === cue.title &&
+      near.text === cue.short;
     return gameMessages({
       // The window in the middle says what else is wrong.
       connection:
@@ -2709,7 +2798,9 @@ export function createGameUI(
             lines: [`Look outside: ${hintWords(ui, { action: "view" })}`],
             ...{ seconds: GUNS_NOTE_S, icon: "guns" },
           }
-        : state.contextNotice,
+        : repeated || (samePad && !cue?.action)
+          ? undefined
+          : cue,
       security: securitySays(),
       attack: attack && {
         ...attack,
@@ -2731,10 +2822,9 @@ export function createGameUI(
       gain,
       skill: state.skillNote,
       // A phone has its own button for it, and beside the berth panel it says nothing new.
-      near:
-        targetShown() || !(ui.phone || dockingState())
-          ? near && { ...near, lasting: near.lasting || !targetShown() }
-          : undefined,
+      near: !(samePad && cue?.action)
+        ? near && { ...near, lasting: near.lasting || !targetShown() }
+        : undefined,
       select: selectTarget,
       quality: lastQualityHint,
       useQuality:
@@ -3133,36 +3223,44 @@ export function createGameUI(
       hudReadings = undefined;
       touch.draw();
       let said: readonly Rect[] = [];
-      (state.seated ? ui.phone.helm : ui.phone.foot)({
-        ui,
-        state,
-        controls,
-        actions: currentActions,
-        menu: setMenu,
-        map: () => {
-          if (!currentActions.stationMap?.toggle()) tactical.show(state);
-        },
-        tip: tipNow(),
-        say: ({ x, y, w, h }, extra) => {
-          said = drawMessages(
-            { x, y, w, h: ui.pointerType === "touch" ? 44 : 34 },
-            y + 50,
-            gain,
-            state.stationNotice,
-            warned(),
-            { rows: Math.max(1, Math.floor((h - 34) / 18)), extra, least: 0 },
-          ).rects;
-          return said.length > 0;
-        },
-        goal: (area) => {
-          const goal = ui.phone!.goalOf(currentActions.quests?.()),
-            open = actions.openService;
-          if (goal)
-            ui.phone!.goalLine(ui, area, goal, open && (() => open("quests")));
-        },
-        quick: (i) =>
-          state.inventory && inventory?.quickItem(i, state.inventory),
-      });
+      const page = state.seated ? ui.phone.helm : ui.phone.foot,
+        play: Parameters<typeof page>[0] = {
+          ui,
+          state,
+          controls,
+          actions: currentActions,
+          menu: setMenu,
+          map: () => {
+            if (!currentActions.stationMap?.toggle()) tactical.show(state);
+          },
+          tip: tipNow(),
+          say: ({ x, y, w, h }, extra) => {
+            said = drawMessages(
+              { x, y, w, h: ui.pointerType === "touch" ? 44 : 34 },
+              y + 50,
+              gain,
+              state.stationNotice,
+              warned(),
+              { rows: Math.max(1, Math.floor((h - 34) / 18)), extra, least: 0 },
+            ).rects;
+            return said.length > 0;
+          },
+          goal: (area) => {
+            const goal = ui.phone!.goalOf(currentActions.quests?.()),
+              open = actions.openService;
+            if (goal)
+              ui.phone!.goalLine(
+                ui,
+                area,
+                goal,
+                open && (() => open("quests")),
+              );
+          },
+          quick: (i) =>
+            state.inventory && inventory?.quickItem(i, state.inventory),
+          alarm: showAlarm,
+        };
+      onPicture(ui, undefined, () => page(play));
       instruments = [
         ...ui.hits.map((h) => h.rect),
         ...ui.phone.zones(ui, controls, state.seated),
@@ -3484,7 +3582,7 @@ export function createGameUI(
       (rings ? ringBarRect(w, h, abilities()) : actionBarRect(w, h));
     if (rings)
       Object.assign(weapon, {
-        ...{ x: (w - 420) / 2, y: bar.y - 38, w: 420, h: 30 },
+        ...{ x: bar.x + (bar.w - 420) / 2, y: bar.y - 38, w: 420, h: 30 },
       });
     const rims = thumbs
       ? touchRects(thumbs.area, thumbs.now, controls.bindings.settings)
@@ -3599,15 +3697,21 @@ export function createGameUI(
     } else if (helm && state.shipHud?.fire?.missile && !thumbs && !listOnly) {
       // The bar grows with the screen, these words need no more.
       const spare = Math.max(0, bar.w - 460) / 2,
-        right = bar.x + bar.w - spare;
-      const beside = Math.max(bar.x + spare, status.x + status.w + 12);
+        beside = Math.max(bar.x + spare, status.x + status.w + 12),
+        end = bar.x + bar.w - spare,
+        // In a small window it may be longer than the bar, so that it stays one row.
+        right = inRings ? Math.max(end, Math.min(w - 16, beside + 400)) : end;
       const stack = right - beside < 204;
       const x = stack ? bar.x : beside;
       const height = payloadHeight(right - x, true);
       const y = (stack ? status.y : bar.y) - height - 5;
       if (y >= topHud.bottom + 4) {
+        const open = inRings && height < 60;
         payload = { x, y, w: right - x, h: height };
-        drawPayload(ui, payload, state.shipHud.fire.missile, actions, overlay);
+        drawPayload(
+          ...([ui, payload, state.shipHud.fire.missile] as const),
+          ...([actions, overlay, open] as const),
+        );
         if (interaction.x < right && interaction.y + interaction.h + 5 > y)
           interaction.y = y - 5 - interaction.h;
         if (interaction.y < topHud.bottom + 4) {
@@ -4833,6 +4937,28 @@ export function createGameUI(
             : undefined,
         );
         const over = (payload ?? helm.weapons).y - 6;
+        // Clear of the dark under the line below it, so its beat paints nothing else.
+        if (inRings) {
+          const from = topHud.vessel.x + topHud.vessel.w + 8,
+            to = Math.min(...topHud.buttons.map((b) => b.x)) - 8,
+            bar = helm.weapons,
+            beside = bar.x + bar.w + 26;
+          // Never over the bar: a large ship reaches down to there.
+          const at = showAlarm(
+            ...(w - 18 - beside >= 190
+              ? [
+                  {
+                    ...{ x: beside, y: bar.y - 10, most: w - 18 - beside },
+                    from: "left" as const,
+                  },
+                ]
+              : []),
+            { x: (from + to) / 2, y: topHud.vessel.y, most: to - from },
+            { x: w - 16, y: underButtons + 10, from: "right" },
+          );
+          // Messages and marks at the edge keep clear of it.
+          if (at) instruments.push(at);
+        }
         const row =
           !inRings &&
           drawHelmAbilities(

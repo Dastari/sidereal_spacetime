@@ -3388,7 +3388,11 @@ async function buildWorld(
       predictedWalk && walkCommand
         ? walkCommand.sprint && !state.crouched
         : !!state.sprinting;
-    blend += ((cameraInterior ? 1 : 0) - blend) * transition;
+    // The warm-up view of space stays behind the roster. Start on the
+    // occupied deck with its roof already open, even on a slow first draw.
+    const firstDeck = cameraInterior && !shownDeck;
+    if (firstDeck) blend = 1;
+    else blend += ((cameraInterior ? 1 : 0) - blend) * transition;
     // Count quiet time from the end of the camera movement. On a slow
     // renderer the whole grace period can pass while crossing the hull.
     if (resumePlanetShaders) {
@@ -3757,7 +3761,7 @@ async function buildWorld(
       dt,
       awaiting: awaitingView,
       // A station and space have their own north: the camera turns behind the fading picture.
-      cut: selectedView.cut || (throughLock && lastPicture.active),
+      cut: firstDeck || selectedView.cut || (throughLock && lastPicture.active),
       reducedMotion: state.reducedMotion,
     });
     camera.alpha = framing.alpha;
@@ -4749,7 +4753,7 @@ async function buildWorld(
     if (vesselPresented && !state.awaitingInterior && !lastPicture.active) {
       const deck =
         stationVessel?.station.input.id ?? options.construction?.instanceId;
-      if (deck && deck !== shownDeck) {
+      if (deck && deck !== shownDeck && (!state.interior || cameraInterior)) {
         shownDeck = deck;
         options.onDeckShown?.(deck);
       }
@@ -6316,8 +6320,9 @@ async function buildWorld(
       part?: boolean;
     }) {
       if (state.dead || state.awaitingInterior || focusedBodyId) return {};
-      const floor = state.eva ? 0 : avatar.position.y,
-        { x, y, z } = avatar.position,
+      const { x, z } = avatar.position,
+        y = arrivals.ownDeckY ?? avatar.position.y,
+        floor = state.eva ? 0 : y,
         { box } = object;
       const own = object.part
         ? undefined

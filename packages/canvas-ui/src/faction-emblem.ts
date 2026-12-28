@@ -18,7 +18,7 @@ export function drawFactionEmblem(
     if (typeof document === "undefined") return;
     mask = document.createElement("canvas");
     mask.width = mask.height = 96;
-    const c = mask.getContext("2d");
+    const c = mask.getContext("2d", { willReadFrequently: true });
     if (!c) return;
     drawEmblemMask(c, 96, 96, emblem);
     c.globalCompositeOperation = "source-in";

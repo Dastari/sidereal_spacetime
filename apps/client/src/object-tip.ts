@@ -139,7 +139,7 @@ export interface ObjectTip {
   by: TargetChoice["by"];
   rows: ActionTipRow[];
   /** The way out of the seat or the helm, while something else is shown. It stands at its own
-   * place and never among the actions of that thing. Its key does it unless a row has that key. */
+   * place. A distant target must not turn an attempted interaction into leaving the helm. */
   leave?: ActionTipRow;
   /** The command of a row, by its id. */
   commands: ReadonlyMap<string, TipCommand>;
@@ -222,7 +222,11 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
         ? undefined
         : (near.find(({ own }) => own) ?? near.find(({ carried }) => carried)),
     [way] = seat ? objectActions(seat.offers, actor) : [],
-    taken = way && rows.some(({ key }) => key === way.key),
+    taken =
+      way &&
+      (actions.some(({ key }) => key === way.key) ||
+        (actor.pose === "helm" &&
+          actions.some(({ reason }) => reason === "far"))),
     leave = way && rowOf(taken ? { ...way, key: undefined } : way);
   const runs = new Map<string, TipCommand>(
     [...object.offers, ...(seat?.offers ?? [])].map(({ id, run }) => [id, run]),
