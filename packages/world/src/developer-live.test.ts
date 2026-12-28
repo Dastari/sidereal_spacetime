@@ -15,6 +15,7 @@ import { stationServicesOf } from "@sidereal/content/station-services";
 import { parseStationPlanBlueprint } from "@sidereal/sim/station-draft";
 import { stationPosts } from "@sidereal/sim/station-posts";
 import { stationStructureFor } from "./station-plans";
+import { changeSight } from "./station-sight-changes";
 import { stationPower } from "./station-power";
 import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
@@ -1085,9 +1086,63 @@ describe("stations and people", () => {
     expect(playerCanonical.length).toBeGreaterThan(0);
     const parsedForPlayer = parseStationPlanBlueprint(playerCanonical);
     expect(parsedForPlayer.revision).toBe(1_000_001);
+    expect(parsedForPlayer.rooms.every((r) => r.secret && !r.factionId)).toBe(
+      true,
+    );
     expect(parsedForPlayer.baseRevision).toBe(KEYSTONE_PLAN.revision);
-    expect(parsedForPlayer.rooms.find((r) => r.id === "wharf")?.name).toBe(
-      "The Main Wharf",
+    expect(playerCanonical).not.toMatch(
+      /The Main Wharf|sign-world-apply|work-test-machine/,
+    );
+    const visible = () =>
+      world.harness.withReducerTx(player.session.auth, (ctx) =>
+        worldModule.ownStationRooms(ctx),
+      );
+    const seen = visible();
+    expect(seen.find((r) => r.roomId === "wharf")?.contentJson).toContain(
+      "sign-world-apply",
+    );
+    expect(JSON.stringify(seen)).not.toContain("work-test-machine");
+    // Stand on the street one metre outside the shut staff entrance.
+    const way = compiled!.plan.doors.find((d) => d.id === "h1--street")!;
+    const [sx, sy] = wingToStation(wing, [way.at[0] + 1, way.at[1]]);
+    const move = does({
+      do: "stand",
+      id: player.characterId,
+      to: { vesselId: id!, deck: way.deck, x: sx, y: sy },
+    });
+    expect(way.kind).toBe("staff");
+    const sent = () => visible().find((r) => r.roomId === "h1");
+    expect(sent()).toBeUndefined();
+    const door = {
+      id: id + "/" + way.id,
+      stationId: id!,
+      wayId: way.id,
+      open: true,
+      fromOpen: 1,
+      sinceMicros: 0n,
+      clearedMicros: 0n,
+      locked: false,
+      refused: false,
+    };
+    run(admin.session, (ctx) =>
+      changeSight(ctx.db, id!, () => ctx.db.stationDoorState.insert(door)),
+    );
+    expect(sent()?.contentJson).toContain("work-test-machine");
+    run(admin.session, (ctx) =>
+      changeSight(ctx.db, id!, () =>
+        ctx.db.stationDoorState.id.delete(door.id),
+      ),
+    );
+    expect(sent()).toBeUndefined();
+    undo(move.operationId);
+    expect(
+      playerCanonical.length +
+        seen.reduce((n, r) => n + r.contentJson.length, 0),
+    ).toBeLessThan(
+      worldModule.publishedStationPlan(asked(admin), {
+        planId: "keystone",
+        planRevision: 1_000_001,
+      }).length,
     );
     // Shipped revision 1 is never served over the published-plan procedure.
     expect(
@@ -1114,7 +1169,8 @@ describe("stations and people", () => {
         planId: "keystone",
         planRevision: 1_000_001,
       }),
-    ).toBe(playerCanonical);
+    ).toContain("work-test-machine");
+    expect(visible()).toEqual([]);
     db().stationPlanHost.stationId.update({ ...rowNow, stage: "public" });
 
     const auditRow = db().shipOperatorOperation.operationId.find(
