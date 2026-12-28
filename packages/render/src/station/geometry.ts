@@ -8,6 +8,7 @@ import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { createCompactMesh } from "../compact-geometry";
+import { finishSteps } from "../steps";
 
 /** The nine paint slots of the station kit, in palette order, then the
  * two lamp colours dimmed: vertex colour does not dim a glowing surface. Last
@@ -248,17 +249,15 @@ export function createStationGeometry(
     held: boolean,
   ) {
     if (!part.length) return undefined;
-    const at = new Map<number, number>(),
-      index = part.map((corner) => {
-        let own = at.get(corner);
-        if (own === undefined) at.set(corner, (own = at.size));
-        return own;
-      }),
+    /** One more than the new place of each corner; 0 for one without. */
+    const at = new Uint32Array(positions.length / 3),
+      own: number[] = [],
+      index = part.map((corner) => (at[corner] ||= own.push(corner)) - 1),
       pick = (from: readonly number[], size: number) => {
-        const out = new Float32Array(at.size * size);
-        for (const [corner, own] of at)
+        const out = new Float32Array(own.length * size);
+        for (let i = 0; i < own.length; i++)
           for (let k = 0; k < size; k++)
-            out[own * size + k] = from[corner * size + k]!;
+            out[i * size + k] = from[own[i]! * size + k]!;
         return out;
       };
     const data = new VertexData();
@@ -271,7 +270,7 @@ export function createStationGeometry(
     );
     data.colors = pick(colors, 4);
     data.indices =
-      at.size < 65_536 ? new Uint16Array(index) : new Uint32Array(index);
+      own.length < 65_536 ? new Uint16Array(index) : new Uint32Array(index);
     const mesh = createCompactMesh(name, scene, data, { light: "pack", held });
     mesh.isPickable = false;
     // By its box, not only by its sphere: the sphere round a long low wall
@@ -694,8 +693,4 @@ export const STATION_TABLE_ROWS = STATION_PALETTE_ROWS * STATION_TABLE_BLOCKS;
 /** The first row after the districts: paint sets of the kit and furniture. */
 export const STATION_PAINT_SET_ROW = 16;
 
-export function finishSteps<T>(work: Generator<void, T>): T {
-  let step = work.next();
-  while (!step.done) step = work.next();
-  return step.value;
-}
+export { finishSteps };
