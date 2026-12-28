@@ -187,10 +187,39 @@ it("freight visibility follows both endpoints, including a cached board and a gu
       run((ctx) => ownQuests(ctx)).filter((q) => q.questId.startsWith("haul:"));
     expect(log()).toHaveLength(1);
     change("off");
-    expect(log()).toEqual([]);
+    expect(board()).toEqual([]);
+    const held = log()[0]!;
+    expect(held.name).toBe("Sealed freight crate");
+    expect(held.leadsTo).toBe("");
+    expect(held.steps[0]!.text).toContain("Give up");
+    expect(
+      JSON.stringify(held, (_, v) => (typeof v === "bigint" ? String(v) : v)),
+    ).not.toMatch(/tumbe/i);
     expect(people()).toEqual([]);
+    run((ctx) => abandonQuest(ctx, { questId: held.questId }));
+    expect(credits()).toBe(before);
+    expect(taken()).toEqual([]);
+    expect(log()).toEqual([]);
     change("public");
-    expect(log()).toHaveLength(1);
+    const carrying = take("iron-ingot", 70);
+    arrive("tumbe");
+    const from = db().stationPlanHost.stationId.find("keystone");
+    db().stationPlanHost.stationId.update({ ...from, stage: "off" });
+    try {
+      expect(board()).toEqual([]);
+      expect(log()[0]!.giver).toBe("");
+      expect(() =>
+        run((ctx) => deliverStationHaul(ctx, request(carrying.id))),
+      ).toThrow("no such crate");
+    } finally {
+      db().stationPlanHost.stationId.update(from);
+    }
+    expect(board()).toContainEqual(
+      expect.objectContaining({ id: carrying.id, state: "here" }),
+    );
+    run((ctx) => deliverStationHaul(ctx, request(carrying.id)));
+    expect(credits()).toBe(before + carrying.credits);
+    expect(taken()).toEqual([]);
   } finally {
     db().stationTester.owner.delete(owner);
     change("public");

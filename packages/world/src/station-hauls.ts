@@ -36,7 +36,6 @@ import {
 } from "@sidereal/sim/station-hauls";
 import { SHOP_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { activeCharacterFor } from "./active-character";
-import { stationKnownTo } from "./station-near";
 import { knowsStation } from "./rules/work-visibility";
 import { crateInStationBeam } from "./cargo-in-beam";
 import { connectedActor } from "./cargo-containers";
@@ -621,41 +620,68 @@ export function visibleStationHauls(ctx: ReadContext) {
   return [
     ...haulsOf(ctx, actor.id).filter(({ state }) => state === "taken"),
     ...[...ctx.db.stationHaul.by_state.filter("open")].filter(
-      ({ fromStation, toStation }) => {
-        const to =
-          fromStation === stationId &&
-          ctx.db.stationPlanHost.stationId.find(toStation);
-        return !!to && stationKnownTo(ctx.db, to, ctx.sender);
-      },
+      (h) => h.fromStation === stationId,
     ),
-  ].map((haul) => ({
-    id: haul.id,
-    fromName: placeName(ctx, haul.fromStation),
-    toName: placeName(ctx, haul.toStation),
-    definitionId: haul.definitionId,
-    quantity: haul.quantity,
-    credits: haul.credits,
-    deposit: haul.deposit,
-    sizeClass: crateOf(haul).sizeClass,
-    refusal: haul.state === "open" ? refusal(crateOf(haul).sizeClass) : "",
-    state:
-      haul.state === "open"
-        ? "open"
-        : haul.toStation === stationId
-          ? "here"
-          : "away",
-    aboard: haul.state === "taken" && !!standsReady(ctx, haul, ships),
-    endsMicros: haul.endsMicros,
-  }));
+  ]
+    .filter((h) => knowsRoute(ctx, actor.owner, h))
+    .map((haul) => ({
+      id: haul.id,
+      fromName: placeName(ctx, haul.fromStation),
+      toName: placeName(ctx, haul.toStation),
+      definitionId: haul.definitionId,
+      quantity: haul.quantity,
+      credits: haul.credits,
+      deposit: haul.deposit,
+      sizeClass: crateOf(haul).sizeClass,
+      refusal: haul.state === "open" ? refusal(crateOf(haul).sizeClass) : "",
+      state:
+        haul.state === "open"
+          ? "open"
+          : haul.toStation === stationId
+            ? "here"
+            : "away",
+      aboard: haul.state === "taken" && !!standsReady(ctx, haul, ships),
+      endsMicros: haul.endsMicros,
+    }));
 }
 /** The crates of a player as rows of the quest log. */
 export function haulQuests(ctx: Pick<ReadContext, "db" | "sender">) {
   const own = activeCharacterFor(ctx.db, ctx.sender);
   if (!own) return [];
-  const visible = haulsOf(ctx, own.id).filter((h) =>
-    knowsRoute(ctx, own.owner, h),
+  const visible = haulsOf(ctx, own.id).filter(
+    (h) => h.state === "taken" || knowsRoute(ctx, own.owner, h),
   );
   return visible.map((haul) => {
+    // A sealed crate is still the player's responsibility if access changes.
+    // Keep the existing Give up action and refund path without naming the route.
+    if (haul.state === "taken" && !knowsRoute(ctx, own.owner, haul)) {
+      const origin = knowsStation(ctx, own.owner, haul.fromStation);
+      return {
+        questId: HAUL_QUEST + haul.id,
+        name: "Sealed freight crate",
+        summary:
+          "This route is unavailable. Giving up away from the pickup station opens the crate. You keep the goods and lose the deposit.",
+        giver: origin ? clerkOf(ctx, haul.fromStation) : "",
+        level: 1,
+        reward: { credits: 0, chitsOf: "", chits: 0, experience: 0, items: [] },
+        state: "active",
+        steps: [
+          {
+            text: origin
+              ? `Dock at ${placeName(ctx, haul.fromStation)} with the sealed crate on your cargo grid, then choose Give up to recover your ${haul.deposit} cr deposit.`
+              : "Wait for the route to reopen or give up the haul.",
+            done: false,
+            have: 0,
+            of: 0,
+          },
+        ],
+        leadsTo: "",
+        music: "",
+        startedMicros: haul.takenMicros,
+        endsMicros: haul.endsMicros,
+        failed: "",
+      };
+    }
     const taken = haul.state === "taken",
       to = placeName(ctx, haul.toStation),
       shop = stationShop(FREIGHT_SHOP_ID, planOf(ctx, haul.toStation)),
