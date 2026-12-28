@@ -181,6 +181,7 @@ const flags = {
   lightBounds: false,
   collision: false,
   exhaustInstances: false,
+  directFxaa: false,
 };
 let quality: RenderQuality = { ...QUALITY.high };
 const changeQuality = (patch: Partial<RenderQuality>) => {

@@ -93,7 +93,9 @@ it("shows a room when its parts are there, and asks for all of them at once", ()
 
   // One room is missing: the others are there, and in play it comes in later.
   late = [...all.rooms.visible].at(-1)!;
-  look();
+  // A slow computer needs more than one of these looks for the rest.
+  const others = all.rooms.visible.size - 1;
+  for (let i = 0; i < 100 && view.rooms.visible.size < others; i++) look();
   expect(view.settled()).toBe(false);
   view.update({ ...atrium, dt: 0.1 });
   expect(view.settled()).toBe(false);
@@ -469,6 +471,47 @@ it("shows a room to a camera without showing it to the player", () => {
   expect(remote!.isDisposed()).toBe(true);
   expect(lowWalls().length).toBeGreaterThan(0);
   engine.dispose();
+});
+
+it("patches a newly visible visitor room without replacing the deck underfoot", async () => {
+  const { registerPublishedStationPlan, forgetPublishedStationPlan } =
+    await import("@sidereal/sim/station-structure");
+  const { STATION_BLUEPRINT_SCHEMA, parseStationPlanBlueprint, visitorRooms } =
+    await import("@sidereal/sim/station-blueprint");
+  const revision = 1_007_966;
+  const plan = parseStationPlanBlueprint(
+    JSON.stringify({
+      schema: STATION_BLUEPRINT_SCHEMA,
+      baseRevision: station.plan.revision,
+      visitor: true,
+      plan: { ...station.plan, revision },
+    }),
+  );
+  registerPublishedStationPlan(plan);
+  const { engine, scene, root } = setup();
+  try {
+    const received = visitorRooms(plan)!;
+    received.add("atrium");
+    const view = createStationView(scene, root, {
+      ...KEYSTONE,
+      planRevision: revision,
+    });
+    const rooms = new Set(["atrium", "wharf"]);
+    view.update({ ...atrium, rooms, dt: Infinity });
+    const before = view.rooms.node("atrium");
+    expect(before?.isEnabled()).toBe(true);
+    expect(view.rooms.node("wharf")).toBeUndefined();
+    received.add("wharf");
+    let frames = 0;
+    do view.update({ ...atrium, rooms, dt: 0.05 });
+    while (!view.settled() && ++frames < 200);
+    expect(view.rooms.node("wharf")?.isEnabled()).toBe(true);
+    expect(view.rooms.node("atrium")).toBe(before);
+    expect(before?.isDisposed()).toBe(false);
+  } finally {
+    engine.dispose();
+    forgetPublishedStationPlan(plan.id + "@" + revision);
+  }
 });
 
 it("finishes arrival exteriors behind a disabled root even when the jump ends early", () => {

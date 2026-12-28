@@ -44,14 +44,19 @@ export function cratesOnGrid(db: Db, shipId: string) {
 
 /** Those that can be used: a sealed one belongs to somebody else (#1438). */
 export const gridStorageOf = (db: Db, shipId: string) =>
-  cratesOnGrid(db, shipId).filter(({ crate }) => !crateSealed(db, crate.id));
+  cratesOnGrid(db, shipId).filter(
+    ({ crate }) =>
+      crate.sizeClass !== "ship-part-box" && !crateSealed(db, crate.id),
+  );
 
 /** All other storage of this ship: lockers, racks and crates that stand beside the grid. Not the
  * rounds in its guns. */
 export function otherStorageOf(db: Db, shipId: string) {
   const onGrid = new Set(gridStorageOf(db, shipId).map((g) => g.container.id));
   const ids = new Set([
-    ...[...db.shipCargoContainer.by_ship.filter(shipId)].map((c) => c.id),
+    ...[...db.shipCargoContainer.by_ship.filter(shipId)]
+      .filter((c) => c.sizeClass !== "ship-part-box")
+      .map((c) => c.id),
     ...[
       ...(db.instanceInventoryBinding?.by_instance.filter(shipId) ?? []),
     ].flatMap((b) => (b.deckId === OUTSIDE_DECK ? [] : [b.containerId])),

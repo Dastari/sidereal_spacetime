@@ -34,7 +34,7 @@ import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import { atWarWith, purse } from "./wallet-service";
 
 export interface Means {
-  readonly stations: readonly { planId: string }[];
+  readonly stations: readonly { planId: string; name?: string }[];
   readonly credits: number;
   /** Of the faction whose counter sells guns; without it that counter does not serve them. */
   readonly chits?: { readonly balance: number; readonly earned: number };
@@ -93,17 +93,21 @@ const of = (have: number, price: number, money: string) =>
   `${count(have)} of ${moneyText(money, price)}`;
 
 export function nextGoal(at: Means): string | undefined {
+  const arms = at.stations.find((s) => s.planId === quartermaster?.planId);
   if (
     gun &&
     quartermaster &&
-    at.stations.some((s) => s.planId === quartermaster.planId) &&
+    arms &&
     at.chits &&
     !at.betterGun &&
     // Whoever paid that much here has bought something, wherever it lies now.
     at.chits.earned - at.chits.balance < gun.price
   ) {
     const keeper = npcProfile(npcId(quartermaster.planId, quartermaster.id));
-    const who = nameText(keeper?.name ?? quartermaster.name);
+    // The box follows the player to every station, so it says which one.
+    const who =
+      nameText(keeper?.name ?? quartermaster.name) +
+      (arms.name ? ` on ${nameText(arms.name)}` : "");
     return at.chits.balance < gun.price
       ? `Next goal: a better gun, ${of(at.chits.balance, gun.price, chitsOf(quartermaster.faction!))} from ${CHIT_FACTIONS[quartermaster.faction!].name} jobs · Ask ${who}.`
       : `You can pay for a better gun. Ask ${who}.`;

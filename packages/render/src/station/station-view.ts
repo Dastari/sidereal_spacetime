@@ -4,6 +4,7 @@
  * the server decides separately which people and items are sent, with the same
  * rules.
  */
+import { roomAvailable, visitorRooms } from "@sidereal/sim/station-blueprint";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -408,7 +409,8 @@ export function createStationView(
     return true;
   }
   const canBuild = (id: string) =>
-    tried.has(id) || (options.ready?.(station, id) ?? true);
+    tried.has(id) ||
+    (roomAvailable(station.plan, id) && (options.ready?.(station, id) ?? true));
   const facade: StationRooms = {
     node: (id) => rooms.get(id)?.node,
     get visible() {
@@ -877,7 +879,9 @@ export function createStationView(
       settled = !late.size;
       if (late.size) next = new Set([...inView].filter((id) => !late.has(id)));
       // The room of the player first, then the one that was begun, the others as
-      // time allows. Who stands in a room sees its floor at once.
+      // time allows. Who stands in a room sees its floor at once, but for one that the
+      // server delivers only now: that may take several pictures.
+      const delivered = !first && !!visitorRooms(station.plan);
       const missing = [...inView]
         .filter((id) => !tried.has(id) && !late.has(id))
         .sort(
@@ -886,7 +890,10 @@ export function createStationView(
             Number(b === started?.id) - Number(a === started?.id),
         );
       for (const id of missing) {
-        if (!buildUntil(id, id === own && !first ? Infinity : until)) break;
+        if (
+          !buildUntil(id, id === own && !first && !delivered ? Infinity : until)
+        )
+          break;
         if (first)
           loadProgress.advance(
             "place",
@@ -897,7 +904,7 @@ export function createStationView(
         if (performance.now() > until) break;
       }
       if (missing.some((id) => !tried.has(id))) {
-        if (first) settled = false;
+        if (first || delivered) settled = false;
         next = new Set([...inView].filter((id) => tried.has(id)));
       }
       const fading =
