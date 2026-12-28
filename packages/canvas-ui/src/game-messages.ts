@@ -1,4 +1,4 @@
-/** Everything the game says at the helm and on foot without being asked, as messages for the one line
+/** Everything the game says at the helm and on foot without being asked, as messages for the one column
  * (`message-line.ts`). Whoever adds a message adds it here, and nowhere else on the screen. */
 import { ago } from "./chart-memory";
 import type { ContextNotice } from "./context-notice";

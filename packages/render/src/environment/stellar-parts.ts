@@ -38,3 +38,26 @@ export function planeFor(reach: number, eye: Vector3) {
   const away = Math.max(eye.length(), reach * 1.05);
   return away / Math.sqrt(away * away - reach * reach);
 }
+
+export const quadVertexWGSL = /* wgsl */ `
+attribute position: vec3f;
+uniform world: mat4x4f;
+uniform viewProjection: mat4x4f;
+uniform radius: f32;
+varying vRel: vec3f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.vRel = mat3x3f(uniforms.world[0].xyz, uniforms.world[1].xyz, uniforms.world[2].xyz) * vertexInputs.position / uniforms.radius;
+  vertexOutputs.position = uniforms.viewProjection * (uniforms.world * vec4f(vertexInputs.position, 1.));
+}
+`;
+
+export const nearestWGSL = /* wgsl */ `
+fn nearest(eye: vec3f, at: vec3f) -> vec4f {
+  let d = normalize(at - eye);
+  let along = -dot(eye, d);
+  let q = eye + d * along;
+  let b = length(q);
+  return vec4f(q / max(b, .0001), select(1e3, b, along > 0.));
+}
+`;

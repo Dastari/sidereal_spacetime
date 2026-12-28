@@ -2,19 +2,24 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { expect, test, vi } from "vitest";
+import { createStationPieces } from "../station/pieces";
 import { createStationVessel } from "../station/vessel";
 import type { DroneRow } from "./motion";
 import { createArenaDrones } from "./scene";
 
+const hung = vi.hoisted(() => [] as { x: number; y: number; facing: number }[]);
 // The board and the consoles draw their text on a browser canvas.
 vi.mock("./board", () => ({
   BOARD_H: 1,
   BOARD_W: 1,
-  createArenaBoard: () => ({
-    mesh: { isEnabled: () => false, setEnabled() {} },
-    update() {},
-    dispose() {},
-  }),
+  createArenaBoard: (_: unknown, __: unknown, at: (typeof hung)[number]) => {
+    hung.push(at);
+    return {
+      mesh: { isEnabled: () => false, setEnabled() {} },
+      update() {},
+      dispose() {},
+    };
+  },
 }));
 
 vi.mock("./console-screen", () => ({
@@ -64,6 +69,10 @@ test("tells once what breaks off, and what a shot at it strikes", () => {
       drones.update(rows, (now += 1000 / 60), 1 / 60, 5);
   };
   see({ guard: 50 });
+  // The board is read from the south, where the camera of the player looks from.
+  expect(Math.cos(hung[0]!.facing)).toBeCloseTo(-1);
+  // Nor does the bare box of an unknown fixture stand below it.
+  expect(createStationPieces().fixture["damage-board"]).toBeDefined();
   // It faces north: shot from the north its plates stop it, from the south not.
   expect(drones.material(10, 20.48)).toBe("armor");
   expect(drones.material(10, 19.52)).toBe("drone");

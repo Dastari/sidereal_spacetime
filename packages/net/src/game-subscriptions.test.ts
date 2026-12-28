@@ -108,6 +108,9 @@ it("keeps the complete production actor baseline and conditional review view", (
   expect(GAME_VIEW_KEYS.length).toBeGreaterThan(0);
   expect(new Set(GAME_VIEW_KEYS).size).toBe(GAME_VIEW_KEYS.length);
   for (const key of gameViewKeys()) expect(tables[key]).toBeDefined();
+  expect(gameViewKeys()).toContain("ownFlightBearings");
+  expect(gameViewKeys()).not.toContain("ownScannerPlot");
+  expect(gameViewKeys()).not.toContain("ownScannerHistory");
   expect(gameViewKeys()).not.toContain("ownConstructionGrants");
   const review = gameViewKeys(true);
   expect(review.length).toBe(GAME_VIEW_KEYS.length + 1);

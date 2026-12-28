@@ -91,6 +91,7 @@ type Page =
   | "destination"
   | "transfer"
   | "locker"
+  | "beacon"
   | "access";
 type Command = {
   stamp: string;
@@ -517,6 +518,37 @@ export function openCargoService(
           text(
             `${nameText(g.granteeName)}  ·  ${formatGrantCountdown(g.remainingSec, g.expiresAtMs)}`,
           );
+          const activeGrant = db.ownShipInventoryGrants.id.find(g.id);
+          if (activeGrant) {
+            const sharing = !!db.ownScannerShares.grantId.find(g.id);
+            button(
+              "share-scanner-" + g.granteeId,
+              actionText(
+                sharing
+                  ? "Stop sharing sensors with"
+                  : "Share sensors and location with",
+                g.granteeName,
+              ),
+              () => {
+                pending = true;
+                error = "";
+                invalidate();
+                void reducers
+                  .setScannerShare({
+                    grantId: g.id,
+                    revision: activeGrant.revision,
+                    allow: !sharing,
+                  })
+                  .catch((e: unknown) => {
+                    error = e instanceof Error ? e.message : String(e);
+                  })
+                  .finally(() => {
+                    pending = false;
+                    if (!disposed) invalidate();
+                  });
+              },
+            );
+          }
           button(
             "grant-revoke-" + g.granteeId,
             actionText("Take back from", g.granteeName),
@@ -585,7 +617,43 @@ export function openCargoService(
       }
       return view;
     }
+    if (page === "beacon") {
+      view.title = "Scanner beacon";
+      text(
+        "From the helm, leave a survey scanner and a power cell at the ship’s position. Watch its sector on the map.",
+      );
+      text(
+        "Only you receive its signal, even if you lose your ship. A cell lasts one hour. Anyone can take either item. The crate expires with its contents.",
+        "warning",
+      );
+      const items = [...db.ownInventoryItems.iter()];
+      const part = (id: string) =>
+        items.find(
+          (i) => i.definitionId === id && !i.equipmentSlot && i.quantity === 1,
+        );
+      const scanner = part("scanner"),
+        cell = part("power-cell"),
+        inventory = [...db.ownInventoryState.iter()][0];
+      if (!scanner || !cell || !inventory)
+        text("Carry one loose survey scanner and one power cell.", "warning");
+      else {
+        const args = {
+          scannerId: scanner.id,
+          cellId: cell.id,
+          expectedRevision: inventory.revision,
+        };
+        commit(
+          "Release both items into space",
+          args,
+          "Scanner beacon deployed.",
+          (operationId) => reducers.deployScanner({ ...args, operationId }),
+        );
+      }
+      return view;
+    }
     if (page === "home") {
+      if (ship)
+        button("beacon", "Deploy scanner beacon…", () => navigate("beacon"));
       const grants = readShipCargoGrants(
         db,
         actor.shipId,

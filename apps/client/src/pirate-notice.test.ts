@@ -60,8 +60,12 @@ it("says where the pirate is, or that the ship cannot see it", () => {
 
 it("tells once that the pirate stopped, and nothing to a ship that met none", () => {
   text(world("attack"));
-  expect(text(world(undefined), "", 50)).toContain("lets you go");
-  expect(text(world(undefined), "", 59)).toContain("lets you go");
+  expect(text(world(undefined, { x: 800, y: 0 }), "", 50)).toContain(
+    "lets you go",
+  );
+  expect(text(world(undefined, { x: 800, y: 0 }), "", 59)).toContain(
+    "lets you go",
+  );
   expect(text(world(undefined), "", 61)).toBeUndefined();
   expect(text(world(undefined), "", 62)).toBeUndefined();
   // Beaten is an end of its own.
@@ -102,4 +106,14 @@ it("names the key that lets the guns shoot back, and marks the pirate while it c
   expect(pirateMark(world("beaten", { x: 684, y: 0 }))?.wreck).toBe(true);
   expect(pirateMark(world("attack"))).toBeUndefined();
   expect(pirateMark(world("leaving", { x: 684, y: 0 }))).toBeUndefined();
+});
+
+it("offers payment only for a current demand, and avoids promising safety on loss of sight", () => {
+  const db = world("warning", { x: 800, y: 0 });
+  expect(pirateNotice(db, "own")?.short).not.toContain("Pay");
+  db.ownFlightCalls = {
+    shipId: { find: () => ({ kind: "toll", credits: 8n }) },
+  } as unknown as Db["ownFlightCalls"];
+  expect(pirateNotice(db, "own")?.short).toContain("Pay 8 cr in Comms");
+  expect(text(world(undefined))).toContain("out of sight");
 });

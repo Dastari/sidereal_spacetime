@@ -1,6 +1,7 @@
 import { Engine } from "@babylonjs/core/Engines/engine";
 import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import { Effect } from "@babylonjs/core/Materials/effect";
+import { guardLightFilter, quietWhenEnded } from "./ended-engine";
 import type { RenderBackend } from "./render-backend";
 import type { WebGPUFailureHandler } from "./webgpu-backend";
 
@@ -52,16 +53,19 @@ export function createRenderEngine(
   onWebGPUFailure?: WebGPUFailureHandler,
   options?: RenderEngineOptions,
 ) {
+  guardLightFilter();
   const preserveDrawingBuffer = options?.preserveDrawingBuffer ?? false;
   return chooseRenderEngine(requested, {
     webgl: () =>
       // Scene AA is owned by antialiasing-pipeline. The presentation pass is a
       // resolved full-screen image, so a second multisampled target adds cost.
-      new Engine(canvas, false, {
-        preserveDrawingBuffer,
-        stencil: true,
-        useLargeWorldRendering: true,
-      }),
+      quietWhenEnded(
+        new Engine(canvas, false, {
+          preserveDrawingBuffer,
+          stencil: true,
+          useLargeWorldRendering: true,
+        }),
+      ),
     webgpu: async () => {
       if (typeof navigator === "undefined" || !("gpu" in navigator))
         return undefined;

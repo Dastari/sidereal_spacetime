@@ -67,6 +67,9 @@ export function changeMarkKey(ctx: Context) {
   put(ctx, KEY, key?.value ?? "", table.id.find(POOL)?.value ?? "");
 }
 
+// Many views read the same return repeatedly during a single key period.
+// Include every digest input in the cache key, even across aborted writes.
+const marks = new Map<string, string>();
 /** Makes the mark ids for one observer. Undefined until the first world step has made a key. */
 export function scannerMarks(
   db: {
@@ -79,6 +82,17 @@ export function scannerMarks(
 ): ((targetId: string) => string) | undefined {
   const key = db.scannerMarkKey.id.find(KEY)?.value;
   return key
-    ? (targetId) => digest(key, characterId, observerId, targetId).slice(0, 32)
+    ? (targetId) => {
+        const tuple = JSON.stringify([key, characterId, observerId, targetId]);
+        const existing = marks.get(tuple);
+        if (existing) return existing;
+        const value = digest(key, characterId, observerId, targetId).slice(
+          0,
+          32,
+        );
+        if (marks.size >= 16384) marks.clear();
+        marks.set(tuple, value);
+        return value;
+      }
     : undefined;
 }

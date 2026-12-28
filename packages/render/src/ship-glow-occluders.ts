@@ -1,6 +1,7 @@
 import { inHelmBatch, jointVertices } from "./prefab-ship/helm-detail-batches";
 import { glowPalette } from "./ship-glow-palette";
 import { createMaskThinner } from "./glow-mask-detail";
+import { addBodyShapes } from "./glow-occluders";
 import type { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -624,6 +625,8 @@ export function createShipGlowOccluders(
     for (const source of retained)
       if (inHelmBatch(source) && !renderList.includes(source))
         renderList.push(source);
+    // Joined people are no part of the picture that the active meshes are.
+    if (!previous) addBodyShapes(layer, renderList);
     for (const proxy of proxies)
       if (proxy.isEnabled() && (!parked || !fullHullMasks.has(proxy)))
         renderList.push(proxy);
@@ -854,9 +857,9 @@ export function createShipGlowOccluders(
       if (!sameJointPose(rigidGroups[i])) return true;
     return changed;
   }
+  /** Barrels, dishes and the lamps on them are one mask, which follows each of them (#766). */
   function sharedJoint(m: Mesh) {
     return (
-      detail &&
       batchMask &&
       m.metadata.orbitalJoint &&
       m.parent instanceof TransformNode &&
@@ -922,6 +925,8 @@ export function createShipGlowOccluders(
     group: readonly Mesh[],
     inverse: Matrix | undefined,
     luminous: boolean,
+    /** Its corners move with their sources, so they keep the order of those. */
+    moving: boolean,
   ): BuiltMask {
     const sources = group.map((mesh) => ({
       mesh,
@@ -956,7 +961,7 @@ export function createShipGlowOccluders(
       return { ...old, ranges };
     }
     const made = mergeMask(group, inverse, luminous);
-    if (!luminous) compactMask(made);
+    if (!luminous && !moving) compactMask(made);
     const mask = { luminous, sources, ...made };
     built.set(key, mask);
     return mask;
@@ -1055,10 +1060,7 @@ export function createShipGlowOccluders(
         ? undefined
         : Matrix.Invert(parent!.computeWorldMatrix(true));
       const luminous = group.some((source) => emitters.has(source));
-      // Moving masks change their own corners.
-      const made = moving
-        ? mergeMask(group, inverse, luminous)
-        : builtMask(key, group, inverse, luminous);
+      const made = builtMask(key, group, inverse, luminous, !!moving);
       const data = new VertexData();
       data.positions = made.positions;
       // Room by room and in a preview, triangles are taken out of the list.
@@ -1097,7 +1099,7 @@ export function createShipGlowOccluders(
       } else if (!moving) still.push(proxy);
       data.applyToMesh(proxy);
       proxy.parent = parent;
-      if (moving) movingMasks.push(jointVertices(proxy, group, false));
+      if (moving) movingMasks.push(jointVertices(proxy, group, false, true));
       proxy.material = black;
       proxy.layerMask = 0;
       proxy.isPickable = false;

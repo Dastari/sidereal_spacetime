@@ -3,7 +3,9 @@ import {
   batteryReading,
   batteryWarnings,
   NO_POWER_NOTICE,
+  powerCard,
   powerNews,
+  roomPower,
   shipStoreReader,
   restingParts,
 } from "./ship-stores";
@@ -77,6 +79,25 @@ test("a ship without any power says so once, and a notice goes when the power is
   expect(news("s", undefined, undefined)).toBeUndefined();
 });
 
+test("a running reactor reports its state without guessing its share of grid generation", () => {
+  const stores = read(rows(0.8, 10, true), "s");
+  expect(powerCard("mount:reactor", stores, true).stats).toEqual([
+    { label: "Reactor", value: "Running" },
+  ]);
+});
+
+test("a hot air motor gets cooling advice and clears while the battery still drains", () => {
+  const news = powerNews();
+  const stores = read(rows(0.8, -100), "s")!;
+  const instruments = new Map([
+    ["plant", { airWarning: "Air motor hot" as const, figures: [] }],
+  ]);
+  expect(
+    news("s", { ...stores, instruments }, "normal")?.lines.join(" "),
+  ).toContain("cool");
+  expect(news("s", stores, "normal")).toBeNull();
+});
+
 test("lets parts rest that are switched off or get nothing, and no others", () => {
   const row = (mountId: string, enabled: boolean, shipId = "s") => ({
     ...{ shipId, mountId, enabled },
@@ -89,4 +110,14 @@ test("lets parts rest that are switched off or get nothing, and no others", () =
     ),
   ]).toEqual(["mount:pump", "mount:bench"]);
   expect(restingParts("s", [], { shortJson: "" }).size).toBe(0);
+});
+
+test("passenger lights follow the room even without grid readings", () => {
+  const lights = (figure: number, brownout = false) =>
+    roomPower(undefined, { generationW: figure, energyJ: figure, brownout });
+  expect([lights(-1), lights(-1, true), lights(0)]).toEqual([
+    "normal",
+    "low",
+    "out",
+  ]);
 });

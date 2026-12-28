@@ -30,6 +30,7 @@ import type { RigidBody } from "@sidereal/sim/collision";
 import {
   neighboringSpatialCells,
   SPATIAL_CELL_WIDTH_METERS,
+  SPACE_DISCOVERY_RADIUS_METERS,
   spatialCell,
   withinSpaceDiscovery,
 } from "@sidereal/sim/spatial-cells";
@@ -64,6 +65,9 @@ import {
   withContents,
   type SecretDb,
 } from "./rock-secrets";
+import { rockSightM } from "@sidereal/sim/rock-horizon";
+import { prepareFogDensity } from "@sidereal/sim/ambience";
+import { spaceRegion } from "@sidereal/sim/space-background";
 import { rowsOfStep } from "./step-memory";
 import { onPlane, ROCK_BANDS } from "@sidereal/sim/rock-bands";
 
@@ -163,6 +167,8 @@ interface CompiledSystemFields {
   readonly bodies: ReadonlyMap<string, MapBody>;
   readonly fields: readonly CompiledFieldEntry[];
   readonly maxRockRadius: number;
+  readonly legacy: readonly CompiledFieldEntry[];
+  fogAt(point: { x: number; y: number }): number;
   readonly cellCache: Map<string, readonly ProceduralFieldRock[]>;
 }
 
@@ -249,10 +255,14 @@ function readFields(
   const bodies = new Map<string, MapBody>(
     (doc.bodies ?? []).map((b) => [b.id, b]),
   );
-  const fields: CompiledFieldEntry[] = [];
+  const fields: CompiledFieldEntry[] = [],
+    legacy: CompiledFieldEntry[] = [];
   let maxRockRadius = 0;
   for (const field of doc.fields ?? []) {
-    if (!isProceduralField(field)) continue;
+    if (!isProceduralField(field)) {
+      legacy.push({ field, bounds: fieldWorldBounds(field, bodies) });
+      continue;
+    }
     const adjusted = {
       ...field,
       materials: field.materials
@@ -282,7 +292,13 @@ function readFields(
     fields.push({ field: adjusted, bounds: fieldWorldBounds(field, bodies) });
     if (field.maxRadius > maxRockRadius) maxRockRadius = field.maxRadius;
   }
+  let ambience: ReturnType<typeof prepareFogDensity> | undefined;
   const compiled: CompiledSystemFields = {
+    legacy,
+    fogAt(p) {
+      ambience ??= prepareFogDensity(spaceRegion(doc));
+      return ambience({ x: p.x, y: p.y, height: 0 });
+    },
     tuning,
     revision: row.revision,
     documentJson: row.documentJson,
@@ -465,8 +481,68 @@ function relocatedRocksInCell(
   return out;
 }
 
+/** An observer only gains distant silhouettes. All other rock views,
+ * including surveys of ore and cut surfaces, use the old eye check. */
+export function fieldRockHorizon(
+  db: FieldReadDb,
+  systemId: string,
+  observer: { x: number; y: number },
+) {
+  const compiled = compiledFieldsFor(db, systemId);
+  const through = sightPastGiants(db, systemId, () => observer, true);
+  let mist: number | undefined;
+  const density = () => (mist ??= compiled?.fogAt(observer) ?? 0);
+  const horizon = (radius: number) =>
+    rockSightM(radius) > SPACE_DISCOVERY_RADIUS_METERS
+      ? rockSightM(radius, density())
+      : SPACE_DISCOVERY_RADIUS_METERS;
+  const sees = (rock: { x: number; y: number; radius: number }) => {
+    if (withinSpaceDiscovery(observer, rock)) return !through || through(rock);
+    const dx = observer.x - rock.x,
+      dy = observer.y - rock.y,
+      d2 = dx * dx + dy * dy;
+    return (
+      d2 <= horizon(rock.radius) ** 2 &&
+      d2 <= rockSightM(rock.radius, compiled?.fogAt(rock)) ** 2 &&
+      (!through || through(rock))
+    );
+  };
+  const here = placedCellOf(observer)?.() ?? spatialCell(observer);
+  function cellsFor(
+    bounds: Pick<FieldWorldBounds, "minX" | "minY" | "maxX" | "maxY">,
+    maxRadius: number,
+  ) {
+    const W = SPATIAL_CELL_WIDTH_METERS;
+    const far = rockSightM(maxRadius);
+    if (
+      (here.cellX + 1) * W + far < bounds.minX ||
+      here.cellX * W - far > bounds.maxX ||
+      (here.cellY + 1) * W + far < bounds.minY ||
+      here.cellY * W - far > bounds.maxY
+    )
+      return [];
+    const range = horizon(maxRadius),
+      x0 = Math.floor(Math.max(observer.x - range, bounds.minX) / W),
+      x1 = Math.floor(Math.min(observer.x + range, bounds.maxX) / W),
+      y0 = Math.floor(Math.max(observer.y - range, bounds.minY) / W),
+      y1 = Math.floor(Math.min(observer.y + range, bounds.maxY) / W);
+    const out = [];
+    for (let cellY = y0; cellY <= y1; cellY++)
+      for (let cellX = x0; cellX <= x1; cellX++) {
+        const dx = Math.max(
+            0,
+            Math.abs(observer.x - (cellX + 0.5) * W) - W / 2,
+          ),
+          dy = Math.max(0, Math.abs(observer.y - (cellY + 0.5) * W) - W / 2);
+        if (dx * dx + dy * dy <= range * range) out.push({ cellX, cellY });
+      }
+    return out;
+  }
+  return { sees, cellsFor, compiled, through };
+}
+
 /**
- * Nearby procedural field rocks visible to an observer inside the 400 m discovery radius.
+ * Within eye range by default. Only the silhouette view supplies a lookout.
  * Never leaks private vein or find contents into the public projection.
  */
 export function nearbyProceduralFieldRocks(
@@ -479,9 +555,16 @@ export function nearbyProceduralFieldRocks(
     height: number;
     radius: number;
   }) => boolean,
+  lookout?: ReturnType<typeof fieldRockHorizon>,
 ): ProceduralFieldRock[] {
-  const compiled = compiledFieldsFor(db, systemId);
-  const past = sightPastGiants(db, systemId, () => observer);
+  const compiled = lookout ? lookout.compiled : compiledFieldsFor(db, systemId);
+  const past = lookout
+    ? lookout.through
+    : sightPastGiants(db, systemId, () => observer);
+  const visible =
+    lookout?.sees ??
+    ((r: { x: number; y: number; radius: number }) =>
+      withinSpaceDiscovery(observer, r) && (!past || past(r)));
   if (!compiled?.fields.length && !past) return [];
 
   const cells = neighboringSpatialCells(
@@ -490,8 +573,14 @@ export function nearbyProceduralFieldRocks(
   const seen = new Set<string>();
   const result: ProceduralFieldRock[] = [];
   if (compiled?.fields.length) {
+    // Query displaced rocks only in cells that overlap a visible field.
+    // No table-wide count dependency when someone mines in another system.
+    const changed = new Map<string, { cellX: number; cellY: number }>();
     for (const entry of compiled.fields) {
-      for (const cell of cells) {
+      const near =
+        lookout?.cellsFor(entry.bounds, entry.field.maxRadius) ?? cells;
+      for (const cell of near) {
+        if (lookout) changed.set(cell.cellX + "," + cell.cellY, cell);
         const rocks = cachedFieldRocksInCell(
           compiled,
           entry,
@@ -500,17 +589,17 @@ export function nearbyProceduralFieldRocks(
           cell.cellY,
         );
         for (const rock of rocks) {
-          if (!withinSpaceDiscovery(observer, rock)) continue;
+          if (!visible(rock)) continue;
           const state = db.asteroidRockState?.rockId.find(rock.id);
           if (state && (state.respawnCount > 0 || state.depleted)) continue;
-          if (!inStation(rock) && (!past || past(rock))) {
+          if (!inStation(rock)) {
             seen.add(rock.id);
             result.push(rock);
           }
         }
       }
     }
-    for (const cell of cells) {
+    for (const cell of lookout ? changed.values() : cells) {
       for (const rock of relocatedRocksInCell(
         db,
         compiled,
@@ -519,11 +608,7 @@ export function nearbyProceduralFieldRocks(
         cell.cellY,
       )) {
         if (seen.has(rock.id)) continue;
-        if (
-          withinSpaceDiscovery(observer, rock) &&
-          !inStation(rock) &&
-          (!past || past(rock))
-        ) {
+        if (visible(rock) && !inStation(rock)) {
           seen.add(rock.id);
           result.push(rock);
         }

@@ -34,6 +34,8 @@ export type ChartName = {
   always?: boolean;
   /** 0 to 1: it goes out together with its sign. */
   light?: number;
+  /** Shield a reading from the scan arcs behind it. */
+  paper?: string;
 };
 
 /** On which side of its sign each name stood in the last picture, and where the sign was. */
@@ -133,6 +135,10 @@ export function writeNames(
     let y = place.y;
     ui.ctx.save();
     ui.ctx.globalAlpha *= name.light ?? 1;
+    if (name.paper) {
+      ui.ctx.fillStyle = name.paper;
+      ui.ctx.fillRect(x - 3, y - 1, w + 6, place.h + 2);
+    }
     for (const { words, ...line } of free ? lines : name.lines) {
       drawText(ui, words, at, y, { ...line, align, width: w + 1 });
       y += line.size + 4;

@@ -247,6 +247,7 @@ export function placeKeystone(
   second?: { x: number; y: number },
   pose?: { at: readonly [number, number]; heading: number },
   revision = station.plan.revision,
+  stationId = "keystone-test",
 ) {
   let up: readonly [number, number] = [0, 1];
   if (second) {
@@ -267,7 +268,7 @@ export function placeKeystone(
     "operator_place_station",
     ...[
       op,
-      "keystone-test",
+      stationId,
       "keystone",
       revision,
       systemId,

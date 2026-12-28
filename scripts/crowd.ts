@@ -26,6 +26,12 @@ import {
 } from "./native-starter-smoke";
 import { placeKeystone, putAboard } from "./station-smoke";
 import { operatorCall, operatorSql } from "./smoke-operator";
+import {
+  FIGHT_PREFAB_ID,
+  FIGHT_POSE,
+  fightAboard,
+  fightAshore,
+} from "./crowd-fight";
 
 const host = process.env.SIDEREAL_SMOKE_URL!,
   database = process.env.SIDEREAL_SMOKE_DATABASE!,
@@ -36,8 +42,8 @@ const host = process.env.SIDEREAL_SMOKE_URL!,
 if (
   process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
   database !== "crowd-smoke" ||
-  ![20, 40, 50, 60, 100, 200].includes(n) ||
-  !["atrium", "door", "mixed", "space"].includes(scene!)
+  ![12, 20, 40, 50, 60, 100, 200].includes(n) ||
+  !["atrium", "door", "mixed", "space", "hall", "battle"].includes(scene!)
 )
   throw Error("Invalid runner or scene");
 const operator = (name: string, ...args: string[]) =>
@@ -130,14 +136,15 @@ type Player = Awaited<ReturnType<typeof connect>>;
 /** In the scene "door" the last four keep walking between the atrium and the lobby, so both rooms
  * have somebody arriving or leaving about once a second. */
 const throughDoor = scene === "door" ? [129, 131, 134, 135] : [];
-const walkers = scene === "space" ? 0 : scene === "mixed" ? n / 2 : n;
+const battle = scene === "battle";
+const walkers = scene === "space" || battle ? 0 : scene === "mixed" ? n / 2 : n;
 async function setup() {
   // The capacity scenes deliberately run above the public default.
   if (n > 40) operator("operator_set_player_limit", '"crowd-limit"', String(n));
   operator(
     "operator_set_starter_prefab",
     '"crowd-starter"',
-    JSON.stringify(STARTER_PREFAB_ID),
+    JSON.stringify(scene === "battle" ? FIGHT_PREFAB_ID : STARTER_PREFAB_ID),
     JSON.stringify(STARTER_CATALOG.revision),
     "false",
   );
@@ -145,7 +152,7 @@ async function setup() {
   for (let i = 0; i < n; i += 10)
     players.push(
       ...(await Promise.all(
-        Array.from({ length: 10 }, (_, j) => connect(i + j)),
+        Array.from({ length: Math.min(10, n - i) }, (_, j) => connect(i + j)),
       )),
     );
   const ids = players.map((p) => p.actor().id);
@@ -167,7 +174,22 @@ async function setup() {
         `UPDATE character SET local_x = ${x}.0, local_y = 64.0 WHERE id = '${ids[n - throughDoor.length + i]}'`,
       );
   }
-  if (walkers < n)
+  if (scene === "hall") operator("crowd_arm", JSON.stringify(ids), '"carbine"');
+  if (battle) {
+    // The rock field belongs to a station of this name.
+    const system = first(players[0]!.c.db.ownWorldAdmission.iter()).systemId;
+    placeKeystone(
+      operator,
+      { x: 0, y: 0 },
+      system,
+      [],
+      undefined,
+      undefined,
+      undefined,
+      "keystone",
+    );
+    operator("crowd_ring", JSON.stringify(ids), ...FIGHT_POSE.map(String));
+  } else if (walkers < n)
     operator(
       "crowd_prepare",
       JSON.stringify(ids.slice(walkers)),
@@ -183,6 +205,21 @@ async function setup() {
     console.info("Ready", i + 10);
   }
   return players;
+}
+/** Calls and time of every reducer with all it sets off, and the time of its own code (ms). */
+function reducerTimes(raw: string) {
+  const times: Record<string, { runs: number; ms: number; ownMs: number }> = {};
+  for (const [, what, labels, value] of raw.matchAll(
+    /^(spacetime_reducer_plus_query_duration_sec_count|spacetime_reducer_plus_query_duration_sec_sum|reducer_wasm_time_usec)\{(.*)\}\s+(\S+)/gm,
+  )) {
+    const name = /\breducer="(\w*)"/.exec(labels!)?.[1];
+    if (!name) continue;
+    const row = (times[name] ??= { runs: 0, ms: 0, ownMs: 0 });
+    if (what!.endsWith("_count")) row.runs += Number(value);
+    else if (what!.endsWith("_sum")) row.ms += Number(value) * 1000;
+    else row.ownMs += Number(value) / 1000;
+  }
+  return times;
 }
 async function metrics() {
   const raw = await (await fetch(endpoint)).text();
@@ -202,6 +239,7 @@ async function metrics() {
       Number(process.env.CROWD_CLOCK_HZ),
     ),
     at: performance.now(),
+    reducers: reducerTimes(raw),
     views,
     rows,
   };
@@ -263,6 +301,14 @@ async function run(players: Player[], waiting = 0) {
     table.onUpdate?.(heard);
   }
   const windows = process.env.CROWD_WINDOWS;
+  const sway = () => (Math.floor(performance.now() / 1500) % 2 ? 0.15 : -0.15);
+  const fight =
+    scene === "hall"
+      ? fightAshore(players.map((p) => p.c))
+      : battle
+        ? fightAboard(players.map((p) => p.c))
+        : undefined;
+  if (fight) await sleep(3000);
   const stopClock = clock(),
     before = await metrics(),
     bytes = probe.bytes.incomingPayloadBytes,
@@ -320,8 +366,9 @@ async function run(players: Player[], waiting = 0) {
       try {
         await c.reducers.setIntent({
           sequence: nextSequence(c),
-          throttle: pilot ? 0.45 : 0,
-          turn: pilot ? 0.2 : 0,
+          // In a fight to and fro, so that the ring keeps its shape.
+          throttle: battle ? sway() : pilot ? 0.45 : 0,
+          turn: pilot && !battle ? 0.2 : 0,
           dx: 0,
           dy: pilot ? 0 : sign * 0.65,
           sprint: false,
@@ -342,6 +389,7 @@ async function run(players: Player[], waiting = 0) {
   await sleep(60000);
   const end = performance.now();
   done = true;
+  const shots = fight?.stop();
   const after = await metrics(),
     pause = stopClock(),
     rx = probe.bytes.incomingPayloadBytes - bytes,
@@ -455,6 +503,20 @@ async function run(players: Player[], waiting = 0) {
       views.filter((v) => /crew|combat_actions|active_effects/.test(v.view)),
     ),
   );
+  const reducers = Object.entries(after.reducers)
+    .map(([reducer, t]) => {
+      const old = before.reducers[reducer];
+      return {
+        reducer,
+        runs: t.runs - (old?.runs ?? 0),
+        ms: t.ms - (old?.ms ?? 0),
+        ownMs: t.ownMs - (old?.ownMs ?? 0),
+      };
+    })
+    .filter((t) => t.runs)
+    .sort((a, b) => b.ms - a.ms);
+  console.info("REDUCERS", JSON.stringify(reducers.slice(0, 12)));
+  if (shots) console.info("SHOTS", JSON.stringify(shots));
   const table = (row: (number | string | null)[]) =>
     "| " +
     row
@@ -475,6 +537,8 @@ async function run(players: Player[], waiting = 0) {
       table(Object.values(perStep)) +
       "\n| View | Calls | Total ms |\n|---|---:|---:|\n" +
       views.map((v) => table([v.view, v.runs, v.ms])).join("") +
+      "\n| Reducer | Calls | Total ms | Own code ms |\n|---|---:|---:|---:|\n" +
+      reducers.map((v) => table([v.reducer, v.runs, v.ms, v.ownMs])).join("") +
       "\n| Rows player one was told of | Per step |\n|---|---:|\n" +
       [...told]
         .sort((a, b) => b[1] - a[1])

@@ -17,6 +17,7 @@ import {
 } from "./ship-impacts";
 import { shipFrame } from "./ship-frame";
 import type { Struck } from "./struck-surface";
+import type { Share } from "./fight-budget";
 
 /** A place on a ship, in its own frame, and the way out of the hull there. */
 export interface Spot {
@@ -39,6 +40,8 @@ interface Trouble extends Spot {
   seed: number;
   /** Whose it is, to take it off again. */
   of: object;
+  /** Share of its pieces, told when it is first drawn. */
+  many?: number;
 }
 /** The light of one engine, told anew in every frame it burns. */
 interface Lamp {
@@ -63,6 +66,11 @@ const MOST = 140,
   GAS = 0xcfe4f7,
   SMOKE = 0x35323a,
   FLAME = 0xff7a1c;
+/** Delay (s), reach and strength of the two waves of a lost ship. Weak machines have the first. */
+const WAVES = [
+  [0, 3.4, 1.1],
+  [0.16, 2.3, 0.7],
+] as const;
 const PART_BURST: Record<PartKind, ImpactKind> = {
   gun: "shell",
   engine: "blast",
@@ -281,12 +289,12 @@ function create() {
       );
     },
     draw(
-      ...[batch, at, now, scale, many, reduced]: [
+      ...[batch, at, now, scale, share, reduced]: [
         batch: CombatBatch,
         at: { x: number; y: number },
         now: number,
         scale: number,
-        many: number,
+        share: Share,
         reduced: boolean,
       ]
     ) {
@@ -316,6 +324,10 @@ function create() {
         }
         if (t < 0 || !one.root.isEnabled()) continue;
         find(one);
+        // The same number for as long as it lasts, or its pieces would jump.
+        const many = (one.many ??=
+          // Everybody looks at a ship that goes up: it counts as the middle of the picture.
+          one.kind === "core" ? share(0, 0) : share(place.x, place.z));
         if (one.kind === "air") air(batch, one, t, s, many, reduced);
         else if (one.kind === "fire") fire(batch, one, t, s, many, reduced);
         else if (one.kind === "core") core(batch, one, t, now, many, reduced);
@@ -332,7 +344,7 @@ function create() {
           );
         else if (!reduced) sparks(batch, one, t, s, many);
       }
-      impacts.draw(batch, at, now, scale, many, reduced);
+      impacts.draw(batch, at, now, scale, share, reduced);
     },
   };
 
@@ -363,10 +375,7 @@ function create() {
       batch.flash(x, y + 1.3, z, R * 0.95, 0xffffff, 2 * power * flash);
     }
     // The gas runs ahead of the fire.
-    for (const [late, far, power] of [
-      [0, 3.4, 1.1],
-      [0.16, 2.3, 0.7],
-    ] as const) {
+    for (const [late, far, power] of WAVES.slice(0, many < 0.5 ? 1 : 2)) {
       const u = (t - late) / (1.25 * slow);
       if (u <= 0 || u >= 1) continue;
       const wide = R * (0.4 + far * (1 - (1 - u) ** 2.2));

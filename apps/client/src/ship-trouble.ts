@@ -311,8 +311,10 @@ export function droneRepair(
     };
   return {
     title: `Drones wait · ${progress}`,
-    // The first way is enough here: the line has no room for a second one.
-    detail: queue.statusReason.split(" or ")[0]!,
+    // The first way is enough here, and the title says already that they wait.
+    detail: sentence(
+      queue.statusReason.split(" or ")[0]!.replace(/^Waiting for /, ""),
+    ),
     waiting: true,
     // They go on by themselves when the shooting ends, or back at their berth.
     order: ["paused_combat", "paused_undocked"].includes(queue.status)

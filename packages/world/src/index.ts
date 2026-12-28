@@ -1,3 +1,14 @@
+import * as remote from "./scanner-remote";
+import * as beacon from "./scanner-beacon";
+import {
+  endScans,
+  updateBearings,
+  scannerReception,
+  flightBearings,
+  scannerMemory,
+  rememberedEcho,
+  ownScannerHistory as scanHistory,
+} from "./scanner-memory";
 import {
   courseError,
   AUTO_TRANSIT_DISTANCE,
@@ -55,6 +66,7 @@ import * as captainTables from "./captain-tables";
 import { visibleCaptains as visitingCaptains } from "./captain-places";
 import * as freighters from "./freighters";
 import { freighter, freighterSwitch, freighterTrip } from "./freighter-tables";
+import * as radio from "./flight-calls";
 import * as pirates from "./pirate-ships";
 import * as patrols from "./patrol-ships";
 import {
@@ -84,6 +96,10 @@ import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
 import * as chat from "./player-chat";
 import { clean as plainText } from "./plain-text";
 import * as crewPasses from "./crew-passes";
+import * as crewReaders from "./crew-readers";
+import * as shotsTold from "./ship-shots-told";
+import * as combatTold from "./combat-told";
+import * as crewLooks from "./crew-looks";
 import * as crewSpots from "./crew-spots";
 import * as areaPasses from "./area-passes";
 import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
@@ -1255,6 +1271,9 @@ const db = schema(
     shipDisruption,
     shipMountActivation,
     shipMountTrace,
+    shipTraceTold: shotsTold.shipTraceTold,
+    shipBarrelTold: shotsTold.shipBarrelTold,
+    shipShotDue: shotsTold.shipShotDue,
     shipLoadedTubes,
     shipAmmoSpent,
     shipAmmoTest,
@@ -1345,13 +1364,22 @@ const db = schema(
     shipVicinity,
     viewMark,
     scannerMarkKey,
+    scannerMemory,
+    scannerShare: remote.scannerShare,
+    scannerBeacon: beacon.scannerBeacon,
+    scannerReception,
     lastingSecretRow,
     chatLine: chat.chatLine,
     chatWriter: chat.chatWriter,
     crewPassSwitch: crewPasses.crewPassSwitch,
     crewReady: crewPasses.crewReady,
     stationSeen: crewPasses.stationSeen,
+    crewLook: crewLooks.crewLook,
+    crewDeed: crewLooks.crewDeed,
     crewSpot: crewSpots.crewSpot,
+    crewSpotRoom: crewSpots.crewSpotRoom,
+    crewPassGroup: crewReaders.crewPassGroup,
+    crewReader: crewReaders.crewReader,
     areaPassSwitch,
     areaReady,
     shipArea,
@@ -1871,8 +1899,10 @@ function leaveGame(ctx: StepContext, logout: boolean) {
   componentCatalog.syncComponentSnapshots(ctx.db);
   trials.dropDraftFlight(ctx);
   inputControl.disconnectInputControl(ctx);
-  if (lastDisconnected(ctx, logout)) {
-    const actor = activeCharacterFor(ctx.db, ctx.sender);
+  const last = lastDisconnected(ctx, logout);
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (actor) endScans(ctx, actor.id, last);
+  if (last) {
     if (actor?.connected) shipBuildQueueOps.pauseHandWork(ctx, actor);
     trades.leaveTrade(ctx);
     screenUseRules.setScreenUse(ctx, { screenId: "" });
@@ -2075,6 +2105,24 @@ export const ownPirateNotices = db.view(
   { name: "own_pirate_notices", public: true },
   t.array(ownPirateNoticeProjection),
   auth.gameView(pirates.ownPirateNotices),
+);
+export const ownFlightCalls = db.view(
+  { name: "own_flight_calls", public: true },
+  t.array(radio.flightCall),
+  auth.gameView(radio.ownFlightCalls),
+);
+export const answerFlightCall = db.reducer(
+  {
+    shipId: t.string(),
+    kind: t.string(),
+    since: t.i64(),
+    credits: t.u64(),
+    sequence: t.u64(),
+  },
+  (ctx, args) => {
+    auth.requireGame(ctx);
+    radio.answerFlightCall(ctx, args);
+  },
 );
 export const ownPatrolNotices = db.view(
   { name: "own_patrol_notices", public: true },
@@ -3315,6 +3363,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepStationGunStores(ctx, previous?.last);
     missiles.stepMissileFlights(ctx);
     rockShots.stepRockShots(ctx);
+    shotsTold.stepShotsTold(ctx);
     stationHatches.stepStationHatches(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
@@ -3431,6 +3480,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
     crewSpots.stepCrewSpots(ctx);
+    crewLooks.stepCrewLooks(ctx);
+    crewReaders.stepCrewReaders(ctx, secondChanged);
     screenFeeds.checkScreenWatchers(ctx);
     screenUseRules.checkScreenUse(ctx);
     if (!asleep && secondChanged) {
@@ -3470,6 +3521,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (hasOwnStations) ownedStations.findOwnStations(ctx);
       knowledge.stepLeads(ctx, connected);
     }
+    updateBearings(ctx, connected, placesResult.motionsById);
     if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
     noteStepBefore(undefined);
@@ -3898,9 +3950,12 @@ export const reloadWeapon = db.reducer(
  * reload, stun) of every body on the viewer's deck, the viewer included; see combat.ts. */
 export const visibleCombatActions = db.view(
   { name: "visible_combat_actions", public: true },
-  t.array(combat.combatActionProjection),
+  t.array(combatTold.combatActionProjection),
   auth.gameView((ctx) =>
-    combat.visibleCombatActions(ctx, passengerViews.visibleInteriorBodies(ctx)),
+    combatTold.visibleCombatActions(
+      ctx,
+      passengerViews.bodiesToTell(ctx, "fight"),
+    ),
   ),
 );
 
@@ -4349,10 +4404,43 @@ export const visibleShieldImpacts = db.view(
     ...stationDefence.visibleStationShieldImpacts(ctx),
   ]),
 );
+export const ownRemoteScans = db.view(
+  { name: "own_remote_scans", public: true },
+  t.array(scannerPlotProjection),
+  auth.gameView((ctx) => remote.remoteReturns(ctx)),
+);
+export const ownScannerShares = db.view(
+  { name: "own_scanner_shares", public: true },
+  t.array(remote.grantProjection),
+  auth.gameView(remote.ownScannerShares),
+);
+export const setScannerShare = db.reducer(
+  { grantId: t.string(), revision: t.u64(), allow: t.bool() },
+  auth.gameAction(remote.setScannerShare),
+);
+export const deployScanner = db.reducer(
+  {
+    scannerId: t.string(),
+    cellId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(beacon.deployScanner)),
+);
+export const ownFlightBearings = db.view(
+  { name: "own_flight_bearings", public: true },
+  t.array(rememberedEcho),
+  auth.gameView(flightBearings),
+);
+export const ownScannerHistory = db.view(
+  { name: "own_scanner_history", public: true },
+  t.array(rememberedEcho),
+  auth.gameView(scanHistory),
+);
 export const ownScannerPlot = db.view(
   { name: "own_scanner_plot", public: true },
   t.array(scannerPlotProjection),
-  auth.gameView(shipMountActivations.ownScannerPlot),
+  auth.gameView((ctx) => shipMountActivations.ownScannerPlot(ctx)),
 );
 export const ownTargetIntel = db.view(
   { name: "own_target_intel", public: true },
@@ -4891,7 +4979,7 @@ export const visibleActiveEffects = db.view(
   auth.gameView((ctx) =>
     itemEffects.visibleActiveEffects(
       ctx,
-      passengerViews.visibleInteriorBodies(ctx),
+      passengerViews.bodiesToTell(ctx, "fight"),
       drones.arenasInSight(ctx),
     ),
   ),
@@ -5809,6 +5897,31 @@ export const roomCrew = db.anonymousView(
   { pass: t.string() },
   t.array(passengerViews.interiorCrewProjection),
   (ctx, args) => crewPasses.roomCrew(placedContext(ctx), args),
+);
+/** Looks, last actions and effects of the same people, for the same pass (#2544). */
+export const roomLooks = db.anonymousView(
+  { name: "room_looks", public: true },
+  { pass: t.string() },
+  t.array(crewPresentation.crewPresentationProjection),
+  (ctx, args) => crewPasses.roomLooks(placedContext(ctx), args),
+);
+export const roomActions = db.anonymousView(
+  { name: "room_actions", public: true },
+  { pass: t.string() },
+  t.array(combatTold.combatActionProjection),
+  (ctx, args) => crewPasses.roomActions(placedContext(ctx), args),
+);
+export const roomEffects = db.anonymousView(
+  { name: "room_effects", public: true },
+  { pass: t.string() },
+  t.array(itemEffects.activeEffectProjection),
+  (ctx, args) => crewPasses.roomEffects(placedContext(ctx), args),
+);
+export const roomDrones = db.anonymousView(
+  { name: "room_drones", public: true },
+  { pass: t.string() },
+  t.array(droneTables.droneProjection),
+  (ctx, args) => crewPasses.roomDrones(placedContext(ctx), args),
 );
 export const currentInteriorCrew = db.view(
   { name: "current_interior_crew", public: true },

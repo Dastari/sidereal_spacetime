@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
-import cabin, cargo, control, counters, displays, goods, green, habitat, living, machines, plant_hall, seating, security, works, refit, showroom, gantry, crane, junk, den  # noqa: E402,E401,F401
+import cabin, cargo, control, counters, displays, goods, green, habitat, living, machines, plant_hall, seating, security, works, refit, showroom, gantry, crane, junk, den, arena, halls  # noqa: E402,E401,F401
 from forms import FITTINGS, lowered  # noqa: E402
 from mathutils import Vector  # noqa: E402
 

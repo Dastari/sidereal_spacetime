@@ -16,7 +16,7 @@ const [HOME, FAR] = WILD_GATES,
     (p) => p.stationId,
   );
 
-test("a wild gate is a mark without a name until somebody flies near, and then it leads to the other one", () => {
+test("a wild gate stays off the plot until somebody flies near, and then it leads to the other one", () => {
   const ship = pilotedShip("wild-gates", FED_WREN_PLAN_PIN),
     { db, pilot, shipId } = ship,
     view = <T>(name: string) =>
@@ -66,13 +66,8 @@ test("a wild gate is a mark without a name until somebody flies near, and then i
   expect([known(), marks()]).toEqual([[], []]);
   at(60_000);
   expect(known()).toEqual([]);
-  expect(marks()).toMatchObject([{ channel: "EM" }]);
-  const [mark] = marks(),
-    off = Math.hypot(mark!.x - HOME.x, mark!.y - HOME.y);
-  expect(off).toBeGreaterThan(0);
-  expect(off).toBeLessThan(FIND_M);
-
-  // Near enough to see its light: from now on both gates are known, and the mark is gone.
+  expect(marks()).toEqual([]);
+  // Near enough to see its light: from now on both gates are known.
   at(FIND_M - 1000);
   expect(known()).toEqual(
     expect.arrayContaining([HOME.id, FAR.id, ...PARTS.slice(0, 2)]),

@@ -143,13 +143,14 @@ export function createJumpDriveSound(
     } else source.start();
     return v;
   }
-  function warm(size: Size, cue: Cue) {
+  function warm(size: Size, cue: Cue, priority: "play" | "ahead" = "play") {
     const url = jumpDriveUrl(size, cue);
-    return bank.preload(url, cue in loops || cue === "charge");
+    return bank.preload(url, cue in loops || cue === "charge", priority);
   }
   function prepare(size: Size, cue: keyof typeof sizes.L) {
     const url = jumpDriveUrl(size, cue);
-    if (!bank.get(url) && admit(url, sizes[size][cue])) void warm(size, cue);
+    if (!bank.get(url, false) && admit(url, sizes[size][cue]))
+      void warm(size, cue, "ahead");
   }
   function update(next?: JumpDriveSoundState) {
     if (disposed) return;

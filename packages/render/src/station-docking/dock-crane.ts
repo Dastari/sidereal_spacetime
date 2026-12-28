@@ -9,6 +9,7 @@ import {
   type dockTrip,
 } from "@sidereal/sim/station-cargo";
 import { setMeshRole } from "../mesh-roles";
+import { opensForShip } from "../see-player";
 import { createStationGeometry } from "../station/geometry";
 import {
   createStationMaterials,
@@ -20,6 +21,7 @@ import {
 } from "../station-furnish/furnish";
 import { stationFurnishPiece } from "../station-furnish/game-furnish";
 import { createStationKit } from "../station-kit/kit-file";
+import { createAtRest } from "../station/at-rest";
 
 type Frame = ReturnType<ReturnType<typeof dockTrip>["frame"]>;
 /** Draw the machinery only. The existing freight batch draws the single crate
@@ -34,6 +36,7 @@ export function createDockCrane(
   let disposed = false,
     dirty = false;
   let made: ReturnType<typeof assemble> | undefined;
+  const rest = createAtRest("dock-crane", root);
   const ids = [
     "crane.track.2",
     "crane.portal",
@@ -67,6 +70,7 @@ export function createDockCrane(
       mesh.material = materials.solid;
       mesh.parent = root;
       mesh.isPickable = false;
+      opensForShip(mesh);
       return mesh;
     };
     const [track, portal, trolley, grab, rope] = ids.map(build);
@@ -92,6 +96,7 @@ export function createDockCrane(
     let visible = true,
       parked = false;
     return {
+      parts,
       update(frame: Frame | undefined, paused: boolean, show: boolean) {
         if (show !== visible) {
           for (const part of parts) part.setEnabled(show);
@@ -127,12 +132,14 @@ export function createDockCrane(
   return {
     update(frame: Frame | undefined, paused: boolean, show: boolean) {
       made?.update(frame, paused, show);
+      if (made && rest.update(made.parts)) dirty = true;
       const changed = dirty;
       dirty = false;
       return changed;
     },
     dispose() {
       disposed = true;
+      rest.dispose();
       made?.dispose();
     },
   };

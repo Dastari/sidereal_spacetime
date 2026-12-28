@@ -40,7 +40,7 @@ const fixKey = (characterId: string, systemId: string, id: string) =>
 
 /** The pilot may plan for a surveyed location. An echo or an obsolete fix is insufficient. */
 export function giantKnownTo(
-  db: ReducerCtx<InferSchema<typeof world>>["db"],
+  db: ViewCtx<InferSchema<typeof world>>["db"],
   ship: { x: number; y: number },
   characterId: string,
   place: Giant["row"],

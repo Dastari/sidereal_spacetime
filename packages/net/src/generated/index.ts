@@ -44,6 +44,7 @@ import AcceptSkillOfferReducer from "./accept_skill_offer_reducer";
 import ActivateInventoryHotbarReducer from "./activate_inventory_hotbar_reducer";
 import AimRepairDronesReducer from "./aim_repair_drones_reducer";
 import AimShipSpotReducer from "./aim_ship_spot_reducer";
+import AnswerFlightCallReducer from "./answer_flight_call_reducer";
 import AnswerLawReducer from "./answer_law_reducer";
 import ApplyShipDraftOperationReducer from "./apply_ship_draft_operation_reducer";
 import ApplySystemMapReducer from "./apply_system_map_reducer";
@@ -104,6 +105,7 @@ import CycleShipVentReducer from "./cycle_ship_vent_reducer";
 import DeliverHullPlanTrialReducer from "./deliver_hull_plan_trial_reducer";
 import DeliverStationHaulReducer from "./deliver_station_haul_reducer";
 import DeliverStationOrderReducer from "./deliver_station_order_reducer";
+import DeployScannerReducer from "./deploy_scanner_reducer";
 import DestroyInventoryItemReducer from "./destroy_inventory_item_reducer";
 import DetachEvaTetherReducer from "./detach_eva_tether_reducer";
 import DeveloperChangeReducer from "./developer_change_reducer";
@@ -302,6 +304,7 @@ import SetMissileLockReducer from "./set_missile_lock_reducer";
 import SetRepairBayReducer from "./set_repair_bay_reducer";
 import SetRepairBayPaceReducer from "./set_repair_bay_pace_reducer";
 import SetRunningDarkReducer from "./set_running_dark_reducer";
+import SetScannerShareReducer from "./set_scanner_share_reducer";
 import SetScreenUseReducer from "./set_screen_use_reducer";
 import SetShipAmmoTestReducer from "./set_ship_ammo_test_reducer";
 import SetShipDefenseReducer from "./set_ship_defense_reducer";
@@ -462,6 +465,8 @@ import OwnEvaTetherLinksRow from "./own_eva_tether_links_table";
 import OwnExplorationChunksRow from "./own_exploration_chunks_table";
 import OwnExposureRow from "./own_exposure_table";
 import OwnFactionsRow from "./own_factions_table";
+import OwnFlightBearingsRow from "./own_flight_bearings_table";
+import OwnFlightCallsRow from "./own_flight_calls_table";
 import OwnGameShipAccessRow from "./own_game_ship_access_table";
 import OwnGiantDiscoveriesRow from "./own_giant_discoveries_table";
 import OwnGroundItemsRow from "./own_ground_items_table";
@@ -506,6 +511,7 @@ import OwnReachableCargoSlotPoliciesRow from "./own_reachable_cargo_slot_policie
 import OwnReactionsRow from "./own_reactions_table";
 import OwnReadingRow from "./own_reading_table";
 import OwnRearmStationRow from "./own_rearm_station_table";
+import OwnRemoteScansRow from "./own_remote_scans_table";
 import OwnRepairBaysRow from "./own_repair_bays_table";
 import OwnRepairOfferRow from "./own_repair_offer_table";
 import OwnResaleOffersRow from "./own_resale_offers_table";
@@ -514,7 +520,9 @@ import OwnResearchRow from "./own_research_table";
 import OwnRockAheadRow from "./own_rock_ahead_table";
 import OwnRosterEquipmentRow from "./own_roster_equipment_table";
 import OwnScannerContactsRow from "./own_scanner_contacts_table";
+import OwnScannerHistoryRow from "./own_scanner_history_table";
 import OwnScannerPlotRow from "./own_scanner_plot_table";
+import OwnScannerSharesRow from "./own_scanner_shares_table";
 import OwnSceneRow from "./own_scene_table";
 import OwnScreenFeedsRow from "./own_screen_feeds_table";
 import OwnSensorPingRow from "./own_sensor_ping_table";
@@ -582,7 +590,11 @@ import OwnTractorBeamLinksRow from "./own_tractor_beam_links_table";
 import OwnWorldAdmissionRow from "./own_world_admission_table";
 import OwnYardOffersRow from "./own_yard_offers_table";
 import PublishedItemDefinitionsRow from "./published_item_definitions_table";
+import RoomActionsRow from "./room_actions_table";
 import RoomCrewRow from "./room_crew_table";
+import RoomDronesRow from "./room_drones_table";
+import RoomEffectsRow from "./room_effects_table";
+import RoomLooksRow from "./room_looks_table";
 import VisibleAbilityCuesRow from "./visible_ability_cues_table";
 import VisibleActiveEffectsRow from "./visible_active_effects_table";
 import VisibleActuatorExhaustRow from "./visible_actuator_exhaust_table";
@@ -1122,6 +1134,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnFactionsRow),
+  ownFlightBearings: __table({
+    name: 'own_flight_bearings',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnFlightBearingsRow),
+  ownFlightCalls: __table({
+    name: 'own_flight_calls',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnFlightCallsRow),
   ownGameShipAccess: __table({
     name: 'own_game_ship_access',
     indexes: [
@@ -1430,6 +1456,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnRearmStationRow),
+  ownRemoteScans: __table({
+    name: 'own_remote_scans',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnRemoteScansRow),
   ownRepairBays: __table({
     name: 'own_repair_bays',
     indexes: [
@@ -1486,6 +1519,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnScannerContactsRow),
+  ownScannerHistory: __table({
+    name: 'own_scanner_history',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnScannerHistoryRow),
   ownScannerPlot: __table({
     name: 'own_scanner_plot',
     indexes: [
@@ -1493,6 +1533,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnScannerPlotRow),
+  ownScannerShares: __table({
+    name: 'own_scanner_shares',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnScannerSharesRow),
   ownScene: __table({
     name: 'own_scene',
     indexes: [
@@ -1962,6 +2009,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, PublishedItemDefinitionsRow),
+  roomActions: __table({
+    name: 'room_actions',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RoomActionsRow),
   roomCrew: __table({
     name: 'room_crew',
     indexes: [
@@ -1969,6 +2023,27 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, RoomCrewRow),
+  roomDrones: __table({
+    name: 'room_drones',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RoomDronesRow),
+  roomEffects: __table({
+    name: 'room_effects',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RoomEffectsRow),
+  roomLooks: __table({
+    name: 'room_looks',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RoomLooksRow),
   visibleAbilityCues: __table({
     name: 'visible_ability_cues',
     indexes: [
@@ -2536,6 +2611,7 @@ const reducersSchema = __reducers(
   __reducerSchema("activate_inventory_hotbar", ActivateInventoryHotbarReducer),
   __reducerSchema("aim_repair_drones", AimRepairDronesReducer),
   __reducerSchema("aim_ship_spot", AimShipSpotReducer),
+  __reducerSchema("answer_flight_call", AnswerFlightCallReducer),
   __reducerSchema("answer_law", AnswerLawReducer),
   __reducerSchema("apply_ship_draft_operation", ApplyShipDraftOperationReducer),
   __reducerSchema("apply_system_map", ApplySystemMapReducer),
@@ -2596,6 +2672,7 @@ const reducersSchema = __reducers(
   __reducerSchema("deliver_hull_plan_trial", DeliverHullPlanTrialReducer),
   __reducerSchema("deliver_station_haul", DeliverStationHaulReducer),
   __reducerSchema("deliver_station_order", DeliverStationOrderReducer),
+  __reducerSchema("deploy_scanner", DeployScannerReducer),
   __reducerSchema("destroy_inventory_item", DestroyInventoryItemReducer),
   __reducerSchema("detach_eva_tether", DetachEvaTetherReducer),
   __reducerSchema("developer_change", DeveloperChangeReducer),
@@ -2794,6 +2871,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_repair_bay", SetRepairBayReducer),
   __reducerSchema("set_repair_bay_pace", SetRepairBayPaceReducer),
   __reducerSchema("set_running_dark", SetRunningDarkReducer),
+  __reducerSchema("set_scanner_share", SetScannerShareReducer),
   __reducerSchema("set_screen_use", SetScreenUseReducer),
   __reducerSchema("set_ship_ammo_test", SetShipAmmoTestReducer),
   __reducerSchema("set_ship_defense", SetShipDefenseReducer),
@@ -2897,7 +2975,7 @@ const REMOTE_MODULE = {
     cliVersion: "2.19.0" as const,
   },
   tables: tablesSchema.schemaType.tables,
-  viewsWithArgs: ["area_ship_exhaust", "area_ship_motion", "room_crew"],
+  viewsWithArgs: ["area_ship_exhaust", "area_ship_motion", "room_actions", "room_crew", "room_drones", "room_effects", "room_looks"],
   reducers: reducersSchema.reducersType.reducers,
   ...proceduresSchema,
 } satisfies __RemoteModule<

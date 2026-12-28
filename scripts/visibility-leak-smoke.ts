@@ -8,6 +8,7 @@
  * interior: A's character (crew position inside), deck, instance, containers, items, fittings or
  * stations. Direct subscriptions to the private base tables behind those views are rejected.
  */
+import { EXPLORATION_CHUNK_M } from "@sidereal/sim/exploration";
 import { spatialCell } from "../packages/sim/src/spatial-cells";
 import { createConnectionResources } from "../packages/net/src/connection-resources";
 import { crewSight } from "../packages/net/src/crew-sight";
@@ -36,6 +37,7 @@ const MOTION_COLUMNS = [
 const EXHAUST_COLUMNS = ["levels", "redline", "shipId", "sources"];
 const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   visibleShipMotion: MOTION_COLUMNS,
+  ownFlightCalls: ["credits", "kind", "reachM", "seconds", "shipId", "since"],
   visibleSensorPings: [
     "holdSeconds",
     "id",
@@ -86,7 +88,15 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   ],
 };
 /** They take a pass and answer nothing without one: `areaPassSmoke`. */
-const PASS_VIEWS = ["areaShipMotion", "areaShipExhaust", "roomCrew"];
+export const PASS_VIEWS = [
+  "areaShipMotion",
+  "areaShipExhaust",
+  "roomCrew",
+  "roomLooks",
+  "roomActions",
+  "roomEffects",
+  "roomDrones",
+];
 /** Every view that can be asked for as it is. */
 export const PLAIN_VIEWS = (
   Object.keys(tables) as (keyof typeof tables)[]
@@ -176,6 +186,13 @@ const PRIVATE_TABLES = [
   "factory_crane",
   "station_crane_orders",
   "scanner_mark_key",
+  "scanner_memory",
+  "scanner_share",
+  "scanner_beacon",
+  "scanner_reception",
+  "ship_trace_told",
+  "ship_barrel_told",
+  "ship_shot_due",
   "ship_sensor_ping",
   "ship_sensor_returns",
   "ship_sensor_window",
@@ -183,6 +200,9 @@ const PRIVATE_TABLES = [
   "area_pass_switch",
   "crew_pass_switch",
   "crew_ready",
+  "crew_pass_group",
+  "crew_spot",
+  "crew_spot_room",
   "station_seen",
   "watch_signal_state",
   "ship_area",
@@ -456,6 +476,37 @@ export async function visibilityLeakSmoke(options: {
   try {
     await wait(() => applied || !!failure, "observer subscribed to every view");
     assert(!failure, `every public view is subscribable: ${failure}`);
+    assert.equal(spy.db.ownScannerShares.count(), 0n);
+    assert.equal(
+      spy.db.ownRemoteScans.count(),
+      0n,
+      "no remote source without focus",
+    );
+    assert(
+      !spy.db.ownScannerPlot.sourceId.find(ownShip.id),
+      "no other ship's plot",
+    );
+    for (const fix of [
+      ...spy.db.ownScannerHistory.iter(),
+      ...spy.db.ownFlightBearings.iter(),
+    ]) {
+      assert.match(fix.contactId, /^[0-9a-f]{32}$/);
+      assert.deepEqual(Object.keys(fix).sort(), [
+        "channel",
+        "contactId",
+        "seenMs",
+        "station",
+        "systemId",
+        "x",
+        "y",
+      ]);
+      assert(fix.seenMs >= 0 && fix.x % 100 === 0 && fix.y % 100 === 0);
+    }
+    assert.equal(
+      spy.db.ownFlightCalls.count(),
+      0n,
+      "no radio traffic from outside the observer's contacts",
+    );
     assert.equal(
       spy.db.visibleBusyScreens.count(),
       0n,
@@ -688,6 +739,8 @@ export async function visibilityLeakSmoke(options: {
     // every view. Removing ownership must end delivery even with the report left.
     const write = (query: string) =>
       operatorSql(options.host, options.database, query);
+    await eventLeakSmoke(spy, ownShip.id, actor.id, motion, write, wait);
+    await salvageReachSmoke(spy, motion, write, wait);
     // Same open subscription throughout. A visible ship does not give the
     // observer its exact pulse origin if it emitted far out of sight.
     const erasePing = () =>
@@ -1162,29 +1215,47 @@ export async function crewPassSmoke(
   );
   // The pass of the one who will leave, in the hands of the one who stays.
   const { pass } = passes(walker)[0]!;
-  const query = (key: string) =>
-    "SELECT * FROM room_crew('" + key.replaceAll("'", "''") + "')";
-  const stale = await ask(watcher, [query(pass)]);
+  const lists = [
+      "room_crew",
+      "room_looks",
+      "room_actions",
+      "room_effects",
+      "room_drones",
+    ],
+    query = (key: string) =>
+      lists.map(
+        (list) => `SELECT * FROM ${list}('${key.replaceAll("'", "''")}')`,
+      ),
+    told = ({ db }: DbConnection) =>
+      db.roomCrew.count() +
+      db.roomLooks.count() +
+      db.roomActions.count() +
+      db.roomEffects.count() +
+      db.roomDrones.count();
+  const stale = await ask(watcher, query(pass));
   assert.equal(watcher.db.roomCrew.count(), 2n);
+  assert.equal(watcher.db.roomLooks.count(), 2n);
+  // The page of the walker shows the look of the other, and never their own.
+  assert.equal(walker.db.visibleCrewPresentation.count(), 1n);
   assert.equal(walker.db.currentInteriorCrew.count(), 2n);
   const wrong = await ask(stranger, [
     "SELECT * FROM own_crew_pass",
-    query("bad"),
-    query(pass.replace("wharf", "eva")),
+    ...query("bad"),
+    ...query(pass.replace("wharf", "eva")),
   ]);
   assert.equal(stranger.db.ownCrewPass.count(), 0n);
-  assert.equal(stranger.db.roomCrew.count(), 0n);
+  assert.equal(told(stranger), 0n);
   await assert.rejects(stranger.reducers.sayCrewReady({ pass }));
   return {
     async closed() {
       await wait(
         () =>
-          watcher.db.roomCrew.count() === 0n &&
+          told(watcher) === 0n &&
           passes(watcher).length === 1 &&
           passes(watcher)[0]!.pass !== pass,
         "old subscription lost the entire room",
       );
-      assert.equal(stranger.db.roomCrew.count(), 0n);
+      assert.equal(told(stranger), 0n);
       stale.unsubscribe();
     },
     async finish() {
@@ -1192,11 +1263,12 @@ export async function crewPassSmoke(
       await wait(
         () =>
           raw.count() === 2n &&
-          walker.db.roomCrew.count() === 0n &&
+          told(walker) === 0n &&
           passes(watcher).length === 0,
         "crew fallback restored",
       );
       assert.equal(walker.db.currentInteriorCrew.count(), 2n);
+      assert.equal(walker.db.visibleCrewPresentation.count(), 1n);
       // The rest of the smoke plays as the game does.
       turn(true);
       own.unsubscribe();
@@ -1247,9 +1319,18 @@ export async function visitorRepairSmoke(
       expectedRevision,
       operationId: crypto.randomUUID(),
     });
+  const scan = () => spy.db.ownScannerPlot.sourceId.find(shipId);
+  assert(!scan(), "boarding alone does not grant the plot");
+  assert.equal(spy.db.ownFlightBearings.count(), 0n);
   await share(true, 0n);
+  await wait(() => !!scan()?.arcs.length, "crew can use the powered scanner");
   await wait(() => ref()?.routeId === marker, "crew can read both ends");
+  await distantCargoSmoke(host, spy, shipId, deckId, write, wait);
   await share(false, 1n);
+  await wait(
+    () => !scan() && !spy.db.ownFlightBearings.count(),
+    "the same plot and bearing subscriptions lose crew access",
+  );
   await wait(
     () => ref()?.routeId === repair.routeId,
     "guest loses crew details without resubscribing",
@@ -1293,6 +1374,247 @@ export async function visitorRepairSmoke(
       ),
       key + " after passenger revocation",
     );
+  const motion = host.db.visibleShipMotion.shipId.find(shipId)!;
+  const focus = (active: boolean) =>
+    spy.reducers.setExplorationFocus({
+      active,
+      systemId: motion.systemId,
+      chunkX: Math.floor(motion.x / EXPLORATION_CHUNK_M),
+      chunkY: Math.floor(motion.y / EXPLORATION_CHUNK_M),
+    });
+  const remote = () => [...spy.db.ownRemoteScans.iter()];
+  await focus(true);
+  await share(true, 2n);
+  const grantId = shipId + ":" + actor.id + ":inventory.transfer";
+  await wait(
+    () => spy.db.ownShipInventoryGrants.id.find(grantId)?.revision === 3n,
+    "grant restored",
+  );
+  assert.deepEqual(remote(), []);
+  const remoteAccess = (allow: boolean) =>
+    host.reducers.setScannerShare({ grantId, revision: 3n, allow });
+  await remoteAccess(true);
+  await wait(
+    () => !!remote()[0]?.arcs.length,
+    "shared scanner on the selected map page",
+  );
+  assert(!json(remote()).includes(shipId));
+  assert.equal(spy.db.ownScannerShares.count(), 0n);
+  await focus(false);
+  await wait(() => !remote().length, "closing the map stops the remote scan");
+  await focus(true);
+  await wait(() => !!remote().length, "map reopened");
+  await remoteAccess(false);
+  await wait(() => !remote().length, "the owner stopped sharing");
+  await remoteAccess(true);
+  await wait(() => !!remote().length, "owner allows the scan again");
+  await share(false, 3n);
+  await wait(
+    () => !remote().length,
+    "revocation removes a shared scanner on the same subscription",
+  );
+  await focus(false);
+}
+
+/** Take a materialized row from in range to far away without changing
+ * subscriptions. Keep a record of inserts for short-lived jobs too, since a
+ * step may clear an invalid test job before the next reducer reply. */
+async function eventLeakSmoke(
+  spy: DbConnection,
+  shipId: string,
+  characterId: string,
+  motion: { x: number; y: number; systemId: string },
+  write: (q: string) => void,
+  wait: (check: () => boolean, label: string) => Promise<void>,
+) {
+  const read = [...spy.db.ownCharacters.iter()][0]!.id,
+    { x, y, systemId } = motion;
+  const marker = "probe-" + crypto.randomUUID(),
+    far = marker + "-source",
+    now = BigInt(Date.now()) * 1000n,
+    end = now + 120000000n;
+  const leaks: string[] = [];
+  const observe = (view: string) => (_: unknown, row: unknown) => {
+    if (json(row).includes(far)) leaks.push(view);
+  };
+  const beam = observe("mining beam"),
+    drone = observe("salvage drone"),
+    cue = observe("pilot ability");
+  spy.db.visibleMiningBeams.onInsert(beam);
+  spy.db.visibleShipSalvageDrones.onInsert(drone);
+  spy.db.visibleAbilityCues.onInsert(cue);
+  const wake = () =>
+    [...spy.db.visibleShipWakes.iter()].find((w) => w.id === marker);
+  const shot = () =>
+    [...spy.db.visibleShipMountTraces.iter()].find((w) => w.key === marker);
+  // A reducer calls noteShot on each trace change. This SQL fixture must
+  // queue the same publication for observers on other ships.
+  const publishShot = () =>
+    write(`INSERT INTO ship_shot_due (key) VALUES ('${marker}')`);
+  const impact = () =>
+    [...spy.db.visibleShieldImpacts.iter()].find((w) => w.key === marker);
+  try {
+    write(
+      `INSERT INTO ship_wake (id,system_id,x,y,heading,hull,character_id,jumped_micros) VALUES ('${marker}','${systemId}',${x},${y},0,'S','${read}',${now})`,
+    );
+    await wait(() => !!wake(), "own nearby wake");
+    assert(!json(wake()).includes(read), "wake never names its pilot");
+    write(`UPDATE ship_wake SET x=${x + 25000} WHERE id='${marker}'`);
+    await wait(() => !wake(), "leaving eye range removes a wake");
+    write(
+      `INSERT INTO ship_mount_trace (key,ship_id,mount_id,sequence,activated_micros,local_heading,distance_m,hit) VALUES ('${marker}','${shipId}','probe',1,${now},0,1,false)`,
+    );
+    write(
+      `INSERT INTO shield_impact (key,ship_id,sector,sequence,activated_micros,local_x,local_y,strength,absorbed,kind,offset_m) VALUES ('${marker}','${shipId}',0,1,${end},0,0,1,1,'beam',0)`,
+    );
+    publishShot();
+    await wait(() => !!shot() && !!impact(), "nearby shots and shield impacts");
+    for (const table of ["ship_mount_trace", "shield_impact"])
+      write(`UPDATE ${table} SET ship_id='${far}' WHERE key='${marker}'`);
+    publishShot();
+    await wait(
+      () => !shot() && !impact(),
+      "only visible sources produce traces and impacts",
+    );
+    write(
+      `INSERT INTO ability_cue (key,character_id,ability,target,started_micros,until_micros) VALUES ('${far}','${characterId}','called-shot','${far}',${now},${end})`,
+    );
+    write(
+      `INSERT INTO ship_salvage_drone (salvage_id,ship_id,mount_id,slot,character_id,system_id,from_x,from_y,target_x,target_y,start_micros,arrive_micros,depart_micros,return_micros,load_items) VALUES ('${marker}','${far}','${far}',0,'${characterId}','${systemId}',${x + 2000},${y},${x},${y},${now},${now + 30000000n},${now + 60000000n},${end},0)`,
+    );
+    write(
+      `INSERT INTO ship_mining_beam (mount_key,ship_id,mount_id,character_id,system_id,rock_id,field_id,cell_x,cell_y,vein_index,material_id,rock_x,rock_y,rock_radius,start_micros,next_chunk_micros,chunks_cut,cell,aim_x,aim_y,owed_kg) VALUES ('${marker}','${far}','probe','${characterId}','${systemId}','rock','field',0,0,0,'iron',${x},${y},1,${now},${end},0,-1,0,0,0)`,
+    );
+    await spy.reducers.readStationAttack({ id: marker });
+    assert.deepEqual(
+      leaks,
+      [],
+      "no source details from a hidden pilot or ship",
+    );
+  } finally {
+    spy.db.visibleAbilityCues.removeOnInsert(cue);
+    spy.db.visibleMiningBeams.removeOnInsert(beam);
+    spy.db.visibleShipSalvageDrones.removeOnInsert(drone);
+    for (const [table, key] of [
+      ["ship_wake", "id"],
+      ["shield_impact", "key"],
+      ["ship_mount_trace", "key"],
+      ["ship_shot_due", "key"],
+      ["ship_trace_told", "key"],
+      ["ship_salvage_drone", "salvage_id"],
+      ["ship_mining_beam", "mount_key"],
+      ["ability_cue", "key"],
+    ])
+      write(
+        `DELETE FROM ${table} WHERE ${key}='${table === "ability_cue" ? far : marker}'`,
+      );
+  }
+}
+
+/** Keep the same crate and subscription throughout a change of reach. The
+ * deck position is the reader's. The position in space is the nearby ship. */
+async function salvageReachSmoke(
+  c: DbConnection,
+  at: { systemId: string; x: number; y: number; cellX: bigint; cellY: bigint },
+  write: (sql: string) => void,
+  wait: (check: () => boolean, label: string) => Promise<void>,
+) {
+  const actor = [...c.db.ownCharacters.iter()][0]!,
+    deck = [...c.db.ownConstructionLocation.iter()][0]!.deckId;
+  const id = crypto.randomUUID(),
+    box = crypto.randomUUID(),
+    part = crypto.randomUUID();
+  const visible = () => c.db.visibleSalvageContainers.id.find(id);
+  const contents = () => c.db.visibleSalvageItems.id.find(part);
+  try {
+    write(
+      `INSERT INTO inventory_item (id,character_id,definition_id,container_id,equipment_slot,x,y,rotated,quantity,grade) VALUES ('${part}','','power-cell','${box}','',0,0,false,1,1)`,
+    );
+    write(
+      `INSERT INTO salvage_container (id,kind,source_id,source_name,system_id,ship_id,deck_id,x,y,cell_x,cell_y,container_id,expires_micros,revision,theme,debris) VALUES ('${id}','loot_crate','','Cargo','${at.systemId}','${actor.shipId}','${deck}',${actor.localX},${actor.localY},0,0,'${box}',18446744073709551615,1,'','')`,
+    );
+    await wait(
+      () => contents()?.salvageId === id,
+      "contents in reach on the same deck",
+    );
+    write(
+      `UPDATE salvage_container SET ship_id='',deck_id='',x=${at.x},y=${at.y},cell_x=${at.cellX},cell_y=${at.cellY},revision=2 WHERE id='${id}'`,
+    );
+    await wait(
+      () => visible()?.revision === 2n && !contents(),
+      "from a ship only the shell of a nearby crate is visible",
+    );
+    write(`UPDATE inventory_item SET grade=2 WHERE id='${part}'`);
+    write(
+      `UPDATE salvage_container SET kind='ship_wreck',revision=3 WHERE id='${id}'`,
+    );
+    await wait(
+      () => visible()?.kind === "ship_wreck",
+      "a wreck is still in sight",
+    );
+    for (const key of PLAIN_VIEWS)
+      assert(
+        !json([...(c.db as unknown as Db)[key]!.iter()]).includes(part),
+        key + " reveals the contents of a wreck",
+      );
+    write(
+      `UPDATE salvage_container SET x=${at.x + 8000},cell_x=${at.cellX + 20n},revision=4 WHERE id='${id}'`,
+    );
+    await wait(() => !visible() && !contents(), "an unseen wreck has no rows");
+  } finally {
+    write(`DELETE FROM salvage_container WHERE id='${id}'`);
+    write(`DELETE FROM inventory_item WHERE id='${part}'`);
+  }
+}
+
+/** A cargo grant alone cannot put a distant item's stats on a crew member's
+ * socket. The owner can see this exact item throughout the test. */
+async function distantCargoSmoke(
+  host: DbConnection,
+  guest: DbConnection,
+  shipId: string,
+  deckId: string,
+  write: (sql: string) => void,
+  wait: (test: () => boolean, description: string) => Promise<void>,
+) {
+  const item = crypto.randomUUID(),
+    box = crypto.randomUUID(),
+    watch = host
+      .subscriptionBuilder()
+      .subscribe([tables.ownItemRolls, tables.ownItemEffects]);
+  const rev = host.db.ownGameShipAccess.shipId.find(shipId)!.revision;
+  try {
+    write(
+      `INSERT INTO inventory_container_scope (container_id,root_container_id,revision,root_kind,root_character_id,instance_id,deck_id,placed_object_id,instance_revision,definition_revision,access_x,access_y,access_z,lifecycle) VALUES ('${box}','${box}',1,'instance','','${shipId}','${deckId}','${box}',${rev},'probe',100,100,0,'active')`,
+    );
+    write(
+      `INSERT INTO inventory_item_membership (item_id,revision,container_id,root_container_id,root_character_id) VALUES ('${item}',1,'${box}','${box}','')`,
+    );
+    write(
+      `INSERT INTO item_roll (item_id,definition_id,quality,item_level,stats_json,maker_id,maker_name,source,quality_chosen,rule_revision,seed,rolled_micros,mark,skin,silencer_id,silencer_source,ordered) VALUES ('${item}','scanner','standard',1,'{}','','','test',false,1,'test',1,0,'','','','')`,
+    );
+    write(
+      `INSERT INTO item_effect (item_id,effects_json,rule_revision) VALUES ('${item}','[]',1)`,
+    );
+    await wait(
+      () =>
+        !!host.db.ownItemRolls.itemId.find(item) &&
+        !!host.db.ownItemEffects.itemId.find(item),
+      "owner can see roll and effects on the deck",
+    );
+    await guest.reducers.readStationAttack({ id: item });
+    assert(!guest.db.ownItemRolls.itemId.find(item));
+    assert(!guest.db.ownItemEffects.itemId.find(item));
+  } finally {
+    watch.unsubscribe();
+    for (const table of [
+      "item_roll",
+      "item_effect",
+      "inventory_item_membership",
+    ])
+      write(`DELETE FROM ${table} WHERE item_id='${item}'`);
+    write(`DELETE FROM inventory_container_scope WHERE container_id='${box}'`);
+  }
 }
 
 /** Exercise the publisher as well as the materialised views. The fixture

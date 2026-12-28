@@ -1,3 +1,4 @@
+import { VICINITY_STEP_M, vicinityOf } from "./ship-place";
 import {
   gradeMark,
   stockId,
@@ -503,7 +504,7 @@ function wreckOf(ctx: Pick<Context, "db">, shipId: string) {
 }
 
 /** A pile in space with nothing in it yet. */
-function newPile(
+export function newPile(
   ctx: Context,
   of: {
     kind: "ship_wreck" | "scrap" | "ore_chunk" | "loot_crate";
@@ -2137,6 +2138,18 @@ function salvageInSpace(ctx: ReadContext) {
             found.push(at);
         }
       }
+    // The exact place of a ship changes at every step, and only what lies at the edge of sight needs it.
+    const from = origin.fromShip && vicinityOf(ctx.db, origin.center),
+      near = (row: { x: number; y: number }) => {
+        const past =
+          !from || from === origin.center
+            ? 0
+            : Math.hypot(row.x - from.x, row.y - from.y) -
+              SPACE_DISCOVERY_RADIUS_METERS;
+        return Math.abs(past) > VICINITY_STEP_M
+          ? past < 0
+          : withinSpaceDiscovery(origin.point, row);
+      };
     let examined = 0;
     scan: for (const cell of origin.cells) {
       for (const row of ctx.db.salvageContainer.by_cell.filter([
@@ -2148,11 +2161,7 @@ function salvageInSpace(ctx: ReadContext) {
         if (row.shipId !== "" || row.systemId !== origin.admitted.systemId)
           continue;
         try {
-          if (
-            withinSpaceDiscovery(origin.point, row) &&
-            origin.sees(row) &&
-            holdsLoot(ctx, row.containerId)
-          )
+          if (near(row) && origin.sees(row) && holdsLoot(ctx, row.containerId))
             found.push(row);
         } catch {
           continue;

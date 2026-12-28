@@ -171,3 +171,20 @@ describe("coming into and going out of view", () => {
     expect(copies.share("ore")).toBe(1);
   });
 });
+
+it("a stationary rock stays faint after arrival and can brighten or dim without restarting", () => {
+  const { fades, pass, root, share } = setup();
+  fades.arrive(root, () => true);
+  fades.limit(root, 0.25);
+  pass(APPEAR_MS / 2);
+  expect(share()).toBeCloseTo(0.125, 1);
+  pass(4 * APPEAR_MS);
+  expect(share()).toBeCloseTo(0.25, 1);
+  expect(fades.share(root)).toBeCloseTo(0.25, 1);
+  fades.limit(root, 0.75);
+  expect(share()).toBeCloseTo(0.75, 1);
+  fades.limit(root, 0);
+  expect(share()).toBe(0);
+  fades.limit(root, 1);
+  expect(share()).toBe(1);
+});
