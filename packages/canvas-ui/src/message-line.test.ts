@@ -29,6 +29,19 @@ it("shows one at a time, the pressing one first, and an event waits for its turn
   expect(line([], 51_500)).toBeUndefined();
 });
 
+it("shows three at a time, the newest last, and lets each run out by itself", () => {
+  const said = createMessageMemory(),
+    lines = (messages: Message[], t: number) =>
+      said.read(messages, t, false, 3).lines.map((m) => m.id);
+  expect(lines([full], 0)).toEqual(["full"]);
+  expect(lines([full, step], 1000)).toEqual(["full", "step"]);
+  const tip = say("tip", { rank: 0 });
+  expect(lines([full, tip, pirate], 2000)).toEqual(["full", "step", "pirate"]);
+  // One is over: the tip that waited has its turn, and nothing else moves.
+  expect(lines([full, tip, pirate], 6100)).toEqual(["full", "pirate", "tip"]);
+  expect(lines([full, tip, pirate], 10_100)).toEqual(["pirate", "tip"]);
+});
+
 it("does not say again what is known, and says what has come back", () => {
   const said = createMessageMemory(),
     line = (messages: Message[], t: number) => said.read(messages, t).line?.id;

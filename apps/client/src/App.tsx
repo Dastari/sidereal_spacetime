@@ -647,9 +647,10 @@ const renderModulePreloader = createModulePreloader(
 export type GamePresentation = {
   state: EntryState;
   leaveGame?: () => Promise<void>;
-  enter: () => void;
+  enter: (departing?: boolean) => void;
+  departed?: () => void;
   arrive?: () => void;
-  cancel: () => void;
+  cancel: (reason?: string) => void;
   /** These resolve to whether the server accepted the change. */
   select: (id: string) => Promise<boolean>;
   create: EntryActions["create"];
@@ -887,7 +888,10 @@ export default function App({
   const loadingRef = useRef(true);
   const [enteredWorld, setEnteredWorld] = useState(false);
   /** Play was pressed; the world opens once it has loaded. */
-  const [entering, setEntering] = useState(false);
+  const [entering, setEntering] = useState<{
+    id: string;
+    departing: boolean;
+  }>();
   const [entryBusy, setEntryBusy] = useState<"select" | "create" | "save">();
   const [entryError, setEntryError] = useState("");
   const [roster] = useState(createRosterReader);
@@ -9778,7 +9782,15 @@ export default function App({
       setEntryBusy(undefined);
     }
   };
-  const canEnter = entering && ready && !!actor && !loadingRef.current;
+  // Preparing the world and playing the departure run concurrently. Keep
+  // input with the roster until both finish for the same server character.
+  const selected = !!entering && entering.id === actor?.id;
+  const canEnter =
+    selected &&
+    !entering.departing &&
+    ready &&
+    !loadingRef.current &&
+    !loadFailure;
   useEffect(() => {
     if (!canEnter || enteredWorld) return;
     setEnteredWorld(true);
@@ -9815,7 +9827,7 @@ export default function App({
       line ??
       (enteredWorld && !showingDeckLoad
         ? { kind: "world" }
-        : !showingDeckLoad && ready && c && !(entering && actor)
+        : !showingDeckLoad && ready && c && !selected
           ? {
               kind: "character",
               starter: c.db.ownBackground.iter().next().value,
@@ -9867,11 +9879,21 @@ export default function App({
         cruise.active ||
         gui.current?.blocked() === true ||
         gui.current?.movementBlocked() === true,
-      enter: () => {
-        if (actor && !entryBusy) setEntering(true);
+      enter: (departing = false) => {
+        if (actor && !entryBusy) {
+          setEntryError("");
+          setEntering({ id: actor.id, departing });
+        }
       },
+      departed: () =>
+        setEntering((pending) =>
+          pending?.departing ? { ...pending, departing: false } : pending,
+        ),
       arrive: () => view.current?.arriveFromRoster(),
-      cancel: () => setEntering(false),
+      cancel: (reason) => {
+        setEntering(undefined);
+        if (reason) setEntryError(reason);
+      },
       select: selectEntryCharacter,
       create: (name, look, choice) =>
         entryAction("create", async (current) => {

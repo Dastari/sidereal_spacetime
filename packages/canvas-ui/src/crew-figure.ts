@@ -26,6 +26,7 @@ export function createCrewFigure(ui: CanvasUI, id: string) {
     rotation = -0.3;
   let idle: ReturnType<typeof setTimeout> | undefined;
   const rest = () => {
+    if (idle === undefined) return;
     clearTimeout(idle);
     idle = undefined;
   };
