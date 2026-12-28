@@ -116,7 +116,6 @@ it("keeps WebGPU translation confined to the remaining GLSL sites", () => {
         "holographic-disc",
         "orbital-effects",
         "prefab-ship/orbital-exhaust",
-        "sensor-ping/index",
       ],
       "languageOverride": [
         "environment/ice-material",
