@@ -31,6 +31,8 @@ export interface MessageSources {
   readonly callTow?: () => void;
   readonly wallMicros?: number;
   readonly notice?: ContextNotice;
+  /** What station security wants of the player in this place. */
+  readonly security?: string;
   readonly attack?: {
     readonly id: string;
     readonly name: string;
@@ -123,6 +125,16 @@ export function gameMessages(s: MessageSources): Message[] {
     out.push({
       ...{ id: "notice:" + title, icon: "info" },
       ...{ title, text: short ?? advice, advice, ...more },
+    });
+  }
+  if (s.security) {
+    const wants = s.security.split(" · "),
+      last = /\bnow$/i.test(s.security);
+    out.push({
+      // Who noticed is no other message, a sharper word is one.
+      ...{ id: "security:" + wants.at(-1), icon: "shield", rank: 2 },
+      ...{ title: "Station security", text: wants.join(". ") },
+      tone: last ? "danger" : "warning",
     });
   }
   if (s.skill)

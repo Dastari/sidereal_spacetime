@@ -119,6 +119,19 @@ it("a running skill and a place nearby speak in the line too, and stay sent away
   expect(line(undefined, 60_000, true).line?.title).toBe("BISE");
 });
 
+it("station security speaks in the line, and again when it is serious", () => {
+  const says = (security: string) => gameMessages({ security })[0]!,
+    first = says("Reported · Private area · Please leave"),
+    last = says("Last warning · Leave now");
+  expect(first).toMatchObject({
+    ...{ title: "Station security", tone: "warning" },
+    text: "Reported. Private area. Please leave",
+  });
+  expect(says("Private area · Please leave").id).toBe(first.id);
+  expect(last.id).not.toBe(first.id);
+  expect(last.tone).toBe("danger");
+});
+
 it("is spoken in whole sentences, also without a title", () => {
   const skill = { ...say("skill"), title: undefined, text: "Guns are locked" };
   expect(saidOf(skill, "open")).toBe("Guns are locked. Press to open");

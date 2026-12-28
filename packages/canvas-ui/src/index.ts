@@ -2581,6 +2581,9 @@ export function createGameUI(
     );
     keepClear(job);
   };
+  /** Its notice comes as a lock with nothing to choose. It is a message like any other. */
+  const securitySays = () =>
+    state.lockPanel?.target === "notice" ? state.lockPanel.status : undefined;
   /** What the game says without being asked. `gain` is read once in each paint. */
   const messagesNow = (gain?: ReturnType<typeof gainMessage.read>) => {
     if (!state.hasActor || state.vitals?.state === "dead") return [];
@@ -2623,6 +2626,7 @@ export function createGameUI(
             ...{ seconds: GUNS_NOTE_S, icon: "guns" },
           }
         : state.contextNotice,
+      security: securitySays(),
       attack: attack && {
         ...attack,
         read: () => currentActions.readStationAttack?.(attack.id),
@@ -3593,7 +3597,12 @@ export function createGameUI(
           letIn: (shipId, characterId, allowed) =>
             currentActions.letIntoHangar?.(shipId, characterId, allowed),
         });
-      } else if (state.lockPanel && state.connected && !talking()) {
+      } else if (
+        state.lockPanel &&
+        !securitySays() &&
+        state.connected &&
+        !talking()
+      ) {
         const panel = state.lockPanel;
         drawLockPanel(
           ui,
