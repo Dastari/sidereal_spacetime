@@ -344,6 +344,11 @@ async function run(players: Player[], waiting = 0) {
   const sys = "/proc/" + process.env.CROWD_SERVER_PID + "/";
   let walks = 0, flights = 0;
   const samples: number[][] = [];
+  let crewLost = 0, actorLost = 0;
+  players.forEach(({c},i)=>{
+    c.db.ownCharacters.onDelete(()=>{if(!done)actorLost++;});
+    if(i<walkers)c.db.currentInteriorCrew.onDelete(()=>{if(!done)crewLost++;});
+  });
   function sampleProcess() {
     const {cpuMs,rssMiB} = serverProcess(readFileSync(sys+"stat","utf8"),
       readFileSync(sys+"status","utf8"),Number(process.env.CROWD_CLOCK_HZ));
@@ -465,7 +470,7 @@ async function run(players: Player[], waiting = 0) {
     silent:last.slice(from,to).filter(t=>end-t>5000).length,
     peak:Math.round(Math.max(0,...max.slice(from,to)))
   });
-  console.info("CLOCK",JSON.stringify({peak,count:gaps.times.length,top,walk:byRole(0,walkers),fly:byRole(walkers,n),tails}));
+  console.info("CLOCK",JSON.stringify({peak,count:gaps.times.length,top,crewLost,actorLost,walk:byRole(0,walkers),fly:byRole(walkers,n),tails}));
   const movement = await Promise.all(moving),
     active = movement.filter(Boolean).length;
   const seconds = (after.at - before.at) / 1000,
