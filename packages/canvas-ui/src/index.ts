@@ -4444,6 +4444,7 @@ export function createGameUI(
       navVisible &&
       h > 360 &&
       currentActions.sharedEntry &&
+      (!state.stationAboard || state.sharedEntry?.admitted) &&
       state.sharedEntry;
     // Beside the ship's own bar the panels may start right under the buttons.
     const besideBar = navX > topHud.vessel.x + topHud.vessel.w + 8;
@@ -4506,6 +4507,9 @@ export function createGameUI(
         [x, y, heading, destination.x, destination.y].every(Number.isFinite)
           ? destinationBearing(x, y, heading, destination.x, destination.y)
           : undefined;
+      const unavailable = state.stationAboard
+        ? "Board a ship to navigate"
+        : "Ship position unavailable";
       const way =
         route &&
         (route.distance >= 1000
@@ -4561,7 +4565,7 @@ export function createGameUI(
           destinationPanel,
           {
             name: nameText(destination.name),
-            way: way ?? "Ship position unavailable",
+            way: way ?? unavailable,
             turn: route?.turn,
           },
           (by) =>
@@ -4627,7 +4631,7 @@ export function createGameUI(
               { size: 15, color: palette.muted, width: r.w - 88 },
             );
           } else {
-            drawText(ui, "Ship position unavailable", r.x + 14, r.y + 66, {
+            drawText(ui, unavailable, r.x + 14, r.y + 66, {
               size: 15,
               color: palette.muted,
               width: r.w - 28,
