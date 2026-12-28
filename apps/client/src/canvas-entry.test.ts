@@ -682,14 +682,17 @@ it.each(["cancel", "failure", "disconnect"])(
       expect(cancel).toHaveBeenCalledOnce();
       if (error) expect(cancel).toHaveBeenCalledWith(error);
       expect(harness.stage.cancelDeparture).toHaveBeenCalledWith(true);
-      harness.receive!(choice);
+      harness.receive!({ ...choice, ...choosing([person("a")], { error }) });
       vi.advanceTimersByTime(2000);
       expect(departed).not.toHaveBeenCalled();
       expect(harness.read!()).toMatchObject({
         kind: "character",
         activeId: "a",
+        error,
       });
+      harness.stage.depart.mockReturnValueOnce(1750);
       harness.actions!.enter();
+      expect(harness.read!()).toMatchObject({ busy: "enter", error: "" });
       expect(enter).toHaveBeenCalledTimes(2);
     } finally {
       client.dispose();

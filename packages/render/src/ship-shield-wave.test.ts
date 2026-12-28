@@ -150,3 +150,36 @@ it("bridges the Bastion's wing notches with one convex rim for the roof and the 
       );
   }
 });
+
+it("runs its light round a large ship in few steps, and equally bright in every picture", () => {
+  const scene = new Scene(new NullEngine()),
+    root = new TransformNode("target", scene),
+    doc = prefabById("rj.l.maw-plan")!,
+    batch = createCombatBatch(scene),
+    wave = createShieldWaves(),
+    contact = {
+      ...{ key: "ship:0", shipId: "ship", sequence: 1n, offsetM: 0.8 },
+      ...{ activatedMicros: 1000000n, localX: 3.7, localY: 40, sector: 0 },
+      ...{ strength: 0.86, absorbed: 25, kind: "kinetic" },
+    };
+  let lights: number[] = [];
+  vi.spyOn(batch, "ribbon").mockImplementation(
+    (_, __, a, b) => void lights.push(a.energy, b.energy),
+  );
+  let last = Infinity;
+  for (let t = 0; t <= 1230; t += 16) {
+    lights = [];
+    wave(
+      ...([t ? [contact] : [], () => ({ root, doc, catalog })] as const),
+      ...([t, 1000 + t, batch, 1, false] as const),
+    );
+    if (t < 200) continue;
+    expect(lights.length).toBeLessThan(2 * 110);
+    const brightest = Math.max(...lights);
+    // It only fades: a front between two steps does not flicker.
+    expect(brightest).toBeLessThan(last + 0.005);
+    expect(brightest).toBeGreaterThan(last === Infinity ? 0.3 : last - 0.04);
+    last = brightest;
+  }
+  scene.getEngine().dispose();
+});

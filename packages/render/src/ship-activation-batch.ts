@@ -5,6 +5,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
+import { createFightBudget } from "./fight-budget";
 import { fogShine } from "./environment/fog-shine";
 import { fogStir } from "./environment/fog-stir";
 import { setMeshRole } from "./mesh-roles";
@@ -220,6 +221,11 @@ export const enum Shape {
   Billow,
   Wash,
 }
+/** Less than this of any colour is below the smallest step of the picture. */
+const UNSEEN = 0.003;
+/** A light patch thins to nothing at its rim. Only the part of it that can be seen is drawn. */
+const washReach = (strength: number) =>
+  strength > UNSEEN ? 1 - Math.sqrt(UNSEEN / strength) : 0;
 const STRIDE = 10;
 const MAX_STRIPS = 8192;
 
@@ -270,6 +276,7 @@ export function createCombatBatch(scene: Scene) {
   // transparent sorter still requires bounds when frustum clipping is off.
   mesh.subMeshes[0].setBoundingInfo(mesh.getBoundingInfo());
   let count = 0;
+  const budget = createFightBudget(scene);
   const shine = fogShine(scene);
   function strip(
     shape: Shape,
@@ -284,8 +291,30 @@ export function createCombatBatch(scene: Scene) {
     intensity = 1,
     /** 0 to 1: which of its kind, from Fire on. */
     seed = 0,
+    /** The part of its square that is drawn, from the middle. */
+    part = 1,
   ) {
     if (count >= MAX_STRIPS || intensity <= 0 || length <= 0) return;
+    // Of these two the intensity is an age.
+    if (shape !== Shape.Fire && shape !== Shape.Burn && intensity < UNSEEN)
+      return;
+    const mid = length / 2;
+    if (part < 1) {
+      x += dx * mid * (1 - part);
+      z += dz * mid * (1 - part);
+      length *= part;
+      radius *= part;
+    }
+    if (
+      !budget.sees(
+        x + (dx * length) / 2,
+        y,
+        z + (dz * length) / 2,
+        length / 2 + radius,
+      )
+    )
+      return;
+    budget.spend(2 * length * radius);
     let cursor = count++ * 4 * STRIDE;
     const r = (colour >> 16) / 255,
       g = ((colour >> 8) & 255) / 255,
@@ -296,8 +325,8 @@ export function createCombatBatch(scene: Scene) {
       vertices[cursor++] = x + dx * length * end - dz * radius * side;
       vertices[cursor++] = y;
       vertices[cursor++] = z + dz * length * end + dx * radius * side;
-      vertices[cursor++] = side;
-      vertices[cursor++] = end;
+      vertices[cursor++] = side * part;
+      vertices[cursor++] = 0.5 + (end - 0.5) * part;
       vertices[cursor++] = r;
       vertices[cursor++] = g;
       vertices[cursor++] = b;
@@ -311,6 +340,7 @@ export function createCombatBatch(scene: Scene) {
     /** What flies or bursts here also moves the fog. */
     fog: fogStir(scene),
     strip,
+    budget,
     shieldSurface(
       corners: readonly (readonly [number, number])[],
       y: number,
@@ -324,7 +354,14 @@ export function createCombatBatch(scene: Scene) {
       colour: number,
       age: number,
     ) {
-      if (count >= MAX_STRIPS) return;
+      const wide = diameter * 0.5;
+      if (count >= MAX_STRIPS || !budget.sees(x, y, z, wide + 4)) return;
+      let twice = 0;
+      corners.forEach(([u, v], i) => {
+        const [p, q] = corners[(i + 1) % corners.length]!;
+        twice += u * q - p * v;
+      });
+      budget.spend(Math.abs(twice) / 2);
       let cursor = count++ * 4 * STRIDE;
       for (const [u, v] of corners) {
         vertices[cursor++] = x + c * u - s * v;
@@ -348,7 +385,13 @@ export function createCombatBatch(scene: Scene) {
       b: RibbonPoint,
       colour: number,
     ) {
-      if (count >= MAX_STRIPS || (a.energy <= 0 && b.energy <= 0)) return;
+      if (count >= MAX_STRIPS || (a.energy < UNSEEN && b.energy < UNSEEN))
+        return;
+      const long = Math.hypot(b.x - a.x, b.z - a.z),
+        wide = Math.max(Math.hypot(a.nx, a.nz), Math.hypot(b.nx, b.nz));
+      if (!budget.sees((a.x + b.x) / 2, y, (a.z + b.z) / 2, long / 2 + wide))
+        return;
+      budget.spend(2 * long * wide);
       let cursor = count++ * 4 * STRIDE;
       for (let i = 0; i < 4; i++) {
         const v = i < 2 ? a : b;
@@ -415,6 +458,7 @@ export function createCombatBatch(scene: Scene) {
         shape,
         ...([x - dx * radius, y, z - dz * radius, dx, dz] as const),
         ...([radius * 2, wide, colour, strength, seed] as const),
+        shape === Shape.Wash ? washReach(strength) : 1,
       );
     },
     flush() {

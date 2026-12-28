@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { PrefabMount } from "@sidereal/content/ship-prefab";
 import { technologyPacks } from "@sidereal/content/technology-art";
@@ -31,7 +32,6 @@ it("keeps each fitted bank together, increases reach and cuts all thrust on loss
     expect(driveProfiles(mounts, 1).size).toBe(0);
     const bank = createShipExhaust(scene, root, "federation", {
       mounts,
-      instances: false,
     });
     const jets = mounts.map((m, i) => ({
       id: "mount-" + m.id + "#exit-1",
@@ -46,12 +46,19 @@ it("keeps each fitted bank together, increases reach and cuts all thrust on loss
     }));
     bank.update(jets, 1000);
     const reaches = jets.map((j) => {
-      const mesh = scene.getMeshByName("ship-exhaust:" + j.id + ":0")!;
-      expect(mesh.parent).toBeTruthy();
-      const points = mesh.getVerticesData("position")!;
+      // Five levels, five shapes: each has the one flame of its engine.
+      const [mesh] = bank
+        .meshes()
+        .filter(
+          (m): m is Mesh =>
+            m.isEnabled() &&
+            (m as Mesh).thinInstanceGetWorldMatrices()[0]!.m[12] === j.nozzleX,
+        );
+      expect(mesh!.thinInstanceCount).toBe(1);
+      const points = mesh!.getVerticesData("position")!;
       for (let i = 2; i < points.length; i += 3)
         expect(points[i]).toBeGreaterThanOrEqual(0);
-      return mesh.scaling.z;
+      return mesh!.thinInstanceGetWorldMatrices()[0]!.getRow(2)!.length();
     });
     expect(reaches).toEqual([...reaches].sort((a, b) => a - b));
     expect(new Set(reaches).size).toBe(5);

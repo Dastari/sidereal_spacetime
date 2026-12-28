@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Babylon benchmark</title>
   <style>
     body {
@@ -17,14 +18,60 @@
       border: none;
       pointer-events: none;
     }
+    main,
+    body > p {
+      max-width: 54rem;
+      margin: 8vh auto;
+      padding: 0 1.5rem;
+      font:
+        1rem/1.5 system-ui,
+        sans-serif;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.65rem;
+    }
+    button,
+    a {
+      display: inline-block;
+      padding: 0.65rem 1rem;
+      font:
+        600 1rem system-ui,
+        sans-serif;
+      cursor: pointer;
+      color: #8cdfff;
+    }
+    button {
+      background: #8cdfff;
+      color: #111820;
+      border: 0;
+      border-radius: 0.25rem;
+    }
     pre {
+      padding: 1rem;
+      background: #080e15;
+      font-size: 0.85rem;
+      max-height: 50vh;
+      overflow: auto;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
       user-select: all;
-      margin: 1rem;
+      margin: 1.5rem 0;
     }
   </style>
   <body>
+    <template id="results">
+      <main>
+        <h1>Benchmark complete</h1>
+        <p role="status">
+          Copy the report and paste it into the chat, or share the downloaded
+          file.
+        </p>
+        <button type="button">Copy report</button>
+        <a download="sidereal-benchmark.json">Download JSON</a>
+        <pre></pre>
+      </main>
+    </template>
     <script type="module" src="./index.ts"></script>
   </body>
 </html>
