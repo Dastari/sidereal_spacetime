@@ -47,6 +47,8 @@ export function plan(query: URLSearchParams) {
         for (const key of switches)
           params.set(key, candidate && query.get(key) === "1" ? "1" : "0");
         if (query.get("aa") === "fxaa") params.set("aa", "fxaa");
+        if (scene === "D" && query.get("authored") === "1")
+          params.set("authored", "1");
         if (scene === "B" && query.get("people") === "40")
           params.set("people", "40");
         return params;

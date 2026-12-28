@@ -80,9 +80,9 @@ function hall(people: number): Fixture {
     },
   };
 }
-export function fixture(view: View, people = 21): Fixture {
+export function fixture(view: View, people = 21, authored = false): Fixture {
   if (view === "B") return hall(people);
-  const doc = prefabById("fed.m.wayfarer-plan")!;
+  const doc = prefabById(authored ? "fed.m.wayfarer" : "fed.m.wayfarer-plan")!;
   const ship = prefabConstructionDocument(doc, defaultPrefabComponentCatalog());
   const construction = {
     instanceId: ship.layout.id,
@@ -90,7 +90,7 @@ export function fixture(view: View, people = 21): Fixture {
     deckId: "deck-0",
   };
   if (view === "D") {
-    const [localX, localY] = prefabToShipMetres(doc)([11, 0]);
+    const [localX, localY] = prefabToShipMetres(doc)([authored ? 0 : 11, 0]);
     let at = localY;
     return {
       options: {

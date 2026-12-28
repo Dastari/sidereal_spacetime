@@ -14,6 +14,7 @@ export async function record(params: URLSearchParams, audit: boolean) {
   const { options, state, walk } = fixture(
     view,
     Number(params.get("people")) || undefined,
+    params.get("authored") === "1",
   );
   const backend = params.get("backend")!;
   const canvas = document.createElement("canvas");
