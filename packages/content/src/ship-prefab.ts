@@ -1247,8 +1247,10 @@ interface DerivedOnce {
 let derivedOnce: DerivedOnce | null = null;
 
 /** Run synchronous `work` that only reads `doc`, deriving each part of it at most once. */
-function whileUnchanged<T>(doc: ShipPrefabDocumentV1, work: () => T): T {
-  return derivedOnce?.doc === doc ? work() : keepDerived(doc)(work);
+export function whileUnchanged<T>(doc: ShipPrefabDocumentV1, work: () => T): T {
+  return derivedOnce?.doc === doc
+    ? work()
+    : (SHARED_DERIVED.get(doc) ?? keepDerived(doc))(work);
 }
 
 /**
