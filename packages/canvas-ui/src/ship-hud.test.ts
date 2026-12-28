@@ -745,4 +745,9 @@ test("a wide helm shows only what can be used, as rings on the same keys", () =>
   }
   kit.click("fire-group-2");
   expect(selectGroup).toHaveBeenCalledExactlyOnceWith(2);
+  // What has to wait keeps its place and says why.
+  state.ping = { reason: "Too little charge" } as ShipHudState["ping"];
+  kit.paint();
+  expect(kit.find("ship-ping")).toMatchObject({ disabled: true });
+  expect(kit.find("ship-ping").label).toContain("Too little charge");
 });

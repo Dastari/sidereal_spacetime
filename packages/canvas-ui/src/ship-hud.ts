@@ -861,7 +861,12 @@ export function drawShipActions(
     const parts = [
       own.map((cell) => place(cell, false)),
       [...rings.skills],
-      switches.filter((c) => c.action).map((cell) => place(cell, true)),
+      switches
+        .filter(({ id }) =>
+          // What this ship cannot do at all is not there. What must wait is, and says why.
+          id === "ship-defense" ? defense : id !== "ship-dark" || dark,
+        )
+        .map((cell) => place(cell, true)),
     ];
     const places = parts.flatMap((part, i) =>
       part.map((p, n) => ({
