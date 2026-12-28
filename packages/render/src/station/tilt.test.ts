@@ -35,6 +35,38 @@ const drawn = (mesh: Mesh) =>
   mesh.isVisible ? mesh.subMeshes[0]!.indexCount / 3 : 0;
 
 describe("what the camera can see from where it leans", () => {
+  it("pauses during classification and packing without publishing a partial order", () => {
+    const tilt = createStationTilt(),
+      mesh = box(),
+      original = Array.from(mesh.getIndices()!),
+      repeat = (indices: number[]) => Array(200).fill(indices).flat();
+    mesh.setIndices(new Uint16Array(repeat(original)));
+    const before = mesh.getIndices();
+    let faces = 0;
+    const work = tilt.addSteps(mesh, () => {
+      faces++;
+      return 0;
+    });
+    let pauses = 0;
+    while (!work.next().done) {
+      expect(mesh.getIndices()).toBe(before);
+      if (!pauses) expect(faces).toBeLessThanOrEqual(1024);
+      pauses++;
+    }
+    // At least two breaks in each pass over 2,400 triangles.
+    expect(pauses).toBeGreaterThanOrEqual(4);
+    const single = box();
+    tilt.add(single);
+    const order = Array.from(single.getIndices()!);
+    expect(Array.from(mesh.getIndices()!)).toEqual([
+      ...repeat(order.slice(0, 30)),
+      ...repeat(order.slice(30)),
+    ]);
+    tilt.update(0.5, 0);
+    tilt.update(0.5, 1000);
+    expect(drawn(mesh)).toBe(200 * drawn(single));
+  });
+
   it("never draws an underside from above", () => {
     const tilt = createStationTilt(),
       mesh = box();
