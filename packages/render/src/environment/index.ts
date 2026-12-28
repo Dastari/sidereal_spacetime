@@ -184,10 +184,7 @@ export function material(
         "gasStrength",
         "viewportHeight",
       ],
-      samplers:
-        fragmentSource === skyCubeFragment
-          ? ["skyCube", "nebula", "nebula2"]
-          : ["nebula", "nebula2"],
+      samplers: cube ? ["skyCube", "nebula", "nebula2"] : ["nebula", "nebula2"],
       needAlphaBlending: alpha,
     },
   );
