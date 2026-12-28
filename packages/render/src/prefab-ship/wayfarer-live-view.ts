@@ -78,6 +78,27 @@ const EXTERIOR = new Set([
   "nose",
   "structure",
 ]);
+// Presentation-only pools, in the pinned layout's prefab metres. Keep the
+// sphere on its side of the partition even when a floor batch spans rooms.
+// Preserve height/range and hence the linear falloff directly below each pool.
+const poolBounds: ReadonlyMap<string, readonly [number, number, number]> =
+  new Map([
+    ["LT_pool_8", [-4.625, 0.3, 1.18]],
+    ["LT_pool_9", [-4.625, 2.75, 1.24]],
+    ["LT_pool_14", [-1.55, -5.15, 0.78]],
+    ["LT_pool_15", [-5.45, -5.15, 1.14]],
+    ["LT_pool_22", [-3.6, -5, 0.94]],
+    ["LT_pool_31", [-5, 2.75, 1.08]],
+    ["LT_pool_34", [-1, -3, 1.34]],
+  ]);
+
+export function wayfarerPool(name: string, location: [number, number, number]) {
+  const bounds = poolBounds.get(name);
+  if (!bounds) return { location, range: 1.8 };
+  const [x, y, range] = bounds;
+  return { location: [x, y, (location[2] * range) / 1.8] as const, range };
+}
+
 const LOUNGE = new Set([
   ...[-3, -2, -1, 0].flatMap((x) =>
     [-5, -4, -3, -2].map((y) => `FLOOR_lounge_${x}_${y}`),
@@ -544,9 +565,10 @@ export async function createWayfarerLiveView(
         }
       ).lights;
       for (const row of rows.filter((row) => selected.has(row.name))) {
+        const pool = wayfarerPool(row.name, row.location);
         const light = new PointLight(
           `wayfarer:${root.uniqueId}:${row.name}`,
-          Vector3.FromArray(prefabToShipLocal(row.location, [0, 0])),
+          Vector3.FromArray(prefabToShipLocal(pool.location, [0, 0])),
           scene,
         );
         light.parent = root;
@@ -556,7 +578,7 @@ export async function createWayfarerLiveView(
         light.intensityMode = Light.INTENSITYMODE_LUMINOUSINTENSITY;
         light.falloffType = Light.FALLOFF_STANDARD;
         light.radius = row.radius;
-        light.range = 1.8;
+        light.range = pool.range;
         light.shadowEnabled = false;
         light.includedOnlyMeshes = candidate!.meshes.filter((mesh) => {
           const region = mesh.metadata.authoredStudy.receiverRegion;
