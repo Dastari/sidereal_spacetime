@@ -4,7 +4,7 @@ import type { Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
 import { drawSurface } from "./card";
 import { drawIcon } from "./icon";
-import { alpha, chamfer, drawText } from "./text";
+import { alpha, chamfer, drawText, nameText, textWidth } from "./text";
 
 /** Corner brackets and faint edges around something in a 3D view. */
 export function drawHoloFrame(ui: CanvasUI, r: Rect, opacity = 1) {
@@ -36,6 +36,59 @@ export function drawHoloFrame(ui: CanvasUI, r: Rect, opacity = 1) {
   c.restore();
 }
 
+/** The roster must distinguish names even when their last letter differs.
+ * Use the normal label until it would be cut, then balance two lines. */
+export function drawCrewName(
+  ui: CanvasUI,
+  name: string,
+  r: Rect,
+  size: number,
+  align: "center" | "left",
+  color?: string,
+) {
+  const value = nameText(name);
+  const x = r.x + (align === "center" ? r.w / 2 : 0);
+  const least = Math.min(size, Math.max(11, Math.round(size * 0.75)));
+  if (textWidth(ui, value, least) <= r.w) {
+    drawText(ui, value, x, r.y + (r.h - size) / 2, {
+      size,
+      least,
+      align,
+      color,
+      width: r.w,
+    });
+    return false;
+  }
+  const letters = Array.from(value);
+  const middle = Math.ceil(letters.length / 2);
+  let split = middle;
+  for (let d = 0; d < middle / 3; d++) {
+    if (letters[middle + d] === " ") {
+      split = middle + d;
+      break;
+    }
+    if (letters[middle - d] === " ") {
+      split = middle - d;
+      break;
+    }
+  }
+  const lines = [
+    letters.slice(0, split).join("").trimEnd(),
+    letters.slice(split).join("").trimStart(),
+  ];
+  const line = Math.min(size, Math.floor(r.h / 2));
+  const widest = Math.max(...lines.map((t) => textWidth(ui, t, line)));
+  const c = ui.ctx;
+  c.save();
+  c.translate(x, r.y + r.h / 2 - line);
+  c.scale(Math.min(1, r.w / Math.max(1, widest)), 1);
+  lines.forEach((t, i) =>
+    drawText(ui, t, 0, i * line, { size: line, align, color }),
+  );
+  c.restore();
+  return true;
+}
+
 export interface NamePlateProps {
   readonly name: string;
   readonly detail?: string;
@@ -60,20 +113,27 @@ export function drawNamePlate(ui: CanvasUI, r: Rect, props: NamePlateProps) {
   const sub = Math.max(10, size * 0.72);
   const top = r.y + (r.h - size - (detail ? sub + 3 : 0)) / 2;
   const middle = r.x + r.w / 2;
-  drawText(ui, name, middle, top, {
-    name: true,
-    size,
-    align: "center",
-    width: r.w - 12,
-  });
+  const label = {
+    x: r.x + 6,
+    y: r.y + 1,
+    w: r.w - 12,
+    h: r.h - 2 - (detail ? sub + 3 : 0),
+  };
+  const wrapped = drawCrewName(ui, name, label, size, "center");
   if (detail)
-    drawText(ui, detail.toUpperCase(), middle, top + size + 3, {
-      size: sub,
-      color: alpha(palette.blue, emphasis > 0.5 ? 1 : 0.85),
-      tracking: sub * 0.05,
-      align: "center",
-      width: r.w - 12,
-    });
+    drawText(
+      ui,
+      detail.toUpperCase(),
+      middle,
+      wrapped ? label.y + label.h + 1 : top + size + 3,
+      {
+        size: sub,
+        color: alpha(palette.blue, emphasis > 0.5 ? 1 : 0.85),
+        tracking: sub * 0.05,
+        align: "center",
+        width: r.w - 12,
+      },
+    );
   c.restore();
 }
 

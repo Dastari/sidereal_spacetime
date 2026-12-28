@@ -22,6 +22,7 @@ import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { bangAt, bangOf } from "./station-hearing";
 import { attackedPerson, shotAtCamera } from "./station-watch";
 import { completedWorldSteps } from "./world-clock";
+import { showSoon } from "./combat-told";
 import { noteStationFight } from "./station-ways";
 import { calibreBallisticsForWeapon } from "@sidereal/sim/combat-damage";
 import {
@@ -120,8 +121,9 @@ export function isStunned(
 }
 export function clearAim(ctx: Context, characterId: string) {
   const aim = ctx.db.combatAim.characterId.find(characterId);
-  if (aim?.active)
-    ctx.db.combatAim.characterId.update({ ...aim, active: false });
+  if (!aim?.active) return;
+  ctx.db.combatAim.characterId.update({ ...aim, active: false });
+  showSoon(characterId);
 }
 function upsertAim(
   ctx: Context,
@@ -140,6 +142,7 @@ function upsertAim(
   if (ctx.db.combatAim.characterId.find(characterId))
     ctx.db.combatAim.characterId.update(row);
   else ctx.db.combatAim.insert(row);
+  showSoon(characterId);
 }
 export function setAim(ctx: Context, args: { active: boolean; angle: number }) {
   const actor = actorFor(ctx);
@@ -433,6 +436,7 @@ function writeAction(
   const next = patch(old ?? emptyAction(characterId));
   if (old) ctx.db.combatAction.characterId.update(next);
   else ctx.db.combatAction.insert(next);
+  showSoon(characterId);
 }
 
 /** Stun a struck character: no aiming or firing until the stun ends; their aim drops now. */
@@ -784,6 +788,7 @@ function executeShot(
   if (ctx.db.combatImpact.characterId.find(actor.id))
     ctx.db.combatImpact.characterId.update(impact);
   else ctx.db.combatImpact.insert(impact);
+  showSoon(actor.id);
   if (!evaBody)
     bangOf(
       ctx,
@@ -1470,69 +1475,4 @@ export function stepCombat(ctx: Context) {
       due.push(action);
   }
   for (const action of due) detonate(ctx, action);
-}
-
-export const combatActionProjection = t.row("CombatActionStatus", {
-  characterId: t.string().primaryKey(),
-  shipId: t.string(),
-  deckId: t.string(),
-  definitionId: t.string(),
-  mode: t.string(),
-  shotSequence: t.u64(),
-  shotMicros: t.u64(),
-  originX: t.f64(),
-  originY: t.f64(),
-  pointsJson: t.string(),
-  landX: t.f64(),
-  landY: t.f64(),
-  detonateMicros: t.u64(),
-  detonated: t.bool(),
-  blastRadiusM: t.f64(),
-  reloadSequence: t.u64(),
-  reloadUntilMicros: t.u64(),
-  stunnedUntilMicros: t.u64(),
-  stunSequence: t.u64(),
-  spinStartMicros: t.u64(),
-});
-/**
- * Latest combat action of every body on the viewer's own current deck, the viewer included (the
- * same relation as `current_interior_crew`): weapon catalogue id and mode, ray end points, a thrown
- * charge's landing and detonation, reload and stun timing. It carries no item UUIDs, energy, damage
- * or target identities, and only actions taken aboard the viewer's ship.
- */
-export function visibleCombatActions(
-  ctx: ReadContext,
-  visible:
-    | {
-        actor: { id: string };
-        bodies: readonly { body: { id: string; shipId: string } }[];
-      }
-    | undefined,
-) {
-  if (!visible) return [];
-  const out = [];
-  for (const { body } of visible.bodies) {
-    const row = ctx.db.combatAction.characterId.find(body.id);
-    if (!row) continue;
-    const here = row.shipId === body.shipId;
-    // Never the UUID of the item that reloads or spins: the view carries catalogue ids only.
-    const {
-      reloadItemId: _reloadItemId,
-      spinItemId: _spinItemId,
-      spinShotMicros: _spinShotMicros,
-      reloadStartMicros: _reloadStartMicros,
-      reloadFromEnergy: _reloadFromEnergy,
-      ...visibleRow
-    } = row;
-    out.push({
-      ...visibleRow,
-      shipId: body.shipId,
-      // Shots taken aboard another ship are not in this deck's frame.
-      shotSequence: here ? row.shotSequence : 0n,
-      pointsJson: here ? row.pointsJson : "[]",
-      detonateMicros: here ? row.detonateMicros : 0n,
-      spinStartMicros: here ? row.spinStartMicros : 0n,
-    });
-  }
-  return out;
 }

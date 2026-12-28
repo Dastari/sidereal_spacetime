@@ -195,6 +195,10 @@ const roomsFor = ({
   original,
   profile,
 }: ShipDesign): readonly ShipRoomStamp[] => {
+  if (!profile.kinds.length)
+    return SHIP_ROOM_STAMPS.filter(
+      (r) => !r.mounts.length && !r.fixtures.length,
+    );
   const bridge = profile.unbuilt && bridgeStamp(bridgeStampId(original.id));
   return profile.unbuilt
     ? [...(bridge ? [bridge] : []), ...SHIP_LOCK_STAMPS, ...SHIP_ROOM_STAMPS]
@@ -341,7 +345,8 @@ export function shelfGroups(
         },
       ];
     });
-  return [
+  const structureOnly = !design.profile.kinds.length;
+  const groups: DesignerPartGroup[] = [
     {
       id: "rooms",
       label: "Rooms",
@@ -442,7 +447,9 @@ export function shelfGroups(
       id: "outside",
       label: "Outside",
       icon: "thruster",
-      note: "Add or remove hull tiles inside your plan, or mount engines, side guns, and roof parts.",
+      note: structureOnly
+        ? "Add or remove hull tiles on this deck."
+        : "Add or remove hull tiles inside your plan, or mount engines, side guns, and roof parts.",
       parts: [
         {
           id: HULL_ADD_TOOL,
@@ -486,16 +493,21 @@ export function shelfGroups(
             ? {}
             : { off: "No exterior hull tile can be removed" }),
         },
-        ...parts(false, ({ id }) =>
-          design.hasPlace(id)
-            ? ""
-            : design.pieces.some(({ what }) => what === id)
-              ? "Already in every place for it"
-              : "No place for it on this ship",
-        ),
+        ...(structureOnly
+          ? []
+          : parts(false, ({ id }) =>
+              design.hasPlace(id)
+                ? ""
+                : design.pieces.some(({ what }) => what === id)
+                  ? "Already in every place for it"
+                  : "No place for it on this ship",
+            )),
       ],
     },
   ];
+  return structureOnly
+    ? groups.filter(({ id }) => id !== "machines" && id !== "furniture")
+    : groups;
 }
 
 /** Only what fits in the place of the chosen piece. */

@@ -92,6 +92,8 @@ const MOMENTARY = [
   "shipLoadedTubes",
   "shipMissileLock",
   "shipMountTrace",
+  "shipTraceTold",
+  "shipBarrelTold",
   "shipRailCharge",
 ] as const satisfies readonly (keyof Db)[];
 /** Where the captain is and what they press. */

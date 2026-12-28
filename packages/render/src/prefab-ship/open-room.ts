@@ -6,6 +6,7 @@
  * Nothing is cut and no room is built. Each hole gets a small plate, and the shader follows the line of sight
  * from there into the room, so the room keeps its depth when the ship or the camera turns.
  */
+import { useNativeShaders } from "../native-shaders";
 import type { Scene } from "@babylonjs/core/scene";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -357,8 +358,11 @@ export function lookInto(
   const material = new ShaderMaterial(
     "ship-open-room",
     scene,
-    { vertexSource, fragmentSource },
+    useNativeShaders(scene) ? nativeSource : { vertexSource, fragmentSource },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position", ATTRIBUTE],
       uniforms: [
         ...["world", "view", "viewProjection", "low", "high", "opening"],
@@ -418,3 +422,147 @@ export function openRoomSample(scene: Scene) {
   mesh.isVisible = false;
   return mesh;
 }
+
+const nativeSource = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute inside: vec3f;
+uniform world: mat4x4f;
+uniform view: mat4x4f;
+uniform viewProjection: mat4x4f;
+varying vInside: vec3f;
+varying vAt: vec3f;
+varying vWay: vec3f;
+varying vAppear: f32;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  var w: mat4x4f = uniforms.world;
+  vertexOutputs.vAppear = (w[3].w - 1.0) * ${APPEAR_STEPS}.0;
+  w[3].w = 1.0;
+  var at: vec4f = w * vec4f(vertexInputs.position, 1.0);
+  let eye = -(uniforms.view[3].xyz * mat3x3f(uniforms.view[0].xyz, uniforms.view[1].xyz, uniforms.view[2].xyz));
+  vertexOutputs.vWay = (at.xyz - eye) * mat3x3f(w[0].xyz, w[1].xyz, w[2].xyz);
+  vertexOutputs.vInside = vertexInputs.inside;
+  vertexOutputs.vAt = vertexInputs.position;
+  at = vec4f(at.xyz-(normalize(at.xyz - eye) * 0.32), at.w);
+  vertexOutputs.position = uniforms.viewProjection * at;
+}`,
+  fragmentSource: /* wgsl */ `
+varying vInside: vec3f;
+varying vAt: vec3f;
+varying vWay: vec3f;
+varying vAppear: f32;
+uniform low: vec3f;
+uniform high: vec3f;
+uniform opening: vec3f;
+uniform wall: vec3f;
+uniform band: vec3f;
+uniform trim: vec3f;
+uniform lamps: f32;
+uniform holes: array<vec4f, ${HOLES}>;
+uniform machineLow: array<vec4f, ${MACHINES}>;
+uniform machineHigh: array<vec4f, ${MACHINES}>;
+uniform machinePaint: array<vec4f, ${MACHINES}>;
+fn line(x: f32, width: f32) -> f32 {
+  return 1.0 - smoothstep(width * 0.5, width, abs(fract(x + 0.5) - 0.5));
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  ${leaveOutDots("fragmentInputs.vAppear", ShaderLanguage.WGSL)}
+  let way = normalize(fragmentInputs.vWay);
+  let step1 = 1.0 / (abs(way) + vec3f(1e-5)) * (step(vec3f(0.0), way) * 2.0 - 1.0);
+  let begin = fragmentInputs.vInside;
+  let thick = max(0.0, begin.y - uniforms.high.y) / max(1e-3, -way.y);
+  let p = begin + way * thick;
+  var rim: f32 = 0.0;
+  for (var i: i32 = 0; i < ${HOLES}; i++) {
+    let hole = uniforms.holes[i];
+    if (hole.w > 0.0) { rim = max(rim, 1.0 - length(fragmentInputs.vAt - hole.xyz) / hole.w); }
+  }
+  rim = smoothstep(0.02, 0.4, rim);
+  var colour: vec3f;
+  if (p.x < uniforms.low.x || p.x > uniforms.high.x || p.z < uniforms.low.z || p.z > uniforms.high.z || (begin.y > uniforms.high.y && way.y >= 0.0)) {
+    colour = vec3f(0.035, 0.036, 0.045) * (1.0 + 1.6 * line((p.x + p.z) * 2.2, 0.16));
+  } else {
+    let far3 = (mix(uniforms.low, uniforms.high, step(vec3f(0.0), way)) - p) * step1;
+    var t: f32 = min(far3.x, min(far3.y, far3.z));
+    var n: vec3f = vec3f(0.0);
+    var hit: i32 = -1;
+    var a: vec4f;
+    var b: vec4f;
+    for (var i: i32 = 0; i < ${MACHINES}; i++) {
+      let lo = uniforms.machineLow[i];
+      let hi = uniforms.machineHigh[i];
+      if (hi.w < 0.5) { continue; }
+      let one = (lo.xyz - p) * step1;
+      let two = (hi.xyz - p) * step1;
+      let near = min(one, two);
+      let away = max(one, two);
+      let enter = max(near.x, max(near.y, near.z));
+      let leave = min(away.x, min(away.y, away.z));
+      if (enter < leave && enter > 0.0 && enter < t) {
+        t = enter;
+        hit = i;
+        a = lo;
+        b = hi;
+        n = select(select(vec3f(0.0, 0.0, 1.0), vec3f(1.0, 0.0, 0.0), enter == near.x), vec3f(0.0, 1.0, 0.0), enter == near.y);
+      }
+    }
+    let q = p + way * t;
+    var lampLight: f32 = 0.0;
+    if (hit >= 0) {
+      var paint: vec4f = uniforms.machinePaint[0];
+      for (var i: i32 = 0; i < ${MACHINES}; i++) { if (i == hit) { paint = uniforms.machinePaint[i]; } }
+      let size = b.xyz - a.xyz;
+      let at = (q - a.xyz) / size;
+      let rest = min(at, 1.0 - at) * size + n * 9.0;
+      let edge = min(rest.x, min(rest.y, rest.z));
+      colour = paint.rgb;
+      if (n.y > 0.5) {
+        colour *= mix(1.2, 0.6, smoothstep(0.09, 0.12, edge));
+        var row: vec2f = (at.xz - 0.5) * size.xz;
+        if (size.x < size.z) { row = row.yx; }
+        lampLight = step(abs(row.y), 0.05) * step(abs(row.x), 0.34) * step(abs(fract(row.x * 4.5) - 0.5), 0.3);
+      } else {
+        colour *= select(0.78, 0.62, n.x > 0.5);
+        colour = mix(colour, vec3f(0.05, 0.052, 0.062), step(q.y - uniforms.low.y, 0.14));
+        colour = mix(colour, uniforms.trim * 0.8, step(abs(at.y - 0.78), 0.05) * step(0.5, size.y));
+      }
+      colour *= 0.55 + 0.45 * smoothstep(0.0, 0.035, edge);
+    } else if (t == far3.y) {
+      let border = min(q.xz - uniforms.low.xz, uniforms.high.xz - q.xz);
+      let side = min(border.x, border.y);
+      let joint = max(line(q.x, 0.035), line(q.z, 0.035));
+      let plate = fract(sin(dot(floor(q.xz), vec2f(12.99, 78.2))) * 43758.5);
+      colour = vec3f(0.34, 0.36, 0.42) * (0.86 + 0.24 * plate) * (1.0 - 0.6 * joint);
+      colour = mix(colour, uniforms.band, step(side, 0.3));
+      colour = mix(colour, uniforms.trim, step(abs(side - 0.62), 0.05));
+      colour *= 0.45 + 0.55 * smoothstep(0.0, 0.5, side);
+      for (var i: i32 = 0; i < ${MACHINES}; i++) {
+        let lo = uniforms.machineLow[i];
+        let hi = uniforms.machineHigh[i];
+        if (hi.w < 0.5) { continue; }
+        let off = max(max(lo.xz - q.xz, q.xz - hi.xz), vec2f(0.0));
+        colour *= 0.5 + 0.5 * smoothstep(0.0, 0.28, length(off));
+      }
+      n = vec3f(0.0, 1.0, 0.0);
+    } else {
+      let up = q.y - uniforms.low.y;
+      let along = select(q.x, q.z, t == far3.x);
+      let panel = max(line(along * 0.5, 0.018), step(abs(up - 1.6), 0.02));
+      colour = mix(uniforms.band, uniforms.wall, step(0.85, up));
+      colour = mix(colour, uniforms.trim, step(abs(up - 0.85), 0.06));
+      colour *= (select(0.95, 0.8, t == far3.x)) * (1.0 - 0.75 * panel) * (0.5 + 0.5 * smoothstep(0.0, 0.3, up));
+      lampLight = step(abs(up - 2.12), 0.07) * step(0.08, abs(fract(along * 0.5 + 0.5) - 0.5));
+    }
+    let room = uniforms.high - uniforms.low;
+    let beside = min(q.xz - uniforms.low.xz, uniforms.high.xz - q.xz);
+    let glow = uniforms.lamps * (1.9 + 1.3 * exp(-min(beside.x, beside.y) * 0.9));
+    let pool = 1.0 - smoothstep(0.35, 1.5, length(q.xz - uniforms.opening.xz));
+    colour *= vec3f(1.0, 0.9, 0.74) * glow + vec3f(0.62, 0.7, 0.85) * (0.16 + 0.6 * pool);
+    colour /= 1.0 + 0.8 * max(colour.r, max(colour.g, colour.b));
+    colour = mix(colour, vec3f(1.0, 0.78, 0.42) * (0.04 + 1.1 * uniforms.lamps), lampLight);
+  }
+  fragmentOutputs.color = vec4f(colour * mix(0.12, 1.0, rim), 1.0);
+}`,
+};

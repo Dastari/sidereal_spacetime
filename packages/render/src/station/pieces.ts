@@ -475,6 +475,7 @@ const fixture: Record<string, StationPiece<StationFixtureSpec>> = {
   "berth-board"() {},
   "supply-board"() {},
   "drill-panel"() {},
+  "damage-board"() {},
   "route-map"() {},
   "drone-pad"(sink, { size: [w, d] }) {
     const r = Math.max(w, d, 2) / 2;

@@ -6,12 +6,18 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import {
-  KEYSTONE_PLAN as plan,
+  KEYSTONE_PLAN,
+  NELCYNDA_PLAN,
   TUMBE_PLAN,
   type StationPlan,
 } from "@sidereal/content/station-plan";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { prefabEvaModel } from "@sidereal/sim/eva";
 import { holdRings, laneGates, laneLamps } from "@sidereal/sim/station-lanes";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { hidesShip } from "../see-player";
+import { nearStation, wholeShip } from "../see-ship";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import { stationCratePose } from "./cargo";
 import { hullPlates, type HullPlate } from "./hull-floor";
@@ -41,6 +47,7 @@ const kit = createStationKit(
     );
   }),
 );
+const plan = KEYSTONE_PLAN;
 let engine: NullEngine, scene: Scene;
 /** The docks once the pieces of their berths are loaded. */
 async function dockingView(first = state()) {
@@ -310,6 +317,56 @@ it("leaves the way through a gate free, and connects its parts", () => {
   );
   // The dish of a large ship reaches 8.5 m.
   expect(low).toBeGreaterThanOrEqual(9.5);
+});
+
+it("opens its gates for the own ship: all of them stand where the game looks for it", async () => {
+  for (const plan of [KEYSTONE_PLAN, TUMBE_PLAN, NELCYNDA_PLAN])
+    for (const { at } of laneGates(plan))
+      for (const metres of [0, 40]) {
+        const far = 1 + metres / Math.hypot(...at);
+        expect(
+          nearStation(
+            { plan, pose: { x: 7, y: 9 } },
+            { x: 7 + at[0] * far, y: 9 + at[1] * far },
+          ),
+        ).toBe(true);
+      }
+  const view = await dockingView();
+  view.update(state(), origin, 1);
+  // Shaders ask the source of a copy.
+  const meshes = part("station-lane-gates").getChildMeshes(),
+    sources = meshes.map((mesh) => (mesh as InstancedMesh).sourceMesh);
+  expect(meshes.length).toBeGreaterThan(0);
+  for (const mesh of [
+    ...meshes,
+    ...sources,
+    scene.getMeshByName("station-berth-numbers"),
+  ])
+    // Letters need a page to draw on.
+    if (mesh) expect(hidesShip(mesh)).toBe(true);
+});
+
+it("opens over all of the ship, not only over its deck", () => {
+  const ship = prefabEvaModel(
+      prefabById("fed.s.wren")!,
+      defaultPrefabComponentCatalog(),
+    )!,
+    frame = wholeShip(ship);
+  expect(ship.engines!.length).toBeGreaterThan(0);
+  for (const { at, lengthM, halfWidthM } of ship.engines!) {
+    expect(frame.centerY - frame.halfY!).toBeLessThanOrEqual(at[1] - lengthM);
+    expect(frame.centerX + frame.halfX!).toBeGreaterThanOrEqual(
+      at[0] + halfWidthM,
+    );
+  }
+  for (const [x, y] of ship.hull.flatMap(({ outline }) => outline.outer)) {
+    expect(Math.abs(x - frame.centerX)).toBeLessThanOrEqual(
+      frame.halfX! + 1e-9,
+    );
+    expect(Math.abs(y - frame.centerY)).toBeLessThanOrEqual(
+      frame.halfY! + 1e-9,
+    );
+  }
 });
 
 it("says stop, go and wait at a gate by shape, not by colour alone", async () => {

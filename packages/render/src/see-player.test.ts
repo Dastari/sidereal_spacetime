@@ -348,6 +348,6 @@ test("in WebGL2 both halves of a program end the block of the scene with a semic
   await vi.waitFor(() => expect(program._fragmentSourceCode).toBeTruthy());
   for (const code of [program._vertexSourceCode, program._fragmentSourceCode])
     expect(code).toMatch(
-      /uniform Scene\s*\{[^}]*mat4 inverseProjection;\s*vec4 seePlayer;[^}]*\}\s*;/,
+      /uniform Scene\s*\{[^}]*mat4 inverseProjection;\s*(?:vec4 viewportInfo;\s*)?vec4 seePlayer;[^}]*\}\s*;/,
     );
 });

@@ -75,7 +75,9 @@ function create(
       clip: () => void (clip = pending),
       createLinearGradient: () => ({ addColorStop: noop }),
       createRadialGradient: () => ({ addColorStop: noop }),
-      measureText: (value: string) => ({ width: value.length * 7 }),
+      measureText: (value: string) => ({
+        width: value.length * 7 + (value.match(/W/g)?.length ?? 0) * 12,
+      }),
       fillText: (value: string, x: number, y: number) =>
         void text.push({ value, x, y, clip }),
     } as Record<PropertyKey, unknown>,
@@ -116,6 +118,7 @@ function create(
     style: {},
   } as unknown as HTMLCanvasElement;
   const actions = {
+    version: "0.23.0",
     signIn: vi.fn(),
     signOut: vi.fn(),
     development: vi.fn(),
@@ -227,7 +230,8 @@ const SIZES = [
   [375, 667],
 ] as const;
 const full = person("a", {
-  location: "On board",
+  location: "Keystone Station",
+  level: 12,
   health: { value: 90, max: 100 },
   suit: {
     oxygen: { value: 80, max: 100 },
@@ -276,41 +280,56 @@ describe("choosing a character", () => {
         const people = [full, ...crew("b", "c", "d")].slice(0, n);
         const f = create(w, h, chosen(people));
         if (!n) f.key("Escape");
+        f.settle();
         const { controls } = f.ui.snapshot();
         const { viewport } = f.ui.layout;
-        const buttons = controls.filter(
-          ({ id }) => !id.startsWith("stage-") && !id.startsWith("equipment"),
-        );
-        expect(controls.filter((c) => /^slot-(?!new)/.test(c.id)).length).toBe(
-          n,
-        );
-        expect(!!f.control("slot-new")).toBe(n < 4);
-        for (const { rect: r } of buttons) {
+        expect(controls.some((c) => c.id.startsWith("slot-"))).toBe(false);
+        expect(!!f.control("new-character")).toBe(n < 4);
+        expect(!!f.control("enter-world")).toBe(n > 0);
+        const targets = controls.filter((c) => c.id !== "sign-out");
+        for (const { rect: r } of targets) {
           expect(r.x).toBeGreaterThanOrEqual(-0.5);
           expect(r.y).toBeGreaterThanOrEqual(-0.5);
           expect(r.x + r.w).toBeLessThanOrEqual(viewport.w + 0.5);
           expect(r.y + r.h).toBeLessThanOrEqual(viewport.h + 0.5);
+          for (const { rect: q } of targets)
+            if (q !== r)
+              expect(q.x >= r.x + r.w - 0.5 || r.x >= q.x + q.w - 0.5).toBe(
+                true,
+              );
         }
-        const play = f.control("enter-world")!;
-        expect(play.disabled ?? false).toBe(n === 0);
-        for (const other of buttons)
-          if (other.id !== "enter-world")
-            expect(
-              other.rect.x >= play.rect.x + play.rect.w - 0.5 ||
-                play.rect.x >= other.rect.x + other.rect.w - 0.5 ||
-                other.rect.y >= play.rect.y + play.rect.h - 0.5 ||
-                play.rect.y >= other.rect.y + other.rect.h - 0.5,
-              `${other.id} overlaps Play`,
-            ).toBe(true);
         f.ui.dispose();
       }
     }
   });
+  it.each(SIZES)(
+    "retains the entire 40-letter name and level at %i by %i",
+    (w, h) => {
+      const name = "W".repeat(39) + "X";
+      const f = create(
+        w,
+        h,
+        chosen([
+          person("a", { name, level: 42, location: "Keystone" }),
+          ...crew("b", "c", "d"),
+        ]),
+      );
+      f.settle();
+      const label = f.text
+        .map((t) => t.value)
+        .join("")
+        .replaceAll(" ", "");
+      expect(label).toContain(name + "·LV42");
+      f.ui.dispose();
+    },
+  );
   it("shows only what the server sent for the selected character", () => {
     const f = create(1920, 1080, chosen([full, person("b")]));
-    expect(f.shown("On board")).toBe(true);
+    expect(f.shown("KEYSTONE STATION")).toBe(true);
+    expect(f.shown("LV 12")).toBe(true);
+    expect(f.shown("SHIP A")).toBe(false);
     f.set(chosen([full, person("b")], { activeId: "b" }));
-    expect(f.shown("On board")).toBe(false);
+    expect(f.shown("HEALTH")).toBe(false);
     expect(f.shown("undefined")).toBe(false);
     expect(f.shown("NaN")).toBe(false);
     f.ui.dispose();
@@ -322,7 +341,7 @@ describe("choosing a character", () => {
     f.actions.select.mockImplementation(
       () => new Promise((resolve) => (settle = resolve)),
     );
-    f.press("slot-c");
+    f.press("stage-c");
     expect(f.actions.select).toHaveBeenCalledExactlyOnceWith("c");
     expect(f.ui.layout.spots[0].id).toBe("c");
     f.set(chosen(people, { busy: "select" }));
@@ -363,7 +382,7 @@ describe("choosing a character", () => {
     const people = crew("a", "b");
     const f = create(1366, 768, chosen(people));
     f.actions.select.mockResolvedValue(false);
-    f.press("slot-b");
+    f.press("stage-b");
     expect(f.ui.layout.spots[0].id).toBe("b");
     await tick();
     f.set(chosen(people, { error: "Leave the seat first" }));
@@ -379,6 +398,7 @@ describe("choosing a character", () => {
     expect(f.actions.select).toHaveBeenLastCalledWith("b");
     f.key("3", "Digit3");
     expect(f.actions.select).toHaveBeenLastCalledWith("c");
+    f.settle();
     f.press("stage-a");
     expect(f.actions.select).toHaveBeenLastCalledWith("a");
     f.key("9", "Digit9");
@@ -391,10 +411,10 @@ describe("choosing a character", () => {
       1080,
       chosen(crew("a", "b"), { activeId: undefined }),
     );
-    expect(f.control("enter-world")?.disabled).toBe(true);
+    expect(f.control("enter-world")).toBeUndefined();
     f.key("Enter");
     expect(f.actions.enter).not.toHaveBeenCalled();
-    expect(f.ui.layout.spots[0].id).toBeUndefined();
+    expect(f.control("stage-a")).toBeDefined();
     f.ui.dispose();
   });
   it("turns the character without changing the selection", () => {
@@ -433,7 +453,58 @@ describe("choosing a character", () => {
   });
 });
 
+it("backs out while the character is leaving the pad", () => {
+  const f = create(1280, 720, chosen(crew("a"), { busy: "enter" }));
+  f.key("Escape");
+  expect(f.actions.cancel).toHaveBeenCalledOnce();
+  f.ui.dispose();
+});
+
 describe("creating a character", () => {
+  it.each([
+    [960, 540],
+    [1280, 720],
+    [844, 390],
+  ])("keeps the Miner heading above the preview at %i by %i", (w, h) => {
+    const f = create(w, h, chosen([]));
+    f.press("character-name");
+    f.type("Ana");
+    f.press("create-character");
+    f.press("story-miner");
+    const compact = !f.control("change-perks");
+    if (compact) {
+      expect(f.ui.layout.spots).toHaveLength(0);
+      f.press("background-next");
+    }
+    expect(f.ui.layout.spots.length).toBeGreaterThan(0);
+    const top = f.ui.layout.characterRect(f.ui.layout.centre).y;
+    const heading = f.text.find(
+      (t) => t.value === "2 / 3" || t.value === "NEW CHARACTER",
+    );
+    expect(heading).toBeDefined();
+    expect(top).toBeGreaterThan(heading!.y + 24);
+    f.press("background-next");
+    if (compact) expect(f.ui.layout.spots).toHaveLength(0);
+    f.ui.dispose();
+  });
+  it.each([
+    [960, 540],
+    [1280, 720],
+    [1920, 1080],
+  ])("shows every letter on the final creation step at %i by %i", (w, h) => {
+    const f = create(w, h, chosen([]));
+    const name = "W".repeat(39) + "X";
+    f.press("character-name");
+    f.type(name);
+    f.press("create-character");
+    if (!f.control("change-perks")) f.press("background-next");
+    f.press("background-next");
+    expect(f.control("confirm-character")).toBeDefined();
+    const lines = f.text.filter((t) => /^W+X?$/.test(t.value.trim()));
+    expect(lines.map((t) => t.value.trim()).join("")).toBe(name);
+    expect(lines).toHaveLength(w === 960 ? 1 : 2);
+    f.ui.dispose();
+  });
   it("opens for an account without characters and submits the typed name", async () => {
     const f = create(1920, 1080, chosen([]));
     expect(f.ui.snapshot().mode).toBe("create");
@@ -557,42 +628,21 @@ describe("creating a character", () => {
   });
   it("offers no new character when all slots are used", () => {
     const f = create(1920, 1080, chosen(crew("a", "b", "c", "d")));
-    expect(f.control("new-character")?.disabled).toBe(true);
+    expect(f.control("new-character")).toBeUndefined();
     expect(f.control("slot-new")).toBeUndefined();
     f.ui.dispose();
   });
 });
 
-describe("customising a character", () => {
-  it("previews edits, saves the complete look and leaves on success", async () => {
-    const people = [
-      person("a", { look: { hair: "#123456", extra: 1 } as never }),
-    ];
-    const f = create(1920, 1080, chosen(people));
-    f.press("customize");
-    expect(f.control("save-look")?.disabled).toBe(true);
-    f.press("editor-tab-body");
-    f.press("randomise");
-    expect(f.actions.stageChanged).toHaveBeenCalled();
-    const { look } = f.ui.cast()[0];
-    expect(look).toMatchObject({ extra: 1 });
-    f.press("save-look");
-    expect(f.actions.customize).toHaveBeenCalledExactlyOnceWith(look);
-    await tick();
-    f.paint();
-    expect(f.ui.snapshot().mode).toBe("select");
-    f.ui.dispose();
-  });
-  it("discards edits on Escape", () => {
-    const f = create(1920, 1080, chosen(crew("a")));
-    f.press("customize");
-    f.press("randomise");
-    f.key("Escape");
-    expect(f.ui.snapshot().mode).toBe("select");
-    expect(f.ui.cast()[0].look).toEqual({ hair: "#123456" });
-    expect(f.actions.customize).not.toHaveBeenCalled();
-    f.ui.dispose();
-  });
+it("keeps the version in the lower left and look editing out of selection", () => {
+  const f = create(1920, 1080, chosen(crew("a")));
+  f.actions.version = "0.23.0";
+  f.paint();
+  const version = f.text.find((t) => t.value === "v0.23.0")!;
+  expect(version.x).toBeLessThan(45);
+  expect(version.y).toBeGreaterThan(f.ui.layout.viewport.h - 32);
+  expect(f.control("customize")).toBeUndefined();
+  f.ui.dispose();
 });
 
 describe("before and after the roster", () => {
@@ -633,14 +683,14 @@ describe("before and after the roster", () => {
     expect(f.actions.cancel).toHaveBeenCalledOnce();
     f.ui.dispose();
   });
-  it("names the next deck without inviting the player back to the roster", () => {
+  it("keeps destination names out of the loading bar", () => {
     const f = create(960, 540, {
       kind: "loading",
       error: "",
       destination: "ALBATROSS",
     });
     f.paint();
-    expect(f.shown("Loading ALBATROSS")).toBe(true);
+    expect(f.shown("ALBATROSS")).toBe(false);
     expect(f.shown("Loading 3D view")).toBe(false);
     expect(f.control("cancel-loading")).toBeUndefined();
     f.ui.dispose();
@@ -662,10 +712,12 @@ describe("before and after the roster", () => {
         detail: "12.4 of 38.0 MB",
       });
       f.paint();
-      for (const text of ["42%", "Building the Atrium", "12.4 of 38.0 MB"])
-        expect(f.shown(text), text).toBe(true);
+      expect(f.shown("42%")).toBe(true);
+      for (const text of ["Building the Atrium", "12.4 of 38.0 MB"])
+        expect(f.shown(text)).toBe(false);
       expect(f.control("retry-loading")).toBeUndefined();
-      f.press("cancel-loading");
+      expect(f.control("cancel-loading")).toBeUndefined();
+      f.key("Escape");
       expect(f.actions.cancel).toHaveBeenCalledOnce();
       f.actions.progress = () => ({
         fraction: 0.2,
@@ -693,7 +745,7 @@ describe("before and after the roster", () => {
       f.ui.dispose();
     }
   });
-  it("keeps the name clear of the loading bar across all viewport sizes", () => {
+  it("drops labels and keeps the helmet in frame above the loading bar", () => {
     for (const [width, height] of SIZES) {
       const f = create(width, height, chosen(crew("a")), { stage: readyStage });
       f.settle();
@@ -709,7 +761,7 @@ describe("before and after the roster", () => {
         f.paint();
         clear();
       } while (f.ui.layout.moving);
-      expect(clear()).toBe(true);
+      expect(clear()).toBe(false);
       expect(f.ui.layout.frameRect().y).toBeGreaterThanOrEqual(0);
       f.ui.dispose();
     }

@@ -3,6 +3,8 @@
  * its many materials stay as they are: one soft shade lies in front of it, turned towards the nearest star. The day
  * side is not touched, so it is as colourful as the planet was made.
  */
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -96,8 +98,16 @@ export function createPlanetNight(
   const material = new ShaderMaterial(
     name + ":night",
     scene,
-    { vertexSource: planetNightVertex, fragmentSource: planetNightFragment },
+    useNativeShaders(scene)
+      ? planetNightVertexWGSL
+      : {
+          vertexSource: planetNightVertex,
+          fragmentSource: planetNightFragment,
+        },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position"],
       uniforms: ["world", "viewProjection", "toStar", "toEye", "dark", "whole"],
       needAlphaBlending: true,
@@ -135,3 +145,31 @@ export function createPlanetNight(
     },
   };
 }
+
+const planetNightVertexWGSL = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+uniform viewProjection: mat4x4f;
+uniform world: mat4x4f;
+varying vOff: vec3f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.vOff = mat3x3f(uniforms.world[0].xyz, uniforms.world[1].xyz, uniforms.world[2].xyz) * vertexInputs.position / length(uniforms.world[0].xyz);
+  vertexOutputs.position = uniforms.viewProjection * uniforms.world * vec4f(vertexInputs.position, 1.);
+}`,
+  fragmentSource: /* wgsl */ `
+varying vOff: vec3f;
+uniform toStar: vec3f;
+uniform toEye: vec3f;
+uniform dark: f32;
+uniform whole: f32;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let r = length(fragmentInputs.vOff);
+  let n = fragmentInputs.vOff + uniforms.toEye * sqrt(max(0., 1. - r * r));
+  let day = dot(n / max(1., r), uniforms.toStar);
+  let night = 1. - smoothstep(-.52, .28, day);
+  let rim = vec3f(.05, .09, .17) * smoothstep(.84, 1., r) * (1. - smoothstep(1., 1.1, r));
+  fragmentOutputs.color = vec4f(vec3f(.006, .010, .030) + rim, uniforms.dark * night * (1. - smoothstep(uniforms.whole, uniforms.whole * 1.14, r)));
+}`,
+};

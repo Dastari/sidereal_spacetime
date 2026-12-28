@@ -222,10 +222,10 @@ it.each(places)(
         // One black line across another, a shade apart, is nothing one can see.
         lightShare: 0.25,
       })) {
-        const { a, b, areaM2, at } = found;
+        const { a, b, areaM2, at, paints } = found;
         if (!KNOWN(found))
           flicker.push(
-            `from side ${side}: ${a} and ${b}, ${(areaM2 * 1e4).toFixed(0)} cm² at ${at[0].toFixed(2)}, ${(-at[2]).toFixed(2)}, ${(at[1] - floor).toFixed(3)} up`,
+            `from side ${side}: ${a} and ${b}, ${(areaM2 * 1e4).toFixed(0)} cm² at ${at[0].toFixed(2)}, ${(-at[2]).toFixed(2)}, ${(at[1] - floor).toFixed(3)} up, ${paints.join(" on ")}`,
           );
       }
       // A cut pane, a rail or a band must end in something.

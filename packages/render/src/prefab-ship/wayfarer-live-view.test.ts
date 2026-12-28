@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readWayfarerAuthoredStudy } from "@sidereal/content/wayfarer-authored-study";
 import { WAYFARER_GAMEPLAY_OBJECTS } from "@sidereal/content/wayfarer-authored-gameplay";
 import { FURNISHING_DEFAULT } from "@sidereal/content/wayfarer-furnishings";
-import { wayfarerVisiblePlacements } from "./wayfarer-live-view";
+import { wayfarerPool, wayfarerVisiblePlacements } from "./wayfarer-live-view";
 import {
   authoredInstanceMatrix,
   readAuthoredGlb,
@@ -23,6 +23,34 @@ const study = readWayfarerAuthoredStudy(
 );
 
 describe("live authored Wayfarer presentation contract", () => {
+  it("keeps all seven crossing lamp pools clear of solid partitions, even on a shared receiver", () => {
+    const walls = WAYFARER_GAMEPLAY_OBJECTS.filter(
+      (row) => row.role === "partition",
+    );
+    expect(walls.length).toBeGreaterThan(0);
+    for (const id of [8, 9, 14, 15, 22, 31, 34]) {
+      const name = "LT_pool_" + id;
+      const source = json("layout.json").lights.find(
+        (row: { name: string }) => row.name === name,
+      );
+      const {
+        location: [x, y, height],
+        range,
+      } = wayfarerPool(name, source.location);
+      // No segment in the light's entire sphere can touch a divider.
+      // Bounds and source heights use different deck datums, so use the
+      // conservative horizontal distance, valid at every receiver height.
+      for (const { min, max, object } of walls) {
+        const distance = Math.hypot(
+          Math.max(min[0] - x, 0, x - max[0]),
+          Math.max(min[1] - y, 0, y - max[1]),
+        );
+        expect(distance, name + " vs " + object).toBeGreaterThan(range);
+      }
+      expect(height / range).toBeCloseTo(source.location[2] / 1.8);
+    }
+  });
+
   it("uses the same accepted rotated/moved fixture matrix for mesh and local socket, and drops deleted fixtures", () => {
     const object = "Quarters_A_locker_lit";
     const source = study.instances.find((row) => row.object === object)!;

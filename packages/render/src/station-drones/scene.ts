@@ -7,12 +7,7 @@ import { DRONES, type DroneType } from "@sidereal/sim/drones";
 import { stationDeckId, wingToStation } from "@sidereal/sim/station-structure";
 import type { StationVessel } from "../station/vessel";
 import { createDroneHits, type DroneBreak } from "../weapon-feel/drone-effects";
-import {
-  BOARD_H,
-  BOARD_W,
-  createArenaBoard,
-  type ArenaBoardState,
-} from "./board";
+import { BOARD_H, createArenaBoard, type ArenaBoardState } from "./board";
 import { createArenaConsoles } from "./console";
 import type { DroneRow } from "./motion";
 import { createStationDrones, DRONE_ACCENT, type StationDrones } from "./view";
@@ -21,11 +16,11 @@ export type SceneDrone = DroneRow & { deck: number };
 /** Half the picture's height in metres from where the far models do. */
 const FAR_M = 10;
 const BEAM_M = 1.3;
-/** The damage board hangs out from its wall like a sign, over heads, turned to
- * the door people come in by and leaning back to the camera above them. */
+/** The damage board hangs flat along its wall, over heads, and leans back to the
+ * camera: that never turns, so a board across the wall shows it only an edge. */
 const BOARD_LEAN = 0.6,
   BOARD_HIGH_M = 2.2 + (BOARD_H / 2) * Math.cos(BOARD_LEAN),
-  BOARD_OUT_M = BOARD_W / 2 - 0.5;
+  BOARD_OUT_M = 0.1;
 
 export const droneModelUrl = (type: DroneType) =>
   `/assets/station/drones-r001/${type}.glb`;
@@ -76,7 +71,7 @@ export function createArenaDrones(
       x: x + Math.sin(facing) * BOARD_OUT_M,
       y: y + Math.cos(facing) * BOARD_OUT_M,
       z: (decks.get(f.deck)?.elevationM ?? 0) + BOARD_HIGH_M,
-      facing: facing + Math.PI / 2,
+      facing,
       lean: BOARD_LEAN,
     });
     onMesh?.(board.mesh);

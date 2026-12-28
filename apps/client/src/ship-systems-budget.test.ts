@@ -47,10 +47,16 @@ test("the estimate follows the owner's damage rows", () => {
     "Damage",
   ]);
   expect(budgetLines(budget)[0].value).toContain("(too little power)");
-  expect(budgetStatus(budget)).toMatch(
-    /^Something gets too little: \d+ errors?/,
-  );
+  expect(budgetStatus(budget)).toMatch(/^Design limits exceeded: \d+ errors?/);
   expect(budgetStatus({ ...budget, status: "ok" })).toBe(
-    "Everything gets what it needs",
+    "Within design limits",
+  );
+});
+
+test("an internal oxygen reserve has no standalone tank endurance estimate", () => {
+  const ship = compilePrefabShipSystems(prefabById("fed.l.bastion")!, catalog);
+  const lines = budgetLines(budgetOfReport(ship.report));
+  expect(lines.find((r) => r.label === "Life support")?.value).toBe(
+    "24 crew rated",
   );
 });
