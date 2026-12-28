@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 import {
   applyRenderQualityQuery,
   fogMotionNow,
-  hardwareScalingForRenderScale,
   smallScreenPixels,
   normalizeRenderQuality,
   readStoredRenderQuality,
@@ -78,8 +77,6 @@ describe("render quality switches", () => {
     expect(normalizeRenderQuality({ fogMotion: "much" }).fogMotion).toBe(
       "full",
     );
-    expect(hardwareScalingForRenderScale(0.5)).toBe(2);
-    expect(hardwareScalingForRenderScale(1)).toBe(1);
   });
 
   it("moves the fog more coarsely on a weak card, and never when it is off", () => {

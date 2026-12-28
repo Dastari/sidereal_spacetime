@@ -67,6 +67,14 @@ const POINTS_ABOVE: typeof POINTS = [
   [-0.2, -0.25],
   [0.2, -0.25],
 ];
+/** And of an upright body outside, over its feet. From up there a hull beside it first hides the legs. */
+const POINTS_BESIDE: typeof POINTS = [
+  [0, 1.35],
+  [-0.22, 1],
+  [0.22, 1],
+  [-0.12, 0.45],
+  [0.12, 0.45],
+];
 
 const NAME = "SeePlayer";
 /** What the circle never opens: people, the ground, and what lies far away. */
@@ -461,13 +469,15 @@ export function createSeePlayer(scene: Scene) {
     );
   }
   /** One ray in each frame, over what was drawn in the last one. */
-  function look(feet: Vector3, eye: Vector3) {
+  function look(feet: Vector3, eye: Vector3, lies: boolean) {
     const { above } = circle,
-      [across, up] = (above ? POINTS_ABOVE : POINTS)[next]!;
-    from.set(feet.x, feet.y + (above ? MIDDLE_M : up), feet.z);
+      [across, up] = (lies ? POINTS_ABOVE : above ? POINTS_BESIDE : POINTS)[
+        next
+      ]!;
+    from.set(feet.x, feet.y + (lies ? MIDDLE_M : up), feet.z);
     eye.subtractToRef(from, way);
     const flat = Math.hypot(way.x, way.z) || 1,
-      along = above ? up : 0;
+      along = lies ? up : 0;
     from.x += (-way.z * across + way.x * along) / flat;
     from.z += (way.x * across + way.z * along) / flat;
     eye.subtractToRef(from, way);
@@ -503,8 +513,10 @@ export function createSeePlayer(scene: Scene) {
     hits[next] = hit;
     next = (next + 1) % POINTS.length;
     const count = hits.filter(Boolean).length;
-    // Most of the body hides it, and most of it must show again to end it.
-    hidden = hidden ? count > 1 : count > 2;
+    // Most of the body hides it, and most of it must show again to end it. Beside a
+    // hull its legs are enough: that is where the hands work.
+    const few = circle.above && !lies ? 0 : 1;
+    hidden = count > (hidden ? few : few + 1);
   }
   return {
     /** True while the picture still changes. `feet` undefined: nobody to show. */
@@ -515,13 +527,14 @@ export function createSeePlayer(scene: Scene) {
       reducedMotion = false,
       /** The player's own ship at a berth, while its deck is shown. */
       docked?: SeeShip,
-      /** On a spacewalk: the camera looks down on them. */
-      above = false,
+      /** On a spacewalk: the camera looks down on them. Their body lies flat, or it is upright, as
+       * beside a hull. */
+      above: "flat" | "upright" | false = false,
       /** The room they build in. */
       room?: SeeRoom,
     ) {
       circle.step++;
-      circle.above = above;
+      circle.above = !!above;
       const before = circle.strength,
         shipBefore = circle.shipStrength,
         roomBefore = circle.roomStrength;
@@ -536,7 +549,7 @@ export function createSeePlayer(scene: Scene) {
         ? Math.min(1, shipBefore + shipStep)
         : Math.max(0, shipBefore - shipStep);
       if (feet) {
-        look(feet, eye);
+        look(feet, eye, above === "flat");
         circle.middle.set(feet.x, feet.y + MIDDLE_M, feet.z);
       } else if (hidden || hits.some(Boolean)) {
         hidden = false;

@@ -2,7 +2,12 @@
  * the shared editor core, so a draft is never a design that the rules would not allow. Publishing
  * writes an immutable `constructionBlueprint` revision using the existing prefab construction
  * format and never touches live ships. */
-import { SenderError } from "spacetimedb/server";
+import {
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+} from "spacetimedb/server";
+import type world from "./index";
 import { SHIP_PLANS, WREN_PLAN } from "@sidereal/content/prefabs";
 import {
   canonicalShipPrefabJson,
@@ -21,6 +26,10 @@ import {
   readAboutCommand,
   vesselStepWords,
 } from "@sidereal/sim/vessel-draft";
+import {
+  editFittings,
+  readFittingCommand,
+} from "@sidereal/sim/vessel-fittings";
 import { editDesignLines, readLineCommand } from "@sidereal/sim/vessel-lines";
 import {
   DEVELOPER_PROFILE,
@@ -52,6 +61,38 @@ export function prefabFromBlueprint(canonical: string): ShipPrefabDocumentV1 {
   if (!parsed?.prefab?.document)
     return fail("This published blueprint does not contain a ship design");
   return parseShipPrefabJson(JSON.stringify(parsed.prefab.document));
+}
+
+type Db = ReducerCtx<InferSchema<typeof world>>["db"];
+/** The design as it stands in the canonical text of a blueprint and in every ship built from it. */
+const designText = (canonical: string) =>
+  canonical.slice(
+    canonical.indexOf('"document":'),
+    canonical.lastIndexOf(',"revision":'),
+  );
+
+/** The revision published by a developer that this ship has, or nothing for a plan of the game. */
+export function publishedDesignAboard(db: Db, shipId: string) {
+  const published = [
+    ...(db.constructionBlueprint?.by_workspace.filter(
+      DEVELOPER_VESSEL_WORKSPACE,
+    ) ?? []),
+  ];
+  if (!published.length) return;
+  const ship = db.constructionInstance.id.find(shipId),
+    row =
+      ship &&
+      published.find(
+        (b) =>
+          b.sha256 === ship.blueprintSha256 ||
+          ship.documentJson.includes(designText(b.canonical)),
+      );
+  return (
+    row && {
+      name: prefabFromBlueprint(row.canonical).name,
+      revision: Number(row.sourceRevision),
+    }
+  );
 }
 
 export const VESSEL_DRAFTS: DraftBook<ShipPrefabDocumentV1> = {
@@ -112,6 +153,12 @@ export const VESSEL_DRAFTS: DraftBook<ShipPrefabDocumentV1> = {
       const step = editDesignLines(before, line, catalog);
       if ("refusal" in step) return fail(step.refusal);
       return { ...step, commands: [line] };
+    }
+    const fitting = readFittingCommand(given);
+    if (fitting) {
+      const step = editFittings(before, fitting, catalog);
+      if ("refusal" in step) return fail(step.refusal);
+      return { ...step, commands: [fitting] };
     }
     const about = readAboutCommand(given);
     if (about) return { ...describeVessel(before, about), commands: [about] };

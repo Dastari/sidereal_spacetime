@@ -112,6 +112,7 @@ import {
 import { isMassive } from "@sidereal/sim/rock-carving";
 import { createMagazineStock } from "./magazine-stock";
 import { createCabinLife } from "./cabin-life";
+import { createShipCupboards } from "./ship-cupboards";
 import { createShipRacks } from "./ship-racks";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
@@ -292,12 +293,13 @@ import { createContactShading } from "./contact-shading";
 import {
   limitedScale,
   fogMotionNow,
-  hardwareScalingForRenderScale,
   smallScreenPixels,
   normalizeRenderQuality,
   RENDER_QUALITY_DEFAULTS,
   type RenderQuality,
 } from "./render-quality";
+import { screenPixels } from "./screen-pixels";
+import { createWorldResolution } from "./world-resolution";
 import {
   createVoxelCrewOutfit,
   toneCrewEmissive,
@@ -1026,13 +1028,15 @@ async function buildWorld(
       (globalThis.navigator as Navigator & { deviceMemory?: number })
         ?.deviceMemory,
     );
-  const hardwareScale = () =>
-    hardwareScalingForRenderScale(scaleNow()) /
-    smallScreenPixels(
-      canvas.clientWidth,
-      canvas.clientHeight,
-      globalThis.devicePixelRatio,
+  const resolution = createWorldResolution(engine);
+  const setResolution = () => {
+    const pixelRatio = globalThis.devicePixelRatio;
+    resolution.set(
+      scaleNow() *
+        smallScreenPixels(canvas.clientWidth, canvas.clientHeight, pixelRatio),
+      screenPixels(pixelRatio),
     );
+  };
   const installQuality = () => {
     setSceneQuality(scene, renderQuality);
     engine.maxFPS = renderQuality.frameLimit || undefined;
@@ -2322,7 +2326,7 @@ async function buildWorld(
       localGlow.sync();
     }
     if (previous.renderScale !== renderQuality.renderScale) {
-      engine.setHardwareScalingLevel(hardwareScale());
+      setResolution();
       resizePending = true;
     }
     fastSnapshot?.invalidate();
@@ -2766,7 +2770,7 @@ async function buildWorld(
   let bodyHidden = false;
   const observation = createObservationCamera();
   let resizePending = true;
-  engine.setHardwareScalingLevel(hardwareScale());
+  setResolution();
   // Resize clears WebGL's drawing buffer. Keep that clear in the render frame
   // that immediately redraws the scene and HUD, never in ResizeObserver's turn.
   const resize = () => {
@@ -2931,29 +2935,37 @@ async function buildWorld(
         )
       : undefined;
   let shipCargo = mountCargo();
-  const mountRacks = () =>
-    options.construction && prefabBinding
-      ? createShipRacks(
-          scene,
-          vesselRoot,
-          {
-            shipId: options.construction.instanceId,
-            deckId: options.construction.deckId,
-            floor: walkingElevation,
-            doc: prefabBinding.doc,
-            catalog: prefabBinding.catalog,
-          },
-          {
-            loaded: lighting.addActor,
-            changed() {
-              invalidateStaticMaterials(scene);
-              fastSnapshot?.invalidate();
-              flightActiveSet.invalidate();
-              antialiasing.resetHistory();
-            },
-          },
-        )
-      : undefined;
+  const mountRacks = () => {
+    if (!options.construction || !prefabBinding) return undefined;
+    const deck = {
+        shipId: options.construction.instanceId,
+        deckId: options.construction.deckId,
+        floor: walkingElevation,
+        doc: prefabBinding.doc,
+        catalog: prefabBinding.catalog,
+      },
+      hooks = {
+        loaded: lighting.addActor,
+        changed() {
+          invalidateStaticMaterials(scene);
+          fastSnapshot?.invalidate();
+          flightActiveSet.invalidate();
+          antialiasing.resetHistory();
+        },
+      },
+      racks = createShipRacks(scene, vesselRoot, deck, hooks),
+      cupboards = createShipCupboards(scene, vesselRoot, deck, hooks);
+    return {
+      update(...now: Parameters<typeof racks.update>) {
+        racks.update(...now);
+        cupboards.update(now[2] && now[1] === deck.deckId);
+      },
+      dispose() {
+        racks.dispose();
+        cupboards.dispose();
+      },
+    };
+  };
   let shipRacks = mountRacks();
   const magazineStock = createMagazineStock();
   const mountCabinLife = () =>
@@ -3098,10 +3110,8 @@ async function buildWorld(
     if (resized) {
       resizePending = false;
       resizeFrame = scene.getFrameId();
-      const level = hardwareScale();
-      if (level !== engine.getHardwareScalingLevel())
-        engine.setHardwareScalingLevel(level);
-      engine.resize();
+      setResolution();
+      resolution.resize();
     }
     // While a new deck builds the captured picture is the entire background.
     // Once installed, keep stepping the room and shader readiness checks below.
@@ -3833,6 +3843,18 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
+    /** Where the body is drawn: at a hull it leans in, away from its place. */
+    const bodyPlace = () => {
+      const at = avatar.getAbsolutePosition(),
+        chest = eva?.upright && crew?.joints.get("chest");
+      if (!chest) return at;
+      // With hands at work the opening shows them and the trunk.
+      const { x, z } = chest.getAbsolutePosition(),
+        hands = workShown?.at;
+      return hands
+        ? new Vector3((x + hands.x) / 2, at.y, (z + hands.z) / 2)
+        : new Vector3(x, at.y, z);
+    };
     // What hides the body opens up around it, once the camera stands still.
     if (
       seePlayer.update(
@@ -3842,7 +3864,7 @@ async function buildWorld(
           roomsPresented: vesselPresented,
           away: !!focusedBodyId || !!freePose,
         })
-          ? avatar.getAbsolutePosition()
+          ? bodyPlace()
           : undefined,
         camera.globalPosition,
         dt,
@@ -3863,7 +3885,7 @@ async function buildWorld(
               pad?.openM,
             )
           : undefined,
-        !!eva,
+        !!eva && (eva.upright ? "upright" : "flat"),
         buildRoom && vesselPresented && state.interior && !eva
           ? buildArea(
               shipRoot,

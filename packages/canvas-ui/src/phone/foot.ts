@@ -159,6 +159,8 @@ export function foot(p: Play) {
       ? // Under the row of the chat and the lift.
         rect(a.x, a.y + 114, a.w, Math.min(112, ownPlace(ui).y - a.y - 114))
       : rect(a.x + 146, a.y + 58, a.w - 156, 90),
+    undefined,
+    p.goal,
   );
   if (armed) {
     trigger(p, fire);

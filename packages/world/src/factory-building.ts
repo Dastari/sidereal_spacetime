@@ -64,6 +64,7 @@ import {
   settleLine,
 } from "./factory-lines";
 import { assertShipSizeAllowed } from "./hull-plans";
+import { showPassing } from "./crew-work";
 import { transaction } from "./inventory";
 import { storeStationOutput } from "./machine-box";
 import { isOwnStation } from "./own-station";
@@ -72,7 +73,7 @@ import { carriedGoods, changePack, goodsText, packTakes } from "./pack-goods";
 import { berthClaimOf } from "./station-berths";
 import { freightRow, keepFreight, takeFreight } from "./station-freight";
 import { deliver } from "./station-shops";
-import { billsOf, takeLot } from "./goods-origin";
+import { takeLot } from "./goods-origin";
 import { characterLevel } from "./item-gear";
 import { usableNow } from "./ship-stores-fit";
 
@@ -347,8 +348,7 @@ export function buildFactoryLine(
               ? ". Leave one crate here until last, and they go into it"
               : ". Make room in it first"),
       );
-    for (const { source, goods } of billsOf(taken, packed))
-      changePack(ctx, a, goods, "factory-building", source);
+    changePack(ctx, a, taken, "factory-building", packed);
     if (
       !layout.pieces.length &&
       !layout.machines.length &&
@@ -439,6 +439,7 @@ export function loadFactoryMachine(
       handLoad(now, machineId, productId, n);
     });
     if (!floor) fail("This line cannot go on");
+    showPassing(ctx, a.actor, "give", ofHands(productId) ?? productId);
   });
 }
 /** Put a worn or unwanted thing from the bag into a recycler, which counts it as scrap (#1045): one
@@ -571,6 +572,7 @@ export function unloadFactoryMachine(
           },
         );
         handTake(now, machineId, slot, { [light]: fits });
+        showPassing(ctx, a.actor, "take", id);
         return;
       }
       if (things.length) {
@@ -613,6 +615,7 @@ export function unloadFactoryMachine(
         slot === "out" ? CRAFTED_ITEM_SOURCE : undefined,
       );
       handTake(now, machineId, slot, taken);
+      showPassing(ctx, a.actor, "take", Object.keys(taken)[0]!);
     });
     if (!floor) fail("This line cannot go on");
   });

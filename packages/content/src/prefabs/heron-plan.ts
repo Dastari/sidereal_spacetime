@@ -50,7 +50,7 @@ const OUTLINE: Pt[] = [
 ];
 export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.m.heron-plan",
-  revision: 4,
+  revision: 5,
   name: "Heron",
   faction: "Federation",
   theme: "federation",
@@ -182,8 +182,8 @@ export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("ward-f", bed, [15.9, 6], "port"),
     fixture("ward-sofa", "cabin.sofa.2", [14.5, 7.95], "port"),
     fixture("waiting", sofa, [12.2, -3.4], "port"),
-    fixture("pharmacy-a", locker, [11.2, -7.8], "port"),
-    fixture("pharmacy-b", locker, [11.95, -7.8], "port"),
+    fixture("pharmacy-a", locker, [11.2, -7.4], "fore"),
+    fixture("pharmacy-b", locker, [11.2, -6.65], "fore"),
     fixture("locker-a", locker, [21.3, 2.2], "aft"),
     fixture("locker-b", locker, [21.3, 2.95], "aft"),
     fixture("stretcher", "cabin.stretcher", [7.9, -6.4], "aft"),
@@ -207,6 +207,10 @@ export const HERON_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("chair-b", "cabin.chair", [21.2, -2.85], "aft"),
     fixture("chair-c", "cabin.chair", [20.35, -1.95], "starboard"),
     fixture("chair", "shipyard.equipment.pilot-seat", [23.5, -0.5], "fore"),
+    fixture("lock-bench-a", "cabin.bench.1", [14.8, -5.7], "starboard"),
+    fixture("lock-bench-b", "cabin.bench.1", [13.2, -7.6], "fore"),
+    fixture("triage-monitor", "cabin.monitor", [6.2, -3.8], "fore"),
+    fixture("planter", "cabin.planter", [16.8, -3.2], "aft"),
   ],
   wakeBeside: "bunk-a",
   logic: lockLogic({

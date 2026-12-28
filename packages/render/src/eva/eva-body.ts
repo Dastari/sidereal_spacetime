@@ -31,6 +31,8 @@ import { voxelCrewEvaClip, type VoxelCrewEva } from "../crew/voxel-crew-clips";
 export const EVA_PRONE_PITCH = -Math.PI / 2;
 /** Upright ↔ prone blend when no transition clip exists (s). */
 export const PITCH_BLEND_S = 0.4;
+/** A body pulls itself to what it works on no faster than this, metres a second. */
+const PULL_MPS = 1.7;
 /** How far a body that holds on to a hull leans to it (radians), about its chest (m). */
 const HANG_PITCH = 0.42,
   CHEST_M = 1.05;
@@ -267,7 +269,9 @@ export function createEvaBodyPresentation(
         -step,
         Math.min(step, (hangs === undefined ? 0 : 1) - hang),
       );
-      ahead += ((hangs ?? 0) - ahead) * Math.min(1, step * 4);
+      const missing = ((hangs ?? 0) - ahead) * Math.min(1, step * 4),
+        gently = options.reducedMotion ? Infinity : PULL_MPS * dt;
+      ahead += Math.max(-gently, Math.min(gently, missing));
       const leans = HANG_PITCH * hang * hang * (3 - 2 * hang);
       crew.model.rotation.x = EVA_PRONE_PITCH * pitch - leans;
       // Keep the body centred over the accepted point while pitched (the pivot is the feet).

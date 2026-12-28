@@ -2615,14 +2615,12 @@ function walkFor(
     micros,
     ctx.timestamp.microsSinceUnixEpoch,
   );
-  const batch =
-    beforeVisit && (passages || ctx.db.crewPassSwitch?.id.find(0))
-      ? {
-          passages: passages ?? new Map(),
-          save: (row: Infer<typeof character.rowType>) =>
-            saveWalkStep(ctx, row),
-        }
-      : undefined;
+  const batch = beforeVisit
+    ? {
+        passages: passages ?? new Map(),
+        save: (row: Infer<typeof character.rowType>) => saveWalkStep(ctx, row),
+      }
+    : undefined;
   const remaining =
     batch && before && paid.micros > WALK_STEP_MICROS
       ? stationPlan.walkStationFloor(
@@ -3338,8 +3336,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDefence.stepStationDefence(ctx);
     stepStationGuns(ctx);
     const connected: Infer<typeof character.rowType>[] = [];
-    const passages: stationPlan.WalkPassages | undefined =
-      ctx.db.crewPassSwitch?.id.find(0) ? new Map() : undefined;
+    const passages: stationPlan.WalkPassages = new Map();
     const stationSweeps = new Map<
       string,
       Map<string, readonly [number, number]>
