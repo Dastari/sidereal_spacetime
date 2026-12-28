@@ -44,7 +44,7 @@ function fits(names: NamePlacement[], i: number, x: number, y: number) {
     const other = names[j]!;
     // Protect faces even when their own names lost the contest. When
     // pointing into a middle row, reserve the face itself without its padding.
-    const clearance = name.hovered ? other.radius * 0.7 : other.radius + gap;
+    const clearance = name.hovered ? other.radius * 0.5 : other.radius + gap;
     if (
       Math.abs(x - other.x) < half + other.radius &&
       Math.abs(y - other.head) < name.halfHeight + clearance
@@ -95,9 +95,12 @@ export function placeNames(
       fits(names, i, name.x, name.chest);
     const clear = lower || above;
     if (!name.opacity) name.lower = lower;
-    name.chosen = clear && name.lower === lower;
-    name.opacity = name.chosen
-      ? Math.min(1, name.opacity + dt * 8)
-      : Math.max(0, name.opacity - dt * 12);
+    // Keep the winner while it fades between anchors. Otherwise a neighbour
+    // can take its place halfway through the handover.
+    name.chosen = clear;
+    name.opacity =
+      clear && name.lower === lower
+        ? Math.min(1, name.opacity + dt * 8)
+        : Math.max(0, name.opacity - dt * 12);
   }
 }

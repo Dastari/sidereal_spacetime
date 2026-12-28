@@ -78,13 +78,29 @@ it("fits the pointed name into the clear strip in a middle row", () => {
   const front = body("a", 200, 147, 2),
     middle = body("b", 200, 100, 3),
     back = body("c", 200, 76, 4);
-  middle.chest = 125;
+  // The front person's shoulders fill thirty pixels on the page.
+  front.radius = 15.2;
+  middle.chest = 126.63;
   for (let i = 0; i < 24; i++)
     placeNames([front, middle, back], 200, 109, 0.016);
   expect(middle.hovered).toBe(true);
   expect(middle.opacity).toBe(1);
   expect(middle.lower).toBe(true);
   expect(middle.centre + middle.halfHeight).toBeLessThanOrEqual(
-    front.head - front.radius,
+    front.head - front.radius / 2,
   );
+});
+
+it("keeps the nearest name through a fade when a second row arrives", () => {
+  const near = body("near", 200, 120, 2);
+  const neighbour = body("neighbour", 290, 120, 2.1);
+  const behind = body("behind", 200, 96, 4);
+  placeNames([near], 0, 0, 1);
+  const rows = [near, neighbour, behind];
+  for (let i = 0; i < 20; i++) {
+    placeNames(rows, 0, 0, 0.016);
+    expect(rows[0]).toBe(near);
+  }
+  expect(near.lower).toBe(true);
+  expect(near.opacity).toBe(1);
 });
