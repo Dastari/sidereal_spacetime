@@ -297,6 +297,7 @@ import {
   gateState,
   jumpDriveHud,
   jumpGateScene,
+  jumpInProgress,
   leavesSystem,
   setKeepsGuns,
 } from "./jump-gate";
@@ -3751,7 +3752,8 @@ export default function App({
     sharedAdmission &&
     !evaBody &&
     !berthWay &&
-    !autopilot.active
+    !autopilot.active &&
+    !jumpInProgress(c.db, ship.id)
       ? ideaInSpace({
           ship,
           stations: placesOf(
