@@ -65,18 +65,30 @@ export function gameMessages(s: MessageSources): Message[] {
     });
   if (s.rescue) {
     const text = rescueText(s.rescue, false, s.wallMicros ?? 0);
+    const stranded = s.rescue.tow === "offer" ? s.rescue.stranded : undefined;
     out.push({
-      ...(s.rescue.air
-        ? ({ id: "tow", icon: "home", folds: true, tone: "news" } as const)
-        : ({
-            id: "rescue",
-            icon: "oxygen",
-            rank: 2,
-            folds: true,
-            tone: "warning",
-          } as const)),
-      title: s.rescue.air ? text.title : "No air aboard",
-      text: text.tow ?? (s.rescue.suit ? "Your suit holds" : undefined),
+      ...(stranded
+        ? ({
+            ...{ id: "stranded:" + stranded, icon: "warning", rank: 2 },
+            ...{ folds: true, tone: "warning" },
+          } as const)
+        : s.rescue.air
+          ? ({ id: "tow", icon: "home", folds: true, tone: "news" } as const)
+          : ({
+              id: "rescue",
+              icon: "oxygen",
+              rank: 2,
+              folds: true,
+              tone: "warning",
+            } as const)),
+      title: stranded ?? (s.rescue.air ? text.title : "No air aboard"),
+      text:
+        text.tow ??
+        (stranded
+          ? "The ship cannot fly"
+          : s.rescue.suit
+            ? "Your suit holds"
+            : undefined),
       action:
         s.rescue.tow === "offer" && s.callTow
           ? {
