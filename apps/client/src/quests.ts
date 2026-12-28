@@ -408,6 +408,7 @@ export function createQuests(host: QuestHost) {
   /** Whoever has work for somebody new without any, as a lead of its own. The nearest one stays it until
    * the player has stood there and walked on. */
   let nextWork: string | undefined,
+    pickedWork = false,
     lookedAt = -Infinity;
   /** Whom the idea in space named. They land for that person, so the way leads there first. */
   let named: string | undefined;
@@ -443,9 +444,9 @@ export function createQuests(host: QuestHost) {
       if (rows().some(needsAttention)) named = undefined;
       return void (nextWork = undefined);
     }
-    // Hauling ore is nothing for somebody's first day.
+    // A newcomer can ask for directions to a haul, but we never suggest one.
     const people = workRows().flatMap(({ npcId, ready, order }) =>
-        ready || order ? [] : [npcId],
+        ready || (order && !(pickedWork && nextWork === npcId)) ? [] : [npcId],
       ),
       metres = (id: string) => {
         const at = npcPlaces(station).get(id);
@@ -465,6 +466,7 @@ export function createQuests(host: QuestHost) {
     ) {
       const now = performance.now();
       nextWork = undefined;
+      pickedWork = false;
       // Off the ways, as on a gangway, there is nobody to find: not a search in every frame.
       if (now - lookedAt < 500) return undefined;
       lookedAt = now;
@@ -842,11 +844,14 @@ export function createQuests(host: QuestHost) {
             else host.chart?.(target!);
           },
           visit(id) {
-            const room = roomOf(
-              `person:${id.slice("work:".length)}`,
-              host.spot(),
-            );
+            const person = id.slice("work:".length),
+              room = roomOf(`person:${person}`, host.spot());
             if (!room) return;
+            // Keep the star and the tracker with the route chosen in the log.
+            named = undefined;
+            nextWork = person;
+            pickedWork = true;
+            walkedOn.delete(person);
             host.guide(room);
             close();
           },

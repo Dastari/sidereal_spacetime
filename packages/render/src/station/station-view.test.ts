@@ -41,7 +41,8 @@ import {
 import { stationKitFaction } from "../station-kit/paints";
 import { wallRun } from "../station-kit/runs";
 import { createStationExteriors, stationRoofs } from "./exterior";
-import { stationFronts } from "./facades";
+import * as facade from "../station-kit/facade";
+import { stationFrontSteps, stationFronts } from "./facades";
 
 const KEYSTONE = { id: "k", planId: "keystone", planRevision: 3 };
 function setup() {
@@ -498,6 +499,26 @@ it("lets the roof of a hangar fade over the bay, and come back the same way", ()
   clock.mockRestore();
   outside.dispose();
   engine.dispose();
+});
+
+it("yields to the arrival budget between composing station fronts", () => {
+  const station = stationStructure("keystone", 3)!;
+  const work = stationFrontSteps(station, new Map(), new Set());
+  const compose = vi.spyOn(facade, "composeFacade");
+  try {
+    for (;;) {
+      const before = compose.mock.calls.length;
+      const step = work.next();
+      expect(compose.mock.calls.length - before).toBeLessThanOrEqual(1);
+      if (step.done) {
+        expect(step.value.length).toBeGreaterThan(1);
+        expect(compose).toHaveBeenCalledTimes(step.value.length);
+        break;
+      }
+    }
+  } finally {
+    compose.mockRestore();
+  }
 });
 
 it("opens a bay two storeys high from its floor to its roof", () => {

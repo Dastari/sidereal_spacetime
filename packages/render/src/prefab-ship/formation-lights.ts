@@ -83,9 +83,13 @@ function lightsMesh(whole: VertexData, materials: PBRMaterial[], own: boolean) {
   finish.emissiveTexture = emission.texture;
   applySurfaceFinish(finish, "emissive");
   mesh.material = finish;
+  /** Others that wear the same colours. */
+  const copies = new Set<Mesh>();
+  const seen = (of: Mesh) => of.instances.some((m) => m.isEnabled());
   const observer = scene.onBeforeRenderObservable.add(() => {
-    if (own ? !mesh.isEnabled() : !mesh.instances.some((m) => m.isEnabled()))
-      return;
+    let shown = own ? mesh.isEnabled() : seen(mesh);
+    for (const copy of copies) shown ||= seen(copy);
+    if (!shown) return;
     albedo.refresh();
     emission.refresh();
   });
@@ -95,7 +99,7 @@ function lightsMesh(whole: VertexData, materials: PBRMaterial[], own: boolean) {
     emission.texture.dispose();
     finish.dispose(false, false);
   });
-  return mesh;
+  return { mesh, copies };
 }
 
 /** One triangle in the paint of `formationLights`, to build its shader before the first ship needs it. */
@@ -108,7 +112,7 @@ export function formationLightsSample(scene: Scene) {
   data.normals = new Float32Array(9);
   data.uvs = new Float32Array(6);
   data.indices = [0, 1, 2];
-  const mesh = lightsMesh(data, [lamp], false);
+  const { mesh } = lightsMesh(data, [lamp], false);
   mesh.onDisposeObservable.addOnce(() => lamp.dispose(false, false));
   return mesh;
 }
@@ -194,7 +198,7 @@ export function* formationLightsSteps(
   const whole = geometry[0].merge(geometry.slice(1), true);
   yield;
   return {
-    mesh: lightsMesh(whole, materials, local || !!within),
+    ...lightsMesh(whole, materials, local || !!within),
     replaced: new Set(selected),
   };
 }
