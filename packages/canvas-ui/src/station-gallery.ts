@@ -28,7 +28,7 @@ import {
   type TargetReading,
   type TargetView,
 } from "./target-window";
-import { drawNoticeMeter } from "./notice-meter";
+import { drawNoticeMeter, drawWatched } from "./notice-meter";
 import {
   drawQuestOffer,
   drawQuestTracker,
@@ -538,7 +538,7 @@ const lift: KitPage = {
         },
         {
           label: "Somebody notices the player",
-          height: 190,
+          height: 420,
           draw: (r) => {
             for (const [i, state] of (
               [
@@ -553,12 +553,22 @@ const lift: KitPage = {
                   reported: true,
                 },
               ] as const
-            ).entries())
+            ).entries()) {
+              // With touch, and as the lowest line of the messages.
               drawNoticeMeter(
                 ui,
                 { x: r.x, y: r.y + i * 46, w: Math.min(236, r.w), h: 40 },
                 state,
               );
+              drawWatched(
+                ui,
+                {
+                  ...{ right: r.x + r.w, bottom: r.y + 240 + i * 56 },
+                  w: Math.min(300, r.w),
+                },
+                state,
+              );
+            }
           },
         },
         {

@@ -3,6 +3,13 @@
  * and in the client. Owner, 25 December 2026: it follows the distance, 10 to 15 seconds between near
  * systems. The longest time is ours.
  */
+import { tunedRow } from "@sidereal/content/economy-factors";
+export const ARRIVAL_RULES = tunedRow(
+  "jump-arrival",
+  "Jump travel",
+  { grace: 2 },
+  { grace: ["Maximum wait for the scene", "s", 0, 3, 1] },
+);
 const SHORTEST_S = 6,
   /** For each million km, squared: near systems stay near, and far ones are felt. */
   FARTHER_S = 6.2,

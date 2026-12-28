@@ -7,7 +7,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { cameraLook } from "@sidereal/content/camera-looks";
 import { G, TEXEL } from "@sidereal/content/construction-grammar";
 import {
-  readShipPrefab,
+  sharedShipPrefab,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import type {
@@ -47,9 +47,11 @@ const FLOOR_M = G.deck.floorTopTexels * TEXEL;
 function planOf(documentJson: string): ShipPrefabDocumentV1 | undefined {
   try {
     const { prefab } = JSON.parse(documentJson) as {
-      prefab?: { document?: unknown };
+      prefab?: { document?: unknown; catalog?: unknown };
     };
-    return prefab?.document ? readShipPrefab(prefab.document) : undefined;
+    return prefab?.document
+      ? sharedShipPrefab(prefab.document, String(prefab.catalog))
+      : undefined;
   } catch {
     return undefined;
   }

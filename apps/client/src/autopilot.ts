@@ -1,6 +1,11 @@
 import { gameplayIntent } from "@sidereal/canvas-ui";
 import type { ContextNotice } from "@sidereal/canvas-ui";
 import {
+  metres,
+  type DockingPanelState,
+} from "@sidereal/canvas-ui/docking-panel";
+import { nameText } from "@sidereal/canvas-ui/kit";
+import {
   NOBODY_FLIES,
   routeSeconds,
   type RouteStage,
@@ -181,20 +186,32 @@ export function createShipRoute() {
     return way.at;
   };
 }
-/** The same in one row of words. */
+/** The same in one row of words. A narrow screen cuts its end: that is the name, never the time. */
 export const routeLine = ({ goal, left }: ShipRoute) =>
-  [goal, left].filter(Boolean).join(" · ");
+  [left, goal].filter(Boolean).join(" · ");
+/** A station near enough to ask for a berth, and none asked for yet. */
+type Port = Pick<
+  DockingPanelState,
+  "station" | "rangeM" | "phase" | "tooFar" | "refusal"
+>;
+/** The ship stops a kilometre away, where the station is often outside the picture. */
+const atPort = (port: Port | undefined) =>
+  port && !port.phase && !port.tooFar && !port.refusal
+    ? `${nameText(port.station)} is ${metres(port.rangeM)} away. Select it and ask for a berth.`
+    : undefined;
 /** For everybody aboard: hits during the flight, and why it ended. */
 export function createAutopilotNotice() {
   let shipId: string | undefined,
     flying = false,
-    ended = "";
+    ended = "",
+    news = "";
   return (
     ship: string | undefined,
     order: (ShipOrder & { struckUntilMicros: bigint }) | undefined,
     nowMs = Date.now(),
     /** This player sits at the helm: the ship brakes because no key is pressed, not for want of a pilot. */
     seated = false,
+    port?: () => Port | undefined,
   ): ContextNotice | undefined => {
     if (ship !== shipId) {
       shipId = ship;
@@ -221,8 +238,13 @@ export function createAutopilotNotice() {
           }
         : undefined;
     }
-    if (flying && order.reason !== "Docked" && order.reason !== NOBODY_FLIES)
+    if (flying && order.reason !== "Docked" && order.reason !== NOBODY_FLIES) {
       ended = order.reason;
+      // Once: a distance that counts on would be a new message each time.
+      news =
+        (ended === "Arrived" && seated && atPort(port?.())) ||
+        (DONE[ended] ?? `${ended}.`);
+    }
     flying = false;
     if (ended === "Manual control" || ended === "Stopped")
       return {
@@ -236,7 +258,7 @@ export function createAutopilotNotice() {
     return ended
       ? {
           title: DONE[ended] ? ended : "Autopilot ended",
-          lines: [DONE[ended] ?? `${ended}.`],
+          lines: [news],
           ...{ seconds: 6, icon: "autopilot" },
           tone: DONE[ended] ? "good" : "warning",
         }

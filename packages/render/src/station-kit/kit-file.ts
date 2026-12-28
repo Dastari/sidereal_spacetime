@@ -78,6 +78,8 @@ export interface StationKitPiece extends StationKitFacts {
   >;
 }
 export interface StampOptions {
+  /** Only for ordered, incremental construction. Drain before the next stamp. */
+  steps?: Generator<void, void>[];
   lod?: number;
   /** Lighter or darker than the piece was made. */
   shade?: number;
@@ -103,6 +105,20 @@ export interface StationKit {
     turn?: number,
     options?: StampOptions,
   ): void;
+}
+
+/** Record lightweight placement instructions first. Apply one piece, including
+ * its lamps, before starting the next. No extra submeshes in the result.
+ * The callback must only place kit pieces, never mix in loose primitives. */
+export function* stampSteps(kit: StationKit, draw: (kit: StationKit) => void) {
+  const stamps: Parameters<StationKit["stamp"]>[] = [];
+  draw({ ...kit, stamp: (...args) => stamps.push(args) });
+  for (const [sink, id, x, y, z, turn, options] of stamps) {
+    const steps: Generator<void, void>[] = [];
+    kit.stamp(sink, id, x, y, z, turn, { ...options, steps });
+    yield;
+    for (const work of steps) yield* work;
+  }
 }
 
 const ARRAYS = {
@@ -359,21 +375,24 @@ export function createStationKit(
           );
         }
       for (const part of parts)
-        target.mesh({
-          ...part,
-          shades:
-            shade === undefined
-              ? part.shades
-              : part.shades.map((v) => v * shade),
-          palette:
-            part.paint === undefined || options.slot
-              ? undefined
-              : paintRow(part.paint),
-          ...(options.slot && { slot: options.slot }),
-          positions: stretch
-            ? part.positions.map((v, i) => v * stretch[i % 3]!)
-            : part.positions,
-        });
+        target.mesh(
+          {
+            ...part,
+            shades:
+              shade === undefined
+                ? part.shades
+                : part.shades.map((v) => v * shade),
+            palette:
+              part.paint === undefined || options.slot
+                ? undefined
+                : paintRow(part.paint),
+            ...(options.slot && { slot: options.slot }),
+            positions: stretch
+              ? part.positions.map((v, i) => v * stretch[i % 3]!)
+              : part.positions,
+          },
+          options.steps,
+        );
     },
   };
 }

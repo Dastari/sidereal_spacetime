@@ -12,7 +12,7 @@ import { shipFx } from "./ship-breaks";
 const doc = prefabById("fed.s.wren")!,
   catalog = prefabComponentCatalogFor("ship-components-v1@4");
 
-function stage() {
+function stage(exteriorOnly = true) {
   const scene = new Scene(new NullEngine()),
     ship = new TransformNode("ship", scene),
     // As the own ship: its view is inside the node that moves and is fired at.
@@ -23,7 +23,7 @@ function stage() {
   ship.position.x = 30;
   ship.rotation.y = Math.PI;
   const layer = createShipWoundLayer(scene, root, doc, catalog, {
-      exteriorOnly: true,
+      exteriorOnly,
     }),
     fx = shipFx(scene);
   let drawn: Shape[] = [],
@@ -65,6 +65,28 @@ it("opens the hull when the shot is there, and a repair ends the fire", () => {
   const after = look(6000);
   expect(after(Shape.Billow)).toBe(0);
   scene.dispose();
+});
+
+it("closes only confirmed local repairs in the first frame, even during fire", () => {
+  for (const remote of [false, true]) {
+    const { scene, ship, layer, fx } = stage(remote);
+    fx.fighting = true;
+    layer.set("55,31 -56,-1|", 0);
+    fx.landing.set(ship, 500);
+    // A shorter row containing a fresh hit must still wait for its shot.
+    layer.set("12,34|", 10);
+    layer.set("12,34|", 20);
+    expect(layer.shown().holes).toHaveLength(2);
+    layer.set("55,31|", 30);
+    expect(layer.shown().holes).toHaveLength(remote ? 2 : 1);
+    layer.set("", 40);
+    expect(layer.shown().holes).toHaveLength(remote ? 2 : 0);
+    layer.set("55,31|", 50);
+    expect(layer.shown().holes).toHaveLength(remote ? 2 : 0);
+    layer.set("55,31|", 510);
+    expect(layer.shown().holes).toHaveLength(1);
+    scene.dispose();
+  }
 });
 
 it("does not blow up what was already broken when it came into view", () => {

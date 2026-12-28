@@ -114,9 +114,10 @@ export const PLAYER_ACTIONS = {
     hint: "V",
     touch: { icon: "guns", order: 2, when: body },
   },
+  // Personal weapons reload on foot or in EVA. Ship weapons reload automatically.
   reload: {
     group: "On foot",
-    when: all,
+    when: body,
     label: "Reload",
     keys: ["KeyR"],
     pad: "Pad2",
@@ -262,6 +263,13 @@ export const PLAYER_ACTIONS = {
     pad: "Pad5",
     hint: "L",
     touch: { icon: "scan", order: 6 },
+  },
+  "pay-passage": {
+    group: "Helm",
+    when: helm,
+    label: "Pay pirate demand",
+    keys: ["KeyR"],
+    hint: "R",
   },
   "return-fire": {
     group: "Helm",

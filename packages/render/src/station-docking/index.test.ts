@@ -217,11 +217,27 @@ it("builds the docks of a far station when there is time, and shows them when th
   expect(look(far, false)).toBe(false);
   expect(scene.getTransformNodeByName("station-docking")).toBeNull();
   expect(look(far, true)).toBe(false);
-  await vi.waitFor(() =>
-    expect(
-      scene.meshes.some(({ name }) => name.startsWith("berth-source:")),
-    ).toBe(true),
+  // A little in every picture (#1904), and no half of them in between.
+  const pads = () =>
+      scene.transformNodes.filter(({ name }) => name.startsWith("pad-root")),
+    done = () =>
+      pads().length > 0 && pads().every((n) => n.parent!.isEnabled(false));
+  expect(done()).toBe(false);
+  for (let i = 0; i < 4000 && !done(); i++) {
+    scene.onAfterRenderObservable.notifyObservers(scene);
+    await new Promise((later) => setTimeout(later));
+  }
+  expect(done()).toBe(true);
+  // No synchronous first build when the hidden roots are finally enabled.
+  const ready = scene.meshes.map((m) => m.name);
+  expect(ready.some((name) => name.startsWith("berth-source:base:"))).toBe(
+    true,
   );
+  expect(
+    ready.some((name) => name.startsWith("berth-source:lock-quiet:")),
+  ).toBe(true);
+  scene.onAfterRenderObservable.notifyObservers(scene);
+  await new Promise((later) => setTimeout(later));
   expect(drawn()).toEqual([]);
   expect(view.levels()).toEqual([]);
   const built = scene.meshes.length;

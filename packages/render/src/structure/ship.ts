@@ -12,6 +12,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import {
+  deriveInterior,
   prefabOrigin,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
@@ -26,17 +27,12 @@ import {
 import { structureOfShip } from "@sidereal/sim/structure/from-ship";
 import { floorShade, type FloorShade } from "./floor-shade";
 import type { Hood } from "@sidereal/sim/structure/hood";
-import {
-  TEXELS,
-  type StructureLamp,
-  type StructureLayer,
-  type StructureSlot,
-} from "@sidereal/sim/structure/layers";
+import { TEXELS, type StructureSlot } from "@sidereal/sim/structure/layers";
 import type { DecalPlacement } from "@sidereal/sim/ship-dresser";
 import { createCompactMesh, setCompactColors } from "../compact-geometry";
 import type { Playback } from "../orbital-motion";
 import { applySurfaceFinish, type SurfaceFamily } from "../molded-plastic";
-import { setMeshRole, type MeshRole } from "../mesh-roles";
+import { setMeshRole } from "../mesh-roles";
 import {
   bindCabinBounce,
   tintCabinBounce,
@@ -48,10 +44,19 @@ import {
 import { roomLightingIndex } from "../prefab-ship/pressure-light";
 import { finishRow, ShipFinishes } from "../prefab-ship/ship-finishes";
 import { finishAlpha } from "../prefab-ship/ship-palette";
-import { drawLayers, type DrawnLayers, type StructureHole } from "./draw";
-import { structureDecals } from "./marks";
+import type { DrawnLayers, StructureHole } from "./draw";
+import {
+  shipBuffers,
+  ROLE,
+  type Kind,
+  type ShipBuffers,
+  type ShipPart,
+} from "./ship-buffers";
+import { deckLampWalls } from "../lamp-walls";
+import { prepareStructure } from "./work";
+export { cabinWeight } from "./ship-buffers";
 import { ShipSkin, shipSkinOptions } from "./skin";
-import { PLAIN_AT } from "./skin-map";
+
 import { STRUCTURE_CUT, structureCockpit } from "./switch";
 
 type Slot = StructureSlot;
@@ -73,36 +78,6 @@ const FLAT_GLASS: Record<string, number> = {
   "sky.pane": 0.22,
   "sky.sheen": 0.1,
 };
-type Kind = "floor" | "walls" | "hull" | "emit_a" | "emit_b" | "glass";
-interface Span {
-  /** First vertex. */
-  start: number;
-  layer: Pick<StructureLayer, "part" | "slot" | "zone">;
-  slot: Slot;
-  shade: number;
-}
-interface Part {
-  kind: Kind;
-  /** It opens with the hood of a fighter. */
-  moves: boolean;
-  positions: number[];
-  normals: number[];
-  indices: number[];
-  shades: number[];
-  /** Places in the detail maps. */
-  uvs: number[];
-  spans: Span[];
-  ranges: { object: string; role: string; from: number; inner: boolean }[];
-}
-const ROLE: Record<Kind, MeshRole> = {
-  floor: "floor",
-  walls: "wall",
-  hull: "hull",
-  emit_a: "wall",
-  emit_b: "wall",
-  glass: "hull",
-};
-
 /** Plants are green on every ship. */
 const LEAF: [number, number, number] = [0.05, 0.36, 0.035],
   /** So are the marks on the floor amber. */
@@ -117,70 +92,6 @@ const BEAM =
     /^(deck\.|nose\.(sill|rib|deck)|mount\.frame|roof\.(edge|clamp|bar)|hull\.(skirt|post|brow|bay|rail|ledge|clamp))/,
   /** What lies behind the armour. */
   DEEP = /^(hull\.(deep|core|keel|throat))/;
-/** Light of the lamps in a room, as the cool and the warm share of a vertex. */
-const REACH_M = 5,
-  LAMP_SHARE = 0.55,
-  /** Of the light from the ceiling. */
-  CEILING = { floor: 0.72, walls: 0.66 };
-/** Light that a face at this place gets, in the ship's own frame: the cool lamps of its
- * room, the warm ones, screens, and the ceiling. */
-export function cabinWeight(
-  near: readonly StructureLamp[],
-  [x, y, z]: readonly [number, number, number],
-  [nx, ny, nz]: readonly [number, number, number],
-  [ox, oy]: readonly [number, number],
-  floor = false,
-): [number, number, number, number] {
-  const light: [number, number] = [0, 0];
-  for (const { at, watts, slot } of near) {
-    const dx = oy - at[1] - x,
-      dy = at[2] - y,
-      dz = ox - at[0] - z,
-      square = dx * dx + dy * dy + dz * dz,
-      edge = 1 - square / (REACH_M * REACH_M);
-    if (edge <= 0) continue;
-    const facing = (dx * nx + dy * ny + dz * nz) / Math.sqrt(square + 1e-6),
-      lit = facing * 0.75 + 0.25;
-    if (lit > 0)
-      light[slot === "emit_a" ? 0 : 1] +=
-        (LAMP_SHARE * watts * lit * edge * edge) / (square + 1);
-  }
-  // Undersides and the foot of a wall get less light from above.
-  const ambient = floor
-    ? CEILING.floor
-    : CEILING.walls *
-      (0.63 + 0.37 * ny) *
-      (0.55 + 0.45 * Math.min(1, Math.max(0, y - 0.19) * 2.5));
-  return [light[0], light[1], 0, ambient];
-}
-function cabinWeights(
-  part: Part,
-  floor: boolean,
-  lamps: ReadonlyMap<string, readonly StructureLamp[]>,
-  origin: readonly [number, number],
-) {
-  const { positions, normals, spans } = part,
-    out = new Float32Array((positions.length / 3) * 4);
-  spans.forEach(({ start, layer }, i) => {
-    const near = lamps.get(layer.zone) ?? [],
-      end = spans[i + 1]?.start ?? positions.length / 3;
-    for (let v = start; v < end; v++) {
-      const at = v * 3;
-      out.set(
-        cabinWeight(
-          near,
-          [positions[at]!, positions[at + 1]!, positions[at + 2]!],
-          [normals[at]!, normals[at + 1]!, normals[at + 2]!],
-          origin,
-          floor,
-        ),
-        v * 4,
-      );
-    }
-  });
-  return out;
-}
-
 /** Paint or lamp of the structure: the vertex colours carry the faction. */
 export function structureMaterial(
   scene: Scene,
@@ -253,6 +164,10 @@ export function planShipStructure(
   view: "deck" | "flight",
   { theme = doc.theme, deck = 0 }: { theme?: ShipThemeId; deck?: number },
 ) {
+  const walls =
+    view === "deck"
+      ? deckLampWalls(deriveInterior(doc, deck, catalog), prefabOrigin(doc))
+      : [];
   const whole = structureOfShip(
       { ...doc, theme },
       catalog,
@@ -264,6 +179,7 @@ export function planShipStructure(
       cockpit: structureCockpit(scene) ?? whole.cockpit,
     };
   return {
+    walls,
     /** The same text means the same structure. */
     key: JSON.stringify(input),
     cockpit: input.cockpit,
@@ -271,6 +187,22 @@ export function planShipStructure(
     skylights: input.mounts.some(({ glazed }) => glazed),
     shade: () => floorShade(input),
     build: () => buildStructure(input),
+    buildAhead: async () =>
+      (await prepareStructure(scene, { kind: "plan", input }))?.built ??
+      buildStructure(input),
+    prepare: async (batch?: ReturnType<typeof buildStructure>, decals = true) =>
+      (
+        await prepareStructure(scene, {
+          kind: "ship",
+          task: {
+            source: batch ?? input,
+            walls,
+            inside: view === "deck",
+            origin: prefabOrigin(doc),
+            decals,
+          },
+        })
+      )?.ship,
   };
 }
 /** One view of a ship, in the ship's own frame (X starboard, Y up, Z aft). */
@@ -294,6 +226,7 @@ export function createShipStructure(
     roomOnly?: boolean;
     /** Its layers, when they were drawn before (`drawAhead`). */
     drawn?: DrawnLayers;
+    prepared?: ShipBuffers;
   },
 ): ShipStructureView {
   const origin = prefabOrigin(doc),
@@ -304,91 +237,20 @@ export function createShipStructure(
   const plan =
       options.planned ??
       planShipStructure(scene, doc, catalog, view, { theme, deck }),
-    built = options.built ?? plan.build(),
-    parts = new Map<string, Part>();
-  let current: StructureLayer | undefined;
-  const kindOf = (layer: StructureLayer, slot: Slot): Kind =>
-    slot === "emit_a" || slot === "emit_b"
-      ? slot
-      : layer.role === "glass"
-        ? "glass"
-        : layer.zone === "outside"
-          ? "hull"
-          : layer.part.startsWith("floor.")
-            ? "floor"
-            : "walls";
-  drawLayers(
-    built.layers,
-    (layer) => {
-      // Doors move: `doors.ts` draws them.
-      if (layer.role === "leaf") return;
-      current = layer;
-      return {
-        mesh({ slot, positions, normals, shades, uvs, indices }) {
-          const kind = kindOf(current!, slot as Slot);
-          const moves = !!current!.moves,
-            key = moves ? `hood:${kind}` : kind;
-          let part = parts.get(key);
-          if (!part)
-            parts.set(
-              key,
-              (part = {
-                kind,
-                moves,
-                positions: [],
-                normals: [],
-                indices: [],
-                shades: [],
-                uvs: [],
-                spans: [],
-                ranges: [],
-              }),
-            );
-          const first = part.positions.length / 3,
-            { zone, run, part: name } = current!,
-            object = `structure:${run ?? zone}`,
-            role = ROLE[kind];
-          if (part.ranges.at(-1)?.object !== object)
-            part.ranges.push({
-              object,
-              role,
-              from: part.indices.length,
-              // The lining of the hull belongs to no run.
-              inner: !!run && zone !== "outside",
-            });
-          part.spans.push({
-            start: first,
-            layer: { part: name, slot: current!.slot, zone },
-            slot: slot as Slot,
-            shade: 1,
-          });
-          for (let i = 0; i < positions.length; i += 3) {
-            part.positions.push(
-              oy - positions[i + 1]!,
-              positions[i + 2]!,
-              ox - positions[i]!,
-            );
-            part.normals.push(-normals[i + 1]!, normals[i + 2]!, -normals[i]!);
-            part.shades.push(shades?.[i / 3] ?? 1);
-            const j = (i / 3) * 2;
-            part.uvs.push(uvs?.[j] ?? PLAIN_AT[0], uvs?.[j + 1] ?? PLAIN_AT[1]);
-          }
-          for (let i = 0; i < indices.length; i++)
-            part.indices.push(first + indices[i]!);
+    built =
+      options.prepared ??
+      shipBuffers(
+        {
+          source: options.built ?? plan.build(),
+          walls: plan.walls,
+          origin,
+          inside,
+          decals: !!options.decals,
         },
-      };
-    },
-    holes,
-    false,
-    options.drawn,
-  );
-
-  const lamps = new Map<string, StructureLamp[]>();
-  for (const lamp of built.lamps) {
-    const list = lamps.get(lamp.zone);
-    if (list) list.push(lamp);
-    else lamps.set(lamp.zone, [lamp]);
-  }
+        holes,
+        options.drawn,
+      ),
+    parts = built.parts;
   const register = inside
       ? roomLightingIndex(
           doc.rooms.filter((r) => r.deck === deck),
@@ -410,19 +272,15 @@ export function createShipStructure(
       materials.push(m);
       return m;
     },
-    made: { mesh: Mesh; kind: Kind; part: Part }[] = [];
+    made: { mesh: Mesh; kind: Kind; part: ShipPart }[] = [];
   let glass: PBRMaterial | undefined;
   const hinge = built.hood && hoodNode(scene, parent, built.hood, ox);
   for (const [name, part] of parts) {
     const { kind } = part,
-      data = new VertexData(),
-      vertices = part.positions.length / 3;
-    data.positions = Float32Array.from(part.positions);
-    data.normals = Float32Array.from(part.normals);
-    data.indices =
-      vertices < 65_536
-        ? Uint16Array.from(part.indices)
-        : Uint32Array.from(part.indices);
+      data = new VertexData();
+    data.positions = part.positions;
+    data.normals = part.normals;
+    data.indices = part.indices;
     const mesh = createCompactMesh(
       `ship-structure:${doc.id}:${view}:${name}`,
       scene,
@@ -466,16 +324,10 @@ export function createShipStructure(
       mesh.material = glass;
     } else {
       mesh.material = paint;
-      if (skin)
-        mesh.setVerticesData("shipSkin", Float32Array.from(part.uvs), false, 2);
+      if (skin) mesh.setVerticesData("shipSkin", part.uvs, false, 2);
       if (register && kind !== "hull") {
         bindCabinBounce(mesh, paint, controls, [], []);
-        mesh.setVerticesData(
-          "cabinWeights",
-          cabinWeights(part, kind === "floor", lamps, origin),
-          true,
-          4,
-        );
+        mesh.setVerticesData("cabinWeights", part.weights!, true, 4);
         register(mesh);
       }
     }
@@ -584,7 +436,7 @@ export function createShipStructure(
   }
   setTheme(theme);
   return {
-    decals: options.decals ? structureDecals(built) : [],
+    decals: built.decals,
     meshes: made.map(({ mesh }) => mesh),
     lamps: made
       .filter(({ kind }) => kind === "emit_a" || kind === "emit_b")
