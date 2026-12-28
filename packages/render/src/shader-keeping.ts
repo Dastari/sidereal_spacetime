@@ -4,7 +4,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { definesThatMatter } from "./shader-defines";
+import { createDefineCache } from "./shader-defines";
 import { prepareDrawsAhead } from "./webgpu-pipeline-prewarm";
 
 const later = new WeakMap<Scene, Set<() => readonly AbstractMesh[]>>();
@@ -79,6 +79,7 @@ export function keepShaders(engine: AbstractEngine, most = UNUSED_KEPT) {
   installed.add(engine);
   /** The one asked for last is at the end. */
   const kept = new Set<Effect>();
+  const definesThatMatter = createDefineCache();
   const unusedOf = (effect: Effect) => effect._refCount <= 1;
   const create = engine.createEffect.bind(engine);
   engine.createEffect = (...args: Parameters<typeof create>) => {

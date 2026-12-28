@@ -11,6 +11,7 @@ import {
   CREDITS,
   moneyText,
 } from "@sidereal/content/currencies";
+import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 import type {
   PrefabComponentCatalog,
   ShipPrefabDocumentV1,
@@ -20,6 +21,7 @@ import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import {
   shopOffers,
   STATION_SHOPS,
+  wareKey,
   type StationShop,
 } from "@sidereal/content/station-shops";
 import {
@@ -30,6 +32,11 @@ import type { QuestView } from "@sidereal/canvas-ui/talk";
 import type { DbConnection } from "@sidereal/net";
 import type { HullPlanStatus } from "@sidereal/sim/hull-plans";
 import { miningLasers } from "@sidereal/sim/mining";
+import {
+  askPrice,
+  shelfNow,
+  type ShelfRow,
+} from "@sidereal/sim/station-economy";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import { atWarWith, purse } from "./wallet-service";
 
@@ -46,6 +53,12 @@ export interface Means {
     readonly catalog: PrefabComponentCatalog;
   };
   readonly plans?: Pick<HullPlanStatus, "highestPlan" | "next">;
+  /** What stands on the shelves, where the player sees them. An emptier shelf asks more. */
+  readonly shelves?: readonly (ShelfRow & {
+    readonly shopId: string;
+    readonly definitionId: string;
+    readonly quality: string;
+  })[];
 }
 const LASER = "mining-laser.sm",
   RADIATOR = "radiator.sm";
@@ -59,14 +72,26 @@ const gun =
 const hall = STATION_SHOPS.find((s) => s.id === SHIP_BUILD_SHOP_ID);
 
 /** What a part costs on the station of the Ship Hall, where it is bought and fitted in one step. */
-const priceOf = (part: string) =>
+const priceOf = (part: string, shelves: Means["shelves"]) =>
   Math.min(
     ...STATION_SHOPS.filter(
       (s: StationShop) => s.planId === hall?.planId && !s.faction,
     ).flatMap((shop) =>
       shopOffers(shop)
         .filter((o) => o.definitionId === shipPartItemId(part))
-        .map((o) => o.price),
+        .map((offer) => {
+          const row = shelves?.find(
+            (s) => s.shopId === shop.id && wareKey(s) === wareKey(offer),
+          );
+          if (!row) return offer.price;
+          const now = BigInt(Date.now()) * 1000n,
+            at = { shop, offer };
+          return askPrice(
+            at,
+            shelfNow(row, at, now, SHOP_TERMS).quantity,
+            SHOP_TERMS,
+          );
+        }),
     ),
   );
 
@@ -117,7 +142,7 @@ export function nextGoal(at: Means): string | undefined {
     return undefined;
   if (!at.ship.doc.authoredGameplay && !miningLasers(at.ship.doc).length) {
     const parts = miningParts(at.ship),
-      price = parts.reduce((sum, part) => sum + priceOf(part), 0),
+      price = parts.reduce((sum, part) => sum + priceOf(part, at.shelves), 0),
       name = `a mining laser${parts.length > 1 ? " and its radiator" : ""}`;
     return at.credits < price
       ? `Next goal: ${name} for your ship, ${of(at.credits, price, CREDITS)}.`
@@ -158,6 +183,7 @@ export function readMeans(
       );
     }),
     ship,
+    shelves: [...(c.db.visibleShopShelves?.iter() ?? [])],
     plans: plans && (JSON.parse(plans.summaryJson) as HullPlanStatus),
   };
 }

@@ -1866,6 +1866,8 @@ export function createGameUI(
   let words: readonly Rect[] = [];
   /** The tooltip beside an object. It moves with the world, so not one of them. */
   let tipBox: Rect | undefined;
+  /** The words over the picture, of the object and of the own seat. */
+  let tipRects: readonly Rect[] = [];
   const showHatches = () =>
     !!state.eva &&
     !state.seated &&
@@ -1896,6 +1898,8 @@ export function createGameUI(
     const missile = state.shipHud?.fire?.missile;
     return [
       reticleRevision(framed, ui.width, ui.height),
+      framed.length &&
+        tipRects.map((r) => [r.x, r.y, r.w, r.h].map(Math.round)).join(),
       ...[...framed, ...edge].map(
         (m) =>
           m.kind +
@@ -1955,7 +1959,8 @@ export function createGameUI(
           framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
           !!objectDetails?.folded() && !!aimedPart()?.part,
         );
-      for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
+      for (const marker of framed)
+        drawTargetReticle(ui, marker, marker.frame, tipRects);
       for (const marker of edge) drawMarker(ui, marker, marker.x, marker.y);
       if (guide) drawMarker(ui, guide.marker, guide.x, guide.y);
       if (showHatches())
@@ -3719,6 +3724,7 @@ export function createGameUI(
           before = docked;
         let tipAt: Rect | undefined;
         tipBox = docked = undefined;
+        tipRects = [];
         let vault = interaction;
         if (tip) {
           const narrow = interaction.w < 100,
@@ -3789,6 +3795,7 @@ export function createGameUI(
           tipBox = at;
           tipAt = at;
           docked = seat;
+          tipRects = [at, seat].filter((r): r is Rect => !!r);
           if (
             at &&
             at.y < vault.y + vault.h + 6 &&

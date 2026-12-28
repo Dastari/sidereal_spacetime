@@ -4,6 +4,7 @@ import {
   cornerShare,
   outlinePath,
 } from "../../component-state";
+import { builds } from "../../later-builds";
 import { drawGlassFocusRing } from "../../glass-focus";
 import { drawGlassMedia, type GlassMediaSource } from "../../glass-media";
 import { drawHudIcon, type HudIconKind } from "../../hud-icons";
@@ -61,6 +62,18 @@ export function drawItemSurface(
 ) {
   const c = ui.ctx;
   const live = !state.disabled && !state.pending;
+  if (uiTheme.build.row !== "outline" && builds.control) {
+    const style = resolveControlStyle({
+      ...{ part: "row", hovered: state.hovered, pressed: state.pressed },
+      variant: options.tone === "danger" ? "danger" : "secondary",
+      ...{ selected: state.selected, focused: state.focused },
+      ...{ disabled: state.disabled, pending: state.pending },
+    });
+    builds.control(c, r, style, {
+      ...{ selected: state.selected, ring: state.focused, plain: true },
+    });
+    return;
+  }
   const hovered = live && state.hovered,
     pressed = live && state.pressed;
   const edge =

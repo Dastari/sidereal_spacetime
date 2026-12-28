@@ -1,3 +1,4 @@
+import { deferPlanetLink } from "../view-calm";
 import { qualityOf } from "../quality-presets";
 import { planetShadowCoverage } from "./planet-shadow-coverage";
 import { applyPlanetShadowDepthOffset } from "./planet-shadow-depth-offset";
@@ -167,7 +168,7 @@ export function createPlanetShadows(scene: Scene, defer?: () => boolean) {
             do {
               await nextFrame();
               check();
-            } while (defer?.());
+            } while (defer?.() || deferPlanetLink(scene));
           };
           await preparation.prepare({
             mesh,
