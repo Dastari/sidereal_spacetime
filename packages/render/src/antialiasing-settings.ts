@@ -1,3 +1,8 @@
+import type { Scene } from "@babylonjs/core/scene";
+
+/** F3 experiment, local to one world. Preview cameras keep their own chains. */
+export const directFxaaScenes = new WeakSet<Scene>();
+
 /** Render preferences, never gameplay state. Samples count coverage samples, not DPR. */
 export const ANTIALIASING_MODES = [
   "off",
