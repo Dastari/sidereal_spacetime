@@ -514,6 +514,26 @@ it("patches a newly visible visitor room without replacing the deck underfoot", 
   }
 });
 
+it("keeps late gear hidden even if the visibility row missed every transit frame", () => {
+  const { scene, engine } = setup();
+  const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
+  const exterior = createStationExteriors(scene, { fadeInMs: 600 });
+  const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  let now = 0;
+  const clock = vi
+    .spyOn(performance, "now")
+    .mockImplementation(() => (now += 0.25));
+  try {
+    exterior.update([pose], pose, undefined, camera, 720);
+    expect(exterior.assembling("k")).toBe(true);
+    expect(exterior.root("k")!.isEnabled()).toBe(false);
+  } finally {
+    clock.mockRestore();
+    exterior.dispose();
+    engine.dispose();
+  }
+});
+
 it("finishes arrival exteriors behind a disabled root even when the jump ends early", () => {
   const { scene, engine } = setup();
   const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
@@ -575,6 +595,59 @@ it("finishes arrival exteriors behind a disabled root even when the jump ends ea
         ]);
     expect(describe("k", exterior)).toEqual(describe("immediate", reference));
     reference.dispose();
+  } finally {
+    exterior.dispose();
+    engine.dispose();
+  }
+});
+
+it("never draws a staged shell until admitted and reuses its geometry", () => {
+  const { scene, engine } = setup();
+  const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
+  const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  const exterior = createStationExteriors(scene);
+  try {
+    exterior.prepare([pose], Infinity);
+    const root = exterior.root(pose.id)!;
+    const shell = scene.getMeshByName("station-exterior:shell")!;
+    expect(shell).toBeDefined();
+    exterior.update(
+      [],
+      pose,
+      undefined,
+      camera,
+      720,
+      pose,
+      true,
+      false,
+      true,
+      Date.now(),
+      false,
+      true,
+      [pose],
+    );
+    expect(shell.isEnabled()).toBe(false);
+    exterior.update([pose], pose, undefined, camera, 720);
+    expect(exterior.root(pose.id)).toBe(root);
+    expect(shell.isEnabled()).toBe(true);
+    exterior.update(
+      [],
+      pose,
+      undefined,
+      camera,
+      720,
+      pose,
+      true,
+      false,
+      true,
+      Date.now(),
+      false,
+      true,
+      [pose],
+    );
+    expect(shell.isEnabled()).toBe(false);
+    exterior.update([], pose, undefined, camera, 720);
+    expect(exterior.root(pose.id)).toBeUndefined();
   } finally {
     exterior.dispose();
     engine.dispose();

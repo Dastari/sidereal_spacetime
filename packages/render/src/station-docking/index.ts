@@ -998,7 +998,8 @@ export function createStationDockingView(
     /** False while the docks are only prepared: too far away to be drawn. */
     shown = false,
     /** The station whose shaders were asked for. */
-    prepared: typeof station;
+    prepared: typeof station,
+    finished: typeof station;
   const drawn = () => (shown ? station : undefined);
   const fetchKit = async () => (kit ??= await loadKit());
   /** Builds the docks and their shaders before they come into view, also those of a near station that
@@ -1007,11 +1008,12 @@ export function createStationDockingView(
     made: NonNullable<typeof station>,
     state: StationDockingState,
     seconds: number,
+    assembling: boolean,
   ) {
     const current = () => station === made;
     await Promise.all([fetchKit(), made.guns.loaded]);
     // A few milliseconds in a picture: they are thousands of plates (#1904).
-    while (current() && kit && !made.makeBerths(kit, MAKE_MS))
+    while (current() && kit && !made.makeBerths(kit, assembling ? 2 : MAKE_MS))
       await framePassed(scene);
     if (!current()) return;
     await framePassed(scene);
@@ -1027,8 +1029,17 @@ export function createStationDockingView(
         ]),
     );
     await prepareDrawsAhead(scene, [...meshes.values()], current);
+    if (current()) finished = made;
   }
   return {
+    ready(state: StationDockingState) {
+      return (
+        !!station &&
+        station.plan === state.plan &&
+        station.factionId === state.factionId &&
+        finished === station
+      );
+    },
     /** `origin` is the world point at the scene's origin. True when draws were added or removed. */
     update(
       state: StationDockingState | undefined,
@@ -1056,7 +1067,7 @@ export function createStationDockingView(
           station.factionId !== state.factionId)
       ) {
         station.dispose();
-        station = undefined;
+        station = prepared = finished = undefined;
         changed = shown;
         shown = false;
       }
@@ -1072,7 +1083,7 @@ export function createStationDockingView(
       }
       if (quiet && state && station && prepared !== station) {
         prepared = station;
-        void prepare(station, state, seconds);
+        void prepare(station, state, seconds, assembling);
       }
       if (!near) return changed;
       stationId = state.stationId;
@@ -1177,7 +1188,7 @@ export function createStationDockingView(
     },
     dispose() {
       station?.dispose();
-      station = prepared = undefined;
+      station = prepared = finished = undefined;
     },
   };
 }

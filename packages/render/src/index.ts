@@ -378,6 +378,8 @@ import {
 } from "./camera-motion";
 import { createSpaceEnvironment, type SpaceBodyState } from "./environment";
 export type { SpaceBodyState };
+import { arrivalDock, arrivalWork, type ArrivalScene } from "./arrival";
+export type { ArrivalScene };
 export type { ShipStrike };
 import {
   createStationExteriors,
@@ -805,6 +807,8 @@ export interface WorldOptions {
   shareTemperateInvariantBanks?: boolean;
   instanceStaticAsteroids?: boolean;
   sharedWorld?: {
+    arrival?: () => ArrivalScene | undefined;
+    arrivalReady?: (startMicros: bigint) => void;
     bodies: (nowMs: number) => readonly SpaceBodyState[] | undefined;
     /** Lane lights, gates and collars of the station nearby. */
     docks?: () => StationDockingState | undefined;
@@ -1158,7 +1162,8 @@ async function buildWorld(
   vesselRoot.parent = shipRoot;
   let resumePlanetShaders = 0;
   const environment = createSpaceEnvironment(scene, {
-    deferPlanetShaders: () => resumePlanetShaders !== 0,
+    deferPlanetShaders: () =>
+      resumePlanetShaders !== 0 || shaderFrameBusy(scene),
     shareTemperateInvariantBanks: options.shareTemperateInvariantBanks,
     instanceStaticAsteroids: options.instanceStaticAsteroids,
   });
@@ -1172,6 +1177,7 @@ async function buildWorld(
   const deckLight = cabinLighting(scene, outside);
   const sharedShips = options.sharedWorld?.ships;
   const docks = createStationDockingView(scene);
+  const prepareArrival = arrivalWork();
   const surround = createStationSurround(scene);
   let docksNow: StationDockingState | undefined;
   /** Height of the stairs of the ship that stands in the hangar with the player. */
@@ -1220,9 +1226,9 @@ async function buildWorld(
     viewCalm = createViewCalm(scene);
   let quietAt = Infinity,
     quietBuilt = false,
+    wavePrepared = false,
     jumpPrepared = false;
-  /** A jump may come: on the way to a gate, or the own drive charges. Its shaders are built then, one at a
-   * time, and never while the game is still loading (#1637). */
+  /** A gate in range or the start of charging gives the next draw priority. */
   const jumpAhead = () =>
     performance.now() >= quietAt &&
     (/charging|opening/.test(gatesNow?.drive?.phase ?? "") ||
@@ -1240,8 +1246,9 @@ async function buildWorld(
             beyond &&
             Math.hypot(x - displayed.x, y - displayed.y) < BEYOND_NEAR_M,
         )?.beyond);
-  const showJumpWaves = () => {
-    const near = !!gatesNow?.gates.length || !!gatesNow?.driveTank,
+  const showJumpWaves = (fogMotion: ReturnType<typeof fogMotionNow>) => {
+    const near =
+        !!gatesNow?.gates.length || !!gatesNow?.driveTank || !!gatesNow?.drive,
       // Players on weak machines turn the smoothing off, and with it all that bends the picture.
       off = antialiasing.snapshot().effective.mode === "off";
     jumpWaves.update(near ? (gatesNow?.waves ?? []) : [], displayed, {
@@ -1279,8 +1286,21 @@ async function buildWorld(
     }
     // Before the player walks out in other clothes than at the start.
     if (!firstFrame && suitMeshes.length) suitUp(SUIT_MS);
-    if (!jumpPrepared && jumpAhead())
-      jumpPrepared = (off || jumpWaves.prepare()) && environment.prepareJump();
+    // Preparing only at charge was too late for the very first frame.
+    // A drive at rest can build these variants before it has a destination.
+    if (near && nowMs >= quietAt) {
+      const urgent = jumpAhead();
+      if (!jumpPrepared || (!off && !wavePrepared)) {
+        const budget = shaderBudget(scene);
+        if (budget.due(urgent ? "next" : "background")) return;
+        const started = performance.now();
+        if (!off && !wavePrepared) wavePrepared = jumpWaves.prepare();
+        else if (!jumpPrepared) jumpPrepared = environment.prepareJump();
+        budget.charge(started);
+      } else if (!jumpNow() && !state.reducedMotion) {
+        environment.prepareJumpFog(fogMotion);
+      }
+    }
   };
   /** True while one is drawn. */
   const showSensorPings = () => {
@@ -4011,13 +4031,25 @@ async function buildWorld(
         dt,
         plainMining,
       );
+    const preview =
+      state.practice || focusedBodyId
+        ? undefined
+        : options.sharedWorld?.arrival?.();
+    const fogMotion = fogMotionNow(
+      renderQuality,
+      antialiasing.snapshot().effective.mode !== "off",
+    );
     mark?.("environment");
     environment.update({
       id: state.vistaId ?? DEFAULT_SPACE_VISTA,
       region: state.spaceRegion,
       transitSpeed: focusedBodyId ? undefined : state.transitSpeed,
       transitArrival: focusedBodyId ? undefined : state.transitArrival,
-      beyond: focusedBodyId ? undefined : beyondNow(),
+      beyond: focusedBodyId
+        ? undefined
+        : preview?.bodies.length
+          ? preview
+          : beyondNow(),
       quiet: performance.now() >= quietAt,
       heading: displayed.heading,
       x: displayed.x,
@@ -4041,10 +4073,7 @@ async function buildWorld(
           ...{ x: center.x, z: center.z, radius },
         })),
       hulls: () => fogHulls(displayed),
-      fogMotion: fogMotionNow(
-        renderQuality,
-        antialiasing.snapshot().effective.mode !== "off",
-      ),
+      fogMotion,
       jump: focusedBodyId ? undefined : jumpNow(),
       strikes: state.shipLightning,
       rootOf: (id) =>
@@ -4182,6 +4211,24 @@ async function buildWorld(
     );
     if (state.factoryLines?.length) state.factoryAudio?.(factoryScene.lines());
     mark?.("stations");
+    const stagedDock =
+      preview && !docksNow ? arrivalDock(preview.stations) : undefined;
+    if (preview)
+      prepareArrival(
+        preview,
+        [
+          (until) => stationExteriors.prepare(preview.stations, until),
+          (until) => environment.prepareArrival(preview, until, fogMotion),
+          (until) =>
+            jumpGates.prepare(preview.gates, frameStarted / 1000, until),
+          () => !stagedDock || docks.ready(stagedDock),
+        ],
+        options.sharedWorld?.arrivalReady,
+      );
+    else {
+      prepareArrival(undefined, []);
+      environment.prepareArrival(undefined, performance.now() + 1, fogMotion);
+    }
     if (
       stationExteriors.update(
         state.stations ?? [],
@@ -4203,6 +4250,7 @@ async function buildWorld(
         environment.jumpCovers ||
           !!jumpNow() ||
           state.transitSpeed !== undefined,
+        preview?.stations,
       ) ||
       dronesChanged ||
       watchChanged ||
@@ -4215,15 +4263,21 @@ async function buildWorld(
     mark?.("gates");
     if (
       buoys.update(!!state.practice, displayed) ||
-      jumpGates.update(gatesNow?.gates ?? [], displayed, frameStarted / 1000, {
-        still: state.reducedMotion,
-        hidden: environment.jumpCovers,
-      })
+      jumpGates.update(
+        gatesNow?.gates ?? [],
+        displayed,
+        frameStarted / 1000,
+        {
+          still: state.reducedMotion,
+          hidden: environment.jumpCovers,
+        },
+        preview?.gates,
+      )
     ) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
-    showJumpWaves();
+    showJumpWaves(fogMotion);
     mark?.("other");
     const requestedEffects = effectsAsked();
     state.equipmentAudio?.(requestedEffects);
@@ -4338,7 +4392,7 @@ async function buildWorld(
         // Like the outside of the station, its docks wait for the first picture, unless the player is at one.
         firstFrame && !docksNow?.viewer && !stationVessel
           ? undefined
-          : docksNow,
+          : (docksNow ?? stagedDock),
         displayed,
         frameStarted / 1000,
         state.reducedMotion,
@@ -4349,9 +4403,8 @@ async function buildWorld(
             : "all",
         padLiftM,
         performance.now() >= quietAt,
-        !!docksNow &&
-          !insideStation &&
-          stationExteriors.assembling(docksNow.stationId),
+        !docksNow ||
+          (!insideStation && stationExteriors.assembling(docksNow.stationId)),
       )
     ) {
       fastSnapshot?.invalidate();

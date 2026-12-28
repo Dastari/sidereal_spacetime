@@ -184,6 +184,11 @@ export interface StationGeometry extends StationSink {
   shades(): readonly number[];
   /** `held` meshes wait for `uploadGeometry`: for the sources of a batch. */
   build(name: string, scene: Scene, held?: boolean): Mesh | undefined;
+  /** Prepare CPU buffers only. An abandoned generator owns no Babylon resources. */
+  packSteps(): Generator<
+    void,
+    (name: string, scene: Scene, held?: boolean) => Mesh | undefined
+  >;
   /**
    * The same picture in meshes of about `STATION_PART_M` each way, so the
    * camera leaves out what is far from the view. `turn` is the direction of the
@@ -247,36 +252,41 @@ export function createStationGeometry(
   /** Corners that decide where the parts are cut. */
   let body = Infinity;
 
-  /** One mesh of some of the triangles, with only the corners they use. */
-  function meshOf(
-    name: string,
-    scene: Scene,
-    part: readonly number[],
-    held: boolean,
-  ) {
-    if (!part.length) return undefined;
-    /** One more than the new place of each corner; 0 for one without. */
+  /** Yield while packing a busy part without adding draws to the finished station. */
+  function* packed(part: readonly number[]) {
     const at = new Uint32Array(positions.length / 3),
-      own: number[] = [],
-      index = part.map((corner) => (at[corner] ||= own.push(corner)) - 1),
-      pick = (from: readonly number[], size: number) => {
-        const out = new Float32Array(own.length * size);
-        for (let i = 0; i < own.length; i++)
-          for (let k = 0; k < size; k++)
-            out[i * size + k] = from[own[i]! * size + k]!;
-        return out;
-      };
+      corners: number[] = [],
+      index = new Uint32Array(part.length);
+    for (let i = 0; i < part.length; i++) {
+      if (i && i % 3072 === 0) yield;
+      const corner = part[i]!;
+      index[i] = (at[corner] ||= corners.push(corner)) - 1;
+    }
     const data = new VertexData();
-    data.positions = pick(positions, 3);
-    data.normals = pick(normals, 3);
-    // The second UV set (there is no first) picks the paint: column is the slot, row the district.
-    data.uvs2 = pick(paints, 2).map(
-      (value, i) =>
-        (value + 0.5) / (i % 2 ? STATION_TABLE_ROWS : STATION_PALETTE_COLUMNS),
-    );
-    data.colors = pick(colors, 4);
-    data.indices =
-      own.length < 65_536 ? new Uint16Array(index) : new Uint32Array(index);
+    const points = new Float32Array(corners.length * 3),
+      directions = new Float32Array(corners.length * 3),
+      paint = new Float32Array(corners.length * 2),
+      light = new Float32Array(corners.length * 4);
+    for (let own = 0; own < corners.length; own++) {
+      const corner = corners[own]!;
+      if (own && own % 1024 === 0) yield;
+      for (let k = 0; k < 3; k++) {
+        points[own * 3 + k] = positions[corner * 3 + k]!;
+        directions[own * 3 + k] = normals[corner * 3 + k]!;
+      }
+      // The second UV set picks the paint slot and district.
+      paint[own * 2] = (paints[corner * 2]! + 0.5) / STATION_PALETTE_COLUMNS;
+      paint[own * 2 + 1] = (paints[corner * 2 + 1]! + 0.5) / STATION_TABLE_ROWS;
+      for (let k = 0; k < 4; k++) light[own * 4 + k] = colors[corner * 4 + k]!;
+    }
+    data.positions = points;
+    data.normals = directions;
+    data.uvs2 = paint;
+    data.colors = light;
+    data.indices = corners.length < 65_536 ? new Uint16Array(index) : index;
+    return data;
+  }
+  function meshOf(name: string, scene: Scene, data: VertexData, held: boolean) {
     const mesh = createCompactMesh(name, scene, data, { light: "pack", held });
     mesh.isPickable = false;
     // By its box, not only by its sphere: the sphere round a long low wall
@@ -671,7 +681,15 @@ export function createStationGeometry(
             sum[k]! * soft * (dirt ? 1 - dirt * DIRT[k]! : 1);
       }
     },
-    build: (name, scene, held = false) => meshOf(name, scene, indices, held),
+    *packSteps() {
+      const data = indices.length ? yield* packed(indices) : undefined;
+      return (name, scene, held = false) =>
+        data && meshOf(name, scene, data, held);
+    },
+    build: (name, scene, held = false) =>
+      indices.length
+        ? meshOf(name, scene, finishSteps(packed(indices)), held)
+        : undefined,
     aside() {
       body = indices.length;
     },
@@ -679,10 +697,13 @@ export function createStationGeometry(
       return finishSteps(this.partSteps(...args));
     },
     *partSteps(name, scene, turn = 0, held = false, partM = STATION_PART_M) {
-      return (yield* partsOf(turn, partM)).map(
-        (part, i) => () =>
-          meshOf(i ? `${name}#${i}` : name, scene, part, held)!,
-      );
+      const builds: (() => Mesh)[] = [];
+      for (const [i, part] of (yield* partsOf(turn, partM)).entries()) {
+        const data = yield* packed(part);
+        builds.push(() => meshOf(i ? `${name}#${i}` : name, scene, data, held));
+        yield;
+      }
+      return builds;
     },
     buildParts(...args) {
       return this.parts(...args).map((make) => make());

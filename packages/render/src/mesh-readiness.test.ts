@@ -13,7 +13,7 @@ import {
   renderRootReady,
   waitForRenderRoot,
 } from "./mesh-readiness";
-import { shaderFrameBusy } from "./shader-budget";
+import { shaderFrameBusy, shaderBudget } from "./shader-budget";
 const engines: NullEngine[] = [];
 afterEach(() => {
   engines.splice(0).forEach((engine) => engine.dispose());
@@ -147,4 +147,92 @@ test("descriptor revocation cancels warming and a ready replacement can finish",
   expect(await waitForRenderRoot(root, () => true)).toBe(true);
   await vi.runAllTimersAsync();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test("independent staging roots share one compilation allowance per frame and cancel on revocation", async () => {
+  const { scene, visible } = fixture();
+  const engine = scene.getEngine();
+  let frame = 0,
+    live = true;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const frames: number[] = [];
+  vi.spyOn(visible, "isReady").mockImplementation(() => {
+    frames.push(frame);
+    engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+    return true;
+  });
+  const next: Array<() => void> = [];
+  const run = () =>
+    buildShadersAhead(
+      [visible, visible],
+      () => new Promise((resolve) => next.push(resolve)),
+      () => live,
+    );
+  const done = Promise.all([run(), run()]);
+  for (; frame < 4; frame++) {
+    if (frame === 3) live = false;
+    next.splice(0).forEach((resume) => resume());
+    await Promise.resolve();
+  }
+  await done;
+  expect(frames).toEqual([0, 1, 2]);
+});
+
+test("a long render between two warmers does not spend their shader budget", async () => {
+  const { visible } = fixture();
+  let now = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const ready = vi.spyOn(visible, "isReady").mockReturnValue(true);
+  const next = vi.fn(async () => {});
+  try {
+    await buildShadersAhead([visible], next, () => true);
+    now = 50;
+    await buildShadersAhead([visible], next, () => true, true);
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(ready).toHaveBeenLastCalledWith(true, true);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test("a waiting exit gets the next turn before combat and background work", () => {
+  const { scene } = fixture(),
+    engine = scene.getEngine();
+  let frame = 0;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const budget = shaderBudget(scene);
+  expect(budget.due("background")).toBe(false);
+  engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+  expect(budget.due("combat")).toBe(true);
+  expect(budget.due()).toBe(true);
+  frame++;
+  expect(budget.due("background")).toBe(true);
+  expect(budget.due("combat")).toBe(true);
+  expect(budget.due()).toBe(false);
+  engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+  frame++;
+  expect(budget.due("background")).toBe(true);
+  expect(budget.due("combat")).toBe(false);
+  frame++;
+  expect(budget.due("background")).toBe(false);
+});
+
+test("an idle drive asks for the thin vapour variant without leaving any copies drawn", async () => {
+  const { visible } = fixture();
+  const observed: boolean[] = [];
+  const check = vi.spyOn(visible, "isReady").mockImplementation(() => {
+    observed.push(visible.hasThinInstances);
+    return true;
+  });
+  expect(visible.hasThinInstances).toBe(false);
+  await buildShadersAhead(
+    [visible],
+    async () => {},
+    () => true,
+    "thin",
+  );
+  expect(check).toHaveBeenCalledExactlyOnceWith(true, true);
+  expect(observed).toEqual([true]);
+  expect(visible.hasThinInstances).toBe(false);
+  expect(visible.isEnabled()).toBe(false);
 });

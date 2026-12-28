@@ -13,6 +13,7 @@ import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import {
   deriveInterior,
+  keepDerived,
   prefabOrigin,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
@@ -79,6 +80,20 @@ interface Door {
   boards: Partial<Record<View, { list: Board[]; half: number }>>;
 }
 
+/** In flight only the hull leaves are used. Interior wall-button placement
+ * repeatedly walks the same deck, and cannot affect a hull leaf or its lamps.
+ * Derive the shared outlines once and finish this pass before creating meshes. */
+export function exteriorDoorPlan(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+) {
+  const hull = { ...doc, logic: undefined };
+  return keepDerived(hull)(() => ({
+    specs: prefabDoorSpecs(hull, catalog).filter((spec) => spec.exterior),
+    leaves: structureLeaves(structureOfShip(hull, catalog)),
+  }));
+}
+
 export function createStructureDoors(
   scene: Scene,
   parent: TransformNode,
@@ -87,6 +102,7 @@ export function createStructureDoors(
   options: {
     theme?: ShipThemeId;
     exteriorOnly?: boolean;
+    exteriorPlan?: ReturnType<typeof exteriorDoorPlan>;
     view?: View;
     /** How far they stand open at the start, by door. */
     open?: ReadonlyMap<string, number>;
@@ -97,9 +113,14 @@ export function createStructureDoors(
   const theme = options.theme ?? doc.theme,
     paint = shipStructurePaint(theme),
     [ox, oy] = prefabOrigin(doc),
-    specs = prefabDoorSpecs(doc, catalog).filter(
-      (spec) => !options.exteriorOnly || spec.exterior,
-    ),
+    plan = options.exteriorOnly
+      ? (options.exteriorPlan ??
+        exteriorDoorPlan(
+          theme === doc.theme ? doc : { ...doc, theme },
+          catalog,
+        ))
+      : undefined,
+    specs = plan?.specs ?? prefabDoorSpecs(doc, catalog),
     /** Outer doors of these ships follow the ship's logic and hold the air back. */
     fleet = usesFleetAccessDoors(doc),
     /** The glass of a fighter opens with its side hatch. */
@@ -187,14 +208,16 @@ export function createStructureDoors(
     if (read.has(view)) return;
     read.add(view);
     const byDoor = new Map<string, StructureLayer[]>(),
-      { layers, lamps } = structureLeaves(
-        structureOfShip(
-          { ...doc, theme },
-          catalog,
-          0,
-          view === "deck" ? STRUCTURE_CUT : undefined,
+      { layers, lamps } =
+        plan?.leaves ??
+        structureLeaves(
+          structureOfShip(
+            { ...doc, theme },
+            catalog,
+            0,
+            view === "deck" ? STRUCTURE_CUT : undefined,
+          ),
         ),
-      ),
       sources = cabinSources(
         options.exteriorOnly
           ? []
