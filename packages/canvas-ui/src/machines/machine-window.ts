@@ -256,11 +256,17 @@ export function createMachineWindow(
       least: 16,
       width: right - x,
     });
+    const cadence = lengthText(v.seconds);
+    const detail = v.deposit
+      ? `${number(v.deposit.remaining)} left in the deposit`
+      : `Makes ${v.output.batch} every ${cadence}`;
     drawText(
       ui,
-      v.deposit
-        ? `${number(v.deposit.remaining)} left in the deposit`
-        : `Makes ${v.output.batch} every ${lengthText(v.seconds)}`,
+      textWidth(ui, detail, 14) <= right - x
+        ? detail
+        : v.deposit
+          ? number(v.deposit.remaining) + " left"
+          : v.output.batch + " / " + cadence,
       x,
       r.y + (mode === "short" ? 25 : 30),
       { size: 14, color: palette.muted, width: right - x },
@@ -312,6 +318,28 @@ export function createMachineWindow(
         progress,
         pending: true,
       };
+    if (o?.grid) {
+      const { reason, seconds, running } = o.grid;
+      const left = Math.max(0, o.batches - o.done);
+      const remaining =
+        left * seconds -
+        (running && v.remainingMs !== undefined
+          ? Math.max(0, seconds - v.remainingMs / 1000)
+          : 0);
+      return {
+        icon: reason ? "clock" : "gear",
+        tone: reason ? "neutral" : "success",
+        title: reason || "Making from grid crates",
+        text:
+          number(o.done) +
+          " of " +
+          number(o.batches) +
+          " done · " +
+          lengthText(remaining) +
+          " work left",
+        progress: running ? progress : undefined,
+      };
+    }
     if (v.stop) {
       const storage = fuelStorage(v, a);
       const run = {
@@ -1471,6 +1499,80 @@ export function createMachineWindow(
     return h;
   }
 
+  /** These two actions use the selected count or the whole runs available
+   * now. A queued customer can choose a count while the machine is busy. */
+  function gridButtons(r: Rect, v: MachineView, a: MachineActions) {
+    const grid = a.grid;
+    if (!grid || (!v.order?.active && v.order?.endless)) return 0;
+    const h = ui.phone ? 48 : controlHeight(ui, "md");
+    const busy = !!v.pending;
+    const separate = !!v.order?.active && !!a.setBatches;
+    const narrow = separate && r.w < 478;
+    const w = separate && !narrow ? 156 : 0;
+    const left = w ? w + 8 : 0;
+    if (separate)
+      drawStepper(
+        ui,
+        id + "-queue-count",
+        { x: r.x, y: r.y, w: w || r.w, h },
+        grid.batches,
+        1,
+        grid.limit,
+        a.setBatches!,
+        {
+          disabled: busy,
+          label: "grid batches",
+          input: {
+            value: typed ?? String(grid.batches),
+            change: (text) => {
+              typed = text.replace(/\D/g, "");
+              const n = Number(typed);
+              if (n >= 1 && n <= grid.limit) a.setBatches!(n);
+              ui.invalidate();
+            },
+            maxLength: String(grid.limit).length,
+          },
+        },
+      );
+    const y = r.y + (narrow ? h + 8 : 0);
+    const [few, all] = row(
+      { x: r.x + left, y, w: r.w - left, h },
+      [{ grow: 1 }, { grow: 1 }],
+      6,
+    );
+    const count = number(grid.batches);
+    drawButton(
+      ui,
+      id + "-from-grid",
+      (few.w >= 140 ? "From grid × " : "Grid × ") + count,
+      few,
+      () => grid.start(false),
+      {
+        disabled: busy || grid.batches > grid.limit,
+        reason:
+          grid.batches > grid.limit
+            ? "At most " + number(grid.limit) + " runs"
+            : undefined,
+        description:
+          "Take one run at a time from your grid crates and put the results back.",
+      },
+    );
+    drawButton(
+      ui,
+      id + "-grid-all",
+      "All from grid",
+      all,
+      () => grid.start(true),
+      {
+        disabled: busy,
+        description:
+          "Make as many as your grid crates allow, up to " +
+          number(grid.limit) +
+          " runs.",
+      },
+    );
+    return y - r.y + h;
+  }
   function dock(
     r: Rect,
     v: MachineView,
@@ -1540,8 +1642,13 @@ export function createMachineWindow(
         );
       if (a.cancel)
         end("cancel", "Cancel", "close", a.cancel, {
-          disabled: busy,
-          reason: "Returns the materials of the current batch.",
+          disabled: o.grid ? !!v.pending : busy,
+          description: o.grid
+            ? "The current run finishes here. Unused goods stay in your crates."
+            : undefined,
+          reason: o.grid
+            ? undefined
+            : "Returns the materials of the current batch.",
         });
       if (a.stop)
         end("stop", "Stop", "close", a.stop, {
@@ -2035,6 +2142,8 @@ export function createMachineWindow(
                     }
                   : strip(v, a),
               ) + 10;
+            const add = gridButtons({ ...r, y: r.y + used }, v, a);
+            if (add) used += add + 10;
             used += digest({ ...r, y: r.y + used }, v);
           } else if (phonePage === "Materials")
             used += flow(
@@ -2069,6 +2178,12 @@ export function createMachineWindow(
             mode === "short",
             art,
           ) + gap;
+      const beside =
+        rect.w >= 848 && !v.order?.active && !a.setOn && !strip(v, a).action;
+      if (!beside) {
+        const add = gridButtons({ ...rect, w: Math.min(rect.w, 510), y }, v, a);
+        if (add) y += add + gap;
+      }
       const controls = !!(
         (a.setOn && v.on !== undefined) ||
         (v.order && (v.order.active ? a.pause || a.cancel || a.stop : a.start))
@@ -2081,6 +2196,7 @@ export function createMachineWindow(
       const bottom = rect.y + rect.h - (dockH ? dockH + gap : 0);
       const says = strip(v, a);
       const lower = mode === "short" && controls && !v.refused;
+      if (beside) gridButtons({ ...rect, y: bottom + gap + 3, w: 300 }, v, a);
       if (controls)
         dock(
           { x: rect.x, y: bottom + gap, w: rect.w, h: dockH },
