@@ -463,3 +463,9 @@ it("requires a fresh press after typing interrupts a held key", () => {
   controls.keyDown("KeyW", false);
   expect(controls.isHeld("forward")).toBe(true);
 });
+
+it("binds paying a demand only at the helm and keeps quick slots on foot", () => {
+  const bindings = createBindings(store());
+  expect(bindings.forKey("Digit0", "helm")).toEqual(["pay-passage"]);
+  expect(bindings.forKey("Digit0", "foot")).toEqual(["quick-2"]);
+});

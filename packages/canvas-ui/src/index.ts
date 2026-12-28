@@ -4943,6 +4943,12 @@ export function createGameUI(
       }
       return opened;
     },
+    /** Shortcuts act only on the current painted action, never on a
+     * folded, superseded or covered notice. */
+    pressNoticeAction(id: string) {
+      if (state.contextNotice?.action?.id !== id) return;
+      ui.hits.find((hit) => hit.id === id && !hit.disabled)?.action?.();
+    },
     movementBlocked: () => {
       if (chat?.open()) return true;
       const service = actions.readService?.();

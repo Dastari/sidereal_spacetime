@@ -110,10 +110,24 @@ it("names the key that lets the guns shoot back, and marks the pirate while it c
 
 it("offers payment only for a current demand, and avoids promising safety on loss of sight", () => {
   const db = world("warning", { x: 800, y: 0 });
-  expect(pirateNotice(db, "own")?.short).not.toContain("Pay");
+  const replies: string[][] = [];
+  const opts = {
+    payment: {
+      key: "0",
+      send: (key: string, id: string) => replies.push([key, id]),
+    },
+  };
+  expect(pirateNotice(db, "own", opts)?.action).toBeUndefined();
+  const offer = { shipId: "pirate", kind: "toll", credits: 8n, since: 0n };
   db.ownFlightCalls = {
-    shipId: { find: () => ({ kind: "toll", credits: 8n }) },
+    shipId: { find: () => offer },
   } as unknown as Db["ownFlightCalls"];
-  expect(pirateNotice(db, "own")?.short).toContain("Pay 8 cr in Comms");
+  expect(pirateNotice(db, "own")?.action).toBeUndefined();
+  const button = pirateNotice(db, "own", opts)?.action;
+  expect(button?.label).toBe("Pay 8 cr · 0");
+  button?.run();
+  expect(replies).toEqual([["space:ship:pirate", "radio:pirate:toll:0:8"]]);
+  offer.since++;
+  expect(pirateNotice(db, "own", opts)?.action).toBeUndefined();
   expect(text(world(undefined))).toContain("out of sight");
 });

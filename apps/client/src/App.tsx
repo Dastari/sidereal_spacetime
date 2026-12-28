@@ -4001,6 +4001,12 @@ export default function App({
       assignment.notice ??
       (c
         ? pirateNotice(c.db, actor?.shipId, {
+            payment: helmIdentity
+              ? {
+                  key: playerControls.word("pay-passage"),
+                  send: (key, row) => answerRadio(key, row),
+                }
+              : undefined,
             outside:
               outsideView && acceptedInterior && interior
                 ? playerControls.word("view")
@@ -6334,6 +6340,16 @@ export default function App({
   const [wholeTarget] = useState(() =>
     targetWindowChoice(() => live.current.actor?.id),
   );
+  const answerRadio = (key: string, row: string) => {
+    const conn = connection.current,
+      control = movementControl.current;
+    if (!conn || !control?.canSend(conn) || !live.current.helmIdentity) return;
+    const reply = radioReply(conn.db, key, row);
+    if (!reply) return;
+    void orderFromHelm(conn, control, (sequence) =>
+      conn.reducers.answerFlightCall({ ...reply, sequence }),
+    ).catch((e) => setError(String(e), "autopilot"));
+  };
   const chooseTarget = (row: string) => {
     const conn = connection.current,
       key = contactKeyNow.current,
@@ -6341,16 +6357,7 @@ export default function App({
       nav = live.current.uiState.tactical;
     if (!conn || !key || !view?.rows.some((r) => r.id === row && r.allowed))
       return;
-    if (row.startsWith("radio:")) {
-      const control = movementControl.current,
-        reply = radioReply(conn.db, key, row);
-      if (!reply || !control?.canSend(conn) || !live.current.helmIdentity)
-        return;
-      void orderFromHelm(conn, control, (sequence) =>
-        conn.reducers.answerFlightCall({ ...reply, sequence }),
-      ).catch((e) => setError(String(e), "autopilot"));
-      return;
-    }
+    if (row.startsWith("radio:")) return answerRadio(key, row);
     switch (row) {
       case FLY: {
         const from = observerNow(),
@@ -9371,6 +9378,12 @@ export default function App({
         return true;
       };
       switch (id) {
+        case "pay-passage":
+          return once(() => {
+            const id = live.current.uiState.contextNotice?.action?.id;
+            if (id?.startsWith("passage:") && !gui.current?.movementBlocked())
+              gui.current?.pressNoticeAction(id);
+          });
         case "return-fire":
           return once(toggleDefense);
         case "sensor-ping":

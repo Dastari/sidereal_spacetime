@@ -43,6 +43,8 @@ export const pirateShip = table(
     /** Since when no player has been near; 0: somebody is. */
     aloneMicros: t.u64(),
     laneShooters: t.array(t.string()).default([]),
+    /** Locked on first demand. Preserve the old duration for warnings already in progress. */
+    warningS: t.u32().default(20),
   },
 );
 /** For everybody aboard the ship it watches, warns or fights. Stage `hunting`: it shoots at a supply ship, and

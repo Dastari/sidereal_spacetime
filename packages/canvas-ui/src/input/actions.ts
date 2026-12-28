@@ -263,6 +263,13 @@ export const PLAYER_ACTIONS = {
     hint: "L",
     touch: { icon: "scan", order: 6 },
   },
+  "pay-passage": {
+    group: "Helm",
+    when: helm,
+    label: "Pay pirate demand",
+    keys: ["Digit0"],
+    hint: "0",
+  },
   "return-fire": {
     group: "Helm",
     when: helm,
