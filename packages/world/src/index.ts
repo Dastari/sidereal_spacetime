@@ -3347,7 +3347,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     shipTows.stepShipTows(ctx);
     shipLogic.stepShipLogic(ctx);
-    shipMountActivations.stepShipDefense(ctx);
+    shipMountActivations.stepShipDefense(ctx, previous?.last);
     stepDefensePlatforms(ctx, previous?.last);
     stepOwnStationDefence(ctx, previous?.last);
     pirates.stepPirates(ctx, previous?.last);

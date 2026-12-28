@@ -1825,6 +1825,7 @@ test("the chart filters admitted ships by powered scanner arc and current return
   });
   expect(view()[0].hostile).toBe(true);
   advance();
+  stepShipDefense(ctx);
   expect(view()[0].hostile).toBe(false);
   ctx.db.defensePlatform.insert({ shipId: "near", factionId: "federation" });
   ctx.db.factionStance.insert({

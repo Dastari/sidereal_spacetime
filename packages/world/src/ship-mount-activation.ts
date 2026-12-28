@@ -1671,8 +1671,14 @@ export function fireAtPart(
 }
 
 // One indexed queue for opted-in helms. An idle fleet does no contact work.
-export function stepShipDefense(ctx: Context) {
+export function stepShipDefense(ctx: Context, previous?: bigint) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
+  // An attack that is over says so itself. Views have no clock of their own, and to compare the time
+  // each scanner list ran at every step of a fight.
+  if (periodStarts(previous, now, 1_000_000n))
+    for (const row of [...ctx.db.shipDefense.iter()])
+      if (row.untilMicros && row.untilMicros <= now)
+        ctx.db.shipDefense.shipId.update({ ...row, untilMicros: 0n });
   const due: State[] = [];
   for (const row of ctx.db.shipDefense.by_due.filter(
     new Range(null, { tag: "included", value: now }),
@@ -2204,7 +2210,7 @@ function workingScanners(ctx: ReadContext, longRange: boolean) {
   const defense = ctx.db.shipDefense.shipId.find(shipId);
   const identify = (id: string) => {
     if (id === shipId || isShipLockedInTransit(ctx.db, id)) return;
-    const attacked = defense?.attacker === id && defense.untilMicros > now();
+    const attacked = defense?.attacker === id && defense.untilMicros > 0n;
     return {
       shipId: id,
       ...scannerDisposition(ctx, characterId, id, attacked),

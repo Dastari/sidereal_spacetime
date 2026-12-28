@@ -288,10 +288,15 @@ export function applyShipStrike(
       now = ctx.timestamp.microsSinceUnixEpoch;
     // A patrol helps: the fight, and what is learned from it, stays with whoever fought before it.
     if (shipIdentifies(ctx, victimId, shipId)) {
-      if (!patrol || !victim.attacker || victim.untilMicros < now)
-        victim.attacker = shipId;
-      victim.untilMicros = now + 30000000n;
-      save(ctx, victim);
+      const { attacker, untilMicros } = victim;
+      if (!patrol || !attacker || untilMicros < now) victim.attacker = shipId;
+      victim.untilMicros = now + 30_000_000n;
+      // A second hit within the same second tells nothing new, and would wake the lists of the victim.
+      if (
+        victim.attacker !== attacker ||
+        victim.untilMicros > untilMicros + 1_000_000n
+      )
+        save(ctx, victim);
     }
     // A resting ship gets its guns and shields back at once.
     wakeShipPower(ctx.db, victimId);

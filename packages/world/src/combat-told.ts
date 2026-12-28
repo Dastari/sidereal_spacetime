@@ -69,16 +69,19 @@ export function liveAction({ db }: Reads, body: Body) {
  */
 export function visibleCombatActions(
   ctx: Reads,
-  visible: { bodies: readonly { body: Body }[] } | undefined,
+  visible:
+    { actor?: { id: string }; bodies: readonly { body: Body }[] } | undefined,
 ) {
   if (!visible) return [];
   return visible.bodies.flatMap(({ body }) => {
-    // Somebody on a station has a finished row (crew-looks.ts). The caller has their own at once in
-    // `ownCombatAction`: a shot need not wake the list of all the others for them.
-    const row =
-      ctx.db.crewLook?.characterId.find(body.id)?.shipId === body.shipId
-        ? ctx.db.crewDeed.characterId.find(body.id)
-        : liveAction(ctx, body);
+    // Somebody on a station has a finished row (crew-looks.ts).
+    const told =
+      ctx.db.crewLook?.characterId.find(body.id)?.shipId === body.shipId;
+    // The caller has their own at once in `ownCombatAction`, and a shot need not wake this list for it.
+    if (told && body.id === visible.actor?.id) return [];
+    const row = told
+      ? ctx.db.crewDeed.characterId.find(body.id)
+      : liveAction(ctx, body);
     return row ? [row] : [];
   });
 }
