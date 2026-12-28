@@ -14,8 +14,8 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
-import { visibleCombatActions } from "./combat";
-import { bodyPresentation } from "./crew-presentation";
+import { visibleCombatActions } from "./combat-told";
+import { lookOf } from "./crew-presentation";
 import { crewGroup, groupOf } from "./crew-readers";
 import { crewSeenFrom, idsSeenFrom } from "./crew-spots";
 import { guardsIn } from "./drones";
@@ -108,57 +108,59 @@ const generationOf = (ctx: Shared) => {
   return ctx.db.lastingSecretRow?.id.find(0) ? "from the start" : undefined;
 };
 
-// Reject fabricated areas before scanning the station or depending on its rows.
-function seal(ctx: Shared, area: string) {
-  const bytes = lastingSecret(ctx.db, "station-crew-area", area);
-  return bytes && bytesToHex(bytes);
+/** Signatures are the dearest part of a short list, and the same for as long as the secret is. The secret
+ * itself is read each time. */
+const signed = new Map<string, { secret: string; text: string }>();
+function signature(ctx: Shared, purpose: string, id: string) {
+  const secret = ctx.db.lastingSecretRow.id.find(0)?.value,
+    key = purpose + id,
+    old = signed.get(key);
+  if (!secret) return;
+  if (old?.secret === secret) return old.text;
+  const text = bytesToHex(lastingSecret(ctx.db, purpose, id)!);
+  if (signed.size >= 512) signed.clear();
+  signed.set(key, { secret, text });
+  return text;
 }
-/** The same area and number give the same pass, so the signature is kept. The live seal is asked each time. */
-const recent = new Map<string, { seal: string; pass: string }>();
+// Reject fabricated areas before scanning the station or depending on its rows.
+const seal = (ctx: Shared, area: string) =>
+  signature(ctx, "station-crew-area", area);
 function signedRoom(
   ctx: Shared,
   generation: string,
   area: string,
   serial: bigint,
 ) {
-  const prefix = seal(ctx, area);
-  if (!prefix) return;
-  const key = JSON.stringify([generation, area, serial.toString()]),
-    old = recent.get(key);
-  if (old?.seal === prefix) return old.pass;
-  const signature = lastingSecret(ctx.db, "station-crew", key);
-  if (!signature) return;
-  const pass = prefix + bytesToHex(signature) + area;
-  if (recent.size >= 256) recent.clear();
-  recent.set(key, { seal: prefix, pass });
-  return pass;
+  const prefix = seal(ctx, area),
+    sign =
+      prefix &&
+      signature(
+        ctx,
+        "station-crew",
+        JSON.stringify([generation, area, serial.toString()]),
+      );
+  return sign && prefix + sign + area;
 }
 /** The room for one group of its readers. */
-function room(ctx: Shared, stationId: string, roomId: string, group: number) {
+function room(ctx: Shared, groupId: string) {
   const generation = generationOf(ctx),
-    found = generation && crewGroup(ctx, stationId, roomId, group);
+    found = generation && crewGroup(ctx, groupId);
   if (!found) return;
-  const pass = signedRoom(
-    ctx,
-    generation!,
-    JSON.stringify([stationId, roomId, group]),
-    found.serial,
-  );
-  return pass ? { ...found, pass, stationId } : undefined;
+  const pass = signedRoom(ctx, generation!, groupId, found.serial);
+  return pass
+    ? { ...found, pass, stationId: (JSON.parse(groupId) as string[])[0]! }
+    : undefined;
 }
 
 function ownRoom(ctx: View) {
   if (!generationOf(ctx)) return;
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return;
-  const place = stationPlace(ctx, actor);
-  if (!place) return;
-  // sharedRoom is set only when this person sees the room and is
-  // visible there alone. Their outlook through other doors is irrelevant.
-  const id = stationSeenAt(ctx, place)?.sharedRoom;
-  if (!id) return;
-  const found = room(ctx, place.stationId, id, groupOf(actor.id));
-  if (found?.members.some(([reader]) => reader === actor.id)) return found;
+  // Their outlook through other doors is irrelevant.
+  const groupId = groupOf(ctx, actor.id),
+    found = groupId && room(ctx, groupId);
+  if (found && found.members.some(([reader]) => reader === actor.id))
+    return found;
 }
 export function ownCrewPass(ctx: View) {
   const found = ownRoom(ctx);
@@ -175,21 +177,7 @@ function opened(ctx: Shared, pass: unknown) {
   )
     return;
   if (seal(ctx, pass.slice(128)) !== pass.slice(0, 64)) return;
-  let area: unknown;
-  try {
-    area = JSON.parse(pass.slice(128));
-  } catch {
-    return;
-  }
-  if (
-    !Array.isArray(area) ||
-    area.length !== 3 ||
-    typeof area[0] !== "string" ||
-    typeof area[1] !== "string" ||
-    typeof area[2] !== "number"
-  )
-    return;
-  const found = room(ctx, area[0], area[1], area[2]);
+  const found = room(ctx, pass.slice(128));
   return found?.pass === pass ? found : undefined;
 }
 /** Everybody who is seen from the rooms of the pass. Whoever may read it sees all of them (`seesPerson`). */
@@ -213,7 +201,7 @@ export function roomLooks(ctx: Shared, { pass }: { pass: string }) {
   return bodies.flatMap(({ body }) => {
     const visit = ctx.db.stationVisit.characterId.find(body.id);
     return visit
-      ? [{ deckId: visitDeckId(visit), ...bodyPresentation(ctx, body, defs) }]
+      ? [{ deckId: visitDeckId(visit), ...lookOf(ctx, body, defs) }]
       : [];
   });
 }

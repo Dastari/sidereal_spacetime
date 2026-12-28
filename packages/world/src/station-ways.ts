@@ -4,7 +4,7 @@
  * in sim); this file reads and writes their rows. Every rule asks where a person
  * really stands. Tables may be missing in the small databases of older tests.
  */
-import { narrowPass, syncCrewReader } from "./crew-readers";
+import { syncCrewReader } from "./crew-readers";
 import { forgetCrewSpot, syncCrewSpot } from "./crew-spots";
 import { sightStamp, stationSeenAt, type Whereabouts } from "./station-seen";
 export { stationSeenAt };
@@ -301,13 +301,19 @@ export function syncStationSight(
     db.stationSeen.characterId.update(row);
   const body = db.crewSpot && db.character?.id.find(characterId);
   if (body) syncCrewSpot(db, body, place.visit, sharedRoom, seenRooms, walking);
-  if (prev?.sharedRoom !== sharedRoom || prev.stationId !== stationId) {
-    if (prev?.sharedRoom)
-      syncCrewReader(ctx, characterId, prev.stationId, prev.sharedRoom);
-    if (sharedRoom) syncCrewReader(ctx, characterId, stationId, sharedRoom);
-  }
-  if (sharedRoom && old?.roomsJson !== next.roomsJson)
-    narrowPass(ctx, characterId, stationId, sharedRoom, rooms);
+  if (
+    prev?.sharedRoom !== sharedRoom ||
+    prev.stationId !== stationId ||
+    old?.stamp !== stamp ||
+    old.roomsJson !== next.roomsJson
+  )
+    syncCrewReader(
+      ctx,
+      characterId,
+      stationId,
+      sharedRoom,
+      place.visit.linkId || place.visit.hangarId ? new Set() : rooms,
+    );
 }
 
 /** `stationPersonRooms` for a view that shows other people: it reads their exact position only
@@ -351,12 +357,10 @@ export function checkStationSights(db: Context["db"]) {
       forgetSight(db, characterId);
 }
 function forgetSight(db: Context["db"], characterId: string) {
-  const seen = db.stationSeen?.characterId.find(characterId);
   db.stationSight.characterId.delete(characterId);
   db.stationSeen?.characterId.delete(characterId);
   forgetCrewSpot(db, characterId);
-  if (seen?.sharedRoom)
-    syncCrewReader({ db }, characterId, seen.stationId, seen.sharedRoom);
+  syncCrewReader({ db }, characterId, "", "", new Set());
 }
 
 /** Only ordinary station views share this range. The map and the outlook

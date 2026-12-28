@@ -85,6 +85,8 @@ import * as chat from "./player-chat";
 import { clean as plainText } from "./plain-text";
 import * as crewPasses from "./crew-passes";
 import * as crewReaders from "./crew-readers";
+import * as combatTold from "./combat-told";
+import * as crewLooks from "./crew-looks";
 import * as crewSpots from "./crew-spots";
 import * as areaPasses from "./area-passes";
 import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
@@ -813,6 +815,7 @@ import {
 } from "./station-shops-tables";
 import { SHOP_TEST_PLAN_ENV_KEY } from "./station-shop-place";
 import * as stationHull from "./station-hull";
+import * as stationRooms from "./station-room-views";
 import * as stationPlan from "./station-plan-host";
 import * as stationPlanTables from "./station-plan-tables";
 import * as stationPower from "./station-power";
@@ -1351,9 +1354,12 @@ const db = schema(
     crewPassSwitch: crewPasses.crewPassSwitch,
     crewReady: crewPasses.crewReady,
     stationSeen: crewPasses.stationSeen,
+    crewLook: crewLooks.crewLook,
+    crewDeed: crewLooks.crewDeed,
     crewSpot: crewSpots.crewSpot,
     crewSpotRoom: crewSpots.crewSpotRoom,
     crewPassGroup: crewReaders.crewPassGroup,
+    crewReader: crewReaders.crewReader,
     areaPassSwitch,
     areaReady,
     shipArea,
@@ -3433,6 +3439,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
     crewSpots.stepCrewSpots(ctx);
+    crewLooks.stepCrewLooks(ctx);
     crewReaders.stepCrewReaders(ctx, secondChanged);
     screenFeeds.checkScreenWatchers(ctx);
     screenUseRules.checkScreenUse(ctx);
@@ -3901,9 +3908,12 @@ export const reloadWeapon = db.reducer(
  * reload, stun) of every body on the viewer's deck, the viewer included; see combat.ts. */
 export const visibleCombatActions = db.view(
   { name: "visible_combat_actions", public: true },
-  t.array(combat.combatActionProjection),
+  t.array(combatTold.combatActionProjection),
   auth.gameView((ctx) =>
-    combat.visibleCombatActions(ctx, passengerViews.bodiesToTell(ctx, "fight")),
+    combatTold.visibleCombatActions(
+      ctx,
+      passengerViews.bodiesToTell(ctx, "fight"),
+    ),
   ),
 );
 
@@ -5823,7 +5833,7 @@ export const roomLooks = db.anonymousView(
 export const roomActions = db.anonymousView(
   { name: "room_actions", public: true },
   { pass: t.string() },
-  t.array(combat.combatActionProjection),
+  t.array(combatTold.combatActionProjection),
   (ctx, args) => crewPasses.roomActions(placedContext(ctx), args),
 );
 export const roomEffects = db.anonymousView(
@@ -6164,6 +6174,11 @@ export const visibleStations = db.view(
   { name: "visible_stations", public: true },
   t.array(stationPlanTables.visibleStationProjection),
   auth.gameView(stationPlan.visibleStations),
+);
+export const ownStationRooms = db.view(
+  { name: "own_station_rooms", public: true },
+  t.array(stationRooms.stationRoomProjection),
+  auth.gameView(stationRooms.ownStationRooms),
 );
 export const publishedStationPlan = db.procedure(
   { planId: t.string(), planRevision: t.u32() },

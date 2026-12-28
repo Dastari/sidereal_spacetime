@@ -1082,6 +1082,7 @@ export function guardsIn(
 ) {
   const station = stationStructureOf(ctx, stationId);
   if (!station) return [];
+  const alarm = watchAlarm(ctx, stationId);
   return watchBeats(station, stationId).flatMap(({ arenaId, beat }) =>
     beat.rooms
       .filter((room) => rooms.has(room))
@@ -1089,7 +1090,7 @@ export function guardsIn(
         [...ctx.db.stationDrone.by_room.filter([arenaId, room])].map((d) =>
           told(d, beat.deck, {
             paint: "security",
-            signal: watchSignal(d.intent, watchAlarm(ctx, stationId)),
+            signal: watchSignal(d.intent, alarm),
             notice: "",
           }),
         ),
