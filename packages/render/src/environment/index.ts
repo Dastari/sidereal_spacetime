@@ -307,7 +307,9 @@ export function createSpaceEnvironment(
   const jumpSky = workshop
     ? undefined
     : createJumpSky(scene, sky, starfield, {
-        cube: () => bakedSky?.cubeTexture,
+        // Cube support is decided at construction. The direct sky has no
+        // cube to wait for, including when the render target failed.
+        cube: bakedSky?.baked ? () => bakedSky.cubeTexture : undefined,
         nebula,
         violet,
       });
