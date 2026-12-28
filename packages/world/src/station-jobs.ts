@@ -40,7 +40,6 @@ import { knowsStation } from "./rules/work-visibility";
 import { refreshStationWork } from "./rules/work";
 import { shipMotionOf } from "./ship-motion";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
-import { stationKnownTo } from "./station-near";
 import { stationStructureFor } from "./station-plans";
 import { requireOpen, servedAt } from "./station-shops";
 import { changeMoney, moneyOf } from "./wallet";
@@ -145,7 +144,7 @@ export function takeJobFor(
     );
   const host = ctx.db.stationPlanHost.stationId.find(stationId);
   const plan = host && stationStructureFor(ctx.db, host)?.plan;
-  if (!host || !plan || !stationKnownTo(ctx.db, host, actor.owner))
+  if (!host || !plan || !knowsStation(ctx, actor.owner, stationId))
     return fail("There is no patrol here");
   const route = patrolRoute(
     plan,
