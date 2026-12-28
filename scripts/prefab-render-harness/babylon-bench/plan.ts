@@ -5,6 +5,7 @@ export const switches = [
   "clusters",
   "graph",
   "chunks",
+  "roomAhead",
   "structureWorker",
   "next",
 ] as const;
