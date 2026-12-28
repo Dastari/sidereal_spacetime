@@ -88,6 +88,7 @@ import {
 import { chooseHangar, letIntoHangar, ownHangars } from "./hangar-guests";
 import { hangarOf, shipsInHangarsOf } from "./station-hangars";
 import { layHangarFloor } from "./hangar-floor";
+import { settlePassengerAshore } from "./construction-passenger-authority";
 import { turnWalk } from "./walk-floor";
 import { stepEva, tryStepOut } from "./eva";
 import { useStationAirlock } from "./station-airlock";
@@ -179,7 +180,9 @@ function fixture(stationId = STATION) {
     constructionFlightBinding: ["shipId"],
     constructionFlightDirty: ["shipId"],
     constructionLocation: ["characterId", { by_instance: "instanceId" }],
-    constructionPassengerVisit: ["characterId"],
+    constructionPassengerVisit: ["characterId", { by_ship: "shipId" }],
+    constructionPassengerGrant: ["id", { by_ship: "shipId" }],
+    authSession: ["id", { by_owner: "owner" }],
     constructionPilotSeat: ["characterId"],
     couchSeat: ["characterId"],
     constructionFlightReview: ["characterId"],
@@ -728,6 +731,129 @@ describe("station berths", () => {
     f.run(14);
     expect(f.claim(who).phase).toBe("departing");
   });
+
+  it.each(["open", "revoked", "expired", "old save", "another system"])(
+    "preserves a passenger's own shuttle route through a station visit (%s)",
+    (mode) => {
+      const pilot = dock(f, 1, "N2"),
+        guest = f.install(2, { x: 900, y: 900, heading: 0 }),
+        { db } = f,
+        ctx = f.context(guest.owner),
+        actor = () => db.character.id.find(guest.id),
+        visit = () => db.stationVisit.characterId.find(guest.id),
+        passenger = () =>
+          db.constructionPassengerVisit.characterId.find(guest.id),
+        admission = () => db.worldAdmission.characterId.find(guest.id),
+        claim = f.claim(pilot),
+        entry = shipPrefabBinding(db, pilot.shipId)!.eva.entries.find(
+          (e) => e.id === claim.entryId,
+        )!,
+        instance = db.constructionInstance.id.find(pilot.shipId),
+        deckId = pilot.shipId + ":deck",
+        shipId = pilot.shipId,
+        grant = {
+          id: "ticket",
+          owner: pilot.owner,
+          shipId,
+          deckId,
+          granteeId: guest.id,
+          granteeOwner: guest.owner,
+          revision: 1n,
+          instanceRevision: instance.revision,
+          expiresMicros: f.now() + 60_000_000n,
+        };
+      db.authSession.insert({ id: "session", owner: guest.owner, game: true });
+      Object.assign(db.constructionFlightBinding.shipId.find(shipId), {
+        owner: pilot.owner,
+        instanceId: shipId,
+        deckId,
+        instanceRevision: instance.revision,
+        blueprintSha256: instance.blueprintSha256,
+      });
+      db.constructionPassengerGrant.insert(grant);
+      db.constructionPilotSeat.characterId.delete(guest.id);
+      Object.assign(actor(), {
+        shipId,
+        localX: entry.inside[0],
+        localY: entry.inside[1],
+      });
+      Object.assign(db.constructionLocation.characterId.find(guest.id), {
+        instanceId: shipId,
+        deckId,
+      });
+      const original = {
+        characterId: guest.id,
+        owner: guest.owner,
+        shipId,
+        deckId,
+        grantId: grant.id,
+        sourceShipId: guest.shipId,
+        sourceX: 0.5,
+        sourceY: 0,
+      };
+      db.constructionPassengerVisit.insert(original);
+      Object.assign(admission(), { shipId });
+      if (mode === "another system")
+        db.shipWorldMotion.shipId.find(guest.shipId).systemId = "home";
+      const out = () => {
+        for (let i = 0; i < 60 && actor().shipId === shipId; i++)
+          f.walk(guest, ...entry.normal);
+        expect(visit()).toMatchObject({
+          returnShipId: guest.shipId,
+          returnX: 0.5,
+          returnY: 0,
+        });
+        expect(admission()).toMatchObject({
+          shipId: guest.shipId,
+          systemId: "sol",
+        });
+        expect(passenger()).toBeUndefined();
+      };
+      out();
+      if (mode === "old save") {
+        db.constructionPassengerVisit.insert({
+          ...original,
+          recoveryReason: "Original passenger return relation changed",
+        });
+        Object.assign(visit(), { returnShipId: shipId, returnX: 4 });
+        Object.assign(admission(), { shipId });
+        expect(settlePassengerAshore(ctx, guest.id)).toBe(true);
+        expect(settlePassengerAshore(ctx, guest.id)).toBe(false);
+        expect(visit()).toMatchObject({
+          returnShipId: guest.shipId,
+          returnX: 0.5,
+        });
+        expect(admission().shipId).toBe(guest.shipId);
+      }
+      if (mode === "revoked") db.constructionPassengerGrant.id.delete(grant.id);
+      if (mode === "expired")
+        db.constructionPassengerGrant.id.find(grant.id).expiresMicros = f.now();
+      const c = Math.cos(claim.toHeading),
+        s = Math.sin(claim.toHeading),
+        [x, y] = entry.normal;
+      for (let i = 0; i < 30 && actor().shipId === STATION; i++)
+        f.walk(guest, y * s - x * c, -x * s - y * c);
+      if (mode === "revoked" || mode === "expired")
+        expect(actor().shipId).toBe(STATION);
+      else {
+        expect(actor().shipId).toBe(shipId);
+        expect(passenger()).toMatchObject({
+          grantId: grant.id,
+          sourceShipId: guest.shipId,
+          sourceX: 0.5,
+        });
+        out();
+      }
+      const board = plan.fixtures.find((row) => row.kind === "berth-board")!;
+      Object.assign(actor(), { localX: board.at[0], localY: board.at[1] - 2 });
+      leaveStation(ctx);
+      expect(actor().shipId).toBe(guest.shipId);
+      expect(admission().systemId).toBe(
+        mode === "another system" ? "home" : "sol",
+      );
+      expect(visit()).toBeUndefined();
+    },
+  );
 
   it("refuses to undock with somebody in the collar, then shuts, retracts and pushes off", () => {
     const who = dock(f, 1, "N2"),
