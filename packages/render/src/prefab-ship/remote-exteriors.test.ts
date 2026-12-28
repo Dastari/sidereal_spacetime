@@ -1229,17 +1229,18 @@ test("a ship that runs dark puts out its lamps for others and lights up again", 
   late.dispose();
 });
 
+const readAccess = async (piece: { file: string }) =>
+  new Uint8Array(
+    readFileSync(
+      new URL(
+        `../../../../assets/runtime/wayfarer-access/r003/${piece.file}`,
+        import.meta.url,
+      ),
+    ),
+  );
+
 test("what a hit needs is made ready while a ship near by is whole, one ship in a picture", async () => {
   const scene = headless(),
-    accessResolver = async (piece: { file: string }) =>
-      new Uint8Array(
-        readFileSync(
-          new URL(
-            `../../../../assets/runtime/wayfarer-access/r003/${piece.file}`,
-            import.meta.url,
-          ),
-        ),
-      ),
     remote = createRemoteShipExteriors(
       scene,
       fakeStore([
@@ -1249,11 +1250,11 @@ test("what a hit needs is made ready while a ship near by is whole, one ship in 
       {
         localShipId: () => undefined,
         wounds: () => new Map(),
-        accessResolver,
+        accessResolver: readAccess,
         load: (s, r) =>
           loadRemoteExteriorPrototype(s, r, {
             standinComponents: true,
-            accessResolver,
+            accessResolver: readAccess,
           }),
       },
     );
@@ -1276,6 +1277,39 @@ test("what a hit needs is made ready while a ship near by is whole, one ship in 
     );
   }
   expect(layers).toEqual([0, 0, 0, 1, 2, 2]);
+  remote.dispose();
+});
+
+test("what a hit needs of the own ship is made ready while its player is aboard and does not see it", async () => {
+  const scene = headless();
+  let wounds = "";
+  const remote = createRemoteShipExteriors(
+    scene,
+    fakeStore([{ id: "one", x: 0, y: 0 }]),
+    {
+      localShipId: () => "one",
+      wounds: () => new Map([["one", wounds]]),
+      accessResolver: readAccess,
+      load: (s, r) =>
+        loadRemoteExteriorPrototype(s, r, {
+          standinComponents: true,
+          accessResolver: readAccess,
+        }),
+    },
+  );
+  await remote.settled();
+  const camera = new FreeCamera("camera", new Vector3(0, 60, 0), scene),
+    layers = (now: number) => {
+      remote.update({ x: 0, y: 0 }, now, camera, 8000);
+      return scene.transformNodes.filter((n) => n.name === "ship-wounds");
+    };
+  await vi.waitFor(() => expect(layers(performance.now())).toHaveLength(1), {
+    timeout: 10_000,
+  });
+  expect(layers(1e6)[0]!.isEnabled()).toBe(false);
+  // It is hit meanwhile: outside its holes are there, and nothing is played late for a hit that is over.
+  wounds = "x";
+  expect(layers(1e6 + 20)).toHaveLength(0);
   remote.dispose();
 });
 

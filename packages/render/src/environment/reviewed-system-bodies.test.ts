@@ -534,3 +534,44 @@ it("builds the largest body of the next system while the ship is still in this o
     f.dispose();
   }
 });
+
+it("uses covered departure slots and waits for every selected arrival body", async () => {
+  const f = fixture();
+  try {
+    vi.mocked(createStarRuntime).mockImplementation(async (_scene, options) =>
+      f.ready(options.bodyId),
+    );
+    const here = [f.body("a"), f.body("b", 40), f.body("c", 80)];
+    const bodies = [f.body("one", 5e6), f.body("two", 5e6 + 100)];
+    const step = (hidden: boolean) =>
+      f.manager.update(
+        here,
+        { x: 0, y: 0 },
+        Vector3.Zero(),
+        undefined,
+        1,
+        true,
+        1,
+        { x: 5e6, y: 0, bodies, committed: true },
+        () => hidden,
+      );
+    step(false);
+    await Promise.resolve();
+    step(false);
+    expect(createStarRuntime).toHaveBeenCalledTimes(3);
+    step(true);
+    await Promise.resolve();
+    step(true);
+    expect(createStarRuntime).toHaveBeenCalledTimes(5);
+    expect(f.manager.stats().retainedBodies).toBe(3);
+    expect(f.manager.aheadReady).toBe(true);
+    expect(f.manager.preparingArrival).toBe(true);
+    await Promise.resolve();
+    step(true);
+    expect(f.manager.preparingArrival).toBe(false);
+    for (const body of bodies)
+      expect(f.manager.bodyPosition(body.id)).toBeUndefined();
+  } finally {
+    f.dispose();
+  }
+});

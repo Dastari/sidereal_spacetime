@@ -199,7 +199,9 @@ export function answerFlightCall(
   if (kind === "toll") {
     const pirate = db.pirateShip.shipId.find(shipId)!,
       base = db.pirateBase.id.find(pirate.baseId);
-    if (!base?.on) throw stale();
+    // Even between two steering steps, a late reply cannot buy passage.
+    if (!base?.on || now >= since + BigInt(pirate.warningS) * 1_000_000n)
+      throw stale();
     changeMoney(ctx, actor, {
       currency: CREDITS,
       delta: -credits,

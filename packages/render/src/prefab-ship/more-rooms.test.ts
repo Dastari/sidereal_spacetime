@@ -8,7 +8,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { prefabById, SHIP_PLANS } from "@sidereal/content/prefabs";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
@@ -349,4 +349,66 @@ it("warms the Bastion’s outside door layout but skips empty room door batches"
   expect(slab.hasThinInstances).toBe(true);
   view.dispose();
   expect(sample.isDisposed()).toBe(true);
+}, 120_000);
+
+it("what a hit needs of the outside is built while somebody walks aboard, and is what the view from above asks for", async () => {
+  serveAssets();
+  const isReady = Mesh.prototype.isReady;
+  /** The shaders that are made ready for a hit, by what was in the picture meanwhile. */
+  const forHit = async (views: boolean[]) => {
+    const scene = makeScene();
+    scene.activeCamera = new FreeCamera("eye", Vector3.Zero(), scene);
+    const sun = new DirectionalLight("sun", Vector3.Down(), scene),
+      cabin = cabinLighting(scene, [
+        sun,
+        ...moldedLightRig(scene).globalLights,
+      ]),
+      budget = createPbrLightBudget(scene);
+    protectPbrLight(sun, 0);
+    configureShipBatches(scene);
+    let picture = 0;
+    vi.spyOn(scene, "getFrameId").mockImplementation(() => picture);
+    const root = new TransformNode("ship", scene),
+      view = (await loadPrefabShipPresentation(
+        scene,
+        root,
+        guest("fed.s.wren-plan").knows(99),
+        undefined,
+        "{}",
+        undefined,
+        true,
+      ))!,
+      shaders = views.map(() => new Set<string>());
+    let now = shaders[0]!;
+    const spy = vi
+      .spyOn(Mesh.prototype, "isReady")
+      .mockImplementation(function (this: Mesh, ...how) {
+        const ready = isReady.apply(this, how);
+        if (this.name !== "ship-shader") return ready;
+        for (const { effect } of this.subMeshes)
+          if (effect) now.add(effect._key);
+        // Nothing here ever has a finished shader. It is asked for, and that is enough.
+        return true;
+      });
+    for (const [i, inside] of views.entries()) {
+      now = shaders[i]!;
+      view.setInterior(inside);
+      cabin.structure(root.getChildMeshes());
+      cabin.update(inside);
+      budget.update(Vector3.Zero());
+      for (let n = 0; n < 1500; n++) {
+        picture++;
+        scene.incrementRenderId();
+        view.setWounds!("");
+      }
+    }
+    spy.mockRestore();
+    view.dispose();
+    return shaders.map((some) => [...some].sort());
+  };
+  const [aboard, above] = await forHit([true, false]),
+    [cold] = await forHit([false]);
+  expect(cold!.length).toBeGreaterThan(2);
+  expect(aboard).toEqual(cold);
+  expect(above).toEqual([]);
 }, 120_000);

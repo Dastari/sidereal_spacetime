@@ -125,6 +125,23 @@ export function* openStations(
     if (grant.granteeId === characterId && isOwnStation(ctx.db, grant.shipId))
       yield grant.shipId;
 }
+export const unfoldingCore = (db: ReadContext["db"], shipId: string) =>
+  db.shipBuildQueue?.shipId
+    .find(shipId)
+    ?.operationId.startsWith("station-core:") ?? false;
+
+/** The same invitation and deployment rules apply to hand and automatic docking. */
+export function requireOpenCollar(
+  db: ReadContext["db"],
+  shipId: string,
+  actor: Parameters<typeof welcomeAt>[2],
+) {
+  if (!welcomeAt(db, shipId, actor))
+    throw new SenderError(refusedAtLock(db, shipId));
+  if (unfoldingCore(db, shipId))
+    throw new SenderError("Wait for the station core to unfold");
+}
+
 /** Said at the lock to people who are not let in. */
 export function refusedAtLock(db: ReadContext["db"], shipId: string) {
   const row = db.ownStation.shipId.find(shipId)!;

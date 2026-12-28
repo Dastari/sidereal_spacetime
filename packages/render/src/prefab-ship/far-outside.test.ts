@@ -10,6 +10,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
+import { SHIP_PIECE } from "./cut-piece";
 import { farOutside } from "./far-outside";
 import { configureShipBatches } from "./ship-palette";
 
@@ -222,6 +223,27 @@ test("a part whose paint has values of its own keeps that paint", () => {
   (plates[1]!.material as PBRMaterial).metallic = 1;
   frames(2, 90);
   expect(drawn()).toEqual(["gun", "pane", "plate0:formation", "plate1"]);
+  engine.dispose();
+});
+
+test("a part without paint, a piece that flies off and a part that is thrown away meanwhile do not stop the merging", () => {
+  const { engine, plates, frames, drawn } = ship();
+  plates[1]!.material = null;
+  // It drifts away from the ship, so it cannot stand still in the hull.
+  plates[3]!.name = SHIP_PIECE;
+  // While the others are being read, one goes with its paint.
+  frames(2, 3);
+  plates[8]!.dispose(false, true);
+  expect(() => frames(2, 60)).not.toThrow();
+  expect(drawn()).toContain("plate0");
+  frames(2, 120);
+  expect(drawn()).toEqual([
+    "gun",
+    "pane",
+    "plate0:formation",
+    "plate1",
+    SHIP_PIECE,
+  ]);
   engine.dispose();
 });
 

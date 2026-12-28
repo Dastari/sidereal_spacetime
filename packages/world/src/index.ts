@@ -233,6 +233,8 @@ import { tablesWithoutQueryBuilder } from "./view-query-builder";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
 import { cruiseObstacles } from "./cruise-obstacles";
 import { endField } from "./supercruise";
+import { cruiseArrival } from "./arrival-cruise";
+import { endArrival } from "./arrival-flight";
 import {
   nearbyFieldRockVeinProjection,
   ownShipMiningNoticeProjection,
@@ -908,6 +910,13 @@ import {
   visibleShipJumpDriveProjection,
 } from "./jump-drive-tables";
 import { admitCall, answered, isOwnStep, refusalOf } from "./call-guard";
+import {
+  shipArrival,
+  shipArrivalRocks,
+  arrivalProjection,
+} from "./arrival-tables";
+import { arrivalReady } from "./arrival-ready";
+import { ownArrivalScenery as arrivalScenery } from "./arrival-scenery";
 import * as jumpDrive from "./jump-drive";
 import { makeRoomForReceipt } from "./receipt-limits";
 import { isShipInTheLight } from "./gate-hold";
@@ -1521,6 +1530,8 @@ const db = schema(
     transitGateReceipt,
     shipTow,
     rescueSuit,
+    shipArrival,
+    shipArrivalRocks,
     shipJumpDrive,
     shipJumpDriveReceipt,
     medkitUse,
@@ -1943,7 +1954,11 @@ export const setSupercruise = db.reducer(
       if (current) {
         // The field runs down and leaves the ship in ordinary cruise.
         const cruises = endField(ctx.db, shipId);
-        if (!cruises) ctx.db.shipTransit.shipId.delete(shipId);
+        if (!cruises) {
+          ctx.db.shipTransit.shipId.delete(shipId);
+          if (ctx.db.shipArrival.shipId.find(shipId)?.mode === "cruise")
+            endArrival(ctx, shipId);
+        }
         wakeShip(ctx.db, shipId);
         const prior = ctx.db.input.characterId.find(actor.id);
         if (prior)
@@ -3092,6 +3107,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           watch: (at) => driftWatch(ctx.db, at),
         },
         transit: {
+          arrival: (flight, update) => cruiseArrival(ctx, flight, update),
           read: (shipId) =>
             hasTransit ? ctx.db.shipTransit.shipId.find(shipId) : undefined,
           write: (row) => {
@@ -7536,6 +7552,18 @@ export const cancelShipTransit = db.reducer(
     gateId: t.string(),
   },
   operatorOrGameAction(transitGate.cancelShipTransit),
+);
+export const signalArrivalReady = db.reducer(
+  { startMicros: t.u64() },
+  (ctx, { startMicros }) => {
+    auth.requireGame(ctx);
+    arrivalReady(ctx, startMicros);
+  },
+);
+export const ownArrivalScenery = db.view(
+  { name: "own_arrival_scenery", public: true },
+  t.array(arrivalProjection),
+  auth.gameView(arrivalScenery),
 );
 export const visibleShipJumpDrives = db.view(
   { name: "visible_ship_jump_drives", public: true },

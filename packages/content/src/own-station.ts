@@ -1,5 +1,8 @@
 import { tunedRow } from "./economy-factors";
 
+/** Saved as the deployment step in the owner's construction queue. */
+export const CORE_UNFOLDING = "Unfolding station core";
+
 /** Anchored vessels. The former yard design stays readable for existing worlds. */
 export const OWN_STATION = tunedRow(
   "own-station",

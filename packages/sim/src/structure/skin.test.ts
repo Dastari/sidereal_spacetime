@@ -12,7 +12,7 @@ import {
 import { reachablePanel, shipLogicModel } from "../ship-logic-model";
 import { outsideLayers } from "./button";
 import { layerBounds, layerHolds, TEXELS } from "./layers";
-import { evaBodyModel, hullAtHands } from "./skin";
+import { evaBodyModel, evaBodyModelAhead, hullAtHands } from "./skin";
 
 const catalog = defaultPrefabComponentCatalog(),
   SHUT = new Set<string>();
@@ -155,4 +155,15 @@ it("gives hands a plate that is there, or the line of the hull", () => {
     expect(point[1]).toBeCloseTo(y, 1);
     expect(distance).toBeCloseTo(x - plate, 1);
   }
+});
+
+it("works the same hull out a little at a time, so that no picture waits for it (#1904)", () => {
+  const plan = SHIP_PLANS.find(({ id }) => id === "fed.m.wayfarer-plan")!,
+    ahead = { ...plan };
+  let calls = 1;
+  while (!evaBodyModelAhead(ahead, catalog, () => true)) calls++;
+  expect(calls).toBeGreaterThan(50);
+  expect(evaBodyModel(ahead, catalog)).toEqual(
+    evaBodyModel({ ...plan }, catalog),
+  );
 });

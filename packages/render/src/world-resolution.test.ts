@@ -5,7 +5,10 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PassPostProcess } from "@babylonjs/core/PostProcesses/passPostProcess";
 import { Scene } from "@babylonjs/core/scene";
 import { afterEach, expect, it, vi } from "vitest";
-import { createAntialiasing } from "./antialiasing-pipeline";
+import {
+  createAntialiasing,
+  prepareWorldAntialiasing,
+} from "./antialiasing-pipeline";
 import { screenPixels } from "./screen-pixels";
 import { createWorldResolution } from "./world-resolution";
 
@@ -80,6 +83,39 @@ it("tells the new size when only the world changes", () => {
   expect(told.mock.calls).toEqual([[500]]);
   own.set(0.5, 1);
   expect(told).toHaveBeenCalledTimes(1);
+});
+
+it("has one WebGPU capture ready for the first camera draw, even with smoothing off", async () => {
+  const engine = page();
+  vi.spyOn(engine, "isWebGPU", "get").mockReturnValue(true);
+  const scene = new Scene(engine),
+    camera = new FreeCamera("eye", Vector3.Zero(), scene),
+    finish = prepareWorldAntialiasing(scene, camera, { initialMode: "off" });
+  const captures = () =>
+    engine.postProcesses.filter((p) => p.name === "sidereal-aa-scene");
+  await vi.waitFor(() => expect(captures()[0]?.isReady()).toBe(true));
+  const capture = captures()[0];
+  const smoothing = finish();
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  expect(camera._postProcesses.filter(Boolean)).toEqual([capture]);
+  expect(captures()).toHaveLength(1);
+  smoothing.dispose();
+  expect(captures()).toHaveLength(0);
+});
+
+it("leaves temporal plugins and WebGL setup until the world has loaded", () => {
+  for (const webgpu of [false, true]) {
+    const engine = page();
+    vi.spyOn(engine, "isWebGPU", "get").mockReturnValue(webgpu);
+    const scene = new Scene(engine),
+      camera = new FreeCamera("eye", Vector3.Zero(), scene);
+    const before = scene.onBeforeRenderObservable.observers.length;
+    prepareWorldAntialiasing(scene, camera, {
+      initialMode: webgpu ? "taa" : "msaa",
+    });
+    expect(scene.onBeforeRenderObservable.observers).toHaveLength(before);
+    expect(engine.postProcesses).toHaveLength(0);
+  }
 });
 
 it("scales in one last pass, after every other effect, and only where the sizes differ", async () => {

@@ -1315,7 +1315,12 @@ if (restore) {
     operatorSql(host, database, "DELETE FROM station_berth_claim");
   async function runStationGroup() {
     await runner.step("station", "station-visit", async () => {
-      summary.plan_station_visit = await stationSmoke(client, wait, operator);
+      summary.plan_station_visit = await stationSmoke(
+        client,
+        wait,
+        operator,
+        sqlQuery,
+      );
     });
 
     await runner.step("station", "station-berth", async () => {

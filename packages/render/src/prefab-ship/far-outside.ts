@@ -12,6 +12,7 @@ import {
 import { hasShipFinishes } from "./ship-finishes";
 import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { compactExteriorSteps } from "./compact-exterior";
+import { SHIP_PIECE } from "./cut-piece";
 import { formationLightsSteps } from "./formation-lights";
 import { inHelmBatch } from "./helm-detail-batches";
 import { shipBatchesEnabled } from "./ship-palette";
@@ -85,6 +86,8 @@ export function farOutside(
   const scene = root.getScene();
   if (!shipBatchesEnabled(scene)) return;
   let making: Generator<void, void> | undefined,
+    /** The parts that are being merged. */
+    merging: readonly Mesh[] = [],
     made: Mesh[] = [],
     parts: Part[] = [],
     /** Batches of the same parts for the middle distance. */
@@ -103,6 +106,9 @@ export function farOutside(
   const eligible = (mesh: unknown): mesh is Mesh =>
     mesh instanceof Mesh &&
     !mesh.isDisposed() &&
+    mesh.name !== SHIP_PIECE &&
+    // Without paint there is nothing to merge, and nothing to ask for its finish.
+    !!mesh.material &&
     mesh.isVisible &&
     mesh.visibility === 1 &&
     mesh.getTotalIndices() > 0 &&
@@ -136,6 +142,7 @@ export function farOutside(
     parts = [];
     making?.return();
     making = undefined;
+    merging = [];
   };
   /** Whoever else showed a part since then keeps the last word. */
   const mask = (it: { mesh: Mesh; mask: number }, far: boolean) => {
@@ -166,6 +173,7 @@ export function farOutside(
   function* build(): Generator<void, void> {
     const sources = root.getChildMeshes().filter(eligible);
     if (sources.length < 8) return;
+    merging = sources;
     // As they are now: a part that changes meanwhile is found right after.
     const looks = new Map(sources.map((mesh) => [mesh, lookOf(mesh)]));
     // The model of a Wayfarer is kept out of one light that its doors are in: one mesh for each way of being lit.
@@ -293,6 +301,12 @@ export function farOutside(
         calm = 0;
         return was;
       }
+      // A part that is thrown away meanwhile has no corners or paint left to read.
+      if (making && merging.some((m) => m.isDisposed() || !m.material)) {
+        drop();
+        calm = 0;
+        return false;
+      }
       calm++;
       if (small && !parts.length && calm > CALM) {
         // The parts are merged as they are once the middle distance has settled.
@@ -302,6 +316,7 @@ export function farOutside(
         do {
           if (!making.next().done) continue;
           making = undefined;
+          merging = [];
           // Nothing to merge on this ship: do not try in every picture.
           if (!parts.length) calm = -3600;
           break;

@@ -17,7 +17,10 @@ test("a triangle stands in for the torn hull and the pieces of a whole ship, onc
   moldedLightRig(scene).include([hull]);
   const copy = hull.createInstance("copy"),
     asked: unknown[] = [];
-  let ready = false;
+  let ready = false,
+    picture = 0;
+  // The limit for the whole scene counts pictures, and nothing is drawn here.
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => ++picture);
   const spy = vi.spyOn(Mesh.prototype, "isReady").mockImplementation(function (
     this: Mesh,
     ...how
