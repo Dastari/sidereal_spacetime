@@ -1,0 +1,28 @@
+name: Source quality
+on:
+  workflow_dispatch:
+permissions: { contents: read }
+env: { GIT_LFS_SKIP_SMUDGE: "1" }
+jobs:
+  flight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 42
+    steps:
+      - uses: actions/checkout@v7
+        with: { lfs: false, fetch-depth: 6 }
+      - uses: ./.github/actions/setup
+      - run: python scripts/dev.py setup
+      - run: npm install --prefix tmp-pad/sight --no-save playwright@1.61.1
+      - run: tmp-pad/sight/node_modules/.bin/playwright install --with-deps chromium-headless-shell
+      - run: python scripts/prepare_app.py client
+      - name: Private keyboard flight
+        run: |
+          git restore --source=bdafb92e1f3e78b513fe9f4d7bc02394c9dc4316 --staged --worktree packages/render
+          sed -i 's/const scene = new Scene(engine);/const scene = new Scene(engine); window.edgeScene=scene;/' packages/render/src/index.ts
+          python tmp-pad/sight/go.py old
+          git restore --source=HEAD --staged --worktree packages/render
+          sed -i 's/const scene = new Scene(engine);/const scene = new Scene(engine); window.edgeScene=scene;/' packages/render/src/index.ts
+          python tmp-pad/sight/go.py new
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: flight, path: out, retention-days: 1 }
