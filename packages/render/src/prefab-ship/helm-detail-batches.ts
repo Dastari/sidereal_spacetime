@@ -120,6 +120,42 @@ export function jointVertices(
       };
     })
     .filter((part) => part.source.metadata.orbitalJoint);
+  // A flight joint spins about a point in the bank. Babylon composes
+  // pivot * rotation * inverse pivot, then adds position. Keep both
+  // translation steps separate so the Float32 rounding matches exactly.
+  const turn = Matrix.Identity(),
+    localPose = Matrix.Identity();
+  function jointPose(source: Mesh) {
+    const q = source.rotationQuaternion;
+    if (
+      q &&
+      source.isUsingPostMultiplyPivotMatrix() &&
+      source.scalingDeterminant === 1 &&
+      source.scaling.equalsToFloats(1, 1, 1) &&
+      !source.reIntegrateRotationIntoRotationQuaternion &&
+      !source.isWorldMatrixFrozen &&
+      !source.billboardMode &&
+      !source.infiniteDistance &&
+      !source.onAfterWorldMatrixUpdateObservable.hasObservers()
+    ) {
+      const pivot = source.getPivotMatrix(),
+        m = pivot.m;
+      Matrix.TranslationToRef(m[12], m[13], m[14], turn);
+      if (pivot.equals(turn)) {
+        q.toRotationMatrix(turn);
+        pivot.multiplyToRef(turn, localPose);
+        localPose.addTranslationFromFloats(-m[12], -m[13], -m[14]);
+        localPose.addTranslationFromFloats(
+          source.position.x,
+          source.position.y,
+          source.position.z,
+        );
+        return localPose;
+      }
+    }
+    source.computeWorldMatrix();
+    return source._localMatrix;
+  }
   const engine = mesh.getEngine();
   const send = (kind: string, all: Float32Array, from: number, to: number) =>
     engine.updateDynamicVertexBuffer(
@@ -139,15 +175,13 @@ export function jointVertices(
       if (nearer && part.behind) stand[0] = NaN;
       // Nearly every joint rests. Ten numbers say so; its matrix costs ten times as much.
       if (!moved(source, stand)) continue;
-      // Only the local pose goes into the batch. A forced world update
-      // would also rebuild the ship and all ancestors for every part.
+      // A later pick can still read the source in this same render ID.
       if (
         source._currentRenderId === source.getScene().getRenderId() &&
         !source._isSynchronized()
       )
         source.markAsDirty();
-      source.computeWorldMatrix();
-      const local = source._localMatrix;
+      const local = jointPose(source);
       if (pose.equals(local)) continue;
       part.behind = reach > 0 && within(part.min, part.max, local, pose, reach);
       if (part.behind) continue;
