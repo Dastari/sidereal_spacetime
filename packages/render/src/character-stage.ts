@@ -42,6 +42,7 @@ import {
   type StageLayout,
 } from "./character-stage-layout";
 import { dissolveMaterials } from "./character-stage-dissolve";
+import { lightStageHair } from "./character-stage-hair";
 import { createStageSet, type StagePlatform } from "./character-stage-set";
 
 export type StageCharacter = {
@@ -496,7 +497,10 @@ function build({
     const metal = platforms.flatMap((p) => [...p.parts, p.light]);
     const map = shadows.getShadowMap();
     if (map) map.renderList = bodies;
-    for (const mesh of bodies) mesh.receiveShadows = true;
+    for (const mesh of bodies) {
+      mesh.receiveShadows = true;
+      lightStageHair(mesh.material);
+    }
     mirror.renderList = [...bodies, ...metal];
   }
 
