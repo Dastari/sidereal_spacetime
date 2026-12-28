@@ -1,4 +1,6 @@
 import { canistersInReach, runFillQuantumTank } from "./quantum-tank";
+import { goesToFreight } from "@sidereal/content/factory";
+import { batchLimits } from "@sidereal/content/grade-settings";
 import { SKILL_RANKS } from "@sidereal/content/progression";
 import { economyFactors } from "@sidereal/content/economy-factors";
 import { orderChoice, gradeHint } from "@sidereal/content/material-grades";
@@ -27,6 +29,8 @@ import { isMachineBox, machineBoxId } from "@sidereal/sim/machine-box";
 import type { LineStock } from "@sidereal/sim/factory-line";
 import {
   MAX_BATCHES,
+  ofHands,
+  routesOf,
   orderLimit,
   limitsAt,
   workChoices,
@@ -544,6 +548,41 @@ export function openMachineService(
     const workshop = !!stationId && !!lineDesign(row.designId)?.public;
     if (byHand && (!stationId || workshop))
       crates ??= watchRoomCrates(connection);
+    const myBatch =
+      byHand &&
+      connection.db.ownFactoryBatches?.id.find(
+        JSON.stringify([row.id, laneId]),
+      );
+    const choice =
+      set.product ?? (plant?.work ? orderChoice(plant.work) : plant?.target);
+    const selected = choice && floor.catalog.get(choice.split("|")[0]!);
+    const grid =
+      byHand &&
+      row.mayOrder &&
+      (!stationId || workshop) &&
+      selected &&
+      choice &&
+      !choice.includes("workshop/accept/") &&
+      (!ofHands(selected.id) || goesToFreight(selected)) &&
+      !routesOf(floor.net).some(
+        ({ from, to }) =>
+          from.owner === machine || to.some((p) => p.owner === machine),
+      )
+        ? {
+            batches: set.batches,
+            limit: batchLimits.runs(),
+            start: (all: boolean) =>
+              send("Ordering from crates", async () => {
+                await connection.reducers.queueFactoryBatch({
+                  lineId: row.id,
+                  machineId: laneId,
+                  productId: choice,
+                  batches: all ? 0 : chosen().batches,
+                });
+                draft = undefined;
+              }),
+          }
+        : undefined;
     const nearby = () =>
       stationId && !workshop ? {} : (crates?.goods(row) ?? {});
     /** Common goods that wait for the player at the Freight exchange of this station. */
@@ -642,12 +681,24 @@ export function openMachineService(
         lane = id;
         draft = refused = undefined;
       },
-      actions:
-        plant && (row.mayOrder || row.mayUse)
+      actions: myBatch
+        ? {
+            cancel: () =>
+              send("Cancelling", () =>
+                connection.reducers.cancelFactoryBatch({
+                  lineId: row.id,
+                  machineId: laneId,
+                }),
+              ),
+            dismissRefusal: actions.dismissRefusal,
+            refuel: actions.refuel,
+          }
+        : plant && (row.mayOrder || row.mayUse)
           ? {
               ...(row.mayOrder && actions),
               ...(byHand && hands),
               ...(row.mayUse && storage),
+              grid,
             }
           : undefined,
       line: line.read(
@@ -720,6 +771,14 @@ export function openMachineService(
                 crates: workshop || (!stationId && !!crates),
                 exchange: !!stationId,
                 ...(waits && withDraft({ ...own, recipes }, set)),
+                ...(myBatch && {
+                  order: {
+                    active: true,
+                    done: myBatch.done,
+                    batches: myBatch.total,
+                    grid: myBatch,
+                  },
+                }),
               }),
             }),
           ]),

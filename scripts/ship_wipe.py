@@ -40,7 +40,7 @@ WIPED_SHIP_TABLES = [
     'construction_passenger_grant', 'construction_passenger_visit', 'ship_inventory_grant', 'construction_flight_review',
     'construction_review_origin', 'wayfarer_refit_attachment', 'construction_cargo_assembly',
     'construction_cargo_grid', 'construction_cargo_placement', 'ship_hold_crane', 'crew_carry', 'crew_carry_step', 'ship_cargo_container', 'station_conveyor_lane', 'instance_inventory_binding',
-    'factory_line', 'factory_run', 'factory_store', 'factory_wake', 'factory_load', 'factory_order', 'factory_build', 'factory_crane',
+    'factory_line', 'factory_run', 'factory_store', 'factory_wake', 'factory_load', 'factory_order', 'factory_batch', 'factory_build', 'factory_crane',
     'construction_location', 'eva_body', 'eva_airlock_cycle', 'world_admission', 'input',
 ]
 # Additional state archived with a ship. Some tables also hold station rows.

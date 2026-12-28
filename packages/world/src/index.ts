@@ -1534,6 +1534,7 @@ const db = schema(
     factoryWake: factoryTables.factoryWake,
     factoryLoad: factoryTables.factoryLoad,
     factoryOrder: factoryTables.factoryOrder,
+    factoryBatch: factoryTables.factoryBatch,
     factoryBuild: factoryTables.factoryBuild,
     factoryCrane: factoryTables.factoryCrane,
     stationPower: stationPowerTables.stationPower,
@@ -6652,6 +6653,24 @@ export const visibleFactoryLines = db.view(
 export const lookAtFactory = db.reducer(
   {},
   auth.gameAction(alive(factoryLines.lookAtFactory)),
+);
+export const ownFactoryBatches = db.view(
+  { name: "own_factory_batches", public: true },
+  t.array(factoryTables.batchProjection),
+  auth.gameView(factoryLines.ownFactoryBatches),
+);
+export const queueFactoryBatch = db.reducer(
+  {
+    lineId: t.string(),
+    machineId: t.string(),
+    productId: t.string(),
+    batches: t.u32(),
+  },
+  auth.gameAction(alive(factoryLines.queueFactoryBatch)),
+);
+export const cancelFactoryBatch = db.reducer(
+  { lineId: t.string(), machineId: t.string() },
+  auth.gameAction(alive(factoryLines.cancelFactoryBatch)),
 );
 export const orderFactoryMachine = db.reducer(
   {

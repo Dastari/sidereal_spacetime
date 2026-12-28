@@ -26,23 +26,35 @@ type Access = ReturnType<typeof resolveContainerAccess>;
 export function workshopGrids(ctx: Read, actor: Actor, stationId: string) {
   const { db } = ctx;
   const groups = new Map<string, Access[]>();
-  const ships = [...db.stationBerthClaim.by_station.filter(stationId)]
-    .flatMap((claim) => {
-      if (
-        claim.phase !== "docked" ||
-        !db.ship.id.find(claim.shipId)?.owner.isEqual(ctx.sender)
-      )
-        return [];
-      const access = db.gameShipAccess.shipId.find(claim.shipId);
-      return access?.characterId === actor.id && access.lifecycle === "active"
-        ? [claim.shipId]
-        : [];
-    })
-    .sort();
+  // A scheduled reducer has the server as sender. Use the verified order owner.
+  const own = db.gameShipAccess.shipId.find(stationId);
+  if (
+    own &&
+    (own.characterId !== actor.id ||
+      own.lifecycle !== "active" ||
+      !db.ship.id.find(stationId)?.owner.isEqual(actor.owner))
+  )
+    return groups;
+  const ships = own
+    ? []
+    : [...db.stationBerthClaim.by_station.filter(stationId)]
+        .flatMap((claim) => {
+          if (
+            claim.phase !== "docked" ||
+            !db.ship.id.find(claim.shipId)?.owner.isEqual(actor.owner)
+          )
+            return [];
+          const access = db.gameShipAccess.shipId.find(claim.shipId);
+          return access?.characterId === actor.id &&
+            access.lifecycle === "active"
+            ? [claim.shipId]
+            : [];
+        })
+        .sort();
   for (const shipId of [...ships, stationId]) {
     const crates =
-      shipId === stationId
-        ? storedAtStation(ctx, stationId)
+      shipId === stationId && !own
+        ? storedAtStation(ctx, stationId, actor.owner)
         : gridStorageOf(db, shipId).map((c) => c.crate);
     const valid = crates.flatMap((crate): Access[] => {
       if (
@@ -143,7 +155,11 @@ export function takeWorkshopGoods(
       ctx.timestamp.microsSinceUnixEpoch,
       bumped,
     );
-    if (access.shipId !== stationId) markShipFlightDirty(ctx, access.shipId);
+    if (
+      access.shipId !== stationId ||
+      ctx.db.gameShipAccess.shipId.find(stationId)
+    )
+      markShipFlightDirty(ctx, access.shipId);
   }
   return wanted - left;
 }

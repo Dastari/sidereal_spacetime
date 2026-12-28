@@ -12,6 +12,7 @@ import { testFactory } from "./factory-floor-full";
 import {
   advanceFloor,
   loadLine,
+  lookAhead,
   saveLine,
   STEP_BUDGET,
   ticksBetween,
@@ -289,4 +290,13 @@ test("a metered pipe stops mid-batch at exactly the same point after sleep and r
   expect(reloaded.state.bins.out.stock["iron-ingot"]).toBeGreaterThan(
     slow.state.bins.out.stock["iron-ingot"]!,
   );
+});
+
+test("a grid delivery wakes at the first completion even if more work is running", () => {
+  const f = line(300);
+  const expected = advanceFloor(line(300), HOUR).finished[0]!;
+  expect(lookAhead(f, STEP_BUDGET, new Set([expected.machine])).rest).toBe(
+    expected.tick,
+  );
+  expect(ticksToRest(line(300))).toBeGreaterThan(expected.tick);
 });

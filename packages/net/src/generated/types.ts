@@ -2561,6 +2561,26 @@ export const FactionStance = __t.object("FactionStance", {
 });
 export type FactionStance = __Infer<typeof FactionStance>;
 
+export const FactoryBatch = __t.object("FactoryBatch", {
+  id: __t.string(),
+  characterId: __t.string(),
+  instanceId: __t.string(),
+  lineId: __t.string(),
+  machineId: __t.string(),
+  productId: __t.string(),
+  total: __t.u32(),
+  done: __t.u32(),
+  running: __t.bool(),
+  reason: __t.string(),
+  seconds: __t.f64(),
+  pendingGoods: __t.string(),
+  pendingCount: __t.u32(),
+  turn: __t.u32(),
+  queuedMicros: __t.u64(),
+  seenMicros: __t.u64(),
+});
+export type FactoryBatch = __Infer<typeof FactoryBatch>;
+
 export const FactoryBuild = __t.object("FactoryBuild", {
   lineId: __t.string(),
   paidJson: __t.string(),
@@ -3811,6 +3831,9 @@ export type OwnExposure = __Infer<typeof OwnExposure>;
 
 export const OwnFactions = __t.object("OwnFactions", {});
 export type OwnFactions = __Infer<typeof OwnFactions>;
+
+export const OwnFactoryBatches = __t.object("OwnFactoryBatches", {});
+export type OwnFactoryBatches = __Infer<typeof OwnFactoryBatches>;
 
 export const OwnFlightCalls = __t.object("OwnFlightCalls", {});
 export type OwnFlightCalls = __Infer<typeof OwnFlightCalls>;
@@ -9721,6 +9744,19 @@ export const WitnessReport = __t.object("WitnessReport", {
   sent: __t.bool(),
 });
 export type WitnessReport = __Infer<typeof WitnessReport>;
+
+export const WorkshopOrder = __t.object("WorkshopOrder", {
+  id: __t.string(),
+  lineId: __t.string(),
+  machineId: __t.string(),
+  productId: __t.string(),
+  total: __t.u32(),
+  done: __t.u32(),
+  running: __t.bool(),
+  reason: __t.string(),
+  seconds: __t.f64(),
+});
+export type WorkshopOrder = __Infer<typeof WorkshopOrder>;
 
 export const WorldAdmission = __t.object("WorldAdmission", {
   characterId: __t.string(),
