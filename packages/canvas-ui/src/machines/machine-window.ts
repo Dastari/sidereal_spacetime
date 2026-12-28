@@ -357,6 +357,23 @@ export function createMachineWindow(
         progress: progress ?? 1,
       };
     }
+    if (
+      v.output.item.id === "item:station-core" &&
+      v.output.count &&
+      !v.leftover &&
+      a.collect
+    ) {
+      return {
+        icon: "package",
+        tone: "success",
+        title: "Station core ready",
+        text: a.toGrid
+          ? "Put an empty large crate on this station’s cargo grid. Choose To cargo grid."
+          : v.exchange
+            ? "Choose To freight. Load an empty large crate on your ship’s cargo grid at the Freight exchange. Place the core from the helm."
+            : "Dock at a station and choose To freight. Load the core into an empty large crate on your ship’s cargo grid. Place it from the helm.",
+      };
+    }
     const name = inSentence(v.output.item.name);
     const missing = v.inputs
       .filter((i) => i.count + i.staged < i.batch && !arrives(v, i.item.id))

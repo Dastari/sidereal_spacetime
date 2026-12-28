@@ -34,7 +34,8 @@ import {
   stationSignShadows,
   tallShadows,
 } from "./station-sign-shadow";
-import { wallPrintsOf } from "./station-wall-signs";
+import { wallPrintSteps } from "./station-wall-signs";
+import { finishSteps } from "./steps";
 import type { StationFurnish } from "@sidereal/content/station-furnish";
 import { stationFixtureSize } from "./station-structure";
 
@@ -222,14 +223,22 @@ export function floorPrintSize(
 /** What does not depend on the furniture, once for each plan. */
 const sharedParts = new WeakMap<
   StationPlan,
-  ReturnType<typeof partsOf> | undefined
+  | (ReturnType<typeof stationFloorLines> & {
+      signs: ReturnType<typeof stationSigns>;
+      shadows: ReturnType<typeof stationSignShadows>;
+      doors: StationDoorSign[];
+    })
+  | undefined
 >();
-const partsOf = (plan: StationPlan) => ({
-  ...stationFloorLines(plan),
-  signs: stationSigns(plan),
-  shadows: stationSignShadows(plan),
-  doors: stationDoorSigns(plan),
-});
+function* partsOf(plan: StationPlan) {
+  const floorLines = stationFloorLines(plan);
+  yield;
+  const signs = stationSigns(plan);
+  yield;
+  const shadows = stationSignShadows(plan);
+  yield;
+  return { ...floorLines, signs, shadows, doors: stationDoorSigns(plan) };
+}
 
 /** The part of the floor that one normal view shows, and how much it may say. */
 const { words: MOST_WORDS, view: VIEW } = STATION_SIGN_RULES;
@@ -266,16 +275,35 @@ export function mostInView(points: readonly StationPoint[], at: StationPoint) {
   return most;
 }
 
+/** Floors that were worked out, by plan and furniture. */
+const floors = new WeakMap<StationPlan | StationFurnish, StationFloor>();
 /**
  * Lines, words and bands. Each print lies across the way of the person it is
- * for and never turns. Words also keep off the furniture, if it is given.
+ * for and never turns. Words also keep off the furniture, if it is given. The
+ * same object for the same plan and furniture: nobody may change it.
  */
 export function stationFloor(
   plan: StationPlan,
   furnish?: StationFurnish,
 ): StationFloor {
+  return finishSteps(stationFloorSteps(plan, furnish));
+}
+/** The same in small steps, for a station that comes near while the game goes on. */
+export function* stationFloorSteps(
+  plan: StationPlan,
+  furnish?: StationFurnish,
+): Generator<void, StationFloor> {
+  const key = furnish ?? plan;
+  let floor = floors.get(key);
+  if (!floor) floors.set(key, (floor = yield* floorSteps(plan, furnish)));
+  return floor;
+}
+function* floorSteps(
+  plan: StationPlan,
+  furnish?: StationFurnish,
+): Generator<void, StationFloor> {
   let parts = sharedParts.get(plan);
-  if (!parts) sharedParts.set(plan, (parts = partsOf(plan)));
+  if (!parts) sharedParts.set(plan, (parts = yield* partsOf(plan)));
   const { lines, rings, signs, shadows, doors } = parts;
   const rooms = plan.rooms.filter((r) => r.kind !== "void");
   const roomById = new Map(plan.rooms.map((r) => [r.id, r]));
@@ -395,6 +423,7 @@ export function stationFloor(
         run.points[end] = axis === 1 ? [p[0], arch.at[1]] : [arch.at[0], p[1]];
     }
 
+  yield;
   /* 2. Keep-clear bands. */
   const bands: FloorBand[] = [];
   const band = (
@@ -577,7 +606,9 @@ export function stationFloor(
     !near(room).lines.some(([a, b]) => segmentHits(a, b, box, 0.3));
   // Frames of the overhead signs: posts stand clear of lines, doors and stairs.
   const frames = new Map<string, SignFrame>();
+  yield;
   for (const sign of signs) {
+    yield;
     const room = roomById.get(sign.room)!;
     const axis = sign.across[0] % 2 ? 1 : 0;
     const half = (sign.columns * sign.cellWidth) / 2 + 0.4;
@@ -639,7 +670,9 @@ export function stationFloor(
     ]),
   );
   const behindTall = new Map<string, ReturnType<typeof tallShadows>>();
+  yield;
   const tall = tallShadows(plan, furnish);
+  yield;
   for (const room of rooms)
     behindTall.set(
       room.id,
@@ -821,6 +854,7 @@ export function stationFloor(
 
   // Berth numbers, read on the way to the ship.
   for (const berth of plan.berths) {
+    yield;
     if (berth.kind === "pad") continue;
     const room = roomById.get(berth.room)!;
     const facing = ([0, 1, 2, 3] as const).find(
@@ -861,6 +895,7 @@ export function stationFloor(
     signs,
     lines,
   ).gaps) {
+    yield;
     const facing = facingOf([onward.at[0] - at[0], onward.at[1] - at[1]]);
     const d = districts.get(district)!;
     const words = {
@@ -935,6 +970,7 @@ export function stationFloor(
       const medical = isMedicalLetter(d.letter);
       const before = missing.length;
       for (const { wing, at, facing, width } of entries) {
+        yield;
         const [fx, fy] = FACING_DIR[facing];
         const room = rooms.find(
           (r) =>
@@ -975,6 +1011,7 @@ export function stationFloor(
 
   // Deck numbers in front of stairs and lifts.
   for (const sign of stationLinkSigns(plan)) {
+    yield;
     const link = plan.links.find((l) => l.id === sign.link)!;
     const open = stationLinkOpening(link, sign.deck);
     if (!open) continue;
@@ -1024,18 +1061,18 @@ export function stationFloor(
   }
 
   // A room's own name only where no board over a door and no wall says it.
+  const wallPrints = yield* wallPrintSteps(plan, furnish);
   const neons = new Set(stationNeons(plan, doors).map(({ door }) => door));
   const named = new Set([
     ...doors
       .filter((d) => d.kind !== "arch" || neons.has(d))
       .map(({ to }) => to),
-    ...wallPrintsOf(plan, furnish)
-      .filter((p) => p.kind === "room")
-      .map(({ room }) => room),
+    ...wallPrints.filter((p) => p.kind === "room").map(({ room }) => room),
     ...prints.filter((p) => p.kind === "berth").map(({ room }) => room),
   ]);
   for (const room of rooms) {
     if (named.has(room.id)) continue;
+    yield;
     const into = doors.filter((d) => d.to === room.id);
     const entries: Entry[] = into.length ? into : openEntries(plan, room);
     const [door] = entries.sort(

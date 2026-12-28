@@ -39,7 +39,11 @@ import { wornAsset } from "../crew/worn-item-view";
 import { groundItemMeshUrl } from "../ground-items";
 import { repaintPlasmaLamp } from "../prefab-ship/gun-lamps";
 import { shownPart } from "../prefab-ship/part-looks";
-import { createInsetNativeBatches } from "../inset-native-batches";
+import {
+  insetNativeBatchSteps,
+  type InsetNativeBatches,
+} from "../inset-native-batches";
+import { stepUntil } from "../steps";
 import { readsPackedLight } from "../packed-light";
 import { makeFarForJoining } from "../screen-detail";
 import {
@@ -324,7 +328,7 @@ export function createShopGoods(
       figure.scaling.setAll(FIGURE_SCALE);
       drawn.set(display.id, { count: 1, node: figure });
       figure.setEnabled(stands());
-      scheduleRebatch();
+      arrived();
     }
     async function place(display: ShopDisplay) {
       const d = inventoryDefinition(display.definitionId);
@@ -353,7 +357,10 @@ export function createShopGoods(
       );
       const now = drawn.get(display.id);
       if (now?.count === spots.length) return;
-      now?.node.dispose();
+      if (now) {
+        now.node.dispose();
+        revision++;
+      }
       const node = new TransformNode(`shop-good:${display.id}`, scene);
       node.parent = groups.get(display.piece)!.node;
       seatNode(node, display.at, display.rotationDeg, display.heightM);
@@ -380,7 +387,7 @@ export function createShopGoods(
         }
       node.setEnabled(near.has(display.id));
       drawn.set(display.id, { count: spots.length, node });
-      scheduleRebatch();
+      arrived();
     }
     let keeper: TransformNode | undefined;
     async function staff(piece: ShopPiece, shop: StationShop) {
@@ -392,34 +399,75 @@ export function createShopGoods(
       keeper = person;
     }
     let work: Promise<unknown> = Promise.resolve();
-    let batch: ReturnType<typeof createInsetNativeBatches> | undefined;
-    let rebatchTimer: ReturnType<typeof setTimeout> | undefined;
+    let batch: InsetNativeBatches | undefined;
+    let stockWork: Promise<unknown> = Promise.resolve();
+    let revision = 0,
+      dirty = !!options.pieces;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let joining = Promise.resolve();
+    // Models draw as soon as they arrive. If one stalls, still join the rest
+    // after three quiet seconds. A late arrival starts another turn.
+    function arrived() {
+      dirty = true;
+      clearTimeout(timer);
+      timer = setTimeout(rebatch, 3000);
+    }
     function rebatch() {
-      if (rebatchTimer !== undefined) {
-        clearTimeout(rebatchTimer);
-        rebatchTimer = undefined;
-      }
-      if (gone || root.isDisposed()) return;
-      batch?.dispose();
-      batch = undefined;
+      clearTimeout(timer);
+      if (dirty) joining = joining.then(join);
+      return joining;
+    }
+    async function join() {
+      if (!dirty || gone || root.isDisposed()) return;
+      dirty = false;
+      const started = revision;
       const sources: AbstractMesh[] = [];
       for (const { piece, node } of groups.values()) {
         if (piece.kind === "keeper" || node.isDisposed()) continue;
         for (const mesh of node.getChildMeshes(false))
           if (!mesh.isDisposed()) sources.push(mesh);
       }
-      if (sources.length < 2) return;
-      batch = createInsetNativeBatches(scene, root, sources, {
-        allowUnidentified: true,
-        namePrefix: `shop-batch:${layout.rooms[0]}`,
-        manualUpdate: true,
-        tileSizeM: 16,
-        leaveScene: true,
-      });
+      if (sources.length < 2) {
+        batch?.dispose();
+        batch = undefined;
+        return;
+      }
+      // Keep the previous batch and the new instances visible until the swap.
+      const steps: Generator<void, InsetNativeBatches | undefined> =
+        insetNativeBatchSteps(
+          scene,
+          root,
+          sources,
+          {
+            allowUnidentified: true,
+            namePrefix: `shop-batch:${layout.rooms[0]}`,
+            manualUpdate: true,
+            tileSizeM: 16,
+            leaveScene: true,
+          },
+          batch,
+        );
+      while (!gone && !root.isDisposed() && started === revision) {
+        const done = stepUntil(steps, performance.now() + 4);
+        if (done) {
+          batch = done.value;
+          return;
+        }
+        await new Promise<void>((next) => setTimeout(next));
+      }
+      // A sale replaced a source mid-build, or the room went away.
+      steps.return(undefined);
     }
-    function scheduleRebatch() {
-      if (gone || rebatchTimer !== undefined) return;
-      rebatchTimer = setTimeout(rebatch, 120);
+    // Join after the last request even if more stands come into view while
+    // the first ones load.
+    function loadDisplays(displays: ShopDisplay[]) {
+      const ready: Promise<void> = Promise.all([
+        work,
+        ...displays.map(place),
+      ]).then(() => {
+        if (work === ready) return rebatch();
+      });
+      work = ready;
     }
     const staffed = Promise.all(
       layout.pieces.flatMap((p) =>
@@ -431,7 +479,7 @@ export function createShopGoods(
       /** Who stands behind the counter, once dressed. */
       keeper: () => (keeper?.isDisposed() ? undefined : keeper),
       /** Resolves when everything asked for so far stands in its place. */
-      ready: () => Promise.all([work, staffed]).then(() => {}),
+      ready: () => Promise.all([work, stockWork, staffed]).then(() => {}),
       /** Where the player stands, in the wing's frame, and whether that is in
        * the shop's own room. Goods follow the station's furniture: all of them
        * close by, only the nearest through a doorway or window. */
@@ -478,10 +526,7 @@ export function createShopGoods(
         if (toggled) batch?.update();
         if (!come.length) return;
         come.sort((a, b) => a.distance - b.distance);
-        work = Promise.all([
-          work,
-          ...come.map(({ display }) => place(display)),
-        ]).then(rebatch);
+        loadDisplays(come.map(({ display }) => display));
       },
       /** Units left by definition; whatever is not named is a full shelf. */
       stock(units: ReadonlyMap<string, number>) {
@@ -490,8 +535,21 @@ export function createShopGoods(
         );
         left.clear();
         for (const [id, n] of units) left.set(id, n);
-        if (changed.length)
-          work = work.then(() => Promise.all(changed.map(place))).then(rebatch);
+        if (!changed.length) return;
+        // Placed goods have their models already. Replace them now, without
+        // waiting for unrelated downloads. Pending placements read the latest
+        // stock after loading. A sold-out figure may never have loaded at all.
+        const placed = changed.filter((d) => drawn.has(d.id));
+        if (placed.length)
+          stockWork = Promise.all(placed.map(place)).then(() => {
+            // Hide the replaced pieces now, including a figure with no stock.
+            batch?.update();
+            return rebatch();
+          });
+        const figures = changed.filter(
+          (d) => d.hold === "worn" && !drawn.has(d.id) && near.has(d.id),
+        );
+        if (figures.length) loadDisplays(figures);
       },
       /** A wall was cut or rose again; `normal` points into the shop, in the
        * wing's frame. What stands along it follows. */
@@ -518,10 +576,7 @@ export function createShopGoods(
       },
       dispose() {
         gone = true;
-        if (rebatchTimer !== undefined) {
-          clearTimeout(rebatchTimer);
-          rebatchTimer = undefined;
-        }
+        clearTimeout(timer);
         batch?.dispose();
         batch = undefined;
         root.dispose();

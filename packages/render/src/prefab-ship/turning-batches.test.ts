@@ -110,6 +110,46 @@ test("the guns of a ship are one mesh, and still turn and shine by themselves", 
   engine.dispose();
 });
 
+test("from afar a gun waits until its turn can be seen, and is right again at once from near", () => {
+  const { engine, bank, guns, drawn, ready } = ship(),
+    joined = turningBatches(bank)!;
+  ready();
+  joined.update(true);
+  const parts = drawn().find((m) => m.metadata.helmBatch)!,
+    corners = () => Array.from(parts.getVerticesData("position")!),
+    turret = guns[1]!.turret,
+    // The corner of a box of one metre goes 0.7 m for each radian.
+    turn = (angle: number) =>
+      (turret.rotationQuaternion = Quaternion.RotationYawPitchRoll(
+        angle,
+        0,
+        0,
+      ));
+  const rest = corners();
+  for (const angle of [0.01, 0.05, 0.1]) {
+    turn(angle);
+    joined.update(true, 0.1);
+    expect(corners()).toEqual(rest);
+  }
+  // Small steps add up.
+  turn(0.15);
+  joined.update(true, 0.1);
+  const seen = corners();
+  expect(seen).not.toEqual(rest);
+  turn(0.2);
+  joined.update(true, 0.1);
+  expect(corners()).toEqual(seen);
+  // It stands still now, and the ship comes nearer.
+  joined.update(true, 0.1);
+  joined.update(true, 0.02);
+  const near = corners();
+  expect(near).not.toEqual(seen);
+  joined.update(true);
+  expect(corners()).toEqual(near);
+  joined.dispose();
+  engine.dispose();
+});
+
 test("a gun that is marked or hidden brings the separate meshes back", () => {
   const { engine, bank, guns, drawn, ready } = ship(),
     joined = turningBatches(bank)!;

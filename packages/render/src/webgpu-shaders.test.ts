@@ -718,7 +718,16 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     for (const [name, source] of fragments) {
       if (name === "planetHaloFragment")
         createPlanetAtmosphere(scene, name, 1, Color3.White(), 1);
-      else environmentMaterial(scene, name, source, name !== "skyFragment");
+      else {
+        const material = environmentMaterial(
+          scene,
+          name,
+          source,
+          name !== "skyFragment",
+        );
+        if (name === "skyCubeFragment")
+          expect(material.options.samplers).toContain("skyCube");
+      }
     }
     createPlanetNight(scene, "planet", new TransformNode("planet", scene));
     environmentMaterial(scene, "jump-sky", hyperspaceFragment, false);

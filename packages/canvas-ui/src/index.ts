@@ -1324,8 +1324,6 @@ export function createGameUI(
       actions.openService?.("ship-systems");
       return true;
     }
-    // Weapons of a ship reload by themselves.
-    if (on("reload") && !menu && rearmState()) return true;
     if (
       numbered("helm-skill", 3) &&
       !menu &&
@@ -4942,6 +4940,12 @@ export function createGameUI(
         change();
       }
       return opened;
+    },
+    /** Shortcuts act only on the current painted action, never on a
+     * folded, superseded or covered notice. */
+    pressNoticeAction(id: string) {
+      if (state.contextNotice?.action?.id !== id) return;
+      ui.hits.find((hit) => hit.id === id && !hit.disabled)?.action?.();
     },
     movementBlocked: () => {
       if (chat?.open()) return true;

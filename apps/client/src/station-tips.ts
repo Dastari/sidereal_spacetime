@@ -48,6 +48,7 @@ import {
   allStationSeats,
   canTakeStationSeat,
   SEAT_REACH_M,
+  seatSteps,
   stationSeatAt,
   stationSeatTaken,
   type StationSeat,
@@ -61,6 +62,7 @@ import {
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import { rackContainerId } from "@sidereal/sim/station-racks";
+import { finishSteps, stepUntil } from "@sidereal/sim/steps";
 import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
 import { stationDeckFrame } from "@sidereal/sim/station-walk";
 import {
@@ -139,6 +141,9 @@ export interface StationTipsInput {
   staff?: boolean;
   /** The own ship here with damage: a workbench of the own hangar mends it. */
   mend?: string;
+  /** A station that is new here is worked out over some pictures, this long in
+   * each (ms). Until then it offers nothing. Without it: all at once. */
+  withinMs?: number;
 }
 export interface StationTips {
   near: TipObject[];
@@ -205,23 +210,37 @@ const colourOf = (id: string | undefined) => {
   return known?.secret ? undefined : known?.color;
 };
 
-const indexes = new WeakMap<
-  CompiledStation,
-  {
-    byId: Map<string, Thing>;
-    byDeck: Map<number, Thing[]>;
-    byGlass: Map<string, Thing>;
-  }
->();
-function thingsOf(station: CompiledStation) {
-  let index = indexes.get(station);
-  if (index) return index;
+interface Things {
+  byId: Map<string, Thing>;
+  byDeck: Map<number, Thing[]>;
+  byGlass: Map<string, Thing>;
+}
+const indexes = new WeakMap<CompiledStation, Things>(),
+  begun = new WeakMap<CompiledStation, Generator<void, Things>>();
+const thingsOf = (station: CompiledStation) =>
+  indexes.get(station) ?? finishSteps(thingSteps(station));
+/** The same, a little in each picture: undefined until it is done. */
+function thingsSoon(station: CompiledStation, ms: number) {
+  if (indexes.has(station)) return indexes.get(station);
+  let work = begun.get(station);
+  if (!work) begun.set(station, (work = thingSteps(station)));
+  return stepUntil(work, performance.now() + ms)?.value;
+}
+function* thingSteps(station: CompiledStation): Generator<void, Things> {
+  yield* seatSteps(station);
+  for (const shop of STATION_SHOPS)
+    if (shop.planId === station.plan.id) {
+      shopLayout(station, shop);
+      yield;
+    }
+  const crates = openableFixtures(station);
+  yield;
+  const screens = stationPageScreens(station);
+  yield;
   const { plan } = station,
     byId = new Map<string, Thing>(),
     byDeck = new Map<number, Thing[]>(),
     byGlass = new Map<string, Thing>();
-  index = { byId, byDeck, byGlass };
-  indexes.set(station, index);
   const wingOf = (id: string) => plan.wings.find((w) => w.id === id)!;
   /** The thing with this id; made when it is asked for the first time. */
   const thing = (
@@ -272,7 +291,9 @@ function thingsOf(station: CompiledStation) {
         accent: colourOf(at.factionId),
       };
     byId.set(key, made);
-    byDeck.set(at.deck, [...(byDeck.get(at.deck) ?? []), made]);
+    const here = byDeck.get(at.deck);
+    if (here) here.push(made);
+    else byDeck.set(at.deck, [made]);
     return made;
   };
   for (const seat of allStationSeats(station)) {
@@ -290,7 +311,7 @@ function thingsOf(station: CompiledStation) {
       1,
     ];
   }
-  for (const crate of openableFixtures(station)) {
+  for (const crate of crates) {
     const [piece] = crate.id.split("/bay-"),
       made = plan.fixtures.some((f) => f.id === piece)
         ? thing("fixture", piece!, crate.room)
@@ -314,9 +335,18 @@ function thingsOf(station: CompiledStation) {
           byId.set(stationThingId("piece", id), made);
       }
   }
-  const pages = stationPageScreens(station).filter((page) => page.reachM > 0);
+  yield;
+  const pages = new Map<string, PageScreenPlace[]>();
+  for (const page of screens) {
+    if (!(page.reachM > 0)) continue;
+    const here = pages.get(page.room);
+    if (here) here.push(page);
+    else pages.set(page.room, [page]);
+  }
   for (const room of station.rooms.values()) {
     if (room.secret) continue;
+    yield;
+    const inRoom = pages.get(room.id) ?? [];
     for (const [index, { id, row }] of stationPieceRows(
       station.furnish,
       room.id,
@@ -326,12 +356,11 @@ function thingsOf(station: CompiledStation) {
         [x, y] = wingToStation(wingOf(room.wing), [row[1], row[2]]),
         glasses = locker
           ? []
-          : pages.filter(
+          : inRoom.filter(
               (page) =>
-                page.room === room.id &&
-                (page.id.startsWith(`device:${room.id}:${index}:`) ||
-                  (computer &&
-                    Math.hypot(page.at[0] - x, page.at[1] - y) < GLASS_M)),
+                page.id.startsWith(`device:${room.id}:${index}:`) ||
+                (computer &&
+                  Math.hypot(page.at[0] - x, page.at[1] - y) < GLASS_M),
             );
       if (!locker && !computer && !glasses.length) continue;
       const made = thing("piece", id, room.id);
@@ -355,6 +384,7 @@ function thingsOf(station: CompiledStation) {
       if (made) made.bench = { x, y };
     }
   }
+  yield;
   for (const page of readablePlaces(station).values()) {
     const { piece, name } = page.readable,
       made = thing("piece", piece, page.room);
@@ -408,6 +438,7 @@ function thingsOf(station: CompiledStation) {
   }
   for (const shop of STATION_SHOPS) {
     if (shop.planId !== plan.id || shop.closed) continue;
+    yield;
     const layout = shopLayout(station, shop);
     if (!layout) continue;
     const wing = wingOf(layout.wing),
@@ -490,7 +521,9 @@ function thingsOf(station: CompiledStation) {
         b[4] = Math.max(b[4]!, y + 0.2);
       }
     }
-  return index;
+  const things = { byId, byDeck, byGlass };
+  indexes.set(station, things);
+  return things;
 }
 
 /** The staff of a shop, who is asked instead of the counter. */
@@ -503,9 +536,14 @@ export function stationTips(
   station: CompiledStation,
   input: StationTipsInput,
 ): StationTips {
+  const things =
+    input.withinMs === undefined
+      ? thingsOf(station)
+      : thingsSoon(station, input.withinMs);
+  if (!things) return { near: [], object: () => undefined };
   const { spot, shops, ways } = input,
     { stationId } = spot.station,
-    { byId, byDeck, byGlass } = thingsOf(station),
+    { byId, byDeck, byGlass } = things,
     room = station.roomAt(spot.deck, spot.x, spot.y)?.id,
     away = (p: { x: number; y: number }) =>
       Math.hypot(p.x - spot.x, p.y - spot.y);

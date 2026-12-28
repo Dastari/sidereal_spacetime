@@ -858,10 +858,15 @@ export function createStationSigns(
       for (const neon of neons.values())
         neon?.setLit(fixture.id, neonLit(fixture.room));
   }
-  function flush() {
-    if (!stale.size) return;
-    if (refresh(stale)) swapped = true;
-    stale.clear();
+  function flush(until = Infinity) {
+    // Rooms that are gone at once, those that came as time allows.
+    for (const room of [...stale].sort(
+      (a, b) => Number(shown.has(a)) - Number(shown.has(b)),
+    )) {
+      if (shown.has(room) && performance.now() > until) return;
+      stale.delete(room);
+      if (refresh([room])) swapped = true;
+    }
   }
   return {
     floor,
@@ -1027,14 +1032,15 @@ export function createStationSigns(
      * Once a frame. `still` holds every tube steady: pass it for reduced
      * motion or reduced flashing. True when meshes came or went.
      */
-    update(at: number, still: boolean) {
+    /** `ms`: about so long it makes the signs of rooms that came into view. */
+    update(at: number, still: boolean, ms = Infinity) {
       seconds = at;
       for (const display of displays) {
         display.seconds = at;
         display.still = still;
       }
       turn();
-      flush();
+      flush(performance.now() + ms);
       for (const [room, neon] of neons)
         if (shown.has(room)) neon?.update(seconds, still);
       const changed = swapped;
@@ -1053,6 +1059,8 @@ export function createStationSigns(
       for (const [room, was] of before)
         if (look(room).some((now, wall) => now !== was[wall])) stale.add(room);
     },
+    /** False while rooms in view wait for their signs. */
+    settled: () => !stale.size,
     stats: () => (
       flush(),
       {
@@ -1079,8 +1087,7 @@ export function createStationSigns(
       escape?.dispose();
       for (const { node } of wings.values()) node.dispose();
       lamp.dispose();
-      neonMaterials.tube.dispose();
-      neonMaterials.halo.dispose();
+      neonMaterials.dispose();
       glow.texture.dispose();
       paint.dispose();
       for (const material of Object.values(panels)) material.dispose();

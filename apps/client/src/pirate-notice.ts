@@ -1,6 +1,7 @@
 /** What everybody aboard reads while a pirate deals with their ship (#1224). */
 import type { ContextNotice } from "@sidereal/canvas-ui";
 import type { DbConnection } from "@sidereal/net";
+import { replyId } from "./flight-calls";
 import { serverSeconds } from "./station-docking";
 
 type Tables = DbConnection["db"];
@@ -78,10 +79,12 @@ export function pirateNotice(
     outside,
     helmOut,
     returnFire,
+    payment,
   }: {
     outside?: string;
     helmOut?: boolean;
     returnFire?: { key: string; on: boolean };
+    payment?: { key: string; send: (key: string, id: string) => void };
   } = {},
   nowS = performance.now() / 1000,
 ): ContextNotice | undefined {
@@ -177,17 +180,28 @@ export function pirateNotice(
     case "warning": {
       const left = Math.ceil(Number(row.attackMicros) / 1e6 - now),
         offer = db.ownFlightCalls?.shipId.find(row.shipId),
-        choice =
-          offer?.kind === "toll"
-            ? `Pay ${offer.credits} cr in Comms or flee`
-            : "Fly away";
+        pay =
+          offer?.kind === "toll" &&
+          offer.since === row.stageMicros &&
+          left > 0 &&
+          payment
+            ? {
+                id: "passage:" + replyId(offer),
+                label: `Pay ${offer.credits} cr${payment.key ? " · " + payment.key : ""}`,
+                note: "Pay this pirate to leave your ship alone",
+                run: () =>
+                  payment.send("space:ship:" + row.shipId, replyId(offer)),
+              }
+            : undefined;
       return {
         title: "Pirate wants your cargo",
         ...{ icon: "siren", tone: "danger", rank: 2, folds: true },
-        short: left > 0 ? `${choice}. It opens fire in ${left}\u00a0s` : choice,
+        action: pay,
+        short:
+          left > 0 ? `Flee or fight. It fires in ${left}\u00a0s` : "Fly away",
         lines: [
-          offer?.kind === "toll"
-            ? "Pay in Comms, fly away or fight."
+          pay
+            ? "Pay here or in Comms, fly away or fight."
             : "It wants your cargo. Fly away, and it lets you go.",
           ...place,
           left > 0 ? `It opens fire in ${left} s.` : "It opens fire.",

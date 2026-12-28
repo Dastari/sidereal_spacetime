@@ -18,6 +18,8 @@ import { EMPTY_CHARGE, LOW_CHARGE } from "./prefab-ship/store-lights";
 import { advanceIonHeat, ionColour } from "./prefab-ship/ion-colour";
 import { EMBER_LAMP, emberColour, toDark } from "./prefab-ship/running-dark";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import { Light } from "@babylonjs/core/Lights/light";
+import { lampRange, type LampWall } from "./lamp-walls";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -157,6 +159,7 @@ export function machineryMotion(
   meshes: readonly AbstractMesh[],
   controls: Playback,
   inspectionId?: string,
+  walls?: readonly LampWall[],
 ) {
   const parts = articulateParts(
     meshes,
@@ -242,27 +245,35 @@ export function machineryMotion(
             alongX ? -size * 0.77 : 0,
           ),
         );
-        const light = new PointLight(
-          "reactor-bounce",
-          lightPos,
-          mesh.getScene(),
-        );
-        light.parent = mesh.parent;
-        light.range = 2.6 * size;
-        light.radius = 0.18 * size;
-        light.includedOnlyMeshes = meshes.filter(
-          (candidate) =>
-            (!candidate.metadata?.role ||
-              candidate.metadata.role === "equipment" ||
-              candidate.metadata.role === "floor") &&
-            withinLocalRange(candidate, mesh.parent, lightPos, light.range),
-        );
-        registerLocalPbrLight(
-          light,
-          `reactor-bounce:${mesh.parent?.uniqueId ?? "root"}:${mesh.uniqueId}:${spill.length}`,
-        );
-        mesh.onDisposeObservable.addOnce(() => light.dispose());
-        spill.push({ light, mount });
+        const range = walls
+          ? lampRange(walls, lightPos.x, lightPos.z, 2.6 * size)
+          : 2.6 * size;
+        if (range > 0) {
+          const light = new PointLight(
+            "reactor-bounce",
+            lightPos,
+            mesh.getScene(),
+          );
+          light.parent = mesh.parent;
+          // Physical falloff ignores range. glTF keeps inverse square near
+          // the winding and reaches zero at the wall even on a merged mesh.
+          if (walls) light.falloffType = Light.FALLOFF_GLTF;
+          light.range = range;
+          light.radius = 0.18 * size;
+          light.includedOnlyMeshes = meshes.filter(
+            (candidate) =>
+              (!candidate.metadata?.role ||
+                candidate.metadata.role === "equipment" ||
+                candidate.metadata.role === "floor") &&
+              withinLocalRange(candidate, mesh.parent, lightPos, light.range),
+          );
+          registerLocalPbrLight(
+            light,
+            `reactor-bounce:${mesh.parent?.uniqueId ?? "root"}:${mesh.uniqueId}:${spill.length}`,
+          );
+          mesh.onDisposeObservable.addOnce(() => light.dispose());
+          spill.push({ light, mount });
+        }
       }
       rotors.push({
         mesh,
