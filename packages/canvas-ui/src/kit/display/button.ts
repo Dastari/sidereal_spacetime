@@ -30,7 +30,15 @@ const { colors } = uiTheme;
 
 export interface KitButtonOptions extends Pick<
   CanvasControlState,
-  "selected" | "disabled" | "pending" | "variant" | "focused"
+  | "selected"
+  | "disabled"
+  | "pending"
+  | "variant"
+  | "focused"
+  /** What it is for, and how it is built in place of what the theme says. */
+  | "part"
+  | "build"
+  | "shape"
 > {
   readonly icon?: KitIcon;
   readonly trailingIcon?: KitIcon;
@@ -107,6 +115,9 @@ export function drawButton(
     disabled: options.disabled,
     pending: options.pending,
     focused: options.focused,
+    part: options.part,
+    build: options.build,
+    shape: options.shape,
     description: options.description,
     confirmation: options.confirmation,
     grid: options.grid,
