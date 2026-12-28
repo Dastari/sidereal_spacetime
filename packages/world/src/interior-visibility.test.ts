@@ -1056,9 +1056,12 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
   it("never substitutes an owner's one-piece document for a missing guest shell (#493)", () => {
     const { db, shipId } = seedWrenFixture();
     const ship = db.constructionInstance.id.find(shipId);
-    const documentJson = JSON.stringify(prefabConstructionDocument(
-      prefabById("fed.m.wayfarer")!, defaultPrefabComponentCatalog(),
-    ));
+    const documentJson = JSON.stringify(
+      prefabConstructionDocument(
+        prefabById("fed.m.wayfarer")!,
+        defaultPrefabComponentCatalog(),
+      ),
+    );
     db.constructionInstance.id.update({ ...ship, documentJson });
     expect(ownInstances(ctxFor(db, OWNER))[0]!.documentJson).toBe(documentJson);
     expect(ownInstances(ctxFor(db, PASSENGER))).toEqual([]);
@@ -1114,7 +1117,10 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
     expect(ownInstances(passenger)[0]!.documentJson).toBe(shell);
     expect(told()).toEqual(["room-bridge", "room-hold"]);
     expect(
-      JSON.parse(ownInteriorRooms(passenger).find(row=>row.roomId==="room-hold")!.contentJson).furnishings,
+      JSON.parse(
+        ownInteriorRooms(passenger).find((row) => row.roomId === "room-hold")!
+          .contentJson,
+      ).furnishings,
     ).toEqual({ [crate.sourceId]: moved });
 
     // Now the plan itself is another: only the shell and the rooms in sight are told.

@@ -75,8 +75,7 @@ function read(instance: Instance): VisitorShip | null {
 function visitorShip(instance: Instance): VisitorShip | null {
   const key = `${instance.id}:${instance.revision}`,
     known = ships.get(key);
-  if (known?.documentJson === instance.documentJson)
-    return known;
+  if (known?.documentJson === instance.documentJson) return known;
   if (ships.size >= 32) ships.clear();
   const ship = read(instance);
   if (ship) ships.set(key, ship);

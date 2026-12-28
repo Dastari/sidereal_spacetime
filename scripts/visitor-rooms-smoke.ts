@@ -156,9 +156,17 @@ export async function visitorRoomsSmoke(options: {
       if (!row || !ship) return [];
       const ids = JSON.parse(row.visibleRoomIdsJson) as string[];
       const shell = JSON.parse(ship.documentJson).prefab;
-      assert(shell.document.rooms.every((room: {label:string})=>room.label==="Room"));
-      assert(!Object.keys(shell.identities).some(key=>key.startsWith("room-")));
-      return Object.keys(identities).filter((name) => ids.includes(identities[name]));
+      assert(
+        shell.document.rooms.every(
+          (room: { label: string }) => room.label === "Room",
+        ),
+      );
+      assert(
+        !Object.keys(shell.identities).some((key) => key.startsWith("room-")),
+      );
+      return Object.keys(identities).filter((name) =>
+        ids.includes(identities[name]),
+      );
     };
     await wait(
       () => seen().length > 0 && spy.db.ownInteriorRooms.count() > 0n,
