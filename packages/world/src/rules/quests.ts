@@ -402,6 +402,28 @@ export function continueFirstJob(ctx: Context, characterId: string) {
   openQuest(ctx, characterId, "first-job", one.ref, one.rule);
 }
 
+const INTRODUCTIONS = {
+  keystone: ["port-message", "first-job"],
+  nelcynda: ["first-job", "port-message"],
+} as const;
+/** Whoever lands somewhere else than their introduction says goes on with the one of that port, as
+ * long as neither is finished. It is one introduction: only the one that ends there is paid. */
+export function introduceAt(ctx: Context, characterId: string, planId: string) {
+  const [from, to] = INTRODUCTIONS[planId as keyof typeof INTRODUCTIONS] ?? [];
+  if (!from || !to) return;
+  const table = ctx.db.characterQuest,
+    old = table?.id.find(keyOf(from, characterId)),
+    other = table?.id.find(keyOf(to, characterId)),
+    actor = ctx.db.character.id.find(characterId);
+  if (!old?.open || old.finished || other?.open || other?.finished || !actor)
+    return;
+  const one = runningQuest(ctx, to);
+  if (!one || isJobQuest(one.rule) || !knowsTheWay(ctx, actor.owner, one.rule))
+    return;
+  table.id.update({ ...old, open: false, givenUp: true, waits: "" });
+  openQuest(ctx, characterId, to, one.ref, one.rule);
+}
+
 /** May this account know every station that the quest leads to? */
 function knowsTheWay(ctx: Db, owner: Context["sender"], quest: StepQuest) {
   const known = new Set(
