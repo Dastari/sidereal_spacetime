@@ -340,6 +340,7 @@ import {
   getDomainRevisionHandle,
   getDomainRevisions,
   getSharedWorldBinding,
+  scannerBearings,
   type DbConnection,
   type RevisionDomain,
   type CharacterRow,
@@ -7023,6 +7024,21 @@ export default function App({
                     takeInHand();
                     autopilot.set(nav.scope, point);
                     refresh((v) => v + 1);
+                  },
+                  scannerBearings: () => {
+                    const conn = connection.current;
+                    const {
+                      ship,
+                      uiState: { tactical: nav },
+                    } = live.current;
+                    return conn && ship && nav && !nav.onStation
+                      ? scannerBearings(
+                          conn,
+                          nav.characterId,
+                          nav.systemId,
+                          ship.id,
+                        )
+                      : [];
                   },
                   chartContacts: () => {
                     const conn = connection.current;
