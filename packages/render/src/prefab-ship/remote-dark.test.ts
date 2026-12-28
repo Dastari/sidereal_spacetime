@@ -8,6 +8,7 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { quietMeshes } from "../shader-keeping";
 import { createRemoteDarkness, darkCover } from "./remote-dark";
 
 function fixture() {
@@ -140,5 +141,19 @@ test("one dark ship loses its lamps while its sister keeps them, through detail 
   expect(scene.materials.some((m) => m.name.startsWith("remote-dark:"))).toBe(
     false,
   );
+  engine.dispose();
+});
+
+test("the shaders for lamps out are built before, also for parts with colours in their corners", () => {
+  const { engine, scene } = fixture(),
+    darkness = createRemoteDarkness(scene),
+    boxes = quietMeshes(scene);
+  expect(boxes.map((box) => box.isVerticesDataPresent("color")).sort()).toEqual(
+    [false, true],
+  );
+  expect(quietMeshes(scene)).toEqual(boxes);
+  darkness.dispose();
+  expect(boxes.every((box) => box.isDisposed())).toBe(true);
+  expect(quietMeshes(scene)).toEqual([]);
   engine.dispose();
 });

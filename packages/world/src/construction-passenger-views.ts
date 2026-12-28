@@ -7,6 +7,7 @@ import {
 import { hasGameReadAccess } from "./game-read-access";
 import { activeCharacterFor } from "./active-character";
 import { sharedCrew } from "./crew-passes";
+import { crewInRoom } from "./crew-spots";
 import { supportedBody } from "./character-place";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
@@ -15,8 +16,10 @@ import {
   isBodyVisible,
   resolveInteriorVisibility,
 } from "./interior-visibility";
-import { personOf, stationPeopleSeenFromSpace } from "./station-outside";
+import { crewRow, personOf } from "./crew-spots";
+import { stationPeopleSeenFromSpace } from "./station-outside";
 import { stationPeople, stationPlace, stationSight } from "./station-visit";
+import { stationSeenAt } from "./station-ways";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type StationInstanceRow = NonNullable<
   ReturnType<Context["db"]["stationInstance"]["stationId"]["find"]>
@@ -359,15 +362,52 @@ export function visibleBodiesToDraw(ctx: Context) {
 /** Current same-deck bodies only; never account identities or inventory. Retained
  * disconnected/recovering bodies remain physically present and visible to crew. */
 export function currentInteriorCrew(ctx: Context) {
+  const onStation = stationCrew(ctx);
+  if (onStation) return onStation;
   const visible = visibleBodiesToDraw(ctx);
-  if (!visible) return [];
-  const shared = sharedCrew(ctx);
-  return crewRows(
-    ctx,
-    shared
-      ? visible.bodies.filter(({ body }) => !shared.has(body.id))
-      : visible.bodies,
-  );
+  return visible ? crewRows(ctx, visible.bodies) : [];
+}
+/** The same people as `visibleBodiesToDraw`, for somebody on a station, from the finished rows of the
+ * rooms in sight. Undefined: not on a station, or their own rows are not there yet. */
+function stationCrew(ctx: Context) {
+  const a = ctx.db.crewSpot && currentActor(ctx),
+    place = a && stationPlace(ctx, a);
+  if (!place || !stationSeenAt(ctx, place)) return undefined;
+  const { stationId } = place,
+    sight = stationSight(ctx, place),
+    shared = sharedCrew(ctx),
+    out = [];
+  for (const room of sight.rooms)
+    if (room !== shared) out.push(...crewInRoom(ctx.db, stationId, room));
+  // Those in no single room: on stairs, in lifts, in doorways, in the own hangar of a ship.
+  const apart = [];
+  for (const { characterId } of ctx.db.stationSeen.by_shared.filter([
+    stationId,
+    "",
+  ])) {
+    const visit = ctx.db.stationVisit.characterId.find(characterId);
+    if (
+      visit?.stationId !== stationId ||
+      (visit.hangarId && visit.hangarId !== place.hangarId)
+    )
+      continue;
+    const body = ctx.db.character.id.find(characterId);
+    if (body?.shipId !== stationId) continue;
+    const person = {
+      body,
+      visit,
+      deck: visit.deck,
+      get x() {
+        return body.localX;
+      },
+      get y() {
+        return body.localY;
+      },
+    };
+    if (characterId === a.id || sight.seesPerson(person))
+      apart.push(personOf(stationId, person));
+  }
+  return [...out, ...crewRows(ctx, apart)];
 }
 export function crewRows(
   ctx: Pick<Context, "db">,
@@ -376,24 +416,7 @@ export function crewRows(
   const out = [];
   for (const { body, location, standingElevationM } of bodies) {
     try {
-      const vitals = ctx.db.characterVitals.characterId.find(body.id);
-      const dead = vitals?.state === "dead" || vitals?.state === "downed";
-      out.push({
-        characterId: body.id,
-        name: body.name,
-        shipId: body.shipId,
-        deckId: location.deckId,
-        visitId: location.visitId,
-        locationRevision: location.revision.toString(),
-        localX: body.localX,
-        localY: body.localY,
-        standingElevationM,
-        connected: body.connected,
-        sprinting: body.sprinting,
-        dead,
-        operatorPoseState: "none",
-        operatorSnapshot: undefined,
-      });
+      out.push(crewRow(ctx, { body, location, standingElevationM }));
     } catch {
       continue;
     }

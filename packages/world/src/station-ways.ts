@@ -4,6 +4,7 @@
  * in sim); this file reads and writes their rows. Every rule asks where a person
  * really stands. Tables may be missing in the small databases of older tests.
  */
+import { syncCrewSpot } from "./crew-spots";
 import { stationStaff } from "./station-staff";
 import {
   SenderError,
@@ -246,6 +247,8 @@ export function syncStationSight(
   actor: Parameters<typeof stationPlace>[1],
   /** What `openForSight` says of this station, when many people ask. */
   known?: ReadonlySet<string>,
+  /** A walk: the world step brings the position along for others (crew-spots.ts). */
+  walking = false,
 ) {
   const table = db.stationSight;
   if (!table) return;
@@ -256,6 +259,7 @@ export function syncStationSight(
     if (old) {
       table.characterId.delete(actor.id);
       db.stationSeen?.characterId.delete(actor.id);
+      db.crewSpot?.characterId.delete(actor.id);
     }
     return;
   }
@@ -292,6 +296,8 @@ export function syncStationSight(
   const { characterId, roomId, seenStamp, seenRoomsJson } = next;
   const sharedRoom =
     roomId &&
+    !place.visit.linkId &&
+    !place.visit.hangarId &&
     rooms.has(roomId) &&
     seenRooms.length === 1 &&
     seenRooms[0] === roomId
@@ -315,6 +321,8 @@ export function syncStationSight(
     prev.sharedRoom !== sharedRoom
   )
     db.stationSeen.characterId.update(row);
+  const body = db.crewSpot && db.character?.id.find(characterId);
+  if (body) syncCrewSpot(db, body, place.visit, sharedRoom, walking);
 }
 
 /** Same plan, deck and link guard as rememberedSight. */
@@ -367,6 +375,7 @@ export function checkStationSights(db: Context["db"]) {
     ) {
       db.stationSight.characterId.delete(characterId);
       db.stationSeen?.characterId.delete(characterId);
+      db.crewSpot?.characterId.delete(characterId);
     }
 }
 
