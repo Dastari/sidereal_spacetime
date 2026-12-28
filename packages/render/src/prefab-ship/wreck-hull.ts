@@ -28,6 +28,7 @@ import { A_STEP, unpacked, type Corner } from "./cut-piece";
 import { cloneShipMaterial, finishRow, hasShipFinishes } from "./ship-finishes";
 import type { Wears } from "./paint-ahead";
 import { darkCover } from "./remote-dark";
+import { createJoinedWreck } from "./joined-wreck";
 import { noise } from "./torn-metal";
 import { inTear, tearsNear, type Tear } from "./wreck-tears";
 
@@ -308,6 +309,15 @@ export function createWreckHull(
   let burnt: ReturnType<typeof tearsNear> | undefined;
   let work: Generator<void, void> | undefined;
   const scene = root.getScene();
+  /** What of it is drawn together. */
+  const joined = createJoinedWreck(
+    root,
+    () =>
+      [...twins.values()].flatMap(({ twin, on }) =>
+        on && twin instanceof InstancedMesh ? [twin] : [],
+      ),
+    ours,
+  );
   const wanted = () =>
     root
       .getChildMeshes()
@@ -498,10 +508,12 @@ export function createWreckHull(
         work = undefined;
       })());
     },
+    /** Afterwards: fewer drawings for the same picture. */
+    join: joined.work,
     /** Call in each picture from the moment it breaks. What is not torn yet is not shown. Says whether other
      * meshes are shown now. */
     show() {
-      let news = false;
+      let news = joined.show();
       burnDoors();
       for (const mesh of wanted()) {
         const kept = keptOf(mesh);
@@ -571,15 +583,23 @@ export function createWreckHull(
           mesh.layerMask = 0;
           if (row.twin) row.twin.layerMask = row.mask;
         }
-        if (row.twin && row.twin.isVisible !== mesh.isVisible)
-          row.twin.isVisible = mesh.isVisible;
+        const { twin } = row;
+        if (!twin) continue;
+        const visible =
+          mesh.isVisible &&
+          !(twin instanceof InstancedMesh && joined.has(twin));
+        if (twin.isVisible === visible) continue;
+        twin.isVisible = visible;
+        joined.changed();
       }
+      if (news) joined.changed();
       return news;
     },
     /** Whole again. */
     hide() {
       work?.return();
       work = undefined;
+      joined.clear();
       for (const [mesh, row] of twins) {
         if (row.on) mesh.layerMask = row.mask;
         drop(row.twin);
