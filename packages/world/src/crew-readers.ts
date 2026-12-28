@@ -275,6 +275,8 @@ function widenPasses(db: Db) {
   }
 }
 
+const TURNS = 4;
+let turn = 0;
 /** Sessions, access and connections change without a step. Until this has run, a group with somebody who
  * is gone has no pass, and somebody new is told of each person apart. */
 export function stepCrewReaders(ctx: { db: Db }, wholeSecond: boolean) {
@@ -284,6 +286,9 @@ export function stepCrewReaders(ctx: { db: Db }, wholeSecond: boolean) {
     settle(db);
     widenPasses(db);
   }
+  // Whoever walks away is noticed in that transaction. This is for sessions, a few times a second.
+  turn = wholeSecond ? 0 : (turn + 1) % TURNS;
+  if (turn) return;
   const known = new Set<string>();
   for (const row of [...db.crewPassGroup.iter()]) {
     const members = membersOf(row);
