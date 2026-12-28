@@ -392,6 +392,8 @@ export function createStationVessel(
      * placement; undefined on a level floor. */
     groundAt: (x: number, y: number, z: number) =>
       live ? ways.groundAt({ x, y }, z) : undefined,
+    ladderAt: (x: number, y: number, z: number) =>
+      live ? ways.ladderAt({ x, y }, z) : undefined,
     heightOf: (x: number, y: number, z: number) =>
       live ? ways.heightOf({ x, y }, z) : z,
     /** Is the room at this place drawn, on whatever deck this height is? */

@@ -54,6 +54,7 @@ import {
   type CrewWorkState,
 } from "./crew-work";
 import { createVaultRun, type AcceptedVault, type VaultRun } from "./vault-run";
+import type { LadderPlace } from "../station-ladder";
 import type { VoxelCrewEva, VoxelCrewMotion } from "./voxel-crew-clips";
 import { angleDelta } from "../camera";
 import { createEvaBodyPresentation } from "../eva/eva-body";
@@ -152,6 +153,8 @@ interface Entry {
   evaBody?: ReturnType<typeof createEvaBodyPresentation>;
   /** The way it is turned outside. */
   evaYaw?: number;
+  /** Its turn while it is on a ladder, and until it looks its own way again. */
+  climbYaw?: number;
   /** Not in the picture yet: it fades in with the first model that can be drawn. */
   fresh?: boolean;
   /** Its body has no clothes and hair yet. It is not drawn before it has, or before this time. */
@@ -197,6 +200,10 @@ const nodeOf = (entry: Entry) =>
  * materials, head kit, armour and held item, the molded finish via the outfit, and a name label.
  * Presentation only: positions and poses come from accepted server rows and are never written back.
  */
+/** A quick turn, as the own body does it. */
+const turned = (from: number, to: number, dt: number) =>
+  from + angleDelta(from, to) * -Math.expm1(-dt * 22);
+
 export function createRemoteCrew(
   scene: Scene,
   shipRoot: TransformNode,
@@ -659,6 +666,8 @@ export function createRemoteCrew(
           y: number,
           z: number,
         ) => VoxelCrewMotion["ground"];
+        /** Where somebody on a ladder is drawn. */
+        ladderAt?: (x: number, y: number, z: number) => LadderPlace | undefined;
         /** Is this place drawn? The server sends people a little before their room comes into
          * view, and whoever left goes with their room, however much of them has faded. */
         shows?: (x: number, y: number, z: number) => boolean;
@@ -778,6 +787,21 @@ export function createRemoteCrew(
           -(seat?.at?.y ?? d.y),
         );
         crew.root.rotation.y = d.yaw;
+        const ladder =
+          state.eva || state.seated || state.dead || over
+            ? undefined
+            : options.ladderAt?.(d.x, d.y, d.z);
+        if (ladder) {
+          crew.root.position.set(ladder.x, ladder.z, -ladder.y);
+          if (!aimActive)
+            entry.climbYaw = turned(entry.climbYaw ?? d.yaw, ladder.yaw, dt);
+        } else if (entry.climbYaw !== undefined) {
+          entry.climbYaw = turned(entry.climbYaw, d.yaw, dt);
+          if (Math.abs(angleDelta(entry.climbYaw, d.yaw)) < 0.05)
+            entry.climbYaw = undefined;
+        }
+        if (entry.climbYaw !== undefined && !aimActive)
+          crew.root.rotation.y = entry.climbYaw;
         sizeLabel(entry);
         const hold =
             state.eva && (outside?.(state.id) ?? hullHold(state.eva, shipRoot)),
@@ -820,12 +844,14 @@ export function createRemoteCrew(
           weaponPose: entry.held?.phase === "stowed" ? "none" : undefined,
           eva,
           speed: state.eva ? undefined : gait.speed,
-          moving: state.eva ? state.eva.walking : d.moving,
+          moving: state.eva ? state.eva.walking : d.moving && !ladder,
           travelYaw: d.travelYaw,
           crouching:
             ((!!state.crouched && !state.aimActive) || !!state.kneeling) &&
             !state.eva,
           vault: over?.shown,
+          climbing: !!ladder,
+          ladder: ladder?.shown,
           seated: state.seated && !seat?.use,
           use: seat?.use,
           work: shown,
@@ -839,7 +865,7 @@ export function createRemoteCrew(
           asideS: options.aside ? dt : undefined,
           shotSequence: state.shotSequence,
           ground:
-            state.eva || state.seated
+            state.eva || state.seated || ladder
               ? undefined
               : options.groundAt?.(d.x, d.y, d.z),
         });
