@@ -156,6 +156,15 @@ const helmSlots = (abilities: readonly AbilityState[] | undefined) =>
 export const hasHelmAbilities = (
   abilities: readonly AbilityState[] | undefined,
 ) => helmSlots(abilities).length > 0;
+/** The same for the bar of a wide screen. */
+export const helmAbilityPlaces = (
+  ui: CanvasUI,
+  abilities: readonly AbilityState[] | undefined,
+  use: ((id: string) => void) | undefined,
+) =>
+  helmSlots(abilities).map(({ slot, state }) =>
+    abilityPlace(ui, "helm", slot, state, use),
+  );
 /** The helm abilities in a row from `left`, above `bottom`. Returns their box. */
 export function drawHelmAbilities(
   ui: CanvasUI,
