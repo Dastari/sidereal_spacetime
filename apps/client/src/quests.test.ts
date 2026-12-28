@@ -1,3 +1,5 @@
+import { withEconomyFactors } from "@sidereal/content/economy-factors";
+import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { npcProfile } from "@sidereal/content/npcs";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
@@ -669,4 +671,29 @@ it("updates the first job on leaving and reboarding without a new quest row", ()
     }),
   ];
   expect(quests.read()[0]!.steps[0]!.text).toBe("Visit the shop");
+});
+
+it("shows what the ammunition and damage in two bounty fights would cost at current prices", () => {
+  const summary = (questId: string) =>
+    offerView(
+      {
+        ...row(questId, {}),
+        steps: ["Hunt"],
+        repeatMinutes: 0,
+        summary: "Find them.",
+      },
+      host,
+    ).summary;
+  expect(summary("first-job")).toBe("Find them.");
+  expect(summary("toll-at-the-rocks")).toMatch(
+    /1008–1464 cr.*23–397 cr.*Find them/,
+  );
+  withEconomyFactors(
+    { [shipAmmoItemId("ac-30mm")]: { price: 2 }, "alloy-sheet": { price: 2 } },
+    () => {
+      const next = summary("toll-at-the-rocks");
+      expect(next).toContain("1464–2016 cr");
+      expect(next).not.toContain("23–397 cr");
+    },
+  );
 });

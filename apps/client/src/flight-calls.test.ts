@@ -1,3 +1,4 @@
+import { withEconomyFactors } from "@sidereal/content/economy-factors";
 import { expect, it } from "vitest";
 import type { ActionTipRow } from "@sidereal/canvas-ui/kit";
 import type { DbConnection } from "@sidereal/net";
@@ -16,7 +17,12 @@ it("a repair quotes a price and range, and cannot accept a later offer under an 
   const db = {
     ownFlightCalls: { shipId: { find: () => offer } },
   } as unknown as DbConnection["db"];
-  radioAction(offer, rows, 101);
+  const note = radioAction(offer, rows, 101);
+  expect(note).toMatch(/kit costs .* cr.*cargo grid.*100 m/);
+  const next = withEconomyFactors({ "patch-kit": { price: 2 } }, () =>
+    radioAction(offer, [], 101),
+  );
+  expect(next).not.toBe(note);
   expect(rows[0]?.allowed).toBe(false);
   radioAction(offer, rows, 95);
   const row = rows[0]!;

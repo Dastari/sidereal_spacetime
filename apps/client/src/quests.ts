@@ -33,6 +33,7 @@ import type { DbConnection } from "@sidereal/net";
 import { RULE_LIMITS } from "@sidereal/scripting/rules";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
+import { bountyCosts } from "./job-costs";
 import type { Idea } from "./ideas";
 import type { Knowledge } from "./knowledge";
 import type { StationSpot } from "./station-arena";
@@ -125,7 +126,9 @@ const stepWords = (text: string, host: LinkHost) =>
 
 export const offerView = (offer: Offer, host: LinkHost): QuestOfferView => ({
   name: offer.name,
-  summary: talkWords(offer.summary, host),
+  summary:
+    (offer.questId === "toll-at-the-rocks" ? bountyCosts() : "") +
+    talkWords(offer.summary, host),
   level: offer.level,
   repeat: againText(offer.repeatMinutes),
   steps: offer.steps.map((step) => stepWords(step, host)),

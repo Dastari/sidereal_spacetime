@@ -5,6 +5,7 @@ import {
   nameText,
   type ActionTipRow,
 } from "@sidereal/canvas-ui/kit";
+import { kitCost } from "./job-costs";
 type Db = DbConnection["db"];
 type Call = NonNullable<ReturnType<Db["ownFlightCalls"]["shipId"]["find"]>>;
 
@@ -74,9 +75,7 @@ export function radioAction(row: Call, rows: ActionTipRow[], distance: number) {
     case "repair":
       add(actionText("Send 1", "patch kit") + " · earn " + credits + " cr");
       return (
-        "An engine needs repair. Send a kit from your cargo grid within " +
-        reachM +
-        " m."
+        kitCost() + " Send one from your cargo grid within " + reachM + " m."
       );
     case "escort":
       add("Fly cover · " + credits + " cr");
@@ -155,7 +154,11 @@ export function radioNotice(db: Db): ContextNotice | undefined {
       folds: true,
       short: line,
       title: shipName(db, row) + " · " + title(row),
-      lines: [line, "Select the ship on the map or in Comms."],
+      lines: [
+        line,
+        ...(kind === "repair" ? [kitCost()] : []),
+        "Select the ship on the map or in Comms.",
+      ],
     };
   }
 }

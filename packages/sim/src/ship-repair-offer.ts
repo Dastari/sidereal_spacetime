@@ -38,7 +38,7 @@ export interface RepairOffer {
 }
 
 /** What the first so many units cost, with so many on the shelf. */
-const pricesOf = ({ shelf, quantity }: RepairShelf) => {
+export const repairMaterialCost = ({ shelf, quantity }: RepairShelf) => {
   const { shop, offer } = shelf;
   let each: number;
   if (offer.definitionId in SHIP_MATERIAL_PRICE) {
@@ -93,7 +93,7 @@ export function repairOffer(
 ): RepairOffer {
   const ownLeft: Bill = { ...own },
     stock = shelves
-      .map((s) => ({ ...s, left: s.quantity, costs: pricesOf(s) }))
+      .map((s) => ({ ...s, left: s.quantity, costs: repairMaterialCost(s) }))
       .sort((a, b) => a.costs(1) - b.costs(1)),
     chosen = new Map<BuildQueueStep, Readonly<Bill>>(),
     short = new Set<string>();
