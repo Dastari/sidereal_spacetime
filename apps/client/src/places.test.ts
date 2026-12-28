@@ -13,7 +13,13 @@ import {
   stationOutlineDistance,
   worldToStation,
 } from "@sidereal/sim/station-docking";
-import { stationStructure } from "@sidereal/sim/station-structure";
+import {
+  stationStructure,
+  pinnedStationPlan,
+  registerStationPlanDocument,
+  prepareStationPlan,
+  forgetPublishedStationPlan,
+} from "@sidereal/sim/station-structure";
 import { expect, it } from "vitest";
 import { createShipRoute } from "./autopilot";
 import { courseTo, goalPlaces, middleOf, placeAt, placesOf } from "./places";
@@ -175,4 +181,24 @@ it("knows the station by the mark of a job, which stands in its middle", () => {
   const { x, y } = middleOf(keystone);
   expect(placeAt(rows, { x, y })).toBe("k");
   expect(placeAt(rows, { x: x + 90, y })).toBeUndefined();
+});
+
+it("locates a destination without consuming the station preparation work", () => {
+  const ref = { ...keystone, planRevision: 517 };
+  const base = pinnedStationPlan(keystone.planId, keystone.planRevision)!;
+  const plan = { ...base.plan, revision: ref.planRevision };
+  const key = plan.id + "@" + plan.revision;
+  registerStationPlanDocument({ ...base, plan });
+  try {
+    expect(middleOf(ref)).toEqual(middleOf(keystone));
+    expect(placesOf({ stations: [ref], gates: [] }, "home")[0]).toMatchObject({
+      x: middleOf(ref).x,
+      y: middleOf(ref).y,
+    });
+    // A synchronous compile would have filled the cache, skipping every step.
+    expect(prepareStationPlan(ref).next().done).toBe(false);
+  } finally {
+    forgetPublishedStationPlan(key);
+  }
+  expect(middleOf(ref)).toEqual({ x: ref.x, y: ref.y, radius: 30 });
 });

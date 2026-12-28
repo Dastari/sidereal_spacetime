@@ -4,13 +4,12 @@ import {
   stationOutlineDistance,
   worldToStation,
 } from "@sidereal/sim/station-docking";
-import { pinnedStationPlan } from "@sidereal/sim/station-structure";
+import { planOf } from "./station-plan";
 import { activeCharacter } from "./character-roster";
 
 type Db = DbConnection["db"];
 type Host = NonNullable<ReturnType<Db["visibleStations"]["stationId"]["find"]>>;
-export const planOf = (host: Host) =>
-  pinnedStationPlan(host.planId, host.planRevision)?.plan;
+export { planOf };
 
 /** The ship the player is on, or came from, with the station that matters to it. */
 export function around(db: Db) {
