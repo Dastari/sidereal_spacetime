@@ -104,6 +104,8 @@ export const PLAIN_VIEWS = (
 const PREFAB_SOURCE = /^mount-[A-Za-z0-9][A-Za-z0-9._-]*(#[A-Za-z0-9._-]+)?$/;
 /** Private base tables behind the interior and exterior views; never directly subscribable. */
 const PRIVATE_TABLES = [
+  "ship_arrival",
+  "ship_arrival_rocks",
   "merchant_captain",
   "captain_memory",
   "faction_purse",
@@ -805,6 +807,11 @@ export async function visibilityLeakSmoke(options: {
       write(`DELETE FROM station_attack_report WHERE ship_id = '${station}'`);
       write(`DELETE FROM own_station WHERE ship_id = '${station}'`);
     }
+    assert.equal(
+      spy.db.ownArrivalScenery.count(),
+      0n,
+      "A nearby ship has no right to see a destination",
+    );
     // Private base tables stay unreachable.
     const rejected: string[] = [];
     for (const name of PRIVATE_TABLES) {

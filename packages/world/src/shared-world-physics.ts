@@ -1305,6 +1305,9 @@ export function stepSharedWorld(
   const updatedTransit = updates.length
     ? new Map(updates.map((row) => [row.shipId, row]))
     : undefined;
+  if (flights.size && hooks.transit?.arrival)
+    for (const [id, flight] of flights)
+      hooks.transit.arrival(flight, updatedTransit?.get(id));
   const candidateByShip = new Map(
     selectedCandidates.map((c) => [c.ship.shipId, c]),
   );
