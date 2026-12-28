@@ -11,16 +11,39 @@ import {
   type ShopGood,
   type ShopView,
 } from "../../shop-parts";
-import type { ScreenArt, ScreenKeyButton, ScreenSheet } from "../sheet";
+import type {
+  ScreenArt,
+  ScreenKeyButton,
+  ScreenSheet,
+  ScreenTile,
+} from "../sheet";
 import type { ScreenSource } from "../sheet-view";
-import { shopRoomPage } from "./shop";
+import { createShopSource, shopRoomPage } from "./shop";
 
 const capital = (word: string) => word[0]!.toUpperCase() + word.slice(1);
 export function createTradeSource(
   read: () => ShopView,
   actions: ShopActions,
-  change: () => void,
+  options: {
+    /** Ore by the kilogram, ships and orders have only the window of today. */
+    readonly window?: () => void;
+    readonly change: () => void;
+  },
 ): ScreenSource {
+  const { change } = options,
+    inWindow: ScreenKeyButton[] = options.window
+      ? [
+          {
+            ...{ id: "window", label: "Full window", icon: "expand" },
+            run: options.window,
+          },
+        ]
+      : [],
+    /** The work this counter hands out, as on its board. */
+    jobs = createShopSource(read, actions, { jobsOnly: true, change });
+  let working = false,
+    /** Which ship a heavy thing goes to is being chosen. */
+    choosing = false;
   let at: "buy" | "sell" = "buy",
     section: string | undefined,
     chosen: string | undefined,
@@ -35,10 +58,12 @@ export function createTradeSource(
     quality = undefined;
     count = 1;
     deal = undefined;
+    choosing = false;
     change();
   };
   const tab = (next: typeof at) => {
     at = next;
+    working = false;
     section = undefined;
     pick(undefined);
   };
@@ -46,46 +71,69 @@ export function createTradeSource(
     (...things: ShopGood["definition"][]): ScreenArt =>
     (ui, r) =>
       drawFirstPicture(ui, things, r);
-  /** The shop took it when the money has moved. */
+  /** The shop took it when it says so, or when the money has moved. */
   const answerOf = (
     view: ShopView,
   ): NonNullable<ScreenSheet["deal"]>["answer"] =>
-    deal &&
-    (view.notice?.tone === "danger"
-      ? { word: "Refused", tone: "danger", lines: [view.notice.text] }
-      : view.balance !== deal.before
-        ? {
-            ...{ word: deal.sold ? "Sold" : "Bought", tone: "good" },
-            lines: [deal.label],
-            total: {
-              label: deal.sold ? "You got" : "You paid",
-              value: deal.total,
-            },
-          }
-        : undefined);
+    !deal || view.pending
+      ? undefined
+      : view.notice?.tone === "danger"
+        ? { word: "Refused", tone: "danger", lines: [view.notice.text] }
+        : view.notice?.tone === "success" || view.balance !== deal.before
+          ? {
+              ...{ word: deal.sold ? "Sold" : "Bought", tone: "good" },
+              lines: [deal.label],
+              total: {
+                label: deal.sold ? "You got" : "You paid",
+                value: deal.total,
+              },
+            }
+          : undefined;
   const again: ScreenKeyButton = {
     ...{ id: "again", label: "Go on", variant: "primary" },
     run: () => pick(chosen),
   };
 
+  const work = (view: ShopView): ScreenTile[] =>
+    view.jobs?.length
+      ? [
+          {
+            ...{ id: "jobs", label: "Jobs", art: "waypoint" },
+            value: String(view.jobs.length),
+            run: () => {
+              working = true;
+              change();
+            },
+          },
+        ]
+      : [];
   function buy(view: ShopView): Partial<ScreenSheet> {
-    const all = view.goods.filter((g) => !g.bulk),
+    const all = view.goods,
       kinds = [...new Set(all.map((g) => g.section))];
-    if (section === undefined && kinds.length > 1)
+    // The key to the full window stands here, so a single kind has this page too.
+    if (
+      section === undefined &&
+      (kinds.length > 1 ||
+        view.jobs?.length ||
+        (kinds.length && options.window))
+    )
       return {
         id: "kinds",
-        tiles: kinds.map((kind) => {
-          const goods = all.filter((g) => g.section === kind);
-          return {
-            ...{ id: "kind-" + kind, label: kind },
-            value: String(new Set(goods.map((g) => g.definition.id)).size),
-            art: picture(...goods.map((g) => g.definition)),
-            run: () => {
-              section = kind;
-              pick(undefined);
-            },
-          };
-        }),
+        keys: inWindow,
+        tiles: kinds
+          .map((kind): ScreenTile => {
+            const goods = all.filter((g) => g.section === kind);
+            return {
+              ...{ id: "kind-" + kind, label: kind },
+              value: String(new Set(goods.map((g) => g.definition.id)).size),
+              art: picture(...goods.map((g) => g.definition)),
+              run: () => {
+                section = kind;
+                pick(undefined);
+              },
+            };
+          })
+          .concat(work(view)),
       };
     const goods = all.filter((g) => !section || g.section === section),
       // A thing has one line, whatever qualities of it there are.
@@ -97,13 +145,38 @@ export function createTradeSource(
         offers.find((g) => !buyBlock(view, g)) ??
         offers[0];
     if (!found)
-      return { figure: { value: "Nothing here", tone: "quiet", art: "store" } };
+      return {
+        figure: { value: "Nothing here", tone: "quiet", art: "store" },
+        keys: inWindow,
+      };
     const { definition, price, left } = found,
       name = nameText(definition.name),
-      block = buyBlock(view, found, count),
+      delivery =
+        found.freight && !found.bulk
+          ? view.delivery?.(definition.id, count)
+          : undefined,
+      block =
+        buyBlock(view, found, count) ??
+        (found.freight && (!delivery || delivery.blocked)
+          ? delivery?.explanation || "No ship for it here"
+          : undefined),
       most = Math.max(1, affordable(view, found)),
       total = priceText(view, price * count),
       answer = answerOf(view);
+    if (choosing && delivery?.choices)
+      return {
+        ...{ id: "delivery-" + definition.id, title: "Change ship" },
+        ...{ icon: "ship", text: delivery.explanation },
+        tiles: delivery.choices.map((o) => ({
+          ...{ id: o.value, label: o.label, value: o.reason },
+          ...{ chosen: o.chosen, disabled: o.disabled },
+          run: () => {
+            delivery.choose?.(o.value);
+            choosing = false;
+            change();
+          },
+        })),
+      };
     return {
       table: {
         columns: [
@@ -128,49 +201,74 @@ export function createTradeSource(
       },
       deal: {
         ...{ art: picture(definition), label: name, answer },
-        facts: [{ label: capital(found.quality), value: `${left} left` }],
-        amount: {
-          ...{ value: count, most, pending: view.pending },
-          change(next) {
-            count = next;
-            change();
+        facts: [
+          {
+            label: capital(found.quality),
+            value: found.bulk ? "By the kilogram" : `${left} left`,
           },
-        },
-        total: { label: "Total", value: total },
+          ...(delivery ? [{ label: "Goes to", value: delivery.label }] : []),
+          // Why it cannot be bought now.
+          ...(block && !found.bulk ? [{ label: block, value: "" }] : []),
+        ],
+        ...(!found.bulk && {
+          amount: {
+            ...{ value: count, most, pending: view.pending },
+            change(next) {
+              count = next;
+              change();
+            },
+          },
+          total: { label: "Total", value: total },
+        }),
       },
       keys: answer
         ? [again]
-        : [
-            ...(offers.length > 1
-              ? [
-                  {
-                    ...{ id: "quality", label: "Other quality" },
-                    run: () => {
-                      quality =
-                        offers[(offers.indexOf(found) + 1) % offers.length]!
-                          .quality;
-                      count = 1;
-                      change();
+        : found.bulk
+          ? inWindow
+          : [
+              ...(delivery?.choose || delivery?.retry
+                ? [
+                    {
+                      ...{ id: "destination", label: "Change ship" },
+                      run:
+                        delivery.retry ??
+                        (() => {
+                          choosing = true;
+                          change();
+                        }),
                     },
-                  },
-                ]
-              : []),
-            {
-              ...{ id: "buy", label: `Buy ${count}`, variant: "primary" },
-              ...{ icon: "cart", disabled: !!block, pending: view.pending },
-              run: () => {
-                deal = {
-                  ...{ label: `${count} × ${name}`, total },
-                  before: view.balance,
-                };
-                actions.buy(definition.id, count, price, found.quality);
+                  ]
+                : []),
+              ...(offers.length > 1
+                ? [
+                    {
+                      ...{ id: "quality", label: "Quality" },
+                      run: () => {
+                        quality =
+                          offers[(offers.indexOf(found) + 1) % offers.length]!
+                            .quality;
+                        count = 1;
+                        change();
+                      },
+                    },
+                  ]
+                : []),
+              {
+                ...{ id: "buy", label: `Buy ${count}`, variant: "primary" },
+                ...{ icon: "cart", disabled: !!block, pending: view.pending },
+                run: () => {
+                  deal = {
+                    ...{ label: `${count} × ${name}`, total },
+                    before: view.balance,
+                  };
+                  actions.buy(definition.id, count, price, found.quality);
+                },
               },
-            },
-          ],
+            ],
     };
   }
   function sell(view: ShopView): Partial<ScreenSheet> {
-    const goods = view.resale.filter((r) => !r.bulk),
+    const goods = view.resale,
       found = goods.find((r) => r.itemId === chosen) ?? goods[0];
     if (!found)
       return {
@@ -193,57 +291,79 @@ export function createTradeSource(
       },
       deal: {
         ...{ art: picture(found.definition), label: name, answer },
-        facts: found.refusal ? [{ label: found.refusal, value: "" }] : [],
+        facts: [found.cargo, found.refusal].flatMap((label) =>
+          label ? [{ label, value: "" }] : [],
+        ),
         total: { label: "The shop pays", value: creditText(found.credits) },
       },
       keys: answer
         ? [again]
-        : [
-            {
-              ...{
-                id: "sell",
-                label: "Sell",
-                variant: "primary",
-                icon: "coins",
+        : found.bulk
+          ? inWindow
+          : [
+              {
+                ...{
+                  id: "sell",
+                  label: "Sell",
+                  variant: "primary",
+                  icon: "coins",
+                },
+                disabled: !!found.refusal || !!view.closed || !view.connected,
+                pending: view.pending,
+                run: () => {
+                  deal = {
+                    ...{ label: name, total: creditText(found.credits) },
+                    ...{ before: view.balance, sold: true },
+                  };
+                  actions.sell(found.itemId, found.credits);
+                },
               },
-              disabled: !!found.refusal || !!view.closed || !view.connected,
-              pending: view.pending,
-              run: () => {
-                deal = {
-                  ...{ label: name, total: creditText(found.credits) },
-                  ...{ before: view.balance, sold: true },
-                };
-                actions.sell(found.itemId, found.credits);
-              },
-            },
-          ],
+            ],
     };
   }
+  const back = () => {
+    if (working) {
+      if (jobs.back?.()) return true;
+      working = false;
+      change();
+    } else if (choosing) {
+      choosing = false;
+      change();
+    } else if (deal) pick(chosen);
+    else if (section !== undefined) {
+      section = undefined;
+      pick(undefined);
+    } else return false;
+    return true;
+  };
   return {
-    back() {
-      if (deal) pick(chosen);
-      else if (section !== undefined) {
-        section = undefined;
-        pick(undefined);
-      } else return false;
-      return true;
-    },
+    back,
     sheet() {
       const view = read();
+      if (working) {
+        return { ...jobs.sheet(), back };
+      }
       return {
         ...{ id: at + (section ?? ""), title: view.name, icon: view.icon },
         purse:
           view.free || view.balance === undefined
             ? undefined
             : priceText(view, view.balance),
-        tabs: (["buy", "sell"] as const).map((id) => ({
+        // Its key stands on every page that lies behind another one.
+        ...((choosing || (at === "buy" && section !== undefined && !deal)) && {
+          back,
+        }),
+        // The counter of a faction takes nothing back.
+        tabs: (
+          ["buy", ...(view.faction ? [] : ["sell" as const])] as const
+        ).map((id) => ({
           ...{ id, label: id === "buy" ? "Buy" : "Sell", chosen: id === at },
           run: () => tab(id),
         })),
         ...(view.closed
           ? {
               figure: { value: "Closed", tone: "quiet", art: "lock" } as const,
-              text: view.closed,
+              ...{ text: view.closed, keys: inWindow, tiles: work(view) },
             }
           : at === "buy"
             ? buy(view)

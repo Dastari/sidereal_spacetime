@@ -192,14 +192,15 @@ export function drawSheet(
     ),
     total = needed.reduce((n, w) => n + w + GAP, -GAP),
     // Leave a row for navigation, or wrap the actions on a small glass.
-    separate = (turns: boolean) =>
+    tight = (turns: boolean, back: number) =>
       !upright &&
       keys.length > 0 &&
       (turns || !!sheet.back) &&
       r.w <
-        (sheet.back ? 92 + GAP : 0) +
+        (sheet.back ? back + GAP : 0) +
           (turns ? (r.w < 300 ? 108 : 180) : 0) +
           total,
+    separate = (turns: boolean) => tight(turns, 46),
     wrap = !upright && total > r.w,
     rowsFor = (turns: boolean) =>
       upright
@@ -247,6 +248,8 @@ export function drawSheet(
     pages,
     turn: at.turn,
     separate: separate(pages > 1),
+    // Rather an arrow without its word than a row of keys less for the page.
+    short: tight(pages > 1, 92) && !separate(pages > 1),
     needed,
     wrap,
   });
@@ -1158,6 +1161,7 @@ function drawKeys(
     pages: number;
     turn: (page: number) => void;
     separate: boolean;
+    short: boolean;
     needed: number[];
     wrap: boolean;
   },
@@ -1182,11 +1186,25 @@ function drawKeys(
   let left = r.x,
     right = r.x + r.w;
   if (sheet.back) {
-    const w = at.pages < 2 ? (upright ? r.w : 92) : r.w < 300 ? 72 : 92;
-    key(
-      { id: "back", label: "Back", icon: "chevron-left", run: sheet.back },
-      { x: left, y: end, w, h: KEY_H },
-    );
+    const w = at.short
+        ? 46
+        : at.pages < 2
+          ? upright
+            ? r.w
+            : 92
+          : r.w < 300
+            ? 72
+            : 92,
+      box = { x: left, y: end, w, h: KEY_H };
+    if (at.short)
+      drawButton(ui, "key-back", "", box, sheet.back, {
+        ...{ icon: "chevron-left", part: "arrow", description: "Back" },
+      });
+    else
+      key(
+        { id: "back", label: "Back", icon: "chevron-left", run: sheet.back },
+        box,
+      );
     left += w + GAP;
   }
   if (at.pages > 1) {

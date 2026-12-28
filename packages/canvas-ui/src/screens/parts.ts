@@ -5,7 +5,12 @@
  * fact of the game, never decoration that looks like one.
  */
 import { partPaint, uiTheme } from "@sidereal/ui/theme";
-import { firstReadable, mix, readable } from "@sidereal/ui/theme-builds";
+import {
+  contrast,
+  firstReadable,
+  mix,
+  readable,
+} from "@sidereal/ui/theme-builds";
 import { shapePath } from "../control-builds";
 import { drawButton } from "../kit/display/button";
 import type { KitIcon } from "../kit/display/icon";
@@ -91,7 +96,13 @@ export function drawStateBlock(
     whole = p.share === undefined && !p.waiting,
     // The word keeps clear of a slope at its end.
     room = shapeRoom(r, uiTheme.shape.row).w,
-    dim = mix(panel, color, 0.24);
+    working = p.share !== undefined && !p.waiting,
+    ink = readable(panel, color);
+  // What is not done yet is as dark as the word on it allows: the word has one colour
+  // on both sides of the edge.
+  let dim = mix(panel, color, 0.24);
+  for (let t = 0.3; working && contrast(ink, dim) < 3.4 && t < 1; t += 0.04)
+    dim = mix(panel, color, t);
   c.save();
   shapePath(c, r, uiTheme.shape.row);
   c.fillStyle = whole ? color : dim;
@@ -127,29 +138,16 @@ export function drawStateBlock(
     size--;
   const wide = textWidth(ui, p.word, size) + lead,
     x = r.x + edge + Math.max(7, (room - edge - wide) / 2);
-  const write = (ground: string) => {
-    const ink = readable(whole || ground === color ? panel : color, ground);
-    if (mark)
-      drawArt(
-        ui,
-        { x, y: r.y + (r.h - mark) / 2, w: mark, h: mark },
-        p.icon!,
-        ink,
-      );
-    drawText(ui, p.word, x + lead, r.y + (r.h - size) / 2, {
-      ...{ size, color: ink, width: r.x + r.w - x - lead - 4 },
-    });
-  };
-  write(whole ? color : dim);
-  if (done) {
-    // The letters turn round where the work has reached them.
-    c.beginPath();
-    c.rect(r.x, r.y, done, r.h);
-    c.clip();
-    c.fillStyle = color;
-    c.fillRect(r.x, r.y, done, r.h);
-    write(color);
-  }
+  const paint = whole || working ? ink : readable(color, dim);
+  if (mark)
+    drawArt(
+      ui,
+      { x, y: r.y + (r.h - mark) / 2, w: mark, h: mark },
+      ...([p.icon!, paint] as const),
+    );
+  drawText(ui, p.word, x + lead, r.y + (r.h - size) / 2, {
+    ...{ size, color: paint, width: r.x + r.w - x - lead - 4 },
+  });
   c.restore();
 }
 

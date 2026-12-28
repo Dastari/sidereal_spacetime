@@ -389,7 +389,7 @@ export function sampleSource(id: string, change: () => void): ScreenSource {
   }
   if (id === "trade") {
     const { view, actions } = sampleShop({ invalidate: change }, "weapons");
-    return createTradeSource(view, actions, change);
+    return createTradeSource(view, actions, { change, window: change });
   }
   if (id === "switches") {
     let on = true;
