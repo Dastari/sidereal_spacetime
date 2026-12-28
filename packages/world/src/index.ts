@@ -86,6 +86,7 @@ import * as chat from "./player-chat";
 import { clean as plainText } from "./plain-text";
 import * as crewPasses from "./crew-passes";
 import * as crewReaders from "./crew-readers";
+import * as shotsTold from "./ship-shots-told";
 import * as combatTold from "./combat-told";
 import * as crewLooks from "./crew-looks";
 import * as crewSpots from "./crew-spots";
@@ -1259,6 +1260,9 @@ const db = schema(
     shipDisruption,
     shipMountActivation,
     shipMountTrace,
+    shipTraceTold: shotsTold.shipTraceTold,
+    shipBarrelTold: shotsTold.shipBarrelTold,
+    shipShotDue: shotsTold.shipShotDue,
     shipLoadedTubes,
     shipAmmoSpent,
     shipAmmoTest,
@@ -3342,6 +3346,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepStationGunStores(ctx, previous?.last);
     missiles.stepMissileFlights(ctx);
     rockShots.stepRockShots(ctx);
+    shotsTold.stepShotsTold(ctx);
     stationHatches.stepStationHatches(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing

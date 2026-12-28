@@ -5426,6 +5426,16 @@ export const ShipBarrelStatus = __t.object("ShipBarrelStatus", {
 });
 export type ShipBarrelStatus = __Infer<typeof ShipBarrelStatus>;
 
+export const ShipBarrelTold = __t.object("ShipBarrelTold", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  component: __t.string(),
+  barrelMask: __t.u8(),
+});
+export type ShipBarrelTold = __Infer<typeof ShipBarrelTold>;
+
 export const ShipBuild = __t.object("ShipBuild", {
   id: __t.string(),
   shipId: __t.string(),
@@ -6716,6 +6726,11 @@ export const ShipShieldStatus = __t.object("ShipShieldStatus", {
 });
 export type ShipShieldStatus = __Infer<typeof ShipShieldStatus>;
 
+export const ShipShotDue = __t.object("ShipShotDue", {
+  key: __t.string(),
+});
+export type ShipShotDue = __Infer<typeof ShipShotDue>;
+
 export const ShipSystemEffects = __t.object("ShipSystemEffects", {
   shipId: __t.string(),
   power: __t.string(),
@@ -6824,6 +6839,18 @@ export const ShipTowReading = __t.object("ShipTowReading", {
   endsMicros: __t.u64(),
 });
 export type ShipTowReading = __Infer<typeof ShipTowReading>;
+
+export const ShipTraceTold = __t.object("ShipTraceTold", {
+  key: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  sequence: __t.u64(),
+  activatedMicros: __t.u64(),
+  localHeading: __t.f64(),
+  distanceM: __t.f64(),
+  hit: __t.bool(),
+});
+export type ShipTraceTold = __Infer<typeof ShipTraceTold>;
 
 export const ShipTransit = __t.object("ShipTransit", {
   shipId: __t.string(),
