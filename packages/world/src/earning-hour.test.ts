@@ -173,6 +173,7 @@ function fight(v: Pilot) {
       ships: 1,
     });
   });
+  ports(v, ACUBENS.id);
   run(pilot.auth, (ctx) =>
     startQuest(
       ctx,
@@ -274,7 +275,6 @@ function fight(v: Pilot) {
   const spent = ammo - remaining(v);
   expect(spent).toBeGreaterThan(0);
   h.site();
-  ports(v);
   atShop(v, "tumbe", "outpost-trader");
   const won = active().waits === "report";
   if (won)
@@ -318,9 +318,8 @@ const stations = {
 type Port = keyof typeof stations;
 /** Model a shortage with the real desks, purses and shop rules. The two station fixtures
  * share a test map. Charge inter-system travel separately, skipping the empty space between desks. */
-function ports(v: Pilot) {
+function ports(v: Pilot, systemId = v.motion().systemId) {
   const { characterId, db } = v;
-  const systemId = v.motion().systemId;
   v.operator((ctx) => {
     for (const stationId of ["keystone", "tumbe"] as const) {
       const { plan } = stations[stationId];
