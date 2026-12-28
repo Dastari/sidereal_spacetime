@@ -8,6 +8,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createAppearFades } from "../appear-fade";
 import { isStaticMaterialUse } from "../static-material-freeze";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
+import { gateStep } from "./far-steps";
 import { createJumpGates, type JumpGateState } from "./index";
 
 const FOLDER = new URL(
@@ -151,4 +152,62 @@ it.each([
   gates.dispose();
   scene.dispose();
   engine.dispose();
+});
+
+it("shows ever fewer triangles far away, in the same draws", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    camera = new FreeCamera("camera", new Vector3(0, 150, 0), scene),
+    gates = createJumpGates(scene, { kit: () => Promise.resolve(kit) }),
+    here = [stands("here", "ring", 0)],
+    parts = () =>
+      scene
+        .getTransformNodeByName("jump-gate:here")!
+        .getChildMeshes()
+        .filter((mesh) => /^jump-gate(-ring)?$/.test(mesh.name)) as Mesh[],
+    corners = () =>
+      parts().map((mesh) => mesh.subMeshes.map((part) => part.indexCount)),
+    from = async (height: number) => {
+      camera.position.y = height;
+      for (let i = 0; i < 4; i++) {
+        gates.update(here, { x: 0, y: 0 }, 1);
+        scene.render();
+        await new Promise((done) => setTimeout(done));
+      }
+      return corners().map(([count]) => count!);
+    };
+  camera.setTarget(Vector3.Zero());
+  const near = await from(150);
+  for (let i = 0; i < 300 && parts()[1]!.getTotalIndices() === near[1]; i++)
+    await from(150);
+  expect(await from(150)).toEqual(near);
+  const middle = await from(1500),
+    far = await from(12_000);
+  // The ring is drawn four times.
+  expect(middle[1]).toBeLessThan(near[1]! * 0.6);
+  expect(far[1]).toBeLessThan(near[1]! * 0.4);
+  expect(far[0]).toBeLessThan(near[0]! * 0.7);
+  expect(far.every((count) => count > 0)).toBe(true);
+  expect(parts().every((mesh) => mesh.subMeshes.length === 1)).toBe(true);
+  // Back near it is whole, while a second one far off has a step of its own.
+  expect(await from(150)).toEqual(near);
+  gates.update([...here, stands("there", "ring", 900)], { x: 0, y: 0 }, 1);
+  expect(
+    scene
+      .getTransformNodeByName("jump-gate:there")!
+      .getChildMeshes()
+      .filter((mesh) => mesh.name === "jump-gate-ring")
+      .map((mesh) => mesh.subMeshes[0]!.indexCount),
+  ).toEqual([middle[1]]);
+  expect(corners()[1]).toEqual([near[1]]);
+  gates.dispose();
+  scene.dispose();
+  engine.dispose();
+}, 30_000);
+it("does not flicker between two steps", () => {
+  expect(gateStep(10, 0)).toBe(0);
+  expect(gateStep(0.45, 0)).toBe(1);
+  expect(gateStep(0.55, 1)).toBe(1);
+  expect(gateStep(0.6, 1)).toBe(0);
+  expect(gateStep(0.1, 0)).toBe(2);
 });

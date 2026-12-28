@@ -214,6 +214,9 @@ export function batchMachines(
       mesh.layerMask = 0;
     }
   }
+  // Nor is it in the list of the scene, which many steps walk in every frame.
+  for (const { meshes } of machines)
+    for (const mesh of meshes) scene.removeMesh(mesh);
   const make = (name: string, like: Mesh, data: VertexData) => {
     const mesh = new Mesh(name, scene);
     data.applyToMesh(mesh);

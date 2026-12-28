@@ -4,6 +4,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Constants } from "@babylonjs/core/Engines/constants";
+import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { applySurfaceFinish, moldedLightRig } from "../molded-plastic";
 import { shipBatchesEnabled } from "./ship-palette";
 
@@ -61,6 +62,18 @@ function palette(materials: PBRMaterial[], emission: boolean) {
  * instances. Merge only opaque untextured illuminated inserts in that frame.
  * Door leaves, exhaust, windows and decals are independent. */
 export function formationLights(meshes: readonly Mesh[], local = false) {
+  const steps = formationLightsSteps(meshes, local);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+/** The same in small steps. `within`: the frame it is made for, when it is not that of the world. */
+export function* formationLightsSteps(
+  meshes: readonly Mesh[],
+  local = false,
+  within?: TransformNode,
+) {
   const scene = meshes[0]?.getScene();
   if (!scene || !shipBatchesEnabled(scene)) return;
   const caps = scene.getEngine().getCaps();
@@ -71,7 +84,7 @@ export function formationLights(meshes: readonly Mesh[], local = false) {
       mesh.metadata?.authoredStudy &&
       m instanceof PBRMaterial &&
       m.metadata?.moldedFinish === "emissive" &&
-      /^emit_[abcgw](?:$|[@~])/.test(m.name) &&
+      /^emit_[abcgrw](?:$|[@~.])/.test(m.name) &&
       m.alpha === 1 &&
       !m.needAlphaBlendingForMesh(mesh) &&
       !m.needAlphaTesting() &&
@@ -99,22 +112,34 @@ export function formationLights(meshes: readonly Mesh[], local = false) {
   )
     return;
   const materials = selected.map((m) => m.material as PBRMaterial);
-  const geometry = selected.map((mesh, i) => {
+  const geometry: VertexData[] = [];
+  for (const [i, mesh] of selected.entries()) {
+    yield;
     const part = new VertexData();
     part.positions = mesh.getVerticesData("position", true, true)!;
     part.normals = mesh.getVerticesData("normal", true, true)!;
     part.indices = mesh.getIndices(true, true)!;
-    if (!local) part.transform(mesh.computeWorldMatrix(true));
+    if (!local) {
+      const world = mesh.computeWorldMatrix(true);
+      part.transform(
+        within
+          ? world.multiply(Matrix.Invert(within.computeWorldMatrix(true)))
+          : world,
+      );
+    }
     const uv = new Float32Array(mesh.getTotalVertices() * 2);
     for (let j = 0; j < uv.length; j += 2) {
       uv[j] = (i + 0.5) / selected.length;
       uv[j + 1] = 0.5;
     }
     part.uvs = uv;
-    return part;
-  });
+    geometry.push(part);
+  }
+  yield;
+  const whole = geometry[0].merge(geometry.slice(1), true);
+  yield;
   const mesh = new Mesh("formation-lights", scene);
-  geometry[0].merge(geometry.slice(1), true).applyToMesh(mesh);
+  whole.applyToMesh(mesh);
   mesh.isVisible = mesh.isPickable = false;
   mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
   mesh.metadata = { role: "remote" };
@@ -135,7 +160,11 @@ export function formationLights(meshes: readonly Mesh[], local = false) {
   applySurfaceFinish(finish, "emissive");
   mesh.material = finish;
   const observer = scene.onBeforeRenderObservable.add(() => {
-    if (local ? !mesh.isEnabled() : !mesh.instances.some((m) => m.isEnabled()))
+    if (
+      local || within
+        ? !mesh.isEnabled()
+        : !mesh.instances.some((m) => m.isEnabled())
+    )
       return;
     albedo.refresh();
     emission.refresh();

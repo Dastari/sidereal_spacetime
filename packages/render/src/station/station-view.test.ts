@@ -217,7 +217,7 @@ it("paints a room of another faction by itself, up to its own side of the wall",
   });
   const rowsOf = (id: string) => {
     const rows = new Set<number>();
-    for (const mesh of scene.meshes)
+    for (const mesh of view.rooms.node(id)!.getChildMeshes())
       if (mesh.name.startsWith(`station:${id}:`)) {
         const uv = mesh.getVerticesData("uv2") ?? [];
         for (let i = 1; i < uv.length; i += 2)
@@ -596,7 +596,9 @@ it("puts the frame of the cargo bay on its open wall, with a head at each beam",
       people: [],
       dt: Infinity,
     });
-    return scene.meshes
+    return view.rooms
+      .node("cargo")!
+      .getChildMeshes()
       .filter(
         (mesh) => mesh.isEnabled() && mesh.name.startsWith("station:cargo:"),
       )
