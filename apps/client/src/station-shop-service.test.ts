@@ -302,6 +302,8 @@ it("shows prices by the stock, the next ship with its goods, and what the shops 
         stationId: "s1",
         loaded: true,
         arrivesMicros: BigInt(NOW + 130 * 60_000) * 1000n,
+        captainNews: "Freighter seeks an escort, 12 cr",
+        captainDueMicros: BigInt(NOW + 25 * 60_000) * 1000n,
         goods: JSON.stringify([
           goods("rifle", "uncommon", 1),
           goods("drink-tea", "common", 6, "general"),
@@ -321,6 +323,7 @@ it("shows prices by the stock, the next ship with its goods, and what the shops 
   const view = windows.read();
   expect(view.trade).toMatchObject({
     ship: { name: "Supply ship", when: "in 2 h 10 min", brings: 1 },
+    captainNews: "Freighter seeks an escort, 12 cr · Arrives in 25 min",
     purse: 200,
   });
   const rifles = view.goods.filter((g: any) => g.definition.id === "rifle");

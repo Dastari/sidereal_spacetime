@@ -141,6 +141,13 @@ function persistedTopologyOf(db: Db, shipId: string) {
   return { mountSlots, serviceRoutes, serviceFeedthroughs };
 }
 
+// Already fitted ships have the same input hash. Refresh just the old
+// error once, through the bounded compile queue, without invalidating power.
+const legacyControlsError = (row: StateRow) =>
+  row.errors > 0 &&
+  row.controlSlotsUsed > row.controlSlots &&
+  row.reportJson.includes('"severity":"error","code":"control-slots-exceeded"');
+
 /**
  * Compile one ship now and write its row when the input changed. A ship that no longer exists (or
  * is no longer a prefab ship) loses its row. Throws only on a malformed binding.
@@ -167,7 +174,8 @@ export function compileShipSystemsFor(
   if (
     old &&
     old.inputHash === compiled.inputHash &&
-    old.instanceRevision === instance.revision
+    old.instanceRevision === instance.revision &&
+    !legacyControlsError(old)
   )
     return "unchanged";
   const row = shipSystemsRow(
@@ -299,7 +307,12 @@ function sweepStale(ctx: Pick<Context, "db" | "timestamp">) {
     const instance = db.constructionInstance.id.find(shipId);
     if (!instance || !db.ship.id.find(shipId)) continue;
     const state = db.shipSystemsState.shipId.find(shipId);
-    if (state && state.instanceRevision === instance.revision) continue;
+    if (
+      state &&
+      state.instanceRevision === instance.revision &&
+      !legacyControlsError(state)
+    )
+      continue;
     if (!prefabBindingOf(instance)) continue;
     markShipSystemsDirty(ctx, shipId, state ? "refit" : "backfill");
   }

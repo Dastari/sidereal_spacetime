@@ -24,6 +24,12 @@ it("holds preparations for later after a change of view, but not in a fight and 
   calm(1000 + HOLD_MS, ["outside"], false);
   expect(waits()).toEqual([]);
 
+  // Only what the fight needs, for as long as it lasts.
+  calm(50_000, ["outside"], true);
+  expect(waits()).toEqual(["background"]);
+  calm(50_016, ["outside"], false);
+  expect(waits()).toEqual([]);
+
   // One door after another.
   let held = 0;
   const begin = 100_000,
