@@ -37,7 +37,11 @@ it("lets the first picture come before all clips", async () => {
   const gate = createFirstFrameGate(scene);
   const model = {};
   scene.addPendingData(model);
-  const all = loadAllStudyAnimations(scene);
+  const ready = vi.spyOn(scene, "isReady"),
+    all = loadAllStudyAnimations(scene);
+  // The world is still put together: nobody asks for its shaders yet.
+  await moment();
+  expect(ready).not.toHaveBeenCalled();
   await moment();
   // Something for the picture is still on its way.
   expect(asked).not.toHaveBeenCalled();

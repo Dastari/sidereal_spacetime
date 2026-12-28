@@ -1,4 +1,5 @@
 import { createOpaquePlanetPreparationMaterial } from "./planet-shadow-preparation-material";
+import { appears } from "../appear-fade";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Light } from "@babylonjs/core/Lights/light";
@@ -104,6 +105,9 @@ export function createPlanetShadowPreparation(
         proxy.metadata = {
           ...source.metadata,
           role: "planet",
+          // It hangs from nothing, so what the planet has from its root comes along: with another shader
+          // than that of the planet all of this would be for nothing.
+          appears: appears(source),
           planetShadowPreparation: true,
           preparationSourceMeshId: source.uniqueId,
         };

@@ -59,6 +59,10 @@ test("glow batches retain triangle placement lookup, independent hidden decks, f
     expect(wall.isPickable).toBe(false);
     expect(wall.metadata.role).toBe("proxy");
     expect(wall.metadata.glowOccluder).toBe(true);
+    // Only the glow draws it: whether the ship is ready must not cost a shader of its paint.
+    expect(wall.isReady(true)).toBe(true);
+    expect(wall.subMeshes[0]!.effect).toBeNull();
+    expect(a.isReady(true) || a.subMeshes[0]!.effect).toBeTruthy();
     expect(a.material).toBe(mat);
     expect(a.getVerticesData("position")).toEqual(originalPositions);
     root.position.x = 20;
