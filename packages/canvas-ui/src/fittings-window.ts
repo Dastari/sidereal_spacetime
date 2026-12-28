@@ -90,7 +90,6 @@ export function createFittingsWindow(
     chosen = options.chosen ?? "",
     /** The next press on the plan sets this down: something new, or the chosen one. */
     placing: "" | "new" | "move" = "";
-  let parts: ReturnType<typeof build> | undefined;
   const build = (ui: CanvasUI) => ({
     ui,
     manager: createWindowManager(ui),
@@ -103,6 +102,7 @@ export function createFittingsWindow(
       markId: (id) => "fittings-on-" + id,
     }),
   });
+  let parts: ReturnType<typeof build> | undefined;
   const kit = (ui: CanvasUI) =>
     parts?.ui === ui ? parts : (parts = build(ui));
   const pick = (id: string) => {

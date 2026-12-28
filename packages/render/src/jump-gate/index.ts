@@ -33,6 +33,7 @@ import {
 } from "../station-docking/glow";
 import { createRingLight, repeatRing, ringBody } from "./ring";
 import {
+  copyOf,
   createPods,
   createStorm,
   makeWildShapes,
@@ -241,23 +242,23 @@ function buildSolids(scene: Scene, look: GateLook, kit: StationKit) {
   };
   both(look.lampPiece ?? "dock.approach.bar", look.lamps);
   both(look.lampPiece ?? "dock.lane.post", look.posts);
+  // One mesh each: whoever sees a gate sees most of it, and each more is another draw (#766).
   const { rings } = look,
-    still = geometry.buildParts("jump-gate", scene),
-    ringed: Mesh[] = [],
+    still = geometry.build("jump-gate", scene),
+    ringed = rings && createStationGeometry(STATION_OUTSIDE_ROW),
     glows = [...geometry.glows];
-  if (rings) {
-    const ring = createStationGeometry(STATION_OUTSIDE_ROW);
-    ringBody(kit, ring);
-    ringed.push(...ring.buildParts("jump-gate-ring", scene));
+  if (rings && ringed) {
+    ringBody(kit, ringed);
     for (const along of rings)
-      for (const glow of ring.glows)
+      for (const glow of ringed.glows)
         glows.push({
           ...glow,
           at: [glow.at[0], glow.at[1] + along, glow.at[2]],
         });
   }
-  const all = [...still, ...ringed];
-  for (const mesh of all) mesh.setEnabled(false);
+  const ring = ringed?.build("jump-gate-ring", scene);
+  still?.setEnabled(false);
+  ring?.setEnabled(false);
   return {
     glows,
     /** The same triangles again, in the paints of the faction. */
@@ -265,19 +266,12 @@ function buildSolids(scene: Scene, look: GateLook, kit: StationKit) {
       root: TransformNode,
       { solid }: ReturnType<typeof createStationMaterials>,
     ) {
-      const copies = (meshes: readonly Mesh[]) =>
-        meshes.map((mesh) => {
-          const made = mesh.clone(mesh.name, root);
-          made.material = solid;
-          made.isPickable = false;
-          made.setEnabled(true);
-          return made;
-        });
-      copies(still);
-      if (rings) repeatRing(copies(ringed), rings);
+      if (still) copyOf(still, root, solid);
+      if (rings && ring) repeatRing(copyOf(ring, root, solid), rings);
     },
     dispose() {
-      for (const mesh of all) mesh.dispose();
+      still?.dispose();
+      ring?.dispose();
     },
   };
 }
