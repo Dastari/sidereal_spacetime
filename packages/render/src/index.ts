@@ -1289,8 +1289,15 @@ async function buildWorld(
       }
       quietBuild(nowMs);
     }
-    // Before the player walks out in other clothes than at the start.
-    if (!firstFrame && suitMeshes.length) suitUp(SUIT_MS);
+    // On a visit, outdoor clothing shaders can wait for the room behind
+    // the door. Keep their normal priority during loading and on EVA.
+    if (
+      !firstFrame &&
+      suitMeshes.length &&
+      (!(state.interior && state.interiorScope) ||
+        !shaderBudget(scene).due("background"))
+    )
+      suitUp(SUIT_MS);
     // Preparing only at charge was too late for the very first frame.
     // A drive at rest can build these variants before it has a destination.
     if (near && nowMs >= quietAt) {
