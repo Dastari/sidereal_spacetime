@@ -357,6 +357,24 @@ describe("choosing a character", () => {
     expect(f.shown("NaN")).toBe(false);
     f.ui.dispose();
   });
+  it("keeps Enter clear of the moving plate throughout a swap", () => {
+    const people = crew("a", "b", "c");
+    const f = create(1280, 720, chosen(people));
+    f.settle();
+    for (const activeId of ["b", "c", "a"]) {
+      f.set(chosen(people, { activeId }));
+      do {
+        const action = f.control("roster-action");
+        if (action) {
+          const hit = f.control("enter-world")!.rect;
+          expect(action.rect.y).toBeGreaterThanOrEqual(hit.y + hit.h);
+        }
+        f.paint();
+      } while (f.ui.layout.moving);
+      expect(f.control("roster-action")).toBeDefined();
+    }
+    f.ui.dispose();
+  });
   it("moves the choice at once, waits for the server, then allows Play", async () => {
     let settle!: (accepted: boolean) => void;
     const people = crew("a", "b", "c");

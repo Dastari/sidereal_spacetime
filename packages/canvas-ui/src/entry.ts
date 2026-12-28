@@ -687,13 +687,18 @@ export function createCanvasEntryUI(
           continue;
         }
         const plate = plateFor(spot);
+        // The outgoing character passes behind the incoming one. Fade its
+        // caption during the crossing so it cannot cover the front figure.
+        const visibility = active
+          ? 1
+          : Math.max(0, 1 - 4 * Math.min(spot.focus, 1 - spot.focus));
         drawNamePlate(ui, plate, {
           name:
             person.name.toUpperCase() +
             (person.level === undefined ? "" : "  ·  LV " + person.level),
           detail: person.location?.toUpperCase(),
           emphasis: spot.focus,
-          opacity: spot.body * spot.shown,
+          opacity: spot.body * spot.shown * visibility,
         });
         const label = active ? "Play as " : "Select ";
         const hit =
@@ -711,10 +716,11 @@ export function createCanvasEntryUI(
           { disabled: busy && active },
         );
       }
-      // Anchor the one primary action to the central projector. The characters
-      // exchange places above it while the server confirms the choice.
+      // The arc of a swap dips below the resting plate. Reveal the action
+      // when the selected character reaches the central projector.
       const emptyRoster = !roster.length && state.limit > 0;
-      if (!ui.phone && (emptyRoster || id)) {
+      const swapping = centre && centre.focus < 1;
+      if (!ui.phone && !swapping && (emptyRoster || id)) {
         const plate = plateFor(layout.centre);
         const width = emptyRoster ? Math.max(240, plate.w) : plate.w;
         const y = plate.y + plate.h + (ui.height < 540 ? 6 : 12);
