@@ -51,6 +51,7 @@ import { stationChamber, stationHatches } from "@sidereal/sim/station-airlock";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import { appearFades, canAppear } from "../appear-fade";
+import { shaderBudget } from "../shader-budget";
 import { prepareDrawsAhead } from "../webgpu-pipeline-prewarm";
 import { framePassed, renderRootReady } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
@@ -671,9 +672,17 @@ function createStation(
   outside.parent = root;
   const { quads, lights } = stationLights(plan);
   const glow = createGlowMesh(scene, outside, quads);
-  const numbers = createNumbers(plan, scene, outside);
   const cargo = createStationCargo(scene, root, factionId);
-  const guns = createStationGuns(scene, root, plan, factionId);
+  // Separate turns for the gun mounts and the roof atlas. If the station
+  // comes into view first, update still has both in its very first draw.
+  let numbers: ReturnType<typeof createNumbers> | null = null,
+    guns: ReturnType<typeof createStationGuns> | undefined;
+  function roofNumbers() {
+    if (numbers === null) numbers = createNumbers(plan, scene, outside);
+    return numbers;
+  }
+  const batteries = () =>
+    (guns ??= createStationGuns(scene, root, plan, factionId));
   /** Collars, gates and hatches, once the kit's pieces are there. */
   let berths: Berths | undefined,
     making: ReturnType<typeof berthSteps> | undefined,
@@ -835,7 +844,10 @@ function createStation(
     root,
     plan,
     factionId,
-    guns,
+    get guns() {
+      return batteries();
+    },
+    roofNumbers,
     makeBerths,
     /** Collars, gates and hatches are there. */
     get berthed() {
@@ -870,7 +882,7 @@ function createStation(
           changed = true;
         }
       if (berths?.gates.show(detail)) changed = true;
-      if (numbers?.show(sight === "all" && left > 0, !state.inside))
+      if (roofNumbers()?.show(sight === "all" && left > 0, !state.inside))
         changed = true;
       if (state.revision !== revision) {
         const first = revision === undefined;
@@ -929,7 +941,7 @@ function createStation(
       const gunsSeen =
         sight !== "all" ? "none" : state.inside ? "struts" : "all";
       if (
-        guns.update(
+        batteries().update(
           seconds,
           reduced,
           state.gunsPowered,
@@ -1027,7 +1039,7 @@ function createStation(
       kit?.dispose();
       numbers?.dispose();
       cargo.dispose();
-      guns.dispose();
+      guns?.dispose();
       glow.dispose();
       outside.dispose();
       root.dispose();
@@ -1118,14 +1130,34 @@ export function createStationDockingView(
     assembling: boolean,
   ) {
     const current = () => station === made;
-    await Promise.all([fetchKit(), made.guns.loaded]);
-    // A few milliseconds in a picture: they are thousands of plates (#1904).
-    while (
-      current() &&
-      kit &&
-      !made.makeBerths(kit, state, assembling ? 2 : MAKE_MS)
-    )
-      await framePassed(scene);
+    async function fittings() {
+      const budget = shaderBudget(scene);
+      async function next() {
+        do {
+          await framePassed(scene);
+        } while (current() && !shown && budget.due("background"));
+        return current();
+      }
+      if (!shown) {
+        // The end of this very draw is still part of the task that built the root.
+        await framePassed(scene);
+        if (!current() || !(await next())) return;
+      }
+      await made.guns.loaded;
+      if (current() && !shown && (await next())) made.roofNumbers();
+    }
+    async function berths() {
+      const pieces = await fetchKit();
+      // A few milliseconds in a picture: they are thousands of plates (#1904).
+      while (
+        current() &&
+        pieces &&
+        !made.makeBerths(pieces, state, assembling ? 2 : MAKE_MS)
+      )
+        await framePassed(scene);
+    }
+    // The destination's pads can keep assembling during the camera hold.
+    await Promise.all([berths(), fittings()]);
     if (!current()) return;
     await framePassed(scene);
     if (!current()) return;
