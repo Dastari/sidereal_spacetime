@@ -1955,6 +1955,7 @@ export function createGameUI(
     },
   };
   ui.near = actions.nearPage;
+  let slow = { at: -Infinity, text: "" };
   ui.frameRevision = () => {
     if (ui.phone) ui.phonePage = !!(windowOpen() || talking());
     ui.worldMoved();
@@ -1980,27 +1981,41 @@ export function createGameUI(
     const target = targetView();
     if (target) objectDetails?.refreshNumbers();
     const hint = targetHint();
+    // Words that change now and then: a reader sees no difference to every frame.
+    const now = performance.now();
+    if (now - slow.at >= READABLE_MS)
+      slow = {
+        at: now,
+        text:
+          dockingRevision(dockingState()) +
+          warningRevision(warned()) +
+          (state.hasActor && !menu
+            ? questRevision(
+                currentActions.quests?.() ?? [],
+                currentActions.questNotice?.(),
+              )
+            : "") +
+          // The seconds of a station's warning, and before radiation wears the ship.
+          wayRevision(ui, state.stationNotice),
+      };
     const cue =
       (chat?.update() ?? "") +
-      dockingRevision(dockingState()) +
+      slow.text +
       targetRevision(target) +
       (target ? phoneNumbers() : "") +
       comms.revision() +
       (hint ? hint.id + hint.text : "") +
-      warningRevision(warned()) +
       (activeScene
         ? `scene:${activeScene.title}:${Math.round(activeScene.fadeAlpha * 100)}:${Math.round(activeScene.progress * 100)}`
         : "") +
       (talk ? `talk:${talk.key}${talk.pending}${talk.connected}` : "") +
       noticeMeterRevision(noticedState()) +
-      (state.hasActor && !menu
-        ? questRevision(
-            currentActions.quests?.() ?? [],
-            currentActions.questNotice?.(),
-          ) + (currentActions.questTracker && controls.aiming() ? "aim" : "")
-        : "") +
-      // The seconds of a station's warning, and before radiation wears the ship.
-      wayRevision(ui, state.stationNotice);
+      (state.hasActor &&
+      !menu &&
+      currentActions.questTracker &&
+      controls.aiming()
+        ? "aim"
+        : "");
     following =
       speechRevision(speechNow()) +
       workMarkRevision(marksNow()) +
