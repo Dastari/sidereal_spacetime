@@ -52,6 +52,11 @@ interface Told {
   burns: boolean;
   state: Partial<SceneState>;
 }
+/** Always there, far away: planets have their night side by it. */
+const STAR = {
+  ...{ vx: 0, vy: 0, heading: 0, omega: 0 },
+  ...map.bodies.find(({ kind }) => kind === "star"),
+} as Body;
 type Kind = (at: { x: number; y: number }) => Partial<Told>;
 const body =
     (
@@ -290,7 +295,7 @@ async function main() {
   };
   const world = await createWorld(canvas, () => {}, {
     sharedWorld: {
-      bodies: () => told.bodies ?? [],
+      bodies: () => [STAR, ...(told.bodies ?? [])],
       gates: () => ({ gates: told.gates ?? [] }),
       docks: () => told.docks,
       lamps: () =>
