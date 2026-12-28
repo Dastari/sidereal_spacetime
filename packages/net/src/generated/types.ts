@@ -2548,8 +2548,11 @@ export const FactoryBatch = __t.object("FactoryBatch", {
   running: __t.bool(),
   reason: __t.string(),
   seconds: __t.f64(),
+  pendingGoods: __t.string(),
+  pendingCount: __t.u32(),
   turn: __t.u32(),
   queuedMicros: __t.u64(),
+  seenMicros: __t.u64(),
 });
 export type FactoryBatch = __Infer<typeof FactoryBatch>;
 
