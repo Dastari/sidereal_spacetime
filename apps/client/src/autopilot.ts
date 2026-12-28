@@ -152,6 +152,11 @@ export function createShipRoute() {
     inField: boolean,
   ): ShipRoute => {
     if (order.stage === "Stopping") return { goal: "Stopping" };
+    if (
+      order.stage === "Queueing" ||
+      (order.stage === "Waiting" && order.reason)
+    )
+      return { goal: order.reason || "Waiting for a turn" };
     const distance = (at: Fix) =>
         Math.hypot(at.x - order.goalX, at.y - order.goalY),
       place = places
