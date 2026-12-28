@@ -26,7 +26,8 @@ export function drawFormedBar(
     c.beginPath();
     if (bar === "round") return c.roundRect(x, y, w, h, h / 2);
     if (bar === "thin") return c.rect(x, y + h * 0.35, w, h * 0.3);
-    if (bar === "hatch" || bar === "solid") return c.rect(x, y, w, h);
+    if (bar === "hatch" || bar === "solid" || bar === "plain")
+      return c.rect(x, y, w, h);
     const gap = bar === "ticks" ? Math.max(2, h * 0.24) : Math.max(2, h * 0.2),
       aim = bar === "ticks" ? gap * 2 : h * (bar === "slant" ? 1.3 : 0.8) + gap,
       n = Math.max(2, segments ?? Math.round((w + gap) / Math.max(4, aim))),

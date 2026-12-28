@@ -13,6 +13,7 @@ import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationFacing } from "@sidereal/content/station-wayfinding";
 import { FACING_DIR } from "@sidereal/sim/station-floor-signs";
 import { setMeshRole } from "../mesh-roles";
+import { buildWhenQuiet, shaderSample } from "../shader-keeping";
 import {
   neonStrokes,
   type NeonStrokes,
@@ -161,7 +162,26 @@ export function createNeonMaterials(scene: Scene, glow: NeonGlow) {
   halo.alpha = 0.999;
   frontOnly(halo, scene);
   halo.disableDepthWrite = true;
-  return { tube, halo };
+  // The first sign may hang a long way from where the player came in.
+  const samples = [
+    shaderSample(scene, "station-neon-sample", tube, {
+      ...{ position: 3, normal: 3, color: 4 },
+    }),
+    shaderSample(scene, "station-neon-sample", halo, {
+      ...{ position: 3, uv: 2, color: 4 },
+    }),
+  ];
+  const forget = buildWhenQuiet(scene, () => samples);
+  return {
+    tube,
+    halo,
+    dispose() {
+      forget();
+      for (const sample of samples) sample.dispose();
+      tube.dispose();
+      halo.dispose();
+    },
+  };
 }
 
 /** Time to brightness: whole, but for a short stutter every half minute or so. */
@@ -179,7 +199,7 @@ export function createNeonRoom(
   name: string,
   signs: readonly NeonSign[],
   glow: NeonGlow,
-  materials: ReturnType<typeof createNeonMaterials>,
+  materials: Pick<ReturnType<typeof createNeonMaterials>, "tube" | "halo">,
   parent?: TransformNode,
 ) {
   let minX = Infinity,

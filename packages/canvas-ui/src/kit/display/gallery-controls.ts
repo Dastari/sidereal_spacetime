@@ -113,7 +113,7 @@ const buttons = page("buttons", "Buttons", (ui) => {
       },
       {
         label: "Icon, key hint and trailing icon",
-        height: 122,
+        height: 170,
         draw: (r) => {
           const w = Math.min(r.w, 240);
           drawButton(ui, "hint-repair", "Repair", { ...r, w, h: 34 }, count, {
@@ -135,6 +135,19 @@ const buttons = page("buttons", "Buttons", (ui) => {
             { ...r, y: r.y + 84, w, h: 34 },
             count,
             { trailingIcon: "external-link", variant: "ghost" },
+          );
+          drawButton(
+            ui,
+            "hint-enter",
+            "Enter",
+            { ...r, y: r.y + 126, w, h: 40 },
+            count,
+            {
+              variant: "primary",
+              align: "balanced",
+              uppercase: true,
+              hint: { key: "↵" },
+            },
           );
         },
       },

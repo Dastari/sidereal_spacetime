@@ -30,6 +30,9 @@ import { transaction } from "./inventory";
 import { spendItemUnit } from "./medkit-use";
 import { reachableCargoItems } from "./scoped-inventory-authority";
 import { shipPrefabBinding } from "./ship-logic";
+import { settleLine } from "./factory-lines";
+import { ticksBetween } from "@sidereal/sim/factory-line";
+
 import { wakeShipPower } from "./ship-rest";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -73,6 +76,29 @@ export function settleBuiltJumpDrive(
           )
         : 0,
     fuelL = Math.min(row?.fuelL ?? 0, tankCapacityL);
+  writeTank(ctx, shipId, installed, tankSize, tankCapacityL, fuelL);
+}
+
+/** A core includes the smallest ship tank internally, without a drive or
+ * a removable mount. Commission earlier cores once, on first use. */
+export function stationTank(ctx: Context, shipId: string) {
+  const tank = ctx.db.shipJumpDrive.shipId.find(shipId);
+  if (tank) return tank;
+  const capacity = QUANTUM_FUEL_TANKS.medium.capacityL;
+  writeTank(ctx, shipId, false, "medium", capacity, capacity);
+  return ctx.db.shipJumpDrive.shipId.find(shipId)!;
+}
+
+function writeTank(
+  ctx: Context,
+  shipId: string,
+  installed: boolean,
+  tankSize: string,
+  tankCapacityL: number,
+  fuelL: number,
+) {
+  const table = ctx.db.shipJumpDrive,
+    row = table.shipId.find(shipId);
   if (
     row?.installed === installed &&
     row.tankSize === tankSize &&
@@ -159,7 +185,20 @@ export function fillQuantumTank(ctx: Context, args: FillQuantumTankArgs) {
       fail("The canister is out of reach");
     if (item.definitionId !== QUANTUM_CANISTER_ID)
       fail("Only quantum fuel goes into this tank");
-    const row = db.shipJumpDrive.shipId.find(shipId);
+    const station = db.ownStation?.shipId.find(shipId);
+    if (station && station.characterId !== a.actor.id)
+      fail("Only the owner can fill the station tank");
+    const lines = station ? [...db.factoryLine.by_instance.filter(shipId)] : [];
+    // Close the time before the pour at the old level, including time asleep.
+    for (const { id } of lines) {
+      const floor = settleLine(ctx, id);
+      const saved = db.factoryRun.lineId.find(id);
+      if (!floor || !saved || ticksBetween(saved.savedMicros, now))
+        fail("The factory is catching up. Try again in a moment.");
+    }
+    const row = station
+      ? stationTank(ctx, shipId)
+      : db.shipJumpDrive.shipId.find(shipId);
     if (!row || !isQuantumTankSize(row.tankSize))
       fail("This ship has no quantum fuel tank");
     if (isQuantumTankDestroyed(db, shipId))
@@ -174,6 +213,7 @@ export function fillQuantumTank(ctx: Context, args: FillQuantumTankArgs) {
       fuelL: row.fuelL + litres,
       revision: row.revision + 1n,
     });
+    for (const { id } of lines) settleLine(ctx, id, () => {});
     spendItemUnit(ctx, item, {
       causationId: a.causationId ?? `quantum-fuel:${a.actor.id}`,
       actorId: a.actor.id,

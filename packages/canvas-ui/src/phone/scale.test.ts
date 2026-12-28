@@ -1,4 +1,4 @@
-import { it, expect } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 import { pageScale } from "./scale";
 it("leaves steering targets in place and enlarges open pages", () => {
   for (const s of [1, 1.25, 1.5]) {
@@ -9,7 +9,9 @@ it("leaves steering targets in place and enlarges open pages", () => {
 });
 import { afterEach, vi } from "vitest";
 import * as phone from "./index";
-import { kitFixture } from "../kit/test-fixture";
+import { kitFixture, touchScreen } from "../kit/test-fixture";
+
+beforeEach(touchScreen);
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();

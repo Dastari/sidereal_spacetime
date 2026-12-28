@@ -1,3 +1,4 @@
+import { rigWorld } from "../shadow-transform-refresh";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -19,7 +20,7 @@ export type TwoBoneChain = {
 };
 
 const rel = (node: TransformNode, rootInv: Matrix) =>
-  node.computeWorldMatrix(true).multiply(rootInv);
+  rigWorld(node).multiply(rootInv);
 
 function setRel(node: TransformNode, desiredRel: Matrix, rootInv: Matrix) {
   const parent = node.parent as TransformNode | null;
@@ -30,7 +31,7 @@ function setRel(node: TransformNode, desiredRel: Matrix, rootInv: Matrix) {
   const t = new Vector3();
   local.decompose(s, q, t);
   node.rotationQuaternion = q;
-  node.computeWorldMatrix(true);
+  rigWorld(node);
 }
 
 function rotationBetween(a: Vector3, b: Vector3) {
@@ -88,7 +89,7 @@ export function leanSeatSpine(
   rotateRel(
     spine,
     Quaternion.RotationAxis(Vector3.Right(), radians),
-    model.computeWorldMatrix(true).clone().invert(),
+    rigWorld(model).clone().invert(),
   );
 }
 
@@ -112,12 +113,11 @@ export function solveTwoBone(
       Math.abs(targetWorld.determinant()) < 1e-8)
   )
     throw new Error("Operator hand contact unavailable");
-  const rootInv = chain.root.computeWorldMatrix(true).clone().invert();
+  const rootInv = rigWorld(chain.root).clone().invert();
   const target = targetWorld.multiply(rootInv);
-  // A forced matrix forces everything above it, up to the station. So that
-  // happens once here and once at the end; in between the joints below a turn
-  // are carried along by the same turn (#877).
-  chain.effector.computeWorldMatrix(true);
+  // Refresh the arm before reading its joints. Between this and the final
+  // read the joints below a turn are carried along by the same turn (#877).
+  rigWorld(chain.effector);
   const fresh = (node: TransformNode) =>
     node.getWorldMatrix().multiply(rootInv);
   const above = (node: TransformNode) =>
@@ -490,7 +490,7 @@ export function slideWithinReach(
       Vector3.Distance(elbowAt, wristAt)) *
     0.9995;
   // Where the wrist would be with the hand on its goal.
-  chain.effector.computeWorldMatrix(true).invertToRef(gripInverse);
+  rigWorld(chain.effector).invertToRef(gripInverse);
   end.multiplyToRef(gripInverse, wristGoal);
   wristGoal.multiplyToRef(goal, wristGoal);
   wristGoal.getTranslationToRef(wristAt);

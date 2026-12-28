@@ -1,5 +1,7 @@
 import type { Scene } from "@babylonjs/core/scene";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { gateLook } from "@sidereal/content/jump-gates";
+import { appearFades, canAppear } from "./appear-fade";
 import { createStationGeometry } from "./station/geometry";
 import {
   createStationMaterials,
@@ -24,14 +26,16 @@ export function createPracticeBuoys(
             layer,
           });
     const meshes = geometry.buildParts("practice-buoys", scene);
+    const root = canAppear(new TransformNode("practice-buoys", scene));
     for (const mesh of meshes) {
+      mesh.parent = root;
       mesh.material = paint.solid;
       mesh.isPickable = false;
     }
     return {
-      meshes,
+      root,
       dispose() {
-        for (const m of meshes) m.dispose();
+        root.dispose();
         paint.dispose();
       },
     };
@@ -48,18 +52,26 @@ export function createPracticeBuoys(
   return {
     dispose,
     update(wanted: boolean, at: { x: number; y: number }) {
+      const fades = appearFades(scene),
+        root = line?.root;
+      root?.position.set(-at.x, 0, at.y);
       if (!wanted) {
-        if (!active) return false;
-        dispose();
-        return true;
+        if (!active && !root) return false;
+        active = false;
+        if (root && fades) {
+          if (!fades.leaving(root)) fades.leave(root, dispose);
+        } else dispose();
+        return line?.root !== root;
       }
       active = true;
+      if (root && fades?.leaving(root)) fades.arrive(root);
       if (!line && !pending) {
         pending = true;
         void kit()
           .then((parts) => {
             if (active) {
               line = build(parts);
+              appearFades(scene)?.arrive(line.root);
               dirty = true;
             }
           })
@@ -68,7 +80,6 @@ export function createPracticeBuoys(
             pending = false;
           });
       }
-      if (line) for (const m of line.meshes) m.position.set(-at.x, 0, at.y);
       const changed = dirty;
       dirty = false;
       return changed;

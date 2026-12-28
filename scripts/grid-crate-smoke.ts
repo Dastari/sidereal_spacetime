@@ -290,6 +290,13 @@ export async function gridCrateSmoke(
 
     // At the counter: the crate is for sale, the locker is not, and says why.
     await toCounter();
+    await wait(
+      () =>
+        !c.db.ownReachableCargoContainers.id.find(crateId) &&
+        !c.db.ownReachableCargoItems.id.find(forCrate!) &&
+        !c.db.ownReachableCargoItems.id.find(forLocker!),
+      "leaving the ship ends reach of the grid crate and locker",
+    );
     const offer = (id: string) => c.db.ownCargoResaleOffers.itemId.find(id);
     await wait(
       () => !!offer(forCrate!) && !!offer(forLocker!),

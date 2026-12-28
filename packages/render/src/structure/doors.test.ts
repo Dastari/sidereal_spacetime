@@ -14,7 +14,7 @@ import {
   doorInstancePoses,
   prefabDoorSpecs,
 } from "../prefab-ship/doors";
-import { createStructureDoors } from "./doors";
+import { createStructureDoors, exteriorDoorPlan } from "./doors";
 import { playback } from "../orbital-motion";
 import { createShipStructure, type ShipHood } from "./ship";
 import { shipHasStructure } from "./switch";
@@ -184,4 +184,27 @@ it("lifts the glass hood of a fighter with its side hatch, about the edge behind
   expect(back).toBeLessThan(aft + 0.5);
   doors.update({ ...still, logic: new Map([[door!, false]]), dt: 60 });
   expect(reach()[0]).toBeCloseTo(low);
+});
+
+it("keeps the same outer leaves without evaluating cabin button placement", () => {
+  const doc = prefabById("fed.l.bastion")!;
+  const flight = make(doc, { view: "flight" });
+  const exteriorPlan = exteriorDoorPlan(doc, catalog);
+  const remote = make(doc, { exteriorOnly: true, exteriorPlan });
+  expect(exteriorPlan.specs.length).toBeGreaterThan(0);
+  const poses = (doors: typeof flight, id: string) =>
+    doors
+      .meshes()
+      .flatMap((mesh) =>
+        (doorInstancePoses(mesh, id) ?? []).map((p) =>
+          Array.from(p.instance.m),
+        ),
+      );
+  for (const { id } of exteriorPlan.specs) {
+    const shown = poses(remote, id);
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown).toEqual(poses(flight, id));
+  }
+  remote.dispose();
+  flight.dispose();
 });

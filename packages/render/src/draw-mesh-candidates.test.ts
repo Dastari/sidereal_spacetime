@@ -148,6 +148,12 @@ test("receiver and material-use registries retain live exceptions without prepar
   hidden.setEnabled(true);
   expect(owner.receivers()).toEqual([visible, hidden]);
   expect(owner.materialUses()).toEqual([visible, hidden, live]);
+  // An original drawn in a batch still compares its lights, but no camera uses its paint.
+  hidden.layerMask = 0;
+  expect(owner.receivers()).toEqual([visible, hidden]);
+  expect(owner.materialUses()).toEqual([visible, live]);
+  expect(owner.materialUseScan()!.meshes).toEqual([visible, live]);
+  expect(owner.materialUseScan(false)!.meshes).toEqual([visible]);
   hidden.dispose();
   const late = CreateBox("late", {}, scene);
   late.metadata = { role: "equipment" };
@@ -155,6 +161,47 @@ test("receiver and material-use registries retain live exceptions without prepar
   enabled = false;
   expect(owner.receivers()).toBe(scene.meshes);
   expect(owner.materialUses()).toBe(scene.meshes);
+  owner.dispose();
+  scene.dispose();
+  engine.dispose();
+});
+
+test("the owner of hidden instances rests, takes its turn now and then and is there with the first one shown", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const deck = new TransformNode("deck", scene),
+    source = CreateBox("prototype", {}, scene),
+    instance = source.createInstance("placed");
+  source.isVisible = false;
+  instance.parent = deck;
+  const reset = vi.spyOn(source, "_preActivate");
+  const owner = createDrawMeshCandidates(scene);
+  const visited = () => {
+    const { data, length } = scene.getActiveMeshCandidates();
+    return data.slice(0, length);
+  };
+  for (let i = 0; i < 40; i++) expect(visited()).toEqual([source, instance]);
+  expect(reset).not.toHaveBeenCalled();
+  deck.setEnabled(false);
+  let turns = 0;
+  for (let i = 0; i < 64; i++) turns += visited().length;
+  expect(turns).toBe(2);
+  // What the last picture showed is forgotten, or the glow would still draw it.
+  expect(reset).toHaveBeenCalledTimes(62);
+  deck.setEnabled(true);
+  expect(visited()).toEqual([source, instance]);
+  instance.layerMask = 0;
+  for (let i = 0; i < 64; i++) turns += visited().length;
+  expect(turns).toBe(4);
+  // One that is drawn itself stands in the list once, and a new one is met at once.
+  source.isVisible = true;
+  instance.layerMask = 1;
+  expect(visited()).toEqual([source, instance]);
+  const late = CreateBox("late", {}, scene);
+  late.isVisible = false;
+  late.createInstance("late placed").setEnabled(false);
+  expect(visited()).toEqual([source, instance, late]);
+  expect(visited()).toEqual([source, instance]);
   owner.dispose();
   scene.dispose();
   engine.dispose();

@@ -38,7 +38,7 @@ type TransformHooks = {
 
 function supported(
   node: Node,
-  allowLiveFallback = false,
+  mode: "rigid" | "live" | "caster" = "rigid",
 ): node is TransformNode {
   const methods = stock.get(node.constructor);
   if (!methods || !(node instanceof TransformNode)) return false;
@@ -55,7 +55,7 @@ function supported(
     hooks._updateCache !== methods.cache ||
     hooks._markSyncedWithParent !== methods.synced ||
     hooks._updateNonUniformScalingState !== methods.scaling ||
-    (!allowLiveFallback && node.isWorldMatrixFrozen) ||
+    (mode !== "live" && node.isWorldMatrixFrozen) ||
     node.billboardMode !== 0 ||
     node.infiniteDistance ||
     node.onAfterWorldMatrixUpdateObservable.hasObservers()
@@ -64,8 +64,8 @@ function supported(
   if (node instanceof Mesh || node instanceof InstancedMesh) {
     if (
       node._masterMesh ||
-      (!allowLiveFallback &&
-        (node.skeleton ||
+      (mode !== "live" &&
+        ((mode === "rigid" && node.skeleton) ||
           node.morphTargetManager ||
           node.bakedVertexAnimationManager)) ||
       (node instanceof Mesh && node.hasThinInstances) ||
@@ -83,9 +83,41 @@ function supported(
   return true;
 }
 
-/** One synchronous preparation phase. Force the first supported ancestry
- * refresh, even in the same render ID. Custom callbacks clear the memo. */
-export function createOwnedTransformRefresh() {
+// Babylon's same-render shortcut precedes its synchronization check.
+// Invalidate only the stale node, after its parent has been brought current.
+// computeWorldMatrix still handles the node's own dirty bit (e.g. reparent).
+function refreshNode(node: TransformNode, scales?: WeakMap<Node, number>) {
+  if (
+    !scales ||
+    scales.get(node) !== node.scalingDeterminant ||
+    !node.isSynchronized()
+  )
+    invalidateNode.call(node);
+  node.computeWorldMatrix();
+  scales?.set(node, node.scalingDeterminant);
+}
+
+const rigScales = new WeakMap<Node, number>();
+function refreshRig(node: Node): boolean {
+  if (!supported(node, "caster") || (node.parent && !refreshRig(node.parent)))
+    return false;
+  refreshNode(node, rigScales);
+  return true;
+}
+
+/** A joint may have changed since the last read in this very pose. Forcing
+ * the whole chain would invalidate all the other bodies on the same deck. */
+export function rigWorld(node: TransformNode) {
+  return refreshRig(node)
+    ? node.worldMatrixFromCache
+    : node.computeWorldMatrix(true);
+}
+
+/** One synchronous preparation phase. Without a scale history, force the
+ * first refresh of each node. Custom callbacks clear the memo. */
+export function createOwnedTransformRefresh(
+  casterScales?: WeakMap<Node, number>,
+) {
   const visited = new Set<Node>();
   const chain: TransformNode[] = [];
   return (mesh: Node) => {
@@ -97,7 +129,9 @@ export function createOwnedTransformRefresh() {
       node && !visited.has(node);
       node = node.parent
     ) {
-      if (!supported(node)) {
+      if (
+        !supported(node, casterScales && node === mesh ? "caster" : "rigid")
+      ) {
         safe = false;
         break;
       }
@@ -111,8 +145,7 @@ export function createOwnedTransformRefresh() {
     }
     for (let i = chain.length - 1; i >= 0; i--) {
       const node = chain[i];
-      invalidateNode.call(node);
-      node.computeWorldMatrix();
+      refreshNode(node, casterScales);
       visited.add(node);
     }
   };
@@ -278,19 +311,6 @@ export function createShadowCasterTransformCache() {
     }
     return nodes;
   }
-  /** Nothing above this caster was written since it was last computed. */
-  function settled(mesh: AbstractMesh): boolean {
-    for (let node: Node | null = mesh; node; node = node.parent)
-      if (
-        !supported(node) ||
-        determinants.get(node) !== node.scalingDeterminant
-      )
-        return false;
-    return (
-      !(mesh as unknown as { _isDirty: boolean })._isDirty &&
-      mesh.isSynchronized()
-    );
-  }
   function recordDirty(
     casters: readonly AbstractMesh[],
     banks: ReadonlySet<OwnedBank>,
@@ -366,15 +386,10 @@ export function createShadowCasterTransformCache() {
         if (bank && !bank.disposed && !mesh.isDisposed()) banks.add(bank);
       }
       if (!banks.size) {
-        const refresh = createOwnedTransformRefresh();
+        const refresh = createOwnedTransformRefresh(determinants);
         for (const mesh of casters)
           if (!isCasterVisible(mesh)) hidden.push(mesh);
-          else if (!settled(mesh)) {
-            refresh(mesh);
-            for (let node: Node | null = mesh; node; node = node.parent)
-              if (node instanceof TransformNode)
-                determinants.set(node, node.scalingDeterminant);
-          }
+          else refresh(mesh);
         return recordDirty(casters, banks);
       }
       // Moving/content-changing banks use the original phase immediately.
@@ -385,7 +400,7 @@ export function createShadowCasterTransformCache() {
       for (const bank of banks) {
         let written = false;
         for (let node: Node | null = bank.root; node; node = node.parent) {
-          if (!supported(node, true)) {
+          if (!supported(node, "live")) {
             history = new WeakMap();
             refreshShadowCasterTransforms(casters);
             return recordDirty(casters, banks, true);
@@ -441,7 +456,7 @@ export function createShadowCasterTransformCache() {
       for (const node of nodesAbove(casters)) {
         const bounds = boundMethods.get(node.constructor);
         if (
-          !supported(node, true) ||
+          !supported(node, "live") ||
           (bounds &&
             ((node as AbstractMesh).getBoundingInfo !== bounds.get ||
               (node as AbstractMesh)._updateBoundingInfo !== bounds.update ||
@@ -525,7 +540,11 @@ export function createShadowCasterTransformCache() {
     /** Before the shadow is fitted again: it still covers the hidden casters,
      * so showing them later cannot change its precision. */
     refreshHidden() {
-      if (hidden.length) refreshShadowCasterTransforms(hidden);
+      if (!hidden.length) return;
+      // Hidden skinned parts still contribute their bounds to the light fit.
+      // Refresh moved parts even when their outfit is drawn as one mesh.
+      const refresh = createOwnedTransformRefresh(determinants);
+      for (const mesh of hidden) refresh(mesh);
       hidden.length = 0;
     },
     dispose() {

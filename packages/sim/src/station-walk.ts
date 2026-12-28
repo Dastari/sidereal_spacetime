@@ -9,7 +9,7 @@ import {
   type DeckCollisionFrame,
   type DeckObstacle,
 } from "./construction-collision";
-import { stationGantries, type GantryModel } from "./gantry";
+import { gantryPace, stationGantries, type GantryModel } from "./gantry";
 import { beamHeightBand, type PrefabBeamModel } from "./prefab-beam";
 import {
   STATION_BODY_RADIUS_M,
@@ -17,6 +17,7 @@ import {
   stationDeckId,
   stationLinkKey,
   stationOpeningAlwaysOpen,
+  stationToWing,
   wingToStation,
   type CompiledStation,
   type CompiledStationDeck,
@@ -69,6 +70,35 @@ const upstairs = new WeakMap<
   GantryModel,
   Pick<DeckCollisionFrame, "floors" | "segments">
 >();
+const paces = new WeakMap<
+  CompiledStation,
+  Map<number, DeckCollisionFrame["pace"]>
+>();
+/** How fast one walks on the stairs and ladders of the gantries of a deck, from the first step on. */
+function gantryPaceOf(station: CompiledStation, deck: number) {
+  let known = paces.get(station);
+  if (!known) paces.set(station, (known = new Map()));
+  if (!known.has(deck)) {
+    const models = [...stationGantries(station.plan).values()]
+      .filter(({ gantry }) => gantry.deck === deck && gantry.stairs.length)
+      .map((model) => ({
+        model,
+        wing: station.plan.wings.find(({ id }) => id === model.gantry.wing)!,
+      }));
+    known.set(
+      deck,
+      models.length
+        ? (x, y) =>
+            Math.min(
+              ...models.map(({ model, wing }) =>
+                gantryPace(model, ...stationToWing(wing, [x, y])),
+              ),
+            )
+        : undefined,
+    );
+  }
+  return known.get(deck);
+}
 /** The frame for somebody up on a gantry: its floors and rails, and nothing of the room below. */
 function gantryFrame(station: CompiledStation, model: GantryModel) {
   let known = upstairs.get(model);
@@ -142,14 +172,20 @@ function near(index: Index, x: number, y: number): Colliders {
     key = `${cx},${cy}`;
   let found = index.cells.get(key);
   if (found) return found;
+  // Asked for every edge of the deck at each new cell: no lists made here.
   const touches = (points: readonly StationPoint[]) => {
-    const xs = points.map((p) => p[0]),
-      ys = points.map((p) => p[1]);
+    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [px, py] of points) {
+      if (px < x0) x0 = px;
+      if (px > x1) x1 = px;
+      if (py < y0) y0 = py;
+      if (py > y1) y1 = py;
+    }
     return (
-      Math.min(...xs) <= cx + 1 + REACH_M &&
-      Math.max(...xs) >= cx - REACH_M &&
-      Math.min(...ys) <= cy + 1 + REACH_M &&
-      Math.max(...ys) >= cy - REACH_M
+      x0 <= cx + 1 + REACH_M &&
+      x1 >= cx - REACH_M &&
+      y0 <= cy + 1 + REACH_M &&
+      y1 >= cy - REACH_M
     );
   };
   const { whole } = index;
@@ -184,11 +220,14 @@ export function stationDeckFrame(
       fingerprint: `${station.plan.id}@${station.plan.revision}`,
       elevationM: deck.elevationM,
       ...gantryFrame(station, gantry),
+      pace: gantryPaceOf(station, deckNumber),
       obstacles: [],
     };
   const index = indexOf(station, deck),
     part = at ? near(index, at.x, at.y) : index.whole;
-  const extra = passages.extra?.(deckNumber, at);
+  const extra = passages.extra?.(deckNumber, at),
+    stairs = extra?.pace,
+    gantries = gantryPaceOf(station, deckNumber);
   const more = [
     ...part.links
       .filter(({ key }) => !passages.ownLinks && !passages.links?.has(key))
@@ -220,7 +259,10 @@ export function stationDeckFrame(
       ...(part.edges ??= part.obstacles.flatMap(obstacleEdges)),
       ...more.flatMap(obstacleEdges),
     ],
-    pace: extra?.pace,
+    pace:
+      stairs && gantries
+        ? (x, y) => Math.min(stairs(x, y), gantries(x, y))
+        : (stairs ?? gantries),
   };
 }
 export const stationOpeningOpen = (

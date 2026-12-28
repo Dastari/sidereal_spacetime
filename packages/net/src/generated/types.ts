@@ -298,6 +298,74 @@ export const ArmouryTestItem = __t.object("ArmouryTestItem", {
 });
 export type ArmouryTestItem = __Infer<typeof ArmouryTestItem>;
 
+export const ArrivalBody = __t.object("ArrivalBody", {
+  id: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  height: __t.f64(),
+  radius: __t.f64(),
+  seed: __t.u32(),
+  kind: __t.string(),
+  appearance: __t.string(),
+  starJson: __t.string(),
+});
+export type ArrivalBody = __Infer<typeof ArrivalBody>;
+
+export const ArrivalGate = __t.object("ArrivalGate", {
+  id: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  heading: __t.f64(),
+  look: __t.string(),
+  factionId: __t.string(),
+});
+export type ArrivalGate = __Infer<typeof ArrivalGate>;
+
+export const ArrivalRock = __t.object("ArrivalRock", {
+  id: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  height: __t.f64(),
+  radius: __t.f64(),
+  seed: __t.u32(),
+});
+export type ArrivalRock = __Infer<typeof ArrivalRock>;
+
+export const ArrivalScenery = __t.object("ArrivalScenery", {
+  page: __t.u8(),
+  startMicros: __t.u64(),
+  systemId: __t.string(),
+  mode: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  get stations() {
+    return __t.array(ArrivalStation);
+  },
+  get gates() {
+    return __t.array(ArrivalGate);
+  },
+  get rocks() {
+    return __t.array(ArrivalRock);
+  },
+  get bodies() {
+    return __t.array(ArrivalBody);
+  },
+  backgroundId: __t.string(),
+  regionsJson: __t.string(),
+});
+export type ArrivalScenery = __Infer<typeof ArrivalScenery>;
+
+export const ArrivalStation = __t.object("ArrivalStation", {
+  id: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  heading: __t.f64(),
+  planId: __t.string(),
+  planRevision: __t.u32(),
+  factionId: __t.string(),
+});
+export type ArrivalStation = __Infer<typeof ArrivalStation>;
+
 export const AsteroidRockPiece = __t.object("AsteroidRockPiece", {
   id: __t.string(),
   systemId: __t.string(),
@@ -3488,6 +3556,9 @@ export type OwnArenaPrize = __Infer<typeof OwnArenaPrize>;
 export const OwnArenaPrizes = __t.object("OwnArenaPrizes", {});
 export type OwnArenaPrizes = __Infer<typeof OwnArenaPrizes>;
 
+export const OwnArrivalScenery = __t.object("OwnArrivalScenery", {});
+export type OwnArrivalScenery = __Infer<typeof OwnArrivalScenery>;
+
 export const OwnAuthoredFlightActuators = __t.object("OwnAuthoredFlightActuators", {});
 export type OwnAuthoredFlightActuators = __Infer<typeof OwnAuthoredFlightActuators>;
 
@@ -3654,6 +3725,19 @@ export type OwnDialogueRow = __Infer<typeof OwnDialogueRow>;
 
 export const OwnDockedBoardingRequests = __t.object("OwnDockedBoardingRequests", {});
 export type OwnDockedBoardingRequests = __Infer<typeof OwnDockedBoardingRequests>;
+
+export const OwnDockedShipProjection = __t.object("OwnDockedShipProjection", {
+  shipId: __t.string(),
+  stationId: __t.string(),
+  berthId: __t.string(),
+  remainingL: __t.f64(),
+  capacityL: __t.f64(),
+  pumpL: __t.f64(),
+});
+export type OwnDockedShipProjection = __Infer<typeof OwnDockedShipProjection>;
+
+export const OwnDockedShips = __t.object("OwnDockedShips", {});
+export type OwnDockedShips = __Infer<typeof OwnDockedShips>;
 
 export const OwnEditReceipts = __t.object("OwnEditReceipts", {});
 export type OwnEditReceipts = __Infer<typeof OwnEditReceipts>;
@@ -4683,6 +4767,7 @@ export const PirateShip = __t.object("PirateShip", {
   stuckMicros: __t.u64(),
   aloneMicros: __t.u64(),
   laneShooters: __t.array(__t.string()),
+  warningS: __t.u32(),
 });
 export type PirateShip = __Infer<typeof PirateShip>;
 
@@ -4921,9 +5006,15 @@ export const RoomLooks = __t.object("RoomLooks", {
 });
 export type RoomLooks = __Infer<typeof RoomLooks>;
 
+export const RosterArrival = __t.object("RosterArrival", {
+  connectionId: __t.string(),
+});
+export type RosterArrival = __Infer<typeof RosterArrival>;
+
 export const RosterEquipment = __t.object("RosterEquipment", {
   characterId: __t.string(),
   equipmentJson: __t.string(),
+  level: __t.u32(),
 });
 export type RosterEquipment = __Infer<typeof RosterEquipment>;
 
@@ -5379,6 +5470,27 @@ export const ShipArea = __t.object("ShipArea", {
   since: __t.u64(),
 });
 export type ShipArea = __Infer<typeof ShipArea>;
+
+export const ShipArrival = __t.object("ShipArrival", {
+  shipId: __t.string(),
+  startMicros: __t.u64(),
+  plannedMicros: __t.u64(),
+  ready: __t.array(__t.string()),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  page: __t.u8(),
+  mode: __t.string(),
+});
+export type ShipArrival = __Infer<typeof ShipArrival>;
+
+export const ShipArrivalRocks = __t.object("ShipArrivalRocks", {
+  shipId: __t.string(),
+  get rocks() {
+    return __t.array(ArrivalRock);
+  },
+});
+export type ShipArrivalRocks = __Infer<typeof ShipArrivalRocks>;
 
 export const ShipAtmosphereStatus = __t.object("ShipAtmosphereStatus", {
   id: __t.string(),
@@ -8966,6 +9078,8 @@ export const VisibleSalvageContainerStatus = __t.object("VisibleSalvageContainer
   pulledBy: __t.string(),
   pulledMount: __t.string(),
   pullSeconds: __t.f64(),
+  oreRock: __t.string(),
+  looseKg: __t.f64(),
 });
 export type VisibleSalvageContainerStatus = __Infer<typeof VisibleSalvageContainerStatus>;
 
@@ -9221,6 +9335,7 @@ export const VisibleStationDelivery = __t.object("VisibleStationDelivery", {
   goods: __t.string(),
   news: __t.string(),
   captainNews: __t.string(),
+  captainDueMicros: __t.i64(),
   lastRaid: __t.i64(),
   previousRaid: __t.i64(),
   funded: __t.bool(),
@@ -9249,6 +9364,7 @@ export const VisibleStationHaul = __t.object("VisibleStationHaul", {
   sizeClass: __t.string(),
   state: __t.string(),
   aboard: __t.bool(),
+  refusal: __t.string(),
   endsMicros: __t.u64(),
 });
 export type VisibleStationHaul = __Infer<typeof VisibleStationHaul>;

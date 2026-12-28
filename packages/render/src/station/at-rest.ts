@@ -194,11 +194,14 @@ export function createAtRest(name: string, owner: TransformNode) {
         do {
           if (!making.step.next().done) continue;
           making.step = undefined;
-          // Copies have a shader of their own, so this may be the first draw without one.
+          // Copies have a shader of their own, so this may be the first draw without one. Until then
+          // they are drawn one by one, so it can wait for a calm moment.
           void prepareDrawsAhead(
             scene,
             making.meshes,
             () => next === making,
+            "scene",
+            "background",
           ).then(() => (making.ready = true));
           break;
         } while (performance.now() < until);

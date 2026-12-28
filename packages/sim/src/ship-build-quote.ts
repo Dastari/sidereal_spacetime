@@ -249,6 +249,13 @@ export interface ShipsAtCounter {
   coming: { definitionId: string; arrivesMicros: string }[];
   /** A ship from the bare hull of a plan (#1491), or the one that the drones build now. */
   newShip?: {
+    /** A private console uses its own loaded fleet and offers learned hulls only. */
+    home?: {
+      droneCount: number;
+      droneQuality: DroneQuality;
+      droneLevel: number;
+      fleet: import("./drone-rules").DroneSpec[];
+    };
     x: number;
     y: number;
     heading: number;

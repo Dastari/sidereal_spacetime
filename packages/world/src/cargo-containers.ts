@@ -21,7 +21,7 @@ import {
 } from "spacetimedb/server";
 import { carryLimitOf } from "./ability-state";
 import type world from "./index";
-import { readOrigins } from "./goods-origin";
+import { reservedPartBoxes } from "./boxed-part";
 import { clean } from "./plain-text";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -848,13 +848,7 @@ export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
   if (!canAccessShipCargo(ctx, existing.shipId, actor, now))
     fail("Ship cargo access denied");
   if (existing.sizeClass === "ship-part-box") {
-    const queue = ctx.db.shipBuildQueue.shipId.find(existing.shipId);
-    if (
-      queue &&
-      readOrigins(queue.craftedJson, {}).boxes?.some(
-        (b) => b.containerId === existing.id,
-      )
-    )
+    if (reservedPartBoxes(ctx.db, existing.shipId).has(existing.id))
       fail("This boxed part is reserved for a station build");
   }
   const currentRevision = effectiveCargoRevision(

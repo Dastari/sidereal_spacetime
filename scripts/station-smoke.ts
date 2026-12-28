@@ -9,6 +9,7 @@ import {
   stationDeckId,
   stationStructure,
 } from "../packages/sim/src/station-structure";
+import { wharfVisibility } from "./station-visibility-smoke";
 import { stationShopSmoke } from "./station-shop-smoke";
 import { nextSequence } from "./native-starter-smoke";
 import { stationPowerSmoke } from "./station-power-smoke";
@@ -294,7 +295,9 @@ export async function stationSmoke(
   client: Client,
   wait: Wait,
   operator: (reducer: string, ...args: string[]) => void,
+  write: (sql: string) => void,
 ) {
+  let wharfView: Awaited<ReturnType<typeof wharfVisibility>> | undefined;
   let disposeCrew: (() => void) | undefined;
   const players = await Promise.all(
     ["Keystone One", "Keystone Two", "Keystone Three"].map((name) =>
@@ -405,6 +408,14 @@ export async function stationSmoke(
         String(on),
       ),
     );
+    wharfView = await wharfVisibility(
+      a!,
+      b!,
+      stranger!,
+      stationId,
+      wait,
+      write,
+    );
     // From the Wharf into the locker room, by the plan's own door. The Arrivals
     // hall will not do: its windows show the Wharf.
     const walkable = station.plan.doors.filter(
@@ -430,6 +441,7 @@ export async function stationSmoke(
       "closed door removes the edited room from only one subscription",
     );
     await crew.closed();
+    await wharfView.closed();
     assert.equal(stranger!.c.db.currentInteriorCrew.count(), 1n);
     await a!.walkTo([
       [eva[0], eva[1] + 2],
@@ -441,6 +453,9 @@ export async function stationSmoke(
       () => layout.seesWharf(a!.c),
       "the room returns without replacing the subscription",
     );
+    await wharfView.returned();
+    wharfView.clean();
+    wharfView = undefined;
     disposeCrew = await crew.finish();
     const shopping = await stationShopSmoke(b!, wait);
 
@@ -471,6 +486,7 @@ export async function stationSmoke(
       ...power,
     };
   } finally {
+    wharfView?.clean();
     disposeCrew?.();
     for (const p of players) {
       await leaveStationCleanly(operator, p, wait);

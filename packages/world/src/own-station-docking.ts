@@ -10,7 +10,12 @@ import { evaluateDockingAlignment } from "@sidereal/sim/eva-docking";
 import type { RouteObstacle } from "@sidereal/sim/autopilot";
 import { coupleAtStation, shipsDockedTo } from "./eva-docking";
 import type world from "./index";
-import { isOwnStation, refusedAtLock, welcomeAt } from "./own-station";
+import {
+  isOwnStation,
+  requireOpenCollar,
+  unfoldingCore,
+  welcomeAt,
+} from "./own-station";
 import type { ShipMotionRow } from "./shared-world";
 import type { AutopilotOrder } from "./ship-autopilot-order";
 import { flyRun, type Definition } from "./ship-dock-pilot";
@@ -58,8 +63,7 @@ export function lockAhead(
     host = isOwnStation(db, stationId) && shipMotionOf(db, stationId);
   if (!host || host.systemId !== ship.systemId)
     throw new SenderError("There is no such station here");
-  if (!welcomeAt(db, stationId, actor))
-    throw new SenderError(refusedAtLock(db, stationId));
+  requireOpenCollar(db, stationId, actor);
   if (Math.hypot(host.x - ship.x, host.y - ship.y) > CALL_M)
     throw new SenderError(`Come within ${CALL_M / 1000} km of the station`);
   const free = (id: string) =>
@@ -69,7 +73,8 @@ export function lockAhead(
   const locks = free(stationId),
     doors = free(shipId);
   if (!doors.length) throw new SenderError("Your ship has no free airlock");
-  if (!locks.length) throw new SenderError("Both locks are taken");
+  if (!locks.length)
+    throw new SenderError("Wait for a free airlock at the station");
   const ways = locks.flatMap(({ id: lockId }) =>
     doors.flatMap(({ id: doorId }) => {
       const way = wayTo(ctx, shipId, { stationId, lockId, doorId });
@@ -106,6 +111,7 @@ export function lockSteering(
   if (
     !way ||
     !pilot ||
+    unfoldingCore(ctx.db, at.stationId) ||
     taken(ctx, `${at.stationId}/${at.lockId}`) ||
     !welcomeAt(ctx.db, at.stationId, pilot)
   )

@@ -7,7 +7,13 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { cabinLighting } from "./cabin-lighting";
-import { renderRootReady, waitForRenderRoot } from "./mesh-readiness";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import {
+  buildShadersAhead,
+  renderRootReady,
+  waitForRenderRoot,
+} from "./mesh-readiness";
+import { shaderFrameBusy, shaderBudget } from "./shader-budget";
 const engines: NullEngine[] = [];
 afterEach(() => {
   engines.splice(0).forEach((engine) => engine.dispose());
@@ -41,6 +47,60 @@ test("checks all intended shaders under a hidden root, excluding hidden source/f
   expect(renderRootReady(root)).toBe(true);
   expect(root.isEnabled()).toBe(false);
 });
+/** Each of them needs a shader that nobody built before. */
+function newShaders(root: TransformNode, from: AbstractMesh, names: string[]) {
+  const scene = root.getScene(),
+    engine = scene.getEngine(),
+    built = new Set<string>();
+  let frame = 0;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const meshes = names.map((name) => {
+    const mesh = from.clone(name, root)!;
+    vi.spyOn(mesh, "isReady").mockImplementation(() => {
+      if (!built.has(name))
+        engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+      built.add(name);
+      return true;
+    });
+    return mesh;
+  });
+  return { built, meshes, next: () => void frame++ };
+}
+test("in the middle of the game one shader is built in a picture, and it still comes to an end", () => {
+  const { root, visible } = fixture();
+  vi.spyOn(visible, "isReady").mockReturnValue(true);
+  const { built, next } = newShaders(root, visible, ["paint", "lamps", "pane"]);
+  // Installs the limit.
+  expect(shaderFrameBusy(root.getScene())).toBe(false);
+  for (const n of [1, 2, 3]) {
+    next();
+    expect(renderRootReady(root, false, true)).toBe(false);
+    // Another one that asks in the same picture has to wait.
+    expect(renderRootReady(root, false, true)).toBe(false);
+    expect(built.size).toBe(n);
+  }
+  next();
+  expect(renderRootReady(root, false, true)).toBe(true);
+});
+test("lists of several owners share one new shader in a picture", async () => {
+  const { root, visible } = fixture();
+  const { built, meshes, next } = newShaders(root, visible, ["a", "b", "c"]);
+  const waiting: (() => void)[] = [];
+  const list = (some: AbstractMesh[]) =>
+    buildShadersAhead(
+      some,
+      () => new Promise((done) => waiting.push(done)),
+      () => true,
+    );
+  const done = Promise.all([list(meshes.slice(0, 2)), list(meshes.slice(2))]);
+  for (const n of [1, 2, 3]) {
+    next();
+    waiting.splice(0).forEach((resume) => resume());
+    await new Promise((passed) => setTimeout(passed));
+    expect(built.size).toBe(n);
+  }
+  await done;
+});
 test("the suit warms under the exterior lights and keeps its cabin finish for the next draw", () => {
   const { scene, visible } = fixture();
   const sun = new DirectionalLight("sun", Vector3.Down(), scene);
@@ -57,7 +117,7 @@ test("the suit warms under the exterior lights and keeps its cabin finish for th
     expect(suit.checkReadyOnEveryCall).toBe(true);
     return false;
   });
-  cabin.prepareOutside(visible);
+  expect(cabin.prepareOutside(visible)).toBe(true);
   expect(check).toHaveBeenCalledWith(true);
   expect(suit.checkReadyOnEveryCall).toBe(false);
   expect(lights()).toEqual(["cabin-ceiling"]);
@@ -87,4 +147,117 @@ test("descriptor revocation cancels warming and a ready replacement can finish",
   expect(await waitForRenderRoot(root, () => true)).toBe(true);
   await vi.runAllTimersAsync();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test("independent staging roots share one compilation allowance per frame and cancel on revocation", async () => {
+  const { scene, visible } = fixture();
+  const engine = scene.getEngine();
+  let frame = 0,
+    live = true;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const frames: number[] = [];
+  vi.spyOn(visible, "isReady").mockImplementation(() => {
+    frames.push(frame);
+    engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+    return true;
+  });
+  const next: Array<() => void> = [];
+  const run = () =>
+    buildShadersAhead(
+      [visible, visible],
+      () => new Promise((resolve) => next.push(resolve)),
+      () => live,
+    );
+  const done = Promise.all([run(), run()]);
+  for (; frame < 4; frame++) {
+    if (frame === 3) live = false;
+    next.splice(0).forEach((resume) => resume());
+    await Promise.resolve();
+  }
+  await done;
+  expect(frames).toEqual([0, 1, 2]);
+});
+
+test("a long render between two warmers does not spend their shader budget", async () => {
+  const { visible } = fixture();
+  let now = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const ready = vi.spyOn(visible, "isReady").mockReturnValue(true);
+  const next = vi.fn(async () => {});
+  try {
+    await buildShadersAhead([visible], next, () => true);
+    now = 50;
+    await buildShadersAhead([visible], next, () => true, true);
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(ready).toHaveBeenLastCalledWith(true, true);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+test("a waiting exit gets the next turn before combat and background work", () => {
+  const { scene } = fixture(),
+    engine = scene.getEngine();
+  let frame = 0;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const budget = shaderBudget(scene);
+  expect(budget.due("background")).toBe(false);
+  engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+  expect(budget.due("combat")).toBe(true);
+  expect(budget.due()).toBe(true);
+  frame++;
+  expect(budget.due("background")).toBe(true);
+  expect(budget.due("combat")).toBe(true);
+  expect(budget.due()).toBe(false);
+  engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+  frame++;
+  expect(budget.due("background")).toBe(true);
+  expect(budget.due("combat")).toBe(false);
+  frame++;
+  expect(budget.due("background")).toBe(false);
+});
+
+test("an idle drive asks for the thin vapour variant without leaving any copies drawn", async () => {
+  const { visible } = fixture();
+  const observed: boolean[] = [];
+  const check = vi.spyOn(visible, "isReady").mockImplementation(() => {
+    observed.push(visible.hasThinInstances);
+    return true;
+  });
+  expect(visible.hasThinInstances).toBe(false);
+  await buildShadersAhead(
+    [visible],
+    async () => {},
+    () => true,
+    "thin",
+  );
+  expect(check).toHaveBeenCalledExactlyOnceWith(true, true);
+  expect(observed).toEqual([true]);
+  expect(visible.hasThinInstances).toBe(false);
+  expect(visible.isEnabled()).toBe(false);
+});
+
+test("what is only for later waits after a change of view, and goes on at once when the airlock needs it", async () => {
+  const { scene, root, visible } = fixture(),
+    { built, meshes, next } = newShaders(root, visible, ["hull", "crane"]);
+  let rank: "background" | "next" = "background",
+    pictures = 0;
+  shaderBudget(scene).hold(true, false);
+  await buildShadersAhead(
+    meshes,
+    async () => {
+      next();
+      if (++pictures === 40) {
+        expect(built.size).toBe(0);
+        rank = "next";
+      }
+    },
+    () => true,
+    false,
+    false,
+    () => rank,
+  );
+  expect(built.size).toBe(2);
+  // One in a picture, also then.
+  expect(pictures).toBe(41);
 });

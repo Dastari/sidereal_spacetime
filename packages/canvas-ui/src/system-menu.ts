@@ -582,6 +582,7 @@ export function createSystemMenu(ui: CanvasUI) {
     manager.draw([
       {
         id: ID,
+        middle: true,
         title: "System menu",
         rect: centred,
         icon: iconPainter("settings"),

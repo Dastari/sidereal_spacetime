@@ -23,6 +23,7 @@ import { type CanvasScreen, CanvasUI } from "../toolkit";
 import { drawWarning } from "./warning";
 import { drawScreenFrame, screenTitle } from "./frame";
 import { drawRoomPage, type RoomPage } from "./room";
+import { pageLook } from "./page-themes";
 import { type ScreenLook, screenLook } from "./themes";
 
 /** What a page of the interface is to a screen: `CanvasServiceView` fits. */
@@ -226,7 +227,7 @@ export function createScreenPage(options: {
   function draw() {
     const page = ui!,
       now = drawn!;
-    const look = screenLook(now.theme, now.alert);
+    const look = pageLook(now.theme, now.alert);
     if (now.warning) {
       const all = { x: 0, y: 0, w: page.width, h: page.height };
       if (!view) drawWarning(page, look, all, now.warning);
@@ -296,7 +297,7 @@ export function createScreenPage(options: {
         page.scale = width / fit.width;
         page.invalidate();
       }
-      const look = screenLook(screen.theme, screen.alert);
+      const look = pageLook(screen.theme, screen.alert);
       if (worn !== look || warningChanged) {
         worn = look;
         page.skin = look.skin;

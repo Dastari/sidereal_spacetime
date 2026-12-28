@@ -47,6 +47,8 @@ import {
 import { AMMO_MAGAZINE_KIND } from "@sidereal/sim/ship-ammo-store";
 import { isPlayerCargoSizeClass } from "@sidereal/content/cargo-containers";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
+import { salvageProjectors } from "@sidereal/sim/salvage-projector";
+import { shipToWorld } from "@sidereal/sim/eva";
 import { conditionOf } from "@sidereal/sim/combat-damage";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
@@ -334,7 +336,36 @@ export function holdsLoot(ctx: Pick<ReadContext, "db">, containerId: string) {
   return false;
 }
 
-function projectSalvage(ctx: Pick<ReadContext, "db">, row: SalvageRow) {
+function oreReach(ctx: ReadContext, actor: CharacterRow) {
+  const id = actor.shipId;
+  const seat = id && ctx.db.station.shipId.find(id);
+  if (
+    !seat ||
+    !seat.operational ||
+    seat.occupantId !== actor.id ||
+    !canAccessShipCargo(ctx, id, actor)
+  )
+    return;
+  const pose = shipMotionOf(ctx.db, id);
+  const binding = pose && shipPrefabBinding(ctx.db, id);
+  if (!pose || !binding) return;
+  const beams = salvageProjectors(binding.doc).map(({ at, rangeM }) => {
+    const [x, y] = shipToWorld(pose, at);
+    return { x, y, rangeM };
+  });
+  const defs = itemDefinitions(ctx);
+  return (row: SalvageRow) =>
+    row.systemId === pose.systemId &&
+    beams.some(({ x, y, rangeM }) => Math.hypot(row.x - x, row.y - y) <= rangeM)
+      ? containerMassKg(ctx, defs, row.containerId)
+      : 0;
+}
+
+function projectSalvage(
+  ctx: Pick<ReadContext, "db">,
+  row: SalvageRow,
+  looseKg: number,
+) {
   const beam = ctx.db.shipSalvageBeam?.salvageId.find(row.id);
   return {
     id: row.id,
@@ -353,6 +384,9 @@ function projectSalvage(ctx: Pick<ReadContext, "db">, row: SalvageRow) {
     pulledBy: beam?.shipId ?? "",
     pulledMount: beam?.mountId ?? "",
     pullSeconds: beam ? Number(beam.endMicros - beam.startMicros) / 1e6 : 0,
+    // Fractures carry their original rock id before the first tilde.
+    oreRock: looseKg > 0 ? row.sourceId.split("~", 1)[0]! : "",
+    looseKg,
   };
 }
 
@@ -2056,10 +2090,17 @@ export function visibleSalvageContainers(ctx: ReadContext) {
   if (!canReadGame(ctx)) return [];
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
+  const space = salvageInSpace(ctx);
+  const weigh =
+    space.some((row) => row.kind === "ore_chunk") && oreReach(ctx, actor);
   const found = new Map(
-    [...salvageAboard(ctx, actor), ...salvageInSpace(ctx)].map((row) => [
+    [...salvageAboard(ctx, actor), ...space].map((row) => [
       row.id,
-      projectSalvage(ctx, row),
+      projectSalvage(
+        ctx,
+        row,
+        weigh && row.kind === "ore_chunk" && !row.shipId ? weigh(row) : 0,
+      ),
     ]),
   );
   return [...found.values()].sort((a, b) =>
@@ -2173,8 +2214,6 @@ function salvageInSpace(ctx: ReadContext) {
   return found;
 }
 
-/** Farther than an arm reaches, so that the contents are there when a person arrives. */
-const CONTENTS_SLACK_M = 2;
 /**
  * Public filtered view: what is inside the salvage a person is close enough to open (#1786). From
  * farther away, and from inside a ship for salvage in space, only the container is told.
@@ -2184,18 +2223,12 @@ export function visibleSalvageItems(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
   const eva = ctx.db.evaBody?.characterId.find(actor.id),
-    reach =
-      CONTENTS_SLACK_M +
-      (eva ? SALVAGE_LIMITS.maxReachEvaM : SALVAGE_LIMITS.maxReachAboardM),
-    containers = (eva ? salvageInSpace(ctx) : salvageAboard(ctx, actor))
-      .filter((row) => {
-        const at = eva ?? { x: actor.localX, y: actor.localY };
-        const limit =
-          eva && row.kind === "hatch_freight"
-            ? SALVAGE_LIMITS.maxReachEvaM
-            : reach;
-        return Math.hypot(row.x - at.x, row.y - at.y) <= limit;
-      })
+    piles = eva ? salvageInSpace(ctx) : salvageAboard(ctx, actor);
+  // Leave idle subscriptions independent of the character's precise position.
+  if (!piles.length) return [];
+  const at = eva ?? { x: actor.localX, y: actor.localY },
+    containers = piles
+      .filter((row) => isSalvageReachable(at, row, !!eva))
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   if (containers.length === 0) return [];
 

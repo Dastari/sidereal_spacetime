@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   hasDockingControl,
   KEYSTONE_PLAN,
+  TUMBE_PLAN,
 } from "@sidereal/content/station-plan";
 import {
   DEVELOPER_STATION_REVISION_BASE,
@@ -243,6 +244,11 @@ describe("station-draft rules", () => {
   test("docking control is switched, compared, and kept by plans from before it", () => {
     const { dockingControl, ...older } = KEYSTONE_PLAN;
     expect(dockingControl).toBe(true);
+    expect(hasDockingControl(TUMBE_PLAN)).toBe(true);
+    expect(hasDockingControl({ id: "tumbe" })).toBe(true);
+    expect(hasDockingControl({ id: "tumbe", dockingControl: false })).toBe(
+      false,
+    );
     expect(hasDockingControl(older)).toBe(true);
     expect(hasDockingControl({ ...older, id: "somewhere-else" })).toBe(false);
     const commands = readStationCommands([

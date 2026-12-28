@@ -6,8 +6,27 @@
 import { drawButton } from "../kit/display/button";
 import { drawIcon, type KitIcon } from "../kit/display/icon";
 import { clampLines, drawText, textWidth } from "../kit/display/text";
+import { uiTheme } from "@sidereal/ui/theme";
+import { contrast } from "@sidereal/ui/theme-builds";
+import { shapeRoom } from "../later-builds";
 import type { Rect } from "../layout";
-import { type CanvasUI, palette } from "../toolkit";
+import { type CanvasUI, palette, rgba } from "../toolkit";
+import type { ScreenTab } from "./frame";
+import {
+  amountLeast,
+  cardFit,
+  drawAmount,
+  drawAnswer,
+  drawCards,
+  drawSwitch,
+  drawTable,
+  type ScreenAmount,
+  type ScreenCard,
+  type ScreenTable,
+  tableFit,
+  tableNeed,
+  toneOn,
+} from "./parts";
 
 export type ScreenTone = "good" | "warning" | "danger" | "quiet";
 export const toneColor = (tone: ScreenTone | undefined) =>
@@ -39,6 +58,8 @@ export interface ScreenTile {
   /** In place of the one of its tone: that of a part of the station. */
   readonly color?: string;
   readonly chosen?: boolean;
+  /** It is a switch: whether it is on. */
+  readonly on?: boolean;
   /** Without it the tile only shows something. */
   readonly run?: () => void;
   readonly disabled?: boolean;
@@ -86,6 +107,27 @@ export interface ScreenSheet {
   readonly tiles?: readonly ScreenTile[];
   /** More to press beside the picture, on a glass that has room for all of it. */
   readonly extra?: readonly ScreenTile[];
+  /** Other pages of the same place, in the strip. */
+  readonly tabs?: readonly ScreenTab[];
+  /** Money, in the strip where it has room. */
+  readonly purse?: string;
+  /** In place of tiles: a list with one action in a row, or orders side by side. */
+  readonly table?: ScreenTable;
+  readonly cards?: readonly ScreenCard[];
+  /** Beside a list: what is chosen in it, how much of it, and what came of it. */
+  readonly deal?: {
+    readonly art?: ScreenArt;
+    readonly label: string;
+    readonly facts?: readonly {
+      readonly label: string;
+      readonly value: string;
+      /** Of its label, where it says why something cannot be. */
+      readonly tone?: ScreenTone;
+    }[];
+    readonly amount?: ScreenAmount;
+    readonly total?: { readonly label: string; readonly value: string };
+    readonly answer?: Parameters<typeof drawAnswer>[2];
+  };
   /** What one can do here, at most three. */
   readonly keys?: readonly ScreenKeyButton[];
   /** What is different on a glass that is small both ways. */
@@ -147,17 +189,20 @@ export function drawSheet(
     keys = sheet.keys ?? [],
     // The lowest row has the way back and the page keys, when there are any.
     low = !!sheet.back || !!sheet.note,
-    needed = keys.map((k) => Math.ceil(textWidth(ui, k.label, LETTER)) + 26),
+    needed = keys.map(
+      (k) => Math.ceil(textWidth(ui, k.label, LETTER)) + 26 + keyLean(),
+    ),
     total = needed.reduce((n, w) => n + w + GAP, -GAP),
     // Leave a row for navigation, or wrap the actions on a small glass.
-    separate = (turns: boolean) =>
+    tight = (turns: boolean, back: number) =>
       !upright &&
       keys.length > 0 &&
       (turns || !!sheet.back) &&
       r.w <
-        (sheet.back ? 92 + GAP : 0) +
+        (sheet.back ? back + GAP : 0) +
           (turns ? (r.w < 300 ? 108 : 180) : 0) +
           total,
+    separate = (turns: boolean) => tight(turns, 46),
     wrap = !upright && total > r.w,
     rowsFor = (turns: boolean) =>
       upright
@@ -190,7 +235,11 @@ export function drawSheet(
     // Words and keys stand on dark ground, whatever the picture is.
     const c = ui.ctx,
       wide = sheet.headline ? textWidth(ui, sheet.headline, LARGE) : 0;
-    c.fillStyle = THROUGH;
+    // A light or a strong page keeps its own ground there, for its dark letters.
+    c.fillStyle =
+      contrast(uiTheme.surface.panel, "#ffffff") < 7
+        ? rgba(uiTheme.surface.panel, 0.9)
+        : THROUGH;
     if (wide) c.fillRect(r.x - 6, r.y - 5, wide + 12, LARGE + 10);
     if (keyRows)
       c.fillRect(0, r.y + r.h - keyRows * (KEY_H + GAP), ui.width, ui.height);
@@ -201,6 +250,8 @@ export function drawSheet(
     pages,
     turn: at.turn,
     separate: separate(pages > 1),
+    // Rather an arrow without its word than a row of keys less for the page.
+    short: tight(pages > 1, 92) && !separate(pages > 1),
     needed,
     wrap,
   });
@@ -217,6 +268,7 @@ function leavesOf(
   upright: boolean,
   { deep, ...at }: Drawing = {},
 ): Leaf[] {
+  if (sheet.table || sheet.cards || sheet.deal) return partLeaves(ui, r, sheet);
   const { picture, figure, text, tiles, extra } = sheet,
     fit = (part: ScreenSheet) =>
       (deep && leavesFor(ui, r, part, upright, { ...at, deep }, true)) ??
@@ -284,7 +336,7 @@ function leavesFor(
   const drawPicture = (part: Rect) =>
     drawArt(ui, part, picture!, toneColor(sheet.headlineTone));
   const tilePages = (body: Rect, before: Leaf): Leaf[] => {
-    const cells = grid(ui, body, tiles, upright);
+    const cells = grid(ui, body, tiles, upright || r.w < 300);
     return Array.from(
       { length: Math.ceil(tiles.length / cells.each) },
       (_, n) => {
@@ -307,6 +359,7 @@ function leavesFor(
                 },
                 tile,
                 cells.pictures,
+                cells.build,
               ),
             );
         };
@@ -340,19 +393,23 @@ function leavesFor(
     both = words && tiles.length > 0,
     // A sentence alone stands above the tiles. A figure stands beside them, or
     // above them on an upright glass.
-    above = upright || !figure,
+    above = upright || !figure || rest.w < 300,
     said = !both
       ? rest
       : above
         ? {
             ...rest,
             h: figure
-              ? Math.min(rest.h * 0.4, 150)
+              ? typeof figure.art === "function"
+                ? Math.min(rest.h * 0.4, 150)
+                : figureHeight(ui, rest.w, sheet)
               : ui.wrap(sheet.text!, rest.w, LETTER, "label").length *
                 (LETTER + 3),
           }
         : { ...rest, w: Math.min(rest.w * 0.4, 250) },
-    figures = words ? figureOf(ui, said, sheet, upright || both) : undefined,
+    figures = words
+      ? figureOf(ui, said, sheet, upright || both, both && above)
+      : undefined,
     tiled = !both
       ? rest
       : above
@@ -367,7 +424,7 @@ function leavesFor(
   if (
     head.fits &&
     (!figures || figures.fits) &&
-    (!tiles.length || grid(ui, tiled, tiles, upright).fits) &&
+    (!tiles.length || grid(ui, tiled, tiles, upright || r.w < 300).fits) &&
     // A map is not drawn again beside every few facts.
     (!picture || all.length === 1)
   )
@@ -404,6 +461,117 @@ function leavesFor(
   return leaves;
 }
 
+/** Pages made of the larger parts. */
+function partLeaves(
+  ui: CanvasUI,
+  r: Rect,
+  { table, cards, deal }: ScreenSheet,
+): Leaf[] {
+  const pages = (n: number, draw: (page: number) => void) =>
+    Array.from({ length: Math.max(1, n) }, (_, i) => () => draw(i));
+  if (cards)
+    return pages(Math.ceil(cards.length / cardFit(ui, r, cards).each), (page) =>
+      drawCards(ui, r, cards, page),
+    );
+  if (!table) return [() => drawDeal(ui, r, deal!)];
+  // As wide as its names need, as long as the deal keeps its room.
+  const share = Math.max(170, r.w * 0.42),
+    list = deal
+      ? {
+          ...r,
+          w: Math.max(share, Math.min(tableNeed(ui, table), r.w - 14 - DEAL)),
+        }
+      : r,
+    work = { ...r, x: r.x + list.w + 14, w: r.w - list.w - 14 };
+  return pages(
+    Math.ceil(table.rows.length / tableFit(ui, list, table).each),
+    (page) => {
+      drawTable(ui, list, table, page);
+      if (deal) drawDeal(ui, work, deal);
+    },
+  );
+}
+const DEAL = 220;
+/** A list and what is chosen in it have room beside each other. */
+export const dealBeside = (r: Rect) => r.w >= 400 && r.w > r.h;
+function drawDeal(ui: CanvasUI, r: Rect, p: NonNullable<ScreenSheet["deal"]>) {
+  ui.panel(r, false, palette.line);
+  const x = r.x + 14,
+    w = r.w - 28;
+  if (p.answer)
+    return drawAnswer(ui, { x, y: r.y + 14, w, h: r.h - 28 }, p.answer);
+  const facts = p.facts ?? [],
+    // A low glass has the amount and what it costs in one line.
+    step = p.amount
+      ? Math.max(w < 210 ? 108 : 124, amountLeast(ui, p.amount))
+      : 0,
+    one =
+      !!p.amount &&
+      !!p.total &&
+      r.h < 230 &&
+      textWidth(ui, p.total.value, LETTER) <= w - step - 6,
+    amount = p.amount ? 42 : 0,
+    total = p.total && !one ? 34 : 0,
+    foot = r.y + r.h - 12 - total,
+    steps = foot - amount - (!total ? 0 : r.h < 160 ? 3 : 10),
+    // The picture gives way to the words.
+    said = Math.max(
+      0,
+      ...facts.map(
+        ({ label, value }) =>
+          textWidth(ui, label, LETTER) + textWidth(ui, value, LETTER) + 12,
+      ),
+    ),
+    side = p.art ? Math.min(w * 0.34, steps - r.y - 24, w - said - 12) : 0,
+    left = x + (side > 24 ? side + 12 : 0),
+    room = x + w - left;
+  if (p.art && side > 24)
+    drawArt(ui, { x, y: r.y + 12, w: side, h: side }, p.art, palette.text);
+  const lines = clampLines(ui, p.label, room, 2, LARGE, "label").lines,
+    words = lines.length * (LARGE + 2) + facts.length * (LETTER + 6),
+    // Closer together where it is low: which quality it is has to be said.
+    [top, air] = r.y + 22 + words <= steps ? [14, 8] : [8, 1];
+  lines.forEach((line, i) =>
+    drawText(ui, line, left, r.y + top + i * (LARGE + 2), { size: LARGE }),
+  );
+  facts.forEach(({ label, value, tone }, i) => {
+    const y = r.y + top + lines.length * (LARGE + 2) + air + i * (LETTER + 6);
+    if (y + LETTER > steps - 1) return;
+    const end = textWidth(ui, value, LETTER);
+    drawText(ui, label, left, y, {
+      color: tone ? toneOn(tone, uiTheme.surface.panel) : palette.muted,
+      ...{ size: LETTER, width: room - end - 6 },
+    });
+    drawText(ui, value, left + room, y, { size: LETTER, align: "right" });
+  });
+  if (p.amount)
+    drawAmount(ui, { x, y: steps, w: one ? step : w, h: amount }, p.amount);
+  if (!p.total) return;
+  if (one) {
+    const wide = w - step - 6;
+    let size = LARGE + 2;
+    while (size > LETTER && textWidth(ui, p.total.value, size) > wide) size--;
+    drawText(ui, p.total.label, x + w, steps + 1, {
+      ...{ size: LETTER, color: palette.muted, align: "right", width: wide },
+    });
+    drawText(ui, p.total.value, x + w, steps + 20, {
+      ...{ size, align: "right", width: wide },
+    });
+    return;
+  }
+  ui.ctx.fillStyle = palette.line;
+  ui.ctx.fillRect(x, foot + 2, w, 1.5);
+  drawText(ui, p.total.label, x, foot + 14, {
+    ...{ size: LETTER, color: palette.muted },
+  });
+  let size = LARGE + 4;
+  const wide = w - textWidth(ui, p.total.label, LETTER) - 10;
+  while (size > LETTER && textWidth(ui, p.total.value, size) > wide) size--;
+  drawText(ui, p.total.value, x + w, foot + 14 + (LETTER - size) / 2, {
+    ...{ size, align: "right" },
+  });
+}
+
 const markOf = (h: number) => Math.min(30, h - 16);
 /** Room for the sign of a line: a picture of a thing is wider than an icon. */
 const signOf = (art: ScreenArt | undefined, h: number) =>
@@ -411,14 +579,104 @@ const signOf = (art: ScreenArt | undefined, h: number) =>
 /** A name or a figure has not even a line of its own. */
 const tooLong = (
   ui: CanvasUI,
-  { label, value, art }: ScreenTile,
+  tile: ScreenTile,
   cell: { w: number; h: number },
 ) =>
-  Math.max(
-    textWidth(ui, label, LETTER),
-    value ? textWidth(ui, value, LARGE) : 0,
-  ) >
-  cell.w - 20 - (art ? signOf(art, cell.h) + 9 : 0);
+  !namedBeside(ui, tile, cell, false).fits &&
+  !(cell.h >= TWO_LINES && namedBeside(ui, tile, cell, false, true).fits) &&
+  alsoUnder(ui, tile, cell);
+const alsoUnder = (
+  ui: CanvasUI,
+  tile: ScreenTile,
+  cell: { w: number; h: number },
+) => {
+  const { label, value, art, on } = tile;
+  return (
+    Math.max(
+      textWidth(ui, label, LETTER),
+      value ? textWidth(ui, value, LARGE) : 0,
+    ) >
+    insideOf(cell, tile) +
+      2 -
+      (art ? signOf(art, cell.h) + 9 : 0) -
+      (on === undefined ? 0 : SWITCH + 8)
+  );
+};
+
+const SWITCH = 40;
+/** The number at the end of a name never stands on a line of its own. */
+const wholeName = (name: string) => name.replace(/ (?=\S{1,2}$)/, "\u00a0");
+/** What is said is the name as it is. */
+const said = (line: string) => line.replace(/(?<!MK)\u00a0/g, " ");
+/** How the tiles of a page are laid out: with their signs or without, and the value
+ * beside the name or under it. The same for all of them. */
+interface RowBuild {
+  readonly signs: boolean;
+  readonly under: boolean;
+  /** The word of a switch stands over it, so that a name has its room. */
+  readonly over: boolean;
+  /** Low lines with room for large values beside every name. */
+  readonly large?: boolean;
+}
+const leadOf = (tile: ScreenTile, h: number, signs: boolean) =>
+  signs && tile.art ? signOf(tile.art, h) + 9 : 0;
+/** The width of the words in a tile. A slanted end is air enough at its side. */
+const insideOf = (
+  { w, h }: { w: number; h: number },
+  tile: Pick<ScreenTile, "run">,
+) => {
+  const room = tile.run
+    ? shapeRoom({ x: 0, y: 0, w, h }, uiTheme.shape.row).w
+    : w;
+  return room - (room < w ? 15 : 22);
+};
+/** The name on one line or two beside the value. */
+function namedBeside(
+  ui: CanvasUI,
+  tile: ScreenTile,
+  cell: { w: number; h: number },
+  signs: boolean,
+  /** The word of a switch stands over it. */
+  over = false,
+) {
+  const value =
+      tile.value && !(over && tile.on !== undefined)
+        ? textWidth(ui, tile.value, cell.h < TWO_LINES ? LETTER : LARGE) + 10
+        : 0,
+    room =
+      insideOf(cell, tile) -
+      leadOf(tile, cell.h, signs) -
+      value -
+      (tile.on === undefined ? 0 : SWITCH + 8),
+    { lines, fits } = broken(ui, wholeName(tile.label), room, LETTER);
+  return {
+    ...{ lines, room },
+    fits:
+      fits &&
+      lines.length <= (signs ? 1 : 2) &&
+      lines.length * (LETTER + 1) <= cell.h - 6,
+  };
+}
+const rowBuild = (
+  ui: CanvasUI,
+  tiles: readonly ScreenTile[],
+  cell: { w: number; h: number },
+): RowBuild => {
+  const large =
+    cell.h >= TWO_LINES ||
+    tiles.every(
+      (t) =>
+        textWidth(ui, t.label, LETTER) +
+          (t.value ? textWidth(ui, t.value, LARGE) + 10 : 0) +
+          (t.on === undefined ? 0 : SWITCH + 8) <=
+        insideOf(cell, t) - leadOf(t, cell.h, true),
+    );
+  for (const over of cell.h < TWO_LINES ? [false] : [false, true])
+    for (const signs of [true, false])
+      if (tiles.every((t) => namedBeside(ui, t, cell, signs, over).fits))
+        return { signs, over, large, under: false };
+  return { signs: true, over: false, large, under: cell.h >= TWO_LINES };
+};
 
 /** How many tiles fit, and how large they are. */
 function grid(
@@ -429,16 +687,16 @@ function grid(
 ) {
   const facts = !tiles.some((t) => t.run),
     // Facts lie closer than things to press.
-    gap = facts ? 6 : GAP,
+    gap = facts || upright ? 6 : GAP,
     // A text screen lists its goods line by line.
     listed = !!ui.screen?.text && tiles.length > 0 && r.w >= 300,
     pictures = !listed && tiles.some((t) => typeof t.art === "function"),
     // On a narrow glass a picture stands beside its name, one tile a row.
-    beside = pictures && r.w < 300,
+    beside = pictures && r.w < 290,
     least = beside
       ? { w: r.w, h: 70 }
       : pictures
-        ? { w: 146, h: 82 }
+        ? { w: 142, h: 82 }
         : { w: 168, h: listed ? 36 : upright ? 40 : 50 },
     // A name breaks between its words, never within one.
     word =
@@ -460,8 +718,12 @@ function grid(
   while (
     pictures &&
     columns > 1 &&
-    tiles.some(({ label }) => {
-      const { lines, fits } = broken(ui, label, wide(columns) - 20, LETTER);
+    tiles.some((t) => {
+      const { lines, fits } = broken(
+        ...([ui, t.label] as const),
+        insideOf({ w: wide(columns), h: least.h * 1.7 }, t),
+        LETTER,
+      );
       return !fits || lines.length > 2;
     })
   )
@@ -487,6 +749,17 @@ function grid(
         ? 2
         : 1;
   const w = wide(columns);
+  // Beside its picture a name may take three lines.
+  if (beside)
+    for (const t of tiles) {
+      const { value } = t,
+        room = insideOf({ w, h: least.h }, t) - 58,
+        { lines } = broken(ui, t.label, room, LETTER);
+      least.h = Math.max(
+        least.h,
+        10 + Math.min(3, lines.length) * (LETTER + 1) + (value ? LARGE + 3 : 0),
+      );
+    }
   // Facts need one line as long as every value has room beside its name.
   if (
     facts &&
@@ -504,8 +777,14 @@ function grid(
     !pictures &&
     least.h < TWO_LINES &&
     tiles.some(
-      ({ label, value, art }) =>
+      ({ label, value, art, on, run }) =>
         value &&
+        !namedBeside(
+          ui,
+          { label, value, art, on, run, id: "" },
+          { w, h: least.h },
+          false,
+        ).fits &&
         textWidth(ui, label, LETTER) +
           textWidth(ui, value, LETTER) +
           30 +
@@ -525,6 +804,7 @@ function grid(
   return {
     pictures: beside ? ("beside" as const) : pictures && ("above" as const),
     ...{ columns, each: columns * shown, gap, w, h },
+    build: pictures ? undefined : rowBuild(ui, tiles, { w, h }),
     /** Every name and figure is whole. */
     fits:
       rows > 0 &&
@@ -536,7 +816,10 @@ function grid(
 /** The lines of a text, and whether every word has room in them. */
 function broken(ui: CanvasUI, text: string, w: number, size: number) {
   const lines = ui.wrap(text, w, size, "label").map((line) => line.trimEnd());
-  return { lines, fits: lines.every((line) => textWidth(ui, line, size) <= w) };
+  return {
+    lines: lines.map(said),
+    fits: lines.every((line) => textWidth(ui, line, size) <= w),
+  };
 }
 
 const lettersOf = (ui: CanvasUI, text: string, w: number, most = 2) =>
@@ -546,15 +829,19 @@ export function drawTile(
   r: Rect,
   tile: ScreenTile,
   pictures: false | "above" | "beside",
+  build: RowBuild = { signs: true, over: false, under: false },
 ) {
   const run = tile.run,
-    color = tile.color ?? toneColor(tile.tone);
-  const inside = (ink: string, dy: number) => {
-    const x = r.x + 10,
-      w = r.w - 20,
+    lit = tile.chosen || tile.on;
+  const inside = (ink: string, dy: number, ground: string) => {
+    const color =
+      tile.on !== undefined || tile.tone === undefined
+        ? (tile.color ?? (uiTheme.build.row === "outline" ? palette.blue : ink))
+        : (tile.color ?? toneOn(tile.tone, ground));
+    const x = r.x + 12,
+      w = insideOf(r, tile),
       y = r.y + dy,
       value = tile.value;
-    let large = LARGE;
     if (pictures === "beside") {
       const line = LETTER + 1,
         under = value ? LARGE + 3 : 0,
@@ -601,18 +888,13 @@ export function drawTile(
       );
       return;
     }
-    const name = textWidth(ui, tile.label, LETTER),
-      sign = signOf(tile.art, r.h),
-      // The name before a sign that says nothing more.
-      mark = !tile.value && name <= w && name > w - sign - 9 ? 0 : sign,
-      left = x + (mark ? mark + 9 : 0),
-      room = x + w - left,
-      besides = () => room - (value ? textWidth(ui, value, large) + 10 : 0);
-    // A smaller value rather than half a word.
-    if (r.h < TWO_LINES && name > besides()) large = LETTER;
-    const beside = besides(),
-      one = name <= beside;
-    if (tile.art && mark)
+    const { signs, under } = build,
+      over = build.over && tile.on !== undefined,
+      lead = leadOf(tile, r.h, signs),
+      left = x + lead,
+      end = x + w - (tile.on === undefined ? 0 : SWITCH + 8);
+    if (tile.art && lead) {
+      const mark = lead - 9;
       drawArt(
         ui,
         typeof tile.art === "function"
@@ -621,68 +903,137 @@ export function drawTile(
         tile.art,
         color,
       );
-    if (one || !value || r.h < TWO_LINES) {
-      const lines = one ? [tile.label] : lettersOf(ui, tile.label, beside);
-      const top = y + (r.h - lines.length * (LETTER + 1)) / 2;
-      lines.forEach((line, i) =>
-        drawText(ui, line, left, top + i * (LETTER + 1), {
-          ...{ size: LETTER, color: ink, width: beside },
-        }),
+    }
+    if (tile.on !== undefined)
+      drawSwitch(
+        ui,
+        {
+          ...{ x: x + w - SWITCH, w: SWITCH, h: 20 },
+          y: y + r.h / 2 - (over ? -1 : 10),
+        },
+        ...([tile.on, ink, ground] as const),
       );
-      if (value)
-        drawText(ui, value, x + w, y + (r.h - large) / 2, {
-          ...{ size: large, align: "right", color },
-        });
+    if (under && value) {
+      const top = y + (r.h - LETTER - LARGE - 3) / 2;
+      drawText(ui, tile.label, left, top, {
+        ...{ size: LETTER, color: ink, width: end - left },
+      });
+      drawText(ui, value, left, top + LETTER + 3, {
+        ...{ size: LARGE, color, width: end - left },
+      });
       return;
     }
-    // The label above, the value under it.
-    const top = y + (r.h - LETTER - (value ? LARGE + 3 : 0)) / 2;
-    drawText(ui, tile.label, left, top, {
-      ...{ size: LETTER, color: ink, width: room },
-    });
-    if (value)
-      drawText(ui, value, left, top + LETTER + 3, {
-        ...{ size: LARGE, color, width: room },
+    const size = build.large || r.h >= TWO_LINES ? LARGE : LETTER,
+      free = end - left - (value && !over ? textWidth(ui, value, size) + 4 : 0),
+      // A word that would lose its end may come closer to the value.
+      beside =
+        value && !over && broken(ui, tile.label, free - 6, LETTER).fits
+          ? free - 6
+          : free,
+      lines = lettersOf(ui, wholeName(tile.label), beside).map(said),
+      top = y + (r.h - lines.length * (LETTER + 1)) / 2;
+    lines.forEach((line, i) =>
+      drawText(ui, line, left, top + i * (LETTER + 1), {
+        ...{ size: LETTER, color: ink, width: beside },
+      }),
+    );
+    if (value && over)
+      drawText(ui, value, x + w - SWITCH / 2, y + r.h / 2 - LETTER - 2, {
+        ...{ size: LETTER, align: "center", color },
+      });
+    else if (value)
+      drawText(ui, value, end, y + (r.h - size) / 2, {
+        ...{ size, align: "right", color },
       });
   };
   if (run) {
     ui.button("tile-" + tile.id, tile.label, r, run, {
-      variant: "secondary",
-      ...{ selected: tile.chosen, disabled: tile.disabled },
+      ...{ variant: "secondary", part: "row" },
+      ...{ selected: lit, disabled: tile.disabled },
       description:
         tile.description ?? tile.label + (tile.value ? ", " + tile.value : ""),
+      ...(tile.on !== undefined && {
+        a11y: { role: "toggle" as const, checked: tile.on },
+      }),
       content: ({ style, offset }) => {
-        if (ui.screen?.text && r.h >= TWO_LINES)
+        const own = style.build === "outline";
+        if (own && ui.screen?.text && r.h >= TWO_LINES)
           ui.ctx.strokeRect(r.x + 3.5, r.y + 3.5 + offset, r.w - 7, r.h - 7);
-        inside(tile.disabled ? palette.muted : style.text, offset);
+        inside(
+          own && tile.disabled ? palette.muted : style.text,
+          offset,
+          style.ground,
+        );
       },
     });
     return;
   }
-  const c = ui.ctx;
-  c.fillStyle = palette.well;
-  c.fillRect(r.x, r.y, r.w, r.h);
-  c.fillStyle = color;
-  c.fillRect(r.x, r.y, 4, r.h);
-  inside(palette.text, 0);
+  // Nothing to press. Where panels have no frame it is a line of a list.
+  const c = ui.ctx,
+    framed = uiTheme.panel.form === "frame",
+    ground = framed ? palette.well : uiTheme.surface.panel;
+  if (framed) {
+    c.fillStyle = ground;
+    c.fillRect(r.x, r.y, r.w, r.h);
+  } else {
+    c.fillStyle = palette.line;
+    c.fillRect(r.x, r.y + r.h - 1, r.w, 1);
+  }
+  if (framed || tile.tone) {
+    c.fillStyle = tile.color ?? toneOn(tile.tone, ground, 3);
+    c.fillRect(r.x, r.y + (framed ? 0 : 6), 4, r.h - (framed ? 0 : 12));
+  }
+  inside(palette.text, 0, ground);
 }
 
+/** Number, word and bar of a figure over its tiles, as low as they go. */
+const LEAD = 38;
+const wordBeside = (ui: CanvasUI, w: number, f: ScreenSheet["figure"]) =>
+  !!f?.label &&
+  textWidth(ui, f.value, LEAD) +
+    (f.art ? LEAD * 0.8 + 6 : 0) +
+    textWidth(ui, f.label, LETTER) +
+    12 <=
+    w;
+function figureHeight(
+  ui: CanvasUI,
+  w: number,
+  { figure: f, text }: ScreenSheet,
+) {
+  const said = text ? ui.wrap(text, w, LETTER, "label").length : 0;
+  return (
+    LEAD +
+    (f!.label && !wordBeside(ui, w, f) ? LETTER + 3 : 0) +
+    (f!.share === undefined ? 0 : 20) +
+    8 +
+    said * (LETTER + 3)
+  );
+}
 /** The large picture with its number, a bar and a sentence. */
 function figureOf(
   ui: CanvasUI,
   r: Rect,
   { figure: f, text }: ScreenSheet,
   below: boolean,
+  /** Little height: its word stands beside the number. */
+  low = false,
 ) {
-  const color = toneColor(f?.tone),
+  // Good is how it should be: only what is wrong has a colour of its own.
+  const ground = uiTheme.surface.panel,
+    color = toneOn(f?.tone, ground, 3),
+    ink = f?.tone === "good" || !f?.tone ? palette.text : color,
+    small = typeof f?.art === "string",
+    signed = (size: number) => (small ? size * 0.8 + 6 : 0),
     line = LETTER + 3,
-    label = f?.label ? LETTER + 3 : 0,
+    beside = low && small && wordBeside(ui, r.w, f),
+    label = f?.label && !beside ? LETTER + 3 : 0,
     bar = f?.share === undefined ? 0 : 20,
     lines = (w: number) =>
       text
         ? ui.wrap(text, w, LETTER, "label").map((part) => part.trimEnd())
         : [];
-  const place = (art: "beside" | "above" | "none") => {
+  const place = (art: "beside" | "above" | "inline" | "none") => {
+    const lead = (size: number) => (art === "inline" ? signed(size) : 0);
     let words = r,
       picture: Rect | undefined;
     if (art === "beside") {
@@ -692,8 +1043,16 @@ function figureOf(
       picture = { ...r, h: Math.max(44, r.h * (text ? 0.36 : 0.46)) };
       words = { ...r, y: r.y + picture.h + 6, h: r.h - picture.h - 6 };
     }
-    let size = Math.max(LARGE, Math.min(44, words.h * 0.34));
-    while (f && size > LARGE && textWidth(ui, f.value, size) > words.w) size--;
+    let size = Math.max(
+      LARGE,
+      low && small ? LEAD : Math.min(small ? 54 : 44, words.h * 0.34),
+    );
+    while (
+      f &&
+      size > LARGE &&
+      textWidth(ui, f.value, size) + lead(size) > words.w
+    )
+      size--;
     const said = lines(words.w),
       room = () =>
         Math.max(
@@ -703,11 +1062,11 @@ function figureOf(
     // A smaller number before a second page.
     while (f && size > LARGE && said.length > room()) size--;
     const wide = Math.max(
-      f ? textWidth(ui, f.value, size) : 0,
+      f ? textWidth(ui, f.value, size) + lead(size) : 0,
       f?.label ? textWidth(ui, f.label, LETTER) : 0,
     );
     return {
-      ...{ picture, words, size, said, room: room() },
+      ...{ picture, words, size, said, room: room(), lead: lead(size) },
       fits:
         wide <= words.w &&
         said.length <= room() &&
@@ -715,14 +1074,16 @@ function figureOf(
     };
   };
   const ways = (
-      f?.art
-        ? below
-          ? ["above", "none"]
-          : ["beside", "above", "none"]
-        : ["none"]
-    ) as ("beside" | "above" | "none")[],
+      small
+        ? ["inline", "none"]
+        : f?.art
+          ? below
+            ? ["above", "none"]
+            : ["beside", "above", "none"]
+          : ["none"]
+    ) as Parameters<typeof place>[0][],
     places = ways.map(place),
-    { picture, words, size, said, room, fits } =
+    { picture, words, size, said, room, fits, lead } =
       places.find((p) => p.fits) ?? places.at(-1)!,
     shown = said.slice(0, room);
   const write = (
@@ -748,9 +1109,21 @@ function figureOf(
           : 0);
       if (picture) drawArt(ui, picture, f!.art!, color);
       if (f) {
-        drawText(ui, f.value, words.x, y, { size, color, width: words.w });
+        if (lead)
+          drawArt(
+            ui,
+            { x: words.x, y: y + size * 0.08, w: size * 0.8, h: size * 0.8 },
+            ...([f.art!, color] as const),
+          );
+        drawText(ui, f.value, words.x + lead, y, {
+          ...{ size, color: ink, width: words.w - lead },
+        });
         y += size + 2;
-        if (f.label) write([f.label], words.x, y, words.w);
+        if (beside)
+          drawText(ui, f.label!, words.x + words.w, y - LETTER - 6, {
+            ...{ size: LETTER, align: "right", color: palette.text },
+          });
+        else if (f.label) write([f.label], words.x, y, words.w);
         y += label;
         if (f.share !== undefined)
           ui.bar({ x: words.x, y: y + 3, w: words.w, h: 11 }, f.share, color);
@@ -775,6 +1148,12 @@ function figureOf(
   };
 }
 
+/** What a slanted end takes from the words of a key, beyond their usual air. */
+const keyLean = () => {
+  const r = { x: 0, y: 0, w: 200, h: KEY_H },
+    lean = r.w - shapeRoom(r, uiTheme.shape.action).w;
+  return Math.max(0, lean - 9);
+};
 function drawKeys(
   ui: CanvasUI,
   r: Rect,
@@ -785,6 +1164,7 @@ function drawKeys(
     pages: number;
     turn: (page: number) => void;
     separate: boolean;
+    short: boolean;
     needed: number[];
     wrap: boolean;
   },
@@ -794,13 +1174,14 @@ function drawKeys(
   const key = (k: ScreenKeyButton, box: Rect) => {
     const size = LARGE - 2,
       width = textWidth(ui, k.label, size),
-      icon = width + size + 2 + KEY_AIR <= box.w ? k.icon : undefined;
+      icon =
+        width + size + 2 + KEY_AIR + keyLean() <= box.w ? k.icon : undefined;
     drawButton(ui, "key-" + k.id, k.label, box, k.run, {
       ...{ variant: k.variant ?? "secondary", icon },
       ...{
         disabled: k.disabled,
         pending: k.pending,
-        fontSize: width + 26 > box.w ? LETTER : size,
+        fontSize: width + 26 + keyLean() > box.w ? LETTER : size,
       },
       description: k.label,
     });
@@ -808,11 +1189,25 @@ function drawKeys(
   let left = r.x,
     right = r.x + r.w;
   if (sheet.back) {
-    const w = at.pages < 2 ? (upright ? r.w : 92) : r.w < 300 ? 72 : 92;
-    key(
-      { id: "back", label: "Back", icon: "chevron-left", run: sheet.back },
-      { x: left, y: end, w, h: KEY_H },
-    );
+    const w = at.short
+        ? 46
+        : at.pages < 2
+          ? upright
+            ? r.w
+            : 92
+          : r.w < 300
+            ? 72
+            : 92,
+      box = { x: left, y: end, w, h: KEY_H };
+    if (at.short)
+      drawButton(ui, "key-back", "", box, sheet.back, {
+        ...{ icon: "chevron-left", part: "arrow", description: "Back" },
+      });
+    else
+      key(
+        { id: "back", label: "Back", icon: "chevron-left", run: sheet.back },
+        box,
+      );
     left += w + GAP;
   }
   if (at.pages > 1) {
@@ -826,6 +1221,7 @@ function drawKeys(
         () => at.turn(at.page + by),
         {
           icon: by < 0 ? "arrow-left" : "arrow-right",
+          part: "arrow",
           disabled: by < 0 ? !at.page : at.page + 1 >= at.pages,
           description: by < 0 ? "Page before" : "Next page",
         },

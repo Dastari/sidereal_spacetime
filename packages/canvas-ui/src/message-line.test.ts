@@ -119,6 +119,19 @@ it("a running skill and a place nearby speak in the line too, and stay sent away
   expect(line(undefined, 60_000, true).line?.title).toBe("BISE");
 });
 
+it("station security speaks in the line, and again when it is serious", () => {
+  const says = (security: string) => gameMessages({ security })[0]!,
+    first = says("Reported · Private area · Please leave"),
+    last = says("Last warning · Leave now");
+  expect(first).toMatchObject({
+    ...{ title: "Station security", tone: "warning" },
+    text: "Reported. Private area. Please leave",
+  });
+  expect(says("Private area · Please leave").id).toBe(first.id);
+  expect(last.id).not.toBe(first.id);
+  expect(last.tone).toBe("danger");
+});
+
 it("is spoken in whole sentences, also without a title", () => {
   const skill = { ...say("skill"), title: undefined, text: "Guns are locked" };
   expect(saidOf(skill, "open")).toBe("Guns are locked. Press to open");
@@ -128,4 +141,23 @@ it("is spoken in whole sentences, also without a title", () => {
       "fold",
     ),
   ).toBe("Pirate. Fly away. It waits. Press to fold");
+});
+
+it("a new offer with the same title opens after the previous one was folded", () => {
+  const memory = createMessageMemory();
+  const show = (id: string) =>
+    gameMessages({
+      notice: {
+        title: "Demand",
+        lines: ["Pay or flee"],
+        folds: true,
+        action: { id, label: "Pay", run: () => {} },
+      },
+    });
+  const first = memory.read(show("offer-one"), 0).line!;
+  memory.dismiss(first.id);
+  expect(memory.read(show("offer-one"), 100).line).toBeUndefined();
+  expect(memory.read(show("offer-two"), 200).line?.action?.id).toBe(
+    "offer-two",
+  );
 });

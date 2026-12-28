@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
@@ -10,7 +11,10 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
-import { registerOwnedShadowCasterBank } from "./shadow-transform-refresh";
+import {
+  createShadowCasterTransformCache,
+  registerOwnedShadowCasterBank,
+} from "./shadow-transform-refresh";
 import { mergeStillCasters } from "./still-casters";
 
 const engines: NullEngine[] = [];
@@ -115,6 +119,44 @@ test.each<
   expect(list()).toEqual(map.renderList);
   pass(120);
   expect(list().length).toBeLessThan(6);
+});
+
+test("hidden skinned casters share one parent refresh and keep their own moving bounds", () => {
+  const { scene } = ship();
+  const root = new TransformNode("rig", scene);
+  const skin = new Skeleton("skin", "skin", scene);
+  const parts = [0, 1].map((x) => {
+    const part = CreateBox("part", {}, scene);
+    part.skeleton = skin;
+    part.parent = root;
+    part.position.x = x;
+    part.isVisible = false;
+    part.computeWorldMatrix(true);
+    return part;
+  });
+  const cache = createShadowCasterTransformCache();
+  const before = root._childUpdateId;
+  root.position.x = 3;
+  cache.update(parts);
+  cache.refreshHidden();
+  expect(root._childUpdateId - before).toBe(1);
+  expect(
+    parts.map((part) => part.getBoundingInfo().boundingBox.centerWorld.x),
+  ).toEqual([3, 4]);
+  const rig = root._childUpdateId,
+    body = parts[0]!._childUpdateId;
+  cache.update(parts);
+  cache.refreshHidden();
+  expect([root._childUpdateId, parts[0]!._childUpdateId]).toEqual([rig, body]);
+  // A lift can move again before the next render ID.
+  root.position.x += 1;
+  parts[1]!.position.x += 0.125;
+  cache.update(parts);
+  cache.refreshHidden();
+  expect(
+    parts.map((part) => part.getBoundingInfo().boundingBox.centerWorld.x),
+  ).toEqual([4, 5.125]);
+  cache.dispose();
 });
 
 test("it leaves the map as it was", () => {

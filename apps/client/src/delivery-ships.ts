@@ -25,7 +25,7 @@ import {
 } from "@sidereal/sim/station-delivery-ship";
 import { motionInWorld } from "@sidereal/sim/station-docking";
 import { shuttleFit } from "@sidereal/sim/station-shuttles";
-import { hostedStation } from "@sidereal/sim/station-structure";
+import { planOf } from "./station-plan";
 import { shuttlePhaseAt, shuttlePoseAt, shuttlesNow } from "./visitor-shuttles";
 
 type Db = DbConnection["db"];
@@ -54,7 +54,7 @@ export function keepStationTime(micros: bigint) {
 
 const planAt = (db: Db, stationId: string) => {
   const host = db.visibleStations.stationId.find(stationId),
-    plan = host && hostedStation(host)?.plan;
+    plan = host && planOf(host);
   return host && plan ? { host, plan } : undefined;
 };
 const crates = new WeakMap<Row, DeliveryCrates | undefined>();

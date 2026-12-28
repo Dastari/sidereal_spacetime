@@ -11,6 +11,7 @@ import { machineScreens, stationPageScreens } from "@sidereal/sim/page-screens";
 import { stationRacks } from "@sidereal/sim/station-racks";
 import { stationSeat, stationSeatExits } from "@sidereal/sim/station-seats";
 import {
+  compileStation,
   stationDeckId,
   stationStructure,
   wingToStation,
@@ -575,4 +576,28 @@ test("a desk with a glass offers its page wherever one points at it", () => {
       desk,
     ).toEqual(rows);
   }
+});
+
+test("a station that is new here is worked out over some pictures and offers the same in the end", () => {
+  const known = stationStructure("keystone", 3)!,
+    // A copy of its own: nobody has worked this one out.
+    station = compileStation(known.plan, known.furnish),
+    asked = {
+      spot: {
+        station: { stationId: "s", planId: "keystone", planRevision: 3 },
+        deck: 2,
+        x: 114.5,
+        y: 46.4,
+      },
+      people: [],
+      lines: [],
+    },
+    soon = () => stationTips(station, { ...asked, withinMs: 0 });
+  expect(soon().near).toEqual([]);
+  let pictures = 1;
+  while (!soon().near.length && pictures < 9_999) pictures++;
+  expect(pictures).toBeGreaterThan(20);
+  expect(soon().near.map(({ id }) => id)).toEqual(
+    stationTips(station, asked).near.map(({ id }) => id),
+  );
 });
