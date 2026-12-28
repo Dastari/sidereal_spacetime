@@ -36,6 +36,7 @@ function insertMissile(
     radiusM: 4,
     travelM: 0,
     rangeM: 2000,
+    area: "",
   });
 }
 
