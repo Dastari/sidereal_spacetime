@@ -34,6 +34,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { fetchAhead } from "./asset-downloads";
 import { shipModelUrls } from "./prefab-ship/ship-models";
 import { buildShadersAhead } from "./mesh-readiness";
+import { shaderBudget } from "./shader-budget";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { sharedShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
@@ -677,13 +678,20 @@ export async function loadPrefabShipPresentation(
       setWounds(text) {
         const whole = woundText === "";
         woundText = text;
-        // From outside all that a hit needs is made ready while the ship is whole.
-        if (!wounds && !text && (interior || text === undefined)) return false;
+        // All that a hit needs is made ready while the ship is whole, best in a calm moment aboard.
+        if (
+          !wounds &&
+          !text &&
+          (text === undefined ||
+            (interior && shaderBudget(scene).due("background")))
+        )
+          return false;
         if (!wounds) {
           wounds = createShipWoundLayer(scene, view.root, doc, catalog, {
             view: interior ? "deck" : "flight",
             hide: createHiddenPieces(view.root),
             outside: systems.outside,
+            closed: (draw) => handle.withHullClosed(draw),
           });
           // The first damage of a whole ship is news.
           if (whole) wounds.set("");
