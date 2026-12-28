@@ -297,8 +297,16 @@ it("keeps the key for actions free of the autopilot, which has its own, and none
     targetView(c, "space:body:p", {
       ...input,
       flying: targetCourse(c.db, "space:body:p", from, places),
-    })!.rows.map(({ id }) => id),
-  ).toEqual(["stop-flight"]);
+    })!.rows.map(({ id, key }) => [id, key]),
+  ).toEqual([["stop-flight", "P"]]);
+  const other = targetView(c, "space:gate:g", {
+    ...input,
+    flying: targetCourse(c.db, "space:body:p", from, places),
+  })!;
+  expect(other.rows.find((row) => row.id === "fly")).toMatchObject({
+    allowed: true,
+    key: undefined,
+  });
   // The server would refuse it: the clamps have the ship.
   expect(
     targetView(c, "space:body:p", { ...input, held: true })!.rows,
