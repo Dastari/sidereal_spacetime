@@ -357,6 +357,9 @@ describe("remote crew", () => {
     remote.frame(true);
     const marker = s.meshes.find((m) => m.name === "crowd-marker-far")!;
     expect(marker.isEnabled()).toBe(true);
+    marker.computeWorldMatrix(true);
+    remote.frame(true);
+    expect(marker.isSynchronized()).toBe(true);
     // Walking closer promotes it; the previous full body that is now furthest becomes a marker.
     remote.sync(
       [
