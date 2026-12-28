@@ -1,3 +1,4 @@
+import { fullIceCopyScenes } from "./environment/reviewed-native/planet-ice-strip";
 import { setEarlySky } from "./environment/sky-order";
 import { fullGlowBlurScenes } from "./ship-glow-blur";
 import { applyGlowSwitch } from "./glow-switch";
@@ -24,7 +25,8 @@ export type DebugFeature =
   | "collision"
   | "directFxaa"
   | "fullGlowBlur"
-  | "earlySky";
+  | "earlySky"
+  | "fullIceCopy";
 export type DebugFeatures = Record<DebugFeature, boolean>;
 type EnabledNode = {
   isEnabled(checkAncestors?: boolean): boolean;
@@ -54,13 +56,17 @@ export function createDebugFeatures(
     directFxaa: false,
     fullGlowBlur: false,
     earlySky: false,
+    fullIceCopy: false,
   };
   const initialFlags = { ...flags };
   const params = new URLSearchParams(globalThis.location?.search);
   flags.directFxaa = params.get("graph") === "1";
   flags.fullGlowBlur = params.get("glowClip") === "0";
   flags.earlySky = params.get("earlySky") === "1";
+  flags.fullIceCopy = params.get("fullIceCopy") === "1";
   function syncExperiments() {
+    if (flags.fullIceCopy) fullIceCopyScenes.add(scene);
+    else fullIceCopyScenes.delete(scene);
     setEarlySky(scene, flags.earlySky);
     if (flags.directFxaa) directFxaaScenes.add(scene);
     else directFxaaScenes.delete(scene);
@@ -131,7 +137,12 @@ export function createDebugFeatures(
       },
     toggle(key: DebugFeature) {
       flags[key] = !flags[key];
-      if (key === "directFxaa" || key === "fullGlowBlur" || key === "earlySky")
+      if (
+        key === "directFxaa" ||
+        key === "fullGlowBlur" ||
+        key === "earlySky" ||
+        key === "fullIceCopy"
+      )
         syncExperiments();
       restoreEquipment();
       apply();
@@ -154,6 +165,7 @@ export function createDebugFeatures(
     },
     dispose() {
       setEarlySky(scene, false);
+      fullIceCopyScenes.delete(scene);
       fullGlowBlurScenes.delete(scene);
       directFxaaScenes.delete(scene);
       restoreEquipment();
