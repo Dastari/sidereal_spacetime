@@ -1557,7 +1557,8 @@ export function createStationExteriors(
             version.setEnabled(drawn);
             changed = true;
           }
-        if (built.rock?.show({ far, hidden: alone, cut: !!hangar }))
+        // Only the viewer aboard sees the cut grow as the station rises.
+        if (built.rock?.show({ far, hidden: alone, cut: !!hangar?.liftM }))
           changed = true;
         if (alone) continue;
         if (own.failing?.update(nowMs, still)) changed = true;
