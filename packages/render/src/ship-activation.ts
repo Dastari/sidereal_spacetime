@@ -16,6 +16,7 @@ import type { FightDetail } from "./fight-budget";
 import {
   dice,
   SIZE_GAIN,
+  type Hit,
   type ImpactKind,
   type ShipImpacts,
 } from "./ship-impacts";
@@ -34,6 +35,11 @@ import {
   type PrefabComponentCatalog,
 } from "@sidereal/content/ship-prefab";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import {
+  hullEdgeDistance,
+  hullSurfaceAt,
+  prefabEvaModel,
+} from "@sidereal/sim/eva";
 import { PDC_BURST } from "@sidereal/sim/ship-defense";
 import { shipGunMuzzles, sideGunMuzzles } from "./orbital-sockets";
 import { gunPlinth } from "./gun-kit/plinths";
@@ -417,7 +423,7 @@ interface BurstFrame {
   reduced: boolean;
   local: Rig;
   remotes: Map<string, Rig>;
-  impacts: ShipImpacts;
+  impacts: Pick<ShipImpacts, "add">;
   now: number;
   shieldAt(b: Burst): ShieldImpactEvent | undefined;
 }
@@ -458,6 +464,7 @@ function land(b: Burst, y: number, elapsed: number, pass: BurstFrame) {
     pass.impacts.add(
       {
         ...{ kind, x, y, z, dx, dz, shield },
+        shieldOf: b.shield?.shipId,
         size: SIZE_GAIN[component.split(".").at(-1)!] ?? 1,
         struck:
           shield === undefined
@@ -817,8 +824,59 @@ function aimTool(
   );
 }
 
+/** A hit on the ship whose rooms are shown, in the frame of that ship. */
+export interface Blow {
+  x: number;
+  y: number;
+  /** Where the shot flew. */
+  dx: number;
+  dy: number;
+  /** 1 for a shell of a medium gun. */
+  strong: number;
+  /** The shield took it. */
+  shield: boolean;
+}
+const FELT: Readonly<Record<ImpactKind, number>> = {
+  ...{ shell: 1, rail: 1.2, plasma: 1, laser: 0.6, gun: 0.35, flak: 0.5 },
+  // Of missiles: for each metre of the blast.
+  ...{ point: 0.12, blast: 0.22, emp: 0.12, cluster: 0.12, downed: 0 },
+};
+/** A shot ends a little beside the edge of the hull; a blast reaches further. */
+const FELT_NEAR_M = 2.5;
+function blowOf(
+  hit: Hit,
+  frame: MountFrame,
+  own: string | undefined,
+): Blow | undefined {
+  const cabin = frame.cabin!,
+    shield = hit.shield !== undefined;
+  if (shield && hit.shieldOf !== own) return;
+  const x = hit.x - frame.x - cabin.root.position.x,
+    z = hit.z + frame.y - cabin.root.position.z,
+    c = Math.cos(cabin.root.rotation.y),
+    s = Math.sin(cabin.root.rotation.y),
+    at = [c * x - s * z, -(s * x + c * z)] as const;
+  if (!shield) {
+    const model = prefabEvaModel(cabin.doc, cabin.catalog),
+      reach = hit.kind === "blast" ? hit.size : FELT_NEAR_M;
+    if (
+      !hullSurfaceAt(model, at) &&
+      !((hullEdgeDistance(model, at)?.distance ?? Infinity) <= reach)
+    )
+      return;
+  }
+  return {
+    ...{ x: at[0], y: at[1], shield },
+    dx: c * hit.dx - s * hit.dz,
+    dy: -(s * hit.dx + c * hit.dz),
+    strong: FELT[hit.kind] * hit.size,
+  };
+}
+
 // Every tracer is a spent round of an accepted discharge.
 export function createMountEffects(scene: Scene) {
+  /** What struck the own ship in this frame, while its rooms are shown. */
+  const blows: Blow[] = [];
   const seen = new Map<string, bigint>();
   const local = rig();
   const remotes = new Map<string, Rig>();
@@ -832,6 +890,13 @@ export function createMountEffects(scene: Scene) {
   const fx = shipFx(scene),
     hits = fx.impacts;
   fx.fighting = true;
+  const landed: Pick<typeof hits, "add"> = {
+    add(hit, now, frame) {
+      hits.add(hit, now, frame);
+      const blow = pass.frame.cabin && blowOf(hit, pass.frame, pass.own);
+      if (blow) blows.push(blow);
+    },
+  };
   /** The frame that a shield counts its places in. */
   let fieldOf: (id: string) => ReturnType<typeof resolveField> = () =>
     undefined;
@@ -842,7 +907,7 @@ export function createMountEffects(scene: Scene) {
       down = event.payload === "intercept",
       field = shieldNear(event.impactMicros, x, -y),
       shield = field && shieldTint(field.strength);
-    hits.add(
+    landed.add(
       {
         kind:
           event.payload === "emp" || event.payload === "cluster"
@@ -855,7 +920,7 @@ export function createMountEffects(scene: Scene) {
         ...(down
           ? { dx: -dx, dz: -dz, size: 1 }
           : { dx, dz, size: Math.max(2, event.radiusM) }),
-        shield,
+        ...{ shield, shieldOf: field?.shipId },
         struck: field
           ? undefined
           : pass.frame.struck?.(x - pass.frame.x, pass.frame.y - y),
@@ -888,7 +953,7 @@ export function createMountEffects(scene: Scene) {
   }
   const pass: BurstFrame = {
     ...{ frame: { x: 0, y: 0 }, scale: 1, reduced: false, now: 0 },
-    ...{ local, remotes, impacts: hits, shieldAt },
+    ...{ local, remotes, impacts: landed, shieldAt },
   };
   const ordnance = createOrdnance(),
     shields = createShieldWaves(),
@@ -933,6 +998,7 @@ export function createMountEffects(scene: Scene) {
     active: local.active,
     headings: local.headings,
     kicks: local.kicks,
+    blows,
     update(
       events: readonly MountEvent[],
       own: string | undefined,
@@ -946,6 +1012,7 @@ export function createMountEffects(scene: Scene) {
         id.startsWith("station:") ? frame.stationMounts?.(id) : resolveShip(id);
       local.active.clear();
       local.kicks.clear();
+      blows.length = 0;
       if (own !== previousOwn || reduced) {
         local.headings.clear();
         previousOwn = own;

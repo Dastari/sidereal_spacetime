@@ -136,6 +136,36 @@ it("breaks into pieces where its last charge is gone, and only there", () => {
   }
 });
 
+it("does not light up the room of those inside like the hull seen from outside", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine),
+      root = new TransformNode("own", scene),
+      batch = createCombatBatch(scene),
+      flash = vi.spyOn(batch, "flash"),
+      hit = {
+        ...{ key: "ship:0", shipId: "ship", activatedMicros: 1000000n },
+        ...{ localX: 0, localY: 6.45, absorbed: 25, kind: "kinetic" },
+        ...{ sector: 0, offsetM: 0.45, sequence: 1n, strength: 0 },
+      },
+      light = (cabin?: string) => {
+        flash.mockClear();
+        createShieldWaves()(
+          [hit],
+          () => ({ root, doc: wren, catalog }),
+          ...([5, 1005, batch, 1, false, cabin] as const),
+        );
+        const [[, , , size, , power]] = flash.mock.calls as number[][];
+        return size! ** 2 * power!;
+      };
+    expect(light("ship")).toBeLessThan(0.2 * light());
+    expect(light("ship")).toBeGreaterThan(0);
+    expect(light("other")).toBe(light());
+  } finally {
+    engine.dispose();
+  }
+});
+
 it("bridges the Bastion's wing notches with one convex rim for the roof and the deck", () => {
   const model = prefabEvaModel(prefabById("fed.l.bastion")!, catalog);
   const loops = shieldLoops(model, 0.45);

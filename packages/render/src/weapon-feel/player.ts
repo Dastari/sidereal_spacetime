@@ -269,6 +269,8 @@ export interface EffectKit {
   calm(): boolean;
   /** Fewer pieces were asked for. */
   reduced(): boolean;
+  /** How much larger small pieces are drawn there, by the distance of the camera: 1 to 2.2. */
+  seen(at: { x: number; y: number; z: number }): number;
 }
 
 const BRASS = new Color3(0.86, 0.6, 0.24);
@@ -1758,6 +1760,7 @@ export function createFeelPlayer(
     pieces,
     calm: () => flashReduced(settings) || settings.reducedMotion,
     reduced,
+    seen: seenFrom,
   };
   const effects = createCloseEffects(kit),
     droneLoses = createDroneEffects(kit);

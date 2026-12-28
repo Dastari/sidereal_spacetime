@@ -8182,6 +8182,7 @@ export default function App({
               revision: constructionInstance.revision,
               dark: !!c.db.ownShipRunningDark.shipId.find(ship.id)?.dark,
               losingAir: troubles.some((t) => t.losingAir),
+              leaks: troubles.flatMap((t) => t.leaks ?? []),
               pressureWarnings: pressureWarnings(
                 ship.id,
                 c.db.ownShipAtmosphere.iter(),

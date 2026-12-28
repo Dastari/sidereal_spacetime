@@ -263,6 +263,7 @@ import {
 } from "./crew/voxel-held-item";
 import { createVoxelFxPlayer } from "./equipment/voxel-item-fx";
 import { createTornMachines } from "./torn-machines";
+import { createCabinBlows } from "./cabin-blows";
 import type { WallQuery } from "./hit-surface";
 import {
   createCombatFx,
@@ -2610,6 +2611,7 @@ async function buildWorld(
   const tornMachines =
     fxPlayer &&
     createTornMachines(scene, shipRoot, fxPlayer.feel.kit, wallAhead);
+  const cabinBlows = fxPlayer && createCabinBlows(fxPlayer.feel.kit, wallAhead);
   const feelSettings = weaponFeelSettings(scene);
   const viewKick = new Vector3();
   /** Puts the camera back that was drawn aside, once. */
@@ -3877,10 +3879,28 @@ async function buildWorld(
       });
     if (!kicked) viewKick.setAll(0);
     if (jolted) viewKick.addInPlace(jolted);
+    const blown = cabinBlows?.(
+        dt,
+        cabinShown && !stationVessel
+          ? [displayed.localX, displayed.localY]
+          : undefined,
+        mountEffects.blows,
+        state.shipSystems?.leaks,
+        !!state.reducedMotion,
+      ),
+      // A film has a camera of its own.
+      shaken = options.onFrameCamera ? undefined : blown;
+    if (shaken) {
+      const sin = Math.sin(displayed.heading),
+        cos = Math.cos(displayed.heading);
+      viewKick.x += shaken.x * cos - shaken.y * sin;
+      viewKick.z -= shaken.x * sin + shaken.y * cos;
+    }
     // Aboard it goes with the player's own place in the ship.
     stretched?.camera(viewKick, deckView ? -avatar.position.z : undefined);
     const drawnAside =
-        !options.onFrameCamera && (kicked || !!jolted || !!stretched),
+        !options.onFrameCamera &&
+        (kicked || !!jolted || !!shaken || !!stretched),
       usualRadius = camera.radius;
     if (drawnAside && stretched) camera.radius *= stretched.back(!deckView);
     if (drawnAside) {
