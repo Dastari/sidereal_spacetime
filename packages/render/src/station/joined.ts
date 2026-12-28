@@ -4,15 +4,59 @@
  * own, because near by each of them can open. From up there none does, so they
  * are one draw together (#766). Nothing in them is left out or made coarser.
  */
-import { Matrix, Quaternion } from "@babylonjs/core/Maths/math.vector";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Node } from "@babylonjs/core/node";
 import { createCompactMesh, pointsOf } from "../compact-geometry";
 
+const KINDS = [
+  ["positions", 3],
+  ["normals", 3],
+  ["colors", 4],
+  ["uvs", 2],
+  ["uvs2", 2],
+] as const;
+
+export const sourceOf = (mesh: AbstractMesh) =>
+  mesh instanceof InstancedMesh ? mesh.sourceMesh : (mesh as Mesh);
+
+/** Puts some of the points in place, as the graphics card would. */
+function move(
+  positions: Float32Array,
+  normals: Float32Array,
+  first: number,
+  count: number,
+  place: Matrix,
+) {
+  // What is pressed flat keeps its light only with the inverse on its normals.
+  const turn = Matrix.Transpose(Matrix.Invert(place)),
+    at = new Vector3();
+  for (let i = first * 3; i < (first + count) * 3; i += 3) {
+    Vector3.TransformCoordinatesFromFloatsToRef(
+      positions[i]!,
+      positions[i + 1]!,
+      positions[i + 2]!,
+      place,
+      at,
+    );
+    at.toArray(positions, i);
+    Vector3.TransformNormalFromFloatsToRef(
+      normals[i]!,
+      normals[i + 1]!,
+      normals[i + 2]!,
+      turn,
+      at,
+    );
+    at.normalize().toArray(normals, i);
+  }
+}
+
 /** From a mesh to `owner`, whichever of the nodes between them moved last. */
-function placeIn(mesh: Mesh, owner: TransformNode) {
+function placeIn(mesh: AbstractMesh, owner: TransformNode) {
   let place = Matrix.Identity();
   for (
     let node: Node | null = mesh;
@@ -32,10 +76,11 @@ function placeIn(mesh: Mesh, owner: TransformNode) {
   return place;
 }
 
-/** One mesh in the frame of `owner` with all that `meshes` show; pauses after each of them. */
+/** One mesh in the frame of `owner` with all that `meshes` show; pauses after each of them.
+ * They have one material and the same kinds of points. */
 export function* joinedMesh(
   name: string,
-  meshes: readonly Mesh[],
+  meshes: readonly AbstractMesh[],
   owner: TransformNode,
 ): Generator<undefined, Mesh | undefined> {
   let points = 0,
@@ -45,30 +90,47 @@ export function* joinedMesh(
     corners += mesh.getTotalIndices();
   }
   if (!corners) return;
-  const positions = new Float32Array(points * 3),
-    normals = new Float32Array(points * 3),
-    colors = new Float32Array(points * 4),
-    paints = new Float32Array(points * 2),
+  const data = new VertexData(),
     indices =
       points < 65_536 ? new Uint16Array(corners) : new Uint32Array(corners);
+  data.indices = indices;
+  // Copies of one mesh have the same points in other places.
+  const read = new Map<Mesh, VertexData>();
   let point = 0,
     corner = 0;
   for (const mesh of meshes) {
-    const part = pointsOf(mesh);
-    part.transform(placeIn(mesh, owner));
-    positions.set(part.positions!, point * 3);
-    normals.set(part.normals!, point * 3);
-    colors.set(part.colors!, point * 4);
-    paints.set(part.uvs2!, point * 2);
-    for (const index of part.indices!) indices[corner++] = point + index;
+    const source = sourceOf(mesh);
+    let part = read.get(source);
+    if (!part) read.set(source, (part = pointsOf(source)));
+    for (const [kind, size] of KINDS) {
+      const from = part[kind];
+      if (!from) continue;
+      const to = (data[kind] ??= new Float32Array(points * size));
+      (to as Float32Array).set(from, point * size);
+    }
+    const place = placeIn(mesh, owner);
+    move(
+      data.positions as Float32Array,
+      data.normals as Float32Array,
+      point,
+      part.positions!.length / 3,
+      place,
+    );
+    // A mirrored one shows the other side of its triangles.
+    const flip = place.determinant() < 0 ? 1 : 0;
+    for (let i = 0; i < part.indices!.length; i += 3) {
+      indices[corner++] = point + part.indices![i]!;
+      indices[corner++] = point + part.indices![i + 1 + flip]!;
+      indices[corner++] = point + part.indices![i + 2 - flip]!;
+    }
     point += part.positions!.length / 3;
     yield;
   }
-  const data = new VertexData();
-  Object.assign(data, { positions, normals, colors, uvs2: paints, indices });
-  const mesh = createCompactMesh(name, owner.getScene(), data, {
-    light: "pack",
-  });
+  const scene = owner.getScene();
+  let mesh: Mesh;
+  if (data.colors)
+    mesh = createCompactMesh(name, scene, data, { light: "pack" });
+  else data.applyToMesh((mesh = new Mesh(name, scene)));
   mesh.isPickable = false;
   return mesh;
 }

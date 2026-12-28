@@ -9,6 +9,7 @@ import {
   type dockTrip,
 } from "@sidereal/sim/station-cargo";
 import { setMeshRole } from "../mesh-roles";
+import { createAtRest } from "../station/at-rest";
 import { createStationGeometry } from "../station/geometry";
 import {
   createStationMaterials,
@@ -34,6 +35,7 @@ export function createDockCrane(
   let disposed = false,
     dirty = false;
   let made: ReturnType<typeof assemble> | undefined;
+  const rest = createAtRest("dock-crane", root);
   const ids = [
     "crane.track.2",
     "crane.portal",
@@ -92,6 +94,7 @@ export function createDockCrane(
     let visible = true,
       parked = false;
     return {
+      parts,
       update(frame: Frame | undefined, paused: boolean, show: boolean) {
         if (show !== visible) {
           for (const part of parts) part.setEnabled(show);
@@ -127,12 +130,14 @@ export function createDockCrane(
   return {
     update(frame: Frame | undefined, paused: boolean, show: boolean) {
       made?.update(frame, paused, show);
+      if (made && rest.update(made.parts)) dirty = true;
       const changed = dirty;
       dirty = false;
       return changed;
     },
     dispose() {
       disposed = true;
+      rest.dispose();
       made?.dispose();
     },
   };
