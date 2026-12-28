@@ -87,7 +87,7 @@ export type CornerForm =
   "cut" | "round" | "scoop" | "step" | "patch" | "leaf" | "fold" | "slant";
 /** `tail`: one leaning end on the right, as the plate of a title. `pill`: half round
  * ends. */
-export type ControlShape = CornerForm | "frame" | "tail" | "pill";
+export type ControlShape = CornerForm | "frame" | "tail" | "pill" | "square";
 /** What a control is made of.
  * - `outline`: a dark box with a lit edge, the look of the game.
  * - `fill`: a solid block without an edge.
@@ -104,7 +104,15 @@ export type ControlPart =
 export type PanelForm = "frame" | "fill" | "ticks" | "line" | "open";
 /** How a measured value is filled. */
 export type BarForm =
-  "solid" | "blocks" | "slant" | "round" | "thin" | "ticks" | "hatch";
+  | "solid"
+  | "blocks"
+  | "slant"
+  | "round"
+  | "thin"
+  | "ticks"
+  | "hatch"
+  /** A track without an edge. */
+  | "plain";
 /** What marks the chosen one in a list, beside its colour. */
 export type MarkForm =
   "brackets" | "edge" | "arrow" | "line" | "gem" | "double";
@@ -206,6 +214,8 @@ export type ControlState = {
   /** In place of what the theme says for the part. */
   build?: ControlBuild;
   shape?: ControlShape;
+  /** What lies behind it where that is not a panel. */
+  over?: string;
 };
 
 /** Rest, hover, pressed and selected fills, the rim, and the label colour. */
