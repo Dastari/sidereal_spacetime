@@ -6,6 +6,7 @@ import { stationDeckId } from "@sidereal/sim/station-structure";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { stationSignalMaterial } from "../station-ways-kit";
+import { buildWhenQuiet } from "../shader-keeping";
 import { shaderBudget } from "../shader-budget";
 import { createStationGeometry } from "./geometry";
 import { setMeshRole } from "../mesh-roles";
@@ -54,21 +55,26 @@ export function createRootWarmUp(root: TransformNode) {
 // same packed station vertices and cabin lighting as station-ways-kit,
 // without asking for any of those states. Keep them with the staged root.
 const prepared = new WeakSet<TransformNode>();
-function preparePassage(vessel: StationVessel, root: TransformNode) {
-  if (prepared.has(root)) return;
+function passageProbes(station: StationVessel["station"], root: TransformNode) {
+  if (prepared.has(root)) return [];
   prepared.add(root);
   const scene = root.getScene();
   // Panes of lifts are stamped, windows are not. Leaves stay solid in front of the player: those of
   // the lifts and the wide ways are stamped too, those between two rooms are ordinary copies.
   const kinds = [
     ["signal", "single", false],
+    // Walls and floors of the hangar share the paint and differ only in
+    // the opening around the player. Furniture glass has no opening.
+    ["solid", "single", true],
+    ["solid", "single", false],
+    ["clear", "single", false],
     ["clear", "single", true],
     ["clear", "stamped", true],
     ["clear", "stamped", false],
     ["solid", "stamped", false],
     ["solid", "copied", false],
   ] as const;
-  const probes = kinds.map(([layer, drawn, opens]) => {
+  return kinds.map(([layer, drawn, opens]) => {
     const geometry = createStationGeometry(0);
     geometry.plate(
       "primary",
@@ -88,7 +94,7 @@ function preparePassage(vessel: StationVessel, root: TransformNode) {
       const lamp = stationSignalMaterial(scene, "calm");
       mesh.material = lamp;
       mesh.onDisposeObservable.addOnce(() => lamp.dispose());
-    } else mesh.material = vessel.station.materials[layer];
+    } else mesh.material = station.materials[layer];
     mesh.layerMask |= 0x10000000;
     mesh._resyncLightSources();
     setMeshRole(mesh, layer === "solid" ? "wall" : "effect");
@@ -104,12 +110,30 @@ function preparePassage(vessel: StationVessel, root: TransformNode) {
       );
     return mesh;
   });
-  const current = () => !root.isDisposed() && !scene.isDisposed;
-  void prepareDrawsAhead(scene, probes, current);
+}
+
+// A character who enters directly has no flight in which to prepare the
+// passage. Ask once the game is quiet, after the first picture. A station
+// prepared on approach has already claimed the same probes.
+export function preparePassageWhenQuiet(
+  station: StationVessel["station"],
+  root: TransformNode,
+) {
+  return buildWhenQuiet(root.getScene(), () =>
+    root.isEnabled() && !root.isDisposed() ? passageProbes(station, root) : [],
+  );
 }
 
 export function createStationAhead(vessel: StationVessel, root: TransformNode) {
-  preparePassage(vessel, root);
+  const probes = passageProbes(vessel.station, root);
+  if (probes.length) {
+    const scene = root.getScene();
+    void prepareDrawsAhead(
+      scene,
+      probes,
+      () => !root.isDisposed() && !scene.isDisposed,
+    );
+  }
   let warm: ReturnType<typeof createRootWarmUp> | undefined,
     built = false,
     ready = false,
