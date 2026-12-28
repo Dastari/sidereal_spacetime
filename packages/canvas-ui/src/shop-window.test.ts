@@ -935,3 +935,28 @@ it.each([
   f.paint();
   expect(drawn.join(" ")).toContain(hint);
 });
+
+it("shows delivery-specific gun advice without blocking a stock purchase", () => {
+  const f = open("ship-hall", [1280, 720], {
+    delivery: () => ({
+      label: "TEAL",
+      blocked: false,
+      gunFit: "Free roof space aft. Add the MD fixed mount in the builder.",
+    }),
+  });
+  const good = f.view().goods[0]!;
+  f.state.goods = [
+    {
+      ...good,
+      freight: true,
+      definition: inventoryDefinition("part.flak-cannon.md"),
+    },
+  ];
+  const drawn: string[] = [];
+  f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
+  f.paint();
+  expect(drawn.join(" ")).toContain(
+    "Free roof space aft. Add the MD fixed mount in the builder.",
+  );
+  expect(drawn.join(" ")).not.toContain("Buying a gun");
+});
