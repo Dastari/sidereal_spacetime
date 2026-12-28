@@ -254,6 +254,8 @@ const tipOf = (state: GameUIState): ObjectTipState | undefined => {
     w: 60,
     h: 60,
   };
+  // In a fight outside no door is in reach. It would take the place of the target's strip.
+  if (state.eva && state.combat?.enabled) return;
   if (state.eva) return { ...only("Hull button", "Open outer door"), anchor };
   if (state.airlock) return { ...only("Wall button", "Stop"), anchor };
   return { ...only("Cargo locker", "Open cargo locker"), anchor };

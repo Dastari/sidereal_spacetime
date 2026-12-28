@@ -192,6 +192,11 @@ export function edgeLayout<T extends BearingMarker>(
         y = 115;
       }
     }
+    const inside = () => ({
+        x: Math.max(half + 4, Math.min(w - half - 4, x)),
+        y: Math.max(24, Math.min(h - below, y)),
+      }),
+      from = inside();
     for (
       let n = 0;
       n < placed.length &&
@@ -203,12 +208,10 @@ export function edgeLayout<T extends BearingMarker>(
       if (side) y += y < h / 2 ? apart + 1 : -apart - 1;
       else x += (x < w / 2 ? 1 : -1) * (half * 2 + 10);
     }
-    x = Math.max(half + 4, Math.min(w - half - 4, x));
-    y = Math.max(24, Math.min(h - below, y));
+    ({ x, y } = inside());
     const taken = [...avoid, ...placed.map(markerBounds)];
-    // The nearest free place, whether that is up, down or to the side.
+    // The free place nearest to the bearing, whether that is up, down or to the side.
     let best = Infinity;
-    const from = { x, y };
     for (const step of ASIDE) {
       if (Math.abs(step) >= best) break;
       const at = from.x + step;

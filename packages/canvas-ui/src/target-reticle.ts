@@ -159,6 +159,9 @@ export function moveCovered(
     framed.splice(i, 1);
     edge.push(mark);
   }
+  // Where marks compete for a place the way point chooses first.
+  const later = (m: TrackedMarker) => Number(m.kind !== "waypoint");
+  edge.sort((a, b) => later(a) - later(b));
 }
 
 /** Square brackets in canvas pixels, with room for the bars and range. */
