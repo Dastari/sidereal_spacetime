@@ -19,6 +19,7 @@ import { stationSeatSmoke } from "./station-seat-smoke";
 import { stationWaysSmoke } from "./station-ways-smoke";
 import {
   crewPassSmoke,
+  crewActionSmoke,
   stationStateLeakSmoke,
   publishVisibilityStation,
 } from "./visibility-leak-smoke";
@@ -368,6 +369,7 @@ export async function stationSmoke(
     // Nobody is taken from a ship to the station any more: they dock or float across (#772).
     await assert.rejects(a!.c.reducers.enterStation({ stationId }), /Dock/);
 
+    const checkAction = await crewActionSmoke(a!.c, b!.c, wait);
     for (const p of [b!, a!]) {
       if (p === a) {
         // Still in space, through the glass; the stranger is told nothing.
@@ -408,6 +410,7 @@ export async function stationSmoke(
         String(on),
       ),
     );
+    await checkAction();
     wharfView = await wharfVisibility(
       a!,
       b!,
