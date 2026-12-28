@@ -114,33 +114,28 @@ const RESTING_M = 1;
 /** Minimum travel (metres) before re-sweeping the 100 m exploration grid between cursor flushes. */
 const SURVEY_STEP_M = 12;
 
-/** Where somebody who is not outside looks from: the station they are on, or else their ship. */
-function looksFrom(
-  db: Context["db"],
-  actor: { id: string; shipId: string },
-  systemId: string,
-) {
-  const visit = db.stationVisit?.characterId.find(actor.id),
-    host = visit && db.stationPlanHost?.stationId.find(visit.stationId);
-  return host?.systemId === systemId ? host : shipMotionOf(db, actor.shipId);
-}
-/** On a ship or station that has not moved since its place was stored there is nothing new to see.
- * `stepExploration` below comes to the same end. With a crowd on a station nearly every call ends here (#2544). */
-function restsHere(ctx: Context, actor: { id: string; shipId: string }) {
+/** Whether `stepExploration` below would find nothing, known from four short rows (#2544). Somebody who walks
+ * on a station surveys nothing, and neither does a ship that has not moved since its place was stored:
+ * after a restart of the module nothing else remembers that. */
+function nothingToSurvey(ctx: Context, actor: { id: string; shipId: string }) {
   const { db } = ctx,
-    admitted = db.worldAdmission.characterId.find(actor.id),
-    cursor = admitted && db.explorationCursor.characterId.find(actor.id);
+    admitted = db.worldAdmission.characterId.find(actor.id);
+  if (admitted?.shipId !== actor.shipId) return true;
+  const cursor = db.explorationCursor.characterId.find(actor.id);
   if (
     !cursor ||
     cursor.eva ||
     cursor.systemId !== admitted.systemId ||
-    cursor.shipId !== actor.shipId ||
-    cursor.revision !== admitted.revision ||
-    db.evaBody.characterId.find(actor.id)
+    cursor.shipId !== admitted.shipId ||
+    cursor.revision !== admitted.revision
   )
     return false;
-  const at = looksFrom(db, actor, cursor.systemId);
-  return !!at && Math.hypot(at.x - cursor.x, at.y - cursor.y) < RESTING_M;
+  const at = shipMotionOf(db, admitted.shipId);
+  return (
+    at?.systemId === cursor.systemId &&
+    Math.hypot(at.x - cursor.x, at.y - cursor.y) < RESTING_M &&
+    !db.evaBody.characterId.find(actor.id)
+  );
 }
 
 /** Nothing to survey and nothing to store, known from the last survey and four rows. A ship moves a few
@@ -148,7 +143,7 @@ function restsHere(ctx: Context, actor: { id: string; shipId: string }) {
 function surveyedHere(ctx: Context, actor: { id: string; shipId: string }) {
   const last = LAST_SURVEYED.get(actor.id);
   if (!last || last.eva || last.shipId !== actor.shipId) return false;
-  const at = looksFrom(ctx.db, actor, last.systemId),
+  const at = shipMotionOf(ctx.db, actor.shipId),
     waited = ctx.timestamp.microsSinceUnixEpoch - last.cursorMicros;
   return (
     at?.systemId === last.systemId &&
@@ -171,7 +166,7 @@ export function stepExploration(
   ctx: Context,
   actor: { id: string; owner: Identity; shipId: string },
 ) {
-  if (restsHere(ctx, actor) || surveyedHere(ctx, actor)) return;
+  if (nothingToSurvey(ctx, actor) || surveyedHere(ctx, actor)) return;
   const origin = spaceObserver({ db: ctx.db, sender: actor.owner });
   if (
     !origin ||
