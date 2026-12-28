@@ -1,7 +1,7 @@
 /** Private rows behind the area passes (area-passes.ts). No pass is stored anywhere. */
 import { table, t } from "spacetimedb/server";
 
-/** Whether passes are given, and which count now. One row with the id 0; no row: off. */
+/** Row 0 turns all passes on or off. Rows 1–64 hold the staggered cell periods. */
 export const areaPassSwitch = table(
   { name: "area_pass_switch" },
   { id: t.u8().primaryKey(), on: t.bool(), period: t.u64() },
