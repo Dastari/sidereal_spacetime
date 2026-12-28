@@ -2058,6 +2058,7 @@ export default function App({
     stationHere?.stationId,
     stationHere?.planId,
     stationHere?.planRevision,
+    stationHere?.paint,
     stationPlanReady,
   ]);
   const vesselNow = {
@@ -2070,7 +2071,7 @@ export default function App({
             id: stationHere.stationId,
             planId: stationHere.planId,
             planRevision: stationHere.planRevision,
-            factionId: stationHere.factionId,
+            factionId: stationHere.paint ?? stationHere.factionId,
           }
         : undefined,
     authoredFlightEffects: true,
@@ -8268,7 +8269,11 @@ export default function App({
           (constructionInstance
             ? constructionVisit?.standingElevationM
             : undefined)),
-      stations: stationRows.map((row) => ({ ...row, id: row.stationId })),
+      stations: stationRows.map((row) => ({
+        ...row,
+        id: row.stationId,
+        factionId: row.paint ?? row.factionId,
+      })),
       captains:
         c && stationVisit ? [...c.db.visibleCaptains.iter()] : undefined,
       shopStock: c && stationVisit ? shopStock(c) : undefined,

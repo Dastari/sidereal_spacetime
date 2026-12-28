@@ -737,6 +737,7 @@ import * as yard from "./station-yard";
 import * as yardSale from "./yard-sale";
 import { stepOwnStationDefence } from "./own-station-defence";
 import * as ownedStations from "./own-station";
+import { stampHomePad as installHomePad, crossHomePad } from "./home-pad";
 import * as ownStationTrade from "./own-station-trade";
 import * as stationAlerts from "./own-station-alerts";
 import * as ownStationTables from "./own-station-tables";
@@ -2763,7 +2764,11 @@ function walkSteps(
     const step = left < WALK_STEP_MICROS ? left : WALK_STEP_MICROS;
     const command = walkFloor.turnWalk(ctx.db, actor.shipId, sent);
     // Same-plane EVA: pushing out through an open exterior door steps outside (eva.ts).
-    if (eva.tryStepOut(ctx, actor, command)) return;
+    if (
+      crossHomePad(ctx, actor, command) ||
+      eva.tryStepOut(ctx, actor, command)
+    )
+      return;
     // From a station through a collar, or up to a ship in a bay, onto its deck.
     if (stationDocking.tryBoardFromStation(ctx, actor, command)) return;
     if (
@@ -7307,6 +7312,15 @@ export const placeStationCore = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(ownStationTrade.placeStationCore)),
+);
+export const stampHomePad = db.reducer(
+  {
+    shipId: t.string(),
+    expectedRevision: t.u64(),
+    quote: t.string(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(installHomePad)),
 );
 export const sellOwnStation = db.reducer(
   { expectedCredits: t.u64(), operationId: t.string() },
