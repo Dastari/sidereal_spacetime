@@ -22,7 +22,7 @@ BOUNDARIES = [
     ("const instanceOf =", "ships"),
     ("const { window,", "other"),
     ("stepShipLogic(ctx);", "doors"),
-    ("stepShipDefense(ctx);", "shots"),
+    ("stepShipDefense(ctx, previous?.last);", "shots"),
     ("stepPirates(ctx,", "other"),
     ("stepMissileLocks(ctx);", "shots"),
     ("stepStationHatches(ctx);", "doors"),
