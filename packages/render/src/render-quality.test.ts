@@ -6,6 +6,7 @@ import { QUALITY, limitedScale } from "./render-quality";
 import { describe, expect, it } from "vitest";
 import {
   applyRenderQualityQuery,
+  steadyCrewDetails,
   mergeFurniture,
   prepareRooms,
   MERGE_FURNITURE_BY_DEFAULT,
@@ -33,6 +34,11 @@ describe("render quality switches", () => {
     expect(prepareRooms(new URLSearchParams("chunks=0"))).toBe(true);
     expect(prepareRooms(new URLSearchParams("roomAhead=0"))).toBe(false);
     expect(prepareRooms(new URLSearchParams("roomAhead=1"))).toBe(true);
+  });
+
+  it("requires an explicit comparison for steady crowd detail", () => {
+    expect(steadyCrewDetails(new URLSearchParams())).toBe(false);
+    expect(steadyCrewDetails(new URLSearchParams("steadyCrew=1"))).toBe(true);
   });
 
   it("keeps the authored deck comparison independent of the furniture default", () => {

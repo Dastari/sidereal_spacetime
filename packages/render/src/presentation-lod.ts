@@ -104,11 +104,15 @@ export function assignShipTiers(
 /** Crew tiers: "full" skinned body (C0) or instanced "marker" body (C3). */
 export type CrewLodTier = "full" | "marker";
 
+export type CrewCrossings = Map<string, { at: number; replace: string }>;
+
 export const CREW_LOD = Object.freeze({
   /** Skinned bodies drawn at once (nearest first); everyone else is an instanced marker. */
   fullBodyBudget: 12,
   /** A body that already has full detail sorts this much nearer (m), so ranks do not thrash. */
   stickyM: 1.5,
+  /** Ignore brief reversals while two walkers trade the last place. */
+  crossingMs: 240,
 });
 
 /**
@@ -116,8 +120,14 @@ export const CREW_LOD = Object.freeze({
  * full; every other body gets a marker. Every input id gets a tier.
  */
 export function assignCrewTiers(
-  bodies: readonly { id: string; distanceM: number; previous?: CrewLodTier }[],
+  bodies: readonly {
+    id: string;
+    distanceM: number;
+    previous?: CrewLodTier;
+    urgent?: boolean;
+  }[],
   budget: number = CREW_LOD.fullBodyBudget,
+  crossing?: { now: number; pending: CrewCrossings },
 ): Map<string, CrewLodTier> {
   const ranked = [...bodies].sort((a, b) => {
     const da =
@@ -132,5 +142,36 @@ export function assignCrewTiers(
   ranked.forEach((b, i) =>
     tiers.set(b.id, i < Math.max(0, budget) ? "full" : "marker"),
   );
+  if (crossing) {
+    const { now, pending } = crossing;
+    for (const id of pending.keys())
+      if (tiers.get(id) !== "full") pending.delete(id);
+    // Compare the weakest challenger with the nearest displaced incumbent.
+    // Never leave a slot empty, delay the first roster or defer a large lead.
+    const limit = Math.max(0, Math.ceil(budget));
+    let next = limit;
+    for (let i = Math.min(limit, ranked.length) - 1; i >= 0; i--) {
+      const candidate = ranked[i]!;
+      if (candidate.previous === "full") continue;
+      while (next < ranked.length && ranked[next]!.previous !== "full") next++;
+      const incumbent = ranked[next++];
+      if (
+        candidate.previous === "marker" &&
+        incumbent &&
+        !candidate.urgent &&
+        candidate.distanceM > CREW_LOD.stickyM &&
+        incumbent.distanceM - candidate.distanceM < 2 * CREW_LOD.stickyM
+      ) {
+        const start = pending.get(candidate.id)?.at ?? now;
+        if (now - start < CREW_LOD.crossingMs) {
+          pending.set(candidate.id, { at: start, replace: incumbent.id });
+          tiers.set(incumbent.id, "full");
+          tiers.set(candidate.id, "marker");
+          continue;
+        }
+      }
+      pending.delete(candidate.id);
+    }
+  }
   return tiers;
 }

@@ -1,4 +1,5 @@
 import { EVA } from "@sidereal/sim/eva";
+import { steadyCrewDetails } from "../render-quality";
 import { qualityOf } from "../quality-presets";
 import { BODY_HEIGHT_M, MUZZLE_HEIGHT_M } from "@sidereal/sim/body";
 import type { Scene } from "@babylonjs/core/scene";
@@ -45,6 +46,7 @@ import {
   assignCrewTiers,
   CREW_LOD,
   type CrewLodTier,
+  type CrewCrossings,
 } from "../presentation-lod";
 import type { CrewLoadState } from "./crew-load";
 import {
@@ -234,6 +236,11 @@ export function createRemoteCrew(
   const group = canAppear(new TransformNode("remote-crew", scene));
   group.parent = shipRoot;
   const entries = new Map<string, Entry>();
+  const crossings: CrewCrossings | undefined = steadyCrewDetails(
+    new URLSearchParams(globalThis.location?.search),
+  )
+    ? new Map()
+    : undefined;
   const all = crews.get(scene) ?? new Set();
   crews.set(scene, all);
   /** The same person in another crew. */
@@ -613,16 +620,22 @@ export function createRemoteCrew(
     sync(states: readonly RemoteCrewState[], local?: { x: number; y: number }) {
       if (disposed) return;
       const t = now();
+      if (!local) crossings?.clear();
       // Every delivered body is drawn; the nearest get the full tier (presentation-lod.ts).
       const tiers = assignCrewTiers(
-        states.map((s, i) => ({
-          id: s.id,
-          distanceM: local
-            ? Math.hypot(s.localX - local.x, s.localY - local.y)
-            : i,
-          previous: entries.get(s.id)?.tier,
-        })),
+        states.map((s, i) => {
+          const entry = entries.get(s.id);
+          return {
+            id: s.id,
+            distanceM: local
+              ? Math.hypot(s.localX - local.x, s.localY - local.y)
+              : i,
+            previous: entry?.tier,
+            urgent: s.aimActive || s.shotSequence !== entry?.state.shotSequence,
+          };
+        }),
         options.fullBodies ?? qualityOf(scene).crowds,
+        local && crossings ? { now: t, pending: crossings } : undefined,
       );
       for (const id of [...entries.keys()]) if (!tiers.has(id)) leave(id);
       for (const state of states) {
@@ -683,6 +696,20 @@ export function createRemoteCrew(
         options.aside ? 1 : 0.1,
         Math.max(0, (t - (lastFrameAt ?? t)) / 1000),
       );
+      // The last accepted step may be followed by silence. Finish the
+      // pending handover without pushing another motion sample.
+      if (crossings?.size) {
+        for (const [id, { at, replace }] of crossings) {
+          if (t - at < CREW_LOD.crossingMs) continue;
+          crossings.delete(id);
+          const enter = entries.get(id),
+            exit = entries.get(replace);
+          if (!enter || !exit || enter.leaving || exit.leaving) continue;
+          demote(exit);
+          promote(enter);
+          drawLabel(enter);
+        }
+      }
       lastFrameAt = t;
       const { heightOf } = options;
       const grounded = <T extends { x: number; y: number; z: number }>(

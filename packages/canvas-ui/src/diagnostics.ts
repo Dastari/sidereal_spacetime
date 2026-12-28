@@ -4,6 +4,7 @@ import type {
 } from "@sidereal/render/diagnostics";
 import type { DebugFeature } from "@sidereal/render/debug-features";
 import {
+  steadyCrewDetails,
   mergeFurniture,
   prepareRooms,
   RENDER_QUALITY_DEFAULTS,
@@ -497,6 +498,21 @@ export function createDiagnosticsUI(
           location.assign(url);
         },
         { icon: "refresh", disabled: limited },
+      );
+      at.y += 46;
+      const steady = steadyCrewDetails(url.searchParams);
+      drawButton(
+        ui,
+        "diagnostics-steady-crew",
+        steady
+          ? "Reload with immediate crowd swaps"
+          : "Reload with steadier crowd detail",
+        { x: at.x, y: at.y, w: at.w, h: 36 },
+        () => {
+          url.searchParams.set("steadyCrew", steady ? "0" : "1");
+          location.assign(url);
+        },
+        { icon: "refresh" },
       );
       at.y += 46;
     }
