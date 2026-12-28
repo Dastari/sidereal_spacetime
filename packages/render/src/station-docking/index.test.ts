@@ -338,6 +338,49 @@ it("leaves the way through a gate free, and connects its parts", () => {
   expect(low).toBeGreaterThanOrEqual(9.5);
 });
 
+it("paints the full berth atlas on a CPU canvas from the first context request", () => {
+  const context = {
+    clearRect: vi.fn(),
+    fillText: vi.fn(),
+    measureText: () => ({
+      actualBoundingBoxAscent: 80,
+      actualBoundingBoxDescent: 10,
+    }),
+  };
+  const getContext = vi.fn(() => context);
+  const create = vi
+    .spyOn(engine, "createCanvas")
+    .mockImplementation(
+      (width, height) =>
+        ({ width, height, getContext }) as unknown as ReturnType<
+          typeof engine.createCanvas
+        >,
+    );
+  const view = createStationDockingView(scene, () =>
+    Promise.resolve(undefined),
+  );
+  vi.stubGlobal("document", {});
+  try {
+    view.update(state(), origin, 0);
+    expect(getContext).toHaveBeenNthCalledWith(1, "2d", {
+      willReadFrequently: true,
+    });
+    expect(create).toHaveBeenCalledWith(
+      1024,
+      128 * Math.ceil(context.fillText.mock.calls.length / 2),
+    );
+    expect(context.fillText).toHaveBeenCalledWith(
+      "HOLD",
+      expect.any(Number),
+      expect.any(Number),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+    create.mockRestore();
+    view.dispose();
+  }
+});
+
 it("opens its gates for the own ship: all of them stand where the game looks for it", async () => {
   for (const plan of [KEYSTONE_PLAN, TUMBE_PLAN, NELCYNDA_PLAN])
     for (const { at } of laneGates(plan))

@@ -552,9 +552,13 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
     width = 512,
     cols = 2,
     rows = Math.ceil(marks.length / cols);
+  // Choose CPU backing on the very first context request, like the ship
+  // decals. Reading a GPU canvas for upload can wait on all prior draws.
+  const canvas = scene.getEngine().createCanvas(width * cols, row * rows);
+  canvas.getContext("2d", { willReadFrequently: true });
   const texture = new DynamicTexture(
     "station-berth-numbers",
-    { width: width * cols, height: row * rows },
+    canvas,
     scene,
     true,
   );
