@@ -268,3 +268,38 @@ export function helmTrigger() {
     },
   };
 }
+
+type Rows<T> = { iter(): Iterable<T> };
+type Shot = { key: string; sequence: bigint };
+type Barrel = Shot & { component: string; barrelMask: number };
+/** The last shot of each gun in sight. Those of the own ship come live, and the others with the next
+ * world step, which also repeats the own ones: the newer row of the two counts. */
+export function mountShots<S extends Shot>(db: {
+  visibleShipMountTraces: Rows<S>;
+  visibleShipBarrels: {
+    key: { find(key: string): Barrel | null | undefined };
+  };
+  ownShipShots: Rows<S & Barrel>;
+}): (S & { componentId?: string; barrelMask?: number })[] {
+  const shots = new Map<
+    string,
+    S & { componentId?: string; barrelMask?: number }
+  >();
+  const add = (event: S, barrel: Omit<Barrel, "key"> | null | undefined) =>
+    shots.set(
+      event.key,
+      barrel?.component && barrel.sequence === event.sequence
+        ? {
+            ...event,
+            componentId: barrel.component,
+            barrelMask: barrel.barrelMask,
+          }
+        : event,
+    );
+  for (const event of db.visibleShipMountTraces.iter())
+    add(event, db.visibleShipBarrels.key.find(event.key));
+  for (const event of db.ownShipShots.iter())
+    if (event.sequence >= (shots.get(event.key)?.sequence ?? 0n))
+      add(event, event);
+  return [...shots.values()];
+}

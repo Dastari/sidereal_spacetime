@@ -108,10 +108,12 @@ export const reloadTimeNow = (
   return Math.round(reloadMs * (1 - reload / 100));
 };
 /** Up to when no health returns, or undefined when it does. */
-export const noRecoveryUntil = (ctx: Now, characterId: string) =>
-  figuresNow(ctx, characterId).recovery <= -100
-    ? rowOf(ctx, characterId)?.comedownUntilMicros
+export const noRecoveryUntil = (ctx: Now, characterId: string) => {
+  const row = rowOf(ctx, characterId);
+  return row && figuresNow(ctx, characterId).recovery <= -100
+    ? row.comedownUntilMicros
     : undefined;
+};
 
 export function ownSubstanceState(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);

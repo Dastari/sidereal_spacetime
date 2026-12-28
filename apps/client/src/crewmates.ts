@@ -156,6 +156,21 @@ function parsePoints(json: string): [number, number, number, number?][] {
   }
 }
 
+/** The last action of everybody on this deck. One's own comes in a list of its own, at once; the list of
+ * the others can still have an older one of it. */
+export function actionsInSight<R extends { characterId: string }>(db: {
+  visibleCombatActions: { iter(): Iterable<R> };
+  ownCombatAction: { iter(): Iterable<R> };
+}): R[] {
+  return [
+    ...new Map(
+      [...db.visibleCombatActions.iter(), ...db.ownCombatAction.iter()].map(
+        (row) => [row.characterId, row],
+      ),
+    ).values(),
+  ];
+}
+
 /** Presentation input for the r001 weapon FX: the weapon's r001 item from its inventory definition. */
 export function combatActionsFromView(
   rows: Iterable<CombatActionRow>,

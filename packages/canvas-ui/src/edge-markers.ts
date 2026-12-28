@@ -1,4 +1,5 @@
 import { uiTheme } from "@sidereal/ui/theme";
+import { contactColor, drawContactMark, SENSOR_COLOR } from "./contact-marks";
 import type { CanvasUI } from "./toolkit";
 import { drawValueTag } from "./kit/display/hud";
 import { nameText } from "./kit/display/text";
@@ -6,6 +7,7 @@ import type { Rect } from "./layout";
 
 export type BearingMarker = {
   kind:
+    | "sensor"
     | "waypoint"
     | "target"
     | "threat"
@@ -29,6 +31,7 @@ const colorOf = (p: Pick<BearingMarker, "kind" | "alert">) =>
 /** What the player has selected, in the world and on the map. */
 export const SELECTED_COLOR = "#64eaff";
 export const markerColors = {
+  sensor: SENSOR_COLOR,
   waypoint: "#ffc654",
   target: "#ff6779",
   threat: "#ff6779",
@@ -206,6 +209,17 @@ export function drawMarker(
   x: number,
   y: number,
 ) {
+  if (p.kind === "sensor") {
+    const hostile = !!p.alert;
+    drawContactMark(
+      ui.ctx,
+      { kind: "ship", hostile },
+      { x, y: y - 7 },
+      { paper: "#020916" },
+    );
+    drawValueTag(ui, rangeLabel(p.distance), x, y + 6, contactColor(hostile));
+    return;
+  }
   const c = ui.ctx,
     color = colorOf(p);
   c.save();

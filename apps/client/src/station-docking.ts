@@ -455,7 +455,7 @@ export function stationDockingScene(
     ].join("|"),
     stationId: host.stationId,
     plan,
-    factionId: host.factionId,
+    factionId: host.paint ?? host.factionId,
     // Only who is marked by the station hears of its guns.
     gunsPowered: ![...db.ownStationWarnings.iter()].some(
       (row) => row.stationId === host.stationId && !row.armed,

@@ -363,6 +363,7 @@ import type { AbilitySeat } from "@sidereal/content/progression";
 import {
   abilityOnKey,
   drawHelmAbilities,
+  helmAbilityPlaces,
   hasHelmAbilities,
 } from "./ability-bar";
 import { drawEffectStatus, type EffectStatus } from "./effect-status";
@@ -698,6 +699,12 @@ export type GameUIActions = FireActions &
     practice?: { seconds(): number; leave(): void; release(): void };
     waypoint?(point?: { x: number; y: number }): void;
     autopilot?(): void;
+    scannerBearings?(): readonly {
+      shipId: string;
+      x: number;
+      y: number;
+      hostile: boolean;
+    }[];
     chartContacts?(): ChartContact[];
     /** Sensor pings on their way now: metres they have gone, and their light, 1 to 0. */
     chartPings?(): readonly ChartPing[];
@@ -1798,6 +1805,12 @@ export function createGameUI(
       );
       if (way) markers.push({ kind: "salvage", label: "Salvage", ...way });
     }
+    if (!state.interior && !state.floating)
+      for (const ship of actions.scannerBearings?.() ?? [])
+        add("sensor", ship, false, {
+          key: "space:ship:" + ship.shipId,
+          alert: ship.hostile,
+        });
     // The window of the target lies over the marks.
     const window =
         state.objectDetails && objectDetails?.isOpen()
@@ -1907,6 +1920,7 @@ export function createGameUI(
       ...[...framed, ...edge].map(
         (m) =>
           m.kind +
+          m.alert +
           m.label +
           rangeLabel(m.distance) +
           m.lines?.join() +
@@ -2151,7 +2165,11 @@ export function createGameUI(
     },
   );
   const docking = createDockingPanel(),
-    barRest = createRest();
+    barRest = createRest(),
+    onBar = (id: string) =>
+      /^(tool|quick-slot|ability|fire-group|ship-(guns|missiles|defense|dark|ping|lamp))/.test(
+        id,
+      );
   const noticedState = () =>
     state.hasActor && state.connected && !menu
       ? actions.noticed?.()
@@ -3190,7 +3208,7 @@ export function createGameUI(
       state.status === "ready" &&
       !menu &&
       !inventory?.isOpen()
-        ? shipActionRects(w, h, touching())
+        ? shipActionRects(w, h, touching(), !touching() && showsRings(ui))
         : undefined;
     if (helm && state.shipHud) {
       topHud.buttons = flightButtons(topHud, w, helm.navigation);
@@ -3382,8 +3400,9 @@ export function createGameUI(
     const status = thumbs?.status ?? playerStatusRect(w, h, shipContext);
     const { interaction, weapon, airlock } =
       thumbs ?? contextHudRects(w, h, showCombat, shipContext);
-    /** On foot on a wide screen: rings, and what is in the hands in a line over them. */
-    const rings = !helm && !thumbs && showsRings(ui);
+    /** On a wide screen: rings, and what is in the hands in a line over them. */
+    const inRings = !thumbs && showsRings(ui),
+      rings = inRings && !helm;
     const bar =
       helm?.weapons ??
       (rings ? ringBarRect(w, h, abilities()) : actionBarRect(w, h));
@@ -3502,8 +3521,10 @@ export function createGameUI(
       else
         drawPayload(ui, payload, state.shipHud.fire.missile, actions, overlay);
     } else if (helm && state.shipHud?.fire?.missile && !thumbs && !listOnly) {
-      const right = bar.x + bar.w;
-      const beside = Math.max(bar.x, status.x + status.w + 12);
+      // The bar grows with the screen, these words need no more.
+      const spare = Math.max(0, bar.w - 460) / 2,
+        right = bar.x + bar.w - spare;
+      const beside = Math.max(bar.x + spare, status.x + status.w + 12);
       const stack = right - beside < 204;
       const x = stack ? bar.x : beside;
       const height = payloadHeight(right - x, true);
@@ -4673,30 +4694,76 @@ export function createGameUI(
       !menu &&
       !inventory?.isOpen()
     ) {
+      /** How strong the bar stands. `sign`: what it shows. */
+      const barStrength = (sign: unknown[], busy: boolean) => {
+        const now = performance.now(),
+          { strength, next } = barRest(
+            now,
+            [
+              ...sign,
+              ...(abilities() ?? []).map((a) => a.id + (a.readyAt > now)),
+              state.vitals?.hitSequence,
+            ].join(),
+            // Under the pointer it stays.
+            busy || onBar(ui.hover) || onBar(ui.focus),
+            state.reducedMotion,
+          );
+        if (next) ui.wake(next);
+        return strength;
+      };
       if (helm && state.shipHud) {
-        drawShipActions(ui, helm.weapons, state.shipHud, {
-          aim: helmAim,
-          reading: reading(),
-          selectGroup: atHelm() ? actions.selectGroup : undefined,
-          selectShipWeapon: atHelm() ? actions.selectShipWeapon : undefined,
-          defense: atHelm() ? actions.defense : undefined,
-          dark: atHelm() ? actions.dark : undefined,
-          ping: atHelm() ? actions.ping : undefined,
-          lamps: atHelm() ? actions.lamps : undefined,
-        });
-        const over = (payload ?? helm.weapons).y - 6;
-        const row = drawHelmAbilities(
+        const ship = state.shipHud,
+          aimed = reading(),
+          use = atHelm() ? actions.useAbility : undefined;
+        drawShipActions(
           ui,
-          thumbs
-            ? thumbs.skills.x
-            : status.y + status.h > over - 48 &&
-                status.x + status.w + 8 > helm.weapons.x
-              ? status.x + status.w + 8
-              : helm.weapons.x,
-          thumbs ? thumbs.skills.y + thumbs.skills.h : over,
-          abilities(),
-          atHelm() ? actions.useAbility : undefined,
+          helm.weapons,
+          ship,
+          {
+            aim: helmAim,
+            reading: aimed,
+            selectGroup: atHelm() ? actions.selectGroup : undefined,
+            selectShipWeapon: atHelm() ? actions.selectShipWeapon : undefined,
+            defense: atHelm() ? actions.defense : undefined,
+            dark: atHelm() ? actions.dark : undefined,
+            ping: atHelm() ? actions.ping : undefined,
+            lamps: atHelm() ? actions.lamps : undefined,
+          },
+          inRings
+            ? {
+                strength: barStrength(
+                  [
+                    ship.fire?.number ?? ship.weapons?.selected,
+                    ...[ship.fire?.active.blocked, ship.defense?.enabled],
+                    ...[ship.rearm?.left, ship.dark?.row?.dark],
+                    ...[ship.ping?.readyMicros, ship.ping?.reason],
+                    ...[ship.lamps?.front, ship.lamps?.spot],
+                  ],
+                  // A ship in the sights, or one that has this ship in its own.
+                  !!aimed ||
+                    !!state.markerTarget?.vitals ||
+                    !!ship.incomingMissiles ||
+                    !!ship.dark?.row?.dark,
+                ),
+                skills: helmAbilityPlaces(ui, abilities(), use),
+              }
+            : undefined,
         );
+        const over = (payload ?? helm.weapons).y - 6;
+        const row =
+          !inRings &&
+          drawHelmAbilities(
+            ui,
+            thumbs
+              ? thumbs.skills.x
+              : status.y + status.h > over - 48 &&
+                  status.x + status.w + 8 > helm.weapons.x
+                ? status.x + status.w + 8
+                : helm.weapons.x,
+            thumbs ? thumbs.skills.y + thumbs.skills.h : over,
+            abilities(),
+            use,
+          );
         if (row) instruments.push(row);
         // The heat runs on without a new row from the server.
         const { next } = darkReading(state.shipHud.dark) ?? {};
@@ -4707,24 +4774,17 @@ export function createGameUI(
         state.vitals?.state !== "dead" &&
         !talk
       ) {
-        const { hotbar, items } = state.inventory,
-          now = performance.now(),
-          { strength, next } = barRest(
-            now,
-            [
-              ...hotbar.map((h) => h.itemId),
-              ...items.map((i) => i.equipmentSlot && i.id + i.quantity),
-              ...(abilities() ?? []).map((a) => a.id + (a.readyAt > now)),
-              (state.inventory.medkit?.wait?.readyAt ?? 0) > now,
-              state.vitals?.hitSequence,
-            ].join(),
-            // With a weapon up, or under the pointer, it stays.
-            showCombat ||
-              !!weaponHint ||
-              /^(tool|quick-slot|ability-foot)-/.test(ui.hover + ui.focus),
-            state.reducedMotion,
-          );
-        if (rings && next) ui.wake(next);
+        const { hotbar, items, medkit } = state.inventory,
+          strength = rings
+            ? barStrength(
+                [
+                  ...hotbar.map((h) => h.itemId),
+                  ...items.map((i) => i.equipmentSlot && i.id + i.quantity),
+                  (medkit?.wait?.readyAt ?? 0) > performance.now(),
+                ],
+                showCombat || !!weaponHint,
+              )
+            : 1;
         inventory.hotbar(
           state.inventory,
           bar,
@@ -4732,7 +4792,7 @@ export function createGameUI(
           state.pending,
           inventoryStatus(),
           { list: abilities(), use: actions.useAbility },
-          { held, strength: rings ? strength : 1 },
+          { held, strength },
         );
       }
     }

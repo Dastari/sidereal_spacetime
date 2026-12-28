@@ -85,6 +85,11 @@ export function helmBarRect(
   const h = touch ? 72 : 62;
   return { x: (width - w) / 2, y: height - 10 - h, w, h };
 }
+/** The same as rings, with the line over them. It grows with the screen, clear of the ship beside it. */
+export function helmRingRect(width: number, height: number): Rect {
+  const w = Math.min(680, Math.max(HELM_BAR_WIDTH, width - 820));
+  return { x: (width - w) / 2, y: height - 127, w, h: 117 };
+}
 export const PLAYER_STATUS_HEIGHT = 232;
 /** Player status (name, vitals) sits bottom-left beside the action bar, sharing
  * its bottom edge; on narrow screens it stacks above the bar instead. */

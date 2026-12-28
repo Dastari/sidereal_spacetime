@@ -29,4 +29,5 @@ export default __t.row({
   heading: __t.f64(),
   stage: __t.string(),
   revision: __t.u64(),
+  paint: __t.string(),
 });
