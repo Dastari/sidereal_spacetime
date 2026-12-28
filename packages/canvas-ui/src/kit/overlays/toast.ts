@@ -18,6 +18,7 @@ import {
   textWidth,
   viewportOf,
 } from "./parts";
+import { framed } from "../../later-builds";
 import { popupPanel } from "./place";
 
 const toneIcon: Record<PopupTone, KitIcon> = {
@@ -294,7 +295,7 @@ export function drawBanner(ui: CanvasUI, id: string, r: Rect, p: BannerProps) {
   c.fill();
   c.strokeStyle = alpha(tone, 0.75);
   c.lineWidth = 1;
-  c.stroke();
+  if (framed()) c.stroke();
   c.fillStyle = tone;
   c.fillRect(r.x, r.y + 10, 3, h - 20);
   c.restore();

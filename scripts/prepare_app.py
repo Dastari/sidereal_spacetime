@@ -52,6 +52,8 @@ PUBLISHED_RUNTIME = (
     "ship-objects/salvage-r002/debris.glb",
     "ship-logic/r001",
     "station/cameras-r001",
+    # Frames of screens that stand free (#2588).
+    "station/screen-frames-r001",
     # Jump drives of large ships and their quantum fuel tanks (#248).
     "jump-drive/r002",
     "ship-lamps/r001",

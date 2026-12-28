@@ -522,38 +522,40 @@ export function createPropertyGrid(
               a11y: { role: "button", label: group.title, expanded: open },
             },
           );
-          drawGlyph(
-            ui,
-            { x: head.x + 8, y, w: 12, h: headH },
-            open ? "down" : "right",
-            colors.primary,
-          );
-          const left = head.x + 28 + (group.icon ? 24 : 0);
-          if (group.icon)
-            drawDataIcon(
+          ui.onButton(() => {
+            drawGlyph(
               ui,
-              { x: head.x + 28, y: y + (headH - 16) / 2, w: 16, h: 16 },
-              group.icon,
+              { x: head.x + 8, y, w: 12, h: headH },
+              open ? "down" : "right",
+              colors.primary,
             );
-          const changed = fields.filter((f) => f.onReset).length;
-          const note = changed ? `${changed} changed` : "",
-            nw = note ? textWidth(ui, note, 13) + 12 : 0;
-          drawHeading(
-            ui,
-            group.title,
-            left,
-            y + (headH - 13) / 2,
-            head.x + head.w - left - nw - 8,
-          );
-          if (note)
-            boxText(
+            const left = head.x + 28 + (group.icon ? 24 : 0);
+            if (group.icon)
+              drawDataIcon(
+                ui,
+                { x: head.x + 28, y: y + (headH - 16) / 2, w: 16, h: 16 },
+                group.icon,
+              );
+            const changed = fields.filter((f) => f.onReset).length;
+            const note = changed ? `${changed} changed` : "",
+              nw = note ? textWidth(ui, note, 13) + 12 : 0;
+            drawHeading(
               ui,
-              note,
-              { ...head, w: head.w - 10 },
-              13,
-              colors.textMuted,
-              "end",
+              group.title,
+              left,
+              y + (headH - 13) / 2,
+              head.x + head.w - left - nw - 8,
             );
+            if (note)
+              boxText(
+                ui,
+                note,
+                { ...head, w: head.w - 10 },
+                13,
+                colors.textMuted,
+                "end",
+              );
+          });
           y += headH + 2;
           if (!open) continue;
           for (const f of fields) {

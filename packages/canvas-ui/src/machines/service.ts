@@ -97,6 +97,7 @@ export function createMachineService(
         [
           {
             id: "factory",
+            look: "place",
             title: machine?.name ?? state.name,
             rect,
             minimumWidth: 320,

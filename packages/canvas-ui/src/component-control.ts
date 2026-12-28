@@ -964,7 +964,7 @@ export function createComponentControlWindow(
         "",
         at,
         () => show(ui, current.id, "Machines"),
-        { description: "Open " + nameText(current.name) },
+        { part: "row", description: "Open " + nameText(current.name) },
       );
       drawRowContent(ui, "control-open-machine", at, {
         title: nameText(current.name),
@@ -1013,6 +1013,7 @@ export function createComponentControlWindow(
         [
           {
             id: ID,
+            look: "place",
             title: state.title,
             icon: (ui, r, color) => drawIcon(ui, r, "bolt", { color }),
             rect,

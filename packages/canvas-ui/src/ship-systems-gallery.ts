@@ -1,3 +1,4 @@
+import type { CanvasUI } from "./toolkit";
 import { drawAbilitySlot, drawHelmAbilities } from "./ability-bar";
 import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import type { Rect } from "./layout";
@@ -340,6 +341,10 @@ const page = (
     };
   },
 });
+
+/** The window alone, for a page that shows it in other colours. */
+export const shipWindowSample = (ui: CanvasUI) =>
+  page("window", "Ship systems", undefined).create(ui);
 
 /** The buttons of learned skills, at the helm and on foot (#471). */
 const skills: KitPage = {
