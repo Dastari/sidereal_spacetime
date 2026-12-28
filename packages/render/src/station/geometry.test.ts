@@ -93,3 +93,28 @@ it("keeps distinct RGB values at both ends of every lighting page", () => {
     ]);
   }
 });
+
+it("keeps raw positions and paints live when first read on different pages", () => {
+  const geometry = createStationGeometry(0);
+  // Furniture follows the same positions array from before its first draw.
+  const { positions } = geometry.raw();
+  const stamp = (slot: "metal" | "trim", palette: number) =>
+    geometry.mesh({
+      slot,
+      palette,
+      positions: Array.from({ length: 257 * 3 }, (_, i) => i + 0.125),
+      normals: new Float32Array(257 * 3),
+      indices: [0, 255, 256],
+    });
+  stamp("metal", 3);
+  const { paints } = geometry.raw();
+  expect(positions.slice(-3)).toEqual([768.125, 770.125, -769.125]);
+  expect(paints.slice(-2)).toEqual([4, 3]);
+  stamp("trim", 1023);
+  expect(geometry.raw().positions).toBe(positions);
+  expect(geometry.raw().paints).toBe(paints);
+  expect(positions).toHaveLength(514 * 3);
+  expect(paints).toHaveLength(514 * 2);
+  expect(positions.slice(257 * 3, 257 * 3 + 3)).toEqual([0.125, 2.125, -1.125]);
+  expect(paints.slice(256 * 2, 258 * 2)).toEqual([4, 3, 3, 1023]);
+});
