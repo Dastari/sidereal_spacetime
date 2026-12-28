@@ -50,3 +50,29 @@ describe("shared crew source", () => {
     second.dispose();
   });
 });
+
+it("keeps one body download for the entry and world engines, with separate scene resources", async () => {
+  const { CREW_STUDY, crewStudyUrl } =
+    await import("@sidereal/content/crew-study");
+  const url = crewStudyUrl(CREW_STUDY.body.file);
+  const download = vi.fn(async () => new Response(new Uint8Array([1, 2, 3])));
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("fetch", download);
+  try {
+    const a = scene(),
+      b = scene();
+    const parse = vi
+      .spyOn(SceneLoader, "LoadAssetContainerAsync")
+      .mockResolvedValueOnce(new AssetContainer(a))
+      .mockResolvedValueOnce(new AssetContainer(b));
+    const [entry, game] = await Promise.all([
+      sharedCrewContainer(a, url),
+      sharedCrewContainer(b, url),
+    ]);
+    expect(entry).not.toBe(game);
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(parse.mock.calls[0][1]).toBe(parse.mock.calls[1][1]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

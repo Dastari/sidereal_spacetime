@@ -4,60 +4,13 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
-import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
-import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
-import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { FRAME, HANGAR_PLATE, PLATFORM } from "./character-stage-layout";
-
-/** The painting, hung so far back that the stage camera sees it exactly as painted. */
-export function createHangarPlate(
-  scene: Scene,
-  settled: (failed?: string) => void,
-) {
-  const depth = 50;
-  const { width, height, vanishX, horizonY, focal, eyeHeight, url } =
-    HANGAR_PLATE;
-  const unit = depth / focal;
-  const mesh = CreatePlane(
-    "hangar-plate",
-    {
-      width: width * unit,
-      height: height * unit,
-      sideOrientation: Mesh.DOUBLESIDE,
-    },
-    scene,
-  );
-  mesh.position.set(
-    (width / 2 - vanishX) * unit,
-    eyeHeight + (horizonY - height / 2) * unit,
-    -depth,
-  );
-  // Seen from +Z in a right-handed scene the plane already reads left to right.
-  // Turning it to face the camera would mirror the painting.
-  mesh.isPickable = false;
-  const texture = new Texture(url, scene, {
-    noMipmap: false,
-    onLoad: () => settled(),
-    onError: (message) => settled(message ?? "The hangar image did not load"),
-  });
-  texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
-  const material = new StandardMaterial("hangar-plate", scene);
-  material.disableLighting = true;
-  material.emissiveTexture = texture;
-  material.diffuseColor = material.specularColor = Color3.Black();
-  material.disableDepthWrite = true;
-  // Shown exactly as painted, whatever grading the characters get.
-  material.imageProcessingConfiguration = new ImageProcessingConfiguration();
-  mesh.material = material;
-  mesh.freezeWorldMatrix();
-  return { mesh, texture };
-}
+import { PLATFORM } from "./character-stage-layout";
 
 /** Eight flat faces around a profile of [radius, height] pairs, one face towards the viewer. */
 function octagon(
@@ -186,6 +139,7 @@ void main() {
 const floorFragment = `precision highp float;
 varying vec2 vUV;
 varying vec4 vClip;
+uniform float time;
 uniform float lit;
 uniform float shown;
 uniform float reflective;
@@ -202,6 +156,11 @@ void main() {
   float spill = exp(-max(edge, 0.0) * 4.6) * step(-.12, edge);
   float wide = exp(-max(edge, 0.0) * 1.7) * .34;
   vec3 light = vec3(.05, .36, 1.0) * (spill * .55 + wide) * lit;
+  float angle=atan(p.y,p.x);
+  float r=length(p);
+  float outer=exp(-abs(r-1.22)*125.)*step(.28,fract(angle*1.27324+time*.21));
+  float inner=exp(-abs(r-1.13)*70.)*step(.19,fract(angle*1.90986-time*.29));
+  light+=vec3(.07,.85,1.)*(outer+inner*1.4)*lit;
   vec2 at = vClip.xy / vClip.w * .5 + .5;
   vec4 image = vec4(0.0);
   // The painted floor is brushed: it stretches reflections towards the viewer.
@@ -217,24 +176,6 @@ void main() {
   vec3 color = (image.rgb * mirrorAlpha + light * rim * .8) * shown;
   gl_FragColor = vec4(color, alpha);
 }`;
-/** The lit glass behind the centre character. */
-const screenFragment = `precision highp float;
-varying vec2 vUV;
-uniform float shown;
-uniform float time;
-void main() {
-  vec2 p = vUV;
-  float side = min(p.x, 1.0 - p.x);
-  float glow = exp(-side * 9.0) * .28 + exp(-p.y * 3.2) * .5 + .15;
-  float scan = .93 + .07 * sin(p.y * 520.0);
-  float sweep = exp(-abs(fract(p.y * .5 - time * .045) - .5) * 60.0) * .07;
-  float corner = smoothstep(0.0, .035, side) * smoothstep(0.0, .02, min(p.y, 1.0 - p.y));
-  vec3 color = mix(vec3(.02, .16, .62), vec3(.08, .56, 1.0), glow);
-  float alpha = clamp(glow * scan + sweep, 0.0, .72) * corner * shown * .74;
-  gl_FragColor = vec4(color * alpha, alpha * .62);
-}`;
-
-/** Platforms, floor light and the glass panel. The caller owns the scene. */
 export function createStageSet(scene: Scene, mirror: BaseTexture) {
   const { radius, height } = PLATFORM;
   const metal = new PBRMaterial("platform-metal", scene);
@@ -351,6 +292,7 @@ export function createStageSet(scene: Scene, mirror: BaseTexture) {
         uniforms: [
           "worldViewProjection",
           "lit",
+          "time",
           "shown",
           "reflective",
           "texel",
@@ -397,10 +339,16 @@ export function createStageSet(scene: Scene, mirror: BaseTexture) {
       parts,
       light,
       floor,
-      set(focus: number, occupied: number, shown: number) {
+      set(focus: number, occupied: number, shown: number, time = 0) {
         root.setEnabled(shown > 0.01);
         // Everyone's platform is lit; the centre burns brighter, an empty one stays dim.
-        const power = (0.24 + occupied * 0.52 + focus * 0.34) * shown;
+        const power =
+          (0.48 +
+            occupied * 0.25 +
+            focus * 0.45 +
+            0.09 * Math.sin(time * 2.2)) *
+          shown;
+        floorLight.setFloat("time", time);
         glow.emissiveColor.set(0.5 * power, 0.82 * power, 1.2 * power);
         floorLight.setFloat("lit", power);
         floorLight.setFloat("shown", shown);
@@ -416,29 +364,7 @@ export function createStageSet(scene: Scene, mirror: BaseTexture) {
     };
   };
 
-  const screen = CreatePlane(
-    "character-frame-glass",
-    { width: FRAME.width, height: FRAME.top - FRAME.bottom },
-    scene,
-  );
-  screen.isPickable = false;
-  const glass = new ShaderMaterial(
-    "character-frame-glass",
-    scene,
-    { vertexSource: discVertex, fragmentSource: screenFragment },
-    {
-      attributes: ["position", "uv"],
-      uniforms: ["worldViewProjection", "shown", "time"],
-      needAlphaBlending: true,
-    },
-  );
-  glass.setFloat("shown", 1);
-  glass.setFloat("time", 0);
-  glass.backFaceCulling = false;
-  glass.disableDepthWrite = true;
-  glass.alphaMode = Constants.ALPHA_PREMULTIPLIED;
-  screen.material = glass;
-  return { createPlatform, screen, glass };
+  return { createPlatform };
 }
 export type StagePlatform = ReturnType<
   ReturnType<typeof createStageSet>["createPlatform"]
