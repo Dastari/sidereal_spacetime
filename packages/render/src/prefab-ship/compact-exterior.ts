@@ -314,6 +314,16 @@ export function* compactExteriorSteps(
   }
   // The close model's grading: without it dark blue paint turns grey.
   finish.imageProcessingConfiguration = moldedImageProcessing(scene);
+  // Every machine has a paint of its own, but most of them are the same in all that they do.
+  if (joint && !paintwork && !emission)
+    finish.metadata = {
+      ...finish.metadata,
+      sameAs: [
+        ...["machine", finished, directIntensity, metallicF0Factor],
+        ...[finish.maxSimultaneousLights, finish.twoSidedLighting],
+        finish.backFaceCulling,
+      ].join("|"),
+    };
   mesh.material = finish;
   return {
     mesh,

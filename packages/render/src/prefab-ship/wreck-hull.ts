@@ -258,7 +258,8 @@ function matt(material: PBRMaterial) {
   let made = mattOf.get(material);
   if (!made) {
     made = cloneShipMaterial(material);
-    made.metadata = null;
+    const { sameAs } = material.metadata ?? {};
+    made.metadata = sameAs ? { sameAs: `matt|${sameAs}` } : null;
     made.metallic = 0;
     made.roughness = made.metallicTexture ? 1 : 0.8;
     made.specularIntensity = 0.4;

@@ -245,9 +245,11 @@ test("the torn machines of a wreck are drawn together, where they stood, until o
   const scene = new Scene(new NullEngine()),
     root = new TransformNode("ship", scene),
     paint = new PBRMaterial("paint", scene),
+    // Each has its own paint, but they are the same.
     model = (name: string, size: number) => {
       const made = MeshBuilder.CreateBox(name, { size }, scene);
-      made.material = paint;
+      made.material = paint.clone(`paint of ${name}`);
+      made.material.metadata = { sameAs: "machine" };
       made.isVisible = false;
       return made;
     },
@@ -286,15 +288,15 @@ test("the torn machines of a wreck are drawn together, where they stood, until o
           m.isEnabled() &&
           m.layerMask,
       ) as InstancedMesh[];
+  const placed = (node: TransformNode): void => {
+    if (node.parent) placed(node.parent as TransformNode);
+    node.computeWorldMatrix(true);
+  };
   /** Each triangle in the world, and which way round it is seen. */
   const triangles = () =>
     drawn()
       .flatMap((mesh) => {
-        for (let up: TransformNode | null = mesh, all = []; up;) {
-          all.unshift(up);
-          up = up.parent as TransformNode | null;
-          if (!up) for (const node of all) node.computeWorldMatrix(true);
-        }
+        placed(mesh);
         const p = mesh.getVerticesData("position")!,
           world = mesh.getWorldMatrix(),
           at = mesh.getIndices()!,

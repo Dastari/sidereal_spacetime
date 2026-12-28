@@ -33,9 +33,11 @@ const shown = (part: InstancedMesh) =>
   part.isEnabled();
 /** Only what the same shader draws in the same way can be one mesh. */
 const lookOf = (part: InstancedMesh) => {
-  const { sourceMesh: from, layerMask } = part;
+  const { sourceMesh: from, layerMask } = part,
+    { material } = from;
   return JSON.stringify([
-    ...[from.material!.uniqueId, layerMask, from.sideOrientation],
+    material!.metadata?.sameAs ?? material!.uniqueId,
+    ...[layerMask, from.sideOrientation],
     ...[from.hasVertexAlpha, from.receiveShadows],
     ...from
       .getVerticesDataKinds()
