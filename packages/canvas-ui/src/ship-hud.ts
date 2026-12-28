@@ -941,7 +941,7 @@ function pingCell(
 ): StripCell {
   const { note, disabled } = pingReading(ping);
   return {
-    ...{ id: "ship-ping", label: "Sensor ping", icon: "signal", quiet: true },
+    ...{ id: "ship-ping", label: "Sensor ping", icon: "scan", quiet: true },
     ...{ hint: key("9"), note, state: disabled ? "blocked" : "off" },
     action: disabled ? undefined : action,
   };
