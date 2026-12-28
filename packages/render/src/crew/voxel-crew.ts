@@ -1,3 +1,4 @@
+import { rigWorld } from "../shadow-transform-refresh";
 import { studyCrewPalette, studyMaterials } from "./crew-study-materials";
 import { BATON } from "@sidereal/content/weapon-feel";
 import {
@@ -35,6 +36,7 @@ import { createCrewFlinch } from "./crew-flinch";
 import { createLimpArms } from "./crew-limp-arms";
 import { createCrewFloat } from "./crew-float";
 import { createCrewUse } from "./crew-use";
+import { createCrewLadder } from "./crew-ladder";
 import { createCrewVault, type VoxelCrewVault } from "./crew-vault";
 import { createSpaceHands } from "../eva/eva-hands";
 import { createCrewLoad } from "./crew-load";
@@ -415,6 +417,14 @@ export async function createVoxelCrewVisual(
           { L: armChain("L"), R: armChain("R") },
         )
       : undefined;
+  const climbs =
+    vaulting &&
+    createCrewLadder(
+      root,
+      visual,
+      { L: legs[0], R: legs[1] },
+      { L: armChain("L"), R: armChain("R") },
+    );
   const flinch = options.mannequin ? undefined : createCrewFlinch(joints, root);
   const limpArms = options.mannequin
     ? undefined
@@ -632,12 +642,9 @@ export async function createVoxelCrewVisual(
     const hip = joints.get("thigh." + side),
       knee = joints.get("shin." + side);
     if (!using?.sitting || !hip || !knee) return;
-    const inverse = root.computeWorldMatrix(true).clone().invert();
+    const inverse = rigWorld(root).clone().invert();
     const at = (joint: TransformNode) =>
-      Vector3.TransformCoordinates(
-        joint.computeWorldMatrix(true).getTranslation(),
-        inverse,
-      );
+      Vector3.TransformCoordinates(rigWorld(joint).getTranslation(), inverse);
     return using.lap(side, at(hip), at(knee));
   }
   // A display has no frame callbacks, including procedural sway, IK and blinking.
@@ -749,7 +756,7 @@ export async function createVoxelCrewVisual(
         nod: m.nod,
         idle: !m.moving && !stride?.travelling,
         ahead: stride?.ahead ?? 0,
-        point: atWork(m)?.at ?? m.lookPoint,
+        point: working?.eyesOn(atWork(m)) ?? m.lookPoint,
         level:
           !!m.vault || (onDeck && (!!m.combat || (!oneShot && !m.crouching))),
         aiming: !!m.combat,
@@ -768,9 +775,9 @@ export async function createVoxelCrewVisual(
           Quaternion.FromEulerVector(spine.rotation);
         leanSeatSpine(visual, spine, seatContact.lean);
       }
-      const inverse = root.computeWorldMatrix(true).clone().invert();
+      const inverse = rigWorld(root).clone().invert();
       for (const leg of legs) {
-        const goal = leg.end.computeWorldMatrix(true).clone();
+        const goal = rigWorld(leg.end).clone();
         const at = Vector3.TransformCoordinates(goal.getTranslation(), inverse);
         at.y =
           VOXEL_CREW_ANKLE_HEIGHT_M * modelScale +
@@ -794,9 +801,9 @@ export async function createVoxelCrewVisual(
       }
     }
     if (using?.sitting && !m.moving) {
-      const inverse = root.computeWorldMatrix(true).clone().invert();
+      const inverse = rigWorld(root).clone().invert();
       for (const leg of legs) {
-        const goal = leg.end.computeWorldMatrix(true).clone();
+        const goal = rigWorld(leg.end).clone();
         const at = Vector3.TransformCoordinates(goal.getTranslation(), inverse);
         const to = using.foot(at.x, at.z);
         if (!to) continue;
@@ -871,6 +878,13 @@ export async function createVoxelCrewVisual(
     leadHand("R", gripGuide);
     leadHand("L", freeHandGuide);
     vaulting?.step(m.reducedMotion ? undefined : m.vault);
+    if (climbs) {
+      const armed = !!poseClass(m);
+      climbs.step(m.dead || m.downed ? undefined : m.ladder, {
+        R: !armed && !m.load,
+        L: !m.load && !m.combat && !m.secondaryHandOccupied,
+      });
+    }
     if (using) {
       const busy = !!poseClass(m);
       leadHand("R", () => using.guide("R", busy) ?? onLap("R"));

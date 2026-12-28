@@ -11,6 +11,7 @@ import {
 } from "@sidereal/sim/medkit-use";
 import { drawProgress } from "./kit/charts/meters";
 import { drawCooldownSweep } from "./kit/display/button";
+import { drawShade } from "./kit/display/hud";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -91,13 +92,20 @@ export function drawMedkitHud(
   ui: CanvasUI,
   area: Rect,
   state: MedkitHudState | undefined,
-  options: { cancel?: () => void; pending?: boolean; name?: string } = {},
+  options: {
+    cancel?: () => void;
+    pending?: boolean;
+    name?: string;
+    /** Over the rings of the bar it stands without a frame. */
+    open?: boolean;
+  } = {},
 ) {
   const panel = medkitPanel(state, undefined, options.name);
   if (!panel) return false;
   const h = panel.state === "done" ? 50 : 72;
   const r = { ...area, y: area.y + area.h - h, h };
-  ui.panel(r, true);
+  if (options.open) drawShade(ui, r, 0.7);
+  else ui.panel(r, true);
   const button = panel.state === "running" && options.cancel ? 78 : 0;
   const inner = {
     x: r.x + 14,

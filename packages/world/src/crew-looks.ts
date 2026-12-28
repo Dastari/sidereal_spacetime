@@ -44,12 +44,24 @@ export function stepCrewLooks(ctx: { db: Db }) {
     const due = place++ % TURNS === turn;
     if (!hurried.delete(characterId) && !due) continue;
     const body = { id: characterId, shipId: stationId },
-      look = bodyPresentation(ctx, body, (defs ??= itemDefinitions(ctx))),
-      old = db.crewLook.characterId.find(characterId);
+      old = db.crewLook.characterId.find(characterId),
+      deed = liveAction(ctx, body),
+      // Everything they carry is read for what they wear. Whoever only shoots with the same gun waits
+      // for their turn with that.
+      same =
+        !due &&
+        old?.shipId === stationId &&
+        deed &&
+        old.equipmentJson.includes(`"hand":"${deed.definitionId}"`),
+      look = bodyPresentation(
+        ctx,
+        body,
+        (defs ??= itemDefinitions(ctx)),
+        same ? old : undefined,
+      );
     if (!old) db.crewLook.insert(look);
     else if (differs(old, look)) db.crewLook.characterId.update(look);
-    const deed = liveAction(ctx, body),
-      last = db.crewDeed.characterId.find(characterId);
+    const last = db.crewDeed.characterId.find(characterId);
     if (!deed) {
       if (last) db.crewDeed.characterId.delete(characterId);
     } else if (!last) db.crewDeed.insert(deed);

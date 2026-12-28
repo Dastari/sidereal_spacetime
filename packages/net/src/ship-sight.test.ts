@@ -2,7 +2,12 @@ import { crewSight } from "./crew-sight";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { DbConnection } from "./generated";
 import { createConnectionResources } from "./connection-resources";
-import { HOLD_MS, RENEW_SPREAD_MS, shipSight } from "./ship-sight";
+import {
+  HOLD_MS,
+  RENEW_SPREAD_MS,
+  shipSight,
+  scannerBearings,
+} from "./ship-sight";
 
 type Row = Record<string, unknown>;
 type Table = ReturnType<typeof table>;
@@ -82,6 +87,7 @@ function world() {
     areaShipMotion: table(),
     areaShipExhaust: table(),
     ownAreaPasses: table("pass"),
+    ownScannerContacts: table("shipId"),
     ownWorldAdmission: table("characterId"),
     visibleShipDescriptions: table("shipId"),
     visibleShipMotion: table("shipId"),
@@ -512,4 +518,41 @@ test("looks and effects of a shared room: never the own look, the own shield as 
   ]);
   expect(looks.characterId.find("a")).toMatchObject({ seated: true });
   w.resources.dispose();
+});
+
+test("a scanner bearing requires both a live personal hit and current motion within sight", async () => {
+  const w = world(),
+    c = w.connection as unknown as DbConnection;
+  const read = () => scannerBearings(c, "me", "s", "own");
+  const hit = { sourceId: "own", shipId: "b", hostile: true };
+  const pose = { ...at("b", 1, 400), systemId: "s", y: 0 };
+  await w.tx([
+    [
+      "ownWorldAdmission",
+      "+",
+      { characterId: "me", shipId: "own", systemId: "s" },
+    ],
+    ["nearShipMotion", "+", { ...at("own", 1, 0), systemId: "s", y: 0 }],
+    ["ownAreaPasses", "+", pass("s/0/0")],
+    known("b"),
+    ["areaShipMotion", "+", pose],
+  ]);
+  expect(read()).toEqual([]);
+  const queries = w.asked.length;
+  await w.tx([["ownScannerContacts", "+", hit]]);
+  expect(read()).toEqual([
+    { shipId: "b", x: 400, y: 0, distance: 400, hostile: true },
+  ]);
+  expect(scannerBearings(c, "other", "s", "own")).toEqual([]);
+  await w.tx([["ownScannerContacts", "-", hit]]);
+  expect(read()).toEqual([]);
+  await w.tx([
+    ["ownScannerContacts", "+", hit],
+    ["areaShipMotion", "-", pose],
+  ]);
+  expect(w.db.visibleShipMotion.shipId.find("b")).toBeTruthy();
+  expect(read()).toEqual([]);
+  await w.tx([["areaShipMotion", "+", { ...pose, x: 401 }]]);
+  expect(read()).toEqual([]);
+  expect(w.asked).toHaveLength(queries);
 });

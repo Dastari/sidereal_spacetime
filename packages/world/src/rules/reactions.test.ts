@@ -493,7 +493,16 @@ describe("definitions", () => {
     expect(asked.text).toMatch(/In this state for [\d.]+ s, needs 8 s/);
     for (let i = 0; i < 230; i++)
       explainRule(w.as(1), { behaviourId: ID, characterId: "c1" });
-    expect(w.db.ruleTrace.iter()).toHaveLength(200);
+    const seqs = () =>
+      w.db.ruleTrace
+        .iter()
+        .map(({ seq }: any) => Number(seq))
+        .sort((x: number, y: number) => x - y);
+    expect(seqs()).toEqual(Array.from({ length: 200 }, (_, i) => 33 + i));
+    // Another instance of the module wrote in between.
+    w.db.ruleTrace.insert({ ...w.db.ruleTrace.iter()[0], seq: 233n });
+    explainRule(w.as(1), { behaviourId: ID, characterId: "c1" });
+    expect(seqs().at(-1)).toBe(234);
   });
 });
 

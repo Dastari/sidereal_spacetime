@@ -8,10 +8,13 @@ import {
   DEVICE_GLASS,
   SCREEN_GLASS,
 } from "@sidereal/content/station-screen-glass";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationWays } from "@sidereal/content/station-wayfinding";
 import type { ScreenTheme, WorldScreen } from "@sidereal/content/world-screens";
 import { createMachineBench, MACHINE_BENCHES } from "../machines/samples";
+import { drawFirstPicture } from "../inventory";
+import type { Rect } from "../layout";
 import { sampleShop } from "../shop-gallery";
 import type { ShipSystemsState } from "../ship-systems";
 import type { CanvasUI } from "../toolkit";
@@ -33,6 +36,8 @@ import {
   createVitalsSource,
 } from "./pages/controls";
 import { createPowerSource } from "./pages/power";
+import { createServiceSource, type ServiceNow } from "./pages/ships";
+import { createTradeSource } from "./pages/trade";
 import { createCamerasSource } from "./pages/cameras";
 import { createMapSource } from "./pages/map";
 import { createShopSource } from "./pages/shop";
@@ -211,6 +216,9 @@ export const SAMPLE_PAGES = [
   { id: "berths", name: "Berths" },
   { id: "machine", name: "Smelter" },
   { id: "machine-lanes", name: "Smelter with lanes" },
+  { id: "ships", name: "Service desk" },
+  { id: "trade", name: "Trade desk" },
+  { id: "bridge", name: "Switches of a ship" },
   { id: "cameras", name: "Cameras" },
   { id: "map", name: "Map" },
   { id: "briefing-shipping", name: "Briefing: shipping" },
@@ -221,15 +229,17 @@ export const SAMPLE_PAGES = [
   { id: "unread", name: "Briefing, not read yet" },
 ] as const;
 
-function samplePower(change: () => void) {
-  const engines = ["Main port", "Main starboard", "Turn bow", "Turn stern"].map(
-    (label, i) => ({
-      id: "engine-" + i,
-      label,
-      enabled: true,
-      connected: i < 3,
-    }),
-  );
+function samplePower(
+  change: () => void,
+  names = ["Main port", "Main starboard", "Turn bow", "Turn stern"],
+  off = 3,
+) {
+  const engines = names.map((label, i) => ({
+    id: "engine-" + i,
+    label,
+    enabled: true,
+    connected: i !== off,
+  }));
   let fuelL = 620;
   const state = (): ShipSystemsState => ({
     ...{ ready: true, name: "Ship", status: "", error: "", pending: "" },
@@ -277,6 +287,76 @@ function samplePower(change: () => void) {
 
 export function sampleSource(id: string, change: () => void): ScreenSource {
   if (id === "power") return samplePower(change);
+  // The names that the parts of a ship really have.
+  if (id === "bridge")
+    return samplePower(
+      change,
+      [
+        "Port main drive 1",
+        "Starboard main drive 1",
+        "Bow port thruster",
+        "Bow starboard thruster",
+      ],
+      1,
+    );
+  if (id === "ships") {
+    let answer: ServiceNow["answer"];
+    const order = () => {
+      answer = { text: "The drones of the station begin" };
+      change();
+    };
+    const service = (litres: number, parts: number) => [
+      ...[litres > 300 ? 250 : 0, litres].flatMap((l, i) =>
+        l
+          ? {
+              ...{ id: "fuel-" + i, run: order },
+              label: i ? "Fill the tank" : "Some fuel",
+              cells: [`${l} L`, `${Math.ceil(l / 4)} cr`],
+            }
+          : [],
+      ),
+      ...(parts
+        ? [
+            {
+              ...{ id: "repair", label: "Repair", run: order },
+              cells: [`${parts} repairs`, `${parts * 38} cr`],
+            },
+          ]
+        : []),
+    ];
+    return createServiceSource(
+      sampleSource("berths", change),
+      () => ({
+        ...{ place: "Service", purse: "2,400 cr", answer },
+        ships: [
+          {
+            ...{ id: "a", name: "Wayfarer", berth: "2A" },
+            state: { word: "Damaged", tone: "danger" },
+            services: service(380, 9),
+          },
+          {
+            ...{ id: "b", name: "Heron", berth: "4B" },
+            state: { word: "Low on fuel", tone: "warning" },
+            services: service(740, 0),
+          },
+          {
+            ...{ id: "c", name: "Curlew", berth: "5A" },
+            ...{ state: { word: "Ready", tone: "good" }, services: [] },
+          },
+          {
+            ...{ id: "d", name: "Albatross", berth: "1B" },
+            state: { word: "Damaged", tone: "danger" },
+            services: service(420, 3),
+          },
+        ],
+      }),
+      change,
+    );
+  }
+  if (id === "trade") {
+    const { view, actions } = sampleShop({ invalidate: change }, "weapons");
+    return createTradeSource(view, actions, { change, window: change });
+  }
   if (id === "switches") {
     let on = true;
     return createSwitchSource(
@@ -405,24 +485,44 @@ export function sampleSource(id: string, change: () => void): ScreenSource {
     );
   }
   if (id === "machine-lanes") {
-    const benches = [0, 1].map(() =>
-      createMachineBench(MACHINE_BENCHES["medium-smelter"]),
-    );
-    for (let i = 0; i < 66; i++) benches[0]!.tick();
+    const small = MACHINE_BENCHES["small-smelter"],
+      benches = [
+        createMachineBench(MACHINE_BENCHES["belted-smelter"]),
+        createMachineBench({ ...small, target: "nickel-ingot" }),
+        createMachineBench({
+          ...{ ...small, target: "glass", output: { glass: 36 } },
+        }),
+      ],
+      orders = [
+        { batches: 0, done: 0, active: true, paused: false },
+        { batches: 2, done: 0, active: true, paused: false },
+        { batches: 4, done: 4, active: false, paused: false },
+      ];
+    for (let i = 0; i < 64; i++) benches[0]!.tick();
     let shown = 0;
     return createMachineSource(
       () => {
         const views = benches.map((bench, i) => ({
           ...bench.view(),
-          order: { batches: 0, done: 0, active: i === 0 },
+          ...{ name: "Smelter", order: orders[i]! },
         }));
         return {
           view: views[shown]!,
-          actions: benches[shown]!.actions,
+          actions: {
+            choose() {},
+            start: () => (orders[shown]!.active = true),
+            pause: (paused) => (orders[shown]!.paused = paused),
+            cancel: () => (orders[shown]!.active = false),
+          },
           lanes: { views, shown, pick: (i) => void (shown = i) },
         };
       },
-      () => ({}),
+      () => ({
+        item: (id) => ({
+          draw: (ui: CanvasUI, r: Rect) =>
+            drawFirstPicture(ui, [inventoryDefinition(id)], r),
+        }),
+      }),
       { ...{ change, window() {} } },
     );
   }

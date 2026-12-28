@@ -8,6 +8,7 @@ import {
 import { shipToWorld } from "@sidereal/sim/eva";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { saveCharacter } from "./character-place";
+import { showUse } from "./crew-work";
 import { createWorldTestContext } from "./module-test-harness";
 
 test("hands are shown at work only within reach, and walking ends it", () => {
@@ -47,6 +48,32 @@ test("hands are shown at work only within reach, and walking ends it", () => {
   expect(kinds()).toEqual(["search"]);
   go(2n, 1);
   expect(kinds()).toEqual([]);
+});
+
+test("what is used out of the bag is seen, but not by who has hands at a window", () => {
+  const w = createWorldTestContext();
+  w.configureStarterPrefab();
+  const alice = w.connectDevPlayer("alice"),
+    { characterId } = w.enterPlayer(alice, "Alice");
+  const use = (busy = "") =>
+    w.harness.withReducerTx(alice.auth, (ctx) => {
+      const actor = ctx.db.character.id.find(characterId)!;
+      const at = { x: actor.localX, y: actor.localY, heightM: 1 };
+      if (busy) setCrewWork(ctx, { kind: busy, ...at });
+      showUse(ctx, actor, "liquid-oxygen", "suit");
+    });
+  const rows = () =>
+    visibleCrewWork(w.harness.viewContext(alice.auth)).map((r) => [
+      r.kind,
+      r.thing,
+    ]);
+  use("search");
+  expect(rows()).toEqual([["search", ""]]);
+  w.harness.withReducerTx(alice.auth, (ctx) =>
+    setCrewWork(ctx, { kind: "", x: 0, y: 0, heightM: 0 }),
+  );
+  use();
+  expect(rows()).toEqual([["use", "=liquid-oxygen"]]);
 });
 
 test("somebody outside reaches the hull beside them, and only who sees them there sees it", () => {
