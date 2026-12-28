@@ -1268,7 +1268,9 @@ export async function createVoxelCrewVisual(
   const customize = (next: CrewAppearance) => {
     if (operatorPose) return;
     if (disposed) return;
-    appearance = { ...appearance, ...next };
+    // As with the outfit and face composer, this is a complete look. Missing
+    // fields use the new character's defaults when the world reuses a body.
+    appearance = { ...next };
     const colors = studyCrewPalette(appearance);
     studyRegistry.setPalette(colors);
     for (const material of container.materials) {

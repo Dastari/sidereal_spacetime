@@ -1,3 +1,6 @@
+import { lineDesign } from "@sidereal/sim/factory-line-designs";
+import { takeWorkshopGoods } from "./workshop-grid";
+import { packWorkshopOutput } from "./station-freight";
 import { stockId, stockGrade, itemKey } from "@sidereal/content/material-stock";
 /**
  * Players build production lines in the cargo rooms of their ship (#699), and use
@@ -384,9 +387,8 @@ function roomOf(ctx: Context, line: Parameters<typeof middleOf>[0]) {
     prefabComponentCatalogFor(binding.catalog),
   ).find((room) => inBox(room, x, y));
 }
-/** Put goods into a small machine: as much as the slot takes. What the pack does not
- * hold comes out of the crates in the same room of the ship, or on a station out of what waits for
- * them at its Freight exchange: nobody carries tonnes there and back. */
+/** Fill a small machine. A public workshop takes eligible grid stock first.
+ * A shipboard bench can use its own room. Station freight covers any shortfall. */
 export function loadFactoryMachine(
   ctx: Context,
   args: Operation & {
@@ -421,14 +423,24 @@ export function loadFactoryMachine(
     const left = cargo ? payFromCrates(ctx, a, cargo, line.deckId, due) : due;
     let fetched = wanted + left[productId]!;
     const stationId = readStationDeckId(line.deckId)?.stationId;
+    if (stationId && wanted && lineDesign(line.designId)?.public)
+      fetched = takeWorkshopGoods(
+        ctx,
+        a.actor,
+        stationId,
+        productId,
+        wanted,
+        a.causationId!,
+      );
     const waiting =
       stationId && freightRow(ctx, a.actor.id, stationId, productId, "common");
     if (waiting) {
-      fetched = Math.min(
-        Math.max(0, wanted - carriedGoods(ctx, a, productId)),
+      const count = Math.min(
+        Math.max(0, wanted - fetched - carriedGoods(ctx, a, productId)),
         waiting.quantity,
       );
-      if (fetched) takeFreight(ctx, waiting, fetched);
+      if (count) takeFreight(ctx, waiting, count);
+      fetched += count;
     }
     const floor = settleLine(ctx, lineId, (now) => {
       const { room, reason } = roomIn(now);
@@ -518,8 +530,8 @@ function sendToFreight(
   });
   if (!floor) fail("This line cannot go on");
 }
-/** Take goods by hand. Heavy goods go to freight, or to the local cargo grid on a
- * player station. The grid action handles only heavy output across the machine's lanes.
+/** Return output to a grid, freight or the pack. Public workshops load the
+ * visitor’s crates. A private station stores heavy output on its own grid.
  * A gun or garment gets its quality at the level of whoever ordered it. */
 export function unloadFactoryMachine(
   ctx: Context,
@@ -540,6 +552,32 @@ export function unloadFactoryMachine(
           causationId: a.causationId!,
         });
       if (slot === "grid") {
+        const stationId = readStationDeckId(line.deckId)?.stationId;
+        if (stationId && lineDesign(line.designId)?.public) {
+          const taken: Bill = {};
+          for (const [product, count] of Object.entries(
+            handStock(now, machineId, "out"),
+          )) {
+            const good = ofHands(product) ?? product;
+            if (good !== product && !goesToFreight(now.catalog.get(product)!))
+              fail("Take this out by hand");
+            const loaded = packWorkshopOutput(
+              ctx,
+              a.actor,
+              stationId,
+              good,
+              count,
+              a.causationId!,
+            );
+            if (loaded) taken[product] = loaded;
+          }
+          if (!Object.keys(taken).length)
+            fail(
+              "Make room in a crate on your docked ship or station storage grid",
+            );
+          handTake(now, machineId, "out", taken);
+          return;
+        }
         if (!onStation) fail("Only a player station stores its output here");
         if (!toGrid()) fail("No heavy goods are ready");
         return;

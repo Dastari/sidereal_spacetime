@@ -144,6 +144,7 @@ function fixture() {
     characterVitals: "characterId",
     combatAim: "characterId",
     combatImpact: "characterId",
+    combatAction: "characterId",
   }))
     db[name] = table(key);
   for (const [id, owner, x] of [
@@ -528,6 +529,14 @@ test("crew presentation pose: aim, seat, death and the latest shot on this ship"
     targetHp: 0,
     targetMaxHp: 0,
     createdMicros: 1n,
+  });
+  // The deck of a shot is known from the action that fired it: without it nothing is told.
+  expect(visibleCrewPresentation(f.ctx)[0].shotSequence).toBe(0n);
+  f.db.combatAction.insert({
+    characterId: "passenger",
+    shipId: "captain-ship",
+    deckId: "captain-deck",
+    shotSequence: 4n,
   });
   let [row] = visibleCrewPresentation(f.ctx);
   expect(row).toMatchObject({

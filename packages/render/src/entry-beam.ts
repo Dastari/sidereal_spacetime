@@ -45,6 +45,7 @@ void main(){
 const fragmentSource = `precision highp float;
 varying vec2 surface;
 uniform float phase;
+uniform float landing;
 // Quantised trails use the same lane pattern as the hyperspace tunnel.
 float hash31(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float runs(vec2 p,float count,float seed,float lengthScale){
@@ -67,6 +68,17 @@ void main(){
  vec3 color=vec3(.05,.46,1.)*(.075+facets*.32+.24*flash)
   +vec3(.22,.98,1.)*(rays+sweep*.62+exp(-y*12.))
   +vec3(.55,.23,1.)*runs(surface,183.,23.,1.3);
+ if(landing>.5){
+  // The cabin column can be only a few pixels wide at ship overview.
+  // Carry a broad luminous front from the top of the capsule to the deck.
+  float age=1.-phase;
+  float front=6.-6.35*smoothstep(0.,.49,age);
+  heat=smoothstep(0.,.07,age)*(1.-smoothstep(.60,1.,age));
+  edge=smoothstep(front-.6,front+.2,y);
+  float band=exp(-abs(y-front)*2.);
+  color=vec3(.035,.36,.83)*(.82+.30*facets)
+   +vec3(.35,.88,1.)*(band+.36*runs(surface,18.,2.,.75)+.25*rays);
+ }
  gl_FragColor=vec4(color,heat*edge);
 }`;
 /** The same beam for WebGPU without a translator. */
@@ -84,6 +96,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
   fragmentSource: /* wgsl */ `
 varying surface: vec2f;
 uniform phase: f32;
+uniform landing: f32;
 fn hash31(at: vec3f) -> f32 {
   var p = fract(at * .1031);
   p += dot(p, p.yzx + 33.33);
@@ -103,15 +116,24 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   let surface = fragmentInputs.surface;
   let phase = uniforms.phase;
   let y = surface.y;
-  let heat = smoothstep(0., .16, phase) * (1. - smoothstep(.74, 1., phase));
-  let edge = smoothstep(-.2, .2, phase * 8. - y) * (1. - smoothstep(3.4, 6., y));
+  var heat = smoothstep(0., .16, phase) * (1. - smoothstep(.74, 1., phase));
+  var edge = smoothstep(-.2, .2, phase * 8. - y) * (1. - smoothstep(3.4, 6., y));
   let flash = exp(-abs(phase - .595) * 14.);
   let sweep = exp(-abs(y - 3. * smoothstep(.38, .74, phase)) * 13.);
   let facets = pow(abs(2. * fract(surface.x * 12.) - 1.), 16.);
   let rays = runs(surface, 112., 2., .84) + runs(surface, 319., 11., 2.) * 1.35;
-  let color = vec3f(.05, .46, 1.) * (.075 + facets * .32 + .24 * flash)
+  var color = vec3f(.05, .46, 1.) * (.075 + facets * .32 + .24 * flash)
     + vec3f(.22, .98, 1.) * (rays + sweep * .62 + exp(-y * 12.))
     + vec3f(.55, .23, 1.) * runs(surface, 183., 23., 1.3);
+  if (uniforms.landing > .5) {
+    let age = 1. - phase;
+    let front = 6. - 6.35 * smoothstep(0., .49, age);
+    heat = smoothstep(0., .07, age) * (1. - smoothstep(.60, 1., age));
+    edge = smoothstep(front - .6, front + .2, y);
+    let band = exp(-abs(y - front) * 2.);
+    color = vec3f(.035, .36, .83) * (.82 + .30 * facets)
+      + vec3f(.35, .88, 1.) * (band + .36 * runs(surface, 18., 2., .75) + .25 * rays);
+  }
   fragmentOutputs.color = vec4f(color, heat * edge);
 }`,
 };
@@ -145,13 +167,14 @@ export function createEntryBeam(
     {
       shaderLanguage: native ? ShaderLanguage.WGSL : ShaderLanguage.GLSL,
       attributes: ["position", "uv"],
-      uniforms: ["worldViewProjection", "phase"],
+      uniforms: ["worldViewProjection", "phase", "landing"],
       needAlphaBlending: true,
     },
   );
   material.alphaMode = Constants.ALPHA_ADD;
   material.backFaceCulling = false;
   material.disableDepthWrite = true;
+  material.setFloat("landing", arrival && volume ? 1 : 0);
   column.material = material;
   const scale = subject.scaling.clone();
   let start: number | undefined,
