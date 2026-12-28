@@ -427,10 +427,11 @@ def own_hangar(n):
         r.put("den.engine", 48.0, 1.0, 180, RED)
         r.put("den.engine", 40.0, 41.0, 0, AMBER)
         r.put("crate.stack.b", 49.5, 40.0, 0, DARK)
-        for x in (44.0, 36.0, 28.0, 20.0, 12.0):
-            r.put("heap.wall.3" if x % 8 else "junk.scrap.l", x, 0.95, 180)
+        # Heaps lie where they fell: no two alike beside each other, and not at even distances.
+        for piece, x, y, turn in (("heap.wall.3", 44.6, 0.95, 180), ("junk.machine", 35.4, 1.1, 165), ("heap.wall.3", 27.6, 0.95, 180), ("junk.scrap.l", 20.4, 1.55, 20), ("junk.panels", 14.2, 0.7, 180)):
+            r.put(piece, x, y, turn)
         for x in (45.0, 33.0, 24.0, 15.0, 8.0):
-            r.put("junk.scrap.l" if x % 2 else "heap.wall.3", x, 41.0, 0)
+            r.put("junk.scrap.l" if x % 2 else "heap.parts", x, 41.0, 0)
         r.wall("n", 27.0, ["cabinet.power", "cabinet.power"], gap=0)
         r.put("tank.2", 24.0, 1.5, 0, RED)
         r.put("junk.tyres", 32.0, 1.0, 180)
