@@ -77,7 +77,6 @@ const operator = (name: string, ...args: string[]) =>
   operatorCall(host, database, name, ...args);
 // As in the live game.
 if (what === "new") {
-  operator("operator_set_area_passes", '"first-areas"', "true");
   operator(
     "operator_set_starter_prefab",
     '"first-starter"',
@@ -164,6 +163,11 @@ await until(() => {
 }, "standing");
 await claimed;
 mark("standing");
+// The world has its secret only after a step with somebody in the game.
+if (what === "new") {
+  await sleep(300);
+  operator("operator_set_area_passes", '"first-areas"', "true");
+}
 const shared = () =>
   c.db.ownStationVisit.count()
     ? !!crewSight(c)?.ready
