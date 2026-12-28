@@ -148,3 +148,32 @@ it("waits for a visible remote mesh, stops on a pose change and expires missing 
     engine.dispose();
   }
 });
+
+it("joins a landing in progress without pulling a newly visible body up again", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const root = new TransformNode("visitor", scene),
+      arrivals = createRosterArrivals();
+    arrivals.sync([{ id: "a1", targetId: "a", ageMs: 1200 }], "other", 500);
+    arrivals.draw(
+      550,
+      () => ({ root }),
+      () => {
+        expect(root.scaling.y).toBe(1);
+        expect(root.position.y).toBe(0);
+        expect(scene.meshes).toHaveLength(1);
+      },
+    );
+    arrivals.draw(
+      1050,
+      () => ({ root }),
+      () => {},
+    );
+    expect(scene.meshes).toHaveLength(0);
+    arrivals.sync([{ id: "b1", targetId: "b", ageMs: 2000 }], "other", 1100);
+    expect(arrivals.active).toBe(false);
+  } finally {
+    engine.dispose();
+  }
+});

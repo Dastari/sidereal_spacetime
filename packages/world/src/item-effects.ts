@@ -140,11 +140,18 @@ export function visibleActiveEffects(
       }
     | undefined,
   arenas: readonly string[],
+  behindGlass: readonly { body: { id: string } }[] = [],
 ) {
   const { by_target, by_arena } = ctx.db.activeEffect;
   return [
     ...(visible?.bodies ?? []).flatMap((b) => [...by_target.filter(b.body.id)]),
     ...arenas.flatMap((id) => [...by_arena.filter(id)]),
+    // A landing is part of drawing a person through the glass. No combat
+    // effects cross that boundary, even when the person is in plain sight.
+    ...behindGlass.flatMap(({ body }) => {
+      const arrival = activeOn(ctx.db, body.id, "arrival");
+      return arrival ? [arrival] : [];
+    }),
   ].map((row) => ({
     // The row can be kept under the one who caused it, and that is not shown.
     id: `${row.targetId}|${row.effect}|${row.startedMicros}`,

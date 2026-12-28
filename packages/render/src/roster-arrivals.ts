@@ -12,6 +12,7 @@ export interface ArrivalBody {
 export interface ArrivalCue {
   id: string;
   targetId: string;
+  ageMs?: number;
 }
 
 /** Stay in the walking capsule or over the cushion. A bed pose is authored
@@ -50,6 +51,7 @@ export function arrivalVolume({
 
 interface Flight {
   key: string;
+  startedAt?: number;
   root?: TransformNode;
   volume?: ReturnType<typeof arrivalVolume>;
   beam?: ReturnType<typeof createEntryBeam>;
@@ -85,9 +87,11 @@ export function createRosterArrivals() {
           seen.delete(key);
       for (const row of rows) {
         if (row.targetId === ownId || seen.has(row.id)) continue;
-        seen.set(row.id, now + ENTRY_BEAM_MS);
+        const startedAt = now - (row.ageMs ?? 0);
+        seen.set(row.id, startedAt + ENTRY_BEAM_MS);
         drop(row.targetId);
-        live.set(row.targetId, { key: row.id });
+        if (now < startedAt + ENTRY_BEAM_MS)
+          live.set(row.targetId, { key: row.id, startedAt });
       }
     },
     get active() {
@@ -124,7 +128,7 @@ export function createRosterArrivals() {
         flight.root = body.root;
         flight.volume = volume;
         flight.beam ??= createEntryBeam(body.root, true, volume);
-        if (!flight.beam.draw(now, next)) drop(id);
+        if (!flight.beam.draw(now, next, flight.startedAt)) drop(id);
       };
       next();
     },

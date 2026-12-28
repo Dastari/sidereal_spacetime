@@ -159,6 +159,7 @@ import * as crewStanceRules from "./crew-stance";
 import { crewStance } from "./crew-stance-tables";
 import * as crewWorkRules from "./crew-work";
 import * as roster from "./roster-arrival";
+import { stationPeopleSeenFromSpace } from "./station-outside";
 import { crewWork } from "./crew-work-tables";
 import * as crewCarryRules from "./crew-carry";
 import { crewCarry, crewCarryStep } from "./crew-carry-tables";
@@ -4936,6 +4937,7 @@ export const visibleActiveEffects = db.view(
       ctx,
       passengerViews.bodiesToTell(ctx, "fight"),
       drones.arenasInSight(ctx),
+      stationPeopleSeenFromSpace(ctx),
     ),
   ),
 );

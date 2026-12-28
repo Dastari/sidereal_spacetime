@@ -8592,9 +8592,19 @@ export default function App({
       itemEffects,
       arrivals:
         enteredWorld && c && ready && actor?.connected
-          ? [...c.db.visibleActiveEffects.iter()].filter(
-              (row) => row.effect === "arrival" && row.targetId !== actor.id,
-            )
+          ? [...c.db.visibleActiveEffects.iter()]
+              .filter(
+                (row) => row.effect === "arrival" && row.targetId !== actor.id,
+              )
+              .map((row) => ({
+                id: row.id,
+                targetId: row.targetId,
+                ageMs: Math.max(
+                  0,
+                  serverSeconds([row.startedMicros]) * 1000 -
+                    Number(row.startedMicros) / 1000,
+                ),
+              }))
           : undefined,
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,

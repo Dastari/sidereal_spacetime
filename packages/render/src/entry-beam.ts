@@ -172,13 +172,14 @@ export function createEntryBeam(
       returning = true;
       start = undefined;
     },
-    draw(now: number, render: () => void) {
+    draw(now: number, render: () => void, startedAt?: number) {
       if (released || subject.isDisposed()) {
         dispose();
         render();
         return false;
       }
-      start ??= returning ? now + elapsed : now;
+      // A spectator may first see a landing halfway through it.
+      start ??= returning ? now + elapsed : (startedAt ?? now);
       elapsed = returning ? start - now : Math.min(ENTRY_BEAM_MS, now - start);
       if (
         (arrival && elapsed >= ENTRY_BEAM_MS) ||

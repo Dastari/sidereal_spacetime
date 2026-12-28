@@ -4490,8 +4490,14 @@ async function buildWorld(
                     crouched: state.crouched,
                   }
                 : undefined;
-            const mate = state.crewmates?.find((person) => person.id === id);
-            const root = mate && !mate.dead && remoteCrew?.body(id)?.crew.root;
+            const mate =
+              state.crewmates?.find((person) => person.id === id) ??
+              state.stationPeople?.find((person) => person.id === id);
+            if (!mate || mate.dead) return;
+            const root =
+              "stationId" in mate && typeof mate.stationId === "string"
+                ? stationExteriors.person(mate.stationId, id)
+                : remoteCrew?.body(id)?.crew.root;
             return root
               ? {
                   root,
