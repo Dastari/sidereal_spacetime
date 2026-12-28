@@ -15,6 +15,8 @@ test("a crossing between light variants defers the next link and resumes one per
   const shadows = createPlanetShadows(scene, () => frame === 2 || frame === 3);
   try {
     shadows.setPrimaryLight(new DirectionalLight("sun", Vector3.Down(), scene));
+    const hull = CreateBox("visible hull", {}, scene);
+    const dirty = vi.spyOn(hull, "_markSubMeshesAsLightDirty");
     const mesh = CreateBox("coast", {}, scene);
     mesh.metadata = { planetShadow: { cast: false } };
     const material = new PBRMaterial("beach", scene);
@@ -30,6 +32,7 @@ test("a crossing between light variants defers the next link and resumes one per
         ).toBe(false);
     });
     expect(links).toEqual([1, 4, 5]);
+    expect(dirty).not.toHaveBeenCalled();
   } finally {
     shadows.dispose();
     scene.dispose();
