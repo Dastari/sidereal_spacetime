@@ -68,6 +68,7 @@ import type {
   DeveloperChange,
   DeveloperShops,
 } from "@sidereal/sim/developer-change";
+import { chooseDeck } from "./vessel-decks";
 import type { VesselDraftDetail } from "@sidereal/sim/vessel-draft";
 import {
   DEVELOPER_PROFILE,
@@ -75,6 +76,9 @@ import {
   type VesselCommand,
 } from "@sidereal/sim/vessel-edit";
 import {
+  projectDeck,
+  UPPER_DECK_PROFILE,
+  type VesselDeckCommand,
   VESSEL_ABOUT_MAX,
   type VesselAbout,
   type VesselAboutCommand,
@@ -345,6 +349,17 @@ function compareVessels(
     sAfter = prefabStats(after, catalog),
     squareM = (n: number) => `${Math.round(n)} m²`,
     made = "Hull and rooms";
+  if (differ((d) => d.decks))
+    tell(
+      {
+        id: "decks",
+        group: made,
+        label: "Decks",
+        before: String(before.decks.length),
+        after: String(after.decks.length),
+      },
+      "Changes the deck layout of this design",
+    );
   if (differ((d) => d.volumes))
     tell(
       {
@@ -921,6 +936,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
           | VesselCommand
           | VesselLineCommand
           | VesselFittingCommand
+          | VesselDeckCommand
           | VesselAboutCommand
         >
       | DraftChange<StationPlan, StationCommand>,
@@ -1217,7 +1233,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     ui.invalidate();
   };
   const planStep = async (
-    command: VesselLineCommand | VesselFittingCommand,
+    command: VesselLineCommand | VesselFittingCommand | VesselDeckCommand,
     wrong: string,
   ) => {
     if (!draftDetail || busy) return;
@@ -1235,6 +1251,25 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       busy = false;
       ui.invalidate();
     }
+  };
+
+  const openDecks = () => {
+    const draft = draftDetail;
+    if (!draft || busy || draft.dropped) return;
+    const current = () =>
+      draftDetail?.id === draft.id && draftDetail.revision === draft.revision;
+    chooseDeck(
+      draft.document,
+      host.choose,
+      (index) => {
+        if (!current()) return say("The draft changed. Choose a deck again");
+        launch3DBench(index);
+      },
+      (command) => {
+        if (!current()) return say("The draft changed. Choose a deck again");
+        void planStep(command, "Could not change the decks");
+      },
+    );
   };
 
   const doRename = async (nextName: string) => {
@@ -1431,7 +1466,10 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
   };
 
   const publishPlan = (detail: VesselDraftDetail) => {
-    const doc = benchDesign ? benchDesign.ship : detail.document;
+    const doc =
+      detail.document.decks.length === 1 && benchDesign
+        ? benchDesign.ship
+        : detail.document;
     const checks = checksForVessel(doc, catalog);
     const errors = checks.filter((c) => c.severity === "error");
     const warnings = checks.filter((c) => c.severity === "warning");
@@ -1508,7 +1546,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     b.close();
   };
 
-  const launch3DBench = () => {
+  const launch3DBench = (index = 0) => {
     if (!draftDetail || draftDetail.dropped || bench) return;
     const renderer = host.renderer();
     if (!renderer) {
@@ -1516,103 +1554,85 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       return;
     }
     const detail = draftDetail;
-    const compiled = prefabConstructionDocument(detail.document, catalog, {
-      allowMultiDeck: true,
-    });
-    benchInstanceId = compiled.layout.id;
-    benchDocJson = JSON.stringify(compiled);
-    benchDeckId = compiled.layout.decks?.[0]?.id ?? "deck-0";
-    benchKey = `dev-draft:${detail.id}:${detail.revision}`;
-
+    if (!detail.document.decks.some((d) => d.index === index))
+      return say("This deck is gone");
+    let built = projectDeck(detail.document, index);
+    const showDeck = (doc: ShipPrefabDocumentV1, revision: string) => {
+      const compiled = prefabConstructionDocument(doc, catalog, {
+        unbuilt: true,
+      });
+      built = doc;
+      benchInstanceId = compiled.layout.id;
+      benchDocJson = JSON.stringify(compiled);
+      benchDeckId = compiled.layout.decks?.[0]?.id ?? "deck-0";
+      benchKey = `dev-draft:${detail.id}:${revision}:${index}`;
+    };
+    try {
+      showDeck(built, detail.revision);
+    } catch (error) {
+      return say("Could not show this deck", error);
+    }
     const enqueue = (run: () => Promise<void>) => {
       benchCommitChain = benchCommitChain
         .then(run)
         .catch((error) => say("Draft step failed", error));
     };
 
+    const save = (
+      change:
+        | { do: "undo" | "redo" }
+        | {
+            do: "edit";
+            commands: readonly (VesselCommand | VesselDeckCommand)[];
+          },
+    ) => {
+      enqueue(async () => {
+        if (!draftDetail || draftDetail.id !== detail.id || !benchDesign)
+          return;
+        await sendDraftChange(detail.id, BigInt(draftDetail.revision), change);
+        const fresh = await host.ask<VesselDraftDetail>((c) =>
+          c.draft({ id: detail.id }),
+        );
+        if (!fresh || !benchDesign || draftDetail?.id !== detail.id) return;
+        draftDetail = fresh;
+        if (!fresh.document.decks.some((d) => d.index === index)) {
+          closeBench();
+          return;
+        }
+        const slice = projectDeck(fresh.document, index);
+        benchDesign.take(
+          slice,
+          fresh.problems.map(({ code, text, piece }) => ({
+            code,
+            text,
+            piece,
+          })),
+        );
+        if (index || fresh.document.decks.length > 1) {
+          showDeck(slice, fresh.revision);
+          host.changed("place");
+        }
+        bench?.refresh();
+        ui.invalidate();
+      });
+    };
     const keeper: DesignKeeper = {
-      commit(commands) {
-        enqueue(async () => {
-          if (!draftDetail) return;
-          await sendDraftChange(draftDetail.id, BigInt(draftDetail.revision), {
-            do: "edit",
-            commands,
-          });
-          const fresh = await host.ask<VesselDraftDetail>((c) =>
-            c.draft({ id: draftDetail!.id }),
-          );
-          if (fresh && benchDesign) {
-            draftDetail = fresh;
-            benchDesign.take(
-              fresh.document,
-              fresh.problems.map((p) => ({
-                code: p.code,
-                text: p.text,
-                piece: p.piece,
-              })),
-            );
-            bench?.refresh();
-            ui.invalidate();
-          }
-        });
-      },
-      undo() {
-        enqueue(async () => {
-          if (!draftDetail) return;
-          await sendDraftChange(draftDetail.id, BigInt(draftDetail.revision), {
-            do: "undo",
-          });
-          const fresh = await host.ask<VesselDraftDetail>((c) =>
-            c.draft({ id: draftDetail!.id }),
-          );
-          if (fresh && benchDesign) {
-            draftDetail = fresh;
-            benchDesign.take(
-              fresh.document,
-              fresh.problems.map((p) => ({
-                code: p.code,
-                text: p.text,
-                piece: p.piece,
-              })),
-            );
-            bench?.refresh();
-            ui.invalidate();
-          }
-        });
-      },
-      redo() {
-        enqueue(async () => {
-          if (!draftDetail) return;
-          await sendDraftChange(draftDetail.id, BigInt(draftDetail.revision), {
-            do: "redo",
-          });
-          const fresh = await host.ask<VesselDraftDetail>((c) =>
-            c.draft({ id: draftDetail!.id }),
-          );
-          if (fresh && benchDesign) {
-            draftDetail = fresh;
-            benchDesign.take(
-              fresh.document,
-              fresh.problems.map((p) => ({
-                code: p.code,
-                text: p.text,
-                piece: p.piece,
-              })),
-            );
-            bench?.refresh();
-            ui.invalidate();
-          }
-        });
-      },
+      commit: (commands) =>
+        save({
+          do: "edit",
+          commands: index ? [{ do: "deck-edit", index, commands }] : commands,
+        }),
+      undo: () => save({ do: "undo" }),
+      redo: () => save({ do: "redo" }),
       undoLabel: () =>
         draftDetail?.steps.filter((s) => !s.undone).at(-1)?.words,
       redoLabel: () => draftDetail?.steps.find((s) => s.undone)?.words,
     };
 
     benchDesign = createShipDesign(
-      detail.document,
+      built,
       catalog,
-      DEVELOPER_PROFILE,
+      index ? UPPER_DECK_PROFILE : DEVELOPER_PROFILE,
       keeper,
     );
 
@@ -1623,7 +1643,11 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
         covered: host.covered,
         built: host.built,
         builtChanged: () => host.changed("scene"),
-        title: "Ship design draft",
+        builtDocument: () => built,
+        title:
+          detail.document.decks.length > 1
+            ? "Ship design · Deck " + (index + 1)
+            : "Ship design draft",
         place: () =>
           `DEVELOPER DRAFT · ${draftDetail ? `REV ${draftDetail.revision}` : ""}`,
         order: () => {
@@ -2383,6 +2407,13 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
                     },
                   },
                   {
+                    id: "decks",
+                    label: "Decks",
+                    text: true,
+                    icon: iconPainter("layers"),
+                    action: openDecks,
+                  },
+                  {
                     ...{ id: "about", label: "Role and text", text: true },
                     ...{ icon: iconPainter("info"), action: askAbout },
                   },
@@ -2507,7 +2538,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
                     ? "Bring this draft back before opening it on the 3D ship bench."
                     : "Place, move, swap, or remove modules and cabin pieces on the shared 3D bench.",
                   disabled: draftDetail!.dropped || busy,
-                  run: launch3DBench,
+                  run: () => launch3DBench(),
                 }
               : selectedDesign
                 ? {

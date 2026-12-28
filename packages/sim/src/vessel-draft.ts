@@ -124,3 +124,5 @@ export function vesselStepWords(
     ? `${words[0]} and ${words.length - 1} more`
     : (words[0] ?? "");
 }
+
+export * from "./vessel-decks";

@@ -12,6 +12,12 @@ import {
   hullAddCandidates,
 } from "@sidereal/sim/vessel-edit";
 import type { DraftList } from "@sidereal/sim/developer-draft";
+import {
+  addDraftDeck,
+  projectDeck,
+  UPPER_DECK_PROFILE,
+} from "@sidereal/sim/vessel-draft";
+import { HULL_ADD_TOOL } from "../ship-builder/design";
 import type { VesselDraftDetail } from "@sidereal/sim/vessel-draft";
 import {
   checksForVessel,
@@ -466,6 +472,72 @@ describe("createVesselsRoom", () => {
     fakeBench.close();
     expect(room.onBench()).toBe(false);
     expect(benchStateChanged).toHaveBeenCalledWith(false);
+  });
+
+  test("the upper bench sees only that deck and sends a scoped hull edit with the draft revision", async () => {
+    const draftId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      document = addDraftDeck(WREN, catalog);
+    const draft = {
+      id: draftId,
+      kind: "vessel",
+      name: "Wren",
+      from: WREN.id,
+      revision: "8",
+      by: "Admin",
+      micros: "100",
+      dropped: false,
+    };
+    const calls: DraftCalls = {
+      draftList: async ({ kind }) =>
+        JSON.stringify({
+          drafts: kind === "vessel" ? [draft] : [],
+          designs: [],
+        }),
+      draft: async () =>
+        JSON.stringify({ ...draft, document, steps: [], problems: [] }),
+      draftChange: vi.fn(async () => {}),
+    };
+    let ship: Parameters<
+      NonNullable<Parameters<typeof createVesselsRoom>[1]["openBench"]>
+    >[1];
+    const room = createVesselsRoom({ invalidate: vi.fn() } as never, {
+      ask: async <T>(q: (c: DraftCalls) => Promise<string>) =>
+        JSON.parse(await q(calls)) as T,
+      may: () => true,
+      calls: () => calls,
+      renderer: () => ({}) as never,
+      covered: {} as HTMLCanvasElement,
+      built: () => true,
+      changed: vi.fn(),
+      benchStateChanged: vi.fn(),
+      choose: vi.fn(),
+      openBench: (_host, s) => {
+        ship = s;
+        return { ui: { invalidate: vi.fn() }, refresh: vi.fn() } as never;
+      },
+    });
+    room.open();
+    await vi.waitFor(() => expect(room.state().draftDetail).toBeDefined());
+    room.launch3DBench(1);
+    const top = projectDeck(document, 1);
+    expect(ship!.design.ship).toEqual(top);
+    const [x, y] = hullAddCandidates(top, catalog, UPPER_DECK_PROFILE)[0]!;
+    ship!.design.pick(HULL_ADD_TOOL);
+    ship!.design.point([x + 0.5, y + 0.5]);
+    expect(ship!.design.place()).toEqual([]);
+    await vi.waitFor(() => expect(calls.draftChange).toHaveBeenCalledOnce());
+    const [args] = vi.mocked(calls.draftChange).mock.calls[0]!;
+    expect(args.expectedRevision).toBe(8n);
+    expect(JSON.parse(args.changeJson)).toMatchObject({
+      do: "edit",
+      commands: [
+        {
+          do: "deck-edit",
+          index: 1,
+          commands: [{ do: "hull-add", cell: [x, y] }],
+        },
+      ],
+    });
   });
 
   test("lists Station plans in the Vessels room, edits a room on a station draft, and publishes rev 2", async () => {
