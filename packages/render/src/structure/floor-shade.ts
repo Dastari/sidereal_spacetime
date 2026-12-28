@@ -106,7 +106,10 @@ export function shadeAlong(walls: readonly ShadeWall[], face = 0) {
           alphas.push(STOPS[s]![1] * dark[r]!);
           if (!r || !s) return;
           const n = row.length;
-          indices.push(first + s - 1, first + s, first + s - n);
+          // Where a strip fades out into an opening, the last point of
+          // the previous row and both points of this row are clear.
+          if (dark[r] || s < n - 1)
+            indices.push(first + s - 1, first + s, first + s - n);
           indices.push(first + s - 1, first + s - n, first + s - 1 - n);
         });
       });
