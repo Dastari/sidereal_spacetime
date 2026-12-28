@@ -272,6 +272,8 @@ export type InspectedScreen = Pick<
 > & { name?: string };
 /** How often it is looked again what stands before a glass. */
 const LOOK_MS = 100;
+/** Between a glass and the player's own key for leaving. */
+const LEAVE_CLEAR = 12;
 
 /** What a screen says to somebody who only looks at it from far. */
 function farSource(
@@ -322,6 +324,8 @@ export function createPageScreens(options: PageScreenOptions) {
     stand: ScreenStand = "window",
     display: CanvasServiceView | undefined,
     over = false,
+    /** Of the view, for the player's own key for leaving below the glass. */
+    foot = 0,
     looked = { atMs: -Infinity, x: NaN, y: NaN, clear: false },
     frame: ReturnType<typeof inspected> | undefined;
   /** What each page was told last of the pointer. */
@@ -551,6 +555,9 @@ export function createPageScreens(options: PageScreenOptions) {
       get used() {
         return stand === "used" ? now?.id : undefined;
       },
+      get foot() {
+        return foot;
+      },
       get live() {
         return now && stand === "here"
           ? { id: now.id, highPx: options.view()?.pageScreenHigh(now.id) ?? 0 }
@@ -578,6 +585,7 @@ export function createPageScreens(options: PageScreenOptions) {
         draw(ui) {
           const w = 132,
             h = 44;
+          foot = (h + 4 + LEAVE_CLEAR) / ui.height;
           ui.through = {
             ...onGlass,
             key: (e) => page()?.key(e) ?? false,

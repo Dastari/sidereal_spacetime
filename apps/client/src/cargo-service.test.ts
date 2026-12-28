@@ -7,6 +7,7 @@ import {
   prefabConstructionDocument,
   prefabToShipMetres,
 } from "@sidereal/sim/prefab-construction";
+import { cargoCard } from "./grid-storage";
 import { cargoLayout, suggestCargoCell } from "./cargo-service-layout";
 import {
   cargoDragTarget,
@@ -896,13 +897,37 @@ function directDrag(
   return { ...onDeck({ drag, reject }, prepare), reject };
 }
 
-it("drags only coloured floor freight on the viewed deck", () => {
+it("offers a boxed part for fitting or moving, without spare slots or haul advice", () => {
+  const { data, paint, press, connection } = setup();
+  Object.assign(data.ownShipCargoContainers[0], {
+    label: "Boxed thrust block",
+    sizeClass: "ship-part-box",
+    sealed: true,
+    maxMassKg: 3800,
+  });
+  data.ownReachableCargoContainers.length = 0;
+  const db = connection.db as unknown as DbConnection["db"];
+  const card = cargoCard(db, "cargo:hold");
+  expect(card?.stats).toEqual([{ label: "Mass", value: "3800 kg" }]);
+  expect(card?.about).toContain("Build on this station");
+  expect(card?.schematic).toMatchObject({ widthM: 2, depthM: 2 });
+  expect(paint().descriptions.get("cargo-move-hold")).toContain("3800 kg");
+  press("move-hold");
+  expect(paint().messages.join(" ")).toContain("3800 kg");
+  expect(paint().messages.join(" ")).not.toContain("shops");
+  data.ownShipCargoContainers[0].sizeClass = "cargo-crate-large";
+  expect(cargoCard(db, "cargo:hold")?.about).toContain("haul");
+});
+
+it("drags floor freight and boxed parts on the viewed deck", () => {
   const rows = [
     { id: "a", deckId: "deck", sizeClass: "cargo-crate-medium" },
     { id: "b", deckId: "upper", sizeClass: "cargo-crate-medium" },
     { id: "w", deckId: "deck", sizeClass: "cargo-wall-rack" },
+    { id: "part", deckId: "deck", sizeClass: "ship-part-box" },
   ];
   expect(cargoDragTarget(rows, "cargo:a", "deck")).toBe("a");
+  expect(cargoDragTarget(rows, "cargo:part", "deck")).toBe("part");
   expect(cargoDragTarget(rows, "cargo:b", "deck")).toBeUndefined();
   expect(cargoDragTarget(rows, "cargo:w", "deck")).toBeUndefined();
   expect(cargoDragTarget(rows, "prefab:a", "deck")).toBeUndefined();

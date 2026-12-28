@@ -1,3 +1,6 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
+import * as wgsl from "./shaders-wgsl";
 import { Buffer, VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -519,11 +522,17 @@ export function createFeelBatch(
   parent: TransformNode,
   capacity: { soft: number; solid: number },
 ) {
+  const native = useNativeShaders(scene);
+  const shaderLanguage = native ? ShaderLanguage.WGSL : ShaderLanguage.GLSL;
   const softMaterial = new ShaderMaterial(
     "weapon-feel-soft",
     scene,
-    { vertexSource: softVertex, fragmentSource: softFragment },
     {
+      vertexSource: native ? wgsl.softVertex : softVertex,
+      fragmentSource: native ? wgsl.softFragment : softFragment,
+    },
+    {
+      shaderLanguage,
       attributes: ["position", "fxPlace", "fxAxis", "fxTint", "fxSize"],
       uniforms: ["world", "view", "projection", "time"],
       needAlphaBlending: true,
@@ -537,8 +546,12 @@ export function createFeelBatch(
   const solidMaterial = new ShaderMaterial(
     "weapon-feel-solid",
     scene,
-    { vertexSource: solidVertex, fragmentSource: solidFragment },
     {
+      vertexSource: native ? wgsl.solidVertex : solidVertex,
+      fragmentSource: native ? wgsl.solidFragment : solidFragment,
+    },
+    {
+      shaderLanguage,
       attributes: ["position", "normal", "fxPlace", "fxAxis", "fxTint"],
       uniforms: ["world", "viewProjection"],
     },
