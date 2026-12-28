@@ -335,6 +335,8 @@ export function createStationMaterials(
   shade.disableDepthWrite = true;
   shade.backFaceCulling = false;
   shade.transparencyMode = StandardMaterial.MATERIAL_ALPHABLEND;
+  for (const made of [clear, shade])
+    made.metadata = { ...made.metadata, rests: true };
   const paint = albedo.slice(0, BLOCK),
     glow = emissive.slice(0, BLOCK);
   /** One block, lit in one way; made when it is first asked for. */
