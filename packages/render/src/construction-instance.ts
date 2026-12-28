@@ -571,7 +571,10 @@ export function createConstructionLighting(
       mesh.receiveShadows = !/^crew\.face(?:\.\d+)?$/.test(
         mesh.material?.name ?? "",
       );
-      if (!casts) continue;
+      if (!casts) {
+        shadow.removeShadowCaster(mesh, false);
+        continue;
+      }
       shadow.addShadowCaster(mesh);
       added = true;
     }

@@ -377,6 +377,10 @@ export async function createWayfarerLiveView(
         {
           parent: root,
           batchRegions: regions,
+          regionPaints: true,
+          mergeFurniture:
+            typeof location !== "undefined" &&
+            new URLSearchParams(location.search).get("chunks") === "1",
           assetLighting,
           reuseSources: true,
           transformGeometry: surface,
@@ -505,8 +509,13 @@ export async function createWayfarerLiveView(
         shadow.bias = 0.0005;
         shadow.normalBias = 0.01;
         for (const mesh of allMeshes()) shadow.addShadowCaster(mesh);
-        if (candidate && deckBank)
-          stillCasters = mergeStillCasters(shadow, candidate.meshes, deckBank);
+        // Inside and outside: a ship that flies has its shadows drawn again in every picture.
+        stillCasters = mergeStillCasters(shadow, [
+          ...(deckBank
+            ? [{ frame: deckBank, sources: candidate!.meshes }]
+            : []),
+          { frame: flightBank, sources: flightCandidate!.meshes },
+        ]);
       }
     });
     if (!options.exteriorOnly) {

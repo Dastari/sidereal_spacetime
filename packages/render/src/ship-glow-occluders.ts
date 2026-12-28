@@ -1,6 +1,7 @@
 import { inHelmBatch, jointVertices } from "./prefab-ship/helm-detail-batches";
 import { glowPalette } from "./ship-glow-palette";
 import { createMaskThinner } from "./glow-mask-detail";
+import { addBodyShapes } from "./glow-occluders";
 import type { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -624,6 +625,8 @@ export function createShipGlowOccluders(
     for (const source of retained)
       if (inHelmBatch(source) && !renderList.includes(source))
         renderList.push(source);
+    // Joined people are no part of the picture that the active meshes are.
+    if (!previous) addBodyShapes(layer, renderList);
     for (const proxy of proxies)
       if (proxy.isEnabled() && (!parked || !fullHullMasks.has(proxy)))
         renderList.push(proxy);

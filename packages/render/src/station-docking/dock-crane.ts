@@ -9,6 +9,7 @@ import {
   type dockTrip,
 } from "@sidereal/sim/station-cargo";
 import { setMeshRole } from "../mesh-roles";
+import { opensForShip } from "../see-player";
 import { createStationGeometry } from "../station/geometry";
 import {
   createStationMaterials,
@@ -67,6 +68,7 @@ export function createDockCrane(
       mesh.material = materials.solid;
       mesh.parent = root;
       mesh.isPickable = false;
+      opensForShip(mesh);
       return mesh;
     };
     const [track, portal, trolley, grab, rope] = ids.map(build);

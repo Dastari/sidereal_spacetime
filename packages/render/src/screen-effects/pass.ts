@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 /**
  * One pass over the finished picture for every full screen effect. It is on the camera only while something
  * is to be painted, so open space without any reason for an effect costs nothing. The interface lies on its
@@ -40,16 +42,14 @@ export function createScreenEffects(scene: Scene) {
     attached = false;
   };
   function make() {
-    pass = new PostProcess(
-      "screen-effects",
-      "siderealScreenEffects",
-      SCREEN_EFFECTS_UNIFORMS,
-      null,
-      1,
-      null,
-      Texture.BILINEAR_SAMPLINGMODE,
+    pass = new PostProcess("screen-effects", "siderealScreenEffects", {
+      uniforms: SCREEN_EFFECTS_UNIFORMS,
+      samplingMode: Texture.BILINEAR_SAMPLINGMODE,
       engine,
-    );
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
+    });
     // A card that refuses the shader plays on without the effects.
     optional = optionalPass(pass);
     pass.onApply = (effect) => {

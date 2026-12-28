@@ -1,3 +1,4 @@
+import { HOME_SYSTEM, STAR_SYSTEMS } from "@sidereal/content/star-systems";
 import { chatInbox } from "./player-chat";
 import { createFrameReport } from "./frame-report";
 import { constructionInstances } from "@sidereal/net/visited-ship";
@@ -83,7 +84,12 @@ import {
   hostedStation,
   visitDeckId,
 } from "@sidereal/sim/station-structure";
-import { stationKept, syncVisibleStationPlans } from "./station-plan-loader";
+import { addStationRooms } from "./station-room-loader";
+import {
+  stationKept,
+  stationReader,
+  syncVisibleStationPlans,
+} from "./station-plan-loader";
 import { helmLayout, helmTrigger } from "./helm-mounts";
 import {
   enterOnFreshPower,
@@ -642,6 +648,7 @@ export type GamePresentation = {
   state: EntryState;
   leaveGame?: () => Promise<void>;
   enter: () => void;
+  arrive?: () => void;
   cancel: () => void;
   /** These resolve to whether the server accepted the change. */
   select: (id: string) => Promise<boolean>;
@@ -1775,6 +1782,7 @@ export default function App({
         )
       : undefined;
   // Plan stations (#490): on foot in one, the station takes the ship's place.
+  stationReader(c ?? undefined, actor?.id);
   const stationRows = c ? [...c.db.visibleStations.iter()] : [];
   const stationRowsRef = useRef(stationRows);
   stationRowsRef.current = stationRows;
@@ -1804,7 +1812,7 @@ export default function App({
       cancelled = true;
       if (retryTimer !== undefined) clearTimeout(retryTimer);
     };
-  }, [c, stationPlanKeys]);
+  }, [c, actor?.id, stationPlanKeys]);
   const stationVisit =
     c && actor
       ? [...c.db.ownStationVisit.iter()].find(
@@ -1812,6 +1820,7 @@ export default function App({
             row.characterId === actor.id && row.stationId === actor.shipId,
         )
       : undefined;
+  if (stationVisit && c) addStationRooms(c.db.ownStationRooms.iter());
   const stationBefore = useRef<(typeof stationRows)[number] | undefined>(
     undefined,
   );
@@ -9811,16 +9820,17 @@ export default function App({
               starter: c.db.ownBackground.iter().next().value,
               characters: roster.read(c.db, {
                 helmetOpen: evaSuitRow && !evaSuitRow.helmetSealed,
-                location:
-                  ownVitals?.state === "dead"
-                    ? "Dead"
-                    : evaBody
-                      ? "Outside the ship"
-                      : awaitingShip
-                        ? "Waiting for a ship"
-                        : stationVisit
-                          ? "On the station"
-                          : "On board",
+                location: evaBody
+                  ? evaBody.systemId === HOME_SYSTEM
+                    ? "Bosona"
+                    : (STAR_SYSTEMS.find(
+                        (system) => system.id === evaBody.systemId,
+                      )?.name ?? "Deep space")
+                  : stationVisit
+                    ? stationHere?.name
+                    : awaitingShip
+                      ? "Deep space"
+                      : undefined,
               }),
               activeId: actor?.id,
               limit: CHARACTER_SLOTS,
@@ -9859,6 +9869,7 @@ export default function App({
       enter: () => {
         if (actor && !entryBusy) setEntering(true);
       },
+      arrive: () => view.current?.arriveFromRoster(),
       cancel: () => setEntering(false),
       select: selectEntryCharacter,
       create: (name, look, choice) =>

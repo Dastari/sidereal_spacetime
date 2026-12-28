@@ -90,6 +90,7 @@ import {
   type VoxelCrewLayers,
   type VoxelCrewMotion,
 } from "./voxel-crew-clips";
+import { wornMeshes } from "./joined-body";
 import { createHairMotion } from "./crew-hair-motion";
 import { flightlineMotion } from "./crew-flightline-motion";
 import { createHeldMotion } from "./crew-held-motion";
@@ -378,9 +379,7 @@ export async function createVoxelCrewVisual(
     flightNeck?.forget();
   };
   const flightNeck = !options.mannequin
-    ? createFlightNeck(joints, container.skeletons[0], () =>
-        root.getChildMeshes(),
-      )
+    ? createFlightNeck(joints, container.skeletons[0], () => wornMeshes(root))
     : undefined;
   let heldStock: StockProfile | undefined;
   const heldMotion = createHeldMotion(
@@ -388,7 +387,7 @@ export async function createVoxelCrewVisual(
     rigRoot,
     visual,
     gaitSet && !options.mannequin
-      ? () => (headgear ??= headProfile(root.getChildMeshes()))
+      ? () => (headgear ??= headProfile(wornMeshes(root)))
       : undefined,
     () => heldStock,
     () => gaze?.sight ?? 0,
@@ -457,7 +456,7 @@ export async function createVoxelCrewVisual(
           UPPER,
           () =>
             (boots ??= bootProfiles(
-              root.getChildMeshes(),
+              wornMeshes(root),
               container.skeletons[0],
               joints,
             )),
@@ -1656,7 +1655,7 @@ export async function createVoxelCrewVisual(
     attachPart,
     /** The back or pack a slung weapon lies on; a new object only when its shape changes. */
     get wornBack() {
-      if (backStale || !back) back = wornBack(root.getChildMeshes(), back);
+      if (backStale || !back) back = wornBack(wornMeshes(root), back);
       backStale = false;
       return back;
     },

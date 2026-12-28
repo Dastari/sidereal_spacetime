@@ -346,3 +346,15 @@ it("strips error class names", () => {
   expect(plainError(new TypeError("no"))).toBe("no");
   expect(plainError("Error: SenderError: Name taken")).toBe("Name taken");
 });
+
+it("shows location and earned level before inventory arrives, including EVA", () => {
+  const reader = createRosterReader();
+  const db = database({
+    ownInventoryState: rows(),
+    ownProgress: rows({ characterId: "a", experience: 0n }),
+  });
+  const [a, b] = reader.read(db, { location: "Bosona" });
+  expect(a).toMatchObject({ location: "Bosona", level: 1 });
+  expect(b.level).toBeUndefined();
+  expect(reader.read(db)[0].location).toEqual("Wren");
+});

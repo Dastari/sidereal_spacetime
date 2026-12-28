@@ -878,6 +878,22 @@ def silos():
     r.put("barrel.4", 38.4, 25.4)
     r.put("barrel.4", 36.2, 24.0, 90)
     r.put("crate.stack.b", 26.6, 24.0)
+    # What comes in as rock lies in open bays, two rows with room for a lifter between them.
+    for y, row in ((13.4, ("iron", "crystal")), (6.4, ("ice", "iron"))):
+        for i, ore in enumerate(row):
+            r.put(f"bay.ore.{ore}", 26.7 + 4.1 * i, y)
+    for x, ore in ((15.4, "crystal"), (19.5, "ice")):
+        r.put(f"bay.ore.{ore}", x, 31.0)
+    r.put("lifter", 28.6, 9.8, 100)
+    # The way of the lifters from the refinery to the warehouse.
+    for y in (6.0, 10.0, 14.0):
+        r.put("mark.line.4", 24.0, y, 90)
+    for y in (6.0, 13.0):
+        r.put("mark.arrow.2", 20.0, y, 180)
+    for x in (26.0, 33.0):
+        r.put("mark.arrow.2", x, 20.0, 90)
+    for x in (30.0, 34.0):
+        r.put("mark.line.4", x, 23.2)
     r.person("crew.a", 31.0, 29.8, 200)
     r.person("crew.b", 35.4, 26.4, 180)
     return r
@@ -910,6 +926,20 @@ def arena():
     r.put("frame.target", 19.6, 23.0)
     r.put("frame.target", 22.4, 23.0)
     r.put("frame.wall.3", 23.0, 6.0, 0)
+    # The sides of the field in paint: a red and a blue corner to start from, and the ring for a duel.
+    r.put("mark.zone.6", 23.4, 15.4, 0, "cargo:red")
+    r.put("mark.zone.6", 41.6, 27.4, 0, "cargo:blue")
+    for x, y in ((40.2, 15.2), (15.2, 34.6)):
+        r.put("mark.ring.6", x, y)
+    # Along the walls those who wait: benches between the banners of both sides.
+    for x, paint in ((13.4, "cargo:red"), (50.0, "cargo:blue")):
+        r.wall("n", x, ["bench.2", "bench.2", 0.2, "cooler.1"], paint)
+    for x in (12.6, 18.6, 40.2, 42.0):
+        r.put("banner.hang.1", x, r.d - BACK - 0.11)
+    r.wall("s", 5.0, [("locker.row.2", "cargo:red")] * 3 + [0.3, "bench.2"])
+    r.wall("s", 42.0, ["bench.2", 0.3] + [("locker.row.2", "cargo:blue")] * 3)
+    r.wall("w", 13.0, ["bench.2", 0.3, "cooler.1"], "cargo:red")
+    r.wall("e", 22.0, ["bench.2", 0.3, "cooler.1"], "cargo:blue")
     r.person("crew.b", 11.0, 13.6, 160)
     r.person("crew.a", 20.0, 15.0, 30)
     return r
