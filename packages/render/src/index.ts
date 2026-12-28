@@ -1076,11 +1076,7 @@ async function buildWorld(
   const slowmo = Number(pageUrl?.searchParams.get("slowmo"));
   const presentationScale = slowmo > 0.02 && slowmo < 1 ? slowmo : 1;
   scene.animationTimeScale = presentationScale;
-  const transmissionLifecycle = maintainSceneTransmission(
-    scene,
-    () => debugFeatures.snapshot(),
-    () => [...lighting.globalLights, ...moldedLightRig(scene).globalLights],
-  );
+  const transmissionLifecycle = maintainSceneTransmission(scene);
   // Object selection performs one explicit click ray; camera/HUD use DOM input.
   scene.skipPointerMovePicking = true;
   scene.skipPointerDownPicking = true;
