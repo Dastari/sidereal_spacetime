@@ -161,7 +161,7 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
           kPa! > COMPARTMENT_PRESSURE.vacuumThresholdKpa && {
             losingAir: true,
           }),
-        ...(near.d <= HAND_REPAIR_REACH_M && { patch: near.id }),
+        ...(near.d <= HAND_REPAIR_REACH_M ? { patch: near.id } : { far: true }),
       },
     });
   }
@@ -215,7 +215,9 @@ export function shipTroubles(ship: ShipReadings): ShipTrouble[] {
           .filter(Boolean)
           .join(" · "),
         danger: vital,
-        ...(distance <= HAND_REPAIR_REACH_M && { patch: part.objectId }),
+        ...(distance <= HAND_REPAIR_REACH_M
+          ? { patch: part.objectId }
+          : { far: true }),
       },
     });
   }
@@ -280,6 +282,13 @@ export function droneRepair(
         order: "pay",
         ...(offer.credits && { price: creditsText(offer.credits) }),
       };
+    // Too little money: they still work with what the player brings.
+    if (offer?.possible)
+      return {
+        title: "Station drones",
+        detail: `Costs ${creditsText(offer.possibleCredits)}, or bring material`,
+        order: "send",
+      };
     // A station lends its drones; away from it the ship needs a bay of its own.
     const bay = Array.from(ship.mounts).some(({ component }) =>
       component.startsWith("drone-bay."),
@@ -302,7 +311,8 @@ export function droneRepair(
     };
   return {
     title: `Drones wait · ${progress}`,
-    detail: queue.statusReason,
+    // The first way is enough here: the line has no room for a second one.
+    detail: queue.statusReason.split(" or ")[0]!,
     waiting: true,
     // They go on by themselves when the shooting ends, or back at their berth.
     order: ["paused_combat", "paused_undocked"].includes(queue.status)

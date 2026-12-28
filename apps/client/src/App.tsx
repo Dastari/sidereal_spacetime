@@ -33,11 +33,16 @@ import { chartView } from "./chart-view";
 import { targetWindowChoice } from "./target-window-choice";
 import { openOwnStationService, ownStationHere } from "./own-station-service";
 import { letGoMark } from "./let-go";
-import { courseTo, goalPlaces, placesOf } from "./places";
+import { courseTo, goalPlaces, placeAt, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
-import { buyStationRepair, stationRepairOffer } from "./station-repair";
+import {
+  benchWork,
+  buyStationRepair,
+  openBenchRepair,
+  stationRepairOffer,
+} from "./station-repair";
 import { queueRepairBays } from "./ship-builder/queue-bays";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
@@ -141,7 +146,7 @@ import { nameText } from "@sidereal/canvas-ui/kit";
 import { playerTrade, tradeTargets, tradeCard } from "./player-trade";
 import { equipmentAppearance } from "./inventory";
 import { deathChoices } from "@sidereal/canvas-ui/rescue-panel";
-import { rescueLook, rescueState } from "./rescue";
+import { rescueLook, rescueState, strandedBy } from "./rescue";
 import {
   createAbilityClock,
   beaconToComeBack,
@@ -266,6 +271,8 @@ import { openAtmosphereService } from "./atmosphere-service";
 import { openEvaLinksService } from "./eva-links-service";
 import {
   atStationBerth,
+  SHIP_AWAY_NOTICE,
+  shipIsAway,
   cratesInBeams,
   berthLead,
   createDockingCommands,
@@ -443,13 +450,14 @@ import {
   tractorBeamsForScene,
   tractorLanding,
 } from "./tractor-beam-service";
-import { READ_PANEL, stationTips } from "./station-tips";
+import { BENCH_PANEL, READ_PANEL, stationTips } from "./station-tips";
 import {
   createPageScreens,
   type PageOptions,
   pageScreenDetails,
   pageScreenThing,
   pageScreenTip,
+  withGlasses,
   readPageThing,
   readScreenPanel,
   type ScreenStand,
@@ -1454,6 +1462,12 @@ export default function App({
             closeServicePanel,
             invalidate,
           );
+        case BENCH_PANEL:
+          return openBenchRepair(
+            connection,
+            stationSpot.current?.station.stationId ?? "",
+            { close: closeServicePanel, invalidate },
+          );
         case "contraband":
           return openContrabandService(connection, {
             close: closeServicePanel,
@@ -1611,6 +1625,7 @@ export default function App({
                 "drones",
                 "machine",
                 "contraband",
+                BENCH_PANEL,
                 "research",
                 "crane",
                 "law",
@@ -2966,6 +2981,11 @@ export default function App({
         view = shipScreensView({ ...shipView, screens });
       return shipPanelCameras(shipDoc, screens, view, screenId);
     },
+    still: () => view.current?.cameraRate() === 0,
+    // The window about a screen has no picture at all: the state of the server stands.
+    pictured: (screenId, cameraId) =>
+      pageScreens.state.used !== screenId ||
+      !!view.current?.cameraPictured(screenId, cameraId),
     wirable(screenId) {
       const { shipDoc, ownsCurrentShip } = panelFacts.current,
         db = connection.current?.db;
@@ -3693,6 +3713,7 @@ export default function App({
     target: c && ready ? quests.target() : undefined,
     spot: stationSpot.current,
     ownShip: stationSpot.current && c ? ownShipDoor(c.db) : undefined,
+    shuttle: !!stationSpot.current && !!c && shipIsAway(c.db),
     aboard:
       acceptedInterior && actor?.connected && !seated && !evaBody
         ? {
@@ -3974,7 +3995,10 @@ export default function App({
             },
           })
         : undefined) ??
-      autopilotNotice(ship?.id, shipOrder) ??
+      autopilotNotice(ship?.id, shipOrder, undefined, seated) ??
+      (stationSpot.current && c && shipIsAway(c.db)
+        ? SHIP_AWAY_NOTICE
+        : undefined) ??
       batteryNews ??
       activeMiningNotice(c?.db, actor?.shipId) ??
       (outsideViewHint && !outsideView ? OUTSIDE_VIEW_HINT : undefined) ??
@@ -4108,7 +4132,7 @@ export default function App({
       // On a station it is the medical room there.
       respawnAt: stationHere
         ? `on ${nameText(stationHere.name)}`
-        : gameShipAccess && ship
+        : (gameShipAccess || (evaBody && ownsCurrentShip)) && ship
           ? `aboard ${nameText(ship.name)}`
           : undefined,
       beacon: beaconToComeBack(placedGear),
@@ -4120,6 +4144,11 @@ export default function App({
             actor.shipId,
             !!gameShipAccess,
             evaModelOfDocument(constructionInstance?.documentJson)?.entries,
+            strandedBy(
+              prefabShip?.doc.mounts,
+              currentShipDamage,
+              c.db.ownShipPropellant.shipId.find(actor.shipId) ?? undefined,
+            ),
           )
         : undefined,
     struck: ownStruck,
@@ -4423,7 +4452,8 @@ export default function App({
             stations: stationRows,
             hatches: hatches!,
             body: evaBody,
-            home: ship,
+            // Down in its hangar it has no door to space.
+            home: ship && !inHangar(c.db, ship.id) ? ship : undefined,
           })
         : undefined,
     trade,
@@ -4635,6 +4665,7 @@ export default function App({
             );
           },
           shops: shopThings(c),
+          mend: benchWork(c.db, spot.station.stationId)?.name,
           work: quests.marks(),
           sentTo: quests.sentTo(),
           shuttle: !atStationBerth(c.db),
@@ -4688,6 +4719,10 @@ export default function App({
         deckSalvage.find((item) => item.id === id);
     } else {
       if (couch && shipSeatPose(couch) === "lie") pose = "lying";
+      const glassUse = (place: PageScreenPlace) => ({
+        distanceM: Math.hypot(place.at[0] - at.x, place.at[1] - at.y),
+        blocked: seated,
+      });
       const tips = shipTips({
         at,
         ship: prefabShip,
@@ -4754,7 +4789,11 @@ export default function App({
         ],
         ground,
         machines: deckHere
-          ? machineTips({ deckId: deckHere, ...at }, factoryLines ?? [])
+          ? withGlasses(
+              machineTips({ deckId: deckHere, ...at }, factoryLines ?? []),
+              machinePages,
+              glassUse,
+            )
           : [],
         reactors: [...c.db.ownShipSwitches.iter()].flatMap((row) => {
           const id = "mount:" + row.mountId;
@@ -4768,12 +4807,15 @@ export default function App({
         details: detailsOf,
       });
       const consoles = screenPlaces.current.map((place) =>
-        pageScreenTip(place, {
-          distanceM: Math.hypot(place.at[0] - at.x, place.at[1] - at.y),
-          blocked: seated,
-        }),
+        pageScreenTip(place, glassUse(place)),
       );
-      near = [...tips.near, ...deckSalvage, ...consoles];
+      // A machine offers its glass itself.
+      const own = new Set(machinePages.map(({ id }) => pageScreenThing(id)));
+      near = [
+        ...tips.near,
+        ...deckSalvage,
+        ...consoles.filter(({ id }) => !own.has(id)),
+      ];
       object = (id) =>
         tips.object(id) ??
         deckSalvage.find((item) => item.id === id) ??
@@ -6879,21 +6921,22 @@ export default function App({
                     const { uiState, ship } = live.current,
                       nav = uiState.tactical,
                       db = connection.current?.db;
-                    const goal =
-                      nav &&
-                      db &&
-                      ship &&
-                      (typeof to === "string"
-                        ? courseTo(
-                            {
-                              stations: db.visibleStations.iter(),
-                              gates: db.visibleTransitGates.iter(),
-                              owned: db.visibleOwnStations.iter(),
-                            },
-                            to,
-                            ship,
-                          )
-                        : to);
+                    const rows = db && {
+                        stations: [...db.visibleStations.iter()],
+                        gates: [...db.visibleTransitGates.iter()],
+                        owned: [...db.visibleOwnStations.iter()],
+                      },
+                      place =
+                        typeof to === "string" || !rows
+                          ? to
+                          : (placeAt(rows, to) ?? to),
+                      goal =
+                        nav &&
+                        rows &&
+                        ship &&
+                        (typeof place === "string"
+                          ? courseTo(rows, place, ship)
+                          : place);
                     if (!goal) return;
                     autopilot.set(nav.scope, goal);
                     if (nav.canPilot && (autopilot.active || !stopField()))
@@ -8247,7 +8290,9 @@ export default function App({
                 body: evaBody,
                 rows: logicRows,
                 motions: c.db.visibleShipMotion.iter(),
-                descriptions: c.db.visibleShipDescriptions.iter(),
+                descriptions: [...c.db.visibleShipDescriptions.iter()].filter(
+                  ({ shipId }) => !inHangar(c.db, shipId),
+                ),
               }),
               ...stationHatchCues(stationRows, evaBody, evaShipPose, hatches!),
             ]
@@ -9773,7 +9818,9 @@ export default function App({
                       ? "Outside the ship"
                       : awaitingShip
                         ? "Waiting for a ship"
-                        : "On board",
+                        : stationVisit
+                          ? "On the station"
+                          : "On board",
               }),
               activeId: actor?.id,
               limit: CHARACTER_SLOTS,

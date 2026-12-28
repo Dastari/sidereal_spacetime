@@ -188,6 +188,8 @@ export function createAutopilotNotice() {
     ship: string | undefined,
     order: (ShipOrder & { struckUntilMicros: bigint }) | undefined,
     nowMs = Date.now(),
+    /** This player sits at the helm: the ship brakes because no key is pressed, not for want of a pilot. */
+    seated = false,
   ): ContextNotice | undefined => {
     if (ship !== shipId) {
       shipId = ship;
@@ -199,11 +201,13 @@ export function createAutopilotNotice() {
       flying = true;
       ended = "";
       if (order.reason === NOBODY_FLIES)
-        return {
-          title: NOBODY_FLIES,
-          lines: ["The ship comes to rest by itself."],
-          ...{ seconds: 8, icon: "autopilot", tone: "warning" },
-        };
+        return seated
+          ? undefined
+          : {
+              title: NOBODY_FLIES,
+              lines: ["The ship comes to rest by itself."],
+              ...{ seconds: 8, icon: "autopilot", tone: "warning" },
+            };
       return Number(order.struckUntilMicros / 1000n) > nowMs
         ? {
             title: "Ship under fire",

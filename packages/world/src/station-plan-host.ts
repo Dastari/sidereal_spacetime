@@ -621,9 +621,7 @@ export function leaveStation(ctx: Context) {
     plan &&
     !shuttleStop(plan, { deck: visit.deck, x: actor.localX, y: actor.localY })
   )
-    fail(
-      "The shuttle to your ship leaves from the berth boards. Reload the page if you do not see it there",
-    );
+    fail("The shuttle to your ship leaves from the departures boards");
   requireFree(ctx, actor);
   if (!returnToShip(ctx, actor.id))
     fail("Your ship has no room for you, or is not there any more");
@@ -734,8 +732,12 @@ export function stepStationActor(
             ? visit.revision
             : visit.revision + 1n,
       });
-      // Onto a stair, into a lift or to another deck: they see other rooms from the same spot.
-      if (next.deck !== visit.deck || next.linkId !== visit.linkId)
+      // Onto a stair, into a lift, a hangar or to another deck: they see other rooms from the same spot.
+      if (
+        next.deck !== visit.deck ||
+        next.linkId !== visit.linkId ||
+        hangarId !== place.hangarId
+      )
         syncStationSight(ctx.db, ctx.db.character.id.find(actor.id)!);
     }
   }

@@ -135,7 +135,6 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
   ];
   const view = (): ShopView => ({
     name: shop.name,
-    sign: shop.neon.text,
     icon: shopIcon(shop.neon.icon),
     accent: shop.neon.color,
     goods: [
@@ -285,7 +284,6 @@ export function sampleFreight(ui: Pick<CanvasUI, "invalidate">, ship?: string) {
   });
   const view = (): FreightView => ({
     name: shop.name,
-    sign: shop.neon.text,
     icon: shopIcon(shop.neon.icon),
     accent: shop.neon.color,
     balance: 2_400,

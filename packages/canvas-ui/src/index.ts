@@ -21,7 +21,11 @@ import {
   type TargetVitals,
   type TrackedMarker,
 } from "./target-reticle";
-import { flightHudPixels, onlyReadingsDiffer } from "./flight-diagnostics-hud";
+import {
+  changedFields,
+  flightHudPixels,
+  onlyReadingsDiffer,
+} from "./flight-diagnostics-hud";
 import { createFlightDiagnostics } from "./flight-diagnostics";
 import {
   createNetworkDiagnostics,
@@ -243,6 +247,7 @@ import {
   type CanvasUIPaintMetrics,
 } from "./toolkit";
 import { sceneSurface } from "./scene-surface";
+import { FLY_TO_TASK, taskToFlyTo } from "./task-course";
 import {
   createTalkWindow,
   drawQuestTracker,
@@ -1238,7 +1243,7 @@ export function createGameUI(
     }
     // The autopilot flies to what is selected. Without that, to the waypoint.
     if (on("autopilot") && !state.tactical?.active) {
-      const way = targetView()?.rows.find((r) => r.key === "P" && r.allowed);
+      const way = flyRow();
       if (way) {
         currentActions.target!.choose(way.id);
         return true;
@@ -1283,6 +1288,11 @@ export function createGameUI(
         state.tactical.waypoint
       ) {
         tactical.togglePilot();
+        return true;
+      }
+      const toTask = on("autopilot") && flyToTask();
+      if (toTask) {
+        toTask();
         return true;
       }
     }
@@ -2147,6 +2157,14 @@ export function createGameUI(
     !inventory?.isOpen()
       ? currentActions.target?.read()
       : undefined;
+  /** What the key of the autopilot does with the selected thing. */
+  const flyRow = () =>
+    targetView()?.rows.find((r) => r.key === "P" && r.allowed);
+  /** The same key without a selection: the way to the followed job. */
+  const flyToTask = () => {
+    const at = atHelm() && actions.courseTo ? taskToFlyTo(state) : undefined;
+    return at && (() => actions.courseTo?.(at));
+  };
   const targetHint = (): TargetHint | undefined =>
     state.hasActor &&
     state.connected &&
@@ -2924,7 +2942,7 @@ export function createGameUI(
             state.tactical.waypoint &&
             actions.autopilot
               ? tactical.togglePilot
-              : undefined,
+              : flyToTask(),
           autopilotWhy: !atHelm()
             ? undefined
             : !state.tactical?.waypoint
@@ -3373,6 +3391,9 @@ export function createGameUI(
               : lessonKeys({
                   helm: state.seated,
                   deck: state.interior,
+                  outside: !!state.eva,
+                  fly:
+                    flyRow()?.label ?? (flyToTask() ? FLY_TO_TASK : undefined),
                   call: canCall() && !phase,
                   docked: phase === "docked",
                   held: !!phase && berthHoldsShip(phase),
@@ -4598,6 +4619,7 @@ export function createGameUI(
             markPaints: metrics.markPaints,
             uploadedBytes: metrics.uploadedBytes,
             paintMs: metrics.paintMs,
+            causes: metrics.causes,
           }
         : {
             repaints: 0,
@@ -4674,6 +4696,10 @@ export function createGameUI(
         ui.recordSkippedUnchanged?.();
         return;
       }
+      for (const cause of stateEqual
+        ? ["actions or service"]
+        : changedFields(prev, next))
+        ui.because?.(cause);
       if (
         !visualStateEqual(prev.characterAppearance, next.characterAppearance)
       ) {

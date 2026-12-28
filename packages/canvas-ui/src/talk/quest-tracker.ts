@@ -20,6 +20,10 @@ export const lessonKeys = (at: {
   readonly helm: boolean;
   /** The deck is in the picture, not the ship from outside. */
   readonly deck: boolean;
+  /** Floating outside in a suit. */
+  readonly outside?: boolean;
+  /** The autopilot can fly to what is selected: what its key does. */
+  readonly fly?: string;
   /** No station has been asked yet, and one can be called. */
   readonly call?: boolean;
   /** At the berth: there is nothing left to fly. */
@@ -36,6 +40,7 @@ export const lessonKeys = (at: {
       : at.helm
         ? [
             ...(at.deck ? ([[["view"], "Look outside"]] as const) : []),
+            ...(at.fly ? ([[["autopilot"], at.fly]] as const) : []),
             ...(at.call ? ([[["comms"], "Call the station"]] as const) : []),
             ...(at.control === "offered"
               ? ([[["interact"], "Dock for me"]] as const)
@@ -49,8 +54,8 @@ export const lessonKeys = (at: {
             ...(at.deck ? [] : ([[["view"], "Look inside"]] as const)),
           ]
         : [
-            [["forward", "left", "back", "right"], "Walk"],
-            [["interact"], "Use"],
+            [["forward", "left", "back", "right"], at.outside ? "Fly" : "Walk"],
+            [["interact"], at.outside ? "Go in at a hatch" : "Use"],
           ];
 
 /** Changes when the tracker or the notice has to be painted again, also while nothing else happens. */
@@ -298,4 +303,6 @@ export interface QuestNoticeView {
   readonly detail: string;
   /** On the clock of `performance.now()`. */
   readonly until: number;
+  /** It ended badly. */
+  readonly failed?: boolean;
 }

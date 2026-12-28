@@ -1,4 +1,4 @@
-/** A ship without air (#1563): what keeps its people alive, and the tow that one press calls. The server
+/** A ship without air (#1563) or one that cannot fly any more: what keeps its people alive, and the tow that one press calls. The server
  * decides whether it comes. The same lines stand under the death screen and at the top of the picture. */
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
@@ -11,6 +11,8 @@ export interface RescueState {
   readonly suit: boolean;
   /** There is air again, and the tow still comes. */
   readonly air?: boolean;
+  /** There is air, but the ship cannot get anywhere by itself: "No fuel". */
+  readonly stranded?: string;
   /** A tow can be called, or comes at this server time (µs since the epoch). */
   readonly tow?: "offer" | { readonly atMicros: bigint };
 }
@@ -33,7 +35,7 @@ export function deathChoices(
 
 /** Exported for tests. */
 export function rescueText(
-  { suit, tow, air }: RescueState,
+  { suit, tow, air, stranded }: RescueState,
   dead: boolean,
   wallMicros: number,
 ) {
@@ -43,7 +45,9 @@ export function rescueText(
       : 0;
   return {
     title: air
-      ? "Tow on its way"
+      ? tow === "offer" && stranded
+        ? `${stranded}. The ship cannot fly`
+        : "Tow on its way"
       : dead
         ? "No air aboard. You wake up in a rescue suit"
         : suit

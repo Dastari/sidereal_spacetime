@@ -404,6 +404,7 @@ export function createShopGoods(
         namePrefix: `shop-batch:${layout.rooms[0]}`,
         manualUpdate: true,
         tileSizeM: 16,
+        leaveScene: true,
       });
     }
     function scheduleRebatch() {

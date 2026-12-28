@@ -945,7 +945,7 @@ describe("station berths", () => {
     f.db.stationPlanHost.rows[0].stage = "testers";
     expect(() => f.ask(who)).toThrow("No such station");
     f.db.stationTester.insert({ owner: who.owner });
-    expect(() => f.ask(who, "nope")).toThrow("That berth does not fit");
+    expect(() => f.ask(who, "nope")).toThrow("No such berth");
     const far = f.install(2, { x: 9000, y: 0, heading: 0 });
     f.db.stationTester.insert({ owner: far.owner });
     expect(() => f.ask(far)).toThrow("Fly closer");
@@ -1634,7 +1634,7 @@ describe("a hatch without a ship is an airlock (#772)", () => {
       leave = () => leaveStation(v.f.context(v.who.owner)),
       board = plan.fixtures.find(({ kind }) => kind === "berth-board")!;
     v.stand(-1);
-    expect(leave).toThrow("berth boards");
+    expect(leave).toThrow("departures boards");
     Object.assign(v.actor(), { localX: board.at[0], localY: board.at[1] - 2 });
     leave();
     expect(v.ashore()).toBe(false);

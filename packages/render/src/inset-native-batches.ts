@@ -37,6 +37,16 @@ export interface InsetNativeBatchOptions {
    * frustum-cullable. Small groups stay a single batch.
    */
   tileSizeM?: number;
+  /**
+   * Merged pieces leave the list of the scene, which many steps walk in every
+   * frame. They stay below their parent, for picking, outlines and disposal.
+   */
+  leaveScene?: boolean;
+  /**
+   * Pieces of this one see-through material are merged too. Only for a thin
+   * even glass, where it does not show which pane is drawn first.
+   */
+  seeThrough?: Material;
 }
 
 function sourceGeometryOf(mesh: AbstractMesh): Mesh | undefined {
@@ -105,6 +115,12 @@ const LONG_ROOM_MIN_TRIANGLES = 12_000;
 /** Minimum average triangles per tile so light rooms do not fracture into sparse draws. */
 const MIN_TRIS_PER_TILE = 8_000;
 const LONG_ROOM_MIN_TRIS_PER_TILE = 5_000;
+
+/** Pieces that a batch took out of the list of the scene. */
+const offList = new WeakSet<AbstractMesh>();
+function returnToScene(mesh: AbstractMesh) {
+  if (offList.delete(mesh) && !mesh.isDisposed()) mesh.getScene().addMesh(mesh);
+}
 
 /** Extracts a compacted VertexData containing only the triangles in `triIndices`. */
 function sliceVertexData(
@@ -184,7 +200,8 @@ export function createInsetNativeBatches(
       mesh.metadata?.hullDecal ||
       mesh.metadata?.decal ||
       mesh.alphaIndex !== Number.MAX_VALUE ||
-      material.needAlphaBlendingForMesh(geom) ||
+      (material !== options.seeThrough &&
+        material.needAlphaBlendingForMesh(geom)) ||
       material.needAlphaTestingForMesh(geom) ||
       material.zOffset !== 0 ||
       material.zOffsetUnits !== 0 ||
@@ -318,6 +335,7 @@ export function createInsetNativeBatches(
             mesh.visibility = v;
             mesh.setEnabled(v > 0);
             mesh.isVisible = v > 0 && v < 1;
+            if (mesh.isVisible) returnToScene(mesh);
             if (mesh.isVisible && mesh instanceof Mesh) uploadGeometry(mesh);
           });
         }
@@ -510,6 +528,11 @@ export function createInsetNativeBatches(
       }
     };
     update();
+    if (options.leaveScene)
+      for (const mesh of acceptedSet) {
+        offList.add(mesh);
+        scene.removeMesh(mesh);
+      }
     // Accepted pieces are never drawn by themselves; these are.
     for (const mesh of sources)
       if (!acceptedSet.has(mesh) && mesh instanceof Mesh) uploadGeometry(mesh);
@@ -531,6 +554,7 @@ export function createInsetNativeBatches(
         for (const mesh of acceptedSet) {
           controls.delete(mesh);
           if (!mesh.isDisposed()) mesh.isVisible = true;
+          returnToScene(mesh);
         }
         for (const mesh of meshes) mesh.dispose(false, false);
       },
