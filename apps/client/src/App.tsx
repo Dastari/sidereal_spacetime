@@ -49,6 +49,7 @@ import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
 import { gameAudio } from "./game-audio";
+import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { lockerSound, lockerDesign } from "./fitting-audio";
@@ -574,7 +575,7 @@ import {
   type BodyReading,
 } from "./screen-effects";
 import { readStationChatter, writeStationChatter } from "./station-chatter";
-import { ideaInSpace, readIdeas, writeIdeas } from "./ideas";
+import { ideaInSpace, readIdeas, writeIdeas, type Idea } from "./ideas";
 import { nextGoal, readMeans, withGoal } from "./goals";
 import {
   activeAppearance,
@@ -881,7 +882,7 @@ export default function App({
   );
   const [chatter, setChatter] = useState(readStationChatter);
   const [ideas, setIdeas] = useState(readIdeas);
-  const spaceIdea = useRef<string | undefined>(undefined);
+  const spaceIdea = useRef<Idea | undefined>(undefined);
   const goal = useRef<string | undefined>(undefined);
   /** On a station the server does not send the inside of the own ship: what it was there still counts. */
   const goalShip = useRef<Parameters<typeof readMeans>[2]>(undefined);
@@ -4029,7 +4030,9 @@ export default function App({
           })
         : undefined) ??
       (seated && c && ready ? radioNotice(c.db) : undefined) ??
-      autopilotNotice(ship?.id, shipOrder, undefined, seated) ??
+      autopilotNotice(ship?.id, shipOrder, undefined, seated, () =>
+        c ? dockingPanel(c.db, seated) : undefined,
+      ) ??
       (stationSpot.current && c && shipIsAway(c.db)
         ? SHIP_AWAY_NOTICE
         : undefined) ??
@@ -8454,6 +8457,19 @@ export default function App({
       inspect: false,
       grid: false,
       seated: deliverInterior && (seated || !!couch || !!constructionSeat),
+      nextView: seated
+        ? "helm"
+        : airlock || nearbyButton?.airlock || evaBody
+          ? "eva"
+          : helmHere &&
+              actor &&
+              station &&
+              Math.hypot(
+                actor.localX - station.localX,
+                actor.localY - station.localY,
+              ) <= HELM_REACH_M
+            ? "helm"
+            : undefined,
       ...(() => {
         const seat =
           deliverInterior && (seated || couch || constructionSeat)

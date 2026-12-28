@@ -1,4 +1,5 @@
 import { createOpaquePlanetPreparationMaterial } from "./planet-shadow-preparation-material";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Light } from "@babylonjs/core/Lights/light";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
@@ -11,6 +12,15 @@ class PreparationMesh extends Mesh {
   snapshot: Light[] = [];
   override get lightSources(): Light[] {
     return this.snapshot;
+  }
+}
+/** Babylon resynchronizes the inclusion arrays in the base constructor,
+ * even with dontAddToScene. A regular key joins every mesh, then leaves on
+ * setEnabled(false), invalidating every lit shader twice for each planet.
+ * This override runs during construction, before any instance fields exist. */
+class PreparationKey extends DirectionalLight {
+  override canAffectMesh(mesh: AbstractMesh) {
+    return mesh instanceof PreparationMesh;
   }
 }
 export interface PlanetShadowPreparationRequest {
@@ -67,13 +77,12 @@ export function createPlanetShadowPreparation(
         // Respect the handover before allocating it as well as between links.
         await options.yield();
         check();
-        key = new DirectionalLight(
+        key = new PreparationKey(
           "planet-preparation-key",
           options.hero.direction.clone(),
           scene,
           true,
         );
-        // dontAddToScene avoids even transient changes to visible meshes' light lists.
         key.setEnabled(false);
         key.specular.copyFrom(options.hero.specular);
         key.diffuse.copyFrom(options.hero.diffuse);

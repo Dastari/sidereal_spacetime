@@ -85,6 +85,8 @@ export type FloorState = {
   powered: boolean;
   /** False while nothing carries the heat of its machines away. */
   cooled?: false;
+  /** Shared pipe supply, measured in whole microlitres. Absent on unmetered floors. */
+  fuel?: { remaining: number; perKj: number; capacity: number };
   layout: FactoryLayout;
   /** By lane, see `laneIds`: a small machine is one lane. */
   plants: Record<string, Plant>;
@@ -423,13 +425,23 @@ export function stepFloor(floor: Floor, rivals?: () => void) {
   state.tick++;
   if (state.tick % PLANT_TICKS === 0 && state.layout.machines.length) {
     if (state.powered) pump(floor);
-    // A floor has as much as it needs of what the station or the ship delivers.
-    const coolingKj = state.cooled === false ? 0 : 1e6;
+    // Each connected fuel tap draws from the same tank. operate() charges only
+    // actual work, after checking the order, materials, power and cooling.
+    const { fuel } = state;
+    const available = fuel ? Math.floor(fuel.remaining / fuel.perKj) : 1e6;
+    const coolingKj = state.cooled === false ? 0 : Number.MAX_SAFE_INTEGER;
+    const pipe = {
+      powerKj: Number.MAX_SAFE_INTEGER,
+      coolingKj,
+      fuelKj: available,
+    };
     const taps = Object.fromEntries(
       Object.keys(state.plants).map((id) => [
         id,
         state.powered && !state.broken?.includes(machineOfLane(id))
-          ? { powerKj: 1e6, coolingKj, fuelKj: 1e6 }
+          ? fuel
+            ? pipe
+            : { ...pipe }
           : { powerKj: 0, coolingKj: 0, fuelKj: 0 },
       ]),
     );
@@ -442,6 +454,7 @@ export function stepFloor(floor: Floor, rivals?: () => void) {
       [],
       taps,
     );
+    if (fuel) fuel.remaining -= (available - pipe.fuelKj) * fuel.perKj;
     for (const [id] of at)
       state.status[id] =
         result[id] ?? (orders?.[id]?.paused ? "paused" : "idle");

@@ -34,3 +34,19 @@ export function definesThatMatter(defines: string) {
     .map((one) => one + "\n")
     .join("");
 }
+
+/** A room of repeated finishes asks for the same long list at every draw
+ * when the lights change. Keep the exact input, never a material or effect.
+ * The oldest entry leaves first, bounding the cost of a long flight. */
+export function createDefineCache(normalize = definesThatMatter, limit = 256) {
+  const normalized = new Map<string, string>();
+  return (defines: string) => {
+    const known = normalized.get(defines);
+    if (known !== undefined) return known;
+    const value = normalize(defines);
+    normalized.set(defines, value);
+    if (normalized.size > limit)
+      normalized.delete(normalized.keys().next().value!);
+    return value;
+  };
+}

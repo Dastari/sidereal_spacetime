@@ -1,3 +1,4 @@
+import { visiblePipelines } from "./visible-pipelines";
 import { createEntryBeam } from "./entry-beam";
 import { qualitySession } from "./quality-session";
 import {
@@ -125,7 +126,7 @@ import {
   createLocalLightBudget,
   type LocalLightLimit,
 } from "./local-light-budget";
-import { createAntialiasing } from "./antialiasing-pipeline";
+import { prepareWorldAntialiasing } from "./antialiasing-pipeline";
 import { createTargetView } from "./target-view";
 import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
@@ -669,6 +670,8 @@ export type SceneState = {
   inspect: boolean;
   grid: boolean;
   seated?: boolean;
+  /** Which transition is within reach on this deck. Scheduling only. */
+  nextView?: "helm" | "eva";
   seatFacing?: number;
   seatContact?: SeatContact;
   sprinting?: boolean;
@@ -1153,6 +1156,11 @@ async function buildWorld(
   camera.minZ = 0.1;
   camera.maxZ = 1600;
   options.onScene?.(scene);
+  const finishAntialiasing = prepareWorldAntialiasing(scene, camera, {
+    initialMode: pageUrl?.searchParams.get("aa"),
+    initial: preferences.smoothing,
+    temporalResetIntegrated: true,
+  });
   // The canvas entry screen covers startup. Rendering each partial GLB assembly
   // compiles transient material/effect combinations before the final lighting
   // and visibility state exists, competing with asset decoding on slower GPUs.
@@ -2365,11 +2373,7 @@ async function buildWorld(
   let resizeFrame: number | undefined,
     aaFrame: number | undefined,
     ssaoFrame: number | undefined;
-  const antialiasing = createAntialiasing(scene, camera, {
-    initialMode: pageUrl?.searchParams.get("aa"),
-    initial: preferences.smoothing,
-    temporalResetIntegrated: true,
-  });
+  const antialiasing = finishAntialiasing();
   // Molded-plastic contact shading (optional SSAO over the pre-pass targets; see contact-shading.ts).
   const contactShading = createContactShading(
     scene,
@@ -3089,6 +3093,15 @@ async function buildWorld(
   ];
   let arrival: ReturnType<typeof createEntryBeam> | undefined;
   let firstFrame = true;
+  const pipelineHistory = visiblePipelines(scene, () =>
+    firstFrame || options.isPresentationSuspended?.() || scene.isDisposed
+      ? undefined
+      : jumpNow()
+        ? "jump"
+        : state.seated && playerView === "flight"
+          ? "helm"
+          : playerView,
+  );
   const firstFrameGate = createFirstFrameGate(scene);
   /** The same for the rooms of a station, which the loading screen waits for. */
   const createStationGate = () =>
@@ -3805,8 +3818,28 @@ async function buildWorld(
     }
     prefabView?.setInterior(state.interior);
     updateInteriorScope();
-    if (vesselPresented && !state.awaitingInterior)
-      prefabView?.warmInactiveBank?.(2);
+    const helmNext =
+      state.nextView === "helm" && !state.eva && !state.airlockCycle;
+    if (
+      vesselPresented &&
+      !state.awaitingInterior &&
+      prefabView?.warmInactiveBank
+    ) {
+      // Share the shader budget with other preparations. At the chair a
+      // flight draw can be needed next, even before the usual quiet delay.
+      const budget = shaderBudget(scene);
+      for (
+        let i = 0;
+        i < 2 &&
+        !budget.due(helmNext && state.interior ? "next" : "background");
+        i++
+      ) {
+        const at = performance.now();
+        const more = prefabView.warmInactiveBank(1);
+        budget.charge(at);
+        if (!more) break;
+      }
+    }
     if (!firstFrame && worldPipelinePrewarm.supported) {
       const targetRev = worldPipelinePrewarm.targetRevision();
       if (targetRev !== lastPipelineTargetRevision || evaPrewarmDirty) {
@@ -3834,6 +3867,7 @@ async function buildWorld(
           "planet-arrival",
         );
       }
+      worldPipelinePrewarm.preferHelm(helmNext);
       worldPipelinePrewarm.step();
     }
     if (
@@ -4687,6 +4721,7 @@ async function buildWorld(
           ...fastSnapshot?.activeStats(),
           renderBackend: createdEngine.active,
           webgpuPipelines: worldPipelinePrewarm.snapshot(),
+          pipelineHistory,
           snapshotRendering: fastSnapshot?.snapshot(),
           debugFeatures: debugFeatures.snapshot(),
           debugOverlays: debugFeatures.overlaySnapshot(),
