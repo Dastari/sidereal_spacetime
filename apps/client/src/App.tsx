@@ -84,6 +84,7 @@ import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import {
   hasStationPlan,
   hostedStation,
+  nameHomeStations,
   visitDeckId,
 } from "@sidereal/sim/station-structure";
 import { addStationRooms } from "./station-room-loader";
@@ -1820,6 +1821,7 @@ export default function App({
   // Plan stations (#490): on foot in one, the station takes the ship's place.
   stationReader(c ?? undefined, actor?.id);
   const stationRows = c ? [...c.db.visibleStations.iter()] : [];
+  nameHomeStations(stationRows);
   const stationRowsRef = useRef(stationRows);
   stationRowsRef.current = stationRows;
   const stationPlanKeys = stationRows

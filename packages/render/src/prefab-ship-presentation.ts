@@ -98,6 +98,8 @@ export interface PrefabShipViewHandle {
   setCovers?(kinds: string): boolean;
   /** The name its player gave it, on the hull; empty for the design's. Says if it changed. */
   setName?(name: string): boolean;
+  /** A station core: whether the landing pad stands at its bow. */
+  setBowDoor?(stands: boolean): void;
   /** Animate door leaves (airlock outer door from the EVA cycle, interior doors on approach). */
   updateDoors(input: import("./prefab-ship/doors").DoorUpdate): void;
   /** Wall button lights and press flashes by button device id (ship logic). */
@@ -409,6 +411,18 @@ export async function loadPrefabShipPresentation(
         ).attachHall(scene, view.root, doc)
       : undefined;
     if (hold) cleanups.push(hold.dispose);
+    const bow =
+      doc.id === "ind.s.station-core"
+        ? (await import("./prefab-ship/bow-door")).createBowDoor(
+            scene,
+            view.root,
+            doc.theme,
+          )
+        : undefined;
+    if (bow) {
+      bow.setInside(interior);
+      cleanups.push(bow.dispose);
+    }
     const exhaust = createShipExhaust(
       scene,
       doc.id === "fed.m.wayfarer" ? shipRoot : view.root,
@@ -943,12 +957,17 @@ export async function loadPrefabShipPresentation(
         covers.setView(next ? "deck" : "flight");
         wounds?.setView(next ? "deck" : "flight");
         panels.setView(next ? "deck" : "flight");
+        bow?.setInside(next);
         adapt();
         notifySceneViewTransition(scene, next ? "view:deck" : "view:flight");
         logMetrics();
       },
       metrics: () => view.metrics(),
-      updateDoors: (input) => doors.update(input),
+      updateDoors(input) {
+        doors.update(input);
+        bow?.update(input.actors, input.dt);
+      },
+      ...(bow && { setBowDoor: bow.setStands }),
       updatePanels: (lights, nowMs) => panels.update(lights, nowMs),
       glowMasks: () => glowBatches.proxies,
       holdGlowMasks: (on) => glowBatches.holdExact(on),

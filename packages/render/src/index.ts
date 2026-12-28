@@ -1,3 +1,4 @@
+import { homePadId } from "@sidereal/content/home-pad";
 import { visiblePipelines } from "./visible-pipelines";
 import { createRosterArrivals, type ArrivalCue } from "./roster-arrivals";
 import { qualitySession } from "./quality-session";
@@ -1379,6 +1380,7 @@ async function buildWorld(
         ({ createRemoteShipExteriors }) =>
           createRemoteShipExteriors(scene, sharedShips.store, {
             viewDependentDetail: true,
+            stagePrototypes: true,
             localShipId: () =>
               vesselPresented ? sharedShips.localShipId() : undefined,
             warmShipId: sharedShips.warmShipId,
@@ -3959,6 +3961,10 @@ async function buildWorld(
     const named =
       (aboard && remoteShips?.ownName(aboard)) || state.shipName || undefined;
     if (named !== undefined) prefabView?.setName?.(named);
+    if (prefabView?.setBowDoor && aboard)
+      prefabView.setBowDoor(
+        !!state.stations?.some(({ id }) => id === homePadId(aboard)),
+      );
     deckLight.dim(
       prefabView?.darkRooms?.() ?? 0,
       prefabView?.unlitRooms?.() ?? 0,
@@ -4322,12 +4328,19 @@ async function buildWorld(
           (until) =>
             jumpGates.prepare(preview.gates, frameStarted / 1000, until),
           () => !stagedDock || docks.ready(stagedDock),
+          (until) => {
+            // Visible traffic shares the time, but never holds a jump open.
+            remoteShips?.prepareNearest(displayed, until);
+            return true;
+          },
         ],
         options.sharedWorld?.arrivalReady,
       );
     else {
       prepareArrival(undefined, []);
+      const until = performance.now() + 2.5;
       environment.prepareArrival(undefined, performance.now() + 1, fogMotion);
+      remoteShips?.prepareNearest(displayed, until);
     }
     if (
       stationExteriors.update(

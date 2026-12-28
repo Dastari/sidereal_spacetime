@@ -96,9 +96,17 @@ export function roofPrint(out: SignQuads, print: RoofPrint, z: number) {
   );
   const { cap, width } = print;
   if (print.kind === "name") {
-    page.mark("badge", -width / 2 + cap * 0.6, 0, cap * 1.15, cap * 1.15, PALE);
-    page.text(print.text, width / 2, -cap / 2, cap, PALE, {
-      align: "right",
+    if (!print.bare)
+      page.mark(
+        "badge",
+        -width / 2 + cap * 0.6,
+        0,
+        cap * 1.15,
+        cap * 1.15,
+        PALE,
+      );
+    page.text(print.text, print.bare ? 0 : width / 2, -cap / 2, cap, PALE, {
+      align: print.bare ? "center" : "right",
       font: "stencil",
     });
     return;
