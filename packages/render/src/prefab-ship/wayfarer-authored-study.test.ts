@@ -370,6 +370,39 @@ it("partitions receiver placements without changing indexed attributes or materi
     split.dispose();
     expect(scene.meshes).toHaveLength(0);
     expect(scene.materials).toHaveLength(0);
+    // Regions with lamps of their own: the same surfaces, no paint in two of them.
+    const rooms = await loadAuthoredStudy(
+      scene,
+      pieces,
+      instances,
+      palette,
+      [0, 0],
+      async () => bytes,
+      {
+        batchRegions: new Map([["lounge-grate", "lounge"]]),
+        regionPaints: true,
+        reuseSources: true,
+      },
+    );
+    expect(snapshot(rooms)).toEqual(expected);
+    const paints = new Set(
+      rooms.meshes.map((mesh) => mesh.material as PBRMaterial),
+    );
+    expect(paints.size).toBe(rooms.meshes.length);
+    expect(scene.materials).toHaveLength(paints.size);
+    for (const paint of paints)
+      expect(
+        [...paints].filter(
+          (other) =>
+            other.name === paint.name &&
+            other.albedoColor.equals(paint.albedoColor) &&
+            other.roughness === paint.roughness &&
+            other.maxSimultaneousLights === paint.maxSimultaneousLights,
+        ),
+      ).toHaveLength(2);
+    rooms.dispose();
+    expect(scene.meshes).toHaveLength(0);
+    expect(scene.materials).toHaveLength(0);
     let imports = 0;
     await expect(
       loadAuthoredStudy(
