@@ -24,7 +24,7 @@ import {
 import {
   changedFields,
   flightHudPixels,
-  onlyReadingsDiffer,
+  changedReadings,
   windowPixels,
 } from "./flight-diagnostics-hud";
 import { createFlightDiagnostics } from "./flight-diagnostics";
@@ -461,6 +461,7 @@ const NEW_PLAYER_LEVEL = 3;
 /** Parts of the picture that are painted alone, see `CanvasUI.piece`: the plate of the readings, the
  * labels of things on the floor, and what stands beside an object or a person. */
 const READINGS = "readings",
+  HELM = "helm",
   GROUND = "ground",
   BESIDE = "beside";
 /** Nobody reads a number faster than ten times a second. */
@@ -2199,9 +2200,6 @@ export function createGameUI(
     !inventory?.isOpen()
       ? currentActions.target?.hint?.()
       : undefined;
-  let breathTimer: ReturnType<typeof setTimeout> | undefined;
-  let darkTimer: ReturnType<typeof setTimeout> | undefined;
-  let towTimer: ReturnType<typeof setTimeout> | undefined;
   let lastService: CanvasServiceView | undefined =
     currentActions.readService?.();
   let lastGraphicsAntialiasing: AntialiasingSnapshot | undefined;
@@ -2688,8 +2686,7 @@ export function createGameUI(
     state.status !== "ready";
   const suitMessage = (warning: NonNullable<GameUIState["suitWarning"]>) => {
     const breath = breathCount(warning, Date.now());
-    clearTimeout(breathTimer);
-    if (breath) breathTimer = setTimeout(() => ui.invalidate(), breath.nextMs);
+    if (breath) ui.wake(breath.nextMs);
     const helmet = state.inventory?.items.find(
         (item) => item.equipmentSlot === "helmet",
       ),
@@ -2947,48 +2944,51 @@ export function createGameUI(
       topHud.buttons = flightButtons(topHud, w, helm.navigation);
       topHud.vessel = helm.navigation;
       topHud.bottom = helm.navigation.y + helm.navigation.h;
-      drawHelmStrip(
-        ui,
-        helm.navigation,
-        state.shipName || "Sidereal",
-        state.shipHud,
-        {
-          cruise: atHelm() ? actions.cruise : undefined,
-          supercruise: atHelm() ? actions.supercruise : undefined,
-          map:
-            state.tactical && state.connected
-              ? () => tactical.show(state)
+      // Its words and its bar change with the flight: they are painted alone.
+      ui.piece(HELM, () =>
+        drawHelmStrip(
+          ui,
+          helm.navigation,
+          state.shipName || "Sidereal",
+          state.shipHud!,
+          {
+            cruise: atHelm() ? actions.cruise : undefined,
+            supercruise: atHelm() ? actions.supercruise : undefined,
+            map:
+              state.tactical && state.connected
+                ? () => tactical.show(state)
+                : undefined,
+            pilotActive: state.tactical?.active,
+            autopilot:
+              atHelm() &&
+              state.tactical?.canPilot &&
+              state.tactical.waypoint &&
+              actions.autopilot
+                ? tactical.togglePilot
+                : flyToTask(),
+            autopilotWhy: !atHelm()
+              ? undefined
+              : !state.tactical?.waypoint
+                ? "Choose a place on the map first."
+                : "The autopilot is not ready.",
+            comms: canCall() ? toggleComms : undefined,
+            commsOpen: comms.isOpen(),
+            systems: hasShipSystems()
+              ? () => actions.openService?.("ship-systems")
               : undefined,
-          pilotActive: state.tactical?.active,
-          autopilot:
-            atHelm() &&
-            state.tactical?.canPilot &&
-            state.tactical.waypoint &&
-            actions.autopilot
-              ? tactical.togglePilot
-              : flyToTask(),
-          autopilotWhy: !atHelm()
-            ? undefined
-            : !state.tactical?.waypoint
-              ? "Choose a place on the map first."
-              : "The autopilot is not ready.",
-          comms: canCall() ? toggleComms : undefined,
-          commsOpen: comms.isOpen(),
-          systems: hasShipSystems()
-            ? () => actions.openService?.("ship-systems")
-            : undefined,
-          factions: factionState() ? factions.show : undefined,
-          navigationOpen: navVisible,
-          navigation: toggleNavigation,
-        },
-        {
-          state: state.shipTrouble,
-          open: troubleOpen,
-          toggle: () => {
-            troubleOpen = !troubleOpen;
-            change();
+            factions: factionState() ? factions.show : undefined,
+            navigationOpen: navVisible,
+            navigation: toggleNavigation,
           },
-        },
+          {
+            state: state.shipTrouble,
+            open: troubleOpen,
+            toggle: () => {
+              troubleOpen = !troubleOpen;
+              change();
+            },
+          },
+        ),
       );
     } else if (!menu || (!narrow && h >= 500)) {
       // On a small screen the menu covers the name, which would show through.
@@ -3026,9 +3026,6 @@ export function createGameUI(
     const underButtons = Math.max(...topHud.buttons.map((b) => b.y + b.h));
     const zoneLeft = vessel.x + vessel.w + 12;
     const zoneSpace = firstButton.x - zoneLeft - 12;
-    clearTimeout(breathTimer);
-    clearTimeout(darkTimer);
-    clearTimeout(towTimer);
     const showStatus = state.hasActor && !inventory?.isOpen() && !menu;
     const shout = warned(),
       stationNotice =
@@ -4384,7 +4381,7 @@ export function createGameUI(
         if (row) instruments.push(row);
         // The heat runs on without a new row from the server.
         const { next } = darkReading(state.shipHud.dark) ?? {};
-        if (next) darkTimer = setTimeout(() => ui.invalidate(), next);
+        if (next) ui.wake(next);
       } else if (
         inventory &&
         state.inventory &&
@@ -4706,13 +4703,13 @@ export function createGameUI(
         !stateEqual &&
         windowOpen() &&
         visualStateEqual(windowPixels(prev), windowPixels(next));
-      const readingsOnly =
+      const readings =
         normalFlight &&
         !stateEqual &&
         !!hudReadings &&
         !flightInfo.open &&
         !networkInfo.open &&
-        onlyReadingsDiffer(prev, next);
+        changedReadings(prev, next);
       const actionsEqual =
         nextActions === undefined || visualStateEqual(prevActions, nextActions);
       const serviceChanged = activeActions.readService?.() !== lastService;
@@ -4767,12 +4764,13 @@ export function createGameUI(
         shipDraft = draftSource;
       }
       if (
-        readingsOnly &&
+        readings &&
         actionsEqual &&
         !serviceChanged &&
         !graphicsExternalChanged
       ) {
-        ui.repaint(READINGS, READABLE_MS);
+        if (readings.plate) ui.repaint(READINGS, READABLE_MS);
+        if (readings.helm) ui.repaint(HELM, READABLE_MS);
         return;
       }
       if (
@@ -4858,9 +4856,6 @@ export function createGameUI(
     dispose: () => {
       globalThis.visualViewport?.removeEventListener("resize", viewportChanged);
       globalThis.visualViewport?.removeEventListener("scroll", viewportChanged);
-      clearTimeout(breathTimer);
-      clearTimeout(towTimer);
-      clearTimeout(darkTimer);
       releaseCharacterPreview?.();
       tactical.close();
       touch.dispose();

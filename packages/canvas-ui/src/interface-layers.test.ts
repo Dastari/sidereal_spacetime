@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { changedFields, onlyReadingsDiffer } from "./flight-diagnostics-hud";
+import { changedFields, changedReadings } from "./flight-diagnostics-hud";
 import type { GameUIState } from "./index";
 import type { Rect } from "./layout";
 import { CanvasUI, type CanvasSurface } from "./toolkit";
@@ -7,6 +7,8 @@ import { inkContext as context } from "./kit/test-context";
 
 const W = 400,
   H = 300;
+const PLATE = { helm: false, plate: true },
+  BOTH = { helm: true, plate: true };
 let now = 0;
 beforeEach(() => {
   now = 1000;
@@ -343,7 +345,7 @@ test("a battery that runs down is seen, also when the ship does nothing else", (
   expect(changedFields(full, at(0.801, "12 min"))).toEqual([]);
   expect(changedFields(full, at(0.79, "12 min"))).toEqual(["shipHud.grid"]);
   expect(changedFields(full, at(0.8, "11 min"))).toEqual(["shipHud.grid"]);
-  expect(onlyReadingsDiffer(full, at(0.79, "11 min"))).toBe(true);
+  expect(changedReadings(full, at(0.79, "11 min"))).toEqual(PLATE);
 });
 
 test("speed and heading alone leave the other panels as they are", () => {
@@ -353,18 +355,18 @@ test("speed and heading alone leave the other panels as they are", () => {
     shipHud: {},
     vitals: { health: 100 },
   } as unknown as GameUIState;
-  expect(onlyReadingsDiffer(flying, { ...flying, speed: 11 })).toBe(true);
+  expect(changedReadings(flying, { ...flying, speed: 11 })).toEqual(PLATE);
   // Somebody floats on: only the marks at the edge move.
   expect(
-    onlyReadingsDiffer(flying, { ...flying, floating: { x: 3, y: 4 } }),
-  ).toBe(true);
+    changedReadings(flying, { ...flying, floating: { x: 3, y: 4 } }),
+  ).toEqual({ helm: false, plate: false });
   expect(
-    onlyReadingsDiffer(flying, {
+    changedReadings(flying, {
       ...flying,
       speed: 11,
       vitals: { health: 60 },
     } as unknown as GameUIState),
-  ).toBe(false);
+  ).toBeUndefined();
 });
 
 test("fuel burnt in flight changes the readings only, also in the tank of the inventory", () => {
@@ -378,7 +380,7 @@ test("fuel burnt in flight changes the readings only, also in the tank of the in
       inventory: { items: [], shipFuel: { amountL: remainingL } },
     }) as unknown as GameUIState;
   // The engines cool down without a sign on the panels.
-  expect(onlyReadingsDiffer(at(800, 0.5), at(799, 0.4))).toBe(true);
+  expect(changedReadings(at(800, 0.5), at(799, 0.4))).toEqual(PLATE);
   const hot = { locked: true };
   // Low fuel stands in the line of the ship too.
   const low = at(800, 0.5),
@@ -386,14 +388,14 @@ test("fuel burnt in flight changes the readings only, also in the tank of the in
       ...low,
       shipHud: { ...low.shipHud!, propellant: { remainingL, capacityL: 1000 } },
     });
-  expect(onlyReadingsDiffer(fuel(300), fuel(299))).toBe(true);
-  expect(onlyReadingsDiffer(fuel(151), fuel(149))).toBe(false);
-  expect(onlyReadingsDiffer(fuel(149), fuel(148.9))).toBe(true);
-  expect(onlyReadingsDiffer(at(800, 0.5, hot), at(799, 0.4, hot))).toBe(false);
+  expect(changedReadings(fuel(300), fuel(299))).toEqual(PLATE);
+  expect(changedReadings(fuel(151), fuel(149))).toEqual(BOTH);
+  expect(changedReadings(fuel(149), fuel(148.9))).toEqual(PLATE);
+  expect(changedReadings(at(800, 0.5, hot), at(799, 0.4, hot))).toEqual(BOTH);
   expect(
-    onlyReadingsDiffer(at(800, 0.5), {
+    changedReadings(at(800, 0.5), {
       ...at(799, 0.5),
       inventory: { items: [{}] },
     } as unknown as GameUIState),
-  ).toBe(false);
+  ).toBeUndefined();
 });
