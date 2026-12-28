@@ -16,6 +16,7 @@ import { stationShop } from "@sidereal/content/station-shops";
 import { RULE_LIMITS } from "@sidereal/scripting/rules";
 import { newOrders, stillShort } from "@sidereal/sim/station-orders";
 import { bulkOffers } from "@sidereal/sim/station-shops";
+import { knowsStation } from "./rules/work-visibility";
 import { activeCharacterFor } from "./active-character";
 import { goodsOnGrid, handOver, unitsIn } from "./bulk-sale";
 import { connectedActor } from "./cargo-containers";
@@ -402,7 +403,10 @@ export function visibleStationOrders(ctx: ReadContext) {
 export function orderQuests(ctx: Pick<ReadContext, "db" | "sender">) {
   const own = activeCharacterFor(ctx.db, ctx.sender);
   if (!own) return [];
-  return ordersOf(ctx, own.id).map((order) => {
+  const visible = ordersOf(ctx, own.id).filter((order) =>
+    knowsStation(ctx, own.owner, order.stationId),
+  );
+  return visible.map((order) => {
     const { quantity } = order,
       keeper = keeperOf(ctx, order),
       shop = stationShop(order.shopId, planOf(ctx, order.stationId)),

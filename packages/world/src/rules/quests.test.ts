@@ -55,6 +55,7 @@ import {
   continueFirstJob,
   introduceAt,
   giveItems,
+  questOfferOf,
   ownQuestPast,
   ownQuests,
   questDeed,
@@ -236,17 +237,127 @@ beforeEach(() => {
     stationId: STATION,
     planId: "keystone",
     planRevision: 3,
-    stage: "testers",
+    stage: "public",
     systemId: "sol",
     x: 0,
     y: 0,
     heading: 0,
   });
+  // Identity keys in a real table compare by value, including a new sender wrapper.
+  w.db.stationTester.owner.find = (owner: typeof w.ctx.sender) =>
+    w.db.stationTester
+      .iter()
+      .find((row: { owner: typeof owner }) => row.owner.isEqual(owner));
   w.add(1, [0, 0]);
   issuePersonalKit(w.as(1), "c1");
 });
 
 describe("the authored quests", () => {
+  test("every authored offer respects the ordinary account's station knowledge", () => {
+    const host = w.db.stationPlanHost.stationId.find(STATION);
+    host.stage = "testers";
+    for (const planId of ["tumbe", "nelcynda"])
+      w.db.stationPlanHost.insert({
+        stationId: planId,
+        planId,
+        stage: "public",
+      });
+    const ctx = w.as(1);
+    for (const [id, q] of Object.entries(QUESTS)) {
+      const ordinary = questOfferOf(ctx, `quest:${id}@0`);
+      expect(!!ordinary, id).toBe(!/keystone/i.test(JSON.stringify(q)));
+    }
+    w.db.stationTester.insert({ owner: ctx.sender });
+    for (const id of Object.keys(QUESTS))
+      expect(questOfferOf(ctx, `quest:${id}@0`), id).toBeDefined();
+  });
+  test("a marker cannot mask a later hidden destination, person or text link", () => {
+    const host = w.db.stationPlanHost.stationId.find(STATION);
+    host.stage = "testers";
+    w.db.stationPlanHost.insert({
+      stationId: "tumbe",
+      planId: "tumbe",
+      stage: "public",
+    });
+    const local = {
+      id: "local",
+      kind: "talk",
+      person: "tumbe.freight",
+      text: "Ask here",
+    } as const;
+    const later = {
+      id: "next",
+      text: "Ask again",
+      hidden: true,
+      leads: "helm",
+    };
+    for (const [i, step] of (
+      [
+        { ...later, kind: "talk", person: "keystone.general" },
+        { ...later, kind: "visit", place: "keystone.atrium" },
+        {
+          ...later,
+          kind: "until",
+          when: { is: "on-station", station: "keystone" },
+        },
+        { ...local, ...later, leads: "field:keystone.general" },
+        { ...local, ...later, text: "Meet {person:keystone.general}" },
+        { ...local, ...later, text: "Go to Keystone" },
+      ] as const
+    ).entries()) {
+      const id = "later-" + i;
+      publish("quest", id, {
+        name: "A local errand",
+        summary: "Ask around",
+        giver: "tumbe.freight",
+        level: 1,
+        steps: [local, step],
+        reward: { credits: 1 },
+      });
+      const read = () => questOfferOf(w.as(1), `quest:${id}@1`);
+      expect(read()).toBeUndefined();
+      host.stage = "public";
+      expect(read()).toBeDefined();
+      host.stage = "testers";
+    }
+  });
+  test("closing a later stop withdraws a cached board entry and a dialogue already open", () => {
+    const away = w.db.stationPlanHost.stationId.find(STATION);
+    Object.assign(away, { planId: "tumbe", planRevision: 3 });
+    w.structure = () => stationStructure("tumbe", 3)!;
+    const host = { ...away, stationId: "other", planId: "keystone" };
+    w.db.stationPlanHost.insert(host);
+    const id = "paid-for-three";
+    const quest = QUESTS[id]!;
+    start(quest.giver);
+    stepStationWork(w.as(1));
+    const names = () => ownStationWork(w.as(1)).map((o) => o.name);
+    expect(names()).toContain(quest.name);
+    if (
+      !talk().choices.some(
+        (c: { text: string }) => c.text === "What about that load?",
+      )
+    )
+      choose("Do you have any work?");
+    choose("What about that load?");
+    const { serial, choices, offer } = talk();
+    expect(offer.name).toBe(quest.name);
+    host.stage = "testers";
+    expect(names()).not.toContain(quest.name);
+    expect(talk()).toBeUndefined();
+    chooseDialogue(w.as(1), {
+      serial,
+      choice: choices.find(
+        (c: { text: string }) => c.text === "Give me the papers.",
+      ).n,
+    });
+    expect(w.db.characterQuest.id.find(id + "|c1")).toBeFalsy();
+    start(quest.giver);
+    expect(JSON.stringify(talk().choices)).not.toContain(
+      "What about that load?",
+    );
+  });
+
   test("are valid, and every quest is offered and taken back in a talk", () => {
     for (const [id, rule] of Object.entries(QUESTS)) {
       const checked = validateDefinition("quest", id, rule);
@@ -583,6 +694,13 @@ describe("the work of the people on the stations", () => {
         w.structure = () =>
           stationStructure(planId, planId === "nelcynda" ? 1 : 3)!;
       };
+      // Both ends of inter-system work are open throughout the journey.
+      for (const planId of ["tumbe", "nelcynda"])
+        w.db.stationPlanHost.insert({
+          stationId: planId,
+          planId,
+          stage: "public",
+        });
       move(giver.split(".")[0]!);
       for (const { id, equipmentSlot } of w.db.inventoryItem.iter())
         if (!equipmentSlot) {
@@ -921,6 +1039,7 @@ describe("the first job of a new player", () => {
     w.db.stationBerthClaim = table("shipId", { by_station: "stationId" });
     aboard();
     // The station is for testers for now, and c1 is one.
+    w.db.stationPlanHost.stationId.find(STATION).stage = "testers";
     w.db.stationTester.insert({ owner: body().owner });
     beginFirstQuests(w.as(1), "c1");
   });
