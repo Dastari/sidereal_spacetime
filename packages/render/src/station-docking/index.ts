@@ -49,8 +49,9 @@ import {
 import { stationChamber, stationHatches } from "@sidereal/sim/station-airlock";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { stationToWing } from "@sidereal/sim/station-structure";
+import { appearFades, canAppear } from "../appear-fade";
 import { prepareDrawsAhead } from "../webgpu-pipeline-prewarm";
-import { framePassed } from "../mesh-readiness";
+import { framePassed, renderRootReady } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import { opensForShip } from "../see-player";
 import type { StationMounts } from "../ship-activation";
@@ -76,7 +77,8 @@ import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
 import { createStationGuns } from "./guns";
 import { createHatch, type HatchNow } from "./hatch";
 import {
-  CODE_FONT_PX,
+  CODE_FONT,
+  paintRoofCodes,
   CODE_ROW_PX,
   roofHeight,
   stationRoofCodes,
@@ -547,7 +549,7 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
     ctx.clearRect(0, 0, width * cols, row * rows);
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
-    ctx.font = `700 ${CODE_FONT_PX}px Rajdhani, "Barlow Condensed", sans-serif`;
+    ctx.font = `${CODE_FONT}, "Barlow Condensed", sans-serif`;
     marks.forEach(({ text }, i) => {
       ctx.fillStyle = colors[i]!;
       // The letters themselves in the middle, not their line of text.
@@ -598,11 +600,11 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
   mesh.isPickable = false;
   mesh.parent = root;
   opensForShip(mesh);
-  paint();
-  // The game's own typeface may still be loading.
-  void document.fonts?.load("700 118px Rajdhani").then(
-    () => !mesh.isDisposed() && paint(),
-    () => {},
+  paintRoofCodes(
+    document.fonts,
+    marks.map(({ text }) => text).join(" "),
+    paint,
+    () => mesh.isDisposed(),
   );
   let shown = "";
   return {
@@ -643,7 +645,7 @@ function createStation(
   scene: Scene,
   { plan, factionId }: Pick<StationDockingState, "plan" | "factionId">,
 ) {
-  const root = new TransformNode("station-docking", scene);
+  const root = canAppear(new TransformNode("station-docking", scene));
   // Crates also stand inside, in the cargo hall; the rest is outside.
   const outside = new TransformNode("station-dock-outside", scene);
   outside.parent = root;
@@ -815,6 +817,10 @@ function createStation(
     factionId,
     guns,
     makeBerths,
+    /** Collars, gates and hatches are there. */
+    get berthed() {
+      return !!berths;
+    },
     /** The station was updated out of view: what it shows next counts as seen for the first time. */
     arrive() {
       seen.clear();
@@ -1027,6 +1033,57 @@ export function createStationDockingView(
     /** The station whose shaders were asked for. */
     prepared: typeof station,
     finished: typeof station;
+  /** No longer there for the player: they go dot by dot where they stood (#1841). */
+  const going = new Set<{
+    made: NonNullable<typeof station>;
+    pose: StationPose;
+  }>();
+  let pose: StationPose | undefined;
+  const place = (
+    { root }: NonNullable<typeof station>,
+    at: StationPose,
+    origin: { x: number; y: number },
+  ) => {
+    root.position.x = at.x - origin.x;
+    root.position.z = origin.y - at.y;
+    root.rotation.y = at.heading;
+  };
+  /** The docks of the station that is no longer told of. True when they are gone at once. */
+  function leave(made: NonNullable<typeof station>) {
+    const fades = appearFades(scene),
+      old = { made, pose: pose! };
+    if (!shown || !fades || lastSight !== "all") {
+      made.dispose();
+      return true;
+    }
+    going.add(old);
+    fades.leave(made.root, () => {
+      going.delete(old);
+      made.dispose();
+    });
+    return !going.has(old);
+  }
+  /** One that is on its way out turns round. */
+  function back({ plan, factionId }: StationDockingState) {
+    for (const old of going) {
+      const { made } = old;
+      if (made.plan !== plan || made.factionId !== factionId) continue;
+      going.delete(old);
+      appearFades(scene)?.arrive(made.root);
+      shown = true;
+      return made;
+    }
+  }
+  /** Lamps, guns and berths come together, when all of it is loaded. */
+  function arrive(made: NonNullable<typeof station>) {
+    let loaded = false;
+    const go = () => void (loaded = true);
+    Promise.all([fetchKit(), made.guns.loaded]).then(go, go);
+    appearFades(scene)?.arrive(
+      made.root,
+      () => loaded && (!kit || made.berthed) && renderRootReady(made.root),
+    );
+  }
   const drawn = () => (shown ? station : undefined);
   const fetchKit = async () => (kit ??= await loadKit());
   /** Builds the docks and their shaders before they come into view, also those of a near station that
@@ -1104,11 +1161,12 @@ export function createStationDockingView(
           station.plan !== state.plan ||
           station.factionId !== state.factionId)
       ) {
-        station.dispose();
+        changed = leave(station) && shown;
         station = prepared = finished = undefined;
-        changed = shown;
         shown = false;
       }
+      for (const { made, pose } of going) place(made, pose, origin);
+      if (state) station ??= back(state);
       if (!near) {
         if (station && shown) {
           station.root.setEnabled(false);
@@ -1132,14 +1190,12 @@ export function createStationDockingView(
         void fetchKit();
         station.arrive();
         station.root.setEnabled(true);
+        if (sight === "all") arrive(station);
         shown = changed = true;
       }
-      station.root.position.set(
-        state.pose.x - origin.x,
-        liftM,
-        origin.y - state.pose.y,
-      );
-      station.root.rotation.y = state.pose.heading;
+      ({ pose } = state);
+      station.root.position.y = liftM;
+      place(station, pose, origin);
       return (
         station.update(
           state,
@@ -1226,6 +1282,8 @@ export function createStationDockingView(
     },
     dispose() {
       station?.dispose();
+      for (const { made } of going) made.dispose();
+      going.clear();
       station = prepared = finished = undefined;
     },
   };

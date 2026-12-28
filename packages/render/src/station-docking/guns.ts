@@ -25,6 +25,7 @@ import {
   type GunNode,
   type GunState,
 } from "../gun-kit";
+import { canAppear } from "../appear-fade";
 import { machineCover } from "../machine-damage";
 import { setMeshRole } from "../mesh-roles";
 import { alwaysOpens } from "../see-player";
@@ -180,7 +181,8 @@ export function createStationGuns(
           source.isVisible = false;
           source.isPickable = false;
           source.layerMask = 0x0fffffff;
-          alwaysOpens(setMeshRole(source, "environment"));
+          // The copies are drawn with the shader of this one, and it hangs below nothing.
+          alwaysOpens(canAppear(setMeshRole(source, "environment")));
           lit.set(key, source);
         }
         const copy = source.createInstance(`station-gun:${gun.id}:${key}`);
