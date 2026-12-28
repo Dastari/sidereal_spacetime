@@ -21,6 +21,7 @@ import {
 } from "spacetimedb/server";
 import { carryLimitOf } from "./ability-state";
 import type world from "./index";
+import { readOrigins } from "./goods-origin";
 import { clean } from "./plain-text";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -846,6 +847,16 @@ export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
   if (crateInStationBeam(ctx.db, existing.id)) fail(CRATE_IN_BEAM);
   if (!canAccessShipCargo(ctx, existing.shipId, actor, now))
     fail("Ship cargo access denied");
+  if (existing.sizeClass === "ship-part-box") {
+    const queue = ctx.db.shipBuildQueue.shipId.find(existing.shipId);
+    if (
+      queue &&
+      readOrigins(queue.craftedJson, {}).boxes?.some(
+        (b) => b.containerId === existing.id,
+      )
+    )
+      fail("This boxed part is reserved for a station build");
+  }
   const currentRevision = effectiveCargoRevision(
     ctx,
     existing.id,
@@ -997,6 +1008,8 @@ export function resolveContainerAccess(
     if (!canAccessShipCargo(ctx, cargoRow.shipId, actor, nowMicros))
       fail("Cargo container access denied");
     if (crateInStationBeam(ctx.db, cargoRow.id)) fail(CRATE_IN_BEAM);
+    if (cargoRow.sizeClass === "ship-part-box")
+      fail("Fit this boxed part with Build on this station");
     if (crateSealed(ctx.db, cargoRow.id)) fail(CRATE_SEALED);
     const spec = cargoContainerSpec(cargoRow.sizeClass);
     return {
@@ -1759,7 +1772,7 @@ export function ownShipCargoContainers(ctx: ReadContext) {
         maxMassKg: backing?.maxMassKg ?? spec.maxMassKg,
         revision: effectiveCargoRevision(ctx, c.id, c.revision),
         updatedMicros: c.updatedMicros,
-        sealed: crateSealed(ctx.db, c.id),
+        sealed: c.sizeClass === "ship-part-box" || crateSealed(ctx.db, c.id),
         lift:
           lift?.containerId === c.id
             ? {

@@ -1,3 +1,4 @@
+import { directFxaaScenes } from "./antialiasing-settings";
 import type { Scene } from "@babylonjs/core/scene";
 import { setSceneExhaustInstances } from "./prefab-ship/exhaust-settings";
 import { createEquipmentGeometryOverride } from "./debug-equipment-geometry";
@@ -19,6 +20,7 @@ export type DebugFeature =
   | "skeleton"
   | "lightBounds"
   | "collision"
+  | "directFxaa"
   | "exhaustInstances";
 export type DebugFeatures = Record<DebugFeature, boolean>;
 type EnabledNode = {
@@ -47,8 +49,16 @@ export function createDebugFeatures(
     lightBounds: false,
     collision: false,
     exhaustInstances: false,
+    directFxaa: false,
   };
   const initialFlags = { ...flags };
+  flags.directFxaa =
+    new URLSearchParams(globalThis.location?.search).get("graph") === "1";
+  function syncFxaa() {
+    if (flags.directFxaa) directFxaaScenes.add(scene);
+    else directFxaaScenes.delete(scene);
+  }
+  syncFxaa();
   const indirect = createIndirectLightingOverride(scene);
   const geometry = createEquipmentGeometryOverride(scene);
   let overlays: ReturnType<typeof createDebugOverlays> | undefined;
@@ -124,6 +134,7 @@ export function createDebugFeatures(
       },
     toggle(key: DebugFeature) {
       flags[key] = !flags[key];
+      if (key === "directFxaa") syncFxaa();
       if (key === "exhaustInstances")
         setSceneExhaustInstances(scene, flags.exhaustInstances);
       restoreEquipment();
@@ -141,11 +152,13 @@ export function createDebugFeatures(
     afterFrame: apply,
     reset() {
       Object.assign(flags, initialFlags);
+      syncFxaa();
       setSceneExhaustInstances(scene, flags.exhaustInstances);
       restoreEquipment();
       apply();
     },
     dispose() {
+      directFxaaScenes.delete(scene);
       setSceneExhaustInstances(scene, false);
       restoreEquipment();
       indirect.dispose();

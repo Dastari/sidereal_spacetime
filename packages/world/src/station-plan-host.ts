@@ -732,8 +732,12 @@ export function stepStationActor(
             ? visit.revision
             : visit.revision + 1n,
       });
-      // Onto a stair, into a lift or to another deck: they see other rooms from the same spot.
-      if (next.deck !== visit.deck || next.linkId !== visit.linkId)
+      // Onto a stair, into a lift, a hangar or to another deck: they see other rooms from the same spot.
+      if (
+        next.deck !== visit.deck ||
+        next.linkId !== visit.linkId ||
+        hangarId !== place.hangarId
+      )
         syncStationSight(ctx.db, ctx.db.character.id.find(actor.id)!);
     }
   }
