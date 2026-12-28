@@ -4168,12 +4168,15 @@ export default function App({
             ready && c
               ? (c.db.ownShipPropellant.shipId.find(actor.shipId) ?? undefined)
               : undefined,
-          grid: shipPower && {
-            generationW: shipPower.generationW,
-            demandW: shipPower.demandW,
-            brownout: shipPower.brownout,
-            battery: batteryReading(allStores, shipPower),
-          },
+          grid:
+            shipPower && shipPower.demandW >= 0
+              ? {
+                  generationW: shipPower.generationW,
+                  demandW: shipPower.demandW,
+                  brownout: shipPower.brownout,
+                  battery: batteryReading(allStores, shipPower),
+                }
+              : undefined,
           weapons: seated && ready && prefabShip ? weapons : undefined,
           fire:
             seated && ready && prefabShip && helmMounts.length
@@ -8676,8 +8679,8 @@ export default function App({
               destroyed: !!driveHit && driveHit.hp <= 0,
               dark:
                 !!shipPower &&
-                shipPower.generationW <= 0 &&
-                shipPower.energyJ <= 0,
+                shipPower.generationW === 0 &&
+                shipPower.energyJ === 0,
             }
           : undefined,
       station: !!stationHere,

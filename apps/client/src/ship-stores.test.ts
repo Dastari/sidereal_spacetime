@@ -4,6 +4,7 @@ import {
   batteryWarnings,
   NO_POWER_NOTICE,
   powerNews,
+  roomPower,
   shipStoreReader,
   restingParts,
 } from "./ship-stores";
@@ -89,4 +90,14 @@ test("lets parts rest that are switched off or get nothing, and no others", () =
     ),
   ]).toEqual(["mount:pump", "mount:bench"]);
   expect(restingParts("s", [], { shortJson: "" }).size).toBe(0);
+});
+
+test("passenger lights follow the room even without grid readings", () => {
+  const lights = (figure: number, brownout = false) =>
+    roomPower(undefined, { generationW: figure, energyJ: figure, brownout });
+  expect([lights(-1), lights(-1, true), lights(0)]).toEqual([
+    "normal",
+    "low",
+    "out",
+  ]);
 });
