@@ -38625,6 +38625,17 @@
           "bytes": 331712
         }
       ]
+    },
+    {
+      "path": "assets/ci/brand-icons-r001-lfs.tar.xz",
+      "bytes": 9352,
+      "sha256": "3f1a79950fd60714e06293567b11a78693fd5e60360db2ae8f4c2cf8d404a4b9",
+      "objects": [
+        {
+          "sha256": "e0f5aa218c84daade605bece12bf7c9d4f127210a8c8c65dcc438053b79a5563",
+          "bytes": 9103
+        }
+      ]
     }
   ]
 }
