@@ -547,6 +547,9 @@ export async function loadAuthoredStudy(
     /** Lets frames be drawn while it works. */
     pause?: import("../steps").Pause;
     batchRegions?: ReadonlyMap<string, string>;
+    /** The regions have lamps of their own, so each gets its own copy of a paint. Babylon
+     * works out a paint that meets other lamps from draw to draw anew for each draw. */
+    regionPaints?: boolean;
     /** Every gun shows its own state, so its lamps are not shared with the others. */
     gunLamps?: boolean;
     /** Generic templates mutate supported palette slots after import. */
@@ -742,9 +745,10 @@ export async function loadAuthoredStudy(
         const key = !ownedEmission
           ? sourceKey
           : canonical([sourceKey, "asset-owned-emission"]);
-        let pooled = materials.get(key);
-        if (!pooled) {
-          pooled = options.reuseSources
+        const paintOf = (key: string) => {
+          const known = materials.get(key);
+          if (known) return known;
+          const pooled = options.reuseSources
             ? original.clone(original.name)
             : original;
           if (options.reuseSources) {
@@ -761,6 +765,11 @@ export async function loadAuthoredStudy(
               authoredAssetEmission: ownedEmission,
             };
           setPbrLightBudget(pooled, GAME_PBR_LIGHT_LIMIT);
+          return pooled;
+        };
+        const fresh = !materials.has(key),
+          pooled = paintOf(key);
+        if (fresh)
           materialPolicy.push({
             name: original.name,
             key,
@@ -770,7 +779,6 @@ export async function loadAuthoredStudy(
             assetOwnedEmission: Boolean(ownedEmission),
             textureNames: pooled.getActiveTextures().map((t) => t.name),
           });
-        }
         const data = part.data;
         // Keep only rigid subassemblies separate per mount. Static casings
         // retain their normal opaque batching and material pooling.
@@ -993,7 +1001,9 @@ export async function loadAuthoredStudy(
                         : "solid"
                       : pooled.name,
                   )
-                : pooled);
+                : options.regionPaints && options.reuseSources && region
+                  ? paintOf(canonical([key, "region", region]))
+                  : pooled);
             if (familyKey && !shared) {
               material.albedoColor.set(1, 1, 1);
               materials.set(solidMaterialKey ?? batchKey, material);
