@@ -5,12 +5,17 @@
  *   station-kit.html?parts&faction=riftjack
  *   window.__kit.look({ x, y, deck, orbit, zoom, people, crew, outside })
  */
+import { HOME_PAD, HOME_PAD_PLAN } from "@sidereal/content/home-pad";
 import { prefabById } from "@sidereal/content/prefabs";
+import { prefabOrigin, type ShipThemeId } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { createPrefabShipView } from "@sidereal/render/prefab-ship";
 import { prefabEvaModel } from "@sidereal/sim/eva";
 import { fitBerth, shipDockProfile } from "@sidereal/sim/station-docking";
-import { hostedStation } from "@sidereal/sim/station-structure";
+import {
+  hostedStation,
+  nameHomeStations,
+} from "@sidereal/sim/station-structure";
 import { stationSections } from "@sidereal/sim/station-sections";
 import {
   fanPlan,
@@ -95,6 +100,8 @@ const plan =
   {
     outpost: () => TUMBE_PLAN,
     nelcynda: () => NELCYNDA_PLAN,
+    // The pad that a player built, at the bow of their station core.
+    home: () => HOME_PAD_PLAN,
     small: smallPlan,
     fan: fanPlan,
     // A gantry and a crane in the hold of a large ship.
@@ -119,11 +126,18 @@ const furnish =
               await fetch("tmp-before-furnish.json")
             ).json()) as StationFurnish)
           : undefined;
-if (plan !== KEYSTONE_PLAN)
+if (plan !== KEYSTONE_PLAN && plan !== HOME_PAD_PLAN)
   hostedStation(
     { stationId: "keystone", planId: plan.id, planRevision: plan.revision },
     () => ({ plan, ...(furnish && { furnish }) }),
   );
+nameHomeStations([
+  {
+    stationId: "keystone",
+    planId: "home-pad",
+    name: params.get("name") ?? "Copper Yard",
+  },
+]);
 const engine = new Engine(
   document.getElementById("view") as HTMLCanvasElement,
   true,
@@ -336,11 +350,32 @@ void (async () => {
         await new Promise((done) => setTimeout(done, 50));
     }
   }
+  if (plan === HOME_PAD_PLAN && !params.has("nocore")) {
+    const core = prefabById("ind.s.station-core")!,
+      [ox, oy] = prefabOrigin(core),
+      at = new TransformNode("core", scene);
+    at.position.set(HOME_PAD.length - ox, 0, oy);
+    at.rotation.y = Math.PI / 2;
+    await createPrefabShipView(
+      scene,
+      { ...core, theme: factionId as ShipThemeId },
+      {
+        catalog: defaultPrefabComponentCatalog(),
+        view: "flight",
+        parent: at,
+      },
+    );
+  }
   const docks = createStationDockingView(scene),
     catalog = defaultPrefabComponentCatalog(),
     moored: TransformNode[] = [];
   /** Ships where the server would put them, with the collar out. */
-  async function moor(ships: NonNullable<Look["ships"]>, outside: boolean) {
+  async function moor(
+    ships: NonNullable<Look["ships"]>,
+    outside: boolean,
+    /** Height of the floor it stands on: a private hangar lies below its pad. */
+    floorM = 0,
+  ) {
     for (const place of moored.splice(0)) place.dispose();
     const docked = [];
     for (const [id, berthId, out = 0] of ships) {
@@ -359,7 +394,7 @@ void (async () => {
           y: result.fit.pose.y + normal[1] * out,
         },
         place = new TransformNode("moored", scene);
-      place.position.set(pose.x, 0, -pose.y);
+      place.position.set(pose.x, floorM, -pose.y);
       place.rotation.y = pose.heading;
       await createPrefabShipView(scene, doc, {
         catalog,
@@ -532,8 +567,11 @@ void (async () => {
       await new Promise((done) => setTimeout(done, 50));
       hull();
     }
-    // Its far version is measured in small steps.
-    while (outside && !scene.getMeshByName("station-exterior:far")) hull();
+    // Its far version is measured in small steps, between the pictures.
+    while (outside && !scene.getMeshByName("station-exterior:far")) {
+      await new Promise((done) => setTimeout(done, 4));
+      hull();
+    }
     // The rock is made by a worker of its own.
     while (
       outside &&
@@ -545,7 +583,11 @@ void (async () => {
     )
       await new Promise((done) => setTimeout(done, 100));
     hull();
-    await moor(ships, outside);
+    await moor(
+      ships,
+      outside,
+      outside ? 0 : Math.min(0, station.decks.get(deck)!.elevationM),
+    );
     // The roof of its hangar opens for it.
     hull();
     const builtMs = performance.now() - from;
@@ -558,7 +600,16 @@ void (async () => {
       for (let i = 0; i < 300; i++)
         await new Promise((done) => setTimeout(done, 20));
     engine.setHardwareScalingLevel(1);
-    await scene.whenReadyAsync();
+    // Hidden parts compile when they are first shown, so only what is in the picture counts.
+    for (
+      let i = 0;
+      i < 200 &&
+      scene.meshes.some(
+        (m) => m.isEnabled() && m.getTotalVertices() && !m.isReady(true),
+      );
+      i++
+    )
+      await new Promise((done) => setTimeout(done, 50));
     scene.render();
     const active = scene.getActiveMeshes();
     let triangles = 0;

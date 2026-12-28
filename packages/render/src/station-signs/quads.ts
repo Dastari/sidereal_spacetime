@@ -114,7 +114,8 @@ export class SignQuads {
     this.positions.push(x, z, -y);
     this.normals.push(normal[0], normal[2], -normal[1]);
     this.uvs.push(u, v);
-    if (!this.painter) this.uvs2.push(x / 5.3, y / 5.3);
+    // Height counts too, or a wall print takes one row of scuffs from top to bottom.
+    if (!this.painter) this.uvs2.push((x + z * 0.8) / 5.3, (y + z * 0.6) / 5.3);
     this.colors.push(color[0], color[1], color[2], color[3]);
     this.display.push(
       along ?? 0,

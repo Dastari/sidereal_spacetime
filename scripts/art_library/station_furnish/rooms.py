@@ -5,6 +5,7 @@ piece faces south. A placement on a socket names its parent, so moving a counter
 
 import json
 import os
+import subprocess
 from math import cos, radians, sin
 from pathlib import Path
 
@@ -13,9 +14,14 @@ CONTENT = HERE.parents[2] / "packages/content/src"
 # Which station: its plan, services and furniture are station-<name>*.json. The rooms of any but Keystone are in rooms_outpost.py.
 STATION = os.environ.get("FURNISH_STATION", "keystone")
 # FURNISH_PLAN checks the same furniture against a plan that is still on its way.
-PLAN = json.loads(Path(os.environ.get("FURNISH_PLAN") or CONTENT / f"station-{STATION}.v1.json").read_text())
+if STATION == "home-pad":  # its plan follows the rules for landing pads, so it is made by code (home-pad.ts)
+    _print = "import { HOME_PAD_PLAN } from '@sidereal/content/home-pad'; console.log(JSON.stringify(HOME_PAD_PLAN))"
+    PLAN = json.loads(subprocess.run(["node", "--import", "tsx", "--input-type=module", "-e", _print], cwd=HERE.parents[2], capture_output=True, text=True, check=True).stdout)
+else:
+    PLAN = json.loads(Path(os.environ.get("FURNISH_PLAN") or CONTENT / f"station-{STATION}.v1.json").read_text())
 # The working machines and power consoles: content of the systems, drawn by the game as fixtures of the plan.
-SERVICES = json.loads((CONTENT / f"station-{STATION}-services.v1.json").read_text())
+_services = CONTENT / f"station-{STATION}-services.v1.json"
+SERVICES = json.loads(_services.read_text()) if _services.exists() else dict(equipment=[], consoles=[])
 PLAN["fixtures"] += [dict(e, kind="equipment:" + e["component"].split(".")[0], rotationDeg=90 * e["quarterTurns"]) for e in SERVICES["equipment"] if e["mount"] == "floor"]
 PLAN["fixtures"] += SERVICES["consoles"]
 ROOMS = {r["id"]: r for r in PLAN["rooms"]}
@@ -1149,6 +1155,12 @@ def _more():
 
         SCENES.clear()
         SCENES.update({name: stocked(scene) for name, scene in rooms_den.SCENES.items()})
+        return
+    if STATION == "home-pad":  # a yard at home: nothing hangs there that its owner did not hang
+        import rooms_home
+
+        SCENES.clear()
+        SCENES.update({name: stocked(scene) for name, scene in rooms_home.SCENES.items()})
         return
     if STATION != "keystone":
         import rooms_outpost

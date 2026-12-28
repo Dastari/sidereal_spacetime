@@ -19,7 +19,7 @@ import { stationPrintsBesideCodes } from "./roof-fields";
 /** Above the top of a deck: clear of the armour plates under it. */
 const PRINT_UP_M = 0.5;
 
-/** One mesh for each room, so that the number of a hangar goes with its roof;
+/** One mesh for each print, so that the number of a hangar goes with its roof;
  * all of them in one for the far version. */
 function build(
   scene: Scene,
@@ -43,7 +43,7 @@ function build(
     : new Color3(0.92, 0.92, 0.92);
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
-  const meshes = new Map<string, Mesh>(),
+  const meshes = new Map<string, Mesh[]>(),
     all = new VertexData();
   Object.assign(all, {
     positions: [],
@@ -79,7 +79,8 @@ function build(
     mesh.position.set(x, 0, -y);
     mesh.rotation.y = Math.atan(Math.tan(turn));
     dress(mesh, parent);
-    meshes.set(print.room, mesh);
+    // The roof of a home has its name and its number.
+    meshes.set(print.room, [...(meshes.get(print.room) ?? []), mesh]);
     const first = all.positions!.length / 3,
       own = Matrix.RotationY(mesh.rotation.y).setTranslation(mesh.position);
     for (let i = 0; i < positions.length; i += 3) {
@@ -103,7 +104,7 @@ function build(
       dress(far, owner);
     },
     dispose() {
-      for (const mesh of meshes.values()) mesh.dispose();
+      for (const mesh of [...meshes.values()].flat()) mesh.dispose();
       far?.dispose();
       material.dispose();
       texture.dispose();
@@ -128,10 +129,11 @@ export function createStationRoofPrint(
   /** How much is left of the print of a room, where that is not all of it. */
   const left = new Map<string, number>();
   const show = (room: string) => {
-    const mesh = built?.meshes.get(room),
-      part = left.get(room) ?? 1;
-    mesh?.setEnabled(part > 0);
-    if (mesh) mesh.visibility = part || 1;
+    const part = left.get(room) ?? 1;
+    for (const mesh of built?.meshes.get(room) ?? []) {
+      mesh.setEnabled(part > 0);
+      mesh.visibility = part || 1;
+    }
   };
   const fonts = globalThis.document?.fonts;
   if (fonts && prints.length)

@@ -38,7 +38,7 @@ ROUGH_PANELS = re.compile(r"shelf$|junk\.(soot|riser)|locker\.row|cabinet\.power
 ROUND_MACHINES = "plinth.", "frame.battery"
 PLAN_SIZE = {"armoury-crate": (1.4, 0.9, 1.1), "kiosk-shop": (3, 3, 2.8), "map-kiosk": (0.8, 0.8, 2), "drone-dock": (1.6, 1.6, 1.2)}
 # Stations whose rooms must pass clash.py. A new one belongs here from its first day.
-SOLID_STATIONS = {"nelcynda"}
+SOLID_STATIONS = {"home-pad", "nelcynda"}
 # Rule F2 (#743): loose pieces may stand at free angles; solid pieces >= 0.9 m snap to half-tiles / wall face.
 LOOSE_PREFIXES = frozenset(
     ("bag", "barrel", "bin", "cart", "chair", "crate", "drum", "good", "heap", "junk", "lifter", "mug", "pallet", "pipe", "plant", "rug", "scatter", "stool", "tray", "tree", "trolley")

@@ -171,19 +171,36 @@ function drawSlot(
   ctx.restore();
 }
 
-function buildAtlasedDecals(
+const waiting = new WeakMap<Scene, (() => void)[]>();
+/** Ships can finish loading together. Admit just one exterior sheet per picture
+ * across the whole scene, even when the world loop has yet to start. */
+export function nextDecalSheet(scene: Scene) {
+  return new Promise<void>((done) => {
+    const queue = waiting.get(scene);
+    if (queue) return void queue.push(done);
+    const turns = [done];
+    waiting.set(scene, turns);
+    function next() {
+      turns.shift()!();
+      if (turns.length) requestAnimationFrame(next);
+      else waiting.delete(scene);
+    }
+    requestAnimationFrame(next);
+  });
+}
+
+/** Each sheet can be drawn and uploaded in a separate frame while the exterior is hidden. */
+export function* decalAtlases(
   scene: Scene,
   parent: TransformNode,
   dressed: DressedShip,
   theme: ShipThemeId,
   authored: boolean,
-  layered: boolean,
-  outside: boolean,
-): DecalHandle[] {
-  const byView = new Map<
-    string,
-    { decal: DecalPlacement; text: string | null; th: number }[]
-  >();
+  layered = false,
+  outside = false,
+) {
+  type Item = { decal: DecalPlacement; text: string | null; th: number };
+  const byView = new Map<string, Item[]>();
   for (const d of dressed.decals) {
     const text = decalText(d, dressed, theme);
     if (text === undefined) continue;
@@ -199,9 +216,9 @@ function buildAtlasedDecals(
     list.push({ decal: d, text, th });
     byView.set(sheet, list);
   }
-  const out: DecalHandle[] = [];
-  for (const [view, items] of byView) {
-    if (!items.length) continue;
+  for (const [view, items] of byView) yield () => drawAtlas(view, items);
+
+  function drawAtlas(view: string, items: Item[]): DecalHandle {
     // Align every slot to 32 px vertically and 512 px horizontally inside a
     // power-of-two atlas so WebGL mipmap downsampling stays phase-aligned with
     // standalone decals (no half-texel mip shift on crisp text/emblems).
@@ -221,9 +238,13 @@ function buildAtlasedDecals(
     }
     const atlasW = cols * DECAL_WIDTH;
     const atlasH = nextPow2(Math.max(...colY));
+    // The first context request selects CPU backing. A GPU canvas can make
+    // the texture upload wait for every earlier draw to finish before readback.
+    const canvas = scene.getEngine().createCanvas(atlasW, atlasH);
+    canvas.getContext("2d", { willReadFrequently: true });
     const texture = new DynamicTexture(
       `prefab-decal-${dressed.id}-${view}`,
-      { width: atlasW, height: atlasH },
+      canvas,
       scene,
       true,
     );
@@ -304,9 +325,8 @@ function buildAtlasedDecals(
       slots,
     };
     applyDecalTheme(handle, theme);
-    out.push(handle);
+    return handle;
   }
-  return out;
 }
 
 /** Build decal quads (parented to the prefab-frame node). When `atlas` is true,
@@ -322,14 +342,17 @@ export function buildDecals(
   atlas: boolean | "outside" = false,
 ): DecalHandle[] {
   if (atlas)
-    return buildAtlasedDecals(
-      scene,
-      parent,
-      dressed,
-      theme,
-      authored,
-      layered,
-      atlas === "outside",
+    return Array.from(
+      decalAtlases(
+        scene,
+        parent,
+        dressed,
+        theme,
+        authored,
+        layered,
+        atlas === "outside",
+      ),
+      (draw) => draw(),
     );
   const out: DecalHandle[] = [];
   dressed.decals.forEach((d, i) => {

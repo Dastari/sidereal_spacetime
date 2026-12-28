@@ -17,6 +17,7 @@ import {
   berthState,
   captureProblem,
   dockingOffset,
+  inPadBay,
   shipBerths,
   type BerthFit,
   type BerthTraffic,
@@ -516,8 +517,9 @@ export function approachAdvice(
     (inside ? Math.max(0, -dockingDepth(f, fit)) : 0);
   const straight = Math.hypot(o.outM, o.sideM);
   // Before the door of a hangar, not beside it or somewhere behind the station.
+  const inBay = inside && inPadBay(plan, berth, at);
   const close = inside
-    ? o.outM <= 60 && Math.abs(o.sideM) < LANE_LAMPS.spurHalfM * 2
+    ? inBay || (o.outM <= 60 && Math.abs(o.sideM) < LANE_LAMPS.spurHalfM * 2)
     : straight < 45;
   if (!close) {
     if (near.distance > route.lane.width * 1.5 && !viewer.wide)
@@ -569,6 +571,23 @@ export function approachAdvice(
     return nose > 0
       ? say("forward", "Move forward along the wall.", straight, o.sideM)
       : say("back", "Go back along the wall.", straight, o.sideM);
+  }
+  if (inBay && Math.abs(o.sideM) > box.sideM) {
+    // Over the pad beside the mark: nose or stern to it, whichever is nearer, then straight there.
+    const mark = Math.atan2(at[0] - fit.pose.x, fit.pose.y - at[1]),
+      nose = wrapAngle(mark - ship.heading),
+      back = Math.abs(nose) > Math.PI / 2,
+      turn = back ? wrapAngle(nose + Math.PI) : nose;
+    if (Math.abs(turn) > box.headingRad / 2)
+      return say(
+        "turn",
+        `Turn ${turn > 0 ? "left" : "right"} ${Math.round((Math.abs(turn) * 180) / Math.PI)}°, ${back ? "stern" : "nose"} to the mark.`,
+        straight,
+        o.sideM,
+      );
+    return back
+      ? say("back", "Go back to the mark, slowly.", straight, o.sideM)
+      : say("forward", "Forward to the mark, slowly.", straight, o.sideM);
   }
   // A ship has no keys for sideways: beside a wall it turns only where the clamps reach it.
   const turnM = inside
