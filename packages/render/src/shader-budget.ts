@@ -2,7 +2,9 @@ import type { Scene } from "@babylonjs/core/scene";
 
 /** Milliseconds of one picture for everything that builds shaders ahead. */
 const SHARE_MS = 2;
-const rank = { background: 0, combat: 1, next: 2 };
+// The first look outside comes before spare effects, but still waits for
+// quiet. Combat takes precedence during a fight, and a crossing never waits.
+const rank = { background: 0, combat: 1, outside: 2, next: 3 };
 export type ShaderPriority = keyof typeof rank;
 type ShaderBudget = ReturnType<typeof createBudget>;
 const budgets = new WeakMap<Scene, ShaderBudget>();

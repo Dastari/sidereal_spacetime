@@ -1035,7 +1035,7 @@ export function createRemoteShipExteriors(
         !entry.root.isEnabled() &&
         options.localShipId() === entry.shipId,
       "eva",
-      "background",
+      "outside",
     ).finally(() => {
       if (preparingOutside === access) preparingOutside = undefined;
     });

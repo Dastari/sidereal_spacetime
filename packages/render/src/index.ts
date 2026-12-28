@@ -1203,7 +1203,7 @@ async function buildWorld(
       (planetNext
         ? shaderFrameBusy(scene)
         : !!remoteShips?.preparingOutside ||
-          shaderBudget(scene).due("background")),
+          shaderBudget(scene).due("outside")),
     shareTemperateInvariantBanks: options.shareTemperateInvariantBanks,
     instanceStaticAsteroids: options.instanceStaticAsteroids,
   });
