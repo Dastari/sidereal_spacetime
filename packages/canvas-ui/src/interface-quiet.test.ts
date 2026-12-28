@@ -170,3 +170,38 @@ it("the map of a slow ship stands still, and its distances run ten times a secon
   expect(whole).toBeLessThanOrEqual(10);
   for (const { w, h } of sent) expect(w * h).toBeLessThan((W * H) / 20);
 });
+
+it("what the helm does now, its speed in transit and the way left, is painted in the strip and the plate alone", () => {
+  const helm = (name: string, next: (t: number) => object) =>
+      play(name).run(1000, (t) => ({
+        speed: 48_000 + 90 * t,
+        shipHud: { ...states[name]!.shipHud!, ...next(t) },
+      })),
+    charging = helm("charging", (t) => ({ transitSpeed: 48_000 + 90 * t })),
+    route = helm("autopilot", (t) => ({
+      route: {
+        ...{ goal: "Keystone", left: `${40 - Math.floor(t / 500)} s` },
+        progress: 0.72 + t / 5000,
+      },
+    }));
+  for (const { whole, pieces, sent } of [charging, route]) {
+    expect(whole).toBe(0);
+    expect(pieces).toBeGreaterThanOrEqual(8);
+    expect(pieces).toBeLessThanOrEqual(20);
+    for (const { w, h } of sent) expect(w * h).toBeLessThan((W * H) / 30);
+  }
+});
+
+it("no timer of the browser is stopped or set by flying", () => {
+  const { run } = play("charging"),
+    stop = vi.spyOn(globalThis, "clearTimeout"),
+    set = vi.spyOn(globalThis, "setTimeout");
+  // Another name makes the whole picture new.
+  const { whole } = run(1000, (t) => ({
+    shipName: "Sidereal " + t,
+    speed: 48_000 + 90 * t,
+  }));
+  expect(whole).toBeGreaterThan(5);
+  expect(stop).not.toHaveBeenCalled();
+  expect(set).not.toHaveBeenCalled();
+});

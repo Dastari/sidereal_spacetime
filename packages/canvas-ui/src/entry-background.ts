@@ -129,7 +129,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
     if (ui.phone) return ui.phone.storySpace(ui, l, page === "details");
     const m = Math.max(l.margin, 10),
       w = ui.width - m * 2;
-    const top = ui.height < 600 ? l.brand.y + 44 : Math.max(78, l.brand.y + 66);
+    const top = ui.height < 600 ? l.brand.y + 56 : Math.max(78, l.brand.y + 66);
     const bottom = l.bar.y + l.bar.h - 8;
     l.bar = { x: m, y: bottom - 58, w, h: 58 };
     const area = { x: m, y: top, w, h: l.bar.y - top - 12 };
@@ -166,8 +166,13 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
       : page === "stories" && small
         ? "Choose your story"
         : story.name;
-    const header = { ...l.bar, y: l.brand.y, h: l.left.y - l.brand.y - 12 };
-    header.h = ui.phone ? 48 : Math.min(64, header.h);
+    // In a single column the preview starts above the details panel.
+    // Reserve the same heading space on every page, including Review.
+    const header = {
+      ...l.bar,
+      y: l.brand.y,
+      h: ui.phone ? 48 : l.free.y - l.brand.y - 12,
+    };
     ui.panel(header, true);
     drawText(
       ui,

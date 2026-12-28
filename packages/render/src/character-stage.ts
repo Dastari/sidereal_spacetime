@@ -593,8 +593,9 @@ function build({
     for (const actor of actors.values()) actor.animate(reduced);
     withSceneCoordinateContext(scene, () => {
       engine.beginFrame();
-      if (departure) departure.draw(now, () => scene.render());
-      else scene.render();
+      if (departure) {
+        if (!departure.draw(now, () => scene.render())) departure = undefined;
+      } else scene.render();
       const settled = scene.isReady();
       dirty =
         !settled ||
@@ -726,9 +727,12 @@ function build({
       dirty = true;
       return ENTRY_BEAM_MS;
     },
-    cancelDeparture() {
-      departure?.dispose();
-      departure = undefined;
+    cancelDeparture(reverse = false) {
+      if (reverse && !reducedMotion()) departure?.reverse();
+      else {
+        departure?.dispose();
+        departure = undefined;
+      }
       dirty = true;
     },
     setBusy(value: boolean) {

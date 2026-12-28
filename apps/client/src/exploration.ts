@@ -1,3 +1,4 @@
+import { radioSuffix } from "./flight-calls";
 import { tables, type DbConnection } from "@sidereal/net";
 import {
   decodeExplorationChunk,
@@ -92,13 +93,17 @@ export function openExploration(
       if (ready && !closed && sourceId) {
         const row = c.db.ownScannerPlot.sourceId.find(sourceId);
         if (row?.systemId !== systemId) return;
-        if (!row.echoes.some((echo) => echo.pingedUntilMs !== undefined))
+        if (
+          !c.db.ownFlightCalls?.count() &&
+          !row.echoes.some((echo) => echo.pingedUntilMs !== undefined)
+        )
           return row;
         const now = serverSeconds([]);
         return {
           ...row,
           echoes: row.echoes.map(({ pingedUntilMs, ...echo }) => ({
             ...echo,
+            channel: echo.channel + radioSuffix(c.db, "echo:" + echo.contactId),
             pingS:
               pingedUntilMs === undefined
                 ? undefined
