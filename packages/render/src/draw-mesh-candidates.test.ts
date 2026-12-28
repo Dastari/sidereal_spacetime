@@ -187,6 +187,15 @@ test("the owner of hidden instances rests, takes its turn now and then and is th
   instance.layerMask = 0;
   for (let i = 0; i < 64; i++) turns += visited().length;
   expect(turns).toBe(4);
+  // One that is drawn itself stands in the list once, and a new one is met at once.
+  source.isVisible = true;
+  instance.layerMask = 1;
+  expect(visited()).toEqual([source, instance]);
+  const late = CreateBox("late", {}, scene);
+  late.isVisible = false;
+  late.createInstance("late placed").setEnabled(false);
+  expect(visited()).toEqual([source, instance, late]);
+  expect(visited()).toEqual([source, instance]);
   owner.dispose();
   scene.dispose();
   engine.dispose();
