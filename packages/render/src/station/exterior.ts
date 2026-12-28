@@ -35,6 +35,7 @@ import { roomsSeenFromSpace } from "@sidereal/sim/station-visibility";
 import {
   createStationGeometry,
   finishSteps,
+  OUTSIDE_PART_M,
   type StationGeometry,
   type StationSink,
 } from "./geometry";
@@ -250,7 +251,8 @@ function* buildExterior(
   farParts?: (sink: StationSink, plan: StationPlan) => void,
 ) {
   const { plan } = station;
-  const near = new TransformNode("station-near", scene);
+  const near = new TransformNode("station-near", scene),
+    outsideParts = [scene, 0, false, OUTSIDE_PART_M] as const;
   near.parent = parent;
   const roofs = new Map<string, Mesh>();
   /** Leaves out what the camera cannot see from where it leans. */
@@ -628,7 +630,7 @@ function* buildExterior(
         yield* lit(geometry, lamps);
       for (const make of yield* pad.full.partSteps(
         "station-exterior:pad-front",
-        scene,
+        ...outsideParts,
       )) {
         const mesh = make();
         put(mesh, near, materials.solid);
@@ -647,7 +649,7 @@ function* buildExterior(
     const name = row === STATION_OUTSIDE_ROW ? "shell" : `shell:${row}`;
     for (const make of yield* part.partSteps(
       `station-exterior:${name}`,
-      scene,
+      ...outsideParts,
     )) {
       put(make(), near, materials.solid);
       yield;
@@ -655,7 +657,7 @@ function* buildExterior(
   }
   yield* lit(scenery);
   for (const make of scenery.triangles
-    ? yield* scenery.partSteps("station-exterior:scenery", scene)
+    ? yield* scenery.partSteps("station-exterior:scenery", ...outsideParts)
     : []) {
     put(make(), near, materials.solid);
     yield;
