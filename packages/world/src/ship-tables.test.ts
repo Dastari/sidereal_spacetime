@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
-import { MOMENTARY, SHIP_STATE_TABLES } from "./developer-rows";
+import { MOMENTARY, SHIP_STATE_TABLES } from "./ship-removal";
 import { PRESERVED_MAP_TABLES, WIPED_SHIP_TABLES } from "./ship-wipe";
 
 /** Tables that name a ship and yet stay when it is removed, and why that is right. */
@@ -65,11 +65,12 @@ const STAYS: Readonly<Record<string, readonly string[]>> = {
     "shipDockingLink",
     "shipMiningBeam",
     "shipMiningNotice",
+    // Launch and interception queues drain on the next step. Removing them could
+    // cancel an already fired missile or bring back one that was shot down.
     "shipMissileDue",
     "shipMissileFlight",
     "shipOrdnanceDown",
     "shipOrdnanceImpact",
-    "shipOrdnanceOwner",
     "shipSystemsClock",
     "shipTransit",
   ],

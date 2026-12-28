@@ -395,6 +395,7 @@ import * as DeveloperShopsProcedure from "./developer_shops_procedure";
 import * as DeveloperVesselProcedure from "./developer_vessel_procedure";
 import * as FlyDraftProcedure from "./fly_draft_procedure";
 import * as OperatorNewestPlanProcedure from "./operator_newest_plan_procedure";
+import * as OperatorSweepShipStateProcedure from "./operator_sweep_ship_state_procedure";
 import * as PreviewDockCraneProcedure from "./preview_dock_crane_procedure";
 import * as PublishedStationPlanProcedure from "./published_station_plan_procedure";
 import * as ShipsAtCounterProcedure from "./ships_at_counter_procedure";
@@ -3053,6 +3054,7 @@ const proceduresSchema = __procedures(
   __procedureSchema("developer_vessel", DeveloperVesselProcedure.params, DeveloperVesselProcedure.returnType),
   __procedureSchema("fly_draft", FlyDraftProcedure.params, FlyDraftProcedure.returnType),
   __procedureSchema("operator_newest_plan", OperatorNewestPlanProcedure.params, OperatorNewestPlanProcedure.returnType),
+  __procedureSchema("operator_sweep_ship_state", OperatorSweepShipStateProcedure.params, OperatorSweepShipStateProcedure.returnType),
   __procedureSchema("preview_dock_crane", PreviewDockCraneProcedure.params, PreviewDockCraneProcedure.returnType),
   __procedureSchema("published_station_plan", PublishedStationPlanProcedure.params, PublishedStationPlanProcedure.returnType),
   __procedureSchema("ships_at_counter", ShipsAtCounterProcedure.params, ShipsAtCounterProcedure.returnType),
