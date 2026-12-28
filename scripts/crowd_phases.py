@@ -49,6 +49,12 @@ function crowdBatch(name) {
     crowdRows[2] = 1;
   }
 }
+let crowdNames, crowdCalled = {};
+function crowdView(schema, id, anonymous) {
+  crowdNames ??= new Map(schema.moduleDef.views.map((v) => [v.isAnonymous + ":" + v.index, v.sourceName]));
+  const name = crowdNames.get(anonymous + ":" + id);
+  crowdCalled[name] = (crowdCalled[name] ?? 0) + 1;
+}
 function crowdNext(name) {
   if (crowdPhase) console.timeEnd("crowd_" + crowdPhase);
   crowdPhase = name;
@@ -56,7 +62,8 @@ function crowdNext(name) {
     crowdRows = crowdCounts[name] ??= [0,0];
     console.time("crowd_" + name);
   } else {
-    console.info("crowd_step " + JSON.stringify([crowdShips, crowdCounts]));
+    console.info("crowd_step " + JSON.stringify([crowdShips, crowdCounts, crowdCalled]));
+    crowdCalled = {};
     crowdRows = [0,0];
   }
 }
@@ -90,8 +97,8 @@ def instrument(bundle):
     # Avoid billing a subsequent unrelated reducer to an input/view batch.
     for signature, start in [
         ('__call_reducer__(reducerId, sender, connId, timestamp, argsBuf) {', 'crowdRows = [0,0];'),
-        ('__call_view__(id, sender, argsBuf) {', 'crowdBatch("views");'),
-        ('__call_view_anon__(id, argsBuf) {', 'crowdBatch("views");'),
+        ('__call_view__(id, sender, argsBuf) {', 'crowdBatch("views"); crowdView(this.#schema, id, false);'),
+        ('__call_view_anon__(id, argsBuf) {', 'crowdBatch("views"); crowdView(this.#schema, id, true);'),
     ]:
         bundle = replace(bundle, signature, signature + start)
     left, rest = bundle.split("const setIntent = db.reducer({")
@@ -125,7 +132,7 @@ def summarize(lines, window):
     for line in lines:
         if line.startswith("crowd_step "):
             steps += 1
-            count, rows = json.loads(line.split(" ", 1)[1])
+            count, rows, *_ = json.loads(line.split(" ", 1)[1])
             ships += count
             for name, (reads, writes) in rows.items():
                 total[name][1] += reads
@@ -160,10 +167,35 @@ def summarize(lines, window):
     return {**window, "sampleSteps": steps, "meanShips": ships / steps, "sampleCalls": batches, "phases": result}
 
 
+def slowest(steps):
+    """What is different in the tenth of the steps after which the next one came last. A step is
+    (when it was done, ms of each phase, calls of each view since the step before)."""
+    waits = [(b[0] - a[0], a, b) for a, b in zip(steps, steps[1:])]
+    if len(waits) < 20:
+        return None
+    waits.sort(key=lambda w: w[0])
+    cut = len(waits) - len(waits) // 10
+    ms = [w[0] / 1000 for w in waits]
+
+    def mean(rows, part):
+        total = defaultdict(float)
+        for row in rows:
+            for name, value in row[2][part].items():
+                total[name] += value / len(rows)
+        return total
+    result = {"gapMs": {str(q): round(ms[min(len(ms) - 1, len(ms) * q // 100)]) for q in (50, 75, 90, 95, 99, 100)}}
+    for key, part in (("phases", 1), ("calls", 2)):
+        usual, slow = mean(waits[:cut], part), mean(waits[cut:], part)
+        names = sorted(slow, key=lambda n: usual[n] - slow[n])[:16]
+        result[key] = {n: [round(usual[n], 1), round(slow[n], 1)] for n in names}
+    return result
+
+
 def report(logs, windows):
     # The local JS client and private database share the same wall clock. Group
     # timers by step completion, even when the first step straddled admission.
     samples = [[] for _ in windows]
+    steps = [[] for _ in windows]
     pending = []
     lines = logs.splitlines()
     for index, line in enumerate(lines):
@@ -184,12 +216,19 @@ def report(logs, windows):
         is_step = message.startswith("crowd_step ")
         if not is_step and not message.startswith("crowd_batch "):
             continue
-        for window, sample in zip(windows, samples, strict=True):
+        for window, sample, taken in zip(windows, samples, steps, strict=True):
             if window["start"] <= row["ts"] < window["end"]:
                 if is_step:
                     sample.extend(pending)
+                    spent = defaultdict(float)
+                    for name, value, unit in (TIMER.search(line).groups() for line in pending):
+                        spent[name] += float(value) * SCALE_MS[unit]
+                    called = json.loads(message.split(" ", 1)[1])[2:]
+                    taken.append((row["ts"], spent, called[0] if called else {}))
                 sample.append(message)
         if is_step:
             pending.clear()
-    for sample, window in zip(samples, windows, strict=True):
+    for sample, taken, window in zip(samples, steps, windows, strict=True):
         print("PHASES", json.dumps(summarize(sample, window), separators=(",", ":")))
+        if late := slowest(taken):
+            print("SLOW", json.dumps(late, separators=(",", ":")))

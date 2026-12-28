@@ -65,7 +65,7 @@ export function fittingsOf(
         ...{ id: b.id, name: nameText(b.name), doors: b.doors },
         ...{ at: [x, y], into: [ix - x, iy - y] },
         ...(b.airlock && {
-          fixed: "This button belongs to the airlock and stays as it is.",
+          fixed: "Use Airlock wiring to change or disconnect this button.",
         }),
       };
     }),

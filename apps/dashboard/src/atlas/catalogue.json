@@ -66749,7 +66749,7 @@
     "name": "Floor glass run 1",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 314,
+    "triangles": 310,
     "piece": {
       "set": "station",
       "id": "floor.glass.run.1"
@@ -66762,7 +66762,7 @@
     "name": "Floor glass run 2",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 314,
+    "triangles": 310,
     "piece": {
       "set": "station",
       "id": "floor.glass.run.2"
@@ -66775,7 +66775,7 @@
     "name": "Floor glass run 4",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 334,
+    "triangles": 326,
     "piece": {
       "set": "station",
       "id": "floor.glass.run.4"
@@ -66788,7 +66788,7 @@
     "name": "Floor grate run 1",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 346,
+    "triangles": 342,
     "piece": {
       "set": "station",
       "id": "floor.grate.run.1"
@@ -66801,7 +66801,7 @@
     "name": "Floor grate run 2",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 388,
+    "triangles": 384,
     "piece": {
       "set": "station",
       "id": "floor.grate.run.2"
@@ -66814,7 +66814,7 @@
     "name": "Floor grate run 4",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 492,
+    "triangles": 484,
     "piece": {
       "set": "station",
       "id": "floor.grate.run.4"
