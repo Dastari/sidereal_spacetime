@@ -148,6 +148,35 @@ test("a heavy output names its destination before collection", () => {
   expect(collect).not.toHaveBeenCalled();
 });
 
+test("a finished station core points to the available route instead of another order", () => {
+  const f = kitFixture(1200, 900);
+  const window = createMachineWindow(f.ui, "m");
+  const { view } = stateSample("idle");
+  const output = {
+    ...view.output,
+    count: 1,
+    item: { ...view.output.item, id: "item:station-core", freight: true },
+  };
+  const words: string[] = [];
+  f.ui.ctx.fillText = (text) => void words.push(text);
+  const advice = (exchange: boolean, toGrid?: () => void) => {
+    words.length = 0;
+    f.ui.draw = () =>
+      window.draw(
+        { x: 20, y: 60, w: 950, h: 700 },
+        { ...view, output, exchange },
+        { collect: vi.fn(), toGrid },
+      );
+    f.paint();
+    return words.join(" ");
+  };
+  expect(advice(false)).toContain("Dock at a station and choose To freight");
+  expect(advice(true)).toContain("Freight exchange");
+  expect(advice(false, vi.fn())).toContain("on this station’s cargo grid");
+  output.count = 0;
+  expect(advice(false)).not.toContain("Station core ready");
+});
+
 test("a recycler asks before it breaks a thing up, and takes loose scrap at once", () => {
   const f = kitFixture(1200, 900),
     { view } = stateSample("scrap"),
