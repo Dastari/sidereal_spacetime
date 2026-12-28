@@ -2182,8 +2182,11 @@ export function visibleSalvageItems(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
   const eva = ctx.db.evaBody?.characterId.find(actor.id),
-    at = eva ?? { x: actor.localX, y: actor.localY },
-    containers = (eva ? salvageInSpace(ctx) : salvageAboard(ctx, actor))
+    piles = eva ? salvageInSpace(ctx) : salvageAboard(ctx, actor);
+  // Leave idle subscriptions independent of the character's precise position.
+  if (!piles.length) return [];
+  const at = eva ?? { x: actor.localX, y: actor.localY },
+    containers = piles
       .filter((row) => isSalvageReachable(at, row, !!eva))
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   if (containers.length === 0) return [];
