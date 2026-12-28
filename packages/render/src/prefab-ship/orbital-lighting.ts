@@ -1,3 +1,6 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
+import * as wgsl from "../environment/shaders-wgsl";
 import type { Scene } from "@babylonjs/core/scene";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -69,11 +72,19 @@ export function createOrbitalLighting(scene: Scene): { dispose(): void } {
   const material = new ShaderMaterial(
     "orbital-nebula-material",
     scene,
+    useNativeShaders(scene)
+      ? {
+          vertexSource: wgsl.skyVertex,
+          fragmentSource: wgsl.orbitalSkyFragment,
+        }
+      : {
+          vertexSource: skyVertex,
+          fragmentSource: orbitalSkyFragment,
+        },
     {
-      vertexSource: skyVertex,
-      fragmentSource: orbitalSkyFragment,
-    },
-    {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position"],
       uniforms: ["world", "viewProjection"],
       samplers: ["orion"],
