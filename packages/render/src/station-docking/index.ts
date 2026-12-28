@@ -67,6 +67,7 @@ import {
   clampHand,
   createBerthKit,
   createCollar,
+  type BerthPart,
 } from "./berth-kit";
 import { createStationCargo, type StationCargoRow } from "./cargo";
 import { bayLeft, padSteps, type PadNow, type PadView } from "./pad";
@@ -85,6 +86,7 @@ import {
   LANE_UP_M,
   createLaneGates,
   gatePieces,
+  laneLamp,
   gateBoard,
   gateLights,
 } from "./lane-gates";
@@ -664,9 +666,13 @@ function createStation(
     return node;
   }) as [TransformNode, TransformNode];
   /** More than `ms` of it in one go only when a single piece takes that long. True when all is there. */
-  function makeBerths(pieces: StationKit, ms: number) {
+  function makeBerths(
+    pieces: StationKit,
+    state: StationDockingState,
+    ms: number,
+  ) {
     if (berths) return true;
-    making ??= berthSteps(pieces);
+    making ??= berthSteps(pieces, state);
     const since = performance.now();
     for (;;) {
       const step = making.next();
@@ -679,23 +685,34 @@ function createStation(
       if (performance.now() - since >= ms) return false;
     }
   }
-  function* berthSteps(pieces: StationKit) {
+  function* berthSteps(pieces: StationKit, state: StationDockingState) {
     const own = (kit = createBerthKit(scene, outside, pieces, plan, factionId));
     const [beside, under] = waiting;
     yield;
-    const collars = shipBerths(plan)
-      .filter(({ kind }) => !berthOpensToSpace(kind))
-      .map((berth) => ({
-        berth,
-        view: createCollar(
-          scene,
-          beside,
-          own,
-          berthFrame(plan, berth),
-          berth.id,
-        ),
-      }));
-    yield;
+    // Build the first visible state under the disabled roots. Otherwise the
+    // first set() call pays for every collar and hatch in one frame.
+    const detail = state.inside ? "near" : "far";
+    const collars: {
+      berth: StationBerth;
+      view: ReturnType<typeof createCollar>;
+    }[] = [];
+    for (const berth of shipBerths(plan)) {
+      if (berthOpensToSpace(berth.kind)) continue;
+      const view = createCollar(
+        scene,
+        beside,
+        own,
+        berthFrame(plan, berth),
+        berth.id,
+      );
+      yield* view.prepare(
+        state.ships.find((s) => s.berthId === berth.id),
+        !!state.hatches?.some((h) => h.berthId === berth.id),
+        detail,
+      );
+      collars.push({ berth, view });
+      yield;
+    }
     const pads: { berth: StationBerth; view: PadView }[] = [];
     for (const berth of shipBerths(plan))
       if (berth.kind === "pad")
@@ -708,28 +725,38 @@ function createStation(
       view: ReturnType<typeof createHatch>;
     }[] = [];
     for (const berth of stationHatches(plan)) {
-      hatches.push({
+      const view = createHatch(
+        scene,
+        beside,
+        own,
+        berthFrame(plan, berth),
         berth,
-        view: createHatch(scene, beside, own, berthFrame(plan, berth), berth),
-      });
+      );
+      yield* view.prepare(detail);
+      hatches.push({ berth, view });
       yield;
     }
     // What the lamps beside collars, gates and hangars stand on.
     const lamps = new TransformNode("station-berth-lamps", scene);
     lamps.parent = beside;
-    const posts = berthLamps(plan).flatMap(({ berthId, at }, i) => {
+    const posts: BerthPart[] = [];
+    for (const [i, { berthId, at }] of berthLamps(plan).entries()) {
       const berth = plan.berths.find(({ id }) => id === berthId)!,
         { along, out } = berthFrame(plan, berth);
-      if (berth.kind === "cargo") return [];
+      if (berth.kind === "cargo") continue;
       const back: StationPoint = [at[0] - out[0] * 0.3, at[1] - out[1] * 0.3],
         node = berthNode(`berth-lamp-${i}`, scene, lamps, {
           at: back,
           along,
           out,
         });
-      return [own.part(`berth-lamp-post-${i}`, node, "hand", "far", clampHand)];
-    });
-    yield;
+      yield* own.ahead("hand", "far", clampHand);
+      posts.push(
+        own.part(`berth-lamp-post-${i}`, node, "hand", "far", clampHand),
+      );
+      yield;
+    }
+    yield* own.aheadRow("lane-lamps", "far", laneLamp);
     // From space and from inside: the change between them is no moment to build.
     for (const detail of ["far", "near"] as const)
       yield* own.ahead("lane-gates", detail, gatePieces(laneGates(plan)));
@@ -801,7 +828,7 @@ function createStation(
       ms = Infinity,
     ) {
       let changed = false;
-      if (pieces && !berths && makeBerths(pieces, ms)) changed = true;
+      if (pieces && !berths && makeBerths(pieces, state, ms)) changed = true;
       // From space the same version as the rest of the hull.
       const detail = state.inside ? "near" : "far",
         left = leftForAboard(state);
@@ -1009,7 +1036,11 @@ export function createStationDockingView(
     const current = () => station === made;
     await Promise.all([fetchKit(), made.guns.loaded]);
     // A few milliseconds in a picture: they are thousands of plates (#1904).
-    while (current() && kit && !made.makeBerths(kit, assembling ? 2 : MAKE_MS))
+    while (
+      current() &&
+      kit &&
+      !made.makeBerths(kit, state, assembling ? 2 : MAKE_MS)
+    )
       await framePassed(scene);
     if (!current()) return;
     await framePassed(scene);
