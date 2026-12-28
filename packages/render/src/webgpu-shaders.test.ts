@@ -123,6 +123,7 @@ import { setMeshRole } from "./mesh-roles";
 import { readsPackedLight } from "./packed-light";
 import { fadeableMaterial } from "./station/fade";
 import { createStationGeometry } from "./station/geometry";
+import { createStationMaterials } from "./station/materials";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { createStationSurround } from "./station/surround";
@@ -453,6 +454,26 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
         mesh.name,
       ).toBe(mesh.name === "lit");
     }
+    scene.dispose();
+  }, 30_000);
+
+  it("samples station lamps only where opaque paint can glow", async () => {
+    const scene = sceneWithCamera(),
+      geometry = createStationGeometry(0),
+      { solid } = createStationMaterials(scene, KEYSTONE_PLAN);
+    geometry.box("primary", [0, 0, 0], [1, 1, 1]);
+    const mesh = geometry.build("room", scene)!;
+    mesh.material = solid;
+    const start = harness.failures.length;
+    await compileMaterial(solid, mesh);
+    expectClean(harness.failures.slice(start), "station paint");
+    const sub = mesh.subMeshes[0]!;
+    expect(solid.isReadyForSubMesh(mesh, sub)).toBe(true);
+    const code = sub.effect!.fragmentSourceCode;
+    expect(code).toMatch(
+      /if\s*\(albedoTexture\.a\s*>\s*0\.5\)\s*\{\s*emissiveColorTex\s*=\s*textureSampleLevel\(emissiveSampler,/,
+    );
+    expect(code).not.toContain("TEXRD(emissiveSampler,");
     scene.dispose();
   }, 30_000);
 
