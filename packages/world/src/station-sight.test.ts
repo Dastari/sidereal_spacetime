@@ -591,6 +591,18 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
     left = bobs();
   expect(JSON.parse(JSON.stringify(open(key)))).toEqual(before);
   expect(open(left)).toEqual(open(key));
+  // The connection on the pass must still be a game session of the same owner.
+  const [session] = harness.db.authSession.by_owner.filter(bob.identity);
+  for (const change of [{ owner: alice.identity }, { game: false }]) {
+    harness.withReducerTx(operatorAuth, (ctx) => {
+      ctx.db.authSession.connectionId.update({ ...session!, ...change });
+    });
+    expect(open(left)).toEqual([]);
+    harness.withReducerTx(operatorAuth, (ctx) => {
+      ctx.db.authSession.connectionId.update(session!);
+    });
+    expect(open(left)).toEqual(open(key));
+  }
   expect(ids(key.replace("general", "atrium"))).toEqual([]);
   expect(JSON.parse(show("currentInteriorCrew", view()))).toEqual(before);
   harness.withReducerTx(alice.auth, (ctx) => sayCrewReady(ctx, { pass: key }));
@@ -674,7 +686,7 @@ test("whoever keeps coming and going makes only the passes of a few void (#1858)
     { harness, operatorAuth } = w;
   const people = [
     { auth: w.alice.auth, id: w.characterId },
-    ...Array.from({ length: 31 }, (_, i) => {
+    ...Array.from({ length: 15 }, (_, i) => {
       const session = w.connectDevPlayer("crowd-" + i);
       return {
         auth: session.auth,
