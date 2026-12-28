@@ -318,6 +318,8 @@ async function run(players: Player[], waiting = 0) {
   told.clear();
   const motion = movementGaps(),
     responseMs: number[] = [];
+  const startInputs = performance.now();
+  const staleEvents: {at:number, first:boolean, recoveredAt:number, pilot:number}[] = [];
   const moving = players.map(async ({ c, actor }, i) => {
     const pilot = i >= walkers,
       ship = actor().shipId,
@@ -356,6 +358,8 @@ async function run(players: Player[], waiting = 0) {
         }
       });
     await sleep(i % 100);
+    let everAccepted=false;
+    const pending:typeof staleEvents=[];
     let sign = 1;
     while (!done) {
       if (Math.abs(actor().localY - mid) > reachM)
@@ -376,9 +380,20 @@ async function run(players: Player[], waiting = 0) {
         // Only count a changed position after a reducer reply. One outstanding
         // probe per player, never reset its clock on a heartbeat.
         if (sent) accepted = true;
+        everAccepted=true;
+        if(pending.length){
+          const time=performance.now()-startInputs;
+          for(const event of pending)event.recoveredAt=time;
+          pending.length=0;
+        }
       } catch (error) {
         if (!accepted) sent = 0;
-        if (String(error).includes("power state is stale")) stalePower++;
+        if (String(error).includes("power state is stale")) {
+          stalePower++;
+          const event={at:now-startInputs, first:!everAccepted, recoveredAt:-1, pilot:i};
+          staleEvents.push(event);
+          pending.push(event);
+        }
         refused++;
       }
       await sleep(Math.max(0, 100 - (performance.now() - now)));
@@ -525,6 +540,15 @@ async function run(players: Player[], waiting = 0) {
     " |\n";
   appendFileSync(
     process.env.GITHUB_STEP_SUMMARY!,
+    "Power events "+JSON.stringify({
+      refused:staleEvents.length,
+      beforeAnySuccess:staleEvents.filter(e=>e.first).length,
+      pilots:new Set(staleEvents.map(e=>e.pilot)).size,
+      firstIssuedMs:staleEvents.length?Math.round(Math.min(...staleEvents.map(e=>e.at))):null,
+      lastIssuedMs:staleEvents.length?Math.round(Math.max(...staleEvents.map(e=>e.at))):null,
+      recovered:staleEvents.filter(e=>e.recoveredAt>=0).length,
+      longestRecoveryMs:Math.round(Math.max(0,...staleEvents.map(e=>e.recoveredAt-e.at))),
+    })+"\n"+
     "Timed over one minute. Pause, step and input delays in ms. Worst is the longest completed input to first changed own position after acknowledgement. Pending is a lower bound at cutoff. Motion gaps are wall time between successive changed own positions on each client. Border gaps end on a change of 200 m ship area. Lost counts own ship deletions. Bytes are compressed WebSocket payloads to player one. View totals include all reducers.\n\n" +
       table(Object.keys(result)) +
       table(Object.keys(result).map(() => "---")) +
