@@ -10,8 +10,9 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 
 /** Metres, and the same for a turn: a part that moved less than this since it was
- * last sent stays as it is. From afar that is a small part of a pixel. */
-const STILL = 0.0005;
+ * last sent stays as it is. From afar a pixel is one to three centimetres. The
+ * pods of a guard on its walk swing by more than this in every tenth picture. */
+const STILL = 0.002;
 
 export interface DronePiece {
   /** Which part of the model it is. */
