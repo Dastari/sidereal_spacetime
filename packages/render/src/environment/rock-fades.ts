@@ -1,6 +1,6 @@
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { appearFades } from "../appear-fade";
+import { APPEAR_MS, appearFades } from "../appear-fade";
 
 /** What a piece of a broken rock came off (`../mining/rocks`). */
 const parentOf = (id: string) => id.replace(/(~\d+)?\.\d+$/, "");
@@ -17,6 +17,7 @@ interface Rock {
 export function createRockFades(scene: Scene) {
   /** Out of sight, or the last model of a rock: drawn until nothing of it is left. */
   const going = new Map<string, Rock>();
+  const distanceShares = new WeakMap<TransformNode, number>();
   // Mining is updated just before the environment. Keep the outgoing model
   // until its replacement is ready, including a turn back across that boundary.
   const cuts = new Map<string, Rock>();
@@ -65,8 +66,19 @@ export function createRockFades(scene: Scene) {
   };
   return {
     share,
-    limit(node: TransformNode, visible: number) {
-      appearFades(scene)?.limit(node, visible);
+    limit(node: TransformNode, visible: number, dt: number) {
+      const fades = appearFades(scene);
+      if (!fades) return;
+      // A corrected observer can cross the whole distance ramp while the
+      // same body remains in sight. Bound that step like a normal fade.
+      // Keep the unrounded share so even sub-dot steps accumulate.
+      const previous = distanceShares.get(node);
+      if (previous !== undefined && !fades.still) {
+        const step = Math.min(100, Math.max(0, dt * 1000)) / APPEAR_MS;
+        visible = Math.max(previous - step, Math.min(previous + step, visible));
+      }
+      if (visible !== previous) distanceShares.set(node, visible);
+      fades.limit(node, visible);
     },
     cutNode: (id: string) => cuts.get(id)?.node,
     /** Called only once the worker has made the cut surface. */
