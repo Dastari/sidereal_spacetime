@@ -1,11 +1,12 @@
 /**
- * The people, stations and sessions that one world step asks for again and again (#2544).
+ * The people, stations and sessions that one transaction asks for again and again (#2544).
  *
  * A lookup is a call to the host and decodes the whole row. A step with 40 people on a station asked
- * for each of their visits 25 times and for each body 18 times. During a step `ctx.db` answers a
- * question for the same row from memory, and every write through it brings the memory along. All code
- * of a step writes through this `ctx.db`, whatever table name or index it uses, so nobody has to note
- * a write by hand. The memory ends with the step, so it never holds another moment of the world.
+ * for each of their visits 25 times and for each body 18 times, and a shot asks ten times where its
+ * gunner stands. During a step or a command `ctx.db` answers a question for the same row from memory,
+ * and every write through it brings the memory along. All code of a transaction writes through this
+ * `ctx.db`, whatever table name or index it uses, so nobody has to note a write by hand. The memory
+ * ends with the step or command, so it never holds another moment of the world.
  *
  * Everybody gets a row of their own, as from the database: whoever changes it changes only theirs.
  */
@@ -167,12 +168,16 @@ function rememberTable(table: Handle, key: string, list?: string) {
 }
 
 const kept = new WeakMap<object, { db: object; forget(): void }>();
-/** The same context with a `db` that remembers, for as long as `run` takes. */
+const remembers = new WeakSet<object>();
+/** The same context with a `db` that remembers, for as long as `run` takes: a step of the world or one
+ * command of a player. */
 export function rememberingTables<C extends { db: object }, T>(
   ctx: C,
   run: () => T,
 ): T {
   const { db } = ctx;
+  // A command that wakes the world: its steps share the memory.
+  if (remembers.has(db)) return run();
   let wrapped = kept.get(db);
   if (!wrapped) {
     const tables: PropertyDescriptorMap = {},
@@ -191,6 +196,7 @@ export function rememberingTables<C extends { db: object }, T>(
       forget: () => forgets.forEach((f) => f()),
     };
     kept.set(db, wrapped);
+    remembers.add(wrapped.db);
   }
   wrapped.forget();
   ctx.db = wrapped.db;

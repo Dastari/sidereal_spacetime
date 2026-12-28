@@ -1589,8 +1589,8 @@ const db = schema(
 /** The one reducer that settles the walk itself. */
 let walkCommand: unknown;
 const settlesWalk = <F>(run: F) => ((walkCommand = run), run);
-// Every reducer writes through tables that move the marks of who may see what (access-marks.ts), and
-// works with the prices of today (developer-economy.ts).
+// Every reducer writes through tables that move the marks of who may see what (access-marks.ts), asks
+// for the same row only once (step-tables.ts), and works with the prices of today (developer-economy.ts).
 for (const kind of [
   "reducer",
   "init",
@@ -1609,9 +1609,11 @@ for (const kind of [
             return;
           const watched = watchedContext(ctx);
           try {
-            if (kind !== "init" && run !== walkCommand)
-              settleWalk(watched as WorldContext);
-            return run(watched, sent);
+            return rememberingTables(watched, () => {
+              if (kind !== "init" && run !== walkCommand)
+                settleWalk(watched as WorldContext);
+              return run(watched, sent);
+            });
           } catch (error) {
             throw kind === "reducer" && !isOwnStep(ctx as WorldContext)
               ? refusalOf(error)
@@ -2818,9 +2820,7 @@ function nobodyOnline(db: StepContext["db"]) {
  * give exactly the state of twenty transactions, but only their net change is logged. */
 function runWorldSteps(ctx: StepContext, times: bigint[], asleep: boolean) {
   for (const time of times)
-    rememberingTables(ctx, () =>
-      rememberingRows(ctx.db, () => runWorldStep(ctx, time, asleep)),
-    );
+    rememberingRows(ctx.db, () => runWorldStep(ctx, time, asleep));
 }
 /** Steps belong to the server, also when a login is what wakes the world. Returns the undo. */
 function actAsServer(ctx: StepContext, time: bigint) {
