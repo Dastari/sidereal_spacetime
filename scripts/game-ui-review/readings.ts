@@ -180,9 +180,6 @@ const flags = {
   skeleton: false,
   lightBounds: false,
   collision: false,
-  captureListCache: false,
-  captureOnMotion: false,
-  captureGlobalsOnly: false,
   exhaustInstances: false,
 };
 let quality: RenderQuality = { ...QUALITY.high };

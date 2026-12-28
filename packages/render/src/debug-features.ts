@@ -19,9 +19,6 @@ export type DebugFeature =
   | "skeleton"
   | "lightBounds"
   | "collision"
-  | "captureListCache"
-  | "captureOnMotion"
-  | "captureGlobalsOnly"
   | "exhaustInstances";
 export type DebugFeatures = Record<DebugFeature, boolean>;
 type EnabledNode = {
@@ -49,9 +46,6 @@ export function createDebugFeatures(
     skeleton: false,
     lightBounds: false,
     collision: false,
-    captureListCache: false,
-    captureOnMotion: false,
-    captureGlobalsOnly: false,
     exhaustInstances: false,
   };
   const initialFlags = { ...flags };
