@@ -1,3 +1,4 @@
+import {createEntryBeam} from "./entry-beam";
 import { qualitySession } from "./quality-session";
 import { setSceneQuality, type QualityControls } from "./quality-presets";
 import type { SeenGiant } from "./mining/look/giants";
@@ -2979,6 +2980,7 @@ async function buildWorld(
     ...(state.eva ? [] : [{ x: displayed.localX, y: displayed.localY }]),
     ...(state.crewmates ?? []).map((c) => ({ x: c.localX, y: c.localY })),
   ];
+  let arrival:ReturnType<typeof createEntryBeam>|undefined;
   let firstFrame = true;
   const firstFrameGate = createFirstFrameGate(scene);
   /** The same for the rooms of a station, which the loading screen waits for. */
@@ -4420,7 +4422,12 @@ async function buildWorld(
     )
       fastSnapshot?.invalidate();
     const drawStart = meter ? performance.now() : 0;
-    if (firstFrame || !lastPicture.draw(frameStarted, resized)) scene.render();
+    if (firstFrame || !lastPicture.draw(frameStarted, resized)) {
+      if(arrival){
+        fastSnapshot?.invalidate();
+        if(!arrival.draw(frameStarted,()=>scene.render()))arrival=undefined;
+      }else scene.render();
+    }
     const drawMs = meter ? performance.now() - drawStart : 0;
     // Installation precedes shader readiness, the first draw and the old picture fading out.
     if (vesselPresented && !state.awaitingInterior && !lastPicture.active) {
@@ -5942,6 +5949,12 @@ async function buildWorld(
         return low ? [{ ...p, h: Math.max(0, low.y - p.y) }] : [];
       });
     },
+    arriveFromRoster(){
+      if(!crew||!avatar.isEnabled()||state.reducedMotion||state.reducedFlash)return;
+      arrival?.dispose();
+      arrival=createEntryBeam(avatar,true);
+      fastSnapshot?.invalidate();
+    },
     /** Where the player looks, for what is meant when nothing is pointed at:
      * 0 is +Y, clockwise, radians. */
     playerFacing: () => -avatar.rotation.y,
@@ -6283,6 +6296,7 @@ async function buildWorld(
       worldPipelinePrewarm.dispose();
       evaReturn.clear();
       vesselAhead.dispose();
+      arrival?.dispose();
       lastPicture.release();
       vesselLifecycle.dispose();
       shipCargo?.dispose();

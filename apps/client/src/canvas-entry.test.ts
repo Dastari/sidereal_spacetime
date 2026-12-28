@@ -68,6 +68,8 @@ const harness = vi.hoisted(() => ({
     characters: {} as Record<string, string>,
     canvas: { style: {}, remove: vi.fn() },
     setCharacters: vi.fn(),
+    depart: vi.fn(() => 0),
+    cancelDeparture: vi.fn(),
     characterStatus: (id: string): string =>
       harness.stage.characters[id] ?? "loading",
     portrait: vi.fn(),
@@ -591,6 +593,49 @@ it("returns to sign-in when reconnect auth expiry notifies onAuthExpired", async
       error: "Account identity changed. Sign in again.",
       development: false,
     });
+  } finally {
+    client.dispose();
+  }
+});
+
+it("waits for one departure and arrives only once on the first world handoff", async () => {
+  const client = await setup();
+  try {
+    const enter = vi.fn(),
+      arrive = vi.fn();
+    harness.receive!({ ...choosing([person("a")]), ...{ enter } });
+    await vi.waitFor(() => expect(harness.view?.()).toBeDefined());
+    harness.stage.depart.mockReturnValueOnce(1750);
+    harness.actions!.enter();
+    harness.actions!.enter();
+    vi.advanceTimersByTime(1749);
+    expect(enter).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(enter).toHaveBeenCalledOnce();
+    harness.receive!(loading);
+    const world = { state: { kind: "world" as const }, arrive };
+    harness.receive!(world);
+    harness.receive!(world);
+    expect(arrive).toHaveBeenCalledOnce();
+  } finally {
+    client.dispose();
+  }
+});
+
+it("cancels the beam when the authoritative character changes during charge", async () => {
+  const client = await setup();
+  try {
+    const enter = vi.fn(),
+      people = [person("a"), person("b")];
+    harness.receive!({ ...choosing(people), ...{ enter } });
+    await vi.waitFor(() => expect(harness.view?.()).toBeDefined());
+    harness.stage.depart.mockReturnValueOnce(1750);
+    harness.actions!.enter();
+    harness.receive!({ ...choosing(people, { activeId: "b" }), ...{ enter } });
+    vi.advanceTimersByTime(2000);
+    expect(enter).not.toHaveBeenCalled();
+    expect(harness.stage.cancelDeparture).toHaveBeenCalled();
+    expect(harness.read!()).toMatchObject({ activeId: "b" });
   } finally {
     client.dispose();
   }
