@@ -331,6 +331,8 @@ export interface CanvasUIPaintMetrics {
   readonly textureUploads: number;
   /** Paints of the marks under the panels, which are not counted above. */
   readonly markPaints?: number;
+  /** Parts painted alone: `repaint`. */
+  readonly pieces?: number;
   /** Bytes of canvas sent to the graphics card, for panels and marks. */
   readonly uploadedBytes?: number;
   readonly panelPixels?: number;
@@ -338,6 +340,25 @@ export interface CanvasUIPaintMetrics {
   /** Time spent on the interface since the start, also for looking whether
    * anything changed. */
   readonly paintMs?: number;
+}
+/** A part of the last picture, with its place in the lists of that picture. */
+interface Widget {
+  readonly id: string;
+  readonly draw: () => void;
+  readonly begin: NonNullable<
+    ReturnType<ReturnType<typeof measureInk>["setting"]>
+  >;
+  from: number;
+  to: number;
+  hit: number;
+  hits: number;
+  panel: number;
+  panels: number;
+  region: number;
+  regions: number;
+  paintedAt: number;
+  /** When it is painted again. */
+  due?: number;
 }
 const MAX_VISUAL_STATE_DEPTH = 32;
 const MAX_MEASURE_CACHE_ENTRIES = 1024;
@@ -1279,8 +1300,124 @@ export class CanvasUI {
    * animation and delays use this instead of holding the 30 Hz cadence. */
   wake(ms: number) {
     const at = performance.now() + ms;
-    if (!this.wakeAt || at < this.wakeAt) this.wakeAt = at;
+    const { widget } = this;
+    if (widget) widget.due = Math.min(widget.due ?? Infinity, at);
+    else if (!this.wakeAt || at < this.wakeAt) this.wakeAt = at;
   }
+  /** The parts of the last picture that can be painted alone. */
+  private widgets = new Map<string, Widget>();
+  private widget?: Widget;
+  /** Draws a part of the interface that can later be painted again without the rest: see
+   * `repaint`. `draw` reads what it shows anew each time and says where it stands only by its own
+   * ink. `wake` inside of it wakes only this part. */
+  piece(id: string, draw: () => void) {
+    const begin = !this.widget && this.ink?.setting();
+    if (!begin) return draw();
+    const { hits, panels } = this,
+      regions = (this.passiveRegions ??= []),
+      widget: Widget = {
+        ...{ id, draw, begin },
+        ...{ from: this.ink!.at(), hit: hits.length, panel: panels.length },
+        ...{ region: regions.length, to: 0, hits: 0, panels: 0, regions: 0 },
+        paintedAt: performance.now(),
+      };
+    this.widgets.set(id, widget);
+    this.widget = widget;
+    const queued = this.overlayQueue.length;
+    try {
+      draw();
+    } finally {
+      this.widget = undefined;
+    }
+    widget.to = this.ink!.at();
+    widget.hits = hits.length - widget.hit;
+    widget.panels = panels.length - widget.panel;
+    widget.regions = regions.length - widget.region;
+    // What it hangs over the picture belongs to the whole of it.
+    if (this.overlayQueue.length > queued) this.widgets.delete(id);
+  }
+  /** Something in this part changed. It alone is painted again, or everything where that is not
+   * possible: it is not in the picture, or something else stands at its place. `every` is the
+   * least time between two pictures of it, in ms: nobody reads a number faster than ten times a
+   * second. */
+  repaint(id: string, every = 33) {
+    const widget = this.widgets?.get(id);
+    if (!widget) return this.invalidate();
+    widget.due = Math.min(widget.due ?? Infinity, widget.paintedAt + every);
+  }
+  /** Paints the parts that are due. False when the whole picture must be painted. */
+  private paintPieces(now: number) {
+    for (const widget of this.widgets.values()) {
+      if (widget.due === undefined || now < widget.due) continue;
+      if (!this.paintPiece(widget, now)) return false;
+    }
+    return true;
+  }
+  private paintPiece(widget: Widget, now: number) {
+    const { ink, hits, panels } = this,
+      regions = (this.passiveRegions ??= []);
+    // A press in progress or an open menu counts its controls from the start of the list.
+    if (!ink || this.hasOverlay() || this.leaving?.length) return false;
+    this.hits = [];
+    this.panels = [];
+    this.passiveRegions = [];
+    this.overlayQueue = [];
+    widget.due = undefined;
+    this.widget = widget;
+    let again: ReturnType<typeof ink.again>;
+    try {
+      again = ink.again(
+        widget.from,
+        widget.to,
+        widget.begin,
+        this.backingWidth,
+        this.backingHeight,
+        widget.draw,
+      );
+    } finally {
+      this.widget = undefined;
+      const own = {
+        ...{ hits: this.hits, panels: this.panels },
+        regions: this.passiveRegions,
+      };
+      this.hits = hits;
+      this.panels = panels;
+      this.passiveRegions = regions;
+      if (again) {
+        hits.splice(widget.hit, widget.hits, ...own.hits);
+        panels.splice(widget.panel, widget.panels, ...own.panels);
+        regions.splice(widget.region, widget.regions, ...own.regions);
+        const more = {
+          ink: again.grew,
+          hits: own.hits.length - widget.hits,
+          panels: own.panels.length - widget.panels,
+          regions: own.regions.length - widget.regions,
+        };
+        widget.to += more.ink;
+        widget.hits = own.hits.length;
+        widget.panels = own.panels.length;
+        widget.regions = own.regions.length;
+        for (const other of this.widgets.values())
+          if (other.from >= widget.from && other !== widget) {
+            other.from += more.ink;
+            other.to += more.ink;
+            other.hit += more.hits;
+            other.panel += more.panels;
+            other.region += more.regions;
+          }
+      }
+    }
+    if (!again || this.overlayQueue.length || this.dirty) return false;
+    widget.paintedAt = now;
+    this.pieceCount++;
+    const layer = this.surface?.layer;
+    if (layer?.bands && again.ink)
+      layer.bands = widenBands(layer.bands, again.ink);
+    for (const area of again.changed) this.send(this.texture, area);
+    if (again.changed.length) this.textureUploadCount++;
+    return true;
+  }
+  private pieceCount = 0;
   /** World cursor from the scene: a CSS value, or "default" for the themed arrow. */
   setWorldCursor(cursor: string) {
     this.worldCursor = cursor;
@@ -1533,6 +1670,7 @@ export class CanvasUI {
       skippedUnchanged: this.skippedUnchangedCount ?? 0,
       textureUploads: this.textureUploadCount ?? 0,
       markPaints: this.markPaintCount ?? 0,
+      pieces: this.pieceCount ?? 0,
       uploadedBytes: this.uploadedBytes ?? 0,
       panelPixels: this.panelPixels ?? 0,
       markPixels: this.markPixels ?? 0,
@@ -2594,13 +2732,24 @@ export class CanvasUI {
     // Pointer-following content (a dragged or held item, a release glide) paints every
     // frame so it tracks the pointer 1:1; everything else keeps the 30 Hz HUD cadence.
     const fluid = this.fluid || !!this.active?.moved;
+    // A part that could not be painted alone may have left its place empty: everything, at once.
+    const now = performance.now(),
+      broken =
+        !this.dirty &&
+        !this.part &&
+        !followed &&
+        !fluid &&
+        !!this.widgets?.size &&
+        !this.paintPieces(now);
+    if (broken) this.dirty = true;
     if (
       (!this.dirty && !this.part && !followed) ||
       (!resized &&
         !fluid &&
         !projectionChanged &&
         !followed &&
-        performance.now() - this.lastPaint < 33)
+        !broken &&
+        now - this.lastPaint < 33)
     )
       return;
     this.lastPaint = performance.now();
@@ -2641,6 +2790,7 @@ export class CanvasUI {
     this.wakeAt = 0;
     this.actionMenu = undefined;
     this.overlayQueue = [];
+    this.widgets?.clear();
     if (marks) this.drawMarks(marks);
     this.draw();
     this.textKeyboard?.draw();

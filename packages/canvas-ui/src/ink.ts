@@ -466,14 +466,25 @@ export function measureInk(c: CanvasRenderingContext2D) {
       if (letters.of.size > 1024) letters.of.clear();
       letters.of.set(value, (width = c.measureText(value).width));
     }
-    const { size } = letters;
+    const { size } = letters,
+      // Some letters lean out of their width.
+      lean = size / 3,
+      from =
+        textAlign === "left" ? 0 : textAlign === "center" ? width / 2 : width,
+      room = textAlign === "left" || textAlign === "right" ? width : 2 * width,
+      [up, down] =
+        textBaseline === "top"
+          ? [0.4, 1.5]
+          : textBaseline === "alphabetic"
+            ? [1.3, 0.6]
+            : [1.5, 1.5];
     ink(kind, args, (box, more) =>
       corners(
         box,
-        x - width,
-        y - 1.5 * size,
-        2 * width,
-        3 * size,
+        x - from - lean,
+        y - up * size,
+        (textAlign === "center" ? width : room) + 2 * lean,
+        (up + down) * size,
         margin + more,
       ),
     );
@@ -646,6 +657,63 @@ export function measureInk(c: CanvasRenderingContext2D) {
       h = Math.min(height, Math.ceil(edges[i + 3]!)) - y;
     return w > 0 && h > 0 ? { x, y, w, h } : undefined;
   };
+  /** The areas in which this picture differs from calls `from` to `to` of an earlier one. */
+  const differing = (
+    { data: b }: typeof now,
+    from: number,
+    to: number,
+    width: number,
+    height: number,
+    first?: Rect,
+  ) => {
+    const { data: a, length } = now,
+      changed = first ? [first] : [];
+    const take = (list: Float64Array, i: number) => {
+      const r = pixels(list, width, height, i + 2);
+      if (r) join(changed, r);
+    };
+    const same = (i: number, j: number) =>
+      i < length && j < to && a[i] === b[j] && a[i + 1] === b[j + 1];
+    let i = 0,
+      j = from;
+    const fresh = (to: number) => {
+        for (; i < to; i += 6) take(a, i);
+      },
+      gone = (to: number) => {
+        for (; j < to; j += 6) take(b, j);
+      };
+    while (i < length && j < to) {
+      if (same(i, j)) {
+        i += 6;
+        j += 6;
+        continue;
+      }
+      // One call replaced, or some new ones or old ones in between.
+      let by = 6;
+      if (!same(i + 6, j + 6))
+        while (by < AHEAD && !same(i + by, j) && !same(i, j + by)) by += 6;
+      else by = AHEAD;
+      if (by < AHEAD && same(i + by, j)) fresh(i + by);
+      else if (by < AHEAD) gone(j + by);
+      else {
+        fresh(i + 6);
+        gone(j + 6);
+      }
+    }
+    fresh(length);
+    gone(to);
+    return changed;
+  };
+  /** The area of the calls `from` to `to`. */
+  const areaOf = ({ data }: typeof now, from: number, to: number) => {
+    const edges = [0, 0, 0, 0];
+    empty(edges);
+    for (let i = from; i < to; i += 6) {
+      grow(edges, data[i + 2]!, data[i + 3]!, 0);
+      grow(edges, data[i + 4]!, data[i + 5]!, 0);
+    }
+    return edges;
+  };
   const forget = (emptied = false) => {
     before = undefined;
     widths = new Map();
@@ -675,51 +743,11 @@ export function measureInk(c: CanvasRenderingContext2D) {
     ): { ink?: Rect; changed: Rect[]; bands?: Rect[] } {
       const full = { x: 0, y: 0, w: width, h: height };
       const area = whole ? full : pixels(all, width, height);
-      let changed: Rect[] = [];
       const old = before;
-      if (whole || !old) changed = [full];
-      else {
-        if (loose) changed.push(loose);
-        const take = (list: Float64Array, i: number) => {
-          const r = pixels(list, width, height, i + 2);
-          if (r) join(changed, r);
-        };
-        const a = now.data,
-          b = old.data;
-        const same = (i: number, j: number) =>
-          i < now.length &&
-          j < old.length &&
-          a[i] === b[j] &&
-          a[i + 1] === b[j + 1];
-        let i = 0,
-          j = 0;
-        const fresh = (to: number) => {
-            for (; i < to; i += 6) take(a, i);
-          },
-          gone = (to: number) => {
-            for (; j < to; j += 6) take(b, j);
-          };
-        while (i < now.length && j < old.length) {
-          if (same(i, j)) {
-            i += 6;
-            j += 6;
-            continue;
-          }
-          // One call replaced, or some new ones or old ones in between.
-          let by = 6;
-          if (!same(i + 6, j + 6))
-            while (by < AHEAD && !same(i + by, j) && !same(i, j + by)) by += 6;
-          else by = AHEAD;
-          if (by < AHEAD && same(i + by, j)) fresh(i + by);
-          else if (by < AHEAD) gone(j + by);
-          else {
-            fresh(i + 6);
-            gone(j + 6);
-          }
-        }
-        fresh(now.length);
-        gone(old.length);
-      }
+      const changed =
+        whole || !old
+          ? [full]
+          : differing(old, 0, old.length, width, height, loose);
       const bands = whole ? undefined : bandsOf(now, width, height);
       const last = now;
       before = whole ? undefined : last;
@@ -728,6 +756,71 @@ export function measureInk(c: CanvasRenderingContext2D) {
       spare = whole ? last : undefined;
       loose = undefined;
       return { ink: area, changed, bands };
+    },
+    /** How many calls the picture has so far, to name a piece of it. */
+    at: () => now.length,
+    /** The settings a piece begins with, or nothing where it stands in a clip or moved. */
+    setting: () =>
+      clipped || state.some(Boolean) ? undefined : { ...settings.now, at },
+    /** Paints the calls `from` to `to` of the picture again and leaves the rest. Tells what changed
+     * and by how many calls the piece grew. Nothing when that cannot be done: something else stands
+     * at its old place or at its new one, and the whole picture must be painted. */
+    again(
+      from: number,
+      to: number,
+      begin: Partial<Settings> & { at: Matrix },
+      width: number,
+      height: number,
+      draw: () => void,
+    ): { changed: Rect[]; grew: number; ink?: Rect } | undefined {
+      const old = before;
+      if (!old || loose || to > old.length) return;
+      const free = (area: Rect) => {
+        const { data, length } = old,
+          [x, y, right, bottom] = [
+            ...[area.x, area.y],
+            ...[area.x + area.w, area.y + area.h],
+          ] as [number, number, number, number];
+        for (let i = 0; i < length; i += 6) {
+          if (i === from) i = to;
+          if (
+            i < length &&
+            data[i + 2]! < right &&
+            data[i + 4]! > x &&
+            data[i + 3]! < bottom &&
+            data[i + 5]! > y
+          )
+            return false;
+        }
+        return true;
+      };
+      const place = pixels(areaOf(old, from, to), width, height);
+      if (place && !free(place)) return;
+      c.save();
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      if (place) c.clearRect(place.x, place.y, place.w, place.h);
+      now.length = 0;
+      whole = false;
+      const { at: turned, ...set } = begin;
+      c.setTransform(...turned);
+      Object.assign(c, set);
+      draw();
+      c.restore();
+      if (whole) return;
+      const ink = pixels(areaOf(now, 0, now.length), width, height);
+      if (ink && !free(ink)) return;
+      const changed = differing(old, from, to, width, height),
+        grew = now.length - (to - from),
+        length = old.length + grew;
+      if (length > old.data.length) {
+        const more = new Float64Array(2 * length);
+        more.set(old.data);
+        old.data = more;
+      }
+      old.data.copyWithin(to + grew, to, old.length);
+      old.data.set(now.data.subarray(0, now.length), from);
+      old.length = length;
+      return { changed, grew, ink };
     },
     /** Only `part` was painted, and the picture outside it stays. */
     drop(part: Rect) {
