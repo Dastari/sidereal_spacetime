@@ -1,3 +1,4 @@
+import { finishSignInPopup } from "./auth-popup";
 import { gameAudio } from "./game-audio";
 import { installAssetDownloads } from "@sidereal/render/asset-downloads";
 import { installCursorTheme } from "@sidereal/canvas-ui/cursors";
@@ -43,7 +44,7 @@ if (training === "station" || training === "wren") {
       };
     },
   );
-} else client = startCanvasClient(root);
+} else if (!finishSignInPopup()) client = startCanvasClient(root);
 // The program is here: takes the first screen away.
 window.siderealStarted?.();
 if (import.meta.hot)

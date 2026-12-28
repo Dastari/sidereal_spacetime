@@ -25,6 +25,7 @@ const harness = vi.hoisted(() => ({
   manager: {
     getUser: vi.fn(),
     signinSilent: vi.fn(),
+    signinPopup: vi.fn(),
     signinRedirect: vi.fn(),
     signinRedirectCallback: vi.fn(),
     events: {
@@ -404,7 +405,9 @@ it("opens the public identity provider once with the local return query", async 
     );
     harness.actions!.signIn();
     harness.actions!.signIn();
-    expect(harness.manager.signinRedirect).toHaveBeenCalledExactlyOnceWith({
+    expect(harness.manager.signinPopup).toHaveBeenCalledExactlyOnceWith({
+      nonce: expect.any(String),
+      popupSignal: expect.any(AbortSignal),
       state: { returnQuery: "?review=ship" },
     });
     expect(harness.receive).toBeUndefined();
