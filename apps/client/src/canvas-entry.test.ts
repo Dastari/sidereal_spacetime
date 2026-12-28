@@ -25,6 +25,7 @@ const harness = vi.hoisted(() => ({
   manager: {
     getUser: vi.fn(),
     signinSilent: vi.fn(),
+    signinPopup: vi.fn(),
     signinRedirect: vi.fn(),
     signinRedirectCallback: vi.fn(),
     events: {
@@ -68,6 +69,8 @@ const harness = vi.hoisted(() => ({
     characters: {} as Record<string, string>,
     canvas: { style: {}, remove: vi.fn() },
     setCharacters: vi.fn(),
+    depart: vi.fn(() => 0),
+    cancelDeparture: vi.fn(),
     characterStatus: (id: string): string =>
       harness.stage.characters[id] ?? "loading",
     portrait: vi.fn(),
@@ -402,7 +405,9 @@ it("opens the public identity provider once with the local return query", async 
     );
     harness.actions!.signIn();
     harness.actions!.signIn();
-    expect(harness.manager.signinRedirect).toHaveBeenCalledExactlyOnceWith({
+    expect(harness.manager.signinPopup).toHaveBeenCalledExactlyOnceWith({
+      nonce: expect.any(String),
+      popupSignal: expect.any(AbortSignal),
       state: { returnQuery: "?review=ship" },
     });
     expect(harness.receive).toBeUndefined();
@@ -595,3 +600,84 @@ it("returns to sign-in when reconnect auth expiry notifies onAuthExpired", async
     client.dispose();
   }
 });
+
+it("waits for one departure and arrives only once on the first world handoff", async () => {
+  const client = await setup();
+  try {
+    const enter = vi.fn(),
+      arrive = vi.fn();
+    harness.receive!({ ...choosing([person("a")]), ...{ enter } });
+    await vi.waitFor(() => expect(harness.view?.()).toBeDefined());
+    harness.stage.depart.mockReturnValueOnce(1750);
+    harness.actions!.enter();
+    harness.actions!.enter();
+    vi.advanceTimersByTime(1749);
+    expect(enter).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(enter).toHaveBeenCalledOnce();
+    harness.receive!(loading);
+    const world = { state: { kind: "world" as const }, arrive };
+    harness.receive!(world);
+    harness.receive!(world);
+    expect(arrive).toHaveBeenCalledOnce();
+  } finally {
+    client.dispose();
+  }
+});
+
+it("cancels the beam when the authoritative character changes during charge", async () => {
+  const client = await setup();
+  try {
+    const enter = vi.fn(),
+      people = [person("a"), person("b")];
+    harness.receive!({ ...choosing(people), ...{ enter } });
+    await vi.waitFor(() => expect(harness.view?.()).toBeDefined());
+    harness.stage.depart.mockReturnValueOnce(1750);
+    harness.actions!.enter();
+    harness.receive!({ ...choosing(people, { activeId: "b" }), ...{ enter } });
+    vi.advanceTimersByTime(2000);
+    expect(enter).not.toHaveBeenCalled();
+    expect(harness.stage.cancelDeparture).toHaveBeenCalled();
+    expect(harness.read!()).toMatchObject({ activeId: "b" });
+  } finally {
+    client.dispose();
+  }
+});
+
+it.each(["failure", "expired"])(
+  "uses the same tab on the next press after popup %s",
+  async (reason) => {
+    const client = mount(publicOrigin, "/?review=ship");
+    try {
+      await vi.waitFor(() =>
+        expect(harness.read!()).toMatchObject({ ready: true }),
+      );
+      if (reason === "failure")
+        harness.manager.signinPopup.mockRejectedValueOnce(
+          new Error("Interrupted"),
+        );
+      else
+        harness.manager.signinPopup.mockImplementationOnce(async () => {
+          harness.manager.events.addUserLoaded.mock.calls[0][0]({
+            ...player,
+            expired: true,
+          });
+        });
+      harness.actions!.signIn();
+      await vi.waitFor(() =>
+        expect(harness.read!()).toMatchObject({
+          pending: false,
+          error: expect.stringContaining("continue in this tab"),
+        }),
+      );
+      harness.actions!.signIn();
+      expect(harness.manager.signinPopup).toHaveBeenCalledOnce();
+      expect(harness.manager.signinRedirect).toHaveBeenCalledExactlyOnceWith({
+        state: { returnQuery: "?review=ship" },
+        nonce: expect.any(String),
+      });
+    } finally {
+      client.dispose();
+    }
+  },
+);

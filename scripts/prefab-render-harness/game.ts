@@ -362,7 +362,7 @@ async function main() {
         (perf || berth || gate) && validCam
           ? (camera) => {
               if (cam.length >= 5) camera.target.set(cam[3], 1.2, -cam[4]);
-              if (berth) camera.maxZ = 3000;
+              if (berth) camera.maxZ = 30_000;
               [camera.alpha, camera.beta, camera.radius] = cam as [
                 number,
                 number,

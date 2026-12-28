@@ -1,0 +1,179 @@
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { useNativeShaders } from "./native-shaders";
+
+export const ENTRY_BEAM_MS = 1750;
+/** Same flight in both directions. The beam is established before the
+ * slight compression and accelerated take-off. Distances are metres. */
+export function entryPose(elapsed: number, arrival: boolean) {
+  const t = Math.max(0, Math.min(1, elapsed / ENTRY_BEAM_MS));
+  const phase = arrival ? 1 - t : t;
+  const pull = Math.max(0, Math.min(1, (phase - 0.405) / 0.32));
+  const snap = pull ** 3;
+  const brace = Math.max(0, 1 - Math.abs(phase - 0.405) / 0.09);
+  return {
+    phase,
+    lift: 3.8 * snap,
+    stretch: 1 - 0.055 * brace + 0.32 * Math.sin(pull * Math.PI),
+    width: 1 - 0.9999 * Math.min(1, snap * 1.45),
+  };
+}
+
+const vertexSource = `precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+uniform mat4 worldViewProjection;
+varying vec2 surface;
+void main(){
+ surface=vec2(uv.x,position.y+3.0);
+ gl_Position=worldViewProjection*vec4(position,1.);
+}`;
+const fragmentSource = `precision highp float;
+varying vec2 surface;
+uniform float phase;
+// Quantised trails use the same lane pattern as the hyperspace tunnel.
+float hash31(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+float runs(vec2 p,float count,float seed,float lengthScale){
+ float lane=floor(p.x*count);
+ float h=hash31(vec3(lane,seed,1.));
+ float u=(phase*(6.+h*4.)-p.y)*lengthScale+h*37.;
+ float on=step(.67,hash31(vec3(floor(u),lane,seed)));
+ float across=abs(fract(p.x*count)-.5);
+ float tail=floor((1.-fract(u))*10.)*.1;
+ return on*tail*tail*tail*(1.-smoothstep(.15,.4,across));
+}
+void main(){
+ float y=surface.y;
+ float heat=smoothstep(0.,.16,phase)*(1.-smoothstep(.74,1.,phase));
+ float edge=smoothstep(-.2,.2,phase*8.-y)*(1.-smoothstep(3.4,6.,y));
+ float flash=exp(-abs(phase-.595)*14.);
+ float sweep=exp(-abs(y-3.*smoothstep(.38,.74,phase))*13.);
+ float facets=pow(abs(2.*fract(surface.x*12.)-1.),16.);
+ float rays=runs(surface,112.,2.,.84)+runs(surface,319.,11.,2.)*1.35;
+ vec3 color=vec3(.05,.46,1.)*(.075+facets*.32+.24*flash)
+  +vec3(.22,.98,1.)*(rays+sweep*.62+exp(-y*12.))
+  +vec3(.55,.23,1.)*runs(surface,183.,23.,1.3);
+ gl_FragColor=vec4(color,heat*edge);
+}`;
+/** The same beam for WebGPU without a translator. */
+const wgsl = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+uniform worldViewProjection: mat4x4f;
+varying surface: vec2f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.surface = vec2f(vertexInputs.uv.x, vertexInputs.position.y + 3.0);
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.0);
+}`,
+  fragmentSource: /* wgsl */ `
+varying surface: vec2f;
+uniform phase: f32;
+fn hash31(at: vec3f) -> f32 {
+  var p = fract(at * .1031);
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+fn runs(p: vec2f, count: f32, seed: f32, lengthScale: f32) -> f32 {
+  let lane = floor(p.x * count);
+  let h = hash31(vec3f(lane, seed, 1.));
+  let u = (uniforms.phase * (6. + h * 4.) - p.y) * lengthScale + h * 37.;
+  let on = step(.67, hash31(vec3f(floor(u), lane, seed)));
+  let across = abs(fract(p.x * count) - .5);
+  let tail = floor((1. - fract(u)) * 10.) * .1;
+  return on * tail * tail * tail * (1. - smoothstep(.15, .4, across));
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let surface = fragmentInputs.surface;
+  let phase = uniforms.phase;
+  let y = surface.y;
+  let heat = smoothstep(0., .16, phase) * (1. - smoothstep(.74, 1., phase));
+  let edge = smoothstep(-.2, .2, phase * 8. - y) * (1. - smoothstep(3.4, 6., y));
+  let flash = exp(-abs(phase - .595) * 14.);
+  let sweep = exp(-abs(y - 3. * smoothstep(.38, .74, phase)) * 13.);
+  let facets = pow(abs(2. * fract(surface.x * 12.) - 1.), 16.);
+  let rays = runs(surface, 112., 2., .84) + runs(surface, 319., 11., 2.) * 1.35;
+  let color = vec3f(.05, .46, 1.) * (.075 + facets * .32 + .24 * flash)
+    + vec3f(.22, .98, 1.) * (rays + sweep * .62 + exp(-y * 12.))
+    + vec3f(.55, .23, 1.) * runs(surface, 183., 23., 1.3);
+  fragmentOutputs.color = vec4f(color, heat * edge);
+}`,
+};
+
+/** A depth-tested volume in the subject's own coordinate frame. No mutation
+ * survives the draw pass, so the camera, controls and simulation use the deck pose. */
+export function createEntryBeam(subject: TransformNode, arrival: boolean) {
+  const scene = subject.getScene();
+  const column = CreateCylinder(
+    "entry-transit",
+    { height: 6, diameter: 1.16, tessellation: 48, cap: 0 },
+    scene,
+  );
+  column.parent = subject.parent;
+  column.isPickable = false;
+  const native = useNativeShaders(scene);
+  const material = new ShaderMaterial(
+    "entry-transit",
+    scene,
+    native ? wgsl : { vertexSource, fragmentSource },
+    {
+      shaderLanguage: native ? ShaderLanguage.WGSL : ShaderLanguage.GLSL,
+      attributes: ["position", "uv"],
+      uniforms: ["worldViewProjection", "phase"],
+      needAlphaBlending: true,
+    },
+  );
+  material.alphaMode = Constants.ALPHA_ADD;
+  material.backFaceCulling = false;
+  material.disableDepthWrite = true;
+  column.material = material;
+  const scale = subject.scaling.clone();
+  let start: number | undefined,
+    released = false;
+  function dispose() {
+    if (released) return;
+    released = true;
+    column.dispose();
+    material.dispose();
+  }
+  return {
+    dispose,
+    draw(now: number, render: () => void) {
+      if (released || subject.isDisposed()) {
+        dispose();
+        render();
+        return false;
+      }
+      start ??= now;
+      if (arrival && now - start >= ENTRY_BEAM_MS) {
+        dispose();
+        render();
+        return false;
+      }
+      const pose = entryPose(now - start, arrival);
+      column.position.copyFrom(subject.position);
+      column.position.y += 3;
+      material.setFloat("phase", pose.phase);
+      const y = subject.position.y;
+      scale.copyFrom(subject.scaling);
+      subject.position.y += pose.lift;
+      subject.scaling.set(
+        scale.x * pose.width,
+        scale.y * pose.stretch,
+        scale.z * pose.width,
+      );
+      try {
+        render();
+      } finally {
+        subject.position.y = y;
+        subject.scaling.copyFrom(scale);
+      }
+      return true;
+    },
+  };
+}

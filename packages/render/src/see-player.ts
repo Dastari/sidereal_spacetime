@@ -4,9 +4,8 @@
  * keeps its depth, so nothing is sorted and lamps behind it look as they should.
  * It only takes parts of the picture away: a room that is not sent stays black.
  *
- * At a berth the station can stand between the camera and the whole ship. Then it opens
- * where the line of sight goes on to the ship, for as long as the player looks at the
- * ship's deck. In a hangar such a line has to end on the floor of that hangar: so no
+ * Near a station it can stand between the camera and the whole ship: a hull beside the berth, a
+ * crane, a gate over the lane. Then it opens where the line of sight goes on to the ship. In a hangar such a line has to end on the floor of that hangar: so no
  * neighbour room is cut open beside the ship, and nobody looks through one into space.
  */
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
@@ -17,7 +16,8 @@ import { RegisterMaterialPlugin } from "@babylonjs/core/Materials/materialPlugin
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Node } from "@babylonjs/core/node";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
+import type { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import type { Scene } from "@babylonjs/core/scene";
 import { createBlockedTest } from "./combat-pick";
 import { sceneBlockCode, shareWithScene } from "./scene-block";
@@ -101,7 +101,7 @@ export function alwaysOpens(mesh: Pick<AbstractMesh, "metadata">) {
   mesh.metadata = { ...mesh.metadata, seePlayer: true };
 }
 
-/** The outside of a station: all below this node opens for a docked ship. */
+/** The outside of a station: all below this node opens for the own ship. */
 export function opensForShip(root: Node) {
   root.metadata = { ...root.metadata, seeShip: true };
 }
@@ -152,7 +152,7 @@ const ROOM_WALL_M = 0.3,
 interface Circle {
   room: SeeRoom;
   roomStrength: number;
-  /** The ship at a berth, and how far it is opened for it. */
+  /** The own ship near a station, and how far it is opened for it. */
   ship: SeeShip;
   shipStrength: number;
   readonly middle: Vector3;
@@ -223,6 +223,54 @@ export function openedForShip(
       return Math.min(to, (ship.floor + SHIP_FLOOR_M[1] - eye.y) / direction.y);
   }
   return 0;
+}
+
+/** `ShaderMaterial`s have no plugins: the uniforms and the function for light that goes with what opens
+ * for a ship, such as the signs of a gate. The place `at` is in the frame of the mesh. */
+export const SHIP_OPENING_UNIFORMS = ["shipEye", "shipAt", "shipBox"];
+export const SHIP_OPENING_GLSL = `
+uniform vec3 shipEye;
+uniform vec4 shipAt;
+uniform vec4 shipBox;
+float openedForShip(vec3 at){
+  float up=at.y-shipAt.y;
+  if(shipAt.w<=0.0||at.y>=shipEye.y||up<${SHIP_FLOOR_M[1].toFixed(2)}) return 0.0;
+  vec2 d=at.xz+(at.xz-shipEye.xz)/(shipEye.y-at.y)*(up-min(up,${SHIP_LEVELS_M[1].toFixed(2)}))-shipAt.xz;
+  vec2 q=abs(vec2(dot(d,shipBox.xy),d.y*shipBox.x-d.x*shipBox.y))-shipBox.zw;
+  float away=length(max(q,vec2(0.0)))+min(max(q.x,q.y),0.0);
+  return shipAt.w*(1.0-smoothstep(${SHIP_ROUND_M.toFixed(2)},${(SHIP_ROUND_M + SHIP_EDGE_M).toFixed(2)},away));
+}`;
+export function bindShipOpening(material: ShaderMaterial) {
+  const scene = material.getScene(),
+    inverse = new Matrix(),
+    [eye, at, way] = [new Vector3(), new Vector3(), new Vector3()],
+    place = new Vector4(),
+    box = new Vector4();
+  material.onBindObservable.add((mesh) => {
+    const circle = circles.get(scene),
+      effect = material.getEffect();
+    if (!effect) return;
+    if (!circle?.shipStrength || !scene.activeCamera) {
+      effect.setFloat4("shipAt", 0, 0, 0, 0);
+      return;
+    }
+    const { ship, shipStrength } = circle;
+    mesh.computeWorldMatrix().invertToRef(inverse);
+    Vector3.TransformCoordinatesToRef(
+      scene.activeCamera.globalPosition,
+      inverse,
+      eye,
+    );
+    at.set(ship.x, ship.floor, ship.z);
+    Vector3.TransformCoordinatesToRef(at, inverse, at);
+    way.set(ship.way[0], 0, ship.way[1]);
+    Vector3.TransformNormalToRef(way, inverse, way);
+    place.set(at.x, at.y, at.z, shipStrength);
+    box.set(way.x, way.z, ...ship.half);
+    effect.setVector3("shipEye", eye);
+    effect.setVector4("shipAt", place);
+    effect.setVector4("shipBox", box);
+  });
 }
 
 const VALUES = [
@@ -525,7 +573,7 @@ export function createSeePlayer(scene: Scene) {
       eye: Vector3,
       dt: number,
       reducedMotion = false,
-      /** The player's own ship at a berth, while its deck is shown. */
+      /** The player's own ship near a station. */
       docked?: SeeShip,
       /** On a spacewalk: the camera looks down on them. Their body lies flat, or it is upright, as
        * beside a hull. */

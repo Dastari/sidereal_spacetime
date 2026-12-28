@@ -1,3 +1,6 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
+import * as wgsl from "./shaders-wgsl";
 import "@babylonjs/core/Engines/Extensions/engine.renderTargetCube";
 import type { Scene } from "@babylonjs/core/scene";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
@@ -59,11 +62,19 @@ export function createBakedSky(
     new ShaderMaterial(
       "directional-galaxy-material",
       scene,
+      useNativeShaders(scene)
+        ? {
+            vertexSource: wgsl.skyVertex,
+            fragmentSource: bake ? wgsl.skyGasFragment : wgsl.skyFragment,
+          }
+        : {
+            vertexSource: skyVertex,
+            fragmentSource: bake ? skyGasFragment : skyFragment,
+          },
       {
-        vertexSource: skyVertex,
-        fragmentSource: bake ? skyGasFragment : skyFragment,
-      },
-      {
+        shaderLanguage: useNativeShaders(scene)
+          ? ShaderLanguage.WGSL
+          : ShaderLanguage.GLSL,
         attributes: ["position"],
         uniforms: [
           "world",
@@ -172,8 +183,16 @@ export function createBakedSky(
       const sampled = new ShaderMaterial(
         "baked-sky-display-material",
         scene,
-        { vertexSource: skyVertex, fragmentSource: skyCubeFragment },
+        useNativeShaders(scene)
+          ? {
+              vertexSource: wgsl.skyVertex,
+              fragmentSource: wgsl.skyCubeFragment,
+            }
+          : { vertexSource: skyVertex, fragmentSource: skyCubeFragment },
         {
+          shaderLanguage: useNativeShaders(scene)
+            ? ShaderLanguage.WGSL
+            : ShaderLanguage.GLSL,
           attributes: ["position"],
           uniforms: ["world", "viewProjection", "tint", "tint2", "gasStrength"],
           samplers: ["skyCube", "nebula", "nebula2"],
