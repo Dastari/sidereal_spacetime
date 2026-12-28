@@ -16,7 +16,7 @@ import { endShipAutopilot } from "./ship-autopilot-order";
 import { wakeShip } from "./ship-rest";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
-import { isOwnStation, refusedAtLock, welcomeAt } from "./own-station";
+import { isOwnStation, requireOpenCollar } from "./own-station";
 import { activeCharacterFor } from "./active-character";
 import {
   computeDockedPoseB,
@@ -368,15 +368,7 @@ export function requestShipDock(
       : [mine, theirs],
     toStation = a !== mine;
   // Nobody sits there to accept: the list of the owner decides at once.
-  if (
-    toStation &&
-    ctx.db.shipBuildQueue?.shipId
-      .find(a.ship.id)
-      ?.operationId.startsWith("station-core:")
-  )
-    throw new SenderError("Wait for the station core to unfold");
-  if (toStation && !welcomeAt(ctx.db, a.ship.id, actor))
-    throw new SenderError(refusedAtLock(ctx.db, a.ship.id));
+  if (toStation) requireOpenCollar(ctx.db, a.ship.id, actor);
 
   const collarAKey = `${a.ship.id}/${a.entry.id}`;
   const collarBKey = `${b.ship.id}/${b.entry.id}`;
@@ -384,12 +376,18 @@ export function requestShipDock(
     ctx.db.shipDockingLink.collarAKey.find(collarAKey) ||
     ctx.db.shipDockingLink.collarBKey.find(collarAKey)
   ) {
+    if (toStation)
+      throw new SenderError(
+        "The station airlock is in use. Wait for it to clear",
+      );
     throw new SenderError(`Collar ${collarAKey} already has a docking link`);
   }
   if (
     ctx.db.shipDockingLink.collarAKey.find(collarBKey) ||
     ctx.db.shipDockingLink.collarBKey.find(collarBKey)
   ) {
+    if (toStation)
+      throw new SenderError("Your airlock is in use. Undock first");
     throw new SenderError(`Collar ${collarBKey} already has a docking link`);
   }
 

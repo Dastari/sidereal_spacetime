@@ -142,3 +142,22 @@ it("is spoken in whole sentences, also without a title", () => {
     ),
   ).toBe("Pirate. Fly away. It waits. Press to fold");
 });
+
+it("a new offer with the same title opens after the previous one was folded", () => {
+  const memory = createMessageMemory();
+  const show = (id: string) =>
+    gameMessages({
+      notice: {
+        title: "Demand",
+        lines: ["Pay or flee"],
+        folds: true,
+        action: { id, label: "Pay", run: () => {} },
+      },
+    });
+  const first = memory.read(show("offer-one"), 0).line!;
+  memory.dismiss(first.id);
+  expect(memory.read(show("offer-one"), 100).line).toBeUndefined();
+  expect(memory.read(show("offer-two"), 200).line?.action?.id).toBe(
+    "offer-two",
+  );
+});

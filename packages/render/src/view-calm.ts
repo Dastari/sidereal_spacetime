@@ -1,0 +1,34 @@
+import type { Scene } from "@babylonjs/core/scene";
+import { shaderBudget } from "./shader-budget";
+
+/** After a change of view, milliseconds without preparations for later. */
+export const HOLD_MS = 5000;
+/** Somebody who goes through one door after another still gets some of them: after so long without a rest
+ * there is one of this length. */
+export const MOST_HELD_MS = 30_000,
+  REST_MS = 3000;
+
+/**
+ * A door, other clothes, going outside or in, the end of a jump, a seat: the picture has enough to do then.
+ * What is only prepared for later, such as the shaders of a torn hull, waits until the player has looked
+ * at the new view for some seconds. In a fight it does not wait, and goes first.
+ *
+ * Call in each picture. `view`: any values that are others when the view is another one.
+ */
+export function createViewCalm(scene: Scene) {
+  const budget = shaderBudget(scene);
+  let last: readonly unknown[] | undefined,
+    since = 0,
+    until = -Infinity,
+    restUntil = -Infinity;
+  return (nowMs: number, view: readonly unknown[], fighting: boolean) => {
+    const changed = !!last && view.some((value, i) => value !== last![i]);
+    last = view;
+    if (changed && nowMs >= restUntil) {
+      if (nowMs >= until) since = nowMs;
+      until = Math.min(nowMs + HOLD_MS, since + MOST_HELD_MS);
+      if (until === since + MOST_HELD_MS) restUntil = until + REST_MS;
+    }
+    budget.hold(nowMs < until, fighting);
+  };
+}

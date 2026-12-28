@@ -7,6 +7,7 @@ import {
   SHOP_TERMS,
   DELIVERY_ROUTES,
 } from "@sidereal/content/shop-economy";
+import { ENCOUNTERS } from "@sidereal/content/economy-private";
 import { ACUBENS } from "@sidereal/content/star-systems";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { bulkWorth } from "@sidereal/sim/station-shops";
@@ -37,6 +38,7 @@ function month(players: number, seed: number, days: number) {
     writes = 0,
     extra = 0,
     trips = 0,
+    pairs = 0,
     minPurse = Infinity,
     minStock = Infinity,
     stockSum = 0,
@@ -120,7 +122,32 @@ function month(players: number, seed: number, days: number) {
       now += 10n * minute;
       stepStationEconomy(ctx, before);
       const was = writes;
+      const earlier = [...db.merchantCaptain.iter()] as Captain[];
       stepCaptains(ctx, before);
+      const later = [...db.merchantCaptain.iter()] as Captain[];
+      for (const leader of earlier) {
+        if (leader.stage !== "flight" || leader.due <= now) continue;
+        const held = later.find((c) => c.id === leader.id)!;
+        if (held.due === leader.due) continue;
+        // Waiting only changes the arrival time of a paid-up voyage, once.
+        expect(held).toEqual({ ...leader, due: held.due });
+        expect(leader.due - leader.since).toBe(BigInt(rules.journey) * minute);
+        expect(held.due - leader.due).toBeGreaterThan(0n);
+        expect(held.due - leader.due).toBeLessThanOrEqual(
+          BigInt(ENCOUNTERS.wait) * minute,
+        );
+        const follower = later.filter(
+          (c) =>
+            c.stage === "flight" &&
+            c.since === now &&
+            c.from === leader.from &&
+            c.stationId === leader.stationId &&
+            c.due === held.due + BigInt(ENCOUNTERS.spacing) * 1_000_000n,
+        );
+        expect(follower).toHaveLength(1);
+        expect(follower[0]!.quantity).toBeGreaterThan(0);
+        pairs++;
+      }
       extra += writes - was;
     }
     for (const plan of ports) {
@@ -232,7 +259,11 @@ function month(players: number, seed: number, days: number) {
     expect(c.credits).toBeGreaterThanOrEqual(0n);
   }
   expect(captains).toHaveLength(6);
-  if (days === 28) expect(funds.size).toBe(captains.length);
+  if (days === 28) {
+    expect(funds.size).toBe(captains.length);
+    // A quiet first day can pass without a same-direction departure.
+    expect(pairs).toBeGreaterThan(0);
+  }
   expect(trips).toBeGreaterThan(0);
   expect(share).toBeLessThanOrEqual(1 / 3);
   // Only the traded lines have the captain reserve. Ordinary shelves also
@@ -248,6 +279,7 @@ function month(players: number, seed: number, days: number) {
     players,
     seed,
     trips,
+    pairs,
     losses,
     share,
     minStock,
