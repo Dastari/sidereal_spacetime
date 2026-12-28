@@ -78,6 +78,8 @@ if (!tarballs.every((path) => existsSync(path))) {
       run(temp, "npm", "run", "build", "-w", "@dev/build-tools");
       run(temp, "npm", "rebuild", "@dev/build-tools");
       run(temp, "npm", "run", "build:assets");
+      // Public loaders resolve core/* through the development declarations.
+      run(temp, "npm", "run", "compile:source", "-w", "@dev/core");
       for (const name of names)
         run(temp, "npm", "run", "build", "-w", "@babylonjs/" + name);
     }
