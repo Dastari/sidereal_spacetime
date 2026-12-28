@@ -837,7 +837,7 @@ export interface Blow {
   shield: boolean;
 }
 const FELT: Readonly<Record<ImpactKind, number>> = {
-  ...{ shell: 1, rail: 1.2, plasma: 1, laser: 0.35, gun: 0.35, flak: 0.5 },
+  ...{ shell: 1, rail: 1.2, plasma: 1, laser: 0.6, gun: 0.35, flak: 0.5 },
   // Of missiles: for each metre of the blast.
   ...{ point: 0.12, blast: 0.22, emp: 0.12, cluster: 0.12, downed: 0 },
 };

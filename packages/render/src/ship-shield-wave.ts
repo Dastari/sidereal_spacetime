@@ -252,6 +252,9 @@ function wave(target: Target, row: ShieldImpactEvent, now: number) {
       (row.strength < BROKEN ? 0.4 : 0),
   };
 }
+/** What is left of its light for those inside, who look at it from below its roof: more would white out
+ * their room, and the last red one would colour the whole picture. */
+const INSIDE = 0.3;
 /** The field has nothing left here after this hit: it breaks. */
 const BROKEN = 0.015,
   SHARDS = 30,
@@ -263,6 +266,7 @@ function shatter(
   seconds: number,
   batch: CombatBatch,
   reduced: boolean,
+  light: number,
 ) {
   const c = Math.cos(root.rotation.y),
     s = Math.sin(root.rotation.y),
@@ -292,7 +296,7 @@ function shatter(
       left = (1 - v) ** 1.3;
     batch.piece(
       ...([Shape.Chip, px, roof + 0.1, pz, r, turn, tint] as const),
-      ...([0.62 * left, h, r * flip] as const),
+      ...([0.62 * left * light, h, r * flip] as const),
     );
     // Two edges of it shine, like broken glass.
     const wide = r * flip * 0.8;
@@ -305,7 +309,7 @@ function shatter(
         px + Math.cos(turn) * wide * side + Math.sin(turn) * r * along,
         roof + 0.12,
         pz - Math.sin(turn) * wide * side + Math.cos(turn) * r * along,
-        ...([r * long, turn + lean, tint, 1.3 * left, 0] as const),
+        ...([r * long, turn + lean, tint, 1.3 * left * light, 0] as const),
         0.07 * size,
       );
   }
@@ -367,9 +371,11 @@ export function createShieldWaves() {
         continue;
       }
       if (t < 0) continue;
+      const inside = pulse.ship === cabinShip,
+        light = inside ? INSIDE : 1;
       const c = Math.cos(root.rotation.y),
         s = Math.sin(root.rotation.y);
-      if (!reduced && pulse.ship !== cabinShip)
+      if (!reduced && !inside)
         for (const span of pulse.spans)
           batch.shieldSurface(
             span,
@@ -385,10 +391,10 @@ export function createShieldWaves() {
             t,
           );
       if (pulse.broken)
-        shatter(pulse, (now - pulse.start) / 1000, batch, reduced);
+        shatter(pulse, (now - pulse.start) / 1000, batch, reduced, light);
       const radius = reduced ? 0 : t * pulse.reach;
       const { width } = pulse;
-      const fade = (1 - t * t) * pulse.power;
+      const fade = (1 - t * t) * pulse.power * light;
       const { points, length } = loop,
         way = (distance: number) => {
           const d = Math.abs(distance - origin);
@@ -455,10 +461,10 @@ export function createShieldWaves() {
             a.x,
             pulse.roof,
             a.z,
-            (pulse.bright ? 1.6 * pulse.width + 1.5 : 1.85) *
+            (pulse.bright && !inside ? 1.6 * pulse.width + 1.5 : 1.85) *
               Math.min(2, scale),
             tint,
-            (1 - t) ** 3 * (reduced ? 0.36 : 1.7),
+            (1 - t) ** 3 * (reduced ? 0.36 : 1.7 * light),
           );
       }
     }

@@ -74,12 +74,13 @@ export function createCabinBlows(kit: EffectKit, wall?: WallQuery) {
   }
   /** From a gap in the ceiling. */
   function crumbs(px: number, py: number, count: number) {
+    const big = kit.seen({ x: px, y: 1, z: -py });
     for (let i = some(count); i > 0; i--)
       add(Shape.Mote, DUST, {
         ...{ x: px + spread(0.35), y: CEILING_M, z: -py + spread(0.35) },
         ...{ vx: spread(0.25), vy: -random() * 0.4, vz: spread(0.25) },
         ...{ gravity: 5, drag: 0.8, floor: 0.03 },
-        ...{ size: 0.016 + random() * 0.02, roll: random() * 3 },
+        ...{ size: (0.016 + random() * 0.022) * big, roll: random() * 3 },
         ...{ life: 0.9 + random() * 0.6, delay: random() * 0.18 },
       });
     add(
@@ -88,7 +89,7 @@ export function createCabinBlows(kit: EffectKit, wall?: WallQuery) {
       {
         ...{ fade: Fade.Puff, x: px, y: CEILING_M - 0.2, z: -py },
         ...{ vx: spread(0.15), vy: -0.7, vz: spread(0.15), drag: 0.9 },
-        ...{ size: 0.22, grow: 3, life: 1.3, power: 0.34 },
+        ...{ size: 0.26 * big, grow: 2.6, life: 1.5, power: 0.6 },
         ...{ roll: random() * 6.28, spin: spread(0.4) },
       },
       true,
@@ -106,16 +107,24 @@ export function createCabinBlows(kit: EffectKit, wall?: WallQuery) {
     if (strong < 0.2) return;
     if (to < DUST_M) {
       const px = eye[0] + way[0] * Math.max(0, to - 0.25),
-        py = eye[1] + way[1] * Math.max(0, to - 0.25);
-      crumbs(px, py, 9 * strong);
+        py = eye[1] + way[1] * Math.max(0, to - 0.25),
+        big = kit.seen({ x: px, y: 1, z: -py });
+      crumbs(px, py, 14 * strong);
+      // Along the wall to both sides, not only at one point of it.
+      for (const aside of [-1, 1])
+        crumbs(
+          px - way[1] * aside * (0.7 + random()),
+          py + way[0] * aside * (0.7 + random()),
+          6 * strong,
+        );
       if (here)
-        for (let i = some(12 * strong); i > 0; i--)
+        for (let i = some(20 * strong); i > 0; i--)
           add(Shape.Spark, ARC, {
             ...{ hot: 1, x: px, y: 0.7 + random() * 0.9, z: -py },
             vx: -way[0] * (1 + random() * 2.4) + spread(1.1),
             vz: way[1] * (1 + random() * 2.4) + spread(1.1),
             ...{ vy: 0.5 + random() * 1.6, gravity: 8.5, drag: 0.6 },
-            ...{ floor: 0.03, streak: 0.03, size: 0.012 },
+            ...{ floor: 0.03, streak: 0.03 * big, size: 0.013 * big },
             life: 0.35 + random() * 0.4,
           });
     }
@@ -124,7 +133,7 @@ export function createCabinBlows(kit: EffectKit, wall?: WallQuery) {
       const a = random() * 6.283,
         way = [Math.cos(a), Math.sin(a)] as const,
         to = Math.min(3, (wall?.(eye, way, 3) ?? 3) - 0.3) * random();
-      if (to > 0) crumbs(eye[0] + way[0] * to, eye[1] + way[1] * to, 4);
+      if (to > 0) crumbs(eye[0] + way[0] * to, eye[1] + way[1] * to, 5);
     }
   }
   /** One streak of air, there after `life` whatever the way. */
@@ -137,7 +146,8 @@ export function createCabinBlows(kit: EffectKit, wall?: WallQuery) {
       k = 4,
       v = (far * k) / (Math.exp(k * life) - 1),
       height = 0.3 + random() * 1.7,
-      puff = random() < 0.3;
+      puff = random() < 0.3,
+      big = kit.seen({ x: at[0], y: 1, z: -at[1] });
     add(
       puff ? Shape.Smoke : Shape.Spark,
       AIR,
@@ -146,8 +156,8 @@ export function createCabinBlows(kit: EffectKit, wall?: WallQuery) {
         ...{ y: height, vx: -Math.cos(a) * v, vz: Math.sin(a) * v },
         ...{ vy: ((1.2 - height) / far) * v, drag: -k, life },
         ...(puff
-          ? { fade: Fade.Puff, size: 0.2, grow: 0.3, power: 0.4 }
-          : { streak: 0.09, size: 0.011, power: 0.55 }),
+          ? { fade: Fade.Puff, size: 0.2 * big, grow: 0.3, power: 0.5 }
+          : { streak: 0.09, size: 0.011 * big, power: 0.7 }),
         ...{ roll: random() * 6.28, delay: random() * 0.05 },
       },
       true,
@@ -156,7 +166,7 @@ export function createCabinBlows(kit: EffectKit, wall?: WallQuery) {
       add(Shape.Mote, DUST, {
         ...{ x: at[0] + Math.cos(a) * far, z: -(at[1] + Math.sin(a) * far) },
         ...{ y: 0.1, vx: -Math.cos(a) * v, vz: Math.sin(a) * v },
-        ...{ vy: (1.1 / far) * v, drag: -k, life, size: 0.035 },
+        ...{ vy: (1.1 / far) * v, drag: -k, life, size: 0.035 * big },
         spin: 9,
       });
   }

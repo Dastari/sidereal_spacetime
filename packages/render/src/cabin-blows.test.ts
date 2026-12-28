@@ -13,7 +13,7 @@ function setup(wall?: Parameters<typeof createCabinBlows>[1]) {
     add: (shape: Shape, _c: unknown, init: Partial<Particle>) =>
       void put.push({ ...init, shape }),
     ...{ some: Math.round, random, spread: (k = 1) => (random() - 0.5) * k },
-    ...{ calm: () => false, reduced: () => false },
+    ...{ calm: () => false, reduced: () => false, seen: () => 1 },
   } as unknown as EffectKit;
   return { put, step: createCabinBlows(kit, wall) };
 }
