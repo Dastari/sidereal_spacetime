@@ -696,7 +696,11 @@ import * as cargoContainers from "./cargo-containers";
 import { fitShipStores } from "./ship-stores-fit";
 import { refillSuitPropellant as refillSuitPropellantAction } from "./suit-propellant";
 import { fillQuantumTank as fillQuantumTankAction } from "./jump-drive-parts";
-import { buyShipFuel as buyShipFuelAction } from "./ship-fuel-sale";
+import {
+  buyShipFuel as buyShipFuelAction,
+  ownDockedShipProjection,
+  ownDockedShips as ownDockedShipsView,
+} from "./ship-fuel-sale";
 import {
   fillCanisterFromShip as fillCanisterFromShipAction,
   refuelShipFromCanister as refuelShipFromCanisterAction,
@@ -4522,6 +4526,11 @@ export const buyShipFuel = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(buyShipFuelAction)),
+);
+export const ownDockedShips = db.view(
+  { name: "own_docked_ships", public: true },
+  t.array(ownDockedShipProjection),
+  auth.gameView(ownDockedShipsView),
 );
 export const setShipAmmoTest = db.reducer(
   {

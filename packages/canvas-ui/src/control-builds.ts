@@ -5,7 +5,7 @@ import { type ControlShape, cornerPoints, uiTheme } from "@sidereal/ui/theme";
 import { contrast, loadBuildColors, mix } from "@sidereal/ui/theme-builds";
 import { controlCornerCut } from "./component-state";
 import { drawChosenMark } from "./form-marks";
-import { builds } from "./later-builds";
+import { builds, leanOf } from "./later-builds";
 import type { Rect } from "./layout";
 
 /** The outline of a control in the form of its part. */
@@ -21,10 +21,10 @@ export function shapePath(
     h = Math.max(0, r.h - inset * 2),
     form = shape === "frame" ? uiTheme.frame.corner : shape;
   c.beginPath();
+  if (form === "square") return c.rect(x, y, w, h);
   if (form === "pill") return c.roundRect(x, y, w, h, Math.min(w, h) / 2);
   if (form === "tail") {
-    // As steep as the end of a title plate, and never a triangle.
-    const lean = Math.min(h * 0.55, w * 0.3);
+    const lean = leanOf({ x, y, w, h });
     c.moveTo(x, y);
     c.lineTo(x + w, y);
     c.lineTo(x + w - lean, y + h);
@@ -56,7 +56,11 @@ const drawBuild: NonNullable<typeof builds.control> = (c, r, style, state) => {
     c.fillStyle = fill;
     c.fill();
   }
-  if (line && (build !== "flat" || !state.selected)) {
+  if (
+    line &&
+    !(state.ring && !fill) &&
+    (build !== "flat" || !state.selected || !fill)
+  ) {
     c.save();
     if (fill) {
       shapePath(c, r, shape);
@@ -110,13 +114,24 @@ const drawBuild: NonNullable<typeof builds.control> = (c, r, style, state) => {
   }
   if (state.selected && !style.alarm && build !== "typed") {
     const form =
-      uiTheme.frame.mark === "brackets" ? "edge" : uiTheme.frame.mark;
+      style.part === "tab"
+        ? "line"
+        : uiTheme.frame.mark === "brackets"
+          ? "edge"
+          : uiTheme.frame.mark;
     c.save();
-    if (form === "edge" || form === "line") {
+    if (fill && (form === "edge" || form === "line")) {
       shapePath(c, r, shape);
       c.clip();
     }
-    drawChosenMark(c, r, form, mark, 2);
+    // A straight edge does not fit a round end: the filled pill says it alone.
+    if (!(shape === "pill" && form === "edge" && fill))
+      // On a filled one it goes from edge to edge.
+      drawChosenMark(
+        c,
+        form === "edge" && fill ? { ...r, y: r.y - 1, h: r.h + 2 } : r,
+        ...([form, mark, 2] as const),
+      );
     c.restore();
   }
   if (state.ring) {

@@ -443,6 +443,7 @@ import {
   salvageProjectors,
   shipSalvageBeams,
   shipSalvageTips,
+  oreCollector,
   beamOf,
   deckSalvageTips,
   letGo,
@@ -550,6 +551,7 @@ import {
   stationHatchCues,
 } from "./station-airlock";
 import { createPanelPages } from "./panel-pages";
+import { createServiceDesk } from "./service-desk";
 import { stationBerthsNow } from "./station-berth-board";
 import { stationSuppliesNow } from "./station-supply-board";
 import { brokenEquipment, stationWaysView } from "./station-ways";
@@ -2823,6 +2825,11 @@ export default function App({
     constructionInstance?.id,
     prefabShip?.catalog.revision,
   );
+  const [ore] = useState(oreCollector);
+  useEffect(() => {
+    if (c && seated && ship)
+      return ore.listen(c, ship.id, (e) => setError(cargoFailure(e)));
+  }, [c, seated, ship?.id, actor?.id, ore]);
   const salvageBeams = useMemo(
     () => (prefabShip ? salvageProjectors(prefabShip.doc) : []),
     [prefabShip],
@@ -3007,6 +3014,10 @@ export default function App({
     here: () => panelFacts.current.stationNow ?? panelFacts.current.shipDoc,
     vitals: () => live.current.uiState.vitals,
     berths: () => panelFacts.current.berthsHere,
+    service: createServiceDesk(
+      () => connection.current ?? undefined,
+      () => pageScreens.changed(),
+    ),
     places: () => screenPlaces.current,
     cameras(screenId) {
       const { stationNow, shipDoc, shipView } = panelFacts.current,
@@ -4900,6 +4911,8 @@ export default function App({
           ...near,
           ...shipSalvageTips({
             ship: evaShipPose,
+            collecting: ore.active(),
+            veins: c.db.nearbyFieldRockVeins?.iter(),
             projectors: salvageBeams,
             droneBays: salvageBays,
             drones: [...c.db.visibleShipSalvageDrones.iter()],
@@ -6123,10 +6136,7 @@ export default function App({
         );
       case "collect":
         return void perform(() =>
-          current.reducers.collectSalvage({
-            shipId: live.current.ship!.id,
-            salvageId: command.pile,
-          }),
+          ore.collect(current, live.current.ship!.id, command.pile),
         );
       case "carry": {
         if (command.action === "turn") carry.turn();

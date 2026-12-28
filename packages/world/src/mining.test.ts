@@ -475,6 +475,16 @@ describe("asteroid mining loop (#1180, #1045)", () => {
         (p) => p.kind === "ore_chunk",
       )!;
       expect(nextPiece).toBeDefined();
+      const piece = () =>
+        worldModule
+          .visibleSalvageContainers(harness.viewContext(alice.auth))
+          .find((p) => p.id === nextPiece.id);
+      expect(piece()?.oreRock).toBe(lootRock.id);
+      expect(piece()?.looseKg).toBeGreaterThan(0);
+      const helm = harness.db.station.shipId.find(shipId)!;
+      harness.db.station.id.update({ ...helm, occupantId: undefined });
+      expect(piece()).toMatchObject({ oreRock: "", looseKg: 0 });
+      harness.db.station.id.update(helm);
       harness.withReducerTx(alice.auth, (ctx) => {
         worldModule.collectSalvage(ctx, { shipId, salvageId: nextPiece.id });
       });

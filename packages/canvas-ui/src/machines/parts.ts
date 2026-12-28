@@ -28,7 +28,7 @@ export interface MachineArt {
   readonly item?: (id: string) => GlassMediaSource | undefined;
 }
 
-const FACILITY_ICONS: Readonly<Record<Facility, KitIcon>> = {
+export const FACILITY_ICONS: Readonly<Record<Facility, KitIcon>> = {
   extractor: "mining",
   smelter: "smelter",
   chemical_refinery: "flask",

@@ -1,3 +1,4 @@
+import { rigWorld } from "../shadow-transform-refresh";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 
@@ -164,10 +165,10 @@ export function createCrewGaze(
         goalPitch = 0,
         halfLife = 0.12;
       if (input.free && input.point) {
-        chest.computeWorldMatrix(true).invertToRef(inverse);
+        rigWorld(chest).invertToRef(inverse);
         Vector3.TransformCoordinatesToRef(input.point, inverse, to);
         Vector3.TransformCoordinatesToRef(
-          head.computeWorldMatrix(true).getTranslationToRef(at) ?? at,
+          rigWorld(head).getTranslationToRef(at) ?? at,
           inverse,
           at,
         );

@@ -5004,7 +5004,7 @@ async function buildWorld(
             walkingElevation + SHOT_HEIGHT_M,
             -displayed.localY,
           ),
-          shipRoot.computeWorldMatrix(true),
+          shipRoot.computeWorldMatrix(!shipRoot.isSynchronized()),
         ),
     );
     localGlow.sync();
