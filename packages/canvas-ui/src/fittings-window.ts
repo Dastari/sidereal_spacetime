@@ -379,6 +379,7 @@ export function createFittingsWindow(
         [
           {
             id: ID,
+            look: "place",
             title: "Buttons and skylights",
             icon: (ui, r, color) => drawIcon(ui, r, "door-open", { color }),
             rect,

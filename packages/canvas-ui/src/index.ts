@@ -254,6 +254,7 @@ import {
   palette,
   visualStateEqual,
   type CanvasUIPaintMetrics,
+  type WindowLooks,
 } from "./toolkit";
 import { sceneSurface } from "./scene-surface";
 import { FLY_TO_TASK, taskToFlyTo } from "./task-course";
@@ -664,6 +665,8 @@ export type GameUIState = {
   lamp?: boolean;
   /** People on stations make short remarks. */
   chatter?: boolean;
+  /** What the windows wear. Without it all have the framed look of the game. */
+  windowLooks?: WindowLooks;
   /** One line in space about what could be done next. */
   ideas?: boolean;
   destinations: {
@@ -772,6 +775,7 @@ export type GameUIActions = FireActions &
     faces?: () => readonly FaceOnScreen[];
     /** Their short remarks, on or off. */
     chatter?: (on: boolean) => void;
+    windowLooks?: (on: boolean) => void;
     /** The line in space about what could be done next, on or off. */
     ideas?: (on: boolean) => void;
     /** The talk with a person (#879): it takes the place of the action bar. */
@@ -2544,6 +2548,8 @@ export function createGameUI(
         setEffectAmount: actions.effectAmount,
         chatter: state.chatter,
         setChatter: actions.chatter,
+        looks: !!state.windowLooks,
+        setLooks: actions.windowLooks,
         ideas: state.ideas,
         setIdeas: actions.ideas,
         vistas,
@@ -2732,14 +2738,14 @@ export function createGameUI(
     state.status === "ready" &&
     state.vitals?.state !== "dead";
   /** Beside a window that has the screen: the player, the job they follow and what the game says. */
-  const drawBeside = () => {
-    if (ui.phone || touching() || !showsBeside(ui.width, ui.height)) return;
+  const drawBeside = (glass = false) => {
     if (!columnSays()) return keepClear();
     hudReadings = undefined;
     ui.piece(READINGS, () => {
       hudReadings = drawRing();
     });
-    const job = drawJob();
+    // Over a glass it would lie on the key that leaves the page.
+    const job = glass ? undefined : drawJob();
     drawMessageColumn(
       undefined,
       [],
@@ -3136,7 +3142,9 @@ export function createGameUI(
       },
     };
   };
+  const own = <T>(paint: () => T) => ui.dress("own", paint);
   ui.draw = () => {
+    ui.looks = state.windowLooks;
     if (
       inventory &&
       (!inventory.isOpen("character") ||
@@ -3166,7 +3174,7 @@ export function createGameUI(
       if (factions.open) factions.close();
       if (skills.open) skills.close();
       ui.modal = true;
-      drawBeside();
+      drawBeside(service.glass);
       service.draw(ui);
       return;
     }
@@ -3189,9 +3197,9 @@ export function createGameUI(
       skills.close();
     }
     if (networkInfo.draw() || flightInfo.draw(state)) return;
-    if (tactical.draw(state)) {
+    if (own(() => tactical.draw(state))) {
       if (!ui.phone && targetShown())
-        objectDetails?.draw(state.objectDetails, state.pending);
+        own(() => objectDetails?.draw(state.objectDetails, state.pending));
       return;
     }
     if (chat?.open() && !canChat()) chat.close();
@@ -3207,12 +3215,12 @@ export function createGameUI(
     if (ui.phone && menu) return drawSystemMenu();
     if (ui.phone && chat?.open()) {
       ui.modal = true;
-      chat.draw(ui.height);
+      own(() => chat.draw(ui.height));
       return;
     }
     // A page over the whole screen: nothing of the game shines through its words.
     if (ui.phone && talking() && !currentActions.scene?.())
-      return talkWindow.draw(ui);
+      return own(() => talkWindow.draw(ui));
     if (
       ui.phone &&
       !inventory?.isOpen() &&
@@ -5067,23 +5075,25 @@ export function createGameUI(
       state.status === "ready"
     ) {
       if (inventory.isOpen() && !menu)
-        inventory.draw(
-          state.inventory,
-          { x: 0, y: 0, w, h },
-          state.actorName,
-          () => inventory.close(),
-          state.pending,
-          ownError(),
-          actions.dismiss,
-          actions.openService &&
-            state.connected &&
-            state.vesselServices?.some(
-              (service) => service.id === "inventory-operations",
-            )
-            ? openService("inventory-operations")
-            : undefined,
-          inventoryStatus(),
-          abilities(),
+        own(() =>
+          inventory.draw(
+            state.inventory!,
+            { x: 0, y: 0, w, h },
+            state.actorName,
+            () => inventory.close(),
+            state.pending,
+            ownError(),
+            actions.dismiss,
+            actions.openService &&
+              state.connected &&
+              state.vesselServices?.some(
+                (service) => service.id === "inventory-operations",
+              )
+              ? openService("inventory-operations")
+              : undefined,
+            inventoryStatus(),
+            abilities(),
+          ),
         );
     }
     if (ui.phone && inventory?.isOpen() && ui.modal) return;
@@ -5106,18 +5116,20 @@ export function createGameUI(
             ? undefined
             : state.objectDetails,
         tip = shown && tipNow();
-      objectDetails?.draw(
-        shown,
-        state.pending,
-        tip && tip.id === shown.placementId ? tip.rows : [],
-        thumbs ? status.y : readings?.y,
-        room,
-        inFlight && wholeTarget() ? () => showWhole(false) : undefined,
+      own(() =>
+        objectDetails?.draw(
+          shown,
+          state.pending,
+          tip && tip.id === shown.placementId ? tip.rows : [],
+          thumbs ? status.y : readings?.y,
+          room,
+          inFlight && wholeTarget() ? () => showWhole(false) : undefined,
+        ),
       );
     }
     if (!menu && trading() && state.trade && state.inventory)
       tradeWindow.draw(state.trade, state.inventory, state.pending, ownError());
-    if (canCall()) comms.draw(room);
+    if (canCall()) own(() => comms.draw(room));
     else if (comms.isOpen()) comms.close();
     // The panels between the thumbs make way for it, or come back.
     if (
@@ -5127,7 +5139,7 @@ export function createGameUI(
     )
       ui.invalidate();
     sceneOverlay.draw(ui);
-    talkWindow.draw(ui);
+    own(() => talkWindow.draw(ui));
     diagnostics.draw();
     if (context && state.objectMenuAt && actions.objectDetails)
       drawObjectActions(ui, context, state.objectMenuAt, state.pending, {
@@ -5174,17 +5186,20 @@ export function createGameUI(
         ui.phone && state.vitals?.state === "dead"
           ? deathRect(w, h)
           : undefined;
-      chat?.draw(
-        chat.open()
-          ? Math.max(160, Math.min(chatY, (payload?.y ?? h) - 8))
-          : chatY,
-        besideWindow,
-        // On a phone it stands under the news instead of behind it.
-        fallen && { x: fallen.x, y: fallen.y + fallen.h + 8, w: 94, h: 48 },
-        [hudReadings, topHud.vessel, troublePanel, berthPanel].filter(
-          (r) => !!r,
-        ),
-      );
+      const drawChat = () =>
+        chat?.draw(
+          chat.open()
+            ? Math.max(160, Math.min(chatY, (payload?.y ?? h) - 8))
+            : chatY,
+          besideWindow,
+          // On a phone it stands under the news instead of behind it.
+          fallen && { x: fallen.x, y: fallen.y + fallen.h + 8, w: 94, h: 48 },
+          [hudReadings, topHud.vessel, troublePanel, berthPanel].filter(
+            (r) => !!r,
+          ),
+        );
+      if (chat?.open()) own(drawChat);
+      else drawChat();
       const at = chat?.place();
       if (at) instruments.push(at);
     }

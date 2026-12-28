@@ -1,6 +1,7 @@
 import { panelFrameGeometry, uiTheme } from "@sidereal/ui/theme";
 import { overlaps, type Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
+import { builds } from "../../later-builds";
 import { drawMeterBar } from "../charts/meters";
 import { drawIcon, type KitIcon } from "./icon";
 import { drawInputHint, hintWidth, type InputHint } from "./input-hint";
@@ -81,6 +82,16 @@ export function drawPlate(
   const accent = options.accent ?? palette.blue;
   const opacity = options.opacity ?? 0.9;
   const c = ui.ctx;
+  // A theme without frames has none around its instruments either.
+  if (uiTheme.panel.form !== "frame" && builds.panel)
+    return builds.panel(c, r, uiTheme.panel.form, {
+      ground: alpha(surface.panelTop, opacity),
+      line: accent,
+      path: () => {
+        c.beginPath();
+        c.rect(r.x, r.y, r.w, r.h);
+      },
+    });
   c.save();
   // Blunt corners: see `CanvasUI.panel`.
   c.miterLimit = 2;

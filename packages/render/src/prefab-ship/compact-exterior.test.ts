@@ -15,7 +15,13 @@ import { moldedLightRig, refreshMoldedFinishes } from "../molded-plastic";
 import { configureShipBatches } from "./ship-palette";
 import { ShipSkin } from "../structure/skin";
 import { PLAIN_AT } from "../structure/skin-map";
-import { compactExterior, formationBank } from "./compact-exterior";
+import { createViewCalm, HOLD_MS } from "../view-calm";
+import { stationIdleInput } from "../render-quality";
+import {
+  compactExterior,
+  formationBank,
+  stepDistantHull,
+} from "./compact-exterior";
 
 it("preserves paint and positions, switches with hysteresis and releases both tiers", () => {
   const engine = new NullEngine();
@@ -294,6 +300,59 @@ it.each([
   },
 );
 
+it("builds a distant design once, in slices, and drops unfinished buffers on departure", () => {
+  const engine = new NullEngine();
+  vi.stubGlobal("Worker", class {});
+  try {
+    const scene = new Scene(engine);
+    const root = new TransformNode("bank", scene);
+    const parts = Array.from({ length: 10 }, (_, i) => {
+      const mesh = CreateBox("part" + i, {}, scene);
+      mesh.material = new PBRMaterial("paint", scene);
+      return { mesh };
+    });
+    const proxy = CreateBox("proxy", {}, scene);
+    const bank = formationBank(
+      root,
+      () => parts,
+      (mesh) => ({ mesh }),
+      () => {},
+      proxy,
+    );
+    const original = scene.meshes.length;
+    let clock = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (clock += 4));
+    const frame = () => stepDistantHull(scene, false);
+    const calm = createViewCalm(scene);
+    calm(0, ["inside"], false);
+    calm(1, ["outside"], false);
+    bank.prepareProxy();
+    bank.prepareProxy();
+    frame();
+    calm(1 + HOLD_MS, ["outside"], false);
+    stepDistantHull(scene, true);
+    const resume = stationIdleInput(scene, () => false);
+    frame();
+    resume();
+    expect(clock).toBe(0);
+    frame();
+    expect(bank.sources).toHaveLength(0);
+    expect(scene.meshes).toHaveLength(original);
+    for (let i = 0; i < 50 && scene.meshes.length === original; i++) frame();
+    expect(scene.meshes).toHaveLength(original + 1);
+    expect(scene.meshes.at(-1)?.isVisible).toBe(false);
+    expect(bank.sources).toHaveLength(0);
+    bank.dispose();
+    for (let i = 0; i < 20; i++) frame();
+    expect(scene.meshes).toHaveLength(original);
+    expect(bank.sources).toHaveLength(0);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    engine.dispose();
+  }
+});
+
 it("takes a lost engine and its light off the small shapes of one ship until it is mended", async () => {
   const jobs: { data: any; onmessage?: (event: { data: unknown }) => void }[] =
     [];
@@ -370,6 +429,9 @@ it("takes a lost engine and its light off the small shapes of one ship until it 
           : source.getBoundingInfo().boundingBox.maximum.z;
       };
     bank.prepareProxy();
+    expect(bank.sources).toHaveLength(0);
+    for (let i = 0; i < 40 && !bank.sources.length; i++)
+      stepDistantHull(scene, false);
     await answer();
     expect(aft("proxy")).toBeGreaterThan(13.9);
     a.lostMounts(["main"]);

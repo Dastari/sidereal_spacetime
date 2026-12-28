@@ -1,8 +1,18 @@
 /** Paints the ground of a control whose theme does not draw a lit box around it:
  * solid blocks, light plates, flat rows and typed words. What each state looks like
  * comes from `resolveControlStyle`; nothing here knows a theme. */
-import { type ControlShape, cornerPoints, uiTheme } from "@sidereal/ui/theme";
-import { contrast, loadBuildColors, mix } from "@sidereal/ui/theme-builds";
+import {
+  type ControlShape,
+  cornerPoints,
+  resolveControlStyle,
+  uiTheme,
+} from "@sidereal/ui/theme";
+import {
+  contrast,
+  firstReadable,
+  loadBuildColors,
+  mix,
+} from "@sidereal/ui/theme-builds";
 import { controlCornerCut } from "./component-state";
 import { drawChosenMark } from "./form-marks";
 import { builds, leanOf } from "./later-builds";
@@ -194,5 +204,23 @@ export function loadBuilds() {
   loadBuildColors();
   Object.assign(builds, {
     ...{ control: drawBuild, panel: drawPanelForm, field: drawFieldForm },
+    chosen() {
+      const { fill } = resolveControlStyle({
+        ...{ variant: "secondary", part: "row", selected: true },
+      });
+      return fill && contrast(fill, uiTheme.colors.text) >= 4.5
+        ? fill
+        : undefined;
+    },
+    tones(fill) {
+      const { danger, warning, success } = uiTheme.colors,
+        on = (now: string, bright: string) =>
+          firstReadable([now, bright], fill);
+      return {
+        danger: on(danger, "#ff8eaa"),
+        warning: on(warning, "#ffd26d"),
+        success: on(success, "#74dcbb"),
+      };
+    },
   } satisfies typeof builds);
 }

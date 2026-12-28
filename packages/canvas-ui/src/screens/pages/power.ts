@@ -21,6 +21,7 @@ import type {
 } from "../sheet";
 import type { RoomPage } from "../room";
 import type { ScreenSource } from "../sheet-view";
+import { createTrend, TREND_WAKE_MS } from "../trend";
 
 type Actions = Parameters<typeof createShipSystemsWindow>[1];
 
@@ -41,10 +42,16 @@ export function createPowerSource(
     Actions,
     "power" | "refuel" | "buyFuel" | "buyRepair" | "fillQuantum"
   >,
-  options: { readonly window?: () => void; readonly change: () => void },
+  options: {
+    readonly window?: () => void;
+    readonly change: () => void;
+    /** Another memory of how the power went, for a sample. */
+    readonly trend?: ReturnType<typeof createTrend>;
+  },
 ): ScreenSource {
   let at: "home" | "fuel" | "repair" | "quantum" | "readings" = "home";
   let selected = "";
+  const trend = options.trend ?? createTrend();
   const go = (next: typeof at) => {
     at = next;
     options.change();
@@ -116,19 +123,19 @@ export function createPowerSource(
         value: Math.round(s.quantum.fuelL) + " L",
         run: () => go("quantum"),
       });
+    const used = share === undefined ? undefined : trend(share);
     return {
       ...{ id: "power", title: "Power", icon: "bolt", tiles },
       figure: p
         ? {
             ...{
               art: "bolt",
-              value: `${Math.round(p.usedKw)} kW`,
-              tone,
-              share,
+              value: `${Math.round(p.usedKw).toLocaleString("en-US")} kW`,
+              ...{ tone, share, trend: used },
             },
             label: p.ratedKw
-              ? `of ${Math.round(p.ratedKw)} kW`
-              : `${Math.round(p.madeKw)} kW made`,
+              ? `of ${Math.round(p.ratedKw).toLocaleString("en-US")} kW`
+              : `${Math.round(p.madeKw).toLocaleString("en-US")} kW made`,
           }
         : { art: "bolt", value: s.ready ? "No data" : "Wait", tone },
       text: s.error || s.powerIssue,
@@ -295,5 +302,7 @@ export function createPowerSource(
             : home(s);
     },
     room: () => powerRoomPage,
+    // The graph goes on while nothing else changes on the ship.
+    wake: () => (at === "home" && power() ? TREND_WAKE_MS : undefined),
   };
 }

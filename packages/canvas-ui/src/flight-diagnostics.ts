@@ -60,6 +60,7 @@ export function createFlightDiagnostics(ui: CanvasUI) {
     tab: Tab = "Overview";
   const history = flightHistory();
   const panel = createInstrumentWindow(ui, "flight-info", {
+    look: "place",
     w: 1720,
     h: 1060,
     tabId: "flight-tab",

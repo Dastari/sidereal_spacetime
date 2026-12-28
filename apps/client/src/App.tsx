@@ -482,7 +482,11 @@ import {
   readScreenPanel,
   type ScreenStand,
 } from "./page-screens";
-import { stationSignKit, type ScreenSource } from "@sidereal/canvas-ui/screens";
+import {
+  stationSignKit,
+  type ScreenSource,
+  windowLooks,
+} from "@sidereal/canvas-ui/screens";
 import {
   machineScreens,
   type PageScreenPlace,
@@ -586,6 +590,8 @@ import {
   writeEffectAmount,
   type BodyReading,
 } from "./screen-effects";
+import { readWindowColours, writeWindowColours } from "./window-colours";
+import { factionTheme, placeTheme } from "@sidereal/content/world-screens";
 import { readStationChatter, writeStationChatter } from "./station-chatter";
 import { ideaInSpace, readIdeas, writeIdeas, type Idea } from "./ideas";
 import { nextGoal, readMeans, withGoal } from "./goals";
@@ -893,6 +899,7 @@ export default function App({
       () => helmNightVision.current,
     ),
   );
+  const [windowColours, setWindowColours] = useState(readWindowColours);
   const [chatter, setChatter] = useState(readStationChatter);
   const [ideas, setIdeas] = useState(readIdeas);
   const spaceIdea = useRef<Idea | undefined>(undefined);
@@ -2965,6 +2972,15 @@ export default function App({
     : prefabShip
       ? shipScreenLayout.filter(isOnShipFor)
       : [];
+  /** Whose colours the windows of this place wear. */
+  const placeLook = stationNow
+    ? placeTheme(
+        stationNow.plan,
+        stationRoom ? stationNow.rooms.get(stationRoom) : undefined,
+      )
+    : prefabShip
+      ? (factionTheme(prefabShip.doc.faction) ?? prefabShip.doc.theme)
+      : "plain";
   const machinePages = machineScreens(
     factoryLines ?? [],
     deckHere,
@@ -4599,6 +4615,7 @@ export default function App({
         helmet: wornGear.find((item) => item.slot === "helmet")?.id,
         hand: wornGear.find((item) => item.slot === "hand")?.id,
       }).length > 0,
+    windowLooks: windowColours ? windowLooks(placeLook) : undefined,
     chatter,
     ideas,
     destinations: bodyDestinations(navigationBodies),
@@ -7366,6 +7383,10 @@ export default function App({
                     setEffectAmount(amount);
                     writeEffectAmount(amount);
                   },
+                  windowLooks(on) {
+                    setWindowColours(on);
+                    writeWindowColours(on);
+                  },
                   chatter: (on) => {
                     setChatter(on);
                     writeStationChatter(on);
@@ -8936,6 +8957,8 @@ export default function App({
     reducedMotion,
     reducedFlash,
     effectAmount,
+    windowColours,
+    placeLook,
     chatter,
     status,
     error,

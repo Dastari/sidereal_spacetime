@@ -1,3 +1,4 @@
+import { onDark } from "./later-builds";
 import { MAP_PAPER } from "./kit/data/map-view";
 import { alpha, drawText } from "./kit/display/text";
 import type { Rect } from "./layout";
@@ -22,12 +23,9 @@ export function massOffset(r: FlightReading) {
       .join(", ") || "Centred"
   );
 }
-export function drawFlightHull(
-  ui: CanvasUI,
-  r: Rect,
-  data: FlightReading,
-  tab: Tab,
-) {
+export const drawFlightHull = (...of: Parameters<typeof paintFlightHull>) =>
+  onDark(() => paintFlightHull(...of));
+function paintFlightHull(ui: CanvasUI, r: Rect, data: FlightReading, tab: Tab) {
   const { plan, flight: f } = data,
     c = ui.ctx;
   const x = r.x + r.w / 2,
