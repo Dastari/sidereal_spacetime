@@ -1,3 +1,4 @@
+import { rockShare } from "@sidereal/sim/rock-horizon";
 import { expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -256,5 +257,37 @@ it("keeps a cut piece if the whole model never takes its place", () => {
   expect(gone).not.toHaveBeenCalled();
   expect(fades.share(cut.node)).toBe(1);
   expect(fades.count).toBe(0);
+  scene.dispose();
+});
+
+it("keeps a field silhouette in dots through observer corrections and return from sight loss", () => {
+  const { scene, fades, rocks, pass, model } = crossing();
+  const rock = model("field");
+  const step = (distance: number, dt = 0.04) => {
+    rocks.begin([{ id: "a" }], { x: rock.x - distance, y: rock.y });
+    rocks.limit(rock.node, rockShare(distance, 10), dt);
+    pass(1);
+    return fades.share(rock.node);
+  };
+  expect(step(399)).toBe(0);
+  expect(step(175)).toBeCloseTo(0.08);
+  for (let i = 0; i < 12; i++) step(175);
+  expect(step(175)).toBe(1);
+  expect(step(399)).toBeCloseTo(0.92);
+  for (let i = 0; i < 12; i++) step(399);
+  const gone = vi.fn();
+  rocks.begin([], { x: rock.x - 410, y: rock.y });
+  rocks.leave("a", rock, gone);
+  pass(1);
+  expect(rocks.back("a")).toBe(rock);
+  expect(step(175, 1)).toBeCloseTo(0.2);
+  expect(gone).not.toHaveBeenCalled();
+  fades.settle();
+  expect(step(175)).toBe(1);
+  expect(step(399)).toBe(0);
+  pass(30);
+  // A single 3 ms step is less than one dot. It still accumulates.
+  for (let i = 0; i < 10; i++) step(175, 0.003);
+  expect(fades.share(rock.node)).toBeCloseTo(0.06);
   scene.dispose();
 });
