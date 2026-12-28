@@ -34,6 +34,7 @@ import { chartView } from "./chart-view";
 import { targetWindowChoice } from "./target-window-choice";
 import { openOwnStationService, ownStationHere } from "./own-station-service";
 import { letGoMark } from "./let-go";
+import { planOf } from "./station-plan";
 import { courseTo, goalPlaces, placeAt, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
@@ -383,7 +384,13 @@ import {
   ownLoad,
 } from "./crew-carry";
 import { createStepUp } from "./step-up";
-import { createCrewWork, isShortWork, lockWorkOf, worksOf } from "./crew-work";
+import {
+  addBenchWork,
+  createCrewWork,
+  isShortWork,
+  lockWorkOf,
+  worksOf,
+} from "./crew-work";
 import { seatOnStation, ownSeat } from "./station-seat";
 import {
   STATION_THING_PREFIX,
@@ -2664,6 +2671,7 @@ export default function App({
   );
   const stances = stancesOf(c?.db.visibleCrewStance.iter() ?? []);
   const works = worksOf(c?.db.visibleCrewWork.iter() ?? []);
+  addBenchWork(works, c?.db.visibleAbilityCues.iter() ?? []);
   const loads = loadsOf(
       c?.db.visibleCrewCarry.iter() ?? [],
       c && actor ? shipPlan(c.db, actor.shipId)?.paintKey : undefined,
@@ -2932,13 +2940,17 @@ export default function App({
       storageOf(id),
       ownsCurrentShip,
     );
+  const shipScreenLayout = useMemo(
+    () => (prefabShip ? shipPageScreens(prefabShip.doc) : []),
+    [prefabShip],
+  );
   /** The power page is the owner's. The crew choose among the wired cameras too. */
   const isOnShipFor = ({ page }: PageScreenPlace) =>
     ownsCurrentShip || (page === "cameras" && worksHere);
   screenPlaces.current = stationNow
     ? stationPageScreens(stationNow)
     : prefabShip
-      ? shipPageScreens(prefabShip.doc).filter(isOnShipFor)
+      ? shipScreenLayout.filter(isOnShipFor)
       : [];
   const machinePages = machineScreens(
     factoryLines ?? [],
@@ -7250,6 +7262,11 @@ export default function App({
                     ),
                   operateLock: (target, action) => {
                     const current = connection.current;
+                    if (action === "Open storage" && live.current.actor)
+                      handsBusy.reachIn({
+                        x: live.current.actor.localX,
+                        y: live.current.actor.localY,
+                      });
                     if (current)
                       void perform(() =>
                         current.reducers
@@ -8716,8 +8733,7 @@ export default function App({
         : undefined;
     const host = claim && c?.db.visibleStations.stationId.find(claim.stationId);
     const berth =
-      host &&
-      hostedStation(host)?.plan.berths.find((b) => b.id === claim?.berthId);
+      host && planOf(host)?.berths.find((b) => b.id === claim?.berthId);
     const rounds =
       combat && combat.shotCost > 0
         ? Math.floor(combat.energy / combat.shotCost)

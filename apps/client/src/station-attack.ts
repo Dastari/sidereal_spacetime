@@ -4,7 +4,7 @@ import type { StationWayNotice } from "@sidereal/canvas-ui/station-lift";
 import { STAR_SYSTEMS } from "@sidereal/content/star-systems";
 import { gateLookOfPlan } from "@sidereal/content/jump-gates";
 import type { DbConnection } from "@sidereal/net";
-import { hostedStation } from "@sidereal/sim/station-structure";
+import { planOf } from "./station-plan";
 import { serverSeconds } from "./station-docking";
 
 type Db = Pick<
@@ -19,7 +19,7 @@ const hostOf = (db: Db, id: string) =>
 const nameOf = (db: Db, id: string) => {
   const host = hostOf(db, id);
   return host
-    ? hostedStation(host)?.plan.name
+    ? planOf(host)?.name
     : (db.visibleOwnStations?.shipId.find(id)?.name ??
         STAR_SYSTEMS.find(({ depot }) => depot.id === id)?.depot.name);
 };

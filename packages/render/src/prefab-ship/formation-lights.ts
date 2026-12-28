@@ -1,3 +1,4 @@
+import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -56,6 +57,64 @@ function palette(materials: PBRMaterial[], emission: boolean) {
       if (sample()) texture.update(data);
     },
   };
+}
+
+/** `own`: it is drawn itself, not only copies of it. */
+function lightsMesh(whole: VertexData, materials: PBRMaterial[], own: boolean) {
+  const scene = materials[0].getScene();
+  const mesh = new Mesh("formation-lights", scene);
+  whole.applyToMesh(mesh);
+  mesh.isVisible = mesh.isPickable = false;
+  mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
+  mesh.metadata = { role: "remote" };
+  const albedo = palette(materials, false),
+    emission = palette(materials, true);
+  const finish = new PBRMaterial("formation-lights", scene);
+  finish.backFaceCulling = false;
+  finish.twoSidedLighting = true;
+  finish.metallic = materials[0].metallic;
+  finish.roughness = materials[0].roughness;
+  finish.indexOfRefraction = materials[0].indexOfRefraction;
+  finish.directIntensity = materials[0].directIntensity;
+  finish.allowShaderHotSwapping = false;
+  finish.maxSimultaneousLights = materials[0].maxSimultaneousLights;
+  finish.albedoTexture = albedo.texture;
+  finish.emissiveColor.set(1, 1, 1);
+  finish.emissiveTexture = emission.texture;
+  applySurfaceFinish(finish, "emissive");
+  mesh.material = finish;
+  /** Others that wear the same colours. */
+  const copies = new Set<Mesh>();
+  const seen = (of: Mesh) => of.instances.some((m) => m.isEnabled());
+  const observer = scene.onBeforeRenderObservable.add(() => {
+    let shown = own ? mesh.isEnabled() : seen(mesh);
+    for (const copy of copies) shown ||= seen(copy);
+    if (!shown) return;
+    albedo.refresh();
+    emission.refresh();
+  });
+  mesh.onDisposeObservable.addOnce(() => {
+    scene.onBeforeRenderObservable.remove(observer);
+    albedo.texture.dispose();
+    emission.texture.dispose();
+    finish.dispose(false, false);
+  });
+  return { mesh, copies };
+}
+
+/** One triangle in the paint of `formationLights`, to build its shader before the first ship needs it. */
+export function formationLightsSample(scene: Scene) {
+  if (!shipBatchesEnabled(scene) || !scene.getEngine().getCaps().textureFloat)
+    return;
+  const lamp = new PBRMaterial("formation-lights-sample", scene),
+    data = new VertexData();
+  data.positions = new Float32Array(9);
+  data.normals = new Float32Array(9);
+  data.uvs = new Float32Array(6);
+  data.indices = [0, 1, 2];
+  const { mesh } = lightsMesh(data, [lamp], false);
+  mesh.onDisposeObservable.addOnce(() => lamp.dispose(false, false));
+  return mesh;
 }
 
 /** The public prototype already supplies frozen part transforms to formation
@@ -138,44 +197,10 @@ export function* formationLightsSteps(
   yield;
   const whole = geometry[0].merge(geometry.slice(1), true);
   yield;
-  const mesh = new Mesh("formation-lights", scene);
-  whole.applyToMesh(mesh);
-  mesh.isVisible = mesh.isPickable = false;
-  mesh.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
-  mesh.metadata = { role: "remote" };
-  const albedo = palette(materials, false),
-    emission = palette(materials, true);
-  const finish = new PBRMaterial("formation-lights", scene);
-  finish.backFaceCulling = false;
-  finish.twoSidedLighting = true;
-  finish.metallic = materials[0].metallic;
-  finish.roughness = materials[0].roughness;
-  finish.indexOfRefraction = materials[0].indexOfRefraction;
-  finish.directIntensity = materials[0].directIntensity;
-  finish.allowShaderHotSwapping = false;
-  finish.maxSimultaneousLights = materials[0].maxSimultaneousLights;
-  finish.albedoTexture = albedo.texture;
-  finish.emissiveColor.set(1, 1, 1);
-  finish.emissiveTexture = emission.texture;
-  applySurfaceFinish(finish, "emissive");
-  mesh.material = finish;
-  /** Others that wear the same colours. */
-  const copies = new Set<Mesh>();
-  const seen = (of: Mesh) => of.instances.some((m) => m.isEnabled());
-  const observer = scene.onBeforeRenderObservable.add(() => {
-    let shown = local || within ? mesh.isEnabled() : seen(mesh);
-    for (const copy of copies) shown ||= seen(copy);
-    if (!shown) return;
-    albedo.refresh();
-    emission.refresh();
-  });
-  mesh.onDisposeObservable.addOnce(() => {
-    scene.onBeforeRenderObservable.remove(observer);
-    albedo.texture.dispose();
-    emission.texture.dispose();
-    finish.dispose(false, false);
-  });
-  return { mesh, replaced: new Set(selected), copies };
+  return {
+    ...lightsMesh(whole, materials, local || !!within),
+    replaced: new Set(selected),
+  };
 }
 
 /** Group fixed engine inserts in their own bank space. Controls and glow

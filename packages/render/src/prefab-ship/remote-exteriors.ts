@@ -4,7 +4,8 @@ import { appearFades, canAppear } from "../appear-fade";
 import { lateFiles } from "../late-files";
 import { proxySurface } from "./hull-proxy";
 import { createFlightMotion, seenFieldSpeed } from "../flight-motion";
-import { formationBank } from "./compact-exterior";
+import { formationBank, farShipSamples } from "./compact-exterior";
+import { buildWhenQuiet } from "../shader-keeping";
 import { loadDeferredExterior } from "./deferred-exteriors";
 import { createDoorFields } from "./door-fields";
 import {
@@ -763,6 +764,11 @@ export function createRemoteShipExteriors(
   const panelLibrary = createExteriorPanelLibrary(scene);
   const darkness = createRemoteDarkness(scene);
   prepareShipWounds(scene);
+  let farSamples: ReturnType<typeof farShipSamples> | undefined;
+  const forgetFarSamples = buildWhenQuiet(
+    scene,
+    () => (farSamples ??= farShipSamples(scene)).meshes,
+  );
   /** Designs whose far version was asked for, and when the next may be. */
   const shellAsked = new WeakSet<RemoteExteriorPrototype>();
   let nextShell = 0;
@@ -1209,6 +1215,8 @@ export function createRemoteShipExteriors(
     loaded.clear();
     prototypeFailures.clear();
     panelLibrary.dispose();
+    forgetFarSamples();
+    farSamples?.dispose();
     markerSource.material?.dispose();
     markerSource.dispose();
     group.dispose();
