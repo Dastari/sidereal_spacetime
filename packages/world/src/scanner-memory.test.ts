@@ -1,3 +1,4 @@
+import { flightSurveySeconds } from "@sidereal/content/economy-private";
 import { flightSurvey, dueForSurvey } from "./scanner-survey";
 import { test, expect } from "vitest";
 import * as world from "./index";
@@ -48,7 +49,7 @@ test("standing up keeps the powered plot and a lost contact stays frozen for onl
         cellY: BigInt(cell.cellY),
       });
     });
-    w.stepWorldTicks(24);
+    w.stepWorldTicks(40);
   };
   w.move({ heading: 0, omega: 0 });
   const read = (auth = w.pilot.auth) => ({
@@ -203,4 +204,22 @@ test("every receiver has exactly one turn per second of simulation even across w
   }
   expect(dueForSurvey("0000", 20)).toBe(true);
   expect(dueForSurvey("0001", 20)).toBe(false);
+});
+
+test("flight samples take at most two seconds, with a one-second setting matching the map", () => {
+  const normal = flightSurveySeconds.read({});
+  const fast = flightSurveySeconds.read({
+    [flightSurveySeconds.id]: { price: flightSurveySeconds.factor(1) },
+  });
+  expect(normal).toBe(2);
+  expect(fast).toBe(1);
+  for (let i = 0; i < 8; i++) {
+    const id = i.toString(16);
+    const steps = Array.from({ length: 40 }, (_, step) => step + 1);
+    const flight = steps.filter((step) => dueForSurvey(id, step, normal));
+    const map = steps.filter((step) => dueForSurvey(id, step));
+    expect(flight).toHaveLength(1);
+    expect(map).toContain(flight[0]);
+    expect(steps.filter((step) => dueForSurvey(id, step, fast))).toEqual(map);
+  }
 });

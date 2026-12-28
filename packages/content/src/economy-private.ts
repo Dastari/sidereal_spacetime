@@ -286,6 +286,17 @@ export const trialPlaces = defineSetting({
   min: 1,
   max: 16,
 });
+export const flightSurveySeconds = defineSetting({
+  id: "scanner:flight-interval",
+  group: "Sensors",
+  name: "Flight scanner interval",
+  unit: "seconds",
+  base: 2,
+  min: 1,
+  max: 2,
+  description:
+    "Time between distant passive readings in flight. The open map refreshes every second.",
+});
 export const radioRange = defineSetting({
   id: "chat:radio",
   group: "Chat",
