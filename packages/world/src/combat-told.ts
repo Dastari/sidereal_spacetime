@@ -70,15 +70,21 @@ export function liveAction({ db }: Reads, body: Body) {
 export function visibleCombatActions(
   ctx: Reads,
   visible:
-    { actor?: { id: string }; bodies: readonly { body: Body }[] } | undefined,
+    | {
+        actor?: { id: string };
+        bodies: readonly { body: Body }[];
+        /** On a station, where everybody has a finished row (crew-looks.ts). */
+        ashore?: boolean;
+      }
+    | undefined,
 ) {
   if (!visible) return [];
   return visible.bodies.flatMap(({ body }) => {
-    // Somebody on a station has a finished row (crew-looks.ts).
+    // The caller has their own at once in `ownCombatAction`. Asked before anything of theirs is read:
+    // their look and their shots would wake this list otherwise.
+    if (visible.ashore && body.id === visible.actor?.id) return [];
     const told =
       ctx.db.crewLook?.characterId.find(body.id)?.shipId === body.shipId;
-    // The caller has their own at once in `ownCombatAction`, and a shot need not wake this list for it.
-    if (told && body.id === visible.actor?.id) return [];
     const row = told
       ? ctx.db.crewDeed.characterId.find(body.id)
       : liveAction(ctx, body);
