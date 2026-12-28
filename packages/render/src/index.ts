@@ -4737,6 +4737,9 @@ async function buildWorld(
         !state.inspect &&
         !focusedBodyId &&
         blend < 0.001,
+      state.stations?.some(({ id }) => stationExteriors.root(id)?.isEnabled())
+        ? displayed
+        : undefined,
     );
     const renderStarted =
       options.onFrameDiagnostics || diagnostics.capturing
