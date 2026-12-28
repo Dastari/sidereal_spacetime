@@ -399,7 +399,7 @@ describe("remote crew", () => {
     now = 100;
     remote.frame(true);
     expect(full()).toEqual(["a"]);
-    now = 300;
+    now = 500;
     remote.frame(true);
     expect(full()).toEqual(["b"]);
     remote.dispose();

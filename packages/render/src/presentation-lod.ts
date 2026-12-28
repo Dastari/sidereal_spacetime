@@ -111,8 +111,8 @@ export const CREW_LOD = Object.freeze({
   fullBodyBudget: 12,
   /** A body that already has full detail sorts this much nearer (m), so ranks do not thrash. */
   stickyM: 1.5,
-  /** Ignore brief reversals while two walkers trade the last place. */
-  crossingMs: 240,
+  /** Wait one outfit settling period before taking the last place. */
+  crossingMs: 400,
 });
 
 /**
