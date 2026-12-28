@@ -7,7 +7,11 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Scene } from "@babylonjs/core/scene";
-import { chooseRenderEngine, createRenderEngine } from "./render-engine";
+import {
+  chooseRenderEngine,
+  createRenderEngine,
+  webgpuFrameLimit,
+} from "./render-engine";
 import {
   createRenderBackendPreference,
   readRenderBackend,
@@ -199,4 +203,16 @@ test("a mesh that gets its material back finds the shader program it had", async
   expect(await draw(cabinLit)).toBe(deck);
   scene.dispose();
   engine!.dispose();
+});
+
+test("WebGPU frame pacing is opt-in for this address only", () => {
+  expect(webgpuFrameLimit("?renderScale=0.5&webgpuFramesInFlight=2")).toBe(2);
+  for (const search of [
+    "",
+    "?webgpuFramesInFlight=0",
+    "?webgpuFramesInFlight=1",
+    "?webgpuFramesInFlight=3",
+    "?webgpuFramesInFlight=2x",
+  ])
+    expect(webgpuFrameLimit(search)).toBe(0);
 });

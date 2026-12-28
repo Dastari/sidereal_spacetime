@@ -742,6 +742,19 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     fog.dispose();
     scene.dispose();
   });
+  it("skips colourless sky layers before the first texture read", () => {
+    const sky = environmentShaders.skyCubeFragment.replace(/\s+/g, "");
+    expect(sky).toMatch(/if\(!first&&!second\)\{?returnvec3f?\(0\.\)/);
+    expect(sky).toMatch(
+      /if\((?:uniforms\.)?gasStrength!=0\.\)\{?gas=texture(?:Cube|Sample)\(skyCube,/,
+    );
+    // Both projections can contribute during a transition, with independent tints.
+    expect(
+      sky.match(
+        /if\((first|second)\)\{?\w+=texture(?:2DLodEXT|SampleLevel)\(nebula2?,/g,
+      ),
+    ).toHaveLength(4);
+  });
   it("environment surface shaders (sky, planets, rings, corona, halo)", async () => {
     const scene = sceneWithCamera();
     const fragments = Object.entries(environmentShaders).filter(([name]) =>

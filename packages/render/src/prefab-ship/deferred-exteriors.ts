@@ -257,6 +257,7 @@ export async function loadDeferredExterior(
     },
     ensureFull,
     fullReady: () => !!fullParts,
+    canStartFull: (now) => !pending && now >= retryAt,
     prepareProxy: bank.prepareProxy,
     hasShell: bank.hasShell,
     settleFull: () => pending ?? Promise.resolve(),

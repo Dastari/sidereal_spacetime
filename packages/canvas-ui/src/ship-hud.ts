@@ -8,7 +8,12 @@ import {
   weaponsCold,
   type DarkState,
 } from "@sidereal/sim/running-dark";
-import { drawEvaLockerHint, evaMeters, type EvaReserves } from "./eva-reserves";
+import {
+  drawEvaLockerHint,
+  evaMeters,
+  healthColor,
+  type EvaReserves,
+} from "./eva-reserves";
 import type { LiveHealth } from "./character-sheet";
 import { helmBarRect, helmRingRect } from "./action-bar";
 import {
@@ -116,7 +121,7 @@ export const asksForGuns = (
     ? !hotbar.some((h) => h.slot === key.slot! - 1 && h.itemId)
     : !!key.group || (!!key.raise && !weaponUp);
 
-type HudStatus = {
+export type HudStatus = {
   name: string;
   mode: string;
   speed?: number;
@@ -145,19 +150,14 @@ function ratio(value?: number, maximum?: number) {
   return Math.max(0, Math.min(1, value / maximum));
 }
 
-function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
+export function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
   const { integrity, shields, grid, propellant } = ship;
   const hull = ratio(integrity?.hp, integrity?.maxHp);
   const tons =
     mass !== undefined && Number.isFinite(mass)
       ? (mass / 1000).toFixed(1) + " t"
       : undefined;
-  const hullTone =
-    hull !== undefined && hull < 0.3
-      ? colors.signalRed
-      : integrity?.damaged
-        ? palette.gold
-        : colors.signalGreen;
+  const hullTone = healthColor(hull);
   if (!shields?.length && !grid && !propellant)
     return [
       {
@@ -223,12 +223,7 @@ function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
           : (fraction < 1 && face ? face + " · " : "") +
             Math.round(100 * fraction) +
             "%",
-      color:
-        fraction !== undefined && fraction < 0.3
-          ? palette.red
-          : fraction !== undefined && fraction < 0.6
-            ? palette.gold
-            : colors.shield,
+      color: healthColor(fraction, colors.shield),
     });
   }
   if (grid?.battery?.source === "battery") {
@@ -297,11 +292,11 @@ function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
   return rows;
 }
 
-const facing = (heading?: number) =>
+export const facing = (heading?: number) =>
   heading !== undefined && Number.isFinite(heading)
     ? (Math.round(compassDegrees(heading)) % 360) + "°"
     : "—";
-const velocity = (speed?: number) =>
+export const velocity = (speed?: number) =>
   speed !== undefined && Number.isFinite(speed) ? shipSpeed(speed, 1) : "—";
 
 /** Vessel movement in one line: caption and value at either end. */

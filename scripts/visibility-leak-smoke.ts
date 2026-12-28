@@ -781,7 +781,7 @@ export async function visibilityLeakSmoke(options: {
     }
     const station = "smoke-report-station";
     write(
-      `INSERT INTO own_station (ship_id, character_id, owner_name, sold_by, created_micros) VALUES ('${station}', '${actor.id}', 'Owner', 'yard', 1)`,
+      `INSERT INTO own_station (ship_id, character_id, owner_name, sold_by, created_micros, pad_reserve_spent) VALUES ('${station}', '${actor.id}', 'Owner', 'yard', 1, false)`,
     );
     const report = (at: number) =>
       write(

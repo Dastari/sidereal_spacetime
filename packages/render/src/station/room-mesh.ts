@@ -597,8 +597,8 @@ export function* stationRoomSteps(
           seed: look(a).seed,
           far,
         });
-      } else
-        pieces.floor(sink, {
+      } else {
+        const spec: StationFloorSpec = {
           ...size,
           bay: room.kind === "bay",
           hall: stationHallFloor(roomId, room),
@@ -610,7 +610,10 @@ export function* stationRoomSteps(
             3,
           far,
           ...look(a),
-        });
+        };
+        if (pieces.floorSteps) yield* pieces.floorSteps(sink, spec);
+        else pieces.floor(sink, spec);
+      }
       if (!collectLights || (fromSpace && !behindGlass) || (worn && !fromSpace))
         continue;
       const { tint } = CEILING[stationRoomStyle(room)],

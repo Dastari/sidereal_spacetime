@@ -40,6 +40,26 @@ function box(name: string, z: number, height = 4, width = 4) {
 const AHEAD = new Vector3(0, 0, -1);
 const seen = () => createSight(scene)(camera.globalPosition, AHEAD).mesh?.name;
 
+it("keeps the last drawn surface pickable between mesh disposal and the next picture", () => {
+  const sight = createSight(scene);
+  const hit = () => sight(camera.globalPosition, AHEAD).mesh;
+  const panel = box("panel", 0);
+  const wall = box("wall", 2);
+  const unrelated = box("temporary", -2);
+  scene.render();
+  expect(hit()).toBe(wall);
+  unrelated.dispose();
+  expect(scene.getActiveMeshes().length).toBe(0);
+  expect(hit()).toBe(wall);
+  wall.dispose();
+  expect(hit()).toBe(panel);
+  panel.isVisible = false;
+  expect(hit()).toBeUndefined();
+  scene.render();
+  panel.isVisible = true;
+  expect(hit()).toBeUndefined();
+});
+
 describe("what shows at a point of the picture", () => {
   it("is the first solid thing that was drawn", () => {
     box("back", -4);
