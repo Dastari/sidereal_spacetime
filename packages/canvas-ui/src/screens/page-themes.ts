@@ -716,6 +716,10 @@ export function windowSkin(theme: ScreenTheme): UiSkin | undefined {
   return {
     ...{ ...skin, colors },
     surface: { ...skin.surface, inset: inset ?? ground },
+    // A typed row has no ground of its own that could turn red when a part is broken.
+    ...(skin.build?.row === "typed" && {
+      build: { ...skin.build, row: "flat" as const },
+    }),
     dark:
       DARK[theme] ??
       // White on a map is grey: what is drawn there has the blue of the page.

@@ -41,6 +41,9 @@ test("every window is read on its ground, on its fields and on its cards", () =>
         say(tone, contrast(c[tone], ground), 4.5);
       for (const mark of ["primary", "energy", "shield", "health"] as const)
         say(mark, contrast(c[mark], ground), 3);
+      const broken = resolveControlStyle({ variant: "danger", part: "row" });
+      if (broken.build !== "outline")
+        say("a broken part", broken.fill ? 3 : 1, 3);
     });
   expect(wrong).toEqual([]);
 });
