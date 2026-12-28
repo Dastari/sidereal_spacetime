@@ -1,3 +1,4 @@
+import { publicRockId } from "./public-rock";
 import { SHARED_SYSTEM_SEED } from "@sidereal/content/shared-system";
 import { depotOf } from "@sidereal/content/star-systems";
 import type { StarTraits } from "@sidereal/content/stars";
@@ -626,7 +627,14 @@ export function nearbyFieldAsteroids(ctx: ReadContext) {
       ship.systemId !== admission.systemId
     )
       continue;
-    result.push(...fieldRocksAt(ctx, ship.systemId, vicinityOf(ctx.db, ship)));
+    for (const rock of fieldRocksAt(
+      ctx,
+      ship.systemId,
+      vicinityOf(ctx.db, ship),
+    )) {
+      rock.id = publicRockId(rock.id);
+      result.push(rock);
+    }
   }
   return result;
 }
