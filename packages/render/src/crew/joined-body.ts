@@ -279,11 +279,21 @@ function boundsOf(sources: readonly Source[], place: Matrix) {
 const REACH = new Vector3(0.6, 0.3, 0.6);
 
 const KINDS = VertexBuffer;
+
+/** Match the joint layout of the worn meshes. A stiff attachment can add a
+ * joint of its own, so count the finished skeleton, not the original rig. */
+export function joinedIndices(corners: number, bones: number) {
+  return bones <= 256
+    ? new Uint8Array(corners * 4)
+    : new Float32Array(corners * 4);
+}
+
 /** All of the parts as one mesh. They have the same kinds of data. */
 function join(
   name: string,
   scene: Scene,
   sources: readonly Source[],
+  boneCount: number,
   kinds: readonly { kind: string; size: number }[],
 ) {
   const corners = sources.reduce(
@@ -293,15 +303,27 @@ function join(
     indices = new Uint32Array(
       sources.reduce((n, { mesh }) => n + mesh.getTotalIndices(), 0),
     ),
-    ids = new Float32Array(corners * 4),
+    ids = joinedIndices(corners, boneCount),
     weights = new Float32Array(corners * 4),
-    data = kinds.map(({ size }) => new Float32Array(corners * size));
+    // Preserve RGB for a textured face that came as RGB. The common
+    // paint uses the fourth channel for a finish even on otherwise opaque parts.
+    channels = kinds.map(({ kind, size }) =>
+      kind === COLOUR.kind &&
+      sources.every(
+        ({ mesh }) =>
+          solidRow(mesh.material) === undefined &&
+          mesh.getVertexBuffer(kind)?.getSize() === 3,
+      )
+        ? { kind, size: 3 }
+        : { kind, size },
+    ),
+    data = channels.map(({ size }) => new Float32Array(corners * size));
   let from = 0,
     at = 0;
   for (const { mesh, bones, mirrored } of sources) {
     const count = mesh.getTotalVertices(),
       triangles = mesh.getIndices()!;
-    kinds.forEach((kind, k) =>
+    channels.forEach((kind, k) =>
       data[k]!.set(dataOf(mesh, kind), from * kind.size),
     );
     if (typeof bones === "number")
@@ -325,10 +347,16 @@ function join(
     from += count;
   }
   const mesh = new Mesh(name, scene);
-  kinds.forEach(({ kind, size }, k) =>
+  // Create the geometry before setting colours. On a bare mesh Babylon
+  // infers a four-component colour even when the supplied stride is three.
+  mesh.setVerticesBuffer(
+    new VertexBuffer(scene.getEngine(), ids, KINDS.MatricesIndicesKind, {
+      size: 4,
+    }),
+  );
+  channels.forEach(({ kind, size }, k) =>
     mesh.setVerticesData(kind, data[k]!, false, size),
   );
-  mesh.setVerticesData(KINDS.MatricesIndicesKind, ids, false, 4);
   mesh.setVerticesData(KINDS.MatricesWeightsKind, weights, false, 4);
   mesh.setIndices(indices, corners);
   return mesh;
@@ -556,7 +584,13 @@ export function createJoinedBody(
     for (const group of looks.values()) {
       const [{ mesh: first }] = group as [Source];
       const mesh = add(
-        join("crew-joined", scene, group, kindsOf(first)),
+        join(
+          "crew-joined",
+          scene,
+          group,
+          joints.skeleton.bones.length,
+          kindsOf(first),
+        ),
         first,
         dark(first.material) ? "picture" : "lamp",
       );
@@ -574,7 +608,13 @@ export function createJoinedBody(
     }
     for (const [side, group] of sides) {
       const shape = add(
-        join("crew-joined-shape", scene, group, SHAPE_KINDS),
+        join(
+          "crew-joined-shape",
+          scene,
+          group,
+          joints.skeleton.bones.length,
+          SHAPE_KINDS,
+        ),
         group[0]!.mesh,
         "shape",
       );
