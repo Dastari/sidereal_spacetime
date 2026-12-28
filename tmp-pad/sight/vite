@@ -1,0 +1,4 @@
+import config from "../apps/client/vite.config";
+const target=process.env.SIDEREAL_DB_URL!;
+if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(target)||target.endsWith(':3100')||process.env.VITE_DATABASE!=='crowd-smoke')throw Error('private only')
+export default {...config,server:{...config.server,proxy:{'/v1':{target,ws:true}}}};
