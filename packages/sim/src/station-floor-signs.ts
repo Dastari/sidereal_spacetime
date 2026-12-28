@@ -256,9 +256,17 @@ export const floorWords = ({
       : (code ?? name);
 /** Most points in one view that has `at` in it, `at` not counted. */
 export function mostInView(points: readonly StationPoint[], at: StationPoint) {
+  return countInView(points, at, 0);
+}
+function countInView(
+  points: readonly StationPoint[],
+  at: StationPoint,
+  threshold: number,
+) {
   const near = points.filter(
     ([x, y]) => Math.abs(x - at[0]) < VIEW[0] && Math.abs(y - at[1]) < VIEW[1],
   );
+  if (near.length < threshold) return 0;
   let most = 0;
   // Slide the view over the point: it matters only where a side meets a print.
   for (const [x0] of [at, ...near])
@@ -821,20 +829,24 @@ function* floorSteps(
   const inView = (wing: string, deck: number) =>
     prints.filter((p) => p.wing === wing && p.deck === deck);
   /** The same words can be read in the same view already. */
-  function said(wing: string, deck: number, at: StationPoint, wish: Wish) {
+  function said(others: FloorPrint[], wish: Wish) {
     const key = floorWords(wish);
-    return inView(wing, deck).some(
-      (p) =>
-        floorWords(p) === key &&
-        Math.abs(p.at[0] - at[0]) < VIEW[0] &&
-        Math.abs(p.at[1] - at[1]) < VIEW[1],
-    );
+    const same = others.filter((p) => floorWords(p) === key);
+    return (at: StationPoint) =>
+      same.some(
+        (p) =>
+          Math.abs(p.at[0] - at[0]) < VIEW[0] &&
+          Math.abs(p.at[1] - at[1]) < VIEW[1],
+      );
   }
   /** Places words where a view has room for them, and leaves them out where it
    * has not. True unless the floor itself has no room. */
   const placeCalm = (wish: Wish, spots: Rest[0], ...rest: Tail) => {
     const { wing, deck } = roomById.get(wish.room)!;
-    const others = inView(wing, deck).map(({ at }) => at);
+    // All sizes and positions for this print see the same neighbours.
+    const deckPrints = inView(wing, deck);
+    const repeated = said(deckPrints, wish);
+    const others = deckPrints.map(({ at }) => at);
     let crowded = false;
     const before = missing.length;
     const print = place(
@@ -842,7 +854,7 @@ function* floorSteps(
       (size) =>
         spots(size).filter((at) => {
           const full =
-            mostInView(others, at) >= MOST_WORDS || said(wing, deck, at, wish);
+            repeated(at) || countInView(others, at, MOST_WORDS) >= MOST_WORDS;
           crowded ||= full;
           return !full;
         }),
@@ -907,7 +919,7 @@ function* floorSteps(
       name: d.name,
       arrow: 0,
     } as const;
-    if (said(wing, deck, at, words)) continue;
+    if (said(inView(wing, deck), words)(at)) continue;
     const print = place(
       words,
       ahead(at, facing, [1.5, 9], 6),
