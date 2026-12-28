@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       players:
-        description: Player count (station is 40 and 60, and 40 also repeats with 20 waiting)
+        description: Player count (2 is for the scene battle, how soon a hit shows; station is 40 and 60, and 40 also repeats with 20 waiting)
         type: choice
-        options: [all, station, "12", "20", "40", "50", "60", "100", "200"]
+        options: [all, station, "2", "12", "20", "40", "50", "60", "100", "200"]
         default: all
       scene:
         description: Scene (fights is 20 people shooting in one hall, and 12 ships between rocks)
