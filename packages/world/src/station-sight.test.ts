@@ -6,7 +6,9 @@ import {
   operatorPlaceFactoryLine,
   operatorPlaceStation,
   operatorSetCrewPasses,
+  claimInputControl,
   sayCrewReady,
+  setIntent,
   roomCrew,
 } from "./index";
 import { createWorldTestContext } from "./module-test-harness";
@@ -25,7 +27,7 @@ import {
   stationRoomsToSend,
   stationRoomsInView,
 } from "./station-ways";
-import { show } from "./view-scenario-test-support";
+import { answer, show } from "./view-scenario-test-support";
 
 const stationId = "test-keystone";
 function visitor() {
@@ -419,7 +421,7 @@ test("looks, actions and effects of people on a station are the same as from the
             },
           },
         });
-      expect(show(name, { ...ctx, db }), name).toBe(show(name, exact));
+      expect(answer(name, { ...ctx, db }), name).toBe(answer(name, exact));
       expect([...looks].filter((id) => id !== alice)).toEqual([]);
       if (name !== "currentInteriorCrew") expect(read, name).toEqual([]);
     }
@@ -567,7 +569,7 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
     }),
   };
   expect(pass(sameRoom)).toBe(key);
-  for (const name of ["currentInteriorCrew", ...crewViews])
+  for (const name of crewViews)
     expect(show(name, sameRoom)).toEqual(show(name, view()));
   expect(watched.read).toEqual([]);
   harness.withReducerTx(operatorAuth, (ctx) => {
@@ -647,15 +649,15 @@ test("whoever leaves a crowded room makes only the passes of a few void (#1858)"
   const passOf = ({ auth }: (typeof people)[number]) =>
     JSON.parse(show("ownCrewPass", harness.viewContext(auth)))[0]
       .pass as string;
-  const seenBy = (person: (typeof people)[number], kept?: string) =>
-    (
-      roomCrew as unknown as (
-        ctx: object,
-        a: { pass: string },
-      ) => { characterId: string }[]
-    )({ db: harness.db }, { pass: kept ?? passOf(person) }).map(
-      (row) => row.characterId,
-    );
+  const roomRows = (person: (typeof people)[number], kept?: string) =>
+      (
+        roomCrew as unknown as (
+          ctx: object,
+          a: { pass: string },
+        ) => { characterId: string }[]
+      )({ db: harness.db }, { pass: kept ?? passOf(person) }),
+    seenBy = (...a: Parameters<typeof roomRows>) =>
+      roomRows(...a).map((row) => row.characterId);
   const before = people.map(passOf);
   for (const person of people) expect(seenBy(person)).toHaveLength(12);
   expect(new Set(before).size).toBeGreaterThan(2);
@@ -675,6 +677,38 @@ test("whoever leaves a crowded room makes only the passes of a few void (#1858)"
   harness.withReducerTx(reader.auth, (ctx) => sayCrewReady(ctx, { pass }));
   expect(show("currentInteriorCrew", harness.viewContext(reader.auth))).toBe(
     "[]",
+  );
+  // A turn between two steps of the world moves the walker at once, and the lists with the next step.
+  const walker = stay[1]!,
+    list = () => JSON.stringify(roomRows(reader)),
+    send = (dx: number, sequence: bigint) =>
+      harness.withReducerTx(walker.auth, (ctx) =>
+        setIntent(ctx, {
+          ...{ sequence, throttle: 0, turn: 0, dx, dy: 0, sprint: false },
+        }),
+      );
+  harness.withReducerTx(walker.auth, (ctx) => claimInputControl(ctx, {}));
+  send(1, 1n);
+  w.stepWorldTicks(1);
+  const at = () => harness.db.character.id.find(walker.id)!.localX,
+    from = at(),
+    told = list();
+  expect(told).toContain(String(from));
+  w.advanceMicros(60_000n);
+  send(-1, 2n);
+  expect(at()).not.toBe(from);
+  expect(list()).toBe(told);
+  w.stepWorldTicks(1);
+  expect(list()).toContain(String(at()));
+  // Every row is what the full rule says of the same person.
+  const raw = harness.viewContext(people[0]!.auth);
+  put(people[0]!.id, "atrium");
+  w.stepWorldTicks(1);
+  expect(answer("currentInteriorCrew", raw)).toBe(
+    answer("currentInteriorCrew", {
+      ...raw,
+      db: Object.create(raw.db, { crewSpot: { value: undefined } }),
+    }),
   );
 });
 

@@ -7,6 +7,7 @@ import {
 import { hasGameReadAccess } from "./game-read-access";
 import { activeCharacterFor } from "./active-character";
 import { sharedCrew } from "./crew-passes";
+import { crewInRoom } from "./crew-spots";
 import { supportedBody } from "./character-place";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
@@ -17,6 +18,7 @@ import {
 } from "./interior-visibility";
 import { personOf, stationPeopleSeenFromSpace } from "./station-outside";
 import { stationPeople, stationPlace, stationSight } from "./station-visit";
+import { stationSeenAt } from "./station-ways";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type StationInstanceRow = NonNullable<
   ReturnType<Context["db"]["stationInstance"]["stationId"]["find"]>
@@ -273,13 +275,9 @@ const support = createConstructionStandingSupport();
  * locations, so other decks' moving character rows do not invalidate this deck's crew.
  * Shared by every crew projection so they can never disagree about who is visible.
  */
-export function visibleInteriorBodies(
-  ctx: Context,
-  /** People on a station whom the caller is told of in another way. */
-  apart?: ReturnType<typeof sharedCrew>,
-) {
+export function visibleInteriorBodies(ctx: Context) {
   const a = currentActor(ctx),
-    onStation = a && visibleStationBodies(ctx, a, apart);
+    onStation = a && visibleStationBodies(ctx, a);
   if (onStation) return onStation;
   const l = a && ctx.db.constructionLocation.characterId.find(a.id);
   if (
@@ -333,7 +331,6 @@ export function visibleInteriorBodies(
 function visibleStationBodies(
   ctx: Context,
   a: NonNullable<ReturnType<typeof currentActor>>,
-  apart?: ReturnType<typeof sharedCrew>,
 ) {
   const place = stationPlace(ctx, a);
   if (!place) return undefined;
@@ -341,12 +338,7 @@ function visibleStationBodies(
   // Who is in sight is remembered for each person (#1858), so positions are read by the views that
   // show them.
   let sight: ReturnType<typeof stationSight> | undefined;
-  for (const person of stationPeople(
-    ctx,
-    place.stationId,
-    place.hangarId,
-    apart && ((visit) => !apart(visit)),
-  ))
+  for (const person of stationPeople(ctx, place.stationId, place.hangarId))
     if (
       person.body.id === a.id ||
       (sight ??= stationSight(ctx, place)).seesPerson(person)
@@ -357,11 +349,8 @@ function visibleStationBodies(
 /** The bodies of `visibleInteriorBodies` and, from space, the people behind the
  * open glass of a station nearby. Those belong to another place: their `shipId`
  * is the station. For drawing people only, never for reach, aim or items. */
-export function visibleBodiesToDraw(
-  ctx: Context,
-  apart?: ReturnType<typeof sharedCrew>,
-) {
-  const inside = visibleInteriorBodies(ctx, apart),
+export function visibleBodiesToDraw(ctx: Context) {
+  const inside = visibleInteriorBodies(ctx),
     actor = inside?.actor ?? currentActor(ctx);
   if (!actor) return undefined;
   const outside = stationPeopleSeenFromSpace(ctx);
@@ -372,8 +361,52 @@ export function visibleBodiesToDraw(
 /** Current same-deck bodies only; never account identities or inventory. Retained
  * disconnected/recovering bodies remain physically present and visible to crew. */
 export function currentInteriorCrew(ctx: Context) {
-  const visible = visibleBodiesToDraw(ctx, sharedCrew(ctx));
+  const onStation = stationCrew(ctx);
+  if (onStation) return onStation;
+  const visible = visibleBodiesToDraw(ctx);
   return visible ? crewRows(ctx, visible.bodies) : [];
+}
+/** The same people as `visibleBodiesToDraw`, for somebody on a station, from the finished rows of the
+ * rooms in sight. Undefined: not on a station, or their own rows are not there yet. */
+function stationCrew(ctx: Context) {
+  const a = ctx.db.crewSpot && currentActor(ctx),
+    place = a && stationPlace(ctx, a);
+  if (!place || !stationSeenAt(ctx, place)) return undefined;
+  const { stationId } = place,
+    sight = stationSight(ctx, place),
+    shared = sharedCrew(ctx),
+    out = [];
+  for (const room of sight.rooms)
+    if (room !== shared) out.push(...crewInRoom(ctx.db, stationId, room));
+  // Those in no single room: on stairs, in lifts, in doorways, in the own hangar of a ship.
+  const apart = [];
+  for (const { characterId } of ctx.db.stationSeen.by_shared.filter([
+    stationId,
+    "",
+  ])) {
+    const visit = ctx.db.stationVisit.characterId.find(characterId);
+    if (
+      visit?.stationId !== stationId ||
+      (visit.hangarId && visit.hangarId !== place.hangarId)
+    )
+      continue;
+    const body = ctx.db.character.id.find(characterId);
+    if (body?.shipId !== stationId) continue;
+    const person = {
+      body,
+      visit,
+      deck: visit.deck,
+      get x() {
+        return body.localX;
+      },
+      get y() {
+        return body.localY;
+      },
+    };
+    if (characterId === a.id || sight.seesPerson(person))
+      apart.push(personOf(stationId, person));
+  }
+  return [...out, ...crewRows(ctx, apart)];
 }
 export function crewRows(
   ctx: Pick<Context, "db">,
