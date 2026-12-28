@@ -87,6 +87,7 @@ const subscribed = () => [
   tables.ownCombat,
   tables.ownCombatImpact,
   tables.visibleCombatActions,
+  tables.ownCombatAction,
   tables.ownCharacterVitals,
   tables.ownShipComponentDamage,
   tables.ownEvaBody,
@@ -503,7 +504,7 @@ try {
     // resolved by the same authoritative beam as the pistol above.
     const combatNow = () => [...c.db.ownCombat.iter()][0] as any;
     const ownAction = () =>
-      [...c.db.visibleCombatActions.iter()].find(
+      [...c.db.ownCombatAction.iter()].find(
         (r: any) => r.characterId === actor().id,
       ) as any;
     const health = () =>

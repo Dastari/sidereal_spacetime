@@ -22,3 +22,19 @@ export function makeRoomForReceipt<T extends { createdMicros: bigint }>(
   );
   for (const row of all.slice(0, Math.min(over, DROPPED_AT_ONCE))) drop(row);
 }
+
+/** Reading every receipt of a player for each one more is most of the work of a shot. */
+export const RECEIPTS_BETWEEN = 32;
+const written = new Map<string, number>();
+/** For what is asked many times a second: looks at the list only at the first request this instance
+ * of the module sees from a player, and then at every 32nd, so up to 31 more are kept for a while. */
+export function makeRoomNowAndThen<T extends { createdMicros: bigint }>(
+  player: string,
+  rows: () => Iterable<T>,
+  drop: (row: T) => void,
+) {
+  const n = written.get(player) ?? 0;
+  if (!n && written.size >= 1024) written.clear();
+  written.set(player, (n + 1) % RECEIPTS_BETWEEN);
+  if (!n) makeRoomForReceipt(rows(), drop);
+}

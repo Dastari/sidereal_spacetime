@@ -1559,6 +1559,7 @@ function finishedEngine(ENGINE = "component:thrust-block.lg") {
   if (ENGINE.endsWith(".xl"))
     world.harness.withReducerTx(world.operatorAuth, (ctx) => {
       ctx.db.ownStation.insert({
+        padReserveSpent: false,
         shipId,
         characterId: owner.id,
         ownerName: "Builder",
@@ -1712,6 +1713,7 @@ test.each(["collect", "dismantle"])(
     const { at, collect } = finishedEngine();
     world.harness.withReducerTx(world.operatorAuth, (ctx) => {
       ctx.db.ownStation.insert({
+        padReserveSpent: false,
         shipId,
         characterId: owner.id,
         ownerName: "Builder",

@@ -625,6 +625,7 @@ test("a core tank is commissioned once, runs dry and resumes only after a real p
   )!.id;
   world.harness.withReducerTx(world.operatorAuth, (ctx) => {
     ctx.db.ownStation.insert({
+      padReserveSpent: false,
       shipId,
       characterId: owner.id,
       ownerName: "Line owner",

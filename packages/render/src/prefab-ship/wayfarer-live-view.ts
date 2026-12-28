@@ -5,6 +5,7 @@ import { authoredTemplatePropulsion } from "./authored-template-propulsion";
 import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
 import { fittedObjectMatrix } from "./authored-template-objects";
 import { coatingUV, orbitalSurface } from "./orbital-surface";
+import { mergeFurniture } from "../render-quality";
 import { machineryMotion, playback } from "../orbital-motion";
 import {
   isWayfarerHullAccessProfile,
@@ -399,9 +400,9 @@ export async function createWayfarerLiveView(
           parent: root,
           batchRegions: regions,
           regionPaints: true,
-          mergeFurniture:
-            typeof location !== "undefined" &&
-            new URLSearchParams(location.search).get("chunks") === "1",
+          mergeFurniture: mergeFurniture(
+            new URLSearchParams(globalThis.location?.search),
+          ),
           assetLighting,
           reuseSources: true,
           transformGeometry: surface,
