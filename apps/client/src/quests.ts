@@ -350,6 +350,11 @@ export function createQuests(host: QuestHost) {
   const goesOn = (row: Row) => row.state !== "failed" && going(row);
   const hurries = ({ endsMicros }: Row) =>
     !!endsMicros && Number(endsMicros) / 1e6 - clock() < HURRY_S;
+  const needsAttention = (row: Row) =>
+    goesOn(row) &&
+    (!row.questId.startsWith(HAUL_QUEST) ||
+      row.state === "ready" ||
+      hurries(row));
   const say = (title: string, detail: string, failed = false) =>
     (notice = {
       ...{ title, detail, until: performance.now() + NOTICE_MS },
@@ -408,7 +413,12 @@ export function createQuests(host: QuestHost) {
   let named: string | undefined;
   /** What to do next in space, for somebody new without a quest. */
   function idea() {
-    if (!owner || !host.newcomer?.() || host.spot() || rows().some(goesOn))
+    if (
+      !owner ||
+      !host.newcomer?.() ||
+      host.spot() ||
+      rows().some(needsAttention)
+    )
       return undefined;
     const now = host.idea?.();
     if (now)
@@ -424,8 +434,13 @@ export function createQuests(host: QuestHost) {
     const spot = host.spot(),
       station = spot && hostedStation(spot.station);
     // Before the server has sent the quests there is no telling that there are none.
-    if (!station || !owner || !host.newcomer?.() || rows().some(goesOn)) {
-      if (rows().some(goesOn)) named = undefined;
+    if (
+      !station ||
+      !owner ||
+      !host.newcomer?.() ||
+      rows().some(needsAttention)
+    ) {
+      if (rows().some(needsAttention)) named = undefined;
       return void (nextWork = undefined);
     }
     // Hauling ore is nothing for somebody's first day.

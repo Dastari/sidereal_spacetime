@@ -9222,6 +9222,7 @@ export const VisibleStationDelivery = __t.object("VisibleStationDelivery", {
   goods: __t.string(),
   news: __t.string(),
   captainNews: __t.string(),
+  captainDueMicros: __t.i64(),
   lastRaid: __t.i64(),
   previousRaid: __t.i64(),
   funded: __t.bool(),
@@ -9250,6 +9251,7 @@ export const VisibleStationHaul = __t.object("VisibleStationHaul", {
   sizeClass: __t.string(),
   state: __t.string(),
   aboard: __t.bool(),
+  refusal: __t.string(),
   endsMicros: __t.u64(),
 });
 export type VisibleStationHaul = __Infer<typeof VisibleStationHaul>;
