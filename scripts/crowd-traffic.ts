@@ -2,7 +2,7 @@
 import { crewSight } from "../packages/net/src/crew-sight";
 import { shipSight } from "../packages/net/src/ship-sight";
 import { spawn } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism, cpus } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { DbConnection, tables } from "../packages/net/src/generated";
@@ -289,7 +289,7 @@ function clock() {
       .map((t, i) => (t - times[i]!) / 1000)
       .sort((a, b) => a - b);
     const at = (part: number) => gaps[Math.floor(gaps.length * part)] ?? 0;
-    return { median: at(0.5), late: at(0.95), longest: gaps.at(-1) ?? 0 };
+    return { median: at(0.5), late: at(0.95), longest: gaps.at(-1) ?? 0, times };
   };
 }
 async function run(players: Player[], waiting = 0) {
@@ -341,6 +341,20 @@ async function run(players: Player[], waiting = 0) {
   told.clear();
   const motion = movementGaps(),
     responseMs: number[] = [];
+  const sys = "/proc/" + process.env.CROWD_SERVER_PID + "/";
+  let walks = 0, flights = 0;
+  const samples: number[][] = [];
+  function sampleProcess() {
+    const {cpuMs,rssMiB} = serverProcess(readFileSync(sys+"stat","utf8"),
+      readFileSync(sys+"status","utf8"),Number(process.env.CROWD_CLOCK_HZ));
+    const io = readFileSync(sys+"io","utf8");
+    const written = Number(/^write_bytes:\s*(\d+)/m.exec(io)?.[1] ?? 0);
+    samples.push([Math.round((performance.timeOrigin+performance.now())*1000),
+      Math.round(cpuMs),Math.round(rssMiB),Math.round(written/1024), inputs,ack,refused,walks,flights]);
+  }
+  sampleProcess();
+  const ticker = setInterval(sampleProcess,100);
+  const last = players.map(()=>0), max = players.map(()=>0);
   const moving = players.map(async ({ c, actor }, i) => {
     const pilot = i >= walkers,
       ship = actor().shipId,
@@ -353,6 +367,10 @@ async function run(players: Player[], waiting = 0) {
     const sample = motion.player();
     const seen = () => {
       if (done) return;
+      if(pilot) flights++; else walks++;
+      const at = performance.now();
+      if(last[i]) max[i] = Math.max(max[i]!,at-last[i]!);
+      last[i] = at;
       moved = true;
       if (!accepted) return;
       const delay = performance.now() - sent;
@@ -415,7 +433,7 @@ async function run(players: Player[], waiting = 0) {
     if (sent) oldestPending = Math.max(oldestPending, end - sent);
     return moved;
   });
-  await sleep(180000);
+  await sleep(240000);
   const end = performance.now();
   done = true;
   const shots = fight?.stop();
@@ -423,6 +441,24 @@ async function run(players: Player[], waiting = 0) {
     gaps = stopClock(),
     rx = probe.bytes.incomingPayloadBytes - bytes,
     allRx = everybody() - allBytes;
+  clearInterval(ticker);
+  sampleProcess();
+  writeFileSync(process.env.TRACE_FILE!,JSON.stringify(samples));
+  const tails:Record<string,unknown>={};
+  for(const [k,v] of Object.entries(after.histograms)){
+    if (!/^(spacetime_reducer|spacetime_scheduled|spacetime_request)/.test(k))continue;
+    const prior = before.histograms[k], num = v.count-(prior?.count??0);
+    tails[k]=Object.fromEntries(Object.entries(v.buckets).filter(([b])=>Number(b)>=0.25).map(([b,c])=>[b,num-c+(prior?.buckets[b]??0)]));
+  }
+  const first = performance.timeOrigin + before.at;
+  const top = gaps.times.slice(1).map((t,i)=>[Math.round(gaps.times[i]!/1000-first),
+    Math.round((t-gaps.times[i]!)/1000)]).sort((a,b)=>b[1]!-a[1]!).slice(0,5);
+  const byRole=(from:number,to:number)=>({
+    slow:max.slice(from,to).filter(t=>t>1500).length,
+    silent:last.slice(from,to).filter(t=>end-t>5000).length,
+    peak:Math.round(Math.max(0,...max.slice(from,to)))
+  });
+  console.info("CLOCK",JSON.stringify({peak,count:gaps.times.length,top,walk:byRole(0,walkers),fly:byRole(walkers,n),tails}));
   const movement = await Promise.all(moving),
     active = movement.filter(Boolean).length;
   const seconds = (after.at - before.at) / 1000,
@@ -600,7 +636,7 @@ async function run(players: Player[], waiting = 0) {
     " |\n";
   appendFileSync(
     process.env.GITHUB_STEP_SUMMARY!,
-    "Timed over " + ("three minutes") + ". Pause, step and input delays in ms. Worst is the longest completed input to first changed own position after acknowledgement. Pending is a lower bound at cutoff. Motion gaps are wall time between successive changed own positions on each client. Border gaps end on a change of 200 m ship area. Lost counts own ship deletions. Bytes are compressed WebSocket payloads to player one. View totals include all reducers.\n\n" +
+    "Timed over four minutes. Pause, step and input delays in ms. Worst is the longest completed input to first changed own position after acknowledgement. Pending is a lower bound at cutoff. Motion gaps are wall time between successive changed own positions on each client. Border gaps end on a change of 200 m ship area. Lost counts own ship deletions. Bytes are compressed WebSocket payloads to player one. View totals include all reducers.\n\n" +
       table(Object.keys(result)) +
       table(Object.keys(result).map(() => "---")) +
       table(Object.values({ ...result, shared: String(shared) })) +
