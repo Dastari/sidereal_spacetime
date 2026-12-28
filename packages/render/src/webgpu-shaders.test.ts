@@ -131,7 +131,12 @@ let harness: WebGPUShaderHarness;
 const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 async function compileMaterial(material: Material, mesh: AbstractMesh) {
   await Promise.race([
-    material.forceCompilationAsync(mesh).catch(() => {}),
+    material
+      // Copies are drawn with the instanced program; the plain one never runs for them.
+      .forceCompilationAsync(mesh, {
+        useInstances: mesh.hasInstances || mesh.hasThinInstances,
+      })
+      .catch(() => {}),
     settle(5000),
   ]);
 }

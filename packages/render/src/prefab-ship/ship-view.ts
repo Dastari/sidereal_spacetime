@@ -377,6 +377,8 @@ interface StaticEntry {
 }
 
 interface Built {
+  /** Borrowed at commit, never owned while the room is being prepared. */
+  retainBatches?: boolean;
   access?: Awaited<ReturnType<typeof createFederationFleetAccessDoors>>;
   separateAccess: boolean;
   previewDoors?: ReturnType<typeof createPrefabDoors>;
@@ -704,12 +706,23 @@ async function createPrefabShipViewImpl(
           true,
         );
       }
-      const loads = await Promise.allSettled([
-        buildKit(out),
-        ...(localTemplate?.services
+      out.retainBatches = !!(
+        rooms &&
+        out.authored?.layered &&
+        rooms.previous.authored?.layered &&
+        options.batch !== false &&
+        batchKey(out) === batchKey(rooms.previous)
+      );
+      const loads = await Promise.allSettled(
+        out.retainBatches
           ? []
-          : [buildComponents(out, localTemplate), buildObjects(out)]),
-      ]);
+          : [
+              buildKit(out),
+              ...(localTemplate?.services
+                ? []
+                : [buildComponents(out, localTemplate), buildObjects(out)]),
+            ],
+      );
       const failed = loads.find((r) => r.status === "rejected");
       if (failed?.status === "rejected") throw failed.reason;
       if (variant && sampled) buildSampled(out, sampled);
@@ -1214,9 +1227,7 @@ async function createPrefabShipViewImpl(
     }
   }
 
-  async function buildComponents(out: Built, review?: LocalTemplate) {
-    const glbs = new Map<string, { list: ComponentPlacement[] }>();
-    const standins: ComponentPlacement[] = [];
+  function* remainingComponents(out: Built) {
     for (const c of out.dressed.components) {
       // The live model of `../jump-drive` stands there, with everything it does.
       if (isJumpPart(c.component) || hasShipHead(c.component)) continue;
@@ -1234,6 +1245,41 @@ async function createPrefabShipViewImpl(
           out.authored.replacedMounts.has(c.placement.mount.id))
       )
         continue;
+      yield c;
+    }
+  }
+  function* remainingObjects(out: Built) {
+    for (const o of out.dressed.objects) {
+      if (
+        out.authored &&
+        !options.standinComponents &&
+        (authoredTemplateObjectPiece(o) ||
+          (out.authored.replacedReactorObjects &&
+            o.designId === "shipyard.equipment.reactor"))
+      )
+        continue;
+      yield o;
+    }
+  }
+  // The layered kit keeps only mounts. Materials, equipment and fallback
+  // objects are batched together, so all their inputs have to match.
+  function batchKey(out: Built) {
+    return JSON.stringify([
+      out.document.mounts,
+      out.dressed.kit.filter(
+        (k) =>
+          k.piece.startsWith("mount.") &&
+          retainedAuthoredTemplateKitPlacement(out.authored!.plan, k),
+      ),
+      [...remainingComponents(out)],
+      [...remainingObjects(out)],
+    ]);
+  }
+
+  async function buildComponents(out: Built, review?: LocalTemplate) {
+    const glbs = new Map<string, { list: ComponentPlacement[] }>();
+    const standins: ComponentPlacement[] = [];
+    for (const c of remainingComponents(out)) {
       const url = options.standinComponents
         ? null
         : componentUrl(c, options.componentsBaseUrl);
@@ -1444,15 +1490,7 @@ async function createPrefabShipViewImpl(
     type DeckObject = DressedShip["objects"][number];
     const byUrl = new Map<string, DeckObject[]>();
     const placeholders: DeckObject[] = [];
-    for (const o of out.dressed.objects) {
-      if (
-        out.authored &&
-        !options.standinComponents &&
-        (authoredTemplateObjectPiece(o) ||
-          (out.authored.replacedReactorObjects &&
-            o.designId === "shipyard.equipment.reactor"))
-      )
-        continue;
+    for (const o of remainingObjects(out)) {
       const url = options.standinComponents ? null : objectUrl(o.designId);
       if (!url) placeholders.push(o);
       else byUrl.set(url, [...(byUrl.get(url) ?? []), o]);
@@ -1929,6 +1967,16 @@ async function createPrefabShipViewImpl(
   }
   function show(next: Built) {
     next.authored?.takeOver();
+    if (built && next.retainBatches) {
+      // Contact shadows belong to the new furniture. Keep the independent
+      // equipment batches, including the compiled materials on the hull.
+      next.statics.push(
+        ...built.statics.filter((part) => part.kind !== "pool"),
+      );
+      built.statics = built.statics.filter((part) => part.kind === "pool");
+      next.componentGlbs = built.componentGlbs;
+      next.componentStandins = built.componentStandins;
+    }
     if (built) release(built);
     built = next;
     applyFrame(frame, prefabOrigin(next.document));

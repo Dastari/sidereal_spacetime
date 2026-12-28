@@ -245,6 +245,7 @@ export function createQuests(host: QuestHost) {
     pending = "",
     lastMusic: string | undefined,
     seen: Row[] = [],
+    seenStation: string | undefined,
     list: QuestView[] = [],
     /** The quests of `owner` as the last notice left them. */
     told = new Map<
@@ -302,6 +303,25 @@ export function createQuests(host: QuestHost) {
       !!target && target.kind !== "helm" && !roomOf(row.leadsTo, host.spot())
     );
   };
+  // The walk from docking to the store is one quest step. The player may
+  // board again without changing that step or receiving a new quest row.
+  function instruction(row: Row, step?: Row["steps"][number]) {
+    const text = step?.text ?? "";
+    const ashore =
+      !step?.done &&
+      row.questId === "first-job" &&
+      row.leadsTo === "place:keystone.general" &&
+      roomOf(row.leadsTo, host.spot());
+    return stepWords(
+      ashore
+        ? text.replace(
+            /^Leave your ship and follow the line to /,
+            "Follow the line to ",
+          )
+        : text,
+      host,
+    );
+  }
   function viewOf(row: Row): QuestView {
     const { npc, giver, place } = giverOf(row.giver),
       station =
@@ -331,7 +351,7 @@ export function createQuests(host: QuestHost) {
       parts: talkParts(row.summary, host),
       steps: row.steps.map((step) => ({
         ...step,
-        text: stepWords(step.text, host),
+        text: instruction(row, step),
       })),
       reward: rewardView(row.reward),
       ready: row.state === "ready",
@@ -395,7 +415,10 @@ export function createQuests(host: QuestHost) {
     for (const row of now.filter(goesOn)) {
       const was = before.get(row.questId),
         is = told.get(row.questId)!,
-        next = stepWords(row.steps.find((s) => !s.done)?.text ?? "", host);
+        next = instruction(
+          row,
+          row.steps.find((s) => !s.done),
+        );
       if (!was) say(`New quest: ${row.name}`, next);
       else if (is.ready && !was.ready)
         say(
@@ -533,14 +556,22 @@ export function createQuests(host: QuestHost) {
       ...{ tracked: true, way: false },
     }));
   /** What stands at the edge of the screen. */
-  function followed(): readonly QuestView[] {
+  function followed(distance?: number): readonly QuestView[] {
+    const routeLength =
+      distance && distance > 0
+        ? distance >= 1000
+          ? `${(distance / 1000).toFixed(1)} km`
+          : `${Math.max(1, Math.round(distance / 10)) * 10} m`
+        : undefined;
     const all = [...read(), ...leadCards()],
       led = leader()?.questId,
       // A small screen has room for one: the one that the marker belongs to.
       quests =
-        all.length > 1
+        all.length > 1 || routeLength
           ? all
-              .map((q) => (q.id === led ? { ...q, leads: true } : q))
+              .map((q) =>
+                q.id === led ? { ...q, leads: true, routeLength } : q,
+              )
               .sort((a, b) => Number(!!b.leads) - Number(!!a.leads))
           : all,
       id = workLead()?.leadsTo.slice("person:".length),
@@ -565,6 +596,7 @@ export function createQuests(host: QuestHost) {
       {
         ...person,
         name: "Find more work",
+        ...(person.id === led && { leads: true, routeLength }),
         level: 1,
         parts: [],
         steps: [
@@ -582,6 +614,7 @@ export function createQuests(host: QuestHost) {
   /** Asked in every frame: works only when the server sent something. */
   function read(again = false) {
     const now = all(),
+      station = host.spot()?.station.stationId,
       who = host.who?.();
     if (who && who !== owner) {
       // Before anything is listed: what this character follows.
@@ -590,10 +623,12 @@ export function createQuests(host: QuestHost) {
     }
     if (
       again ||
+      station !== seenStation ||
       now.length !== seen.length ||
       now.some((row, i) => row !== seen[i])
     ) {
       seen = now;
+      seenStation = station;
       list = now
         .filter(going)
         .map(viewOf)

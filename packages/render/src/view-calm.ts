@@ -29,10 +29,17 @@ export function createViewCalm(scene: Scene) {
     since = 0,
     until = -Infinity,
     restUntil = -Infinity;
-  return (nowMs: number, view: readonly unknown[], fighting: boolean) => {
+  return (
+    nowMs: number,
+    view: readonly unknown[],
+    fighting: boolean,
+    preparing = false,
+  ) => {
     const changed = !!last && view.some((value, i) => value !== last![i]);
     last = view;
-    if (changed && nowMs >= restUntil) {
+    // On a slow draw a room can take longer to arrive than HOLD_MS.
+    // Renew only until the same maximum as walking through several doors.
+    if ((changed || preparing) && nowMs >= restUntil) {
       if (nowMs >= until) since = nowMs;
       until = Math.min(nowMs + HOLD_MS, since + MOST_HELD_MS);
       if (until === since + MOST_HELD_MS) restUntil = until + REST_MS;

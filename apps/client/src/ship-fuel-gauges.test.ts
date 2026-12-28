@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { shipFuelGauges } from "./ship-fuel-gauges";
-import { partReading, shipReadings } from "./part-readings";
+import { partReading, shipReadings, visibleInstruments } from "./part-readings";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 
 it("reads the two outlets independently and shows neither flow nor filling without a sample", () => {
@@ -86,4 +86,43 @@ it("keeps the current ship's live readings separate from ratings and other ships
     "Air delivered",
   );
   expect(shipReadings("here", [])).toEqual([]);
+});
+
+it("lists only visible devices matched to a private instrument on this ship", () => {
+  const shipId = "here",
+    mountId = "mount:starboard";
+  const sample = { id: "new", shipId, mountId, fuelL: 100, outletMlS: 250 };
+  const part = prefabComponentDefinition(
+    "fuel-tank.sm",
+    "ship-components-v1@4",
+  )!;
+  const device = {
+    shipId,
+    mountId,
+    definition: `ship-components-v1@4/${part.id}@${part.revision}`,
+  };
+  const samples = [
+    sample,
+    { ...sample, id: "old" },
+    { ...sample, shipId: "other" },
+  ];
+  const read = (shown?: typeof device) =>
+    visibleInstruments(shipId, samples, (id) =>
+      id === "new" ? shown : undefined,
+    );
+  expect(read(device)).toMatchObject([
+    {
+      id: "new",
+      name: "Fuel tank 1",
+      figures: [
+        { label: "Fuel", short: "100 L" },
+        { label: "Engine feed", value: "0.25 L/s" },
+        { label: "Outlet load", value: "50%" },
+      ],
+    },
+  ]);
+  expect(read({ ...device, mountId: "mount:port" })).toEqual([]);
+  expect(read({ ...device, shipId: "other" })).toEqual([]);
+  expect(read({ ...device, definition: device.definition + "0" })).toEqual([]);
+  expect(read()).toEqual([]);
 });

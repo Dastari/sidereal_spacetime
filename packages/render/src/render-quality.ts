@@ -43,6 +43,17 @@ export function mergeFurniture(query: URLSearchParams) {
   return value === null ? MERGE_FURNITURE_BY_DEFAULT : value === "1";
 }
 
+/** The canvas owns the phone layout and open windows. Ask it on the frame
+ * that would prepare a room, even when the HUD itself need not repaint. */
+const roomIdle = new WeakMap<object, () => boolean>();
+export function stationIdleInput(scene: object, idle: () => boolean) {
+  roomIdle.set(scene, idle);
+  return () => roomIdle.delete(scene);
+}
+export const stationIdle = (scene: object) => roomIdle.get(scene)?.() ?? true;
+export const prepareRooms = (query: URLSearchParams) =>
+  query.get("roomAhead") !== "0";
+
 export const RENDER_QUALITY_STORAGE_KEY = "sidereal.renderQuality.v1";
 
 type Store = Pick<Storage, "getItem"> & Partial<Pick<Storage, "setItem">>;
