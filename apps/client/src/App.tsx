@@ -8883,6 +8883,7 @@ export default function App({
     loadedSceneKey,
     pending,
     wornLook,
+    stationWayLit,
     selectedObject,
     furnishingEdit,
     placementState,
