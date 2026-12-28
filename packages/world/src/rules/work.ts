@@ -6,10 +6,12 @@ import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "../index";
 import { canTakeQuest } from "@sidereal/scripting/rules";
 import { caseAt } from "../law-case";
-import { haulPeople } from "../station-hauls";
+import { haulPeople, type HaulOffers } from "../station-hauls";
 import { orderPeople } from "../station-orders";
 import { stationPlaceOf } from "../station-visit";
-import { runningQuests } from "./definitions";
+import { activeCharacterIdFor } from "../active-character";
+import { knowsStation, workVisibility } from "./work-visibility";
+import { readableQuests, runningQuests } from "./definitions";
 import { factsOf, type Context } from "./facts";
 import { questStateOf } from "./quests";
 
@@ -34,7 +36,7 @@ const same = (a: readonly Entry[], b: readonly Entry[]) =>
 interface Offers {
   quests?: ReturnType<typeof runningQuests>;
   orders: Map<string, Entry[]>;
-  hauls: Map<string, Entry[]>;
+  hauls: HaulOffers;
 }
 
 /** Looks again for one player. Writes only when something is different. */
@@ -47,11 +49,12 @@ export function refreshStationWork(
   const old = ctx.db.stationWork.characterId.find(characterId),
     place = stationPlaceOf(ctx, characterId),
     owner = ctx.db.character.id.find(characterId)?.owner;
-  if (!place || !owner) {
+  if (!place || !owner || !knowsStation(ctx, owner, place.stationId)) {
     if (old) ctx.db.stationWork.characterId.delete(characterId);
     return;
   }
   const { stationId } = place,
+    visibility = workVisibility(ctx, owner),
     here = `${place.station.plan.id}.`,
     // Until they have answered the law nobody gives them work or takes it.
     wanted = !!caseAt(ctx.db, characterId, stationId),
@@ -65,8 +68,16 @@ export function refreshStationWork(
           characterId,
           stationId,
           id,
-          factsOf(ctx, characterId, stationId, rule.giver, offers?.quests),
+          factsOf(
+            ctx,
+            characterId,
+            stationId,
+            rule.giver,
+            offers?.quests,
+            visibility,
+          ),
           offers?.quests,
+          visibility,
         ),
         ready = state === "ready";
       return ready || canTakeQuest(state)
@@ -112,18 +123,40 @@ export const leaveStationWork = (
   if (ctx.db.stationWork?.characterId.find(characterId))
     ctx.db.stationWork.characterId.delete(characterId);
 };
-export const ownStationWork = (ctx: ReadContext) =>
-  [...(ctx.db.stationWork?.by_owner.filter(ctx.sender) ?? [])].flatMap(
-    ({ people, orders }) => [
-      ...people.map((one, n) => ({
+/** A grant or a rule can change before the next work tick. Check again
+ * before exposing a cached title, including rows from an earlier publish. */
+export function ownStationWork(ctx: ReadContext) {
+  const id = activeCharacterIdFor(ctx.db, ctx.sender);
+  const row = id && ctx.db.stationWork?.characterId.find(id);
+  if (
+    !row ||
+    !row.owner.isEqual(ctx.sender) ||
+    !knowsStation(ctx, ctx.sender, row.stationId)
+  )
+    return [];
+  const access = workVisibility(ctx, ctx.sender);
+  const quests = row.people.length ? readableQuests(ctx) : [];
+  return [
+    ...row.people
+      .filter((one) =>
+        quests.some(
+          ({ rule }) =>
+            rule.giver === one.npcId &&
+            rule.name === one.name &&
+            access.quest(rule),
+        ),
+      )
+      .map((one, n) => ({
         id: `${n}|${one.npcId}`,
         ...one,
         order: false,
       })),
-      ...orders.map((one) => ({
+    ...row.orders
+      .filter((one) => access.text(one.name))
+      .map((one) => ({
         id: `order|${one.npcId}`,
         ...one,
         order: true,
       })),
-    ],
-  );
+  ];
+}

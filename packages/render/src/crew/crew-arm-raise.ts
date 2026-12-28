@@ -1,3 +1,4 @@
+import { rigWorld } from "../shadow-transform-refresh";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -46,8 +47,8 @@ export function createArmRaise(joints: ReadonlyMap<string, TransformNode>) {
     (name) => joints.get(name) ?? [],
   );
   const refresh = () => {
-    for (const { joint } of trunk) joint.computeWorldMatrix(true);
-    for (const joint of above) joint.computeWorldMatrix(true);
+    for (const { joint } of trunk) rigWorld(joint);
+    for (const joint of above) rigWorld(joint);
   };
   const turn = new Quaternion(),
     left = new Quaternion(),

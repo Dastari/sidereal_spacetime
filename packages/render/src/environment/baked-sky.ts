@@ -1,3 +1,4 @@
+import { drawSkyAfterSolids } from "./sky-order";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { useNativeShaders } from "../native-shaders";
 import * as wgsl from "./shaders-wgsl";
@@ -224,6 +225,7 @@ export function createBakedSky(
     sky.material = sourceMat;
   }
 
+  const restoreOrder = drawSkyAfterSolids(sky);
   const live = displayMat ?? sourceMat;
   live.setTexture("nebula", nebula);
   live.setTexture("nebula2", violet);
@@ -254,6 +256,7 @@ export function createBakedSky(
     dispose() {
       if (disposed) return;
       disposed = true;
+      restoreOrder();
       if (cube) {
         const index = scene.customRenderTargets.indexOf(cube);
         if (index !== -1) scene.customRenderTargets.splice(index, 1);

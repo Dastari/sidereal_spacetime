@@ -4,6 +4,8 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { afterEach, expect, test, vi } from "vitest";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { quietMeshes } from "../shader-keeping";
 import { attachPageScreens, type PageScreen } from "./page-screens";
 
 const cleanup: (() => void)[] = [];
@@ -124,6 +126,29 @@ test("a distant page owns no scene resources and wakes on return", () => {
   expect(canvases(scene)).toHaveLength(0);
   frame([near]);
   expect(painted).toEqual(["reader", "reader"]);
+});
+
+test("the quiet housing has the same material and vertex data as a desk", () => {
+  const { scene, frame } = setup(() => {});
+  const parent = scene.getTransformNodeByName("place")!;
+  parent.setEnabled(false);
+  expect(
+    quietMeshes(scene).some((m) => m.name === "page-screen housing sample"),
+  ).toBe(false);
+  parent.setEnabled(true);
+  const sample = quietMeshes(scene).find(
+    (m) => m.name === "page-screen housing sample",
+  ) as Mesh;
+  expect(sample.isEnabled()).toBe(false);
+  frame([screen("till", { mount: "desk" })]);
+  const live = scene.getMeshByName("page-screen housing") as Mesh;
+  expect(sample.material).toBe(live.material);
+  expect(sample.getVerticesDataKinds().sort()).toEqual(
+    live.getVerticesDataKinds().sort(),
+  );
+  expect(sample.metadata.role).toBe(live.metadata.role);
+  frame([]);
+  expect(sample.isEnabled()).toBe(false);
 });
 
 test("a till too small to read keeps its housing, and a glass of a wall panel goes", () => {

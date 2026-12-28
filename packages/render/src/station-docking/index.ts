@@ -215,7 +215,10 @@ const HANGARS = new WeakMap<StationPlan, Map<string, ReadonlySet<string>>>();
 const NOTHING: ReadonlySet<string> = new Set();
 /** What a landing pad with a ship on its way, or the hangar round the viewer's own ship, changes in
  * the picture. Undefined when nothing goes down or up here. */
-export function landingPadSeen(state: StationDockingState | undefined):
+export function landingPadSeen(
+  state: StationDockingState | undefined,
+  origin: { x: number; y: number },
+):
   | {
       /** How far the station has risen round the viewer's ship (m). */
       liftM: number;
@@ -247,7 +250,20 @@ export function landingPadSeen(state: StationDockingState | undefined):
     liftM,
     openM: own ? (1 - pad.motion.hatch) * ALL_OPEN_M : 0,
     hangar: { room, liftM, alone, dark: leftForAboard(state) < 0.7 },
-    inside: station ? { station, visible, open: NOTHING } : undefined,
+    inside: station
+      ? {
+          station,
+          visible,
+          open: NOTHING,
+          // The exterior can still be loading when the ship first appears.
+          hangar: {
+            x: state.pose.x - origin.x,
+            z: origin.y - state.pose.y,
+            heading: state.pose.heading,
+            liftM,
+          },
+        }
+      : undefined,
   };
 }
 
@@ -1081,7 +1097,10 @@ export function createStationDockingView(
     Promise.all([fetchKit(), made.guns.loaded]).then(go, go);
     appearFades(scene)?.arrive(
       made.root,
-      () => loaded && (!kit || made.berthed) && renderRootReady(made.root),
+      () =>
+        loaded &&
+        (!kit || made.berthed) &&
+        renderRootReady(made.root, false, true),
     );
   }
   const drawn = () => (shown ? station : undefined);

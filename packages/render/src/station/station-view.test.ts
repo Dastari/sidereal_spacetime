@@ -285,9 +285,29 @@ it("lights one power section by itself, with all that stands in it", () => {
     const size = data.length / STATION_TABLE_BLOCKS;
     return data.slice(blockOf(id) * size, (blockOf(id) + 1) * size);
   };
+  // Glass shares the paint table. Its opacity must stay independent of lamp flags.
+  for (const material of [materials.solid, materials.clear]) {
+    expect(material.albedoTexture!.hasAlpha).toBe(false);
+    expect(material.needAlphaTesting()).toBe(false);
+  }
+  const checkLampMask = () => {
+    const paint = block(tables.paint, "row"),
+      lamps = block(tables.lamps, "row");
+    let dark = 0;
+    for (let i = 0; i < paint.length; i += 4) {
+      if ((i / 4) % STATION_PALETTE_COLUMNS >= STATION_SLOTS.length) continue;
+      if (paint[i + 3]) continue;
+      dark++;
+      if (lamps[i] || lamps[i + 1] || lamps[i + 2])
+        throw new Error(`Missing lamp at texel ${i / 4}`);
+    }
+    return dark;
+  };
   materials.light("ships", "mains");
+  expect(checkLampMask()).toBeGreaterThan(0);
   const lit = { ...tables };
   materials.light("ships", "emergency");
+  expect(checkLampMask()).toBeGreaterThan(0);
   for (const name of ["paint", "lamps"] as const) {
     expect(block(tables[name], "guns")).toEqual(block(lit[name], "guns"));
     expect(block(tables[name], "row")).not.toEqual(block(lit[name], "row"));
@@ -307,7 +327,10 @@ it("lights one power section by itself, with all that stands in it", () => {
   const sum = (data: Uint8Array, part: number) =>
       data.reduce((n, v, i) => n + (i % 4 === part ? v : 0), 0),
     ships = new Set(["ships"]);
+  materials.alarm(ships, { in: 1, level: 0 });
+  expect(checkLampMask()).toBe(0);
   materials.alarm(ships, { in: 1, level: 1 });
+  expect(checkLampMask()).toBe(0);
   const top = { ...tables };
   materials.alarm(ships, { in: 1, level: 0.3 });
   for (const name of ["paint", "lamps"] as const)
@@ -320,6 +343,10 @@ it("lights one power section by itself, with all that stands in it", () => {
   const [high, less] = [block(top.lamps, "row"), block(tables.lamps, "row")];
   expect(sum(high, 0)).toBeGreaterThan(sum(less, 0) * 1.5);
   expect(sum(high, 0)).toBeGreaterThan(sum(high, 2) * 3);
+  materials.light("ships", "low");
+  materials.alarm(ships, { in: 1, level: 0.7 });
+  expect(checkLampMask()).toBe(0);
+  materials.light("ships", "mains");
   materials.alarm(new Set(), { in: 0, level: 0 });
   expect(tables).toEqual(lit);
   engine.dispose();

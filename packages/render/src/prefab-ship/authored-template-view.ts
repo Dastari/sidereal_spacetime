@@ -148,7 +148,14 @@ export async function buildAuthoredTemplateView(
     pause?: import("../steps").Pause;
   },
 ) {
-  const slice = steps(options.pause);
+  // Distant ships can reuse every asset, so awaiting the files need not
+  // yield a browser task. Keep the public proxy up between short slices.
+  const breathe =
+    options.pause ??
+    (options.exteriorOnly
+      ? () => new Promise<void>((done) => setTimeout(done))
+      : undefined);
+  const slice = steps(breathe);
   const plan = compileAuthoredTemplatePlan(doc, {
     catalog: options.catalog,
     nativeAccess: options.nativeAccess,
@@ -484,7 +491,7 @@ export async function buildAuthoredTemplateView(
   // Nested builders share this clock. A yield for a loaded model also
   // starts a fresh slice for the next piece of structure.
   const previous = options.previous,
-    pause = options.pause && slice.rest;
+    pause = breathe && slice.rest;
   // Only visiting a changed layout needs separate batches. Keep the split
   // through the last reveal, when there are no anonymous rooms left.
   const split =

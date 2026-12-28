@@ -1,5 +1,9 @@
 import { expect, it, vi } from "vitest";
-import { createFirstFrameGate, unreadyParts } from "./first-frame-gate";
+import {
+  createFirstFrameGate,
+  pausePartialDraws,
+  unreadyParts,
+} from "./first-frame-gate";
 
 /** Calls the gate ten times a second; the time at which it opens. */
 function run(
@@ -64,4 +68,14 @@ it("names files and shaders when no mesh waits", () => {
     getEngine: () => ({ areAllEffectsReady: () => false }),
   };
   expect(unreadyParts(scene as never)).toEqual(["sign", "files", "shaders"]);
+});
+
+it("draws through a stalled file and immediately after the last upload", () => {
+  const pause = pausePartialDraws();
+  expect(pause(500, true)).toBe(true);
+  expect(pause(650, true)).toBe(true);
+  expect(pause(700, true)).toBe(false);
+  expect(pause(716, true)).toBe(true);
+  expect(pause(732, false)).toBe(false);
+  expect(pause(750, false)).toBe(false);
 });

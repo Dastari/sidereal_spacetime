@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { beforeAll, describe, expect, test } from "vitest";
-import { fillPlaces } from "./character-place";
+import { fillPlaces, placedContext } from "./character-place";
 import { syncSight } from "./character-sight";
 import {
   type ScenarioMoment,
@@ -215,6 +215,31 @@ describe("a scenario with an owner, a guest and a stranger", () => {
       guest: ["visibleGroundItems"],
     });
   });
+});
+
+test("a crew view reads a station once for its readers and the next view sees a new plan", () => {
+  let reads = 0,
+    revision = 1;
+  const db = {
+    characterPlace: {},
+    stationPlanHost: {
+      stationId: {
+        find: (stationId: string) => {
+          reads++;
+          return { stationId, revision };
+        },
+      },
+    },
+  };
+  const first = placedContext({ db }).db.stationPlanHost.stationId;
+  for (let i = 0; i < 12; i++) expect(first.find("port").revision).toBe(1);
+  expect(first.find("other").stationId).toBe("other");
+  expect(reads).toBe(2);
+  revision++;
+  expect(
+    placedContext({ db }).db.stationPlanHost.stationId.find("port").revision,
+  ).toBe(2);
+  expect(reads).toBe(3);
 });
 
 test("every write of a character goes through character-place.ts", () => {

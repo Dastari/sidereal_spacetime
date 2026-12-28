@@ -524,6 +524,7 @@ export function buildMeshPipelineOptions(
   mesh: AbstractMesh,
   target: WebGPUPipelineTargetDescriptor,
   allowInstanced = false,
+  copyEffect?: Effect,
 ): BuildMeshPipelineOptionsResult {
   if (mesh.isDisposed() || scene.isDisposed)
     return { status: "skip", reason: "disposed" };
@@ -545,7 +546,8 @@ export function buildMeshPipelineOptions(
     const material = subMesh.getMaterial();
     if (!material) continue;
     sawMaterial = true;
-    const effect = (subMesh.effect ??
+    const effect = (copyEffect ??
+      subMesh.effect ??
       material.getEffect()) as EffectInternals | null;
     if (!effect || !effect.isReady() || !effect._pipelineContext) {
       return { status: "not-ready" };
@@ -680,6 +682,8 @@ interface ExtraPass {
 }
 
 interface QueueEntry {
+  /** The one-submesh copy can have a different image processing shader. */
+  copyEffect?: Effect;
   pass?: ExtraPass;
   mesh: AbstractMesh;
   tag: WebGPUPipelinePrewarmTag;
@@ -694,6 +698,7 @@ export interface WebGPUPipelinePrewarmController {
     meshes: AbstractMesh | readonly AbstractMesh[],
     tag: WebGPUPipelinePrewarmTag,
     texture?: RenderTargetTexture,
+    copyEffect?: Effect,
   ): number;
   enqueueRoot(
     root: TransformNode | undefined,
@@ -876,6 +881,7 @@ export function createWebGPUPipelinePrewarm(
     candidate: AbstractMesh,
     tag: WebGPUPipelinePrewarmTag,
     pass?: ExtraPass,
+    copyEffect?: Effect,
   ): boolean => {
     if (!supported || disposed || !prefs.prewarmEnabled) return false;
     // Hardware instances are drawn by their source mesh, so that is what gets warmed (once).
@@ -892,6 +898,7 @@ export function createWebGPUPipelinePrewarm(
     ) {
       return false;
     }
+    if (copyEffect && (!pass || mesh.subMeshes?.length !== 1)) return false;
     const queued = pass?.queued ?? queuedMeshes;
     if (queued.has(mesh)) return false;
     if (queue.length >= baseBudget.maxQueueSize) return false;
@@ -906,6 +913,7 @@ export function createWebGPUPipelinePrewarm(
     queued.add(mesh);
     byTag[tag].queued++;
     insertQueueEntry({
+      copyEffect,
       pass,
       mesh,
       tag,
@@ -926,7 +934,7 @@ export function createWebGPUPipelinePrewarm(
   const controller: WebGPUPipelinePrewarmController = {
     supported,
 
-    enqueue(meshes, tag, texture) {
+    enqueue(meshes, tag, texture, copyEffect) {
       if (!supported || disposed || !prefs.prewarmEnabled) return 0;
       let pass = texture && passes.get(texture);
       if (texture && !pass) {
@@ -934,13 +942,14 @@ export function createWebGPUPipelinePrewarm(
         passes.set(texture, pass);
       }
       if (Array.isArray(meshes)) {
+        if (copyEffect) return 0;
         let added = 0;
         for (let i = 0; i < meshes.length; i++) {
           if (enqueueOne(meshes[i]!, tag, pass)) added++;
         }
         return added;
       }
-      return enqueueOne(meshes as AbstractMesh, tag, pass) ? 1 : 0;
+      return enqueueOne(meshes as AbstractMesh, tag, pass, copyEffect) ? 1 : 0;
     },
 
     enqueueRoot(root, tag, filter) {
@@ -1021,7 +1030,7 @@ export function createWebGPUPipelinePrewarm(
         (entry.pass?.queued ?? queuedMeshes).delete(entry.mesh);
         byTag[entry.tag].queued = Math.max(0, byTag[entry.tag].queued - 1);
 
-        if (entry.mesh.isDisposed()) continue;
+        if (entry.mesh.isDisposed() || entry.copyEffect?.isDisposed) continue;
         inspected++;
         meshesInspected++;
         const pass = entry.pass;
@@ -1032,10 +1041,16 @@ export function createWebGPUPipelinePrewarm(
         // The pre-pass has its own shader variants. Hidden meshes keep the previous variant until
         // asked again, and warming that one would be useless, so refresh the effect first.
         let built: BuildMeshPipelineOptionsResult =
-          prePassSeen && !entry.mesh.isReady(true)
+          !entry.copyEffect && prePassSeen && !entry.mesh.isReady(true)
             ? { status: "not-ready" }
-            : buildMeshPipelineOptions(scene, entry.mesh, drawTarget, isolated);
-        if (built.status === "not-ready" && !prePassSeen) {
+            : buildMeshPipelineOptions(
+                scene,
+                entry.mesh,
+                drawTarget,
+                isolated,
+                entry.copyEffect,
+              );
+        if (built.status === "not-ready" && !prePassSeen && !entry.copyEffect) {
           // Trigger bounded shader readiness once; never spin in a blocking loop.
           if (entry.mesh.isReady(true)) {
             built = buildMeshPipelineOptions(

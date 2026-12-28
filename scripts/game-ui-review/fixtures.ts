@@ -254,6 +254,8 @@ const tipOf = (state: GameUIState): ObjectTipState | undefined => {
     w: 60,
     h: 60,
   };
+  // In a fight outside no door is in reach. It would take the place of the target's strip.
+  if (state.eva && state.combat?.enabled) return;
   if (state.eva) return { ...only("Hull button", "Open outer door"), anchor };
   if (state.airlock) return { ...only("Wall button", "Stop"), anchor };
   return { ...only("Cargo locker", "Open cargo locker"), anchor };
@@ -318,7 +320,8 @@ const hit = {
   targetMaxHp: 100,
 };
 /** Named situations. `foot` is the resting state; the rest change what matters. */
-const GATE = "space:gate:bise";
+const GATE = "space:gate:bise",
+  WAY_IN = { x: 178, y: 9 };
 const selected = (
   placementId: string,
   name: string,
@@ -495,6 +498,33 @@ export const states: Record<string, GameUIState> = {
   error: { ...foot, error: "That locker is out of reach." },
   offline: { ...foot, status: "offline", connected: false },
   create: { ...foot, hasActor: false },
+};
+/** At a gate that is selected and the goal of the job: its way in lies low in the picture. */
+states["way-in"] = {
+  ...states["target-gate"]!,
+  objectDetails: {
+    ...states["target-gate"]!.objectDetails!,
+    position: { x: 296, y: -26 },
+  },
+  ...{ x: 0, y: 0 },
+  objective: { x: 296, y: -26, lines: ["Bise"] },
+  tactical: { ...states.helm!.tactical!, waypoint: WAY_IN },
+};
+/** The same at the other side, where the card, the chat and the ship stand under each other. */
+states["way-left"] = {
+  ...states["way-in"],
+  objectDetails: {
+    ...states["way-in"].objectDetails!,
+    position: { x: -160, y: -250 },
+  },
+  objective: { x: -160, y: -250, lines: ["Bise"] },
+  tactical: { ...states.helm!.tactical!, waypoint: { x: 9, y: -179 } },
+};
+/** Outside with a weapon up and a ship selected. */
+states["eva-fight"] = {
+  ...states.eva!,
+  combat: states.combat!.combat,
+  objectDetails: targets.ship!.details,
 };
 const rows: ServiceRow[] = [
   {
@@ -813,7 +843,11 @@ export function fixtureActions(
     markerBasis: () => ({ alpha: 0, scale: 0.7, heading: 0 }),
     targetFrames: (tracks) =>
       tracks.map((t) =>
-        t.key === "raider" ? { x: 0.62, y: 0.34, size: 0.12 } : undefined,
+        t.key === "raider"
+          ? { x: 0.62, y: 0.34, size: 0.12 }
+          : t.x === WAY_IN.x
+            ? { x: 0.51, y: 0.95, size: 0 }
+            : undefined,
       ),
     setStanding: (id, yours) => changeFaction(id, { yours }),
     setWar: (id, yourWar) => changeFaction(id, { yourWar }),

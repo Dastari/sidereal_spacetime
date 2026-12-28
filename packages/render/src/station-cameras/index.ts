@@ -157,7 +157,14 @@ export function attachStationCameras(
   }
   const load = (kit: StationKit) => {
     if (!disposed)
-      models = createCameraModels(scene, parent, kit, plan, view.materials);
+      models = createCameraModels(
+        scene,
+        parent,
+        kit,
+        plan,
+        view.materials,
+        eyes.values().next().value,
+      );
   };
   if (given) load(given);
   else if (eyes.size)

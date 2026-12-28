@@ -41,6 +41,7 @@ import {
   type PayState,
 } from "@sidereal/sim/progression";
 import { effectsOf } from "./ability-state";
+import { workVisibility } from "./rules/work-visibility";
 import { activeCharacterFor } from "./active-character";
 import { creditHullPlanXp } from "./hull-plans";
 import { access } from "./inventory";
@@ -612,7 +613,9 @@ export function ownProgressView(ctx: ReadContext) {
       hourStartMicros: row.hourStartMicros,
       hourPaid: row.hourPaid,
       gainSequence: row.gainSequence,
-      gainDeed: row.gainDeed,
+      gainDeed: workVisibility(ctx, actor.owner).text(row.gainDeed)
+        ? row.gainDeed
+        : "Work completed",
       gainSkill: row.gainSkill,
       gainAmount: row.gainAmount,
     },

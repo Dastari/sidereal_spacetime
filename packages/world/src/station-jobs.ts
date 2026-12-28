@@ -36,9 +36,11 @@ import { factionDeals } from "./faction-relations";
 import { openWork } from "./open-work";
 import { rewardStationJob } from "./station-lock-maintenance";
 import { payPatrol } from "./progression";
+import { knowsStation } from "./rules/work-visibility";
 import { refreshStationWork } from "./rules/work";
 import { shipMotionOf } from "./ship-motion";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
+import { stationKnownTo } from "./station-near";
 import { stationStructureFor } from "./station-plans";
 import { requireOpen, servedAt } from "./station-shops";
 import { changeMoney, moneyOf } from "./wallet";
@@ -143,7 +145,8 @@ export function takeJobFor(
     );
   const host = ctx.db.stationPlanHost.stationId.find(stationId);
   const plan = host && stationStructureFor(ctx.db, host)?.plan;
-  if (!host || !plan) return fail("There is no patrol here");
+  if (!host || !plan || !stationKnownTo(ctx.db, host, actor.owner))
+    return fail("There is no patrol here");
   const route = patrolRoute(
     plan,
     host,
@@ -261,7 +264,7 @@ export function payJobTo(
   if (receipt.replay) return;
   const row = ctx.db.characterJob.id.find(keyOf(actor.id, job.id));
   if (row?.state !== "done") return fail("This job is not finished");
-  if (row.stationId !== stationId)
+  if (row.stationId !== stationId || !knowsStation(ctx, actor.owner, stationId))
     fail("The station that gave you this job pays for it");
   // First the job, then the money: together or not at all.
   ctx.db.characterJob.id.update({
@@ -382,7 +385,7 @@ export function ownJobs(ctx: ReadContext) {
   return [...ctx.db.characterJob.by_character.filter(actor.id)].flatMap(
     (row) => {
       const job = stationJob(row.jobId);
-      if (!job) return [];
+      if (!job || !knowsStation(ctx, ctx.sender, row.stationId)) return [];
       const [x, y] = row.route.slice(row.pointsDone * 2);
       return [
         {

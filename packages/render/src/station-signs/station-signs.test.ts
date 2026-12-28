@@ -1,5 +1,7 @@
 import { stationSignKit } from "@sidereal/canvas-ui/screens";
-import { stationSigns } from "@sidereal/content/station-wayfinding";
+import * as wayfinding from "@sidereal/content/station-wayfinding";
+import { stationDoorSigns } from "@sidereal/content/station-wayfinding";
+import { wingToStation } from "@sidereal/sim/station-structure";
 import type { StationNow } from "@sidereal/content/station-panels";
 import { panelsNow } from "./now";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
@@ -32,6 +34,23 @@ function sceneOf() {
   engine.createCanvas = canvas as unknown as typeof engine.createCanvas;
   return new Scene(engine);
 }
+
+it("routes the overhead and door panels only once across floor, walls and display", () => {
+  const scene = sceneOf();
+  const overhead = vi.spyOn(wayfinding, "stationSigns"),
+    doors = vi.spyOn(wayfinding, "stationDoorSigns");
+  try {
+    const signs = createStationSigns(scene, { ...KEYSTONE_PLAN });
+    signs.dispose();
+    expect(overhead).toHaveBeenCalledTimes(1);
+    expect(doors).toHaveBeenCalledTimes(1);
+  } finally {
+    overhead.mockRestore();
+    doors.mockRestore();
+    vi.unstubAllGlobals();
+    scene.getEngine().dispose();
+  }
+});
 
 it("prepares the lit route behind the hatch before a destination is set", async () => {
   const scene = sceneOf();
@@ -123,7 +142,7 @@ it("a closed shop keeps its neon; one that nobody may enter loses it until it is
 });
 
 it("identifies only public places on guides and shows the safe lift stop", () => {
-  const guides = stationSigns(KEYSTONE_PLAN);
+  const guides = wayfinding.stationSigns(KEYSTONE_PLAN);
   const panels = (now: Partial<StationNow>) =>
     panelsNow(KEYSTONE_PLAN, { ...STATION_AT_REST, ...now }, new Set());
   const alert = panels({ level: "alert", danger: ["secoff", "promw"] });
@@ -202,4 +221,25 @@ it("only makes the panel colours a room has used and reuses them after flicker",
   expect(paint("low")).toBeNull();
   vi.unstubAllGlobals();
   scene.getEngine().dispose();
+});
+
+it("knows where the sign of the next door is, on its whole wall and on its cut one", () => {
+  const signs = createStationSigns(sceneOf(), KEYSTONE_PLAN),
+    door = stationDoorSigns(KEYSTONE_PLAN).find(
+      ({ door }) => door === "arrivals--wharf",
+    )!,
+    wing = KEYSTONE_PLAN.wings.find(({ id }) => id === door.wing)!,
+    at = wingToStation(wing, door.at),
+    floor = (door.deck - 2) * KEYSTONE_PLAN.deckPitchM;
+  expect(signs.doorBoard("arrivals", at)).toBeUndefined();
+  signs.setRoomVisible("arrivals", true);
+  for (let t = 0; t < 2; t += 0.05) signs.update(t, false);
+  const board = signs.doorBoard("arrivals", at)!,
+    heights = board.map(({ y }) => y - floor);
+  expect(Math.min(...heights)).toBeGreaterThan(2.4);
+  expect(Math.max(...heights)).toBeLessThan(4.6);
+  for (const { x, z } of board)
+    expect(Math.hypot(x - at[0], -z - at[1])).toBeLessThan(5);
+  expect(signs.doorBoard("arrivals", [at[0] + 90, at[1]])).toBeUndefined();
+  signs.dispose();
 });

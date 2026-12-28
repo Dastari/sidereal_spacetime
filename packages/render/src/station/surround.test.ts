@@ -138,6 +138,19 @@ describe("plain black around the rooms in view", () => {
     expect(surround.complete).toBe(true);
     expect(look(["street"], 0.016)).toBe(false);
   });
+  it("covers the clip square with a single triangle", () => {
+    const { surround, look } = setup();
+    look(["street"], Infinity);
+    const mesh = surround.mesh!;
+    expect(Array.from(mesh.getIndices()!)).toEqual([0, 1, 2]);
+    expect(Array.from(mesh.getVerticesData("position")!)).toEqual([
+      -1, -1, 0, 3, -1, 0, -1, 3, 0,
+    ]);
+    mesh.computeWorldMatrix(true);
+    expect(mesh.getBoundingInfo().boundingSphere.centerWorld).toEqual(
+      Vector3.Zero(),
+    );
+  });
   it("fades in from outside and out again, and gives the background back", () => {
     const { scene, surround, look } = setup(),
       before = scene.clearColor.clone();

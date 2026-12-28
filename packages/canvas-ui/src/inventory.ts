@@ -3899,7 +3899,12 @@ export function createInventoryUI(
       hotbar(
         state,
         showsRings(ui)
-          ? ringBarRect(ui.width, ui.height, abilities)
+          ? ringBarRect(
+              ui.width,
+              ui.height,
+              abilities,
+              ui.pointerType === "touch",
+            )
           : actionBarRect(ui.width, ui.height),
         true,
         pending,

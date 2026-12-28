@@ -78,13 +78,20 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     return first && rest.length ? first.merge(rest, true) : first;
   }
 
+  // Once the assets are cached, awaiting them resumes in the same browser
+  // task. Give input and drawing a turn between the expensive parts.
+  const pause = () => new Promise<void>((done) => setTimeout(done));
+
   // One body is dressed at a time: a shop full of figures must not stop a frame.
   const line: (() => Promise<void>)[] = [];
   let busy = false;
   async function serve() {
     if (busy) return;
     busy = true;
-    for (let next = line.shift(); next; next = line.shift()) await next();
+    for (let next = line.shift(); next; next = line.shift()) {
+      await next();
+      if (line.length && !disposed) await pause();
+    }
     busy = false;
   }
   /** `first`: before all who wait already. */
@@ -182,13 +189,18 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
   ): Promise<TransformNode | undefined> {
     const stage = new TransformNode("shop-keeper-fitting", scene);
     let fitted: Awaited<ReturnType<typeof fit>> | undefined;
+    let pending: TransformNode | undefined;
     try {
       // A display body has no knees to bend: who sits is one that can move.
       fitted = await fit(stage, look, !seat, seat, asleep);
       if (disposed || scene.isDisposed) return undefined;
       const { body } = fitted,
         features = fitted.crew.face;
-      const node = new TransformNode(`${name}`, scene);
+      stage.setEnabled(false);
+      await pause();
+      if (disposed || scene.isDisposed) return undefined;
+      const node = (pending = new TransformNode(name, scene));
+      node.setEnabled(false);
       const { parts } = bake(
         `${name}`,
         body.filter((m) => !textureOf(m)),
@@ -197,6 +209,9 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         { origin: FACING },
       );
       const face = look.figure ? undefined : facesOf(body, features.pixels);
+      for (const part of parts) part.parent = node;
+      await pause();
+      if (disposed || scene.isDisposed) return undefined;
       for (const part of parts) {
         // Figures are joined with the goods around them later, with both versions.
         if (look.figure) await makeFarForJoining(part, FAR_TRIANGLES);
@@ -204,7 +219,6 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
           ? undefined
           : await plainerVersion(pointsOf(part), FAR_TRIANGLES);
         if (disposed || scene.isDisposed) return undefined;
-        part.parent = node;
         part.isVisible = true;
         // Only now: a plainer version must not leave an eye out.
         if (face && part.material === finishes.lit) {
@@ -213,6 +227,8 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         }
         if (far) addFarVersion(part, far);
       }
+      pending = undefined;
+      node.setEnabled(true);
       return node;
     } catch (error) {
       // The shop still trades with nobody behind the counter.
@@ -220,7 +236,10 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       return undefined;
     } finally {
       fitted?.leave();
-      if (!scene.isDisposed) stage.dispose();
+      if (!scene.isDisposed) {
+        stage.dispose();
+        pending?.dispose();
+      }
     }
   }
 

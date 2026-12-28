@@ -1,6 +1,6 @@
 /**
  * Plain black around the rooms in view while the player is inside a station.
- * One full screen quad follows the line of sight of every pixel. It is clear only
+ * One triangle follows the line of sight of every pixel. It is clear only
  * where that goes out through glass that is drawn, or through an open mouth, and
  * black everywhere else, also where a wall in front of the camera is cut low.
  * Its depth is that of the point where the sight leaves the last room, so it
@@ -37,6 +37,8 @@ export interface StationInside {
   station: CompiledStation;
   visible: ReadonlySet<string>;
   open: ReadonlySet<string>;
+  /** Aboard a landed ship, the station rises around the ship in the render frame. */
+  hangar?: { x: number; z: number; heading: number; liftM: number };
 }
 const ROOMS = 32,
   OPENINGS = 24,
@@ -212,7 +214,8 @@ export function createStationSurround(scene: Scene) {
     chambers: readonly string[] = [],
     ships = 0,
     shipsOf = "";
-  const local = new Matrix(),
+  const hangarWorld = new Matrix(),
+    local = new Matrix(),
     toClip = new Matrix(),
     fromClip = new Matrix(),
     eye = new Vector3(),
@@ -255,9 +258,14 @@ export function createStationSurround(scene: Scene) {
       material.setArray4(name, fill([], SHIPS));
     mesh = setMeshRole(new Mesh("station-surround", scene), "effect");
     const data = new VertexData();
-    data.positions = [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0];
-    data.indices = [0, 1, 2, 0, 2, 3];
+    // Clip one oversized triangle to the screen. A quad runs the room
+    // search twice for pixels split across its diagonal under MSAA.
+    data.positions = [-1, -1, 0, 3, -1, 0, -1, 3, 0];
+    data.indices = [0, 1, 2];
     data.applyToMesh(mesh);
+    // The shader uses clip coordinates directly. Keep the world bounds
+    // centred at the origin for transparent sorting against floor shade.
+    mesh.position.set(-1, -1, 0);
     mesh.material = material;
     mesh.isPickable = false;
     mesh.alwaysSelectAsActiveMesh = true;
@@ -436,7 +444,14 @@ export function createStationSurround(scene: Scene) {
       }
       if (setShips(inside)) changed = true;
       // Both in the station frame.
-      root.computeWorldMatrix(!root.isSynchronized()).invertToRef(local);
+      const hangar = inside?.hangar;
+      const world = hangar
+        ? Matrix.RotationYToRef(
+            hangar.heading,
+            hangarWorld,
+          ).setTranslationFromFloats(hangar.x, hangar.liftM, hangar.z)
+        : root.computeWorldMatrix(!root.isSynchronized());
+      world.invertToRef(local);
       Vector3.TransformCoordinatesToRef(camera.globalPosition, local, eye);
       Vector3.TransformCoordinatesToRef(camera.target, local, player);
       const away = Math.hypot(eye.x - player.x, eye.z - player.z) || 1,
@@ -506,7 +521,7 @@ export function createStationSurround(scene: Scene) {
       scene.clearColor = inside ? black : outside;
       if (mesh!.isEnabled() !== dark > 0) mesh!.setEnabled(dark > 0);
       if (dark) {
-        root.getWorldMatrix().multiplyToRef(camera.getViewMatrix(), local);
+        world.multiplyToRef(camera.getViewMatrix(), local);
         local.multiplyToRef(camera.getProjectionMatrix(), toClip);
         toClip.invertToRef(fromClip);
         let mask = 0;

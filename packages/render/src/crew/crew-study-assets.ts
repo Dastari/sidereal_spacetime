@@ -41,6 +41,8 @@ export function loadFirstStudyAnimations(scene: Scene) {
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const RETRY_S = [2, 10, 30];
+/** The first body is made while the world is still put together. */
+const WORLD_MS = 250;
 /**
  * Every clip, once per scene, after the first picture. The download is not one of the scene's own,
  * because the game does not show itself while the scene still loads something. Gives nothing after
@@ -50,6 +52,9 @@ export function loadAllStudyAnimations(scene: Scene) {
   let promise = allAnimations.get(scene);
   if (!promise) {
     promise = (async () => {
+      // Asking whether the scene is ready builds the shaders of all that is in it: without its lights and
+      // copies these were others than those of the game.
+      await pause(WORLD_MS);
       await Promise.race([
         scene.whenReadyAsync(),
         pause(FIRST_FRAME_PATIENCE_MS),

@@ -12,17 +12,18 @@ import {
   pads,
   press,
   rect,
+  stripOnTop,
   trigger,
   type Play,
 } from "./play";
+import { outside, selectedRect, suitReadings } from "./outside";
 import type { GameUIState } from "../index";
 import { isCarried } from "../inventory";
 const pickers = new WeakMap<CanvasUI, string>();
 export const pickerOpen = (ui: CanvasUI) => !!pickers.get(ui);
 export function playing(s: GameUIState) {
   return (
-    (s.seated ? !!s.shipHud : s.interior) &&
-    !s.eva &&
+    (s.eva ? !s.seated : s.seated ? !!s.shipHud : s.interior) &&
     !s.resting &&
     !s.objectMenuAt &&
     !s.objectDetails?.placement &&
@@ -52,24 +53,27 @@ export function foot(p: Play) {
       ...{ sign: "heart", text: String(v?.health ?? "–") },
       part: v ? v.health / v.maxHealth : undefined,
     },
-    [
-      {
-        icon: "oxygen",
-        text: oxygen
-          ? Math.round((100 * oxygen.current) / oxygen.max) + "%"
-          : "–",
-        part: oxygen ? oxygen.current / oxygen.max : undefined,
-      },
-      armed
-        ? {
-            ...{ icon: "rifle", text: gun.energy + "/" + gun.capacity },
-            ...{ part: gun.energy / gun.capacity, pieces: true },
-          }
-        : { icon: "hand", text: "Free" },
-    ],
+    s.eva
+      ? suitReadings(s)
+      : [
+          {
+            icon: "oxygen",
+            text: oxygen
+              ? Math.round((100 * oxygen.current) / oxygen.max) + "%"
+              : "–",
+            part: oxygen ? oxygen.current / oxygen.max : undefined,
+          },
+          armed
+            ? {
+                ...{ icon: "rifle", text: gun.energy + "/" + gun.capacity },
+                ...{ part: gun.energy / gun.capacity, pieces: true },
+              }
+            : { icon: "hand", text: "Free" },
+        ],
   );
   const { leftHanded, touchSize } = controls.bindings.settings;
-  const { corner, reflect, fire } = pads(a, leftHanded, touchSize);
+  const thumbs = pads(a, leftHanded, touchSize),
+    { corner, reflect, fire } = thumbs;
   const b = a.y + a.h,
     right = a.x + a.w,
     tall = a.h > a.w;
@@ -149,14 +153,26 @@ export function foot(p: Play) {
     return;
   }
   accessPrompt(ui, s, tip);
+  const row = !s.pending && tip?.rows.find((r) => r.allowed),
+    strip = selectedRect(p, a, !!row),
+    /** On a short phone the thumbs leave no room for the door between them and the own place. */
+    doorOver = !!row && armed && stripOnTop(ui, a),
+    floor = ownPlace(ui).y - (doorOver ? 58 : 0),
+    // Under the row of the chat and the lift.
+    under = a.y + 114 + (strip && stripOnTop(ui, a) ? 62 : 0);
   warnings(
     ui,
     s,
     p.say,
     tall
-      ? // Under the row of the chat and the lift.
-        rect(a.x, a.y + 114, a.w, Math.min(112, ownPlace(ui).y - a.y - 114))
-      : rect(a.x + 146, a.y + 58, a.w - 156, 90),
+      ? rect(a.x, under, a.w, Math.min(112, floor - under))
+      : // Outside its drift stands beside the chat.
+        rect(
+          a.x + (s.eva ? 274 : 146),
+          a.y + 58,
+          a.w - (s.eva ? 284 : 156),
+          90,
+        ),
     undefined,
     p.goal,
   );
@@ -165,21 +181,24 @@ export function foot(p: Play) {
     thumbButton(
       ui,
       "phone-reload",
-      "Reload",
+      // Outside the suit has the readings, so the rounds stand here.
+      s.eva ? gun.energy + "/" + gun.capacity : "Reload",
       "refresh",
       corner(150, 69, 60, 56),
       () => press(controls, "reload"),
     );
   }
   const vault = !!s.vaultPrompt;
-  thumbButton(
-    ui,
-    "phone-crouch",
-    vault ? "Vault" : "Crouch",
-    vault ? "arrow-up" : "arrow-down",
-    corner(150, 133, 60, 56),
-    () => press(controls, vault ? "climb" : "crouch"),
-  );
+  if (s.eva) outside(p, a, thumbs, strip);
+  else
+    thumbButton(
+      ui,
+      "phone-crouch",
+      vault ? "Vault" : "Crouch",
+      vault ? "arrow-up" : "arrow-down",
+      corner(150, 133, 60, 56),
+      () => press(controls, vault ? "climb" : "crouch"),
+    );
   thumbButton(
     ui,
     "phone-swap",
@@ -220,7 +239,6 @@ export function foot(p: Play) {
       { hold: () => choose("quick") },
     );
   }
-  const row = !s.pending && tip?.rows.find((r) => r.allowed);
   if (tip && row) {
     const label = useLabel(row.label, tip.name);
     const desired = Math.ceil(textWidth(ui, label, 16, "label")) + 30;
@@ -233,7 +251,7 @@ export function foot(p: Play) {
     const box = armed
       ? rect(
           tall ? a.x + (a.w - width) / 2 : right - 162 - width,
-          tall ? b - 256 : b - 58,
+          doorOver ? floor + 2 : tall ? b - 256 : b - 58,
           width,
           52,
         )

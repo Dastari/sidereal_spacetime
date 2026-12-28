@@ -45,6 +45,9 @@ export function repairPatchKitsForComponent(
 }
 
 export interface RepairDrone {
+  /** Factory drones default to common, level one. Purchased drones keep their roll. */
+  quality?: string;
+  itemLevel?: number;
   slot: number;
   position: Point;
   phase: "docked" | "launch" | "outbound" | "welding" | "return";
@@ -91,7 +94,7 @@ export function installRepairBay(
   };
 }
 /** All goods in a bay, for when it goes: its stock, the batch on the bench, the kits its drones carry,
- * and each drone as the parts it was made of, because a bay takes parts and no finished drones. */
+ * and each drone as the parts it was made of, including drones fitted from a pack. */
 export function goodsInBay({
   stock,
   bench,
@@ -119,10 +122,15 @@ export function goodsInBay({
   });
   return all;
 }
-export function loadDrone(bay: RepairBay, stock: Bill) {
+export function loadDrone(
+  bay: RepairBay,
+  stock: Bill,
+  roll?: { quality: string; itemLevel: number },
+) {
   if (bay.drones.length >= bay.slots) throw Error("No free drone cradle");
   reserveMaterials(stock, { "repair-drone": 1 });
   bay.drones.push({
+    ...(roll && { quality: roll.quality, itemLevel: roll.itemLevel }),
     slot: bay.drones.length,
     phase: "docked",
     position: [...bay.origin],

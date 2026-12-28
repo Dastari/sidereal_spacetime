@@ -148,10 +148,18 @@ function* sorted(
     ends = new Uint32Array(STEPS + 1);
   for (let i = 0; i < index.length; i += 3) {
     if (i && i % CORNERS_PER_STEP === 0) yield;
-    const [a, b, c] = [index[i]! * 3, index[i + 1]! * 3, index[i + 2]! * 3],
-      [ax, ay, az] = [at[a]!, at[a + 1]!, at[a + 2]!],
-      [bx, by, bz] = [at[b]!, at[b + 1]!, at[b + 2]!],
-      [cx, cy, cz] = [at[c]!, at[c + 1]!, at[c + 2]!],
+    const a = index[i]! * 3,
+      b = index[i + 1]! * 3,
+      c = index[i + 2]! * 3,
+      ax = at[a]!,
+      ay = at[a + 1]!,
+      az = at[a + 2]!,
+      bx = at[b]!,
+      by = at[b + 1]!,
+      bz = at[b + 2]!,
+      cx = at[c]!,
+      cy = at[c + 1]!,
+      cz = at[c + 2]!,
       // Drawn faces turn clockwise, so this points out of them.
       nx = (cy - ay) * (bz - az) - (cz - az) * (by - ay),
       ny = (cz - az) * (bx - ax) - (cx - ax) * (bz - az),

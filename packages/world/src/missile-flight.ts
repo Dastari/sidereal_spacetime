@@ -314,6 +314,7 @@ function detonate(
   field: Field,
   contact: ReturnType<typeof sweep>,
   remainingSeconds: number,
+  launcherPresent: boolean,
 ) {
   const variant = row.variant as MissileVariant;
   const fullRange =
@@ -406,7 +407,8 @@ function detonate(
       ...{ rockId: contact.blockedBy, x: row.x, y: row.y, damage: power },
       kind: row.payload === "emp" ? "emp" : "explosive",
     });
-  if (damage > 0)
+  // A salvo can outlive its launcher. Do not recreate the helm state after removal.
+  if (damage > 0 && launcherPresent)
     keepLastShot(ctx, row.shipId, { lastDamage: Math.round(damage) });
   return offset;
 }
@@ -499,12 +501,8 @@ export function stepMissileFlights(ctx: Context) {
       vy = (heading.vy * speed) / engine.top;
     const seconds = Math.min(dt, (row.rangeM - row.travelM) / speed);
     // A station is there only for those who know it.
-    const stations = stationContacts(
-        ctx,
-        row.systemId,
-        ctx.db.ship?.id.find(row.shipId)?.owner,
-        row,
-      ),
+    const launcher = ctx.db.ship?.id.find(row.shipId),
+      stations = stationContacts(ctx, row.systemId, launcher?.owner, row),
       rocks = fieldRocksForShot(ctx.db, row.systemId, row, {
         x: row.x + vx * seconds,
         y: row.y + vy * seconds,
@@ -539,7 +537,7 @@ export function stepMissileFlights(ctx: Context) {
       continue;
     }
     const offset = contact.hit
-      ? detonate(ctx, next, met, contact, dt - elapsed)
+      ? detonate(ctx, next, met, contact, dt - elapsed, !!launcher)
       : 0;
     const { id, shipId, mountId, sequence, systemId, payload, radiusM } = next;
     land(ctx, {

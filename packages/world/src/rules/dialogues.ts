@@ -42,7 +42,14 @@ import { deliveriesOf, stockedShelves } from "../station-economy";
 import { stationPlaceOf } from "../station-visit";
 import { watchCaseOf } from "../station-watch";
 import { runAction } from "./actions";
-import { dialogueOf, pinned, runningQuest, writeTrace } from "./definitions";
+import { knowsStation, workVisibility } from "./work-visibility";
+import {
+  dialogueOf,
+  pinned,
+  readableQuests,
+  runningQuest,
+  writeTrace,
+} from "./definitions";
 import { factsOf, type Context } from "./facts";
 import { questEvent, questOfferOf } from "./quests";
 import { refreshStationWork } from "./work";
@@ -109,6 +116,37 @@ function withShelves(
     )
     .trim();
 }
+/** Recheck a pinned conversation as well as new answers. The client sends
+ * the original choice number, so never renumber a filtered saved row. */
+function visibleTalk(ctx: ReadContext, row: TalkRow, dialogue?: Dialogue) {
+  if (!knowsStation(ctx, row.owner, row.stationId)) return;
+  const access = workVisibility(ctx, row.owner);
+  const offer = questOfferOf(ctx, row.offer);
+  if ((row.offer && !offer) || !access.text(row.text)) return;
+  let rules: ReturnType<typeof readableQuests> | undefined;
+  const allowed = (id: string) => {
+    const q = (rules ??= readableQuests(ctx)).find((q) => q.id === id);
+    return !!q && access.quest(q.rule);
+  };
+  const node = dialogue?.nodes[row.node];
+  const choices = row.choices.filter((c) => {
+    if (![c.text, c.locked, c.hintText].every(access.text)) return false;
+    const choice = node?.choices.find((o) => o.id === row.choiceIds[c.n - 1]);
+    const next = choice && dialogue?.nodes[choice.go];
+    if (
+      next &&
+      (!access.text(next.text) || (next.quest && !allowed(next.quest)))
+    )
+      return false;
+    return !choice?.do?.some(
+      (a) =>
+        (a.do === "start-quest" || a.do === "finish-quest") &&
+        !allowed(a.quest),
+    );
+  });
+  return { choices, offer };
+}
+
 /** The row for a node as this player sees it now. */
 function shown(
   ctx: Context,
@@ -157,6 +195,7 @@ export function startTalk(ctx: Context, { npcId }: { npcId: string }) {
   const merchant = place && captainPlace(ctx, place, npcId);
   if (
     !place ||
+    !knowsStation(ctx, own.owner, place.stationId) ||
     !(merchant
       ? merchant.room === place.room &&
         stationReach(ctx, place, merchant, DESK_REACH_M)
@@ -228,6 +267,9 @@ export function chooseDialogue(
       ({ choice }) => choice.id === id,
     );
   if (!id) throw new SenderError("There is no such answer");
+  if (!visibleTalk(ctx, row, dialogue)?.choices.some((c) => c.n === n))
+    return endOf(ctx, own.id);
+
   if (!offered || offered.locked !== undefined) {
     // What it asked for has changed since it was shown, or it never was possible.
     writeTrace(ctx, {
@@ -343,7 +385,8 @@ export function ownDialogue(ctx: ReadContext) {
     row = own && ctx.db.activeDialogue.characterId.find(own.id);
   // What the talk began with: it may have been replaced since then.
   const rule = row && pinned(ctx, "dialogue", row.ref);
-  return row
+  const visible = row && visibleTalk(ctx, row, rule ?? undefined);
+  return row && visible
     ? [
         {
           npcId: row.npcId,
@@ -351,9 +394,9 @@ export function ownDialogue(ctx: ReadContext) {
           serial: row.serial,
           text: row.text,
           mood: row.mood,
-          choices: row.choices,
+          choices: visible.choices,
           shop: row.shop,
-          offer: questOfferOf(ctx, row.offer),
+          offer: visible.offer,
           music: rule?.music ?? "",
           cue: rule?.nodes[row.node]?.cue ?? "",
         },

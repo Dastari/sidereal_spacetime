@@ -4,7 +4,11 @@ import { expect, test, vi } from "vitest";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
-import { PRESERVED_MAP_TABLES, WIPED_SHIP_TABLES } from "./ship-wipe";
+import {
+  EXTRA_SHIP_STATE,
+  PRESERVED_MAP_TABLES,
+  WIPED_SHIP_TABLES,
+} from "./ship-wipe";
 
 const snake = (name: string) =>
   name.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
@@ -21,6 +25,9 @@ test("operator export/verify tooling covers exactly the tables the reducer wipes
   );
   expect(pythonList(source, "WIPED_SHIP_TABLES")).toEqual(
     WIPED_SHIP_TABLES.map(snake),
+  );
+  expect(pythonList(source, "EXTRA_SHIP_STATE")).toEqual(
+    EXTRA_SHIP_STATE.map(snake),
   );
   expect(pythonList(source, "MAP_TABLES")).toEqual(
     PRESERVED_MAP_TABLES.map(snake),

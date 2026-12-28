@@ -1,3 +1,7 @@
+import { DRONE_ITEM_ID } from "@sidereal/content/drone-rules";
+import { prefabShipSystemsInput } from "@sidereal/sim/prefab-ship-systems";
+import { requireItemLevel, rollOf } from "./item-gear";
+import { forgetRoll } from "./item-rolls";
 import {
   SenderError,
   t,
@@ -447,6 +451,36 @@ export interface TransferRepairStockArgs {
   y: number;
 }
 
+/** Keep a slot for any drone the fabricator has already started. */
+function freeCradle(state: State, slots: number) {
+  return (
+    (state.bay?.drones.length ?? 0) +
+      (state.bench.job?.product === DRONE_ITEM_ID
+        ? state.bench.job.output
+        : 0) +
+      (state.stock[DRONE_ITEM_ID] ?? 0) <
+    slots
+  );
+}
+
+/** Describe the physical bay without exposing its stock or work queue. */
+export function droneSlotStatus(
+  db: Read["db"],
+  device: { id: string; definition: string; shipId: string; mountId: string },
+) {
+  const size = repairBaySize(device.definition);
+  if (!size) return;
+  const row = db.shipRepairBay.deviceId.find(device.id);
+  if (row && (row.shipId !== device.shipId || row.mountId !== device.mountId))
+    return;
+  const state = row ? unpack(row) : emptyState();
+  if (!freeCradle(state, state.bay?.slots ?? (size === "md" ? 2 : 4)))
+    return "full";
+  if (db.shipDeviceSwitch.deviceId.find(device.id)?.enabled === false)
+    return "switched off";
+  return row && !row.enabled ? "paused" : "free";
+}
+
 export function transferRepairStock(
   ctx: Context,
   args: TransferRepairStockArgs,
@@ -498,7 +532,10 @@ export function transferRepairStock(
       const currentRevision = existing?.revision ?? 0n;
       if (currentRevision !== args.expectedRevision)
         throw new SenderError("Repair bay state changed");
-      if (!REPAIR_STOCK_KEY_SET.has(args.definitionId))
+      // A bought drone goes directly into a cradle. It is never loose stock
+      // that another transfer could withdraw or fold into a stack.
+      const install = args.definitionId === DRONE_ITEM_ID && !!args.itemId;
+      if (!install && !REPAIR_STOCK_KEY_SET.has(args.definitionId))
         throw new SenderError("Unsupported repair bay stock item");
       if (
         !Number.isSafeInteger(args.quantity) ||
@@ -558,6 +595,32 @@ export function transferRepairStock(
           a.pockets!.id,
           a.carryLimitKg,
         );
+        if (install) {
+          requireItemLevel(ctx, a.actor.id, item);
+          if (itemQty !== 1) throw new SenderError("Load one drone at a time");
+          const instance = db.constructionInstance.id.find(device.shipId);
+          const binding = instance && prefabBindingOf(instance);
+          const input =
+            binding && prefabShipSystemsInput(binding.doc, binding.catalog);
+          const mount = input?.components.find((m) => m.id === device.mountId);
+          const definition = input?.catalog.components.find(
+            (part) => part.id === mount?.componentId,
+          );
+          if (
+            !mount ||
+            definition?.tool?.kind !== "drone-bay" ||
+            definition.id !== componentIdOf(device.definition)
+          )
+            throw new SenderError("Installed drone bay required");
+          const bay = (state.bay ??= installRepairBay(definition, [
+            ...mount.position,
+          ]));
+          if (!freeCradle(state, bay.slots))
+            throw new SenderError("No free drone slot");
+          const roll = rollOf(db, item);
+          loadDrone(bay, { [DRONE_ITEM_ID]: 1 }, roll);
+          forgetRoll(ctx, item.id);
+        }
         db.inventoryItem.id.delete(item.id);
         if (db.inventoryItemPin?.itemId.find(item.id))
           db.inventoryItemPin.itemId.delete(item.id);
@@ -584,7 +647,7 @@ export function transferRepairStock(
             quantity: itemQty,
           },
         );
-        state.stock[args.definitionId] = currentStock + itemQty;
+        if (!install) state.stock[args.definitionId] = currentStock + itemQty;
         if (CRAFT_PARTS.has(args.definitionId))
           addLoad((state.loads ??= {}), args.definitionId, a.actor.id, itemQty);
       } else {

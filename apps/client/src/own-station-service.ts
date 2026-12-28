@@ -16,7 +16,9 @@ import {
 } from "@sidereal/canvas-ui/service-window";
 import { sharedCatalog } from "@sidereal/content/manufacturing";
 import { OWN_STATION } from "@sidereal/content/own-station";
-import type { DbConnection } from "@sidereal/net";
+import { drawInventoryIcon } from "@sidereal/canvas-ui/inventory";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { tables, type DbConnection } from "@sidereal/net";
 
 import {
   LINE_DESIGNS,
@@ -82,28 +84,64 @@ export function coreWorkshop(
   return nearest;
 }
 
+/** The build view also covers factory stores. Only count the ship's own cargo crates. */
+export function coreStock(
+  shipId: string,
+  crates: Iterable<{ id: string; shipId: string; sealed: boolean }>,
+  stores: Iterable<{ containerId: string; goodsJson: string }>,
+) {
+  const ids = new Set(
+    [...crates]
+      .filter((c) => c.shipId === shipId && !c.sealed)
+      .map((c) => c.id),
+  );
+  const stock: Record<string, number> = {};
+  for (const store of stores)
+    if (ids.has(store.containerId)) {
+      for (const [id, count] of Object.entries(
+        JSON.parse(store.goodsJson) as Record<string, number>,
+      ))
+        stock[id] = (stock[id] ?? 0) + count;
+    }
+  return stock;
+}
+
 /** The same recipe that the heavy fabricator reads, including developer settings. */
-export function coreInstructions(workshop?: string): ServiceRow[] {
+export function coreInstructions(
+  workshop?: string,
+  stock?: Record<string, number>,
+): ServiceRow[] {
   const products = sharedCatalog();
   const recipe = products.get("item:station-core")?.recipe;
   return [
+    { kind: "heading", text: "Cargo grid on this deck", icon: "cargo" },
     {
       kind: "text",
-      text:
-        "Made at a heavy fabricator." +
-        (workshop ? ` Nearest: ${workshop}.` : ""),
+      text: workshop
+        ? `Heavy fabricator · ${workshop}`
+        : "Made at a heavy fabricator.",
     },
+    ...Object.entries(recipe?.inputs ?? {}).map(([id, n]): ServiceRow => {
+      const held = stock?.[id] ?? 0,
+        fmt = (v: number) => v.toLocaleString("en-AU");
+      const item = inventoryDefinition(id);
+      return {
+        kind: "entry",
+        id: "core-" + id,
+        title: products.get(id)?.name ?? item.name,
+        icon: (ui, r) => drawInventoryIcon(ui, item, r),
+        detail: !stock
+          ? "Checking cargo…"
+          : held >= n
+            ? "Ready"
+            : fmt(n - held) + " more needed",
+        meta: (stock ? fmt(held) : "…") + " / " + fmt(n),
+        level: Math.min(1, held / n),
+      };
+    }),
     {
       kind: "text",
-      text: "Bring the goods in crates on your cargo grid; keep one large crate empty for the core.",
-    },
-    ...Object.entries(recipe?.inputs ?? {}).map(([id, n]) => ({
-      kind: "text" as const,
-      text: `${products.get(id)?.name ?? id} × ${n.toLocaleString("en-AU")}`,
-    })),
-    {
-      kind: "text",
-      text: "Move the core from Output to the empty crate. At the helm, open Menu, then Vessel and Place station core.",
+      text: "Keep one large crate empty. Move the core from Output to that crate. At the helm, open Menu, then Vessel and Place station core.",
       tone: "muted",
     },
   ];
@@ -198,6 +236,24 @@ export function openOwnStationService(
     error = "",
     /** The guest whose pass is about to be taken back. */
     ending = "";
+  let loaded = false;
+  const metal = ownStationHere(db)
+    ? undefined
+    : connection
+        .subscriptionBuilder()
+        .onApplied(() => {
+          if (disposed) metal?.unsubscribe();
+          else {
+            loaded = true;
+            invalidate();
+          }
+        })
+        .subscribe([tables.ownBuildingMetal]);
+  if (metal) {
+    db.ownBuildingMetal.onInsert(invalidate);
+    db.ownBuildingMetal.onUpdate(invalidate);
+    db.ownBuildingMetal.onDelete(invalidate);
+  }
   const guests = () =>
     [...db.ownStationGuests.iter()].sort((a, b) =>
       a.name.localeCompare(b.name),
@@ -241,7 +297,16 @@ export function openOwnStationService(
     if (!own) {
       const actor = activeCharacter(db);
       const ship = actor && db.visibleShipMotion.shipId.find(actor.shipId);
-      return coreInstructions(coreWorkshop(ship, db.visibleStations.iter()));
+      return coreInstructions(
+        coreWorkshop(ship, db.visibleStations.iter()),
+        loaded && actor
+          ? coreStock(
+              actor.shipId,
+              db.ownShipCargoContainers.iter(),
+              db.ownBuildingMetal.iter(),
+            )
+          : undefined,
+      );
     }
     const aboard = [...db.ownCharacters.iter()].some(
       (c) => c.shipId === own.shipId,
@@ -390,6 +455,12 @@ export function openOwnStationService(
     display,
     dispose() {
       disposed = true;
+      if (metal) {
+        if (metal.isActive()) metal.unsubscribe();
+        db.ownBuildingMetal.removeOnInsert(invalidate);
+        db.ownBuildingMetal.removeOnUpdate(invalidate);
+        db.ownBuildingMetal.removeOnDelete(invalidate);
+      }
     },
   };
 }

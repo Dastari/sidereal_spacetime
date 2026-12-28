@@ -49,4 +49,6 @@ export function paintName(
   g.fill();
   g.fillStyle = color;
   g.fillText(text, mid, py / 2 + 3);
+  // The transparent ends of the texture need no room on the screen.
+  return (2 * half + 56) / px;
 }

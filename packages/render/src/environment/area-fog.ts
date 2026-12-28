@@ -1,3 +1,4 @@
+import { shaderBudget } from "../shader-budget";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { useNativeShaders } from "../native-shaders";
 import { FOG_FAR_WGSL } from "./area-far";
@@ -497,6 +498,7 @@ export function createAreaFog(
     level = make("area-fog-level", ["#define DOTS"]);
   // Under and over the slices, which go where it has come. The stream round the ships lies over both.
   const far = createAreaFar(scene, parent, noise, AREA_FOG_ORDER);
+  const budget = shaderBudget(scene);
   const axes = createViewAxes(),
     eye = new Vector3(),
     span = new Vector4(),
@@ -532,8 +534,12 @@ export function createAreaFog(
     far: far.meshes,
     /** Asked in each picture until it is: every time a part is done. */
     ready: () =>
+      !budget.built() &&
       far.ready() &&
-      [above, level].every(({ mesh, material }) => material.isReady(mesh)),
+      !budget.built() &&
+      [above, level].every(
+        ({ mesh, material }) => material.isReady(mesh) && !budget.built(),
+      ),
     /** `shown` 0 to 1: how far it has come in since it was built. */
     update(shown: number, camera: Camera | null, now: AreaFogNow) {
       const { fog } = now,

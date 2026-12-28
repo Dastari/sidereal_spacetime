@@ -6,6 +6,7 @@ import {
 } from "@sidereal/content/inventory";
 import { hullPlanProgress } from "@sidereal/sim/hull-plans";
 import type { ShipFacts } from "@sidereal/sim/ship-facts";
+import * as inventory from "./inventory";
 import * as phone from "./phone/index";
 import { kitFixture, touchScreen } from "./kit/test-fixture";
 import { SAMPLE_OWN_STATION, sampleShop } from "./shop-gallery";
@@ -105,6 +106,24 @@ it("says what is short and when the next ship comes, and a tester may call it", 
   f.click("Buy");
   f.paint();
   expect(() => f.click("shop-call-ship")).toThrow();
+});
+
+it("paints only nearby goods but keeps the last shelf reachable by keyboard", () => {
+  const picture = vi.spyOn(inventory, "drawInventoryIcon");
+  const f = open("weapons", [640, 360]);
+  const cards = f.ui.hits.filter((hit) => hit.id.startsWith("shop-good-"));
+  const last = cards.at(-1)!;
+  const drawn = () =>
+    new Set(picture.mock.calls.map(([, d]) => "shop-good-" + d.id));
+  expect(drawn().has(cards[0]!.id)).toBe(true);
+  expect(drawn().size).toBeLessThan(cards.length);
+  expect(drawn().has(last.id)).toBe(false);
+  picture.mockClear();
+  cards[0]!.grid!.enter(true);
+  f.paint();
+  expect(f.ui.focus).toBe(last.id);
+  expect(drawn().has(last.id)).toBe(true);
+  expect(drawn().has(cards[0]!.id)).toBe(false);
 });
 
 it("offers the better one with its own price when the common one is sold out", () => {
@@ -934,4 +953,30 @@ it.each([
   f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
   f.paint();
   expect(drawn.join(" ")).toContain(hint);
+  if (id === "repair-drone") expect(drawn.join(" ")).not.toContain("+0 more");
+});
+
+it("shows delivery-specific gun advice without blocking a stock purchase", () => {
+  const f = open("ship-hall", [1280, 720], {
+    delivery: () => ({
+      label: "TEAL",
+      blocked: false,
+      gunFit: "Free roof space aft. Add the MD fixed mount in the builder.",
+    }),
+  });
+  const good = f.view().goods[0]!;
+  f.state.goods = [
+    {
+      ...good,
+      freight: true,
+      definition: inventoryDefinition("part.flak-cannon.md"),
+    },
+  ];
+  const drawn: string[] = [];
+  f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
+  f.paint();
+  expect(drawn.join(" ")).toContain(
+    "Free roof space aft. Add the MD fixed mount in the builder.",
+  );
+  expect(drawn.join(" ")).not.toContain("Buying a gun");
 });

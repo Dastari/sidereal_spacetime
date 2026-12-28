@@ -40,7 +40,8 @@ if (visibility < 0.996 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), v
   }
 }
 
-/** Lets the solid meshes of a material follow their `visibility`. */
+/** Lets the solid meshes of a material follow their `visibility`. Also for what stands outside of a station
+ * and never fades, such as a gate or a crane: with the same code it needs no shaders of its own. */
 export function fadeableMaterial(material: Material) {
   material.transparencyMode = Material.MATERIAL_OPAQUE;
   new StationFade(material);

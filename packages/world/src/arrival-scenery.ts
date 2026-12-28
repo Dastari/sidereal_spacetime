@@ -1,3 +1,4 @@
+import { publicRockId } from "./public-rock";
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import { LET_GO } from "@sidereal/sim/supercruise";
 import { gateParts } from "@sidereal/sim/jump-gate";
@@ -167,6 +168,11 @@ export function ownArrivalScenery(ctx: ReadContext) {
     bodies: page === 1 ? bodies : [],
     backgroundId: page === 1 ? (sky?.backgroundId ?? "") : "",
     regionsJson: page === 1 ? (sky?.regionsJson ?? "") : "",
-    rocks: page < 2 ? [] : rocks.slice((page - 2) * 32, (page - 1) * 32),
+    rocks:
+      page < 2
+        ? []
+        : rocks
+            .slice((page - 2) * 32, (page - 1) * 32)
+            .map((rock) => ({ ...rock, id: publicRockId(rock.id) })),
   }));
 }

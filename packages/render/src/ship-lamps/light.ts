@@ -39,6 +39,10 @@ class LampLight extends MaterialPluginBase {
     mesh: AbstractMesh,
   ) {
     defines.SHIP_LAMPS = litByLamps(mesh, this._material);
+    // The sun of the ships and that of the nearest globe differ in how finely shadows are read. No ship
+    // throws one on a globe, so all globes read them the second way: half as many shaders.
+    if (mesh.metadata?.role === "planet" && defines.SHADOWPCF0)
+      defines.SHADOWLOWQUALITY0 = true;
   }
   override getCustomCode(
     type: string,
