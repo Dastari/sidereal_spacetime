@@ -116,7 +116,6 @@ it("reviews server terms, takes storage drops without moving items and accepts o
 import * as phone from "./phone";
 it("keeps a touch offer exact through rotation and returns to review before accepting", () => {
   touchScreen();
-  touchScreen();
   const f = kitFixture(390, 844);
   f.ui.phone = phone;
   const side = { name: "Player", credits: 0n, accepted: false, items: [] };
