@@ -7,6 +7,7 @@
  * sight, from straight down, at which it can show, sorts the triangles by it,
  * and draws only the first ones. Nothing that can be seen is ever left out.
  */
+import { finishSteps } from "../steps";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { StationPoint } from "@sidereal/content/station-plan";
@@ -133,14 +134,20 @@ interface Cut {
   ends: Uint32Array;
 }
 
+const CORNERS_PER_STEP = 3 * 1024;
+
 /** Sorts the triangles of a mesh by the lean at which they first show. */
-function sorted(mesh: Mesh, cover?: StationCover): Cut | undefined {
+function* sorted(
+  mesh: Mesh,
+  cover?: StationCover,
+): Generator<void, Cut | undefined> {
   const at = mesh.getVerticesData("position"),
     index = mesh.getIndices();
   if (!at || !index?.length) return;
   const steps = new Uint8Array(index.length / 3),
     ends = new Uint32Array(STEPS + 1);
   for (let i = 0; i < index.length; i += 3) {
+    if (i && i % CORNERS_PER_STEP === 0) yield;
     const [a, b, c] = [index[i]! * 3, index[i + 1]! * 3, index[i + 2]! * 3],
       [ax, ay, az] = [at[a]!, at[a + 1]!, at[a + 2]!],
       [bx, by, bz] = [at[b]!, at[b + 1]!, at[b + 2]!],
@@ -176,6 +183,7 @@ function sorted(mesh: Mesh, cover?: StationCover): Cut | undefined {
     ends[step]! += 3;
   }
   if (ends[0] === index.length) return;
+  if (index.length > CORNERS_PER_STEP) yield;
   const next = new Uint32Array(STEPS + 1);
   for (let step = 1; step <= STEPS; step++) {
     next[step] = ends[step - 1]!;
@@ -186,10 +194,13 @@ function sorted(mesh: Mesh, cover?: StationCover): Cut | undefined {
       ? new Uint16Array(index.length)
       : new Uint32Array(index.length);
   for (let i = 0; i < index.length; i += 3) {
+    if (i && i % CORNERS_PER_STEP === 0) yield;
     const to = next[steps[i / 3]!]!;
     next[steps[i / 3]!] = to + 3;
     for (let k = 0; k < 3; k++) order[to + k] = index[i + k]!;
   }
+  // Only publish the finished order. An abandoned sort leaves the original intact.
+  if (index.length > CORNERS_PER_STEP) yield;
   mesh.setIndices(order, at.length / 3);
   return { mesh, ends };
 }
@@ -218,13 +229,17 @@ export function createStationTilt() {
     mesh.isVisible = count > 0;
     return true;
   };
+  function* addSteps(mesh: Mesh, cover?: StationCover) {
+    const cut = yield* sorted(mesh, cover);
+    if (!cut) return;
+    cuts.push(cut);
+    apply(cut);
+  }
   return {
     /** Only for solid meshes that never tip over, before they are first drawn. */
+    addSteps,
     add(mesh: Mesh, cover?: StationCover) {
-      const cut = sorted(mesh, cover);
-      if (!cut) return;
-      cuts.push(cut);
-      apply(cut);
+      finishSteps(addSteps(mesh, cover));
     },
     /** True when other triangles are drawn than before. */
     update(lean: number, nowMs: number) {

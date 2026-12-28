@@ -8,6 +8,7 @@ import type {
   ChooserShip,
   DesignerChecklistProps,
 } from "@sidereal/canvas-ui/vessel-designer";
+import { HOME_PAD } from "@sidereal/content/home-pad";
 import { prefabById } from "@sidereal/content/prefabs";
 import {
   prefabBounds,
@@ -227,10 +228,15 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
     return {
       ...{ id: ship.shipId, name: ship.name, outline },
       picture: pictureOfDesign(doc, catalog, look),
-      detail: `Size ${doc.sizeClass} · ${size}`,
+      detail: ship.stationPlan
+        ? `Plan ${ship.stationPlan} · ${size}`
+        : `Size ${doc.sizeClass} · ${size}`,
       ...(ship.problem ? { off: ship.problem } : {}),
       facts: [
-        { label: "Size", price: `${doc.sizeClass}, ${size}` },
+        {
+          label: "Size",
+          price: `${ship.stationPlan ?? doc.sizeClass}, ${size}`,
+        },
         {
           label: "Rooms",
           price: whole(doc.rooms.filter((r) => !r.deck).length),
@@ -264,6 +270,48 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
       ...{ id: "here", label: "At this station" },
       ships: answer.ships.map(mine),
     });
+  const core = answer.ships.find((s) => s.pad);
+  if (core?.pad) {
+    const { bill, kw, problem } = core.pad;
+    const { length, stern, halfWidth: w, lobbyHalf: h, coreEnd } = HOME_PAD;
+    groups.push({
+      id: "landing",
+      label: "Station expansion",
+      ships: [
+        {
+          id: "home-pad",
+          name: "Pad and hangar",
+          detail: "XL station · XS and S ships",
+          outline: [
+            [coreEnd, -h],
+            [stern, -h],
+            [stern, -w],
+            [length, -w],
+            [length, w],
+            [stern, w],
+            [stern, h],
+            [coreEnd, h],
+          ],
+          off: problem || undefined,
+          facts: [
+            { label: "Power", price: kw + " kW" },
+            ...Object.entries(bill).map(([id, n]) => ({
+              label: id[0]!.toUpperCase() + id.slice(1).replaceAll("-", " "),
+              price: whole(n),
+            })),
+          ],
+          ...(!problem && {
+            note: {
+              title: "At the bow",
+              detail:
+                "Uses the listed cargo. Walk forward from Build Control to reach the lift.",
+            },
+          }),
+          accept: "Build landing pad",
+        },
+      ],
+    });
+  }
   if (works)
     groups.push({ id: "works", label: "Being built", ships: [mine(works)] });
   if (!newShip || works) return groups;

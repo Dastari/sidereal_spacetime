@@ -5,7 +5,12 @@ import { receipt } from "./construction";
 import * as worldModule from "./index";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PIN } from "./prefab-ship-pins";
-import { makeRoomForReceipt, RECEIPTS_KEPT } from "./receipt-limits";
+import {
+  makeRoomForReceipt,
+  makeRoomNowAndThen,
+  RECEIPTS_BETWEEN,
+  RECEIPTS_KEPT,
+} from "./receipt-limits";
 import { shipPrefabBinding } from "./ship-logic";
 
 test("only the newest receipts stay, and a long list shrinks bit by bit", () => {
@@ -21,6 +26,25 @@ test("only the newest receipts stay, and a long list shrinks bit by bit", () => 
   for (let i = 1_000; i < 1_200; i++) add(i);
   expect(rows.size).toBe(RECEIPTS_KEPT);
   expect(Math.min(...rows.keys())).toBe(1_200 - RECEIPTS_KEPT);
+});
+
+test("a gun reads its old receipts now and then, and still never hoards them", () => {
+  const rows = new Map<number, { i: number; createdMicros: bigint }>();
+  let read = 0,
+    most = 0;
+  for (let i = 0; i < 1_000; i++) {
+    makeRoomNowAndThen(
+      "gunner",
+      () => (read++, rows.values()),
+      (r) => rows.delete(r.i),
+    );
+    rows.set(i, { i, createdMicros: BigInt(i) });
+    most = Math.max(most, rows.size);
+  }
+  expect(read).toBe(Math.ceil(1_000 / RECEIPTS_BETWEEN));
+  expect(most).toBeLessThan(RECEIPTS_KEPT + RECEIPTS_BETWEEN);
+  // The newest are all there, for a request that comes twice.
+  expect(Math.min(...rows.keys())).toBeLessThanOrEqual(1_000 - RECEIPTS_KEPT);
 });
 
 test("a ship may be renamed for ever without a growing list", () => {

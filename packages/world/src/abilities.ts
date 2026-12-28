@@ -560,6 +560,9 @@ const USE: Readonly<
       ...ctx.db.shipMissileFlight.by_target_ship.filter(shipId),
     ])
       ctx.db.shipMissileFlight.id.update({ ...missile, targetShipId: "" });
+    for (const missile of [...ctx.db.shipMissileDue.iter()])
+      if (missile.targetShipId === shipId)
+        ctx.db.shipMissileDue.id.update({ ...missile, targetShipId: "" });
     saveAfterburner(ctx.db, {
       shipId,
       ...{ characterId: actor.id, connectionId: "" },
