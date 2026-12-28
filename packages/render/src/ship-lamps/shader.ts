@@ -36,7 +36,18 @@ const BELOW_WHITE = 0.93;
 const NEAR = 0.25,
   NEAR_M = 14;
 
+// The light count and scene data are uniforms. Only the language changes the text.
+const sources = new Map<boolean, string>();
 export function lampShader(gpu: boolean) {
+  let source = sources.get(gpu);
+  if (source === undefined) {
+    source = buildLampShader(gpu);
+    sources.set(gpu, source);
+  }
+  return source;
+}
+
+function buildLampShader(gpu: boolean) {
   const f = gpu ? "f32" : "float",
     v3 = gpu ? "vec3f" : "vec3",
     v4 = gpu ? "vec4f" : "vec4",
