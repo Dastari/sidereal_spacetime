@@ -2933,13 +2933,17 @@ export default function App({
       storageOf(id),
       ownsCurrentShip,
     );
+  const shipScreenLayout = useMemo(
+    () => (prefabShip ? shipPageScreens(prefabShip.doc) : []),
+    [prefabShip],
+  );
   /** The power page is the owner's. The crew choose among the wired cameras too. */
   const isOnShipFor = ({ page }: PageScreenPlace) =>
     ownsCurrentShip || (page === "cameras" && worksHere);
   screenPlaces.current = stationNow
     ? stationPageScreens(stationNow)
     : prefabShip
-      ? shipPageScreens(prefabShip.doc).filter(isOnShipFor)
+      ? shipScreenLayout.filter(isOnShipFor)
       : [];
   const machinePages = machineScreens(
     factoryLines ?? [],
