@@ -317,7 +317,10 @@ import {
   drawMessage,
   drawMessageLine,
   drawMessageSign,
+  drawMessageRing,
+  drawMessageRow,
   messagesShown,
+  unfoldMessage,
   messageWidth,
   type Message,
 } from "./message-line";
@@ -2577,6 +2580,91 @@ export function createGameUI(
           : undefined,
     });
   };
+  /** Everything the game says without being asked, on a screen with a mouse or a controller: one column
+   * at the bottom right, above what stands there. At most three at a time, the newest last, and under
+   * them the signs of what was folded away. */
+  const drawMessageColumn = (
+    taken: readonly Rect[],
+    gain: ReturnType<typeof gainMessage.read>,
+    notice: StationWayNotice | undefined,
+    shout: WarningView | undefined,
+  ) => {
+    const { width, height } = ui,
+      w = Math.min(360, width * 0.34),
+      right = width - 18,
+      way = wayShown(ui, notice),
+      { lines, signs } = messagesShown(
+        ui,
+        [
+          ...messagesNow(gain),
+          ...(way?.form === "line" ? [wayMessage(way)] : []),
+        ],
+        false,
+        (height < 620 ? 2 : 3) - (shout ? 1 : 0),
+      ),
+      rects: Rect[] = [];
+    let bottom = height - 14;
+    for (const r of [...taken].sort((a, b) => b.y + b.h - a.y - a.h))
+      if (r.x + r.w > right - w && r.y + r.h > bottom - 60)
+        bottom = Math.min(bottom, r.y - 10);
+    let x = right;
+    const ring = (
+      ...more: [Message, Parameters<typeof drawMessageRing>[3]]
+    ) => {
+      const r = drawMessageRing(ui, { right: x, bottom }, ...more);
+      rects.push(r);
+      x = r.x - 8;
+    };
+    if (way?.form === "chip" && notice)
+      ring(wayMessage(way), {
+        ...{ id: WAY_CHIP, word: way.title, press: "hide" },
+        action: () => dismissWay(ui, notice, true),
+      });
+    for (const m of signs)
+      ring(m, {
+        ...{ id: "message-sign-" + m.id, press: "open" },
+        action: () => unfoldMessage(ui, m),
+      });
+    if (rects.length) bottom = Math.min(...rects.map((r) => r.y)) - 10;
+    const say = (
+      ...more: Parameters<typeof drawMessageRow> extends [
+        unknown,
+        unknown,
+        ...infer R,
+      ]
+        ? R
+        : never
+    ) => {
+      const r = drawMessageRow(ui, { right, bottom, w }, ...more);
+      rects.push(r);
+      bottom = r.y - 10;
+    };
+    if (shout) {
+      const { who, text, tone, leftMs, ofMs } = shout;
+      say(
+        {
+          ...{ id: "warning", title: nameText(who), text },
+          tone: tone === "calm" ? "good" : tone,
+          icon: tone === "calm" ? "check" : "warning",
+        },
+        {
+          hide: false,
+          clock:
+            leftMs === undefined || !ofMs
+              ? undefined
+              : { part: leftMs / ofMs, text: String(Math.ceil(leftMs / 1000)) },
+        },
+      );
+    }
+    for (const m of [...lines].reverse())
+      if (m.id === WAY_MESSAGE && way && notice)
+        say(m, {
+          ...{ id: WAY_LINE, press: way.danger ? "fold" : "hide" },
+          hide: () => dismissWay(ui, notice),
+        });
+      else say(m);
+    return rects;
+  };
   /** The messages in the free part `at` of the top row, or under it where that is too narrow. */
   const drawMessages = (
     at: Rect,
@@ -3038,13 +3126,24 @@ export function createGameUI(
           ? undefined
           : state.stationNotice;
     // The one line at the top edge, beside it what was folded away. In a full row they stand under it.
-    const messages = drawMessages(
-      { x: zoneLeft - 4, y: menuButton.y, w: zoneSpace + 8, h: menuButton.h },
-      topHud.bottom + 6,
-      gain,
-      stationNotice,
-      shout,
-    );
+    const column = !touching() && !ui.phone;
+    const messages = column
+      ? {
+          ...{ rects: [] as Rect[], bottom: 0, left: Infinity },
+          over: () => false,
+        }
+      : drawMessages(
+          {
+            x: zoneLeft - 4,
+            y: menuButton.y,
+            w: zoneSpace + 8,
+            h: menuButton.h,
+          },
+          topHud.bottom + 6,
+          gain,
+          stationNotice,
+          shout,
+        );
     const messageTop = Math.max(topHud.bottom + 8, messages.bottom + 8);
     const skillsNote =
       progress &&
@@ -4306,6 +4405,21 @@ export function createGameUI(
           ...rims,
         ]
       : [];
+    /** What the player opens themselves goes over it. */
+    const speak = () => {
+      if (column && state.hasActor)
+        instruments.push(
+          ...drawMessageColumn(
+            [
+              ...instruments,
+              ...(ui.hits.some((hit) => overlaps(hit.rect, interaction))
+                ? [interaction]
+                : []),
+            ],
+            ...([gain, stationNotice, shout] as const),
+          ),
+        );
+    };
     if (menu) {
       const underneath = ui.hits.length;
       drawSystemMenu();
@@ -4397,6 +4511,7 @@ export function createGameUI(
           { list: abilities(), use: actions.useAbility },
         );
     }
+    if (!menu) speak();
     if (
       inventory &&
       state.inventory &&
