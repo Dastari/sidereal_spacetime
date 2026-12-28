@@ -947,3 +947,37 @@ it("puts jump-wave, jump-sky and jump-sky-over in Babylon's WebGPU cache before 
     harness.dispose();
   }
 }, 60000);
+
+it("switches already queued surfaces between helm and airlock without losing FIFO or bypassing the frame cap", () => {
+  const { engine, scene, calls } = createMockWebGPUScene();
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene, {
+      budget: { maxMeshesPerFrame: 1 },
+    });
+    prewarm.markFirstFrameReady();
+    for (const [i, tag] of (
+      ["eva", "ship-bank", "ship-bank", "eva"] as const
+    ).entries()) {
+      const mesh = CreateBox(tag + i, {}, scene);
+      mesh.material = new StandardMaterial(tag, scene);
+      attachReadyEffect(mesh, 501 + i);
+      prewarm.enqueue(mesh, tag);
+    }
+    prewarm.preferHelm(true);
+    prewarm.step();
+    prewarm.preferHelm(false);
+    prewarm.step();
+    prewarm.step();
+    prewarm.step();
+    expect(calls.map((batch) => batch[0]!.mesh.name)).toEqual([
+      "ship-bank1",
+      "eva0",
+      "eva3",
+      "ship-bank2",
+    ]);
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});

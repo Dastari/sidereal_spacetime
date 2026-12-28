@@ -670,6 +670,8 @@ export type SceneState = {
   inspect: boolean;
   grid: boolean;
   seated?: boolean;
+  /** Which transition is within reach on this deck. Scheduling only. */
+  nextView?: "helm" | "eva";
   seatFacing?: number;
   seatContact?: SeatContact;
   sprinting?: boolean;
@@ -3815,8 +3817,28 @@ async function buildWorld(
     }
     prefabView?.setInterior(state.interior);
     updateInteriorScope();
-    if (vesselPresented && !state.awaitingInterior)
-      prefabView?.warmInactiveBank?.(2);
+    const helmNext =
+      state.nextView === "helm" && !state.eva && !state.airlockCycle;
+    if (
+      vesselPresented &&
+      !state.awaitingInterior &&
+      prefabView?.warmInactiveBank
+    ) {
+      // Share the shader budget with other preparations. At the chair a
+      // flight draw can be needed next, even before the usual quiet delay.
+      const budget = shaderBudget(scene);
+      for (
+        let i = 0;
+        i < 2 &&
+        !budget.due(helmNext && state.interior ? "next" : "background");
+        i++
+      ) {
+        const at = performance.now();
+        const more = prefabView.warmInactiveBank(1);
+        budget.charge(at);
+        if (!more) break;
+      }
+    }
     if (!firstFrame && worldPipelinePrewarm.supported) {
       const targetRev = worldPipelinePrewarm.targetRevision();
       if (targetRev !== lastPipelineTargetRevision || evaPrewarmDirty) {
@@ -3844,6 +3866,7 @@ async function buildWorld(
           "planet-arrival",
         );
       }
+      worldPipelinePrewarm.preferHelm(helmNext);
       worldPipelinePrewarm.step();
     }
     if (

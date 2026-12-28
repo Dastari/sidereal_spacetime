@@ -641,6 +641,8 @@ export interface WebGPUPipelinePrewarmController {
     tag: WebGPUPipelinePrewarmTag,
     filter?: (mesh: AbstractMesh) => boolean,
   ): number;
+  /** At the chair the flight bank is needed before the EVA exterior. */
+  preferHelm(near: boolean): void;
   step(budgetOverride?: Partial<WebGPUPipelinePrewarmBudget>): number;
   markFirstFrameReady(): void;
   setSuspended(suspended: boolean): void;
@@ -767,6 +769,9 @@ export function createWebGPUPipelinePrewarm(
   let lastStepMs = 0;
   let totalStepMs = 0;
 
+  let helmFirst = false;
+  const priorityOf = (tag: WebGPUPipelinePrewarmTag) =>
+    helmFirst && tag === "ship-bank" ? TAG_PRIORITY.eva + 1 : TAG_PRIORITY[tag];
   const queue: QueueEntry[] = [];
   const queuedMeshes = new Set<AbstractMesh>();
   let warmed = new WeakMap<AbstractMesh, string>();
@@ -837,7 +842,7 @@ export function createWebGPUPipelinePrewarm(
     insertQueueEntry({
       mesh,
       tag,
-      priority: TAG_PRIORITY[tag],
+      priority: priorityOf(tag),
       seq: ++seq,
       attempts: 0,
     });
@@ -877,6 +882,15 @@ export function createWebGPUPipelinePrewarm(
         if (enqueueOne(mesh, tag)) added++;
       }
       return added;
+    },
+
+    preferHelm(near) {
+      if (near === helmFirst) return;
+      helmFirst = near;
+      // Both banks can already be queued when the player walks to a door.
+      // Preserve age and retry counts, including within equal priorities.
+      for (const item of queue) item.priority = priorityOf(item.tag);
+      queue.sort((a, b) => a.priority - b.priority || b.seq - a.seq);
     },
 
     step(budgetOverride) {
