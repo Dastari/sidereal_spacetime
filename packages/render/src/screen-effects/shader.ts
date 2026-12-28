@@ -222,3 +222,215 @@ void main(){
   c+=(hash(gl_FragCoord.xy+pixel.z*moves)-0.5)/200.0*step(0.004,luma(c));
   gl_FragColor=vec4(clamp(c,0.0,1.0),1.0);
 }`;
+ShaderStore.ShadersStoreWGSL.siderealScreenEffectsFragmentShader = /* wgsl */ `
+varying vUV: vec2f;
+var textureSamplerSampler: sampler;
+var textureSampler: texture_2d<f32>;
+uniform body: vec4f;
+uniform place: vec4f;
+uniform storm: vec4f;
+uniform hue: vec4f;
+uniform look: vec4f;
+uniform clock: vec4f;
+uniform pixel: vec4f;
+fn hash(p: vec2f) -> f32 {
+  var q: vec3f = fract(vec3f(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+fn noise(p: vec2f) -> f32 {
+  let i = floor(p);
+  var f: vec2f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2f(1.0, 0.0)), f.x), mix(hash(i + vec2f(0.0, 1.0)), hash(i + vec2f(1.0, 1.0)), f.x), f.y);
+}
+fn cloud(p: vec2f) -> f32 {
+  return noise(p) * 0.55 + noise(p * 2.13 + 7.1) * 0.3 + noise(p * 4.4 + 3.7) * 0.15;
+}
+fn ridge(n: f32) -> f32 {
+  return 1.0 - abs(n * 2.0 - 1.0);
+}
+fn luma(c: vec3f) -> f32 {
+  return dot(c, vec3f(0.2126, 0.7152, 0.0722));
+}
+fn crystal(p: vec2f) -> vec3f {
+  let i = floor(p);
+  let f = fract(p);
+  var near: vec2f = vec2f(0.0);
+  var a: f32 = 9.0;
+  var b: f32 = 9.0;
+  var own: f32 = 0.0;
+  for (var y: i32 = -1; y <= 1; y++) { for (var x: i32 = -1; x <= 1; x++) {
+    let cell = vec2f(f32(x), f32(y));
+    let seed = cell + vec2f(hash(i + cell), hash(i + cell + 19.7)) - f;
+    let d = dot(seed, seed);
+    if (d < a) {
+      b = a;
+      a = d;
+      near = seed;
+      own = hash(i + cell + 5.3);
+    } else if (d < b) { b = d; }
+  } }
+  let turn = atan2(near.y, near.x);
+  let far = sqrt(a);
+  var spike: f32 = pow(ridge(noise(vec2f(turn * 3.5 + own * 30.0, far * 0.5 + own * 9.0))), 3.0);
+  spike += 0.6 * pow(ridge(noise(vec2f(turn * 9.0 + own * 50.0, far * 0.8))), 4.0);
+  return vec3f(spike, 1.0 - smoothstep(0.0, 0.14, sqrt(b) - far), own);
+}
+fn at(uv: vec2f) -> vec3f {
+  return textureSample(textureSampler, textureSamplerSampler, clamp(uv, vec2f(0.001), vec2f(0.999))).rgb;
+}
+fn lamp(uv: vec2f) -> f32 {
+  return max(0.0, luma(at(uv)) - 0.6);
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let air = uniforms.body.x;
+  let out0 = uniforms.body.y;
+  let hurt = uniforms.body.z;
+  let stun = uniforms.body.w;
+  let shock = max(max(uniforms.place.x, uniforms.storm.z), uniforms.body.w * 0.4);
+  let heat = uniforms.place.y;
+  let cold = uniforms.place.z;
+  let poison = uniforms.place.w;
+  let dark = uniforms.look.x;
+  let night = uniforms.look.y;
+  let breath = uniforms.look.z;
+  let beat = uniforms.look.w;
+  let t = uniforms.clock.x;
+  let tick = uniforms.clock.y;
+  let moves = uniforms.clock.z;
+  let middle = fragmentInputs.vUV * 2.0 - 1.0;
+  let p = middle * vec2f(uniforms.clock.w, 1.0);
+  let r = length(middle * vec2f(0.9, 0.85));
+  var uv: vec2f = fragmentInputs.vUV;
+  var ice: f32 = 0.0;
+  var needles: f32 = 0.0;
+  var tear: f32 = 0.0;
+  var grit: f32 = 0.0;
+  var shift: vec2f = vec2f(0.0);
+  if (heat > 0.0) {
+    let rise = vec2f(p.x * 7.0, p.y * 4.0 - t * 1.9);
+    uv += (vec2f(noise(rise), noise(rise + 31.7)) - 0.5) * vec2f(0.011, 0.007) * heat * mix(0.3, 1.0, smoothstep(0.1, 0.9, r)) * mix(0.3, 1.0, moves);
+  }
+  if (poison > 0.0) { uv += vec2f(sin(t * 0.9 + p.y * 3.0), cos(t * 0.7 + p.x * 3.0)) * 0.006 * poison * smoothstep(0.25, 1.0, r) * moves; }
+  if (stun > 0.0) { uv += vec2f(sin(t * 1.7 + p.y * 2.0), cos(t * 1.3 + p.x * 2.0)) * 0.007 * stun * moves; }
+  if (cold > 0.0) {
+    let bent = p + (vec2f(cloud(p * 3.0), cloud(p * 3.0 + 9.0)) - 0.5) * 0.07;
+    let big = crystal(bent * 4.2);
+    let small = crystal(bent * 12.0);
+    let side = (1.0 - abs(middle)) * vec2f(uniforms.clock.w, 1.0) * 0.5;
+    let inward = min(side.x, side.y) - 0.13 * cold * smoothstep(0.85, 1.25, r);
+    let reach = 0.155 * cold;
+    ice = 1.0 - smoothstep(reach * 0.25, reach, inward - reach * (0.75 * big.x + 0.35 * big.z + 0.25 * small.x - 0.62));
+    needles = min(1.0, big.x * 0.6 + big.y * 0.3 + small.x * 0.38 + small.y * 0.12);
+    uv += (vec2f(big.z, small.z) - 0.5) * 0.025 * ice;
+  }
+  if (shock > 0.0) {
+    let often = floor(t / 0.7);
+    let seldom = floor(t / 2.4);
+    let into = fract(t / 2.4) * 2.4 - 0.2 - 1.5 * hash(vec2f(seldom, 3.0));
+    let hiccup = smoothstep(0.0, 0.06, into) * (1.0 - smoothstep(0.12, 0.42, into)) * max(smoothstep(0.13, 0.2, uniforms.place.x) * 0.55, stun * 0.4);
+    let jolt = pow(sin(3.14159 * fract(t / 0.7)), 0.7) * smoothstep(0.28, 0.55, uniforms.place.x);
+    let hit = uniforms.storm.z * moves;
+    let fault = mix(0.22 * max(smoothstep(0.13, 0.35, uniforms.place.x), stun * 0.4), max(hiccup, jolt), moves);
+    let seed = select(select(seldom + 0.5, often, jolt >= hiccup), uniforms.storm.w, hit >= fault);
+    let power = max(hit, fault);
+    let turn = 6.2832 * hash(vec2f(seed, 1.7));
+    let beside = mix(0.08, 0.2, hash(vec2f(seed, 4.1)));
+    let heart = select(0.5 + beside * vec2f(cos(turn) / uniforms.clock.w, sin(turn)), uniforms.storm.xy, hit >= fault);
+    let focus = mix(select(0.8, 0.45, hit >= fault), 1.0, smoothstep(0.05, 0.5, r));
+    let swing = (1.0 - power) * 4.0 + hash(vec2f(seed, 5.0)) * 6.0;
+    let d = (fragmentInputs.vUV - heart) * vec2f(uniforms.clock.w, 1.0);
+    let lies = d * mix(vec2f(1.0), vec2f(0.72, 1.35), hash(vec2f(seed, 8.0)));
+    let pull = exp(-dot(lies, lies) / 0.050 * (0.75 + 0.5 * noise(d * 5.0 + seed))) * power * focus;
+    var bend: vec2f = vec2f(sin(d.y * 13.0 + swing) + 0.45 * sin(d.y * 31.0 - swing * 1.7), 0.35 * sin(d.x * 9.0 + swing * 0.8)) * 0.017 * pull;
+    let a = hash(vec2f(seed, 11.0));
+    let b = hash(vec2f(seed, 23.0));
+    let mid = heart + vec2f((b - 0.5) * 0.30, (select(-1.0, 1.0, a > 0.5)) * mix(0.16, 0.30, b));
+    let off = (fragmentInputs.vUV.y - mid.y + 0.03 * (1.0 - power) + (noise(vec2f(fragmentInputs.vUV.x * 5.0, seed)) - 0.5) * 0.045) / mix(0.016, 0.030, b);
+    let along = (fragmentInputs.vUV.x - mid.x) / mix(0.10, 0.18, a);
+    let strip = exp(-off * off - along * along) * power * focus;
+    bend.x += strip * (1.0 - 0.5 * off) * (select(-0.024, 0.024, b > 0.5));
+    shift = bend * moves;
+    tear = max(pull * 0.8, strip);
+    grit = (cloud(fragmentInputs.vUV / uniforms.pixel.xy * 0.34 + floor(t * 14.0 * moves) * 7.3) - 0.5) * tear;
+  }
+  if (air > 0.0) { uv = 0.5 + (uv - 0.5) * (1.0 - 0.014 * air * breath * moves); }
+  var c: vec3f = at(uv);
+  if (uniforms.place.x + uniforms.storm.z > 0.0) {
+    let apart = tear * 0.0042 * moves;
+    let near = uniforms.pixel.xy * 4.0;
+    let lit = max(luma(c), max(max(luma(at(uv + vec2f(near.x, 0.0))), luma(at(uv - vec2f(near.x, 0.0)))), max(luma(at(uv + vec2f(0.0, near.y))), luma(at(uv - vec2f(0.0, near.y))))));
+    let warm = at(uv + shift + vec2f(apart, 0.0));
+    let cool = at(uv + shift - vec2f(apart, 0.0));
+    let split = warm * vec3f(0.93, 0.54, 0.12) + cool * vec3f(0.07, 0.46, 0.88);
+    c = mix(c, split, smoothstep(0.02, 0.22, tear) * smoothstep(0.0, 0.025, lit));
+  }
+  if (stun > 0.0) {
+    let second = vec2f(0.016 + 0.006 * sin(t * 1.1) * moves, 0.005) * stun;
+    let tint = vec3f(0.5) + vec3f(0.42, 0.04, -0.38) * tear;
+    c = mix(c, mix(at(uv - second), at(uv + second), tint), 0.55 * stun);
+  }
+  let soft = max(max(air * 0.8 * smoothstep(0.3, 0.95, r), out0), stun * 0.35);
+  if (air + out0 + stun > 0.0) {
+    let w = soft * 0.0075 * vec2f(1.0 / uniforms.clock.w, 1.0);
+    let round = at(uv + w * vec2f(1.0, 0.0)) + at(uv + w * vec2f(0.5, 0.87)) + at(uv + w * vec2f(-0.5, 0.87)) + at(uv - w * vec2f(1.0, 0.0)) + at(uv - w * vec2f(0.5, 0.87)) + at(uv - w * vec2f(-0.5, 0.87));
+    c = mix(c, round / 6.0, min(1.0, soft * 2.0));
+  }
+  if (dark > 0.0) {
+    let deep = dark * (2.0 - dark);
+    let shade = mix(1.0, 0.07, smoothstep(0.18, 1.0, r));
+    c = mix(c, c * (0.55 + 0.45 * smoothstep(0.02, 0.3, luma(c))) * shade, deep);
+  }
+  if (night > 0.0) {
+    let l = luma(c);
+    let a = vec2f(0.012 / uniforms.clock.w, 0.012);
+    let b = a * 3.6;
+    let glare = (lamp(uv + vec2f(a.x, 0.0)) + lamp(uv - vec2f(a.x, 0.0)) + lamp(uv + vec2f(0.0, a.y)) + lamp(uv - vec2f(0.0, a.y))) * 0.2 + (lamp(uv + b * 0.7) + lamp(uv - b * 0.7) + lamp(uv + b * vec2f(0.7, -0.7)) + lamp(uv + b * vec2f(-0.7, 0.7)) + lamp(uv + vec2f(b.x, 0.0)) + lamp(uv - vec2f(b.x, 0.0))) * 0.13;
+    var seen: f32 = 1.05 * l / (l + 0.11);
+    let grain = hash(floor(fragmentInputs.vUV / (uniforms.pixel.xy * 1.6)) + uniforms.pixel.z * 17.0) - 0.5;
+    seen = max(0.0, seen * (0.86 + 0.14 * step(0.5, fract(fragmentInputs.vUV.y / uniforms.pixel.y / 3.0))) + grain * 0.34 * sqrt(l) * (1.0 - 0.6 * l));
+    seen += glare * (1.0 - 0.55 * min(1.0, seen));
+    var green: vec3f = mix(vec3f(0.05, 0.78, 0.30), vec3f(0.80, 1.0, 0.72), smoothstep(0.55, 1.5, seen)) * min(seen, 1.15);
+    let hue = clamp(c / max(l, 0.02) - 1.0, vec3f(-1.0), vec3f(1.6));
+    green *= 1.0 + 0.24 * hue;
+    green *= mix(1.0, 0.45, smoothstep(0.72, 1.2, r));
+    c = mix(c, green, night);
+  }
+  if (heat > 0.0) { c = mix(c, c * vec3f(1.13, 0.97, 0.78) + vec3f(0.20, 0.062, 0.004) * smoothstep(0.35, 1.15, r) * (0.7 + 0.3 * noise(vec2f(p.x * 2.0, p.y * 1.5 - t * 0.6))), heat); }
+  if (poison > 0.0) {
+    let drift = cloud(p * 1.5 + vec2f(t * 0.05, -t * 0.035) + cloud(p * 1.2 - t * 0.02) * 1.8);
+    let veil = smoothstep(0.55, 1.25, r + (drift - 0.5) * 0.9);
+    c = mix(c, c * vec3f(0.80, 1.04, 0.42), 0.7 * poison);
+    c = mix(c, vec3f(0.36, 0.47, 0.03) * (0.15 + drift * 1.05), veil * 0.8 * poison);
+  }
+  if (cold > 0.0) {
+    c = mix(c, c * vec3f(0.80, 0.95, 1.14) + vec3f(0.012, 0.03, 0.055) * r, cold * smoothstep(0.15, 0.9, r));
+    let frost = mix(vec3f(0.24, 0.42, 0.60), vec3f(0.86, 0.94, 1.0), needles) * (0.62 + 0.24 * ice);
+    c = mix(c, frost, ice * mix(0.38, 0.92, max(needles, ice * ice * 0.75)) * smoothstep(0.0, 0.45, cold));
+  }
+  if (shock > 0.0) {
+    let dust = mix(vec3f(1.0), uniforms.hue.rgb, 0.6);
+    c = max(vec3f(0.0), c * (1.0 - 0.10 * tear + 0.30 * grit) + dust * (grit * 0.05 + 0.014 * tear));
+  }
+  if (hurt > 0.0) {
+    let edge = smoothstep(0.52, 1.15, r) * (0.72 + 0.28 * beat);
+    c = mix(c, vec3f(luma(c)), 0.3 * hurt);
+    c = mix(c, vec3f(0.50, 0.012, 0.03) * (0.45 + 0.9 * luma(c)), edge * 0.92 * hurt);
+  }
+  if (air > 0.0) {
+    c = mix(c, luma(c) * vec3f(0.90, 0.97, 1.06), 0.82 * air);
+    c *= 1.0 - 0.1 * air;
+    let open = mix(1.2, 0.5, air) - 0.07 * air * (1.0 - breath) - 0.02 * air * beat;
+    c *= 1.0 - 0.86 * min(1.0, air * 2.2) * smoothstep(open, open + 0.6, r);
+  }
+  if (out0 > 0.0) {
+    let lid = length(middle * vec2f(0.72, 1.1));
+    let gap = mix(1.35, -0.5, out0);
+    c = mix(c, vec3f(luma(c)), 0.9 * out0) * (1.0 - 0.35 * out0);
+    c *= 1.0 - smoothstep(gap, gap + 0.45, lid);
+  }
+  c += (hash(fragmentInputs.position.xy + uniforms.pixel.z * moves) - 0.5) / 200.0 * step(0.004, luma(c));
+  fragmentOutputs.color = vec4f(clamp(c, vec3f(0.0), vec3f(1.0)), 1.0);
+}`;
