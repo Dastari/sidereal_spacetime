@@ -24,6 +24,7 @@ import {
 } from "./native_cloud_composition_r002";
 import { composeClearedToxicReferenceWeather } from "./toxic_fog_reference_clearance";
 import { buildReferenceVolcanicSmoke } from "./reference_volcanic_smoke_build";
+import type { namedPieces, PlanetPart } from "./coarser-planet";
 import { referenceShadowRadius } from "./reference_shadow_radius";
 
 export type ReviewedBuildInput = {
@@ -169,6 +170,17 @@ export function composeReviewedPlanet(
     smoke,
   };
 }
-export type ReviewedBuildResult = ReturnType<typeof composeReviewedPlanet> & {
+export type ReviewedBuildResult = Omit<
+  ReturnType<typeof composeReviewedPlanet>,
+  "batches" | "weather"
+> & {
+  batches: (
+    ReturnType<typeof composeReviewedPlanet>["batches"][number] | PlanetPart
+  )[];
+  weather?:
+    | ReturnType<typeof composeReviewedPlanet>["weather"]
+    | (Omit<PlanetPart, "ranges"> & { ranges?: PlanetPart["ranges"] });
+  /** The pieces at which lights stand, when the batches do not name them any more. */
+  emitters?: ReturnType<typeof namedPieces>;
   buildMs: number;
 };

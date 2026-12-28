@@ -47,9 +47,6 @@ const overlays: readonly [DebugFeature, string][] = [
   ["collision", "Collision"],
 ];
 const experiments: readonly [DebugFeature, string][] = [
-  ["captureListCache", "Capture list cache"],
-  ["captureOnMotion", "Capture on motion"],
-  ["captureGlobalsOnly", "Capture globals only"],
   ["exhaustInstances", "Exhaust instances"],
 ];
 type Finish = Exclude<keyof RenderQuality, "renderScale" | "fogMotion">;
