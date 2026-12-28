@@ -609,8 +609,9 @@ export function startUndocking(
   if (!berth.control)
     throw new SenderError("This station has no docking control");
   leaveStationBerth(ctx, { operationId });
+  const [legX, legY] = berth.gate || [];
   giveOrder(ctx, order, berth, sequence, {
-    ...{ stage: "Undocking", leaves: true },
+    ...{ stage: "Undocking", leaves: true, legX, legY },
     dock: `${berth.claim.stationId}/${berth.claim.berthId}`,
   });
 }

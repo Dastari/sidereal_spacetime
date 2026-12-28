@@ -119,17 +119,23 @@ interface Locker {
   matrix: Matrix;
 }
 /** The furniture of a ship that shows what it holds, by the key of its storage. */
-export function showingStorageOf(
+export const showingStorageOf = (
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
+) => storagesOf(doc, catalog, (design) => SHOWING_STORAGE.has(design));
+/** Storages of these designs, by their keys: where they stand and what they are called in the ship. */
+export function storagesOf(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  wanted: (design: string) => boolean,
 ) {
   const local = prefabToShipMetres(doc),
     objects = prefabShipObjects(doc, catalog).filter((o) =>
-      SHOWING_STORAGE.has(o.designId ?? ""),
+      wanted(o.designId ?? ""),
     );
   return new Map(
     prefabCargoSockets(doc, 0, catalog)
-      .filter((s) => SHOWING_STORAGE.has(s.designId))
+      .filter((s) => wanted(s.designId))
       .map(({ key, designId, centreM: [x, y], facing }): [string, Locker] => {
         const object = objects.find(({ min, max }) => {
           const at = local([(min[0] + max[0]) / 2, (min[1] + max[1]) / 2]);

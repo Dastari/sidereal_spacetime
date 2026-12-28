@@ -38571,6 +38571,60 @@
           "bytes": 1019660
         }
       ]
+    },
+    {
+      "path": "assets/ci/cabin-furniture-r002-lfs.tar.xz",
+      "bytes": 37908,
+      "sha256": "6a558afec937c100dfa67812afb505fa61ab8efb42e0c2b41dbff80ddd29b720",
+      "objects": [
+        {
+          "sha256": "3b8346b8e65ef516d0d9d7e95e3f646398f060ae54c456f423ec8a54e4199ac6",
+          "bytes": 4938
+        },
+        {
+          "sha256": "44ad3b563b243419ba3352bc22e0571d0c717fa60e7312f86b4b07eba39dc0d9",
+          "bytes": 7696
+        },
+        {
+          "sha256": "54c46fa3ca5ee67274592fd0c01f4af907dbe319dc152ec793e21c9ae748c148",
+          "bytes": 4102
+        },
+        {
+          "sha256": "7f7a74bc28a768d5f111d7142abdad8ac8f5a82d14794deba10220e8f8f9096f",
+          "bytes": 5498
+        },
+        {
+          "sha256": "beb9908bf954d452bbd841805bca9dda1c1af1c313cc40294fe1e03772147fba",
+          "bytes": 3866
+        },
+        {
+          "sha256": "c444641af0192b6aae9137c9671e1487bced7b24665959945c6d75263ec35974",
+          "bytes": 2760
+        },
+        {
+          "sha256": "ef117c9a642f9810c1e566a3da46f2294d8c01da114bed0c12479bfdebbc17f7",
+          "bytes": 8408
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-rooms-r001-lfs.tar.xz",
+      "bytes": 149736,
+      "sha256": "7834429afcbc8b04b7edcbacf4a77e4126a2628306173e4c71368681c48a616b",
+      "objects": [
+        {
+          "sha256": "10ac45f5e3bf4e2801e05b7544c17b6ed0d9ab20b45bddf8f4731616c2f2f201",
+          "bytes": 256648
+        },
+        {
+          "sha256": "b5d679085a09390dd1af320303e788e8326f86e610886b5c7444c41b6a0c893e",
+          "bytes": 743128
+        },
+        {
+          "sha256": "e470cf1a406a1f9aaeef409441e418839002b6246fce4bede45846b86e0c3ac7",
+          "bytes": 331712
+        }
+      ]
     }
   ]
 }

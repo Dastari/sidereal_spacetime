@@ -2173,7 +2173,9 @@ export function ownRepairOffer(
   const { db } = ctx,
     actor = activeCharacterFor(db, ctx.sender);
   if (!actor?.connected) return [];
-  if (actor.shipId) return repairOfferFor(ctx, actor, actor.shipId);
+  // On foot on a station its id stands there: then it is about their own ships at a berth.
+  if (db.gameShipAccess.shipId.find(actor.shipId))
+    return repairOfferFor(ctx, actor, actor.shipId);
   return [...db.gameShipAccess.by_owner.filter(actor.owner)].flatMap(
     ({ shipId }) => repairOfferFor(ctx, actor, shipId),
   );

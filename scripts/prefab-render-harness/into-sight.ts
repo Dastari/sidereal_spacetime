@@ -69,8 +69,10 @@ const body =
       gates: [
         {
           ...{ id: `gate-${look}`, look, factionId: "federation", heading: 0 },
-          ...{ phase: "standby", elapsed: 0, length: 0, busy: false },
-          ...{ arriving: 0, shipId: "", ...at },
+          // `?open`: the way is open, so its rings turn and shine.
+          phase: q.has("open") ? "opening" : "standby",
+          ...{ elapsed: 0, length: 0, busy: false },
+          ...{ arriving: q.has("open") ? 1 : 0, shipId: "", ...at },
         },
       ],
     }),

@@ -18,6 +18,10 @@ import {
   stationFurnishFilesOf,
   stationFurnishPiecesOf,
 } from "./game-furnish";
+import files from "./piece-files.json";
+
+const pieceFiles: Record<string, string[] | undefined> = files,
+  groupOf = (url: string) => /([^/]+)\.glb$/.exec(url)![1]!;
 
 const fileOf = new Map(
   STATION_FURNISH_URLS.flatMap((url) =>
@@ -41,6 +45,17 @@ const recording = (used: Set<string>): StationKit => {
   };
 };
 
+/** A piece that is not on the list is missing for good in a room drawn before its file is there. */
+it("knows the file of every piece", () => {
+  const unlisted = STATION_FURNISH_URLS.filter((url) =>
+    url.includes("/furnish-"),
+  ).flatMap((url) =>
+    readRuntimeKit(url)
+      .map(({ id }) => id)
+      .filter((id) => !pieceFiles[groupOf(url)]?.includes(id)),
+  );
+  expect(unlisted).toEqual([]);
+});
 it("waits for the files that a station uses in its rooms and outside, and for no others (#2435)", () => {
   for (const { id, revision } of STATION_PLANS) {
     const station = stationStructure(id, revision)!,

@@ -51,7 +51,7 @@ const OUTLINE: Pt[] = [
 ];
 export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "ind.m.mule-plan",
-  revision: 5,
+  revision: 6,
   name: "Mule",
   description:
     "Mining hauler: ore comes in on one side, goods leave on the other, and the crew eats by the window between.",
@@ -169,11 +169,11 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("crate-8", crate, [5.3, 6.8], "fore"),
     fixture("crate-9", crate, [11.8, 5.6], "aft"),
     fixture("crate-10", crate, [11.8, 6.6], "aft"),
-    fixture("crate-11", crate, [10.9, 2.1], "port"),
-    fixture("bench-1", bench, [13.4, -4.8], "port"),
-    fixture("bench-2", bench, [14.9, -4.8], "port"),
-    fixture("locker-1", locker, [15.35, -1.7], "starboard"),
-    fixture("locker-2", locker, [16.05, -2.2], "starboard"),
+    fixture("crate-11", crate, [11.8, 4.6], "aft"),
+    fixture("bench-1", bench, [13.2, -4.8], "fore"),
+    fixture("bench-2", bench, [13.2, -2.2], "fore"),
+    fixture("locker-1", locker, [15.3, -1.7], "starboard"),
+    fixture("locker-2", locker, [16.05, -1.7], "starboard"),
     fixture("suits-1", "cabin.locker.suit", [17.2, -2.95], "fore"),
     fixture("suits-2", "cabin.locker.suit", [17.2, -4.8], "port"),
     fixture(
@@ -193,6 +193,10 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("toilet", "cabin.toilet", [19.15, 4.1], "starboard"),
     fixture("basin", "cabin.basin", [18.2, 4.25], "starboard"),
     fixture("chair", "shipyard.equipment.pilot-seat", [25, -0.5], "fore"),
+    fixture("pump", "cabin.pump", [14.5, -3.9], "port"),
+    fixture("drill", "cabin.drill", [15.7, -4.8], "port"),
+    fixture("lock-bench", "cabin.bench.1", [20.2, -1.7], "starboard"),
+    fixture("lifter", "cabin.lifter", [11.65, 2.3], "aft"),
   ],
   wakeBeside: "bunk-a",
   logic: lockLogic({

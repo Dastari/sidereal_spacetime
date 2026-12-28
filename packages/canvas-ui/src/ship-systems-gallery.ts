@@ -1,8 +1,4 @@
-import {
-  drawAbilitySlot,
-  drawHelmAbilities,
-  drawSkillNote,
-} from "./ability-bar";
+import { drawAbilitySlot, drawHelmAbilities } from "./ability-bar";
 import { drawSpecimens, type KitPage } from "./kit/gallery-page";
 import type { Rect } from "./layout";
 import {
@@ -405,17 +401,6 @@ const skills: KitPage = {
                   state(id, slot),
                   use,
                 ),
-              ),
-          },
-          {
-            label: "Above them while a skill runs: what it does now",
-            height: 34,
-            draw: (r) =>
-              drawSkillNote(
-                ui,
-                r.x,
-                r.y + 30,
-                "People within 4 m can take your map now",
               ),
           },
         ],

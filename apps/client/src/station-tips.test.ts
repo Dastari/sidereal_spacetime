@@ -325,6 +325,46 @@ test("the terminal of a shop and the board of its jobs open their page, each fro
   ]);
 });
 
+test("E talks with whoever one stands before, also over a computer on the desk", () => {
+  const missed: string[] = [];
+  for (const planId of ["keystone", "nelcynda"] as const) {
+    const plan = planId === "nelcynda" ? NELCYNDA_PLAN : undefined,
+      station = stationStructure(planId, plan?.revision ?? 3)!;
+    for (const npc of npcPlaces(station).values()) {
+      const [x, y] = npc.shopId ? npc.desks[0]! : npc.faces,
+        far = npc.shopId ? 1 : 1.9 / Math.hypot(x - npc.x, y - npc.y),
+        at = { x: npc.x + (x - npc.x) * far, y: npc.y + (y - npc.y) * far };
+      const tip = readObjectTip({
+        ...stationTips(station, {
+          spot: {
+            station: {
+              stationId: "s",
+              planId,
+              planRevision: station.plan.revision,
+            },
+            deck: npc.deck,
+            ...at,
+          },
+          sitting: false,
+          people: [],
+          lines: [],
+          shops: {
+            counter: (shop) => ({ panel: shop.id, label: "Open" }),
+            ware: () => undefined,
+          },
+        }),
+        actor: { pose: "standing" },
+        at,
+        facing: Math.atan2(npc.x - at.x, npc.y - at.y),
+      });
+      // At a bar one sits down first, unless there is a job.
+      if (!/^(Talk with|Sit on BAR STOOL)/.test(tip?.rows[0]?.label ?? ""))
+        missed.push(`${npc.id}: ${tip?.rows[0]?.label}`);
+    }
+  }
+  expect(missed).toEqual([]);
+});
+
 test("Use lock belongs to the door or vault in reach, Use computer to the desk", () => {
   const station = stationStructure("keystone", 3)!;
   for (const [id, x, y, label] of [

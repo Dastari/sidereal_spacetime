@@ -2337,10 +2337,10 @@ it("mends a ship at a berth for credits, with material off the shelves (#1442)",
   setCredits(100_000n);
   const [offer] = offers();
   expect(offer).toMatchObject({ repairs: 1, possible: 1, affordable: 1 });
-  // On foot at the station the same offer stands, for the bench of the hangar (#2528).
+  // On foot at the station, whose id then stands for the ship, the same offer stands, for the bench of the hangar (#2528).
   operator((ctx) => {
     const row = ctx.db.character.id.find(me)!;
-    ctx.db.character.id.update({ ...row, shipId: "" });
+    ctx.db.character.id.update({ ...row, shipId: STATION });
   });
   expect(offers()).toEqual([offer]);
   expect(offer!.credits).toBeGreaterThan(0);

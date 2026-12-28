@@ -1,4 +1,5 @@
 import { createSmoke } from "./ship-smoke";
+import { dice } from "./ship-impacts";
 import { MISSILE_TRAIL } from "./environment/fog-stir";
 import {
   Shape,
@@ -265,6 +266,8 @@ function drawImpact(
   const t = (now - b.start) / ((emp ? 980 : 640) * slow);
   // With reduced motion the still light of the impact says enough.
   if (t >= 1 || reduced) return false;
+  // Shot down: its warhead never went off.
+  if (row.payload === "intercept") return false;
   // Join the last received position to the server contact. No fabricated
   // trajectory for expired missiles or contacts outside the observed set.
   if (last && t < 0.11) {
@@ -286,7 +289,7 @@ function drawImpact(
       );
   }
   const radius = Math.max(0.15, row.radiusM);
-  const fade = (1 - t) ** 1.3;
+  const fade = (1 - t) ** (emp ? 1.3 : 2.4);
   const front = radius * (1 - (1 - t) ** 3);
   const pressure = (r: number, energy: number, col: number) => {
     const extent = r / 0.94;
@@ -313,33 +316,38 @@ function drawImpact(
       ...([tint, 1.9 * fade * fade] as const),
     );
   const phase = Number(row.impactMicros % 997n) * 0.017;
-  const count = cluster ? 8 : 14;
+  const count = cluster ? 8 : 9;
   for (let i = 0; i < count; i++) {
     const angle = (i * Math.PI * 2) / count + phase;
     const dx = Math.sin(angle),
       dz = Math.cos(angle);
     const extent = (0.68 + 0.28 * Math.cos(i * 2.72)) * radius;
     if (emp) {
-      // Connect a flickering polygonal discharge just inside the wave.
-      const start = front * (0.85 + 0.12 * Math.sin(angle * 5 + t * 53));
-      const next = angle + (Math.PI * 2) / count;
-      const end = front * (0.85 + 0.12 * Math.sin(next * 5 + t * 53));
-      const u = Math.sin(next) * end - dx * start,
-        v = Math.cos(next) * end - dz * start;
-      const length = Math.hypot(u, v);
-      if (length > 0.01)
-        batch.strip(
-          Shape.Beam,
-          x + dx * start,
-          HEIGHT,
-          z + dz * start,
-          u / length,
-          v / length,
-          length,
-          0.088 * scale,
-          pale,
-          fade,
-        );
+      // Short bolts jump about inside of the wave, never twice in the same place.
+      const flick = Math.floor((now - b.start) / 70),
+        h = dice(flick * 13 + i * 7 + phase),
+        g = dice(flick * 5 + i * 11 + phase);
+      if (h < 0.35) continue;
+      const long = 0.25 + 0.45 * g,
+        bolt = (k: number): readonly [number, number] => {
+          const a = angle + h * 1.4 + (long * k) / 3,
+            r =
+              front *
+              (0.62 + 0.3 * g + 0.2 * (dice(flick * 3 + i * 17 + k) - 0.5));
+          return [x + Math.sin(a) * r, z + Math.cos(a) * r];
+        };
+      let [ax, az] = bolt(0);
+      for (let k = 1; k < 4; k++) {
+        const [bx, bz] = bolt(k),
+          length = Math.hypot(bx - ax, bz - az);
+        if (length > 0.01)
+          batch.strip(
+            ...([Shape.Beam, ax, HEIGHT, az] as const),
+            ...([(bx - ax) / length, (bz - az) / length, length] as const),
+            ...([0.13 * scale, tint, 1.5 * fade] as const),
+          );
+        [ax, az] = [bx, bz];
+      }
     } else {
       const distance = extent * Math.min(1, t * 2.6);
       const tail = Math.min(distance, 1.28 * scale * fade);

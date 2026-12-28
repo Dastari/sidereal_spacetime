@@ -56,6 +56,7 @@ import { ShipFinishes } from "./prefab-ship/ship-finishes";
 import { createLinePlan } from "./station-factory/plan";
 import { ShipSkin } from "./structure/skin";
 import { DISPLAY_ATTRIBUTE, SignDisplay } from "./station-signs/display";
+import { openRoomSample } from "./prefab-ship/open-room";
 import { InstrumentGlass } from "./prefab-ship/instrument-glass";
 import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
@@ -413,6 +414,17 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     expectClean(failures, "signal light bars");
     expect(modules).toBeGreaterThan(0);
     bars.dispose();
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles the look into a room that stands open to space", async () => {
+    const scene = sceneWithCamera(),
+      mesh = openRoomSample(scene);
+    mesh.isVisible = true;
+    const { failures, glsl } = await compileScene(scene);
+    expectClean(failures, "open room");
+    expect(glsl).toBeGreaterThan(0);
+    mesh.dispose(false, true);
     scene.dispose();
   }, 30_000);
 
