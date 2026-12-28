@@ -385,10 +385,12 @@ export function* wallPrintSteps(
   furnish?: StationFurnish,
   /** An exterior needs just the walls of the room open to space. */
   onlyRoom?: string,
+  signs?: PrintLayout["signs"],
 ): Generator<void, WallPrint[]> {
   const key = furnish ?? plan;
   let layout = known.get(key);
   if (!layout) known.set(key, (layout = { rooms: new Map() }));
+  if (signs) layout.signs ??= signs;
   if (onlyRoom !== undefined)
     return (
       layout.rooms.get(onlyRoom) ??

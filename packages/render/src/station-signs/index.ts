@@ -18,15 +18,17 @@ import { roomIcon } from "@sidereal/content/station-sign-icons";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
   doorSignReader,
-  stationDoorSigns,
   stationEscapes,
-  stationSigns,
   stationWays,
   type StationDoorSign,
   type StationFacing,
   type StationGuide,
 } from "@sidereal/content/station-wayfinding";
-import { FACING_DIR, stationFloor } from "@sidereal/sim/station-floor-signs";
+import {
+  FACING_DIR,
+  stationFloor,
+  stationPanelLayout,
+} from "@sidereal/sim/station-floor-signs";
 import { ARMOURY_ROOM, uniquesRacks } from "@sidereal/sim/station-armoury";
 import { stationFurnishTags } from "@sidereal/sim/station-furnish-signs";
 import { stationFixtureSize } from "@sidereal/sim/station-structure";
@@ -235,7 +237,7 @@ export function createStationSigns(
     floor = { ...wholeFloor, prints: wholeFloor.prints.filter(cared) };
   const wallPrints = wallPrintsOf(plan, furnish).filter(cared);
   const tags = furnish && furnished ? stationFurnishTags(plan, furnish) : [];
-  const overhead = stationSigns(plan);
+  const { signs: overhead, doors: allDoors } = stationPanelLayout(plan);
   const boards = plan.fixtures.some((f) => f.kind === "berth-board")
     ? stationBerthBoards(plan, stationWays(plan))
     : [];
@@ -243,7 +245,6 @@ export function createStationSigns(
   let shutGates: ReadonlySet<string> = new Set();
   let berths: ReadonlyMap<string, BerthNow> = new Map();
   let supplies: readonly SupplyNow[] = [];
-  const allDoors = stationDoorSigns(plan);
   const neonDoors = stationNeons(plan, allDoors);
   /** An open arch has no sign of its own, unless a shop's neon hangs over it. */
   const hangars = new Set(plan.berths.map(({ hangar }) => hangar));

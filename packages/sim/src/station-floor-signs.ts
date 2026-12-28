@@ -230,6 +230,15 @@ const sharedParts = new WeakMap<
     })
   | undefined
 >();
+/** Fixed directions for drawing. Reuse the routes that placed the floor
+ * lettering. Power, locks and the current destination live on the view. */
+export function stationPanelLayout(plan: StationPlan) {
+  const parts = sharedParts.get(plan);
+  return {
+    signs: parts?.signs ?? stationSigns(plan),
+    doors: parts?.doors ?? stationDoorSigns(plan),
+  };
+}
 function* partsOf(plan: StationPlan) {
   const floorLines = stationFloorLines(plan);
   yield;
@@ -1075,7 +1084,7 @@ function* floorSteps(
   }
 
   // A room's own name only where no board over a door and no wall says it.
-  const wallPrints = yield* wallPrintSteps(plan, furnish);
+  const wallPrints = yield* wallPrintSteps(plan, furnish, undefined, signs);
   const neons = new Set(stationNeons(plan, doors).map(({ door }) => door));
   const named = new Set([
     ...doors
