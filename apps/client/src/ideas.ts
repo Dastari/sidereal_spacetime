@@ -35,7 +35,12 @@ const far = (metres: number) =>
     ? `${Math.max(1, Math.round(metres / 100)) * 100} m`
     : `${(metres / 1000).toFixed(1)} km`;
 
-export function ideaInSpace(at: Surroundings): string | undefined {
+export interface Idea {
+  readonly text: string;
+  /** A person or a station, for the marker and the autopilot. Written as in a quest. */
+  readonly leadsTo?: string;
+}
+export function ideaInSpace(at: Surroundings): Idea | undefined {
   const near = <T>(things: readonly T[], place: (one: T) => [number, number]) =>
       things
         .map((one) => {
@@ -54,6 +59,7 @@ export function ideaInSpace(at: Surroundings): string | undefined {
           ? [
               {
                 again: !!row,
+                person: npcId(shop.planId, shop.id),
                 keeper:
                   npcProfile(npcId(shop.planId, shop.id))?.name ?? shop.name,
                 station: one.name,
@@ -65,16 +71,26 @@ export function ideaInSpace(at: Surroundings): string | undefined {
     job = jobs.find(({ again }) => !again) ?? (field ? undefined : jobs[0]);
   // What they have never done goes first, then the rocks, then the same work again.
   if (job)
-    return `For a patrol, ask ${nameText(job.keeper)} on ${nameText(job.station)}.`;
+    return {
+      text: `For a patrol, ask ${nameText(job.keeper)} on ${nameText(job.station)}.`,
+      leadsTo: `person:${job.person}`,
+    };
   if (field)
-    return `You could cut ore in the ${nameText(field.one.name)}, ${far(field.metres)} away.`;
+    return {
+      text: `You could cut ore in the ${nameText(field.one.name)}, ${far(field.metres)} away.`,
+    };
   const [home] = stations;
   if (home)
-    return `You could dock at ${nameText(home.one.name)}, ${far(home.metres)} away, and ask for work.`;
+    return {
+      text: `You could dock at ${nameText(home.one.name)}, ${far(home.metres)} away, and ask for work.`,
+      ...(home.one.planId && { leadsTo: `station:${home.one.planId}` }),
+    };
   if (!at.flight) return undefined;
-  return at.flight.seated
-    ? `Open the map (${at.flight.key}) to choose a destination.`
-    : `Walk to the bridge. Take the helm (${at.flight.key}) to fly.`;
+  return {
+    text: at.flight.seated
+      ? `Open the map (${at.flight.key}) to choose a destination.`
+      : `Walk to the bridge. Take the helm (${at.flight.key}) to fly.`,
+  };
 }
 
 const KEY = "sidereal.ideas";

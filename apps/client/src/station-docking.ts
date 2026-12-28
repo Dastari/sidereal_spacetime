@@ -735,7 +735,7 @@ function waiting(
 export function dockingPanel(
   db: Db,
   pilot: boolean,
-  request: { pending: boolean; error: string },
+  request: { pending: boolean; error: string } = { pending: false, error: "" },
   /** Its computer and its engines could follow the docking control of a station. */
   follows = false,
 ): (DockingPanelState & { stationId: string }) | undefined {
