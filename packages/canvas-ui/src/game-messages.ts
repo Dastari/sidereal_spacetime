@@ -3,6 +3,7 @@
 import { ago } from "./chart-memory";
 import type { ContextNotice } from "./context-notice";
 import { nameText } from "./kit/display/text";
+import type { BannerProps } from "./kit/overlays/toast";
 import type { Message } from "./message-line";
 import { rescueText, type RescueState } from "./rescue-panel";
 import type { TargetHint } from "./target-window";
@@ -17,6 +18,8 @@ interface Passing {
 export interface MessageSources {
   readonly connection?: string;
   readonly error?: string;
+  /** What concerns the page and not the game. */
+  readonly page?: BannerProps;
   readonly dismissError?: () => void;
   readonly suit?: {
     readonly reason: string;
@@ -97,6 +100,16 @@ export function gameMessages(s: MessageSources): Message[] {
               run: s.callTow,
             }
           : undefined,
+    });
+  }
+  if (s.page) {
+    const { title, text, actions, dismiss } = s.page,
+      [act] = actions ?? [];
+    out.push({
+      ...{ id: "page:" + title, icon: "rotate-cw", title, text, hide: dismiss },
+      action: act && {
+        ...{ id: act.id ?? "page-act", label: act.label, run: act.action },
+      },
     });
   }
   if (s.error)

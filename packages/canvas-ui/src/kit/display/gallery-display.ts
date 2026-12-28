@@ -27,6 +27,7 @@ import { drawFlowLine, type FlowLineState } from "./flow-line";
 import { componentImage, page } from "./gallery-samples";
 import { drawMarker } from "../../edge-markers";
 import { drawHitDirection } from "./hit-direction";
+import { drawYou } from "../../you";
 import { drawKeyPrompt, drawPlate, drawReadings, drawValueTag } from "./hud";
 import { drawIcon, type KitIcon } from "./icon";
 import { autoGrid, createStack, row, wrapRow } from "./layout";
@@ -1164,6 +1165,28 @@ const hud = page("hud", "HUD instruments", (ui) => {
               readings,
               { layout: "under", columns: 2 },
             );
+          },
+        },
+        {
+          label: "Your health: full, half, nearly gone, outside in a suit",
+          height: 172,
+          draw: (r) => {
+            const reserves = {
+                oxygenLitres: { current: 62, max: 90 },
+                batteryKJ: { current: 90, max: 300 },
+                propellantKg: { current: 1.1, max: 6 },
+              },
+              c = ui.ctx;
+            for (const [i, health] of [100, 48, 18, 86].entries()) {
+              if (i * 150 + 130 > r.w) break;
+              c.save();
+              c.translate(r.x - 16 + i * 150, 0);
+              drawYou(ui, r.y + r.h, {
+                health: { health, maxHealth: 100 },
+                ...(i === 3 && { suit: { reserves } }),
+              });
+              c.restore();
+            }
           },
         },
         {

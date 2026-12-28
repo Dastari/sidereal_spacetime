@@ -1,4 +1,13 @@
 import { contains, type Rect } from "./layout";
+import {
+  areaKey,
+  besidePerson,
+  clearRoom,
+  roomDown,
+  type Side,
+  workArea,
+  type WorkArea,
+} from "./work-area";
 export type FloatingWindow = {
   id: string;
   rect: Rect;
@@ -7,6 +16,10 @@ export type FloatingWindow = {
   minimumWidth?: number;
   /** Opens this far down, where there is room. */
   top?: number;
+  /** On a wide screen it stands on this side of the person. */
+  side?: Side;
+  /** It stands there now. */
+  aside?: boolean;
   moved?: boolean;
   /** A neighbour has closed: it stays where it is, until there is no room. */
   kept?: boolean;
@@ -77,6 +90,24 @@ function tileWindows(
   return apart;
 }
 
+/** The windows with a side stand beside the person. False when there is no room for all of them. */
+function standAside(panes: Set<FloatingWindow>, area: WorkArea) {
+  const sided = [...panes].filter((p) => p.side),
+    free = sided.filter((p) => !p.moved && !p.kept),
+    stand = [...panes].filter((p) => !free.includes(p)).map((p) => p.rect);
+  const rects = besidePerson(
+    area,
+    free.map((p) => {
+      const { w, h } = p.preferredSize ?? p.rect;
+      return { w, h, least: Math.min(w, p.minimumWidth ?? w), side: p.side! };
+    }),
+    stand,
+  );
+  if (!rects) return false;
+  for (const [i, pane] of free.entries()) pane.rect = rects[i]!;
+  return true;
+}
+
 /** The bounds that let a window fill this room and never leave it. */
 export const around = (room: Rect): Rect => ({
   x: room.x - margin,
@@ -89,7 +120,7 @@ export const around = (room: Rect): Rect => ({
 export class WindowStack {
   readonly windows: FloatingWindow[] = [];
   private readonly desktop?: Desktop;
-  constructor(canvas?: object) {
+  constructor(private readonly canvas?: object) {
     if (canvas) {
       this.desktop = desktops.get(canvas) ?? {
         panes: new Set<FloatingWindow>(),
@@ -124,11 +155,18 @@ export class WindowStack {
     }
     return this.top();
   }
-  open(id: string, rect: Rect, minimumWidth?: number, top?: number) {
+  open(
+    id: string,
+    rect: Rect,
+    minimumWidth?: number,
+    top?: number,
+    side?: Side,
+  ) {
     if (!this.windows.some((w) => w.id === id)) {
       const pane = {
         minimumWidth,
         top,
+        side,
         id,
         rect,
         scroll: 0,
@@ -168,9 +206,10 @@ export class WindowStack {
     window.preferredSize = size;
   }
   clamp(width: number, height: number, bounds?: Rect) {
+    const area = bounds || !this.canvas ? undefined : workArea(this.canvas);
     const boundsKey = bounds
       ? `${bounds.x}:${bounds.y}:${bounds.w}:${bounds.h}`
-      : "";
+      : areaKey(area);
     // Opening, closing or resizing tiles the desktop. Focusing and dragging
     // leave neighbouring panes alone, including during an item transfer.
     if (
@@ -178,24 +217,40 @@ export class WindowStack {
       (this.desktop.width !== width || this.desktop.boundsKey !== boundsKey)
     ) {
       const { panes } = this.desktop;
-      if (!tileWindows(panes, width, bounds)) {
+      if (area && this.desktop.width !== undefined)
         for (const pane of panes) pane.kept = false;
-        tileWindows(panes, width, bounds);
+      const aside = !!area && standAside(panes, area),
+        rest = aside ? new Set([...panes].filter((p) => !p.side)) : panes;
+      for (const pane of panes) pane.aside = aside && !!pane.side;
+      const room = area && !aside ? clearRoom(area) : bounds;
+      if (!tileWindows(rest, width, room)) {
+        for (const pane of panes) pane.kept = false;
+        tileWindows(rest, width, room);
       }
       this.desktop.width = width;
       this.desktop.boundsKey = boundsKey;
     }
-    const minX = bounds ? bounds.x + margin : margin;
-    const maxW = bounds
-      ? Math.max(1, bounds.w - margin * 2)
-      : Math.max(1, width - 16);
-    const maxH = bounds
-      ? Math.max(1, bounds.h - margin * 2)
-      : Math.max(1, height - 100);
-    const maxXEdge = bounds ? bounds.x + bounds.w - margin : width - margin;
-    const minYBase = bounds ? bounds.y + margin : 64;
-    const maxYEdge = bounds ? bounds.y + bounds.h - margin : height - 16;
     for (const window of this.windows) {
+      if (area && window.aside && !window.moved) {
+        window.rect.h = Math.min(
+          window.preferredSize?.h ?? window.rect.h,
+          roomDown(area, window.rect),
+        );
+        area.windows.push(window.rect);
+        continue;
+      }
+      const limit =
+        area && window.side && !window.moved ? clearRoom(area) : bounds;
+      const minX = limit ? limit.x + margin : margin;
+      const maxW = limit
+        ? Math.max(1, limit.w - margin * 2)
+        : Math.max(1, width - 16);
+      const maxH = limit
+        ? Math.max(1, limit.h - margin * 2)
+        : Math.max(1, height - 100);
+      const maxXEdge = limit ? limit.x + limit.w - margin : width - margin;
+      const minYBase = limit ? limit.y + margin : 64;
+      const maxYEdge = limit ? limit.y + limit.h - margin : height - 16;
       const w = Math.min(
         this.desktop
           ? window.rect.w
@@ -203,8 +258,8 @@ export class WindowStack {
         maxW,
       );
       const h = Math.min(window.preferredSize?.h ?? window.rect.h, maxH);
-      const minY = bounds
-        ? Math.min(minYBase, Math.max(bounds.y, maxYEdge - h))
+      const minY = limit
+        ? Math.min(minYBase, Math.max(limit.y, maxYEdge - h))
         : Math.min(64, Math.max(0, height - h - 8));
       window.rect = {
         w,
@@ -212,6 +267,7 @@ export class WindowStack {
         x: Math.max(minX, Math.min(window.rect.x, maxXEdge - w)),
         y: Math.max(minY, Math.min(window.rect.y, maxYEdge - h)),
       };
+      area?.windows.push(window.rect);
     }
   }
   move(

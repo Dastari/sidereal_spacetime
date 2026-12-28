@@ -190,7 +190,7 @@ import type { GroundItemLabel } from "@sidereal/render/ground-items";
 import type { LocalLightLimit } from "@sidereal/render/local-light-budget";
 import type { QualityControls, Preset } from "@sidereal/render/render-quality";
 import { flightButtons, topHudLayout } from "./system-menu-layout";
-import { drawHelmStrip, helmStripRect } from "./helm-strip";
+import { shipSpeed, drawHelmStrip, helmStripRect } from "./helm-strip";
 import {
   drawStripCells,
   drawStripRule,
@@ -376,6 +376,9 @@ import {
   type ShipHudState,
 } from "./ship-hud";
 import { createDiagnosticsUI } from "./diagnostics";
+import { followPageNotice, holdPageNotice, pageNotice } from "./notice";
+import { setWorkArea } from "./work-area";
+import { drawYou, showsYou, youRect } from "./you";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
 import { contains, destinationBearing, overlaps, type Rect } from "./layout";
 
@@ -2124,7 +2127,7 @@ export function createGameUI(
       life: () => state.vitals && state.vitals.health / state.vitals.maxHealth,
       status: () => {
         const r = playerStatusRect(ui.width, ui.height, false);
-        return ui.width >= 1260 ? r : undefined;
+        return showsYou(ui.width, ui.height) ? r : undefined;
       },
     },
   );
@@ -2507,9 +2510,79 @@ export function createGameUI(
   };
   /** Where the last paint put the readings, so ground labels stay clear. */
   let hudReadings: Rect | undefined;
+  const beaconWords = () =>
+    !state.eva || state.vitals?.state === "dead"
+      ? undefined
+      : state.eva.beacon
+        ? "Cancel rescue beacon"
+        : state.eva.stranded
+          ? "Emergency return"
+          : undefined;
+  const around = (rects: readonly Rect[]): Rect => {
+    const x = Math.min(...rects.map((r) => r.x)),
+      y = Math.min(...rects.map((r) => r.y));
+    return {
+      ...{ x, y },
+      w: Math.max(...rects.map((r) => r.x + r.w)) - x,
+      h: Math.max(...rects.map((r) => r.y + r.h)) - y,
+    };
+  };
+  /** The player: read anew each time, it is painted alone. */
+  const drawRing = (openLocker?: () => void) =>
+    drawYou(ui, ui.height, {
+      health: state.vitals,
+      suit: state.eva,
+      speed:
+        state.interior && !state.seated && !state.eva && (state.speed ?? 0) >= 1
+          ? shipSpeed(state.speed!, 0)
+          : undefined,
+      beacon: beaconWords(),
+      openLocker,
+    });
+  /** Beside a window the job they follow stands alone, without its keys. */
+  const drawJob = (): Rect | undefined => {
+    const jobs = (currentActions.quests?.() ?? []).filter((q) => q.tracked),
+      at = { x: ui.width - 276, y: 66, w: 260, h: 0 },
+      h = jobs.length ? drawQuestTracker(ui, at, jobs, 1) : 0;
+    return h ? { ...at, h: h - 8 } : undefined;
+  };
+  /** On a wide screen the column has all that the game says, also beside a window. */
+  const columnSays = () =>
+    !ui.phone &&
+    !touching() &&
+    showsYou(ui.width, ui.height) &&
+    state.hasActor &&
+    state.status === "ready" &&
+    state.vitals?.state !== "dead";
+  /** Beside a window that has the screen: the player, the job they follow and what the game says. */
+  const drawBeside = () => {
+    if (ui.phone || touching() || !showsYou(ui.width, ui.height)) return;
+    if (!columnSays()) return keepClear();
+    hudReadings = undefined;
+    ui.piece(READINGS, () => {
+      hudReadings = drawRing();
+    });
+    const job = drawJob();
+    drawMessageColumn(
+      undefined,
+      [],
+      gainMessage.read(progressState()),
+      state.stationNotice,
+      warned(),
+    );
+    keepClear(job);
+  };
   /** What the game says without being asked. `gain` is read once in each paint. */
   const messagesNow = (gain?: ReturnType<typeof gainMessage.read>) => {
-    if (!state.hasActor || menu || state.vitals?.state === "dead") return [];
+    if (!state.hasActor || state.vitals?.state === "dead") return [];
+    // Over the menu it says only what somebody waits for.
+    if (menu)
+      return columnSays()
+        ? gameMessages({
+            ...{ error: state.error, dismissError: actions.dismiss },
+            ...{ wallMicros: Date.now() * 1000, page: pageWords() },
+          })
+        : [];
     const connected = state.connected && state.status === "ready",
       { suitWarning, stationAttackReport: attack } = state,
       gunsNow =
@@ -2527,8 +2600,9 @@ export function createGameUI(
           : state.connected
             ? state.status.charAt(0).toUpperCase() + state.status.slice(1)
             : "No connection",
-      error: messagesCover() ? undefined : state.error,
+      error: messagesCover() && !columnSays() ? undefined : state.error,
       dismissError: actions.dismiss,
+      page: columnSays() ? pageWords() : undefined,
       suit: connected && suitWarning ? suitMessage(suitWarning) : undefined,
       rescue: connected ? state.rescue : undefined,
       callTow: actions.callTow,
@@ -2583,15 +2657,55 @@ export function createGameUI(
   /** Everything the game says without being asked, on a screen with a mouse or a controller: one column
    * at the bottom right, above what stands there. At most three at a time, the newest last, and under
    * them the signs of what was folded away. */
+  /** What a window says itself, because no column stands beside it. */
+  const ownError = () => (columnSays() ? "" : state.error);
+  /** What the page says, such as a new version. Told here it has no place of its own. */
+  const pageWords = () => {
+    const page = pageNotice();
+    if (page) holdPageNotice(true);
+    return page;
+  };
+  const forgetPage = followPageNotice(() => ui.invalidate());
+  /** Beside the bar where there is room for the words, else over it. */
+  const columnPlace = (bar?: Rect) => {
+    const w = Math.min(360, ui.width * 0.34),
+      right = ui.width - 18,
+      beside = bar ? right - bar.x - bar.w - 10 : w;
+    return { right, w: beside >= 240 ? Math.min(w, beside) : w };
+  };
+  /** Room for two lines in the column while a window is open. */
+  const columnRoom = (bar?: Rect): Rect => {
+    const { right, w } = columnPlace(bar),
+      over = bar && bar.x + bar.w > right - w ? ui.height - bar.y - 4 : 0,
+      h = 104;
+    return { x: right - w, y: ui.height - 14 - over - h, w, h };
+  };
+  /** Windows stand clear of what the player needs beside them. The job gives way first, the health
+   * last. */
+  const keepClear = (job?: Rect, bar?: Rect) =>
+    setWorkArea(
+      ui,
+      ui.phone || touching()
+        ? undefined
+        : {
+            ...{ width: ui.width, height: ui.height },
+            taken: [
+              ...(job ? [job] : []),
+              columnRoom(bar),
+              ...(bar ? [bar] : []),
+              youRect(ui.height),
+            ],
+          },
+    );
   const drawMessageColumn = (
+    bar: Rect | undefined,
     taken: readonly Rect[],
     gain: ReturnType<typeof gainMessage.read>,
     notice: StationWayNotice | undefined,
     shout: WarningView | undefined,
   ) => {
-    const { width, height } = ui,
-      w = Math.min(360, width * 0.34),
-      right = width - 18,
+    const { height } = ui,
+      { w, right } = columnPlace(bar),
       way = wayShown(ui, notice),
       { lines, signs } = messagesShown(
         ui,
@@ -2600,7 +2714,7 @@ export function createGameUI(
           ...(way?.form === "line" ? [wayMessage(way)] : []),
         ],
         false,
-        (height < 620 ? 2 : 3) - (shout ? 1 : 0),
+        (height < 620 || windowOpen() ? 2 : 3) - (shout ? 1 : 0),
       ),
       rects: Rect[] = [];
     let bottom = height - 14;
@@ -2820,6 +2934,7 @@ export function createGameUI(
       !menu && state.status === "ready"
         ? currentActions.qualityHint?.()
         : undefined;
+    holdPageNotice(false);
     if (kitGallery.draw()) return;
     const service = currentActions.readService?.();
     lastService = service;
@@ -2830,19 +2945,26 @@ export function createGameUI(
       if (factions.open) factions.close();
       if (skills.open) skills.close();
       ui.modal = true;
+      drawBeside();
       service.draw(ui);
       return;
     }
     if (factions.open) {
       const live = factionState();
-      if (live) return factions.draw(live, state.pending, state.error);
+      if (live) {
+        drawBeside();
+        return factions.draw(live, state.pending, ownError());
+      }
       factions.close();
     }
     // Read every frame, so a gain made while a window is open is not announced late.
     const gain = gainMessage.read(progressState());
     if (skills.open) {
       const live = progressState();
-      if (live) return skills.draw(live, state.pending, state.error);
+      if (live) {
+        drawBeside();
+        return skills.draw(live, state.pending, ownError());
+      }
       skills.close();
     }
     if (networkInfo.draw() || flightInfo.draw(state)) return;
@@ -3357,23 +3479,29 @@ export function createGameUI(
     hudReadings = undefined;
     words = [];
     // Whoever is dead or without a connection reads that in the middle.
-    if (
-      showStatus &&
-      state.status === "ready" &&
-      state.vitals?.state !== "dead"
-    ) {
+    const alive =
+        state.hasActor &&
+        state.status === "ready" &&
+        state.vitals?.state !== "dead",
+      ringed = !thumbs && showsYou(w, h);
+    if (alive && (showStatus || columnSays())) {
       const r = status;
       const locker =
         inventory &&
+        showStatus &&
         state.interior &&
         state.connected &&
-        state.status === "ready" &&
         !state.seated &&
-        !state.resting &&
-        state.vitals?.state !== "dead"
+        !state.resting
           ? nearbyEvaGear(state.inventory)
           : undefined;
-      const drawReadings = () =>
+      const openLocker = locker
+        ? () => {
+            if (state.inventory)
+              inventory!.openContainer(locker, state.inventory);
+          }
+        : undefined;
+      const drawPlateOf = () =>
         (thumbs ? drawTouchStatus : drawHudStatus)(ui, r, {
           name: state.actorName,
           mode: state.eva
@@ -3393,28 +3521,25 @@ export function createGameUI(
           health: state.vitals,
           ship: shipContext ? state.shipHud : undefined,
           eva: state.eva,
-          openLocker: locker
-            ? () => {
-                if (state.inventory)
-                  inventory!.openContainer(locker, state.inventory);
-              }
-            : undefined,
-          beacon:
-            !state.eva || state.vitals?.state === "dead"
-              ? undefined
-              : state.eva.beacon
-                ? "Cancel rescue beacon"
-                : state.eva.stranded
-                  ? "Emergency return"
-                  : undefined,
+          openLocker,
+          beacon: beaconWords(),
         });
       ui.piece(READINGS, () => {
-        readings = drawReadings();
+        const you = ringed && drawRing(openLocker);
+        readings =
+          you && !(shipContext && showStatus)
+            ? you
+            : you
+              ? around([you, drawPlateOf()])
+              : drawPlateOf();
         // It grew or moved after all, so its surroundings change as well.
         if (hudReadings && !visualStateEqual(hudReadings, readings))
           ui.invalidate();
         hudReadings = readings;
       });
+    }
+    if (ringed && inventory?.isOpen()) questPanel = drawJob();
+    if (alive && showStatus) {
       if (lock) drawAirlockStatus(ui, airlock, lock);
       const beside = (width: number, height: number) =>
         (stationPanel = sidePanelRect(
@@ -4215,6 +4340,7 @@ export function createGameUI(
     }
     if (
       state.error &&
+      !columnSays() &&
       (messagesCover() || !state.hasActor || menu) &&
       (!inventory?.isOpen() || state.status !== "ready")
     ) {
@@ -4410,6 +4536,7 @@ export function createGameUI(
       if (column && state.hasActor)
         instruments.push(
           ...drawMessageColumn(
+            bar,
             [
               ...instruments,
               ...(ui.hits.some((hit) => overlaps(hit.rect, interaction))
@@ -4511,7 +4638,8 @@ export function createGameUI(
           { list: abilities(), use: actions.useAbility },
         );
     }
-    if (!menu) speak();
+    keepClear(questPanel, helm ? undefined : bar);
+    if (!menu || columnSays()) speak();
     if (
       inventory &&
       state.inventory &&
@@ -4525,7 +4653,7 @@ export function createGameUI(
           state.actorName,
           () => inventory.close(),
           state.pending,
-          state.error,
+          ownError(),
           actions.dismiss,
           actions.openService &&
             state.connected &&
@@ -4568,12 +4696,7 @@ export function createGameUI(
       );
     }
     if (!menu && trading() && state.trade && state.inventory)
-      tradeWindow.draw(
-        state.trade,
-        state.inventory,
-        state.pending,
-        state.error,
-      );
+      tradeWindow.draw(state.trade, state.inventory, state.pending, ownError());
     if (canCall()) comms.draw(room);
     else if (comms.isOpen()) comms.close();
     // The panels between the thumbs make way for it, or come back.
@@ -4686,12 +4809,7 @@ export function createGameUI(
     pictured = false;
     paint();
     if (tradeAsks() && state.trade && state.inventory)
-      tradeWindow.draw(
-        state.trade,
-        state.inventory,
-        state.pending,
-        state.error,
-      );
+      tradeWindow.draw(state.trade, state.inventory, state.pending, ownError());
     if (currentActions.practice) {
       const time = currentActions.practice.seconds(),
         phone = !!ui.phone;
@@ -4974,6 +5092,7 @@ export function createGameUI(
       releaseCharacterPreview?.();
       tactical.close();
       touch.dispose();
+      forgetPage();
       disconnectControls();
       inventory?.dispose();
       objectDetails?.dispose();
