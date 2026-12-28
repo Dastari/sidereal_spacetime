@@ -12,8 +12,11 @@ import { Scene } from "@babylonjs/core/scene";
 import { prefabById } from "@sidereal/content/prefabs";
 import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
 import { createAppearFades } from "../appear-fade";
-import { reliefSample } from "./compact-exterior";
+import { farShipSamples } from "./compact-exterior";
 import { publishedShipAccessBytes } from "./wayfarer-access-assets";
+import { moldedLightRig } from "../molded-plastic";
+import { formationLights } from "./formation-lights";
+import { configureShipBatches } from "./ship-palette";
 import { bakeHull } from "./distant-hull";
 import {
   loadRemoteExteriorPrototype,
@@ -71,10 +74,12 @@ it.each(["ind.s.shuttle-plan", "fed.s.wren-plan"])(
     vi.spyOn(BaseTexture.prototype, "isReady").mockReturnValue(true);
     const engine = new NullEngine();
     try {
-      engine.getCaps().instancedArrays = true;
+      const caps = engine.getCaps();
+      caps.instancedArrays = caps.textureFloat = true;
       const scene = new Scene(engine);
       scene.useRightHandedSystem = true;
       createAppearFades(scene);
+      configureShipBatches(scene);
       /** What decides whether a shader is there already. */
       const shaderOf = (mesh: Mesh) => {
         mesh.isReady(true);
@@ -99,15 +104,31 @@ it.each(["ind.s.shuttle-plan", "fed.s.wren-plan"])(
       expect(ship.prepareProxy!()).toBe(true);
       const { proxy } = ship.instantiate(new TransformNode("ship", scene), "a"),
         hull = (proxy.getChildMeshes()[0] as InstancedMesh).sourceMesh,
-        sample = reliefSample(scene);
+        samples = farShipSamples(scene),
+        [paint, lamp] = samples.meshes;
       expect(hull.material!.name).toBe("formation-relief");
-      const { defines } = shaderOf(sample.mesh);
+      const { defines } = shaderOf(paint!);
       expect(defines).toContain("#define INSTANCES");
       expect(defines).toContain("#define APPEARS");
-      expect(shaderOf(sample.mesh)).toEqual(shaderOf(hull));
-      const meshes = scene.meshes.length;
-      sample.dispose();
-      expect(scene.meshes.length).toBe(meshes - 2);
+      expect(shaderOf(paint!)).toEqual(shaderOf(hull));
+      // A larger ship has at least three.
+      const own = ship.sources.filter(
+          (mesh) =>
+            mesh.metadata?.authoredStudy && /^emit_/.test(mesh.material!.name),
+        ),
+        lamps = formationLights([...own, own[0]!.clone("third")])!.mesh;
+      moldedLightRig(scene).include([lamps]);
+      lamps.receiveShadows = true;
+      lamps.createInstance("lamps");
+      expect(shaderOf(lamp!)).toEqual(shaderOf(lamps));
+      const all = () => [scene.meshes, scene.materials, scene.transformNodes],
+        before = all().map((some) => some.length);
+      samples.dispose();
+      expect(all().map((some) => some.length)).toEqual([
+        before[0]! - 4,
+        before[1]! - 4,
+        before[2]! - 1,
+      ]);
     } finally {
       engine.dispose();
       vi.unstubAllGlobals();

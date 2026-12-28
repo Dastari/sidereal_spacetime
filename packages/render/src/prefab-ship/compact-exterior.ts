@@ -10,7 +10,7 @@ import {
   takeTurns,
 } from "../appear-fade";
 import { remoteJointMotion, splitRemoteJoints } from "./remote-joints";
-import { formationLights } from "./formation-lights";
+import { formationLights, formationLightsSample } from "./formation-lights";
 import type { ExhaustJet } from "./exhaust";
 import { createNameBoard, isNameMark, type NameBoard } from "./name-boards";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
@@ -521,11 +521,11 @@ export function reliefMesh(
   return mesh;
 }
 
-/** One triangle in the paint of `reliefMesh`, drawn as a copy like all of them: the first ship that is far
- * away would stop the picture for this shader in the moment in which it comes into view (#1904). */
-export function reliefSample(scene: Scene) {
-  const root = new TransformNode("ship-relief-sample", scene),
-    like = new PBRMaterial("ship-relief-sample", scene);
+/** A triangle in the paint of `reliefMesh` and one in that of the lamps, drawn as copies like all of them: the
+ * first ship far away would stop the picture for their shaders as it comes into view (#1904). */
+export function farShipSamples(scene: Scene) {
+  const root = new TransformNode("far-ship-sample", scene),
+    like = new PBRMaterial("far-ship-sample", scene);
   new ShipSkin(like);
   const mesh = reliefMesh(
     root,
@@ -547,13 +547,19 @@ export function reliefSample(scene: Scene) {
   );
   like.dispose(false, false);
   canAppear(root).setEnabled(false);
-  mesh.receiveShadows = true;
-  mesh.createInstance("ship-relief-sample").parent = root;
-  moldedLightRig(scene).include([mesh]);
+  const lamps = formationLightsSample(scene),
+    meshes = lamps ? [mesh, lamps] : [mesh];
+  for (const one of meshes) {
+    one.parent = root;
+    one.receiveShadows = true;
+    one.createInstance("far-ship-sample").parent = root;
+  }
+  moldedLightRig(scene).include(meshes);
   return {
-    mesh,
+    meshes,
     dispose() {
       mesh.dispose(false, true);
+      lamps?.dispose();
       root.dispose();
     },
   };
