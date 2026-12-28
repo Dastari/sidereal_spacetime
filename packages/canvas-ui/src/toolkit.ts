@@ -2628,7 +2628,7 @@ export class CanvasUI {
     if (this.disposed) return;
     const began = performance.now();
     this.paintPanels();
-    if (this.marks && this.surface?.marks) {
+    if (this.visible && this.marks && this.surface?.marks) {
       if (this.marks.lines && this.surface.lines)
         this.sendLines(this.marks.lines, this.surface.lines);
       this.paintMarks(this.marks, this.surface.marks);
@@ -2735,6 +2735,8 @@ export class CanvasUI {
       this.because("clock");
     }
     let frameRevision = this.frameRevision();
+    // Another tool has the screen. `setVisible` asks for the whole picture when it is over.
+    if (!this.visible) return;
     // Without a canvas of their own the marks are a part of this picture.
     const marks = this.surface?.marks ? undefined : this.marks;
     if (marks) frameRevision += this.marksNow(marks);

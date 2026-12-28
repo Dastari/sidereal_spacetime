@@ -143,6 +143,15 @@ it("what a fight, a flight and a suit use up is painted in its plate, ten times 
   }
 });
 
+it("paints nothing while another tool has the screen, and everything after it", () => {
+  const { game, run } = play("helm"),
+    fly = (t: number) => ({ speed: 142 + t });
+  game.setVisible(false);
+  expect(run(1000, fly)).toEqual(NOTHING);
+  game.setVisible(true);
+  expect(run(1000, still).whole).toBeGreaterThan(0);
+});
+
 it("an open inventory is hardly painted for the flight behind it", () => {
   const { game, run } = play("helm");
   expect(game.openContainer(states.helm!.inventory!.containers[0]!.id)).toBe(

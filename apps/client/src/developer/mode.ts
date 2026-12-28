@@ -240,7 +240,6 @@ export function openDeveloperMode(host: DeveloperHost) {
     still_: Pick<LookAnswer, "bodies" | "rocks" | "lines"> = {},
     systems: readonly Found[] = [],
     lookedAt = -Infinity,
-    lookText = "",
     stillAt = -Infinity,
     looking = false,
     trouble = "";
@@ -423,26 +422,16 @@ export function openDeveloperMode(host: DeveloperHost) {
     lookedAt = now;
     const slow = now - stillAt >= STILL_MS,
       asked = systemId,
-      vesselId = place.kind === "open" ? "" : place.id,
-      troubled = trouble;
-    let news = true;
+      vesselId = place.kind === "open" ? "" : place.id;
     try {
-      const got = await ask<LookAnswer>(async (c) => {
-        const text = await c.look({
+      const got = await ask<LookAnswer>((c) =>
+        c.look({
           systemId: asked,
           ...{ x: flight.pose.x, y: flight.pose.y, radiusM: EVERYWHERE_M },
           vesselId,
           still: slow,
-        });
-        if (slow) return text;
-        // Its clock runs on when nothing else does. Only the end of a pilot's safety counts by it.
-        const told = text.includes('"left":')
-          ? text
-          : text.replace(/"(micros|tick)":"\d+",?/g, "");
-        news = told !== lookText;
-        lookText = told;
-        return text;
-      });
+        }),
+      );
       if (!got || asked !== systemId) return;
       if (slow) {
         stillAt = now;
@@ -470,8 +459,7 @@ export function openDeveloperMode(host: DeveloperHost) {
       trouble = message(error);
     } finally {
       looking = false;
-      // Most answers tell what the one before told.
-      if (news || trouble !== troubled) ui.invalidate();
+      ui.invalidate();
     }
   };
   const refreshList = (now: number) => {
