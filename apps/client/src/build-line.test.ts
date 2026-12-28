@@ -230,3 +230,11 @@ test("outside the hold a bank still shows the hull plan it needs", () => {
   expect(aboard("S")).toContain("Unlock hull plan L at the Ship Hall");
   expect(aboard("L")).toContain("Go into a cargo room");
 });
+
+test("outside the starter hold the heavy fabricator flags the footprint before buying metal", () => {
+  const aboard = (prefab: string, tool: string) =>
+    openIn(prefab, tool, 0, { group: "Small", highestPlan: "S" }).said();
+  expect(aboard("fed.s.wren-plan", "heavyFabricator")).toContain("No hold fits 5 × 3 m.");
+  expect(aboard("fed.s.wren-plan", "smelter")).toContain("Go into a cargo room");
+  expect(aboard("fed.l.albatross-plan", "heavyFabricator")).toContain("Go into a cargo room");
+});

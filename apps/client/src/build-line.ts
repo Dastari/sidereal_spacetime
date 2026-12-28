@@ -509,7 +509,7 @@ export function openBuildLineService(
     )?.elevation;
     const { localX, localY } = actor;
     const room = rooms.find((r) => !elevation && inBox(r, localX, localY));
-    if (!room) return locked() ?? "Go into a cargo room to build a line";
+    if (!room) return locked() ?? tooBig() ?? "Go into a cargo room to build a line";
     const lines = [...db.visibleFactoryLines.iter()]
       .filter((row) => row.instanceId === actor.shipId && row.deckId === deckId)
       .map((row) => ({
@@ -667,6 +667,21 @@ export function openBuildLineService(
   };
   let look: Look = {};
   let lookKey = "";
+  /** Only rule out impossible footprints from here. Inside the hold the full
+   * placement check includes doors, other equipment and the approach. */
+  function tooBig() {
+    if (!isMachineKind(tool)) return;
+    const { facility, size } = BUILD_MACHINES[tool];
+    const { widthM, depthM } = machineLayout(facility, size);
+    const fits = rooms.some(({ x0, x1, y0, y1 }) => {
+      const w = x1 - x0, h = y1 - y0;
+      return (w >= widthM && h >= depthM) || (w >= depthM && h >= widthM);
+    });
+    if (!fits) {
+      const where = ship?.doc.station ? "Expand at Build Control." : "Refit at the Ship Hall.";
+      return `No hold fits ${widthM} × ${depthM} m. ${where}`;
+    }
+  }
   function locked() {
     if (!isMachineKind(tool)) return;
     const { plan, size } = BUILD_MACHINES[tool];
