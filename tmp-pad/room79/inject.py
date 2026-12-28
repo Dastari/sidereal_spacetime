@@ -6,5 +6,5 @@ s=s.replace('      const missing = [...inView]','      const missing = [...inVie
       if (missing.some((id) => !tried.has(id))) {''')
 f.write_text('globalThis.startedIdle=[];\n'+s)
 f=Path('scripts/prefab-render-harness/station-room.ts')
-s=f.read_text().replace('__kit: { look, tick, scene,','''__kit: {look,tick,scene,drawing,state, adjust(x,y,orbit=0){now={x,y,orbit,deck:2,zoom:10};world.update(state());},''')
+s=f.read_text().replace('onFrameCamera(camera) {','onFrameCamera(camera) { if(globalThis.boarding){camera.target.set(0,0.8,0);camera.radius=26;return;}').replace('__kit: { look, tick, scene,','''__kit: {look,tick,scene,drawing,state, adjust(x,y,orbit=0){now={x,y,orbit,deck:2,zoom:10};world.update(state());},''')
 f.write_text(s)
