@@ -467,7 +467,8 @@ export function openMachineService(
     // What it is doing comes before what somebody is putting together.
     const waits = !!plant && !plant.job && !orderOpen(order);
     const set: Draft = draft ?? {
-      batches: order?.batches || 10,
+      batches:
+        order?.batches || (plant?.target === "item:station-core" ? 1 : 10),
       endless: false,
     };
     // Two presses can come between two pictures.
