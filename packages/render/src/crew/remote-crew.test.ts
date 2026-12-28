@@ -220,7 +220,8 @@ describe("remote crew", () => {
   it("changes remote attachments on the next frame without replaying a draw or put-away", async () => {
     const s = scene();
     s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);
-    const remote = createRemoteCrew(s, new TransformNode("ship", s));
+    const ship = new TransformNode("ship", s);
+    const remote = createRemoteCrew(s, ship);
     const sync = (aimActive: boolean, secondaryHandOccupied = false) =>
       remote.sync(
         [mate({ heldItem: "pistol", aimActive, secondaryHandOccupied })],
@@ -246,6 +247,12 @@ describe("remote crew", () => {
           itemPhase: aim ? "held" : "stowed",
           clips: [clip],
         });
+        // Fitting a new attachment measures it once. Posing it again must
+        // leave the shared deck current.
+        const before = ship._childUpdateId;
+        remote.frame(true);
+        s.render();
+        expect(ship._childUpdateId).toBe(before);
       }
     } finally {
       remote.dispose();

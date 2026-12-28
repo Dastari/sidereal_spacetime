@@ -1,3 +1,4 @@
+import { rigWorld } from "../shadow-transform-refresh";
 import { handheldPalette } from "../equipment/handheld-style";
 import { studyCrewPalette } from "./crew-study-materials";
 import type { Scene } from "@babylonjs/core/scene";
@@ -405,16 +406,16 @@ export function createVoxelHeldItem(
   };
   /** Where it is now, in the chest's rest frame. Leaves that frame's own place in `frame`. */
   const fromChest = (h: Held) => {
-    chestBind!.multiplyToRef(chest!.computeWorldMatrix(true), frame);
+    chestBind!.multiplyToRef(rigWorld(chest!), frame);
     frame.invertToRef(inverse);
-    return h.visual.root.computeWorldMatrix(true).multiplyToRef(inverse, shown);
+    return rigWorld(h.visual.root).multiplyToRef(inverse, shown);
   };
   /** Where it is on its way, in the world. It has to be in its place when this is asked. */
   const onTheWay = (h: Held) =>
     travel.pose(fromChest(h)).multiplyToRef(frame, led.goal);
   const show = (h: Held, world: Matrix) => {
     const parent = h.visual.root.parent as TransformNode;
-    parent.computeWorldMatrix(true).invertToRef(inverse);
+    rigWorld(parent).invertToRef(inverse);
     world.multiplyToRef(inverse, shown);
     shown.decompose(undefined, turned, h.visual.root.position);
     h.visual.root.rotationQuaternion = turned.clone();
@@ -438,7 +439,7 @@ export function createVoxelHeldItem(
     seen = false;
     if (held?.phase === "dropped") {
       fall.step(scene.getEngine().getDeltaTime() / 1000);
-      fall.pose().multiplyToRef(crew.root.computeWorldMatrix(true), led.goal);
+      fall.pose().multiplyToRef(rigWorld(crew.root), led.goal);
       show(held, led.goal);
       return;
     }
