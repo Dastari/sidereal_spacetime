@@ -143,14 +143,17 @@ function near(index: Index, x: number, y: number): Colliders {
   let found = index.cells.get(key);
   if (found) return found;
   const touches = (points: readonly StationPoint[]) => {
-    const xs = points.map((p) => p[0]),
-      ys = points.map((p) => p[1]);
-    return (
-      Math.min(...xs) <= cx + 1 + REACH_M &&
-      Math.max(...xs) >= cx - REACH_M &&
-      Math.min(...ys) <= cy + 1 + REACH_M &&
-      Math.max(...ys) >= cy - REACH_M
-    );
+    let left = true,
+      right = true,
+      under = true,
+      over = true;
+    for (const [px, py] of points) {
+      left &&= px < cx - REACH_M;
+      right &&= px > cx + 1 + REACH_M;
+      under &&= py < cy - REACH_M;
+      over &&= py > cy + 1 + REACH_M;
+    }
+    return !(left || right || under || over);
   };
   const { whole } = index;
   found = {
