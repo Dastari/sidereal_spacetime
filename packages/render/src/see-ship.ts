@@ -3,6 +3,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import type { EvaShipModel } from "@sidereal/sim/eva";
 import { shipDockProfile } from "@sidereal/sim/station-docking";
+import { rigWorld } from "./shadow-transform-refresh";
 import type { SeeShip } from "./see-player";
 
 /** The deck of the ship in its own frame (m). */
@@ -73,7 +74,9 @@ export function createShipArea() {
     /** Open so much wider on every side (m). */
     widerM = 0,
   ): SeeShip => {
-    const m = root.computeWorldMatrix(true).m,
+    // Force only stale ancestors. Forcing the whole chain invalidates every
+    // ship part each time a nearby station checks its opening.
+    const m = rigWorld(root).m,
       key = [
         ...[m[0], m[2], m[12], m[13], m[14], floorM],
         ...[frame.centerX, frame.centerY, frame.halfExtent, widerM],
