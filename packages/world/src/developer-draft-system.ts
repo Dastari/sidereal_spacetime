@@ -189,7 +189,7 @@ export function mapBefore(w: Work, operationId: string) {
       fail("That star system is not in the world any more");
     w.lines.push(`${live.document.name} is taken out of the world`);
   }
-  if (live.revision !== edit.revision)
+  if (live.revision && live.revision !== edit.revision)
     w.warnings.push(
       made
         ? "The map was changed again since then. All of it is taken away"

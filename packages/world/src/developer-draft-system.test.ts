@@ -512,7 +512,7 @@ describe("going live", () => {
     expect(plan(undo).blocked).toContain("still use this system");
     db().shipWorldMotion.shipId.update(ship);
     expect(plan(undo).lines[0]).toBe("Lodestar is taken out of the world");
-    act(undo);
+    const back = { do: "undo", operationId: act(undo) };
     expect(system()).toBeFalsy();
     expect([...db().worldSystem.iter()]).toHaveLength(before);
     expect(db().systemBody.id.find(made.primaryStarId)).toBeFalsy();
@@ -521,7 +521,11 @@ describe("going live", () => {
     expect(
       [...db().systemZone.iter()].some((z: any) => z.systemId === made.id),
     ).toBe(false);
-    // The draft is still there and goes live again.
+    // Taking that back brings all of it again, and so does the draft.
+    expect(plan(back).blocked).toBeUndefined();
+    expect(plan(back).warnings).toEqual([]);
+    act({ do: "undo", operationId: act(back) });
+    expect(system()).toBeFalsy();
     act(goLive(id));
     expect(system()).toBeTruthy();
   });

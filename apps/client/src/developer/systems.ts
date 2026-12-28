@@ -1736,7 +1736,12 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
           },
         },
         tools: tools(),
-        title: nameText(now?.name ?? d?.name ?? "Star systems"),
+        title: nameText(
+          // Once a new system has a name, that says more than the name of its draft.
+          (now?.name.startsWith(UNNAMED_SYSTEM) ? d?.name : now?.name) ??
+            d?.name ??
+            "Star systems",
+        ),
         detail: !open
           ? ""
           : !now

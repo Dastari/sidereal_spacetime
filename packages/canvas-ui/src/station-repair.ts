@@ -51,8 +51,16 @@ function notes(s: StationRepair): string[] {
         ]
       : []),
     ...(short.length
-      ? [`The shops do not have enough for the rest: ${short.join(", ")}.`]
+      ? [
+          `The shops do not have enough${affordable ? " for the rest" : ""}: ${short.join(", ")}.`,
+        ]
       : []),
+    // Without money or material there is still a way.
+    ...(affordable
+      ? []
+      : [
+          "Hands can patch a broken part for nothing: stand next to it in the ship.",
+        ]),
     "Your own material on the cargo grid and at the station is used first. Stop the work, and what is left of the material is yours.",
   ];
 }
