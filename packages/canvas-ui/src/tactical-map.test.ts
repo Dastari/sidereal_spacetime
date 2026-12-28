@@ -824,11 +824,17 @@ it("keeps aging an open chart when the only contact is a lost scanner fix", () =
       ],
     },
   };
-  const { chart, show } = open(
+  const { chart, show, boxes } = open(
     { chartContacts: () => [], chart: () => survey },
     {},
+    [960, 540],
   );
   expect(show()).toContain("Last known position");
+  // At four metres per pixel a contact 500 m ahead sits at y = 145.
+  const visual = boxes.find((b) => b.text.includes("Visual"));
+  expect(visual).toBeDefined();
+  expect(visual!.y).toBeGreaterThan(270 + 100);
+  expect(boxes.some((b) => b.y < 11 && b.x < 280)).toBe(false);
   vi.spyOn(performance, "now").mockImplementation(() => now);
   const before = chart.revision();
   now += 1000;
