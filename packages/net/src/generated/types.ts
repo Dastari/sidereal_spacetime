@@ -5025,6 +5025,7 @@ export const ScannerReception = __t.object("ScannerReception", {
   sourceId: __t.string(),
   key: __t.string(),
   sample: __t.string(),
+  sampledMs: __t.f64(),
   checkpointMs: __t.f64(),
 });
 export type ScannerReception = __Infer<typeof ScannerReception>;
