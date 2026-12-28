@@ -7,7 +7,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Scene } from "@babylonjs/core/scene";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { hasPackedLight } from "../compact-geometry";
 import { createInsetNativeBatches } from "../inset-native-batches";
 import { canReadPackedLight } from "../packed-light";
@@ -365,11 +365,16 @@ describe("per-room station render batches (#493 Stage A)", () => {
       });
       await makeFarForJoining(made[0]!, 200.4);
       const near = made.map((m) => m.getTotalIndices()),
-        far = farOfJoined(made[0]!)!.indices!.length;
+        shape = farOfJoined(made[0]!)!,
+        far = shape.indices!.length,
+        original = shape.positions!.slice(),
+        serialize = vi.spyOn(shape, "serialize");
       expect(far).toBeLessThan(near[0]! / 4);
       const batches = createInsetNativeBatches(scene, root, made, {
         allowUnidentified: true,
       });
+      expect(serialize).not.toHaveBeenCalled();
+      expect(shape.positions).toEqual(original);
       expect(batches.meshes).toHaveLength(1);
       const drawn = () => batches.meshes[0]!.getTotalIndices();
       expect(drawn()).toBe(near[0]! + near[1]!);
