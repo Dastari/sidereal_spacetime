@@ -23,6 +23,7 @@ export const GAME_VIEW_KEYS = [
   "visibleShipWounds",
   "ownRepairBays",
   "ownRepairOffer",
+  "ownDockedShips",
   "ownShipBuildQueue",
   "ownHullPlans",
   "ownPassengerGrants",

@@ -550,6 +550,7 @@ import {
   stationHatchCues,
 } from "./station-airlock";
 import { createPanelPages } from "./panel-pages";
+import { createServiceDesk } from "./service-desk";
 import { stationBerthsNow } from "./station-berth-board";
 import { stationSuppliesNow } from "./station-supply-board";
 import { brokenEquipment, stationWaysView } from "./station-ways";
@@ -3007,6 +3008,10 @@ export default function App({
     here: () => panelFacts.current.stationNow ?? panelFacts.current.shipDoc,
     vitals: () => live.current.uiState.vitals,
     berths: () => panelFacts.current.berthsHere,
+    service: createServiceDesk(
+      () => connection.current ?? undefined,
+      () => pageScreens.changed(),
+    ),
     places: () => screenPlaces.current,
     cameras(screenId) {
       const { stationNow, shipDoc, shipView } = panelFacts.current,

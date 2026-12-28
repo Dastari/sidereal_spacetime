@@ -37,7 +37,7 @@ import {
 } from "./pages/controls";
 import { orderCard } from "./pages/orders";
 import { createPowerSource } from "./pages/power";
-import { createShipsSource } from "./pages/ships";
+import { createServiceSource, type ServiceNow } from "./pages/ships";
 import { createTradeSource } from "./pages/trade";
 import { createCamerasSource } from "./pages/cameras";
 import { createMapSource } from "./pages/map";
@@ -341,37 +341,44 @@ export function sampleSource(id: string, change: () => void): ScreenSource {
     };
   }
   if (id === "ships") {
-    const service = (litres: number, credits: number, parts: number) => [
-      ...(litres
-        ? [
-            {
-              ...{ id: "fuel", label: "Refuel", run: change },
-              cells: [`${litres} L`, `${credits} cr`],
-            },
-          ]
-        : []),
+    let answer: ServiceNow["answer"];
+    const order = () => {
+      answer = { text: "The drones of the station begin" };
+      change();
+    };
+    const service = (litres: number, parts: number) => [
+      ...[litres > 300 ? 250 : 0, litres].flatMap((l, i) =>
+        l
+          ? {
+              ...{ id: "fuel-" + i, run: order },
+              label: i ? "Fill the tank" : "Some fuel",
+              cells: [`${l} L`, `${Math.ceil(l / 4)} cr`],
+            }
+          : [],
+      ),
       ...(parts
         ? [
             {
-              ...{ id: "repair", label: "Repair", run: change },
-              cells: [`${parts} parts`, `${parts * 38} cr`],
+              ...{ id: "repair", label: "Repair", run: order },
+              cells: [`${parts} repairs`, `${parts * 38} cr`],
             },
           ]
         : []),
     ];
-    return createShipsSource(
+    return createServiceSource(
+      sampleSource("berths", change),
       () => ({
-        ...{ place: "Service desk", purse: "2,400 cr" },
+        ...{ place: "Service", purse: "2,400 cr", answer },
         ships: [
           {
             ...{ id: "a", name: "Wayfarer", berth: "2A" },
             state: { word: "Damaged", tone: "danger" },
-            services: service(380, 912, 9),
+            services: service(380, 9),
           },
           {
             ...{ id: "b", name: "Heron", berth: "4B" },
             state: { word: "Low on fuel", tone: "warning" },
-            services: service(740, 1776, 0),
+            services: service(740, 0),
           },
           {
             ...{ id: "c", name: "Curlew", berth: "5A" },
@@ -380,7 +387,7 @@ export function sampleSource(id: string, change: () => void): ScreenSource {
           {
             ...{ id: "d", name: "Albatross", berth: "1B" },
             state: { word: "Damaged", tone: "danger" },
-            services: service(0, 0, 3),
+            services: service(420, 3),
           },
         ],
       }),
