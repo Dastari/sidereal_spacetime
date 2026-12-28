@@ -1,3 +1,4 @@
+import { rigWorld } from "../shadow-transform-refresh";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { BootProfile } from "./crew-boot-profile";
@@ -626,9 +627,11 @@ export function createCrewStride(
 
   /** Where the body is on the deck and how it has moved since the last frame. */
   const measure = (input: StrideInput) => {
-    rig.computeWorldMatrix(true);
-    deck.computeWorldMatrix(true).invertToRef(scratchM);
-    rig.getWorldMatrix().multiplyToRef(scratchM, rigToDeck);
+    // A moved parent needs a refresh even in the same Babylon render ID.
+    // Forcing an unchanged deck invalidates every other person on it.
+    const world = rigWorld(rig);
+    rigWorld(deck).invertToRef(scratchM);
+    world.multiplyToRef(scratchM, rigToDeck);
     rigToDeck.invertToRef(deckToRig);
     rigToDeck.getTranslationToRef(v1);
     v2.copyFromFloats(0, 0, -1);

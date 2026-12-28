@@ -28,6 +28,8 @@ export type BandMark =
   | "scratches"
   | "studs"
   | "facets"
+  /** Worn warning stripes with thin lines before them. */
+  | "hazard"
   /** Arrows that run to the right: danger, for whoever does not see red. */
   | "arrows";
 
@@ -45,6 +47,12 @@ export interface ScreenLook {
     readonly form?: "plate" | "centre";
   };
   readonly emblem?: Exclude<EmblemId, "none"> | "medical";
+  /** What lies behind a page: lighter at the top, one colour, fine dots, or a light
+   * over the glass. */
+  readonly ground?: {
+    readonly form: "fade" | "plain" | "dots" | "sheen";
+    readonly mark?: string;
+  };
   /** Lines of an old picture tube. */
   readonly tube?: boolean;
   /** A text screen: one colour on black, frames of double lines, a cursor, and
@@ -52,7 +60,7 @@ export interface ScreenLook {
   readonly text?: boolean;
 }
 
-interface Seeds {
+export interface Seeds {
   /** The darkest ground, the panel on it, and its lighter top. */
   readonly night: string;
   readonly panel: string;
@@ -78,7 +86,7 @@ interface Seeds {
   readonly faces?: UiSkin["faces"];
 }
 
-function skin(s: Seeds): UiSkin {
+export function skin(s: Seeds): UiSkin {
   const warning = s.warning ?? "#ffd26d",
     danger = s.danger ?? "#ff6b7f",
     success = s.success ?? "#5fe0a4",
@@ -441,6 +449,35 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
       ...{ mark: "line", markColor: "#8ff0d8" },
     },
     emblem: "medical",
+  },
+  // Machines of works that belong to nobody in particular.
+  works: {
+    skin: skin({
+      ...{ bar: "blocks", mark: "edge" },
+      ...{ night: "#0b0a0b", panel: "#1a171a", top: "#2a2429" },
+      ...{ main: "#ff8a1f", line: "#6a6274" },
+      ...{ text: "#f7f3ee", soft: "#cfc6cc", muted: "#978d97" },
+      ...{ success: "#c6f22e", cut: 0, glow: 0 },
+      faces: PLATE,
+    }),
+    band: {
+      ...{ fill: "#b3231f", ink: "#ffffff" },
+      ...{ mark: "none", markColor: "#ff8a1f" },
+    },
+  },
+  // Desks where goods change hands.
+  trade: {
+    skin: skin({
+      ...{ bar: "plain", mark: "arrow" },
+      ...{ night: "#03141c", panel: "#06222d", top: "#0a3140" },
+      ...{ main: "#7cc4f2", line: "#efe8d3" },
+      ...{ text: "#f6f1e2", soft: "#d9d2bd", muted: "#9fb0ae" },
+      ...{ cut: 0, glow: 0 },
+    }),
+    band: {
+      ...{ fill: "#efe8d3", ink: "#0b2430" },
+      ...{ mark: "none", markColor: "#efe8d3" },
+    },
   },
   // No name, no emblem: a patched box behind a crate.
   market: {

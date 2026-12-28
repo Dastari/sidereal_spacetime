@@ -154,6 +154,8 @@ function fixture() {
       inventoryContainer: table(containers),
       storageBinding: table(bindings),
       inventoryState: table(states, "characterId"),
+      // No places on a bar here.
+      inventoryHotbar: table([]),
       inventoryReceipt: table(receipts),
       station: {
         shipId: { find: () => ({ occupantId: seated ? actor.id : undefined }) },

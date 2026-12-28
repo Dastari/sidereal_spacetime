@@ -458,6 +458,7 @@ import OwnCurrenciesRow from "./own_currencies_table";
 import OwnCurrencyChangesRow from "./own_currency_changes_table";
 import OwnDialogueRow from "./own_dialogue_table";
 import OwnDockedBoardingRequestsRow from "./own_docked_boarding_requests_table";
+import OwnDockedShipsRow from "./own_docked_ships_table";
 import OwnEditReceiptsRow from "./own_edit_receipts_table";
 import OwnEvaAirlockCycleRow from "./own_eva_airlock_cycle_table";
 import OwnEvaBodyRow from "./own_eva_body_table";
@@ -1082,6 +1083,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnDockedBoardingRequestsRow),
+  ownDockedShips: __table({
+    name: 'own_docked_ships',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnDockedShipsRow),
   ownEditReceipts: __table({
     name: 'own_edit_receipts',
     indexes: [

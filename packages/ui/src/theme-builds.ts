@@ -39,6 +39,15 @@ export const contrast = (a: string, b: string) => {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
 const legible = new Map<string, string>();
+/** The first of these colours that can be read on `ground` as it is, else the
+ * first one made so. */
+export const firstReadable = (
+  colors: readonly string[],
+  ground: string,
+  least = 4.5,
+) =>
+  colors.find((color) => contrast(color, ground) >= least) ??
+  readable(colors[0]!, ground, least);
 /** The same colour, as much darker or lighter as it takes to be read on `ground`:
  * 4.5 for letters, 3 for large ones and for marks. */
 export function readable(color: string, ground: string, least = 4.5) {
@@ -101,6 +110,11 @@ function builtPaint(
   }
 }
 
+/** Under the pointer: brighter behind dark letters, deeper behind light ones. */
+const lifted = (ground: string, ink: string) =>
+  contrast(ink, "#ffffff") > contrast(ink, "#000000")
+    ? mix(ground, "#ffffff", 0.6)
+    : mix(ground, "#000000", 0.2);
 const builtStyle: NonNullable<typeof later.built> = (
   state,
   lined,
@@ -116,13 +130,15 @@ const builtStyle: NonNullable<typeof later.built> = (
       : state.pressed && interactive
         ? paint.press
         : state.selected
-          ? used && paint.chosen
-            ? mix(paint.chosen, paint.chosenInk, 0.12)
+          ? !used
+            ? paint.chosen
             : paint.chosen
+              ? lifted(paint.chosen, paint.chosenInk)
+              : paint.hover
           : used
             ? paint.hover
             : paint.rest,
-    ground = fill || uiTheme.surface.panel,
+    ground = fill || state.over || uiTheme.surface.panel,
     ink = state.selected && !state.pressed ? paint.chosenInk : paint.ink,
     edge = readable(paint.edge, ground, 3);
   return {
@@ -130,11 +146,14 @@ const builtStyle: NonNullable<typeof later.built> = (
     ...{ build, shape, part, fill, ground },
     text: state.disabled
       ? readable(c.textMuted, ground, 3)
-      : readable(ink, ground),
+      : part === "close" || part === "arrow"
+        ? // A sign alone is large.
+          firstReadable([ink, uiTheme.surface.inset], ground, 3)
+        : readable(ink, ground),
     ...{ soft: readable(c.textSecondary, ground), glow: 0, inner: 0 },
     ...{ rim: edge, border: edge, mark: edge },
     line: state.disabled ? "" : paint.line,
-    ring: readable(c.primary, ground, 3),
+    ring: firstReadable([c.primary, paint.ink], ground, 3),
     alarm: variant === "danger" && !state.disabled,
   };
 };

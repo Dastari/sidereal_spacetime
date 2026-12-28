@@ -4,6 +4,7 @@
  * side is not touched, so it is as colourful as the planet was made.
  */
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { APPEAR_STEPS, leaveOutDots } from "../appear-fade";
 import { useNativeShaders } from "../native-shaders";
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -44,7 +45,10 @@ uniform vec3 toStar;
 uniform vec3 toEye;
 uniform float dark;
 uniform float whole;
+uniform float steps;
 void main(){
+ // The same dots as the planet that it lies in front of.
+ ${leaveOutDots("steps", ShaderLanguage.GLSL)}
  float r=length(vOff);
  vec3 n=vOff+toEye*sqrt(max(0.,1.-r*r));
  float day=dot(n/max(1.,r),toStar);
@@ -109,13 +113,21 @@ export function createPlanetNight(
         ? ShaderLanguage.WGSL
         : ShaderLanguage.GLSL,
       attributes: ["position"],
-      uniforms: ["world", "viewProjection", "toStar", "toEye", "dark", "whole"],
+      uniforms: [
+        ...["world", "viewProjection", "toStar", "toEye", "dark", "whole"],
+        "steps",
+      ],
       needAlphaBlending: true,
     },
   );
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
   mesh.material = material;
+  material.onBindObservable.add(() =>
+    material
+      .getEffect()
+      ?.setFloat("steps", (planet.getWorldMatrix().m[15]! - 1) * APPEAR_STEPS),
+  );
   material.setFloat("dark", glows ? 0.64 : 0.82);
   material.setFloat("whole", BROKEN[appearance] ?? WHOLE);
   const star = new Vector3(0, 1, 0),
@@ -163,8 +175,10 @@ uniform toStar: vec3f;
 uniform toEye: vec3f;
 uniform dark: f32;
 uniform whole: f32;
+uniform steps: f32;
 @fragment
 fn main(input: FragmentInputs) -> FragmentOutputs {
+  ${leaveOutDots("uniforms.steps", ShaderLanguage.WGSL)}
   let r = length(fragmentInputs.vOff);
   let n = fragmentInputs.vOff + uniforms.toEye * sqrt(max(0., 1. - r * r));
   let day = dot(n / max(1., r), uniforms.toStar);

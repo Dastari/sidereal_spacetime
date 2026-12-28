@@ -384,7 +384,13 @@ import {
   ownLoad,
 } from "./crew-carry";
 import { createStepUp } from "./step-up";
-import { createCrewWork, isShortWork, lockWorkOf, worksOf } from "./crew-work";
+import {
+  addBenchWork,
+  createCrewWork,
+  isShortWork,
+  lockWorkOf,
+  worksOf,
+} from "./crew-work";
 import { seatOnStation, ownSeat } from "./station-seat";
 import {
   STATION_THING_PREFIX,
@@ -437,6 +443,7 @@ import {
   salvageProjectors,
   shipSalvageBeams,
   shipSalvageTips,
+  oreCollector,
   beamOf,
   deckSalvageTips,
   letGo,
@@ -544,6 +551,7 @@ import {
   stationHatchCues,
 } from "./station-airlock";
 import { createPanelPages } from "./panel-pages";
+import { createServiceDesk } from "./service-desk";
 import { stationBerthsNow } from "./station-berth-board";
 import { stationSuppliesNow } from "./station-supply-board";
 import { brokenEquipment, stationWaysView } from "./station-ways";
@@ -2665,6 +2673,7 @@ export default function App({
   );
   const stances = stancesOf(c?.db.visibleCrewStance.iter() ?? []);
   const works = worksOf(c?.db.visibleCrewWork.iter() ?? []);
+  addBenchWork(works, c?.db.visibleAbilityCues.iter() ?? []);
   const loads = loadsOf(
       c?.db.visibleCrewCarry.iter() ?? [],
       c && actor ? shipPlan(c.db, actor.shipId)?.paintKey : undefined,
@@ -2816,6 +2825,11 @@ export default function App({
     constructionInstance?.id,
     prefabShip?.catalog.revision,
   );
+  const [ore] = useState(oreCollector);
+  useEffect(() => {
+    if (c && seated && ship)
+      return ore.listen(c, ship.id, (e) => setError(cargoFailure(e)));
+  }, [c, seated, ship?.id, actor?.id, ore]);
   const salvageBeams = useMemo(
     () => (prefabShip ? salvageProjectors(prefabShip.doc) : []),
     [prefabShip],
@@ -2933,13 +2947,17 @@ export default function App({
       storageOf(id),
       ownsCurrentShip,
     );
+  const shipScreenLayout = useMemo(
+    () => (prefabShip ? shipPageScreens(prefabShip.doc) : []),
+    [prefabShip],
+  );
   /** The power page is the owner's. The crew choose among the wired cameras too. */
   const isOnShipFor = ({ page }: PageScreenPlace) =>
     ownsCurrentShip || (page === "cameras" && worksHere);
   screenPlaces.current = stationNow
     ? stationPageScreens(stationNow)
     : prefabShip
-      ? shipPageScreens(prefabShip.doc).filter(isOnShipFor)
+      ? shipScreenLayout.filter(isOnShipFor)
       : [];
   const machinePages = machineScreens(
     factoryLines ?? [],
@@ -2996,6 +3014,10 @@ export default function App({
     here: () => panelFacts.current.stationNow ?? panelFacts.current.shipDoc,
     vitals: () => live.current.uiState.vitals,
     berths: () => panelFacts.current.berthsHere,
+    service: createServiceDesk(
+      () => connection.current ?? undefined,
+      () => pageScreens.changed(),
+    ),
     places: () => screenPlaces.current,
     cameras(screenId) {
       const { stationNow, shipDoc, shipView } = panelFacts.current,
@@ -4891,6 +4913,8 @@ export default function App({
           ...near,
           ...shipSalvageTips({
             ship: evaShipPose,
+            collecting: ore.active(),
+            veins: c.db.nearbyFieldRockVeins?.iter(),
             projectors: salvageBeams,
             droneBays: salvageBays,
             drones: [...c.db.visibleShipSalvageDrones.iter()],
@@ -6114,10 +6138,7 @@ export default function App({
         );
       case "collect":
         return void perform(() =>
-          current.reducers.collectSalvage({
-            shipId: live.current.ship!.id,
-            salvageId: command.pile,
-          }),
+          ore.collect(current, live.current.ship!.id, command.pile),
         );
       case "carry": {
         if (command.action === "turn") carry.turn();
@@ -7253,6 +7274,11 @@ export default function App({
                     ),
                   operateLock: (target, action) => {
                     const current = connection.current;
+                    if (action === "Open storage" && live.current.actor)
+                      handsBusy.reachIn({
+                        x: live.current.actor.localX,
+                        y: live.current.actor.localY,
+                      });
                     if (current)
                       void perform(() =>
                         current.reducers

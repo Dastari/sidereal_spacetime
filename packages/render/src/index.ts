@@ -3401,6 +3401,14 @@ async function buildWorld(
         state.constructionSupportElevation!;
     if (stationVessel)
       walkingElevation += stairsM(displayed.localX, displayed.localY);
+    const ladder =
+      onFoot && !over && !state.scriptedScene?.()
+        ? stationVessel?.ladderAt(
+            displayed.localX,
+            displayed.localY,
+            walkingElevation,
+          )
+        : undefined;
     // Who floats outside is above the deck that places aboard are measured from.
     const workShown = shownWork(
       state.work,
@@ -3463,7 +3471,7 @@ async function buildWorld(
     );
     const walking = eva
       ? eva.phase === "maglocked" && eva.walking
-      : !state.seated && gait.moving;
+      : !state.seated && gait.moving && !ladder;
     const movementHeading =
       walking && travelled > 0.00001 ? Math.atan2(dx, dy) : undefined;
     const desiredYaw = -posePlacementHeading({
@@ -3504,8 +3512,9 @@ async function buildWorld(
         ? missing
         : turnOutside(missing, dt);
     } else {
-      const facing =
-        walking || state.reducedMotion
+      const facing = ladder
+        ? ladder.yaw
+        : walking || state.reducedMotion
           ? undefined
           : workFacing(state.work, {
               x: displayed.localX,
@@ -3604,6 +3613,8 @@ async function buildWorld(
           ((!!state.crouched && !state.combat?.active) || !!state.kneeling) &&
           !eva,
         vault: over?.shown,
+        climbing: !!ladder,
+        ladder: ladder?.shown,
         seated: !!state.seated && !seatUse,
         use: seatUse,
         work: workShown,
@@ -3614,7 +3625,7 @@ async function buildWorld(
         reducedMotion: state.reducedMotion,
         shotSequence: state.combat?.shotSequence,
         ground:
-          onFoot && !eva
+          onFoot && !eva && !ladder
             ? stationVessel?.groundAt(
                 displayed.localX,
                 displayed.localY,
@@ -3629,6 +3640,7 @@ async function buildWorld(
       shows: placeShown,
       names: !freeCamera,
       groundAt: stationVessel?.groundAt,
+      ladderAt: stationVessel?.ladderAt,
     });
     stationExteriors.framePeople(debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
@@ -3642,6 +3654,7 @@ async function buildWorld(
       walkingElevation + (seat?.lift ?? 0),
       -(seat?.at?.y ?? displayed.localY),
     );
+    if (ladder) avatar.position.set(ladder.x, ladder.z, -ladder.y);
     if (activeScripted?.playerActor && stationVessel) {
       // Visual-only local puppet pose; authoritative character and room visibility stay untouched.
       const pa = activeScripted.playerActor;
@@ -4894,6 +4907,10 @@ async function buildWorld(
       (id === state.selfCharacterId ? crew?.lineGrip(out) : undefined) ??
       evaCrew?.lineGrip(id, out) ??
       0,
+    {
+      comes: (id) => !!evaCrew?.linePerson.comes(id),
+      goes: (id, out) => !!evaCrew?.linePerson.goes(id, out),
+    },
   );
   const pileAt = new Vector3(),
     toShipRoot = new Matrix();
@@ -4987,7 +5004,7 @@ async function buildWorld(
             walkingElevation + SHOT_HEIGHT_M,
             -displayed.localY,
           ),
-          shipRoot.computeWorldMatrix(true),
+          shipRoot.computeWorldMatrix(!shipRoot.isSynchronized()),
         ),
     );
     localGlow.sync();
