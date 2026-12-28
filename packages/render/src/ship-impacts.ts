@@ -133,6 +133,8 @@ export interface Hit {
   struck?: Struck;
   /** Colour of the shield that stopped it; nothing of the hull is hit then. */
   shield?: number;
+  /** The ship of that shield. */
+  shieldOf?: string;
 }
 interface Live extends Hit {
   look: Look;
