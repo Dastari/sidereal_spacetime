@@ -638,6 +638,22 @@ export function createCanvasEntryUI(
     if (mode === "select") {
       let empty = 0;
       const busy = !!state.busy || !!wanted;
+      const plateFor = (spot: Pick<typeof layout.centre, "x" | "z">) => {
+        const body = layout.characterRect(spot);
+        const r = layout.plateRect(spot);
+        const width = Math.min(
+          Math.max(152, body.w * 1.32),
+          ui.width / (order.length + 0.1),
+          300,
+        );
+        const height = Math.max(35, Math.min(60, body.h * 0.15));
+        return {
+          x: r.x + (r.w - width) / 2,
+          y: r.y + r.h * 0.5,
+          w: width,
+          h: height,
+        };
+      };
       for (const spot of order) {
         if (spot.shown < 0.5 || (ui.phone && spot.focus < 0.5)) continue;
         const body = layout.characterRect(spot),
@@ -670,19 +686,7 @@ export function createCanvasEntryUI(
             );
           continue;
         }
-        const r = layout.plateRect(spot);
-        const width = Math.min(
-          Math.max(100, body.w * 1.32),
-          ui.width / (order.length + 0.1),
-          300,
-        );
-        const height = Math.max(35, Math.min(60, body.h * 0.15));
-        const plate = {
-          x: r.x + (r.w - width) / 2,
-          y: r.y + r.h * 0.5,
-          w: width,
-          h: height,
-        };
+        const plate = plateFor(spot);
         drawNamePlate(ui, plate, {
           name:
             person.name.toUpperCase() +
@@ -697,7 +701,7 @@ export function createCanvasEntryUI(
           (view?.status === "error" ||
             view?.characterStatus(target) === "error")
             ? plate
-            : { ...body, h: plate.y + height - body.y };
+            : { ...body, h: plate.y + plate.h - body.y };
         drawHologram(
           ui,
           active ? "enter-world" : "stage-" + target,
@@ -711,13 +715,9 @@ export function createCanvasEntryUI(
       // exchange places above it while the server confirms the choice.
       const emptyRoster = !roster.length && state.limit > 0;
       if (!ui.phone && (emptyRoster || id)) {
-        const at = layout.plateRect(layout.centre);
-        const body = layout.characterRect(layout.centre);
-        const h = Math.max(35, Math.min(60, body.h * 0.15));
-        const width = emptyRoster
-          ? 222
-          : Math.max(160, Math.min(226, body.w * 1.32));
-        const y = at.y + at.h / 2 + h + (ui.height < 540 ? 6 : 12);
+        const plate = plateFor(layout.centre);
+        const width = emptyRoster ? Math.max(240, plate.w) : plate.w;
+        const y = plate.y + plate.h + (ui.height < 540 ? 6 : 12);
         const buttonH = Math.min(
           50,
           Math.max(34, ui.height - y - (state.error ? 44 : 8)),
@@ -726,12 +726,18 @@ export function createCanvasEntryUI(
           ui,
           "roster-action",
           emptyRoster ? "New character" : "Enter",
-          { x: at.x + (at.w - width) / 2, y, w: width, h: buttonH },
+          { x: plate.x + (plate.w - width) / 2, y, w: width, h: buttonH },
           emptyRoster ? startCreate : enter,
           {
             variant: "primary",
             uppercase: true,
-            hint: ui.inputModality === "gamepad" ? { pad: "a" } : { key: "↵" },
+            align: "balanced",
+            hint:
+              width < 144
+                ? undefined
+                : ui.inputModality === "gamepad"
+                  ? { pad: "a" }
+                  : { key: "↵" },
             disabled: busy,
             description: emptyRoster
               ? "Create a new character"
@@ -1270,7 +1276,13 @@ export function createCanvasEntryUI(
     layout.aim(
       { w: ui.width, h: ui.height },
       plate,
-      solo && choosing ? (draft?.showStage() ? "snap" : "hide") : "glide",
+      solo && choosing
+        ? draft?.showStage()
+          ? "snap"
+          : "hide"
+        : ui.phone && !solo
+          ? "snap"
+          : "glide",
     );
   }
 

@@ -272,10 +272,23 @@ export function rosterPage(
   const message = state.error || p.quality;
   if (message) list.h -= 28;
 
+  // Keep the first three names, levels and places clear of the footer.
+  const stride = Math.max(
+    54,
+    Math.min(
+      76,
+      Math.floor(list.h / Math.min(3, Math.max(1, state.characters.length))),
+    ),
+  );
   scrollView(ui, "roster-choices", list, nav.scroll, (r) => {
     const hasRoom = state.characters.length < state.limit;
     state.characters.forEach((actor, i) => {
-      const at = rect(r.x, r.y + i * 76, r.w, 66);
+      const at = rect(
+        r.x,
+        r.y + i * stride,
+        r.w,
+        stride - (stride < 70 ? 6 : 10),
+      );
       drawCrewSlot(
         ui,
         "slot-" + actor.id,
@@ -293,7 +306,7 @@ export function rosterPage(
         { grid: p.slots, play: actor.id === p.id && ready },
       );
     });
-    const end = state.characters.length * 76;
+    const end = state.characters.length * stride;
     if (hasRoom)
       drawHologram(
         ui,

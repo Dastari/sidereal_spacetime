@@ -288,11 +288,20 @@ describe("choosing a character", () => {
         expect(!!f.control("new-character")).toBe(n < 4);
         expect(!!f.control("enter-world")).toBe(n > 0);
         const action = f.control("roster-action")!;
-        expect(f.shown(n ? "ENTER" : "NEW CHARACTER")).toBe(true);
+        expect(
+          f.shown(n ? "ENTER" : "NEW CHARACTER"),
+          [w, h, n].join("x"),
+        ).toBe(true);
         if (n) {
           const hit = f.control("enter-world")!.rect;
           expect(action.rect.y).toBeGreaterThanOrEqual(hit.y + hit.h);
           const plate = f.ui.layout.plateRect(f.ui.layout.centre);
+          const label = f.text.find((t) => t.value === "ENTER")!;
+          if (action.rect.w >= 152)
+            expect(label.x + ("ENTER".length * 7) / 2).toBeCloseTo(
+              action.rect.x + action.rect.w / 2,
+              0,
+            );
           expect(action.rect.x + action.rect.w / 2).toBeCloseTo(
             plate.x + plate.w / 2,
           );
@@ -805,6 +814,8 @@ describe("before and after the roster", () => {
 
 it.each([
   [390, 844, true],
+  [360, 740, true],
+  [844, 390, true],
   [960, 540, true],
   [660, 780, false],
 ] as const)(
@@ -815,6 +826,7 @@ it.each([
     const rows = [
       person("a", { level: 7 }),
       person("b", { level: 19, name: "WWWWWWWWWWWWWWWW" }),
+      person("c", { level: 12 }),
     ];
     const f = create(w, h, chosen(rows), { stage: readyStage });
     await vi.dynamicImportSettled();
@@ -822,6 +834,10 @@ it.each([
     expect(f.control("slot-a")).toBeDefined();
     expect(f.shown("LV 7")).toBe(true);
     expect(f.shown("LV 19")).toBe(true);
+    const third = f.control("slot-c")!.rect;
+    expect(third.y + third.h).toBeLessThanOrEqual(
+      f.control("roster-action")!.rect.y,
+    );
     const action = f.control("roster-action")!;
     expect(action.rect.w).toBeGreaterThan(w * 0.8);
     expect(action.rect.y + action.rect.h).toBeLessThanOrEqual(
@@ -834,6 +850,8 @@ it.each([
     expect(f.shown("SIDEREAL")).toBe(false);
     f.set(chosen(rows));
     expect(f.shown("SIDEREAL")).toBe(true);
+    f.set(chosen(rows.slice(0, 1)));
+    f.settle();
     f.press("new-character");
     f.settle();
     const stage = f.ui.layout;
