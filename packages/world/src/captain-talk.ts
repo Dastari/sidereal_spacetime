@@ -52,11 +52,13 @@ export function captainTalk(ctx: Context, npcId: string, who: string) {
   const greeting =
     old?.event === "attacker"
       ? "I saw you fire on my ship. Find somebody else to fly with."
-      : old?.event === "escort"
-        ? "Good to see you. I remember you flying cover for me."
-        : old?.event === "rival"
-          ? "The clerk told me you beat me to that sale. Fair enough."
-          : lines[master.ship]!;
+      : old?.event === "rescue"
+        ? "That patch kit got me home. Thanks for stopping."
+        : old?.event === "escort"
+          ? "Good to see you. I remember you flying cover for me."
+          : old?.event === "rival"
+            ? "The clerk told me you beat me to that sale. Fair enough."
+            : lines[master.ship]!;
   const bye = {
     id: "bye",
     go: "end",

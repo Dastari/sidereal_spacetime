@@ -542,6 +542,12 @@ import { createPanelPages } from "./panel-pages";
 import { stationBerthsNow } from "./station-berth-board";
 import { stationSuppliesNow } from "./station-supply-board";
 import { brokenEquipment, stationWaysView } from "./station-ways";
+import {
+  radioChart,
+  radioSuffix,
+  radioReply,
+  radioNotice,
+} from "./flight-calls";
 import { pirateMark, pirateNotice } from "./pirate-notice";
 import { stationAttackNotice, stationAttackReport } from "./station-attack";
 import {
@@ -4006,6 +4012,7 @@ export default function App({
             },
           })
         : undefined) ??
+      (seated && c && ready ? radioNotice(c.db) : undefined) ??
       autopilotNotice(ship?.id, shipOrder, undefined, seated) ??
       (stationSpot.current && c && shipIsAway(c.db)
         ? SHIP_AWAY_NOTICE
@@ -6334,6 +6341,16 @@ export default function App({
       nav = live.current.uiState.tactical;
     if (!conn || !key || !view?.rows.some((r) => r.id === row && r.allowed))
       return;
+    if (row.startsWith("radio:")) {
+      const control = movementControl.current,
+        reply = radioReply(conn.db, key, row);
+      if (!reply || !control?.canSend(conn) || !live.current.helmIdentity)
+        return;
+      void orderFromHelm(conn, control, (sequence) =>
+        conn.reducers.answerFlightCall({ ...reply, sequence }),
+      ).catch((e) => setError(String(e), "autopilot"));
+      return;
+    }
     switch (row) {
       case FLY: {
         const from = observerNow(),
@@ -6970,7 +6987,7 @@ export default function App({
                     const nav = uiState.tactical;
                     if (!conn?.isActive || !ship || !nav) return [];
                     const { db } = conn;
-                    return [...db.ownScannerContacts.iter()].flatMap((row) => {
+                    return radioChart(db, ship.id).flatMap((row) => {
                       if (row.sourceId !== ship.id || row.shipId === ship.id)
                         return [];
                       // It has a mark of its own.
@@ -6996,6 +7013,7 @@ export default function App({
                           heading: pose.heading,
                           name:
                             (info?.displayName || "Unknown ship") +
+                            radioSuffix(db, row.shipId) +
                             (db.visibleShipTows.shipId.find(row.shipId)
                               ? " · Waits for a tow"
                               : ""),

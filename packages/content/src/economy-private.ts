@@ -14,6 +14,26 @@ import {
   type RollSource,
 } from "./item-rolls";
 
+export const ENCOUNTERS = tunedRow(
+  "encounters",
+  "Flight encounters",
+  {
+    toll: 8,
+    repair: 24,
+    reach: 100,
+    grace: 120,
+    wait: 12,
+    spacing: 6,
+  },
+  {
+    toll: ["Passage demanded", "cr", 1, 500],
+    repair: ["Payment for an engine repair", "cr", 1, 1000],
+    reach: ["Patch kit transfer", "m", 40, 400],
+    grace: ["Wait for parts", "s", 10, 600],
+    wait: ["Convoy wait at gate", "min", 0, 30],
+    spacing: ["Gap between haulers", "s", 4, 15],
+  },
+);
 export const SENSOR_PING = tunedRow(
   "sensor-ping",
   "Sensor ping",
