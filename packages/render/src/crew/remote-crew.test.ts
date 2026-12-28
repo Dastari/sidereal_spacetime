@@ -172,6 +172,51 @@ const mate = (over: Partial<RemoteCrewState> = {}): RemoteCrewState => ({
 });
 
 describe("remote crew", () => {
+  it("wakes neither the body nor a marker behind a shut door", async () => {
+    const s = scene();
+    s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);
+    const deck = new TransformNode("station", s);
+    let now = 0;
+    const remote = createRemoteCrew(s, deck, {
+      fullBodies: 1,
+      now: () => now,
+    });
+    remote.sync(
+      [mate({ heldItem: "compact-carbine" }), mate({ id: "other", localX: 9 })],
+      { x: 0, y: 0 },
+    );
+    const frame = (shown: boolean) => {
+      now += 50;
+      remote.frame(true, { shows: () => shown });
+      s.render();
+    };
+    try {
+      await vi.waitFor(
+        () => expect(remote.diagnostics()[0].itemPhase).toBe("stowed"),
+        { timeout: 10000 },
+      );
+      now = 4000;
+      frame(true);
+      const body = remote.body("mate")!.crew.root;
+      const marker = s.getMeshByName("crowd-marker-other")!;
+      expect(body.isEnabled() && marker.isEnabled()).toBe(true);
+      frame(false);
+      const wakes: boolean[] = [];
+      for (const node of [body, marker])
+        node.onEnabledStateChangedObservable.add((on) => wakes.push(on));
+      const before = deck._childUpdateId;
+      frame(false);
+      frame(false);
+      expect(wakes).toEqual([]);
+      expect(deck._childUpdateId).toBe(before);
+      frame(true);
+      expect(wakes).toEqual([true, true]);
+      expect(body.isEnabled() && marker.isEnabled()).toBe(true);
+    } finally {
+      remote.dispose();
+    }
+  });
+
   it("changes remote attachments on the next frame without replaying a draw or put-away", async () => {
     const s = scene();
     s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);

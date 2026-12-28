@@ -442,7 +442,10 @@ export function createVoxelHeldItem(
       show(held, led.goal);
       return;
     }
-    if (!held || !chest || !chestBind || distance() > HANDS_SEEN_M) return;
+    // Travel still advances before animation. Read the handover pose again
+    // on the first frame back in the room.
+    if (!held || !chest || !chestBind || !crew.root.isEnabled(false)) return;
+    if (distance() > HANDS_SEEN_M) return;
     if (travel.active) show(held, onTheWay(held));
     else if (held.slung) {
       const { position, rotation, ducked } = held.slung,
