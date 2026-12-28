@@ -5,6 +5,7 @@
  * has switched them on. They never shoot at people on foot, at ships that only
  * pass, across the lanes and berths that the plan keeps clear, or without warning.
  */
+import { flightsIn } from "./missile-flight";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import { shipToWorld, worldToShip } from "@sidereal/sim/eva";
@@ -117,8 +118,8 @@ function defend(ctx: Context, stationId: string) {
         !isShipLockedInTransit(db, row.shipId) &&
         !isShipDestroyed(ctx, row.shipId),
     ),
-    missiles = [...db.shipMissileFlight.by_system.filter(host.systemId)].filter(
-      (m) => markOf.has(m.shipId),
+    missiles = flightsIn(ctx, host.systemId).filter((m) =>
+      markOf.has(m.shipId),
     );
   if (!targets.length && !missiles.length) return;
   let field: ReturnType<typeof fieldAround> | null = null;

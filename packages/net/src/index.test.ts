@@ -17,7 +17,15 @@ type TableKey =
   | GameViewKey
   | "ownWorldAdmission"
   | "visibleShipDescriptions"
-  | "visibleShipExhaust";
+  | (typeof JOINED)[number];
+const JOINED = [
+  "visibleShipExhaust",
+  "visibleShipMountTraces",
+  "visibleMissiles",
+  "visibleOrdnanceImpacts",
+  "visibleShieldImpacts",
+  "visibleShipWounds",
+] as const;
 
 interface MockTable extends SubscribableTable {
   readonly inserts: Set<() => void>;
@@ -71,7 +79,7 @@ function createMockDb(): Record<TableKey, MockTable> {
   for (const key of gameViewKeys(true)) db[key] = createMockTable();
   db.ownWorldAdmission = createMockTable();
   db.visibleShipDescriptions = createMockTable();
-  db.visibleShipExhaust = createMockTable();
+  for (const key of JOINED) db[key] = createMockTable();
   return db;
 }
 
@@ -98,9 +106,9 @@ describe("domain subscription revisions", () => {
         key === "ownSimulationStats" || key === "ownArrivalScenery" ? 0 : 1,
       );
     }
-    expect(db.visibleShipExhaust.inserts.size).toBe(1);
-    expect(db.visibleShipExhaust.updates.size).toBe(1);
-    expect(db.visibleShipExhaust.deletes.size).toBe(1);
+    for (const key of JOINED)
+      for (const on of ["inserts", "updates", "deletes"] as const)
+        expect(db[key][on].size, key).toBe(1);
     expect(db.ownConstructionGrants.inserts.size).toBe(0);
     expect(db.ownWorldAdmission.inserts.size).toBe(1);
     expect(db.visibleShipDescriptions.inserts.size).toBe(1);

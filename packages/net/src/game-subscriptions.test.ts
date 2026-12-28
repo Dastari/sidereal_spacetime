@@ -8,8 +8,6 @@ it("keeps the complete production actor baseline and conditional review view", (
   expect(GAME_VIEW_KEYS).toContain("ownReachableCargoSlotPolicies");
   expect(GAME_VIEW_KEYS).toContain("ownShipAtmosphere");
   expect(GAME_VIEW_KEYS).not.toContain("ownGroundItems");
-  expect(GAME_VIEW_KEYS).toContain("visibleShipMountTraces");
-  expect(GAME_VIEW_KEYS).toContain("visibleShipBarrels");
   expect(GAME_VIEW_KEYS).toContain("visibleShipRailCharges");
   expect(GAME_VIEW_KEYS).toContain("ownAfterburner");
   expect(GAME_VIEW_KEYS).toContain("ownShipDefense");
@@ -18,10 +16,7 @@ it("keeps the complete production actor baseline and conditional review view", (
   expect(GAME_VIEW_KEYS).toContain("ownShipWeapons");
   expect(GAME_VIEW_KEYS).toContain("ownMissileLock");
   expect(GAME_VIEW_KEYS).toContain("ownIncomingMissiles");
-  expect(GAME_VIEW_KEYS).toContain("visibleMissiles");
-  expect(GAME_VIEW_KEYS).toContain("visibleOrdnanceImpacts");
   expect(GAME_VIEW_KEYS).toContain("visibleShipTubes");
-  expect(GAME_VIEW_KEYS).toContain("visibleShieldImpacts");
   expect(GAME_VIEW_KEYS).toContain("ownFactions");
   expect(GAME_VIEW_KEYS).toContain("ownScannerContacts");
   expect(GAME_VIEW_KEYS).toContain("ownShipShields");

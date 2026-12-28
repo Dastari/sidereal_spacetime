@@ -50,7 +50,7 @@ import {
   type VoxelImpact,
 } from "@sidereal/sim/ship-voxel-damage";
 import { shipMotionOf } from "./ship-motion";
-import { noteShipWounds } from "./ship-wounds";
+import { noteShipHit, noteShipWounds } from "./ship-wounds";
 import { guestSight } from "./visitor-ship";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -248,7 +248,7 @@ export function writeHullDamage(
   }
   if (breachedCount > 0) {
     trackHullBreach(ctx, shipId);
-    noteShipWounds(ctx, shipId);
+    noteShipHit(ctx, shipId);
   } else if (affectedCount > 0) invalidateShipVoxelBreaches(shipId);
 
   return { shipId, affectedCount, breachedCount, cells };
