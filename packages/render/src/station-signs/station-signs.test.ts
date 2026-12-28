@@ -1,5 +1,5 @@
 import { stationSignKit } from "@sidereal/canvas-ui/screens";
-import { stationSigns } from "@sidereal/content/station-wayfinding";
+import * as wayfinding from "@sidereal/content/station-wayfinding";
 import type { StationNow } from "@sidereal/content/station-panels";
 import { panelsNow } from "./now";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
@@ -32,6 +32,23 @@ function sceneOf() {
   engine.createCanvas = canvas as unknown as typeof engine.createCanvas;
   return new Scene(engine);
 }
+
+it("routes the overhead and door panels only once across floor, walls and display", () => {
+  const scene = sceneOf();
+  const overhead = vi.spyOn(wayfinding, "stationSigns"),
+    doors = vi.spyOn(wayfinding, "stationDoorSigns");
+  try {
+    const signs = createStationSigns(scene, { ...KEYSTONE_PLAN });
+    signs.dispose();
+    expect(overhead).toHaveBeenCalledTimes(1);
+    expect(doors).toHaveBeenCalledTimes(1);
+  } finally {
+    overhead.mockRestore();
+    doors.mockRestore();
+    vi.unstubAllGlobals();
+    scene.getEngine().dispose();
+  }
+});
 
 it("prepares the lit route behind the hatch before a destination is set", async () => {
   const scene = sceneOf();
@@ -123,7 +140,7 @@ it("a closed shop keeps its neon; one that nobody may enter loses it until it is
 });
 
 it("identifies only public places on guides and shows the safe lift stop", () => {
-  const guides = stationSigns(KEYSTONE_PLAN);
+  const guides = wayfinding.stationSigns(KEYSTONE_PLAN);
   const panels = (now: Partial<StationNow>) =>
     panelsNow(KEYSTONE_PLAN, { ...STATION_AT_REST, ...now }, new Set());
   const alert = panels({ level: "alert", danger: ["secoff", "promw"] });

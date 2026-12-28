@@ -286,7 +286,11 @@ export function tallShadows(
   return out;
 }
 
-export function stationSignShadows(plan: StationPlan): SignShadow[] {
+export function stationSignShadows(
+  plan: StationPlan,
+  signs = stationSigns(plan),
+  doors = stationDoorSigns(plan),
+): SignShadow[] {
   const rooms = new Map(plan.rooms.map((r) => [r.id, r]));
   const out: SignShadow[] = [];
   const add = (
@@ -308,9 +312,7 @@ export function stationSignShadows(plan: StationPlan): SignShadow[] {
       ],
     });
 
-  for (const sign of stationSigns(plan).flatMap((s) =>
-    s.second ? [s, s.second] : [s],
-  )) {
+  for (const sign of signs.flatMap((s) => (s.second ? [s, s.second] : [s]))) {
     const { at, width, height, bottom } = overheadBox(
       sign,
       rooms.get(sign.room)!.rect,
@@ -361,7 +363,6 @@ export function stationSignShadows(plan: StationPlan): SignShadow[] {
     for (const x of ends)
       add({ ...room, id: `wall/${room.id}/${x}` }, [x, y0], 0.25, 0, WALL_M);
   }
-  const doors = stationDoorSigns(plan);
   const neons = new Map(
     stationNeons(plan, doors).map(({ fixture, door }) => [
       door.door,
