@@ -13,26 +13,8 @@ import { stationStructureFor } from "./station-plans";
 import { stationPeople } from "./station-visit";
 import { stationRoomsOfPerson } from "./station-ways";
 import { activeCharacterFor } from "./active-character";
-import { stationDeckId } from "@sidereal/sim/station-structure";
+import { personOf } from "./crew-spots";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
-
-type Person =
-  ReturnType<typeof stationPeople> extends Generator<infer P> ? P : never;
-/** One body on a station in the shape the crew views use. */
-export const personOf = (stationId: string, { body, visit, deck }: Person) => ({
-  body,
-  location: {
-    characterId: body.id,
-    visitId: visit.visitId,
-    instanceId: stationId,
-    deckId: stationDeckId(stationId, deck, visit.hangarId),
-    returnShipId: "",
-    returnX: 0,
-    returnY: 0,
-    revision: visit.revision,
-  },
-  standingElevationM: visit.z,
-});
 
 export function stationPeopleSeenFromSpace(ctx: Context) {
   const { db } = ctx,
