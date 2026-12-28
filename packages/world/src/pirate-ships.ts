@@ -629,7 +629,7 @@ function think(
             (row.stage === "attack" && seconds(row.stageMicros) >= rules.chase),
           target,
         },
-        rules.warning,
+        row.warningS,
         rules.withdraw,
       );
   // It flees from the one it fought last, and that one reads that it is beaten.
@@ -660,11 +660,24 @@ function think(
     aimAt !== row.aimAt ||
     laneShooters.length !== row.laneShooters.length ||
     aloneMicros !== row.aloneMicros
-  )
+  ) {
+    // A new demand fixes the deadline for the whole crew, even across a
+    // change at the helm. Supply ships keep their existing warning.
+    let warningS = row.warningS;
+    if (stage === "warning" && (row.stage !== "warning" || !same)) {
+      const level = levelAboard(ctx, targetShipId);
+      warningS =
+        level === undefined
+          ? CAPTAIN.warningS
+          : rules.warning +
+            (level <= CAPTAIN.mildLevel ? rules.rookieExtra : 0);
+    }
     db.pirateShip.shipId.update({
       ...row,
+      warningS,
       ...{ stage, targetShipId, aimAt, stageMicros, aloneMicros, laneShooters },
     });
+  }
   // Without a reactor the last hit has settled it already.
   if (stage === "beaten" && row.stage !== "beaten")
     settleShipLoss(ctx, shipId, { causationId: "gave-up:" + shipId });
@@ -738,6 +751,7 @@ function sendShip(
   db.pirateBase.id.update({ ...row, ...left, stock: left.stock - 1 });
   db.pirateShip.insert({
     laneShooters: [],
+    warningS: CAPTAIN.warningS,
     ...{ shipId, baseId: row.id, stage: "patrol", stageMicros: now },
     ...{ targetShipId: "", aimAt: "", stuckMicros: 0n, aloneMicros: 0n },
   });
@@ -856,23 +870,25 @@ export function ownPirateNotices(ctx: ReadContext) {
   const own = [...ctx.db.pirateShip.by_target.filter(actor.shipId)].filter(
     ({ stage, shipId }) => stage !== "patrol" && here.has(shipId),
   );
-  return [...own, ...calls].map(({ shipId, baseId, stage, stageMicros }) => {
-    const base = PIRATE_BASES.find((b) => b.id === baseId);
-    return {
-      ...{ shipId, stage, stageMicros },
-      fromLevel: base?.fromLevel ?? 0,
-      tooSmall:
-        stage === "watching" &&
-        !!base &&
-        tooSmallFor(
-          base,
-          shipPrefabBinding(ctx.db, actor.shipId)?.doc.sizeClass,
-        ),
-      name: ctx.db.ship.id.find(shipId)?.name ?? "",
-      attackMicros:
-        stage === "warning"
-          ? stageMicros + BigInt(rules.warning) * SECOND
-          : stageMicros,
-    };
-  });
+  return [...own, ...calls].map(
+    ({ shipId, baseId, stage, stageMicros, warningS }) => {
+      const base = PIRATE_BASES.find((b) => b.id === baseId);
+      return {
+        ...{ shipId, stage, stageMicros },
+        fromLevel: base?.fromLevel ?? 0,
+        tooSmall:
+          stage === "watching" &&
+          !!base &&
+          tooSmallFor(
+            base,
+            shipPrefabBinding(ctx.db, actor.shipId)?.doc.sizeClass,
+          ),
+        name: ctx.db.ship.id.find(shipId)?.name ?? "",
+        attackMicros:
+          stage === "warning"
+            ? stageMicros + BigInt(warningS) * SECOND
+            : stageMicros,
+      };
+    },
+  );
 }

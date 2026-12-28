@@ -108,7 +108,7 @@ export function gameMessages(s: MessageSources): Message[] {
     const { title, lines, short, ...more } = s.notice,
       advice = lines.join(" ");
     out.push({
-      ...{ id: "notice:" + title, icon: "info" },
+      ...{ id: "notice:" + (more.action?.id ?? title), icon: "info" },
       ...{ title, text: short ?? advice, advice, ...more },
     });
   }
