@@ -367,6 +367,31 @@ describe("remote thruster exhaust (exterior-only, coarse)", () => {
       expect(wire).not.toContain(secret);
   });
 
+  it("follows a lone ship starting and stopping its jets and hides a dirty flight", () => {
+    const f = exhaustSetup(),
+      view = () => visibleShipExhaust(f.view(other));
+    f.place("ship1", 5000, 0);
+    const throttle = (value: number) =>
+      saveJets(f.db, "ship2", [{ id: "fit-7c1e-private", throttle: value }]);
+    throttle(0);
+    expect(view()).toEqual([]);
+    throttle(1);
+    expect(view()).toEqual([
+      {
+        shipId: "ship2",
+        sources: ["mount-main-c"],
+        levels: [8],
+        redline: false,
+      },
+    ]);
+    f.db.constructionFlightDirty.rows.set("ship2", { shipId: "ship2" });
+    expect(view()).toEqual([]);
+    f.db.constructionFlightDirty.rows.delete("ship2");
+    expect(view()).toHaveLength(1);
+    throttle(0);
+    expect(view()).toEqual([]);
+  });
+
   it("withholds ships out of perception range and ships with dirty flight", () => {
     const f = exhaustSetup();
     f.place("ship2", 500, 0);

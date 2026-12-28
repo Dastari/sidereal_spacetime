@@ -1,6 +1,10 @@
 import { sightPastGiants } from "./giant-asteroids";
 import { EXHAUST_LEVELS } from "@sidereal/sim/exhaust-levels";
-import { exhaustForViews, type ShownExhaust } from "./shown-figures";
+import {
+  exhaustForViews,
+  shownExhaust,
+  type ShownExhaust,
+} from "./shown-figures";
 import {
   activeCharacterFor,
   type ActiveCharacterReadDb,
@@ -405,9 +409,26 @@ function shipContacts(ctx: SharedViewContext): ShipMotionRow[] {
   const origin = observer(ctx);
   if (!origin) return [];
   const { systemId } = origin.admitted,
-    shared = remembers(ctx.db)
-      ? shipsForViews<ShipMotionRow>(ctx.db, systemId)
-      : undefined,
+    // A station without ships nearby needs to hear about the first arrival,
+    // not every pilot moving elsewhere in its system. Keep the same shared
+    // candidate order and work bound as soon as any cell has a ship.
+    empty =
+      !origin.fromShip &&
+      origin.observerId !== undefined &&
+      remembers(ctx.db) &&
+      origin.cells.every(({ cellX, cellY }) => {
+        for (const _ of shipMotionsAt(ctx.db, [
+          systemId,
+          BigInt(cellX),
+          BigInt(cellY),
+        ]))
+          return false;
+        return true;
+      }),
+    shared =
+      !empty && remembers(ctx.db)
+        ? shipsForViews<ShipMotionRow>(ctx.db, systemId)
+        : undefined,
     center = shared?.of(origin.center.shipId) ?? origin.center,
     // Somebody aboard looks from their ship, whose motion was read for everybody already.
     point = origin.fromShip ? { x: center.x, y: center.y } : origin.point;
@@ -415,12 +436,14 @@ function shipContacts(ctx: SharedViewContext): ShipMotionRow[] {
   let examined = 0;
   // Centre cell first, so a work-bound overflow keeps the nearest contacts (never nothing).
   const [cx, cy] = [origin.cells[4].cellX, origin.cells[4].cellY];
-  const cells = [...origin.cells].sort(
-    (a, b) =>
-      Math.abs(a.cellX - cx) +
-      Math.abs(a.cellY - cy) -
-      (Math.abs(b.cellX - cx) + Math.abs(b.cellY - cy)),
-  );
+  const cells = empty
+    ? []
+    : [...origin.cells].sort(
+        (a, b) =>
+          Math.abs(a.cellX - cx) +
+          Math.abs(a.cellY - cy) -
+          (Math.abs(b.cellX - cx) + Math.abs(b.cellY - cy)),
+      );
   scan: for (const { cellX, cellY } of cells)
     for (const motion of shared?.at(cellX, cellY) ??
       shipMotionsAt(ctx.db, [systemId, BigInt(cellX), BigInt(cellY)])) {
@@ -606,7 +629,12 @@ export const visibleShipExhaustProjection = t.row("SharedShipExhaust", {
   redline: t.bool(),
 });
 type ExhaustContext = SharedViewContext & {
-  db: { constructionFlightDirty: { iter(): Iterable<{ shipId: string }> } };
+  db: {
+    constructionFlightDirty: {
+      shipId: { find(id: string): unknown };
+      iter(): Iterable<{ shipId: string }>;
+    };
+  };
 };
 /**
  * Firing thrusters of every perceived ship, for remote plumes and RCS puffs (exterior only): the
@@ -619,6 +647,13 @@ type ExhaustContext = SharedViewContext & {
 export function visibleShipExhaust(ctx: ExhaustContext): ShownExhaust[] {
   const ids = visibleShipIds(ctx);
   if (!ids.length) return [];
+  // One ship: follow its own jets, even when every other ship fires.
+  if (ids.length === 1) {
+    const firing = shownExhaust(ctx.db, ids[0]!);
+    return firing && !ctx.db.constructionFlightDirty.shipId.find(firing.shipId)
+      ? [firing]
+      : [];
+  }
   const exhaustOf = exhaustForViews(ctx.db),
     firing = ids.flatMap((shipId) => exhaustOf(shipId) ?? []);
   // Whoever walks aboard makes their ship weigh itself again now and then. That is nothing to somebody

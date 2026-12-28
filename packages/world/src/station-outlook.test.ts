@@ -124,6 +124,23 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
     place("belts");
     expect(seen()).toEqual(["visitor"]);
   });
+  test("the first ship entering empty station cells appears through the window and leaves again", () => {
+    enter("wharf");
+    const original = shipMotionOf<ShipMotionRow>(db, ships.visitor)!;
+    for (const [i, who] of NAMES.entries()) move(who, [2500 + i * 200, 3100]);
+    try {
+      expect(seen("nearShipMotion")).toEqual(["visitor"]);
+      move("north", NORTH);
+      expect(seen("nearShipMotion")).toEqual(["visitor", "north"]);
+      move("north", [2700, 3100]);
+      expect(seen("nearShipMotion")).toEqual(["visitor"]);
+    } finally {
+      operator((ctx) => saveShipMotion(ctx.db, original));
+      move("north", NORTH);
+      move("south", SOUTH);
+      move("held", [134, -140]);
+    }
+  });
   test("only their own ship in a room without a window", () => {
     enter("belts");
     expect(seen()).toEqual(["visitor"]);
