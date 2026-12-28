@@ -1,5 +1,5 @@
 import { visiblePipelines } from "./visible-pipelines";
-import { createEntryBeam } from "./entry-beam";
+import { createRosterArrivals, type ArrivalCue } from "./roster-arrivals";
 import { qualitySession } from "./quality-session";
 import {
   fightDetail,
@@ -644,6 +644,7 @@ export type SceneState = {
   combatActions?: readonly CombatActionState[];
   /** Fires, knock-outs and shields on bodies and drones in view (visible_active_effects). */
   itemEffects?: readonly BodyEffect[];
+  arrivals?: readonly ArrivalCue[];
   /** Bodies in view that are using a medkit, own included (visible_medkit_use). */
   medkitUses?: readonly MedkitUseState[];
   /** Skills at work on bodies in view (#471). */
@@ -3091,7 +3092,7 @@ async function buildWorld(
     ...(state.eva ? [] : [{ x: displayed.localX, y: displayed.localY }]),
     ...(state.crewmates ?? []).map((c) => ({ x: c.localX, y: c.localY })),
   ];
-  let arrival: ReturnType<typeof createEntryBeam> | undefined;
+  const arrivals = createRosterArrivals();
   let firstFrame = true;
   const pipelineHistory = visiblePipelines(scene, () =>
     firstFrame || options.isPresentationSuspended?.() || scene.isDisposed
@@ -4615,10 +4616,40 @@ async function buildWorld(
       fastSnapshot?.invalidate();
     const drawStart = meter ? performance.now() : 0;
     if (firstFrame || !lastPicture.draw(frameStarted, resized)) {
-      if (arrival) {
+      if (arrivals.active) {
         fastSnapshot?.invalidate();
-        if (!arrival.draw(frameStarted, () => scene.render()))
-          arrival = undefined;
+        if (state.reducedFlash || state.reducedMotion) arrivals.clear();
+        arrivals.draw(
+          frameStarted,
+          (id) => {
+            if (!id)
+              return crew && !state.dead
+                ? {
+                    root: avatar,
+                    seated: state.seated,
+                    seatContact: state.seatContact,
+                    crouched: state.crouched,
+                  }
+                : undefined;
+            const mate =
+              state.crewmates?.find((person) => person.id === id) ??
+              state.stationPeople?.find((person) => person.id === id);
+            if (!mate || mate.dead) return;
+            const root =
+              "stationId" in mate && typeof mate.stationId === "string"
+                ? stationExteriors.person(mate.stationId, id)
+                : remoteCrew?.body(id)?.crew.root;
+            return root
+              ? {
+                  root,
+                  seatContact: mate.seatContact,
+                  seated: mate.seated,
+                  crouched: mate.crouched,
+                }
+              : undefined;
+          },
+          () => scene.render(),
+        );
       } else scene.render();
     }
     const drawMs = meter ? performance.now() - drawStart : 0;
@@ -6149,8 +6180,7 @@ async function buildWorld(
         state.reducedFlash
       )
         return;
-      arrival?.dispose();
-      arrival = createEntryBeam(avatar, true);
+      arrivals.own();
       fastSnapshot?.invalidate();
     },
     /** Where the player looks, for what is meant when nothing is pointed at:
@@ -6358,6 +6388,11 @@ async function buildWorld(
         next.interior ? next.selfCharacterId : undefined,
       );
       combatFx?.syncEffects(next.itemEffects ?? []);
+      arrivals.sync(
+        next.arrivals ?? [],
+        next.selfCharacterId,
+        performance.now(),
+      );
       medkitFx.sync(next.medkitUses ?? []);
       abilityFx.sync(next.abilityCues ?? []);
       placedGear.sync(next.interior ? (next.placedGear ?? []) : []);
@@ -6494,7 +6529,7 @@ async function buildWorld(
       worldPipelinePrewarm.dispose();
       evaReturn.clear();
       vesselAhead.dispose();
-      arrival?.dispose();
+      arrivals.dispose();
       lastPicture.release();
       vesselLifecycle.dispose();
       shipCargo?.dispose();

@@ -8627,6 +8627,22 @@ export default function App({
         })),
       ],
       itemEffects,
+      arrivals:
+        enteredWorld && c && ready && actor?.connected
+          ? [...c.db.visibleActiveEffects.iter()]
+              .filter(
+                (row) => row.effect === "arrival" && row.targetId !== actor.id,
+              )
+              .map((row) => ({
+                id: row.id,
+                targetId: row.targetId,
+                ageMs: Math.max(
+                  0,
+                  serverSeconds([row.startedMicros]) * 1000 -
+                    Number(row.startedMicros) / 1000,
+                ),
+              }))
+          : undefined,
       vistaId: systemScape ? DEFAULT_SPACE_VISTA : vistaId,
       spaceRegion: activeSpaceRegion,
       transitSpeed: transit?.speed,
@@ -9859,10 +9875,15 @@ export default function App({
     !loadingRef.current &&
     !loadFailure;
   useEffect(() => {
-    if (!canEnter || enteredWorld) return;
+    if (!canEnter || enteredWorld || !entering) return;
     setEnteredWorld(true);
+    // Announce only a completed Play. Browsing the roster also switches
+    // characters. The visual cue never holds up input or world loading.
+    void c?.reducers
+      .arriveFromRoster({ characterId: entering.id })
+      .catch(() => undefined);
     requestAnimationFrame(() => canvas.current?.focus());
-  }, [canEnter, enteredWorld]);
+  }, [canEnter, enteredWorld, c, entering]);
   // For the bar of the loading screen.
   useEffect(() => {
     if (enteredWorld) return;
