@@ -457,23 +457,25 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     scene.dispose();
   }, 30_000);
 
-  it("samples station lamps only where opaque paint can glow", async () => {
+  it("samples station lamps only where paint or glass can glow", async () => {
     const scene = sceneWithCamera(),
       geometry = createStationGeometry(0),
-      { solid } = createStationMaterials(scene, KEYSTONE_PLAN);
+      { solid, clear } = createStationMaterials(scene, KEYSTONE_PLAN);
     geometry.box("primary", [0, 0, 0], [1, 1, 1]);
     const mesh = geometry.build("room", scene)!;
-    mesh.material = solid;
-    const start = harness.failures.length;
-    await compileMaterial(solid, mesh);
-    expectClean(harness.failures.slice(start), "station paint");
-    const sub = mesh.subMeshes[0]!;
-    expect(solid.isReadyForSubMesh(mesh, sub)).toBe(true);
-    const code = sub.effect!.fragmentSourceCode;
-    expect(code).toMatch(
-      /if\s*\(albedoTexture\.a\s*>\s*0\.5\)\s*\{\s*emissiveColorTex\s*=\s*textureSampleLevel\(emissiveSampler,/,
-    );
-    expect(code).not.toContain("TEXRD(emissiveSampler,");
+    for (const material of [solid, clear]) {
+      mesh.material = material;
+      const start = harness.failures.length;
+      await compileMaterial(material, mesh);
+      expectClean(harness.failures.slice(start), "station paint");
+      const sub = mesh.subMeshes[0]!;
+      expect(material.isReadyForSubMesh(mesh, sub)).toBe(true);
+      const code = sub.effect!.fragmentSourceCode;
+      expect(code).toMatch(
+        /if\s*\(albedoTexture\.a\s*>\s*0\.5\)\s*\{\s*emissiveColorTex\s*=\s*textureSampleLevel\(emissiveSampler,/,
+      );
+      expect(code).not.toContain("TEXRD(emissiveSampler,");
+    }
     scene.dispose();
   }, 30_000);
 

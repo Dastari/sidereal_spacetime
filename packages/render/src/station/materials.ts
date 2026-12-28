@@ -329,6 +329,7 @@ export function createStationMaterials(
   solid.roughness = 1;
   // Seen through: windows, glass doors and the curtains of the bays.
   const clear = readsPackedLight(new PBRMaterial("station-clear", scene));
+  new StationLamps(clear);
   clear.albedoTexture = colors;
   clear.emissiveTexture = lamps;
   clear.emissiveColor = Color3.White();
