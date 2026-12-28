@@ -55,6 +55,13 @@ export const REMEMBERED = {
   crewReader: ["characterId"],
   couchSeat: ["characterId"],
   arenaFighter: ["characterId"],
+  combatAction: ["characterId"],
+  combatAim: ["characterId"],
+  weaponEnergy: ["itemId"],
+  substanceState: ["characterId"],
+  inventoryItem: ["id", "by_character"],
+  inventoryItemPin: ["itemId"],
+  itemRoll: ["itemId"],
   // One station serves everybody on it. A line of machines is a large row.
   stationBerthClaim: ["shipId", "by_station"],
   stationDoorState: ["id", "by_station"],
