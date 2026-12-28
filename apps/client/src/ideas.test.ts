@@ -5,9 +5,10 @@ const at: Surroundings = {
   ship: { x: 0, y: 0 },
   stations: [{ planId: "keystone", name: "Keystone", x: 0, y: 3000 }],
   fields: [
-    { name: "Far field", at: [9000, 0] },
-    { name: "Near field", at: [1840, 0] },
+    { id: "far", name: "Far field", at: [9000, 0] },
+    { id: "near", name: "Near field", at: [1840, 0] },
   ],
+  zoneIds: [],
   laser: true,
   jobs: [],
   nowMicros: 1000,
@@ -23,19 +24,6 @@ it("names a job never done, then the rocks, then a job again, and only what is t
   expect(first?.leadsTo).toBe("person:keystone.orion-quartermaster");
   const rocks = "You could cut ore in the NEAR FIELD, 1.8 km away.";
   expect(ideaInSpace({ ...at, jobs: patrol(500n) })?.text).toBe(rocks);
-  // Among the rocks it says what to do there, and leads nowhere.
-  const loops: [number, number][][] = [
-      [
-        [-500, -500],
-        [4000, -500],
-        [4000, 500],
-        [-500, 500],
-      ],
-    ],
-    here = [{ ...at.fields[1]!, loops }];
-  expect(ideaInSpace({ ...at, fields: here, jobs: patrol(500n) })).toEqual({
-    text: "Look for ore: choose a rock of the NEAR FIELD, then mine it.",
-  });
   // Without a laser the rocks are no idea, and a job counts only once its time has come.
   const bare = { ...at, laser: false };
   expect(ideaInSpace({ ...bare, jobs: patrol(500n) })).toEqual(first);
@@ -44,6 +32,23 @@ it("names a job never done, then the rocks, then a job again, and only what is t
   );
   expect(ideaInSpace({ ...at, stations: [], fields: [] })).toBeUndefined();
   expect(ideaInSpace({ ...at, ship: { x: 90_000, y: 0 } })).toBeUndefined();
+});
+
+it("gives the next mining step inside a charted field instead of sending the pilot to its centre", () => {
+  const here = {
+    ...at,
+    stations: [],
+    zoneIds: ["system", "near"],
+    flight: { seated: true, key: "M" },
+  };
+  expect(ideaInSpace(here)?.text).toMatch(/Point at a rock/);
+  expect(
+    ideaInSpace({ ...here, flight: { seated: false, key: "F" } })?.text,
+  ).toMatch(/helm .*F/);
+  expect(ideaInSpace({ ...here, laser: false })?.text).toMatch(/map .*M/);
+  expect(ideaInSpace({ ...here, zoneIds: ["system"] })?.text).toMatch(
+    /1.8 km away/,
+  );
 });
 
 it("uses the current controls for a first flight when there is no nearby work", () => {

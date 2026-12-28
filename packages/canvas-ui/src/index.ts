@@ -24,7 +24,7 @@ import {
 import {
   changedFields,
   flightHudPixels,
-  onlyReadingsDiffer,
+  changedReadings,
   windowPixels,
 } from "./flight-diagnostics-hud";
 import { createFlightDiagnostics } from "./flight-diagnostics";
@@ -317,7 +317,10 @@ import {
   drawMessage,
   drawMessageLine,
   drawMessageSign,
+  drawMessageRing,
+  drawMessageRow,
   messagesShown,
+  unfoldMessage,
   messageWidth,
   type Message,
 } from "./message-line";
@@ -461,6 +464,7 @@ const NEW_PLAYER_LEVEL = 3;
 /** Parts of the picture that are painted alone, see `CanvasUI.piece`: the plate of the readings, the
  * labels of things on the floor, and what stands beside an object or a person. */
 const READINGS = "readings",
+  HELM = "helm",
   GROUND = "ground",
   BESIDE = "beside";
 /** Nobody reads a number faster than ten times a second. */
@@ -2204,9 +2208,6 @@ export function createGameUI(
     !inventory?.isOpen()
       ? currentActions.target?.hint?.()
       : undefined;
-  let breathTimer: ReturnType<typeof setTimeout> | undefined;
-  let darkTimer: ReturnType<typeof setTimeout> | undefined;
-  let towTimer: ReturnType<typeof setTimeout> | undefined;
   let lastService: CanvasServiceView | undefined =
     currentActions.readService?.();
   let lastGraphicsAntialiasing: AntialiasingSnapshot | undefined;
@@ -2584,6 +2585,91 @@ export function createGameUI(
           : undefined,
     });
   };
+  /** Everything the game says without being asked, on a screen with a mouse or a controller: one column
+   * at the bottom right, above what stands there. At most three at a time, the newest last, and under
+   * them the signs of what was folded away. */
+  const drawMessageColumn = (
+    taken: readonly Rect[],
+    gain: ReturnType<typeof gainMessage.read>,
+    notice: StationWayNotice | undefined,
+    shout: WarningView | undefined,
+  ) => {
+    const { width, height } = ui,
+      w = Math.min(360, width * 0.34),
+      right = width - 18,
+      way = wayShown(ui, notice),
+      { lines, signs } = messagesShown(
+        ui,
+        [
+          ...messagesNow(gain),
+          ...(way?.form === "line" ? [wayMessage(way)] : []),
+        ],
+        false,
+        (height < 620 ? 2 : 3) - (shout ? 1 : 0),
+      ),
+      rects: Rect[] = [];
+    let bottom = height - 14;
+    for (const r of [...taken].sort((a, b) => b.y + b.h - a.y - a.h))
+      if (r.x + r.w > right - w && r.y + r.h > bottom - 60)
+        bottom = Math.min(bottom, r.y - 10);
+    let x = right;
+    const ring = (
+      ...more: [Message, Parameters<typeof drawMessageRing>[3]]
+    ) => {
+      const r = drawMessageRing(ui, { right: x, bottom }, ...more);
+      rects.push(r);
+      x = r.x - 8;
+    };
+    if (way?.form === "chip" && notice)
+      ring(wayMessage(way), {
+        ...{ id: WAY_CHIP, word: way.title, press: "hide" },
+        action: () => dismissWay(ui, notice, true),
+      });
+    for (const m of signs)
+      ring(m, {
+        ...{ id: "message-sign-" + m.id, press: "open" },
+        action: () => unfoldMessage(ui, m),
+      });
+    if (rects.length) bottom = Math.min(...rects.map((r) => r.y)) - 10;
+    const say = (
+      ...more: Parameters<typeof drawMessageRow> extends [
+        unknown,
+        unknown,
+        ...infer R,
+      ]
+        ? R
+        : never
+    ) => {
+      const r = drawMessageRow(ui, { right, bottom, w }, ...more);
+      rects.push(r);
+      bottom = r.y - 10;
+    };
+    if (shout) {
+      const { who, text, tone, leftMs, ofMs } = shout;
+      say(
+        {
+          ...{ id: "warning", title: nameText(who), text },
+          tone: tone === "calm" ? "good" : tone,
+          icon: tone === "calm" ? "check" : "warning",
+        },
+        {
+          hide: false,
+          clock:
+            leftMs === undefined || !ofMs
+              ? undefined
+              : { part: leftMs / ofMs, text: String(Math.ceil(leftMs / 1000)) },
+        },
+      );
+    }
+    for (const m of [...lines].reverse())
+      if (m.id === WAY_MESSAGE && way && notice)
+        say(m, {
+          ...{ id: WAY_LINE, press: way.danger ? "fold" : "hide" },
+          hide: () => dismissWay(ui, notice),
+        });
+      else say(m);
+    return rects;
+  };
   /** The messages in the free part `at` of the top row, or under it where that is too narrow. */
   const drawMessages = (
     at: Rect,
@@ -2693,8 +2779,7 @@ export function createGameUI(
     state.status !== "ready";
   const suitMessage = (warning: NonNullable<GameUIState["suitWarning"]>) => {
     const breath = breathCount(warning, Date.now());
-    clearTimeout(breathTimer);
-    if (breath) breathTimer = setTimeout(() => ui.invalidate(), breath.nextMs);
+    if (breath) ui.wake(breath.nextMs);
     const helmet = state.inventory?.items.find(
         (item) => item.equipmentSlot === "helmet",
       ),
@@ -2952,48 +3037,51 @@ export function createGameUI(
       topHud.buttons = flightButtons(topHud, w, helm.navigation);
       topHud.vessel = helm.navigation;
       topHud.bottom = helm.navigation.y + helm.navigation.h;
-      drawHelmStrip(
-        ui,
-        helm.navigation,
-        state.shipName || "Sidereal",
-        state.shipHud,
-        {
-          cruise: atHelm() ? actions.cruise : undefined,
-          supercruise: atHelm() ? actions.supercruise : undefined,
-          map:
-            state.tactical && state.connected
-              ? () => tactical.show(state)
+      // Its words and its bar change with the flight: they are painted alone.
+      ui.piece(HELM, () =>
+        drawHelmStrip(
+          ui,
+          helm.navigation,
+          state.shipName || "Sidereal",
+          state.shipHud!,
+          {
+            cruise: atHelm() ? actions.cruise : undefined,
+            supercruise: atHelm() ? actions.supercruise : undefined,
+            map:
+              state.tactical && state.connected
+                ? () => tactical.show(state)
+                : undefined,
+            pilotActive: state.tactical?.active,
+            autopilot:
+              atHelm() &&
+              state.tactical?.canPilot &&
+              state.tactical.waypoint &&
+              actions.autopilot
+                ? tactical.togglePilot
+                : flyToTask(),
+            autopilotWhy: !atHelm()
+              ? undefined
+              : !state.tactical?.waypoint
+                ? "Choose a place on the map first."
+                : "The autopilot is not ready.",
+            comms: canCall() ? toggleComms : undefined,
+            commsOpen: comms.isOpen(),
+            systems: hasShipSystems()
+              ? () => actions.openService?.("ship-systems")
               : undefined,
-          pilotActive: state.tactical?.active,
-          autopilot:
-            atHelm() &&
-            state.tactical?.canPilot &&
-            state.tactical.waypoint &&
-            actions.autopilot
-              ? tactical.togglePilot
-              : flyToTask(),
-          autopilotWhy: !atHelm()
-            ? undefined
-            : !state.tactical?.waypoint
-              ? "Choose a place on the map first."
-              : "The autopilot is not ready.",
-          comms: canCall() ? toggleComms : undefined,
-          commsOpen: comms.isOpen(),
-          systems: hasShipSystems()
-            ? () => actions.openService?.("ship-systems")
-            : undefined,
-          factions: factionState() ? factions.show : undefined,
-          navigationOpen: navVisible,
-          navigation: toggleNavigation,
-        },
-        {
-          state: state.shipTrouble,
-          open: troubleOpen,
-          toggle: () => {
-            troubleOpen = !troubleOpen;
-            change();
+            factions: factionState() ? factions.show : undefined,
+            navigationOpen: navVisible,
+            navigation: toggleNavigation,
           },
-        },
+          {
+            state: state.shipTrouble,
+            open: troubleOpen,
+            toggle: () => {
+              troubleOpen = !troubleOpen;
+              change();
+            },
+          },
+        ),
       );
     } else if (!menu || (!narrow && h >= 500)) {
       // On a small screen the menu covers the name, which would show through.
@@ -3031,9 +3119,6 @@ export function createGameUI(
     const underButtons = Math.max(...topHud.buttons.map((b) => b.y + b.h));
     const zoneLeft = vessel.x + vessel.w + 12;
     const zoneSpace = firstButton.x - zoneLeft - 12;
-    clearTimeout(breathTimer);
-    clearTimeout(darkTimer);
-    clearTimeout(towTimer);
     const showStatus = state.hasActor && !inventory?.isOpen() && !menu;
     const shout = warned(),
       stationNotice =
@@ -3046,13 +3131,24 @@ export function createGameUI(
           ? undefined
           : state.stationNotice;
     // The one line at the top edge, beside it what was folded away. In a full row they stand under it.
-    const messages = drawMessages(
-      { x: zoneLeft - 4, y: menuButton.y, w: zoneSpace + 8, h: menuButton.h },
-      topHud.bottom + 6,
-      gain,
-      stationNotice,
-      shout,
-    );
+    const column = !touching() && !ui.phone;
+    const messages = column
+      ? {
+          ...{ rects: [] as Rect[], bottom: 0, left: Infinity },
+          over: () => false,
+        }
+      : drawMessages(
+          {
+            x: zoneLeft - 4,
+            y: menuButton.y,
+            w: zoneSpace + 8,
+            h: menuButton.h,
+          },
+          topHud.bottom + 6,
+          gain,
+          stationNotice,
+          shout,
+        );
     const messageTop = Math.max(topHud.bottom + 8, messages.bottom + 8);
     const skillsNote =
       progress &&
@@ -4316,6 +4412,21 @@ export function createGameUI(
           ...rims,
         ]
       : [];
+    /** What the player opens themselves goes over it. */
+    const speak = () => {
+      if (column && state.hasActor)
+        instruments.push(
+          ...drawMessageColumn(
+            [
+              ...instruments,
+              ...(ui.hits.some((hit) => overlaps(hit.rect, interaction))
+                ? [interaction]
+                : []),
+            ],
+            ...([gain, stationNotice, shout] as const),
+          ),
+        );
+    };
     if (menu) {
       const underneath = ui.hits.length;
       drawSystemMenu();
@@ -4391,7 +4502,7 @@ export function createGameUI(
         if (row) instruments.push(row);
         // The heat runs on without a new row from the server.
         const { next } = darkReading(state.shipHud.dark) ?? {};
-        if (next) darkTimer = setTimeout(() => ui.invalidate(), next);
+        if (next) ui.wake(next);
       } else if (
         inventory &&
         state.inventory &&
@@ -4407,6 +4518,7 @@ export function createGameUI(
           { list: abilities(), use: actions.useAbility },
         );
     }
+    if (!menu) speak();
     if (
       inventory &&
       state.inventory &&
@@ -4713,13 +4825,13 @@ export function createGameUI(
         !stateEqual &&
         windowOpen() &&
         visualStateEqual(windowPixels(prev), windowPixels(next));
-      const readingsOnly =
+      const readings =
         normalFlight &&
         !stateEqual &&
         !!hudReadings &&
         !flightInfo.open &&
         !networkInfo.open &&
-        onlyReadingsDiffer(prev, next);
+        changedReadings(prev, next);
       const actionsEqual =
         nextActions === undefined || visualStateEqual(prevActions, nextActions);
       const serviceChanged = activeActions.readService?.() !== lastService;
@@ -4774,12 +4886,13 @@ export function createGameUI(
         shipDraft = draftSource;
       }
       if (
-        readingsOnly &&
+        readings &&
         actionsEqual &&
         !serviceChanged &&
         !graphicsExternalChanged
       ) {
-        ui.repaint(READINGS, READABLE_MS);
+        if (readings.plate) ui.repaint(READINGS, READABLE_MS);
+        if (readings.helm) ui.repaint(HELM, READABLE_MS);
         return;
       }
       if (
@@ -4865,9 +4978,6 @@ export function createGameUI(
     dispose: () => {
       globalThis.visualViewport?.removeEventListener("resize", viewportChanged);
       globalThis.visualViewport?.removeEventListener("scroll", viewportChanged);
-      clearTimeout(breathTimer);
-      clearTimeout(towTimer);
-      clearTimeout(darkTimer);
       releaseCharacterPreview?.();
       tactical.close();
       touch.dispose();

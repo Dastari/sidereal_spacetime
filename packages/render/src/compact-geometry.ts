@@ -119,6 +119,15 @@ const putColors = (geometry: Geometry, colors: ArrayLike<number>) =>
     8,
   );
 
+/** A joined mesh hands back normalized floats for its packed light bytes.
+ * Uint8Array.from with a mapper first collects the entire float iterator. */
+function keepLight(colors: ArrayLike<number>) {
+  const bytes = new Uint8Array(colors.length);
+  for (let i = 0; i < bytes.length; i++)
+    bytes[i] = Math.round(colors[i]! * 255);
+  return bytes;
+}
+
 function compact(geometry: Geometry, light: CompactOptions["light"]) {
   const floats = (kind: string, size: number) => {
     const buffer = geometry.getVertexBuffer(kind);
@@ -136,9 +145,7 @@ function compact(geometry: Geometry, light: CompactOptions["light"]) {
       geometry,
       ColorKind,
       4,
-      light === "pack"
-        ? packLight(colors)
-        : Uint8Array.from(colors, (v) => Math.round(v * 255)),
+      light === "pack" ? packLight(colors) : keepLight(colors),
       VertexBuffer.UNSIGNED_BYTE,
       4,
     );

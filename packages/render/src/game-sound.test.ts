@@ -6,6 +6,7 @@ import { cueBytes, soundscapeSounds, takes } from "./ship-sound-catalogue";
 import { every } from "@sidereal/content/test-every";
 const files = vi.hoisted(() => ({
   cold: new Set<string>(),
+  stored: new Set<string>(),
   preload: vi.fn(async (_url: string) => {}),
 }));
 vi.mock("./sample-bank", () => {
@@ -13,6 +14,7 @@ vi.mock("./sample-bank", () => {
   return {
     SAMPLE_CACHE_BYTES: 32_000_000,
     sampleBank: () => ({
+      stored: (url: string) => files.stored.has(url),
       get: (url: string) => {
         if (url.endsWith(".room.opus") || files.cold.has(url)) return;
         if (!ready.has(url))
@@ -591,6 +593,30 @@ it("keeps cold one-shots silent even if their download finishes immediately", as
   expect(voices()).toHaveLength(1);
 });
 
+it("keeps the due time of a locally restored jump and respects cancellation during decode", async () => {
+  const { sound, ctx, voices } = graph();
+  const key = shipUrl("jump-enter");
+  files.stored.add(key);
+  try {
+    files.cold.add(key);
+    sound.play("jump-enter", 1, 0, 0.5);
+    sound.callOff("jump-enter");
+    files.cold.delete(key);
+    await Promise.resolve();
+    expect(voices()).toHaveLength(0);
+    files.cold.add(key);
+    sound.play("jump-enter", 1, 0, 0.5);
+    files.cold.delete(key);
+    ctx.currentTime = 0.02;
+    await Promise.resolve();
+    expect(voices()).toHaveLength(1);
+    expect(voices()[0].when).toBeCloseTo(0.5);
+  } finally {
+    files.cold.delete(key);
+    files.stored.delete(key);
+  }
+});
+
 it("shares the first minute download allowance across scenes and resumes nearby preparation later", () => {
   const { sound, ctx } = graph();
   const urls = all.map(shipUrl);
@@ -1014,7 +1040,7 @@ it("warms before the ring, sounds once per private visit and never replays an ex
   files.cold.add(cue);
   try {
     crossing(1n, false);
-    expect(files.preload).toHaveBeenCalledWith(cue);
+    expect(files.preload).toHaveBeenCalledWith(cue, false, "play");
     crossing(1n, true);
     sound.update(helm);
   } finally {

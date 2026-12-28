@@ -75,7 +75,9 @@ function create(
       clip: () => void (clip = pending),
       createLinearGradient: () => ({ addColorStop: noop }),
       createRadialGradient: () => ({ addColorStop: noop }),
-      measureText: (value: string) => ({ width: value.length * 7 }),
+      measureText: (value: string) => ({
+        width: value.length * 7 + (value.match(/W/g)?.length ?? 0) * 12,
+      }),
       fillText: (value: string, x: number, y: number) =>
         void text.push({ value, x, y, clip }),
     } as Record<PropertyKey, unknown>,
@@ -300,6 +302,27 @@ describe("choosing a character", () => {
       }
     }
   });
+  it.each(SIZES)(
+    "retains the entire 40-letter name and level at %i by %i",
+    (w, h) => {
+      const name = "W".repeat(39) + "X";
+      const f = create(
+        w,
+        h,
+        chosen([
+          person("a", { name, level: 42, location: "Keystone" }),
+          ...crew("b", "c", "d"),
+        ]),
+      );
+      f.settle();
+      const label = f.text
+        .map((t) => t.value)
+        .join("")
+        .replaceAll(" ", "");
+      expect(label).toContain(name + "·LV42");
+      f.ui.dispose();
+    },
+  );
   it("shows only what the server sent for the selected character", () => {
     const f = create(1920, 1080, chosen([full, person("b")]));
     expect(f.shown("KEYSTONE STATION")).toBe(true);
@@ -430,7 +453,61 @@ describe("choosing a character", () => {
   });
 });
 
+it("backs out while the character is leaving the pad", () => {
+  const f = create(960, 540, chosen(crew("a", "b", "c")));
+  expect(f.shown("CHARACTER SELECT")).toBe(true);
+  f.set(chosen(crew("a", "b", "c"), { busy: "enter" }));
+  expect(f.shown("CHARACTER SELECT")).toBe(false);
+  f.key("Escape");
+  expect(f.actions.cancel).toHaveBeenCalledOnce();
+  f.ui.dispose();
+});
+
 describe("creating a character", () => {
+  it.each([
+    [960, 540],
+    [1280, 720],
+    [844, 390],
+  ])("keeps the Miner heading above the preview at %i by %i", (w, h) => {
+    const f = create(w, h, chosen([]));
+    f.press("character-name");
+    f.type("Ana");
+    f.press("create-character");
+    f.press("story-miner");
+    const compact = !f.control("change-perks");
+    if (compact) {
+      expect(f.ui.layout.spots).toHaveLength(0);
+      f.press("background-next");
+    }
+    expect(f.ui.layout.spots.length).toBeGreaterThan(0);
+    const top = f.ui.layout.characterRect(f.ui.layout.centre).y;
+    const heading = f.text.find(
+      (t) => t.value === "2 / 3" || t.value === "NEW CHARACTER",
+    );
+    expect(heading).toBeDefined();
+    expect(top).toBeGreaterThan(heading!.y + 24);
+    f.press("background-next");
+    if (compact) expect(f.ui.layout.spots).toHaveLength(0);
+    f.ui.dispose();
+  });
+  it.each([
+    [960, 540],
+    [1280, 720],
+    [1920, 1080],
+  ])("shows every letter on the final creation step at %i by %i", (w, h) => {
+    const f = create(w, h, chosen([]));
+    const name = "W".repeat(39) + "X";
+    f.press("character-name");
+    f.type(name);
+    f.press("create-character");
+    if (!f.control("change-perks")) f.press("background-next");
+    f.press("background-next");
+    expect(f.control("confirm-character")).toBeDefined();
+    const lines = f.text.filter((t) => /^W+X?$/.test(t.value.trim()));
+    expect(lines.map((t) => t.value.trim()).join("")).toBe(name);
+    expect(lines).toHaveLength(w === 960 ? 1 : 2);
+    f.ui.dispose();
+  });
   it("opens for an account without characters and submits the typed name", async () => {
     const f = create(1920, 1080, chosen([]));
     expect(f.ui.snapshot().mode).toBe("create");

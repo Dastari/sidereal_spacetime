@@ -204,6 +204,7 @@ export function createSoundscape(
   };
   const last = new Map<string, number>();
   const playing = new Map<AudioBufferSourceNode, SoundCue>();
+  const restoring = new Map<SoundCue, Promise<void>>();
   let scene: SoundState["scene"] = "menu";
 
   const held = new Map<AudioBufferSourceNode, () => void>();
@@ -258,7 +259,6 @@ export function createSoundscape(
       cue === "drive-enter" ||
       cue === "drive-exit";
     const aboard = (leading || impact) && !from?.who;
-    if (cue === "jump-enter" || cue === "drive-enter") level *= 0.95;
     const { gain, cutoff } = muffled(from?.muffle);
     if (disposed || !(level * gain > 0.002) || !Number.isFinite(level)) return;
     const once = from?.who ? `${cue}:${from.who}` : cue;
@@ -293,13 +293,36 @@ export function createSoundscape(
     // Fetch a call of the panels only when it is due. A walk away, all-clear
     // or station change invalidates the warning while it decodes.
     if (from?.stillActive && !samples.ready(cue)) {
-      void samples.prepare(cue).then(() => {
+      void samples.prepare(cue, "play").then(() => {
         if (!disposed && from.stillActive?.() && samples.ready(cue))
           play(cue, level, pan, 0, rate, from);
       });
       return;
     }
-    // A cold effect primes the next occurrence. Never replay the missed edge.
+    // A previously prepared effect may only have its compressed copy left.
+    // Give a local decode one short onset window, preserving scheduled time.
+    // A genuinely cold download still only primes the next occurrence.
+    if (!samples.ready(cue) && samples.stored(cue)) {
+      const pending = samples.prepare(cue, "play");
+      restoring.set(cue, pending);
+      void pending.then(() => {
+        if (restoring.get(cue) !== pending) return;
+        restoring.delete(cue);
+        const elapsed = ctx.currentTime - now;
+        if (disposed || ctx.currentTime > due + 0.04 || !samples.ready(cue))
+          return;
+        play(cue, level, pan, Math.max(0, delay - elapsed), rate, {
+          ...from,
+          motion: motion && { ...motion, elapsed: motion.elapsed + elapsed },
+          waveRemaining:
+            from?.waveRemaining === undefined
+              ? undefined
+              : from.waveRemaining - elapsed,
+        });
+      });
+      return;
+    }
+    if (cue === "jump-enter" || cue === "drive-enter") level *= 0.95;
     const take = samples.sample(cue);
     if (!take) return;
     last.delete(once);
@@ -413,11 +436,13 @@ export function createSoundscape(
   }
   /** A strike that still waits does not come. */
   function callOff(cue: SoundCue) {
+    restoring.delete(cue);
     for (const { when, voice } of [...strikes.values()])
       if (playing.get(voice) === cue && when > ctx.currentTime) drop(voice);
   }
   /** Fades a long clip out whose cause is gone. */
   function stop(cue: SoundCue) {
+    restoring.delete(cue);
     if (wave && (cue === "jump-pull" || cue === "jump-front")) {
       wave.dip.cancelScheduledValues(ctx.currentTime);
       wave.dip.setTargetAtTime(1, ctx.currentTime, 0.055);
@@ -446,7 +471,7 @@ export function createSoundscape(
     if (!samples.ready("radiation-warning")) {
       if (!loading) {
         loading = true;
-        void samples.prepare("radiation-warning").then(() => {
+        void samples.prepare("radiation-warning", "play").then(() => {
           loading = false;
           if (samples.ready("radiation-warning")) warn();
         });
@@ -495,6 +520,7 @@ export function createSoundscape(
     update(state: SoundState) {
       if (disposed) return;
       if (scene !== state.scene) {
+        restoring.clear();
         scene = state.scene;
         // Reserve the gesture queue for menu sounds. Location-specific
         // telemetry supplies the rest once the player reaches that place.
@@ -542,6 +568,7 @@ export function createSoundscape(
     dispose() {
       if (disposed) return;
       disposed = true;
+      restoring.clear();
       rounds.clear();
       lightning.dispose();
       weapons.dispose();

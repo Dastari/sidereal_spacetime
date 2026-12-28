@@ -5,7 +5,6 @@
 import { nameText } from "@sidereal/canvas-ui/kit";
 import { npcId, npcProfile } from "@sidereal/content/npcs";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
-import { inside } from "@sidereal/sim/layout-geometry";
 import { STATION_JOBS } from "@sidereal/content/station-jobs";
 import { stationShop } from "@sidereal/content/station-shops";
 
@@ -20,8 +19,8 @@ export interface Surroundings {
     readonly x: number;
     readonly y: number;
   }[];
-  readonly fields: readonly (Pick<ChartedField, "name" | "at"> &
-    Partial<Pick<ChartedField, "loops">>)[];
+  readonly fields: readonly Pick<ChartedField, "id" | "name" | "at">[];
+  readonly zoneIds: readonly string[];
   /** The ship can cut rock. */
   readonly laser: boolean;
   /** Only aboard an own ship with a helm. */
@@ -77,16 +76,16 @@ export function ideaInSpace(at: Surroundings): Idea | undefined {
       text: `For a patrol, ask ${nameText(job.keeper)} on ${nameText(job.station)}.`,
       leadsTo: `person:${job.person}`,
     };
-  // Among the rocks already: the way there says nothing any more.
-  if (
-    field &&
-    (field.one.loops ?? []).filter((loop) =>
-      inside([at.ship.x, at.ship.y], loop),
-    ).length % 2
-  )
-    return {
-      text: `Look for ore: choose a rock of the ${nameText(field.one.name)}, then mine it.`,
-    };
+  // The chart's centre can be hundreds of metres away while the ship is already among the rocks.
+  if (at.laser && at.fields.some(({ id }) => at.zoneIds.includes(id))) {
+    if (at.flight?.seated)
+      return { text: "Point at a rock to see what you can mine." };
+    if (at.flight)
+      return {
+        text: `Take the helm (${at.flight.key}) to mine the rocks here.`,
+      };
+    return undefined;
+  }
   if (field)
     return {
       text: `You could cut ore in the ${nameText(field.one.name)}, ${far(field.metres)} away.`,

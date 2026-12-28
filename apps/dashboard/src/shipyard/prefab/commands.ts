@@ -85,18 +85,8 @@ export interface CommandResult {
   select?: PrefabSelection;
 }
 
-/** Grammar ids: lower-case, digits, dot, dash, underscore; unique within a collection. */
-export function uniqueId(taken: Iterable<string>, base: string): string {
-  const used = new Set(taken);
-  const stem =
-    base
-      .toLowerCase()
-      .replace(/[^a-z0-9._-]+/g, "-")
-      .replace(/^[^a-z0-9]+/, "")
-      .slice(0, 60) || "item";
-  if (!used.has(stem)) return stem;
-  for (let i = 2; ; i++) if (!used.has(`${stem}-${i}`)) return `${stem}-${i}`;
-}
+import { uniqueDeckId as uniqueId } from "@sidereal/sim/vessel-draft";
+export { uniqueId };
 
 // ------------------------------------------------------------------ metadata
 export function updateMeta(

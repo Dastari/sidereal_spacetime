@@ -100,16 +100,30 @@ function envelope(model: ShieldHull, offset: number): P2[] {
   return rim;
 }
 
-export function shieldLoops(model: ShieldHull, offset: number): Loop[] {
+/** Metres of the bright front of a wave, by the way round the field. */
+const frontOf = (length: number, widest = Infinity) =>
+  Math.max(1.05, Math.min(widest, length * 0.065));
+export function shieldLoops(
+  model: ShieldHull,
+  offset: number,
+  widest?: number,
+): Loop[] {
   const rim = envelope(model, offset);
   if (!rim.length) return [];
+  let round = 0;
+  rim.forEach(([x, y], i) => {
+    const [u, v] = rim[(i + 1) % rim.length]!;
+    round += Math.hypot(u - x, v - y);
+  });
+  // Its light changes over the width of the front: finer steps only cost.
+  const step = Math.max(0.42, model.radiusM / 48, frontOf(round, widest) / 4);
   const points: ArcPoint[] = [];
   let length = 0;
   for (let i = 0; i < rim.length; i++) {
     const [x, y] = rim[i],
       [u, v] = rim[(i + 1) % rim.length];
     const size = Math.hypot(u - x, v - y),
-      steps = Math.ceil(size / Math.max(0.42, model.radiusM / 48));
+      steps = Math.ceil(size / step);
     for (let j = 0; j < steps; j++) {
       points.push({
         x: x + ((u - x) * j) / steps,
@@ -166,7 +180,11 @@ function wave(target: Target, row: ShieldImpactEvent, now: number) {
   const offset = row.offsetM;
   let entry = cache.get(model);
   if (entry?.offset !== offset) {
-    const loops = shieldLoops(model, offset);
+    const loops = shieldLoops(
+      model,
+      offset,
+      local ? STATION_FRONT_M : undefined,
+    );
     entry = {
       offset,
       loops,
@@ -181,16 +199,33 @@ function wave(target: Target, row: ShieldImpactEvent, now: number) {
     hitY = row.localY,
     loop: Loop | undefined;
   for (const candidate of entry.loops)
-    for (const p of candidate.points) {
-      const error = (p.x - row.localX) ** 2 + (p.y - row.localY) ** 2;
+    candidate.points.forEach((p, i) => {
+      // The nearest place of the whole rim, not only of its corners.
+      const next = candidate.points[(i + 1) % candidate.points.length]!,
+        dx = next.x - p.x,
+        dy = next.y - p.y,
+        size2 = dx * dx + dy * dy || 1,
+        u = clamp(((row.localX - p.x) * dx + (row.localY - p.y) * dy) / size2),
+        x = p.x + dx * u,
+        y = p.y + dy * u,
+        error = (x - row.localX) ** 2 + (y - row.localY) ** 2;
       if (error < d) {
         d = error;
-        origin = p.distance;
-        hitX = p.x;
-        hitY = p.y;
-        loop = candidate;
+        origin = p.distance + Math.sqrt(size2) * u;
+        hitX = x;
+        hitY = y;
+        const points = [...candidate.points];
+        // The light starts in a corner of its own.
+        if (u > 0.001 && u < 0.999)
+          points.splice(i + 1, 0, {
+            ...{ x, y, distance: origin },
+            nx: p.nx + (next.nx - p.nx) * u,
+            ny: p.ny + (next.ny - p.ny) * u,
+          });
+        else ({ x: hitX, y: hitY, distance: origin } = u < 0.5 ? p : next);
+        loop = { ...candidate, points };
       }
-    }
+    });
   if (!loop) return;
   return {
     root: target.root,
@@ -201,12 +236,7 @@ function wave(target: Target, row: ShieldImpactEvent, now: number) {
     // No flash over the whole roof of a station.
     spans: local ? [] : entry.spans,
     reach: local ? STATION_REACH_M : loop.length * 0.57,
-    width: Math.max(
-      1.05,
-      local
-        ? Math.min(STATION_FRONT_M, loop.length * 0.065)
-        : loop.length * 0.065,
-    ),
+    width: frontOf(loop.length, local ? STATION_FRONT_M : undefined),
     roof: entry.roof,
     hitX,
     hitY,
@@ -359,10 +389,20 @@ export function createShieldWaves() {
       const radius = reduced ? 0 : t * pulse.reach;
       const { width } = pulse;
       const fade = (1 - t * t) * pulse.power;
-      for (let i = 0; i <= loop.points.length; i++) {
-        const p = loop.points[i % loop.points.length];
-        const d = Math.abs(p.distance - origin);
-        const path = Math.min(d, loop.length - d);
+      const { points, length } = loop,
+        way = (distance: number) => {
+          const d = Math.abs(distance - origin);
+          return Math.min(d, length - d);
+        };
+      const at = (
+        px: number,
+        py: number,
+        nx: number,
+        ny: number,
+        distance: number,
+        path: number,
+        first: boolean,
+      ) => {
         const phase = (path - radius) / width;
         // A sharp blue-white front, smaller echo and lingering contact afterglow.
         const front = Math.max(0, 1 - Math.abs(phase));
@@ -378,27 +418,48 @@ export function createShieldWaves() {
           // Several hits at once do not burn the colour out to white.
           intensity = strong / (1 + 0.45 * strong);
         const span = (0.87 + 0.46 * front) * Math.min(2, scale);
-        b.x = root.position.x + c * p.x - s * p.y;
-        b.z = root.position.z - s * p.x - c * p.y;
-        b.nx = span * (c * p.nx - s * p.ny);
-        b.nz = span * (-s * p.nx - c * p.ny);
+        b.x = root.position.x + c * px - s * py;
+        b.z = root.position.z - s * px - c * py;
+        b.nx = span * (c * nx - s * ny);
+        b.nz = span * (-s * nx - c * ny);
         b.energy = intensity;
-        b.distance = i === loop.points.length ? loop.length : p.distance;
-        if (i && (a.energy > 0.002 || intensity > 0.002))
-          batch.ribbon(Shape.Shield, pulse.roof, a, b, tint);
-        if (!path && i < loop.points.length)
+        b.distance = distance;
+        if (!first) batch.ribbon(Shape.Shield, pulse.roof, a, b, tint);
+        const tmp = a;
+        a = b;
+        b = tmp;
+      };
+      for (let i = 0; i <= points.length; i++) {
+        const p = points[i % points.length]!,
+          distance = i === points.length ? length : p.distance,
+          path = way(distance);
+        if (i) {
+          // The front has a corner of its own wherever it is, or it would flicker as it runs.
+          const o = points[i - 1]!,
+            before = way(o.distance),
+            u = (radius - before) / (path - before || 1);
+          if (u > 0.001 && u < 0.999)
+            at(
+              ...([o.x + (p.x - o.x) * u, o.y + (p.y - o.y) * u] as const),
+              ...([
+                o.nx + (p.nx - o.nx) * u,
+                o.ny + (p.ny - o.ny) * u,
+              ] as const),
+              ...([o.distance + (distance - o.distance) * u, radius] as const),
+              false,
+            );
+        }
+        at(...([p.x, p.y, p.nx, p.ny, distance, path, !i] as const));
+        if (!path && i < points.length)
           batch.flash(
-            b.x,
+            a.x,
             pulse.roof,
-            b.z,
+            a.z,
             (pulse.bright ? 1.6 * pulse.width + 1.5 : 1.85) *
               Math.min(2, scale),
             tint,
             (1 - t) ** 3 * (reduced ? 0.36 : 1.7),
           );
-        const tmp = a;
-        a = b;
-        b = tmp;
       }
     }
   };

@@ -145,6 +145,8 @@ test("what is inside is told only to those who are inside or look in", () => {
   expect(now.ships).toContain(wreck);
   put(0, 2_000);
   expect(told().giants).toEqual([]);
+  expect(told().rocks).toEqual([]);
+  expect(told().ships).not.toContain(wreck);
   expect(nearbyGiants(db, systemId, at(0, 2_000))).toEqual([]);
 
   // From inside one does not see through the rock either.

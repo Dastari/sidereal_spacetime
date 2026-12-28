@@ -1,3 +1,4 @@
+import { barrelOf, noteShot } from "./ship-shots-told";
 import { powerSignal } from "./shown-figures";
 import { HIDDEN_SIGNAL, hiddenFrom, roughly } from "./hidden-places";
 import { shipPart } from "./ship-parts-kept";
@@ -1075,6 +1076,7 @@ export function resolve(
   const traces = ctx.db.shipMountTrace;
   if (previous) traces.key.update(visible);
   else traces.insert(visible);
+  noteShot(ctx.db, key);
 }
 type MountCommand = {
   shipId: string;
@@ -1703,9 +1705,16 @@ function visibleIds(ctx: ReadContext) {
       ids.add(actor.shipId);
   return [...ids];
 }
+/** The ship that the caller is aboard: its shots are told from the live rows. */
+const aboardOf = (ctx: ReadContext) =>
+  activeCharacterFor(ctx.db, ctx.sender)?.shipId;
 export function visibleShipMountTraces(ctx: ReadContext) {
+  const own = aboardOf(ctx);
   return visibleIds(ctx).flatMap((id) => [
-    ...ctx.db.shipMountTrace.by_ship.filter(id),
+    ...(id === own
+      ? ctx.db.shipMountTrace
+      : ctx.db.shipTraceTold
+    ).by_ship.filter(id),
   ]);
 }
 
@@ -2089,13 +2098,13 @@ export function ownShipWeapons(ctx: ReadContext) {
 }
 
 export function visibleShipBarrels(ctx: ReadContext) {
+  const own = aboardOf(ctx);
   return visibleIds(ctx).flatMap((id) =>
-    [...ctx.db.shipWeaponCycle.by_ship.filter(id)].flatMap(
-      ({ key, shipId, mountId, sequence, component, barrelMask }) =>
-        sequence > 0n
-          ? [{ key, shipId, mountId, sequence, component, barrelMask }]
-          : [],
-    ),
+    id === own
+      ? [...ctx.db.shipWeaponCycle.by_ship.filter(id)].flatMap((row) =>
+          row.sequence > 0n ? [barrelOf(row)] : [],
+        )
+      : [...ctx.db.shipBarrelTold.by_ship.filter(id)],
   );
 }
 

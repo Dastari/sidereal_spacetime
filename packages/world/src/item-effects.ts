@@ -128,10 +128,11 @@ export const activeEffectProjection = t.row("VisibleActiveEffect", {
 /** What is at work on the bodies and drones that the viewer sees. Never who caused it. Drones are
  * found by their arena: they move at every step, and this view must not run again each time. */
 export function visibleActiveEffects(
-  ctx: ReadContext,
+  ctx: Pick<ReadContext, "db">,
   visible:
     | {
-        actor: { id: string };
+        /** Undefined: for several readers. */
+        actor?: { id: string };
         bodies: readonly { body: { id: string } }[];
       }
     | undefined,
@@ -148,6 +149,6 @@ export function visibleActiveEffects(
     effect: row.effect,
     startedMicros: row.startedMicros,
     untilMicros: row.untilMicros,
-    shieldLeft: row.targetId === visible?.actor.id ? row.amount : 0,
+    shieldLeft: row.targetId === visible?.actor?.id ? row.amount : 0,
   }));
 }

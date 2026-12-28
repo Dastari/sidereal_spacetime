@@ -44,6 +44,7 @@ import AcceptSkillOfferReducer from "./accept_skill_offer_reducer";
 import ActivateInventoryHotbarReducer from "./activate_inventory_hotbar_reducer";
 import AimRepairDronesReducer from "./aim_repair_drones_reducer";
 import AimShipSpotReducer from "./aim_ship_spot_reducer";
+import AnswerFlightCallReducer from "./answer_flight_call_reducer";
 import AnswerLawReducer from "./answer_law_reducer";
 import ApplyShipDraftOperationReducer from "./apply_ship_draft_operation_reducer";
 import ApplySystemMapReducer from "./apply_system_map_reducer";
@@ -462,6 +463,7 @@ import OwnEvaTetherLinksRow from "./own_eva_tether_links_table";
 import OwnExplorationChunksRow from "./own_exploration_chunks_table";
 import OwnExposureRow from "./own_exposure_table";
 import OwnFactionsRow from "./own_factions_table";
+import OwnFlightCallsRow from "./own_flight_calls_table";
 import OwnGameShipAccessRow from "./own_game_ship_access_table";
 import OwnGiantDiscoveriesRow from "./own_giant_discoveries_table";
 import OwnGroundItemsRow from "./own_ground_items_table";
@@ -582,7 +584,11 @@ import OwnTractorBeamLinksRow from "./own_tractor_beam_links_table";
 import OwnWorldAdmissionRow from "./own_world_admission_table";
 import OwnYardOffersRow from "./own_yard_offers_table";
 import PublishedItemDefinitionsRow from "./published_item_definitions_table";
+import RoomActionsRow from "./room_actions_table";
 import RoomCrewRow from "./room_crew_table";
+import RoomDronesRow from "./room_drones_table";
+import RoomEffectsRow from "./room_effects_table";
+import RoomLooksRow from "./room_looks_table";
 import VisibleAbilityCuesRow from "./visible_ability_cues_table";
 import VisibleActiveEffectsRow from "./visible_active_effects_table";
 import VisibleActuatorExhaustRow from "./visible_actuator_exhaust_table";
@@ -1122,6 +1128,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnFactionsRow),
+  ownFlightCalls: __table({
+    name: 'own_flight_calls',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnFlightCallsRow),
   ownGameShipAccess: __table({
     name: 'own_game_ship_access',
     indexes: [
@@ -1962,6 +1975,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, PublishedItemDefinitionsRow),
+  roomActions: __table({
+    name: 'room_actions',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RoomActionsRow),
   roomCrew: __table({
     name: 'room_crew',
     indexes: [
@@ -1969,6 +1989,27 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, RoomCrewRow),
+  roomDrones: __table({
+    name: 'room_drones',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RoomDronesRow),
+  roomEffects: __table({
+    name: 'room_effects',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RoomEffectsRow),
+  roomLooks: __table({
+    name: 'room_looks',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RoomLooksRow),
   visibleAbilityCues: __table({
     name: 'visible_ability_cues',
     indexes: [
@@ -2536,6 +2577,7 @@ const reducersSchema = __reducers(
   __reducerSchema("activate_inventory_hotbar", ActivateInventoryHotbarReducer),
   __reducerSchema("aim_repair_drones", AimRepairDronesReducer),
   __reducerSchema("aim_ship_spot", AimShipSpotReducer),
+  __reducerSchema("answer_flight_call", AnswerFlightCallReducer),
   __reducerSchema("answer_law", AnswerLawReducer),
   __reducerSchema("apply_ship_draft_operation", ApplyShipDraftOperationReducer),
   __reducerSchema("apply_system_map", ApplySystemMapReducer),
@@ -2897,7 +2939,7 @@ const REMOTE_MODULE = {
     cliVersion: "2.19.0" as const,
   },
   tables: tablesSchema.schemaType.tables,
-  viewsWithArgs: ["area_ship_exhaust", "area_ship_motion", "room_crew"],
+  viewsWithArgs: ["area_ship_exhaust", "area_ship_motion", "room_actions", "room_crew", "room_drones", "room_effects", "room_looks"],
   reducers: reducersSchema.reducersType.reducers,
   ...proceduresSchema,
 } satisfies __RemoteModule<
