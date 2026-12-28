@@ -115,6 +115,7 @@ export interface ShipReading {
   value: string;
   /** The same measurement without capacity or service advice, for a small screen. */
   short?: string;
+  meter?: number;
 }
 export type ShipSystemsState = {
   directory?: ComponentDirectory;

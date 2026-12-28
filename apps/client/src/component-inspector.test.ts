@@ -13,7 +13,7 @@ const doc = prefabById("fed.s.wren-plan")!,
 const [ox, oy] = prefabOrigin(doc);
 const shipPoint = (x: number, y: number) => ({ x: oy - y, y: x - ox });
 const quiet: ComponentReadings = {
-  ...{ exhaust: [], slots: [], routes: [], devices: [] },
+  ...{ thrust: new Map(), slots: [], routes: [], devices: [] },
   ...{ damage: [], logic: [], cargo: [], off: new Set(), short: {} },
 };
 const fitted = (id: string) => ({

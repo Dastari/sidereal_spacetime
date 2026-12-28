@@ -1,3 +1,4 @@
+import { thrustByMount } from "./remote-exhaust";
 import { shipReadings, visibleInstruments } from "./part-readings";
 import { kilowatts } from "@sidereal/sim/component-control";
 import { shipName } from "@sidereal/content/display-names";
@@ -136,6 +137,10 @@ export function openShipSystemsService(
     if (disposed) return;
     const { actor, instance } = context();
     const db = connection.db;
+    const shipId = instance?.id ?? actor?.shipId ?? "";
+    const thrust = thrustByMount(
+      ready && shipId ? db.visibleShipExhaust.shipId.find(shipId) : undefined,
+    );
     const available =
       ready &&
       actor &&
@@ -145,7 +150,7 @@ export function openShipSystemsService(
     const baseDirectory =
       available && source
         ? componentDirectory(source, instance.id, {
-            exhaust: db.visibleShipExhaust.iter(),
+            thrust,
             slots: db.ownShipMountSlots.iter(),
             routes: db.ownShipServiceRoutes.iter(),
             devices: meteredDevices(db),
@@ -165,7 +170,6 @@ export function openShipSystemsService(
             short: shortSupply(gridOf(instance)),
           })
         : undefined;
-    const shipId = instance?.id ?? actor?.shipId ?? "";
     const deckId =
       (actor
         ? [...db.ownConstructionLocation.iter()].find(
@@ -215,8 +219,11 @@ export function openShipSystemsService(
     state.readings = samples && shipReadings(shipId, samples.iter());
     state.instruments =
       samples &&
-      visibleInstruments(shipId, samples.iter(), (id) =>
-        db.ownShipPowerDevices.id.find(id),
+      visibleInstruments(
+        shipId,
+        samples.iter(),
+        (id) => db.ownShipPowerDevices.id.find(id),
+        thrust,
       );
     const next = JSON.stringify([
       key,
