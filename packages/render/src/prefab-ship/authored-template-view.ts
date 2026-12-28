@@ -481,7 +481,10 @@ export async function buildAuthoredTemplateView(
       ? plan.instances.filter((r) => !replacedByStructure(r))
       : plan.instances,
     rows = [...fixed, ...objectRows, ...propulsion.instances];
-  const { previous, pause } = options;
+  // Nested builders share this clock. A yield for a loaded model also
+  // starts a fresh slice for the next piece of structure.
+  const previous = options.previous,
+    pause = options.pause && slice.rest;
   // Only visiting a changed layout needs separate batches. Keep the split
   // through the last reveal, when there are no anonymous rooms left.
   const split =
@@ -630,7 +633,7 @@ export async function buildAuthoredTemplateView(
       parent.parent = root;
       parent.setEnabled(false);
       const rest = async () => {
-        await pause?.();
+        if (slice.due()) await slice.rest();
         if (parent.isDisposed() || scene.isDisposed)
           throw Error("Authored view load cancelled");
       };

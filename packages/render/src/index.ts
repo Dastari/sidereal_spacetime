@@ -1224,6 +1224,7 @@ async function buildWorld(
   /** Set with the first picture. */
   const quietBuild = createQuietBuild(scene),
     viewCalm = createViewCalm(scene);
+  let receivingRooms = false;
   let quietAt = Infinity,
     quietBuilt = false,
     wavePrepared = false,
@@ -1279,6 +1280,7 @@ async function buildWorld(
         state.ordnanceImpacts?.length ||
         state.shieldImpacts?.length
       ),
+      receivingRooms,
     );
     if (nowMs >= quietAt) {
       if (!quietBuilt && !shaderBudget(scene).due("background")) {
@@ -5076,6 +5078,7 @@ async function buildWorld(
   }
   const clearVessel = () => {
     roomsAsked++;
+    receivingRooms = false;
     loosePieces?.dispose();
     loosePieces = undefined;
     interiorScope?.dispose();
@@ -5277,6 +5280,7 @@ async function buildWorld(
       const here = options.construction,
         next = input.construction,
         mine = ++roomsAsked;
+      receivingRooms = false;
       if (
         !here ||
         !next ||
@@ -5285,23 +5289,25 @@ async function buildWorld(
         here.deckId !== next.deckId
       )
         return;
-      const old = prefabView,
-        // Its outside stays, and the rooms are made a step for each frame.
-        rooms = await old
-          ?.prepareRooms?.(
-            next.documentJson,
-            next.furnishingsJson,
-            () => new Promise((done) => requestAnimationFrame(() => done())),
-            deckLight.cover,
-          )
-          .catch((error) => {
-            // The player has left this ship meanwhile.
-            if (prefabView === old) throw error;
-          });
-      if (prefabView !== old) return rooms?.drop();
+      const old = prefabView;
+      receivingRooms = !!old?.prepareRooms;
+      const rooms = await old
+        ?.prepareRooms?.(
+          next.documentJson,
+          next.furnishingsJson,
+          () => new Promise((done) => requestAnimationFrame(() => done())),
+          deckLight.cover,
+        )
+        .catch((error) => {
+          // The player has left this ship meanwhile.
+          if (prefabView === old && mine === roomsAsked) throw error;
+        })
+        .finally(() => {
+          if (mine === roomsAsked) receivingRooms = false;
+        });
+      if (prefabView !== old || mine !== roomsAsked) return rooms?.drop();
       if (rooms) {
-        const current =
-          mine === roomsAsked && vesselLifecycle.revise(vesselKey(input));
+        const current = vesselLifecycle.revise(vesselKey(input));
         if (!deckInUse.receive(rooms, current)) return;
         // The layout, hull, cargo bounds, crew and walking surface all stay.
         // Keep their live buffers and the room cover (including a fade in progress).

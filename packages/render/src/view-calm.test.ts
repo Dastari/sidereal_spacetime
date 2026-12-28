@@ -24,6 +24,14 @@ it("holds preparations for later after a change of view, but not in a fight and 
   calm(1000 + HOLD_MS, ["outside"], false);
   expect(waits()).toEqual([]);
 
+  // A room still being built gets the next shader even when the initial
+  // hold has expired. Combat can still go first.
+  calm(10000, ["deck"], false, true);
+  calm(10000 + HOLD_MS + 1, ["deck"], true, true);
+  expect(waits()).toEqual(["background"]);
+  calm(10000 + 2 * HOLD_MS + 1, ["deck"], false);
+  expect(waits()).toEqual([]);
+
   // One door after another.
   let held = 0;
   const begin = 100_000,
