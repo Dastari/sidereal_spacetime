@@ -34,6 +34,7 @@ function fixture(
     {
       measureText: (text: string) => ({ width: text.length * 7 }),
       createLinearGradient: () => ({ addColorStop: noop }),
+      createRadialGradient: () => ({ addColorStop: noop }),
     },
     { get: (obj, key) => Reflect.get(obj, key) ?? noop },
   );
