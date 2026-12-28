@@ -81,7 +81,14 @@ try {
         await s.rest(2, 300);
         const without = await count();
         s.show(${JSON.stringify(kind)}, 0, away);
-        await s.rest(4, 9000);
+        // Models come from files and workers: until nothing new has come for a while.
+        const seen = () => scene.meshes.filter((m) => m.isEnabled()).length,
+          before = seen();
+        for (let still = 0, last = -1, i = 0; i < 60 && still < 3; i++) {
+          await s.rest(1, 1500);
+          still = seen() === last && last !== before ? still + 1 : 0;
+          last = seen();
+        }
         const now = await count(), only = {};
         for (const [name, [n, i]] of Object.entries(now.names)) {
           const [n0, i0] = without.names[name] ?? [0, 0];
