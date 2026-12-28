@@ -1,3 +1,4 @@
+import { answersPing } from "../sensor-ping/answers";
 import { qualityOf } from "../quality-presets";
 import { createAreaView, type AreaFrame, type AreaView } from "./area-view";
 import { createBodiesFirst } from "./bodies-first";
@@ -16,7 +17,7 @@ import {
   type ArrivalAhead,
   isReviewedSystemBody,
 } from "./reviewed-system-bodies";
-import { createGlassShaders } from "../transmission-lifecycle";
+import { showBehindIce } from "./reviewed-native/planet-ice-copy";
 import type { StarSky } from "./stellar-parts";
 import { orientStellarLight } from "./stellar-runtime";
 import { createRadiationRing } from "./stellar-ring";
@@ -228,6 +229,8 @@ export function createSpaceEnvironment(
     sky.material = skyMat;
   }
   const starfield = createDistantStarfield(scene, root);
+  showBehindIce(sky);
+  showBehindIce(starfield.mesh);
   const planetGlow = new GlowLayer("celestial-deposit-glow", scene, {
     blurKernelSize: 24,
     mainTextureRatio: 0.25,
@@ -287,7 +290,6 @@ export function createSpaceEnvironment(
         nebula,
         violet,
       });
-  const glassShaders = createGlassShaders(scene);
   let jumpCovers = false;
   const tints = { tint: new Vector3(), tint2: new Vector3(), gas: 0 };
   const area = createAreaView(scene, root),
@@ -755,6 +757,7 @@ export function createSpaceEnvironment(
     for (const mesh of node.getChildMeshes())
       setMeshRole(mesh, node.metadata.role);
     if (node instanceof Mesh) setMeshRole(node, node.metadata.role);
+    if (body.kind === "asteroid") answersPing(node, "rock");
     const visualRevision = createBodyVisualRevision();
     const entry = {
       visualRevision,
@@ -948,6 +951,10 @@ export function createSpaceEnvironment(
         quiet: !!options.quiet,
         reducedFlash: !!(options.reducedFlash ?? options.reducedMotion),
         lights: shine.take(foggy),
+        sun: primaryLight && {
+          x: -primaryLight.direction.x,
+          z: -primaryLight.direction.z,
+        },
         // Less motion also means a fog that stands still.
         motion: options.reducedMotion ? "off" : (options.fogMotion ?? "full"),
         ...{ strikes: options.strikes, rootOf: options.rootOf },
@@ -1075,8 +1082,6 @@ export function createSpaceEnvironment(
         arrival,
         unseen,
       );
-      if (options.quiet)
-        glassShaders(options.beyond && reviewedSystem.aheadReady ? "gate" : "");
       const blend = 1 - Math.exp(-Math.min(options.dt, 0.1) * 18);
       for (const body of options.bodies) {
         if (isReviewedSystemBody(body)) continue;

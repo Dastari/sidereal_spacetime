@@ -204,6 +204,24 @@ test("cameras turn, go dark without power, hang when broken, and cost few draws"
   expect(cameraWatcher(street, 1_000).yaw).not.toBeCloseTo(
     cameraWatcher(street, 5_000).yaw,
   );
+  // Only selected cameras need outline parts. Keep following the active
+  // meshes across detail changes and reuse the original ones on return.
+  expect(cameras.parts(street.id)).toBeUndefined();
+  cameras.update(frame());
+  const near = cameras.parts(street.id)!.map((part) => part.mesh);
+  expect(near).toEqual([
+    mesh("station camera arm"),
+    mesh("station camera head"),
+  ]);
+  expect(cameras.update(frame({ far: true }))).toBe(true);
+  expect(near.every((m) => !m.isEnabled())).toBe(true);
+  expect(cameras.parts(street.id)!.every((part) => part.mesh.isEnabled())).toBe(
+    true,
+  );
+  expect(cameras.update(frame())).toBe(true);
+  expect(cameras.parts(street.id)!.map((part) => part.mesh)).toEqual(near);
+  cameras.update(frame({ rooms: new Set() }));
+  expect(cameras.parts(street.id)).toBeUndefined();
   expect(areas()).toBe(0);
   // Sneaking: light on the floor, one mesh for each eye near by.
   const sneaking = watch({ conduct: { crouched: true } });

@@ -18,8 +18,25 @@ const statusLines = ({ target, grade, status }: LockPanel) => {
     ? [who!, what.join(" · ")]
     : [status];
 };
+/** What a player reads. The station knows these by shorter words. */
+const WORDS: Record<string, string> = {
+  Bypass: "Bypass by hand",
+  Automatic: "Slow bypass",
+  "Sign in": "Use computer",
+};
+export const lockWord = (action: string) => WORDS[action] ?? action;
+export const lockStatusWords = (status: string) =>
+  status === "Automatic in progress" ? "The tool is working" : status;
+/** What the choices need, in lines that fit the narrowest panel. */
+export const lockHelp = ({ actions }: LockPanel) =>
+  actions.includes("Pulse")
+    ? ["Press Pulse the moment it says NOW."]
+    : actions.includes("Bypass")
+      ? ["Hold a bypass tool in your hand.", "Slow bypass works by itself."]
+      : [];
 export const lockPanelHeight = (panel: LockPanel) =>
   48 +
+  (lockHelp(panel).length ? 6 + 17 * lockHelp(panel).length : 0) +
   18 * statusLines(panel).length +
   46 * Math.ceil(panel.actions.length / (panel.actions.length > 4 ? 2 : 1));
 export function drawLockPanel(
@@ -42,10 +59,18 @@ export function drawLockPanel(
     color: palette.text,
   });
   statusLines(panel).forEach((line, i) =>
-    drawText(ui, line, r.x + 12, r.y + 32 + i * 18, {
+    drawText(ui, lockStatusWords(line), r.x + 12, r.y + 32 + i * 18, {
       size: 14,
       width: r.w - 24,
       color: palette.gold,
+    }),
+  );
+  const lines = lockHelp(panel);
+  lines.forEach((line, i) =>
+    drawText(ui, line, r.x + 12, r.y + r.h - 6 - (lines.length - i) * 17, {
+      size: 13,
+      width: r.w - 24,
+      color: palette.muted,
     }),
   );
   const columns = panel.actions.length > 4 ? 2 : 1;
@@ -53,7 +78,7 @@ export function drawLockPanel(
   panel.actions.forEach((action, i) =>
     ui.button(
       "lock-" + panel.target + "-" + action,
-      action,
+      lockWord(action),
       {
         x: r.x + 8 + (i % columns) * width,
         y: r.y + 56 + Math.floor(i / columns) * 46,

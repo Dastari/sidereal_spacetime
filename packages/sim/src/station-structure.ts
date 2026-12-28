@@ -6,6 +6,7 @@
  * coordinates when they walk through a joint.
  */
 import { workSize } from "./station-work";
+import { rockDistanceM } from "./station-rock";
 import { overheadBlockers } from "./gantry";
 import { hearPeople } from "@sidereal/content/npcs";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -48,7 +49,7 @@ import type {
 /** Clear width of a hatch: a collar, liner gate or suit lock. */
 export const BERTH_HATCH_M = 3;
 /** Half the thickness of every wall. Walls stand centred on tile edges. */
-export const STATION_WALL_HALF_M = 0.125;
+export { STATION_WALL_HALF_M } from "./station-rails";
 export const STATION_BODY_RADIUS_M = 0.3;
 /** Half the width of the foot of an overhead sign's post. */
 export const SIGN_POST_HALF_M = 0.16;
@@ -576,16 +577,23 @@ export function compileStation(
         [a0, b0],
         [a1, b1],
       ].entries())
-        if (apart(p!, q!) > 0.01)
+        if (apart(p!, q!) > 0.01) {
+          // Its room is on the left of it, as with every other wall: seen from in there it has a face.
+          const ahead = polygon.some(
+              (corner, n) =>
+                corner === p && polygon[(n + 1) % polygon.length] === q,
+            ),
+            [from, to] = ahead ? [p!, q!] : [q!, p!];
           deck.walls.push({
             id: `joint:${joint.id}:${i}`,
             deck: joint.deck,
             wing: joint.a.wing,
             kind: "hull",
-            a: p!,
-            b: q!,
+            a: from,
+            b: to,
             rooms: [room.id, undefined],
           });
+        }
       for (const [i, [p, q, into]] of (
         [
           [a0, a1, joint.a.room],
@@ -1051,7 +1059,7 @@ const insideConvex = (p: StationPoint, polygon: readonly StationPoint[]) =>
 
 /** How near a ship must be to send someone over, until docking replaces it. */
 export const STATION_ENTRY_RANGE_M = 250;
-/** Metres from a world point to a placed station, 0 when over its rooms. */
+/** Metres from a world point to a placed station, 0 when over its rooms or the rock round them. */
 export function stationDistanceM(
   host: StationPlanRef & { x: number; y: number; heading: number },
   point: { x: number; y: number },
@@ -1064,6 +1072,7 @@ export function stationDistanceM(
     dy = point.y - host.y,
     at: StationPoint = [dx * c + dy * s, dy * c - dx * s];
   return Math.min(
+    rockDistanceM(station.plan, at),
     ...station.plan.wings.map((wing) => {
       const [x, y] = stationToWing(wing, at),
         [x0, y0, x1, y1] = wing.bounds;

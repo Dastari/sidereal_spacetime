@@ -94,6 +94,7 @@ import {
 } from "./world-clock";
 import { lampsAreOn, noteLampPower } from "./ship-lamps";
 import { noteCameraPower } from "./ship-screens";
+import { noteShipDark } from "./ship-wounds";
 import {
   dropPowerLevel,
   isDark,
@@ -1033,7 +1034,6 @@ export function stepShipPower(
     );
     const instrumentLoads: PropulsionSample | undefined = instruments
       ? {
-          drives: new Map(),
           flying:
             !!actor?.connected &&
             actor.shipId === shipId &&
@@ -1058,7 +1058,7 @@ export function stepShipPower(
         motion,
         componentById: meta.componentById,
         deferFuelSave: true,
-        instrumentLoads,
+        measured: !!ctx.db.shipInstruments,
       },
     );
     const disrupted = hasDisruption
@@ -1399,6 +1399,12 @@ export function stepShipPower(
       else ctx.db.shipPowerState.insert(next);
       wakeShipPower(ctx.db, shipId);
     }
+    if (!corePowered || !previous?.corePowered)
+      noteShipDark(
+        ctx,
+        shipId,
+        !corePowered && next.generationW <= 0 && next.energyJ <= 0,
+      );
     current.add(shipId);
     if (lines) linesSupplyChanged(ctx, shipId, previous, supply);
     if (

@@ -48,6 +48,15 @@ def board_(p, x, y, z, w, d, turn, tilt, slot="primary", shade=1.0, pin=JUNK):
 
 
 def stain(p, slot, pts, z=0.007, shade=1.0, pin=IRON):
+    if len(pts) < 8 and max(abs(v) for q in pts for v in q) > 0.6:  # what gathers under a heap has no straight edge
+        r, wide = Random(f"{len(pts)}{pts[0]}"), []
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
+            wide += [(x0 + (x1 - x0) * k / 4, y0 + (y1 - y0) * k / 4) for k in range(4)]
+        ragged = lambda k, way: [(x * (k + r.uniform(-way, way)), y * (k + r.uniform(-way, way))) for x, y in wide]
+        with p.pin(pin):
+            p.flat("secondary", ragged(0.96, 0.04), 0, 0, z - 0.003, "top", 0.75)
+            p.flat(slot, ragged(0.78, 0.07), 0, 0, z, "top", shade * 1.7)
+        return
     with p.pin(pin):
         p.flat(slot, pts, 0, 0, z, "top", shade)
 
@@ -421,10 +430,12 @@ def _(p):
     p.solid()
 
 
-@fitting("junk.riser", (1.2, 0.5, 3.9), "Cables that somebody pulled later: out of the floor, up the wall, over its top", "junk")
+@fitting("junk.riser", (1.2, 0.5, 3.9), "Cables that somebody pulled later: out of a plate in the floor, up the wall, into a box", "junk")
 def _(p):
     r = Random("riser")
     with p.pin(IRON):
+        p.box("metal", (-0.62, 0.22), (-0.42, -0.2), (0, 0.05), 0.01, skip="d", shade=0.6)
+        p.box("metal", (-0.34, 0.4), (-0.14, 0.02), (3.5, 3.85), 0.02, shade=0.7)
         for i, (slot, rad) in enumerate((("accent", 0.035), ("secondary", 0.05), ("primary", 0.03), ("secondary", 0.028))):
             x = -0.3 + i * 0.15
             p.tube(slot, fillet([(x - 0.15, -0.32, 0.03), (x - 0.05, -0.04, 0.25), (x + r.uniform(-0.06, 0.06), -0.03, 1.6), (x + r.uniform(-0.12, 0.12), -0.05, 2.9), (x + 0.1, -0.02, 3.8)], 0.12, steps=2), rad, 5, shade=1.3 if slot == "secondary" else 0.75)

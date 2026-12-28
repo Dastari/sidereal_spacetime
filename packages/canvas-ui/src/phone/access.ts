@@ -5,19 +5,16 @@ import {
   drawStationStaffButton,
   stationStaffLabel,
 } from "../station-lift";
-import {
-  dismissWay,
-  drawWayChip,
-  WAY_LINE,
-  wayChipWidth,
-  wayShown,
-} from "../way-notice";
+import type { Message } from "../message-line";
+import type { Play } from "./play";
 import { drawButton } from "../kit/display/button";
 import { frame, room } from "../kit/phone/frame";
 import { local, scrollState, scrollView } from "../kit/overlays/parts";
 import { drawText, nameText } from "../kit/display/text";
 import { palette, type CanvasUI } from "../toolkit";
 import type { Rect } from "../layout";
+import { GOAL_LEAST } from "./goal";
+import { lockHelp, lockStatusWords, lockWord } from "../lock-panel";
 
 const panel = (ui: CanvasUI) =>
   local(ui, "station-access", () => ({ open: "", scroll: scrollState() }));
@@ -94,7 +91,7 @@ export function accessPage(
     if (lock) {
       const signal = lock.status.startsWith("NOW");
       note(
-        "Grade " + lock.grade + " · " + lock.status,
+        "Grade " + lock.grade + " · " + lockStatusWords(lock.status),
         signal ? palette.green : palette.gold,
       );
       const cols = w >= 510 ? 3 : w >= 306 ? 2 : 1,
@@ -103,7 +100,7 @@ export function accessPage(
         drawButton(
           ui,
           "lock-" + lock.target + "-" + action,
-          action,
+          lockWord(action),
           {
             x: x + (i % cols) * (width + 8),
             y: y + Math.floor(i / cols) * 56,
@@ -119,6 +116,7 @@ export function accessPage(
         );
       });
       y += Math.ceil(lock.actions.length / cols) * 56;
+      for (const line of lockHelp(lock)) note(line);
     } else if (s.stationLift) {
       const lift = s.stationLift;
       y += drawStationLiftPanel(ui, { ...area, y }, lift, (d) =>
@@ -169,77 +167,51 @@ export function accessPrompt(
   if (!choice) return;
   const a = room(ui),
     tall = a.h > a.w;
-  const width = Math.min(164, a.w - 102);
+  // Sideways it stands in the row of the readings, so a message has the whole width under it.
+  const width = Math.min(164, a.w - (tall ? 102 : 386));
   drawButton(
     ui,
     "phone-access",
     choice[1],
-    { x: a.x + a.w - width, y: a.y + (tall ? 94 : 58), w: width, h: 48 },
+    tall
+      ? { x: a.x + a.w - width, y: a.y + 58, w: width, h: 48 }
+      : { x: a.x + 262, y: a.y, w: width, h: 48 },
     () => open(ui, choice[0]),
     { fontSize: 16 },
   );
 }
+/** Once is enough: whoever plays upright knows it then. */
+const SIDEWAYS: Message = {
+  ...{ id: "sideways", icon: "rotate-cw", rank: 0 },
+  ...{ text: "Turn sideways for more room", seconds: 6, knownS: Infinity },
+};
+/** What the game has to say, and while it is silent the state of the ship or the name of the place. */
 export function warnings(
   ui: CanvasUI,
   s: GameUIState,
-  m: GameUIActions,
+  say: Play["say"],
   area: Rect,
-  fallback?: string,
+  /** What stands there while there is nothing to say, and where, if not in the same place. */
+  quiet: { readonly text?: string; readonly at?: Rect } = {
+    text: s.zones?.join(" / "),
+  },
+  goal?: Play["goal"],
 ) {
-  const shout = m.warning?.();
-  const notice = s.stationNotice,
-    way = wayShown(ui, notice),
-    station = way?.form === "line" ? way : undefined;
-  if (way?.form === "chip" && notice) {
-    // Folded: a sign at the end of the row, and a tap sends it away.
-    const w = Math.min(area.w / 2, wayChipWidth(ui, way));
-    drawWayChip(
-      ui,
-      { x: area.x + area.w - w, y: area.y - 4, w, h: 48 },
-      way,
-      notice,
-    );
-    area = { ...area, w: area.w - w - 8 };
-  }
-  const security = s.lockPanel?.target === "notice" ? s.lockPanel : undefined;
-  const title = shout
-    ? nameText(shout.who) +
-      (shout.leftMs === undefined
-        ? ""
-        : " · " + Math.ceil(shout.leftMs / 1000) + " s")
-    : (security?.label ??
-      station?.title ??
-      fallback ??
-      s.contextNotice?.title ??
-      s.zones?.join(" / "));
-  if (!title) return;
-  // Before the texts, which are only pictures. A tap sends it away.
-  if (notice && station && !shout && !security)
-    ui.hits.push({
-      id: WAY_LINE,
-      rect: { ...area, h: 44 },
-      label: `${station.title}. ${station.advice}. Press to hide`,
-      action: () => dismissWay(ui, notice),
+  const security = s.lockPanel?.target === "notice" ? s.lockPanel : undefined,
+    said = say(area, [
+      ...(security ? [security] : []).map(({ label, status }): Message => ({
+        ...{ id: "lock:" + label, icon: "lock", tone: "warning" },
+        ...{ title: label, text: status },
+      })),
+      ...(ui.height > ui.width ? [SIDEWAYS] : []),
+    ]),
+    at = quiet.at ?? area;
+  if (said) return;
+  if (quiet.text)
+    drawText(ui, quiet.text, at.x, at.y, {
+      ...{ size: 16, width: at.w, color: palette.gold },
     });
-  const detail =
-    shout?.text ??
-    security?.status ??
-    station?.text ??
-    s.contextNotice?.lines.join(" ") ??
-    s.zones?.join(" / ");
-  drawText(ui, title, area.x, area.y, {
-    size: 16,
-    width: area.w,
-    color:
-      shout?.tone === "danger" || (!shout && !security && station?.danger)
-        ? palette.red
-        : palette.gold,
-  });
-  if (detail && detail !== title)
-    ui.paragraph(
-      detail,
-      { ...area, y: area.y + 20, h: area.h - 20 },
-      14,
-      palette.text,
-    );
+  const down = quiet.text && !quiet.at ? 24 : 0;
+  if (area.h - down >= GOAL_LEAST)
+    goal?.({ ...area, y: area.y + down, h: area.h - down });
 }

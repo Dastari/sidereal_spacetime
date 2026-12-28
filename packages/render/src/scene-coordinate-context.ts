@@ -6,16 +6,34 @@ import {
   OverrideMatrixFunctions,
 } from "@babylonjs/core/Materials/floatingOriginMatrixOverrides";
 
-type UniformBufferProto = typeof UniformBuffer.prototype & {
-  _updateMatrixForUniformOverride?: unknown;
-};
+type MatrixWriter = (name: string, matrix: unknown) => void;
 
-function hasMatrixOverrides(): boolean {
-  return (
-    typeof (UniformBuffer.prototype as UniformBufferProto)
-      ._updateMatrixForUniformOverride === "function"
-  );
+/**
+ * Keeps Babylon's floating-origin matrix functions for good once a scene has asked for them.
+ *
+ * `OverrideMatrixFunctions()` puts a wrapper on `UniformBuffer.prototype`, and every buffer copies
+ * that wrapper when it is made. Disposing the last scene of ANY engine calls
+ * `ResetMatrixFunctions()`, which clears the function that all these copies call: the next upload of
+ * a world that is still alive throws (#532), and new buffers of that world lose the origin. An old
+ * world that ends after its successor has begun does just that. The clearing is the last thing the
+ * reset does, so it is undone right here, whoever disposed the scene.
+ *
+ * Nothing is lost by it: without a floating scene the wrapper passes every matrix on unchanged.
+ */
+function keepMatrixFunctions() {
+  const field = "_updateMatrixForUniformOverride",
+    proto = UniformBuffer.prototype as unknown as Record<string, unknown>;
+  let original = proto[field] as MatrixWriter | undefined;
+  Object.defineProperty(proto, field, {
+    configurable: true,
+    get: () => original,
+    set(next: MatrixWriter | undefined) {
+      if (next) original = next;
+      else if (original) OverrideMatrixFunctions();
+    },
+  });
 }
+keepMatrixFunctions();
 
 function liveFloatingOriginScene(): Scene | undefined {
   for (let i = EngineStore.Instances.length - 1; i >= 0; i--) {
@@ -29,24 +47,14 @@ function liveFloatingOriginScene(): Scene | undefined {
   return undefined;
 }
 
-/**
- * Babylon 9.25 replaces `UniformBuffer.prototype._updateMatrixForUniform` globally and
- * each `UniformBuffer` copies that method to `this.updateMatrix` at construction time.
- * Disposing the last scene of ANY engine calls `ResetMatrixFunctions()`, setting
- * `_updateMatrixForUniformOverride = undefined`, which crashes any still-live UBO that
- * captured the overridden wrapper (#532). Restore overrides whenever another live
- * floating-origin scene exists OR overrides were already active before the call.
- */
-export function restoreFloatingOriginOverrides(hadOverrides: boolean) {
-  const live = liveFloatingOriginScene();
-  if ((hadOverrides || live) && !hasMatrixOverrides()) {
-    OverrideMatrixFunctions();
-  }
+/** Leaves the matrix functions with a scene that is alive when the last one has ended. */
+function returnToLiveScene() {
   const current = FloatingOriginCurrentScene.getScene();
-  if (live && (!current || current.isDisposed)) {
+  if (current && !current.isDisposed) return;
+  const live = liveFloatingOriginScene();
+  if (live)
     FloatingOriginCurrentScene.getScene = () =>
       live.isDisposed ? undefined : live;
-  }
 }
 
 /** Babylon 9.25 stores matrix-upload context globally, including across engines.
@@ -58,18 +66,14 @@ export function withSceneCoordinateContext<T>(
 ): T {
   const previousScene = FloatingOriginCurrentScene.getScene;
   const previousEye = FloatingOriginCurrentScene.eyeAtCamera;
-  const hadOverrides = hasMatrixOverrides();
   FloatingOriginCurrentScene.getScene = () =>
     scene?.floatingOriginMode ? scene : undefined;
   FloatingOriginCurrentScene.eyeAtCamera = true;
-  if (scene?.floatingOriginMode) OverrideMatrixFunctions();
   try {
     return draw();
   } finally {
     FloatingOriginCurrentScene.getScene = previousScene;
     FloatingOriginCurrentScene.eyeAtCamera = previousEye;
-    // Disposing another engine's last scene calls ResetMatrixFunctions() globally (#532).
-    if (previousScene()?.floatingOriginMode) OverrideMatrixFunctions();
-    restoreFloatingOriginOverrides(hadOverrides);
+    returnToLiveScene();
   }
 }

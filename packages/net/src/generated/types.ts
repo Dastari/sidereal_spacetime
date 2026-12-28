@@ -1756,6 +1756,47 @@ export const CrateWithMetal = __t.object("CrateWithMetal", {
 });
 export type CrateWithMetal = __Infer<typeof CrateWithMetal>;
 
+export const CrewCarry = __t.object("CrewCarry", {
+  characterId: __t.string(),
+  shipId: __t.string(),
+  kind: __t.string(),
+  subjectId: __t.string(),
+  look: __t.string(),
+  grade: __t.u8(),
+  quantity: __t.u32(),
+  massKg: __t.f32(),
+  arms: __t.u8(),
+  pace: __t.f32(),
+  startedMicros: __t.u64(),
+});
+export type CrewCarry = __Infer<typeof CrewCarry>;
+
+export const CrewCarryReading = __t.object("CrewCarryReading", {
+  characterId: __t.string(),
+  kind: __t.string(),
+  look: __t.string(),
+  grade: __t.u8(),
+  quantity: __t.u32(),
+  arms: __t.u8(),
+  startedMicros: __t.u64(),
+  subjectId: __t.string(),
+  massKg: __t.f32(),
+  pace: __t.f32(),
+});
+export type CrewCarryReading = __Infer<typeof CrewCarryReading>;
+
+export const CrewCarryStep = __t.object("CrewCarryStep", {
+  characterId: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  elevationM: __t.f64(),
+  hits: __t.u64(),
+  stuns: __t.u64(),
+});
+export type CrewCarryStep = __Infer<typeof CrewCarryStep>;
+
 export const CrewPass = __t.object("CrewPass", {
   pass: __t.string(),
 });
@@ -1789,6 +1830,24 @@ export const CrewReady = __t.object("CrewReady", {
   pass: __t.string(),
 });
 export type CrewReady = __Infer<typeof CrewReady>;
+
+export const CrewSpot = __t.object("CrewSpot", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  room: __t.string(),
+  name: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  visitId: __t.string(),
+  locationRevision: __t.string(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  standingElevationM: __t.f64(),
+  connected: __t.bool(),
+  sprinting: __t.bool(),
+  dead: __t.bool(),
+});
+export type CrewSpot = __Infer<typeof CrewSpot>;
 
 export const CrewStance = __t.object("CrewStance", {
   characterId: __t.string(),
@@ -1833,6 +1892,8 @@ export const CrewWork = __t.object("CrewWork", {
   y: __t.f32(),
   heightM: __t.f32(),
   startedMicros: __t.u64(),
+  thing: __t.string(),
+  passedMicros: __t.u64(),
 });
 export type CrewWork = __Infer<typeof CrewWork>;
 
@@ -1843,6 +1904,8 @@ export const CrewWorkReading = __t.object("CrewWorkReading", {
   y: __t.f32(),
   heightM: __t.f32(),
   startedMicros: __t.u64(),
+  thing: __t.string(),
+  passedMicros: __t.u64(),
 });
 export type CrewWorkReading = __Infer<typeof CrewWorkReading>;
 
@@ -2413,6 +2476,7 @@ export const FactoryRun = __t.object("FactoryRun", {
   get coolTurns() {
     return __t.array(FactoryPowerTurn);
   },
+  originsJson: __t.string(),
 });
 export type FactoryRun = __Infer<typeof FactoryRun>;
 
@@ -7423,6 +7487,7 @@ export const StationDrone = __t.object("StationDrone", {
   woundedMs: __t.f64(),
   raysJson: __t.string(),
   hitSequence: __t.u32(),
+  room: __t.string(),
 });
 export type StationDrone = __Infer<typeof StationDrone>;
 
@@ -7458,6 +7523,7 @@ export type StationFreight = __Infer<typeof StationFreight>;
 export const StationFreightOrigin = __t.object("StationFreightOrigin", {
   freightId: __t.string(),
   source: __t.string(),
+  crafted: __t.u32(),
 });
 export type StationFreightOrigin = __Infer<typeof StationFreightOrigin>;
 
@@ -8452,6 +8518,9 @@ export const VisibleComponentCatalogSnapshot = __t.object("VisibleComponentCatal
   sha256: __t.string(),
 });
 export type VisibleComponentCatalogSnapshot = __Infer<typeof VisibleComponentCatalogSnapshot>;
+
+export const VisibleCrewCarry = __t.object("VisibleCrewCarry", {});
+export type VisibleCrewCarry = __Infer<typeof VisibleCrewCarry>;
 
 export const VisibleCrewPresentation = __t.object("VisibleCrewPresentation", {});
 export type VisibleCrewPresentation = __Infer<typeof VisibleCrewPresentation>;

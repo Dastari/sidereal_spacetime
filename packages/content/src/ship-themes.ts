@@ -213,7 +213,8 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       dark: [0.01, 0.004, 0.02],
       emitA: [0.85, 0.15, 1.0],
       emitAStrength: 9,
-      emitB: [0.15, 0.85, 1.0],
+      // Warm cream, not cyan: cyan never stands beside magenta (Art Bible, Ships).
+      emitB: [1.0, 0.64, 0.24],
       emitBStrength: 7,
       glass: [0.6, 0.35, 1.0],
     },
@@ -265,7 +266,8 @@ export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
       dark: [0.004, 0.012, 0.018],
       emitA: [0.1, 1.0, 0.85],
       emitAStrength: 9,
-      emitB: [0.6, 0.3, 1.0],
+      // Ice, a paler tone of its first light: violet beside turquoise reads as magenta.
+      emitB: [0.5, 0.93, 1.0],
       emitBStrength: 7,
       glass: [0.4, 1.0, 0.95],
     },
@@ -368,5 +370,26 @@ export const wearsReservedLivery = (ship: {
 /** The emblems out of `all` that a player may choose, and the present one. */
 export const offeredEmblems = (all: readonly EmblemId[], current?: EmblemId) =>
   all.filter((id) => id === current || !RESERVED_EMBLEMS.has(id));
+
+/** Hue of a light in degrees. */
+export function lightHue([r, g, b]: readonly [number, number, number]) {
+  const most = Math.max(r, g, b),
+    span = most - Math.min(r, g, b) || 1,
+    sixth =
+      most === r
+        ? (g - b) / span
+        : most === g
+          ? 2 + (b - r) / span
+          : 4 + (r - g) / span;
+  return (sixth * 60 + 360) % 360;
+}
+/** Does the ship wear cyan light? Nothing on it may shine magenta then (Art Bible, Ships). */
+export const lightsCyan = (id: ShipThemeId) =>
+  [SHIP_THEMES[id].slots.emit_a, SHIP_THEMES[id].slots.emit_b].some(
+    ({ colour }) => {
+      const hue = lightHue(colour);
+      return hue > 160 && hue < 205;
+    },
+  );
 
 export const shipTheme = (id: ShipThemeId): ShipTheme => SHIP_THEMES[id];

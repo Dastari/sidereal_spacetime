@@ -481,7 +481,7 @@ it("offers a new release only while nothing else is going on", async () => {
   expect(release.stop).toHaveBeenCalledOnce();
 });
 it("says over the world that the connection is gone, and takes the keys", async () => {
-  const canvases: { inert?: boolean }[] = [];
+  const canvases: { inert?: boolean; style: { visibility?: string } }[] = [];
   const client = mount("http://localhost");
   document.createElement = (() => {
     const canvas = { style: {}, remove: vi.fn(), inert: undefined };
@@ -493,7 +493,7 @@ it("says over the world that the connection is gone, and takes the keys", async 
     appendChild: vi.fn(),
     insertBefore: vi.fn(),
   } as unknown as HTMLElement);
-  const [game] = canvases;
+  const [game, entry] = canvases;
   harness.receive = harness.lost = undefined;
   await vi.waitFor(() => expect(harness.receive).toBeTypeOf("function"));
   const release = harness.release!;
@@ -501,8 +501,11 @@ it("says over the world that the connection is gone, and takes the keys", async 
   // On the way in the loading screen has the word.
   harness.receive!({ ...loading, outage: "reconnecting" });
   expect(harness.lost).toBeUndefined();
+  expect(entry.style.visibility).toBe("");
   harness.receive!({ state: world });
   expect(game.inert).toBe(false);
+  // Gone at once, not with the next frame that it paints.
+  expect(entry.style.visibility).toBe("hidden");
   harness.receive!({ state: world, outage: "reconnecting" });
   expect(game.inert).toBe(true);
   expect(release.outage).toHaveBeenLastCalledWith(true);

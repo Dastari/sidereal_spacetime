@@ -1,3 +1,4 @@
+import { deckGeometryCache } from "./deck-geometry-cache";
 /**
  * What somebody reaches from a seat, a bed or the helm (#864). The rule itself is
  * the one of the action list on the screen (@sidereal/sim/object-actions), so that
@@ -54,10 +55,11 @@ export function readSeatObject(objectId: string) {
 
 // Only reuse geometry for identical serialized inputs. Permissions, reach,
 // supported approaches and occupancy remain live on every view read.
-const shipSeats = new Map<
-  string,
-  { document: string; furnishings: string; seats: PrefabSeatDefinition[] }
->();
+const shipSeats = deckGeometryCache<{
+  document: string;
+  furnishings: string;
+  seats: PrefabSeatDefinition[];
+}>((row) => row.document.length + row.furnishings.length);
 /** Every place to sit or lie on a prefab ship. */
 export function shipSeatsOf(
   ctx: { db: Parameters<typeof furnishingState>[0] },
@@ -72,7 +74,6 @@ export function shipSeatsOf(
   )
     return prior.seats;
   const seats = prefabSeatsOfDocument(instance.documentJson, state.overrides);
-  if (shipSeats.size >= 128) shipSeats.clear();
   shipSeats.set(instance.id, {
     document: instance.documentJson,
     furnishings: state.overridesJson,

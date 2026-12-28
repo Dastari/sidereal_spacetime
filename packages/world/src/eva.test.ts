@@ -87,7 +87,11 @@ import {
   stepShipLogic,
   visibleShipLogic,
 } from "./ship-logic";
-import { shipLogicModel } from "@sidereal/sim/ship-logic-model";
+import {
+  inChamber,
+  reachablePanel,
+  shipLogicModel,
+} from "@sidereal/sim/ship-logic-model";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import {
@@ -513,6 +517,63 @@ describe("airlock buttons and ship logic (Wren r6)", () => {
     ).toBe(true);
   });
 
+  it("a guest gets out of a room that opens only onto the lock", () => {
+    const shard = shipLogicModel(prefabById("cry.m.shard-plan")!, catalog)!,
+      chamber = shard.chambers[0]!,
+      inner = shard.graph.wires
+        .get(chamber.controllerId + ".inner")!
+        .map(({ device }) => shard.doors.find((d) => d.deviceId === device)!),
+      // The hold: no button there works on the lock.
+      { door, at } = inner
+        .flatMap((door) =>
+          [0.6, -0.6].map((by) => ({
+            door,
+            at: plusN(door.center, door.normal, by),
+          })),
+        )
+        .find(
+          ({ at }) =>
+            !inChamber(chamber, at) && !reachablePanel(shard, at, "interior"),
+        )!;
+    const inside = shard.panels.find(
+      (p) => p.side === "interior" && p.room === chamber.room,
+    )!;
+    const instance = ctx.db.constructionInstance.id.find("wren");
+    ctx.db.constructionInstance.id.update({
+      ...instance,
+      revision: 485n,
+      documentJson: JSON.stringify({
+        prefab: {
+          document: prefabById("cry.m.shard-plan")!,
+          catalog: catalog.revision,
+        },
+      }),
+    });
+    ctx.db.constructionFlightBinding.shipId.update({
+      ...ctx.db.constructionFlightBinding.shipId.find("wren"),
+      instanceRevision: 485n,
+    });
+    ctx.db.propertyLock.insert({
+      id: JSON.stringify(["wren", "door", door.deviceId]),
+      mode: "Owner",
+      grade: 5,
+    });
+    addCharacter("guest", other, "wren", at);
+    // The door stands open: there is nothing to press.
+    expect(() => press(inside.deviceId, other)).toThrow("Move closer");
+    // It does not shut on a body.
+    const off = (i: 0 | 1) => at[i] + 2 * (at[i] - door.center[i]);
+    place("guest", [off(0), off(1)]);
+    place("cap", inside.front);
+    press(inside.deviceId);
+    ticks(65);
+    expect(doorOpen(door.deviceId)).toBe(false);
+    place("guest", at);
+    press(inside.deviceId, other);
+    ticks(65);
+    expect(doorOpen(door.deviceId)).toBe(true);
+  });
+
   it("inside button: interlocked 3 s cycle, then the outer door opens", () => {
     suitUp("cap");
     place("cap", panel("btn-lock-in").front);
@@ -588,29 +649,82 @@ describe("airlock buttons and ship logic (Wren r6)", () => {
     expect(device("lock")).toBe("depressurising");
   });
 
-  it("waits for a late disconnected doorway body in a large aboard crowd", () => {
+  it("sees somebody in the door in a large crowd, and lets nobody who left the game hold it (#2489)", () => {
     for (let n = 0; n < 300; n++)
       addCharacter("crowd-" + n, third, "wren", [0, 0]);
     addCharacter("late", third, "wren", innerDoor.center);
-    const late = ctx.db.character.id.find("late");
-    ctx.db.character.id.update({ ...late, connected: false });
     suitUp("cap");
-    suitUp("late");
     place("cap", panel("btn-lock-in").front);
     press("btn-lock-in");
-    for (let n = 0; n < 80; n++) {
-      now += 50_000n;
-      stepShipLogic(ctx);
-    }
+    const steps = (count: number) => {
+      for (let n = 0; n < count; n++) {
+        now += 50_000n;
+        stepShipLogic(ctx);
+      }
+    };
+    steps(80);
     expect(doorOpen("door-inner")).toBe(true);
     expect(doorOpen("door-outer")).toBe(false);
-    place("late", [0, 0]);
-    for (let n = 0; n < 70; n++) {
+    const late = ctx.db.character.id.find("late");
+    ctx.db.character.id.update({ ...late, connected: false });
+    steps(6);
+    expect(doorOpen("door-inner")).toBe(false);
+    // They stand on the deck beside it and never in the lock, which has no air now.
+    const { localX, localY } = ctx.db.character.id.find("late"),
+      out = Math.hypot(
+        localX - innerDoor.center[0],
+        localY - innerDoor.center[1],
+      );
+    expect(out).toBeGreaterThan(0.9);
+    expect(out).toBeLessThan(1.9);
+    expect(
+      binding().logic!.chambers.some((c) => inChamber(c, [localX, localY])),
+    ).toBe(false);
+    steps(64);
+    expect(doorOpen("door-outer")).toBe(true);
+  });
+
+  it("lets nobody who left the game while floating in the outer door hold it (#2489)", () => {
+    addCharacter("mate", other, "wren", [0, 0]);
+    suitUp("mate");
+    suitUp("cap");
+    place("cap", panel("btn-lock-in").front);
+    press("btn-lock-in");
+    ticks(80);
+    expect(doorOpen("door-outer")).toBe(true);
+    const door = binding().logic!.doors.find((d) => d.exterior)!,
+      motion = ctx.db.shipWorldMotion.shipId.find("wren");
+    ctx.db.constructionLocation.characterId.delete("mate");
+    ctx.db.evaBody.insert({
+      ...{ characterId: "mate", owner: other, systemId: "sol" },
+      ...{ cellX: 0n, cellY: 0n, phase: "local", anchorShipId: "wren" },
+      ...{ x: motion.x, y: motion.y, vx: 0, vy: 0, heading: 0 },
+      ...{ localX: door.center[0], localY: door.center[1], localHeading: 0 },
+      ...{ refShipId: "wren", refVx: 0, refVy: 0, revision: 1n },
+    });
+    place("cap", panel("btn-lock-in").front);
+    press("btn-lock-in");
+    for (let n = 0; n < 10; n++) {
       now += 50_000n;
       stepShipLogic(ctx);
     }
-    expect(doorOpen("door-inner")).toBe(false);
     expect(doorOpen("door-outer")).toBe(true);
+    ctx.db.character.id.update({
+      ...ctx.db.character.id.find("mate"),
+      connected: false,
+    });
+    for (let n = 0; n < 10; n++) {
+      now += 50_000n;
+      stepShipLogic(ctx);
+    }
+    expect(doorOpen("door-outer")).toBe(false);
+    const body = ctx.db.evaBody.characterId.find("mate");
+    expect(
+      evaBodyBlocked(binding().eva, [body.localX, body.localY], new Set()),
+    ).toBe(false);
+    expect(Math.hypot(body.x - motion.x, body.y - motion.y)).toBeGreaterThan(
+      0.9,
+    );
   });
 
   it("checks a late local-EVA obstruction beyond 512 bodies and clears it normally", () => {

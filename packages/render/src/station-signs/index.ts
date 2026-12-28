@@ -473,7 +473,10 @@ export function createStationSigns(
       if (band.room === id) floorBand(out, band, z);
     floorRuns(
       out,
-      lines ? floor.runs.filter((run) => run.room === id) : [],
+      // No paint holds on bars.
+      lines && room.mood?.floor !== "grate"
+        ? floor.runs.filter((run) => run.room === id)
+        : [],
       z,
       !!room.mood,
     );
@@ -595,6 +598,7 @@ export function createStationSigns(
               state: doorStates.get(door)!,
               way,
               room: room.rect,
+              hall: plan.berths.some(({ hangar }) => hangar === id),
               cutHeight: cutWallHeight,
             }),
           );

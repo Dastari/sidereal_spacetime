@@ -20,7 +20,10 @@ const inRange = ({ from, to }: any, value: any) =>
   (to.tag === "unbounded" ||
     value < to.value ||
     (to.tag === "included" && value === to.value));
-export function table(primary: string, indexes: Record<string, string> = {}) {
+export function table(
+  primary: string,
+  indexes: Record<string, string | readonly string[]> = {},
+) {
   const rows = new Map<string, any>();
   const t: any = {
     rows,
@@ -45,11 +48,13 @@ export function table(primary: string, indexes: Record<string, string> = {}) {
     t[name] = {
       filter: (v: any) =>
         [...rows.values()].filter((r) =>
-          typeof v === "object" && v?.isEqual
-            ? v.isEqual(r[column])
-            : typeof v === "object" && v?.from
-              ? inRange(v, r[column])
-              : r[column] === v,
+          typeof column !== "string"
+            ? column.every((key, i) => r[key] === v[i])
+            : typeof v === "object" && v?.isEqual
+              ? v.isEqual(r[column])
+              : typeof v === "object" && v?.from
+                ? inRange(v, r[column])
+                : r[column] === v,
         ),
     };
   return t;
@@ -103,7 +108,10 @@ export function stationWorld() {
     stationDelivery: table("id", { by_station: "stationId" }),
     droneArena: table("arenaId"),
     droneGroup: table("id", { by_arena: "arenaId" }),
-    stationDrone: table("id", { by_arena: "arenaId", by_group: "groupId" }),
+    stationDrone: table("id", {
+      ...{ by_arena: "arenaId", by_group: "groupId" },
+      by_room: ["arenaId", "room"],
+    }),
     droneScore: table("id", { by_arena: "arenaId" }),
     droneBoard: table("arenaId"),
     arenaFighter: table("characterId", { by_owner: "owner" }),
@@ -135,6 +143,7 @@ export function stationWorld() {
     couchSeat: table("characterId"),
     crewStance: table("characterId", { by_ship: "shipId" }),
     crewWork: table("characterId", { by_ship: "shipId" }),
+    crewCarry: table("characterId", { by_ship: "shipId" }),
     station: table("shipId"),
     constructionPilotSeat: table("characterId"),
     constructionInstance: table("id"),

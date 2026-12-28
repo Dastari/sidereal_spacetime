@@ -1,3 +1,4 @@
+import { jumpProfile } from "./jump-profile";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   getSharedWorldBinding,
@@ -31,6 +32,8 @@ function stats(values: number[]) {
     median: round(
       (sorted[Math.floor((n - 1) / 2)]! + sorted[Math.floor(n / 2)]!) / 2,
     ),
+    max: round(sorted[n - 1]!),
+    p99: round(sorted[Math.ceil(n * 0.99) - 1]!),
     p95: round(sorted[Math.ceil(n * 0.95) - 1]!),
   };
 }
@@ -44,10 +47,12 @@ export function createFrameReport() {
   let pending: string | undefined;
   let status = "";
   let generation = 0;
+  let jump: ReturnType<typeof jumpProfile> | undefined;
   function reset() {
     generation++;
     detach?.();
     detach = undefined;
+    jump = undefined;
     pending = undefined;
     remaining = 0;
     status = "";
@@ -58,7 +63,7 @@ export function createFrameReport() {
     try {
       await navigator.clipboard.writeText(json);
       if (id === generation) {
-        status = "Copied 300 frames";
+        status = jump ? "Copied jump report" : "Copied 300 frames";
         pending = undefined;
       }
     } catch {
@@ -78,11 +83,28 @@ export function createFrameReport() {
       current.appMs += ms;
       current.appRenders++;
     },
+    jumpLabel: () =>
+      jump && remaining
+        ? jump.armed
+          ? "Cancel · waiting for jump"
+          : "Cancel · recording jump"
+        : "Record next jump or supercruise",
     label: () =>
-      remaining
-        ? `Recording · ${remaining} left`
-        : status || "Copy frame report",
-    start(scene: Scene, connection: DbConnection, allowed: () => boolean) {
+      remaining && jump
+        ? "Jump profile active"
+        : remaining
+          ? `Recording · ${remaining} left`
+          : status || "Copy frame report",
+    start(
+      scene: Scene,
+      connection: DbConnection,
+      allowed: () => boolean,
+      travel = false,
+    ) {
+      if (travel && jump && remaining) {
+        reset();
+        return false;
+      }
       if (!allowed() || scene.isDisposed || remaining || status === "Copying…")
         return false;
       if (pending) {
@@ -90,7 +112,9 @@ export function createFrameReport() {
         return false;
       }
       reset();
+      current = empty();
       const engine = scene.getEngine();
+      if (travel) jump = jumpProfile(scene, connection.db);
       const columns: Record<string, number[]> = { cardMs: [] };
       let last: number | undefined,
         previous: InterfaceWork | undefined,
@@ -104,11 +128,13 @@ export function createFrameReport() {
           current.storesMs += storeMs;
           current.storeUpdates += updates;
         },
+        jump?.rows,
       );
       const disposed = scene.onDisposeObservable.add(reset);
       document.addEventListener("visibilitychange", reset);
       detach = () => {
         stopRows();
+        jump?.dispose();
         frameWork.delete(scene);
         scene.onDisposeObservable.remove(disposed);
         document.removeEventListener("visibilitychange", reset);
@@ -124,7 +150,7 @@ export function createFrameReport() {
         // report only new samples as a separate series, never as CPU time.
         if (last !== undefined) {
           const frameMs = end - last;
-          const delta = (key: keyof InterfaceWork) =>
+          const delta = (key: Exclude<keyof InterfaceWork, "causes">) =>
             Math.max(0, (hud?.[key] ?? 0) - (previous?.[key] ?? 0));
           const hudMs = delta("paintMs");
           const frame = {
@@ -148,16 +174,24 @@ export function createFrameReport() {
                 current.appMs,
             ),
           };
-          for (const [key, value] of Object.entries(frame))
-            (columns[key] ??= []).push(value);
-          if (
+          const cardMs =
             counter &&
             counter.count > gpuCount &&
             Number.isFinite(counter.current) &&
             counter.current > 0
-          )
-            columns.cardMs!.push(counter.current / 1e6);
-          remaining--;
+              ? counter.current / 1e6
+              : undefined;
+          const done = jump?.record(
+            end,
+            cardMs === undefined ? frame : { ...frame, cardMs },
+          );
+          if (!jump || done !== undefined) {
+            for (const [key, value] of Object.entries(frame))
+              (columns[key] ??= []).push(value);
+            if (cardMs !== undefined) columns.cardMs!.push(cardMs);
+            if (jump) remaining = done ? 0 : 1;
+            else remaining--;
+          }
         }
         current = empty();
         previous = hud;
@@ -169,7 +203,14 @@ export function createFrameReport() {
         void copy(
           JSON.stringify({
             version: 1,
-            frames: length,
+            frames: jump?.samples.length ?? length,
+            ...(jump
+              ? {
+                  jump: jump.samples,
+                  timing:
+                    "Completed frames. Scopes overlap scene and render. Card samples are asynchronous. Audio and texture load times include asynchronous waits. Heap drops hint at GC, whose duration browsers do not expose.",
+                }
+              : {}),
             backend: engine.isWebGPU ? "webgpu" : "webgl",
             width: engine.getRenderWidth(),
             height: engine.getRenderHeight(),

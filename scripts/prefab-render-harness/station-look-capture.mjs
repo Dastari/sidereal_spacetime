@@ -2,7 +2,7 @@
  * Pictures of a station plan in the game's own station view (station-kit.html), several in one go.
  *   node scripts/prefab-render-harness/station-look-capture.mjs OUT_DIR SHOTS.json [--port 5587] [--size 1280x800]
  * SHOTS.json: [{ "name": "hall", "query": "plan=nelcynda&faction=riftjack", "look": { "x": 1, "y": 2 } }]
- * `look` is what `window.__kit.look` takes. Shots with the same query share one page.
+ * `look` is what `window.__kit.look` takes: see station-room.ts, or station-kit.ts for a query with `parts`. Shots with the same query share one page.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

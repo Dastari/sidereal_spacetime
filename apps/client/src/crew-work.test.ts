@@ -1,6 +1,15 @@
 import { expect, test } from "vitest";
-import { createCrewWork, lockWorkOf, workPlace } from "./crew-work";
+import {
+  createCrewWork,
+  lockWorkOf,
+  workOfCommand,
+  workPlace,
+} from "./crew-work";
+import { talkOffer } from "./npc-talk";
 import type { TipBox } from "./object-tip";
+import { stationMapPanel } from "./station-map-service";
+import { shopPanel } from "./station-shop-service";
+import { READ_PANEL } from "./station-tips";
 
 const LOCKER: TipBox = [1, -0.5, 0, 1.6, 0.5, 1.9],
   BODY = { x: 0.5, y: 0.2 };
@@ -17,6 +26,8 @@ function hands() {
 test("hands go to the near side of a thing, and to the top of a low one", () => {
   expect(workPlace("touch", LOCKER, BODY)).toMatchObject({ x: 1.02, y: 0.2 });
   expect(workPlace("search", LOCKER, BODY).heightM).toBeCloseTo(0.9);
+  const button: TipBox = [1, 0, 1.05, 1.15, 0.15, 1.45];
+  expect(workPlace("touch", button, BODY).heightM).toBeCloseTo(1.2);
   const crate: TipBox = [1, -0.5, 0, 1.6, 0.5, 0.4];
   expect(workPlace("search", crate, BODY).heightM).toBeCloseTo(0.4);
 });
@@ -58,4 +69,56 @@ test("collecting a pile from the helm never reaches for it on deck", () => {
   const { work, told } = hands();
   work.command({ kind: "collect", pile: "pile" }, [80, 20, 0, 81, 21, 1], BODY);
   expect(told).toEqual([]);
+});
+
+test("a load that the server moves takes the hands along, once, and nothing is told back", () => {
+  const { work, told } = hands();
+  const said = (kind: string, key: string) =>
+    ({ kind, key, x: 1, y: 0, heightM: 0.5 }) as never;
+  const read = (body: typeof BODY, of?: never) =>
+    work.read(body, false, undefined, of)?.kind;
+  // What was over before the player came is not done again.
+  expect(read(BODY, said("stow", "old"))).toBeUndefined();
+  expect(read(BODY, said("fetch", "new"))).toBe("fetch");
+  expect(read(BODY, said("fetch", "new"))).toBe("fetch");
+  expect(told).toEqual([]);
+  // Another touch comes after it, and the old word does not take the hands back.
+  work.command({ kind: "door", id: "d" } as never, LOCKER, BODY);
+  expect(read(BODY, said("fetch", "new"))).toBe("touch");
+  expect(read(BODY, said("mend", "m"))).toBe("touch");
+});
+
+test("one talks with people and reads signs, and types only at a screen", () => {
+  const at = (panel: string) => workOfCommand({ kind: "panel", panel });
+  expect(at(talkOffer({ id: "n", name: "A B" } as never).panel)).toBe("talk");
+  expect(at(shopPanel("s", "part"))).toBe("read");
+  expect(at(shopPanel("s"))).toBe("type");
+  expect(at(stationMapPanel({ fixture: "f" }))).toBe("read");
+  expect(at(READ_PANEL + "page")).toBe("read");
+  expect(at("chart")).toBe("type");
+});
+
+test("what is bought or put away goes through the hands of whoever has the window open", () => {
+  const { work } = hands();
+  const said = (key: string) =>
+    ({
+      ...{ kind: "search", key: "s", x: 1, y: 0, heightM: 0.5 },
+      thing: { what: "a", way: "take", key },
+    }) as never;
+  const read = (of: never) => work.read(BODY, true, undefined, of)?.thing?.key;
+  expect(read(said("old"))).toBeUndefined();
+  work.command({ kind: "container", id: "c" }, LOCKER, BODY);
+  expect(read(said("old"))).toBeUndefined();
+  expect(read(said("new"))).toBe("new");
+});
+
+test("a step that came just before it does not end it", () => {
+  const { work, wait } = hands();
+  work.command({ kind: "container", id: "c" }, LOCKER, BODY, true);
+  const back = { x: BODY.x - 0.4, y: BODY.y };
+  wait(100);
+  expect(work.read(back, true, undefined)?.kind).toBe("search");
+  wait(2000);
+  expect(work.read(back, true, undefined)?.kind).toBe("search");
+  expect(work.read(BODY, true, undefined)).toBeUndefined();
 });

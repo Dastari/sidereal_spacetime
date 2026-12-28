@@ -217,7 +217,7 @@ it("paints a room of another faction by itself, up to its own side of the wall",
   });
   const rowsOf = (id: string) => {
     const rows = new Set<number>();
-    for (const mesh of scene.meshes)
+    for (const mesh of view.rooms.node(id)!.getChildMeshes())
       if (mesh.name.startsWith(`station:${id}:`)) {
         const uv = mesh.getVerticesData("uv2") ?? [];
         for (let i = 1; i < uv.length; i += 2)
@@ -366,6 +366,23 @@ it("draws the outside only for people who are not in it", () => {
   outside.update([], { x: 0, y: 0 }, undefined, camera, 720);
   expect(scene.meshes).toHaveLength(0);
   engine.dispose();
+});
+
+it("has its roofs in the far version too when it was built from far away", () => {
+  const roofs = (x: number) => {
+    const { scene, engine } = setup(),
+      camera = new FreeCamera("c", new Vector3(x, 9000, 0), scene),
+      outside = createStationExteriors(scene, { glassFadeMs: 0 }),
+      pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+    camera.computeWorldMatrix();
+    while (!scene.getMeshByName("station-exterior:far"))
+      outside.update([pose], { x, y: 0 }, undefined, camera, 720);
+    const n = scene.getMeshByName("station-exterior:far")!.getTotalVertices();
+    outside.dispose();
+    engine.dispose();
+    return n;
+  };
+  expect(roofs(30_000)).toBe(roofs(0));
 });
 
 it("changes to the far version before the largest zoom, and back only well after", () => {
@@ -579,7 +596,9 @@ it("puts the frame of the cargo bay on its open wall, with a head at each beam",
       people: [],
       dt: Infinity,
     });
-    return scene.meshes
+    return view.rooms
+      .node("cargo")!
+      .getChildMeshes()
       .filter(
         (mesh) => mesh.isEnabled() && mesh.name.startsWith("station:cargo:"),
       )

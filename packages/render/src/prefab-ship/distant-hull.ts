@@ -1,4 +1,5 @@
 import type { SurfacePattern } from "@sidereal/content/ship-themes";
+import { farShape, type Solid } from "./far-shape";
 
 /** Bake the static, opaque part of a public exterior in ship space (Y up).
  * Preserve paint at a finer resolution than the solid envelope. Three axis
@@ -12,6 +13,8 @@ export type HullSurface = {
   paintwork?: { pattern: SurfacePattern; marks: Float32Array };
   /** Wanted also when it has no fewer triangles than the ship: it brings the paint along. */
   always?: boolean;
+  /** Wanted also for a ship of a few dozen points: with all that stands on the hull, and no more triangles than this. */
+  far?: { also: readonly Solid[]; budget: number };
 };
 /** Flight paint already shares a ship-local frame. Concatenate on the worker
  * so turns and camera motion never enter the bake or stall on a vertex walk. */
@@ -74,6 +77,7 @@ export function bakeHull({
   indices,
   paintwork,
   always,
+  far: small,
 }: HullSurface) {
   const lo = [Infinity, Infinity, Infinity],
     hi = [-Infinity, -Infinity, -Infinity];
@@ -173,6 +177,7 @@ export function bakeHull({
       }
     }
   }
+  if (small) spread(pixels);
   for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
   const positions: number[] = [],
     normals: number[] = [],
@@ -277,7 +282,28 @@ export function bakeHull({
     scale,
     width: WIDTH,
     height: HEIGHT,
+    far:
+      small &&
+      farShape([{ positions: p, indices }, ...small.also], small.budget),
   };
+}
+/** Paint for all of each tile: a gun or a wing tip may stand out over the hull that is painted. */
+function spread(pixels: Uint8Array) {
+  for (let tile = 0; tile < 6; tile++) {
+    const first = Math.floor(tile / 3) * TILE * WIDTH + (tile % 3) * TILE;
+    // Once from the first corner and once from the last, each point from one that it has just passed.
+    for (const way of [1, -1])
+      for (let n = 0; n < TILE * TILE; n++) {
+        const i = way > 0 ? n : TILE * TILE - 1 - n,
+          at = 4 * (first + Math.floor(i / TILE) * WIDTH + (i % TILE));
+        if (pixels[at + 3]) continue;
+        const from = [
+          n % TILE ? at - 4 * way : -1,
+          n >= TILE ? at - 4 * way * WIDTH : -1,
+        ].find((k) => k >= 0 && pixels[k + 3]);
+        if (from !== undefined) pixels.copyWithin(at, from, from + 4);
+      }
+  }
 }
 /** Project the same paint onto the low-cost proxy when this exterior has
  * been seen up close. Coordinates and normal are in the common ship frame. */

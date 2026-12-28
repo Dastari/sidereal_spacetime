@@ -2,6 +2,7 @@
 import {
   canopySegments,
   deriveInterior,
+  logicWallPlacement,
   placeMount,
   prefabCargoGrids,
   placeMountTile,
@@ -21,9 +22,9 @@ import { shownMarkings } from "@sidereal/content/display-names";
 import { TEXELS, type Pt2 } from "./layers";
 import { blunt } from "./outline";
 import { withCockpit } from "./cockpit";
-import { LOGIC_PANEL_HEIGHT_M } from "../ship-logic-model";
 import type { StructureInput, StructureMount } from "./build";
 import type { StructureStairs, StructureStrut } from "./landing";
+import { LOGIC_PANEL_HEIGHT_M } from "../ship-logic-model";
 import { balanced, standsHere, strutPlaces } from "./landing-places";
 import { frameOf } from "./pen";
 
@@ -161,9 +162,19 @@ export function cockpitChoices(
     return withCockpit(plain) !== plain;
   });
 }
-/** The button beside the hatch: its middle over the deck, and how far it stands off the wall, m. On a tub it
- * sits on the rail under the sill, or it would hang in the air while the hood is open. */
-export const hullButton = (doc: Pick<ShipPrefabDocumentV1, "id">) =>
+export interface HullButton {
+  /** The middle of its plate over the deck, m. */
+  height: number;
+  /** How far the wall behind it stands out of the hull line, m. */
+  out: number;
+  /** Pipes and edges lie behind it: so far it is back to the wall, m. */
+  gap?: number;
+}
+/** The button beside the hatch where no plates stand before the wall. On a tub it sits on the rail
+ * under the sill, or it would hang in the air while the hood is open. */
+export const plainHullButton = (
+  doc: Pick<ShipPrefabDocumentV1, "id">,
+): HullButton =>
   hasHood(doc)
     ? { height: 0.68, out: 0.12 }
     : { height: LOGIC_PANEL_HEIGHT_M, out: 0 };
@@ -257,6 +268,10 @@ export function structureOfShip(
       .sort((a, b) => place(a) - place(b))
       .map(volumeGeometry),
     interior = deriveInterior(doc, deck, catalog),
+    isCell = (id: string) =>
+      interior.sockets.some(
+        ({ room, designId }) => room === id && designId === "cabin.cell.bed",
+      ),
     rooms = doc.rooms
       .filter((r) => r.deck === deck)
       .map((room) => {
@@ -264,7 +279,8 @@ export function structureOfShip(
           { use = type, ...finish } = roomFinish(room);
         return {
           id,
-          use,
+          // Whoever is locked in finds no rifles on the wall.
+          use: use === "armory" && isCell(id) ? "cell" : use,
           finish,
           works: WORKS.has(type),
           rect: [...rect] as [number, number, number, number],
@@ -316,7 +332,10 @@ export function structureOfShip(
   }
   // A window in the roof keeps its place free, with a frame, like a mount.
   for (const { id, at, size } of doc.skylights)
-    mounts.push({ id, on: "roof", at: [...at], cells: [...size] });
+    mounts.push({
+      ...{ id, on: "roof", glazed: true },
+      ...{ at: [...at], cells: [...size] },
+    });
   for (const { id, a, b, exterior } of interior.doors)
     if (exterior)
       mounts.push({
@@ -465,6 +484,13 @@ export function structureOfShip(
       }))
       .filter(inside),
     mounts,
+    buttons: (doc.logic?.devices ?? []).flatMap((device) => {
+      if (device.kind !== "button") return [];
+      const place = logicWallPlacement(doc, device, catalog);
+      return "error" in place || place.side !== "interior" || !place.room
+        ? []
+        : [{ room: place.room, at: [place.surface[0], place.surface[1]] }];
+    }),
     grids: prefabCargoGrids(doc, deck).map(({ rect }) => [...rect]),
     stands: [
       ...stands,

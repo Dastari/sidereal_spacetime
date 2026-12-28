@@ -42,6 +42,10 @@ const ROOMS = 32,
   FADE_S = 0.4,
   /** Walls, and what hangs on their outer face. */
   WALL_M = 0.6,
+  /** So far below a floor the black starts at the edge of a room. */
+  BELOW_M = 0.3,
+  /** Through gratings and glass one sees to the bottom of the channel (0.62 m). */
+  CHANNEL_M = 0.65,
   /** Signs stand above the walls. */
   ABOVE_M = 3,
   /** Beside its gate and out from the wall, with the way there: what the
@@ -51,6 +55,43 @@ const ROOMS = 32,
   SHIP_TOP_M = 5,
   /** Going out, ships and the station itself are there at once and the far sky fades in. */
   NEARBY_M = 260;
+
+/** What stands before a window, seen past its edge, and what the camera moves in one frame. */
+const BESIDE_M = 3;
+/** Past the edge of the picture a window counts this much longer, so that nothing comes and goes
+ * with every small move of the camera. */
+const STAYS_S = 1;
+/** Whether any of a window can be in the picture. A plane of the picture with all its corners on
+ * the far side says no, also for corners behind the camera. */
+export function windowInPicture(
+  { a, b, floor, top }: Pick<SpaceOpening, "a" | "b" | "floor" | "top">,
+  /** From the station frame of the renderer to the picture. */
+  toClip: Matrix,
+): boolean {
+  const m = toClip.m,
+    length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+    [x, y] = [
+      ((b[0] - a[0]) / length) * BESIDE_M,
+      ((b[1] - a[1]) / length) * BESIDE_M,
+    ];
+  /** Corners beyond the left, right, lower and upper edge, and behind the camera. */
+  const past = [0, 0, 0, 0, 0];
+  for (const [px, py] of [
+    [a[0] - x, a[1] - y],
+    [b[0] + x, b[1] + y],
+  ] as const)
+    for (const h of [floor - BESIDE_M, top + BESIDE_M]) {
+      const at = (k: number) =>
+          px * m[k]! + h * m[4 + k]! - py * m[8 + k]! + m[12 + k]!,
+        [u, v, w] = [at(0), at(1), at(3)];
+      if (u < -w) past[0]!++;
+      if (u > w) past[1]!++;
+      if (v < -w) past[2]!++;
+      if (v > w) past[3]!++;
+      if (w <= 0) past[4]!++;
+    }
+  return !past.includes(4);
+}
 
 /** Berths with a ship that are kept in view at once. */
 const SHIPS = 16;
@@ -92,6 +133,11 @@ void main() {
     vec3 t0 = (vec3(-size.x,size.z,-size.y)-p)/d, t1 = (vec3(size.x,size.w,size.y)-p)/d;
     vec3 near = min(t0,t1), far = max(t0,t1);
     float enter = max(max(near.x,near.y),near.z), leave = min(min(far.x,far.y),far.z);
+    // Down through the floor itself: to the bottom of the channels in it.
+    float ground = (size.z+${BELOW_M.toFixed(2)}-p.y)/d.y;
+    vec2 at = abs(p.xz+d.xz*ground);
+    if (d.y<0.0&&ground>0.0&&at.x<size.x-${WALL_M.toFixed(2)}&&at.y<size.y-${WALL_M.toFixed(2)})
+      leave = max(leave,ground-${CHANNEL_M.toFixed(2)}/d.y);
     if (leave>max(enter,0.0)) leaves = max(leaves,leave);
   }
   // Through the hole of a stair or shaft one sees down to the next floor. Only
@@ -158,6 +204,11 @@ export function createStationSurround(scene: Scene) {
     pits = 0;
   /** How far each opening has faded in. */
   let openings: (SpaceOpening & { shown: number; drawn: boolean })[] = [];
+  /** Some of them are in the picture: those that show the sky, and those with something before them. */
+  let skySeen = false,
+    outsideSeen = false,
+    skyS = 0,
+    outsideS = 0;
   /** Berths that hold a ship, and those of them at a room in view. */
   let held: readonly string[] = [],
     chambers: readonly string[] = [],
@@ -239,7 +290,7 @@ export function createStationSurround(scene: Scene) {
         found.flatMap(({ half: [u, v], from, to }) => [
           u + WALL_M,
           v + WALL_M,
-          from - 0.3,
+          from - BELOW_M,
           to + ABOVE_M,
         ]),
         ROOMS,
@@ -446,12 +497,21 @@ export function createStationSurround(scene: Scene) {
         }
       }
       last = inside;
+      const was = [skySeen, outsideSeen];
+      skyS -= dt;
+      outsideS -= dt;
       scene.clearColor = inside ? black : outside;
       if (mesh!.isEnabled() !== dark > 0) mesh!.setEnabled(dark > 0);
       if (dark) {
         root.getWorldMatrix().multiplyToRef(camera.getViewMatrix(), local);
         local.multiplyToRef(camera.getProjectionMatrix(), toClip);
         toClip.invertToRef(fromClip);
+        for (const opening of openings) {
+          const seen = windowInPicture(opening, toClip);
+          if (seen && opening.drawn) skyS = STAYS_S;
+          // Pads and collars stand at a way out and are seen from its room without it.
+          if (seen || opening.way) outsideS = STAYS_S;
+        }
         material!
           .setMatrix("toClip", toClip)
           .setMatrix("fromClip", fromClip)
@@ -467,15 +527,22 @@ export function createStationSurround(scene: Scene) {
           )
           .setVector3("counts", counts.set(rooms, openings.length, pits));
       }
-      return changed || dark !== before;
+      skySeen = !!openings.length && skyS > 0;
+      outsideSeen = !!openings.length && outsideS > 0;
+      return (
+        changed ||
+        dark !== before ||
+        was[0] !== skySeen ||
+        was[1] !== outsideSeen
+      );
     },
     /** Nothing outside can be seen, so it need not be drawn. */
     get complete() {
-      return dark === 1 && !openings.length && !ships;
+      return dark === 1 && !outsideSeen && !ships;
     },
-    /** No glass or mouth shows the sky; a docked ship may still be seen. */
+    /** No glass or mouth in the picture shows the sky; a docked ship may still be seen. */
     get skyless() {
-      return dark === 1 && !openings.some(({ drawn }) => drawn);
+      return dark === 1 && !skySeen;
     },
     get openings(): readonly SpaceOpening[] {
       return openings;

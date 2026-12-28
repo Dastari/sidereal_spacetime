@@ -1578,6 +1578,24 @@
       "lod1": { "triangles": 308, "vertices": 584, "draws": 1 }
     },
     {
+      "id": "bunk.open.2",
+      "group": "habitat",
+      "note": "Open bunk bed for two: both beds made, a ladder and a rail in front, drawers below; its back is at +Y, the heads at -X",
+      "size": [2, 1, 1.9],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.997, -0.485, -0.001],
+        [0.997, 0.497, 1.79]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:amber", "lamp", "paper"],
+      "collision": [[-1, -0.5, 1, 0.5, 1.8]],
+      "paint": "faction",
+      "lod0": { "triangles": 1866, "vertices": 1518, "draws": 1 },
+      "lod1": { "triangles": 490, "vertices": 836, "draws": 1 }
+    },
+    {
       "id": "toilet.steel",
       "group": "habitat",
       "note": "Steel toilet for cells: a hand basin with a tap on top, paper in a niche, one push button",
@@ -1760,6 +1778,32 @@
       "paint": "faction",
       "lod0": { "triangles": 992, "vertices": 1284, "draws": 1 },
       "lod1": { "triangles": 546, "vertices": 870, "draws": 1 }
+    },
+    {
+      "id": "suit.stand.1",
+      "group": "habitat",
+      "note": "A space suit ready to step into, hung in its frame by the pack: helmet with a gold visor, chest unit, hoses; it faces -Y",
+      "size": [1, 1, 2.1],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.452, -0.368, 0.0],
+        [0.452, 0.42, 2.06]
+      ],
+      "lamps": 0,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "metal",
+        "dark",
+        "emit_a",
+        "emit_b"
+      ],
+      "pinned": ["cargo:amber", "cargo:blue", "cargo:red", "cargo:white"],
+      "collision": [[-0.44, -0.36, 0.44, 0.42, 2.06]],
+      "paint": "faction",
+      "lod0": { "triangles": 2198, "vertices": 1476, "draws": 1 },
+      "lod1": { "triangles": 716, "vertices": 1176, "draws": 1 }
     },
     {
       "id": "crate.s",
@@ -5072,6 +5116,24 @@
       "lod1": { "triangles": 40, "vertices": 64, "draws": 1 }
     },
     {
+      "id": "rug.10",
+      "group": "seating",
+      "note": "Carpet of 10 x 4 m for offices and lounges",
+      "size": [10, 4, 0.03],
+      "cells": [10, 4],
+      "bounds": [
+        [-4.95, -1.95, 0.0],
+        [4.95, 1.95, 0.024]
+      ],
+      "lamps": 0,
+      "slots": ["secondary", "accent", "trim"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 40, "vertices": 64, "draws": 1 },
+      "lod1": { "triangles": 40, "vertices": 64, "draws": 1 }
+    },
+    {
       "id": "table.cafe",
       "group": "seating",
       "note": "Square caf\u00e9 table with cut corners",
@@ -5899,6 +5961,98 @@
       "lod1": { "triangles": 250, "vertices": 228, "draws": 1 }
     },
     {
+      "id": "hull.section.6",
+      "group": "combat",
+      "note": "A length of ship's hull on cradles: frames bare in the middle, its cables open, new plates at both ends",
+      "size": [6, 4, 3.1],
+      "cells": [6, 4],
+      "bounds": [
+        [-2.765, -1.935, 0.0],
+        [2.765, 1.935, 3.035]
+      ],
+      "lamps": 1,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "metal",
+        "dark",
+        "emit_a",
+        "emit_b"
+      ],
+      "pinned": [
+        "cargo:amber",
+        "cargo:blue",
+        "cargo:red",
+        "cargo:white",
+        "safety"
+      ],
+      "collision": [[-2.75, -1.75, 2.75, 1.75, 3.0]],
+      "paint": "faction",
+      "lod0": { "triangles": 4466, "vertices": 4136, "draws": 1 },
+      "lod1": { "triangles": 1358, "vertices": 2084, "draws": 1 }
+    },
+    {
+      "id": "plate.hull.2",
+      "group": "combat",
+      "note": "A new armour plate, hung in its frame: bevelled blocks, a stripe, a lamp",
+      "size": [2.4, 0.4, 2.6],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.12, -0.166, 0.0],
+        [1.12, 0.13, 2.62]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:white"],
+      "collision": [[-1.2, -0.2, 1.2, 0.2, 2.6]],
+      "paint": "faction",
+      "lod0": { "triangles": 412, "vertices": 344, "draws": 1 },
+      "lod1": { "triangles": 164, "vertices": 312, "draws": 1 }
+    },
+    {
+      "id": "plate.hull.open.2",
+      "group": "combat",
+      "note": "A plate half done: ribs in primer, its cables open, the first blocks on",
+      "size": [2.4, 0.4, 2.6],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.12, -0.15, 0.0],
+        [1.12, 0.13, 2.62]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:amber", "cargo:blue", "cargo:red", "cargo:white"],
+      "collision": [[-1.2, -0.2, 1.2, 0.2, 2.6]],
+      "paint": "faction",
+      "lod0": { "triangles": 782, "vertices": 536, "draws": 1 },
+      "lod1": { "triangles": 260, "vertices": 408, "draws": 1 }
+    },
+    {
+      "id": "engine.stand.3",
+      "group": "combat",
+      "note": "A ship's engine on its assembly stand: one cover off, pipes and pumps open, the nozzle still bright",
+      "size": [3, 2, 2],
+      "cells": [3, 2],
+      "bounds": [
+        [-1.3, -0.896, 0.004],
+        [1.49, 0.68, 1.76]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "metal", "dark"],
+      "pinned": [
+        "cargo:amber",
+        "cargo:blue",
+        "cargo:red",
+        "cargo:white",
+        "safety"
+      ],
+      "collision": [[-1.5, -1.0, 1.5, 0.75, 1.8]],
+      "paint": "faction",
+      "lod0": { "triangles": 1652, "vertices": 1190, "draws": 1 },
+      "lod1": { "triangles": 821, "vertices": 865, "draws": 1 }
+    },
+    {
       "id": "stand.show.4",
       "group": "showroom",
       "note": "Low stand for four ship parts one tile wide",
@@ -6265,6 +6419,132 @@
       "paint": "faction",
       "lod0": { "triangles": 890, "vertices": 1074, "draws": 1 },
       "lod1": { "triangles": 274, "vertices": 371, "draws": 1 }
+    },
+    {
+      "id": "meal.stew",
+      "group": "tables",
+      "note": "Tray with a bowl of stew, bread and a cup",
+      "size": [0.42, 0.32, 0.15],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.21, -0.16, 0.0],
+        [0.21, 0.16, 0.134]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "trim", "metal", "dark"],
+      "pinned": ["leaf", "pack:a", "pack:b", "wood"],
+      "collision": [],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 393, "vertices": 521, "draws": 1 },
+      "lod1": { "triangles": 147, "vertices": 181, "draws": 1 }
+    },
+    {
+      "id": "meal.plate",
+      "group": "tables",
+      "note": "Tray with a plate of dumplings, greens and a glass",
+      "size": [0.42, 0.32, 0.15],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.21, -0.16, 0.0],
+        [0.21, 0.16, 0.095]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal", "dark"],
+      "pinned": ["leaf", "pack:a", "paper", "wood"],
+      "collision": [],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 382, "vertices": 429, "draws": 1 },
+      "lod1": { "triangles": 106, "vertices": 137, "draws": 1 }
+    },
+    {
+      "id": "meal.eaten",
+      "group": "tables",
+      "note": "Tray that somebody left: an empty plate and a crumpled napkin",
+      "size": [0.42, 0.32, 0.13],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.21, -0.16, 0.0],
+        [0.21, 0.16, 0.123]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "trim", "metal", "dark"],
+      "pinned": ["pack:a", "paper", "wood"],
+      "collision": [],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 349, "vertices": 425, "draws": 1 },
+      "lod1": { "triangles": 106, "vertices": 137, "draws": 1 }
+    },
+    {
+      "id": "place.set",
+      "group": "tables",
+      "note": "A place laid for a guest: plate, folded napkin, cutlery and a glass",
+      "size": [0.36, 0.28, 0.12],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.18, -0.14, 0.0],
+        [0.18, 0.14, 0.095]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "trim", "metal", "glass"],
+      "pinned": ["lamp", "pack:a", "paper", "wood"],
+      "collision": [],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 164, "vertices": 220, "draws": 2 },
+      "lod1": { "triangles": 68, "vertices": 73, "draws": 1 }
+    },
+    {
+      "id": "top.plant",
+      "group": "tables",
+      "note": "Small plant in a pot for the middle of a table",
+      "size": [0.34, 0.34, 0.34],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.157, -0.152, 0.0],
+        [0.174, 0.177, 0.296]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent"],
+      "pinned": ["leaf", "paper"],
+      "collision": [],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 258, "vertices": 475, "draws": 1 },
+      "lod1": { "triangles": 172, "vertices": 323, "draws": 1 }
+    },
+    {
+      "id": "top.caddy",
+      "group": "tables",
+      "note": "Holder with two sauces, salt and napkins",
+      "size": [0.26, 0.16, 0.22],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.13, -0.075, 0.0],
+        [0.13, 0.075, 0.21]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "dark"],
+      "pinned": ["pack:a", "paper"],
+      "collision": [],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 222, "vertices": 230, "draws": 1 },
+      "lod1": { "triangles": 28, "vertices": 48, "draws": 1 }
+    },
+    {
+      "id": "top.carafe",
+      "group": "tables",
+      "note": "Carafe with two glasses",
+      "size": [0.32, 0.24, 0.26],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.155, -0.115, 0.0],
+        [0.145, 0.115, 0.24]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "trim", "glass"],
+      "pinned": ["lamp", "pack:a", "wood"],
+      "collision": [],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 214, "vertices": 212, "draws": 2 },
+      "lod1": { "triangles": 72, "vertices": 64, "draws": 1 }
     },
     {
       "id": "gantry.edge.1",
@@ -7007,16 +7287,16 @@
       "size": [4, 0.4, 4.0],
       "cells": [4, 1],
       "bounds": [
-        [-2.0, -0.326, 0.0],
+        [-2.0, -0.164, 0.0],
         [2.0, 0.0, 4.0]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary"],
-      "pinned": ["den:rock"],
+      "slots": ["primary", "secondary", "dark"],
+      "pinned": ["den:iron", "den:rock"],
       "collision": [],
       "paint": "den:rock",
-      "lod0": { "triangles": 144, "vertices": 416, "draws": 1 },
-      "lod1": { "triangles": 40, "vertices": 110, "draws": 1 }
+      "lod0": { "triangles": 146, "vertices": 420, "draws": 1 },
+      "lod1": { "triangles": 42, "vertices": 114, "draws": 1 }
     },
     {
       "id": "worn.rock.4.b",
@@ -7025,16 +7305,16 @@
       "size": [4, 0.4, 4.0],
       "cells": [4, 1],
       "bounds": [
-        [-2.0, -0.317, 0.0],
+        [-2.0, -0.159, 0.0],
         [2.0, 0.0, 4.0]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary"],
-      "pinned": ["den:rock"],
+      "slots": ["primary", "secondary", "dark"],
+      "pinned": ["den:iron", "den:rock"],
       "collision": [],
       "paint": "den:rock",
-      "lod0": { "triangles": 144, "vertices": 414, "draws": 1 },
-      "lod1": { "triangles": 40, "vertices": 112, "draws": 1 }
+      "lod0": { "triangles": 146, "vertices": 418, "draws": 1 },
+      "lod1": { "triangles": 42, "vertices": 116, "draws": 1 }
     },
     {
       "id": "worn.rock.low.4.a",
@@ -7043,16 +7323,16 @@
       "size": [4, 0.4, 1.1],
       "cells": [4, 1],
       "bounds": [
-        [-2.0, -0.162, 0.0],
+        [-2.0, -0.157, 0.0],
         [2.0, 0.0, 1.1]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary"],
-      "pinned": ["den:rock"],
+      "slots": ["primary", "secondary", "dark"],
+      "pinned": ["den:iron", "den:rock"],
       "collision": [],
       "paint": "den:rock",
-      "lod0": { "triangles": 48, "vertices": 128, "draws": 1 },
-      "lod1": { "triangles": 24, "vertices": 64, "draws": 1 }
+      "lod0": { "triangles": 50, "vertices": 132, "draws": 1 },
+      "lod1": { "triangles": 26, "vertices": 68, "draws": 1 }
     },
     {
       "id": "worn.rock.low.4.b",
@@ -7061,16 +7341,16 @@
       "size": [4, 0.4, 1.1],
       "cells": [4, 1],
       "bounds": [
-        [-2.0, -0.159, 0.0],
+        [-2.0, -0.154, 0.0],
         [2.0, 0.0, 1.1]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary"],
-      "pinned": ["den:rock"],
+      "slots": ["primary", "secondary", "dark"],
+      "pinned": ["den:iron", "den:rock"],
       "collision": [],
       "paint": "den:rock",
-      "lod0": { "triangles": 48, "vertices": 128, "draws": 1 },
-      "lod1": { "triangles": 24, "vertices": 64, "draws": 1 }
+      "lod0": { "triangles": 50, "vertices": 132, "draws": 1 },
+      "lod1": { "triangles": 26, "vertices": 68, "draws": 1 }
     },
     {
       "id": "worn.rock.2.a",
@@ -7079,16 +7359,16 @@
       "size": [2, 0.4, 4.0],
       "cells": [2, 1],
       "bounds": [
-        [-1.0, -0.296, 0.0],
+        [-1.0, -0.164, 0.0],
         [1.0, 0.0, 4.0]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary"],
-      "pinned": ["den:rock"],
+      "slots": ["primary", "secondary", "dark"],
+      "pinned": ["den:iron", "den:rock"],
       "collision": [],
       "paint": "den:rock",
-      "lod0": { "triangles": 72, "vertices": 208, "draws": 1 },
-      "lod1": { "triangles": 20, "vertices": 56, "draws": 1 }
+      "lod0": { "triangles": 74, "vertices": 212, "draws": 1 },
+      "lod1": { "triangles": 22, "vertices": 60, "draws": 1 }
     },
     {
       "id": "worn.rock.2.b",
@@ -7097,16 +7377,16 @@
       "size": [2, 0.4, 4.0],
       "cells": [2, 1],
       "bounds": [
-        [-1.0, -0.272, 0.0],
+        [-1.0, -0.153, 0.0],
         [1.0, 0.0, 4.0]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary"],
-      "pinned": ["den:rock"],
+      "slots": ["primary", "secondary", "dark"],
+      "pinned": ["den:iron", "den:rock"],
       "collision": [],
       "paint": "den:rock",
-      "lod0": { "triangles": 72, "vertices": 208, "draws": 1 },
-      "lod1": { "triangles": 20, "vertices": 54, "draws": 1 }
+      "lod0": { "triangles": 74, "vertices": 212, "draws": 1 },
+      "lod1": { "triangles": 22, "vertices": 58, "draws": 1 }
     },
     {
       "id": "worn.rock.low.2.a",
@@ -7115,16 +7395,16 @@
       "size": [2, 0.4, 1.1],
       "cells": [2, 1],
       "bounds": [
-        [-1.0, -0.167, 0.0],
+        [-1.0, -0.162, 0.0],
         [1.0, 0.0, 1.1]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary"],
-      "pinned": ["den:rock"],
+      "slots": ["primary", "secondary", "dark"],
+      "pinned": ["den:iron", "den:rock"],
       "collision": [],
       "paint": "den:rock",
-      "lod0": { "triangles": 24, "vertices": 64, "draws": 1 },
-      "lod1": { "triangles": 12, "vertices": 32, "draws": 1 }
+      "lod0": { "triangles": 26, "vertices": 68, "draws": 1 },
+      "lod1": { "triangles": 14, "vertices": 36, "draws": 1 }
     },
     {
       "id": "worn.rock.low.2.b",
@@ -7133,16 +7413,16 @@
       "size": [2, 0.4, 1.1],
       "cells": [2, 1],
       "bounds": [
-        [-1.0, -0.157, 0.0],
+        [-1.0, -0.153, 0.0],
         [1.0, 0.0, 1.1]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary"],
-      "pinned": ["den:rock"],
+      "slots": ["primary", "secondary", "dark"],
+      "pinned": ["den:iron", "den:rock"],
       "collision": [],
       "paint": "den:rock",
-      "lod0": { "triangles": 24, "vertices": 62, "draws": 1 },
-      "lod1": { "triangles": 12, "vertices": 32, "draws": 1 }
+      "lod0": { "triangles": 26, "vertices": 66, "draws": 1 },
+      "lod1": { "triangles": 14, "vertices": 36, "draws": 1 }
     },
     {
       "id": "worn.rock.1.a",
@@ -7151,16 +7431,16 @@
       "size": [1, 0.4, 4.0],
       "cells": [1, 1],
       "bounds": [
-        [-0.5, -0.301, 0.0],
+        [-0.5, -0.165, 0.0],
         [0.5, 0.0, 4.0]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary"],
-      "pinned": ["den:rock"],
+      "slots": ["primary", "secondary", "dark"],
+      "pinned": ["den:iron", "den:rock"],
       "collision": [],
       "paint": "den:rock",
-      "lod0": { "triangles": 36, "vertices": 104, "draws": 1 },
-      "lod1": { "triangles": 10, "vertices": 28, "draws": 1 }
+      "lod0": { "triangles": 38, "vertices": 108, "draws": 1 },
+      "lod1": { "triangles": 12, "vertices": 32, "draws": 1 }
     },
     {
       "id": "worn.rock.low.1.a",
@@ -7169,16 +7449,16 @@
       "size": [1, 0.4, 1.1],
       "cells": [1, 1],
       "bounds": [
-        [-0.5, -0.168, 0.0],
+        [-0.5, -0.163, 0.0],
         [0.5, 0.0, 1.1]
       ],
       "lamps": 0,
-      "slots": ["primary"],
-      "pinned": ["den:rock"],
+      "slots": ["primary", "dark"],
+      "pinned": ["den:iron", "den:rock"],
       "collision": [],
       "paint": "den:rock",
-      "lod0": { "triangles": 12, "vertices": 32, "draws": 1 },
-      "lod1": { "triangles": 6, "vertices": 16, "draws": 1 }
+      "lod0": { "triangles": 14, "vertices": 36, "draws": 1 },
+      "lod1": { "triangles": 8, "vertices": 20, "draws": 1 }
     },
     {
       "id": "worn.rib",
@@ -7231,8 +7511,8 @@
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 1416, "vertices": 1844, "draws": 1 },
-      "lod1": { "triangles": 378, "vertices": 700, "draws": 1 }
+      "lod0": { "triangles": 1418, "vertices": 1848, "draws": 1 },
+      "lod1": { "triangles": 380, "vertices": 704, "draws": 1 }
     },
     {
       "id": "worn.plate.4.b",
@@ -7249,8 +7529,8 @@
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 863, "vertices": 1041, "draws": 1 },
-      "lod1": { "triangles": 168, "vertices": 308, "draws": 1 }
+      "lod0": { "triangles": 865, "vertices": 1045, "draws": 1 },
+      "lod1": { "triangles": 170, "vertices": 312, "draws": 1 }
     },
     {
       "id": "worn.plate.4.c",
@@ -7267,8 +7547,8 @@
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 1165, "vertices": 1435, "draws": 1 },
-      "lod1": { "triangles": 290, "vertices": 464, "draws": 1 }
+      "lod0": { "triangles": 1317, "vertices": 1639, "draws": 1 },
+      "lod1": { "triangles": 354, "vertices": 544, "draws": 1 }
     },
     {
       "id": "worn.plate.low.4.a",
@@ -7285,8 +7565,8 @@
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 379, "vertices": 467, "draws": 1 },
-      "lod1": { "triangles": 80, "vertices": 148, "draws": 1 }
+      "lod0": { "triangles": 381, "vertices": 471, "draws": 1 },
+      "lod1": { "triangles": 82, "vertices": 152, "draws": 1 }
     },
     {
       "id": "worn.plate.low.4.b",
@@ -7303,8 +7583,8 @@
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 280, "vertices": 360, "draws": 1 },
-      "lod1": { "triangles": 58, "vertices": 108, "draws": 1 }
+      "lod0": { "triangles": 282, "vertices": 364, "draws": 1 },
+      "lod1": { "triangles": 60, "vertices": 112, "draws": 1 }
     },
     {
       "id": "worn.plate.low.4.c",
@@ -7321,8 +7601,8 @@
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 411, "vertices": 527, "draws": 1 },
-      "lod1": { "triangles": 80, "vertices": 148, "draws": 1 }
+      "lod0": { "triangles": 413, "vertices": 531, "draws": 1 },
+      "lod1": { "triangles": 82, "vertices": 152, "draws": 1 }
     },
     {
       "id": "worn.plate.2.a",
@@ -7339,8 +7619,8 @@
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 687, "vertices": 891, "draws": 1 },
-      "lod1": { "triangles": 160, "vertices": 296, "draws": 1 }
+      "lod0": { "triangles": 689, "vertices": 895, "draws": 1 },
+      "lod1": { "triangles": 162, "vertices": 300, "draws": 1 }
     },
     {
       "id": "worn.plate.2.b",
@@ -7357,8 +7637,8 @@
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 441, "vertices": 579, "draws": 1 },
-      "lod1": { "triangles": 116, "vertices": 216, "draws": 1 }
+      "lod0": { "triangles": 443, "vertices": 583, "draws": 1 },
+      "lod1": { "triangles": 118, "vertices": 220, "draws": 1 }
     },
     {
       "id": "worn.plate.2.c",
@@ -7375,8 +7655,8 @@
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 782, "vertices": 982, "draws": 1 },
-      "lod1": { "triangles": 146, "vertices": 268, "draws": 1 }
+      "lod0": { "triangles": 784, "vertices": 986, "draws": 1 },
+      "lod1": { "triangles": 148, "vertices": 272, "draws": 1 }
     },
     {
       "id": "worn.plate.low.2.a",
@@ -7393,8 +7673,8 @@
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 155, "vertices": 209, "draws": 1 },
-      "lod1": { "triangles": 36, "vertices": 68, "draws": 1 }
+      "lod0": { "triangles": 157, "vertices": 213, "draws": 1 },
+      "lod1": { "triangles": 38, "vertices": 72, "draws": 1 }
     },
     {
       "id": "worn.plate.low.2.b",
@@ -7411,8 +7691,8 @@
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 155, "vertices": 209, "draws": 1 },
-      "lod1": { "triangles": 36, "vertices": 68, "draws": 1 }
+      "lod0": { "triangles": 157, "vertices": 213, "draws": 1 },
+      "lod1": { "triangles": 38, "vertices": 72, "draws": 1 }
     },
     {
       "id": "worn.plate.low.2.c",
@@ -7429,8 +7709,8 @@
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 254, "vertices": 316, "draws": 1 },
-      "lod1": { "triangles": 58, "vertices": 108, "draws": 1 }
+      "lod0": { "triangles": 256, "vertices": 320, "draws": 1 },
+      "lod1": { "triangles": 60, "vertices": 112, "draws": 1 }
     },
     {
       "id": "worn.plate.1.a",
@@ -7447,8 +7727,8 @@
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 378, "vertices": 468, "draws": 1 },
-      "lod1": { "triangles": 116, "vertices": 216, "draws": 1 }
+      "lod0": { "triangles": 380, "vertices": 472, "draws": 1 },
+      "lod1": { "triangles": 118, "vertices": 220, "draws": 1 }
     },
     {
       "id": "worn.plate.low.1.a",
@@ -7465,8 +7745,8 @@
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 134, "vertices": 172, "draws": 1 },
-      "lod1": { "triangles": 36, "vertices": 68, "draws": 1 }
+      "lod0": { "triangles": 136, "vertices": 176, "draws": 1 },
+      "lod1": { "triangles": 38, "vertices": 72, "draws": 1 }
     },
     {
       "id": "worn.floor.tread.1.a",
@@ -7663,7 +7943,7 @@
       "pinned": ["den:iron"],
       "collision": [[-1.0, -0.5, 1.0, 0.5, 0.04]],
       "paint": "den:iron",
-      "lod0": { "triangles": 149, "vertices": 201, "draws": 1 },
+      "lod0": { "triangles": 142, "vertices": 192, "draws": 1 },
       "lod1": { "triangles": 34, "vertices": 64, "draws": 1 }
     },
     {
@@ -7687,20 +7967,20 @@
     {
       "id": "worn.floor.rubber.2",
       "group": "worn",
-      "note": "Dark rubber matting over a bad place",
+      "note": "Rubber matting over a bad place, screwed down at its corners and worn through to the plate",
       "size": [2, 2, 0.04],
       "cells": [2, 2],
       "bounds": [
         [-1.0, -1.0, -0.035],
-        [1.0, 1.0, 0.007]
+        [1.0, 1.0, 0.02]
       ],
       "lamps": 0,
-      "slots": ["dark"],
+      "slots": ["secondary", "metal", "dark"],
       "pinned": ["den:iron"],
       "collision": [[-1.0, -1.0, 1.0, 1.0, 0.04]],
       "paint": "den:iron",
-      "lod0": { "triangles": 48, "vertices": 92, "draws": 1 },
-      "lod1": { "triangles": 48, "vertices": 92, "draws": 1 }
+      "lod0": { "triangles": 192, "vertices": 274, "draws": 1 },
+      "lod1": { "triangles": 72, "vertices": 134, "draws": 1 }
     },
     {
       "id": "worn.floor.open.1",
@@ -7718,7 +7998,7 @@
       "collision": [[-0.5, -0.5, 0.5, 0.5, 0.04]],
       "paint": "den:iron",
       "lod0": { "triangles": 100, "vertices": 188, "draws": 1 },
-      "lod1": { "triangles": 40, "vertices": 68, "draws": 1 }
+      "lod1": { "triangles": 64, "vertices": 116, "draws": 1 }
     },
     {
       "id": "worn.floor.grate.1",
@@ -7736,7 +8016,7 @@
       "collision": [[-0.5, -0.5, 0.5, 0.5, 0.04]],
       "paint": "den:iron",
       "lod0": { "triangles": 126, "vertices": 216, "draws": 1 },
-      "lod1": { "triangles": 58, "vertices": 88, "draws": 1 }
+      "lod1": { "triangles": 82, "vertices": 136, "draws": 1 }
     },
     {
       "id": "worn.floor.lit.1",
@@ -7754,7 +8034,7 @@
       "collision": [[-0.5, -0.5, 0.5, 0.5, 0.04]],
       "paint": "den:iron",
       "lod0": { "triangles": 112, "vertices": 212, "draws": 1 },
-      "lod1": { "triangles": 52, "vertices": 92, "draws": 1 }
+      "lod1": { "triangles": 76, "vertices": 140, "draws": 1 }
     },
     {
       "id": "worn.floor.hole.1",
@@ -7781,7 +8061,7 @@
       "size": [1.5, 0.8, 0.75],
       "cells": [2, 1],
       "bounds": [
-        [-0.8, -0.5, -0.001],
+        [-0.764, -0.471, -0.001],
         [0.84, 0.474, 0.6]
       ],
       "lamps": 0,
@@ -7789,8 +8069,8 @@
       "pinned": ["den:iron", "den:junk"],
       "collision": [[-0.72, -0.2, 0.75, 0.4, 0.5]],
       "paint": "faction",
-      "lod0": { "triangles": 1189, "vertices": 967, "draws": 1 },
-      "lod1": { "triangles": 446, "vertices": 826, "draws": 1 }
+      "lod0": { "triangles": 1245, "vertices": 1029, "draws": 1 },
+      "lod1": { "triangles": 494, "vertices": 876, "draws": 1 }
     },
     {
       "id": "junk.cans",
@@ -8051,8 +8331,8 @@
       "size": [3.2, 1.0, 0.9],
       "cells": [4, 1],
       "bounds": [
-        [-1.6, -0.5, -0.019],
-        [1.6, 0.501, 0.83]
+        [-1.569, -0.479, -0.019],
+        [1.541, 0.501, 0.83]
       ],
       "lamps": 0,
       "slots": ["primary", "secondary", "accent", "trim", "metal", "dark"],
@@ -8062,8 +8342,8 @@
         [-0.3, -0.05, 1.45, 0.42, 0.6]
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1109, "vertices": 1040, "draws": 1 },
-      "lod1": { "triangles": 577, "vertices": 844, "draws": 1 }
+      "lod0": { "triangles": 1177, "vertices": 1110, "draws": 1 },
+      "lod1": { "triangles": 643, "vertices": 910, "draws": 1 }
     },
     {
       "id": "heap.corner",
@@ -8072,8 +8352,8 @@
       "size": [1.6, 1.6, 1.0],
       "cells": [2, 2],
       "bounds": [
-        [-0.75, -0.72, -0.001],
-        [0.794, 0.78, 0.6]
+        [-0.717, -0.718, -0.001],
+        [0.794, 0.776, 0.601]
       ],
       "lamps": 0,
       "slots": ["primary", "secondary", "accent", "trim", "metal", "dark"],
@@ -8083,8 +8363,8 @@
         [0.15, -0.42, 0.75, 0.15, 0.4]
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1098, "vertices": 1040, "draws": 1 },
-      "lod1": { "triangles": 513, "vertices": 915, "draws": 1 }
+      "lod0": { "triangles": 1168, "vertices": 1128, "draws": 1 },
+      "lod1": { "triangles": 581, "vertices": 995, "draws": 1 }
     },
     {
       "id": "scatter.a",
@@ -8129,16 +8409,16 @@
       "size": [3.0, 1.1, 1.3],
       "cells": [3, 2],
       "bounds": [
-        [-1.45, -0.578, -0.001],
-        [1.45, 0.528, 1.155]
+        [-1.381, -0.578, -0.001],
+        [1.43, 0.528, 1.155]
       ],
       "lamps": 0,
-      "slots": ["primary", "accent", "trim", "metal", "dark"],
+      "slots": ["primary", "secondary", "accent", "trim", "metal", "dark"],
       "pinned": ["den:iron", "den:junk"],
       "collision": [[-1.4, -0.2, 1.4, 0.5, 0.7]],
       "paint": "faction",
-      "lod0": { "triangles": 344, "vertices": 539, "draws": 1 },
-      "lod1": { "triangles": 320, "vertices": 522, "draws": 1 }
+      "lod0": { "triangles": 394, "vertices": 593, "draws": 1 },
+      "lod1": { "triangles": 370, "vertices": 576, "draws": 1 }
     },
     {
       "id": "heap.bottles",
@@ -8147,7 +8427,7 @@
       "size": [2.6, 1.0, 1.0],
       "cells": [3, 1],
       "bounds": [
-        [-1.2, -0.5, 0.0],
+        [-1.195, -0.46, 0.0],
         [1.217, 0.52, 0.69]
       ],
       "lamps": 0,
@@ -8155,8 +8435,8 @@
       "pinned": ["den:green", "den:iron", "den:junk"],
       "collision": [[-1.15, -0.2, 0.55, 0.42, 0.6]],
       "paint": "faction",
-      "lod0": { "triangles": 1485, "vertices": 1328, "draws": 1 },
-      "lod1": { "triangles": 1140, "vertices": 1173, "draws": 1 }
+      "lod0": { "triangles": 1533, "vertices": 1378, "draws": 1 },
+      "lod1": { "triangles": 1188, "vertices": 1223, "draws": 1 }
     },
     {
       "id": "heap.parts",
@@ -8165,16 +8445,16 @@
       "size": [3.0, 1.2, 1.0],
       "cells": [3, 2],
       "bounds": [
-        [-1.4, -0.58, 0.0],
+        [-1.399, -0.547, 0.0],
         [1.405, 0.619, 0.937]
       ],
       "lamps": 0,
-      "slots": ["primary", "trim", "metal", "dark"],
+      "slots": ["primary", "secondary", "trim", "metal", "dark"],
       "pinned": ["den:iron"],
       "collision": [[-1.35, -0.3, 1.35, 0.5, 0.6]],
       "paint": "faction",
-      "lod0": { "triangles": 888, "vertices": 755, "draws": 1 },
-      "lod1": { "triangles": 376, "vertices": 464, "draws": 1 }
+      "lod0": { "triangles": 936, "vertices": 805, "draws": 1 },
+      "lod1": { "triangles": 424, "vertices": 514, "draws": 1 }
     },
     {
       "id": "junk.tracks",
@@ -8183,98 +8463,106 @@
       "size": [4.0, 1.4, 0.01],
       "cells": [4, 2],
       "bounds": [
-        [-1.98, -0.559, 0.009],
-        [1.9, 0.597, 0.011]
+        [-1.974, -0.549, 0.005],
+        [1.886, 0.581, 0.012]
       ],
       "lamps": 0,
-      "slots": ["dark"],
+      "slots": ["secondary", "dark"],
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 148, "vertices": 260, "draws": 1 },
-      "lod1": { "triangles": 148, "vertices": 260, "draws": 1 }
+      "lod0": { "triangles": 1580, "vertices": 1780, "draws": 1 },
+      "lod1": { "triangles": 1580, "vertices": 1780, "draws": 1 }
     },
     {
       "id": "junk.riser",
       "group": "junk",
-      "note": "Cables that somebody pulled later: out of the floor, up the wall, over its top",
+      "note": "Cables that somebody pulled later: out of a plate in the floor, up the wall, into a box",
       "size": [1.2, 0.5, 3.9],
       "cells": [2, 1],
       "bounds": [
-        [-0.481, -0.352, -0.008],
-        [0.58, 0.022, 3.805]
+        [-0.62, -0.42, -0.008],
+        [0.58, 0.022, 3.85]
       ],
       "lamps": 0,
       "slots": ["primary", "secondary", "accent", "trim", "metal"],
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 520, "vertices": 376, "draws": 1 },
-      "lod1": { "triangles": 396, "vertices": 320, "draws": 1 }
+      "lod0": { "triangles": 600, "vertices": 428, "draws": 1 },
+      "lod1": { "triangles": 414, "vertices": 356, "draws": 1 }
     },
     {
       "id": "den.door.1",
       "group": "den",
-      "note": "Cabin door 1: a red frame, shut",
-      "size": [1.7, 0.4, 2.75],
-      "cells": [2, 1],
+      "note": "Cabin door 1: an old red frame, shut",
+      "size": [2.3, 0.4, 4.0],
+      "cells": [3, 1],
       "bounds": [
-        [-0.821, -0.093, 0.0],
-        [0.821, 0.191, 2.71]
+        [-1.1, -0.138, -0.001],
+        [1.1, 0.13, 4.0]
       ],
       "lamps": 1,
-      "slots": ["primary", "secondary", "metal", "emit_a", "emit_b"],
+      "slots": ["primary", "secondary", "accent", "metal", "emit_a", "emit_b"],
       "pinned": ["den:amber", "den:iron", "den:red"],
-      "collision": [[-0.82, -0.05, 0.82, 0.2, 2.75]],
+      "collision": [[-1.08, -0.02, 1.08, 0.13, 4.0]],
       "paint": "den:red",
-      "lod0": { "triangles": 505, "vertices": 475, "draws": 1 },
-      "lod1": { "triangles": 176, "vertices": 336, "draws": 1 }
+      "lod0": { "triangles": 577, "vertices": 535, "draws": 1 },
+      "lod1": { "triangles": 256, "vertices": 482, "draws": 1 }
     },
     {
       "id": "den.door.3",
       "group": "den",
-      "note": "Cabin door 3: a red frame, shut",
-      "size": [1.7, 0.4, 2.75],
-      "cells": [2, 1],
+      "note": "Cabin door 3: an old red frame, shut",
+      "size": [2.3, 0.4, 4.0],
+      "cells": [3, 1],
       "bounds": [
-        [-0.821, -0.093, 0.0],
-        [0.821, 0.191, 2.71]
+        [-1.1, -0.138, -0.001],
+        [1.1, 0.13, 4.0]
       ],
       "lamps": 1,
-      "slots": ["primary", "secondary", "metal", "emit_a", "emit_b"],
+      "slots": ["primary", "secondary", "accent", "metal", "emit_a", "emit_b"],
       "pinned": ["den:iron", "den:red"],
-      "collision": [[-0.82, -0.05, 0.82, 0.2, 2.75]],
+      "collision": [[-1.08, -0.02, 1.08, 0.13, 4.0]],
       "paint": "den:red",
-      "lod0": { "triangles": 589, "vertices": 527, "draws": 1 },
-      "lod1": { "triangles": 188, "vertices": 360, "draws": 1 }
+      "lod0": { "triangles": 705, "vertices": 611, "draws": 1 },
+      "lod1": { "triangles": 311, "vertices": 561, "draws": 1 }
     },
     {
       "id": "den.door.4",
       "group": "den",
-      "note": "Cabin door 4: a red frame, shut",
-      "size": [1.7, 0.4, 2.75],
-      "cells": [2, 1],
+      "note": "Cabin door 4: an old red frame, shut",
+      "size": [2.3, 0.4, 4.0],
+      "cells": [3, 1],
       "bounds": [
-        [-0.821, -0.093, 0.0],
-        [0.821, 0.191, 2.71]
+        [-1.1, -0.138, -0.001],
+        [1.1, 0.13, 4.0]
       ],
-      "lamps": 1,
-      "slots": ["primary", "secondary", "trim", "metal", "emit_a", "emit_b"],
+      "lamps": 0,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "emit_a",
+        "emit_b"
+      ],
       "pinned": ["den:amber", "den:iron", "den:red"],
-      "collision": [[-0.82, -0.05, 0.82, 0.2, 2.75]],
+      "collision": [[-1.08, -0.02, 1.08, 0.13, 4.0]],
       "paint": "den:red",
-      "lod0": { "triangles": 524, "vertices": 498, "draws": 1 },
-      "lod1": { "triangles": 176, "vertices": 336, "draws": 1 }
+      "lod0": { "triangles": 596, "vertices": 555, "draws": 1 },
+      "lod1": { "triangles": 270, "vertices": 497, "draws": 1 }
     },
     {
       "id": "den.door.6",
       "group": "den",
-      "note": "Cabin door 6: a red frame, shut",
-      "size": [1.7, 0.4, 2.75],
-      "cells": [2, 1],
+      "note": "Cabin door 6: an old red frame, shut",
+      "size": [2.3, 0.4, 4.0],
+      "cells": [3, 1],
       "bounds": [
-        [-0.821, -0.13, 0.0],
-        [0.821, 0.191, 2.71]
+        [-1.1, -0.138, -0.001],
+        [1.1, 0.13, 4.0]
       ],
       "lamps": 1,
       "slots": [
@@ -8287,52 +8575,46 @@
         "emit_b"
       ],
       "pinned": ["den:iron", "den:red"],
-      "collision": [[-0.82, -0.05, 0.82, 0.2, 2.75]],
+      "collision": [[-1.08, -0.02, 1.08, 0.13, 4.0]],
       "paint": "den:red",
-      "lod0": { "triangles": 638, "vertices": 550, "draws": 1 },
-      "lod1": { "triangles": 252, "vertices": 384, "draws": 1 }
+      "lod0": { "triangles": 798, "vertices": 658, "draws": 1 },
+      "lod1": { "triangles": 374, "vertices": 594, "draws": 1 }
     },
     {
-      "id": "den.frame.2",
+      "id": "den.number.2",
       "group": "den",
-      "note": "The red frame of cabin 2, round a door of the plan",
-      "size": [2.6, 0.4, 2.75],
-      "cells": [3, 1],
+      "note": "The number of cabin 2, for the lintel of a door of the plan",
+      "size": [1.0, 0.1, 4.0],
+      "cells": [1, 1],
       "bounds": [
-        [-1.241, -0.013, 0.0],
-        [1.241, 0.191, 2.78]
+        [-0.42, -0.021, 3.36],
+        [0.42, 0.017, 3.84]
       ],
-      "lamps": 1,
-      "slots": ["primary", "secondary", "emit_a", "emit_b"],
-      "pinned": ["den:iron", "den:red"],
-      "collision": [
-        [-1.24, 0.0, -1.04, 0.2, 2.75],
-        [1.04, 0.0, 1.24, 0.2, 2.75]
-      ],
+      "lamps": 0,
+      "slots": ["primary", "emit_b"],
+      "pinned": ["den:red"],
+      "collision": [],
       "paint": "den:red",
-      "lod0": { "triangles": 310, "vertices": 312, "draws": 1 },
-      "lod1": { "triangles": 112, "vertices": 216, "draws": 1 }
+      "lod0": { "triangles": 138, "vertices": 96, "draws": 1 },
+      "lod1": { "triangles": 57, "vertices": 79, "draws": 1 }
     },
     {
-      "id": "den.frame.5",
+      "id": "den.number.5",
       "group": "den",
-      "note": "The red frame of cabin 5, round a door of the plan",
-      "size": [2.6, 0.4, 2.75],
-      "cells": [3, 1],
+      "note": "The number of cabin 5, for the lintel of a door of the plan",
+      "size": [1.0, 0.1, 4.0],
+      "cells": [1, 1],
       "bounds": [
-        [-1.241, -0.013, 0.0],
-        [1.241, 0.191, 2.78]
+        [-0.42, -0.021, 3.36],
+        [0.42, 0.017, 3.84]
       ],
-      "lamps": 1,
-      "slots": ["primary", "secondary", "emit_a", "emit_b"],
-      "pinned": ["den:iron", "den:red"],
-      "collision": [
-        [-1.24, 0.0, -1.04, 0.2, 2.75],
-        [1.04, 0.0, 1.24, 0.2, 2.75]
-      ],
+      "lamps": 0,
+      "slots": ["primary", "emit_b"],
+      "pinned": ["den:red"],
+      "collision": [],
       "paint": "den:red",
-      "lod0": { "triangles": 317, "vertices": 319, "draws": 1 },
-      "lod1": { "triangles": 112, "vertices": 216, "draws": 1 }
+      "lod0": { "triangles": 145, "vertices": 103, "draws": 1 },
+      "lod1": { "triangles": 61, "vertices": 83, "draws": 1 }
     },
     {
       "id": "den.hexframe.2",
@@ -8389,7 +8671,7 @@
       "collision": [[-1, -0.08, 1, 0.08, 3.4]],
       "paint": "faction",
       "lod0": { "triangles": 368, "vertices": 648, "draws": 1 },
-      "lod1": { "triangles": 80, "vertices": 160, "draws": 1 }
+      "lod1": { "triangles": 200, "vertices": 400, "draws": 1 }
     },
     {
       "id": "den.cage.gate.1",
@@ -8407,7 +8689,7 @@
       "collision": [[-0.62, -0.5, -0.1, 0.52, 2.3]],
       "paint": "faction",
       "lod0": { "triangles": 228, "vertices": 352, "draws": 1 },
-      "lod1": { "triangles": 92, "vertices": 184, "draws": 1 }
+      "lod1": { "triangles": 132, "vertices": 264, "draws": 1 }
     },
     {
       "id": "den.glass.2",
@@ -8450,7 +8732,7 @@
       "use": [{ "kind": "customer", "at": [0, -0.95], "faceDeg": 0 }],
       "paint": "den:teal",
       "lod0": { "triangles": 620, "vertices": 704, "draws": 2 },
-      "lod1": { "triangles": 208, "vertices": 416, "draws": 2 }
+      "lod1": { "triangles": 272, "vertices": 544, "draws": 2 }
     },
     {
       "id": "den.net.2",
@@ -8459,16 +8741,16 @@
       "size": [2, 0.5, 2.6],
       "cells": [2, 1],
       "bounds": [
-        [-1.015, -0.017, 0.382],
-        [1.015, 0.22, 2.506]
+        [-1.02, -0.017, 0.382],
+        [1.02, 0.22, 2.54]
       ],
       "lamps": 0,
       "slots": ["primary", "accent", "trim"],
       "pinned": ["den:cloth", "den:junk"],
       "collision": [],
       "paint": "den:cloth",
-      "lod0": { "triangles": 1396, "vertices": 936, "draws": 1 },
-      "lod1": { "triangles": 692, "vertices": 656, "draws": 1 }
+      "lod0": { "triangles": 1620, "vertices": 1176, "draws": 1 },
+      "lod1": { "triangles": 704, "vertices": 672, "draws": 1 }
     },
     {
       "id": "den.pledge.3",
@@ -8485,8 +8767,8 @@
       "pinned": ["den:board", "den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 1406, "vertices": 1795, "draws": 1 },
-      "lod1": { "triangles": 508, "vertices": 782, "draws": 1 }
+      "lod0": { "triangles": 1418, "vertices": 1819, "draws": 1 },
+      "lod1": { "triangles": 836, "vertices": 1282, "draws": 1 }
     },
     {
       "id": "den.lamp.red",
@@ -8567,16 +8849,16 @@
       "size": [1.4, 0.2, 3.1],
       "cells": [2, 1],
       "bounds": [
-        [-0.65, -0.03, 1.899],
-        [0.74, 0.082, 2.795]
+        [-0.65, -0.03, 1.7],
+        [0.745, 0.082, 2.795]
       ],
       "lamps": 1,
-      "slots": ["secondary", "emit_a"],
+      "slots": ["secondary", "metal", "dark", "emit_a"],
       "pinned": ["den:iron", "den:red"],
       "collision": [],
       "paint": "den:red",
-      "lod0": { "triangles": 184, "vertices": 108, "draws": 1 },
-      "lod1": { "triangles": 100, "vertices": 96, "draws": 1 }
+      "lod0": { "triangles": 230, "vertices": 136, "draws": 1 },
+      "lod1": { "triangles": 114, "vertices": 124, "draws": 1 }
     },
     {
       "id": "den.cagelamp.red",
@@ -8586,14 +8868,14 @@
       "cells": [1, 1],
       "bounds": [
         [-0.172, -0.039, 2.183],
-        [0.172, 0.101, 2.6]
+        [0.172, 0.102, 2.68]
       ],
       "lamps": 1,
       "slots": ["secondary", "metal", "emit_a"],
       "pinned": ["den:iron", "den:red"],
       "collision": [],
       "paint": "den:red",
-      "lod0": { "triangles": 328, "vertices": 216, "draws": 1 },
+      "lod0": { "triangles": 372, "vertices": 244, "draws": 1 },
       "lod1": { "triangles": 72, "vertices": 120, "draws": 1 }
     },
     {
@@ -8603,16 +8885,16 @@
       "size": [1.4, 0.2, 3.1],
       "cells": [2, 1],
       "bounds": [
-        [-0.653, -0.03, 1.899],
-        [0.74, 0.082, 2.839]
+        [-0.653, -0.03, 1.7],
+        [0.745, 0.082, 2.839]
       ],
       "lamps": 1,
-      "slots": ["secondary", "emit_a"],
+      "slots": ["secondary", "metal", "dark", "emit_a"],
       "pinned": ["den:cold", "den:iron"],
       "collision": [],
       "paint": "den:cold",
-      "lod0": { "triangles": 184, "vertices": 108, "draws": 1 },
-      "lod1": { "triangles": 100, "vertices": 96, "draws": 1 }
+      "lod0": { "triangles": 230, "vertices": 136, "draws": 1 },
+      "lod1": { "triangles": 114, "vertices": 124, "draws": 1 }
     },
     {
       "id": "den.cagelamp.cold",
@@ -8622,14 +8904,14 @@
       "cells": [1, 1],
       "bounds": [
         [-0.172, -0.039, 2.183],
-        [0.172, 0.101, 2.6]
+        [0.172, 0.102, 2.68]
       ],
       "lamps": 1,
       "slots": ["secondary", "metal", "emit_a"],
       "pinned": ["den:cold", "den:iron"],
       "collision": [],
       "paint": "den:cold",
-      "lod0": { "triangles": 328, "vertices": 216, "draws": 1 },
+      "lod0": { "triangles": 372, "vertices": 244, "draws": 1 },
       "lod1": { "triangles": 72, "vertices": 120, "draws": 1 }
     },
     {
@@ -8639,16 +8921,16 @@
       "size": [1.4, 0.2, 3.1],
       "cells": [2, 1],
       "bounds": [
-        [-0.652, -0.03, 1.899],
-        [0.74, 0.082, 2.827]
+        [-0.652, -0.03, 1.7],
+        [0.745, 0.082, 2.827]
       ],
       "lamps": 1,
-      "slots": ["secondary", "emit_a"],
+      "slots": ["secondary", "metal", "dark", "emit_a"],
       "pinned": ["den:green", "den:iron"],
       "collision": [],
       "paint": "den:green",
-      "lod0": { "triangles": 184, "vertices": 108, "draws": 1 },
-      "lod1": { "triangles": 100, "vertices": 96, "draws": 1 }
+      "lod0": { "triangles": 230, "vertices": 136, "draws": 1 },
+      "lod1": { "triangles": 114, "vertices": 124, "draws": 1 }
     },
     {
       "id": "den.cagelamp.green",
@@ -8658,14 +8940,14 @@
       "cells": [1, 1],
       "bounds": [
         [-0.172, -0.039, 2.183],
-        [0.172, 0.101, 2.6]
+        [0.172, 0.102, 2.68]
       ],
       "lamps": 1,
       "slots": ["secondary", "metal", "emit_a"],
       "pinned": ["den:green", "den:iron"],
       "collision": [],
       "paint": "den:green",
-      "lod0": { "triangles": 328, "vertices": 216, "draws": 1 },
+      "lod0": { "triangles": 372, "vertices": 244, "draws": 1 },
       "lod1": { "triangles": 72, "vertices": 120, "draws": 1 }
     },
     {
@@ -8675,16 +8957,16 @@
       "size": [1.4, 0.2, 3.1],
       "cells": [2, 1],
       "bounds": [
-        [-0.652, -0.03, 1.899],
-        [0.74, 0.082, 2.814]
+        [-0.652, -0.03, 1.7],
+        [0.745, 0.082, 2.814]
       ],
       "lamps": 1,
-      "slots": ["secondary", "emit_a"],
+      "slots": ["secondary", "metal", "dark", "emit_a"],
       "pinned": ["den:amber", "den:iron"],
       "collision": [],
       "paint": "den:amber",
-      "lod0": { "triangles": 184, "vertices": 108, "draws": 1 },
-      "lod1": { "triangles": 100, "vertices": 96, "draws": 1 }
+      "lod0": { "triangles": 230, "vertices": 136, "draws": 1 },
+      "lod1": { "triangles": 114, "vertices": 124, "draws": 1 }
     },
     {
       "id": "den.cagelamp.amber",
@@ -8694,14 +8976,14 @@
       "cells": [1, 1],
       "bounds": [
         [-0.172, -0.039, 2.183],
-        [0.172, 0.101, 2.6]
+        [0.172, 0.102, 2.68]
       ],
       "lamps": 1,
       "slots": ["secondary", "metal", "emit_a"],
       "pinned": ["den:amber", "den:iron"],
       "collision": [],
       "paint": "den:amber",
-      "lod0": { "triangles": 328, "vertices": 216, "draws": 1 },
+      "lod0": { "triangles": 372, "vertices": 244, "draws": 1 },
       "lod1": { "triangles": 72, "vertices": 120, "draws": 1 }
     },
     {
@@ -8711,16 +8993,16 @@
       "size": [1.4, 0.2, 3.1],
       "cells": [2, 1],
       "bounds": [
-        [-0.65, -0.03, 1.899],
-        [0.74, 0.082, 2.795]
+        [-0.65, -0.03, 1.7],
+        [0.745, 0.082, 2.795]
       ],
       "lamps": 1,
-      "slots": ["secondary", "emit_a"],
+      "slots": ["secondary", "metal", "dark", "emit_a"],
       "pinned": ["den:iron", "den:violet"],
       "collision": [],
       "paint": "den:violet",
-      "lod0": { "triangles": 184, "vertices": 108, "draws": 1 },
-      "lod1": { "triangles": 100, "vertices": 96, "draws": 1 }
+      "lod0": { "triangles": 230, "vertices": 136, "draws": 1 },
+      "lod1": { "triangles": 114, "vertices": 124, "draws": 1 }
     },
     {
       "id": "den.cagelamp.violet",
@@ -8730,14 +9012,14 @@
       "cells": [1, 1],
       "bounds": [
         [-0.172, -0.039, 2.183],
-        [0.172, 0.101, 2.6]
+        [0.172, 0.102, 2.68]
       ],
       "lamps": 1,
       "slots": ["secondary", "metal", "emit_a"],
       "pinned": ["den:iron", "den:violet"],
       "collision": [],
       "paint": "den:violet",
-      "lod0": { "triangles": 328, "vertices": 216, "draws": 1 },
+      "lod0": { "triangles": 372, "vertices": 244, "draws": 1 },
       "lod1": { "triangles": 72, "vertices": 120, "draws": 1 }
     },
     {
@@ -8747,16 +9029,16 @@
       "size": [1.4, 0.2, 3.1],
       "cells": [2, 1],
       "bounds": [
-        [-0.653, -0.03, 1.899],
-        [0.74, 0.082, 2.846]
+        [-0.653, -0.03, 1.7],
+        [0.745, 0.082, 2.846]
       ],
       "lamps": 1,
-      "slots": ["secondary", "emit_a"],
+      "slots": ["secondary", "metal", "dark", "emit_a"],
       "pinned": ["den:iron", "den:teal"],
       "collision": [],
       "paint": "den:teal",
-      "lod0": { "triangles": 184, "vertices": 108, "draws": 1 },
-      "lod1": { "triangles": 100, "vertices": 96, "draws": 1 }
+      "lod0": { "triangles": 230, "vertices": 136, "draws": 1 },
+      "lod1": { "triangles": 114, "vertices": 124, "draws": 1 }
     },
     {
       "id": "den.cagelamp.teal",
@@ -8766,14 +9048,14 @@
       "cells": [1, 1],
       "bounds": [
         [-0.172, -0.039, 2.183],
-        [0.172, 0.101, 2.6]
+        [0.172, 0.102, 2.68]
       ],
       "lamps": 1,
       "slots": ["secondary", "metal", "emit_a"],
       "pinned": ["den:iron", "den:teal"],
       "collision": [],
       "paint": "den:teal",
-      "lod0": { "triangles": 328, "vertices": 216, "draws": 1 },
+      "lod0": { "triangles": 372, "vertices": 244, "draws": 1 },
       "lod1": { "triangles": 72, "vertices": 120, "draws": 1 }
     },
     {
@@ -8784,33 +9066,51 @@
       "cells": [2, 1],
       "bounds": [
         [-0.901, -0.03, 2.228],
-        [0.301, 0.073, 3.041]
+        [0.301, 0.075, 3.037]
       ],
       "lamps": 0,
-      "slots": ["secondary", "dark"],
+      "slots": ["secondary", "metal", "dark"],
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 112, "vertices": 88, "draws": 1 },
-      "lod1": { "triangles": 68, "vertices": 80, "draws": 1 }
+      "lod0": { "triangles": 156, "vertices": 112, "draws": 1 },
+      "lod1": { "triangles": 78, "vertices": 100, "draws": 1 }
+    },
+    {
+      "id": "den.string.2",
+      "group": "den",
+      "note": "A string of small lamps between two hooks on a wall, over a bundle of cable",
+      "size": [2, 0.4, 3.6],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.97, -0.105, 2.96],
+        [0.97, 0.15, 3.49]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_a"],
+      "pinned": ["den:amber", "den:iron"],
+      "collision": [],
+      "paint": "den:amber",
+      "lod0": { "triangles": 498, "vertices": 411, "draws": 1 },
+      "lod1": { "triangles": 180, "vertices": 156, "draws": 1 }
     },
     {
       "id": "den.string.4",
       "group": "den",
-      "note": "A string of small lamps between two hooks, over a bundle of cable",
-      "size": [4, 0.3, 3.4],
+      "note": "A string of small lamps between two hooks on a wall, over a bundle of cable",
+      "size": [4, 0.4, 3.6],
       "cells": [4, 1],
       "bounds": [
-        [-2.013, -0.095, 2.22],
-        [2.013, 0.086, 3.341]
+        [-1.97, -0.105, 2.63],
+        [1.97, 0.15, 3.49]
       ],
       "lamps": 2,
-      "slots": ["primary", "secondary", "dark", "emit_a"],
+      "slots": ["primary", "secondary", "metal", "dark", "emit_a"],
       "pinned": ["den:amber", "den:iron"],
       "collision": [],
       "paint": "den:amber",
-      "lod0": { "triangles": 624, "vertices": 413, "draws": 1 },
-      "lod1": { "triangles": 156, "vertices": 108, "draws": 1 }
+      "lod0": { "triangles": 674, "vertices": 507, "draws": 1 },
+      "lod1": { "triangles": 180, "vertices": 156, "draws": 1 }
     },
     {
       "id": "den.cables.3",
@@ -8819,16 +9119,16 @@
       "size": [3, 0.35, 3.8],
       "cells": [3, 1],
       "bounds": [
-        [-1.512, -0.09, 0.098],
-        [1.511, 0.15, 3.72]
+        [-1.5, -0.1, 0.15],
+        [1.5, 0.15, 3.72]
       ],
       "lamps": 0,
       "slots": ["primary", "secondary", "accent", "trim", "metal", "dark"],
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 1340, "vertices": 980, "draws": 1 },
-      "lod1": { "triangles": 982, "vertices": 660, "draws": 1 }
+      "lod0": { "triangles": 1522, "vertices": 946, "draws": 1 },
+      "lod1": { "triangles": 1016, "vertices": 728, "draws": 1 }
     },
     {
       "id": "den.hose.floor.3",
@@ -8837,34 +9137,42 @@
       "size": [3, 0.8, 0.12],
       "cells": [3, 1],
       "bounds": [
-        [-1.507, -0.276, 0.0],
-        [1.507, 0.27, 0.11]
+        [-1.53, -0.276, 0.0],
+        [1.53, 0.27, 0.13]
       ],
       "lamps": 0,
-      "slots": ["secondary", "accent", "dark"],
+      "slots": ["secondary", "accent", "metal", "dark"],
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 574, "vertices": 464, "draws": 1 },
-      "lod1": { "triangles": 348, "vertices": 240, "draws": 1 }
+      "lod0": { "triangles": 564, "vertices": 356, "draws": 1 },
+      "lod1": { "triangles": 360, "vertices": 264, "draws": 1 }
     },
     {
       "id": "den.drop.1",
       "group": "den",
-      "note": "Cable ends that hang from the ceiling",
-      "size": [0.8, 0.8, 3.6],
+      "note": "A fuse box on the wall: its door is gone, and every fuse is bridged with wire",
+      "size": [0.9, 0.3, 3.2],
       "cells": [1, 1],
       "bounds": [
-        [-0.097, -0.246, 2.408],
-        [0.382, 0.241, 3.606]
+        [-0.32, -0.116, 1.544],
+        [0.32, 0.15, 3.2]
       ],
-      "lamps": 0,
-      "slots": ["primary", "secondary", "accent", "dark"],
-      "pinned": ["den:iron"],
+      "lamps": 1,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_a"
+      ],
+      "pinned": ["den:amber", "den:iron"],
       "collision": [],
-      "paint": "faction",
-      "lod0": { "triangles": 488, "vertices": 316, "draws": 1 },
-      "lod1": { "triangles": 392, "vertices": 264, "draws": 1 }
+      "paint": "den:amber",
+      "lod0": { "triangles": 682, "vertices": 669, "draws": 1 },
+      "lod1": { "triangles": 370, "vertices": 290, "draws": 1 }
     },
     {
       "id": "den.board.s.wait",
@@ -8874,15 +9182,15 @@
       "cells": [1, 1],
       "bounds": [
         [-0.335, -0.062, 2.894],
-        [0.335, 0.113, 3.683]
+        [0.335, 0.2, 3.75]
       ],
       "lamps": 1,
       "slots": ["primary", "secondary", "metal", "dark", "emit_a", "emit_b"],
       "pinned": ["den:board", "den:iron"],
       "collision": [],
       "paint": "den:board",
-      "lod0": { "triangles": 807, "vertices": 814, "draws": 1 },
-      "lod1": { "triangles": 52, "vertices": 80, "draws": 1 }
+      "lod0": { "triangles": 899, "vertices": 872, "draws": 1 },
+      "lod1": { "triangles": 360, "vertices": 429, "draws": 1 }
     },
     {
       "id": "den.board.s.drone",
@@ -8892,15 +9200,15 @@
       "cells": [1, 1],
       "bounds": [
         [-0.33, -0.061, 2.901],
-        [0.33, 0.113, 3.683]
+        [0.33, 0.2, 3.75]
       ],
       "lamps": 1,
       "slots": ["primary", "secondary", "metal", "dark", "emit_a", "emit_b"],
       "pinned": ["den:board", "den:iron"],
       "collision": [],
       "paint": "den:board",
-      "lod0": { "triangles": 551, "vertices": 548, "draws": 1 },
-      "lod1": { "triangles": 52, "vertices": 80, "draws": 1 }
+      "lod0": { "triangles": 643, "vertices": 604, "draws": 1 },
+      "lod1": { "triangles": 124, "vertices": 168, "draws": 1 }
     },
     {
       "id": "den.board.m.rules",
@@ -8910,7 +9218,7 @@
       "cells": [2, 1],
       "bounds": [
         [-0.453, -0.105, 2.162],
-        [0.453, 0.125, 3.683]
+        [0.453, 0.2, 3.75]
       ],
       "lamps": 1,
       "slots": [
@@ -8925,8 +9233,8 @@
       "pinned": ["den:board", "den:iron"],
       "collision": [],
       "paint": "den:board",
-      "lod0": { "triangles": 1590, "vertices": 1688, "draws": 1 },
-      "lod1": { "triangles": 58, "vertices": 92, "draws": 1 }
+      "lod0": { "triangles": 1683, "vertices": 1745, "draws": 1 },
+      "lod1": { "triangles": 503, "vertices": 595, "draws": 1 }
     },
     {
       "id": "den.board.m.luck",
@@ -8936,7 +9244,7 @@
       "cells": [2, 1],
       "bounds": [
         [-0.475, -0.107, 2.149],
-        [0.475, 0.127, 3.683]
+        [0.475, 0.2, 3.75]
       ],
       "lamps": 1,
       "slots": [
@@ -8951,8 +9259,8 @@
       "pinned": ["den:board", "den:iron"],
       "collision": [],
       "paint": "den:board",
-      "lod0": { "triangles": 1161, "vertices": 1231, "draws": 1 },
-      "lod1": { "triangles": 58, "vertices": 92, "draws": 1 }
+      "lod0": { "triangles": 1252, "vertices": 1284, "draws": 1 },
+      "lod1": { "triangles": 519, "vertices": 601, "draws": 1 }
     },
     {
       "id": "den.board.l.race",
@@ -8962,7 +9270,7 @@
       "cells": [2, 1],
       "bounds": [
         [-0.685, -0.147, 1.496],
-        [0.685, 0.166, 3.683]
+        [0.685, 0.2, 3.75]
       ],
       "lamps": 1,
       "slots": [
@@ -8977,8 +9285,8 @@
       "pinned": ["den:board", "den:iron"],
       "collision": [],
       "paint": "den:board",
-      "lod0": { "triangles": 1298, "vertices": 1355, "draws": 1 },
-      "lod1": { "triangles": 60, "vertices": 96, "draws": 1 }
+      "lod0": { "triangles": 1388, "vertices": 1405, "draws": 1 },
+      "lod1": { "triangles": 485, "vertices": 561, "draws": 1 }
     },
     {
       "id": "den.board.l.odds",
@@ -8988,7 +9296,7 @@
       "cells": [2, 1],
       "bounds": [
         [-0.668, -0.145, 1.506],
-        [0.668, 0.165, 3.683]
+        [0.668, 0.2, 3.75]
       ],
       "lamps": 1,
       "slots": [
@@ -9003,8 +9311,8 @@
       "pinned": ["den:board", "den:iron"],
       "collision": [],
       "paint": "den:board",
-      "lod0": { "triangles": 863, "vertices": 925, "draws": 1 },
-      "lod1": { "triangles": 110, "vertices": 196, "draws": 1 }
+      "lod0": { "triangles": 955, "vertices": 981, "draws": 1 },
+      "lod1": { "triangles": 224, "vertices": 320, "draws": 1 }
     },
     {
       "id": "den.board.xl.odds",
@@ -9014,7 +9322,7 @@
       "cells": [2, 1],
       "bounds": [
         [-0.95, -0.186, 0.872],
-        [0.95, 0.205, 3.683]
+        [0.95, 0.205, 3.75]
       ],
       "lamps": 1,
       "slots": [
@@ -9029,8 +9337,8 @@
       "pinned": ["den:board", "den:iron"],
       "collision": [],
       "paint": "den:board",
-      "lod0": { "triangles": 879, "vertices": 961, "draws": 1 },
-      "lod1": { "triangles": 128, "vertices": 232, "draws": 1 }
+      "lod0": { "triangles": 971, "vertices": 1017, "draws": 1 },
+      "lod1": { "triangles": 558, "vertices": 712, "draws": 1 }
     },
     {
       "id": "den.board.xl.race",
@@ -9040,7 +9348,7 @@
       "cells": [2, 1],
       "bounds": [
         [-0.884, -0.181, 0.913],
-        [0.884, 0.201, 3.683]
+        [0.884, 0.201, 3.75]
       ],
       "lamps": 1,
       "slots": [
@@ -9055,8 +9363,8 @@
       "pinned": ["den:board", "den:iron"],
       "collision": [],
       "paint": "den:board",
-      "lod0": { "triangles": 1295, "vertices": 1336, "draws": 1 },
-      "lod1": { "triangles": 298, "vertices": 350, "draws": 1 }
+      "lod0": { "triangles": 1389, "vertices": 1398, "draws": 1 },
+      "lod1": { "triangles": 809, "vertices": 927, "draws": 1 }
     },
     {
       "id": "den.board.l.last",
@@ -9066,7 +9374,7 @@
       "cells": [2, 1],
       "bounds": [
         [-0.693, -0.147, 1.492],
-        [0.693, 0.167, 3.683]
+        [0.693, 0.2, 3.75]
       ],
       "lamps": 1,
       "slots": [
@@ -9081,24 +9389,23 @@
       "pinned": ["den:board", "den:iron"],
       "collision": [],
       "paint": "den:board",
-      "lod0": { "triangles": 1076, "vertices": 1090, "draws": 1 },
-      "lod1": { "triangles": 262, "vertices": 302, "draws": 1 }
+      "lod0": { "triangles": 1166, "vertices": 1140, "draws": 1 },
+      "lod1": { "triangles": 458, "vertices": 522, "draws": 1 }
     },
     {
-      "id": "den.boards.a",
+      "id": "den.rack.7",
       "group": "den",
-      "note": "A post with one board that can still be read, and what is left of the others",
-      "size": [2.8, 0.9, 3.7],
-      "cells": [3, 1],
+      "note": "A frame of old rails at the edge of the pit: the race boards hang from its beam",
+      "size": [7.2, 0.9, 4.0],
+      "cells": [8, 1],
       "bounds": [
-        [-1.552, -0.392, 0.0],
-        [1.38, 0.24, 3.601]
+        [-3.3, -0.3, -0.001],
+        [3.3, 0.4, 3.955]
       ],
-      "lamps": 1,
+      "lamps": 3,
       "slots": [
         "primary",
         "secondary",
-        "accent",
         "trim",
         "metal",
         "dark",
@@ -9106,37 +9413,15 @@
         "emit_b"
       ],
       "pinned": ["den:board", "den:iron"],
-      "collision": [[-0.24, -0.24, 0.24, 0.24, 3.5]],
-      "paint": "den:board",
-      "lod0": { "triangles": 2269, "vertices": 2660, "draws": 1 },
-      "lod1": { "triangles": 356, "vertices": 520, "draws": 1 }
-    },
-    {
-      "id": "den.boards.b",
-      "group": "den",
-      "note": "A post with the house rules on it, and two boards that somebody took it out on",
-      "size": [2.8, 0.9, 3.7],
-      "cells": [3, 1],
-      "bounds": [
-        [-1.163, -0.41, 0.0],
-        [1.376, 0.24, 3.601]
+      "collision": [
+        [-3.3, -0.3, -2.9, 0.4, 3.9],
+        [2.9, -0.3, 3.3, 0.4, 3.9],
+        [-2.85, -0.12, -1.05, 0.15, 3.5],
+        [-0.35, -0.12, 1.05, 0.15, 3.5]
       ],
-      "lamps": 1,
-      "slots": [
-        "primary",
-        "secondary",
-        "accent",
-        "trim",
-        "metal",
-        "dark",
-        "emit_a",
-        "emit_b"
-      ],
-      "pinned": ["den:board", "den:iron"],
-      "collision": [[-0.24, -0.24, 0.24, 0.24, 3.5]],
       "paint": "den:board",
-      "lod0": { "triangles": 2013, "vertices": 2500, "draws": 1 },
-      "lod1": { "triangles": 416, "vertices": 624, "draws": 1 }
+      "lod0": { "triangles": 4519, "vertices": 4792, "draws": 1 },
+      "lod1": { "triangles": 2019, "vertices": 2505, "draws": 1 }
     },
     {
       "id": "den.noise.4",
@@ -9227,19 +9512,19 @@
       "id": "den.conveyor.6",
       "group": "den",
       "note": "The slanted conveyor tube, with nothing left to carry",
-      "size": [6.4, 1.6, 3.8],
-      "cells": [7, 2],
+      "size": [6, 1.6, 5.2],
+      "cells": [6, 2],
       "bounds": [
-        [-3.212, -0.697, 0.0],
-        [3.112, 0.697, 3.655]
+        [-2.728, -0.697, 0.0],
+        [3.228, 0.697, 5.067]
       ],
       "lamps": 0,
       "slots": ["primary", "accent", "trim", "metal", "dark"],
       "pinned": ["den:iron"],
       "collision": [
-        [-3.2, -0.7, -0.6, 0.7, 1.3],
-        [0.25, -0.65, 0.55, 0.65, 2],
-        [2.25, -0.65, 2.55, 0.65, 2.6]
+        [-2.6, -0.7, -0.4, 0.7, 1.3],
+        [-0.15, -0.65, 0.15, 0.65, 2],
+        [1.45, -0.65, 1.75, 0.65, 2.6]
       ],
       "paint": "faction",
       "lod0": { "triangles": 1408, "vertices": 1008, "draws": 1 },
@@ -9285,8 +9570,8 @@
         { "kind": "sit", "at": [0.5, -0.1], "faceDeg": 180 }
       ],
       "paint": "den:red",
-      "lod0": { "triangles": 204, "vertices": 152, "draws": 1 },
-      "lod1": { "triangles": 76, "vertices": 152, "draws": 1 }
+      "lod0": { "triangles": 228, "vertices": 200, "draws": 1 },
+      "lod1": { "triangles": 100, "vertices": 200, "draws": 1 }
     },
     {
       "id": "den.table.guns",
@@ -9344,6 +9629,24 @@
       "lod1": { "triangles": 120, "vertices": 360, "draws": 1 }
     },
     {
+      "id": "den.pipe.down",
+      "group": "den",
+      "note": "Floor pipe from the west edge down through a collar in the floor",
+      "size": [1, 0.6, 0.65],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.5, -0.26, 0.0],
+        [0.38, 0.26, 0.63]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "metal"],
+      "pinned": ["den:iron"],
+      "collision": [[-0.5, -0.2, 0.35, 0.2, 0.62]],
+      "paint": "den:amber",
+      "lod0": { "triangles": 412, "vertices": 320, "draws": 1 },
+      "lod1": { "triangles": 124, "vertices": 136, "draws": 1 }
+    },
+    {
       "id": "den.stall.tarp.2",
       "group": "den",
       "note": "Goods on a tarp under a second tarp, and a lamp nobody looks at",
@@ -9365,8 +9668,8 @@
       ],
       "collision": [[-1.0, -0.55, 1.0, 0.45, 0.4]],
       "paint": "den:amber",
-      "lod0": { "triangles": 972, "vertices": 744, "draws": 1 },
-      "lod1": { "triangles": 376, "vertices": 556, "draws": 1 }
+      "lod0": { "triangles": 1020, "vertices": 804, "draws": 1 },
+      "lod1": { "triangles": 412, "vertices": 604, "draws": 1 }
     },
     {
       "id": "den.suitcase",
@@ -9417,7 +9720,7 @@
       "collision": [[-1.1, -0.95, 1.1, 1.15, 2.7]],
       "paint": "den:green",
       "lod0": { "triangles": 1181, "vertices": 1191, "draws": 1 },
-      "lod1": { "triangles": 495, "vertices": 686, "draws": 1 }
+      "lod1": { "triangles": 638, "vertices": 845, "draws": 1 }
     },
     {
       "id": "den.locker.stall",
@@ -9544,7 +9847,7 @@
       "collision": [],
       "paint": "den:amber",
       "lod0": { "triangles": 2748, "vertices": 4580, "draws": 1 },
-      "lod1": { "triangles": 1724, "vertices": 2908, "draws": 1 }
+      "lod1": { "triangles": 1824, "vertices": 3020, "draws": 1 }
     },
     {
       "id": "den.mattress",
@@ -9568,20 +9871,20 @@
     {
       "id": "den.laundry.3",
       "group": "den",
-      "note": "Washing on a cable",
-      "size": [3, 0.4, 2.9],
+      "note": "Washing on a line between two brackets on the wall",
+      "size": [3, 0.45, 2.9],
       "cells": [3, 1],
       "bounds": [
-        [-1.502, -0.045, 1.933],
-        [1.503, 0.045, 2.862]
+        [-1.49, -0.165, 1.942],
+        [1.49, 0.17, 2.91]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary", "accent", "trim"],
+      "slots": ["primary", "secondary", "accent", "trim", "metal"],
       "pinned": ["den:cloth", "den:iron", "paper"],
       "collision": [],
       "paint": "den:cloth",
-      "lod0": { "triangles": 248, "vertices": 412, "draws": 1 },
-      "lod1": { "triangles": 212, "vertices": 384, "draws": 1 }
+      "lod0": { "triangles": 320, "vertices": 556, "draws": 1 },
+      "lod1": { "triangles": 236, "vertices": 432, "draws": 1 }
     },
     {
       "id": "den.wreck",
@@ -9590,8 +9893,8 @@
       "size": [6.4, 4.2, 3.8],
       "cells": [7, 5],
       "bounds": [
-        [-2.949, -1.927, 0.0],
-        [2.934, 1.763, 3.078]
+        [-2.949, -1.763, 0.0],
+        [2.934, 1.927, 3.078]
       ],
       "lamps": 2,
       "slots": [
@@ -9606,8 +9909,8 @@
       "pinned": ["cargo:blue", "cargo:white", "den:amber", "den:iron"],
       "collision": [[-3.0, -1.7, 3.0, 1.7, 3.0]],
       "paint": "faction",
-      "lod0": { "triangles": 1386, "vertices": 1172, "draws": 1 },
-      "lod1": { "triangles": 988, "vertices": 1048, "draws": 1 }
+      "lod0": { "triangles": 1476, "vertices": 1224, "draws": 1 },
+      "lod1": { "triangles": 1006, "vertices": 1084, "draws": 1 }
     },
     {
       "id": "den.engine",
@@ -9650,8 +9953,8 @@
       "pinned": ["den:amber", "den:iron", "den:red"],
       "collision": [[-1.05, -0.5, 1.05, 0.5, 1.3]],
       "paint": "den:amber",
-      "lod0": { "triangles": 1248, "vertices": 1112, "draws": 1 },
-      "lod1": { "triangles": 816, "vertices": 944, "draws": 1 }
+      "lod0": { "triangles": 1292, "vertices": 1136, "draws": 1 },
+      "lod1": { "triangles": 818, "vertices": 948, "draws": 1 }
     },
     {
       "id": "den.bracket",
@@ -9660,15 +9963,15 @@
       "size": [0.6, 0.5, 3.2],
       "cells": [1, 1],
       "bounds": [
-        [-0.12, -0.169, 2.448],
-        [0.129, 0.23, 3.05]
+        [-0.12, -0.17, 2.439],
+        [0.12, 0.23, 3.05]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary", "accent", "metal"],
+      "slots": ["accent", "metal", "dark"],
       "pinned": ["den:iron"],
       "collision": [],
       "paint": "faction",
-      "lod0": { "triangles": 148, "vertices": 120, "draws": 1 },
+      "lod0": { "triangles": 232, "vertices": 144, "draws": 1 },
       "lod1": { "triangles": 54, "vertices": 52, "draws": 1 }
     },
     {
@@ -9687,7 +9990,7 @@
       "collision": [],
       "paint": "den:cloth",
       "lod0": { "triangles": 618, "vertices": 684, "draws": 1 },
-      "lod1": { "triangles": 56, "vertices": 100, "draws": 1 }
+      "lod1": { "triangles": 417, "vertices": 483, "draws": 1 }
     },
     {
       "id": "den.dart.1",
@@ -9705,7 +10008,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 538, "vertices": 557, "draws": 1 },
-      "lod1": { "triangles": 130, "vertices": 170, "draws": 1 }
+      "lod1": { "triangles": 248, "vertices": 299, "draws": 1 }
     },
     {
       "id": "den.bullets.2",
@@ -9732,7 +10035,7 @@
       "size": [2.8, 0.1, 3.7],
       "cells": [3, 1],
       "bounds": [
-        [-1.35, -0.031, 2.883],
+        [-1.35, -0.03, 3.028],
         [1.35, 0.045, 3.572]
       ],
       "lamps": 0,
@@ -9740,8 +10043,8 @@
       "pinned": ["den:iron", "den:red", "paper"],
       "collision": [],
       "paint": "den:cloth",
-      "lod0": { "triangles": 456, "vertices": 514, "draws": 1 },
-      "lod1": { "triangles": 306, "vertices": 364, "draws": 1 }
+      "lod0": { "triangles": 506, "vertices": 596, "draws": 1 },
+      "lod1": { "triangles": 356, "vertices": 446, "draws": 1 }
     },
     {
       "id": "den.old.wash",
@@ -9750,7 +10053,7 @@
       "size": [2.8, 0.1, 3.7],
       "cells": [3, 1],
       "bounds": [
-        [-1.351, -0.031, 2.883],
+        [-1.351, -0.03, 3.027],
         [1.351, 0.045, 3.573]
       ],
       "lamps": 0,
@@ -9758,8 +10061,8 @@
       "pinned": ["den:cloth", "den:iron", "paper"],
       "collision": [],
       "paint": "den:cloth",
-      "lod0": { "triangles": 338, "vertices": 388, "draws": 1 },
-      "lod1": { "triangles": 234, "vertices": 284, "draws": 1 }
+      "lod0": { "triangles": 388, "vertices": 470, "draws": 1 },
+      "lod1": { "triangles": 284, "vertices": 366, "draws": 1 }
     },
     {
       "id": "den.old.decon",
@@ -9768,7 +10071,7 @@
       "size": [2.8, 0.1, 3.7],
       "cells": [3, 1],
       "bounds": [
-        [-1.353, -0.031, 2.906],
+        [-1.353, -0.03, 3.012],
         [1.353, 0.045, 3.588]
       ],
       "lamps": 0,
@@ -9776,8 +10079,8 @@
       "pinned": ["den:cloth", "den:iron", "paper"],
       "collision": [],
       "paint": "den:cloth",
-      "lod0": { "triangles": 478, "vertices": 545, "draws": 1 },
-      "lod1": { "triangles": 50, "vertices": 92, "draws": 1 }
+      "lod0": { "triangles": 528, "vertices": 627, "draws": 1 },
+      "lod1": { "triangles": 377, "vertices": 476, "draws": 1 }
     },
     {
       "id": "den.old.assay",
@@ -9786,7 +10089,7 @@
       "size": [2.8, 0.1, 3.7],
       "cells": [3, 1],
       "bounds": [
-        [-1.353, -0.032, 2.898],
+        [-1.353, -0.03, 3.014],
         [1.353, 0.045, 3.586]
       ],
       "lamps": 0,
@@ -9794,8 +10097,8 @@
       "pinned": ["den:cloth", "den:iron", "paper"],
       "collision": [],
       "paint": "den:cloth",
-      "lod0": { "triangles": 274, "vertices": 322, "draws": 1 },
-      "lod1": { "triangles": 190, "vertices": 238, "draws": 1 }
+      "lod0": { "triangles": 324, "vertices": 404, "draws": 1 },
+      "lod1": { "triangles": 240, "vertices": 320, "draws": 1 }
     },
     {
       "id": "den.old.tools",
@@ -9804,7 +10107,7 @@
       "size": [2.8, 0.1, 3.7],
       "cells": [3, 1],
       "bounds": [
-        [-1.351, -0.032, 2.899],
+        [-1.351, -0.03, 3.022],
         [1.351, 0.045, 3.578]
       ],
       "lamps": 0,
@@ -9812,8 +10115,8 @@
       "pinned": ["den:cloth", "den:iron", "paper"],
       "collision": [],
       "paint": "den:cloth",
-      "lod0": { "triangles": 378, "vertices": 434, "draws": 1 },
-      "lod1": { "triangles": 250, "vertices": 306, "draws": 1 }
+      "lod0": { "triangles": 428, "vertices": 516, "draws": 1 },
+      "lod1": { "triangles": 300, "vertices": 388, "draws": 1 }
     },
     {
       "id": "den.old.cabins",
@@ -9822,7 +10125,7 @@
       "size": [2.8, 0.1, 3.7],
       "cells": [3, 1],
       "bounds": [
-        [-1.353, -0.031, 2.891],
+        [-1.353, -0.03, 3.012],
         [1.353, 0.045, 3.588]
       ],
       "lamps": 0,
@@ -9830,8 +10133,8 @@
       "pinned": ["den:iron", "den:red", "paper"],
       "collision": [],
       "paint": "den:cloth",
-      "lod0": { "triangles": 459, "vertices": 517, "draws": 1 },
-      "lod1": { "triangles": 304, "vertices": 362, "draws": 1 }
+      "lod0": { "triangles": 509, "vertices": 599, "draws": 1 },
+      "lod1": { "triangles": 354, "vertices": 444, "draws": 1 }
     },
     {
       "id": "den.old.control",
@@ -9840,7 +10143,7 @@
       "size": [2.8, 0.1, 3.7],
       "cells": [3, 1],
       "bounds": [
-        [-1.351, -0.031, 2.881],
+        [-1.351, -0.03, 3.023],
         [1.351, 0.045, 3.577]
       ],
       "lamps": 0,
@@ -9848,8 +10151,8 @@
       "pinned": ["den:cloth", "den:iron", "paper"],
       "collision": [],
       "paint": "den:cloth",
-      "lod0": { "triangles": 290, "vertices": 343, "draws": 1 },
-      "lod1": { "triangles": 200, "vertices": 253, "draws": 1 }
+      "lod0": { "triangles": 340, "vertices": 428, "draws": 1 },
+      "lod1": { "triangles": 250, "vertices": 338, "draws": 1 }
     },
     {
       "id": "den.old.dock",
@@ -9858,7 +10161,7 @@
       "size": [2.8, 0.1, 3.7],
       "cells": [3, 1],
       "bounds": [
-        [-1.351, -0.031, 2.899],
+        [-1.351, -0.03, 3.021],
         [1.351, 0.045, 3.579]
       ],
       "lamps": 0,
@@ -9866,8 +10169,8 @@
       "pinned": ["den:iron", "den:red", "paper"],
       "collision": [],
       "paint": "den:cloth",
-      "lod0": { "triangles": 325, "vertices": 373, "draws": 1 },
-      "lod1": { "triangles": 222, "vertices": 270, "draws": 1 }
+      "lod0": { "triangles": 375, "vertices": 455, "draws": 1 },
+      "lod1": { "triangles": 272, "vertices": 352, "draws": 1 }
     },
     {
       "id": "den.old.cells",
@@ -9876,7 +10179,7 @@
       "size": [2.8, 0.1, 3.7],
       "cells": [3, 1],
       "bounds": [
-        [-1.351, -0.032, 2.94],
+        [-1.351, -0.03, 3.023],
         [1.351, 0.045, 3.577]
       ],
       "lamps": 0,
@@ -9884,8 +10187,8 @@
       "pinned": ["den:cloth", "den:iron", "paper"],
       "collision": [],
       "paint": "den:cloth",
-      "lod0": { "triangles": 462, "vertices": 522, "draws": 1 },
-      "lod1": { "triangles": 307, "vertices": 367, "draws": 1 }
+      "lod0": { "triangles": 512, "vertices": 604, "draws": 1 },
+      "lod1": { "triangles": 357, "vertices": 449, "draws": 1 }
     },
     {
       "id": "den.sign.bar",
@@ -9894,8 +10197,8 @@
       "size": [2.0, 0.2, 3.5],
       "cells": [2, 1],
       "bounds": [
-        [-0.959, -0.012, 2.614],
-        [0.959, 0.08, 3.386]
+        [-0.957, -0.012, 2.654],
+        [0.957, 0.08, 3.346]
       ],
       "lamps": 1,
       "slots": ["secondary", "emit_a"],
@@ -9912,8 +10215,8 @@
       "size": [2.0, 0.2, 3.5],
       "cells": [2, 1],
       "bounds": [
-        [-0.959, -0.012, 2.614],
-        [0.959, 0.08, 3.386]
+        [-0.957, -0.012, 2.654],
+        [0.957, 0.08, 3.346]
       ],
       "lamps": 1,
       "slots": ["secondary", "emit_a"],
@@ -9930,8 +10233,8 @@
       "size": [2.0, 0.2, 3.5],
       "cells": [2, 1],
       "bounds": [
-        [-0.959, -0.012, 2.614],
-        [0.959, 0.08, 3.386]
+        [-0.957, -0.012, 2.654],
+        [0.957, 0.08, 3.346]
       ],
       "lamps": 1,
       "slots": ["secondary", "emit_a"],
@@ -9948,16 +10251,16 @@
       "size": [2.0, 0.2, 3.5],
       "cells": [2, 1],
       "bounds": [
-        [-0.975, -0.015, 2.614],
-        [0.959, 0.08, 3.386]
+        [-0.957, -0.012, 2.654],
+        [0.957, 0.08, 3.346]
       ],
       "lamps": 1,
-      "slots": ["secondary", "dark", "emit_a"],
+      "slots": ["secondary", "emit_a"],
       "pinned": ["den:amber", "den:iron"],
       "collision": [],
       "paint": "den:amber",
-      "lod0": { "triangles": 274, "vertices": 257, "draws": 1 },
-      "lod1": { "triangles": 146, "vertices": 188, "draws": 1 }
+      "lod0": { "triangles": 271, "vertices": 233, "draws": 1 },
+      "lod1": { "triangles": 144, "vertices": 170, "draws": 1 }
     },
     {
       "id": "den.sign.pit",
@@ -9966,26 +10269,26 @@
       "size": [2.0, 0.2, 3.5],
       "cells": [2, 1],
       "bounds": [
-        [-0.959, -0.012, 2.614],
-        [0.959, 0.08, 3.386]
+        [-0.957, -0.012, 2.654],
+        [0.957, 0.08, 3.346]
       ],
       "lamps": 1,
       "slots": ["secondary", "emit_a"],
       "pinned": ["den:iron", "den:violet"],
       "collision": [],
       "paint": "den:violet",
-      "lod0": { "triangles": 161, "vertices": 125, "draws": 1 },
-      "lod1": { "triangles": 71, "vertices": 99, "draws": 1 }
+      "lod0": { "triangles": 162, "vertices": 125, "draws": 1 },
+      "lod1": { "triangles": 72, "vertices": 99, "draws": 1 }
     },
     {
       "id": "den.cell.3",
       "group": "den",
-      "note": "Cells for ore samples: people sleep in them now, two high, and lock them from inside",
-      "size": [3.2, 2.2, 2.6],
+      "note": "Cells for ore samples: people sleep in them now, two high; the gates slide, and a ladder goes up between them",
+      "size": [3.2, 2.6, 2.6],
       "cells": [4, 3],
       "bounds": [
-        [-1.6, -1.1, -0.001],
-        [1.6, 1.1, 2.5]
+        [-1.6, -1.081, -0.001],
+        [1.6, 1.3, 2.521]
       ],
       "lamps": 1,
       "slots": [
@@ -9998,10 +10301,49 @@
         "emit_a"
       ],
       "pinned": ["den:amber", "den:cloth", "den:iron"],
-      "collision": [],
+      "collision": [
+        [-1.55, -0.92, 1.55, 1.25, 2.5],
+        [-0.24, -1.1, 0.24, -0.92, 2.5]
+      ],
       "paint": "den:cloth",
-      "lod0": { "triangles": 1972, "vertices": 2016, "draws": 1 },
-      "lod1": { "triangles": 576, "vertices": 1056, "draws": 1 }
+      "lod0": { "triangles": 2996, "vertices": 3728, "draws": 1 },
+      "lod1": { "triangles": 1486, "vertices": 2560, "draws": 1 }
+    },
+    {
+      "id": "den.tank.2",
+      "group": "den",
+      "note": "Old tank of the works: patched, rusty round the feet, its ladder on stays",
+      "size": [2.0, 2.2, 3.4],
+      "cells": [2, 3],
+      "bounds": [
+        [-0.87, -1.009, -0.001],
+        [1.0, 0.861, 3.2]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "accent", "trim", "metal", "emit_a"],
+      "pinned": ["den:amber", "den:iron"],
+      "collision": [[-0.86, -0.86, 0.86, 0.86, 3.2]],
+      "paint": "faction",
+      "lod0": { "triangles": 1588, "vertices": 1683, "draws": 1 },
+      "lod1": { "triangles": 890, "vertices": 1078, "draws": 1 }
+    },
+    {
+      "id": "den.tank.4",
+      "group": "den",
+      "note": "The big old tank of the pump room, patched with whatever was left",
+      "size": [4.0, 4.2, 4.4],
+      "cells": [4, 5],
+      "bounds": [
+        [-1.83, -1.969, -0.001],
+        [2.0, 1.83, 4.3]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "accent", "trim", "metal", "emit_a"],
+      "pinned": ["den:amber", "den:iron"],
+      "collision": [[-1.82, -1.82, 1.82, 1.82, 4.3]],
+      "paint": "faction",
+      "lod0": { "triangles": 2346, "vertices": 2437, "draws": 1 },
+      "lod1": { "triangles": 1270, "vertices": 1457, "draws": 1 }
     },
     {
       "id": "den.lock.stall.3",
@@ -10051,152 +10393,124 @@
       "lod1": { "triangles": 162, "vertices": 211, "draws": 1 }
     },
     {
-      "id": "outpost.rock.a",
-      "group": "outpost",
-      "note": "Broken stone, as large as a house",
-      "size": [12.600000000000001, 10.5, 10.5],
-      "cells": [13, 11],
+      "id": "den.pipe.leak",
+      "group": "den",
+      "note": "A pipe on the wall with a joint that nobody ever repaired",
+      "size": [2.7, 0.5, 2.35],
+      "cells": [3, 1],
       "bounds": [
-        [-5.32, -4.369, 0.0],
-        [6.0, 5.0, 9.916]
+        [-1.35, -0.463, 0.522],
+        [1.35, 0.0, 2.168]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary", "trim"],
-      "pinned": ["den:rock"],
-      "collision": [[-6.300000000000001, -5.25, 6.300000000000001, 5.25, 10.5]],
-      "paint": "den:rock",
-      "lod0": { "triangles": 82, "vertices": 130, "draws": 1 },
-      "lod1": { "triangles": 54, "vertices": 88, "draws": 1 }
+      "slots": ["primary", "secondary", "trim", "metal"],
+      "pinned": ["den:cloth", "den:iron", "den:red"],
+      "collision": [],
+      "paint": "den:iron",
+      "lod0": { "triangles": 1124, "vertices": 1061, "draws": 1 },
+      "lod1": { "triangles": 538, "vertices": 721, "draws": 1 }
     },
     {
-      "id": "outpost.rock.b",
-      "group": "outpost",
-      "note": "Broken stone, as large as a house",
-      "size": [15.75, 9.450000000000001, 8.4],
-      "cells": [16, 10],
+      "id": "den.bucket.drip",
+      "group": "den",
+      "note": "A bucket that has been full for years, and the water round it",
+      "size": [0.62, 0.62, 0.38],
+      "cells": [1, 1],
       "bounds": [
-        [-7.5, -4.437, 0.0],
-        [6.784, 4.5, 7.592]
+        [-0.418, -0.432, -0.001],
+        [0.49, 0.216, 0.375]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary"],
-      "pinned": ["den:rock"],
-      "collision": [
-        [-7.875, -4.7250000000000005, 7.875, 4.7250000000000005, 8.4]
-      ],
-      "paint": "den:rock",
-      "lod0": { "triangles": 84, "vertices": 132, "draws": 1 },
-      "lod1": { "triangles": 56, "vertices": 90, "draws": 1 }
+      "slots": ["trim", "metal", "dark", "glass"],
+      "pinned": ["den:junk"],
+      "collision": [[-0.22, -0.22, 0.22, 0.22, 0.36]],
+      "paint": "den:junk",
+      "lod0": { "triangles": 354, "vertices": 410, "draws": 2 },
+      "lod1": { "triangles": 184, "vertices": 221, "draws": 2 }
     },
     {
-      "id": "outpost.rock.c",
-      "group": "outpost",
-      "note": "Broken stone, as large as a house",
-      "size": [10.5, 10.5, 13.65],
-      "cells": [11, 11],
+      "id": "den.sweeper",
+      "group": "den",
+      "note": "A small floor cleaner of the old company. It looks to -Y",
+      "size": [0.66, 0.62, 0.36],
+      "cells": [1, 1],
       "bounds": [
-        [-5.0, -4.224, 0.0],
-        [4.45, 5.0, 12.414]
+        [-0.295, -0.304, 0.008],
+        [0.29, 0.257, 0.401]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary"],
-      "pinned": ["den:rock"],
-      "collision": [[-5.25, -5.25, 5.25, 5.25, 13.65]],
-      "paint": "den:rock",
-      "lod0": { "triangles": 86, "vertices": 136, "draws": 1 },
-      "lod1": { "triangles": 60, "vertices": 96, "draws": 1 }
-    },
-    {
-      "id": "outpost.rock.d",
-      "group": "outpost",
-      "note": "Broken stone, as large as a house",
-      "size": [18.900000000000002, 14.700000000000001, 10.5],
-      "cells": [19, 15],
-      "bounds": [
-        [-9.0, -7.0, 0.0],
-        [8.644, 6.753, 9.141]
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_a"
       ],
-      "lamps": 0,
-      "slots": ["primary", "secondary"],
-      "pinned": ["den:rock"],
-      "collision": [
-        [
-          -9.450000000000001, -7.3500000000000005, 9.450000000000001,
-          7.3500000000000005, 10.5
-        ]
+      "pinned": [
+        "den:amber",
+        "den:cloth",
+        "den:cold",
+        "den:iron",
+        "den:junk",
+        "safety"
       ],
-      "paint": "den:rock",
-      "lod0": { "triangles": 82, "vertices": 130, "draws": 1 },
-      "lod1": { "triangles": 56, "vertices": 90, "draws": 1 }
-    },
-    {
-      "id": "outpost.rock.e",
-      "group": "outpost",
-      "note": "Broken stone, as large as a house",
-      "size": [8.4, 7.14, 6.300000000000001],
-      "cells": [9, 8],
-      "bounds": [
-        [-3.157, -3.4, 0.0],
-        [4.0, 3.14, 5.772]
-      ],
-      "lamps": 0,
-      "slots": ["primary", "secondary", "trim"],
-      "pinned": ["den:rock"],
-      "collision": [[-4.2, -3.57, 4.2, 3.57, 6.300000000000001]],
-      "paint": "den:rock",
-      "lod0": { "triangles": 90, "vertices": 142, "draws": 1 },
-      "lod1": { "triangles": 56, "vertices": 90, "draws": 1 }
+      "collision": [],
+      "paint": "den:amber",
+      "lod0": { "triangles": 714, "vertices": 747, "draws": 1 },
+      "lod1": { "triangles": 306, "vertices": 497, "draws": 1 }
     },
     {
       "id": "outpost.shard.a",
       "group": "outpost",
-      "note": "Loose stone that drifts along with the works",
+      "note": "Loose stone that drifts along with the works. The game breaks it out of the same rock; this is its place holder",
       "size": [2.1, 1.6800000000000002, 1.47],
       "cells": [3, 2],
       "bounds": [
         [-1.0, -0.8, 0.0],
-        [0.918, 0.744, 1.395]
+        [1.0, 0.8, 1.4]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary", "trim"],
+      "slots": ["primary"],
       "pinned": ["den:rock"],
       "collision": [
         [-1.05, -0.8400000000000001, 1.05, 0.8400000000000001, 1.47]
       ],
       "paint": "den:rock",
-      "lod0": { "triangles": 42, "vertices": 70, "draws": 1 },
-      "lod1": { "triangles": 32, "vertices": 54, "draws": 1 }
+      "lod0": { "triangles": 28, "vertices": 48, "draws": 1 },
+      "lod1": { "triangles": 28, "vertices": 48, "draws": 1 }
     },
     {
       "id": "outpost.shard.b",
       "group": "outpost",
-      "note": "Loose stone that drifts along with the works",
+      "note": "Loose stone that drifts along with the works. The game breaks it out of the same rock; this is its place holder",
       "size": [1.47, 1.26, 1.1550000000000002],
       "cells": [2, 2],
       "bounds": [
-        [-0.7, -0.582, 0.0],
-        [0.68, 0.6, 1.099]
+        [-0.7, -0.6, 0.0],
+        [0.7, 0.6, 1.1]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary", "trim"],
+      "slots": ["primary"],
       "pinned": ["den:rock"],
       "collision": [[-0.735, -0.63, 0.735, 0.63, 1.1550000000000002]],
       "paint": "den:rock",
-      "lod0": { "triangles": 44, "vertices": 72, "draws": 1 },
-      "lod1": { "triangles": 30, "vertices": 50, "draws": 1 }
+      "lod0": { "triangles": 28, "vertices": 48, "draws": 1 },
+      "lod1": { "triangles": 28, "vertices": 48, "draws": 1 }
     },
     {
       "id": "outpost.shard.c",
       "group": "outpost",
-      "note": "Loose stone that drifts along with the works",
+      "note": "Loose stone that drifts along with the works. The game breaks it out of the same rock; this is its place holder",
       "size": [3.1500000000000004, 2.3100000000000005, 1.8900000000000001],
       "cells": [4, 3],
       "bounds": [
         [-1.5, -1.1, 0.0],
-        [1.231, 0.942, 1.78]
+        [1.5, 1.1, 1.8]
       ],
       "lamps": 0,
-      "slots": ["primary", "secondary", "trim"],
+      "slots": ["primary"],
       "pinned": ["den:rock"],
       "collision": [
         [
@@ -10205,8 +10519,8 @@
         ]
       ],
       "paint": "den:rock",
-      "lod0": { "triangles": 40, "vertices": 66, "draws": 1 },
-      "lod1": { "triangles": 36, "vertices": 60, "draws": 1 }
+      "lod0": { "triangles": 28, "vertices": 48, "draws": 1 },
+      "lod1": { "triangles": 28, "vertices": 48, "draws": 1 }
     },
     {
       "id": "outpost.lamp.red",
@@ -10248,19 +10562,91 @@
       "id": "outpost.flood",
       "group": "outpost",
       "note": "Floodlight on a bent mast",
-      "size": [1.4, 1.2, 5.2],
+      "size": [1.8, 2.0, 5.6],
       "cells": [2, 2],
       "bounds": [
-        [-0.62, -0.744, 0.0],
-        [0.62, 0.5, 4.938]
+        [-0.86, -1.194, 0.0],
+        [0.86, 0.5, 5.388]
       ],
       "lamps": 2,
       "slots": ["primary", "secondary", "metal", "emit_a"],
       "pinned": ["den:cold", "den:iron"],
-      "collision": [[-0.7, -0.6, 0.7, 0.6, 5.2]],
+      "collision": [[-0.9, -1.0, 0.9, 1.0, 5.6]],
       "paint": "den:iron",
-      "lod0": { "triangles": 130, "vertices": 142, "draws": 1 },
-      "lod1": { "triangles": 74, "vertices": 112, "draws": 1 }
+      "lod0": { "triangles": 198, "vertices": 196, "draws": 1 },
+      "lod1": { "triangles": 106, "vertices": 164, "draws": 1 }
+    },
+    {
+      "id": "outpost.flood.warm",
+      "group": "outpost",
+      "note": "Floodlight on a bent mast",
+      "size": [1.8, 2.0, 5.6],
+      "cells": [2, 2],
+      "bounds": [
+        [-0.86, -1.194, 0.0],
+        [0.86, 0.5, 5.388]
+      ],
+      "lamps": 2,
+      "slots": ["primary", "secondary", "metal", "emit_a"],
+      "pinned": ["den:amber", "den:iron"],
+      "collision": [[-0.9, -1.0, 0.9, 1.0, 5.6]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 198, "vertices": 196, "draws": 1 },
+      "lod1": { "triangles": 106, "vertices": 164, "draws": 1 }
+    },
+    {
+      "id": "outpost.flood.green",
+      "group": "outpost",
+      "note": "Floodlight on a bent mast",
+      "size": [1.8, 2.0, 5.6],
+      "cells": [2, 2],
+      "bounds": [
+        [-0.86, -1.194, 0.0],
+        [0.86, 0.5, 5.388]
+      ],
+      "lamps": 2,
+      "slots": ["primary", "secondary", "metal", "emit_a"],
+      "pinned": ["den:green", "den:iron"],
+      "collision": [[-0.9, -1.0, 0.9, 1.0, 5.6]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 198, "vertices": 196, "draws": 1 },
+      "lod1": { "triangles": 106, "vertices": 164, "draws": 1 }
+    },
+    {
+      "id": "outpost.flood.red",
+      "group": "outpost",
+      "note": "Floodlight on a bent mast",
+      "size": [1.8, 2.0, 5.6],
+      "cells": [2, 2],
+      "bounds": [
+        [-0.86, -1.194, 0.0],
+        [0.86, 0.5, 5.388]
+      ],
+      "lamps": 2,
+      "slots": ["primary", "secondary", "metal", "emit_a"],
+      "pinned": ["den:iron", "den:red"],
+      "collision": [[-0.9, -1.0, 0.9, 1.0, 5.6]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 198, "vertices": 196, "draws": 1 },
+      "lod1": { "triangles": 106, "vertices": 164, "draws": 1 }
+    },
+    {
+      "id": "outpost.flood.dead",
+      "group": "outpost",
+      "note": "Floodlight whose glass is broken",
+      "size": [1.8, 2.0, 5.6],
+      "cells": [2, 2],
+      "bounds": [
+        [-0.86, -1.182, 0.0],
+        [0.86, 0.5, 5.388]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "trim", "metal", "dark"],
+      "pinned": ["den:iron"],
+      "collision": [[-0.9, -1.0, 0.9, 1.0, 5.6]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 204, "vertices": 208, "draws": 1 },
+      "lod1": { "triangles": 110, "vertices": 172, "draws": 1 }
     },
     {
       "id": "outpost.tower",
@@ -10449,6 +10835,504 @@
       "paint": "den:iron",
       "lod0": { "triangles": 204, "vertices": 272, "draws": 1 },
       "lod1": { "triangles": 72, "vertices": 96, "draws": 1 }
+    },
+    {
+      "id": "outpost.portal",
+      "group": "outpost",
+      "note": "Mouth of a tunnel: a ring of steel with rails that come out of it, half the teeth of its warning gone",
+      "size": [12, 16, 8],
+      "cells": [12, 16],
+      "bounds": [
+        [-4.9, -10.5, 0.0],
+        [4.9, 5.0, 6.951]
+      ],
+      "lamps": 2,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_a"
+      ],
+      "pinned": ["den:amber", "den:iron", "den:red", "den:rock"],
+      "collision": [[-6.0, -8.0, 6.0, 8.0, 8]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 984, "vertices": 1256, "draws": 1 },
+      "lod1": { "triangles": 664, "vertices": 1232, "draws": 1 }
+    },
+    {
+      "id": "outpost.shaft.fallen",
+      "group": "outpost",
+      "note": "Shaft that fell in: the frame over it leans, its wheel still hangs, and somebody put props under the edge",
+      "size": [21, 21, 13],
+      "cells": [21, 21],
+      "bounds": [
+        [-10.451, -9.625, -9.001],
+        [10.451, 9.625, 12.667]
+      ],
+      "lamps": 1,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_a"
+      ],
+      "pinned": ["den:green", "den:iron"],
+      "collision": [[-10.5, -10.5, 10.5, 10.5, 13]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 1728, "vertices": 1784, "draws": 1 },
+      "lod1": { "triangles": 976, "vertices": 1380, "draws": 1 }
+    },
+    {
+      "id": "outpost.conveyor.30",
+      "group": "outpost",
+      "note": "Conveyor that brought the ore out of the pit, stopped with a load on it",
+      "size": [34, 7, 24],
+      "cells": [34, 7],
+      "bounds": [
+        [-1.8, -2.788, -0.101],
+        [30.9, 3.0, 23.501]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "trim", "metal", "dark"],
+      "pinned": ["den:iron", "den:rock"],
+      "collision": [[-17.0, -3.5, 17.0, 3.5, 24]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 3256, "vertices": 4912, "draws": 1 },
+      "lod1": { "triangles": 2748, "vertices": 4192, "draws": 1 }
+    },
+    {
+      "id": "outpost.crusher.house",
+      "group": "outpost",
+      "note": "The outdoor crusher: a funnel on legs, two drums with teeth, and the spout below",
+      "size": [12, 11, 12],
+      "cells": [12, 11],
+      "bounds": [
+        [-5.6, -4.86, -2.0],
+        [8.582, 4.86, 9.215]
+      ],
+      "lamps": 2,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_a"
+      ],
+      "pinned": ["den:amber", "den:iron", "den:rock"],
+      "collision": [[-6.0, -5.5, 6.0, 5.5, 12]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 2548, "vertices": 3736, "draws": 1 },
+      "lod1": { "triangles": 2012, "vertices": 3584, "draws": 1 }
+    },
+    {
+      "id": "outpost.truss.28",
+      "group": "outpost",
+      "note": "Truss that holds a pad out over the void: it runs along the wall and is bolted to it",
+      "size": [28, 3, 4],
+      "cells": [28, 3],
+      "bounds": [
+        [-0.14, -1.5, -0.3],
+        [28.14, 1.75, 2.8]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "trim", "metal", "emit_a"],
+      "pinned": ["den:iron", "den:red"],
+      "collision": [[-14.0, -1.5, 14.0, 1.5, 4]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 1076, "vertices": 1106, "draws": 1 },
+      "lod1": { "triangles": 636, "vertices": 754, "draws": 1 }
+    },
+    {
+      "id": "outpost.boom",
+      "group": "outpost",
+      "note": "Arm that keeps a wreck at the wall: a truss with a clamp",
+      "size": [3, 9, 3],
+      "cells": [3, 9],
+      "bounds": [
+        [-1.501, -8.99, -0.5],
+        [1.501, 0.3, 2.0]
+      ],
+      "lamps": 0,
+      "slots": ["secondary", "accent", "metal"],
+      "pinned": ["den:iron"],
+      "collision": [[-1.5, -4.5, 1.5, 4.5, 3]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 540, "vertices": 520, "draws": 1 },
+      "lod1": { "triangles": 264, "vertices": 292, "draws": 1 }
+    },
+    {
+      "id": "outpost.patch.a",
+      "group": "outpost",
+      "note": "Plates of other ships over a leaking roof",
+      "size": [9.4, 6.9, 0.8],
+      "cells": [10, 7],
+      "bounds": [
+        [-2.519, -3.232, -0.055],
+        [4.643, 3.379, 0.55]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "trim", "metal", "dark"],
+      "pinned": ["den:iron"],
+      "collision": [[-4.7, -3.45, 4.7, 3.45, 0.8]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 882, "vertices": 1656, "draws": 1 },
+      "lod1": { "triangles": 306, "vertices": 576, "draws": 1 }
+    },
+    {
+      "id": "outpost.patch.b",
+      "group": "outpost",
+      "note": "Plates of other ships over a leaking roof",
+      "size": [6.4, 8.4, 0.8],
+      "cells": [7, 9],
+      "bounds": [
+        [-2.239, -3.189, -0.055],
+        [3.153, 3.98, 0.44]
+      ],
+      "lamps": 0,
+      "slots": ["secondary", "accent", "trim", "metal", "dark"],
+      "pinned": ["den:iron"],
+      "collision": [[-3.2, -4.2, 3.2, 4.2, 0.8]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 686, "vertices": 1288, "draws": 1 },
+      "lod1": { "triangles": 238, "vertices": 448, "draws": 1 }
+    },
+    {
+      "id": "outpost.patch.c",
+      "group": "outpost",
+      "note": "Plates of other ships over a leaking roof",
+      "size": [5.4, 4.4, 0.8],
+      "cells": [6, 5],
+      "bounds": [
+        [-2.518, -2.434, -0.054],
+        [2.436, 1.967, 0.33]
+      ],
+      "lamps": 0,
+      "slots": ["secondary", "accent", "trim", "dark"],
+      "pinned": ["den:iron"],
+      "collision": [[-2.7, -2.2, 2.7, 2.2, 0.8]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 490, "vertices": 920, "draws": 1 },
+      "lod1": { "triangles": 170, "vertices": 320, "draws": 1 }
+    },
+    {
+      "id": "outpost.tarp",
+      "group": "outpost",
+      "note": "Canvas over a hole nobody closed, held by weights",
+      "size": [7, 5, 1.6],
+      "cells": [7, 5],
+      "bounds": [
+        [-3.84, -2.84, 0.0],
+        [3.6, 2.84, 1.014]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent"],
+      "pinned": ["den:cloth", "den:iron"],
+      "collision": [[-3.5, -2.5, 3.5, 2.5, 1.6]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 372, "vertices": 486, "draws": 1 },
+      "lod1": { "triangles": 300, "vertices": 438, "draws": 1 }
+    },
+    {
+      "id": "outpost.stairhouse",
+      "group": "outpost",
+      "note": "House over the head of a stair that comes up through a roof, beside the door it leads to",
+      "size": [6.2, 2.9, 5.4],
+      "cells": [7, 3],
+      "bounds": [
+        [-3.7, -2.45, -0.002],
+        [2.45, 0.401, 5.35]
+      ],
+      "lamps": 1,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_b"
+      ],
+      "pinned": ["den:amber", "den:iron"],
+      "collision": [[-3.1, -1.45, 3.1, 1.45, 5.4]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 534, "vertices": 448, "draws": 1 },
+      "lod1": { "triangles": 214, "vertices": 420, "draws": 1 }
+    },
+    {
+      "id": "outpost.hoses",
+      "group": "outpost",
+      "note": "Cables and hoses that go over the edge of a roof and down the wall",
+      "size": [6, 5.5, 14],
+      "cells": [6, 6],
+      "bounds": [
+        [-2.8, -0.74, -11.269],
+        [2.8, 4.2, 0.9]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "trim", "metal", "dark"],
+      "pinned": ["den:iron"],
+      "collision": [[-3.0, -2.75, 3.0, 2.75, 14]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 960, "vertices": 728, "draws": 1 },
+      "lod1": { "triangles": 476, "vertices": 552, "draws": 1 }
+    },
+    {
+      "id": "outpost.scorch",
+      "group": "outpost",
+      "note": "Soot of thousands of landings, blown over the edge of a pad",
+      "size": [20, 15, 0.05],
+      "cells": [20, 15],
+      "bounds": [
+        [-9.378, -0.0, -0.001],
+        [9.767, 13.424, 0.015]
+      ],
+      "lamps": 0,
+      "slots": ["dark"],
+      "pinned": ["den:iron"],
+      "collision": [[-10.0, -7.5, 10.0, 7.5, 0.05]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 224, "vertices": 288, "draws": 1 },
+      "lod1": { "triangles": 224, "vertices": 288, "draws": 1 }
+    },
+    {
+      "id": "outpost.paint.ours",
+      "group": "outpost",
+      "note": "Painted on a roof by hand, for whoever flies over: OURS NOW",
+      "size": [16, 12, 0.05],
+      "cells": [16, 12],
+      "bounds": [
+        [-7.542, -5.309, 0.002],
+        [6.403, 5.478, 0.009]
+      ],
+      "lamps": 0,
+      "slots": ["primary"],
+      "pinned": ["den:red"],
+      "collision": [[-8.0, -6.0, 8.0, 6.0, 0.05]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 166, "vertices": 332, "draws": 1 },
+      "lod1": { "triangles": 166, "vertices": 332, "draws": 1 }
+    },
+    {
+      "id": "outpost.paint.pay",
+      "group": "outpost",
+      "note": "Painted on a roof by hand, for whoever flies over: PAY FIRST",
+      "size": [15, 11, 0.05],
+      "cells": [15, 11],
+      "bounds": [
+        [-6.666, -5.152, 0.0],
+        [5.899, 4.393, 0.009]
+      ],
+      "lamps": 0,
+      "slots": ["trim"],
+      "pinned": ["den:board"],
+      "collision": [[-7.5, -5.5, 7.5, 5.5, 0.05]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 160, "vertices": 320, "draws": 1 },
+      "lod1": { "triangles": 160, "vertices": 320, "draws": 1 }
+    },
+    {
+      "id": "outpost.rig",
+      "group": "outpost",
+      "note": "Drill rig on tracks. It made the row of holes behind it and then stopped",
+      "size": [7, 8, 9],
+      "cells": [7, 8],
+      "bounds": [
+        [-2.2, -3.064, -0.604],
+        [2.2, 12.539, 8.406]
+      ],
+      "lamps": 1,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_a"
+      ],
+      "pinned": ["den:amber", "den:iron"],
+      "collision": [[-3.5, -4.0, 3.5, 4.0, 9]],
+      "paint": "den:iron",
+      "lod0": { "triangles": 1068, "vertices": 1051, "draws": 1 },
+      "lod1": { "triangles": 580, "vertices": 760, "draws": 1 }
+    },
+    {
+      "id": "outpost.rubble",
+      "group": "outpost",
+      "note": "Broken stone and bits of plate at the foot of a slope",
+      "size": [9, 9, 2],
+      "cells": [9, 9],
+      "bounds": [
+        [-3.925, -3.59, -0.268],
+        [4.067, 3.76, 0.618]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "metal"],
+      "pinned": ["den:iron", "den:rock"],
+      "collision": [[-4.5, -4.5, 4.5, 4.5, 2]],
+      "paint": "den:rock",
+      "lod0": { "triangles": 952, "vertices": 1632, "draws": 1 },
+      "lod1": { "triangles": 476, "vertices": 816, "draws": 1 }
+    },
+    {
+      "id": "sign.fighter.l",
+      "group": "combat",
+      "note": "Lit sign on the wall: somebody who aims, in the colour of one corner; the other one looks back at them",
+      "size": [1.7, 0.24, 1.5],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.83, -0.08, 0.02],
+        [0.83, 0.12, 1.48]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "metal", "dark", "emit_b"],
+      "pinned": ["cargo:red", "signal"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 309, "vertices": 357, "draws": 1 },
+      "lod1": { "triangles": 117, "vertices": 205, "draws": 1 }
+    },
+    {
+      "id": "sign.fighter.r",
+      "group": "combat",
+      "note": "Lit sign on the wall: somebody who aims, in the colour of one corner; the other one looks back at them",
+      "size": [1.7, 0.24, 1.5],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.83, -0.08, 0.02],
+        [0.83, 0.12, 1.48]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:blue", "screen"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 309, "vertices": 357, "draws": 1 },
+      "lod1": { "triangles": 117, "vertices": 205, "draws": 1 }
+    },
+    {
+      "id": "dummy.spar",
+      "group": "combat",
+      "note": "Training dummy: a padded body with head and shoulders on a round foot, with rings to aim at",
+      "size": [1.1, 1.1, 1.95],
+      "cells": [2, 2],
+      "bounds": [
+        [-0.51, -0.466, 0.0],
+        [0.51, 0.466, 1.9]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "metal", "dark"],
+      "pinned": ["cargo:amber", "cargo:red", "paper"],
+      "collision": [[-0.46, -0.46, 0.46, 0.46, 1.95]],
+      "paint": "faction",
+      "lod0": { "triangles": 1542, "vertices": 1241, "draws": 1 },
+      "lod1": { "triangles": 682, "vertices": 925, "draws": 1 }
+    },
+    {
+      "id": "mat.spar.3",
+      "group": "combat",
+      "note": "Mat for training: one half red, one half blue, a ring in the middle and a mark for each of the two",
+      "size": [2.8, 2.8, 0.05],
+      "cells": [3, 3],
+      "bounds": [
+        [-1.36, -1.36, 0.0],
+        [1.36, 1.36, 0.045]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "dark"],
+      "pinned": ["cargo:blue", "cargo:red", "paper"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 168, "vertices": 180, "draws": 1 },
+      "lod1": { "triangles": 120, "vertices": 172, "draws": 1 }
+    },
+    {
+      "id": "mat.corner.2",
+      "group": "combat",
+      "note": "Mat of one corner, in the colour of its side, with a pale line",
+      "size": [2.6, 1.6, 0.04],
+      "cells": [3, 2],
+      "bounds": [
+        [-1.28, -0.78, 0.0],
+        [1.28, 0.78, 0.032]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent"],
+      "pinned": [],
+      "collision": [],
+      "paint": "cargo:red",
+      "lod0": { "triangles": 44, "vertices": 64, "draws": 1 },
+      "lod1": { "triangles": 44, "vertices": 64, "draws": 1 }
+    },
+    {
+      "id": "case.cups.2",
+      "group": "combat",
+      "note": "Lit case for the cups of the Proving Ground: two boards, medals on ribbons",
+      "size": [2, 0.56, 2.1],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.001, -0.314, 0.0],
+        [1.001, 0.25, 2.08]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": ["cargo:amber", "cargo:blue", "cargo:red"],
+      "collision": [[-1.0, -0.25, 1.0, 0.25, 2.08]],
+      "paint": "faction",
+      "lod0": { "triangles": 1832, "vertices": 1742, "draws": 1 },
+      "lod1": { "triangles": 778, "vertices": 976, "draws": 1 }
+    },
+    {
+      "id": "bar.wall.3",
+      "group": "kitchen",
+      "note": "The wall behind a bar: bottles on three lit boards between wooden posts, a cupboard below",
+      "size": [3, 0.5, 2.6],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.5, -0.264, 0.0],
+        [1.5, 0.24, 2.58]
+      ],
+      "lamps": 1,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_b"
+      ],
+      "pinned": ["pack:a", "pack:b", "paper"],
+      "collision": [[-1.5, -0.25, 1.5, 0.25, 2.58]],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 2142, "vertices": 1696, "draws": 1 },
+      "lod1": { "triangles": 1616, "vertices": 1464, "draws": 1 }
+    },
+    {
+      "id": "banner.hang.1",
+      "group": "office",
+      "note": "Long banner on a rod at the wall: the planet of the station's faction, a red hem, brass ends",
+      "size": [1.0, 0.22, 3.1],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.5, -0.07, 0.74],
+        [0.5, 0.1, 3.02]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "metal"],
+      "pinned": ["cargo:amber", "cargo:blue", "cargo:red", "lamp"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 206, "vertices": 298, "draws": 1 },
+      "lod1": { "triangles": 110, "vertices": 138, "draws": 1 }
     }
   ]
 }

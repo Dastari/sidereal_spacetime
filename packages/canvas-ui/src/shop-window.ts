@@ -468,7 +468,12 @@ export function createShopWindow(
       y += pickerH;
     }
     if (delivers) {
-      const label = "DELIVER TO: " + (destination?.label ?? "Checking…");
+      const where = destination?.label ?? "Checking delivery…",
+        // Not a place yet, or the reason why there is none.
+        label =
+          destination?.retry || where.endsWith("…")
+            ? where
+            : "DELIVER TO: " + where;
       if (destination?.explanation) {
         drawText(ui, destination.explanation, r.x + 3, y, {
           size: 14,
@@ -949,11 +954,11 @@ export function createShopWindow(
         { icon: "chevron-left", variant: "ghost" },
       );
     };
-    const empty = (title: string, detail: string) =>
+    const empty = (title: string, detail: string, area = left) =>
       drawEmptyState(
         ui,
         "shop-empty",
-        { ...left, h: Math.min(220, left.h) },
+        { ...area, h: Math.min(220, area.h) },
         {
           icon: "store",
           title,
@@ -1038,9 +1043,12 @@ export function createShopWindow(
     }
     if (mode === "jobs") {
       figure?.release();
+      const block = !view.connected ? "Offline" : (view.closed ?? view.atShelf);
+      const jobs = view.jobs;
+      if (!jobs?.length) return empty(block ?? "No jobs now", "", body);
       board.draw(body, (page) => ({
-        h: drawShopJobs(ui, { ...page, h: 0 }, view.jobs ?? [], {
-          block: !view.connected ? "Offline" : view.closed,
+        h: drawShopJobs(ui, { ...page, h: 0 }, jobs, {
+          block,
           pending: view.pending,
           asking: dropping,
           ask(id) {
@@ -1333,7 +1341,10 @@ export function createShopWindow(
               (opened || (!view.talk && !view.service && !view.allowance)) &&
               view.balance !== undefined
                 ? view.name + " · " + priceText(view, view.balance)
-                : view.name,
+                : // Its name stands on the sign below.
+                  ui.phone
+                  ? view.name
+                  : "Shop",
             icon: iconPainter(view.icon),
             rect,
             minimumWidth: 300,

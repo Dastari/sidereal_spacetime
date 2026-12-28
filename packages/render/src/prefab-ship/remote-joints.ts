@@ -78,10 +78,14 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
   let missing = new Set<string>();
   let individual = false;
   let previous: boolean | undefined;
+  let dead = false,
+    posed = false;
   const update = (dt: number, tick = true) => {
     if (!bank) return;
-    if (tick && bank.shared) bank.updateShared(dt);
+    if (tick && bank.shared && !dead) bank.updateShared(dt);
     if (!node?.isEnabled()) return;
+    if (dead && posed) return;
+    posed = true;
     if (individual || !bank.shared) drive?.(dt);
     if (!bank.shared) return;
     // Switching one turret to an independent bearing must not reset the
@@ -93,6 +97,10 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
     }
   };
   return {
+    /** On a wreck nothing turns any more: each part stays as it stands. */
+    stop(on: boolean) {
+      dead = on;
+    },
     lost(ids: readonly string[]) {
       missing = new Set(ids.map((id) => "mount:" + id));
       previous = undefined;
@@ -125,6 +133,7 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
       if (idle?.isEnabled(false)) idle.setEnabled(false);
       if (!node) {
         node = new TransformNode(full.name + ":joints", scene);
+        posed = false;
         sharedByModels(node);
         for (const { source, parts } of joints) {
           if (!source) {

@@ -13,6 +13,7 @@ import {
   type Hit,
 } from "./ship-impacts";
 import { createStruckQuery } from "./struck-surface";
+import { hullSurfaceAt, prefabEvaModel } from "@sidereal/sim/eva";
 
 type Drawn = { shape: Shape; x: number; z: number; colour: number };
 function paper() {
@@ -69,6 +70,36 @@ it("throws the paint of the ship off its hull and keeps the burn on it as it tur
   // Hours later nothing is left to draw or to keep.
   impacts.draw(batch, frame, 1e7, 1, 1, false);
   expect(impacts.size).toBe(0);
+});
+
+it("sends the lightning of an EMP over the hull, or along a shield in its colour", () => {
+  const scene = new Scene(new NullEngine()),
+    root = new TransformNode("ship", scene),
+    doc = prefabById("fed.m.wayfarer-plan")!,
+    catalog = defaultPrefabComponentCatalog(),
+    struck = createStruckQuery({
+      hulls: () => [{ root, doc, catalog }],
+      rocks: () => [],
+      at: () => frame,
+    })(-6, 0)!,
+    model = prefabEvaModel(doc, catalog),
+    bolts = (more: Partial<Hit>) => {
+      const impacts = createShipImpacts(),
+        { batch, take } = paper();
+      impacts.add(hit({ kind: "emp", x: -6.5, size: 6, ...more }), 0, frame);
+      for (let now = 50; now < 1900; now += 50)
+        impacts.draw(batch, frame, now, 1, 1, false);
+      return take(Shape.Wake);
+    };
+  const seen = bolts({ struck });
+  expect(seen.length).toBeGreaterThan(200);
+  // Nearly all joints lie on the hull; the shaking may carry one a hand over the edge.
+  const on = seen.filter(({ x, z }) => hullSurfaceAt(model, [x, -z]));
+  expect(on.length / seen.length).toBeGreaterThan(0.9);
+  expect(Math.max(...seen.map(({ x }) => x))).toBeGreaterThan(-3);
+  const colours = new Set(bolts({ shield: 0xff4070 }).map((b) => b.colour));
+  expect(colours.has(0xff4070)).toBe(true);
+  expect(colours.has(0x2f8bff)).toBe(false);
 });
 
 it("leaves no pieces of a hull behind a shield", () => {
@@ -146,4 +177,32 @@ it("lets a shield answer when the shot arrives, not when it leaves", () => {
   expect(shapes(0, true)).not.toContain(Shape.Shield);
   expect(shapes(200, true)).not.toContain(Shape.Shield);
   expect(shapes(700, true)).toContain(Shape.Shield);
+});
+
+it("puts no burn in the space beside a narrow bow", () => {
+  const scene = new Scene(new NullEngine()),
+    root = new TransformNode("ship", scene),
+    doc = prefabById("rj.l.maw-plan")!,
+    catalog = defaultPrefabComponentCatalog(),
+    model = prefabEvaModel(doc, catalog),
+    struck = createStruckQuery({
+      hulls: () => [{ root, doc, catalog }],
+      rocks: () => [],
+      at: () => frame,
+    });
+  let burns = 0;
+  // Shots from ahead end up to two metres before the edge, along the whole bow.
+  for (let x = -10; x <= 8; x += 0.5)
+    for (let z = -23; z <= -6; z += 0.5) {
+      const impacts = createShipImpacts(),
+        { batch, take } = paper();
+      impacts.add(hit({ x, z, dx: 0, dz: 1, struck: struck(x, z) }), 0, frame);
+      impacts.draw(batch, frame, 16, 1, 1, false);
+      for (const burn of take(Shape.Burn)) {
+        burns++;
+        expect(hullSurfaceAt(model, [burn.x, -burn.z])).toBeDefined();
+      }
+    }
+  expect(burns).toBeGreaterThan(400);
+  scene.dispose();
 });

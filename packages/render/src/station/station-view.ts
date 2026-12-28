@@ -59,6 +59,7 @@ import type { StationKitPaint } from "../station-kit/paints";
 import { alarmGlowCards, createStationGlow } from "./glow-cards";
 import { createStationMaterials, stationPaletteRow } from "./materials";
 import { STATION_AHEAD_M, stationRoomsAhead } from "./near-rooms";
+import { createStationFloorShade, type StationFloorShade } from "./floor-shade";
 import { createRoomFade } from "./room-fade";
 import {
   createStationPieces,
@@ -532,6 +533,40 @@ export function createStationView(
       ...more,
     ]);
 
+  /** The shade on the floors of all rooms in view, in one mesh. */
+  let shade: Mesh | undefined,
+    shaded: readonly StationFloorShade[] = [];
+  function layShade(name: string, rooms: readonly StationFloorShade[]) {
+    const mesh = createStationFloorShade(scene, name, materials.shade, rooms);
+    if (mesh) setMeshRole(mesh, "effect").layerMask |= COVERED;
+    return mesh;
+  }
+  function shadeFloors() {
+    const now = [...visible].flatMap((id) => rooms.get(id)?.shade ?? []);
+    if (now.length === shaded.length && now.every((s, i) => s === shaded[i]))
+      return;
+    shaded = now;
+    shade?.dispose();
+    shade = layShade("station-floor-shade", now);
+    if (shade) shade.parent = parent;
+  }
+  /** The shade of one room alone, for the picture of a camera. */
+  const lensShades = new WeakMap<StationRoomView, Mesh | undefined>();
+  function lensShade(view: StationRoomView) {
+    if (view.shade && !lensShades.has(view)) {
+      const mesh = layShade(`station:${view.id}:shade`, [
+        { ...view.shade, upM: 0 },
+      ]);
+      if (mesh) {
+        mesh.parent = view.node;
+        mesh.isVisible = false;
+        scene.removeMesh(mesh);
+      }
+      lensShades.set(view, mesh);
+    }
+    return lensShades.get(view);
+  }
+
   /** Rooms that can soon be in view, with the walk until then in metres. */
   let ahead: ReadonlyMap<string, number> = new Map(),
     aheadOf = "",
@@ -905,7 +940,10 @@ export function createStationView(
         });
         if (roomChanged) view?.syncBatches();
       }
-      if (changed) light();
+      if (changed) {
+        light();
+        shadeFloors();
+      }
       if (glow.sync() || fading) changed = true;
       for (const door of doors.values()) {
         const { opening } = door,
@@ -979,6 +1017,7 @@ export function createStationView(
       const view = rooms.get(id);
       if (!view) return false;
       const hidden = !view.node.isEnabled(false),
+        floor = lensShade(view),
         /** The leaves of its doors, and those that only the camera shows. */
         leaves: InstancedMesh[] = [],
         lent: InstancedMesh[] = [];
@@ -999,6 +1038,7 @@ export function createStationView(
           }
         }
       }
+      if (floor) floor.isVisible = true;
       try {
         draw([
           ...view.node
@@ -1007,6 +1047,7 @@ export function createStationView(
           ...leaves,
         ]);
       } finally {
+        if (floor) floor.isVisible = false;
         if (hidden) {
           view.node.setEnabled(false);
           for (const leaf of lent) leaf.setEnabled(false);
@@ -1026,6 +1067,7 @@ export function createStationView(
       for (const { node } of rooms.values())
         for (const mesh of node.getChildMeshes()) count(mesh);
       if (glow.mesh) count(glow.mesh);
+      if (shade) count(shade);
       return { rooms: visible.size, draws, triangles };
     },
     dispose() {
@@ -1033,6 +1075,7 @@ export function createStationView(
       cut.clear();
       giveUp();
       fade.dispose();
+      shade?.dispose();
       for (const { node } of rooms.values()) node.dispose();
       for (const door of doors.values())
         for (const leaf of door.leaves) leaf.dispose();

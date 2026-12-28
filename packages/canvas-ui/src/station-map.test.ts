@@ -63,7 +63,7 @@ describe("finding a place", () => {
   it("finds rooms by name, code, berth, shop sign and area", () => {
     const first = (text: string) => searchPlaces(places, text)[0]?.room;
     expect(first("berth n2")).toBe("wharf");
-    expect(first("noodles")).toBe("food");
+    expect(first("noodle")).toBe("food");
     expect(first("security")).toBe("security");
     expect(first("2-F14")).toBe("hangar-lobby");
     expect(searchPlaces(places, "medical").length).toBeGreaterThan(0);
@@ -239,7 +239,7 @@ for (const [name, w, h] of [
     it("searches by typing and picks the first match with Enter", () => {
       const { f, guide } = open();
       f.click("station-map-search");
-      f.type("noodles");
+      f.type("noodle");
       f.key("Enter");
       f.click("Light the way on the floor");
       expect(guide).toHaveBeenLastCalledWith("food");

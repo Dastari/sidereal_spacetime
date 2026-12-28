@@ -23,6 +23,8 @@ export function createFlightActiveSet(scene: Scene) {
     stable = 0,
     previous = -1,
     generation = 0,
+    invalidated = false,
+    invalidatedLastFrame = false,
     consecutiveInvalidations = 0,
     cooldownRemaining = 0,
     attempts = 0,
@@ -40,6 +42,7 @@ export function createFlightActiveSet(scene: Scene) {
   };
   const invalidate = () => {
     invalidations++;
+    invalidated = true;
     consecutiveInvalidations = 0;
     cooldownRemaining = 0;
     resetFreeze();
@@ -52,6 +55,7 @@ export function createFlightActiveSet(scene: Scene) {
     resetFreeze();
   });
   const release = () => {
+    invalidated = invalidatedLastFrame = false;
     if (frozen || pending) invalidations++;
     consecutiveInvalidations = 0;
     cooldownRemaining = 0;
@@ -69,6 +73,16 @@ export function createFlightActiveSet(scene: Scene) {
       scene.getEngine().snapshotRendering
     ) {
       release();
+      return;
+    }
+    // An explicit change unfreezes the list immediately. Probe the first
+    // change, but while effects keep resetting stability there is nothing
+    // to freeze. Resume on the very first frame without another change.
+    const repeated = invalidated && invalidatedLastFrame;
+    invalidatedLastFrame = invalidated;
+    invalidated = false;
+    if (repeated) {
+      skippedCooldown++;
       return;
     }
     if (!frozen && !pending && cooldownRemaining > 0) {

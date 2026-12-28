@@ -84,6 +84,7 @@ import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
 import * as chat from "./player-chat";
 import { clean as plainText } from "./plain-text";
 import * as crewPasses from "./crew-passes";
+import * as crewSpots from "./crew-spots";
 import * as areaPasses from "./area-passes";
 import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
 import {
@@ -124,6 +125,7 @@ import {
   saveCharacter,
   saveWalkStep,
   syncPlace,
+  placedContext,
 } from "./character-place";
 import {
   activeCharacterSession,
@@ -141,6 +143,7 @@ import {
 import * as exploration from "./exploration";
 import {
   OCCUPY_CONTROL_STATION_ERROR,
+  STALE_SHIP_POWER_ERROR,
   pilotRefusal,
 } from "./pilot-intent-guard";
 import { shipFurnishingState } from "./ship-furnishings-tables";
@@ -151,6 +154,8 @@ import * as crewStanceRules from "./crew-stance";
 import { crewStance } from "./crew-stance-tables";
 import * as crewWorkRules from "./crew-work";
 import { crewWork } from "./crew-work-tables";
+import * as crewCarryRules from "./crew-carry";
+import { crewCarry, crewCarryStep } from "./crew-carry-tables";
 import { ownRescueSuitProjection, rescueSuit } from "./rescue-suit-tables";
 import * as rescueSuits from "./rescue-suit";
 import * as crewPresentation from "./crew-presentation";
@@ -1346,6 +1351,7 @@ const db = schema(
     crewPassSwitch: crewPasses.crewPassSwitch,
     crewReady: crewPasses.crewReady,
     stationSeen: crewPasses.stationSeen,
+    crewSpot: crewSpots.crewSpot,
     areaPassSwitch,
     areaReady,
     shipArea,
@@ -1551,6 +1557,8 @@ const db = schema(
     progressReceipt,
     crewStance,
     crewWork,
+    crewCarry,
+    crewCarryStep,
     developerSession,
     developerDraft: developerDraftTable,
     developerDraftStep,
@@ -2233,6 +2241,27 @@ export const setIntent = db.reducer(
         boundFlight
           ? pilotRefusal(ctx, actor.id, OCCUPY_CONTROL_STATION_ERROR)
           : OCCUPY_CONTROL_STATION_ERROR;
+      // A fresh packet can repeat the same manual controls even if the last
+      // packet has expired while the server was busy. Only the stale-power
+      // classification proves the seat, grant, lease and clean powered solve.
+      // Keep the original controls. Do not start cruise or cancel autopilot.
+      // Physics checks authority, power and this packet's 300 ms lifetime again.
+      if (
+        reason === STALE_SHIP_POWER_ERROR &&
+        repeats &&
+        !args.sprint &&
+        command.updatedMicros <= ctx.timestamp.microsSinceUnixEpoch &&
+        !ctx.db.constructionFlightDirty.shipId.find(actor.shipId) &&
+        !ctx.db.shipAutopilot.shipId.find(actor.shipId)?.active &&
+        !combatDamage.isDead(ctx, actor.id)
+      ) {
+        ctx.db.input.characterId.update({
+          ...command,
+          sequence: args.sequence,
+          updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+        });
+        return;
+      }
       throw new SenderError(reason);
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
@@ -2330,6 +2359,26 @@ export const visibleCrewWork = db.view(
   { name: "visible_crew_work", public: true },
   t.array(crewWorkRules.crewWorkProjection),
   auth.gameView(crewWorkRules.visibleCrewWork),
+);
+/** Into the arms: a crate, or goods too large for the bag. */
+export const liftLoad = db.reducer(
+  { kind: t.string(), id: t.string() },
+  auth.gameAction(alive(crewCarryRules.liftLoad)),
+);
+/** Down again: on a floor, on a cargo grid or into a storage. */
+export const putLoadDown = db.reducer(
+  {
+    x: t.f64(),
+    y: t.f64(),
+    quarterTurns: t.u8(),
+    containerId: t.string(),
+  },
+  auth.gameAction(alive(crewCarryRules.putLoadDown)),
+);
+export const visibleCrewCarry = db.view(
+  { name: "visible_crew_carry", public: true },
+  t.array(crewCarryRules.crewCarryProjection),
+  auth.gameView(crewCarryRules.visibleCrewCarry),
 );
 export const useStation = db.reducer((ctx) => {
   auth.requireGame(ctx);
@@ -2570,14 +2619,12 @@ function walkFor(
     micros,
     ctx.timestamp.microsSinceUnixEpoch,
   );
-  const batch =
-    beforeVisit && (passages || ctx.db.crewPassSwitch?.id.find(0))
-      ? {
-          passages: passages ?? new Map(),
-          save: (row: Infer<typeof character.rowType>) =>
-            saveWalkStep(ctx, row),
-        }
-      : undefined;
+  const batch = beforeVisit
+    ? {
+        passages: passages ?? new Map(),
+        save: (row: Infer<typeof character.rowType>) => saveWalkStep(ctx, row),
+      }
+    : undefined;
   const remaining =
     batch && before && paid.micros > WALK_STEP_MICROS
       ? stationPlan.walkStationFloor(
@@ -2598,7 +2645,7 @@ function walkFor(
     syncSight(ctx.db, after);
     // Movement can take several collision sweeps. Only the final point
     // can reach a view, in the transaction that also settles the doors.
-    if (batch) stationWays.syncStationSight(ctx.db, after);
+    if (batch) stationWays.syncStationSight(ctx.db, after, undefined, true);
     const afterVisit = ctx.db.stationVisit.characterId.find(characterId);
     if (!afterVisit && after.shipId && shipRestOf(ctx.db, after.shipId)?.air) {
       wakeShipAir(ctx.db, after.shipId);
@@ -3293,8 +3340,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDefence.stepStationDefence(ctx);
     stepStationGuns(ctx);
     const connected: Infer<typeof character.rowType>[] = [];
-    const passages: stationPlan.WalkPassages | undefined =
-      ctx.db.crewPassSwitch?.id.find(0) ? new Map() : undefined;
+    const passages: stationPlan.WalkPassages = new Map();
     const stationSweeps = new Map<
       string,
       Map<string, readonly [number, number]>
@@ -3384,6 +3430,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     }
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
+    crewSpots.stepCrewSpots(ctx);
     screenFeeds.checkScreenWatchers(ctx);
     screenUseRules.checkScreenUse(ctx);
     if (!asleep && secondChanged) {
@@ -3393,6 +3440,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       stationWork.stepStationWork(ctx);
     }
     tractorBeam.stepTractorBeams(ctx);
+    crewCarryRules.stepCarried(ctx);
     dropScrap(ctx);
     stepShipSalvageBeams(ctx);
     stepShipSalvageDrones(ctx);
@@ -5760,7 +5808,7 @@ export const roomCrew = db.anonymousView(
   { name: "room_crew", public: true },
   { pass: t.string() },
   t.array(passengerViews.interiorCrewProjection),
-  crewPasses.roomCrew,
+  (ctx, args) => crewPasses.roomCrew(placedContext(ctx), args),
 );
 export const currentInteriorCrew = db.view(
   { name: "current_interior_crew", public: true },

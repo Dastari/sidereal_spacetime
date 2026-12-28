@@ -42,15 +42,21 @@ float wave(float x,float s){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return m
 float way(float x,float s){return wave(x*2.6,s)*.42+wave(x*8.,s+7.)*.15+wave(x*24.,s+19.)*.06+wave(x*66.,s+31.)*.024;}
 float large(float x){float a=clamp(x*2.+2.,0.,3.999),i=floor(a),f=a-i;vec4 t=turns[int(i)];return mix(t.x,t.y,f*f*(3.-2.*f));}
 float bend(float x,float s){return (large(x)+wave(x*8.,s+7.)*.15+wave(x*24.,s+19.)*.06+wave(x*66.,s+31.)*.024)*(1.-tip*smoothstep(.35,TIP,x));}
+// How much of a stroke covers a point of the picture. Where it runs steep it is thinner than a point: then it gets
+// paler and not thinner, or it would break into dots.
+float stroke(float off,float w,float full){
+ float least=1.6*length(vec2(dFdx(off),dFdy(off))),wide=max(w,least);
+ return smoothstep(wide,wide*full,abs(off))*min(1.,w/max(1e-5,least));
+}
 void main(){
  float s=bolt.x,wide=bolt.w;
  vec4 cloud=texture2D(areaNoise,at*.42+s*.013);
  vec4 small=texture2D(areaNoise,at*1.3+s*.029+(cloud.rg-.5)*.3);
  float head=mix(-1.,mix(1.,TIP,tip),bolt.y);
  float on=step(-1.,at.x)*smoothstep(head+.02,head-.02,at.x);
- float d=abs(at.y-bend(at.x,s));
+ float off=at.y-bend(at.x,s),d=abs(off);
  float w=wide*(1.25-.6*abs(at.x));
- float core=on*smoothstep(w,w*.25,d);
+ float core=on*stroke(off,w,.25);
  float glow=on*(exp(-d*34.)*.55+exp(-d*9.)*.20);
  for(int i=0;i<8;i++){
   vec4 arm=arms[i];
@@ -58,8 +64,8 @@ void main(){
   float u=at.x-x0;
   float q=clamp(u/l,0.,1.);
   float y=bend(x0,s)+u*arm.y+way(at.x*1.6+k*11.,s+k*41.)*.42*smoothstep(0.,.12,q);
-  float e=abs(at.y-y),fade=(1.-q)*step(0.,u)*step(u,l)*smoothstep(head+.02,head-.02,at.x);
-  core+=fade*smoothstep(w*.75,w*.1,e)*.85;
+  float e=abs(at.y-y),fine=stroke(at.y-y,w*.75,.1/.75),fade=(1.-q)*step(0.,u)*step(u,l)*smoothstep(head+.02,head-.02,at.x);
+  core+=fade*fine*.85;
   glow+=fade*(exp(-e*48.)*.30+exp(-e*13.)*.06);
  }
  glow+=tip*step(1.,bolt.y)*(exp(-length(at-vec2(TIP,0.))*46.)*2.2+exp(-length(at-vec2(TIP,0.))*15.)*.5);

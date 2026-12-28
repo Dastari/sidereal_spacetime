@@ -402,7 +402,7 @@ function holdSpot(
 // ------------------------------------------------------------------ a crate changes its place
 
 /** The one way a crate changes hands: its row, its container and its scope together. */
-function placeCrate(
+export function placeCrate(
   ctx: Context,
   crate: Crate,
   to: {

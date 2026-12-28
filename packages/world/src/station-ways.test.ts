@@ -369,6 +369,62 @@ test("staff lock a door for visitors, who see why, and nobody is locked in", () 
   go(1, 136, 57);
 });
 
+test("whoever leaves the game in a doorway holds neither a door nor a lift (#2489)", () => {
+  staff(0);
+  const leave = (n: number, connected = false) =>
+      db.character.id.update({ ...db.character.id.find("c" + n), connected }),
+    door = () => db.stationDoorState.id.find("keystone/atrium--lobby");
+  put(1, 134, 62);
+  go(1, 134, 60);
+  expect(door().open).toBe(true);
+  tick(20);
+  // Somebody in the door who plays holds it, as before.
+  expect(door().open).toBe(true);
+  leave(1);
+  until(() => !door());
+  const { x, y } = at(1);
+  expect(x).toBe(134);
+  expect(Math.abs(y - 60)).toBeCloseTo(0.95);
+  // Beside a shut door they wake none, and back in the game they walk through it.
+  tick(5);
+  expect(door()).toBeUndefined();
+  leave(1, true);
+  go(1, 134, 57);
+  go(1, 134, 63);
+
+  // The same in the door of a lift: the cabin is there for others.
+  put(1, 121.5, 92);
+  put(0, 122.5, 93);
+  callLift(as(1), { liftId: lift, deck: 2 });
+  until(() => lifting().phase === "open");
+  go(1, 120.2, 92);
+  tick(20);
+  expect(lifting().phase).toBe("open");
+  leave(1);
+  until(() => lifting().phase === "idle");
+  expect(at(1)).toMatchObject({ x: 120.95, deck: 2, linkId: "" });
+});
+
+test("whoever leaves the game in a badge gate does not keep it scanning", () => {
+  const gate = () => db.stationGateState.id.find("keystone/scanner-gate-2"),
+    playing = (connected: boolean) =>
+      db.character.id.update({ ...db.character.id.find("c1"), connected });
+  put(1, 131.3, 105.4);
+  go(1, 131.3, 103.6);
+  tick(5);
+  // Somebody who plays is scanned for as long as they stand in it.
+  expect(gate()).toMatchObject({ shows: "scan" });
+  playing(false);
+  tick(2);
+  expect(gate()).toBeUndefined();
+
+  // The way is free for others, and for themselves when they are back.
+  put(2, 131.3, 106.5);
+  go(2, 131.3, 101);
+  playing(true);
+  go(1, 131.3, 101.8);
+});
+
 test("a visitor is told only about doors and gates of rooms in view", () => {
   put(0, 134, 70);
   put(1, 134, 103);

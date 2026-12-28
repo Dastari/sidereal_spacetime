@@ -56,9 +56,11 @@ import { ShipFinishes } from "./prefab-ship/ship-finishes";
 import { createLinePlan } from "./station-factory/plan";
 import { ShipSkin } from "./structure/skin";
 import { DISPLAY_ATTRIBUTE, SignDisplay } from "./station-signs/display";
+import { openRoomSample } from "./prefab-ship/open-room";
 import { InstrumentGlass } from "./prefab-ship/instrument-glass";
 import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
+import { answersPing, createSensorPings } from "./sensor-ping";
 import { createSelectionSilhouette } from "./selection-silhouette";
 import { createGraphicsSettings } from "./graphics-settings";
 import { createBuildHologram } from "./build-hologram";
@@ -75,6 +77,7 @@ import { createStarRuntime } from "./environment/stellar-runtime";
 import { STAR_KINDS } from "@sidereal/content/stars";
 import { createDistantStar } from "./environment/distant-star";
 import { createDistantStarfield } from "./environment/starfield";
+import { createPlanetNight } from "./environment/planet-night";
 import { createPlanetAtmosphere } from "./environment/planet-atmosphere";
 import { createLavaSpill } from "./environment/planet-lava-spill";
 import { createOceanGlints } from "./environment/planet-sparkles";
@@ -218,6 +221,35 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "build hologram");
     expect(modules).toBeGreaterThanOrEqual(4);
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles a sensor ping, for single things and both kinds of copies", async () => {
+    const scene = sceneWithCamera(),
+      kinds = {
+        single: () => {},
+        copied: (mesh: Mesh) =>
+          void answersPing(mesh.createInstance("copy"), "rock"),
+        thin: (mesh: Mesh) =>
+          void mesh.thinInstanceSetBuffer(
+            "matrix",
+            new Float32Array(Matrix.Identity().asArray()),
+          ),
+      };
+    for (const [kind, prepare] of Object.entries(kinds)) {
+      const mesh = CreateBox(kind, {}, scene);
+      mesh.material = new StandardMaterial(kind, scene);
+      answersPing(mesh, "ship", { shipId: kind });
+      prepare(mesh);
+    }
+    const pings = createSensorPings(scene);
+    const failed = harness.failures.length,
+      stages = harness.glslStages.count;
+    await expect.poll(() => pings.prepare(), { timeout: 20_000 }).toBe(true);
+    expectClean(harness.failures.slice(failed), "sensor ping");
+    // The front, the hologram, and what answers: alone and as copies.
+    expect(harness.glslStages.count - stages).toBeGreaterThanOrEqual(8);
+    pings.dispose();
     scene.dispose();
   }, 30_000);
 
@@ -382,6 +414,17 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     expectClean(failures, "signal light bars");
     expect(modules).toBeGreaterThan(0);
     bars.dispose();
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles the look into a room that stands open to space", async () => {
+    const scene = sceneWithCamera(),
+      mesh = openRoomSample(scene);
+    mesh.isVisible = true;
+    const { failures, glsl } = await compileScene(scene);
+    expectClean(failures, "open room");
+    expect(glsl).toBeGreaterThan(0);
+    mesh.dispose(false, true);
     scene.dispose();
   }, 30_000);
 
@@ -570,6 +613,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       fog: fullAreaAmbience({ look: "plasma-storm" }).fog as never,
       lights: [{ x: 0, y: 0, z: 0, reach: 40, color: [1, 1, 1] }],
     });
+    for (const mesh of fog.meshes) mesh.setEnabled(true);
     wisps.mesh.setEnabled(true);
     stream.mesh.setEnabled(true);
     // The flow steps and interpolation draw into pictures of their own.
@@ -629,6 +673,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
         createPlanetAtmosphere(scene, name, 1, Color3.White(), 1);
       else environmentMaterial(scene, name, source, name !== "skyFragment");
     }
+    createPlanetNight(scene, "planet", new TransformNode("planet", scene));
     environmentMaterial(scene, "jump-sky", hyperspaceFragment, false);
     environmentMaterial(
       scene,

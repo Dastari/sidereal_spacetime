@@ -17,6 +17,10 @@ import type { StationView } from "../station/station-view";
 import type { createShopKeepers } from "../station-shops/keeper";
 import type { StationPeople } from "./people";
 
+/** How much higher the chest of a sleeper goes, and the pace of it. */
+const BREATH = 0.02,
+  BREATH_MS = 750;
+
 export function attachStationPosts(
   scene: Scene,
   view: StationView,
@@ -61,6 +65,7 @@ export function attachStationPosts(
       `station-post:${one.post.id}`,
       one.npc.look,
       one.seat,
+      one.post.asleep,
     );
     if (!node) return;
     // The room went while they dressed; a new one asks again.
@@ -79,7 +84,7 @@ export function attachStationPosts(
     ...posts.map((one) => {
       const { post, place, npc, seat } = one;
       // Keep the operator facing the screen, without ambient turns toward passers-by.
-      if (post.cameraDesk) return () => {};
+      if (post.cameraDesk || post.asleep) return () => {};
       return people.add({
         npc,
         still: () => (one.still?.isDisposed() ? undefined : one.still),
@@ -112,16 +117,27 @@ export function attachStationPosts(
           return people.place(npc.id)?.[1] ?? place.y;
         },
       })),
-    shift(ms: number, evacuating: boolean) {
+    /** `still`: no motion wanted. */
+    shift(ms: number, evacuating: boolean, still = false) {
       let changed = false;
-      for (const one of filled)
-        if (one.post.cameraDesk && one.still) {
-          const seated = !evacuating && onCameraShift(ms);
+      for (const one of filled) {
+        // The chest of a sleeper goes up and down, the bed under it does not.
+        if (one.post.asleep && one.still && rooms.visible.has(one.place.room)) {
+          const breath = still ? 1 : 1 + BREATH * Math.sin(ms / BREATH_MS);
+          if (one.still.scaling.y !== breath) {
+            one.still.scaling.y = breath;
+            changed = true;
+          }
+        }
+        if ((one.post.cameraDesk || one.post.asleep) && one.still) {
+          const seated =
+            !evacuating && (!!one.post.asleep || onCameraShift(ms));
           if (one.still.isEnabled(false) !== seated) {
             one.still.setEnabled(seated);
             changed = true;
           }
         }
+      }
       return changed;
     },
     still: (id: string) => posts.find(({ post }) => post.id === id)?.still,

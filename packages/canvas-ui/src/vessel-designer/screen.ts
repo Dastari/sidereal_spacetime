@@ -116,24 +116,27 @@ export function createShipDesignerCanvas(canvas: HTMLCanvasElement) {
 
 const LINE = 25,
   DETAIL = 16;
-export const designerPriceLineHeight = ({ detail }: DesignerPriceLine) =>
-  LINE + (detail ? DETAIL : 0);
+const hint = (ui: CanvasUI, { detail }: DesignerPriceLine, w: number) =>
+  detail ? ui.wrap(detail, w, 13) : [];
+const priceLineHeight = (ui: CanvasUI, line: DesignerPriceLine, w: number) =>
+  LINE + hint(ui, line, w).length * DETAIL;
 /** One line of the bill, and how much height it took. */
 export function drawDesignerPriceLine(
   ui: CanvasUI,
   { x, y, w }: Pick<Rect, "x" | "y" | "w">,
   line: DesignerPriceLine,
 ) {
-  const { label, price, detail, tone } = line,
+  const { label, price, tone } = line,
     color = tone === "danger" ? palette.red : undefined,
     taken = price ? textWidth(ui, price, 15) + 12 : 0;
   drawText(ui, label, x, y, { size: 15, width: w - taken, color });
   drawText(ui, price, x + w, y, { size: 15, align: "right", color });
-  if (detail)
-    drawText(ui, detail, x, y + 19, {
+  hint(ui, line, w).forEach((text, i) =>
+    drawText(ui, text, x, y + 19 + i * DETAIL, {
       ...{ size: 13, width: w, color: palette.muted },
-    });
-  return designerPriceLineHeight(line);
+    }),
+  );
+  return priceLineHeight(ui, line, w);
 }
 
 /** Shelf, ship and price around the ship, which stays in the open middle. */
@@ -179,7 +182,7 @@ export function createShipDesigner(ui: CanvasUI) {
             Math.max(
               LINE,
               p.order.prices.reduce(
-                (h, line) => h + designerPriceLineHeight(line),
+                (h, line) => h + priceLineHeight(ui, line, r.w),
                 0,
               ),
             )

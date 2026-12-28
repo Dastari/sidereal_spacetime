@@ -21,5 +21,8 @@ export const crewWork = table(
     y: t.f32(),
     heightM: t.f32(),
     startedMicros: t.u64(),
+    /** What passed through the hands last: `+` into them or `-` out of them, and its definition. */
+    thing: t.string().default(""),
+    passedMicros: t.u64().default(0n),
   },
 );
