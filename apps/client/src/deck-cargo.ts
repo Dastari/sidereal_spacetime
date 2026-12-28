@@ -155,7 +155,8 @@ export function cargoDragTarget(
     !row ||
     row.deckId !== deckId ||
     spec?.mountKind !== "floor" ||
-    !isPlayerCargoSizeClass(row.sizeClass)
+    (row.sizeClass !== "ship-part-box" &&
+      !isPlayerCargoSizeClass(row.sizeClass))
   )
     return;
   return id;

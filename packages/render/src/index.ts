@@ -3623,7 +3623,12 @@ async function buildWorld(
     // On the way to a screen that the player uses, and back.
     const clearM = freePose
       ? 0
-      : (pageScreens()?.aim(camera, dt, state.reducedMotion) ?? 0);
+      : (pageScreens()?.aim(
+          camera,
+          dt,
+          state.reducedMotion,
+          state.pageScreens?.foot,
+        ) ?? 0);
     restOutlines(scene, clearM > 0);
     options.onFrameCamera?.(camera);
     // Drawn only: undone right after the render, so picking and the aim sent never see it.

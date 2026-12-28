@@ -3,7 +3,7 @@ import type world from "./index";
 import { factionDeals } from "./faction-relations";
 import { stationKnownTo, type StationPlace } from "./station-near";
 import { stationEvacuated } from "./station-state";
-import { continueFirstJob } from "./rules/quests";
+import { continueFirstJob, introduceAt } from "./rules/quests";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
@@ -36,10 +36,10 @@ export function rememberArrival(
   characterId: string,
   stationId: string,
 ) {
-  const saved = ctx.db.characterBackground?.characterId.find(characterId);
-  if (!saved?.pirateStart) return;
-  const host = ctx.db.stationPlanHost.stationId.find(stationId);
+  const saved = ctx.db.characterBackground?.characterId.find(characterId),
+    host = ctx.db.stationPlanHost.stationId.find(stationId);
   if (!host || !safeArrival(ctx, characterId, host)) return;
+  if (!saved?.pirateStart) return introduceAt(ctx, characterId, host.planId);
   if (host.stage === "public" && saved.lastPort !== stationId)
     ctx.db.characterBackground.characterId.update({
       ...saved,
