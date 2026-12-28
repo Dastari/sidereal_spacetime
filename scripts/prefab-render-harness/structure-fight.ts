@@ -11,7 +11,10 @@ import { Color4 } from "@babylonjs/core/Maths/math.color";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { createShipStructure } from "../../packages/render/src/structure/ship";
+import {
+  createShipStructure,
+  planShipStructure,
+} from "../../packages/render/src/structure/ship";
 import { playback } from "../../packages/render/src/orbital-motion";
 import { createShipWoundLayer } from "../../packages/render/src/prefab-ship/ship-wounds";
 import { workerEnabled } from "../../packages/render/src/structure/work";
@@ -84,7 +87,30 @@ async function run() {
   scene.getFrameId = () => n;
   update(0, 0);
   await delay(40);
-  let arrival = 0;
+  let arrival = 0,
+    arrivalWait = 0,
+    arrivalWorker = false,
+    arriving: Promise<void> | undefined;
+  async function arrive() {
+    const start = performance.now(),
+      planned = planShipStructure(scene, doc, catalog, "deck", {});
+    const asked = performance.now();
+    const prepared = await planned.prepare(undefined, false);
+    const back = performance.now();
+    arrivalWorker = !!prepared;
+    const third = new TransformNode("ship", scene);
+    third.position.z = 80;
+    createShipStructure(scene, third, doc, catalog, "deck", {
+      controls: playback(),
+      planned,
+      prepared,
+    });
+    arrival = prepared
+      ? Math.max(asked - start, performance.now() - back)
+      : performance.now() - start;
+    arrivalWait = performance.now() - start;
+  }
+
   const start = performance.now();
   measuredFrom = start;
   for (let i = 1; i <= 60; i++) {
@@ -92,13 +118,9 @@ async function run() {
     const before = performance.now();
     update(Math.floor(i / 3), (i * 1000) / 60);
     ticks.push(performance.now() - before);
-    if (i === 30) {
-      const at = performance.now();
-      const third = ship(0, "flight");
-      third.position.z = 80;
-      arrival = performance.now() - at;
-    }
+    if (i === 30) arriving = arrive();
   }
+  await arriving;
   for (let i = 0; i < 600; i++) {
     await delay(12);
     const at = performance.now();
@@ -131,6 +153,8 @@ async function run() {
     marks,
     rooms,
     arrival,
+    arrivalWait,
+    arrivalWorker,
     maxUpdate: Math.max(...ticks),
     longest: Math.max(0, ...tasks),
     tasks,
@@ -151,6 +175,10 @@ async function run() {
     engine.endFrame();
   };
   await render();
-  Object.assign(window, { report, render });
+  const programs = Object.keys(
+    (engine as unknown as { _compiledEffects: Record<string, unknown> })
+      ._compiledEffects,
+  ).length;
+  Object.assign(window, { report: { ...report, programs }, render });
 }
 run().catch((e) => Object.assign(window, { failure: String(e) }));
