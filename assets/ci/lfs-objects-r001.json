@@ -38647,6 +38647,33 @@
           "bytes": 3540308
         }
       ]
+    },
+    {
+      "path": "assets/ci/station-halls-r001-lfs.tar.xz",
+      "bytes": 260212,
+      "sha256": "40a4cad0550256afdf77e6f146da2f665473ece9505d85507ea4b4f5b4255591",
+      "objects": [
+        {
+          "sha256": "10a02950d393f7355223210ec7aae7f512cf4423b3a884714e58b8ab5ad082ae",
+          "bytes": 280896
+        },
+        {
+          "sha256": "21b3c602d0d9c5ee988f3c51fefe8db82a25724d92d806bb6e15e9e00e6f4964",
+          "bytes": 288960
+        },
+        {
+          "sha256": "3992add52b60cf24c0e482cbf9479cd714159d53c8e8744ed4b05c4a1c67b785",
+          "bytes": 189800
+        },
+        {
+          "sha256": "af69ad4fec43cb564426e74ca75c010bbd5492fc381610c4610773ff8d5ac297",
+          "bytes": 961548
+        },
+        {
+          "sha256": "d159e2f8bc9b07a9963168a0bc79160248c2f5d8985bc3041e5a31a172cb0551",
+          "bytes": 768892
+        }
+      ]
     }
   ]
 }
