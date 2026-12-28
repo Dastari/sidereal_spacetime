@@ -6,7 +6,10 @@ import { crewMaterialSlot } from "./crew/crew-recolor";
  * once. Give it a base fill in the chosen colour and a little diffuse relief.
  * Only the portrait stage owns these materials. Refresh after recolouring. */
 export function lightStageHair(material: Material | null) {
-  if (!(material instanceof PBRMaterial) || crewMaterialSlot(material.name) !== "hair")
+  if (
+    !(material instanceof PBRMaterial) ||
+    crewMaterialSlot(material.name) !== "hair"
+  )
     return;
   material.specularIntensity = 0;
   material.metallicF0Factor = 0;
@@ -14,5 +17,7 @@ export function lightStageHair(material: Material | null) {
   material.roughness = 1;
   material.directIntensity = 0.12;
   material.environmentIntensity = 0.08;
+  // The outfit scales exported glow strengths, including unlit hair slots.
+  material.emissiveIntensity = 1;
   material.albedoColor.scaleToRef(0.86, material.emissiveColor);
 }

@@ -177,3 +177,33 @@ it("joins a landing in progress without pulling a newly visible body up again", 
     engine.dispose();
   }
 });
+
+it("gives the descending column time to appear before the body lands", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine),
+      root = new TransformNode("person", scene);
+    const arrivals = createRosterArrivals();
+    arrivals.own();
+    const heightAt = (fraction: number) => {
+      let height = 0;
+      arrivals.draw(
+        9000 + fraction * ENTRY_BEAM_MS,
+        () => ({ root }),
+        () => {
+          expect(scene.getMeshByName("entry-transit")).toBeTruthy();
+          height = root.scaling.y;
+        },
+      );
+      return height;
+    };
+    expect(heightAt(0)).toBeLessThan(0.001);
+    expect(heightAt(0.25)).toBeLessThan(0.001);
+    expect(heightAt(0.35)).toBeGreaterThan(0.1);
+    expect(heightAt(0.35)).toBeLessThan(0.9);
+    expect(heightAt(0.75)).toBe(1);
+    arrivals.dispose();
+  } finally {
+    engine.dispose();
+  }
+});
