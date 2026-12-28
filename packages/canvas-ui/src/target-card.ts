@@ -233,6 +233,8 @@ export function drawPhoneTarget(
   open: {
     readonly on: boolean;
     readonly below?: boolean;
+    /** There are no orders: its left side lets it go. */
+    readonly close?: boolean;
     readonly toggle: () => void;
   },
 ) {
@@ -261,7 +263,11 @@ export function drawPhoneTarget(
   drawIcon(
     ui,
     { x: x + name + said + 8, y: r.y + 10, w: 14, h: 14 },
-    !open.on === !!open.below ? "chevron-down" : "chevron-up",
+    open.close
+      ? "close"
+      : !open.on === !!open.below
+        ? "chevron-down"
+        : "chevron-up",
     { color: palette.muted },
   );
   const parts: { text: string; size: number; color: string; icon?: KitIcon }[] =
@@ -314,7 +320,9 @@ export function drawPhoneTarget(
   ui.hits.push({
     id: "phone-strip",
     rect: { ...r, w: r.w - act },
-    label: `${nameText(model.name)}. ${open.on ? "Close the orders" : "All orders"}`,
+    label: open.close
+      ? `Let go of ${nameText(model.name)}`
+      : `${nameText(model.name)}. ${open.on ? "Close the orders" : "All orders"}`,
     action: open.toggle,
   });
   if (first)
@@ -532,7 +540,10 @@ function drawOpenTarget(
   });
   ui.hits.push({
     id: CARD_CLOSE,
-    rect: { x: left, y: r.y, w: 30, h: 30 },
+    rect:
+      ui.pointerType === "touch"
+        ? { x: left - 5, y: r.y, w: 44, h: 42 }
+        : { x: left, y: r.y, w: 30, h: 30 },
     label: `Let go of ${nameText(model.name)}`,
     action: close,
   });

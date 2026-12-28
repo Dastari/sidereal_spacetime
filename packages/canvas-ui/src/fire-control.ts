@@ -516,7 +516,7 @@ function drawRow(
   }
   const gap = 4,
     pad = 8,
-    h = 32,
+    h = (r.h - 16) / 2,
     room = r.w - pad * 2,
     w = (room - 3 * gap) / 4,
     each = (room - 2 * gap) / 3;
@@ -533,7 +533,7 @@ function drawRow(
       ui,
       "warhead-" + id,
       label,
-      { x: r.x + pad + i * (each + gap), y: r.y + 42, w: each, h },
+      { x: r.x + pad + i * (each + gap), y: r.y + 10 + h, w: each, h },
       () => actions.warhead?.(id),
       { selected: (s.warhead ?? "he") === id, fontSize, description },
     ),

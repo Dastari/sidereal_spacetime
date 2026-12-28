@@ -5,11 +5,6 @@ import type { PlayerControls } from "../input/controls";
 import type { ActionId } from "../input/actions";
 import { overlaps, type Rect } from "../layout";
 import { markerBounds, type BearingMarker } from "../edge-markers";
-import {
-  reticleLayout,
-  type FramedMarker,
-  type TrackedMarker,
-} from "../target-reticle";
 import { placeReadout } from "../fire-control";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { TouchLayout } from "../input/touch-controls";
@@ -147,6 +142,9 @@ export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
     width = Math.min(252, a.w - 116),
     x = a.x + RING + 6,
     step = (width - RING - 6) / readings.length,
+    /** Three of them on a narrow phone: the sign stands over its figure. */
+    over = step < 58,
+    beside = over ? 0 : 23,
     /** Quiet while it is well, as on the wide screen. */
     tone = (part = 1) =>
       part <= 0.25 ? palette.red : part <= 0.5 ? palette.gold : palette.muted;
@@ -166,15 +164,17 @@ export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
   let size = 16;
   while (
     size > 12 &&
-    readings.some(({ text }) => textWidth(ui, text, size) > step - 30)
+    readings.some(({ text }) => textWidth(ui, text, size) > step - 7 - beside)
   )
     size--;
   readings.forEach(({ icon, text, part, pieces }, i) => {
     const at = x + i * step,
       mark = tone(part);
-    drawIcon(ui, rect(at, a.y + 9, 18), icon, { color: mark });
-    drawText(ui, text, at + 23, a.y + 9 + (16 - size) / 2, {
-      ...{ size, width: step - 28 },
+    drawIcon(ui, rect(at, a.y + (over ? -2 : 9), over ? 15 : 18), icon, {
+      color: mark,
+    });
+    drawText(ui, text, at + beside, a.y + (over ? 14 : 9) + (16 - size) / 2, {
+      ...{ size, width: step - 5 - beside },
       color: mark === palette.muted ? palette.text : mark,
     });
     if (part === undefined || !Number.isFinite(part)) return;
@@ -223,6 +223,12 @@ export function speedRect(a: Rect, onTop = false) {
   );
 }
 
+/** Outside: how the body drifts, and before that what is wrong with the suit. Beside the chat. */
+export const driftRect = (a: Rect) =>
+  a.h > a.w
+    ? rect(a.x + 62, a.y + 66, Math.min(230, a.w - 62), 30)
+    : rect(a.x + 62, a.y + 60, 200, 30);
+
 /** The way to the chat stands under the readings: on foot by itself, at the helm in the row of the speed. */
 export function chatRect(ui: CanvasUI, seated: boolean): Rect {
   const a = room(ui);
@@ -232,13 +238,18 @@ export function chatRect(ui: CanvasUI, seated: boolean): Rect {
   return rect(a.x, a.y + down, 52, 48);
 }
 
-export function zones(ui: CanvasUI, controls: PlayerControls, seated: boolean) {
+export function zones(
+  ui: CanvasUI,
+  controls: PlayerControls,
+  { seated, eva }: Pick<GameUIState, "seated" | "eva">,
+) {
   const a = room(ui);
   const { leftHanded, touchSize } = controls.bindings.settings;
   const speed = speedRect(a, stripOnTop(ui, a));
   return [
     ownPlace(ui),
     ...(seated && speed.w >= 118 ? [speed] : []),
+    ...(eva ? [driftRect(a)] : []),
     rect(a.x, a.y, Math.min(252, a.w - 116), 50),
     chatRect(ui, seated),
     pads(a, leftHanded, touchSize).stickZone,
@@ -273,29 +284,5 @@ export function clearMarkers(
       mark.x += free.x - box.x;
       mark.y += free.y - box.y;
     }
-  }
-}
-
-/** Keep visible objectives anchored to the world. When the helm covers a
- * destination or its caption, show its bearing instead of hidden brackets. */
-export function moveCoveredObjectives(
-  ui: CanvasUI,
-  framed: FramedMarker[],
-  edge: TrackedMarker[],
-  avoid: readonly Rect[],
-) {
-  for (let i = framed.length - 1; i >= 0; i--) {
-    const mark = framed[i]!;
-    if (mark.kind !== "objective") continue;
-    const { box, label } = reticleLayout(ui.width, ui.height, mark.frame, 0);
-    const caption = rect(
-      label.x - 40,
-      label.y - 2,
-      80,
-      20 * (1 + (mark.lines?.length ?? 0)),
-    );
-    if (!avoid.some((r) => overlaps(r, box) || overlaps(r, caption))) continue;
-    framed.splice(i, 1);
-    edge.push(mark);
   }
 }

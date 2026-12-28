@@ -27,6 +27,8 @@ export type BearingMarker = {
   lines?: readonly string[];
   /** Something is wrong there: the mark turns red. */
   alert?: boolean;
+  /** Another mark of the same place says how far it is. */
+  quiet?: boolean;
 };
 const colorOf = (p: Pick<BearingMarker, "kind" | "alert">) =>
   p.alert ? markerColors.target : markerColors[p.kind];
@@ -69,6 +71,11 @@ export function rangeLabel(m: number) {
       ? (m / 1000).toFixed(1) + " km"
       : Math.round(m / 1000).toLocaleString("en") + " km";
 }
+/** At a way point whole metres, as in the card. */
+export const markRange = (p: Pick<BearingMarker, "kind" | "distance">) =>
+  p.kind === "waypoint" && p.distance < 10
+    ? Math.round(p.distance) + " m"
+    : rangeLabel(p.distance);
 /** Half width, and the reach above and below, of a marker with its range. */
 const HALF = 40,
   ABOVE = 20,
@@ -135,7 +142,12 @@ function clearHeight(
     : undefined;
 }
 /** How far a marker steps aside where its column has no free height, the nearest first. */
-const ASIDE = [0, 36, -36, 72, -72, 108, -108];
+const ASIDE = Array.from({ length: 21 }, (_, i) =>
+    i ? 36 * Math.ceil(i / 2) * (i % 2 ? 1 : -1) : 0,
+  ),
+  /** Around the own ship. A mark rather goes so much farther than there. */
+  MIDDLE = 84,
+  OFF_MIDDLE = 200;
 /** Intersect the projected bearing with the viewport and stagger coincident
  * labels. Markers stay clear of the instruments in `avoid`. */
 export function edgeLayout<T extends BearingMarker>(
@@ -180,6 +192,11 @@ export function edgeLayout<T extends BearingMarker>(
         y = 115;
       }
     }
+    const inside = () => ({
+        x: Math.max(half + 4, Math.min(w - half - 4, x)),
+        y: Math.max(24, Math.min(h - below, y)),
+      }),
+      from = inside();
     for (
       let n = 0;
       n < placed.length &&
@@ -191,17 +208,22 @@ export function edgeLayout<T extends BearingMarker>(
       if (side) y += y < h / 2 ? apart + 1 : -apart - 1;
       else x += (x < w / 2 ? 1 : -1) * (half * 2 + 10);
     }
-    x = Math.max(half + 4, Math.min(w - half - 4, x));
-    y = Math.max(24, Math.min(h - below, y));
+    ({ x, y } = inside());
     const taken = [...avoid, ...placed.map(markerBounds)];
+    // The free place nearest to the bearing, whether that is up, down or to the side.
+    let best = Infinity;
     for (const step of ASIDE) {
-      const at = x + step;
+      if (Math.abs(step) >= best) break;
+      const at = from.x + step;
       if (at < half + 4 || at > w - half - 4) continue;
-      const free = clearHeight(at, y, h, taken, below, half);
+      const free = clearHeight(at, from.y, h, taken, below, half);
       if (free === undefined) continue;
+      const middle = Math.hypot(at - w / 2, free - h / 2) < MIDDLE,
+        far = Math.hypot(step, free - from.y) + (middle ? OFF_MIDDLE : 0);
+      if (far >= best) continue;
+      best = far;
       x = at;
       y = free;
-      break;
     }
     placed.push({ ...p, x, y });
   }
@@ -297,10 +319,17 @@ export function drawMarker(
     drawValueTag(ui, nameText(p.label), x, y + 6, color);
     return;
   }
-  drawValueTag(ui, rangeLabel(p.distance), x, y + 6, color);
+  let row = y + 6;
+  if (!p.quiet) {
+    drawValueTag(ui, markRange(p), x, row, color);
+    row += NAME;
+  }
   // On a plate like the range: bare letters are lost on a light floor.
-  if (p.label) drawValueTag(ui, nameText(p.label), x, y + 6 + NAME, color);
-  drawMarkerLines(ui, p, x, y + 6 + (p.label ? NAME * 2 : NAME));
+  if (p.label) {
+    drawValueTag(ui, nameText(p.label), x, row, color);
+    row += NAME;
+  }
+  drawMarkerLines(ui, p, x, row);
 }
 /** What to do at the place, under its range. */
 export function drawMarkerLines(

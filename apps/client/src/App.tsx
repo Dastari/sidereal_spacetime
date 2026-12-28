@@ -2368,6 +2368,7 @@ export default function App({
         maglock: false,
         stranded: evaBody.stranded,
         beacon: evaBody.returnEndsMicros > 0n,
+        free: evaSuitRow?.mode === "free",
       }
     : undefined;
   useLayoutEffect(() => {
@@ -6354,7 +6355,7 @@ export default function App({
         contactKeyNow.current,
         step,
         // One that nobody here can see is not in the list.
-        [...attackers(conn.db)].some((key) =>
+        [...attackers(conn.db, from)].some((key) =>
           targetAt(conn.db, key, from, live.current.systemPlaces),
         ),
       );

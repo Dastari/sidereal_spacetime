@@ -48,3 +48,21 @@ it("reserves space for the direction alone at the edge of the screen", () => {
   expect(box.x + box.w).toBeLessThan(960);
   expect(box.h).toBe(markerBounds({ x: 0, y: 0 }).h);
 });
+
+it("stands beside a column of instruments that leaves no height, and never on the own ship", () => {
+  const card = { x: 12, y: 12, w: 330, h: 200 },
+    ship = { x: 22, y: 270, w: 246, h: 256 },
+    mark = (dy: number) =>
+      edgeLayout(
+        960,
+        540,
+        [{ kind: "objective", dx: -250, dy, distance: 297, lines: ["Bise"] }],
+        [card, ship],
+      )[0]!;
+  for (const dy of [-112, -40, 0, 40]) {
+    const at = mark(dy),
+      box = markerBounds(at);
+    for (const r of [card, ship]) expect(overlaps(box, r)).toBe(false);
+    expect(Math.hypot(at.x - 480, at.y - 270)).toBeGreaterThan(84);
+  }
+});
