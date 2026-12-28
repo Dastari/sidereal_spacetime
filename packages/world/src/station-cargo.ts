@@ -1,3 +1,4 @@
+import { gridChanged } from "./factory-batch-events";
 /**
  * Large cargo bays (issue #490): the station's tractor beams carry crates between a ship held at the
  * bay and the marked landing zone, and the bay's cargo lifts carry them to and from the store. The
@@ -596,9 +597,13 @@ function stationGrid(at: Bay, crate: Crate, stored: Stored, crane = false) {
 }
 /** A crate resting in the owner's bay store. Never a released crate, the public
  * landing, the quay, a crate on a lift, or one that overhangs the grid. */
-export function storedAtStation(ctx: ReadContext, stationId: string) {
+export function storedAtStation(
+  ctx: ReadContext,
+  stationId: string,
+  owner = ctx.sender,
+) {
   const { db } = ctx;
-  return [...db.stationCrate.by_owner.filter(ctx.sender)].flatMap((stored) => {
+  return [...db.stationCrate.by_owner.filter(owner)].flatMap((stored) => {
     if (
       stored.stationId !== stationId ||
       stored.place !== "store" ||
@@ -1343,6 +1348,7 @@ function stepLift(ctx: Context, stored: Stored) {
         readyMicros: now(ctx) + STATION_CARGO.restMicros,
         revision: stored.revision + 1n,
       });
+      if (stored.down) gridChanged(ctx, stored.stationId);
       return;
     }
     const { toDeck } = liftDecks(at, stored.down);
@@ -1358,6 +1364,7 @@ function stepLift(ctx: Context, stored: Stored) {
         readyMicros: now(ctx) + STATION_CARGO.restMicros,
         revision: stored.revision + 1n,
       });
+      if (stored.down) gridChanged(ctx, stored.stationId);
       return;
     }
     // Re-request `toDeck` if power came back after an outage cleared lift calls, or if a passenger diverted it.

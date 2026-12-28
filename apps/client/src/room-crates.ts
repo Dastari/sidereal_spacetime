@@ -17,7 +17,7 @@ export function watchRoomCrates(connection: DbConnection) {
     .onApplied(() => {
       if (disposed) rows.unsubscribe();
     })
-    .subscribe([tables.ownBuildingMetal]);
+    .subscribe([tables.ownBuildingMetal, tables.ownFactoryBatches]);
   let read: string | undefined;
   let rooms: ReturnType<typeof buildRooms> = [];
   return {

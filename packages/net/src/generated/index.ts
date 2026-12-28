@@ -69,6 +69,7 @@ import CallShipTowReducer from "./call_ship_tow_reducer";
 import CallStationDeliveryReducer from "./call_station_delivery_reducer";
 import CallStationLiftReducer from "./call_station_lift_reducer";
 import CancelDockedBoardingRequestReducer from "./cancel_docked_boarding_request_reducer";
+import CancelFactoryBatchReducer from "./cancel_factory_batch_reducer";
 import CancelHandRepairReducer from "./cancel_hand_repair_reducer";
 import CancelMedkitUseReducer from "./cancel_medkit_use_reducer";
 import CancelPlayerLineReducer from "./cancel_player_line_reducer";
@@ -238,6 +239,7 @@ import PressStationDoorReducer from "./press_station_door_reducer";
 import PublishConstructionBlueprintReducer from "./publish_construction_blueprint_reducer";
 import PublishDefinitionReducer from "./publish_definition_reducer";
 import PutLoadDownReducer from "./put_load_down_reducer";
+import QueueFactoryBatchReducer from "./queue_factory_batch_reducer";
 import ReadStationAttackReducer from "./read_station_attack_reducer";
 import ReadThingReducer from "./read_thing_reducer";
 import ReadyAbilityReducer from "./ready_ability_reducer";
@@ -470,6 +472,7 @@ import OwnEvaTetherLinksRow from "./own_eva_tether_links_table";
 import OwnExplorationChunksRow from "./own_exploration_chunks_table";
 import OwnExposureRow from "./own_exposure_table";
 import OwnFactionsRow from "./own_factions_table";
+import OwnFactoryBatchesRow from "./own_factory_batches_table";
 import OwnFlightCallsRow from "./own_flight_calls_table";
 import OwnGameShipAccessRow from "./own_game_ship_access_table";
 import OwnGiantDiscoveriesRow from "./own_giant_discoveries_table";
@@ -1157,6 +1160,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnFactionsRow),
+  ownFactoryBatches: __table({
+    name: 'own_factory_batches',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnFactoryBatchesRow),
   ownFlightCalls: __table({
     name: 'own_flight_calls',
     indexes: [
@@ -2638,6 +2648,7 @@ const reducersSchema = __reducers(
   __reducerSchema("call_station_delivery", CallStationDeliveryReducer),
   __reducerSchema("call_station_lift", CallStationLiftReducer),
   __reducerSchema("cancel_docked_boarding_request", CancelDockedBoardingRequestReducer),
+  __reducerSchema("cancel_factory_batch", CancelFactoryBatchReducer),
   __reducerSchema("cancel_hand_repair", CancelHandRepairReducer),
   __reducerSchema("cancel_medkit_use", CancelMedkitUseReducer),
   __reducerSchema("cancel_player_line", CancelPlayerLineReducer),
@@ -2807,6 +2818,7 @@ const reducersSchema = __reducers(
   __reducerSchema("publish_construction_blueprint", PublishConstructionBlueprintReducer),
   __reducerSchema("publish_definition", PublishDefinitionReducer),
   __reducerSchema("put_load_down", PutLoadDownReducer),
+  __reducerSchema("queue_factory_batch", QueueFactoryBatchReducer),
   __reducerSchema("read_station_attack", ReadStationAttackReducer),
   __reducerSchema("read_thing", ReadThingReducer),
   __reducerSchema("ready_ability", ReadyAbilityReducer),

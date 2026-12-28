@@ -21,6 +21,16 @@ import {
  * the rules of `@sidereal/sim/factory-line` from that time to now, at a bounded
  * cost. The goods in its crates are ordinary items, never a second copy.
  */
+import {
+  addBatch,
+  releaseBatch,
+  runningBatch,
+  serviceBatches,
+} from "./factory-batches";
+export {
+  ownFactoryBatches,
+  removeBatch as cancelFactoryBatch,
+} from "./factory-batches";
 import { TANK } from "@sidereal/content/conveyor";
 import {
   SenderError,
@@ -87,6 +97,7 @@ import {
   changeOrder,
   ofHands,
   serveOrders,
+  routesOf,
   setRecipe,
   startOrder,
   resolveWork,
@@ -723,6 +734,9 @@ export function settleLine(
   /** Whoever puts goods in or takes some out and knows what they are changes `inside` too. */
   change?: (floor: Floor, inside: InsideGoods) => void,
   steps = STEP_BUDGET,
+  /** Manual commands finish their ownership changes after settlement. The
+   * scheduled wake rechecks the queue once the whole command has committed. */
+  dispatch = !change,
 ): Floor | undefined {
   const line = ctx.db.factoryLine.id.find(lineId);
   if (!line) return undefined;
@@ -793,11 +807,12 @@ export function settleLine(
     Number(nowOf(ctx) / 1000n),
   );
   change?.(floor, inside);
+  const moved = dispatch && !behind && serviceBatches(ctx, line, floor);
   agree(inside, insideOf(floor));
   const originsJson = JSON.stringify(inside.origins);
   for (const { machine, id } of openBoxes(ctx, line, floor.state.layout))
     fillMachineBox(ctx, defs, floor, machine.id, id);
-  const changed = !!change || turned || behind || autoRepaired;
+  const changed = moved || !!change || turned || behind || autoRepaired;
   const stateJson = saveLine(floor);
   const stockNow = stockJson(floor, stock);
   const restMicros = changed ? 0n : run.restMicros;
@@ -867,6 +882,18 @@ export function relayLine(ctx: Context, line: LineRow, layout: FactoryLayout) {
     ({ facility, size }) =>
       BUILD_MACHINES[machineKindOf(facility, size)].target,
   );
+  for (const row of [...(ctx.db.factoryBatch?.by_line.filter(line.id) ?? [])]) {
+    if (!floor.state.plants[row.machineId]) releaseBatch(ctx, row);
+    else if (
+      row.running &&
+      routesOf(floor.net).some(
+        ({ from, to }) =>
+          from.owner === row.machineId ||
+          to.some((p) => p.owner === row.machineId),
+      )
+    )
+      fail("Cancel the grid order before adding a belt");
+  }
   serveOrders(floor, isItem);
   // What a machine had ready it has made itself; the rest lay on belts and in inputs.
   const made = addBill(ready, readyIn(floor), -1);
@@ -931,6 +958,11 @@ export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
   const { rest: ticks, draws } = lookAhead(
     openLine(ctx, line, run).floor,
     budget,
+    new Set(
+      [...(ctx.db.factoryBatch?.by_line.filter(lineId) ?? [])]
+        .filter((row) => row.running)
+        .map((row) => row.machineId),
+    ),
   );
   const rest =
     ticks === undefined ? 0n : run.savedMicros + BigInt(ticks) * TICK_MICROS;
@@ -1177,6 +1209,7 @@ function freeMachines(ctx: Context, line: LineRow) {
   for (const order of [...ctx.db.factoryOrder.by_line.filter(line.id)]) {
     if (nowOf(ctx) - order.seenMicros < HOLD_MICROS) continue;
     const machineId = order.id.slice(line.id.length + 1);
+    if (runningBatch(ctx.db, line.id, machineId)) continue;
     let made = "",
       goods: Bill = {};
     // Up to now first: what it finished meanwhile is theirs, and they are paid for it.
@@ -1224,6 +1257,7 @@ export function commanded(
   ctx: Context,
   { lineId, machineId }: { lineId: string; machineId: string },
   hands = false,
+  queue = false,
 ) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   const line = [...linesInView(ctx)].find(({ id }) => id === lineId);
@@ -1236,12 +1270,37 @@ export function commanded(
   if (!machineWithin(ctx, line, machineOfLane(machineId), actor))
     fail("Go to the machine first");
   freeMachines(ctx, line);
-  if (isPublic(line)) checkTurn(ctx, { lineId, machineId }, actor, hands);
+  if (!queue) {
+    if (runningBatch(ctx.db, lineId, machineId))
+      fail("A grid order is running");
+    if (isPublic(line)) checkTurn(ctx, { lineId, machineId }, actor, hands);
+  }
   return { actor, line };
 }
 /** What a player can hold and a crate can take. */
 const isItem = (id: string) => isInventoryItem(stockId(id));
 
+export function queueFactoryBatch(
+  ctx: Context,
+  args: {
+    lineId: string;
+    machineId: string;
+    productId: string;
+    batches: number;
+  },
+) {
+  const { actor, line } = commanded(ctx, args, false, true);
+  if (
+    !settleLine(
+      ctx,
+      args.lineId,
+      (floor) => addBatch(ctx, line, actor, floor, args),
+      STEP_BUDGET,
+      true,
+    )
+  )
+    fail("This line cannot go on");
+}
 /** Tell a lane of a machine what to make and how much; 0 batches is until it is stopped. */
 export function orderFactoryMachine(
   ctx: Context,
@@ -1543,7 +1602,17 @@ function noteSeen(ctx: Context, lineId: string) {
     if (order.characterId !== me) continue;
     // What was finished before this visit counts from the visit before it.
     settleLine(ctx, lineId);
-    ctx.db.factoryOrder.id.update({ ...order, seenMicros: nowOf(ctx) });
+    // A scheduled grid run can finish during settlement and give the
+    // machine to another customer. Never replace that customer's order.
+    const current = ctx.db.factoryOrder.id.find(order.id);
+    if (current?.characterId === me)
+      ctx.db.factoryOrder.id.update({ ...current, seenMicros: nowOf(ctx) });
+  }
+  for (const row of [...(ctx.db.factoryBatch?.by_line.filter(lineId) ?? [])]) {
+    if (nowOf(ctx) - row.seenMicros < SEEN_STEP_MICROS) continue;
+    me ??= activeCharacterFor(ctx.db, ctx.sender)?.id;
+    if (row.characterId === me)
+      ctx.db.factoryBatch.id.update({ ...row, seenMicros: nowOf(ctx) });
   }
 }
 
@@ -1736,6 +1805,8 @@ export function dropLine(ctx: Context, line: LineRow) {
   closeMachineBoxes(ctx, line, true);
   const wake = db.factoryWake.lineId.find(line.id);
   if (wake) db.factoryWake.scheduledId.delete(wake.scheduledId);
+  for (const row of [...(db.factoryBatch?.by_line.filter(line.id) ?? [])])
+    releaseBatch(ctx, row);
   for (const { id } of [...db.factoryOrder.by_line.filter(line.id)])
     db.factoryOrder.id.delete(id);
   db.factoryRun.lineId.delete(line.id);
@@ -2074,6 +2145,8 @@ export function damageFactoryMachineByShot(
     shotAtStationProperty(ctx, cause.actorId);
 
   if (outcome.destroyed && nextLayout) {
+    for (const row of [...(ctx.db.factoryBatch?.by_line.filter(lineId) ?? [])])
+      if (row.machineId === machineId) releaseBatch(ctx, row);
     for (const id of lanes)
       ctx.db.factoryOrder.id.delete(orderIdOf(lineId, id));
     if (buildRow) {

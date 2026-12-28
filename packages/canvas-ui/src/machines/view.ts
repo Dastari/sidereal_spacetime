@@ -117,6 +117,11 @@ export interface MachineService {
   readonly aboard?: boolean;
 }
 export interface MachineOrder {
+  readonly grid?: {
+    readonly reason: string;
+    readonly seconds: number;
+    readonly running: boolean;
+  };
   readonly batches: number;
   /** Goes on until somebody stops it; `batches` counts for nothing then. */
   readonly endless?: boolean;
@@ -257,6 +262,11 @@ export interface MachineSnapshot {
 /** What the player may do. The window leaves out the control for a missing action,
  * and the server decides whether each one succeeds. */
 export interface MachineActions {
+  readonly grid?: {
+    readonly batches: number;
+    readonly limit: number;
+    readonly start: (all: boolean) => void;
+  };
   readonly refuel?: () => void;
   readonly choose?: (productId: string) => void;
   readonly load?: (stack: CarriedStack) => void;

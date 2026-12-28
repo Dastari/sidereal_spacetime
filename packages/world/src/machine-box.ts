@@ -254,10 +254,14 @@ export function checkStationProduct(
   ctx: Context,
   shipId: string,
   product: string,
+  gridOrder = false,
 ) {
   const id = ofHands(product);
-  if (!id || !isOwnStation(ctx.db, shipId) || shipPart(id)) return;
+  if (!id || (!gridOrder && (!isOwnStation(ctx.db, shipId) || shipPart(id))))
+    return;
   const def = itemDefinitions(ctx).preview(id);
+  if (gridOrder && !fitsCrate(def))
+    throw Error(`${spaceNeeded(def)}. Use a manual order for boxed freight.`);
   if (!fitsCrate(def))
     throw Error(
       `${spaceNeeded(def)}. No cargo crate can hold it. Make it aboard a ship and collect it at a freight counter`,
