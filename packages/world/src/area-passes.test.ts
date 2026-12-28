@@ -84,7 +84,7 @@ function start() {
   const own = (who: Player) => harness.viewContext(who.session.auth);
   const passes = (who: Player) => ask<Pass>("ownAreaPasses", own(who));
   /** What anybody gets for a pass. */
-  const open = (view: "areaShipMotion" | "areaShipExhaust", pass: string) =>
+  const open = (view: `area${string}`, pass: string) =>
     ask<Row>(view, { db: harness.db }, { pass });
   /** What the page of a player shows: ship-sight.ts in packages/net joins it the same way. */
   const joined = (who: Player, near: string, area: "Motion" | "Exhaust") => {
@@ -702,4 +702,348 @@ test("no passes in a suit, on a station, in supercruise, outside the game or bef
   w.operator((ctx) => ctx.db.lastingSecretRow.insert(secret));
   w.world.disconnectPlayer(other.session);
   expect(w.passes(other)).toEqual([]);
+});
+
+describe("a fight", () => {
+  const LISTS = [
+      ...["Missiles", "OrdnanceImpacts", "ShipShots"],
+      ...["ShieldImpacts", "ShipWounds"],
+    ],
+    near = (who: typeof reader) =>
+      LISTS.map((list) => ask<Row>(`near${list}`, w.own(who)).length),
+    shared = (who: typeof reader, list: string) =>
+      w
+        .passes(who)
+        .flatMap(({ pass }) => w.open(`area${list}`, pass)) as (Row & {
+        id: string;
+        x: number;
+        y: number;
+      })[],
+    warned = (who: typeof reader) =>
+      ask<{ count: number }>("ownIncomingMissiles", w.own(who))[0]?.count ?? 0,
+    ours = (who: typeof reader) =>
+      ask<{ id: string }>("ownShipOrdnance", w.own(who)).map(({ id }) => id),
+    /** The lists of today, without who fired. */
+    today = (who: typeof reader, list: "Missiles" | "OrdnanceImpacts") =>
+      sorted(
+        ask<Row>(`visible${list}`, w.own(who)).map((row) => ({
+          ...row,
+          ...{ shipId: "", mountId: "", sequence: 0n },
+        })),
+      ),
+    /** As a page shows them (ship-sight.ts). */
+    shown = (who: typeof reader, list: "Missiles" | "OrdnanceImpacts") => {
+      const at = shipMotionOf<ShipMotionRow>(w.db, who.shipId)!;
+      return sorted(
+        shared(who, list).filter(
+          ({ x, y }) => Math.hypot(x - at.x, y - at.y) <= 400,
+        ),
+      );
+    };
+  let far: typeof reader;
+  /** From `other` at `reader`, straight down over the border of a cell. */
+  const launch = (id: string, y = 230) =>
+    w.operator((ctx) => {
+      const now = ctx.timestamp.microsSinceUnixEpoch,
+        { systemId } = shipMotionOf<ShipMotionRow>(ctx.db, reader.shipId)!;
+      ctx.db.shipOrdnanceOwner.insert({ id, shipId: other.shipId });
+      ctx.db.shipMissileDue.insert({
+        ...{ id, systemId, shipId: other.shipId, mountId: "pod" },
+        ...{ sequence: 7n, component: "pod", variant: "standard" },
+        ...{ payload: "he", x: 100, y, vx: 0, vy: -80, travelM: 0 },
+        ...{ launchedMicros: now, updatedMicros: now, damage: 1, radiusM: 1 },
+        ...{ rangeM: 90, targetShipId: "", aimM: 0, aimX: 0, aimY: 0 },
+        area: "",
+      });
+    });
+  beforeEach(() => {
+    far = w.join("far");
+    w.place(reader, 10, 10);
+    w.place(other, 180, 10);
+    w.place(far, 5000, 10);
+    w.step();
+    w.operator((ctx) => {
+      const { shipId } = other,
+        gun = { key: `${shipId}/gun`, shipId, mountId: "gun", sequence: 3n };
+      ctx.db.shipTraceTold.insert({
+        ...{ ...gun, activatedMicros: 5n, localHeading: 1 },
+        ...{ distanceM: 9, hit: true },
+      });
+      ctx.db.shipBarrelTold.insert({
+        ...{ ...gun, component: "laser", barrelMask: 1 },
+      });
+      ctx.db.shieldImpact.insert({
+        ...{ key: `${shipId}|0`, shipId, sector: 0, sequence: 1n },
+        ...{ localX: 0, localY: 0, strength: 1 },
+        activatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+        ...{ absorbed: 1, kind: "laser", offsetM: 0 },
+      });
+      ctx.db.shipWound.insert({ shipId, wounds: "|top" });
+    });
+  });
+
+  test("everybody with a pass has it as before without the shooter, over a border as well, and nobody far away has any", () => {
+    const key = `${other.shipId}/gun`;
+    expect(shared(reader, "ShipShots")).toEqual([
+      expect.objectContaining({ key, component: "laser", barrelMask: 1 }),
+    ]);
+    expect(shared(reader, "ShieldImpacts")).toHaveLength(1);
+    expect(shared(reader, "ShieldImpacts")).toEqual(
+      ask("visibleShieldImpacts", w.own(reader)),
+    );
+    expect(shared(reader, "ShipWounds")).toEqual(
+      ask("visibleShipWounds", w.own(reader)),
+    );
+    for (const list of LISTS) expect(shared(far, list), list).toEqual([]);
+    launch("m");
+    w.operator((ctx) => {
+      const row = ctx.db.shipMissileDue.id.find("m");
+      ctx.db.shipMissileDue.id.update({ ...row, targetShipId: reader.shipId });
+    });
+    const areas = new Set<string>();
+    let burst = 0;
+    for (let i = 0; i < 90; i++) {
+      w.step();
+      for (const list of ["Missiles", "OrdnanceImpacts"] as const) {
+        expect(shown(reader, list), `${list} ${i}`).toEqual(
+          today(reader, list),
+        );
+        expect(shared(far, list)).toEqual([]);
+        // Not in any field, nor in the id.
+        for (const row of shared(reader, list))
+          expect(json(row)).not.toMatch(
+            new RegExp(`${other.shipId}|${reader.shipId}|pod"?,"seq`),
+          );
+      }
+      for (const { area } of w.db.shipMissileFlight.iter()) areas.add(area);
+      burst += shared(reader, "OrdnanceImpacts").length;
+      if (w.db.shipMissileFlight.count()) {
+        // The warning reaches the target, and only the shooter knows whose it is.
+        expect([warned(reader), warned(other)]).toEqual([1, 0]);
+        expect([ours(reader), ours(other)]).toEqual([[], ["m"]]);
+      }
+    }
+    expect(areas.size).toBeGreaterThan(1);
+    expect(burst).toBeGreaterThan(1);
+    expect([...w.db.shipOrdnanceOwner.iter()]).toEqual([]);
+
+    expect(near(far)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  test("a page that never says ready has all of it by itself, and everybody again when passes end in the fight", () => {
+    const say = () => {
+      const middle = w.passes(reader)[AREA_NEIGHBOURS.length >> 1]!,
+        [cellX, cellY] = middle.area.split("/").slice(-2).map(BigInt);
+      w.act(reader.session.auth, (ctx) =>
+        worldModule.sayAreasReady(ctx, {
+          ...{ since: middle.since, cellX: cellX!, cellY: cellY! },
+        }),
+      );
+    };
+    launch("m");
+    w.step();
+    expect(near(reader)).toEqual([1, 0, 1, 1, 1]);
+    say();
+    expect(near(reader)).toEqual([0, 0, 0, 0, 0]);
+    expect(near(other)).toEqual([1, 0, 1, 1, 1]);
+    w.turn(false);
+    w.step();
+    expect(near(reader)).toEqual([1, 0, 1, 1, 1]);
+    // What burst while they were off has no cell yet: the next step gives it one.
+    w.operator((ctx) => {
+      const { id, systemId, x, y } = ctx.db.shipMissileFlight.id.find("m");
+      ctx.db.shipOrdnanceDown.insert({
+        ...{ id, systemId, x, y, shipId: other.shipId, mountId: "pod" },
+        ...{ sequence: 1n, payload: "intercept", radiusM: 2, hit: true },
+        impactMicros: ctx.timestamp.microsSinceUnixEpoch,
+      });
+    });
+    w.step();
+    expect(near(reader)).toEqual([0, 1, 1, 1, 1]);
+    w.turn(true);
+    w.step();
+    expect(shown(reader, "OrdnanceImpacts")).toEqual(
+      today(reader, "OrdnanceImpacts"),
+    );
+    expect(shared(reader, "OrdnanceImpacts")).toHaveLength(1);
+    // A drone hit from before release 79 has the ship and the gun in its id.
+    w.operator((ctx) => {
+      const row = ctx.db.shipOrdnanceImpact.id.find("m");
+      ctx.db.shipOrdnanceImpact.insert({
+        ...{ ...row, id: `drone-hit:${other.shipId}/gun:3` },
+      });
+    });
+    for (const rows of [
+      shared(reader, "OrdnanceImpacts"),
+      ask("nearOrdnanceImpacts", w.own(other)),
+      ask("visibleOrdnanceImpacts", w.own(reader)),
+    ])
+      expect(rows).toHaveLength(1);
+    // Moved between two steps: its shots are told where it is at once, and nowhere else.
+    w.place(other, 610, 10);
+    expect(
+      w
+        .passes(reader)
+        .flatMap(({ area, pass }) =>
+          w.open("areaShipShots", pass).map(() => area.split("/")[1]),
+        ),
+    ).toEqual([]);
+    w.place(other, 210, 10);
+    expect(
+      w
+        .passes(reader)
+        .flatMap(({ area, pass }) =>
+          w.open("areaShipShots", pass).map(() => area.split("/")[1]),
+        ),
+    ).toEqual(["1"]);
+  });
+
+  test("a passenger has the fight of that ship, and nothing personal of it once they are on a station", () => {
+    w.place(reader, 220, 10);
+    w.step();
+    const { db } = w,
+      invite = {
+        ...{ shipId: other.shipId, granteeId: reader.characterId },
+        expectedInstanceRevision: db.constructionInstance.id.find(other.shipId)!
+          .revision,
+        expectedFlightRevision: db.constructionFlightBinding.shipId.find(
+          other.shipId,
+        )!.revision,
+        ...{ durationSeconds: 3600, operationId: "area-invite" },
+      };
+    w.act(other.session.auth, (ctx) =>
+      worldModule.grantShipPassenger(ctx, invite),
+    );
+    const [grant] = [
+        ...db.constructionPassengerGrant.by_grantee.filter(
+          reader.session.identity,
+        ),
+      ],
+      at = db.constructionLocation.characterId.find(reader.characterId)!,
+      boarding = {
+        ...{ grantId: grant!.id, operationId: "area-board" },
+        expectedGrantRevision: grant!.revision,
+        expectedVisitId: at.visitId,
+        expectedLocationRevision: at.revision,
+        expectedAdmissionRevision: db.worldAdmission.characterId.find(
+          reader.characterId,
+        )!.revision,
+      };
+    w.act(reader.session.auth, (ctx) =>
+      worldModule.boardShipPassenger(ctx, boarding),
+    );
+    launch("m");
+    w.step();
+    // Aboard they know that it is the ship's own, as the pilot does.
+    expect([ours(reader), ours(other)]).toEqual([["m"], ["m"]]);
+    expect(shown(reader, "Missiles")).toEqual(today(reader, "Missiles"));
+
+    const { systemId } = shipMotionOf<ShipMotionRow>(db, other.shipId)!;
+    w.operator((ctx) => {
+      worldModule.operatorPlaceStation(ctx, {
+        ...{ operationId: "fight-station", stationId: "keystone-test" },
+        ...{ planId: "keystone", planRevision: 3, systemId, name: "Keystone" },
+        ...{ factionId: "federation", heading: 0, stage: "testers" },
+        ...{ x: 4000, y: 4000 },
+      });
+      worldModule.operatorSetStationTester(ctx, {
+        ...{ operationId: "fight-tester", allowed: true },
+        characterId: reader.characterId,
+      });
+      ctx.db.stationVisit.insert({
+        ...{ characterId: reader.characterId, owner: reader.session.identity },
+        ...{ stationId: "keystone-test", visitId: "visit", deck: 0, z: 0 },
+        ...{ linkId: "", returnShipId: other.shipId, returnX: 0, returnY: 0 },
+        ...{ revision: 1n, hangarId: "" },
+      });
+    });
+    w.step();
+    expect(w.passes(reader)).toEqual([]);
+    expect([ours(reader), ours(other)]).toEqual([[], ["m"]]);
+    expect(warned(reader)).toBe(0);
+    // Only the personal path is left, with the checks and the rows of before.
+    expect([today(reader, "Missiles"), near(reader)[0]]).toEqual([[], 0]);
+    expect(near(reader).slice(2)).toEqual(
+      ["ShipMountTraces", "ShieldImpacts", "ShipWounds"].map(
+        (list) => ask(`visible${list}`, w.own(reader)).length,
+      ),
+    );
+  });
+
+  test("a pass opens a fight as long as it opens the ships in it: this period and the next", () => {
+    const { pass } = w
+        .passes(reader)
+        .find(({ area }) => area.endsWith("/0/0"))!,
+      rows = () => [
+        w.open("areaShipMotion", pass).length > 0,
+        w.open("areaShipShots", pass).length > 0,
+        w.open("areaShipWounds", pass).length > 0,
+        w.open("areaMissiles", pass).length > 0,
+      ];
+    let count = 0;
+    for (const open of [true, true, false]) {
+      launch(`m-${++count}`, 190);
+      w.step();
+      expect(rows()).toEqual([open, open, open, open]);
+      w.world.advanceMicros(600_000_000n);
+      w.step();
+    }
+  });
+
+  test("no pass opens a missile or a burst within a giant asteroid", () => {
+    const { systemId } = shipMotionOf<ShipMotionRow>(w.db, other.shipId)!,
+      [X, Y] = [60_000, 40_000],
+      put = (id: string, y: number) =>
+        w.operator((ctx) => {
+          const now = ctx.timestamp.microsSinceUnixEpoch;
+          ctx.db.shipOrdnanceDown.insert({
+            ...{ id: `burst-${id}`, systemId, x: X, y: Y + y, shipId: "x" },
+            ...{ mountId: "pod", sequence: 1n, payload: "he", radiusM: 2 },
+            ...{ hit: true, impactMicros: now },
+          });
+          ctx.db.shipMissileDue.insert({
+            ...{ id, systemId, shipId: "x", mountId: "pod", sequence: 1n },
+            ...{ component: "pod", variant: "standard", payload: "he" },
+            ...{ x: X, y: Y + y, vx: 0, vy: 10, travelM: 0, area: "" },
+            ...{ launchedMicros: now, updatedMicros: now, damage: 1 },
+            ...{ radiusM: 1, rangeM: 90, targetShipId: "" },
+            ...{ aimM: 0, aimX: 0, aimY: 0 },
+          });
+        });
+    w.operator((ctx) =>
+      worldModule.operatorSetGiantAsteroid(ctx, {
+        ...{ operationId: "fight-giant", id: "lump", systemId },
+        ...{ x: X, y: Y, contentsJson: "" },
+        shellJson: JSON.stringify(TEST_SHELL),
+        heartJson: JSON.stringify(TEST_HEART),
+      }),
+    );
+    // Behind the rock.
+    w.place(reader, X, Y + 260);
+    put("inside", 30);
+    put("outside", 300);
+    w.step();
+    const cells = Object.fromEntries(
+      [...w.db.shipMissileFlight.iter(), ...w.db.shipOrdnanceImpact.iter()].map(
+        (row: any) => [row.id, row.area],
+      ),
+    );
+    expect(cells).toEqual({
+      ...{ inside: "", "burst-inside": "" },
+      ...{
+        outside: `${systemId}/300/201`,
+        "burst-outside": `${systemId}/300/201`,
+      },
+    });
+    // Beside a giant everybody has the personal lists, and those see no further than the rock.
+    expect(w.passes(reader)).toEqual([]);
+    expect(
+      ask<{ id: string }>("nearMissiles", w.own(reader)).map(({ id }) => id),
+    ).toEqual(["outside"]);
+    expect(
+      ask<{ id: string }>("nearOrdnanceImpacts", w.own(reader)).map(
+        ({ id }) => id,
+      ),
+    ).toEqual(["burst-outside"]);
+  });
 });

@@ -206,7 +206,6 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownShipScreens: "shipLogic",
     visibleShipLampAims: "shipLogic",
     visibleShipCovers: "shipLogic",
-    visibleShipWounds: "shipLogic",
     ownShipAtmosphere: "shipLogic",
     ownShipComponentDamage: "shipLogic",
     ownShipCargoContainers: "shipLogic",
@@ -277,19 +276,14 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleCombatActions: "combat",
     ownCombatAction: "combat",
     visibleActiveEffects: "combat",
-    visibleShipMountTraces: "combat",
     ownShipShots: "combat",
-    visibleShipBarrels: "combat",
     visibleShipRailCharges: "combat",
     ownShipDefense: "combat",
     ownShipRearm: "combat",
     ownShipWeapons: "combat",
     ownMissileLock: "combat",
     ownIncomingMissiles: "combat",
-    visibleMissiles: "combat",
-    visibleOrdnanceImpacts: "combat",
     visibleShipTubes: "combat",
-    visibleShieldImpacts: "combat",
     ownFactions: "combat",
     ownScannerContacts: "combat",
     ownShipShields: "combat",
@@ -378,8 +372,21 @@ const SHARED_SUPPLEMENTARY_TABLE_DOMAINS = Object.freeze({
   visibleShipDescriptions: "appearance",
   // Joined and subscribed by ship-sight.ts
   visibleShipExhaust: "exhaust",
+  visibleShipMountTraces: "combat",
+  visibleMissiles: "combat",
+  visibleOrdnanceImpacts: "combat",
+  visibleShieldImpacts: "combat",
+  visibleShipWounds: "shipLogic",
   ownRosterEquipment: "appearance",
 } as const satisfies Record<string, RevisionDomain>);
+const JOINED_TABLE_KEYS = [
+  "visibleShipExhaust",
+  "visibleShipMountTraces",
+  "visibleMissiles",
+  "visibleOrdnanceImpacts",
+  "visibleShieldImpacts",
+  "visibleShipWounds",
+] as const;
 
 const sharedBindings = new WeakMap<
   DbConnection,
@@ -573,10 +580,8 @@ export function bindGameTableRevisions(options: {
     db.visibleShipDescriptions,
     SHARED_SUPPLEMENTARY_TABLE_DOMAINS.visibleShipDescriptions,
   );
-  attachTable(
-    db.visibleShipExhaust,
-    SHARED_SUPPLEMENTARY_TABLE_DOMAINS.visibleShipExhaust,
-  );
+  for (const key of JOINED_TABLE_KEYS)
+    attachTable(db[key], SHARED_SUPPLEMENTARY_TABLE_DOMAINS[key]);
   attachTable(
     db.ownRosterEquipment,
     SHARED_SUPPLEMENTARY_TABLE_DOMAINS.ownRosterEquipment,
