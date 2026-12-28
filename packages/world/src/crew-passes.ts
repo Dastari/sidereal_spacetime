@@ -2,6 +2,8 @@
  * binds the room to the complete set of game sessions entitled to receive it.
  * The anonymous view reads those dependencies too, so leaving or losing
  * access retracts its rows even from a subscription that never lets go. */
+import { placedContext } from "./character-place";
+import { framePoints } from "./crew-frames";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
   table,
@@ -70,6 +72,8 @@ export function setCrewPasses(
   if (args.on && !db.lastingSecretRow.id.find(0))
     throw new SenderError("The world has no secret yet");
   db.crewPassSwitch.id.delete(0);
+  for (const row of [...(db.crewFrame?.iter() ?? [])])
+    db.crewFrame.area.delete(row.area);
   for (const row of [...db.crewReady.iter()])
     db.crewReady.connectionId.delete(row.connectionId);
   if (args.on) {
@@ -221,8 +225,35 @@ export function roomCrew(raw: Shared, { pass }: { pass: string }) {
     !area.every((x) => typeof x === "string")
   )
     return [];
-  const group = room(raw, area[0], area[1]);
-  return group?.pass === pass ? crewRows(raw, group.bodies) : [];
+  const frame = raw.db.crewFrame?.area.find(pass.slice(128));
+  const group = room(frame ? placedContext(raw) : raw, area[0], area[1]);
+  if (group?.pass !== pass) return [];
+  if (frame) {
+    const points = framePoints(frame);
+    for (const person of group.bodies) {
+      const { body, location } = person;
+      const point = points.get(body.id);
+      if (
+        !point ||
+        point[1] !== location.visitId ||
+        point[2] !== String(location.revision)
+      )
+        continue;
+      // Avoid spreading a placed body. Its coordinate getters would
+      // subscribe this projection to every individual movement.
+      person.body = {
+        id: body.id,
+        owner: body.owner,
+        name: body.name,
+        shipId: body.shipId,
+        connected: body.connected,
+        localX: point[3],
+        localY: point[4],
+        sprinting: point[5],
+      };
+    }
+  }
+  return crewRows(raw, group.bodies);
 }
 
 /** Pages that do not understand the pass, or have not received their rows

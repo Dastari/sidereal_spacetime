@@ -1,6 +1,11 @@
 import { expect, test } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
+import {
+  setEconomyFactors,
+  economyFactors,
+} from "@sidereal/content/economy-factors";
+import { publishCrewFrames } from "./crew-frames";
 import { saveCharacter } from "./character-place";
 import {
   operatorPlaceFactoryLine,
@@ -545,6 +550,25 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
   expect(ids(key.replace("general", "atrium"))).toEqual([]);
   expect(JSON.parse(show("currentInteriorCrew", view()))).toEqual(before);
   harness.withReducerTx(alice.auth, (ctx) => sayCrewReady(ctx, { pass: key }));
+  const publish = (enabled: boolean) =>
+    harness.withReducerTx(operatorAuth, ({ db }) => {
+      const saved = economyFactors();
+      try {
+        if (enabled)
+          setEconomyFactors({
+            ...saved,
+            "setting:entry:room-frames": { price: 2 },
+          });
+        publishCrewFrames(db);
+      } finally {
+        setEconomyFactors(saved);
+      }
+    });
+  publish(false);
+  expect(harness.db.crewFrame.count()).toBe(0n);
+  publish(true);
+  expect(harness.db.crewFrame.count()).toBe(1n);
+  expect(JSON.parse(JSON.stringify(open(key)))).toEqual(before);
   const watched = countingPositions(view());
   expect(show("currentInteriorCrew", watched.ctx)).toBe("[]");
   expect(pass(watched.ctx)).toBe(key);
@@ -569,13 +593,20 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
     saveCharacter(ctx, { ...body, localY: body.localY + 0.1 });
   });
   expect(pass()).toBe(key);
-  expect(open(key)).not.toEqual(before);
+  expect(JSON.parse(JSON.stringify(open(key)))).toEqual(before);
+  publish(true);
+  const moved = open(key);
+  expect(JSON.parse(JSON.stringify(moved))).not.toEqual(before);
+  publish(false);
+  expect(open(key)).toEqual(moved);
+  publish(true);
   place("factory");
   expect(open(key)).toEqual([]);
   expect(ids(pass()!)).toEqual([characterId]);
   expect(show("currentInteriorCrew", view())).not.toContain(other);
   place("general");
   const again = pass()!;
+  publish(true);
   harness.withReducerTx(operatorAuth, (ctx) => {
     const visit = ctx.db.stationVisit.characterId.find(other)!;
     ctx.db.stationVisit.characterId.update({
@@ -594,6 +625,7 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
   expect(ids(pass()!)).toEqual([characterId]);
   place("general");
   const together = pass()!;
+  publish(true);
   // The very same people and positions, but a different generation.
   harness.withReducerTx(operatorAuth, (ctx) => {
     const enabled = ctx.db.crewPassSwitch.id.find(0)!;

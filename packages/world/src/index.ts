@@ -83,6 +83,7 @@ import { syncOutlooks } from "./station-outlook";
 import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
 import * as chat from "./player-chat";
 import { clean as plainText } from "./plain-text";
+import { crewFrame, publishCrewFrames } from "./crew-frames";
 import * as crewPasses from "./crew-passes";
 import * as areaPasses from "./area-passes";
 import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
@@ -1345,6 +1346,7 @@ const db = schema(
     lastingSecretRow,
     chatLine: chat.chatLine,
     chatWriter: chat.chatWriter,
+    crewFrame,
     crewPassSwitch: crewPasses.crewPassSwitch,
     crewReady: crewPasses.crewReady,
     stationSeen: crewPasses.stationSeen,
@@ -3466,6 +3468,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       knowledge.stepLeads(ctx, connected);
     }
     if (movedLately) refreshSignals(ctx, movedLately);
+    publishCrewFrames(ctx.db);
   } finally {
     noteStepBefore(undefined);
     restoreCaller();
