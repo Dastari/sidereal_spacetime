@@ -18,6 +18,13 @@ import { sharedCatalog } from "@sidereal/content/manufacturing";
 import { OWN_STATION } from "@sidereal/content/own-station";
 import type { DbConnection } from "@sidereal/net";
 
+import {
+  LINE_DESIGNS,
+  type LineDesign,
+} from "@sidereal/sim/factory-line-designs";
+import { activeCharacter } from "./character-roster";
+import { planOf } from "./station-plan";
+
 type Db = DbConnection["db"];
 export const ownStationHere = (db: Pick<Db, "visibleOwnStations">) =>
   [...db.visibleOwnStations.iter()].find(({ mine }) => mine);
@@ -35,14 +42,60 @@ function peopleNear(db: Db) {
 const reason = (e: unknown) =>
   (e instanceof Error ? e.message : String(e)).replace(/^.*?Error: /, "");
 
+type Position = { x: number; y: number; systemId: string };
+type WorkshopHost = Position & {
+  name: string;
+  planId: string;
+  planRevision: number;
+};
+
+/** Only public machines on the pilot's current chart can supply directions. */
+export function coreWorkshop(
+  ship: Position | null | undefined,
+  visible: Iterable<WorkshopHost>,
+  designs: readonly LineDesign[] = LINE_DESIGNS,
+) {
+  if (!ship) return;
+  const facility = sharedCatalog().get("item:station-core")?.recipe?.facility;
+  if (!facility) return;
+  let distance = Infinity,
+    nearest: string | undefined;
+  for (const host of visible) {
+    if (host.systemId !== ship.systemId) continue;
+    const range = Math.hypot(host.x - ship.x, host.y - ship.y);
+    if (range >= distance) continue;
+    for (const { place, layout, public: open } of designs) {
+      if (
+        !open ||
+        !("planId" in place) ||
+        place.planId !== host.planId ||
+        !layout.machines.some((machine) => machine.facility === facility)
+      )
+        continue;
+      const room = planOf(host)?.rooms.find((r) => r.id === place.room);
+      if (!room || room.secret || room.access !== "public") continue;
+      nearest = `${host.name}, ${room.name}, deck ${room.deck}`;
+      distance = range;
+      break;
+    }
+  }
+  return nearest;
+}
+
 /** The same recipe that the heavy fabricator reads, including developer settings. */
-export function coreInstructions(): ServiceRow[] {
+export function coreInstructions(workshop?: string): ServiceRow[] {
   const products = sharedCatalog();
   const recipe = products.get("item:station-core")?.recipe;
   return [
     {
       kind: "text",
-      text: "Build a station core in a heavy fabricator. Save these materials for one core.",
+      text:
+        "Made at a heavy fabricator." +
+        (workshop ? ` Nearest: ${workshop}.` : ""),
+    },
+    {
+      kind: "text",
+      text: "Bring the goods in crates on your cargo grid; keep one large crate empty for the core.",
     },
     ...Object.entries(recipe?.inputs ?? {}).map(([id, n]) => ({
       kind: "text" as const,
@@ -50,7 +103,7 @@ export function coreInstructions(): ServiceRow[] {
     })),
     {
       kind: "text",
-      text: "Collect the finished core from Output. Load it into a crate on the cargo grid. At the helm, open Menu and choose Place station core.",
+      text: "Move the core from Output to the empty crate. At the helm, open Menu, then Vessel and Place station core.",
       tone: "muted",
     },
   ];
@@ -185,7 +238,11 @@ export function openOwnStationService(
   }
   function rows(): ServiceRow[] {
     const own = ownStationHere(db);
-    if (!own) return coreInstructions();
+    if (!own) {
+      const actor = activeCharacter(db);
+      const ship = actor && db.visibleShipMotion.shipId.find(actor.shipId);
+      return coreInstructions(coreWorkshop(ship, db.visibleStations.iter()));
+    }
     const aboard = [...db.ownCharacters.iter()].some(
       (c) => c.shipId === own.shipId,
     );
