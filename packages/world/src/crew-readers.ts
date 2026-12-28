@@ -59,7 +59,9 @@ export const crewReader = table(
 );
 
 /** Readers in one group: people who stay, and people who have just left another room. */
-const SETTLED = 12,
+// A large hall needs only two copies of each list for sixty settled readers.
+// Keep the small groups for people crossing doors, who renew a pass on leaving.
+const SETTLED = 32,
   RESTLESS = 4;
 /** Groups of restless people have numbers from here on. */
 const RESTLESS_FROM = 1000;
@@ -70,31 +72,30 @@ const idOf = (stationId: string, room: string, group: number) =>
 const areaOf = (groupId: string) =>
   JSON.parse(groupId) as [stationId: string, room: string, group: number];
 
-/** The game sessions with which this person reads the room now. */
-function sessionsIn(
-  ctx: Reads,
-  characterId: string,
-  groupId: string,
-): Member[] {
+/** Check the room and load its plan once per group in this transaction. Every
+ * member still has their visit, access and live sessions checked separately. */
+function sessionsIn(ctx: Reads, groupId: string) {
   const { db } = ctx,
-    [stationId, room] = areaOf(groupId);
-  if (db.crewReader.characterId.find(characterId)?.groupId !== groupId)
-    return [];
-  const visit = db.stationVisit.characterId.find(characterId);
-  if (visit?.stationId !== stationId) return [];
-  const body = db.character.id.find(characterId);
-  if (body?.shipId !== stationId || !body.connected) return [];
-  const station = stationStructureOf(ctx, stationId);
-  if (
-    !station?.rooms.has(room) ||
-    !stationSeenAt(ctx, { station, stationId, deck: visit.deck, visit }) ||
-    !hasGameReadAccess(db, body.owner) ||
-    activeCharacterIdFor(db, body.owner) !== characterId
-  )
-    return [];
-  return [...db.authSession.by_owner.filter(body.owner)].flatMap((session) =>
-    session.game ? [[characterId, visit.visitId, session.connectionId]] : [],
-  );
+    [stationId, room] = areaOf(groupId),
+    station = stationStructureOf(ctx, stationId);
+  if (!station?.rooms.has(room)) return (): Member[] => [];
+  return (characterId: string): Member[] => {
+    if (db.crewReader.characterId.find(characterId)?.groupId !== groupId)
+      return [];
+    const visit = db.stationVisit.characterId.find(characterId);
+    if (visit?.stationId !== stationId) return [];
+    const body = db.character.id.find(characterId);
+    if (body?.shipId !== stationId || !body.connected) return [];
+    if (
+      !stationSeenAt(ctx, { station, stationId, deck: visit.deck, visit }) ||
+      !hasGameReadAccess(db, body.owner) ||
+      activeCharacterIdFor(db, body.owner) !== characterId
+    )
+      return [];
+    return [...db.authSession.by_owner.filter(body.owner)].flatMap((session) =>
+      session.game ? [[characterId, visit.visitId, session.connectionId]] : [],
+    );
+  };
 }
 const same = (a: Member, b: Member) => a.every((value, i) => value === b[i]);
 const roomsOf = (row: { roomsJson: string }) =>
@@ -103,11 +104,11 @@ const membersOf = (row: { membersJson: string }) =>
   JSON.parse(row.membersJson) as Member[];
 /** Those of the row who may still read the room. */
 function lasting(ctx: Reads, members: readonly Member[], groupId: string) {
-  const sessions = new Map<string, Member[]>();
+  const sessions = new Map<string, Member[]>(),
+    read = sessionsIn(ctx, groupId);
   return members.filter((member) => {
     let now = sessions.get(member[0]);
-    if (!now)
-      sessions.set(member[0], (now = sessionsIn(ctx, member[0], groupId)));
+    if (!now) sessions.set(member[0], (now = read(member[0])));
     return now.some((session) => same(session, member));
   });
 }
@@ -130,7 +131,10 @@ function syncGroup(db: Db, groupId: string, characterId?: string) {
     members = row ? membersOf(row) : [],
     kept = lasting({ db }, members, groupId),
     came = characterId
-      ? sessionsIn({ db }, characterId, groupId).filter(
+      ? sessionsIn(
+          { db },
+          groupId,
+        )(characterId).filter(
           (session) => !kept.some((member) => same(member, session)),
         )
       : [];
