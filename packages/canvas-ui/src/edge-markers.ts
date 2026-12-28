@@ -75,10 +75,10 @@ const HALF = 40,
   BELOW = 24,
   NAME = 20,
   LINE_HALF = 92;
-type Texts = Pick<BearingMarker, "label" | "lines">;
-const halfOf = (p: Texts) => (p.lines?.length ? LINE_HALF : HALF);
+type Texts = Pick<BearingMarker, "label" | "lines" | "waypoint">;
+const halfOf = (p: Texts) => (p.waypoint || p.lines?.length ? LINE_HALF : HALF);
 const belowOf = (p: Texts) =>
-  BELOW + NAME * ((p.label ? 1 : 0) + (p.lines?.length ?? 0));
+  BELOW + NAME * ((p.label && !p.waypoint ? 1 : 0) + (p.lines?.length ?? 0));
 /** Where a marker with its range is painted. */
 export const markerBounds = ({
   x,

@@ -167,7 +167,11 @@ export function stationNextStep(spot: StationSpot, room: string) {
       deck: link.toDeck,
       inside:
         link.kind === "lift" &&
-        !!liftRoom(plan, spot.deck, spot.foot ?? [spot.x, spot.y]),
+        !!liftRoom(
+          plan,
+          spot.deck,
+          spot.foot ? [...spot.foot] : [spot.x, spot.y],
+        ),
     };
     // The near door of an airlock, not the far one on the other side of it.
     if (leg.lock) {

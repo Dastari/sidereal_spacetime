@@ -1869,7 +1869,7 @@ export function createGameUI(
     if (!at) return;
     const x = at.x / ui.scale,
       over = aboveWords(
-        { x, y: at.y / ui.scale, label: at.label },
+        { x, y: at.y / ui.scale, label: at.label, waypoint: at.waypoint },
         (at.bodies ?? []).map((r) => ({
           ...{ x: r.x / ui.scale, y: r.y / ui.scale },
           ...{ w: r.w / ui.scale, h: r.h / ui.scale },
@@ -1877,13 +1877,14 @@ export function createGameUI(
       ),
       // At the upper edge there is no room over somebody.
       y = over > 40 ? over : at.y / ui.scale,
-      mark = markerBounds({ x, y, label: at.label });
+      mark = markerBounds({ x, y, label: at.label, waypoint: at.waypoint });
     return {
       x,
       y,
       shown:
         x > 24 &&
         x < ui.width - 24 &&
+        (!at.waypoint || (mark.x >= 4 && mark.x + mark.w <= ui.width - 4)) &&
         y > 40 &&
         y < ui.height - 60 &&
         // Not under a panel: there it goes to the edge like every other mark.
