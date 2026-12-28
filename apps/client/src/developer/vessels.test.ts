@@ -17,6 +17,7 @@ import {
   projectDeck,
   UPPER_DECK_PROFILE,
 } from "@sidereal/sim/vessel-draft";
+import { shelfGroups } from "../ship-builder/view";
 import { HULL_ADD_TOOL } from "../ship-builder/design";
 import type { VesselDraftDetail } from "@sidereal/sim/vessel-draft";
 import {
@@ -521,6 +522,12 @@ describe("createVesselsRoom", () => {
     room.launch3DBench(1);
     const top = projectDeck(document, 1);
     expect(ship!.design.ship).toEqual(top);
+    expect(shelfGroups(ship!.design).map((g) => g.id)).toEqual([
+      "rooms",
+      "walls",
+      "outside",
+    ]);
+    expect(ship!.design.linesLock).toMatch(/main deck/);
     const [x, y] = hullAddCandidates(top, catalog, UPPER_DECK_PROFILE)[0]!;
     ship!.design.pick(HULL_ADD_TOOL);
     ship!.design.point([x + 0.5, y + 0.5]);

@@ -1589,7 +1589,23 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       enqueue(async () => {
         if (!draftDetail || draftDetail.id !== detail.id || !benchDesign)
           return;
-        await sendDraftChange(detail.id, BigInt(draftDetail.revision), change);
+        try {
+          await sendDraftChange(
+            detail.id,
+            BigInt(draftDetail.revision),
+            change,
+          );
+        } catch (error) {
+          // A refused step must not leave a locally predicted edit on screen.
+          if (draftDetail?.id === detail.id && benchDesign) {
+            benchDesign.take(
+              projectDeck(draftDetail.document, index),
+              draftDetail.problems,
+            );
+            bench?.refresh();
+          }
+          throw error;
+        }
         const fresh = await host.ask<VesselDraftDetail>((c) =>
           c.draft({ id: detail.id }),
         );
@@ -1634,6 +1650,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
       catalog,
       index ? UPPER_DECK_PROFILE : DEVELOPER_PROFILE,
       keeper,
+      index ? [{ lines: true, why: "Services belong on the main deck" }] : [],
     );
 
     const openFn = host.openBench ?? openShipBench;
@@ -1644,6 +1661,13 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
         built: host.built,
         builtChanged: () => host.changed("scene"),
         builtDocument: () => built,
+        notice: index
+          ? () => ({
+              tone: "primary",
+              title: "Deck " + (index + 1) + " · Structure only",
+              detail: "Equipment and services stay on deck 1.",
+            })
+          : undefined,
         title:
           detail.document.decks.length > 1
             ? "Ship design · Deck " + (index + 1)
