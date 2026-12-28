@@ -55,6 +55,7 @@ const experiments: readonly [DebugFeature, string][] = [
   ["directFxaa", "Direct FXAA"],
   ["fullGlowBlur", "Full ship glow blur"],
   ["earlySky", "Draw sky first"],
+  ["fullIceCopy", "Full ice refraction"],
 ];
 type Finish = Exclude<keyof RenderQuality, "renderScale" | "fogMotion">;
 const finishes: readonly [Finish, string][] = [

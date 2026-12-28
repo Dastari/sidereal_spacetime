@@ -5,6 +5,7 @@ export const switches = [
   "clusters",
   "graph",
   "earlySky",
+  "fullIceCopy",
   "chunks",
   "roomAhead",
   "gaitTracks",

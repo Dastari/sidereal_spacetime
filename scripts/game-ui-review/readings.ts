@@ -183,6 +183,7 @@ const flags = {
   directFxaa: false,
   fullGlowBlur: false,
   earlySky: false,
+  fullIceCopy: false,
 };
 let quality: RenderQuality = { ...QUALITY.high };
 const changeQuality = (patch: Partial<RenderQuality>) => {
