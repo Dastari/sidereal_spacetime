@@ -731,6 +731,7 @@ export function createStationGeometry(
             if (list) list.push(light);
             else grid.set(key, [light]);
           }
+      const sum = [ambient, ambient, ambient];
       let key = "",
         near: StationLight[] = [],
         cx = NaN,
@@ -739,13 +740,14 @@ export function createStationGeometry(
         if (v && v % 768 === 0) yield;
         const x = positions[v]!,
           y = positions[v + 1]!,
-          z = positions[v + 2]!,
-          sum = [ambient, ambient, ambient];
+          z = positions[v + 2]!;
+        sum[0] = sum[1] = sum[2] = ambient;
         if (cell(x) !== cx || cell(z) !== cz) {
           key = `${(cx = cell(x))},${(cz = cell(z))}`;
           near = grid.get(key) ?? [];
         }
-        for (const { at, watts, color, shadow } of near) {
+        for (let i = 0; i < near.length; i++) {
+          const { at, watts, color, shadow } = near[i]!;
           const dx = at[0] - x,
             dy = at[1] - y,
             dz = at[2] - z,
@@ -763,7 +765,7 @@ export function createStationGeometry(
         }
         const soft =
           inside && paints[(v / 3) * 2] === PLATE_SLOT
-            ? softened(Math.max(...sum))
+            ? softened(Math.max(sum[0]!, sum[1]!, sum[2]!))
             : 1;
         const dirt =
           dirty && !SHINES.has(paints[(v / 3) * 2]!)
