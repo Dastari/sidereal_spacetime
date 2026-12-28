@@ -79,6 +79,8 @@ import { createStationOverview } from "./overview";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationInside } from "./surround";
 import { createStationPieces } from "./pieces";
+import { stationFloorSteps } from "@sidereal/sim/station-floor-signs";
+import { stepUntil } from "../steps";
 import {
   attachStationScreens,
   type ScreenPerson,
@@ -138,6 +140,8 @@ interface Displayed {
   heading: number;
 }
 
+/** Of a picture in play, for the signs of rooms that came into view. */
+const SIGNS_MS = 3;
 export function createStationVessel(
   scene: Scene,
   parent: TransformNode,
@@ -262,22 +266,29 @@ export function createStationVessel(
   let signs: AttachedStationSigns | undefined,
     guide: StationGuide | undefined,
     signsLeft = !globalThis.document?.fonts,
-    dark: ReadonlySet<string> = new Set(),
-    disposed = false;
-  // Letters are drawn once, so they wait for their typefaces.
+    dark: ReadonlySet<string> = new Set();
+  // Letters are drawn once, so they wait for their typefaces. Where the words
+  // on the floor go takes long to find out, so `update` does it in small steps.
+  let signsAhead: ReturnType<typeof stationFloorSteps> | undefined;
   void globalThis.document?.fonts?.ready.then(() => {
-    if (disposed) return;
+    signsAhead = stationFloorSteps(view.station.plan, view.station.furnish);
+  });
+  function makeSigns(until: number) {
+    if (!signsAhead) return;
     try {
+      if (!stepUntil(signsAhead, until)) return;
+      signsAhead = undefined;
       signs = attachStationSigns(scene, parent, view, {
         signKit: options.signKit,
         factionId: input.factionId,
         furnished: !!options.pieces?.dress,
       });
     } catch (error) {
+      signsAhead = undefined;
       signsLeft = true;
       console.warn("station signs unavailable", error);
     }
-  });
+  }
   const people = (
     state: StationSceneState,
     displayed: Displayed,
@@ -450,7 +461,7 @@ export function createStationVessel(
       );
     },
     /** The first look at the rooms and signs is complete. */
-    settled: () => view.settled() && (signs !== undefined || signsLeft),
+    settled: () => view.settled() && (signs?.settled() ?? signsLeft),
     /** `dt` Infinity: the first look, with doors already where they belong.
      * With `sliceMs` it stops after that time and goes on in the next frame. */
     update(
@@ -585,6 +596,8 @@ export function createStationVessel(
           soft = { of, all: of.flat() };
         changed = view.addGlow(soft.all) || drawn || changed;
       }
+      const signsMs = dt === Infinity ? (sliceMs ?? Infinity) : SIGNS_MS;
+      if (!signs) makeSigns(performance.now() + signsMs);
       if (!signs) return changed;
       if (guide !== state.stationGuide)
         signs.setGuide((guide = state.stationGuide));
@@ -603,6 +616,7 @@ export function createStationVessel(
           frame,
           performance.now() / 1000,
           state.reducedMotion ?? false,
+          signsMs,
         ) || changed
       );
     },
@@ -708,7 +722,6 @@ export function createStationVessel(
     },
     pages,
     dispose() {
-      disposed = true;
       pages?.dispose();
       screens.dispose();
       cameras.dispose();

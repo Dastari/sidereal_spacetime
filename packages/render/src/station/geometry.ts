@@ -8,6 +8,7 @@ import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { createCompactMesh } from "../compact-geometry";
+import { finishSteps } from "../steps";
 
 /** The nine paint slots of the station kit, in palette order, then the
  * two lamp colours dimmed: vertex colour does not dim a glowing surface. Last
@@ -246,24 +247,22 @@ export function createStationGeometry(
   /** Corners that decide where the parts are cut. */
   let body = Infinity;
 
-  /** One mesh of some of the triangles, with only the corners they use. */
   /** Yield while packing a busy part without adding draws to the finished station. */
   function* packed(part: readonly number[]) {
-    const at = new Map<number, number>(),
+    const at = new Uint32Array(positions.length / 3), corners:number[] = [],
       index = new Uint32Array(part.length);
     for (let i = 0; i < part.length; i++) {
       if (i && i % 3072 === 0) yield;
       const corner = part[i]!;
-      let own = at.get(corner);
-      if (own === undefined) at.set(corner, (own = at.size));
-      index[i] = own;
+      index[i] = (at[corner] ||= corners.push(corner)) - 1;
     }
     const data = new VertexData();
-    const points = new Float32Array(at.size * 3),
-      directions = new Float32Array(at.size * 3),
-      paint = new Float32Array(at.size * 2),
-      light = new Float32Array(at.size * 4);
-    for (const [corner, own] of at) {
+    const points = new Float32Array(corners.length * 3),
+      directions = new Float32Array(corners.length * 3),
+      paint = new Float32Array(corners.length * 2),
+      light = new Float32Array(corners.length * 4);
+    for (let own = 0; own < corners.length; own++) {
+      const corner = corners[own]!;
       if (own && own % 1024 === 0) yield;
       for (let k = 0; k < 3; k++) {
         points[own * 3 + k] = positions[corner * 3 + k]!;
@@ -278,7 +277,7 @@ export function createStationGeometry(
     data.normals = directions;
     data.uvs2 = paint;
     data.colors = light;
-    data.indices = at.size < 65_536 ? new Uint16Array(index) : index;
+    data.indices = corners.length < 65_536 ? new Uint16Array(index) : index;
     return data;
   }
   function meshOf(name: string, scene: Scene, data: VertexData, held: boolean) {
@@ -714,8 +713,4 @@ export const STATION_TABLE_ROWS = STATION_PALETTE_ROWS * STATION_TABLE_BLOCKS;
 /** The first row after the districts: paint sets of the kit and furniture. */
 export const STATION_PAINT_SET_ROW = 16;
 
-export function finishSteps<T>(work: Generator<void, T>): T {
-  let step = work.next();
-  while (!step.done) step = work.next();
-  return step.value;
-}
+export { finishSteps };

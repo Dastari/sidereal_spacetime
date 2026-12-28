@@ -205,7 +205,7 @@ const all = new WeakMap<Scene, AppearFades>();
 export const appearFades = (scene: Scene) => all.get(scene);
 
 const drawable = (node: TransformNode) =>
-  renderRootReady(node) &&
+  renderRootReady(node, false, true) &&
   (!(node instanceof AbstractMesh) ||
     !node.getTotalVertices() ||
     node.isReady(true));

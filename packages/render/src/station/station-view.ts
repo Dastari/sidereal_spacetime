@@ -68,6 +68,7 @@ import {
 } from "./pieces";
 import type { Point3 } from "./geometry";
 import { stationRoomSteps, type StationRoomView } from "./room-mesh";
+import { stepUntil } from "../steps";
 
 const COVERED = 0x10000000;
 /** Time in a frame for rooms out of view: this share of a frame, but at least
@@ -384,12 +385,30 @@ export function createStationView(
     startedNode?.dispose();
     started = startedNode = undefined;
   }
+  /** Rooms that get more or less detail, a little in each frame. */
+  const details = new Map<string, Generator<void, void>>();
+  /** Goes on with it until it is there or the time is up, at least one step.
+   * True when the picture of the room changed. */
+  function detailUntil(
+    id: string,
+    view: StationRoomView,
+    near: boolean,
+    player: StationPoint,
+    own: boolean,
+    until: number,
+  ) {
+    let work = details.get(id);
+    if (!work) {
+      work = view.detail(near, player, own);
+      if (!work) return false;
+      details.set(id, work);
+    }
+    if (!stepUntil(work, until)) return false;
+    details.delete(id);
+    return true;
+  }
   const canBuild = (id: string) =>
     tried.has(id) || (options.ready?.(station, id) ?? true);
-  function room(id: string) {
-    if (!tried.has(id)) buildUntil(id, Infinity);
-    return rooms.get(id);
-  }
   const facade: StationRooms = {
     node: (id) => rooms.get(id)?.node,
     get visible() {
@@ -598,6 +617,8 @@ export function createStationView(
   function release(id: string) {
     if (started?.id === id) giveUp();
     remote.delete(id);
+    details.get(id)?.return();
+    details.delete(id);
     rooms.get(id)?.node.dispose();
     rooms.delete(id);
     shown.delete(id);
@@ -630,13 +651,13 @@ export function createStationView(
       : (stationDoorstep(station, deck, player) ?? player);
   /** Out of view: builds the rooms that come near, bit by bit, and releases the
    * far ones, one in a frame. */
-  function tend(frame: StationViewFrame) {
+  const tendMs = (dt: number) =>
+    Math.min(TEND.to, Math.max(TEND.from, dt * 1000 * TEND.share));
+  function tend(frame: StationViewFrame, ms: number) {
     clock += frame.dt;
     const { deck } = frame,
       player = doorstepOf(frame),
-      until =
-        performance.now() +
-        Math.min(TEND.to, Math.max(TEND.from, frame.dt * 1000 * TEND.share));
+      until = performance.now() + ms;
     const key = `${deck}:${player.map((v) => Math.round(v / LOOK_AGAIN_M)).join()}`;
     if (key !== aheadOf && !looking) {
       aheadOf = key;
@@ -671,6 +692,19 @@ export function createStationView(
       if (!lenses) wanted.set(next, clock);
       if (!buildUntil(next, until, lenses)) return;
       rooms.get(next)?.node.setEnabled(false);
+      if (performance.now() > until) return;
+    }
+    // What the room next door will show at once is there when its door opens.
+    const near = lastBuildFocus?.player;
+    for (const id of near ? walking : []) {
+      const view = rooms.get(id);
+      if (!view || visible.has(id)) continue;
+      const wanted =
+        view.structureNear || structureIsNear(id, near!, undefined);
+      if (detailUntil(id, view, wanted, near!, false, until)) {
+        view.furniture.update(near!, false);
+        view.syncBatches();
+      }
       if (performance.now() > until) return;
     }
     for (const id of rooms.keys())
@@ -820,9 +854,9 @@ export function createStationView(
         else if (given !== undefined) see.delete(id);
       }
       const first = frame.dt === Infinity,
+        begun = performance.now(),
         until =
-          performance.now() +
-          (first ? (frame.sliceMs ?? Infinity) : OVERVIEW_SLICE_MS),
+          begun + (first ? (frame.sliceMs ?? Infinity) : OVERVIEW_SLICE_MS),
         cutFrom: StationPoint = frame.overview
           ? [
               frame.player[0] - frame.toCamera[0] * FAR_BEHIND_M,
@@ -842,28 +876,29 @@ export function createStationView(
       const late = new Set([...inView].filter((id) => !canBuild(id)));
       settled = !late.size;
       if (late.size) next = new Set([...inView].filter((id) => !late.has(id)));
-      if (first || frame.overview) {
-        let left = !!late.size;
-        // The room of the player first, the others as time allows.
-        const missing = [...inView]
-          .filter((id) => !tried.has(id) && !late.has(id))
-          .sort((a, b) => Number(b === own) - Number(a === own));
-        for (const [i, id] of missing.entries()) {
-          if (i && performance.now() > until) {
-            left = true;
-            break;
-          }
-          room(id);
-          if (first)
-            loadProgress.advance(
-              "place",
-              [...inView].filter((id) => tried.has(id)).length /
-                (inView.size + 1),
-              station.rooms.get(id)?.name,
-            );
-        }
-        if (first && left) settled = false;
-        if (left) next = new Set([...inView].filter((id) => tried.has(id)));
+      // The room of the player first, then the one that was begun, the others as
+      // time allows. Who stands in a room sees its floor at once.
+      const missing = [...inView]
+        .filter((id) => !tried.has(id) && !late.has(id))
+        .sort(
+          (a, b) =>
+            Number(b === own) - Number(a === own) ||
+            Number(b === started?.id) - Number(a === started?.id),
+        );
+      for (const id of missing) {
+        if (!buildUntil(id, id === own && !first ? Infinity : until)) break;
+        if (first)
+          loadProgress.advance(
+            "place",
+            [...inView].filter((id) => tried.has(id)).length /
+              (inView.size + 1),
+            station.rooms.get(id)?.name,
+          );
+        if (performance.now() > until) break;
+      }
+      if (missing.some((id) => !tried.has(id))) {
+        if (first) settled = false;
+        next = new Set([...inView].filter((id) => tried.has(id)));
       }
       const fading =
         !!next.size &&
@@ -872,49 +907,40 @@ export function createStationView(
       if (moved) {
         visible = fade.visible;
         changed = true;
-        for (const id of visible) room(id);
         for (const [id, { node }] of rooms) node.setEnabled(visible.has(id));
       }
-      if (!first && !moved) tend(frame);
-      // One square of furniture in full detail a frame, so walking stays even.
-      let most = first ? Infinity : 1;
-      let structureUp = first ? Infinity : 2;
-      const sliced = first && frame.sliceMs !== undefined;
-      let started = false;
-      for (const id of visible) {
+      // Rooms in view get their details in the same part of a frame that the
+      // rooms next door are built in: half of it for each while both have work.
+      const share = first ? Infinity : tendMs(frame.dt),
+        detailsUntil = first ? until : performance.now() + share / 2;
+      let worked = false;
+      const refine = (id: string, view: StationRoomView) => {
+        if (worked && performance.now() > detailsUntil) {
+          if (first) settled = false;
+          return false;
+        }
+        const done = detailUntil(
+          id,
+          view,
+          structureIsNear(id, frame.player, own, view.structureNear),
+          frame.player,
+          id === own,
+          detailsUntil,
+        );
+        worked ||= done || details.has(id);
+        if (first && details.has(id)) settled = false;
+        return done;
+      };
+      for (const id of [...visible].sort(
+        (a, b) => Number(b === own) - Number(a === own),
+      )) {
         const view = rooms.get(id),
           state = shown.get(id)!;
         let roomChanged = moved;
         if (view) {
-          const wantNear = structureIsNear(
-            id,
-            frame.player,
-            own,
-            view.structureNear,
-          );
-          if (
-            wantNear !== view.structureNear &&
-            (!wantNear || id === own || first || structureUp > 0)
-          ) {
-            if (view.setStructureNear(wantNear)) {
-              changed = roomChanged = true;
-              if (wantNear && !first && id !== own) structureUp--;
-            }
-          }
-        }
-        if (sliced)
-          while (true) {
-            if (started && performance.now() > until) {
-              settled = false;
-              break;
-            }
-            if (!view?.furniture.update(frame.player, id === own, 1)) break;
-            // Something is made in every frame, however slow the computer.
-            started = changed = roomChanged = true;
-          }
-        else if (view?.furniture.update(frame.player, id === own, most)) {
-          changed = roomChanged = true;
-          most--;
+          if (refine(id, view)) changed = roomChanged = true;
+          if (view.furniture.update(frame.player, id === own))
+            changed = roomChanged = true;
         }
         view?.sides.forEach(({ side, full, low }, i) => {
           const isLow = stationWallIsLow(side, cutFrom, frame.toCamera);
@@ -927,6 +953,7 @@ export function createStationView(
         });
         if (roomChanged) view?.syncBatches();
       }
+      if (!first && !moved) tend(frame, worked ? share / 2 : share);
       if (changed) {
         light();
         shadeFloors();

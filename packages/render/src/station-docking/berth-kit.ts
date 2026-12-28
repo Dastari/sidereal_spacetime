@@ -18,7 +18,11 @@ import {
 } from "@sidereal/sim/station-docking";
 import { setMeshRole } from "../mesh-roles";
 import { alwaysOpens } from "../see-player";
-import { createStationGeometry, type StationSink } from "../station/geometry";
+import {
+  createStationGeometry,
+  finishSteps,
+  type StationSink,
+} from "../station/geometry";
 import {
   createStationMaterials,
   STATION_OUTSIDE_ROW,
@@ -102,7 +106,7 @@ export type Put = (
   slot?: StampOptions["slot"],
 ) => void;
 /** `sink` for shapes that are no pieces of the kit; there is none for the glass. */
-type Draw = (put: Put, sink?: StationSink) => void;
+export type Draw = (put: Put, sink?: StationSink) => void;
 /** `near` for people on foot, `far` as the hull is drawn from space. */
 export type BerthDetail = "near" | "far";
 
@@ -231,10 +235,15 @@ export function createBerthKit(
     uses: number;
   }
   const sources = new Map<string, Source>();
-  function source(key: string, detail: BerthDetail, draw: Draw) {
-    let found = sources.get(key);
-    if (found) return found;
-    found = { meshes: [], uses: 0 };
+  /** The most work of a berth is here: it can be done over some pictures (#1904). */
+  function* sourceSteps(
+    key: string,
+    detail: BerthDetail,
+    draw: Draw,
+  ): Generator<void, Source> {
+    const known = sources.get(key);
+    if (known) return known;
+    const found: Source = { meshes: [], uses: 0 };
     const lod = detail === "near" ? 0 : 1;
     for (const clear of [false, true]) {
       const geometry = createStationGeometry(STATION_OUTSIDE_ROW);
@@ -259,8 +268,9 @@ export function createBerthKit(
         },
         clear ? undefined : geometry,
       );
+      yield;
       if (!clear)
-        geometry.light(
+        yield* geometry.lightSteps(
           geometry.lamps.map(({ at, watts, slot, row }) => ({
             at,
             watts,
@@ -268,6 +278,7 @@ export function createBerthKit(
           })),
           1,
         );
+      yield;
       const mesh = geometry.build(
         `berth-source:${key}${clear ? ":glass" : ""}`,
         scene,
@@ -280,10 +291,22 @@ export function createBerthKit(
       if (!clear) alwaysOpens(mesh);
       found.meshes.push(mesh);
     }
+    // Somebody needed it at once in the meantime.
+    const first = sources.get(key);
+    if (first) {
+      for (const mesh of found.meshes) mesh.dispose();
+      return first;
+    }
     sources.set(key, found);
     return found;
   }
+  const source = (...asked: Parameters<typeof sourceSteps>) =>
+    finishSteps(sourceSteps(...asked));
   return {
+    /** What `part` will copy for this key, a little with each step. */
+    *ahead(key: string, detail: BerthDetail, draw: Draw) {
+      yield* sourceSteps(`${key}:${detail}`, detail, draw);
+    },
     /** One part of a berth. The same key always draws the same. */
     part(
       name: string,
