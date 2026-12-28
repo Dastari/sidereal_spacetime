@@ -9,12 +9,14 @@ const { tables } = world.schemaType as Any;
 test("remembers by the primary key, and only rows that come back as they were written", () => {
   for (const [name, [key, list]] of Object.entries<Any>(REMEMBERED)) {
     const { columns, resolvedIndexes } = tables[name];
-    expect(columns[key].columnMetadata.isPrimaryKey, name).toBe(true);
-    // The database rounds these, and memory would not.
-    for (const [column, { typeBuilder }] of Object.entries<Any>(columns))
-      expect(typeBuilder.algebraicType.tag, name + "." + column).not.toBe(
-        "F32",
-      );
+    expect(columns[key]?.columnMetadata.isPrimaryKey, name).toBe(true);
+    // The database rounds an F32 and memory would not; a copy of a row shares its lists and objects.
+    for (const [column, { typeBuilder }] of Object.entries<Any>(columns)) {
+      const { tag, value } = typeBuilder.algebraicType;
+      expect(["F32", "Array"], name + "." + column).not.toContain(tag);
+      if (tag === "Product")
+        expect(value.elements, name + "." + column).toHaveLength(1);
+    }
     if (list) {
       const [column] = resolvedIndexes.find(
         (i: Any) => i.name === list,

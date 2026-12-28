@@ -42,6 +42,25 @@ export const REMEMBERED = {
   activeCharacterSession: ["owner"],
   input: ["characterId"],
   inputControl: ["characterId"],
+  connectionPresence: ["connectionId"],
+  retiredIdentity: ["source"],
+  characterVitals: ["characterId"],
+  characterProgress: ["characterId"],
+  characterPlace: ["id"],
+  characterQuest: ["id"],
+  constructionLocation: ["characterId"],
+  crewSpotRoom: ["id", "by_character"],
+  crewStance: ["characterId"],
+  crewReader: ["characterId"],
+  couchSeat: ["characterId"],
+  arenaFighter: ["characterId"],
+  // One station serves everybody on it. A line of machines is a large row.
+  stationBerthClaim: ["shipId", "by_station"],
+  stationDoorState: ["id", "by_station"],
+  stationHatch: ["key", "by_station"],
+  factoryLine: ["id", "by_instance"],
+  contentDefinition: ["definitionRef"],
+  ruleHealth: ["definition"],
 } as const satisfies Partial<
   Record<keyof Db, readonly [key: string, list?: string]>
 >;
