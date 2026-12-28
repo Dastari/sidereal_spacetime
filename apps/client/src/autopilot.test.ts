@@ -95,8 +95,8 @@ it("tells everybody aboard where the ship flies, hits on the way and why it ende
         false,
       ),
     line = (ship: { x: number; y: number }) => routeLine(route(ship));
-  expect(line({ x: 0, y: 0 })).toBe("Dock · 25 s left");
-  expect(line({ x: 0, y: 19_990 })).toBe("Dock · 5 s left");
+  expect(line({ x: 0, y: 0 })).toBe("25 s left · Dock");
+  expect(line({ x: 0, y: 19_990 })).toBe("5 s left · Dock");
   // The bar moves only together with the words.
   expect(route({ x: 0, y: 19_990 }).progress).toBeCloseTo(0.9995);
   expect(route({ x: 0, y: 19_991 })).toBe(route({ x: 0, y: 19_990 }));

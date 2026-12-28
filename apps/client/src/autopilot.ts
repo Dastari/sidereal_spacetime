@@ -181,9 +181,9 @@ export function createShipRoute() {
     return way.at;
   };
 }
-/** The same in one row of words. */
+/** The same in one row of words. A narrow screen cuts its end: that is the name, never the time. */
 export const routeLine = ({ goal, left }: ShipRoute) =>
-  [goal, left].filter(Boolean).join(" · ");
+  [left, goal].filter(Boolean).join(" · ");
 /** A station near enough to ask for a berth, and none asked for yet. */
 type Port = Pick<
   DockingPanelState,
