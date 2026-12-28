@@ -20,7 +20,8 @@ from fontTools.ttLib import TTFont
 FONTS = Path(__file__).resolve().parents[1] / "packages/canvas-ui/src/fonts"
 SPLIT = ["FiraSans-Regular", "GeistMono-Regular", "Rajdhani-Bold"]
 # "Orbitron" is a reserved name: that font may be packed, but not cut.
-WHOLE = ["Orbitron-Variable"]
+# Rebuild the original outlines with scripts/sidereal_display.py.
+WHOLE = ["Orbitron-Variable", "SiderealDisplay-Regular"]
 # No combining marks here: with them the browser would build a rarer letter from
 # this file (a "t" and a caron) in place of asking for the right one.
 FIRST = [range(0x0, 0x100), range(0x2000, 0x2C00)]
@@ -70,4 +71,4 @@ for name in SPLIT:
     cut(source, f"{name}-more", more)
     print(f"  more: {ranges(more)}")
 for name in WHOLE:
-    write(TTFont(FONTS / f"{name}.ttf"), name)
+    write(TTFont(FONTS / f"{name}.ttf", recalcTimestamp=name != "SiderealDisplay-Regular"), name)
