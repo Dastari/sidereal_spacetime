@@ -38,5 +38,5 @@ export function bountyCosts() {
     252 * shipAmmoPrice("ac-30mm"),
     732 * shipAmmoPrice("pd-20mm"),
   );
-  return `In two fights, ammunition cost about ${ammo} and repairs ${range(Math.ceil(sheet), Math.ceil(repair))}. `;
+  return `Based on two fights, allow ${ammo} for ammunition and ${range(Math.ceil(sheet), Math.ceil(repair))} for repairs per fight. `;
 }

@@ -7,6 +7,8 @@ import { shipBerths } from "@sidereal/sim/station-docking";
 import { parseCargo } from "@sidereal/sim/station-economy";
 import * as worldModule from "./index";
 import { remember } from "./captain-memory";
+import { stepShipSalvageBeams } from "./ship-salvage-beam";
+import type { ownFlightCalls } from "./flight-calls";
 import { CAPTAIN_RULES } from "@sidereal/content/shop-economy";
 import { CREDITS } from "@sidereal/content/currencies";
 import { moneyOf } from "./wallet";
@@ -317,6 +319,35 @@ test("the captain remembers only a visible attacker, loses one load and returns 
     .filter((i) => i.definitionId === "water-ice")
     .reduce((sum, i) => sum + i.quantity, 0);
   expect(total).toBe(36);
+  // Approach the loose cargo from outside the wreck and recover its ice.
+  const ice = crates.find((c) =>
+    [...v.db.inventoryItem.by_container.filter(c.containerId)].some(
+      (i) => i.definitionId === "water-ice",
+    ),
+  )!;
+  const wreck = shipMotionOf(v.db, ship.shipId)!;
+  const a = Math.atan2(ice.y - wreck.y, ice.x - wreck.x);
+  v.move({
+    x: ice.x + 40 * Math.cos(a),
+    y: ice.y + 40 * Math.sin(a),
+    vx: 0,
+    vy: 0,
+  });
+  const aboard = () =>
+    [...v.db.shipCargoContainer.by_ship.filter(v.shipId)]
+      .flatMap((c) => [...v.db.inventoryItem.by_container.filter(c.id)])
+      .reduce(
+        (sum, i) => sum + (i.definitionId === "water-ice" ? i.quantity : 0),
+        0,
+      );
+  const before = aboard();
+  v.run(v.pilot.auth, (ctx) =>
+    worldModule.collectSalvage(ctx, { shipId: v.shipId, salvageId: ice.id }),
+  );
+  v.advanceMicros(8n * SECOND);
+  v.stepShipPowerTicks(1);
+  v.operator(stepShipSalvageBeams);
+  expect(aboard() - before).toBe(36);
   v.advanceMicros(captain().due - v.now());
   v.operator((ctx) => stepCaptains(ctx, undefined));
   expect(captain()).toMatchObject({ stage: "bar", small: true, quantity: 0 });
@@ -338,10 +369,28 @@ test("a pilot who volunteers and covers a real approach gets paid once by the ar
       quantity: 36,
       fee: 12n,
     });
-    remember(ctx, id, v.characterId, "offer");
   });
   v.move({ x: v.host.x - 1500, y: v.host.y + 900, vx: 0, vy: 0 });
   v.until(() => !!v.freighter(), 140);
+  v.move({ x: v.at().x + 225, y: v.at().y, vx: 0, vy: 0 });
+  v.stepWorldTicks(2);
+  const call = () =>
+    (worldModule.ownFlightCalls as unknown as typeof ownFlightCalls)(
+      v.harness.viewContext(v.pilot.auth),
+    ).find((row) => row.shipId === v.freighter()!.shipId);
+  const offer = call()!;
+  expect(offer).toMatchObject({ kind: "escort", credits: 12n });
+  const { shipId, kind, since, credits: fee } = offer;
+  v.run(v.pilot.auth, (ctx) =>
+    worldModule.answerFlightCall(ctx, {
+      shipId,
+      kind,
+      since,
+      credits: fee,
+      sequence: v.next(),
+    }),
+  );
+  expect(call()?.kind).toBe("cover");
   for (let i = 0; i < 14 && !captain().covered; i++) {
     v.move({ x: v.at().x + 225, y: v.at().y, vx: 0, vy: 0 });
     v.stepWorldTicks(20);
