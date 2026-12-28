@@ -20,7 +20,9 @@ test("rock detail stops at zero weight while coarse crystals still use both grai
   const scene = new Scene(new NullEngine()),
     plugin = rockMaterial(scene).pluginManager!.getPlugin("RockGrain")!;
   for (const language of [ShaderLanguage.GLSL, ShaderLanguage.WGSL]) {
-    const code = plugin.getCustomCode("fragment", language)!.CUSTOM_FRAGMENT_BEFORE_LIGHTS!.replace(/\s+/g, "");
+    const code = plugin
+      .getCustomCode("fragment", language)!
+      .CUSTOM_FRAGMENT_BEFORE_LIGHTS!.replace(/\s+/g, "");
     expect(code).toContain("if(rockNear>0.0||rockBig>0.0){rockE=rockGrain(");
     expect(code).toContain("if(rockFine>0.0){rockB=rockGrain(");
     expect(code).toContain("if(rockFine>0.0){rockF=rockShard(");
