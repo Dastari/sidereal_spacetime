@@ -509,7 +509,7 @@ export function openBuildLineService(
     )?.elevation;
     const { localX, localY } = actor;
     const room = rooms.find((r) => !elevation && inBox(r, localX, localY));
-    if (!room) return "Go into a cargo room to build a line";
+    if (!room) return locked() ?? "Go into a cargo room to build a line";
     const lines = [...db.visibleFactoryLines.iter()]
       .filter((row) => row.instanceId === actor.shipId && row.deckId === deckId)
       .map((row) => ({
