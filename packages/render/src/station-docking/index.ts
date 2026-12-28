@@ -1081,7 +1081,10 @@ export function createStationDockingView(
     Promise.all([fetchKit(), made.guns.loaded]).then(go, go);
     appearFades(scene)?.arrive(
       made.root,
-      () => loaded && (!kit || made.berthed) && renderRootReady(made.root),
+      () =>
+        loaded &&
+        (!kit || made.berthed) &&
+        renderRootReady(made.root, false, true),
     );
   }
   const drawn = () => (shown ? station : undefined);
