@@ -113,7 +113,7 @@ uniform vec4 shipPlace[${SHIPS}];
 uniform vec4 shipSize[${SHIPS}];
 uniform vec3 eye;
 uniform vec4 look; // black 0..1, half depth range, near depth, distance without rooms
-uniform vec3 counts;
+uniform vec4 counts;
 uniform vec4 roomPlace[${ROOMS}];
 uniform vec4 roomSize[${ROOMS}];
 uniform vec4 pitPlace[${PITS}];
@@ -124,8 +124,7 @@ void main() {
   vec3 dir = normalize(vFar.xyz/vFar.w-eye);
   dir += vec3(lessThan(abs(dir),vec3(1e-5)))*2e-5;
   float leaves = -1.0;
-  for (int i=0;i<${ROOMS};i++) {
-    if (float(i)>=counts.x) break;
+  for (int i=0;i<int(counts.x);i++) {
     vec4 place = roomPlace[i], size = roomSize[i];
     // Not "from": WebGPU keeps that word for itself.
     vec2 start = eye.xz-place.xy, u = place.zw, v = vec2(-u.y,u.x);
@@ -144,8 +143,7 @@ void main() {
   }
   // Through the hole of a stair or shaft one sees down to the next floor. Only
   // through the hole: past the edge of the deck the pit stays covered.
-  if (dir.y<0.0) for (int i=0;i<${PITS};i++) {
-    if (float(i)>=counts.z) break;
+  if (dir.y<0.0) for (int i=0;i<int(counts.z);i++) {
     vec4 place = pitPlace[i], size = pitSize[i];
     float t = (size.z-eye.y)/dir.y;
     vec2 at = eye.xz+dir.xz*t-place.xy, u = place.zw;
@@ -153,8 +151,7 @@ void main() {
       leaves = max(leaves,(size.w-eye.y)/dir.y);
   }
   float clear = 0.0;
-  for (int i=0;i<${OPENINGS};i++) {
-    if (float(i)>=counts.y) break;
+  for (int i=0;i<int(counts.y);i++) {
     vec4 ends = openingEnds[i], size = openingSize[i];
     vec2 along = ends.zw-ends.xy;
     float width = length(along);
@@ -162,7 +159,7 @@ void main() {
     vec2 out2 = vec2(-along.y,along.x);
     // Out through the glass, as the last thing the sight does in the station.
     float outward = dot(dir.xz,out2);
-    if (size.w>0.5&&outward>0.0) {
+    if (outward>0.0) {
       float t = dot(ends.xy-eye.xz,out2)/outward;
       vec3 hit = eye+dir*t;
       float u = dot(hit.xz-ends.xy,along);
@@ -172,9 +169,8 @@ void main() {
   }
   // A docked ship and its collar stand on black.
   float under = 0.0;
-  for (int i=0;i<${SHIPS};i++) {
+  if (dir.y<0.0) for (int i=0;i<int(counts.w);i++) {
     vec4 place = shipPlace[i], size = shipSize[i];
-    if (size.x<=0.0||dir.y>=0.0) break;
     float ground = (size.z-eye.y)/dir.y;
     vec2 at = eye.xz+dir.xz*ground-place.xy;
     float away = dot(at,place.zw), side = abs(dot(at,vec2(-place.w,place.z)));
@@ -222,7 +218,7 @@ export function createStationSurround(scene: Scene) {
     eye = new Vector3(),
     player = new Vector3(),
     look = new Vector4(),
-    counts = new Vector3();
+    counts = new Vector4();
   const build = () => {
     material = new ShaderMaterial(
       "station-surround",
@@ -330,25 +326,22 @@ export function createStationSurround(scene: Scene) {
       ),
     );
   }
-  function setOpenings() {
+  // The full list drives fades and outside visibility. Only drawn panes in the
+  // padded view can clear the black. Cache their 24 bits across camera moves.
+  let packedMask = -1, liveCount = 0;
+  function setOpenings(mask: number) {
+    if (mask === packedMask) return;
+    packedMask = mask;
+    const live = openings.filter((_, i) => mask & (1 << i));
+    liveCount = live.length;
+    // Keep one inert vec4 bound when there are no visible openings.
     material!.setArray4(
       "openingEnds",
-      fill(
-        openings.flatMap(({ a, b }) => [a[0], -a[1], b[0], -b[1]]),
-        OPENINGS,
-      ),
+      liveCount ? live.flatMap(({ a, b }) => [a[0], -a[1], b[0], -b[1]]) : [0, 0, 0, 0],
     );
     material!.setArray4(
       "openingSize",
-      fill(
-        openings.flatMap(({ floor, top, shown, drawn }) => [
-          floor,
-          shown,
-          top,
-          drawn ? 1 : 0,
-        ]),
-        OPENINGS,
-      ),
+      liveCount ? live.flatMap(({ floor, top, shown }) => [floor, shown, top, 0]) : [0, 0, 0, 0],
     );
   }
 
@@ -490,14 +483,14 @@ export function createStationSurround(scene: Scene) {
           )
         ) {
           openings = next;
-          setOpenings();
+          packedMask = -1;
           changed = true;
         }
       } else {
         dark = Math.max(0, dark - step);
         if (openings.length) {
           openings = [];
-          setOpenings();
+          packedMask = -1;
           changed = true;
         }
       }
@@ -511,12 +504,18 @@ export function createStationSurround(scene: Scene) {
         root.getWorldMatrix().multiplyToRef(camera.getViewMatrix(), local);
         local.multiplyToRef(camera.getProjectionMatrix(), toClip);
         toClip.invertToRef(fromClip);
-        for (const opening of openings) {
+        let mask = 0;
+        for (let i = 0; i < openings.length; i++) {
+          const opening = openings[i]!;
           const seen = windowInPicture(opening, toClip);
-          if (seen && opening.drawn) skyS = STAYS_S;
+          if (seen && opening.drawn) {
+            skyS = STAYS_S;
+            if (opening.shown > 0) mask |= 1 << i;
+          }
           // Pads and collars stand at a way out and are seen from its room without it.
           if (seen || opening.way) outsideS = STAYS_S;
         }
+        setOpenings(mask);
         material!
           .setMatrix("toClip", toClip)
           .setMatrix("fromClip", fromClip)
@@ -530,7 +529,7 @@ export function createStationSurround(scene: Scene) {
               inside ? 0 : NEARBY_M,
             ),
           )
-          .setVector3("counts", counts.set(rooms, openings.length, pits));
+          .setVector4("counts", counts.set(rooms, liveCount, pits, ships));
       }
       skySeen = !!openings.length && skyS > 0;
       outsideSeen = !!openings.length && outsideS > 0;
@@ -580,7 +579,7 @@ uniform shipPlace: array<vec4f, ${SHIPS}>;
 uniform shipSize: array<vec4f, ${SHIPS}>;
 uniform eye: vec3f;
 uniform look: vec4f;
-uniform counts: vec3f;
+uniform counts: vec4f;
 uniform roomPlace: array<vec4f, ${ROOMS}>;
 uniform roomSize: array<vec4f, ${ROOMS}>;
 uniform pitPlace: array<vec4f, ${PITS}>;
@@ -592,8 +591,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
   var dir: vec3f = normalize(fragmentInputs.vFar.xyz / fragmentInputs.vFar.w - uniforms.eye);
   dir += select(vec3f(0.0), vec3f(1.0), abs(dir) < vec3f(1e-5)) * 2e-5;
   var leaves: f32 = -1.0;
-  for (var i: i32 = 0; i < ${ROOMS}; i++) {
-    if (f32(i) >= uniforms.counts.x) { break; }
+  for (var i: i32 = 0; i < i32(uniforms.counts.x); i++) {
     let place = uniforms.roomPlace[i];
     let size = uniforms.roomSize[i];
     let start = uniforms.eye.xz - place.xy;
@@ -613,8 +611,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     if (d.y < 0.0 && ground > 0.0 && at.x < size.x - ${WALL_M.toFixed(2)} && at.y < size.y - ${WALL_M.toFixed(2)}) { leave = max(leave, ground - ${CHANNEL_M.toFixed(2)} / d.y); }
     if (leave > max(enter, 0.0)) { leaves = max(leaves, leave); }
   }
-  if (dir.y < 0.0) { for (var i: i32 = 0; i < ${PITS}; i++) {
-    if (f32(i) >= uniforms.counts.z) { break; }
+  if (dir.y < 0.0) { for (var i: i32 = 0; i < i32(uniforms.counts.z); i++) {
     let place = uniforms.pitPlace[i];
     let size = uniforms.pitSize[i];
     let t = (size.z - uniforms.eye.y) / dir.y;
@@ -623,8 +620,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     if (t > 0.0 && abs(dot(at, u)) < size.x && abs(dot(at, vec2f(-u.y, u.x))) < size.y) { leaves = max(leaves, (size.w - uniforms.eye.y) / dir.y); }
   } }
   var clear: f32 = 0.0;
-  for (var i: i32 = 0; i < ${OPENINGS}; i++) {
-    if (f32(i) >= uniforms.counts.y) { break; }
+  for (var i: i32 = 0; i < i32(uniforms.counts.y); i++) {
     let ends = uniforms.openingEnds[i];
     let size = uniforms.openingSize[i];
     var along: vec2f = ends.zw - ends.xy;
@@ -632,7 +628,7 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     along /= width;
     let out2 = vec2f(-along.y, along.x);
     let outward = dot(dir.xz, out2);
-    if (size.w > 0.5 && outward > 0.0) {
+    if (outward > 0.0) {
       let t = dot(ends.xy - uniforms.eye.xz, out2) / outward;
       let hit = uniforms.eye + dir * t;
       let u = dot(hit.xz - ends.xy, along);
@@ -640,16 +636,15 @@ fn main(input: FragmentInputs) -> FragmentOutputs {
     }
   }
   var under: f32 = 0.0;
-  for (var i: i32 = 0; i < ${SHIPS}; i++) {
+  if (dir.y < 0.0) { for (var i: i32 = 0; i < i32(uniforms.counts.w); i++) {
     let place = uniforms.shipPlace[i];
     let size = uniforms.shipSize[i];
-    if (size.x <= 0.0 || dir.y >= 0.0) { break; }
     let ground = (size.z - uniforms.eye.y) / dir.y;
     let at = uniforms.eye.xz + dir.xz * ground - place.xy;
     let away = dot(at, place.zw);
     let side = abs(dot(at, vec2f(-place.w, place.z)));
     if (away > -${SHIP_TOP_M.toFixed(1)} && away < size.y && side < size.x) { under = max(under, ground - ${BELOW_SHIPS_M.toFixed(1)} / dir.y); }
-  }
+  } }
   let alpha = uniforms.look.x * (1.0 - clear);
   if (alpha < 0.002) { discard; }
   var reach: f32 = select(uniforms.look.w, leaves, leaves > 0.0);
