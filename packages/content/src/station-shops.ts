@@ -833,6 +833,41 @@ export const stationShop = (id: string, plan = planId) =>
 export const freightShopName = (plan: string) =>
   stationShop(FREIGHT_SHOP_ID, plan)?.name ?? "freight counter";
 
+/** What a pilot looks for on a station, the most needed first, and which goods stand for it. */
+const SERVICE_WORDS: readonly (readonly [string, readonly ShopGoods[]])[] = [
+  ["ship fuel", ["ship-fuel"]],
+  ["ship parts", ["engine", "ship-power", "ship-gun", "shield"]],
+  ["ship rounds", ["ship-ammo"]],
+  ["repair stock", ["repair"]],
+  ["weapons", ["sidearm", "rifle", "close", "heavy"]],
+  ["armour", ["armour"]],
+  ["medicine", ["medical"]],
+  ["food", ["food"]],
+];
+/** What the counters of a station trade in, for its card in space and on the map. */
+export function stationTrades(plan: string): readonly string[] {
+  const goods = new Set(
+    STATION_SHOPS.filter((s) => s.planId === plan && !s.closed)
+      .flatMap((s) => s.sells)
+      .flatMap((rule) => rule.goods ?? []),
+  );
+  return [
+    ...SERVICE_WORDS.flatMap(([word, stands]) =>
+      stands.some((g) => goods.has(g)) ? [word] : [],
+    ),
+    ...(materialBuyers(plan, "iron-ore").length ? ["buys ore"] : []),
+  ];
+}
+/** The shops of a station that take this ore or metal by the kilogram. */
+export const materialBuyers = (plan: string, definitionId: string) =>
+  STATION_SHOPS.filter(
+    (s) =>
+      s.planId === plan &&
+      !s.closed &&
+      (s.wants?.includes(definitionId) ||
+        s.sells.some((rule) => rule.ids?.includes(definitionId))),
+  );
+
 /** What weighs more goes to the Freight exchange instead of into the bag. */
 export const SHOP_CARRY_MAX_KG = 20;
 

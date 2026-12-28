@@ -30,7 +30,10 @@ import {
 import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
 import { prefabById } from "@sidereal/content/prefabs";
 import { depotOf, NAMED_BODIES } from "@sidereal/content/star-systems";
+import { CORE_UNFOLDING } from "@sidereal/content/own-station";
 import { berthName, hasDockingControl } from "@sidereal/content/station-plan";
+import { nameText } from "@sidereal/canvas-ui/kit";
+import { materialBuyers, stationTrades } from "@sidereal/content/station-shops";
 import type { DbConnection } from "@sidereal/net";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
@@ -101,6 +104,10 @@ export function readTargetId(key: string | undefined) {
 
 /** A station that a player owns. It is a vessel like a ship; only it stays, and everybody knows of it at
  * any distance. */
+const veinOf = (db: Db, rockId: string) =>
+  [...(db.nearbyFieldRockVeins?.iter() ?? [])].find(
+    (vein) => vein.rockId === rockId,
+  );
 const ownedStation = (db: Db, id: string) =>
   db.visibleOwnStations?.shipId.find(id);
 
@@ -533,8 +540,11 @@ export function targetDetails(
           },
           stats: stats([
             ["Owner", own.mine ? "You" : own.ownerName],
-            ["Size", "Small, 33 × 24 m"],
-            ["Locks", "2, for one ship each"],
+            ["Docking", "Airlock collar"],
+            [
+              "Dock for me",
+              own.welcome ? `Within ${LOCK_CALL_M / 1000} km` : "Pass required",
+            ],
           ]),
           vitals: contactVitals(key, intel),
         });
@@ -616,14 +626,15 @@ export function targetDetails(
     case "station": {
       const row = db.visibleStations.stationId.find(id)!,
         plan = planOf(row),
-        shops = [...db.visibleStationShops.iter()].filter(
-          (shop) => shop.stationId === id && shop.open,
-        ).length,
         berths = shipBerthsOf(plan);
       const services = [
-        plan && hasDockingControl(plan) && "docking control",
+        // Said before one flies there: without it the last metres are flown by hand.
+        plan &&
+          (hasDockingControl(plan)
+            ? "docking control"
+            : berths > 0 && "docking by hand"),
         plan?.berths.some(({ kind }) => kind === "cargo") && "cargo bays",
-        shops > 0 && (shops === 1 ? "1 shop" : `${shops} shops`),
+        ...(plan ? stationTrades(plan.id) : []),
         depotAt(db, from.systemId, row, 1500) && "fuel and rounds",
       ].filter((text) => typeof text === "string");
       return card({
@@ -654,13 +665,16 @@ export function targetDetails(
     case "rock": {
       const row = db.nearbyFieldAsteroids.id.find(id)!,
         shapes = [...(db.nearbyRockShapes?.iter() ?? [])],
-        found = rockContents(
-          row,
-          [...(db.nearbyFieldRockVeins?.iter() ?? [])].find(
-            (vein) => vein.rockId === id,
-          ),
-          shapes,
-        );
+        vein = veinOf(db, id),
+        found = rockContents(row, vein, shapes),
+        buyers =
+          found && vein
+            ? [...db.visibleStations.iter()].flatMap((station) =>
+                materialBuyers(station.planId, vein.primaryMaterialId).map(
+                  (shop) => `${nameText(station.name)}, ${nameText(shop.name)}`,
+                ),
+              )
+            : [];
       return card({
         name: isCarvedRock(row, shapes) ? "Massive asteroid" : "Asteroid",
         category: "Asteroid",
@@ -680,6 +694,7 @@ export function targetDetails(
               : undefined,
           ],
           ["Found in it", found || "Nothing that a laser can cut"],
+          ["Bought at", buyers.join(" · ")],
         ]),
       });
     }
@@ -895,12 +910,20 @@ export function targetView(
         ? { text: "You may enter", tone: "success" }
         : { text: "No pass", tone: "warning" };
     if (!own.welcome)
-      note = `It belongs to ${own.ownerName}, who has not let you in.`;
+      note = `It belongs to ${own.ownerName}. Ask them for a pass to dock.`;
     const m = Math.hypot(own.x - from.x, own.y - from.y),
       { flying } = input;
-    if (lock?.stationId === target.id)
+    if (lock?.stationId === target.id) {
       rows.push({ id: UNDOCK_LOCK, label: "Undock", allowed: true });
-    else if (
+      if (own.welcome)
+        note = "Leave the helm and walk through the docked airlock.";
+    } else if (
+      own.mine &&
+      db.ownShipBuildQueue?.shipId.find(target.id)?.currentLabel ===
+        CORE_UNFOLDING
+    ) {
+      note = "Wait for the core to unfold, then choose Dock for me.";
+    } else if (
       helm &&
       input.docksItself &&
       flying &&
@@ -928,8 +951,17 @@ export function targetView(
           ? { text: "Hostile", tone: "danger" }
           : { text: "Neutral", tone: "success" };
   }
-  if (target.kind === "rock" && helm && !offers.length)
-    note = "This ship has no mining laser for it.";
+  if (target.kind === "rock" && helm && !offers.length) {
+    const rock = db.nearbyFieldAsteroids.id.find(target.id);
+    // An empty rock says so itself. No laser would help there.
+    if (
+      rock &&
+      rockContents(rock, veinOf(db, target.id), [
+        ...(db.nearbyRockShapes?.iter() ?? []),
+      ])
+    )
+      note = "This ship has no mining laser for it.";
+  }
   if (target.kind === "salvage" && !offers.length)
     note = helm
       ? "A salvage projector or a salvage drone brings it aboard. Or go out to it."

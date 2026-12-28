@@ -44,7 +44,13 @@ function step(deck: number, from: Spot, dx: number, dy: number) {
     canOccupyDeck(frame, start, BODY_RADIUS_M),
     `stuck at ${JSON.stringify(from)}`,
   ).toBe(true);
-  const [x, y] = walkDeckCircle(frame, start, [dx, dy], BODY_RADIUS_M).position;
+  // Where one can go, not how fast.
+  const [x, y] = walkDeckCircle(
+    { ...frame, pace: undefined },
+    start,
+    [dx, dy],
+    BODY_RADIUS_M,
+  ).position;
   return Math.hypot(x - from.x - dx, y - from.y - dy) < 1e-6
     ? settle(deck, x, y, from.link)
     : undefined;
@@ -108,6 +114,43 @@ describe("gantries of the test station", () => {
         ).toBe(true);
     });
   }
+
+  it("climbs a ladder hand over hand, however the time is cut into steps", () => {
+    const [ring] = [...stationGantries(KEYSTONE_PLAN).values()].filter(
+        ({ gantry }) => gantry.stairs.some(({ kind }) => kind === "ladder"),
+      ),
+      { id, deck, stairs } = ring!.gantry,
+      { rect } = stairs.find(({ kind }) => kind === "ladder")!;
+    const seconds = [0.02, 0.05, 0.1].map((dt) => {
+      let at = settle(deck, rect[2] + 0.1, (rect[1] + rect[3]) / 2, ""),
+        t = 0;
+      const foot = at.z;
+      for (; at.z < foot + 2.99 && t < 9; t += dt) {
+        const frame = stationDeckFrame(
+          station,
+          "s",
+          deck,
+          CLOSED_PASSAGES,
+          at,
+          at.link,
+        )!;
+        const [x, y] = walkDeckCircle(
+          frame,
+          { shipId: "s", deckId: frame.deckId, position: [at.x, at.y] },
+          [-4.8 * dt, 0],
+          BODY_RADIUS_M,
+        ).position;
+        at = settle(deck, x, y, at.link);
+      }
+      expect(at.link).toBe(id);
+      return t;
+    });
+    for (const t of seconds) {
+      expect(t).toBeGreaterThan(1.5);
+      expect(t).toBeLessThan(2.6);
+    }
+    expect(Math.max(...seconds) - Math.min(...seconds)).toBeLessThan(0.15);
+  });
 
   it("passes over people: from below nobody gets onto it but by the stairs", () => {
     expect(settle(1, 110, 44, "")).toMatchObject({ link: "", z: -5 });

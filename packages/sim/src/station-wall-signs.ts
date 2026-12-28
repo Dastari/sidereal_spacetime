@@ -1,3 +1,4 @@
+import { finishSteps } from "./steps";
 import type { StationFurnish } from "@sidereal/content/station-furnish";
 import { isMedicalLetter } from "@sidereal/content/station-medical-mark";
 import {
@@ -8,6 +9,7 @@ import {
   type StationRoom,
 } from "@sidereal/content/station-plan";
 import {
+  isOverheadSign,
   shortCode,
   stationSigns,
   type StationFacing,
@@ -218,14 +220,39 @@ export function freeWall(
 }
 
 /** Codes and names keep clear of the furniture, if it is given. */
-export function stationWallPrints(
+export const stationWallPrints = (
   plan: StationPlan,
   furnish?: StationFurnish,
-): WallPrint[] {
-  const out: WallPrint[] = [],
-    signs = stationSigns(plan);
+) => finishSteps(printSteps(plan, furnish));
+
+interface PrintLayout {
+  rooms: Map<string, WallPrint[]>;
+  signs?: ReturnType<typeof stationSigns>;
+  all?: WallPrint[];
+}
+function* printSteps(
+  plan: StationPlan,
+  furnish?: StationFurnish,
+  onlyRoom?: string,
+  layout: PrintLayout = { rooms: new Map() },
+): Generator<void, WallPrint[]> {
+  const out: WallPrint[] = [];
   for (const room of plan.rooms) {
+    if (onlyRoom !== undefined && room.id !== onlyRoom) continue;
     if (room.kind === "void") continue;
+    const ready = layout.rooms.get(room.id);
+    if (ready) {
+      out.push(...ready);
+      continue;
+    }
+    yield;
+    // Only a board in the same room can hide its lettering. Keep the full
+    // routing graph when there is one, as its height depends on the directions.
+    const signs = plan.fixtures.some(
+      (f) => f.room === room.id && isOverheadSign(f),
+    )
+      ? (layout.signs ??= stationSigns(plan))
+      : [];
     const own = {
       kind: "room",
       code: shortCode(room),
@@ -333,22 +360,35 @@ export function stationWallPrints(
       .splice(first)
       .map((print) => ({ print, clear: covered(print) <= COVERED.most }));
     const enough = shown.some((p) => p.clear && p.print.kind === "room");
-    out.push(
-      ...shown
-        .filter((p) => p.clear || (p.print.kind === "room" && !enough))
-        .map(({ print }) => print),
-    );
+    const prints = shown
+      .filter((p) => p.clear || (p.print.kind === "room" && !enough))
+      .map(({ print }) => print);
+    layout.rooms.set(room.id, prints);
+    out.push(...prints);
   }
   return out;
 }
 
-const known = new WeakMap<StationPlan | StationFurnish, WallPrint[]>();
+const known = new WeakMap<StationPlan | StationFurnish, PrintLayout>();
 /** The same, worked out once for each plan and its furniture. */
-export function wallPrintsOf(plan: StationPlan, furnish?: StationFurnish) {
+export const wallPrintsOf = (plan: StationPlan, furnish?: StationFurnish) =>
+  finishSteps(wallPrintSteps(plan, furnish));
+/** The same in small steps, for a station that comes near while the game goes on. */
+export function* wallPrintSteps(
+  plan: StationPlan,
+  furnish?: StationFurnish,
+  /** An exterior needs just the walls of the room open to space. */
+  onlyRoom?: string,
+): Generator<void, WallPrint[]> {
   const key = furnish ?? plan;
-  let prints = known.get(key);
-  if (!prints) known.set(key, (prints = stationWallPrints(plan, furnish)));
-  return prints;
+  let layout = known.get(key);
+  if (!layout) known.set(key, (layout = { rooms: new Map() }));
+  if (onlyRoom !== undefined)
+    return (
+      layout.rooms.get(onlyRoom) ??
+      (yield* printSteps(plan, furnish, onlyRoom, layout))
+    );
+  return (layout.all ??= yield* printSteps(plan, furnish, undefined, layout));
 }
 
 /* ------------------------------------------------------------------ roof */

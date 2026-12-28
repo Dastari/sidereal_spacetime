@@ -7,7 +7,10 @@ import type { Scene } from "@babylonjs/core/scene";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { inLampShadow, type LampShadow } from "../lamp-walls";
 import { createCompactMesh } from "../compact-geometry";
+import { packLightAt } from "../packed-light";
+import { finishSteps } from "../steps";
 
 /** The nine paint slots of the station kit, in palette order, then the
  * two lamp colours dimmed: vertex colour does not dim a glowing surface. Last
@@ -56,19 +59,22 @@ export interface StationSink {
     options?: { sides?: number; shade?: number; topRadius?: number },
   ): void;
   /** Ready-made triangles, for kit meshes: positions and normals in metres. */
-  mesh(part: {
-    slot: StationSlot;
-    positions: ArrayLike<number>;
-    normals: ArrayLike<number>;
-    /** Place in a picture, for ships; nothing on a station has one. */
-    uvs?: ArrayLike<number>;
-    shades?: ArrayLike<number>;
-    /** Colour the paint is multiplied by, three numbers each, for `shades`. */
-    tints?: ArrayLike<number>;
-    /** Row of the paint table, when it is not the one of the room. */
-    palette?: number;
-    indices: ArrayLike<number>;
-  }): void;
+  mesh(
+    part: {
+      slot: StationSlot;
+      positions: ArrayLike<number>;
+      normals: ArrayLike<number>;
+      /** Place in a picture, for ships; nothing on a station has one. */
+      uvs?: ArrayLike<number>;
+      shades?: ArrayLike<number>;
+      /** Colour the paint is multiplied by, three numbers each, for `shades`. */
+      tints?: ArrayLike<number>;
+      /** Row of the paint table, when it is not the one of the room. */
+      palette?: number;
+      indices: ArrayLike<number>;
+    },
+    steps?: Generator<void, void>[],
+  ): void;
   /** A lamp that `light` may use. Draws nothing. */
   lamp?(at: Point3, watts: number, slot: StationSlot, palette?: number): void;
   /** A shining surface, for the soft light round it. Draws nothing here. */
@@ -96,6 +102,7 @@ export interface StationLamp {
   row: number;
 }
 export type StationLight = Omit<StationLamp, "slot" | "row"> & {
+  shadow?: LampShadow;
   /** Linear, the strongest part 1. */
   color: readonly [number, number, number];
 };
@@ -144,7 +151,7 @@ function dirtAt(x: number, y: number, z: number) {
   return Math.min(1, Math.max(0, sum * 1.6 - 0.35) + (y < 0.4 ? 0.12 : 0));
 }
 /** A lamp lights nothing beyond this distance, metres. */
-const LAMP_REACH_M = 8;
+export const LAMP_REACH_M = 8;
 const LAMP_GAIN = 0.34;
 
 export interface StationGeometry extends StationSink {
@@ -181,6 +188,11 @@ export interface StationGeometry extends StationSink {
   shades(): readonly number[];
   /** `held` meshes wait for `uploadGeometry`: for the sources of a batch. */
   build(name: string, scene: Scene, held?: boolean): Mesh | undefined;
+  /** Prepare CPU buffers only. An abandoned generator owns no Babylon resources. */
+  packSteps(): Generator<
+    void,
+    (name: string, scene: Scene, held?: boolean) => Mesh | undefined
+  >;
   /**
    * The same picture in meshes of about `STATION_PART_M` each way, so the
    * camera leaves out what is far from the view. `turn` is the direction of the
@@ -244,39 +256,55 @@ export function createStationGeometry(
   /** Corners that decide where the parts are cut. */
   let body = Infinity;
 
-  /** One mesh of some of the triangles, with only the corners they use. */
+  /** Yield while packing a busy part without adding draws to the finished station. */
+  function* packed(part: readonly number[]) {
+    const at = new Uint32Array(positions.length / 3),
+      corners: number[] = [],
+      index = new Uint32Array(part.length);
+    for (let i = 0; i < part.length; i++) {
+      if (i && i % 3072 === 0) yield;
+      const corner = part[i]!;
+      index[i] = (at[corner] ||= corners.push(corner)) - 1;
+    }
+    const data = new VertexData();
+    const points = new Float32Array(corners.length * 3),
+      directions = new Float32Array(corners.length * 3),
+      paint = new Float32Array(corners.length * 2),
+      packedLight = new Uint8Array(corners.length * 4);
+    for (let own = 0; own < corners.length; own++) {
+      const corner = corners[own]!;
+      if (own && own % 1024 === 0) yield;
+      for (let k = 0; k < 3; k++) {
+        points[own * 3 + k] = positions[corner * 3 + k]!;
+        directions[own * 3 + k] = normals[corner * 3 + k]!;
+      }
+      // The second UV set picks the paint slot and district.
+      paint[own * 2] = (paints[corner * 2]! + 0.5) / STATION_PALETTE_COLUMNS;
+      paint[own * 2 + 1] = (paints[corner * 2 + 1]! + 0.5) / STATION_TABLE_ROWS;
+      // Preserve the old float32 rounding while spreading the conversion
+      // across the same checkpoints as the corner copy.
+      const atColor = corner * 4;
+      packLightAt(
+        packedLight,
+        own * 4,
+        Math.fround(colors[atColor]!),
+        Math.fround(colors[atColor + 1]!),
+        Math.fround(colors[atColor + 2]!),
+      );
+    }
+    data.positions = points;
+    data.normals = directions;
+    data.uvs2 = paint;
+    data.indices = corners.length < 65_536 ? new Uint16Array(index) : index;
+    return { data, packedLight };
+  }
   function meshOf(
     name: string,
     scene: Scene,
-    part: readonly number[],
+    { data, packedLight }: { data: VertexData; packedLight: Uint8Array },
     held: boolean,
   ) {
-    if (!part.length) return undefined;
-    const at = new Map<number, number>(),
-      index = part.map((corner) => {
-        let own = at.get(corner);
-        if (own === undefined) at.set(corner, (own = at.size));
-        return own;
-      }),
-      pick = (from: readonly number[], size: number) => {
-        const out = new Float32Array(at.size * size);
-        for (const [corner, own] of at)
-          for (let k = 0; k < size; k++)
-            out[own * size + k] = from[corner * size + k]!;
-        return out;
-      };
-    const data = new VertexData();
-    data.positions = pick(positions, 3);
-    data.normals = pick(normals, 3);
-    // The second UV set (there is no first) picks the paint: column is the slot, row the district.
-    data.uvs2 = pick(paints, 2).map(
-      (value, i) =>
-        (value + 0.5) / (i % 2 ? STATION_TABLE_ROWS : STATION_PALETTE_COLUMNS),
-    );
-    data.colors = pick(colors, 4);
-    data.indices =
-      at.size < 65_536 ? new Uint16Array(index) : new Uint32Array(index);
-    const mesh = createCompactMesh(name, scene, data, { light: "pack", held });
+    const mesh = createCompactMesh(name, scene, data, { packedLight, held });
     mesh.isPickable = false;
     // By its box, not only by its sphere: the sphere round a long low wall
     // reaches far into views that show none of it.
@@ -445,6 +473,35 @@ export function createStationGeometry(
       const [nx, ny, nz] = n;
       fan(points.map(([x, y, z]) => vertex(slot, x, y, z, nx, ny, nz, shade)));
     };
+    // A single facade stamp can be much larger than one frame's budget.
+    // Keep one vertex base across pauses, including for shared corners.
+    function* meshSteps(part: Parameters<StationSink["mesh"]>[0]) {
+      const first = positions.length / 3;
+      for (let i = 0; i < part.positions.length / 3; i++) {
+        if (i && i % 256 === 0) yield;
+        const at = vertex(
+          part.slot,
+          part.positions[i * 3]!,
+          part.positions[i * 3 + 1]!,
+          part.positions[i * 3 + 2]!,
+          part.normals[i * 3]!,
+          part.normals[i * 3 + 1]!,
+          part.normals[i * 3 + 2]!,
+          part.shades?.[i] ?? 1,
+          part.palette,
+        );
+        if (part.tints)
+          for (let k = 0; k < 3; k++)
+            colors[at * 4 + k] = part.tints[i * 3 + k]!;
+      }
+      for (let i = 0; i < part.indices.length; i += 3) {
+        if (i % 1536 === 0) yield;
+        const a = first + part.indices[i]!,
+          b = first + part.indices[i + 2]!,
+          cIdx = first + part.indices[i + 1]!;
+        if (keepTri(a, b, cIdx)) indices.push(a, b, cIdx);
+      }
+    }
     return {
       box(slot, [x0, y0, z0], [x1, y1, z1], { shade = 1, skip = "" } = {}) {
         // u(p) d(own) f(ront, -y) b(ack, +y) l(eft, -x) r(ight, +x)
@@ -552,30 +609,10 @@ export function createStationGeometry(
             shade,
           );
       },
-      mesh(part) {
-        const first = positions.length / 3;
-        for (let i = 0; i < part.positions.length / 3; i++) {
-          const at = vertex(
-            part.slot,
-            part.positions[i * 3]!,
-            part.positions[i * 3 + 1]!,
-            part.positions[i * 3 + 2]!,
-            part.normals[i * 3]!,
-            part.normals[i * 3 + 1]!,
-            part.normals[i * 3 + 2]!,
-            part.shades?.[i] ?? 1,
-            part.palette,
-          );
-          if (part.tints)
-            for (let k = 0; k < 3; k++)
-              colors[at * 4 + k] = part.tints[i * 3 + k]!;
-        }
-        for (let i = 0; i < part.indices.length; i += 3) {
-          const a = first + part.indices[i]!,
-            b = first + part.indices[i + 2]!,
-            cIdx = first + part.indices[i + 1]!;
-          if (keepTri(a, b, cIdx)) indices.push(a, b, cIdx);
-        }
+      mesh(part, steps) {
+        const work = meshSteps(part);
+        if (steps) steps.push(work);
+        else finishSteps(work);
       },
       lamp([x, y, z], watts, slot, row = palette) {
         lamps.push({
@@ -641,7 +678,7 @@ export function createStationGeometry(
           key = `${(cx = cell(x))},${(cz = cell(z))}`;
           near = grid.get(key) ?? [];
         }
-        for (const { at, watts, color } of near) {
+        for (const { at, watts, color, shadow } of near) {
           const dx = at[0] - x,
             dy = at[1] - y,
             dz = at[2] - z,
@@ -653,7 +690,7 @@ export function createStationGeometry(
             Math.sqrt(square + 1e-6);
           // A lamp is a bar, not a point: faces along it still catch some.
           const lit = facing * 0.75 + 0.25;
-          if (lit <= 0) continue;
+          if (lit <= 0 || (shadow && inLampShadow(shadow, x, z))) continue;
           const share = (LAMP_GAIN * watts * lit * edge * edge) / (square + 1);
           for (let k = 0; k < 3; k++) sum[k]! += share * color[k]!;
         }
@@ -670,7 +707,15 @@ export function createStationGeometry(
             sum[k]! * soft * (dirt ? 1 - dirt * DIRT[k]! : 1);
       }
     },
-    build: (name, scene, held = false) => meshOf(name, scene, indices, held),
+    *packSteps() {
+      const data = indices.length ? yield* packed(indices) : undefined;
+      return (name, scene, held = false) =>
+        data && meshOf(name, scene, data, held);
+    },
+    build: (name, scene, held = false) =>
+      indices.length
+        ? meshOf(name, scene, finishSteps(packed(indices)), held)
+        : undefined,
     aside() {
       body = indices.length;
     },
@@ -678,10 +723,13 @@ export function createStationGeometry(
       return finishSteps(this.partSteps(...args));
     },
     *partSteps(name, scene, turn = 0, held = false, partM = STATION_PART_M) {
-      return (yield* partsOf(turn, partM)).map(
-        (part, i) => () =>
-          meshOf(i ? `${name}#${i}` : name, scene, part, held)!,
-      );
+      const builds: (() => Mesh)[] = [];
+      for (const [i, part] of (yield* partsOf(turn, partM)).entries()) {
+        const data = yield* packed(part);
+        builds.push(() => meshOf(i ? `${name}#${i}` : name, scene, data, held));
+        yield;
+      }
+      return builds;
     },
     buildParts(...args) {
       return this.parts(...args).map((make) => make());
@@ -698,8 +746,4 @@ export const STATION_TABLE_ROWS = STATION_PALETTE_ROWS * STATION_TABLE_BLOCKS;
 /** The first row after the districts: paint sets of the kit and furniture. */
 export const STATION_PAINT_SET_ROW = 16;
 
-export function finishSteps<T>(work: Generator<void, T>): T {
-  let step = work.next();
-  while (!step.done) step = work.next();
-  return step.value;
-}
+export { finishSteps };

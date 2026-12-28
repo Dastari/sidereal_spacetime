@@ -34,8 +34,12 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { fetchAhead } from "./asset-downloads";
 import { shipModelUrls } from "./prefab-ship/ship-models";
 import { buildShadersAhead } from "./mesh-readiness";
+import { pbrLightOrder } from "./pbr-light-budget";
+import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import type { Light } from "@babylonjs/core/Lights/light";
+import { shaderBudget } from "./shader-budget";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { readShipPrefab } from "@sidereal/content/ship-prefab";
+import { sharedShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { createGlowOccluders } from "./glow-occluders";
 import { createShipGlowOccluders } from "./ship-glow-occluders";
@@ -159,6 +163,92 @@ export function bankWarmup<T>(queue: T[], ready: (item: T) => boolean) {
   };
 }
 
+/** A ship can have dozens of identical lamp panels. Give each shader
+ * a first turn before its repeats. Keep every mesh in the queue because
+ * a shared effect can still draw with another vertex layout or winding. */
+export function firstFinishes(meshes: AbstractMesh[]) {
+  const first: AbstractMesh[] = [],
+    repeat: AbstractMesh[] = [];
+  const seen = new Set<unknown>();
+  for (const mesh of meshes) {
+    const effect = mesh.subMeshes?.[0]?.effect ?? mesh.material ?? mesh;
+    (seen.has(effect) ? repeat : first).push(mesh);
+    seen.add(effect);
+  }
+  return first.concat(repeat);
+}
+
+/** On deck the exterior strips are disabled. The flight shaders still
+ * need their point-light defines. Keep these lists off the real receivers. */
+class FlightLampSample extends Mesh {
+  lamps: Light[] = [];
+  override get lightSources() {
+    return this.lamps;
+  }
+}
+export function flightLampSamples(outside: TransformNode) {
+  const scene = outside.getScene();
+  const byReceiver = new Map<AbstractMesh, PointLight[]>();
+  for (const light of scene.lights) {
+    if (
+      !(light instanceof PointLight) ||
+      light.shadowEnabled ||
+      !light.isDescendantOf(outside)
+    )
+      continue;
+    for (const mesh of light.includedOnlyMeshes) {
+      const list = byReceiver.get(mesh) ?? [];
+      list.push(light);
+      byReceiver.set(mesh, list);
+    }
+  }
+  const variants = new Set<string>(),
+    samples: Mesh[] = [];
+  for (const [source, lamps] of byReceiver) {
+    if (
+      !(source instanceof Mesh) ||
+      !source.geometry ||
+      !(source.material instanceof PBRMaterial) ||
+      !source.isVisible ||
+      source.hasThinInstances ||
+      source.isDisposed()
+    )
+      continue;
+    const base = source.lightSources.filter(
+      (l) => !lamps.includes(l as PointLight),
+    );
+    const count = Math.min(
+      lamps.length,
+      source.material.maxSimultaneousLights - base.length,
+    );
+    if (count <= 0) continue;
+    const shader =
+      source.subMeshes?.[0]?.effect?.uniqueId ?? "m" + source.material.uniqueId;
+    const variant = [
+      shader,
+      base.length,
+      count,
+      source.sideOrientation,
+      source.hasVertexAlpha,
+    ].join("/");
+    if (variants.has(variant)) continue;
+    variants.add(variant);
+    const sample = new FlightLampSample("flight-strip-sample", scene);
+    sample.lamps = pbrLightOrder(scene, [...base, ...lamps.slice(0, count)]);
+    sample.setEnabled(false);
+    sample.isVisible = sample.isPickable = false;
+    source.geometry.applyToMesh(sample);
+    sample.material = source.material;
+    sample.hasVertexAlpha = source.hasVertexAlpha;
+    sample.sideOrientation = source.sideOrientation;
+    sample.receiveShadows = source.receiveShadows;
+    sample.metadata = { seePlayer: opensForPlayer(source) };
+    source.onDisposeObservable.addOnce(() => sample.dispose());
+    samples.push(sample);
+  }
+  return samples;
+}
+
 /** Start as the flight bank is assembled, before the parked ship and
  * station queue hundreds of individual surfaces. */
 function warmFlightDraws(
@@ -212,6 +302,12 @@ function warmFlightDraws(
     samples.push(sample);
     source.onDisposeObservable.addOnce(() => sample.dispose());
   }
+  if (scene.getEngine().isWebGPU)
+    scene.onAfterRenderObservable.addOnce(() => {
+      if (!current() || outside.isDisposed()) return;
+      const strips = flightLampSamples(outside);
+      void prepareDrawsAhead(scene, strips, current, "ship-bank", "background");
+    });
   rig.include(samples);
   draws.push(...samples);
   void prepareDrawsAhead(scene, draws, current, "ship-bank");
@@ -252,7 +348,7 @@ export async function loadPrefabShipPresentation(
 ): Promise<PrefabShipViewHandle | undefined> {
   const binding = readBinding(documentJson);
   if (!binding || typeof binding.catalog !== "string") return undefined;
-  let doc = readShipPrefab(binding.document);
+  let doc = sharedShipPrefab(binding.document, binding.catalog);
   const catalog = prefabComponentCatalogFor(binding.catalog);
   fetchAhead(shipModelUrls(doc), "auto");
   const [
@@ -427,6 +523,7 @@ export async function loadPrefabShipPresentation(
     // Before the middle distance is put away: it gives back what it hides.
     if (far) cleanups.push(() => far.dispose());
     const flightScale = createFlightScale(far, detail);
+    let scale = Infinity;
     if (!local && !visualVariant) {
       let guns: ReturnType<typeof turningBatches> | undefined,
         outside: TransformNode | undefined;
@@ -443,7 +540,9 @@ export async function loadPrefabShipPresentation(
               () => !disposed && interior,
             );
         }
-        if (outside?.isEnabled()) guns?.update(true);
+        // From afar a dish or a fan stays where it is until a corner has moved a quarter of a point.
+        if (outside?.isEnabled())
+          guns?.update(true, scale < 12 ? 0.25 / scale : 0);
       });
       cleanups.push(() => {
         scene.onBeforeRenderObservable.remove(turned);
@@ -673,13 +772,20 @@ export async function loadPrefabShipPresentation(
       setWounds(text) {
         const whole = woundText === "";
         woundText = text;
-        // From outside all that a hit needs is made ready while the ship is whole.
-        if (!wounds && !text && (interior || text === undefined)) return false;
+        // All that a hit needs is made ready while the ship is whole, best in a calm moment aboard.
+        if (
+          !wounds &&
+          !text &&
+          (text === undefined ||
+            (interior && shaderBudget(scene).due("background")))
+        )
+          return false;
         if (!wounds) {
           wounds = createShipWoundLayer(scene, view.root, doc, catalog, {
             view: interior ? "deck" : "flight",
             hide: createHiddenPieces(view.root),
             outside: systems.outside,
+            closed: (draw) => handle.withHullClosed(draw),
           });
           // The first damage of a whole ship is news.
           if (whole) wounds.set("");
@@ -697,7 +803,7 @@ export async function loadPrefabShipPresentation(
       },
       async prepareRooms(nextJson, nextFurnishings, pause, cabin) {
         const next = readBinding(nextJson),
-          known = next && readShipPrefab(next.document);
+          known = next && sharedShipPrefab(next.document, String(next.catalog));
         if (
           !structureDoors ||
           !view.prepareRooms ||
@@ -750,7 +856,10 @@ export async function loadPrefabShipPresentation(
       },
       darkRooms: () => controls.darkRooms ?? 0,
       unlitRooms: () => controls.unlit ?? 0,
-      setFlightScale: flightScale.update,
+      setFlightScale(pixelsPerMetre) {
+        scale = pixelsPerMetre;
+        return flightScale.update(pixelsPerMetre);
+      },
       setDormant(dormant) {
         // The render target belongs to the scene, outside the disabled ship tree.
         const enabled = !dormant;
@@ -788,29 +897,37 @@ export async function loadPrefabShipPresentation(
             )
               warmQueue.push(mesh);
           }
-          warmBank = bankWarmup(warmQueue, (mesh) => {
-            if (mesh.isDisposed()) return true;
-            // A door batch with no boards still has its instance buffers.
-            // Babylon would compile a non-instanced variant it never draws.
-            if (!mesh.hasThinInstances && mesh.isVerticesDataPresent("world0"))
+          warmBank = bankWarmup(
+            interior && prewarmer?.supported
+              ? firstFinishes(warmQueue)
+              : warmQueue,
+            (mesh) => {
+              if (mesh.isDisposed()) return true;
+              // A door batch with no boards still has its instance buffers.
+              // Babylon would compile a non-instanced variant it never draws.
+              if (
+                !mesh.hasThinInstances &&
+                mesh.isVerticesDataPresent("world0")
+              )
+                return true;
+              // The deck has already drawn with its room lights. Checking that
+              // same paint after switching them off builds an unused variant.
+              if (
+                !interior &&
+                cabinReceiver(mesh) &&
+                mesh.subMeshes?.length &&
+                mesh.subMeshes.every((sub) => sub.effect?.isReady())
+              )
+                return true;
+              if (!warmedMeshes.has(mesh) && !mesh.isReady(true)) return false;
+              warmedMeshes.add(mesh);
+              if (prewarmer?.supported && !warmedPipelineMeshes.has(mesh)) {
+                enqueueWebGPUPipelinePrewarm(scene, mesh, "ship-bank");
+                warmedPipelineMeshes.add(mesh);
+              }
               return true;
-            // The deck has already drawn with its room lights. Checking that
-            // same paint after switching them off builds an unused variant.
-            if (
-              !interior &&
-              cabinReceiver(mesh) &&
-              mesh.subMeshes?.length &&
-              mesh.subMeshes.every((sub) => sub.effect?.isReady())
-            )
-              return true;
-            if (!warmedMeshes.has(mesh) && !mesh.isReady(true)) return false;
-            warmedMeshes.add(mesh);
-            if (prewarmer?.supported && !warmedPipelineMeshes.has(mesh)) {
-              enqueueWebGPUPipelinePrewarm(scene, mesh, "ship-bank");
-              warmedPipelineMeshes.add(mesh);
-            }
-            return true;
-          });
+            },
+          );
         }
         return warmBank(budget);
       },

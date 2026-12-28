@@ -37,6 +37,7 @@ import {
   type GlassA11yMeta,
   type GlassInputModality,
 } from "./glass-focus";
+import { builds, leanOf } from "./later-builds";
 import { drawChosenMark, drawFormedBar } from "./form-marks";
 import { canvasPen, type LinePen } from "./line-pen";
 import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
@@ -46,6 +47,8 @@ import {
   themed,
   uiTheme,
   type ControlVariant,
+  type PanelForm,
+  type ControlStyle,
   type UiSkin,
   withSkin,
 } from "@sidereal/ui/theme";
@@ -653,24 +656,27 @@ export class CanvasUI {
   private loadingPhone = false;
   private touched =
     globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
+  private usePhoneLayout(w: number, h: number) {
+    return (this.touched && phoneSize(w, h)) || (this.compact && w < 700);
+  }
   private selectLayout(w: number, h: number) {
     if (this.onGlass || (this.scopedInput && !this.allowPhone)) return;
-    if (!phoneSize(w, h)) {
+    if (!this.usePhoneLayout(w, h)) {
       this.phone = undefined;
       return;
     }
-    if (this.phone || this.loadingPhone || !this.touched) return;
+    if (this.phone || this.loadingPhone) return;
     this.loadingPhone = true;
     void import("./phone")
       .then((layout) => {
         this.loadingPhone = false;
         if (
           !this.disposed &&
-          phoneSize(this.canvas.clientWidth, this.canvas.clientHeight)
+          this.usePhoneLayout(this.canvas.clientWidth, this.canvas.clientHeight)
         ) {
           this.phone = layout;
           // Sizes and key marks as for a thumb, before the first touch too.
-          this.pointerType = "touch";
+          if (this.touched) this.pointerType = "touch";
           this.invalidate();
         }
       })
@@ -1552,6 +1558,7 @@ export class CanvasUI {
   shortcut: (code: string) => boolean = () => false;
   private readonly scopedInput: boolean;
   private readonly allowPhone: boolean;
+  private readonly compact: boolean;
   /** Set on a screen in the world. */
   screen?: CanvasScreen;
   /** Other colours, corners and letters than those of the game. */
@@ -1566,6 +1573,8 @@ export class CanvasUI {
       label?: string;
       scopedInput?: boolean;
       allowPhone?: boolean;
+      /** Use the compact layout even with a mouse in a narrow viewport. */
+      compact?: boolean;
       /** On a screen in the world: keys come from here and the size is that of
        * the glass, in its own pixels. */
       glass?: Listens;
@@ -1575,6 +1584,7 @@ export class CanvasUI {
     this.onGlass = !!options.glass;
     this.scopedInput = !!options.scopedInput;
     this.allowPhone = !!options.allowPhone;
+    this.compact = !!options.compact;
     this.defaultLabel =
       options.label ??
       "Sidereal game. WASD moves. Shift sprints on deck. E uses the control seat, and Tab there shows the outside view. Escape opens the console. F6 focuses interface controls.";
@@ -3078,6 +3088,7 @@ export class CanvasUI {
   ) {
     const selected = values.indexOf(value);
     const format = options.format ?? ((v: T) => v);
+    let style: ControlStyle | undefined;
     this.button(
       id,
       "",
@@ -3091,7 +3102,9 @@ export class CanvasUI {
       {
         disabled: options.disabled || !values.length,
         variant: "secondary",
+        part: "field",
         selected: this.picker?.trigger === id,
+        content: (now) => (style = now.style),
       },
     );
     const hit = this.hits.at(-1)!;
@@ -3101,7 +3114,12 @@ export class CanvasUI {
       selected,
       choose: (i) => change(values[i]),
     };
-    const tone = hit.disabled ? uiTheme.colors.textMuted : palette.text;
+    const own = !style || style.build === "outline",
+      tone = !own
+        ? style!.text
+        : hit.disabled
+          ? uiTheme.colors.textMuted
+          : palette.text;
     this.text(format(value), r.x + 9, r.y + (r.h - 14) / 2, 14, tone, r.w - 25);
     // The same arrow as the kit's own pickers.
     const c = this.ctx,
@@ -3112,7 +3130,7 @@ export class CanvasUI {
     c.moveTo(x - 5, y - 2.5);
     c.lineTo(x, y + 2.5);
     c.lineTo(x + 5, y - 2.5);
-    c.strokeStyle = hit.disabled ? tone : palette.blue;
+    c.strokeStyle = hit.disabled ? tone : own ? palette.blue : style!.mark;
     c.lineWidth = 1.6;
     c.lineCap = c.lineJoin = "round";
     c.stroke();
@@ -3144,16 +3162,41 @@ export class CanvasUI {
         else c.lineTo(r.x + x, r.y + y);
       });
   }
-  panel(r: Rect, strong = false, accent: string = palette.blue) {
+  /** `strong`: a window or whatever else lies over the page. `form`: in place of what
+   * the theme says. */
+  panel(
+    r: Rect,
+    strong = false,
+    accent: string = palette.blue,
+    form: PanelForm = uiTheme.panel.form,
+  ) {
     this.panels.push(r);
     const c = this.ctx;
     const { surface, glow } = uiTheme;
     const alpha = strong ? surface.windowOpacity : this.opacity;
+    const frame = panelFrameGeometry(r.w, r.h);
+    if (form !== "frame" && builds.panel) {
+      const color = strong || form === "fill" ? surface.raised : undefined;
+      builds.panel(c, r, form, {
+        ground: color && rgba(color, alpha),
+        line: strong ? accent : palette.line,
+        path: () => {
+          // A window with its title on a plate is a plain sheet below it.
+          if (strong && uiTheme.panel.head) {
+            c.beginPath();
+            c.rect(r.x, r.y, r.w, r.h);
+          } else {
+            this.polylines(r, [frame.outline]);
+            c.closePath();
+          }
+        },
+      });
+      return;
+    }
     c.save();
     // Its corners are blunt. With the browser's limit of 10 its edge would count as far out as the
     // longest spike a sharp corner could have, and touch its neighbours.
     c.miterLimit = 2;
-    const frame = panelFrameGeometry(r.w, r.h);
     this.polylines(r, [frame.outline]);
     c.closePath();
     const gradient = c.createLinearGradient(0, r.y, 0, r.y + r.h);
@@ -3335,41 +3378,12 @@ export class CanvasUI {
     const variant =
       options.variant ?? (options.accent ? "warning" : "secondary");
     const lit = !!options.selected || variant === "primary";
-    this.framePath(r, 0.5);
-    c.fillStyle = style.fill;
-    c.fill();
-    if (style.inner)
-      INNER_GLOW.forEach((alpha, i) => {
-        if (r.h < 12 + i * 5) return;
-        this.framePath(r, 2 + i * 2);
-        c.strokeStyle = rgba(style.rim, alpha * style.inner);
-        c.lineWidth = 2;
-        c.stroke();
-      });
-    this.framePath(r, lit ? 1 : 0.5);
-    if (style.glow) {
-      c.shadowColor = style.rim;
-      c.shadowBlur = options.selected ? uiTheme.glow.active : style.glow;
-    }
-    c.strokeStyle = rgba(style.rim, style.rimAlpha);
-    c.lineWidth =
-      lit && style.interactive
-        ? uiTheme.frame.focusWidth
-        : uiTheme.frame.borderWidth;
-    c.stroke();
-    c.shadowBlur = 0;
-    if (!options.disabled && r.w > 24 && r.h > 18)
-      this.controlCorners(r, style.rim, style.bracketed, lit);
-    // A pointer press already shows on the control; keys and pads need a ring.
-    if (
+    const ring =
       style.focus !== "transparent" &&
-      (options.focused || this.keyboard || this.inputModality !== "pointer")
-    ) {
-      this.framePath(r, 4);
-      c.strokeStyle = palette.text;
-      c.lineWidth = 1.5;
-      c.stroke();
-    }
+      (options.focused || this.keyboard || this.inputModality !== "pointer");
+    if (style.build === "outline" || !builds.control)
+      this.outlineBox(r, style, options, lit, ring);
+    else builds.control(c, r, style, { selected: options.selected, ring });
     const keycap = options.content
       ? null
       : /^(Esc|Tab|[A-Z])   (.+)$/.exec(label);
@@ -3474,7 +3488,7 @@ export class CanvasUI {
         r.x + inset,
         textY + size + 3,
         12,
-        options.disabled ? uiTheme.colors.textMuted : palette.muted,
+        options.disabled ? uiTheme.colors.textMuted : style.soft,
         r.w - inset - 12,
       );
     c.restore();
@@ -3525,6 +3539,48 @@ export class CanvasUI {
       ),
       disabled: !style.interactive,
     });
+  }
+  /** The dark box with a lit edge that the game's own controls are made of. */
+  private outlineBox(
+    r: Rect,
+    style: ReturnType<typeof canvasControlState>,
+    options: { selected?: boolean; disabled?: boolean },
+    lit: boolean,
+    ring: boolean,
+  ) {
+    const c = this.ctx;
+    this.framePath(r, 0.5);
+    c.fillStyle = style.fill;
+    c.fill();
+    if (style.inner)
+      INNER_GLOW.forEach((alpha, i) => {
+        if (r.h < 12 + i * 5) return;
+        this.framePath(r, 2 + i * 2);
+        c.strokeStyle = rgba(style.rim, alpha * style.inner);
+        c.lineWidth = 2;
+        c.stroke();
+      });
+    this.framePath(r, lit ? 1 : 0.5);
+    if (style.glow) {
+      c.shadowColor = style.rim;
+      c.shadowBlur = options.selected ? uiTheme.glow.active : style.glow;
+    }
+    c.strokeStyle = rgba(style.rim, style.rimAlpha);
+    c.lineWidth =
+      lit && style.interactive
+        ? uiTheme.frame.focusWidth
+        : uiTheme.frame.borderWidth;
+    c.stroke();
+    c.shadowBlur = 0;
+    if (!options.disabled && r.w > 24 && r.h > 18)
+      this.controlCorners(r, style.rim, style.bracketed, lit);
+    // A pointer press already shows on the control; keys and pads need a ring.
+    if (ring) {
+      this.framePath(r, 4);
+      c.strokeStyle = style.ring;
+      c.lineWidth = 1.5;
+      c.stroke();
+    }
   }
   /** Bright chamfers on lit controls; full brackets once selected. */
   private controlCorners(
@@ -3667,7 +3723,26 @@ export class CanvasUI {
       this.measureWidth(canvasFont(19, "title"), heading) <=
       r.w - closeReserve - 28;
     const edge = focused ? palette.blue : palette.line;
+    const { head, headInk, headLine } = uiTheme.panel;
     c.save();
+    if (head) {
+      const w = Math.min(
+          this.measureWidth(canvasFont(19, "title"), heading) + 62,
+          r.w - closeReserve + 14,
+        ),
+        end = leanOf({ x: 0, y: 0, w, h: headerH });
+      c.globalAlpha = focused ? 1 : 0.8;
+      c.fillStyle = head;
+      c.beginPath();
+      c.moveTo(r.x, r.y);
+      c.lineTo(r.x + w, r.y);
+      c.lineTo(r.x + w - end, r.y + headerH);
+      c.lineTo(r.x, r.y + headerH);
+      c.fill();
+      c.fillStyle = headLine;
+      c.fillRect(r.x, r.y + headerH, r.w, 3);
+      c.globalAlpha = 1;
+    }
     // One hairline that fades toward the close control, as in section dividers.
     const seam = Math.max(12, r.w - 28);
     const line = c.createLinearGradient(r.x + 14, 0, r.x + 14 + seam, 0);
@@ -3675,9 +3750,9 @@ export class CanvasUI {
     line.addColorStop(0.35, rgba(palette.line, 0.7));
     line.addColorStop(1, rgba(palette.line, 0.25));
     c.fillStyle = line;
-    c.fillRect(r.x + 14, r.y + headerH, seam, 1);
+    if (!head) c.fillRect(r.x + 14, r.y + headerH, seam, 1);
     for (let i = 0; i < 3; i++) {
-      c.fillStyle = rgba(edge, 1 - i * 0.23);
+      c.fillStyle = rgba(headInk || edge, 1 - i * 0.23);
       c.fillRect(r.x + 11, r.y + 13 + i * 6.5, 3, 4.5);
     }
     c.restore();
@@ -3686,7 +3761,7 @@ export class CanvasUI {
       r.x + 23,
       r.y + (lettered ? 11 : 10),
       lettered ? 19 : 20,
-      focused ? palette.text : palette.muted,
+      headInk || (focused ? palette.text : palette.muted),
       Math.max(0, r.w - closeReserve - 22),
       false,
       lettered ? "title" : "label",
@@ -3985,6 +4060,11 @@ export class CanvasUI {
     const tone = state.tone && uiTheme.colors[state.tone];
     const live = !state.disabled && !state.readOnly;
     c.save();
+    if (uiTheme.build.field !== "outline" && builds.field) {
+      builds.field(c, r, state, tone);
+      c.restore();
+      return;
+    }
     this.framePath(r, 0.5);
     c.globalAlpha = state.disabled ? 0.55 : state.readOnly ? 0.4 : 1;
     c.fillStyle = uiTheme.colors.input;

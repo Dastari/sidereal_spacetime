@@ -21,6 +21,7 @@ import type {
   BerthKit,
   BerthPart,
   BerthRow,
+  Draw,
   Put,
 } from "./berth-kit";
 import { floorArrows, floorName, floorRing } from "../station-kit/hangar-floor";
@@ -74,7 +75,8 @@ function paintLeaf(put: Put, name: string, long: number, wide: number) {
     floorArrows(lay, [-to * (long - 4), wide / 2], to, 2.4, z);
 }
 
-export function createPad(
+/** Built with one step after the other: its leaves alone are thousands of plates (#1904). */
+export function* padSteps(
   scene: Scene,
   parent: TransformNode,
   kit: BerthKit,
@@ -107,65 +109,52 @@ export function createPad(
   opensForShip(above);
   leaves[1]!.rotation.y = Math.PI;
   const parts: BerthPart[] = [];
+  function* add(name: string, node: TransformNode, key: string, draw: Draw) {
+    yield* kit.ahead(key, "far", draw);
+    parts.push(kit.part(name, node, key, "far", draw));
+  }
   /** The rim and the leaves, which the viewer looks through. */
   const lid = () => parts.slice(0, 3);
   // The rim: walls down to the leaves, and marks round the opening.
-  parts.push(
-    kit.part(
-      `pad-rim-${berth.id}`,
-      above,
-      `pad-rim:${long}:${wide}`,
-      "far",
-      (put) => {
-        for (const [px, py, turn, length] of [
-          [long, -wide, Math.PI, 2 * long],
-          [long, wide, -Math.PI / 2, 2 * wide],
-          [-long, wide, 0, 2 * long],
-          [-long, -wide, Math.PI / 2, 2 * wide],
-        ] as const) {
-          const n = Math.max(1, Math.round(length / 4)),
-            step = length / n;
-          for (let i = 0; i < n; i++) {
-            const at = [
-              px + Math.cos(turn) * step * i,
-              py + Math.sin(turn) * step * i,
-            ] as const;
-            put(
-              "dock.pad.wall.4",
-              ...at,
-              0,
-              [step / 4, 1, RIM_M / WALL_M],
-              turn,
-            );
-            put("dock.pad.rim.4", ...at, 0, [step / 4, 1, 1], turn);
-          }
-        }
-      },
-    ),
-  );
+  yield* add(`pad-rim-${berth.id}`, above, `pad-rim:${long}:${wide}`, (put) => {
+    for (const [px, py, turn, length] of [
+      [long, -wide, Math.PI, 2 * long],
+      [long, wide, -Math.PI / 2, 2 * wide],
+      [-long, wide, 0, 2 * long],
+      [-long, -wide, Math.PI / 2, 2 * wide],
+    ] as const) {
+      const n = Math.max(1, Math.round(length / 4)),
+        step = length / n;
+      for (let i = 0; i < n; i++) {
+        const at = [
+          px + Math.cos(turn) * step * i,
+          py + Math.sin(turn) * step * i,
+        ] as const;
+        put("dock.pad.wall.4", ...at, 0, [step / 4, 1, RIM_M / WALL_M], turn);
+        put("dock.pad.rim.4", ...at, 0, [step / 4, 1, 1], turn);
+      }
+    }
+  });
   for (const [i, leaf] of leaves.entries())
-    parts.push(
-      kit.part(
-        `pad-leaf-${berth.id}-${i}`,
-        leaf,
-        `pad-leaf:${long}:${wide}:${berth.id}`,
-        "far",
-        (put) => {
-          const end = wide + LEAF_ROOM_M,
-            rows = Math.max(1, Math.round((end - LEAF_FRONT_M) / 4)),
-            deep = (end - LEAF_FRONT_M) / rows;
-          for (let u = -long; u < long; u++) {
-            put("dock.pad.leaf.edge", u, LEAF_FRONT_M, LEAF_TOP_M);
-            for (let r = 1; r <= rows; r++)
-              put("dock.pad.leaf.4", u, LEAF_FRONT_M + r * deep, LEAF_TOP_M, [
-                1,
-                deep / 4,
-                1,
-              ]);
-          }
-          paintLeaf(put, berth.id, long, wide);
-        },
-      ),
+    yield* add(
+      `pad-leaf-${berth.id}-${i}`,
+      leaf,
+      `pad-leaf:${long}:${wide}:${berth.id}`,
+      (put) => {
+        const end = wide + LEAF_ROOM_M,
+          rows = Math.max(1, Math.round((end - LEAF_FRONT_M) / 4)),
+          deep = (end - LEAF_FRONT_M) / rows;
+        for (let u = -long; u < long; u++) {
+          put("dock.pad.leaf.edge", u, LEAF_FRONT_M, LEAF_TOP_M);
+          for (let r = 1; r <= rows; r++)
+            put("dock.pad.leaf.4", u, LEAF_FRONT_M + r * deep, LEAF_TOP_M, [
+              1,
+              deep / 4,
+              1,
+            ]);
+        }
+        paintLeaf(put, berth.id, long, wide);
+      },
     );
   // The plate itself, a little smaller than the opening.
   const [pl, pw] = [long - 0.15, wide - 0.15],
@@ -198,45 +187,42 @@ export function createPad(
     });
     return true;
   }
-  parts.push(
-    kit.part(
-      `pad-plate-${berth.id}`,
-      plate,
-      `pad-plate:${long}:${wide}:${patched}`,
-      "far",
-      (put) => {
-        const nx = Math.round((2 * pl) / 4),
-          ny = Math.round((2 * pw) / 4),
-          [sx, sy] = [(2 * pl) / nx, (2 * pw) / ny];
-        for (let i = 0; i < nx; i++)
-          for (let j = 0; j < ny && !patched; j++)
-            put("floor.hangar.4", -pl + i * sx, -pw + j * sy, 0, [
-              sx / 4,
-              sy / 4,
-              1,
-            ]);
-        for (const [half, across, turn] of [
-          [pl, pw, 0],
-          [pw, pl, Math.PI / 2],
-        ] as const)
-          for (const side of [-1, 1]) {
-            const n = Math.round((2 * half) / 4),
-              step = (2 * half) / n;
-            for (let i = 0; i < n; i++) {
-              const u = -half + i * step,
-                v = side * (across - 0.4);
-              put(
-                "floor.mark.hazard.4",
-                turn ? v : u,
-                turn ? u : v,
-                0.012,
-                [step / 4, 1, 1],
-                turn,
-              );
-            }
+  yield* add(
+    `pad-plate-${berth.id}`,
+    plate,
+    `pad-plate:${long}:${wide}:${patched}`,
+    (put) => {
+      const nx = Math.round((2 * pl) / 4),
+        ny = Math.round((2 * pw) / 4),
+        [sx, sy] = [(2 * pl) / nx, (2 * pw) / ny];
+      for (let i = 0; i < nx; i++)
+        for (let j = 0; j < ny && !patched; j++)
+          put("floor.hangar.4", -pl + i * sx, -pw + j * sy, 0, [
+            sx / 4,
+            sy / 4,
+            1,
+          ]);
+      for (const [half, across, turn] of [
+        [pl, pw, 0],
+        [pw, pl, Math.PI / 2],
+      ] as const)
+        for (const side of [-1, 1]) {
+          const n = Math.round((2 * half) / 4),
+            step = (2 * half) / n;
+          for (let i = 0; i < n; i++) {
+            const u = -half + i * step,
+              v = side * (across - 0.4);
+            put(
+              "floor.mark.hazard.4",
+              turn ? v : u,
+              turn ? u : v,
+              0.012,
+              [step / 4, 1, 1],
+              turn,
+            );
           }
-      },
-    ),
+        }
+    },
   );
   const material = solidMaterial(scene),
     solid = solidBuilder();
@@ -347,3 +333,5 @@ export function createPad(
     },
   };
 }
+export type PadView =
+  ReturnType<typeof padSteps> extends Generator<unknown, infer T> ? T : never;

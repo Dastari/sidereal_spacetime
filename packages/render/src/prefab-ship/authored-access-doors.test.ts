@@ -344,6 +344,9 @@ describe("authored access door pack", () => {
           .find((n) => n.name === "access-door:cargo:left") as TransformNode;
       expect(leaf(env.root).position.x).toBeLessThan(0);
       expect(leaf(other).position.x).toBeCloseTo(0);
+      leaf(other).computeWorldMatrix(true);
+      b.update(new Map([["cargo", { open: false }]]), 0.7);
+      expect(leaf(other).isSynchronized()).toBe(true);
       a.dispose();
       expect(visible(b).every((m) => !m.isDisposed())).toBe(true);
       b.update(new Map([["cargo", { open: true }]]), 0.7);

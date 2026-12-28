@@ -9,6 +9,8 @@ import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { gateParts, gateToWorld } from "@sidereal/sim/jump-gate";
 import { DEFAULT_JUMP_GATE_SPEC } from "@sidereal/sim/transit-gate";
 import { stationDeckId } from "@sidereal/sim/station-structure";
+import { visibleActiveEffects } from "./item-effects";
+import { stationPeopleSeenFromSpace } from "./station-outside";
 import { characterTargets } from "./combat-damage";
 import { resolveShotImpact } from "./combat-impact";
 import {
@@ -450,8 +452,27 @@ test("shows people behind open glass to a ship nearby, and nobody else", () => {
   expect(seen()).toEqual([["c0", "keystone"]]);
   // Standing near the glass outside is not being inside: nothing to touch.
   expect(visibleInteriorBodies(as(2))).toBeUndefined();
+  db.activeEffect = table("id", { by_target: "targetId", by_arena: "arenaId" });
+  for (const targetId of ["c0", "c1"])
+    for (const effect of ["arrival", "shield"])
+      db.activeEffect.insert({
+        id: targetId + "|" + effect,
+        targetId,
+        effect,
+        startedMicros: 0n,
+        untilMicros: 1750000n,
+      });
+  const beams = () =>
+    visibleActiveEffects(
+      as(2),
+      undefined,
+      [],
+      stationPeopleSeenFromSpace(as(2)),
+    );
+  expect(beams()).toMatchObject([{ targetId: "c0", effect: "arrival" }]);
   fly(100, 200);
   expect(seen()).toEqual([]);
+  expect(beams()).toEqual([]);
   fly(100, 170);
   // Into the arrivals hall: it shows through its windows on the Wharf.
   db.stationVisit.characterId.delete("c0");

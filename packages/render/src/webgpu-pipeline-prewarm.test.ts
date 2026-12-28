@@ -1,3 +1,11 @@
+import {
+  jumpShaderName,
+  observeJumpDraws,
+  type JumpDraws,
+} from "./jump-pipelines";
+import { createJumpSky } from "./environment/hyperspace";
+import { createJumpWaves } from "./environment/jump-wave-pass";
+import { createIsolatedPipelinesAsync } from "./webgpu-pipeline-prewarm-mrt";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -798,4 +806,220 @@ void main() { gl_FragColor = vec4(0.2, 0.5, 0.8, 1.0); }`,
       harness.dispose();
     }
   }, 60_000);
+});
+
+it("puts jump-wave, jump-sky and jump-sky-over in Babylon's WebGPU cache before flight", async () => {
+  vi.spyOn(BaseTexture.prototype, "isReady").mockReturnValue(true);
+  const harness = await createWebGPUShaderHarness();
+  const scene = new Scene(harness.engine);
+  try {
+    new ArcRotateCamera("cam", 0.4, 1, 20, Vector3.Zero(), scene);
+    scene.useRightHandedSystem = true;
+    const controller = createWebGPUPipelinePrewarm(scene);
+    controller.markFirstFrameReady();
+    const create = vi.spyOn(
+      WebGPUCacheRenderPipeline.prototype,
+      "preWarmPipeline",
+    );
+    const quad = createJumpWaves(scene);
+    const sky = CreateSphere(
+      "ordinary",
+      { diameter: 1200, sideOrientation: 1 },
+      scene,
+    );
+    sky.material = new StandardMaterial("ordinary", scene);
+    const image = new BaseTexture(scene);
+    const jump = createJumpSky(
+      scene,
+      sky,
+      {
+        mesh: CreateBox("stars", {}, scene),
+        jump() {},
+      } as unknown as Parameters<typeof createJumpSky>[2],
+      { nebula: image, violet: image, cube: () => image },
+    );
+    await vi.waitFor(
+      () =>
+        expect(
+          quad.prepare(),
+          JSON.stringify(harness.failures).slice(0, 200),
+        ).toBe(true),
+      { timeout: 15000 },
+    );
+    expect(quad.attached).toBe(false);
+    expect(create.mock.calls[0]?.[1].name).toMatchObject({
+      fragment: "siderealJumpWave",
+    });
+    await vi.waitFor(() => expect(jump.prepare()).toBe(true), {
+      timeout: 15000,
+    });
+    expect(sky.material.name).toBe("ordinary");
+    const parked = jump.prewarmMeshes();
+    expect(parked.map((m) => m.name)).toEqual(["jump-sky", "jump-sky-over"]);
+    expect(parked.every((m) => !m.isEnabled())).toBe(true);
+    await vi.waitFor(
+      () => {
+        controller.step();
+        expect(controller.snapshot().queued).toBe(0);
+        expect(controller.snapshot().inFlight).toBe(0);
+      },
+      { timeout: 15000 },
+    );
+    expect(controller.snapshot().pipelinesCreated).toBe(2);
+    expect(create.mock.calls).toHaveLength(3);
+    await Promise.all(create.mock.results.map((call) => call.value));
+    expect(
+      create.mock.calls.map(([, effect]) => jumpShaderName(effect.name)).sort(),
+    ).toEqual(["jump-sky", "jump-sky-over", "jump-wave"]);
+    const before = WebGPUCacheRenderPipeline.NumCacheMiss;
+    // Bind the actual Babylon post-process buffers on the main target.
+    // A differently packed vertex buffer would miss despite the same shader.
+    const pp = scene.postProcessManager as unknown as {
+      _prepareBuffers(): void;
+      _vertexBuffers: Parameters<WebGPUCacheRenderPipeline["setBuffers"]>[0];
+      _indexBuffer: Parameters<WebGPUCacheRenderPipeline["setBuffers"]>[1];
+    };
+    pp._prepareBuffers();
+    const cache = (
+      harness.engine as unknown as {
+        _cacheRenderPipeline: WebGPUCacheRenderPipeline;
+      }
+    )._cacheRenderPipeline;
+    const targetFormats = harness.engine as unknown as {
+      _colorFormat: GPUTextureFormat;
+      _depthTextureFormat: GPUTextureFormat;
+    };
+    cache.setColorFormat(targetFormats._colorFormat);
+    cache.setDepthStencilFormat(targetFormats._depthTextureFormat);
+    cache.setAlphaBlendEnabled([false], 0);
+    cache.setWriteMask(0xf);
+    cache.setStencilEnabled(false);
+    cache.setDepthCompare(Constants.LEQUAL);
+    cache.setCullFace(1);
+    cache.setBuffers(pp._vertexBuffers, pp._indexBuffer, null);
+    cache.setDepthTestEnabled(false);
+    cache.setDepthWriteEnabled(false);
+    cache.setCullEnabled(false);
+    cache.setFrontFace(1);
+    const draw: JumpDraws = {};
+    const remove = observeJumpDraws(harness.engine, () => draw);
+    cache.getRenderPipeline(
+      0,
+      create.mock.calls[0]![1],
+      harness.engine.currentSampleCount,
+      0,
+    );
+    remove?.();
+    expect(draw).toEqual({ "jump-wave": { hits: 1, misses: 0 } });
+    jump.update(
+      {
+        phase: "build-up",
+        elapsed: 1,
+        length: 3.1,
+        ship: { length: 19.5, width: 9 },
+      },
+      { camera: new Vector3(0, 60, 0), heading: 0, reducedMotion: false },
+      { tint: Vector3.One(), tint2: Vector3.One(), gas: 1 },
+    );
+    expect(sky.material.name).toBe("jump-sky");
+    const target = resolveScenePassTarget(scene);
+    for (const mesh of [sky, parked[1]!]) {
+      expect(mesh.isReady(true)).toBe(true);
+      const built = buildMeshPipelineOptions(scene, mesh, target);
+      expect(built.status, mesh.name).toBe("ready");
+      if (built.status === "ready")
+        expect(
+          createIsolatedPipelinesAsync(
+            harness.engine,
+            target.prepass,
+            built.entries,
+          ),
+          mesh.name,
+        ).toHaveLength(0);
+    }
+    expect(WebGPUCacheRenderPipeline.NumCacheMiss).toBe(before);
+    expect(harness.failures).toEqual([]);
+    jump.dispose();
+    quad.dispose();
+    controller.dispose();
+  } finally {
+    scene.dispose();
+    harness.dispose();
+  }
+}, 60000);
+
+it("switches already queued surfaces between helm and airlock without losing FIFO or bypassing the frame cap", () => {
+  const { engine, scene, calls } = createMockWebGPUScene();
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene, {
+      budget: { maxMeshesPerFrame: 1 },
+    });
+    prewarm.markFirstFrameReady();
+    for (const [i, tag] of (
+      ["eva", "ship-bank", "ship-bank", "eva"] as const
+    ).entries()) {
+      const mesh = CreateBox(tag + i, {}, scene);
+      mesh.material = new StandardMaterial(tag, scene);
+      attachReadyEffect(mesh, 501 + i);
+      prewarm.enqueue(mesh, tag);
+    }
+    prewarm.preferHelm(true);
+    prewarm.step();
+    prewarm.preferHelm(false);
+    prewarm.step();
+    prewarm.step();
+    prewarm.step();
+    expect(calls.map((batch) => batch[0]!.mesh.name)).toEqual([
+      "ship-bank1",
+      "eva0",
+      "eva3",
+      "ship-bank2",
+    ]);
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("binds the non-filterable helm palettes by PBR sampler name even without shadows", () => {
+  const { engine, scene } = createMockWebGPUScene();
+  try {
+    const mesh = CreateBox("helm", {}, scene);
+    mesh.metadata = { helmBatch: true };
+    mesh.receiveShadows = false;
+    const finish = new PBRMaterial("finish", scene);
+    mesh.material = finish;
+    const texture = new BaseTexture(scene);
+    const raw = { type: Constants.TEXTURETYPE_FLOAT };
+    vi.spyOn(texture, "getInternalTexture").mockReturnValue(raw as never);
+    finish.albedoTexture = texture;
+    finish.emissiveTexture = texture;
+    finish.metallicTexture = texture;
+    attachReadyEffect(mesh, 321);
+    const caps = engine.getCaps();
+    const build = () =>
+      buildMeshPipelineOptions(scene, mesh, resolveScenePassTarget(scene));
+    caps.textureFloatLinearFiltering = false;
+    expect(build()).toMatchObject({
+      status: "ready",
+      entries: [
+        {
+          textures: {
+            albedoSampler: raw,
+            emissiveSampler: raw,
+            reflectivitySampler: raw,
+          },
+        },
+      ],
+    });
+    caps.textureFloatLinearFiltering = true;
+    const filtered = build();
+    expect(
+      filtered.status === "ready" && filtered.entries[0]?.textures,
+    ).toBeUndefined();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
 });

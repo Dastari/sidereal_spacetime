@@ -26,11 +26,13 @@ import {
 } from "../prefab-ship/frames";
 import { painted, still } from "../station-shops/bake";
 import { sendThinInstances } from "../thin-instance-send";
+import { dotsPerMetre } from "../screen-detail";
+import { lampDetail, lampPart, type LampPart } from "./detail";
 import { planFrame, type ShownHead } from "./ships";
 
 const JOINTS = ["roof", "side", "head", "glass"] as const;
 type Joint = (typeof JOINTS)[number];
-type Look = Partial<Record<Joint, VertexData>>;
+type Look = Partial<Record<Joint, LampPart>>;
 const MATRIX = 16;
 
 /** Of a thing that looks along +y: to the direction `angle` on the plan, at a place of the plan. */
@@ -70,7 +72,10 @@ async function readLook(
   asset.dispose();
   const look: Look = {};
   for (const [joint, [first, ...rest]] of pieces)
-    look[joint] = rest.length ? first!.merge(rest, true) : first!;
+    look[joint] = await lampPart(
+      rest.length ? first!.merge(rest, true) : first!,
+      joint === "glass",
+    );
   return look;
 }
 
@@ -108,6 +113,9 @@ export function createShipLampModels(
       shown: number;
       count: number;
       bind: boolean;
+      ranges: LampPart["ranges"];
+      nearest: number;
+      detail: number;
     }
   >();
   // Dynamic buffers can lose their contents with the graphics context. A new
@@ -163,15 +171,16 @@ export function createShipLampModels(
   function add(
     modelKey: string,
     finish: string,
-    data: VertexData | undefined,
+    part: LampPart | undefined,
     at: Matrix,
     world: Matrix,
+    view: Matrix | undefined,
   ) {
-    if (!data) return;
+    if (!part) return;
     const key = `${modelKey}/${finish}`;
     let group = drawn.get(key);
     if (!group) {
-      const mesh = createCompactMesh(`ship-lamp:${key}`, scene, data);
+      const mesh = createCompactMesh(`ship-lamp:${key}`, scene, part.data);
       const glass =
         finish === "out"
           ? "out"
@@ -193,6 +202,9 @@ export function createShipLampModels(
           shown: 0,
           count: 0,
           bind: false,
+          ranges: part.ranges,
+          nearest: Infinity,
+          detail: 0,
         }),
       );
     }
@@ -204,6 +216,14 @@ export function createShipLampModels(
       group.bind = true;
     }
     at.multiplyToRef(world, result).copyToArray(group.matrices, offset);
+    // Keep one draw for the whole group, at the detail of its closest member.
+    if (view) {
+      // View depth, so looking off-axis never shrinks a nearby lamp.
+      const m = view.m,
+        p = result.m;
+      const depth = p[12] * m[2] + p[13] * m[6] + p[14] * m[10] + m[14];
+      group.nearest = Math.min(group.nearest, Math.abs(depth));
+    }
   }
 
   return {
@@ -214,7 +234,11 @@ export function createShipLampModels(
        * costs the more the emptier it is: one bright glass alone switches it on. */
       hasHalo: (id: string) => boolean = () => false,
     ): boolean {
-      for (const group of drawn.values()) group.count = 0;
+      for (const group of drawn.values()) {
+        group.count = 0;
+        group.nearest = Infinity;
+      }
+      const view = scene.activeCamera?.getViewMatrix();
       for (const { id, ship, place, lit, angle } of lamps) {
         const theme = ship.doc.theme,
           model = look(place.componentId, theme);
@@ -228,9 +252,9 @@ export function createShipLampModels(
             : hasHalo(id) || shareOf(ship.root) < 1
               ? "bright"
               : "glowing";
-        add(key, base, model[base], foot, world);
-        add(key, "head", model.head, head, world);
-        add(key, glass, model.glass, head, world);
+        add(key, base, model[base], foot, world, view);
+        add(key, "head", model.head, head, world, view);
+        add(key, glass, model.glass, head, world, view);
       }
       let changed = false;
       for (const group of drawn.values()) {
@@ -242,6 +266,17 @@ export function createShipLampModels(
           continue;
         }
         if (!mesh.isEnabled()) mesh.setEnabled(true);
+        const level = lampDetail(
+          dotsPerMetre(scene, group.nearest),
+          group.detail,
+        );
+        const range = group.ranges[level] ?? group.ranges[0]!;
+        const sub = mesh.subMeshes[0]!;
+        changed ||=
+          sub.indexStart !== range.start || sub.indexCount !== range.count;
+        sub.indexStart = range.start;
+        sub.indexCount = range.count;
+        group.detail = level;
         if (group.bind) {
           mesh.thinInstanceSetBuffer("matrix", matrices, MATRIX, false);
           group.bind = false;

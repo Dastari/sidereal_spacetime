@@ -13,3 +13,18 @@ export function steps(pause?: Pause) {
     },
   };
 }
+
+// ---- The same with generators: each step ends at a `yield`.
+
+export { finishSteps, stepUntil } from "@sidereal/sim/steps";
+/** The steps of a part, which hand out what the caller hands out at each pause. */
+export function* pausing<P, T>(
+  pause: P,
+  work: Generator<unknown, T>,
+): Generator<P, T> {
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+    yield pause;
+  }
+}

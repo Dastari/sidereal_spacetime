@@ -1,9 +1,11 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { QUALITY, type QualityControls } from "@sidereal/render/render-quality";
 import { drawGraphicsMenu } from "../graphics-menu";
-import { kitFixture } from "../kit/test-fixture";
+import { kitFixture, touchScreen } from "../kit/test-fixture";
 import * as phone from "./index";
 import { entryLayout } from "../entry-layout";
+
+beforeEach(touchScreen);
 
 afterEach(() => {
   vi.restoreAllMocks();

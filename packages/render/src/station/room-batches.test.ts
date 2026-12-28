@@ -7,7 +7,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Scene } from "@babylonjs/core/scene";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { hasPackedLight } from "../compact-geometry";
 import { createInsetNativeBatches } from "../inset-native-batches";
 import { canReadPackedLight } from "../packed-light";
@@ -365,11 +365,16 @@ describe("per-room station render batches (#493 Stage A)", () => {
       });
       await makeFarForJoining(made[0]!, 200.4);
       const near = made.map((m) => m.getTotalIndices()),
-        far = farOfJoined(made[0]!)!.indices!.length;
+        shape = farOfJoined(made[0]!)!,
+        far = shape.indices!.length,
+        original = shape.positions!.slice(),
+        serialize = vi.spyOn(shape, "serialize");
       expect(far).toBeLessThan(near[0]! / 4);
       const batches = createInsetNativeBatches(scene, root, made, {
         allowUnidentified: true,
       });
+      expect(serialize).not.toHaveBeenCalled();
+      expect(shape.positions).toEqual(original);
       expect(batches.meshes).toHaveLength(1);
       const drawn = () => batches.meshes[0]!.getTotalIndices();
       expect(drawn()).toBe(near[0]! + near[1]!);
@@ -489,25 +494,33 @@ describe("per-room station render batches (#493 Stage A)", () => {
       camera.position.set(68, 20, -68);
       camera.setTarget(new Vector3(68, 0, -82));
       camera.getViewMatrix(true);
-      view.update({
-        deck: 2,
-        player: [94, 82],
-        toCamera: [0, -1],
-        people: [{ deck: 2, x: 94, y: 82 }],
-        dt: 0.1,
-      });
-      expect(
+      // It is made over some frames, and in each of them one of the two is on show.
+      const shownSlots = () =>
         fcheckNode
           .getChildTransformNodes(true)
-          .some(
-            (n) => n.name === "station-room-lod:fcheck:near" && n.isEnabled(),
-          ),
-      ).toBe(true);
+          .flatMap(({ name }) =>
+            name.startsWith("station-room-lod:") ? [name.split(":")[2]!] : [],
+          )
+          .filter((lod) =>
+            scene
+              .getTransformNodeByName(`station-room-lod:fcheck:${lod}`)!
+              .isEnabled(),
+          );
+      let frames = 0;
+      do {
+        view.update({
+          deck: 2,
+          player: [94, 82],
+          toCamera: [0, -1],
+          people: [{ deck: 2, x: 94, y: 82 }],
+          dt: 0.01,
+        });
+        expect(shownSlots()).toHaveLength(1);
+      } while (shownSlots()[0] === "far" && ++frames < 2000);
+      expect(shownSlots()).toEqual(["near"]);
       expect(
-        fcheckNode
-          .getChildTransformNodes(true)
-          .some((n) => n.name === "station-room-lod:fcheck:far"),
-      ).toBe(false);
+        scene.getTransformNodeByName("station-room-lod:fcheck:far"),
+      ).toBeNull();
       expect(keeper.isDisposed()).toBe(false);
       expect(keeper.parent).toBe(fcheckNode);
       expect(keeper.isEnabled()).toBe(true);

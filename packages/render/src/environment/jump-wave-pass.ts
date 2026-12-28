@@ -1,3 +1,6 @@
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { labelJumpShader } from "../jump-pipelines";
+import type { WebGPUEngine } from "@babylonjs/core/Engines/webgpuEngine";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { useNativeShaders } from "../native-shaders";
 /**
@@ -7,6 +10,15 @@ import { useNativeShaders } from "../native-shaders";
  */
 import { Camera } from "@babylonjs/core/Cameras/camera";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import {
+  getWebGPUPipelinePrewarm,
+  isWebGPUPipelineEngine,
+} from "../webgpu-pipeline-prewarm";
+import {
+  canPrewarmIsolated,
+  createIsolatedPipelinesAsync,
+} from "../webgpu-pipeline-prewarm-mrt";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
@@ -220,6 +232,59 @@ function createJumpWavePass(scene: Scene) {
     if (attached && pass) camera?.detachPostProcess(pass);
     attached = false;
   };
+  let wavePipeline = false;
+  function preparePipeline() {
+    if (
+      wavePipeline ||
+      !isWebGPUPipelineEngine(engine) ||
+      !canPrewarmIsolated(engine) ||
+      !getWebGPUPipelinePrewarm(scene)?.snapshot().prewarmEnabled
+    )
+      return true;
+    // The pressure wave is appended last. It uses PostProcessManager's
+    // two-component full-screen quad and the main framebuffer, not the MRT.
+    const quad = new Mesh("jump-wave", scene);
+    quad.setEnabled(false);
+    wavePipeline = true;
+    try {
+      // Mesh.setVerticesData ignores the stride when it creates the geometry.
+      // Use the same float2 layout as PostProcessManager from the first upload.
+      quad.setVerticesBuffer(
+        new VertexBuffer(
+          engine,
+          [1, 1, -1, 1, -1, -1, 1, -1],
+          VertexBuffer.PositionKind,
+          false,
+          false,
+          2,
+        ),
+      );
+      quad.setIndices([0, 1, 2, 0, 2, 3]);
+      const jobs = createIsolatedPipelinesAsync(
+        engine as unknown as WebGPUEngine,
+        undefined,
+        [
+          {
+            mesh: quad,
+            effect: pass!.getEffect(),
+            depthTest: false,
+            depthWrite: false,
+            cullEnabled: false,
+            frontFace: 1,
+            sampleCount: engine.currentSampleCount,
+          },
+        ],
+      );
+      // Optional preparation. A driver refusal still leaves the ordinary
+      // first draw and the pass's shader approval check intact.
+      void Promise.allSettled(jobs);
+    } catch (error) {
+      console.warn("Jump wave will build on first use", error);
+    } finally {
+      quad.dispose();
+    }
+    return false;
+  }
   function make() {
     const each = ["place", "ring", "pull", "ship", "hull"];
     pass = new PostProcess("jump-wave", "siderealJumpWave", {
@@ -235,6 +300,7 @@ function createJumpWavePass(scene: Scene) {
         ? ShaderLanguage.WGSL
         : ShaderLanguage.GLSL,
     });
+    labelJumpShader(pass.getEffect()?.name, "jump-wave");
     usable = optionalPass(pass);
     pass.onApply = (effect) => {
       if (!camera) return;
@@ -303,7 +369,7 @@ function createJumpWavePass(scene: Scene) {
   return {
     /** Compiled before it is needed: the first jump of all is seen too. True when there is nothing to wait for. */
     prepare(): boolean {
-      if (usable) return usable.settled();
+      if (usable) return usable.ready() ? preparePipeline() : usable.settled();
       make();
       return false;
     },

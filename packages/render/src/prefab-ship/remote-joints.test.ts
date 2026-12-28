@@ -95,6 +95,37 @@ it("shares the moving silhouette, keeps accepted bearings per contact and never 
         .find((m) => m.metadata?.remoteJoints)
         ?.isEnabled(),
     ).toBe(true);
+    // The gun that turned, and one drawing for the two machines that did not.
+    const drawn = () =>
+        a
+          .getChildMeshes()
+          .filter(
+            (m) =>
+              m.isVisible &&
+              m.isEnabled() &&
+              (m.metadata?.remoteJoints || m.metadata?.orbitalJoint),
+          ),
+      resting = drawn().find((m) => m.metadata.remoteJoints)!;
+    expect(drawn()).toHaveLength(2);
+    expect(resting.getTotalIndices()).toBe(4 * 36);
+    // They turn with those of every other ship.
+    expect(resting.getVertexBuffer("position")!.getBuffer()).toBe(
+      idle.getVertexBuffer("position")!.getBuffer(),
+    );
+    ship.lostMounts(["5"]);
+    ship.prepareFull(110);
+    expect(resting.isDisposed()).toBe(true);
+    expect(drawn()).toEqual([barrel, scanner]);
+    ship.lostMounts([]);
+    ship.prepareFull(110);
+    expect(drawn()).toHaveLength(2);
+    // On a wreck each machine leans its own way.
+    ship.updateMotion(0.05, 110, "full", true);
+    ship.prepareFull(110);
+    expect(drawn()).toHaveLength(3);
+    ship.updateMotion(0.05, 110, "full");
+    ship.prepareFull(110);
+    expect(drawn()).toHaveLength(2);
     angles.clear();
     ship.activeMounts(new Set(), angles);
     ship.activeMounts(new Set(["mount:5"]), new Map([["mount:5", -0.5]]));

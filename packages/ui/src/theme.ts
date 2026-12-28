@@ -1,3 +1,8 @@
+/** The same for every kind of control. */
+const everyPart = <T>(it: T): Record<ControlPart, T> => ({
+  ...{ main: it, action: it, row: it, tab: it },
+  ...{ field: it, close: it, arrow: it },
+});
 /** Rendering-independent UI contract used by DOM, canvas and the auth theme. */
 export const uiTheme = {
   colors: {
@@ -40,6 +45,16 @@ export const uiTheme = {
     bar: "solid" as BarForm,
     mark: "brackets" as MarkForm,
   },
+  /** How each kind of control is built, and the form of its corners (`frame`: as
+   * everything else). A theme changes them; a single control may as well. */
+  build: everyPart("outline" as ControlBuild),
+  shape: everyPart("frame" as ControlShape),
+  panel: {
+    form: "frame" as PanelForm,
+    /** The title of a window on a plate of its own: its colour, its letters and the line
+     * under it. Empty: the title stands on the window. */
+    ...{ head: "", headInk: "", headLine: "" },
+  },
   /** Multiples of 4, so neighbouring components share one rhythm. */
   space: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
   type: {
@@ -75,9 +90,34 @@ export const uiTheme = {
  * alone tells whose screen it is. */
 export type CornerForm =
   "cut" | "round" | "scoop" | "step" | "patch" | "leaf" | "fold" | "slant";
+/** `tail`: one leaning end on the right, as the plate of a title. `pill`: half round
+ * ends. */
+export type ControlShape = CornerForm | "frame" | "tail" | "pill" | "square";
+/** What a control is made of.
+ * - `outline`: a dark box with a lit edge, the look of the game.
+ * - `fill`: a solid block without an edge.
+ * - `plate`: a light solid plate with dark letters.
+ * - `flat`: nothing but its letters and a dividing line; a ground when used.
+ * - `typed`: letters between brackets, a full block when used. */
+export type ControlBuild = "outline" | "fill" | "plate" | "flat" | "typed";
+/** What a control is for. Without one: `main` for the primary variant, else
+ * `action`. */
+export type ControlPart =
+  "main" | "action" | "row" | "tab" | "field" | "close" | "arrow";
+/** A panel with a frame, a ground alone, four corner ticks, a line on top, or
+ * nothing but the room it takes. */
+export type PanelForm = "frame" | "fill" | "ticks" | "line" | "open";
 /** How a measured value is filled. */
 export type BarForm =
-  "solid" | "blocks" | "slant" | "round" | "thin" | "ticks" | "hatch";
+  | "solid"
+  | "blocks"
+  | "slant"
+  | "round"
+  | "thin"
+  | "ticks"
+  | "hatch"
+  /** A track without an edge. */
+  | "plain";
 /** What marks the chosen one in a list, beside its colour. */
 export type MarkForm =
   "brackets" | "edge" | "arrow" | "line" | "gem" | "double";
@@ -175,6 +215,12 @@ export type ControlState = {
   focused?: boolean;
   hovered?: boolean;
   pressed?: boolean;
+  part?: ControlPart;
+  /** In place of what the theme says for the part. */
+  build?: ControlBuild;
+  shape?: ControlShape;
+  /** What lies behind it where that is not a panel. */
+  over?: string;
 };
 
 /** Rest, hover, pressed and selected fills, the rim, and the label colour. */
@@ -186,7 +232,7 @@ export type ControlPaint = readonly [
   rim: string,
   label: string,
 ];
-const controlPaint: Record<ControlVariant, ControlPaint> = {
+export const controlPaint: Record<ControlVariant, ControlPaint> = {
   primary: ["#04306a", "#07478f", "#021d45", "#064590", "#2fe6ff", "#5cedff"],
   secondary: ["#02183f", "#06306a", "#010f2b", "#042c62", "#1c81c6", "#f4faff"],
   ghost: ["#010f2d", "#052a5c", "#010b22", "#042c62", "#175285", "#b9daf5"],
@@ -195,8 +241,70 @@ const controlPaint: Record<ControlVariant, ControlPaint> = {
   success: ["#053a36", "#0a5a4e", "#03251f", "#0b5e50", "#48eba6", "#dcfff0"],
 };
 
-/** States compose: the variant's hue survives selection, focus and pending. */
-export function resolveControlStyle(state: ControlState = {}) {
+/** The paint of a control that is not an outline. A ground of "" is none. */
+export interface PartPaint {
+  readonly rest: string;
+  readonly hover: string;
+  readonly press: string;
+  readonly chosen: string;
+  readonly ink: string;
+  readonly chosenInk: string;
+  /** What marks the chosen one, a brace or a spinner. */
+  readonly edge: string;
+  /** Along the foot of the control. */
+  readonly line: string;
+}
+/** What a theme paints a part with in place of the colours of its variant. Red,
+ * amber and green controls keep theirs. */
+export const partPaint = everyPart(undefined as Partial<PartPaint> | undefined);
+
+/** The colours of whatever is not an outline. `theme-builds.ts` puts them here when the
+ * first theme that has some is loaded: the sign-in page does without. */
+export const later: {
+  built?: (
+    state: ControlState,
+    lined: OutlineStyle,
+    form: { build: ControlBuild; shape: ControlShape; part: ControlPart },
+  ) => ControlStyle;
+} = {};
+export interface ControlStyle extends Omit<OutlineStyle, "border"> {
+  readonly border: string;
+  readonly build: ControlBuild;
+  readonly shape: ControlShape;
+  readonly part: ControlPart;
+  /** Along its foot. Empty: none. */
+  readonly line: string;
+  /** What marks the chosen one. */
+  readonly mark: string;
+  /** Cut strokes at its edge: danger, for whoever does not see red. */
+  readonly alarm: boolean;
+  /** The colour behind the letters. */
+  readonly ground: string;
+  /** Quieter letters on it. */
+  readonly soft: string;
+  /** Around it for whoever has no pointer. */
+  readonly ring: string;
+}
+/** The one place that decides how a control looks. States compose: the variant's
+ * hue survives selection, focus and pending. */
+export function resolveControlStyle(state: ControlState = {}): ControlStyle {
+  const c = uiTheme.colors,
+    variant = state.variant ?? "primary",
+    part = state.part ?? (variant === "primary" ? "main" : "action"),
+    build = state.build ?? uiTheme.build[part],
+    shape = state.shape ?? uiTheme.shape[part],
+    lined = outlineStyle(state);
+  if (build === "outline" || !later.built)
+    return {
+      ...lined,
+      ...{ build: "outline" as ControlBuild, shape, part },
+      ...{ line: "", mark: lined.rim, alarm: false },
+      ...{ ground: lined.fill, soft: c.textSecondary, ring: c.text },
+    };
+  return later.built(state, lined, { build, shape, part });
+}
+export type OutlineStyle = ReturnType<typeof outlineStyle>;
+function outlineStyle(state: ControlState) {
   const c = uiTheme.colors;
   const variant = state.variant ?? "primary";
   const accent = variant === "ghost" ? c.textSecondary : c[variant];
@@ -259,7 +367,13 @@ export function resolveControlStyle(state: ControlState = {}) {
 type Loose<T> = {
   -readonly [K in keyof T]?: T[K] extends number
     ? number
-    : T[K] extends CornerForm | BarForm | MarkForm
+    : T[K] extends
+          | CornerForm
+          | BarForm
+          | MarkForm
+          | ControlBuild
+          | ControlShape
+          | PanelForm
       ? T[K]
       : string;
 };
@@ -271,6 +385,11 @@ export interface UiSkin {
   readonly glow?: Loose<typeof uiTheme.glow>;
   readonly tracking?: Loose<typeof uiTheme.tracking>;
   readonly controls?: Partial<Record<ControlVariant, ControlPaint>>;
+  /** How its controls are built, their form, and what they are painted with. */
+  readonly build?: Loose<typeof uiTheme.build>;
+  readonly shape?: Loose<typeof uiTheme.shape>;
+  readonly parts?: Partial<Record<ControlPart, Partial<PartPaint>>>;
+  readonly panel?: Loose<typeof uiTheme.panel>;
   /** Another typeface for a role, and its size beside the usual one. */
   readonly faces?: Partial<
     Record<
@@ -292,6 +411,10 @@ const groups = {
   glow: uiTheme.glow,
   tracking: uiTheme.tracking,
   controls: controlPaint,
+  build: uiTheme.build,
+  shape: uiTheme.shape,
+  parts: partPaint,
+  panel: uiTheme.panel,
 };
 let worn: UiSkin | undefined;
 /** The skin that is painted with now. Undefined: the look of the game itself. */

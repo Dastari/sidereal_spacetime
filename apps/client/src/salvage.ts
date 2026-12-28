@@ -23,6 +23,7 @@ import {
 } from "@sidereal/sim/salvage-projector";
 import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import { minedFind } from "./mining-scene";
+import { enterOnFreshPower } from "./pilot-power";
 import { boxAt, type TipObject } from "./object-tip";
 import { createOperationId } from "./operation-id";
 
@@ -36,7 +37,7 @@ type Pile = Point & {
   deckId?: string;
   expiresMicros?: bigint;
 };
-type ShipPile = Pile & { pulledBy: string };
+type ShipPile = Pile & { pulledBy: string; oreRock?: string; looseKg?: number };
 type SalvageDroneClaim = {
   salvageId: string;
   shipId: string;
@@ -195,6 +196,77 @@ export function salvageTips(input: {
   });
 }
 
+/** Continue only when the server removed the last piece from our beam. A broken
+ * beam, loss of reach or leaving the helm ends the order. The server still
+ * checks the pilot, hold, projector, line of sight and range for every pull. */
+export function oreCollector() {
+  let order: { rock: string; pile: string } | undefined;
+  const stop = () => {
+    order = undefined;
+  };
+  async function pull(c: DbConnection, shipId: string, salvageId: string) {
+    const pending = order?.pile === salvageId ? order : undefined;
+    const send = () => c.reducers.collectSalvage({ shipId, salvageId });
+    if (!pending) return send();
+    try {
+      // Cargo changes can leave the power calculation one tick behind.
+      await enterOnFreshPower(send, () => {
+        const row = c.db.visibleSalvageContainers.id.find(salvageId);
+        return (
+          pending === order && row?.oreRock === pending.rock && !row.pulledBy
+        );
+      });
+    } catch (error) {
+      if (pending !== order) return;
+      stop();
+      throw error;
+    }
+  }
+  return {
+    active: () => order?.rock,
+    async collect(c: DbConnection, shipId: string, id: string) {
+      const rock = c.db.visibleSalvageContainers.id.find(id)?.oreRock;
+      if (rock && order?.rock === rock) return stop();
+      if (rock) order = { rock, pile: id };
+      await pull(c, shipId, id);
+    },
+    listen(c: DbConnection, shipId: string, failed: (error: unknown) => void) {
+      const table = c.db.visibleSalvageContainers;
+      const released = (_: unknown, old: ShipPile, row: ShipPile) => {
+        if (
+          order?.pile === old.id &&
+          (!row.oreRock || (old.pulledBy === shipId && row.pulledBy !== shipId))
+        )
+          stop();
+      };
+      const removed = (_: unknown, row: ShipPile) => {
+        if (!order || row.id !== order.pile) return;
+        if (row.pulledBy !== shipId) return stop();
+        const drones = new Set(
+          [...c.db.visibleShipSalvageDrones.iter()].map((d) => d.salvageId),
+        );
+        const next = pilesInSpace(c.db).find(
+          (p) =>
+            p.id !== row.id &&
+            p.oreRock === order?.rock &&
+            !p.pulledBy &&
+            !drones.has(p.id),
+        );
+        if (!next) return stop();
+        order = { rock: next.oreRock, pile: next.id };
+        void pull(c, shipId, next.id).catch(failed);
+      };
+      table.onUpdate(released);
+      table.onDelete(removed);
+      return () => {
+        stop();
+        table.removeOnUpdate(released);
+        table.removeOnDelete(removed);
+      };
+    },
+  };
+}
+
 /** What the pilot can bring in with a projector or drone bay of the ship. Only for the pointer:
  * the key belongs to the helm until something is meant. */
 export function shipSalvageTips(input: {
@@ -203,6 +275,8 @@ export function shipSalvageTips(input: {
   droneBays?: readonly SalvageDroneBay[];
   drones?: readonly SalvageDroneClaim[];
   piles: readonly ShipPile[];
+  collecting?: string;
+  veins?: Iterable<{ rockId: string; remainingUnits: number; known?: boolean }>;
   /** A wreck may contain ammunition. Its contents stay private until opened. */
   hold?: { all?: string; ore?: string };
   /** Hostile ship within threat radius of the ship. */
@@ -218,6 +292,18 @@ export function shipSalvageTips(input: {
     enemyNear = false,
   } = input;
   const droneByPile = new Map(drones.map((d) => [d.salvageId, d]));
+  const loose = new Map<string, number>();
+  for (const p of piles) {
+    if (p.oreRock && !p.pulledBy && !droneByPile.has(p.id))
+      loose.set(p.oreRock, (loose.get(p.oreRock) ?? 0) + (p.looseKg ?? 0));
+  }
+  const left = new Map<string, number>();
+  if (loose.size)
+    for (const vein of input.veins ?? []) {
+      const root = vein.rockId.split("~", 1)[0]!;
+      if (vein.known !== false)
+        left.set(root, (left.get(root) ?? 0) + vein.remainingUnits);
+    }
   const usedByMount = new Map<string, number>();
   for (const d of drones) {
     if (d.shipId !== ship.id) continue;
@@ -226,6 +312,9 @@ export function shipSalvageTips(input: {
   return piles.map((pile): TipObject => {
     const offers: TipObject["offers"][number][] = [];
     const claimedByDrone = droneByPile.get(pile.id);
+    const rock = pile.oreRock,
+      collecting = rock && rock === input.collecting;
+    const inRock = rock && left.get(rock);
     const blocked =
       hold?.all ?? (pile.kind === "ore_chunk" ? hold?.ore : undefined);
     if (projectors.length) {
@@ -238,27 +327,33 @@ export function shipSalvageTips(input: {
       offers.push({
         id: "collect",
         verb: "salvage",
-        label: "Bring it aboard",
+        label: collecting
+          ? "Stop after this piece"
+          : rock
+            ? "Bring loose ore aboard"
+            : "Bring it aboard",
         distanceM,
         reachM,
         run: { kind: "collect", pile: pile.id },
-        ...(pile.pulledBy
-          ? {
-              refusal:
-                pile.pulledBy === ship.id
-                  ? "On its way"
-                  : "Another beam has it",
-            }
-          : claimedByDrone
+        ...(collecting
+          ? {}
+          : pile.pulledBy
             ? {
                 refusal:
-                  claimedByDrone.shipId === ship.id
-                    ? "Drone on its way"
-                    : "Another collector has it",
+                  pile.pulledBy === ship.id
+                    ? "On its way"
+                    : "Another beam has it",
               }
-            : blocked
-              ? { refusal: blocked }
-              : {}),
+            : claimedByDrone
+              ? {
+                  refusal:
+                    claimedByDrone.shipId === ship.id
+                      ? "Drone on its way"
+                      : "Another collector has it",
+                }
+              : blocked
+                ? { refusal: blocked }
+                : {}),
       });
     }
     if (droneBays.length) {
@@ -310,6 +405,9 @@ export function shipSalvageTips(input: {
     return {
       id: `salvage:${pile.id}`,
       name: pile.sourceName,
+      ...(rock && {
+        note: `${loose.get(rock) ?? 0} kg loose${inRock ? ", " + inRock + " kg in the rock" : ""}`,
+      }),
       box: boxAt(...worldToShip(ship, [pile.x, pile.y]), 1.2, 0, 1.8),
       quiet: true,
       farOff: true,

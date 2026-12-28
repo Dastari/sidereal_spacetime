@@ -353,9 +353,18 @@ test("speed and heading alone leave the other panels as they are", () => {
     speed: 10,
     heading: 90,
     shipHud: {},
-    vitals: { health: 100 },
+    vitals: { health: 100, hitSequence: 1n },
   } as unknown as GameUIState;
+  const health = (health: number, hitSequence = 1n) =>
+    changedReadings(flying, {
+      ...flying,
+      vitals: { health, hitSequence },
+    } as unknown as GameUIState);
   expect(changedReadings(flying, { ...flying, speed: 11 })).toEqual(PLATE);
+  // Healing is a reading too, and only as it is written. A hit is more.
+  expect(health(99)).toEqual(PLATE);
+  expect(health(99.8)).toEqual({ helm: false, plate: false });
+  expect(health(60, 2n)).toBeUndefined();
   // Somebody floats on: only the marks at the edge move.
   expect(
     changedReadings(flying, { ...flying, floating: { x: 3, y: 4 } }),
@@ -364,7 +373,7 @@ test("speed and heading alone leave the other panels as they are", () => {
     changedReadings(flying, {
       ...flying,
       speed: 11,
-      vitals: { health: 60 },
+      shipName: "other",
     } as unknown as GameUIState),
   ).toBeUndefined();
 });

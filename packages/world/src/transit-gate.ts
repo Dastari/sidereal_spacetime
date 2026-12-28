@@ -22,6 +22,8 @@
  *   `shipWorldMotion` and every aboard character's `worldAdmission.systemId`
  *   (owner + admitted passengers) in one transaction.
  */
+import { arrivalDuration } from "./arrival-ready";
+import { advanceArrival, endArrival } from "./arrival-flight";
 import { wildArrival } from "./jump-arrival";
 import { dropJets } from "./shown-figures";
 import {
@@ -215,7 +217,9 @@ function writeTransitReceipt(
   });
 }
 
-function parseTransitStructureSpec(specJson: string): TransitStructureSpec {
+export function parseTransitStructureSpec(
+  specJson: string,
+): TransitStructureSpec {
   let raw: unknown;
   try {
     raw = JSON.parse(specJson);
@@ -2176,7 +2180,37 @@ export function stepTransitGatesTick(ctx: Context): number {
           }
         : stateRow,
     );
-    const step = stepTransitGate(simState, env, now);
+    const clock =
+      simState.phase === "transit" && simState.activeShipId
+        ? arrivalDuration(
+            ctx,
+            simState.activeShipId,
+            simState.phaseStartedAtMicros,
+            simState.phaseDurationMicros,
+          )
+        : simState.phaseDurationMicros;
+    const step = stepTransitGate(
+      clock === simState.phaseDurationMicros
+        ? simState
+        : { ...simState, phaseDurationMicros: clock },
+      env,
+      now,
+    );
+    if (step.state.phase === "transit" && step.state.activeShipId) {
+      const target = wayOutOf(ctx, structure);
+      // An unpredictable exit does not grant a look at the other gate's neighbourhood.
+      if (target.look?.light.kind !== "storm")
+        advanceArrival(
+          ctx,
+          step.state.activeShipId,
+          "gate",
+          structure.destinationSystemId,
+          target.pose.x,
+          target.pose.y,
+          step.state,
+        );
+    } else if (stateRow.phase === "transit")
+      endArrival(ctx, stateRow.activeShipId);
     const priorPilotId = stateRow.activePilotCharacterId;
 
     applyTransitEvents(ctx, structure, step.events, priorPilotId);

@@ -148,6 +148,35 @@ test("a heavy output names its destination before collection", () => {
   expect(collect).not.toHaveBeenCalled();
 });
 
+test("a finished station core points to the available route instead of another order", () => {
+  const f = kitFixture(1200, 900);
+  const window = createMachineWindow(f.ui, "m");
+  const { view } = stateSample("idle");
+  const output = {
+    ...view.output,
+    count: 1,
+    item: { ...view.output.item, id: "item:station-core", freight: true },
+  };
+  const words: string[] = [];
+  f.ui.ctx.fillText = (text) => void words.push(text);
+  const advice = (exchange: boolean, toGrid?: () => void) => {
+    words.length = 0;
+    f.ui.draw = () =>
+      window.draw(
+        { x: 20, y: 60, w: 950, h: 700 },
+        { ...view, output, exchange },
+        { collect: vi.fn(), toGrid },
+      );
+    f.paint();
+    return words.join(" ");
+  };
+  expect(advice(false)).toContain("Dock at a station and choose To freight");
+  expect(advice(true)).toContain("Freight exchange");
+  expect(advice(false, vi.fn())).toContain("on this station’s cargo grid");
+  output.count = 0;
+  expect(advice(false)).not.toContain("Station core ready");
+});
+
 test("a recycler asks before it breaks a thing up, and takes loose scrap at once", () => {
   const f = kitFixture(1200, 900),
     { view } = stateSample("scrap"),
@@ -473,4 +502,26 @@ test("a tank with two goods does not count the second as the first", () => {
   f.paint();
   expect(words).toContain("14 stored");
   expect(words).toContain("Also 6 Liquid hydrogen");
+});
+
+test("a paused station smelter offers a pour, with a source and a runtime for a full tank", () => {
+  const f = kitFixture(1100, 800),
+    { bench, view } = stateSample("station-tank");
+  const window = createMachineWindow(f.ui, "m");
+  const refuel = vi.fn();
+  f.ui.draw = () =>
+    window.draw({ x: 10, y: 10, w: 860, h: 680 }, view, { refuel });
+  f.paint();
+  expect(view.stop?.title).toBe("Station tank empty");
+  expect(view.services.find((s) => s.kind === "fuel")?.gotKw).toBe(0);
+  f.click("m-refuel");
+  expect(refuel).toHaveBeenCalledOnce();
+  expect(
+    bench.view({
+      stationFuel: { remaining: 140e6, perKj: 250, capacity: 140e6 },
+    }).fuelSource,
+  ).toMatch(/140.*6 h 29 min/);
+  expect(bench.view({ aboard: false }).fuelSource).toContain(
+    "supplied by the station",
+  );
 });
