@@ -65,28 +65,30 @@ export function painted(mesh: Mesh, data: VertexData, place: Matrix) {
     colors[i * 4 + 3] = 1;
   }
   const part = new VertexData();
-  part.positions = [...data.positions!];
+  // Keep double precision for the facing test, even for float32 input.
+  const positions = data.positions!;
+  part.positions = new Array<number>(positions.length);
+  for (let i = 0; i < positions.length; i++) part.positions[i] = positions[i]!;
+  part.normals = data.normals;
   part.indices = data.indices!;
   part.colors = colors;
   part.transform(place);
   // The faces must turn the same way as the model's own shading says.
-  const facing: number[] = [];
+  const facing = new Array<number>(positions.length);
   VertexData.ComputeNormals(part.positions, part.indices, facing);
-  if (data.normals) {
-    const shaded = new VertexData();
-    shaded.positions = [...data.positions!];
-    shaded.normals = data.normals;
-    shaded.transform(place);
+  if (part.normals) {
     let agree = 0;
     for (let i = 0; i < facing.length; i++)
-      agree += facing[i]! * shaded.normals![i]!;
+      agree += facing[i]! * part.normals[i]!;
     if (agree < 0) {
-      const turned = Array.from(part.indices);
-      for (let i = 0; i < turned.length; i += 3)
-        [turned[i], turned[i + 1]] = [turned[i + 1]!, turned[i]!];
+      const turned = new Array<number>(part.indices.length);
+      for (let i = 0; i < turned.length; i += 3) {
+        turned[i] = part.indices[i + 1]!;
+        turned[i + 1] = part.indices[i]!;
+        turned[i + 2] = part.indices[i + 2]!;
+      }
       part.indices = turned;
     }
-    part.normals = shaded.normals;
   } else part.normals = facing;
   return { kind: glows ? ("glow" as const) : ("lit" as const), part };
 }

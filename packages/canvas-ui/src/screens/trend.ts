@@ -18,8 +18,11 @@ const TONE = (value: number): ScreenTone | "none" =>
   value > 1 ? "danger" : value > 0.9 ? "warning" : "none";
 export const TREND_LEAST = 58;
 
+const EVERY_MS = 4000;
+/** A page with a graph asks to be painted again after so long. */
+export const TREND_WAKE_MS = EVERY_MS + 50;
 /** Keeps a value every few seconds, while somebody reads it. */
-export function createTrend(everyMs = 4000, most = 30) {
+export function createTrend(everyMs = EVERY_MS, most = 30) {
   let last = -Infinity;
   const values: number[] = [];
   return (value: number, nowMs = performance.now()): ScreenTrend => {

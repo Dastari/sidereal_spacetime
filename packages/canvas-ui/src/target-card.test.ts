@@ -160,8 +160,13 @@ it("leaves out the advice, then the meters, where the window is low, and then is
   expect(at(full)).toEqual(card);
   expect(at(full - 1)?.note).toBeUndefined();
   expect(at(full - 1)?.meters).toHaveLength(2);
-  expect(at(full - 24)?.meters).toEqual([]);
+  // Without a panel the meters are its ring and take no room of their own.
+  expect(at(100)?.meters).toHaveLength(2);
   expect(at(60)).toBeUndefined();
+  ui.pointerType = "touch";
+  const high = targetCardRect(ui, card, 0).h;
+  expect(at(high - 1)?.meters).toHaveLength(2);
+  expect(at(high - 24)?.meters).toEqual([]);
 });
 
 it("gives the first order its words, and the others their sign where there is little room", () => {

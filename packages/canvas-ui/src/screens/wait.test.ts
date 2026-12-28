@@ -1,4 +1,5 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { createPowerSource } from "./pages/power";
 import { createTrend } from "./trend";
 import { createServiceSource, type ServiceNow } from "./pages/ships";
 
@@ -43,4 +44,20 @@ test("an order that is on its way stands over the desk until its answer", () => 
   });
   now = { ...now, pending: false, answer: { text: "Repaired." } };
   expect(desk.sheet()).toMatchObject({ id: "answer" });
+});
+
+test("the power page fills its graph while nothing else on the ship changes", () => {
+  let now = 1000;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const page = createPowerSource(
+    () => ({ engines: [], ready: true }) as never,
+    () => ({ usedKw: 500, madeKw: 1800 }) as never,
+    {} as never,
+    { change() {} },
+  );
+  for (let i = 0; i < 5; i++) {
+    expect(page.sheet().figure?.trend?.values).toHaveLength(i + 1);
+    now += page.wake!()!;
+  }
+  clock.mockRestore();
 });

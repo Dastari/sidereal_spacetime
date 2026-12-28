@@ -47,6 +47,13 @@ export interface RenderEngineOptions {
   preserveDrawingBuffer?: boolean;
 }
 
+/** Temporary, device-local experiment. Only the exact two-frame limit is supported. */
+export function webgpuFrameLimit(search: string) {
+  return new URLSearchParams(search).get("webgpuFramesInFlight") === "2"
+    ? 2
+    : 0;
+}
+
 export function createRenderEngine(
   canvas: HTMLCanvasElement,
   requested: RenderBackend,
@@ -69,10 +76,13 @@ export function createRenderEngine(
     webgpu: async () => {
       if (typeof navigator === "undefined" || !("gpu" in navigator))
         return undefined;
-      return (await import("./webgpu-backend")).createWebGPUEngine(
-        canvas,
-        onWebGPUFailure,
-      );
+      const { createWebGPUEngine } = await import("./webgpu-backend");
+      const engine = await createWebGPUEngine(canvas, onWebGPUFailure);
+      if (engine)
+        engine.maxFramesInFlight = webgpuFrameLimit(
+          globalThis.location?.search ?? "",
+        );
+      return engine;
     },
   });
 }

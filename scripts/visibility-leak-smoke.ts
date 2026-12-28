@@ -1466,3 +1466,78 @@ export async function stationGunVisibility(
     "revoking tester access hides the station again",
   );
 }
+
+/** An action on the way to the Wharf belongs to the deck it was taken on. */
+export async function crewActionSmoke(
+  walker: DbConnection,
+  watcher: DbConnection,
+  wait: (fn: () => boolean, label: string) => Promise<void>,
+) {
+  const { aimAndFire } = await import("./smoke-phase");
+  let applied = 0;
+  const own = walker
+    .subscriptionBuilder()
+    .onApplied(() => applied++)
+    .subscribe([tables.ownCombatAction]);
+  const other = watcher
+    .subscriptionBuilder()
+    .onApplied(() => applied++)
+    .subscribe([tables.ownCombatAction, tables.visibleCombatActions]);
+  const id = [...walker.db.ownCharacters.iter()][0]!.id;
+  await walker.reducers.claimStarterKit({});
+  const gun = () =>
+    [...walker.db.ownInventoryItems.iter()].find(
+      (i) => i.definitionId === "compact-pistol",
+    );
+  await wait(() => applied === 2 && !!gun(), "starter pistol aboard");
+  const itemId = gun()!.id;
+  await walker.reducers.equipInventoryItem({
+    itemId,
+    expectedRevision: [...walker.db.ownInventoryState.iter()][0]!.revision,
+    operationId: crypto.randomUUID(),
+  });
+  const combat = () => [...walker.db.ownCombat.iter()][0];
+  await wait(
+    () => combat()?.weaponItemId === itemId,
+    "starter pistol equipped",
+  );
+  await aimAndFire(walker, 0.25, {
+    itemId,
+    expectedRevision: combat()!.revision,
+    operationId: crypto.randomUUID(),
+  });
+  await walker.reducers.setCombatAim({ active: false, angle: 0 });
+  const shot = () => walker.db.ownCombatAction.characterId.find(id);
+  await wait(() => !!shot()?.shotSequence, "shot on the home deck");
+  assert.ok(
+    shot()!.deckId && shot()!.shotMicros && shot()!.pointsJson !== "[]",
+  );
+  assert.equal(watcher.db.ownCombatAction.count(), 0n);
+  assert.ok(!watcher.db.visibleCombatActions.characterId.find(id));
+  return async () => {
+    for (const list of [
+      watcher.db.visibleCombatActions,
+      watcher.db.roomActions,
+    ]) {
+      const action = () =>
+        [...list.iter()].find((row) => row.characterId === id);
+      await wait(() => !!action(), "crew action on the Wharf");
+      const row = action()!;
+      assert.ok(
+        !row.deckId &&
+          !row.shotSequence &&
+          !row.shotMicros &&
+          !row.originX &&
+          !row.originY &&
+          row.pointsJson === "[]" &&
+          !row.landX &&
+          !row.landY &&
+          !row.detonateMicros &&
+          !row.blastRadiusM,
+        "only current deck actions",
+      );
+    }
+    own.unsubscribe();
+    other.unsubscribe();
+  };
+}

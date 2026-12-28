@@ -232,6 +232,8 @@ export interface RemoteExteriorPrototype {
   /** Shared immutable native demand; consumer revocation never cancels a peer bank. */
   ensureFull?: () => Promise<boolean>;
   fullReady?: () => boolean;
+  /** Do not spend a preparation turn on a load in progress or in retry backoff. */
+  canStartFull?: (now: number) => boolean;
   settleFull?: () => Promise<unknown>;
   instantiate(
     parent: TransformNode,
@@ -601,6 +603,8 @@ interface Entry extends ExteriorMotion {
     transitSpeed?: number;
   };
   pinLifetime?: AbortController;
+  /** Only a design from this ship's current public description may be staged. */
+  design?: ResolvedExterior;
   accessCompletion?: Promise<void>;
   accessRoot?: TransformNode;
   accessNeedsSync?: boolean;
@@ -713,6 +717,8 @@ export interface RemoteShipExteriorsOptions {
     resolved: ResolvedExterior,
   ) => Promise<RemoteExteriorPrototype>;
   fullDetailBudget?: number;
+  /** The game calls prepareNearest from the shared arrival rotation. */
+  stagePrototypes?: boolean;
   /** Single-view gameplay. Keep the size-only policy for multi-view and export scenes. */
   viewDependentDetail?: boolean;
   onError?: (error: unknown) => void;
@@ -783,6 +789,7 @@ export function createRemoteShipExteriors(
     { resolved: ResolvedExterior; count: number; retryAt: number }
   >();
   const entries = new Map<string, Entry>();
+  const waiting = new Set<Entry>();
   /** How many of them are leaving. */
   let going = 0;
   const warmWaiters = new Set<() => void>();
@@ -864,6 +871,7 @@ export function createRemoteShipExteriors(
     const entry = entries.get(id);
     if (!entry) return;
     entries.delete(id);
+    waiting.delete(entry);
     if (entry.leaving) going--;
     entry.pinLifetime?.abort();
     release(entry);
@@ -880,6 +888,7 @@ export function createRemoteShipExteriors(
       entry.pose.held
     )
       return destroy(id);
+    waiting.delete(entry);
     entry.leaving = true;
     going++;
     fades.leave(entry.root, () => destroy(id));
@@ -1070,7 +1079,13 @@ export function createRemoteShipExteriors(
           const again = () => {
             if (disposed || loaded.get(resolved.key) !== prototype) return;
             prototypes.delete(resolved.key);
-            request(resolved);
+            if (!options.stagePrototypes) return request(resolved);
+            const warm = options.warmShipId?.() ?? options.localShipId();
+            for (const entry of entries.values()) {
+              if (entry.leaving || entry.key !== resolved.key) continue;
+              if (entry.shipId === warm) return request(resolved);
+              waiting.add(entry);
+            }
           };
           for (const url of prototype.missing ?? []) lateFiles.ask(url, again);
           return prototype;
@@ -1093,6 +1108,53 @@ export function createRemoteShipExteriors(
         }),
     );
   };
+  /** Start one design or its detailed hull per turn. Re-evaluate current entries
+   * instead of keeping jobs alive across a change of visibility, revision or system. */
+  function prepareNearest(origin: { x: number; y: number }, until: number) {
+    if (
+      !waiting.size ||
+      disposed ||
+      scene.isDisposed ||
+      performance.now() >= until
+    )
+      return;
+    let nearest = Infinity,
+      next: ResolvedExterior | undefined,
+      detail: RemoteExteriorPrototype | undefined;
+    const now = Date.now();
+    for (const entry of waiting) {
+      const { design, prototype, shipId } = entry;
+      if (!design || entry.leaving) {
+        waiting.delete(entry);
+        continue;
+      }
+      const requested = prototypes.has(design.key);
+      if (requested) {
+        if (
+          !entry.detailed ||
+          !prototype?.ensureFull ||
+          prototype !== loaded.get(design.key) ||
+          prototype.fullReady?.() ||
+          prototype.canStartFull?.(now) === false
+        ) {
+          waiting.delete(entry);
+          continue;
+        }
+      } else if ((prototypeFailures.get(design.key)?.retryAt ?? 0) > now)
+        continue;
+      const pose = store.sampleShip(shipId, undefined, 0);
+      if (!pose) continue;
+      const distance = (pose.x - origin.x) ** 2 + (pose.y - origin.y) ** 2;
+      if (distance < nearest) {
+        nearest = distance;
+        next = design;
+        detail = requested ? prototype : undefined;
+      }
+    }
+    if (!next || performance.now() >= until) return;
+    if (!detail) return request(next);
+    void detail.ensureFull?.();
+  }
   const clear = () => {
     for (const id of [...entries.keys()]) destroy(id);
   };
@@ -1180,12 +1242,16 @@ export function createRemoteShipExteriors(
         // Keep the previous exterior visible while the updated prototype loads so
         // completing a drone build step never flickers or flashes to a marker.
         if (!resolved) release(entry);
+        entry.design = undefined;
         entry.key = resolved?.key;
       }
       if (resolved) {
         entry.name = ownName(d?.displayName, resolved.doc);
         entry.setName?.(entry.name);
-        request(resolved);
+        if (options.stagePrototypes) {
+          entry.design = resolved;
+          if (!prototypes.has(resolved.key)) waiting.add(entry);
+        } else request(resolved);
         attach(entry);
         if (id === warm && entry.prototype) prepareWarm(entry);
       }
@@ -1226,6 +1292,7 @@ export function createRemoteShipExteriors(
 
   return {
     group,
+    prepareNearest,
     pickBounds(id: string) {
       const e = entries.get(id);
       if (!e?.root.isEnabled() || e.leaving || id === options.localShipId())
@@ -1352,7 +1419,10 @@ export function createRemoteShipExteriors(
       const sized: { id: string; px: number; previous?: ShipLodTier }[] = [];
       for (const [id, entry] of entries) {
         const failed = entry.key ? prototypeFailures.get(entry.key) : undefined;
-        if (failed) request(failed.resolved);
+        if (failed && !entry.leaving) {
+          if (options.stagePrototypes && id !== warm) waiting.add(entry);
+          else request(failed.resolved);
+        }
         // Sample the accepted endpoint once. The same gradual clock correction
         // as the helm replaces the arrival-relative delay, never stacking two
         // buffers of latency. Keep custom sampling delays for review callers.
@@ -1619,7 +1689,11 @@ export function createRemoteShipExteriors(
         const promoted = tier === 0 && !entry.detailed;
         entry.tier = entry.prototype ? tier : undefined;
         if (tier === 0) {
-          demandFull(entry, id === warm ? undefined : px);
+          if (options.stagePrototypes && id !== warm) {
+            if (entry.prototype?.ensureFull && !entry.prototype.fullReady?.())
+              waiting.add(entry);
+            entry.prepareFull?.(px);
+          } else demandFull(entry, id === warm ? undefined : px);
           requestAccess(entry);
           entry.lastFullAt = nowMs;
         }

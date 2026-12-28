@@ -321,6 +321,12 @@ const topics: TopicView[] = [
     facts: [late],
   },
 ];
+const firstJob: QuestView = {
+  ...quests[1]!,
+  ...{ id: "first-job", name: "Your first job", lesson: true, leads: true },
+  ...{ tracked: true, ready: false },
+  steps: [{ text: "Request docking at KEYSTONE", done: false }],
+};
 const log: QuestLogView = {
   quests,
   leads,
@@ -354,7 +360,7 @@ const log: QuestLogView = {
 export function createTalkReview(changed: () => void) {
   let view: TalkView | undefined,
     warning: WarningView | undefined,
-    tracking = false;
+    tracking: boolean | "first" = false;
   const portrait = createTalkPortrait({
     look: () => npcProfile("keystone.orion-quartermaster")!.look,
     still: () => false,
@@ -373,21 +379,27 @@ export function createTalkReview(changed: () => void) {
       },
       warning: () => warning,
       quests: () =>
-        tracking
-          ? [
-              ...quests.map((q, i) => ({ ...q, leads: i === 0 })),
-              {
-                ...quests[0]!,
-                ...{ id: "lead:ice", name: "Pirates in the ice", search: true },
-                steps: [
-                  {
-                    text: ICE.lead!.text,
-                    done: false,
+        tracking === "first"
+          ? [firstJob]
+          : tracking
+            ? [
+                ...quests.map((q, i) => ({ ...q, leads: i === 0 })),
+                {
+                  ...quests[0]!,
+                  ...{
+                    id: "lead:ice",
+                    name: "Pirates in the ice",
+                    search: true,
                   },
-                ],
-              },
-            ]
-          : [],
+                  steps: [
+                    {
+                      text: ICE.lead!.text,
+                      done: false,
+                    },
+                  ],
+                },
+              ]
+            : [],
       questTracker: { follow() {}, choose() {} },
     },
     talk(name?: string) {
@@ -403,7 +415,8 @@ export function createTalkReview(changed: () => void) {
       warning = next;
       changed();
     },
-    track(on: boolean) {
+    /** `first`: the job of a new player, with the keys that they have not used yet. */
+    track(on: boolean | "first") {
       tracking = on;
       changed();
     },

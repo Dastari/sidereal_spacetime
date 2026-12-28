@@ -70,8 +70,9 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
     { id, state = "off" } = cell,
     dead = state === "blocked" || !cell.action,
     lit = ui.hover === id || (ui.keyboard && ui.focus === id),
-    on = state === "on" && !cell.quiet,
-    lamp = state === "on" && !!cell.quiet,
+    // On the picture itself a solid block would be the loudest thing: there it is lit from below too.
+    lamp = state === "on" && (!!cell.quiet || ui.bare),
+    on = state === "on" && !lamp,
     // Too narrow for both, a cell keeps its icon.
     hint = r.w >= stripCellWidth(ui, cell, 0) - 6 ? cell.hint : undefined,
     box = { x: r.x, y: r.y + 2, w: r.w, h: r.h - 4 };
@@ -243,10 +244,13 @@ export function drawStripProgress(
   r: Rect,
   line: StripLine | undefined,
 ) {
-  const c = ui.ctx;
+  const c = ui.ctx,
+    runs = line?.progress !== undefined && Number.isFinite(line.progress);
+  // On the picture itself there is no rule: only the bar while something runs.
+  if (ui.bare && !runs) return;
   c.fillStyle = alpha(palette.line, 0.45);
   c.fillRect(r.x, r.y + (r.h - 1) / 2, r.w, 1);
-  if (line?.progress === undefined || !Number.isFinite(line.progress)) return;
-  c.fillStyle = stripTone(line.tone);
-  c.fillRect(r.x, r.y, r.w * Math.max(0, Math.min(1, line.progress)), r.h);
+  if (!runs) return;
+  c.fillStyle = stripTone(line!.tone);
+  c.fillRect(r.x, r.y, r.w * Math.max(0, Math.min(1, line!.progress!)), r.h);
 }

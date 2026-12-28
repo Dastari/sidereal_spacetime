@@ -104,7 +104,8 @@ import {
 } from "./component-standins";
 import {
   applyDecalTheme,
-  buildDecals,
+  decalAtlases,
+  nextDecalSheet,
   disposeDecals,
   writeDecalName,
   type DecalHandle,
@@ -718,7 +719,7 @@ async function createPrefabShipViewImpl(
           buildLightPools(out, localTemplate ? d : undefined);
         buildContactShadows(out, prefabOrigin(d));
       }
-      out.decals = buildDecals(
+      for (const draw of decalAtlases(
         scene,
         frame,
         {
@@ -729,11 +730,20 @@ async function createPrefabShipViewImpl(
         theme,
         !!out.authored,
         out.authored?.layered,
-        options.exteriorOnly ? "outside" : true,
-      ).map((h) => ({
-        ...h,
-        tag: h.decal.view,
-      }));
+        options.exteriorOnly,
+      )) {
+        // Remote prototypes stay hidden until the whole view is ready.
+        if (
+          options.exteriorOnly &&
+          typeof requestAnimationFrame === "function"
+        ) {
+          await nextDecalSheet(scene);
+          if (frame.isDisposed() || scene.isDisposed)
+            throw new Error("Exterior decals cancelled");
+        }
+        const handle = draw();
+        out.decals.push({ ...handle, tag: handle.decal.view });
+      }
       if (options.batch !== false) batchBuilt(out);
       if (out.authored && localTemplate?.paintMapping) {
         out.paint = { kit: localTemplate, copies: new Map() };

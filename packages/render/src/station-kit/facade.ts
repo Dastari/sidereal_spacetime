@@ -48,6 +48,8 @@ export interface FacadeSpec {
   glassCorners?: readonly [boolean, boolean];
   /** Small figures behind the glass. */
   people?: boolean;
+  /** A home: closed walls are plates, without machinery on them. */
+  plain?: boolean;
 }
 export type FacadeKind =
   | "atrium"
@@ -224,7 +226,10 @@ function split(length: number, tall: 1 | 2): number[] {
 
 /** Panels of the closed kinds: id without its height, and its width. */
 type Panel = readonly [id: string, width: number];
-const PANELS: Record<"service" | "plate" | "cabins", readonly Panel[]> = {
+const PANELS: Record<
+  "service" | "plate" | "cabins" | "home",
+  readonly Panel[]
+> = {
   service: [
     ["louvre.4", 4],
     ["tanks.6", 6],
@@ -241,6 +246,12 @@ const PANELS: Record<"service" | "plate" | "cabins", readonly Panel[]> = {
     ["plate.a.4", 4],
     ["fans.8", 8],
     ["plate.b.4", 4],
+  ],
+  home: [
+    ["plate.a.6", 6],
+    ["louvre.4", 4],
+    ["plate.b.4", 4],
+    ["louvre.4", 4],
   ],
   cabins: [
     ["lounge.8", 8],
@@ -764,7 +775,11 @@ export function composeFacade(spec: FacadeSpec): Facade {
         text && body < 2.5
           ? []
           : panels(
-              kind in PANELS ? (kind as keyof typeof PANELS) : "plate",
+              spec.plain && kind !== "cabins"
+                ? "home"
+                : kind in PANELS
+                  ? (kind as keyof typeof PANELS)
+                  : "plate",
               body,
               seed,
             ),
