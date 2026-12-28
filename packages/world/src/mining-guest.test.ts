@@ -32,7 +32,7 @@ test("ore goes into the hold for the owner with a guest aboard, and for a guest 
     return picked;
   };
   const seat = db.station.shipId.find(shipId)!,
-    owner = seat.occupantId;
+    owner = seat.occupantId!;
   const helm = (occupantId: string) =>
     db.station.id.update({
       ...db.station.shipId.find(shipId)!,
