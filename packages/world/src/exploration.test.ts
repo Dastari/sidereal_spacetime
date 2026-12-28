@@ -45,6 +45,8 @@ function setup() {
   db.explorationFocus = table("characterId");
   db.explorationAnchor = table("characterId");
   db.evaBody = table("characterId");
+  db.stationVisit = table("characterId");
+  db.stationPlanHost = table("stationId");
   const actor = db.character.id.find("actor1");
   const observe = (x: number, y: number, vx = 0) => {
     db.shipWorldMotion.shipId.update({
@@ -103,6 +105,28 @@ test("a step without anything to survey does not ask who may look (#616)", () =>
   expect(asked).not.toHaveBeenCalled();
   observe(540, 500);
   expect(asked).toHaveBeenCalled();
+});
+test("somebody on a station looks from there, and asks nothing while it stands still (#2544)", () => {
+  const { db, observe, writes } = setup();
+  observe(500, 500);
+  const station = { stationId: "port", systemId, x: 9_000, y: 500 };
+  db.stationPlanHost.insert(station);
+  db.stationVisit.insert({ characterId: "actor1", stationId: "port" });
+  const cursor = () => db.explorationCursor.characterId.find("actor1");
+  observe(500, 500);
+  expect(cursor()).toMatchObject({ x: 9_000, y: 500 });
+  const asked = vi.spyOn(db.worldSystem.id, "find"),
+    before = writes();
+  // Their ship flies on without them.
+  for (let x = 500; x < 900; x += 20) observe(x, 500);
+  expect([writes(), asked.mock.calls.length]).toEqual([before, 0]);
+  db.stationPlanHost.insert({ ...station, x: 9_200 });
+  observe(900, 500);
+  expect(cursor()).toMatchObject({ x: 9_200 });
+  // Back on their ship.
+  db.stationVisit.characterId.delete("actor1");
+  observe(900, 500);
+  expect(cursor()).toMatchObject({ x: 900 });
 });
 test("EVA explores its actual position, a page request reveals only existing memory", () => {
   const { db, ctx, observe } = setup();
