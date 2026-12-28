@@ -20,7 +20,7 @@ import type {
 } from "../sheet";
 import type { RoomPage } from "../room";
 import type { ScreenSource } from "../sheet-view";
-import { createTrend } from "../trend";
+import { createTrend, TREND_WAKE_MS } from "../trend";
 
 type Actions = Parameters<typeof createShipSystemsWindow>[1];
 
@@ -104,10 +104,10 @@ export function createPowerSource(
         ? {
             ...{
               art: "bolt",
-              value: `${Math.round(p.usedKw)} kW`,
+              value: `${Math.round(p.usedKw).toLocaleString("en-US")} kW`,
               ...{ tone, share, trend: used },
             },
-            label: `used of ${Math.round(p.madeKw)}`,
+            label: `used of ${Math.round(p.madeKw).toLocaleString("en-US")}`,
           }
         : { art: "bolt", value: s.ready ? "No power" : "Wait", tone },
       text: s.error || s.powerIssue,
@@ -229,5 +229,7 @@ export function createPowerSource(
             : home(s);
     },
     room: () => powerRoomPage,
+    // The graph goes on while nothing else changes on the ship.
+    wake: () => (at === "home" && power() ? TREND_WAKE_MS : undefined),
   };
 }
