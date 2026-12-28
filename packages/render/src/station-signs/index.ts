@@ -715,12 +715,37 @@ export function createStationSigns(
       0,
     );
     const strip = meshOf(out, "guide-preparation", lamp, wing, -900)!;
-    strip.setEnabled(false);
-    strip.isVisible = strip.receiveShadows = false;
+    strip.receiveShadows = false;
     strip.layerMask &= ~COVERED;
-    strip._resyncLightSources();
+    // Floors use the second UV set for wear. The painted panels omit
+    // it and, unlike the floor, open around the player.
+    const floor = meshOf(out, "floor-preparation", paint, wing, -900)!;
+    const panel = meshOf(
+      out,
+      "panel-preparation",
+      (panels.mains ??= panelIn("mains")),
+      wing,
+      0,
+    )!;
+    if (signKit) panel.removeVerticesData("uv2");
+    alwaysOpens(panel);
+    const samples = [strip, floor, panel];
+    for (const sample of samples) {
+      sample.setEnabled(false);
+      sample.isVisible = false;
+      sample._resyncLightSources();
+    }
     const current = () => !strip.isDisposed() && !scene.isDisposed;
     void prepareDrawsAhead(scene, [strip], current);
+    // The route is needed on arrival. Leave the other paints for a
+    // quiet stretch of the approach, even if the door opens first.
+    void prepareDrawsAhead(
+      scene,
+      [floor, panel],
+      current,
+      "scene",
+      "background",
+    );
   }
   // In an own hangar it runs over the plate of the landing pad, which lies on the floor.
   const lineZ = (deck: number, room: string) =>
