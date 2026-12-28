@@ -271,6 +271,9 @@ it("has one idea for somebody new in space, and none with a quest or on a statio
     { npcId: person, name: "Patrol", ready: false },
   ];
   expect(next()[0]![0]).toBe(`work:${person}`);
+  quests.open(() => {});
+  log.visit("work:keystone.freight");
+  expect(next()[0]![0]).toBe("work:keystone.freight");
   spot = undefined;
   work = [];
   rows = [row("a")];
