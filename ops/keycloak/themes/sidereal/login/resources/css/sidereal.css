@@ -34,12 +34,42 @@ body#keycloak-bg {
   min-height: 100vh;
   color: var(--ui-text);
   font-family: var(--ui-font-body);
-  background: linear-gradient(90deg, rgba(3, 8, 18, .24), rgba(3, 8, 18, .05)), url('../img/hangar-r001.webp') center / cover fixed;
+  isolation: isolate;
+  background: #010519;
+}
+/* The provider owns the form. The fixed backdrop never captures a click,
+   scrolls with validation messages or needs a script. */
+body#keycloak-bg::before,
+body#keycloak-bg::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+body#keycloak-bg::before {
+  background:
+    radial-gradient(circle at 8px 15px, #87edff99 1px, transparent 1.5px) 0 0 / 149px 137px,
+    radial-gradient(circle at 57px 35px, #c6eaff77 1px, transparent 1.5px) 0 0 / 103px 89px,
+    linear-gradient(#5acfff17 1px, transparent 1px) center / 64px 64px,
+    linear-gradient(90deg, #5acfff17 1px, transparent 1px) center / 64px 64px,
+    radial-gradient(ellipse 90% 18% at 50% 56%, #1886e099, transparent),
+    linear-gradient(#010519, #061942 30%, #113777 56%, #051636 76%, #010413);
+}
+body#keycloak-bg::after {
+  top: 56%;
+  background:
+    linear-gradient(#53eaff66 1px, transparent 1px) center top / 100% 18px,
+    linear-gradient(90deg, #53eaff66 1px, transparent 1px) center top / 40px 100%,
+    linear-gradient(#0b408d, #020b22);
+  transform-origin: 50% 0;
+  transform: perspective(36vh) rotateX(60deg);
+  mask-image: linear-gradient(transparent, black 14%);
 }
 .pf-v5-c-login {
   --pf-v5-c-login--BackgroundColor: transparent;
   min-height: 100vh;
-  padding: clamp(24px, 4vh, 64px) clamp(20px, 4vw, 80px) 72px;
+  padding: clamp(14px, 4vh, 48px) clamp(12px, 4vw, 48px);
   background: transparent;
   align-items: center;
 }
@@ -48,20 +78,20 @@ body#keycloak-bg {
   max-width: none;
   grid-template-columns: minmax(0, 480px);
   justify-content: center;
-  gap: 36px;
+  gap: clamp(12px, 3vh, 28px);
 }
-#kc-header { position: absolute; top: clamp(24px, 4vh, 64px); left: clamp(20px, 4vw, 80px); margin: 0; }
-#kc-header-wrapper { font-family: var(--ui-font-title); text-align: left; letter-spacing: .03em; }
+#kc-header { position: static; margin: 0; }
+#kc-header-wrapper { padding: 0; }
 .sidereal-wordmark {
   display: block;
-  font-size: clamp(42px, 5.6vw, 96px);
-  font-weight: 700;
-  line-height: .88;
-  letter-spacing: .06em;
-  color: var(--ui-text);
-  text-shadow: 0 2px 0 #284a78, 0 0 22px rgba(67, 220, 255, .28);
+  margin: 0 auto;
+  width: min(350px, 76vw);
+  aspect-ratio: 580 / 112;
+  background: url('../img/sidereal.svg') center / contain no-repeat;
+  overflow: hidden;
+  white-space: nowrap;
+  text-indent: -200vw;
 }
-.sidereal-tagline { display: block; margin-top: 16px; font-family: var(--ui-font-body); font-size: clamp(12px, 1.15vw, 18px); letter-spacing: .2em; color: var(--ui-primary); }
 .pf-v5-c-login__main {
   --pf-v5-c-login__main--BackgroundColor: transparent;
   position: relative;
@@ -192,16 +222,12 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--ui-primary); w
 .pf-v5-c-helper-text__item-text.pf-m-error { color: var(--ui-danger); }
 .sidereal-provider-note { padding: 0 32px 24px; font-size: 14px; color: var(--ui-text-muted); }
 .sidereal-footer { display: flex; justify-content: space-between; gap: 16px; padding: 14px 32px; font-size: 12px; letter-spacing: .08em; color: var(--ui-text-secondary); border-top: 1px solid var(--ui-border); }
-@media (max-width: 900px), (max-height: 740px) {
-  #kc-header { position: static; }
-  .pf-v5-c-login__container { gap: 24px; }
-  .pf-v5-c-login { align-items: start; }
-  .sidereal-wordmark { font-size: 54px; }
-  .sidereal-tagline { font-size: 12px; }
+@media (max-height: 520px) {
+  .sidereal-wordmark { width: min(240px, 70vw); }
 }
 @media (max-width: 520px) {
-  .pf-v5-c-login { padding: 24px 12px 84px; }
-  .pf-v5-c-login__main-header { padding: 18px 22px 10px; }
+  .pf-v5-c-login { padding: 16px 12px; }
+  .pf-v5-c-login__main-header { padding: 16px 0 10px; margin: 0 20px; }
   .pf-v5-c-login__main-body { padding: 12px 22px 20px; }
   .sidereal-provider-note { padding: 0 22px 20px; }
   .sidereal-footer { font-size: 11px; letter-spacing: .03em; }
