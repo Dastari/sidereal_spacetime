@@ -336,3 +336,43 @@ it("keeps what stands still on show until its next look is complete", () => {
   made.dispose();
   scene.dispose();
 });
+
+it("builds doors behind the hatch over many pictures, and lacks none when somebody comes in", () => {
+  const scene = new Scene(engine),
+    root = new TransformNode("station", scene),
+    painters = stationWaysKit(scene, game.station, kit, {
+      solid: new PBRMaterial("solid", scene),
+      clear: new PBRMaterial("clear", scene),
+      lampColor: () => [1, 1, 1],
+    }),
+    made = createStationWaysView(scene, ways, "main", root, painters),
+    rooms = plan.rooms.filter((r) => r.wing === "main"),
+    room = rooms[0]!,
+    some = rooms.slice(0, rooms.length / 2),
+    look = (seen: readonly { id: string }[], ms?: number) =>
+      made.update(
+        game.live,
+        game.now,
+        {
+          ...{ wing: "main", x: room.rect[0] + 2, y: room.rect[1] + 2 },
+          height: (room.deck - ways.zeroDeck) * plan.deckPitchM,
+          rooms: new Set(seen.map(({ id }) => id)),
+        },
+        ms,
+      );
+  root.setEnabled(false);
+  look(some, 0);
+  expect(made.settled()).toBe(false);
+  let pictures = 1;
+  for (; !made.settled(); pictures++) {
+    look(some, 0);
+    expect(pictures).toBeLessThan(5000);
+  }
+  expect(pictures).toBeGreaterThan(5);
+  // They come in at another place than the one that was got ready.
+  root.setEnabled(true);
+  look(rooms, 0);
+  expect(made.settled()).toBe(true);
+  made.dispose();
+  scene.dispose();
+});

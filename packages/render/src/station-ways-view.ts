@@ -289,6 +289,8 @@ export interface StationWaysPainters {
     moving(motion: StationDeckMotion): void;
     /** Goes on with what `still` asked for, at least one step. True when something new shows. */
     step?(until: number): boolean;
+    /** Every door, stair and lift that was asked for is there, if not yet as it looks from here. */
+    settled?(): boolean;
     dispose?(): void;
     /** Glow cards for the lamps that stand still; `place` puts the deck in the
      * station frame. */
@@ -468,6 +470,10 @@ export function createStationWaysView(
     },
     /** Glow cards of the lamps in view; the same array while nothing changes. */
     glows: () => glows,
+    settled: () =>
+      decks.every(
+        (level) => !level.node.isEnabled(false) || (level.settled?.() ?? true),
+      ),
     update(
       live: StationLive,
       now: bigint,
