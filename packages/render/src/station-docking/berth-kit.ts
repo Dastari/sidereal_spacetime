@@ -227,14 +227,14 @@ export function createBerthKit(
 ) {
   const materials = createStationMaterials(scene, plan, [], factionId);
   fadeableMaterial(materials.solid);
+  /** Every part that is there now, and the draw they share while nothing moves. */
+  const drawn = new Set<InstancedMesh>(),
+    rest = createAtRest("station-berths", parent);
   interface Source {
     meshes: Mesh[];
     uses: number;
   }
-  const sources = new Map<string, Source>(),
-    /** Every part that is there now, and the draw they share while nothing moves. */
-    drawn = new Set<InstancedMesh>(),
-    rest = createAtRest("station-berths", parent);
+  const sources = new Map<string, Source>();
   function source(key: string, detail: BerthDetail, draw: Draw) {
     let found = sources.get(key);
     if (found) return found;

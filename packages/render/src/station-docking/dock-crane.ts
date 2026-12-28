@@ -9,7 +9,6 @@ import {
   type dockTrip,
 } from "@sidereal/sim/station-cargo";
 import { setMeshRole } from "../mesh-roles";
-import { createAtRest } from "../station/at-rest";
 import { createStationGeometry } from "../station/geometry";
 import {
   createStationMaterials,
@@ -21,6 +20,7 @@ import {
 } from "../station-furnish/furnish";
 import { stationFurnishPiece } from "../station-furnish/game-furnish";
 import { createStationKit } from "../station-kit/kit-file";
+import { createAtRest } from "../station/at-rest";
 
 type Frame = ReturnType<ReturnType<typeof dockTrip>["frame"]>;
 /** Draw the machinery only. The existing freight batch draws the single crate
