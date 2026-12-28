@@ -1,10 +1,18 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createBuildLineView, type BuildLineState } from "../build-line";
 import { kitFixture } from "../kit/test-fixture";
 import { drawSlotPlan, slotPlanHeight } from "../slot-plan";
 import { drawPartRepair } from "../ship-part-repair";
 import * as phone from "./index";
 
+/** The phone layout belongs to a small screen that is touched. */
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === "(pointer: coarse)",
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+});
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
