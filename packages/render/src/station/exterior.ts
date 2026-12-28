@@ -40,6 +40,7 @@ import {
   type StationSink,
 } from "./geometry";
 import { stationFarView } from "./far-view";
+import { joinedMesh } from "./joined";
 import { approachFront, padRooms } from "./pad-fronts";
 import { stationFronts } from "./facades";
 import { ROOF_DROP_M, stationRoomStyle, stationSeed } from "./layout";
@@ -677,7 +678,8 @@ function* buildExterior(
       scenery,
     ].map(cards),
     roofCards = [...bayRoofs].map(([id, roof]) => [id, cards(roof)] as const),
-    bays = new Map<string, StationRoomView>();
+    bays = new Map<string, StationRoomView>(),
+    halls: StationRoomView[] = [];
   // A cargo bay is open to space, so its room belongs to the outside too.
   for (const id of cargoRooms(station)) {
     const room = createStationRoom(
@@ -690,6 +692,7 @@ function* buildExterior(
       true,
     );
     if (room) {
+      halls.push(room);
       shellCards.push(...roomCards(room));
       tiltRoom(tilt, room, materials);
     }
@@ -749,6 +752,30 @@ function* buildExterior(
   const all = [...station.rooms.values()].flatMap(({ polygon }) => polygon),
     xs = all.map((p) => p[0]),
     ys = all.map((p) => p[1]);
+  /** What stays apart to open near by: hangar roofs, window light, the cargo hall. */
+  const apart = [
+    ...roofs.values(),
+    ...[...panes.values()].flatMap(({ glow }) => glow ?? []),
+    ...lightWalls,
+    ...halls.flatMap(({ node }) =>
+      node
+        .getChildMeshes(false)
+        .filter(
+          (mesh): mesh is Mesh =>
+            mesh instanceof Mesh &&
+            mesh.material === materials.solid &&
+            !mesh.hasThinInstances &&
+            isShown(mesh, node),
+        ),
+    ),
+  ];
+  /** Each one with the layers it is drawn in while it is on its own. */
+  let hiddenApart: { mesh: Mesh; layers: number }[] | undefined;
+  const joining =
+    apart.length > 1
+      ? joinedMesh("station-exterior:joined", apart, near)
+      : undefined;
+  let joined: Mesh | undefined;
   const center = {
     x: (Math.min(...xs) + Math.max(...xs)) / 2,
     y: (Math.min(...ys) + Math.max(...ys)) / 2,
@@ -776,6 +803,39 @@ function* buildExterior(
         return true;
       } while (performance.now() < until);
       return false;
+    },
+    /** Works on the joined mesh for a while; true once there is nothing left to do. */
+    join(sliceMs: number) {
+      if (!joining || joined) return true;
+      const until = performance.now() + sliceMs;
+      do {
+        const { done, value } = joining.next();
+        if (!done) continue;
+        joined = value;
+        if (!joined) return true;
+        put(joined, near, materials.solid);
+        joined.setEnabled(false);
+        return true;
+      } while (performance.now() < until);
+      return false;
+    },
+    /** From far above all that is `apart` is one draw. Its parts keep their own state meanwhile. */
+    together(pixelsPerMetre: number, shut: boolean) {
+      if (!joined) return false;
+      const next = shut && pixelsPerMetre < (hiddenApart ? 8 : 7);
+      if (next === !!hiddenApart) return false;
+      if (next)
+        hiddenApart = apart.map((mesh) => {
+          const { layerMask: layers } = mesh;
+          mesh.layerMask = 0;
+          return { mesh, layers };
+        });
+      else {
+        for (const { mesh, layers } of hiddenApart!) mesh.layerMask = layers;
+        hiddenApart = undefined;
+      }
+      joined.setEnabled(next);
+      return true;
     },
     detail(pixelsPerMetre: number, entering: boolean) {
       if (!lightWalls.length) return false;
@@ -1291,24 +1351,19 @@ export function createStationExteriors(
         if (!far && lookIn(own, [vx * c + vy * s, vy * c - vx * s]))
           changed = true;
         // A station that has just come into view starts as it is.
-        if (own.glass.step(known ? performance.now() : Infinity))
-          changed = true;
+        let changing = own.glass.step(known ? performance.now() : Infinity);
+        if (changing) changed = true;
         if (built.glow.sync()) changed = true;
         const open = openRoofs.get(pose.id),
           { bays, near, print } = built;
-        if (
-          !far &&
-          built.detail(
-            projectedRadiusPx(
-              1,
-              Math.abs(camera.globalPosition.y - root.position.y),
-              camera.fov,
-              heightPx,
-            ),
-            !!hangar || !!open?.size || !!own.opened.size,
-          )
-        )
-          changed = true;
+        const pixelsPerMetre = projectedRadiusPx(
+            1,
+            Math.abs(camera.globalPosition.y - root.position.y),
+            camera.fov,
+            heightPx,
+          ),
+          entering = !!hangar || !!open?.size || !!own.opened.size;
+        if (!far && built.detail(pixelsPerMetre, entering)) changed = true;
         let turned = false;
         for (const [room, roof] of built.roofs) {
           const off = !!open?.has(room);
@@ -1355,14 +1410,24 @@ export function createStationExteriors(
           changed = turned = true;
         }
         if (own.roofs.step(known ? performance.now() : Infinity))
+          changed = changing = true;
+        if (
+          !far &&
+          built.together(
+            pixelsPerMetre,
+            !entering && !changing && !built.seen.size,
+          )
+        )
           changed = true;
         // Round a ship under its hatch only the lamps of the hangar burn.
         if (turned && !built.dark) built.light(open);
         if (built.print.sync()) changed = true;
         if (built.tilt.update(lean, performance.now())) changed = true;
         if (own.fade?.(performance.now())) changed = true;
-        else if (!built.far && !travelling && !arriving.size)
-          built.measureFar(BUILD_SLICE_MS);
+        else if (!travelling && !arriving.size) {
+          if (built.far) built.join(BUILD_SLICE_MS);
+          else built.measureFar(BUILD_SLICE_MS);
+        }
       }
       return changed;
     },

@@ -161,18 +161,23 @@ export function createMachineSource(
             ...parts,
           ]
         : parts;
-    if (actions.choose && v.recipes.length > 1)
-      tiles.push({
-        ...{ id: "choose", label: "Make other", art: "list-ordered" },
-        run: () => open(true),
-      });
-    if (options.window)
-      tiles.push({
-        id: "window",
-        label: "Full window",
-        art: "expand",
-        run: options.window,
-      });
+    // Beside the other keys, or tiles of their own where those are three already.
+    const keys = keysOf(v, actions);
+    for (const more of [
+      actions.choose &&
+        v.recipes.length > 1 && {
+          ...{ id: "choose", label: "Make other", run: () => open(true) },
+          icon: "list-ordered" as const,
+        },
+      options.window && {
+        ...{ id: "window", label: "Full window", run: options.window },
+        icon: "expand" as const,
+      },
+    ]) {
+      if (!more) continue;
+      if (keys.length < 3) keys.unshift(more);
+      else tiles.push({ ...more, art: more.icon });
+    }
     return {
       ...{ id: "machine", title: v.name, icon: state.icon },
       figure: {
@@ -180,7 +185,7 @@ export function createMachineSource(
         label: nameText(v.output.item.name),
         ...{ tone: TONES[state.tone], share: share(v) },
       },
-      ...{ tiles, keys: keysOf(v, actions) },
+      ...{ tiles, keys },
     };
   }
   return {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   KEYSTONE_PLAN as plan,
+  NELCYNDA_PLAN,
+  TUMBE_PLAN,
   stationPlanErrors,
   type StationPoint,
   type StationRoom,
@@ -374,15 +376,18 @@ describe("landing pad", () => {
     expect(inOwnHangar("collar", "docked")).toBe(false);
   });
 
-  it("knows the place beside the lock in each hangar", () => {
-    for (const { id, hangar } of plan.berths)
-      if (hangar)
-        expect(
-          station.roomAt(
-            berthDoorDeck(station, id),
-            ...berthDoorstep(station, id)!,
-          )?.id,
-        ).toBe(hangar);
+  it("knows the place beside the lock in each hangar, also in a turned wing", () => {
+    for (const { id, revision } of [plan, TUMBE_PLAN, NELCYNDA_PLAN]) {
+      const station = stationStructure(id, revision)!;
+      for (const { id, hangar } of station.plan.berths)
+        if (hangar)
+          expect(
+            station.roomAt(
+              berthDoorDeck(station, id),
+              ...berthDoorstep(station, id)!,
+            )?.id,
+          ).toBe(hangar);
+    }
   });
   it("gives every hangar a deck of its own", () => {
     const mine = stationDeckId("keystone", 0, "ship-a");
