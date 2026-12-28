@@ -44,7 +44,7 @@ const PASSES: Readonly<Record<string, string>> = {
     "Glowing ground of a near planet, and that planet in black.",
   "index.ts GlowLayer":
     "Small lamps inside, and what stands before them in black.",
-  "prefab-ship-presentation.ts GlowLayer":
+  "prefab-ship-presentation.ts ShipGlowLayer":
     "Lamps of the own ship, and its hull in black. Every second or third picture.",
   "object-outline.ts RenderTargetTexture":
     "The thing under the pointer and what stands before it. Only while something is outlined.",
@@ -84,7 +84,7 @@ const SWITCHES: Readonly<Record<string, string>> = {
 
 const SRC = join(__dirname),
   KINDS =
-    /\bnew ((?:RenderTarget|Mirror|Refraction)Texture|MultiRenderTarget|ReflectionProbe|DepthRenderer|(?:Cascaded)?ShadowGenerator|(?:Glow|ThinGlow|Highlight|SelectionOutline|ThinSelectionOutline)Layer|UtilityLayerRenderer|TransmissionHelper|FrameGraph|ProceduralTexture|\w+RenderingPipeline|VolumetricLightScatteringPostProcess)\b/g,
+    /\bnew ((?:RenderTarget|Mirror|Refraction)Texture|MultiRenderTarget|ReflectionProbe|DepthRenderer|(?:Cascaded)?ShadowGenerator|(?:Glow|ShipGlow|ThinGlow|Highlight|SelectionOutline|ThinSelectionOutline)Layer|UtilityLayerRenderer|TransmissionHelper|FrameGraph|ProceduralTexture|\w+RenderingPipeline|VolumetricLightScatteringPostProcess)\b/g,
   MATERIAL =
     /\b(isRefractionEnabled|isScatteringEnabled|needDepthPrePass|separateCullingPass|useOrderIndependentTransparency)\s*=\s*true\b|\b(refractionTexture)\s*=(?!\s*null\b|=)|\.(enableDepthRenderer|enableGeometryBufferRenderer|enablePrePassRenderer|enableFluidRenderer)\(/g;
 
