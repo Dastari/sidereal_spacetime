@@ -363,7 +363,8 @@ export function createRemoteCrew(
   const viewport = new Viewport(0, 0, 0, 0);
   const point = Vector3.Zero(),
     projected = Vector3.Zero();
-  const viewProjection = new Matrix();
+  const viewProjection = new Matrix(),
+    toBody = new Matrix();
   const projectHeight = (y: number) => {
     point.y = y;
     return Vector3.ProjectToRef(
@@ -404,7 +405,7 @@ export function createRemoteCrew(
     place.foot = projectHeight(at.y);
     if (projected.z < 0 || projected.z > 1) return label.setEnabled(false);
     place.head = projectHeight(at.y + head);
-    place.chestHeight = head * 0.48;
+    place.chestHeight = head * 0.6;
     place.chest = projectHeight(at.y + place.chestHeight);
     place.x = projected.x;
     place.y = projectHeight(at.y + above);
@@ -939,10 +940,27 @@ export function createRemoteCrew(
           reducedMotion ? 1 : dt,
         );
         for (const place of names) {
-          const label = entries.get(place.id)!.label!;
-          label.position.y = place.lower
-            ? place.chestHeight
-            : place.aboveHeight;
+          const entry = entries.get(place.id)!;
+          const label = entry.label!;
+          if (place.lower) {
+            // Bring the text just in front of the jacket or pack on the
+            // same sight line. Walls must still be able to hide the name.
+            const root = entry.crew!.root;
+            point.copyFrom(root.getAbsolutePosition());
+            point.y += place.chestHeight;
+            Vector3.LerpToRef(
+              point,
+              scene.activeCamera!.globalPosition,
+              Math.min(0.18, 0.75 / place.distance),
+              projected,
+            );
+            root.getWorldMatrix().invertToRef(toBody);
+            Vector3.TransformCoordinatesToRef(
+              projected,
+              toBody,
+              label.position,
+            );
+          } else label.position.set(0, place.aboveHeight, 0);
           label.isVisible = place.opacity > 0;
           label.visibility = place.opacity;
         }

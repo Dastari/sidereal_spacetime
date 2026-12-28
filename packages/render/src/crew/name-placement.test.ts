@@ -73,3 +73,18 @@ it("uses a stable second anchor for the pointed body and only moves while invisi
   expect(front.lower).toBe(false);
   expect(front.opacity).toBeGreaterThan(0);
 });
+
+it("fits the pointed name into the clear strip in a middle row", () => {
+  const front = body("a", 200, 147, 2),
+    middle = body("b", 200, 100, 3),
+    back = body("c", 200, 76, 4);
+  middle.chest = 125;
+  for (let i = 0; i < 24; i++)
+    placeNames([front, middle, back], 200, 109, 0.016);
+  expect(middle.hovered).toBe(true);
+  expect(middle.opacity).toBe(1);
+  expect(middle.lower).toBe(true);
+  expect(middle.centre + middle.halfHeight).toBeLessThanOrEqual(
+    front.head - front.radius,
+  );
+});

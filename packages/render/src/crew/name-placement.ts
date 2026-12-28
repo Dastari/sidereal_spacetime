@@ -42,10 +42,12 @@ function fits(names: NamePlacement[], i: number, x: number, y: number) {
   for (let j = 0; j < names.length; j++) {
     if (i === j) continue;
     const other = names[j]!;
-    // Protect faces even when their own names lost the contest.
+    // Protect faces even when their own names lost the contest. When
+    // pointing into a middle row, reserve the face itself without its padding.
+    const clearance = name.hovered ? other.radius * 0.7 : other.radius + gap;
     if (
       Math.abs(x - other.x) < half + other.radius &&
-      Math.abs(y - other.head) < name.halfHeight + other.radius + gap
+      Math.abs(y - other.head) < name.halfHeight + clearance
     )
       return false;
     if (
