@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "./native-shaders";
 import { orbitalSockets } from "./orbital-sockets";
 import { actionActive, salvoPeriod } from "./orbital-parts";
 import { Constants } from "@babylonjs/core/Engines/constants";
@@ -20,15 +22,17 @@ function glow(scene: Scene, colour: Color3, mode: number) {
   const material = new ShaderMaterial(
     "inspection-glow",
     scene,
-    {
-      vertexSource: `
+    useNativeShaders(scene)
+      ? nativeSource
+      : {
+          vertexSource: `
       precision highp float;
       attribute vec3 position;
       attribute vec2 uv;
       uniform mat4 worldViewProjection;
       varying vec2 vUV;
       void main(){ vUV=uv; gl_Position=worldViewProjection*vec4(position,1.0); }`,
-      fragmentSource: `
+          fragmentSource: `
       precision highp float;
       varying vec2 vUV;
       uniform vec3 colour;
@@ -52,8 +56,11 @@ function glow(scene: Scene, colour: Color3, mode: number) {
         }
         gl_FragColor=vec4(mix(colour,vec3(1.0),smoothstep(0.8,2.0,brightness)),min(1.0,energy*brightness));
       }`,
-    },
+        },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position", "uv"],
       uniforms: ["worldViewProjection", "colour", "mode", "phase", "energy"],
       needAlphaBlending: true,
@@ -275,3 +282,39 @@ export function atlasEffect(
     }
   };
 }
+
+const nativeSource = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+uniform worldViewProjection: mat4x4f;
+varying vUV: vec2f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.vUV = vertexInputs.uv;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.0);
+}`,
+  fragmentSource: /* wgsl */ `
+varying vUV: vec2f;
+uniform colour: vec3f;
+uniform mode: f32;
+uniform phase: f32;
+uniform energy: f32;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let q = fragmentInputs.vUV * 2.0 - 1.0;
+  let d = dot(q, q);
+  let t = fragmentInputs.vUV.y;
+  var brightness: f32;
+  if (uniforms.mode < 0.5) {
+    brightness = 0.7 * exp(-7.0 * d) + 1.8 * exp(-72.0 * d) + 0.29 * exp(-40.0 * abs(q.x * q.y) - 3.2 * d);
+  } else if (uniforms.mode < 1.5) {
+    let bands = pow(0.5 + 0.5 * cos(29.0 * t + uniforms.phase), 4.0);
+    let rays = pow(0.5 + 0.5 * cos(fragmentInputs.vUV.x * 50.2655 + 3.0 * t), 5.0);
+    brightness = (0.1 + 0.28 * bands + 0.35 * rays) * (1.0 - smoothstep(0.58, 1.0, t));
+  } else {
+    brightness = pow(t, 2.4) * (0.72 + 0.2 * sin(30.0 * t - uniforms.phase)) * (1.0 - smoothstep(0.88, 1.0, t));
+  }
+  fragmentOutputs.color = vec4f(mix(uniforms.colour, vec3f(1.0), smoothstep(0.8, 2.0, brightness)), min(1.0, uniforms.energy * brightness));
+}`,
+};

@@ -1,5 +1,7 @@
 /** What a player is about to build (#699): the real pieces as blue light, red
  * where they cannot be or will be taken away, on the metre grid of the room. */
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Crane } from "@sidereal/content/gantry";
 import type { StationPoint } from "@sidereal/content/station-plan";
@@ -377,11 +379,19 @@ export function createLinePlan(
     cells.positions = positions;
     cells.indices = indices;
     cells.applyToMesh(mesh);
-    const ink = new ShaderMaterial("line grid", scene, grid, {
-      attributes: ["position"],
-      uniforms: ["worldViewProjection", "halfSize"],
-      needAlphaBlending: true,
-    });
+    const ink = new ShaderMaterial(
+      "line grid",
+      scene,
+      useNativeShaders(scene) ? gridWGSL : grid,
+      {
+        shaderLanguage: useNativeShaders(scene)
+          ? ShaderLanguage.WGSL
+          : ShaderLanguage.GLSL,
+        attributes: ["position"],
+        uniforms: ["worldViewProjection", "halfSize"],
+        needAlphaBlending: true,
+      },
+    );
     ink.backFaceCulling = false;
     ink.setVector2("halfSize", { x: w / 2, y: d / 2 });
     ink.disableDepthWrite = true;
@@ -469,3 +479,28 @@ export function createLinePlan(
     },
   };
 }
+
+const gridWGSL = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+uniform worldViewProjection: mat4x4f;
+varying p: vec2f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.p = vertexInputs.position.xz;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.);
+}`,
+  fragmentSource: /* wgsl */ `
+varying p: vec2f;
+uniform halfSize: vec2f;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let inset = fragmentInputs.p + uniforms.halfSize;
+  let far = abs(fract(inset + .5) - .5);
+  let line = min(far.x, far.y);
+  let rim = uniforms.halfSize - abs(fragmentInputs.p);
+  let edge = 1. - smoothstep(.02, .05, min(rim.x, rim.y));
+  let light = (1. - smoothstep(.008, .026, line)) * .5 + exp(-26. * line) * .14;
+  fragmentOutputs.color = vec4f(.35, .82, 1., clamp(light + edge * .4, 0., .85));
+}`,
+};

@@ -170,8 +170,9 @@ def wall_lanes(p, w):
         for z, slot in ((-0.21, "accent"), (-0.30, "yellow"), (-0.39, "trim")):
             p.tube(slot, [(0, y, z), (w, y, z)], 0.034, 5, caps=False)
         for x in [w / 2] if w < 4 else [1, 3]:
-            a, b = sorted((0.0 if y < 0.5 else 1.0, 0.10 if y < 0.5 else 0.90))
-            p.box("metal", (x - 0.035, x + 0.035), (a, b), (-0.45, -0.16), 0, skip="d", shade=STEEL)
+            a, b, hidden = (0.0, 0.10, "f") if y < 0.5 else (0.90, 1.0, "b")
+            # Its end in the wall is left out: it lay in the wall of a channel beside this one.
+            p.box("metal", (x - 0.035, x + 0.035), (a, b), (-0.45, -0.16), 0, skip="d" + hidden, shade=STEEL)
 
 
 def rim(p, w, d, band=0.07):

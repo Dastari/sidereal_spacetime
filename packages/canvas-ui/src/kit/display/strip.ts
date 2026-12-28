@@ -142,12 +142,14 @@ export function drawStripCell(ui: CanvasUI, r: Rect, cell: StripCell) {
     disabled: dead,
     action: () => cell.action?.(),
   });
-  drawTooltip(
-    ui,
-    id,
-    { title: cell.label, text: cell.note },
-    { side: r.y > ui.height / 2 ? "top" : "bottom" },
-  );
+  // Not when it only repeats the word on the button.
+  if (cell.note || cell.label !== cell.text)
+    drawTooltip(
+      ui,
+      id,
+      { title: cell.label, text: cell.note },
+      { side: r.y > ui.height / 2 ? "top" : "bottom" },
+    );
 }
 /** Every cell at least `least` wide and with room for what is on it, all of them in `room`. */
 export function stripWidths(

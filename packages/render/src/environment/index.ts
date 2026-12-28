@@ -1,3 +1,6 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
+import * as wgsl from "./shaders-wgsl";
 import { answersPing } from "../sensor-ping/answers";
 import { qualityOf } from "../quality-presets";
 import { createAreaView, type AreaFrame, type AreaView } from "./area-view";
@@ -141,17 +144,26 @@ export function material(
   fragmentSource: string,
   alpha = false,
 ) {
+  const native = useNativeShaders(scene);
+  const cube =
+    fragmentSource === (native ? wgsl.skyCubeFragment : skyCubeFragment);
+  const sky =
+    cube || fragmentSource === (native ? wgsl.skyFragment : skyFragment);
   const mat = new ShaderMaterial(
     name,
     scene,
     {
-      vertexSource:
-        fragmentSource === skyFragment || fragmentSource === skyCubeFragment
-          ? skyVertex
+      vertexSource: sky
+        ? native
+          ? wgsl.skyVertex
+          : skyVertex
+        : native
+          ? wgsl.surfaceVertex
           : surfaceVertex,
       fragmentSource,
     },
     {
+      shaderLanguage: native ? ShaderLanguage.WGSL : ShaderLanguage.GLSL,
       attributes: ["position", "normal", "uv"],
       uniforms: [
         "world",
@@ -216,8 +228,16 @@ export function createSpaceEnvironment(
     ? new ShaderMaterial(
         "orbital-review-sky",
         scene,
-        { vertexSource: skyVertex, fragmentSource: orbitalSkyFragment },
+        useNativeShaders(scene)
+          ? {
+              vertexSource: wgsl.skyVertex,
+              fragmentSource: wgsl.orbitalSkyFragment,
+            }
+          : { vertexSource: skyVertex, fragmentSource: orbitalSkyFragment },
         {
+          shaderLanguage: useNativeShaders(scene)
+            ? ShaderLanguage.WGSL
+            : ShaderLanguage.GLSL,
           attributes: ["position"],
           uniforms: ["world", "viewProjection"],
           samplers: ["orion"],
@@ -529,7 +549,7 @@ export function createSpaceEnvironment(
         const mat = material(
           scene,
           body.id + "-surface-material",
-          planetFragment,
+          useNativeShaders(scene) ? wgsl.planetFragment : planetFragment,
         );
         surface.material = mat;
         mat.setColor3("primary", primary);
@@ -555,7 +575,7 @@ export function createSpaceEnvironment(
           const gasMaterial = material(
             scene,
             body.id + "-gas-material",
-            planetFragment,
+            useNativeShaders(scene) ? wgsl.planetFragment : planetFragment,
           );
           gasMaterial.setColor3(
             "primary",
@@ -703,7 +723,7 @@ export function createSpaceEnvironment(
         const glow = material(
           scene,
           body.id + "-corona-material",
-          coronaFragment,
+          useNativeShaders(scene) ? wgsl.coronaFragment : coronaFragment,
           true,
         );
         glow.alphaMode = Constants.ALPHA_ADD;
@@ -740,7 +760,7 @@ export function createSpaceEnvironment(
         const ringMat = material(
           scene,
           body.id + "-ring-material",
-          ringFragment,
+          useNativeShaders(scene) ? wgsl.ringFragment : ringFragment,
           true,
         );
         ringMat.setColor3("primary", primary);

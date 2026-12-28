@@ -1,3 +1,4 @@
+import { HOME_SYSTEM, STAR_SYSTEMS } from "@sidereal/content/star-systems";
 import { chatInbox } from "./player-chat";
 import { createFrameReport } from "./frame-report";
 import { constructionInstances } from "@sidereal/net/visited-ship";
@@ -646,8 +647,10 @@ const renderModulePreloader = createModulePreloader(
 export type GamePresentation = {
   state: EntryState;
   leaveGame?: () => Promise<void>;
-  enter: () => void;
-  cancel: () => void;
+  enter: (departing?: boolean) => void;
+  departed?: () => void;
+  arrive?: () => void;
+  cancel: (reason?: string) => void;
   /** These resolve to whether the server accepted the change. */
   select: (id: string) => Promise<boolean>;
   create: EntryActions["create"];
@@ -885,7 +888,10 @@ export default function App({
   const loadingRef = useRef(true);
   const [enteredWorld, setEnteredWorld] = useState(false);
   /** Play was pressed; the world opens once it has loaded. */
-  const [entering, setEntering] = useState(false);
+  const [entering, setEntering] = useState<{
+    id: string;
+    departing: boolean;
+  }>();
   const [entryBusy, setEntryBusy] = useState<"select" | "create" | "save">();
   const [entryError, setEntryError] = useState("");
   const [roster] = useState(createRosterReader);
@@ -2888,7 +2894,6 @@ export default function App({
                 ),
                 switches: [...c.db.ownShipSwitches.iter()],
                 stores: shipStores,
-                generationW: shipPower?.generationW,
                 repairBays: [...c.db.ownRepairBays.iter()],
                 powerFittings: [
                   ...c.db.ownAuthoredFlightPowerFittings.iter(),
@@ -2901,7 +2906,6 @@ export default function App({
                   shipId: ship.id,
                   switches: [...c.db.ownShipSwitches.iter()],
                   stores: shipStores,
-                  generationW: shipPower?.generationW,
                   damage: [...c.db.ownShipComponentDamage.iter()].filter(
                     (d) => d.shipId === ship.id,
                   ),
@@ -4166,12 +4170,15 @@ export default function App({
             ready && c
               ? (c.db.ownShipPropellant.shipId.find(actor.shipId) ?? undefined)
               : undefined,
-          grid: shipPower && {
-            generationW: shipPower.generationW,
-            demandW: shipPower.demandW,
-            brownout: shipPower.brownout,
-            battery: batteryReading(allStores, shipPower),
-          },
+          grid:
+            shipPower && shipPower.demandW >= 0
+              ? {
+                  generationW: shipPower.generationW,
+                  demandW: shipPower.demandW,
+                  brownout: shipPower.brownout,
+                  battery: batteryReading(allStores, shipPower),
+                }
+              : undefined,
           weapons: seated && ready && prefabShip ? weapons : undefined,
           fire:
             seated && ready && prefabShip && helmMounts.length
@@ -8679,8 +8686,8 @@ export default function App({
               destroyed: !!driveHit && driveHit.hp <= 0,
               dark:
                 !!shipPower &&
-                shipPower.generationW <= 0 &&
-                shipPower.energyJ <= 0,
+                shipPower.generationW === 0 &&
+                shipPower.energyJ === 0,
             }
           : undefined,
       station: !!stationHere,
@@ -9780,7 +9787,15 @@ export default function App({
       setEntryBusy(undefined);
     }
   };
-  const canEnter = entering && ready && !!actor && !loadingRef.current;
+  // Preparing the world and playing the departure run concurrently. Keep
+  // input with the roster until both finish for the same server character.
+  const selected = !!entering && entering.id === actor?.id;
+  const canEnter =
+    selected &&
+    !entering.departing &&
+    ready &&
+    !loadingRef.current &&
+    !loadFailure;
   useEffect(() => {
     if (!canEnter || enteredWorld) return;
     setEnteredWorld(true);
@@ -9817,22 +9832,23 @@ export default function App({
       line ??
       (enteredWorld && !showingDeckLoad
         ? { kind: "world" }
-        : !showingDeckLoad && ready && c && !(entering && actor)
+        : !showingDeckLoad && ready && c && !selected
           ? {
               kind: "character",
               starter: c.db.ownBackground.iter().next().value,
               characters: roster.read(c.db, {
                 helmetOpen: evaSuitRow && !evaSuitRow.helmetSealed,
-                location:
-                  ownVitals?.state === "dead"
-                    ? "Dead"
-                    : evaBody
-                      ? "Outside the ship"
-                      : awaitingShip
-                        ? "Waiting for a ship"
-                        : stationVisit
-                          ? "On the station"
-                          : "On board",
+                location: evaBody
+                  ? evaBody.systemId === HOME_SYSTEM
+                    ? "Bosona"
+                    : (STAR_SYSTEMS.find(
+                        (system) => system.id === evaBody.systemId,
+                      )?.name ?? "Deep space")
+                  : stationVisit
+                    ? stationHere?.name
+                    : awaitingShip
+                      ? "Deep space"
+                      : undefined,
               }),
               activeId: actor?.id,
               limit: CHARACTER_SLOTS,
@@ -9868,10 +9884,21 @@ export default function App({
         cruise.active ||
         gui.current?.blocked() === true ||
         gui.current?.movementBlocked() === true,
-      enter: () => {
-        if (actor && !entryBusy) setEntering(true);
+      enter: (departing = false) => {
+        if (actor && !entryBusy) {
+          setEntryError("");
+          setEntering({ id: actor.id, departing });
+        }
       },
-      cancel: () => setEntering(false),
+      departed: () =>
+        setEntering((pending) =>
+          pending?.departing ? { ...pending, departing: false } : pending,
+        ),
+      arrive: () => view.current?.arriveFromRoster(),
+      cancel: (reason) => {
+        setEntering(undefined);
+        if (reason) setEntryError(reason);
+      },
       select: selectEntryCharacter,
       create: (name, look, choice) =>
         entryAction("create", async (current) => {

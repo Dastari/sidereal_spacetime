@@ -3,6 +3,8 @@
  * them in one additive draw. No glow pass and no second drawing of the station.
  * Walls hide the cards by depth like any other mesh.
  */
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import { Buffer } from "@babylonjs/core/Buffers/buffer";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import {
@@ -304,8 +306,13 @@ export function createStationGlow(
         material = new ShaderMaterial(
           "station-glow",
           scene,
-          { vertexSource, fragmentSource },
+          useNativeShaders(scene)
+            ? nativeSource
+            : { vertexSource, fragmentSource },
           {
+            shaderLanguage: useNativeShaders(scene)
+              ? ShaderLanguage.WGSL
+              : ShaderLanguage.GLSL,
             attributes: ["position", "uv", "lamp", "color", "line"],
             uniforms: ["worldView", "projection", "alarm", "power"],
             needAlphaBlending: true,
@@ -359,3 +366,46 @@ export function createStationGlow(
     },
   };
 }
+
+const nativeSource = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+attribute lamp: vec3f;
+attribute color: vec3f;
+attribute line: f32;
+uniform alarm: vec4f;
+uniform worldView: mat4x4f;
+uniform projection: mat4x4f;
+varying vAt: vec2f;
+varying vLamp: vec3f;
+varying vTint: vec3f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  var view: vec4f = uniforms.worldView * vec4f(vertexInputs.position, 1.0);
+  var lift: f32 = 0.08;
+  if (vertexInputs.lamp.z < 0.0) {
+    view = vec4f(view.xy+(vertexInputs.uv), view.zw);
+    lift = 0.25;
+  }
+  view = vec4f(view.xyz*(max(0.0, 1.0 - lift / length(view.xyz))), view.w);
+  vertexOutputs.position = uniforms.projection * view;
+  vertexOutputs.vAt = vertexInputs.uv;
+  vertexOutputs.vLamp = vec3f(vertexInputs.lamp.xy, abs(vertexInputs.lamp.z));
+  let red = uniforms.alarm.rgb * max(vertexInputs.color.r, max(vertexInputs.color.g, vertexInputs.color.b));
+  vertexOutputs.vTint = select(select(vertexInputs.color, mix(vertexInputs.color, red, uniforms.alarm.a), vertexInputs.line > 1.5), red * uniforms.alarm.a, vertexInputs.line > 2.5);
+}`,
+  fragmentSource: /* wgsl */ `
+uniform power: f32;
+varying vAt: vec2f;
+varying vLamp: vec3f;
+varying vTint: vec3f;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let away = length(max(abs(fragmentInputs.vAt) - fragmentInputs.vLamp.xy, vec2f(0.0))) / fragmentInputs.vLamp.z;
+  let soft = max(0.0, 1.0 - away);
+  let light = 0.4 * soft * soft * soft + 0.14 * soft * soft;
+  let core = 0.2 * smoothstep(0.8, 1.0, soft) * max(fragmentInputs.vTint.r, max(fragmentInputs.vTint.g, fragmentInputs.vTint.b));
+  fragmentOutputs.color = vec4f((fragmentInputs.vTint * light + vec3f(core)) * uniforms.power, 0.0);
+}`,
+};
