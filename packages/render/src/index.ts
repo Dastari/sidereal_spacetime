@@ -245,6 +245,12 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { CrewAppearance } from "./crew/appearance";
 import type { SeatContact } from "./crew/seat-presentation";
 import { createVoxelCrewVisual } from "./crew/voxel-crew";
+import {
+  loadFirstStudyAnimations,
+  loadStudyGaits,
+} from "./crew/crew-study-assets";
+import { sharedCrewContainer } from "./crew/crew-asset-cache";
+import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import type { VisorEvent } from "./crew/crew-visor";
 import type { CrewLoadState } from "./crew/crew-load";
 import { EVA, prefabEvaModel } from "@sidereal/sim/eva";
@@ -1177,6 +1183,14 @@ async function buildWorld(
   let vesselRoot = new TransformNode("local-vessel", scene);
   vesselRoot.parent = shipRoot;
   let resumePlanetShaders = 0;
+  // The shared rig is independent of the sky, vessel and character. Parse it
+  // while those are loading. The actual actor still awaits these same scene
+  // caches below, with the usual retry, disposal and error handling.
+  void sharedCrewContainer(scene, crewStudyUrl(CREW_STUDY.body.file)).catch(
+    () => {},
+  );
+  void loadFirstStudyAnimations(scene).catch(() => {});
+  void loadStudyGaits(scene);
   const environment = createSpaceEnvironment(scene, {
     deferPlanetShaders: () =>
       resumePlanetShaders !== 0 || shaderFrameBusy(scene),

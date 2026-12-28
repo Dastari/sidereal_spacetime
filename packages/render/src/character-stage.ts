@@ -32,6 +32,7 @@ import {
 } from "./crew/voxel-crew-outfit";
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { CharacterPreviewAppearance } from "./character-preview";
+import { stageRelease } from "./entry-release";
 import { afterStudioPrefilter } from "./studio-prefilter";
 import { withSceneCoordinateContext } from "./scene-coordinate-context";
 import {
@@ -105,15 +106,18 @@ function build({
     alpha: true,
     stencil: false,
     powerPreference: "high-performance",
-    loseContextOnDispose: true,
+    loseContextOnDispose: false,
     // Matrix precision is process-wide, even though this screen has its own engine.
     useHighPrecisionMatrix: true,
   });
+  const cleanup = stageRelease(engine._gl);
+  let movingInWorld: (() => boolean) | undefined;
   engine.onContextLostObservable.add(() => {
     lost = true;
     invalidate();
   });
   engine.onContextRestoredObservable.add(() => {
+    cleanup.restored();
     lost = false;
     invalidate();
   });
@@ -483,10 +487,11 @@ function build({
     if (!disposed || released || pending || environmentPending) return;
     released = true;
     afterStudioPrefilter(scene, () =>
-      withSceneCoordinateContext(scene, () => {
-        scene.dispose();
-        engine.dispose();
-      }),
+      cleanup.release(
+        () => withSceneCoordinateContext(scene, () => scene.dispose()),
+        () => withSceneCoordinateContext(undefined, () => engine.dispose()),
+        movingInWorld,
+      ),
     );
   }
   function listSubjects() {
@@ -549,7 +554,10 @@ function build({
     const moving = layout.step(now, reduced);
     fit();
     if (appliedRevision !== layout.revision) dirty = true;
-    if (!measuring() && reduced && !dirty && !moving) return false;
+    // Leave the final pad image on the canvas while the world takes over the
+    // GPU. Layout, a resize or cancelling the trip can still repaint at once.
+    const hold = busy && departure?.departed;
+    if (!measuring() && (reduced || hold) && !dirty && !moving) return false;
     appliedRevision = layout.revision;
     const { viewport, view, spots } = layout;
     camera.freezeProjectionMatrix(
@@ -758,8 +766,9 @@ function build({
       running = false;
       cancelAnimationFrame(raf);
     },
-    dispose() {
+    dispose(moving?: () => boolean) {
       if (disposed) return;
+      movingInWorld = moving;
       disposed = true;
       departure?.dispose();
       probe?.stop();
