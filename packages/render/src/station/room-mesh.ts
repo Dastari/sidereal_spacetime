@@ -587,14 +587,17 @@ export function* stationRoomSteps(
           w: Math.hypot(b[0] - a[0], b[1] - a[1]),
           d: Math.hypot(d[0] - a[0], d[1] - a[1]),
         };
-      if (worn)
+      if (worn) {
+        const { landing } = padOfFloor(plan, roomId, a, b, d);
+        if (landing) pieces.landing?.(sink, { landing, far });
         pieces.worn!.floor(sink, {
           ...size,
           grate: room.mood!.floor === "grate",
+          landing,
           seed: look(a).seed,
           far,
         });
-      else
+      } else
         pieces.floor(sink, {
           ...size,
           bay: room.kind === "bay",

@@ -96,6 +96,8 @@ export function bodyPresentation(
   ctx: Pick<Context, "db">,
   body: { id: string; shipId: string },
   defs: ReturnType<typeof itemDefinitions>,
+  /** What they look like and wear, when somebody knows it. */
+  dressed?: { appearanceJson: string; equipmentJson: string },
 ) {
   const vitals = ctx.db.characterVitals.characterId.find(body.id),
     dead = vitals?.state === "dead" || vitals?.state === "downed";
@@ -108,18 +110,21 @@ export function bodyPresentation(
   const shot = ctx.db.combatImpact.characterId.find(body.id),
     // An impact recorded aboard another ship is not in this deck's frame.
     sameShip = !!shot && shot.shipId === body.shipId;
-  const worn = visibleEquipment(
-    ctx.db.inventoryItem.by_character.filter(body.id),
-    defs.find,
-    ctx.db,
-  );
+  const wears = () => {
+    const worn = visibleEquipment(
+      ctx.db.inventoryItem.by_character.filter(body.id),
+      defs.find,
+      ctx.db,
+    );
+    return JSON.stringify(
+      wearsRescueSuit(ctx, body.id) ? inRescueSuit(worn) : worn,
+    );
+  };
   return {
     characterId: body.id,
     shipId: body.shipId,
-    appearanceJson: visibleAppearance(ctx, body.id),
-    equipmentJson: JSON.stringify(
-      wearsRescueSuit(ctx, body.id) ? inRescueSuit(worn) : worn,
-    ),
+    appearanceJson: dressed?.appearanceJson ?? visibleAppearance(ctx, body.id),
+    equipmentJson: dressed?.equipmentJson ?? wears(),
     dead,
     seated,
     aimActive,

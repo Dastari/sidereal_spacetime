@@ -40,6 +40,7 @@ async function subscribeGuns(p: StationPlayer, wait: Wait) {
       tables.ownShipPower,
       tables.ownAuthoredFlightPhysics,
       tables.visibleShipMountTraces,
+      tables.ownShipShots,
       tables.visibleShipBarrels,
       tables.ownStationWarnings,
       tables.ownStationCautions,
@@ -178,9 +179,15 @@ export async function stationDefenceSmoke(
     assert.equal(untouched.charge, untouched.capacity);
 
     await fire(one, 4);
-    const [trace] = [...one.c.db.visibleShipMountTraces.iter()].filter(
-      ({ shipId }) => shipId === one.actor().shipId,
-    );
+    // The own shots at once, and nobody else's.
+    for (const p of [one, stranger])
+      assert(
+        [...p.c.db.ownShipShots.iter()].every(
+          ({ shipId }) => shipId === p.actor().shipId,
+        ),
+        "the list of own shots tells of another ship",
+      );
+    const [trace] = [...one.c.db.ownShipShots.iter()];
     assert(trace?.hit, "the shot met no wall");
     assert(
       trace.distanceM > 28 && trace.distanceM < 36,

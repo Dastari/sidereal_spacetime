@@ -266,7 +266,8 @@ export function ruleWorked(ctx: Context, ref: string) {
     ctx.db.ruleHealth.definition.delete(definition);
 }
 
-const TRACES_KEPT = 200;
+const TRACES_KEPT = 200n;
+let newestTrace: bigint | undefined;
 export function writeTrace(
   ctx: Context,
   row: {
@@ -279,23 +280,27 @@ export function writeTrace(
     state?: string;
   },
 ) {
-  // At most `TRACES_KEPT` rows, and only when a rule fires: a few a minute.
-  let first: bigint | undefined,
-    last = 0n,
-    count = 0;
-  for (const { seq } of ctx.db.ruleTrace.iter()) {
-    count++;
-    if (seq > last) last = seq;
-    if (first === undefined || seq < first) first = seq;
-  }
-  if (count >= TRACES_KEPT) ctx.db.ruleTrace.seq.delete(first!);
-  ctx.db.ruleTrace.insert({
+  const { ruleTrace } = ctx.db;
+  // In a fight rules fire at every shot. The rows follow each other without a gap, so the newest and
+  // their number say all, as long as this instance of the module knows the newest.
+  if (
+    newestTrace === undefined ||
+    !ruleTrace.seq.find(newestTrace) ||
+    ruleTrace.seq.find(newestTrace + 1n)
+  )
+    newestTrace = [...ruleTrace.iter()].reduce(
+      (last, { seq }) => (seq > last ? seq : last),
+      0n,
+    );
+  const kept = ruleTrace.count();
+  if (kept >= TRACES_KEPT) ruleTrace.seq.delete(newestTrace - kept + 1n);
+  ruleTrace.insert({
     characterId: "",
     stationId: "",
     state: "",
     ...row,
     text: row.text.slice(0, 2_000),
-    seq: last + 1n,
+    seq: ++newestTrace,
     atMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
 }

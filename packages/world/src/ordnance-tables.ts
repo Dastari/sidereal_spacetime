@@ -26,6 +26,18 @@ const impactFields = {
   impactMicros: t.u64(),
 };
 
+const flightRow = {
+  ...flightFields,
+  targetShipId: t.string(),
+  damage: t.f64(),
+  radiusM: t.f64(),
+  travelM: t.f64(),
+  rangeM: t.f64(),
+  aimM: t.f64().default(0),
+  aimX: t.f64().default(0),
+  aimY: t.f64().default(0),
+};
+
 export const shipMissileFlight = table(
   {
     name: "ship_missile_flight",
@@ -38,18 +50,11 @@ export const shipMissileFlight = table(
       },
     ],
   },
-  {
-    ...flightFields,
-    targetShipId: t.string(),
-    damage: t.f64(),
-    radiusM: t.f64(),
-    travelM: t.f64(),
-    rangeM: t.f64(),
-    aimM: t.f64().default(0),
-    aimX: t.f64().default(0),
-    aimY: t.f64().default(0),
-  },
+  flightRow,
 );
+/** Launched since the last world step, which sets them flying: a launch on its own ran the list of
+ * everybody in the system again. */
+export const shipMissileDue = table({ name: "ship_missile_due" }, flightRow);
 export const shipOrdnanceImpact = table(
   {
     name: "ship_ordnance_impact",

@@ -14,7 +14,7 @@ it("groups only the three Wren roof weapons at the helm", () => {
   ).toEqual(["guns-a", "guns-b", "turret"]);
 });
 
-import { batteries, helmLayout, helmTrigger } from "./helm-mounts";
+import { batteries, helmLayout, helmTrigger, mountShots } from "./helm-mounts";
 import { vi } from "vitest";
 const layout = helmLayout({
   doc: PREFAB_SHIPS.find((d) => d.id === "rj.m.marauder")!,
@@ -293,4 +293,31 @@ it("puts the side guns that are fitted into the banks", () => {
   expect(side("torpedo-launcher.md")).toMatchObject({ group: "missiles" });
   expect(side("rcs.sm")).toBeUndefined();
   expect(side("")).toBeUndefined();
+});
+
+it("shows the own shot at once and the shots of others as the world step tells them", () => {
+  const shot = (key: string, sequence: bigint) => ({ key, sequence }),
+    barrel = (key: string, sequence: bigint, barrelMask: number) => ({
+      ...shot(key, sequence),
+      component: "gun",
+      barrelMask,
+    }),
+    told = [shot("own/a", 1n), shot("own/b", 5n), shot("other/a", 7n)],
+    barrels = new Map(
+      [barrel("own/a", 1n, 1), barrel("other/a", 7n, 1)].map((b) => [b.key, b]),
+    );
+  const seen = mountShots({
+    visibleShipMountTraces: { iter: () => told },
+    visibleShipBarrels: { key: { find: (key: string) => barrels.get(key) } },
+    // The first gun has fired again since, and the row of the second one is late.
+    ownShipShots: {
+      iter: () => [barrel("own/a", 2n, 2), barrel("own/b", 4n, 1)],
+    },
+  });
+  expect(seen).toMatchObject([
+    { key: "own/a", sequence: 2n, componentId: "gun", barrelMask: 2 },
+    { key: "own/b", sequence: 5n },
+    { key: "other/a", sequence: 7n, componentId: "gun", barrelMask: 1 },
+  ]);
+  expect(seen[1]!.componentId).toBeUndefined();
 });

@@ -20,8 +20,16 @@ on:
         description: Enable station crew passes
         type: boolean
         default: false
+      base:
+        description: Compare with this branch or commit, old and new in turns on the same runner (empty is one run)
+        type: string
+        default: ""
+      paths:
+        description: Sample which code reads the rows of a step (makes steps slower, so no numbers to compare)
+        type: boolean
+        default: false
 concurrency:
-  group: crowd-${{ github.ref }}-${{ inputs.scene }}-${{ inputs.shared }}-${{ inputs.phases }}
+  group: crowd-${{ github.ref }}-${{ inputs.scene }}-${{ inputs.shared }}-${{ inputs.phases }}-${{ inputs.paths }}-${{ inputs.base }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -49,4 +57,6 @@ jobs:
           PLAYERS: ${{ matrix.players || (matrix.scene == 'hall' && 20 || 12) }}
           SCENE: ${{ matrix.scene }}
           CROWD_PHASES: ${{ inputs.phases }}
+          CROWD_PATHS: ${{ inputs.paths }}
+          CROWD_BASE: ${{ inputs.base }}
           SHARED: ${{ inputs.shared }}
