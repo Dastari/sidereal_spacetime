@@ -28,6 +28,7 @@ import {
   buildOrderMaterials,
   buildQueueSteps,
   formatBuildDuration,
+  parseBuildTarget,
   type BuildQueueStep,
 } from "@sidereal/sim/ship-build-queue";
 import type { MaterialSourceBreakdown } from "@sidereal/sim/ship-build-quote";
@@ -117,7 +118,7 @@ export function droneSummary(
       ? "uncommon"
       : "station";
   const label = droneQualityLabel(quality, droneLevel);
-  const where = fromStation ? "station" : "ship bay";
+  const where = fromStation ? "station" : "drone bay";
   return `${droneCount} ${label} (${where})`;
 }
 
@@ -409,7 +410,12 @@ export function queuePanelView(
   const stepText = `${Math.min(queue.currentStep + 1, Math.max(1, queue.totalSteps))} of ${Math.max(1, queue.totalSteps)}`;
   const dronesText = paused
     ? "Paused"
-    : droneSummary(queue.droneCount, queue.droneTier, !!queue.stationId);
+    : droneSummary(
+        queue.droneCount,
+        queue.droneTier,
+        !!queue.stationId,
+        parseBuildTarget(queue.currentTargetJson)?.droneLevel,
+      );
   const timeLeftText = paused
     ? "Paused"
     : formatBuildDuration(queueTimeLeftSeconds(queue, nowMicros));
