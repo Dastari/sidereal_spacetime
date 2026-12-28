@@ -245,6 +245,18 @@ function samplePower(
   const state = (): ShipSystemsState => ({
     ...{ ready: true, name: "Ship", status: "", error: "", pending: "" },
     ...{ budget: [], issues: [], engines, canInspect: true },
+    readings: [{ label: "Hottest drive", value: "60%" }],
+    instruments: [
+      {
+        id: "port",
+        mountId: "mount:engine-0",
+        name: "Drive 1",
+        figures: [
+          { label: "Engine heat", value: "60%", meter: 0.6 },
+          { label: "Thrust", value: "25%", meter: 0.25 },
+        ],
+      },
+    ],
     fuel: {
       ...{ shipId: "ship", remainingL: fuelL, capacityL: 1000, hasTank: true },
       ...{ tankDestroyed: false, canRefuel: true },
