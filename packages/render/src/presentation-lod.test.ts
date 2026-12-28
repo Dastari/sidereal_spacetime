@@ -3,6 +3,7 @@ import {
   assignCrewTiers,
   assignShipTiers,
   CREW_LOD,
+  type CrewCrossings,
   nextShipTier,
   projectedRadiusPx,
   SHIP_LOD,
@@ -105,5 +106,60 @@ describe("crew LOD (replaces the 12-body cap)", () => {
       1,
     );
     expect(swapped.get("b")).toBe("full");
+  });
+
+  it("keeps the same dressed walkers through short crossings, then hands over a real lead", () => {
+    const pending: CrewCrossings = new Map();
+    let previous = assignCrewTiers(
+      [
+        { id: "a", distanceM: 3 },
+        { id: "b", distanceM: 5 },
+      ],
+      1,
+    );
+    let swaps = 0;
+    const walk = (now: number, a: number, b: number, urgent = false) => {
+      const next = assignCrewTiers(
+        [
+          { id: "a", distanceM: a, previous: previous.get("a") },
+          { id: "b", distanceM: b, previous: previous.get("b"), urgent },
+        ],
+        1,
+        { now, pending },
+      );
+      if (next.get("a") !== previous.get("a")) swaps++;
+      expect([...next.values()].filter((t) => t === "full")).toHaveLength(1);
+      previous = next;
+    };
+    for (let i = 0; i < 40; i++) walk(i * 100, i % 2 ? 5 : 3, i % 2 ? 3 : 5);
+    expect(swaps).toBe(0);
+    walk(3900 + CREW_LOD.crossingMs, 5, 3);
+    expect(swaps).toBe(1);
+    expect(pending.size).toBe(0);
+    walk(4300, 1, 3);
+    expect(previous.get("a")).toBe("full");
+    walk(4400, 5, 3, true);
+    expect(previous.get("b")).toBe("full");
+    walk(4500, 3, 9);
+    expect(previous.get("a")).toBe("full");
+  });
+  it("keeps all slots filled as people leave and the budget changes", () => {
+    const pending: CrewCrossings = new Map([
+      ["left", { at: 100, replace: "gone" }],
+    ]);
+    const tiers = assignCrewTiers(
+      [
+        { id: "a", distanceM: 3, previous: "marker" },
+        { id: "b", distanceM: 3.2, previous: "marker" },
+        { id: "c", distanceM: 5, previous: "full" },
+        { id: "d", distanceM: 6, previous: "full" },
+      ],
+      3,
+      { now: 200, pending },
+    );
+    expect([...tiers.values()].filter((t) => t === "full")).toHaveLength(3);
+    expect(pending.has("left")).toBe(false);
+    expect(assignCrewTiers([], 0, { now: 300, pending }).size).toBe(0);
+    expect(pending.size).toBe(0);
   });
 });
