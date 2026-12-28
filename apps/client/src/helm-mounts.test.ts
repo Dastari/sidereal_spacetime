@@ -102,6 +102,58 @@ it.each(["Laser charging", "Weapon overheated"])(
 );
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+it.each([
+  "Ship power state is stale; wait for the next server power tick",
+  "Steering command arrived too late; send the current controls again",
+  "Ship systems recalculating after damage",
+])(
+  "uses the current bearing after a temporary pilot refusal: %s",
+  async (message) => {
+    const trigger = helmTrigger(),
+      mounts = helmLayout({
+        doc: prefabById("fed.m.wayfarer-plan")!,
+        catalog: defaultPrefabComponentCatalog(),
+        furnishings: {},
+      })!(),
+      fail = vi.fn(),
+      fire = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("SenderError: " + message))
+        .mockResolvedValue(undefined);
+    const aim = (now: number, heading: number | undefined) =>
+      trigger.offer("ship", now, mounts, () => heading, fire, fail);
+    trigger.hold("mouse", true);
+    aim(0, 0);
+    await settle();
+    expect(fail).not.toHaveBeenCalled();
+    expect(fire).toHaveBeenCalledTimes(2);
+    aim(50, 0.1);
+    aim(100, undefined);
+    expect(fire).toHaveBeenCalledTimes(2);
+    aim(100, 0.3);
+    expect(fire.mock.calls.slice(2)).toEqual([[mounts[0], 0.3]]);
+    await settle();
+    aim(3000, 0.6);
+    expect(fire.mock.calls.slice(3)).toEqual(mounts.map((m) => [m, 0.6]));
+    trigger.hold("mouse", false);
+    await settle();
+    aim(6000, 0.8);
+    expect(fire).toHaveBeenCalledTimes(5);
+  },
+);
+
+it("stops the whole group when the server refuses pilot control", async () => {
+  const trigger = helmTrigger(),
+    fail = vi.fn(),
+    refusal = new Error("Current pilot control required"),
+    fire = vi.fn().mockRejectedValue(refusal);
+  trigger.hold("mouse", true);
+  trigger.offer("ship", 0, layout().slice(0, 1), () => 0, fire, fail);
+  await settle();
+  expect(trigger.held).toBe(false);
+  expect(fail).toHaveBeenCalledWith(refusal);
+});
+
 it("chains rotary bursts through slow acknowledgements and timer drift", async () => {
   const trigger = helmTrigger();
   const gun = {
