@@ -15,7 +15,6 @@ import {
 } from "@sidereal/render/character-stage-layout";
 import { uiTheme } from "@sidereal/ui/theme";
 import { createKitGalleryWindow } from "./kit/gallery-window";
-import { createOnScreenKeyboard } from "./kit/forms/on-screen-keyboard";
 import {
   clampLines,
   drawButton,
@@ -185,7 +184,11 @@ export function createCanvasEntryUI(
     label:
       "Sidereal entry. F6 focuses controls. Tab moves between controls. Enter activates the focused control.",
   });
-  createOnScreenKeyboard(ui).attach();
+  // Only a controller needs it, so the first page does not wait for it.
+  void import("./kit/forms/on-screen-keyboard").then(
+    ({ createOnScreenKeyboard }) => createOnScreenKeyboard(ui).attach(),
+    () => {},
+  );
   let gallery: ReturnType<typeof createKitGalleryWindow> | undefined;
   if (new URLSearchParams(location.search).get("ui") === "gallery") {
     gallery = createKitGalleryWindow(ui, () => {
