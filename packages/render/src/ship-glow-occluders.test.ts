@@ -454,6 +454,18 @@ test("gameplay mask batches differently lit emission, keeps moving parts separat
     expect(uvs[0]).toBe(0.25);
     expect(uvs[uvs.length - 2]).toBe(0.75);
     expect(glowPlacementAtTriangle(proxy, 12)).toBe("1");
+    // A joined camera batch appears and a small unmerged lamp changes
+    // ownership. Neither is part of the two strips in the mask.
+    const solid = CreateBox("joined hull", {}, scene);
+    solid.metadata = { helmBatch: true };
+    const palette = proxy.material!.getActiveTextures()[0];
+    const geometry = proxy.geometry;
+    batch.set([solid, lights[2]], lights.slice(0, 2));
+    expect(batch.proxies[0]).toBe(proxy);
+    expect(proxy.geometry).toBe(geometry);
+    expect(proxy.material!.getActiveTextures()[0]).toBe(palette);
+    expect(batch.retained).toEqual([solid, lights[2]]);
+    expect(glowPlacementAtTriangle(proxy, 12)).toBe("1");
     root.setEnabled(false);
     batch.update();
     root.setEnabled(true);

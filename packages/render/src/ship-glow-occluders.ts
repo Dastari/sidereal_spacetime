@@ -507,6 +507,10 @@ export function createShipGlowOccluders(
   // A lamp with a new material, or one part more, concerns one mask of about twenty.
   // The others come from here instead of being merged again.
   const built = new Map<string, BuiltMask>();
+  const uploaded: {
+    positions: BuiltMask["positions"];
+    geometry: Mesh["geometry"];
+  }[] = [];
   const geometryVersions = new WeakMap<object, number>();
   const registeredPatchSources: Mesh[] = [];
   const patchPreviewPlacement: PreviewPatcher = (source, objectId, hidden) => {
@@ -739,8 +743,7 @@ export function createShipGlowOccluders(
     proxySet.clear();
     proxies = [];
     still.length = 0;
-    batched.clear();
-    rigidGroups.length = 0;
+    uploaded.length = 0;
     movingMasks.length = 0;
   }
   function rememberTransforms() {
@@ -966,8 +969,17 @@ export function createShipGlowOccluders(
     built.set(key, mask);
     return mask;
   }
-  function rebuild() {
-    clear();
+  function rebuild(keep: boolean) {
+    batched.clear();
+    rigidGroups.length = 0;
+    const pending: {
+      key: string;
+      group: Mesh[];
+      parent: Mesh["parent"];
+      moving: boolean;
+      luminous: boolean;
+      made: BuiltMask;
+    }[] = [];
     retained = [];
     retainedSet.clear();
     const groups = new Map<string, Mesh[]>();
@@ -1061,6 +1073,35 @@ export function createShipGlowOccluders(
         : Matrix.Invert(parent!.computeWorldMatrix(true));
       const luminous = group.some((source) => emitters.has(source));
       const made = builtMask(key, group, inverse, luminous, !!moving);
+      pending.push({ key, group, parent, moving: !!moving, luminous, made });
+    }
+    // A camera batch or another separately drawn part can change the source
+    // list without changing a single mask. builtMask already checked sources,
+    // versions and poses. Require the same order, exact (unthinned) buffers
+    // and triangle owners before keeping all the live proxies together.
+    if (
+      keep &&
+      pending.length === proxies.length &&
+      pending.every(({ parent, made }, i) => {
+        const proxy = proxies[i]!,
+          live = uploaded[i]!;
+        return (
+          !proxy.isDisposed() &&
+          proxy.parent === parent &&
+          live.positions === made.positions &&
+          live.geometry === proxy.geometry &&
+          placementRangesEqual(proxy.metadata.trianglePlacements, made.ranges)
+        );
+      })
+    ) {
+      rememberTransforms();
+      moved();
+      dirty = false;
+      thinner?.start(still);
+      return;
+    }
+    clear();
+    for (const { key, group, parent, moving, luminous, made } of pending) {
       const data = new VertexData();
       data.positions = made.positions;
       // Room by room and in a preview, triangles are taken out of the list.
@@ -1109,6 +1150,7 @@ export function createShipGlowOccluders(
       proxy.sideOrientation = source.sideOrientation;
       proxy.renderingGroupId = source.renderingGroupId;
       if (detail?.sources.has(source)) fullHullMasks.add(proxy);
+      uploaded.push({ positions: made.positions, geometry: proxy.geometry });
       proxies.push(proxy);
       proxySet.add(proxy);
       layer.addIncludedOnlyMesh(proxy);
@@ -1196,7 +1238,7 @@ export function createShipGlowOccluders(
     }
     return !!(parked && detail?.sources.has(m) && parentOkForBake(parent));
   }
-  function update(full = true) {
+  function update(full = true, keep = false) {
     // The mask is consumed only by this layer. Keep dirty state until it
     // wakes, including geometry updates that arrive while bloom is off.
     if (disposed || !layer.isEnabled || (batchMask && !root.isEnabled())) {
@@ -1394,7 +1436,7 @@ export function createShipGlowOccluders(
     }
     if (moved(full)) dirty = true;
     if (dirty) {
-      rebuild();
+      rebuild(keep);
       lastMask = -Infinity;
     }
     for (const move of movingMasks) move();
@@ -1438,8 +1480,10 @@ export function createShipGlowOccluders(
       matCheckMap.clear();
       transformList.length = 0;
       transformSet.clear();
+      const keep =
+        batchMask && !dirty && proxies.length > 0 && !patchedRanges.size;
       dirty = true;
-      update(true);
+      update(true, keep);
       // Asleep: changes of the geometry are not followed until the next rebuild.
       if (dirty) built.clear();
     },
@@ -1463,6 +1507,8 @@ export function createShipGlowOccluders(
         layer.mainTexture.refreshRate = previousRate;
       }
       clear();
+      batched.clear();
+      rigidGroups.length = 0;
       built.clear();
       for (const source of sources)
         layer.removeIncludedOnlyMesh(source as Mesh);
