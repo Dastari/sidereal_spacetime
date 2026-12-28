@@ -7,7 +7,7 @@ import { drawMeterBar } from "./kit/charts/meters";
 import { drawButton, buttonWidth } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
-import { clampLines, drawText, textWidth } from "./kit/display/text";
+import { drawText, textWidth } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -72,16 +72,17 @@ const droneButton = (ui: CanvasUI, { order, price }: DroneRepair) => {
   const label = price ?? (order ? ORDERS[order] : "");
   return { label, width: buttonWidth(ui, label) };
 };
-/** What the drones do. What they wait for has to be read to its end, so it may take three lines. */
+/** What the drones do. What they wait for is an instruction: always whole, on as many lines as it
+ * needs. */
 const droneLines = (ui: CanvasUI, drones: DroneRepair, w: number) =>
   drones.waiting
-    ? clampLines(
-        ui,
-        drones.detail,
-        w - 56 - (drones.order ? droneButton(ui, drones).width : 0),
-        3,
-        13,
-      ).lines
+    ? ui
+        .wrap(
+          drones.detail,
+          w - 56 - (drones.order ? droneButton(ui, drones).width : 0),
+          13,
+        )
+        .map((line) => line.trimEnd())
     : [drones.detail];
 
 /** For a narrow screen, where the list would cover the ship: the worst fault or the work that goes
