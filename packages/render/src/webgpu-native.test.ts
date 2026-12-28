@@ -7,13 +7,23 @@ import { expect, it } from "vitest";
 // A site can compile many variants. webgpu-shaders.test.ts exercises real effects.
 it("keeps WebGPU translation confined to the remaining GLSL sites", () => {
   const sites: Record<string, string[]> = {};
-  for (const path of readdirSync(import.meta.dirname, { recursive: true })
-    .map(String)
-    .sort()) {
+  // The canvas UI can submit its own effects, independently of the world renderer.
+  const roots = [
+    "",
+    "../../canvas-ui/src",
+    "../../../apps/client/src",
+    "../../../apps/dashboard/src",
+  ];
+  const paths = roots.flatMap((root) =>
+    readdirSync(join(import.meta.dirname, root), { recursive: true }).map(
+      (file) => join(root, String(file)),
+    ),
+  );
+  for (const path of paths.sort()) {
     if (!/\.tsx?$/.test(path) || path.includes(".test.")) continue;
     const text = readFileSync(join(import.meta.dirname, path), "utf8");
     if (
-      !/MaterialPluginBase|ShaderMaterial|EffectWrapper|PostProcess|ParticleSystem|ProceduralTexture|PBRMaterial|StandardMaterial|Layer|Effect|forceGLSL/i.test(
+      !/MaterialPluginBase|ShaderMaterial|EffectWrapper|PostProcess|ParticleSystem|ProceduralTexture|PBRMaterial|StandardMaterial|\bLayer\b|\bEffect\b|createEffect|createShaderProgram|forceGLSL/i.test(
         text,
       )
     )
@@ -39,6 +49,17 @@ it("keeps WebGPU translation confined to the remaining GLSL sites", () => {
       if (t.isMemberExpression(node)) return nameOf(node.property);
       return t.isIdentifier(node) ? (aliases.get(node.name) ?? node.name) : "";
     }
+    function nativeOption(node: t.Node | undefined) {
+      if (!t.isObjectExpression(node)) return false;
+      return node.properties.some((prop) => {
+        if (!t.isObjectProperty(prop) || nameOf(prop.key) !== "shaderLanguage")
+          return false;
+        const value = prop.shorthand
+          ? text
+          : text.slice(prop.value.start!, prop.value.end!);
+        return value.includes("ShaderLanguage.WGSL");
+      });
+    }
     function record(kind: string) {
       (sites[kind] ??= []).push(
         path.replaceAll("\\", "/").replace(/\.tsx?$/, ""),
@@ -63,16 +84,7 @@ it("keeps WebGPU translation confined to the remaining GLSL sites", () => {
             args[
               name === "ShaderMaterial" ? 3 : name === "PostProcess" ? 2 : 0
             ];
-          if (
-            !t.isObjectExpression(options) ||
-            !options.properties.some(
-              (prop) =>
-                t.isObjectProperty(prop) &&
-                nameOf(prop.key) === "shaderLanguage",
-            ) ||
-            !text.includes("ShaderLanguage.WGSL")
-          )
-            record(name);
+          if (!nativeOption(options)) record(name);
         }
         if (
           (["PBRMaterial", "StandardMaterial"].includes(name) && args[2]) ||
@@ -98,7 +110,11 @@ it("keeps WebGPU translation confined to the remaining GLSL sites", () => {
           "createEffect",
           "createEffectForParticles",
           "createShaderProgram",
-        ].includes(nameOf(node.callee))
+        ].includes(nameOf(node.callee)) &&
+        !(
+          nameOf(node.callee) === "createEffect" &&
+          nativeOption(node.arguments[1])
+        )
       )
         record("directEffect");
       if (
