@@ -44,6 +44,7 @@ import {
 import type { StationBatteryRow } from "./station-battery-lamps";
 import type { StationCraneRow } from "./cranes";
 import type { StationMachineRow } from "./station-machines";
+import { stationLadderAt } from "./station-ladder";
 import type { StationKit } from "./station-kit/kit-file";
 import { portalFor } from "./station-kit/runs";
 import { stationPortalTop } from "./station-ways-pieces";
@@ -339,6 +340,8 @@ export function createStationWaysLink(
     /** The steps at the feet of somebody drawn here, on a stair and just before and
      * after it; nothing on a flat floor. */
     groundAt: (at: At, z: number) => stationGroundNear(ways, at.x, at.y, z),
+    /** Where somebody on the ladder of a gantry is drawn. */
+    ladderAt: (at: At, z: number) => stationLadderAt(ways, at.x, at.y, z),
     /** The floor under somebody else, from where they are drawn, or undefined
      * while that deck is not drawn. */
     heightOf(at: At, storedZ: number) {
