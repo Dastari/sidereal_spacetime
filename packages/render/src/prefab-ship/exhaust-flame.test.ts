@@ -10,6 +10,7 @@ import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import {
@@ -90,6 +91,52 @@ it("no engine of any ship has a flame to the side, and every ship shows at the b
       jets.filter((j) => j.exhaustY > 0.75).length,
       doc.id,
     ).toBeGreaterThan(1);
+  }
+});
+
+it("keeps its flames wherever a ship flies, turns and lights more of them", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine),
+      camera = new FreeCamera("eye", new Vector3(0, 90, 0), scene),
+      ship = new TransformNode("ship", scene),
+      exhaust = createShipExhaust(scene, ship, "federation"),
+      jets = prefabNozzleLayout(
+        prefabById("fed.m.wayfarer-plan")!,
+        defaultPrefabComponentCatalog(),
+      ).map((n) => ({ ...n, throttle: 1 }));
+    camera.setTarget(Vector3.Zero());
+    for (let i = 0; i < 12; i++) {
+      ship.position.set(i * 50, 0, i * -20);
+      ship.rotation.y = i * 0.7;
+      camera.position.set(i * 50, 90, i * -20);
+      exhaust.update(jets.slice(0, i < 6 ? 2 : undefined), i * 16);
+      scene.render();
+      const lit = exhaust.meshes().filter((m) => m.isEnabled());
+      expect(lit.length).toBeGreaterThan(0);
+      expect(scene.getActiveMeshes().length, `picture ${i}`).toBe(lit.length);
+      for (const mesh of lit) {
+        const { minimumWorld: lo, maximumWorld: hi } =
+          mesh.getBoundingInfo().boundingBox;
+        for (const local of (mesh as Mesh).thinInstanceGetWorldMatrices())
+          for (const z of [0, 1]) {
+            const p = Vector3.TransformCoordinates(
+              Vector3.TransformCoordinates(new Vector3(0, 0, z), local),
+              mesh.getWorldMatrix(),
+            );
+            for (const axis of ["x", "y", "z"] as const) {
+              expect(p[axis]).toBeGreaterThanOrEqual(lo[axis] - 1e-6);
+              expect(p[axis]).toBeLessThanOrEqual(hi[axis] + 1e-6);
+            }
+          }
+      }
+    }
+    // And they are left out where nobody looks.
+    camera.position.x += 5000;
+    scene.render();
+    expect(scene.getActiveMeshes().length).toBe(0);
+  } finally {
+    engine.dispose();
   }
 });
 

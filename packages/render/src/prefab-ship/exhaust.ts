@@ -683,8 +683,11 @@ function flameBank(mesh: Mesh) {
     hi = new Vector3(-Infinity, -Infinity, -Infinity);
   let matrices = new Float32Array(0),
     count = 0;
-  // Its bounds are those of the flames, and no loop over the corners of each.
+  // Bounds of its own, which go with the ship. Babylon would measure every flame again whenever she moves.
   mesh.doNotSyncBoundingInfo = true;
+  mesh.onAfterWorldMatrixUpdateObservable.add(() =>
+    mesh.getBoundingInfo().update(mesh.getWorldMatrix()),
+  );
   const grow = () => {
     const wider = new Float32Array(Math.max(4, count * 2) * 16);
     wider.set(matrices);
