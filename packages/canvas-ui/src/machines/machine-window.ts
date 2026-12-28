@@ -383,6 +383,18 @@ export function createMachineWindow(
     const missing = v.inputs
       .filter((i) => i.count + i.staged < i.batch && !arrives(v, i.item.id))
       .map((i) => inSentence(i.item.name));
+    if (a.start && o && v.inputs.length > 2 && !o.active) {
+      const short = v.inputs.filter((i) => i.count + i.staged < i.batch).length;
+      return {
+        icon: "clock",
+        tone: "neutral",
+        title: short ? "Parts needed" : "Ready to start",
+        text: short
+          ? `${short} of ${v.inputs.length} parts ${short === 1 ? "is" : "are"} missing`
+          : "Press Start.",
+        progress,
+      };
+    }
     const recipe = v.product.recipe;
     if (o && a.start && recipe?.id.startsWith("workshop/")) {
       const n = o.endless ? 1 : o.batches;
@@ -445,7 +457,9 @@ export function createMachineWindow(
     stock: MachineStock | undefined,
     used: number,
     v: MachineView,
+    freightOutput = false,
   ) {
+    if (freightOutput && !stock?.count) return;
     const name = stock
       ? nameText(stock.item.name)
       : used
@@ -463,7 +477,9 @@ export function createMachineWindow(
     );
     drawText(
       ui,
-      `${number(used)} of ${number(v.buffer.capacity)}`,
+      freightOutput
+        ? number(used)
+        : `${number(used)} of ${number(v.buffer.capacity)}`,
       x,
       y + (lines.length > 1 ? 35 : 26),
       { size: 14, color: palette.muted, width: w },
@@ -503,11 +519,22 @@ export function createMachineWindow(
             "check",
             { color: colors.success },
           );
-        drawText(ui, i.item.name, view.x + 30, y + 8, {
-          name: true,
-          size: 14,
-          width: view.w - used - 36,
-        });
+        const { lines, size } = nameLines(
+          ui,
+          i.item.name,
+          view.w - used - 36,
+          2,
+          14,
+        );
+        lines.forEach((line, k) =>
+          drawText(
+            ui,
+            line,
+            view.x + 30,
+            y + (lines.length === 1 ? 8 : k * 15),
+            { size },
+          ),
+        );
       });
       return { h: v.inputs.length * PART_ROW };
     });
@@ -807,7 +834,13 @@ export function createMachineWindow(
     );
     const x = r.x + size + 10,
       w = r.w - size - 10;
-    slotLabel({ x, y, w }, kept.count ? kept : undefined, v.buffer.output, v);
+    slotLabel(
+      { x, y, w },
+      kept.count ? kept : undefined,
+      v.buffer.output,
+      v,
+      kept.item.freight,
+    );
     y += size + 12;
     y += beltRow(r, y, v, "out", mode === "short");
     if (a.collect) {
