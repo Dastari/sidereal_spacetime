@@ -296,28 +296,40 @@ export function createStationGeometry(
     }
     // The solid sheet under a grate still shows through its holes. Keep every
     // triangle and let the depth test reject the covered parts of the sheet.
-    // Keep any edges that reach the backing with it. The 2 cm cut is below
-    // the surface grooves and above the broad sheet at -3 cm.
+    // Keep recessed edges with their backing. Moving a sheet past the sides
+    // of its grooves can change the colour of samples along the shared edge.
     if (options.floorBackingLast) {
-      const backing: number[] = [];
-      let next = 0;
+      // Reuse the remap buffer for the recessed triangles as we read it.
+      const Indices = corners.length < 65_536 ? Uint16Array : Uint32Array;
+      const ordered = new Indices(index.length);
+      let next = 0,
+        behind = 0;
       for (let i = 0; i < index.length; i += 3) {
         if (i && i % 3072 === 0) yield;
-        const a = index[i]!, b = index[i + 1]!, c = index[i + 2]!;
-        if (Math.min(points[a * 3 + 1]!, points[b * 3 + 1]!, points[c * 3 + 1]!) < -0.02) {
-          backing.push(a, b, c);
+        const a = index[i]!,
+          b = index[i + 1]!,
+          c = index[i + 2]!;
+        if (
+          Math.min(points[a * 3 + 1]!, points[b * 3 + 1]!, points[c * 3 + 1]!) <
+          0
+        ) {
+          index[behind++] = a;
+          index[behind++] = b;
+          index[behind++] = c;
         } else {
-          index[next++] = a;
-          index[next++] = b;
-          index[next++] = c;
+          ordered[next++] = a;
+          ordered[next++] = b;
+          ordered[next++] = c;
         }
       }
-      index.set(backing, next);
+      ordered.set(index.subarray(0, behind), next);
+      data.indices = ordered;
+    } else {
+      data.indices = corners.length < 65_536 ? new Uint16Array(index) : index;
     }
     data.positions = points;
     data.normals = directions;
     data.uvs2 = paint;
-    data.indices = corners.length < 65_536 ? new Uint16Array(index) : index;
     return { data, packedLight };
   }
   function meshOf(

@@ -40,20 +40,34 @@ it("draws the walking surface before the backing without removing the sheet visi
     const scene = new Scene(engine);
     const build = (floorBackingLast: boolean) => {
       const floor = createStationGeometry(0, { floorBackingLast });
-      floor.plate("metal", [[0,0],[2,0],[2,1],[0,1]], -0.03);
-      floor.plate("primary", [[0,0],[1,0],[1,1],[0,1]], 0);
-      floor.plate("trim", [[0,0],[1,0],[1,1],[0,1]], 0.002);
+      const panel = (width: number): [number, number][] => [
+        [0, 0],
+        [width, 0],
+        [width, 1],
+        [0, 1],
+      ];
+      floor.plate("metal", panel(2), -0.03);
+      floor.box("dark", [0, 0, -0.012], [1, 1, 0], { skip: "udfbl" });
+      floor.plate("primary", panel(1), 0);
+      floor.plate("trim", panel(1), 0.002);
       return floor.buildParts("floor", scene);
     };
-    const before = build(false), after = build(true);
+    const before = build(false),
+      after = build(true);
     expect(before).toHaveLength(1);
     expect(after).toHaveLength(1);
-    const first = before[0]!, last = after[0]!;
+    const first = before[0]!,
+      last = after[0]!;
     const original = Array.from(first.getIndices()!);
-    expect(original).toHaveLength(18);
-    expect(last.getVerticesData("position")).toEqual(first.getVerticesData("position"));
+    expect(original).toHaveLength(24);
+    expect(last.getVerticesData("position")).toEqual(
+      first.getVerticesData("position"),
+    );
     expect(last.getVerticesData("uv2")).toEqual(first.getVerticesData("uv2"));
-    expect(Array.from(last.getIndices()!)).toEqual([...original.slice(6), ...original.slice(0,6)]);
+    expect(Array.from(last.getIndices()!)).toEqual([
+      ...original.slice(12),
+      ...original.slice(0, 12),
+    ]);
   } finally {
     engine.dispose();
   }
