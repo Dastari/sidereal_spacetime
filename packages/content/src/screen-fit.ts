@@ -18,8 +18,29 @@ const VIEW_M = 16.2,
 export const LEAST_LETTER_PX = 14;
 /** The monitor that the page for the room is made for. */
 export const ROOM_LINES = 1080;
+/** A glass this much wider than high, as on the hatch of a machine, is a strip across
+ * the view. The camera goes closer to it, and its page has fewer and larger lines. */
+const FLAT = { from: 2.5, fills: 0.94, height: 224 };
+const isFlat = ({ widthM, heightM }: GlassSize) =>
+  widthM / heightM >= FLAT.from;
 /** Of the view that a screen in use fills. */
-export const USE_FILLS = 0.86;
+export const useFills = (size: GlassSize) => (isFlat(size) ? FLAT.fills : 0.86);
+/** Where the camera stands for a screen in use: the metres of the world that lie one
+ * above the other in the picture, and how far the middle of the picture is below the
+ * middle of the glass. `foot` of the view, 0..1, stays free below the glass. */
+export function useView(size: GlassSize, aspect: number, foot = 0) {
+  const fills = useFills(size),
+    // The glass moves up before it becomes smaller.
+    room = 1 - foot - Math.min(foot, HEAD),
+    highM = Math.max(
+      size.heightM / Math.min(fills, room),
+      size.widthM / (fills * aspect),
+    ),
+    spare = (1 - size.heightM / highM) / 2;
+  return { highM, downM: Math.max(0, foot - spare) * highM };
+}
+/** Of the view, above a glass that moved up. */
+const HEAD = 0.02;
 /** Real pixels for one metre on a wall, seen from the room, on a monitor with this
  * many lines. Heights are shorter by the way the camera looks down. */
 export const roomPixelsPerM = (lines = ROOM_LINES) => ({
@@ -36,8 +57,10 @@ export function glassPixels(
     const { across, up } = roomPixelsPerM(monitor.height);
     return { width: widthM * across, height: heightM * up };
   }
-  const k = Math.min(monitor.width / widthM, monitor.height / heightM);
-  return { width: widthM * k * USE_FILLS, height: heightM * k * USE_FILLS };
+  const k =
+    Math.min(monitor.width / widthM, monitor.height / heightM) *
+    useFills({ widthM, heightM });
+  return { width: widthM * k, height: heightM * k };
 }
 
 export interface ScreenFit {
@@ -118,7 +141,10 @@ export function fitScreen(
   const k =
       heightM > widthM
         ? useWidth(size) / widthM
-        : (highPx === undefined ? USE_HEIGHT : nearHeight(highPx)) / heightM,
+        : Math.min(
+            isFlat(size) ? FLAT.height : USE_HEIGHT,
+            highPx === undefined ? Infinity : nearHeight(highPx),
+          ) / heightM,
     width = widthM * k;
   return {
     ...{ use, width, height: heightM * k, least: USE_LEAST },
