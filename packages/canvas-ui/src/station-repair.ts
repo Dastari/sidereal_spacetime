@@ -3,8 +3,10 @@
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawText, nameText } from "./kit/display/text";
+import { iconPainter } from "./kit/display/icon";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
+import { createWindowManager } from "./window-manager";
 
 export interface StationRepair {
   readonly stationId: string;
@@ -117,4 +119,102 @@ export function drawStationRepair(
     y += LINE;
   }
   return y - r.y;
+}
+
+/** The repair desk on foot, at the workbench of the own hangar (#2528). */
+export interface RepairDeskView {
+  /** The ship on the pad outside. */
+  readonly ship: string;
+  readonly offer?: StationRepair;
+  /** The drones have begun. */
+  readonly working?: boolean;
+  readonly connected: boolean;
+  readonly pending: boolean;
+  readonly notice?: { text: string; tone?: "success" | "danger" };
+}
+export function createRepairWindow(
+  read: () => RepairDeskView,
+  actions: { pay(credits: number): void; close(): void },
+) {
+  let owner: CanvasUI | undefined,
+    manager: ReturnType<typeof createWindowManager> | undefined,
+    height = 200;
+  const close = () => {
+    if (!read().pending) actions.close();
+    return true;
+  };
+  /** Returns the height it took. */
+  function paint(ui: CanvasUI, r: Rect) {
+    const { offer, working, pending, connected, notice } = read();
+    let y = r.y;
+    if (offer)
+      y +=
+        drawStationRepair(
+          ui,
+          { ...r, y },
+          offer,
+          () => actions.pay(offer.credits),
+          { pending, disabled: !connected },
+        ) + 6;
+    const line =
+      notice ??
+      (offer
+        ? undefined
+        : {
+            text: working
+              ? "The drones are at work on it. You can go for a walk."
+              : "The ship is whole. There is nothing to repair.",
+            tone: working ? undefined : ("success" as const),
+          });
+    if (line)
+      for (const text of ui.wrap(line.text, r.w - 20, 15, "body")) {
+        drawText(ui, text, r.x + 10, y, {
+          size: 15,
+          color:
+            line.tone === "success"
+              ? palette.green
+              : line.tone === "danger"
+                ? palette.red
+                : palette.text,
+        });
+        y += 21;
+      }
+    return y - r.y;
+  }
+  return {
+    close,
+    scroll: (delta: number, x?: number, y?: number) =>
+      manager?.scroll(delta, x, y) ?? false,
+    dispose: () => {},
+    /** The contents without a window around them, for the gallery. */
+    paint,
+    draw(ui: CanvasUI) {
+      if (owner !== ui) {
+        owner = ui;
+        manager = createWindowManager(ui);
+      }
+      const w = Math.min(600, ui.width - 16),
+        h = Math.min(height + 76, ui.height - 76),
+        rect = { x: (ui.width - w) / 2, y: 64, w, h };
+      if (!manager!.isOpen("repair")) manager!.open("repair", rect);
+      manager!.draw(
+        [
+          {
+            id: "repair",
+            title: `Repair ${nameText(read().ship)}`,
+            icon: iconPainter("wrench"),
+            rect,
+            minimumWidth: 300,
+            minimumHeight: 200,
+            minimizable: false,
+            maximizable: false,
+            closeDisabled: read().pending,
+            onClose: close,
+            draw: ({ viewport }) => (height = paint(ui, viewport)),
+          },
+        ],
+        { touch: ui.pointerType === "touch" || ui.width < 540 },
+      );
+    },
+  };
 }

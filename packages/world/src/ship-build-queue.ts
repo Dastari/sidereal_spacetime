@@ -2164,15 +2164,28 @@ export function buyShipRepair(
   });
 }
 
-/** What the station asks for mending the ship its owner stands in. Nothing for a whole ship, away from
- * a berth, or while drones are at work on it. */
+/** What a station asks for mending the ship its owner stands in, or, on foot at a station, each of
+ * their ships at a berth (#2528). Nothing for a whole ship, away from a berth, or while drones are at
+ * work on it. */
 export function ownRepairOffer(
   ctx: ReadContext,
 ): Infer<typeof ownRepairOfferProjection>[] {
   const { db } = ctx,
     actor = activeCharacterFor(db, ctx.sender);
-  if (!actor?.connected || !actor.shipId) return [];
-  const { shipId } = actor,
+  if (!actor?.connected) return [];
+  // On foot on a station its id stands there: then it is about their own ships at a berth.
+  if (db.gameShipAccess.shipId.find(actor.shipId))
+    return repairOfferFor(ctx, actor, actor.shipId);
+  return [...db.gameShipAccess.by_owner.filter(actor.owner)].flatMap(
+    ({ shipId }) => repairOfferFor(ctx, actor, shipId),
+  );
+}
+function repairOfferFor(
+  ctx: ReadContext,
+  actor: Pick<Actor, "id">,
+  shipId: string,
+): Infer<typeof ownRepairOfferProjection>[] {
+  const { db } = ctx,
     claim = berthClaimOf(db, shipId),
     host =
       claim?.phase === "docked"

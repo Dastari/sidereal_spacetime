@@ -357,7 +357,6 @@ function frontOf(
   return {
     row,
     name: shop.name,
-    sign: shop.neon.text,
     icon: shopIcon(shop.neon.icon),
     accent: shop.neon.color,
     currency: shopCurrency(shop),
