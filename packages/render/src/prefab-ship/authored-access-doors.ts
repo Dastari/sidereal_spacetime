@@ -355,8 +355,11 @@ export async function loadAuthoredAccessDoors(
               );
         if (target > 0) row.open = Math.min(target, row.open);
         else row.open = Math.max(target, row.open);
-        for (const leaf of row.leaves)
-          leaf.node.position.x = leaf.direction * row.stroke * row.open;
+        for (const leaf of row.leaves) {
+          const x = leaf.direction * row.stroke * row.open;
+          // Even an identical write dirties the leaf and all its fittings.
+          if (leaf.node.position.x !== x) leaf.node.position.x = x;
+        }
       }
     },
     states: () => rows.map((row) => ({ id: row.id, open: row.open })),

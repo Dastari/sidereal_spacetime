@@ -38,6 +38,10 @@ test("hidden banks skip readiness and bounds work and return on the first enable
   expect(bounds).not.toHaveBeenCalled();
   expect(scene.meshes).toContain(mesh);
   expect(shadowList).toEqual([mesh]);
+  mesh.parent = null;
+  expect(owner.receivers()).toContain(mesh);
+  mesh.parent = bank;
+  expect(owner.receivers()).not.toContain(mesh);
   mesh.position.x = 1;
   bank.setEnabled(true);
   evaluate();

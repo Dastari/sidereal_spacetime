@@ -29,35 +29,11 @@ export function createDrawMeshCandidates(
     eligible: materialEligible,
     length: 0,
   };
-  /** Positive in the pass where it was found on, negative where off. Emptying
-   * the map would make it anew three times in every frame. */
-  const parentEnabled = new Map<unknown, number>();
-  let pass = 0;
-  let lastParent: unknown = null;
-  let lastParentEnabled = true;
-  const isParentEnabled = (parent: AbstractMesh["parent"]): boolean => {
-    if (!parent) return true;
-    if (parent === lastParent) return lastParentEnabled;
-    const found = parentEnabled.get(parent);
-    let on = found === pass;
-    if (!on && found !== -pass) {
-      on = parent.isEnabled();
-      parentEnabled.set(parent, on ? pass : -pass);
-    }
-    lastParent = parent;
-    lastParentEnabled = on;
-    return on;
-  };
-  const resetParentCache = () => {
-    // Now and then, so that it does not keep what has left the scene.
-    if (++pass % 1000 === 0) parentEnabled.clear();
-    lastParent = null;
-    lastParentEnabled = true;
-  };
+  // Babylon propagates the effective enabled state on setEnabled and
+  // reparenting. Reading it also skips children of a hidden bank in O(1).
   const drawable = (mesh: AbstractMesh) =>
-    mesh.isEnabled(false) &&
+    mesh.isEnabled() &&
     mesh.isVisible &&
-    isParentEnabled(mesh.parent) &&
     mesh.visibility > 0 &&
     !mesh.isDisposed();
   let disposed = false;
@@ -66,7 +42,6 @@ export function createDrawMeshCandidates(
     // A custom selector can have observable side effects even for hidden uses.
     if (disposed || !enabled() || typeof scene.customLODSelector === "function")
       return upstream;
-    resetParentCache();
     emitters.clear();
     for (const system of scene.particleSystems)
       if (system.isStarted()) emitters.add(system.emitter);
@@ -80,7 +55,7 @@ export function createDrawMeshCandidates(
         // Hidden shader owners still reset their hardware instance batches.
         mesh.hasInstances ||
         mesh.hasThinInstances ||
-        emitters.has(mesh) ||
+        (emitters.size > 0 && emitters.has(mesh)) ||
         mesh.actionManager?.hasSpecificTriggers2(12, 13)
       )
         result.data[result.length++] = mesh;
@@ -96,7 +71,6 @@ export function createDrawMeshCandidates(
     // returning mesh by a frame. Buffers belong to separate consumers.
     receivers() {
       if (!enabled()) return scene.meshes;
-      resetParentCache();
       // Written over, not emptied: an emptied list gives its memory back.
       let len = 0;
       const meshes = scene.meshes;
@@ -109,7 +83,6 @@ export function createDrawMeshCandidates(
     },
     materialUses() {
       if (!enabled()) return scene.meshes;
-      resetParentCache();
       let len = 0;
       const meshes = scene.meshes;
       for (let i = 0; i < meshes.length; i++) {
@@ -123,7 +96,6 @@ export function createDrawMeshCandidates(
     /** `hidden`: also the hidden uses that keep a shared material live. */
     materialUseScan(hidden = true): MaterialUseScan | undefined {
       if (!enabled()) return undefined;
-      resetParentCache();
       let len = 0;
       const meshes = scene.meshes;
       for (let i = 0; i < meshes.length; i++) {
@@ -151,7 +123,6 @@ export function createDrawMeshCandidates(
         scene.getActiveMeshCandidates = previous;
       result.data.length = result.length = 0;
       emitters.clear();
-      parentEnabled.clear();
       receivers.length =
         materialUses.length =
         materialVisible.length =
