@@ -170,9 +170,11 @@ export function createShipDesigner(ui: CanvasUI) {
             detail: p.problems.slice(0, 2).join(" "),
           } as const)
         : undefined;
+      // The full-width action below the callout also supports disabled state.
+      const notice = p.notice && { ...p.notice, action: undefined };
       const warn = problem ? calloutHeight(ui, r.w, problem) + 14 : 0,
-        noticeBox = p.notice
-          ? calloutHeight(ui, r.w, p.notice) + (p.notice.action ? 40 : 0) + 14
+        noticeBox = notice
+          ? calloutHeight(ui, r.w, notice) + (p.notice?.action ? 40 : 0) + 14
           : 0,
         needs = p.checklist
           ? designerChecklistHeight(ui, r.w, p.checklist) + 14
@@ -201,14 +203,14 @@ export function createShipDesigner(ui: CanvasUI) {
           { x: r.x, y: priceY - warn - noticeBox - needs, w: r.w },
           p.checklist,
         );
-      if (p.notice) {
-        const boxH = calloutHeight(ui, r.w, p.notice),
+      if (notice && p.notice) {
+        const boxH = calloutHeight(ui, r.w, notice),
           ny = priceY - warn - noticeBox;
         drawCallout(
           ui,
           "designer-notice",
           { x: r.x, y: ny, w: r.w, h: boxH },
-          p.notice,
+          notice,
         );
         if (p.notice.action)
           drawButton(
