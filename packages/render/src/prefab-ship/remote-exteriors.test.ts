@@ -1229,6 +1229,56 @@ test("a ship that runs dark puts out its lamps for others and lights up again", 
   late.dispose();
 });
 
+test("what a hit needs is made ready while a ship near by is whole, one ship in a picture", async () => {
+  const scene = headless(),
+    accessResolver = async (piece: { file: string }) =>
+      new Uint8Array(
+        readFileSync(
+          new URL(
+            `../../../../assets/runtime/wayfarer-access/r003/${piece.file}`,
+            import.meta.url,
+          ),
+        ),
+      ),
+    remote = createRemoteShipExteriors(
+      scene,
+      fakeStore([
+        { id: "one", x: 0, y: 0 },
+        { id: "two", x: 20, y: 0 },
+      ]),
+      {
+        localShipId: () => undefined,
+        wounds: () => new Map(),
+        accessResolver,
+        load: (s, r) =>
+          loadRemoteExteriorPrototype(s, r, {
+            standinComponents: true,
+            accessResolver,
+          }),
+      },
+    );
+  await remote.settled();
+  const camera = new FreeCamera("camera", new Vector3(0, 60, 0), scene);
+  camera.getViewMatrix(true);
+  // Its doors are fetched when it is first seen from near.
+  remote.update({ x: 0, y: 0 }, 0, camera, 8000);
+  await vi.waitFor(() => {
+    remote.update({ x: 0, y: 0 }, 0, camera, 8000);
+    expect(
+      remote.diagnostics().ships.every(({ tier }) => tier === "exterior"),
+    ).toBe(true);
+  });
+  const layers = [];
+  for (const now of [100, 500, 900, 1200, 1300, 1400]) {
+    remote.update({ x: 0, y: 0 }, now, camera, 8000);
+    layers.push(
+      scene.transformNodes.filter((n) => n.name === "ship-wounds").length,
+    );
+  }
+  expect(layers).toEqual([0, 0, 0, 1, 2, 2]);
+  remote.dispose();
+});
+
 test("a renamed ship has its own name on its hull, beside one with the design's", async () => {
   const scene = headless();
   const camera = new FreeCamera("camera", new Vector3(0, 60, 0), scene);

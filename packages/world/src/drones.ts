@@ -134,6 +134,9 @@ export const mm = (v: number) => Math.round(v * 1000) / 1000 + 0;
 export interface Arena {
   model: ArenaModel;
   wing: StationWing;
+  station: CompiledStation;
+  /** The rooms its drones go through. */
+  rooms: readonly string[];
 }
 const arenas = new WeakMap<CompiledStation, Arena | null>();
 /** The arena of a station: its room with drone pads. */
@@ -144,7 +147,12 @@ export function arenaOf(station: CompiledStation): Arena | null {
       wing = pad && station.plan.wings.find((w) => w.id === pad.wing);
     arena =
       pad && wing
-        ? { model: compileArena(station.plan, pad.room), wing }
+        ? {
+            model: compileArena(station.plan, pad.room),
+            wing,
+            station,
+            rooms: [pad.room],
+          }
         : null;
     arenas.set(station, arena);
   }
@@ -227,19 +235,22 @@ export function fieldsOf(d: DroneState, arena: Arena) {
   const [x, y] = wingToStation(arena.wing, [d.x, d.y]),
     [goalX, goalY] = wingToStation(arena.wing, [d.goalX, d.goalY]),
     [spotX, spotY] = wingToStation(arena.wing, [d.spotX, d.spotY]),
-    turn = turned(arena);
+    turn = turned(arena),
+    at = [mm(x), mm(y)] as const,
+    room = arena.station.roomAt(arena.model.deck, ...at)?.id ?? "";
   const { type, ...rest } = d;
   return {
     ...rest,
     droneType: type as string,
-    x: mm(x),
-    y: mm(y),
+    x: at[0],
+    y: at[1],
     goalX: mm(goalX),
     goalY: mm(goalY),
     spotX: mm(spotX),
     spotY: mm(spotY),
     yaw: d.yaw - turn,
     aim: d.aim - turn,
+    room: arena.rooms.includes(room) ? room : "",
   };
 }
 export const changed = <T extends object>(a: T, b: T) =>
@@ -1036,67 +1047,66 @@ export function arenasInSight(ctx: ReadContext) {
 export function visibleDrones(ctx: ReadContext) {
   const v = viewer(ctx),
     watch = watchSees(ctx);
-  const from = (
-    arenaId: string,
-    extra: (d: DroneRow) => {
-      paint: string;
-      signal: string;
-      notice: string;
-    },
-    sees: (at: { deck: number; x: number; y: number }) => boolean = () => true,
+  const told = (
+    d: DroneRow,
+    deck: number,
+    extra: { paint: string; signal: string; notice: string },
   ) => {
-    const open = ctx.db.droneArena.arenaId.find(arenaId);
-    if (!open) return [];
-    return [...ctx.db.stationDrone.by_arena.filter(arenaId)].flatMap((d) => {
-      if (!sees({ deck: open.deck, x: d.x, y: d.y })) return [];
-      const type = d.droneType as DroneType;
-      return {
-        id: d.id,
-        droneType: d.droneType,
-        level: d.level,
-        x: d.x,
-        y: d.y,
-        deck: open.deck,
-        yaw: d.yaw,
-        aim: d.aim,
-        ducked: d.ducked,
-        intent: d.intent,
-        intentUntil: d.intentUntil,
-        health: d.health,
-        maxHealth: droneMaxHealth(type, d.level),
-        guard: d.guard,
-        maxGuard: droneMaxGuard(type, d.level),
-        shotSequence: d.shotSequence,
-        raysJson: d.raysJson,
-        hitSequence: d.hitSequence,
-        ...extra(d),
-      };
-    });
+    const type = d.droneType as DroneType;
+    return {
+      id: d.id,
+      droneType: d.droneType,
+      level: d.level,
+      x: d.x,
+      y: d.y,
+      deck,
+      yaw: d.yaw,
+      aim: d.aim,
+      ducked: d.ducked,
+      intent: d.intent,
+      intentUntil: d.intentUntil,
+      health: d.health,
+      maxHealth: droneMaxHealth(type, d.level),
+      guard: d.guard,
+      maxGuard: droneMaxGuard(type, d.level),
+      shotSequence: d.shotSequence,
+      raysJson: d.raysJson,
+      hitSequence: d.hitSequence,
+      ...extra,
+    };
   };
-  // A beat of the Watch goes through several rooms: only its drones in those in sight (#1786).
+  const open = v?.sees && ctx.db.droneArena.arenaId.find(v.arenaId),
+    out = open
+      ? [...ctx.db.stationDrone.by_arena.filter(open.arenaId)].map((d) =>
+          told(d, open.deck, {
+            paint: ctx.db.droneGroup.id.find(d.groupId)?.side ?? "",
+            signal: "",
+            notice: "",
+          }),
+        )
+      : [];
+  // A beat of the Watch goes through several rooms: only its drones in those in sight (#1786). Neither
+  // the row of the beat nor drones elsewhere are read: they change ten times a second for everybody.
   const actor = watch && activeCharacterFor(ctx.db, ctx.sender),
     place = actor && stationPlace(ctx, actor),
     sight = place && stationSight(ctx, place);
-  return [
-    ...(v?.sees
-      ? from(v.arenaId, (d) => ({
-          paint: ctx.db.droneGroup.id.find(d.groupId)?.side ?? "",
-          signal: "",
-          notice: "",
-        }))
-      : []),
-    ...(watch && sight ? watch.floors : []).flatMap((id) =>
-      from(
-        id,
-        (d) => ({
-          paint: "security",
-          signal: watchSignal(d.intent, watch!.alarm),
-          notice: watch!.notice,
-        }),
-        sight!.seesThing,
-      ),
-    ),
-  ];
+  if (!sight) return out;
+  for (const arenaId of watch!.floors) {
+    const beat = watchFloor(place.station, arenaId)?.beat;
+    if (!beat) continue;
+    const { deck } = beat;
+    for (const room of ["", ...beat.rooms.filter(sight.seesRoom)])
+      for (const d of ctx.db.stationDrone.by_room.filter([arenaId, room]))
+        if (sight.seesThing({ deck, x: d.x, y: d.y }))
+          out.push(
+            told(d, deck, {
+              paint: "security",
+              signal: watchSignal(d.intent, watch!.alarm),
+              notice: watch!.notice,
+            }),
+          );
+  }
+  return out;
 }
 /** The board hangs in the arena; both console rooms repeat it. */
 export function arenaBoard(ctx: ReadContext) {
