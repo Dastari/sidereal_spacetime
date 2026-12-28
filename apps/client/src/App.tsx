@@ -7545,7 +7545,11 @@ export default function App({
                   bodyCompass: (space) => view.current?.bodyCompass(space),
                   groundItems: () => view.current?.groundItemLabels() ?? [],
                   noticed: () => view.current?.noticed(),
-                  quests: () => withGoal(quests.followed(), goal.current),
+                  quests: () =>
+                    withGoal(
+                      quests.followed(questWayRef.current.deck?.distance),
+                      goal.current,
+                    ),
                   workMarks: () => {
                     const marks = quests.marks();
                     return marks.size
@@ -7590,6 +7594,7 @@ export default function App({
                       point && {
                         ...point,
                         label: at.label,
+                        waypoint: at.waypoint,
                         distance,
                         bodies: [
                           { x: localX, y: localY },

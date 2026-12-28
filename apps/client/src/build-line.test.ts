@@ -16,7 +16,12 @@ import { openBuildLineService } from "./build-line";
 function says(prefabId: string, tool: string, smeltersElsewhere = 0) {
   return openIn(prefabId, tool, smeltersElsewhere).said();
 }
-function openIn(prefabId: string, tool: string, smeltersElsewhere = 0) {
+function openIn(
+  prefabId: string,
+  tool: string,
+  smeltersElsewhere = 0,
+  outside?: { group: string; highestPlan: string },
+) {
   vi.stubGlobal("window", new EventTarget());
   vi.stubGlobal(
     "Image",
@@ -52,7 +57,18 @@ function openIn(prefabId: string, tool: string, smeltersElsewhere = 0) {
               goodsJson: JSON.stringify({ "iron-ingot": 100 }),
             },
           ],
-    ownCharacters: [{ id: "c", shipId: "s", connected: true, localX, localY }],
+    ownCharacters: [
+      {
+        id: "c",
+        shipId: "s",
+        connected: true,
+        localX: outside ? room.x0 - 100 : localX,
+        localY,
+      },
+    ],
+    ownHullPlans: outside
+      ? [{ highestPlan: outside.highestPlan, canUseAboveS: true }]
+      : [],
     ownConstructionLocation: [
       { characterId: "c", instanceId: "s", deckId: "d" },
     ],
@@ -96,7 +112,8 @@ function openIn(prefabId: string, tool: string, smeltersElsewhere = 0) {
     ),
   } as unknown as DbConnection;
   const buttons = new Map<string, () => void>();
-  let said = "";
+  let said = "",
+    bill = "";
   const ui = serviceTestUi({
     button: ((
       id: string,
@@ -106,6 +123,7 @@ function openIn(prefabId: string, tool: string, smeltersElsewhere = 0) {
       o?: { description?: string },
     ) => {
       buttons.set(id, run);
+      if (id === "build-tool-" + tool) bill = o?.description ?? "";
       if (id === "build-commit") said = o?.description ?? "";
     }) as never,
   });
@@ -130,7 +148,7 @@ function openIn(prefabId: string, tool: string, smeltersElsewhere = 0) {
   });
   display.draw(ui);
   if (!buttons.has("build-tool-" + tool)) {
-    buttons.get("build-group-Small")!();
+    buttons.get("build-group-" + (outside?.group ?? "Small"))!();
     display.draw(ui);
   }
   buttons.get("build-tool-" + tool)!();
@@ -146,6 +164,7 @@ function openIn(prefabId: string, tool: string, smeltersElsewhere = 0) {
     );
   return {
     said: read,
+    bill: () => (display.draw(ui), bill),
     mouse,
     submit,
     commit: () => buttons.get("build-commit")!(),
@@ -221,4 +240,36 @@ test("a refused belt plan never sounds built", async () => {
   await Promise.resolve();
   expect(submit).toHaveBeenCalledOnce();
   expect(gameAudio.play).not.toHaveBeenCalled();
+});
+
+test("outside the hold a bank still shows the hull plan it needs", () => {
+  const aboard = (highestPlan: string) =>
+    openIn("fed.l.albatross-plan", "largeSmelter", 0, {
+      group: "Large",
+      highestPlan,
+    }).said();
+  expect(aboard("S")).toContain("Unlock hull plan L at the Ship Hall");
+  expect(aboard("L")).toContain("Go into a cargo room");
+});
+
+test("outside the starter hold the heavy fabricator flags the footprint before buying metal", () => {
+  const aboard = (prefab: string, tool: string) =>
+    openIn(prefab, tool, 0, { group: "Small", highestPlan: "S" }).said();
+  expect(aboard("fed.s.wren-plan", "heavyFabricator")).toContain(
+    "No hold fits 5 × 3 m.",
+  );
+  expect(aboard("fed.s.wren-plan", "smelter")).toContain(
+    "Go into a cargo room",
+  );
+  expect(aboard("fed.l.albatross-plan", "heavyFabricator")).toContain(
+    "Go into a cargo room",
+  );
+});
+
+test("machine bills name the goods to buy even before entering the hold", () => {
+  const build = openIn("fed.s.wren-plan", "heavyFabricator", 0, {
+    group: "Small",
+    highestPlan: "S",
+  });
+  expect(build.bill()).toContain("62 iron ingots, 16 copper cathodes");
 });

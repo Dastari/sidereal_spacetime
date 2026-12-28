@@ -212,6 +212,29 @@ describe("drawing only the rooms a visitor is shown", () => {
     });
   });
 
+  it("adds a room without visiting the old triangles or restarting the cover", () => {
+    const shared = batch("shared", [2, 6, 10]);
+    const old = batch("plain", [6]);
+    const { frame, scope, setFittings } = setup();
+    frame(["a"]);
+    frame(["a", "b"]);
+    const previous = scope.diagnostics();
+    const read = vi.spyOn(shared, "getVerticesData");
+    old.dispose();
+    const fresh = batch("known", [6, 10]);
+    setFittings.mockClear();
+    scope.extend();
+    expect(scope.diagnostics().fading).toEqual(previous.fading);
+    frame(["a", "b"]);
+    expect(read).not.toHaveBeenCalled();
+    expect(setFittings).toHaveBeenCalledOnce();
+    expect([shared, fresh].map(triangles)).toEqual([4, 2]);
+    expect(scope.diagnostics().batches).toBe(2);
+    scope.refresh();
+    frame(["a"]);
+    expect(read).toHaveBeenCalled();
+  });
+
   it("switches room lights off and on with their room", () => {
     const lamp = (x: number) => {
       const light = new PointLight(`lamp-${x}`, new Vector3(x, 2, -2), scene);
