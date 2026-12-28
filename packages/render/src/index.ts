@@ -1322,6 +1322,7 @@ async function buildWorld(
         state.shieldImpacts?.length
       ),
       receivingRooms,
+      docksNow?.viewer?.phase,
     );
     if (nowMs >= quietAt) {
       if (!quietBuilt && !shaderBudget(scene).due("background")) {

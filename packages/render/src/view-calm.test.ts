@@ -71,3 +71,35 @@ it("keeps later work waiting while a room takes more than one hold to arrive", (
   expect(budget.due("background")).toBe(false);
   engine.dispose();
 });
+
+it("keeps background shaders out of pad motion and the first seconds after it", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const calm = createViewCalm(scene),
+    budget = shaderBudget(scene);
+  const paused = (ms: number, phase?: string) => {
+    calm(ms, [], false, false, phase);
+    expect(budget.due("next")).toBe(false);
+    return budget.due("background");
+  };
+  expect(paused(0, "assigned")).toBe(false);
+  expect(paused(1, "clamping")).toBe(true);
+  expect(paused(3000, "sinking")).toBe(true);
+  expect(paused(6000, "sinking")).toBe(true);
+  expect(paused(8000, "docked")).toBe(true);
+  expect(paused(8000 + HOLD_MS, "docked")).toBe(false);
+  expect(paused(14000, "releasing")).toBe(true);
+  expect(paused(16500, "rising")).toBe(true);
+  expect(paused(20000, "departing")).toBe(true);
+  expect(paused(22000)).toBe(true);
+  expect(paused(22000 + HOLD_MS - 1)).toBe(true);
+  expect(paused(22000 + HOLD_MS)).toBe(false);
+
+  // Even a long departure gets a turn, under the same one-shader budget.
+  for (let t = 0; t < MOST_HELD_MS; t += 1000)
+    expect(paused(30000 + t, "departing")).toBe(true);
+  expect(paused(30000 + MOST_HELD_MS, "departing")).toBe(false);
+  engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+  expect(budget.due("background")).toBe(true);
+  engine.dispose();
+});
