@@ -542,7 +542,10 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     const stages = stagesCompiled();
     const failed = harness.failures.length;
     const feel = createFeelPlayer(scene, new TransformNode("ship", scene));
-    await compileScene(scene);
+    // The generic probe box can also compile a default material. Count only
+    // the two weapon batches, including any stages compiled during creation.
+    for (const mesh of scene.meshes)
+      await mesh.material!.forceCompilationAsync(mesh);
     expectClean(harness.failures.slice(failed), "weapon feel shaders");
     expect(stagesCompiled() - stages).toBe(4);
     feel.dispose();
@@ -1077,11 +1080,15 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
         expect(load).not.toHaveBeenCalled();
         expect(native.glslStages.count).toBe(0);
         const text = native.modules.join("\n");
+        // Babylon 9.40 uses the shared uniforms block. Newer WGSL processors
+        // move material plugin fields into the declared Material buffer.
+        expect(text).toMatch(
+          /\b(?:uniforms|_uniformsMaterial)\.nativeLavaPulse\b/,
+        );
         for (const marker of [
           "iceScatter",
           "ncSnow",
           "ncScatter",
-          "uniforms.nativeLavaPulse",
           "screenInk",
           "mesh.visibility < 0.996",
         ])
