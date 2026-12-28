@@ -606,7 +606,7 @@ export async function createVoxelCrewVisual(
     slideWithinReach(chain, gripGoal, gripBack.normalize(), GRIP_SLIDE);
     // Keep authored motion as the starting point of a blend. Once settled,
     // skip the expensive solve when the baked grip is already on target.
-    const current = hand.computeWorldMatrix(true);
+    const current = rigWorld(hand);
     supportError = Vector3.Distance(
       current.getTranslation(),
       gripGoal.getTranslation(),
@@ -629,7 +629,7 @@ export async function createVoxelCrewVisual(
       return;
     if (led.weight < 1)
       Matrix.DecomposeLerpToRef(
-        effector.computeWorldMatrix(true),
+        rigWorld(effector),
         led.goal,
         led.weight,
         gripScratch,

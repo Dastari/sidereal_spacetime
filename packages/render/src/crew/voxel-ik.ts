@@ -481,9 +481,9 @@ export function slideWithinReach(
   along: Vector3,
   most: number,
 ) {
-  chain.upper.computeWorldMatrix(true).getTranslationToRef(shoulderAt);
-  chain.lower.computeWorldMatrix(true).getTranslationToRef(elbowAt);
-  const end = chain.end.computeWorldMatrix(true);
+  rigWorld(chain.upper).getTranslationToRef(shoulderAt);
+  rigWorld(chain.lower).getTranslationToRef(elbowAt);
+  const end = rigWorld(chain.end);
   end.getTranslationToRef(wristAt);
   const reach =
     (Vector3.Distance(shoulderAt, elbowAt) +
