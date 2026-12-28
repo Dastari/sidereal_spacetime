@@ -1022,7 +1022,14 @@ export function targetView(
     docking,
     rows: rows.map((row, i) => ({
       ...row,
-      key: i === first ? "E" : flight(row.id) && row.allowed ? "P" : undefined,
+      // While flying, P cancels the current course even if another target is selected.
+      key:
+        i === first
+          ? "E"
+          : row.allowed &&
+              (row.id === STOP_FLIGHT || (row.id === FLY && !input.flying))
+            ? "P"
+            : undefined,
     })),
   };
 }
