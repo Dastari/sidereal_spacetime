@@ -99,6 +99,9 @@ try {
         }
         return { away: Math.round(away), draws: now.draws - without.draws, meshes: now.meshes - without.meshes,
           indices: now.indices - without.indices, materials: [...now.materials].filter((m) => !without.materials.has(m)).length, only,
+          // Which version of a planet is shown, and which are kept.
+          levels: scene.transformNodes.filter((n) => n.metadata?.lod !== undefined).map((n) => [n.metadata.lod, n.isEnabled()]),
+          height: engine.getRenderHeight(),
           around: { draws: without.draws, meshes: without.meshes, indices: without.indices } };
       })()`);
       rows.push({ kind, far, px, ...row });
@@ -106,6 +109,13 @@ try {
       console.log(
         `${kind} ${far}${px ? " px" : " m"} (${away} m): ${draws} draws, ${meshes} meshes, ${materials} materials, ${Math.round(indices / 1000)}k indices`,
       );
+      if (row.levels.length)
+        console.log(
+          "  versions",
+          JSON.stringify(row.levels),
+          "height",
+          row.height,
+        );
     }
   }
 } finally {
