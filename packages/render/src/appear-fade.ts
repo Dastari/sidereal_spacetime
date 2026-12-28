@@ -204,10 +204,8 @@ const all = new WeakMap<Scene, AppearFades>();
 /** The fades of a scene. A scene without them, such as an editor, shows and hides everything at once. */
 export const appearFades = (scene: Scene) => all.get(scene);
 
-/** Milliseconds of one picture for the shaders of what comes into view. */
-const READY_MS = 4;
 const drawable = (node: TransformNode) =>
-  renderRootReady(node, false, READY_MS) &&
+  renderRootReady(node, false, true) &&
   (!(node instanceof AbstractMesh) ||
     !node.getTotalVertices() ||
     node.isReady(true));

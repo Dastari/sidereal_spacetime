@@ -126,6 +126,7 @@ import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
 import { guardShaderDisposal } from "./shader-disposal";
 import { damageShaderSamples } from "./machine-damage";
+import { shaderFrameBusy } from "./shader-budget";
 import { createQuietBuild, keepShaders } from "./shader-keeping";
 import {
   guardTextureBindingFailure,
@@ -1063,7 +1064,11 @@ async function buildWorld(
   const suitUp = (ms: number) => {
     const until = performance.now() + ms,
       waiting: AbstractMesh[] = [];
-    while (suitMeshes.length && performance.now() < until) {
+    while (
+      suitMeshes.length &&
+      performance.now() < until &&
+      (firstFrame || !shaderFrameBusy(scene))
+    ) {
       const mesh = suitMeshes.pop()!;
       if (deckLight.prepareOutside(mesh)) suited.add(mesh);
       else waiting.push(mesh);

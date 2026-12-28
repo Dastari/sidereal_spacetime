@@ -7,7 +7,13 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { cabinLighting } from "./cabin-lighting";
-import { renderRootReady, waitForRenderRoot } from "./mesh-readiness";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import {
+  buildShadersAhead,
+  renderRootReady,
+  waitForRenderRoot,
+} from "./mesh-readiness";
+import { shaderFrameBusy } from "./shader-budget";
 const engines: NullEngine[] = [];
 afterEach(() => {
   engines.splice(0).forEach((engine) => engine.dispose());
@@ -41,27 +47,59 @@ test("checks all intended shaders under a hidden root, excluding hidden source/f
   expect(renderRootReady(root)).toBe(true);
   expect(root.isEnabled()).toBe(false);
 });
-test("in the middle of the game shaders are built in several pictures, and it still comes to an end", () => {
-  const { root, visible } = fixture();
-  const built = new Set<string>();
-  const slow = (name: string) => {
-    const mesh = visible.clone(name, root)!;
+/** Each of them needs a shader that nobody built before. */
+function newShaders(root: TransformNode, from: AbstractMesh, names: string[]) {
+  const scene = root.getScene(),
+    engine = scene.getEngine(),
+    built = new Set<string>();
+  let frame = 0;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const meshes = names.map((name) => {
+    const mesh = from.clone(name, root)!;
     vi.spyOn(mesh, "isReady").mockImplementation(() => {
-      if (!built.has(name)) {
-        const until = performance.now() + 6;
-        while (performance.now() < until);
-        built.add(name);
-      }
+      if (!built.has(name))
+        engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+      built.add(name);
       return true;
     });
-  };
-  for (const name of ["paint", "lights", "glass"]) slow(name);
+    return mesh;
+  });
+  return { built, meshes, next: () => void frame++ };
+}
+test("in the middle of the game one shader is built in a picture, and it still comes to an end", () => {
+  const { root, visible } = fixture();
   vi.spyOn(visible, "isReady").mockReturnValue(true);
+  const { built, next } = newShaders(root, visible, ["paint", "lamps", "pane"]);
+  // Installs the limit.
+  expect(shaderFrameBusy(root.getScene())).toBe(false);
   for (const n of [1, 2, 3]) {
-    expect(renderRootReady(root, false, 4)).toBe(false);
+    next();
+    expect(renderRootReady(root, false, true)).toBe(false);
+    // Another one that asks in the same picture has to wait.
+    expect(renderRootReady(root, false, true)).toBe(false);
     expect(built.size).toBe(n);
   }
-  expect(renderRootReady(root, false, 4)).toBe(true);
+  next();
+  expect(renderRootReady(root, false, true)).toBe(true);
+});
+test("lists of several owners share one new shader in a picture", async () => {
+  const { root, visible } = fixture();
+  const { built, meshes, next } = newShaders(root, visible, ["a", "b", "c"]);
+  const waiting: (() => void)[] = [];
+  const list = (some: AbstractMesh[]) =>
+    buildShadersAhead(
+      some,
+      () => new Promise((done) => waiting.push(done)),
+      () => true,
+    );
+  const done = Promise.all([list(meshes.slice(0, 2)), list(meshes.slice(2))]);
+  for (const n of [1, 2, 3]) {
+    next();
+    waiting.splice(0).forEach((resume) => resume());
+    await new Promise((passed) => setTimeout(passed));
+    expect(built.size).toBe(n);
+  }
+  await done;
 });
 test("the suit warms under the exterior lights and keeps its cabin finish for the next draw", () => {
   const { scene, visible } = fixture();

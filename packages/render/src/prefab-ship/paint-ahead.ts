@@ -11,6 +11,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { canAppear } from "../appear-fade";
 import { moldedLightRig } from "../molded-plastic";
+import { shaderBudget } from "../shader-budget";
 
 /** What decides which shader a mesh gets, besides its paint and its corners. */
 export interface Wears {
@@ -29,7 +30,8 @@ const SHARE_MS = 0.5,
 const done = new WeakMap<Material, Set<string>>();
 
 export function paintAhead(scene: Scene) {
-  const waiting: Wears[] = [];
+  const waiting: Wears[] = [],
+    budget = shaderBudget(scene);
   let now: { stand: Mesh; from: Mesh; copied: boolean } | undefined,
     pictures = 0;
   const end = () => {
@@ -77,7 +79,11 @@ export function paintAhead(scene: Scene) {
     step() {
       const begun = performance.now();
       for (let i = 0; i < MOST_AT_ONCE; i++) {
+        // One new shader in a picture for everything that prepares some.
+        if (budget.due()) return;
+        const started = performance.now();
         look();
+        budget.charge(started);
         // Still waiting for the graphics card, or it took its time over this one.
         if (now || performance.now() - begun > SHARE_MS) return;
       }
