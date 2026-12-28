@@ -4051,14 +4051,11 @@ export function createInventoryUI(
   /** Beside the held item: where it would go, or why it cannot. */
   function drawHeldNote(text: string, box: Rect, refused: boolean) {
     const w = Math.min(ui.width - 16, textWidth(ui, text, 14) + 20);
-    const below = box.y + box.h + 8;
+    // Above it: what the thing is let go on, and the finger, are below.
+    const above = box.y - 34;
     const r = {
       x: Math.max(8, Math.min(box.x, ui.width - w - 8)),
-      // A finger hides what is below it.
-      y:
-        ui.pointerType === "touch" || below + 26 > ui.height - 8
-          ? Math.max(8, box.y - 34)
-          : below,
+      y: above < 8 ? box.y + box.h + 8 : above,
       w,
       h: 26,
     };
