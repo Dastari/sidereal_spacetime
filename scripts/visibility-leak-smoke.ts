@@ -190,6 +190,9 @@ const PRIVATE_TABLES = [
   "scanner_share",
   "scanner_beacon",
   "scanner_reception",
+  "ship_trace_told",
+  "ship_barrel_told",
+  "ship_shot_due",
   "ship_sensor_ping",
   "ship_sensor_returns",
   "ship_sensor_window",
@@ -1444,6 +1447,10 @@ async function eventLeakSmoke(
     [...spy.db.visibleShipWakes.iter()].find((w) => w.id === marker);
   const shot = () =>
     [...spy.db.visibleShipMountTraces.iter()].find((w) => w.key === marker);
+  // A reducer calls noteShot on each trace change. This SQL fixture must
+  // queue the same publication for observers on other ships.
+  const publishShot = () =>
+    write(`INSERT INTO ship_shot_due (key) VALUES ('${marker}')`);
   const impact = () =>
     [...spy.db.visibleShieldImpacts.iter()].find((w) => w.key === marker);
   try {
@@ -1460,9 +1467,11 @@ async function eventLeakSmoke(
     write(
       `INSERT INTO shield_impact (key,ship_id,sector,sequence,activated_micros,local_x,local_y,strength,absorbed,kind,offset_m) VALUES ('${marker}','${shipId}',0,1,${end},0,0,1,1,'beam',0)`,
     );
+    publishShot();
     await wait(() => !!shot() && !!impact(), "nearby shots and shield impacts");
     for (const table of ["ship_mount_trace", "shield_impact"])
       write(`UPDATE ${table} SET ship_id='${far}' WHERE key='${marker}'`);
+    publishShot();
     await wait(
       () => !shot() && !impact(),
       "only visible sources produce traces and impacts",
@@ -1490,6 +1499,8 @@ async function eventLeakSmoke(
       ["ship_wake", "id"],
       ["shield_impact", "key"],
       ["ship_mount_trace", "key"],
+      ["ship_shot_due", "key"],
+      ["ship_trace_told", "key"],
       ["ship_salvage_drone", "salvage_id"],
       ["ship_mining_beam", "mount_key"],
       ["ability_cue", "key"],

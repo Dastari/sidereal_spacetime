@@ -7,6 +7,8 @@ import type world from "./index";
 import { shipsBelow, shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { areaRulesReader } from "./zones";
 import { STEP_MICROS } from "./world-clock";
+import type { readShipArmament } from "./ship-mount-activation";
+import type { currentShipPower } from "./ship-power";
 import type { signalsFor } from "./scanner-signals";
 
 export type FlightSurvey = ReturnType<typeof flightSurvey>;
@@ -35,6 +37,13 @@ export function flightSurvey(
   }
   return {
     areaAt: areaRulesReader(db),
+    equipment: new Map<
+      string,
+      {
+        rig: ReturnType<typeof readShipArmament>;
+        power: ReturnType<typeof currentShipPower>;
+      }
+    >(),
     receivers: new Map<
       string,
       {
@@ -83,14 +92,14 @@ export function flightSurvey(
 }
 
 const SURVEY_STEPS = Number(1_000_000n / STEP_MICROS);
+const COHORTS = 4;
+const PERIOD = SURVEY_STEPS / COHORTS;
+export const surveyStep = (step: number) => step % PERIOD === 0;
 /** A survey is spread over one second of simulation. Group by receiver
  * so all aboard see the same sample. A slow step cannot skip a group. */
 export function dueForSurvey(shipId: string, completedSteps: number) {
   const group = parseInt(shipId.slice(-4), 16) || 0;
   // Several receivers share a cell index, area rules and measured signals.
-  const cohorts = 4;
-  return (
-    (group % cohorts) * (SURVEY_STEPS / cohorts) ===
-    completedSteps % SURVEY_STEPS
-  );
+
+  return (group % COHORTS) * PERIOD === completedSteps % SURVEY_STEPS;
 }
