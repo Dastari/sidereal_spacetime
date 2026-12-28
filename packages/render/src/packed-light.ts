@@ -23,27 +23,32 @@ const scaleOf = (step: number) => 2 ** (step / STEPS - LOW);
 /** Four numbers a point in, four bytes out. The fourth number is not kept. */
 export function packLight(colors: ArrayLike<number>) {
   const out = new Uint8Array(colors.length);
-  for (let i = 0; i < colors.length; i += 4) {
-    const most = Math.max(colors[i]!, colors[i + 1]!, colors[i + 2]!),
-      step =
-        most > 0
-          ? Math.max(
-              0,
-              Math.min(
-                MOST,
-                Math.ceil((Math.log2(most) + LOW) * STEPS - ROUND),
-              ),
-            )
-          : 0,
-      part = 255 / scaleOf(step);
-    for (let k = 0; k < 3; k++)
-      out[i + k] = Math.max(
-        0,
-        Math.min(255, Math.round(colors[i + k]! * part)),
-      );
-    out[i + 3] = step;
-  }
+  for (let i = 0; i < colors.length; i += 4)
+    packLightAt(out, i, colors[i]!, colors[i + 1]!, colors[i + 2]!);
   return out;
+}
+
+/** The same conversion for one corner during incremental geometry packing. */
+export function packLightAt(
+  out: Uint8Array,
+  i: number,
+  r: number,
+  g: number,
+  b: number,
+) {
+  const most = Math.max(r, g, b),
+    step =
+      most > 0
+        ? Math.max(
+            0,
+            Math.min(MOST, Math.ceil((Math.log2(most) + LOW) * STEPS - ROUND)),
+          )
+        : 0,
+    part = 255 / scaleOf(step);
+  out[i] = Math.max(0, Math.min(255, Math.round(r * part)));
+  out[i + 1] = Math.max(0, Math.min(255, Math.round(g * part)));
+  out[i + 2] = Math.max(0, Math.min(255, Math.round(b * part)));
+  out[i + 3] = step;
 }
 
 /** Numbers as a mesh hands them out, 0 to 1, back to the light they stand for. */
