@@ -172,36 +172,6 @@ const mate = (over: Partial<RemoteCrewState> = {}): RemoteCrewState => ({
 });
 
 describe("remote crew", () => {
-  it("finishes a steady crossing even when no more positions arrive", () => {
-    vi.stubGlobal("location", new URL("https://example.org/?steadyCrew=1"));
-    const s = scene();
-    let now = 0;
-    const remote = createRemoteCrew(s, new TransformNode("ship", s), {
-      assetUrl: bodyUrl,
-      fullBodies: 1,
-      now: () => now,
-    });
-    const set = (a: number, b: number) =>
-      remote.sync(
-        [mate({ id: "a", localX: a }), mate({ id: "b", localX: b })],
-        { x: 0, y: 0 },
-      );
-    const full = () =>
-      remote
-        .diagnostics()
-        .filter((x) => x.tier === "full")
-        .map((x) => x.id);
-    set(3, 5);
-    set(5, 3);
-    now = 100;
-    remote.frame(true);
-    expect(full()).toEqual(["a"]);
-    now = 300;
-    remote.frame(true);
-    expect(full()).toEqual(["b"]);
-    remote.dispose();
-  });
-
   it("changes remote attachments on the next frame without replaying a draw or put-away", async () => {
     const s = scene();
     s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);
@@ -403,6 +373,36 @@ describe("remote crew", () => {
     expect(s.meshes.some((m) => m.name === "crowd-marker-far")).toBe(false);
     remote.dispose();
     expect(remote.count).toBe(0);
+  });
+
+  it("finishes a steady crossing even when no more positions arrive", () => {
+    vi.stubGlobal("location", new URL("https://example.org/?steadyCrew=1"));
+    const s = scene();
+    let now = 0;
+    const remote = createRemoteCrew(s, new TransformNode("ship", s), {
+      assetUrl: bodyUrl,
+      fullBodies: 1,
+      now: () => now,
+    });
+    const set = (a: number, b: number) =>
+      remote.sync(
+        [mate({ id: "a", localX: a }), mate({ id: "b", localX: b })],
+        { x: 0, y: 0 },
+      );
+    const full = () =>
+      remote
+        .diagnostics()
+        .filter((x) => x.tier === "full")
+        .map((x) => x.id);
+    set(3, 5);
+    set(5, 3);
+    now = 100;
+    remote.frame(true);
+    expect(full()).toEqual(["a"]);
+    now = 300;
+    remote.frame(true);
+    expect(full()).toEqual(["b"]);
+    remote.dispose();
   });
 
   it("represents 100 bodies on one deck: every one drawn at some tier", async () => {
