@@ -605,6 +605,17 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
     public: true,
   },
   {
+    id: "keystone-bench-heavy",
+    name: "Heavy fabricator",
+    place: { planId: "keystone", room: "factory" },
+    // East of the composite bench and its crane desk, clear of the through aisle.
+    origin: [138, 49],
+    layout: benchLayout([["heavy", "fabricator_lg"]], 8),
+    orders: { heavy: "item:station-core" },
+    crates: [],
+    public: true,
+  },
+  {
     id: "keystone-drones",
     name: "Drone frame line",
     place: { planId: "keystone", room: "shops" },

@@ -558,12 +558,12 @@ export async function factorySmoke(
     assert(JSON.parse(line()!.stockJson).ore.other["iron-ore"] > 0);
 
     // The rest of the hall: two belt lines, the benches and the hand recycler for everybody.
-    const rest = ["frames", "cells", "benches", "bench-recycler"].map(
+    const rest = ["frames", "cells", "benches", "bench-recycler", "bench-composite", "bench-heavy"].map(
       (id) => `keystone-${id}`,
     );
     for (const id of rest)
       operate("operator_place_factory_line", `${op}-${id}`, stationId, id);
-    await wait(() => db.visibleFactoryLines.count() === 5n, "the whole hall");
+    await wait(() => db.visibleFactoryLines.count() === BigInt(1 + rest.length), "the whole hall");
     for (const row of db.visibleFactoryLines.iter())
       assert.equal(JSON.parse(row.stateJson).powered, true, row.id);
     for (const id of rest)
