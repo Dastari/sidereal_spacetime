@@ -2,11 +2,13 @@ import { CLEAR_AMBIENCE } from "@sidereal/content/ambience";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import type { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { fullAreaAmbience } from "@sidereal/sim/ambience";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import * as shaders from "../native-shaders";
 import { areaFarFragment, FAR_JOIN } from "./area-far";
 import { createAreaLies } from "./area-lies";
 import { createAreaFog } from "./area-fog";
@@ -72,6 +74,39 @@ it("draws each slice once, and tells its depth dot by dot only in a level view",
   expect(fog.meshes.some((mesh) => mesh.isEnabled())).toBe(false);
   scene.dispose();
 });
+it.each([false, true])(
+  "skips zero-weight wake and trail work in near fog (native WGSL %s)",
+  (native) => {
+    const scene = new Scene(new NullEngine());
+    const language = vi
+      .spyOn(shaders, "useNativeShaders")
+      .mockReturnValue(native);
+    try {
+      const noise = RawTexture.CreateRGBATexture(
+        new Uint8Array(4),
+        1,
+        1,
+        scene,
+      );
+      const fog = createAreaFog(scene, new TransformNode("root", scene), noise);
+      const path = (fog.meshes[0]!.material as ShaderMaterial).shaderPath;
+      if (typeof path === "string") throw Error("Expected inline fog shader");
+      const fragment = path
+        .fragmentSource!.replace(/\s+/g, "")
+        .replaceAll("uniforms.", "");
+      expect(fragment.match(/farOn\(ray\)/g)).toHaveLength(1);
+      expect(fragment).toMatch(/if\(wake>0\.\)\{?stream=texture\w+\(fogBody,/);
+      // Clamp the trail separately from the bank, only inside the live trail branch.
+      expect(fragment).toMatch(
+        /if\(fogTrailTo\[0\]\.w>\.001\)\{.*left=ceiling\(fogStrikeHue/,
+      );
+      expect(fragment).toContain("c=ceiling(c)*a+left;");
+    } finally {
+      language.mockRestore();
+      scene.dispose();
+    }
+  },
+);
 it("omits empty near slices from above without moving the other samples", () => {
   const scene = new Scene(new NullEngine()),
     camera = new FreeCamera("eye", new Vector3(0, 150, 0.1), scene),

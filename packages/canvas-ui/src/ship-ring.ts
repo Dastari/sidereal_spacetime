@@ -1,7 +1,7 @@
 import { uiTheme } from "@sidereal/ui/theme";
 import { drawShade, onPicture } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
-import { drawRingGauge } from "./kit/display/ring-gauge";
+import { drawRingGauge, type RingFace } from "./kit/display/ring-gauge";
 import { alpha, drawText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import {
@@ -22,6 +22,23 @@ const { colors } = uiTheme,
   GAP = 10,
   ROWS = SHIP_RING.w - RING - GAP,
   ROW = 25;
+
+/** The eight faces of a shield, from the bow on over port. */
+export const shieldFaces = (
+  shields: ShipHudState["shields"],
+): readonly RingFace[] | undefined =>
+  shields?.length
+    ? Array.from({ length: 8 }, (_, sector) => {
+        const face = shields.find((s) => s.sector === sector);
+        return {
+          off: !!face && !face.powered,
+          part:
+            face && face.capacityHp > 0
+              ? Math.max(0, Math.min(1, face.chargeHp / face.capacityHp))
+              : undefined,
+        };
+      })
+    : undefined;
 
 export function drawShipRing(
   ui: CanvasUI,
@@ -61,18 +78,7 @@ export function drawShipRing(
     } = drawRingGauge(ui, at, {
       ...{ part: known ? hull!.fraction : undefined, sign: "hull" },
       color: hull!.color,
-      faces: ship.shields?.length
-        ? Array.from({ length: 8 }, (_, sector) => {
-            const face = ship.shields!.find((s) => s.sector === sector);
-            return {
-              off: !!face && !face.powered,
-              part:
-                face && face.capacityHp > 0
-                  ? Math.max(0, Math.min(1, face.chargeHp / face.capacityHp))
-                  : undefined,
-            };
-          })
-        : undefined,
+      faces: shieldFaces(ship.shields),
     }),
     speed =
       ship.transitSpeed !== undefined

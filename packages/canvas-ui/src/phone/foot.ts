@@ -3,10 +3,9 @@ import {
   itemDefinitionOf,
   weaponDefinitionOf,
 } from "@sidereal/content/item-presentation";
-import { thumbButton } from "../kit/phone/thumb";
-import { drawButton } from "../kit/display/button";
+import { thumbButton, thumbWords } from "../kit/phone/thumb";
 import { actionText, nameText, textWidth } from "../kit/display/text";
-import { palette, type CanvasUI } from "../toolkit";
+import type { CanvasUI } from "../toolkit";
 import {
   instruments,
   ownPlace,
@@ -14,7 +13,6 @@ import {
   press,
   rect,
   trigger,
-  wholeSize,
   type Play,
 } from "./play";
 import type { GameUIState } from "../index";
@@ -48,28 +46,28 @@ export function foot(p: Play) {
     armed = !!gun?.enabled,
     v = s.vitals,
     oxygen = s.suit?.reserves?.oxygenLitres;
-  const a = instruments(p, [
+  const a = instruments(
+    p,
+    {
+      ...{ sign: "heart", text: String(v?.health ?? "–") },
+      part: v ? v.health / v.maxHealth : undefined,
+    },
     [
-      "heart",
-      String(v?.health ?? "–"),
-      v ? v.health / v.maxHealth : 0,
-      palette.red,
+      {
+        icon: "oxygen",
+        text: oxygen
+          ? Math.round((100 * oxygen.current) / oxygen.max) + "%"
+          : "–",
+        part: oxygen ? oxygen.current / oxygen.max : undefined,
+      },
+      armed
+        ? {
+            ...{ icon: "rifle", text: gun.energy + "/" + gun.capacity },
+            ...{ part: gun.energy / gun.capacity, pieces: true },
+          }
+        : { icon: "hand", text: "Free" },
     ],
-    [
-      "oxygen",
-      oxygen ? Math.round((100 * oxygen.current) / oxygen.max) + "%" : "–",
-      oxygen ? oxygen.current / oxygen.max : 0,
-      palette.blue,
-    ],
-    armed
-      ? [
-          "rifle",
-          gun.energy + "/" + gun.capacity,
-          gun.energy / gun.capacity,
-          palette.gold,
-        ]
-      : ["hand", "Free", 0, palette.muted],
-  ]);
+  );
   const { leftHanded, touchSize } = controls.bindings.settings;
   const { corner, reflect, fire } = pads(a, leftHanded, touchSize);
   const b = a.y + a.h,
@@ -119,7 +117,7 @@ export function foot(p: Play) {
           }));
     const w = Math.min(150, (a.w - 10) / 2);
     options.forEach(({ label, run }, i) =>
-      drawButton(
+      thumbWords(
         ui,
         "phone-pick-" + i,
         label,
@@ -137,10 +135,10 @@ export function foot(p: Play) {
           choose();
           run();
         },
-        { fontSize: 15 },
+        { size: 15 },
       ),
     );
-    drawButton(
+    thumbWords(
       ui,
       "phone-dismiss",
       "Back",
@@ -240,16 +238,13 @@ export function foot(p: Play) {
           52,
         )
       : rect(right - width, b - 68, width, 60);
-    drawButton(
+    thumbWords(
       ui,
       "phone-use",
       label,
       reflect(box),
       () => actions.objectAction?.(row.id),
-      {
-        fontSize: wholeSize(ui, label, width - 30, 16),
-        variant: "primary",
-      },
+      { lit: true },
     );
   }
 }

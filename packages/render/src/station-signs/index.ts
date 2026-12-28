@@ -197,6 +197,7 @@ export function createStationSigns(
   frontOnly(paint, scene);
   // Pieces lie in one plane and are drawn in order; none writes depth.
   paint.disableDepthWrite = true;
+  paint.metadata = { ...paint.metadata, rests: true };
 
   /** Pages that wipe in and arrows that run: worked out by the shader. */
   const displays: SignDisplay[] = [];

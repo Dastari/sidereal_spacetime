@@ -1021,6 +1021,7 @@ export function stationWaysKit(
       made.emissiveIntensity = 1.8;
       made.metallic = 0;
       made.roughness = 0.5;
+      made.metadata = { ...made.metadata, rests: true };
       lamps.set(signal, (lamp = made));
     }
     return lamp;
