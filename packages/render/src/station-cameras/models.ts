@@ -1,5 +1,6 @@
 /** The security cameras of a station: arms that stand still and heads that turn
- * (#728). One mesh for each paint and part, one matrix for each camera. */
+ * (#728). One mesh for each look and part, one matrix for each camera: rooms
+ * whose paint and power make a camera look the same share their meshes. */
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -15,7 +16,9 @@ import { setMeshRole } from "../mesh-roles";
 import {
   createStationGeometry,
   STATION_PALETTE_COLUMNS,
+  STATION_SLOTS,
   STATION_TABLE_ROWS,
+  type StationSlot,
 } from "../station/geometry";
 import { stationRoomRow, type StationMaterials } from "../station/materials";
 import type { StationKit } from "../station-kit/kit-file";
@@ -55,6 +58,15 @@ export interface CameraPart {
   arm: boolean;
 }
 type Part = "arm" | "head" | "lamp";
+/** Every paint that the pieces wear, from the row of their room. */
+export const CAMERA_SLOTS: readonly StationSlot[] = [
+  "primary",
+  "secondary",
+  "accent",
+  "metal",
+  "dark",
+];
+const WORN = CAMERA_SLOTS.map((slot) => STATION_SLOTS.indexOf(slot));
 const FULL = 32;
 const DARK = [0.02, 0.022, 0.03] as const;
 interface Batch {
@@ -151,6 +163,20 @@ export function createCameraModels(
     };
   }
   const byRow = new Map<number, ReturnType<typeof group>[]>();
+  /** The row whose meshes a row uses: the first with the same look. */
+  let shared = new Map<number, number>(),
+    revision = -1;
+  function share() {
+    if (revision === materials.revision()) return;
+    revision = materials.revision();
+    const first = new Map<string, number>();
+    shared = new Map();
+    for (const row of new Set(rows.values())) {
+      const look = materials.look(row, WORN);
+      if (!first.has(look)) first.set(look, row);
+      shared.set(row, first.get(look)!);
+    }
+  }
   /** Pieces of cameras somebody looks at, by camera. */
   const kept = new Map<string, { parts: CameraPart[]; asked: boolean }>(),
     paints = new WeakMap<Mesh, Float32Array>();
@@ -218,8 +244,10 @@ export function createCameraModels(
         if (seen.asked && cameras.some(({ eye }) => eye.id === id))
           seen.asked = false;
         else kept.delete(id);
+      share();
       for (const { eye, yaw, lamp, fell } of cameras) {
-        const row = rows.get(eye.room) ?? 0;
+        const own = rows.get(eye.room) ?? 0,
+          row = shared.get(own) ?? own;
         let levels = byRow.get(row);
         if (!levels) byRow.set(row, (levels = []));
         const parts = (levels[lod] ??= group(row, lod));
