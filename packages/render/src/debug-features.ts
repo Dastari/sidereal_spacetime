@@ -1,5 +1,4 @@
 import type { Scene } from "@babylonjs/core/scene";
-import { setSceneExhaustInstances } from "./prefab-ship/exhaust-settings";
 import { createEquipmentGeometryOverride } from "./debug-equipment-geometry";
 import { createIndirectLightingOverride } from "./debug-indirect-lighting";
 import {
@@ -18,8 +17,7 @@ export type DebugFeature =
   | "powerLights"
   | "skeleton"
   | "lightBounds"
-  | "collision"
-  | "exhaustInstances";
+  | "collision";
 export type DebugFeatures = Record<DebugFeature, boolean>;
 type EnabledNode = {
   isEnabled(checkAncestors?: boolean): boolean;
@@ -46,7 +44,6 @@ export function createDebugFeatures(
     skeleton: false,
     lightBounds: false,
     collision: false,
-    exhaustInstances: false,
   };
   const initialFlags = { ...flags };
   const indirect = createIndirectLightingOverride(scene);
@@ -124,8 +121,6 @@ export function createDebugFeatures(
       },
     toggle(key: DebugFeature) {
       flags[key] = !flags[key];
-      if (key === "exhaustInstances")
-        setSceneExhaustInstances(scene, flags.exhaustInstances);
       restoreEquipment();
       apply();
     },
@@ -141,12 +136,10 @@ export function createDebugFeatures(
     afterFrame: apply,
     reset() {
       Object.assign(flags, initialFlags);
-      setSceneExhaustInstances(scene, flags.exhaustInstances);
       restoreEquipment();
       apply();
     },
     dispose() {
-      setSceneExhaustInstances(scene, false);
       restoreEquipment();
       indirect.dispose();
       overlays?.dispose();

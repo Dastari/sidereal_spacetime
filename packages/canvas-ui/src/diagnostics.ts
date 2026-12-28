@@ -46,9 +46,6 @@ const overlays: readonly [DebugFeature, string][] = [
   ["lightBounds", "Light volumes"],
   ["collision", "Collision"],
 ];
-const experiments: readonly [DebugFeature, string][] = [
-  ["exhaustInstances", "Exhaust instances"],
-];
 type Finish = Exclude<keyof RenderQuality, "renderScale" | "fogMotion">;
 const finishes: readonly [Finish, string][] = [
   ["plastic", "Plastic finish"],
@@ -252,7 +249,7 @@ export function createDiagnosticsUI(
   ];
   const changed = () =>
     disabled().length > 0 ||
-    [...overlays, ...experiments].some(([key]) => enabled[key] === true) ||
+    overlays.some(([key]) => enabled[key] === true) ||
     (Object.keys(RENDER_QUALITY_DEFAULTS) as (keyof RenderQuality)[]).some(
       (key) => quality[key] !== RENDER_QUALITY_DEFAULTS[key],
     );
@@ -410,7 +407,6 @@ export function createDiagnosticsUI(
     };
     group("Render features", features, true);
     group("Debug overlays", overlays, false);
-    group("Experiments", experiments, false);
     drawButton(
       ui,
       "diagnostics-reset",

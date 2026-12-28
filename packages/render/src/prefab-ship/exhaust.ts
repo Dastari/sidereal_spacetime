@@ -20,12 +20,10 @@ import { qualityOf } from "../quality-presets";
  */
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { canAppear } from "../appear-fade";
 import { buildWhenQuiet } from "../shader-keeping";
-import { registerExhaustBatch } from "./exhaust-batching";
-import { registerExhaustInstanceSetting } from "./exhaust-settings";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
@@ -668,8 +666,92 @@ function unitPlume(
   mesh.hasVertexAlpha = true;
   mesh.material = material;
   mesh.isPickable = false;
+  // Else the shader is built again for stretched normals, which it does not use.
+  mesh.ignoreNonUniformScaling = true;
   mesh.setEnabled(false);
   return mesh;
+}
+
+/** Longest reach of a shell beside its flame, in widths of it, and beyond its end. */
+const ROOM = { wide: 2.4, long: 1.2, spare: 1.25 };
+/**
+ * All flames of one shape on a ship, in one drawing. They only add light, so it does not matter which of
+ * them comes first. A flame each was half of all drawings in a fight of eight ships.
+ */
+function flameBank(mesh: Mesh) {
+  const lo = new Vector3(Infinity, Infinity, Infinity),
+    hi = new Vector3(-Infinity, -Infinity, -Infinity);
+  let matrices = new Float32Array(0),
+    count = 0;
+  // Its bounds are those of the flames, and no loop over the corners of each.
+  mesh.doNotSyncBoundingInfo = true;
+  const grow = () => {
+    const wider = new Float32Array(Math.max(4, count * 2) * 16);
+    wider.set(matrices);
+    matrices = wider;
+    mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
+  };
+  // One from the start: without any, the shader for a single mesh would be built ahead.
+  grow();
+  mesh.thinInstanceCount = 1;
+  function room(x: number, y: number, z: number, wide: number) {
+    if (
+      x - wide >= lo.x &&
+      x + wide <= hi.x &&
+      y - wide >= lo.y &&
+      y + wide <= hi.y &&
+      z - wide >= lo.z &&
+      z + wide <= hi.z
+    )
+      return false;
+    const w = wide * ROOM.spare;
+    lo.minimizeInPlaceFromFloats(x - w, y - w, z - w);
+    hi.maximizeInPlaceFromFloats(x + w, y + w, z + w);
+    return true;
+  }
+  return {
+    mesh,
+    begin() {
+      count = 0;
+    },
+    /** From the nozzle along the plan direction (dx, dz). */
+    add(j: ExhaustJet, wide: number, long: number) {
+      if (count * 16 >= matrices.length) grow();
+      const size = Math.hypot(j.exhaustX, j.exhaustY) || 1,
+        dx = j.exhaustX / size,
+        dz = -j.exhaustY / size,
+        x = j.nozzleX,
+        y = j.height,
+        z = -j.nozzleY,
+        far = long * ROOM.long;
+      let i = count++ * 16;
+      matrices[i++] = dz * wide;
+      matrices[i++] = 0;
+      matrices[i++] = -dx * wide;
+      matrices[i++] = 0;
+      matrices[i++] = 0;
+      matrices[i++] = wide;
+      matrices[i++] = 0;
+      matrices[i++] = 0;
+      matrices[i++] = dx * long;
+      matrices[i++] = 0;
+      matrices[i++] = dz * long;
+      matrices[i++] = 0;
+      matrices[i++] = x;
+      matrices[i++] = y;
+      matrices[i++] = z;
+      matrices[i] = 1;
+      const near = room(x, y, z, wide * ROOM.wide);
+      if (room(x + dx * far, y, z + dz * far, wide * ROOM.wide) || near)
+        mesh.buildBoundingInfo(lo, hi, mesh.getWorldMatrix());
+    },
+    end() {
+      if (mesh.isEnabled(false) !== count > 0) mesh.setEnabled(count > 0);
+      if (!count) return;
+      mesh.thinInstanceCount = count;
+      mesh.thinInstanceBufferUpdated("matrix");
+    },
+  };
 }
 
 function jetMaterial(scene: Scene, name: string, colour: Color3) {
@@ -713,10 +795,8 @@ export interface ShipExhaust {
     /** How far the ship has gone dark, 0 to 1 (running-dark.ts). */
     dark?: number,
   ): void;
-  /** Jet meshes created so far (emissive; add to a glow layer). */
-  meshes(): AbstractMesh[];
-  /** Hidden render owners plus placed handles for both stock and custom glow admission. */
-  glowMeshes(): AbstractMesh[];
+  /** One for each shape of flame, there from the start (emissive; add to a glow layer). */
+  meshes(): readonly AbstractMesh[];
   /** Count of currently lit jets without allocating a diagnostic array. */
   litCount(): number;
   /** Currently lit jets (diagnostics and review harnesses). */
@@ -729,12 +809,9 @@ export function createShipExhaust(
   shipFrame: TransformNode,
   theme: ShipThemeId,
   options: {
-    /** Private experiment; defaults to the established individual plume path. */
-    instances?: boolean;
     mounts?: ShipPrefabDocumentV1["mounts"];
     /** The light of the engines, when it is not blue. */
     plume?: Color3;
-    onGlowMesh?: (mesh: AbstractMesh) => void;
   } = {},
 ): ShipExhaust {
   const root = new TransformNode("ship-exhaust", scene);
@@ -778,18 +855,14 @@ export function createShipExhaust(
   const sources = [templates.hot, templates.cold, ...upgraded.values()];
   for (const source of sources) source.parent = root;
   const forget = buildWhenQuiet(scene, () => sources);
-  let useInstances = false;
   let disposed = false;
+  const banks = new Map(sources.map((mesh) => [mesh, flameBank(mesh)]));
   const entries = new Map<
     string,
     {
       kind: ExhaustKind;
-      source: Mesh;
+      bank: ReturnType<typeof flameBank>;
       profile?: DriveProfile;
-      node: TransformNode;
-      jets: AbstractMesh[];
-      clones: AbstractMesh[];
-      instances?: AbstractMesh[];
       throttle: number;
       /** What burns in the picture: it follows the throttle like a real flame. */
       shown: number;
@@ -797,137 +870,22 @@ export function createShipExhaust(
       kick: number;
       lit: boolean;
       seenStamp: number;
-      phases: number[];
-      batched: boolean;
+      phase: number;
     }
   >();
   let phase = 0,
     updateStamp = 0,
     activeLitCount = 0;
-  const announced = new Set<AbstractMesh>();
-  const announce = (mesh: AbstractMesh) => {
-    if (announced.has(mesh)) return;
-    announced.add(mesh);
-    options.onGlowMesh?.(mesh);
-    mesh.onDisposeObservable.addOnce(() => announced.delete(mesh));
-  };
-  const createJet = (
-    source: Mesh,
-    node: TransformNode,
-    phaseValue: number,
-    name: string,
-    batched: boolean,
-  ): AbstractMesh => {
-    const mesh = batched
-      ? new InstancedMesh(name, source)
-      : source.clone(name, node);
-    mesh.parent = node;
-    // Else the shader is built again for stretched normals, which it does not use.
-    mesh.ignoreNonUniformScaling = true;
-    mesh.setEnabled(true);
-    mesh.isVisible = true;
-    mesh.isPickable = false;
-    mesh.layerMask = source.layerMask;
-    mesh.alphaIndex = source.alphaIndex;
-    mesh.cullingStrategy = source.cullingStrategy;
-    mesh.hasVertexAlpha = source.hasVertexAlpha;
-    mesh.useVertexColors = source.useVertexColors;
-    mesh.metadata = { ...source.metadata, exhaustPhase: phaseValue };
-    announce(mesh);
-    return mesh;
-  };
-  let releaseBatches: (() => void)[] = [];
-  function setInstances(enabled: boolean) {
-    const next = enabled && !!scene.getEngine().getCaps().instancedArrays;
-    if (disposed || next === useInstances) return;
-    useInstances = next;
-    if (!next) {
-      releaseBatches.forEach((release) => release());
-      releaseBatches = [];
-      for (const entry of entries.values()) {
-        if (!entry.batched) continue;
-        entry.clones.forEach((mesh, i) => {
-          mesh.scaling.copyFrom(entry.jets[i].scaling);
-          mesh.setEnabled(true);
-          mesh.computeWorldMatrix(true);
-        });
-        entry.jets.forEach((mesh) => mesh.setEnabled(false));
-        entry.jets = entry.clones;
-        entry.batched = false;
-      }
-      for (const source of sources) source.setEnabled(false);
-      return;
-    }
-    for (const source of sources) {
-      source.isVisible = false;
-      if (entries.size) announce(source);
-    }
-    releaseBatches = sources.map((source) => {
-      const status = { stable: 0 };
-      return registerExhaustBatch(scene, {
-        source,
-        jets: () =>
-          [...entries.values()]
-            .filter((entry) => entry.source === source)
-            .flatMap((entry) => entry.jets),
-        handles: () =>
-          [...entries.values()]
-            .filter((entry) => entry.source === source)
-            .flatMap((entry) => [...entry.clones, ...(entry.instances ?? [])]),
-        allow(allowed) {
-          if (disposed) return;
-          if (!allowed) status.stable = 0;
-          else status.stable++;
-          const next = allowed && status.stable >= 3;
-          source.setEnabled(next);
-          for (const [id, entry] of entries) {
-            if (entry.source !== source || entry.batched === next) continue;
-            const old = entry.jets;
-            // Keep prepared clones for immediate fallback. Effect/helper
-            // registrations may be deferred, so creating a replacement at
-            // fallback time could omit it from that frame's capture pass.
-            const target = next
-              ? (entry.instances ??= entry.clones.map((_, i) =>
-                  createJet(
-                    source,
-                    entry.node,
-                    entry.phases[i],
-                    `ship-exhaust:${id}:${i}:instance`,
-                    true,
-                  ),
-                ))
-              : entry.clones;
-            target.forEach((mesh, i) => {
-              mesh.scaling.copyFrom(old[i].scaling);
-              mesh.setEnabled(true);
-              mesh.computeWorldMatrix(true);
-            });
-            old.forEach((mesh) => mesh.setEnabled(false));
-            entry.jets = target;
-            entry.batched = next;
-          }
-        },
-      });
-    });
-  }
-  const releaseSetting = registerExhaustInstanceSetting(
-    scene,
-    setInstances,
-    options.instances,
-  );
   const ownerDisposed = root.onDisposeObservable.addOnce(() => dispose());
   function dispose() {
     forget();
     if (disposed) return;
     disposed = true;
-    releaseSetting();
-    releaseBatches.forEach((release) => release());
     root.onDisposeObservable.remove(ownerDisposed);
     root.dispose();
     hot.dispose();
     cold.dispose();
     entries.clear();
-    announced.clear();
     activeLitCount = 0;
   }
 
@@ -1010,6 +968,7 @@ export function createShipExhaust(
       gas.phase = flow.phase = (nowMs * 0.014) % (Math.PI * 2);
       if (!dark) jets = boostedBow(jets, heat, redline);
       const stamp = ++updateStamp;
+      for (const bank of banks.values()) bank.begin();
       const previousSize = entries.size;
       let matchedExisting = 0;
       for (let idx = 0; idx < jets.length; idx++) {
@@ -1027,45 +986,23 @@ export function createShipExhaust(
           continue;
         let e = entries.get(j.id);
         if (!e) {
-          const node = new TransformNode(`ship-exhaust:${j.id}`, scene);
-          node.parent = root;
           const profile = profiles.get(j.id.split("#", 1)[0]!);
           const template = profile
             ? upgraded.get(profile.key)!
             : j.kind === "rcs"
               ? templates.cold
               : templates.hot;
-          const phases = [(phase += 1.7)];
-          // Start with the established representation; admission occurs in
-          // the pre-evaluation phase once the current scene has been checked.
-          const batched = false;
-          if (useInstances) {
-            announce(template);
-          }
-          const meshes = phases.map((shift, i) =>
-            createJet(
-              template,
-              node,
-              shift,
-              `ship-exhaust:${j.id}:${i}`,
-              batched,
-            ),
-          );
           e = {
             kind: j.kind,
-            source: template,
+            bank: banks.get(template)!,
             profile,
-            node,
-            jets: meshes,
-            clones: meshes,
             throttle: 0,
             // Who comes into view with burning engines does not light them again.
             shown: first ? j.throttle : 0,
             kick: 0,
             lit: false,
             seenStamp: stamp,
-            phases,
-            batched,
+            phase: (phase += 1.7),
           };
           entries.set(j.id, e);
         } else if (e.seenStamp !== stamp) {
@@ -1081,11 +1018,7 @@ export function createShipExhaust(
           e.lit = on;
           activeLitCount += on ? 1 : -1;
         }
-        if (e.node.isEnabled(false) !== on) e.node.setEnabled(on);
         if (!on) continue;
-        e.node.position.set(j.nozzleX, j.height, -j.nozzleY);
-        // Local +Z (the jet) points along the plan exhaust (x, y) -> Babylon (x, -y).
-        e.node.rotation.y = Math.atan2(j.exhaustX, -j.exhaustY);
         let shapeWidth = exhaustWidth(j.kind, t),
           shapeLength = exhaustLength(j.kind, t);
         if (e.profile) {
@@ -1117,33 +1050,22 @@ export function createShipExhaust(
                 (1 - 0.9 * dark),
             );
         }
-        const timePhase = nowMs * 0.037;
-        for (let k = 0; k < e.jets.length; k++) {
-          const jet = e.jets[k];
-          const flicker =
-            1 + (e.profile?.ripple ?? 0.08) * Math.sin(timePhase + e.phases[k]);
-          jet.scaling.set(w, w, baseLen * flicker);
-        }
+        const flicker =
+          1 + (e.profile?.ripple ?? 0.08) * Math.sin(nowMs * 0.037 + e.phase);
+        e.bank.add(j, w, baseLen * flicker);
       }
+      for (const bank of banks.values()) bank.end();
       if (shine.on && activeLitCount) shineIntoFog(jets);
       if (matchedExisting < previousSize) {
         for (const [id, e] of entries) {
           if (e.seenStamp !== stamp) {
             if (e.lit) activeLitCount--;
-            e.node.dispose();
             entries.delete(id);
           }
         }
       }
     },
-    meshes: () => [...entries.values()].flatMap((e) => e.jets),
-    glowMeshes: () => [
-      ...(useInstances ? sources : []),
-      ...[...entries.values()].flatMap((e) => [
-        ...e.clones,
-        ...(e.instances ?? []),
-      ]),
-    ],
+    meshes: () => sources,
     litCount: () => activeLitCount,
     lit: () => {
       if (activeLitCount === 0) return [];
