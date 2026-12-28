@@ -922,13 +922,16 @@ export function createShipSystemsWindow(
         const map =
           key === state.directoryKey && live ? actions.map?.() : undefined;
         if (map && state.directory) {
-          kit(ui).map.draw(
-            state,
-            map,
-            state.directory,
-            back,
-            (id) => actions.press?.(id),
-            actions.inspect,
+          const directory = state.directory;
+          ui.dress("place", () =>
+            kit(ui).map.draw(
+              state,
+              map,
+              directory,
+              back,
+              (id) => actions.press?.(id),
+              actions.inspect,
+            ),
           );
           return;
         }
@@ -951,6 +954,7 @@ export function createShipSystemsWindow(
       manager.draw([
         {
           id: ID,
+          look: "place",
           title:
             ui.phone && fueling
               ? "Refuel"

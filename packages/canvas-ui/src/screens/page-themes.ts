@@ -4,8 +4,13 @@
  * like one hand. Signs and boards on the walls keep the looks of `themes.ts`.
  */
 import type { ScreenTheme } from "@sidereal/content/world-screens";
-import type { PartPaint, UiSkin } from "@sidereal/ui/theme";
-import { firstReadable, mix } from "@sidereal/ui/theme-builds";
+import { type PartPaint, type UiSkin, uiTheme } from "@sidereal/ui/theme";
+import {
+  contrast,
+  firstReadable,
+  mix,
+  readable,
+} from "@sidereal/ui/theme-builds";
 import { loadBuilds } from "../control-builds";
 import {
   type ScreenAlert,
@@ -649,18 +654,77 @@ export function dressed(
     },
   };
 }
-/** The same look for one of the large windows of the player: its title stands on the
- * plate of the head strip. A proposal, no window wears it yet (#2588). */
+/** What a theme with dark letters wears on a map: its own colours turned round. */
+const night = (seeds: Seeds, rest: string, ink: string): UiSkin => {
+  const paint = block(rest, ink),
+    base = skin(seeds);
+  return {
+    ...base,
+    build: { ...all("fill"), close: "flat" },
+    panel: { form: "fill" },
+    parts: { main: paint, action: paint, arrow: paint, tab: paint },
+  };
+};
+const DARK: Partial<Record<ScreenTheme, UiSkin>> = {
+  industrial: night(
+    {
+      ...{ corner: "cut", bar: "blocks", mark: "edge", cut: 0, glow: 0 },
+      ...{ night: PITCH, panel: "#241e0f", top: "#2f2713", main: YELLOW },
+      ...{
+        line: "#a67c14",
+        text: "#fff3cf",
+        soft: "#e8cd85",
+        muted: "#bfa566",
+      },
+    },
+    YELLOW,
+    PITCH,
+  ),
+  medical: night(
+    {
+      ...{ corner: "round", bar: "round", mark: "edge", cut: 12, glow: 0 },
+      ...{ night: "#06201f", panel: "#0a2f2d", top: "#0d3b38" },
+      ...{ main: "#8ff0d8", line: "#3f9d8f" },
+      ...{ text: "#f2fffd", soft: "#bfe6e0", muted: "#8fbdb6" },
+    },
+    "#b3e0d9",
+    "#08262c",
+  ),
+};
+/** The same look for the windows of a ship or a station: the title stands on the plate
+ * of the head strip. */
 export function windowSkin(theme: ScreenTheme): UiSkin | undefined {
   const { skin, band } = pageLook(theme);
   if (theme === "plain" || !skin) return undefined;
-  const { surface = {} } = skin;
+  const { panel: ground = "", inset } = skin.surface!,
+    { text = "", border = "" } = skin.colors!,
+    // Cards, slots and fields have no border here, so they stand out by their ground.
+    stands = (own: string | undefined, by: number) =>
+      own && contrast(own, text) >= 4.5 && contrast(own, ground) >= 1.12
+        ? own
+        : mix(ground, border, by),
+    colors = {
+      ...skin.colors,
+      input: stands(skin.parts?.row?.rest, 0.22),
+      raised: stands(skin.parts?.action?.rest, 0.4),
+      // Those of the game are for a dark ground.
+      energy: readable(uiTheme.colors.energy, ground, 3),
+      shield: readable(uiTheme.colors.shield, ground, 3),
+      stamina: readable(uiTheme.colors.stamina, ground, 3),
+      health: readable(uiTheme.colors.health, ground, 3),
+    };
   return {
-    ...skin,
-    surface: { ...surface, raised: surface.panel },
+    ...{ ...skin, colors },
+    surface: { ...skin.surface, inset: inset ?? ground },
+    dark:
+      DARK[theme] ??
+      // White on a map is grey: what is drawn there has the blue of the page.
+      (theme === "federation" || theme === "security"
+        ? { ...skin, colors: { ...skin.colors, primary: "#7d9dff" } }
+        : undefined),
     panel: {
       ...{ ...skin.panel, head: band.fill, headInk: band.ink },
-      headLine: band.markColor,
+      ...{ headLine: band.markColor, window: skin.surface?.panel },
     },
   };
 }

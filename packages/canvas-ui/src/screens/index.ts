@@ -4,6 +4,7 @@ export * from "./elements";
 export * from "./frame";
 export * from "./glass";
 export * from "./page-themes";
+export * from "./window-looks";
 export * from "./pages/berths";
 export * from "./pages/briefing";
 export * from "./pages/cameras";

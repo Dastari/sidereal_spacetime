@@ -5,6 +5,7 @@ import {
   itemRarity,
   type ItemRarity,
 } from "./item-frame";
+import { framed } from "./later-builds";
 import type { Rect } from "./layout";
 import { type CanvasUI, palette } from "./toolkit";
 
@@ -21,11 +22,16 @@ function well(ui: CanvasUI, r: Rect, active: boolean, tint?: string) {
   const c = ui.ctx;
   c.save();
   chamfer(ui, r, Math.min(5, r.w * 0.16, r.h * 0.16));
-  c.fillStyle = alpha(active ? surface.raised : surface.inset, 0.72);
+  // Without borders the cells are a shade of their own.
+  c.fillStyle = framed()
+    ? alpha(active ? surface.raised : surface.inset, 0.72)
+    : active
+      ? colors.raised
+      : colors.input;
   c.fill();
   c.lineWidth = tint ? 2 : 1;
   c.strokeStyle = tint ?? alpha(palette.line, active ? 0.7 : 0.3);
-  c.stroke();
+  if (tint || framed()) c.stroke();
   c.restore();
 }
 
@@ -62,10 +68,14 @@ function tile(ui: CanvasUI, r: Rect, o: SlotStyle, tint?: string) {
   c.save();
   if (o.disabled) c.globalAlpha *= 0.46;
   chamfer(ui, r, cut);
-  c.fillStyle = alpha(
-    lit ? surface.raised : o.empty ? surface.inset : surface.panel,
-    o.empty && !lit ? 0.72 : 0.94,
-  );
+  c.fillStyle = framed()
+    ? alpha(
+        lit ? surface.raised : o.empty ? surface.inset : surface.panel,
+        o.empty && !lit ? 0.72 : 0.94,
+      )
+    : lit || !o.empty
+      ? colors.raised
+      : colors.input;
   c.fill();
   if (tint && !o.disabled) {
     c.fillStyle = alpha(tint, 0.13);
@@ -79,7 +89,7 @@ function tile(ui: CanvasUI, r: Rect, o: SlotStyle, tint?: string) {
     c.shadowColor = c.strokeStyle;
     c.shadowBlur = o.selected || tint ? uiTheme.glow.active : uiTheme.glow.soft;
   }
-  c.stroke();
+  if (lit || framed()) c.stroke();
   c.shadowBlur = 0;
   // Where a held item may go matters more than what the slot holds now.
   if (!tint && !o.empty) {

@@ -54,6 +54,8 @@ export const uiTheme = {
     /** The title of a window on a plate of its own: its colour, its letters and the line
      * under it. Empty: the title stands on the window. */
     ...{ head: "", headInk: "", headLine: "" },
+    /** The ground of a window without a frame. Empty: that of any other panel. */
+    window: "",
   },
   /** Multiples of 4, so neighbouring components share one rhythm. */
   space: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
@@ -390,6 +392,9 @@ export interface UiSkin {
   readonly shape?: Loose<typeof uiTheme.shape>;
   readonly parts?: Partial<Record<ControlPart, Partial<PartPaint>>>;
   readonly panel?: Loose<typeof uiTheme.panel>;
+  /** For a skin with dark letters: what is worn on a ground that is always dark, such as
+   * that of a map. */
+  readonly dark?: UiSkin;
   /** Another typeface for a role, and its size beside the usual one. */
   readonly faces?: Partial<
     Record<

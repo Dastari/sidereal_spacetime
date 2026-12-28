@@ -1,6 +1,7 @@
 import { ITEM_RARITY_PALETTES, type ItemRarity } from "@sidereal/ui/item-frame";
-import { uiTheme } from "@sidereal/ui/theme";
+import { resolveControlStyle, uiTheme } from "@sidereal/ui/theme";
 import { drawGlassMedia, type GlassMediaSource } from "../../glass-media";
+import { framed } from "../../later-builds";
 import type { Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
 import { drawBadge } from "./badge";
@@ -20,6 +21,7 @@ import {
 } from "./text";
 
 const { colors, surface } = uiTheme;
+const ROW_AT_REST = { variant: "secondary", part: "row" } as const;
 
 /** Fill and edge without brackets, for content that sits inside a panel. */
 export function drawSurface(
@@ -42,12 +44,18 @@ export function drawSurface(
       ? toneColor(options.tone)
       : palette.line;
   c.save();
-  chamfer(ui, r, cut);
+  if (!framed() && uiTheme.frame.corner === "slant") {
+    // A bar at its side needs an upright side.
+    c.beginPath();
+    c.rect(r.x, r.y, r.w, r.h);
+  } else chamfer(ui, r, cut);
   c.fillStyle = alpha(
     options.active
       ? surface.raised
       : kind === "raised"
-        ? surface.panel
+        ? framed()
+          ? surface.panel
+          : uiTheme.colors.input
         : surface.inset,
     options.opacity ?? (kind === "dashed" ? 0.45 : 0.85),
   );
@@ -64,7 +72,14 @@ export function drawSurface(
     c.strokeStyle = alpha(palette.muted, 0.55);
     c.setLineDash([3, 4]);
   }
-  c.stroke();
+  if (framed() || kind === "dashed") c.stroke();
+  else if (options.active || color !== palette.line) {
+    // Without borders a bar at its side says it.
+    c.shadowBlur = 0;
+    c.clip();
+    c.fillStyle = c.strokeStyle;
+    c.fillRect(r.x, r.y, 4, r.h);
+  }
   c.restore();
 }
 
@@ -388,15 +403,18 @@ export function drawCallout(
   const { w, title, lines, button, head, h } = layoutCallout(ui, r.w, options);
   const box = { ...r, h };
   const c = ui.ctx;
-  const framed = uiTheme.panel.form === "frame";
-  if (framed) drawSurface(ui, box, { tone });
+  const edged = framed();
+  if (edged) drawSurface(ui, box, { tone });
   c.save();
-  if (framed) chamfer(ui, box, h >= 60 ? 10 : 6);
+  if (edged) chamfer(ui, box, h >= 60 ? 10 : 6);
   else {
     c.beginPath();
     c.rect(box.x, box.y, box.w, box.h);
   }
-  c.fillStyle = alpha(color, framed ? 0.09 : 0.14);
+  // A light main colour would wash out the ground: a plain word has the colour of a row.
+  const row =
+    !edged && tone === "primary" && resolveControlStyle(ROW_AT_REST).fill;
+  c.fillStyle = row || alpha(color, edged ? 0.09 : 0.14);
   c.fill();
   c.fillStyle = color;
   c.fillRect(r.x + 1, r.y + 12, 3, h - 24);

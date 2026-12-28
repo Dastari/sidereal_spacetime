@@ -51,6 +51,7 @@ import {
   type ControlStyle,
   type UiSkin,
   withSkin,
+  wornSkin,
 } from "@sidereal/ui/theme";
 import {
   canvasControlState,
@@ -248,6 +249,11 @@ export interface CanvasKey {
 /** A panel painted above every window. The caller owns whether it is open and
  * submits it again on each paint; leaving it out closes it. */
 export type OverlayDismissReason = "escape" | "outside" | "blur";
+/** What belongs to a ship or a station, and what belongs to the player: bag, chat, map, settings. */
+export interface WindowLooks {
+  readonly place: UiSkin;
+  readonly own: UiSkin;
+}
 export interface CanvasOverlay {
   readonly id: string;
   readonly rect: Rect;
@@ -750,7 +756,19 @@ export class CanvasUI {
   /** Submit an open overlay during draw. Nested overlays may be submitted while
    * another overlay draws, for example a list inside a sheet. */
   overlay(options: CanvasOverlay) {
-    this.overlayQueue.push(options);
+    const skin = wornSkin();
+    // It is painted after its window and wears the same.
+    this.overlayQueue.push(
+      skin === this.skin
+        ? options
+        : { ...options, draw: () => withSkin(skin, options.draw) },
+    );
+  }
+  /** Paints a window, and what it opens, in the look of its kind. */
+  dress<T>(kind: keyof WindowLooks, paint: () => T): T {
+    return this.looks
+      ? withSkin(this.looks[kind] ?? this.skin, paint)
+      : paint();
   }
   /** True when nothing should move on its own. */
   still() {
@@ -1563,6 +1581,8 @@ export class CanvasUI {
   screen?: CanvasScreen;
   /** Other colours, corners and letters than those of the game. */
   skin?: UiSkin;
+  /** What the windows wear in place of the look of the game. */
+  looks?: WindowLooks;
   /** Where the keys come from. */
   private readonly keys: Listens;
   private readonly onGlass: boolean;
@@ -2853,7 +2873,7 @@ export class CanvasUI {
     this.textKeyboard?.draw();
     this.paintOverlays();
     if (this.picker) this.paintPicker();
-    if (this.dialog) this.paintDialog();
+    if (this.dialog) this.dress("own", () => this.paintDialog());
     this.padPointer?.draw();
     if (part) this.ctx.restore();
     this.textInput?.sync();
@@ -3176,7 +3196,11 @@ export class CanvasUI {
     const alpha = strong ? surface.windowOpacity : this.opacity;
     const frame = panelFrameGeometry(r.w, r.h);
     if (form !== "frame" && builds.panel) {
-      const color = strong || form === "fill" ? surface.raised : undefined;
+      const color = strong
+        ? uiTheme.panel.window || surface.raised
+        : form === "fill"
+          ? surface.raised
+          : undefined;
       builds.panel(c, r, form, {
         ground: color && rgba(color, alpha),
         line: strong ? accent : palette.line,
