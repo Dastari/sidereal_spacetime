@@ -10,6 +10,8 @@ import {
   MAP_WORKSPACE,
   type AsteroidField,
 } from "@sidereal/content/system-map";
+import { KEYSTONE_DEEP_FIELD } from "@sidereal/content/mapped-fields";
+import { rockSightM } from "@sidereal/sim/rock-horizon";
 import { isMassive } from "@sidereal/sim/rock-carving";
 import { constructionHash } from "@sidereal/sim/construction-transactions";
 import { fieldRocksInCell } from "@sidereal/sim/asteroid-fields";
@@ -23,6 +25,7 @@ import {
   depleteFieldRock,
   massiveFieldRocksAlong,
   nearbyFieldPhysicsBodies,
+  nearbyProceduralFieldRockVeins,
   fieldRocksForShot,
   nearbyFieldRocksForMover,
   stepFieldRespawns,
@@ -233,13 +236,13 @@ test("procedural field creates zero static rows, zero idle writes, and only send
     motionId: 0,
   });
 
-  // Nearby view projects only rocks within 400 m and never leaks private veins/finds.
+  // The silhouette never leaks private veins/finds.
   const visible = nearbyFieldAsteroids(ctx);
   expect(visible.length).toBeGreaterThan(0);
   expect(visible.length).toBeLessThanOrEqual(128);
   for (const r of visible) {
     expect(Math.hypot(r.x - shipPos.x, r.y - shipPos.y)).toBeLessThanOrEqual(
-      400,
+      rockSightM(r.radius),
     );
     expect("veins" in r).toBe(false);
     expect("find" in r).toBe(false);
@@ -622,4 +625,48 @@ test("supercruise finds every massive rock on its way, and never looks in a fiel
       expect(ids).toContain(id);
   }
   expect(far).toBeGreaterThan(10_000);
+});
+
+test("the wide helm sees distant silhouettes across negative cells without gaining close inspection or seeing through fog", () => {
+  const { ctx, db, owner } = makeDb(),
+    systemId = "sys-wide",
+    doc = newSystemMap(systemId),
+    field = { ...KEYSTONE_DEEP_FIELD };
+  doc.fields = [field];
+  const observer = { x: field.x, y: field.y + 1770 };
+  const save = () => ({
+    id: systemId,
+    revision: 1n,
+    documentJson: JSON.stringify(doc),
+  });
+  db.systemMapDefinition.insert(save());
+  db.character.insert({ id: "pilot", shipId: "ship", owner, connected: true });
+  db.worldAdmission.insert({
+    characterId: "pilot",
+    shipId: "ship",
+    owner,
+    systemId,
+    revision: 1n,
+  });
+  db.shipWorldMotion.insert({ shipId: "ship", systemId, ...observer });
+  const shown = nearbyFieldAsteroids(ctx);
+  expect(shown.length).toBeGreaterThan(0);
+  expect(
+    shown.every((r) => Math.hypot(r.x - observer.x, r.y - observer.y) > 1000),
+  ).toBe(true);
+  expect(Object.keys(shown[0]!).sort()).toEqual([
+    "height",
+    "id",
+    "radius",
+    "seed",
+    "systemId",
+    "x",
+    "y",
+  ]);
+  expect(
+    nearbyProceduralFieldRockVeins(db, systemId, observer, () => false, 5000),
+  ).toEqual([]);
+  doc.ambience = { fog: { density: 1, clearM: 70, reachM: 270 } };
+  db.systemMapDefinition.id.update({ ...save(), revision: 2n });
+  expect(nearbyFieldAsteroids(ctx)).toEqual([]);
 });
