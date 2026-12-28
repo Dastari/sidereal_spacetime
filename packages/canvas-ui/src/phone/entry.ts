@@ -6,6 +6,8 @@ import { palette, type CanvasUI } from "../toolkit";
 import { room } from "../kit/phone/frame";
 import { drawButton, drawIconButton } from "../kit/display/button";
 import { drawPlate } from "../kit/display/hud";
+import { drawHologram } from "../kit/display/hologram";
+import { drawIcon } from "../kit/display/icon";
 import { drawCrewSlot } from "../kit/display/composed";
 import type { GridNavigation } from "../toolkit";
 import type { GlassMediaSource } from "../glass-media";
@@ -16,7 +18,7 @@ import { rect } from "./play";
 export function entryBoxes(a: Rect) {
   const tall = a.h > a.w,
     b = a.y + a.h;
-  const bar = rect(a.x, b - (tall ? 116 : 56) - 20, a.w, tall ? 116 : 56);
+  const bar = rect(a.x, b - 26, a.w, 26);
   const w = tall ? a.w : Math.min(248, a.w * 0.31);
   const list = rect(
     a.x,
@@ -239,7 +241,7 @@ export function rosterPage(
   },
 ) {
   const a = room(ui),
-    { bar, list, tall } = entryBoxes(a),
+    { list } = entryBoxes(a),
     right = a.x + a.w;
   const nav = local(ui, "roster", () => ({
     scroll: scrollState(),
@@ -258,6 +260,7 @@ export function rosterPage(
   if (message) list.h -= 28;
 
   scrollView(ui, "roster-choices", list, nav.scroll, (r) => {
+    const hasRoom = state.characters.length < state.limit;
     state.characters.forEach((actor, i) => {
       const at = rect(r.x, r.y + i * 76, r.w, 66);
       drawCrewSlot(
@@ -274,45 +277,32 @@ export function rosterPage(
           disabled: state.busy === "enter" || state.busy === "create",
         },
         actor.id === p.id,
-        () => p.choose(actor.id),
+        () => (actor.id === p.id && ready ? p.play() : p.choose(actor.id)),
         { grid: p.slots },
       );
+      if (actor.id === p.id && ready && at.w > 255)
+        drawIcon(ui, rect(at.x + at.w - 40, at.y + 18, 28, 28), "play", {
+          color: palette.blue,
+        });
     });
-    return state.characters.length * 76;
+    const end = state.characters.length * 76;
+    if (hasRoom)
+      drawHologram(
+        ui,
+        "new-character",
+        rect(r.x, r.y + end, r.w, 68),
+        "New character",
+        p.create,
+        { empty: true, disabled: !!state.busy || p.waiting },
+      );
+    return end + (hasRoom ? 76 : 0);
   });
-  const w = tall ? bar.w : (bar.w - 10) / 2,
-    y = bar.y + bar.h - 52;
   if (message)
     drawText(ui, message, list.x, list.y + list.h + 4, {
       size: 15,
       color: state.error ? palette.red : palette.muted,
       width: list.w,
     });
-  drawButton(
-    ui,
-    "new-character",
-    "New character",
-    rect(bar.x, y, w, 52),
-    p.create,
-    {
-      disabled: state.characters.length >= state.limit || !!state.busy,
-      fontSize: 16,
-    },
-  );
-  drawButton(
-    ui,
-    "enter-world",
-    "Play",
-    tall ? rect(bar.x, bar.y, bar.w, 54) : rect(right - w, y, w, 52),
-    p.play,
-    {
-      variant: "primary",
-      pending: p.waiting,
-      disabled: !ready,
-      icon: "play",
-      fontSize: 19,
-    },
-  );
 }
 // Keep the same editor, character projection and name validation as desktop.
 // Editor bounds reserve space for the browser edges and the action rows.

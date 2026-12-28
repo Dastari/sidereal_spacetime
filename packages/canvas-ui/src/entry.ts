@@ -646,10 +646,24 @@ export function createCanvasEntryUI(
         const person = roster.find((row) => row.id === target);
         if (!person) continue;
         const active = target === id;
+        if (ui.phone) {
+          // The phone list already names the character. Tap the standing
+          // figure or its selected row to enter without a second toolbar.
+          if (active)
+            drawHologram(
+              ui,
+              "enter-world",
+              body,
+              "Play as " + person.name,
+              enter,
+              { disabled: busy },
+            );
+          continue;
+        }
         const r = layout.plateRect(spot);
         const width = Math.min(
           Math.max(100, body.w * 1.32),
-          ui.width / (ui.phone ? 1 : order.length + 0.1),
+          ui.width / (order.length + 0.1),
           300,
         );
         const height = Math.max(35, Math.min(60, body.h * 0.15));
@@ -667,23 +681,21 @@ export function createCanvasEntryUI(
           emphasis: spot.focus,
           opacity: spot.body * spot.shown,
         });
-        if (!ui.phone) {
-          const label = active ? "Play as " : "Select ";
-          const hit =
-            active &&
-            (view?.status === "error" ||
-              view?.characterStatus(target) === "error")
-              ? plate
-              : { ...body, h: plate.y + height - body.y };
-          drawHologram(
-            ui,
-            active ? "enter-world" : "stage-" + target,
-            hit,
-            label + person.name,
-            active ? enter : () => select(target),
-            { disabled: busy && active },
-          );
-        }
+        const label = active ? "Play as " : "Select ";
+        const hit =
+          active &&
+          (view?.status === "error" ||
+            view?.characterStatus(target) === "error")
+            ? plate
+            : { ...body, h: plate.y + height - body.y };
+        drawHologram(
+          ui,
+          active ? "enter-world" : "stage-" + target,
+          hit,
+          label + person.name,
+          active ? enter : () => select(target),
+          { disabled: busy && active },
+        );
       }
     }
     if (!centre) return;
@@ -1295,6 +1307,7 @@ export function createCanvasEntryUI(
       drawStage(l, state, id);
       if (state.kind === "loading")
         return ui.phone.loadingPage(ui, state, actions, back);
+      if (state.busy === "enter") return;
       ui.phone.rosterPage(ui, state, {
         quality: state.busy || wanted ? undefined : stage()?.qualityStatus,
         id,
@@ -1302,10 +1315,9 @@ export function createCanvasEntryUI(
         portrait,
         choose: select,
         play: enter,
-
         create: startCreate,
         signOut: actions.signOut,
-        waiting: state.busy === "select" || state.busy === "enter" || !!wanted,
+        waiting: state.busy === "select" || !!wanted,
       });
       canvas.setAttribute(
         "aria-description",

@@ -1,3 +1,4 @@
+import { readReducedFlash } from "./reduced-flash";
 import { version } from "../../../package.json";
 import type { User } from "oidc-client-ts";
 import type { GamePresentation } from "./App";
@@ -470,7 +471,7 @@ export function startCanvasClient(parent: HTMLElement) {
         )
           return;
         const id = state.activeId;
-        const delay = stage?.depart(id) ?? 0;
+        const delay = readReducedFlash() ? 0 : (stage?.depart(id) ?? 0);
         if (!delay) return presentation?.enter();
         transit = {
           id,
