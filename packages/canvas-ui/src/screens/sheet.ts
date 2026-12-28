@@ -50,6 +50,8 @@ export type ScreenArt =
   KitIcon | ((ui: CanvasUI, r: Rect, color: string) => void);
 
 export interface ScreenTile {
+  /** A measured fraction under a read-only value. */
+  readonly share?: number;
   readonly id: string;
   readonly label: string;
   readonly value?: string;
@@ -793,6 +795,9 @@ function grid(
     )
   )
     least.h = TWO_LINES;
+  // Keep the scale clear of both lines of a reading, including in a text theme.
+  if (tiles.some((t) => !t.run && t.share !== undefined))
+    least.h = Math.max(least.h, TWO_LINES + 12);
   const rows = Math.floor((r.h + gap) / (least.h + gap)),
     shown = Math.max(
       1,
@@ -983,7 +988,14 @@ export function drawTile(
     c.fillStyle = tile.color ?? toneOn(tile.tone, ground, 3);
     c.fillRect(r.x, r.y + (framed ? 0 : 6), 4, r.h - (framed ? 0 : 12));
   }
-  inside(palette.text, 0, ground);
+  if (tile.share !== undefined) {
+    ui.bar(
+      { x: r.x + 12, y: r.y + r.h - 11, w: r.w - 24, h: 8 },
+      tile.share,
+      tile.color ?? toneOn(tile.tone, ground, 3),
+    );
+    inside(palette.text, -5, ground);
+  } else inside(palette.text, 0, ground);
 }
 
 /** Number, word and bar of a figure over its tiles, as low as they go. */

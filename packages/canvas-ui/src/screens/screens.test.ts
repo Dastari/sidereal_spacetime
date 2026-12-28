@@ -303,10 +303,22 @@ test("private instrument pages fit every glass and disappear with the visible pa
             ],
           },
           {
+            id: "oxygen",
+            mountId: "mount:oxygen-0",
+            name: "Oxygen 1",
+            figures: [
+              { label: "Oxygen", value: "12.65 crew-h", meter: 0.65 },
+              { label: "Regulator", value: "0.35 crew-h/h" },
+            ],
+          },
+          {
             id: "jet",
             mountId: "mount:engine-0",
             name: "RCS 1",
-            figures: [{ label: "Engine heat", value: "80%" }],
+            figures: [
+              { label: "Engine heat", value: "80%", meter: 0.8 },
+              { label: "Thrust", value: "50%", meter: 0.5 },
+            ],
           },
         ],
       };
@@ -331,6 +343,18 @@ test("private instrument pages fit every glass and disappear with the visible pa
       });
       if (!page.keys().includes("tile-readings")) page.press("key-next");
       page.press("tile-readings");
+      const inline = source.sheet().tiles!.slice(-2);
+      expect(
+        inline.map(({ label, value, share, run }) => [
+          label,
+          value,
+          share,
+          !!run,
+        ]),
+      ).toEqual([
+        ["RCS 1 heat", "80%", 0.8, false],
+        ["RCS 1 thrust", "50%", 0.5, false],
+      ]);
       for (let i = 0; i < 2 && !page.keys().includes("tile-meter-plant"); i++)
         page.press("key-next");
       page.press("tile-meter-plant");
@@ -340,6 +364,15 @@ test("private instrument pages fit every glass and disappear with the visible pa
         words.push(...page.said);
       }
       expect(words).toContain("82.2 °C");
+      expect(page.faults, size.id + " " + theme).toEqual([]);
+      state.instruments![0]!.figures = [
+        { label: "Air delivered", value: "50 L/s" },
+      ];
+      expect(source.sheet().id).toBe("readings");
+      expect(source.sheet().tiles?.some((t) => t.run)).toBe(false);
+      page.paint();
+      for (let i = 0; i < 5 && page.keys().includes("key-next"); i++)
+        page.press("key-next");
       expect(page.faults, size.id + " " + theme).toEqual([]);
       state.instruments = [];
       expect(source.sheet().id).toBe("readings");

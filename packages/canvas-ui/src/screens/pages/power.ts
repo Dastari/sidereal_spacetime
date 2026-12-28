@@ -22,6 +22,18 @@ import type {
 import type { RoomPage } from "../room";
 import type { ScreenSource } from "../sheet-view";
 
+/** Keep the fitting name on each line so a page break cannot separate it from its value. */
+function inlineLabel(name: string, label: string) {
+  if (label === "Engine heat") return name + " heat";
+  if (label === "Air delivered") return name + " flow";
+  if (label === "Net drain") return name + " out";
+  if (label === "Net filling") return name + " in";
+  if (label === "Regulator") return name + " flow";
+  if (name.startsWith(label + " ")) return name;
+  if (label === "Engine feed") return name + " feed";
+  return name + " " + label.toLowerCase();
+}
+
 type Actions = Parameters<typeof createShipSystemsWindow>[1];
 
 export interface ScreenPower {
@@ -152,13 +164,16 @@ export function createPowerSource(
       at = "home";
       return home(s);
     }
-    const part = s.instruments?.find((p) => p.id === selected);
+    const part = s.instruments?.find(
+      (p) => p.id === selected && p.figures.length >= 3,
+    );
     if (!part) selected = "";
     const facts = (rows: readonly ShipReading[]): ScreenTile[] =>
-      rows.map(({ label, value, short }) => ({
+      rows.map(({ label, value, short, meter }) => ({
         id: label,
         label,
         value: short ?? value,
+        share: meter,
       }));
     if (part)
       return {
@@ -175,16 +190,30 @@ export function createPowerSource(
       back,
       tiles: [
         ...facts(s.readings),
-        ...(s.instruments ?? []).map(({ id, name, warning }): ScreenTile => ({
-          id: "meter-" + id,
-          label: name,
-          tone: warning ? "warning" : undefined,
-          art: warning ? "warning" : "chevron-right",
-          run: () => {
-            selected = id;
-            options.change();
+        ...(s.instruments ?? []).flatMap(
+          ({ id, name, warning, figures }): ScreenTile[] => {
+            const tone = warning ? "warning" : undefined;
+            if (figures.length < 3)
+              return facts(figures).map((fact) => ({
+                ...fact,
+                id: "meter-" + id + "-" + fact.id,
+                tone,
+                label: inlineLabel(name, fact.label),
+              }));
+            return [
+              {
+                id: "meter-" + id,
+                label: name,
+                tone,
+                art: warning ? "warning" : "chevron-right",
+                run: () => {
+                  selected = id;
+                  options.change();
+                },
+              },
+            ];
           },
-        })),
+        ),
       ],
     };
   }
