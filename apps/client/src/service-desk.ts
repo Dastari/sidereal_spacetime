@@ -74,7 +74,10 @@ export function serviceShips(
           : []),
         ...fuel.map((f) => ({
           ...{ id: "fuel-" + f.kind, label: FUEL_WORDS[f.kind] },
-          cells: [`${Math.floor(f.litres)} L`, creditText(f.credits)],
+          cells: [
+            `${Math.floor(f.litres).toLocaleString("en-AU")} L`,
+            creditText(f.credits),
+          ],
           run: () =>
             void orders.send(
               "The fuel is in the tank",

@@ -2595,14 +2595,15 @@ export function createGameUI(
     state.status === "ready" &&
     state.vitals?.state !== "dead";
   /** Beside a window that has the screen: the player, the job they follow and what the game says. */
-  const drawBeside = () => {
+  const drawBeside = (glass = false) => {
     if (ui.phone || touching() || !showsYou(ui.width, ui.height)) return;
     if (!columnSays()) return keepClear();
     hudReadings = undefined;
     ui.piece(READINGS, () => {
       hudReadings = drawRing();
     });
-    const job = drawJob();
+    // Over a glass it would lie on the key that leaves the page.
+    const job = glass ? undefined : drawJob();
     drawMessageColumn(
       undefined,
       [],
@@ -3005,7 +3006,7 @@ export function createGameUI(
       if (factions.open) factions.close();
       if (skills.open) skills.close();
       ui.modal = true;
-      drawBeside();
+      drawBeside(service.glass);
       service.draw(ui);
       return;
     }
