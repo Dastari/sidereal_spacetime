@@ -180,7 +180,8 @@ describe("production world module: combat shields, hull damage, and repair trans
         hitMicros + bankAfterHit.delayMicros,
       );
 
-      const impactRow = harness.db.shieldImpact.key.find(sector0Key)!;
+      // The next world step tells of it.
+      const impactRow = harness.db.shieldImpactDue.key.find(sector0Key)!;
       expect(impactRow).toBeDefined();
       expect(impactRow.absorbed).toBeGreaterThan(0);
       expect(impactRow.offsetM).toBeGreaterThan(0);

@@ -245,11 +245,14 @@ export function createStationSigns(
   const allDoors = stationDoorSigns(plan);
   const neonDoors = stationNeons(plan, allDoors);
   /** An open arch has no sign of its own, unless a shop's neon hangs over it. */
+  const hangars = new Set(plan.berths.map(({ hangar }) => hangar));
   const doors = allDoors.filter(
     (d) =>
       (d.kind !== "arch" || neonDoors.some(({ door }) => door === d)) &&
-      // Where nobody looks after the rooms, people hang up signs of their own.
-      !(rooms.get(d.from)?.mood && rooms.get(d.to)?.mood),
+      // Where nobody looks after the rooms, people hang up signs of their own. The way out of a hangar
+      // is still lit: who has just landed knows nothing of the place.
+      (hangars.has(d.from) ||
+        !(rooms.get(d.from)?.mood && rooms.get(d.to)?.mood)),
   );
   const districts = new Map(plan.districts.map((d) => [d.id, d]));
   const locked = new Set<StationDoorSign>();

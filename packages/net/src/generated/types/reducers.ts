@@ -301,6 +301,7 @@ import SocketShipComponentReducer from "../socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "../spawn_construction_blueprint_reducer";
 import SpawnDronesReducer from "../spawn_drones_reducer";
 import SplitInventoryStackReducer from "../split_inventory_stack_reducer";
+import StampHomePadReducer from "../stamp_home_pad_reducer";
 import StartCustomOrderReducer from "../start_custom_order_reducer";
 import StartDraftFlightReducer from "../start_draft_flight_reducer";
 import StartHandRepairReducer from "../start_hand_repair_reducer";
@@ -643,6 +644,7 @@ export type SocketShipComponentParams = __Infer<typeof SocketShipComponentReduce
 export type SpawnConstructionBlueprintParams = __Infer<typeof SpawnConstructionBlueprintReducer>;
 export type SpawnDronesParams = __Infer<typeof SpawnDronesReducer>;
 export type SplitInventoryStackParams = __Infer<typeof SplitInventoryStackReducer>;
+export type StampHomePadParams = __Infer<typeof StampHomePadReducer>;
 export type StartCustomOrderParams = __Infer<typeof StartCustomOrderReducer>;
 export type StartDraftFlightParams = __Infer<typeof StartDraftFlightReducer>;
 export type StartHandRepairParams = __Infer<typeof StartHandRepairReducer>;

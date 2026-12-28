@@ -1,3 +1,4 @@
+import { rigWorld } from "../shadow-transform-refresh";
 /**
  * The small jobs of station people (#877) as places for their hands. The study
  * has no clip for most of them. Distances are metres from the middle of the
@@ -473,12 +474,12 @@ export function createHands(
     guide(side: Side) {
       const hand = hands[side];
       if (hand.part <= 0) return;
-      const world = root.computeWorldMatrix(true);
+      const world = rigWorld(root);
       const { goal } = hand.goal;
       if (hand.part >= 1) Matrix.ComposeToRef(one, hand.turn, hand.at, goal);
       else {
         world.invertToRef(inverse);
-        grips[side].computeWorldMatrix(true).multiplyToRef(inverse, local);
+        rigWorld(grips[side]).multiplyToRef(inverse, local);
         local.decompose(scale, ownTurn, own);
         // Up first and then ahead, so that a hand comes over the edge of a
         // counter and not through it; and the same way back.

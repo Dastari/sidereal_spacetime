@@ -1,6 +1,7 @@
 /** What others are told of somebody's last shot, throw or reload, and how it is brought to them. */
 import { t, type InferSchema, type ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { activeCharacterFor } from "./active-character";
 
 type Reads = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
 type Body = { id: string; shipId: string };
@@ -69,17 +70,33 @@ export function liveAction({ db }: Reads, body: Body) {
 export function visibleCombatActions(
   ctx: Reads,
   visible:
-    { actor?: { id: string }; bodies: readonly { body: Body }[] } | undefined,
+    | {
+        actor?: { id: string };
+        bodies: readonly { body: Body }[];
+        /** On a station, where everybody has a finished row (crew-looks.ts). */
+        ashore?: boolean;
+      }
+    | undefined,
 ) {
   if (!visible) return [];
   return visible.bodies.flatMap(({ body }) => {
-    // Somebody on a station has a finished row (crew-looks.ts), and the caller sees their own at once.
+    // The caller has their own at once in `ownCombatAction`. Asked before anything of theirs is read:
+    // their look and their shots would wake this list otherwise.
+    if (visible.ashore && body.id === visible.actor?.id) return [];
     const told =
-      body.id !== visible.actor?.id &&
       ctx.db.crewLook?.characterId.find(body.id)?.shipId === body.shipId;
     const row = told
       ? ctx.db.crewDeed.characterId.find(body.id)
       : liveAction(ctx, body);
     return row ? [row] : [];
   });
+}
+
+/** The same row of the caller alone, with every shot of theirs. */
+export function ownCombatAction(
+  ctx: Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">,
+) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender),
+    row = actor?.connected && liveAction(ctx, actor);
+  return row ? [row] : [];
 }

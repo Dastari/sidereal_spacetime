@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { kitFixture } from "./kit/test-fixture";
+import { kitFixture, touchScreen } from "./kit/test-fixture";
 import * as phone from "./phone";
 import { createPlayerChat } from "./player-chat";
 import { parseChat, chatCommands } from "./player-chat-command";
@@ -68,6 +68,7 @@ it("releases held input, submits through Enter, and replies to a clicked sender 
 });
 
 it("keeps the composer and Send above a phone keyboard through rotation", () => {
+  touchScreen();
   const f = kitFixture(390, 844);
   f.ui.phone = phone;
   const chat = createPlayerChat(f.ui, {

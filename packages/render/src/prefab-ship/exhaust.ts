@@ -22,7 +22,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
-import { canAppear } from "../appear-fade";
+import { canAppear, shareOf } from "../appear-fade";
 import { buildWhenQuiet } from "../shader-keeping";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
@@ -950,7 +950,7 @@ export function createShipExhaust(
       30 + Math.min(90, Math.sqrt(size) * 34),
       [c.r / top, c.g / top, c.b / top],
       // A ship that runs dark does not give itself away in the fog.
-      (0.25 + 0.6 * Math.min(1, Math.sqrt(size))) * (1 - ember),
+      (0.25 + 0.6 * Math.min(1, Math.sqrt(size))) * (1 - ember) * shareOf(root),
     );
   }
   return {

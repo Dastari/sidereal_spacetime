@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { tellShields } from "./ship-shots-told";
 vi.mock("./shared-world-views", () => ({
   visibleShipMotion: (ctx: { contacts: string[] }) =>
     ctx.contacts.map((shipId) => ({ shipId })),
@@ -33,6 +34,7 @@ function table() {
       update,
       delete: (k: string) => rows.delete(k),
     },
+    iter: () => rows.values(),
     by_ship: {
       filter: (id: string) => [...rows.values()].filter((r) => r.shipId === id),
     },
@@ -42,6 +44,7 @@ function rig() {
   const db = {
     shieldSector: table(),
     shieldImpact: table(),
+    shieldImpactDue: table(),
     shipDisruption: table(),
     character: { id: { find: () => ({ connected: true }) } },
   };
@@ -194,6 +197,7 @@ describe("server shield banks", () => {
     const { ctx, db, step, charge } = rig();
     charge();
     resolveShipStrike(ctx, "home", [0, 1], 60, "emp", "gun");
+    tellShields(ctx);
     expect(db.shieldImpact.rows.size).toBe(1);
     expect(db.shipDisruption.rows.size).toBe(1);
     ctx.timestamp.microsSinceUnixEpoch += 3_000_000n;
@@ -206,8 +210,10 @@ describe("server shield banks", () => {
     const { ctx, db, step, charge } = rig();
     charge();
     charge("other");
-    const fire = (id: string) =>
+    const fire = (id: string) => {
       resolveShipStrike(ctx, id, [0, 5], 10, "thermal", "gun", [3, 4]);
+      tellShields(ctx);
+    };
     fire("home");
     const first = visibleShieldImpacts(ctx)[0];
     expect(first).toMatchObject({

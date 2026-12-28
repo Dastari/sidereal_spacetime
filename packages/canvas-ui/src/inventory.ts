@@ -160,7 +160,12 @@ import {
   type ItemCategory,
 } from "./item-details";
 import { isBulky } from "@sidereal/sim/carry-load";
-import { actionBarRect, drawActionBar } from "./action-bar";
+import {
+  actionBarRect,
+  drawActionBar,
+  ringBarRect,
+  showsRings,
+} from "./action-bar";
 import type { AbilityState } from "./skills-window";
 import { drawMedkitSlot, type MedkitHudState } from "./medkit-hud";
 export interface InventoryItem {
@@ -3004,6 +3009,7 @@ export function createInventoryUI(
       list?: readonly AbilityState[];
       use?: (id: string) => void;
     },
+    look?: Pick<Parameters<typeof drawActionBar>[2], "held" | "strength">,
   ) {
     current = { state, pending, status: assign ? current?.status : status };
     const entry = (id: string | undefined) => {
@@ -3026,7 +3032,8 @@ export function createInventoryUI(
         quickBindings[i] = undefined;
       quickBindings[i] ??= quickItem(i, state)?.id;
     }
-    drawActionBar(ui, r, {
+    const taken = drawActionBar(ui, r, {
+      ...look,
       abilities: abilities?.list,
       useAbility: abilities?.use,
       entries: Array.from({ length: 8 }, (_, n) =>
@@ -3075,12 +3082,21 @@ export function createInventoryUI(
         wireContext(hit, item);
         if (actions.useSupply && usedAtOnce(item.definitionId))
           hit.label = hit.label?.replace("review supply", "use now");
+        const c = ui.ctx,
+          { x, y, w } = hit.rect;
+        c.save();
+        if (showsRings(ui)) {
+          c.beginPath();
+          c.arc(x + w / 2, y + w / 2, w / 2 - 2, 0, Math.PI * 2);
+          c.clip();
+        }
         const wait = drawMedkitSlot(
           ui,
           hit.rect,
           item.definitionId,
           state.medkit,
         );
+        c.restore();
         if (wait) hit.label += `; ${wait}`;
       }
     }
@@ -3093,6 +3109,7 @@ export function createInventoryUI(
         d = item && definition(item);
       if (hit && d) tooltip(state, item, d, hit.rect, false);
     }
+    return taken;
   }
   function tooltip(
     state: InventoryState,
@@ -3877,7 +3894,9 @@ export function createInventoryUI(
     if (stack.windows.length && ui.height >= 500 && !options?.hideHotbar)
       hotbar(
         state,
-        actionBarRect(ui.width, ui.height),
+        showsRings(ui)
+          ? ringBarRect(ui.width, ui.height, abilities)
+          : actionBarRect(ui.width, ui.height),
         true,
         pending,
         undefined,
@@ -4032,14 +4051,11 @@ export function createInventoryUI(
   /** Beside the held item: where it would go, or why it cannot. */
   function drawHeldNote(text: string, box: Rect, refused: boolean) {
     const w = Math.min(ui.width - 16, textWidth(ui, text, 14) + 20);
-    const below = box.y + box.h + 8;
+    // Above it: what the thing is let go on, and the finger, are below.
+    const above = box.y - 34;
     const r = {
       x: Math.max(8, Math.min(box.x, ui.width - w - 8)),
-      // A finger hides what is below it.
-      y:
-        ui.pointerType === "touch" || below + 26 > ui.height - 8
-          ? Math.max(8, box.y - 34)
-          : below,
+      y: above < 8 ? box.y + box.h + 8 : above,
       w,
       h: 26,
     };
