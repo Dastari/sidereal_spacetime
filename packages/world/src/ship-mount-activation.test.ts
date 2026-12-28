@@ -6,6 +6,7 @@ import { mountOrigin, partPoint } from "@sidereal/sim/ship-defense";
 import { SHIP_OPERATOR } from "./ship-operator";
 import { resolveShipStrike, tickShipShields } from "./ship-shields";
 import {
+  flightsIn,
   stepMissileFlights,
   visibleMissiles,
   visibleOrdnanceImpacts,
@@ -192,6 +193,8 @@ function fixture(
       shipMissileFlight: rows("id"),
       shipMissileDue: rows("id"),
       shipOrdnanceImpact: rows("id"),
+      shipOrdnanceDown: rows("id"),
+      shipOrdnanceOwner: rows("id"),
       shipDisruption: rows("key"),
       shieldSector: rows("key"),
       shieldImpact: rows("key"),
@@ -1253,7 +1256,7 @@ test("breaking up a missile near a station offends nobody", () => {
     payload: "he",
   });
   fireShipMountAt(ctx, { ...cmd, mountId: "flak", localHeading: 0 });
-  expect([...ctx.db.shipMissileFlight.iter()]).toEqual([]);
+  expect(flightsIn(ctx, "home")).toEqual([]);
   expect(words()).toEqual([]);
 });
 test("ballistic missile salvo moves across several server frames, impacts only once then expires privately", () => {
@@ -2176,13 +2179,23 @@ test("a proximity shell breaks up a cluster without detonating payloads, crossin
       systemId: "home",
       x: x + dx,
       y: y + dy,
+      launchedMicros: ctx.timestamp.microsSinceUnixEpoch,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
       payload: "he",
     });
   }
   ctx.db.bodies = [{ bodyId: "rock", systemId: "home", x, y: y + 87 }];
   ctx.db.systemBody = { id: { find: () => ({ radius: 3 }) } };
   fireShipMountAt(ctx, { ...cmd, mountId: "flak", localHeading: 0 });
-  expect([...shots.iter()].map((m) => m.id)).toEqual(["far", "beyond", "own"]);
+  // No other gun finds them any more; the eye sees it with the next step.
+  expect(flightsIn(ctx, "home").map((m) => m.id)).toEqual([
+    "far",
+    "beyond",
+    "own",
+  ]);
+  expect(shots.count()).toBe(5n);
+  stepMissileFlights(ctx);
+  expect(shots.id.find("first")).toBeUndefined();
   expect([...ctx.db.shipOrdnanceImpact.iter()].map((m) => m.payload)).toEqual([
     "intercept",
     "intercept",
@@ -2198,7 +2211,7 @@ test("Umbrella: auto defence also breaks up a missile that flies at the ship it 
     arc = readShipArmament(ctx, shipId)!.arcs.find((a) => a.mount === "flak")!,
     [x, y] = mountOrigin(prefabById("rj.m.marauder")!, arc),
     shots = ctx.db.shipMissileFlight,
-    left = () => [...shots.iter()].map((m: any) => m.id);
+    left = () => flightsIn(ctx, "home").map((m) => m.id);
   const missile = (id: string, targetShipId: string, far: number, side = 0) =>
     shots.insert({
       ...{ id, targetShipId, shipId: "enemy", mountId: "pod", sequence: 1n },

@@ -141,9 +141,10 @@ def quay():
     r.wall("s", 4.0, ["rack.pallet.3"], AMBER)
     r.put("crate.stack.a", 8.0, 1.35, 0, DARK)
     r.put("drum.cable", 3.1, 0.8, 10, RED)
-    hang(r, "n", (("den.cagelamp.cold", 1.7), ("den.cagelamp.cold", 7.4), ("den.tube.cold", 11.5), ("den.net.2", 16.4), ("den.tube.dead", 18.4), ("den.notice.2", 21.2), ("den.cagelamp.red", 23.0)))
+    # Three pools of light: the floodlight at the berth, the tube over the board, red in the corner of the pump.
+    hang(r, "n", (("den.tube.cold", 11.5), ("den.net.2", 16.4), ("den.tube.dead", 18.4), ("den.notice.2", 21.2), ("den.cagelamp.red", 23.0)))
     hang(r, "e", (("den.cagelamp.green", 6.0),))
-    hang(r, "w", (("den.cagelamp.cold", 1.5), ("den.bracket", 5.5), ("den.old.dock", 3.4)))
+    hang(r, "w", (("den.cagelamp.red", 1.5), ("den.bracket", 5.5), ("den.old.dock", 3.4)))
     r.put("den.hose.floor.3", 13.2, 4.6, 80)
     r.put("den.lamp.cold", 7.6, 6.0, 330)
     r.put("den.lamp.red", 23.3, 6.3, 330)

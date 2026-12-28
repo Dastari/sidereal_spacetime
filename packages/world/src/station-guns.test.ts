@@ -1,3 +1,4 @@
+import { flightsIn } from "./missile-flight";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
@@ -48,6 +49,7 @@ let writes = 0;
 function table(primary: string, indexes: Record<string, string> = {}) {
   const rows = new Map<string, any>();
   const t: any = {
+    count: () => BigInt(rows.size),
     iter: () => [...rows.values()],
     insert: (r: any) => (writes++, rows.set(r[primary], r), r),
     [primary]: {
@@ -97,6 +99,7 @@ beforeEach(() => {
       bodyWorldMotion: table("bodyId", { by_system: "systemId" }),
       shipMissileFlight: table("id", { by_system: "systemId" }),
       shipOrdnanceImpact: table("id"),
+      shipOrdnanceDown: table("id"),
       shipWeaponCycle: table("key"),
       shipWeaponCharge: table("key"),
       shipMountActivation: table("key"),
@@ -256,9 +259,9 @@ describe("station guns", () => {
       payload: "he",
     });
     pass(0.5);
-    expect(ctx.db.shipMissileFlight.iter()).toEqual([]);
-    expect(ctx.db.shipOrdnanceImpact.iter()).toMatchObject([
-      { payload: "intercept" },
+    expect(flightsIn(ctx, "sol")).toEqual([]);
+    expect(ctx.db.shipOrdnanceDown.iter()).toMatchObject([
+      { id: "m", payload: "intercept" },
     ]);
     expect(strikes).toEqual([]);
   });

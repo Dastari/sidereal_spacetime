@@ -61,6 +61,25 @@ export const barrelOf = ({
   barrelMask,
 });
 
+type Trace = NonNullable<ReturnType<Db["shipTraceTold"]["key"]["find"]>>;
+/** A shot with the barrel it came from, unless the gun was changed since. */
+export function shotOf(
+  { key, shipId, mountId, sequence, activatedMicros, ...way }: Trace,
+  barrel:
+    | Pick<ReturnType<typeof barrelOf>, "sequence" | "component" | "barrelMask">
+    | null
+    | undefined,
+) {
+  const { localHeading, distanceM, hit } = way,
+    same = barrel?.sequence === sequence;
+  return {
+    ...{ key, shipId, mountId, sequence, activatedMicros },
+    ...{ localHeading, distanceM, hit },
+    component: same ? barrel!.component : "",
+    barrelMask: same ? barrel!.barrelMask : 0,
+  };
+}
+
 /** The shields that were hit since the last step. */
 export function tellShields({
   db,

@@ -449,6 +449,7 @@ if (restore) {
         await runner.step("ships", "area-passes", async () => {
           summary.area_passes = await areaPassSmoke({
             ...{ host, database, owner: a, observer: b, wait },
+            write: (query) => operatorSql(host, database, query),
             turn: (on) =>
               operator(
                 "operator_set_area_passes",

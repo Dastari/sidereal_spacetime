@@ -7,6 +7,9 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { formSeed } from "@sidereal/sim/rock-form";
+import { rockGrid } from "@sidereal/sim/rock-pieces";
+import { rockRim, rockShadow } from "../../ship-lamps/shadow-outlines";
+import { buffersOf, runRockJob } from "./job";
 import { expect, test, vi } from "vitest";
 import {
   createSpaceEnvironment,
@@ -48,7 +51,8 @@ test("queues the ore pattern with the mesh, without sending live body data", () 
       appearance: "iron",
       unrelated: () => {},
     };
-    make(body).detail(65);
+    const first = make(body);
+    first.detail(65);
     make({ ...body, id: "twin" }).detail(65);
     expect(build).toHaveBeenCalledTimes(1);
     const job = structuredClone(build.mock.calls[0]![0]);
@@ -57,6 +61,15 @@ test("queues the ore pattern with the mesh, without sending live body data", () 
       body: { seed: 9, radius: 12, appearance: "iron" },
       step: stepFor(madeFor(12), 65),
     });
+    expect(rockShadow(first.node, 1)).toBeUndefined();
+    const built = runRockJob(job);
+    const cells = rockGrid(body.seed, body.radius).solid;
+    const result = structuredClone(built, { transfer: buffersOf(built) });
+    expect(built[0]!.solid!.byteLength).toBe(0);
+    expect(cells.byteLength).toBeGreaterThan(0);
+    expect(result[0]!.solid).toEqual(cells);
+    build.mock.calls[0]![2](result);
+    expect(rockShadow(first.node, 1)?.outline).toEqual(rockRim(cells));
     const big = {
       seed: 9,
       radius: 60,
@@ -94,6 +107,10 @@ test("rocks of a field share their pictures, and each has its own place and size
       ({ node }) => node.getChildMeshes()[0] as InstancedMesh,
     );
   expect(a!.sourceMesh).toBe(b!.sourceMesh);
+  const shadow = rockShadow(near[0]!.node, 1)!;
+  const twin = rockShadow(near[1]!.node, 1)!;
+  expect(twin.outline).toBe(shadow.outline);
+  expect([shadow.scale, twin.scale]).toEqual([6, 6.3]);
   expect(ice!.sourceMesh).not.toBe(a!.sourceMesh);
   expect(large!.sourceMesh).not.toBe(a!.sourceMesh);
   expect(near.map(({ node }) => node.scaling.x)).toEqual([6, 6.3, 6, 12]);
