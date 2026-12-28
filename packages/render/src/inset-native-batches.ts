@@ -167,25 +167,38 @@ function rawPoints(geom: Mesh, kinds: readonly string[]): Points | undefined {
     vertices,
   };
 }
-function movedPoints(data: VertexData, matrix: Matrix): Points {
-  if (!isStill(matrix)) transformAuthoredVertices(data, matrix);
-  const vertices = data.positions!.length / 3;
+function movedPoints(source: VertexData, matrix: Matrix, shared = false): Points {
+  let data = source;
+  if (!isStill(matrix)) {
+    // Near points are already a private extraction. The same far shape can serve
+    // many placements. Copy its streams before moving it, without serializing it.
+    if (shared) {
+      data = new VertexData();
+      for (const [kind] of ATTR_FIELDS) {
+        const values = source[kind];
+        if (values) data[kind] = values.slice();
+      }
+      data.indices = source.indices!.slice();
+    }
+    transformAuthoredVertices(data, matrix);
+  }
+  // Slicing and joining only read these channels and write their own buffers.
+  const channels: PointChannel[] = [];
+  for (const [kind, stride] of ATTR_FIELDS) {
+    const values = data[kind];
+    if (values)
+      channels.push({
+        kind,
+        stride,
+        data: values instanceof Float32Array ? values : new Float32Array(values),
+        format: "float",
+      });
+  }
   return {
-    channels: ATTR_FIELDS.flatMap(([kind, stride]) =>
-      data[kind]
-        ? [
-            {
-              kind,
-              stride,
-              data: Float32Array.from(data[kind]),
-              format: "float",
-            },
-          ]
-        : [],
-    ),
+    channels,
     positions: data.positions!,
     indices: data.indices!,
-    vertices,
+    vertices: data.positions!.length / 3,
   };
 }
 const formatOf = ({ channels }: Points) =>
@@ -570,7 +583,7 @@ export function* insetNativeBatchSteps(
             ? raw[i]!
             : movedPoints(VertexData.ExtractFromMesh(geom, true, true), matrix),
           plain = farOfJoined(geom),
-          far = plain && movedPoints(plain.clone(), matrix);
+          far = plain && movedPoints(plain, matrix, true);
         extracted.push({
           mesh,
           geom,
