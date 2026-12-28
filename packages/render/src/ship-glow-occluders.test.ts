@@ -18,6 +18,7 @@ import { createGlowOccluders, setGlowOccludingActors } from "./glow-occluders";
 import {
   createShipGlowOccluders,
   glowPlacementAtTriangle,
+  type GlowPlacementRange,
 } from "./ship-glow-occluders";
 
 test("glow batches retain triangle placement lookup, independent hidden decks, fading and moving roots", () => {
@@ -546,7 +547,7 @@ test("rigid hatch masks follow their moving leaf without rebuilding or merging c
   }
 });
 
-test("moving joint finishes share a live mask per mount without rebaking static hull geometry", () => {
+test("everything that turns is one mask, which follows each part and loses only what is gone (#766)", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine),
     root = new TransformNode("ship", scene),
@@ -597,16 +598,42 @@ test("moving joint finishes share a live mask per mount without rebaking static 
     for (const light of lights)
       (light.material as PBRMaterial).emissiveColor = Color3.White();
     batch.set([hull, ...joints.filter((m) => !lights.includes(m))], lights);
-    const [deck, port, starboard] = batch.proxies;
-    expect(batch.proxies).toHaveLength(3);
-    expect(port.getTotalIndices()).toBe(108);
-    expect(port.metadata.glowPalette).toBe(true);
-    expect(starboard.metadata.glowPalette).toBe(true);
-    expect(glowPlacementAtTriangle(port, 25)).toBe("port");
+    const [deck, turning] = batch.proxies;
+    expect(batch.proxies).toHaveLength(2);
+    expect(batch.retained).toEqual([]);
+    expect(turning.getTotalIndices()).toBe(6 * 36);
+    expect(turning.metadata.glowPalette).toBe(true);
+    // Each corner of the mask is where the same corner of its part is.
+    const follows = (mask: Mesh) => {
+      const ranges = mask.metadata
+          .trianglePlacements as readonly GlowPlacementRange[],
+        read = new Map<number, number>(),
+        here = new Vector3(),
+        there = new Vector3();
+      for (const { start, count, sourceMeshId, placementId } of ranges) {
+        const part = joints.find((m) => m.uniqueId === sourceMeshId)!,
+          from = read.get(sourceMeshId) ?? 0;
+        expect(part.name).toContain(placementId);
+        read.set(sourceMeshId, from + count);
+        for (const [mesh, first, out] of [
+          [mask, start, here],
+          [part, from, there],
+        ] as const) {
+          const at = mesh.getIndices()![(first + count - 1) * 3 + 1]! * 3,
+            p = mesh.getVerticesData("position")!;
+          Vector3.TransformCoordinatesFromFloatsToRef(
+            ...[p[at]!, p[at + 1]!, p[at + 2]!],
+            ...[mesh.computeWorldMatrix(true), out],
+          );
+        }
+        expect(here.subtract(there).length()).toBeLessThan(1e-5);
+      }
+      return read.size;
+    };
     for (let frame = 0; frame < 20; frame++) {
       for (let i = 0; i < joints.length; i++) {
         const part = joints[i];
-        part.position.z = frame * 0.02;
+        part.position.z = frame * 0.02 * (i + 1);
         Quaternion.RotationAxisToRef(
           Vector3.Up(),
           frame * (i < 3 ? 0.04 : -0.03),
@@ -614,24 +641,21 @@ test("moving joint finishes share a live mask per mount without rebaking static 
         );
       }
       batch.update();
-      expect(batch.proxies[0]).toBe(deck);
-      expect(batch.proxies[1]).toBe(port);
-      expect(batch.proxies[2]).toBe(starboard);
-      expect(
-        port
-          .computeWorldMatrix(true)
-          .equals(joints[2].computeWorldMatrix(true)),
-      ).toBe(true);
-      expect(
-        starboard
-          .computeWorldMatrix(true)
-          .equals(joints[5].computeWorldMatrix(true)),
-      ).toBe(true);
+      expect(batch.proxies).toEqual([deck, turning]);
+      expect(follows(turning)).toBe(6);
     }
-    joints[1].position.y += 1;
+    // A lost part leaves the mask, the others keep turning in it.
+    joints[4].setEnabled(false);
+    joints[0].position.y += 1;
     batch.update();
-    expect(batch.retained).toEqual([joints[0], joints[2], joints[1]]);
     expect(batch.proxies).toHaveLength(2);
+    expect(batch.proxies[1].getTotalIndices()).toBe(5 * 36);
+    expect(follows(batch.proxies[1])).toBe(5);
+    // One that fades is drawn by itself, as before.
+    joints[2].visibility = 0.5;
+    batch.update();
+    expect(batch.retained).toEqual([joints[2]]);
+    expect(follows(batch.proxies[1])).toBe(4);
     batch.dispose();
     expect(joints.every((m) => !m.isDisposed())).toBe(true);
   } finally {
