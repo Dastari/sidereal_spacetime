@@ -165,11 +165,11 @@ describe("plain black around the rooms in view", () => {
     look(["wharf"], Infinity);
     expect(surround.complete).toBe(true);
     camera.setTarget(new Vector3(glass.a[0], glass.elevationM, -glass.a[1]));
-    camera.computeWorldMatrix(true);
+    camera.getViewMatrix(true);
     look(["wharf"], 0.016);
     expect(surround.complete).toBe(false);
     camera.setTarget(Vector3.Zero());
-    camera.computeWorldMatrix(true);
+    camera.getViewMatrix(true);
     look(["wharf"], 0.5);
     expect(surround.complete).toBe(false);
     look(["wharf"], 0.6);
