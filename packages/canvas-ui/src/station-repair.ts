@@ -209,6 +209,7 @@ export function createRepairWindow(
         [
           {
             id: "repair",
+            look: "place",
             title: `Repair ${nameText(read().ship)}`,
             icon: iconPainter("wrench"),
             rect,

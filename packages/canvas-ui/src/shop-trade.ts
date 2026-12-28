@@ -97,16 +97,11 @@ export function drawShopTrade(
       },
     );
   }
-  // A narrow screen gets a second row for the last one, so nothing of it is cut off.
+  // A narrow screen gets a second row for each, so nothing of it is cut off.
   const rows = lines.flatMap((text, i) =>
-    clampLines(
-      ui,
-      text,
-      w - 2,
-      i && !options.low ? 2 : 1,
-      14,
-      "label",
-    ).lines.map((line) => ({ line, i })),
+    clampLines(ui, text, w - 2, options.low ? 1 : 2, 14, "label").lines.map(
+      (line) => ({ line, i }),
+    ),
   );
   rows.forEach(({ line, i }, row) =>
     drawText(ui, line, r.x + 2, r.y + 2 + row * LINE, {

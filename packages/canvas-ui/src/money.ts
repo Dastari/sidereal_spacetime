@@ -32,13 +32,15 @@ export function drawMoneyIcon(ui: CanvasUI, r: Rect, currency: Currency) {
   c.save();
   c.imageSmoothingEnabled = true;
   c.imageSmoothingQuality = "high";
-  c.drawImage(
-    image,
-    r.x + (r.w - size) / 2,
-    r.y + (r.h - size) / 2,
-    size,
-    size,
-  );
+  const at = [r.x + (r.w - size) / 2, r.y + (r.h - size) / 2] as const;
+  // Where the letters are dark the ground is light, and gold needs an edge there.
+  if (Number.parseInt(palette.text.slice(3, 5), 16) < 0x80) {
+    c.shadowColor = "#2a1800";
+    c.shadowBlur = Math.max(2, size / 8) * ui.scale;
+    for (let i = 0; i < 3; i++) c.drawImage(image, ...at, size, size);
+    c.shadowBlur = 0;
+  }
+  c.drawImage(image, ...at, size, size);
   c.restore();
 }
 

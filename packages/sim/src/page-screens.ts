@@ -13,7 +13,10 @@ import {
   DESK_REACH_M,
   shopLayout,
 } from "@sidereal/content/station-shop-layout";
-import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import {
+  STATION_SHOPS,
+  type StationShop,
+} from "@sidereal/content/station-shops";
 import {
   stationGlass,
   deviceGlasses,
@@ -67,6 +70,18 @@ export interface PageScreenPlace {
 
 const DESK = { widthM: 0.62, heightM: 0.36, leanDeg: 18 };
 
+/** What the till of a shop and its windows wear: the look of its room, else that of the
+ * shop, else that of the place. */
+export function shopTheme(station: CompiledStation, shop: StationShop) {
+  const id = shopLayout(station, shop)?.rooms[0],
+    room = id === undefined ? undefined : station.rooms.get(id);
+  return (
+    room?.screenTheme ??
+    factionTheme(shop.faction) ??
+    placeTheme(station.plan, room)
+  );
+}
+
 function shopScreens(station: CompiledStation): PageScreenPlace[] {
   const { plan } = station;
   return STATION_SHOPS.flatMap((shop) => {
@@ -88,10 +103,7 @@ function shopScreens(station: CompiledStation): PageScreenPlace[] {
     const [wide, deep, high] = counter.size,
       kiosk = shop.kind === "kiosk",
       room = layout.rooms[0]!,
-      theme =
-        station.rooms.get(room)?.screenTheme ??
-        factionTheme(shop.faction) ??
-        placeTheme(plan, station.rooms.get(room)),
+      theme = shopTheme(station, shop),
       turn = ((counter.rotationDeg + wing.angleDeg) * Math.PI) / 180,
       [sin, cos] = [Math.sin(turn), Math.cos(turn)],
       [x, y] = wingToStation(wing, counter.at),

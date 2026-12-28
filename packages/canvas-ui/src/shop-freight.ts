@@ -304,6 +304,7 @@ export function createFreightWindow(
         [
           {
             id: "freight",
+            look: "place",
             title:
               ui.phone && view.balance !== undefined
                 ? view.name +

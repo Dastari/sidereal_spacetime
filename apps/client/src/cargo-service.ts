@@ -10,7 +10,7 @@ import {
   type DeckCargoHost,
 } from "./deck-cargo";
 import {
-  createServiceWindow,
+  createPlaceWindow,
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
 import { actionText, nameText } from "@sidereal/canvas-ui/kit";
@@ -167,7 +167,7 @@ export function openCargoService(
   // A direct drag owns the whole panel: it never shows the form and closes
   // the service when it commits, snaps back or is rejected.
   let direct = false;
-  const form = createServiceWindow(() => read(), close);
+  const form = createPlaceWindow(() => read(), close);
   const display: CanvasServiceView & { close(): boolean } = {
     draw: (ui) => (editor?.display ?? form).draw(ui),
     scroll: (delta, x, y) => (editor?.display ?? form).scroll(delta, x, y),

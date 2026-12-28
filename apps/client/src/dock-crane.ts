@@ -1,5 +1,5 @@
 import {
-  createServiceWindow,
+  createPlaceWindow,
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
 import { nameText, actionText } from "@sidereal/canvas-ui/kit";
@@ -56,7 +56,7 @@ export function openDockCrane(
     orders.clear();
     invalidate();
   }
-  const display = createServiceWindow(() => {
+  const display = createPlaceWindow(() => {
     const here = craneAtBerth(connection);
     const title = "Dock crane",
       rows: ServiceRow[] = [];

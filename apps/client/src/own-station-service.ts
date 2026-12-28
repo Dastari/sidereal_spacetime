@@ -11,7 +11,7 @@ import { createOperationId } from "./operation-id";
  */
 import { nameText } from "@sidereal/canvas-ui/kit";
 import {
-  createServiceWindow,
+  createPlaceWindow,
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
 import { sharedCatalog } from "@sidereal/content/manufacturing";
@@ -379,7 +379,7 @@ export function openOwnStationService(
       })),
     ];
   }
-  const display = createServiceWindow(() => {
+  const display = createPlaceWindow(() => {
     const own = ownStationHere(db);
     return {
       title: own ? nameText(own.name) : "How to build a station",

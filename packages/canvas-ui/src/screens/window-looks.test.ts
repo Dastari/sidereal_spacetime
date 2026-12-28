@@ -37,7 +37,7 @@ test("every window is read on its ground, on its fields and on its cards", () =>
         say(`text on ${name}`, contrast(c.text, on), 4.5);
         say(`soft on ${name}`, contrast(c.textSecondary, on), 4.5);
       }
-      for (const tone of ["danger", "warning", "success"] as const)
+      for (const tone of ["danger", "warning", "success", "accent"] as const)
         say(tone, contrast(c[tone], ground), 4.5);
       for (const mark of ["primary", "energy", "shield", "health"] as const)
         say(mark, contrast(c[mark], ground), 3);

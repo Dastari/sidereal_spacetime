@@ -1,6 +1,6 @@
 import { nameText } from "@sidereal/canvas-ui/kit";
 import {
-  createServiceWindow,
+  createPlaceWindow,
   type ServiceRow,
 } from "@sidereal/canvas-ui/service-window";
 import type { DbConnection } from "@sidereal/net";
@@ -58,7 +58,7 @@ export function openAtmosphereService(
   /** What the last command did, and what to do next. */
   let notice: readonly [string, string] | undefined;
   const { db } = connection;
-  const display = createServiceWindow(read, close);
+  const display = createPlaceWindow(read, close);
 
   function change(target?: Target) {
     generation++;

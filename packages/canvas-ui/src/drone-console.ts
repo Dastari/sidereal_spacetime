@@ -652,6 +652,7 @@ export function createDroneConsole(
         [
           {
             id: "drones",
+            look: "place",
             title: "Drone console",
             rect,
             minimumWidth: 320,

@@ -1,9 +1,10 @@
 import { SHIP_PLANS } from "@sidereal/content/prefabs";
 import { canvasPixels, fitScreen } from "@sidereal/content/screen-fit";
 import { SCREEN_GLASS } from "@sidereal/content/station-screen-glass";
+import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import { placeTheme } from "@sidereal/content/world-screens";
 import { expect, test } from "vitest";
-import { shipPageScreens, stationPageScreens } from "./page-screens";
+import { shipPageScreens, shopTheme, stationPageScreens } from "./page-screens";
 import { stationStructure } from "./station-structure";
 
 test("a board on a wall hangs beside the doors and never in one", () => {
@@ -40,6 +41,17 @@ test("the pirate port has orange terminals for public directions", () => {
   );
   expect(maps.length).toBeGreaterThan(0);
   for (const map of maps) expect(map.theme, map.id).toBe("riftjack");
+});
+
+test("a shop wears the look of its faction, else that of its room or station", () => {
+  const theme = (id: string) => {
+    const shop = STATION_SHOPS.find((s) => s.id === id)!;
+    return shopTheme(stationStructure(shop.planId!, 1)!, shop);
+  };
+  expect(theme("orion-quartermaster")).toBe("federation");
+  expect(theme("outpost-trader")).toBe("industrial");
+  // The clinic of the pirates has the terminals of the pirates.
+  expect(theme("port-clinic")).toBe("riftjack");
 });
 
 test("every panel on the station walls has a page and looks into its room", () => {

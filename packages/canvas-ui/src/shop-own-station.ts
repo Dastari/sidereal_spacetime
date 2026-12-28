@@ -392,6 +392,7 @@ export function stationCoreWindow(
         [
           {
             id: "core",
+            look: "place",
             title: "Place station core",
             rect,
             minimumWidth: 300,

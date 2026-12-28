@@ -491,6 +491,7 @@ import {
   machineScreens,
   type PageScreenPlace,
   shipPageScreens,
+  shopTheme,
   stationPageScreens,
 } from "@sidereal/sim/page-screens";
 import { usableFromHere } from "@sidereal/content/screen-fit";
@@ -591,6 +592,7 @@ import {
   type BodyReading,
 } from "./screen-effects";
 import { readWindowColours, writeWindowColours } from "./window-colours";
+import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import { factionTheme, placeTheme } from "@sidereal/content/world-screens";
 import { readStationChatter, writeStationChatter } from "./station-chatter";
 import { ideaInSpace, readIdeas, writeIdeas, type Idea } from "./ideas";
@@ -2971,12 +2973,16 @@ export default function App({
     : prefabShip
       ? shipScreenLayout.filter(isOnShipFor)
       : [];
-  /** Whose colours the windows of this place wear. */
+  const shopOpen = shopOfPanel(servicePanel)?.shopId,
+    openShop = STATION_SHOPS.find(({ id }) => id === shopOpen);
+  /** Whose colours the windows of this place wear. A shop may have its own. */
   const placeLook = stationNow
-    ? placeTheme(
-        stationNow.plan,
-        stationRoom ? stationNow.rooms.get(stationRoom) : undefined,
-      )
+    ? openShop?.planId === stationNow.plan.id
+      ? shopTheme(stationNow, openShop)
+      : placeTheme(
+          stationNow.plan,
+          stationRoom ? stationNow.rooms.get(stationRoom) : undefined,
+        )
     : prefabShip
       ? (factionTheme(prefabShip.doc.faction) ?? prefabShip.doc.theme)
       : "plain";
