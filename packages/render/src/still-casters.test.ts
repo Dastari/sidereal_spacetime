@@ -44,7 +44,7 @@ function ship() {
   person.material = plain;
   shadow.addShadowCaster(person);
   const bank = registerOwnedShadowCasterBank(root, parts),
-    merge = mergeStillCasters(shadow, parts, root),
+    merge = mergeStillCasters(shadow, [{ frame: root, sources: parts }]),
     map = shadow.getShadowMap()!;
   const list = (): readonly AbstractMesh[] =>
     map.getCustomRenderList!(0, map.renderList, map.renderList!.length) ??
@@ -124,4 +124,15 @@ test("it leaves the map as it was", () => {
   merge.dispose();
   expect(map.getCustomRenderList).toBe(null);
   expect(made.every((mesh) => mesh.isDisposed())).toBe(true);
+});
+
+test("hidden as a whole they draw nothing, and are still merged when they come back", () => {
+  const { map, root, person, list, pass } = ship();
+  pass(120);
+  const made = list().slice(2);
+  root.setEnabled(false);
+  expect(list().filter((mesh) => mesh.isEnabled())).toEqual([person]);
+  expect(list()).toEqual(map.renderList);
+  root.setEnabled(true);
+  expect(list().slice(2)).toEqual(made);
 });

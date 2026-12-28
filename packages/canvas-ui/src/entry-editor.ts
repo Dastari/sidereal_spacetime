@@ -303,7 +303,13 @@ export function createEntryEditor(
                 name.toUpperCase(),
                 box.x + box.w / 2,
                 box.y + box.h - size - 5,
-                { size, color, align: "center", width: box.w - 4 },
+                {
+                  size,
+                  color,
+                  align: "center",
+                  width: box.w - 10,
+                  least: size - 2,
+                },
               );
             },
           });

@@ -62,3 +62,23 @@ export function bindPingFog(
   to.setArray4("pingWave", wave);
   to.setArray4("pingFade", fade);
 }
+
+export const PING_FOG_WGSL = /* wgsl */ `
+uniform pingWave: array<vec4f, ${MOST_PINGS}>;
+uniform pingFade: array<vec4f, ${MOST_PINGS}>;
+uniform pingHue: vec4f;
+fn pingFog(at: vec2f) -> vec3f {
+  var sum: vec3f = vec3f(0.);
+  for (var i: i32 = 0; i < ${MOST_PINGS}; i++) {
+    if (f32(i) >= uniforms.pingHue.w) { break; }
+    let d = at - uniforms.pingWave[i].xy;
+    let r = max(length(d), .01);
+    var x: f32 = (r - uniforms.pingWave[i].z) / uniforms.pingFade[i].w;
+    let front = exp(-x * x);
+    let behind = select(0., exp(x * uniforms.pingFade[i].w / uniforms.pingWave[i].w), x < 0.);
+    sum.x += uniforms.pingFade[i].x * front + uniforms.pingFade[i].y * behind;
+    sum = vec3f(sum.x, sum.yz+(d / r * uniforms.pingFade[i].z * (front + .45 * behind) * smoothstep(0., 30., r)));
+  }
+  return sum;
+}
+`;

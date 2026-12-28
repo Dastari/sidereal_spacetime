@@ -126,7 +126,7 @@ export function createLightning(
         url !== lightningUrl(key, pick.next(key))
       )
         return;
-      const buffer = bank.get(url);
+      const buffer = bank.get(url, false);
       if (buffer) primed.set(key, bank.hold(buffer));
     });
   }
@@ -349,7 +349,11 @@ export function createLightning(
         for (const k of ["near", "group", "far", "return"] as const) prime(k);
       if (settings.ambience)
         for (const k of ["bed", "static"] as const)
-          void bank.preload(lightningUrl(k), true);
+          void bank.preload(
+            lightningUrl(k),
+            true,
+            k === "bed" ? "play" : "ahead",
+          );
     }
     if (!settings.effects) queue = [];
     else if (f.parts.length) {
@@ -371,7 +375,14 @@ export function createLightning(
         const sound =
           ready(p.key) ??
           (p.key === "near" || p.key === "group" ? ready("far") : undefined);
-        if (!sound) return true;
+        if (!sound) {
+          void bank.preload(
+            lightningUrl(p.key, pick.next(p.key)),
+            true,
+            "play",
+          );
+          return true;
+        }
         if (p.key !== "return") {
           const waves = Array.from(live).filter(
             (v) =>
@@ -403,6 +414,7 @@ export function createLightning(
           level: 0.16 * f.strength * variation(),
           cutoff: 4000,
         });
+      else void bank.preload(lightningUrl("static"), true, "play");
       crackleAt = now + 6 + Math.random() * 6;
     }
     for (const v of live) {

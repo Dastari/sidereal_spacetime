@@ -1,10 +1,11 @@
 /**
- * The one place for what the game says without being asked, at the helm and on foot: a line at the top
- * edge, one message at a time. A press sends it away. What still matters then (a pirate, a ship without
- * air) folds into its sign in the same row, and a press on that opens it again. Nothing of it stands in
- * the middle of the picture.
+ * The one place for what the game says without being asked, at the helm and on foot: a column at the
+ * bottom right, three at most, the newest last. With touch the thumbs have that corner: there it is one
+ * line at the top edge. A press sends a message away. What still matters then (a pirate, a ship without
+ * air) folds into its sign, and a press on that opens it again. Nothing of it stands in the middle of
+ * the picture.
  */
-import { drawPlate } from "./kit/display/hud";
+import { drawPlate, drawShade } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import {
   drawStripCell,
@@ -62,6 +63,8 @@ interface Entry {
 }
 export interface MessagesShown {
   readonly line?: Message;
+  /** As many as there is room for, the newest last. */
+  readonly lines: readonly Message[];
   /** Folded away, and still true. */
   readonly signs: readonly Message[];
   /** When the line is over. */
@@ -71,17 +74,20 @@ export interface MessagesShown {
 /** Remembers what was said and what the player sent away. Read it on every paint. */
 export function createMessageMemory() {
   const entries = new Map<string, Entry>();
-  let current: string | undefined,
+  let current: readonly string[] = [],
     readAt = 0;
   return {
-    /** `hushed`: something else has the place for now. */
+    /** `hushed`: something else has the place for now. `most`: so many at a time. */
     read(
       messages: readonly Message[],
       now: number,
       hushed = false,
+      most = 1,
     ): MessagesShown {
-      const before = current && entries.get(current);
-      if (before) before.shownMs += now - readAt;
+      for (const id of current) {
+        const before = entries.get(id);
+        if (before) before.shownMs += now - readAt;
+      }
       readAt = now;
       const live = new Set<Entry>();
       for (const message of messages) {
@@ -104,14 +110,14 @@ export function createMessageMemory() {
           event &&
           !entry.gone &&
           !over(entry) &&
-          (id === current || now - entry.since < WAITS_MS)
+          (current.includes(id) || now - entry.since < WAITS_MS)
         )
           live.add(entry);
         else if (now - entry.seen > knownS * 1000) entries.delete(id);
       }
       const left = [...live].filter((entry) => !entry.gone && !over(entry)),
         rank = ({ message }: Entry) => message.rank ?? 1,
-        [first] = hushed
+        shown = hushed
           ? []
           : left
               .filter((entry) => !entry.folded)
@@ -122,18 +128,30 @@ export function createMessageMemory() {
                   // What passes comes before what stays, and nobody is cut short.
                   Number(b.message.seconds !== undefined) -
                     Number(a.message.seconds !== undefined) ||
-                  Number(b.message.id === current) -
-                    Number(a.message.id === current) ||
+                  Number(current.includes(b.message.id)) -
+                    Number(current.includes(a.message.id)) ||
                   a.since - b.since,
-              );
-      current = first?.message.id;
+              )
+              .slice(0, most),
+        ends = shown.flatMap(({ message, shownMs }) =>
+          message.seconds === undefined
+            ? []
+            : [now + message.seconds * 1000 - shownMs],
+        );
+      // Whoever stands keeps the place, and the next one comes under it.
+      const stood = (e: Entry) => {
+          const i = current.indexOf(e.message.id);
+          return i < 0 ? most : i;
+        },
+        lines = [...shown]
+          .sort((a, b) => stood(a) - stood(b) || a.since - b.since)
+          .map((e) => e.message);
+      current = lines.map((m) => m.id);
       return {
-        line: first?.message,
+        line: shown[0]?.message,
+        lines,
         signs: left.filter((e) => e.folded).map((e) => e.message),
-        until:
-          first?.message.seconds === undefined
-            ? undefined
-            : now + first.message.seconds * 1000 - first.shownMs,
+        until: ends.length ? Math.min(...ends) : undefined,
       };
     },
     /** A press on the line. */
@@ -158,9 +176,10 @@ export function messagesShown(
   ui: CanvasUI,
   messages: readonly Message[],
   hushed = false,
+  most = 1,
   now = performance.now(),
 ) {
-  const shown = memory(ui).read(messages, now, hushed);
+  const shown = memory(ui).read(messages, now, hushed, most);
   if (shown.until !== undefined) ui.wake(Math.max(50, shown.until - now));
   return shown;
 }
@@ -339,6 +358,172 @@ export const drawMessage = (
       ui.invalidate();
     },
   });
+
+/** One message of the column at the bottom right: its sign at the edge, the words before it, no frame.
+ * It ends above `bottom`. A press sends it away, or folds it. */
+export function drawMessageRow(
+  ui: CanvasUI,
+  { right, bottom, w }: { right: number; bottom: number; w: number },
+  m: Message,
+  {
+    id = "message:" + m.id,
+    press = m.folds ? "fold" : "hide",
+    hide = () => {
+      memory(ui).dismiss(m.id);
+      ui.invalidate();
+    },
+    clock,
+  }: {
+    readonly id?: string;
+    readonly press?: string;
+    readonly hide?: (() => void) | false;
+    /** Runs out: `part` of it is left, `text` stands in the sign. */
+    readonly clock?: { readonly part: number; readonly text: string };
+  } = {},
+): Rect {
+  const c = ui.ctx,
+    color = toneOf(m),
+    touch = ui.pointerType === "touch",
+    cell = actionCell(m),
+    act = cell ? stripCellWidth(ui, cell) + 4 : 0,
+    actH = touch ? 40 : 28,
+    ring = clock ? 21 : 15,
+    room = w - 2 * ring - 12,
+    said = m.text
+      ? clampLines(ui, m.text, room, 2, m.title ? 14 : 15).lines
+      : [],
+    words = (m.title ? 20 : 0) + said.length * 18,
+    h = Math.max(2 * ring + 4, words) + (cell ? actH + 6 : 0),
+    r = { x: right - w, y: bottom - h, w, h },
+    edge = right - 2 * ring - 12,
+    y = r.y + Math.max(0, (2 * ring + 4 - words) / 2),
+    lit = hide && litOn(ui, id);
+  const used = Math.max(
+    m.title ? Math.min(room, textWidth(ui, m.title, 16)) : 0,
+    ...said.map((line) => textWidth(ui, line.trimEnd(), m.title ? 14 : 15)),
+    act,
+  );
+  drawShade(ui, { ...r, x: edge - used, w: right - edge + used });
+  c.save();
+  c.lineWidth = m.tone === "danger" || clock ? 3 : 1.75;
+  c.strokeStyle = alpha(color, clock ? 0.28 : 0.9);
+  c.beginPath();
+  c.arc(right - ring - 1, r.y + ring + 2, ring, 0, Math.PI * 2);
+  c.stroke();
+  if (clock) {
+    c.strokeStyle = color;
+    c.beginPath();
+    c.arc(
+      ...([right - ring - 1, r.y + ring + 2, ring, -Math.PI / 2] as const),
+      -Math.PI / 2 + Math.max(0, Math.min(1, clock.part)) * Math.PI * 2,
+    );
+    c.stroke();
+  }
+  c.restore();
+  if (clock)
+    drawText(ui, clock.text, right - ring - 1, r.y + ring - 8, {
+      ...{ size: 20, align: "center", color },
+    });
+  else
+    drawIcon(
+      ui,
+      { x: right - ring - 9, y: r.y + ring - 6, w: 16, h: 16 },
+      // What a press does, for whoever is about to press.
+      lit ? "close" : m.icon,
+      { color: lit ? palette.text : color },
+    );
+  if (m.title)
+    drawText(ui, m.title, edge, y, {
+      ...{ size: 16, color, align: "right", width: room, least: 13 },
+    });
+  said.forEach((line, i) =>
+    drawText(ui, line.trimEnd(), edge, y + (m.title ? 20 : 0) + 18 * i, {
+      ...{ size: m.title ? 14 : 15, align: "right", width: room },
+    }),
+  );
+  const left = edge - used;
+  if (hide) {
+    ui.hits.push({
+      ...{ id, label: saidOf(m, press), action: hide },
+      rect: {
+        ...{ x: left, y: r.y, w: right - left },
+        h: h - (cell ? actH + 6 : 0),
+      },
+    });
+    if (m.advice && m.advice !== m.text)
+      drawTooltip(
+        ui,
+        id,
+        { title: m.title ?? "", text: m.advice },
+        { side: "top", align: "end" },
+      );
+  }
+  if (cell)
+    drawStripCell(
+      ui,
+      { x: edge - act, y: bottom - actH, w: act, h: actH },
+      cell,
+    );
+  return { ...r, x: left, w: right - left };
+}
+
+/** What was folded away and still holds: a ring with its sign at the end of the column, with a word
+ * where one is given. Ends at `right`. */
+export function drawMessageRing(
+  ui: CanvasUI,
+  { right, bottom }: { right: number; bottom: number },
+  m: Pick<Message, "icon" | "tone" | "title" | "text" | "advice">,
+  {
+    id,
+    word,
+    press,
+    action,
+  }: {
+    readonly id: string;
+    readonly word?: string;
+    readonly press: string;
+    readonly action: () => void;
+  },
+): Rect {
+  const c = ui.ctx,
+    color = toneOf(m as Message),
+    lit = litOn(ui, id),
+    h = ui.pointerType === "touch" ? 44 : 30,
+    text = word ? textWidth(ui, word, 14) + 8 : 0,
+    r = { x: right - 30 - text, y: bottom - h, w: 30 + text, h },
+    y = r.y + h / 2;
+  drawShade(ui, r, 0.6);
+  c.save();
+  c.strokeStyle = alpha(color, lit ? 1 : 0.6);
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.arc(right - 15, y, 13, 0, Math.PI * 2);
+  c.stroke();
+  c.restore();
+  drawIcon(
+    ui,
+    { x: right - 23, y: y - 8, w: 16, h: 16 },
+    lit && press === "hide" ? "close" : m.icon,
+    { color },
+  );
+  if (word)
+    drawText(ui, word, right - 38, y - 8, {
+      ...{ size: 14, align: "right" },
+      color: lit ? palette.text : palette.muted,
+    });
+  ui.hits.push({ id, rect: r, label: saidOf(m as Message, press), action });
+  drawTooltip(
+    ui,
+    id,
+    { title: m.title ?? "", text: m.advice ?? m.text ?? "" },
+    { side: "top", align: "end" },
+  );
+  return r;
+}
+export const unfoldMessage = (ui: CanvasUI, { id }: Message) => {
+  memory(ui).unfold(id);
+  ui.invalidate();
+};
 
 /** Of a message that was folded: its sign. */
 export function drawMessageSign(ui: CanvasUI, at: Rect, m: Message): Rect {

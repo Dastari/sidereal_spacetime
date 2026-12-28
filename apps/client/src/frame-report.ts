@@ -160,6 +160,7 @@ export function createFrameReport() {
             uploadBytes: delta("uploadedBytes"),
             panelPaints: delta("repaints"),
             markPaints: delta("markPaints"),
+            partPaints: delta("pieces"),
             panelPixels: delta("panelPixels"),
             markPixels: delta("markPixels"),
             interpolationMs,

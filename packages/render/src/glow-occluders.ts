@@ -5,6 +5,7 @@ import type { Observer } from "@babylonjs/core/Misc/observable";
 import type { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import type { Scene } from "@babylonjs/core/scene";
+import { bodyShapes } from "./crew/joined-body";
 
 interface ActorRegistry {
   meshes: readonly AbstractMesh[];
@@ -32,6 +33,19 @@ export function setGlowOccludingActors(
   const registry = actorRegistry(scene);
   registry.meshes = [...meshes];
   for (const listener of [...registry.listeners]) listener();
+}
+
+/** The shapes of joined people are in no picture, so the active meshes of a layer lack them. */
+export function addBodyShapes(layer: GlowLayer, list: AbstractMesh[]) {
+  const scene = layer.mainTexture.getScene()!;
+  for (const shape of bodyShapes(scene))
+    if (
+      shape.isVisible &&
+      shape.isEnabled() &&
+      layer.hasMesh(shape) &&
+      shape.isInFrustum(scene.frustumPlanes)
+    )
+      list.push(shape);
 }
 
 /** Included-only glow masks need foreground geometry too. Registering an occluder
@@ -72,6 +86,19 @@ export function createGlowOccluders(layer: GlowLayer) {
     } else result.copyFrom(layer.neutralColor);
   };
   layer.customEmissiveColorSelector = select;
+  const target = layer.mainTexture,
+    list: AbstractMesh[] = [];
+  target.getCustomRenderList ??= (_face, own, length) => {
+    const current = own as AbstractMesh[] | null;
+    const scene = target.getScene()!;
+    if (current || !bodyShapes(scene).size) return current;
+    const active = scene.getActiveMeshes();
+    list.length = 0;
+    for (let i = 0; i < (length || active.length); i++)
+      list.push(active.data[i]!);
+    addBodyShapes(layer, list);
+    return list;
+  };
   function remove(mesh: Mesh) {
     const observer = tracked.get(mesh);
     if (!observer) return;

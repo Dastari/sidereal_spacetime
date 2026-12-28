@@ -1,3 +1,4 @@
+import { drawCrewName } from "./kit/display/stage";
 import { drawSwatch } from "./kit/charts/frame";
 import {
   CONTACTS,
@@ -59,6 +60,8 @@ function column(ui: CanvasUI, { x, y, w }: Rect) {
     const h = ui.wrap(text, w, size, "body").length * (size + 6);
     ui.paragraph(text, row(h), size, color);
   };
+  const crewName = (name: string, size: number) =>
+    drawCrewName(ui, name, row(2 * size + 4), size, "left");
   const rule = () => drawSeparator(ui, row(1, 14));
   function stories(selected: Story, choose: (s: Story) => void, h: number) {
     line("YOUR STORY", w >= 275 ? "FIRST PERK" : "", 16, palette.blue);
@@ -91,7 +94,16 @@ function column(ui: CanvasUI, { x, y, w }: Rect) {
         fontSize: 16,
       });
   }
-  return { row, line, words, rule, stories, factions, height: () => y - top };
+  return {
+    row,
+    line,
+    words,
+    crewName,
+    rule,
+    stories,
+    factions,
+    height: () => y - top,
+  };
 }
 
 export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
@@ -129,7 +141,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
     if (ui.phone) return ui.phone.storySpace(ui, l, page === "details");
     const m = Math.max(l.margin, 10),
       w = ui.width - m * 2;
-    const top = ui.height < 600 ? l.brand.y + 44 : Math.max(78, l.brand.y + 66);
+    const top = ui.height < 600 ? l.brand.y + 56 : Math.max(78, l.brand.y + 66);
     const bottom = l.bar.y + l.bar.h - 8;
     l.bar = { x: m, y: bottom - 58, w, h: 58 };
     const area = { x: m, y: top, w, h: l.bar.y - top - 12 };
@@ -166,8 +178,13 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
       : page === "stories" && small
         ? "Choose your story"
         : story.name;
-    const header = { ...l.bar, y: l.brand.y, h: l.left.y - l.brand.y - 12 };
-    header.h = ui.phone ? 48 : Math.min(64, header.h);
+    // In a single column the preview starts above the details panel.
+    // Reserve the same heading space on every page, including Review.
+    const header = {
+      ...l.bar,
+      y: l.brand.y,
+      h: ui.phone ? 48 : l.free.y - l.brand.y - 12,
+    };
     ui.panel(header, true);
     drawText(
       ui,
@@ -319,7 +336,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
     if (!small || page === "stories")
       panel(l.left, left, (c, h) => {
         if (review) {
-          c.words(nameText(name), palette.text, 20);
+          c.crewName(name, 20);
           gear(c);
           return;
         }
@@ -361,7 +378,7 @@ export function createBackgroundDraft(ui: CanvasUI, changed: () => void) {
             c.words(node.text, palette.muted, 15);
           }
         } else {
-          if (small && review) c.words(nameText(name), palette.text, 18);
+          if (small && review) c.crewName(name, 18);
           details(c);
           if (review === small) gear(c);
         }

@@ -1,3 +1,4 @@
+import { showSoon } from "./combat-told";
 import { serviceAir } from "./ship-air";
 import { isTestCopy, noteReload } from "./armoury";
 import { nothingIsLost } from "./drones";
@@ -239,6 +240,7 @@ export function useItemInternal(
           };
       if (action) ctx.db.combatAction.characterId.update(nextAction);
       else ctx.db.combatAction.insert(nextAction);
+      showSoon(a.actor.id);
     }
   }
 

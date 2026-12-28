@@ -33,8 +33,12 @@ import {
   type WebGPUShaderHarness,
 } from "./webgpu-shader-harness";
 import { material as environmentMaterial } from "./environment/index";
-import * as environmentShaders from "./environment/shaders";
-import { hyperspaceFragment } from "./environment/hyperspace";
+import * as glslEnvironment from "./environment/shaders";
+import * as wgslEnvironment from "./environment/shaders-wgsl";
+import {
+  hyperspaceFragment as glslJump,
+  hyperspaceFragmentWGSL,
+} from "./environment/hyperspace";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import { createCurtain } from "./jump-gate";
 import { createRingLight } from "./jump-gate/ring";
@@ -44,6 +48,7 @@ import "./screen-effects/shader";
 import "./jump-drive/lens";
 import { askBrowser, browserWanted } from "./webgpu-browser-check";
 import { createCargoPreview } from "./cargo-preview";
+import { createEntryBeam } from "./entry-beam";
 import { createStageSet } from "./character-stage-set";
 import { atlasEffect } from "./orbital-effects";
 import { createShipExhaust } from "./prefab-ship/exhaust";
@@ -94,6 +99,9 @@ import {
   flowBlendFragment,
   flowBodyFragment,
   flowSpeedFragment,
+  flowSpeedFragmentWGSL,
+  flowBodyFragmentWGSL,
+  flowBlendFragmentWGSL,
 } from "./environment/fog-flow";
 import { createFogStream } from "./environment/fog-stream";
 import { createAreaSky } from "./environment/area-sky";
@@ -120,17 +128,6 @@ import { stationStructure } from "@sidereal/sim/station-structure";
 import { createStationSurround } from "./station/surround";
 
 let harness: WebGPUShaderHarness;
-beforeAll(async () => {
-  // Fixtures never download textures; readiness must not gate effect creation.
-  vi.spyOn(BaseTexture.prototype, "isReady").mockReturnValue(true);
-  vi.spyOn(BaseTexture.prototype, "isReadyOrNotBlocking").mockReturnValue(true);
-  harness = await createWebGPUShaderHarness();
-}, 60_000);
-afterAll(() => {
-  harness?.dispose();
-  vi.restoreAllMocks();
-});
-
 const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 async function compileMaterial(material: Material, mesh: AbstractMesh) {
   await Promise.race([
@@ -183,7 +180,48 @@ function surface(): SurfaceGeometry {
   };
 }
 
-describe("custom shaders compile on WebGPU", () => {
+describe.each([false, true])("WebGPU native WGSL %s", (native) => {
+  const environmentShaders = native ? wgslEnvironment : glslEnvironment;
+  const hyperspaceFragment = native ? hyperspaceFragmentWGSL : glslJump;
+  const shaderLanguage = native ? ShaderLanguage.WGSL : ShaderLanguage.GLSL;
+  const stagesCompiled = () =>
+    native ? harness.modules.length : harness.glslStages.count;
+  beforeAll(async () => {
+    // Fixtures never download textures; readiness must not gate effect creation.
+    vi.spyOn(BaseTexture.prototype, "isReady").mockReturnValue(true);
+    vi.spyOn(BaseTexture.prototype, "isReadyOrNotBlocking").mockReturnValue(
+      true,
+    );
+    harness = await createWebGPUShaderHarness();
+    if (native) vi.spyOn(harness.engine, "prepareGlslangAndTintAsync");
+    vi.stubGlobal("location", { search: native ? "?wgsl=1" : "?wgsl=0" });
+  }, 60_000);
+  afterAll(() => {
+    harness?.dispose();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("compiles the entry beam and the moving platform rings", async () => {
+    const scene = sceneWithCamera();
+    const stage = createStageSet(scene, new BaseTexture(scene));
+    const platform = stage.createPlatform();
+    platform.set(1, 1, 1, 0.6);
+    const beam = createEntryBeam(new TransformNode("traveller", scene), false);
+    const column = scene.getMeshByName("entry-transit")!;
+    for (const mesh of [column, platform.floor]) {
+      const material = mesh.material as ShaderMaterial;
+      expect(material.options.shaderLanguage).toBe(shaderLanguage);
+      const before = stagesCompiled();
+      await material.forceCompilationAsync(mesh);
+      expect(stagesCompiled() - before).toBe(2);
+    }
+    const { failures } = await compileScene(scene);
+    expectClean(failures, "character stage");
+    beam.dispose();
+    scene.dispose();
+  }, 30_000);
+
   it("compiles the pattern in the shared paint", async () => {
     const scene = sceneWithCamera();
     const paint = new PBRMaterial("painted-hull", scene);
@@ -242,11 +280,11 @@ describe("custom shaders compile on WebGPU", () => {
     }
     const pings = createSensorPings(scene);
     const failed = harness.failures.length,
-      stages = harness.glslStages.count;
+      stages = stagesCompiled();
     await expect.poll(() => pings.prepare(), { timeout: 20_000 }).toBe(true);
     expectClean(harness.failures.slice(failed), "sensor ping");
     // The front, the hologram, and what answers: alone and as copies.
-    expect(harness.glslStages.count - stages).toBeGreaterThanOrEqual(8);
+    expect(stagesCompiled() - stages).toBeGreaterThanOrEqual(8);
     pings.dispose();
     scene.dispose();
   }, 30_000);
@@ -395,7 +433,7 @@ describe("custom shaders compile on WebGPU", () => {
     );
     const result = await compileScene(scene);
     expectClean(result.failures, "station surround");
-    expect(result.glsl).toBeGreaterThan(0);
+    expect(native ? result.modules : result.glsl).toBeGreaterThan(0);
     surround.dispose();
     scene.dispose();
   });
@@ -419,9 +457,9 @@ describe("custom shaders compile on WebGPU", () => {
     const scene = sceneWithCamera(),
       mesh = openRoomSample(scene);
     mesh.isVisible = true;
-    const { failures, glsl } = await compileScene(scene);
+    const { failures, glsl, modules } = await compileScene(scene);
     expectClean(failures, "open room");
-    expect(glsl).toBeGreaterThan(0);
+    expect(native ? modules : glsl).toBeGreaterThan(0);
     mesh.dispose(false, true);
     scene.dispose();
   }, 30_000);
@@ -445,7 +483,7 @@ describe("custom shaders compile on WebGPU", () => {
     const lamp = new PBRMaterial("emit_b", scene);
     gauge.material = lamp;
     new InstrumentGlass(lamp, gauge).cutoff = 0.5;
-    const glass = new StandardMaterial("instrument", scene, true);
+    const glass = new StandardMaterial("instrument", scene, !native);
     glass.disableLighting = true;
     new InstrumentMotion(glass);
     const mesh = CreateBox("glass", {}, scene);
@@ -456,14 +494,14 @@ describe("custom shaders compile on WebGPU", () => {
       false,
       4,
     );
-    const { failures, glsl } = await compileScene(scene);
+    const { failures, glsl, modules } = await compileScene(scene);
     expectClean(failures, "Orbital display batch");
-    expect(glsl).toBeGreaterThanOrEqual(2);
+    expect(native ? modules : glsl).toBeGreaterThanOrEqual(2);
     scene.dispose();
   });
   it("compiles the panels of a station, whose arrows run in the shader", async () => {
     const scene = sceneWithCamera(),
-      panel = new StandardMaterial("panel", scene, true),
+      panel = new StandardMaterial("panel", scene, !native),
       mesh = CreateBox("panel", {}, scene);
     new SignDisplay(panel);
     mesh.material = panel;
@@ -473,37 +511,43 @@ describe("custom shaders compile on WebGPU", () => {
       false,
       3,
     );
-    const { failures, glsl } = await compileScene(scene);
+    const { failures, glsl, modules } = await compileScene(scene);
     expectClean(failures, "station panels");
-    expect(glsl).toBeGreaterThan(0);
+    expect(native ? modules : glsl).toBeGreaterThan(0);
     scene.dispose();
   });
-  it("detects the sampler-parameter failure that broke WebGPU (control)", async () => {
-    const scene = sceneWithCamera();
-    environmentMaterial(
-      scene,
-      "sampler-parameter",
-      `precision highp float;varying vec2 vUV;uniform sampler2D nebula;
+  it.runIf(!native)(
+    "detects the sampler-parameter failure that broke WebGPU (control)",
+    async () => {
+      const scene = sceneWithCamera();
+      environmentMaterial(
+        scene,
+        "sampler-parameter",
+        `precision highp float;varying vec2 vUV;uniform sampler2D nebula;
 vec4 plate(sampler2D t,vec2 uv){return texture2D(t,uv);}
 void main(){gl_FragColor=plate(nebula,vUV);}`,
-    );
-    const { failures } = await compileScene(scene);
-    expect(failures).toHaveLength(1);
-    expect(failures[0]!.log).toContain(
-      "sampler constructor must appear at point of use",
-    );
-    scene.dispose();
-  });
+      );
+      const { failures } = await compileScene(scene);
+      expect(failures).toHaveLength(1);
+      expect(failures[0]!.log).toContain(
+        "sampler constructor must appear at point of use",
+      );
+      scene.dispose();
+    },
+  );
 
   it("compiles the weapon feel batches", async () => {
     const scene = sceneWithCamera();
     // These compile as they are made, so that they are warm before the first shot.
-    const stages = harness.glslStages.count;
+    const stages = stagesCompiled();
     const failed = harness.failures.length;
     const feel = createFeelPlayer(scene, new TransformNode("ship", scene));
-    await compileScene(scene);
+    // The generic probe box can also compile a default material. Count only
+    // the two weapon batches, including any stages compiled during creation.
+    for (const mesh of scene.meshes)
+      await mesh.material!.forceCompilationAsync(mesh);
     expectClean(harness.failures.slice(failed), "weapon feel shaders");
-    expect(harness.glslStages.count - stages).toBe(4);
+    expect(stagesCompiled() - stages).toBe(4);
     feel.dispose();
     scene.dispose();
   });
@@ -615,9 +659,14 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     wisps.mesh.setEnabled(true);
     stream.mesh.setEnabled(true);
     // The flow steps and interpolation draw into pictures of their own.
-    const flow = [flowSpeedFragment, flowBodyFragment, flowBlendFragment].map(
+    const flow = (
+      native
+        ? [flowSpeedFragmentWGSL, flowBodyFragmentWGSL, flowBlendFragmentWGSL]
+        : [flowSpeedFragment, flowBodyFragment, flowBlendFragment]
+    ).map(
       (fragmentShader, i) =>
         new EffectWrapper({
+          shaderLanguage,
           ...{ engine: scene.getEngine(), name: `flow-${i}`, fragmentShader },
           uniforms: [
             "field",
@@ -646,12 +695,12 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       }),
       rockLookOf(scene).stone,
     );
-    const { failures, glsl } = await compileScene(scene);
+    const { failures, glsl, modules } = await compileScene(scene);
     expectClean(
       failures,
       "combat, fog, lightning, rock and moving sky shaders",
     );
-    expect(glsl).toBeGreaterThanOrEqual(4);
+    expect(native ? modules : glsl).toBeGreaterThanOrEqual(4);
     for (const step of flow) step.dispose();
     stream.dispose();
     wisps.dispose();
@@ -721,13 +770,13 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     );
     skeleton.prepare(true);
     const failed = harness.failures.length,
-      stages = harness.glslStages.count;
+      stages = stagesCompiled();
     const part = body.subMeshes[0]!;
     await expect
       .poll(() => mask.isReadyForSubMesh(body, part), { timeout: 20_000 })
       .toBe(true);
     expectClean(harness.failures.slice(failed), "outline of a person");
-    expect(harness.glslStages.count - stages).toBeGreaterThanOrEqual(2);
+    expect(stagesCompiled() - stages).toBeGreaterThanOrEqual(2);
     expect(part.effect?.defines).toContain("NUM_BONE_INFLUENCERS 4");
     scene.dispose();
   }, 30_000);
@@ -797,7 +846,6 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       footprintCellsX: 2,
       footprintCellsY: 1,
     } as never);
-    createStageSet(scene, new BaseTexture(scene));
     const empty = {
       bounds: { x0: 0, y0: 0, x1: 2, y1: 2 },
       ...{ pieces: [], machines: [], stores: [] },
@@ -817,6 +865,49 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     scene.dispose();
   }, 60_000);
 
+  it.runIf(!native)(
+    "compiles both outlines and every picture pass without translators",
+    async () => {
+      const native = await createWebGPUShaderHarness();
+      const load = vi.spyOn(native.engine, "prepareGlslangAndTintAsync");
+      vi.stubGlobal("location", { search: "?wgsl=1" });
+      const scene = new Scene(native.engine);
+      new ArcRotateCamera("camera", 0.4, 1, 20, Vector3.Zero(), scene);
+      try {
+        createObjectOutline(scene);
+        createSelectionSilhouette(
+          scene,
+          [CreateBox("selected", {}, scene)],
+          "placement",
+        );
+        const names = Object.keys(ShaderStore.ShadersStore).filter(
+          (key) => key.startsWith("sidereal") && key.endsWith("FragmentShader"),
+        );
+        const passes = names.map((key) => {
+          expect(ShaderStore.ShadersStoreWGSL[key], key).toBeTruthy();
+          return new PostProcess(key, key.replace(/FragmentShader$/, ""), {
+            engine: native.engine,
+            shaderLanguage: ShaderLanguage.WGSL,
+          });
+        });
+        await compileScene(scene);
+        await expect
+          .poll(() => passes.every((pass) => pass.isReady()), {
+            timeout: 10000,
+          })
+          .toBe(true);
+        expect(native.modules.length).toBeGreaterThanOrEqual(names.length * 2);
+        expect(load).not.toHaveBeenCalled();
+        harness.modules.push(...native.modules);
+      } finally {
+        vi.unstubAllGlobals();
+        load.mockRestore();
+        scene.dispose();
+        native.dispose();
+      }
+    },
+    30000,
+  );
   it("registered sidereal post-process shaders", async () => {
     const scene = sceneWithCamera();
     createObjectOutline(scene);
@@ -844,16 +935,10 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
           expect(registered, file).toContain(key);
     // Any future ShaderStore post-process is compiled here too.
     for (const key of registered)
-      new PostProcess(
-        key,
-        key.replace(/FragmentShader$/, ""),
-        [],
-        [],
-        1,
-        null,
-        1,
-        harness.engine,
-      );
+      new PostProcess(key, key.replace(/FragmentShader$/, ""), {
+        engine: harness.engine,
+        shaderLanguage,
+      });
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "post processes and masks");
     expect(modules).toBeGreaterThanOrEqual(registered.length * 2);
@@ -884,7 +969,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     // They compile before they are shown.
     const scene = sceneWithCamera(),
       failed = harness.failures.length,
-      stages = harness.glslStages.count,
+      stages = stagesCompiled(),
       noise = createAreaNoise(scene),
       area = createAreaSky(scene, new TransformNode("sky-root", scene), noise),
       sky = { bind: area.bindLens, cube: () => undefined };
@@ -907,7 +992,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     const ring = createRadiationRing(scene).mesh;
     await ring.material!.forceCompilationAsync(ring);
     expectClean(harness.failures.slice(failed), "stars");
-    expect(harness.glslStages.count - stages).toBeGreaterThanOrEqual(14);
+    expect(stagesCompiled() - stages).toBeGreaterThanOrEqual(14);
     scene.dispose();
   });
 
@@ -934,58 +1019,90 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     }
   });
 
-  it("compiles the native plugins and weapon batches without requesting translators", async () => {
-    // Babylon caches by defines rather than language. Use a fresh engine for the experiment.
-    const native = await createWebGPUShaderHarness();
-    const load = vi.spyOn(native.engine, "prepareGlslangAndTintAsync");
-    vi.stubGlobal("location", { search: "?wgsl=1" });
-    const scene = new Scene(native.engine);
-    new ArcRotateCamera("camera", 0.4, 1, 20, Vector3.Zero(), scene);
-    try {
-      const hosts = [
-        createIceMaterial(scene, "ice"),
-        createNativeIceFinish(scene, "native-ice", false),
-        createNativeIceFinish(scene, "native-snow", true),
-        createNativeBasaltMaterial(scene, "basalt").material,
-      ];
-      dissolveMaterials(scene);
-      const display = new StandardMaterial("display", scene);
-      new InstrumentMotion(display);
-      for (const host of [...hosts, display, new PBRMaterial("fade", scene)]) {
-        const mesh = CreateBox(host.name, {}, scene);
-        mesh.material = host;
-        expect(host.shaderLanguage).toBe(ShaderLanguage.WGSL);
-        await host.forceCompilationAsync(mesh);
+  it.runIf(!native)(
+    "compiles the native plugins, weapons and world materials without requesting translators",
+    async () => {
+      // Babylon caches by defines rather than language. Use a fresh engine for the experiment.
+      const native = await createWebGPUShaderHarness();
+      const load = vi.spyOn(native.engine, "prepareGlslangAndTintAsync");
+      vi.stubGlobal("location", { search: "?wgsl=1" });
+      const scene = new Scene(native.engine);
+      new ArcRotateCamera("camera", 0.4, 1, 20, Vector3.Zero(), scene);
+      try {
+        const hosts = [
+          createIceMaterial(scene, "ice"),
+          createNativeIceFinish(scene, "native-ice", false),
+          createNativeIceFinish(scene, "native-snow", true),
+          createNativeBasaltMaterial(scene, "basalt").material,
+        ];
+        dissolveMaterials(scene);
+        const display = new StandardMaterial("display", scene);
+        new InstrumentMotion(display);
+        for (const host of [
+          ...hosts,
+          display,
+          new PBRMaterial("fade", scene),
+        ]) {
+          const mesh = CreateBox(host.name, {}, scene);
+          mesh.material = host;
+          expect(host.shaderLanguage).toBe(ShaderLanguage.WGSL);
+          await host.forceCompilationAsync(mesh);
+        }
+        const beforeWeapons = native.modules.length;
+        const combat = createCombatBatch(scene);
+        const feel = createFeelBatch(scene, new TransformNode("ship", scene), {
+          soft: 1,
+          solid: 1,
+        });
+        for (const mesh of [combat.mesh, ...feel.meshes])
+          await mesh.material!.forceCompilationAsync(mesh);
+        expect(native.modules.length - beforeWeapons).toBe(6);
+        const beforeWorld = native.modules.length;
+        openRoomSample(scene).isVisible = true;
+        const face = screenFace(scene, "native-glass", {
+          widthM: 2.4,
+          heightM: 1.35,
+          wallM: 0.1,
+          floorM: 1.8,
+          seeThrough: true,
+        });
+        const probe = CreateBox("native-world", {}, scene);
+        for (const material of scene.materials.slice()) {
+          if (material.getClassName() !== "ShaderMaterial") continue;
+          expect(material.shaderLanguage, material.name).toBe(
+            ShaderLanguage.WGSL,
+          );
+          const mesh = scene.meshes.find((mesh) => mesh.material === material);
+          await material.forceCompilationAsync(mesh ?? probe);
+        }
+        expect(native.modules.length - beforeWorld).toBeGreaterThanOrEqual(4);
+        face.dispose();
+        expect(load).not.toHaveBeenCalled();
+        expect(native.glslStages.count).toBe(0);
+        const text = native.modules.join("\n");
+        // Babylon 9.40 uses the shared uniforms block. Newer WGSL processors
+        // move material plugin fields into the declared Material buffer.
+        expect(text).toMatch(
+          /\b(?:uniforms|_uniformsMaterial)\.nativeLavaPulse\b/,
+        );
+        for (const marker of [
+          "iceScatter",
+          "ncSnow",
+          "ncScatter",
+          "screenInk",
+          "mesh.visibility < 0.996",
+        ])
+          expect(text.includes(marker), marker).toBe(true);
+        harness.modules.push(...native.modules);
+      } finally {
+        vi.unstubAllGlobals();
+        load.mockRestore();
+        scene.dispose();
+        native.dispose();
       }
-      const beforeWeapons = native.modules.length;
-      const combat = createCombatBatch(scene);
-      const feel = createFeelBatch(scene, new TransformNode("ship", scene), {
-        soft: 1,
-        solid: 1,
-      });
-      for (const mesh of [combat.mesh, ...feel.meshes])
-        await mesh.material!.forceCompilationAsync(mesh);
-      expect(native.modules.length - beforeWeapons).toBe(6);
-      expect(load).not.toHaveBeenCalled();
-      expect(native.glslStages.count).toBe(0);
-      const text = native.modules.join("\n");
-      for (const marker of [
-        "iceScatter",
-        "ncSnow",
-        "ncScatter",
-        "uniforms.nativeLavaPulse",
-        "screenInk",
-        "mesh.visibility < 0.996",
-      ])
-        expect(text.includes(marker), marker).toBe(true);
-      harness.modules.push(...native.modules);
-    } finally {
-      vi.unstubAllGlobals();
-      load.mockRestore();
-      scene.dispose();
-      native.dispose();
-    }
-  }, 60000);
+    },
+    60000,
+  );
 
   it("material plugins on PBR and standard materials", async () => {
     const scene = sceneWithCamera();
@@ -999,7 +1116,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       createNativeBasaltMaterial(scene, "basalt").material,
     ];
     for (const host of glslHosts)
-      expect(host.shaderLanguage, host.name).toBe(ShaderLanguage.GLSL);
+      expect(host.shaderLanguage, host.name).toBe(shaderLanguage);
     // Hull paint: every paint role, on both PBR and standard sources.
     const hull = new TransformNode("hull", scene);
     const painter = createHullPaintBinding(
@@ -1031,14 +1148,15 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     const { failures, modules, glsl } = await compileScene(scene);
     expectClean(failures, "material plugins");
     expect(modules).toBeGreaterThanOrEqual(30);
-    expect(glsl).toBeGreaterThanOrEqual(8);
+    expect(native ? modules : glsl).toBeGreaterThanOrEqual(8);
     scene.dispose();
   }, 120_000);
 
-  it.each([
+  const geology = [
     ["GLSL", true],
     ["WGSL", false],
-  ] as const)(
+  ] as const;
+  it.each(geology.filter(([, forceGLSL]) => !native || !forceGLSL))(
     "compiles every ground of the planets and moons in %s",
     async (_, forceGLSL) => {
       const scene = sceneWithCamera();
@@ -1085,6 +1203,13 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     120_000,
   );
 
+  it.runIf(native)(
+    "never needs a GLSL stage during native scene preparation",
+    () => {
+      expect(harness.glslStages.count).toBe(0);
+      expect(harness.engine.prepareGlslangAndTintAsync).not.toHaveBeenCalled();
+    },
+  );
   // Last, so that it sees the shaders of all tests above.
   it.runIf(browserWanted)(
     "a real browser takes every one of them",
@@ -1092,7 +1217,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       const modules = [...new Set(harness.modules)],
         refused = (await askBrowser(modules)).filter(Boolean);
       expect(refused).toEqual([]);
-      expect(modules.length).toBeGreaterThan(200);
+      expect(modules.length).toBeGreaterThan(native ? 120 : 200);
     },
     60_000,
   );

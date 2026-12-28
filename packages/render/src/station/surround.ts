@@ -7,6 +7,8 @@
  * covers what lies behind the walls and nothing inside them. In front of a window
  * or a way out it lies lower, so that a docked ship stands there on black.
  */
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
@@ -225,8 +227,11 @@ export function createStationSurround(scene: Scene) {
     material = new ShaderMaterial(
       "station-surround",
       scene,
-      { vertexSource, fragmentSource },
+      useNativeShaders(scene) ? nativeSource : { vertexSource, fragmentSource },
       {
+        shaderLanguage: useNativeShaders(scene)
+          ? ShaderLanguage.WGSL
+          : ShaderLanguage.GLSL,
         attributes: ["position"],
         uniforms: [
           "fromClip",
@@ -557,3 +562,105 @@ export function createStationSurround(scene: Scene) {
   };
 }
 export type StationSurround = ReturnType<typeof createStationSurround>;
+
+const nativeSource = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+uniform fromClip: mat4x4f;
+varying vFar: vec4f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.vFar = uniforms.fromClip * vec4f(vertexInputs.position.xy, 0.9, 1.0);
+  vertexOutputs.position = vec4f(vertexInputs.position.xy, 0.5, 1.0);
+}`,
+  fragmentSource: /* wgsl */ `
+varying vFar: vec4f;
+uniform toClip: mat4x4f;
+uniform shipPlace: array<vec4f, ${SHIPS}>;
+uniform shipSize: array<vec4f, ${SHIPS}>;
+uniform eye: vec3f;
+uniform look: vec4f;
+uniform counts: vec3f;
+uniform roomPlace: array<vec4f, ${ROOMS}>;
+uniform roomSize: array<vec4f, ${ROOMS}>;
+uniform pitPlace: array<vec4f, ${PITS}>;
+uniform pitSize: array<vec4f, ${PITS}>;
+uniform openingEnds: array<vec4f, ${OPENINGS}>;
+uniform openingSize: array<vec4f, ${OPENINGS}>;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  var dir: vec3f = normalize(fragmentInputs.vFar.xyz / fragmentInputs.vFar.w - uniforms.eye);
+  dir += select(vec3f(0.0), vec3f(1.0), abs(dir) < vec3f(1e-5)) * 2e-5;
+  var leaves: f32 = -1.0;
+  for (var i: i32 = 0; i < ${ROOMS}; i++) {
+    if (f32(i) >= uniforms.counts.x) { break; }
+    let place = uniforms.roomPlace[i];
+    let size = uniforms.roomSize[i];
+    let start = uniforms.eye.xz - place.xy;
+    let u = place.zw;
+    let v = vec2f(-u.y, u.x);
+    let p = vec3f(dot(start, u), uniforms.eye.y, dot(start, v));
+    var d: vec3f = vec3f(dot(dir.xz, u), dir.y, dot(dir.xz, v));
+    d += select(vec3f(0.0), vec3f(1.0), abs(d) < vec3f(1e-5)) * 2e-5;
+    let t0 = (vec3f(-size.x, size.z, -size.y) - p) / d;
+    let t1 = (vec3f(size.x, size.w, size.y) - p) / d;
+    let near = min(t0, t1);
+    let far = max(t0, t1);
+    let enter = max(max(near.x, near.y), near.z);
+    var leave: f32 = min(min(far.x, far.y), far.z);
+    let ground = (size.z + ${BELOW_M.toFixed(2)} - p.y) / d.y;
+    let at = abs(p.xz + d.xz * ground);
+    if (d.y < 0.0 && ground > 0.0 && at.x < size.x - ${WALL_M.toFixed(2)} && at.y < size.y - ${WALL_M.toFixed(2)}) { leave = max(leave, ground - ${CHANNEL_M.toFixed(2)} / d.y); }
+    if (leave > max(enter, 0.0)) { leaves = max(leaves, leave); }
+  }
+  if (dir.y < 0.0) { for (var i: i32 = 0; i < ${PITS}; i++) {
+    if (f32(i) >= uniforms.counts.z) { break; }
+    let place = uniforms.pitPlace[i];
+    let size = uniforms.pitSize[i];
+    let t = (size.z - uniforms.eye.y) / dir.y;
+    let at = uniforms.eye.xz + dir.xz * t - place.xy;
+    let u = place.zw;
+    if (t > 0.0 && abs(dot(at, u)) < size.x && abs(dot(at, vec2f(-u.y, u.x))) < size.y) { leaves = max(leaves, (size.w - uniforms.eye.y) / dir.y); }
+  } }
+  var clear: f32 = 0.0;
+  for (var i: i32 = 0; i < ${OPENINGS}; i++) {
+    if (f32(i) >= uniforms.counts.y) { break; }
+    let ends = uniforms.openingEnds[i];
+    let size = uniforms.openingSize[i];
+    var along: vec2f = ends.zw - ends.xy;
+    let width = length(along);
+    along /= width;
+    let out2 = vec2f(-along.y, along.x);
+    let outward = dot(dir.xz, out2);
+    if (size.w > 0.5 && outward > 0.0) {
+      let t = dot(ends.xy - uniforms.eye.xz, out2) / outward;
+      let hit = uniforms.eye + dir * t;
+      let u = dot(hit.xz - ends.xy, along);
+      if (t > 0.0 && hit.y > size.x && hit.y < size.z && u > 0.0 && u < width && dot(uniforms.eye.xz + dir.xz * leaves - ends.xy, out2) < 1.2) { clear = max(clear, size.y); }
+    }
+  }
+  var under: f32 = 0.0;
+  for (var i: i32 = 0; i < ${SHIPS}; i++) {
+    let place = uniforms.shipPlace[i];
+    let size = uniforms.shipSize[i];
+    if (size.x <= 0.0 || dir.y >= 0.0) { break; }
+    let ground = (size.z - uniforms.eye.y) / dir.y;
+    let at = uniforms.eye.xz + dir.xz * ground - place.xy;
+    let away = dot(at, place.zw);
+    let side = abs(dot(at, vec2f(-place.w, place.z)));
+    if (away > -${SHIP_TOP_M.toFixed(1)} && away < size.y && side < size.x) { under = max(under, ground - ${BELOW_SHIPS_M.toFixed(1)} / dir.y); }
+  }
+  let alpha = uniforms.look.x * (1.0 - clear);
+  if (alpha < 0.002) { discard; }
+  var reach: f32 = select(uniforms.look.w, leaves, leaves > 0.0);
+  if (under > 0.0) { reach = max(reach, under); }
+  var depth: f32 = uniforms.look.z;
+  if (reach > 0.0) {
+    let at = uniforms.toClip * vec4f(uniforms.eye + dir * reach, 1.0);
+    depth = at.z / at.w;
+    if (uniforms.look.y < 0.5) { depth = depth * 0.5 + 0.5; }
+  }
+  fragmentOutputs.fragDepth = clamp(depth, 0.0, 1.0);
+  fragmentOutputs.color = vec4f(0.0, 0.0, 0.0, alpha);
+}`,
+};

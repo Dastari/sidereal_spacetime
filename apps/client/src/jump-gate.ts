@@ -104,23 +104,26 @@ export const inHyperspace = (db: Db, shipId: string) =>
   [...(db.visibleShipJumpDrives?.iter() ?? [])].some(
     (drive) => drive.shipId === shipId && drive.phase === "transit",
   );
+/** Keep the jump instructions clear through arrival, even once the ship is in the new system. */
+export function jumpInProgress(db: Db, shipId: string, leaving?: string) {
+  const active = (phase: string, to: string) =>
+    using(phase) && (leaving === undefined || (!!to && to !== leaving));
+  const drive = db.visibleShipJumpDrives?.shipId.find(shipId);
+  if (drive && active(drive.phase, drive.targetSystemId)) return true;
+  for (const gate of db.visibleTransitGates?.iter() ?? [])
+    if (
+      gate.activeShipId === shipId &&
+      active(gate.phase, gate.destinationSystemId)
+    )
+      return true;
+  return false;
+}
 /** From the order on, for everybody aboard: this ship goes to a star system whose stations are not known yet. */
 export function leavesSystem(db: Db) {
   const ship = db.visibleShipMotion.shipId.find(
     activeCharacter(db)?.shipId ?? "",
   );
-  if (!ship) return false;
-  const away = (phase: string, to: string) =>
-    using(phase) && !!to && to !== ship.systemId;
-  const drive = db.visibleShipJumpDrives?.shipId.find(ship.shipId);
-  return (
-    (!!drive && away(drive.phase, drive.targetSystemId)) ||
-    [...(db.visibleTransitGates?.iter() ?? [])].some(
-      (gate) =>
-        gate.activeShipId === ship.shipId &&
-        away(gate.phase, gate.destinationSystemId),
-    )
-  );
+  return !!ship && jumpInProgress(db, ship.shipId, ship.systemId);
 }
 const secondsIn = (row: { phaseStartedAtMicros: bigint }, now: number) =>
   now - Number(row.phaseStartedAtMicros) / 1e6;
@@ -278,7 +281,7 @@ export function driveStateOf(
     // What the server says of the part itself; the reason of the last refusal stays after a repair.
     damaged: !!hit && hit.hp < hit.maxHp / 2,
     destroyed: !!hit && hit.hp <= 0,
-    dark: !!power && power.generationW <= 0 && power.energyJ <= 0,
+    dark: !!power && power.generationW === 0 && power.energyJ === 0,
   };
 }
 

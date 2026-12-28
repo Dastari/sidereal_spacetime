@@ -388,9 +388,9 @@ export function createWeaponSound(
       space !== "vacuum" &&
       !bank.get(path(name + ".room"))
     )
-      void bank.preload(path(name + ".room"));
+      void bank.preload(path(name + ".room"), false, "play");
     if (!bank.get(path(name))) {
-      void bank.preload(path(name));
+      void bank.preload(path(name), false, "play");
       return;
     }
     if (cue.kind === "shot") return shot(name, id, shooter, place, delay);

@@ -53979,6 +53979,45 @@
   {
     "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
+    "id": "station/furnish-r008/cargo/bay.ore.crystal",
+    "name": "Bay ore crystal",
+    "group": "Interiors",
+    "category": "Station cargo",
+    "triangles": 727,
+    "piece": {
+      "set": "station",
+      "id": "bay.ore.crystal"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/cargo.glb",
+    "materials": [],
+    "id": "station/furnish-r008/cargo/bay.ore.ice",
+    "name": "Bay ore ice",
+    "group": "Interiors",
+    "category": "Station cargo",
+    "triangles": 727,
+    "piece": {
+      "set": "station",
+      "id": "bay.ore.ice"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/cargo.glb",
+    "materials": [],
+    "id": "station/furnish-r008/cargo/bay.ore.iron",
+    "name": "Bay ore iron",
+    "group": "Interiors",
+    "category": "Station cargo",
+    "triangles": 725,
+    "piece": {
+      "set": "station",
+      "id": "bay.ore.iron"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/cargo.glb",
+    "materials": [],
     "id": "station/furnish-r008/cargo/cage.2",
     "name": "Cage 2",
     "group": "Interiors",
@@ -54091,6 +54130,58 @@
     "piece": {
       "set": "station",
       "id": "lifter"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/cargo.glb",
+    "materials": [],
+    "id": "station/furnish-r008/cargo/mark.arrow.2",
+    "name": "Mark arrow 2",
+    "group": "Interiors",
+    "category": "Station cargo",
+    "triangles": 6,
+    "piece": {
+      "set": "station",
+      "id": "mark.arrow.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/cargo.glb",
+    "materials": [],
+    "id": "station/furnish-r008/cargo/mark.bay.3",
+    "name": "Mark bay 3",
+    "group": "Interiors",
+    "category": "Station cargo",
+    "triangles": 50,
+    "piece": {
+      "set": "station",
+      "id": "mark.bay.3"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/cargo.glb",
+    "materials": [],
+    "id": "station/furnish-r008/cargo/mark.cross.4",
+    "name": "Mark cross 4",
+    "group": "Interiors",
+    "category": "Station cargo",
+    "triangles": 20,
+    "piece": {
+      "set": "station",
+      "id": "mark.cross.4"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/cargo.glb",
+    "materials": [],
+    "id": "station/furnish-r008/cargo/mark.line.4",
+    "name": "Mark line 4",
+    "group": "Interiors",
+    "category": "Station cargo",
+    "triangles": 4,
+    "piece": {
+      "set": "station",
+      "id": "mark.line.4"
     }
   },
   {
@@ -54317,6 +54408,32 @@
   {
     "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
+    "id": "station/furnish-r008/combat/mark.ring.6",
+    "name": "Mark ring 6",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 264,
+    "piece": {
+      "set": "station",
+      "id": "mark.ring.6"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
+    "id": "station/furnish-r008/combat/mark.zone.6",
+    "name": "Mark zone 6",
+    "group": "Interiors",
+    "category": "Station combat",
+    "triangles": 76,
+    "piece": {
+      "set": "station",
+      "id": "mark.zone.6"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/combat.glb",
+    "materials": [],
     "id": "station/furnish-r008/combat/mat.corner.2",
     "name": "Mat corner 2",
     "group": "Interiors",
@@ -54533,6 +54650,19 @@
     "piece": {
       "set": "station",
       "id": "screen.wall.4"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/control.glb",
+    "materials": [],
+    "id": "station/furnish-r008/control/table.lanes.4",
+    "name": "Table lanes 4",
+    "group": "Interiors",
+    "category": "Station control",
+    "triangles": 874,
+    "piece": {
+      "set": "station",
+      "id": "table.lanes.4"
     }
   },
   {
@@ -56564,6 +56694,32 @@
     }
   },
   {
+    "path": "/assets/station/furnish-r008/drones.glb",
+    "materials": [],
+    "id": "station/furnish-r008/drones/mark.drone.3",
+    "name": "Mark drone 3",
+    "group": "Interiors",
+    "category": "Station drones",
+    "triangles": 380,
+    "piece": {
+      "set": "station",
+      "id": "mark.drone.3"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/drones.glb",
+    "materials": [],
+    "id": "station/furnish-r008/drones/rack.drones.3",
+    "name": "Rack drones 3",
+    "group": "Interiors",
+    "category": "Station drones",
+    "triangles": 1764,
+    "piece": {
+      "set": "station",
+      "id": "rack.drones.3"
+    }
+  },
+  {
     "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
     "id": "station/furnish-r008/gantry/gantry.bracket.1",
@@ -58238,6 +58394,19 @@
     "piece": {
       "set": "station",
       "id": "screen.wall.1"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/office.glb",
+    "materials": [],
+    "id": "station/furnish-r008/office/seal.floor.5",
+    "name": "Seal floor 5",
+    "group": "Interiors",
+    "category": "Station office",
+    "triangles": 402,
+    "piece": {
+      "set": "station",
+      "id": "seal.floor.5"
     }
   },
   {
@@ -66580,7 +66749,7 @@
     "name": "Floor glass run 1",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 314,
+    "triangles": 310,
     "piece": {
       "set": "station",
       "id": "floor.glass.run.1"
@@ -66593,7 +66762,7 @@
     "name": "Floor glass run 2",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 314,
+    "triangles": 310,
     "piece": {
       "set": "station",
       "id": "floor.glass.run.2"
@@ -66606,7 +66775,7 @@
     "name": "Floor glass run 4",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 334,
+    "triangles": 326,
     "piece": {
       "set": "station",
       "id": "floor.glass.run.4"
@@ -66619,7 +66788,7 @@
     "name": "Floor grate run 1",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 346,
+    "triangles": 342,
     "piece": {
       "set": "station",
       "id": "floor.grate.run.1"
@@ -66632,7 +66801,7 @@
     "name": "Floor grate run 2",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 388,
+    "triangles": 384,
     "piece": {
       "set": "station",
       "id": "floor.grate.run.2"
@@ -66645,7 +66814,7 @@
     "name": "Floor grate run 4",
     "group": "Structure",
     "category": "Station structure",
-    "triangles": 492,
+    "triangles": 484,
     "piece": {
       "set": "station",
       "id": "floor.grate.run.4"

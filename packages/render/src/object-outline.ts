@@ -1,3 +1,7 @@
+import "@babylonjs/core/ShadersWGSL/ShadersInclude/bonesDeclaration";
+import "@babylonjs/core/ShadersWGSL/ShadersInclude/bonesVertex";
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "./native-shaders";
 /** A single silhouette shared by selected objects and all parts of a moving
  * furnishing. The mask has its own colour target, independent of the scene's
  * WebGPU pre-pass attachments. No extra passes while inactive. */
@@ -15,6 +19,25 @@ import { Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 
 // People are drawn with a skeleton, and their outline follows it.
+const vertexWGSL = /* wgsl */ `
+attribute position: vec3f;
+#include<bonesDeclaration>
+uniform world: mat4x4f;
+uniform viewProjection: mat4x4f;
+uniform nearer: vec3f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  var finalWorld = uniforms.world;
+#include<bonesVertex>
+  vertexOutputs.position = uniforms.viewProjection * finalWorld * vec4f(vertexInputs.position, 1.0);
+  if (uniforms.nearer.z > 0.0 && vertexOutputs.position.w > uniforms.nearer.z * 2.0) { vertexOutputs.position.z = (uniforms.nearer.x + uniforms.nearer.y / (vertexOutputs.position.w - uniforms.nearer.z)) * vertexOutputs.position.w; }
+  if (uniforms.world[3][3] != 1.0) { vertexOutputs.position = vec4f(2.0, 2.0, 2.0, 1.0); }
+}`;
+const fragmentWGSL = (value: string) => /* wgsl */ `
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  fragmentOutputs.color = vec4f(vec3f(${value}), 1.0);
+}`;
 const vertexSource = `precision highp float;
 attribute vec3 position;
 #include<bonesDeclaration>
@@ -63,6 +86,31 @@ void main() {
   float edge = step(0.125, nearby) * (1.0 - step(0.5, center));
   gl_FragColor = vec4(mix(sceneColor.rgb, edgeColor, edge), sceneColor.a);
 }`;
+ShaderStore.ShadersStoreWGSL.siderealObjectOutlineFragmentShader = /* wgsl */ `
+varying vUV: vec2f;
+var textureSamplerSampler: sampler;
+var textureSampler: texture_2d<f32>;
+var outlineMaskSampler: sampler;
+var outlineMask: texture_2d<f32>;
+uniform texel: vec2f;
+uniform edgeColor: vec3f;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let sceneColor = textureSample(textureSampler, textureSamplerSampler, fragmentInputs.vUV);
+  let centerValue = textureSample(outlineMask, outlineMaskSampler, fragmentInputs.vUV).r;
+  var nearby: f32 = 0.0;
+  for (var x: i32 = -1; x <= 1; x += 2) {
+    for (var y: i32 = -1; y <= 1; y += 2) {
+      let stepUV = uniforms.texel * vec2f(f32(x), f32(y));
+      nearby = max(nearby, textureSample(outlineMask, outlineMaskSampler, fragmentInputs.vUV + stepUV * 0.5).r);
+      nearby = max(nearby, textureSample(outlineMask, outlineMaskSampler, fragmentInputs.vUV + stepUV * vec2f(2.5, 0.5)).r);
+      nearby = max(nearby, textureSample(outlineMask, outlineMaskSampler, fragmentInputs.vUV + stepUV * vec2f(0.5, 2.5)).r);
+      nearby = max(nearby, textureSample(outlineMask, outlineMaskSampler, fragmentInputs.vUV + stepUV * 2.0).r);
+    }
+  }
+  let edge = step(0.125, nearby) * (1.0 - step(0.5, centerValue));
+  fragmentOutputs.color = vec4f(mix(sceneColor.rgb, uniforms.edgeColor, edge), sceneColor.a);
+}`;
 
 const same = <T>(a: readonly T[], b: readonly T[]) =>
   a.length === b.length && a.every((part, i) => part === b[i]);
@@ -93,11 +141,15 @@ export function createObjectOutline(scene: Scene) {
   mask.renderSprites = false;
   mask.renderList = [];
   const materialOf = (name: string, value: string) => {
+    const native = useNativeShaders(scene);
     const made = new ShaderMaterial(
       name,
       scene,
-      { vertexSource, fragmentSource: fragmentOf(value) },
+      native
+        ? { vertexSource: vertexWGSL, fragmentSource: fragmentWGSL(value) }
+        : { vertexSource, fragmentSource: fragmentOf(value) },
       {
+        shaderLanguage: native ? ShaderLanguage.WGSL : ShaderLanguage.GLSL,
         attributes: ["position"],
         uniforms: ["world", "viewProjection", "nearer"],
       },
@@ -116,16 +168,15 @@ export function createObjectOutline(scene: Scene) {
   let preview: readonly Mesh[] | undefined;
   let meshes: readonly Mesh[] = [];
   let valid = true;
-  const edge = new PostProcess(
-    "object-outline",
-    "siderealObjectOutline",
-    ["texel", "edgeColor"],
-    ["outlineMask"],
-    1,
-    null,
-    Texture.NEAREST_SAMPLINGMODE,
+  const edge = new PostProcess("object-outline", "siderealObjectOutline", {
+    uniforms: ["texel", "edgeColor"],
+    samplers: ["outlineMask"],
+    samplingMode: Texture.NEAREST_SAMPLINGMODE,
     engine,
-  );
+    shaderLanguage: useNativeShaders(scene)
+      ? ShaderLanguage.WGSL
+      : ShaderLanguage.GLSL,
+  });
   edge.onApply = (effect) => {
     const color = preview && !valid ? red : cyan;
     effect.setFloat3("edgeColor", color[0], color[1], color[2]);
