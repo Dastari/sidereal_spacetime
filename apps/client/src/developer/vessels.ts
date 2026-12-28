@@ -111,6 +111,7 @@ import {
   type StationSelection,
 } from "./vessels-station";
 import { createStationDesigner } from "./station-designer";
+import { chooseAirlock } from "./vessel-airlocks";
 import { createDesignFittings } from "./vessel-fittings";
 import { createDesignLines, unjoined } from "./vessel-lines";
 import {
@@ -381,11 +382,11 @@ function compareVessels(
   if (differ((d) => d.logic))
     tell(
       {
-        ...{ id: "buttons", group: made, label: "Wall buttons" },
+        ...{ id: "buttons", group: made, label: "Buttons and wiring" },
         before: String(wallButtons(before, catalog).length),
         after: String(wallButtons(after, catalog).length),
       },
-      "Changes wall buttons or the doors they open",
+      "Changes wall buttons or airlock wiring",
     );
   if (differ((d) => d.skylights))
     tell(
@@ -1215,6 +1216,18 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
   const openFittings = () => {
     underFloor = createDesignFittings(planHost("That could not be changed"));
     ui.invalidate();
+  };
+  const openAirlocks = () => {
+    const draft = draftDetail;
+    if (!draft || busy || draft.dropped) return;
+    chooseAirlock(draft.document, catalog, host.choose, (command) => {
+      if (
+        draftDetail?.id !== draft.id ||
+        draftDetail.revision !== draft.revision
+      )
+        return say("The draft changed. Choose the airlock again");
+      void planStep(command, "Could not change the airlock");
+    });
   };
   const planStep = async (
     command: VesselLineCommand | VesselFittingCommand,
@@ -2370,6 +2383,10 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
                     ...{ id: "fittings", label: "Buttons and skylights" },
                     ...{ text: true, icon: iconPainter("door-open") },
                     action: openFittings,
+                  },
+                  {
+                    ...{ id: "airlocks", label: "Airlock wiring", text: true },
+                    ...{ icon: iconPainter("route"), action: openAirlocks },
                   },
                   {
                     id: "rename",

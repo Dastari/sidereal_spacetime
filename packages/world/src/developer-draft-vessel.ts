@@ -146,7 +146,7 @@ export const VESSEL_DRAFTS: DraftBook<ShipPrefabDocumentV1> = {
     if (wrong && "document" in from) fail(wrong.message);
     return { document, source: "design" in from ? from.design : "" };
   },
-  edit(ctx, before, given) {
+  edit(ctx, before, given, again) {
     const catalog = currentComponentCatalog(ctx),
       line = readLineCommand(given);
     if (line) {
@@ -156,6 +156,8 @@ export const VESSEL_DRAFTS: DraftBook<ShipPrefabDocumentV1> = {
     }
     const fitting = readFittingCommand(given);
     if (fitting) {
+      if (fitting.do === "fittings" && !again)
+        return fail("Only undo may restore fittings");
       const step = editFittings(before, fitting, catalog);
       if ("refusal" in step) return fail(step.refusal);
       return { ...step, commands: [fitting] };

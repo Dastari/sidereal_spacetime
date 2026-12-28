@@ -1,8 +1,9 @@
 /**
  * Wall buttons and skylights of a ship design (#2475), step by step. A button opens doors of the ship:
  * a door that has one stays shut until somebody presses it, all others stand open to everybody.
- * The buttons and doors of an airlock belong together and are left alone here.
+ * An airlock's command and return wires always change together.
  */
+import { airlockLogic } from "@sidereal/content/prefabs/builders";
 import { G } from "@sidereal/content/construction-grammar";
 import {
   type LogicFacing,
@@ -27,7 +28,16 @@ import {
 
 type Doc = ShipPrefabDocumentV1;
 type Point = [number, number];
+export type LockSignal = "cycle" | "open_inner" | "open_outer";
+export type LockCircuit = {
+  id?: string;
+  inner: string[];
+  outer: string;
+  cycleS: number;
+};
 export type VesselFittingCommand =
+  | ({ do: "airlock-doors" } & LockCircuit)
+  | { do: "airlock-button"; id: string; controller: string; signal: LockSignal }
   | { do: "add-button"; at: Point; normal: LogicFacing; doors: string[] }
   | { do: "move-button"; id: string; at: Point; normal: LogicFacing }
   | { do: "button-doors"; id: string; doors: string[] }
@@ -240,6 +250,85 @@ function wired(logic: PrefabLogic, button: string, doors: readonly string[]) {
   };
 }
 
+/** The editor names physical doors. The document wires their actuators. */
+export function airlockCircuits({ logic = NOTHING }: Doc) {
+  const doors = new Map(logic.devices.map((d) => [d.id, d.door]));
+  return logic.devices.flatMap((d) => {
+    if (d.kind !== "airlock-controller") return [];
+    const connected = (port: string) =>
+      logic.links.flatMap(({ from, to }) =>
+        from.device === d.id && from.port === port
+          ? (doors.get(to.device) ?? [])
+          : [],
+      );
+    return [
+      {
+        id: d.id,
+        outer: connected("outer")[0] ?? "",
+        inner: connected("inner"),
+        cycleS: d.cycleS ?? SHIP_LOGIC_LIMITS.cycleDefaultS,
+      },
+    ];
+  });
+}
+
+/** Replace the door pairs together. Never let a toggle bypass an interlock or
+ * make two controllers compete for a door. Keep existing button requests. */
+function doorCircuit(logic: PrefabLogic, c: LockCircuit): PrefabLogic | string {
+  const { devices, links } = logic;
+  const id =
+    c.id ??
+    fresh(
+      devices.map((d) => d.id),
+      "airlock",
+    );
+  if (
+    c.id &&
+    !devices.some((d) => d.id === id && d.kind === "airlock-controller")
+  )
+    return "That controller is gone";
+  const next = devices.filter((d) => d.id !== id);
+  const keep = links.filter(
+    (l) =>
+      !(l.from.device === id && ["inner", "outer"].includes(l.from.port)) &&
+      !(l.to.device === id && l.to.port.includes("state")),
+  );
+  const actuator = (door: string) => {
+    const old = doorDevice(logic, door);
+    if (old) return old.id;
+    const device = fresh(
+      next.map((d) => d.id),
+      "door-drive",
+    );
+    next.push({ kind: "door", door, id: device });
+    return device;
+  };
+  const inner = c.inner.map(actuator),
+    outer = actuator(c.outer);
+  const chosen = new Set([...inner, outer]);
+  if (keep.some((l) => chosen.has(l.to.device)))
+    return "Disconnect the other controls on that door first";
+  next.push({ id, kind: "airlock-controller", cycleS: c.cycleS });
+  for (const pair of airlockLogic(id, inner, outer, []))
+    keep.push({
+      ...pair,
+      id: fresh(
+        keep.map((l) => l.id),
+        "lock-wire",
+      ),
+    });
+  const used = new Set(keep.flatMap((l) => [l.from.device, l.to.device]));
+  return {
+    devices: next.filter(
+      (d) =>
+        d.kind !== "door" ||
+        used.has(d.id) ||
+        !links.some((l) => l.from.device === d.id && l.to.device === id),
+    ),
+    links: keep,
+  };
+}
+
 export function editFittings(
   doc: Doc,
   command: VesselFittingCommand,
@@ -278,6 +367,40 @@ export function editFittings(
       document: { ...withButtons(command.logic), skylights: command.skylights },
       ...{ undo, words: "Buttons and skylights as before" },
     };
+  if (command.do === "airlock-doors") {
+    const next = doorCircuit(logic, command);
+    if (typeof next === "string") return { refusal: next };
+    return done(
+      withButtons(readPrefabLogic(next)),
+      command.id ? "Changed airlock controls" : "Wired an airlock controller",
+    );
+  }
+  if (command.do === "airlock-button") {
+    if (!logic.devices.some((d) => d.kind === "button" && d.id === command.id))
+      return { refusal: "That button is gone" };
+    if (
+      !logic.devices.some(
+        (d) => d.kind === "airlock-controller" && d.id === command.controller,
+      )
+    )
+      return { refusal: "That controller is gone" };
+    const next = wired(logic, command.id, []);
+    const wire = (a: string, b: string, out: string, input: string) =>
+      next.links.push({
+        id: fresh(
+          next.links.map((l) => l.id),
+          "button-wire",
+        ),
+        from: { device: a, port: out },
+        to: { device: b, port: input },
+      });
+    wire(command.id, command.controller, "pressed", command.signal);
+    wire(command.controller, command.id, "light", "light");
+    return done(
+      withButtons(readPrefabLogic(next)),
+      "Connected a button to the airlock",
+    );
+  }
   const buttons = wallButtons(doc, catalog),
     button = "id" in command && buttons.find((b) => b.id === command.id),
     names = new Map(buttonDoors(doc, catalog).map((d) => [d.id, d]));
@@ -287,7 +410,10 @@ export function editFittings(
     command.do === "button-doors"
   ) {
     if (!button) return { refusal: "That button is gone" };
-    if (button.airlock)
+    if (
+      button.airlock &&
+      !(command.do === "button-doors" && !command.doors.length)
+    )
       return { refusal: "This button belongs to the airlock and stays" };
   }
   if (command.do === "add-button" || command.do === "button-doors") {
@@ -458,6 +584,40 @@ export function readFittingCommand(
         ? [...new Set(v.doors.map(text))]
         : wrong();
   switch (v.do) {
+    case "airlock-button":
+      if (
+        v.signal !== "cycle" &&
+        v.signal !== "open_inner" &&
+        v.signal !== "open_outer"
+      )
+        return wrong();
+      return {
+        do: v.do,
+        id: text(v.id),
+        controller: text(v.controller),
+        signal: v.signal,
+      };
+    case "airlock-doors": {
+      if (
+        !Array.isArray(v.inner) ||
+        v.inner.length < 1 ||
+        v.inner.length > 4 ||
+        new Set(v.inner).size !== v.inner.length ||
+        v.inner.includes(v.outer) ||
+        typeof v.cycleS !== "number" ||
+        !Number.isInteger(v.cycleS * 10) ||
+        v.cycleS < SHIP_LOGIC_LIMITS.cycleMinS ||
+        v.cycleS > SHIP_LOGIC_LIMITS.cycleMaxS
+      )
+        return wrong();
+      return {
+        do: v.do,
+        ...(v.id === undefined ? {} : { id: text(v.id) }),
+        inner: v.inner.map(text),
+        outer: text(v.outer),
+        cycleS: v.cycleS,
+      };
+    }
     case "add-button":
       return {
         do: v.do,

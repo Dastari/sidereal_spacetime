@@ -6,6 +6,7 @@ import type { DeveloperDone } from "@sidereal/sim/developer-change";
 import type { DraftList } from "@sidereal/sim/developer-draft";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
+  airlockCircuits,
   buttonDoors,
   buttonPlaceAt,
   editFittings,
@@ -135,6 +136,67 @@ describe("rights", () => {
 });
 
 describe("a draft", () => {
+  test("airlock wiring uses checked paired commands and reversible steps", () => {
+    const id = open(),
+      { document } = read(id),
+      [lock] = airlockCircuits(document);
+    const button = document.logic!.devices.find((d) => d.kind === "button")!;
+    const connect = {
+      do: "edit",
+      commands: [
+        {
+          do: "airlock-button",
+          id: button.id,
+          controller: lock.id,
+          signal: "open_outer",
+        },
+      ],
+    };
+    expect(() => change(id, connect, { who: helper })).toThrow(
+      "Developer access required",
+    );
+    const operationId = change(id, connect);
+    change(id, connect, { operationId, revision: 1n });
+    expect(() => change(id, connect, { revision: 1n })).toThrow(
+      "Somebody else",
+    );
+    expect(
+      read(id).document.logic!.links.filter(
+        (l) => l.from.device === button.id || l.to.device === button.id,
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          to: { device: lock.id, port: "open_outer" },
+        }),
+        expect.objectContaining({ from: { device: lock.id, port: "light" } }),
+      ]),
+    );
+    const edit = (command: unknown) =>
+      change(id, { do: "edit", commands: [command] });
+    expect(() => edit({ do: "fittings", logic: null, skylights: [] })).toThrow(
+      "Only undo",
+    );
+    expect(() =>
+      edit({
+        do: "airlock-doors",
+        ...lock,
+        inner: [lock.outer],
+        outer: lock.inner[0],
+      }),
+    ).toThrow();
+    edit({ do: "airlock-doors", ...lock, cycleS: 7.5 });
+    expect(airlockCircuits(read(id).document)).toEqual([
+      { ...lock, cycleS: 7.5 },
+    ]);
+    change(id, { do: "undo" });
+    change(id, { do: "undo" });
+    expect(read(id).document.logic).toEqual(document.logic);
+    change(id, { do: "redo" });
+    change(id, { do: "redo" });
+    expect(airlockCircuits(read(id).document)[0].cycleS).toBe(7.5);
+  });
+
   test("wall buttons and skylights are steps of the draft, and are published with it", () => {
     const id = open(),
       { document } = read(id),
