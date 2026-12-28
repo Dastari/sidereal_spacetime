@@ -208,7 +208,9 @@ export function createTradeSource(
           },
           ...(delivery ? [{ label: "Goes to", value: delivery.label }] : []),
           // Why it cannot be bought now.
-          ...(block && !found.bulk ? [{ label: block, value: "" }] : []),
+          ...(block && !found.bulk
+            ? [{ label: block, value: "", tone: "warning" as const }]
+            : []),
         ],
         ...(!found.bulk && {
           amount: {

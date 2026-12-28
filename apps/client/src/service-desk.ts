@@ -39,7 +39,12 @@ export function serviceShips(
         ? { word: "In repair", tone: "warning" as const }
         : offer
           ? {
-              word: offer.possible ? "Damaged" : "Parts missing",
+              word: offer.possible
+                ? "Damaged"
+                : // The one thing that the station lacks for it.
+                  offer.short.length === 1
+                  ? `No ${offer.short[0]}`
+                  : "Parts missing",
               tone: "danger" as const,
             }
           : capacityL && remainingL < capacityL * LOW

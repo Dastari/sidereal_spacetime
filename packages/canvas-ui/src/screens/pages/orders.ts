@@ -32,19 +32,21 @@ export function orderCard(
     busy = laneBusy(v),
     working = busy && v.state === "working" && remainingMs !== undefined,
     done = !busy && output.count > 0;
-  const state: ScreenCard["state"] = working
-    ? {
-        ...{ word: now.label, tone: "none", icon: now.icon },
-        share: seconds > 0 ? 1 - remainingMs / 1000 / seconds : 0,
-      }
-    : done
-      ? { word: "Done", tone: "good", icon: "check" }
-      : busy
-        ? {
-            ...{ word: now.label, tone: TONES[now.tone], icon: now.icon },
-            waiting: now.tone !== "danger",
-          }
-        : { word: "Free", tone: "quiet", icon: "clock", waiting: true };
+  const state: ScreenCard["state"] = v.order?.paused
+    ? { word: "Paused", tone: "quiet", icon: "pause", waiting: true }
+    : working
+      ? {
+          ...{ word: now.label, tone: "none", icon: now.icon },
+          share: seconds > 0 ? 1 - remainingMs / 1000 / seconds : 0,
+        }
+      : done
+        ? { word: "Done", tone: "good", icon: "check" }
+        : busy
+          ? {
+              ...{ word: now.label, tone: TONES[now.tone], icon: now.icon },
+              waiting: now.tone !== "danger",
+            }
+          : { word: "Free", tone: "quiet", icon: "clock", waiting: true };
   const short = v.inputs.find((i) => i.count + i.staged < i.batch),
     { word, grade } = named(output.item.name);
   return {
