@@ -1,6 +1,7 @@
 import { isDroneItemId } from "@sidereal/content/drone-rules";
 import { droneSlotStatus } from "./repair-bay";
 import { currentShipPower } from "./ship-power";
+import { devicesOf } from "./ship-running";
 import { barred } from "./port-house";
 import { captainNews } from "./captains";
 import { stationStaff } from "./station-staff";
@@ -453,7 +454,7 @@ export function droneBayAdvice(
     if (grant?.characterId !== characterId || grant.lifecycle !== "active")
       return [];
     const states = new Set<string>();
-    for (const device of db.shipPowerDevice.by_ship.filter(id)) {
+    for (const device of devicesOf(db, id)) {
       const slot = droneSlotStatus(db, device);
       if (!slot) continue;
       if (slot !== "free") {
