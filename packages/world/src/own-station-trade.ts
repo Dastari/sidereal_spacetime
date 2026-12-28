@@ -1,3 +1,4 @@
+import { stationTank } from "./jump-drive-parts";
 import { fitFirstCrate } from "./first-cargo";
 import { itemKey, stockId, stockGrade } from "@sidereal/content/material-stock";
 /** Deploy one freight core. A yard can take an existing station back for scrap. */
@@ -336,6 +337,7 @@ export function installAnchoredStation(
     ...{ shipId, characterId: actor.id, ownerName: actor.name },
     ...{ soldBy: "", createdMicros: now },
   });
+  stationTank(ctx, shipId);
   issueMissingStorage(ctx, shipId, true);
   fitFirstCrate(ctx, shipId);
   publishExterior(ctx, shipId, design);
