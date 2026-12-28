@@ -608,7 +608,8 @@ export function startUndocking(
   if (!berth) throw new SenderError("Your ship is not docked");
   if (!berth.control)
     throw new SenderError("This station has no docking control");
-  leaveStationBerth(ctx, { operationId });
+  // Somebody who stopped halfway out may ask again: the station has let go already.
+  if (berth.claim.phase === "docked") leaveStationBerth(ctx, { operationId });
   const [legX, legY] = berth.gate || [];
   giveOrder(ctx, order, berth, sequence, {
     ...{ stage: "Undocking", leaves: true, legX, legY },

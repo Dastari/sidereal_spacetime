@@ -61,6 +61,17 @@ test("every panel on the station walls has a page and looks into its room", () =
   }
 });
 
+test("no two screens stand in each other", () => {
+  const places = stationPageScreens(stationStructure("keystone", 3)!);
+  for (const [i, a] of places.entries())
+    for (const b of places.slice(i + 1))
+      if (a.deck === b.deck && a.room === b.room)
+        expect(
+          Math.hypot(...a.at.map((v, axis) => v - b.at[axis]!)),
+          `${a.id} ${b.id}`,
+        ).toBeGreaterThan((a.widthM + b.widthM) / 2 - 0.05);
+});
+
 test("a page has the shape of its glass on every screen of the game", () => {
   const glasses = [
     ...Object.entries(SCREEN_GLASS).map(([id, glass]) => ({ id, ...glass })),
