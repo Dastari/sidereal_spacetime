@@ -15,8 +15,8 @@ export function lightStageHair(material: Material | null) {
   material.metallicF0Factor = 0;
   material.clearCoat.isEnabled = false;
   material.roughness = 1;
-  material.directIntensity = 0.12;
-  material.environmentIntensity = 0.08;
+  material.directIntensity = 0.055;
+  material.environmentIntensity = 0.03;
   // The outfit scales exported glow strengths, including unlit hair slots.
   material.emissiveIntensity = 1;
   material.albedoColor.scaleToRef(0.86, material.emissiveColor);

@@ -2226,6 +2226,8 @@ export default function App({
           "Deck",
       )
     : undefined;
+  const entryDeck =
+    vesselInput.station?.id ?? vesselInput.construction?.instanceId;
   loadingRef.current =
     changingDeck ||
     showingDeckLoad ||
@@ -2234,10 +2236,8 @@ export default function App({
     loadedSceneKey !== sceneKey ||
     status !== "ready" ||
     paused ||
-    // Wait for the first station too, before the world opens.
-    (!enteredWorld &&
-      !!vesselInput.station &&
-      shownDeck !== vesselInput.station.id);
+    // A ship, like a station, may be installed a frame before the deck camera draws.
+    (!enteredWorld && !!entryDeck && shownDeck !== entryDeck);
   localShipId.current =
     acceptedInterior && installedSceneKey.current === sceneKey
       ? ship?.id
