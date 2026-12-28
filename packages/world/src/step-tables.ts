@@ -25,12 +25,14 @@ type Handle = Record<string, unknown> & {
   insert?(row: Row): Row;
   delete?(row: Row): unknown;
   clear?(): unknown;
+  iter?(): Iterable<Row>;
 };
 
 /** The primary key of each table that is remembered, and a list of rows that is asked for as often. */
 export const REMEMBERED = {
   character: ["id"],
   stationVisit: ["characterId", "by_station"],
+  watchPerson: ["characterId", "by_station"],
   stationPlanHost: ["stationId"],
   stationTester: ["owner"],
   stationSight: ["characterId"],
@@ -85,13 +87,23 @@ function nameOf(key: unknown): string | bigint | undefined {
  * and to empty them all cost more than a small command itself. */
 let moment = 0;
 
-function rememberTable(table: Handle, key: string, list?: string) {
+function rememberTable(
+  table: Handle,
+  key: string,
+  list?: string,
+  visits = false,
+) {
   const rows = new Map<string | bigint, Row | null>(),
     lists = new Map<string | bigint, Row[]>();
   let of = moment;
+  let all: Row[] | undefined;
+  const forgetLists = () => {
+    lists.clear();
+    all = undefined;
+  };
   const forget = () => {
     rows.clear();
-    lists.clear();
+    forgetLists();
     of = moment;
   };
   const current = () => {
@@ -103,7 +115,7 @@ function rememberTable(table: Handle, key: string, list?: string) {
     const name = nameOf(row[key]);
     if (name === undefined) forget();
     else rows.set(name, { ...row });
-    lists.clear();
+    forgetLists();
     return row;
   };
   const primary = table[key] as Required<Index>;
@@ -122,6 +134,19 @@ function rememberTable(table: Handle, key: string, list?: string) {
       },
     },
   });
+  // Hatches, doors, positions and looks ask for all station visits in the same
+  // transaction. Keep their iteration order separate from the by_station index.
+  if (visits && table.iter)
+    Object.defineProperty(handle, "iter", {
+      value: () => {
+        current();
+        if (!all) {
+          all = [...table.iter!()];
+          for (const row of all) rows.set(nameOf(row[key])!, row);
+        }
+        return all.map((row) => ({ ...row })).values();
+      },
+    });
   for (const [accessor, value] of Object.entries(table)) {
     if (!value || typeof value !== "object") continue;
     const index = value as Index;
@@ -163,7 +188,7 @@ function rememberTable(table: Handle, key: string, list?: string) {
             current();
             if (name === undefined) forget();
             else rows.set(name, null);
-            lists.clear();
+            forgetLists();
             return gone;
           },
         },
@@ -207,7 +232,7 @@ export function rememberingTables<C extends { db: object }, T>(
       // Small databases of tests have only some of the tables.
       if (!(table?.[key] as Index | undefined)?.find) continue;
       tables[name] = {
-        value: rememberTable(table!, key, list),
+        value: rememberTable(table!, key, list, name === "stationVisit"),
         enumerable: true,
       };
     }
