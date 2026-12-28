@@ -50,8 +50,8 @@ function crowdBatch(name) {
   }
 }
 let crowdNames, crowdCalled = {};
-// Which code reads the rows: the call path of every 101st decoded row of a step.
-let crowdSeen = 0, crowdPaths;
+// Which code reads the rows: the call path of every 101st decoded row of a step, command or view.
+let crowdSeen = 0, crowdPaths, crowdWho = "", crowdAsked = 0;
 const crowdTables = new WeakMap();
 function crowdTable(deserialize, name) {
   crowdTables.set(deserialize, name);
@@ -59,17 +59,18 @@ function crowdTable(deserialize, name) {
 }
 function crowdRead(deserialize) {
   crowdRows[0]++;
-  if (!crowdPaths || !crowdPhase || ++crowdSeen % 101) return;
+  if (!crowdPaths || ++crowdSeen % 101) return;
   const limit = Error.stackTraceLimit;
   Error.stackTraceLimit = 40;
   const path = new Error().stack.split("\\n").slice(2).map((l) => l.trim().split(" ")[1] ?? "").filter((f) => f && !f.includes("/") && !f.startsWith("<"));
   Error.stackTraceLimit = limit;
-  const key = [crowdPhase, crowdTables.get(deserialize) ?? "?", ...path].join(";");
+  const key = [crowdPhase || crowdWho, crowdTables.get(deserialize) ?? "?", ...path].join(";");
   crowdPaths[key] = (crowdPaths[key] ?? 0) + 1;
 }
-let crowdStepsSeen = 0;
-function crowdTellPaths() {
-  if (!crowdPaths || ++crowdStepsSeen % 50) return;
+// Commands and views may run in an instance of the module that never takes a step.
+function crowdAsks(who) {
+  crowdWho = who;
+  if (!crowdPaths || ++crowdAsked % 1000) return;
   console.info("crowd_paths " + JSON.stringify(crowdPaths));
   crowdPaths = {};
 }
@@ -77,6 +78,7 @@ function crowdView(schema, id, anonymous) {
   crowdNames ??= new Map(schema.moduleDef.views.map((v) => [v.isAnonymous + ":" + v.index, v.sourceName]));
   const name = crowdNames.get(anonymous + ":" + id);
   crowdCalled[name] = (crowdCalled[name] ?? 0) + 1;
+  crowdAsks(name);
 }
 function crowdNext(name) {
   if (crowdPhase) console.timeEnd("crowd_" + crowdPhase);
@@ -88,7 +90,6 @@ function crowdNext(name) {
     console.info("crowd_step " + JSON.stringify([crowdShips, crowdCounts, crowdCalled]));
     crowdCalled = {};
     crowdRows = [0,0];
-    crowdTellPaths();
   }
 }
 function crowdWrite(fn, deletion) {
@@ -109,7 +110,7 @@ def replace(text, needle, replacement, count=1):
 
 def instrument(bundle, paths=False):
     """Patch only a private copy of a known bundle. Fail on SDK or game drift."""
-    runtime = RUNTIME.replace("crowdPaths;", "crowdPaths = {};", 1) if paths else RUNTIME
+    runtime = RUNTIME.replace("crowdPaths,", "crowdPaths = {},", 1) if paths else RUNTIME
     bundle = replace(bundle, 'var hostBackend = {', runtime + 'var hostBackend = {')
     decoder = 'const deserializeRow = AlgebraicType$1.makeDeserializer(rowType, typespace);'
     bundle = replace(bundle, decoder, 'const deserializeRow = crowdTable(AlgebraicType$1.makeDeserializer(rowType, typespace), table2.sourceName);')
@@ -123,7 +124,7 @@ def instrument(bundle, paths=False):
         bundle = replace(bundle, prefix + called, prefix + '(crowdRead(deserialize), ' + called[:-1] + ');')
     # Avoid billing a subsequent unrelated reducer to an input/view batch.
     for signature, start in [
-        ('__call_reducer__(reducerId, sender, connId, timestamp, argsBuf) {', 'crowdRows = [0,0];'),
+        ('__call_reducer__(reducerId, sender, connId, timestamp, argsBuf) {', 'crowdRows = [0,0]; crowdAsks(this.#schema.moduleDef.reducers[reducerId]?.sourceName ?? "command");'),
         ('__call_view__(id, sender, argsBuf) {', 'crowdBatch("views"); crowdView(this.#schema, id, false);'),
         ('__call_view_anon__(id, argsBuf) {', 'crowdBatch("views"); crowdView(this.#schema, id, true);'),
     ]:
@@ -228,7 +229,7 @@ def readers(messages, steps):
             tables[phase + " " + table] += rows
             for name in dict.fromkeys(path):
                 functions[phase + " " + name] += rows
-    return {kind: {k: round(v, 1) for k, v in sorted(rows.items(), key=lambda r: -r[1])[:120]}
+    return {kind: {k: round(v, 1) for k, v in sorted(rows.items(), key=lambda r: -r[1])[:200]}
             for kind, rows in (("tables", tables), ("functions", functions))}
 
 
@@ -280,4 +281,4 @@ def report(logs, windows):
         if late := slowest(taken):
             print("SLOW", json.dumps(late, separators=(",", ":")))
         if told:
-            print("READERS", json.dumps(readers(told, len(told) * 50), separators=(",", ":")))
+            print("READERS", json.dumps(readers(told, len(taken)), separators=(",", ":")))
