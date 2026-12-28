@@ -75,6 +75,7 @@ import {
   type StationViewFrame,
 } from "./station-view";
 import { stationDamage } from "./damaged-equipment";
+import { attachStationLockers } from "./lockers";
 import { createStationOverview } from "./overview";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationInside } from "./surround";
@@ -227,7 +228,8 @@ export function createStationVessel(
     all: none,
   };
   const shops = attachStationShops(scene, view, options.docked);
-  const armoury = attachStationArmoury(scene, view);
+  const armoury = attachStationArmoury(scene, view),
+    lockers = attachStationLockers(scene, view);
   const smallLife = options.pieces?.dress
     ? createStationSmallLife(scene, parent, view)
     : undefined;
@@ -543,6 +545,7 @@ export function createStationVessel(
         still: state.reducedMotion,
       });
       changed =
+        lockers?.update() ||
         lives ||
         cooled ||
         lit ||
@@ -713,6 +716,7 @@ export function createStationVessel(
       screens.dispose();
       cameras.dispose();
       armoury.dispose();
+      lockers?.dispose();
       signs?.dispose();
       shops.dispose();
       ways.dispose();

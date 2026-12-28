@@ -205,7 +205,10 @@ export function machineTips(
             reachM: FIXTURE_REACH_M,
             run: {
               kind: "fixture",
-              action: { id, service: "machine", label: name },
+              action: {
+                ...{ id, service: "machine", label: name },
+                ...(machine.size === "sm" && { byHand: true }),
+              },
             },
           },
         ],

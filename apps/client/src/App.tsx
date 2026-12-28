@@ -7175,6 +7175,11 @@ export default function App({
                     ),
                   operateLock: (target, action) => {
                     const current = connection.current;
+                    if (action === "Open storage" && live.current.actor)
+                      handsBusy.reachIn({
+                        x: live.current.actor.localX,
+                        y: live.current.actor.localY,
+                      });
                     if (current)
                       void perform(() =>
                         current.reducers

@@ -134,6 +134,8 @@ export function swinging(
     opens: number;
     /** Metres aside along the front, instead of a turn. */
     slides?: number;
+    /** Metres out of the front, for a drawer. */
+    out?: number;
   }[],
 ) {
   let holders = 0,
@@ -157,7 +159,8 @@ export function swinging(
       );
       // Quick off the latch, soft at the end; it drops shut.
       const k = smooth(part);
-      leaves.forEach(({ mesh, axis, opens, slides }, n) => {
+      leaves.forEach(({ mesh, axis, opens, slides, out }, n) => {
+        if (out) return void (mesh.position.z = shut[n]!.z + out * k);
         if (!slides) return void (mesh.rotation[axis] = opens * k);
         mesh.position.copyFrom(shut[n]!);
         mesh.position.z += OUT_M * smooth(part / 0.4);
