@@ -159,3 +159,35 @@ test("receiver and material-use registries retain live exceptions without prepar
   scene.dispose();
   engine.dispose();
 });
+
+test("the owner of hidden instances rests, takes its turn now and then and is there with the first one shown", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const deck = new TransformNode("deck", scene),
+    source = CreateBox("prototype", {}, scene),
+    instance = source.createInstance("placed");
+  source.isVisible = false;
+  instance.parent = deck;
+  const reset = vi.spyOn(source, "_preActivate");
+  const owner = createDrawMeshCandidates(scene);
+  const visited = () => {
+    const { data, length } = scene.getActiveMeshCandidates();
+    return data.slice(0, length);
+  };
+  for (let i = 0; i < 40; i++) expect(visited()).toEqual([source, instance]);
+  expect(reset).not.toHaveBeenCalled();
+  deck.setEnabled(false);
+  let turns = 0;
+  for (let i = 0; i < 64; i++) turns += visited().length;
+  expect(turns).toBe(2);
+  // What the last picture showed is forgotten, or the glow would still draw it.
+  expect(reset).toHaveBeenCalledTimes(62);
+  deck.setEnabled(true);
+  expect(visited()).toEqual([source, instance]);
+  instance.layerMask = 0;
+  for (let i = 0; i < 64; i++) turns += visited().length;
+  expect(turns).toBe(4);
+  owner.dispose();
+  scene.dispose();
+  engine.dispose();
+});

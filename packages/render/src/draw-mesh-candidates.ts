@@ -1,5 +1,6 @@
 import type { Scene } from "@babylonjs/core/scene";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { isStaticMaterialUse } from "./static-material-freeze";
 
 export type MaterialUseScan = {
@@ -8,6 +9,10 @@ export type MaterialUseScan = {
   readonly eligible: readonly boolean[];
   readonly length: number;
 };
+
+/** Pictures after which a hidden owner of instances is visited again although none of them is shown. Its shader
+ * is then ready when they come back. The owners take turns, so that no picture has to visit many. */
+const HIDDEN_OWNER_EVERY = 32;
 
 /** Cheap admission before Babylon's readiness, world/bounds and LOD work.
  * Membership stays live: hidden banks return on their first visible frame.
@@ -60,7 +65,15 @@ export function createDrawMeshCandidates(
     isParentEnabled(mesh.parent) &&
     mesh.visibility > 0 &&
     !mesh.isDisposed();
-  let disposed = false;
+  let disposed = false,
+    turn = 0;
+  /** An instance reads the place and the shader of its owner, so the owner stays as long as one is shown. */
+  const instanceShown = (mesh: AbstractMesh) => {
+    const { instances } = mesh as Mesh;
+    for (let i = 0; i < instances.length; i++)
+      if (instances[i].layerMask !== 0 && drawable(instances[i])) return true;
+    return false;
+  };
   const candidates: Scene["getActiveMeshCandidates"] = function () {
     const upstream = previous.call(scene);
     // A custom selector can have observable side effects even for hidden uses.
@@ -71,19 +84,26 @@ export function createDrawMeshCandidates(
     for (const system of scene.particleSystems)
       if (system.isStarted()) emitters.add(system.emitter);
     result.length = 0;
+    turn++;
     for (let i = 0; i < upstream.length; i++) {
       const mesh = upstream.data[i];
       if (
         // Zero masks belong to offscreen passes or originals drawn in a
         // batch. Explicit glow and shadow lists still visit their own meshes.
         (mesh.layerMask !== 0 && drawable(mesh)) ||
-        // Hidden shader owners still reset their hardware instance batches.
-        mesh.hasInstances ||
-        mesh.hasThinInstances ||
         emitters.has(mesh) ||
         mesh.actionManager?.hasSpecificTriggers2(12, 13)
       )
         result.data[result.length++] = mesh;
+      else if (mesh.hasInstances || mesh.hasThinInstances) {
+        if (
+          (mesh.uniqueId + turn) % HIDDEN_OWNER_EVERY === 0 ||
+          (mesh.hasInstances && instanceShown(mesh))
+        )
+          result.data[result.length++] = mesh;
+        // Else the glow or a shadow would still find the instances of the last picture that showed them.
+        else mesh._preActivate();
+      }
     }
     result.data.length = result.length;
     return result;
