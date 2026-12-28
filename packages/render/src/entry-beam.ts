@@ -1,7 +1,9 @@
 import { Constants } from "@babylonjs/core/Engines/constants";
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { useNativeShaders } from "./native-shaders";
 
 export const ENTRY_BEAM_MS = 1750;
 /** Same flight in both directions. The beam is established before the
@@ -56,6 +58,52 @@ void main(){
   +vec3(.55,.23,1.)*runs(surface,183.,23.,1.3);
  gl_FragColor=vec4(color,heat*edge);
 }`;
+/** The same beam for WebGPU without a translator. */
+const wgsl = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+uniform worldViewProjection: mat4x4f;
+varying surface: vec2f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.surface = vec2f(vertexInputs.uv.x, vertexInputs.position.y + 3.0);
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.0);
+}`,
+  fragmentSource: /* wgsl */ `
+varying surface: vec2f;
+uniform phase: f32;
+fn hash31(at: vec3f) -> f32 {
+  var p = fract(at * .1031);
+  p += dot(p, p.yzx + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+fn runs(p: vec2f, count: f32, seed: f32, lengthScale: f32) -> f32 {
+  let lane = floor(p.x * count);
+  let h = hash31(vec3f(lane, seed, 1.));
+  let u = (uniforms.phase * (6. + h * 4.) - p.y) * lengthScale + h * 37.;
+  let on = step(.67, hash31(vec3f(floor(u), lane, seed)));
+  let across = abs(fract(p.x * count) - .5);
+  let tail = floor((1. - fract(u)) * 10.) * .1;
+  return on * tail * tail * tail * (1. - smoothstep(.15, .4, across));
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let surface = fragmentInputs.surface;
+  let phase = uniforms.phase;
+  let y = surface.y;
+  let heat = smoothstep(0., .16, phase) * (1. - smoothstep(.74, 1., phase));
+  let edge = smoothstep(-.2, .2, phase * 8. - y) * (1. - smoothstep(3.4, 6., y));
+  let flash = exp(-abs(phase - .595) * 14.);
+  let sweep = exp(-abs(y - 3. * smoothstep(.38, .74, phase)) * 13.);
+  let facets = pow(abs(2. * fract(surface.x * 12.) - 1.), 16.);
+  let rays = runs(surface, 112., 2., .84) + runs(surface, 319., 11., 2.) * 1.35;
+  let color = vec3f(.05, .46, 1.) * (.075 + facets * .32 + .24 * flash)
+    + vec3f(.22, .98, 1.) * (rays + sweep * .62 + exp(-y * 12.))
+    + vec3f(.55, .23, 1.) * runs(surface, 183., 23., 1.3);
+  fragmentOutputs.color = vec4f(color, heat * edge);
+}`,
+};
 
 /** A depth-tested volume in the subject's own coordinate frame. No mutation
  * survives the draw pass, so the camera, controls and simulation use the deck pose. */
@@ -68,11 +116,13 @@ export function createEntryBeam(subject: TransformNode, arrival: boolean) {
   );
   column.parent = subject.parent;
   column.isPickable = false;
+  const native = useNativeShaders(scene);
   const material = new ShaderMaterial(
     "entry-transit",
     scene,
-    { vertexSource, fragmentSource },
+    native ? wgsl : { vertexSource, fragmentSource },
     {
+      shaderLanguage: native ? ShaderLanguage.WGSL : ShaderLanguage.GLSL,
       attributes: ["position", "uv"],
       uniforms: ["worldViewProjection", "phase"],
       needAlphaBlending: true,
@@ -84,6 +134,8 @@ export function createEntryBeam(subject: TransformNode, arrival: boolean) {
   column.material = material;
   const scale = subject.scaling.clone();
   let start: number | undefined,
+    elapsed = 0,
+    returning = false,
     released = false;
   function dispose() {
     if (released) return;
@@ -93,19 +145,29 @@ export function createEntryBeam(subject: TransformNode, arrival: boolean) {
   }
   return {
     dispose,
+    /** Retrace only the part of the departure that was actually shown. */
+    reverse() {
+      if (arrival || returning) return;
+      returning = true;
+      start = undefined;
+    },
     draw(now: number, render: () => void) {
       if (released || subject.isDisposed()) {
         dispose();
         render();
         return false;
       }
-      start ??= now;
-      if (arrival && now - start >= ENTRY_BEAM_MS) {
+      start ??= returning ? now + elapsed : now;
+      elapsed = returning ? start - now : Math.min(ENTRY_BEAM_MS, now - start);
+      if (
+        (arrival && elapsed >= ENTRY_BEAM_MS) ||
+        (returning && elapsed <= 0)
+      ) {
         dispose();
         render();
         return false;
       }
-      const pose = entryPose(now - start, arrival);
+      const pose = entryPose(elapsed, arrival);
       column.position.copyFrom(subject.position);
       column.position.y += 3;
       material.setFloat("phase", pose.phase);

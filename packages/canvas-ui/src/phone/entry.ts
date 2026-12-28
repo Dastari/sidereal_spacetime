@@ -7,7 +7,6 @@ import { room } from "../kit/phone/frame";
 import { drawButton, drawIconButton } from "../kit/display/button";
 import { drawPlate } from "../kit/display/hud";
 import { drawHologram } from "../kit/display/hologram";
-import { drawIcon } from "../kit/display/icon";
 import { drawCrewSlot } from "../kit/display/composed";
 import type { GridNavigation } from "../toolkit";
 import type { GlassMediaSource } from "../glass-media";
@@ -278,12 +277,8 @@ export function rosterPage(
         },
         actor.id === p.id,
         () => (actor.id === p.id && ready ? p.play() : p.choose(actor.id)),
-        { grid: p.slots },
+        { grid: p.slots, play: actor.id === p.id && ready },
       );
-      if (actor.id === p.id && ready && at.w > 255)
-        drawIcon(ui, rect(at.x + at.w - 40, at.y + 18, 28, 28), "play", {
-          color: palette.blue,
-        });
     });
     const end = state.characters.length * 76;
     if (hasRoom)
