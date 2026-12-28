@@ -159,12 +159,12 @@ test("a finished station core points to the available route instead of another o
   };
   const words: string[] = [];
   f.ui.ctx.fillText = (text) => void words.push(text);
-  const advice = (exchange: boolean, toGrid?: () => void) => {
+  const advice = (exchange: boolean, toGrid?: () => void, crates = false) => {
     words.length = 0;
     f.ui.draw = () =>
       window.draw(
         { x: 20, y: 60, w: 950, h: 700 },
-        { ...view, output, exchange },
+        { ...view, output, exchange, crates },
         { collect: vi.fn(), toGrid },
       );
     f.paint();
@@ -173,7 +173,8 @@ test("a finished station core points to the available route instead of another o
   expect(advice(false)).toContain("Dock at a station and choose To freight");
   expect(advice(true)).toContain("Freight exchange");
   expect(advice(false, vi.fn())).toContain("on this station’s cargo grid");
-  expect(advice(true, vi.fn())).toContain("on your docked ship");
+  expect(advice(true, vi.fn())).toContain("on this station’s cargo grid");
+  expect(advice(true, vi.fn(), true)).toContain("on your docked ship");
   output.count = 0;
   expect(advice(false)).not.toContain("Station core ready");
 });

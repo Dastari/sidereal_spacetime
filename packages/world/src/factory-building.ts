@@ -387,9 +387,8 @@ function roomOf(ctx: Context, line: Parameters<typeof middleOf>[0]) {
     prefabComponentCatalogFor(binding.catalog),
   ).find((room) => inBox(room, x, y));
 }
-/** Put goods into a small machine: as much as the slot takes. What the pack does not
- * hold comes out of the crates in the same room of the ship, or on a station out of what waits for
- * them at its Freight exchange: nobody carries tonnes there and back. */
+/** Fill a small machine. A public workshop takes eligible grid stock first.
+ * A shipboard bench can use its own room. Station freight covers any shortfall. */
 export function loadFactoryMachine(
   ctx: Context,
   args: Operation & {
@@ -531,8 +530,8 @@ function sendToFreight(
   });
   if (!floor) fail("This line cannot go on");
 }
-/** Take goods by hand. Heavy goods go to freight, or to the local cargo grid on a
- * player station. The grid action handles only heavy output across the machine's lanes.
+/** Return output to a grid, freight or the pack. Public workshops load the
+ * visitor’s crates. A private station stores heavy output on its own grid.
  * A gun or garment gets its quality at the level of whoever ordered it. */
 export function unloadFactoryMachine(
   ctx: Context,

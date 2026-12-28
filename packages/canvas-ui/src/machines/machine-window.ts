@@ -370,7 +370,7 @@ export function createMachineWindow(
         tone: "success",
         title: "Station core ready",
         text:
-          a.toGrid && v.exchange
+          a.toGrid && v.exchange && v.crates
             ? "Choose To cargo grid with an empty large crate on your docked ship or in station storage. Place the core from the helm."
             : a.toGrid
               ? "Put an empty large crate on this station’s cargo grid. Choose To cargo grid."
@@ -758,9 +758,10 @@ export function createMachineWindow(
       {
         icon: "crate",
         disabled: !kept.count || !!v.pending,
-        description: v.exchange
-          ? "Load your docked ship’s grid crates, then your crates in station storage."
-          : `Store it on this station’s cargo grid. Oversized parts need ${box.footprintCellsX} × ${box.footprintCellsY} m of clear floor.`,
+        description:
+          v.exchange && v.crates
+            ? "Load your docked ship’s grid crates, then your crates in station storage."
+            : `Store it on this station’s cargo grid. Oversized parts need ${box.footprintCellsX} × ${box.footprintCellsY} m of clear floor.`,
       },
     );
   }
@@ -812,7 +813,7 @@ export function createMachineWindow(
     if (a.collect) {
       const h = ui.phone ? 48 : controlHeight(ui, "md");
       const part = kept.item.freight;
-      if (a.toGrid && (part || (v.exchange && a.toExchange)))
+      if (a.toGrid && (part || (v.exchange && v.crates && a.toExchange)))
         gridButton(r, y, h, kept, v, a.toGrid);
       else
         drawButton(
@@ -830,7 +831,7 @@ export function createMachineWindow(
           },
         );
       y += h + 8;
-      if (v.exchange && a.toGrid && !part && a.toExchange) {
+      if (v.exchange && v.crates && a.toGrid && !part && a.toExchange) {
         drawButton(
           ui,
           `${id}-bag`,
