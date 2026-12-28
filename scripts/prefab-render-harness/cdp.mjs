@@ -134,7 +134,7 @@ export async function startHarness(port) {
   );
   endWithUs(vite, "prefab-render-harness/vite.config.ts");
   vite.stderr.on("data", (d) => process.stderr.write(d));
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 600; i++) {
     if (vite.exitCode !== null) break;
     if (await up(base)) {
       try {

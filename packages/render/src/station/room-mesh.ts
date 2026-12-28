@@ -40,7 +40,7 @@ import {
   type StationLight,
   type StationWallCullPlane,
 } from "./geometry";
-import { createStationFloorShade, stationFloorShade } from "./floor-shade";
+import { stationFloorShade, type StationFloorShade } from "./floor-shade";
 import { stationGlowCards } from "./glow-cards";
 import {
   STATION_LEAF_KINDS,
@@ -123,6 +123,8 @@ export interface StationRoomView {
   /** The same for everything that does not change with the camera. */
   glow: Float32Array;
   triangles: number;
+  /** Laid over the floor; the rooms in view share one mesh. */
+  shade?: StationFloorShade;
   /** Repacks per-room static batches after visibility, wall-cut, or furniture LOD changes. */
   syncBatches(): void;
   /** Whether walls and floor currently use near (LOD 0) detail. */
@@ -448,8 +450,8 @@ export function* stationRoomSteps(
       `station:${roomId}:${name}`,
       scene,
       turnOf(room.wing),
-      // Walls, floor and furniture are drawn in the batches of the room.
-      !fromSpace && material === materials.solid,
+      // Walls, floor, furniture and their glass are drawn in the batches of the room.
+      !fromSpace && name !== "curtain",
     );
     triangles += geometry.triangles;
     for (const mesh of meshes) {
@@ -888,6 +890,8 @@ export function* stationRoomSteps(
     namePrefix: `station-room-batch:${roomId}`,
     manualUpdate: true,
     tileSizeM: 16,
+    leaveScene: true,
+    seeThrough: materials.clear,
   } as const;
   type StructureSlot = {
     node: TransformNode;
@@ -934,19 +938,12 @@ export function* stationRoomSteps(
   finish(glass, "furniture:glass", "effect", materials.clear);
   const furnished = yield* furniture(),
     initialSides: StationRoomView["sides"] = [];
-  if (!fromSpace) {
-    const shade = createStationFloorShade(
-      scene,
-      `station:${roomId}:shade`,
-      materials.shade,
-      stationFloorShade(layout.sides, furnished.feet),
-    );
-    if (shade) {
-      shade.parent = node;
-      shade.layerMask |= COVERED;
-      setMeshRole(shade, "effect");
-    }
-  }
+  const shade = fromSpace
+    ? undefined
+    : {
+        ...stationFloorShade(layout.sides, furnished.feet),
+        upM: layout.elevationM,
+      };
   for (const { side, full, low } of drawn) {
     yield node;
     const whole = full(),
@@ -1032,6 +1029,7 @@ export function* stationRoomSteps(
     sides: activeSlot.sides,
     glow: glowOf(base),
     triangles,
+    shade,
     get structureNear() {
       return structureNear;
     },
