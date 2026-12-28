@@ -15,11 +15,22 @@ export function freePartBoxes(db: Db, shipId: string) {
     ({ crate }) => crate.sizeClass === "ship-part-box",
   );
   if (!boxes.length) return [];
+  const held = reservedPartBoxes(db, shipId);
+  return boxes.filter(({ crate }) => !held.has(crate.id));
+}
+
+export function reservedPartBoxes(db: Db, shipId: string) {
   const queue = db.shipBuildQueue.shipId.find(shipId);
-  const held = queue && readOrigins(queue.craftedJson, {}).boxes;
-  return boxes.filter(
-    ({ crate }) => !held?.some((b) => b.containerId === crate.id),
+  const owner = db.ownStation?.shipId.find(shipId);
+  const building =
+    owner &&
+    [...db.shipBuildQueue.by_character.filter(owner.characterId)].find(
+      (q) => q.stationId === shipId && q.newShipJson,
+    );
+  const held = [queue, building].flatMap((q) =>
+    q ? (readOrigins(q.craftedJson, {}).boxes ?? []) : [],
   );
+  return new Set(held.map((b) => b.containerId));
 }
 
 export function fitPartBoxes(

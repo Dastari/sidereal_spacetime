@@ -397,7 +397,14 @@ function saleProblem(ctx: Reader, shipId: string): string | undefined {
   )
     return "A sealed crate that belongs to somebody else is still in it. Deliver it first";
   if (shipsDockedTo(db, shipId)) return "A ship is still docked to it";
-  if (db.shipBuildQueue?.shipId.find(shipId))
+  const owner = db.ownStation.shipId.find(shipId);
+  if (
+    db.shipBuildQueue?.shipId.find(shipId) ||
+    (owner &&
+      [...db.shipBuildQueue.by_character.filter(owner.characterId)].some(
+        (q) => q.stationId === shipId && q.newShipJson,
+      ))
+  )
     return "Drones are at work on it. Wait, or stop them first";
   if ([...db.factoryLine.by_instance.filter(shipId)].length)
     return LINE_ABOARD[0]!.toUpperCase() + LINE_ABOARD.slice(1);
