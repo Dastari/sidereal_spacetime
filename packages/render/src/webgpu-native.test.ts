@@ -111,22 +111,12 @@ it("keeps WebGPU translation confined to the remaining GLSL sites", () => {
   expect(sites).toMatchInlineSnapshot(`
     {
       "ShaderMaterial": [
-        "build-hologram",
-        "build-hologram",
-        "cargo-preview",
         "character-stage-set",
         "character-stage-set",
         "holographic-disc",
         "orbital-effects",
-        "prefab-ship/open-room",
         "prefab-ship/orbital-exhaust",
         "sensor-ping/index",
-        "station-docking/glow",
-        "station-factory/plan",
-        "station/glow-cards",
-        "station/surround",
-        "world-screens/screen-material",
-        "world-screens/screen-material",
       ],
       "languageOverride": [
         "environment/ice-material",

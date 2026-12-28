@@ -10,6 +10,8 @@
  *
  * Whoever has no mesh yet takes `screenFace`: glass, and its light on wall and floor.
  */
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
@@ -297,8 +299,11 @@ export function createScreenMaterial(
     material = new ShaderMaterial(
       name,
       scene,
-      { vertexSource, fragmentSource },
+      useNativeShaders(scene) ? nativeSource : { vertexSource, fragmentSource },
       {
+        shaderLanguage: useNativeShaders(scene)
+          ? ShaderLanguage.WGSL
+          : ShaderLanguage.GLSL,
         attributes: ["position", "uv"],
         uniforms: [
           "worldViewProjection",
@@ -540,8 +545,13 @@ export function createScreenLight(
   const material = new ShaderMaterial(
       name,
       scene,
-      { vertexSource: lightVertex, fragmentSource: lightFragment },
+      useNativeShaders(scene)
+        ? lightVertexWGSL
+        : { vertexSource: lightVertex, fragmentSource: lightFragment },
       {
+        shaderLanguage: useNativeShaders(scene)
+          ? ShaderLanguage.WGSL
+          : ShaderLanguage.GLSL,
         attributes: ["position", "uv", "lamp"],
         uniforms: ["worldViewProjection", "glow"],
         needAlphaBlending: true,
@@ -619,3 +629,148 @@ export function screenFace(
   };
 }
 export type ScreenFace = ReturnType<typeof screenFace>;
+
+const lightVertexWGSL = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+attribute lamp: vec4f;
+uniform worldViewProjection: mat4x4f;
+varying vAway: vec2f;
+varying vLamp: vec4f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.vAway = vertexInputs.uv;
+  vertexOutputs.vLamp = vertexInputs.lamp;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.0);
+}`,
+  fragmentSource: /* wgsl */ `
+varying vAway: vec2f;
+varying vLamp: vec4f;
+uniform glow: vec4f;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let past = length(max(abs(fragmentInputs.vAway) - fragmentInputs.vLamp.xy, vec2f(0.0)));
+  let soft = clamp(1.0 - past / fragmentInputs.vLamp.z, 0.0, 1.0);
+  let here = mix(1.0, step(0.0005, past), step(fragmentInputs.vLamp.w, 0.0));
+  fragmentOutputs.color = vec4f(uniforms.glow.rgb * uniforms.glow.w * abs(fragmentInputs.vLamp.w) * here * soft * soft * soft, 1.0);
+}`,
+};
+
+const nativeSource = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+uniform worldViewProjection: mat4x4f;
+uniform worldView: mat4x4f;
+varying vAt: vec2f;
+varying vToEye: vec3f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.vAt = vertexInputs.uv;
+  let seen = uniforms.worldView * vec4f(vertexInputs.position, 1.0);
+  let eye = -seen.xyz;
+  vertexOutputs.vToEye = vec3f(dot(uniforms.worldView[0].xyz, eye), dot(uniforms.worldView[1].xyz, eye), dot(uniforms.worldView[2].xyz, eye));
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.0);
+}`,
+  fragmentSource: /* wgsl */ `
+varying vAt: vec2f;
+varying vToEye: vec3f;
+var pictureSampler: sampler;
+var picture: texture_2d<f32>;
+var previousSampler: sampler;
+var previous: texture_2d<f32>;
+uniform fading: f32;
+uniform state: vec4f;
+uniform look: vec4f;
+uniform cells: vec4f;
+uniform area: vec4f;
+uniform dark: vec3f;
+uniform light: vec3f;
+uniform edge: f32;
+fn hash(p: vec2f) -> f32 {
+  var q: vec3f = fract(vec3f(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+fn is(mode: f32) -> f32 {
+  return 1.0 - step(0.5, abs(uniforms.state.x - mode));
+}
+fn cracks(p: vec2f) -> f32 {
+  let away = length(p);
+  let turn = atan2(p.y, p.x) * 1.5915;
+  let ray = floor(((turn) - (10.0) * floor((turn) / (10.0))));
+  let off = abs(fract(turn + 0.05 * sin(away * 5.0 + ray * 2.4)) - 0.5);
+  var rays: f32 = 1.0 - smoothstep(0.0, 0.03 / (0.25 + away * 3.5), off);
+  rays *= step(away, 0.35 + 1.3 * hash(vec2f(ray, 3.0)));
+  let gap = floor(((turn + 0.5) - (10.0) * floor((turn + 0.5) / (10.0))));
+  let chord = away * cos((fract(turn + 0.5) - 0.5) * 0.628);
+  let ring = abs(fract(chord * 3.0 + 0.5 * hash(vec2f(gap, 7.0))) - 0.5);
+  var rings: f32 = (1.0 - smoothstep(0.0, 0.035, ring)) * (1.0 - smoothstep(0.35, 0.6, away));
+  rings *= step(0.4, hash(vec2f(gap, floor(chord * 3.0) + 11.0)));
+  return clamp(rays + rings * 0.7 + 1.0 - smoothstep(0.02, 0.05, away), 0.0, 1.0);
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let glassAt = uniforms.area.xy + vec2f(fragmentInputs.vAt.x, 1.0 - fragmentInputs.vAt.y) * uniforms.area.zw;
+  let metres = fwidth(glassAt * uniforms.cells.zw);
+  let close = smoothstep(55.0, 150.0, 1.0 / max(max(metres.x, metres.y), 0.0001));
+  let camera = 1.0 - uniforms.look.w;
+  let cell = fragmentInputs.vAt * uniforms.cells.xy;
+  let size = fwidth(cell);
+  let fine = max(size.x, size.y);
+  let near = 1.0 - smoothstep(0.18, 0.42, fine);
+  let row = floor(cell);
+  let beat = floor(uniforms.state.z * 3.0);
+  let grain = hash(row + beat * 17.0);
+  var at: vec2f = fragmentInputs.vAt;
+  let band = hash(vec2f(floor(at.y * 13.0), floor(uniforms.state.z * 3.0)));
+  at.x = fract(at.x + uniforms.state.y * (band - 0.5) * 0.4 * step(0.45, band));
+  var seen: vec4f = textureSample(picture, pictureSampler, at);
+  if (uniforms.fading > 0.0) { seen = mix(seen, textureSample(previous, previousSampler, at), uniforms.fading); }
+  let grey = dot(seen.rgb, vec3f(0.3, 0.59, 0.11));
+  let tinted = mix(uniforms.dark, uniforms.light, smoothstep(0.0, 0.85, grey));
+  var color: vec3f = mix(tinted, seen.rgb + uniforms.dark * (1.0 - grey), uniforms.look.x);
+  color = clamp((color - 0.5) * uniforms.look.z + 0.51, vec3f(0.0), vec3f(1.0));
+  color += (grain - 0.5) * (0.04 + 0.07 * close) * camera + uniforms.state.y * 0.08 * uniforms.light;
+  let lines = fragmentInputs.vAt.y * 66.0;
+  let seenLines = close * (1.0 - smoothstep(0.16, 0.34, fwidth(lines)));
+  color *= 1.0 - uniforms.look.y * 0.30 * seenLines * (0.5 + 0.5 * cos(lines * 6.2832));
+  let roll = 1.0 - smoothstep(0.0, 0.16, abs(fract(fragmentInputs.vAt.y - uniforms.state.z * 0.07) - 0.5));
+  color *= 1.0 + 0.16 * roll * close * camera;
+  var alpha: f32 = mix(1.0, seen.a, uniforms.look.w);
+  let idle = is(1.0);
+  let none = is(2.0);
+  let broken = is(3.0);
+  let off = is(4.0);
+  let bar = 1.0 - smoothstep(0.0, 0.14, abs(fract(fragmentInputs.vAt.y + uniforms.state.z * 0.09) - 0.5));
+  color = mix(color, color * 0.5 + uniforms.dark * 0.4, idle);
+  color = mix(color, mix(uniforms.dark, uniforms.light, 0.09 + 0.10 * grain + 0.08 * bar), none);
+  let hit = (glassAt - vec2f(0.63, 0.42)) * uniforms.cells.zw / max(uniforms.cells.w, 0.01);
+  let crack = cracks(hit);
+  let dead = step(0.982, hash(vec2f(floor(glassAt.x * 90.0), 5.0)));
+  let burst = vec3f(0.012, 0.016, 0.03) + dead * uniforms.light * 0.35 + crack * vec3f(0.30, 0.36, 0.44);
+  color = mix(color, burst, broken);
+  color = mix(color, vec3f(0.010, 0.013, 0.022), off);
+  alpha = max(alpha, max(none, max(broken, off)));
+  let lit = 1.0 - max(broken, off);
+  let gap = abs(fract(cell) - 0.5) * 2.0;
+  let gaps = max(smoothstep(0.62, 1.0, gap.y), 0.6 * smoothstep(0.62, 1.0, gap.x));
+  color *= 1.0 + lit * near * uniforms.look.y * (0.16 - 0.75 * gaps);
+  let third = fract(cell.x) * 3.0;
+  let three = vec3f(1.0 - step(1.0, third), step(1.0, third) * (1.0 - step(2.0, third)), step(2.0, third));
+  color *= mix(vec3f(1.0), 0.55 + three * 1.2, lit * uniforms.look.y * 0.5 * (1.0 - smoothstep(0.05, 0.12, fine)));
+  let rim = min(glassAt, 1.0 - glassAt) * uniforms.cells.zw / max(min(uniforms.cells.z, uniforms.cells.w), 0.01);
+  color *= 1.0 - uniforms.edge * (1.0 - smoothstep(0.0, 0.11, min(rim.x, rim.y)));
+  color *= uniforms.state.w;
+  let top = glassAt.y * uniforms.cells.w;
+  color += close * uniforms.light * 0.22 * (1.0 - smoothstep(0.004, 0.016, top));
+  let toEye = normalize(fragmentInputs.vToEye);
+  let flatly = pow(1.0 - clamp(abs(toEye.z), 0.0, 1.0), 3.0);
+  let slant = glassAt.x * uniforms.cells.z - (1.0 - glassAt.y) * uniforms.cells.w * 0.55 + toEye.x * 1.6 - toEye.y * 0.9;
+  var sheen: f32 = 1.0 - smoothstep(0.0, 0.34, abs(fract(slant * 0.38) - 0.42));
+  sheen += 0.6 * (1.0 - smoothstep(0.0, 0.05, abs(fract(slant * 0.38) - 0.83)));
+  let shine = (0.035 + 0.085 * close + 0.10 * flatly) * sheen + 0.05 * flatly;
+  fragmentOutputs.color = vec4f(color + vec3f(0.80, 0.90, 1.0) * shine, alpha);
+}`,
+};
