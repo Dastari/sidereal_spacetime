@@ -112,3 +112,30 @@ it("bakes a station lamp only onto the near plate, keeping ambient light on the 
   expect(colours[0]).toBeGreaterThan(0.4);
   expect(colours[16]).toBeCloseTo(0.4);
 });
+
+it("reuses only possible blockers across a cabin cell, including its edges", () => {
+  const walls: [number, number, number, number][] = [
+    [0, -1, 0, 0],
+    [0, 1, 0, 2],
+    [1, 1, 2, 2],
+    [2, 7, 1, 7],
+    [-1, 1, -2, -1],
+  ];
+  for (const [x, z] of [
+    [-1, 0],
+    [0.99999997, 6.40625],
+  ] as const) {
+    const direct = lampShadow(walls, x, z, 5)!;
+    const indexed = lampShadow(walls, x, z, 5, true)!;
+    for (let dx = -5; dx <= 5; dx += 0.125)
+      for (let dz = -5; dz <= 5; dz += 0.125) {
+        const px = x + dx,
+          pz = z + dz;
+        if (inLampShadow(indexed, px, pz) !== inLampShadow(direct, px, pz))
+          throw Error("Different shadow at " + px + "," + pz);
+      }
+    const cells = indexed.cells!.walls;
+    expect(cells.filter(Boolean).length).toBe(100);
+    expect(cells.flat().length).toBeLessThan(100 * direct.runs.length);
+  }
+});
