@@ -89,6 +89,12 @@ function measured(
           value: known(data.gpuFrameMs, "ms") ?? "Unavailable",
         },
         { label: "Draw calls", value: data.drawCalls },
+        // Only after something went wrong. Its words are without private data already.
+        ...(data.frameErrors?.kinds ?? []).slice(0, 4).map((kind): Fact => ({
+          label: "Unfinished frames",
+          value: `${kind.count} × ${kind.message}${kind.place ? ` (${kind.place})` : ""}`,
+          tone: "danger",
+        })),
       ],
     ],
     [
