@@ -35,6 +35,7 @@ export const CARGO_CONTAINER_SIZE_CLASSES = [
  * so they are not part of `CARGO_CONTAINER_SIZE_CLASSES`.
  */
 export const SHIP_STORES_SIZE_CLASSES = [
+  "ship-part-box",
   "suit-locker-wall",
   "suit-propellant-tank",
 ] as const;
@@ -58,8 +59,10 @@ export type CargoContainerMountKind = "floor" | "wall";
  * - `"dry"`: standard dry cargo crate/case
  * - `"sealed-fluid"`: framed sealed fluid freight tank (sealed grid freight, not live fluid simulation)
  * - `"locker"`: wall-mounted locker (excluded from floor/crate stacking)
+ * - `"boxed-part"`: a single manufactured component on the floor of a cargo grid
  */
-export type CargoContainerFreightKind = "dry" | "sealed-fluid" | "locker";
+export type CargoContainerFreightKind =
+  "dry" | "sealed-fluid" | "locker" | "boxed-part";
 
 export interface CargoContainerSpec {
   readonly sizeClass: CargoContainerSizeClass;
@@ -298,6 +301,24 @@ export const CARGO_CONTAINER_SPECS: Readonly<
     maxMassKg: 300,
     volumeM3: 0.6,
     tareMassKg: 24,
+  },
+  // A single sealed part, not another crate for loose goods. The inventory root
+  // gets the exact dimensions and mass of the packed item on placement.
+  "ship-part-box": {
+    sizeClass: "ship-part-box",
+    displayName: "Boxed ship part",
+    mountKind: "floor",
+    freightKind: "boxed-part",
+    stackable: false,
+    footprintCellsX: 2,
+    footprintCellsY: 2,
+    heightM: 1.5,
+    volumeM3: 6,
+    gridWidth: 16,
+    gridHeight: 12,
+    slotCount: 192,
+    maxMassKg: 0,
+    tareMassKg: 0,
   },
   // Grid and mass limit match `buildSuitLockerPolicy`: one place per body slot.
   "suit-locker-wall": {

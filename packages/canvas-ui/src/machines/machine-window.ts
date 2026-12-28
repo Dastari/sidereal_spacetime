@@ -3,6 +3,7 @@ import {
   batchSeconds,
   machineNumbers,
 } from "@sidereal/content/machine-numbers";
+import { CARGO_CONTAINER_SPECS } from "@sidereal/content/cargo-containers";
 import { orderChoice } from "@sidereal/content/material-grades";
 /** The one window for every factory machine. Differences between a smelter, a
  * refinery and a fabricator come from the view, never from a separate layout. */
@@ -723,6 +724,7 @@ export function createMachineWindow(
     v: MachineView,
     send: () => void,
   ) {
+    const box = CARGO_CONTAINER_SPECS["ship-part-box"];
     drawButton(
       ui,
       `${id}-take`,
@@ -732,7 +734,7 @@ export function createMachineWindow(
       {
         icon: "crate",
         disabled: !kept.count || !!v.pending,
-        description: "Store it in a crate on this station’s cargo grid",
+        description: `Store it on this station’s cargo grid. Oversized parts need ${box.footprintCellsX} × ${box.footprintCellsY} m of clear floor.`,
       },
     );
   }
