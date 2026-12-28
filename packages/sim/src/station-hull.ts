@@ -155,7 +155,7 @@ export function stationRoofs(plan: StationPlan): readonly EvaHullPart[] {
       plan.rooms.find(({ id }) => id === plan.berths[0]?.room)?.deck ??
       plan.wings[0]!.decks[0]!;
   parts = plan.rooms
-    .filter(({ kind }) => kind !== "void")
+    .filter(({ kind, within }) => kind !== "void" && !within)
     .map(({ id, wing, rect: [x0, y0, x1, y1], deck, storeys = 1 }) => ({
       id,
       outline: {
@@ -184,6 +184,7 @@ const wingOutlines = (plan: StationPlan, wing: string) =>
         (room) =>
           room.wing === wing &&
           room.kind !== "void" &&
+          !room.within &&
           // What ends a deck below the bays lies under ships and people out there.
           room.deck + (room.storeys ?? 1) >= stationDockDeck(plan),
       )

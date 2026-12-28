@@ -72,6 +72,16 @@ export const uiTheme = {
   control: { sm: 28, md: 36, lg: 44, xl: 54, touch: 44 },
   /** Shadow blur. Only the active element glows. */
   glow: { rest: 0, soft: 4, active: 9, strong: 14 },
+  /** Whatever stands straight on the picture, without a panel: the soft dark under its
+   * words, and a thin dark line around letters and signs, so that they are read over a
+   * white floor. */
+  open: {
+    ground: "#000208",
+    strength: 0.72,
+    halo: "#00040e",
+    haloStrength: 0.85,
+    haloWidth: 3,
+  },
   /** Milliseconds. */
   motion: { fast: 110, base: 180, slow: 320, spin: 900, pulse: 1600 },
   /** Fills that sit under text. Panels let the scene show through slightly. */
@@ -383,6 +393,7 @@ export interface UiSkin {
   readonly surface?: Loose<typeof uiTheme.surface>;
   readonly frame?: Loose<typeof uiTheme.frame>;
   readonly glow?: Loose<typeof uiTheme.glow>;
+  readonly open?: Loose<typeof uiTheme.open>;
   readonly tracking?: Loose<typeof uiTheme.tracking>;
   readonly controls?: Partial<Record<ControlVariant, ControlPaint>>;
   /** How its controls are built, their form, and what they are painted with. */
@@ -409,6 +420,7 @@ const groups = {
   surface: uiTheme.surface,
   frame: uiTheme.frame,
   glow: uiTheme.glow,
+  open: uiTheme.open,
   tracking: uiTheme.tracking,
   controls: controlPaint,
   build: uiTheme.build,

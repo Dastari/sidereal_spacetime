@@ -4,7 +4,7 @@
  */
 import { TRANSIT_SPEED } from "@sidereal/sim/flight-speeds";
 import { actionHint } from "./input/actions";
-import { drawPlate } from "./kit/display/hud";
+import { drawPlate, onPicture } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
 import {
   drawStripCells,
@@ -258,7 +258,13 @@ export function drawHelmStrip(
     toggle?: () => void;
   } = {},
   now = performance.now(),
-) {
+  /** Straight on the picture, without a panel. */
+  open = false,
+): void {
+  if (open && !ui.bare)
+    return onPicture(ui, r, () =>
+      drawHelmStrip(ui, r, name, state, actions, damage, now, true),
+    );
   const { toggle } = damage,
     line = helmLine(state, damage.state, now),
     list = !!damage.state?.items.length && !!toggle,
@@ -266,9 +272,10 @@ export function drawHelmStrip(
     row = r.h > 80 ? 40 : 31,
     tight = r.w < 300,
     inner = r.x + (tight ? 32 : 38);
-  drawPlate(ui, r, {
-    accent: line?.tone === "danger" ? palette.red : undefined,
-  });
+  if (!open)
+    drawPlate(ui, r, {
+      accent: line?.tone === "danger" ? palette.red : undefined,
+    });
   drawIcon(
     ui,
     { x: r.x + (tight ? 7 : 10), y: r.y + row / 2 - 11.5, w: 21, h: 21 },

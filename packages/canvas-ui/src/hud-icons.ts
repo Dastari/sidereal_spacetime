@@ -33,6 +33,8 @@ export interface HudIconOptions {
   color?: string;
   glow?: boolean;
   filled?: boolean;
+  /** Added to its lines, on its grid of 24. */
+  wider?: number;
 }
 
 /** Original vector glyphs for stats and actions; no font symbols or image dependencies. */
@@ -49,7 +51,7 @@ export function drawHudIcon(
   c.translate(rect.x + rect.w / 2, rect.y + rect.h / 2);
   c.scale(size / 24, size / 24);
   c.strokeStyle = c.fillStyle = options.color ?? "#61dfff";
-  c.lineWidth = 1.8;
+  c.lineWidth = 1.8 + (options.wider ?? 0);
   c.lineCap = "round";
   c.lineJoin = "round";
   if (options.glow) {

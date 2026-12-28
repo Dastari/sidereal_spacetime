@@ -3,6 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { createAppearFades } from "../appear-fade";
+import { createRockField } from "../mining/look/field";
 import { createRockFades } from "./rock-fades";
 
 it("fades a rock that comes or goes, not one that mining takes over or that breaks", () => {
@@ -101,5 +102,159 @@ it("hands a rock to mining and back mid-fade, retaining its shadow and only the 
   for (let ms = 1500; ms < 2100; ms += 100) fades.step(ms);
   expect(release).toHaveBeenCalledTimes(1);
   expect(gone).not.toHaveBeenCalled();
+  scene.dispose();
+});
+
+function crossing() {
+  const scene = new Scene(new NullEngine()),
+    fades = createAppearFades(scene),
+    rocks = createRockFades(scene);
+  let ms = 0;
+  const pass = (frames: number) => {
+    for (let i = 0; i < frames; i++) fades.step((ms += 40));
+  };
+  fades.settle();
+  pass(30);
+  const see = (id?: string) =>
+      rocks.begin(id ? [{ id }] : [], { x: 80, y: 50 }),
+    model = (name: string) => ({
+      node: new TransformNode(name, scene),
+      x: 105,
+      y: 61,
+      radius: 12,
+    });
+  return { scene, fades, rocks, pass, see, model };
+}
+
+it("keeps the current detail until the arriving field rock has filled in", () => {
+  const { scene, rocks, pass, see } = crossing(),
+    root = new TransformNode("environment", scene),
+    field = createRockField(root)({ id: "a", radius: 12, seed: 7 });
+  see("a");
+  field.detail(12);
+  rocks.arrive("a", field.node, () => true);
+  pass(5);
+  const first = field.node.getChildMeshes()[0];
+  field.detail(300);
+  expect(field.node.getChildMeshes()).toEqual([first]);
+  pass(8);
+  field.detail(300);
+  expect(field.node.getChildMeshes()).toHaveLength(2);
+  scene.dispose();
+});
+
+it("does not fade a fresh break, even after waiting for its pieces", () => {
+  const { scene, fades, rocks, see, model } = crossing(),
+    piece = model("piece");
+  see("a");
+  see("a~0.1");
+  rocks.cut("a~0.1", piece, true);
+  see("a~0.1");
+  rocks.finish();
+  expect(fades.share(piece.node)).toBe(1);
+  scene.dispose();
+});
+
+it("waits for the whole model even if the cut surface is only half there", () => {
+  const { scene, fades, rocks, pass, see, model } = crossing(),
+    field = model("whole"),
+    cut = model("cut"),
+    release = vi.fn(() => rocks.forgetCut("a", cut.node));
+  rocks.cut("a", cut);
+  see("a");
+  rocks.finish();
+  pass(6);
+  let ready = false;
+  rocks.retireCut("a", true, release);
+  see("a");
+  rocks.arrive("a", field.node, () => ready);
+  rocks.finish();
+  pass(4);
+  expect(fades.share(cut.node)).toBeCloseTo(0.48);
+  expect(fades.share(field.node)).toBe(0);
+  ready = true;
+  pass(1);
+  expect(fades.share(cut.node)).toBeCloseTo(0.4);
+  expect(fades.share(field.node)).toBeCloseTo(0.08);
+  pass(12);
+  expect(release).toHaveBeenCalledOnce();
+  expect(fades.count).toBe(0);
+  scene.dispose();
+});
+
+it("waits for the picture of a loose piece, then keeps its last position until every dot has gone", () => {
+  const { scene, fades, rocks, pass, see, model } = crossing(),
+    id = "a~0.1",
+    piece = model("cut");
+  see(id);
+  rocks.finish();
+  pass(20);
+  // The worker has finished. The body was in sight, but nothing drew it.
+  rocks.cut(id, piece);
+  see(id);
+  rocks.finish();
+  expect(fades.share(piece.node)).toBe(0);
+  pass(13);
+  expect(fades.share(piece.node)).toBe(1);
+
+  const gone = vi.fn(() => rocks.forgetCut(id, piece.node));
+  rocks.retireCut(id, false, gone);
+  see();
+  rocks.finish();
+  expect(piece.node.position.asArray()).toEqual([25, 0, -11]);
+  pass(12);
+  expect(gone).not.toHaveBeenCalled();
+  expect(fades.share(piece.node)).toBeCloseTo(0.04);
+  pass(1);
+  expect(gone).toHaveBeenCalledOnce();
+  expect(fades.count).toBe(0);
+  scene.dispose();
+});
+
+it("keeps both pictures as a cut replaces a rock that is still arriving", () => {
+  const { scene, fades, rocks, pass, see, model } = crossing(),
+    field = model("whole"),
+    cut = model("cut"),
+    release = vi.fn();
+  see("a");
+  rocks.arrive("a", field.node, () => true);
+  pass(7);
+  expect(fades.share(field.node)).toBeCloseTo(0.56);
+  rocks.cut("a", cut);
+  see("a");
+  rocks.leave("a", field, release);
+  rocks.finish();
+  expect(release).not.toHaveBeenCalled();
+  expect(fades.share(cut.node)).toBe(0);
+  for (let frame = 1; frame <= 13; frame++) {
+    pass(1);
+    expect(fades.share(cut.node)).toBeCloseTo(Math.min(1, frame * 0.08));
+    expect(release).toHaveBeenCalledTimes(frame < 7 ? 0 : 1);
+  }
+  expect(fades.count).toBe(0);
+  scene.dispose();
+});
+
+it("keeps a cut piece if the whole model never takes its place", () => {
+  const { scene, fades, rocks, pass, see, model } = crossing(),
+    cut = model("cut"),
+    gone = vi.fn(() => rocks.forgetCut("a", cut.node));
+  rocks.cut("a", cut);
+  see("a");
+  rocks.finish();
+  pass(13);
+  rocks.retireCut("a", true, gone);
+  see("a");
+  rocks.finish();
+  pass(5);
+  expect(gone).not.toHaveBeenCalled();
+  expect(fades.share(cut.node)).toBeCloseTo(0.6);
+  rocks.cut("a", cut);
+  see("a");
+  rocks.finish();
+  pass(13);
+  expect(gone).not.toHaveBeenCalled();
+  expect(fades.share(cut.node)).toBe(1);
+  expect(fades.count).toBe(0);
   scene.dispose();
 });
