@@ -112,6 +112,37 @@ it("a speed that runs paints its own field alone, ten times a second at most", (
   for (const { w, h } of sent) expect(w * h).toBeLessThan(90 * 45);
 });
 
+it("what a fight, a flight and a suit use up is painted in its plate, ten times a second at most", () => {
+  const plate = (name: string, next: (t: number, s: GameUIState) => object) => {
+      const { run } = play(name);
+      return run(1000, (t) => next(t, states[name]!));
+    },
+    fight = plate("helm", (t, { shipHud }) => ({
+      shipHud: {
+        ...shipHud,
+        shields: shipHud!.shields!.map((s) => ({
+          ...s,
+          chargeHp: 700 - t / 5,
+        })),
+        integrity: { ...shipHud!.integrity!, hp: 8000 - t },
+      },
+    })),
+    suit = plate("eva", (t, { eva }) => ({
+      eva: {
+        ...eva,
+        reserves: {
+          ...eva!.reserves,
+          oxygenLitres: { current: 400 - t / 10, max: 600 },
+        },
+      },
+    }));
+  for (const { whole, pieces } of [fight, suit]) {
+    expect(whole).toBe(0);
+    expect(pieces).toBeGreaterThanOrEqual(8);
+    expect(pieces).toBeLessThanOrEqual(10);
+  }
+});
+
 it("the map of a slow ship stands still, and its distances run ten times a second at most", () => {
   const { run } = play("chart"),
     { whole, sent } = run(1000, (t) => ({ x: 1284.6 + t / 1000 }));

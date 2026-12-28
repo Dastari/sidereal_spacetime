@@ -13,6 +13,7 @@ export function flightHudPixels(s: GameUIState) {
     ...s,
     x: undefined,
     y: undefined,
+    eva: s.eva,
     // Only the marks at the edge read these, every frame.
     floating: undefined,
     airlocks: undefined,
@@ -36,6 +37,7 @@ export function flightHudPixels(s: GameUIState) {
     helmLine: ship && helmLine(ship, s.shipTrouble),
     shipHud: ship && {
       ...ship,
+      integrity: ship.integrity,
       grid: grid && [
         Math.round(grid.demandW / 1000),
         Math.round(grid.generationW / 1000),
@@ -57,19 +59,19 @@ export function flightHudPixels(s: GameUIState) {
           Math.round(burner.heat * 100),
         ],
       shields: ship.shields?.map(
+        // Shown in percent. They charge with every row.
         ({ sector, chargeHp, capacityHp, powered }) => [
           sector,
-          chargeHp,
-          capacityHp,
           powered,
+          Math.round((100 * chargeHp) / capacityHp),
         ],
       ),
     },
   };
 }
 
-/** Speed, heading, fuel and power change with nearly every row in flight, and
- * stand in one plate. True when nothing else on the HUD changed, and nothing
+/** Speed, heading, fuel, power, hull, shields and what a suit has left change with nearly every
+ * row in flight, and stand in one plate. True when nothing else on the HUD changed, and nothing
  * on it runs on a clock, so that plate alone can be painted again. */
 export function onlyReadingsDiffer(prev: GameUIState, next: GameUIState) {
   if (
@@ -90,7 +92,13 @@ export function onlyReadingsDiffer(prev: GameUIState, next: GameUIState) {
         ...was.shipHud,
         grid: now.shipHud!.grid,
         propellant: now.shipHud!.propellant,
+        shields: now.shipHud!.shields,
+        integrity: now.shipHud!.integrity,
       },
+      eva:
+        was.eva && now.eva
+          ? { ...was.eva, reserves: now.eva.reserves }
+          : was.eva,
     },
     now,
   );
