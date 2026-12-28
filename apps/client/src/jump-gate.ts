@@ -278,7 +278,7 @@ export function driveStateOf(
     // What the server says of the part itself; the reason of the last refusal stays after a repair.
     damaged: !!hit && hit.hp < hit.maxHp / 2,
     destroyed: !!hit && hit.hp <= 0,
-    dark: !!power && power.generationW <= 0 && power.energyJ <= 0,
+    dark: !!power && power.generationW === 0 && power.energyJ === 0,
   };
 }
 

@@ -40,6 +40,7 @@ import {
   ownShipPower,
   ownShipPowerDevices,
   ownShipInstruments,
+  ownShipPropellant,
   legacyQueuedPowerDamageLoss,
 } from "./ship-power";
 import { recordFlightConsumption } from "./construction-flight-consumption";
@@ -458,6 +459,7 @@ test("owner/current admitted crew only; revocation, unaccepted passengers and st
     signalEm: -1,
   });
   expect(ownShipInstruments(guest)).toEqual([]);
+  expect(ownShipPropellant(guest)).toEqual([]);
   f.db.shipInventoryGrant.insert({
     shipId: "ship",
     granteeOwner: GUEST,
@@ -465,6 +467,8 @@ test("owner/current admitted crew only; revocation, unaccepted passengers and st
     capability: "inventory.transfer",
     revoked: false,
   });
+  expect(ownShipPropellant(guest)).toEqual(ownShipPropellant(f.ctx));
+  expect(ownShipPower(guest)).toEqual(ownShipPower(f.ctx));
   const aboard = ownShipInstruments(guest);
   expect(aboard.length).toBeGreaterThan(0);
   expect(aboard).toEqual(ownShipInstruments(f.ctx));

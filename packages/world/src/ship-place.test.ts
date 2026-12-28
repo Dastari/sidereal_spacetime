@@ -94,7 +94,7 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
     seen = new Map<string, Set<string>>(),
     fuel: Record<"pilot" | "guest", string[]> = { pilot: [], guest: [] },
     guestTanks: string[] = [],
-    guestPower: { tick: string; corePowered: boolean; figures: string }[] = [],
+    guestPower: { tick: string; corePowered: boolean }[] = [],
     runs: Record<string, Record<Name, Set<string>>> = {};
   let moments = 0,
     failure = "";
@@ -117,6 +117,8 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
             shipId: string;
             tick: string;
             corePowered: boolean;
+            generationW: number;
+            energyJ: number;
             shortJson: string;
           }[]
         ).find((row) => row.shipId === ships.pilot),
@@ -137,15 +139,23 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
         // Which parts are short is for the owner and the crew (#337).
         if (power[1].shortJson) untrue.push(`${what}: a guest reads the parts`);
         // So is how far the ship can be detected.
-        const hidden = { shortJson: "", signalThermal: -1, signalEm: -1 };
+        const dark = power[0].generationW === 0 && power[0].energyJ === 0;
+        const hidden = {
+          shortJson: "",
+          signalThermal: -1,
+          signalEm: -1,
+          demandW: -1,
+          generationW: dark ? 0 : -1,
+          energyJ: dark ? 0 : -1,
+        };
         if (json({ ...power[1], ...hidden }) !== json(power[1]))
-          untrue.push(`${what}: a guest reads the signals`);
+          untrue.push(`${what}: a guest reads private meters`);
         const [mine, theirs] = [
           { ...power[0], ...hidden, tick: "" },
           { ...power[1], ...hidden, tick: "" },
         ];
         if (json(mine) !== json(theirs)) untrue.push(`${what}: power figures`);
-        guestPower.push({ ...power[1], figures: json(theirs) });
+        guestPower.push(power[1]);
       }
       for (const who of NAMES) {
         // Without the rows views measure and check the clock for themselves, as before #512.
@@ -561,20 +571,16 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
   test("the rows say where every ship is", () => {
     expect(untrue).toEqual([]);
   });
-  test("a passenger sees every change of supply, demand and faults with the pilot, and no counter", () => {
+  test("a passenger sees the lights and screens go out without receiving the grid meters or clock", () => {
     expect(guestPower.length).toBeGreaterThan(30);
     expect(new Set(guestPower.map((p) => p.corePowered)).size).toBe(2);
-    // What is stored, made and asked for is shown once a second.
-    expect(new Set(guestPower.map((p) => p.figures)).size).toBeGreaterThan(3);
-    for (const [i, now] of guestPower.entries())
-      if (i && now.tick !== guestPower[i - 1]!.tick)
-        expect(now.figures, now.tick).not.toBe(guestPower[i - 1]!.figures);
+    expect(new Set(guestPower.map((p) => p.tick)).size).toBe(1);
   });
-  test("a passenger reads the fuel of the ship with its owner, and only the owner each tank", () => {
+  test("a passenger receives neither the fuel total nor individual tanks during flight", () => {
     expect(fuel.guest.length).toBeGreaterThan(30);
-    expect(fuel.guest).toEqual(fuel.pilot);
-    expect(fuel.guest.at(-1)).toContain("remainingL");
-    expect(new Set(fuel.guest).size).toBeGreaterThan(5);
+    expect(fuel.pilot.at(-1)).toContain("remainingL");
+    expect(new Set(fuel.pilot).size).toBeGreaterThan(5);
+    expect(new Set(fuel.guest)).toEqual(new Set(["[]"]));
     expect(new Set(guestTanks)).toEqual(new Set(["[]"]));
   });
   // A view on these lists runs again at every step. Add one only when a player must see a figure
@@ -616,7 +622,7 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
         "ownRearmStation",
         "ownShips",
       ].sort(),
-      guest: [...engines, ...outside].sort(),
+      guest: [...outside].sort(),
       watcher: [...scanner, ...outside].sort(),
       visitor: [...outside, ...patrol].sort(),
     });
