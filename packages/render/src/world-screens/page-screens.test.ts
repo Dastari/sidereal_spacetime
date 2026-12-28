@@ -64,7 +64,7 @@ function setup(own: PageScreen, scaling: number) {
     engine.dispose();
   });
   pages.frame({
-    ...{ list: [own], screen: (at) => at, camera, nowMs: 0 },
+    ...{ list: [own], screen: (at: PageScreen) => at, camera, nowMs: 0 },
     inView: () => true,
   });
   scene.render();
