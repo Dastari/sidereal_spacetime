@@ -168,7 +168,7 @@ export function createTradeSource(
         ...{ id: "delivery-" + definition.id, title: "Change ship" },
         ...{ icon: "ship", text: delivery.explanation },
         tiles: delivery.choices.map((o) => ({
-          ...{ id: o.value, label: o.label, value: o.reason },
+          ...{ id: o.value, label: nameText(o.label), value: o.reason },
           ...{ chosen: o.chosen, disabled: o.disabled },
           run: () => {
             delivery.choose?.(o.value);

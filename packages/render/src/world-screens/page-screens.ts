@@ -579,7 +579,10 @@ export function attachPageScreens(
         page.brightness(screen.brightness);
         page.mesh.material!.zOffsetUnits =
           own === glideTo && way === 1 ? WINS : 0;
-        own.light?.brightness(screen.brightness);
+        // From near, the frame is a large part of the picture: its own colour counts.
+        own.light?.brightness(
+          screen.brightness * (own === glideTo ? 1 - 0.7 * way : 1),
+        );
         // The distance alone gives a full-size picture even on the back of a wall.
         const world = own.root.computeWorldMatrix();
         Vector3.TransformNormalFromFloatsToRef(0, 0, 1, world, front);
