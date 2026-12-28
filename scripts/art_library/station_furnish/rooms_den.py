@@ -437,6 +437,18 @@ def own_hangar(n):
         r.put("junk.panels", 40.5, 0.7, 180)
         r.put("junk.machine", 19.0, 41.2, 0)
         r.person("crew.a", 50.8, 14.0, 90)
+        # Nobody lights the hall: the ring round the plate does, tubes on the rock, and floodlights that somebody
+        # dragged up to work by.
+        glow, other = ("red", "amber") if n == 1 else ("amber", "red")
+        for side in "ns":
+            hang(r, side, [(f"den.tube.{glow}", x) for x in (6.4, 30.4 if side == "s" else 21.4, 47.0 if side == "s" else 44.4)])
+            hang(r, side, [("den.cagelamp.cold", 17.6 if side == "s" else 12.4), (f"den.cagelamp.{other}", 25.4 if side == "s" else 36.4)])
+            hang(r, side, [("den.string.4", 38.6 if side == "s" else 30.6)])
+        hang(r, "w", ((f"den.tube.{glow}", 6.4), ("den.cables.3", 11.6), ("den.cagelamp.cold", 16.4), (f"den.tube.{glow}", 26.4), ("den.cagelamp.cold", 33.6), ("den.cables.3", 38.2)))
+        hang(r, "e", ((f"den.cagelamp.{other}", 13.4), ("den.cagelamp.cold", 28.2), (f"den.tube.{glow}", 39.4)))
+        for x, y, turn in ((10.0, 1.4, 180), (39.0, 1.4, 180), (47.0, 39.6, 0), (17.0, 40.6, 0), (1.3, 21.0, 90)):
+            r.put("den.lamp.cold", x, y, turn)
+        junk(r, ("scatter.b", 50.6, 11.0, 0), ("junk.oil", 50.0, 23.0, 0), ("junk.oil", 30.0, 2.6, 40), ("junk.cables", 50.6, 31.4, 0), ("junk.scrap.s", 14.0, 2.6, 0), ("junk.cans", 2.2, 30.0, 0), ("heap.wall.3", 0.95, 9.0, 90), ("junk.tyres", 1.2, 36.0, 90), ("scatter.b", 26.0, 39.4, 0), ("junk.cans", 35.4, 39.6, 0))
         return r
 
     return make
