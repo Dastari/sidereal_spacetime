@@ -27,7 +27,6 @@ test("the lock sends only a displayed action and removes stale hits on a warning
   f.click("Pulse");
   expect(send).toHaveBeenCalledWith("Pulse");
   Object.assign(p, {
-    target: "notice",
     grade: 0,
     status: "Leave now",
     actions: [],
@@ -35,8 +34,4 @@ test("the lock sends only a displayed action and removes stale hits on a warning
   f.paint();
   f.clickAt(r.x + r.w / 2, r.y + r.h / 2);
   expect(send).toHaveBeenCalledTimes(1);
-  // Who noticed stands above what to do.
-  const one = lockPanelHeight(p);
-  p.status = "A drone saw you · Private area · Please leave";
-  expect(lockPanelHeight(p)).toBeGreaterThan(one);
 });

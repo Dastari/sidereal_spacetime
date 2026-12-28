@@ -13,6 +13,7 @@ import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
 import { drawInputHint } from "./kit/display/input-hint";
 import { drawText } from "./kit/display/text";
+import { showsYou, YOU_WIDTH, youRect } from "./you";
 
 const { colors } = uiTheme;
 
@@ -22,6 +23,11 @@ const STATUS_EDGE = 16,
   STATUS_GAP = 12,
   /** Narrowest action bar kept beside the status panel (47 px slots). */
   MIN_BESIDE_BAR = 560;
+/** What the plate or the ring at the left takes of the width. */
+const statusEnd = (width: number, height: number) =>
+  showsYou(width, height)
+    ? YOU_WIDTH
+    : STATUS_EDGE + statusWidth(width, height);
 // On short landscape screens, keep a second column for context prompts.
 const statusWidth = (width: number, height: number) =>
   Math.min(
@@ -37,7 +43,7 @@ const statusWidth = (width: number, height: number) =>
 export function actionBarRect(width: number, height: number): Rect {
   const full = Math.min(710, width - 24),
     centred = (width - full) / 2,
-    reserve = STATUS_EDGE + statusWidth(width, height) + STATUS_GAP,
+    reserve = statusEnd(width, height) + STATUS_GAP,
     beside = Math.min(710, width - reserve - 12);
   if (centred >= reserve || beside < MIN_BESIDE_BAR)
     return { x: centred, y: height - 97, w: full, h: 87 };
@@ -73,6 +79,18 @@ export function playerStatusRect(
   helm = false,
 ): Rect {
   const bar = helm ? helmBarRect(width, height) : actionBarRect(width, height);
+  if (showsYou(width, height)) {
+    if (!helm) return youRect(height);
+    // The ship stands beside the player, or over them where the keys leave no room.
+    const at = YOU_WIDTH + 10,
+      room = at + HELM_STATUS.w + 8 <= bar.x,
+      you = youRect(height);
+    return {
+      x: room ? at : STATUS_EDGE,
+      y: (room ? bar.y + bar.h : you.y - 8) - HELM_STATUS.h,
+      ...HELM_STATUS,
+    };
+  }
   const beside = bar.x - STATUS_EDGE - STATUS_GAP;
   const full = Math.min(
     helm ? HELM_STATUS.w : STATUS_WIDTH,

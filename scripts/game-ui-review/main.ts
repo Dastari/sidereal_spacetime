@@ -310,6 +310,32 @@ const review = {
     );
     await settle(200);
   },
+  /** The bag beside a crate, as whoever opens one sees it. */
+  async crate() {
+    const pack = state.inventory!.containers[0]!;
+    apply({
+      inventory: {
+        ...state.inventory!,
+        containers: [
+          ...state.inventory!.containers,
+          {
+            ...{ ...pack, id: "crate", parentItemId: undefined },
+            ...{ name: "Large crate", width: 16, height: 12 },
+            ...{ maxMassKg: 3600, carried: false },
+          },
+        ],
+        items: [
+          ...state.inventory!.items,
+          ...state
+            .inventory!.items.filter((i) => i.containerId === "pack")
+            .slice(0, 4)
+            .map((i) => ({ ...i, id: "crate-" + i.id, containerId: "crate" })),
+        ],
+      },
+    });
+    game.openContainer("crate");
+    await settle(400);
+  },
   async keys(...codes: string[]) {
     for (const code of codes) {
       (document.activeElement ?? window).dispatchEvent(

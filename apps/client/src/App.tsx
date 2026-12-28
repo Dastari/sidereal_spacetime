@@ -49,6 +49,7 @@ import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
 import { gameAudio } from "./game-audio";
+import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { lockerSound, lockerDesign } from "./fitting-audio";
@@ -8469,6 +8470,19 @@ export default function App({
       inspect: false,
       grid: false,
       seated: deliverInterior && (seated || !!couch || !!constructionSeat),
+      nextView: seated
+        ? "helm"
+        : airlock || nearbyButton?.airlock || evaBody
+          ? "eva"
+          : helmHere &&
+              actor &&
+              station &&
+              Math.hypot(
+                actor.localX - station.localX,
+                actor.localY - station.localY,
+              ) <= HELM_REACH_M
+            ? "helm"
+            : undefined,
       ...(() => {
         const seat =
           deliverInterior && (seated || couch || constructionSeat)
