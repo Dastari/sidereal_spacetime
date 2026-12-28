@@ -1,5 +1,6 @@
 /** The rules of what the interface may cost (owner, 2026-12-28: speed first). */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { stationIdle } from "@sidereal/render/render-quality";
 import {
   fixtureActions,
   states,
@@ -62,7 +63,8 @@ function play(name: string, change: Partial<GameUIState> = {}) {
       () => {},
       () => {},
     ),
-    game = createGameUI(f.ui.canvas, {} as never, state, actions, []);
+    scene = {},
+    game = createGameUI(f.ui.canvas, scene as never, state, actions, []);
   /** Frames of the picture, and what the server says twenty times a second. */
   const run = (ms: number, next: (t: number) => Partial<GameUIState>) => {
     sent.length = 0;
@@ -84,10 +86,19 @@ function play(name: string, change: Partial<GameUIState> = {}) {
   };
   if (name === "chart") game.openChart();
   run(1000, () => ({}));
-  return { game, run };
+  return { game, run, scene };
 }
 const still = () => ({}),
   NOTHING = { whole: 0, pieces: 0, sent: [] };
+
+it("blocks spare station work as soon as a window opens, before the next paint", () => {
+  const { scene, game } = play("foot");
+  expect(stationIdle(scene)).toBe(true);
+  game.openChart();
+  expect(stationIdle(scene)).toBe(false);
+  game.dispose();
+  expect(stationIdle(scene)).toBe(true);
+});
 
 it.each(["helm", "foot", "trouble", "station", "autopilot", "chart"])(
   "a quiet %s paints nothing for a second",

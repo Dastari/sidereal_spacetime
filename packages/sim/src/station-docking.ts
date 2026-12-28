@@ -243,6 +243,22 @@ export function berthFrame(plan: StationPlan, berth: StationBerth): BerthFrame {
     along: [round(out[1]), round(-out[0])],
   };
 }
+/** Is this point (station frame) in the bay of this landing pad? There a ship is over its pad,
+ * however far beside the mark. */
+export function inPadBay(
+  plan: Pick<StationPlan, "wings" | "rooms">,
+  berth: StationBerth,
+  at: StationPoint,
+) {
+  const wing = plan.wings.find(({ id }) => id === berth.wing),
+    rect = plan.rooms.find(({ id }) => id === berth.room)?.rect;
+  if (berth.kind !== "pad" || !wing || !rect) return false;
+  const [x, y] = rotate(
+    [at[0] - wing.origin[0], at[1] - wing.origin[1]],
+    -wing.angleDeg * deg,
+  );
+  return x > rect[0] && x < rect[2] && y > rect[1] && y < rect[3];
+}
 const from = (f: BerthFrame, along: number, out: number): StationPoint => [
   round(f.at[0] + f.along[0] * along + f.out[0] * out),
   round(f.at[1] + f.along[1] * along + f.out[1] * out),

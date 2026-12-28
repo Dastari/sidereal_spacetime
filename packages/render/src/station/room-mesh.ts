@@ -559,7 +559,10 @@ export function* stationRoomSteps(
     far: boolean,
     collectLights: boolean,
   ): Generator<void, { base: StationGeometry; curtains?: StationGeometry }> {
-    const base = createStationGeometry(row, interiorSolidOpts);
+    const base = createStationGeometry(row, {
+      ...interiorSolidOpts,
+      floorBackingLast: !fromSpace,
+    });
     const curtains = collectLights ? createStationGeometry(row) : undefined;
     for (const floor of layout.room.drawnFloors) {
       yield;
@@ -597,8 +600,8 @@ export function* stationRoomSteps(
           seed: look(a).seed,
           far,
         });
-      } else
-        pieces.floor(sink, {
+      } else {
+        const spec: StationFloorSpec = {
           ...size,
           bay: room.kind === "bay",
           hall: stationHallFloor(roomId, room),
@@ -610,7 +613,10 @@ export function* stationRoomSteps(
             3,
           far,
           ...look(a),
-        });
+        };
+        if (pieces.floorSteps) yield* pieces.floorSteps(sink, spec);
+        else pieces.floor(sink, spec);
+      }
       if (!collectLights || (fromSpace && !behindGlass) || (worn && !fromSpace))
         continue;
       const { tint } = CEILING[stationRoomStyle(room)],

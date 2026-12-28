@@ -37,16 +37,26 @@ vec3 skyPlate(vec3 p,vec3 core){
  return vec3(clamp(uv,vec2(.001),vec2(.999)),seam*poles);
 }
 vec3 skyPictures(vec3 p){
- // Both art projections are fixed world directions, never camera-relative plates.
- vec3 rpgPlate=skyPlate(p,normalize(vec3(.74,-.58,.355)));
- vec3 downPlate=skyPlate(p,normalize(vec3(-.20,-.96,-.18)));
- vec4 rpg=vec4(texture2D(nebula,rpgPlate.xy).rgb,rpgPlate.z);
- vec4 downward=vec4(texture2D(nebula,downPlate.xy).rgb,downPlate.z);
- vec3 image=mix(rpg.rgb*rpg.a,downward.rgb*downward.a,smoothstep(.78,.97,-p.y));
- vec4 rpg2=vec4(texture2D(nebula2,rpgPlate.xy).rgb,rpgPlate.z);
- vec4 downward2=vec4(texture2D(nebula2,downPlate.xy).rgb,downPlate.z);
- vec3 image2=mix(rpg2.rgb*rpg2.a,downward2.rgb*downward2.a,smoothstep(.78,.97,-p.y));
- return (image*tint+image2*tint2)*.65;
+ bool first=any(notEqual(tint,vec3(0.))),second=any(notEqual(tint2,vec3(0.)));
+ if(!first&&!second)return vec3(0.);
+ float blend=smoothstep(.78,.97,-p.y);
+ vec3 rpg=vec3(0.),rpg2=vec3(0.),downward=vec3(0.),downward2=vec3(0.);
+ // The plates use nearest sampling without mip filtering. Explicit LOD permits a per-ray branch.
+ if(blend<1.){
+  vec3 plate=skyPlate(p,normalize(vec3(.74,-.58,.355)));
+  if(plate.z>0.){
+   if(first)rpg=texture2DLodEXT(nebula,plate.xy,0.).rgb*plate.z;
+   if(second)rpg2=texture2DLodEXT(nebula2,plate.xy,0.).rgb*plate.z;
+  }
+ }
+ if(blend>0.){
+  vec3 plate=skyPlate(p,normalize(vec3(-.20,-.96,-.18)));
+  if(plate.z>0.){
+   if(first)downward=texture2DLodEXT(nebula,plate.xy,0.).rgb*plate.z;
+   if(second)downward2=texture2DLodEXT(nebula2,plate.xy,0.).rgb*plate.z;
+  }
+ }
+ return (mix(rpg,downward,blend)*tint+mix(rpg2,downward2,blend)*tint2)*.65;
 }
 `;
 const skyMain = /* glsl */ `
@@ -87,7 +97,8 @@ precision highp float;
 uniform samplerCube skyCube;
 ${skyPlates}
 ${skyMain}
- vec3 gas=textureCube(skyCube,p).rgb;
+ vec3 gas=vec3(0.);
+ if(gasStrength!=0.)gas=textureCube(skyCube,p).rgb;
 ${skyOutput}`;
 export const planetFragment = /* glsl */ `
 precision highp float; varying vec3 vLocal;varying vec3 vNormal;varying vec3 vWorld;
