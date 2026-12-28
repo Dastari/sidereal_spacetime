@@ -37,6 +37,7 @@ import {
 } from "@sidereal/sim/ship-build-quote";
 import { stationLenderFleet } from "@sidereal/sim/drone-rules";
 import {
+  flightNeeds,
   newShipDone,
   newShipOrder,
   newShipProblem,
@@ -53,6 +54,12 @@ import {
   NEW_SHIP_PROFILE,
   type VesselCommand,
 } from "@sidereal/sim/vessel-edit";
+import { atStationBuilder } from "./station-builder";
+
+import { homeBerth, NO_BUILD_ROOM, type HomeBerth } from "./home-yard";
+import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
+import { coupleAtStation, shipsActivelyDocked } from "./eva-docking";
+import { fitPartBoxes } from "./boxed-part";
 import { fitFirstCrate } from "./first-cargo";
 import { takeLot } from "./goods-origin";
 import { connectedActor } from "./cargo-containers";
@@ -86,6 +93,7 @@ import {
   RETRY_NO_POWER_MICROS,
   scheduleQueueWake,
   shipBuildMode,
+  shipBayDrones,
   supplyOriginLocal,
   waitForMaterial,
   type QueueRow,
@@ -107,6 +115,7 @@ type Actor = ReturnType<typeof connectedActor>;
 
 /** What the queue keeps about a ship that is not there yet. */
 interface NewShip {
+  readonly berth?: HomeBerth;
   readonly startId: string;
   readonly name: string;
   /** The parts there were when it was ordered. */
@@ -152,10 +161,12 @@ export function checkedNewDesign(
   const { db } = ctx;
   const host = db.stationPlanHost.stationId.find(stationId),
     plan = host && stationStructureFor(db, host)?.plan;
-  if (!host || !plan) fail("This station has no berths");
+  const home = atStationBuilder(db, actor.id, stationId);
+  if (!home && (!host || !plan)) fail("This station has no berths");
 
   const start = shipStart(startId);
   if (!start) fail("This ship is not built here");
+  if (home) assertShipSizeAllowed(ctx, actor.id, undefined, start.sizeClass);
   const pin = currentComponentCatalog(ctx).revision,
     catalog = shipBuildCatalogFor(pin),
     commands = readOrder(commandsJson, REVISION),
@@ -166,6 +177,14 @@ export function checkedNewDesign(
   if (problem) fail(problem);
   assertShipSizeAllowed(ctx, actor.id, undefined, ship.sizeClass);
   assertTechnologyAllowed(ctx, actor.id, undefined, ship);
+  if (home) {
+    const missing = flightNeeds(ship, catalog).find((n) => !n.done);
+    if (missing) fail(missing.hint);
+    const berth = homeBerth(db, stationId, prefabEvaModel(ship, catalog));
+    if (!berth) fail(NO_BUILD_ROOM);
+    return { start, ship, pin, catalog, commands, berth };
+  }
+  if (!plan) fail("This station has no berths");
   const { dock } = dockOf(ship, catalog);
   if (!shipBerths(plan).some(({ id }) => fitBerth(plan, id, dock).ok))
     fail("No berth of this station is large enough for this ship");
@@ -184,14 +203,19 @@ export function startNewShip(
     request = JSON.stringify([startId, commandsJson]),
     receipt = checkStationReceipt(ctx, actor.id, operationId, request);
   if (receipt.replay) return;
-  if (shipBuildMode(db) !== "queue")
+  const home = atStationBuilder(db, actor.id, actor.shipId);
+  if (!home && shipBuildMode(db) !== "queue")
     fail("Drones do not build ships on this server");
-  const { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID),
-    { stationId } = place;
-  requireOpen(ctx, place, shop);
+  let stationId = actor.shipId;
+  const bay = home ? shipBayDrones(ctx, stationId) : undefined;
+  if (!home) {
+    const { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID);
+    requireOpen(ctx, place, shop);
+    stationId = place.stationId;
+  } else if (bay?.problem) fail(bay.problem);
   if (newShipOf(db, actor.id)) fail("Your last new ship is still being built");
   requirePlaceForShip(ctx, actor);
-  const { start, ship, pin, catalog, commands } = checkedNewDesign(
+  const { start, ship, pin, catalog, commands, berth } = checkedNewDesign(
     ctx,
     actor,
     stationId,
@@ -205,13 +229,13 @@ export function startNewShip(
       catalog,
       (id) => available.get(id) ?? 0,
     ),
-    { tier, itemLevel, count } = STATION_BUILD_DRONES,
+    { tier, itemLevel, count } = bay ?? STATION_BUILD_DRONES,
     [ox, oy] = prefabOrigin(ship),
     originLocal = supplyOriginLocal(db, shipId, ship, 0, true),
     steps = newShipSteps(
       ...([start, ship, commands, catalog] as const),
       ...([buildDroneSpecFor(tier, itemLevel), count, required] as const),
-      stationLenderFleet(),
+      bay?.fleet ?? stationLenderFleet(),
     ).map((s) => ({
       ...s,
       ...(s.targetPlanAt
@@ -232,11 +256,14 @@ export function startNewShip(
       shipId,
       stationId,
       required,
+      !home,
+      home,
     ),
     now = ctx.timestamp.microsSinceUnixEpoch,
     firstEnd = now + BigInt(steps[0]!.durationMicros),
     waits = missing.length > 0,
     newShip: NewShip = {
+      berth,
       ...{ startId, name: nameAfterLook(start, ship, "New ship") },
       ...{ catalog: pin, commands },
     };
@@ -282,14 +309,45 @@ export function wakeNewShip(
   const { db } = ctx,
     { shipId, stationId } = queue,
     now = ctx.timestamp.microsSinceUnixEpoch,
-    catalog = shipBuildCatalogFor(readNew(queue).catalog);
+    order = readNew(queue),
+    catalog = shipBuildCatalogFor(order.catalog);
+  const home = !!order.berth;
+  if (home) {
+    if (db.ownStation.shipId.find(stationId)?.characterId !== actor.id)
+      fail("Station unavailable");
+    const bay = shipBayDrones(ctx, stationId);
+    if (bay.problem) {
+      if (
+        queue.status === "paused_no_power" &&
+        queue.statusReason === bay.problem
+      )
+        return scheduleQueueWake(ctx, shipId, now + RETRY_NO_POWER_MICROS);
+      return pauseQueue(ctx, queue, "paused_no_power", bay.problem, now);
+    }
+  }
   if (waitForMaterial(ctx, queue, actor, steps, stationId, () => catalog))
     return;
   const step = steps[queue.currentStep]!,
     last = queue.currentStep + 1 >= steps.length;
   // The finished ship waits in the yard until there is a place for it.
+  let berth: HomeBerth | undefined;
   if (last && (queue.status !== "active" || now >= queue.stepFinishesMicros)) {
-    const why = noPlace(ctx, queue, catalog);
+    if (home)
+      berth = homeBerth(
+        db,
+        stationId,
+        prefabEvaModel(
+          readShipPrefab(JSON.parse(queue.targetDocumentJson)),
+          catalog,
+        ),
+      );
+    const why = home
+      ? !berth
+        ? NO_BUILD_ROOM
+        : !hasPlaceForShip(ctx, berth.systemId)
+          ? SYSTEM_FULL
+          : undefined
+      : noPlace(ctx, queue, catalog);
     if (why && queue.status === "paused_no_berth" && queue.statusReason === why)
       return scheduleQueueWake(ctx, shipId, now + RETRY_NO_POWER_MICROS);
     if (why) return pauseQueue(ctx, queue, "paused_no_berth", why, now);
@@ -305,10 +363,15 @@ export function wakeNewShip(
     addBill(reserved, { [id]: n }, -1);
     addBill(spent, { [id]: n });
   }
-  if (last) launch(ctx, queue, actor, catalog, spent);
+  if (last) launch(ctx, queue, actor, catalog, spent, berth);
   if (actor.connected) payFitted(ctx, actor.id, fittedIn(step, catalog));
   if (last) {
-    takeLot(all, origins, spent);
+    const used = takeLot(all, origins, spent);
+    if (home)
+      fitPartBoxes(ctx, stationId, used, {
+        actorId: actor.id,
+        causationId: queue.operationId,
+      });
     giveBack(ctx, actor, shipId, stationId, reserved, origins, {});
     clearQueueWake(db, shipId);
     db.shipBuildQueue.shipId.delete(shipId);
@@ -355,20 +418,22 @@ function launch(
   actor: Actor,
   catalog: PrefabComponentCatalog,
   spent: Bill,
+  berth?: HomeBerth,
 ) {
   const { db } = ctx,
     { shipId, stationId } = queue,
     { name, commands, catalog: pin } = readNew(queue),
     design = readShipPrefab(JSON.parse(queue.targetDocumentJson)),
-    host = hostOf(ctx, stationId)!;
+    host = hostOf(ctx, stationId),
+    pose = berth ?? host!;
   const made = installPrefabShip(
     ctx,
     actor,
     {
       ...{ prefabId: design.id, name },
       pose: {
-        ...{ kind: "at", systemId: host.systemId },
-        ...{ x: host.x, y: host.y, heading: host.heading },
+        ...{ kind: "at", systemId: pose.systemId },
+        ...{ x: pose.x, y: pose.y, heading: pose.heading },
       },
     },
     {
@@ -410,7 +475,21 @@ function launch(
   settleGuns(ctx, shipId, newShipOrder(design, catalog), catalog);
   fitFirstCrate(ctx, shipId);
   publishExterior(ctx, shipId, design);
-  if (!moorShip(ctx, host, shipId, actor.id))
+  if (berth) {
+    const { stationEntryId, entryId } = berth;
+    if (stationEntryId && entryId) {
+      coupleAtStation(ctx, actor, {
+        stationId,
+        stationEntryId,
+        shipId,
+        entryId,
+      });
+      if (!shipsActivelyDocked(db, stationId, shipId))
+        throw Error("The collar is no longer free");
+    }
+    return;
+  }
+  if (!host || !moorShip(ctx, host, shipId, actor.id))
     throw Error("The berth is not free any more");
 }
 
@@ -421,8 +500,12 @@ export function newShipAtCounter(
   { stationId }: { stationId: string },
 ): ShipsAtCounter["newShip"] {
   const { db } = ctx,
-    host = hostOf(ctx, stationId);
-  if (!host || shipBuildMode(db) !== "queue") return undefined;
+    home = atStationBuilder(db, actor.id, stationId),
+    host = home
+      ? shipMotionOf<ShipMotionRow>(db, stationId)
+      : hostOf(ctx, stationId);
+  if (!host || (!home && shipBuildMode(db) !== "queue")) return undefined;
+  const bay = home ? shipBayDrones(ctx, stationId) : undefined;
   const works = newShipOf(db, actor.id),
     queue = works?.stationId === stationId ? works : undefined;
   let problem =
@@ -434,8 +517,18 @@ export function newShipAtCounter(
     problem = error.message;
   }
   const building = queue && readNew(queue);
+  if (!queue && !problem && bay?.problem) problem = bay.problem;
+  const pose = building?.berth ?? host;
   return {
-    ...{ x: host.x, y: host.y, heading: host.heading },
+    ...{ x: pose.x, y: pose.y, heading: pose.heading },
+    ...(bay && {
+      home: {
+        droneCount: bay.count,
+        droneQuality: bay.quality,
+        droneLevel: bay.itemLevel,
+        fleet: bay.fleet,
+      },
+    }),
     catalog: building?.catalog ?? currentComponentCatalog(ctx).revision,
     materialSources: availableMaterialSources(ctx, actor.id, "", stationId),
     problem,

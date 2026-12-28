@@ -11,7 +11,13 @@ import { kitFixture } from "./kit/test-fixture";
 import { textWidth } from "./kit/display/text";
 import { overlaps, type Rect } from "./layout";
 import type { QuestView } from "./talk/quest-log";
+import { uiTheme } from "@sidereal/ui/theme";
+import { healthColor } from "./eva-reserves";
+import * as notice from "./notice";
+import * as noticeMeter from "./notice-meter";
+import type { NoticeMeterState } from "./notice-meter";
 import { CanvasUI } from "./toolkit";
+import * as you from "./you";
 
 vi.mock("./scene-surface", () => ({ sceneSurface: () => undefined }));
 /** Where the line of the job was painted last. */
@@ -123,7 +129,7 @@ function helm(
     rims = touchRects(area, now, settings),
     [stick, fire] = rims as [Rect, Rect];
   return {
-    ...{ ui, hit, stick, fire, rims, settle },
+    ...{ ui, hit, stick, fire, rims, settle, game },
     set: (patch: Partial<typeof state>) => (state = { ...state, ...patch }),
     panelAt: ({ x, y }: Rect) => ui.panels.find((r) => r.x === x && r.y === y),
     press(id: string) {
@@ -544,6 +550,113 @@ it.each([
     game.press("message-sign-rescue");
     expect(game.hit("rescue-tow")).toBeDefined();
   },
+);
+
+it("keeps the health, the job and what went wrong in sight beside every window", () => {
+  let service: ReturnType<NonNullable<GameUIActions["readService"]>>;
+  const pack = states.foot!.inventory!.containers[0]!,
+    crate = { ...pack, id: "crate", parentItemId: "", carried: false },
+    { game, ui, hit, settle, set, press } = helm(
+      1280,
+      720,
+      {
+        ...states.error!,
+        inventory: {
+          ...states.foot!.inventory!,
+          containers: [pack, crate],
+        },
+      },
+      { quests: () => [quest], readService: () => service },
+      false,
+    ),
+    rings = vi.spyOn(you, "drawYou"),
+    seen = () => {
+      rings.mockClear();
+      jobLine.at = undefined;
+      settle();
+      expect(rings).toHaveBeenCalled();
+      expect(jobLine.at).toBeDefined();
+      const said = ui.hits.filter((q) => q.id.startsWith("message:error"));
+      expect(said).toHaveLength(1);
+      return said[0]!.rect;
+    };
+  // A crate brings the bag, and takes it away again.
+  game.openContainer("crate");
+  const news = seen();
+  expect(hit("inventory-close")!.x).toBeLessThan(640);
+  expect(hit("crate-close")!.x).toBeGreaterThan(640);
+  expect(news.y).toBeGreaterThan(hit("crate-close")!.y + 300);
+  press("crate-close");
+  expect(hit("inventory-close")).toBeUndefined();
+
+  service = { close: () => true, scroll: () => false, draw() {} };
+  seen();
+  service = undefined;
+  // At the helm as well.
+  set({ ...states.helm!, error: states.error!.error });
+  seen();
+
+  // The page has a word of its own: it stands with the others, once.
+  const reload = vi.fn(),
+    held = vi.spyOn(notice, "holdPageNotice"),
+    page = vi.spyOn(notice, "pageNotice").mockReturnValue({
+      ...{ title: "New version ready", text: "Reload to play it." },
+      actions: [{ id: "reload", label: "Reload", action: reload }],
+    });
+  settle();
+  expect(held).toHaveBeenLastCalledWith(true);
+  press("reload");
+  expect(reload).toHaveBeenCalledOnce();
+  page.mockRestore();
+  settle();
+  expect(held).toHaveBeenLastCalledWith(false);
+});
+
+it("says who watches as the lowest line of the messages, beside a window as well", () => {
+  let watched = {
+    ...{ level: 0.4, stage: "suspicious", seen: true, by: "camera" },
+  } as NoticeMeterState;
+  const { ui, settle } = helm(
+      1280,
+      720,
+      states.error!,
+      { noticed: () => watched },
+      false,
+    ),
+    rows = vi.spyOn(noticeMeter, "drawWatched"),
+    plate = vi.spyOn(noticeMeter, "drawNoticeMeter"),
+    lowest = () => {
+      rows.mockClear();
+      ui.invalidate();
+      settle();
+      const row = rows.mock.results.at(-1)!.value as Rect,
+        news = ui.hits.find((q) => q.id.startsWith("message:error"))!.rect;
+      expect(row.x).toBeGreaterThan(800);
+      expect(row.y).toBeGreaterThanOrEqual(news.y + news.h);
+      expect(plate).not.toHaveBeenCalled();
+    };
+  lowest();
+  // Its time alone paints nothing else.
+  const { noticeMeterWords: words, noticeMeterLevel: time } = noticeMeter,
+    later = { ...watched, level: 0.6 };
+  expect(words(later)).toBe(words(watched));
+  expect(time(later)).not.toBe(time(watched));
+
+  expect(ui.shortcut("KeyI")).toBe(true);
+  lowest();
+  watched = { ...watched, level: 0, stage: "unaware", seen: false };
+  rows.mockClear();
+  settle();
+  expect(rows).not.toHaveBeenCalled();
+});
+
+it.each([
+  [1, "signalGreen"],
+  [0.51, "signalGreen"],
+  [0.5, "warning"],
+  [0.25, "signalRed"],
+] as const)("shows health of %d in %s", (part, color) =>
+  expect(healthColor(part)).toBe(uiTheme.colors[color]),
 );
 
 it("opens chat beside the backpack without taking Enter from a focused field", () => {
