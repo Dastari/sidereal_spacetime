@@ -89,6 +89,9 @@ try {
           still = seen() === last && last !== before ? still + 1 : 0;
           last = seen();
         }
+        // While it rests the picture is small. In its full size a nearer version may be wanted.
+        for (let until = __real.now() + 12000; __real.now() < until; )
+          await s.frame(40).then(() => new Promise((r) => setTimeout(r, 200)));
         const now = await count(), only = {};
         for (const [name, [n, i]] of Object.entries(now.names)) {
           const [n0, i0] = without.names[name] ?? [0, 0];
