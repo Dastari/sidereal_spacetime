@@ -39,6 +39,7 @@ import {
   type GiantInside,
   type SeenGiant,
 } from "../mining/look/giants";
+import { rockShare } from "@sidereal/sim/rock-horizon";
 import { createRockFades } from "./rock-fades";
 import { createTransitDust } from "./dust";
 import { arrivalPreload } from "./arrival-preload";
@@ -117,6 +118,7 @@ export const SKY_URLS = {
   violet: "/assets/environment/orion-veil-v1.webp",
 };
 export interface SpaceBodyState {
+  fieldRock?: boolean;
   id: string;
   kind: string;
   appearance: string;
@@ -298,6 +300,7 @@ export function createSpaceEnvironment(
   let fogScan = 0,
     foggy = false;
   let region: SpaceRegion | undefined, seen: AreaView | undefined;
+  let rockFog = new WeakMap<TransformNode, AreaView["localFog"] | null>();
   const transitDust = createTransitDust();
   const backgroundMotion = createBackgroundMotion();
   const dustField = createDustField(scene, root);
@@ -938,6 +941,7 @@ export function createSpaceEnvironment(
       if (region !== options.region) {
         region = options.region;
         area.setRegion(region);
+        rockFog = new WeakMap();
         notifySceneViewTransition(scene, "environment:region");
       }
       if (!options.reducedMotion) age += Math.min(options.dt, 0.1);
@@ -1035,6 +1039,28 @@ export function createSpaceEnvironment(
       for (let i = 0; i < options.bodies.length; i++)
         visibleBodyIds.add(options.bodies[i].id);
       rockFades.begin(options.sight ?? options.bodies, options);
+      const here = seen.localFog;
+      const fadeRock = (body: SpaceBodyState, node: TransformNode) => {
+        let there = rockFog.get(node);
+        if (there === undefined) {
+          there = area.fogAt(body.x, body.y) ?? null;
+          rockFog.set(node, there);
+        }
+        const apart = Math.hypot(options.x - body.x, options.y - body.y);
+        rockFades.limit(
+          node,
+          rockShare(
+            apart,
+            body.radius,
+            there && there.density > here.density ? there : here,
+          ),
+        );
+      };
+      for (const body of options.sight ?? options.bodies) {
+        if (!body.fieldRock) continue;
+        const cut = rockFades.cutNode(body.id);
+        if (cut) fadeRock(body, cut);
+      }
       for (const [id, entry] of entries)
         if (!visibleBodyIds.has(id)) {
           entries.delete(id);
@@ -1174,7 +1200,13 @@ export function createSpaceEnvironment(
             rockFades.arrive(body.id, entry.node, entry.ready);
         }
         if (!seen) setBodyRenderEnabled(entry.node, false);
-        entry.detail?.(projected);
+        if (body.fieldRock) fadeRock(body, entry.node);
+        entry.detail?.(
+          body.fieldRock &&
+            Math.hypot(options.x - body.x, options.y - body.y) > 700
+            ? Math.min(projected, 12)
+            : projected,
+        );
         if (entry.lodRuntime) {
           const changedLOD = entry.lodRuntime.updateLOD(lod, projected);
           entry.lod = lod;

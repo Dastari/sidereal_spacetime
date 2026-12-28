@@ -940,6 +940,7 @@ export default function App({
             key: r.id,
             shipId: "",
             kind: "asteroid",
+            fieldRock: true,
             appearance:
               veinLook && veinLook !== "none" ? veinLook : rockLook(r.systemId),
             skin: skins.get(r.id),
