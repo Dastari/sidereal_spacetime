@@ -23,6 +23,7 @@ import {
 } from "@sidereal/sim/salvage-projector";
 import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import { minedFind } from "./mining-scene";
+import { enterOnFreshPower } from "./pilot-power";
 import { boxAt, type TipObject } from "./object-tip";
 import { createOperationId } from "./operation-id";
 
@@ -204,11 +205,20 @@ export function oreCollector() {
     order = undefined;
   };
   async function pull(c: DbConnection, shipId: string, salvageId: string) {
-    const pending = order;
+    const pending = order?.pile === salvageId ? order : undefined;
+    const send = () => c.reducers.collectSalvage({ shipId, salvageId });
+    if (!pending) return send();
     try {
-      await c.reducers.collectSalvage({ shipId, salvageId });
+      // Cargo changes can leave the power calculation one tick behind.
+      await enterOnFreshPower(send, () => {
+        const row = c.db.visibleSalvageContainers.id.find(salvageId);
+        return (
+          pending === order && row?.oreRock === pending.rock && !row.pulledBy
+        );
+      });
     } catch (error) {
-      if (pending === order) stop();
+      if (pending !== order) return;
+      stop();
       throw error;
     }
   }

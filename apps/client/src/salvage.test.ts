@@ -213,6 +213,19 @@ test("the tractor follows a rock through its fragments until stopped, one checke
     { ...ice, oreRock: "" },
   );
   expect(collector.active()).toBeUndefined();
+  collectSalvage
+    .mockClear()
+    .mockRejectedValueOnce(
+      new Error(
+        "Ship power state is stale; wait for the next server power tick",
+      ),
+    );
+  await collector.collect(c, "mine", "one");
+  expect(collectSalvage).toHaveBeenCalledTimes(2);
+  collectSalvage.mockRejectedValueOnce(new Error("Hold full"));
+  arrive("one");
+  await vi.waitFor(() => expect(collector.active()).toBeUndefined());
+  expect(collectSalvage).toHaveBeenCalledTimes(3);
   leave();
   expect(table.removeOnDelete).toHaveBeenCalledWith(
     table.onDelete.mock.calls[0]![0],
