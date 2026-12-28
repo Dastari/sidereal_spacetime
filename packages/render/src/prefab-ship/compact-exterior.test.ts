@@ -15,7 +15,13 @@ import { moldedLightRig, refreshMoldedFinishes } from "../molded-plastic";
 import { configureShipBatches } from "./ship-palette";
 import { ShipSkin } from "../structure/skin";
 import { PLAIN_AT } from "../structure/skin-map";
-import { compactExterior, formationBank } from "./compact-exterior";
+import { createViewCalm, HOLD_MS } from "../view-calm";
+import { stationIdleInput } from "../render-quality";
+import {
+  compactExterior,
+  formationBank,
+  stepDistantHull,
+} from "./compact-exterior";
 
 it("preserves paint and positions, switches with hysteresis and releases both tiers", () => {
   const engine = new NullEngine();
@@ -316,9 +322,19 @@ it("builds a distant design once, in slices, and drops unfinished buffers on dep
     const original = scene.meshes.length;
     let clock = 0;
     vi.spyOn(performance, "now").mockImplementation(() => (clock += 4));
-    const frame = () => scene.onAfterRenderObservable.notifyObservers(scene);
+    const frame = () => stepDistantHull(scene, false);
+    const calm = createViewCalm(scene);
+    calm(0, ["inside"], false);
+    calm(1, ["outside"], false);
     bank.prepareProxy();
     bank.prepareProxy();
+    frame();
+    calm(1 + HOLD_MS, ["outside"], false);
+    stepDistantHull(scene, true);
+    const resume = stationIdleInput(scene, () => false);
+    frame();
+    resume();
+    expect(clock).toBe(0);
     frame();
     expect(bank.sources).toHaveLength(0);
     expect(scene.meshes).toHaveLength(original);
@@ -415,7 +431,7 @@ it("takes a lost engine and its light off the small shapes of one ship until it 
     bank.prepareProxy();
     expect(bank.sources).toHaveLength(0);
     for (let i = 0; i < 40 && !bank.sources.length; i++)
-      scene.onAfterRenderObservable.notifyObservers(scene);
+      stepDistantHull(scene, false);
     await answer();
     expect(aft("proxy")).toBeGreaterThan(13.9);
     a.lostMounts(["main"]);

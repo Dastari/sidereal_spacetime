@@ -9,6 +9,8 @@ import {
   sharedByModels,
   takeTurns,
 } from "../appear-fade";
+import { stationIdle } from "../render-quality";
+import { shaderBudget } from "../shader-budget";
 import { finishSteps, stepUntil } from "../steps";
 import {
   remoteJointMotion,
@@ -730,6 +732,22 @@ export function remainingExterior<T extends { mesh: Mesh }>(
 /** So many frames at most for the shaders of a hull that has lost a part. */
 const MOST_WAIT = 240;
 
+// The distant paint is optional. Finish one design at a time, behind the
+// rooms and without competing with a change of view or a new shader.
+const distantBuilds = new WeakMap<Scene, Set<Generator<void, void>>>();
+export function stepDistantHull(scene: Scene, busy: boolean) {
+  const queue = distantBuilds.get(scene);
+  if (
+    !queue?.size ||
+    busy ||
+    !stationIdle(scene) ||
+    shaderBudget(scene).due("background")
+  )
+    return;
+  const work = queue.values().next().value!;
+  if (stepUntil(work, performance.now() + 3)) queue.delete(work);
+}
+
 /** All consumers of one exterior share one merged source. Door nodes live
  * directly under full and stay independent of this distance switch. */
 export function formationBank<T extends { mesh: Mesh }>(
@@ -905,18 +923,6 @@ export function formationBank<T extends { mesh: Mesh }>(
     moldedLightRig(scene).include(sources);
   }
   let building: Generator<void, void> | undefined;
-  let stop: (() => void) | undefined;
-  function prepare(all: T[]) {
-    if (formation || stop) return;
-    const work = (building ??= assemble(all));
-    const observer = scene.onAfterRenderObservable.add(() => {
-      if (stepUntil(work, performance.now() + 3)) stop?.();
-    });
-    stop = () => {
-      observer.remove();
-      stop = undefined;
-    };
-  }
   return {
     sources,
     hasShell: () => !!relief && painted,
@@ -924,7 +930,11 @@ export function formationBank<T extends { mesh: Mesh }>(
       if (!proxy || typeof Worker === "undefined") return false;
       const parts = read();
       if (!parts) return false;
-      prepare(parts);
+      if (!formation) {
+        let queue = distantBuilds.get(scene);
+        if (!queue) distantBuilds.set(scene, (queue = new Set()));
+        queue.add((building ??= assemble(parts)));
+      }
       // A scheduled bake is not an available replacement. Keep the loaded
       // formation geometry until both the relief and proxy paint exist.
       return painted;
@@ -1136,7 +1146,7 @@ export function formationBank<T extends { mesh: Mesh }>(
           if (next && !distant) {
             distant = new TransformNode(full.name + ":formation", scene);
             distant.parent = full;
-            stop?.();
+            distantBuilds.get(scene)?.delete(work);
             finishSteps(work);
             const merged = formation!;
             partsAhead(all);
@@ -1184,8 +1194,10 @@ export function formationBank<T extends { mesh: Mesh }>(
       };
     },
     dispose() {
-      stop?.();
-      building?.return();
+      if (building) {
+        distantBuilds.get(scene)?.delete(building);
+        building.return();
+      }
       cancel?.();
       relief = undefined;
       painted = false;

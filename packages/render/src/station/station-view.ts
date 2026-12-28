@@ -374,8 +374,10 @@ export function createStationView(
   let started:
     { id: string; steps: ReturnType<typeof stationRoomSteps> } | undefined;
   let startedNode: TransformNode | undefined;
+  let roomWorkFrame = -1;
   /** Goes on with a room until it stands or the time is up. True when it is done. */
   function buildUntil(id: string, until: number, lenses?: readonly Point3[]) {
+    roomWorkFrame = scene.getFrameId();
     if (started?.id !== id) {
       // Work needed in the picture takes priority over a hidden room.
       if (started) giveUp();
@@ -440,6 +442,7 @@ export function createStationView(
       if (!work) return false;
       details.set(id, work);
     }
+    roomWorkFrame = scene.getFrameId();
     if (!stepUntil(work, until)) return false;
     details.delete(id);
     return true;
@@ -789,6 +792,7 @@ export function createStationView(
     /** False while the first look at the station is still being built, or a room in
      * view waits for its parts. */
     settled: () => settled,
+    buildingRooms: () => !settled || roomWorkFrame === scene.getFrameId(),
     rooms: facade,
     /** What is open now, as of the last frame. */
     get open() {
