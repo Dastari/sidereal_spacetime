@@ -3995,7 +3995,9 @@ export default function App({
             },
           })
         : undefined) ??
-      autopilotNotice(ship?.id, shipOrder, undefined, seated) ??
+      autopilotNotice(ship?.id, shipOrder, undefined, seated, () =>
+        c ? dockingPanel(c.db, seated, dockingCommands.request) : undefined,
+      ) ??
       (stationSpot.current && c && shipIsAway(c.db)
         ? SHIP_AWAY_NOTICE
         : undefined) ??

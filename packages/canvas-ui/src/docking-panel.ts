@@ -118,7 +118,7 @@ const titles: Record<string, string> = {
   releasing: "Leaving",
   departing: "Clear to leave",
 };
-const metres = (n: number) =>
+export const metres = (n: number) =>
   n >= 1e6
     ? Math.round(n / 1000).toLocaleString("en-US") + " km"
     : n >= 995

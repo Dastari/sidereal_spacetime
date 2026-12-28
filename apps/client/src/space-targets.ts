@@ -31,6 +31,7 @@ import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
 import { prefabById } from "@sidereal/content/prefabs";
 import { depotOf, NAMED_BODIES } from "@sidereal/content/star-systems";
 import { berthName, hasDockingControl } from "@sidereal/content/station-plan";
+import { stationTrades } from "@sidereal/content/station-shops";
 import type { DbConnection } from "@sidereal/net";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
@@ -614,14 +615,11 @@ export function targetDetails(
     case "station": {
       const row = db.visibleStations.stationId.find(id)!,
         plan = planOf(row),
-        shops = [...db.visibleStationShops.iter()].filter(
-          (shop) => shop.stationId === id && shop.open,
-        ).length,
         berths = shipBerthsOf(plan);
       const services = [
         plan && hasDockingControl(plan) && "docking control",
         plan?.berths.some(({ kind }) => kind === "cargo") && "cargo bays",
-        shops > 0 && (shops === 1 ? "1 shop" : `${shops} shops`),
+        ...(plan ? stationTrades(plan.id) : []),
         depotAt(db, from.systemId, row, 1500) && "fuel and rounds",
       ].filter((text) => typeof text === "string");
       return card({

@@ -128,6 +128,17 @@ it("tells everybody aboard where the ship flies, hits on the way and why it ende
   expect(notice("a", { ...over, reason: "Stopped" }, 0)?.title).toBe(
     "Autopilot off · Stop command",
   );
+  // At a station it says how far and what to do, once: the ship may drift on.
+  notice("a", quiet, 0, true);
+  const port = { station: "Tumbe", rangeM: 1080, phase: "" },
+    there = { ...over, reason: "Arrived" };
+  const far = ["TUMBE is 1.1 km away. Select it and ask for a berth."];
+  expect(notice("a", there, 0, true, () => port)?.lines).toEqual(far);
+  expect(notice("a", there, 0, true)?.lines).toEqual(far);
+  notice("a", quiet, 0, true);
+  expect(
+    notice("a", there, 0, true, () => ({ ...port, phase: "hold" }))?.lines,
+  ).toEqual(["The ship has stopped."]);
   // Nobody flies the ship: one line while it stops, and nothing more when it stands.
   const left = { ...quiet, stage: "Stopping", reason: "Nobody at the helm" };
   const helm = createAutopilot();
