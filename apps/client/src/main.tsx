@@ -1,3 +1,4 @@
+import { mountNotice } from "@sidereal/canvas-ui/notice";
 import { finishSignInPopup } from "./auth-popup";
 import { gameAudio } from "./game-audio";
 import { installAssetDownloads } from "@sidereal/render/asset-downloads";
@@ -44,7 +45,12 @@ if (training === "station" || training === "wren") {
       };
     },
   );
-} else if (!finishSignInPopup()) client = startCanvasClient(root);
+} else if (
+  !finishSignInPopup((text) => {
+    client = mountNotice({ title: "Sign in", text });
+  })
+)
+  client = startCanvasClient(root);
 // The program is here: takes the first screen away.
 window.siderealStarted?.();
 if (import.meta.hot)

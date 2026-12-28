@@ -394,6 +394,15 @@ export function startCanvasClient(parent: HTMLElement) {
     }
     update();
   };
+  let sameTab = false;
+  const retryInTab = () => {
+    if (disposed) return;
+    signInPending = false;
+    sameTab = true;
+    error = "Sign-in did not finish. Sign in again to continue in this tab.";
+    update();
+    entry.focus();
+  };
   const signIn = async () => {
     if (disposed || signInPending || !ready || state.kind !== "sign-in") return;
     signInPending = true;
@@ -404,18 +413,16 @@ export function startCanvasClient(parent: HTMLElement) {
         location.assign(authOrigin + location.search);
         return;
       }
-      const result = await signInToGame(authManager(), lifetime.signal);
-      if (result === "cancelled" && !disposed) {
-        signInPending = false;
-        update();
-        entry.focus();
-      }
+      const result = await signInToGame(
+        authManager(),
+        lifetime.signal,
+        sameTab,
+      );
+      // UserLoaded runs before signinPopup resolves. Even a completed callback
+      // may have returned an expired or otherwise unusable session.
+      if (result !== "redirected" && !user) retryInTab();
     } catch {
-      if (!disposed) {
-        signInPending = false;
-        error = "Unable to reach sign-in. Check your connection and try again.";
-        update();
-      }
+      retryInTab();
     }
   };
   const signOut = async () => {
@@ -533,6 +540,7 @@ export function startCanvasClient(parent: HTMLElement) {
   const loaded = (next: User) => {
     if (disposed) return;
     user = usableGameSession(next) ? next : null;
+    if (user) sameTab = false;
     error = user ? "" : "Your session expired. Sign in to continue.";
     signInPending = false;
     start();

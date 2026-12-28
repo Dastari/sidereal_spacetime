@@ -11,7 +11,9 @@ class Closed extends Error {}
 
 /** Only the window we opened gets this marker. A normal redirect can itself
  * have an opener (for instance a link from another tab). */
-export function finishSignInPopup(): boolean {
+export function finishSignInPopup(
+  onDetached?: (message: string) => void,
+): boolean {
   if (location.pathname !== callbackPath) return false;
   const state = sessionStorage.getItem(marker);
   if (!state) return false;
@@ -22,7 +24,11 @@ export function finishSignInPopup(): boolean {
     window.opener.postMessage({ type: marker, url }, location.origin);
     // The opener closes us after accepting the message. Closing here races
     // the parent tab's close detection when a phone resumes it.
-  } else window.close();
+  } else {
+    window.close();
+    if (!window.closed)
+      onDetached?.("Close this window and sign in again in the game tab.");
+  }
   return true;
 }
 
@@ -45,10 +51,12 @@ export const gamePopupNavigator: INavigator = {
     return {
       close,
       async navigate({ url, state }) {
-        if (!state || popupSignal?.aborted || popup.closed) throw new Closed();
+        if (!state || popupSignal?.aborted) throw new Closed();
+        if (popup.closed) throw new Blocked();
         // about:blank inherits our origin. Set this in the child's private
         // session storage before it visits the provider.
         popup.sessionStorage.setItem(marker, state);
+        const sent = performance.now();
         popup.location.replace(url);
         return new Promise((resolve, reject) => {
           const stop = () => {
@@ -88,7 +96,13 @@ export const gamePopupNavigator: INavigator = {
           window.addEventListener("message", receive);
           popupSignal?.addEventListener("abort", cancel);
           const poll = setInterval(() => {
-            if (popup.closed) cancel();
+            if (!popup.closed) return;
+            // A severed opener looks like a closed window as soon as the
+            // provider loads. Use the ordinary redirect for this attempt.
+            stop();
+            reject(
+              performance.now() - sent <= 2000 ? new Blocked() : new Closed(),
+            );
           }, 400);
         });
       },
@@ -99,13 +113,18 @@ export const gamePopupNavigator: INavigator = {
   },
 };
 
-/** A blocked window falls back to the registered same-tab redirect. Closing
- * the window intentionally cancels the attempt and leaves the game in place. */
+/** Use a fresh request for a blocked window or a same-tab retry. */
 export async function signInToGame(
   manager: Pick<UserManager, "signinPopup" | "signinRedirect">,
   signal: AbortSignal,
-): Promise<"started" | "cancelled"> {
+  sameTab = false,
+): Promise<"started" | "cancelled" | "redirected"> {
   const state = { returnQuery: location.search };
+  const redirect = async () => {
+    await manager.signinRedirect({ nonce: crypto.randomUUID(), state });
+    return "redirected" as const;
+  };
+  if (sameTab) return redirect();
   try {
     await manager.signinPopup({
       nonce: crypto.randomUUID(),
@@ -115,7 +134,7 @@ export async function signInToGame(
   } catch (error) {
     if (error instanceof Closed || signal.aborted) return "cancelled";
     if (!(error instanceof Blocked)) throw error;
-    await manager.signinRedirect({ nonce: crypto.randomUUID(), state });
+    return redirect();
   }
   return "started";
 }

@@ -55,6 +55,7 @@ function browser() {
   return { host, popup, manager };
 }
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -150,12 +151,33 @@ it.each([false, true])(
   },
 );
 
-it("does not redirect a player who closes the window", async () => {
-  const { manager, popup } = browser();
-  const redirect = vi.spyOn(manager, "signinRedirect").mockResolvedValue();
-  const pending = signInToGame(manager, new AbortController().signal);
-  await vi.waitFor(() => expect(popup.location.replace).toHaveBeenCalled());
-  popup.closed = true;
-  await expect(pending).resolves.toBe("cancelled");
-  expect(redirect).not.toHaveBeenCalled();
+it.each([400, 2400])(
+  "handles a popup reporting closed after %i ms",
+  async (elapsed) => {
+    const { manager, popup } = browser();
+    const now = vi.spyOn(performance, "now").mockReturnValue(0);
+    const redirect = vi.spyOn(manager, "signinRedirect").mockResolvedValue();
+    const pending = signInToGame(manager, new AbortController().signal);
+    await vi.waitFor(() => expect(popup.location.replace).toHaveBeenCalled());
+    now.mockReturnValue(elapsed);
+    popup.closed = true;
+    await expect(pending).resolves.toBe(
+      elapsed < 2000 ? "redirected" : "cancelled",
+    );
+    expect(redirect).toHaveBeenCalledTimes(elapsed < 2000 ? 1 : 0);
+  },
+);
+
+it("leaves a readable instruction if the detached callback cannot close", () => {
+  const { host, popup } = browser();
+  popup.sessionStorage.setItem("sidereal.signin.popup", "test");
+  vi.stubGlobal("location", new URL(redirect + "?state=test&code=one-use"));
+  Object.assign(host, { opener: null, closed: false });
+  const message = vi.fn();
+  expect(finishSignInPopup(message)).toBe(true);
+  expect(host.close).toHaveBeenCalledOnce();
+  expect(history.replaceState).toHaveBeenCalledWith({}, "", "/");
+  expect(message).toHaveBeenCalledWith(
+    "Close this window and sign in again in the game tab.",
+  );
 });
