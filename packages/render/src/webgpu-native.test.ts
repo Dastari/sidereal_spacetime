@@ -157,16 +157,6 @@ it("keeps WebGPU translation confined to the remaining GLSL sites", () => {
         "world-screens/screen-material",
         "world-screens/screen-material",
       ],
-      "forced": [
-        "glsl-plugin-host",
-      ],
-      "glslPlugin": [
-        "character-stage-dissolve",
-        "environment/ice-material",
-        "environment/native-ice-material",
-        "environment/native-volcanic-material",
-        "prefab-ship/orbital-instrument-motion",
-      ],
       "languageOverride": [
         "environment/ice-material",
         "environment/native-ice-material",

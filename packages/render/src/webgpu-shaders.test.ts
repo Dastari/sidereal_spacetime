@@ -1,8 +1,6 @@
-/**
- * WebGPU regression: every custom shader and material plugin compiles through Babylon's
- * WebGPU GLSL path (WebGPUShaderProcessorGLSL -> glslang -> twgsl), not just WebGL. A GLSL
- * construct that WebGL accepts but glslang rejects breaks the whole WebGPU scene.
- */
+/** Exercise native WGSL and the remaining WebGPU GLSL fallback in Babylon.
+ * Chromium checks the final modules from both paths. */
+import { dissolveMaterials } from "./character-stage-dissolve";
 import { createGlowMesh, GlowShape } from "./station-docking/glow";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -151,10 +149,9 @@ async function compileScene(scene: Scene) {
   const users = new Map<Material, AbstractMesh>();
   for (const mesh of scene.meshes) {
     const material = mesh.material;
-    if (material instanceof MultiMaterial)
-      for (const sub of material.subMaterials)
-        if (sub) users.set(sub, mesh);
-        else if (material) users.set(material, mesh);
+    if (material instanceof MultiMaterial) {
+      for (const sub of material.subMaterials) if (sub) users.set(sub, mesh);
+    } else if (material) users.set(material, mesh);
   }
   for (const material of scene.materials)
     if (!(material instanceof MultiMaterial))
@@ -185,7 +182,7 @@ function surface(): SurfaceGeometry {
   };
 }
 
-describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () => {
+describe("custom shaders compile on WebGPU", () => {
   it("compiles the pattern in the shared paint", async () => {
     const scene = sceneWithCamera();
     const paint = new PBRMaterial("painted-hull", scene);
@@ -863,13 +860,17 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
   });
 
   it("world shader materials (holographic disc, stars, corona, atmosphere, planets)", async () => {
+    // Several of these also occur in earlier scenes. Count this complete set cold.
+    harness.engine.releaseEffects();
     const scene = sceneWithCamera();
     createHolographicDisc(scene, { reflections: true, bloom: true });
     createDistantStar(scene, "distant");
     createDistantStarfield(scene);
     createPlanetAtmosphere(scene, "planet", 1, Color3.White(), 1);
     createLavaSpill(scene, "lava", surface());
-    createOceanGlints(scene, "ocean", surface(), 7);
+    createOceanGlints(scene, "ocean", surface(), 7, [
+      { position: [0, 0, 1], normal: [0, 0, 1], score: 0.01 },
+    ]);
     voxelPlanetMaterial(scene, "voxel", false);
     voxelPlanetMaterial(scene, "voxel-cloud", true);
     const { failures, modules } = await compileScene(scene);
@@ -932,11 +933,55 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     }
   });
 
+  it("compiles cold finishes, lava, the animated instruments and stage fade without requesting translators", async () => {
+    // Babylon caches by defines rather than language. Use a fresh engine for the experiment.
+    const native = await createWebGPUShaderHarness();
+    const load = vi.spyOn(native.engine, "prepareGlslangAndTintAsync");
+    vi.stubGlobal("location", { search: "?wgsl=1" });
+    const scene = new Scene(native.engine);
+    new ArcRotateCamera("camera", 0.4, 1, 20, Vector3.Zero(), scene);
+    try {
+      const hosts = [
+        createIceMaterial(scene, "ice"),
+        createNativeIceFinish(scene, "native-ice", false),
+        createNativeIceFinish(scene, "native-snow", true),
+        createNativeBasaltMaterial(scene, "basalt").material,
+      ];
+      dissolveMaterials(scene);
+      const display = new StandardMaterial("display", scene);
+      new InstrumentMotion(display);
+      for (const host of [...hosts, display, new PBRMaterial("fade", scene)]) {
+        const mesh = CreateBox(host.name, {}, scene);
+        mesh.material = host;
+        expect(host.shaderLanguage).toBe(ShaderLanguage.WGSL);
+        await host.forceCompilationAsync(mesh);
+      }
+      expect(load).not.toHaveBeenCalled();
+      expect(native.glslStages.count).toBe(0);
+      const text = native.modules.join("\n");
+      for (const marker of [
+        "iceScatter",
+        "ncSnow",
+        "ncScatter",
+        "uniforms.nativeLavaPulse",
+        "screenInk",
+        "mesh.visibility < 0.996",
+      ])
+        expect(text.includes(marker), marker).toBe(true);
+      harness.modules.push(...native.modules);
+    } finally {
+      vi.unstubAllGlobals();
+      load.mockRestore();
+      scene.dispose();
+      native.dispose();
+    }
+  }, 60000);
+
   it("material plugins on PBR and standard materials", async () => {
     const scene = sceneWithCamera();
     createTemporalInstanceAttributes(scene);
     createDustField(scene, new TransformNode("dust-root", scene));
-    // GLSL-only plugins.
+    // Legacy comparison path with the experiment off.
     const glslHosts = [
       createIceMaterial(scene, "ice"),
       createNativeIceFinish(scene, "native-ice", false),
