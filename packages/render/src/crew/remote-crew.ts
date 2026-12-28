@@ -746,17 +746,18 @@ export function createRemoteCrew(
               continue;
             }
           } else {
-            marker.position.set(
-              d.x,
+            const height =
               d.z +
-                (state.dead
-                  ? 0.26
-                  : state.seated
-                    ? (state.seatContact?.lift ?? 0)
-                    : 0),
-              -d.y,
-            );
-            marker.rotation.set(0, d.yaw, state.dead ? Math.PI / 2 : 0);
+              (state.dead
+                ? 0.26
+                : state.seated
+                  ? (state.seatContact?.lift ?? 0)
+                  : 0);
+            const roll = state.dead ? Math.PI / 2 : 0;
+            if (!marker.position.equalsToFloats(d.x, height, -d.y))
+              marker.position.set(d.x, height, -d.y);
+            if (!marker.rotation.equalsToFloats(0, d.yaw, roll))
+              marker.rotation.set(0, d.yaw, roll);
           }
         }
         if (!crew || !entry.motion.ready) continue;
@@ -781,12 +782,14 @@ export function createRemoteCrew(
         }
         const seat = state.seated ? state.seatContact : undefined;
         crew.setSeatContact(seat && !seat.use ? seat : undefined);
-        crew.root.position.set(
-          seat?.at?.x ?? d.x,
-          d.z + (seat?.lift ?? 0),
-          -(seat?.at?.y ?? d.y),
-        );
-        crew.root.rotation.y = d.yaw;
+        // Compare with the actual node. Outside, the suit may have lowered
+        // or turned it since the last server sample.
+        const x = seat?.at?.x ?? d.x,
+          y = d.z + (seat?.lift ?? 0),
+          z = -(seat?.at?.y ?? d.y);
+        if (!crew.root.position.equalsToFloats(x, y, z))
+          crew.root.position.set(x, y, z);
+        if (crew.root.rotation.y !== d.yaw) crew.root.rotation.y = d.yaw;
         const ladder =
           state.eva || state.seated || state.dead || over
             ? undefined

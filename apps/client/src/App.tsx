@@ -443,6 +443,7 @@ import {
   salvageProjectors,
   shipSalvageBeams,
   shipSalvageTips,
+  oreCollector,
   beamOf,
   deckSalvageTips,
   letGo,
@@ -2831,6 +2832,11 @@ export default function App({
     constructionInstance?.id,
     prefabShip?.catalog.revision,
   );
+  const [ore] = useState(oreCollector);
+  useEffect(() => {
+    if (c && seated && ship)
+      return ore.listen(c, ship.id, (e) => setError(cargoFailure(e)));
+  }, [c, seated, ship?.id, actor?.id, ore]);
   const salvageBeams = useMemo(
     () => (prefabShip ? salvageProjectors(prefabShip.doc) : []),
     [prefabShip],
@@ -4922,6 +4928,8 @@ export default function App({
           ...near,
           ...shipSalvageTips({
             ship: evaShipPose,
+            collecting: ore.active(),
+            veins: c.db.nearbyFieldRockVeins?.iter(),
             projectors: salvageBeams,
             droneBays: salvageBays,
             drones: [...c.db.visibleShipSalvageDrones.iter()],
@@ -6145,10 +6153,7 @@ export default function App({
         );
       case "collect":
         return void perform(() =>
-          current.reducers.collectSalvage({
-            shipId: live.current.ship!.id,
-            salvageId: command.pile,
-          }),
+          ore.collect(current, live.current.ship!.id, command.pile),
         );
       case "carry": {
         if (command.action === "turn") carry.turn();
