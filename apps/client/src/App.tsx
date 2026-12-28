@@ -678,6 +678,7 @@ export type GamePresentation = {
   enter: (departing?: boolean) => void;
   departed?: () => void;
   arrive?: () => void;
+  moving?: () => boolean;
   cancel: (reason?: string) => void;
   /** These resolve to whether the server accepted the change. */
   select: (id: string) => Promise<boolean>;
@@ -1893,15 +1894,25 @@ export default function App({
     };
   const spotNow = useRef({ here: spotHere, ahead: boarding?.files });
   spotNow.current = { here: spotHere, ahead: boarding?.files };
+  const aboardShip = !!actor?.shipId && !aboardStation;
+  // The first character starts on a ship of its own: its files come while it is made.
+  const newcomer =
+    !!c && status === "ready" && !c.db.ownCharacters.iter().next().value;
+  // Keep only the server-selected character's place warm. Stop as soon as a
+  // switch begins, including one while the renderer module is still loading.
+  const waitingForChoice = !enteredWorld && (!!entryBusy || status !== "ready");
+  const placeOwner = waitingForChoice ? undefined : actor?.id;
   useEffect(() => {
-    if (!aboardStation) return;
+    if (!newcomer && (!placeOwner || (!aboardShip && !aboardStation))) return;
     let release: (() => void) | undefined,
       left = false;
     void renderModulePreloader.load().then(
-      ({ fetchStationFiles }) => {
+      ({ fetchStationFiles, fetchShipFiles }) => {
         if (left) return;
         const { here, ahead } = spotNow.current;
-        release = fetchStationFiles(here, ahead);
+        release = aboardStation
+          ? fetchStationFiles(here, ahead)
+          : fetchShipFiles(newcomer);
       },
       () => undefined,
     );
@@ -1909,19 +1920,7 @@ export default function App({
       left = true;
       release?.();
     };
-  }, [aboardStation]);
-  const aboardShip = !!actor?.shipId && !aboardStation;
-  // The first character starts on a ship of its own: its files come while it is made.
-  const newcomer =
-    !!c && status === "ready" && !c.db.ownCharacters.iter().next().value;
-  const needsShipFiles = aboardShip || newcomer;
-  useEffect(() => {
-    if (!needsShipFiles) return;
-    void renderModulePreloader.load().then(
-      ({ fetchShipFiles }) => fetchShipFiles(newcomer),
-      () => undefined,
-    );
-  }, [needsShipFiles]);
+  }, [aboardStation, aboardShip, newcomer, placeOwner]);
   const jumpsAway = !!c && status === "ready" && leavesSystem(c.db);
   useEffect(() => {
     if (!jumpsAway) return;
@@ -10074,6 +10073,7 @@ export default function App({
           pending?.departing ? { ...pending, departing: false } : pending,
         ),
       arrive: () => view.current?.arriveFromRoster(),
+      moving: () => heldKeys.current.size > 0,
       cancel: (reason) => {
         setEntering(undefined);
         if (reason) setEntryError(reason);
