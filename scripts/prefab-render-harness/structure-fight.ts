@@ -45,18 +45,29 @@ async function run() {
     2.4;
   const catalog = defaultPrefabComponentCatalog(),
     doc = prefabById("fed.s.wren")!;
-  function ship(x: number, view: "flight" | "deck") {
+  // With ?warm=1 the two ships already present use the same preparation
+  // path as arrivals. Keep the original cold case available for comparison.
+  const warm = params.get("warm") === "1";
+  const setup: number[] = [];
+  async function ship(x: number, view: "flight" | "deck") {
+    const start = performance.now();
+    const planned = planShipStructure(scene, doc, catalog, view, {});
+    const prepared = warm ? await planned.prepare(undefined, false) : undefined;
     const root = new TransformNode("ship", scene);
     root.position.x = x;
     createShipStructure(scene, root, doc, catalog, view, {
       controls: playback(),
+      planned,
+      prepared,
     });
+    setup.push(performance.now() - start);
     return root;
   }
-  const ships = (["flight", "deck"] as const).map((view, i) => {
-    const root = ship(i ? 5 : -5, view);
-    return createShipWoundLayer(scene, root, doc, catalog, { view });
-  });
+  const ships: ReturnType<typeof createShipWoundLayer>[] = [];
+  for (const view of ["flight", "deck"] as const) {
+    const root = await ship(view === "deck" ? 5 : -5, view);
+    ships.push(createShipWoundLayer(scene, root, doc, catalog, { view }));
+  }
   // Tick the same frame budget without timing shader compilation or software rasterisation.
   const tasks: number[] = [],
     ticks: number[] = [];
@@ -150,6 +161,8 @@ async function run() {
     .map((m) => [m.getTotalVertices(), m.getTotalIndices()]);
   const report = {
     worker: workerEnabled(),
+    warm,
+    setup,
     marks,
     rooms,
     arrival,

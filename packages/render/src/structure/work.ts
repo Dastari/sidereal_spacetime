@@ -140,9 +140,78 @@ function start(scene: Scene) {
   };
 }
 
-export async function prepareStructure<
-  T extends Extract<Request, { kind: "ship" | "plan" }>,
->(scene: Scene, request: T) {
+// Remember the last immutable design per view. Repeated ships often arrive
+// together. Coalesce concurrent requests too, without sharing live geometry,
+// cabin weights, room state or mutable Babylon index buffers between ships.
+interface Design {
+  key: string;
+  ready: Promise<ShipBuffers | undefined>;
+}
+const designs = new WeakMap<Scene, Map<boolean, Design>>();
+function fits(ship: ShipBuffers) {
+  let bytes = 0;
+  for (const p of ship.parts.values())
+    bytes +=
+      p.positions.byteLength +
+      p.normals.byteLength +
+      p.indices.byteLength +
+      p.shades.byteLength +
+      p.uvs.byteLength +
+      (p.weights?.byteLength ?? 0);
+  return bytes <= 12 * 1024 * 1024;
+}
+async function prepareDesign(scene: Scene, task: ShipTask) {
+  if (!workerEnabled()) return;
+  const run = async () =>
+    (await sendPreparation(scene, { kind: "ship", task }))?.ship;
+  // Split rooms may differ with visibility. Never reuse a partial deck.
+  if ("layers" in task.source) return run();
+  let byView = designs.get(scene);
+  if (!byView) designs.set(scene, (byView = new Map()));
+  const key = JSON.stringify(task);
+  let entry = byView.get(task.inside);
+  if (!entry || entry.key !== key) {
+    entry = { key, ready: run() };
+    byView.set(task.inside, entry);
+  }
+  const ship = await entry.ready;
+  if ((!ship || !fits(ship)) && byView.get(task.inside) === entry)
+    byView.delete(task.inside);
+  return ship && structuredClone(ship);
+}
+/** Fittings and light maps can hide a worker round trip. Once the scene
+ * is ready for these buffers, a cold or busy worker must not delay it.
+ * A late reply may warm the design cache but never installs a second mesh. */
+export function byInstallation<T>(work: Promise<T | undefined>) {
+  let ready: T | undefined;
+  void work.then(
+    (value) => {
+      ready = value;
+    },
+    () => {
+      /* use the inline builder */
+    },
+  );
+  return () => ready;
+}
+type Preparation = Extract<Request, { kind: "ship" | "plan" }>;
+export function prepareStructure(
+  scene: Scene,
+  request: Extract<Preparation, { kind: "ship" }>,
+): Promise<Result["ship"] | undefined>;
+export function prepareStructure(
+  scene: Scene,
+  request: Extract<Preparation, { kind: "plan" }>,
+): Promise<Result["plan"] | undefined>;
+export async function prepareStructure(scene: Scene, request: Preparation) {
+  if (request.kind === "plan") return sendPreparation(scene, request);
+  const ship = await prepareDesign(scene, request.task);
+  return ship && { ship };
+}
+async function sendPreparation<T extends Preparation>(
+  scene: Scene,
+  request: T,
+) {
   const work = structureWork(scene, request);
   let result = work.next();
   if (!result.done) {

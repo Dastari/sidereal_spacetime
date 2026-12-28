@@ -5,7 +5,7 @@ import { fixture } from "./prefab-render-harness/babylon-bench/fixtures";
 it("pairs identical views and changes only requested switches before startup", () => {
   const runs = plan(
     new URLSearchParams(
-      "scene=all&backend=both&quality=LOW&aa=fxaa&graph=1&chunks=1",
+      "scene=all&backend=both&quality=LOW&aa=fxaa&graph=1&chunks=1&structureWorker=1",
     ),
   );
   expect(runs).toHaveLength(16);
@@ -19,6 +19,7 @@ it("pairs identical views and changes only requested switches before startup", (
       ...Object.fromEntries(old),
       graph: "1",
       chunks: "1",
+      structureWorker: "1",
     });
   }
   expect(() => plan(new URLSearchParams("backend=unknown"))).toThrow();
@@ -37,4 +38,19 @@ it("keeps the crowd distinct, the station 3 km away and the walk repeatable", ()
   const { walk } = fixture("D");
   expect(walk!(0)).toBeCloseTo(walk!(10));
   expect(walk!(2.5) - walk!(7.5)).toBe(6);
+});
+
+it("compares only the structure worker on the authored deck link", () => {
+  const [inline, worker] = plan(
+    new URLSearchParams(
+      "scene=D&backend=webgpu&quality=high&authored=1&structureWorker=1",
+    ),
+  );
+  expect(inline!.get("authored")).toBe("1");
+  expect(inline!.get("structureWorker")).toBe("0");
+  expect(worker!.get("chunks")).toBe("0");
+  expect(Object.fromEntries(worker!)).toEqual({
+    ...Object.fromEntries(inline!),
+    structureWorker: "1",
+  });
 });
