@@ -74,6 +74,8 @@ import {
   releaseSticks,
   zeroShipPilotInputs,
 } from "./eva-docking";
+import { HOME_PAD_PLAN, coreOfPad } from "@sidereal/content/home-pad";
+import { padPowered } from "./home-pad-power";
 import { recordLifecycleEvent } from "./lifecycle";
 import {
   commandDoor,
@@ -105,7 +107,7 @@ import {
 } from "./station-plan-host";
 import { shipBelowChanged } from "./ship-place";
 import { keepHangarFloor, layHangarFloor } from "./hangar-floor";
-import { endHangarPasses } from "./station-hangars";
+import { endHangarPasses,guestKey } from "./station-hangars";
 import { shipMayLeaveCargoBay } from "./station-cargo";
 import { stationStructureFor } from "./station-plans";
 import { dropBerthClaim, saveBerthClaim } from "./station-sight-changes";
@@ -465,6 +467,12 @@ export function requestStationBerth(
     distanceToStation(ctx.db, host, motion) > STATION_DOCKING.requestRangeM
   )
     fail("Fly closer to the station first");
+  if (host.planId === HOME_PAD_PLAN.id) {
+    const core = coreOfPad(host.stationId);
+    if (ctx.db.ownStation.shipId.find(core)?.characterId !== actor.id)
+      fail("No such station");
+    if (!padPowered(ctx.db, core)) fail("Restore station power before landing");
+  }
   if (isAttacker(ctx, args.stationId, shipId)) fail(ATTACKER_BERTH_TEXT);
   if (shipsDockedTo(ctx.db, shipId)) fail("Undock from the other ship first");
   const old = berthClaimOf(ctx.db, shipId);
@@ -547,6 +555,11 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
         ? "Someone is on the stairs"
         : "Someone is in the collar",
     );
+  if (host?.planId === HOME_PAD_PLAN.id) {
+    const core = ctx.db.ownStation.shipId.find(coreOfPad(host.stationId));
+    if (!core || (core.padReserveSpent && !padPowered(ctx.db, core.shipId)))
+      fail("Restore station power to recharge the pad");
+  }
   const below = claim.kind === "pad" ? stillBelow(ctx, claim) : "";
   if (below) fail(below);
   if (claim.kind === "cargo" && !shipMayLeaveCargoBay(ctx, shipId))
@@ -724,7 +737,9 @@ export function stepStationBerths(ctx: Context) {
     }
     if (
       (claim.phase === "hold" || claim.phase === "assigned") &&
-      isAttacker(ctx, claim.stationId, claim.shipId)
+      (isAttacker(ctx, claim.stationId, claim.shipId) ||
+        (host.planId === HOME_PAD_PLAN.id &&
+          !padPowered(ctx.db, coreOfPad(host.stationId))))
     ) {
       dropClaim(ctx, claim.shipId);
       continue;
@@ -939,6 +954,14 @@ function stepClaim(
 function cameDown(ctx: Context, plan: StationPlan, claim: BerthClaim) {
   shipBelowChanged(ctx.db, claim.shipId);
   layHangarFloor(ctx, plan, claim);
+  // A walk through the workshop ends the station visit. Preserve this
+  // owner's choice until launch, including when several ships are below.
+  if(plan.id===HOME_PAD_PLAN.id && ctx.db.ownStation.shipId.find(coreOfPad(claim.stationId))?.characterId===claim.characterId && ctx.db.ship.id.find(claim.shipId)?.owner.isEqual(ctx.db.character.id.find(claim.characterId)!.owner)){
+    const {shipId,characterId}=claim;
+    const id=guestKey(shipId,characterId),row={id,shipId,characterId,chosenMicros:now(ctx)};
+    if(ctx.db.hangarGuest.id.find(id))ctx.db.hangarGuest.id.update(row);
+    else ctx.db.hangarGuest.insert(row);
+  }
 }
 /** Up to the bay as soon as no other ship has it or stands in it. */
 function riseWhenFree(
@@ -956,6 +979,16 @@ function riseWhenFree(
     (fit && obstructed(ctx, host, fit, claim.shipId, binding.eva.radiusM))
   )
     return;
+  // Never strand a ship mid-cycle. A captured landing finishes on reserve.
+  // On the way out spend the one ascent only when the plate is free.
+  if (plan.id === HOME_PAD_PLAN.id) {
+    const core = ctx.db.ownStation.shipId.find(coreOfPad(host.stationId));
+    if (!core) return;
+    if (!padPowered(ctx.db, core.shipId)) {
+      if (core.padReserveSpent) return;
+      ctx.db.ownStation.shipId.update({ ...core, padReserveSpent: true });
+    }
+  }
   closeHangar(ctx, plan, claim);
   save(ctx, claim, { phase: "rising", berthKey, phaseMicros: now(ctx) });
   shipBelowChanged(ctx.db, claim.shipId);
@@ -1208,6 +1241,10 @@ export function visibleStationBerths(ctx: ReadContext) {
           revision: 1n,
         });
       }
+    if(host.planId===HOME_PAD_PLAN.id&&!used.has("P1")&&!padPowered(ctx.db,coreOfPad(host.stationId))){
+      used.add("P1");
+      rows.push({key:host.stationId+"/P1",stationId:host.stationId,berthId:"P1",state:"closed",shipId:"",collarM:0,shiftM:0,phaseMicros:0n,revision:host.revision});
+    }
     for (const row of ctx.db.stationBerthState.by_station.filter(
       host.stationId,
     ))

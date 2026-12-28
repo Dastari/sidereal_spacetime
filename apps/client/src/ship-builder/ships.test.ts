@@ -179,3 +179,20 @@ it("home offers learned hulls and uses the loaded station drones", () => {
     droneLevel: 3,
   });
 });
+
+it("shows the station pad bill and server refusal only for an offered expansion", () => {
+  const core = docked("here"),
+    pad = { kw: 24, bill: { "alloy-sheet": 600 }, problem: "Learn XL" };
+  const rows = () =>
+    chooserGroups(answer({ ships: [core] })).find((g) => g.id === "landing")
+      ?.ships[0];
+  expect(rows()).toBeUndefined();
+  core.pad = pad;
+  expect(rows()).toMatchObject({
+    off: "Learn XL",
+    facts: [{ price: "24 kW" }, { price: "600" }],
+  });
+  pad.problem = "";
+  expect(rows()?.off).toBeUndefined();
+  expect(rows()?.accept).toBe("Build landing pad");
+});

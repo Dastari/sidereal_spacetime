@@ -264,6 +264,43 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
       ...{ id: "here", label: "At this station" },
       ships: answer.ships.map(mine),
     });
+  const core = answer.ships.find((s) => s.pad);
+  if (core?.pad) {
+    const { bill, kw, problem } = core.pad;
+    groups.push({
+      id: "landing",
+      label: "Station expansion",
+      ships: [
+        {
+          id: "home-pad",
+          name: "Landing pad and hangar",
+          detail: "XL station · XS and S ships",
+          outline: [
+            [0, -14],
+            [34, -14],
+            [34, 14],
+            [0, 14],
+          ],
+          off: problem || undefined,
+          facts: [
+            { label: "Power", price: kw + " kW" },
+            ...Object.entries(bill).map(([id, n]) => ({
+              label: id[0]!.toUpperCase() + id.slice(1).replaceAll("-", " "),
+              price: whole(n),
+            })),
+          ],
+          ...(!problem && {
+            note: {
+              title: "At the bow",
+              detail:
+                "Uses this cargo and reserves the bow. Walk forward from Build Control to reach the lift.",
+            },
+          }),
+          accept: "Build landing pad",
+        },
+      ],
+    });
+  }
   if (works)
     groups.push({ id: "works", label: "Being built", ships: [mine(works)] });
   if (!newShip || works) return groups;

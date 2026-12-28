@@ -759,6 +759,7 @@ export function walkStationFloor(
   if (
     !place ||
     place.hangarId ||
+    place.station.plan.id === "home-pad" ||
     place.visit.linkId ||
     ctx.db.constructionLocation.characterId.find(actor.id) ||
     (place.deck === stationDockDeck(place.station.plan) &&

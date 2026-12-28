@@ -39,6 +39,8 @@ vi.mock("./character-death", () => ({
 }));
 
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
+import { HOME_PAD_PLAN, homePadId } from "@sidereal/content/home-pad";
+import { hangarsOf } from "./station-hangars";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
@@ -162,7 +164,7 @@ const NO_ENGINE = {
   ),
 };
 
-function fixture() {
+function fixture(stationId = STATION) {
   const tables: Record<string, [string, Record<string, string>?]> = {
     character: ["id", { by_owner: "owner" }],
     characterVitals: ["characterId"],
@@ -213,6 +215,8 @@ function fixture() {
     stationBerthClaim: ["shipId", { by_station: "stationId" }],
     stationBerthState: ["key", { by_station: "stationId" }],
     stationAttacker: ["id", { by_ship: "shipId", by_station: "stationId" }],
+    ownStation: ["shipId"],
+    shipPowerState: ["shipId"],
     stationHatch: ["key", { by_station: "stationId" }],
     hangarGuest: ["id", { by_ship: "shipId", by_character: "characterId" }],
     shipInventoryGrant: [
@@ -239,7 +243,7 @@ function fixture() {
       [...db.storageBinding.iter()].find((row) => row.containerId === id),
   };
   db.stationPlanHost.insert({
-    stationId: STATION,
+    stationId,
     planId: plan.id,
     planRevision: plan.revision,
     systemId: "sol",
@@ -367,7 +371,7 @@ function fixture() {
     install,
     ask: (who: { owner: Identity }, berthId = "") =>
       requestStationBerth(context(who.owner), {
-        stationId: STATION,
+        stationId,
         berthId,
         operationId: operation(),
       }),
@@ -2175,3 +2179,64 @@ describe("landing pad with a hangar for each ship", () => {
 });
 const big = (_: string, value: unknown) =>
   typeof value === "bigint" ? String(value) : value;
+
+it("flies a Wren through a private home pad and launches on the one emergency ascent", () => {
+  const core = "core",
+    id = homePadId(core),
+    f = fixture(id),
+    db = f.db;
+  const host = db.stationPlanHost.stationId.find(id);
+  db.stationPlanHost.stationId.update({
+    ...host,
+    planId: HOME_PAD_PLAN.id,
+    planRevision: HOME_PAD_PLAN.revision,
+  });
+  const a = f.install(1, { x: 20, y: 0, heading: headingOf([1, 0]) }),
+    b = f.install(2, { x: -80, y: 0, heading: 0 });
+  db.ship.insert({ id: core, owner: a.owner });
+  db.ownStation.insert({
+    shipId: core,
+    characterId: a.id,
+    padReserveSpent: false,
+  });
+  const power = {
+    shipId: core,
+    corePowered: true,
+    brownout: false,
+    supplyJson: '{"home-hangar":1}',
+  };
+  expect(() => f.ask(b, "P1")).toThrow(/No such station/);
+  expect(() => f.ask(a, "P1")).toThrow(/power/);
+  db.shipPowerState.insert(power);
+  f.ask(a, "P1");
+  expect(f.claim(a).phase).toBe("assigned");
+  f.run(3);
+  expect(f.claim(a).phase).toBe("sinking");
+  db.shipPowerState.shipId.update({ ...power, brownout: true });
+  f.run(18);
+  expect(f.claim(a)).toMatchObject({
+    kind: "pad",
+    phase: "docked",
+    doorOpened: true,
+  });
+  expect(hangarsOf(f.context(b.owner), b.id, id)).toHaveLength(0);
+  expect(hangarsOf(f.context(a.owner), a.id, id)[0]?.claim.shipId).toBe(
+    a.shipId,
+  );
+  expect(visibleStationBerths(f.context(b.owner))).toEqual([]);
+  const entry=shipPrefabBinding(db,a.shipId)!.eva.entries.find(e=>e.id===f.claim(a).entryId)!;
+  const body=db.character.id.find(a.id);
+  db.constructionPilotSeat.characterId.delete(a.id);
+  Object.assign(body,{localX:entry.inside[0],localY:entry.inside[1]});
+  for(let i=0;i<60&&db.character.id.find(a.id).shipId===a.shipId;i++)f.walk(a,...entry.normal);
+  expect(db.stationVisit.characterId.find(a.id)).toMatchObject({stationId:id,deck:-1,hangarId:a.shipId});
+  const [dx,dy]=rotate(entry.normal,f.claim(a).toHeading);
+  f.walk(a,dx,dy,40);
+  for(let i=0;i<200&&db.character.id.find(a.id).shipId===id;i++)f.walk(a,-dx,-dy);
+  expect(db.character.id.find(a.id).shipId).toBe(a.shipId);
+  db.constructionPilotSeat.insert({characterId:a.id,shipId:a.shipId});
+  f.leave(a);
+  f.run(PAD_SECONDS + STATION_DOCKING.collarSeconds + 2);
+  expect(db.ownStation.shipId.find(core).padReserveSpent).toBe(true);
+  expect(f.claim(a).phase).toBe("departing");
+});

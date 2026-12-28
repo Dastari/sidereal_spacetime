@@ -1,3 +1,5 @@
+import { homePadId } from "@sidereal/content/home-pad";
+import { padInstalled } from "./home-pad-power";
 import { stationTank } from "./jump-drive-parts";
 import { fitFirstCrate } from "./first-cargo";
 import { itemKey, stockId, stockGrade } from "@sidereal/content/material-stock";
@@ -335,7 +337,7 @@ export function installAnchoredStation(
   });
   db.ownStation.insert({
     ...{ shipId, characterId: actor.id, ownerName: actor.name },
-    ...{ soldBy: "", createdMicros: now },
+    ...{ soldBy: "", createdMicros: now, padReserveSpent: false },
   });
   stationTank(ctx, shipId);
   issueMissingStorage(ctx, shipId, true);
@@ -397,6 +399,16 @@ function saleProblem(ctx: Reader, shipId: string): string | undefined {
   )
     return "A sealed crate that belongs to somebody else is still in it. Deliver it first";
   if (shipsDockedTo(db, shipId)) return "A ship is still docked to it";
+  if (padInstalled(db, shipId)) {
+    const id = homePadId(shipId);
+    if (
+      [...db.stationBerthClaim.by_station.filter(id)].length ||
+      [...db.stationVisit.by_station.filter(id)].length ||
+      [...db.inventoryContainer.by_ship.filter(id)].length ||
+      [...db.factoryLine.by_instance.filter(id)].length
+    )
+      return "Empty the landing bay and hangar first";
+  }
   const owner = db.ownStation.shipId.find(shipId);
   if (
     db.shipBuildQueue?.shipId.find(shipId) ||
@@ -451,6 +463,18 @@ export function sellOwnStation(
   const { goods, crafted } = ownGoodsOn(ctx, shipId, binding);
   keepFromShip(ctx, actor, stationId, goods, crafted);
   keepContents(ctx, actor, stationId, shipId);
+  if (padInstalled(db, shipId)) {
+    const pad = homePadId(shipId);
+    for (const row of [...db.stationDoorState.by_station.filter(pad)])
+      db.stationDoorState.id.delete(row.id);
+    for (const row of [...db.stationLiftState.by_station.filter(pad)])
+      db.stationLiftState.id.delete(row.id);
+    for (const row of [...db.stationBerthState.by_station.filter(pad)])
+      db.stationBerthState.key.delete(row.key);
+    for (const row of [...db.stationFound.by_station.filter(pad)])
+      db.stationFound.key.delete(row.key);
+    db.stationPlanHost.stationId.delete(pad);
+  }
   const { rows } = shipRows(ctx, shipId);
   forgetMoments(ctx, shipId);
   takeRows(ctx, `own-station-sell:${shipId}`, rows);
