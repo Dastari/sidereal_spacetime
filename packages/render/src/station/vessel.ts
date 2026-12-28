@@ -707,23 +707,21 @@ export function createStationVessel(
             : [
                 ...stationPageScreens(view.station),
                 ...(state.pageScreens?.machines ?? []),
-              ]
-                .filter(
-                  (place) =>
-                    place.deck === deck && view.rooms.visible.has(place.room),
-                )
-                .map((place) =>
-                  pageScreen(
-                    place,
-                    owner,
-                    state.pageScreens,
-                    signs?.panels().warning(place),
-                    signs?.panels().why(place.room) ??
-                      (view.station.rooms.get(place.room)?.access === "staff"
-                        ? "staff"
-                        : undefined),
-                  ),
-                ),
+              ].filter(
+                (place) =>
+                  place.deck === deck && view.rooms.visible.has(place.room),
+              ),
+        screen: (place) =>
+          pageScreen(
+            place,
+            owner,
+            state.pageScreens,
+            signs?.panels().warning(place),
+            signs?.panels().why(place.room) ??
+              (view.station.rooms.get(place.room)?.access === "staff"
+                ? "staff"
+                : undefined),
+          ),
         ...{ used: state.pageScreens?.used, camera },
         nowMs: performance.now(),
         inView: ({ id, room, mount, facingDeg }) =>

@@ -56,14 +56,22 @@ export interface PageScreensState {
   /** Only displays on the lines the server shows on this deck. */
   machines?: readonly PageScreenPlace[];
 }
-export interface PageScreensFrame {
+/** Where a screen stands: enough to know that nobody can read it from here. */
+type StandingScreen = Pick<
+  PageScreen,
+  "id" | "deck" | "at" | "widthM" | "heightM" | "mount"
+>;
+export interface PageScreensFrame<T extends StandingScreen> {
   /** The screens around the player, and the one the player uses. */
-  list: readonly PageScreen[];
+  list: readonly T[];
+  /** What is on it now. Asked only for those that are near enough: there are
+   * many more on a deck. */
+  screen(place: T): PageScreen;
   used?: string;
   camera: ArcRotateCamera;
   nowMs: number;
   /** The room is drawn now, on the deck of the player. */
-  inView(screen: PageScreen): boolean;
+  inView(place: T): boolean;
 }
 /** Nobody reads a page this small, pixels of the player's screen. */
 const LEAST_PX = 12;
@@ -72,7 +80,7 @@ const LEAST_PX = 12;
 const HOUSING_PX = 3;
 /** From here on its glass has light, so that it does not look switched off. */
 const LIT_PX = 6;
-const hasHousing = ({ mount }: PageScreen) =>
+const hasHousing = ({ mount }: Pick<PageScreen, "mount">) =>
   mount === "desk" || mount === "wall";
 /** Seconds of the way to a screen and back. */
 const GLIDE_S = 0.55;
@@ -521,22 +529,29 @@ export function attachPageScreens(
       return t ** 3 * Math.max(0, camera.radius - gap);
     },
     /** Just before the scene is drawn. True when something on a glass changed. */
-    frame({ list, used: inUse, camera, nowMs, inView }: PageScreensFrame) {
+    frame<T extends StandingScreen>({
+      list,
+      screen: screenOf,
+      used: inUse,
+      camera,
+      nowMs,
+      inView,
+    }: PageScreensFrame<T>) {
       let changed = false;
       used = inUse;
       player = camera;
       const page = range(camera, LEAST_PX),
         housing = range(camera, HOUSING_PX),
-        near = (screen: PageScreen, now: boolean) =>
+        near = (screen: StandingScreen, now: boolean) =>
           (hasHousing(screen) ? housing : page)(screen, now),
         wanted = new Map<string, PageScreen>(),
         readable: Shown[] = [];
-      for (const screen of list) {
+      for (const place of list) {
         if (
-          screen.id === used ||
-          (near(screen, shown.has(screen.id)) && inView(screen))
+          place.id === used ||
+          (near(place, shown.has(place.id)) && inView(place))
         )
-          wanted.set(screen.id, screen);
+          wanted.set(place.id, screenOf(place));
       }
       for (const own of [...shown.values()]) {
         const next = wanted.get(own.screen.id);
