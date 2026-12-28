@@ -22,6 +22,25 @@ function setting(
   });
   return () => entry.read(economyFactors());
 }
+export const batchLimits = {
+  runs: setting("batch-runs", "Runs per grid order", "runs", 500, 1, 9999),
+  orders: setting(
+    "batch-orders",
+    "Grid orders per character",
+    "orders",
+    8,
+    1,
+    64,
+  ),
+  turn: setting(
+    "batch-turn",
+    "Runs before the next customer",
+    "runs",
+    1,
+    1,
+    100,
+  ),
+};
 export const grades = {
   technology: setting("technology", "Open technology", "technology", 1, 1, 5),
   shop: setting("shop", "Highest technology sold", "technology", 2, 1, 2),

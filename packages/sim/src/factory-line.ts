@@ -460,8 +460,10 @@ export const ticksBetween = (savedMicros: bigint, nowMicros: bigint) =>
 export function lookAhead(
   floor: Floor,
   budget = STEP_BUDGET,
+  /** A grid delivery changes the next input and can start another customer. */
+  deliver?: ReadonlySet<string>,
 ): {
-  /** Ticks until it comes to rest by itself, or undefined while that cannot be told. */
+  /** Ticks until rest or the first delivery, whichever comes first. */
   rest?: number;
   /** The lanes that draw power until then. One that only waits for goods, or for room, or that
    * has no order, stands still and draws none. One that waits for power goes on asking for it. */
@@ -471,8 +473,13 @@ export function lookAhead(
     { tick } = state;
   const begun = lanesAtWork(state).filter((id) => state.plants[id]!.job);
   const run = advanceFloor(floor, FOREVER, { budget, untilIdle: true });
+  let rest = run.idle ? run.lastChange - tick : undefined;
+  if (deliver?.size)
+    for (const batch of run.finished)
+      if (deliver.has(batch.machine))
+        rest = Math.min(rest ?? Infinity, batch.tick - tick);
   return {
-    ...(run.idle && { rest: run.lastChange - tick }),
+    ...(rest !== undefined && { rest }),
     draws: new Set([
       ...begun,
       ...run.finished.map(({ machine }) => machine),

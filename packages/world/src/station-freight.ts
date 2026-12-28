@@ -301,7 +301,11 @@ export function packWorkshopOutput(
       false,
       crates,
     );
-    if (loaded && shipId !== stationId) markShipFlightDirty(ctx, shipId);
+    if (
+      loaded &&
+      (shipId !== stationId || ctx.db.gameShipAccess.shipId.find(stationId))
+    )
+      markShipFlightDirty(ctx, shipId);
     left -= loaded;
   }
   return quantity - left;

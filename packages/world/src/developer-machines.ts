@@ -254,7 +254,10 @@ export function changePlanMachines(
     if (next.has(id)) continue;
     const line = ctx.db.factoryLine.id.find(stationId + "/" + id);
     if (!line) continue;
-    if ([...ctx.db.factoryOrder.by_line.filter(line.id)].length)
+    if (
+      [...ctx.db.factoryOrder.by_line.filter(line.id)].length ||
+      [...(ctx.db.factoryBatch?.by_line.filter(line.id) ?? [])].length
+    )
       fail("Finish and collect the order before moving this machine");
     take(notes, line, true);
   }

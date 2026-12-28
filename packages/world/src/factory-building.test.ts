@@ -1970,3 +1970,32 @@ test("an unavailable line cannot pay from a crate it did not debit", () => {
   ).toThrow("Cannot take goods");
   expect(holds(crate!.containerId)).toBe(10);
 });
+
+test("an owned ship draws and returns grid batches through the same Small machine", () => {
+  strip(owner);
+  give(owner, BUILD_PRICES.smelter);
+  build([SMELTER]);
+  const crate = deckCrate([-8, 1]);
+  give(owner, { "iron-ore": 20 });
+  stow("iron-ore", crate);
+  if (carried(owner)["iron-ore"]) stow("iron-ore", crate);
+  expect(holds(crate)).toBe(20);
+  const line = lineRow()!;
+  put(owner, line.x + 3.4, line.y + 5.5);
+  as(owner, "queueFactoryBatch", {
+    lineId: line.id,
+    machineId: "p1",
+    productId: "iron-ingot",
+    batches: 2,
+  });
+  expect(holds(crate)).toBe(10);
+  pass(60_000_000n);
+  pass(60_000_000n);
+  expect([...db().factoryBatch.by_line.filter(line.id)]).toEqual([]);
+  expect(holds(crate)).toBe(16);
+  expect(
+    [...db().inventoryItem.by_container.filter(crate)].every(
+      (i) => i.definitionId === "iron-ingot",
+    ),
+  ).toBe(true);
+}, 60000);
