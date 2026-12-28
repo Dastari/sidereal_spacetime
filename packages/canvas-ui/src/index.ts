@@ -696,6 +696,12 @@ export type GameUIActions = FireActions &
     practice?: { seconds(): number; leave(): void; release(): void };
     waypoint?(point?: { x: number; y: number }): void;
     autopilot?(): void;
+    scannerBearings?(): readonly {
+      shipId: string;
+      x: number;
+      y: number;
+      hostile: boolean;
+    }[];
     chartContacts?(): ChartContact[];
     /** Sensor pings on their way now: metres they have gone, and their light, 1 to 0. */
     chartPings?(): readonly ChartPing[];
@@ -1795,6 +1801,12 @@ export function createGameUI(
       );
       if (way) markers.push({ kind: "salvage", label: "Salvage", ...way });
     }
+    if (!state.interior && !state.floating)
+      for (const ship of actions.scannerBearings?.() ?? [])
+        add("sensor", ship, false, {
+          key: "space:ship:" + ship.shipId,
+          alert: ship.hostile,
+        });
     // The window of the target lies over the marks.
     const window =
         state.objectDetails && objectDetails?.isOpen()
@@ -1904,6 +1916,7 @@ export function createGameUI(
       ...[...framed, ...edge].map(
         (m) =>
           m.kind +
+          m.alert +
           m.label +
           rangeLabel(m.distance) +
           m.lines?.join() +

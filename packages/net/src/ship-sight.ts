@@ -12,6 +12,7 @@
  * A view with an argument has no primary key: a ship that moves is deleted and inserted, and at the
  * border of a cell the two come from different subscriptions. The join makes one update of it.
  */
+import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import type { DbConnection } from "./generated";
 import type {
   SharedShipExhaust as ShipExhaustRow,
@@ -205,6 +206,48 @@ export function shipSight(connection: SightConnection): ShipSight {
   let sight = sights.get(connection);
   if (!sight) sights.set(connection, (sight = createShipSight(connection)));
   return sight;
+}
+
+/** Read only the current personal scanner rows. Never start a subscription
+ * or treat an area pass, a radio call or a retained border pose as a scan. */
+export function scannerBearings(
+  connection: DbConnection,
+  characterId: string,
+  systemId: string,
+  sourceId: string,
+) {
+  const sight = sights.get(connection);
+  if (!connection.isActive || !sight) return [];
+  const [actor] = connection.db.ownWorldAdmission.iter();
+  if (
+    actor?.characterId !== characterId ||
+    actor.shipId !== sourceId ||
+    actor.systemId !== systemId
+  )
+    return [];
+  const source = sight.currentMotion(sourceId);
+  if (source?.systemId !== systemId) return [];
+  const hits = [];
+  for (const row of connection.db.ownScannerContacts.iter()) {
+    if (row.sourceId !== sourceId || row.shipId === sourceId) continue;
+    const at = sight.currentMotion(row.shipId);
+    if (at?.systemId !== systemId) continue;
+    const distance = Math.hypot(at.x - source.x, at.y - source.y);
+    if (distance <= SPACE_DISCOVERY_RADIUS_METERS)
+      hits.push({
+        shipId: row.shipId,
+        x: at.x,
+        y: at.y,
+        hostile: row.hostile || row.atWar,
+        distance,
+      });
+  }
+  return hits
+    .sort(
+      (a, b) =>
+        Number(b.hostile) - Number(a.hostile) || a.distance - b.distance,
+    )
+    .slice(0, 4);
 }
 
 function createShipSight(connection: SightConnection) {
@@ -598,6 +641,7 @@ function createShipSight(connection: SightConnection) {
   }
   return {
     stats,
+    currentMotion: (id: string) => (disposed ? undefined : motion.best(id)),
     /** Once this socket is admitted. The motion part of `near_*` is asked for by world-subscriptions.ts,
      * the areas as the server gives passes for them. `kept` releases them all. */
     start(kept: ReturnType<typeof createConnectionResources>) {

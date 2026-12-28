@@ -6,6 +6,7 @@ export type { SharedWorldReadiness } from "./bind-shared-world";
 import { bindSharedWorld } from "./bind-shared-world";
 import { crewSight } from "./crew-sight";
 import { shipSight } from "./ship-sight";
+export { scannerBearings } from "./ship-sight";
 export { SharedWorldStore } from "./shared-world-store";
 export type {
   SharedAdmission,
