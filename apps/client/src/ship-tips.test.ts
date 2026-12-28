@@ -6,7 +6,12 @@ import { shipToWorld } from "@sidereal/sim/eva";
 import { stationThingId } from "@sidereal/content/station-things";
 import { lineDesign } from "@sidereal/sim/factory-line-designs";
 import { expect, it } from "vitest";
-import { readObjectTip, type TipObject } from "./object-tip";
+import {
+  boxAt,
+  ownSeatObject,
+  readObjectTip,
+  type TipObject,
+} from "./object-tip";
 import { prefabObjectDetails } from "./prefab-objects";
 import { logicButtonAction, publishedExteriorModels } from "./eva";
 import { prefabStorageSocketKey } from "./container-selection";
@@ -207,6 +212,50 @@ it("in a dark ship the reactor beside the player shows its key without being poi
   expect(near.map((o) => o.offers.map((offer) => offer.label))).toEqual([
     ["Hold to start by hand"],
   ]);
+});
+
+it("E on a distant rock never makes the pilot leave the helm (#2819)", () => {
+  const at = { x: 0, y: 0 };
+  const read = (distanceM: number, pointer?: string, selected?: string) =>
+    readObjectTip({
+      actor: { pose: "helm" },
+      at,
+      facing: 0,
+      pointer,
+      selected,
+      object: () => undefined,
+      near: [
+        ownSeatObject("helm", at),
+        {
+          id: "rock",
+          name: "Asteroid",
+          farOff: true,
+          quiet: true,
+          box: boxAt(distanceM, 0),
+          offers: [
+            {
+              id: "mine-start",
+              label: "Mine",
+              verb: "salvage",
+              distanceM,
+              reachM: 100,
+              run: { kind: "mine-start", rockId: "rock" },
+            },
+          ],
+        },
+      ],
+    })!;
+  for (const tip of [read(101, "rock"), read(101, undefined, "rock")]) {
+    expect(tip.rows).toMatchObject([{ allowed: false, why: "Too far away" }]);
+    expect(tip.leave?.key).toBeUndefined();
+    expect(tip.commands.get("leave-helm")).toEqual({ kind: "helm" });
+    expect(tip.commands.has("mine-start")).toBe(false);
+  }
+  expect(read(99, "rock").rows[0]).toMatchObject({
+    id: "mine-start",
+    key: "E",
+  });
+  expect(read(101).rows[0]).toMatchObject({ id: "leave-helm", key: "E" });
 });
 
 it("a gun of the own ship: switched from the helm by a click, and E still leaves the helm", () => {
