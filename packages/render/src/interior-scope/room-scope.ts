@@ -13,6 +13,8 @@ const OWN_ROOM_REACH_M = 0.75;
 export interface RoomScopeInput {
   /** Rooms the server lists for this deck. Undefined while its answer is still on the way. */
   visible?: readonly string[];
+  /** Newly listed rooms whose batches are still being built. */
+  pending?: ReadonlySet<string>;
   /** Where the own body is drawn (ship-local metres), which can run ahead of the server. */
   x: number;
   y: number;
@@ -40,10 +42,15 @@ export function createRoomScope(map: RoomMap) {
   const fading = new Map<string, number>();
   let listed: readonly string[] | undefined;
   let own: string | undefined;
+  let underfoot: string | undefined;
   let started = false;
   let revision = 0;
   return {
-    /** Changes whenever a room joins or leaves the draw list. */
+    /** The guest walked through before the room finished loading. */
+    get underfoot() {
+      return underfoot;
+    },
+    /** Changes whenever a room or the cover under the guest changes. */
     get revision() {
       return revision;
     },
@@ -59,11 +66,14 @@ export function createRoomScope(map: RoomMap) {
       if (input.visible?.length) listed = input.visible;
       own = map.nearest(input.x, input.y, OWN_ROOM_REACH_M) ?? own;
       wanted.clear();
-      for (const id of listed ?? []) if (states.has(id)) wanted.add(id);
-      if (own) wanted.add(own);
+      for (const id of listed ?? [])
+        if (states.has(id) && !input.pending?.has(id)) wanted.add(id);
+      const previous = underfoot;
+      underfoot = own && input.pending?.has(own) ? own : undefined;
+      if (own && !underfoot) wanted.add(own);
       const dt = Math.max(0, input.dt);
       const cut = !started || !!input.reducedMotion;
-      let changed = false;
+      let changed = previous !== underfoot;
       fading.clear();
       for (const [id, state] of states) {
         const was = state.drawn;

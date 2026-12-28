@@ -56,3 +56,18 @@ it("lets the shaders of a fight go before everything else", () => {
   expect([budget.due("next"), budget.due("combat")]).toEqual([true, false]);
   engine.dispose();
 });
+
+it("keeps later work waiting while a room takes more than one hold to arrive", () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  const budget = shaderBudget(scene);
+  const calm = createViewCalm(scene);
+  calm(0, ["deck"], false);
+  calm(1, ["deck"], false, true);
+  calm(HOLD_MS + 2, ["deck"], false, true);
+  expect(budget.due("background")).toBe(true);
+  expect(budget.due("next")).toBe(false);
+  calm(2 * HOLD_MS + 2, ["deck"], false);
+  expect(budget.due("background")).toBe(false);
+  engine.dispose();
+});

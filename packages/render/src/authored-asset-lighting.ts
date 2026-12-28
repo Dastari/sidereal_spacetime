@@ -311,12 +311,13 @@ function registry(scene: Scene) {
 const budgetedLights = new WeakSet<Light>();
 /** Lamps in rooms a visitor is not shown. The shared budget must not spend a light on them. */
 const hiddenLights = new WeakSet<Light>();
+/** A powered machine must not relight a room while the visitor's cover is closed. */
+export const lightHiddenByRoom = (light: Light) => hiddenLights.has(light);
 /** Returns false for a light this module does not switch; its owner must do it. */
 export function hideAssetLight(light: Light, hidden: boolean): boolean {
-  if (!budgetedLights.has(light)) return false;
   if (hidden) hiddenLights.add(light);
   else hiddenLights.delete(light);
-  return true;
+  return budgetedLights.has(light);
 }
 
 /** Called by the existing scene budget; no private selection or camera priority. */
