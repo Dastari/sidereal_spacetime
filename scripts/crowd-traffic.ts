@@ -229,11 +229,12 @@ async function metrics() {
   const raw = await (await fetch(endpoint)).text();
   const times:Record<string,number>={};
   for (const [,name,fields,val] of raw.matchAll(/^([a-z0-9_]+)(?:\{(.*)\})?\s+([\d.e+\-]+)/gm)) {
-    if (!/(_sum|_usec|_seconds_total|_time_micros|_time_ns)$/.test(name!) || /^(process|go)_/.test(name!))continue;
+    if (!/(_sum|_usec|_seconds_total|_time_micros|_time_ns|_index_rows_inserted_total|_index_rows_deleted_total|_rows_inserted_total|_rows_deleted_total)$/.test(name!) || /^(process|go)_/.test(name!))continue;
     const reducer=/\breducer="(\w*)"/.exec(fields??"")?.[1]??"";
     const txn=/\btxn_type="(\w*)"/.exec(fields??"")?.[1]??"";
     if (reducer && !["step_world","set_intent"].includes(reducer))continue;
-    const k=[name,reducer,txn].filter(Boolean).join("/");
+    const abi=/\b(?:abi|abi_call|syscall|function_name|call)="(\w*)"/.exec(fields??"")?.[1]??"";
+    const k=[name,reducer,txn,abi].filter(Boolean).join("/");
     times[k]=(times[k]??0)+Number(val);
   }
   const views = new Set([...raw.matchAll(/\bview="(\w+)"/g)].map((m) => m[1]!));
