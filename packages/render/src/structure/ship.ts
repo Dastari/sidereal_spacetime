@@ -51,7 +51,7 @@ import {
   type ShipBuffers,
   type ShipPart,
 } from "./ship-buffers";
-import { prepareDesign, prepareStructure } from "./work";
+import { prepareStructure } from "./work";
 export { cabinWeight } from "./ship-buffers";
 import { ShipSkin, shipSkinOptions } from "./skin";
 
@@ -183,13 +183,18 @@ export function planShipStructure(
     buildAhead: async () =>
       (await prepareStructure(scene, { kind: "plan", input }))?.built ??
       buildStructure(input),
-    prepare: (batch?: ReturnType<typeof buildStructure>, decals = true) =>
-      prepareDesign(scene, {
-        source: batch ?? input,
-        inside: view === "deck",
-        origin: prefabOrigin(doc),
-        decals,
-      }),
+    prepare: async (batch?: ReturnType<typeof buildStructure>, decals = true) =>
+      (
+        await prepareStructure(scene, {
+          kind: "ship",
+          task: {
+            source: batch ?? input,
+            inside: view === "deck",
+            origin: prefabOrigin(doc),
+            decals,
+          },
+        })
+      )?.ship,
   };
 }
 /** One view of a ship, in the ship's own frame (X starboard, Y up, Z aft). */

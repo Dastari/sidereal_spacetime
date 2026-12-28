@@ -5,6 +5,7 @@ export const switches = [
   "clusters",
   "graph",
   "chunks",
+  // Keep the authored deck worker pair independent of furniture batching.
   "structureWorker",
   "next",
 ] as const;

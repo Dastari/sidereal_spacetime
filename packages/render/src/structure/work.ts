@@ -160,10 +160,10 @@ function fits(ship: ShipBuffers) {
       (p.weights?.byteLength ?? 0);
   return bytes <= 12 * 1024 * 1024;
 }
-export async function prepareDesign(scene: Scene, task: ShipTask) {
+async function prepareDesign(scene: Scene, task: ShipTask) {
   if (!workerEnabled()) return;
   const run = async () =>
-    (await prepareStructure(scene, { kind: "ship", task }))?.ship;
+    (await sendPreparation(scene, { kind: "ship", task }))?.ship;
   // Split rooms may differ with visibility. Never reuse a partial deck.
   if ("layers" in task.source) return run();
   let byView = designs.get(scene);
@@ -194,9 +194,24 @@ export function byInstallation<T>(work: Promise<T | undefined>) {
   );
   return () => ready;
 }
-export async function prepareStructure<
-  T extends Extract<Request, { kind: "ship" | "plan" }>,
->(scene: Scene, request: T) {
+type Preparation = Extract<Request, { kind: "ship" | "plan" }>;
+export function prepareStructure(
+  scene: Scene,
+  request: Extract<Preparation, { kind: "ship" }>,
+): Promise<Result["ship"] | undefined>;
+export function prepareStructure(
+  scene: Scene,
+  request: Extract<Preparation, { kind: "plan" }>,
+): Promise<Result["plan"] | undefined>;
+export async function prepareStructure(scene: Scene, request: Preparation) {
+  if (request.kind === "plan") return sendPreparation(scene, request);
+  const ship = await prepareDesign(scene, request.task);
+  return ship && { ship };
+}
+async function sendPreparation<T extends Preparation>(
+  scene: Scene,
+  request: T,
+) {
   const work = structureWork(scene, request);
   let result = work.next();
   if (!result.done) {
