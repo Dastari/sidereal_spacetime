@@ -206,9 +206,9 @@ it("shows ever fewer triangles far away, in the same draws", async () => {
 }, 30_000);
 it("does not flicker between two steps", () => {
   expect(gateStep(10, 0)).toBe(0);
-  expect(gateStep(2.7, 0)).toBe(1);
-  expect(gateStep(2.9, 1)).toBe(1);
-  expect(gateStep(3.3, 1)).toBe(0);
+  expect(gateStep(1.1, 0)).toBe(1);
+  expect(gateStep(1.3, 1)).toBe(1);
+  expect(gateStep(1.4, 1)).toBe(0);
   expect(gateStep(0.4, 0)).toBe(2);
   expect(gateStep(0.55, 2)).toBe(2);
   expect(gateStep(0.6, 2)).toBe(1);
