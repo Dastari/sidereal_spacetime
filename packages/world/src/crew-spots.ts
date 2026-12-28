@@ -21,8 +21,8 @@ import {
 } from "spacetimedb/server";
 import type { Infer } from "spacetimedb/server";
 import type world from "./index";
-import { crewRows } from "./construction-passenger-views";
-import { personOf } from "./station-outside";
+import { stationDeckId } from "@sidereal/sim/station-structure";
+import type { stationPeople } from "./station-visit";
 
 export const crewSpot = table(
   {
@@ -57,6 +57,55 @@ type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type Body = NonNullable<ReturnType<Db["character"]["id"]["find"]>>;
 type Visit = NonNullable<ReturnType<Db["stationVisit"]["characterId"]["find"]>>;
 
+type Person =
+  ReturnType<typeof stationPeople> extends Generator<infer P> ? P : never;
+/** One body on a station in the shape the crew views use. */
+export const personOf = (stationId: string, { body, visit, deck }: Person) => ({
+  body,
+  location: {
+    characterId: body.id,
+    visitId: visit.visitId,
+    instanceId: stationId,
+    deckId: stationDeckId(stationId, deck, visit.hangarId),
+    returnShipId: "",
+    returnX: 0,
+    returnY: 0,
+    revision: visit.revision,
+  },
+  standingElevationM: visit.z,
+});
+/** What `current_interior_crew` tells of one body. */
+export function crewRow(
+  { db }: Pick<ViewCtx<InferSchema<typeof world>>, "db">,
+  {
+    body,
+    location,
+    standingElevationM,
+  }: {
+    body: Body;
+    location: { deckId: string; visitId: string; revision: bigint };
+    standingElevationM: number;
+  },
+) {
+  const state = db.characterVitals.characterId.find(body.id)?.state;
+  return {
+    characterId: body.id,
+    name: body.name,
+    shipId: body.shipId,
+    deckId: location.deckId,
+    visitId: location.visitId,
+    locationRevision: location.revision.toString(),
+    localX: body.localX,
+    localY: body.localY,
+    standingElevationM,
+    connected: body.connected,
+    sprinting: body.sprinting,
+    dead: state === "dead" || state === "downed",
+    operatorPoseState: "none",
+    operatorSnapshot: undefined,
+  };
+}
+
 /** `room` is the one room in which others see this person, or "". */
 export function syncCrewSpot(
   db: Partial<Db>,
@@ -73,7 +122,12 @@ export function syncCrewSpot(
   if (!visit || !room) return drop();
   const { stationId } = visit;
   if (walking && old?.room === room && old.stationId === stationId) return;
-  const [crew] = crewRows({ db: db as Db }, [
+  const {
+    operatorPoseState: _,
+    operatorSnapshot: __,
+    ...told
+  } = crewRow(
+    { db: db as Db },
     personOf(stationId, {
       body,
       visit,
@@ -81,9 +135,7 @@ export function syncCrewSpot(
       x: body.localX,
       y: body.localY,
     }),
-  ]);
-  if (!crew) return drop();
-  const { operatorPoseState: _, operatorSnapshot: __, ...told } = crew;
+  );
   const next: Spot = { ...told, stationId, room };
   if (!old) table.insert(next);
   else if (

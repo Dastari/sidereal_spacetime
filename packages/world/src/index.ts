@@ -125,6 +125,7 @@ import {
   saveCharacter,
   saveWalkStep,
   syncPlace,
+  placedContext,
 } from "./character-place";
 import {
   activeCharacterSession,
@@ -5806,7 +5807,7 @@ export const roomCrew = db.anonymousView(
   { name: "room_crew", public: true },
   { pass: t.string() },
   t.array(passengerViews.interiorCrewProjection),
-  crewPasses.roomCrew,
+  (ctx, args) => crewPasses.roomCrew(placedContext(ctx), args),
 );
 export const currentInteriorCrew = db.view(
   { name: "current_interior_crew", public: true },

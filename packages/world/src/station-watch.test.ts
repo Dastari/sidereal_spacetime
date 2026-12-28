@@ -3,9 +3,10 @@ vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
 vi.mock("./auth", () => ({ requireGame: () => {} }));
+// First: it must be the one that loads station-ways, or it gets the real one instead of the mock below.
+import { onStationLeave } from "./station-hooks";
 import { damageCharacter } from "./combat-damage";
 import { droneInRay, dronesNear, hitDrone, visibleDrones } from "./drones";
-import { onStationLeave } from "./station-hooks";
 import { investigate } from "./station-witness";
 import { ownStationAlarm } from "./station-alarm";
 import {

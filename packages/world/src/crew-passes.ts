@@ -14,7 +14,6 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
-import { placedContext } from "./character-place";
 import { crewInRoom } from "./crew-spots";
 import { hasGameReadAccess } from "./game-read-access";
 import { lastingSecret } from "./lasting-secret";
@@ -223,7 +222,8 @@ export function ownCrewPass(ctx: View) {
   return found ? [{ pass: found.pass }] : [];
 }
 
-export function roomCrew(raw: Shared, { pass }: { pass: string }) {
+/** `ctx` is a placed context (character-place.ts). */
+export function roomCrew(ctx: Shared, { pass }: { pass: string }) {
   leaveOutQueryBuilder();
   if (
     typeof pass !== "string" ||
@@ -231,7 +231,7 @@ export function roomCrew(raw: Shared, { pass }: { pass: string }) {
     !/^[0-9a-f]{128}\["/.test(pass)
   )
     return [];
-  if (seal(raw, pass.slice(128)) !== pass.slice(0, 64)) return [];
+  if (seal(ctx, pass.slice(128)) !== pass.slice(0, 64)) return [];
   let area: unknown;
   try {
     area = JSON.parse(pass.slice(128));
@@ -247,8 +247,8 @@ export function roomCrew(raw: Shared, { pass }: { pass: string }) {
   )
     return [];
   // Who may read asks nothing about where they stand, so a turn of one of them runs nothing here.
-  return room(placedContext(raw), area[0], area[1], area[2])?.pass === pass
-    ? [...crewInRoom(raw.db, area[0], area[1])]
+  return room(ctx, area[0], area[1], area[2])?.pass === pass
+    ? [...crewInRoom(ctx.db, area[0], area[1])]
     : [];
 }
 

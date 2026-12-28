@@ -16,7 +16,8 @@ import {
   isBodyVisible,
   resolveInteriorVisibility,
 } from "./interior-visibility";
-import { personOf, stationPeopleSeenFromSpace } from "./station-outside";
+import { crewRow, personOf } from "./crew-spots";
+import { stationPeopleSeenFromSpace } from "./station-outside";
 import { stationPeople, stationPlace, stationSight } from "./station-visit";
 import { stationSeenAt } from "./station-ways";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -415,24 +416,7 @@ export function crewRows(
   const out = [];
   for (const { body, location, standingElevationM } of bodies) {
     try {
-      const vitals = ctx.db.characterVitals.characterId.find(body.id);
-      const dead = vitals?.state === "dead" || vitals?.state === "downed";
-      out.push({
-        characterId: body.id,
-        name: body.name,
-        shipId: body.shipId,
-        deckId: location.deckId,
-        visitId: location.visitId,
-        locationRevision: location.revision.toString(),
-        localX: body.localX,
-        localY: body.localY,
-        standingElevationM,
-        connected: body.connected,
-        sprinting: body.sprinting,
-        dead,
-        operatorPoseState: "none",
-        operatorSnapshot: undefined,
-      });
+      out.push(crewRow(ctx, { body, location, standingElevationM }));
     } catch {
       continue;
     }
