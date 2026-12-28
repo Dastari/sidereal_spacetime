@@ -1,3 +1,4 @@
+import { QUANTUM_CANISTER_ID } from "@sidereal/content/quantum-canister";
 import {
   batchSeconds,
   machineNumbers,
@@ -266,6 +267,16 @@ export function createMachineWindow(
     return size;
   }
 
+  // A sealed canister is carried in both hands. A bag can be empty
+  // and still refuse a single one. Storage offers equip and transfer.
+  function fuelStorage(v: MachineView, a: MachineActions) {
+    return v.aboard &&
+      (v.leftover ?? v.output).item.id === QUANTUM_CANISTER_ID &&
+      a.collect
+      ? a.openStorage
+      : undefined;
+  }
+
   /** The state of the machine, and for a guest what they may do about it. */
   function strip(v: MachineView, a: MachineActions): StateStripProps {
     const now = stateOf(v, a);
@@ -301,15 +312,18 @@ export function createMachineWindow(
         pending: true,
       };
     if (v.stop) {
+      const storage = fuelStorage(v, a);
       const run = {
         load: a.load && firstCarried(v) && (() => a.load!(firstCarried(v)!)),
         unload: a.unload,
-        collect: a.collect,
+        collect: storage ?? a.collect,
       };
       const names = {
         load: ["Load", "package"],
         unload: ["Take out", "backpack"],
-        collect: ["Collect", "backpack"],
+        collect: storage
+          ? (["Open storage", "package"] as const)
+          : (["Collect", "backpack"] as const),
       } as const;
       const kind = v.stop.action;
       const press = kind && run[kind];
@@ -727,6 +741,7 @@ export function createMachineWindow(
     let y = r.y + drawPanelTitle(ui, r, "Output");
     const size = r.w < 200 ? 60 : 72;
     const kept: MachineStock = v.leftover ?? v.output;
+    const storage = fuelStorage(v, a);
     const slot = { x: r.x, y, w: size, h: size };
     drawTransferSlot(
       ui,
@@ -734,7 +749,7 @@ export function createMachineWindow(
       {
         id: `${id}-output`,
         label: kept.count
-          ? `Output slot, ${kept.count} ${kept.item.name}. Collect`
+          ? `Output slot, ${kept.count} ${kept.item.name}. ${storage ? "Open storage" : "Collect"}`
           : "Output slot, empty",
         stack: kept.count
           ? {
@@ -747,7 +762,7 @@ export function createMachineWindow(
         disabled: !!v.pending || !a.collect,
         draggable: kept.count > 0,
         activate: kept.count
-          ? (kept.item.freight && a.toGrid) || a.collect
+          ? storage || (kept.item.freight && a.toGrid) || a.collect
           : undefined,
       },
       (b) => {
@@ -774,11 +789,11 @@ export function createMachineWindow(
         drawButton(
           ui,
           `${id}-take`,
-          part ? "To freight" : "Collect",
+          storage ? "Open storage" : part ? "To freight" : "Collect",
           { x: r.x, y, w: Math.min(r.w, 150), h },
-          a.collect,
+          storage ?? a.collect,
           {
-            icon: part ? "crate" : "backpack",
+            icon: storage ? "package" : part ? "crate" : "backpack",
             disabled: !kept.count || !!v.pending,
             description: part
               ? "It goes to the freight counter of the station where the ship is docked"
@@ -802,8 +817,10 @@ export function createMachineWindow(
         );
         y += h + 8;
       }
-      if (v.keeps && mode !== "short")
-        for (const line of clampLines(ui, v.keeps, r.w, 4, 12).lines) {
+      const hint = storage ? "Use both hands or a nearby crate." : v.keeps;
+      if (hint && (storage || mode !== "short"))
+        for (const line of clampLines(ui, hint, storage ? r.w - 12 : r.w, 4, 12)
+          .lines) {
           drawText(ui, line, r.x, y, { size: 12, color: palette.muted });
           y += 16;
         }
