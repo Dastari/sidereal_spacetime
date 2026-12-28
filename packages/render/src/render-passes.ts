@@ -158,7 +158,9 @@ export function readVisibleWork(scene: Scene) {
     lightLinks = 0,
     instances = 0,
     receivers = 0;
-  const seen = new Set<unknown>();
+  const seen = new Set<unknown>(),
+    /** Whose paints are worked out anew in every picture. */
+    unfrozenByRole: Record<string, number> = {};
   for (let i = 0; i < active.length; i++) {
     const mesh = active.data[i]!;
     subMeshes += mesh.subMeshes?.length ?? 0;
@@ -179,7 +181,11 @@ export function readVisibleWork(scene: Scene) {
       const material = sub.getMaterial();
       if (!material || seen.has(material)) continue;
       seen.add(material);
-      if (!material.isFrozen) unfrozenMaterials++;
+      if (!material.isFrozen) {
+        unfrozenMaterials++;
+        const role = String(mesh.metadata?.role ?? "none");
+        unfrozenByRole[role] = (unfrozenByRole[role] ?? 0) + 1;
+      }
       const kind = material.getClassName();
       let ids = materials.get(kind);
       if (!ids) materials.set(kind, (ids = new Set()));
@@ -199,6 +205,7 @@ export function readVisibleWork(scene: Scene) {
       [...materials].map(([kind, ids]) => [kind, ids.size]),
     ),
     unfrozenMaterials,
+    unfrozenByRole,
     meshesNotFrozen: movable,
     meshesReceivingShadows: receivers,
     lightsPerLitMesh: lit ? round(lightLinks / lit, 10) : 0,
