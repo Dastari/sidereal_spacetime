@@ -37,7 +37,7 @@ import {
   type GlassA11yMeta,
   type GlassInputModality,
 } from "./glass-focus";
-import { drawBuild, drawPanelForm } from "./control-builds";
+import { builds } from "./later-builds";
 import { drawChosenMark, drawFormedBar } from "./form-marks";
 import { canvasPen, type LinePen } from "./line-pen";
 import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
@@ -48,7 +48,7 @@ import {
   uiTheme,
   type ControlVariant,
   type PanelForm,
-  readable,
+  type ControlStyle,
   type UiSkin,
   withSkin,
 } from "@sidereal/ui/theme";
@@ -2905,7 +2905,7 @@ export class CanvasUI {
   ) {
     const selected = values.indexOf(value);
     const format = options.format ?? ((v: T) => v);
-    let ground = "";
+    let style: ControlStyle | undefined;
     this.button(
       id,
       "",
@@ -2921,7 +2921,7 @@ export class CanvasUI {
         variant: "secondary",
         part: "field",
         selected: this.picker?.trigger === id,
-        content: ({ style }) => (ground = style.ground),
+        content: (now) => (style = now.style),
       },
     );
     const hit = this.hits.at(-1)!;
@@ -2931,9 +2931,12 @@ export class CanvasUI {
       selected,
       choose: (i) => change(values[i]),
     };
-    const own = uiTheme.build.field === "outline",
-      on = (color: string) => (own ? color : readable(color, ground)),
-      tone = on(hit.disabled ? uiTheme.colors.textMuted : palette.text);
+    const own = !style || style.build === "outline",
+      tone = !own
+        ? style!.text
+        : hit.disabled
+          ? uiTheme.colors.textMuted
+          : palette.text;
     this.text(format(value), r.x + 9, r.y + (r.h - 14) / 2, 14, tone, r.w - 25);
     // The same arrow as the kit's own pickers.
     const c = this.ctx,
@@ -2944,7 +2947,7 @@ export class CanvasUI {
     c.moveTo(x - 5, y - 2.5);
     c.lineTo(x, y + 2.5);
     c.lineTo(x + 5, y - 2.5);
-    c.strokeStyle = hit.disabled ? tone : on(palette.blue);
+    c.strokeStyle = hit.disabled ? tone : own ? palette.blue : style!.mark;
     c.lineWidth = 1.6;
     c.lineCap = c.lineJoin = "round";
     c.stroke();
@@ -2989,9 +2992,9 @@ export class CanvasUI {
     const { surface, glow } = uiTheme;
     const alpha = strong ? surface.windowOpacity : this.opacity;
     const frame = panelFrameGeometry(r.w, r.h);
-    if (form !== "frame") {
+    if (form !== "frame" && builds.panel) {
       const color = strong || form === "fill" ? surface.raised : undefined;
-      drawPanelForm(c, r, form, {
+      builds.panel(c, r, form, {
         ground: color && rgba(color, alpha),
         line: strong ? accent : palette.line,
         path: () => {
@@ -3186,9 +3189,9 @@ export class CanvasUI {
     const ring =
       style.focus !== "transparent" &&
       (options.focused || this.keyboard || this.inputModality !== "pointer");
-    if (style.build === "outline")
+    if (style.build === "outline" || !builds.control)
       this.outlineBox(r, style, options, lit, ring);
-    else drawBuild(c, r, style, { selected: options.selected, ring });
+    else builds.control(c, r, style, { selected: options.selected, ring });
     const keycap = options.content
       ? null
       : /^(Esc|Tab|[A-Z])   (.+)$/.exec(label);
@@ -3846,17 +3849,8 @@ export class CanvasUI {
     const tone = state.tone && uiTheme.colors[state.tone];
     const live = !state.disabled && !state.readOnly;
     c.save();
-    if (uiTheme.build.field !== "outline") {
-      // Letters are written in the usual colour, so the ground stays the usual one.
-      const line = tone ?? (state.focused ? palette.blue : palette.line);
-      c.globalAlpha = state.disabled ? 0.55 : 1;
-      c.fillStyle =
-        state.hovered && live ? uiTheme.colors.raised : uiTheme.colors.input;
-      c.fillRect(r.x, r.y, r.w, r.h);
-      c.fillStyle = line;
-      const thick = state.focused ? 4 : state.readOnly ? 0 : 2;
-      c.fillRect(r.x, r.y + r.h - thick, r.w, thick);
-      if (tone || state.focused) c.fillRect(r.x, r.y, 4, r.h);
+    if (uiTheme.build.field !== "outline" && builds.field) {
+      builds.field(c, r, state, tone);
       c.restore();
       return;
     }
