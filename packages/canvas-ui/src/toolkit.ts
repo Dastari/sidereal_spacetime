@@ -338,6 +338,8 @@ export interface CanvasUIPaintMetrics {
   /** Time spent on the interface since the start, also for looking whether
    * anything changed. */
   readonly paintMs?: number;
+  /** What made it paint, and how often. Names of the code only, never what a player sees or writes. */
+  readonly causes?: ReadonlyMap<string, number>;
 }
 const MAX_VISUAL_STATE_DEPTH = 32;
 const MAX_MEASURE_CACHE_ENTRIES = 1024;
@@ -1365,6 +1367,8 @@ export class CanvasUI {
   private panelPixels = 0;
   private markPixels = 0;
   private paintMs = 0;
+  private why?: Set<string>;
+  private causes?: Map<string, number>;
   private visible = true;
   /** The only part to paint again, in canvas units. */
   private part?: Rect;
@@ -1501,6 +1505,10 @@ export class CanvasUI {
   invalidate() {
     this.dirty = true;
   }
+  /** Names what the next paint is for, for the F3 record. */
+  because(cause: string) {
+    (this.why ??= new Set()).add(cause);
+  }
   /** Only the controls inside `part` changed, and none of them moved or grew:
    * the rest of the picture stays as it is. */
   invalidatePart(part: Rect) {
@@ -1537,6 +1545,7 @@ export class CanvasUI {
       panelPixels: this.panelPixels ?? 0,
       markPixels: this.markPixels ?? 0,
       paintMs: this.paintMs ?? 0,
+      causes: this.causes,
     };
   }
   blocked(allowModalWalking = false) {
@@ -2558,7 +2567,10 @@ export class CanvasUI {
       this.textInput?.owns()
     )
       this.controller?.poll();
-    if (this.wakeAt && performance.now() >= this.wakeAt) this.dirty = true;
+    if (this.wakeAt && performance.now() >= this.wakeAt) {
+      this.dirty = true;
+      this.because("clock");
+    }
     let frameRevision = this.frameRevision();
     // Without a canvas of their own the marks are a part of this picture.
     const marks = this.surface?.marks ? undefined : this.marks;
@@ -2604,6 +2616,15 @@ export class CanvasUI {
     )
       return;
     this.lastPaint = performance.now();
+    if (projectionChanged) this.because("words over the picture");
+    if (followed) this.because("labels in the world");
+    if (resized) this.because("size");
+    if (fluid) this.because("held by the pointer");
+    if (!this.why?.size) this.because("control or window");
+    const causes = (this.causes ??= new Map());
+    for (const cause of this.why!)
+      causes.set(cause, (causes.get(cause) ?? 0) + 1);
+    this.why!.clear();
     this.lastFrameRevision = frameRevision;
     this.lastFollowRevision = follow;
     const part =
