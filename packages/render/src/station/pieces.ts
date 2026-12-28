@@ -798,6 +798,11 @@ export type StationPieceSet = typeof plain & {
       far?: boolean;
     }>;
   };
+  /** The same floor in runs small enough to pause between frames. */
+  floorSteps?: (
+    sink: StationSink,
+    spec: StationFloorSpec,
+  ) => Generator<void, void>;
   /** A whole outside front with the corner at its end. Without it every wall is
    * drawn by itself with `hull` and `hullGlass`. */
   frontSteps?: (
