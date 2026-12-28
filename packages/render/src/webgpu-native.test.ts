@@ -110,22 +110,12 @@ it("keeps WebGPU translation confined to the remaining GLSL sites", () => {
   }
   expect(sites).toMatchInlineSnapshot(`
     {
-      "EffectWrapper": [
-        "environment/fog-flow",
-        "environment/fog-stream",
-      ],
       "ShaderMaterial": [
         "build-hologram",
         "build-hologram",
         "cargo-preview",
         "character-stage-set",
         "character-stage-set",
-        "environment/area-bolt",
-        "environment/area-far",
-        "environment/area-fog",
-        "environment/area-sky",
-        "environment/area-wisps",
-        "environment/fog-stream",
         "environment/stellar-black-hole",
         "environment/stellar-neutron",
         "environment/stellar-ring",
