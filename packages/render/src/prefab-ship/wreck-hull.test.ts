@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
@@ -327,6 +328,18 @@ test("the torn machines of a wreck are drawn together, where they stood, until o
   step(false);
   const single = triangles();
   expect(drawn()).toHaveLength(4);
+  // Whoever was drawn as copies holds the places of the copies beside its corners. Only the card has them.
+  const onCard = scene
+    .getEngine()
+    .createDynamicVertexBuffer(new Float32Array(64));
+  for (const mesh of new Set(drawn().map((copy) => copy.sourceMesh)))
+    for (const row of [0, 1, 2, 3])
+      mesh.setVerticesBuffer(
+        new VertexBuffer(scene.getEngine(), onCard, `world${row}`, {
+          ...{ updatable: true, stride: 16, instanced: true },
+          ...{ offset: row * 4, size: 4 },
+        }),
+      );
   for (let k = 0; k < 200; k++) {
     // The wreck drifts on meanwhile.
     root.position.x += 0.01;

@@ -31,6 +31,12 @@ const shown = (part: InstancedMesh) =>
   part.layerMask !== 0 &&
   !!(part.parent as AbstractMesh | null)?.isVisible &&
   part.isEnabled();
+/** What each corner has. A mesh that was drawn as copies also holds the places of the copies. */
+const cornerKinds = (mesh: Mesh) =>
+  mesh
+    .getVerticesDataKinds()
+    .filter((kind) => !mesh.getVertexBuffer(kind)!.getIsInstanced())
+    .sort();
 /** Only what the same shader draws in the same way can be one mesh. */
 const lookOf = (part: InstancedMesh) => {
   const { sourceMesh: from, layerMask } = part,
@@ -39,10 +45,10 @@ const lookOf = (part: InstancedMesh) => {
     material!.metadata?.sameAs ?? material!.uniqueId,
     ...[layerMask, from.sideOrientation],
     ...[from.hasVertexAlpha, from.receiveShadows],
-    ...from
-      .getVerticesDataKinds()
-      .sort()
-      .map((kind) => [kind, from.getVertexBuffer(kind)!.getSize()]),
+    ...cornerKinds(from).map((kind) => [
+      kind,
+      from.getVertexBuffer(kind)!.getSize(),
+    ]),
   ]);
 };
 /** Where it stands on its ship now, also when the ship has moved since the last picture. */
@@ -93,7 +99,7 @@ export function createJoinedWreck(
     let copy: InstancedMesh | undefined;
     try {
       const at = new Vector3();
-      for (const kind of like.getVerticesDataKinds()) {
+      for (const kind of cornerKinds(like)) {
         const size = like.getVertexBuffer(kind)!.getSize(),
           all = new Float32Array(corners * size),
           point = kind === VertexBuffer.PositionKind,
@@ -102,7 +108,8 @@ export function createJoinedWreck(
             kind === VertexBuffer.TangentKind;
         for (const [n, { sourceMesh }] of members.entries()) {
           const values = sourceMesh.getVerticesData(kind);
-          if (!values) return;
+          // Not again in each picture.
+          if (!values) return void (look = false);
           const start = starts[n]! * size,
             count = sourceMesh.getTotalVertices() * size;
           for (let i = 0; i < count; i++) all[start + i] = values[i]!;
@@ -131,7 +138,7 @@ export function createJoinedWreck(
       const triangles: number[] = [];
       for (const [n, { sourceMesh }] of members.entries()) {
         const indices = sourceMesh.getIndices();
-        if (!indices) return;
+        if (!indices) return void (look = false);
         // A mirrored part is turned inside out by its own frame, which it has no more.
         const [b, c] = places[n]!.determinant() < 0 ? [2, 1] : [1, 2];
         for (let i = 0; i < indices.length; i += 3)
