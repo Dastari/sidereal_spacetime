@@ -564,5 +564,6 @@ it("says what a pilot finds on a station", () => {
     "medicine",
   ]);
   expect(stationTrades("keystone")).toContain("ship parts");
+  expect(stationTrades("keystone")).toContain("buys ore");
   expect(stationTrades("elsewhere")).toEqual([]);
 });

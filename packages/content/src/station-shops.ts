@@ -851,10 +851,22 @@ export function stationTrades(plan: string): readonly string[] {
       .flatMap((s) => s.sells)
       .flatMap((rule) => rule.goods ?? []),
   );
-  return SERVICE_WORDS.flatMap(([word, stands]) =>
-    stands.some((g) => goods.has(g)) ? [word] : [],
-  );
+  return [
+    ...SERVICE_WORDS.flatMap(([word, stands]) =>
+      stands.some((g) => goods.has(g)) ? [word] : [],
+    ),
+    ...(materialBuyers(plan, "iron-ore").length ? ["buys ore"] : []),
+  ];
 }
+/** The shops of a station that take this ore or metal by the kilogram. */
+export const materialBuyers = (plan: string, definitionId: string) =>
+  STATION_SHOPS.filter(
+    (s) =>
+      s.planId === plan &&
+      !s.closed &&
+      (s.wants?.includes(definitionId) ||
+        s.sells.some((rule) => rule.ids?.includes(definitionId))),
+  );
 
 /** What weighs more goes to the Freight exchange instead of into the bag. */
 export const SHOP_CARRY_MAX_KG = 20;

@@ -31,7 +31,8 @@ import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
 import { prefabById } from "@sidereal/content/prefabs";
 import { depotOf, NAMED_BODIES } from "@sidereal/content/star-systems";
 import { berthName, hasDockingControl } from "@sidereal/content/station-plan";
-import { stationTrades } from "@sidereal/content/station-shops";
+import { nameText } from "@sidereal/canvas-ui/kit";
+import { materialBuyers, stationTrades } from "@sidereal/content/station-shops";
 import type { DbConnection } from "@sidereal/net";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
@@ -650,13 +651,18 @@ export function targetDetails(
     case "rock": {
       const row = db.nearbyFieldAsteroids.id.find(id)!,
         shapes = [...(db.nearbyRockShapes?.iter() ?? [])],
-        found = rockContents(
-          row,
-          [...(db.nearbyFieldRockVeins?.iter() ?? [])].find(
-            (vein) => vein.rockId === id,
-          ),
-          shapes,
-        );
+        vein = [...(db.nearbyFieldRockVeins?.iter() ?? [])].find(
+          (vein) => vein.rockId === id,
+        ),
+        found = rockContents(row, vein, shapes),
+        buyers =
+          found && vein
+            ? [...db.visibleStations.iter()].flatMap((station) =>
+                materialBuyers(station.planId, vein.primaryMaterialId).map(
+                  (shop) => `${nameText(station.name)}, ${nameText(shop.name)}`,
+                ),
+              )
+            : [];
       return card({
         name: isCarvedRock(row, shapes) ? "Massive asteroid" : "Asteroid",
         category: "Asteroid",
@@ -676,6 +682,7 @@ export function targetDetails(
               : undefined,
           ],
           ["Found in it", found || "Nothing that a laser can cut"],
+          ["Bought at", buyers.join(" · ")],
         ]),
       });
     }
