@@ -10,6 +10,7 @@ import {
   gateState,
   jumpDriveHud,
   jumpGateScene,
+  jumpInProgress,
   leavesSystem,
 } from "./jump-gate";
 
@@ -100,6 +101,21 @@ it("offers the way there, then the gate, and says what is missing", () => {
     fare: 0,
     command: { id: "open" },
   });
+});
+
+it("pauses destination suggestions for this ship from alignment through arrival", () => {
+  for (const phase of ["alignment", "charging", "opening", "transit", "exit"])
+    expect(jumpInProgress(world(front, phase), "wren")).toBe(true);
+  expect(jumpInProgress(world(front, "charging", false), "wren")).toBe(false);
+  expect(jumpInProgress(world(front, "cooldown"), "wren")).toBe(false);
+  const db = world(front);
+  Object.assign(db, {
+    visibleShipJumpDrives: table("shipId", [
+      { shipId: "wren", phase: "exit", targetSystemId: "s" },
+    ]),
+  });
+  expect(jumpInProgress(db, "wren")).toBe(true);
+  expect(leavesSystem(db)).toBe(false);
 });
 
 it("knows from the order on that the ship goes to another star system", () => {

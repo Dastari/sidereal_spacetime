@@ -1,3 +1,4 @@
+import type { FightDetail } from "./fight-budget";
 import type { LocalLightLimit } from "./local-light-budget";
 
 export const PRESETS = ["low", "medium", "high", "ultra"] as const;
@@ -50,6 +51,15 @@ export const LIGHTS: Record<Preset, LocalLightLimit> = {
   high: "all",
   ultra: "all",
 };
+const FIGHTS: Record<Preset, FightDetail> = {
+  low: { pieces: 0.4, layers: 1.5 },
+  medium: { pieces: 0.65, layers: 2.5 },
+  high: { pieces: 1, layers: 4 },
+  ultra: { pieces: 1, layers: 6 },
+};
+/** Without particles any picture has the fights of the lowest one. */
+export const fightDetail = (of: Pick<RenderQuality, "preset" | "particles">) =>
+  FIGHTS[of.particles ? of.preset : "low"];
 const high: RenderQuality = {
   preset: "high",
   renderScale: 1,

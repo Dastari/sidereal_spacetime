@@ -60,6 +60,8 @@ test("a piece is the armour of the ship as it lies there, with its paint and no 
   expect(piece!.getVerticesData("shipSkin")).toHaveLength(
     (positions.length / 3) * 2,
   );
+  // It shares the shader of the torn hull, which has colours in its corners.
+  expect(new Set(piece!.getVerticesData("color"))).toEqual(new Set([1]));
   expect(facing(piece!)).toEqual(facing(hull));
   expect(
     cutPiece(root, layer, boxCut(new Vector3(9, 2, 0), 1, 1, 0, 3), "remote"),

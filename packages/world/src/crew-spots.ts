@@ -10,7 +10,7 @@
  * one walker between two steps does not run the lists of everybody who sees them.
  *
  * It decides nothing. Who may read a room is asked elsewhere (crew-passes.ts, station-visit.ts).
- * People on stairs, in lifts, in doorways and in the hangar of a ship have no row here.
+ * People in the hangar of a ship and in a cabin that nobody looks into have no row here.
  */
 import {
   table,
@@ -50,6 +50,31 @@ export const crewSpot = table(
     connected: t.bool(),
     sprinting: t.bool(),
     dead: t.bool(),
+  },
+);
+/** Whoever is seen from more than one room or stands in none: in a doorway, on a stair, in a cabin. Their
+ * `crew_spot` names no room, and one row here stands for each room from which they are seen. */
+export const crewSpotRoom = table(
+  {
+    name: "crew_spot_room",
+    indexes: [
+      {
+        accessor: "by_room",
+        algorithm: "btree",
+        columns: ["stationId", "room"],
+      },
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+    ],
+  },
+  {
+    id: t.string().primaryKey(),
+    characterId: t.string(),
+    stationId: t.string(),
+    room: t.string(),
   },
 );
 type Spot = Infer<typeof crewSpot.rowType>;
@@ -106,21 +131,53 @@ export function crewRow(
   };
 }
 
-/** `room` is the one room in which others see this person, or "". */
+const linkId = (characterId: string, room: string) => characterId + "|" + room;
+function syncRooms(
+  db: Partial<Db>,
+  characterId: string,
+  stationId: string,
+  rooms: readonly string[],
+) {
+  const table = db.crewSpotRoom;
+  if (!table) return;
+  const kept = new Set<string>();
+  for (const row of [...table.by_character.filter(characterId)])
+    if (row.stationId === stationId && rooms.includes(row.room))
+      kept.add(row.room);
+    else table.id.delete(row.id);
+  for (const room of new Set(rooms))
+    if (!kept.has(room))
+      table.insert({
+        id: linkId(characterId, room),
+        characterId,
+        stationId,
+        room,
+      });
+}
+export function forgetCrewSpot(db: Partial<Db>, characterId: string) {
+  if (db.crewSpot?.characterId.find(characterId))
+    db.crewSpot.characterId.delete(characterId);
+  syncRooms(db, characterId, "", []);
+}
+
+/** `room` is the one room in which others see this person, or "". Then `rooms` are all from which
+ * they are seen. */
 export function syncCrewSpot(
   db: Partial<Db>,
   body: Body,
   visit: Visit | undefined,
   room: string,
+  rooms: readonly string[],
   /** Only the position may have changed, and the world step brings that along. */
   walking = false,
 ) {
   const table = db.crewSpot;
   if (!table) return;
-  const old = table.characterId.find(body.id);
-  const drop = () => void (old && table.characterId.delete(body.id));
-  if (!visit || !room) return drop();
-  const { stationId } = visit;
+  if (!visit || visit.hangarId || !(room || rooms.length))
+    return forgetCrewSpot(db, body.id);
+  const old = table.characterId.find(body.id),
+    { stationId } = visit;
+  syncRooms(db, body.id, stationId, room ? [] : rooms);
   if (walking && old?.room === room && old.stationId === stationId) return;
   const {
     operatorPoseState: _,
@@ -153,22 +210,66 @@ export function stepCrewSpots({ db }: { db: Db }) {
     const here =
       seen.stationId === visit.stationId &&
       seen.deck === visit.deck &&
-      body.shipId === visit.stationId &&
-      !visit.linkId &&
-      !visit.hangarId;
-    syncCrewSpot(db, body, visit, here ? seen.sharedRoom : "");
+      body.shipId === visit.stationId;
+    syncCrewSpot(
+      db,
+      body,
+      visit,
+      here ? seen.sharedRoom : "",
+      here ? (JSON.parse(seen.seenRoomsJson) as string[]) : [],
+    );
   }
 }
 
-/** Everybody who stands in this room, as `current_interior_crew` tells of them. */
+type View = Pick<
+  ViewCtx<InferSchema<typeof world>>["db"],
+  "crewSpot" | "crewSpotRoom" | "stationSeen"
+>;
+/** `crew_spot` as `current_interior_crew` tells it. */
+const toldOf = ({ stationId: _, room: __, ...told }: Spot) => ({
+  ...told,
+  operatorPoseState: "none",
+  operatorSnapshot: undefined,
+});
+/** Everybody who stands in this room alone, as `current_interior_crew` tells of them. */
 export function* crewInRoom(
-  db: Pick<ViewCtx<InferSchema<typeof world>>["db"], "crewSpot">,
+  db: Pick<View, "crewSpot">,
   stationId: string,
   room: string,
 ) {
-  for (const { stationId: _, room: __, ...told } of db.crewSpot.by_room.filter([
-    stationId,
-    room,
-  ]))
-    yield { ...told, operatorPoseState: "none", operatorSnapshot: undefined };
+  for (const spot of db.crewSpot.by_room.filter([stationId, room]))
+    yield toldOf(spot);
 }
+type Rooms = Iterable<string>;
+/** Those in no single room who are seen from one of these: in doorways and on stairs. */
+function betweenRooms(db: View, stationId: string, rooms: Rooms) {
+  const found = new Set<string>();
+  for (const room of rooms)
+    for (const row of db.crewSpotRoom.by_room.filter([stationId, room]))
+      found.add(row.characterId);
+  return found;
+}
+/** Everybody who is seen from one of these rooms. */
+export function crewSeenFrom(db: View, stationId: string, rooms: Rooms) {
+  const out = [];
+  for (const room of rooms) out.push(...crewInRoom(db, stationId, room));
+  for (const characterId of betweenRooms(db, stationId, rooms)) {
+    const spot = db.crewSpot.characterId.find(characterId);
+    if (spot) out.push(toldOf(spot));
+  }
+  return out;
+}
+/** The same people without where they stand: whoever asks does not run when they walk. */
+export function idsSeenFrom(db: View, stationId: string, rooms: Rooms) {
+  const out = [];
+  for (const room of rooms)
+    for (const row of db.stationSeen.by_shared.filter([stationId, room]))
+      out.push(row.characterId);
+  return [...out, ...betweenRooms(db, stationId, rooms)];
+}
+export const isSeenFrom = (
+  db: Pick<View, "crewSpotRoom">,
+  characterId: string,
+  rooms: Rooms,
+) =>
+  [...rooms].some((room) => db.crewSpotRoom.id.find(linkId(characterId, room)));

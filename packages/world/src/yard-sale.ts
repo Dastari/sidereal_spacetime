@@ -1,3 +1,4 @@
+import { noteShot } from "./ship-shots-told";
 import { REPAIRS } from "@sidereal/content/industry-core";
 /**
  * The yard buys small and large ships back (#1036). Its owner asks at the counter, with nobody and
@@ -286,6 +287,7 @@ export function wipeMounts(
     const slot = mountSlotKey(shipId, id);
     db.shipReserve.key.delete(slot);
     db.shipWeaponCycle.key.delete(slot);
+    noteShot(db, slot);
     db.shipWeaponCharge.key.delete(`${shipId}/${id}`);
     for (const { key } of [...db.shipAmmoSpent.by_slot.filter(slot)])
       db.shipAmmoSpent.key.delete(key);
