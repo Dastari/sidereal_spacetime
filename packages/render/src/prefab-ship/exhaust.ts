@@ -5,8 +5,9 @@ import { qualityOf } from "../quality-presets";
  *
  * Every jet is driven by the server's ACHIEVED command for that actuator (`actuator_output`, the
  * allocation result), never by the pilot's keys: main drives burn a faceted plume whose length and
- * width follow the throttle, reversers flare two short jets forward-outward at the drive's nozzle,
- * and RCS nozzles puff small cold-gas jets. An actuator the server is not firing draws nothing.
+ * width follow the throttle, and RCS nozzles puff small cold-gas jets. An actuator the server is not
+ * firing draws nothing. The thrust reverser of a main drive draws nothing either: the models have no
+ * opening for it, and a flame there stood out of the side of the engine. Reverse shows at the bow.
  *
  * Reusable ship-exterior interface (for remote prefab exteriors, VIS-1): `createShipExhaust(scene,
  * shipFrame)` attaches to any TransformNode whose local frame is the ship-local game frame
@@ -64,7 +65,7 @@ import {
 } from "@sidereal/sim/flight-definition";
 import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
 
-export type ExhaustKind = "main" | "reverser" | "rcs";
+export type ExhaustKind = "main" | "rcs";
 /** One jet in the ship-local game frame (x starboard, y fore, height up; metres). */
 export interface ExhaustJet {
   /** Stable per actuator (e.g. `mount-main-c`, `mount-rcs-bow-s#fore`). */
@@ -80,6 +81,8 @@ export interface ExhaustJet {
   exhaustY: number;
   /** Achieved command 0..1. */
   throttle: number;
+  /** Longer than an engine of this size, for a flame of the overdrive. */
+  stretch?: number;
 }
 /** Below this achieved throttle nothing is drawn. */
 export const EXHAUST_VISIBLE_THROTTLE = 0.01;
@@ -165,11 +168,8 @@ export function compilePrefabExhaustBindings(
       if (info) {
         if (info.rcsRadius !== undefined && suffix)
           resolved = { kind: "rcs", radius: info.rcsRadius };
-        else if (info.mainRadius !== undefined)
-          resolved = {
-            kind: suffix === "reverser" ? "reverser" : "main",
-            radius: info.mainRadius,
-          };
+        else if (info.mainRadius !== undefined && suffix !== "reverser")
+          resolved = { kind: "main", radius: info.mainRadius };
       }
     }
     sourceCache.set(sourceId, resolved);
@@ -374,14 +374,48 @@ export function prefabExhaustActuator(
 /** Width of a jet in nozzle radii. */
 export function exhaustWidth(kind: ExhaustKind, t: number) {
   if (kind === "rcs") return 1.5 + 0.7 * t;
-  if (kind === "reverser") return 0.55 + 0.25 * t;
   return 0.82 + 0.4 * Math.sqrt(t);
 }
 /** Length of a jet in nozzle radii. Full thrust stands out from half: the flame grows faster than the throttle. */
 export function exhaustLength(kind: ExhaustKind, t: number) {
   if (kind === "rcs") return 6 + 17 * t;
-  if (kind === "reverser") return 1.5 + 4 * t;
   return 2 + 8 * t + 9 * t * t;
+}
+
+/** The nozzles in the bow are the same on every ship. Their flame is wider and longer the larger her engines are,
+ * or it would be lost beside a long hull. `engine`: nozzle of a small ship's engine (m). */
+const BOOST = { radius: 1.6, stretch: 1.9, engine: 0.52 },
+  BOOSTED = "boost:";
+/**
+ * The small jets in the bow that brake a ship and push it backwards are cold gas. While the overdrive
+ * drives them, a flame of the engines stands in each one that pushes, as hard as it pushes. `heat` is how
+ * far the overdrive has come up, 0 to 1. With the main engines lit the ship goes ahead, and no flame.
+ */
+export function boostedBow(
+  jets: readonly ExhaustJet[],
+  heat: number,
+  on: boolean,
+): readonly ExhaustJet[] {
+  if (heat <= 0 || jets.some((j) => j.kind === "main" && j.throttle > 0.1))
+    return jets;
+  const bow = jets.filter((j) => j.kind === "rcs" && j.exhaustY > 0.75);
+  let engine = BOOST.engine;
+  for (const j of jets)
+    if (j.kind === "main") engine = Math.max(engine, j.radius);
+  const larger = Math.min(1, engine / BOOST.engine - 1);
+  return bow.length
+    ? [
+        ...jets,
+        ...bow.map((j) => ({
+          ...j,
+          id: BOOSTED + j.id,
+          kind: "main" as const,
+          radius: j.radius * BOOST.radius * (1 + 0.4 * larger),
+          stretch: BOOST.stretch * (1 + 0.3 * larger),
+          throttle: on ? j.throttle * heat : 0,
+        })),
+      ]
+    : jets;
 }
 
 /** Own ship: `own_authored_flight_actuators` rows (placedObjectId `<shipId>:<sourceId>`). */
@@ -763,7 +797,6 @@ export function createShipExhaust(
       kick: number;
       lit: boolean;
       seenStamp: number;
-      sides: number[];
       phases: number[];
       batched: boolean;
     }
@@ -781,7 +814,6 @@ export function createShipExhaust(
   const createJet = (
     source: Mesh,
     node: TransformNode,
-    side: number,
     phaseValue: number,
     name: string,
     batched: boolean,
@@ -800,7 +832,6 @@ export function createShipExhaust(
     mesh.cullingStrategy = source.cullingStrategy;
     mesh.hasVertexAlpha = source.hasVertexAlpha;
     mesh.useVertexColors = source.useVertexColors;
-    mesh.rotation.y = side * 1.22;
     mesh.metadata = { ...source.metadata, exhaustPhase: phaseValue };
     announce(mesh);
     return mesh;
@@ -860,7 +891,6 @@ export function createShipExhaust(
                   createJet(
                     source,
                     entry.node,
-                    entry.sides[i],
                     entry.phases[i],
                     `ship-exhaust:${id}:${i}:instance`,
                     true,
@@ -978,6 +1008,7 @@ export function createShipExhaust(
       }
       gas.travel = flow.travel = (nowMs * 0.000332) % 1;
       gas.phase = flow.phase = (nowMs * 0.014) % (Math.PI * 2);
+      if (!dark) jets = boostedBow(jets, heat, redline);
       const stamp = ++updateStamp;
       const previousSize = entries.size;
       let matchedExisting = 0;
@@ -998,29 +1029,24 @@ export function createShipExhaust(
         if (!e) {
           const node = new TransformNode(`ship-exhaust:${j.id}`, scene);
           node.parent = root;
-          const profile =
-            j.kind === "reverser"
-              ? undefined
-              : profiles.get(j.id.split("#", 1)[0]!);
+          const profile = profiles.get(j.id.split("#", 1)[0]!);
           const template = profile
             ? upgraded.get(profile.key)!
             : j.kind === "rcs"
               ? templates.cold
               : templates.hot;
-          const sides = j.kind === "reverser" ? [-1, 1] : [0];
-          const phases = sides.map(() => (phase += 1.7));
+          const phases = [(phase += 1.7)];
           // Start with the established representation; admission occurs in
           // the pre-evaluation phase once the current scene has been checked.
           const batched = false;
           if (useInstances) {
             announce(template);
           }
-          const meshes = sides.map((side, i) =>
+          const meshes = phases.map((shift, i) =>
             createJet(
               template,
               node,
-              side,
-              phases[i],
+              shift,
               `ship-exhaust:${j.id}:${i}`,
               batched,
             ),
@@ -1038,7 +1064,6 @@ export function createShipExhaust(
             kick: 0,
             lit: false,
             seenStamp: stamp,
-            sides,
             phases,
             batched,
           };
@@ -1049,6 +1074,8 @@ export function createShipExhaust(
         }
         e.throttle = Math.max(0, Math.min(1, j.throttle));
         const t = burn(e, dt);
+        // It grows with the overdrive and never jumps.
+        if (j.stretch) e.kick = 0;
         const on = t > EXHAUST_VISIBLE_THROTTLE;
         if (e.lit !== on) {
           e.lit = on;
@@ -1073,10 +1100,11 @@ export function createShipExhaust(
           );
         // It swells out of the nozzle and shrinks back into it.
         const out = Math.min(1, t / 0.14);
+        if (j.stretch) shapeLength *= j.stretch;
         const w = j.radius * shapeWidth * (0.5 + 0.5 * out + 0.22 * e.kick);
         const baseLen = j.radius * shapeLength * out * (1 + 0.32 * e.kick);
         // Its light lies on the stern and on whatever is near.
-        if (stern && j.kind !== "reverser") {
+        if (stern) {
           const c = (j.kind === "rcs" ? cold : hot).emissiveColor,
             size = j.kind === "rcs" ? w * 7 : w * 3.1 + baseLen * 0.22;
           if (size > 0.5)

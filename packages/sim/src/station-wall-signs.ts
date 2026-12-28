@@ -9,10 +9,12 @@ import {
 } from "@sidereal/content/station-plan";
 import {
   shortCode,
+  stationSigns,
   type StationFacing,
 } from "@sidereal/content/station-wayfinding";
 import { signTextWidth } from "@sidereal/content/station-sign-text";
 import { FACING_DIR } from "./station-floor-signs";
+import { printCovered, printCovers, printEyes } from "./station-print-cover";
 import { BERTH_HATCH_M, stationFixtureSize } from "./station-structure";
 
 /** Large print on a wall: a room's code and name, or the station's own mark. */
@@ -64,6 +66,22 @@ const SCREENS: Readonly<
   "screen.wall.4": [2, 0.17, 3.17],
   "screen.wall.2": [1.2, 0.17, 2.77],
 };
+/** Middle of a print above the floor: the plain part of a wall panel, 1.4 to 3.2 m. A high one
+ * stands above a checker band, which ends at 2.12 m, or above shelves; the plate ends at 3.35 m. */
+export const PRINT_MIDDLE_M = { low: 2.37, high: 2.77 } as const;
+/** Heights of what one reads of a print: its code and the small name, or one row. */
+export const printRows = (p: Pick<WallPrint, "kind" | "high" | "bare">) => {
+  const k = p.high ? WALL_PRINT.high : 1,
+    z = PRINT_MIDDLE_M[p.high ? "high" : "low"];
+  return p.kind === "station"
+    ? [z]
+    : p.bare
+      ? [z + 0.26 * k]
+      : [z + 0.26 * k, z - 0.72 * k];
+};
+/** This much of a print may be covered on average before it looks for another
+ * place, and at the most if the room says its name on another wall. */
+const COVERED = { fine: 0.05, most: 0.12 } as const;
 /** Clear wall kept beside doors for their headers and lamps. */
 const DOOR_SIDE_M = 1.4;
 
@@ -151,6 +169,11 @@ export function freeWall(
     if (near > -0.5 && near < Math.max(1.5, reach))
       cut(rect[axis] - 0.2, rect[axis + 2] + 0.2);
   };
+  // A walkway, its handrail and the wall brackets below it hide the
+  // lettering even though the floor under the walkway is clear.
+  for (const gantry of plan.gantries ?? [])
+    if (gantry.room === room.id)
+      for (const rect of gantry.floors) block(rect, gantry.heightM + 1);
   for (const l of plan.links)
     if (
       l.wing === room.wing &&
@@ -199,7 +222,8 @@ export function stationWallPrints(
   plan: StationPlan,
   furnish?: StationFurnish,
 ): WallPrint[] {
-  const out: WallPrint[] = [];
+  const out: WallPrint[] = [],
+    signs = stationSigns(plan);
   for (const room of plan.rooms) {
     if (room.kind === "void") continue;
     const own = {
@@ -210,6 +234,10 @@ export function stationWallPrints(
         plan.districts.find(({ id }) => id === room.district)!.letter,
       ),
     } as const;
+    const covers = printCovers(plan, signs, room, furnish),
+      eyes = printEyes(plan, room),
+      covered = (p: WallPrint) => printCovered(p, printRows(p), covers, eyes),
+      first = out.length;
     const seen = ([0, 1, 2, 3] as const).some((facing) =>
       freeWall(plan, room, facing, PRINT_FOOT_M, furnish).spans.some(
         ([a, b]) => b - a >= wallPrintWidth(own) + 0.4,
@@ -235,15 +263,13 @@ export function stationWallPrints(
           freeWall(plan, room, facing, foot, furnish).spans.find((s) =>
             place({ ...own, high: true, bare: true }, s),
           );
-      const place = (
-        print: Pick<WallPrint, "kind" | "code" | "name" | "high" | "bare">,
-        [a, b]: [number, number],
-      ) => {
-        const width =
-          wallPrintWidth(print) * (print.high ? WALL_PRINT.high : 1);
-        if (b - a < width + 0.4) return false;
-        const m = (a + b) / 2;
-        out.push({
+      type Print = Pick<
+        WallPrint,
+        "kind" | "code" | "name" | "medical" | "high" | "bare"
+      >;
+      const wide = (print: Print) =>
+          wallPrintWidth(print) * (print.high ? WALL_PRINT.high : 1),
+        at = (print: Print, m: number): WallPrint => ({
           ...print,
           id: `${print.kind}/${room.id}/${facing}`,
           wing: room.wing,
@@ -251,8 +277,11 @@ export function stationWallPrints(
           room: room.id,
           at: axis === 0 ? [m, line] : [line, m],
           facing,
-          width,
+          width: wide(print),
         });
+      const place = (print: Print, [a, b]: [number, number]) => {
+        if (b - a < wide(print) + 0.4) return false;
+        out.push(at(print, (a + b) / 2));
         return true;
       };
       // Where nothing hides it, if there is such a place.
@@ -265,11 +294,50 @@ export function stationWallPrints(
           ? undefined
           : (bare(BARE_FOOT_M + BARE_LAST_M) ??
             spans.find((s) => place(own, s))));
+      if (!span) continue;
+      // Not behind a sign over the way, a tank or a tree in the room either:
+      // along the wall to where most of it is seen, or smaller and higher up.
+      const mine = out.at(-1)!;
+      let least = covered(mine);
+      if (least > COVERED.fine)
+        for (const [print, free, worse] of [
+          [own, open, 0],
+          [{ ...own, high: true }, above, 0.03],
+        ] as const)
+          for (const [a, b] of free) {
+            const half = wide(print) / 2 + 0.2;
+            for (let m = a + half; m <= b - half; m += 0.5) {
+              const next = at(print, m),
+                hidden = covered(next) + worse;
+              if (hidden < least - 0.01) {
+                least = hidden;
+                delete mine.high;
+                delete mine.bare;
+                Object.assign(mine, next);
+              }
+            }
+          }
       // The station's name only in public rooms with wall to spare.
-      const next = span && open.find(([a, b]) => b <= span[0] || a >= span[1]);
-      if (room.access === "public" && next)
-        place({ kind: "station", name: `${plan.name} Station` }, next);
+      const [from, to] = [-1, 1].map(
+        (side) => mine.at[axis] + side * (mine.width / 2),
+      ) as [number, number];
+      if (room.access === "public")
+        open
+          .filter(([a, b]) => b <= from || a >= to)
+          .some((s) =>
+            place({ kind: "station", name: `${plan.name} Station` }, s),
+          );
     }
+    // What is still covered goes, if the room says its name on another wall.
+    const shown = out
+      .splice(first)
+      .map((print) => ({ print, clear: covered(print) <= COVERED.most }));
+    const enough = shown.some((p) => p.clear && p.print.kind === "room");
+    out.push(
+      ...shown
+        .filter((p) => p.clear || (p.print.kind === "room" && !enough))
+        .map(({ print }) => print),
+    );
   }
   return out;
 }

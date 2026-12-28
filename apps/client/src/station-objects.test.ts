@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as manufacturing from "@sidereal/content/manufacturing";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationSigns } from "@sidereal/content/station-wayfinding";
@@ -51,7 +52,7 @@ describe("stationObjectDetails / groundItemDetails / stationOutsideDetails (#742
               y: 1,
               level: 0,
               turns: 0,
-              filter: ["iron-ore"],
+              filter: ["iron-ore#G3", "iron-ore", "medkit", "unlisted"],
             },
           ],
           tanks: [],
@@ -65,6 +66,35 @@ describe("stationObjectDetails / groundItemDetails / stationOutsideDetails (#742
       },
     ],
   };
+
+  it("shares product names across sorter and crate refreshes without keeping the selection", ({
+    onTestFinished,
+  }) => {
+    const build = vi.spyOn(manufacturing, "manufacturingCatalog");
+    onTestFinished(() => build.mockRestore());
+    const { lines } = baseInput;
+    const belt = stationObjectDetails(
+      stationThingId("belt", "line-1#1"),
+      baseInput,
+    );
+    expect(belt?.stats).toContainEqual({
+      label: "Sorts",
+      value: "IRON ORE · G3, IRON ORE · G1, FIELD MEDKIT, UNLISTED",
+    });
+    const crate = stationThingId("crate", "line-1#0:nickel-ore");
+    for (const distance of [0, 3]) {
+      expect(
+        shipLineDetails(crate, { lines, from: { x: 53 + distance, y: 52 } }),
+      ).toMatchObject({
+        name: "NICKEL ORE · G1",
+        distance,
+      });
+    }
+    expect(
+      shipLineDetails(crate, { lines: [], from: baseInput.spot }),
+    ).toBeUndefined();
+    expect(build.mock.calls.length).toBeLessThanOrEqual(1);
+  });
 
   it("formats shop goods, armoury items, loose floor items, belts, crates, signs, and outside defences with public info and no buy actions", () => {
     const kiosk = STATION_SHOPS.find((s) => s.id === "kiosk-4")!;
@@ -125,6 +155,20 @@ describe("stationObjectDetails / groundItemDetails / stationOutsideDetails (#742
       ),
     ).toBe(true);
     expect(crate!.actions).toEqual([]);
+
+    // The key of graded goods and the id of a line hold the same signs (#2381).
+    for (const id of ["line-1", "ship-1/built:room#2"])
+      for (const grade of ["G2", "G3"]) {
+        const lines = [{ ...baseInput.lines[0]!, id }],
+          graded = stationThingId("crate", `${id}#0:iron-ore#${grade}`),
+          name = "IRON ORE · " + grade;
+        expect(
+          shipLineDetails(graded, { lines, from: baseInput.spot }),
+        ).toMatchObject({ name });
+        expect(
+          stationObjectDetails(graded, { ...baseInput, lines }),
+        ).toMatchObject({ name });
+      }
 
     const large = shipLineDetails(stationThingId("store", "line-1#ore"), {
       lines: baseInput.lines,

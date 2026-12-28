@@ -606,8 +606,24 @@ describe("the work of the people on the stations", () => {
             start(step.person);
             break;
           case "buy":
-            giveItems(w.as(1), "c1", [step]);
             questEvent(w.as(1), "c1", step);
+            if (id === "hairline") {
+              inRoom("workshop");
+              expect(quests()[0].leadsTo).toBe("");
+              expect(quests()[0].steps.at(-1)).toMatchObject({
+                text: "Put the copper cathode in your bag. Check your ship’s crate.",
+                have: 0,
+              });
+            }
+            giveItems(w.as(1), "c1", [step]);
+            if (id === "hairline") {
+              expect(quests()[0].leadsTo).toBe("place:nelcynda.workshop");
+              inRoom("workshop");
+              expect(quests()[0].steps.at(-1)).toMatchObject({
+                text: "Fill the crack with copper at the bench",
+                have: 1,
+              });
+            }
             break;
           case "visit":
             for (let i = 0; i < (step.seconds ?? 1); i++)

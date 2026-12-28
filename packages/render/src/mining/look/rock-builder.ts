@@ -1,3 +1,4 @@
+import { rockWork } from "../../interface-work";
 import type { Scene } from "@babylonjs/core/scene";
 import { runRockJob, type PackedRock, type RockJob } from "./job";
 
@@ -15,7 +16,7 @@ interface Order {
 const AT_ONCE = 2;
 
 /** Has rocks built in one worker, the most urgent first. Without workers, as in tests, it is done at once. */
-export function createRockBuilder() {
+export function createRockBuilder(scene?: Scene) {
   const waiting: Order[] = [],
     away = new Map<number, Order>(),
     /** Of the last jobs, in ms: in the worker, from the order to the picture, and of that in the page. */
@@ -54,6 +55,7 @@ export function createRockBuilder() {
           whole: now - order.asked,
           page: performance.now() - now,
         });
+        if (scene) rockWork.get(scene)?.(data.ms ?? 0, times.at(-1)!.page);
         if (times.length > 200) times.shift();
       }
       next();
@@ -120,7 +122,7 @@ const builders = new WeakMap<Scene, RockBuilder>();
 export function rockBuilderOf(scene: Scene): RockBuilder {
   let builder = builders.get(scene);
   if (!builder) {
-    builders.set(scene, (builder = createRockBuilder()));
+    builders.set(scene, (builder = createRockBuilder(scene)));
     scene.onDisposeObservable.addOnce(() => builder!.dispose());
   }
   return builder;

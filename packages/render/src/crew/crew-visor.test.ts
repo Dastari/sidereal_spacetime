@@ -208,6 +208,26 @@ it.each(HELMETS)(
 
 it("every helmet hides the head when closed; open it leaves the face free and stays close to the shell", () =>
   every(HELMETS, async (helmet) => {
+    /** How high each corner of the skin of the head is, by its place in the picture of the face. */
+    const skin = () => {
+      const out = new Map<string, number>();
+      for (const mesh of enabled("GEO-crew-head")) {
+        const at = mesh.getVerticesData("position")!,
+          uv = mesh.getVerticesData("uv")!,
+          n = mesh.getVerticesData("normal")!;
+        for (const i of new Set(mesh.getIndices()!))
+          out.set(
+            [mesh.name, uv[2 * i], uv[2 * i + 1], n[3 * i], n[3 * i + 2]]
+              .concat(at[3 * i], at[3 * i + 2])
+              .join(),
+            at[3 * i + 1] * 32,
+          );
+      }
+      return out;
+    };
+    stage.outfit.apply({ bodyType: "male", equippedComponents: {} });
+    await settled();
+    const bare = skin();
     await wear(helmet, false, {
       hairStyle: "hair.long_wavy",
       facialHair: "full",
@@ -271,6 +291,16 @@ it("every helmet hides the head when closed; open it leaves the face free and st
         }),
       );
     expect(lowest()).toBeCloseTo(43, 2);
+    // The openings sit high, so the face stands higher behind them than on a bare neck.
+    const raised = [...skin()].flatMap(([uv, y]) =>
+      bare.has(uv) && bare.get(uv)! > 41 && bare.get(uv)! < 47
+        ? [y - bare.get(uv)!]
+        : [],
+    );
+    expect(raised.length).toBeGreaterThan(3);
+    // Two corners may share a place in the picture, so not each one counts.
+    raised.sort((a, b) => a - b);
+    expect(raised[raised.length >> 1]).toBeCloseTo(3, 2);
 
     await wear(helmet, false, {
       hairStyle: "hair.long_wavy",

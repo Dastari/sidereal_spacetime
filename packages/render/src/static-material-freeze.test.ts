@@ -13,6 +13,51 @@ import {
 } from "./static-material-freeze";
 import { createDrawMeshCandidates } from "./draw-mesh-candidates";
 
+test("freezing a group visits each draw pass once and leaves unrelated contexts ready", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    owner = createStaticMaterialFreeze(scene);
+  const boxes = Array.from({ length: 4 }, (_, i) => {
+    const box = CreateBox(String(i), {}, scene),
+      material = new StandardMaterial(String(i), scene),
+      sub = box.subMeshes[0];
+    box.metadata = { role: "hull" };
+    box.material = material;
+    const defines = new MaterialDefines();
+    defines.markAsProcessed();
+    sub.setEffect(
+      { isReady: () => true } as Effect,
+      defines,
+      material._materialContext,
+    );
+    sub._drawWrapper._wasPreviouslyReady = true;
+    return { sub, material };
+  });
+  const { sub, material } = boxes[0]!;
+  const other = sub._getDrawWrapper(2, true)!;
+  other.materialContext = {} as NonNullable<typeof other.materialContext>;
+  other._wasPreviouslyReady = true;
+  const read = vi.spyOn(sub, "getMaterial");
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  read.mockClear();
+  scene.onAfterRenderObservable.notifyObservers(scene);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(material.isFrozen).toBe(true);
+  expect(sub._drawWrapper._wasPreviouslyReady).toBe(false);
+  expect(other._wasPreviouslyReady).toBe(true);
+  sub._drawWrapper._wasPreviouslyReady = true;
+  read.mockClear();
+  invalidateStaticMaterials(scene);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(material.isFrozen).toBe(false);
+  expect(sub._drawWrapper._wasPreviouslyReady).toBe(false);
+  expect(other._wasPreviouslyReady).toBe(true);
+  owner.dispose();
+  for (const { sub } of boxes) sub.setEffect(null);
+  scene.dispose();
+  engine.dispose();
+});
+
 test("hidden static banks avoid material preparation, with a live veto and first-visible binding", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);
@@ -281,7 +326,7 @@ test("shared materialUseScan avoids duplicate mesh walks and falls back when dis
     scene,
     () => scanEnabled,
     () => candidates.materialUses(),
-    () => candidates.materialUseScan(),
+    (hidden) => candidates.materialUseScan(hidden),
   );
   const tick = () => {
     scene.onBeforeRenderObservable.notifyObservers(scene);
@@ -291,13 +336,22 @@ test("shared materialUseScan avoids duplicate mesh walks and falls back when dis
   expect(hiddenMaterial).not.toHaveBeenCalled();
   scene.onAfterRenderObservable.notifyObservers(scene);
   expect(material.isFrozen).toBe(true);
-  // A mutable hidden use still vetoes freeze via materialUseScan.
+  // A mutable hidden use still vetoes freeze via materialUseScan, within eight frames.
   hidden.metadata.mutableMaterial = true;
-  scene.onBeforeRenderObservable.notifyObservers(scene);
+  for (let i = 0; i < 8; i++) tick();
   expect(material.isFrozen).toBe(false);
   expect(hiddenMaterial).toHaveBeenCalled();
   delete hidden.metadata.mutableMaterial;
+  for (let i = 0; i < 8; i++) tick();
+  expect(material.isFrozen).toBe(true);
+  // A use that comes into view is asked at once.
+  hidden.metadata.mutableMaterial = true;
+  hidden.setEnabled(true);
   tick();
+  expect(material.isFrozen).toBe(false);
+  delete hidden.metadata.mutableMaterial;
+  hidden.setEnabled(false);
+  for (let i = 0; i < 8; i++) tick();
   expect(material.isFrozen).toBe(true);
   // Disabling candidates falls back cleanly to scene.meshes.
   scanEnabled = false;

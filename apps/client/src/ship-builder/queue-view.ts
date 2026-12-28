@@ -243,7 +243,7 @@ export function queueConfirmView(
   const totalSeconds = Number(totalMicros / 1_000_000n);
   const totalTimeText = steps.length
     ? formatBuildDuration(totalSeconds)
-    : "0 s";
+    : "None";
   const dronesText = droneSummary(
     droneCount,
     droneTier,
@@ -336,8 +336,10 @@ export function queueConfirmView(
             : "Start building your ship?",
       subtitle: design.ship.station
         ? [
-            missingReason,
-            "Use your station or docked ship cargo grid.",
+            // What is missing, and where to get it, stands in the list.
+            missing.length
+              ? "Work starts when the missing material is on the cargo grid of the station or of a docked ship."
+              : "Material comes from the cargo grid of the station or of a docked ship.",
             droneCount === 0
               ? "Stay aboard to work by hand."
               : "Your bay drones can work while you are away.",
@@ -347,7 +349,7 @@ export function queueConfirmView(
         : bring
           ? `Bring ${bring.description} to station freight to use here, then check the order again.`
           : missing.length
-            ? `${missingReason} Drones will wait and start as soon as the material is on the cargo grid or in station storage.`
+            ? "The drones wait and start as soon as the missing material is on the cargo grid or in station storage."
             : fresh
               ? "All material is set aside when the drones start. The ship stands at a free berth when they are done."
               : "Nothing has changed yet. All material is set aside when the drones start.",

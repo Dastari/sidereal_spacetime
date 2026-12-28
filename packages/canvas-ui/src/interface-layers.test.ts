@@ -173,10 +173,15 @@ test("what stays the same is painted again but not sent, whatever asked for it",
 test("a changed part is painted and sent alone", () => {
   const { ui, frame } = kit();
   frame();
+  const measure = vi.spyOn(ui.ctx, "measureText");
+  const paint = vi.spyOn(ui.ctx, "fillText");
+  ui.draw = () => ui.ctx.fillText("22 m/s", 12, 22);
   ui.invalidatePart({ x: 10, y: 20, w: 50, h: 30 });
   expect(frame()).toEqual([
     { on: "panels", part: { x: 20, y: 40, w: 100, h: 60 } },
   ]);
+  expect(paint).toHaveBeenCalledWith("22 m/s", 12, 22);
+  expect(measure).not.toHaveBeenCalled();
   // Outside it the picture is still the old one.
   ui.draw = () => ui.ctx.fillRect(300, 200, 10, 10);
   ui.invalidatePart({ x: 10, y: 20, w: 50, h: 30 });
@@ -186,6 +191,10 @@ test("a changed part is painted and sent alone", () => {
     { on: "panels", part: { x: 20, y: 40, w: 100, h: 60 } },
     { on: "panels", part: { x: 599, y: 399, w: 22, h: 22 } },
   ]);
+  ui.draw = () => ui.ctx.fillText("22 m/s", 12, 22);
+  ui.invalidate();
+  frame();
+  expect(measure).toHaveBeenCalledWith("22 m/s");
 });
 
 test("speed and heading alone leave the other panels as they are", () => {

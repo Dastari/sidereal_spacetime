@@ -65,7 +65,11 @@ function keepersOf(station: CompiledStation) {
 /** People of the station whom its plan gave eyes and ears, where they are now (#876). */
 const guardsOn = (station: CompiledStation, deck: number, now: number) =>
   stationPosts(station.plan).flatMap((post) => {
-    const at = !post.cameraDesk && post.watches && postNow(station, post, now);
+    const at =
+      !post.cameraDesk &&
+      !post.asleep &&
+      post.watches &&
+      postNow(station, post, now);
     return at && at.deck === deck
       ? [{ ...at, id: post.id, ...post.watches! }]
       : [];
@@ -78,6 +82,21 @@ const guardWatcher = (guard: ReturnType<typeof guardsOn>[number]): Watcher => ({
     halfAngle: (guard.angleDeg * Math.PI) / 360,
   },
 });
+/** Somebody at a post without eyes of their own sees as a shopkeeper does. */
+const handWatcher = (id: string, at: NonNullable<ReturnType<typeof postNow>>) =>
+  ({
+    ...{ id: "post:" + id, kind: "keeper", x: at.x, y: at.y },
+    yaw: -at.facing,
+  }) satisfies Watcher;
+/** Everybody who works at a post on this deck and is awake, and which of them are guards. */
+export const crewOn = (station: CompiledStation, deck: number, now: number) => [
+  ...guardsOn(station, deck, now).map(guardWatcher),
+  ...stationPosts(station.plan).flatMap((post) => {
+    if (post.watches || post.cameraDesk || post.asleep) return [];
+    const at = post.trade !== "visitor" && postNow(station, post, now);
+    return at && at.deck === deck ? [handWatcher(post.id, at)] : [];
+  }),
+];
 /** The eyes of security on a deck: its patrols, guards with eyes, and the cameras near a place. */
 export function eyesOn(
   ctx: Context,
@@ -107,6 +126,8 @@ export function witnesses(
   characterId: string,
   counters = true,
   patrol?: readonly Parameters<typeof droneWatcher>[0][],
+  /** Only these, the way they look now. */
+  only?: readonly Watcher[],
 ): Watcher[] {
   const place = stationPlaceOf(ctx, characterId),
     body = ctx.db.character.id.find(characterId);
@@ -120,29 +141,17 @@ export function witnesses(
     ),
     line = eyeLine(beam);
   if (stationEvacuated(ctx, stationId)) return [];
-  if (patrol)
-    return patrol
-      .flatMap((d) => droneWatcher(d, "patrol"))
-      .filter((w) => inView(w, seen) > 0 && line(w, seen));
+  const these = only ?? patrol?.flatMap((d) => droneWatcher(d, "patrol"));
+  if (these) return these.filter((w) => inView(w, seen) > 0 && line(w, seen));
   return [
     ...eyesOn(ctx, stationId, station, deck, [{ x, y }], nowMs(ctx)),
     // Dock workers and visitors at the port can speak for themselves.
     // Use the same sight as a shopkeeper, at the actual stop on their round.
     ...(counters && station.plan.id === "nelcynda" && !place.hangarId
       ? stationPosts(station.plan).flatMap((post): Watcher[] => {
-          if (post.watches || post.cameraDesk) return [];
+          if (post.watches || post.cameraDesk || post.asleep) return [];
           const at = postNow(station, post, nowMs(ctx));
-          return at && at.deck === deck
-            ? [
-                {
-                  id: "post:" + post.id,
-                  kind: "keeper",
-                  x: at.x,
-                  y: at.y,
-                  yaw: -at.facing,
-                },
-              ]
-            : [];
+          return at && at.deck === deck ? [handWatcher(post.id, at)] : [];
         })
       : []),
     ...(counters

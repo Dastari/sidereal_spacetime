@@ -67,6 +67,12 @@ const FINISH: Record<Slot, SurfaceFamily> = {
   emit_b: "emissive",
   glass: "glass",
 };
+/** How much a pane hides that lies flat over a hall or a room. */
+const FLAT_GLASS: Record<string, number> = {
+  "hall.plain": 0.15,
+  "sky.pane": 0.22,
+  "sky.sheen": 0.1,
+};
 type Kind = "floor" | "walls" | "hull" | "emit_a" | "emit_b" | "glass";
 interface Span {
   /** First vertex. */
@@ -262,6 +268,7 @@ export function planShipStructure(
     key: JSON.stringify(input),
     cockpit: input.cockpit,
     tallHold: input.tallHold,
+    skylights: input.mounts.some(({ glazed }) => glazed),
     shade: () => floorShade(input),
     build: () => buildStructure(input),
   };
@@ -502,7 +509,7 @@ export function createShipStructure(
         glass!.albedoColor.copyFromFloats(
           ...(inside ? pane.colour : hull.glass),
         );
-        if (!inside && (plan.cockpit || plan.tallHold)) {
+        if (!inside && (plan.cockpit || plan.tallHold || plan.skylights)) {
           // One sees the lamps and the desks behind it; higher up more of the sky.
           const rgba = new Float32Array(part.shades.length * 4);
           part.spans.forEach(({ start, layer }, i) => {
@@ -513,17 +520,21 @@ export function createShipStructure(
                   1,
                   Math.max(0, part.positions[v * 3 + 1]! / 1.6 - 0.7),
                 ),
-                light = streak ? 9 : 0.3 + 2.4 * up * up,
+                light =
+                  layer.part === "sky.pane"
+                    ? 0.6
+                    : streak || layer.part === "sky.sheen"
+                      ? 9
+                      : 0.3 + 2.4 * up * up,
                 // The first two corners of its face lie at its start.
                 middle = (v - start) % 4 < 2 === layer.part.endsWith("out"),
                 alpha =
-                  layer.part === "hall.plain"
-                    ? 0.15
-                    : streak
-                      ? middle
-                        ? 0.1 + 0.16 * up
-                        : 0
-                      : 0.12 + 0.4 * up * up;
+                  FLAT_GLASS[layer.part] ??
+                  (streak
+                    ? middle
+                      ? 0.1 + 0.16 * up
+                      : 0
+                    : 0.12 + 0.4 * up * up);
               rgba.set([light, light, light, alpha], v * 4);
             }
           });

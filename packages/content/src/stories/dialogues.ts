@@ -18,6 +18,7 @@ import type {
 import { keepsakeTalks } from "./keepsakes";
 import { GUN_JOBS } from "./keepsake-guns";
 import { SUIT_JOBS } from "./keepsake-suits";
+import { STAFF_TALKS } from "./staff-talks";
 
 type Choice = DialogueNode["choices"][number];
 const bye = (text = "I have to go."): Choice => ({
@@ -767,6 +768,18 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     work: "I look at people. Most of them remember then that they have to be somewhere else.",
     tip: "Walk on the plates that are worn. The others may be loose.",
     alarm: "Behind the bar, {player}. Not at the bar. Behind it.",
+    goods: false,
+  }),
+  "port-heavy-row": keeper({
+    name: "The heavy at the cabins on Nelcynda",
+    people: ["nelcynda.heavy-row"],
+    hello:
+      "Walk softly, {player}. Somebody is asleep back there, and they threw a boot at the last one.",
+    again: "Softly, I said.",
+    work: "I watch the doors. Mostly I watch the floor. The floor is less trouble.",
+    tip: "Pay for the bed before you lie down. Who pays after has to look for their boots first.",
+    alarm:
+      "Into a cabin, {player}, and shut the door. I will knock when it is over.",
     goods: false,
   }),
   "port-bar": keeper({
@@ -1618,4 +1631,10 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     ],
   }),
   "quartermaster-keystone": quartermaster(),
+  ...Object.fromEntries(
+    STAFF_TALKS.map(({ id, person, ...talk }) => [
+      id,
+      keeper({ ...talk, people: [person], goods: false }),
+    ]),
+  ),
 };

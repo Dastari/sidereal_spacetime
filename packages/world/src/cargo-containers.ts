@@ -55,7 +55,9 @@ import {
   constructionCollision,
   constructionProtectedOpenings,
 } from "./construction-doors";
+import { placeAtStorage, showPassing } from "./crew-work";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
+import { entryStandingRoom } from "./crate-ways";
 import { shipPrefabBinding } from "./ship-logic";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
@@ -73,6 +75,7 @@ import {
   CRATE_SEALED,
   crateInStationBeam,
   crateSealed,
+  inSomeonesArms,
   placeKeptForBeam,
 } from "./cargo-in-beam";
 import { clearAim } from "./combat";
@@ -169,14 +172,16 @@ function hasActiveInventoryGrant(
   shipId: string,
   actor: Pick<CharacterRow, "id">,
   nowMicros: bigint,
+  /** Whose it is: in a world step nobody sends anything. */
+  owner = ctx.sender,
 ): boolean {
   if (!ctx.db.shipInventoryGrant?.by_grantee) return false;
   let count = 0;
-  for (const grant of ctx.db.shipInventoryGrant.by_grantee.filter(ctx.sender)) {
+  for (const grant of ctx.db.shipInventoryGrant.by_grantee.filter(owner)) {
     if (++count > 128) break;
     if (
       grant.shipId === shipId &&
-      grant.granteeOwner.isEqual(ctx.sender) &&
+      grant.granteeOwner.isEqual(owner) &&
       grant.granteeId === actor.id &&
       grant.capability === "inventory.transfer" &&
       !grant.revoked &&
@@ -211,8 +216,14 @@ export function canCharacterAccessShipCargo(
   const ship = ctx.db.ship.id.find(shipId);
   if (!ship) return false;
   if (ship.owner.isEqual(actor.owner)) return true;
-  return hasActiveInventoryGrant(ctx, shipId, actor, nowMicros);
+  return hasActiveInventoryGrant(ctx, shipId, actor, nowMicros, actor.owner);
 }
+
+/** The crates of a ship that stand on something, not those that somebody carries. */
+export const standingCrates = (ctx: Pick<ReadContext, "db">, shipId: string) =>
+  [...ctx.db.shipCargoContainer.by_ship.filter(shipId)].filter(
+    ({ id }) => !inSomeonesArms(ctx.db, id),
+  );
 
 /** Derive integer cell bounds for placing cargo containers on a ship deck. */
 export function deckCargoGridBounds(
@@ -337,10 +348,13 @@ export function resolveShipLocalCargoPlacement(
       }
     }
     const frame = constructionCollision(ctx, instance, args.deckId);
-    const protectedSegments = constructionProtectedOpenings(
-      instance,
-      args.deckId,
-    );
+    const protectedSegments = [
+      ...constructionProtectedOpenings(instance, args.deckId),
+      // The outer doors of a prefab are all on its lowest deck.
+      ...(binding && !deck.elevation
+        ? binding.eva.entries.map(entryStandingRoom)
+        : []),
+    ];
     const crewPositionsM: [number, number][] = [];
     if (ctx.db.character?.by_ship && ctx.db.constructionLocation?.characterId) {
       for (const c of ctx.db.character.by_ship.filter(args.shipId)) {
@@ -610,6 +624,7 @@ export function placeCargoContainer(
       ctx.db.shipCargoContainer.by_ship.filter(id),
     ),
   );
+  const standing = standingCrates(ctx, args.shipId);
 
   if (!isPlayerCargoSizeClass(args.sizeClass))
     fail(`Unknown cargo container size class: ${args.sizeClass}`);
@@ -621,7 +636,7 @@ export function placeCargoContainer(
     y: args.y,
     quarterTurns: args.quarterTurns,
     bounds,
-    existing: existingOnShip,
+    existing: standing,
     deckClearHeightM: deckClearHeightM(ctx, args.deckId),
   });
   if (!validation.ok) fail(validation.message);
@@ -638,7 +653,7 @@ export function placeCargoContainer(
     baseZM: validation.baseZM,
     heightM: validation.spec.heightM,
     quarterTurns: args.quarterTurns,
-    existingOnDeck: existingOnShip.filter((c) => c.deckId === args.deckId),
+    existingOnDeck: standing.filter((c) => c.deckId === args.deckId),
   });
 
   const containerId = ctx.newUuidV4().toString();
@@ -719,7 +734,7 @@ export interface MoveCargoContainerArgs {
   operationId: string;
 }
 
-function effectiveCargoRevision(
+export function effectiveCargoRevision(
   ctx: Pick<ReadContext, "db">,
   containerId: string,
   cargoRevision: bigint,
@@ -780,9 +795,9 @@ export function shiftCargoContainers(
   const waiting = new Set(moved.map(({ id }) => id));
   for (const row of moved) {
     waiting.delete(row.id);
-    const onDeck = [
-      ...ctx.db.shipCargoContainer.by_ship.filter(row.shipId),
-    ].filter(({ deckId }) => deckId === row.deckId);
+    const onDeck = standingCrates(ctx, row.shipId).filter(
+      ({ deckId }) => deckId === row.deckId,
+    );
     const check = validateCargoGridPlacement({
       ...row,
       containerId: row.id,
@@ -840,9 +855,7 @@ export function moveCargoContainer(ctx: Context, args: MoveCargoContainerArgs) {
     fail("Cargo container revision conflict");
   validateDeckForShip(ctx, existing.shipId, args.deckId);
 
-  const existingOnShip = [
-    ...ctx.db.shipCargoContainer.by_ship.filter(existing.shipId),
-  ];
+  const existingOnShip = standingCrates(ctx, existing.shipId);
   const bounds = deckCargoGridBounds(ctx, existing.shipId, args.deckId);
   const validation = validateCargoGridPlacement({
     containerId: existing.id,
@@ -1354,6 +1367,24 @@ export function transferBetweenContainers(
     destAccess.container.id,
   );
   const destRootId = destScope?.rootContainerId ?? destAccess.container.id;
+  if (!sourceAccess.carried || !destAccess.carried) {
+    const into = !destAccess.carried;
+    showPassing(
+      ctx,
+      actor,
+      into ? "give" : "take",
+      sourceItem.definitionId,
+      placeAtStorage(
+        ctx,
+        actor,
+        into
+          ? destRootId
+          : (ctx.db.inventoryContainerScope?.containerId.find(
+              sourceAccess.container.id,
+            )?.rootContainerId ?? sourceAccess.container.id),
+      ),
+    );
+  }
 
   const clearPersonalReferences = (removedIds: readonly string[]) => {
     if (sourceAccess.kind !== "personal" || destAccess.kind === "personal")
@@ -1681,6 +1712,7 @@ export function ownShipCargoContainers(ctx: ReadContext) {
     }
     for (const c of ctx.db.shipCargoContainer.by_ship.filter(shipId)) {
       if (++emitted > 1024) break;
+      if (inSomeonesArms(ctx.db, c.id)) continue;
       const spec = cargoContainerSpec(c.sizeClass);
       if (!spec) continue;
       const backing = ctx.db.inventoryContainer?.id?.find(c.id);

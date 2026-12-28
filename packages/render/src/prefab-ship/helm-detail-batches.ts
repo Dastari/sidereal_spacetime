@@ -15,6 +15,39 @@ import { hasShipFinishes } from "./ship-finishes";
 const hidden = new WeakSet<AbstractMesh>();
 export const inHelmBatch = (mesh: AbstractMesh) => hidden.has(mesh);
 
+/** Whether a part stands, points or is sized otherwise than at the last call. */
+function moved(
+  { position, rotation, rotationQuaternion, scaling }: Mesh,
+  last: Float64Array,
+) {
+  const turn = rotationQuaternion ?? rotation,
+    w = rotationQuaternion ? rotationQuaternion.w : 2;
+  if (
+    last[0] === position.x &&
+    last[1] === position.y &&
+    last[2] === position.z &&
+    last[3] === turn.x &&
+    last[4] === turn.y &&
+    last[5] === turn.z &&
+    last[6] === w &&
+    last[7] === scaling.x &&
+    last[8] === scaling.y &&
+    last[9] === scaling.z
+  )
+    return false;
+  last[0] = position.x;
+  last[1] = position.y;
+  last[2] = position.z;
+  last[3] = turn.x;
+  last[4] = turn.y;
+  last[5] = turn.z;
+  last[6] = w;
+  last[7] = scaling.x;
+  last[8] = scaling.y;
+  last[9] = scaling.z;
+  return true;
+}
+
 // The authored vertices already live in the flight bank. Apply the current
 // joint-local matrix (including its pivot), never the moving world origin.
 export function jointVertices(
@@ -40,6 +73,8 @@ export function jointVertices(
         source,
         offset,
         pose: Matrix.Zero(),
+        /** Place, turn and size at the last look. */
+        stand: new Float64Array(10).fill(NaN),
         p: source.getVerticesData("position")!,
         n: normals ? source.getVerticesData("normal") : null,
       };
@@ -55,7 +90,9 @@ export function jointVertices(
     );
   return () => {
     let changed = false;
-    for (const { source, offset, pose, p, n } of parts) {
+    for (const { source, offset, pose, stand, p, n } of parts) {
+      // Nearly every joint rests. Ten numbers say so; its matrix costs ten times as much.
+      if (!moved(source, stand)) continue;
       // Only the local pose goes into the batch. A forced world update
       // would also rebuild the ship and all ancestors for every part.
       if (
@@ -375,14 +412,15 @@ function batch(sources: Mesh[], near = false) {
   }
   return {
     update(enabled: boolean) {
-      if (!enabled) return swap(false);
+      // One parent for all: ask it once, and each part only for itself.
+      if (!enabled || !parent?.isEnabled()) return swap(false);
       const lights = mesh.lightSources;
       for (let i = 0; i < sources.length; i++) {
         const s = sources[i],
           m = materials[i];
         if (
           s.isDisposed() ||
-          !s.isEnabled() ||
+          !s.isEnabled(false) ||
           !s.isVisible ||
           s.visibility !== 1 ||
           s.renderOutline ||

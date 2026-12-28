@@ -188,8 +188,9 @@ void main(){
 `;
 export const planetHaloFragment = /* glsl */ `
 precision highp float;
+uniform float open;
 varying vec4 vLimb;
-uniform vec3 primary; uniform float strength; uniform float haze; uniform float spread;
+uniform vec3 primary; uniform float strength; uniform float haze; uniform float spread; uniform float within;
 void main(){
  float r = length(vLimb.xyz);
  float day = smoothstep(-.74,.87,vLimb.w);
@@ -216,8 +217,14 @@ void main(){
  // Leave room for the outer wisps even at the minimum perspective
  // correction of sqrt(.8). Low density air fades out much earlier.
  float edge = 1.-smoothstep(1.006,1.135+spread*(.038+.09*air),r);
+ // While the planet comes or goes in dots, the light behind it must not shine through them.
+ edge *= 1.-open*(1.-smoothstep(.95,1.,r));
  vec3 tint = mix(primary,vec3(1.),(.21+.58*day)*rim);
  float brightness = (rim*1.62 + glow*.94 + veil*(.63 + air*1.1 + spread*air*air*.71)) * mix(.38+spread*.28,1.12,day);
+ // Ground of loose plates is no ball: through its gaps one would see this disc and its white rim. It has light within
+ // instead, in its own colour, that ends softly behind the plates.
+ tint = mix(tint,primary,within);
+ brightness = mix(brightness,.62*(1.-smoothstep(.5,1.12,r))*mix(.55,1.,day),within);
  gl_FragColor = vec4(tint,edge*strength*brightness);
 }
 `;

@@ -93,6 +93,20 @@ const state = (
 });
 const origin = { x: 900, y: 400 };
 
+it("keeps the docking gear hidden while an arriving station is assembled", async () => {
+  const view = createStationDockingView(scene, () => Promise.resolve(kit)),
+    now = state();
+  view.update(now, origin, 0, false, "all", 0, true, true);
+  await Promise.resolve();
+  await Promise.resolve();
+  const root = scene.getTransformNodeByName("station-docking")!;
+  expect(root.isEnabled()).toBe(false);
+  expect(root.getChildMeshes().some((m) => m.isEnabled())).toBe(false);
+  expect(view.update(now, origin, 1)).toBe(true);
+  expect(root.isEnabled()).toBe(true);
+  view.dispose();
+});
+
 it("places the docks beside the ship and takes them away again", async () => {
   const view = createStationDockingView(scene, () => Promise.resolve(kit)),
     now = state();

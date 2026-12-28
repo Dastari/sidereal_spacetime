@@ -6,12 +6,15 @@ Reduces the industry r002 stock models to one mesh with vertex colours each, sca
 to fit a belt slot. `part/parts` builds a share of the list into its own file, so
 several small jobs can run side by side. The renderer reads every file.
 `2/3` is the goods that came later (#1045).
+`1/2 rare-earth-oxides` changes only the goods with these names and leaves the others in the file as they are.
 
 The corners of a model are joined first, or the reduction pulls its sides apart. A good keeps the lowest
 number of triangles that shows no inside of a surface: a plate needs few, a coil or a spool more.
 """
 
+import json
 import sys
+from math import cos, sin, tau
 from pathlib import Path
 
 import bmesh
@@ -53,6 +56,18 @@ phase-quartz-lattice pressure-vessel patch-kit coil heat-exchanger armor-liner""
 LOOSE = ("silicon-wafer",)
 # Closed with fewer, but its windings fray.
 AT_LEAST = {"coil": 1100}
+# Drawn here: the reduction tears thin rings that lie on a drum. Turned from (radius, height, colour of the face
+# below); the middle of the lid is the powder itself.
+STEEL, BLACK, PEACH, RIM = (0.38, 0.46, 0.53), (0.06, 0.07, 0.09), (0.91, 0.72, 0.54), (0.62, 0.68, 0.74)
+TURNED = {
+    "rare-earth-oxides": [
+        (0.166, 0.000, BLACK), (0.180, 0.000, BLACK), (0.180, 0.026, BLACK), (0.168, 0.032, STEEL),
+        (0.168, 0.062, STEEL), (0.172, 0.066, PEACH), (0.172, 0.142, PEACH), (0.168, 0.146, PEACH),
+        (0.168, 0.176, STEEL), (0.180, 0.182, BLACK), (0.180, 0.206, BLACK), (0.172, 0.214, RIM),
+        (0.154, 0.214, RIM), (0.148, 0.190, STEEL), (0.090, 0.206, PEACH), (0.034, 0.216, PEACH),
+    ]
+}
+SIDES = 16
 LATER = "metal-frame hull-paint slag greens quantum-canister".split()
 # Small castings travel as a stack, so they read from the high camera.
 STACKED = {
@@ -65,7 +80,9 @@ aetherium-alloy gravimetal phase-nickel sunforged-alloy neutronium-laminate copp
 BRIGHT = {"iron-ingot": (0.36, 0.40, 0.45), "nickel-ingot": (0.62, 0.57, 0.45)}
 # Punched letters are far too small to read on a belt, so they take the colour of the metal.
 LETTERS = "Punch oxide"
-part, parts = (int(n) for n in sys.argv[sys.argv.index("--") + 1].split("/"))
+args = sys.argv[sys.argv.index("--") + 1 :]
+part, parts = (int(n) for n in args[0].split("/"))
+only = args[1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 paint = bpy.data.materials.new("stock")
 paint.use_nodes = True
@@ -135,8 +152,72 @@ def inside(me, n=36):
     return worst
 
 
+def turned(name, rings):
+    """A drum of rings with a closed foot and lid."""
+    verts, faces, paints = [], [], []
+    for r, z, _ in rings:
+        verts += [(r * cos(tau * (i + 0.5) / SIDES), r * sin(tau * (i + 0.5) / SIDES), z) for i in range(SIDES)]
+    for k, (_, _, rgb) in enumerate(rings[1:]):
+        for i in range(SIDES):
+            a, b = k * SIDES + i, k * SIDES + (i + 1) % SIDES
+            faces.append((a, b, b + SIDES, a + SIDES))
+            paints.append(rgb)
+    faces += [tuple(range(SIDES))[::-1], tuple(range(len(verts) - SIDES, len(verts)))]
+    paints += [rings[0][2], rings[-1][2]]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    me.uv_layers.new()  # as every other good has one
+    layer = me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
+    for p, rgb in zip(me.polygons, paints):
+        for i in p.loop_indices:
+            layer.data[i].color = (*rgb, 1)
+    me.materials.append(paint)
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    print("GOOD", name, sum(len(p.vertices) - 2 for p in me.polygons), "open", inside(me))
+
+
+def glb(path):
+    raw = path.read_bytes()
+    n = int.from_bytes(raw[12:16], "little")
+    return json.loads(raw[20 : 20 + n]), raw[28 + n :]
+
+
+def swap(old, new, out):
+    """`old` with the goods of `new` in place of its own; every other good keeps its bytes."""
+    (doc, data), (fresh, more) = glb(old), glb(new)
+    drawn = {n["name"]: fresh["meshes"][n["mesh"]] for n in fresh["nodes"]}
+    accessors, views, blob = [], [], b""
+    for node in doc["nodes"]:
+        mesh = doc["meshes"][node["mesh"]]
+        source, raw = (fresh, more) if node["name"] in drawn else (doc, data)
+        mesh["primitives"] = drawn.pop(node["name"], mesh)["primitives"]
+        for primitive in mesh["primitives"]:
+            primitive["material"] = 0
+            for part, key in [(primitive["attributes"], k) for k in primitive["attributes"]] + [(primitive, "indices")]:
+                accessor = source["accessors"][part[key]]
+                view = source["bufferViews"][accessor["bufferView"]]
+                first = view.get("byteOffset", 0)
+                part[key] = len(accessors)
+                accessors.append({**accessor, "bufferView": len(views)})
+                views.append({**view, "byteOffset": len(blob)})
+                blob += raw[first : first + view["byteLength"]]
+                blob += bytes(-len(blob) % 4)
+    assert not drawn, f"not in {old}: {sorted(drawn)}"
+    doc.update(accessors=accessors, bufferViews=views, buffers=[{"byteLength": len(blob)}])
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    word = lambda n: n.to_bytes(4, "little")
+    size = 28 + len(text) + len(blob)
+    out.write_bytes(b"glTF" + word(2) + word(size) + word(len(text)) + b"JSON" + text + word(len(blob)) + b"BIN\0" + blob)
+
+
 done = []
-for name in LATER if part == 2 else IDS[part::parts]:
+for name in only or (LATER if part == 2 else IDS[part::parts]):
+    if name in TURNED:
+        turned(name, TURNED[name])
+        done.append(name)
+        continue
     before = set(bpy.data.objects)
     item = ITEMS / f"part_{name.replace('-', '_')}.glb"
     bpy.ops.import_scene.gltf(
@@ -250,10 +331,15 @@ for name in LATER if part == 2 else IDS[part::parts]:
     done.append(name)
 print("STOCK", len(done))
 bpy.ops.object.select_all(action="SELECT")
+whole = OUT / f"stock-{part + 1}.glb"
+target = OUT / "swap.glb" if only else whole
 bpy.ops.export_scene.gltf(
-    filepath=str(OUT / f"stock-{part + 1}.glb"),
+    filepath=str(target),
     export_format="GLB",
     export_apply=True,
     export_animations=False,
     use_selection=True,
 )
+if only:
+    swap(whole, target, whole)
+    target.unlink()

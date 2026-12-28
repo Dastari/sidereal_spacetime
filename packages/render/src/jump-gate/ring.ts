@@ -255,6 +255,8 @@ function coilMesh(scene: Scene) {
     );
   const mesh = setMeshRole(new Mesh("jump-gate-coils", scene), "equipment"),
     data = new VertexData();
+  // They glow brighter with the power, so their material never rests.
+  mesh.metadata.mutableMaterial = true;
   Object.assign(data, { positions, normals, colors, indices });
   data.applyToMesh(mesh);
   const material = new PBRMaterial("jump-gate-coils", scene);
@@ -404,7 +406,7 @@ function lightMesh(scene: Scene, rings: readonly number[]) {
 /** Three coils in each ring, along the way. */
 const COILS = [-2.1, 0.1, 2.3];
 
-/** What moves and shines in the rings. `solids`: the meshes of one ring, which this repeats. */
+/** What moves and shines in the rings. `solids`: the mesh of one ring, which this repeats. */
 export function createRingLight(
   scene: Scene,
   root: TransformNode,
@@ -470,12 +472,11 @@ export function createRingLight(
     },
   };
 }
-/** Draws the solid meshes of one ring at every ring of the gate. */
-export function repeatRing(meshes: readonly Mesh[], rings: readonly number[]) {
+/** Draws the solid mesh of one ring at every ring of the gate. */
+export function repeatRing(mesh: Mesh, rings: readonly number[]) {
   const matrices = new Float32Array(rings.length * 16);
   rings.forEach((y, i) =>
     Matrix.Translation(0, 0, -y).copyToArray(matrices, 16 * i),
   );
-  for (const mesh of meshes)
-    mesh.thinInstanceSetBuffer("matrix", matrices, 16, true);
+  mesh.thinInstanceSetBuffer("matrix", matrices, 16, true);
 }

@@ -717,14 +717,6 @@ async function main() {
     // Warm the existing on-demand diagnostics before sampling so actual
     // quality/debug settings are available in the completed provenance record.
     world.getDiagnostics(true);
-    // Private experiment switches use the same F3 path, before probe warmup.
-    const captureExperiment = q.get("captureExperiment");
-    if (captureExperiment === "cache")
-      world.toggleDebugFeature("captureListCache");
-    if (captureExperiment === "motion")
-      world.toggleDebugFeature("captureOnMotion");
-    if (captureExperiment === "globals")
-      world.toggleDebugFeature("captureGlobalsOnly");
     const bounded = (
       name: string,
       fallback: number,

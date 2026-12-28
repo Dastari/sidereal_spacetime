@@ -87,35 +87,41 @@ function unit(a: StationPoint, b: StationPoint): StationPoint {
   return [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
 }
 
-/** What is left of a line that nobody has painted for years: short pieces, some of them gone. */
+/** What is left of a line that nobody has painted for years: short dashes of two thin strokes each, some of
+ * them gone. Never long and whole, which looks like a beam that lies about. */
+const WORN = { dashM: 0.42, stepM: 0.74, strokeM: 0.36, apartM: 0.3 };
 function wornRun(out: SignQuads, { points, tile }: FloorRun, z: number) {
   const [r, g, b, a] = signColor(tile.color);
   let n = 0;
   for (let i = 0; i + 1 < points.length; i++) {
     const [p, q] = [points[i]!, points[i + 1]!],
-      long = Math.hypot(q[0] - p[0], q[1] - p[1]);
-    for (let at = 0; at < long; n++) {
-      // The same scuffs on every screen.
-      const chance =
-          (Math.abs(Math.sin(n * 12.9898 + p[0] * 78.233 + p[1] * 37.719)) *
-            43758.5453) %
-          1,
-        to = Math.min(long, at + 0.5 + 0.9 * chance),
-        on = (m: number): StationPoint => [
-          p[0] + ((q[0] - p[0]) * m) / long,
-          p[1] + ((q[1] - p[1]) * m) / long,
-        ],
-        left = 0.34 + 0.3 * ((chance * 7) % 1);
-      if (chance > 0.16)
-        ribbon(
-          out,
-          [on(at), on(to - 0.05)],
-          FLOOR_LINE_WIDTH_M * (0.55 + 0.25 * ((chance * 3) % 1)),
-          [r * left, g * left, b * left, a],
-          z,
-        );
-      at = to;
-    }
+      long = Math.hypot(q[0] - p[0], q[1] - p[1]),
+      [ux, uy] = unit(p, q);
+    for (let at = 0.1; at + WORN.dashM < long; at += WORN.stepM)
+      for (const side of [-1, 1]) {
+        // The same scuffs on every screen.
+        const chance =
+            (Math.abs(Math.sin(++n * 12.9898 + p[0] * 78.233 + p[1] * 37.719)) *
+              43758.5453) %
+            1,
+          left = 0.3 + 0.25 * ((chance * 7) % 1),
+          off = side * FLOOR_LINE_WIDTH_M * WORN.apartM,
+          on = (m: number): StationPoint => [
+            p[0] + ux * m - uy * off,
+            p[1] + uy * m + ux * off,
+          ];
+        if (chance > 0.25)
+          ribbon(
+            out,
+            [
+              on(at + 0.12 * ((chance * 5) % 1)),
+              on(at + WORN.dashM * (0.7 + 0.3 * ((chance * 3) % 1))),
+            ],
+            FLOOR_LINE_WIDTH_M * WORN.strokeM,
+            [r * left, g * left, b * left, a],
+            z,
+          );
+      }
   }
 }
 export function floorRuns(

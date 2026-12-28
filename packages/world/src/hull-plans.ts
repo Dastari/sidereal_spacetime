@@ -63,7 +63,7 @@ import { shipBuildId } from "./ship-feature-qualification";
 import { shipPrefabBinding } from "./ship-logic";
 import { isShipOperator } from "./ship-operator";
 import { publishedShipExterior } from "./shared-world-views";
-import { freightIsCrafted, freightRow, takeFreight } from "./station-freight";
+import { craftedFreight, freightRow, takeFreight } from "./station-freight";
 import { requireOpen, servedAt, stationOfShopInView } from "./station-shops";
 import { fleetOf } from "./station-yard";
 
@@ -398,8 +398,8 @@ export function deliverHullPlanTrial(
 
   const freight = freightRow(ctx, actor.id, stationId, definitionId, COMMON);
   if (freight && freight.quantity > 0) {
-    if (freightIsCrafted(ctx.db, freight.id)) craftedHave += freight.quantity;
-    else uncraftedHave += freight.quantity;
+    craftedHave = craftedFreight(ctx.db, freight);
+    uncraftedHave = freight.quantity - craftedHave;
   }
   for (const { id: containerId } of containers) {
     for (const item of ctx.db.inventoryItem.by_container.filter(containerId)) {
@@ -431,9 +431,10 @@ export function deliverHullPlanTrial(
   const touchedShips = new Set<string>();
   let touchedPersonal = false;
 
-  if (freight && freight.quantity > 0 && freightIsCrafted(ctx.db, freight.id)) {
-    const take = Math.min(left, freight.quantity);
-    takeFreight(ctx, freight, take);
+  const waiting = freight ? craftedFreight(ctx.db, freight) : 0;
+  if (freight && waiting) {
+    const take = Math.min(left, waiting);
+    takeFreight(ctx, freight, take, take);
     left -= take;
   }
   for (const { id: containerId, shipId } of containers) {
@@ -659,17 +660,9 @@ function trialStockAtStation(
   for (const defId of SHIP_GOODS) {
     const freight = freightRow(ctx, actor.id, stationId, defId, COMMON);
     if (freight && freight.quantity > 0) {
-      if (freightIsCrafted(db, freight.id)) {
-        craftedByDef.set(
-          defId,
-          (craftedByDef.get(defId) ?? 0) + freight.quantity,
-        );
-      } else {
-        boughtByDef.set(
-          defId,
-          (boughtByDef.get(defId) ?? 0) + freight.quantity,
-        );
-      }
+      const made = craftedFreight(db, freight);
+      craftedByDef.set(defId, made);
+      boughtByDef.set(defId, freight.quantity - made);
     }
   }
   for (const container of containers) {

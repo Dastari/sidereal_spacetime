@@ -60,7 +60,6 @@ import {
   shipLeftovers,
   type ShipContents,
 } from "@sidereal/sim/ship-build-contents";
-import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import {
   quoteShipOrder,
   SHIP_BUILD_SHOP_ID,
@@ -69,6 +68,7 @@ import {
 import {
   planDesignUpgrade,
   summarizeDesignUpdate,
+  ordersForNewPlan,
 } from "@sidereal/sim/ship-design-upgrade";
 import { parseCargo, planShelves } from "@sidereal/sim/station-economy";
 import {
@@ -269,7 +269,9 @@ export function shipInBerth(
       ).length
     ) {
       if (table === "constructionPassengerVisit" && isOwnStation(db, shipId))
-        fail("Wait for guests to leave the station before building");
+        fail(
+          "A guest is aboard. Wait until they leave, or take their pass back",
+        );
       fail("This ship cannot be changed here");
     }
   const design = namedShip(readShipPrefab(document.prefab.document), ship.name);
@@ -781,14 +783,17 @@ export function contentsOf({ db }: Context, shipId: string): ShipContents {
  * nothing stays of the ones that are gone. */
 /** What was made in the drone bays of a ship. No shop buys it at the full price (#1081). */
 export const madeAboard = (goods: Readonly<Record<string, number>>) =>
-  Object.keys(goods).filter((id) => id in REPAIR_RECIPES);
+  Object.fromEntries(
+    Object.entries(goods).filter(([id]) => id in REPAIR_RECIPES),
+  );
 /** What came out of a ship waits at the Freight exchange, however much it is. */
 export function keepFromShip(
   ctx: Context,
   actor: Actor,
   stationId: string,
   goods: Readonly<Record<string, number>>,
-  crafted: readonly string[] = madeAboard(goods),
+  /** Units of them that were crafted. */
+  crafted: Readonly<Record<string, number>> = madeAboard(goods),
 ) {
   for (const [definitionId, quantity] of Object.entries(goods))
     if (quantity > 0)
@@ -800,7 +805,7 @@ export function keepFromShip(
         COMMON,
         quantity,
         Infinity,
-        crafted.includes(definitionId) ? CRAFTED_ITEM_SOURCE : undefined,
+        crafted[definitionId],
       );
 }
 export function settleGuns(
@@ -1054,9 +1059,10 @@ export function replayShipOrders(
 ) {
   if (isBuiltFromHull(db, shipId))
     fail("A bare-hull build has no stock interior to upgrade");
-  const commands = shipBuildHistory(db, shipId, true).flat(),
-    catalog = shipBuildCatalogFor(pin);
-  if (!commands.length) fail("No recorded Ship Hall orders");
+  const catalog = shipBuildCatalogFor(pin),
+    recorded = shipBuildHistory(db, shipId, true).flat();
+  if (!recorded.length) fail("No recorded Ship Hall orders");
+  const commands = ordersForNewPlan(latest, recorded, catalog);
   const changed = editVessel(latest, commands, {
     catalog,
     profile: PLAYER_PROFILE,
@@ -1224,7 +1230,7 @@ export function bringShipParts(
   )
     fail("Those parts are no longer on the cargo grid");
   // The grid is drained before any carried goods. Exclude station and ship-bound supplies.
-  const { missing, craftedDefs } = reserveAvailableMaterials(
+  const { missing, origins } = reserveAvailableMaterials(
     ctx,
     actor,
     fromShipId,
@@ -1241,7 +1247,7 @@ export function bringShipParts(
     COMMON,
     quantity,
     undefined,
-    craftedDefs.includes(definitionId) ? CRAFTED_ITEM_SOURCE : undefined,
+    origins.crafted[definitionId],
   );
   writeStationReceipt(ctx, {
     id: receipt.id,

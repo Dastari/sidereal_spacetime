@@ -5,6 +5,7 @@ import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { Material } from "@babylonjs/core/Materials/material";
+import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import type { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import { PassPostProcess } from "@babylonjs/core/PostProcesses/passPostProcess";
 import { FxaaPostProcess } from "@babylonjs/core/PostProcesses/fxaaPostProcess";
@@ -21,11 +22,18 @@ import {
   type AntialiasingSnapshot,
 } from "./antialiasing-settings";
 
+import { worldResolution } from "./world-resolution";
+
 type Store = Pick<Storage, "getItem" | "setItem">;
 interface Bundle {
   first: PostProcess[];
   last: PostProcess[];
   plan: AntialiasingPlan;
+  /** The last pass scales the world to the screen. */
+  scales?: boolean;
+  /** Smooths and scales in one pass, while there is no other effect between the two. */
+  direct?: PostProcess;
+  directOnly?: PostProcess[];
   bypassed?: boolean;
   taa?: TAARenderingPipeline;
   dispose(): void;
@@ -60,6 +68,7 @@ function samePlan(
 }
 function isOwnedPass(pass: PostProcess, bundle: Bundle | undefined): boolean {
   if (!bundle) return false;
+  if (bundle.direct === pass) return true;
   for (let i = 0; i < bundle.first.length; i++) {
     if (bundle.first[i] === pass) return true;
   }
@@ -69,6 +78,7 @@ function isOwnedPass(pass: PostProcess, bundle: Bundle | undefined): boolean {
   return false;
 }
 function isBundleReady(bundle: Bundle): boolean {
+  if (bundle.direct && !bundle.direct.isReady()) return false;
   for (let i = 0; i < bundle.first.length; i++) {
     if (!bundle.first[i]!.isReady()) return false;
   }
@@ -159,6 +169,8 @@ function disposeTemporal(pipeline: TAARenderingPipeline) {
   pipeline.dispose();
   wrapper.dispose();
 }
+const whole = new Viewport(0, 0, 1, 1);
+const nothing: PostProcess[] = [];
 export function createAntialiasing(
   scene: Scene,
   camera: Camera,
@@ -170,6 +182,7 @@ export function createAntialiasing(
   } = {},
 ) {
   const engine = scene.getEngine();
+  const resolution = worldResolution(engine);
   const instanceAttributes = engine.isWebGPU
     ? createTemporalInstanceAttributes(scene)
     : undefined;
@@ -209,12 +222,13 @@ export function createAntialiasing(
     bypassCaptureFailed = false,
     error: string | undefined;
   const capabilities = () => {
-    const caps = engine.getCaps();
+    const caps = engine.getCaps(),
+      size = resolution?.world;
     return {
       maxSamples: caps.maxMSAASamples,
       maxTextureSize: Math.min(caps.maxTextureSize, caps.maxRenderTextureSize),
-      width: engine.getRenderWidth(),
-      height: engine.getRenderHeight(),
+      width: size?.width ?? engine.getRenderWidth(),
+      height: size?.height ?? engine.getRenderHeight(),
       temporalReprojection: !!(
         caps.texelFetch &&
         caps.drawBuffersExtension &&
@@ -224,7 +238,12 @@ export function createAntialiasing(
       temporalResetIntegrated: options.temporalResetIntegrated === true,
     };
   };
+  /** The engine only tells the size of the world once a pass scales it. */
+  function show() {
+    if (resolution) resolution.live = !!active?.scales;
+  }
   function detach(bundle: Bundle) {
+    if (bundle.direct) camera.detachPostProcess(bundle.direct);
     for (let i = 0; i < bundle.first.length; i++)
       camera.detachPostProcess(bundle.first[i]!);
     for (let i = 0; i < bundle.last.length; i++)
@@ -232,6 +251,7 @@ export function createAntialiasing(
   }
   function canBypassOffCapture(plan: AntialiasingPlan): boolean {
     if (
+      resolution?.split ||
       plan.mode !== "off" ||
       plan.renderScale !== 1 ||
       plan.samples !== 1 ||
@@ -271,9 +291,36 @@ export function createAntialiasing(
       dispose() {},
     };
   }
+  /** Everything after this pass, the interface, is drawn at the size of the screen. */
+  function toScreen(name: string) {
+    const pass = new PassPostProcess(
+      name,
+      1,
+      null,
+      Texture.BILINEAR_SAMPLINGMODE,
+      engine,
+    );
+    if (resolution)
+      pass.onBeforeRenderObservable.add(() => {
+        resolution.toScreen();
+        engine.setViewport(whole);
+      });
+    return pass;
+  }
   function makeCaptureBundle(plan: AntialiasingPlan): Bundle {
     // The first offscreen target owns MSAA coverage. A single-sample target also
     // makes Off real when the underlying context has hardware AA or foreign passes.
+    const scales = !!resolution?.split;
+    if (scales && plan.mode === "off") {
+      const only = toScreen("sidereal-aa-scale");
+      return {
+        first: [],
+        last: [only],
+        plan,
+        scales,
+        dispose: () => only.dispose(camera),
+      };
+    }
     const capture = new PassPostProcess(
       "sidereal-aa-scene",
       plan.renderScale,
@@ -293,21 +340,23 @@ export function createAntialiasing(
           ),
         ]
       : [];
-    if (plan.renderScale > 1)
+    if (plan.renderScale > 1 || scales)
       last.push(
-        new PassPostProcess(
-          "sidereal-aa-downsample",
-          1,
-          null,
-          Texture.BILINEAR_SAMPLINGMODE,
-          engine,
-        ),
+        toScreen(scales ? "sidereal-aa-scale" : "sidereal-aa-downsample"),
       );
+    const direct =
+      scales && last.length === 1 && plan.renderScale === 1
+        ? toScreen("sidereal-aa-scene-scale")
+        : undefined;
+    if (direct) direct.samples = plan.samples;
     return {
       first: [capture],
       last,
       plan,
+      scales,
+      ...(direct ? { direct, directOnly: [direct] } : {}),
       dispose() {
+        direct?.dispose(camera);
         capture.dispose(camera);
         for (let i = 0; i < last.length; i++) last[i]!.dispose(camera);
       },
@@ -349,12 +398,17 @@ export function createAntialiasing(
         (p): p is PostProcess => !!p && !before.has(p),
       );
       taa.isEnabled = false;
+      const last = resolution?.split ? [toScreen("sidereal-aa-scale")] : [];
       return {
         first,
-        last: [],
+        last,
         plan,
+        scales: last.length > 0,
         taa,
-        dispose: () => disposeTemporal(taa),
+        dispose() {
+          for (const pass of last) pass.dispose(camera);
+          disposeTemporal(taa);
+        },
       };
     }
     if (canBypassOffCapture(plan)) return makeBypassBundle(plan);
@@ -363,7 +417,9 @@ export function createAntialiasing(
   function reconcile() {
     if (disposed) return;
     const plan = resolveAntialiasing(requested, capabilities());
-    if (samePlan(plan, (pending ?? active)?.plan)) return;
+    const now = pending ?? active;
+    if (samePlan(plan, now?.plan) && !!now?.scales === !!resolution?.split)
+      return;
     pending?.dispose();
     pending = undefined;
     // Never keep two TAA material plugin owners alive.
@@ -371,6 +427,7 @@ export function createAntialiasing(
       detach(active);
       active.dispose();
       active = undefined;
+      show();
     }
     pending = make(plan);
     waitingFrames = 0;
@@ -402,6 +459,7 @@ export function createAntialiasing(
       waitingFrames = 0;
       bypassCaptureFailed = false;
       if (active.taa) active.taa.isEnabled = true;
+      show();
     } else if (countWaitingFrame && ++waitingFrames > 300) {
       if (
         active?.bypassed &&
@@ -449,24 +507,44 @@ export function createAntialiasing(
         pending = undefined;
         waitingFrames = 0;
         bypassCaptureFailed = false;
+        show();
       }
     } else if (eligible && !pending) {
       detach(active);
       active.dispose();
       active = makeBypassBundle(active.plan);
       bypassCaptureFailed = false;
+      show();
     }
   }
   function order() {
     if (!active) return;
-    const passes = camera._postProcesses;
-    if (isOrderSatisfied(passes, active.first, active.last)) return;
+    const passes = camera._postProcesses,
+      bundle = active;
+    let { first, last } = bundle;
+    if (
+      bundle.direct &&
+      !passes.some((pass) => pass && !isOwnedPass(pass, bundle))
+    ) {
+      first = nothing;
+      last = bundle.directOnly!;
+    }
+    if (isOrderSatisfied(passes, first, last)) return;
     const current: PostProcess[] = [];
     for (let i = 0; i < passes.length; i++) {
       const pass = passes[i];
       if (pass !== null) current.push(pass);
     }
-    const desired = antialiasingPassOrder(current, active.first, active.last);
+    const desired = antialiasingPassOrder(
+      current.filter(
+        (pass) =>
+          first.includes(pass) ||
+          last.includes(pass) ||
+          !isOwnedPass(pass, bundle),
+      ),
+      first,
+      last,
+    );
     for (let i = 0; i < current.length; i++)
       camera.detachPostProcess(current[i]!);
     for (let i = 0; i < desired.length; i++)
@@ -541,6 +619,9 @@ export function createAntialiasing(
       order();
     },
   );
+  const drawn = scene.onAfterCameraRenderObservable.add(() =>
+    resolution?.toWorld(),
+  );
   const resize = engine.onResizeObservable.add(() => {
     reconcile();
     resetHistory();
@@ -597,6 +678,7 @@ export function createAntialiasing(
       scene.onBeforeRenderObservable.remove(frame);
       scene.onBeforeCameraRenderObservable.remove(cameraFrame);
       engine.onResizeObservable.remove(resize);
+      scene.onAfterCameraRenderObservable.remove(drawn);
       bonePalettes.dispose();
       instanceAttributes?.dispose();
       pending?.dispose();

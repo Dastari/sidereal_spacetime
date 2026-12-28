@@ -368,6 +368,23 @@ it("draws the outside only for people who are not in it", () => {
   engine.dispose();
 });
 
+it("has its roofs in the far version too when it was built from far away", () => {
+  const roofs = (x: number) => {
+    const { scene, engine } = setup(),
+      camera = new FreeCamera("c", new Vector3(x, 9000, 0), scene),
+      outside = createStationExteriors(scene, { glassFadeMs: 0 }),
+      pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+    camera.computeWorldMatrix();
+    while (!scene.getMeshByName("station-exterior:far"))
+      outside.update([pose], { x, y: 0 }, undefined, camera, 720);
+    const n = scene.getMeshByName("station-exterior:far")!.getTotalVertices();
+    outside.dispose();
+    engine.dispose();
+    return n;
+  };
+  expect(roofs(30_000)).toBe(roofs(0));
+});
+
 it("changes to the far version before the largest zoom, and back only well after", () => {
   const { scene, engine } = setup(),
     camera = new FreeCamera("c", new Vector3(110, 200, -70), scene),

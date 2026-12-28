@@ -93,3 +93,52 @@ test("unsupported card measurements stay empty and clipboard refusal permits a g
   expect(writeText.mock.calls[1]![0]).toBe(writeText.mock.calls[0]![0]);
   expect(JSON.parse(writeText.mock.calls[1]![0]).cardMs).toBeNull();
 });
+
+test("jump recording ignores another ship, spans the flight and ends five seconds after exit", async () => {
+  const { NullEngine } = await import("@babylonjs/core/Engines/nullEngine");
+  const { Scene } = await import("@babylonjs/core/scene");
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const { report, writeText } = setup();
+  const gate = { activeShipId: "other", phase: "charging", name: "excluded" };
+  const connection = {
+    db: {
+      ownCharacters: { iter: () => [{ id: "excluded", shipId: "aboard" }] },
+      visibleTransitGates: { iter: () => [gate] },
+      visibleShipJumpDrives: { shipId: { find: () => undefined } },
+      ownSupercruise: { iter: () => [] },
+    },
+  } as unknown as DbConnection;
+  try {
+    expect(report.start(scene, connection, () => true, true)).toBe(true);
+    const tick = (at: number) => frameWork.get(scene)?.(at, 5, 2, 2);
+    tick(0);
+    tick(2000);
+    gate.activeShipId = "aboard";
+    tick(2100);
+    gate.phase = "transit";
+    tick(12000);
+    gate.phase = "exit";
+    tick(15000);
+    gate.phase = "cooldown";
+    tick(19999);
+    expect(writeText).not.toHaveBeenCalled();
+    tick(20000);
+    const reportJson = writeText.mock.calls[0]![0];
+    expect(reportJson).not.toContain("excluded");
+    expect(JSON.parse(reportJson)).toMatchObject({
+      frames: 5,
+      jump: [
+        { phase: "gate-charging", atMs: 100 },
+        { phase: "gate-transit" },
+        { phase: "gate-exit" },
+        { phase: "after" },
+        { phase: "after", atMs: 18000 },
+      ],
+    });
+    expect(frameWork.has(scene)).toBe(false);
+  } finally {
+    report.reset();
+    engine.dispose();
+  }
+}, 30000);

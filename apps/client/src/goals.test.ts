@@ -30,7 +30,9 @@ it("never advertises a counter without its station in the player's view", () => 
 });
 
 it("names one goal at a time, says when it can be paid, and drops what the player has", () => {
-  expect(nextGoal(poor)).toMatch(/^Next goal: a better gun, 20 of \d+ Chits/);
+  expect(nextGoal(poor)).toMatch(
+    /^Next goal: a better gun, 20 of \d+ Chits from Orion Crest jobs/,
+  );
   const rich = { balance: 90, earned: 90 };
   expect(nextGoal({ ...poor, chits: rich })).toMatch(
     /can pay for a better gun/,

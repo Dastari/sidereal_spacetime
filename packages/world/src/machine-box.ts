@@ -12,13 +12,19 @@ import {
  */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
-import { machineName } from "@sidereal/content/factory";
+import { CARGO_CONTAINER_SPECS } from "@sidereal/content/cargo-containers";
+import { goesToFreight, machineName } from "@sidereal/content/factory";
 import { itemTags } from "@sidereal/content/item-tags";
 import { isInventoryItem } from "@sidereal/content/inventory";
 import type { Bill } from "@sidereal/content/industry-core";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import type { Floor } from "@sidereal/sim/factory-floor";
-import { handmadeOf } from "@sidereal/sim/factory-orders";
+import {
+  handmadeOf,
+  ofHands,
+  handStock,
+  handTake,
+} from "@sidereal/sim/factory-orders";
 import {
   parseContainerSlotPolicy,
   slotForPlacement,
@@ -30,6 +36,14 @@ import {
   type BoxSide,
 } from "@sidereal/sim/machine-box";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
+import { gridStorageOf } from "./grid-storage";
+import { recordItemMove } from "./lifecycle";
+import { isOwnStation } from "./own-station";
+import {
+  bumpShipContainerRevision,
+  planContainerReturn,
+} from "./ship-build-queue";
+import { markShipFlightDirty } from "./construction-flight-dirty";
 import { commitPin, itemDefinitions } from "./item-definitions";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -136,9 +150,12 @@ export function fillMachineBox(
   containerId: string,
 ) {
   const { db } = ctx;
-  // A machine counts a gun or a magazine as `item:` and its name; people hold the thing itself.
+  // Only anchored stations can send a component directly to their own grid.
+  const box = db.inventoryContainer.id.find(containerId)!;
+  const itemOf = isOwnStation(db, box.shipId) ? ofHands : handmadeOf;
+  const definitionOf = (product: string) => itemOf(product) ?? stockId(product);
   const next = machineBox(floor, machineId, (product) => {
-    const id = handmadeOf(product) ?? stockId(product);
+    const id = definitionOf(product);
     if (!isInventoryItem(id)) return undefined;
     const def = defs.preview(id);
     const tags = [...itemTags(def)];
@@ -154,7 +171,7 @@ export function fillMachineBox(
   if (!next) return dropMachineBox(ctx, containerId);
   const lying = sidesOf(ctx, containerId);
   for (const { side, id: product, quantity, x, y } of next.holds) {
-    const id = handmadeOf(product) ?? stockId(product);
+    const id = definitionOf(product);
     const at = lying.findIndex(
       (one) =>
         one.side === side &&
@@ -196,7 +213,6 @@ export function fillMachineBox(
     });
   }
   for (const { item } of lying) forget(ctx, item.id);
-  const box = db.inventoryContainer.id.find(containerId)!;
   const { width, height, maxMassKg, policy } = next;
   if (
     box.width !== width ||
@@ -216,4 +232,125 @@ export function fillMachineBox(
   };
   if (old) db.inventoryContainerSlotPolicy.containerId.update(row);
   else db.inventoryContainerSlotPolicy.insert(row);
+}
+
+function spaceNeeded(def: ReturnType<Definitions["preview"]>) {
+  return `${def.name} needs ${def.width} × ${def.height} cells and ${def.massKg} kg`;
+}
+
+/** An anchored station can never visit a freight counter. Refuse only impossible
+ * orders here. A suitable crate need not be empty until collection. */
+export function checkStationProduct(
+  ctx: Context,
+  shipId: string,
+  product: string,
+) {
+  const id = ofHands(product);
+  if (!id || !isOwnStation(ctx.db, shipId)) return;
+  const def = itemDefinitions(ctx).preview(id);
+  const crate = CARGO_CONTAINER_SPECS["cargo-crate-large"];
+  if (
+    def.massKg > crate.maxMassKg ||
+    Math.max(def.width, def.height) > crate.gridWidth ||
+    Math.min(def.width, def.height) > crate.gridHeight
+  )
+    throw Error(
+      `${spaceNeeded(def)}. No cargo crate can hold it. Make it aboard a ship and collect it at a freight counter`,
+    );
+}
+
+/** Called inside the authorised inventory transaction, before the box is refreshed or
+ * dismantled. Plan the whole move first. No merging away an existing item's identity. */
+export function storeStationOutput(
+  ctx: Context,
+  line: LineRow,
+  floor: Floor,
+  machineId: string,
+  cause: { actorId: string; causationId: string },
+) {
+  const { db } = ctx;
+  const goods: Bill = {},
+    bill: Bill = {};
+  for (const [product, count] of Object.entries(
+    handStock(floor, machineId, "out"),
+  )) {
+    const id = ofHands(product);
+    if (!id || !goesToFreight(floor.catalog.get(product)!)) continue;
+    goods[product] = count;
+    bill[id] = (bill[id] ?? 0) + count;
+  }
+  if (!Object.keys(goods).length) return false;
+  const defs = itemDefinitions(ctx);
+  const crates = gridStorageOf(db, line.instanceId).map(({ container }) => ({
+    id: container.id,
+    isShip: true,
+  }));
+  const plan = planContainerReturn(ctx, defs, crates, bill, () => false);
+  if (!plan.ok)
+    throw Error(
+      `No room on the cargo grid. ${spaceNeeded(defs.preview(plan.definitionId))} in a crate on this station`,
+    );
+
+  const source = machineBoxId(line.id, machineId);
+  const shown = sidesOf(ctx, source).filter(({ side }) => side === "out");
+  const touched = new Set<string>();
+  for (const op of plan.ops) {
+    if (op.kind !== "insert") throw Error("Expected a free cargo space");
+    const { definitionId, containerId, x, y, rotated, quantity } = op;
+    const at = shown.findIndex(
+      ({ item }) => item.definitionId === definitionId,
+    );
+    // Until the storage window opens, the line holds counts only.
+    const existing = at < 0 ? undefined : shown.splice(at, 1)[0]!.item;
+    const id = existing?.id ?? ctx.newUuidV4().toString();
+    const item = {
+      id,
+      definitionId,
+      containerId,
+      x,
+      y,
+      rotated,
+      quantity,
+      grade: 1,
+      characterId: "",
+      equipmentSlot: "",
+    };
+    const membership = {
+      itemId: id,
+      containerId,
+      rootContainerId: containerId,
+      rootCharacterId: "",
+    };
+    if (existing) {
+      const member = db.inventoryItemMembership.itemId.find(id)!;
+      db.inventoryItem.id.update({
+        ...existing,
+        containerId,
+        x,
+        y,
+        rotated,
+        quantity,
+      });
+      db.inventoryItemMembership.itemId.update({
+        ...membership,
+        revision: member.revision + 1n,
+      });
+    } else {
+      defs.stage(id, definitionId);
+      db.inventoryItem.insert(item);
+      db.inventoryItemMembership.insert({ ...membership, revision: 1n });
+      commitPin(ctx, defs, id, CRAFTED_ITEM_SOURCE);
+    }
+    recordItemMove(
+      ctx,
+      existing ?? { ...item, containerId: source },
+      item,
+      cause,
+    );
+    touched.add(containerId);
+  }
+  for (const id of touched) bumpShipContainerRevision(ctx, id);
+  markShipFlightDirty(ctx, line.instanceId);
+  handTake(floor, machineId, "out", goods);
+  return true;
 }

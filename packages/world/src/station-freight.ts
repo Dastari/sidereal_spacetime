@@ -60,16 +60,37 @@ export const dockedShips = (ctx: Pick<ReadContext, "db">, stationId: string) =>
     .map((claim) => claim.shipId)
     .sort();
 
-/** True if this waiting Freight exchange row holds any crafted units (#1081, #986). */
-export function freightIsCrafted(
+/** How many units of a row at the Freight exchange were crafted (#1081, #2287). The others were bought. */
+export function craftedFreight(
   db: Pick<ReadContext["db"], "stationFreightOrigin">,
-  freightId: string,
-): boolean {
-  return (
-    db.stationFreightOrigin?.freightId.find(freightId)?.source ===
-    CRAFTED_ITEM_SOURCE
-  );
+  { id, quantity }: Pick<Freight, "id" | "quantity">,
+): number {
+  const origin = db.stationFreightOrigin?.freightId.find(id);
+  return origin?.source === CRAFTED_ITEM_SOURCE
+    ? Math.min(origin.crafted || quantity, quantity)
+    : 0;
 }
+function noteCraftedFreight(
+  { db }: Pick<Context, "db">,
+  freightId: string,
+  crafted: number,
+) {
+  if (!db.stationFreightOrigin) return;
+  const row = { freightId, source: CRAFTED_ITEM_SOURCE, crafted },
+    old = db.stationFreightOrigin.freightId.find(freightId);
+  if (!crafted) {
+    if (old) db.stationFreightOrigin.freightId.delete(freightId);
+  } else if (old) db.stationFreightOrigin.freightId.update(row);
+  else db.stationFreightOrigin.insert(row);
+}
+/** What was made and what was bought go aboard in stacks of their own. */
+const freightLots = (db: ReadContext["db"], row: Freight) => {
+  const crafted = craftedFreight(db, row);
+  return [
+    { source: CRAFTED_ITEM_SOURCE, quantity: crafted },
+    { source: SHOP_ITEM_SOURCE, quantity: row.quantity - crafted },
+  ].filter((lot) => lot.quantity > 0);
+};
 
 /** Put up to `quantity` units into the crates on the cargo grid of a ship (#1241). Returns how many
  * found room; each unit or stack goes whole into one crate. */
@@ -293,25 +314,25 @@ export function deliveryOptions(
     const options = ships.map((ship) => ({
       ...ship,
       loadable: waiting
-        .filter(
-          (row) =>
-            loadShip(
-              ctx,
-              actor,
-              defs,
-              ship.id,
-              row.definitionId,
-              Math.min(
-                row.quantity,
-                defs.preview(row.definitionId).maxStack ?? 1,
-              ),
-              "",
-              freightIsCrafted(ctx.db, row.id)
-                ? CRAFTED_ITEM_SOURCE
-                : SHOP_ITEM_SOURCE,
-              row.grade ?? 1,
-              true,
-            ) > 0,
+        .filter((row) =>
+          freightLots(ctx.db, row).some(
+            ({ source, quantity }) =>
+              loadShip(
+                ctx,
+                actor,
+                defs,
+                ship.id,
+                row.definitionId,
+                Math.min(
+                  quantity,
+                  defs.preview(row.definitionId).maxStack ?? 1,
+                ),
+                "",
+                source,
+                row.grade ?? 1,
+                true,
+              ) > 0,
+          ),
         )
         .map((row) => row.id),
     }));
@@ -406,8 +427,8 @@ export function keepFreight(
   left: number,
   /** What is taken out of a ship always finds a place: it is no reason to refuse the work. */
   most = FREIGHT_QUANTITY_MAX,
-  /** Optional provenance; crafted goods stay marked so withdrawing cannot bypass the #1081 cap. */
-  source?: string,
+  /** Units of these that were crafted. They stay so, and the others do not become it (#1081, #2287). */
+  crafted = 0,
   grade = 1,
 ) {
   const mine = [...ctx.db.stationFreight.by_character.filter(actor.id)];
@@ -429,6 +450,7 @@ export function keepFreight(
       quality,
       ...(grade === 1 ? [] : [grade]),
     ]);
+  const made = same ? craftedFreight(ctx.db, same) : 0;
   if (same)
     ctx.db.stationFreight.id.update({
       ...same,
@@ -449,32 +471,30 @@ export function keepFreight(
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
   }
-  if (source === CRAFTED_ITEM_SOURCE && ctx.db.stationFreightOrigin) {
-    const existing = ctx.db.stationFreightOrigin.freightId.find(id);
-    if (!existing)
-      ctx.db.stationFreightOrigin.insert({
-        freightId: id,
-        source: CRAFTED_ITEM_SOURCE,
-      });
-    else if (existing.source !== CRAFTED_ITEM_SOURCE)
-      ctx.db.stationFreightOrigin.freightId.update({
-        ...existing,
-        source: CRAFTED_ITEM_SOURCE,
-      });
-  }
+  noteCraftedFreight(ctx, id, made + Math.min(crafted, left));
 }
-/** Use up goods that wait there, as the caller has counted them in `freightRow`. */
-export function takeFreight(ctx: Context, row: Freight, quantity: number) {
+/** Use up goods that wait there, as the caller has counted them in `freightRow`. Returns how many of
+ * them were crafted. */
+export function takeFreight(
+  ctx: Context,
+  row: Freight,
+  quantity: number,
+  /** Bought units go first, unless the caller wants others. */
+  crafted?: number,
+): number {
   if (quantity > row.quantity) fail("There are not that many waiting");
-  if (quantity === row.quantity) {
-    ctx.db.stationFreight.id.delete(row.id);
-    ctx.db.stationFreightOrigin?.freightId.delete(row.id);
-  } else
+  const made = craftedFreight(ctx.db, row),
+    taken = crafted ?? Math.max(0, quantity - (row.quantity - made));
+  if (taken > made) fail("There are not that many waiting");
+  if (quantity === row.quantity) ctx.db.stationFreight.id.delete(row.id);
+  else
     ctx.db.stationFreight.id.update({
       ...row,
       quantity: row.quantity - quantity,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
+  noteCraftedFreight(ctx, row.id, made - taken);
+  return taken;
 }
 export const freightRow = (
   ctx: Pick<ReadContext, "db">,
@@ -515,31 +535,26 @@ export function loadFreight(
     )
   )
     fail("Dock your ship at this station first");
-  const itemSource = freightIsCrafted(ctx.db, row.id)
-    ? CRAFTED_ITEM_SOURCE
-    : SHOP_ITEM_SOURCE;
-  const loaded = loadShip(
-    ctx,
-    actor,
-    itemDefinitions(ctx),
-    args.shipId,
-    row.definitionId,
-    row.quantity,
-    causationId,
-    itemSource,
-    row.grade ?? 1,
-  );
+  let loaded = 0,
+    crafted = 0;
+  for (const { source, quantity } of freightLots(ctx.db, row)) {
+    const units = loadShip(
+      ctx,
+      actor,
+      itemDefinitions(ctx),
+      args.shipId,
+      row.definitionId,
+      quantity,
+      causationId,
+      source,
+      row.grade ?? 1,
+    );
+    loaded += units;
+    if (source === CRAFTED_ITEM_SOURCE) crafted += units;
+  }
   if (!loaded)
     fail("No container on the cargo grid of that ship has room for this");
-  if (loaded === row.quantity) {
-    ctx.db.stationFreight.id.delete(row.id);
-    ctx.db.stationFreightOrigin?.freightId.delete(row.id);
-  } else
-    ctx.db.stationFreight.id.update({
-      ...row,
-      quantity: row.quantity - loaded,
-      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-    });
+  takeFreight(ctx, row, loaded, crafted);
   return { row, loaded };
 }
 

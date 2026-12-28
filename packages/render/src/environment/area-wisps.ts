@@ -13,6 +13,11 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AmbienceFog } from "@sidereal/content/ambience";
 import { setMeshRole } from "../mesh-roles";
+import {
+  bindPingFog,
+  PING_FOG_GLSL,
+  PING_FOG_UNIFORMS,
+} from "../sensor-ping/fog";
 import { AREA_FOG_ORDER, type AreaFogNow } from "./area-fog";
 import { rockPlace } from "./rock-place";
 
@@ -44,6 +49,7 @@ uniform vec3 strike;
 uniform vec4 rocks[${ROCKS}];   // place from the ship with its share of strands between, radius
 uniform vec4 ships[${SHIPS}];
 uniform vec3 shade;    // how deep the shadow of a rock is, and where the strike is
+${PING_FOG_GLSL}
 void main(){
  float there=0.,over=0.,dark=0.,free=1.;
  for(int i=0;i<${ROCKS};i++){
@@ -69,7 +75,8 @@ void main(){
  vec2 inFlow=abs(at+fogFlow.xy)/fogFlow.z;
  if(fogFlow.w>0.&&max(inFlow.x,inFlow.y)<.5)
   stream=texture2DLodEXT(fogBody,(at+fogFlow.xy)/fogFlow.z+.5,0.)*fogFlow.w;
- vec2 p=place.xy+(at-stream.xy)*how.x;
+ vec3 ping=pingHue.w>.5?pingFog(at):vec3(0.);
+ vec2 p=place.xy+(at-stream.xy-ping.yz)*how.x;
  vec4 big=texture2DLodEXT(areaNoise,p+place.zw,0.);
  vec4 small=texture2DLodEXT(areaNoise,p*4.-place.zw*2.6,0.);
  vec2 curl=(big.rg-.5)*.42+(small.rg-.5)*.30;
@@ -86,7 +93,7 @@ void main(){
  float veil=smoothstep(.34,.66,small.b*.6+big.b*.4);
  float a=min(.55,1.5*strand*(.35+.65*veil)+veil*.10)*there*clamp(1.+stream.z,0.,1.6);
  if(a<.004&&dark<.004)discard;
- gl_FragColor=vec4((glow*(.55+.75*strand)+strike*how.w*.34*(1.-dark))*a,a+(1.-a)*dark);
+ gl_FragColor=vec4((glow*(.55+.75*strand)+strike*how.w*.34*(1.-dark)+pingHue.rgb*ping.x*(.25+.6*strand))*a,a+(1.-a)*dark);
 }`;
 
 /** A rock or a ship, in the scene, metres from the own ship. */
@@ -135,6 +142,7 @@ export function createAreaWisps(
       uniforms: [
         ...["worldViewProjection", "place", "how", "glow", "strike"],
         ...["rocks", "ships", "shade", "fogFlow", "smoke"],
+        ...PING_FOG_UNIFORMS,
       ],
       samplers: ["areaNoise", "fogBody"],
       needAlphaBlending: true,
@@ -151,6 +159,7 @@ export function createAreaWisps(
   mesh.setEnabled(false);
   const how = new Vector4(),
     flowAt = new Vector4(0, 0, 1, 0),
+    pingHue = new Vector4(),
     color = new Vector3(),
     over = new Array<number>(ROCKS * 4).fill(0),
     clear = new Array<number>(SHIPS * 4).fill(0);
@@ -218,6 +227,9 @@ export function createAreaWisps(
       if (flow) flowAt.copyFrom(flow.place);
       flowAt.w = flow?.share ?? 0;
       material.setVector4("fogFlow", flowAt);
+      bindPingFog(material, scene, (...hue) =>
+        material.setVector4("pingHue", pingHue.set(...hue)),
+      );
       material.setFloat("smoke", fog.smoke ?? 0);
       material.setVector4(
         "how",

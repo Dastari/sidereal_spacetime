@@ -1,3 +1,4 @@
+import type { ContextNotice } from "@sidereal/canvas-ui";
 import { HOLD_REFUSAL } from "@sidereal/sim/salvage";
 import { gradeMark } from "@sidereal/content/material-stock";
 /**
@@ -49,10 +50,8 @@ export interface MiningBeamRow {
 }
 
 function materialLabel(id: string): string {
-  return id
-    .split("-")
-    .map((part) => (part ? part[0]!.toUpperCase() + part.slice(1) : ""))
-    .join(" ");
+  const text = id.replaceAll("-", " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** A rock that is carved, not broken: a massive one, or a large part of one. */
@@ -85,7 +84,9 @@ export function rockContents(
       `${ores.map((id) => materialLabel(id) + (vein.known === false ? "" : gradeMark(id, vein.selectedUnits === vein.remainingUnits && vein.selectedUnits && id === vein.primaryMaterialId ? 2 : 1))).join(", ")} (${
         vein.known === false
           ? "amount not scanned"
-          : `${vein.remainingUnits}/${vein.totalUnits}`
+          : vein.remainingUnits === vein.totalUnits
+            ? `${vein.totalUnits.toLocaleString("en-US")} kg`
+            : `${vein.remainingUnits.toLocaleString("en-US")} of ${vein.totalUnits.toLocaleString("en-US")} kg`
       })`,
     );
     if (vein.known && vein.selectedUnits)
@@ -256,7 +257,7 @@ const NOTICE_HELP: readonly (readonly [word: string, help: string])[] = [
 export function activeMiningNotice(
   db: DbConnection["db"] | null | undefined,
   shipId: string | undefined,
-): { title: string; lines: string[] } | undefined {
+): ContextNotice | undefined {
   if (!db?.ownShipMiningNotice || !shipId) return undefined;
   const row = [...db.ownShipMiningNotice.iter()].find(
     (n) => n.shipId === shipId,
@@ -266,5 +267,9 @@ export function activeMiningNotice(
     "",
     "Install a cargo crate to collect floating ore.",
   ];
-  return { title: row.message, lines: [help] };
+  // It stays full for a long time. Said once, and not again for as long as nothing changes.
+  return {
+    ...{ title: row.message, lines: [help], icon: "cargo", tone: "warning" },
+    ...{ seconds: 10, knownS: 180 },
+  };
 }

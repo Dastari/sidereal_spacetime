@@ -106,9 +106,13 @@ test("a late cut holds the finished picture only until the replacement is ready 
   };
   try {
     show("a");
+    show("a");
     expect(show("a")).toContain("camera-feed:a|");
+    expect(screens.pictured("s", "a")).toBe(true);
     expect(show("b")).toContain("camera-feed:a|");
+    expect(screens.pictured("s", "b")).toBe(false);
     built = "b";
+    show("b");
     show("b");
     expect(show("b")).toContain("camera-feed:b|");
     expect(show("")).toBeUndefined();

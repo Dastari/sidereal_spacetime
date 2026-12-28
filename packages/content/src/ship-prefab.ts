@@ -519,6 +519,13 @@ export interface PrefabServiceLine {
 }
 
 // ---------------------------------------------------------------- component catalog adapter
+/** Heat in watts that a coolant pump brings to the radiators. It stands beside the catalogue and not
+ * in it: the entries of the catalogue are the key of what ships look like from afar. */
+const coolantHeat = new WeakMap<PrefabComponentSpec, number>();
+export const pumpsHeat = (spec: PrefabComponentSpec, watts: number) => {
+  if (watts) coolantHeat.set(spec, watts);
+  return spec;
+};
 /**
  * The subset of the ship component catalog that prefab grammar needs. The catalog itself
  * (ids, stats, art) is owned by SHIPS-COMPONENTS (`ship-components.v1`); adapters map it here.
@@ -4290,6 +4297,8 @@ export interface PrefabStats {
   powerBalanceW: number;
   heatGenerationW: number;
   heatDissipationW: number;
+  /** What the radiators really carry away: without a coolant pump, nothing. */
+  heatUsableW: number;
   heatBalanceW: number;
   mountsBySize: Record<MountSizeId, number>;
   mountsByCategory: Record<string, number>;
@@ -4519,6 +4528,7 @@ export function prefabStats(
   let pd = 0;
   let hg = 0;
   let hd = 0;
+  let pumped = 0;
   let berths = 0;
   for (const m of doc.mounts) {
     const spec = catalog.get(m.component);
@@ -4533,6 +4543,7 @@ export function prefabStats(
     pd += spec.powerDrawW ?? 0;
     hg += spec.heatW ?? 0;
     hd += spec.heatRejectionW ?? 0;
+    pumped += coolantHeat.get(spec) ?? 0;
     berths += spec.berths ?? 0;
   }
   // Roof mount tiles: plinth/ring mass; turret traverse drives draw power and make heat.
@@ -4571,6 +4582,7 @@ export function prefabStats(
     powerBalanceW: pg - pd,
     heatGenerationW: hg,
     heatDissipationW: hd,
+    heatUsableW: Math.min(hd, pumped),
     heatBalanceW: hg - hd,
     mountsBySize,
     mountsByCategory,

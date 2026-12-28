@@ -24,3 +24,17 @@ export const interfaceWork = new WeakMap<Scene, () => InterfaceWork>();
 
 /** Paint and draw just the game interface over a retained picture, without a camera pass. */
 export const drawInterface = new WeakMap<Scene, () => void>();
+
+/** Developer jump recording only. Fixed scope names, never object identifiers. */
+export const jumpWork = new WeakMap<
+  Scene,
+  (
+    scope: "environment" | "stations" | "gates" | "ships" | "preload" | "other",
+  ) => void
+>();
+export const audioDecodeWork = new Set<(elapsedMs: number) => void>();
+
+export const rockWork = new WeakMap<
+  Scene,
+  (workerMs: number, uploadMs: number) => void
+>();

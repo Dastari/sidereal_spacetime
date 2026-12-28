@@ -1,11 +1,14 @@
 /**
  * A room comes into view and goes out of it in a quarter of a second, with
  * everybody and everything in it (#771): a black box as large as the room, drawn
- * after all else, covers what is inside and nothing in front of it.
+ * after all else, covers what is inside and nothing in front of it. When the player stands behind the
+ * room, the camera looks through that box at them: then it covers nothing behind it instead (#2418).
  */
+import { Constants } from "@babylonjs/core/Engines/constants";
 import { Material } from "@babylonjs/core/Materials/material";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -21,17 +24,28 @@ const ABOVE_M = 0.6;
 const OFF_PLANE_M = 0.007;
 /** The outer face of a wall, with its trim, stands this far outside the room. */
 const OUTSIDE_M = 0.2 + OFF_PLANE_M;
+/** So far lamps and frames of an outer door stand off the wall. They go with the room too, but the
+ * near side of a box that covers all that lies past it would take in more than the room. */
+const LAMPS_M = 0.8;
 
 export function createRoomFade(
   scene: Scene,
   parent: TransformNode,
   station: CompiledStation,
 ) {
-  const material = new StandardMaterial("station-room-fade", scene);
-  material.disableLighting = true;
-  material.diffuseColor = material.specularColor = Color3.Black();
-  material.transparencyMode = Material.MATERIAL_ALPHABLEND;
-  material.disableDepthWrite = true;
+  const black = (name: string) => {
+    const material = new StandardMaterial(name, scene);
+    material.disableLighting = true;
+    material.diffuseColor = material.specularColor = Color3.Black();
+    material.transparencyMode = Material.MATERIAL_ALPHABLEND;
+    material.disableDepthWrite = true;
+    return material;
+  };
+  // Its near faces cover all that lies past them, its far faces all that lies before them.
+  const past = black("station-room-fade"),
+    before = black("station-room-fade-before");
+  before.cullBackFaces = false;
+  before.depthFunction = Constants.GREATER;
   const boxes: Mesh[] = [];
   const box = () => {
     const mesh = setMeshRole(
@@ -39,7 +53,7 @@ export function createRoomFade(
       "effect",
     );
     mesh.parent = parent;
-    mesh.material = material;
+    mesh.material = past;
     mesh.isPickable = false;
     // After lamps, glass and signs, which all have to go with the room.
     mesh.alphaIndex = Infinity;
@@ -48,7 +62,28 @@ export function createRoomFade(
     return mesh;
   };
   // Made at once, so that no fade waits for the shader.
-  material.isReady(box());
+  for (const material of [past, before]) material.isReady(box());
+  type Place = ReturnType<typeof stationSpaceRooms>[number];
+  /** The room of the player begins farther from the camera than the middle of this one. */
+  function hidesPlayer({ center: [x, y], from }: Place, own?: Place) {
+    const camera = scene.activeCamera;
+    if (!camera || !own) return false;
+    const [c, s] = [Math.cos(own.angle), Math.sin(own.angle)],
+      [dx, dy] = [x - own.center[0], y - own.center[1]],
+      near = (d: number, half: number) => Math.min(half, Math.max(-half, d)),
+      u = near(c * dx + s * dy, own.half[0]!),
+      v = near(c * dy - s * dx, own.half[1]!),
+      view = parent.computeWorldMatrix(true).multiply(camera.getViewMatrix()),
+      deep = (x: number, y: number, z: number) =>
+        Math.abs(Vector3.TransformCoordinates(new Vector3(x, z, -y), view).z);
+    return (
+      deep(
+        own.center[0] + c * u - s * v,
+        own.center[1] + s * u + c * v,
+        own.from,
+      ) > deep(x, y, from)
+    );
+  }
   /** How far each room is shown; 1 for one that stays. */
   let shares = new Map<string, number>(),
     visible: ReadonlySet<string> = new Set();
@@ -83,11 +118,13 @@ export function createRoomFade(
       const fading = [...next].filter(
         ([id, share]) => share < 1 && station.rooms.get(id)?.kind !== "void",
       );
+      const home =
+        fading.length && own
+          ? stationSpaceRooms(station, new Set([own]))[0]
+          : undefined;
       for (const [i, [id, share]] of fading.entries()) {
-        const { center, half, angle, from, to } = stationSpaceRooms(
-            station,
-            new Set([id]),
-          )[0]!,
+        const place = stationSpaceRooms(station, new Set([id]))[0]!,
+          { center, half, angle, from, to } = place,
           top = to + ABOVE_M,
           // The edge of the floor shows below a room at the end of a deck.
           bottom =
@@ -96,6 +133,7 @@ export function createRoomFade(
             OFF_PLANE_M,
           [c, s] = [Math.cos(angle), Math.sin(angle)],
           deck = station.rooms.get(id)!.deck,
+          hides = hidesPlayer(place, home),
           at = (u: number, v: number) =>
             [center[0] + c * u - s * v, center[1] + s * u + c * v] as const,
           /** The outside of a wall, unless a room that shows has its other face. */
@@ -109,7 +147,7 @@ export function createRoomFade(
               );
               if (beyond && next.has(beyond.id)) return OFF_PLANE_M;
             }
-            return OUTSIDE_M;
+            return hides ? LAMPS_M : OUTSIDE_M;
           },
           [u0, u1, v0, v1] = [
             -half[0] - outside(0, -1),
@@ -122,6 +160,7 @@ export function createRoomFade(
         mesh.position.set(x, (bottom + top) / 2, -y);
         mesh.scaling.set(u1 - u0, top - bottom, v1 - v0);
         mesh.rotation.y = angle;
+        mesh.material = hides ? before : past;
         mesh.visibility = 1 - share;
         mesh.setEnabled(true);
       }
@@ -133,7 +172,8 @@ export function createRoomFade(
     },
     dispose() {
       for (const mesh of boxes) mesh.dispose();
-      material.dispose();
+      past.dispose();
+      before.dispose();
     },
   };
 }

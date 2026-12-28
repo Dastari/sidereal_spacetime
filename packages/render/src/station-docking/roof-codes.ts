@@ -11,26 +11,110 @@ import {
 } from "@sidereal/content/station-sign-text";
 import { stationAirlocks } from "@sidereal/sim/station-airlock";
 import { berthFrame, shipBerths } from "@sidereal/sim/station-docking";
+import { stationToWing, wingToStation } from "@sidereal/sim/station-structure";
+import { roofCells } from "../station-kit/roof-tiles";
 
 /** Letters are drawn this large in a row of the texture. */
 export const CODE_ROW_PX = 128,
   CODE_FONT_PX = 118;
 /** Free of the edge of the roof. */
 const EDGE_M = 1.5;
-/** Beside the airlock, and from the hull. */
-const SIGN_SIDE_M = 9,
-  SIGN_OUT_M = 2.4;
+/** Free round the letters, on the plates under them. */
+export const CODE_MARGIN_M = 0.5;
+/** Free before a wall behind them: it is thick, and its own edge hangs over. */
+const BEHIND_M = 2.2;
 
 export interface StationRoofCode {
   berth: StationBerth;
   text: string;
-  /** Station frame; the letters lie along its axes. */
+  /** Station frame. */
   at: StationPoint;
+  /** Radians against the station: the letters lie along their wing, never past upright. */
+  turn: number;
   /** Height of the texture row on the roof. */
   height: number;
   /** Size of the letters themselves. */
   width: number;
   cap: number;
+}
+
+/** Height of the roof over a point, above the dock deck. */
+export function roofHeight(plan: StationPlan, at: StationPoint) {
+  const dock = plan.rooms.find(({ id }) => id === plan.berths[0]?.room)!.deck;
+  let top = 0;
+  for (const wing of plan.wings) {
+    const [x, y] = stationToWing(wing, at);
+    for (const { wing: id, rect, deck, storeys } of plan.rooms)
+      if (
+        id === wing.id &&
+        x >= rect[0] &&
+        x <= rect[2] &&
+        y >= rect[1] &&
+        y <= rect[3]
+      )
+        top = Math.max(top, (deck - dock + (storeys ?? 1)) * plan.deckPitchM);
+  }
+  return top;
+}
+
+/** The highest room under a point of the station, and the point on its wing. */
+export function roofUnder(plan: StationPlan, at: StationPoint) {
+  return plan.rooms
+    .flatMap((room) => {
+      const wing = plan.wings.find(({ id }) => id === room.wing)!,
+        [x, y] = stationToWing(wing, at),
+        [x0, y0, x1, y1] = room.rect;
+      return room.kind !== "void" && x > x0 && x < x1 && y > y0 && y < y1
+        ? [{ room, wing, at: [x, y] as StationPoint }]
+        : [];
+    })
+    .sort(
+      // Over a hall of two storeys may lie a room of the upper deck.
+      (a, b) =>
+        b.room.deck + b.room.storeys - a.room.deck - a.room.storeys ||
+        b.room.deck - a.room.deck,
+    )[0];
+}
+
+const codeSize = (text: string, height: number) => {
+  const cap =
+    ((height * CODE_FONT_PX) / CODE_ROW_PX) * signFontMetrics.label.cap;
+  return { height, cap, width: signTextWidth(text, cap, "label") };
+};
+/** The middle of the row of whole plates nearest to `at` that holds `size`. */
+function plates(at: number, size: number, first: number, count: number) {
+  const n = Math.min(count, Math.ceil(size / 4 - 1e-6)),
+    from = Math.round((at - first) / 4 - n / 2);
+  return {
+    middle: first + 4 * (Math.min(count - n, Math.max(0, from)) + n / 2),
+    room: 4 * n,
+  };
+}
+/** In the middle of whole plates, and no larger than they are: letters that
+ * stand over the edge of a raised plate seem to float. */
+function onPlates(
+  plan: StationPlan,
+  text: string,
+  at: StationPoint,
+  height: number,
+) {
+  const size = codeSize(text, height),
+    under = roofUnder(plan, at);
+  if (!under) return { ...size, at, turn: 0 };
+  const [x0, y0, x1, y1] = under.room.rect,
+    cells = roofCells(x1 - x0, y1 - y0),
+    free = 2 * CODE_MARGIN_M,
+    x = plates(under.at[0], size.width + free, x0 + cells.x0, cells.columns),
+    y = plates(under.at[1], size.cap + free, y0 + cells.y0, cells.rows);
+  return {
+    ...codeSize(
+      text,
+      height *
+        Math.min(1, (x.room - free) / size.width, (y.room - free) / size.cap),
+    ),
+    at: wingToStation(under.wing, [x.middle, y.middle]),
+    turn: Math.atan(Math.tan((under.wing.angleDeg * Math.PI) / 180)),
+  };
 }
 
 export function stationRoofCodes(plan: StationPlan): StationRoofCode[] {
@@ -40,43 +124,43 @@ export function stationRoofCodes(plan: StationPlan): StationRoofCode[] {
       .filter(({ kind }) => kind !== "pad")
       .map((berth) => [berth, berth.id, 7, 5.5] as const),
     ...stationAirlocks(plan).map((lock) => [lock, "EVA", 5, 4] as const),
-  ].map(([berth, text, height, inM]) => {
+  ].map(([berth, text, full, inM]) => {
     const { at, out } = berthFrame(plan, berth),
-      cap = ((height * CODE_FONT_PX) / CODE_ROW_PX) * signFontMetrics.label.cap,
-      width = signTextWidth(text, cap, "label"),
-      // Over a side wall the word needs more room than above or below one.
-      half = (Math.abs(out[0]) * width + Math.abs(out[1]) * cap) / 2,
-      back = Math.max(inM, EDGE_M + half);
+      inwards = (m: number): StationPoint => [
+        at[0] - out[0] * m,
+        at[1] - out[1] * m,
+      ],
+      size = (height: number) => {
+        const { cap, width } = codeSize(text, height);
+        // Over a side wall the word needs more room than above or below one.
+        const half = (Math.abs(out[0]) * width + Math.abs(out[1]) * cap) / 2;
+        return { height, half };
+      },
+      wanted = size(full),
+      back = Math.max(inM, EDGE_M + wanted.half),
+      low = roofHeight(plan, inwards(1));
+    // A higher roof close behind would hide the letters or be cut by them: then
+    // they are as large as the low roof has room for.
+    let depth = 1;
+    while (
+      depth < back + wanted.half + BEHIND_M &&
+      roofHeight(plan, inwards(depth)) <= low
+    )
+      depth += 0.5;
+    const isShallow = roofHeight(plan, inwards(depth)) > low,
+      room = (depth - 0.5 - EDGE_M - BEHIND_M) / 2,
+      fits = isShallow
+        ? size(full * Math.min(1, Math.max(0.5, room / wanted.half)))
+        : wanted;
     return {
       berth,
       text,
-      at: [at[0] - out[0] * back, at[1] - out[1] * back],
-      height,
-      width,
-      cap,
+      ...onPlates(
+        plan,
+        text,
+        inwards(isShallow ? EDGE_M + fits.half : back),
+        fits.height,
+      ),
     };
   });
-}
-
-/** The numbers beside the airlocks (`StationPlan.detailedOutside`): over the strip between the hull
- * and the ships, which every berth keeps free, and past the reach of the clamps. A pilot looks
- * straight down, so they lie flat and at the height of the codes on the roofs, where no edge covers them. */
-export function stationBerthSigns(plan: StationPlan) {
-  if (!plan.detailedOutside) return [];
-  return shipBerths(plan)
-    .filter(({ kind }) => kind === "collar")
-    .map((berth) => {
-      const { at, along, out } = berthFrame(plan, berth);
-      return {
-        berth,
-        text: berth.id,
-        at: [
-          at[0] + along[0] * SIGN_SIDE_M + out[0] * SIGN_OUT_M,
-          at[1] + along[1] * SIGN_SIDE_M + out[1] * SIGN_OUT_M,
-        ] as StationPoint,
-        /** Inside the wall: the roof whose height the sign has, above the cornice. */
-        roofAt: [at[0] - out[0], at[1] - out[1]] as StationPoint,
-        height: 4,
-      };
-    });
 }

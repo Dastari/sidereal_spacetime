@@ -22,6 +22,8 @@ export interface ShipTrouble {
   readonly losingAir?: boolean;
   /** What to pass on to start the patch. Only while the damage is in reach. */
   readonly patch?: string;
+  /** Hands can patch it too, from closer. */
+  readonly far?: boolean;
 }
 export interface ShipRepairWork {
   readonly label: string;
@@ -208,7 +210,16 @@ export function drawShipTrouble(
       w,
       h: fixed + shown * ROW + (more ? MORE : 0),
     };
-  const danger = state.items.some((item) => item.danger);
+  const danger = state.items.some((item) => item.danger),
+    // Nothing is in reach: say that hands can do it, for nothing.
+    tip =
+      !top &&
+      !state.items.some((item) => item.patch) &&
+      state.items.some((item) => item.far)
+        ? "Go close to patch"
+        : state.items.length > 1
+          ? "Worst first"
+          : "";
   drawPlate(ui, r, {
     accent: danger
       ? palette.red
@@ -238,17 +249,11 @@ export function drawShipTrouble(
       drawIcon(ui, { x: r.x + w - 28, y, w: 16, h: 16 }, "chevron-up", {
         color: palette.muted,
       });
-    } else if (state.items.length > 1)
-      drawText(
-        ui,
-        "Worst first",
-        r.x + w - 12 - textWidth(ui, "Worst first", 13),
-        y + 3,
-        {
-          size: 13,
-          color: palette.muted,
-        },
-      );
+    } else if (tip)
+      drawText(ui, tip, r.x + w - 12 - textWidth(ui, tip, 13), y + 3, {
+        size: 13,
+        color: palette.muted,
+      });
     y += HEAD - 8;
   }
   if (state.work) {

@@ -16,6 +16,8 @@ export type MachineBudget = {
   heatKw: number;
   /** Heat of the reactors for each kW that they make. */
   heatPerKw: number;
+  /** Its radiators could do more, had it another coolant pump. */
+  pumpShort?: boolean;
 };
 type Standing = Pick<FactoryLayout, "machines" | "pieces" | "overhead">;
 
@@ -26,7 +28,7 @@ export function machineBudget(
   catalogRevision: string,
 ): MachineBudget {
   const input = prefabShipSystemsInput(doc, catalogRevision);
-  const { power, heat } = compileShipSystems(input);
+  const { power, heat, issues } = compileShipSystems(input);
   const parts = new Map(input.catalog.components.map((c) => [c.id, c]));
   const reactorHeat = input.components.reduce((sum, { componentId }) => {
     const part = parts.get(componentId);
@@ -38,6 +40,9 @@ export function machineBudget(
     powerKw: power.generationKw - power.modes.cruise.demandKw,
     heatKw: heat.modes.cruise.balanceKw,
     heatPerKw: power.generationKw ? reactorHeat / power.generationKw : 0,
+    ...(issues.some(({ code }) => code === "radiators-pump-limited") && {
+      pumpShort: true,
+    }),
   };
 }
 
