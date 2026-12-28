@@ -110,13 +110,6 @@ it("keeps WebGPU translation confined to the remaining GLSL sites", () => {
   }
   expect(sites).toMatchInlineSnapshot(`
     {
-      "ShaderMaterial": [
-        "character-stage-set",
-        "character-stage-set",
-        "holographic-disc",
-        "orbital-effects",
-        "prefab-ship/orbital-exhaust",
-      ],
       "languageOverride": [
         "environment/ice-material",
         "environment/native-ice-material",
