@@ -4359,6 +4359,9 @@ export type OwnStationPower = __Infer<typeof OwnStationPower>;
 export const OwnStationRole = __t.object("OwnStationRole", {});
 export type OwnStationRole = __Infer<typeof OwnStationRole>;
 
+export const OwnStationRooms = __t.object("OwnStationRooms", {});
+export type OwnStationRooms = __Infer<typeof OwnStationRooms>;
+
 export const OwnStationState = __t.object("OwnStationState", {});
 export type OwnStationState = __Infer<typeof OwnStationState>;
 
@@ -7819,6 +7822,16 @@ export const StationRole = __t.object("StationRole", {
   role: __t.string(),
 });
 export type StationRole = __Infer<typeof StationRole>;
+
+export const StationRoomContent = __t.object("StationRoomContent", {
+  key: __t.string(),
+  stationId: __t.string(),
+  planId: __t.string(),
+  planRevision: __t.u32(),
+  roomId: __t.string(),
+  contentJson: __t.string(),
+});
+export type StationRoomContent = __Infer<typeof StationRoomContent>;
 
 export const StationRoomFight = __t.object("StationRoomFight", {
   id: __t.string(),
