@@ -28,6 +28,7 @@ export type TransitRow = {
 export interface TransitHooks {
   read(shipId: string): TransitRow | null | undefined;
   write(row: TransitRow): void;
+  arrival?(flight: TransitFlight, update?: TransitRow): void;
   ready(shipId: string): boolean;
   /** True while nothing has actually been lost: the pilot still holds the seat
    * and power has not been solved as off. Compiles may be pending. */

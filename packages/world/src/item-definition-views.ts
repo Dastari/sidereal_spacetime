@@ -10,7 +10,7 @@ import { readGameShipInstance } from "./game-ship-access-authority";
 import { stationPlace } from "./station-visit";
 import { reachableCargoItems } from "./scoped-inventory-authority";
 import { groundItemsInSight } from "./inventory-operations";
-import { secondHandIds } from "./second-hand-tables";
+import { shopsInView } from "./station-shops";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
@@ -72,11 +72,18 @@ export function visibleItemIds(ctx: ReadContext) {
       ids.add(item.id);
   for (const id of deckCargoItemIds(ctx)) ids.add(id);
   for (const item of groundItemsInSight(ctx)) ids.add(item.id);
-  // What lies in the second-hand corners of the station one is on (#1438).
+  // Second-hand pins, rolls and effects follow the same shop as the listing.
   const actor = activeCharacterFor(ctx.db, ctx.sender),
     station = actor && stationPlace(ctx, actor);
-  if (station)
-    for (const id of secondHandIds(ctx, station.stationId)) ids.add(id);
+  if (station) {
+    const stock = [
+      ...(ctx.db.stationSecondHand?.by_station.filter(station.stationId) ?? []),
+    ];
+    if (stock.length) {
+      const shops = new Set(shopsInView(ctx)?.shops.map((shop) => shop.id));
+      for (const row of stock) if (shops.has(row.shopId)) ids.add(row.itemId);
+    }
+  }
   return ids;
 }
 /** What lies in crates: all of it on the viewer's own ship, elsewhere only what they reach (#1786).

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -27,7 +27,9 @@ import { decalInk } from "../prefab-ship/decals";
 import { buildStructure } from "@sidereal/sim/structure/build";
 import { structureOfShip } from "@sidereal/sim/structure/from-ship";
 import { structureDecals } from "./marks";
-import { createShipStructure } from "./ship";
+import { shipBuffers } from "./ship-buffers";
+import type { Message } from "./work";
+import { createShipStructure, planShipStructure } from "./ship";
 import {
   configureShipStructure,
   replacedByStructure,
@@ -305,3 +307,73 @@ it("a Watch ship shows its number large on the left fin, upright with the bow to
     expect(seen[0]!.w * 0.92, id).toBeGreaterThan(wide);
   }
 });
+
+it.each(["flight", "deck"] as const)(
+  "transferred %s buffers preserve placement, geometry and cabin light",
+  async (view) => {
+    const scene = makeScene(),
+      planned = planShipStructure(scene, wren, catalog, view, {}),
+      built = planned.build();
+    const messages: string[] = [];
+    class TestWorker {
+      onmessage!: (e: unknown) => void;
+      terminate() {}
+      postMessage(message: Message) {
+        const { id, request } = structuredClone(message);
+        messages.push(request.kind);
+        if (request.kind !== "ship" && request.kind !== "plan")
+          throw Error("Unexpected work");
+        const value =
+          request.kind === "ship"
+            ? { ship: shipBuffers(request.task) }
+            : { built: buildStructure(request.input) };
+        queueMicrotask(() =>
+          this.onmessage({ data: { id, value: structuredClone(value) } }),
+        );
+      }
+    }
+    vi.stubGlobal("location", { search: "?structureWorker=1" });
+    vi.stubGlobal("Worker", TestWorker);
+    try {
+      const batch = view === "deck" ? await planned.buildAhead() : undefined;
+      const prepared = await planned.prepare(batch);
+      expect(messages).toEqual(view === "deck" ? ["plan", "ship"] : ["ship"]);
+      expect(prepared).toBeDefined();
+      const make = (warm: boolean) =>
+        createShipStructure(
+          scene,
+          new TransformNode("bank", scene),
+          wren,
+          catalog,
+          view,
+          {
+            planned,
+            controls: playback(),
+            decals: [],
+            ...(warm ? { prepared } : { built }),
+          },
+        );
+      const old = make(false),
+        fresh = make(true);
+      expect(fresh.decals).toEqual(old.decals);
+      expect(fresh.cabinLamps).toEqual(old.cabinLamps);
+      expect(fresh.meshes.length).toBe(old.meshes.length);
+      fresh.meshes.forEach((m, i) => {
+        const prior = old.meshes[i]!;
+        expect(m.metadata.authoredStudy.placementRanges).toEqual(
+          prior.metadata.authoredStudy.placementRanges,
+        );
+        expect(m.getIndices()).toEqual(prior.getIndices());
+        expect(m.getVerticesDataKinds()).toEqual(prior.getVerticesDataKinds());
+        for (const kind of prior.getVerticesDataKinds())
+          expect(m.getVerticesData(kind)).toEqual(prior.getVerticesData(kind));
+      });
+      old.dispose();
+      fresh.dispose();
+    } finally {
+      scene.dispose();
+      vi.unstubAllGlobals();
+    }
+  },
+  30000,
+);

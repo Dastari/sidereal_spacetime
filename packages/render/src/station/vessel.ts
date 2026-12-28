@@ -19,6 +19,7 @@ import {
   readStationDeckId,
   stationDeckId,
 } from "@sidereal/sim/station-structure";
+import { seatSteps } from "@sidereal/sim/station-seats";
 import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import {
@@ -79,6 +80,8 @@ import { createStationOverview } from "./overview";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationInside } from "./surround";
 import { createStationPieces } from "./pieces";
+import { stationFloorSteps } from "@sidereal/sim/station-floor-signs";
+import { stepUntil } from "../steps";
 import {
   attachStationScreens,
   type ScreenPerson,
@@ -138,6 +141,19 @@ interface Displayed {
   heading: number;
 }
 
+/** Of a picture in play, for the signs of rooms that came into view. */
+const SIGNS_MS = 3;
+/** Of a picture in play, for the seats of a new station. */
+const SEATS_MS = 6;
+/** Where people sit on a station that is new here, worked out before it is built
+ * and with pictures in between: some 0.1 s on Keystone. */
+export async function seatStationAhead(input: StationInput) {
+  const station = hostedStation({ ...input, stationId: input.id });
+  if (!station) return;
+  const work = seatSteps(station);
+  while (!stepUntil(work, performance.now() + SEATS_MS))
+    await new Promise<void>((next) => setTimeout(next));
+}
 export function createStationVessel(
   scene: Scene,
   parent: TransformNode,
@@ -262,22 +278,29 @@ export function createStationVessel(
   let signs: AttachedStationSigns | undefined,
     guide: StationGuide | undefined,
     signsLeft = !globalThis.document?.fonts,
-    dark: ReadonlySet<string> = new Set(),
-    disposed = false;
-  // Letters are drawn once, so they wait for their typefaces.
+    dark: ReadonlySet<string> = new Set();
+  // Letters are drawn once, so they wait for their typefaces. Where the words
+  // on the floor go takes long to find out, so `update` does it in small steps.
+  let signsAhead: ReturnType<typeof stationFloorSteps> | undefined;
   void globalThis.document?.fonts?.ready.then(() => {
-    if (disposed) return;
+    signsAhead = stationFloorSteps(view.station.plan, view.station.furnish);
+  });
+  function makeSigns(until: number) {
+    if (!signsAhead) return;
     try {
+      if (!stepUntil(signsAhead, until)) return;
+      signsAhead = undefined;
       signs = attachStationSigns(scene, parent, view, {
         signKit: options.signKit,
         factionId: input.factionId,
         furnished: !!options.pieces?.dress,
       });
     } catch (error) {
+      signsAhead = undefined;
       signsLeft = true;
       console.warn("station signs unavailable", error);
     }
-  });
+  }
   const people = (
     state: StationSceneState,
     displayed: Displayed,
@@ -450,7 +473,8 @@ export function createStationVessel(
       );
     },
     /** The first look at the rooms and signs is complete. */
-    settled: () => view.settled() && (signs !== undefined || signsLeft),
+    settled: () =>
+      view.settled() && ways.settled() && (signs?.settled() ?? signsLeft),
     /** `dt` Infinity: the first look, with doors already where they belong.
      * With `sliceMs` it stops after that time and goes on in the next frame. */
     update(
@@ -579,12 +603,20 @@ export function createStationVessel(
           reducedMotion: state.reducedMotion,
         }) || changed;
       if (live) {
-        const drawn = ways.draw(at, toCamera, view.rooms.visible);
+        const drawn = ways.draw(
+          at,
+          toCamera,
+          view.rooms.visible,
+          dt === Infinity ? (sliceMs ?? Infinity) : undefined,
+        );
         const of = [ways.glows(), batteries?.glows() ?? none];
         if (of.some((cards, i) => cards !== soft.of[i]))
           soft = { of, all: of.flat() };
         changed = view.addGlow(soft.all) || drawn || changed;
-      }
+      } else if (sliceMs !== undefined && !parent.isEnabled())
+        ways.ahead(deck, at, toCamera, view.rooms.visible, sliceMs);
+      const signsMs = dt === Infinity ? (sliceMs ?? Infinity) : SIGNS_MS;
+      if (!signs) makeSigns(performance.now() + signsMs);
       if (!signs) return changed;
       if (guide !== state.stationGuide)
         signs.setGuide((guide = state.stationGuide));
@@ -603,6 +635,7 @@ export function createStationVessel(
           frame,
           performance.now() / 1000,
           state.reducedMotion ?? false,
+          signsMs,
         ) || changed
       );
     },
@@ -708,7 +741,6 @@ export function createStationVessel(
     },
     pages,
     dispose() {
-      disposed = true;
       pages?.dispose();
       screens.dispose();
       cameras.dispose();

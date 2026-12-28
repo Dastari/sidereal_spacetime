@@ -172,6 +172,9 @@ export function openOwnStationService(
             "Make a station core in a heavy fabricator and load it on your cargo grid. Place it from the helm.",
         },
       ];
+    const aboard = [...db.ownCharacters.iter()].some(
+      (c) => c.shipId === own.shipId,
+    );
     const list = guests(),
       full = list.length >= OWN_STATION.guests,
       known = new Set(list.map((g) => g.name)),
@@ -185,15 +188,19 @@ export function openOwnStationService(
         id: "station-build",
         text: "Build on this station",
         pending,
-        disabled:
-          !build ||
-          ![...db.ownCharacters.iter()].some((c) => c.shipId === own.shipId),
+        disabled: !build || !aboard,
         run: () => void openStationBuilder(),
       },
       {
         kind: "text",
         tone: "normal",
-        text: "Go aboard to build. Materials come from your station and docked cargo grids. Stay aboard to work by hand, or fit a powered drone bay. Learn new finishes at a research desk under Parts and patterns.",
+        text: aboard
+          ? "Add hull tiles, then place a room. Use a cargo hold for machines. Build by hand while aboard, or fit a powered drone bay."
+          : "At the helm, select this station within 3 km. Once the core unfolds, choose Dock for me. Leave the helm and walk through the airlock.",
+      },
+      {
+        kind: "text",
+        text: "Bring materials on your cargo grid. Building uses crates on this station and on your ships docked here. Learn finishes at a research desk under Parts and patterns.",
       },
       {
         kind: "text",

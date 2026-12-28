@@ -15,7 +15,7 @@ import type { StationRoomStyle } from "../station/layout";
 import { cargoBay } from "./cargo-bay";
 import { stampFacade, stampFacadeCorner } from "./facade-pieces";
 import { litChannel, landingFloor, landingTaken } from "./hangar-floor";
-import type { StationKit, StationKitLayer } from "./kit-file";
+import { stampSteps, type StationKit, type StationKitLayer } from "./kit-file";
 import {
   STATION_FIXED_PAINT_ROW,
   stationHasBand,
@@ -68,6 +68,7 @@ type Kinds =
   | "roofGlass"
   | "roofEdge"
   | "front"
+  | "frontSteps"
   | "pylon"
   | "gunPlatform"
   | "roofItem"
@@ -197,6 +198,17 @@ export function stationKitPieces(
     faction?: StationKitFaction;
   } = {},
 ): Pick<StationPieceSet, Kinds> {
+  function drawFront(
+    active: StationKit,
+    sink: StationSink,
+    { front, part, room }: Parameters<NonNullable<StationPieceSet["front"]>>[1],
+  ) {
+    const layer = FRONT_LAYER[part],
+      own = { lod: options.hullLod, room };
+    stampFacade(active, sink, front.facade, layer, own);
+    if (layer === "beam") return;
+    stampFacadeCorner(active, sink, front, layer, own);
+  }
   /** A run of faces that look to +Y, from `start` along +X. */
   const faces = (
     sink: StationSink,
@@ -575,13 +587,9 @@ export function stationKitPieces(
       }
     },
     /** Several walls as one front, composed from large blocks. */
-    front(sink, { front, part, room }) {
-      const layer = FRONT_LAYER[part],
-        own = { lod: options.hullLod, room };
-      stampFacade(kit, sink, front.facade, layer, own);
-      if (layer === "beam") return;
-      stampFacadeCorner(kit, sink, front, layer, own);
-    },
+    front: (sink, spec) => drawFront(kit, sink, spec),
+    frontSteps: (sink, spec) =>
+      stampSteps(kit, (pieces) => drawFront(pieces, sink, spec)),
     roofItem(sink, { component }) {
       const item = KIT_ROOF_ITEMS[component];
       if (!item) return;
