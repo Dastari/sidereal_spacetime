@@ -90,11 +90,8 @@ test("Keystone room and sight match the exact position through a doorway and on 
     };
     let doors = new Map<string, ReadonlySet<string>>();
     const move = (localX: number, localY: number) => {
-      const actor = saveWalkStep(ctx, {
-        ...db.character.id.find(characterId)!,
-        localX,
-        localY,
-      });
+      const actor = { ...db.character.id.find(characterId)!, localX, localY };
+      saveWalkStep(ctx, actor);
       syncStationSight(db, actor, doors, true);
       check();
     };
