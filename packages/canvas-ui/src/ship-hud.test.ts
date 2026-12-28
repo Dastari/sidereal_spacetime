@@ -14,6 +14,7 @@ import {
   playerStatusRect,
   sidePanelRect,
 } from "./action-bar";
+import { youRect } from "./you";
 import { drawHelmStrip } from "./helm-strip";
 import * as meters from "./kit/charts/meters";
 import { kitFixture } from "./kit/test-fixture";
@@ -31,7 +32,9 @@ test("ship HUD follows view context while EVA retains character controls", () =>
 });
 test("helm stays compact and keeps the full crew status separate", () => {
   expect(playerStatusRect(1280, 720, true)).toMatchObject({ w: 244, h: 111 });
-  expect(playerStatusRect(1280, 720, false)).toMatchObject({ w: 320, h: 232 });
+  // A small screen has the plate, a wide one the ring.
+  expect(playerStatusRect(960, 720, false)).toMatchObject({ w: 284, h: 232 });
+  expect(playerStatusRect(1280, 720, false)).toEqual(youRect(720));
 });
 const ship: ShipHudState = {
   flight: "Core powered",
@@ -670,7 +673,7 @@ test("stands the panel of a lift beside the quick slots, or over them", () => {
       panel: sidePanelRect(width, { interaction, bar }, 60, size),
     };
   };
-  const small = at(1280, 720),
+  const small = at(1100, 720),
     wide = at(1920, 1080);
   expect(small.panel.x).toBeLessThan(small.bar.x + small.bar.w);
   expect(small.panel.y + small.panel.h).toBeLessThan(small.bar.y);
