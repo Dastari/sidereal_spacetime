@@ -347,7 +347,8 @@ export function shipSystems(
     // Hold through rapid solver changes so marginal supply cannot strobe.
     if (power && !power.corePowered) {
       screenAt = now + 450;
-      if (power.generationW <= 0 && power.energyJ <= 0) machineryAt = now + 450;
+      if (power.generationW === 0 && power.energyJ === 0)
+        machineryAt = now + 450;
     }
     if (power?.brownout) recoveryAt = now + 450;
     const loss = controls.wreck
@@ -367,8 +368,11 @@ export function shipSystems(
     // The solver publishes delivered watts (including storage charging).
     // Demand divided by delivered watts would show full load almost constantly.
     const load =
-      power && ratedW > 0 ? fraction(power.generationW / ratedW) : undefined;
-    const generating = power ? power.generationW > 0 : undefined;
+      power && power.generationW >= 0 && ratedW > 0
+        ? fraction(power.generationW / ratedW)
+        : undefined;
+    const generating =
+      power && power.generationW >= 0 ? power.generationW > 0 : undefined;
     // A ship seen for the first time shows as it is, without the fade.
     const dt = (now - (darkAt ?? -Infinity)) / 1000;
     runningDark = advanceDark(runningDark, !!state?.dark, dt, reduced);
