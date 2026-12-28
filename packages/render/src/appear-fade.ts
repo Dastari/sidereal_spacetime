@@ -58,7 +58,8 @@ export function canAppear<T extends Pick<Node, "metadata">>(node: T): T {
   return node;
 }
 const ROLES = new Set(["remote", "crew"]);
-function appears(mesh: Node) {
+/** Whether it is, or hangs below, something that can fade: a stand-in for it needs the same shader. */
+export function appears(mesh: Node) {
   if (ROLES.has(mesh.metadata?.role)) return true;
   for (let node: Node | null = mesh; node; node = node.parent)
     if (node.metadata?.appears) return true;
@@ -133,7 +134,9 @@ class AppearFade extends MaterialPluginBase {
     _scene: Scene,
     mesh: AbstractMesh,
   ) {
-    defines.APPEARS = appears(mesh);
+    // What opens for the player leaves pixels out anyway: one shader serves it with a fade and without. At
+    // rest the number is 1, and nothing is left out.
+    defines.APPEARS = appears(mesh) || !!defines.SEE_PLAYER;
   }
   override getCustomCode(
     type: string,

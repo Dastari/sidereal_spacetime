@@ -1,3 +1,4 @@
+import { publicRockId } from "./public-rock";
 import { VICINITY_STEP_M, vicinityOf } from "./ship-place";
 import {
   gradeMark,
@@ -385,7 +386,7 @@ function projectSalvage(
     pulledMount: beam?.mountId ?? "",
     pullSeconds: beam ? Number(beam.endMicros - beam.startMicros) / 1e6 : 0,
     // Fractures carry their original rock id before the first tilde.
-    oreRock: looseKg > 0 ? row.sourceId.split("~", 1)[0]! : "",
+    oreRock: looseKg > 0 ? publicRockId(row.sourceId.split("~", 1)[0]!) : "",
     looseKg,
   };
 }

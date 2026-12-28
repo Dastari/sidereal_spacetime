@@ -157,15 +157,21 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
     return tall(value, r.w, size);
   }
 
-  /** One skill with its ranks and its nodes. Without `paint` it only measures. */
+  /** One skill with its ranks and its nodes. Without a viewport it only measures. */
   function card(
     card: SkillDefinition | LinksCard,
     r: Rect,
     state: ProgressState,
     level: number,
     pending: boolean,
-    paint: boolean,
+    viewport?: Rect,
   ): number {
+    // Keep a line of overscan. Always lay out the full page and register
+    // its controls so a key or controller can scroll to an unseen skill.
+    const visible = (y: number, height: number) =>
+      viewport &&
+      y + height > viewport.y - 26 &&
+      y < viewport.y + viewport.h + 26;
     const skill = card.id === "links" ? undefined : card,
       live = !skill || ready(skill);
     const { free } = progressSummary(state);
@@ -177,12 +183,14 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
       w = r.w - 32;
     let y = r.y + 14;
     const say = (value: string, size: number, color: string, width = w) => {
-      y += paint
-        ? prose(value, { x, y, w: width, h: 0 }, size, color)
-        : tall(value, width, size);
+      const height = tall(value, width, size);
+      if (visible(y, height))
+        ui.paragraph(value, { x, y, w: width, h: 0 }, size, color);
+      y += height;
     };
-    if (paint) {
+    if (visible(r.y, r.h))
       drawSurface(ui, r, { kind: live ? "raised" : "inset" });
+    if (visible(y, 24)) {
       drawIcon(ui, { x, y, w: 24, h: 24 }, ICONS[card.id], {
         color: live ? palette.blue : palette.muted,
       });
@@ -210,7 +218,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
       y += 6;
     }
     if (skill?.trainedBy) {
-      if (paint)
+      if (visible(y, 8))
         drawMeterBar(
           ui,
           { x, y, w, h: 8 },
@@ -238,7 +246,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
       const side = live ? 118 : 0,
         top = y,
         width = w - (side && side + 14);
-      if (paint) {
+      if (visible(y, 44)) {
         drawText(ui, title, x, y, {
           name: !node.masters,
           size: node.masters ? 15 : 18,
@@ -256,22 +264,23 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
             tone: "warning",
             align: "right",
           });
-        else {
-          const verb = node.masters ? "Master" : "Learn";
-          drawButton(
-            ui,
-            "learn-" + node.id,
-            node.cost === 1 ? verb : `${verb} · ${node.cost}`,
-            { x: x + w - side, y, w: side, h: 44 },
-            () => actions.learnTalent?.(node.id),
-            {
-              variant: refusal ? "secondary" : "primary",
-              disabled: !!refusal || pending || !actions.learnTalent,
-              reason: refusal,
-              description: `${verb} ${node.name} for ${points(node.cost)}. ${node.text}`,
-            },
-          );
-        }
+      }
+      const disabled = !!refusal || pending || !actions.learnTalent;
+      if (viewport && !have && live && (!disabled || visible(y, 44))) {
+        const verb = node.masters ? "Master" : "Learn";
+        drawButton(
+          ui,
+          "learn-" + node.id,
+          node.cost === 1 ? verb : `${verb} · ${node.cost}`,
+          { x: x + w - side, y, w: side, h: 44 },
+          () => actions.learnTalent?.(node.id),
+          {
+            variant: refusal ? "secondary" : "primary",
+            disabled,
+            reason: refusal,
+            description: `${verb} ${node.name} for ${points(node.cost)}. ${node.text}`,
+          },
+        );
       }
       y += node.masters ? 22 : 26;
       if (node.joins)
@@ -291,7 +300,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
       const ability = abilityOf(id);
       if (!ability || !state.owned.includes(id)) return;
       const slot = state.abilities?.find((a) => a.id === id)?.slot ?? -1;
-      if (paint) {
+      if (viewport) {
         let left = x;
         left +=
           drawText(
@@ -340,7 +349,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
     ]) {
       if (node.final && node === nodes.find((n) => n.final)) {
         y += 4;
-        if (paint)
+        if (visible(y, 26))
           drawText(ui, "Final skill: choose one of two", x, y, {
             size: 15,
             color: palette.gold,
@@ -348,7 +357,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
           });
         y += 26;
       }
-      if (paint) drawSeparator(ui, { x, y, w, h: 1 });
+      if (visible(y, 1)) drawSeparator(ui, { x, y, w, h: 1 });
       y += 12;
       offer(node, node.name, "Learned");
       keys(node.id);
@@ -449,7 +458,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
         const row = ORDER.slice(i, i + columns);
         const height = Math.max(
           ...row.map((skill) =>
-            card(skill, { x, y, w: width, h: 0 }, state, level, pending, false),
+            card(skill, { x, y, w: width, h: 0 }, state, level, pending),
           ),
         );
         row.forEach((skill, n) =>
@@ -459,7 +468,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
             state,
             level,
             pending,
-            true,
+            view.viewport,
           ),
         );
         y += height + gap;

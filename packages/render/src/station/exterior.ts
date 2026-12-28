@@ -36,6 +36,7 @@ import type { ShaderPriority } from "../shader-budget";
 import { setMeshRole } from "../mesh-roles";
 import { opensForShip } from "../see-player";
 import { projectedRadiusPx } from "../presentation-lod";
+import { berthFrame } from "@sidereal/sim/station-docking";
 import { roomsSeenFromSpace } from "@sidereal/sim/station-visibility";
 import {
   createStationGeometry,
@@ -58,11 +59,7 @@ import { createGlassFade, GLASS_FADE_MS } from "./glass-fade";
 import { createStationGlow, stationGlowCards } from "./glow-cards";
 import { stationRoofBatteries, stationRoofFields } from "./roof-fields";
 import { createStationRoofPrint } from "./roof-print";
-import {
-  createStationRoom,
-  stationRoomSteps,
-  type StationRoomView,
-} from "./room-mesh";
+import { stationRoomSteps, type StationRoomView } from "./room-mesh";
 import {
   createStationTilt,
   roofCover,
@@ -250,6 +247,95 @@ function* tiltRoom(
       yield* tilt.addSteps(mesh, cover);
 }
 
+/** Static rooms on a pilot's approach. The shell may itself still be in
+ * progress, so the two builders share a parent and tilt list from the outset.
+ * Preparing a room never changes the visibility set, panes, lights or roofs. */
+function dockRooms(
+  scene: Scene,
+  parent: TransformNode,
+  station: CompiledStation,
+  pieces: StationPieceSet,
+  materials: StationMaterials,
+) {
+  const near = new TransformNode("station-near", scene);
+  near.parent = parent;
+  const tilt = createStationTilt(),
+    rooms = new Map<string, StationRoomView>(),
+    bays = new Map<string, StationRoomView>(),
+    hangars = new Map<string, StationRoomView>();
+  type Part = "glass" | "bay" | "hangar";
+  const targets = { glass: rooms, bay: bays, hangar: hangars };
+  const pending = new Map<string, Generator<unknown, void>>();
+  function* make(part: Part, id: string): Generator<unknown, void> {
+    const work = stationRoomSteps(
+      scene,
+      part === "hangar" ? parent : near,
+      station,
+      id,
+      pieces,
+      materials,
+      true,
+    );
+    const first = work.next();
+    if (first.done) return;
+    // The first step only creates the root. Hide it before adding any mesh.
+    first.value.setEnabled(false);
+    yield;
+    const room = yield* work;
+    if (!room) return;
+    if (part !== "hangar")
+      yield* tiltRoom(
+        tilt,
+        room,
+        materials,
+        part === "glass"
+          ? roofCover(station, id, station.plan.deckPitchM - ROOF_DROP_M)
+          : undefined,
+      );
+    targets[part].set(id, room);
+  }
+  function ready(part: Part, id: string, until = Infinity) {
+    if (targets[part].has(id)) return true;
+    const key = part + ":" + id;
+    let work = pending.get(key);
+    if (!work) pending.set(key, (work = make(part, id)));
+    if (!stepUntil(work, until)) return false;
+    pending.delete(key);
+    return true;
+  }
+  function* approach(berthId: string): Generator<[Part, string]> {
+    const { plan } = station;
+    const berth = plan.berths.find((b) => b.id === berthId);
+    if (!berth || berth.kind !== "pad") return;
+    yield ["bay", berth.room];
+    if (berth.hangar) yield ["hangar", berth.hangar];
+    for (const id of roomsSeenFromSpace(station, berthFrame(plan, berth).at))
+      yield ["glass", id];
+  }
+  let current: string | undefined;
+  let next: [Part, string][] = [];
+  return {
+    near,
+    tilt,
+    rooms,
+    bays,
+    hangars,
+    ready,
+    prepare(berthId: string) {
+      if (current !== berthId) {
+        current = berthId;
+        next = [...approach(berthId)];
+      }
+      if (!next.length) return;
+      const until = performance.now() + BUILD_SLICE_MS;
+      while (next.length && performance.now() < until) {
+        if (!ready(...next[0]!, until)) break;
+        next.shift();
+      }
+    },
+  };
+}
+
 /** Hands back control between its parts, so it can be spread over frames. */
 function* buildExterior(
   scene: Scene,
@@ -257,17 +343,15 @@ function* buildExterior(
   station: CompiledStation,
   pieces: StationPieceSet,
   materials: StationMaterials,
+  dock: ReturnType<typeof dockRooms>,
   fields: readonly StationRoofField[],
   glowOn?: () => boolean,
   farParts?: (sink: StationSink, plan: StationPlan) => void,
 ) {
   const { plan } = station;
-  const near = new TransformNode("station-near", scene),
+  const { near, tilt, bays, rooms, hangars } = dock,
     outsideParts = [scene, 0, false, OUTSIDE_PART_M] as const;
-  near.parent = parent;
   const roofs = new Map<string, Mesh>();
-  /** Leaves out what the camera cannot see from where it leans. */
-  const tilt = createStationTilt();
   type Built = ReturnType<typeof createStationGeometry>;
   /** Lamps light the plates round them; the sun and the stars do the rest. Nobody
    * washes a station in a rock: it is dark with dirt between its lamps. */
@@ -706,7 +790,6 @@ function* buildExterior(
       scenery,
     ].map(cards),
     roofCards = [...bayRoofs].map(([id, roof]) => [id, cards(roof)] as const),
-    bays = new Map<string, StationRoomView>(),
     halls: StationRoomView[] = [];
   // A cargo bay is open to space, so its room belongs to the outside too.
   for (const id of cargoRooms(station)) {
@@ -884,10 +967,10 @@ function* buildExterior(
     },
     roofs,
     panes,
-    rooms: new Map<string, StationRoomView>(),
+    rooms,
     bays,
     /** Rooms under landing pads, and whether one is all there is to see. */
-    hangars: new Map<string, StationRoomView>(),
+    hangars,
     dark: undefined as boolean | undefined,
     seen: new Set<string>() as ReadonlySet<string>,
     center,
@@ -972,6 +1055,7 @@ export function createStationExteriors(
     key: string;
     root: TransformNode;
     built?: BuiltExterior;
+    dock?: ReturnType<typeof dockRooms>;
     /** What is left to build, for a station the player is inside of. */
     work?: ReturnType<typeof buildExterior>;
     fade?: ReturnType<typeof createFadeIn>;
@@ -1148,8 +1232,10 @@ export function createStationExteriors(
       options.paintSets,
       pose.factionId,
     );
+    const dock = dockRooms(scene, root, structure, pieces, materials);
     found = {
       key,
+      dock,
       root,
       structure,
       materials,
@@ -1162,6 +1248,7 @@ export function createStationExteriors(
         structure,
         pieces,
         materials,
+        dock,
         (options.roofFields ?? stationRoofFields)(structure.plan),
         options.glow,
         options.farParts,
@@ -1203,7 +1290,7 @@ export function createStationExteriors(
   }
   /** Swaps the glow for clear glass and the real room, by the server's rule. */
   function lookIn(
-    { root, structure, materials, built, glass }: Entry,
+    { root, structure, materials, built, glass, dock }: Entry,
     at: StationPoint,
   ) {
     if (!structure || !materials || !built || !pieces) return false;
@@ -1212,29 +1299,7 @@ export function createStationExteriors(
     if (next.size === seen.size && [...next].every((id) => seen.has(id)))
       return false;
     built.seen = next;
-    for (const id of next)
-      if (!rooms.has(id)) {
-        const room = createStationRoom(
-          scene,
-          built.near,
-          structure,
-          id,
-          pieces,
-          materials,
-          true,
-        );
-        if (room) {
-          rooms.set(id, room);
-          finishSteps(
-            tiltRoom(
-              built.tilt,
-              room,
-              materials,
-              roofCover(structure, id, structure.plan.deckPitchM - ROOF_DROP_M),
-            ),
-          );
-        }
-      }
+    for (const id of next) dock!.ready("glass", id);
     const now = performance.now();
     for (const id of new Set([...seen, ...next]))
       if (seen.has(id) !== next.has(id))
@@ -1261,18 +1326,7 @@ export function createStationExteriors(
     hangar: StationHangarSeen | undefined,
   ) {
     const { hangars: rooms } = built;
-    if (hangar && !rooms.has(hangar.room)) {
-      const room = createStationRoom(
-        scene,
-        own.root,
-        own.structure!,
-        hangar.room,
-        pieces!,
-        own.materials!,
-        true,
-      );
-      if (room) rooms.set(hangar.room, room);
-    }
+    if (hangar) own.dock!.ready("hangar", hangar.room);
     let changed = false;
     for (const [id, { node }] of rooms)
       if (node.isEnabled(false) !== (id === hangar?.room)) {
@@ -1516,7 +1570,7 @@ export function createStationExteriors(
         if (changing) changed = true;
         if (built.glow.sync()) changed = true;
         const open = openRoofs.get(pose.id),
-          { bays, near, print } = built;
+          { bays, print } = built;
         const pixelsPerMetre = projectedRadiusPx(
             1,
             Math.abs(camera.globalPosition.y - root.position.y),
@@ -1531,22 +1585,8 @@ export function createStationExteriors(
           if (own.opened.has(room) === off) continue;
           if (off) own.opened.add(room);
           else own.opened.delete(room);
-          // Under the roof lies the real room; it is built when it is first looked into.
-          if (off && !bays.has(room) && !cargoRooms(own.structure!).has(room)) {
-            const bay = createStationRoom(
-              scene,
-              near,
-              own.structure!,
-              room,
-              pieces!,
-              own.materials!,
-              true,
-            );
-            if (bay) {
-              bays.set(room, bay);
-              finishSteps(tiltRoom(built.tilt, bay, own.materials!));
-            }
-          }
+          if (off && !cargoRooms(own.structure!).has(room))
+            own.dock!.ready("bay", room);
           // The roof dissolves over the room, and its number with it.
           own.roofs.show(
             room,
@@ -1593,7 +1633,12 @@ export function createStationExteriors(
       return changed;
     },
     /** Bays whose roof is taken off, for a ship that is flying in. */
-    setOpenRoofs(stationId: string, rooms: ReadonlySet<string>) {
+    setOpenRoofs(
+      stationId: string,
+      rooms: ReadonlySet<string>,
+      approach?: string,
+    ) {
+      if (approach) entries.get(stationId)?.dock?.prepare(approach);
       openRoofs.set(stationId, rooms);
     },
     /** Everyone the server shows behind glass; nobody else may be passed in. */

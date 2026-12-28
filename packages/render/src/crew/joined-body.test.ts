@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -221,6 +222,27 @@ it("draws a dressed and armed person in a few pieces that move as the parts do",
   // It was three times the number of the parts.
   expect(shapes.length).toBeLessThanOrEqual(4);
   expect(picture.length).toBeLessThan(worn.length / 2);
+  // Colours and silhouettes each share one box. Compare each actual
+  // transform against Babylon before any other part can refresh the box.
+  expect(new Set(drawn.map((mesh) => mesh.getBoundingInfo())).size).toBe(2);
+  expect(new Set(picture.map((mesh) => mesh.getBoundingInfo())).size).toBe(1);
+  for (const mesh of drawn) {
+    const box = mesh.getBoundingInfo();
+    const exact = new BoundingInfo(
+      box.minimum,
+      box.maximum,
+      mesh.getWorldMatrix(),
+    );
+    expect(box.boundingBox.vectorsWorld).toEqual(
+      exact.boundingBox.vectorsWorld,
+    );
+    expect(box.boundingSphere.centerWorld).toEqual(
+      exact.boundingSphere.centerWorld,
+    );
+    expect(box.boundingSphere.radiusWorld).toBe(
+      exact.boundingSphere.radiusWorld,
+    );
+  }
   expect(paints(picture)).toEqual(paints(worn));
   const channels = (name: string) =>
     picture

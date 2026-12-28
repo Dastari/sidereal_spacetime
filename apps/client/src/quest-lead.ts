@@ -3,8 +3,9 @@
  * thing or a person on the deck while they walk. Only for the eye; the server judges the step.
  */
 import { nameText } from "@sidereal/canvas-ui/kit";
+import { DESK_REACH_M } from "@sidereal/content/station-shop-layout";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
-import { npcPlaces } from "@sidereal/sim/npc-places";
+import { canStartTalk, npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation, wingToStation } from "@sidereal/sim/station-structure";
 import { middleOf } from "./places";
 import type { QuestTarget } from "./quests";
@@ -49,6 +50,8 @@ export interface QuestLead {
     /** Length of the station route. Only its destination shows metres on the marker. */
     distance?: number;
     waypoint?: boolean;
+    /** The room of the player, whose door it is. */
+    room?: string;
   };
 }
 type Shown = { x: number; y: number };
@@ -131,9 +134,10 @@ export function questLead(input: LeadInput): QuestLead {
         ? nearestBoard(station, spot)
         : undefined;
     if (ship && !ownShip && !board) return {};
-    const point = place
-        ? place.person && npcPlaces(station).get(place.person)
-        : (ownShip ?? board),
+    const person = place?.person
+        ? npcPlaces(station).get(place.person)
+        : undefined,
+      point = place ? person : (ownShip ?? board),
       here = station.roomAt(spot.deck, spot.x, spot.y)?.id,
       goal = point
         ? station.roomAt(point.deck, point.x, point.y)?.id
@@ -153,10 +157,31 @@ export function questLead(input: LeadInput): QuestLead {
             : room
               ? `To the ${nameText(room.name)}`
               : "Way through";
-      return { deck: { ...step, label, waypoint: true } };
+      return { deck: { ...step, label, waypoint: true, room: here } };
     }
     if (point) {
       const { x, y, deck } = point;
+      // The pilot can walk right up to the keeper from behind a counter.
+      // Point at the customer side until talking from here is possible.
+      if (
+        person?.shopId &&
+        deck === spot.deck &&
+        person.rooms.includes(here ?? "") &&
+        Math.hypot(x - spot.x, y - spot.y) <= DESK_REACH_M &&
+        !canStartTalk(person, { ...spot, room: here })
+      ) {
+        const desk = person.desks[0];
+        if (desk)
+          return {
+            deck: {
+              x: desk[0],
+              y: desk[1],
+              deck,
+              label: "To the counter",
+              waypoint: true,
+            },
+          };
+      }
       return {
         deck: {
           x,

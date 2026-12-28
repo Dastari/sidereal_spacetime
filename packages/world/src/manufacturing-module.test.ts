@@ -1,3 +1,5 @@
+import { droneBayAdvice } from "./station-shops";
+import { createRoll } from "./item-rolls";
 import { describe, expect, test } from "vitest";
 import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
 import {
@@ -1016,4 +1018,130 @@ describe("production world module: manufacturing & freight input, output, full c
       expect(JSON.parse(readBay().stockJson)).toEqual({ "patch-kit": 2 });
     },
   );
+});
+test("only the active owner sees each bay and can load a single rolled drone into a free slot", () => {
+  const world = createWorldTestContext();
+  const { harness } = world;
+  const { db } = harness;
+  world.configureStarterPrefab(FED_BASTION_PIN);
+  const alice0 = world.connectDevPlayer("alice-drone");
+  const { characterId, shipId } = world.enterPlayer(alice0, "Alice");
+  const { session: alice, repairBayDeviceId: deviceId } =
+    world.upgradeBastionToRepairBay(alice0, shipId);
+  const bob = world.connectDevPlayer("bob-drone");
+  world.enterPlayer(bob, "Bob");
+  const list = () =>
+    droneBayAdvice(harness.viewContext(alice.auth), characterId);
+  expect(droneBayAdvice(harness.viewContext(bob.auth), characterId)).toEqual(
+    [],
+  );
+  expect(
+    droneBayAdvice(harness.viewContext(alice.auth), "another-character"),
+  ).toEqual([]);
+  world.stepWorldTicks(4);
+  expect(list()).toEqual([{ shipId, status: "powered" }]);
+  const [localX, localY] = planRectToShip(
+    BASTION_REPAIR_FIT,
+    [13.5, 2.5, 13.5, 2.5],
+  )[0];
+  db.character.id.update({
+    ...db.character.id.find(characterId)!,
+    localX,
+    localY,
+  });
+  const rev = () =>
+    worldModule.ownRepairBays(harness.viewContext(alice.auth))[0].revision;
+  const expectedRevision = rev();
+  harness.withReducerTx(alice.auth, (ctx) =>
+    worldModule.setRepairBay(ctx, {
+      deviceId,
+      enabled: false,
+      expectedRevision,
+    }),
+  );
+  expect(list()).toEqual([{ shipId, status: "paused" }]);
+  const pack = [...db.inventoryContainer.by_character.filter(characterId)].find(
+    (c) => c.name === "Field backpack",
+  )!;
+  const definitionId = "repair-drone";
+  const give = (id: string) => {
+    db.inventoryItem.insert({
+      id,
+      characterId,
+      definitionId,
+      containerId: pack.id,
+      x: 0,
+      y: 0,
+      rotated: false,
+      quantity: 1,
+      grade: 1,
+      equipmentSlot: "",
+    });
+    harness.withReducerTx(alice.auth, (ctx) => {
+      createRoll(ctx, {
+        itemId: id,
+        definitionId,
+        characterId,
+        level: 1,
+        quality: "rare",
+        source: "shop",
+        event: id,
+      });
+    });
+  };
+  const command = (itemId: string) => ({
+    deviceId,
+    itemId,
+    operationId: "load-" + itemId,
+    expectedRevision: rev(),
+    expectedInventoryRevision:
+      db.inventoryState.characterId.find(characterId)!.revision,
+    definitionId,
+    quantity: 1,
+    containerId: "",
+    x: 0,
+    y: 0,
+  });
+  const load = (args: ReturnType<typeof command>) =>
+    harness.withReducerTx(alice.auth, (ctx) =>
+      worldModule.transferRepairStock(ctx, args),
+    );
+  give("first");
+  const args = command("first");
+  expect(() =>
+    load({ ...args, expectedRevision: args.expectedRevision + 1n }),
+  ).toThrow(/state changed/);
+  const roll = db.itemRoll.itemId.find("first")!;
+  db.itemRoll.itemId.update({ ...roll, itemLevel: 60 });
+  expect(() => load(args)).toThrow(/need level/);
+  db.itemRoll.itemId.update(roll);
+  load(args);
+  load(args);
+  expect(db.inventoryItem.id.find("first")).toBeNull();
+  expect(db.itemRoll.itemId.find("first")).toBeNull();
+  const row = db.shipRepairBay.deviceId.find(deviceId)!;
+  const state = JSON.parse(row.stateJson);
+  expect(state.bay.drones).toMatchObject([
+    {
+      slot: 0,
+      phase: "docked",
+      quality: roll.quality,
+      itemLevel: roll.itemLevel,
+    },
+  ]);
+  expect(state.bay.drones[0].position).toHaveLength(3);
+  expect(state.stock[definitionId]).toBeUndefined();
+  give("last");
+  state.bay.drones.push(
+    ...[1, 2].map((slot) => ({ ...state.bay.drones[0], slot })),
+  );
+  state.bench.job = { product: definitionId, output: 1, remainingMs: 100 };
+  db.shipRepairBay.deviceId.update({
+    ...row,
+    stateJson: JSON.stringify(state),
+  });
+  expect(list()).toEqual([{ shipId, status: "full" }]);
+  expect(() => load(command("last"))).toThrow(/No free drone slot/);
+  expect(db.inventoryItem.id.find("last")).toBeTruthy();
+  expect(db.itemRoll.itemId.find("last")).toBeTruthy();
 });

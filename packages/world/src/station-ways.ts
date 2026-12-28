@@ -222,13 +222,16 @@ export function stationRoomInView(ctx: WaysContext, place: StationPlace) {
   return row ? row.roomId : place.room;
 }
 
+/** One batch only, while the same doors, hatches and berths remain open. */
+export type SightDoors = Map<string, ReadonlySet<string>>;
+
 /** In the same transaction as the position. Never consult the previous answer
  * when computing the new one. */
 export function syncStationSight(
   db: Partial<Context["db"]>,
   actor: Parameters<typeof stationPlace>[1],
   /** What `openForSight` says of this station, when many people ask. */
-  known?: ReadonlySet<string>,
+  known?: ReadonlySet<string> | SightDoors,
   /** A walk: the world step brings the position along for others (crew-spots.ts). */
   walking = false,
 ) {
@@ -242,10 +245,12 @@ export function syncStationSight(
     return;
   }
   const { stationId, deck } = place;
-  const seen = {
-      db: ctx.db,
-      sightDoors: known ?? openForSight(db, stationId, place.station),
-    },
+  let sightDoors = known instanceof Map ? known.get(stationId) : known;
+  if (!sightDoors) {
+    sightDoors = openForSight(db, stationId, place.station);
+    if (known instanceof Map) known.set(stationId, sightDoors);
+  }
+  const seen = { db: ctx.db, sightDoors },
     stamp = sightStamp(place),
     rooms = stationRoomsInView(seen, place),
     seenRooms = stationPersonRooms(seen, place);
@@ -335,19 +340,10 @@ export function stationRoomsOfPerson(
 
 /** Once a second: rows after an upgrade and after an edit by hand. In play it finds nothing to do. */
 export function checkStationSights(db: Context["db"]) {
-  const doors = new Map<string, ReadonlySet<string> | undefined>();
-  for (const { characterId, stationId } of db.stationVisit.iter()) {
-    if (!doors.has(stationId)) {
-      const station = stationStructureOf({ db }, stationId);
-      doors.set(stationId, station && openForSight(db, stationId, station));
-    }
+  const doors: SightDoors = new Map();
+  for (const { characterId } of db.stationVisit.iter()) {
     const actor = db.character.id.find(characterId);
-    if (actor)
-      syncStationSight(
-        db,
-        actor,
-        actor.shipId === stationId ? doors.get(stationId) : undefined,
-      );
+    if (actor) syncStationSight(db, actor, doors);
   }
   for (const { characterId } of [...db.stationSight.iter()])
     if (

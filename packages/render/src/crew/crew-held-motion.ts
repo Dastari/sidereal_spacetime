@@ -1,3 +1,4 @@
+import { rigWorld } from "../shadow-transform-refresh";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -142,7 +143,7 @@ export function createHeldMotion(
   /** Where an aim that is ending set out from, in the model's frame, into `rotation`. */
   const origin = (world: Matrix) => {
     world.invertToRef(scratch);
-    chest.computeWorldMatrix(true).multiplyToRef(scratch, scratch);
+    rigWorld(chest).multiplyToRef(scratch, scratch);
     from.multiplyToRef(scratch, rotation);
     return rotation;
   };
@@ -166,8 +167,8 @@ export function createHeldMotion(
     solveTwoBone(chain, scratch);
     // Keep where the arm got to, as seen from the chest: a hand-over goes along with a body
     // that leans, and does not wait for a goal beyond its reach.
-    chest.computeWorldMatrix(true).invertToRef(scratch);
-    effector.computeWorldMatrix(true).multiplyToRef(scratch, carried);
+    rigWorld(chest).invertToRef(scratch);
+    rigWorld(effector).multiplyToRef(scratch, carried);
   };
   return {
     /** On the way up to an aim. */
@@ -220,9 +221,9 @@ export function createHeldMotion(
           return;
         }
         // Another pose has the arms now. Lower the weapon to it from where it was.
-        const world = model.computeWorldMatrix(true);
+        const world = rigWorld(model);
         world.invertToRef(scratch);
-        chain.effector.computeWorldMatrix(true).multiplyToRef(scratch, local);
+        rigWorld(chain.effector).multiplyToRef(scratch, local);
         Matrix.DecomposeLerpToRef(origin(world), local, eased, goal);
         for (const shoulder of shoulders)
           shoulder.angle = shoulder.swung * (1 - eased);
@@ -273,9 +274,9 @@ export function createHeldMotion(
         shown = false;
         return;
       }
-      const world = model.computeWorldMatrix(true);
+      const world = rigWorld(model);
       world.invertToRef(scratch);
-      chain.effector.computeWorldMatrix(true).multiplyToRef(scratch, local);
+      rigWorld(chain.effector).multiplyToRef(scratch, local);
       local.getTranslationToRef(position);
       // Leave elbow travel for the support hand through the strafe stride.
       position.x -= handed * (side + reach * 0.05);
@@ -298,7 +299,7 @@ export function createHeldMotion(
       const fit = bulky ? roomFor(gear, level, cls === "heavy") : undefined;
       let turned = 0;
       if (head && scoped > 0.0001) {
-        head.computeWorldMatrix(true).getTranslationToRef(visor);
+        rigWorld(head).getTranslationToRef(visor);
         Vector3.TransformCoordinatesToRef(visor, scratch, visor);
         const tipped = sight?.() ?? 0;
         if (bulky) {

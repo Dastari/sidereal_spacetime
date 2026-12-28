@@ -513,19 +513,26 @@ export function drawMenuButton(
     description: label,
     a11y: { role: "select", label, expanded: open },
   });
-  const tone = options.disabled ? colors.textMuted : colors.text;
-  let x = r.x + 12;
-  if (options.icon) {
-    drawIcon(ui, { x, y: r.y + r.h / 2 - 8, w: 16, h: 16 }, options.icon, tone);
-    x += 23;
-  }
-  ui.text(label, x, r.y + r.h / 2 - 8, 15, tone, r.x + r.w - x - 26);
-  drawIcon(
-    ui,
-    { x: r.x + r.w - 22, y: r.y + r.h / 2 - 6, w: 12, h: 12 },
-    open ? "chevron-up" : "chevron-down",
-    options.disabled ? tone : colors.primary,
-  );
+  ui.onButton(() => {
+    const tone = options.disabled ? colors.textMuted : colors.text;
+    let x = r.x + 12;
+    if (options.icon) {
+      drawIcon(
+        ui,
+        { x, y: r.y + r.h / 2 - 8, w: 16, h: 16 },
+        options.icon,
+        tone,
+      );
+      x += 23;
+    }
+    ui.text(label, x, r.y + r.h / 2 - 8, 15, tone, r.x + r.w - x - 26);
+    drawIcon(
+      ui,
+      { x: r.x + r.w - 22, y: r.y + r.h / 2 - 6, w: 12, h: 12 },
+      open ? "chevron-up" : "chevron-down",
+      options.disabled ? tone : colors.primary,
+    );
+  });
   return drawMenu(ui, menu, entries, { minWidth: r.w, ...options });
 }
 

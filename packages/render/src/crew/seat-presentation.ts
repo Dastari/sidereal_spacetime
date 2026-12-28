@@ -11,6 +11,7 @@ import {
   CREW_STUDY_SEATED_PELVIS_REAR_M,
   CREW_STUDY_PILOT_CHAIR,
 } from "@sidereal/content/crew-study";
+import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { prefabSeats } from "@sidereal/sim/prefab-seats";
 import { stationBedSide, stationSeatAt } from "@sidereal/sim/station-seats";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
@@ -104,11 +105,13 @@ type CachedSeatEntry = {
 
 const seatLayoutCache = new WeakMap<ShipPrefabDocumentV1, CachedSeatEntry[]>();
 
-function seatLayoutFor(ship: {
+type SeatLayout = {
   doc: ShipPrefabDocumentV1;
   catalog: PrefabComponentCatalog;
   furnishings?: FurnishingOverrides;
-}): CachedSeatEntry {
+  frame?: DeckCollisionFrame;
+};
+function seatLayoutFor(ship: SeatLayout): CachedSeatEntry {
   let entries = seatLayoutCache.get(ship.doc);
   if (entries) {
     const hit = entries.find(
@@ -191,7 +194,7 @@ function seatLayoutFor(ship: {
   const created: CachedSeatEntry = {
     catalog: ship.catalog,
     furnishings: ship.furnishings,
-    seats: prefabSeats(ship.doc, ship.catalog, ship.furnishings),
+    seats: prefabSeats(ship.doc, ship.catalog, ship.furnishings, ship.frame),
     chairs,
   };
   if (entries.length >= 8) entries.shift();
@@ -202,13 +205,7 @@ function seatLayoutFor(ship: {
 /** Render-facing only. Seat metadata comes from the viewer's current admitted prefab document;
  * actor position and seated status still come from private server views. */
 export function prefabSeatPresentation(
-  ship:
-    | {
-        doc: ShipPrefabDocumentV1;
-        catalog: PrefabComponentCatalog;
-        furnishings?: FurnishingOverrides;
-      }
-    | undefined,
+  ship: SeatLayout | undefined,
   x: number,
   y: number,
 ): SeatPresentation | undefined {

@@ -16,6 +16,7 @@ const MAX_COOLDOWN_FRAMES = 16;
  * Dynamic scenes that invalidate on consecutive frames back off full-scene
  * revision scans with a bounded exponential frame cooldown (up to 16 frames). */
 export function createFlightActiveSet(scene: Scene) {
+  let stationX: number | undefined, stationY: number | undefined;
   let eligible = false,
     disposed = false,
     frozen = false,
@@ -137,8 +138,18 @@ export function createFlightActiveSet(scene: Scene) {
     );
   });
   return {
-    prepare(settledSeatedFlight: boolean) {
-      eligible = settledSeatedFlight;
+    prepare(
+      settledSeatedFlight: boolean,
+      stationOrigin?: { x: number; y: number },
+    ) {
+      // Stations move with respect to the ship-centred scene. During departure
+      // every world matrix under the station changes, so the list cannot freeze.
+      const passing =
+        stationOrigin &&
+        (stationOrigin.x !== stationX || stationOrigin.y !== stationY);
+      stationX = stationOrigin?.x;
+      stationY = stationOrigin?.y;
+      eligible = settledSeatedFlight && !passing;
       if (!eligible) release();
       scene.onBeforeRenderObservable.makeObserverBottomPriority(observer);
     },

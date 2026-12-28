@@ -18,8 +18,7 @@ import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTextur
 import { MirrorTexture } from "@babylonjs/core/Materials/Textures/mirrorTexture";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
-import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
-import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
+import { gradeCrew } from "./crew/crew-colour";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Plane } from "@babylonjs/core/Maths/math.plane";
@@ -32,6 +31,7 @@ import {
 } from "./crew/voxel-crew-outfit";
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { CharacterPreviewAppearance } from "./character-preview";
+import { releaseStage } from "./entry-release";
 import { afterStudioPrefilter } from "./studio-prefilter";
 import { withSceneCoordinateContext } from "./scene-coordinate-context";
 import {
@@ -105,10 +105,11 @@ function build({
     alpha: true,
     stencil: false,
     powerPreference: "high-performance",
-    loseContextOnDispose: true,
+    loseContextOnDispose: false,
     // Matrix precision is process-wide, even though this screen has its own engine.
     useHighPrecisionMatrix: true,
   });
+  let movingInWorld: (() => boolean) | undefined;
   engine.onContextLostObservable.add(() => {
     lost = true;
     invalidate();
@@ -176,18 +177,7 @@ function build({
   scene.environmentTexture = environment;
   scene.environmentIntensity = 0.4;
   // Keep bright cloth distinct from the cyan projections.
-  const grade = scene.imageProcessingConfiguration;
-  grade.toneMappingEnabled = true;
-  // Keeps shading in white suits, and the hue of strong colours.
-  grade.toneMappingType =
-    ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
-  grade.contrast = 1.24;
-  grade.exposure = 1.1;
-  grade.colorCurves = new ColorCurves();
-  grade.colorCurves.globalSaturation = 40;
-  // White cloth stays white where the light falls; only its shade takes the haze.
-  grade.colorCurves.highlightsSaturation = -60;
-  grade.colorCurvesEnabled = true;
+  gradeCrew(scene.imageProcessingConfiguration);
 
   // Blue rim and cool fill pick out the silhouette against the grid.
   const ambient = new HemisphericLight("stage-ambient", Vector3.Up(), scene);
@@ -483,10 +473,12 @@ function build({
     if (!disposed || released || pending || environmentPending) return;
     released = true;
     afterStudioPrefilter(scene, () =>
-      withSceneCoordinateContext(scene, () => {
-        scene.dispose();
-        engine.dispose();
-      }),
+      releaseStage(
+        engine._gl,
+        () => withSceneCoordinateContext(scene, () => scene.dispose()),
+        () => withSceneCoordinateContext(undefined, () => engine.dispose()),
+        movingInWorld,
+      ),
     );
   }
   function listSubjects() {
@@ -549,7 +541,10 @@ function build({
     const moving = layout.step(now, reduced);
     fit();
     if (appliedRevision !== layout.revision) dirty = true;
-    if (!measuring() && reduced && !dirty && !moving) return false;
+    // Leave the final pad image on the canvas while the world takes over the
+    // GPU. Layout, a resize or cancelling the trip can still repaint at once.
+    const hold = busy && departure?.departed;
+    if (!measuring() && (reduced || hold) && !dirty && !moving) return false;
     appliedRevision = layout.revision;
     const { viewport, view, spots } = layout;
     camera.freezeProjectionMatrix(
@@ -758,8 +753,9 @@ function build({
       running = false;
       cancelAnimationFrame(raf);
     },
-    dispose() {
+    dispose(moving?: () => boolean) {
       if (disposed) return;
+      movingInWorld = moving;
       disposed = true;
       departure?.dispose();
       probe?.stop();

@@ -26,7 +26,7 @@ import { isShipLockedInTransit } from "./gate-hold";
 import { signalsChanged } from "./scanner-signals";
 import { pilot, workingScannerReach } from "./ship-mount-activation";
 import { leaveDark, isRunningDark } from "./ship-running-dark";
-import { shownGrid } from "./shown-figures";
+import { shownLowPingCharge } from "./shown-figures";
 import { spendSensorCharge } from "./ship-power";
 import { holdsLoot } from "./salvage";
 import { sensorShareAt } from "./zones";
@@ -70,7 +70,7 @@ export function ownSensorPing(ctx: Read, docked: Docked) {
     obstacle(ctx, shipId, docked) ||
     (workingScannerReach(ctx, shipId) <= 0
       ? "Scanner offline"
-      : (shownGrid(ctx.db, shipId)?.energyJ ?? Infinity) < tuning.energy
+      : shownLowPingCharge(ctx.db, shipId)
         ? "Low battery"
         : "");
   return [{ shipId, readyMicros, reason }];

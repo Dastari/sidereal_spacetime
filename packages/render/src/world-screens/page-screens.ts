@@ -27,7 +27,7 @@ import {
 import type { PageScreenPlace } from "@sidereal/sim/page-screens";
 import { CanvasTexture } from "../canvas-texture";
 import { setMeshRole } from "../mesh-roles";
-import { buildWhenQuiet } from "../shader-keeping";
+import { buildWhenQuiet, shaderSample } from "../shader-keeping";
 import { readingDistance } from "./reading-distance";
 import type { ScreenDrawing } from "./drawing";
 import { createPageGlass, createScreenGlass, glassPart } from "./glass";
@@ -36,6 +36,13 @@ import {
   glassHit,
   type ScreenMode,
 } from "./screen-material";
+import {
+  type FrameParts,
+  frameData,
+  hasFrame,
+  loadScreenFrames,
+  withoutPicture,
+} from "./screen-frames";
 
 /** How a page screen stands. */
 export type ScreenMount = PageScreenPlace["mount"];
@@ -200,8 +207,11 @@ export function attachPageScreens(
     housing = new StandardMaterial("page-screen housing", scene);
   // The colour of a housing is in its corners, so that all share one material.
   housing.specularColor = Color3.FromHexString("#1a1e24");
-  // Rooms without lamps still show an outline around the light of the glass.
-  housing.emissiveColor = Color3.FromHexString("#0b0d11");
+  // Lamps hang over a housing, not before it: without some light of its own its front is nearly
+  // black. From near, where it is a large part of the picture, it has more.
+  const lightUp = (near: number) =>
+    void housing.emissiveColor.setAll(0.2 + 0.3 * near);
+  lightUp(0);
   let used: string | undefined,
     /** 0: the player's own view. 1: before the glass. */
     way = 0,
@@ -211,6 +221,10 @@ export function attachPageScreens(
     /** Whose turn it is in the next frame. */
     turn = 0;
 
+  let frames: FrameParts | undefined,
+    asked = false,
+    renewed = false,
+    gone = false;
   /** Housing, and what holds it, as one mesh. */
   function standOf({ widthM, heightM, mount, leanDeg, theme }: PageScreen) {
     const { shell, patches = [] } = HOUSINGS[theme] ?? PLAIN_HOUSING;
@@ -236,30 +250,38 @@ export function attachPageScreens(
       );
       return part;
     };
-    const parts = [
-      box(widthM + 2 * BEZEL_M, heightM + 2 * BEZEL_M, DEPTH_M, [
-        0,
-        0,
-        -DEPTH_M / 2 - 0.004,
-      ]),
-      // Plates of other devices over the worn corners, in front of the rim only.
-      ...patches.map((color, i) => {
-        const side = i % 2 ? 1 : -1,
-          up = i % 3 ? -1 : 1,
-          w = Math.min(0.16, widthM * 0.22) * (i ? 0.8 : 1);
-        return box(
-          w,
-          BEZEL_M * 1.1,
-          0.012,
-          [
-            side * (widthM / 2 - w * 0.55),
-            up * (heightM / 2 + BEZEL_M * 0.5),
-            0.004,
-          ],
-          color,
-        );
-      }),
-    ];
+    const around = frames && frameData(frames, theme, widthM, heightM),
+      frame = around && new Mesh("page-screen frame", scene);
+    if (frame) around.applyToMesh(frame);
+    const rim = frame ? 0.005 : BEZEL_M,
+      parts = [
+        // Behind a frame of its own there is only a dark back.
+        box(
+          widthM + 2 * rim,
+          heightM + 2 * rim,
+          DEPTH_M - (frame ? 0.002 : 0),
+          [0, 0, -DEPTH_M / 2 - (frame ? 0.006 : 0.004)],
+          frame ? "#14171c" : shell,
+        ),
+        ...(frame ? [frame] : []),
+        // Plates of other devices over the worn corners, in front of the rim only.
+        ...(frame ? [] : patches).map((color, i) => {
+          const side = i % 2 ? 1 : -1,
+            up = i % 3 ? -1 : 1,
+            w = Math.min(0.16, widthM * 0.22) * (i ? 0.8 : 1);
+          return box(
+            w,
+            BEZEL_M * 1.1,
+            0.012,
+            [
+              side * (widthM / 2 - w * 0.55),
+              up * (heightM / 2 + BEZEL_M * 0.5),
+              0.004,
+            ],
+            color,
+          );
+        }),
+      ];
     if (mount === "desk") {
       const lean = (leanDeg * Math.PI) / 180,
         down = heightM / 2 + 0.05,
@@ -272,7 +294,7 @@ export function attachPageScreens(
       foot.rotation.x = lean;
       parts.push(foot, neck);
     }
-    const mesh = Mesh.MergeMeshes(parts, true)!;
+    const mesh = Mesh.MergeMeshes(parts.map(withoutPicture), true)!;
     mesh.name = "page-screen housing";
     mesh.material = housing;
     mesh.isPickable = false;
@@ -360,6 +382,22 @@ export function attachPageScreens(
     bytes += part.w * part.h * 4;
     return true;
   }
+  /** Until the frames are there, and without them, a plain housing stands round the glass. */
+  function askFrames(theme: ScreenTheme) {
+    if (frames || asked || !hasFrame(theme)) return;
+    asked = true;
+    void loadScreenFrames(scene).then((parts) => {
+      if (!parts || gone) return;
+      frames = parts;
+      for (const own of shown.values())
+        if (own.stand && hasFrame(own.screen.theme)) {
+          own.stand.dispose();
+          own.stand = standOf(own.screen);
+          own.stand.parent = own.root;
+          renewed = true;
+        }
+    });
+  }
   function create(screen: PageScreen): Shown {
     const root = new TransformNode(`page-screen:${screen.id}`, scene),
       [x, y, z] = screen.at;
@@ -370,6 +408,7 @@ export function attachPageScreens(
       Math.PI - (screen.facingDeg * Math.PI) / 180,
       0,
     );
+    if (hasHousing(screen)) askFrames(screen.theme);
     const stand = hasHousing(screen) ? standOf(screen) : undefined,
       light = pictureBehind(screen)
         ? undefined
@@ -398,14 +437,23 @@ export function attachPageScreens(
       way = 0;
     }
   }
-  /** Glass and light of a page, for their shaders: the first screen may be a long way off. */
+  /** Glass, light and housing of a page, for their shaders: the first screen may be a long way off. */
   let sample:
-    { page: Glass["page"]; light: NonNullable<Shown["light"]> } | undefined;
+    | { page: Glass["page"]; light: NonNullable<Shown["light"]>; stand: Mesh }
+    | undefined;
   const forget = buildWhenQuiet(scene, () => {
     if (!sample) {
       const size = { widthM: 1, heightM: 1, shape: "flat" as const },
         name = "page-screen sample";
       sample = {
+        stand: setMeshRole(
+          shaderSample(scene, "page-screen housing sample", housing, {
+            position: 3,
+            normal: 3,
+            color: 4,
+          }),
+          "equipment",
+        ),
         page: createScreenGlass(
           scene,
           glassPart(scene, name, size, { x: 0, y: 0, w: 1, h: 1 }, LIFT_M),
@@ -413,12 +461,17 @@ export function attachPageScreens(
         ),
         light: createScreenLight(scene, name, { ...size, wallM: PANEL_M }),
       };
+      sample.stand.parent = parent;
       for (const { mesh } of [sample.page, sample.light]) {
         mesh.parent = parent;
         mesh.setEnabled(false);
       }
     }
-    return [sample.page.mesh, sample.light.mesh];
+    // Keep the existing page warm-up. Leave the housing until
+    // the player has entered, so a fly-by does not pay for the extra shader.
+    return parent.isEnabled()
+      ? [sample.page.mesh, sample.light.mesh, sample.stand]
+      : [sample.page.mesh, sample.light.mesh];
   });
   const middle = new Vector3(),
     front = new Vector3(),
@@ -537,9 +590,11 @@ export function attachPageScreens(
       nowMs,
       inView,
     }: PageScreensFrame<T>) {
-      let changed = false;
+      let changed = renewed;
+      renewed = false;
       used = inUse;
       player = camera;
+      lightUp(way);
       const page = range(camera, LEAST_PX),
         housing = range(camera, HOUSING_PX),
         near = (screen: StandingScreen, now: boolean) =>
@@ -594,7 +649,10 @@ export function attachPageScreens(
         page.brightness(screen.brightness);
         page.mesh.material!.zOffsetUnits =
           own === glideTo && way === 1 ? WINS : 0;
-        own.light?.brightness(screen.brightness);
+        // From near, the frame is a large part of the picture: its own colour counts.
+        own.light?.brightness(
+          screen.brightness * (own === glideTo ? 1 - 0.7 * way : 1),
+        );
         // The distance alone gives a full-size picture even on the back of a wall.
         const world = own.root.computeWorldMatrix();
         Vector3.TransformNormalFromFloatsToRef(0, 0, 1, world, front);
@@ -706,11 +764,13 @@ export function attachPageScreens(
     /** For measuring. */
     stats: () => ({ screens: shown.size, uploads, bytes, way }),
     dispose() {
+      gone = true;
       scene.onAfterRenderCameraObservable.remove(watch);
       for (const own of [...shown.values()]) remove(own);
       forget();
       sample?.page.dispose();
       sample?.light.dispose();
+      sample?.stand.dispose();
       housing.dispose();
     },
   };

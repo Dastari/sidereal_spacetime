@@ -1,3 +1,4 @@
+import { shaderBudget } from "../shader-budget";
 import { remainingExterior } from "./compact-exterior";
 import { createFlightMotion } from "../flight-motion";
 import { afterEach, describe, expect, it, test, vi } from "vitest";
@@ -1297,6 +1298,65 @@ const readAccess = async (piece: { file: string }) =>
       ),
     ),
   );
+
+test("a late own exterior prepares its copies only while quiet aboard", async () => {
+  const scene = headless();
+  let aboard = true;
+  const remote = createRemoteShipExteriors(
+    scene,
+    fakeStore([{ id: "one", x: 0, y: 0 }]),
+    {
+      localShipId: () => (aboard ? "one" : undefined),
+      accessResolver: readAccess,
+      load: (s, r) =>
+        loadRemoteExteriorPrototype(s, r, {
+          standinComponents: true,
+          accessResolver: readAccess,
+        }),
+    },
+  );
+  const camera = new FreeCamera("camera", new Vector3(0, 60, 0), scene);
+  const budget = shaderBudget(scene);
+  budget.hold(true, false);
+  const update = () =>
+    remote.update({ x: 0, y: 0 }, performance.now(), camera, 8000);
+  try {
+    await remote.settled();
+    await vi.waitFor(() => {
+      update();
+      const warm = remote.diagnostics().warm!;
+      expect(
+        warm.loaded && !warm.accessPending && !warm.accessUnavailable,
+      ).toBe(true);
+      expect(warm.enabled).toBe(false);
+    });
+    const copy = remote
+      .warmLocalMeshes()
+      .find((m) => m.isAnInstance && m.isEnabled(false))!;
+    const check = vi.spyOn(copy, "isReady").mockReturnValue(true);
+    const tick = async () => {
+      update();
+      scene.onAfterRenderObservable.notifyObservers(scene);
+      await Promise.resolve();
+    };
+    await tick();
+    expect(check).not.toHaveBeenCalled();
+    expect(remote.preparingOutside).toBe(true);
+    budget.hold(false, false);
+    vi.spyOn(performance, "now").mockReturnValue(performance.now());
+    await tick();
+    await tick();
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(copy.isEnabled()).toBe(false);
+    aboard = false;
+    await tick();
+    await vi.waitFor(() => expect(remote.preparingOutside).toBe(false));
+  } finally {
+    remote.dispose();
+    scene.dispose();
+    scene.getEngine().dispose();
+  }
+});
 
 test("what a hit needs is made ready while a ship near by is whole, one ship in a picture", async () => {
   const scene = headless(),

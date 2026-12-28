@@ -12,7 +12,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { prefabById } from "@sidereal/content/prefabs";
 import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
 import { createAppearFades } from "../appear-fade";
-import { farShipSamples } from "./compact-exterior";
+import { farShipSamples, stepDistantHull } from "./compact-exterior";
 import { publishedShipAccessBytes } from "./wayfarer-access-assets";
 import { moldedLightRig } from "../molded-plastic";
 import { formationLights } from "./formation-lights";
@@ -99,6 +99,8 @@ it.each(["ind.s.shuttle-plan", "fed.s.wren-plan"])(
           { standinComponents: true, accessResolver: publishedShipAccessBytes },
         );
       expect(ship.prepareProxy!()).toBe(false);
+      // The far hull is built a few milliseconds per picture.
+      for (let i = 0; i < 3000; i++) stepDistantHull(scene, false);
       await vi.waitFor(() => expect(jobs).toHaveLength(1));
       jobs[0]!.onmessage!({ data: bakeHull(jobs[0]!.data!) });
       expect(ship.prepareProxy!()).toBe(true);

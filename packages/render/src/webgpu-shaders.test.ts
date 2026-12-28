@@ -9,6 +9,9 @@ import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
+import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
 import { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -116,13 +119,17 @@ import { fullAreaAmbience } from "@sidereal/sim/ambience";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
 import { screenFace } from "./world-screens/screen-material";
-import { createSeePlayer, opensForShip } from "./see-player";
+import { createSeePlayer, opensForShip, staysSolid } from "./see-player";
+import { definesThatMatter } from "./shader-defines";
+import { lightMaterials } from "./ship-lamps/light";
 import { canAppear, createAppearFades } from "./appear-fade";
 import { createShipLamps } from "./ship-lamps";
 import { setMeshRole } from "./mesh-roles";
 import { readsPackedLight } from "./packed-light";
 import { fadeableMaterial } from "./station/fade";
 import { createStationGeometry } from "./station/geometry";
+import { createStationGlow, stationGlowCards } from "./station/glow-cards";
+import { createStationMaterials } from "./station/materials";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { createStationSurround } from "./station/surround";
@@ -293,7 +300,24 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     const pings = createSensorPings(scene);
     const failed = harness.failures.length,
       stages = stagesCompiled();
-    await expect.poll(() => pings.prepare(), { timeout: 20_000 }).toBe(true);
+    // The harness has no render loop. Each poll is one preparation frame.
+    let frame = 0,
+      previous = stages;
+    const perFrame: number[] = [];
+    vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+    await expect
+      .poll(
+        () => {
+          frame++;
+          const done = pings.prepare();
+          perFrame.push(stagesCompiled() - previous);
+          previous = stagesCompiled();
+          return done;
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(true);
+    expect(Math.max(...perFrame)).toBe(2); // vertex and fragment of one program
     expectClean(harness.failures.slice(failed), "sensor ping");
     // The front, the hologram, and what answers: alone and as copies.
     expect(stagesCompiled() - stages).toBe(10);
@@ -327,9 +351,27 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     scene.dispose();
   }, 30_000);
 
-  it("compiles the lights of the flight lanes and the signs of their gates", async () => {
-    const scene = sceneWithCamera();
-    createGlowMesh(scene, new TransformNode("station", scene), [
+  it("compiles the lights of station roofs, flight lanes and gate signs", async () => {
+    const scene = sceneWithCamera(),
+      station = new TransformNode("station", scene),
+      roof = createStationGlow(scene, station);
+    opensForShip(station);
+    roof.set([
+      stationGlowCards(
+        [
+          {
+            at: [0, 4, 0],
+            u: [1, 0, 0],
+            v: [0, 0.1, 0],
+            round: false,
+            slot: "emit_a",
+            row: 0,
+          },
+        ],
+        () => [1, 0.5, 0.1],
+      ),
+    ]);
+    createGlowMesh(scene, station, [
       {
         shape: GlowShape.Arrow,
         at: [0, 0, 1],
@@ -338,8 +380,9 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
       },
     ]);
     const { failures, modules } = await compileScene(scene);
-    expectClean(failures, "lane lights");
-    expect(modules).toBeGreaterThanOrEqual(2);
+    expectClean(failures, "station and lane lights");
+    expect(modules).toBeGreaterThanOrEqual(4);
+    roof.dispose();
     scene.dispose();
   }, 30_000);
 
@@ -407,13 +450,15 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
             new Float32Array(mesh.getTotalVertices() * 4),
           );
       },
-      never: () => {},
+      // Opens for the player, and so has one shader with what fades.
+      opens: () => {},
+      never: (mesh: Mesh) => staysSolid(mesh),
     };
     const meshes = [PBRMaterial, StandardMaterial].flatMap((Paint) =>
       Object.entries(kinds).map(([kind, prepare]) => {
         const mesh = CreateBox(kind, {}, scene);
         mesh.material = new Paint(kind, scene);
-        if (kind !== "never") canAppear(mesh);
+        if (kind !== "never" && kind !== "opens") canAppear(mesh);
         prepare(mesh);
         return mesh;
       }),
@@ -428,6 +473,43 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
         mesh.name !== "never",
       );
     }
+    for (const [i, { name, subMeshes }] of meshes.entries())
+      if (name === "opens")
+        expect(subMeshes[0]!.effect).toBe(
+          meshes[i - Object.keys(kinds).indexOf("opens")]!.subMeshes[0]!.effect,
+        );
+    scene.dispose();
+  }, 30_000);
+
+  it("reads the shadows of both suns the same way on a globe", async () => {
+    const scene = sceneWithCamera();
+    lightMaterials(scene);
+    const material = new PBRMaterial("ground", scene),
+      globes = [ShadowGenerator.QUALITY_HIGH, ShadowGenerator.QUALITY_LOW].map(
+        (quality) => {
+          const mesh = CreateBox(`globe ${quality}`, {}, scene),
+            sun = new DirectionalLight("sun", Vector3.Down(), scene),
+            shadows = new ShadowGenerator(64, sun);
+          shadows.usePercentageCloserFiltering = true;
+          shadows.filteringQuality = quality;
+          shadows.addShadowCaster(mesh);
+          sun.includedOnlyMeshes = [mesh];
+          mesh.material = material;
+          mesh.metadata = { role: "planet" };
+          mesh.receiveShadows = true;
+          return mesh;
+        },
+      );
+    const { failures } = await compileScene(scene);
+    expectClean(failures, "globes");
+    const [far, near] = globes.map((mesh) => {
+      material.isReadyForSubMesh(mesh, mesh.subMeshes[0]!);
+      return mesh.subMeshes[0]!.effect!;
+    });
+    expect(far!.defines).toMatch(/#define SHADOWLOWQUALITY0\b/);
+    expect(definesThatMatter(far!.defines)).toBe(
+      definesThatMatter(near!.defines),
+    );
     scene.dispose();
   }, 30_000);
 
@@ -452,6 +534,28 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
         sub.effect!.vertexSourceCode.includes("exp2(colorUpdated.a"),
         mesh.name,
       ).toBe(mesh.name === "lit");
+    }
+    scene.dispose();
+  }, 30_000);
+
+  it("samples station lamps only where paint or glass can glow", async () => {
+    const scene = sceneWithCamera(),
+      geometry = createStationGeometry(0),
+      { solid, clear } = createStationMaterials(scene, KEYSTONE_PLAN);
+    geometry.box("primary", [0, 0, 0], [1, 1, 1]);
+    const mesh = geometry.build("room", scene)!;
+    for (const material of [solid, clear]) {
+      mesh.material = material;
+      const start = harness.failures.length;
+      await compileMaterial(material, mesh);
+      expectClean(harness.failures.slice(start), "station paint");
+      const sub = mesh.subMeshes[0]!;
+      expect(material.isReadyForSubMesh(mesh, sub)).toBe(true);
+      const code = sub.effect!.fragmentSourceCode;
+      expect(code).toMatch(
+        /if\s*\(albedoTexture\.a\s*>\s*0\.5\)\s*\{\s*emissiveColorTex\s*=\s*textureSampleLevel\(emissiveSampler,/,
+      );
+      expect(code).not.toContain("TEXRD(emissiveSampler,");
     }
     scene.dispose();
   }, 30_000);
@@ -750,8 +854,10 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
   it("skips colourless sky layers before the first texture read", () => {
     const sky = environmentShaders.skyCubeFragment.replace(/\s+/g, "");
     expect(sky).toMatch(/if\(!first&&!second\)\{?returnvec3f?\(0\.\)/);
-    expect(sky).toMatch(
-      /if\((?:uniforms\.)?gasStrength!=0\.\)\{?gas=texture(?:Cube|Sample)\(skyCube,/,
+    expect(sky).toContain(
+      native
+        ? "if(uniforms.gasStrength!=0.){gas=textureSample(skyCube,skyCubeSampler,p)"
+        : "if(gasStrength!=0.)gas=textureCubeLodEXT(skyCube,p,0.)",
     );
     // Both projections can contribute during a transition, with independent tints.
     expect(

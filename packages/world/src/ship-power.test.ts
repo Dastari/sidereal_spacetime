@@ -29,6 +29,8 @@ import { compileFlightDefinition } from "@sidereal/sim/flight-definition";
 import { lifecycleTestTables } from "./lifecycle-test-tables";
 import { stepShipSystems } from "./ship-systems";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { savePowerMeter, shownLowPingCharge } from "./shown-figures";
+import { placedShips } from "./ship-place";
 import { wakeShipPower } from "./ship-rest";
 import {
   installPrefabPower,
@@ -80,6 +82,7 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     shipPlumes: "id",
     shipFuelMeter: "id",
     shipPowerMeter: "id",
+    shipPingCharge: "id",
     shipBurnerMeter: "id",
     shieldSector: "key",
     shieldImpact: "key",
@@ -1862,6 +1865,41 @@ function meter(f: ReturnType<typeof fixture>) {
     },
   };
 }
+test("the ping lamp reads only charge crossings, using the same rounded joules as the meter", () => {
+  const f = fixture();
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  const m = meter(f);
+  const db = f.ctx.db;
+  const view = Object.create(db, placedShips(db));
+  const put = (energyJ: number) =>
+    savePowerMeter(
+      db,
+      "ship",
+      [],
+      { energyJ, generationW: 1, demandW: 0 },
+      1n,
+      true,
+      () => ({ thermal: 0, em: 0 }),
+    );
+  put(49_990);
+  expect(shownLowPingCharge(view, "ship")).toBe(true);
+  m.take();
+  put(40_000);
+  expect(m.take().writes).toEqual({ "shipPowerMeter.update": 1 });
+  expect(shownLowPingCharge(view, "ship")).toBe(true);
+  expect(m.take().reads["shipPowerMeter.find"]).toBeUndefined();
+  put(49_999); // Four significant digits bring the meter to exactly 50,000.
+  expect(shownLowPingCharge(view, "ship")).toBe(false);
+  expect(m.take().writes["shipPingCharge.update"]).toBe(1);
+  put(20_000);
+  const [row] = f.db.shipPingCharge.rows;
+  f.db.shipPingCharge.id.update({ ...row, costJ: 1, low: false });
+  expect(shownLowPingCharge(view, "ship")).toBe(true);
+  f.db.shipPingCharge.id.delete(row.id);
+  expect(shownLowPingCharge(view, "ship")).toBe(true);
+});
 /** What stepWorld stores after the power step in the same transaction. */
 function scheduleAt(f: ReturnType<typeof fixture>, micros: bigint) {
   f.ctx.timestamp = { microsSinceUnixEpoch: micros };

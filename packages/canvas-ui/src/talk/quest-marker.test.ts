@@ -20,3 +20,18 @@ it("keeps TALK by the bartender when the player, speech and E fill the aisle (#2
     talkMarker(person, [{ x: 0, y: 0, w: 960, h: 540 }], 960, 540),
   ).toBeUndefined();
 });
+
+it("keeps the mark of the way off the words of a door sign", () => {
+  const texts = { label: "To the general store", waypoint: true };
+  for (const [sign, side] of [
+    [{ x: 480, y: 200, w: 140, h: 34 }, "over"],
+    // At the upper edge there is only room beside it.
+    [{ x: 480, y: 12, w: 140, h: 34 }, "beside"],
+  ] as const) {
+    const at = talkMarker(sign, [], 960, 540, texts)!,
+      mark = markerBounds({ ...at, ...texts });
+    expect(overlaps(mark, sign)).toBe(false);
+    if (side === "over") expect(mark.y + mark.h).toBe(sign.y - 6);
+    else expect(mark.x + mark.w).toBe(sign.x - 6);
+  }
+});

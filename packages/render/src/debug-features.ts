@@ -1,3 +1,7 @@
+import { fullIceCopyScenes } from "./environment/reviewed-native/planet-ice-strip";
+import { setEarlySky } from "./environment/sky-order";
+import { fullGlowBlurScenes } from "./ship-glow-blur";
+import { applyGlowSwitch } from "./glow-switch";
 import { directFxaaScenes } from "./antialiasing-settings";
 import type { Scene } from "@babylonjs/core/scene";
 import { createEquipmentGeometryOverride } from "./debug-equipment-geometry";
@@ -19,7 +23,10 @@ export type DebugFeature =
   | "skeleton"
   | "lightBounds"
   | "collision"
-  | "directFxaa";
+  | "directFxaa"
+  | "fullGlowBlur"
+  | "earlySky"
+  | "fullIceCopy";
 export type DebugFeatures = Record<DebugFeature, boolean>;
 type EnabledNode = {
   isEnabled(checkAncestors?: boolean): boolean;
@@ -47,15 +54,26 @@ export function createDebugFeatures(
     lightBounds: false,
     collision: false,
     directFxaa: false,
+    fullGlowBlur: false,
+    earlySky: false,
+    fullIceCopy: false,
   };
   const initialFlags = { ...flags };
-  flags.directFxaa =
-    new URLSearchParams(globalThis.location?.search).get("graph") === "1";
-  function syncFxaa() {
+  const params = new URLSearchParams(globalThis.location?.search);
+  flags.directFxaa = params.get("graph") === "1";
+  flags.fullGlowBlur = params.get("glowClip") === "0";
+  flags.earlySky = params.get("earlySky") === "1";
+  flags.fullIceCopy = params.get("fullIceCopy") === "1";
+  function syncExperiments() {
+    if (flags.fullIceCopy) fullIceCopyScenes.add(scene);
+    else fullIceCopyScenes.delete(scene);
+    setEarlySky(scene, flags.earlySky);
     if (flags.directFxaa) directFxaaScenes.add(scene);
     else directFxaaScenes.delete(scene);
+    if (flags.fullGlowBlur) fullGlowBlurScenes.add(scene);
+    else fullGlowBlurScenes.delete(scene);
   }
-  syncFxaa();
+  syncExperiments();
   const indirect = createIndirectLightingOverride(scene);
   const geometry = createEquipmentGeometryOverride(scene);
   let overlays: ReturnType<typeof createDebugOverlays> | undefined;
@@ -65,10 +83,6 @@ export function createDebugFeatures(
   };
   const hidden = new Map<EnabledNode, boolean>();
   let frameKey: string | number | undefined;
-  const effects = new Map<
-    { isEnabled: boolean; isDisposed?: boolean },
-    boolean
-  >();
   function restoreEquipment() {
     geometry.restore();
     for (const [node, enabled] of hidden)
@@ -107,15 +121,7 @@ export function createDebugFeatures(
         if (!hidden.has(node)) hidden.set(node, node.isEnabled(false));
         if (node.isEnabled(false)) node.setEnabled(false);
       }
-    for (const effect of scene.effectLayers ?? []) {
-      if (!flags.glow) {
-        if (!effects.has(effect)) effects.set(effect, effect.isEnabled);
-        effect.isEnabled = false;
-      } else if (effects.has(effect)) {
-        effect.isEnabled = effects.get(effect)!;
-        effects.delete(effect);
-      }
-    }
+    applyGlowSwitch(scene, flags.glow);
   }
   return {
     // Accepted geometry/preview owners must read complete current indices,
@@ -131,7 +137,13 @@ export function createDebugFeatures(
       },
     toggle(key: DebugFeature) {
       flags[key] = !flags[key];
-      if (key === "directFxaa") syncFxaa();
+      if (
+        key === "directFxaa" ||
+        key === "fullGlowBlur" ||
+        key === "earlySky" ||
+        key === "fullIceCopy"
+      )
+        syncExperiments();
       restoreEquipment();
       apply();
     },
@@ -147,19 +159,21 @@ export function createDebugFeatures(
     afterFrame: apply,
     reset() {
       Object.assign(flags, initialFlags);
-      syncFxaa();
+      syncExperiments();
       restoreEquipment();
       apply();
     },
     dispose() {
+      setEarlySky(scene, false);
+      fullIceCopyScenes.delete(scene);
+      fullGlowBlurScenes.delete(scene);
       directFxaaScenes.delete(scene);
       restoreEquipment();
       indirect.dispose();
       overlays?.dispose();
       scene.lightsEnabled = defaults.lighting;
       scene.shadowsEnabled = defaults.shadows;
-      for (const [effect, enabled] of effects) effect.isEnabled = enabled;
-      effects.clear();
+      applyGlowSwitch(scene, true);
     },
   };
 }

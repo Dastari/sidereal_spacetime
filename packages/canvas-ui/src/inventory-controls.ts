@@ -29,30 +29,32 @@ export function drawCountTabs<T extends string>(
       variant: "ghost",
     });
     ui.hits.at(-1)!.label = `${label}, ${count}${selected ? ", selected" : ""}`;
-    const cx = box.x + w / 2,
-      cy = r.y + r.h / 2 - (labels ? 8 : 0);
-    const tone = selected
-      ? palette.blue
-      : count
-        ? palette.muted
-        : uiTheme.colors.textMuted;
-    const number = count > 99 ? "99+" : String(count);
-    const used = 16 + (counts ? 5 + textWidth(ui, number, 14) : 0);
-    drawIcon(ui, { x: cx - used / 2, y: cy - 8, w: 16, h: 16 }, glyph, {
-      color: tone,
+    ui.onButton(() => {
+      const cx = box.x + w / 2,
+        cy = r.y + r.h / 2 - (labels ? 8 : 0);
+      const tone = selected
+        ? palette.blue
+        : count
+          ? palette.muted
+          : uiTheme.colors.textMuted;
+      const number = count > 99 ? "99+" : String(count);
+      const used = 16 + (counts ? 5 + textWidth(ui, number, 14) : 0);
+      drawIcon(ui, { x: cx - used / 2, y: cy - 8, w: 16, h: 16 }, glyph, {
+        color: tone,
+      });
+      if (counts)
+        drawText(ui, number, cx - used / 2 + 21, cy - 7, {
+          size: 14,
+          color: selected ? palette.text : tone,
+        });
+      if (labels)
+        drawText(ui, label, cx, cy + 9, {
+          size: w >= 70 ? 14 : 13,
+          color: selected || count ? palette.text : tone,
+          align: "center",
+          width: w - 6,
+        });
     });
-    if (counts)
-      drawText(ui, number, cx - used / 2 + 21, cy - 7, {
-        size: 14,
-        color: selected ? palette.text : tone,
-      });
-    if (labels)
-      drawText(ui, label, cx, cy + 9, {
-        size: w >= 70 ? 14 : 13,
-        color: selected || count ? palette.text : tone,
-        align: "center",
-        width: w - 6,
-      });
   });
 }
 

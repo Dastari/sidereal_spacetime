@@ -5,6 +5,7 @@ import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { preparePassageWhenQuiet } from "./ahead";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   factoryCover,
@@ -82,6 +83,7 @@ import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationInside } from "./surround";
 import { createStationPieces } from "./pieces";
 import { stationFloorSteps } from "@sidereal/sim/station-floor-signs";
+import { scheduleFloorLayout } from "./floor-layout";
 import { stepUntil } from "../steps";
 import {
   attachStationScreens,
@@ -218,6 +220,7 @@ export function createStationVessel(
             doors: doorsNearPeople(view.station, at),
           }),
   });
+  const forgetPassage = preparePassageWhenQuiet(view, parent);
   const ways = createStationWaysLink(
     scene,
     parent,
@@ -281,26 +284,36 @@ export function createStationVessel(
     guide: StationGuide | undefined,
     signsLeft = !globalThis.document?.fonts,
     dark: ReadonlySet<string> = new Set();
-  // Letters are drawn once, so they wait for their typefaces. Where the words
-  // on the floor go takes long to find out, so `update` does it in small steps.
-  let signsAhead: ReturnType<typeof stationFloorSteps> | undefined;
+  // Placement uses fixed metrics, so it can run while the typefaces load.
+  // Only attach the lettering at a scene update, after both are ready.
+  let placed = false,
+    fontsReady = false;
+  const unavailable = (error: unknown) => {
+    signsLeft = true;
+    console.warn("station signs unavailable", error);
+  };
+  const cancelLayout =
+    globalThis.document?.fonts &&
+    scheduleFloorLayout(
+      stationFloorSteps(view.station.plan, view.station.furnish),
+      () => {
+        placed = true;
+      },
+      unavailable,
+    );
   void globalThis.document?.fonts?.ready.then(() => {
-    signsAhead = stationFloorSteps(view.station.plan, view.station.furnish);
+    fontsReady = true;
   });
-  function makeSigns(until: number) {
-    if (!signsAhead) return;
+  function makeSigns() {
+    if (!placed || !fontsReady || signsLeft) return;
     try {
-      if (!stepUntil(signsAhead, until)) return;
-      signsAhead = undefined;
       signs = attachStationSigns(scene, parent, view, {
         signKit: options.signKit,
         factionId: input.factionId,
         furnished: !!options.pieces?.dress,
       });
     } catch (error) {
-      signsAhead = undefined;
-      signsLeft = true;
-      console.warn("station signs unavailable", error);
+      unavailable(error);
     }
   }
   const people = (
@@ -342,6 +355,8 @@ export function createStationVessel(
     },
     /** What people behind the counters say now. */
     speech: shops.speech,
+    doorBoard: (room: string, x: number, y: number) =>
+      signs?.doorBoard(room, [x, y]),
     heads: shops.heads,
     faces: shops.faces,
     holdPerson: shops.hold,
@@ -621,7 +636,7 @@ export function createStationVessel(
       } else if (sliceMs !== undefined && !parent.isEnabled())
         ways.ahead(deck, at, toCamera, view.rooms.visible, sliceMs);
       const signsMs = dt === Infinity ? (sliceMs ?? Infinity) : SIGNS_MS;
-      if (!signs) makeSigns(performance.now() + signsMs);
+      if (!signs) makeSigns();
       if (!signs) return changed;
       if (guide !== state.stationGuide)
         signs.setGuide((guide = state.stationGuide));
@@ -744,6 +759,8 @@ export function createStationVessel(
     },
     pages,
     dispose() {
+      cancelLayout?.();
+      forgetPassage();
       pages?.dispose();
       screens.dispose();
       cameras.dispose();

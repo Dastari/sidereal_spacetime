@@ -12,6 +12,8 @@ import { shapeRoom } from "../later-builds";
 import type { Rect } from "../layout";
 import { type CanvasUI, palette, rgba } from "../toolkit";
 import type { ScreenTab } from "./frame";
+import { drawTrend, type ScreenTrend, TREND_LEAST } from "./trend";
+import type { ScreenWait } from "./wait";
 import {
   amountLeast,
   cardFit,
@@ -50,6 +52,8 @@ export type ScreenArt =
   KitIcon | ((ui: CanvasUI, r: Rect, color: string) => void);
 
 export interface ScreenTile {
+  /** A measured fraction under a read-only value. */
+  readonly share?: number;
   readonly id: string;
   readonly label: string;
   readonly value?: string;
@@ -101,6 +105,8 @@ export interface ScreenSheet {
     readonly tone?: ScreenTone;
     /** 0..1, as a bar. */
     readonly share?: number;
+    /** How it went, where there is room under it. */
+    readonly trend?: ScreenTrend;
   };
   /** One or two short sentences. */
   readonly text?: string;
@@ -128,6 +134,8 @@ export interface ScreenSheet {
     readonly total?: { readonly label: string; readonly value: string };
     readonly answer?: Parameters<typeof drawAnswer>[2];
   };
+  /** What was asked for is being done: it stands over the page until it is. */
+  readonly wait?: ScreenWait;
   /** What one can do here, at most three. */
   readonly keys?: readonly ScreenKeyButton[];
   /** What is different on a glass that is small both ways. */
@@ -337,34 +345,39 @@ function leavesFor(
     drawArt(ui, part, picture!, toneColor(sheet.headlineTone));
   const tilePages = (body: Rect, before: Leaf): Leaf[] => {
     const cells = grid(ui, body, tiles, upright || r.w < 300);
-    return Array.from(
-      { length: Math.ceil(tiles.length / cells.each) },
-      (_, n) => {
-        const from = n * cells.each,
-          of = Math.min(cells.each, tiles.length - from);
-        return () => {
-          before();
-          shown?.(Math.min(of, typed), of);
-          tiles
-            .slice(from, from + Math.min(cells.each, typed))
-            .forEach((tile, i) =>
-              drawTile(
-                ui,
-                {
-                  x: body.x + (i % cells.columns) * (cells.w + cells.gap),
-                  y:
-                    body.y +
-                    Math.floor(i / cells.columns) * (cells.h + cells.gap),
-                  ...{ w: cells.w, h: cells.h },
-                },
-                tile,
-                cells.pictures,
-                cells.build,
-              ),
-            );
-        };
-      },
-    );
+    // Keep the last gauge with its neighbours when a full grid would leave
+    // just one reading on the last page. Earlier pages keep their places.
+    const pages = Math.ceil(tiles.length / cells.each),
+      move =
+        pages > 1 &&
+        cells.each >= 3 &&
+        tiles.length % cells.each === 1 &&
+        tiles.some((t) => t.share !== undefined)
+          ? Math.floor(cells.each / 2)
+          : 0;
+    return Array.from({ length: pages }, (_, n) => {
+      const from = n * cells.each - (n === pages - 1 ? move : 0),
+        of =
+          Math.min(cells.each, tiles.length - from) -
+          (n === pages - 2 ? move : 0);
+      return () => {
+        before();
+        shown?.(Math.min(of, typed), of);
+        tiles.slice(from, from + Math.min(of, typed)).forEach((tile, i) =>
+          drawTile(
+            ui,
+            {
+              x: body.x + (i % cells.columns) * (cells.w + cells.gap),
+              y: body.y + Math.floor(i / cells.columns) * (cells.h + cells.gap),
+              ...{ w: cells.w, h: cells.h },
+            },
+            tile,
+            cells.pictures,
+            cells.build,
+          ),
+        );
+      };
+    });
   };
 
   // All of it together.
@@ -502,17 +515,24 @@ function drawDeal(ui: CanvasUI, r: Rect, p: NonNullable<ScreenSheet["deal"]>) {
     return drawAnswer(ui, { x, y: r.y + 14, w, h: r.h - 28 }, p.answer);
   const facts = p.facts ?? [],
     // A low glass has the amount and what it costs in one line.
-    step = p.amount
+    least = p.amount
       ? Math.max(w < 210 ? 108 : 124, amountLeast(ui, p.amount))
       : 0,
+    // The keys take what the price leaves them.
+    step = Math.max(
+      least,
+      Math.min(210, w - 20 - textWidth(ui, p.total?.value ?? "", LARGE + 2)),
+    ),
     one =
       !!p.amount &&
       !!p.total &&
       r.h < 230 &&
-      textWidth(ui, p.total.value, LETTER) <= w - step - 6,
-    amount = p.amount ? 42 : 0,
+      textWidth(ui, p.total.value, LETTER) <= w - least - 6,
     total = p.total && !one ? 34 : 0,
     foot = r.y + r.h - 12 - total,
+    // Where the words leave room the keys for more and less are tall.
+    free = foot - r.y - 96 - facts.length * (LETTER + 6),
+    amount = !p.amount ? 0 : free < 56 ? 42 : Math.min(92, free),
     steps = foot - amount - (!total ? 0 : r.h < 160 ? 3 : 10),
     // The picture gives way to the words.
     said = Math.max(
@@ -793,6 +813,9 @@ function grid(
     )
   )
     least.h = TWO_LINES;
+  // Keep the scale clear of both lines of a reading, including in a text theme.
+  if (tiles.some((t) => !t.run && t.share !== undefined))
+    least.h = Math.max(least.h, TWO_LINES + 12);
   const rows = Math.floor((r.h + gap) / (least.h + gap)),
     shown = Math.max(
       1,
@@ -983,7 +1006,14 @@ export function drawTile(
     c.fillStyle = tile.color ?? toneOn(tile.tone, ground, 3);
     c.fillRect(r.x, r.y + (framed ? 0 : 6), 4, r.h - (framed ? 0 : 12));
   }
-  inside(palette.text, 0, ground);
+  if (tile.share !== undefined) {
+    ui.bar(
+      { x: r.x + 12, y: r.y + r.h - 11, w: r.w - 24, h: 8 },
+      tile.share,
+      tile.color ?? toneOn(tile.tone, ground, 3),
+    );
+    inside(palette.text, -5, ground);
+  } else inside(palette.text, 0, ground);
 }
 
 /** Number, word and bar of a figure over its tiles, as low as they go. */
@@ -1130,6 +1160,10 @@ function figureOf(
         y += bar + 6;
       }
       write(shown, words.x, y, words.w);
+      y += shown.length * line + 8;
+      const free = words.y + words.h - y;
+      if (f?.trend && free >= TREND_LEAST)
+        drawTrend(ui, { ...words, y, h: Math.min(free, 110) }, f.trend);
     },
     /** What the sentence has left, on as many pages as it takes. */
     more(on: Rect): Leaf[] {

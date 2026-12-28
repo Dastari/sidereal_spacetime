@@ -9,7 +9,8 @@ import {
   levelTone,
   type CargoLot,
 } from "./fixtures";
-import { drawListRow, drawRowContent } from "./list-row";
+import { drawStateRow } from "../../service-rows";
+import { drawRowContent } from "./list-row";
 import {
   alpha,
   boxText,
@@ -129,11 +130,11 @@ export const listPage: KitPage = {
             height: 330,
             draw: (r) =>
               crew.slice(0, 5).forEach((m, i) =>
-                drawListRow(
+                drawStateRow(
                   ui,
-                  `crew-row-${m.id}`,
-                  { ...r, y: r.y + i * 64, h: 58 },
                   {
+                    kind: "entry",
+                    id: `crew-row-${m.id}`,
                     title: m.name,
                     detail: m.role,
                     icon: "stamina",
@@ -141,7 +142,6 @@ export const listPage: KitPage = {
                     badge: i === 3 ? undefined : m.badge,
                     level: m.health,
                     levelTone: levelTone(m.health),
-                    card: true,
                     selected: row === m.id,
                     pending: i === 3,
                     disabled: i === 4,
@@ -149,6 +149,7 @@ export const listPage: KitPage = {
                       row = m.id;
                     },
                   },
+                  { ...r, y: r.y + i * 64, h: 58 },
                 ),
               ),
           },

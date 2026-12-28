@@ -209,3 +209,38 @@ it("gives the descending column time to appear before the body lands", () => {
     engine.dispose();
   }
 });
+
+it("only draws the local foot ring once the pilot reaches the deck, even on a slow first frame", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const arrivals = createRosterArrivals(),
+      root = new TransformNode("pilot", scene);
+    root.position.y = 12.625;
+    const marker = { isVisible: true };
+    const draw = (ms: number, render: () => void) =>
+      arrivals.draw(ms, () => ({ root, marker }), render);
+    arrivals.own();
+    draw(8000, () => {
+      expect(root.scaling.y).toBeLessThan(0.01);
+      expect(marker.isVisible).toBe(false);
+    });
+    expect(marker.isVisible).toBe(true);
+    expect(() =>
+      draw(8400, () => {
+        throw Error("draw failed");
+      }),
+    ).toThrow("draw failed");
+    expect(marker.isVisible).toBe(true);
+    draw(9200, () => {
+      expect(root.position.y).toBe(12.625);
+      expect(marker.isVisible).toBe(true);
+    });
+    marker.isVisible = false;
+    draw(9800, () => expect(marker.isVisible).toBe(false));
+    expect(arrivals.active).toBe(false);
+    expect(marker.isVisible).toBe(false);
+  } finally {
+    engine.dispose();
+  }
+});

@@ -103,6 +103,7 @@ const makeScene = (noteKey: string): Scene => ({
 beforeEach(() => {
   seq++;
   w = stationWorld();
+  w.db.stationPlanHost.stationId.find(STATION).stage = "public";
   Object.assign(w.db, {
     ruleState: table("id", {
       by_owner: "owner",

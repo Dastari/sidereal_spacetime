@@ -57,3 +57,15 @@ export function createFirstFrameGate(
     },
   };
 }
+
+/** Don't keep drawing an incomplete deck behind the loading cover while files
+ * arrive. Some loaders themselves need scene draws, so keep those moving even
+ * when a file hangs. Always draw as soon as the last one finishes. */
+export function pausePartialDraws() {
+  let since: number | undefined;
+  return (nowMs: number, pending: boolean) => {
+    if (pending && nowMs - (since ??= nowMs) < 200) return true;
+    since = undefined;
+    return false;
+  };
+}

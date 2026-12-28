@@ -135,6 +135,7 @@ import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
 import { guardShaderDisposal } from "./shader-disposal";
 import { damageShaderSamples } from "./machine-damage";
+import { stepDistantHull } from "./prefab-ship/compact-exterior";
 import { shaderBudget, shaderFrameBusy } from "./shader-budget";
 import { createViewCalm } from "./view-calm";
 import { createQuietBuild, keepShaders } from "./shader-keeping";
@@ -245,6 +246,12 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { CrewAppearance } from "./crew/appearance";
 import type { SeatContact } from "./crew/seat-presentation";
 import { createVoxelCrewVisual } from "./crew/voxel-crew";
+import {
+  loadFirstStudyAnimations,
+  loadStudyGaits,
+} from "./crew/crew-study-assets";
+import { sharedCrewContainer } from "./crew/crew-asset-cache";
+import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import type { VisorEvent } from "./crew/crew-visor";
 import type { CrewLoadState } from "./crew/crew-load";
 import { EVA, prefabEvaModel } from "@sidereal/sim/eva";
@@ -455,7 +462,8 @@ import {
   withoutRoofLamps,
 } from "./ship-lamps/ships";
 export type { ShipLampState } from "./ship-lamps/ships";
-import { createFirstFrameGate } from "./first-frame-gate";
+import { paceSlowLinks } from "./webgl-frame-pace";
+import { createFirstFrameGate, pausePartialDraws } from "./first-frame-gate";
 import { droneActions } from "./station-drones/actions";
 import {
   aimFreeCamera,
@@ -1039,6 +1047,9 @@ async function buildWorld(
   }
   const engine = createdEngine.engine;
   guardShaderDisposal(engine);
+  const slowLinks = options.sharedWorld?.ships
+    ? paceSlowLinks(engine)
+    : undefined;
   keepShaders(engine);
   backend = createRenderBackendPreference(
     createdEngine.active,
@@ -1176,10 +1187,23 @@ async function buildWorld(
   const shipRoot = new TransformNode("ship-frame", scene);
   let vesselRoot = new TransformNode("local-vessel", scene);
   vesselRoot.parent = shipRoot;
-  let resumePlanetShaders = 0;
+  let resumePlanetShaders = 0,
+    planetNext = true;
+  // The shared rig is independent of the sky, vessel and character. Parse it
+  // while those are loading. The actual actor still awaits these same scene
+  // caches below, with the usual retry, disposal and error handling.
+  void sharedCrewContainer(scene, crewStudyUrl(CREW_STUDY.body.file)).catch(
+    () => {},
+  );
+  void loadFirstStudyAnimations(scene).catch(() => {});
+  void loadStudyGaits(scene);
   const environment = createSpaceEnvironment(scene, {
     deferPlanetShaders: () =>
-      resumePlanetShaders !== 0 || shaderFrameBusy(scene),
+      resumePlanetShaders !== 0 ||
+      (planetNext
+        ? shaderFrameBusy(scene)
+        : !!remoteShips?.preparingOutside ||
+          shaderBudget(scene).due("outside")),
     shareTemperateInvariantBanks: options.shareTemperateInvariantBanks,
     instanceStaticAsteroids: options.instanceStaticAsteroids,
   });
@@ -1303,6 +1327,7 @@ async function buildWorld(
         state.shieldImpacts?.length
       ),
       receivingRooms,
+      docksNow?.viewer?.phase,
     );
     if (nowMs >= quietAt) {
       if (!quietBuilt && !shaderBudget(scene).due("background")) {
@@ -2331,6 +2356,7 @@ async function buildWorld(
     // Under the shut hatch of a hangar.
     (kind, id) =>
       kind === "station" ? stationExteriors.outsideHidden(id) : undefined,
+    () => (stationVessel ? undefined : shipRoot),
   );
   /** A point of the world on the canvas, in CSS pixels. */
   const pointOnScreen = (at: Vector3) => {
@@ -3133,6 +3159,7 @@ async function buildWorld(
           : playerView,
   );
   const firstFrameGate = createFirstFrameGate(scene);
+  const waitingForFiles = pausePartialDraws();
   /** The same for the rooms of a station, which the loading screen waits for. */
   const createStationGate = () =>
     createFirstFrameGate(
@@ -3254,6 +3281,16 @@ async function buildWorld(
     // submitting the hidden scene while the user recovers from that failure.
     if (assetFailure) return;
     const frameStarted = performance.now();
+    if (
+      firstFrame &&
+      initialStateApplied &&
+      slowLinks?.(frameStarted) &&
+      waitingForFiles(
+        frameStarted,
+        !!crewOutfit?.pending || scene.getWaitingItemsCount() > 0,
+      )
+    )
+      return;
     const resized = resizePending;
     if (resized) {
       resizePending = false;
@@ -3407,6 +3444,16 @@ async function buildWorld(
     // At a nearby gate let the sky claim the shared budget before spare ship
     // finishes and before the environment may need its first visible draw.
     const prepareGate = jumpAhead();
+    // A late ship exterior can be the very next view from the deck. Other
+    // planet variants wait their turn. Keep the arrival path on the same
+    // one-program budget, with priority before the crossing.
+    planetNext =
+      engine.isWebGPU ||
+      firstFrame ||
+      !!jumpNow() ||
+      state.transitSpeed !== undefined ||
+      !!gatesNow?.beyond?.committed ||
+      (prepareGate && !state.interior);
     if (prepareGate)
       jumpPreparation.step(
         true,
@@ -4044,7 +4091,7 @@ async function buildWorld(
         : undefined,
       roomShown,
     );
-    const pad = landingPadSeen(docksNow);
+    const pad = landingPadSeen(docksNow, displayed);
     shutHangar =
       docksNow && pad?.hangar.alone
         ? { room: pad.hangar.room, docks: docksNow, found: !onPad }
@@ -4066,10 +4113,7 @@ async function buildWorld(
     if (
       surround.update(
         insideStation,
-        (!stationVessel &&
-          pad?.inside &&
-          stationExteriors.root(docksNow!.stationId)) ||
-          vesselRoot,
+        vesselRoot,
         camera,
         firstFrame || lastPicture.active ? Infinity : dt,
         state.reducedMotion,
@@ -4362,7 +4406,12 @@ async function buildWorld(
     }
     if (
       stationExteriors.update(
-        state.stations ?? [],
+        // Under a closed hatch the hangar is the room we are loading.
+        firstFrame && pad?.inside
+          ? (state.stations ?? []).filter(
+              ({ id }) => id === docksNow?.stationId,
+            )
+          : (state.stations ?? []),
         displayed,
         (vesselPresented || lastPicture.active) &&
           !(state.overview && !state.interior)
@@ -4371,7 +4420,7 @@ async function buildWorld(
         camera,
         engine.getRenderHeight(),
         viewerPoint(),
-        !firstFrame &&
+        (!firstFrame || !!pad?.inside) &&
           !state.awaitingInterior &&
           (vesselPresented || !options.station),
         environment.jumpCovers,
@@ -4467,6 +4516,20 @@ async function buildWorld(
       state.reducedMotion,
       sharedShips?.redline?.(),
     );
+    stepDistantHull(
+      scene,
+      !!(
+        walking ||
+        turning ||
+        drag ||
+        aiming ||
+        lastPicture.active ||
+        walkCommand?.dx ||
+        walkCommand?.dy ||
+        state.flightActuators?.some((a) => a.throttle > 0) ||
+        stationVessel?.station.buildingRooms()
+      ),
+    );
     mark?.("other");
     // Their own ship stands in the hangar with whoever walks there.
     const standing = docksNow?.landed ?? [];
@@ -4547,6 +4610,10 @@ async function buildWorld(
       stationExteriors.setOpenRoofs(
         docksNow.stationId,
         openHangars(docksNow, viewerPoint()),
+        docksNow.viewer?.phase === "assigned" ||
+          docksNow.viewer?.phase === "clamping"
+          ? docksNow.viewer.berthId
+          : undefined,
       );
     const servicing = repairDrones.update(
       vesselPresented ? state.repairBays : undefined,
@@ -4688,6 +4755,9 @@ async function buildWorld(
         !state.inspect &&
         !focusedBodyId &&
         blend < 0.001,
+      state.stations?.some(({ id }) => stationExteriors.root(id)?.isEnabled())
+        ? displayed
+        : undefined,
     );
     const renderStarted =
       options.onFrameDiagnostics || diagnostics.capturing
@@ -4722,6 +4792,7 @@ async function buildWorld(
               return crew && !state.dead
                 ? {
                     root: avatar,
+                    marker,
                     seated: state.seated,
                     seatContact: state.seatContact,
                     crouched: state.crouched,
@@ -6284,6 +6355,22 @@ async function buildWorld(
       return pointOnScreen(
         new Vector3(x * c - y * s, deckY + heightM, -(x * s + y * c)),
       );
+    },
+    /** The sign of the door at this place of a station, as somebody in `room` sees it: its
+     * box on the canvas in CSS pixels. */
+    doorSign(room: string, x: number, y: number) {
+      if (focusedBodyId || !vesselPresented) return;
+      const all = stationVessel
+        ?.doorBoard(room, x, y)
+        ?.map((at) => pointOnScreen(at));
+      if (!all?.every((p) => p)) return;
+      const xs = all.map((p) => p!.x),
+        ys = all.map((p) => p!.y),
+        [left, top] = [Math.min(...xs), Math.min(...ys)];
+      return {
+        ...{ x: left, y: top },
+        ...{ w: Math.max(...xs) - left, h: Math.max(...ys) - top },
+      };
     },
     /** Heads of who may speak to the player, on the canvas in CSS pixels:
      * above the middle, and how high. */

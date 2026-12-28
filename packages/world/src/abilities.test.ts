@@ -658,15 +658,23 @@ test("Called Shot sends near hits to the marked part, and mastery frees the next
     parts = prefabShipObjects(doc, catalog),
     part = parts.find((o) => o.id === marked)!,
     [ox, oy] = prefabOrigin(doc);
-  const spots: [number, number][] = [];
-  for (let fore = part.min[0] - 6; fore <= part.max[0] + 6; fore += 0.25)
-    for (let port = part.min[1] - 6; port <= part.max[1] + 6; port += 0.25) {
-      const at: [number, number] = [oy - port, fore - ox];
-      if (impactedMount(doc, parts, at, new Set()) !== marked) spots.push(at);
-    }
-  const far = (at: [number, number]) => partDistanceM(doc, part, at),
-    near = spots.find((at) => far(at) > 0.5 && far(at) < 1.9)!,
-    outOf = spots.find((at) => far(at) > 2.2)!;
+  // Resolve the nearest component only for a candidate at the required
+  // distance. Keep the first qualifying point in the same grid order.
+  const intact = new Set<string>();
+  const spot = (accept: (distance: number) => boolean) => {
+    for (let fore = part.min[0] - 6; fore <= part.max[0] + 6; fore += 0.25)
+      for (let port = part.min[1] - 6; port <= part.max[1] + 6; port += 0.25) {
+        const at: [number, number] = [oy - port, fore - ox];
+        if (
+          accept(partDistanceM(doc, part, at)) &&
+          impactedMount(doc, parts, at, intact) !== marked
+        )
+          return at;
+      }
+    throw Error("No suitable hit on a neighbouring component");
+  };
+  const near = spot((distance) => distance > 0.5 && distance < 1.9),
+    outOf = spot((distance) => distance > 2.2);
   const strike = (at: [number, number], amount: number, id = marked) => {
     const damage = () => p.db.shipComponentDamage.id.find(`${prey}|${id}`)?.hp;
     p.operator((ctx) => {
@@ -688,7 +696,9 @@ test("Called Shot sends near hits to the marked part, and mastery frees the next
   expect(target()).toBeUndefined();
   expect(p.use("called-shot")).toMatch(/^Called Shot again in \d+ s$/);
   p.learn("called-shot+");
-  p.seconds(31);
+  // The reducer compares its timestamp with readyMicros. Advancing the
+  // module clock preserves that check without flying two ships for 620 ticks.
+  p.w.advanceMicros(31_000_000n);
   expect(p.use("called-shot")).toBe("");
   const next = target().split("|")[1]!,
     { min, max } = parts.find((o) => o.id === next)!,

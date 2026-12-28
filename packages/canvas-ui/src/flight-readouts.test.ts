@@ -27,9 +27,15 @@ it("moves a marker to the nearest height that is clear of every panel", () => {
   for (const r of [button, panel])
     expect(at.y + 24 <= r.y || at.y - 20 >= r.y + r.h).toBe(true);
   expect(at.x).toBe(free.x);
-  // Without any free height the marker keeps its place.
+  // Without any free height it stands beside the panel, at the same height.
   const wall = { x: 700, y: 0, w: 144, h: 390 };
-  expect(edgeLayout(844, 390, [marker], [wall])[0]).toEqual(free);
+  const [beside] = edgeLayout(844, 390, [marker], [wall]);
+  const box = markerBounds(beside);
+  expect(box.x + box.w).toBeLessThanOrEqual(wall.x);
+  expect(beside.y).toBe(free.y);
+  // With no free place at all the marker keeps its own.
+  const all = { x: 0, y: 0, w: 844, h: 390 };
+  expect(edgeLayout(844, 390, [marker], [all])[0]).toEqual(free);
 });
 
 it("keeps the bearing clear of the compact helm header", () => {

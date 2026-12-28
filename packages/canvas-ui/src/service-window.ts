@@ -104,59 +104,61 @@ export function drawServiceChoice(
     disabled,
     description: [text, badge, detail].join(". "),
   });
-  const media =
-    r.w >= 258 ? (choice.media ?? thumbnail(ui, choice)) : undefined;
-  const icon = r.w >= 258 && !media ? choice.icon : undefined;
-  const thumb = Math.min(56, r.h - 6);
-  const x = r.x + 10 + (media || icon ? thumb + 8 : 0),
-    w = r.x + r.w - x - 10;
-  if (media) {
-    // A painted tile is a canvas rather than a decoded PNG. Use the same
-    // high quality minification for both so fine rails and lettering survive.
+  ui.onButton(() => {
+    const media =
+      r.w >= 258 ? (choice.media ?? thumbnail(ui, choice)) : undefined;
+    const icon = r.w >= 258 && !media ? choice.icon : undefined;
+    const thumb = Math.min(56, r.h - 6);
+    const x = r.x + 10 + (media || icon ? thumb + 8 : 0),
+      w = r.x + r.w - x - 10;
+    if (media) {
+      // A painted tile is a canvas rather than a decoded PNG. Use the same
+      // high quality minification for both so fine rails and lettering survive.
+      ui.ctx.save();
+      ui.ctx.imageSmoothingEnabled = true;
+      ui.ctx.imageSmoothingQuality = "high";
+      drawGlassMedia(
+        ui,
+        { x: r.x + 8, y: r.y + (r.h - thumb) / 2, w: thumb, h: thumb },
+        media,
+        { disabled },
+      );
+      ui.ctx.restore();
+    }
+    icon?.(ui, { x: r.x + 8, y: r.y + (r.h - thumb) / 2, w: thumb, h: thumb });
+    const compact = w < 258;
+    // The words on the right ("In your backpack") get the room they need, up to half the row.
+    const badgeWidth = compact
+      ? w
+      : Math.min(w / 2, Math.max(72, textWidth(ui, badge, 14) + 1));
+    ui.text(
+      text,
+      x,
+      r.y + (compact ? 4 : 9),
+      16,
+      disabled ? palette.muted : palette.text,
+      compact ? w : w - badgeWidth - 6,
+    );
     ui.ctx.save();
-    ui.ctx.imageSmoothingEnabled = true;
-    ui.ctx.imageSmoothingQuality = "high";
-    drawGlassMedia(
-      ui,
-      { x: r.x + 8, y: r.y + (r.h - thumb) / 2, w: thumb, h: thumb },
-      media,
-      { disabled },
+    if (!compact) ui.ctx.textAlign = "right";
+    ui.text(
+      badge,
+      compact ? x : x + w,
+      r.y + (compact ? 23 : 10),
+      14,
+      disabled ? palette.muted : palette.blue,
+      badgeWidth,
     );
     ui.ctx.restore();
-  }
-  icon?.(ui, { x: r.x + 8, y: r.y + (r.h - thumb) / 2, w: thumb, h: thumb });
-  const compact = w < 258;
-  // The words on the right ("In your backpack") get the room they need, up to half the row.
-  const badgeWidth = compact
-    ? w
-    : Math.min(w / 2, Math.max(72, textWidth(ui, badge, 14) + 1));
-  ui.text(
-    text,
-    x,
-    r.y + (compact ? 4 : 9),
-    16,
-    disabled ? palette.muted : palette.text,
-    compact ? w : w - badgeWidth - 6,
-  );
-  ui.ctx.save();
-  if (!compact) ui.ctx.textAlign = "right";
-  ui.text(
-    badge,
-    compact ? x : x + w,
-    r.y + (compact ? 23 : 10),
-    14,
-    disabled ? palette.muted : palette.blue,
-    badgeWidth,
-  );
-  ui.ctx.restore();
-  ui.text(
-    detail,
-    x,
-    r.y + (compact ? 42 : 34),
-    compact ? 12 : 14,
-    palette.muted,
-    w,
-  );
+    ui.text(
+      detail,
+      x,
+      r.y + (compact ? 42 : 34),
+      compact ? 12 : 14,
+      palette.muted,
+      w,
+    );
+  });
 }
 
 export type ServiceRow =

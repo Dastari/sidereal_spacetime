@@ -66,7 +66,7 @@ test("own ships stand before the list of berths, which is as before for everybod
 test("fuel and repair are ordered for the price shown, and the answer of the server is read", async () => {
   const { tables, page, row, buyShipFuel, buyShipRepair } = desk();
   tables.ownDockedShips = [SHIP];
-  expect(row().cells).toEqual(["Tern", "Low on fuel", "1A"]);
+  expect(row().cells).toEqual(["TERN", "Low on fuel", "1A"]);
   const full = row().action!.menu!.find(({ id }) => id === "fuel-full")!;
   expect(full.cells).toEqual(["900 L", "225 cr"]);
   buyShipFuel.mockRejectedValueOnce(new Error("The price has changed"));

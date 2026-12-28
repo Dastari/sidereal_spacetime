@@ -1,3 +1,4 @@
+import { publicRockId } from "./public-rock";
 import { selectedCut, cutLots } from "@sidereal/content/material-grades";
 import { MINING } from "@sidereal/content/asteroid-fields";
 import { SALVAGE, scrapByQuality } from "@sidereal/content/economy-private";
@@ -438,7 +439,7 @@ export function startMiningRock(
       existing = beams.mountKey.find(mountKey);
     if (existing) {
       why = "The mining laser is busy";
-      if (existing.rockId !== rockId) continue;
+      if (existing.rockId !== rock.id) continue;
       if (!carved) {
         if (existing.veinIndex === chosen!.index) turned = true;
         continue;
@@ -1166,7 +1167,7 @@ export function visibleMiningBeams(ctx: ReadContext) {
         mountKey: beam.mountKey,
         shipId: beam.shipId,
         mountId: beam.mountId,
-        rockId: beam.rockId,
+        rockId: publicRockId(beam.rockId),
         materialId: beam.materialId,
         rockX: beam.rockX,
         rockY: beam.rockY,

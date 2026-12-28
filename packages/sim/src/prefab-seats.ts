@@ -417,6 +417,8 @@ export function prefabSeats(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
   furnishings: FurnishingOverrides = {},
+  /** Existing deck-zero collision for this exact plan, catalogue and furnishings. */
+  frame?: DeckCollisionFrame,
 ): PrefabSeatDefinition[] {
   const beds = prefabBedSeats(doc, catalog, furnishings);
   return [
@@ -427,7 +429,7 @@ export function prefabSeats(
     ...prefabBedEdgeSeats(
       beds,
       beds.some((b) => b.placementId.startsWith("prefab:mount:"))
-        ? prefabWalkFrame(doc, catalog, furnishings)
+        ? (frame ?? prefabWalkFrame(doc, catalog, furnishings))
         : undefined,
     ),
     ...prefabSofaSeats(doc, catalog, furnishings),

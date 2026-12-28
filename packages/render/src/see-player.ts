@@ -240,6 +240,18 @@ float openedForShip(vec3 at){
   float away=length(max(q,vec2(0.0)))+min(max(q.x,q.y),0.0);
   return shipAt.w*(1.0-smoothstep(${SHIP_ROUND_M.toFixed(2)},${(SHIP_ROUND_M + SHIP_EDGE_M).toFixed(2)},away));
 }`;
+export const SHIP_OPENING_WGSL = /* wgsl */ `
+uniform shipEye: vec3f;
+uniform shipAt: vec4f;
+uniform shipBox: vec4f;
+fn openedForShip(at: vec3f) -> f32 {
+  let up = at.y - uniforms.shipAt.y;
+  if (uniforms.shipAt.w <= 0.0 || at.y >= uniforms.shipEye.y || up < ${SHIP_FLOOR_M[1].toFixed(2)}) { return 0.0; }
+  let d = at.xz + (at.xz - uniforms.shipEye.xz) / (uniforms.shipEye.y - at.y) * (up - min(up, ${SHIP_LEVELS_M[1].toFixed(2)})) - uniforms.shipAt.xz;
+  let q = abs(vec2f(dot(d, uniforms.shipBox.xy), d.y * uniforms.shipBox.x - d.x * uniforms.shipBox.y)) - uniforms.shipBox.zw;
+  let away = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0);
+  return uniforms.shipAt.w * (1.0 - smoothstep(${SHIP_ROUND_M.toFixed(2)}, ${(SHIP_ROUND_M + SHIP_EDGE_M).toFixed(2)}, away));
+}`;
 export function bindShipOpening(material: ShaderMaterial) {
   const scene = material.getScene(),
     inverse = new Matrix(),
@@ -365,6 +377,21 @@ class SeePlayer extends MaterialPluginBase {
         ? sceneBlockCode(this.owner, gpu)
         : {};
     if (type !== "fragment") return type === "vertex" ? block : null;
+    // The scene block belongs to this scene. The cutout text only varies
+    // by language. Return a fresh record even when its strings are shared.
+    let fragments = SeePlayer.fragments.get(gpu);
+    if (!fragments) {
+      fragments = SeePlayer.buildFragments(gpu);
+      SeePlayer.fragments.set(gpu, fragments);
+    }
+    return { ...block, ...fragments };
+  }
+
+  private static readonly fragments = new Map<
+    boolean,
+    Record<string, string>
+  >();
+  private static buildFragments(gpu: boolean) {
     const circle = gpu ? "scene.seePlayer" : "seePlayer",
       ship = gpu ? "scene.seeShip" : "seeShip",
       shipBox = gpu ? "scene.seeShipBox" : "seeShipBox",
@@ -383,7 +410,6 @@ class SeePlayer extends MaterialPluginBase {
           ? `fn ${name}(${args.map(([type, arg]) => `${arg}: ${type}`).join(", ")}) -> f32 {${body}}`
           : `float ${name}(${args.map(([type, arg]) => `${type} ${arg}`).join(", ")}) {${body}}`;
     return {
-      ...block,
       // The same as `outside` and `shown` above.
       CUSTOM_FRAGMENT_DEFINITIONS: `
 ${fn(

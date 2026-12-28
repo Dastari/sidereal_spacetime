@@ -16,6 +16,7 @@ import type {
 import type world from "./index";
 import { EXHAUST_LEVELS } from "@sidereal/sim/exhaust-levels";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
+import { SENSOR_PING } from "@sidereal/content/economy-private";
 import { remembers } from "./ship-place";
 import {
   orderOf,
@@ -44,6 +45,7 @@ type Shown =
   | "shipPlumes"
   | "shipFuelMeter"
   | "shipPowerMeter"
+  | "shipPingCharge"
   | "shipBurnerMeter";
 /** Small databases of older tests have none of these tables. */
 type ShownDb = Partial<Pick<Db, Shown>>;
@@ -273,7 +275,8 @@ export function savePowerMeter(
   now: boolean,
   measure: () => { thermal: number; em: number },
 ) {
-  const { shipPowerMeter, shipRunningOrder } = db as ShownDb & RunningDb;
+  const { shipPowerMeter, shipRunningOrder, shipPingCharge } = db as ShownDb &
+    RunningDb;
   if (!shipPowerMeter || !shipRunningOrder) return;
   const id = ensureRunId(db as RunningDb, shipId);
   if (
@@ -281,19 +284,38 @@ export function savePowerMeter(
     !stepStarts(tick * STEP_MICROS, 1_000_000n, BigInt(id % 20) * STEP_MICROS)
   )
     return;
-  const signal = measure();
+  const signal = measure(),
+    totalJ = fourDigits(grid.energyJ),
+    generationW = fourDigits(grid.generationW),
+    costJ = SENSOR_PING.energy;
   showById(shipPowerMeter, {
     id,
     energyJ: stores.map((s) =>
       chargeSteps(s.energyJ, s.capacityJ, s.reserve ? 20 : 100),
     ),
     flowW: stores.map((s) => Math.fround(twoDigits(s.flowW))),
-    totalJ: fourDigits(grid.energyJ),
-    generationW: fourDigits(grid.generationW),
+    totalJ,
+    generationW,
     demandW: fourDigits(grid.demandW),
     thermal: fourDigits(signal.thermal),
     em: fourDigits(signal.em),
   });
+  showById(shipPingCharge, {
+    id,
+    costJ,
+    low: generationW >= 0 && totalJ < costJ,
+  });
+}
+/** Views only. Old ships and a changed cost use the meter until its next scheduled refresh.
+ * Sending a ping always checks the actual stores. */
+export function shownLowPingCharge(db: ReadDb, shipId: string): boolean {
+  if (!remembers(db)) return false;
+  const runId = orderOf(db, shipId)?.runId,
+    charge = runId ? db.shipPingCharge?.id.find(runId) : undefined,
+    costJ = SENSOR_PING.energy;
+  return charge?.costJ === costJ
+    ? charge.low
+    : (shownGrid(db, shipId)?.energyJ ?? Infinity) < costJ;
 }
 export function powerSignal(db: ReadDb, shipId: string) {
   const runId = orderOf(db, shipId)?.runId;

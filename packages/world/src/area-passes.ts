@@ -55,13 +55,38 @@ type Db = View["db"] | SharedView["db"];
 const PERIOD_MICROS = 600_000_000n;
 const periodOf = (micros: bigint) => micros / PERIOD_MICROS;
 
-/** At every world step: the next period, about every ten minutes, and who gets passes again. */
+// Writing one common period woke every shared view, including empty cells (#2952).
+// A 5×5 neighbourhood touches just four 4×4 blocks. Neighbouring blocks renew
+// at different seconds, but everyone asking about one cell gets the same pass.
+const SECOND = 1_000_000n;
+const CLOCKS = 64;
+function cellPeriod(db: Db, x: bigint, y: bigint, initial: bigint) {
+  const block = 17n * (x >> 2n) + 29n * (y >> 2n);
+  const id = 1 + Number(BigInt.asUintN(6, block));
+  // On a live upgrade the old switch still governs until the first step.
+  return db.areaPassSwitch.id.find(id)?.period ?? initial;
+}
+
+function advancePeriods(db: Context["db"], micros: bigint, seed: boolean) {
+  if (!seed && !stepStarts(micros, SECOND)) return;
+  for (let id = 1; id <= CLOCKS; id++) {
+    // Earlier only. An issued pass never outlives its old expiry, and a
+    // newly issued one still lasts at most two ten-minute periods.
+    const lead = BigInt(id - 1) * SECOND;
+    if (!seed && !stepStarts(micros, PERIOD_MICROS, -lead)) continue;
+    const row = { id, on: true, period: periodOf(micros + lead) };
+    const old = db.areaPassSwitch.id.find(id);
+    if (!old) db.areaPassSwitch.insert(row);
+    else if (row.period > old.period) db.areaPassSwitch.id.update(row);
+  }
+}
+
+/** At every world step: advance due clocks, and check who gets passes again. */
 export function stepAreaPasses(ctx: Pick<Context, "db" | "timestamp">) {
   const now = ctx.db.areaPassSwitch.id.find(0),
-    micros = ctx.timestamp.microsSinceUnixEpoch,
-    period = periodOf(micros);
+    micros = ctx.timestamp.microsSinceUnixEpoch;
   if (!now?.on) return;
-  if (period > now.period) ctx.db.areaPassSwitch.id.update({ ...now, period });
+  advancePeriods(ctx.db, micros, !ctx.db.areaPassSwitch.id.find(1));
   if (stepStarts(micros, 250_000n)) endNoPass(ctx.db, micros / STEP_MICROS);
 }
 /** Operator only: turns the passes on or off while the game runs. */
@@ -83,8 +108,10 @@ export function setAreaPasses(
   if (db.areaPassSwitch.id.find(0)) db.areaPassSwitch.id.update(row);
   else db.areaPassSwitch.insert(row);
   // Every ship has its cell before the first pass is given, and nothing old is left for the next time.
-  if (args.on) saveShipAreas(db);
-  else clearShipAreas(db);
+  if (args.on) {
+    advancePeriods(db, micros, true);
+    saveShipAreas(db);
+  } else clearShipAreas(db);
   db.shipOperatorOperation.insert({
     operationId: args.operationId,
     principal: ctx.sender,
@@ -129,12 +156,14 @@ function cellOf(db: Db, pass: string): AreaCell | undefined {
   const [, area, systemId, x, y, period, signature] = parts as unknown as [
     ...[string, string, string, string, string, string, string],
   ];
-  const age = now.period - BigInt(period);
+  const cellX = BigInt(x),
+    cellY = BigInt(y);
+  const age = cellPeriod(db, cellX, cellY, now.period) - BigInt(period);
   if (age !== 0n && age !== 1n) return undefined;
   if (signatureOf(db, area) !== signature) return undefined;
   // Only good ones are kept, so that nobody can push them out with made-up passes.
   remember(area, signature);
-  return { systemId, cellX: BigInt(x), cellY: BigInt(y) };
+  return { systemId, cellX, cellY };
 }
 
 /** The cells from which something can be within sight of any point of the middle one. */
@@ -248,8 +277,10 @@ export function ownAreaPasses(ctx: View) {
   if (!reader) return [];
   const { systemId, cellX, cellY, since } = reader.area;
   return AREA_NEIGHBOURS.flatMap((step) => {
-    const area = `${systemId}/${cellX + BigInt(step.cellX)}/${cellY + BigInt(step.cellY)}`,
-      signed = `${area}/${reader.period}`,
+    const x = cellX + BigInt(step.cellX),
+      y = cellY + BigInt(step.cellY),
+      area = `${systemId}/${x}/${y}`,
+      signed = `${area}/${cellPeriod(ctx.db, x, y, reader.period)}`,
       signature = signatureOf(ctx.db, signed);
     if (!signature) return [];
     remember(signed, signature);

@@ -1,4 +1,8 @@
+import type { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
+import type { Effect } from "@babylonjs/core/Materials/effect";
+import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { createOpaquePlanetPreparationMaterial } from "./planet-shadow-preparation-material";
+import { appears } from "../appear-fade";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Light } from "@babylonjs/core/Lights/light";
@@ -29,7 +33,7 @@ export interface PlanetShadowPreparationRequest {
   variants: readonly { lights: readonly Light[]; receiveShadows: boolean }[];
   cast: boolean;
   /** Caller confirms this mesh participates in the opaque transmission target. */
-  opaqueRefraction?: boolean;
+  opaqueRefraction?: RenderTargetTexture;
   signal?: AbortSignal;
 }
 export interface PlanetShadowPreparationOptions {
@@ -104,6 +108,9 @@ export function createPlanetShadowPreparation(
         proxy.metadata = {
           ...source.metadata,
           role: "planet",
+          // It hangs from nothing, so what the planet has from its root comes along: with another shader
+          // than that of the planet all of this would be for nothing.
+          appears: appears(source),
           planetShadowPreparation: true,
           preparationSourceMeshId: source.uniqueId,
         };
@@ -134,8 +141,24 @@ export function createPlanetShadowPreparation(
           proxy.receiveShadows = variant.receiveShadows;
           if (opaque) {
             proxy.material = opaque.material;
+            // The first light order is the one at arrival. The proxy changes
+            // material on the next step, so keep its effect with the real mesh.
+            const target = request.opaqueRefraction;
+            const queue =
+              index === 0 && target
+                ? getWebGPUPipelinePrewarm(scene)
+                : undefined;
+            let copyEffect: Effect | undefined;
+            if (queue?.supported)
+              opaque.material.onEffectCreatedObservable.addOnce(
+                ({ effect }) => {
+                  copyEffect = effect;
+                },
+              );
             await opaque.material.forceCompilationAsync(proxy);
             check();
+            if (copyEffect && !copyEffect.isDisposed)
+              queue?.enqueue(source, "planet-arrival", target, copyEffect);
             await options.yield();
             check();
           }

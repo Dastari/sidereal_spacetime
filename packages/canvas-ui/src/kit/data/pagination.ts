@@ -98,11 +98,13 @@ export function drawPagination(
         description: `${name} page, ${caption}`,
       },
     );
-    drawGlyph(
-      ui,
-      { x: x + (size - 13) / 2, y: y + (h - 13) / 2, w: 13, h: 13 },
-      glyph,
-      off || props.disabled ? colors.textMuted : colors.text,
+    ui.onButton(() =>
+      drawGlyph(
+        ui,
+        { x: x + (size - 13) / 2, y: y + (h - 13) / 2, w: 13, h: 13 },
+        glyph,
+        off || props.disabled ? colors.textMuted : colors.text,
+      ),
     );
     x += size + gap;
   };

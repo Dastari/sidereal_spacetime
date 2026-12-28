@@ -1,3 +1,4 @@
+import { stationVisitFor } from "./station-visit";
 import { constructionInstances } from "@sidereal/net/visited-ship";
 import {
   createServiceWindow,
@@ -869,6 +870,13 @@ function towRows(c: DbConnection, state: Contacts): Row[] {
 }
 
 function readLinks(c: DbConnection) {
+  if (c.isActive) {
+    const actor = [...c.db.ownCharacters.iter()].find((row) => row.connected);
+    if (stationVisitFor(actor, c.db.ownStationVisit.iter()))
+      return {
+        rows: [note("Board a ship to use docking and rescue controls.")],
+      };
+  }
   const state = c.isActive && contacts(c.db);
   if (!state) return { rows: [] };
   const { actor, admission, body, otherTethers } = state;

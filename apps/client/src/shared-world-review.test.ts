@@ -103,3 +103,27 @@ describe("explicit shared-system review join", () => {
     ).toBe(true);
   });
 });
+
+it("keeps an admitted return ship ashore without allowing a new join or treating a stale visit as current", () => {
+  const input = {
+    ...fixture(),
+    visits: [{ characterId: "actor", stationId: "port", returnShipId: "own" }],
+  };
+  input.characters[0]!.shipId = "port";
+  expect(sharedWorldJoinDecision(input).kind).toBe("blocked");
+  input.admissions.push({
+    characterId: "actor",
+    shipId: "own",
+    systemId: "system",
+    revision: 4n,
+  });
+  expect(sharedWorldJoinDecision(input)).toEqual({
+    kind: "admitted",
+    admission: input.admissions[0],
+  });
+  input.visits[0]!.returnShipId = "other";
+  expect(sharedWorldJoinDecision(input).kind).toBe("blocked");
+  input.characters[0]!.shipId = "own";
+  input.admissions.length = 0;
+  expect(sharedWorldJoinDecision(input).kind).toBe("join");
+});

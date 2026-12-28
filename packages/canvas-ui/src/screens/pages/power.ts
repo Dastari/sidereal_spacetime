@@ -21,6 +21,19 @@ import type {
 } from "../sheet";
 import type { RoomPage } from "../room";
 import type { ScreenSource } from "../sheet-view";
+import { createTrend, TREND_WAKE_MS } from "../trend";
+
+/** Keep the fitting name on each line so a page break cannot separate it from its value. */
+function inlineLabel(name: string, label: string) {
+  if (label === "Engine heat") return name + " heat";
+  if (label === "Air delivered") return name + " flow";
+  if (label === "Net drain") return name + " out";
+  if (label === "Net filling") return name + " in";
+  if (label === "Regulator") return name + " flow";
+  if (name.startsWith(label + " ")) return name;
+  if (label === "Engine feed") return name + " feed";
+  return name + " " + label.toLowerCase();
+}
 
 type Actions = Parameters<typeof createShipSystemsWindow>[1];
 
@@ -41,10 +54,16 @@ export function createPowerSource(
     Actions,
     "power" | "refuel" | "buyFuel" | "buyRepair" | "fillQuantum"
   >,
-  options: { readonly window?: () => void; readonly change: () => void },
+  options: {
+    readonly window?: () => void;
+    readonly change: () => void;
+    /** Another memory of how the power went, for a sample. */
+    readonly trend?: ReturnType<typeof createTrend>;
+  },
 ): ScreenSource {
   let at: "home" | "fuel" | "repair" | "quantum" | "readings" = "home";
   let selected = "";
+  const trend = options.trend ?? createTrend();
   const go = (next: typeof at) => {
     at = next;
     options.change();
@@ -116,19 +135,19 @@ export function createPowerSource(
         value: Math.round(s.quantum.fuelL) + " L",
         run: () => go("quantum"),
       });
+    const used = share === undefined ? undefined : trend(share);
     return {
       ...{ id: "power", title: "Power", icon: "bolt", tiles },
       figure: p
         ? {
             ...{
               art: "bolt",
-              value: `${Math.round(p.usedKw)} kW`,
-              tone,
-              share,
+              value: `${Math.round(p.usedKw).toLocaleString("en-US")} kW`,
+              ...{ tone, share, trend: used },
             },
             label: p.ratedKw
-              ? `of ${Math.round(p.ratedKw)} kW`
-              : `${Math.round(p.madeKw)} kW made`,
+              ? `of ${Math.round(p.ratedKw).toLocaleString("en-US")} kW`
+              : `${Math.round(p.madeKw).toLocaleString("en-US")} kW made`,
           }
         : { art: "bolt", value: s.ready ? "No data" : "Wait", tone },
       text: s.error || s.powerIssue,
@@ -152,13 +171,16 @@ export function createPowerSource(
       at = "home";
       return home(s);
     }
-    const part = s.instruments?.find((p) => p.id === selected);
+    const part = s.instruments?.find(
+      (p) => p.id === selected && p.figures.length >= 3,
+    );
     if (!part) selected = "";
     const facts = (rows: readonly ShipReading[]): ScreenTile[] =>
-      rows.map(({ label, value, short }) => ({
+      rows.map(({ label, value, short, meter }) => ({
         id: label,
         label,
         value: short ?? value,
+        share: meter,
       }));
     if (part)
       return {
@@ -175,16 +197,30 @@ export function createPowerSource(
       back,
       tiles: [
         ...facts(s.readings),
-        ...(s.instruments ?? []).map(({ id, name, warning }): ScreenTile => ({
-          id: "meter-" + id,
-          label: name,
-          tone: warning ? "warning" : undefined,
-          art: warning ? "warning" : "chevron-right",
-          run: () => {
-            selected = id;
-            options.change();
+        ...(s.instruments ?? []).flatMap(
+          ({ id, name, warning, figures }): ScreenTile[] => {
+            const tone = warning ? "warning" : undefined;
+            if (figures.length < 3)
+              return facts(figures).map((fact) => ({
+                ...fact,
+                id: "meter-" + id + "-" + fact.id,
+                tone,
+                label: inlineLabel(name, fact.label),
+              }));
+            return [
+              {
+                id: "meter-" + id,
+                label: name,
+                tone,
+                art: warning ? "warning" : "chevron-right",
+                run: () => {
+                  selected = id;
+                  options.change();
+                },
+              },
+            ];
           },
-        })),
+        ),
       ],
     };
   }
@@ -295,5 +331,7 @@ export function createPowerSource(
             : home(s);
     },
     room: () => powerRoomPage,
+    // The graph goes on while nothing else changes on the ship.
+    wake: () => (at === "home" && power() ? TREND_WAKE_MS : undefined),
   };
 }

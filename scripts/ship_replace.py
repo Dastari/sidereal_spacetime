@@ -23,6 +23,7 @@ from ship_upgrade import quote, target_pin, MOTION_COLUMNS, EVA_MOVING_COLUMNS
 MOVING_TABLES = frozenset({
     'ship_fuel_meter',
     'ship_power_meter',
+    'ship_ping_charge',
     'ship_plumes',
     'ship_burner_meter',
     'ship_run',

@@ -59,6 +59,10 @@ test("glow batches retain triangle placement lookup, independent hidden decks, f
     expect(wall.isPickable).toBe(false);
     expect(wall.metadata.role).toBe("proxy");
     expect(wall.metadata.glowOccluder).toBe(true);
+    // Only the glow draws it: whether the ship is ready must not cost a shader of its paint.
+    expect(wall.isReady(true)).toBe(true);
+    expect(wall.subMeshes[0]!.effect).toBeNull();
+    expect(a.isReady(true) || a.subMeshes[0]!.effect).toBeTruthy();
     expect(a.material).toBe(mat);
     expect(a.getVerticesData("position")).toEqual(originalPositions);
     root.position.x = 20;
@@ -449,6 +453,18 @@ test("gameplay mask batches differently lit emission, keeps moving parts separat
     const uvs = proxy.getVerticesData("uv")!;
     expect(uvs[0]).toBe(0.25);
     expect(uvs[uvs.length - 2]).toBe(0.75);
+    expect(glowPlacementAtTriangle(proxy, 12)).toBe("1");
+    // A joined camera batch appears and a small unmerged lamp changes
+    // ownership. Neither is part of the two strips in the mask.
+    const solid = CreateBox("joined hull", {}, scene);
+    solid.metadata = { helmBatch: true };
+    const palette = proxy.material!.getActiveTextures()[0];
+    const geometry = proxy.geometry;
+    batch.set([solid, lights[2]], lights.slice(0, 2));
+    expect(batch.proxies[0]).toBe(proxy);
+    expect(proxy.geometry).toBe(geometry);
+    expect(proxy.material!.getActiveTextures()[0]).toBe(palette);
+    expect(batch.retained).toEqual([solid, lights[2]]);
     expect(glowPlacementAtTriangle(proxy, 12)).toBe("1");
     root.setEnabled(false);
     batch.update();

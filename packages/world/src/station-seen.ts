@@ -28,7 +28,15 @@ export const sightStamps = new WeakMap<object, Map<string, string>>();
 
 /** Only for the plan, deck and link that it was made for. */
 export function stationSeenAt(ctx: StationReadContext, at: Whereabouts) {
-  const row = ctx.db.stationSeen?.characterId.find(at.visit.characterId);
+  return matchingSight(
+    ctx.db.stationSeen?.characterId.find(at.visit.characterId),
+    at,
+  );
+}
+
+export function matchingSight<
+  T extends { stationId: string; deck: number; seenStamp: string },
+>(row: T | null | undefined, at: Whereabouts) {
   return row?.stationId === at.stationId &&
     row.deck === at.deck &&
     row.seenStamp === sightStamp(at)

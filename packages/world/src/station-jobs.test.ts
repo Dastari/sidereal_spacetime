@@ -89,6 +89,7 @@ function fixture() {
   };
   db.stationPlanHost.insert({
     stationId: "s1",
+    stage: "public",
     planId: "keystone",
     planRevision: 3,
     systemId: "sol",

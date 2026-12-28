@@ -82,6 +82,38 @@ test("a node with an effect can be learned; a waiting one has no button and says
   expect(words).toContain("1 point to spend");
 });
 
+test.each([
+  [960, 540],
+  [390, 844],
+])(
+  "paints nearby skills and scrolls to a distant link on focus at %ix%i",
+  (width, height) => {
+    const { read, actions } = mount(
+      {
+        ...fresh,
+        experience: 1e6,
+        owned: ["brace", "half-load", "patch-up", "slow-dose"],
+      },
+      width,
+      height,
+    );
+    const top = read();
+    expect(top).not.toContain("Combat and Medicine");
+    expect(top.split(" | ").length).toBeLessThan(3 * 150); // Three paints.
+    const id = "learn-shield-patient";
+    expect(kit.find(id).home).toBeDefined();
+    kit.ui.keyboard = true;
+    kit.ui.inputModality = "gamepad";
+    kit.ui.focus = id;
+    expect(read()).toContain("Combat and Medicine");
+    expect(kit.find(id).rect.h).toBe(44);
+    kit.click(id);
+    expect(actions.learnTalent).toHaveBeenCalledExactlyOnceWith(
+      "shield-patient",
+    );
+  },
+);
+
 test("a card says what the ship lacks for its skill, and where to get it", () => {
   // The lines of a card break: read them in one piece.
   const words = (shipParts: ProgressState["shipParts"]) =>

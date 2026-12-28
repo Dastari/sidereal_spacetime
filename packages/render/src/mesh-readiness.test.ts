@@ -217,6 +217,23 @@ test("a waiting exit gets the next turn before combat and background work", () =
   expect(budget.due("background")).toBe(false);
 });
 
+test("the outside waits for quiet, then gets a turn before spare effects", () => {
+  const { scene } = fixture();
+  const engine = scene.getEngine();
+  const budget = shaderBudget(scene);
+  let frame = 0;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  budget.hold(true, false);
+  expect(budget.due("outside")).toBe(true);
+  expect(budget.due("next")).toBe(false);
+  budget.hold(false, false);
+  engine.onBeforeShaderCompilationObservable.notifyObservers(engine);
+  expect(budget.due("outside")).toBe(true);
+  frame++;
+  expect(budget.due("background")).toBe(true);
+  expect(budget.due("outside")).toBe(false);
+});
+
 test("an idle drive asks for the thin vapour variant without leaving any copies drawn", async () => {
   const { visible } = fixture();
   const observed: boolean[] = [];

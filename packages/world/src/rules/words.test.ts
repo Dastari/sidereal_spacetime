@@ -54,6 +54,7 @@ const run = (action: Action) =>
 
 beforeEach(() => {
   w = stationWorld();
+  w.db.stationPlanHost.stationId.find(STATION).stage = "public";
   const mine = { by_character: "characterId" };
   Object.assign(w.db, {
     ...knowledgeTables(),

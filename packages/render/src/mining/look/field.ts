@@ -4,6 +4,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { appearFades } from "../../appear-fade";
 import { renderRootReady } from "../../mesh-readiness";
+import { setRockRim } from "../../ship-lamps/shadow-outlines";
 import { rockLookOf, rockMesh } from "./material";
 import { madeFor, fieldRockKey, stepFor, type SeenRock } from "./models";
 import { rockBuilderOf } from "./rock-builder";
@@ -15,6 +16,7 @@ const KEPT_BYTES = 25e6;
 interface Kind {
   key: string;
   mesh?: Mesh;
+  solid?: Uint8Array;
   bytes: number;
   /** Rocks that show it, and those that wait for it. */
   shownBy: number;
@@ -105,7 +107,11 @@ export function createRockField(root: TransformNode, useInstances = true) {
     mesh.scaling.setAll(1 / madeFor(rock.body.radius));
     rock.shown = { kind, mesh };
     kind.shownBy++;
-    if (!old) return;
+    if (!old) {
+      // The rim is independent of detail. Each instance has its own radius.
+      setRockRim(rock.node, kind.solid!, rock.body.radius);
+      return;
+    }
     rock.before.add(old);
     const gone = () => {
       if (!rock.before.delete(old)) return;
@@ -128,7 +134,7 @@ export function createRockField(root: TransformNode, useInstances = true) {
       },
       ([made]) => {
         kind.stop = undefined;
-        if (!made || root.isDisposed()) {
+        if (!made?.solid || root.isDisposed()) {
           for (const rock of kind.waiting) rock.wanted = undefined;
           drop(kind);
           return;
@@ -138,7 +144,11 @@ export function createRockField(root: TransformNode, useInstances = true) {
         // The owner of instances is on, though it is not drawn itself.
         mesh.isVisible = false;
         kind.mesh = mesh;
-        kind.bytes = made.corners.byteLength + made.indices.byteLength;
+        kind.solid = made.solid;
+        kind.bytes =
+          made.corners.byteLength +
+          made.indices.byteLength +
+          made.solid.byteLength;
         const waiting = [...kind.waiting];
         kind.waiting.clear();
         for (const rock of waiting) show(rock, kind);

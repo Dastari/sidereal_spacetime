@@ -1,3 +1,11 @@
+import {
+  fullIceCopyScenes,
+  iceStrip,
+  type IceStrip,
+  ICE_SIZE as SIZE,
+} from "./planet-ice-strip";
+import type {} from "@babylonjs/core/Engines/AbstractEngine/abstractEngine.scissor";
+import { getWebGPUPipelinePrewarm } from "../../webgpu-pipeline-prewarm";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
@@ -14,9 +22,8 @@ export function showBehindIce(mesh: AbstractMesh) {
   backdrops.add(mesh);
 }
 
-const SIZE = 1024,
-  /** The picture stays while nothing in it moved by more than this part of one of its points. */
-  STILL_POINTS = 0.1,
+/** The picture stays while nothing in it moved by more than this part of one of its points. */
+const STILL_POINTS = 0.1,
   /** So often it is drawn again anyway: lamps, night side and twinkling change slowly. */
   AGAIN_FRAMES = 30,
   /** Ice bends and blurs what is behind it, so it also shows a little of what is beside it. */
@@ -36,6 +43,11 @@ export function createPlanetIceCopy(
   target.lodGenerationScale = 1;
   target.lodGenerationOffset = -4;
   target.samples = 4;
+  const queue = getWebGPUPipelinePrewarm(scene);
+  if (queue?.supported)
+    for (const mesh of scene.meshes)
+      if (backdrops.has(mesh) && mesh.isEnabled() && mesh.isVisible)
+        queue.enqueue(mesh, "planet-arrival", target);
   target.renderSprites = target.renderParticles = false;
   target.disableImageProcessing = true;
   target.clearColor = scene.clearColor.clone();
@@ -120,11 +132,28 @@ export function createPlanetIceCopy(
   };
   /** What else the picture depends on; compared by identity and value. */
   const contentNow = () => {
-    const out: unknown[] = [scene.environmentIntensity, ...behind];
+    const out: unknown[] = [
+      scene.environmentIntensity,
+      fullIceCopyScenes.has(scene),
+      ...behind,
+    ];
     for (const light of scene.lights)
       if (light.isEnabled()) out.push(light, light.intensity);
     return out;
   };
+  let strip: IceStrip | undefined,
+    clipped = false;
+  target.onClearObservable.add((engine) => {
+    engine.clear(target.clearColor!, true, true, true);
+    if (strip && !engine.snapshotRendering) {
+      engine.enableScissor(strip.x, 0, strip.width, SIZE);
+      clipped = true;
+    }
+  });
+  target.onAfterRenderObservable.add(() => {
+    if (clipped) scene.getEngine().disableScissor();
+    clipped = false;
+  });
   const shouldRender = target._shouldRender;
   target._shouldRender = function () {
     if (!scene.activeCamera || !shouldRender.call(this)) return false;
@@ -141,6 +170,12 @@ export function createPlanetIceCopy(
       content.every((v, i) => Object.is(v, drawn[i]))
     )
       return false;
+    const next = fullIceCopyScenes.has(scene)
+      ? undefined
+      : iceStrip(scene.activeCamera, clear);
+    // Allow the first complete render, including all multisample pipelines.
+    if (next === "offscreen" && complete) return false;
+    strip = next === "offscreen" ? undefined : next;
     [places, drawn, frame, complete] = [places2, content, now, true];
     return true;
   };

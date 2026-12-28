@@ -336,6 +336,10 @@ function* printSteps(
           for (const [a, b] of free) {
             const half = wide(print) / 2 + 0.2;
             for (let m = a + half; m <= b - half; m += 0.5) {
+              // A crowded wall can have dozens of sight lines to check at
+              // each position. A clear view cannot be improved on.
+              if (worse >= least - 0.01) break;
+              yield;
               const next = at(print, m),
                 hidden = covered(next) + worse;
               if (hidden < least - 0.01) {
@@ -381,10 +385,12 @@ export function* wallPrintSteps(
   furnish?: StationFurnish,
   /** An exterior needs just the walls of the room open to space. */
   onlyRoom?: string,
+  signs?: PrintLayout["signs"],
 ): Generator<void, WallPrint[]> {
   const key = furnish ?? plan;
   let layout = known.get(key);
   if (!layout) known.set(key, (layout = { rooms: new Map() }));
+  if (signs) layout.signs ??= signs;
   if (onlyRoom !== undefined)
     return (
       layout.rooms.get(onlyRoom) ??

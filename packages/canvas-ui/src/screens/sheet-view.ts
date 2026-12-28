@@ -4,6 +4,7 @@ import type { CanvasUI } from "../toolkit";
 import { drawScreenFrame } from "./frame";
 import type { ScreenView } from "./glass";
 import type { RoomPage } from "./room";
+import { drawWait, WAIT_AFTER_MS } from "./wait";
 import { dealBeside, drawSheet, type ScreenSheet } from "./sheet";
 
 /** What a place in the game offers on a screen. */
@@ -33,6 +34,8 @@ export function createSheetView(
     /** On a narrow glass what is chosen in a list has a page of its own. */
     near = false,
     apart = false,
+    /** Since when an answer is awaited. */
+    waits: number | undefined,
     ui: CanvasUI | undefined;
   const turn = (next: number) => {
     page = Math.min(pages - 1, Math.max(0, next));
@@ -82,6 +85,7 @@ export function createSheetView(
         ...{ through: sheet.through, short: sheet.short },
         ...{ tabs: sheet.tabs, purse: sheet.purse },
       });
+      const framed = on.hits.length;
       apart = !!sheet.table && !!sheet.deal && !dealBeside(room);
       if (apart) sheet = stepOf(sheet);
       // A text screen types its lines, eight at the most.
@@ -98,6 +102,15 @@ export function createSheetView(
         ...{ page: apart && near ? 0 : page, turn, typed, shown },
       });
       if (!(apart && near)) page = Math.min(page, pages - 1);
+      if (!all.wait) waits = undefined;
+      else {
+        waits ??= performance.now();
+        // Nothing under it can be pressed, from the first moment.
+        on.hits.length = framed;
+        const left = waits + WAIT_AFTER_MS - performance.now();
+        if (left > 0) on.wake(left);
+        else drawWait(on, room, all.wait);
+      }
       const wake = source.wake?.();
       if (wake !== undefined) on.wake(wake);
     },

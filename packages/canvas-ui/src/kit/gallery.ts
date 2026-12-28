@@ -1,6 +1,7 @@
 import { lockPage } from "../lock-panel";
 import { tradePage } from "../player-trade";
 import { waitingLinePage } from "../waiting-line";
+import { windowLooksPage } from "../window-looks-gallery";
 import { phonePage } from "./phone/gallery";
 import { contains, type Rect } from "../layout";
 import { CanvasUI, palette } from "../toolkit";
@@ -33,7 +34,7 @@ export const kitSections: readonly KitSection[] = [
   {
     id: "overlays",
     title: "Windows and navigation",
-    pages: [...overlays, phonePage, waitingLinePage],
+    pages: [...overlays, windowLooksPage, phonePage, waitingLinePage],
   },
   { id: "controls", title: "Controls", pages: controls },
   { id: "shops", title: "Shops", pages: [...shops, tradePage] },

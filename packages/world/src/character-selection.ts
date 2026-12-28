@@ -6,6 +6,7 @@ import {
 } from "spacetimedb/server";
 import type { Identity } from "spacetimedb";
 import { saveCharacter } from "./character-place";
+import { settlePassengerAshore } from "./construction-passenger-authority";
 import type world from "./index";
 import { LAB_BODIES } from "@sidereal/content/space";
 import { activeCharacterFor } from "./active-character";
@@ -189,6 +190,7 @@ export function hydrateAndConnectCharacter(
   moveWornNeckwear(ctx, target.id);
   giveStarterClothing(ctx, target.id);
   fitLockersOf(ctx, target.owner);
+  settlePassengerAshore(ctx, target.id);
   if (isAwaitingShip(target)) {
     if (!target.connected) saveCharacter(ctx, { ...target, connected: true });
     return;

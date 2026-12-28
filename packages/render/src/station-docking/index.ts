@@ -12,6 +12,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
+import { LANDING_PAD } from "@sidereal/content/landing-pads";
 import {
   berthOpensToSpace,
   type StationBerth,
@@ -50,6 +51,7 @@ import { stationChamber, stationHatches } from "@sidereal/sim/station-airlock";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import { appearFades, canAppear } from "../appear-fade";
+import { shaderBudget } from "../shader-budget";
 import { prepareDrawsAhead } from "../webgpu-pipeline-prewarm";
 import { framePassed, renderRootReady } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
@@ -209,13 +211,17 @@ function leftForAboard({ landed, pads }: StationDockingState) {
     pad = own && pads?.find(({ berthId }) => berthId === own.berthId);
   return pad ? bayLeft(pad.motion.hatch) : 1;
 }
-/** While everything above the hangar goes, the opening grows to this (m). */
+/** In free space the whole bay can fade. In rock the projected opening must
+ * stay inside the plate, or it cuts through the hillside and the lift lobby. */
 const ALL_OPEN_M = 70;
 const HANGARS = new WeakMap<StationPlan, Map<string, ReadonlySet<string>>>();
 const NOTHING: ReadonlySet<string> = new Set();
 /** What a landing pad with a ship on its way, or the hangar round the viewer's own ship, changes in
  * the picture. Undefined when nothing goes down or up here. */
-export function landingPadSeen(state: StationDockingState | undefined):
+export function landingPadSeen(
+  state: StationDockingState | undefined,
+  origin: { x: number; y: number },
+):
   | {
       /** How far the station has risen round the viewer's ship (m). */
       liftM: number;
@@ -245,9 +251,24 @@ export function landingPadSeen(state: StationDockingState | undefined):
   const station = gone && stationStructure(plan.id, plan.revision);
   return {
     liftM,
-    openM: own ? (1 - pad.motion.hatch) * ALL_OPEN_M : 0,
+    openM: own
+      ? (1 - pad.motion.hatch) * (plan.rock ? LANDING_PAD.clearM : ALL_OPEN_M)
+      : 0,
     hangar: { room, liftM, alone, dark: leftForAboard(state) < 0.7 },
-    inside: station ? { station, visible, open: NOTHING } : undefined,
+    inside: station
+      ? {
+          station,
+          visible,
+          open: NOTHING,
+          // The exterior can still be loading when the ship first appears.
+          hangar: {
+            x: state.pose.x - origin.x,
+            z: origin.y - state.pose.y,
+            heading: state.pose.heading,
+            liftM,
+          },
+        }
+      : undefined,
   };
 }
 
@@ -532,9 +553,13 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
     width = 512,
     cols = 2,
     rows = Math.ceil(marks.length / cols);
+  // Choose CPU backing on the very first context request, like the ship
+  // decals. Reading a GPU canvas for upload can wait on all prior draws.
+  const canvas = scene.getEngine().createCanvas(width * cols, row * rows);
+  canvas.getContext("2d", { willReadFrequently: true });
   const texture = new DynamicTexture(
     "station-berth-numbers",
-    { width: width * cols, height: row * rows },
+    canvas,
     scene,
     true,
   );
@@ -651,9 +676,17 @@ function createStation(
   outside.parent = root;
   const { quads, lights } = stationLights(plan);
   const glow = createGlowMesh(scene, outside, quads);
-  const numbers = createNumbers(plan, scene, outside);
   const cargo = createStationCargo(scene, root, factionId);
-  const guns = createStationGuns(scene, root, plan, factionId);
+  // Separate turns for the gun mounts and the roof atlas. If the station
+  // comes into view first, update still has both in its very first draw.
+  let numbers: ReturnType<typeof createNumbers> | null = null,
+    guns: ReturnType<typeof createStationGuns> | undefined;
+  function roofNumbers() {
+    if (numbers === null) numbers = createNumbers(plan, scene, outside);
+    return numbers;
+  }
+  const batteries = () =>
+    (guns ??= createStationGuns(scene, root, plan, factionId));
   /** Collars, gates and hatches, once the kit's pieces are there. */
   let berths: Berths | undefined,
     making: ReturnType<typeof berthSteps> | undefined,
@@ -815,7 +848,10 @@ function createStation(
     root,
     plan,
     factionId,
-    guns,
+    get guns() {
+      return batteries();
+    },
+    roofNumbers,
     makeBerths,
     /** Collars, gates and hatches are there. */
     get berthed() {
@@ -850,7 +886,7 @@ function createStation(
           changed = true;
         }
       if (berths?.gates.show(detail)) changed = true;
-      if (numbers?.show(sight === "all" && left > 0, !state.inside))
+      if (roofNumbers()?.show(sight === "all" && left > 0, !state.inside))
         changed = true;
       if (state.revision !== revision) {
         const first = revision === undefined;
@@ -909,7 +945,7 @@ function createStation(
       const gunsSeen =
         sight !== "all" ? "none" : state.inside ? "struts" : "all";
       if (
-        guns.update(
+        batteries().update(
           seconds,
           reduced,
           state.gunsPowered,
@@ -1007,7 +1043,7 @@ function createStation(
       kit?.dispose();
       numbers?.dispose();
       cargo.dispose();
-      guns.dispose();
+      guns?.dispose();
       glow.dispose();
       outside.dispose();
       root.dispose();
@@ -1081,7 +1117,10 @@ export function createStationDockingView(
     Promise.all([fetchKit(), made.guns.loaded]).then(go, go);
     appearFades(scene)?.arrive(
       made.root,
-      () => loaded && (!kit || made.berthed) && renderRootReady(made.root),
+      () =>
+        loaded &&
+        (!kit || made.berthed) &&
+        renderRootReady(made.root, false, true),
     );
   }
   const drawn = () => (shown ? station : undefined);
@@ -1095,14 +1134,34 @@ export function createStationDockingView(
     assembling: boolean,
   ) {
     const current = () => station === made;
-    await Promise.all([fetchKit(), made.guns.loaded]);
-    // A few milliseconds in a picture: they are thousands of plates (#1904).
-    while (
-      current() &&
-      kit &&
-      !made.makeBerths(kit, state, assembling ? 2 : MAKE_MS)
-    )
-      await framePassed(scene);
+    async function fittings() {
+      const budget = shaderBudget(scene);
+      async function next() {
+        do {
+          await framePassed(scene);
+        } while (current() && !shown && budget.due("background"));
+        return current();
+      }
+      if (!shown) {
+        // The end of this very draw is still part of the task that built the root.
+        await framePassed(scene);
+        if (!current() || !(await next())) return;
+      }
+      await made.guns.loaded;
+      if (current() && !shown && (await next())) made.roofNumbers();
+    }
+    async function berths() {
+      const pieces = await fetchKit();
+      // A few milliseconds in a picture: they are thousands of plates (#1904).
+      while (
+        current() &&
+        pieces &&
+        !made.makeBerths(pieces, state, assembling ? 2 : MAKE_MS)
+      )
+        await framePassed(scene);
+    }
+    // The destination's pads can keep assembling during the camera hold.
+    await Promise.all([berths(), fittings()]);
     if (!current()) return;
     await framePassed(scene);
     if (!current()) return;

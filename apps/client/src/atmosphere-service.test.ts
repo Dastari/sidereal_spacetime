@@ -32,6 +32,11 @@ function setup() {
     revision: 9n,
   };
   const readings = [bridge, lock];
+  const visits: {
+    characterId: string;
+    stationId: string;
+    returnShipId: string;
+  }[] = [];
   const hulls: { id: string; documentJson: string }[] = [];
   const cycleShipVent = vi.fn().mockResolvedValue(undefined);
   const connection = {
@@ -42,6 +47,7 @@ function setup() {
             { characterId: "pilot", shipId: "visiting", name: "Traveller" },
           ].values(),
       },
+      ownStationVisit: { iter: () => visits.values() },
       ownCharacters: { iter: () => [actor].values() },
       ownShips: { iter: () => [{ id: "crest", name: "Wayfarer" }].values() },
       ownShipAtmosphere: { iter: () => readings.values() },
@@ -104,6 +110,7 @@ function setup() {
     connection,
     actor,
     readings,
+    visits,
     hulls,
     bridge,
     lock,
@@ -276,4 +283,22 @@ it("identifies the current passenger ship in the confirmation", () => {
   bridge.id = "visiting:bridge";
   press("room-visiting:bridge");
   expect(paint().messages).toMatch(/BRIDGE.*TRAVELLER.*Current ship.*visiting/);
+});
+
+it("keeps the authorized readings ashore without inventing an empty ship for the station", () => {
+  const { actor, visits, paint, readings } = setup();
+  actor.shipId = "port";
+  visits.push({
+    characterId: actor.id,
+    stationId: "port",
+    returnShipId: "crest",
+  });
+  expect(paint().messages).not.toContain("No compartment readings");
+  expect(paint().buttons.get("room-crest:bridge")?.label).toContain(
+    "101.3 kPa",
+  );
+  readings.length = 0;
+  expect(paint().messages).toContain("Board a ship");
+  visits.length = 0;
+  expect(paint().messages).toContain("No compartment readings");
 });

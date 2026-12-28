@@ -4,8 +4,11 @@ import type {
 } from "@sidereal/render/diagnostics";
 import type { DebugFeature } from "@sidereal/render/debug-features";
 import {
+  steadyCrewDetails,
+  shareCrewBounds,
   mergeFurniture,
   prepareRooms,
+  skipCoveredGaitTracks,
   RENDER_QUALITY_DEFAULTS,
   RENDER_SCALES,
   type RenderQuality,
@@ -50,6 +53,9 @@ const overlays: readonly [DebugFeature, string][] = [
 ];
 const experiments: readonly [DebugFeature, string][] = [
   ["directFxaa", "Direct FXAA"],
+  ["fullGlowBlur", "Full ship glow blur"],
+  ["earlySky", "Draw sky first"],
+  ["fullIceCopy", "Full ice refraction"],
 ];
 type Finish = Exclude<keyof RenderQuality, "renderScale" | "fogMotion">;
 const finishes: readonly [Finish, string][] = [
@@ -481,6 +487,21 @@ export function createDiagnosticsUI(
         { icon: "refresh" },
       );
       at.y += 46;
+      const gait = skipCoveredGaitTracks(url.searchParams);
+      drawButton(
+        ui,
+        "diagnostics-gait-tracks",
+        gait
+          ? "Reload with all animation tracks"
+          : "Reload skipping duplicate gait tracks",
+        { x: at.x, y: at.y, w: at.w, h: 36 },
+        () => {
+          url.searchParams.set("gaitTracks", gait ? "0" : "1");
+          location.assign(url);
+        },
+        { icon: "refresh" },
+      );
+      at.y += 46;
       const ahead = prepareRooms(url.searchParams);
       const limited = !!ui.phone || quality.preset === "low";
       drawButton(
@@ -497,6 +518,36 @@ export function createDiagnosticsUI(
           location.assign(url);
         },
         { icon: "refresh", disabled: limited },
+      );
+      at.y += 46;
+      const steady = steadyCrewDetails(url.searchParams);
+      drawButton(
+        ui,
+        "diagnostics-steady-crew",
+        steady
+          ? "Reload with immediate crowd swaps"
+          : "Reload with steadier crowd detail",
+        { x: at.x, y: at.y, w: at.w, h: 36 },
+        () => {
+          url.searchParams.set("steadyCrew", steady ? "0" : "1");
+          location.assign(url);
+        },
+        { icon: "refresh" },
+      );
+      at.y += 46;
+      const sharedBounds = shareCrewBounds(url.searchParams);
+      drawButton(
+        ui,
+        "diagnostics-crew-bounds",
+        sharedBounds
+          ? "Reload with separate crew bounds"
+          : "Reload with shared crew bounds",
+        { x: at.x, y: at.y, w: at.w, h: 36 },
+        () => {
+          url.searchParams.set("crewBounds", sharedBounds ? "0" : "1");
+          location.assign(url);
+        },
+        { icon: "refresh" },
       );
       at.y += 46;
     }

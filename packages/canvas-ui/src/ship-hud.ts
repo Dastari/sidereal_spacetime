@@ -615,7 +615,7 @@ export function shipActionRects(
   return {
     navigation: helmStripRect(width, touch),
     weapons: rings
-      ? helmRingRect(width, height)
+      ? helmRingRect(width, height, touch)
       : helmBarRect(width, height, touch),
   };
 }
@@ -706,7 +706,7 @@ export function drawShipActions(
   r: Rect,
   state: ShipHudState,
   actions: ShipActions,
-  /** On a wide screen without touch: only what can be used, as rings. */
+  /** On a wide screen and a tablet: only what can be used, as rings. */
   rings?: {
     readonly strength: number;
     readonly skills: readonly BarPlace[];

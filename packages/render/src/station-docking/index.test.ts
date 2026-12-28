@@ -1,3 +1,4 @@
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { readFileSync } from "node:fs";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
@@ -12,13 +13,16 @@ import {
   type StationPlan,
 } from "@sidereal/content/station-plan";
 import { prefabById } from "@sidereal/content/prefabs";
+import { landingPadSize } from "@sidereal/content/landing-pads";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabEvaModel } from "@sidereal/sim/eva";
 import { holdRings, laneGates, laneLamps } from "@sidereal/sim/station-lanes";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { shaderBudget } from "../shader-budget";
 import { hidesShip } from "../see-player";
 import { nearStation, wholeShip } from "../see-ship";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
+import { createStationSurround } from "../station/surround";
 import { stationCratePose } from "./cargo";
 import { hullPlates, type HullPlate } from "./hull-floor";
 import {
@@ -99,6 +103,41 @@ const state = (
   ...change,
 });
 const origin = { x: 900, y: 400 };
+
+it("stages hidden gun mounts after a quiet picture and drops a departed station", async () => {
+  const load = vi.fn(async () => kit);
+  const view = createStationDockingView(scene, load);
+  const now = state(),
+    budget = shaderBudget(scene);
+  const stage = () => view.update(now, origin, 0, false, "all", 0, true, true);
+  const next = async () => {
+    scene.onAfterRenderObservable.notifyObservers(scene);
+    await new Promise<void>((resolve) => setTimeout(resolve));
+  };
+  const guns = () => scene.getTransformNodeByName("station-guns");
+  stage();
+  await next();
+  expect(load).toHaveBeenCalledOnce();
+  expect(guns()).toBeNull();
+  view.update(undefined, origin, 1);
+  await next();
+  expect(guns()).toBeNull();
+  stage();
+  budget.hold(true, false);
+  await next();
+  await next();
+  expect(guns()).toBeNull();
+  budget.hold(false, false);
+  await next();
+  expect(guns()?.isEnabled()).toBe(false);
+  expect(view.ready(now)).toBe(false);
+  expect(drawn()).toEqual([]);
+  const mount = guns();
+  view.update(now, origin, 2);
+  expect(guns()).toBe(mount);
+  expect(guns()?.isEnabled()).toBe(true);
+  view.dispose();
+});
 
 it("keeps the docking gear hidden while an arriving station is assembled", async () => {
   const view = createStationDockingView(scene, () => Promise.resolve(kit)),
@@ -333,6 +372,49 @@ it("leaves the way through a gate free, and connects its parts", () => {
   );
   // The dish of a large ship reaches 8.5 m.
   expect(low).toBeGreaterThanOrEqual(9.5);
+});
+
+it("paints the full berth atlas on a CPU canvas from the first context request", () => {
+  const context = {
+    clearRect: vi.fn(),
+    fillText: vi.fn(),
+    measureText: () => ({
+      actualBoundingBoxAscent: 80,
+      actualBoundingBoxDescent: 10,
+    }),
+  };
+  const getContext = vi.fn(() => context);
+  const create = vi
+    .spyOn(engine, "createCanvas")
+    .mockImplementation(
+      (width, height) =>
+        ({ width, height, getContext }) as unknown as ReturnType<
+          typeof engine.createCanvas
+        >,
+    );
+  const view = createStationDockingView(scene, () =>
+    Promise.resolve(undefined),
+  );
+  vi.stubGlobal("document", {});
+  try {
+    view.update(state(), origin, 0);
+    expect(getContext).toHaveBeenNthCalledWith(1, "2d", {
+      willReadFrequently: true,
+    });
+    expect(create).toHaveBeenCalledWith(
+      1024,
+      128 * Math.ceil(context.fillText.mock.calls.length / 2),
+    );
+    expect(context.fillText).toHaveBeenCalledWith(
+      "HOLD",
+      expect.any(Number),
+      expect.any(Number),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+    create.mockRestore();
+    view.dispose();
+  }
 });
 
 it("opens its gates for the own ship: all of them stand where the game looks for it", async () => {
@@ -727,7 +809,7 @@ it("shuts the hatch over a landing pad inside its bay, and then has only the han
     }
   }
   const seen = (hatch: number) => {
-    const { hangar, inside } = landingPadSeen(at(hatch))!;
+    const { hangar, inside } = landingPadSeen(at(hatch), origin)!;
     return [!!inside, hangar.alone];
   };
   // The black round the hangar is there before the station behind it goes.
@@ -736,5 +818,62 @@ it("shuts the hatch over a landing pad inside its bay, and then has only the han
     [true, false],
     [true, true],
   ]);
+  // Even the largest ship must leave the stone and the lift lobby beyond
+  // the plate intact while the hatch is crossing the ship in either direction.
+  const berth = NELCYNDA_PLAN.berths.find(({ id }) => id === "P1")!,
+    { shipM, padM } = landingPadSize(berth.maxClass)!;
+  for (const hatch of [0.7, 0.5, 0.26]) {
+    const { openM } = landingPadSeen(
+      { ...at(hatch), plan: NELCYNDA_PLAN },
+      origin,
+    )!;
+    expect(openM).toBeGreaterThanOrEqual(0);
+    for (const i of [0, 1] as const)
+      expect(shipM[i] + 2 * openM).toBeLessThanOrEqual(padM[i]);
+  }
   view.dispose();
+});
+
+it("places the surround in the lifted station before its exterior exists", () => {
+  const pad = landingPadSeen(
+    state({
+      pose: { x: origin.x + 50, y: origin.y + 10, heading: Math.PI / 2 },
+      pads: [
+        {
+          berthId: "P1",
+          motion: { down: 1, hatch: 0, struts: 1 },
+          below: true,
+        },
+      ],
+      landed: [
+        {
+          shipId: "own",
+          berthId: "P1",
+          dropM: 12.625,
+          struts: 1,
+          stairs: 1,
+          entryId: "",
+          aboard: true,
+        },
+      ],
+    }),
+    origin,
+  )!;
+  const ship = new TransformNode("ship", scene),
+    camera = new ArcRotateCamera("eye", 0, 1, 10, Vector3.Zero(), scene),
+    surround = createStationSurround(scene);
+  camera.setPosition(new Vector3(60, 32, -14));
+  camera.computeWorldMatrix();
+  surround.update(pad.inside, ship, camera, Infinity);
+  const {
+    _vectors3: { eye },
+  } = surround.mesh!.material as unknown as {
+    _vectors3: { eye: Vector3 };
+  };
+  // Relative to the station (50, 12.625, -10), then undo its quarter turn.
+  expect(eye.asArray()).toEqual([
+    expect.closeTo(4),
+    expect.closeTo(19.375),
+    expect.closeTo(10),
+  ]);
 });

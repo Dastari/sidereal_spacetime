@@ -36,7 +36,7 @@ import {
 } from "@sidereal/sim/station-hauls";
 import { SHOP_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { activeCharacterFor } from "./active-character";
-import { stationKnownTo } from "./station-near";
+import { knowsStation } from "./rules/work-visibility";
 import { crateInStationBeam } from "./cargo-in-beam";
 import { connectedActor } from "./cargo-containers";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -78,6 +78,14 @@ function fail(message: string): never {
   throw new SenderError(message);
 }
 const nowOf = (ctx: Context) => ctx.timestamp.microsSinceUnixEpoch;
+export type HaulOffers = Map<string, Haul[]>;
+const knowsRoute = (
+  ctx: Db,
+  owner: Actor["owner"],
+  haul: Pick<Haul, "fromStation" | "toStation">,
+) =>
+  knowsStation(ctx, owner, haul.fromStation) &&
+  knowsStation(ctx, owner, haul.toStation);
 const planOf = (ctx: Db, stationId: string) =>
   ctx.db.stationPlanHost.stationId.find(stationId)?.planId ??
   stationId.replace(/^test:/, "");
@@ -348,7 +356,8 @@ export function takeStationHaul(
     receipt = checkStationReceipt(ctx, actor.id, operationId, haulId);
   if (receipt.replay) return;
   const offer = offersNow(ctx).find(({ id }) => id === haulId);
-  if (!offer) return fail("This crate is not waiting any more");
+  if (!offer || !knowsRoute(ctx, actor.owner, offer))
+    return fail("This crate is not waiting any more");
   atCounter(ctx, actor, offer.fromStation);
   const own = haulsOf(ctx, actor.id);
   if (own.filter(({ state }) => state === "taken").length >= RULES.most)
@@ -364,7 +373,8 @@ export function takeStationHaul(
   const now = nowOf(ctx),
     { sizeClass, stacks } = crateOf(offer),
     spec = cargoContainerSpec(sizeClass)!,
-    label = `Sealed crate for ${placeName(ctx, offer.toStation)}`;
+    // Cargo can change hands. Only the owner's work log names the route.
+    label = "Sealed freight crate";
   let containerId: string | undefined;
   // On top of the ship's own crate when that one fills the grid, as in every small ship.
   for (const onCrates of [false, true])
@@ -442,7 +452,11 @@ export function deliverStationHaul(
     receipt = checkStationReceipt(ctx, actor.id, operationId, haulId);
   if (receipt.replay) return;
   const haul = ctx.db.stationHaul.id.find(haulId);
-  if (haul?.characterId !== actor.id || haul.state !== "taken")
+  if (
+    haul?.characterId !== actor.id ||
+    haul.state !== "taken" ||
+    !knowsRoute(ctx, actor.owner, haul)
+  )
     return fail("You have no such crate");
   if (haul.endsMicros <= nowOf(ctx)) fail("It is too late for this crate");
   atCounter(ctx, actor, haul.toStation);
@@ -470,7 +484,7 @@ export function deliverStationHaul(
     operationId,
     ref: haul.definitionId,
   });
-  payHaul(ctx, actor.id, haulName(ctx, haul), haul.credits);
+  payHaul(ctx, actor.id, "Freight delivered", haul.credits);
   refresh(ctx, haul.toStation);
   writeStationReceipt(ctx, {
     id: receipt.id,
@@ -541,14 +555,18 @@ export function haulPeople(
   ctx: Context,
   characterId: string,
   stationId: string,
-  offers?: Map<string, { npcId: string; name: string; ready: boolean }[]>,
+  offers?: HaulOffers,
 ) {
   if (!ctx.db.stationHaul) return [];
+  const actor = ctx.db.character.id.find(characterId);
+  if (!actor) return [];
   const own = haulsOf(ctx, characterId).filter((h) => h.state === "taken"),
-    actor = own.length && ctx.db.character.id.find(characterId),
-    ships = own.length && actor ? ownShipsHere(ctx, actor, stationId) : [],
+    ships = own.length ? ownShipsHere(ctx, actor, stationId) : [],
     done = own.find(
-      (h) => h.toStation === stationId && standsReady(ctx, h, ships),
+      (h) =>
+        h.toStation === stationId &&
+        knowsRoute(ctx, actor.owner, h) &&
+        standsReady(ctx, h, ships),
     );
   if (done)
     return [
@@ -559,12 +577,17 @@ export function haulPeople(
       },
     ];
   if (own.length >= RULES.most) return [];
-  const cached = offers?.get(stationId);
-  if (cached) return cached;
-  const open = [...ctx.db.stationHaul.by_state.filter("open")].find(
-    (h) => h.fromStation === stationId,
-  );
-  const entries = open
+  // One pass over open stock per station. The choice, even the first
+  // matching destination, belongs to the visitor, never to the station.
+  let rows = offers?.get(stationId);
+  if (!rows) {
+    rows = [...ctx.db.stationHaul.by_state.filter("open")].filter(
+      (h) => h.fromStation === stationId,
+    );
+    offers?.set(stationId, rows);
+  }
+  const open = rows.find((h) => knowsRoute(ctx, actor.owner, h));
+  return open
     ? [
         {
           npcId: clerkOf(ctx, stationId),
@@ -573,8 +596,6 @@ export function haulPeople(
         },
       ]
     : [];
-  offers?.set(stationId, entries);
-  return entries;
 }
 
 // ----------------------------------------------------------------------- views
@@ -599,38 +620,68 @@ export function visibleStationHauls(ctx: ReadContext) {
   return [
     ...haulsOf(ctx, actor.id).filter(({ state }) => state === "taken"),
     ...[...ctx.db.stationHaul.by_state.filter("open")].filter(
-      ({ fromStation, toStation }) => {
-        const to =
-          fromStation === stationId &&
-          ctx.db.stationPlanHost.stationId.find(toStation);
-        return !!to && stationKnownTo(ctx.db, to, ctx.sender);
-      },
+      (h) => h.fromStation === stationId,
     ),
-  ].map((haul) => ({
-    id: haul.id,
-    fromName: placeName(ctx, haul.fromStation),
-    toName: placeName(ctx, haul.toStation),
-    definitionId: haul.definitionId,
-    quantity: haul.quantity,
-    credits: haul.credits,
-    deposit: haul.deposit,
-    sizeClass: crateOf(haul).sizeClass,
-    refusal: haul.state === "open" ? refusal(crateOf(haul).sizeClass) : "",
-    state:
-      haul.state === "open"
-        ? "open"
-        : haul.toStation === stationId
-          ? "here"
-          : "away",
-    aboard: haul.state === "taken" && !!standsReady(ctx, haul, ships),
-    endsMicros: haul.endsMicros,
-  }));
+  ]
+    .filter((h) => knowsRoute(ctx, actor.owner, h))
+    .map((haul) => ({
+      id: haul.id,
+      fromName: placeName(ctx, haul.fromStation),
+      toName: placeName(ctx, haul.toStation),
+      definitionId: haul.definitionId,
+      quantity: haul.quantity,
+      credits: haul.credits,
+      deposit: haul.deposit,
+      sizeClass: crateOf(haul).sizeClass,
+      refusal: haul.state === "open" ? refusal(crateOf(haul).sizeClass) : "",
+      state:
+        haul.state === "open"
+          ? "open"
+          : haul.toStation === stationId
+            ? "here"
+            : "away",
+      aboard: haul.state === "taken" && !!standsReady(ctx, haul, ships),
+      endsMicros: haul.endsMicros,
+    }));
 }
 /** The crates of a player as rows of the quest log. */
 export function haulQuests(ctx: Pick<ReadContext, "db" | "sender">) {
   const own = activeCharacterFor(ctx.db, ctx.sender);
   if (!own) return [];
-  return haulsOf(ctx, own.id).map((haul) => {
+  const visible = haulsOf(ctx, own.id).filter(
+    (h) => h.state === "taken" || knowsRoute(ctx, own.owner, h),
+  );
+  return visible.map((haul) => {
+    // A sealed crate is still the player's responsibility if access changes.
+    // Keep the existing Give up action and refund path without naming the route.
+    if (haul.state === "taken" && !knowsRoute(ctx, own.owner, haul)) {
+      const origin = knowsStation(ctx, own.owner, haul.fromStation);
+      return {
+        questId: HAUL_QUEST + haul.id,
+        name: "Sealed freight crate",
+        summary:
+          "This route is unavailable. Giving up away from the pickup station opens the crate. You keep the goods and lose the deposit.",
+        giver: origin ? clerkOf(ctx, haul.fromStation) : "",
+        level: 1,
+        reward: { credits: 0, chitsOf: "", chits: 0, experience: 0, items: [] },
+        state: "active",
+        steps: [
+          {
+            text: origin
+              ? `Dock at ${placeName(ctx, haul.fromStation)} with the sealed crate on your cargo grid, then choose Give up to recover your ${haul.deposit} cr deposit.`
+              : "Wait for the route to reopen or give up the haul.",
+            done: false,
+            have: 0,
+            of: 0,
+          },
+        ],
+        leadsTo: "",
+        music: "",
+        startedMicros: haul.takenMicros,
+        endsMicros: haul.endsMicros,
+        failed: "",
+      };
+    }
     const taken = haul.state === "taken",
       to = placeName(ctx, haul.toStation),
       shop = stationShop(FREIGHT_SHOP_ID, planOf(ctx, haul.toStation)),

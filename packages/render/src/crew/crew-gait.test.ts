@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { every } from "@sidereal/content/test-every";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -14,6 +14,7 @@ import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { bootProfiles } from "./crew-boot-profile";
 import { createGaitSpace, parseGaitSet } from "./crew-gait";
 import { createVoxelCrewVisual } from "./voxel-crew";
+import type { VoxelCrewMotion } from "./voxel-crew-clips";
 import { drawNothing } from "./crew-test-support";
 
 const DT = 0.016;
@@ -660,3 +661,107 @@ it(
     ),
   30000,
 );
+
+it("skips covered rotation samples without losing a frame at a gait change", async () => {
+  const deck = new TransformNode("deck", scene);
+  // Match the two rigs' idle phase, which is seeded from their unique id.
+  let serial = 100000;
+  const ids = vi
+    .spyOn(scene, "getUniqueId")
+    .mockImplementation(() => ++serial * 11);
+  const create = async (enabled: boolean) => {
+    vi.stubGlobal(
+      "location",
+      new URL(
+        enabled ? "https://example.org/" : "https://example.org/?gaitTracks=0",
+      ),
+    );
+    return createVoxelCrewVisual(
+      scene,
+      deck,
+      read(crewStudyUrl(CREW_STUDY.body.file)),
+      {
+        faceAtlas: false,
+        studyAnimation: read(crewStudyUrl(CREW_STUDY.animation.file)),
+        gaitAnimation: gaitBytes,
+      },
+    );
+  };
+  const reference = await create(false);
+  const trial = await create(true);
+  try {
+    let frame = 0;
+    const lookPoint = new Vector3(2, 1, -50);
+    const go = (n: number, extra: Partial<VoxelCrewMotion> = {}) => {
+      for (let i = 0; i < n; i++) {
+        frame++;
+        for (const body of [reference, trial]) {
+          if (extra.moving !== false) body.root.position.z -= 0.045;
+          body.update({
+            moving: true,
+            seated: false,
+            speed: 0.6 + 0.4 * Math.sin(frame * 0.1),
+            lookPoint,
+            ...extra,
+          });
+        }
+        scene.render();
+        for (const [name, joint] of reference.joints) {
+          const other = trial.joints.get(name)!;
+          if (
+            !joint.position.equalsWithEpsilon(other.position, 1e-6) ||
+            !joint.rotationQuaternion!.equalsWithEpsilon(
+              other.rotationQuaternion!,
+              1e-6,
+            )
+          )
+            throw Error(`Different pose at ${name}, frame ${frame}`);
+        }
+      }
+    };
+    go(30);
+    const samples = (body: typeof trial) =>
+      scene.animatables.flatMap((a) =>
+        body.joints.get(a.target.name) === a.target
+          ? a.getAnimations().map((animation) => vi.spyOn(animation, "animate"))
+          : [],
+      );
+    const before = samples(reference),
+      after = samples(trial);
+    go(1);
+    const calls = (spies: typeof before) =>
+      spies.reduce((n, s) => n + s.mock.calls.length, 0);
+    expect(calls(after)).toBeLessThan(calls(before) - 20);
+    for (const spy of [...before, ...after]) spy.mockRestore();
+    for (const action of ["shoot_rifle", "reload"] as const) {
+      for (const body of [reference, trial]) body.play(action, 0.3);
+      go(48);
+    }
+    for (const change of [
+      { combat: true, weaponPose: "rifle" as const },
+      { crouching: true },
+      { carrying: true },
+      { seated: true },
+      { climbing: true },
+      { ground: (_x: number, z: number) => Math.floor(z * 3) * 0.13 },
+      { moving: false },
+      { reducedMotion: true },
+      { asideS: 0.06 },
+      { sprinting: true },
+      { dead: true },
+    ]) {
+      go(23, change);
+      go(40);
+    }
+    for (const body of [reference, trial]) body.root.setEnabled(false);
+    scene.render();
+    for (const body of [reference, trial]) body.root.setEnabled(true);
+    go(5);
+  } finally {
+    ids.mockRestore();
+    vi.unstubAllGlobals();
+    reference.dispose();
+    trial.dispose();
+    deck.dispose();
+  }
+});

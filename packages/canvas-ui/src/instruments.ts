@@ -83,6 +83,7 @@ export function createInstrumentWindow(
     readonly w: number;
     readonly h: number;
     readonly tabId: string;
+    readonly look?: "place";
     readonly onClose: () => void;
   },
 ) {
@@ -163,6 +164,7 @@ export function createInstrumentWindow(
       manager.draw([
         {
           id,
+          look: options.look,
           title: p.title,
           icon: iconPainter(p.icon),
           rect: { x: (ui.width - w) / 2, y: (ui.height - h) / 2, w, h },

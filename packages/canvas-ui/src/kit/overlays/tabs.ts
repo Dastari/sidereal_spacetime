@@ -1,4 +1,5 @@
 import { themed } from "@sidereal/ui/theme";
+import { framed } from "../../later-builds";
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
 import {
@@ -146,7 +147,7 @@ export function drawTabs(ui: CanvasUI, id: string, r: Rect, p: TabsProps) {
     c.fill();
     c.strokeStyle = alpha(colors.border, 0.6);
     c.lineWidth = 1;
-    c.stroke();
+    if (framed()) c.stroke();
   } else rule(ui, r.x, r.y + r.h - 1, r.w);
   let x = r.x;
   const rects = shown.map((i) => {

@@ -908,6 +908,7 @@ describe("arrest", () => {
   });
 });
 it("closes the shops to who has not answered yet", () => {
+  // A guest already ashore can reach the shop, but cannot bypass an open case.
   finds(1, 0);
   f.carry(1);
   const shop = stationShop("weapons")!,

@@ -3,7 +3,7 @@ import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { visibleStationRooms } from "@sidereal/sim/station-visibility";
-import { saveCharacter } from "./character-place";
+import { saveCharacter, saveWalkStep } from "./character-place";
 import {
   arriveFromRoster,
   operatorPlaceFactoryLine,
@@ -28,6 +28,7 @@ import { changeSight } from "./station-sight-changes";
 import { stationPlaceOf } from "./station-visit";
 import {
   checkStationSights,
+  syncStationSight,
   stationPersonRooms,
   stationRoomInView,
   stationRoomsOfPerson,
@@ -72,6 +73,70 @@ function visitor() {
     view: () => w.harness.viewContext(alice.auth),
   };
 }
+
+test("a walk batch reads the open ways once, keeping sight exact for each position", () => {
+  const { harness, operatorAuth, characterId } = visitor();
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    const { db } = ctx;
+    const scans = {
+      stationDoorState: 0,
+      stationBerthClaim: 0,
+      stationHatch: 0,
+    };
+    const measured = Object.create(db);
+    for (const name of Object.keys(scans) as (keyof typeof scans)[]) {
+      const table = db[name];
+      Object.defineProperty(measured, name, {
+        value: Object.create(table, {
+          by_station: {
+            value: {
+              filter(id: string) {
+                scans[name]++;
+                return table.by_station.filter(id);
+              },
+            },
+          },
+        }),
+      });
+    }
+    // Sixty positions on both sides of the sliding door. The map lives only until the doors settle.
+    const batch = (doors?: Map<string, ReadonlySet<string>>) => {
+      const rows = [];
+      for (let i = 0; i < 60; i++) {
+        const actor = {
+          ...db.character.id.find(characterId)!,
+          localX: 134,
+          localY: 53 + i / 4,
+        };
+        saveWalkStep(ctx, actor);
+        syncStationSight(measured, actor, doors, true);
+        rows.push(db.stationSight.characterId.find(characterId));
+      }
+      return rows;
+    };
+    const first = batch();
+    expect(Object.values(scans)).toEqual([60, 60, 60]);
+    expect(batch(new Map())).toEqual(first);
+    expect(Object.values(scans)).toEqual([61, 61, 61]);
+    changeSight(db, stationId, () =>
+      db.stationDoorState.insert({
+        id: stationId + "/atrium--lobby",
+        stationId,
+        wayId: "atrium--lobby",
+        open: true,
+        fromOpen: 0,
+        sinceMicros: 0n,
+        locked: false,
+        refused: false,
+        clearedMicros: 0n,
+      }),
+    );
+    const open = batch(new Map());
+    expect(Object.values(scans)).toEqual([62, 62, 62]);
+    expect(open).not.toEqual(first);
+    expect(open).toEqual(batch());
+  });
+});
 
 test("Keystone room and sight match the exact position through a doorway and on a lift", () => {
   const { harness, operatorAuth, characterId } = visitor();
@@ -548,6 +613,73 @@ test("a remembered place of somebody else counts only for the deck, lift and pla
   });
 });
 
+test("a change to a reader or a sight stamp revokes a warm pass in the same transaction", () => {
+  const { harness, operatorAuth, view, characterId, stepWorldTicks } =
+    visitor();
+  stepWorldTicks(2);
+  const pass = JSON.parse(show("ownCrewPass", view()))[0]!.pass as string;
+  const read = () =>
+    (
+      roomCrew as unknown as (
+        ctx: object,
+        args: { pass: string },
+      ) => { characterId: string }[]
+    )({ db: harness.db }, { pass }).map((row) => row.characterId);
+  const { db } = harness;
+  const reader = db.crewReader.characterId.find(characterId)!;
+  const seen = db.stationSeen.characterId.find(characterId)!;
+  const visit = db.stationVisit.characterId.find(characterId)!;
+  const body = db.characterPlace.id.find(characterId)!;
+  const grant = db.gameReadAccess.owner.find(body.owner)!;
+  const active = db.activeCharacterSession.owner.find(body.owner)!;
+  expect(read()).toEqual([characterId]);
+  expect(read()).toEqual([characterId]);
+  harness.withReducerTx(operatorAuth, ({ db }) => {
+    db.stationSeen.characterId.update({ ...seen, seenStamp: "previous-plan" });
+  });
+  expect(read()).toEqual([]);
+  harness.withReducerTx(operatorAuth, ({ db }) => {
+    db.stationSeen.characterId.update(seen);
+  });
+  expect(read()).toEqual([characterId]);
+  harness.withReducerTx(operatorAuth, ({ db }) => {
+    db.crewReader.characterId.delete(characterId);
+  });
+  expect(read()).toEqual([]);
+  harness.withReducerTx(operatorAuth, ({ db }) => {
+    db.crewReader.insert(reader);
+  });
+  expect(read()).toEqual([characterId]);
+  // No intervening world step or call to renew the pass.
+  for (const change of [
+    (db: typeof harness.db, revoke: boolean) =>
+      db.stationVisit.characterId.update(
+        revoke ? { ...visit, visitId: "another-visit" } : visit,
+      ),
+    (db: typeof harness.db, revoke: boolean) =>
+      db.characterPlace.id.update(
+        revoke ? { ...body, connected: false } : body,
+      ),
+    (db: typeof harness.db, revoke: boolean) =>
+      db.gameReadAccess.owner.update(
+        revoke ? { ...grant, allowed: false } : grant,
+      ),
+    (db: typeof harness.db, revoke: boolean) =>
+      db.activeCharacterSession.owner.update(
+        revoke ? { ...active, characterId: "another-character" } : active,
+      ),
+  ]) {
+    harness.withReducerTx(operatorAuth, ({ db }) => {
+      change(db, true);
+    });
+    expect(read()).toEqual([]);
+    harness.withReducerTx(operatorAuth, ({ db }) => {
+      change(db, false);
+    });
+    expect(read()).toEqual([characterId]);
+  }
+});
+
 test("one crew pass serves a room, revokes on exit and never reveals a closed lift or the room next door", () => {
   const w = visitor(),
     { harness, operatorAuth, characterId, view, alice } = w;
@@ -591,6 +723,27 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
     left = bobs();
   expect(JSON.parse(JSON.stringify(open(key)))).toEqual(before);
   expect(open(left)).toEqual(open(key));
+  // A second game connection of the same owner cannot keep a lost connection's pass alive.
+  const [session] = harness.db.authSession.by_owner.filter(bob.identity);
+  const extra = { ...session!, connectionId: "another-station-session" };
+  harness.withReducerTx(operatorAuth, ({ db }) => db.authSession.insert(extra));
+  expect(open(left)).toHaveLength(2);
+  for (const change of [{ owner: alice.identity }, { game: false }, null]) {
+    harness.withReducerTx(operatorAuth, ({ db }) => {
+      if (change)
+        db.authSession.connectionId.update({ ...session!, ...change });
+      else db.authSession.connectionId.delete(session!.connectionId);
+    });
+    expect(open(left)).toEqual([]);
+    harness.withReducerTx(operatorAuth, ({ db }) => {
+      if (change) db.authSession.connectionId.update(session!);
+      else db.authSession.insert(session!);
+    });
+    expect(open(left)).toHaveLength(2);
+  }
+  harness.withReducerTx(operatorAuth, ({ db }) => {
+    db.authSession.connectionId.delete(extra.connectionId);
+  });
   expect(ids(key.replace("general", "atrium"))).toEqual([]);
   expect(JSON.parse(show("currentInteriorCrew", view()))).toEqual(before);
   harness.withReducerTx(alice.auth, (ctx) => sayCrewReady(ctx, { pass: key }));

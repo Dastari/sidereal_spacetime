@@ -4,6 +4,9 @@
  * after the first hit on one of them, and shoot back only after a second one.
  */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readServerAnswer } from "@sidereal/sim/server-answer";
+import { operatorSql } from "./smoke-operator";
 import { onCameraShift } from "@sidereal/sim/station-posts";
 import { DRONES } from "@sidereal/sim/drones";
 import { bearing } from "@sidereal/sim/station-arena";
@@ -325,11 +328,78 @@ async function parkSmoke(
     /Command failed/,
     "a berth holds one ship",
   );
+  const host = process.env.SIDEREAL_SMOKE_URL!,
+    database = process.env.SIDEREAL_SMOKE_DATABASE!;
+  const sql = (query: string) => operatorSql(host, database, query);
+  const state = () =>
+    sql(
+      `SELECT ship_id FROM ship_last_shot WHERE ship_id = '${shipId}'`,
+    ).includes(shipId);
+  const add = () =>
+    sql(
+      `INSERT INTO ship_last_shot (ship_id,last_damage,shots_left) VALUES ('${shipId}',1,2)`,
+    );
+  const tag = () =>
+    sql(
+      `SELECT ship_id FROM ship_ordnance_owner WHERE id = 'removed-${op}'`,
+    ).includes(shipId);
+  const addTag = () =>
+    sql(
+      `INSERT INTO ship_ordnance_owner (id,ship_id) VALUES ('removed-${op}','${shipId}')`,
+    );
+  if (!state()) add();
+  addTag();
+  assert.ok(tag());
+  const refused = await p.c.procedures.operatorSweepShipState({
+    operationId: "",
+    dryRun: true,
+    expectedRows: 0,
+  });
+  assert.throws(() => readServerAnswer(refused), /Deployment operator/);
   operator(
     "operator_remove_watch_ship",
     JSON.stringify(`watch-gone-${op}`),
     JSON.stringify(shipId),
   );
   await wait(() => !ship() && !berth(), "it is gone");
+  assert.ok(
+    !state() && !tag(),
+    "removal includes the gun state and ownership tag",
+  );
+  // Put back a row as an older world left it. Preview, apply, then replay the same operation.
+  add();
+  addTag();
+  const sweep = (...extra: string[]) =>
+    JSON.parse(
+      execFileSync(
+        "python3",
+        [
+          "scripts/ship_wipe.py",
+          "sweep-state",
+          "--server",
+          host,
+          "--database",
+          database,
+          ...extra,
+        ],
+        { encoding: "utf8" },
+      ),
+    );
+  const preview = sweep();
+  assert.ok(preview.tables.shipLastShot >= 1 && state());
+  assert.ok(preview.tables.shipOrdnanceOwner >= 1 && tag());
+  assert.ok(!JSON.stringify(preview).includes(shipId));
+  const apply = [
+    "--apply",
+    "--operation-id",
+    `sweep-watch-${op}`,
+    "--expected-rows",
+    String(preview.total),
+    "--confirm-database",
+    database,
+  ];
+  assert.deepEqual(sweep(...apply), preview);
+  assert.ok(!state() && !tag());
+  assert.deepEqual(sweep(...apply), preview);
   return true;
 }

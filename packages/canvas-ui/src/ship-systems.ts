@@ -42,6 +42,8 @@ import { palette, type CanvasUI } from "./toolkit";
 import { createWindowManager } from "./window-manager";
 export type CanvasServiceView = {
   allowWalking?: boolean;
+  /** A glass in the world, seen from close by. Its keys reach far to the sides. */
+  glass?: boolean;
   close?: () => boolean;
   draw: (ui: CanvasUI) => void;
   scroll: (delta: number, x?: number, y?: number) => boolean;
@@ -113,6 +115,7 @@ export interface ShipReading {
   value: string;
   /** The same measurement without capacity or service advice, for a small screen. */
   short?: string;
+  meter?: number;
 }
 export type ShipSystemsState = {
   directory?: ComponentDirectory;
@@ -940,13 +943,16 @@ export function createShipSystemsWindow(
         const map =
           key === state.directoryKey && live ? actions.map?.() : undefined;
         if (map && state.directory) {
-          kit(ui).map.draw(
-            state,
-            map,
-            state.directory,
-            back,
-            (id) => actions.press?.(id),
-            actions.inspect,
+          const directory = state.directory;
+          ui.dress("place", () =>
+            kit(ui).map.draw(
+              state,
+              map,
+              directory,
+              back,
+              (id) => actions.press?.(id),
+              actions.inspect,
+            ),
           );
           return;
         }
@@ -969,6 +975,7 @@ export function createShipSystemsWindow(
       manager.draw([
         {
           id: ID,
+          look: "place",
           title:
             ui.phone && fueling
               ? "Refuel"

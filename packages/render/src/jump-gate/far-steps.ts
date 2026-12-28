@@ -6,74 +6,83 @@
 import type { Geometry } from "@babylonjs/core/Meshes/geometry";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { pointsOf } from "../compact-geometry";
+import { shaderBudget } from "../shader-budget";
+import {
+  gateLists,
+  GATE_STEPS,
+  type GatePoints,
+  type GateLists,
+  type Range,
+} from "./far-lists";
 import { loadSimplifier } from "../screen-detail";
 import {
   STATION_PALETTE_COLUMNS,
   STATION_TABLE_ROWS,
 } from "../station/geometry";
 
-/**
- * Below so many dots of the screen for a metre each step is shown, and so many metres it may be off: a twentieth of
- * a dot. With more, or nearer, thin roof plates sink into the ones below them and bright stains show on them.
- */
-export const GATE_STEPS = [
-  { dots: 0.5, offM: 0.1 },
-  { dots: 0.2, offM: 0.25 },
-] as const;
+export { GATE_STEPS };
 /** What is near stays near a little longer, so nothing flickers at the edge. */
 const KEEP = 1.15;
-/** Differences as large as these count as much as the whole allowed error of the shape. */
-const NORMAL_STEP = 0.03,
-  LIGHT_STEP = 0.02;
-
-type Range = readonly [start: number, count: number];
 const rangesOf = new WeakMap<Geometry, Range[]>();
 
-/** Thins out the triangles, a step after each `pause`, so that no picture waits for all of them. */
+/** A single simplifier call on the ring can take a whole picture. The
+ * worker owns only the copies, never the buffers in use by a live gate. */
+function offThread(mesh: Mesh, points: GatePoints) {
+  return new Promise<GateLists>((resolve) => {
+    let worker: Worker | undefined;
+    const dispose = mesh.onDisposeObservable.addOnce(() => finish());
+    function finish(result?: GateLists) {
+      worker?.terminate();
+      mesh.onDisposeObservable.remove(dispose);
+      resolve(result);
+    }
+    try {
+      worker = new Worker(new URL("./far-worker.ts", import.meta.url), {
+        type: "module",
+      });
+      worker.onerror = worker.onmessageerror = () => finish();
+      worker.onmessage = ({ data }: MessageEvent<GateLists | null>) =>
+        finish(data ?? undefined);
+      worker.postMessage(points);
+    } catch {
+      finish();
+    }
+  });
+}
+
 export async function addFarSteps(mesh: Mesh, pause: () => Promise<void>) {
-  const tool = await loadSimplifier();
-  if (!tool || mesh.isDisposed()) return;
+  const geometry = mesh.geometry;
+  if (!geometry || mesh.isDisposed()) return;
+  const budget = shaderBudget(mesh.getScene());
+  const current = () => !mesh.isDisposed() && mesh.geometry === geometry;
+  // Both reading the points and installing the result wait through view changes.
+  async function resume() {
+    do {
+      await pause();
+    } while (current() && budget.due("background"));
+    return current();
+  }
+  if (!(await resume())) return;
   const { positions, normals, colors, uvs2, indices } = pointsOf(mesh);
   if (!positions || !normals || !colors || !uvs2 || !indices) return;
-  const count = positions.length / 3,
-    points = Float32Array.from(positions),
-    near = Uint32Array.from(indices),
-    scale = tool.getScale(points, 3) || 1,
-    looks = new Float32Array(count * 8);
-  for (let i = 0; i < count; i++) {
-    for (let k = 0; k < 3; k++) {
-      looks[i * 8 + k] = normals[i * 3 + k]!;
-      looks[i * 8 + 3 + k] = colors[i * 4 + k]!;
-    }
-    looks[i * 8 + 6] = uvs2[i * 2]! * STATION_PALETTE_COLUMNS;
-    looks[i * 8 + 7] = uvs2[i * 2 + 1]! * STATION_TABLE_ROWS;
+  const points = {
+    positions,
+    normals,
+    colors,
+    uvs2,
+    indices,
+    columns: STATION_PALETTE_COLUMNS,
+    rows: STATION_TABLE_ROWS,
+  };
+  let result =
+    typeof Worker === "undefined" ? undefined : await offThread(mesh, points);
+  if (!result && current()) {
+    const tool = await loadSimplifier();
+    if (tool && (await resume()))
+      result = await gateLists(tool, points, resume);
   }
-  const lists: Uint32Array[] = [near],
-    ranges: Range[] = [[0, near.length]];
-  for (const { offM: error } of GATE_STEPS) {
-    await pause();
-    if (mesh.isDisposed()) return;
-    const unit = error / scale,
-      turned = unit / NORMAL_STEP,
-      light = unit / LIGHT_STEP,
-      // Never one paint for another.
-      paint = unit * 1000,
-      [list] = tool.simplifyWithAttributes(
-        ...([near, points, 3, looks, 8] as const),
-        [turned, turned, turned, light, light, light, paint, paint],
-        ...([null, 0, error] as const),
-        ["ErrorAbsolute", "Permissive", "Prune"],
-      ),
-      [start, length] = ranges.at(-1)!;
-    ranges.push([start + length, list.length]);
-    lists.push(list);
-  }
-  const all = new (count > 65_535 ? Uint32Array : Uint16Array)(
-    lists.reduce((sum, list) => sum + list.length, 0),
-  );
-  lists.forEach((list, i) => all.set(list, ranges[i]![0]));
-  const { geometry } = mesh;
-  if (!geometry) return;
+  if (!result || !current() || !(await resume())) return;
+  const { all, ranges } = result;
   const copies = [...geometry.meshes];
   geometry.setIndices(all);
   rangesOf.set(geometry, ranges);

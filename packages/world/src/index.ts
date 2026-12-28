@@ -104,6 +104,7 @@ import {
   shipBurnerShown,
   shipFuelMeter,
   shipPowerMeter,
+  shipPingCharge,
   shipInstruments,
   shipFuelShown,
   shipEnginesShown,
@@ -176,6 +177,7 @@ import {
   shipOperatorOperation,
   shipWipeArchive,
 } from "./ship-operator-tables";
+import { sweepShipState } from "./ship-removal";
 import { wipePlayerShips } from "./ship-wipe";
 import {
   defensePlatform,
@@ -1408,6 +1410,7 @@ const db = schema(
     shipFuelShown,
     shipFuelMeter,
     shipPowerMeter,
+    shipPingCharge,
     shipInstruments,
     shipTanksShown,
     shipJetsShown,
@@ -2686,6 +2689,7 @@ function walkFor(
   poweredAt = ctx.timestamp,
   stationSweeps?: Map<string, Map<string, readonly [number, number]>>,
   passages?: stationPlan.WalkPassages,
+  sightDoors?: stationWays.SightDoors,
 ) {
   const before = ctx.db.character.id.find(characterId);
   const beforeVisit = ctx.db.stationVisit.characterId.find(characterId);
@@ -2722,7 +2726,7 @@ function walkFor(
     syncSight(ctx.db, after);
     // Movement can take several collision sweeps. Only the final point
     // can reach a view, in the transaction that also settles the doors.
-    if (batch) stationWays.syncStationSight(ctx.db, after, undefined, true);
+    if (batch) stationWays.syncStationSight(ctx.db, after, sightDoors, true);
     const afterVisit = ctx.db.stationVisit.characterId.find(characterId);
     if (!afterVisit && after.shipId && shipRestOf(ctx.db, after.shipId)?.air) {
       wakeShipAir(ctx.db, after.shipId);
@@ -3429,6 +3433,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepStationGuns(ctx);
     const connected: Infer<typeof character.rowType>[] = [];
     const passages: stationPlan.WalkPassages = new Map();
+    // Doors settle only after the walk sweeps. Never reuse this map for the next step.
+    const sightDoors: stationWays.SightDoors = new Map();
     const stationSweeps = new Map<
       string,
       Map<string, readonly [number, number]>
@@ -3514,6 +3520,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         ctx.timestamp,
         stationSweeps,
         passages,
+        sightDoors,
       );
     }
     for (const [stationId, sweptFrom] of stationSweeps)
@@ -3551,6 +3558,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       syncOutlooks(ctx.db, connected) ||
         physics.changedMotions > 0 ||
         secondChanged,
+      secondChanged,
     );
     if (placesResult.changed)
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
@@ -5846,6 +5854,11 @@ export const operatorUpgradePrefabShip = db.reducer(
   withComponentSnapshots(upgradePrefabShip),
 );
 
+export const operatorSweepShipState = db.procedure(
+  { operationId: t.string(), dryRun: t.bool(), expectedRows: t.u32() },
+  t.string(),
+  (ctx, args) => ctx.withTx((tx) => sweepShipState(tx, args)),
+);
 export const operatorNewestPlan = db.procedure(
   { shipId: t.string() },
   t.string(),
