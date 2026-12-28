@@ -8,6 +8,8 @@ export interface InterfaceWork {
   readonly panelPixels?: number;
   readonly markPixels?: number;
   readonly paintMs?: number;
+  /** What made it paint, and how often. Names of the code only, never what a player sees or writes. */
+  readonly causes?: ReadonlyMap<string, number>;
 }
 /** Active only for the developer's bounded frame report. */
 export const frameWork = new WeakMap<

@@ -405,6 +405,26 @@ test("whoever leaves the game in a doorway holds neither a door nor a lift (#248
   expect(at(1)).toMatchObject({ x: 120.95, deck: 2, linkId: "" });
 });
 
+test("whoever leaves the game in a badge gate does not keep it scanning", () => {
+  const gate = () => db.stationGateState.id.find("keystone/scanner-gate-2"),
+    playing = (connected: boolean) =>
+      db.character.id.update({ ...db.character.id.find("c1"), connected });
+  put(1, 131.3, 105.4);
+  go(1, 131.3, 103.6);
+  tick(5);
+  // Somebody who plays is scanned for as long as they stand in it.
+  expect(gate()).toMatchObject({ shows: "scan" });
+  playing(false);
+  tick(2);
+  expect(gate()).toBeUndefined();
+
+  // The way is free for others, and for themselves when they are back.
+  put(2, 131.3, 106.5);
+  go(2, 131.3, 101);
+  playing(true);
+  go(1, 131.3, 101.8);
+});
+
 test("a visitor is told only about doors and gates of rooms in view", () => {
   put(0, 134, 70);
   put(1, 134, 103);

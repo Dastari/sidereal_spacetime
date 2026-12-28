@@ -56,6 +56,7 @@ export const stationDrone = table(
     indexes: [
       { accessor: "by_arena", algorithm: "btree", columns: ["arenaId"] },
       { accessor: "by_group", algorithm: "btree", columns: ["groupId"] },
+      { accessor: "by_room", algorithm: "btree", columns: ["arenaId", "room"] },
     ],
   },
   {
@@ -98,6 +99,8 @@ export const stationDrone = table(
     /** Rays of the latest step it fired in: `[[x, y, struck], ...]`. */
     raysJson: t.string(),
     hitSequence: t.u32(),
+    /** The room it is in, or "" when that is none of its rounds. Who sees that room is told of it. */
+    room: t.string().default(""),
   },
 );
 /** One player's fight in an arena: the numbers on the damage board. */
