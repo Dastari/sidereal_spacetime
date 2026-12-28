@@ -17,7 +17,8 @@ import { rect } from "./play";
 export function entryBoxes(a: Rect) {
   const tall = a.h > a.w,
     b = a.y + a.h;
-  const bar = rect(a.x, b - 26, a.w, 26);
+  // Leave the version and safe bottom inset beyond the thumb target.
+  const bar = rect(a.x, b - 78, a.w, 52);
   const w = tall ? a.w : Math.min(248, a.w * 0.31);
   const list = rect(
     a.x,
@@ -240,12 +241,25 @@ export function rosterPage(
   },
 ) {
   const a = room(ui),
-    { list } = entryBoxes(a),
+    { list, bar } = entryBoxes(a),
     right = a.x + a.w;
   const nav = local(ui, "roster", () => ({
     scroll: scrollState(),
   }));
   const ready = readyToPlay(state, p.id, p.waiting);
+  const empty = !state.characters.length && state.limit > 0;
+  drawButton(
+    ui,
+    "roster-action",
+    empty ? "New character" : "Enter",
+    bar,
+    empty ? p.create : p.play,
+    {
+      variant: "primary",
+      uppercase: true,
+      disabled: empty ? !!state.busy || p.waiting : !ready,
+    },
+  );
   drawIconButton(
     ui,
     "sign-out",

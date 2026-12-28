@@ -287,6 +287,16 @@ describe("choosing a character", () => {
         expect(controls.some((c) => c.id.startsWith("slot-"))).toBe(false);
         expect(!!f.control("new-character")).toBe(n < 4);
         expect(!!f.control("enter-world")).toBe(n > 0);
+        const action = f.control("roster-action")!;
+        expect(f.shown(n ? "ENTER" : "NEW CHARACTER")).toBe(true);
+        if (n) {
+          const hit = f.control("enter-world")!.rect;
+          expect(action.rect.y).toBeGreaterThanOrEqual(hit.y + hit.h);
+          const plate = f.ui.layout.plateRect(f.ui.layout.centre);
+          expect(action.rect.x + action.rect.w / 2).toBeCloseTo(
+            plate.x + plate.w / 2,
+          );
+        }
         const targets = controls.filter((c) => c.id !== "sign-out");
         for (const { rect: r } of targets) {
           expect(r.x).toBeGreaterThanOrEqual(-0.5);
@@ -295,9 +305,12 @@ describe("choosing a character", () => {
           expect(r.y + r.h).toBeLessThanOrEqual(viewport.h + 0.5);
           for (const { rect: q } of targets)
             if (q !== r)
-              expect(q.x >= r.x + r.w - 0.5 || r.x >= q.x + q.w - 0.5).toBe(
-                true,
-              );
+              expect(
+                q.x >= r.x + r.w - 0.5 ||
+                  r.x >= q.x + q.w - 0.5 ||
+                  q.y >= r.y + r.h - 0.5 ||
+                  r.y >= q.y + q.h - 0.5,
+              ).toBe(true);
         }
         f.ui.dispose();
       }
@@ -809,6 +822,13 @@ it.each([
     expect(f.control("slot-a")).toBeDefined();
     expect(f.shown("LV 7")).toBe(true);
     expect(f.shown("LV 19")).toBe(true);
+    const action = f.control("roster-action")!;
+    expect(action.rect.w).toBeGreaterThan(w * 0.8);
+    expect(action.rect.y + action.rect.h).toBeLessThanOrEqual(
+      f.ui.layout.viewport.h - 24,
+    );
+    f.press("roster-action");
+    expect(f.actions.enter).toHaveBeenCalledOnce();
     expect(f.shown("SIDEREAL")).toBe(true);
     f.set(chosen(rows, { busy: "enter" }));
     expect(f.shown("SIDEREAL")).toBe(false);
@@ -825,3 +845,20 @@ it.each([
     expect(f.control("preview-in")!.rect.y).toBeGreaterThan(rim.y);
   },
 );
+
+it("the visible action creates on an empty projector, waits for confirmation and enters once", () => {
+  const f = create(1280, 720, chosen([]));
+  f.key("Escape");
+  f.settle();
+  f.press("roster-action");
+  expect(f.control("character-name")).toBeDefined();
+  f.key("Escape");
+  f.set(chosen(crew("a"), { busy: "select" }));
+  expect(f.control("roster-action")?.disabled).toBe(true);
+  f.set(chosen(crew("a")));
+  f.settle();
+  f.press("roster-action");
+  expect(f.actions.enter).toHaveBeenCalledOnce();
+  f.set(chosen(crew("a"), { busy: "enter" }));
+  expect(f.control("roster-action")).toBeUndefined();
+});

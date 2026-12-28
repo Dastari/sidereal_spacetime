@@ -392,9 +392,14 @@ export function createCanvasEntryUI(
       const target = state.characters[Number(code.slice(5)) - 1];
       if (!target) return false;
       select(target.id);
-    } else if (code === "Enter" && (!ui.focus || ui.focus.startsWith("slot-")))
-      enter();
-    else return false;
+    } else if (
+      code === "Enter" &&
+      (!ui.focus || ui.focus.startsWith("slot-"))
+    ) {
+      if (!state.characters.length && state.limit > 0 && !state.busy)
+        startCreate();
+      else enter();
+    } else return false;
     return true;
   };
   ui.modal = true;
@@ -653,8 +658,7 @@ export function createCanvasEntryUI(
         if (!person) continue;
         const active = target === id;
         if (ui.phone) {
-          // The phone list already names the character. Tap the standing
-          // figure or its selected row to enter without a second toolbar.
+          // The figure and selected row remain shortcuts to the bottom action.
           if (active)
             drawHologram(
               ui,
@@ -701,6 +705,38 @@ export function createCanvasEntryUI(
           label + person.name,
           active ? enter : () => select(target),
           { disabled: busy && active },
+        );
+      }
+      // Anchor the one primary action to the central projector. The characters
+      // exchange places above it while the server confirms the choice.
+      const emptyRoster = !roster.length && state.limit > 0;
+      if (!ui.phone && (emptyRoster || id)) {
+        const at = layout.plateRect(layout.centre);
+        const body = layout.characterRect(layout.centre);
+        const h = Math.max(35, Math.min(60, body.h * 0.15));
+        const width = emptyRoster
+          ? 222
+          : Math.max(160, Math.min(226, body.w * 1.32));
+        const y = at.y + at.h / 2 + h + (ui.height < 540 ? 6 : 12);
+        const buttonH = Math.min(
+          50,
+          Math.max(34, ui.height - y - (state.error ? 44 : 8)),
+        );
+        drawButton(
+          ui,
+          "roster-action",
+          emptyRoster ? "New character" : "Enter",
+          { x: at.x + (at.w - width) / 2, y, w: width, h: buttonH },
+          emptyRoster ? startCreate : enter,
+          {
+            variant: "primary",
+            uppercase: true,
+            hint: ui.inputModality === "gamepad" ? { pad: "a" } : { key: "↵" },
+            disabled: busy,
+            description: emptyRoster
+              ? "Create a new character"
+              : "Play as " + roster.find((row) => row.id === id)?.name,
+          },
         );
       }
     }
@@ -1287,7 +1323,10 @@ export function createCanvasEntryUI(
         x: l.margin,
         y: top,
         w: ui.width - 2 * l.margin,
-        h: Math.max(1, ui.height - top - 40),
+        h: Math.max(
+          1,
+          ui.height - top - (state.error ? 100 : ui.height < 560 ? 74 : 40),
+        ),
       };
     }
     const id = centreId(state);
