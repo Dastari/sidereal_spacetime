@@ -18,6 +18,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { helmDetail } from "./prefab-ship/helm-detail";
 import { farOutside } from "./prefab-ship/far-outside";
+import { createFlightScale } from "./prefab-ship/flight-scale";
 import { flightBank, turningBatches } from "./prefab-ship/helm-detail-batches";
 import { createShipShutters } from "./prefab-ship/shutters";
 import { createShipCovers } from "./prefab-ship/ship-covers";
@@ -428,6 +429,7 @@ export async function loadPrefabShipPresentation(
       !local && !visualVariant ? farOutside(view.root, detail) : undefined;
     // Before the middle distance is put away: it gives back what it hides.
     if (far) cleanups.push(() => far.dispose());
+    const flightScale = createFlightScale(far, detail);
     if (!local && !visualVariant) {
       let guns: ReturnType<typeof turningBatches> | undefined,
         outside: TransformNode | undefined;
@@ -686,9 +688,11 @@ export async function loadPrefabShipPresentation(
           // The first damage of a whole ship is news.
           if (whole) wounds.set("");
         }
-        const changed = wounds.set(text);
+        const scaled = flightScale.before(text),
+          changed = wounds.set(text);
         controls.wreck = wounds.shown().ended;
-        return changed;
+        flightScale.after(!!controls.wreck);
+        return changed || scaled;
       },
       setName(name) {
         if (name === painted) return false;
@@ -750,12 +754,7 @@ export async function loadPrefabShipPresentation(
       },
       darkRooms: () => controls.darkRooms ?? 0,
       unlitRooms: () => controls.unlit ?? 0,
-      setFlightScale(pixelsPerMetre) {
-        const changed = far?.update(pixelsPerMetre) ?? false;
-        if (!detail?.update(pixelsPerMetre)) return changed;
-        far?.update(pixelsPerMetre);
-        return true;
-      },
+      setFlightScale: flightScale.update,
       setDormant(dormant) {
         // The render target belongs to the scene, outside the disabled ship tree.
         const enabled = !dormant;
