@@ -1,3 +1,4 @@
+import { loadBuilds } from "../../control-builds";
 import type { ControlBuild, PanelForm } from "@sidereal/ui/theme";
 import { grid } from "../../layout";
 import { drawSpecimens } from "../gallery-page";
@@ -32,41 +33,32 @@ const FORMS: Record<PanelForm, string> = {
 };
 /** Every build in every state, and every form of a panel. Hover and press are
  * those of the pointer. */
-export const builds = page(
-  "builds",
-  "Builds of controls",
-  (ui) =>
-    ({ area }) =>
-      drawSpecimens(
-        ui,
-        area,
-        [
-          ...(Object.keys(BUILDS) as ControlBuild[]).map((build) => ({
-            ...{ label: BUILDS[build], height: 190 },
-            draw: (r: Parameters<typeof grid>[0]) =>
-              grid({ ...r, h: 180 }, 3, 9, 8).forEach((cell, i) => {
-                const { label, ...state } = STATES[i]!;
-                drawButton(
-                  ui,
-                  `build-${build}-${label}`,
-                  label,
-                  cell,
-                  () => {},
-                  {
-                    ...state,
-                    build,
-                  },
-                );
-              }),
-          })),
-          ...(Object.keys(FORMS) as PanelForm[]).map((form) => ({
-            ...{ label: `Panel: ${FORMS[form]}`, height: 90 },
-            draw: (r: Parameters<typeof grid>[0]) => {
-              ui.panel({ ...r, h: 84 }, false, undefined, form);
-              drawText(ui, "What stands in it", r.x + 14, r.y + 32);
-            },
-          })),
-        ],
-        340,
-      ),
-);
+export const builds = page("builds", "Builds of controls", (ui) => {
+  loadBuilds();
+  return ({ area }) =>
+    drawSpecimens(
+      ui,
+      area,
+      [
+        ...(Object.keys(BUILDS) as ControlBuild[]).map((build) => ({
+          ...{ label: BUILDS[build], height: 190 },
+          draw: (r: Parameters<typeof grid>[0]) =>
+            grid({ ...r, h: 180 }, 3, 9, 8).forEach((cell, i) => {
+              const { label, ...state } = STATES[i]!;
+              drawButton(ui, `build-${build}-${label}`, label, cell, () => {}, {
+                ...state,
+                build,
+              });
+            }),
+        })),
+        ...(Object.keys(FORMS) as PanelForm[]).map((form) => ({
+          ...{ label: `Panel: ${FORMS[form]}`, height: 90 },
+          draw: (r: Parameters<typeof grid>[0]) => {
+            ui.panel({ ...r, h: 84 }, false, undefined, form);
+            drawText(ui, "What stands in it", r.x + 14, r.y + 32);
+          },
+        })),
+      ],
+      340,
+    );
+});

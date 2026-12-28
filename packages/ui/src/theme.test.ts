@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
+import { contrast, loadBuildColors } from "./theme-builds";
 import {
-  contrast,
   type ControlBuild,
   type ControlPart,
   type ControlVariant,
@@ -9,6 +9,7 @@ import {
   withSkin,
 } from "./theme";
 
+loadBuildColors();
 const BUILDS: ControlBuild[] = ["fill", "plate", "flat", "typed"],
   VARIANTS: ControlVariant[] = [
     ...(["primary", "secondary", "ghost"] as const),

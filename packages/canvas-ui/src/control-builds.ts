@@ -1,24 +1,13 @@
 /** Paints the ground of a control whose theme does not draw a lit box around it:
  * solid blocks, light plates, flat rows and typed words. What each state looks like
  * comes from `resolveControlStyle`; nothing here knows a theme. */
-import {
-  type ControlShape,
-  cornerPoints,
-  type PanelForm,
-  type resolveControlStyle,
-  uiTheme,
-} from "@sidereal/ui/theme";
+import { type ControlShape, cornerPoints, uiTheme } from "@sidereal/ui/theme";
+import { contrast, loadBuildColors, mix } from "@sidereal/ui/theme-builds";
 import { controlCornerCut } from "./component-state";
 import { drawChosenMark } from "./form-marks";
+import { builds, leanOf } from "./later-builds";
 import type { Rect } from "./layout";
 
-type ControlStyle = ReturnType<typeof resolveControlStyle>;
-
-/** How far the end of a tail leans: as steep as a title plate, never a triangle. */
-const leanOf = ({ w, h }: Rect) => Math.min(h * 0.55, w * 0.3);
-/** What the form of a control leaves for its words: they never reach its slope. */
-export const shapeRoom = (r: Rect, shape: ControlShape): Rect =>
-  shape === "tail" ? { ...r, w: r.w - leanOf(r) * 0.72 } : r;
 /** The outline of a control in the form of its part. */
 export function shapePath(
   c: CanvasRenderingContext2D,
@@ -53,17 +42,13 @@ export function shapePath(
   c.closePath();
 }
 
-export function drawBuild(
-  c: CanvasRenderingContext2D,
-  r: Rect,
-  style: ControlStyle,
-  state: {
-    readonly selected?: boolean;
-    /** Chosen with the keys or a controller, not with a pointer. */
-    readonly ring?: boolean;
-  },
-) {
-  const { build, shape, fill, line, mark } = style;
+const drawBuild: NonNullable<typeof builds.control> = (c, r, style, state) => {
+  const { build, shape, line, mark } = style,
+    { text } = uiTheme.colors,
+    fill =
+      state.plain && style.fill && contrast(style.fill, text) < 4.5
+        ? mix(uiTheme.surface.panel, style.fill, 0.2)
+        : style.fill;
   c.save();
   if (fill) {
     shapePath(c, r, shape);
@@ -148,21 +133,9 @@ export function drawBuild(
     c.stroke();
   }
   c.restore();
-}
+};
 
-/** A panel that is not a frame. `ground`: it lies over something else, so it always
- * has one. */
-export function drawPanelForm(
-  c: CanvasRenderingContext2D,
-  r: Rect,
-  form: Exclude<PanelForm, "frame">,
-  paint: {
-    readonly ground: string | undefined;
-    readonly line: string;
-    /** The outline of a panel in this theme. */
-    readonly path: () => void;
-  },
-) {
+const drawPanelForm: NonNullable<typeof builds.panel> = (c, r, form, paint) => {
   c.save();
   if (paint.ground) {
     paint.path();
@@ -190,4 +163,27 @@ export function drawPanelForm(
     c.stroke();
   }
   c.restore();
+};
+
+const drawFieldForm: NonNullable<typeof builds.field> = (c, r, state, tone) => {
+  // Letters are written in the usual colour, so the ground stays the usual one.
+  const { colors } = uiTheme,
+    live = !state.disabled && !state.readOnly,
+    thick = state.focused ? 4 : state.readOnly ? 0 : 2;
+  c.globalAlpha = state.disabled ? 0.55 : 1;
+  c.fillStyle = state.hovered && live ? colors.raised : colors.input;
+  c.fillRect(r.x, r.y, r.w, r.h);
+  c.fillStyle = tone ?? (state.focused ? colors.primary : colors.border);
+  c.fillRect(r.x, r.y + r.h - thick, r.w, thick);
+  if (tone || state.focused) c.fillRect(r.x, r.y, 4, r.h);
+};
+
+/** Gives the toolkit these painters. Whoever makes a skin with other builds, or builds
+ * a single control another way, calls it first; an import alone is not kept by the
+ * bundler. */
+export function loadBuilds() {
+  loadBuildColors();
+  Object.assign(builds, {
+    ...{ control: drawBuild, panel: drawPanelForm, field: drawFieldForm },
+  } satisfies typeof builds);
 }

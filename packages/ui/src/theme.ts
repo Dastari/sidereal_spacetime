@@ -1,3 +1,8 @@
+/** The same for every kind of control. */
+const everyPart = <T>(it: T): Record<ControlPart, T> => ({
+  ...{ main: it, action: it, row: it, tab: it },
+  ...{ field: it, close: it, arrow: it },
+});
 /** Rendering-independent UI contract used by DOM, canvas and the auth theme. */
 export const uiTheme = {
   colors: {
@@ -42,24 +47,8 @@ export const uiTheme = {
   },
   /** How each kind of control is built, and the form of its corners (`frame`: as
    * everything else). A theme changes them; a single control may as well. */
-  build: {
-    main: "outline" as ControlBuild,
-    action: "outline" as ControlBuild,
-    row: "outline" as ControlBuild,
-    tab: "outline" as ControlBuild,
-    field: "outline" as ControlBuild,
-    close: "outline" as ControlBuild,
-    arrow: "outline" as ControlBuild,
-  },
-  shape: {
-    main: "frame" as ControlShape,
-    action: "frame" as ControlShape,
-    row: "frame" as ControlShape,
-    tab: "frame" as ControlShape,
-    field: "frame" as ControlShape,
-    close: "frame" as ControlShape,
-    arrow: "frame" as ControlShape,
-  },
+  build: everyPart("outline" as ControlBuild),
+  shape: everyPart("frame" as ControlShape),
   panel: { form: "frame" as PanelForm },
   /** Multiples of 4, so neighbouring components share one rhythm. */
   space: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
@@ -186,58 +175,6 @@ export function cornerPoints(
 
 export type UiColor = keyof typeof uiTheme.colors;
 
-const channels = (hex: string) => {
-  const n = Number.parseInt(hex.slice(1, 7), 16);
-  return [n >> 16, (n >> 8) & 255, n & 255] as const;
-};
-/** `t` of the way from `a` to `b`. */
-export const mix = (a: string, b: string, t: number) => {
-  const [x, y] = [channels(a), channels(b)];
-  return `#${x
-    .map((v, i) =>
-      Math.round(v + (y[i]! - v) * t)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-};
-const light = (hex: string) => {
-  const [r, g, b] = channels(hex).map((v) => {
-    const s = v / 255;
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-};
-/** How far two colours are apart for whoever reads one on the other, 1 to 21. */
-export const contrast = (a: string, b: string) => {
-  const [x, y] = [light(a), light(b)];
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-};
-const legible = new Map<string, string>();
-/** The first of these colours that can be read on `ground` as it is, else the
- * first one made so. */
-export const firstReadable = (
-  colors: readonly string[],
-  ground: string,
-  least = 4.5,
-) =>
-  colors.find((color) => contrast(color, ground) >= least) ??
-  readable(colors[0]!, ground, least);
-/** The same colour, as much darker or lighter as it takes to be read on `ground`:
- * 4.5 for letters, 3 for large ones and for marks. */
-export function readable(color: string, ground: string, least = 4.5) {
-  const key = color + ground + least,
-    known = legible.get(key);
-  if (known) return known;
-  const to = contrast("#ffffff", ground) > contrast("#000000", ground);
-  let made = color;
-  for (let t = 0.1; contrast(made, ground) < least && t < 1.05; t += 0.1)
-    made = mix(color, to ? "#ffffff" : "#000000", Math.min(1, t));
-  if (legible.size > 2000) legible.clear();
-  legible.set(key, made);
-  return made;
-}
-
 /** Shared window and card shell, in logical pixels for both adapters.
  * `accents` run top-left, bottom-right, top-right, bottom-left. */
 export function panelFrameGeometry(width: number, height: number) {
@@ -290,7 +227,7 @@ export type ControlPaint = readonly [
   rim: string,
   label: string,
 ];
-const controlPaint: Record<ControlVariant, ControlPaint> = {
+export const controlPaint: Record<ControlVariant, ControlPaint> = {
   primary: ["#04306a", "#07478f", "#021d45", "#064590", "#2fe6ff", "#5cedff"],
   secondary: ["#02183f", "#06306a", "#010f2b", "#042c62", "#1c81c6", "#f4faff"],
   ghost: ["#010f2d", "#052a5c", "#010b22", "#042c62", "#175285", "#b9daf5"],
@@ -314,114 +251,54 @@ export interface PartPaint {
 }
 /** What a theme paints a part with in place of the colours of its variant. Red,
  * amber and green controls keep theirs. */
-const partPaint: Record<ControlPart, Partial<PartPaint> | undefined> = {
-  ...{ main: undefined, action: undefined, row: undefined, tab: undefined },
-  ...{ field: undefined, close: undefined, arrow: undefined },
-};
+export const partPaint = everyPart(undefined as Partial<PartPaint> | undefined);
 
-/** The colours of a build for a theme that names none of its own. */
-function builtPaint(
-  build: ControlBuild,
-  variant: ControlVariant,
-  part: ControlPart,
-): PartPaint {
-  const { colors: c, surface } = uiTheme,
-    [rest, hover, press, selected, rim, label] = controlPaint[variant],
-    quiet = variant === "secondary" || variant === "ghost",
-    own = quiet || variant === "primary" ? partPaint[part] : undefined,
-    of = (paint: PartPaint) => (own ? { ...paint, ...own } : paint);
-  switch (build) {
-    case "plate": {
-      const plate = quiet ? mix(c.text, c.border, 0.16) : rim;
-      return of({
-        ...{ rest: plate, hover: mix(plate, "#ffffff", 0.4) },
-        ...{ press: mix(plate, "#000000", 0.18), chosen: c.primary },
-        ...{ ink: surface.inset, chosenInk: surface.inset },
-        ...{ edge: quiet ? c.primary : surface.inset, line: "" },
-      });
-    }
-    case "flat":
-      return of({
-        ...{ rest: "", hover: mix(surface.panel, rim, 0.22) },
-        press: mix(surface.panel, rim, 0.1),
-        chosen: mix(surface.panel, quiet ? c.primary : rim, 0.26),
-        ...{ ink: label, chosenInk: c.text },
-        ...{ edge: quiet ? c.primary : rim },
-        line: mix(surface.panel, c.border, 0.55),
-      });
-    case "typed":
-      return of({
-        ...{ rest: "", hover: mix(surface.panel, rim, 0.3) },
-        ...{ press: mix(surface.panel, rim, 0.12), chosen: rim },
-        ...{ ink: label, chosenInk: surface.inset, edge: rim, line: "" },
-      });
-    default:
-      return of({
-        rest: mix(rest, rim, quiet ? 0.24 : 0.12),
-        hover: mix(hover, rim, 0.3),
-        ...{ press, chosen: mix(selected, rim, 0.2) },
-        ...{ ink: label, chosenInk: c.text },
-        ...{ edge: quiet ? c.primary : rim, line: "" },
-      });
-  }
+/** The colours of whatever is not an outline. `theme-builds.ts` puts them here when the
+ * first theme that has some is loaded: the sign-in page does without. */
+export const later: {
+  built?: (
+    state: ControlState,
+    lined: OutlineStyle,
+    form: { build: ControlBuild; shape: ControlShape; part: ControlPart },
+  ) => ControlStyle;
+} = {};
+export interface ControlStyle extends Omit<OutlineStyle, "border"> {
+  readonly border: string;
+  readonly build: ControlBuild;
+  readonly shape: ControlShape;
+  readonly part: ControlPart;
+  /** Along its foot. Empty: none. */
+  readonly line: string;
+  /** What marks the chosen one. */
+  readonly mark: string;
+  /** Cut strokes at its edge: danger, for whoever does not see red. */
+  readonly alarm: boolean;
+  /** The colour behind the letters. */
+  readonly ground: string;
+  /** Quieter letters on it. */
+  readonly soft: string;
+  /** Around it for whoever has no pointer. */
+  readonly ring: string;
 }
-
 /** The one place that decides how a control looks. States compose: the variant's
  * hue survives selection, focus and pending. */
-/** Under the pointer: brighter behind dark letters, deeper behind light ones. */
-const lifted = (ground: string, ink: string) =>
-  contrast(ink, "#ffffff") > contrast(ink, "#000000")
-    ? mix(ground, "#ffffff", 0.6)
-    : mix(ground, "#000000", 0.2);
-export function resolveControlStyle(state: ControlState = {}) {
+export function resolveControlStyle(state: ControlState = {}): ControlStyle {
   const c = uiTheme.colors,
     variant = state.variant ?? "primary",
     part = state.part ?? (variant === "primary" ? "main" : "action"),
     build = state.build ?? uiTheme.build[part],
     shape = state.shape ?? uiTheme.shape[part],
     lined = outlineStyle(state);
-  if (build === "outline")
+  if (build === "outline" || !later.built)
     return {
       ...lined,
-      ...{ build, shape, part, line: "", mark: lined.rim, alarm: false },
-      /** The colour behind the letters. */
-      ground: lined.fill,
-      /** Quieter letters on it, and the ring of whoever has no pointer. */
-      ...{ soft: c.textSecondary, ring: c.text },
+      ...{ build: "outline" as ControlBuild, shape, part },
+      ...{ line: "", mark: lined.rim, alarm: false },
+      ...{ ground: lined.fill, soft: c.textSecondary, ring: c.text },
     };
-  const paint = builtPaint(build, variant, part),
-    { interactive } = lined,
-    used = interactive && (state.hovered || state.pressed),
-    fill = state.disabled
-      ? paint.rest && uiTheme.surface.inset
-      : state.pressed && interactive
-        ? paint.press
-        : state.selected
-          ? !used
-            ? paint.chosen
-            : paint.chosen
-              ? lifted(paint.chosen, paint.chosenInk)
-              : paint.hover
-          : used
-            ? paint.hover
-            : paint.rest,
-    ground = fill || state.over || uiTheme.surface.panel,
-    ink = state.selected && !state.pressed ? paint.chosenInk : paint.ink,
-    edge = readable(paint.edge, ground, 3);
-  return {
-    ...lined,
-    ...{ build, shape, part, fill, ground },
-    text: state.disabled
-      ? readable(c.textMuted, ground, 3)
-      : readable(ink, ground),
-    ...{ soft: readable(c.textSecondary, ground), glow: 0, inner: 0 },
-    ...{ rim: edge, border: edge, mark: edge },
-    line: state.disabled ? "" : paint.line,
-    ring: readable(c.primary, ground, 3),
-    /** Cut strokes at its edge: danger, for whoever does not see red. */
-    alarm: variant === "danger" && !state.disabled,
-  };
+  return later.built(state, lined, { build, shape, part });
 }
+export type OutlineStyle = ReturnType<typeof outlineStyle>;
 function outlineStyle(state: ControlState) {
   const c = uiTheme.colors;
   const variant = state.variant ?? "primary";

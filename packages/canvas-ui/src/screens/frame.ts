@@ -1,5 +1,6 @@
 import { MEDICAL_MARK } from "@sidereal/content/station-medical-mark";
-import { readable, uiTheme } from "@sidereal/ui/theme";
+import { uiTheme } from "@sidereal/ui/theme";
+import { readable } from "@sidereal/ui/theme-builds";
 import { drawFactionEmblem } from "../faction-emblem";
 import { drawButton } from "../kit/display/button";
 import { drawText, textWidth } from "../kit/display/text";

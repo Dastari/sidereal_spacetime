@@ -13,9 +13,9 @@ import {
   type ControlPaint,
   type CornerForm,
   type MarkForm,
-  mix,
   type UiSkin,
 } from "@sidereal/ui/theme";
+import { mix } from "@sidereal/ui/theme-builds";
 
 export { mix };
 

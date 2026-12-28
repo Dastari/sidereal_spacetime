@@ -4,11 +4,12 @@
  * a deal. Every theme dresses them; nothing here knows one. What stands in them is a
  * fact of the game, never decoration that looks like one.
  */
-import { firstReadable, mix, readable, uiTheme } from "@sidereal/ui/theme";
+import { uiTheme } from "@sidereal/ui/theme";
+import { firstReadable, mix, readable } from "@sidereal/ui/theme-builds";
 import { shapePath } from "../control-builds";
 import { drawButton } from "../kit/display/button";
 import type { KitIcon } from "../kit/display/icon";
-import { clampLines, drawText, textWidth } from "../kit/display/text";
+import { clampLines, drawText, nameText, textWidth } from "../kit/display/text";
 import type { Rect } from "../layout";
 import { type CanvasUI, palette, rgba } from "../toolkit";
 import { drawArt, type ScreenArt, type ScreenTone, toneColor } from "./sheet";
@@ -394,7 +395,14 @@ export function drawCards(
       };
     ui.panel(box);
     drawSection(ui, { x, y: box.y + 8, w: wide, h: 24 }, card.label, card.mark);
-    const lines = clampLines(ui, card.name, wide, 2, 18, "label").lines,
+    const lines = clampLines(
+        ui,
+        nameText(card.name),
+        wide,
+        2,
+        18,
+        "label",
+      ).lines,
       facts = card.facts ?? [],
       words = lines.length * 20,
       top = box.y + 38,

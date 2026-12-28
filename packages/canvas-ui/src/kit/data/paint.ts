@@ -1,15 +1,10 @@
-import {
-  contrast,
-  mix,
-  resolveControlStyle,
-  uiTheme,
-} from "@sidereal/ui/theme";
+import { resolveControlStyle, uiTheme } from "@sidereal/ui/theme";
 import {
   controlCornerCut,
   cornerShare,
   outlinePath,
 } from "../../component-state";
-import { drawBuild } from "../../control-builds";
+import { builds } from "../../later-builds";
 import { drawGlassFocusRing } from "../../glass-focus";
 import { drawGlassMedia, type GlassMediaSource } from "../../glass-media";
 import { drawHudIcon, type HudIconKind } from "../../hud-icons";
@@ -67,24 +62,16 @@ export function drawItemSurface(
 ) {
   const c = ui.ctx;
   const live = !state.disabled && !state.pending;
-  if (uiTheme.build.row !== "outline") {
+  if (uiTheme.build.row !== "outline" && builds.control) {
     const style = resolveControlStyle({
       ...{ part: "row", hovered: state.hovered, pressed: state.pressed },
       variant: options.tone === "danger" ? "danger" : "secondary",
       ...{ selected: state.selected, focused: state.focused },
       ...{ disabled: state.disabled, pending: state.pending },
     });
-    // What stands on it is written in the usual colour of letters.
-    const fill =
-      style.fill && contrast(style.fill, colors.text) < 4.5
-        ? mix(uiTheme.surface.panel, style.fill, 0.2)
-        : style.fill;
-    drawBuild(
-      c,
-      r,
-      { ...style, fill },
-      { selected: state.selected, ring: state.focused },
-    );
+    builds.control(c, r, style, {
+      ...{ selected: state.selected, ring: state.focused, plain: true },
+    });
     return;
   }
   const hovered = live && state.hovered,

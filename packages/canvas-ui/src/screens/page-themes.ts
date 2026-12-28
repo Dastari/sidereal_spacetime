@@ -5,6 +5,7 @@
  */
 import type { ScreenTheme } from "@sidereal/content/world-screens";
 import type { UiSkin } from "@sidereal/ui/theme";
+import { loadBuilds } from "../control-builds";
 import {
   type ScreenAlert,
   type ScreenLook,
@@ -270,6 +271,7 @@ export function dressed(
   page: PageLook,
   alert: ScreenAlert = false,
 ): ScreenLook {
+  loadBuilds();
   const base = screenLook(theme, alert),
     { seeds, built, ...rest } = page;
   if (!alert)

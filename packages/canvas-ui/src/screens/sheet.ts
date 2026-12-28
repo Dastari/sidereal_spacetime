@@ -7,7 +7,7 @@ import { drawButton } from "../kit/display/button";
 import { drawIcon, type KitIcon } from "../kit/display/icon";
 import { clampLines, drawText, textWidth } from "../kit/display/text";
 import { uiTheme } from "@sidereal/ui/theme";
-import { shapeRoom } from "../control-builds";
+import { shapeRoom } from "../later-builds";
 import type { Rect } from "../layout";
 import { type CanvasUI, palette } from "../toolkit";
 import type { ScreenTab } from "./frame";

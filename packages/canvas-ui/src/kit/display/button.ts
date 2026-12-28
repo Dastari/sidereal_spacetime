@@ -7,7 +7,7 @@ import {
 } from "../../glass-focus";
 import type { GlassMediaSource } from "../../glass-media";
 import { drawGlassMedia } from "../../glass-media";
-import { shapeRoom } from "../../control-builds";
+import { shapeRoom } from "../../later-builds";
 import { contains, type Rect } from "../../layout";
 import { palette, type CanvasUI, type GridNavigation } from "../../toolkit";
 import { drawIcon, type KitIcon } from "./icon";
