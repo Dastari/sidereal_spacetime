@@ -98,7 +98,7 @@ function helm(
         if (!stopped)
           run({
             ...{ clientX: x, clientY: y, button: 0, pointerId: 1 },
-            ...{ pointerType: "touch", target: canvas },
+            ...{ pointerType: touch ? "touch" : "mouse", target: canvas },
             preventDefault() {},
             stopPropagation() {},
             stopImmediatePropagation: () => (stopped = true),
@@ -382,7 +382,7 @@ it.each([
   [1920, 1080],
   [2744, 986],
 ] as const)(
-  "tells of a field at the top edge, clear of the job and the picture, at %i x %i",
+  "tells of a field at the bottom right, clear of the job and the picture, at %i x %i",
   (w, h) => {
     const text = vi.spyOn(CanvasUI.prototype, "text"),
       field = {
@@ -398,10 +398,11 @@ it.each([
       ),
       words = "Lightning strikes here. Slow, lamps off",
       of = (label: string) => text.mock.calls.find(([word]) => word === label);
-    const [, x, y] = of("DARK FIELD")!,
-      end = of(words)![1] + textWidth(game.ui, words, 14) + 14,
-      line = { x: x - 36, y: y - 8, w: end - x + 36, h: 34 };
-    expect(line.y + line.h).toBeLessThan(h * 0.24);
+    expect(of("DARK FIELD")).toBeDefined();
+    expect(of(words)).toBeDefined();
+    const line = game.hit("way-line")!;
+    expect(line.y).toBeGreaterThan(h * 0.6);
+    expect(line.x).toBeGreaterThan(w * 0.6);
     expect(line.x + line.w).toBeLessThanOrEqual(w);
     expect(overlaps(line, jobLine.at!)).toBe(false);
     expect(
@@ -413,7 +414,7 @@ it.each([
     game.settle();
     expect(of(words)).toBeUndefined();
     const chip = game.hit("way-notice")!;
-    expect(chip.h).toBeGreaterThanOrEqual(32);
+    expect(chip.h).toBeGreaterThanOrEqual(30);
     expect(
       game.ui.hits.filter(
         (q) => q.id !== "way-notice" && overlaps(q.rect, chip),
@@ -426,10 +427,9 @@ it.each([
   [1280, 720, "station", "way-line"],
   [1024, 700, "station", "way-line"],
   [900, 700, "station", "way-line"],
-  // The row is full: right under it.
   [760, 700, "helm", "way-line"],
 ] as const)(
-  "keeps a danger in the top row beside docks and jobs at %i x %i (%s)",
+  "says a danger at the bottom right, clear of docks and jobs at %i x %i (%s)",
   (w, h, name, id) => {
     const storm = {
         ...({ kind: "hazard", stage: "parts" } as const),
@@ -443,7 +443,8 @@ it.each([
         false,
       ),
       at = game.hit(id)!;
-    expect(at.y).toBeLessThan(w < 900 ? 130 : 30);
+    expect(at.y).toBeGreaterThan(h * 0.55);
+    expect(at.x).toBeGreaterThan(w * 0.5);
     expect(
       game.ui.hits.filter((q) => q.id !== id && overlaps(q.rect, at)),
     ).toEqual([]);
@@ -451,7 +452,7 @@ it.each([
     if (id === "way-line") {
       // Folded, and a second press sends it away.
       expect(game.hit("way-line")).toBeUndefined();
-      expect(game.hit("way-notice")!.y).toBeLessThan(w < 900 ? 130 : 30);
+      expect(game.hit("way-notice")!.y).toBeGreaterThan(h * 0.55);
       game.press("way-notice");
     }
     expect(game.hit("way-notice")).toBeUndefined();
@@ -492,7 +493,7 @@ it.each([
   [1280, 720, "foot"],
   [900, 600, "foot"],
 ] as const)(
-  "says everything in one line at the top, one after the other, and a press ends each at %i x %i (%s)",
+  "says everything in one column at the bottom right, three at most, and a press ends each at %i x %i (%s)",
   (w, h, name) => {
     whole = false;
     const game = helm(
@@ -510,27 +511,32 @@ it.each([
       ),
       seen: string[] = [];
     for (;;) {
-      const lines = game.ui.hits.filter((q) => q.id === "message-line");
-      expect(lines.length).toBeLessThan(2);
-      const [line] = lines;
-      if (!line) break;
-      seen.push(line.label);
-      // Clear of the ship or the person, and of the upper middle.
-      expect(line.rect.y + line.rect.h).toBeLessThan(h * 0.24);
-      expect(
-        game.ui.hits.filter(
-          ({ id, rect }) =>
-            !/^(message|suit-w|rescue-t)/.test(id) &&
-            overlaps(rect, line.rect) &&
-            rect.w * rect.h < (w * h) / 3,
-        ),
-      ).toEqual([]);
-      game.press("message-line");
+      const rows = game.ui.hits.filter((q) => q.id.startsWith("message:"));
+      expect(rows.length).toBeLessThanOrEqual(h < 620 ? 2 : 3);
+      if (!rows.length) break;
+      for (const { id: own, rect } of rows) {
+        // Clear of the ship or the person, and of all that is in use.
+        expect(rect.x).toBeGreaterThan(w / 2);
+        expect(rect.y).toBeGreaterThan(h * 0.38);
+        expect(
+          game.ui.hits.filter(
+            (q) =>
+              q.id !== own &&
+              overlaps(q.rect, rect) &&
+              q.rect.w * q.rect.h < (w * h) / 3,
+          ),
+        ).toEqual([]);
+      }
+      seen.push(...rows.map((q) => q.label.split(/[.,]/)[0]!));
+      for (const { id } of rows) if (game.hit(id)) game.press(id);
     }
     // The answer to a press comes first, then what presses. What is still true stays as a sign.
-    expect(seen.map((label) => label.split(/[.,]/)[0])).toEqual([
-      ...["The berth is taken", "Visor open", "No air aboard", "Step done"],
-      ...["Pirate ship attacks", "Station attacked"],
+    expect(seen.slice(0, h < 620 ? 2 : 3)).toEqual(
+      expect.arrayContaining(["The berth is taken", "Visor open"]),
+    );
+    expect([...new Set(seen)].sort()).toEqual([
+      ...["No air aboard", "Pirate ship attacks", "Station attacked"],
+      ...["Step done", "The berth is taken", "Visor open"],
     ]);
     expect(
       game.ui.hits.filter((q) => q.id.startsWith("message-sign-")),

@@ -737,6 +737,7 @@ function createStation(
       yield* own.ahead("lane-gates", detail, gatePieces(laneGates(plan)));
     const gates = createLaneGates(own, lamps, plan);
     return {
+      kit,
       collars,
       pads,
       hatches,
@@ -957,6 +958,7 @@ function createStation(
         )
           changed = true;
       }
+      if (berths?.kit.settle(!state.inside)) changed = true;
       return changed;
     },
     levels: () =>

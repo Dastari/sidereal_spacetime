@@ -1,5 +1,8 @@
+import { roomForTraffic, nearAudience } from "./traffic-watch";
+import { ENCOUNTERS } from "@sidereal/content/economy-private";
 import { CAPTAIN_RULES } from "@sidereal/content/shop-economy";
 import { lostCaptain, type Captain } from "./captains";
+import { repairableMain } from "./flight-help";
 import { cover, masterOf } from "./captain-memory";
 /**
  * Supply ships that can be attacked (#1441, wiki `Design/Features/Proposed/Shop Stock and Deliveries`).
@@ -43,6 +46,7 @@ import {
 } from "@sidereal/sim/freighter";
 import {
   CAPTAIN,
+  convoyThrottle,
   cruisesFrom,
   fleeSteering,
   roundRocks,
@@ -295,6 +299,8 @@ export function freightersAtTheHelm(ctx: Context) {
           stuckMicros: envelope ? 0n : nowOf(ctx),
         });
       if (!envelope) return;
+      if (row.stage === "adrift")
+        return { turn: 0, throttle: 0, sprint: false };
       const place = placeOf(db, row.stationId),
         delivery = voyage(db, row.deliveryId),
         course = place && delivery && courseOf(db, place, delivery);
@@ -316,11 +322,27 @@ export function freightersAtTheHelm(ctx: Context) {
             ],
             wide,
           );
-      return row.stage !== "hauling"
-        ? fleeSteering(ship, fledFrom(db, row), envelope, round)
-        : course
-          ? haulSteering(ship, course.to, envelope, round)
-          : undefined;
+      if (row.stage !== "hauling")
+        return fleeSteering(ship, fledFrom(db, row), envelope, round);
+      if (!course) return;
+      const order = haulSteering(ship, course.to, envelope, round);
+      for (const other of flying.values()) {
+        if (other.shipId === ship.shipId || other.stationId !== row.stationId)
+          continue;
+        const lead = shipMotionOf<ShipMotionRow>(db, other.shipId);
+        if (
+          !lead ||
+          lead.systemId !== ship.systemId ||
+          apart(ship, lead) > CAPTAIN.seesM
+        )
+          continue;
+        const width = shipPrefabBinding(db, lead.shipId)?.eva.radiusM ?? 30;
+        order.throttle = Math.min(
+          order.throttle,
+          convoyThrottle(ship, lead, wide + width + ROCK_ROOM_M, envelope),
+        );
+      }
+      return order;
     },
   };
 }
@@ -404,7 +426,12 @@ function wake(
   if (nearest > FREIGHTER.callM || nearest < FREIGHTER.outOfSightM) return;
   if (shipPlacesIn(db, place.systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS - 6)
     return;
-  if (rockInCircle(db, place.systemId, at, 40)) return;
+  if (
+    !roomForTraffic(db, place.systemId) ||
+    !nearAudience(ctx, players(place.systemId), at) ||
+    rockInCircle(db, place.systemId, at, 40)
+  )
+    return;
   for (const other of shipMotionsIn<ShipMotionRow>(db, place.systemId))
     if (apart(other, at) < 80) return;
   const rule = DELIVERY_ROUTES[delivery.route as DeliveryRoute],
@@ -451,17 +478,52 @@ function think(
     now = nowOf(ctx),
     ship = shipMotionOf<ShipMotionRow>(db, shipId);
   if (!ship) return void db.freighter.shipId.delete(shipId);
+  const mains = mainsLeft(ctx, ship);
   if (
     isShipDestroyed(ctx, shipId) ||
-    givesUp(
-      row.stuckMicros ? Number(now - row.stuckMicros) / 1e6 : 0,
-      mainsLeft(ctx, ship),
-    )
+    givesUp(row.stuckMicros ? Number(now - row.stuckMicros) / 1e6 : 0, mains)
   )
     return lost(ctx, row, ship);
 
+  const seen = nearAudience(ctx, players(ship.systemId), ship);
   const master = captainOf(db, row.deliveryId);
-  if (master) cover(ctx, master, ship, players(ship.systemId).ships);
+  // The captain can shut down to patch a damaged main. Losing the last
+  // main still settles the wreck, and detached engines need replacement.
+  if (seen && master?.stage === "flight" && row.stage !== "leaving") {
+    const problem = repairableMain(ctx, ship);
+    if (row.stage === "adrift") {
+      if (
+        problem &&
+        now - row.stageMicros < micros(ENCOUNTERS.grace) &&
+        players(ship.systemId).all.some(
+          (p) => apart(ship, p) < FREIGHTER.aloneM,
+        )
+      )
+        return;
+      return put(row, { stage: "hauling", stageMicros: now, threatShipId: "" });
+    }
+    if (
+      !master.called &&
+      problem &&
+      master.credits >= master.fee + BigInt(ENCOUNTERS.repair)
+    ) {
+      const next = delayed(
+        ctx,
+        row,
+        now + micros(ENCOUNTERS.grace + FREIGHTER.delayS),
+      );
+      db.merchantCaptain.id.update({
+        ...db.merchantCaptain.id.find(master.id)!,
+        called: true,
+      });
+      return put(next, {
+        stage: "adrift",
+        stageMicros: now,
+        threatShipId: db.shipDefense.shipId.find(shipId)?.attacker ?? "",
+      });
+    }
+    cover(ctx, master, ship, players(ship.systemId).ships);
+  }
   const hits = db.shipDefense.shipId.find(shipId),
     shooter = hits && hits.untilMicros > now ? hits.attacker : "",
     fleeing = row.stage !== "hauling",
@@ -472,14 +534,14 @@ function think(
     aloneMicros = busy ? 0n : row.aloneMicros || now;
   // A stray round changes nothing. Whoever goes on after the first word means it.
   const threat = shooter && meansIt(db, row.stationId, shooter) ? shooter : "";
-  if (threat && row.stage === "hauling") {
+  if (seen && threat && row.stage === "hauling") {
     return put(delayed(ctx, row, now + micros(FREIGHTER.lateS)), {
       ...{ stage: "fleeing", stageMicros: now, threatShipId: threat },
       aloneMicros,
     });
   }
   const aloneS = fleeing ? FREIGHTER.lostSightS : FREIGHTER.aloneS;
-  if (!busy && now - aloneMicros >= micros(aloneS)) {
+  if (!seen || (!busy && now - aloneMicros >= micros(aloneS))) {
     const kept = fleeing ? row : inTime(ctx, row, ship);
     // Its damage stays for the rest of its trip.
     const damage = damageOf(db, shipId);

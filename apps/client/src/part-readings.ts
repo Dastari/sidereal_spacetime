@@ -20,7 +20,7 @@ export interface PartSample {
   airFlying?: boolean;
 }
 export interface Instrument {
-  airWarning?: string;
+  airWarning?: "Check life support" | "Air motor hot";
   heat?: number;
   load?: number;
   filling?: boolean;
@@ -76,7 +76,6 @@ export function partReading(
     return { figures, level, load, filling, overloaded: load > 1 };
   }
   const hot =
-    row.airFlying &&
     row.motorC !== undefined &&
     row.motorLimitC !== undefined &&
     row.motorC > row.motorLimitC;
@@ -153,4 +152,39 @@ export function partReading(
       airWarning,
     };
   }
+}
+
+/** Only rows for the current ship, from the private instrument view. An
+ * absent channel is different from an idle one reporting zero. */
+export function shipReadings(
+  shipId: string,
+  instruments: Iterable<PartSample & { shipId: string }>,
+) {
+  let peak: number | undefined,
+    feed: number | undefined,
+    oxygen: number | undefined,
+    air: number | undefined;
+  for (const row of instruments) {
+    if (row.shipId !== shipId) continue;
+    if (row.heatPct !== undefined) peak = Math.max(peak ?? 0, row.heatPct);
+    if (row.outletMlS !== undefined) feed = (feed ?? 0) + row.outletMlS;
+    if (row.oxygenHours !== undefined) oxygen = (oxygen ?? 0) + row.oxygenHours;
+    if (row.airLps !== undefined) air = (air ?? 0) + row.airLps;
+  }
+  const lines = [];
+  if (peak !== undefined)
+    lines.push({ label: "Hottest drive", value: peak + "% of limit" });
+  if (feed !== undefined)
+    lines.push({ label: "Engine feed", value: feed / 1000 + " L/s" });
+  if (oxygen !== undefined)
+    lines.push({
+      label: "Oxygen stored",
+      value: oxygen.toFixed(2) + " crew-h",
+    });
+  if (air !== undefined)
+    lines.push({
+      label: "Air delivered",
+      value: Number(air.toFixed(1)) + " L/s",
+    });
+  return lines;
 }

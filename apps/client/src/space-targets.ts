@@ -46,6 +46,7 @@ import { pilesInSpace } from "./salvage";
 import { bodyDisplayName } from "./shared-body-presentation";
 import { contactPanel, contactVitals, targetIntel } from "./space-selection";
 import { planOf } from "./station-near";
+import { radioAction, radioContacts } from "./flight-calls";
 import { factionName } from "./station-objects";
 
 type Db = DbConnection["db"];
@@ -338,6 +339,7 @@ export function commsContacts(
         : undefined,
     });
   }
+  radioContacts(db, offer);
   return found.sort((a, b) => a.m - b.m).map(({ m: _, ...contact }) => contact);
 }
 /** The next one farther away, or the one before it, and round again at the end. From scrap, a rock or a
@@ -913,6 +915,10 @@ export function targetView(
     if (own.mine)
       rows.push({ id: STATION_GUESTS, label: "Who may enter", allowed: true });
   } else if (target.kind === "ship") {
+    const heard = helm && db.ownFlightCalls?.shipId.find(target.id),
+      at = heard && db.visibleShipMotion.shipId.find(target.id);
+    if (at && heard)
+      note = radioAction(heard, rows, Math.hypot(at.x - from.x, at.y - from.y));
     const row = db.ownScannerContacts.shipId.find(target.id),
       iff = row?.sourceId === from.shipId ? row : undefined;
     if (iff)

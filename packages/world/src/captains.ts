@@ -4,6 +4,7 @@ import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type { Infer } from "spacetimedb";
 import type world from "./index";
 import type { merchantCaptain } from "./captain-tables";
+import { ENCOUNTERS as convoy } from "@sidereal/content/economy-private";
 import { MASTERS } from "@sidereal/content/npcs";
 import {
   CAPTAIN_RULES as rules,
@@ -47,7 +48,13 @@ type Host = NonNullable<
 const minute = 60_000_000n;
 const duration = (m: number) => BigInt(Math.round(m * 60e6));
 const nowOf = (ctx: Context) => ctx.timestamp.microsSinceUnixEpoch;
-const clear = { escort: "", fee: 0n, alongside: 0n, covered: false };
+const clear = {
+  called: false,
+  escort: "",
+  fee: 0n,
+  alongside: 0n,
+  covered: false,
+};
 const empty = { item: "", quantity: 0, damage: "", ...clear };
 const temperament: Temper[] = [
   "careful",
@@ -136,14 +143,34 @@ function leave(
   });
   const credits = row.credits - cost,
     fee = BigInt(rules.guard);
-  ctx.db.merchantCaptain.id.update({
+  // Ships that have already bought loads for the same gate can wait
+  // for each other. Never pull stock forward, hold a live ship, or change
+  // an agreed escort. Offset their arrivals so both have room to fly.
+  const due = now + duration(rules.journey);
+  const table = ctx.db.merchantCaptain;
+  const leader = [...table.iter()].find(
+    (m) =>
+      m.stage === "flight" &&
+      m.stationId === to.stationId &&
+      m.from === from.stationId &&
+      m.due === m.since + duration(rules.journey) &&
+      m.due > now &&
+      m.due < due &&
+      due - m.due <= duration(convoy.wait) &&
+      !m.escort &&
+      !m.called &&
+      !m.damage &&
+      ![...ctx.db.freighter.by_delivery.filter(m.id)].length,
+  );
+  if (leader) table.id.update({ ...leader, due });
+  table.id.update({
     ...row,
     ...clear,
     from: from.stationId,
     stationId: to.stationId,
     stage: "flight",
     since: now,
-    due: now + duration(rules.journey),
+    due: leader ? due + BigInt(convoy.spacing) * 1_000_000n : due,
     credits,
     item,
     quantity,

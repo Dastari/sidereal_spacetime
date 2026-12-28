@@ -207,6 +207,7 @@
     "./rock-form": "./src/rock-form.ts",
     "./rock-pieces": "./src/rock-pieces.ts",
     "./rock-sight": "./src/rock-sight.ts",
+    "./rock-horizon": "./src/rock-horizon.ts",
     "./rock-contents": "./src/rock-contents.ts",
     "./rock-shots": "./src/rock-shots.ts",
     "./rock-carving": "./src/rock-carving.ts",

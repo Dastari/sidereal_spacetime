@@ -354,6 +354,8 @@ export function buildDecals(
     // Corners are [bottom-left, bottom-right, top-right, top-left] seen from outside. The canvas
     // has y down, and DynamicTexture uploads with invertY, so v = 1 is the canvas top.
     vd.uvs = [0, 0, 1, 0, 1, 1, 0, 1];
+    // White, as those that share a texture: on a torn hull they are burnt, with the same shader.
+    vd.colors = new Array(16).fill(1);
     vd.indices = [0, 1, 2, 0, 2, 3];
     vd.applyToMesh(mesh);
     // Corners are counter-clockwise seen from outside (see makeMesh in ship-view.ts).

@@ -1318,7 +1318,7 @@ const stage = page("stage", "Character stage", (ui) => {
   const names = [
     ["Nova", "Engineer", "engineer-helmet"],
     ["Dastari", "Explorer", "recon-helmet"],
-    ["Rook", "Security", "security-helmet"],
+    ["Rook Vega of the Northern Reach", "Security", "security-helmet"],
   ] as const;
   const pick = (i: number) => () => {
     chosen = i;

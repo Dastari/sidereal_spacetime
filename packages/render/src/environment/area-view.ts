@@ -77,6 +77,8 @@ export interface AreaFrame {
 }
 export interface AreaView {
   readonly ambience: Ambience;
+  /** At the helm before the sky's slower change of colour. */
+  readonly localFog: Ambience["fog"];
   /** The sky of the system behind the moving one: shares that add up to 1. */
   readonly still: readonly { id: string; weight: number }[];
   readonly light: AreaLight;
@@ -377,6 +379,9 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       if (sky) sky.bindLens(material);
       else material.setFloat("areaShare", 0).setTexture("areaNoise", picture());
     },
+    fogAt(x: number, y: number) {
+      return any ? at({ x, y, height: 0 }).fog : undefined;
+    },
     setRegion(next?: SpaceRegion) {
       region = next;
       at = prepareAmbience(next);
@@ -582,6 +587,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         stone.strikeAt = [at_.x, at_.y + (struck?.near ? 30 : 0), at_.z];
       }
       return {
+        localFog: target.fog,
         ambience,
         still: still.length ? still : [{ id: "deep-space", weight: 1 }],
         light: {

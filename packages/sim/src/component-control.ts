@@ -315,9 +315,8 @@ export function readControl(
       add("Needs at work", kilowatts(power.activeKw));
     if (power.idleKw > 0 && power.idleKw !== power.activeKw)
       add("Needs at rest", kilowatts(power.idleKw));
-    if (heat.rejectionKw > 0)
-      add("Takes away heat", kilowatts(heat.rejectionKw));
-    else if (heat.activeKw > 0) add("Makes heat", kilowatts(heat.activeKw));
+    if (heat.rejectionKw > 0) add("Rated cooling", kilowatts(heat.rejectionKw));
+    else if (heat.activeKw > 0) add("Rated heat", kilowatts(heat.activeKw));
     if (performance < 0.995)
       add("Condition", `${Math.round(performance * 100)}%`);
     add("Size", def.sizeClass);
