@@ -40,6 +40,10 @@ export function flightHudPixels(s: GameUIState) {
         Math.round(grid.demandW / 1000),
         Math.round(grid.generationW / 1000),
         grid.brownout,
+        // Without a reactor the plate shows the battery and how long it lasts.
+        grid.battery?.source === "battery"
+          ? [Math.round(grid.battery.level * 100), grid.battery.left]
+          : grid.battery?.source,
       ],
       propellant: fuel && [
         fuel.remainingL.toFixed(1),
@@ -90,4 +94,20 @@ export function onlyReadingsDiffer(prev: GameUIState, next: GameUIState) {
     },
     now,
   );
+}
+
+/** Which fields made the HUD paint again, those of the ship each by name. For the F3 record: names only. */
+export function changedFields(prev: GameUIState, next: GameUIState) {
+  const names: string[] = [];
+  const compare = (was: object, now: object, before: string) => {
+    for (const key of new Set([...Object.keys(was), ...Object.keys(now)])) {
+      const a = (was as Record<string, unknown>)[key],
+        b = (now as Record<string, unknown>)[key];
+      if (visualStateEqual(a, b)) continue;
+      if (key === "shipHud" && a && b) compare(a, b, "shipHud.");
+      else names.push(before + key);
+    }
+  };
+  compare(flightHudPixels(prev), flightHudPixels(next), "");
+  return names;
 }

@@ -26,23 +26,3 @@ export function freePlace(
     }
   return best!;
 }
-
-/** A performance tip can wait when the upper part of the display is busy. */
-export function hintPlace(
-  width: number,
-  height: number,
-  w: number,
-  top: number,
-  taken: readonly (Rect | undefined)[],
-) {
-  if (w > width - 32) return;
-  const bottom = height * 0.55;
-  const box = freePlace(
-    { w, h: 18 },
-    [16, (width - w) / 2, width - w - 16],
-    [top, bottom],
-    taken,
-  );
-  if (box.y + box.h <= bottom && !taken.some((r) => r && share(box, r) > 0))
-    return box;
-}

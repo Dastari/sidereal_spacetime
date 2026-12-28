@@ -102,6 +102,8 @@ export type Playback = {
   /** How far the ship has gone dark (0 to 1): its engines, and its rooms. */
   dark?: number;
   darkRooms?: number;
+  /** The ship is lost: its light goes out for good. */
+  wreck?: boolean;
   /** How far the rooms have lost all power, and the colour of their low light. */
   unlit?: number;
   low?: readonly number[];

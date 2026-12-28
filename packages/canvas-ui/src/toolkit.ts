@@ -6,7 +6,8 @@ import {
 } from "./typography";
 import type { Layer } from "@babylonjs/core/Layers/layer";
 import { contains, type Rect } from "./layout";
-import { measureInk, unite } from "./ink";
+import { screenPixels } from "@sidereal/render/screen-pixels";
+import { measureInk, unite, widenBands } from "./ink";
 import {
   createPadInput,
   padEvent,
@@ -337,6 +338,8 @@ export interface CanvasUIPaintMetrics {
   /** Time spent on the interface since the start, also for looking whether
    * anything changed. */
   readonly paintMs?: number;
+  /** What made it paint, and how often. Names of the code only, never what a player sees or writes. */
+  readonly causes?: ReadonlyMap<string, number>;
 }
 const MAX_VISUAL_STATE_DEPTH = 32;
 const MAX_MEASURE_CACHE_ENTRIES = 1024;
@@ -532,7 +535,8 @@ interface SurfaceTexture {
 }
 interface SurfaceLayer {
   texture: SurfaceTexture;
-  layer: Layer;
+  /** Only its bands are drawn. */
+  layer: Layer & { bands?: readonly Rect[] };
 }
 /** What the interface needs of the place it is on: the canvas of the page, or
  * the glass of a screen in the world, which has no element of its own. */
@@ -644,6 +648,8 @@ export class CanvasUI {
           phoneSize(this.canvas.clientWidth, this.canvas.clientHeight)
         ) {
           this.phone = layout;
+          // Sizes and key marks as for a thumb, before the first touch too.
+          this.pointerType = "touch";
           this.invalidate();
         }
       })
@@ -658,7 +664,8 @@ export class CanvasUI {
   hover = "";
   keyboard = false;
   inputModality: GlassInputModality = "pointer";
-  pointerType: CanvasPointerType = "mouse";
+  /** Until the first press: what the device says of itself. */
+  pointerType: CanvasPointerType = this.touched ? "touch" : "mouse";
   /** What a player presses for an action of the game, on the device in use. */
   actionHints?: (id: ActionId) => readonly InputHint[];
   /** Who has the controller while no window is open. */
@@ -1360,6 +1367,8 @@ export class CanvasUI {
   private panelPixels = 0;
   private markPixels = 0;
   private paintMs = 0;
+  private why?: Set<string>;
+  private causes?: Map<string, number>;
   private visible = true;
   /** The only part to paint again, in canvas units. */
   private part?: Rect;
@@ -1496,6 +1505,10 @@ export class CanvasUI {
   invalidate() {
     this.dirty = true;
   }
+  /** Names what the next paint is for, for the F3 record. */
+  because(cause: string) {
+    (this.why ??= new Set()).add(cause);
+  }
   /** Only the controls inside `part` changed, and none of them moved or grew:
    * the rest of the picture stays as it is. */
   invalidatePart(part: Rect) {
@@ -1532,6 +1545,7 @@ export class CanvasUI {
       panelPixels: this.panelPixels ?? 0,
       markPixels: this.markPixels ?? 0,
       paintMs: this.paintMs ?? 0,
+      causes: this.causes,
     };
   }
   blocked(allowModalWalking = false) {
@@ -2534,6 +2548,7 @@ export class CanvasUI {
       this.backingHeight,
     );
     this.marksArea = ink;
+    layer.bands = ink && [ink];
     layer.isEnabled = this.visible && !!this.marksArea;
     this.markPaintCount++;
     for (const part of changed) this.send(texture, part);
@@ -2552,7 +2567,10 @@ export class CanvasUI {
       this.textInput?.owns()
     )
       this.controller?.poll();
-    if (this.wakeAt && performance.now() >= this.wakeAt) this.dirty = true;
+    if (this.wakeAt && performance.now() >= this.wakeAt) {
+      this.dirty = true;
+      this.because("clock");
+    }
     let frameRevision = this.frameRevision();
     // Without a canvas of their own the marks are a part of this picture.
     const marks = this.surface?.marks ? undefined : this.marks;
@@ -2563,9 +2581,7 @@ export class CanvasUI {
     const followed = follow !== (this.lastFollowRevision ?? "");
     const w = Math.max(1, Math.round(this.canvas.clientWidth)),
       h = Math.max(1, Math.round(this.canvas.clientHeight));
-    const pixelRatio = this.onGlass
-      ? 1
-      : Math.min(window.devicePixelRatio || 1, 2);
+    const pixelRatio = this.onGlass ? 1 : screenPixels(window.devicePixelRatio);
     this.pixelRatio = pixelRatio;
     this.selectLayout(w, h);
     const rev = `${w}:${h}:${this.scale}:${pixelRatio}`;
@@ -2600,6 +2616,15 @@ export class CanvasUI {
     )
       return;
     this.lastPaint = performance.now();
+    if (projectionChanged) this.because("words over the picture");
+    if (followed) this.because("labels in the world");
+    if (resized) this.because("size");
+    if (fluid) this.because("held by the pointer");
+    if (!this.why?.size) this.because("control or window");
+    const causes = (this.causes ??= new Map());
+    for (const cause of this.why!)
+      causes.set(cause, (causes.get(cause) ?? 0) + 1);
+    this.why!.clear();
     this.lastFrameRevision = frameRevision;
     this.lastFollowRevision = follow;
     const part =
@@ -2617,7 +2642,7 @@ export class CanvasUI {
       this.ctx.clip();
     }
     this.ctx.clearRect(0, 0, w * pixelRatio, h * pixelRatio);
-    this.ink?.start();
+    this.ink?.start(!!part);
     this.ctx.setTransform(
       pixelRatio * this.scale,
       0,
@@ -2664,10 +2689,17 @@ export class CanvasUI {
       this.canvas.setAttribute("aria-label", nextAriaLabel);
     }
     this.repaintCount = (this.repaintCount ?? 0) + 1;
-    if (part) this.ink?.drop(part);
-    const changed = part
-      ? [part]
-      : (this.ink?.end(this.backingWidth, this.backingHeight).changed ?? []);
+    const layer: SurfaceLayer["layer"] | undefined = this.surface?.layer;
+    let changed: Rect[];
+    if (part) {
+      this.ink?.drop(part);
+      changed = [part];
+      if (layer?.bands) layer.bands = widenBands(layer.bands, part);
+    } else {
+      const all = this.ink?.end(this.backingWidth, this.backingHeight);
+      changed = all?.changed ?? [];
+      if (layer) layer.bands = all?.bands;
+    }
     for (const area of changed) this.send(this.texture, area);
     if (!changed.length) return;
     this.textureUploadCount = (this.textureUploadCount ?? 0) + 1;
@@ -2895,13 +2927,20 @@ export class CanvasUI {
     };
     const tone = hit.disabled ? uiTheme.colors.textMuted : palette.text;
     this.text(format(value), r.x + 9, r.y + (r.h - 14) / 2, 14, tone, r.w - 25);
-    this.text(
-      "▾",
-      r.x + r.w - 15,
-      r.y + (r.h - 15) / 2,
-      14,
-      hit.disabled ? tone : palette.blue,
-    );
+    // The same arrow as the kit's own pickers.
+    const c = this.ctx,
+      x = r.x + r.w - 13,
+      y = r.y + r.h / 2;
+    c.save();
+    c.beginPath();
+    c.moveTo(x - 5, y - 2.5);
+    c.lineTo(x, y + 2.5);
+    c.lineTo(x + 5, y - 2.5);
+    c.strokeStyle = hit.disabled ? tone : palette.blue;
+    c.lineWidth = 1.6;
+    c.lineCap = c.lineJoin = "round";
+    c.stroke();
+    c.restore();
   }
   /** The chamfered control outline. Insets stay parallel at the corners. */
   private framePath(r: Rect, inset = 0) {
@@ -3032,6 +3071,7 @@ export class CanvasUI {
     if (c.font !== font) c.font = font;
     c.fillStyle = color;
     c.textBaseline = "top";
+    if (maxWidth !== undefined) text = text.trimEnd();
     if (maxWidth !== undefined && this.measureWidth(font, text) > maxWidth) {
       this.screen?.cut?.(text);
       if (maxWidth <= 0 || this.measureWidth(font, "…") > maxWidth) return;

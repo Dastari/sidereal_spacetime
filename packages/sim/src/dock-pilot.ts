@@ -26,7 +26,7 @@ import {
   type ShipDockProfile,
   type StationMotion,
 } from "./station-docking";
-import { LANE_LAMPS, gateFor, nearestAlong } from "./station-lanes";
+import { LANE_LAMPS, gateFor, laneGates, nearestAlong } from "./station-lanes";
 
 export const DOCK_PILOT = {
   /** Fastest around the station, past a corner, and on the straight way in (m/s). */
@@ -59,6 +59,12 @@ export const DOCK_PILOT = {
   gateBesideM: 12,
   /** Nearer to the gate than this it goes on, however it drifts (m). */
   gateLinedM: 15,
+  /** A ship that leaves is let go beside the ways of the others, with room for one of this radius, and
+   * is there when it is this near to the place (m). */
+  otherM: 45,
+  letGoM: 8,
+  /** So long it waits for a gate where somebody stands (us). Then it goes past beside it. */
+  gateMicros: 10_000_000n,
   /** Not nearer to the berth than this without going on (us): something is in the way. */
   patienceMicros: 40_000_000n,
 } as const;
@@ -77,6 +83,9 @@ export interface DockRun {
   /** The turning point in front of the berth, and its distance from where the ship will stand. */
   front: StationPoint;
   frontM: number;
+  /** Where a ship that leaves can be let go, the best place first: before no berth and no gate, so the
+   * next one gets by. */
+  away: readonly StationPoint[];
   /** The gate of its lane, if the ship fits through. `dir` is the way in; the ship flies straight from
    * `beforeM` before the gate to `behindM` behind it. A ship that comes from the station's side passes
    * the gate `asideM` to the left or right first. */
@@ -91,7 +100,7 @@ export interface DockRun {
   };
 }
 export interface DockCommand {
-  stage: "around" | "gate" | "front" | "in" | "out";
+  stage: "around" | "gate" | "front" | "in" | "out" | "aside";
   vx: number;
   vy: number;
   heading: number;
@@ -171,12 +180,87 @@ export function dockRun(
       ? []
       : [((d > 0 ? around[i + 2]! : around[i]!) - p) / d];
   });
-  const frontM = Math.max(0, Math.min(...ways)) + DOCK_PILOT.marginM;
+  const frontM = Math.max(0, Math.min(...ways)) + DOCK_PILOT.marginM,
+    front: StationPoint = [
+      x + frame.out[0] * frontM,
+      y + frame.out[1] * frontM,
+    ],
+    gate = throughGate(plan, fit.berthId, radiusM, ship),
+    leaves = gate?.bothWays ? gate : undefined,
+    out: StationPoint = leaves
+      ? [-leaves.dir[0], -leaves.dir[1]]
+      : [frame.out[0], frame.out[1]];
   return {
-    ...{ fit, frame, radiusM, around, frontM },
-    gate: throughGate(plan, fit.berthId, radiusM, ship),
-    front: [x + frame.out[0] * frontM, y + frame.out[1] * frontM],
+    ...{ fit, frame, radiusM, around, frontM, gate, front },
+    away: besideTheWays(
+      plan,
+      leaves
+        ? [
+            leaves.at[0] + out[0] * leaves.beforeM,
+            leaves.at[1] + out[1] * leaves.beforeM,
+          ]
+        : front,
+      out,
+      radiusM,
+      around,
+    ),
   };
+}
+/** The places near `from` that are on nobody's way: not before a berth, and not where ships line up
+ * for a gate. Rather to the side than far out. */
+function besideTheWays(
+  plan: StationPlan,
+  from: StationPoint,
+  out: StationPoint,
+  radiusM: number,
+  around: StationRect,
+): StationPoint[] {
+  const D = DOCK_PILOT,
+    room = radiusM + D.otherM + D.clearM,
+    gates = laneGates(plan).map(({ at, dir }) =>
+      [-D.gateBeforeM - D.otherM, D.otherM].map((m): StationPoint => [
+        at[0] + dir[0] * m,
+        at[1] + dir[1] * m,
+      ]),
+    ),
+    fronts = [
+      ...shipBerths(plan).map((berth) => {
+        const f = berthFrame(plan, berth),
+          far = Math.max(around[2] - around[0], around[3] - around[1]);
+        let m = 0;
+        while (
+          m < far &&
+          inside(around, [f.at[0] + f.out[0] * m, f.at[1] + f.out[1] * m])
+        )
+          m += 4;
+        return [
+          f.at[0] + f.out[0] * (m + D.marginM),
+          f.at[1] + f.out[1] * (m + D.marginM),
+        ] as StationPoint;
+      }),
+    ],
+    outside = grown(around, D.marginM),
+    free = (p: StationPoint) =>
+      inside(outside, p)
+        ? -1
+        : Math.min(
+            ...gates.map((line) => nearestAlong(line, p).distance),
+            ...fronts.map((front) => length(front, p)),
+          );
+  const found: StationPoint[] = [];
+  let best: StationPoint = from,
+    most = -Infinity;
+  for (const ahead of [0, 0.7, 1.2, 2, 3])
+    for (const side of [1.05, -1.05, 1.6, -1.6, 0]) {
+      const p: StationPoint = [
+          from[0] + (out[0] * ahead - out[1] * side) * room,
+          from[1] + (out[1] * ahead + out[0] * side) * room,
+        ],
+        m = free(p);
+      if (m >= room) found.push(p);
+      if (m > most) [best, most] = [p, m];
+    }
+  return found.length ? found : [best];
 }
 
 function throughGate(
@@ -506,29 +590,59 @@ function follow(
   };
 }
 /** The way out: straight away from the berth, without turning, to the turning point in front of it, where
- * the ship stands clear of everybody's room. From there out by the gate, if ships leave by it. */
+ * the ship stands clear of everybody's room. From there out by the gate, if ships leave by it, and then
+ * aside to where it is on nobody's way. */
 export function undockCommand(
   run: DockRun,
   ship: StationMotion,
   envelope: FlightEnvelope,
+  /** The place where it is let go, and another point to pass first, to go around something else. */
+  away = run.away[0]!,
+  leg?: StationPoint,
+  /** Somebody stands in the gate: past beside it. */
+  beside = false,
 ) {
   const { fit, frame, front, frontM, radiusM } = run,
     at: StationPoint = [ship.x, ship.y],
-    byGate = !!run.gate?.bothWays;
+    byGate = !!run.gate?.bothWays && !beside,
+    first = leg ? [leg] : [];
+  const aside = () => ({
+    ...follow(
+      ...([run, ship, envelope] as const),
+      [...first, ...wayRound(run, at, away)],
+      "around",
+      {
+        heading: Math.atan2(at[0] - away[0], away[1] - at[1]),
+        stops: true,
+      },
+    ),
+    stage: "aside" as const,
+    clear: length(at, away) < DOCK_PILOT.letGoM,
+  });
   if (byGate && !inside(run.around, at)) {
-    const { way, heading, through, passed } = gateWay(run, ship, true);
+    const { at: g, dir, beforeM } = run.gate!,
+      beyondM = (g[0] - at[0]) * dir[0] + (g[1] - at[1]) * dir[1] - beforeM;
+    if (beyondM > -4) return aside();
+    const { way, heading, through } = gateWay(run, ship, true);
     return {
-      ...follow(run, ship, envelope, way, through ? "gate" : "around", {
-        heading,
-        stops: !through,
-      }),
-      clear: passed,
+      ...follow(
+        ...([run, ship, envelope] as const),
+        [...(through ? [] : first), ...way],
+        through ? "gate" : "around",
+        { heading, stops: !through },
+      ),
+      clear: false,
     };
   }
   const { out, along } = frame,
     { outM, sideM, turnRad } = dockingOffset(frame, fit.pose, ship),
-    toGoM = frontM - outM,
-    walls = beforeWallM(frame, ship) < radiusM,
+    toGoM = frontM - outM;
+  if (
+    !byGate &&
+    (toGoM < DOCK_PILOT.marginM / 2 || (beside && !inside(run.around, at)))
+  )
+    return aside();
+  const walls = beforeWallM(frame, ship) < radiusM,
     exact = exactAt(fit),
     outward =
       // Between walls it stands exact before it goes on.
@@ -539,14 +653,15 @@ export function undockCommand(
             walls ? DOCK_PILOT.inMs : DOCK_PILOT.outMs,
             brakingMs(envelope, ship.heading, out, toGoM),
           ),
-    beside = besideMs(frame, sideM, envelope, ship.heading);
+    sideMs = besideMs(frame, sideM, envelope, ship.heading);
   return {
     stage: "out" as DockCommand["stage"],
-    clear: !byGate && toGoM < DOCK_PILOT.marginM / 2,
-    vx: out[0] * outward + along[0] * beside,
-    vy: out[1] * outward + along[1] * beside,
+    clear: false,
+    vx: out[0] * outward + along[0] * sideMs,
+    vy: out[1] * outward + along[1] * sideMs,
     heading: fit.pose.heading,
     to: front,
+    toGoM: Math.max(0, toGoM),
   };
 }
 /** All four sides are needed: a berth is not hit by turning and pushing alone. */

@@ -32,7 +32,17 @@
     "rail.target.2",
     "range.lane",
     "range.table.2",
-    "stair.test.2"
+    "stair.test.2",
+    "hull.section.6",
+    "plate.hull.2",
+    "plate.hull.open.2",
+    "engine.stand.3",
+    "sign.fighter.l",
+    "sign.fighter.r",
+    "dummy.spar",
+    "mat.spar.3",
+    "mat.corner.2",
+    "case.cups.2"
   ],
   "control": [
     "console.desk.2",
@@ -186,14 +196,17 @@
     "rack.shoes.2",
     "shelf.linen.2",
     "toilet.stall.1",
-    "toilet.steel"
+    "toilet.steel",
+    "bunk.open.2",
+    "suit.stand.1"
   ],
   "kitchen": [
     "bar.back.2",
     "bar.taps",
     "kitchen.prep.2",
     "kitchen.range.2",
-    "kitchen.sink.2"
+    "kitchen.sink.2",
+    "bar.wall.3"
   ],
   "living": ["bunk.pod.2", "fridge.1", "kitchen.run.2", "shower.1", "wash.2"],
   "machines": [
@@ -224,7 +237,8 @@
     "slats.2",
     "table.council",
     "top.mug",
-    "top.tablet"
+    "top.tablet",
+    "banner.hang.1"
   ],
   "power": [
     "board.main",
@@ -261,7 +275,8 @@
     "stool.bar",
     "table.cafe",
     "table.long",
-    "table.low"
+    "table.low",
+    "rug.10"
   ],
   "security": [
     "belt.queue.2",
@@ -381,8 +396,8 @@
     "den.door.3",
     "den.door.4",
     "den.door.6",
-    "den.frame.2",
-    "den.frame.5",
+    "den.number.2",
+    "den.number.5",
     "den.hexframe.2",
     "den.welded.2",
     "den.cage.2",
@@ -407,6 +422,7 @@
     "den.tube.teal",
     "den.cagelamp.teal",
     "den.tube.dead",
+    "den.string.2",
     "den.string.4",
     "den.cables.3",
     "den.hose.floor.3",
@@ -420,8 +436,7 @@
     "den.board.xl.odds",
     "den.board.xl.race",
     "den.board.l.last",
-    "den.boards.a",
-    "den.boards.b",
+    "den.rack.7",
     "den.noise.4",
     "den.bar.2",
     "den.backbar.3",
@@ -432,6 +447,7 @@
     "den.table.guns",
     "den.seat.can",
     "den.tarp.2",
+    "den.pipe.down",
     "den.stall.tarp.2",
     "den.suitcase",
     "den.tank.stall",
@@ -466,21 +482,25 @@
     "den.sign.shop",
     "den.sign.pit",
     "den.cell.3",
+    "den.tank.2",
+    "den.tank.4",
     "den.lock.stall.3",
-    "den.shower.2"
+    "den.shower.2",
+    "den.pipe.leak",
+    "den.bucket.drip",
+    "den.sweeper"
   ],
   "outpost": [
-    "outpost.rock.a",
-    "outpost.rock.b",
-    "outpost.rock.c",
-    "outpost.rock.d",
-    "outpost.rock.e",
     "outpost.shard.a",
     "outpost.shard.b",
     "outpost.shard.c",
     "outpost.lamp.red",
     "outpost.lamp.dead",
     "outpost.flood",
+    "outpost.flood.warm",
+    "outpost.flood.green",
+    "outpost.flood.red",
+    "outpost.flood.dead",
     "outpost.tower",
     "outpost.silo",
     "outpost.tank",
@@ -490,6 +510,32 @@
     "outpost.pipe.up",
     "outpost.wreck",
     "outpost.aerials",
-    "outpost.scars"
+    "outpost.scars",
+    "outpost.portal",
+    "outpost.shaft.fallen",
+    "outpost.conveyor.30",
+    "outpost.crusher.house",
+    "outpost.truss.28",
+    "outpost.boom",
+    "outpost.patch.a",
+    "outpost.patch.b",
+    "outpost.patch.c",
+    "outpost.tarp",
+    "outpost.stairhouse",
+    "outpost.hoses",
+    "outpost.scorch",
+    "outpost.paint.ours",
+    "outpost.paint.pay",
+    "outpost.rig",
+    "outpost.rubble"
+  ],
+  "tables": [
+    "meal.eaten",
+    "meal.plate",
+    "meal.stew",
+    "place.set",
+    "top.caddy",
+    "top.carafe",
+    "top.plant"
   ]
 }

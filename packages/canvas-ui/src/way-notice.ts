@@ -10,6 +10,7 @@ import { alpha, drawText, nameText, textWidth } from "./kit/display/text";
 import { local } from "./kit/overlays/parts";
 import { drawTooltip } from "./kit/overlays/popover";
 import type { Rect } from "./layout";
+import { drawMessageLine, type Message } from "./message-line";
 import { stationWayNotice, type StationWayNotice } from "./station-lift";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -250,10 +251,6 @@ export function wayRevision(
     : shown.title + shown.danger + (ui.hover === WAY_CHIP ? shown.advice : "");
 }
 
-const LINE_H = 34,
-  WIDEST = 560,
-  /** Room for the cross at the end of a line. */
-  CLOSE = 22;
 export const WAY_CHIP = "way-notice",
   WAY_LINE = "way-line";
 /** Sends away what a press was on. */
@@ -268,53 +265,25 @@ export function dismissWay(
 const litOn = (ui: CanvasUI, id: string) =>
   ui.hover === id || (ui.keyboard && ui.focus === id);
 const toneOf = (shown: WayShown) => (shown.danger ? palette.red : palette.gold);
-/** What the line needs to say it all in one row. */
-export const wayLineWidth = (ui: CanvasUI, { title, text }: WayShown) =>
-  Math.ceil(textWidth(ui, title, 15) + textWidth(ui, text, 14) + 62 + CLOSE);
+export const WAY_MESSAGE = "way";
+/** The line of a place, for the one line of messages. */
+export const wayMessage = (shown: WayShown): Message => ({
+  ...{ id: WAY_MESSAGE, icon: shown.icon, rank: shown.danger ? 2 : 1 },
+  ...{ tone: shown.danger ? "danger" : "warning" },
+  ...{ title: shown.title, text: shown.text, advice: shown.advice },
+});
 /** One row in the middle of `at`. Without room for it the words stand under the title. */
-export function drawWayLine(
+export const drawWayLine = (
   ui: CanvasUI,
   at: Pick<Rect, "x" | "y" | "w">,
   shown: WayShown,
   /** Without it the line is only a picture. */
   notice?: StationWayNotice,
-): Rect {
-  const most = Math.min(WIDEST, at.w),
-    one = wayLineWidth(ui, shown),
-    row = one <= most,
-    w = row ? one : Math.min(most, 340),
-    lines = row ? [] : ui.wrap(shown.text, w - 28, 14),
-    r = {
-      ...{ x: Math.round(at.x + (at.w - w) / 2), y: at.y, w },
-      h: row ? LINE_H : 34 + 18 * lines.length,
-    },
-    color = toneOf(shown),
-    lit = litOn(ui, WAY_LINE);
-  drawPlate(ui, r, { accent: color });
-  drawIcon(ui, { x: r.x + 12, y: r.y + 8, w: 18, h: 18 }, shown.icon, {
-    color,
+) =>
+  drawMessageLine(ui, at, wayMessage(shown), {
+    ...{ id: WAY_LINE, press: shown.danger ? "fold" : "hide" },
+    hide: notice && (() => dismissWay(ui, notice)),
   });
-  const used = drawText(ui, shown.title, r.x + 36, r.y + 8, {
-    ...{ size: 15, color, width: w - 48 - CLOSE },
-  });
-  if (row) drawText(ui, shown.text, r.x + 48 + used, r.y + 9, { size: 14 });
-  lines.forEach((line, i) =>
-    drawText(ui, line.trimEnd(), r.x + 14, r.y + 28 + 18 * i, {
-      ...{ size: 14, width: w - 28 },
-    }),
-  );
-  if (!notice) return r;
-  drawIcon(ui, { x: r.x + w - 28, y: r.y + 10, w: 14, h: 14 }, "close", {
-    color: lit ? palette.text : palette.muted,
-  });
-  ui.hits.push({
-    id: WAY_LINE,
-    rect: ui.pointerType === "touch" ? { ...r, y: r.y - 5, h: r.h + 10 } : r,
-    label: `${shown.title}. ${shown.advice}. Press to ${shown.danger ? "fold" : "hide"}`,
-    action: () => dismissWay(ui, notice),
-  });
-  return r;
-}
 export const wayChipWidth = (ui: CanvasUI, shown: WayShown) =>
   Math.ceil(textWidth(ui, shown.title, 14)) + 44;
 /** The place in one word. Its tooltip has the advice, and a press sends it away. */

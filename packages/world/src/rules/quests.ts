@@ -953,11 +953,31 @@ function stepRow(ctx: Db, row: QuestRow, aboard?: string) {
     state = openQuestState(quest, row, has),
     over = !row.open && !row.failed,
     paused = row.open && piloting(quest.steps[row.step]) && aboard;
+  // A purchase can go to the ship. Only carried goods can be handed over,
+  // once, at the start of this step. Never inspect a distant crate.
+  const current = quest.steps[row.step];
+  const need =
+    row.open && !row.have && current && "takes" in current && current.takes;
+  const fetchItem =
+    need &&
+    quest.steps
+      .slice(0, row.step)
+      .some(
+        (earlier) => earlier.kind === "buy" && earlier.item === need.item,
+      ) &&
+    has(need.item) < need.count
+      ? need.item
+      : undefined;
   const steps = quest.steps.slice(0, row.step + 1).map((step, i) => {
     const of = stepCount(step),
       done = i < row.step;
     return {
-      text: !done && paused ? paused : step.text,
+      text: done
+        ? step.text
+        : paused ||
+          (fetchItem
+            ? `Put the ${inventoryDefinition(fetchItem).name.toLowerCase()} in your bag. Check your ship’s crate.`
+            : step.text),
       done,
       of,
       have: done
@@ -979,7 +999,9 @@ function stepRow(ctx: Db, row: QuestRow, aboard?: string) {
           ? [...steps, { text: REPORT, done: false, have: 0, of: 0 }]
           : steps,
       leadsTo:
-        over || paused ? "" : leadsTo(quest, row.step, state === "ready", has),
+        over || paused || fetchItem
+          ? ""
+          : leadsTo(quest, row.step, state === "ready", has),
       music: over ? "" : questMusicOf(quest, row.step),
     },
   ];

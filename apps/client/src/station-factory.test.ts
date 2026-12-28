@@ -7,7 +7,11 @@ import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { lineDesign } from "@sidereal/sim/factory-line-designs";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { kitFixture } from "@sidereal/canvas-ui/test-fixture";
-import { machineTips, openMachineService } from "./station-factory";
+import {
+  machineAccess,
+  machineTips,
+  openMachineService,
+} from "./station-factory";
 
 vi.stubGlobal(
   "Image",
@@ -352,4 +356,14 @@ it("fits the controls into every screen", () => {
             ).toBe(true);
       }
     }
+});
+
+it("tells a guest at once what they may do at a machine (#2398)", () => {
+  const row = { deckId: "deck", mayOrder: false, mayUse: true };
+  expect(machineAccess({ ...row, mayOrder: true }, true)).toBeUndefined();
+  expect(machineAccess(row, true)).toContain("You may load and collect");
+  expect(machineAccess(row, false)).toContain("Only the owner gives orders");
+  expect(machineAccess({ ...row, mayUse: false }, true)).toContain(
+    "Ask the owner",
+  );
 });

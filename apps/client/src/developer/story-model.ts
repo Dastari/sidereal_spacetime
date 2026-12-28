@@ -16,6 +16,7 @@ import {
   type KitTone,
   type PropertyField,
   type PropertyGroup,
+  clockText,
 } from "@sidereal/canvas-ui/kit";
 import {
   plainText,
@@ -2004,10 +2005,7 @@ export const PLAYER_PRESETS: readonly PlayerPreset[] = [
   },
 ];
 
-function nowClock() {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
+const nowClock = () => clockText(Date.now());
 
 export function createFacts(
   preset: PlayerPreset,

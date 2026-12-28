@@ -9,6 +9,10 @@ import type {
 } from "../../packages/canvas-ui/src/tactical-map";
 import type { TrainingState } from "../../packages/canvas-ui/src/training";
 import type { RenderDiagnostics } from "../../packages/render/src/diagnostics";
+import {
+  QUALITY,
+  type RenderQuality,
+} from "../../packages/render/src/quality-presets";
 
 const beat = (seconds: number, phase = 0) =>
   Math.sin((performance.now() / 1000 / seconds) * Math.PI * 2 + phase);
@@ -176,17 +180,11 @@ const flags = {
   skeleton: false,
   lightBounds: false,
   collision: false,
-  captureListCache: false,
-  captureOnMotion: false,
-  captureGlobalsOnly: false,
   exhaustInstances: false,
 };
-let quality = {
-  plastic: true,
-  ssao: false,
-  clearCoat: false,
-  glow: true,
-  renderScale: 1,
+let quality: RenderQuality = { ...QUALITY.high };
+const changeQuality = (patch: Partial<RenderQuality>) => {
+  quality = { ...quality, ...patch };
 };
 export const renderReading = () =>
   ({
@@ -347,9 +345,11 @@ export const readingActions: Pick<
     flags[key] = !flags[key];
   },
   diagnosticsReset() {},
-  diagnosticsQuality: (patch: Partial<typeof quality>) => {
-    quality = { ...quality, ...patch };
-  },
+  diagnosticsQuality: changeQuality,
+  readQuality: () => ({
+    ...{ value: quality, pending: false, queued: false, scale: 1 },
+    ...{ fps: 118, cpu: 6.1, gpu: 4.9, change: changeQuality, find() {} },
+  }),
   frameCapture: {
     start() {},
     remainingMs: () => 0,

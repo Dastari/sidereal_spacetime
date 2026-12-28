@@ -5,6 +5,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createPackClips, createSlingStrap } from "./crew-sling-strap";
 import { stockProfile, type StockProfile } from "./crew-worn-profile";
+import { createGunFall } from "./crew-gun-fall";
 import { createGunTravel } from "./crew-gun-travel";
 import { createReloadHand, type ReloadHand } from "./crew-reload-hand";
 import { itemTriangles, slingWeapon, type WornBack } from "./crew-sling";
@@ -73,6 +74,9 @@ export function studyItemLod(
 ) {
   return distanceM > 24 ? "lod1" : distanceM < 18 ? "lod0" : current;
 }
+/** So far away a hand that draws a gun or changes its magazine is still seen. On foot the camera of
+ * the game stands 27 to 47 m from the body, and up to 70 when it is drawn far back. */
+const HANDS_SEEN_M = 75;
 
 /** Source rest-frame holster carried by its socket's bone; offsets are in rig metres. */
 export function studyHolsterTransform(crew: VoxelCrew, name: string) {
@@ -278,7 +282,11 @@ function holsterGap(
 /** How far a slung gun slides down the back of a body that ducks, metres, and turns, radians. */
 const DUCKED = { clipped: 0.2, strap: 0.25, turn: 1.1 };
 
-type Phase = "held" | "stowed";
+/** So long the hand of a body that goes down still holds on, seconds. */
+const HOLDS_ON_S = 0.12;
+/** A body that gets up reaches for what it dropped this long after it begins, while it is low. */
+const PICKS_UP_S = 0.45;
+type Phase = "held" | "stowed" | "dropped";
 const contacts = new Map<string, Float32Array>();
 interface Held {
   /** What was asked for: its id, with its look. */
@@ -366,6 +374,9 @@ export function createVoxelHeldItem(
   };
   // It takes a short way between the hand and the body instead of jumping there.
   const travel = createGunTravel();
+  const fall = createGunFall();
+  /** Seconds the body has been going down with it still in the hand. */
+  let slipping = 0;
   const chest = crew.joints.get("chest"),
     chestBind = crew.skeleton?.bones
       .find((b) => b.name === "chest")
@@ -424,7 +435,13 @@ export function createVoxelHeldItem(
   crew.setFreeHandGuide(magazineGuide);
   const travelObserver = scene.onAfterAnimationsObservable.add(() => {
     seen = false;
-    if (!held || !chest || !chestBind || held.lod !== "lod0") return;
+    if (held?.phase === "dropped") {
+      fall.step(scene.getEngine().getDeltaTime() / 1000);
+      fall.pose().multiplyToRef(crew.root.computeWorldMatrix(true), led.goal);
+      show(held, led.goal);
+      return;
+    }
+    if (!held || !chest || !chestBind || distance() > HANDS_SEEN_M) return;
     if (travel.active) show(held, onTheWay(held));
     else if (held.slung) {
       const { position, rotation, ducked } = held.slung,
@@ -536,6 +553,21 @@ export function createVoxelHeldItem(
     updateSupport();
     options.onChange?.();
   };
+  /** It slips out of the hand of a body that goes down, and lies there until that gets up. */
+  const letFall = (h: Held) => {
+    travel.end();
+    unsling(h);
+    const { root } = h.visual;
+    root.computeWorldMatrix(true).invertToRef(inverse);
+    const shape = itemTriangles(root, inverse);
+    crew.root.computeWorldMatrix(true).invertToRef(inverse);
+    root.getWorldMatrix().multiplyToRef(inverse, shown);
+    fall.begin(shown, shape);
+    h.phase = "dropped";
+    crew.setArmedClass(null);
+    updateSupport();
+    options.onChange?.();
+  };
   const resting = (item: CrewItemDefinition) =>
     !!options.resting?.() && ["ballistic", "energy"].includes(item.category);
 
@@ -639,7 +671,8 @@ export function createVoxelHeldItem(
   const supportObserver = scene.onBeforeAnimationsObservable.add(() => {
     if (held && travel.active) {
       putInPlace(held);
-      if (crew.upright) travel.step(scene.getEngine().getDeltaTime() / 1000);
+      if (crew.upright || crew.down)
+        travel.step(scene.getEngine().getDeltaTime() / 1000);
       else travel.end();
       if (!travel.active) {
         if (held.slung && !held.strap) wearStrap(held, held.slung);
@@ -666,7 +699,29 @@ export function createVoxelHeldItem(
     );
   }
   function step() {
-    if (held && options.resting) setStowed(resting(held.item));
+    if (held && crew.down) {
+      if (held.phase === "held" || (travel.active && !travel.drawing)) {
+        slipping += scene.getEngine().getDeltaTime() / 1000;
+        if (slipping >= HOLDS_ON_S) letFall(held);
+      }
+    } else {
+      slipping = 0;
+      if (held?.phase === "dropped") {
+        const rise = crew.acting;
+        if (
+          (rise?.clip as string) === "get_up" &&
+          rise!.seconds < PICKS_UP_S &&
+          (options.resting?.() ?? true)
+        )
+          return;
+        if (options.resting) stowed = resting(held.item);
+        if (chest && chestBind && distance() <= HANDS_SEEN_M) {
+          last.copyFrom(fromChest(held));
+          seen = true;
+        }
+        attach(held);
+      } else if (held && options.resting) setStowed(resting(held.item));
+    }
     if (held?.against) {
       sling(held);
       // No seat has room for it behind the spine: put it away until they stand up.
@@ -746,7 +801,7 @@ export function createVoxelHeldItem(
     reload() {
       if (!held || held.phase !== "held") return false;
       const info = held.cls ? crewArmedClipInfo(held.item, "reload") : null;
-      if (held.lod === "lod0")
+      if (distance() <= HANDS_SEEN_M)
         held.reload ??=
           createReloadHand(
             held.visual.root,

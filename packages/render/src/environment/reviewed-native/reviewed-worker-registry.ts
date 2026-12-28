@@ -19,6 +19,14 @@ import {
   composeReviewedPlanet,
   type ReviewedBuildInput,
 } from "./build-reviewed-planet";
+import {
+  coarser,
+  coarserParts,
+  namedPieces,
+  type Picture,
+} from "./coarser-planet";
+import { CRYSTAL_REFERENCE_HERO_IDS } from "./surface-roles";
+import { planetLODError } from "../planet-lod";
 export type ReviewedAssetDescriptor = ReviewedNativePlanetDescriptor;
 export type ReviewedRegistration = {
   assetKey: string;
@@ -51,6 +59,23 @@ function loadSimplifier() {
     },
   ));
 }
+/** In the browser's worker. The game has the same small files already. */
+async function readPicture(url: string): Promise<Picture> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Planet picture ${response.status}`);
+  const bitmap = await createImageBitmap(await response.blob(), {
+      colorSpaceConversion: "none",
+    }),
+    { width, height } = bitmap,
+    context = new OffscreenCanvas(width, height).getContext("2d", {
+      willReadFrequently: true,
+    })!;
+  context.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  return context.getImageData(0, 0, width, height);
+}
+/** The authored planets of this many bodies wait for their next version. */
+const MAX_WHOLE = 3;
 const TEMPERATE_FAR_VARIANTS = new Set([
   "continent-a",
   "continent-b",
@@ -286,6 +311,7 @@ export function createReviewedWorkerRegistry(
     digest?: (bytes: Uint8Array) => Promise<string>;
     decode?: typeof decodeReviewedNativePayload;
     maxRegistrations?: number;
+    picture?: (url: string) => Promise<Picture>;
   } = {},
 ) {
   const catalog = options.catalog ?? REVIEWED_NATIVE_PLANETS,
@@ -302,6 +328,8 @@ export function createReviewedWorkerRegistry(
   const digest =
     options.digest ?? (async (bytes: Uint8Array) => bytesToHex(sha256(bytes)));
   const decode = options.decode ?? decodeReviewedNativePayload;
+  /** What is worked out once for all versions, until the finest one took it along. */
+  const whole = new Map<string, ReturnType<typeof composeReviewedPlanet>>();
   let disposed = false;
   const checkAborted = (signal: AbortSignal) => {
     if (disposed) throw new Error("Reviewed registry disposed");
@@ -504,14 +532,55 @@ export function createReviewedWorkerRegistry(
           weather = (await weatherAsset.farPromise) as ReviewedWeatherKit;
         }
       }
-      const start = performance.now();
-      const result = composeReviewedPlanet(kit, weather, input);
-      return { ...result, buildMs: performance.now() - start };
+      const start = performance.now(),
+        { lod, partition } = input,
+        { descriptor } = registration,
+        key = [assetKey, input.bodyId, input.seed].join(":"),
+        kept = whole.get(key);
+      // Two versions may be asked for at once, and the finest one gives its arrays away with its answer: so
+      // whoever works with them has them alone and hands them back at the end.
+      whole.delete(key);
+      const result = kept ?? composeReviewedPlanet(kit, weather, input);
+      // The parts of a near version that is shared stay as they are.
+      if (lod === 0 || partition?.endsWith("-banks"))
+        return { ...result, buildMs: performance.now() - start };
+      const simplifier = await loadSimplifier(),
+        read = options.picture ?? readPicture,
+        parts = (pictures?: (file: string) => Promise<Picture>) =>
+          coarserParts(simplifier, result.batches, lod, kit, pictures),
+        error = planetLODError(lod),
+        far = (part?: Parameters<typeof coarser>[1]) =>
+          part && coarser(simplifier, part, error);
+      const answer = {
+        ...result,
+        batches: await parts((file) =>
+          read(descriptor.textureBaseURL + file.replace(/\.png$/i, ".webp")),
+        ).catch(() => parts()),
+        weather: far(result.weather),
+        smoke: result.smoke && {
+          ...result.smoke,
+          ...(far(result.smoke) as { colors: Float32Array }),
+        },
+        ...(descriptor.localLight && {
+          emitters: namedPieces(result.batches, CRYSTAL_REFERENCE_HERO_IDS),
+        }),
+        buildMs: performance.now() - start,
+      };
+      if (
+        descriptor.fixedDetail &&
+        registrations.get(assetKey) === registration
+      ) {
+        whole.set(key, result);
+        if (whole.size > MAX_WHOLE) whole.delete(whole.keys().next().value!);
+      }
+      return answer;
     },
     release(assetKey: string) {
       const entry = registrations.get(assetKey);
       if (entry) {
         registrations.delete(assetKey);
+        for (const key of whole.keys())
+          if (key.startsWith(assetKey + ":")) whole.delete(key);
         entry.assets.forEach(drop);
       }
       return { released: true as const };
@@ -519,6 +588,7 @@ export function createReviewedWorkerRegistry(
     dispose() {
       disposed = true;
       registrations.clear();
+      whole.clear();
       for (const asset of assets.values()) asset.controller.abort();
       assets.clear();
     },

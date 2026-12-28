@@ -55,6 +55,13 @@ export interface StationFurnish {
   revision: number;
   /** By room id of the plan. */
   rooms: Record<string, StationFurnishRow[]>;
+  /** Cosmetic fitting in the existing bay. The authored rows still determine navigation. */
+  drawOffsets?: Record<
+    string,
+    [index: number, piece: string, dx: number, dy: number, turnDeg?: number][]
+  >;
+  /** Rooms where unmatched floor pipes return below deck or end in a relief head. */
+  pipeReturns?: string[];
   blockers: Record<string, StationFurnishBlocker[]>;
   /** Pieces that hang on a wall, by their place in `rooms`: they go with it when
    * it is cut low. */
@@ -64,6 +71,8 @@ export interface StationFurnish {
     string,
     [x0: number, y0: number, x1: number, y1: number, topM: number][]
   >;
+  /** Where the steel ribs of a rock wall stand, in metres of the wing: never behind what hangs there. */
+  ribs?: Record<string, [x: number, y: number][]>;
   /** Places for goods by kind of piece, numbered from 1 as in the kit. */
   goods: Record<string, StationGoodsSocket[]>;
   /** What stands round and on it outside: the stone it was built into, tanks,
@@ -72,6 +81,29 @@ export interface StationFurnish {
   outside?: StationOutsideRow[];
   /** Loose stone that drifts along with it, below the way of ships. */
   drift?: StationOutsideRow[];
+  /** By room, where that lies on its roof: x0, y0, x1, y1 in metres of the wing. */
+  roofs?: Record<string, [x0: number, y0: number, x1: number, y1: number][]>;
+}
+
+/** Use the same final placements in the game and in the geometry survey. */
+export function stationDrawRows(
+  furnish: StationFurnish | undefined,
+  room: string,
+) {
+  const rows = furnish?.rooms[room] ?? [];
+  const offsets = furnish?.drawOffsets?.[room];
+  if (!offsets) return rows;
+  const drawn = rows.slice();
+  for (const [index, id, dx, dy, turn = 0] of offsets) {
+    const row = rows[index];
+    if (row?.[0] !== id) continue;
+    const fitted: StationFurnishRow = [...row];
+    fitted[1] += dx;
+    fitted[2] += dy;
+    fitted[4] = (row[4] + turn) % 360;
+    drawn[index] = fitted;
+  }
+  return drawn;
 }
 
 export const KEYSTONE_FURNISH = keystone as unknown as StationFurnish;

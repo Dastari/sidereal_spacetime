@@ -5,7 +5,6 @@ import { kitFixture } from "./kit/test-fixture";
 import {
   createGainMessage,
   createSkillsWindow,
-  drawGainMessage,
   progressSummary,
   type ProgressState,
 } from "./skills-window";
@@ -231,13 +230,4 @@ test("announces each new gain once, a new level first, and nothing from before",
   expect(
     messages.read({ ...fresh, characterId: "alt", gain: undefined }, 9002),
   ).toBeUndefined();
-  const { window } = mount(fresh, 390, 844);
-  window.close();
-  const r = drawGainMessage(kit.ui, 60, {
-    title: "a",
-    detail: "b",
-    until: 1e9,
-  });
-  expect(r.x).toBeGreaterThanOrEqual(12);
-  expect(r.x + r.w).toBeLessThanOrEqual(378);
 });

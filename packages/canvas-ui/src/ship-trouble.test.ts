@@ -49,6 +49,10 @@ test("the damage plate offers a patch only in reach, keeps the worst on top and 
   ui.hits[0]!.action?.();
   expect(patch).toHaveBeenCalledWith("cell-1");
 
+  // Out of reach it says that hands can do it.
+  draw({ items: [{ ...fault("worst"), far: true }] });
+  expect(words.mock.calls.map(([text]) => text)).toContain("Go close to patch");
+
   // Little room: fewer rows, and the plate stays inside.
   const small = draw({ items }, 130);
   expect(small.r!.h).toBeLessThanOrEqual(130);

@@ -656,6 +656,11 @@ export async function visibilityLeakSmoke(options: {
       ),
       "visible_crew_work: no hands at work inside another player's ship",
     );
+    assert.equal(
+      spy.db.visibleCrewCarry.count(),
+      0n,
+      "visible_crew_carry: no loads inside another player's ship",
+    );
     const received = [...spy.db.ownChat.iter()];
     assert.equal(received.length, 1);
     assert.deepEqual(received[0], {

@@ -220,7 +220,7 @@ export function openCargoService(
     if (disposed || pending) return;
     const current = read().command;
     if (!current || current.stamp !== stamp) {
-      error = "Storage changed. Check your selection before submitting again.";
+      error = "The storage changed meanwhile. Look again, then confirm.";
       display.scroll(-Infinity);
       invalidate();
       return;
@@ -355,7 +355,10 @@ export function openCargoService(
       visit.deckId,
     ]);
     if (scope && identity !== scope) {
-      text("Ship or deck changed. Reopen cargo to load this deck.", "warning");
+      text(
+        "You are on another deck now. Open the cargo manager again.",
+        "warning",
+      );
       return view;
     }
     scope = identity;
@@ -371,11 +374,11 @@ export function openCargoService(
     const visible = new Set(reachable.map((c) => c.id));
     const here = holds.filter((c) => c.deckId === visit.deckId);
     const accessHelp =
-      "Stand within " +
+      "To move goods, stand within " +
       reach +
-      " m on clear floor with a direct view. If access stays blocked, move the container or check crew permissions.";
+      " m of a storage, with nothing in between. On the ship of somebody else its owner must let you use the cargo.";
     if (page !== "home")
-      button("back", "Cargo manager", () => navigate("home"));
+      button("back", "Back to the cargo manager", () => navigate("home"));
     if (error) text(error, "error");
     if (notice) text(notice, "normal");
 
@@ -421,7 +424,7 @@ export function openCargoService(
       const locker = lockers.get(sourceId);
       const inventory = [...db.ownInventoryState.iter()][0];
       if (!locker || !inventory) {
-        text("Locker unavailable. Move closer and check access.", "warning");
+        text("You cannot reach this locker. Move closer.", "warning");
         return view;
       }
       const incoming = [...db.ownReachableCargoItems.iter()].filter(
@@ -458,7 +461,7 @@ export function openCargoService(
         text(title + "  ·  " + list.length, "normal");
         for (const i of list)
           text(
-            (itemDefinitionOf(i)?.name ?? i.definitionId) +
+            nameText(itemDefinitionOf(i)?.name ?? i.definitionId) +
               (list === incoming && bindsWhenWorn(i)
                 ? "  ·  binds to you for good"
                 : ""),
@@ -475,7 +478,7 @@ export function openCargoService(
         knownGrantNames,
       );
       if (grants.received.length) {
-        text("Granted to you", "normal");
+        text("You may use", "normal");
         for (const g of grants.received)
           text(
             `${nameText(g.shipName)}  ·  ${formatGrantCountdown(g.remainingSec, g.expiresAtMs)}`,
@@ -490,7 +493,7 @@ export function openCargoService(
         `${nameText(grants.ownedShip.name)}  ·  ${grants.issued.length} / ${MAX_GRANTS_PER_SHIP} active`,
         "normal",
       );
-      text("Duration for new grants:");
+      text("A new permission lasts:");
       for (const option of CARGO_GRANT_DURATIONS)
         button(
           "grant-duration-" + option.seconds,
@@ -516,7 +519,7 @@ export function openCargoService(
           );
           button(
             "grant-revoke-" + g.granteeId,
-            actionText("Revoke", g.granteeName),
+            actionText("Take back from", g.granteeName),
             () => {
               pending = true;
               error = "";
@@ -528,7 +531,7 @@ export function openCargoService(
               })
                 .then(() => {
                   if (disposed) return;
-                  notice = `Revoked cargo access for ${nameText(g.granteeName)}.`;
+                  notice = `${nameText(g.granteeName)} can no longer use the cargo.`;
                 })
                 .catch((e) => {
                   if (disposed) return;
@@ -544,7 +547,7 @@ export function openCargoService(
       }
       text("Allow another player", "normal");
       if (!grants.candidates.length) {
-        text("No other players aboard or docked nearby.");
+        text("Nobody else is aboard or docked nearby.");
       } else {
         const full = grants.issued.length >= MAX_GRANTS_PER_SHIP;
         const mins = Math.round(grantDurationSec / 60);
@@ -564,7 +567,7 @@ export function openCargoService(
               })
                 .then(() => {
                   if (disposed) return;
-                  notice = `Allowed ${nameText(person.name)} for ${mins} min.`;
+                  notice = `${nameText(person.name)} may use the cargo for ${mins} min.`;
                 })
                 .catch((e) => {
                   if (disposed) return;
@@ -592,7 +595,7 @@ export function openCargoService(
       const hereGrant = grants.received.find((g) => g.shipId === actor.shipId);
       if (hereGrant)
         text(
-          `Cargo access granted to you  ·  ${formatGrantCountdown(hereGrant.remainingSec, hereGrant.expiresAtMs)}`,
+          `You may use the cargo here  ·  ${formatGrantCountdown(hereGrant.remainingSec, hereGrant.expiresAtMs)}`,
           "normal",
         );
       for (const [id, { style, root }] of lockers) {
@@ -608,12 +611,14 @@ export function openCargoService(
         );
       }
       text(
-        (ship?.name ?? "Current ship") +
+        nameText(ship?.name ?? "This ship") +
           "  ·  " +
           (deck?.name ?? "Current deck"),
         "normal",
       );
-      text(`On deck  ${here.length}  ·  Aboard  ${holds.length}`);
+      text(
+        `Containers on this deck: ${here.length}. On the whole ship: ${holds.length}.`,
+      );
       button(
         "place",
         "Place a container",
@@ -649,20 +654,20 @@ export function openCargoService(
               close();
               return;
             }
-            error = "Storage unavailable. Move closer and check access.";
+            error = "You cannot reach this storage. Move closer.";
             invalidate();
           };
           const hold = placements.get(root.id);
           const spec = hold && cargoContainerSpec(hold.sizeClass);
           const name = hold?.label || root.name || "Ship storage";
           if (!hold || !spec || spec.mountKind !== "floor") {
-            button("open-" + root.id, "Open  ·  " + name, open);
+            button("open-" + root.id, actionText("Open", name), open);
             continue;
           }
           rows.push({
             kind: "choice",
             id: "cargo-open-" + root.id,
-            text: name,
+            text: nameText(name),
             badge: hold.baseZM ? "+" + hold.baseZM + " m" : "Floor",
             detail: ["Open", roomOf(hold), spec.slotCount + " slots"]
               .filter(Boolean)
@@ -679,11 +684,11 @@ export function openCargoService(
       if (!ship) text("Ask the ship owner to place new containers.", "warning");
       if (!reachable.length || here.some((c) => !visible.has(c.id)))
         text(accessHelp, "warning");
-      if (holds.length) text("Select a container to move or rotate it.");
+      if (holds.length) text("Choose a container to move or turn it.");
       for (const hold of holds) {
         if (hold.lift) {
           text(
-            hold.label +
+            nameText(hold.label) +
               (hold.lift.pausedMicros
                 ? " · Crane waiting for power or a clear path"
                 : " · Bridge crane moving"),
@@ -696,7 +701,7 @@ export function openCargoService(
         button(
           "move-" + hold.id,
           [
-            hold.label + (hold.baseZM ? `  ↑ ${hold.baseZM} m` : ""),
+            nameText(hold.label) + (hold.baseZM ? `  ↑ ${hold.baseZM} m` : ""),
             roomOf(hold),
             visible.has(hold.id)
               ? "In reach"
@@ -728,23 +733,27 @@ export function openCargoService(
     if (page === "sizes" || page === "placement") {
       const plan = currentLayout();
       if (!deck) {
-        text("Deck details are unavailable.", "warning");
+        text("The deck is still loading.", "warning");
         return view;
       }
       const at = plan.actorCell(actor.localX, actor.localY);
       if (page === "sizes") {
         view.title = "Choose storage";
-        text("Snap every 0.5 m. Cover a level surface to stack.");
+        text(
+          "Containers stand on the floor or on level containers below them.",
+        );
         for (const size of CARGO_CONTAINER_SIZE_CLASSES) {
           const spec = cargoContainerSpec(size)!;
           rows.push({
             kind: "choice",
             id: "cargo-" + size,
-            text: spec.displayName,
+            text: nameText(spec.displayName),
             badge:
               spec.mountKind === "wall"
                 ? "Wall"
-                : `${spec.footprintCellsX * spec.footprintCellsY} SCU`,
+                : spec.footprintCellsX * spec.footprintCellsY === 1
+                  ? "1 tile"
+                  : `${spec.footprintCellsX * spec.footprintCellsY} tiles`,
             detail: `${spec.footprintCellsX} × ${spec.footprintCellsY} × ${spec.heightM} m  ·  ${spec.slotCount} slots  ·  ${spec.maxMassKg} kg`,
             ...freightImage(spec, plan.paintKey),
             disabled: pending || !ship,
@@ -787,7 +796,7 @@ export function openCargoService(
       const spec = cargoContainerSpec(draft.sizeClass);
       const target = decks.find((d) => d.id === draft.deckId);
       if (!spec || !target || (draft.containerId ? !held : !ship)) {
-        text("Container or deck is no longer available.", "warning");
+        text("This container is gone.", "warning");
         return view;
       }
       view.title = held ? "Move container" : "Place container";
@@ -811,7 +820,7 @@ export function openCargoService(
         ),
       });
       text(
-        (held?.label || spec.displayName) +
+        nameText(held?.label || spec.displayName) +
           "  ·  " +
           footprint.width +
           " × " +
@@ -831,10 +840,7 @@ export function openCargoService(
           target.name,
       );
       if (result.ok && result.baseZM)
-        text(
-          `Stacked  ·  Base ${result.baseZM} m  ·  Top ${result.baseZM + spec.heightM} m`,
-          "normal",
-        );
+        text(`Stacked ${result.baseZM} m above the floor`, "normal");
       // Keep a load-bearing container installed and visible. Hiding it to
       // preview an impossible move would leave the rest of the stack floating.
       if (!result.ok && result.code === "supporting_cargo") {
@@ -850,7 +856,7 @@ export function openCargoService(
       if (host)
         button(
           "on-deck",
-          "Position on deck",
+          "Place it by hand",
           () => {
             if (view.preview) startPreview(view.preview);
           },
@@ -871,30 +877,20 @@ export function openCargoService(
         );
       input(
         "x",
-        "Room grid X  ·  " +
-          bounds.minX +
-          " to " +
-          (bounds.maxX - footprint.width),
+        "Across  ·  " + bounds.minX + " to " + (bounds.maxX - footprint.width),
         draft.x,
         (v) => (draft.x = v),
       );
       input(
         "y",
-        "Room grid Y  ·  " +
-          bounds.minY +
-          " to " +
-          (bounds.maxY - footprint.height),
+        "Along  ·  " + bounds.minY + " to " + (bounds.maxY - footprint.height),
         draft.y,
         (v) => (draft.y = v),
       );
-      button(
-        "rotate",
-        "Rotate 90°  ·  Current " + draft.turns * 90 + "°",
-        () => {
-          draft.turns = (draft.turns + 1) % 4;
-          navigate("placement");
-        },
-      );
+      button("rotate", "Turn it  ·  Now " + draft.turns * 90 + "°", () => {
+        draft.turns = (draft.turns + 1) % 4;
+        navigate("placement");
+      });
       const clear =
         target.id === deck.id
           ? plan.clearance(
@@ -909,11 +905,11 @@ export function openCargoService(
       const placementIssue = !result.ok
         ? (placementReasons[result.code] ?? result.message)
         : clear && !clear(coords.x, coords.y)
-          ? "Choose clear floor away from crew and fittings."
+          ? "Something stands there. Choose clear floor."
           : undefined;
       if (placementIssue || error) {
         if (placementIssue) text(placementIssue, "warning");
-        button("suggest", "Find a nearby free cell", () => {
+        button("suggest", "Find a free place nearby", () => {
           const proposed = suggestCargoCell(
             at,
             target.id,
@@ -930,7 +926,7 @@ export function openCargoService(
             draft.y = String(proposed.y);
             navigate("placement");
           } else {
-            error = "No free footprint nearby. Try another area.";
+            error = "No free place nearby. Try another room.";
             display.scroll(-Infinity);
             invalidate();
           }
@@ -994,9 +990,9 @@ export function openCargoService(
           error ||
           placementIssue ||
           (unchanged
-            ? "Move or rotate to apply."
+            ? "Move or turn it first."
             : !view.command && !pending
-              ? "Container unavailable."
+              ? "This container cannot be moved now."
               : undefined);
         view.preview = {
           supports: here,
@@ -1050,11 +1046,11 @@ export function openCargoService(
       ...db.ownReachableCargoItems.iter(),
     ].filter((i) => grids.has(i.containerId));
     const nameOf = (i: (typeof items)[number]) =>
-      (itemDefinitionOf(i)?.name ?? i.definitionId) +
+      nameText(itemDefinitionOf(i)?.name ?? i.definitionId) +
       gradeMark(i.definitionId, i.grade);
     const gridName = (id: string) => {
       const hold = holds.find((h) => h.id === id);
-      return hold?.label ?? grids.get(id)?.name ?? "Storage";
+      return nameText(hold?.label || grids.get(id)?.name || "Storage");
     };
     if (page === "items") {
       view.title = "Transfer items";
@@ -1099,7 +1095,7 @@ export function openCargoService(
     );
     const source = grids.get(sourceId);
     if (!source || !item) {
-      text("The item moved or access changed. " + accessHelp, "warning");
+      text("The item is not there any more. " + accessHelp, "warning");
       return view;
     }
     text(
@@ -1123,7 +1119,7 @@ export function openCargoService(
       button("change-item", "Change item", () => navigate("items"));
       const options = [...grids.values()].filter((g) => eligible(g.id));
       if (!options.length)
-        text("No other suitable grid is accessible. " + accessHelp, "warning");
+        text("No other storage in reach takes it. " + accessHelp, "warning");
       for (const g of options) {
         button(
           "to-" + g.id,
@@ -1149,7 +1145,7 @@ export function openCargoService(
     button("change", "Change destination", () => navigate("destination"));
     const destination = grids.get(destinationId);
     if (!destination || !eligible(destinationId)) {
-      text("Destination unavailable. " + accessHelp, "warning");
+      text("You cannot reach that storage any more. " + accessHelp, "warning");
       return view;
     }
     text(
@@ -1159,7 +1155,7 @@ export function openCargoService(
         destination.width +
         " × " +
         destination.height +
-        " grid  ·  " +
+        " slots  ·  " +
         destination.maxMassKg +
         " kg",
     );
@@ -1178,7 +1174,7 @@ export function openCargoService(
       text("Choose between 1 and " + item.quantity + " items.", "warning");
     button(
       "mode",
-      manual ? "Use automatic placement" : "Choose a grid position",
+      manual ? "Find a slot for me" : "Choose the slot yourself",
       () => {
         manual = !manual;
         navigate("transfer");
@@ -1187,14 +1183,10 @@ export function openCargoService(
     if (manual) {
       input("column", "Column", column, (v) => (column = v), destination.width);
       input("row", "Row", row, (v) => (row = v), destination.height);
-      button(
-        "turn-item",
-        rotated ? "Orientation  ·  Rotated 90°" : "Orientation  ·  Upright",
-        () => {
-          rotated = !rotated;
-          navigate("transfer");
-        },
-      );
+      button("turn-item", rotated ? "Turned on its side" : "Upright", () => {
+        rotated = !rotated;
+        navigate("transfer");
+      });
     }
     const args = {
       itemId: item.id,
@@ -1220,15 +1212,16 @@ export function openCargoService(
         args.x < destination.width &&
         args.y < destination.height
       );
-    if (invalidCell)
-      text("Choose a cell inside the destination grid.", "warning");
+    if (invalidCell) text("That slot is outside the storage.", "warning");
     const preview =
       invalidCell || invalidQuantity
         ? undefined
         : cargoTransferPreview(source, destination, items, args);
     if (preview && !preview.ok) text(preview.message, "warning");
     else if (preview?.ok && preview.mergeTargetItemId)
-      text("Merge into a stack of " + preview.destinationQuantity + ".");
+      text(
+        "Joins the stack there: " + preview.destinationQuantity + " in all.",
+      );
     commit(
       "Transfer items",
       {
@@ -1238,7 +1231,7 @@ export function openCargoService(
         sourceScope: source.revision,
         destinationScope: destination.revision,
       },
-      "Transfer complete.",
+      "Moved.",
       (operationId) =>
         reducers.transferBetweenContainers({ ...args, operationId }),
       invalidCell || invalidQuantity || preview?.ok === false,

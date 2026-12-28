@@ -51,6 +51,7 @@ export function contactPanel(
     else add("Shields", locked);
     if (tier >= 2 && intel?.hullPercent !== undefined && intel.hullPercent >= 0)
       add("Hull", intel.hullPercent + "%", intel.hullPercent / 100);
+    else if (tier < 2) add("Hull", locked);
     add("Faction", tier >= 1 && iff ? iff.faction : locked);
     if (type) add("Class", tier >= 2 ? type : locked);
     add("Condition", tier >= 2 && intel?.condition ? intel.condition : locked);

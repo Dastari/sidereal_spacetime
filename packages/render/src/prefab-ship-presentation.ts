@@ -17,6 +17,7 @@ import {
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { helmDetail } from "./prefab-ship/helm-detail";
+import { farOutside } from "./prefab-ship/far-outside";
 import { flightBank, turningBatches } from "./prefab-ship/helm-detail-batches";
 import { createShipShutters } from "./prefab-ship/shutters";
 import { createShipCovers } from "./prefab-ship/ship-covers";
@@ -423,6 +424,10 @@ export async function loadPrefabShipPresentation(
           })
         : undefined;
     if (detail) cleanups.push(() => detail.dispose());
+    const far =
+      !local && !visualVariant ? farOutside(view.root, detail) : undefined;
+    // Before the middle distance is put away: it gives back what it hides.
+    if (far) cleanups.push(() => far.dispose());
     if (!local && !visualVariant) {
       let guns: ReturnType<typeof turningBatches> | undefined,
         outside: TransformNode | undefined;
@@ -680,7 +685,9 @@ export async function loadPrefabShipPresentation(
           // The first damage of a whole ship is news.
           if (whole) wounds.set("");
         }
-        return wounds.set(text);
+        const changed = wounds.set(text);
+        controls.wreck = wounds.shown().ended;
+        return changed;
       },
       setName(name) {
         if (name === painted) return false;
@@ -742,7 +749,12 @@ export async function loadPrefabShipPresentation(
       },
       darkRooms: () => controls.darkRooms ?? 0,
       unlitRooms: () => controls.unlit ?? 0,
-      setFlightScale: detail?.update,
+      setFlightScale(pixelsPerMetre) {
+        const changed = far?.update(pixelsPerMetre) ?? false;
+        if (!detail?.update(pixelsPerMetre)) return changed;
+        far?.update(pixelsPerMetre);
+        return true;
+      },
       setDormant(dormant) {
         // The render target belongs to the scene, outside the disabled ship tree.
         const enabled = !dormant;
@@ -844,6 +856,8 @@ export async function loadPrefabShipPresentation(
       },
       updateExhaust(actuators, nowMs, redline = false) {
         controls.redline = redline || controls.state === "overload";
+        // An engine without power, or in a wreck, has no flame, whatever the last row says.
+        if (controls.state === "off") actuators = [];
         const jets = exhaustBuffer
           ? exhaustBuffer.update(actuators, view.mapExhaust)
           : (() => {
@@ -852,8 +866,7 @@ export async function loadPrefabShipPresentation(
             })();
         thrustByMount.clear();
         for (const jet of jets) {
-          if (jet.kind === "reverser" || !Number.isFinite(jet.throttle))
-            continue;
+          if (!Number.isFinite(jet.throttle)) continue;
           const index = jet.id.indexOf("#");
           const mount = index < 0 ? jet.id : jet.id.slice(0, index);
           if (jet.throttle > (thrustByMount.get(mount) ?? 0))

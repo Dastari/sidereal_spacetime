@@ -68,6 +68,22 @@ describe("station shops", () => {
     for (const shop of shops)
       expect(shopLayout(KEYSTONE, shop), shop.id).toBeDefined();
   });
+  it("has one name on its room, its sign and its window (#2528)", () => {
+    const plain = (name: string) => name.replace("&", "and").toUpperCase();
+    // Counters in a room that is more than their shop.
+    const inside = new Set(["Orion Crest stores", "Workshop counter"]);
+    for (const plan of STATION_PLANS)
+      for (const shop of STATION_SHOPS) {
+        if (shop.planId !== plan.id || !("room" in shop.place)) continue;
+        const { room } = shop.place,
+          sign = plan.fixtures.find(
+            (f) => f.kind === "neon" && f.room === room,
+          );
+        if (sign?.text) expect(plain(sign.text)).toBe(plain(shop.name));
+        const name = plan.rooms.find((r) => r.id === room)!.name;
+        if (!inside.has(shop.name)) expect(plain(name)).toBe(plain(shop.name));
+      }
+  });
   it("sells real, carriable goods and gives a kiosk about six", () => {
     const known = new Set(INVENTORY_DEFINITIONS.map((d) => d.id));
     for (const shop of STATION_SHOPS) {

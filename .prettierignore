@@ -29,3 +29,5 @@ packages/sim/src/wayfarer-refit-fuel-proof.json
 scripts/art_library/station_kit/pieces.json
 # Written by scripts/art_library/station_furnish/piece_facts.py.
 packages/content/src/station-furnish-pieces.v1.json
+# Written by scripts/art_library/game_models.py, one model a line.
+packages/content/src/game-models.json

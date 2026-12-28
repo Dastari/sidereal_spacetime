@@ -28,6 +28,9 @@ const PEAK =
 /** Several pellets or shots at once never fold a body further than this. */
 const MOST = 1.9;
 
+/** How fast the rest of a blow leaves a body that goes down, per second. */
+const LIMP = 9;
+
 /** One axis of the swing. */
 class Swing {
   x = 0;
@@ -93,6 +96,12 @@ export function createCrewFlinch(
       const side = Math.abs(dx) > 0.35 ? Math.sign(dx) : twist.x > 0 ? -1 : 1;
       twist.push(side * strength * TWIST);
     },
+    /** The push of its own gun: straight back, more with the shoulder the stock lies on. */
+    kick(strength: number) {
+      if (!(strength > 0)) return;
+      z.push(strength);
+      twist.push(strength * TWIST);
+    },
     /** Which way the body goes down after a blow just now: on its back, on its face, or as it likes. */
     get falls(): "back" | "front" | undefined {
       if (!last || last.ago > 1 || Math.abs(last.z) < 0.5) return undefined;
@@ -108,15 +117,21 @@ export function createCrewFlinch(
       for (const part of parts) part.joint.rotationQuaternion = part.own;
       bent = false;
     },
-    /** After the clips, before the hands are put on what they hold. */
-    step(dt: number, still: boolean) {
+    /** After the clips, before the hands are put on what they hold. A `limp` body gives way no more:
+     * what is left of a blow runs out while it goes down. */
+    step(dt: number, still: boolean, limp = false) {
       if (last) last.ago += dt;
+      if (limp)
+        for (const swing of [x, z, twist]) {
+          swing.x *= Math.exp(-dt * LIMP);
+          swing.v = 0;
+        }
       if (still) {
         for (const swing of [x, z, twist]) swing.x = swing.v = 0;
         late.x = late.z = late.twist = 0;
         return;
       }
-      for (const swing of [x, z, twist]) swing.step(dt);
+      if (!limp) for (const swing of [x, z, twist]) swing.step(dt);
       const k = -Math.expm1((-Math.LN2 * dt) / LATE_S);
       late.x += (x.x - late.x) * k;
       late.z += (z.x - late.z) * k;

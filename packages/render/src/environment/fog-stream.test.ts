@@ -44,13 +44,13 @@ it("lets go of a stream that is built anew, or the fog would wait for lost textu
       );
     },
     reads = () =>
-      Object.values(parts).map(({ mesh }) =>
+      [...parts.fog.meshes, parts.wisps.mesh, parts.stream.mesh].map((mesh) =>
         mesh.material!.getActiveTextures().includes(moved),
       );
   camera.setTarget(Vector3.Zero());
   update(true);
-  expect(reads()).toEqual([true, true, true]);
+  expect(reads()).toEqual([true, true, true, true]);
   update(false);
-  expect(reads()).toEqual([false, false, false]);
+  expect(reads()).toEqual([false, false, false, false]);
   scene.dispose();
 });

@@ -1,4 +1,6 @@
 import { expect, it } from "vitest";
+import { QUESTS } from "@sidereal/content/stories/quests";
+import { canStartTalk, npcPlaces, type NpcPlace } from "./npc-places";
 import {
   PREFAB_SHIPS,
   SHIP_PLANS,
@@ -17,6 +19,7 @@ import {
 } from "@sidereal/content/station-plan";
 import type { DeckCollisionFrame } from "./construction-collision";
 import { prefabEvaModel } from "./eva";
+import { hatchBehind } from "./station-airlock";
 import { berthPassages, withBerthPassages } from "./station-berth-floor";
 import { berthFrame, fitBerth, shipDockProfile } from "./station-docking";
 import { stationDeckFrame } from "./station-walk";
@@ -248,6 +251,12 @@ it.each(berths)(
             pose.x + hatch[0] + out[0],
             pose.y + hatch[1] + out[1],
           ];
+        // When the ship is gone, its collar still leads back to this hatch.
+        if (!pad)
+          expect(
+            hatchBehind(plan, { deck, x: start[0], y: start[1] })?.id,
+            id,
+          ).toBe(berth.id);
         const floor = walk()([start], EASY_M),
           inStation = (points: readonly StationPoint[]) =>
             points.some(([x, y]) => {
@@ -357,12 +366,44 @@ it.each(stations.map((s) => [s.plan.name, s] as const))(
             }),
         ],
       ];
+    // For each job, reach a place to talk without staff access, including
+    // contacts at intermediate steps. A way to the room alone isn't enough.
+    const contacts = new Set(
+      Object.values(QUESTS)
+        .filter((q) => !q.off)
+        .flatMap((q) => [
+          q.giver,
+          ...("steps" in q
+            ? q.steps.flatMap((step) =>
+                step.kind === "talk" ? [step.person] : [],
+              )
+            : []),
+        ])
+        .filter((id) => id.startsWith(plan.id + ".")),
+    );
+    const waiting = new Map<string, Set<NpcPlace>>();
+    for (const id of contacts) {
+      const npc = npcPlaces(station).get(id);
+      expect(npc, id).toBeDefined();
+      for (const room of npc!.rooms) {
+        if (!waiting.has(room)) waiting.set(room, new Set());
+        waiting.get(room)!.add(npc!);
+      }
+    }
     while (next.length) {
       const [deck, starts] = next.pop()!,
         found = floods.get(deck)!(starts, EASY_M);
       for (const [x, y] of found) {
         const room = station.roomAt(deck, x, y);
-        if (room) reached.add(room.id);
+        if (!room) continue;
+        reached.add(room.id);
+        const here = waiting.get(room.id);
+        if (here)
+          for (const npc of here)
+            if (canStartTalk(npc, { deck, x, y, room: room.id })) {
+              contacts.delete(npc.id);
+              here.delete(npc);
+            }
       }
       for (const link of plan.links) {
         if (used.has(link.id) || !stationLinkOpening(link, deck)) continue;
@@ -374,6 +415,7 @@ it.each(stations.map((s) => [s.plan.name, s] as const))(
             next.push([stop.deck, [front(link, stop.deck)]]);
       }
     }
+    expect([...contacts]).toEqual([]);
     expect(
       plan.rooms
         .filter((r) => r.access === "public" && r.kind !== "void")

@@ -22,6 +22,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import type { VesselPiece } from "@sidereal/sim/vessel-edit";
 import { bake, type Finishes } from "../station-shops/bake";
+import { hideRanges } from "../hidden-ranges";
 import { dressHologramMeshes, type HologramDressing } from "../hologram-dress";
 import {
   authoredInteriorComponentPiece,
@@ -59,7 +60,8 @@ type Range = { object: string; indexStart: number; indexCount: number };
 const BUILT_AS = /^(?:furnishing|mount|core|propulsion):/;
 /** Leaves the triangles of these pieces out of the ship until they are shown again. */
 export function createHiddenPieces(parent: TransformNode) {
-  const full = new Map<Mesh, Uint32Array>();
+  const who = {},
+    touched = new Set<Mesh>();
   let now = "";
   return (ids: readonly string[]) => {
     const key = [...ids].sort().join();
@@ -74,18 +76,12 @@ export function createHiddenPieces(parent: TransformNode) {
         ({ object }) =>
           BUILT_AS.test(object) && gone.has(object.replace(BUILT_AS, "")),
       );
-      if (!out.length && !full.has(mesh)) continue;
-      const all = full.get(mesh) ?? Uint32Array.from(mesh.getIndices() ?? []);
-      if (!all.length) continue;
-      full.set(mesh, all);
-      const next = Uint32Array.from(all);
-      for (const { indexStart, indexCount } of out)
-        // Triangles without a surface: the places of the others stay what they were.
-        next.fill(all[indexStart]!, indexStart, indexStart + indexCount);
-      mesh.setIndices(next, null, true);
-      if (!out.length) full.delete(mesh);
+      if (!out.length && !touched.has(mesh)) continue;
+      hideRanges(mesh, who, out);
+      if (out.length) touched.add(mesh);
+      else touched.delete(mesh);
     }
-    for (const mesh of full.keys()) if (mesh.isDisposed()) full.delete(mesh);
+    for (const mesh of touched) if (mesh.isDisposed()) touched.delete(mesh);
     return true;
   };
 }

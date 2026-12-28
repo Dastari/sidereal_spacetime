@@ -18,6 +18,7 @@ import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { findVault } from "@sidereal/sim/cover";
 import { vaultPlace, vaultSeconds, type Vault } from "@sidereal/sim/vault";
 import { bracedUntil } from "./ability-state";
+import { requireFreeArms, walkLoaded } from "./crew-carry";
 import { activeCharacterFor } from "./active-character";
 import { visibleBodiesToDraw } from "./construction-passenger-views";
 import type { crewStance } from "./crew-stance-tables";
@@ -26,7 +27,9 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Row = Infer<typeof crewStance.rowType>;
 /** Part of the database: some callers and tests describe only the tables they use. */
-type StanceDb = Partial<Pick<Context["db"], "crewStance" | "abilityCue">>;
+type StanceDb = Partial<
+  Pick<Context["db"], "crewStance" | "abilityCue" | "crewCarry">
+>;
 
 /** What a step asks instead of walking: the landing place, or nothing. */
 export type StepOver = (
@@ -66,7 +69,7 @@ export const isVaulting = (db: StanceDb, characterId: string, now: bigint) => {
 
 /**
  * The walk that is left of `micros` up to `now`: none on the way over an obstacle or while braced,
- * slower while crouched.
+ * slower while crouched or with a load in the arms.
  */
 export function walkInStance<
   T extends { dx: number; dy: number; sprint: boolean },
@@ -77,6 +80,7 @@ export function walkInStance<
   micros: bigint,
   now: bigint,
 ): { command: T; micros: bigint } {
+  command = walkLoaded(db, characterId, command);
   // A braced body stands still.
   if (bracedUntil(db, characterId, now)) return { command, micros: 0n };
   const row = stanceOf(db, characterId);
@@ -172,6 +176,7 @@ export function vault(
   if (old && now < landsAt(old)) return;
   if (bracedUntil(ctx.db, actor.id, now))
     throw new SenderError("Not while you are braced");
+  requireFreeArms(ctx.db, actor.id, false);
   let made: Vault | undefined;
   step(actor.id, (frame, [x, y]) => {
     made = findVault(

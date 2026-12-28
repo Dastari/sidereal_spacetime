@@ -283,9 +283,7 @@ function boardingRows(c: DbConnection, state: Contacts): Row[] {
       );
     else
       rows.push(
-        note(
-          "A request shares your character name and ID with the ship owner for up to 5 min.",
-        ),
+        note("The owner of the ship sees your name and has 5 min to answer."),
         {
           kind: "action",
           id: `board:${linkId}:${link.revision}:${partner}:${location.visitId}`,
@@ -508,7 +506,9 @@ function tetherRows(c: DbConnection, state: Contacts): Row[] {
   if (!body)
     return [
       heading("EVA tether", "link"),
-      note("Enter EVA to tether to a hull or rescue another spacewalker."),
+      note(
+        "Outside you can tie yourself to a hull, or bring in another spacewalker.",
+      ),
     ];
   const rows: Row[] = [heading("EVA tether", "link")];
   for (const link of tethers) {
@@ -659,17 +659,17 @@ function dockingRows(c: DbConnection, state: Contacts): Row[] {
         else
           rows.push(
             note(
-              check?.reason ?? "Waiting for both collars in range.",
+              check?.reason ?? "Fly closer until both collars meet.",
               "warning",
             ),
           );
-      } else rows.push(note("Awaiting docking approval."));
+      } else rows.push(note("The other ship has not answered yet."));
     } else {
       rows.push(
         note(
           d.sealPressurized
-            ? "Docked · Seal pressurised. Crossing requires both outer doors open and boarding access."
-            : "Docked · Seal unpressurised",
+            ? "Docked, with air between the ships. To walk over, open both outer doors. The owner must let you aboard."
+            : "Docked · No air between the ships yet",
           d.sealPressurized ? "muted" : "warning",
         ),
       );

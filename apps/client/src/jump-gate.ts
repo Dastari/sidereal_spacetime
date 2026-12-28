@@ -96,6 +96,32 @@ const BODY_NAMES = new Map(NAMED_BODIES.map((b) => [b.id, b.name]));
 
 const using = (phase: string) =>
   /^(alignment|charging|opening|transit|exit)$/.test(phase);
+/** Nothing is far or near for a ship on its way through a gate or by its own drive. */
+export const inHyperspace = (db: Db, shipId: string) =>
+  [...(db.visibleTransitGates?.iter() ?? [])].some(
+    (gate) => gate.activeShipId === shipId && gate.phase === "transit",
+  ) ||
+  [...(db.visibleShipJumpDrives?.iter() ?? [])].some(
+    (drive) => drive.shipId === shipId && drive.phase === "transit",
+  );
+/** From the order on, for everybody aboard: this ship goes to a star system whose stations are not known yet. */
+export function leavesSystem(db: Db) {
+  const ship = db.visibleShipMotion.shipId.find(
+    activeCharacter(db)?.shipId ?? "",
+  );
+  if (!ship) return false;
+  const away = (phase: string, to: string) =>
+    using(phase) && !!to && to !== ship.systemId;
+  const drive = db.visibleShipJumpDrives?.shipId.find(ship.shipId);
+  return (
+    (!!drive && away(drive.phase, drive.targetSystemId)) ||
+    [...(db.visibleTransitGates?.iter() ?? [])].some(
+      (gate) =>
+        gate.activeShipId === ship.shipId &&
+        away(gate.phase, gate.destinationSystemId),
+    )
+  );
+}
 const secondsIn = (row: { phaseStartedAtMicros: bigint }, now: number) =>
   now - Number(row.phaseStartedAtMicros) / 1e6;
 const lengthOf = (row: { phaseDurationMicros: bigint }) =>

@@ -52,6 +52,9 @@ export const factoryRun = table(
     turns: t.array(powerTurn),
     /** The same for the cooling of its machines. */
     coolTurns: t.array(powerTurn).default([]),
+    /** `Origins` of what lies on its belts and in the inputs of its machines (#2463).
+     * "": nobody has counted yet. */
+    originsJson: t.string().default(""),
   },
 );
 /** The crates of a line. Whoever changes one brings the line up to date first. */
