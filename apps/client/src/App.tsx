@@ -7601,6 +7601,9 @@ export default function App({
                         label: at.label,
                         waypoint: at.waypoint,
                         distance,
+                        sign: at.room
+                          ? view.current?.doorSign(at.room, at.x, at.y)
+                          : undefined,
                         bodies: [
                           { x: localX, y: localY },
                           ...(at.label === "Talk" ? [at] : []),

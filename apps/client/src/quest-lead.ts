@@ -49,6 +49,8 @@ export interface QuestLead {
     /** Length of the station route. Only its destination shows metres on the marker. */
     distance?: number;
     waypoint?: boolean;
+    /** The room of the player, whose door it is. */
+    room?: string;
   };
 }
 type Shown = { x: number; y: number };
@@ -153,7 +155,7 @@ export function questLead(input: LeadInput): QuestLead {
             : room
               ? `To the ${nameText(room.name)}`
               : "Way through";
-      return { deck: { ...step, label, waypoint: true } };
+      return { deck: { ...step, label, waypoint: true, room: here } };
     }
     if (point) {
       const { x, y, deck } = point;

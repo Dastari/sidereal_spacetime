@@ -6300,6 +6300,22 @@ async function buildWorld(
         new Vector3(x * c - y * s, deckY + heightM, -(x * s + y * c)),
       );
     },
+    /** The sign of the door at this place of a station, as somebody in `room` sees it: its
+     * box on the canvas in CSS pixels. */
+    doorSign(room: string, x: number, y: number) {
+      if (focusedBodyId || !vesselPresented) return;
+      const all = stationVessel
+        ?.doorBoard(room, x, y)
+        ?.map((at) => pointOnScreen(at));
+      if (!all?.every((p) => p)) return;
+      const xs = all.map((p) => p!.x),
+        ys = all.map((p) => p!.y),
+        [left, top] = [Math.min(...xs), Math.min(...ys)];
+      return {
+        ...{ x: left, y: top },
+        ...{ w: Math.max(...xs) - left, h: Math.max(...ys) - top },
+      };
+    },
     /** Heads of who may speak to the player, on the canvas in CSS pixels:
      * above the middle, and how high. */
     faces() {

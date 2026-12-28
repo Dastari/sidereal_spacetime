@@ -1,5 +1,9 @@
 import { stationSignKit } from "@sidereal/canvas-ui/screens";
-import { stationSigns } from "@sidereal/content/station-wayfinding";
+import {
+  stationDoorSigns,
+  stationSigns,
+} from "@sidereal/content/station-wayfinding";
+import { wingToStation } from "@sidereal/sim/station-structure";
 import type { StationNow } from "@sidereal/content/station-panels";
 import { panelsNow } from "./now";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
@@ -202,4 +206,25 @@ it("only makes the panel colours a room has used and reuses them after flicker",
   expect(paint("low")).toBeNull();
   vi.unstubAllGlobals();
   scene.getEngine().dispose();
+});
+
+it("knows where the sign of the next door is, on its whole wall and on its cut one", () => {
+  const signs = createStationSigns(sceneOf(), KEYSTONE_PLAN),
+    door = stationDoorSigns(KEYSTONE_PLAN).find(
+      ({ door }) => door === "arrivals--wharf",
+    )!,
+    wing = KEYSTONE_PLAN.wings.find(({ id }) => id === door.wing)!,
+    at = wingToStation(wing, door.at),
+    floor = (door.deck - 2) * KEYSTONE_PLAN.deckPitchM;
+  expect(signs.doorBoard("arrivals", at)).toBeUndefined();
+  signs.setRoomVisible("arrivals", true);
+  for (let t = 0; t < 2; t += 0.05) signs.update(t, false);
+  const board = signs.doorBoard("arrivals", at)!,
+    heights = board.map(({ y }) => y - floor);
+  expect(Math.min(...heights)).toBeGreaterThan(2.4);
+  expect(Math.max(...heights)).toBeLessThan(4.6);
+  for (const { x, z } of board)
+    expect(Math.hypot(x - at[0], -z - at[1])).toBeLessThan(5);
+  expect(signs.doorBoard("arrivals", [at[0] + 90, at[1]])).toBeUndefined();
+  signs.dispose();
 });

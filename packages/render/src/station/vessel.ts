@@ -342,6 +342,8 @@ export function createStationVessel(
     },
     /** What people behind the counters say now. */
     speech: shops.speech,
+    doorBoard: (room: string, x: number, y: number) =>
+      signs?.doorBoard(room, [x, y]),
     heads: shops.heads,
     faces: shops.faces,
     holdPerson: shops.hold,
