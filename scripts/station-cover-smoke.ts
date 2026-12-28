@@ -35,7 +35,12 @@ function climbNear([x, y]: readonly [number, number], shipId: string) {
         spots.push({ at, bearing, far: Math.hypot(at[0] - x, at[1] - y) });
     });
   }
-  return { frame, spot: spots.sort((p, q) => p.far - q.far)[0] };
+  // walkTo stops within half a metre. Pick a point that actually requires
+  // walking, even when the preceding route ended close to the furniture.
+  return {
+    frame,
+    spot: spots.filter((p) => p.far > 0.55).sort((p, q) => p.far - q.far)[0],
+  };
 }
 
 export async function stationCoverSmoke(
@@ -67,7 +72,7 @@ export async function stationCoverSmoke(
   const t0 = Date.now(),
     p0 = a.at();
   await a.walkTo([spot.at]);
-  assert.equal(work(), undefined, "walking ends the work");
+  await wait(() => !work(), "walking ends the work on the other connection");
   const pace =
     Math.hypot(a.at()[0] - p0[0], a.at()[1] - p0[1]) /
     ((Date.now() - t0) / 1000);
