@@ -159,13 +159,13 @@ export function* formationLightsSteps(
   finish.emissiveTexture = emission.texture;
   applySurfaceFinish(finish, "emissive");
   mesh.material = finish;
+  /** Others that wear the same colours. */
+  const copies = new Set<Mesh>();
+  const seen = (of: Mesh) => of.instances.some((m) => m.isEnabled());
   const observer = scene.onBeforeRenderObservable.add(() => {
-    if (
-      local || within
-        ? !mesh.isEnabled()
-        : !mesh.instances.some((m) => m.isEnabled())
-    )
-      return;
+    let shown = local || within ? mesh.isEnabled() : seen(mesh);
+    for (const copy of copies) shown ||= seen(copy);
+    if (!shown) return;
     albedo.refresh();
     emission.refresh();
   });
@@ -175,7 +175,7 @@ export function* formationLightsSteps(
     emission.texture.dispose();
     finish.dispose(false, false);
   });
-  return { mesh, replaced: new Set(selected) };
+  return { mesh, replaced: new Set(selected), copies };
 }
 
 /** Group fixed engine inserts in their own bank space. Controls and glow
