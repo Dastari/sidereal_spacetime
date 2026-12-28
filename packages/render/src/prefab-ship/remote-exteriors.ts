@@ -1020,17 +1020,13 @@ export function createRemoteShipExteriors(
   // WebGPU already queues this bank in the render loop. WebGL needs the
   // actual exterior copies, including the doors and their panel lights.
   const prepared = new WeakSet<ExteriorAccessHandle>();
+  let preparingOutside: ExteriorAccessHandle | undefined;
   const prepareOutside = (entry: Entry) => {
     const { access, full } = entry;
-    if (
-      !access ||
-      !full ||
-      prepared.has(access) ||
-      scene.getEngine().isWebGPU ||
-      shaderBudget(scene).due("background")
-    )
+    if (!access || !full || prepared.has(access) || scene.getEngine().isWebGPU)
       return;
     prepared.add(access);
+    preparingOutside = access;
     void prepareDrawsAhead(
       scene,
       renderRootMeshes(full),
@@ -1040,7 +1036,9 @@ export function createRemoteShipExteriors(
         options.localShipId() === entry.shipId,
       "eva",
       "background",
-    );
+    ).finally(() => {
+      if (preparingOutside === access) preparingOutside = undefined;
+    });
   };
   const woundLayerOf = (entry: Entry, { doc, catalog }: ResolvedExterior) =>
     createShipWoundLayer(scene, entry.root, doc, catalog, {
@@ -1321,6 +1319,9 @@ export function createRemoteShipExteriors(
   return {
     group,
     prepareNearest,
+    get preparingOutside() {
+      return !!preparingOutside;
+    },
     pickBounds(id: string) {
       const e = entries.get(id);
       if (!e?.root.isEnabled() || e.leaving || id === options.localShipId())

@@ -1301,11 +1301,12 @@ const readAccess = async (piece: { file: string }) =>
 
 test("a late own exterior prepares its copies only while quiet aboard", async () => {
   const scene = headless();
+  let aboard = true;
   const remote = createRemoteShipExteriors(
     scene,
     fakeStore([{ id: "one", x: 0, y: 0 }]),
     {
-      localShipId: () => "one",
+      localShipId: () => (aboard ? "one" : undefined),
       accessResolver: readAccess,
       load: (s, r) =>
         loadRemoteExteriorPrototype(s, r, {
@@ -1340,12 +1341,16 @@ test("a late own exterior prepares its copies only while quiet aboard", async ()
     };
     await tick();
     expect(check).not.toHaveBeenCalled();
+    expect(remote.preparingOutside).toBe(true);
     budget.hold(false, false);
     vi.spyOn(performance, "now").mockReturnValue(performance.now());
     await tick();
     await tick();
     expect(check).toHaveBeenCalledTimes(1);
     expect(copy.isEnabled()).toBe(false);
+    aboard = false;
+    await tick();
+    await vi.waitFor(() => expect(remote.preparingOutside).toBe(false));
   } finally {
     remote.dispose();
     scene.dispose();

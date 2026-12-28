@@ -1187,7 +1187,8 @@ async function buildWorld(
   const shipRoot = new TransformNode("ship-frame", scene);
   let vesselRoot = new TransformNode("local-vessel", scene);
   vesselRoot.parent = shipRoot;
-  let resumePlanetShaders = 0;
+  let resumePlanetShaders = 0,
+    planetNext = true;
   // The shared rig is independent of the sky, vessel and character. Parse it
   // while those are loading. The actual actor still awaits these same scene
   // caches below, with the usual retry, disposal and error handling.
@@ -1198,7 +1199,11 @@ async function buildWorld(
   void loadStudyGaits(scene);
   const environment = createSpaceEnvironment(scene, {
     deferPlanetShaders: () =>
-      resumePlanetShaders !== 0 || shaderFrameBusy(scene),
+      resumePlanetShaders !== 0 ||
+      (planetNext
+        ? shaderFrameBusy(scene)
+        : !!remoteShips?.preparingOutside ||
+          shaderBudget(scene).due("background")),
     shareTemperateInvariantBanks: options.shareTemperateInvariantBanks,
     instanceStaticAsteroids: options.instanceStaticAsteroids,
   });
@@ -3438,6 +3443,15 @@ async function buildWorld(
     // At a nearby gate let the sky claim the shared budget before spare ship
     // finishes and before the environment may need its first visible draw.
     const prepareGate = jumpAhead();
+    // A late ship exterior can be the very next view from the deck. Other
+    // planet variants wait their turn. Keep the arrival path on the same
+    // one-program budget, with priority before the crossing.
+    planetNext =
+      firstFrame ||
+      !!jumpNow() ||
+      state.transitSpeed !== undefined ||
+      !!gatesNow?.beyond?.committed ||
+      (prepareGate && !state.interior);
     if (prepareGate)
       jumpPreparation.step(
         true,
