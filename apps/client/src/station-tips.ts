@@ -83,7 +83,7 @@ import {
 } from "./station-arena";
 import { lineStores, machineTips } from "./station-factory";
 import { lineStoreTips } from "./ship-tips";
-import { pageScreenThing, pageScreenTip } from "./page-screens";
+import { pageScreenThing, pageScreenTip, withGlasses } from "./page-screens";
 import {
   type PageScreenPlace,
   stationPageScreens,
@@ -167,7 +167,11 @@ interface Thing {
   /** A screen, a terminal, a note or a pad (#1783). */
   page?: ReadablePlace;
   lock?: { id: string; x: number; y: number; reachM: number; label?: string };
+  /** The pages on its glass (#1775). A glass and its computer or its desk are one thing. */
+  glasses?: PageScreenPlace[];
 }
+/** The glass of a wall panel is this near to its middle (m). */
+const GLASS_M = 0.35;
 const seatSort = (seat: StationSeat) => (seat.fixture ? "fixture" : "piece");
 const seatThingId = (seat: StationSeat) =>
   stationThingId(seatSort(seat), seat.piece);
@@ -194,15 +198,20 @@ const colourOf = (id: string | undefined) => {
 
 const indexes = new WeakMap<
   CompiledStation,
-  { byId: Map<string, Thing>; byDeck: Map<number, Thing[]> }
+  {
+    byId: Map<string, Thing>;
+    byDeck: Map<number, Thing[]>;
+    byGlass: Map<string, Thing>;
+  }
 >();
 function thingsOf(station: CompiledStation) {
   let index = indexes.get(station);
   if (index) return index;
   const { plan } = station,
     byId = new Map<string, Thing>(),
-    byDeck = new Map<number, Thing[]>();
-  index = { byId, byDeck };
+    byDeck = new Map<number, Thing[]>(),
+    byGlass = new Map<string, Thing>();
+  index = { byId, byDeck, byGlass };
   indexes.set(station, index);
   const wingOf = (id: string) => plan.wings.find((w) => w.id === id)!;
   /** The thing with this id; made when it is asked for the first time. */
@@ -296,18 +305,36 @@ function thingsOf(station: CompiledStation) {
           byId.set(stationThingId("piece", id), made);
       }
   }
+  const pages = stationPageScreens(station).filter((page) => page.reachM > 0);
   for (const room of station.rooms.values()) {
     if (room.secret) continue;
-    for (const { id, row } of stationPieceRows(station.furnish, room.id)) {
+    for (const [index, { id, row }] of stationPieceRows(
+      station.furnish,
+      room.id,
+    ).entries()) {
       const locker = room.lockers?.[id];
-      if (!locker && !/^(top\.(monitor|terminal)|screen\.wall\.)/.test(row[0]))
-        continue;
+      const computer = /^(top\.(monitor|terminal)|screen\.wall\.)/.test(row[0]),
+        [x, y] = wingToStation(wingOf(room.wing), [row[1], row[2]]),
+        glasses = locker
+          ? []
+          : pages.filter(
+              (page) =>
+                page.room === room.id &&
+                (page.id.startsWith(`device:${room.id}:${index}:`) ||
+                  (computer &&
+                    Math.hypot(page.at[0] - x, page.at[1] - y) < GLASS_M)),
+            );
+      if (!locker && !computer && !glasses.length) continue;
       const made = thing("piece", id, room.id);
       if (!made) continue;
-      const [x, y] = wingToStation(wingOf(room.wing), [row[1], row[2]]);
-      made.lock = locker
-        ? { id, x, y, reachM: FIXTURE_REACH_M }
-        : { id, x, y, reachM: READ_REACH_M, label: "Use computer" };
+      if (locker) made.lock = { id, x, y, reachM: FIXTURE_REACH_M };
+      else if (computer)
+        made.lock = { id, x, y, reachM: READ_REACH_M, label: "Use computer" };
+      if (!glasses.length) continue;
+      made.glasses = glasses;
+      // A desk with a window of its own offers its glass beside that.
+      if (!made.crates)
+        for (const glass of glasses) byGlass.set(glass.id, made);
     }
   }
   for (const page of readablePlaces(station).values()) {
@@ -461,7 +488,7 @@ export function stationTips(
 ): StationTips {
   const { spot, shops, ways } = input,
     { stationId } = spot.station,
-    { byId, byDeck } = thingsOf(station),
+    { byId, byDeck, byGlass } = thingsOf(station),
     room = station.roomAt(spot.deck, spot.x, spot.y)?.id,
     away = (p: { x: number; y: number }) =>
       Math.hypot(p.x - spot.x, p.y - spot.y);
@@ -595,8 +622,9 @@ export function stationTips(
             blocked: elsewhere,
             run: { kind: "panel", panel: "component-control" },
           },
-          map("Station map"),
+          // Before the map, which has a glass and a key of its own.
           ...(screen ? pageThing(screen).offers : []),
+          map("Station map"),
         ];
       }
       case "berth-board":
@@ -769,7 +797,11 @@ export function stationTips(
       return { ...ownSeatObject("seated", spot, id, name), accent };
     let { box } = thing,
       part = false;
-    const offers: TipOffer[] = [];
+    // What the glass shows comes first, then what else the thing can do.
+    const glass = nearGlass(thing),
+      page = glass && !crates && pageThing(glass),
+      offers: TipOffer[] = page ? [...page.offers] : [];
+    if (page) ({ name, box } = page);
     if (crates) {
       // An island of lockers is four racks: prefer one with clear sight, then nearest.
       const offer = crates
@@ -789,7 +821,7 @@ export function stationTips(
           (s) => s.id === "console:" + offer.crate.id,
         );
         if (screen) offers.push(...pageThing(screen).offers);
-      }
+      } else if (glass) offers.push(...pageThing(glass).offers);
       if (offer.offer.run.kind === "fixture")
         name = offer.offer.run.action.label;
       if (crates.length > 1) {
@@ -997,13 +1029,17 @@ export function stationTips(
   }
   let machines: TipObject[] | undefined;
   const machineThings = () =>
-    (machines ??= machineTips(
-      {
-        deckId: stationDeckId(stationId, spot.deck),
-        x: spot.x,
-        y: spot.y,
-      },
-      input.lines,
+    (machines ??= withGlasses(
+      machineTips(
+        {
+          deckId: stationDeckId(stationId, spot.deck),
+          x: spot.x,
+          y: spot.y,
+        },
+        input.lines,
+      ),
+      input.machinePages ?? [],
+      glassUse,
     ));
   let stores: TipObject[] | undefined;
   /** Only the lines whose crates one may use name them, so there is nothing to refuse. */
@@ -1015,10 +1051,12 @@ export function stationTips(
     ));
 
   /** The page is the window of the counter, so the same rule says who gets it. */
-  function pageThing(place: PageScreenPlace): TipObject {
+  const pageThing = (place: PageScreenPlace) =>
+    pageScreenTip(place, glassUse(place));
+  function glassUse(place: PageScreenPlace) {
     const counter = counterOf(station, place.about)?.shop,
       board = place.mount !== "desk" || place.page === "switches";
-    return pageScreenTip(place, {
+    return {
       distanceM:
         counter && !board
           ? Math.min(...counter.desks.map(away))
@@ -1033,7 +1071,21 @@ export function stationTips(
           !counter.desks.some((d) => away(d) <= DESK_REACH_M)
             ? "Go to the counter"
             : undefined)),
-    });
+    };
+  }
+  /** Of an island with two of them, that on this side. */
+  function nearGlass({ glasses = [] }: Thing) {
+    const far = ({ at: [x, y] }: PageScreenPlace) => away({ x, y });
+    return glasses.length > 1
+      ? glasses.reduce((a, b) => (far(b) < far(a) ? b : a))
+      : glasses[0];
+  }
+  /** A glass in a monitor, a desk or a wall panel is that thing, by its own id. */
+  function glassThing(place: PageScreenPlace): TipObject {
+    const thing = byGlass.get(place.id);
+    return thing && nearGlass(thing) === place
+      ? { ...read(thing), id: pageScreenThing(place.id) }
+      : pageThing(place);
   }
   const pageThings = [
     ...stationPageScreens(station),
@@ -1045,12 +1097,14 @@ export function stationTips(
     get near() {
       return afterPeople([
         ...(byDeck.get(spot.deck) ?? []).flatMap((thing) =>
+          // It comes with the glasses below.
+          (!thing.glasses || thing.crates) &&
           here(thing.box) <=
-          (thing.fixture?.kind === "berth-board"
-            ? SHUTTLE_REACH_M + 1
-            : thing.screen
-              ? SCREEN_REACH_M
-              : NEAR_M)
+            (thing.fixture?.kind === "berth-board"
+              ? SHUTTLE_REACH_M + 1
+              : thing.screen
+                ? SCREEN_REACH_M
+                : NEAR_M)
             ? [read(thing)]
             : [],
         ),
@@ -1072,8 +1126,13 @@ export function stationTips(
           ({ box }) => here(box) <= NEAR_M,
         ),
         ...pageThings
-          .filter(({ at: [x, y] }) => away({ x, y }) <= NEAR_M + 1)
-          .map(pageThing),
+          .filter(
+            (place) =>
+              // A machine offers its glass itself.
+              !input.machinePages?.includes(place) &&
+              away({ x: place.at[0], y: place.at[1] }) <= NEAR_M + 1,
+          )
+          .map(glassThing),
         ...persons.flatMap(({ pieceId }) => {
           const person = personThing(pieceId);
           return person && here(person.box) <= NEAR_M ? [person] : [];
@@ -1099,7 +1158,7 @@ export function stationTips(
             machineThings().find((machine) => machine.id === id) ??
             pageThings
               .filter((place) => pageScreenThing(place.id) === id)
-              .map(pageThing)[0]
+              .map(glassThing)[0]
           );
         case "store":
           return storeThings().find((store) => store.id === id);

@@ -31,6 +31,23 @@ export function waysOf(plan: StationPlan) {
   if (!ways) known.set(plan, (ways = stationWays(plan)));
   return ways;
 }
+const inside = new WeakMap<StationPlan, StationWays>();
+/** The ways out of a room that is not for everybody, for whoever stands in it. */
+export function waysFrom(plan: StationPlan, room: string) {
+  const open = waysOf(plan);
+  if (open.rooms.has(room)) return open;
+  let ways = inside.get(plan);
+  if (!ways)
+    inside.set(
+      plan,
+      (ways = knownWays(
+        plan,
+        new Set(plan.rooms.filter((r) => !r.secret).map(({ id }) => id)),
+        "staff",
+      )),
+    );
+  return ways;
+}
 /** The room that the lift somebody stands in opens to on this deck. Up there it hangs in a void. */
 function liftRoom(plan: StationPlan, deck: number, spot: StationPoint) {
   for (const { wing: id, rect, stops } of plan.links) {
