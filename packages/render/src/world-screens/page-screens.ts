@@ -199,8 +199,11 @@ export function attachPageScreens(
     housing = new StandardMaterial("page-screen housing", scene);
   // The colour of a housing is in its corners, so that all share one material.
   housing.specularColor = Color3.FromHexString("#1a1e24");
-  // Rooms without lamps still show an outline around the light of the glass.
-  housing.emissiveColor = Color3.FromHexString("#0b0d11");
+  // Lamps hang over a housing, not before it: without some light of its own its front is nearly
+  // black. From near, where it is a large part of the picture, it has more.
+  const lightUp = (near: number) =>
+    void housing.emissiveColor.setAll(0.2 + 0.3 * near);
+  lightUp(0);
   let used: string | undefined,
     /** 0: the player's own view. 1: before the glass. */
     way = 0,
@@ -562,6 +565,7 @@ export function attachPageScreens(
       renewed = false;
       used = inUse;
       player = camera;
+      lightUp(way);
       const page = range(camera, LEAST_PX),
         housing = range(camera, HOUSING_PX),
         near = (screen: PageScreen, now: boolean) =>
