@@ -458,6 +458,8 @@ export function createShipWoundLayer(
     exteriorOnly?: boolean;
     /** Returns only the losses that need a replacement frame. */
     outside?: (lost: readonly string[]) => readonly string[];
+    /** While `draw` runs, the ship is as one sees it from outside. */
+    closed?: (draw: () => void) => void;
     /** Leaves lost parts out of the ship, where its model can do that. */
     hide?: (mountIds: readonly string[]) => boolean;
   } = {},
@@ -782,16 +784,25 @@ export function createShipWoundLayer(
   const pieces = createWreckPieces(...([root, node, fx, role] as const), () =>
     instance(sourcesOf(scene).slab, `${node.name}:piece`),
   );
-  /** The shaders of a ship that breaks are built while it is whole. Its detail levels come and go. */
+  /** The shaders of a ship that breaks are built while it is whole: those of its hull while somebody walks
+   * aboard, and not when that one goes out or looks from above. Its detail levels come and go. */
   const shaders = paintAhead(scene);
-  let looked = -Infinity;
+  let looked = -Infinity,
+    pause = LOOK_MS;
   function readyShaders(now: number) {
-    if (now - looked > LOOK_MS) {
+    if (now - looked > pause) {
       looked = now;
-      // The whole hull before its pieces.
-      shaders.ask(
-        wreckHull.wears(role).sort((a, b) => +b.coloured - +a.coloured),
-      );
+      const ask = () =>
+        shaders.ask(
+          // The whole hull before its pieces.
+          wreckHull.wears(role).sort((a, b) => +b.coloured - +a.coloured),
+        );
+      if (view === "flight") ask();
+      else {
+        // Its outside changes seldom while somebody is aboard.
+        pause *= 2;
+        options.closed?.(ask);
+      }
     }
     shaders.step();
   }
@@ -1241,7 +1252,7 @@ export function createShipWoundLayer(
       } else if (enabled) stepRooms();
       if (pieces.step(now)) changed = true;
       if (enabled && !ready) ready = workOn(scene, ahead);
-      else if (enabled && view === "flight" && !wounds.ended) readyShaders(now);
+      else if (enabled && !wounds.ended) readyShaders(now);
       if (enabled) breakUp(now);
       const result = changed;
       changed = false;
@@ -1258,6 +1269,8 @@ export function createShipWoundLayer(
     setView(next) {
       if (next === view) return;
       view = next;
+      looked = -Infinity;
+      pause = LOOK_MS;
       spots.clear();
       clear();
       gaps = view === "flight" && wounds.ended ? tornPlaces() : [];

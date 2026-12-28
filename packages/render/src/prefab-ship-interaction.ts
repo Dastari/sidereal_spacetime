@@ -44,7 +44,7 @@ import { createSight } from "./in-sight";
 import { createSeenOutline } from "./seen-outline";
 import {
   prefabOrigin,
-  readShipPrefab,
+  sharedShipPrefab,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
@@ -92,7 +92,7 @@ export function prefabBindingOf(
     ).prefab;
     if (!binding || typeof binding.catalog !== "string") return;
     return {
-      doc: readShipPrefab(binding.document),
+      doc: sharedShipPrefab(binding.document, binding.catalog),
       catalog: prefabComponentCatalogFor(binding.catalog),
       furnishings: readFurnishingOverrides(furnishingsJson),
     };

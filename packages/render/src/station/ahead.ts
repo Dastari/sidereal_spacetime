@@ -43,7 +43,7 @@ export function createRootWarmUp(root: TransformNode) {
   };
 }
 
-// Door states arrive only after admission. Two hidden triangles use the
+// Door states arrive only after admission. Three hidden triangles use the
 // same packed station vertices and cabin lighting as station-ways-kit,
 // without asking for any of those states. Keep them with the staged root.
 const prepared = new WeakSet<TransformNode>();
@@ -51,7 +51,13 @@ function preparePassage(vessel: StationVessel, root: TransformNode) {
   if (prepared.has(root)) return;
   prepared.add(root);
   const scene = root.getScene();
-  const probes = (["clear", "solid"] as const).map((layer) => {
+  // Panes of doors and lifts are stamped, windows are not.
+  const kinds = [
+    ["clear", false],
+    ["clear", true],
+    ["solid", true],
+  ] as const;
+  const probes = kinds.map(([layer, stamped]) => {
     const geometry = createStationGeometry(0);
     geometry.plate(
       "primary",
@@ -73,12 +79,13 @@ function preparePassage(vessel: StationVessel, root: TransformNode) {
     if (layer === "solid") {
       staysSolid(setMeshRole(mesh, "wall"));
       mesh.receiveShadows = true;
+    } else alwaysOpens(setMeshRole(mesh, "effect"));
+    if (stamped)
       mesh.thinInstanceSetBuffer(
         "matrix",
         Float32Array.from(Matrix.IdentityReadOnly.asArray()),
         16,
       );
-    } else alwaysOpens(setMeshRole(mesh, "effect"));
     return mesh;
   });
   const current = () => !root.isDisposed() && !scene.isDisposed;

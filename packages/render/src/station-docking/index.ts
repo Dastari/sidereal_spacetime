@@ -14,6 +14,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   berthOpensToSpace,
+  type StationBerth,
   type StationPlan,
   type StationPoint,
 } from "@sidereal/content/station-plan";
@@ -69,7 +70,7 @@ import {
   createCollar,
 } from "./berth-kit";
 import { createStationCargo, type StationCargoRow } from "./cargo";
-import { bayLeft, createPad, type PadNow } from "./pad";
+import { bayLeft, padSteps, type PadNow, type PadView } from "./pad";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
 import { createStationGuns } from "./guns";
 import { createHatch, type HatchNow } from "./hatch";
@@ -84,6 +85,7 @@ import {
   GATE_SHAPES,
   LANE_UP_M,
   createLaneGates,
+  gatePieces,
   gateBoard,
   gateLights,
 } from "./lane-gates";
@@ -649,34 +651,74 @@ function createStation(
   const cargo = createStationCargo(scene, root, factionId);
   const guns = createStationGuns(scene, root, plan, factionId);
   /** Collars, gates and hatches, once the kit's pieces are there. */
-  let berths: ReturnType<typeof createBerths> | undefined;
-  const createBerths = (pieces: StationKit) => {
-    const kit = createBerthKit(scene, outside, pieces, plan, factionId);
+  let berths: Berths | undefined,
+    making: ReturnType<typeof berthSteps> | undefined,
+    kit: ReturnType<typeof createBerthKit> | undefined;
+  type Berths =
+    ReturnType<typeof berthSteps> extends Generator<unknown, infer T>
+      ? T
+      : never;
+  /** Under these until all of them is there: half a landing pad is not shown. */
+  const waiting = [outside, root].map((of) => {
+    const node = new TransformNode("station-berths", scene);
+    node.parent = of;
+    node.setEnabled(false);
+    return node;
+  }) as [TransformNode, TransformNode];
+  /** More than `ms` of it in one go only when a single piece takes that long. True when all is there. */
+  function makeBerths(pieces: StationKit, ms: number) {
+    if (berths) return true;
+    making ??= berthSteps(pieces);
+    const since = performance.now();
+    for (;;) {
+      const step = making.next();
+      if (step.done) {
+        berths = step.value;
+        making = undefined;
+        for (const node of waiting) node.setEnabled(true);
+        return true;
+      }
+      if (performance.now() - since >= ms) return false;
+    }
+  }
+  function* berthSteps(pieces: StationKit) {
+    const own = (kit = createBerthKit(scene, outside, pieces, plan, factionId));
+    const [beside, under] = waiting;
+    yield;
     const collars = shipBerths(plan)
-        .filter(({ kind }) => !berthOpensToSpace(kind))
-        .map((berth) => ({
-          berth,
-          view: createCollar(
-            scene,
-            outside,
-            kit,
-            berthFrame(plan, berth),
-            berth.id,
-          ),
-        })),
-      pads = shipBerths(plan)
-        .filter(({ kind }) => kind === "pad")
-        .map((berth) => ({
-          berth,
-          view: createPad(scene, root, kit, plan, berth),
-        })),
-      hatches = stationHatches(plan).map((berth) => ({
+      .filter(({ kind }) => !berthOpensToSpace(kind))
+      .map((berth) => ({
         berth,
-        view: createHatch(scene, outside, kit, berthFrame(plan, berth), berth),
+        view: createCollar(
+          scene,
+          beside,
+          own,
+          berthFrame(plan, berth),
+          berth.id,
+        ),
       }));
+    yield;
+    const pads: { berth: StationBerth; view: PadView }[] = [];
+    for (const berth of shipBerths(plan))
+      if (berth.kind === "pad")
+        pads.push({
+          berth,
+          view: yield* padSteps(scene, under, own, plan, berth),
+        });
+    const hatches: {
+      berth: StationBerth;
+      view: ReturnType<typeof createHatch>;
+    }[] = [];
+    for (const berth of stationHatches(plan)) {
+      hatches.push({
+        berth,
+        view: createHatch(scene, beside, own, berthFrame(plan, berth), berth),
+      });
+      yield;
+    }
     // What the lamps beside collars, gates and hangars stand on.
     const lamps = new TransformNode("station-berth-lamps", scene);
-    lamps.parent = outside;
+    lamps.parent = beside;
     const posts = berthLamps(plan).flatMap(({ berthId, at }, i) => {
       const berth = plan.berths.find(({ id }) => id === berthId)!,
         { along, out } = berthFrame(plan, berth);
@@ -687,9 +729,13 @@ function createStation(
           along,
           out,
         });
-      return [kit.part(`berth-lamp-post-${i}`, node, "hand", "far", clampHand)];
+      return [own.part(`berth-lamp-post-${i}`, node, "hand", "far", clampHand)];
     });
-    const gates = createLaneGates(kit, lamps, plan);
+    yield;
+    // From space and from inside: the change between them is no moment to build.
+    for (const detail of ["far", "near"] as const)
+      yield* own.ahead("lane-gates", detail, gatePieces(laneGates(plan)));
+    const gates = createLaneGates(own, lamps, plan);
     return {
       kit,
       collars,
@@ -703,10 +749,9 @@ function createStation(
           view.dispose();
         for (const post of posts) post.dispose();
         lamps.dispose();
-        kit.dispose();
       },
     };
-  };
+  }
   let clock: number | undefined;
   // The clock of each berth's phase starts when this client first sees it. A phase that was already
   // there when the station came into view counts as finished.
@@ -742,6 +787,7 @@ function createStation(
     plan,
     factionId,
     guns,
+    makeBerths,
     /** The station was updated out of view: what it shows next counts as seen for the first time. */
     arrive() {
       seen.clear();
@@ -754,9 +800,11 @@ function createStation(
       reduced: boolean,
       sight: DockSight,
       pieces: StationKit | undefined,
+      /** Milliseconds of this picture for docks that are not built yet. */
+      ms = Infinity,
     ) {
       let changed = false;
-      if (pieces) berths ??= createBerths(pieces);
+      if (pieces && !berths && makeBerths(pieces, ms)) changed = true;
       // From space the same version as the rest of the hull.
       const detail = state.inside ? "near" : "far",
         left = leftForAboard(state);
@@ -922,6 +970,8 @@ function createStation(
       })),
     dispose() {
       berths?.dispose();
+      making = undefined;
+      kit?.dispose();
       numbers?.dispose();
       cargo.dispose();
       guns.dispose();
@@ -932,6 +982,8 @@ function createStation(
   };
 }
 
+/** For docks that are not there yet, in one picture. */
+const MAKE_MS = 4;
 /** Keeps the docks of the station near the viewer in the space scene. */
 export function createStationDockingView(
   scene: Scene,
@@ -958,9 +1010,13 @@ export function createStationDockingView(
   ) {
     const current = () => station === made;
     await Promise.all([fetchKit(), made.guns.loaded]);
+    // A few milliseconds in a picture: they are thousands of plates (#1904).
+    while (current() && kit && !made.makeBerths(kit, MAKE_MS))
+      await framePassed(scene);
     if (!current()) return;
-    if (shown) await framePassed(scene);
-    else made.update(state, seconds, true, "all", kit);
+    await framePassed(scene);
+    if (!current()) return;
+    if (!shown) made.update(state, seconds, true, "all", kit);
     // Copies of one mesh are drawn with one shader.
     const meshes = new Map(
       made.root
@@ -1036,7 +1092,15 @@ export function createStationDockingView(
       );
       station.root.rotation.y = state.pose.heading;
       return (
-        station.update(state, seconds, reducedMotion, sight, kit) || changed
+        station.update(
+          state,
+          seconds,
+          reducedMotion,
+          sight,
+          kit,
+          // While the game loads nobody sees how long it takes.
+          quiet ? MAKE_MS : Infinity,
+        ) || changed
       );
     },
     levels: () => drawn()?.levels() ?? [],

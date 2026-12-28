@@ -2,7 +2,8 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { steps, type Pause } from "./steps";
+import { shaderBudget, type ShaderPriority } from "./shader-budget";
+import type { Pause } from "./steps";
 
 /** The draw cohort beneath a hidden staging root. Respect disabled child groups
  * and invisible source meshes, but ignore the staging root's own disabled flag. */
@@ -25,12 +26,21 @@ export function renderRootMeshes(
 }
 
 /** Checks real material/texture/instance variants and starts pending shaders.
- * Unlike forceCompilationAsync, it owns no SDK timer that outlives revocation. */
-export function renderRootReady(root: TransformNode, includeDisabled = false) {
+ * Unlike forceCompilationAsync, it owns no SDK timer that outlives revocation.
+ * `inPlay`: for something that comes in the middle of the game. One new shader in a picture. */
+export function renderRootReady(
+  root: TransformNode,
+  includeDisabled = false,
+  inPlay = false,
+) {
   if (root.isDisposed() || root.getScene().isDisposed) return false;
+  const budget = inPlay ? shaderBudget(root.getScene()) : undefined;
+  if (budget?.built()) return false;
   let ready = true;
-  for (const mesh of renderRootMeshes(root, includeDisabled))
+  for (const mesh of renderRootMeshes(root, includeDisabled)) {
     if (!mesh.isReady(true)) ready = false;
+    if (budget?.built()) return false;
+  }
   return ready;
 }
 
@@ -80,7 +90,7 @@ const isReady = (mesh: AbstractMesh, copied: boolean) =>
   copied && mesh instanceof Mesh
     ? mesh.isReady(true, true)
     : mesh.isReady(true);
-/** Builds the shaders of meshes that will be shown, a step for each frame. The
+/** Builds the shaders of meshes that will be shown, one new shader in a picture for the whole scene. The
  * lights must be on them already; the light budget of new materials counts them after this task. A slow graphics card gets a second at most.
  * `copied`: they will be shown as copies, which have a shader of their own, and there is no copy yet. */
 export async function buildShadersAhead(
@@ -88,18 +98,28 @@ export async function buildShadersAhead(
   pause: Pause,
   current: () => boolean,
   copied = false,
+  priority: ShaderPriority = "next",
 ) {
-  const step = steps(pause);
   let waiting = meshes.filter((mesh) => mesh.getTotalVertices() > 0);
-  await step.rest();
+  const scene = waiting[0]?.getScene();
+  if (!scene || scene.isDisposed) return;
+  const budget = shaderBudget(scene);
   for (let turn = 0; turn < 200 && waiting.length; turn++) {
+    await pause();
     const left: AbstractMesh[] = [];
     for (const mesh of waiting) {
-      if (step.due()) await step.rest();
-      if (!current() || mesh.getScene().isDisposed) return;
-      if (!mesh.isDisposed() && !isReady(mesh, copied)) left.push(mesh);
+      while (current() && !scene.isDisposed && budget.due(priority)) {
+        const at = scene.getFrameId();
+        await pause();
+        // Under the loading cover the pause may end before the next picture.
+        if (at === scene.getFrameId()) break;
+      }
+      if (!current() || scene.isDisposed) return;
+      if (mesh.isDisposed()) continue;
+      const started = performance.now();
+      if (!isReady(mesh, copied)) left.push(mesh);
+      budget.charge(started);
     }
     waiting = left;
-    await step.rest();
   }
 }
