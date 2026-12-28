@@ -190,7 +190,11 @@ import {
 } from "./ground-loot";
 import type { GroundItemLabel } from "@sidereal/render/ground-items";
 import type { LocalLightLimit } from "@sidereal/render/local-light-budget";
-import type { QualityControls, Preset } from "@sidereal/render/render-quality";
+import {
+  stationIdleInput,
+  type QualityControls,
+  type Preset,
+} from "@sidereal/render/render-quality";
 import { flightButtons, topHudLayout } from "./system-menu-layout";
 import { shipSpeed, drawHelmStrip, helmStripRect } from "./helm-strip";
 import {
@@ -1503,6 +1507,19 @@ export function createGameUI(
     ui.blocked();
   const windowOpen = () =>
     !!inventory?.isOpen() || blocksChat() || !!ui.phone?.accessOpen(ui, state);
+  const stopIdleInput =
+    scene &&
+    stationIdleInput(
+      scene,
+      () =>
+        !ui.phone &&
+        !windowOpen() &&
+        !diagnostics.isOpen() &&
+        !comms.isOpen() &&
+        !objectDetails?.isOpen() &&
+        !talking() &&
+        !currentActions.scene?.(),
+    );
   controls.situation = () =>
     state.eva ? "eva" : state.seated ? "helm" : "foot";
   controls.toInterface = ({ id }) => {
@@ -5256,6 +5273,7 @@ export function createGameUI(
       objectDetails?.dispose();
       networkInfo.close();
       clearTimeout(graphicsTimer);
+      stopIdleInput?.();
       diagnostics.dispose();
       ui.dispose();
     },

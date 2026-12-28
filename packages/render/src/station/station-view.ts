@@ -59,6 +59,8 @@ import { stationWallIsLow, STATION_LEAF_KINDS } from "./layout";
 import type { StationKitPaint } from "../station-kit/paints";
 import { alarmGlowCards, createStationGlow } from "./glow-cards";
 import { createStationMaterials, stationPaletteRow } from "./materials";
+import { qualityOf } from "../quality-presets";
+import { prepareRooms, stationIdle } from "../render-quality";
 import { STATION_AHEAD_M, stationRoomsAhead } from "./near-rooms";
 import { createStationFloorShade, type StationFloorShade } from "./floor-shade";
 import { createRoomFade } from "./room-fade";
@@ -82,6 +84,9 @@ const OVERVIEW_SLICE_MS = 12;
 const LINGER_S = 10;
 /** The rooms ahead are looked up again after a walk this long, metres. */
 const LOOK_AGAIN_M = 2;
+/** While standing still, use spare time for the next few rooms already in
+ * the retention area. A lift may lead to a whole deck at one distance. */
+const IDLE = { afterS: 5, rooms: 8, sliceMs: 1.5 };
 /** From this far behind everything, all walls that face the camera are in the way. */
 const FAR_BEHIND_M = 10_000;
 /** Somebody else this near a door may open it, metres. */
@@ -178,6 +183,11 @@ export function createStationView(
   const glow = createStationGlow(scene, parent, options.glow);
   /** Rooms that were tried, so one that cannot be drawn is not tried again. */
   const tried = new Set<string>();
+  /** Only rooms not yet needed by a walk, the picture or a screen. */
+  const spare = new Set<string>();
+  const prepare = prepareRooms(
+    new URLSearchParams(globalThis.location?.search),
+  );
   /** The first look takes several frames; until then it is not complete. */
   let settled = true;
   const rooms = new Map<string, StationRoomView>(),
@@ -367,7 +377,7 @@ export function createStationView(
   /** Goes on with a room until it stands or the time is up. True when it is done. */
   function buildUntil(id: string, until: number, lenses?: readonly Point3[]) {
     if (started?.id !== id) {
-      // Another one that was started stays for later.
+      // Work needed in the picture takes priority over a hidden room.
       if (started) giveUp();
       if (lenses) remote.set(id, lenses);
       const farStructure =
@@ -405,7 +415,10 @@ export function createStationView(
     return false;
   }
   function giveUp() {
-    if (started) remote.delete(started.id);
+    if (started) {
+      remote.delete(started.id);
+      spare.delete(started.id);
+    }
     startedNode?.dispose();
     started = startedNode = undefined;
   }
@@ -472,7 +485,8 @@ export function createStationView(
         bodies: ReturnType<typeof stationCursorBodies>;
       }
     | undefined;
-  let looked: Pick<StationViewFrame, "player" | "toCamera"> | undefined;
+  let looked:
+    Pick<StationViewFrame, "player" | "toCamera" | "deck"> | undefined;
   const things = createStationThings(station, options.allPieces ?? pieces);
   const pointedAt = (deckNumber: number) => {
     const key = `${deckNumber}:${doorKey()}`;
@@ -649,6 +663,7 @@ export function createStationView(
     shown.delete(id);
     tried.delete(id);
     wanted.delete(id);
+    spare.delete(id);
   }
   /** Rooms behind doors that open for anybody in view, the player too. */
   const besidePeople = ({ deck, people }: StationViewFrame) =>
@@ -678,7 +693,16 @@ export function createStationView(
    * far ones, one in a frame. */
   const tendMs = (dt: number) =>
     Math.min(TEND.to, Math.max(TEND.from, dt * 1000 * TEND.share));
-  function tend(frame: StationViewFrame, ms: number) {
+  let stillS = 0;
+  const cameraAt = new Vector3();
+  let cameraFov: number | undefined;
+  // Boarding can park this deck without disposing it. Return the extra
+  // buffers at the hatch, keeping the normal rooms ready for the way back.
+  const parking = parent.onEnabledStateChangedObservable.add((enabled) => {
+    stillS = 0;
+    if (!enabled) for (const id of spare) release(id);
+  });
+  function tend(frame: StationViewFrame, ms: number, idle: boolean) {
     clock += frame.dt;
     const { deck } = frame,
       player = doorstepOf(frame),
@@ -704,11 +728,18 @@ export function createStationView(
         .map(([id]) => id),
     ]);
     for (const id of walking) if (remote.has(id)) release(id);
+    for (const id of spare) {
+      if (walking.has(id) || onScreens.has(id)) spare.delete(id);
+      else if (!ahead.has(id) || qualityOf(scene).preset === "low") {
+        release(id);
+        break;
+      }
+    }
     for (const id of [...visible, ...ahead.keys(), ...beside])
       if (!remote.has(id)) wanted.set(id, clock);
     for (;;) {
       const next =
-        started?.id ??
+        (started && !spare.has(started.id) ? started.id : undefined) ??
         [...walking, ...onScreens.keys()].find(
           (id) => !tried.has(id) && canBuild(id),
         );
@@ -735,6 +766,22 @@ export function createStationView(
     for (const id of rooms.keys())
       if (!onScreens.has(id) && clock - (wanted.get(id) ?? 0) > LINGER_S)
         return release(id);
+    // Never delay a visible room, a neighbour or a camera. Keep a partly
+    // built room paused during motion unless the ordinary queue needs it.
+    if (!idle || key !== aheadOf || (spare.size >= IDLE.rooms && !started))
+      return;
+    const now = performance.now();
+    if (now >= until) return;
+    let count = 0;
+    for (const [id, walk] of ahead) {
+      if (walk < STATION_AHEAD_M) continue;
+      if (++count > IDLE.rooms) break;
+      if (tried.has(id) || !canBuild(id)) continue;
+      spare.add(id);
+      if (buildUntil(id, Math.min(until, now + IDLE.sliceMs)))
+        rooms.get(id)?.node.setEnabled(false);
+      break;
+    }
   }
   return {
     input,
@@ -863,6 +910,22 @@ export function createStationView(
     },
     update(frame: StationViewFrame) {
       let changed = false;
+      const camera = scene.activeCamera;
+      const still =
+        prepare &&
+        qualityOf(scene).preset !== "low" &&
+        !frame.sudden &&
+        !frame.overview &&
+        frame.dt !== Infinity &&
+        looked?.deck === frame.deck &&
+        looked.player[0] === frame.player[0] &&
+        looked.player[1] === frame.player[1] &&
+        looked.toCamera[0] === frame.toCamera[0] &&
+        looked.toCamera[1] === frame.toCamera[1] &&
+        cameraFov === camera?.fov &&
+        (!camera || cameraAt.equals(camera.position));
+      if (camera) cameraAt.copyFrom(camera.position);
+      cameraFov = camera?.fov;
       looked = frame;
       passages = passagesOf(frame.people);
       const see = new Set(passages.doors);
@@ -893,7 +956,10 @@ export function createStationView(
         ? frame.rooms
         : shownStationRooms(station, frame.deck, ...eyes, see, inView);
       // A camera-only room can never be shown to a player, even on a sudden move.
-      for (const id of inView) if (remote.has(id)) release(id);
+      for (const id of inView) {
+        spare.delete(id);
+        if (remote.has(id)) release(id);
+      }
       let next = inView;
       const own = station.roomAt(frame.deck, ...eyes)?.id;
       lastBuildFocus = { player: frame.player, own };
@@ -983,7 +1049,22 @@ export function createStationView(
         });
         if (roomChanged) view?.syncBatches();
       }
-      if (!first && !moved) tend(frame, worked ? share / 2 : share);
+      stillS =
+        still &&
+        !moved &&
+        !fading &&
+        settled &&
+        !missing.length &&
+        parent.isEnabled() &&
+        stationIdle(scene)
+          ? stillS + Math.min(frame.dt, 0.1)
+          : 0;
+      if (!first && !moved)
+        tend(
+          frame,
+          worked ? share / 2 : share,
+          !worked && stillS >= IDLE.afterS,
+        );
       if (changed) {
         light();
         shadeFloors();
@@ -1115,6 +1196,7 @@ export function createStationView(
       return { rooms: visible.size, draws, triangles };
     },
     dispose() {
+      parent.onEnabledStateChangedObservable.remove(parking);
       seen.clear();
       cut.clear();
       giveUp();
