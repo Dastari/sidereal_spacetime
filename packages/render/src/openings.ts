@@ -12,6 +12,8 @@ export interface Opening {
   /** The way in: from above, or from the front. */
   readonly way: "lid" | "front";
   readonly hollow: Hollow;
+  /** Where the hands reach in, when that is not where the work is: in its own frame. */
+  readonly hands?: readonly [x: number, y: number, z: number];
   /** 0 is shut, 1 is open. */
   part(): number;
   hold(): void;

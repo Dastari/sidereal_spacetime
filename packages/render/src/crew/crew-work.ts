@@ -443,6 +443,17 @@ export function createCrewWork(
     root.computeWorldMatrix(true).invertToRef(inverse);
     Vector3.TransformCoordinatesToRef(work.at, inverse, to);
   };
+  /** Into what is open: over the edge of a crate, or to a hatch in the side of something large. */
+  const reachIn = () => {
+    const opening = opened?.here?.opening;
+    if (opening?.hands)
+      Vector3.TransformCoordinatesToRef(
+        Vector3.FromArray(opening.hands),
+        opening.frame().multiply(inverse),
+        to,
+      );
+    if (opening?.way === "lid") to.y -= INTO_M * opening.part();
+  };
   /** From the shoulders, over the floor. */
   const awayFrom = (at: Vector3) => {
     const from = node("upper_arm.R")?.computeWorldMatrix(true).getTranslation();
@@ -536,8 +547,7 @@ export function createCrewWork(
         leans = 0;
       if (work && !over(work)) {
         place(work);
-        if (opened?.here?.opening.way === "lid")
-          to.y -= INTO_M * opened.here.opening.part();
+        reachIn();
         if (to.z < BEHIND) {
           goal = workHands(work.kind, still ? 0 : clock, to, one, (side, at) =>
             reach(side, at, inverse),
@@ -554,8 +564,7 @@ export function createCrewWork(
       // One hand leaves what it does for the thing that goes through it.
       const place3 = work && !afloat ? work.at : undefined;
       if (work) place(work);
-      if (opened?.here?.opening.way === "lid")
-        to.y -= INTO_M * opened.here.opening.part();
+      reachIn();
       passes.step(
         dt,
         still ? undefined : work?.thing,
