@@ -76,17 +76,31 @@ it("keeps all of it on the screen and apart", () => {
   }
 });
 
-it("leaves small screens and fingers the bar they had", () => {
+it("leaves tiny windows and fingers the bar they had", () => {
   const at = (width: number, height: number) => {
     const { ui, paint } = kitFixture(width, height);
     paint();
     return ui;
   };
   expect(showsRings(at(1280, 720))).toBe(true);
-  expect(showsRings(at(900, 500))).toBe(false);
+  expect(showsRings(at(800, 480))).toBe(true);
+  expect(showsRings(at(760, 480))).toBe(false);
   const ui = at(1280, 720);
   ui.pointerType = "touch";
   expect(showsRings(ui)).toBe(false);
+});
+
+it("stands clear of the player and their suit in a small window", () => {
+  // The ring of the player and beside it what the suit has left.
+  const taken = 22 + 124 + 10 + 112;
+  for (const width of [800, 900, 1024, 1280]) {
+    const { x, w } = ringBarRect(width, 540);
+    expect(x).toBeGreaterThan(taken);
+    expect(x + w).toBeLessThanOrEqual(width);
+  }
+  // With room for it the bar stands in the middle.
+  const { x, w } = ringBarRect(1280, 720);
+  expect(x + w / 2).toBe(640);
 });
 
 it("steps back when nothing happens, and returns at once", () => {

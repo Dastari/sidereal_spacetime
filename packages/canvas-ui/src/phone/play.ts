@@ -11,15 +11,16 @@ import {
   type TrackedMarker,
 } from "../target-reticle";
 import { placeReadout } from "../fire-control";
+import { uiTheme } from "@sidereal/ui/theme";
 import type { TouchLayout } from "../input/touch-controls";
-import { drawPlate } from "../kit/display/hud";
+import { drawShade, type AlarmPlace } from "../kit/display/hud";
+import { drawRingGauge, type RingGaugeState } from "../kit/display/ring-gauge";
+import { healthColor } from "../eva-reserves";
 import { drawIcon, type KitIcon } from "../kit/display/icon";
-import { drawMeterBar } from "../kit/charts/meters";
-import { drawIconButton } from "../kit/display/button";
-import { drawText, textWidth } from "../kit/display/text";
+import { alpha, drawText, textWidth } from "../kit/display/text";
 import { palette, type CanvasUI } from "../toolkit";
 import { room } from "../kit/phone/frame";
-import { thumbButton } from "../kit/phone/thumb";
+import { thumbButton, thumbSign } from "../kit/phone/thumb";
 
 export type Play = {
   ui: CanvasUI;
@@ -32,6 +33,8 @@ export type Play = {
   quick?: (i: number) => InventoryItem | undefined;
   /** Draws the message of the moment there. Nothing to say: false. */
   say: (area: Rect, extra?: readonly Message[]) => boolean;
+  /** Draws what must be seen at once at the first of these places that no target has. */
+  alarm?: (...places: AlarmPlace[]) => void;
   /** Draws what the followed quest asks for next there, while there is nothing to say. */
   goal?: (area: Rect) => void;
 };
@@ -123,45 +126,75 @@ export const wholeSize = (
   while (size > 12 && textWidth(ui, label, size, "label") > width) size--;
   return size;
 };
-export type Reading = [KitIcon, string, number, string];
-export function instruments(p: Play, readings: Reading[]) {
+/** What stands beside the ring at the top left: a sign, words, and how much is left. */
+export interface Reading {
+  readonly icon: KitIcon;
+  readonly text: string;
+  readonly part?: number;
+  /** What is used up piece by piece: a pale bar in pieces, so it is never taken for the air. */
+  readonly pieces?: boolean;
+}
+/** The own person or ship: the ring of the wide screen, small. */
+export interface Own extends Pick<RingGaugeState, "part" | "sign" | "faces"> {
+  readonly text: string;
+}
+const RING = 58,
+  PIECES = 6;
+export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
   const { ui, state } = p,
     a = room(ui),
-    right = a.x + a.w;
-  const width = Math.min(252, a.w - 116),
-    step = (width - 14) / readings.length;
+    right = a.x + a.w,
+    width = Math.min(252, a.w - 116),
+    x = a.x + RING + 6,
+    step = (width - RING - 6) / readings.length,
+    /** Quiet while it is well, as on the wide screen. */
+    tone = (part = 1) =>
+      part <= 0.25 ? palette.red : part <= 0.5 ? palette.gold : palette.muted;
+  // Strong enough for a white room.
+  drawShade(ui, rect(a.x, a.y - 6, width, 54), 0.86);
+  const color = healthColor(own.part),
+    gauge = drawRingGauge(
+      ui,
+      { x: a.x - 3, y: a.y - 4, w: RING, h: RING },
+      { ...own, color },
+    );
+  drawText(ui, own.text, gauge.x, gauge.y - 10, {
+    ...{ size: 17, align: "center", width: 2 * gauge.radius - 2, least: 12 },
+    color: own.part !== undefined && own.part <= 0.5 ? color : palette.text,
+  });
   // All in one size, the largest in which each of them fits.
   let size = 16;
   while (
     size > 12 &&
-    readings.some(([, label]) => textWidth(ui, label, size) > step - 22)
+    readings.some(({ text }) => textWidth(ui, text, size) > step - 30)
   )
     size--;
-  drawPlate(ui, rect(a.x, a.y, width, 50), { opacity: 0.9, passive: true });
-  readings.forEach(([symbol, label, value, color], i) => {
-    const x = a.x + 8 + i * step;
-    drawIcon(ui, rect(x, a.y + 8, 19), symbol, { color });
-    drawText(ui, label, x + 21, a.y + 9 + (16 - size) / 2, {
-      ...{ size, width: step - 20 },
+  readings.forEach(({ icon, text, part, pieces }, i) => {
+    const at = x + i * step,
+      mark = tone(part);
+    drawIcon(ui, rect(at, a.y + 9, 18), icon, { color: mark });
+    drawText(ui, text, at + 23, a.y + 9 + (16 - size) / 2, {
+      ...{ size, width: step - 28 },
+      color: mark === palette.muted ? palette.text : mark,
     });
-    drawMeterBar(
-      ui,
-      rect(x, a.y + 35, step - 6, 5),
-      Math.max(0, Math.min(1, value)),
-      color,
-      { segments: 6 },
-    );
+    if (part === undefined || !Number.isFinite(part)) return;
+    const c = ui.ctx,
+      long = step - 14;
+    c.fillStyle = alpha(uiTheme.surface.scrim, 0.7);
+    c.fillRect(at - 1, a.y + 33, long + 2, 6);
+    c.fillStyle = alpha(palette.text, 0.24);
+    c.fillRect(at, a.y + 34, long, 4);
+    c.fillStyle =
+      mark !== palette.muted ? mark : pieces ? palette.text : palette.blue;
+    c.fillRect(at, a.y + 34, long * Math.max(0, Math.min(1, part)), 4);
+    if (!pieces) return;
+    c.fillStyle = uiTheme.surface.scrim;
+    for (let cut = 1; cut < PIECES; cut++)
+      c.fillRect(at + (long * cut) / PIECES - 1, a.y + 34, 2, 4);
   });
   if (state.tactical)
-    drawIconButton(
-      ui,
-      "map",
-      "star-map",
-      "Map",
-      rect(right - 106, a.y, 48),
-      p.map,
-    );
-  drawIconButton(ui, "menu", "menu", "Menu", rect(right - 48, a.y, 48), p.menu);
+    thumbSign(ui, "map", "star-map", "Map", rect(right - 106, a.y, 48), p.map);
+  thumbSign(ui, "menu", "menu", "Menu", rect(right - 48, a.y, 48), p.menu);
   return a;
 }
 export function press(controls: PlayerControls, id: ActionId) {
@@ -194,9 +227,9 @@ export function speedRect(a: Rect, onTop = false) {
 export function chatRect(ui: CanvasUI, seated: boolean): Rect {
   const a = room(ui);
   // Sideways the thumbs begin close under it.
-  if (a.w > a.h) return rect(a.x, a.y + 54, 94, 44);
+  if (a.w > a.h) return rect(a.x, a.y + 54, 52, 44);
   const down = !seated ? 58 : stripOnTop(ui, a) ? 126 : 60;
-  return rect(a.x, a.y + down, 94, 48);
+  return rect(a.x, a.y + down, 52, 48);
 }
 
 export function zones(ui: CanvasUI, controls: PlayerControls, seated: boolean) {

@@ -959,7 +959,8 @@ export function readableInstances(ctx: ReadContext) {
     if (
       i &&
       ((!i.owner.isEqual(ctx.sender) &&
-        acceptedPassengerAccess(ctx, a.id).readInterior) ||
+        acceptedPassengerAccess(ctx, a.id).readInterior &&
+        visitorShell(i)) ||
         acceptedStationVisitorAccess(ctx, a.id).readInterior)
     )
       owned.push(i);

@@ -61,6 +61,7 @@ interface Flight {
  * opens. Removing a row cuts the light immediately, never replay its start. */
 export function createRosterArrivals() {
   const live = new Map<string, Flight>();
+  let ownDeckY: number | undefined;
   const seen = new Map<string, number>();
   const drop = (id: string) => {
     live.get(id)?.beam?.dispose();
@@ -93,6 +94,11 @@ export function createRosterArrivals() {
         if (now < startedAt + ENTRY_BEAM_MS)
           live.set(row.targetId, { key: row.id, startedAt });
       }
+    },
+    /** The interface draws inside the beam pass. Reserve the full body
+     * for prompts even while the mesh is folded up near the ceiling. */
+    get ownDeckY() {
+      return ownDeckY;
     },
     get active() {
       return !!live.size;
@@ -128,7 +134,12 @@ export function createRosterArrivals() {
         flight.root = body.root;
         flight.volume = volume;
         flight.beam ??= createEntryBeam(body.root, true, volume);
-        if (!flight.beam.draw(now, next, flight.startedAt)) drop(id);
+        if (!id) ownDeckY = body.root.position.y;
+        try {
+          if (!flight.beam.draw(now, next, flight.startedAt)) drop(id);
+        } finally {
+          if (!id) ownDeckY = undefined;
+        }
       };
       next();
     },

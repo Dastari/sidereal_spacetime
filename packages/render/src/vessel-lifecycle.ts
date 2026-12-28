@@ -13,6 +13,12 @@ export function createVesselLifecycle<T, R>(options: {
   let pending: { cancel: () => void; ready: Promise<R> } | undefined;
   let completion = Promise.resolve(true);
   return {
+    /** New details on the occupied deck. Never supersede an incoming vessel. */
+    revise(nextKey: string) {
+      if (disposed || pending) return false;
+      key = nextKey;
+      return true;
+    },
     replace(nextKey: string, value?: T, keepCurrent = false): Promise<boolean> {
       if (disposed) return Promise.resolve(false);
       if (key === nextKey) return completion;

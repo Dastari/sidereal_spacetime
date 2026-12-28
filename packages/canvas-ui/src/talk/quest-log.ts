@@ -70,6 +70,8 @@ export interface QuestView {
   readonly taken?: string;
   /** The marker leads to this one. */
   readonly leads?: boolean;
+  /** Rounded remaining distance on the station route that is lit. */
+  readonly routeLength?: string;
   /** The first job of a new player: the keys of the moment stand under it. */
   readonly lesson?: boolean;
   /** Seconds left to do it, where there is a limit. */

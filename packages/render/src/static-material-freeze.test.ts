@@ -1,6 +1,8 @@
 import { expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Material } from "@babylonjs/core/Materials/material";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
@@ -418,6 +420,83 @@ test("the paint of an original drawn in a batch is left alone until the original
   owner.dispose();
   candidates.dispose();
   for (const mesh of [original, twin, drawn]) mesh.subMeshes[0].setEffect(null);
+  scene.dispose();
+  engine.dispose();
+});
+
+test("a door outside the picture keeps no paint awake and is right in its first picture", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    camera = new FreeCamera("camera", new Vector3(0, 0, -10), scene),
+    paint = new StandardMaterial("station paint", scene);
+  camera.setTarget(Vector3.Zero());
+  const wall = CreateBox("wall", {}, scene),
+    door = CreateBox("door", {}, scene);
+  for (const mesh of [wall, door]) {
+    mesh.material = paint;
+    mesh.metadata = { role: "wall" };
+  }
+  const owner = createStaticMaterialFreeze(scene);
+  scene.render();
+  await scene.whenReadyAsync();
+  for (let i = 0; i < 9; i++) scene.render();
+  expect(paint.isFrozen).toBe(true);
+  door.position.x = 500;
+  // Lights, fog or a cut change the shader state of every use.
+  paint.markAsDirty(Material.LightDirtyFlag);
+  const state = () => door.subMeshes[0].materialDefines!.isDirty;
+  scene.render();
+  expect(paint.isFrozen).toBe(false);
+  for (let i = 0; i < 2; i++) scene.render();
+  expect(state()).toBe(true);
+  expect(paint.isFrozen).toBe(true);
+  // Asleep, the paint still prepares and binds the door when it comes in.
+  const values = vi.spyOn(paint, "bindForSubMesh");
+  door.position.x = 1;
+  const forced: boolean[] = [];
+  door.onBeforeBindObservable.add(() =>
+    forced.push(door.subMeshes[0]._drawWrapper._forceRebindOnNextCall),
+  );
+  scene.render();
+  expect(values.mock.calls.some(([, mesh]) => mesh === door)).toBe(true);
+  expect(forced).toEqual([true]);
+  expect(state()).toBe(false);
+  expect(paint.isFrozen).toBe(true);
+  owner.dispose();
+  scene.dispose();
+  engine.dispose();
+});
+
+test("a paint that says it never changes rests on signs and lamps too", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    paint = new StandardMaterial("floor paint", scene);
+  new FreeCamera("camera", new Vector3(0, 0, -10), scene).setTarget(
+    Vector3.Zero(),
+  );
+  const seen = CreateBox("seen", {}, scene),
+    hidden = CreateBox("hidden", {}, scene);
+  for (const mesh of [seen, hidden]) {
+    mesh.material = paint;
+    mesh.metadata = { role: "effect" };
+  }
+  hidden.setEnabled(false);
+  const candidates = createDrawMeshCandidates(scene);
+  const owner = createStaticMaterialFreeze(
+    scene,
+    undefined,
+    () => candidates.materialUses(),
+    (all) => candidates.materialUseScan(all),
+  );
+  scene.render();
+  await scene.whenReadyAsync();
+  for (let i = 0; i < 9; i++) scene.render();
+  expect(paint.isFrozen).toBe(false);
+  paint.metadata = { rests: true };
+  for (let i = 0; i < 9; i++) scene.render();
+  expect(paint.isFrozen).toBe(true);
+  owner.dispose();
+  candidates.dispose();
   scene.dispose();
   engine.dispose();
 });

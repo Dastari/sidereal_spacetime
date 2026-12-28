@@ -1,3 +1,4 @@
+import { SMALL_CORE } from "./controls";
 import {
   G,
   placedTilePolygon,
@@ -36,6 +37,7 @@ import {
 } from "@sidereal/sim/ship-connections";
 import {
   fastShipBuildProblems,
+  newBuildProblem,
   isUnfinishedShip,
   STOPS_FLYING,
 } from "@sidereal/sim/ship-build-check";
@@ -938,6 +940,32 @@ export function createShipDesign(
           (what) => sameSocket(what, old.what) && canReplace(id, what),
         ),
       };
+    },
+    /** Add just one, even with mirror placement on. Never close a walking route. */
+    addComputer(): string | undefined {
+      letGo();
+      const id = freshId(SMALL_CORE);
+      for (const [left, top, right, bottom] of floorsOf()) {
+        for (let y = Math.ceil(top); y + 1 <= bottom; y++) {
+          for (let x = Math.ceil(left); x + 1 <= right; x++) {
+            const command = {
+              do: "place" as const,
+              id,
+              what: SMALL_CORE,
+              at: [x, y] as [number, number],
+            };
+            if (canPlace(ship, command, { catalog, profile }).length) continue;
+            const trial = editVessel(ship, [command], { catalog, profile });
+            if (!trial.ok || newBuildProblem(ship, trial.document, catalog))
+              continue;
+            const refused = change("Add a Computer core SM", [command])[0];
+            if (refused) return refused.text;
+            selected = id;
+            return;
+          }
+        }
+      }
+      return "Make room for a core on the floor, clear of doors and paths.";
     },
     swapFor(what: string) {
       const old = pieces.find((p) => p.id === swapping?.id);

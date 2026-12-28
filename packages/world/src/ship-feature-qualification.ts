@@ -1,8 +1,8 @@
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
-import { REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
+import { FED_WAYFARER_PIN, REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
 
-const QUALIFIED_PASSENGER_BLUEPRINTS = new Set(
+const QUALIFIED_BLUEPRINTS = new Set(
   REGISTERED_PREFAB_PINS.map((pin) => pin.blueprintSha256),
 );
 type BuildDb = Partial<
@@ -24,8 +24,15 @@ export function shipFeatureQualified(
   db: BuildDb = {},
 ): boolean {
   if (feature !== "passengers" && feature !== "docking") return false;
+  // The historical authored model cannot load rooms independently. Its
+  // replacement is the layered Wayfarer plan. Keep docking for upgrades.
+  if (
+    feature === "passengers" &&
+    instance.blueprintSha256 === FED_WAYFARER_PIN.blueprintSha256
+  )
+    return false;
   return (
-    QUALIFIED_PASSENGER_BLUEPRINTS.has(instance.blueprintSha256) ||
+    QUALIFIED_BLUEPRINTS.has(instance.blueprintSha256) ||
     db.shipBuild?.id.find(shipBuildId(instance.id, instance.revision))
       ?.blueprintSha256 === instance.blueprintSha256
   );

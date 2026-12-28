@@ -40,6 +40,7 @@ it("contains the same landing inside the walking capsule or above the upper or l
           () => {
             const col = scene.meshes[0],
               bottom = 8 + (height ?? 0);
+            expect(arrivals.ownDeckY).toBe(8);
             expect(col.rotation.y).toBeCloseTo(root.rotation.y);
             expect(col.position.y - col.scaling.y * 3).toBeCloseTo(bottom);
             expect(col.position.y + col.scaling.y * 3).toBeCloseTo(
@@ -92,6 +93,7 @@ it("draws once for simultaneous arrivals and stops at sight loss without replay 
         throw Error("lost");
       }),
     ).toThrow("lost");
+    expect(arrivals.ownDeckY).toBeUndefined();
     expect(a.scaling.x).toBe(1);
     expect(b.scaling.x).toBe(1);
     arrivals.sync([], "a", 200);
@@ -173,6 +175,36 @@ it("joins a landing in progress without pulling a newly visible body up again", 
     expect(scene.meshes).toHaveLength(0);
     arrivals.sync([{ id: "b1", targetId: "b", ageMs: 2000 }], "other", 1100);
     expect(arrivals.active).toBe(false);
+  } finally {
+    engine.dispose();
+  }
+});
+
+it("gives the descending column time to appear before the body lands", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine),
+      root = new TransformNode("person", scene);
+    const arrivals = createRosterArrivals();
+    arrivals.own();
+    const heightAt = (fraction: number) => {
+      let height = 0;
+      arrivals.draw(
+        9000 + fraction * ENTRY_BEAM_MS,
+        () => ({ root }),
+        () => {
+          expect(scene.getMeshByName("entry-transit")).toBeTruthy();
+          height = root.scaling.y;
+        },
+      );
+      return height;
+    };
+    expect(heightAt(0)).toBeLessThan(0.001);
+    expect(heightAt(0.25)).toBeLessThan(0.001);
+    expect(heightAt(0.35)).toBeGreaterThan(0.1);
+    expect(heightAt(0.35)).toBeLessThan(0.9);
+    expect(heightAt(0.75)).toBe(1);
+    arrivals.dispose();
   } finally {
     engine.dispose();
   }

@@ -17,6 +17,7 @@ export interface DesignerReviewProps {
   readonly subtitle?: string;
   /** Goes in, comes out, moves and stays, each under its heading. */
   readonly changes: readonly ChangeItem[];
+  readonly warning?: CalloutProps;
   readonly prices: readonly DesignerPriceLine[];
   /** Label for the highlighted summary row; defaults to "To pay". */
   readonly totalLabel?: string;
@@ -104,12 +105,18 @@ export function createDesignerReview(ui: CanvasUI) {
           const split = r.w >= 760,
             side = split ? 372 : r.w,
             x = split ? r.x + r.w - side : r.x,
-            listH = split ? r.h : Math.min(320, 60 + p.changes.length * 52);
+            w = split ? r.w - side - 28 : r.w,
+            above = p.warning
+              ? drawCallout(ui, "designer-warning", { ...r, w }, p.warning) + 12
+              : 0,
+            listH = split
+              ? Math.max(120, r.h - above)
+              : Math.min(320, 60 + p.changes.length * 52);
           list.draw(
-            { x: r.x, y: r.y, w: split ? r.w - side - 28 : r.w, h: listH },
+            { x: r.x, y: r.y + above, w, h: listH },
             { changes: p.changes },
           );
-          let y = split ? r.y + 6 : r.y + listH + 14;
+          let y = split ? r.y + 6 : r.y + above + listH + 14;
           for (const line of p.prices)
             y += drawDesignerPriceLine(ui, { x, y, w: side }, line);
           drawSeparator(ui, { x, y: y + 2, w: side, h: 1 });
@@ -140,7 +147,7 @@ export function createDesignerReview(ui: CanvasUI) {
             drawCallout(ui, "designer-" + name, { x, y, w: side, h }, message);
             y += h + 12;
           }
-          return split ? Math.max(r.h, y - r.y) : y - r.y;
+          return split ? Math.max(above + listH, y - r.y) : y - r.y;
         },
       });
     },
