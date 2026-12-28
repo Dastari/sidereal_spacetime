@@ -11,6 +11,7 @@ import {
 } from "../packages/net/src/generated";
 import { SERVER_FAULT } from "../packages/sim/src/server-answer";
 import type { ownerSql } from "./lifecycle-smoke";
+import { PASS_VIEWS } from "./visibility-leak-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
 type Wait = (fn: () => boolean, message: string) => Promise<void>;
@@ -18,8 +19,6 @@ type Row = Record<string, unknown>;
 /** These end the session or make other characters. */
 const LEFT_OUT =
   /^(cancelPlayerLine|signOutGame|requestIdentityLink|acceptIdentityLink|bindGameSession|createCrewCharacter|createWithBackground|selectCharacter|enterLab)$/;
-/** Arguments of their own, or a floor that the caller has not reached. */
-const VIEWS_LEFT_OUT = ["areaShipExhaust", "areaShipMotion", "roomCrew"];
 const ROUNDS = 4,
   AT_ONCE = 8,
   /** Below what one player may ask in the long run. */
@@ -99,7 +98,7 @@ export async function oddCallsSmoke(
       );
     // Everything that the caller may read holds nothing of what the other one carries.
     const views = Object.keys(tables).filter(
-      (name) => !VIEWS_LEFT_OUT.includes(name),
+      (name) => !PASS_VIEWS.includes(name),
     );
     let applied = false;
     caller.connection

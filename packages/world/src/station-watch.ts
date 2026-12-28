@@ -143,6 +143,11 @@ export const watchFloors = (
   floorsOf(station)
     .filter((f) => f.beat.deck === deck)
     .map((f) => keyOf(stationId, f.beat));
+export const watchBeats = (station: CompiledStation, stationId: string) =>
+  floorsOf(station).map(({ beat }) => ({
+    arenaId: keyOf(stationId, beat),
+    beat,
+  }));
 
 // ------------------------------------------------------------------- incidents
 
@@ -741,8 +746,9 @@ export function watchSees(ctx: ReadContext) {
       .map((id) => own.stationId + MARK + id),
     // Told to behave is not the warning before fire.
     notice: own.stage && !own.harmMs ? "wary" : own.stage,
-    alarm:
-      ctx.db.watchSignalState?.stationId.find(own.stationId)?.alarm ??
-      alarmAt(ctx.db, own.stationId),
+    alarm: watchAlarm(ctx, own.stationId),
   };
 }
+export const watchAlarm = (ctx: Pick<ReadContext, "db">, stationId: string) =>
+  ctx.db.watchSignalState?.stationId.find(stationId)?.alarm ??
+  alarmAt(ctx.db, stationId);

@@ -85,6 +85,9 @@ import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
 import * as chat from "./player-chat";
 import { clean as plainText } from "./plain-text";
 import * as crewPasses from "./crew-passes";
+import * as crewReaders from "./crew-readers";
+import * as combatTold from "./combat-told";
+import * as crewLooks from "./crew-looks";
 import * as crewSpots from "./crew-spots";
 import * as areaPasses from "./area-passes";
 import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
@@ -1352,7 +1355,12 @@ const db = schema(
     crewPassSwitch: crewPasses.crewPassSwitch,
     crewReady: crewPasses.crewReady,
     stationSeen: crewPasses.stationSeen,
+    crewLook: crewLooks.crewLook,
+    crewDeed: crewLooks.crewDeed,
     crewSpot: crewSpots.crewSpot,
+    crewSpotRoom: crewSpots.crewSpotRoom,
+    crewPassGroup: crewReaders.crewPassGroup,
+    crewReader: crewReaders.crewReader,
     areaPassSwitch,
     areaReady,
     shipArea,
@@ -3450,6 +3458,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
     crewSpots.stepCrewSpots(ctx);
+    crewLooks.stepCrewLooks(ctx);
+    crewReaders.stepCrewReaders(ctx, secondChanged);
     screenFeeds.checkScreenWatchers(ctx);
     screenUseRules.checkScreenUse(ctx);
     if (!asleep && secondChanged) {
@@ -3917,9 +3927,12 @@ export const reloadWeapon = db.reducer(
  * reload, stun) of every body on the viewer's deck, the viewer included; see combat.ts. */
 export const visibleCombatActions = db.view(
   { name: "visible_combat_actions", public: true },
-  t.array(combat.combatActionProjection),
+  t.array(combatTold.combatActionProjection),
   auth.gameView((ctx) =>
-    combat.visibleCombatActions(ctx, passengerViews.visibleInteriorBodies(ctx)),
+    combatTold.visibleCombatActions(
+      ctx,
+      passengerViews.bodiesToTell(ctx, "fight"),
+    ),
   ),
 );
 
@@ -4910,7 +4923,7 @@ export const visibleActiveEffects = db.view(
   auth.gameView((ctx) =>
     itemEffects.visibleActiveEffects(
       ctx,
-      passengerViews.visibleInteriorBodies(ctx),
+      passengerViews.bodiesToTell(ctx, "fight"),
       drones.arenasInSight(ctx),
     ),
   ),
@@ -5828,6 +5841,31 @@ export const roomCrew = db.anonymousView(
   { pass: t.string() },
   t.array(passengerViews.interiorCrewProjection),
   (ctx, args) => crewPasses.roomCrew(placedContext(ctx), args),
+);
+/** Looks, last actions and effects of the same people, for the same pass (#2544). */
+export const roomLooks = db.anonymousView(
+  { name: "room_looks", public: true },
+  { pass: t.string() },
+  t.array(crewPresentation.crewPresentationProjection),
+  (ctx, args) => crewPasses.roomLooks(placedContext(ctx), args),
+);
+export const roomActions = db.anonymousView(
+  { name: "room_actions", public: true },
+  { pass: t.string() },
+  t.array(combatTold.combatActionProjection),
+  (ctx, args) => crewPasses.roomActions(placedContext(ctx), args),
+);
+export const roomEffects = db.anonymousView(
+  { name: "room_effects", public: true },
+  { pass: t.string() },
+  t.array(itemEffects.activeEffectProjection),
+  (ctx, args) => crewPasses.roomEffects(placedContext(ctx), args),
+);
+export const roomDrones = db.anonymousView(
+  { name: "room_drones", public: true },
+  { pass: t.string() },
+  t.array(droneTables.droneProjection),
+  (ctx, args) => crewPasses.roomDrones(placedContext(ctx), args),
 );
 export const currentInteriorCrew = db.view(
   { name: "current_interior_crew", public: true },
