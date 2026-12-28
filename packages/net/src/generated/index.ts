@@ -44,6 +44,7 @@ import AcceptSkillOfferReducer from "./accept_skill_offer_reducer";
 import ActivateInventoryHotbarReducer from "./activate_inventory_hotbar_reducer";
 import AimRepairDronesReducer from "./aim_repair_drones_reducer";
 import AimShipSpotReducer from "./aim_ship_spot_reducer";
+import AnswerFlightCallReducer from "./answer_flight_call_reducer";
 import AnswerLawReducer from "./answer_law_reducer";
 import ApplyShipDraftOperationReducer from "./apply_ship_draft_operation_reducer";
 import ApplySystemMapReducer from "./apply_system_map_reducer";
@@ -464,6 +465,7 @@ import OwnEvaTetherLinksRow from "./own_eva_tether_links_table";
 import OwnExplorationChunksRow from "./own_exploration_chunks_table";
 import OwnExposureRow from "./own_exposure_table";
 import OwnFactionsRow from "./own_factions_table";
+import OwnFlightCallsRow from "./own_flight_calls_table";
 import OwnGameShipAccessRow from "./own_game_ship_access_table";
 import OwnGiantDiscoveriesRow from "./own_giant_discoveries_table";
 import OwnGroundItemsRow from "./own_ground_items_table";
@@ -1131,6 +1133,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnFactionsRow),
+  ownFlightCalls: __table({
+    name: 'own_flight_calls',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnFlightCallsRow),
   ownGameShipAccess: __table({
     name: 'own_game_ship_access',
     indexes: [
@@ -2545,6 +2554,7 @@ const reducersSchema = __reducers(
   __reducerSchema("activate_inventory_hotbar", ActivateInventoryHotbarReducer),
   __reducerSchema("aim_repair_drones", AimRepairDronesReducer),
   __reducerSchema("aim_ship_spot", AimShipSpotReducer),
+  __reducerSchema("answer_flight_call", AnswerFlightCallReducer),
   __reducerSchema("answer_law", AnswerLawReducer),
   __reducerSchema("apply_ship_draft_operation", ApplyShipDraftOperationReducer),
   __reducerSchema("apply_system_map", ApplySystemMapReducer),

@@ -52,6 +52,7 @@ import { stationToWing } from "@sidereal/sim/station-structure";
 import { prepareDrawsAhead } from "../webgpu-pipeline-prewarm";
 import { framePassed } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
+import { opensForShip } from "../see-player";
 import type { StationMounts } from "../ship-activation";
 import type { StationField } from "../ship-shield-wave";
 import { stationThingId } from "@sidereal/content/station-things";
@@ -594,6 +595,7 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
   mesh.material = material;
   mesh.isPickable = false;
   mesh.parent = root;
+  opensForShip(mesh);
   paint();
   // The game's own typeface may still be loading.
   void document.fonts?.load("700 118px Rajdhani").then(
@@ -735,6 +737,7 @@ function createStation(
       yield* own.ahead("lane-gates", detail, gatePieces(laneGates(plan)));
     const gates = createLaneGates(own, lamps, plan);
     return {
+      kit,
       collars,
       pads,
       hatches,
@@ -955,6 +958,7 @@ function createStation(
         )
           changed = true;
       }
+      if (berths?.kit.settle(!state.inside)) changed = true;
       return changed;
     },
     levels: () =>

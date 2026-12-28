@@ -2588,6 +2588,16 @@ export const FieldWork = __t.object("FieldWork", {
 });
 export type FieldWork = __Infer<typeof FieldWork>;
 
+export const FlightCall = __t.object("FlightCall", {
+  shipId: __t.string(),
+  kind: __t.string(),
+  since: __t.i64(),
+  credits: __t.u64(),
+  reachM: __t.u32(),
+  seconds: __t.u32(),
+});
+export type FlightCall = __Infer<typeof FlightCall>;
+
 export const Freighter = __t.object("Freighter", {
   shipId: __t.string(),
   deliveryId: __t.string(),
@@ -3254,6 +3264,7 @@ export const MerchantCaptain = __t.object("MerchantCaptain", {
   fee: __t.u64(),
   alongside: __t.i64(),
   covered: __t.bool(),
+  called: __t.bool(),
 });
 export type MerchantCaptain = __Infer<typeof MerchantCaptain>;
 
@@ -3676,6 +3687,9 @@ export type OwnExposure = __Infer<typeof OwnExposure>;
 
 export const OwnFactions = __t.object("OwnFactions", {});
 export type OwnFactions = __Infer<typeof OwnFactions>;
+
+export const OwnFlightCalls = __t.object("OwnFlightCalls", {});
+export type OwnFlightCalls = __Infer<typeof OwnFlightCalls>;
 
 export const OwnFreightGoods = __t.object("OwnFreightGoods", {
   id: __t.string(),

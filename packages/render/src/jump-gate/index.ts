@@ -3,6 +3,8 @@
  * the light that opens. Everything stands where `@sidereal/content/jump-gates` says; the solid halves are
  * drawn like every station (`station/exterior.ts`). The server says what the gate does.
  */
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -178,8 +180,13 @@ export function createCurtain(
   const material = new ShaderMaterial(
     "jump-gate-light",
     scene,
-    { vertexSource: CURTAIN_VERTEX, fragmentSource: CURTAIN_FRAGMENT },
+    useNativeShaders(scene)
+      ? CURTAIN_VERTEXWGSL
+      : { vertexSource: CURTAIN_VERTEX, fragmentSource: CURTAIN_FRAGMENT },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position", "uv"],
       uniforms: ["worldViewProjection", "tint", "power", "time"],
       needAlphaBlending: true,
@@ -800,3 +807,51 @@ export function createJumpGates(
     },
   };
 }
+
+const CURTAIN_VERTEXWGSL = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+uniform worldViewProjection: mat4x4f;
+varying at: vec2f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.at = vertexInputs.uv;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.0);
+}`,
+  fragmentSource: /* wgsl */ `
+varying at: vec2f;
+uniform tint: vec3f;
+uniform power: f32;
+uniform time: f32;
+fn line(d: f32, w: f32) -> f32 {
+  return exp(-d * d / (w * w));
+}
+fn hash(p: vec2f) -> f32 {
+  return fract(sin(dot(p, vec2f(41.3, 289.1))) * 43758.5);
+}
+fn noise(p: vec2f) -> f32 {
+  let i = floor(p);
+  var f: vec2f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2f(1.0, 0.0)), f.x), mix(hash(i + vec2f(0.0, 1.0)), hash(i + vec2f(1.0, 1.0)), f.x), f.y);
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let bulge = sqrt(max(0.0, 1.0 - fragmentInputs.at.x * fragmentInputs.at.x));
+  let s = fragmentInputs.at.y / max(0.06, bulge * 0.92);
+  var lines: f32 = 0.0;
+  for (var i: i32 = -5; i <= 5; i++) {
+    let k = f32(i) / 5.0;
+    let wave = 0.012 * sin(fragmentInputs.at.x * 9.0 + uniforms.time * 2.0 + f32(i) * 1.7);
+    lines += (0.3 + 0.3 * (1.0 - abs(k))) * line(s - k * uniforms.power - wave, 0.022 / max(0.35, bulge));
+  }
+  let body = (1.0 - smoothstep(0.0, 1.0, abs(s))) * uniforms.power * uniforms.power;
+  let n = noise(vec2f(fragmentInputs.at.x * 7.0 + uniforms.time * 0.3, s * 5.0)) * 0.6 + noise(vec2f(fragmentInputs.at.x * 18.0, s * 14.0 - uniforms.time)) * 0.4;
+  let core = line(s, 0.16) * uniforms.power * uniforms.power;
+  let side = pow(abs(fragmentInputs.at.x), 10.0) * bulge * uniforms.power * (1.0 - smoothstep(0.1, 1.0, abs(fragmentInputs.at.y) * 1.6));
+  lines *= 0.35 + 0.65 * uniforms.power;
+  let light = uniforms.tint * (lines * 0.9 + body * (0.18 + 0.5 * n) + side) + mix(uniforms.tint, vec3f(1.0), 0.75) * core * (0.55 + 0.5 * n);
+  fragmentOutputs.color = vec4f(light * (1.0 - smoothstep(0.9, 1.0, abs(fragmentInputs.at.y))) * smoothstep(0.0, 0.1, uniforms.power), 1.0);
+}`,
+};

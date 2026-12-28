@@ -11,7 +11,8 @@ import {
 } from "./tactical-map-bodies";
 import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import { hostile, type FactionRow } from "./factions";
-import { palette, type CanvasUI } from "./toolkit";
+import { palette, visualStateEqual, type CanvasUI } from "./toolkit";
+import { flightHudPixels } from "./flight-diagnostics-hud";
 import { exitBar, markerColors, objectiveStar } from "./edge-markers";
 import {
   contactColor,
@@ -689,9 +690,22 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     if (menuIsOpen(ui, MENU)) closeMenu(ui);
   };
   // Live contacts are pulled, unlike survey and navigation changes. Keep
-  // polling at 10 Hz, without redrawing the chart for another empty scan.
+  // polling at 10 Hz, without redrawing the chart when none of them moved a pixel.
   let lastScan = -1,
-    hadContacts = false;
+    scan = "";
+  /** Where the live contacts stand and how they look, in pixels and degrees. */
+  const scanned = () =>
+    (actions.chartContacts?.() ?? [])
+      .map((q) =>
+        JSON.stringify({
+          ...q,
+          ...onPixel(q),
+          hull: !!q.hull,
+          heading: Math.round((q.heading * 180) / Math.PI),
+          pingS: q.pingS && Math.ceil(contactShare(contactLook(q)) * 24),
+        }),
+      )
+      .join();
   function revision() {
     if (view.moving) return String(performance.now());
     // A ping runs over the chart as smoothly as over the picture.
@@ -703,9 +717,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     const tick = Math.floor(performance.now() / 100);
     if (tick !== lastScan) {
       lastScan = tick;
-      if (!hadContacts) hadContacts = actions.chartContacts().length > 0;
+      scan = scanned();
     }
-    return hadContacts ? "scan" + tick : "map";
+    return "map" + scan;
   }
   function close() {
     dismiss();
@@ -732,10 +746,36 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     actions.autopilot?.();
   }
 
+  /** The place of the ship in whole pixels of the screen. The chart that follows it stands still
+   * until the ship is a pixel further, and nothing on it is painted for less. */
+  const onPixel = ({ x, y }: Point, { scale } = view.camera): Point => {
+    const step = scale * ui.devicePixel;
+    return { x: Math.round(x / step) * step, y: Math.round(y / step) * step };
+  };
+  /** What the chart shows of a state. */
+  const looks = (s: GameUIState) => {
+      const at = onPixel({ x: s.x ?? 0, y: s.y ?? 0 });
+      return {
+        ...flightHudPixels(s),
+        ...{ x: at.x, y: at.y, speed: undefined },
+        ...{ shipHud: undefined, helmLine: undefined, shipTrouble: undefined },
+      };
+    },
+    /** The distances in words, which change without anything that moves. */
+    distances = ({ x = 0, y = 0, tactical, objective }: GameUIState) =>
+      [
+        tactical?.waypoint,
+        objective,
+        menu?.point,
+        ...(tactical?.stations ?? []),
+      ]
+        .map((to) => to && range({ x, y }, to) + bearing({ x, y }, to))
+        .join();
   /** Everything on the chart this frame, and where it stands on the screen. */
   function read(
     state: GameUIState,
     ship: Point,
+    own: Point,
     goal: Point | undefined,
     { pixel: at, rect: r }: MapFrame,
   ) {
@@ -746,7 +786,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     const scanner = survey?.scanner;
     const destinations = known(state);
     const marks = layoutBodies(destinations, project, r.w, r.h);
-    const pixel = project(ship);
+    const pixel = project(own);
     // Separate the helm glyph from a planet directly below it, keeping
     // navigation, bearing and the line endpoint at the real world position.
     const docked = marks.some(
@@ -871,8 +911,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     // After the waypoint: where both are one place, the menu is that of the waypoint.
     if (objective) targets.push(objective);
     const contacts = new Map<string, ChartContact>();
-    const scanned = [...(actions.chartContacts?.() ?? [])];
-    hadContacts = scanned.length > 0;
+    const seen = [...(actions.chartContacts?.() ?? [])];
     for (const echo of scanner?.echoes ?? []) {
       if (echo.platform && station) continue;
       if (
@@ -886,7 +925,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       )
         continue;
       const away = Math.hypot(ship.x - echo.x, ship.y - echo.y);
-      scanned.push({
+      seen.push({
         ...echo,
         shipId: "echo:" + echo.contactId,
         distant: true,
@@ -898,7 +937,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           units(Math.round(away / 100) * 100),
       });
     }
-    scanned.sort(
+    seen.sort(
       (a, b) =>
         Number(b.hostile) - Number(a.hostile) ||
         // What else is there has the place first.
@@ -911,7 +950,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       targets.some(
         (t) => Math.hypot(t.pixel.x - q.x, t.pixel.y - q.y) < t.radius + 18,
       );
-    for (const contact of scanned) {
+    for (const contact of seen) {
       const id = "contact:" + contact.shipId;
       const real = project(contact);
       if (
@@ -1964,6 +2003,15 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     },
     close,
     revision,
+    /** What of the open chart differs between two states: all of it, only distances in words, or
+     * nothing that anybody could see. */
+    differs(prev: GameUIState, next: GameUIState) {
+      return !visualStateEqual(looks(prev), looks(next))
+        ? "chart"
+        : distances(prev) !== distances(next)
+          ? "words"
+          : undefined;
+    },
     togglePilot,
     show,
     scroll(delta: number, x: number, y: number) {
@@ -1989,7 +2037,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         show(state);
       }
       ui.modal = true;
+      // How old something is stands in words too.
+      ui.wake(10_000);
       const ship = { x: state.x, y: state.y },
+        own = onPixel(ship),
         goal = nav.waypoint,
         r = { x: 0, y: 0, w: ui.width, h: ui.height };
       let chart!: Chart,
@@ -2058,7 +2109,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         r,
         { bounds: bounds(state, ship, goal) },
         {
-          follow: [ship.x, ship.y],
+          follow: [own.x, own.y],
           // The status line and the waypoint panel lie under the tools.
           tools: ui.phone ? false : { bottom: ui.width >= 780 ? 0 : 52 },
           onPlace: ([px, py], x, y) => choose({ x: px, y: py }, x, y, false),
@@ -2066,7 +2117,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           under: (frame) => {
             written = [];
             names = [];
-            chart = read(state, ship, goal, frame);
+            chart = read(state, ship, own, goal, frame);
             const { scale } = frame.camera,
               c = ui.ctx;
             survey?.focus(frame.camera.x, frame.camera.y);
@@ -2093,7 +2144,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             written.push(...drawHarms(ui, nav.harms ?? [], chart.project));
             drawLeadAreas(ui, r, nav.leads ?? [], chart.project, scale);
             drawRadiation(chart);
-            drawReach(state, ship, chart);
+            drawReach(state, own, chart);
             drawPings(chart);
             for (const mark of chart.marks)
               if (chart.gravity.has(mark.id))

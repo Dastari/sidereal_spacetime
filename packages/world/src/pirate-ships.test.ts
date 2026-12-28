@@ -1,3 +1,9 @@
+import { changeMoney, moneyOf } from "./wallet";
+import { CREDITS } from "@sidereal/content/currencies";
+import type { ownFlightCalls } from "./flight-calls";
+import { addShipMotion } from "./ship-place";
+import { roomForTraffic } from "./traffic-watch";
+import { ENCOUNTERS } from "@sidereal/content/economy-private";
 import { expect, test } from "vitest";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
@@ -285,7 +291,7 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
   expect(v.db.characterProgress.characterId.find(v.characterId)).toMatchObject({
     gainDeed: "Pirate beaten",
   });
-  expect(v.news()!.stage).toBe("beaten");
+  expect(v.news()).toBeUndefined(); // It fled beyond local sight before it stopped.
   const pile = [...v.db.salvageContainer.by_system.filter(ACUBENS.id)].find(
     ({ sourceId, kind }) =>
       kind === "ship_wreck" ? sourceId === warned.shipId : false,
@@ -316,6 +322,7 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
   v.move({ x: x + 200, y, vx: 0, vy: 0 });
   v.stepWorldTicks(40);
   expect(v.db.ship.id.find(warned.shipId)).toBeTruthy();
+  expect(v.news()?.stage).toBe("beaten");
   v.move({ x: x + 5_000, y });
   v.stepWorldTicks(40);
   expect(v.db.ship.id.find(warned.shipId)).toBeNull();
@@ -540,7 +547,7 @@ test("the supply ship of the depot flies between the ice rocks, unloads there an
   expect(v.db.ship.id.find(shipId)).toBeNull();
 }, 240_000);
 
-test("a pirate attacks the supply ship, everybody hears its call, and it flees with its goods", () => {
+test("a pirate attacks the supply ship, only witnesses identify it, and it flees with its goods", () => {
   const v = visit("pirate-robs", { cargo: false });
   v.move({ x: BASE.x + 1_000, y: BASE.y });
   v.until(() => !!v.pirate(), 160);
@@ -552,7 +559,13 @@ test("a pirate attacks the supply ship, everybody hears its call, and it flees w
   v.until(() => v.pirate()!.stage === "warning", 40);
   expect(v.pirate()!.targetShipId).toBe(s.hauler()!.shipId);
   expect(v.news()).toBeUndefined();
-  v.until(() => v.news()?.stage === "hunting", 600);
+  v.until(() => v.pirate()?.stage === "attack", 600);
+  expect(v.news()).toBeUndefined();
+  const hit = s.where(),
+    hunter = v.at();
+  v.move({ x: (hit.x + hunter.x) / 2 + 50, y: (hit.y + hunter.y) / 2 });
+  v.until(() => v.news()?.stage === "hunting", 300);
+  v.move({ x: BASE.x + 1_000, y: BASE.y });
   v.until(() => s.hauler()!.stage === "fleeing", 900);
   expect(s.hauler()!.threatShipId).toBe(v.pirate()!.shipId);
   // The depot has nothing to say to a pirate.
@@ -560,3 +573,95 @@ test("a pirate attacks the supply ship, everybody hears its call, and it flees w
   expect(s.delivery().goods).toBe(goods);
   expect(s.delivery().arrivesMicros).toBeGreaterThan(arrivesMicros);
 }, 240_000);
+
+test("a warning is one offer to the current helm at the quoted price", () => {
+  const v = visit("pirate-passage");
+  v.until(() => !!v.pirate(), 160);
+  near(v);
+  v.until(() => v.pirate()!.stage === "warning", 40);
+  const { db, characterId, pilot } = v;
+  v.operator((ctx) =>
+    changeMoney(ctx, ctx.db.character.id.find(characterId)!, {
+      currency: CREDITS,
+      delta: 100n,
+      reason: "test",
+      operationId: "test-funds",
+    }),
+  );
+  const call = (worldModule.ownFlightCalls as unknown as typeof ownFlightCalls)(
+    v.harness.viewContext(pilot.auth),
+  )[0]!;
+  expect(call.kind).toBe("toll");
+  const pay = (credits: bigint) =>
+    v.run(pilot.auth, (ctx) =>
+      worldModule.answerFlightCall(ctx, {
+        shipId: call.shipId,
+        since: call.since,
+        kind: call.kind,
+        credits,
+        sequence: v.next(),
+      }),
+    );
+  const balance = () => moneyOf(db, characterId, CREDITS).balance,
+    start = balance();
+  expect(() => pay(call.credits - 1n)).toThrow();
+  expect(balance()).toBe(start);
+  pay(call.credits);
+  expect(v.pirate()!.stage).toBe("leaving");
+  expect(() => pay(call.credits)).toThrow();
+  expect(balance()).toBe(start - call.credits);
+  expect(db.pirateBase.id.find(v.base.id)?.loot).toBe(Number(call.credits));
+}, 90000);
+
+test("an attack cannot carry over to a new victim or keep flying without witnesses", () => {
+  const v = visit("new-warning");
+  v.until(() => !!v.pirate(), 160);
+  near(v);
+  v.until(() => v.pirate()!.stage === "warning", 40);
+  const old = v.pirate()!;
+  v.operator((ctx) =>
+    ctx.db.pirateShip.shipId.update({
+      ...old,
+      stage: "attack",
+      targetShipId: "previous",
+    }),
+  );
+  v.stepWorldTicks(6);
+  expect(v.pirate()).toMatchObject({
+    stage: "warning",
+    targetShipId: v.shipId,
+  });
+  expect(v.pirate()!.stageMicros).toBeGreaterThan(old.stageMicros);
+  v.move({ x: BASE.x + 20000, y: BASE.y + 20000, vx: 0, vy: 0 });
+  v.stepWorldTicks(6);
+  expect(v.pirate()).toBeUndefined();
+});
+
+test("freighters, raiders and the Watch share a system limit and leave wrecks out of it", () => {
+  const v = visit("flight-limit");
+  v.until(() => !!v.pirate(), 160);
+  const source = v.pirate()!,
+    motion = v.at();
+  v.operator((ctx) => {
+    const db = ctx.db;
+    for (let i = 1; i < ENCOUNTERS.flying; i++) {
+      const shipId = "traffic-" + i;
+      addShipMotion(db, { ...motion, shipId });
+      db.freighter.insert({
+        shipId,
+        deliveryId: shipId,
+        stationId: "",
+        arrivesMicros: 1n,
+        stage: "hauling",
+        stageMicros: 1n,
+        threatShipId: "",
+        stuckMicros: 0n,
+        aloneMicros: 0n,
+      });
+    }
+    expect(roomForTraffic(db, motion.systemId)).toBe(false);
+    expect(roomForTraffic(db, motion.systemId, true)).toBe(false);
+    db.pirateShip.shipId.update({ ...source, stage: "beaten" });
+    expect(roomForTraffic(db, motion.systemId, true)).toBe(true);
+  });
+});

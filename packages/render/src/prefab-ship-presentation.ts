@@ -34,6 +34,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { fetchAhead } from "./asset-downloads";
 import { shipModelUrls } from "./prefab-ship/ship-models";
 import { buildShadersAhead } from "./mesh-readiness";
+import { shaderBudget } from "./shader-budget";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { sharedShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
@@ -320,9 +321,6 @@ export async function loadPrefabShipPresentation(
       {
         plume: controls.plume,
         mounts: doc.mounts,
-        onGlowMesh(mesh) {
-          includeGlowMesh(mesh);
-        },
       },
     );
     cleanups.push(() => exhaust.dispose());
@@ -461,9 +459,8 @@ export async function loadPrefabShipPresentation(
       detail,
     );
     cleanups.push(() => glowBatches.dispose());
-    // Exhaust templates exist before the first achieved output. Register
-    // their ownership before adapt() can mistake the hidden source for a
-    // black-mask occluder; replacements are registered by onGlowMesh above.
+    // The flames exist before the first achieved output. Register them before
+    // adapt() can mistake a hidden one for a black-mask occluder.
     const glowing = new Set<AbstractMesh>();
     const trackedGlow = new Set<AbstractMesh>();
     const includeGlowMesh = (mesh: AbstractMesh) => {
@@ -481,7 +478,7 @@ export async function loadPrefabShipPresentation(
         glow.removeIncludedOnlyMesh(mesh as Mesh);
       });
     };
-    for (const mesh of exhaust.glowMeshes()) includeGlowMesh(mesh);
+    for (const mesh of exhaust.meshes()) includeGlowMesh(mesh);
     let adaptedMeshes: AbstractMesh[] = [];
     const warmedMeshes = new WeakSet<AbstractMesh>();
     let warmedPipelineMeshes = new WeakSet<AbstractMesh>();
@@ -677,13 +674,20 @@ export async function loadPrefabShipPresentation(
       setWounds(text) {
         const whole = woundText === "";
         woundText = text;
-        // From outside all that a hit needs is made ready while the ship is whole.
-        if (!wounds && !text && (interior || text === undefined)) return false;
+        // All that a hit needs is made ready while the ship is whole, best in a calm moment aboard.
+        if (
+          !wounds &&
+          !text &&
+          (text === undefined ||
+            (interior && shaderBudget(scene).due("background")))
+        )
+          return false;
         if (!wounds) {
           wounds = createShipWoundLayer(scene, view.root, doc, catalog, {
             view: interior ? "deck" : "flight",
             hide: createHiddenPieces(view.root),
             outside: systems.outside,
+            closed: (draw) => handle.withHullClosed(draw),
           });
           // The first damage of a whole ship is news.
           if (whole) wounds.set("");

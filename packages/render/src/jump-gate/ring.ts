@@ -3,6 +3,8 @@
  * camera always sees the ship, with field coils that turn inside them and light that runs from ring to
  * ring into the last one, or back into the first one for a ship that comes out. All four rings are one set of meshes, drawn four times.
  */
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -391,8 +393,13 @@ function lightMesh(scene: Scene, rings: readonly number[]) {
   const material = new ShaderMaterial(
     "jump-gate-ring-light",
     scene,
-    { vertexSource: VERTEX, fragmentSource: FRAGMENT },
+    useNativeShaders(scene)
+      ? nativeSource
+      : { vertexSource: VERTEX, fragmentSource: FRAGMENT },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position", "uv", "uv2"],
       uniforms: ["worldViewProjection", "tint", "power", "time"],
       needAlphaBlending: true,
@@ -482,3 +489,73 @@ export function repeatRing(mesh: Mesh, rings: readonly number[]) {
   );
   mesh.thinInstanceSetBuffer("matrix", matrices, 16, true);
 }
+
+const nativeSource = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+attribute uv2: vec2f;
+uniform worldViewProjection: mat4x4f;
+varying at: vec2f;
+varying part: vec2f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.at = vertexInputs.uv;
+  vertexOutputs.part = vertexInputs.uv2;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.0);
+}`,
+  fragmentSource: /* wgsl */ `
+varying at: vec2f;
+varying part: vec2f;
+uniform tint: vec3f;
+uniform power: f32;
+uniform time: f32;
+fn hash(p: vec2f) -> f32 {
+  return fract(sin(dot(p, vec2f(41.3, 289.1))) * 43758.5);
+}
+fn noise(p: vec2f) -> f32 {
+  let i = floor(p);
+  var f: vec2f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2f(1.0, 0.0)), f.x), mix(hash(i + vec2f(0.0, 1.0)), hash(i + vec2f(1.0, 1.0)), f.x), f.y);
+}
+fn cloud(p: vec2f) -> f32 {
+  return noise(p) * 0.55 + noise(p * 2.1 + 3.0) * 0.3 + noise(p * 4.3 + 7.0) * 0.15;
+}
+fn bump(d: f32, w: f32) -> f32 {
+  return exp(-d * d / (w * w));
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let white = vec3f(1.0);
+  var light: vec3f = vec3f(0.0);
+  let lit = smoothstep(fragmentInputs.part.y * 0.2, fragmentInputs.part.y * 0.2 + 0.25, uniforms.power);
+  let gate = smoothstep(0.55, 1.0, uniforms.power);
+  let r = length(fragmentInputs.at);
+  if (fragmentInputs.part.x < 1.5) {
+    let a = select(0.0, atan2(fragmentInputs.at.y, fragmentInputs.at.x), r > 0.001);
+    let edge = bump(r - 0.965, 0.018);
+    let inner = smoothstep(0.62, 1.0, r) * (1.0 - smoothstep(0.965, 0.985, r));
+    let hair = pow(0.5 + 0.5 * sin(a * 26.0 + 8.0 * cloud(fragmentInputs.at * 5.0 + uniforms.time * 0.4)), 10.0) * inner * inner;
+    light = (uniforms.tint * (edge * 1.1 + inner * inner * 0.34) + mix(uniforms.tint, white, 0.6) * (hair * 0.8 + edge * 0.5)) * lit;
+    if (fragmentInputs.part.x > 0.5) {
+      let wind = a * 3.0 + 9.0 * log(r + 0.06) + uniforms.time * 2.2;
+      let arms = pow(0.5 + 0.5 * sin(wind + 3.0 * cloud(fragmentInputs.at * 3.0)), 3.0);
+      let fine = pow(0.5 + 0.5 * sin(wind * 4.0 + 6.0 * cloud(fragmentInputs.at * 6.0 + 2.0)), 7.0);
+      let fall = 1.0 - smoothstep(0.75, 0.97, r);
+      let eye = smoothstep(0.1, 0.17, r);
+      light += (uniforms.tint * (arms * 0.75 + 0.14) * fall * eye + mix(uniforms.tint, white, 0.65) * (fine * 0.55 * fall * eye * (1.2 - r) + bump(r - 0.17, 0.05) * 1.6)) * gate;
+    }
+  } else if (fragmentInputs.part.x < 2.5) {
+    let row = fragmentInputs.at.x * 90.0;
+    let h = hash(vec2f(floor(row), 3.0));
+    let x = fract(row) - 0.5;
+    let run = fract(fragmentInputs.at.y * 1.4 - uniforms.time * (0.7 + 0.6 * h) + h * 7.0);
+    let on = step(0.62, h) * smoothstep(0.0, 0.5, run) * (1.0 - smoothstep(0.97, 1.0, run));
+    light = mix(uniforms.tint, white, 0.45) * on * exp(-x * x * 22.0) * (0.25 + 0.9 * fragmentInputs.at.y) * smoothstep(0.0, 0.06, fragmentInputs.at.y) * 0.8 * gate;
+  } else {
+    light = mix(uniforms.tint, white, 0.25) * (0.03 + 1.1 * lit) * (0.75 + 0.25 * sin(fragmentInputs.at.x * 50.0 - uniforms.time * 9.0));
+  }
+  fragmentOutputs.color = vec4f(light, 1.0);
+}`,
+};

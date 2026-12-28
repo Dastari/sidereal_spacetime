@@ -28,6 +28,7 @@ import {
 import { machineCover } from "../machine-damage";
 import { setMeshRole } from "../mesh-roles";
 import { alwaysOpens } from "../see-player";
+import { createAtRest } from "../station/at-rest";
 import { stationGunOrigins } from "../station-gun-origins";
 
 /** A gun looks ahead again so long after its last shot. */
@@ -76,7 +77,8 @@ export function createStationGuns(
 ) {
   const root = new TransformNode("station-guns", scene);
   root.parent = parent;
-  const materials = createGunMaterials(scene, factionId);
+  const materials = createGunMaterials(scene, factionId),
+    rest = createAtRest("station-guns", root);
   let plasmaMaterials: GunMaterials | undefined;
   interface Gun {
     id: string;
@@ -340,10 +342,18 @@ export function createStationGuns(
         }
         gun.firing = false;
       }
+      // The guns that nobody uses are one draw, however many parts and weapons they have.
+      if (
+        rest.update(
+          [...guns.values()].flatMap((gun) => gun.looks.get(gun.look) ?? []),
+        )
+      )
+        changed = true;
       return changed;
     },
     dispose() {
       disposed = true;
+      rest.dispose();
       root.dispose();
       for (const mesh of lit.values()) mesh.dispose();
       for (const parts of loaded.values())

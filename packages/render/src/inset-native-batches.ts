@@ -17,6 +17,7 @@ import {
 import { transformAuthoredVertices } from "./structural-batches";
 import { insetNativeMaterialKey } from "./inset-native-materials";
 import { finishSteps } from "./steps";
+import { farOfJoined, watchDetail } from "./screen-detail";
 const controls = new WeakMap<AbstractMesh, (visibility: number) => void>();
 export function applyInsetBatchedVisibility(
   mesh: AbstractMesh,
@@ -166,8 +167,7 @@ function rawPoints(geom: Mesh, kinds: readonly string[]): Points | undefined {
     vertices,
   };
 }
-function movedPoints(geom: Mesh, matrix: Matrix): Points {
-  const data = VertexData.ExtractFromMesh(geom, true, true);
+function movedPoints(data: VertexData, matrix: Matrix): Points {
   if (!isStill(matrix)) transformAuthoredVertices(data, matrix);
   const vertices = data.positions!.length / 3;
   return {
@@ -255,7 +255,11 @@ interface Item {
   mesh: AbstractMesh;
   geom: Mesh;
   points: Points;
+  /** What is drawn of it while it is small on the screen. */
+  far?: Points;
 }
+const verticesOf = ({ points, far }: Item) =>
+  points.vertices + (far?.vertices ?? 0);
 
 /** View-scoped exact opaque material batches. Authored channels are baked once
  * into ship-local coordinates; only index ranges change for visibility. Faded
@@ -362,14 +366,51 @@ export function* insetNativeBatchSteps(
       partId: string;
       start: number;
       count: number;
+      far?: { start: number; count: number };
     }[];
     indices: Uint16Array | Uint32Array;
     buffer: Uint16Array | Uint32Array;
     last: string;
+    /** False while it is so small on the screen that what has a far version shows it. */
+    near: boolean;
   }[] = [];
   let disposed = false,
     finished = false,
     vertexBudget = 0;
+  const show = (batch: (typeof batches)[number]) => {
+    if (batch.mesh.isDisposed()) return;
+    const active = batch.members.filter(
+      (m) =>
+        !m.mesh.isDisposed() &&
+        isEnabledWithin(m.mesh, parent) &&
+        m.mesh.visibility === 1,
+    );
+    const key =
+      active.map((m) => m.mesh.uniqueId).join(",") + (batch.near ? "" : ":far");
+    if (key === batch.last) return;
+    batch.last = key;
+    let offset = 0;
+    const placements: {
+      start: number;
+      count: number;
+      placementId: string;
+    }[] = [];
+    for (const m of active) {
+      const { start, count } = (!batch.near && m.far) || m;
+      batch.buffer.set(batch.indices.subarray(start, start + count), offset);
+      if (m.partId)
+        placements.push({
+          start: offset / 3,
+          count: count / 3,
+          placementId: m.partId,
+        });
+      offset += count;
+    }
+    batch.mesh.metadata.trianglePlacements = placements;
+    batch.mesh.setEnabled(offset > 0);
+    if (offset)
+      batch.mesh.updateIndices(batch.buffer.subarray(0, offset), 0, false);
+  };
   try {
     parent.computeWorldMatrix(true);
     const inverse = Matrix.Invert(parent.getWorldMatrix());
@@ -381,7 +422,7 @@ export function* insetNativeBatchSteps(
       tileTag = "",
     ): Generator<void, void> {
       if (!items.length) return;
-      const vertices = items.reduce((n, { points }) => n + points.vertices, 0);
+      const vertices = items.reduce((n, item) => n + verticesOf(item), 0);
       if (
         !vertices ||
         vertices > 1_000_000 ||
@@ -398,9 +439,20 @@ export function* insetNativeBatchSteps(
           count: points.indices.length,
         };
         start += member.count;
-        return member;
+        return member as (typeof batches)[number]["members"][number];
       });
-      const { channels, indices } = joined(items.map(({ points }) => points));
+      const nearIndices = start;
+      // The far versions lie behind all near ones.
+      const fars = items.flatMap(({ far }, i) => {
+        if (!far) return [];
+        members[i]!.far = { start, count: far.indices.length };
+        start += far.indices.length;
+        return [far];
+      });
+      const { channels, indices } = joined([
+        ...items.map(({ points }) => points),
+        ...fars,
+      ]);
       yield;
       const { mesh: source, geom: sourceGeom } = items[0]!,
         name = `${prefix}${tileTag}--${source.name}`,
@@ -447,13 +499,20 @@ export function* insetNativeBatchSteps(
         ],
       };
       for (const { mesh } of members) acceptedSet.add(mesh);
-      batches.push({
+      const made: (typeof batches)[number] = {
         mesh: batch,
         members,
         indices,
-        buffer: indices.slice(),
+        buffer: indices.slice(0, nearIndices),
         last: "uninitialized",
-      });
+        near: true,
+      };
+      batches.push(made);
+      if (fars.length)
+        watchDetail(scene, batch, (near) => {
+          made.near = near;
+          show(made);
+        });
       vertexBudget += vertices;
       yield;
     };
@@ -493,7 +552,10 @@ export function* insetNativeBatchSteps(
       )
         continue;
       const extracted: Item[] = [],
-        still = valid.every(({ matrix }) => isStill(matrix)),
+        // A far version is worked out as floats, and lies in the same buffers.
+        still = valid.every(
+          ({ geom, matrix }) => isStill(matrix) && !farOfJoined(geom),
+        ),
         kinds = still ? valid[0]!.geom.getVerticesDataKinds() : [],
         raw = still && valid.map(({ geom }) => rawPoints(geom, kinds)),
         // All of one form can be laid side by side as they are.
@@ -504,8 +566,18 @@ export function* insetNativeBatchSteps(
           );
       let copied = 0;
       for (const [i, { mesh, geom, matrix }] of valid.entries()) {
-        const points = alike ? raw[i]! : movedPoints(geom, matrix);
-        extracted.push({ mesh, geom, points });
+        const points = alike
+            ? raw[i]!
+            : movedPoints(VertexData.ExtractFromMesh(geom, true, true), matrix),
+          plain = farOfJoined(geom),
+          far = plain && movedPoints(plain.clone(), matrix);
+        extracted.push({
+          mesh,
+          geom,
+          points,
+          // What it has to say must be the same as in the near version, or it does not join it.
+          far: far && formatOf(far) === formatOf(points) ? far : undefined,
+        });
         if (alike || (copied += points.vertices) < STEP_VERTICES) continue;
         copied = 0;
         yield;
@@ -566,14 +638,16 @@ export function* insetNativeBatchSteps(
       }
       yield;
       const tileMap = new Map<string, Item[]>();
-      for (const { mesh, geom, points } of extracted) {
+      for (const { mesh, geom, points, far } of extracted) {
         const pos = points.positions;
         const idx = points.indices;
         const perTile = new Map<string, number[]>();
         for (let t = 0; t < idx.length; t += 3) {
-          const a = idx[t]! * 3,
-            b = idx[t + 1]! * 3,
-            c = idx[t + 2]! * 3;
+          // A thing with a far version stays whole, where its first triangle is.
+          const own = far ? 0 : t,
+            a = idx[own]! * 3,
+            b = idx[own + 1]! * 3,
+            c = idx[own + 2]! * 3;
           const cx = (pos[a]! + pos[b]! + pos[c]!) / 3;
           const cz = (pos[a + 2]! + pos[b + 2]! + pos[c + 2]!) / 3;
           const tx = Math.min(
@@ -602,13 +676,14 @@ export function* insetNativeBatchSteps(
             geom,
             points:
               perTile.size === 1 ? points : slicePoints(points, triIndices),
+            far,
           });
         }
       }
       const slicedEntries = [...tileMap.entries()].map(([tag, bucket]) => ({
         tag,
         bucket,
-        vertices: bucket.reduce((n, { points }) => n + points.vertices, 0),
+        vertices: bucket.reduce((n, item) => n + verticesOf(item), 0),
       }));
       const slicedTotal = slicedEntries.reduce((n, e) => n + e.vertices, 0);
       const uintIndices = scene.getEngine().getCaps().uintIndices;
@@ -623,42 +698,7 @@ export function* insetNativeBatchSteps(
         yield* emitBatch(bucket, tag);
     }
     const update = () => {
-      if (disposed) return;
-      for (const batch of batches) {
-        if (batch.mesh.isDisposed()) continue;
-        const active = batch.members.filter(
-          (m) =>
-            !m.mesh.isDisposed() &&
-            isEnabledWithin(m.mesh, parent) &&
-            m.mesh.visibility === 1,
-        );
-        const key = active.map((m) => m.mesh.uniqueId).join(",");
-        if (key === batch.last) continue;
-        batch.last = key;
-        let offset = 0;
-        const placements: {
-          start: number;
-          count: number;
-          placementId: string;
-        }[] = [];
-        for (const m of active) {
-          batch.buffer.set(
-            batch.indices.subarray(m.start, m.start + m.count),
-            offset,
-          );
-          if (m.partId)
-            placements.push({
-              start: offset / 3,
-              count: m.count / 3,
-              placementId: m.partId,
-            });
-          offset += m.count;
-        }
-        batch.mesh.metadata.trianglePlacements = placements;
-        batch.mesh.setEnabled(offset > 0);
-        if (offset)
-          batch.mesh.updateIndices(batch.buffer.subarray(0, offset), 0, false);
-      }
+      if (!disposed) batches.forEach(show);
     };
     before?.dispose();
     for (const mesh of acceptedSet) takeOver(mesh);

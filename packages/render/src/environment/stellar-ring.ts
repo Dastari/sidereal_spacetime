@@ -1,3 +1,6 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
+import * as wgsl from "./shaders-wgsl";
 import type { Scene } from "@babylonjs/core/scene";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -72,8 +75,13 @@ export function createRadiationRing(scene: Scene) {
   const material = new ShaderMaterial(
     "star-radiation",
     scene,
-    { vertexSource, fragmentSource },
+    useNativeShaders(scene)
+      ? { vertexSource: vertexSourceWGSL, fragmentSource: fragmentSourceWGSL }
+      : { vertexSource, fragmentSource },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position"],
       uniforms: [
         ...["viewProjection", "middle", "bearing", "reach"],
@@ -131,3 +139,42 @@ export function createRadiationRing(scene: Scene) {
     },
   };
 }
+
+const vertexSourceWGSL = /* wgsl */ `
+attribute position: vec3f;
+uniform viewProjection: mat4x4f;
+uniform middle: vec2f;
+uniform bearing: f32;
+uniform reach: f32;
+varying vAt: vec2f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  let at = vec2f(vertexInputs.position.x * ${HALF_M}., vertexInputs.position.y);
+  let a = uniforms.bearing + at.x / uniforms.reach;
+  let r = uniforms.reach + at.y;
+  vertexOutputs.vAt = at;
+  vertexOutputs.position = uniforms.viewProjection * vec4f(uniforms.middle.x + cos(a) * r, ${BELOW_M}., uniforms.middle.y + sin(a) * r, 1.);
+}
+`;
+
+const fragmentSourceWGSL = /* wgsl */ `
+varying vAt: vec2f;
+uniform time: f32;
+uniform strength: f32;
+uniform turned: f32;
+${wgsl.noise}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let pixel = max(fwidth(fragmentInputs.vAt.y), .001);
+  let wide = max(.6, pixel * 1.1);
+  let line = 1. - smoothstep(wide * .55, wide, abs(fragmentInputs.vAt.y));
+  let along = fragmentInputs.vAt.x + uniforms.turned;
+  let dash = smoothstep(.1, .14, abs(fract(along / 36. + uniforms.time * .05) - .5));
+  let in_ = clamp(-fragmentInputs.vAt.y / ${GLOW_M}., 0., 1.);
+  let rays = noise3(vec3f(along * .09, fragmentInputs.vAt.y * .006 + uniforms.time * .22, uniforms.time * .05)) * .65 + noise3(vec3f(along * .31, fragmentInputs.vAt.y * .012 + uniforms.time * .4, 7.)) * .35;
+  let glow = select(0., pow(1. - in_, 2.6) * (.1 + .42 * smoothstep(.35, .75, rays)), fragmentInputs.vAt.y < 0.);
+  let ends = 1. - smoothstep(${HALF_M}. * .35, ${HALF_M}. * .95, abs(fragmentInputs.vAt.x));
+  let c = vec3f(1., .2, .05) * glow * .62 + vec3f(1., .42, .16) * line * (.25 + .75 * dash);
+  fragmentOutputs.color = vec4f(c * ends * uniforms.strength, 1.);
+}
+`;

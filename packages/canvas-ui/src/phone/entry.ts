@@ -1,11 +1,12 @@
 import { drawWaitingLine } from "../waiting-line";
 import type { EntryLayout } from "../entry-layout";
-import type { EntryActions, EntryState, CharacterEntry } from "../entry";
+import type { EntryActions, EntryState } from "../entry";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
 import { room } from "../kit/phone/frame";
 import { drawButton, drawIconButton } from "../kit/display/button";
 import { drawPlate } from "../kit/display/hud";
+import { drawHologram } from "../kit/display/hologram";
 import { drawCrewSlot } from "../kit/display/composed";
 import type { GridNavigation } from "../toolkit";
 import type { GlassMediaSource } from "../glass-media";
@@ -16,7 +17,7 @@ import { rect } from "./play";
 export function entryBoxes(a: Rect) {
   const tall = a.h > a.w,
     b = a.y + a.h;
-  const bar = rect(a.x, b - (tall ? 116 : 56), a.w, tall ? 116 : 56);
+  const bar = rect(a.x, b - 26, a.w, 26);
   const w = tall ? a.w : Math.min(248, a.w * 0.31);
   const list = rect(
     a.x,
@@ -133,6 +134,26 @@ export function loadingPage(
     w = row ? a.w - tools - 10 : Math.min(a.w, 570),
     x = row ? a.x : a.x + (a.w - w) / 2,
     y = b - (row ? 92 : 158);
+  if (!retry) {
+    const width = Math.min(420, a.w - 36),
+      middle = a.x + a.w / 2;
+    drawText(
+      ui,
+      Math.min(100, Math.floor(now.fraction * 100)) + "%",
+      middle,
+      b - 87,
+      { size: 24, align: "center" },
+    );
+    drawMeterBar(
+      ui,
+      rect(middle - width / 2, b - 51, width, 9),
+      now.fraction,
+      palette.blue,
+      { segments: 20 },
+    );
+    ui.wake(100);
+    return;
+  }
   drawPlate(ui, rect(x, y, w, 92), { passive: true, opacity: 0.96 });
   drawText(ui, label, x + 14, y + 10, { size: 18, width: w - 92 });
   drawText(ui, Math.round(now.fraction * 100) + "%", x + w - 12, y + 10, {
@@ -211,22 +232,20 @@ export function rosterPage(
     choose: (id: string) => void;
     play: () => void;
     create: () => void;
-    edit: () => void;
+
     signOut: () => void;
-    details: (c: CharacterEntry, box: Rect) => void;
+
     waiting: boolean;
     quality?: string;
   },
 ) {
   const a = room(ui),
-    { bar, list, tall } = entryBoxes(a),
+    { list } = entryBoxes(a),
     right = a.x + a.w;
   const nav = local(ui, "roster", () => ({
-    details: false,
     scroll: scrollState(),
   }));
-  const c = state.characters.find((c) => c.id === p.id),
-    ready = readyToPlay(state, p.id, p.waiting);
+  const ready = readyToPlay(state, p.id, p.waiting);
   drawIconButton(
     ui,
     "sign-out",
@@ -236,84 +255,49 @@ export function rosterPage(
     p.signOut,
     { disabled: !!state.busy },
   );
-  if (c)
-    drawButton(
-      ui,
-      "roster-info",
-      nav.details ? "Crew" : "Details",
-      rect(right - 148, a.y, 92, 48),
-      () => {
-        nav.details = !nav.details;
-        ui.invalidate();
-      },
-      { fontSize: 16 },
-    );
   const message = state.error || p.quality;
   if (message) list.h -= 28;
-  if (c && nav.details) p.details(c, list);
-  else
-    scrollView(ui, "roster-choices", list, nav.scroll, (r) => {
-      state.characters.forEach((actor, i) => {
-        const at = rect(r.x, r.y + i * 76, r.w, 66);
-        drawCrewSlot(
-          ui,
-          "slot-" + actor.id,
-          at,
-          {
-            number: i + 1,
-            name: actor.name,
-            role: actor.location || actor.shipName,
-            portrait: p.portrait(actor.id),
-            disabled: state.busy === "enter" || state.busy === "create",
-          },
-          actor.id === p.id,
-          () => p.choose(actor.id),
-          { grid: p.slots },
-        );
-      });
-      return state.characters.length * 76;
+
+  scrollView(ui, "roster-choices", list, nav.scroll, (r) => {
+    const hasRoom = state.characters.length < state.limit;
+    state.characters.forEach((actor, i) => {
+      const at = rect(r.x, r.y + i * 76, r.w, 66);
+      drawCrewSlot(
+        ui,
+        "slot-" + actor.id,
+        at,
+        {
+          number: i + 1,
+          name:
+            actor.name +
+            (actor.level === undefined ? "" : " · LV " + actor.level),
+          role: actor.location?.toUpperCase() ?? "",
+          portrait: p.portrait(actor.id),
+          disabled: state.busy === "enter" || state.busy === "create",
+        },
+        actor.id === p.id,
+        () => (actor.id === p.id && ready ? p.play() : p.choose(actor.id)),
+        { grid: p.slots, play: actor.id === p.id && ready },
+      );
     });
-  const w = tall ? (bar.w - 10) / 2 : (bar.w - 20) / 3,
-    y = bar.y + bar.h - 52;
+    const end = state.characters.length * 76;
+    if (hasRoom)
+      drawHologram(
+        ui,
+        "new-character",
+        rect(r.x, r.y + end, r.w, 68),
+        "New character",
+        p.create,
+        { empty: true, disabled: !!state.busy || p.waiting },
+      );
+    return end + (hasRoom ? 76 : 0);
+  });
   if (message)
     drawText(ui, message, list.x, list.y + list.h + 4, {
       size: 15,
       color: state.error ? palette.red : palette.muted,
       width: list.w,
     });
-  drawButton(
-    ui,
-    "new-character",
-    "New character",
-    rect(bar.x, y, w, 52),
-    p.create,
-    {
-      disabled: state.characters.length >= state.limit || !!state.busy,
-      fontSize: 16,
-    },
-  );
-  drawButton(
-    ui,
-    "customize",
-    "Change look",
-    rect(bar.x + w + 10, y, w, 52),
-    p.edit,
-    { disabled: !ready, fontSize: 16 },
-  );
-  drawButton(
-    ui,
-    "enter-world",
-    "Play",
-    tall ? rect(bar.x, bar.y, bar.w, 54) : rect(right - w, y, w, 52),
-    p.play,
-    {
-      variant: "primary",
-      pending: p.waiting,
-      disabled: !ready,
-      icon: "play",
-      fontSize: 19,
-    },
-  );
 }
 // Keep the same editor, character projection and name validation as desktop.
 // Editor bounds reserve space for the browser edges and the action rows.

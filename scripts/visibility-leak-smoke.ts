@@ -36,6 +36,7 @@ const MOTION_COLUMNS = [
 const EXHAUST_COLUMNS = ["levels", "redline", "shipId", "sources"];
 const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   visibleShipMotion: MOTION_COLUMNS,
+  ownFlightCalls: ["credits", "kind", "reachM", "seconds", "shipId", "since"],
   visibleSensorPings: [
     "holdSeconds",
     "id",
@@ -458,6 +459,11 @@ export async function visibilityLeakSmoke(options: {
   try {
     await wait(() => applied || !!failure, "observer subscribed to every view");
     assert(!failure, `every public view is subscribable: ${failure}`);
+    assert.equal(
+      spy.db.ownFlightCalls.count(),
+      0n,
+      "no radio traffic from outside the observer's contacts",
+    );
     assert.equal(
       spy.db.visibleBusyScreens.count(),
       0n,

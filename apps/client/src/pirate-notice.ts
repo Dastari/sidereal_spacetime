@@ -5,6 +5,7 @@ import { serverSeconds } from "./station-docking";
 
 type Tables = DbConnection["db"];
 type Db = {
+  ownFlightCalls?: Pick<Tables["ownFlightCalls"], "shipId">;
   ownPirateNotices: Pick<Tables["ownPirateNotices"], "iter">;
   ownPatrolNotices: Pick<Tables["ownPatrolNotices"], "iter">;
   visibleShipMotion: {
@@ -46,7 +47,7 @@ function patrolLine(db: Db) {
 }
 
 /** The ship a pirate deals with, and how long the news stands that it stopped (s of this page). */
-let dealt: { shipId: string; until?: number } | undefined;
+let dealt: { shipId: string; pirateId: string; until?: number } | undefined;
 
 /** So long the mark leads to the wreck (s). */
 const WRECK_S = 300;
@@ -103,6 +104,14 @@ export function pirateNotice(
         ],
       };
     if (nowS >= dealt.until) return void (dealt = undefined);
+    if (!db.visibleShipMotion.shipId.find(dealt.pirateId))
+      return {
+        title: "Pirate out of sight",
+        icon: "siren",
+        seconds: 6,
+        short: "",
+        lines: ["The pirate may still be nearby."],
+      };
     return {
       title: "The pirate lets you go",
       ...{ icon: "siren", tone: "good", short: "", seconds: 6 },
@@ -125,7 +134,7 @@ export function pirateNotice(
   )[0];
   dealt =
     row && (row.stage === "warning" || row.stage === "attack")
-      ? { shipId }
+      ? { shipId, pirateId: row.shipId }
       : undefined;
   if (!row) return;
   // How far, and on which side: enough for the line.
@@ -166,14 +175,20 @@ export function pirateNotice(
         ],
       };
     case "warning": {
-      const left = Math.ceil(Number(row.attackMicros) / 1e6 - now);
+      const left = Math.ceil(Number(row.attackMicros) / 1e6 - now),
+        offer = db.ownFlightCalls?.shipId.find(row.shipId),
+        choice =
+          offer?.kind === "toll"
+            ? `Pay ${offer.credits} cr in Comms or flee`
+            : "Fly away";
       return {
         title: "Pirate wants your cargo",
         ...{ icon: "siren", tone: "danger", rank: 2, folds: true },
-        short:
-          left > 0 ? `Fly away. It opens fire in ${left}\u00a0s` : "Fly away",
+        short: left > 0 ? `${choice}. It opens fire in ${left}\u00a0s` : choice,
         lines: [
-          "It wants your cargo. Fly away, and it lets you go.",
+          offer?.kind === "toll"
+            ? "Pay in Comms, fly away or fight."
+            : "It wants your cargo. Fly away, and it lets you go.",
           ...place,
           left > 0 ? `It opens fire in ${left} s.` : "It opens fire.",
           ...patrolLine(db),
