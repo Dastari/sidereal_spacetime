@@ -62,6 +62,42 @@ test("the wounds of all ships are instances of the same meshes and follow the ro
   scene.dispose();
 });
 
+test("one sees into a room that has lost its air, not into one that only leaks", () => {
+  const scene = testScene(),
+    root = new TransformNode("ship", scene),
+    hull = MeshBuilder.CreateBox("hull", { size: 7, height: 5 }, scene);
+  hull.parent = root;
+  const layer = createShipWoundLayer(scene, root, doc, catalog, {
+      exteriorOnly: true,
+    }),
+    rooms = (row: string) => {
+      for (let i = 0; i < 40; i++) layer.set(row, i * 16);
+      return scene.meshes.filter(({ name }) => name === "ship-open-room")
+        .length;
+    },
+    three = "55,31 55,36 55,41";
+  expect(rooms(three)).toBe(0);
+  expect(rooms(three + " 55,46")).toBe(1);
+  // Also from straight above: each hole tears the edge of the roof.
+  expect(scene.meshes.filter((m) => m.name.endsWith(":bite"))).toHaveLength(4);
+  // From far it has another hull, and a lost ship is torn in its own way.
+  layer.setHull("proxy");
+  expect(rooms(three + " 55,46")).toBe(0);
+  layer.setHull("full");
+  expect(rooms(three + " 55,46")).toBe(1);
+  expect(rooms(three + " 55,46||x")).toBe(0);
+  // Mended, and nothing of it stays, not even when the next hit came while it was made.
+  for (let frames = 1; frames < 30; frames++) {
+    for (let i = 0; i < frames; i++) layer.set(three + " 55,46", i * 16);
+    for (let i = 0; i < frames; i++) layer.set(three + " 55,46 55,50", i * 16);
+    layer.set("", 1);
+    expect(
+      scene.meshes.filter((m) => /open-room$|:bite$/.test(m.name)),
+    ).toEqual([]);
+  }
+  scene.dispose();
+});
+
 test("a hole looks out of the hull, also where two outlines touch", () => {
   const hull = prefabEvaModel(doc, catalog);
   expect(hullOutward(hull, [3.45, 1])).toEqual([1, 0]);
@@ -98,7 +134,7 @@ test("a hole made in the simple hull of a far ship lies on the full hull when th
   scene.dispose();
 });
 
-test("a lost ship throws pieces of its hull, and whoever comes later sees only where they were", () => {
+test("a lost ship throws pieces of its hull, and whoever comes later sees it torn as well", () => {
   const scene = testScene(),
     ship = () => {
       const root = new TransformNode("ship", scene),
@@ -122,13 +158,16 @@ test("a lost ship throws pieces of its hull, and whoever comes later sees only w
   expect(most).toBeGreaterThan(3);
   for (let now = 6000; now < 24_000; now += 100) seen.set("||x", now);
   expect(count(":piece")).toBe(0);
-  const gaps = count(":gap:");
-  expect(gaps).toBe(most);
+  // The hull itself is torn there: no covers over the places any more.
+  const torn = () =>
+    scene.meshes.filter((m) => m.name.endsWith(":torn") && m.isEnabled());
+  expect(count(":gap:")).toBe(0);
+  expect(torn()).toHaveLength(1);
   // The same ship for somebody who was not there.
   const late = ship();
   for (let now = 24_000; now < 26_000; now += 16) late.set("||x", now);
   expect(count(":piece")).toBe(0);
-  expect(count(":gap:")).toBe(2 * gaps);
+  expect(torn()).toHaveLength(2);
   scene.dispose();
 });
 

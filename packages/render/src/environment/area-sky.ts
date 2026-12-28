@@ -14,6 +14,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { SPACE_VISTAS, type MovingSky } from "@sidereal/content/environment";
 import { setMeshRole } from "../mesh-roles";
+import { showBehindIce } from "./reviewed-native/planet-ice-copy";
 import { skyVertex } from "./shaders";
 
 /** Light above this is pressed together, so that a strike never fills the picture with white. */
@@ -195,6 +196,7 @@ export function createAreaSky(
     scene,
   );
   setMeshRole(mesh, "environment");
+  showBehindIce(mesh);
   mesh.parent = parent;
   mesh.isPickable = false;
   mesh.alwaysSelectAsActiveMesh = true;

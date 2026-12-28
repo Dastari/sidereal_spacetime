@@ -28,6 +28,8 @@ export function createSmoke() {
     thin: false,
     alongX: 0,
     alongY: 0,
+    off: 0,
+    dense: 1,
   }));
   let head = 0,
     count = 0,
@@ -50,7 +52,11 @@ export function createSmoke() {
     p.thin = thin;
     p.alongX = alongX;
     p.alongY = alongY;
-    p.life = 1640 + 180 * Math.sin(serial * 3.71);
+    p.life = 1600 + 280 * Math.sin(serial * 3.71);
+    // It winds slowly, and has thick and thin places, over several puffs each.
+    const way = serial * (thin ? 0.31 : 0.23);
+    p.off = Math.sin(way) + 0.6 * Math.sin(way * 2.63 + 1);
+    p.dense = 0.78 + 0.34 * Math.sin(way * 1.7 + 2);
   }
   return {
     trail(f: Emitter, x: number, y: number, now: number, scale: number) {
@@ -95,14 +101,23 @@ export function createSmoke() {
           t = (now - p.start) / p.life;
         if (t >= 1) continue;
         if (!remaining) remaining = i;
-        // It drifts off to the sides of the trail.
+        // A fine thread behind the engine. Then it swells, winds and falls apart into clouds.
         const dx = p.alongX,
           dz = -p.alongY,
-          r = (0.92 + 1.32 * t) * (p.thin ? 0.87 : 1),
+          r = (0.55 + 1.9 * t ** 0.8) * (p.thin ? 0.87 : 1),
           reach = Math.max(r, REACH * (p.thin ? SALVO_SPACING_M : SPACING_M)),
-          drift = 0.45 * t * Math.sin(p.angle),
+          drift = 1.5 * t * p.off + 0.3 * t * Math.sin(p.angle),
           x = p.x - frame.x - dz * drift,
-          z = frame.y - p.y + dx * drift;
+          z = frame.y - p.y + dx * drift,
+          cloud = Math.min(1, Math.max(0, (t - 0.12) / 0.4)),
+          energy = (p.thin ? 0.4 : 1) * p.dense;
+        if (cloud)
+          batch.piece(
+            ...([Shape.Billow, x, height + 0.05, z, 1.25 * r] as const),
+            ...([p.angle, 0x8d9cb4] as const),
+            0.3 * energy * cloud * (1 - t) ** 1.4,
+            (p.angle * 0.37) % 1,
+          );
         batch.strip(
           Shape.Smoke,
           x - reach * dx,
@@ -113,7 +128,7 @@ export function createSmoke() {
           2 * reach,
           r,
           0xb2c3da,
-          (p.thin ? 0.06 : 0.18) * (1 - t) ** 1.6,
+          0.21 * energy * (1 - t) ** 1.6 * (1 - 0.72 * cloud),
         );
       }
       count = remaining;

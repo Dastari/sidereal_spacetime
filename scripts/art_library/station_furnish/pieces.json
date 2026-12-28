@@ -11181,6 +11181,158 @@
       "paint": "den:rock",
       "lod0": { "triangles": 952, "vertices": 1632, "draws": 1 },
       "lod1": { "triangles": 476, "vertices": 816, "draws": 1 }
+    },
+    {
+      "id": "sign.fighter.l",
+      "group": "combat",
+      "note": "Lit sign on the wall: somebody who aims, in the colour of one corner; the other one looks back at them",
+      "size": [1.7, 0.24, 1.5],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.83, -0.08, 0.02],
+        [0.83, 0.12, 1.48]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "metal", "dark", "emit_b"],
+      "pinned": ["cargo:red", "signal"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 309, "vertices": 357, "draws": 1 },
+      "lod1": { "triangles": 117, "vertices": 205, "draws": 1 }
+    },
+    {
+      "id": "sign.fighter.r",
+      "group": "combat",
+      "note": "Lit sign on the wall: somebody who aims, in the colour of one corner; the other one looks back at them",
+      "size": [1.7, 0.24, 1.5],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.83, -0.08, 0.02],
+        [0.83, 0.12, 1.48]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "metal", "dark", "emit_a"],
+      "pinned": ["cargo:blue", "screen"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 309, "vertices": 357, "draws": 1 },
+      "lod1": { "triangles": 117, "vertices": 205, "draws": 1 }
+    },
+    {
+      "id": "dummy.spar",
+      "group": "combat",
+      "note": "Training dummy: a padded body with head and shoulders on a round foot, with rings to aim at",
+      "size": [1.1, 1.1, 1.95],
+      "cells": [2, 2],
+      "bounds": [
+        [-0.51, -0.466, 0.0],
+        [0.51, 0.466, 1.9]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "metal", "dark"],
+      "pinned": ["cargo:amber", "cargo:red", "paper"],
+      "collision": [[-0.46, -0.46, 0.46, 0.46, 1.95]],
+      "paint": "faction",
+      "lod0": { "triangles": 1542, "vertices": 1241, "draws": 1 },
+      "lod1": { "triangles": 682, "vertices": 925, "draws": 1 }
+    },
+    {
+      "id": "mat.spar.3",
+      "group": "combat",
+      "note": "Mat for training: one half red, one half blue, a ring in the middle and a mark for each of the two",
+      "size": [2.8, 2.8, 0.05],
+      "cells": [3, 3],
+      "bounds": [
+        [-1.36, -1.36, 0.0],
+        [1.36, 1.36, 0.045]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "dark"],
+      "pinned": ["cargo:blue", "cargo:red", "paper"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 168, "vertices": 180, "draws": 1 },
+      "lod1": { "triangles": 120, "vertices": 172, "draws": 1 }
+    },
+    {
+      "id": "mat.corner.2",
+      "group": "combat",
+      "note": "Mat of one corner, in the colour of its side, with a pale line",
+      "size": [2.6, 1.6, 0.04],
+      "cells": [3, 2],
+      "bounds": [
+        [-1.28, -0.78, 0.0],
+        [1.28, 0.78, 0.032]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent"],
+      "pinned": [],
+      "collision": [],
+      "paint": "cargo:red",
+      "lod0": { "triangles": 44, "vertices": 64, "draws": 1 },
+      "lod1": { "triangles": 44, "vertices": 64, "draws": 1 }
+    },
+    {
+      "id": "case.cups.2",
+      "group": "combat",
+      "note": "Lit case for the cups of the Proving Ground: two boards, medals on ribbons",
+      "size": [2, 0.56, 2.1],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.001, -0.314, 0.0],
+        [1.001, 0.25, 2.08]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "secondary", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": ["cargo:amber", "cargo:blue", "cargo:red"],
+      "collision": [[-1.0, -0.25, 1.0, 0.25, 2.08]],
+      "paint": "faction",
+      "lod0": { "triangles": 1832, "vertices": 1742, "draws": 1 },
+      "lod1": { "triangles": 778, "vertices": 976, "draws": 1 }
+    },
+    {
+      "id": "bar.wall.3",
+      "group": "kitchen",
+      "note": "The wall behind a bar: bottles on three lit boards between wooden posts, a cupboard below",
+      "size": [3, 0.5, 2.6],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.5, -0.264, 0.0],
+        [1.5, 0.24, 2.58]
+      ],
+      "lamps": 1,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_b"
+      ],
+      "pinned": ["pack:a", "pack:b", "paper"],
+      "collision": [[-1.5, -0.25, 1.5, 0.25, 2.58]],
+      "paint": "fit:warm",
+      "lod0": { "triangles": 2142, "vertices": 1696, "draws": 1 },
+      "lod1": { "triangles": 1616, "vertices": 1464, "draws": 1 }
+    },
+    {
+      "id": "banner.hang.1",
+      "group": "office",
+      "note": "Long banner on a rod at the wall: the planet of the station's faction, a red hem, brass ends",
+      "size": [1.0, 0.22, 3.1],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.5, -0.07, 0.74],
+        [0.5, 0.1, 3.02]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "metal"],
+      "pinned": ["cargo:amber", "cargo:blue", "cargo:red", "lamp"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 206, "vertices": 298, "draws": 1 },
+      "lod1": { "triangles": 110, "vertices": 138, "draws": 1 }
     }
   ]
 }

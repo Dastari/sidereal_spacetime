@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createAppearFades } from "../appear-fade";
+import { isStaticMaterialUse } from "../static-material-freeze";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import { createJumpGates, type JumpGateState } from "./index";
 
@@ -77,8 +78,8 @@ it("comes into view and goes out of it dot by dot, but not in a jump", async () 
 });
 
 it.each([
-  ["ring", /^jump-gate(-ring)?(#|$)/],
-  ["wild", /^jump-gate(-pods(-far)?|-light)?(#|$)/],
+  ["ring", /^jump-gate(-ring)?$/],
+  ["wild", /^jump-gate(-pods(-far)?|-light)?$/],
 ])(
   "the gate at the other end of a jump needs no new triangles: %s",
   async (look, shapes) => {
@@ -117,3 +118,37 @@ it.each([
     engine.dispose();
   },
 );
+
+// Each look once was up to 33 draws of one material that was worked out again in every picture (#766).
+it.each([
+  ["halves", 5],
+  ["ring", 6],
+  ["wild", 7],
+])("a gate is a few draws, and its paints rest: %s", async (look, most) => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    gates = createJumpGates(scene, { kit: () => Promise.resolve(kit) }),
+    here = [stands("here", look, 0)];
+  for (let i = 0; i < 14; i++) {
+    gates.update(here, { x: 0, y: 0 }, 1);
+    await Promise.resolve();
+  }
+  const meshes = scene
+    .getTransformNodeByName("jump-gate:here")!
+    .getChildMeshes()
+    .filter((mesh) => mesh.getTotalIndices());
+  expect(meshes.length).toBeGreaterThan(2);
+  expect(meshes.length).toBeLessThanOrEqual(most);
+  const solid = meshes.filter(({ material }) =>
+    material?.name.startsWith("station-solid"),
+  );
+  expect(solid.length).toBeGreaterThan(0);
+  expect(solid.filter((mesh) => !isStaticMaterialUse(mesh))).toEqual([]);
+  // The coils of the rings change their light with the power.
+  for (const mesh of meshes)
+    if (mesh.name === "jump-gate-coils")
+      expect(isStaticMaterialUse(mesh)).toBe(false);
+  gates.dispose();
+  scene.dispose();
+  engine.dispose();
+});

@@ -67,6 +67,8 @@ type Act = { t: number } & (
       radius?: number;
       /** Only a burst, for example at the end of a flight nobody saw. */
       count?: number;
+      /** Shot down by a gun at the end of its way. */
+      down?: boolean;
     }
   | { kind: "wounds"; ship: string; text: string }
   /** A machine of the own ship, seen from inside; `hp` 0 is broken, 100 whole. */
@@ -255,8 +257,8 @@ async function main() {
         });
       else if (ms < act.t + act.lasts + 1500)
         impacts.push({
-          ...{ id, payload: act.payload, x, y, hit: true },
-          radiusM: act.radius ?? 6,
+          ...{ id, payload: act.down ? "intercept" : act.payload, x, y },
+          ...{ hit: true, radiusM: act.down ? 1.5 : (act.radius ?? 6) },
           impactMicros: micros(begun + act.t + act.lasts),
         });
     }

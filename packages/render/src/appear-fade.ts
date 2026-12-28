@@ -46,6 +46,8 @@ const read = (w: number) => {
     sign: 1 | -1;
   };
 };
+/** What a shader makes of the number to have whole steps. */
+export const APPEAR_STEPS = 1 / STEP;
 /** How much of a node is drawn, with all that it hangs from: for a lamp that shines beside it. */
 export const shareOf = (node: TransformNode) =>
   read(node.getWorldMatrix().m[15]!).share;
@@ -103,6 +105,16 @@ export function dotOrder(name: string, language: ShaderLanguage) {
   ${gpu ? `let ${name}` : `float ${name}`} = ${two(pixel)} + 0.25 * ${two(`(${pixel} * 0.5)`)} + 0.0625 * ${two(`(${pixel} * 0.25)`)} + ${0.5 / DOTS};`;
 }
 
+/** Lines for the main part of a fragment: leaves out the dots that are not there yet. `steps` is the last number
+ * of the world matrix, less 1, times `APPEAR_STEPS`. For materials with a shader of their own. */
+export const leaveOutDots = (steps: string, language: ShaderLanguage) =>
+  `if (${steps} != 0.0) {
+  ${dotOrder("afDot", language)}
+  ${language === ShaderLanguage.WGSL ? "let" : "float"} afShown = (abs(${steps}) - 1.0) / ${DOTS}.0;
+  if (${steps} > 0.0) { if (afDot > afShown) { discard; } }
+  else if (1.0 - afDot > afShown) { discard; }
+}`;
+
 const NAME = "AppearFade";
 class AppearFade extends MaterialPluginBase {
   constructor(material: Material) {
@@ -151,7 +163,7 @@ ${out} = ${copy} - 1.0;
 #else
 ${out} = ${own} - 1.0;
 #endif
-${out} = ${out} * ${1 / STEP}.0;
+${out} = ${out} * ${APPEAR_STEPS}.0;
 #endif
 `,
       };
@@ -162,12 +174,7 @@ ${out} = ${out} * ${1 / STEP}.0;
       CUSTOM_FRAGMENT_DEFINITIONS: varying,
       CUSTOM_FRAGMENT_MAIN_BEGIN: `
 #ifdef APPEARS
-if (${far} != 0.0) {
-  ${dotOrder("afDot", language)}
-  ${gpu ? "let" : "float"} afShown = (abs(${far}) - 1.0) / ${DOTS}.0;
-  if (${far} > 0.0) { if (afDot > afShown) { discard; } }
-  else if (1.0 - afDot > afShown) { discard; }
-}
+${leaveOutDots(far, language)}
 #endif
 `,
     };

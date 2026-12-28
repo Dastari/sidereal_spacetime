@@ -170,6 +170,66 @@ export function describeDesignChanges(
   return notes;
 }
 
+const STORES = new Set<string>(
+  CABIN_FURNITURE.filter((f) => f.storage).map((f) => f.id),
+);
+
+/**
+ * The orders of a player, ready for a newer plan of their ship. Their own furniture keeps its
+ * place: a piece that is new in the plan, stands in its way and holds nothing is left out, by an
+ * order of its own at the front, so that a later replay gives the same ship. To take out what the
+ * plan no longer has needs no order. If something else is in the way, the orders come back as they
+ * were, and the conflict is reported.
+ */
+export function ordersForNewPlan(
+  latest: ShipPrefabDocumentV1,
+  commands: readonly VesselCommand[],
+  catalog: PrefabComponentCatalog,
+  /** The ship before, if it is known: only what is new to it gives way. */
+  current?: ShipPrefabDocumentV1,
+): readonly VesselCommand[] {
+  const fits = (orders: readonly VesselCommand[]) =>
+    editVessel(latest, orders, { catalog, profile: PLAYER_PROFILE }).ok;
+  if (!commands.length || fits(commands)) return commands;
+  const theirs = new Set(
+      commands.flatMap((c) => ("id" in c && c.id ? [c.id] : [])),
+    ),
+    there = new Set([
+      ...vesselPieces(latest, catalog).map((p) => p.id),
+      ...commands.flatMap((c) =>
+        c.do === "place" && c.id
+          ? [c.id]
+          : c.do === "restore"
+            ? [c.piece.id]
+            : [],
+      ),
+    ]),
+    wanted = commands.filter((c) => c.do !== "remove" || there.has(c.id)),
+    before = new Map(
+      (current?.fixtures ?? []).map((f) => [f.id, JSON.stringify(f)]),
+    ),
+    loose = (latest.fixtures ?? []).filter(
+      (f) =>
+        furnitureName.has(f.design) &&
+        !STORES.has(f.design) &&
+        !theirs.has(f.id) &&
+        before.get(f.id) !== JSON.stringify(f),
+    ),
+    without = (out: readonly { id: string }[]): VesselCommand[] => [
+      ...out.map(({ id }): VesselCommand => ({ do: "remove", id })),
+      ...wanted,
+    ];
+  if (fits(wanted)) return wanted;
+  if (!loose.length || !fits(without(loose))) return commands;
+  // Only what really stands in the way goes.
+  let out = loose;
+  for (const piece of loose) {
+    const less = out.filter((f) => f !== piece);
+    if (fits(without(less))) out = less;
+  }
+  return without(out);
+}
+
 /**
  * Plan merging a ship's player customizations onto `latest` (a newer revision of the same prefab).
  * Uses `orderCommands(base, current, catalog)` when the ship's base revision is known so reverted
@@ -194,8 +254,12 @@ export function planDesignUpgrade({
     return undefined;
   // A room that was parted (#1494) cannot be told from the two designs, only from its history.
   const parted = history.flat().some((c) => c.do === "room-part");
-  const commands: readonly VesselCommand[] =
-    base && !parted ? orderCommands(base, current, catalog) : history.flat();
+  const commands = ordersForNewPlan(
+    latest,
+    base && !parted ? orderCommands(base, current, catalog) : history.flat(),
+    catalog,
+    current,
+  );
   let working = latest;
   const applied: VesselCommand[] = [];
   const conflicts: DesignUpgradeConflict[] = [];

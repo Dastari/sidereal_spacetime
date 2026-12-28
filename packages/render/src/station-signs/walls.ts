@@ -2,6 +2,7 @@ import { MEDICAL_TEAL } from "@sidereal/content/station-medical-mark";
 import { signTextWidth } from "@sidereal/content/station-sign-text";
 import { FACING_DIR } from "@sidereal/sim/station-floor-signs";
 import {
+  PRINT_MIDDLE_M,
   WALL_PRINT,
   type RoofPrint,
   type WallPrint,
@@ -13,11 +14,6 @@ const INK = signColor("#14181d"),
   PALE = signColor("#e4e7ea"),
   TEAL = signColor(MEDICAL_TEAL);
 
-/** Middle of the plain part of a wall panel, 1.4 to 3.2 m above the floor. */
-const PRINT_Z = 2.37;
-/** The same above a checker band, which ends at 2.12 m, or above shelves. The plate
- * ends at 3.35 m, and the letters keep off its edge. */
-const HIGH_PRINT_Z = 2.77;
 /** Dark stencil print on the pale upper panels of a wall. */
 export function wallPrint(
   out: SignQuads,
@@ -36,7 +32,7 @@ export function wallPrint(
     [
       print.at[0] - fx * face,
       print.at[1] - fy * face,
-      floorZ + (high ? HIGH_PRINT_Z : PRINT_Z),
+      floorZ + PRINT_MIDDLE_M[high ? "high" : "low"],
     ],
     [fy, -fx, 0],
     [0, 0, 1],

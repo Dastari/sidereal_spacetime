@@ -49,7 +49,7 @@ const OUTLINE: Pt[] = [
 ];
 export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.l.kestrel-plan",
-  revision: 3,
+  revision: 4,
   name: "Kestrel",
   description:
     "Patrol frigate: table, guns and boarding lock face each other across the way; a holding cell for those who come back with them.",
@@ -166,8 +166,8 @@ export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("crate-1", crate, [6.25, -5.7], "fore"),
     fixture("crate-2", crate, [6.3, -4.7], "fore"),
     fixture("crate-3", crate, [10.8, -2.85], "port"),
-    fixture("arms-3", locker, [15.3, -1.95], "aft"),
-    fixture("sickbed-1", bed, [20.2, -5], "port"),
+    fixture("arms-3", locker, [13.1, -5.8], "port"),
+    fixture("sickbed-1", bed, [20.5, -5], "port"),
     fixture("cabinet-1", locker, [23.3, -4.8], "aft"),
     fixture("cabinet-2", locker, [23.3, -4.05], "aft"),
     fixture("locker-1", locker, [6.2, 3.25], "fore"),
@@ -175,7 +175,7 @@ export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("cabinet-3", locker, [19.3, 3.75], "aft"),
     fixture("cabinet-4", locker, [19.3, 4.5], "aft"),
     // The bench where the guns are taken apart.
-    fixture("gun-bench", "cabin.workbench", [12.4, -5.8], "port"),
+    fixture("gun-bench", "cabin.workbench", [12.2, -5.5], "fore"),
     fixture("arms-4", "cabin.locker.gun", [12.2, -2.4], "fore"),
     fixture("arms-1", "cabin.locker.gun", [14.2, -5.8], "port"),
     fixture("arms-2", "cabin.locker.gun", [15.3, -5.3], "aft"),
@@ -201,6 +201,9 @@ export const KESTREL_PLAN: ShipPrefabDocumentV1 = prefab({
     fixture("maps", "cabin.table.map", [28.35, -0.5], "fore"),
     fixture("arms", "cabin.locker.gun", [27.2, 1], "fore"),
     fixture("chair", "shipyard.equipment.pilot-seat", [32.5, -0.5], "fore"),
+    fixture("bed-panel", "cabin.bed.head", [20.2, -5], "fore"),
+    fixture("monitor", "cabin.monitor", [20.4, -1.7], "starboard"),
+    fixture("lock-bench", "cabin.bench.1", [16.2, -1.7], "starboard"),
   ],
   wakeBeside: "bunk-a",
   logic: lockLogic({

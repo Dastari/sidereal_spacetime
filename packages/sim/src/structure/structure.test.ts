@@ -132,6 +132,8 @@ describe("ship structure layers", () => {
     for (const layer of built.layers) {
       if (!layer.run || layer.zone === "outside") continue;
       if (layer.part === "door.sill") continue;
+      // A post between rooms stands on a corner, not along a line.
+      if (layer.run.startsWith("post:")) continue;
       const { a, b } = built.runs.get(layer.run)!,
         { low, high } = layerBounds(layer),
         k = a[0] === b[0] ? 0 : 1,
