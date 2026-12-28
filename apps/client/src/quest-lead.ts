@@ -137,7 +137,8 @@ export function questLead(input: LeadInput): QuestLead {
         ? station.roomAt(point.deck, point.x, point.y)?.id
         : place?.room,
       next = goal && goal !== here ? stationNextStep(spot, goal) : undefined;
-    if (next) return { deck: { ...next, label: "Go here" } };
+    // The star points to the next door or lift, but its distance covers the whole route.
+    if (next) return { deck: { ...next, label: "To goal" } };
     if (point) {
       const { x, y, deck } = point;
       return {

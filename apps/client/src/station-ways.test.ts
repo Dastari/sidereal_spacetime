@@ -165,8 +165,8 @@ it("leads back to the ship in its own hangar", () => {
         ownShip: { deck: -1, x: 47, y: 16.5 },
         stations: [],
       }).deck;
-  expect(lead(2, 89, 72)?.label).toBe("Go here");
-  expect(lead(-1, 60, 20)).toMatchObject({ label: "Go here", deck: -1 });
+  expect(lead(2, 89, 72)?.label).toBe("To goal");
+  expect(lead(-1, 60, 20)).toMatchObject({ label: "To goal", deck: -1 });
   expect(lead(-1, 40, 0)?.label).toBe("Your ship");
   // From in front of its lock the star stands in that door, not behind the wall beside it.
   expect(
@@ -191,7 +191,7 @@ it("leads to the shuttle when the own ship is not at a berth there", () => {
       shuttle,
       stations: [],
     }).deck;
-  expect(lead(89, 72, true)?.label).toBe("Go here");
+  expect(lead(89, 72, true)?.label).toBe("To goal");
   expect(lead(121, 111, true)?.label).toBe("Shuttle");
   // While the ship is still coming in, nothing leads anywhere.
   expect(lead(89, 72, false)).toBeUndefined();
