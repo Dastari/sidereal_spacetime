@@ -65,13 +65,16 @@ it("names the nearest visible public core workshop from its station plan", () =>
   expect(coreWorkshop(ship, [], [heavy])).toBeUndefined();
   const workshop = coreWorkshop(ship, visible, [heavy]);
   expect(workshop).toBe("Near, Factory floor, deck 1");
-  expect(coreInstructions(workshop)[0]).toMatchObject({
-    text: "Made at a heavy fabricator. Nearest: Near, Factory floor, deck 1.",
+  expect(coreInstructions(workshop)[1]).toMatchObject({
+    text: "Heavy fabricator · Near, Factory floor, deck 1",
   });
   expect(coreInstructions()[0]).toMatchObject({
-    text: "Made at a heavy fabricator.",
+    text: "Cargo grid on this deck",
   });
   expect(coreInstructions()[1]).toMatchObject({
+    text: "Made at a heavy fabricator.",
+  });
+  expect(coreInstructions().at(-1)).toMatchObject({
     text: expect.stringContaining("large crate empty"),
   });
 });

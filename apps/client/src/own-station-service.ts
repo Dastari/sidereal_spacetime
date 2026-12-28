@@ -114,15 +114,12 @@ export function coreInstructions(
   const products = sharedCatalog();
   const recipe = products.get("item:station-core")?.recipe;
   return [
+    { kind: "heading", text: "Cargo grid on this deck", icon: "cargo" },
     {
       kind: "text",
-      text:
-        "Made at a heavy fabricator." +
-        (workshop ? ` Nearest: ${workshop}.` : ""),
-    },
-    {
-      kind: "text",
-      text: "Cargo grid on this deck · Keep one large crate empty for the core.",
+      text: workshop
+        ? `Heavy fabricator · ${workshop}`
+        : "Made at a heavy fabricator.",
     },
     ...Object.entries(recipe?.inputs ?? {}).map(([id, n]): ServiceRow => {
       const held = stock?.[id] ?? 0,
@@ -144,7 +141,7 @@ export function coreInstructions(
     }),
     {
       kind: "text",
-      text: "Move the core from Output to the empty crate. At the helm, open Menu, then Vessel and Place station core.",
+      text: "Keep one large crate empty. Move the core from Output to that crate. At the helm, open Menu, then Vessel and Place station core.",
       tone: "muted",
     },
   ];
