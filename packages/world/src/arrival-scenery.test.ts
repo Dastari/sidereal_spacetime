@@ -43,7 +43,7 @@ function flight(index = 0) {
   }));
   const rocks = Array.from({ length: 128 }, (_, i) => ({
     systemId,
-    id: "rock" + i,
+    id: i === 1 ? "next:keystone-ice:1" : "rock" + i,
     x: i + 5,
     y: 0,
     height: 0,
@@ -185,6 +185,13 @@ test("Only connected crew on the committed crossing receive the public scenery i
   expect(all.slice(0, 2)).toEqual(second);
   expect(all.map((p) => p.rocks.length)).toEqual([0, 0, 32, 32, 32, 32]);
   expect(all[2]?.rocks[0]?.id).toBe("rock80");
+  const ice = all.flatMap((p) => p.rocks).find((r) => r.seed === 1)!;
+  expect(ice.id).toMatch(/^next:@[a-f0-9]+:1$/);
+  expect(db.shipArrivalRocks.shipId.find()).toMatchObject({
+    rocks: expect.arrayContaining([
+      expect.objectContaining({ id: "next:keystone-ice:1" }),
+    ]),
+  });
   expect(
     JSON.stringify(all, (_, v) => (typeof v === "bigint" ? String(v) : v)),
   ).not.toContain("private");
