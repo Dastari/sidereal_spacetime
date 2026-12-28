@@ -281,7 +281,7 @@ export function modelsToCheck(
     });
   }
   for (const file of [
-    ...inFolder("ship-objects/freight-r001"),
+    ...inFolder("ship-objects/freight-r003"),
     "ship-objects/airlock-r001/eva-propellant.glb",
   ])
     add({ id: name(file), kind: "goods", file, stands: true });

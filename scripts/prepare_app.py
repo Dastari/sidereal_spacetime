@@ -43,8 +43,8 @@ PUBLISHED_RUNTIME = (
     # Relief and paint of the plates of a ship built from layers (#509).
     "ship-structure/r002",
     "ship-objects/r001",
-    "ship-objects/freight-r001",
-    "ship-objects/freight-far-r002",
+    "ship-objects/freight-r003",
+    "ship-objects/freight-far-r003",
     # Pictures of ship furniture for the ship builder (#985).
     "ship-objects/icons-r001",
     "ship-objects/airlock-r001/eva-propellant.glb",
@@ -60,6 +60,7 @@ PUBLISHED_RUNTIME = (
     "ship-cameras/r001",
     # Ore that floats in space and the crate in a rock (#1180).
     "mining/r001",
+    "mining/r002",
     # What people set down with a skill: beacon, medical case, air tanks, bench (#1465).
     "equipment/skill-gear-r001",
     # Guns and mounts of ships and stations (#761), and their machines (#858).

@@ -217,7 +217,7 @@
     "./ship-component-paint": "./src/ship-component-paint.ts",
     "./ship-structure-paint": "./src/ship-structure-paint.ts",
     "./ship-hull-paint": "./src/ship-hull-paint.ts",
-    "./freight-paint": "./src/freight-paint.ts",
+    "./freight-look": "./src/freight-look.ts",
     "./prefabs": "./src/prefabs/index.ts",
     "./wayfarer-prefab.v1.json": "./src/wayfarer-prefab.v1.json",
     "./ship-ammunition": "./src/ship-ammunition.ts",

@@ -38,7 +38,7 @@ function collect() {
   return [...families.values()];
 }
 export const families = collect();
-const freightPrefix = "ship-objects/freight-r001/";
+const freightPrefix = "ship-objects/freight-r003/";
 const freight = [
   { id: "freight.cases", name: "Dry freight", kind: "cargo-crate-" },
   { id: "freight.tanks", name: "Sealed tanks", kind: "cargo-tank-" },

@@ -1,14 +1,15 @@
 {
-  "cargo-crate-flat": "f4718f7425be97bcab862d386298a97f3ae58f87de2c5982833711d0b494e640",
-  "cargo-crate-half": "e19742eb3e86e1d470c7ee0f63aac4298c6d42fd7982e6e8ea0cae302b0b1229",
-  "cargo-crate-large": "3a5b232614dd1472ff7023bdfc191e1e9cd6af3bd73259a47e33550bd3123063",
-  "cargo-crate-long": "e2b87ed03968139d898a827f5378a7e0c3a94c36a664af255536ff9a9bdf150e",
-  "cargo-crate-medium": "717958574170ee43390ed5cf170d1765213b2b1edf9a8d214dbcf069cd74cb9a",
-  "cargo-crate-quarter": "e8a49744d76f829df8567941d43bdb072c4ba1596f063430b158bf37a5e163fb",
-  "cargo-crate-small": "9557d12b5002abba1a82384982e50cd0393cbf37d11652852ec422f5a02f352a",
-  "cargo-crate-tall": "b0dc460eb28e44daf04a0a8148594ac62bde73a3345715c5ceb5ac7f0df28574",
-  "cargo-tank-half": "87c71c8874aa195ee6875bd08831933691751e756b881c290b2077b79dee0107",
-  "cargo-tank-large": "d4aa24d2aa669a43d07459daf4db1ff0bf6606d2b20c48b1c7dfe23ee4b32073",
-  "cargo-tank-medium": "73df802b96b980275d91845541ad54b307d60d727eb4066c873e5da6a4a2338a",
-  "cargo-tank-small": "933f488c4d970242db0e53068a4dfd9c6ebbeb9cfd81421a48d4bec989792a56"
+  "cargo-crate-flat": "03f255f9e049a06a080b29063996b2b4460191983c0e352fb7ac0faf58bd0fd0",
+  "cargo-crate-half": "7990fcd750b77229018e4c6c6f4ee105e05c1494a47925524c5a9470e37f3fcf",
+  "cargo-crate-large": "997ba01c663f6b29d755aebe9a3c0516ffb32071f1d976f46c5cdaee08491248",
+  "cargo-crate-long": "5d8e7ae85612e4d680db38c4793d6a9b66702f2c1d2f357b715cb43cf2bc2dae",
+  "cargo-crate-medium": "f1b903a2661ef4d1791927b51c509f83f77cc7a340f17ac649711721f6a82187",
+  "cargo-crate-quarter": "d887de1ca0ee12a94f9a36eacf4a5930e33f5cfb671f799b873762df17dd4694",
+  "cargo-crate-small": "39599e8d7bb85ab005803ba6b1c5275676473b78ac63acfd1e7fe5670cb8b1c9",
+  "cargo-crate-tall": "c1acf3e0c65c596bb12e2cde7eca6b524d15ba88ed0f91c9c4db323c88d3bf1c",
+  "cargo-tank-half": "e124c68142a9c96765cd1bef293aa7a1004b1bc27a437a9d3c4adbf6a57aedd1",
+  "cargo-tank-large": "0fbc228af879b2f9d7fa6771f93b50511c482da6258d2e14dfa332df57ebcdc4",
+  "cargo-tank-medium": "037304c7150b023ae469660ae5245332650d24d6fc0915f7d287bfc2e703c983",
+  "cargo-tank-small": "c39f86d0c61cb06dd56b3cb8b1d5fb02cf45371d17625c1ed9b5575bcdfa3c75",
+  "ship-part-box": "5d70881474d87ba20ad58cc21c1f360c9e8af26194345736d4a5db6c945031a1"
 }

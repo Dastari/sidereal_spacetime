@@ -7,8 +7,8 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
-import type { ShipKitSlot } from "@sidereal/content/ship-kit";
-import type { ShipThemeId } from "@sidereal/content/ship-prefab";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { answersPing } from "../sensor-ping/answers";
 import {
   appearFades,
@@ -17,12 +17,12 @@ import {
   shareOf,
 } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
-import { roleSlotMaterial, slotOfMaterialName } from "../prefab-ship/materials";
+import { applySurfaceFinish } from "../molded-plastic";
+import { slotMaterial } from "../prefab-ship/materials";
 import { Shape, type FeelBatch } from "../weapon-feel/batch";
 import { chance, oreLook } from "./looks";
 import { loadPieces, type Piece } from "./model";
 
-const FILES = "/assets/mining/r001/";
 const LUMPS = ["lump-a", "lump-b", "lump-c"] as const;
 /** Fewer than this many pieces of one ore and shape fit in one draw. */
 const ROOM = 64;
@@ -31,12 +31,26 @@ const HEIGHT_M = 0.9;
 const OUT_S = 1.9;
 const LID_S = 1.1;
 const LID_OPEN = -1.92;
-/** The crate footprint, hinge and lamp in metres (`scripts/art_library/mining/build.py`). */
+/** The footprint and the hinge of both chests in metres (`scripts/art_library/chests.py`). */
 const footprint: number[] = [];
 rectangle(footprint, -1.05, -0.7, 1.05, 0.7);
 const CRATE = outline(footprint);
 const HINGE = { y: 0.8, z: -0.75 };
-const LAMP = new Vector3(0.86, 1.13, -0.5);
+/** What a rock hides or a lost ship leaves lies in a strongbox, and a better find in a crystal chest. */
+const CHESTS = {
+  strongbox: {
+    file: "/assets/mining/r002/strongbox.glb",
+    /** Where it blinks. */
+    lamp: new Vector3(0, 1.16, 0.05),
+    light: [1.5, 0.62, 0.1],
+  },
+  crystal: {
+    file: "/assets/mining/r002/crystal-chest.glb",
+    lamp: new Vector3(0, 1.45, 0),
+    light: [0.14, 1.5, 0.52],
+  },
+} as const;
+type Chest = keyof typeof CHESTS;
 
 export interface Find {
   id: string;
@@ -44,8 +58,8 @@ export interface Find {
   x: number;
   y: number;
   find: "ore" | "crate";
+  /** Of ore its vein, of a crate the chest. */
   look: string;
-  theme: ShipThemeId;
   open: boolean;
   /** A beam or a drone has it. */
   taken?: boolean;
@@ -76,7 +90,7 @@ interface Crate {
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
 /** Pieces of ore: one draw for each ore and shape that is in view, however many there are.
- * A crate: one draw for each of its paints. Nothing is loaded before the first is seen. */
+ * A crate: two draws, its paint and its light. Nothing is loaded before the first is seen. */
 export function createFinds(
   scene: Scene,
   material: () => StandardMaterial,
@@ -93,13 +107,14 @@ export function createFinds(
     /** For the pieces of ore. */
     copies = createCopyFades(scene);
   let ore: Map<string, Piece[]> | undefined,
-    crate: Map<string, Piece[]> | undefined,
     disposed = false;
+  const models = new Map<Chest, Map<string, Piece[]>>(),
+    paints = new Map<string, PBRMaterial>();
   const asked = new Set<string>();
   function ask(file: string, take: (pieces: Map<string, Piece[]>) => void) {
     if (asked.has(file)) return;
     asked.add(file);
-    void loadPieces(scene, FILES + file).then(
+    void loadPieces(scene, file).then(
       (pieces) => !disposed && take(pieces),
       (error) => console.warn("mining model unavailable", error),
     );
@@ -142,64 +157,83 @@ export function createFinds(
     stacks.set(key, found);
     return found;
   }
-  function build(find: Find, open: boolean): Crate {
+  /** The colours are in the corners; what glows has one of its own. */
+  function paint(chest: Chest, glow: boolean) {
+    const key = glow ? chest : "chest";
+    let own = paints.get(key);
+    if (!own) {
+      own = slotMaterial(
+        scene,
+        "industrial",
+        glow ? "emit_a" : "primary",
+      ).clone(`loot-${key}`) as PBRMaterial;
+      own.albedoColor = Color3.White();
+      if (glow)
+        own.emissiveColor = Color3.FromArray(
+          CHESTS[chest].light.map((v) => Math.min(1, v)),
+        );
+      applySurfaceFinish(own, glow ? "emissive" : "plastic-light", {
+        recaptureBase: true,
+      });
+      paints.set(key, own);
+    }
+    return own;
+  }
+  function build(
+    find: Find,
+    chest: Chest,
+    model: Map<string, Piece[]>,
+    open: boolean,
+  ): Crate {
     const root = answersPing(
         new TransformNode(`loot-crate:${find.id}`, scene),
         "goods",
       ),
-      slots = new Map<ShipKitSlot, Corners & { lid: number }>(),
       inside: Mesh[] = [],
       meshes: Crate["meshes"] = [];
-    // The lid with its lamp comes last in every paint, so that it can turn by itself.
-    for (const name of ["crate-body", "crate-lid", "crate-lamp"])
-      for (const piece of crate!.get(name) ?? []) {
-        const slot = slotOfMaterialName(piece.paint);
-        if (!slot) continue;
-        let to = slots.get(slot);
-        if (!to)
-          slots.set(
-            slot,
-            (to = {
-              positions: [],
-              normals: [],
-              colors: [],
-              indices: [],
-              lid: 0,
-            }),
-          );
-        if (name === "crate-body") to.lid += piece.positions.length;
-        add(to, piece);
+    const draw = (glow: boolean, names: readonly string[]) => {
+      const to: Corners = {
+        positions: [],
+        normals: [],
+        colors: [],
+        indices: [],
+      };
+      let lid = 0;
+      for (const name of names) {
+        if (name === "crate-lid") lid = to.positions.length;
+        for (const piece of model.get(name) ?? [])
+          if ((piece.paint === "glow") === glow) add(to, piece);
       }
-    const paint = (slot: ShipKitSlot) =>
-      roleSlotMaterial(scene, find.theme, slot, "hull");
-    for (const [slot, { lid, ...data }] of slots) {
-      const own = mesh(`loot-crate-${slot}`, data, true);
-      own.material = paint(slot);
-      own.receiveShadows = true;
+      if (!to.indices.length) return;
+      const own = mesh(`loot-${chest}`, to, names.length > 1);
+      own.material = paint(chest, glow);
       own.parent = root;
-      meshes.push({
-        mesh: own,
-        ...(lid < data.positions.length
-          ? {
-              lid: {
-                at: lid,
-                positions: data.positions,
-                normals: data.normals,
-              },
-            }
-          : {}),
-      });
-    }
-    for (const piece of crate!.get("crate-inside") ?? []) {
-      const slot = slotOfMaterialName(piece.paint);
-      if (!slot) continue;
-      const to = { positions: [], normals: [], colors: [], indices: [] };
-      add(to, piece);
-      const own = mesh(`loot-crate-inside-${slot}`, to);
-      own.material = paint(slot);
-      own.setEnabled(open);
-      own.parent = root;
-      inside.push(own);
+      return { mesh: own, data: to, lid };
+    };
+    for (const glow of [false, true]) {
+      // The lid comes last, so that it can turn by itself.
+      const outside = draw(glow, ["crate-body", "crate-lid"]);
+      if (outside) {
+        const { mesh, data, lid } = outside;
+        mesh.receiveShadows = !glow;
+        meshes.push({
+          mesh,
+          ...(lid < data.positions.length
+            ? {
+                lid: {
+                  at: lid,
+                  positions: data.positions,
+                  normals: data.normals,
+                },
+              }
+            : {}),
+        });
+      }
+      const goods = draw(glow, ["crate-inside"]);
+      if (goods) {
+        goods.mesh.setEnabled(open);
+        inside.push(goods.mesh);
+      }
     }
     return { root, meshes, inside, lid: 0 };
   }
@@ -327,7 +361,7 @@ export function createFinds(
           origin.y - y,
         );
         if (find.find === "ore") {
-          ask("ore-chunks.glb", (pieces) => (ore = pieces));
+          ask("/assets/mining/r001/ore-chunks.glb", (pieces) => (ore = pieces));
           if (!ore) continue;
           const to = stack(find.look, Math.floor(other2 * LUMPS.length));
           if (to.count >= ROOM) continue;
@@ -368,15 +402,19 @@ export function createFinds(
           );
           continue;
         }
-        ask("loot-crate.glb", (pieces) => (crate = pieces));
-        if (!crate) continue;
+        const chest: Chest = find.look === "crystal" ? "crystal" : "strongbox",
+          { file, lamp, light } = CHESTS[chest],
+          [r, g, b] = light;
+        ask(file, (pieces) => models.set(chest, pieces));
+        const model = models.get(chest);
+        if (!model) continue;
         const step = scene.getEngine().getDeltaTime() / 1000 / LID_S;
         state.lid = still
           ? Number(find.open)
           : Math.max(0, Math.min(1, state.lid + (find.open ? step : -step)));
         let own = crates.get(find.id);
         if (!own) {
-          crates.set(find.id, (own = build(find, state.lid > 0)));
+          crates.set(find.id, (own = build(find, chest, model, state.lid > 0)));
           fades?.arrive(own.root);
           other = true;
         }
@@ -402,9 +440,9 @@ export function createFinds(
               ? 1
               : 0.16;
         if (state.lid < 0.5) {
-          LAMP.rotateByQuaternionToRef(turn, place).addInPlace(
-            own.root.position,
-          );
+          lamp
+            .rotateByQuaternionToRef(turn, place)
+            .addInPlace(own.root.position);
           const fx = batch();
           fx.soft(
             Shape.Flare,
@@ -416,9 +454,9 @@ export function createFinds(
             0,
             0,
             0,
-            1.5,
-            0.62,
-            0.1,
+            r,
+            g,
+            b,
             on * share,
             2.1,
             2.1,
@@ -435,10 +473,10 @@ export function createFinds(
             0,
             0,
             0,
-            1.3,
-            0.48,
-            0.07,
-            on * 0.8 * share,
+            r,
+            g,
+            b,
+            on * 0.7 * share,
             1.5,
             1.5,
             0,
@@ -493,6 +531,7 @@ export function createFinds(
       disposed = true;
       for (const { mesh } of stacks.values()) mesh.dispose();
       crates.forEach(drop);
+      paints.forEach((own) => own.dispose());
       stacks.clear();
       crates.clear();
       copies.dispose();
@@ -510,6 +549,6 @@ function add(to: Corners, piece: Piece) {
   const first = to.positions.length / 3;
   for (const v of piece.positions) to.positions.push(v);
   for (const v of piece.normals) to.normals.push(v);
-  for (const s of piece.shades) to.colors.push(s, s, s, 1);
+  for (const c of piece.colors) to.colors.push(c);
   for (const i of piece.indices) to.indices.push(first + i);
 }

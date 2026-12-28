@@ -10,6 +10,8 @@ export interface Piece {
   normals: number[];
   /** One brightness for each corner. */
   shades: number[];
+  /** Red, green, blue and 1 for each corner, of a file that has its colours itself. */
+  colors: number[];
   indices: number[];
 }
 /** Points `indices` to the side that the scene shows, after a turn that mirrors. */
@@ -18,7 +20,7 @@ function flip(indices: number[]) {
     [indices[i], indices[i + 1]] = [indices[i + 1]!, indices[i]!];
   return indices;
 }
-/** The objects of a file of `scripts/art_library/mining`, with every corner where the game puts it. */
+/** The objects of a file of `scripts/art_library/mining` or `chests.py`, with every corner where the game puts it. */
 export async function loadPieces(scene: Scene, url: string) {
   const asset = await LoadAssetContainerAsync(url, scene),
     pieces = new Map<string, Piece[]>();
@@ -35,6 +37,7 @@ export async function loadPieces(scene: Scene, url: string) {
         positions: [],
         normals: [],
         shades: [],
+        colors: [],
         indices: [...mesh.getIndices()!],
       };
     if (world.determinant() > 0) flip(piece.indices);
@@ -47,7 +50,10 @@ export async function loadPieces(scene: Scene, url: string) {
         );
         piece.normals.push(a * m[k]! + b * m[4 + k]! + c * m[8 + k]!);
       }
-      piece.shades.push(colour ? colour[(i / 3) * stride]! * 2 : 1);
+      const at = (i / 3) * stride;
+      piece.shades.push(colour ? colour[at]! * 2 : 1);
+      for (let k = 0; k < 3; k++) piece.colors.push(colour?.[at + k] ?? 1);
+      piece.colors.push(1);
     }
     const name = mesh.name.split("_primitive")[0]!;
     pieces.set(name, [...(pieces.get(name) ?? []), piece]);

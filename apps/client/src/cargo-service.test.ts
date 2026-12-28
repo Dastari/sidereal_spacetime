@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { prefabById } from "@sidereal/content/prefabs";
-import { freightPaintKey } from "@sidereal/content/freight-paint";
+import { freightIconPaint } from "@sidereal/content/freight-look";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   prefabConstructionDocument,
@@ -203,8 +203,10 @@ function setup(
   };
 }
 
-it("uses only the validated ship theme for all twelve freight images and never requests a wall mask", () => {
-  const { data, press, paint, display } = setup();
+it("shows a crate in the colours that it has in the hold, and the sizes in their own", () => {
+  const { data, press, paint } = setup({
+    openStorage: () => true,
+  } as unknown as CargoServiceHost);
   const urls = new Set<string>();
   vi.stubGlobal(
     "Image",
@@ -217,28 +219,15 @@ it("uses only the validated ship theme for all twelve freight images and never r
       }
     },
   );
-  data.ownShips[0].name = "federation";
+  paint();
+  const base = `/assets/ship-objects/freight-r003/${data.ownShipCargoContainers[0].sizeClass}`;
+  expect([...urls]).toEqual([base + ".png", base + ".mask.png"]);
+  expect(freightIconPaint("hold")).toMatch(/^#[0-9a-f]{6}\/#[0-9a-f]{6}$/);
+  urls.clear();
   press("place");
   paint();
-  expect(urls.size).toBeGreaterThan(0);
+  expect(urls.size).toBeGreaterThan(1);
   expect([...urls].some((url) => url.endsWith(".mask.png"))).toBe(false);
-  const wren = prefabById("fed.s.wren")!;
-  const documentJson = JSON.stringify(
-    prefabConstructionDocument(wren, defaultPrefabComponentCatalog()),
-  );
-  expect(cargoLayout(documentJson).paintKey).toBe(freightPaintKey(wren.theme));
-  expect(cargoLayout('{"theme":"federation"}').paintKey).toBe("");
-  Object.assign(data.ownConstructionInstances, [{ id: "ship", documentJson }]);
-  paint();
-  display.scroll(Infinity);
-  paint();
-  const bases = [...urls].filter((url) => !url.endsWith(".mask.png"));
-  expect(bases).toHaveLength(12);
-  expect(urls.size).toBe(24);
-  for (const base of bases) {
-    expect(base).toMatch(/\/cargo-(crate|tank)-[a-z]+\.png$/);
-    expect(urls.has(base.replace(/\.png$/, ".mask.png"))).toBe(true);
-  }
 });
 
 it("offers every size and places only a valid rotated footprint using the ship revision", () => {
