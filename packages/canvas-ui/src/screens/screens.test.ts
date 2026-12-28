@@ -180,14 +180,14 @@ test("the letters of a flat glass are about as large as those of the others", ()
     return (fit.least * real.height) / fit.height;
   };
   expect(letter("machine")).toBeGreaterThan(letter("centre") * 0.95);
-  // Lanes, what goes in and the keys all are on its first page.
+  // Every lane, how it stands and the keys all are on its first page.
   const { said } = open(
     "machine-lanes",
     SAMPLE_SIZES.find(({ id }) => id === "machine")!,
     "plain",
   );
   expect(said).toEqual(
-    expect.arrayContaining(["Lane 1", "Lane 2", "Full window"]),
+    expect.arrayContaining(["1 IRON INGOT", "3 GLASS PANES", "Full window"]),
   );
   expect(said).not.toContain("1/2");
 });
@@ -227,8 +227,9 @@ test("wall actions keep their words on every glass, including beside page keys (
     }
 });
 
-// Three kinds of letters: usual, a wider face for titles, and one width for all.
-for (const theme of ["plain", "industrial", "amber"] as const)
+// Three kinds of letters: usual, a wider face for titles on controls with slanted ends,
+// and one width for all.
+for (const theme of ["plain", "federation", "amber"] as const)
   test(`no page in the ${theme} look has small or cut text`, () => {
     const wrong: string[] = [];
     for (const { id: page } of SAMPLE_PAGES)
@@ -460,13 +461,21 @@ test("what one gets and what one can do stay together on a glass of any shape", 
 });
 
 test("the panel of a larger machine works for the lane that is chosen", () => {
-  const { said, press, keys } = open("machine-lanes", SAMPLE_SIZES[2], "plain");
-  expect(said).toEqual(expect.arrayContaining(["Lane 1", "Lane 2"]));
-  const [lane] = keys().filter((id) => id.endsWith("lane-2"));
-  const first = keys();
-  press(lane!);
-  expect(said).toContain("No order");
-  expect(keys()).not.toEqual(first);
+  const { said, press, keys, paint } = open(
+    "machine-lanes",
+    SAMPLE_SIZES[2],
+    "plain",
+  );
+  // Straight on its card, and the others go on.
+  press("act-lane-2");
+  expect(said).toEqual(
+    expect.arrayContaining(["Working", "Paused", "Done", "Go on", "New order"]),
+  );
+  press("card-lane-3");
+  expect(said).toEqual(expect.arrayContaining(["LANE 3", "Done", "Start"]));
+  press("key-back");
+  paint();
+  expect(keys()).toContain("card-lane-1");
 });
 
 test("the range and switchboard share their window actions and keep their settings private", () => {

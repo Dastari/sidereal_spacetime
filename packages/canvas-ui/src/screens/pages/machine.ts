@@ -1,8 +1,12 @@
 /** The panel of a machine: what it makes, how far it is, and its two or three keys. */
 import type { MachineActions, MachineView } from "../../machines/view";
-import { laneBusy, laneLine, type MachineLanes } from "../../machines/lanes";
+import { laneBusy, type MachineLanes } from "../../machines/lanes";
 import { MACHINE_STATES } from "../../machines/status";
-import { drawItemArt, type MachineArt } from "../../machines/parts";
+import {
+  drawItemArt,
+  FACILITY_ICONS,
+  type MachineArt,
+} from "../../machines/parts";
 import { nameText } from "../../kit/display/text";
 import type { MachineItem } from "../../machines/view";
 import type { CanvasUI } from "../../toolkit";
@@ -14,6 +18,8 @@ import type {
   ScreenTone,
 } from "../sheet";
 import type { ScreenSource } from "../sheet-view";
+import type { ScreenAction } from "../parts";
+import { orderCard } from "./orders";
 
 const TONES: Partial<Record<string, ScreenTone>> = {
   success: "good",
@@ -33,16 +39,55 @@ export function createMachineSource(
   art: (ui: CanvasUI) => MachineArt,
   options: { readonly window?: () => void; readonly change: () => void },
 ): ScreenSource {
-  let choosing = false;
+  let choosing = false,
+    /** Of a machine with lanes: one of them is open, else all stand side by side. */
+    inLane = false;
   const open = (next: boolean) => {
     choosing = next;
     options.change();
   };
   const back = () => {
-    if (!choosing) return false;
-    open(false);
+    if (choosing) choosing = false;
+    else if (inLane) inLane = false;
+    else return false;
+    options.change();
     return true;
   };
+  /** Every lane as an order of its own, with the one thing to do about it now. */
+  function lanesPage(v: MachineView, lanes: MachineLanes): ScreenSheet {
+    const { window } = options,
+      enter = (i: number) => () => {
+        lanes.pick(i);
+        inLane = true;
+        options.change();
+      };
+    return {
+      ...{ id: "lanes", title: v.name, icon: FACILITY_ICONS[v.facility] },
+      cards: lanes.views.map((lane, i) => {
+        const paused = lane.order?.paused,
+          running = lane.order?.active && !paused,
+          { pause, start } = look().actions;
+        let action: ScreenAction = { id: "open", label: "Open", run: enter(i) };
+        if (pause && (paused || running))
+          action = {
+            id: "pause",
+            label: paused ? "Go on" : "Pause",
+            ...{ main: paused, pending: lane.pending === "pause" },
+            run() {
+              // What one may do always belongs to the lane that is picked.
+              lanes.pick(i);
+              look().actions.pause?.(!paused);
+              options.change();
+            },
+          };
+        else if (start) action = { ...action, label: "New order" };
+        return { ...orderCard(lane, i + 1, art, action), run: enter(i) };
+      }),
+      keys: window
+        ? [{ id: "window", label: "Full window", icon: "expand", run: window }]
+        : [],
+    };
+  }
   const picture =
     (item: MachineItem): ScreenArt =>
     (ui, r) =>
@@ -121,10 +166,10 @@ export function createMachineSource(
   function home(
     v: MachineView,
     actions: MachineActions,
-    lanes?: MachineLanes,
+    lane?: number,
   ): ScreenSheet {
     const state = MACHINE_STATES[v.state],
-      parts: ScreenTile[] = v.inputs.map((input) => {
+      tiles: ScreenTile[] = v.inputs.map((input) => {
         const stack = v.carried?.find(
             ({ definitionId }) => definitionId === input.item.id,
           ),
@@ -141,26 +186,6 @@ export function createMachineSource(
             }),
         };
       });
-    const tiles =
-      lanes && lanes.views.length > 1
-        ? [
-            ...lanes.views.map((lane, i): ScreenTile => ({
-              ...{ id: `lane-${i + 1}`, label: `Lane ${i + 1}` },
-              value: laneBusy(lane)
-                ? MACHINE_STATES[lane.state].label
-                : laneLine(lane),
-              chosen: i === lanes.shown,
-              tone: laneBusy(lane)
-                ? TONES[lane.stop?.tone ?? MACHINE_STATES[lane.state].tone]
-                : "quiet",
-              run: () => {
-                lanes.pick(i);
-                options.change();
-              },
-            })),
-            ...parts,
-          ]
-        : parts;
     // Beside the other keys, or tiles of their own where those are three already.
     const keys = keysOf(v, actions);
     for (const more of [
@@ -179,11 +204,22 @@ export function createMachineSource(
       else tiles.push({ ...more, art: more.icon });
     }
     return {
-      ...{ id: "machine", title: v.name, icon: state.icon },
+      ...(lane === undefined
+        ? { id: "machine", title: v.name }
+        : { id: "lane", title: `Lane ${lane + 1}`, back }),
+      icon: state.icon,
       figure: {
-        ...{ art: picture(v.output.item), value: state.label },
+        art: picture(v.output.item),
+        // Without an order nothing is missing.
+        value:
+          lane === undefined || laneBusy(v)
+            ? state.label
+            : v.output.count
+              ? "Done"
+              : "No order",
         label: nameText(v.output.item.name),
-        ...{ tone: TONES[state.tone], share: share(v) },
+        tone: lane === undefined || laneBusy(v) ? TONES[state.tone] : "quiet",
+        share: share(v),
       },
       ...{ tiles, keys },
     };
@@ -191,12 +227,16 @@ export function createMachineSource(
   return {
     back,
     wake() {
-      const v = look().view;
-      return share(v) === undefined ? undefined : 500;
+      const { view, lanes } = look();
+      return (lanes?.views ?? [view]).some((v) => share(v) !== undefined)
+        ? 500
+        : undefined;
     },
     sheet() {
       const { view: v, actions, lanes } = look();
-      if (!choosing) return home(v, actions, lanes);
+      const several = lanes && lanes.views.length > 1;
+      if (several && !inLane && !choosing) return lanesPage(v, lanes);
+      if (!choosing) return home(v, actions, several ? lanes.shown : undefined);
       return {
         ...{ id: "choose", title: "Make", icon: "list-ordered", back },
         tiles: v.recipes.map((product) => {

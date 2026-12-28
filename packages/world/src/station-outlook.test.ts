@@ -164,6 +164,23 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
     expect(walkTo(8)).toEqual(["visitor"]);
     expect(walkTo(5.5)).toEqual(["visitor", "north"]);
     expect([...db.stationDoorState.iter()].map((row) => row.wayId)).toEqual([]);
+    // Somebody who stands still sees the next room go when its door is locked.
+    const id = "keystone-test/eva--wharf",
+      lock = (locked: boolean) => {
+        operator((ctx) => {
+          ctx.db.stationDoorState.id.delete(id);
+          if (locked)
+            ctx.db.stationDoorState.insert({
+              ...{ id, stationId: "keystone-test", wayId: "eva--wharf" },
+              ...{ open: false, fromOpen: 0, sinceMicros: 0n, locked },
+              ...{ refused: false, clearedMicros: 0n },
+            });
+        });
+        world.stepWorldTicks(1);
+        return seen();
+      };
+    expect(lock(true)).toEqual(["visitor"]);
+    expect(lock(false)).toEqual(["visitor", "north"]);
     expect(walkTo(8)).toEqual(["visitor"]);
   });
   test("a ship at a collar from every room, one over its pad from the bay, and one in its own hangar from nowhere", () => {

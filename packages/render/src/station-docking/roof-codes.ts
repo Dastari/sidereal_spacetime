@@ -17,6 +17,27 @@ import { roofCells } from "../station-kit/roof-tiles";
 /** Letters are drawn this large in a row of the texture. */
 export const CODE_ROW_PX = 128,
   CODE_FONT_PX = 118;
+export const CODE_FONT = `700 ${CODE_FONT_PX}px Rajdhani`;
+
+/** Upload once for a ready typeface. If it is still loading, keep the fallback
+ * legible until there is a new face to draw, even on a slow connection. */
+export function paintRoofCodes(
+  fonts: Pick<FontFaceSet, "check" | "load"> | undefined,
+  text: string,
+  paint: () => void,
+  disposed: () => boolean,
+) {
+  const ready = fonts?.check(CODE_FONT, text);
+  paint();
+  if (!fonts || ready) return;
+  void fonts.load(CODE_FONT, text).then(
+    (faces) => {
+      if (faces.length && !disposed()) paint();
+    },
+    () => {},
+  );
+}
+
 /** Free of the edge of the roof. */
 const EDGE_M = 1.5;
 /** Free round the letters, on the plates under them. */

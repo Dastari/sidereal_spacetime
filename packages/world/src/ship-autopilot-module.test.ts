@@ -1,9 +1,16 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { gateLook } from "@sidereal/content/jump-gates";
-import { gateAdvice, gateWait, inGate } from "@sidereal/sim/jump-gate";
+import {
+  GATE_LANE_M,
+  gateAdvice,
+  gateToWorld,
+  gateWait,
+  inGate,
+} from "@sidereal/sim/jump-gate";
 import { POWER_HELP } from "@sidereal/sim/power-help";
 import { DEFAULT_JUMP_GATE_SPEC } from "@sidereal/sim/transit-gate";
 import * as worldModule from "./index";
+import { SHIP_PLAN_PINS } from "./prefab-ship-pins";
 import { pilotedShip } from "./pilot-test-support";
 import { AUTOPILOT } from "./ship-autopilot";
 import { settleShip } from "./ship-running";
@@ -104,12 +111,12 @@ test("with everybody logged out the ship brakes to a stop", () => {
   expect(ship.motion()).toMatchObject({ vx: 0, vy: 0, omega: 0 });
 }, 120_000);
 
-test("from behind a gate it flies round it and stops before the light, ready to open it", () => {
-  const ship = pilotedShip("autopilot-to-a-gate"),
-    { x, y, systemId } = ship.motion(),
-    look = gateLook("ring")!,
-    // The ship is behind the gate and a little aside.
-    gate = { x: x + 60, y: y - 900, heading: 0 };
+function flyToRing(
+  ship: Ship,
+  gate: { x: number; y: number; heading: number },
+) {
+  const { systemId } = ship.motion(),
+    look = gateLook("ring")!;
   ship.operator((ctx) => {
     registerTransitGate(ctx, {
       ...{
@@ -134,6 +141,50 @@ test("from behind a gate it flies round it and stops before the light, ready to 
       ...{ goalX: wait.x, goalY: wait.y, sequence: ship.next() },
     }),
   );
+}
+
+test.each([
+  [235, 204, 198, 0, 1],
+  [350, -3, 181, 180, -1],
+])(
+  "the Mule lines up from %i m without manual thrust",
+  (range, offset, bow, direction, along) => {
+    const ship = pilotedShip(
+        "approach-" + range,
+        SHIP_PLAN_PINS.find((p) => p.prefabId === "ind.m.mule-plan")!,
+        range,
+      ),
+      gate = { x: 30_000, y: -30_000, heading: (direction * Math.PI) / 180 },
+      // The target card measures to the waiting point. The world marker
+      // distinguishes the near (outbound) and far (return) sides of it.
+      at = gateToWorld(gate, [
+        GATE_LANE_M + offset,
+        -gateLook("ring")!.waitM + along * Math.sqrt(range ** 2 - offset ** 2),
+      ]);
+    ship.move({
+      ...at,
+      heading: (-bow * Math.PI) / 180,
+      vx: 0,
+      vy: 0,
+      omega: 0,
+    });
+    flyToRing(ship, gate);
+    // A busy server takes one 50 ms step even when the timer runs every 500 ms.
+    for (let i = 0; i < 2_400 && order(ship)!.active; i++)
+      ship.stepWorldTicks(1, 500_000n);
+    expect(order(ship)!.reason).toBe("Arrived");
+    expect(gateAdvice(gate, gateLook("ring")!, ship.motion())).toBeUndefined();
+  },
+  240_000,
+);
+
+test("from behind a gate it flies round it and stops before the light, ready to open it", () => {
+  const ship = pilotedShip("autopilot-to-a-gate"),
+    { x, y } = ship.motion(),
+    look = gateLook("ring")!,
+    // The ship is behind the gate and a little aside.
+    gate = { x: x + 60, y: y - 900, heading: 0 };
+  flyToRing(ship, gate);
   let nearest = Infinity;
   until(
     ship,

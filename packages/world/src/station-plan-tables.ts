@@ -134,6 +134,8 @@ export const visibleStationProjection = t.row("StationInView", {
   heading: t.f64(),
   stage: t.string(),
   revision: t.u64(),
+  /** Visual finish only. A player can repaint a station without joining a faction. */
+  paint: t.string(),
 });
 /** What the person may do on the station they are on. No row: a visitor. */
 export const ownStationRoleProjection = t.row("StationRole", {

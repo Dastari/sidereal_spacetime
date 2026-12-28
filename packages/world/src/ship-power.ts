@@ -8,6 +8,7 @@ import {
 } from "./ship-parts-kept";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { jumpKeepsGuns, pushedParts } from "./ability-state";
+import { padLoad, padDevice } from "./home-pad-power";
 import { prepareRepairBays } from "./repair-bay";
 import { isRunningDark } from "./ship-running-dark";
 import {
@@ -1167,7 +1168,9 @@ export function stepShipPower(
             d.alive && d.generationW > 0 && installedByMount.get(d.id)?.running,
         );
     const fedLines = lines && feeding.length ? lines : undefined;
+    const hangar = padLoad(ctx.db, shipId);
     const extraDevices = [
+      ...(hangar ? [hangar] : []),
       ...(shore ? [shore] : []),
       ...(fedLines ? [fedLines] : []),
       ...(jumpDrive ? [jumpDrive] : []),
@@ -1175,6 +1178,8 @@ export function stepShipPower(
     let powerNetworks: Parameters<typeof stepPower>[1] =
       compiled.report.networks;
     if (shore) powerNetworks = joinShorePower(powerNetworks);
+    if (hangar)
+      powerNetworks = joinPowerDevice(powerNetworks, devices, hangar.id);
     if (fedLines) powerNetworks = joinLines(powerNetworks, feeding);
     if (jumpDrive)
       powerNetworks = joinPowerDevice(
@@ -1197,6 +1202,7 @@ export function stepShipPower(
     let devicesSteady = true;
     for (const state of result.devices) {
       if (
+        state.id === hangar?.id ||
         state.id === lines?.id ||
         state.id === jumpDrive?.id ||
         state.id === shore?.id
@@ -1230,6 +1236,16 @@ export function stepShipPower(
           : (result.supply[d.id] ?? 0) * driveSupply(d, fuel[d.id]?.fuel ?? 1),
       ]),
     );
+    if (hangar) {
+      supply[hangar.id] = result.supply[hangar.id] ?? 0;
+      const core = ctx.db.ownStation.shipId.find(shipId)!;
+      if (
+        core.padReserveSpent &&
+        supply[hangar.id] >= 0.999 &&
+        !result.networks.some((n) => n.brownout)
+      )
+        ctx.db.ownStation.shipId.update({ ...core, padReserveSpent: false });
+    }
     // When persisted power service routes exist on this ship, route live power delivery
     // through `allocateConstructionServices` so severed conduits/feedthroughs cut supply.
     const hasPowerRoutes = serviceRoutes.some((r) => r.networkKind === "power");
@@ -1350,7 +1366,9 @@ export function stepShipPower(
         POWER_STEP_SECONDS,
       demandW: devices.reduce(
         (n, d) => n + d.demandW,
-        (lines?.demandW ?? 0) + (jumpDrive?.demandW ?? 0),
+        (hangar?.demandW ?? 0) +
+          (lines?.demandW ?? 0) +
+          (jumpDrive?.demandW ?? 0),
       ),
       brownout: result.networks.some((r) => r.brownout),
       corePowered,
@@ -2329,5 +2347,46 @@ export function availableJumpDrivePowerKw(
   return (
     Math.max(0, Math.min(1, trial.supply[JUMP_DRIVE_POWER_DEVICE_ID] ?? 0)) *
     JUMP_DRIVE_NOMINAL_POWER_KW
+  );
+}
+
+/** Generation counters report what the grid actually used. Try the extra
+ * device on the live networks with no help from stored charge. */
+export function roomForPad(ctx: Context, shipId: string) {
+  const db = ctx.db,
+    level = db.shipPowerState.shipId.find(shipId);
+  if (!level?.corePowered || level.brownout) return false;
+  const compiled = compile(ctx, pinnedShip(ctx, shipId)),
+    installed = devicesOf(db, shipId);
+  const { devices } = prepareShipPowerDevices(
+    db,
+    shipId,
+    compiled,
+    installed,
+    "rest",
+    false,
+  );
+  const pad = padDevice(),
+    lines = shipLinesDevice(ctx, shipId);
+  const nets = joinPowerDevice(compiled.report.networks, devices, pad.id);
+  const demand = lines ? [...devices, lines, pad] : [...devices, pad];
+  const test = stepPower(
+    demand,
+    lines
+      ? joinLines(
+          nets,
+          devices.filter((d) => d.alive && d.generationW > 0),
+        )
+      : nets,
+    installed.map((r) => ({
+      id: r.mountId,
+      uuid: r.id,
+      energyJ: 0,
+      running: r.running,
+    })),
+  );
+  return (
+    (test.supply[pad.id] ?? 0) >= 0.999 &&
+    !test.networks.some((n) => n.brownout)
   );
 }

@@ -86,7 +86,7 @@ export function createCamerasSource(
         cameras.length > 1
           ? [
               {
-                ...{ id: "camera-before", label: "Before" },
+                ...{ id: "camera-before", label: "Previous" },
                 ...{ icon: "chevron-left", run: step(-1) },
               },
               {

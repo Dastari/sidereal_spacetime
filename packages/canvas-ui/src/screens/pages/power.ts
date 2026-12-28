@@ -65,7 +65,7 @@ export function createPowerSource(
         ({ id, label, connected, enabled }) => ({
           ...{ id, label, art: "thruster", value: connected ? "On" : "Off" },
           tone: connected ? "good" : "quiet",
-          ...{ chosen: connected, disabled: !enabled || !!s.pending },
+          ...{ on: connected, disabled: !enabled || !!s.pending },
           run: () => actions.power(id, !connected),
         }),
       );

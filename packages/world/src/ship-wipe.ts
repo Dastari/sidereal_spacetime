@@ -123,6 +123,11 @@ export const WIPED_SHIP_TABLES = [
   "shipJetsShown",
   "shipEnginesShown",
   "shipPlumes",
+  // The last shot of each gun, and what others are told of it. The gun itself is in `SHIP_STATE_TABLES`.
+  "shipMountTrace",
+  "shipTraceTold",
+  "shipBarrelTold",
+  "shipShotDue",
   "scannerSight",
   "shipGravityState",
   "shipSystemsState",

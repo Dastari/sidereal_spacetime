@@ -431,7 +431,7 @@ export function createStationSurround(scene: Scene) {
       }
       if (setShips(inside)) changed = true;
       // Both in the station frame.
-      root.computeWorldMatrix(true).invertToRef(local);
+      root.computeWorldMatrix(!root.isSynchronized()).invertToRef(local);
       Vector3.TransformCoordinatesToRef(camera.globalPosition, local, eye);
       Vector3.TransformCoordinatesToRef(camera.target, local, player);
       const away = Math.hypot(eye.x - player.x, eye.z - player.z) || 1,

@@ -6,7 +6,12 @@ import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { prefabEvaModel } from "@sidereal/sim/eva";
 import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
 import { shuttlePose, shuttleVisits } from "@sidereal/sim/station-shuttles";
-import { stationStructure } from "@sidereal/sim/station-structure";
+import {
+  forgetPublishedStationPlan,
+  prepareStationPlan,
+  registerStationPlanDocument,
+  stationStructure,
+} from "@sidereal/sim/station-structure";
 import { shuttlePhaseAt, shuttlePoseAt, shuttlesNow } from "./visitor-shuttles";
 
 const wren = prefabById("fed.s.wren")!,
@@ -24,6 +29,7 @@ const wren = prefabById("fed.s.wren")!,
 function watch(
   at: (seconds: number) => readonly [number, number] | undefined,
   until: number,
+  planRevision = plan.revision,
 ) {
   const table = (key: string, rows: () => any[]) => ({
       iter: () => rows().values(),
@@ -40,7 +46,7 @@ function watch(
     visibleStations: table("stationId", () => [
       {
         ...{ stationId: "keystone", planId: plan.id, x: 0, y: 0 },
-        ...{ planRevision: plan.revision, heading: 0 },
+        ...{ planRevision, heading: 0 },
       },
     ]),
     visibleShipMotion: table("shipId", () => [
@@ -94,6 +100,22 @@ const steps = (seen: ReturnType<typeof watch>) =>
   );
 
 describe("a shuttle of the visitors", () => {
+  it("flies at a newly visible station without finishing its room build", () => {
+    const ref = { stationId: "keystone", planId: plan.id, planRevision: 517 };
+    registerStationPlanDocument({
+      plan: { ...plan, revision: ref.planRevision },
+    });
+    try {
+      const seen = watch(() => undefined, 1, ref.planRevision);
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen).toEqual(watch(() => undefined, 1));
+      // A synchronous compile would leave no preparation steps for this revision.
+      expect(prepareStationPlan(ref).next().done).toBe(false);
+    } finally {
+      forgetPublishedStationPlan(plan.id + "@" + ref.planRevision);
+    }
+  });
+
   it("flies round a ship that lies on its way, and is not late", () => {
     const there = straight(-34),
       seen = watch(() => there, visit.staySeconds + 40);

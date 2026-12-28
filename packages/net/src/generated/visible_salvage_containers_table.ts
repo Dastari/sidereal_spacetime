@@ -27,4 +27,6 @@ export default __t.row({
   pulledBy: __t.string().name("pulled_by"),
   pulledMount: __t.string().name("pulled_mount"),
   pullSeconds: __t.f64().name("pull_seconds"),
+  oreRock: __t.string().name("ore_rock"),
+  looseKg: __t.f64().name("loose_kg"),
 });
