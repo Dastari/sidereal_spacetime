@@ -29,6 +29,8 @@ import {
   takeFromCrate,
 } from "./factory-lines";
 import { lotsOf, type Origins } from "./goods-origin";
+import { workshopStock } from "./workshop-grid";
+import { visitDeckId } from "./station-visit";
 import { gridStorageOf } from "./grid-storage";
 import type { access } from "./inventory";
 import { carriedGoods } from "./pack-goods";
@@ -155,6 +157,22 @@ export function storeInCrates(
  * they are open. */
 export function ownBuildingMetal(ctx: ViewCtx<InferSchema<typeof world>>) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
+  const visit =
+    actor?.connected && ctx.db.stationVisit?.characterId.find(actor.id);
+  if (actor && visit) {
+    const goods = workshopStock(ctx, actor, visit.stationId, usefulGoods());
+    return Object.keys(goods).length
+      ? [
+          {
+            containerId: visit.stationId,
+            deckId: visitDeckId(visit),
+            x: 0,
+            y: 0,
+            goodsJson: JSON.stringify(goods),
+          },
+        ]
+      : [];
+  }
   const at =
     actor?.connected && ctx.db.constructionLocation.characterId.find(actor.id);
   if (!actor || !at || at.instanceId !== actor.shipId) return [];

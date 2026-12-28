@@ -609,7 +609,7 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
     name: "Heavy fabricator",
     place: { planId: "keystone", room: "factory" },
     // East of the composite bench and its crane desk, clear of the through aisle.
-    origin: [138, 49],
+    origin: [141, 46],
     layout: benchLayout([["heavy", "fabricator_lg"]], 8),
     orders: { heavy: "item:station-core" },
     crates: [],

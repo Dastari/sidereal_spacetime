@@ -173,6 +173,7 @@ test("a finished station core points to the available route instead of another o
   expect(advice(false)).toContain("Dock at a station and choose To freight");
   expect(advice(true)).toContain("Freight exchange");
   expect(advice(false, vi.fn())).toContain("on this station’s cargo grid");
+  expect(advice(true, vi.fn())).toContain("on your docked ship");
   output.count = 0;
   expect(advice(false)).not.toContain("Station core ready");
 });

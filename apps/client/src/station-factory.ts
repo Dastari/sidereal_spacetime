@@ -539,10 +539,10 @@ export function openMachineService(
     const stock = JSON.parse(row.stockJson) as LineStock;
     // Whoever may use the cargo of a ship feeds a small machine by hand.
     const byHand = row.mayUse && plant?.size === "sm";
-    // Aboard a ship the crates of the room feed it too.
-    if (byHand && !readStationDeckId(row.deckId))
-      crates ??= watchRoomCrates(connection);
     const stationId = readStationDeckId(row.deckId)?.stationId;
+    const workshop = !!stationId && !!lineDesign(row.designId)?.public;
+    if (byHand && (!stationId || workshop)) crates ??= watchRoomCrates(connection);
+    const nearby = () => stationId && !workshop ? {} : crates?.goods(row) ?? {};
     /** Common goods that wait for the player at the Freight exchange of this station. */
     const waiting = () =>
       Object.fromEntries(
@@ -572,7 +572,7 @@ export function openMachineService(
     const { reducers } = connection;
     // Everybody who may use the machine takes things out, whatever its size.
     const storage: Omit<MachineActions, "showLine"> = {
-      toGrid: connection.db.visibleOwnStations?.shipId.find(row.instanceId)
+      toGrid: workshop || connection.db.visibleOwnStations?.shipId.find(row.instanceId)
         ? () =>
             hand("Sending it to the cargo grid", (once) =>
               reducers.unloadFactoryMachine({ ...once, slot: "grid" }),
@@ -604,7 +604,7 @@ export function openMachineService(
                   carriedStacks(connection.db)
                     .filter((s) => itemKey(s) === definitionId)
                     .reduce((sum, s) => sum + (s.quantity ?? 1), 0) +
-                    (crates?.goods(row)[definitionId] ?? 0) +
+                    (nearby()[definitionId] ?? 0) +
                     (waiting()[definitionId] ?? 0),
                 ),
               }),
@@ -619,7 +619,7 @@ export function openMachineService(
         ),
       // A gun gets its quality in the hands of whoever takes it.
       toExchange:
-        stationId && !plant?.target.startsWith("item:")
+        stationId && (!plant?.target.startsWith("item:") || (workshop && plant.target === "item:station-core"))
           ? () =>
               hand("Sending it", (once) =>
                 reducers.unloadFactoryMachine({ ...once, slot: "freight" }),
@@ -687,7 +687,7 @@ export function openMachineService(
                               quantity: item.quantity,
                             },
                       ),
-                      ...Object.entries(crates?.goods(row) ?? {}).map(
+                      ...Object.entries(nearby()).map(
                         ([definitionId, quantity]) => ({
                           id: "crates:" + definitionId,
                           definitionId,
@@ -710,7 +710,7 @@ export function openMachineService(
                   : row.mayUse === false
                     ? []
                     : stacksFor(own, floor, stock),
-                crates: !!crates,
+                crates: workshop || (!stationId && !!crates),
                 exchange: !!stationId,
                 ...(waits && withDraft({ ...own, recipes }, set)),
               }),

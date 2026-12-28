@@ -369,7 +369,9 @@ export function createMachineWindow(
         icon: "package",
         tone: "success",
         title: "Station core ready",
-        text: a.toGrid
+        text: a.toGrid && v.exchange
+          ? "Choose To cargo grid with an empty large crate on your docked ship or in station storage. Place the core from the helm."
+          : a.toGrid
           ? "Put an empty large crate on this station’s cargo grid. Choose To cargo grid."
           : v.exchange
             ? "Choose To freight. Load an empty large crate on your ship’s cargo grid at the Freight exchange. Place the core from the helm."
@@ -652,7 +654,9 @@ export function createMachineWindow(
       y += 6;
       drawText(
         ui,
-        v.crates
+        v.exchange && v.crates
+          ? "Grid crates, bag and freight"
+          : v.crates
           ? "In your bag and crates here"
           : v.exchange
             ? "In your bag and at the Freight exchange"
@@ -753,7 +757,7 @@ export function createMachineWindow(
       {
         icon: "crate",
         disabled: !kept.count || !!v.pending,
-        description: `Store it on this station’s cargo grid. Oversized parts need ${box.footprintCellsX} × ${box.footprintCellsY} m of clear floor.`,
+        description: v.exchange ? "Load your docked ship’s grid crates, then your crates in station storage." : `Store it on this station’s cargo grid. Oversized parts need ${box.footprintCellsX} × ${box.footprintCellsY} m of clear floor.`,
       },
     );
   }
@@ -805,7 +809,7 @@ export function createMachineWindow(
     if (a.collect) {
       const h = ui.phone ? 48 : controlHeight(ui, "md");
       const part = kept.item.freight;
-      if (part && a.toGrid) gridButton(r, y, h, kept, v, a.toGrid);
+      if (a.toGrid && (part || (v.exchange && a.toExchange))) gridButton(r, y, h, kept, v, a.toGrid);
       else
         drawButton(
           ui,
@@ -822,7 +826,11 @@ export function createMachineWindow(
           },
         );
       y += h + 8;
-      if (a.toExchange && !part) {
+      if (v.exchange && a.toGrid && !part && a.toExchange) {
+        drawButton(ui, `${id}-bag`, "Collect in bag", {x:r.x,y,w:Math.min(r.w,158),h}, a.collect,{icon:"backpack",disabled:!kept.count || !!v.pending});
+        y += h + 8;
+      }
+      if (a.toExchange && (!part || a.toGrid)) {
         drawButton(
           ui,
           `${id}-to-exchange`,
