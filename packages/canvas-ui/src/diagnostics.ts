@@ -5,6 +5,7 @@ import type {
 import type { DebugFeature } from "@sidereal/render/debug-features";
 import {
   steadyCrewDetails,
+  shareCrewBounds,
   mergeFurniture,
   prepareRooms,
   skipCoveredGaitTracks,
@@ -528,6 +529,21 @@ export function createDiagnosticsUI(
         { x: at.x, y: at.y, w: at.w, h: 36 },
         () => {
           url.searchParams.set("steadyCrew", steady ? "0" : "1");
+          location.assign(url);
+        },
+        { icon: "refresh" },
+      );
+      at.y += 46;
+      const sharedBounds = shareCrewBounds(url.searchParams);
+      drawButton(
+        ui,
+        "diagnostics-crew-bounds",
+        sharedBounds
+          ? "Reload with separate crew bounds"
+          : "Reload with shared crew bounds",
+        { x: at.x, y: at.y, w: at.w, h: 36 },
+        () => {
+          url.searchParams.set("crewBounds", sharedBounds ? "0" : "1");
           location.assign(url);
         },
         { icon: "refresh" },

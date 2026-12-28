@@ -33,6 +33,8 @@ import { loadConstructionRoofs } from "./construction-roofs";
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { CrewSun } from "./crew/crew-bounds";
+import { shareCrewBounds } from "./render-quality";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
@@ -457,11 +459,10 @@ export function createConstructionLighting(
   const fill = new HemisphericLight("construction-fill", Vector3.Up(), scene);
   fill.intensity = 0.35;
   fill.groundColor = new Color3(0.04, 0.06, 0.11);
-  const sun = new DirectionalLight(
-    "construction-star",
-    new Vector3(-0.6, -1, 0.45),
-    scene,
-  );
+  const Sun = shareCrewBounds(new URLSearchParams(globalThis.location?.search))
+    ? CrewSun
+    : DirectionalLight;
+  const sun = new Sun("construction-star", new Vector3(-0.6, -1, 0.45), scene);
   sun.position.set(18, 30, -18);
   sun.intensity = 2.1;
   // Fit to the complete caster list in light space. Camera near/far change on

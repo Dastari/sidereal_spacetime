@@ -6,6 +6,7 @@ import { QUALITY, limitedScale } from "./render-quality";
 import { describe, expect, it } from "vitest";
 import {
   applyRenderQualityQuery,
+  shareCrewBounds,
   steadyCrewDetails,
   mergeFurniture,
   prepareRooms,
@@ -31,6 +32,12 @@ const memory = () => {
 };
 
 describe("render quality switches", () => {
+  it("shares crew bounds unless explicitly disabled", () => {
+    expect(shareCrewBounds(new URLSearchParams())).toBe(true);
+    expect(shareCrewBounds(new URLSearchParams("crewBounds=0"))).toBe(false);
+    expect(shareCrewBounds(new URLSearchParams("crewBounds=1"))).toBe(true);
+  });
+
   it("lets a full clip comparison opt out of skipping covered rotations", () => {
     expect(skipCoveredGaitTracks(new URLSearchParams())).toBe(true);
     expect(skipCoveredGaitTracks(new URLSearchParams("gaitTracks=0"))).toBe(
