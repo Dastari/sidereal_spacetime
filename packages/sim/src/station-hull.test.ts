@@ -1,11 +1,14 @@
 import { expect, it } from "vitest";
 import { STATION_PLANS } from "@sidereal/content/station-plan";
 import { stepContacts, type RigidBody } from "./collision";
-import { evaSolidAt } from "./eva";
+import { segmentDistance } from "./cargo-carrier-collision";
+import { evaSolidAt, type P2 } from "./eva";
 import {
   rectOutlines,
+  stationContactOutline,
   stationHullModel,
   stationRigidBody,
+  stationWayOut,
 } from "./station-hull";
 import { stationStructure, wingToStation } from "./station-structure";
 
@@ -148,4 +151,33 @@ it("is one body for the contact step for every station of the game, whatever way
       expect(fly(way, body, 6).impacts, berth.id).toBeGreaterThan(0);
     }
   }
+});
+
+it("leads a ship out from between the wings without touching a wall", () => {
+  const SHIP_M = 12,
+    { radiusM } = model,
+    out = radiusM + 60,
+    walls = stationContactOutline(keystone).parts.flatMap((part) =>
+      part.map((a, i) => [a, part[(i + 1) % part.length]!] as const),
+    ),
+    space = (a: P2, b: P2) =>
+      Math.min(...walls.map(([c, d]) => segmentDistance(a, b, c, d)));
+  let led = 0;
+  for (let x = -radiusM; x <= radiusM; x += 16)
+    for (let y = -radiusM; y <= radiusM; y += 16)
+      for (const goal of [
+        [1300, -1300],
+        [-1500, 200],
+      ] satisfies P2[]) {
+        const from: P2 = [x, y];
+        if (solid(x, y) || space(from, from) < SHIP_M) continue;
+        const way = stationWayOut(keystone, from, goal, SHIP_M, out);
+        // Only a closed bay has no way out.
+        if (!way) continue;
+        led++;
+        expect(space(from, goal)).toBeLessThan(SHIP_M + 3);
+        expect(Math.hypot(...way)).toBeCloseTo(out);
+        expect(space(from, way), `${x},${y}`).toBeGreaterThan(SHIP_M - 0.1);
+      }
+  expect(led).toBeGreaterThan(10);
 });

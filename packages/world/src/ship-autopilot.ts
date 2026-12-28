@@ -40,7 +40,8 @@ import {
   MAX_SPACE_COORDINATE_METERS,
   SPACE_DISCOVERY_RADIUS_METERS,
 } from "@sidereal/sim/spatial-cells";
-import { stationHullModel } from "@sidereal/sim/station-hull";
+import { rotate } from "@sidereal/sim/eva";
+import { stationHullModel, stationWayOut } from "@sidereal/sim/station-hull";
 import { AUTO_TRANSIT_DISTANCE, courseError } from "@sidereal/sim/supercruise";
 import { firstRockAhead } from "./rock-ahead";
 import { activeCharacterFor } from "./active-character";
@@ -217,7 +218,18 @@ function inTheWay(
     if (host.stationId === exceptStation) continue;
     if (host.stage === "off" || !stationKnownTo(db, host, owner)) continue;
     const station = stationStructureFor(db, host);
-    if (station) add(poseOf(host), stationHullModel(station).radiusM);
+    if (!station) continue;
+    const pose = poseOf(host);
+    add(pose, stationHullModel(station).radiusM);
+    // Between its wings the straight way may lead into a wall.
+    found.at(-1)!.wayOut = (from, goal, outM) => {
+      const inside = ({ x, y }: typeof goal) =>
+          rotate([x - pose.x, y - pose.y], -pose.heading),
+        way = stationWayOut(station, inside(from), inside(goal), own, outM);
+      if (!way) return undefined;
+      const [dx, dy] = rotate(way, pose.heading);
+      return { x: pose.x + dx, y: pose.y + dy };
+    };
   }
   for (const gate of knownGates(db, systemId, owner))
     add(gate, gateRadiusM(lookOf(gate)));
