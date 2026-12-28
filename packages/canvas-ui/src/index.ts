@@ -2628,7 +2628,32 @@ export function createGameUI(
         atHelm() &&
         state.interior;
     if (!gunsNow) gunsNote = undefined;
-    const near = targetHint();
+    const near =
+      targetShown() || !(ui.phone || dockingState()) ? targetHint() : undefined;
+    // Keep the landing cue until the station itself shows the same instruction.
+    // The short card can lose its advice or make way for Comms (#2778).
+    const cue = state.contextNotice;
+    const onStation =
+      cue?.short && state.seated && !state.interior && !ui.phone
+        ? targetView()?.docking
+        : undefined;
+    const repeated =
+      cue?.short &&
+      onStation?.phase === "assigned" &&
+      onStation.approach?.text === cue.short &&
+      !onStation.error &&
+      (wholeTarget() ||
+        (objectDetails?.cardNote()?.includes(cue.short) &&
+          ui.hits.some((hit) => hit.id === "target-more")));
+    // A closed card also offers Select with the same landing words. Keep
+    // one action there, preferring docking control when it is available.
+    const samePad =
+      !gunsNow &&
+      !ui.phone &&
+      cue?.short &&
+      near?.id.startsWith("space:station:") &&
+      near.name === cue.title &&
+      near.text === cue.short;
     return gameMessages({
       // The window in the middle says what else is wrong.
       connection:
@@ -2650,7 +2675,9 @@ export function createGameUI(
             lines: [`Look outside: ${hintWords(ui, { action: "view" })}`],
             ...{ seconds: GUNS_NOTE_S, icon: "guns" },
           }
-        : state.contextNotice,
+        : repeated || (samePad && !cue?.action)
+          ? undefined
+          : cue,
       security: securitySays(),
       attack: attack && {
         ...attack,
@@ -2672,10 +2699,9 @@ export function createGameUI(
       gain,
       skill: state.skillNote,
       // A phone has its own button for it, and beside the berth panel it says nothing new.
-      near:
-        targetShown() || !(ui.phone || dockingState())
-          ? near && { ...near, lasting: near.lasting || !targetShown() }
-          : undefined,
+      near: !(samePad && cue?.action)
+        ? near && { ...near, lasting: near.lasting || !targetShown() }
+        : undefined,
       select: selectTarget,
       quality: lastQualityHint,
       useQuality:

@@ -700,3 +700,55 @@ it("leaves the warheads of a tablet free of the way out of the seat", () => {
   for (const id of ["he", "emp", "cluster"])
     expect(overlaps(game.hit("warhead-" + id)!, exit)).toBe(false);
 });
+
+it("keeps the landing message when the pilot closes the card and avoids a second Dock for me while it is visible", () => {
+  whole = false;
+  const station = states["target-station"]!;
+  const docking = berth("assigned").docking!;
+  const base = fixtureActions(
+    () => station,
+    () => {},
+    () => {},
+  ).target!;
+  let selected = true;
+  const notice = {
+    title: "Pad P1",
+    short: "Slow down",
+    lines: ["Slow down"],
+    action: { id: "land:P1", label: "Dock for me", run: vi.fn() },
+  };
+  const game = helm(
+    1280,
+    720,
+    { ...station, contextNotice: notice },
+    {
+      target: {
+        ...base,
+        hint: () =>
+          selected
+            ? undefined
+            : {
+                id: "space:station:tumbe",
+                name: notice.title,
+                text: notice.short,
+                lasting: true,
+              },
+        read: () => ({ ...base.read()!, docking: docking.read() }),
+      },
+    },
+    false,
+  );
+  expect(game.hit("dock-self")).toBeDefined();
+  expect(game.hit("land:P1")).toBeUndefined();
+  game.set({ contextNotice: { ...notice, short: "Another message" } });
+  game.settle();
+  expect(game.hit("land:P1")).toBeDefined();
+  selected = false;
+  game.set({ objectDetails: undefined, contextNotice: notice });
+  game.settle();
+  expect(game.hit("land:P1")).toBeDefined();
+  expect(game.hit("target-hint")).toBeUndefined();
+  game.set({ contextNotice: { ...notice, action: undefined } });
+  game.settle();
+  expect(game.hit("target-hint")).toBeDefined();
+});
