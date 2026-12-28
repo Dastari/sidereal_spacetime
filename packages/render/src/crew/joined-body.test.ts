@@ -239,7 +239,10 @@ it("draws a dressed and armed person in a few pieces that move as the parts do",
       );
   for (const mesh of drawn) {
     const joints = mesh.getVertexBuffer(VertexBuffer.MatricesIndicesKind)!;
-    expect(joints.type).toBe(VertexBuffer.UNSIGNED_BYTE);
+    if (givesShape(mesh) || mesh.material?.name === "crew.face")
+      expect(joints.type).toBe(VertexBuffer.UNSIGNED_BYTE);
+    if (mesh.material?.name === "crew-solid")
+      expect(joints.type).toBe(VertexBuffer.FLOAT);
     expect(joints.normalized).toBe(false);
     expect(mesh.getVertexBuffer(VertexBuffer.MatricesWeightsKind)!.type).toBe(
       VertexBuffer.FLOAT,

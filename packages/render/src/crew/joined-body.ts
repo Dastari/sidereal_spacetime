@@ -303,7 +303,6 @@ function join(
     indices = new Uint32Array(
       sources.reduce((n, { mesh }) => n + mesh.getTotalIndices(), 0),
     ),
-    ids = joinedIndices(corners, boneCount),
     weights = new Float32Array(corners * 4),
     // Preserve RGB for a textured face that came as RGB. The common
     // paint uses the fourth channel for a finish even on otherwise opaque parts.
@@ -317,6 +316,16 @@ function join(
         ? { kind, size: 3 }
         : { kind, size },
     ),
+    // The silhouette (including lamps) and RGB face reuse the worn parts' pipelines.
+    // Babylon recompiles a fresh effect for integer attributes, so keep
+    // float joints for the paints that are unique to the joined mesh.
+    sharedLayout =
+      kinds === SHAPE_KINDS ||
+      !dark(sources[0]!.mesh.material) ||
+      channels.some(({ kind, size }) => kind === COLOUR.kind && size === 3),
+    ids = sharedLayout
+      ? joinedIndices(corners, boneCount)
+      : new Float32Array(corners * 4),
     data = channels.map(({ size }) => new Float32Array(corners * size));
   let from = 0,
     at = 0;
