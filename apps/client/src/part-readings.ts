@@ -1,4 +1,9 @@
 import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
+import type {
+  ShipReading,
+  ShipSystemsState,
+} from "@sidereal/canvas-ui/ship-systems";
+import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 
 export interface PartSample {
   heatPct?: number;
@@ -26,7 +31,7 @@ export interface Instrument {
   filling?: boolean;
   overloaded?: boolean;
   level?: number;
-  figures: { label: string; value: string; meter?: number }[];
+  figures: (ShipReading & { meter?: number })[];
 }
 
 /** One interpretation for the card, systems pages and machinery. Rates on
@@ -41,6 +46,7 @@ export function partReading(
     figures.push({
       label: "Engine heat",
       value: row.heatPct + "% of limit",
+      short: row.heatPct + "%",
       meter: heat,
     });
     return { figures, heat };
@@ -51,6 +57,7 @@ export function partReading(
     figures.push({
       label: "Fuel",
       value: row.fuelL + " / " + capacity + " L",
+      short: row.fuelL + " L",
       meter: level,
     });
     const filling = (row.fuelMlS ?? 0) > 0;
@@ -88,6 +95,7 @@ export function partReading(
     const level = row.oxygenHours / row.oxygenMax;
     figures.push({
       label: "Oxygen",
+      short: row.oxygenHours.toFixed(2) + " crew-h",
       value:
         row.oxygenHours.toFixed(2) +
         " / " +
@@ -113,6 +121,7 @@ export function partReading(
     const load = row.airLps / (1000 * part.fluids.airSupplyM3s);
     figures.push({
       label: "Air delivered",
+      short: row.airLps + " L/s",
       value:
         row.airLps + " L/s" + (row.airOverCapacity ? " · Over capacity" : ""),
       meter: Math.min(1, load),
@@ -120,18 +129,21 @@ export function partReading(
     if (row.filterWear !== undefined)
       figures.push({
         label: "Filter wear",
+        short: Math.round(row.filterWear * 100) + "%",
         value: Math.round(row.filterWear * 100) + "% · Patch kit to service",
         meter: row.filterWear,
       });
     if (row.waterL !== undefined && row.waterMaxL)
       figures.push({
         label: "Water",
+        short: row.waterL.toFixed(2) + " L",
         value: row.waterL.toFixed(2) + " / " + row.waterMaxL + " L",
         meter: row.waterL / row.waterMaxL,
       });
     if (row.motorC !== undefined && row.motorLimitC !== undefined)
       figures.push({
         label: "Motor",
+        short: row.motorC.toFixed(1) + " °C",
         value:
           row.motorC.toFixed(1) +
           " / " +
@@ -154,6 +166,63 @@ export function partReading(
   }
 }
 
+/** A meter can be read by the crew even when the device behind it is out of
+ * sight. Only name and list parts that have both rows, for the same fitting.
+ * Number like parts in mount order, never in the order their samples arrived. */
+export function visibleInstruments(
+  shipId: string,
+  samples: Iterable<
+    PartSample & { id: string; shipId: string; mountId: string }
+  >,
+  deviceOf: (
+    id: string,
+  ) =>
+    { shipId: string; mountId: string; definition: string } | null | undefined,
+): ShipSystemsState["instruments"] {
+  const counts = new Map<string, number>();
+  return [...samples]
+    .filter((row) => row.shipId === shipId)
+    .sort((a, b) => a.mountId.localeCompare(b.mountId))
+    .flatMap((row) => {
+      const device = deviceOf(row.id);
+      if (!device || device.shipId !== shipId || device.mountId !== row.mountId)
+        return [];
+      const split = device.definition.lastIndexOf("/");
+      const component = device.definition.slice(split + 1).split("@")[0];
+      const part = prefabComponentDefinition(
+        component,
+        device.definition.slice(0, split),
+      );
+      if (
+        !part ||
+        device.definition.slice(split + 1) !== part.id + "@" + part.revision
+      )
+        return [];
+      const reading = partReading(row, part);
+      if (!reading) return [];
+      const kind =
+        row.heatPct !== undefined
+          ? part.id.startsWith("rcs.")
+            ? "Thruster"
+            : "Drive"
+          : row.fuelL !== undefined
+            ? "Fuel tank"
+            : row.airLps !== undefined
+              ? "Air unit"
+              : "Oxygen";
+      const n = (counts.get(kind) ?? 0) + 1;
+      counts.set(kind, n);
+      return [
+        {
+          id: row.id,
+          name: kind + " " + n,
+          figures: reading.figures,
+          warning: reading.overloaded || (reading.heat ?? 0) >= 1,
+        },
+      ];
+    });
+}
+
 /** Only rows for the current ship, from the private instrument view. An
  * absent channel is different from an idle one reporting zero. */
 export function shipReadings(
@@ -173,7 +242,11 @@ export function shipReadings(
   }
   const lines = [];
   if (peak !== undefined)
-    lines.push({ label: "Hottest drive", value: peak + "% of limit" });
+    lines.push({
+      label: "Hottest drive",
+      value: peak + "% of limit",
+      short: peak + "%",
+    });
   if (feed !== undefined)
     lines.push({ label: "Engine feed", value: feed / 1000 + " L/s" });
   if (oxygen !== undefined)

@@ -1,4 +1,5 @@
-import { shipReadings } from "./part-readings";
+import { shipReadings, visibleInstruments } from "./part-readings";
+import { kilowatts } from "@sidereal/sim/component-control";
 import { shipName } from "@sidereal/content/display-names";
 import { systemsMap } from "./systems-map";
 import { tables, type DbConnection } from "@sidereal/net";
@@ -42,12 +43,7 @@ import {
   partDamageDirectoryEntries,
   severedRouteDirectoryEntries,
 } from "./ship-repair-fit";
-import {
-  meteredDevices,
-  powerText,
-  reactorsKw,
-  restingParts,
-} from "./ship-stores";
+import { meteredDevices, powerText, reactorsKw, restingParts } from "./ship-stores";
 import { quantumTankState, runFillQuantumTank } from "./quantum-tank";
 import { buyStationRepair, stationRepairOffer } from "./station-repair";
 import { isCrewHere } from "./component-control-ship";
@@ -209,11 +205,20 @@ export function openShipSystemsService(
         : shipId && hullEntries.length
           ? JSON.stringify([actor?.id ?? "", shipId, "hull"])
           : "";
-    state.readings =
-      ready && actor && shipId
-        ? shipReadings(shipId, db.ownShipInstruments.iter())
-        : undefined;
-    const next = JSON.stringify([key, directory, state.readings]);
+    const samples =
+      ready && actor && shipId ? db.ownShipInstruments : undefined;
+    state.readings = samples && shipReadings(shipId, samples.iter());
+    state.instruments =
+      samples &&
+      visibleInstruments(shipId, samples.iter(), (id) =>
+        db.ownShipPowerDevices.id.find(id),
+      );
+    const next = JSON.stringify([
+      key,
+      directory,
+      state.readings,
+      state.instruments,
+    ]);
     state.directory = directory;
     state.directoryKey = key;
     refreshPower();
@@ -227,13 +232,28 @@ export function openShipSystemsService(
       (r) =>
         r.shipId === instance.id && r.instanceRevision === instance.revision,
     );
+  // The owner can check the design revision. Crew have no owner document.
+  // Negative demand is the server's "unavailable" for other passengers.
+  const readableGrid = () => {
+    const { actor, instance, owned } = context();
+    if (!ready || !actor) return;
+    const grid = instance
+      ? gridOf(instance)
+      : !owned
+        ? connection.db.ownShipPower.shipId.find(actor.shipId)
+        : undefined;
+    if (!grid || grid.demandW < 0 || grid.generationW < 0) return;
+    // Only the owner has the full reactor list. A visitor's visible subset
+    // says nothing about the ship's total generating capacity.
+    const ratedKw = owned ? reactorsKw(actor.shipId, connection.db.ownShipPowerDevices.iter()) : undefined;
+    return {grid, ratedKw};
+  };
   let listedShort: string | undefined;
   // Power summaries advance every simulation tick. Never rebuild the device list for a tick, only
   // when other parts go short.
   function refreshPower() {
     if (disposed) return;
-    const { instance } = context();
-    const grid = instance && state.directoryKey ? gridOf(instance) : undefined;
+    const supply = readableGrid(), grid = supply?.grid;
     if (grid?.shortJson !== listedShort) {
       listedShort = grid?.shortJson;
       scheduleDirectory();
@@ -245,10 +265,9 @@ export function openShipSystemsService(
             ? "Core on"
             : "Core off") +
         " · " +
-        powerText(
-          grid,
-          reactorsKw(grid.shipId, connection.db.ownShipPowerDevices.iter()),
-        )
+        (supply?.ratedKw === undefined
+          ? kilowatts(grid.demandW / 1000) + " demand"
+          : powerText(grid, supply.ratedKw))
       : "Grid reading unavailable";
     if (state.power !== power) {
       state.power = power;
@@ -689,14 +708,13 @@ export function openShipSystemsService(
   };
   const display = createShipSystemsWindow(() => state, actions);
   const live = () => {
-    const { instance } = context(),
-      grid = instance && gridOf(instance);
+    const supply = readableGrid();
     return (
-      grid && {
-        usedKw: grid.demandW / 1000,
-        madeKw:
-          reactorsKw(grid.shipId, connection.db.ownShipPowerDevices.iter()) ||
-          grid.generationW / 1000,
+      supply && {
+        usedKw: supply.grid.demandW / 1000,
+        madeKw: supply.grid.generationW / 1000,
+        ratedKw: supply.ratedKw,
+        brownout: supply.grid.brownout,
       }
     );
   };

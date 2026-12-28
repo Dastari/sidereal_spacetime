@@ -17,6 +17,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { PadCommand } from "../gamepad";
 import { createScreenPage, type ScreenKey, type ScreenView } from "./glass";
 import { createBriefingSource } from "./pages/briefing";
+import { createPowerSource } from "./pages/power";
+import type { ShipSystemsState } from "../ship-systems";
 import {
   SAMPLE_BRIEFINGS,
   SAMPLE_PAGES,
@@ -259,6 +261,80 @@ for (const theme of ["plain", "federation", "amber"] as const)
       }
     expect([...new Set(wrong)]).toEqual([]);
   });
+
+test("private instrument pages fit every glass and disappear with the visible part or grant", () => {
+  for (const size of SAMPLE_SIZES)
+    for (const theme of ["plain", "federation", "amber"] as const) {
+      const state: ShipSystemsState = {
+        ready: true,
+        name: "Ship",
+        status: "",
+        error: "",
+        pending: "",
+        budget: [],
+        issues: [],
+        engines: [{
+          id: "left", label: "Port main drive", connected: true, enabled: true,
+        }],
+        canInspect: false,
+        readings: [
+          { label: "Hottest drive", value: "100% of limit", short: "100%" },
+          { label: "Oxygen stored", value: "144.25 crew-h" },
+        ],
+        instruments: [
+          {
+            id: "plant",
+            name: "Air unit 1",
+            figures: [
+              { label: "Air delivered", value: "172.5 L/s" },
+              {
+                label: "Filter wear",
+                value: "75% · Patch kit to service",
+                short: "75%",
+              },
+              { label: "Regulator", value: "4.25 crew-h/h" },
+              { label: "Water", value: "1.23 L" },
+              { label: "Motor", value: "82.2 °C" },
+              { label: "Oxygen maker", value: "12.25 crew-h/h" },
+            ],
+          },
+        ],
+      };
+      const source = createPowerSource(
+        () => state,
+        () => undefined,
+        { power: vi.fn() },
+        { change: vi.fn(), window: vi.fn() },
+      );
+      const page = open("power", size, theme, "own", () =>
+        createSheetView(source, vi.fn()),
+      );
+      expect(source.room()).toEqual({
+        title: "Power",
+        icon: "bolt",
+        tone: "good",
+      });
+      expect(source.sheet().figure?.value).toBe("No data");
+      if (!page.keys().includes("tile-readings")) page.press("key-next");
+      page.press("tile-readings");
+      for (let i = 0; i < 2 && !page.keys().includes("tile-meter-plant"); i++)
+        page.press("key-next");
+      page.press("tile-meter-plant");
+      const words = [...page.said];
+      for (let i = 1; i < 6 && page.keys().includes("key-next"); i++) {
+        page.press("key-next");
+        words.push(...page.said);
+      }
+      expect(words).toContain("82.2 °C");
+      expect(page.faults, size.id + " " + theme).toEqual([]);
+      state.instruments = [];
+      expect(source.sheet().id).toBe("readings");
+      state.readings = [];
+      state.engines = [];
+      expect(source.sheet().id).toBe("power");
+      expect(source.sheet().tiles).toEqual([]);
+    }
+});
 
 test("touch keeps its identity and the wheel turns a long sheet on the glass", () => {
   const page = open("shop", SAMPLE_SIZES[4], "plain", "own", () =>
