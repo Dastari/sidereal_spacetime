@@ -1016,6 +1016,30 @@ export function createRemoteShipExteriors(
       }
     entry.model = entry.full && "full";
   };
+  // The own ship can arrive after warmLocal ran under the loading cover.
+  // WebGPU already queues this bank in the render loop. WebGL needs the
+  // actual exterior copies, including the doors and their panel lights.
+  const prepared = new WeakSet<ExteriorAccessHandle>();
+  let preparingOutside: ExteriorAccessHandle | undefined;
+  const prepareOutside = (entry: Entry) => {
+    const { access, full } = entry;
+    if (!access || !full || prepared.has(access) || scene.getEngine().isWebGPU)
+      return;
+    prepared.add(access);
+    preparingOutside = access;
+    void prepareDrawsAhead(
+      scene,
+      renderRootMeshes(full),
+      () =>
+        entry.access === access &&
+        !entry.root.isEnabled() &&
+        options.localShipId() === entry.shipId,
+      "eva",
+      "outside",
+    ).finally(() => {
+      if (preparingOutside === access) preparingOutside = undefined;
+    });
+  };
   const woundLayerOf = (entry: Entry, { doc, catalog }: ResolvedExterior) =>
     createShipWoundLayer(scene, entry.root, doc, catalog, {
       exteriorOnly: true,
@@ -1295,6 +1319,9 @@ export function createRemoteShipExteriors(
   return {
     group,
     prepareNearest,
+    get preparingOutside() {
+      return !!preparingOutside;
+    },
     pickBounds(id: string) {
       const e = entries.get(id);
       if (!e?.root.isEnabled() || e.leaving || id === options.localShipId())
@@ -1518,6 +1545,7 @@ export function createRemoteShipExteriors(
           if (entry.access) entry.accessNeedsSync = false;
           poseHood(entry);
           entry.panels?.update(logic?.panels);
+          prepareOutside(entry);
           readyInside(entry, options.wounds?.()?.get(id) ?? "", nowMs);
           continue;
         }
@@ -1952,8 +1980,11 @@ export function createRemoteShipExteriors(
         for (const mesh of renderRootMeshes(root, true))
           if (mesh.material instanceof PBRMaterial)
             mesh.material.allowShaderHotSwapping = false;
-        if (scene.getEngine().getRenderingCanvas())
-          await waitForRenderRoot(root, current, true);
+        if (scene.getEngine().getRenderingCanvas()) {
+          const access = entry.access;
+          if ((await waitForRenderRoot(root, current, true)) && access)
+            prepared.add(access);
+        }
         if (current())
           enqueueWebGPUPipelinePrewarm(
             scene,
