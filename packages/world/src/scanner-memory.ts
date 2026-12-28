@@ -24,7 +24,7 @@ import {
   spaceObserver,
   visibleShipMotion,
 } from "./shared-world-views";
-import { flightSurvey, dueForSurvey } from "./scanner-survey";
+import { flightSurvey, dueForSurvey, surveyStep } from "./scanner-survey";
 
 /** Live, already filtered updates. The history table is written separately
  * only when a return ends or a checkpoint is due. */
@@ -186,7 +186,7 @@ export function updateBearings(
   completedSteps: number,
   positions?: ReadonlyMap<string, ShipMotionRow>,
 ) {
-  if (!db.scannerReception) return;
+  if (!db.scannerReception || !surveyStep(completedSteps)) return;
   const now = Number(timestamp.microsSinceUnixEpoch / 1000n);
   let survey: ReturnType<typeof flightSurvey> | undefined;
   for (const { id: characterId, owner: sender, shipId } of crew) {

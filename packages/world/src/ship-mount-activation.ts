@@ -2153,11 +2153,24 @@ export function setShipFireMode(
 
 // Start with the admitted observer's own pose. A map pan, an EVA body or
 // an unoccupied alternate ship can never move the sensor origin.
+// Each ship can be both a receiver and a target for several neighbours.
+// Nothing writes fitting or power state during this one survey.
+function surveyEquipment(ctx: ReadContext, id: string, survey: FlightSurvey) {
+  let current = survey.equipment.get(id);
+  if (!current) {
+    current = {
+      rig: readShipArmament(ctx, id),
+      power: currentShipPower(ctx, id, shipPlan(ctx.db, id) ?? undefined),
+    };
+    survey.equipment.set(id, current);
+  }
+  return current;
+}
 function workingScanners(
   ctx: ReadContext,
   longRange: boolean,
   remote?: { shipId: string; characterId: string },
-  surveying = false,
+  survey?: FlightSurvey,
 ) {
   let access: { shipId: string; characterId: string } | undefined =
     remote ?? ownGameShipAccess(ctx)[0];
@@ -2171,13 +2184,10 @@ function workingScanners(
   // Nobody to scan: the own position, which changes at every step of a flight, is not read.
   if (!longRange && visibleShipIds(ctx).length < 2) return;
   if (isShipLockedInTransit(ctx.db, shipId)) return;
-  const power = currentShipPower(
-    ctx,
-    shipId,
-    surveying ? (shipPlan(ctx.db, shipId) ?? undefined) : undefined,
-  );
+  const equipment = survey && surveyEquipment(ctx, shipId, survey);
+  const power = equipment ? equipment.power : currentShipPower(ctx, shipId);
   if (!power?.corePowered) return;
-  const rig = readShipArmament(ctx, shipId);
+  const rig = equipment ? equipment.rig : readShipArmament(ctx, shipId);
   // The fitted rig already has the exact plan and catalogue used for
   // destruction checks. Avoid decoding the wide construction row twice.
   if (
@@ -2209,7 +2219,7 @@ function workingScanners(
       !isDisrupted(shipId + "|" + a.mount),
   );
   if (!scan.length) return;
-  const defense = surveying ? undefined : ctx.db.shipDefense.shipId.find(shipId);
+  const defense = survey ? undefined : ctx.db.shipDefense.shipId.find(shipId);
   const identify = (id: string) => {
     if (id === shipId || isShipLockedInTransit(ctx.db, id)) return;
     const attacked = defense?.attacker === id && defense.untilMicros > now();
@@ -2390,12 +2400,12 @@ function targetSignature(
   id: string,
   station: boolean,
   now: bigint,
-  surveying = false,
+  survey?: FlightSurvey,
 ) {
   return signatureInTheDark(
     ctx.db,
     id,
-    fittedSignature(ctx, id, station, now, surveying),
+    fittedSignature(ctx, id, station, now, survey),
     now,
   );
 }
@@ -2407,16 +2417,13 @@ function fittedSignature(
   id: string,
   station: boolean,
   now: bigint,
-  surveying = false,
+  survey?: FlightSurvey,
 ) {
   const signature = hullSignature(station);
-  const target = readShipArmament(ctx, id);
+  const equipment = survey && surveyEquipment(ctx, id, survey);
+  const target = equipment ? equipment.rig : readShipArmament(ctx, id);
   if (!target) return signature;
-  const power = currentShipPower(
-    ctx,
-    id,
-    surveying ? (shipPlan(ctx.db, id) ?? undefined) : undefined,
-  );
+  const power = equipment ? equipment.power : currentShipPower(ctx, id);
   // Keep the old estimate only for a grid that has yet to solve after the upgrade.
   // With a meter, mounts below contribute mass and cooling weapon heat only.
   const meter = power && powerSignal(ctx.db, id);
@@ -2537,7 +2544,7 @@ function passiveShips(
       )
         continue;
       signal ??= signatureOf(id, station, () =>
-        targetSignature(ctx, id, station, now(), !!survey),
+        targetSignature(ctx, id, station, now(), survey),
       );
       const { channel, fraction } = resolveSignal(signal, sensitivity);
       if (d2 <= rangeSq * fraction * fraction)
@@ -2635,7 +2642,7 @@ export function flightReturns(
   systemId: string,
   survey: FlightSurvey,
 ) {
-  const working = workingScanners(ctx, true, undefined, true);
+  const working = workingScanners(ctx, true, undefined, survey);
   if (working?.shipId !== shipId || working.characterId !== characterId) return;
   let group = survey.receivers.get(shipId);
   if (!group) {
