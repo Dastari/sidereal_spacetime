@@ -102,3 +102,62 @@ it("continues the same room when the pilot arrives mid-build", () => {
     engine.dispose();
   }
 });
+
+it("opens on the complete hangar without building the hidden shell during the view change", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
+  const view = createStationExteriors(scene, { glassFadeMs: 0 });
+  const docked = { room: pad.hangar!, liftM: 14, dark: true, alone: true };
+  const origin = { x: 19, y: -6 };
+  const show = (quiet = false) =>
+    view.update(
+      [pose],
+      origin,
+      undefined,
+      camera,
+      720,
+      origin,
+      true,
+      false,
+      quiet && "background",
+    );
+  const active = () =>
+    scene.meshes
+      .filter((m) => m.isEnabled())
+      .map((m) => [m.name, m.getTotalVertices(), m.getTotalIndices()])
+      .sort();
+  try {
+    view.setHangar("k", docked);
+    show();
+    const first = active();
+    expect(
+      first.some(([name]) => name === "station:" + pad.hangar + ":floor"),
+    ).toBe(true);
+    expect(view.root("k")!.position.asArray()).toEqual([-19, 14, -6]);
+    expect(scene.getMeshByName("station-exterior:shell")).toBeNull();
+    let now = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => ++now);
+    show(true);
+    clock.mockRestore();
+    expect(scene.getMeshByName("station-exterior:shell")).toBeNull();
+    expect(active()).toEqual(first);
+    // The inset can request a view of the station before the hatch opens.
+    const outside = view.outsideHidden("k")!;
+    expect(outside.isEnabled()).toBe(false);
+    expect(scene.getMeshByName("station-exterior:shell")).toBeTruthy();
+    show();
+    expect(active()).toEqual(first);
+    view.setHangar("k", { ...docked, alone: false, dark: false });
+    show();
+    expect(outside.isEnabled()).toBe(true);
+    view.setHangar("k", docked);
+    show();
+    expect(active()).toEqual(first);
+  } finally {
+    vi.restoreAllMocks();
+    view.dispose();
+    engine.dispose();
+  }
+});

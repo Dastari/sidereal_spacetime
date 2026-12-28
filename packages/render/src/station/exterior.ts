@@ -32,7 +32,7 @@ import { enqueueWebGPUPipelinePrewarmRoot } from "../webgpu-pipeline-prewarm";
 import { appearFades } from "../appear-fade";
 import { answersPing } from "../sensor-ping/answers";
 import { buildShadersAhead, framePassed } from "../mesh-readiness";
-import type { ShaderPriority } from "../shader-budget";
+import { shaderBudget, type ShaderPriority } from "../shader-budget";
 import { setMeshRole } from "../mesh-roles";
 import { opensForShip } from "../see-player";
 import { projectedRadiusPx } from "../presentation-lod";
@@ -256,6 +256,7 @@ function dockRooms(
   station: CompiledStation,
   pieces: StationPieceSet,
   materials: StationMaterials,
+  glowOn?: () => boolean,
 ) {
   const near = new TransformNode("station-near", scene);
   near.parent = parent;
@@ -316,6 +317,8 @@ function dockRooms(
   let next: [Part, string][] = [];
   return {
     near,
+    glow: createStationGlow(scene, parent, glowOn),
+    litHangar: undefined as StationRoomView | undefined,
     tilt,
     rooms,
     bays,
@@ -336,6 +339,11 @@ function dockRooms(
   };
 }
 
+const roomCards = (room: StationRoomView) => [
+  room.glow,
+  ...room.sides.map(({ fullGlow }) => fullGlow),
+];
+
 /** Hands back control between its parts, so it can be spread over frames. */
 function* buildExterior(
   scene: Scene,
@@ -345,22 +353,16 @@ function* buildExterior(
   materials: StationMaterials,
   dock: ReturnType<typeof dockRooms>,
   fields: readonly StationRoofField[],
-  glowOn?: () => boolean,
   farParts?: (sink: StationSink, plan: StationPlan) => void,
 ) {
   const { plan } = station;
-  const { near, tilt, bays, rooms, hangars } = dock,
+  const { near, tilt, bays, rooms } = dock,
     outsideParts = [scene, 0, false, OUTSIDE_PART_M] as const;
   const roofs = new Map<string, Mesh>();
   type Built = ReturnType<typeof createStationGeometry>;
   /** Lamps light the plates round them; the sun and the stars do the rest. Nobody
    * washes a station in a rock: it is dark with dirt between its lamps. */
   const worn = !!station.furnish?.outside;
-  // Old dirt does not shine: seen from straight above the roofs would be as pale as new ones.
-  if (worn) {
-    materials.solid.specularIntensity = 0.35;
-    materials.solid.metallicF0Factor = 0.4;
-  }
   function* lit(geometry: Built, lamps = geometry.lamps) {
     if (lamps.length || worn)
       yield* geometry.lightSteps(
@@ -777,13 +779,9 @@ function* buildExterior(
   }
   const drift = createStationDrift(scene, near, station.furnish),
     rock = createStationRock(scene, parent, plan, drift);
-  const glow = createStationGlow(scene, parent, glowOn);
+  const { glow } = dock;
   const cards = (geometry: StationGeometry) =>
       stationGlowCards(geometry.glows, materials.lampColor),
-    roomCards = (room: StationRoomView) => [
-      room.glow,
-      ...room.sides.map(({ fullGlow }) => fullGlow),
-    ],
     shellCards = [
       ...shells.values(),
       ...[...padWalls.values()].map((pad) => pad.full),
@@ -812,21 +810,15 @@ function* buildExterior(
     yield;
   }
   /** The lamps on the roof of a bay go with that roof, and those inside come. */
-  const light = (open?: ReadonlySet<string>, alone?: StationRoomView) =>
-    glow.set(
-      alone
-        ? roomCards(alone)
-        : [
-            ...shellCards,
-            ...roofCards
-              .filter(([id]) => !open?.has(id))
-              .map(([, roof]) => roof),
-            ...[...bays].flatMap(([id, bay]) =>
-              open?.has(id) ? roomCards(bay) : [],
-            ),
-          ],
-    );
-  light();
+  const light = (open?: ReadonlySet<string>) =>
+    glow.set([
+      ...shellCards,
+      ...roofCards.filter(([id]) => !open?.has(id)).map(([, roof]) => roof),
+      ...[...bays].flatMap(([id, bay]) =>
+        open?.has(id) ? roomCards(bay) : [],
+      ),
+    ]);
+  if (!dock.litHangar) light();
   const print = createStationRoofPrint(
     scene,
     near,
@@ -836,6 +828,9 @@ function* buildExterior(
   );
   yield;
   // The far version is measured from what stands here now, and comes later.
+  // The hangar can already be drawn at a nonzero lift and heading. Measure
+  // the shell in station space, independent of that moving root.
+  const local = parent.computeWorldMatrix(true).clone().invert();
   const far = stationFarView(
     {
       station,
@@ -846,7 +841,7 @@ function* buildExterior(
           mesh instanceof Mesh &&
           mesh.material === materials.solid &&
           isShown(mesh, near)
-            ? [{ mesh, at: mesh.computeWorldMatrix(true).clone() }]
+            ? [{ mesh, at: mesh.computeWorldMatrix(true).multiply(local) }]
             : [],
         ),
       roofs: stationRoofs(station).map(({ room, rect }) => ({
@@ -969,9 +964,6 @@ function* buildExterior(
     panes,
     rooms,
     bays,
-    /** Rooms under landing pads, and whether one is all there is to see. */
-    hangars,
-    dark: undefined as boolean | undefined,
     seen: new Set<string>() as ReadonlySet<string>,
     center,
     radius: Math.max(
@@ -1232,7 +1224,19 @@ export function createStationExteriors(
       options.paintSets,
       pose.factionId,
     );
-    const dock = dockRooms(scene, root, structure, pieces, materials);
+    // Old dirt does not shine: seen from straight above the roofs would be as pale as new ones.
+    if (structure.furnish?.outside) {
+      materials.solid.specularIntensity = 0.35;
+      materials.solid.metallicF0Factor = 0.4;
+    }
+    const dock = dockRooms(
+      scene,
+      root,
+      structure,
+      pieces,
+      materials,
+      options.glow,
+    );
     found = {
       key,
       dock,
@@ -1250,12 +1254,11 @@ export function createStationExteriors(
         materials,
         dock,
         (options.roofFields ?? stationRoofFields)(structure.plan),
-        options.glow,
         options.farParts,
       ),
       dispose() {
         this.crew?.dispose();
-        this.built?.glow.dispose();
+        dock.glow.dispose();
         this.built?.print.dispose();
         this.built?.rock?.dispose();
         root.dispose();
@@ -1318,27 +1321,41 @@ export function createStationExteriors(
     root.computeWorldMatrix(true);
     return true;
   }
+  function place(
+    own: Entry,
+    pose: StationPose,
+    origin: { x: number; y: number },
+    hangar?: StationHangarSeen,
+  ) {
+    own.root.position.set(
+      pose.x - origin.x,
+      hangar?.liftM ?? 0,
+      -(pose.y - origin.y),
+    );
+    own.root.rotation.y = pose.heading;
+    (own.at ??= { x: 0, y: 0 }).x = pose.x;
+    own.at.y = pose.y;
+  }
   /** The room below a pad is no part of the outside: it stays when everything above it is hidden. */
   function showHangar(
     stationId: string,
     own: Entry,
-    built: BuiltExterior,
     hangar: StationHangarSeen | undefined,
   ) {
-    const { hangars: rooms } = built;
-    if (hangar) own.dock!.ready("hangar", hangar.room);
+    const dock = own.dock!,
+      rooms = dock.hangars;
+    if (hangar) dock.ready("hangar", hangar.room);
     let changed = false;
     for (const [id, { node }] of rooms)
       if (node.isEnabled(false) !== (id === hangar?.room)) {
         node.setEnabled(id === hangar?.room);
         changed = true;
       }
-    if (built.dark !== hangar?.dark) {
-      built.dark = hangar?.dark;
-      built.light(
-        openRoofs.get(stationId),
-        hangar?.dark ? rooms.get(hangar.room) : undefined,
-      );
+    const lit = hangar?.dark ? rooms.get(hangar.room) : undefined;
+    if (dock.litHangar !== lit) {
+      dock.litHangar = lit;
+      if (lit) dock.glow.set(roomCards(lit));
+      else own.built?.light(openRoofs.get(stationId));
       changed = true;
     }
     return changed;
@@ -1396,10 +1413,11 @@ export function createStationExteriors(
     liftM: (stationId: string) => hangars.get(stationId)?.liftM ?? 0,
     /** The outside while a hatch is shut over the viewer and none of it is drawn. */
     outsideHidden(stationId: string): TransformNode | undefined {
-      const built = entries.get(stationId)?.built;
-      return hangars.get(stationId)?.alone
-        ? (built?.far ?? built?.near)
-        : undefined;
+      if (!hangars.get(stationId)?.alone) return;
+      const own = entries.get(stationId);
+      // A targeted station is needed in the inset even with the hatch shut.
+      if (own?.work && own.dock?.litHangar) build(own, Infinity);
+      return own?.built?.far ?? own?.built?.near;
     },
     /** `origin` is the world point the scene is drawn around. True when what
      * is drawn changed other than by moving. */
@@ -1485,7 +1503,31 @@ export function createStationExteriors(
         if (sliced && performance.now() >= until) continue;
         const own = entry(pose, pieces!, sliced ? until : Infinity);
         if (!own) continue;
+        const hangar = hangars.get(pose.id);
         const known = !!own.built && !!own.shown;
+        // Loading aboard under a closed hatch needs the room, not the entire
+        // shell. It has its own parent and lights. Leave the near version off
+        // while the existing builder runs in quiet frames, as on approach.
+        if (
+          own.work &&
+          !inside &&
+          !hidden &&
+          hangar?.alone &&
+          hangar.dark &&
+          !own.structure?.plan.rock
+        ) {
+          place(own, pose, origin, hangar);
+          own.dock!.near.setEnabled(false);
+          if (!own.root.isEnabled(false)) own.root.setEnabled(true);
+          if (showHangar(pose.id, own, hangar)) changed = true;
+          const budget = shaderBudget(scene);
+          if (!quiet || budget.due("background")) continue;
+          const start = performance.now();
+          build(own, start + BUILD_SLICE_MS);
+          budget.charge(start);
+          if (own.work) continue;
+        }
+
         // Nobody sees it from inside or from afar, so there it may take its time.
         const slow =
           inside ||
@@ -1524,15 +1566,8 @@ export function createStationExteriors(
           });
         }
         if (hidden) continue;
-        const hangar = hangars.get(pose.id);
-        root.position.set(
-          pose.x - origin.x,
-          hangar?.liftM ?? 0,
-          -(pose.y - origin.y),
-        );
-        root.rotation.y = pose.heading;
-        (own.at ??= { x: 0, y: 0 }).x = pose.x;
-        own.at.y = pose.y;
+        place(own, pose, origin, hangar);
+        if (showHangar(pose.id, own, hangar)) changed = true;
         const c = Math.cos(pose.heading),
           s = Math.sin(pose.heading),
           { center, radius } = built;
@@ -1546,7 +1581,6 @@ export function createStationExteriors(
         const px = projectedRadiusPx(radius, distance, camera.fov, heightPx),
           far =
             !!built.far && px < (built.far.isEnabled(false) ? NEAR_PX : FAR_PX);
-        if (showHangar(pose.id, own, built, hangar)) changed = true;
         const alone = !!hangar?.alone;
         // Each by itself: a hatch shuts over the viewer while either of them is drawn.
         for (const [version, drawn] of [
@@ -1621,7 +1655,7 @@ export function createStationExteriors(
         )
           changed = true;
         // Round a ship under its hatch only the lamps of the hangar burn.
-        if (turned && !built.dark) built.light(open);
+        if (turned && !own.dock!.litHangar) built.light(open);
         if (built.print.sync()) changed = true;
         if (built.tilt.update(lean, performance.now())) changed = true;
         if (own.fade?.(performance.now())) changed = true;
