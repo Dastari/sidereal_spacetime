@@ -1,3 +1,4 @@
+import { rigWorld } from "../shadow-transform-refresh";
 import { studyCrewPalette, studyMaterials } from "./crew-study-materials";
 import { BATON } from "@sidereal/content/weapon-feel";
 import {
@@ -641,12 +642,9 @@ export async function createVoxelCrewVisual(
     const hip = joints.get("thigh." + side),
       knee = joints.get("shin." + side);
     if (!using?.sitting || !hip || !knee) return;
-    const inverse = root.computeWorldMatrix(true).clone().invert();
+    const inverse = rigWorld(root).clone().invert();
     const at = (joint: TransformNode) =>
-      Vector3.TransformCoordinates(
-        joint.computeWorldMatrix(true).getTranslation(),
-        inverse,
-      );
+      Vector3.TransformCoordinates(rigWorld(joint).getTranslation(), inverse);
     return using.lap(side, at(hip), at(knee));
   }
   // A display has no frame callbacks, including procedural sway, IK and blinking.
@@ -777,9 +775,9 @@ export async function createVoxelCrewVisual(
           Quaternion.FromEulerVector(spine.rotation);
         leanSeatSpine(visual, spine, seatContact.lean);
       }
-      const inverse = root.computeWorldMatrix(true).clone().invert();
+      const inverse = rigWorld(root).clone().invert();
       for (const leg of legs) {
-        const goal = leg.end.computeWorldMatrix(true).clone();
+        const goal = rigWorld(leg.end).clone();
         const at = Vector3.TransformCoordinates(goal.getTranslation(), inverse);
         at.y =
           VOXEL_CREW_ANKLE_HEIGHT_M * modelScale +
@@ -803,9 +801,9 @@ export async function createVoxelCrewVisual(
       }
     }
     if (using?.sitting && !m.moving) {
-      const inverse = root.computeWorldMatrix(true).clone().invert();
+      const inverse = rigWorld(root).clone().invert();
       for (const leg of legs) {
-        const goal = leg.end.computeWorldMatrix(true).clone();
+        const goal = rigWorld(leg.end).clone();
         const at = Vector3.TransformCoordinates(goal.getTranslation(), inverse);
         const to = using.foot(at.x, at.z);
         if (!to) continue;
