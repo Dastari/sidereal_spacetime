@@ -19,6 +19,8 @@ import { playback } from "../orbital-motion";
 import {
   applyDecalTheme,
   buildDecals,
+  decalAtlases,
+  nextDecalSheet,
   decalInk,
   disposeDecals,
   writeDecalName,
@@ -497,6 +499,28 @@ describe("instanceRepeatedJoints", () => {
 });
 
 describe("buildDecals atlas mode", () => {
+  it("shares one upload turn among exteriors that finish loading together", async () => {
+    const callbacks: (() => void)[] = [];
+    vi.stubGlobal("requestAnimationFrame", (next: () => void) =>
+      callbacks.push(next),
+    );
+    const scene = makeScene();
+    const draws: number[] = [];
+    const work = [1, 2, 3].map(async (n) => {
+      await nextDecalSheet(scene);
+      draws.push(n);
+    });
+    for (let i = 1; i <= 3; i++) {
+      expect(callbacks).toHaveLength(1);
+      callbacks.shift()!();
+      await Promise.resolve();
+      expect(draws).toHaveLength(i);
+    }
+    await Promise.all(work);
+    expect(draws).toEqual([1, 2, 3]);
+    expect(callbacks).toHaveLength(0);
+  });
+
   function stubCanvas() {
     const ops: string[] = [];
     const ctx: Record<string, unknown> = {
@@ -527,7 +551,10 @@ describe("buildDecals atlas mode", () => {
           public width: number,
           public height: number,
         ) {}
-        getContext() {
+        first = true;
+        getContext(_type: string, options?: CanvasRenderingContext2DSettings) {
+          if (this.first && options?.willReadFrequently) ops.push("cpu");
+          this.first = false;
           return ctx;
         }
       },
@@ -624,18 +651,18 @@ describe("buildDecals atlas mode", () => {
     expect(handles.every((h) => h.mesh.isDisposed())).toBe(true);
 
     // A ship of another player: the names, which a name of its own replaces, and all the rest.
-    const outside = buildDecals(
-        scene,
-        parent,
-        dressed,
-        "federation",
-        true,
-        true,
-        "outside",
-      ),
+    ops.length = 0;
+    const sheets = [
+      ...decalAtlases(scene, parent, dressed, "federation", true, true, true),
+    ];
+    expect(ops).toEqual([]);
+    const first = sheets[0]!();
+    expect(ops.filter((o) => o === "cpu")).toHaveLength(1);
+    const outside = [first, sheets[1]!()],
       names = outside.filter(({ mesh }) => isNameMark(mesh)),
       kinds = (of: typeof outside) =>
         of.map(({ slots }) => slots!.map(({ decal }) => decal.kind));
+    expect(ops.filter((o) => o === "cpu")).toHaveLength(2);
     expect(outside).toHaveLength(2);
     expect(kinds(names)).toEqual([["name", "name"]]);
     expect(kinds(outside.filter((one) => !names.includes(one)))).toEqual([

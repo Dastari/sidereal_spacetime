@@ -221,6 +221,21 @@ function reducerTimes(raw: string) {
   }
   return times;
 }
+/** Where the time of the database goes, by its own counters: rows written by table, and what each command sets off. */
+const LEDGER =
+  /^(spacetime_num_rows_inserted_total|spacetime_num_rows_deleted_total|spacetime_txn_elapsed_time_sec_sum|spacetime_num_bytes_sent_to_clients_total|spacetime_num_delta_queries_evaluated|spacetime_num_delta_queries_matched|view_calls_triggered_by_reducer)\{(.*)\}\s+(\S+)/gm;
+function ledger(raw: string) {
+  const sums: Record<string, number> = {};
+  for (const [, what, labels, value] of raw.matchAll(LEDGER)) {
+    const label = (name: string) =>
+      new RegExp(`\\b${name}="(\\w*)"`).exec(labels!)?.[1] ?? "";
+    const key = [what, label("table_name"), label("reducer"), label("txn_type")]
+      .filter(Boolean)
+      .join(":");
+    sums[key] = (sums[key] ?? 0) + Number(value);
+  }
+  return sums;
+}
 async function metrics() {
   const raw = await (await fetch(endpoint)).text();
   const views = new Set([...raw.matchAll(/\bview="(\w+)"/g)].map((m) => m[1]!));
@@ -240,6 +255,7 @@ async function metrics() {
     ),
     at: performance.now(),
     reducers: reducerTimes(raw),
+    ledger: ledger(raw),
     views,
     rows,
   };
@@ -530,6 +546,37 @@ async function run(players: Player[], waiting = 0) {
     .filter((t) => t.runs)
     .sort((a, b) => b.ms - a.ms);
   console.info("REDUCERS", JSON.stringify(reducers.slice(0, 12)));
+  const written = (key: string) =>
+    (after.ledger[key] ?? 0) - (before.ledger[key] ?? 0);
+  const tables: Record<string, number> = {},
+    other: Record<string, number> = {};
+  for (const key of Object.keys(after.ledger)) {
+    const amount = written(key);
+    if (!amount) continue;
+    const table = /^spacetime_num_rows_\w+:(\w+)/.exec(key)?.[1];
+    if (table) tables[table] = (tables[table] ?? 0) + amount;
+    else other[key] = amount;
+  }
+  console.info(
+    "TABLES",
+    step.count,
+    JSON.stringify(
+      Object.entries(tables)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 40),
+    ),
+  );
+  console.info("LEDGER", JSON.stringify(other));
+  console.info(
+    "VIEWS",
+    JSON.stringify(
+      views.slice(0, 40).map((v) => ({
+        ...v,
+        ownMs: delta("view_call_time_usec:" + v.view) / 1000,
+        written: tables[v.view] ?? 0,
+      })),
+    ),
+  );
   if (shots) console.info("SHOTS", JSON.stringify(shots));
   const table = (row: (number | string | null)[]) =>
     "| " +

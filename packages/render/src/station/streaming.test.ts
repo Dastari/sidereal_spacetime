@@ -9,6 +9,8 @@ import { Scene } from "@babylonjs/core/scene";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { visibleStationRooms } from "@sidereal/sim/station-visibility";
 import { afterEach, expect, it, vi } from "vitest";
+import { QUALITY, setSceneQuality } from "../quality-presets";
+import { stationIdleInput } from "../render-quality";
 import { createStationExteriors } from "./exterior";
 import { createFadeIn } from "./fade";
 import { stationRoomsAhead } from "./near-rooms";
@@ -147,6 +149,56 @@ const roomsOf = (scene: Scene) =>
       .map(({ name }) => /^station-room:([^:]+)$/.exec(name)?.[1])
       .filter((id) => id !== undefined),
   );
+
+it("prepares a bounded set of hidden rooms only after five seconds in the same view", () => {
+  vi.spyOn(performance, "now").mockReturnValue(0);
+  const { engine, scene, root } = setup();
+  const camera = new FreeCamera("deck", new Vector3(134, 37, -54), scene);
+  let blocked = false;
+  const stop = stationIdleInput(scene, () => !blocked);
+  const view = createStationView(scene, root, KEYSTONE);
+  const player: [number, number] = [134, 80];
+  const frame = { ...atrium, player, people: [{ deck: 2, x: 134, y: 80 }] };
+  view.update({ ...frame, dt: Infinity });
+  stand(view, player, 2, 4.9);
+  const initial = roomsOf(scene),
+    picture = view.stats();
+  expect(initial.has("lounge")).toBe(true); // Within the normal 20 m.
+  expect(initial.has("ring")).toBe(false); // Across the lift, over 23 m away.
+  camera.position.y++;
+  stand(view, player, 2, 4.9);
+  expect(roomsOf(scene)).toEqual(initial);
+  blocked = true;
+  stand(view, player, 2, 6);
+  expect(roomsOf(scene)).toEqual(initial);
+  blocked = false;
+  setSceneQuality(scene, QUALITY.low);
+  stand(view, player, 2, 6);
+  expect(roomsOf(scene)).toEqual(initial);
+  setSceneQuality(scene, QUALITY.medium);
+  stand(view, player, 2, 4.9);
+  expect(roomsOf(scene)).toEqual(initial);
+  stand(view, player, 2, 6);
+  const ready = view.rooms.node("ring");
+  expect(ready?.isEnabled()).toBe(false);
+  expect(roomsOf(scene).size).toBe(initial.size + 8);
+  expect(view.stats()).toEqual(picture);
+  view.update({
+    ...frame,
+    deck: 3,
+    rooms: new Set(["ring"]),
+    sudden: true,
+    dt: 0.1,
+  });
+  expect(view.rooms.node("ring")).toBe(ready);
+  expect(ready?.isEnabled()).toBe(true);
+  // A parked deck stays alive when boarding. Only ordinary rooms remain.
+  root.setEnabled(false);
+  expect(roomsOf(scene)).toEqual(new Set([...initial, "ring"]));
+  stop();
+  view.dispose();
+  engine.dispose();
+});
 
 it("releases the rooms the player has left, and builds them again in time", () => {
   const { engine, scene, root } = setup();

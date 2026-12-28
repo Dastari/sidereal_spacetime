@@ -9,6 +9,13 @@
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { prefabEvaModel } from "@sidereal/sim/eva";
+import { fitBerth, shipDockProfile } from "@sidereal/sim/station-docking";
+import { isFederationFleet } from "../../packages/render/src/prefab-ship/federation-fleet-access";
+import { createPrefabShipView } from "../../packages/render/src/prefab-ship/ship-view";
 import {
   characterEquipmentFromInventory,
   inventoryDefinition,
@@ -19,6 +26,7 @@ import {
   NELCYNDA_PLAN,
   TUMBE_PLAN,
 } from "@sidereal/content/station-plan";
+import { HOME_PAD_PLAN } from "@sidereal/content/home-pad";
 import { stationScreens } from "@sidereal/content/station-screens";
 import { createWorld, type SceneState } from "@sidereal/render";
 import type { StationDockingState } from "@sidereal/render/station-docking";
@@ -27,6 +35,7 @@ import { stationPageScreens } from "@sidereal/sim/page-screens";
 import { stationSections } from "@sidereal/sim/station-sections";
 import {
   hostedStation,
+  nameHomeStations,
   stationDeckId,
   wingToStation,
 } from "@sidereal/sim/station-structure";
@@ -62,13 +71,15 @@ interface Look {
   resting?: string[];
   /** Name what has the most triangles, and in how many meshes. */
   parts?: boolean;
+  /** A ship on this pad, on the floor of `deck`: up in the bay or down in its hangar. */
+  ship?: [prefab: string, berth: string];
   /** Give the picture back as well. */
   save?: boolean;
 }
 
 const params = new URLSearchParams(location.search),
   plan =
-    { outpost: TUMBE_PLAN, nelcynda: NELCYNDA_PLAN }[
+    { outpost: TUMBE_PLAN, nelcynda: NELCYNDA_PLAN, home: HOME_PAD_PLAN }[
       params.get("plan") ?? ""
     ] ?? KEYSTONE_PLAN,
   here = {
@@ -76,7 +87,16 @@ const params = new URLSearchParams(location.search),
     planId: plan.id,
     planRevision: plan.revision,
   },
-  station = hostedStation(here)!,
+  // A home says the name that its owner gave it.
+  station =
+    (nameHomeStations([
+      {
+        stationId: here.stationId,
+        planId: "home-pad",
+        name: params.get("name") ?? "Copper Yard",
+      },
+    ]),
+    hostedStation(here)!),
   realWait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** The page's own clock, so that a slow machine does not stretch a fade. */
@@ -277,13 +297,51 @@ async function main() {
   };
   const real = () => new Event("tick").timeStamp;
   let looks = 0,
-    lastRoom: string | undefined;
+    lastRoom: string | undefined,
+    parked: TransformNode | undefined;
+  /** Where the server would put it. */
+  async function park(
+    [id, berthId]: NonNullable<Look["ship"]>,
+    floorM: number,
+  ) {
+    const doc = prefabById(id)!,
+      fit = fitBerth(
+        plan,
+        berthId,
+        shipDockProfile(
+          prefabEvaModel(doc, defaultPrefabComponentCatalog()),
+          doc.sizeClass,
+        ),
+      );
+    if (!fit.ok) throw Error(`${id} does not fit ${berthId}`);
+    const { x, y, heading } = fit.fit.pose;
+    parked = new TransformNode("parked", scene!);
+    parked.position.set(x, floorM, -y);
+    parked.rotation.y = heading;
+    await createPrefabShipView(scene!, doc, {
+      catalog: defaultPrefabComponentCatalog(),
+      view: "flight",
+      parent: parked,
+      accessResolver: isFederationFleet(doc)
+        ? async (piece) =>
+            new Uint8Array(
+              await (
+                await fetch(`/assets/wayfarer-access/r003/${piece.file}`)
+              ).arrayBuffer(),
+            )
+        : undefined,
+    });
+  }
   async function look(next: Look) {
     const from = real(),
       engine = scene!.getEngine();
     const at = next.stand ?? ([next.x, next.y] as [number, number]),
       room = station.roomAt(next.deck ?? 2, ...at)?.id;
     now = next;
+    parked?.dispose();
+    parked = undefined;
+    if (next.ship)
+      await park(next.ship, station.decks.get(next.deck ?? 2)!.elevationM);
     // Files come, people dress and doors open without a picture. Those of another room need longer.
     drawing(false);
     const least = looks++ ? 60 : 120,

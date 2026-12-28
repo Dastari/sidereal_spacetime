@@ -120,6 +120,7 @@ export type RenderDiagnostics = {
   frameCpuMs?: number;
   updateCpuMs?: number;
   gpuFrameMs?: number;
+  webgpuFramesInFlight?: number;
   transparentMeshes?: number;
   allocatedShadowMaps?: number;
   environmentTexturePresent?: boolean;
@@ -152,6 +153,7 @@ export function createRenderDiagnostics(
   const engine = scene.getEngine();
   let frameCpuMs: number | undefined, updateCpuMs: number | undefined;
   const gpu = engine as typeof engine & {
+    maxFramesInFlight?: number;
     captureGPUFrameTime?: (enabled: boolean) => void;
     getGPUFrameTimeCounter?: () => { current: number; lastSecAverage: number };
   };
@@ -234,6 +236,9 @@ export function createRenderDiagnostics(
         fps,
         frameCpuMs,
         updateCpuMs,
+        webgpuFramesInFlight: engine.isWebGPU
+          ? gpu.maxFramesInFlight
+          : undefined,
         gpuFrameMs: gpuNs > 0 ? gpuNs / 1e6 : undefined,
         frameMs: fps > 0 ? 1000 / fps : 0,
         // CPU scene submission includes render targets and UI observers. This

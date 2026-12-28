@@ -11,15 +11,23 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import {
   boostedBow,
   burn,
   createShipExhaust,
+  fleetFlames,
   prefabNozzleLayout,
   type ExhaustJet,
 } from "./exhaust";
+
+type Internals = AbstractMesh & {
+  _thinInstanceDataStorage: { matrixData: Float32Array };
+  _userThinInstanceBuffersStorage: { data: Record<string, Float32Array> };
+};
 
 it("lights an engine with a gulp, follows the throttle and dies away", () => {
   const main = { kind: "main" as const, throttle: 1, shown: 0, kick: 0 };
@@ -193,6 +201,105 @@ it("draws all flames of a ship at once, each where its nozzle blows, and none wh
     flames.update([], 40);
     expect(drawn()).toHaveLength(0);
     flames.dispose();
+  } finally {
+    engine.dispose();
+  }
+});
+
+it("draws the flames of all other ships together, each where its ship is and in its own light", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine),
+      camera = new FreeCamera("eye", new Vector3(0, 300, 0), scene),
+      jets = (doc: string) =>
+        prefabNozzleLayout(
+          prefabById(doc)!,
+          defaultPrefabComponentCatalog(),
+        ).map((n) => ({ ...n, throttle: 1 }));
+    camera.setTarget(Vector3.Zero());
+    const fleet = [
+      ...[["fed.m.wayfarer-plan", 0], ["rj.l.maw-plan", 1] as const],
+    ].map(([doc, i]) => {
+      const node = new TransformNode(`ship-${i}`, scene),
+        plume = i ? new Color3(1, 0.4, 0.1) : undefined;
+      return {
+        ...{ node, jets: jets(doc as string) },
+        exhaust: createShipExhaust(scene, node, "federation", {
+          ...{ fleet: true, plume },
+        }),
+        // The same ship alone: what it has to look like.
+        alone: createShipExhaust(scene, node, "federation", { plume }),
+      };
+    });
+    /** What the graphics card gets for each copy. */
+    const told = (mesh: AbstractMesh, kind: "matrix" | "color") => {
+      const { matrixData, colorData } = {
+        matrixData: (mesh as Internals)._thinInstanceDataStorage.matrixData,
+        colorData: (mesh as Internals)._userThinInstanceBuffersStorage.data
+          .instanceColor,
+      };
+      return kind === "matrix" ? matrixData : colorData;
+    };
+    const shown = (one: (typeof fleet)[number]["exhaust"]) =>
+      one
+        .meshes()
+        .filter((m) => m.isEnabled())
+        .flatMap((m) =>
+          Array.from({ length: (m as Mesh).thinInstanceCount }, (_, i) =>
+            [
+              ...Matrix.FromArray(told(m, "matrix"), i * 16).multiply(
+                m.getWorldMatrix(),
+              ).m,
+            ]
+              // No difference between 0 and -0.
+              .map((n) => (Math.round(n * 100) / 100 + 0).toFixed(2))
+              .join(),
+          ),
+        )
+        .sort();
+    const picture = (ms: number, lit = [true, true]) => {
+      for (const [i, one] of fleet.entries()) {
+        one.exhaust.update(lit[i] ? one.jets : [], ms);
+        one.alone.update(lit[i] ? one.jets : [], ms);
+        // They move on after their flames were told.
+        one.node.position.set(ms / 10 + 60 * i, 2, -40 * i);
+        one.node.rotation.y = ms / 500 + i;
+      }
+      scene.render();
+      for (const { alone } of fleet)
+        for (const m of alone.meshes()) m.computeWorldMatrix(true);
+    };
+    picture(0);
+    picture(16);
+    const [one, two] = fleet as [(typeof fleet)[0], (typeof fleet)[0]],
+      both = () => [...shown(one.alone), ...shown(two.alone)].sort();
+    expect(one.exhaust.meshes()[0]).toBe(two.exhaust.meshes()[0]);
+    expect(shown(one.exhaust)).toEqual(both());
+    // One that is out of sight takes its flames along, one that is gone too.
+    one.node.setEnabled(false);
+    picture(32);
+    expect(shown(two.exhaust)).toEqual(shown(two.alone));
+    one.node.setEnabled(true);
+    // The window of a target shows its flames and no others.
+    const { x, y, z } = two.node.position;
+    fleetFlames(scene)!.watch({ x: x + 1.6, y, z, radius: 20 });
+    picture(48);
+    fleetFlames(scene)!.alone(true);
+    expect(shown(two.exhaust)).toEqual(shown(two.alone));
+    fleetFlames(scene)!.alone(false);
+    expect(shown(two.exhaust)).toEqual(both());
+    const hot = two.exhaust.meshes()[0] as Mesh,
+      light = told(hot, "color");
+    expect([...light.slice(0, 3)].map((n) => +n.toFixed(2))).toEqual([
+      1, 0.4, 0.1,
+    ]);
+    two.exhaust.dispose();
+    picture(64);
+    expect(shown(one.exhaust)).toEqual(shown(one.alone));
+    // Off means off: nothing is drawn.
+    picture(2000, [false, false]);
+    picture(4000, [false, false]);
+    expect(shown(one.exhaust)).toEqual([]);
   } finally {
     engine.dispose();
   }

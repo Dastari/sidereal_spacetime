@@ -78,6 +78,11 @@ export const rgba = (hex: string, alpha: number) => {
   const value = Number.parseInt(hex.slice(1), 16);
   return `rgba(${(value >> 16) & 255},${(value >> 8) & 255},${value & 255},${Math.max(0, Math.min(1, alpha))})`;
 };
+/** The thin dark line around letters and signs that stand straight on the picture. */
+export const halo = () => {
+  const { halo: color, haloStrength, haloWidth } = uiTheme.open;
+  return { color: rgba(color, haloStrength), width: haloWidth };
+};
 /** Rim light falling off toward the middle of a lit control. */
 const INNER_GLOW = [0.34, 0.2, 0.11, 0.05];
 export type PointerAction = {
@@ -3298,6 +3303,9 @@ export class CanvasUI {
     lines.push(line);
     return lines;
   }
+  /** Set while words and signs stand on the picture itself: each gets a thin dark line around it, so it
+   * reads over a white floor and a bright star. */
+  bare = false;
   text(
     text: string,
     x: number,
@@ -3333,11 +3341,11 @@ export class CanvasUI {
       if (lo && /[\uD800-\uDBFF]/.test(text[lo - 1])) lo--;
       text = text.slice(0, lo) + "…";
     }
-    if (outline) {
+    if (outline || this.bare) {
       c.save();
-      c.strokeStyle = "#020916";
+      c.strokeStyle = this.bare ? halo().color : "#020916";
       c.lineJoin = "round";
-      c.lineWidth = Math.max(2, size * 0.135);
+      c.lineWidth = this.bare ? halo().width : Math.max(2, size * 0.135);
       c.strokeText(text, x, y);
       c.restore();
     }

@@ -1,6 +1,7 @@
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
 import { actionHint } from "../../input/actions";
+import { onPicture } from "../display/hud";
 import { drawInputHint, hintWidth } from "../display/input-hint";
 import { drawText, textWidth, nameText } from "../display/text";
 import {
@@ -51,6 +52,8 @@ export interface ActionTipProps {
    * own seat behind the camera, the helm in the outside view. It ends at the
    * lower right corner of this. */
   readonly dock?: Rect;
+  /** Down there it is a key and a word straight on the picture, no box. */
+  readonly open?: boolean;
   /** It takes no clicks: they belong to the weapon. */
   readonly passive?: boolean;
   readonly choose: (id: string) => void;
@@ -316,7 +319,7 @@ export function drawActionTip(
     },
     accent = props.accent ?? colors.primary;
   const paint = () => {
-    popupPanel(ui, rect, { placed, tone: accent });
+    if (!props.open || placed) popupPanel(ui, rect, { placed, tone: accent });
     let y = rect.y + 3;
     if (!props.brief) {
       drawText(ui, props.name, rect.x + PAD, y + 5, {
@@ -361,7 +364,8 @@ export function drawActionTip(
       );
     }
   };
-  if (props.passive)
+  if (props.open && !placed) onPicture(ui, rect, paint);
+  else if (props.passive)
     // Drawn without controls, and clicks go through to the scene.
     ui.overlay({
       id,
