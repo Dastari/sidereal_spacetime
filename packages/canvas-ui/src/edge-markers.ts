@@ -110,7 +110,7 @@ export function aboveWords(
       y = r.y - belowOf(mark) - 6;
   return y;
 }
-/** The nearest height at which a marker at `x` is clear of every panel. */
+/** The nearest height at which a marker at `x` is clear of every panel, if there is one. */
 function clearHeight(
   x: number,
   y: number,
@@ -128,11 +128,14 @@ function clearHeight(
         at <= h - below &&
         !avoid.some((r) => covers(r, x, at, below, half)),
     );
-  return free.reduce(
-    (best, at) => (Math.abs(at - y) < Math.abs(best - y) ? at : best),
-    free[0] ?? y,
-  );
+  return free.length
+    ? free.reduce((best, at) =>
+        Math.abs(at - y) < Math.abs(best - y) ? at : best,
+      )
+    : undefined;
 }
+/** How far a marker steps aside where its column has no free height, the nearest first. */
+const ASIDE = [0, 36, -36, 72, -72, 108, -108];
 /** Intersect the projected bearing with the viewport and stagger coincident
  * labels. Markers stay clear of the instruments in `avoid`. */
 export function edgeLayout<T extends BearingMarker>(
@@ -190,18 +193,17 @@ export function edgeLayout<T extends BearingMarker>(
     }
     x = Math.max(half + 4, Math.min(w - half - 4, x));
     y = Math.max(24, Math.min(h - below, y));
-    placed.push({
-      ...p,
-      x,
-      y: clearHeight(
-        x,
-        y,
-        h,
-        [...avoid, ...placed.map(markerBounds)],
-        below,
-        half,
-      ),
-    });
+    const taken = [...avoid, ...placed.map(markerBounds)];
+    for (const step of ASIDE) {
+      const at = x + step;
+      if (at < half + 4 || at > w - half - 4) continue;
+      const free = clearHeight(at, y, h, taken, below, half);
+      if (free === undefined) continue;
+      x = at;
+      y = free;
+      break;
+    }
+    placed.push({ ...p, x, y });
   }
   return placed;
 }

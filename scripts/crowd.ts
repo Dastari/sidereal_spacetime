@@ -31,6 +31,7 @@ import {
   FIGHT_POSE,
   fightAboard,
   fightAshore,
+  hitDelays,
 } from "./crowd-fight";
 
 const host = process.env.SIDEREAL_SMOKE_URL!,
@@ -42,7 +43,7 @@ const host = process.env.SIDEREAL_SMOKE_URL!,
 if (
   process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
   database !== "crowd-smoke" ||
-  ![12, 20, 40, 50, 60, 100, 200].includes(n) ||
+  ![2, 12, 20, 40, 50, 60, 100, 200].includes(n) ||
   !["atrium", "door", "mixed", "space", "hall", "battle"].includes(scene!)
 )
   throw Error("Invalid runner or scene");
@@ -329,6 +330,7 @@ async function run(players: Player[], waiting = 0) {
       : battle
         ? fightAboard(players.map((p) => p.c))
         : undefined;
+  const hits = battle ? hitDelays(players.map((p) => p.c)) : undefined;
   if (fight) await sleep(3000);
   const stopClock = clock(),
     before = await metrics(),
@@ -545,6 +547,7 @@ async function run(players: Player[], waiting = 0) {
     })
     .filter((t) => t.runs)
     .sort((a, b) => b.ms - a.ms);
+  if (hits) console.info("HITS", n, JSON.stringify(hits()));
   console.info("REDUCERS", JSON.stringify(reducers.slice(0, 12)));
   const written = (key: string) =>
     (after.ledger[key] ?? 0) - (before.ledger[key] ?? 0);

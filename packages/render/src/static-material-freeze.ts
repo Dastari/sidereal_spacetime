@@ -2,6 +2,7 @@ import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { Material } from "@babylonjs/core/Materials/material";
+import type { DrawWrapper } from "@babylonjs/core/Materials/drawWrapper";
 import type { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRBaseMaterial } from "@babylonjs/core/Materials/PBR/pbrBaseMaterial";
@@ -30,6 +31,11 @@ export function isStaticMaterialUse(mesh: AbstractMesh) {
     !mesh.bakedVertexAnimationManager &&
     !mesh.animations.length
   );
+}
+/** `metadata.rests` on a material: its values never change once it is made, so
+ * it may rest whatever it is laid on. Not for paint with a clock of its own. */
+export function restsAlways(material: Material | null | undefined) {
+  return material?.metadata?.rests === true;
 }
 const owners = new WeakMap<Scene, { invalidate(): void }>();
 /** Call before a control changes material plugins or authored material state. */
@@ -190,6 +196,8 @@ export function createStaticMaterialFreeze(
   const vetoed = new Set<Material>();
   let meshesThen = -1;
   const changes = new Set<Material>();
+  /** Passes of a use that still wait for their shader state, and the picture that last found them so. */
+  const waiting = new WeakMap<DrawWrapper, number>();
   let sceneValuesInit = false;
   let prevLightsEnabled = false;
   let prevShadowsEnabled = false;
@@ -299,7 +307,7 @@ export function createStaticMaterialFreeze(
       if (scan && !visible) {
         for (let s = 0; s < subMeshes.length; s++) {
           const material = subMeshes[s].getMaterial();
-          if (material) vetoed.add(material);
+          if (material && !restsAlways(material)) vetoed.add(material);
         }
         continue;
       }
@@ -309,6 +317,7 @@ export function createStaticMaterialFreeze(
         const sub = subMeshes[s];
         const material = sub.getMaterial();
         if (!material) continue;
+        const still = eligible || restsAlways(material);
         let entry = entries.get(material);
         if (!entry) {
           entry = {
@@ -340,7 +349,7 @@ export function createStaticMaterialFreeze(
           if (entry.bindings.size > 0) entry.bindings.clear();
           entry.hasFrameLights = false;
           let elig =
-            eligible &&
+            still &&
             entry.supported &&
             !material.animations?.length &&
             !material.metadata?.mutableMaterial;
@@ -360,7 +369,7 @@ export function createStaticMaterialFreeze(
               ? 0
               : lit.maxSimultaneousLights;
           }
-        } else if (!eligible) {
+        } else if (!still) {
           entry.eligible = false;
         }
         const binding = isInstance
@@ -399,19 +408,26 @@ export function createStaticMaterialFreeze(
           // A new/off-screen copy has no ready draw wrapper yet. Babylon still
           // compiles that first use while the shared material is frozen.
           if (!entry.ready) entry.ready = !!binding.effect?.isReady();
-          if (!entry.dirty) {
-            const wrappers = binding._drawWrappers;
-            for (let w = 0; w < wrappers.length; w++) {
-              const wrapper = wrappers[w];
-              if (
-                wrapper?.defines &&
-                typeof wrapper.defines !== "string" &&
-                wrapper.defines.isDirty
-              ) {
-                entry.dirty = true;
-                break;
-              }
-            }
+          const wrappers = binding._drawWrappers;
+          for (let w = 0; w < wrappers.length; w++) {
+            const wrapper = wrappers[w];
+            if (
+              !wrapper?.defines ||
+              typeof wrapper.defines === "string" ||
+              !wrapper.defines.isDirty
+            )
+              continue;
+            const found = waiting.get(wrapper);
+            // Instances share the passes of their owner.
+            if (found === epoch) continue;
+            waiting.set(wrapper, epoch);
+            // One picture with the paint awake puts every drawn use right. Who
+            // still waits was not in it: a door outside the picture. It must
+            // not keep all others awake, and does its own work when it is drawn.
+            if (found === epoch - 1) {
+              wrapper._wasPreviouslyReady = false;
+              wrapper._forceRebindOnNextCall = true;
+            } else entry.dirty = true;
           }
         }
       }

@@ -1012,7 +1012,7 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
       {
         quest: "toll-at-the-rocks",
         news: "You have guns on that ship, {player}. Good. The haulers have a jar on my counter, and it is for somebody with guns.",
-        ask: "What is the jar for?",
+        ask: "Is that jar a bounty on a pirate?",
         offer:
           "Somebody at the ice rocks takes toll from everybody with a full hold. The haulers have thrown five hundred together for the one who makes that ship give up. What lies in the wreck is yours, too, and that is worth more than the jar: rounds, scrap, and parts that still run.",
         why: [

@@ -200,6 +200,9 @@ test("ship panel notice renders update action when present (#1065)", () => {
       action: { label: "Apply update", run: apply },
     },
   });
+  expect(ui.hits.filter((h) => h.id === "designer-notice-action")).toHaveLength(
+    1,
+  );
   const btn = ui.hits.find((h) => h.id === "designer-notice-action");
   expect(btn?.label).toBe("Apply update");
   btn?.action?.();
@@ -369,6 +372,42 @@ test.each([
     expect(at("material 11")).toBeLessThan(at("to pay")!);
     f.click("designer-review");
     expect(review).toHaveBeenCalledOnce();
+    f.ui.dispose();
+  },
+);
+
+test.each([680, 1366])(
+  "a warning can repair the draft without accepting the order at %i",
+  (width) => {
+    const f = kitFixture(width, 768),
+      review = createDesignerReview(f.ui),
+      add = vi.fn(),
+      pay = vi.fn();
+    f.ui.draw = () =>
+      review.draw({
+        changes: [],
+        prices: [],
+        total: "20 cr",
+        purse: "50 cr",
+        warning: {
+          tone: "warning",
+          title: "9 of 8 controls in use",
+          detail: "One core costs 12 cr.",
+          action: { label: "Add a Computer core SM", run: add },
+        },
+        acceptLabel: "Pay · parts without control",
+        accept: pay,
+        closed: () => {},
+      });
+    review.open();
+    f.ui.paint();
+    f.click("designer-warning-action");
+    expect(add).toHaveBeenCalledOnce();
+    expect(pay).not.toHaveBeenCalled();
+    expect(review.isOpen()).toBe(true);
+    expect(f.ui.hits.find((h) => h.id === "designer-check-pay")?.label).toBe(
+      "Pay · parts without control",
+    );
     f.ui.dispose();
   },
 );

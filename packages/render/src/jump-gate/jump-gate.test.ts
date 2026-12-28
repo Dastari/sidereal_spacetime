@@ -221,6 +221,61 @@ it("does not flicker between two steps", () => {
   expect(gateStep(0.1, 0)).toBe(2);
 });
 
+it("keeps a prepared ring hidden across a row gap and reuses it only in the same paint", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  new FreeCamera("camera", Vector3.Zero(), scene);
+  const fades = createAppearFades(scene),
+    gates = createJumpGates(scene, { kit: () => Promise.resolve(kit) });
+  const at = { x: 0, y: 0 },
+    first = stands("first", "ring", 130),
+    next = stands("next", "ring", 200);
+  const root = (id: string) => scene.getTransformNodeByName("jump-gate:" + id);
+  try {
+    gates.prepare([first], 1, Infinity);
+    await Promise.resolve();
+    gates.prepare([first], 1, Infinity);
+    for (let n = 0; n < 1600 && !gates.prepare([first], 1, Infinity); n++) {
+      await Promise.resolve();
+      scene.onAfterRenderObservable.notifyObservers(scene);
+    }
+    expect(gates.prepare([first], 1, Infinity)).toBe(true);
+    const original = root("first")!;
+    gates.update([{ ...first, arriving: 1 }], at, 2);
+    expect(original.isEnabled()).toBe(true);
+    expect(original.position.x).toBe(130);
+    const light = original
+      .getChildMeshes()
+      .find((m) => m.name === "jump-gate-light")!;
+    expect(light.isEnabled()).toBe(true);
+    gates.update([], at, 3, { hidden: true });
+    expect(original.isEnabled()).toBe(false);
+    expect(root("first")).toBeNull();
+    expect(gates.prepare([next], 4, Infinity)).toBe(true);
+    expect(root("next")).toBe(original);
+    gates.update([], at, 5);
+    expect(root("next")).toBeNull();
+    expect(original.isEnabled()).toBe(false);
+    fades.settle();
+    for (let i = 0; i < 25; i++) fades.step(i * 50);
+    gates.update([next], at, 6);
+    expect(root("next")).toBe(original);
+    expect(original.position.x).toBe(200);
+    expect(light.isEnabled()).toBe(false);
+    expect(fades.share(original)).toBe(0);
+    gates.update([], at, 7, { hidden: true });
+    gates.prepare([{ ...first, factionId: "other" }], 8, Infinity);
+    expect(root("first")).not.toBe(original);
+    expect(root("first")).not.toBeNull();
+    gates.update([], at, 90);
+    expect(original.isDisposed()).toBe(true);
+  } finally {
+    gates.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
 it("yields during ring preparation and can abandon an unfinished gate without drawing", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);

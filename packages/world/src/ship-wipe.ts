@@ -112,6 +112,7 @@ export const WIPED_SHIP_TABLES = [
   "screenUse",
   "handRepair",
   "shipWound",
+  "shipWoundDue",
   "shipCharge",
   "shipRunningOrder",
   "shipBurnerShown",

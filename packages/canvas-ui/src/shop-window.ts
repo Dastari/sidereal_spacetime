@@ -1,3 +1,5 @@
+import { shipPart } from "@sidereal/content/ship-part-items";
+import { isDroneItemId } from "@sidereal/content/drone-rules";
 import { gradeMark } from "@sidereal/content/material-stock";
 import {
   CREDITS,
@@ -374,6 +376,16 @@ export function createShopWindow(
           y += 24;
         };
         // What a trader decides by stands above the card: below it nobody sees it in a small window.
+        const fitting = isDroneItemId(d.id)
+          ? "Needs a powered drone bay. Open the bay in Ship systems to load it."
+          : shipPart(d.id)?.family === "weapon"
+            ? view.service && view.hullPlans
+              ? "Check the mount in Change your ship first. Buying a gun does not fit it."
+              : "Check the mount in the ship builder first. Buying a gun does not fit it."
+            : undefined;
+        if (fitting)
+          for (const hint of ui.wrap(fitting, page.w - 4, 14, "label"))
+            line(hint, palette.gold);
         if (good.origin) line(nameText(good.origin), palette.gold);
         if (good.news) line(good.news, palette.green);
         if (good.bulk)

@@ -313,9 +313,11 @@ export function createStationKit(
 } {
   const byId = new Map([...pieces].map((piece) => [piece.id, piece]));
   const glows = new Map<string, StationKitGlow[]>();
-  /** Lit panes show a room, not a lamp, so they have no soft edge. */
+  /** Lit panes show a room, not a lamp, so they have no soft edge; nor have words bent from
+   * tubes, where each letter would hide the next one. */
   const glowsOf = (piece: StationKitPiece, layer: StationKitLayer) => {
     if (layer !== "solid" && layer !== "signal") return [];
+    if (piece.id.startsWith("den.sign.")) return [];
     const key = `${piece.id}:${layer}`;
     let found = glows.get(key);
     if (!found)

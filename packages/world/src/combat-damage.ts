@@ -97,7 +97,7 @@ import { interruptJumpDriveOnHit, spillQuantumFuel } from "./gate-hold";
 import { leastHealth } from "./own-station";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
-import { noteShipWounds } from "./ship-wounds";
+import { noteShipHit } from "./ship-wounds";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 /** Stored condition (a hit or respawn commits it in the same transaction); enforcement reads this.
@@ -696,7 +696,7 @@ export function damageComponent(
     };
     if (row) ctx.db.shipComponentDamage.id.update(next);
     else ctx.db.shipComponentDamage.insert(next);
-    if (exterior) noteShipWounds(ctx, shipId);
+    if (exterior) noteShipHit(ctx, shipId);
     if (detached) {
       const slot = ctx.db.shipMountSlot?.key?.find(
         mountSlotKey(shipId, mount.id),

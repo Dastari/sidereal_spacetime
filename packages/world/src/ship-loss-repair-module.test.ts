@@ -179,6 +179,7 @@ test("everybody near sees the holes and the lost outside parts, and nothing of t
     (m) => m.attach === "top",
   )!;
   s.destroy([`mount:${part.id}`]);
+  s.stepWorldTicks(1);
   expect(seen()).toEqual([{ shipId: s.shipId, wounds: `|${part.id}` }]);
   s.server((ctx) =>
     applyShipVoxelDamage(ctx, s.shipId, {
@@ -191,6 +192,7 @@ test("everybody near sees the holes and the lost outside parts, and nothing of t
       maxCells: 1,
     }),
   );
+  s.stepWorldTicks(1);
   expect(seen()[0]!.wounds).toMatch(/^54,1[56]\|/);
   const [hole] = [...s.db.shipVoxelDamage.by_ship.filter(s.shipId)];
   s.standAt(3, 1);

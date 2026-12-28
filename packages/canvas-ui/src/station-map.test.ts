@@ -64,6 +64,8 @@ describe("finding a place", () => {
     const first = (text: string) => searchPlaces(places, text)[0]?.room;
     expect(first("berth n2")).toBe("wharf");
     expect(first("noodle")).toBe("food");
+    expect(first("heavy fabricator")).toBe("factory");
+    expect(first("station core")).toBe("factory");
     expect(first("security")).toBe("security");
     expect(first("2-F14")).toBe("hangar-lobby");
     expect(searchPlaces(places, "medical").length).toBeGreaterThan(0);

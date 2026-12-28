@@ -62,6 +62,15 @@ const sightTables = () => ({
   nearShipExhaust: table<{ shipId: string }>("shipId"),
   areaShipMotion: table<SharedShipMotion>("shipId"),
   areaShipExhaust: table<{ shipId: string }>("shipId"),
+  ...Object.fromEntries(
+    ["near", "area"].flatMap((side) =>
+      [
+        ...["Missiles", "OrdnanceImpacts", "ShipShots"],
+        ...["ShieldImpacts", "ShipWounds"],
+      ].map((list) => [side + list, table<{ shipId: string }>("shipId")]),
+    ),
+  ),
+  ownShipOrdnance: table<{ shipId: string }>("shipId"),
   ownAreaPasses: table<{ pass: string; area: string; since: bigint }>("pass"),
 });
 const ofSight = (sql: string[]) =>

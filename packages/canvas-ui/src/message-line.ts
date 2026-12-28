@@ -282,7 +282,8 @@ export function drawMessageLine(
     middle = r.y + head / 2,
     color = toneOf(m),
     room = w - 48 - CLOSE - act;
-  drawPlate(ui, r, { accent: color });
+  if (ui.bare) drawShade(ui, r, 0.65);
+  else drawPlate(ui, r, { accent: color });
   drawIcon(ui, { x: r.x + 12, y: middle - 9, w: 18, h: 18 }, m.icon, {
     color,
   });
@@ -535,7 +536,9 @@ export function drawMessageSign(ui: CanvasUI, at: Rect, m: Message): Rect {
   const id = "message-sign-" + m.id,
     color = toneOf(m),
     lit = litOn(ui, id);
-  drawPlate(ui, at, { accent: alpha(color, lit ? 1 : 0.55), opacity: 0.8 });
+  if (ui.bare) drawShade(ui, at, 0.55);
+  else
+    drawPlate(ui, at, { accent: alpha(color, lit ? 1 : 0.55), opacity: 0.8 });
   drawIcon(
     ui,
     { x: at.x + at.w / 2 - 9, y: at.y + at.h / 2 - 9, w: 18, h: 18 },

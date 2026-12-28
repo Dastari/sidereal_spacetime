@@ -25,7 +25,7 @@ function table(key?: string) {
     listeners: () => inserts.size + updates.size + deletes.size,
     iter: () => [...rows.values()].map(({ row }) => row).values(),
     count: () => BigInt(rows.size),
-    shipId: { find: (id: string) => rows.get(id)?.row ?? null },
+    [key ?? "shipId"]: { find: (id: string) => rows.get(id)?.row ?? null },
     onInsert: (fn: never) => inserts.add(fn),
     onDelete: (fn: never) => deletes.add(fn),
     ...(key ? { onUpdate: (fn: never) => updates.add(fn) } : {}),
@@ -86,6 +86,17 @@ function world() {
     nearShipExhaust: table("shipId"),
     areaShipMotion: table(),
     areaShipExhaust: table(),
+    nearMissiles: table("id"),
+    nearOrdnanceImpacts: table("id"),
+    nearShipShots: table("key"),
+    nearShieldImpacts: table("key"),
+    nearShipWounds: table("shipId"),
+    areaMissiles: table(),
+    areaOrdnanceImpacts: table(),
+    areaShipShots: table(),
+    areaShieldImpacts: table(),
+    areaShipWounds: table(),
+    ownShipOrdnance: table("id"),
     ownAreaPasses: table("pass"),
     ownScannerContacts: table("shipId"),
     ownWorldAdmission: table("characterId"),
@@ -182,7 +193,7 @@ function world() {
   };
 }
 const at = (shipId: string, tick: number, x = tick): Row => ({
-  ...{ shipId, x, serverTick: BigInt(tick) },
+  ...{ shipId, x, y: 0, serverTick: BigInt(tick) },
 });
 const jets = (shipId: string, level: number): Row => ({
   ...{ shipId, sources: ["mount-a"], levels: [level], redline: false },
@@ -318,6 +329,11 @@ test("new areas come first, then the old ones go; each pass is renewed at a mome
   expect(renewed.sql).toEqual([
     "SELECT * FROM area_ship_motion('s/1/0/2/ab')",
     "SELECT * FROM area_ship_exhaust('s/1/0/2/ab')",
+    "SELECT * FROM area_missiles('s/1/0/2/ab')",
+    "SELECT * FROM area_ordnance_impacts('s/1/0/2/ab')",
+    "SELECT * FROM area_ship_shots('s/1/0/2/ab')",
+    "SELECT * FROM area_shield_impacts('s/1/0/2/ab')",
+    "SELECT * FROM area_ship_wounds('s/1/0/2/ab')",
   ]);
   expect(one!.open).toBe(true);
   await renewed.answer();
@@ -451,7 +467,7 @@ test("the server is told when all areas have answered, and when one of them ende
 test("nobody can read a part by mistake", () => {
   const { db } = world();
   for (const part of ["nearShipMotion", "areaShipMotion"] as const)
-    expect(() => db[part]).toThrow(/visibleShipMotion/);
+    expect(() => db[part]).toThrow(/only a part/);
 });
 
 test("one crew update across handover, no late acknowledgement or retained body on room loss", async () => {
@@ -555,4 +571,82 @@ test("a scanner bearing requires both a live personal hit and current motion wit
   await w.tx([["areaShipMotion", "+", { ...pose, x: 401 }]]);
   expect(read()).toEqual([]);
   expect(w.asked).toHaveLength(queries);
+});
+
+const missile = (id: string, x: number, step = 1): Row => ({
+  ...{ id, shipId: "", x, y: 0, updatedMicros: BigInt(step) },
+});
+const shot = (shipId: string, n: number): Row => ({
+  ...{ key: `${shipId}/gun`, shipId, sequence: BigInt(n), component: "laser" },
+  activatedMicros: BigInt(n),
+});
+const wound = (shipId: string): Row => ({ shipId, wounds: "hole" });
+
+test("a fight comes with the areas: only what is within sight, and of ships that are in sight", async () => {
+  const w = await withPass(),
+    ids = (rows: { iter(): Iterable<object> }) =>
+      [...rows.iter()].map((row) => {
+        const { id, key, shipId } = row as Record<string, string>;
+        return `${id ?? key ?? ""}:${shipId}`;
+      }),
+    { visibleMissiles, visibleOrdnanceImpacts, visibleShipWounds } = w.db;
+  // All lists of one cell answer together, before the page says that it is ready.
+  expect(w.areas()[0]!.sql).toHaveLength(7);
+  await w.tx([
+    ["ownWorldAdmission", "+", { characterId: "me", shipId: "own" }],
+    ["areaShipMotion", "+", at("own", 2, 0)],
+    ["ownShipOrdnance", "+", { id: "ours", shipId: "own" }],
+    ["areaMissiles", "+", missile("ours", 5)],
+    ["areaMissiles", "+", missile("theirs", 399)],
+    ["areaMissiles", "+", missile("far", 401)],
+    ["areaShipShots", "+", shot("b", 1)],
+    ["areaShipShots", "+", shot("stranger", 1)],
+    ["areaShipWounds", "+", wound("stranger")],
+  ]);
+  expect(ids(visibleMissiles)).toEqual(["ours:own", "theirs:"]);
+  expect(ids(w.db.visibleShipMountTraces)).toEqual(["b/gun:b"]);
+  expect(w.db.visibleShipBarrels.key.find("b/gun")).toEqual(shot("b", 1));
+  expect(ids(visibleShipWounds)).toEqual([]);
+  const { nearShipShots } = w.raw;
+  expect(nearShipShots!.count()).toBe(0n);
+  // It flies out of sight, and ours bursts. The mark of ours is there first, or comes after.
+  await w.tx([
+    ["areaMissiles", "-", missile("theirs", 399)],
+    ["areaMissiles", "+", missile("theirs", 402, 2)],
+    ["areaMissiles", "-", missile("ours", 5)],
+    ["areaOrdnanceImpacts", "+", missile("ours", 9)],
+    ["areaOrdnanceImpacts", "+", missile("drone", 9)],
+    known("stranger"),
+  ]);
+  expect(ids(visibleMissiles)).toEqual([]);
+  expect(ids(visibleOrdnanceImpacts)).toEqual(["ours:own", "drone:"]);
+  expect(ids(visibleShipWounds)).toEqual([":stranger"]);
+  await w.tx([["ownShipOrdnance", "+", { id: "drone", shipId: "own" }]]);
+  expect(ids(visibleOrdnanceImpacts)).toEqual(["ours:own", "drone:own"]);
+  await w.tx([
+    ["visibleShipDescriptions", "-", { shipId: "stranger" }],
+    ["visibleShipDescriptions", "-", { shipId: "b" }],
+  ]);
+  expect(ids(visibleShipWounds)).toEqual([]);
+  expect(ids(w.db.visibleShipMountTraces)).toEqual([]);
+});
+
+test("a ship that waits for its new cell keeps its wounds", async () => {
+  const w = await withPass(),
+    gone: string[] = [];
+  await w.tx([["areaShipWounds", "+", wound("b")]]);
+  w.db.visibleShipWounds.onDelete((_, { shipId }) => gone.push(shipId));
+  await w.tx([
+    ["ownAreaPasses", "+", pass("s/1/0")],
+    ["areaShipMotion", "-", at("b", 1)],
+    ["areaShipWounds", "-", wound("b")],
+  ]);
+  await vi.advanceTimersByTimeAsync(150);
+  await w.areas()[1]!.answer([
+    ["areaShipMotion", "+", at("b", 9)],
+    ["areaShipWounds", "+", wound("b")],
+  ]);
+  expect([gone, w.db.visibleShipWounds.count()]).toEqual([[], 1n]);
+  await w.tx([["areaShipWounds", "-", wound("b")]]);
+  expect(gone).toEqual(["b"]);
 });

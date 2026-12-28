@@ -117,7 +117,7 @@ function remember(area: string, signature: string) {
   signatures.set(area, signature);
 }
 
-type AreaCell = { systemId: string; cellX: bigint; cellY: bigint };
+export type AreaCell = { systemId: string; cellX: bigint; cellY: bigint };
 const PASS =
   /^(([^/]{1,64})\/(-?\d{1,10})\/(-?\d{1,10})\/(\d{1,12}))\/([0-9a-f]{64})$/;
 /** Which cell a pass opens. Undefined for anything this server did not sign, or too long ago. */
@@ -266,10 +266,12 @@ const motionRow = (ship: ShipMotionRow) => {
     ...{ x, y, vx, vy, heading, omega },
   };
 };
-const shipsIn = (db: Db, cell: AreaCell) =>
+export const shipsIn = (db: Db, cell: AreaCell) =>
   db.shipArea.by_cell.filter([cell.systemId, cell.cellX, cell.cellY]);
 /** The passing on of a pass is not hindered: it opens what everybody there may see anyway. */
-function sharedView<R>(read: (db: SharedView["db"], cell: AreaCell) => R[]) {
+export function sharedView<R>(
+  read: (db: SharedView["db"], cell: AreaCell) => R[],
+) {
   return (ctx: SharedView, { pass }: { pass: string }): R[] => {
     beginViewRun();
     leaveOutQueryBuilder();
@@ -310,7 +312,7 @@ export const areaShipExhaust = sharedView((db, cell) =>
  * page has not said that its areas have answered. For the others nothing, not even their own ship, so
  * that this view is not worked out at every step for each player.
  */
-const nearView =
+export const nearView =
   <R>(all: (ctx: View) => R[]) =>
   (ctx: View): R[] => {
     const reader = readerOf(ctx);

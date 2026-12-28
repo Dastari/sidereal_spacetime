@@ -38,6 +38,7 @@ import { alwaysOpens, staysSolid } from "./see-player";
 import {
   createStationGeometry,
   type StationGlow,
+  type StationLight,
   type StationSink,
   type StationSlot,
 } from "./station/geometry";
@@ -83,6 +84,12 @@ const COVERED = 0x10000000;
 /** Even light of the deck on what stands and on what moves. Rooms keep 0.42 to
  * 0.62 beside their lamps (room-mesh); moving pieces have no lamp near them. */
 const AMBIENT = { still: 0.62, moving: 0.7 };
+/** In a station that nobody looks after they are as dirty as its walls, with little even light, and with
+ * the lamps of the room: so high over the floor and so far before a face they are felt (m). */
+const NEGLECTED = {
+  ...{ ambient: 0.18, highM: 2.4, beforeM: 1.4 },
+  ...{ leafWatts: 4, stillWatts: 8 },
+} as const;
 /** Handrails have a lamp for every step or two, close to white paint: together
  * they would wash the stair out. This much of each still counts. */
 const RAIL_LAMP = { flight: 0.15, well: 0.3 };
@@ -1006,7 +1013,27 @@ export function stationWaysKit(
   const { plan } = station,
     pieces = wayPieces(kit),
     lamps = new Map<StationSignal, Material>(),
-    rows = new Map(plan.rooms.map((r) => [r.id, stationRoomRow(plan, r)]));
+    rows = new Map(plan.rooms.map((r) => [r.id, stationRoomRow(plan, r)])),
+    neglected = plan.rooms.some(({ mood }) => mood);
+  const lampAt = (at: StationLight["at"], watts: number, row: number) => ({
+    at,
+    watts,
+    color: materials.lampColor("emit_b", row),
+  });
+  /** The rows of the rooms before and behind the panels of a door, as its two halves see them. */
+  const sides = new Map<string, readonly [less: number, more: number]>();
+  const facing = (way: StationDoorway, turn: number) => {
+    if (!neglected) return;
+    let both = sides.get(way.id);
+    if (!both) {
+      const beside = roomsBeside(plan, way),
+        row = (side: 1 | -1) =>
+          rowOf((beside.find(({ from }) => from === side) ?? beside[0])?.id);
+      sides.set(way.id, (both = [row(-1), row(1)]));
+    }
+    const [less, more] = both;
+    return turn < Math.PI === (way.axis === 0) ? ([more, less] as const) : both;
+  };
   const rowOf = (room: string | undefined) => rows.get(room ?? "") ?? 0;
   const lampOf = (signal: StationSignal) => {
     let lamp = lamps.get(signal);
@@ -1021,6 +1048,7 @@ export function stationWaysKit(
       made.emissiveIntensity = 1.8;
       made.metallic = 0;
       made.roughness = 0.5;
+      made.metadata = { ...made.metadata, rests: true };
       lamps.set(signal, (lamp = made));
     }
     return lamp;
@@ -1047,10 +1075,15 @@ export function stationWaysKit(
   /** Moving pieces: one mesh for each kind, one matrix for each place. */
   function stamps(node: TransformNode, name: string) {
     const kinds = new Map<string, { meshes: Mesh[]; room: number }>();
-    return (list: readonly (StationStamp & { row: number })[]) => {
-      const placed = new Map<string, (StationStamp & { row: number })[]>();
+    type Placed = StationStamp & {
+      row: number;
+      /** Rows of the rooms before and behind it, where it takes their light. */
+      between?: readonly [before: number, behind: number];
+    };
+    return (list: readonly Placed[]) => {
+      const placed = new Map<string, Placed[]>();
       for (const stamp of list) {
-        const key = `${stamp.id}|${stamp.row}`;
+        const key = `${stamp.id}|${stamp.row}|${stamp.between ?? ""}`;
         const mine = placed.get(key);
         if (mine) mine.push(stamp);
         else placed.set(key, [stamp]);
@@ -1063,7 +1096,19 @@ export function stationWaysKit(
           const meshes = LAYERS.flatMap((layer) => {
             const geometry = createStationGeometry(mine[0]!.row);
             kit.stamp(geometry, mine[0]!.id, 0, 0, 0, 0, { layer });
-            geometry.light([], AMBIENT.moving);
+            const { id, row, between = [row, row] } = mine[0]!,
+              middle = (kit.piece(id)?.cells[0] ?? 1) / 2,
+              { ambient, highM, beforeM, leafWatts } = NEGLECTED;
+            if (neglected)
+              geometry.light(
+                [-beforeM, beforeM].map((z, i) =>
+                  lampAt([middle, highM, z], leafWatts, between[i]!),
+                ),
+                ambient,
+                false,
+                true,
+              );
+            else geometry.light([], AMBIENT.moving);
             const mesh = geometry.build(
               `${name} ${mine[0]!.id} ${layer}`,
               scene,
@@ -1129,9 +1174,23 @@ export function stationWaysKit(
                 0,
                 layer === "solid" ? { cullDownward: true } : {},
               ),
-              painted = (row: number) => withRow(geometry, row);
+              painted = (row: number) => withRow(geometry, row),
+              /** Lamps of the rooms, which this mesh does not know. */
+              felt: StationLight[] = [];
+            const feel = ([x, y]: StationPoint, z: number, row: number) => {
+              if (neglected)
+                felt.push(lampAt([x, z, -y], NEGLECTED.stillWatts, row));
+            };
             for (const { way, low } of airlocks) {
               const sink = painted(rowOf(way.door.a));
+              for (const { id, from } of roomsBeside(plan, way)) {
+                const at: [number, number] = [
+                  (way.a[0] + way.b[0]) / 2,
+                  (way.a[1] + way.b[1]) / 2,
+                ];
+                at[1 - way.axis]! += from * NEGLECTED.beforeM;
+                feel(at, NEGLECTED.highM, rowOf(id));
+              }
               if (!low)
                 for (const from of [-1, 1] as const)
                   pieces.portalHalf(sink, way, from, layer);
@@ -1143,13 +1202,28 @@ export function stationWaysKit(
               for (const { way } of buttons)
                 pieces.buttonPosts(painted(rowOf(way.door.a)), way, layer);
             for (const { shaft, cut } of landings) {
-              const sink = painted(stop(shaft));
+              const sink = painted(stop(shaft)),
+                door = shaft.doors.get(deck);
+              if (door) feel(door.a, NEGLECTED.highM, stop(shaft));
               pieces.landing(sink, shaft, deck, camera, layer, station, cut);
               pieces.callButton(sink, shaft, deck, layer);
               yield;
             }
             for (const stair of flights) {
               pieces.flight(painted(stop(stair)), stair, layer, station);
+              const [x0, y0, x1, y1] = stair.link.rect,
+                up = stair.link.up!;
+              // At the foot, and half way up over the steps.
+              for (const share of [0, 0.5]) {
+                const t = up === "n" || up === "e" ? share : 1 - share;
+                feel(
+                  up === "n" || up === "s"
+                    ? [(x0 + x1) / 2, y0 + (y1 - y0) * t]
+                    : [x0 + (x1 - x0) * t, (y0 + y1) / 2],
+                  NEGLECTED.highM + stair.rise * share,
+                  stop(stair),
+                );
+              }
               yield;
             }
             for (const stair of wells) {
@@ -1182,13 +1256,17 @@ export function stationWaysKit(
                 layer,
               );
             yield* geometry.lightSteps(
-              geometry.lamps.map(({ at, watts, slot, row }) => ({
-                at,
-                watts,
-                color: materials.lampColor(slot, row),
-              })),
-              AMBIENT.still,
+              [
+                ...geometry.lamps.map(({ at, watts, slot, row }) => ({
+                  at,
+                  watts,
+                  color: materials.lampColor(slot, row),
+                })),
+                ...felt,
+              ],
+              neglected ? NEGLECTED.ambient : AMBIENT.still,
               true,
+              neglected,
             );
             if (layer === "solid") glow = geometry.glows;
             for (const part of geometry.parts(
@@ -1380,6 +1458,7 @@ export function stationWaysKit(
                 : doorPanelStamps(kit, way, open, low).map((stamp) => ({
                     ...stamp,
                     row: rowOf(way.door.a),
+                    between: facing(way, stamp.turn),
                   })),
             ),
             ...landings.flatMap(({ shaft, open }) =>

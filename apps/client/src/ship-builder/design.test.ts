@@ -18,7 +18,14 @@ import { modulesView } from "./modules-view";
 import { previewDocument } from "./ships";
 import { pieceUnder, planFrame } from "./plan-frame";
 import { counterPrices, createReviewLock } from "./prices";
-import { orderView, pieceView, shelfGroups, statsOf, worldView } from "./view";
+import {
+  controlWarning,
+  orderView,
+  pieceView,
+  shelfGroups,
+  statsOf,
+  worldView,
+} from "./view";
 
 /** Every time that the whole plan of a ship is worked through: the slow part of the builder. Unlike a clock
  * this is the same on a busy machine (#1552). */
@@ -873,4 +880,49 @@ test("the other side says when it has no place, and nothing is built", () => {
   design.bothSides(false);
   expect(design.preview()?.why).toBeUndefined();
   expect(design.place()).toEqual([]);
+});
+
+test("a core from the warning is one undoable edit at the quoted price", () => {
+  const design = open(),
+    prices = counter(),
+    offer = prices.part("computer-core.sm")!;
+  expect(controlWarning(design, offer, undefined, false)).toBeUndefined();
+  const before = orderView(design, prices.quote);
+  expect(design.addComputer()).toBeUndefined();
+  const after = orderView(design, prices.quote);
+  expect(after.total - before.total).toBe(offer.price);
+  expect(after.order.goesIn.map((p) => p.what)).toEqual(["computer-core.sm"]);
+  expect(design.problems).toEqual([]);
+  design.undo();
+  expect(design.changed).toBe(false);
+});
+test("a control warning quotes a purchase, an owned part or an empty shelf", () => {
+  const design = createShipDesign(
+    {
+      ...WREN_PLAN,
+      mounts: WREN_PLAN.mounts.filter(
+        (m) => m.component !== "computer-core.sm",
+      ),
+    },
+    defaultPrefabComponentCatalog(),
+  );
+  const offer = { left: 1, price: 750, own: 0 },
+    add = vi.fn();
+  const warning = controlWarning(design, offer, add, false)!;
+  expect(warning.detail).toContain("750 cr");
+  expect(warning.tone).toBe("warning");
+  warning.action!.run();
+  expect(add).toHaveBeenCalledOnce();
+  expect(
+    controlWarning(design, { ...offer, own: 1 }, add, false)?.detail,
+  ).toContain("Use your core");
+  expect(controlWarning(design, undefined, add, false)?.detail).toContain(
+    "None for sale",
+  );
+  expect(controlWarning(design, offer, add, true)?.detail).toContain(
+    "Buy separately",
+  );
+  expect(
+    controlWarning(design, offer, add, false, "Make room")?.action,
+  ).toBeUndefined();
 });

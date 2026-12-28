@@ -364,6 +364,8 @@ import {
 import { shipCover, visibleShipCoversProjection } from "./ship-covers-tables";
 import {
   shipWound,
+  shipWoundDue,
+  stepShipWounds,
   visibleShipWounds as shipWoundsSeen,
   visibleShipWoundsProjection,
 } from "./ship-wounds";
@@ -479,12 +481,16 @@ import {
 import {
   shipMissileDue,
   shipMissileFlight,
+  shipOrdnanceDown,
   shipOrdnanceImpact,
+  shipOrdnanceOwner,
+  ownOrdnanceProjection,
   missileFlightProjection,
   ordnanceImpactProjection,
   incomingMissileProjection,
 } from "./ordnance-tables";
 import * as missiles from "./missile-flight";
+import * as areaFights from "./area-fights";
 import * as rockShots from "./rock-shots";
 import {
   shieldSector,
@@ -1274,7 +1280,9 @@ const db = schema(
     shipMountReceipt,
     shipMissileFlight,
     shipMissileDue,
+    shipOrdnanceDown,
     shipOrdnanceImpact,
+    shipOrdnanceOwner,
     shieldSector,
     shipRadiation,
     characterRadiation,
@@ -1551,6 +1559,7 @@ const db = schema(
     medkitWait,
     ...abilityTables,
     shipWound,
+    shipWoundDue,
     handRepair,
     handRepairEnd,
     stationShopStock,
@@ -3394,6 +3403,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     missiles.stepMissileFlights(ctx);
     rockShots.stepRockShots(ctx);
     shotsTold.stepShotsTold(ctx);
+    stepShipWounds(ctx);
     stationHatches.stepStationHatches(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
@@ -5371,6 +5381,68 @@ export const areaShipExhaust = db.anonymousView(
   { pass: t.string() },
   t.array(sharedViews.visibleShipExhaustProjection),
   areaPasses.areaShipExhaust,
+);
+/** A fight as everybody near it sees it (area-fights.ts). `visible_*` of the same lists stay for pages opened
+ * before release 79. */
+export const nearMissiles = db.view(
+  { name: "near_missiles", public: true },
+  t.array(missileFlightProjection),
+  auth.gameView(areaFights.nearMissiles),
+);
+export const areaMissiles = db.anonymousView(
+  { name: "area_missiles", public: true },
+  { pass: t.string() },
+  t.array(missileFlightProjection),
+  areaFights.areaMissiles,
+);
+export const nearOrdnanceImpacts = db.view(
+  { name: "near_ordnance_impacts", public: true },
+  t.array(ordnanceImpactProjection),
+  auth.gameView(areaFights.nearOrdnanceImpacts),
+);
+export const areaOrdnanceImpacts = db.anonymousView(
+  { name: "area_ordnance_impacts", public: true },
+  { pass: t.string() },
+  t.array(ordnanceImpactProjection),
+  areaFights.areaOrdnanceImpacts,
+);
+export const nearShipShots = db.view(
+  { name: "near_ship_shots", public: true },
+  t.array(ownShotProjection),
+  auth.gameView(areaFights.nearShipShots),
+);
+export const areaShipShots = db.anonymousView(
+  { name: "area_ship_shots", public: true },
+  { pass: t.string() },
+  t.array(ownShotProjection),
+  areaFights.areaShipShots,
+);
+export const nearShieldImpacts = db.view(
+  { name: "near_shield_impacts", public: true },
+  t.array(visibleShieldImpactsProjection),
+  auth.gameView(areaFights.nearShieldImpacts),
+);
+export const areaShieldImpacts = db.anonymousView(
+  { name: "area_shield_impacts", public: true },
+  { pass: t.string() },
+  t.array(visibleShieldImpactsProjection),
+  areaFights.areaShieldImpacts,
+);
+export const nearShipWounds = db.view(
+  { name: "near_ship_wounds", public: true },
+  t.array(visibleShipWoundsProjection),
+  auth.gameView(areaFights.nearShipWounds),
+);
+export const areaShipWounds = db.anonymousView(
+  { name: "area_ship_wounds", public: true },
+  { pass: t.string() },
+  t.array(visibleShipWoundsProjection),
+  areaFights.areaShipWounds,
+);
+export const ownShipOrdnance = db.view(
+  { name: "own_ship_ordnance", public: true },
+  t.array(ownOrdnanceProjection),
+  auth.gameView(missiles.ownShipOrdnance),
 );
 export const visibleShipDescriptions = db.view(
   { name: "visible_ship_descriptions", public: true },
