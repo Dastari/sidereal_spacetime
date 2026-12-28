@@ -251,6 +251,10 @@ test("the quiet camera batches stay hidden until the first camera, then draw in 
       street,
     );
   try {
+    const parent = scene.getTransformNodeByName("place")!;
+    parent.setEnabled(false);
+    expect(quietMeshes(scene)).toEqual([]);
+    parent.setEnabled(true);
     const samples = quietMeshes(scene) as Mesh[];
     expect(samples.map((m) => m.name)).toEqual([
       "station camera arm",

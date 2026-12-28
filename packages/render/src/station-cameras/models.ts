@@ -183,7 +183,7 @@ export function createCameraModels(
   // batch of each kind before anyone has walked up to a camera.
   let samples: Mesh[] | undefined;
   const forget = buildWhenQuiet(scene, () => {
-    if (!first || byRow.size) return [];
+    if (!first || byRow.size || !parent.isEnabled()) return [];
     if (samples) return samples;
     share();
     const own = rows.get(first.room) ?? 0,

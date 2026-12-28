@@ -467,7 +467,11 @@ export function attachPageScreens(
         mesh.setEnabled(false);
       }
     }
-    return [sample.page.mesh, sample.light.mesh, sample.stand];
+    // Keep the existing page warm-up. Leave the housing until
+    // the player has entered, so a fly-by does not pay for the extra shader.
+    return parent.isEnabled()
+      ? [sample.page.mesh, sample.light.mesh, sample.stand]
+      : [sample.page.mesh, sample.light.mesh];
   });
   const middle = new Vector3(),
     front = new Vector3(),
