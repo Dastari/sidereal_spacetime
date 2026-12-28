@@ -82,7 +82,7 @@ it.each(SHIP_PLANS.map(({ id }) => id))(
     configureShipBatches(scene);
     const root = new TransformNode("ship", scene);
     try {
-      const ship = await loadPrefabShipPresentation(
+      const ship = (await loadPrefabShipPresentation(
         scene,
         root,
         JSON.stringify(
@@ -91,7 +91,7 @@ it.each(SHIP_PLANS.map(({ id }) => id))(
             defaultPrefabComponentCatalog(),
           ),
         ),
-      );
+      ))!;
       const layer = scene.effectLayers.find(
         ({ name }) => name === "prefab-ship-glow",
       ) as GlowLayer;
