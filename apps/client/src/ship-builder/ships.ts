@@ -8,6 +8,7 @@ import type {
   ChooserShip,
   DesignerChecklistProps,
 } from "@sidereal/canvas-ui/vessel-designer";
+import { HOME_PAD } from "@sidereal/content/home-pad";
 import { prefabById } from "@sidereal/content/prefabs";
 import {
   prefabBounds,
@@ -227,10 +228,15 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
     return {
       ...{ id: ship.shipId, name: ship.name, outline },
       picture: pictureOfDesign(doc, catalog, look),
-      detail: `Size ${doc.sizeClass} · ${size}`,
+      detail: ship.stationPlan
+        ? `Plan ${ship.stationPlan} · ${size}`
+        : `Size ${doc.sizeClass} · ${size}`,
       ...(ship.problem ? { off: ship.problem } : {}),
       facts: [
-        { label: "Size", price: `${doc.sizeClass}, ${size}` },
+        {
+          label: "Size",
+          price: `${ship.stationPlan ?? doc.sizeClass}, ${size}`,
+        },
         {
           label: "Rooms",
           price: whole(doc.rooms.filter((r) => !r.deck).length),
@@ -267,19 +273,24 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
   const core = answer.ships.find((s) => s.pad);
   if (core?.pad) {
     const { bill, kw, problem } = core.pad;
+    const { length, stern, halfWidth: w, lobbyHalf: h, coreEnd } = HOME_PAD;
     groups.push({
       id: "landing",
       label: "Station expansion",
       ships: [
         {
           id: "home-pad",
-          name: "Landing pad and hangar",
+          name: "Pad and hangar",
           detail: "XL station · XS and S ships",
           outline: [
-            [0, -14],
-            [34, -14],
-            [34, 14],
-            [0, 14],
+            [coreEnd, -h],
+            [stern, -h],
+            [stern, -w],
+            [length, -w],
+            [length, w],
+            [stern, w],
+            [stern, h],
+            [coreEnd, h],
           ],
           off: problem || undefined,
           facts: [
@@ -293,7 +304,7 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
             note: {
               title: "At the bow",
               detail:
-                "Uses this cargo and reserves the bow. Walk forward from Build Control to reach the lift.",
+                "Uses the listed cargo. Walk forward from Build Control to reach the lift.",
             },
           }),
           accept: "Build landing pad",

@@ -15,8 +15,8 @@ import {
   type ReducerCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import {prefabWalkFrame} from "@sidereal/sim/prefab-construction";
-import {walkFrom} from "@sidereal/sim/ship-build-check";
+import { prefabWalkFrame } from "@sidereal/sim/prefab-construction";
+import { walkFrom } from "@sidereal/sim/ship-build-check";
 import { shipSizeProblem } from "./hull-plans";
 import { connectedActor } from "./cargo-containers";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
@@ -86,12 +86,20 @@ export function padOverlap(design: ShipPrefabDocumentV1) {
   );
 }
 export function padInWay(db: Db, shipId: string, design: ShipPrefabDocumentV1) {
-  if (padInstalled(db, shipId) && (padOverlap(design)||!passageClear(db,shipId,design)))
+  if (
+    padInstalled(db, shipId) &&
+    (padOverlap(design) || !passageClear(db, shipId, design))
+  )
     throw new SenderError(BOW_BUSY);
 }
-function passageClear(db:Db,id:string,design:ShipPrefabDocumentV1){
-  const binding=shipPrefabBinding(db,id);
-  return binding && walkFrom(prefabWalkFrame(design,binding.catalog),[0,-6.5]).some(([x,y])=>Math.abs(x-2)<=0.8 && y>=6.4&&y<=7);
+function passageClear(db: Db, id: string, design: ShipPrefabDocumentV1) {
+  const binding = shipPrefabBinding(db, id);
+  return (
+    binding &&
+    walkFrom(prefabWalkFrame(design, binding.catalog), [0, -6.5]).some(
+      ([x, y]) => Math.abs(x - 2) <= 0.8 && y >= 6.4 && y <= 7,
+    )
+  );
 }
 function padPose(motion: ShipMotionRow, design: ShipPrefabDocumentV1) {
   const [ox, oy] = prefabOrigin(design);
@@ -140,7 +148,7 @@ function siteProblem(
     )
   )
     return "Finish construction here first";
-  if (padOverlap(design)||!passageClear(db,id,design)) return BOW_BUSY;
+  if (padOverlap(design) || !passageClear(db, id, design)) return BOW_BUSY;
   if (!roomForPad(ctx, id))
     return "Provide " + padDemandW() / 1000 + " kW spare on the station grid";
   const motion = shipMotionOf<ShipMotionRow>(db, id)!;

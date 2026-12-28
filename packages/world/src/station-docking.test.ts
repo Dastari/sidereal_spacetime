@@ -2224,17 +2224,27 @@ it("flies a Wren through a private home pad and launches on the one emergency as
     a.shipId,
   );
   expect(visibleStationBerths(f.context(b.owner))).toEqual([]);
-  const entry=shipPrefabBinding(db,a.shipId)!.eva.entries.find(e=>e.id===f.claim(a).entryId)!;
-  const body=db.character.id.find(a.id);
+  const entry = shipPrefabBinding(db, a.shipId)!.eva.entries.find(
+    (e) => e.id === f.claim(a).entryId,
+  )!;
+  const body = db.character.id.find(a.id);
   db.constructionPilotSeat.characterId.delete(a.id);
-  Object.assign(body,{localX:entry.inside[0],localY:entry.inside[1]});
-  for(let i=0;i<60&&db.character.id.find(a.id).shipId===a.shipId;i++)f.walk(a,...entry.normal);
-  expect(db.stationVisit.characterId.find(a.id)).toMatchObject({stationId:id,deck:-1,hangarId:a.shipId});
-  const [dx,dy]=rotate(entry.normal,f.claim(a).toHeading);
-  f.walk(a,dx,dy,40);
-  for(let i=0;i<200&&db.character.id.find(a.id).shipId===id;i++)f.walk(a,-dx,-dy);
+  Object.assign(body, { localX: entry.inside[0], localY: entry.inside[1] });
+  for (let i = 0; i < 60 && db.character.id.find(a.id).shipId === a.shipId; i++)
+    f.walk(a, ...entry.normal);
+  expect(db.stationVisit.characterId.find(a.id)).toMatchObject({
+    stationId: id,
+    deck: -1,
+    hangarId: a.shipId,
+  });
+  const [dx, dy] = rotate(entry.normal, f.claim(a).toHeading);
+  f.walk(a, dx, dy, 40);
+  for (let i = 0; i < 200 && db.character.id.find(a.id).shipId === id; i++)
+    f.walk(a, -dx, -dy);
   expect(db.character.id.find(a.id).shipId).toBe(a.shipId);
-  db.constructionPilotSeat.insert({characterId:a.id,shipId:a.shipId});
+  // Finish walking off the threshold so the hatch can shut behind the pilot.
+  f.walk(a, -entry.normal[0], -entry.normal[1], 14);
+  db.constructionPilotSeat.insert({ characterId: a.id, shipId: a.shipId });
   f.leave(a);
   f.run(PAD_SECONDS + STATION_DOCKING.collarSeconds + 2);
   expect(db.ownStation.shipId.find(core).padReserveSpent).toBe(true);

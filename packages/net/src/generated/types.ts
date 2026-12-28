@@ -4361,6 +4361,7 @@ export const OwnStation = __t.object("OwnStation", {
   ownerName: __t.string(),
   soldBy: __t.string(),
   createdMicros: __t.i64(),
+  padReserveSpent: __t.bool(),
 });
 export type OwnStation = __Infer<typeof OwnStation>;
 

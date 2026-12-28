@@ -689,12 +689,13 @@ it("stamps one XL landing pad, powers it from the core and links the lobby to th
   });
   const q = quote();
   expect(q.problem).toBe("");
-  const setGrid=(brownout:boolean)=>w.operator(ctx=>{
-    const grid=ctx.db.shipPowerState.shipId.find(home)!;
-    ctx.db.shipPowerState.shipId.update({...grid,brownout});
-  });
+  const setGrid = (brownout: boolean) =>
+    w.operator((ctx) => {
+      const grid = ctx.db.shipPowerState.shipId.find(home)!;
+      ctx.db.shipPowerState.shipId.update({ ...grid, brownout });
+    });
   setGrid(true);
-  expect(()=>buy(JSON.stringify(q))).toThrow(/kW spare/);
+  expect(() => buy(JSON.stringify(q))).toThrow(/kW spare/);
   setGrid(false);
   const block = vi.spyOn(rocks, "rockInCircle").mockReturnValue(true);
   try {
@@ -710,11 +711,17 @@ it("stamps one XL landing pad, powers it from the core and links the lobby to th
   expect(db.stationPlanHost.stationId.find(pad)?.planId).toBe(HOME_PAD_PLAN.id);
   w.stepWorldTicks(8);
   expect(padPowered(db, home)).toBe(true);
-  w.run(pilot.auth,ctx=>{
-    const have=availableMaterials(ctx,characterId,home,"");
-    for(const id of Object.keys(bill))expect(have.get(id)??0).toBe(0);
-    const berthed=shipInBerth(ctx,ctx.db.character.id.find(characterId)!,"",home,{requireStation:false});
-    const grown=designAfter(berthed,[{do:"hull-add",cell:[14,0]}]);
+  w.run(pilot.auth, (ctx) => {
+    const have = availableMaterials(ctx, characterId, home, "");
+    for (const id of Object.keys(bill)) expect(have.get(id) ?? 0).toBe(0);
+    const berthed = shipInBerth(
+      ctx,
+      ctx.db.character.id.find(characterId)!,
+      "",
+      home,
+      { requireStation: false },
+    );
+    const grown = designAfter(berthed, [{ do: "hull-add", cell: [14, 0] }]);
     expect(padOverlap(grown)).toBe(true);
   });
   const guest = w.connectDevPlayer("uninvited-pad");

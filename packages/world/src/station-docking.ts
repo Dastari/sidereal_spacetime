@@ -107,7 +107,7 @@ import {
 } from "./station-plan-host";
 import { shipBelowChanged } from "./ship-place";
 import { keepHangarFloor, layHangarFloor } from "./hangar-floor";
-import { endHangarPasses,guestKey } from "./station-hangars";
+import { endHangarPasses, guestKey } from "./station-hangars";
 import { shipMayLeaveCargoBay } from "./station-cargo";
 import { stationStructureFor } from "./station-plans";
 import { dropBerthClaim, saveBerthClaim } from "./station-sight-changes";
@@ -956,10 +956,18 @@ function cameDown(ctx: Context, plan: StationPlan, claim: BerthClaim) {
   layHangarFloor(ctx, plan, claim);
   // A walk through the workshop ends the station visit. Preserve this
   // owner's choice until launch, including when several ships are below.
-  if(plan.id===HOME_PAD_PLAN.id && ctx.db.ownStation.shipId.find(coreOfPad(claim.stationId))?.characterId===claim.characterId && ctx.db.ship.id.find(claim.shipId)?.owner.isEqual(ctx.db.character.id.find(claim.characterId)!.owner)){
-    const {shipId,characterId}=claim;
-    const id=guestKey(shipId,characterId),row={id,shipId,characterId,chosenMicros:now(ctx)};
-    if(ctx.db.hangarGuest.id.find(id))ctx.db.hangarGuest.id.update(row);
+  if (
+    plan.id === HOME_PAD_PLAN.id &&
+    ctx.db.ownStation.shipId.find(coreOfPad(claim.stationId))?.characterId ===
+      claim.characterId &&
+    ctx.db.ship.id
+      .find(claim.shipId)
+      ?.owner.isEqual(ctx.db.character.id.find(claim.characterId)!.owner)
+  ) {
+    const { shipId, characterId } = claim;
+    const id = guestKey(shipId, characterId),
+      row = { id, shipId, characterId, chosenMicros: now(ctx) };
+    if (ctx.db.hangarGuest.id.find(id)) ctx.db.hangarGuest.id.update(row);
     else ctx.db.hangarGuest.insert(row);
   }
 }
@@ -1241,9 +1249,23 @@ export function visibleStationBerths(ctx: ReadContext) {
           revision: 1n,
         });
       }
-    if(host.planId===HOME_PAD_PLAN.id&&!used.has("P1")&&!padPowered(ctx.db,coreOfPad(host.stationId))){
+    if (
+      host.planId === HOME_PAD_PLAN.id &&
+      !used.has("P1") &&
+      !padPowered(ctx.db, coreOfPad(host.stationId))
+    ) {
       used.add("P1");
-      rows.push({key:host.stationId+"/P1",stationId:host.stationId,berthId:"P1",state:"closed",shipId:"",collarM:0,shiftM:0,phaseMicros:0n,revision:host.revision});
+      rows.push({
+        key: host.stationId + "/P1",
+        stationId: host.stationId,
+        berthId: "P1",
+        state: "closed",
+        shipId: "",
+        collarM: 0,
+        shiftM: 0,
+        phaseMicros: 0n,
+        revision: host.revision,
+      });
     }
     for (const row of ctx.db.stationBerthState.by_station.filter(
       host.stationId,

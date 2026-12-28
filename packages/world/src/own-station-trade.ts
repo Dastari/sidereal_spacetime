@@ -1,3 +1,4 @@
+import { retireStationPassages } from "./station-sight-changes";
 import { homePadId } from "@sidereal/content/home-pad";
 import { padInstalled } from "./home-pad-power";
 import { stationTank } from "./jump-drive-parts";
@@ -405,6 +406,7 @@ function saleProblem(ctx: Reader, shipId: string): string | undefined {
       [...db.stationBerthClaim.by_station.filter(id)].length ||
       [...db.stationVisit.by_station.filter(id)].length ||
       [...db.inventoryContainer.by_ship.filter(id)].length ||
+      [...db.salvageContainer.by_ship.filter(id)].length ||
       [...db.factoryLine.by_instance.filter(id)].length
     )
       return "Empty the landing bay and hangar first";
@@ -465,10 +467,7 @@ export function sellOwnStation(
   keepContents(ctx, actor, stationId, shipId);
   if (padInstalled(db, shipId)) {
     const pad = homePadId(shipId);
-    for (const row of [...db.stationDoorState.by_station.filter(pad)])
-      db.stationDoorState.id.delete(row.id);
-    for (const row of [...db.stationLiftState.by_station.filter(pad)])
-      db.stationLiftState.id.delete(row.id);
+    retireStationPassages(db, pad);
     for (const row of [...db.stationBerthState.by_station.filter(pad)])
       db.stationBerthState.key.delete(row.key);
     for (const row of [...db.stationFound.by_station.filter(pad)])
