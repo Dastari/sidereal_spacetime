@@ -33,6 +33,9 @@ import {
   stationRoomsToSend,
   stationRoomsInView,
 } from "./station-ways";
+import { showSoon } from "./combat-told";
+import { stepCrewLooks } from "./crew-looks";
+import { stepCrewReaders } from "./crew-readers";
 import { answer, show } from "./view-scenario-test-support";
 
 const stationId = "test-keystone",
@@ -626,6 +629,8 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
   w.disconnectPlayer(bob);
   expect(open(gone)).toEqual([]);
   expect(open(together)).toEqual([]);
+  // They may have been in one group, which gets its next pass with the next step.
+  w.stepWorldTicks(1);
   expect(ids(pass()!)).toEqual([characterId, other].sort());
   const last = pass()!;
   on(false);
@@ -634,7 +639,7 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
   expect(show("currentInteriorCrew", view())).toContain(other);
 });
 
-test("whoever leaves a crowded room makes only the passes of a few void (#1858)", () => {
+test("whoever keeps coming and going makes only the passes of a few void (#1858)", () => {
   const w = visitor(),
     { harness, operatorAuth } = w;
   const people = [
@@ -654,6 +659,10 @@ test("whoever leaves a crowded room makes only the passes of a few void (#1858)"
   // The first step makes the secret of the world.
   w.stepWorldTicks(1);
   for (const { id } of people) put(id, "atrium");
+  // Whoever stays for half a minute belongs to those who stay.
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    for (let second = 0; second < 32; second++) stepCrewReaders(ctx, true);
+  });
   const passOf = ({ auth }: (typeof people)[number]) =>
     JSON.parse(show("ownCrewPass", harness.viewContext(auth)))[0]
       .pass as string;
@@ -668,17 +677,20 @@ test("whoever leaves a crowded room makes only the passes of a few void (#1858)"
       roomRows(...a).map((row) => row.characterId);
   const before = people.map(passOf);
   for (const person of people) expect(seenBy(person)).toHaveLength(12);
-  expect(new Set(before).size).toBeGreaterThan(2);
+  expect(new Set(before).size).toBe(1);
   put(people[0]!.id, "factory");
   // Their own old pass is dead at once, and nobody else's list shows them.
   expect(seenBy(people[0]!, before[0])).toEqual([]);
   const stay = people.slice(1);
   for (const person of stay)
     expect(seenBy(person).sort()).toEqual(stay.map(({ id }) => id).sort());
-  const renewed = stay.filter((p, i) => passOf(p) !== before[i + 1]);
-  expect(renewed.length).toBe(
-    before.filter((pass) => pass === before[0]).length - 1,
-  );
+  const second = stay.map(passOf);
+  expect(second).not.toContain(before[0]);
+  // The next time it is somebody who comes and goes, and those who stay keep their pass.
+  put(people[0]!.id, "atrium");
+  expect(seenBy(people[0]!)).toHaveLength(12);
+  put(people[0]!.id, "factory");
+  expect(stay.map(passOf)).toEqual(second);
   // Ready for the shared list, somebody is told apart only of who is not in it.
   const mateOf = (p: (typeof people)[number]) =>
       stay.find((q) => q !== p && passOf(q) === passOf(p)),
@@ -734,6 +746,39 @@ test("whoever leaves a crowded room makes only the passes of a few void (#1858)"
   expect(show("visibleCrewPresentation", watcher())).toBe("[]");
   expect(show("currentInteriorCrew", watcher())).toBe("[]");
   for (const [, view] of lists) expect(shared(view, before[0])).toEqual([]);
+  // An aim and a change of clothes come to others with the steps of the world, not each by itself.
+  const steps = (ctx: Parameters<typeof stepCrewLooks>[0]) => {
+    for (let step = 0; step < 4; step++) stepCrewLooks(ctx);
+  };
+  harness.withReducerTx(operatorAuth, steps);
+  const looks = () =>
+      shared(roomLooks).find((row) => row.characterId === other.id) as {
+        aimActive: boolean;
+        equipmentJson: string;
+      },
+    look = looks();
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    const base = { characterId: other.id, updatedMicros: 0n, updatedStep: 0 };
+    ctx.db.combatAim.insert({
+      ...{ ...base, active: true, angle: 1 },
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+    showSoon(other.id);
+  });
+  expect(looks()).toEqual(look);
+  harness.withReducerTx(operatorAuth, stepCrewLooks);
+  expect(looks().aimActive).toBe(true);
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    ctx.db.combatAim.characterId.delete(other.id);
+    for (const item of [...ctx.db.inventoryItem.by_character.filter(other.id)])
+      if (item.equipmentSlot === "boots")
+        ctx.db.inventoryItem.id.update({ ...item, equipmentSlot: "" });
+    // Nobody has said that something is new.
+    steps(ctx);
+  });
+  expect(looks().aimActive).toBe(false);
+  expect(look.equipmentJson).toContain("boots");
+  expect(looks().equipmentJson).not.toContain("boots");
   // A room that all readers of the pass see comes through it as well, with its guards.
   put(people[0]!.id, "arrivals");
   w.stepWorldTicks(60);

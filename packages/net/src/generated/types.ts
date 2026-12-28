@@ -1797,6 +1797,46 @@ export const CrewCarryStep = __t.object("CrewCarryStep", {
 });
 export type CrewCarryStep = __Infer<typeof CrewCarryStep>;
 
+export const CrewDeed = __t.object("CrewDeed", {
+  characterId: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  definitionId: __t.string(),
+  mode: __t.string(),
+  shotSequence: __t.u64(),
+  shotMicros: __t.u64(),
+  originX: __t.f64(),
+  originY: __t.f64(),
+  pointsJson: __t.string(),
+  landX: __t.f64(),
+  landY: __t.f64(),
+  detonateMicros: __t.u64(),
+  detonated: __t.bool(),
+  blastRadiusM: __t.f64(),
+  reloadSequence: __t.u64(),
+  reloadUntilMicros: __t.u64(),
+  stunnedUntilMicros: __t.u64(),
+  stunSequence: __t.u64(),
+  spinStartMicros: __t.u64(),
+});
+export type CrewDeed = __Infer<typeof CrewDeed>;
+
+export const CrewLook = __t.object("CrewLook", {
+  characterId: __t.string(),
+  shipId: __t.string(),
+  appearanceJson: __t.string(),
+  equipmentJson: __t.string(),
+  dead: __t.bool(),
+  seated: __t.bool(),
+  aimActive: __t.bool(),
+  aimAngle: __t.f64(),
+  shotSequence: __t.u64(),
+  shotX: __t.f64(),
+  shotY: __t.f64(),
+  shotStruck: __t.bool(),
+});
+export type CrewLook = __Infer<typeof CrewLook>;
+
 export const CrewPass = __t.object("CrewPass", {
   pass: __t.string(),
 });
@@ -1832,6 +1872,12 @@ export const CrewPresentation = __t.object("CrewPresentation", {
   shotStruck: __t.bool(),
 });
 export type CrewPresentation = __Infer<typeof CrewPresentation>;
+
+export const CrewReader = __t.object("CrewReader", {
+  characterId: __t.string(),
+  groupId: __t.string(),
+});
+export type CrewReader = __Infer<typeof CrewReader>;
 
 export const CrewReady = __t.object("CrewReady", {
   connectionId: __t.string(),
