@@ -2,6 +2,8 @@ import { DT, type Motion, type Intent } from "./index";
 import {
   balanceMinimumEffort,
   minimumNewtonAllocation,
+  prepareSimplex,
+  prepareBalance,
 } from "./ifcs-allocation";
 import { wrapFlightHeading } from "./flight-angle";
 
@@ -337,6 +339,8 @@ interface PreparedAllocation {
   scale: number;
   vectors: number[][];
   costs: number[];
+  simplex: ReturnType<typeof prepareSimplex>;
+  balance: ReturnType<typeof prepareBalance>;
   /** The last answer. A ship on a steady course asks for the same thrust at every step. */
   last?: { requested: Wrench; effortWeight: number; answer: Allocation };
 }
@@ -399,6 +403,8 @@ function prepareAllocation(
     scale,
     vectors,
     costs,
+    simplex: prepareSimplex(vectors),
+    balance: prepareBalance(n),
   };
   PREPARED_ALLOCATION.set(actuators, prepared);
   return prepared;
@@ -439,7 +445,7 @@ export function allocateThrust(
     requested.torque / torqueLengthMeters / scale,
   ];
   // First try the exact request: the common path needs no residual iteration.
-  let solution = minimumNewtonAllocation(vectors, target, costs),
+  let solution = minimumNewtonAllocation(prepared.simplex, target, costs),
     passes = solution.passes;
   let commands = solution.values,
     converged = solution.converged;
@@ -539,7 +545,7 @@ export function allocateThrust(
         at2 += vectors[i][2] * c;
       }
       solution = minimumNewtonAllocation(
-        vectors,
+        prepared.simplex,
         [at0, at1, at2],
         costs,
         80 - passes,
@@ -556,6 +562,7 @@ export function allocateThrust(
       commands,
       80 - passes,
       solution.optimalFace,
+      prepared.balance,
     );
     commands = balanced.values;
     passes += balanced.passes;
@@ -641,7 +648,7 @@ export function deriveEnvelope(
     ray[axis] = (-upper * sign) / scale / (axis === 2 ? length : 1);
     vectors.push(ray);
     const result = minimumNewtonAllocation(
-      vectors,
+      prepareSimplex(vectors),
       [0, 0, 0],
       [...new Array<number>(actuators.length).fill(0), -1],
     );
