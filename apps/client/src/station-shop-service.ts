@@ -60,6 +60,7 @@ import { shipPictureFile } from "@sidereal/content/ship-pictures";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
 import type { OwnStationView } from "@sidereal/canvas-ui/shop-own-station";
 import { GUN_SKIN_NAMES } from "@sidereal/content/gun-looks";
+import { checkGunFit } from "./shop-gun-fit";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
 import type { DbConnection } from "@sidereal/net";
 import {
@@ -436,9 +437,11 @@ function deliveryAt(
     chosenShipId: string;
     ships: { id: string; name: string; full: boolean; loadable?: string[] }[];
   };
+  const fit = checkGunFit(connection.db, () => host.invalidate());
   let current: { key: string; quote?: Quote; error?: string } | undefined;
   const clear = () => {
     current = undefined;
+    fit.clear();
   };
   return {
     clear,
@@ -447,6 +450,7 @@ function deliveryAt(
       const key = JSON.stringify(args);
       if (current?.key !== key) {
         const entry: NonNullable<typeof current> = { key };
+        fit.clear();
         current = entry;
         void connection.procedures
           .shopDelivery(args)
@@ -482,6 +486,7 @@ function deliveryAt(
             ? "Choose a ship"
             : "Station freight",
         shipId: selectedShipId,
+        gunFit: fit.read(definitionId, selectedShipId),
         chosenShipId,
         loadable: chosen?.loadable,
         explanation: chosen?.full
@@ -1420,6 +1425,7 @@ export function openStationShopService(
   return {
     ...{ display, page },
     dispose() {
+      destinations.clear();
       orders.dispose();
       display.dispose();
     },

@@ -120,6 +120,7 @@ export interface ShopFront {
   };
 }
 export interface ShopDelivery {
+  gunFit?: string;
   label: string;
   blocked: boolean;
   explanation?: string;
