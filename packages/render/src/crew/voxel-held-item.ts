@@ -5,6 +5,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createPackClips, createSlingStrap } from "./crew-sling-strap";
 import { stockProfile, type StockProfile } from "./crew-worn-profile";
+import { wornMeshes } from "./joined-body";
 import { createGunFall } from "./crew-gun-fall";
 import { createGunTravel } from "./crew-gun-travel";
 import { createReloadHand, type ReloadHand } from "./crew-reload-hand";
@@ -475,8 +476,8 @@ export function createVoxelHeldItem(
     h.strap?.dispose();
     h.strap = seat
       ? seat.pose.clips
-        ? createPackClips(crew.root.getChildMeshes(), seat.pose.clips)
-        : createSlingStrap(crew.root.getChildMeshes(), seat.pose.slant)
+        ? createPackClips(wornMeshes(crew.root), seat.pose.clips)
+        : createSlingStrap(wornMeshes(crew.root), seat.pose.slant)
       : undefined;
     h.strap?.mesh.setEnabled(!crew.seated);
     crew.setSlungRoom(seat?.pose.room);
