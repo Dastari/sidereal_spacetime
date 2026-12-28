@@ -329,6 +329,8 @@ export function measureInk(c: CanvasRenderingContext2D) {
   const box = [0, 0, 0, 0];
   let whole = false;
   let clipped = false;
+  /** Nothing is painted: only what would be painted is wanted. */
+  let dry = false;
   let loose: Rect | undefined;
 
   const place = () => {
@@ -641,6 +643,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
             begin();
             if (note) note(args);
             else whole = true;
+            if (dry && paint) return;
             return real.apply(c, args);
           };
   }
@@ -762,9 +765,10 @@ export function measureInk(c: CanvasRenderingContext2D) {
     /** The settings a piece begins with, or nothing where it stands in a clip or moved. */
     setting: () =>
       clipped || state.some(Boolean) ? undefined : { ...settings.now, at },
-    /** Paints the calls `from` to `to` of the picture again and leaves the rest. Tells what changed
-     * and by how many calls the piece grew. Nothing when that cannot be done: something else stands
-     * at its old place or at its new one, and the whole picture must be painted. */
+    /** Paints the calls `from` to `to` of the picture again and leaves the rest. `draw` runs once to
+     * see what differs, and once more only for these places. Tells them, and by how many calls the
+     * piece grew. Nothing when that cannot be done: something else stands at such a place, and the
+     * whole picture must be painted. */
     again(
       from: number,
       to: number,
@@ -777,40 +781,54 @@ export function measureInk(c: CanvasRenderingContext2D) {
       if (!old || loose || to > old.length) return;
       const free = (area: Rect) => {
         const { data, length } = old,
-          [x, y, right, bottom] = [
-            ...[area.x, area.y],
-            ...[area.x + area.w, area.y + area.h],
-          ] as [number, number, number, number];
-        for (let i = 0; i < length; i += 6) {
-          if (i === from) i = to;
+          right = area.x + area.w,
+          bottom = area.y + area.h;
+        for (let i = 0; i < length; i += 6)
           if (
-            i < length &&
+            (i < from || i >= to) &&
             data[i + 2]! < right &&
-            data[i + 4]! > x &&
+            data[i + 4]! > area.x &&
             data[i + 3]! < bottom &&
-            data[i + 5]! > y
+            data[i + 5]! > area.y
           )
             return false;
-        }
         return true;
       };
-      const place = pixels(areaOf(old, from, to), width, height);
-      if (place && !free(place)) return;
-      c.save();
-      c.setTransform(1, 0, 0, 1, 0, 0);
-      if (place) c.clearRect(place.x, place.y, place.w, place.h);
+      const { at: turned, ...set } = begin;
+      const run = () => {
+        c.setTransform(...turned);
+        Object.assign(c, set);
+        draw();
+      };
       now.length = 0;
       whole = false;
-      const { at: turned, ...set } = begin;
-      c.setTransform(...turned);
-      Object.assign(c, set);
-      draw();
-      c.restore();
+      dry = true;
+      c.save();
+      try {
+        run();
+      } finally {
+        dry = false;
+        c.restore();
+      }
       if (whole) return;
-      const ink = pixels(areaOf(now, 0, now.length), width, height);
-      if (ink && !free(ink)) return;
-      const changed = differing(old, from, to, width, height),
-        grew = now.length - (to - from),
+      const changed = differing(old, from, to, width, height);
+      if (!changed.every(free)) return;
+      if (changed.length) {
+        c.save();
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.beginPath();
+        for (const { x, y, w, h } of changed) c.rect(x, y, w, h);
+        c.clip();
+        for (const { x, y, w, h } of changed) c.clearRect(x, y, w, h);
+        clipped = true;
+        try {
+          run();
+        } finally {
+          clipped = false;
+          c.restore();
+        }
+      }
+      const grew = now.length - (to - from),
         length = old.length + grew;
       if (length > old.data.length) {
         const more = new Float64Array(2 * length);
@@ -820,15 +838,11 @@ export function measureInk(c: CanvasRenderingContext2D) {
       old.data.copyWithin(to + grew, to, old.length);
       old.data.set(now.data.subarray(0, now.length), from);
       old.length = length;
-      return { changed, grew, ink };
+      return {
+        ...{ changed, grew },
+        ink: pixels(areaOf(now, 0, now.length), width, height),
+      };
     },
-    /** Only `part` was painted, and the picture outside it stays. */
-    drop(part: Rect) {
-      clipped = false;
-      loose = unite(loose, part);
-    },
-    /** The next picture counts as new: the canvas was emptied, or the same
-     * calls draw something else, as with a font that has arrived. */
     forget,
   };
 }

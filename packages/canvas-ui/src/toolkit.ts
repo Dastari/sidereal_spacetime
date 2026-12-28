@@ -1365,10 +1365,14 @@ export class CanvasUI {
       regions = (this.passiveRegions ??= []);
     // A press in progress or an open menu counts its controls from the start of the list.
     if (!ink || this.hasOverlay() || this.leaving?.length) return false;
-    this.hits = [];
-    this.panels = [];
-    this.passiveRegions = [];
-    this.overlayQueue = [];
+    // It is drawn twice: to see what differs, and at these places.
+    const draw = () => {
+      this.hits = [];
+      this.panels = [];
+      this.passiveRegions = [];
+      this.overlayQueue = [];
+      widget.draw();
+    };
     widget.due = undefined;
     this.widget = widget;
     let again: ReturnType<typeof ink.again>;
@@ -1379,7 +1383,7 @@ export class CanvasUI {
         widget.begin,
         this.backingWidth,
         this.backingHeight,
-        widget.draw,
+        draw,
       );
     } finally {
       this.widget = undefined;
