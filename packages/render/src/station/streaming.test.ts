@@ -550,7 +550,9 @@ it("never draws a staged shell until admitted and reuses its geometry", () => {
       true,
       false,
       true,
+      Date.now(),
       false,
+      true,
       [pose],
     );
     expect(shell.isEnabled()).toBe(false);
@@ -567,7 +569,9 @@ it("never draws a staged shell until admitted and reuses its geometry", () => {
       true,
       false,
       true,
+      Date.now(),
       false,
+      true,
       [pose],
     );
     expect(shell.isEnabled()).toBe(false);

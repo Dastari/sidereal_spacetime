@@ -431,6 +431,9 @@ export function createReviewedSystemBodies(
         }
         if (
           !(body.kind === "star" || planetsEnabled) ||
+          // Once the jump wall covers the departure it no longer needs any
+          // of the three slots. A visible departure always wins over a preview.
+          (arrival?.committed && unseen(body)) ||
           // Do not fill the shared compilation queue for unresolved subpixel
           // bodies. Observe uses the camera projection, so its target warms
           // normally even when the player's ship is millions of metres away.
@@ -638,10 +641,10 @@ export function createReviewedSystemBodies(
                 (!oldest || candidate.seen < oldest.seen)
               )
                 oldest = candidate;
-            if (oldest) {
-              release(oldest);
-              entries.delete(oldest.body.id);
-            }
+            // A visible fade owns its slot until it finishes.
+            if (!oldest) break;
+            release(oldest);
+            entries.delete(oldest.body.id);
           }
           if (!entry) {
             entry = {
@@ -681,8 +684,13 @@ export function createReviewedSystemBodies(
     /** The body for the other end of a jump is built. */
     get preparingArrival() {
       for (const [id, entry] of entries) {
-        if (selectedIds.has(id) && entry.ahead && !entry.error)
-          return !(entry.pending ?? entry.active)?.runtime?.ready();
+        if (
+          selectedIds.has(id) &&
+          entry.ahead &&
+          !entry.error &&
+          !(entry.pending ?? entry.active)?.runtime?.ready()
+        )
+          return true;
       }
       return false;
     },
