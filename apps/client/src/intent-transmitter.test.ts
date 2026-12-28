@@ -56,6 +56,8 @@ it("suppresses redundant acknowledged idle traffic while sending changes and pil
   expect(f.tx.offer(c, idle, true)).toBe(true);
   await flush();
   f.at(8120);
+  expect(f.tx.offer(c, idle, true)).toBe(false);
+  f.at(8170);
   expect(f.tx.offer(c, idle, true)).toBe(true);
   await flush();
   expect(f.send).toHaveBeenCalledTimes(5);
@@ -81,9 +83,53 @@ it("keeps moving commands fresh well inside the 300ms server expiry", async () =
   f.at(50);
   expect(f.tx.offer(c, walk)).toBe(false);
   f.at(100);
+  expect(f.tx.offer(c, walk)).toBe(false);
+  f.at(150);
   expect(f.tx.offer(c, walk)).toBe(true);
   await flush();
   expect(f.send).toHaveBeenCalledTimes(2);
+});
+it.each([
+  ["walk", walk, false],
+  ["thrust", { ...idle, throttle: 1 }, true],
+  ["braking", idle, true],
+] as const)(
+  "heals a dropped %s repeat before expiry, even with timer jitter",
+  async (_, intent, pilot) => {
+    const c = {},
+      f = setup(),
+      attempts: number[] = [];
+    f.send
+      .mockResolvedValueOnce(undefined)
+      .mockImplementationOnce(() => new Promise<void>(() => {}));
+    for (const at of [0, 50, 100, 149, 199, 248, 300, 350, 400]) {
+      f.at(at);
+      if (f.tx.offer(c, intent, pilot)) attempts.push(at);
+      await flush();
+    }
+    expect(attempts).toEqual([0, 149, 248, 400]);
+    expect(f.send).toHaveBeenLastCalledWith(c, intent);
+    f.tx.dispose();
+  },
+);
+it("retries a dropped walk release, then stays quiet after acknowledgement", async () => {
+  const c = {},
+    f = setup();
+  f.send
+    .mockResolvedValueOnce(undefined)
+    .mockImplementationOnce(() => new Promise<void>(() => {}));
+  expect(f.tx.offer(c, walk)).toBe(true);
+  await flush();
+  f.at(10);
+  expect(f.tx.offer(c, idle)).toBe(true);
+  await flush();
+  f.at(110);
+  expect(f.tx.offer(c, idle)).toBe(true);
+  await flush();
+  expect(f.send).toHaveBeenLastCalledWith(c, idle);
+  f.at(2000);
+  expect(f.tx.offer(c, idle)).toBe(false);
+  f.tx.dispose();
 });
 it("sends a fresh snapshot for a replacement socket and bounds in-flight work", async () => {
   let complete!: () => void;
@@ -261,6 +307,8 @@ it("ignores an older failure after newer input has been accepted", async () => {
   await flush();
   expect(f.error).not.toHaveBeenCalled();
   f.at(200);
+  expect(f.tx.offer(c, idle, true)).toBe(false);
+  f.at(250);
   expect(f.tx.offer(c, idle, true)).toBe(true);
 });
 const stalePower = new Error(
