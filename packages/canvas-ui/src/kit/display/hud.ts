@@ -116,6 +116,45 @@ export function drawPlate(
   c.restore();
 }
 
+/** What must be seen at once, centred on `x`: a red disc with a sign, and large words. `strong` is
+ * the brighter half of its slow beat. */
+export function drawAlarm(
+  ui: CanvasUI,
+  x: number,
+  y: number,
+  alarm: { readonly icon: KitIcon; readonly text: string },
+  strong = true,
+): Rect {
+  const c = ui.ctx,
+    radius = 17,
+    words = textWidth(ui, alarm.text, 22),
+    w = 2 * radius + 11 + words,
+    r = { x: x - w / 2, y, w, h: 2 * radius },
+    middle = { x: r.x + radius, y: y + radius };
+  onPicture(ui, r, () => {
+    c.save();
+    c.beginPath();
+    c.arc(middle.x, middle.y, radius + 5, 0, Math.PI * 2);
+    c.fillStyle = alpha(colors.signalRed, strong ? 0.4 : 0.15);
+    c.fill();
+    c.beginPath();
+    c.arc(middle.x, middle.y, radius, 0, Math.PI * 2);
+    c.fillStyle = colors.signalRed;
+    c.fill();
+    c.restore();
+    drawIcon(
+      ui,
+      { x: middle.x - 11, y: middle.y - 11, w: 22, h: 22 },
+      alarm.icon,
+      { color: palette.text },
+    );
+    drawText(ui, alarm.text, r.x + 2 * radius + 11, y + 5, {
+      ...{ size: 22, color: colors.signalRed },
+    });
+  });
+  return r;
+}
+
 /** One short value over the scene, centred on `x`, on a dark chip so that it
  * reads over a bright hull. */
 export function drawValueTag(

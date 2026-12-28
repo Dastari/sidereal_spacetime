@@ -307,7 +307,7 @@ import type { CrewStatus } from "./character-sheet";
 import { drawMeterBar } from "./kit/charts/meters";
 import { drawStatusDot } from "./kit/display/badge";
 import { buttonWidth, drawButton, drawIconButton } from "./kit/display/button";
-import { drawPlate, drawShade, onPicture } from "./kit/display/hud";
+import { drawAlarm, drawPlate, drawShade, onPicture } from "./kit/display/hud";
 import { createKnownKeys } from "./input/known-keys";
 import { drawShipRing } from "./ship-ring";
 import { drawNextStep } from "./talk/next-step";
@@ -375,6 +375,7 @@ import {
   drawTouchStatus,
   darkReading,
   drawShipActions,
+  incomingAlarm,
   shipActionRects,
   selectShipWeapon,
   type ShipWeaponGroup,
@@ -479,7 +480,8 @@ const READINGS = "readings",
   HELM = "helm",
   GROUND = "ground",
   BESIDE = "beside",
-  WATCHED = "watched";
+  WATCHED = "watched",
+  ALARM = "alarm";
 /** Nobody reads a number faster than ten times a second. */
 const READABLE_MS = 100;
 export type GameUIState = {
@@ -2010,7 +2012,14 @@ export function createGameUI(
   };
   ui.near = actions.nearPage;
   let slow = { at: -Infinity, text: "" },
-    lastLevel = -1;
+    lastLevel = -1,
+    lastBeat = true;
+  /** The slow beat of an alarm, brighter and darker; it stands still for whoever wants that. */
+  const alarmBeat = () =>
+    state.reducedFlash ||
+    state.reducedMotion ||
+    Math.floor(performance.now() / 600) % 2 === 0;
+
   ui.frameRevision = () => {
     if (ui.phone) ui.phonePage = !!(windowOpen() || talking());
     ui.worldMoved();
@@ -2057,6 +2066,9 @@ export function createGameUI(
       level = noticeMeterLevel(noticed);
     // Its words change the picture, its time only the ring around the eye.
     if (level !== lastLevel) ui.repaint(WATCHED, 50);
+    if (alarmBeat() !== lastBeat && state.shipHud?.incomingMissiles)
+      ui.repaint(ALARM, 50);
+    lastBeat = alarmBeat();
     lastLevel = level;
     const cue =
       (chat?.update() ?? "") +
@@ -3576,8 +3588,12 @@ export function createGameUI(
       const height = payloadHeight(right - x, true);
       const y = (stack ? status.y : bar.y) - height - 5;
       if (y >= topHud.bottom + 4) {
+        const open = inRings && height < 60;
         payload = { x, y, w: right - x, h: height };
-        drawPayload(ui, payload, state.shipHud.fire.missile, actions, overlay);
+        drawPayload(
+          ...([ui, payload, state.shipHud.fire.missile] as const),
+          ...([actions, overlay, open] as const),
+        );
         if (interaction.x < right && interaction.y + interaction.h + 5 > y)
           interaction.y = y - 5 - interaction.h;
         if (interaction.y < topHud.bottom + 4) {
@@ -4803,6 +4819,20 @@ export function createGameUI(
             : undefined,
         );
         const over = (payload ?? helm.weapons).y - 6;
+        // Clear of the dark under the line below it, so its beat paints nothing else.
+        const alarm = inRings && incomingAlarm(ship);
+        if (alarm)
+          ui.piece(ALARM, () =>
+            drawAlarm(
+              ...([
+                ui,
+                helm.weapons.x + helm.weapons.w / 2,
+                over - 62,
+                alarm,
+              ] as const),
+              alarmBeat(),
+            ),
+          );
         const row =
           !inRings &&
           drawHelmAbilities(

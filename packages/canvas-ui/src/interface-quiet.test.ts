@@ -143,6 +143,19 @@ it("what a fight, a flight and a suit use up is painted in its plate, ten times 
   }
 });
 
+it("the slow beat of a missile alarm paints its own line alone, and stands still where flashes are off", () => {
+  const { shipHud } = states.helm!,
+    under = { shipHud: { ...shipHud!, incomingMissiles: 2 } },
+    { whole, pieces, sent } = play("helm", under).run(2400, still);
+  expect(whole).toBe(0);
+  expect(pieces).toBe(4);
+  // Its disc, not the words beside it.
+  for (const { w, h } of sent) expect(w * h).toBeLessThan(60 * 60);
+  expect(
+    play("helm", { ...under, reducedFlash: true }).run(2400, still),
+  ).toEqual(NOTHING);
+});
+
 it("paints nothing while another tool has the screen, and everything after it", () => {
   const { game, run } = play("helm"),
     fly = (t: number) => ({ speed: 142 + t });

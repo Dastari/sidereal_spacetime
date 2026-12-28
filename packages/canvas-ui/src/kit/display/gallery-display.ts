@@ -37,6 +37,7 @@ import {
   drawPlate,
   drawReadings,
   drawValueTag,
+  drawAlarm,
   onPicture,
 } from "./hud";
 import { drawIcon, type KitIcon } from "./icon";
@@ -1256,6 +1257,14 @@ const hud = page("hud", "HUD instruments", (ui) => {
               1,
               [[["comms"], "Call the station"]],
             ),
+        },
+        {
+          label: "What must be seen at once",
+          height: 60,
+          draw: (r) =>
+            void drawAlarm(ui, r.x + 130, r.y + 10, {
+              ...{ icon: "missile", text: "2 missiles incoming" },
+            }),
         },
         {
           label: "Straight on the picture: a soft dark, and a line around each",

@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import {
   drawHudStatus,
   drawShipActions,
+  incomingAlarm,
   darkReading,
   shipActionRects,
   asksForGuns,
@@ -777,9 +778,10 @@ test("a wide helm shows only what can be used, as rings on the same keys", () =>
     ...["fire-group-1", "fire-group-2", "ship-ping", "ship-lamp-front"],
   ]);
   const said = text.mock.calls.map(([words]) => words);
-  expect(said).toEqual(
-    expect.arrayContaining(["Group 1", "Tracking", "2 missiles incoming"]),
-  );
+  expect(said).toEqual(expect.arrayContaining(["Group 1", "Tracking"]));
+  // It has a line of its own over the bar.
+  expect(said).not.toContain("2 missiles incoming");
+  expect(incomingAlarm(state)?.text).toBe("2 missiles incoming");
   for (const { rect: at } of ui.hits) {
     expect(at.x).toBeGreaterThan(rect.x);
     expect(at.x + at.w).toBeLessThan(rect.x + rect.w);
