@@ -27,7 +27,7 @@ import {
 import type { PageScreenPlace } from "@sidereal/sim/page-screens";
 import { CanvasTexture } from "../canvas-texture";
 import { setMeshRole } from "../mesh-roles";
-import { buildWhenQuiet } from "../shader-keeping";
+import { buildWhenQuiet, shaderSample } from "../shader-keeping";
 import { readingDistance } from "./reading-distance";
 import type { ScreenDrawing } from "./drawing";
 import { createPageGlass, createScreenGlass, glassPart } from "./glass";
@@ -437,14 +437,23 @@ export function attachPageScreens(
       way = 0;
     }
   }
-  /** Glass and light of a page, for their shaders: the first screen may be a long way off. */
+  /** Glass, light and housing of a page, for their shaders: the first screen may be a long way off. */
   let sample:
-    { page: Glass["page"]; light: NonNullable<Shown["light"]> } | undefined;
+    | { page: Glass["page"]; light: NonNullable<Shown["light"]>; stand: Mesh }
+    | undefined;
   const forget = buildWhenQuiet(scene, () => {
     if (!sample) {
       const size = { widthM: 1, heightM: 1, shape: "flat" as const },
         name = "page-screen sample";
       sample = {
+        stand: setMeshRole(
+          shaderSample(scene, "page-screen housing sample", housing, {
+            position: 3,
+            normal: 3,
+            color: 4,
+          }),
+          "equipment",
+        ),
         page: createScreenGlass(
           scene,
           glassPart(scene, name, size, { x: 0, y: 0, w: 1, h: 1 }, LIFT_M),
@@ -452,12 +461,13 @@ export function attachPageScreens(
         ),
         light: createScreenLight(scene, name, { ...size, wallM: PANEL_M }),
       };
+      sample.stand.parent = parent;
       for (const { mesh } of [sample.page, sample.light]) {
         mesh.parent = parent;
         mesh.setEnabled(false);
       }
     }
-    return [sample.page.mesh, sample.light.mesh];
+    return [sample.page.mesh, sample.light.mesh, sample.stand];
   });
   const middle = new Vector3(),
     front = new Vector3(),
@@ -756,6 +766,7 @@ export function attachPageScreens(
       forget();
       sample?.page.dispose();
       sample?.light.dispose();
+      sample?.stand.dispose();
       housing.dispose();
     },
   };

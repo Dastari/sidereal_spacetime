@@ -12,6 +12,7 @@ import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import { CAMERA_LENS_M, type CameraEye } from "@sidereal/sim/station-cameras";
+import { buildWhenQuiet } from "../shader-keeping";
 import { setMeshRole } from "../mesh-roles";
 import {
   createStationGeometry,
@@ -84,6 +85,7 @@ export function createCameraModels(
   kit: StationKit,
   plan: StationPlan,
   materials: StationMaterials,
+  first?: CameraEye,
 ) {
   const batches = new Map<string, Batch>(),
     rows = new Map(
@@ -177,6 +179,25 @@ export function createCameraModels(
       shared.set(row, first.get(look)!);
     }
   }
+  // The arm and the head share a shader. Ask for one real, disabled
+  // batch of each kind before anyone has walked up to a camera.
+  let samples: Mesh[] | undefined;
+  const forget = buildWhenQuiet(scene, () => {
+    if (!first || byRow.size) return [];
+    if (samples) return samples;
+    share();
+    const own = rows.get(first.room) ?? 0,
+      row = shared.get(own) ?? own;
+    samples = [];
+    for (const part of ["arm", "lamp"] as const) {
+      const b = batch(part, row, 0);
+      if (b) {
+        b.mesh._resyncLightSources();
+        samples.push(b.mesh);
+      }
+    }
+    return samples;
+  });
   /** Pieces of cameras somebody looks at, by camera. */
   const kept = new Map<string, { parts: CameraPart[]; asked: boolean }>(),
     paints = new WeakMap<Mesh, Float32Array>();
@@ -310,6 +331,7 @@ export function createCameraModels(
       return seen?.parts.length ? seen.parts : undefined;
     },
     dispose() {
+      forget();
       for (const { mesh } of batches.values()) mesh.dispose();
       batches.clear();
       byRow.clear();

@@ -14,6 +14,7 @@ import { stationStructure } from "@sidereal/sim/station-structure";
 import { stationBeamModel } from "@sidereal/sim/station-walk";
 import { SIGHT, type Watcher } from "@sidereal/sim/watch-sight";
 import { expect, test } from "vitest";
+import { quietMeshes } from "../shader-keeping";
 import type { DronePose } from "../station-drones/motion";
 import { stationSections } from "@sidereal/sim/station-sections";
 import {
@@ -235,6 +236,43 @@ test("cameras of rooms that look the same share their draws until the power of o
   materials.dispose();
   scene.dispose();
   engine.dispose();
+});
+
+test("the quiet camera batches stay hidden until the first camera, then draw in place", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    materials = createStationMaterials(scene, station.plan),
+    models = createCameraModels(
+      scene,
+      new TransformNode("place", scene),
+      cameraKit(),
+      station.plan,
+      materials,
+      street,
+    );
+  try {
+    const samples = quietMeshes(scene) as Mesh[];
+    expect(samples.map((m) => m.name)).toEqual([
+      "station camera arm",
+      "station camera lamp",
+    ]);
+    expect(samples.every((m) => !m.isEnabled() && m.hasThinInstances)).toBe(
+      true,
+    );
+    expect(quietMeshes(scene)).toEqual(samples);
+    models.update([{ eye: street, yaw: 0, lamp: [1, 1, 1] }], 0, 0);
+    expect(
+      samples.every((m) => m.isEnabled() && m.thinInstanceCount === 1),
+    ).toBe(true);
+    expect(quietMeshes(scene)).toEqual([]);
+    models.dispose();
+    expect(samples.every((m) => m.isDisposed())).toBe(true);
+    expect(quietMeshes(scene)).toEqual([]);
+  } finally {
+    materials.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
 });
 
 test("cameras turn, go dark without power, hang when broken, and cost few draws", () => {
