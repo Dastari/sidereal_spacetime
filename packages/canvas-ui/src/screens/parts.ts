@@ -12,6 +12,7 @@ import {
   readable,
 } from "@sidereal/ui/theme-builds";
 import { shapePath } from "../control-builds";
+import { isPressed, pushControl } from "../kit/data/interaction";
 import { drawButton } from "../kit/display/button";
 import type { KitIcon } from "../kit/display/icon";
 import { clampLines, drawText, nameText, textWidth } from "../kit/display/text";
@@ -561,6 +562,8 @@ export interface ScreenCard {
   }[];
   readonly state: Parameters<typeof drawStateBlock>[2];
   readonly action?: ScreenAction;
+  /** Pressed beside its key: opens it. */
+  readonly run?: () => void;
 }
 const CARD_GAP = 10,
   LINE_CARD = 108;
@@ -590,18 +593,18 @@ export function cardFit(ui: CanvasUI, r: Rect, cards: readonly ScreenCard[]) {
       1,
       Math.min(n, 3, Math.floor((r.w + CARD_GAP) / (least + CARD_GAP))),
     );
-  if (columns > 1 || n < 2 || r.w < 230 || r.h < LINE_CARD * 2 + CARD_GAP)
+  // Its key beside its state, or below it on a narrow glass.
+  const beside = r.w >= 230,
+    line = beside ? LINE_CARD : 158;
+  if (columns > 1 || n < 2 || r.h < line * 2 + CARD_GAP)
     return {
-      ...{ lines: false, each: columns, h: r.h },
+      ...{ lines: false, beside: false, each: columns, h: r.h },
       w: (r.w - CARD_GAP * (columns - 1)) / columns,
     };
-  const each = Math.min(
-    n,
-    Math.floor((r.h + CARD_GAP) / (LINE_CARD + CARD_GAP)),
-  );
+  const each = Math.min(n, Math.floor((r.h + CARD_GAP) / (line + CARD_GAP)));
   return {
-    ...{ lines: true, each, w: r.w },
-    h: Math.min(140, (r.h - CARD_GAP * (each - 1)) / each),
+    ...{ lines: true, beside, each, w: r.w },
+    h: Math.min(beside ? 140 : 240, (r.h - CARD_GAP * (each - 1)) / each),
   };
 }
 /** Orders: what it is, a fact or two, how it stands, what one can do. */
@@ -611,22 +614,31 @@ export function drawCards(
   cards: readonly ScreenCard[],
   page = 0,
 ) {
-  const { each, w, h, lines: flat } = cardFit(ui, r, cards);
-  cards.slice(page * each, (page + 1) * each).forEach((card, i) => {
+  const { each, w, h, lines: under, beside: flat } = cardFit(ui, r, cards),
+    shown = cards.slice(page * each, (page + 1) * each),
+    barOf = (card: ScreenCard) =>
+      w - 28 - (card.mark ? textWidth(ui, card.mark, LETTER) + 10 : 0),
+    both = (card: ScreenCard) =>
+      card.short && `${card.short} ${nameText(card.name)}`,
+    // Every bar says its number, or none of them does.
+    numbered = shown.every(
+      (card) => textWidth(ui, both(card) ?? "", LETTER) <= barOf(card),
+    );
+  shown.forEach((card, i) => {
     const box = {
-        x: r.x + (flat ? 0 : i * (w + CARD_GAP)),
-        y: r.y + (flat ? i * (h + CARD_GAP) : 0),
+        x: r.x + (under ? 0 : i * (w + CARD_GAP)),
+        y: r.y + (under ? i * (h + CARD_GAP) : 0),
         ...{ w, h },
       },
       x = box.x + 8,
       wide = w - 16,
       name = nameText(card.name),
       lines = clampLines(ui, name, wide, 2, 18, "label").lines,
-      both = card.short && `${card.short} ${name}`,
-      bar = wide - 12 - (card.mark ? textWidth(ui, card.mark, LETTER) + 10 : 0),
       facts = card.facts ?? [],
       words = lines.length * 20,
-      key = !card.action ? 0 : flat ? 42 : 38,
+      // On the flattest glass the whole card is the key.
+      key =
+        !card.action || (card.run && !flat && box.h < 128) ? 0 : flat ? 42 : 38,
       least = 48 + words + facts.length * 20 + 50 + (key && key + 6),
       // A low card says its name in its bar.
       low = flat || box.h < least,
@@ -638,14 +650,24 @@ export function drawCards(
         y: box.y + box.h - 8 - high - (flat || !key ? 0 : key + 6),
       };
     ui.panel(box);
+    if (card.run) {
+      const id = "card-" + card.id;
+      if (ui.hover === id || isPressed(ui, id)) {
+        ui.ctx.fillStyle = uiTheme.surface.raised;
+        ui.ctx.fillRect(box.x + 1, box.y + 1, w - 2, h - 2);
+      }
+      pushControl(ui, {
+        ...{ id, label: card.label, rect: box, action: card.run },
+        a11y: {
+          ...{ role: "button", label: `${card.label}, ${card.name}` },
+          description: card.state.word,
+        },
+      });
+    }
     drawSection(
       ui,
       { x, y: box.y + 8, w: wide, h: 24 },
-      low
-        ? both && textWidth(ui, both, LETTER) <= bar
-          ? both
-          : name
-        : card.label,
+      low ? (numbered && both(card)) || name : card.label,
       card.mark,
     );
     const top = box.y + 38,
@@ -676,7 +698,7 @@ export function drawCards(
     });
     drawStateBlock(ui, block, card.state);
     const { action } = card;
-    if (!action) return;
+    if (!action || !key) return;
     drawButton(
       ui,
       "act-" + card.id,

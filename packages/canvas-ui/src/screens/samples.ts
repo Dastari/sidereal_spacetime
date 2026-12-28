@@ -35,7 +35,6 @@ import {
   createSwitchSource,
   createVitalsSource,
 } from "./pages/controls";
-import { orderCard } from "./pages/orders";
 import { createPowerSource } from "./pages/power";
 import { createServiceSource, type ServiceNow } from "./pages/ships";
 import { createTradeSource } from "./pages/trade";
@@ -217,7 +216,6 @@ export const SAMPLE_PAGES = [
   { id: "berths", name: "Berths" },
   { id: "machine", name: "Smelter" },
   { id: "machine-lanes", name: "Smelter with lanes" },
-  { id: "orders", name: "Orders of a smelter" },
   { id: "ships", name: "Service desk" },
   { id: "trade", name: "Trade desk" },
   { id: "bridge", name: "Switches of a ship" },
@@ -301,45 +299,6 @@ export function sampleSource(id: string, change: () => void): ScreenSource {
       ],
       1,
     );
-  if (id === "orders") {
-    const small = MACHINE_BENCHES["small-smelter"],
-      benches = [
-        createMachineBench(MACHINE_BENCHES["belted-smelter"]),
-        createMachineBench({ ...small, target: "nickel-ingot" }),
-        createMachineBench({
-          ...{ ...small, target: "glass", output: { glass: 36 } },
-        }),
-      ];
-    for (let i = 0; i < 64; i++) benches[0]!.tick();
-    const orders = [
-      { batches: 0, done: 0, active: true },
-      { batches: 2, done: 0, active: true },
-      { batches: 4, done: 4, active: false },
-    ];
-    return {
-      sheet: () => ({
-        ...{ id: "orders", title: "Smelter", icon: "flame" },
-        cards: benches.map((bench, i) => {
-          const v = { ...bench.view(), order: orders[i]! };
-          return {
-            ...orderCard(
-              v,
-              i + 1,
-              () => ({}),
-              i === 0
-                ? { id: "pause", label: "Pause", run() {} }
-                : i === 1
-                  ? { id: "load", label: "Put in ore", run() {} }
-                  : { id: "collect", label: "Take out", main: true, run() {} },
-            ),
-            art: (ui: CanvasUI, r: Rect) =>
-              drawFirstPicture(ui, [inventoryDefinition(v.output.item.id)], r),
-          };
-        }),
-      }),
-      room: () => ({ title: "Smelter", icon: "flame", word: "Working" }),
-    };
-  }
   if (id === "ships") {
     let answer: ServiceNow["answer"];
     const order = () => {
@@ -526,24 +485,44 @@ export function sampleSource(id: string, change: () => void): ScreenSource {
     );
   }
   if (id === "machine-lanes") {
-    const benches = [0, 1].map(() =>
-      createMachineBench(MACHINE_BENCHES["medium-smelter"]),
-    );
-    for (let i = 0; i < 66; i++) benches[0]!.tick();
+    const small = MACHINE_BENCHES["small-smelter"],
+      benches = [
+        createMachineBench(MACHINE_BENCHES["belted-smelter"]),
+        createMachineBench({ ...small, target: "nickel-ingot" }),
+        createMachineBench({
+          ...{ ...small, target: "glass", output: { glass: 36 } },
+        }),
+      ],
+      orders = [
+        { batches: 0, done: 0, active: true, paused: false },
+        { batches: 2, done: 0, active: true, paused: false },
+        { batches: 4, done: 4, active: false, paused: false },
+      ];
+    for (let i = 0; i < 64; i++) benches[0]!.tick();
     let shown = 0;
     return createMachineSource(
       () => {
         const views = benches.map((bench, i) => ({
           ...bench.view(),
-          order: { batches: 0, done: 0, active: i === 0 },
+          ...{ name: "Smelter", order: orders[i]! },
         }));
         return {
           view: views[shown]!,
-          actions: benches[shown]!.actions,
+          actions: {
+            choose() {},
+            start: () => (orders[shown]!.active = true),
+            pause: (paused) => (orders[shown]!.paused = paused),
+            cancel: () => (orders[shown]!.active = false),
+          },
           lanes: { views, shown, pick: (i) => void (shown = i) },
         };
       },
-      () => ({}),
+      () => ({
+        item: (id) => ({
+          draw: (ui: CanvasUI, r: Rect) =>
+            drawFirstPicture(ui, [inventoryDefinition(id)], r),
+        }),
+      }),
       { ...{ change, window() {} } },
     );
   }
