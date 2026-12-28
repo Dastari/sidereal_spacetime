@@ -180,6 +180,7 @@ const flags = {
   skeleton: false,
   lightBounds: false,
   collision: false,
+  directFxaa: false,
 };
 let quality: RenderQuality = { ...QUALITY.high };
 const changeQuality = (patch: Partial<RenderQuality>) => {

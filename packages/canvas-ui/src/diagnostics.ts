@@ -46,6 +46,9 @@ const overlays: readonly [DebugFeature, string][] = [
   ["lightBounds", "Light volumes"],
   ["collision", "Collision"],
 ];
+const experiments: readonly [DebugFeature, string][] = [
+  ["directFxaa", "Direct FXAA"],
+];
 type Finish = Exclude<keyof RenderQuality, "renderScale" | "fogMotion">;
 const finishes: readonly [Finish, string][] = [
   ["plastic", "Plastic finish"],
@@ -249,7 +252,7 @@ export function createDiagnosticsUI(
   ];
   const changed = () =>
     disabled().length > 0 ||
-    overlays.some(([key]) => enabled[key] === true) ||
+    [...overlays, ...experiments].some(([key]) => enabled[key] === true) ||
     (Object.keys(RENDER_QUALITY_DEFAULTS) as (keyof RenderQuality)[]).some(
       (key) => quality[key] !== RENDER_QUALITY_DEFAULTS[key],
     );
@@ -335,6 +338,25 @@ export function createDiagnosticsUI(
   function visuals(at: Column, data: RenderDiagnostics) {
     const setQuality = controls?.quality;
     at.y += drawRendererSetting(ui, at, controls?.backend?.()) + 14;
+    if (data.renderBackend === "webgpu" && globalThis.location) {
+      // A fresh engine keeps Babylon's cached effects separate between the two runs.
+      const url = new URL(location.href);
+      const native = url.searchParams.get("wgsl") === "1";
+      drawButton(
+        ui,
+        "diagnostics-wgsl",
+        native
+          ? "Disable native WGSL trial and reload"
+          : "Try native WGSL and reload",
+        { x: at.x, y: at.y, w: at.w, h: 36 },
+        () => {
+          url.searchParams.set("wgsl", native ? "0" : "1");
+          location.assign(url.href);
+        },
+        { icon: "refresh", fontSize: 14 },
+      );
+      at.y += 46;
+    }
     heading(at, "Render cost");
     drawText(
       ui,
@@ -407,6 +429,7 @@ export function createDiagnosticsUI(
     };
     group("Render features", features, true);
     group("Debug overlays", overlays, false);
+    group("Experiments", experiments, false);
     drawButton(
       ui,
       "diagnostics-reset",

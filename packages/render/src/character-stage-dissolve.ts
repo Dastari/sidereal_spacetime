@@ -1,3 +1,4 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import { RegisterMaterialPlugin } from "@babylonjs/core/Materials/materialPluginManager";
@@ -14,13 +15,23 @@ class StageDissolve extends MaterialPluginBase {
     super(material, NAME, 300);
     this._enable(true);
   }
+  override isCompatible(language: ShaderLanguage) {
+    return language === ShaderLanguage.GLSL || language === ShaderLanguage.WGSL;
+  }
   override getClassName() {
     return NAME;
   }
-  override getCustomCode(shaderType: string) {
+  override getCustomCode(shaderType: string, language = ShaderLanguage.GLSL) {
     return shaderType === "fragment"
       ? {
-          CUSTOM_FRAGMENT_MAIN_BEGIN: `
+          CUSTOM_FRAGMENT_MAIN_BEGIN:
+            language === ShaderLanguage.WGSL
+              ? `
+#if !defined(ALPHABLEND) && !defined(ALPHATESTANDBLEND)
+if (mesh.visibility < 0.996 && fract(52.9829189 * fract(dot(floor(fragmentInputs.position.xy / 2.0), vec2f(0.06711056, 0.00583715)))) >= mesh.visibility) { discard; }
+#endif
+`
+              : `
 #if !defined(ALPHABLEND) && !defined(ALPHATESTANDBLEND)
 if (visibility < 0.996 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy / 2.), vec2(0.06711056, 0.00583715)))) >= visibility) discard;
 #endif

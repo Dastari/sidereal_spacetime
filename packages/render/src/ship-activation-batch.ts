@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "./native-shaders";
 import { Buffer } from "@babylonjs/core/Buffers/buffer";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -234,8 +236,11 @@ export function createCombatBatch(scene: Scene) {
   const material = new ShaderMaterial(
     "ship-salvos",
     scene,
-    { vertexSource, fragmentSource },
+    useNativeShaders(scene) ? nativeSource : { vertexSource, fragmentSource },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position", "uv", "color", "profile"],
       uniforms: ["worldViewProjection"],
       needAlphaBlending: true,
@@ -426,3 +431,170 @@ export function createCombatBatch(scene: Scene) {
   };
 }
 export type CombatBatch = ReturnType<typeof createCombatBatch>;
+
+const nativeSource = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+attribute color: vec4f;
+attribute profile: f32;
+uniform worldViewProjection: mat4x4f;
+varying coord: vec2f;
+varying tint: vec4f;
+varying shape: f32;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.coord = vertexInputs.uv;
+  vertexOutputs.tint = vertexInputs.color;
+  vertexOutputs.shape = vertexInputs.profile;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.0);
+}`,
+  fragmentSource: /* wgsl */ `
+varying coord: vec2f;
+varying tint: vec4f;
+varying shape: f32;
+// Keep profile thresholds and premultiplied output in step with the GLSL pass above.
+fn hash(p: vec2f) -> f32 {
+  var q: vec3f = fract(vec3f(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+fn noise(p: vec2f) -> f32 {
+  let i = floor(p);
+  var f: vec2f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2f(1.0, 0.0)), f.x), mix(hash(i + vec2f(0.0, 1.0)), hash(i + vec2f(1.0, 1.0)), f.x), f.y);
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let u = abs(fragmentInputs.coord.x);
+  let t = fragmentInputs.coord.y;
+  var core: f32 = 0.0;
+  var aura: f32 = 0.0;
+  if (fragmentInputs.shape < 0.5) {
+    let width = u / (0.35 + 0.65 * t);
+    core = smoothstep(0.25, 0.95, t) * exp(-48.0 * width * width);
+    aura = t * exp(-6.0 * width * width);
+  } else if (fragmentInputs.shape < 1.5) {
+    let p = vec2f(u, 2.0 * t - 1.0);
+    let r = dot(p, p);
+    core = exp(-55.0 * r);
+    aura = exp(-6.0 * r) + 0.38 * exp(-50.0 * abs(p.x * p.y) - 3.0 * r);
+  } else if (fragmentInputs.shape < 2.5) {
+    core = exp(-95.0 * u * u);
+    aura = exp(-6.5 * u * u);
+  } else if (fragmentInputs.shape < 3.5) {
+    let span = max(0.32 * (1.0 - smoothstep(0.68, 1.0, t)), (1.0 - smoothstep(0.02, 0.29, t)) * 0.86);
+    aura = 1.0 - smoothstep(span - 0.04, span + 0.04, u);
+    core = aura * (1.0 - smoothstep(0.08, 0.36, u)) * (1.0 - step(0.53, t) * step(t, 0.68));
+  } else if (fragmentInputs.shape < 4.5) {
+    let width = u / (1.0 - 0.85 * t);
+    aura = t * exp(-4.0 * width * width);
+    core = smoothstep(0.85, 1.0, t) * aura;
+  } else if (fragmentInputs.shape < 5.5) {
+    let nose = length(vec2f(u, (t - 0.875) * 4.3));
+    let wake = u / (1.0 - 0.54 * t);
+    core = 1.0 - smoothstep(0.22, 0.43, nose);
+    core += smoothstep(0.2, 0.9, t) * exp(-42.0 * wake * wake) * (1.0 - step(0.88, t));
+    aura = exp(-3.2 * nose * nose) + t * exp(-4.4 * wake * wake) * (1.0 - smoothstep(0.86, 1.0, t));
+  } else if (fragmentInputs.shape < 6.5) {
+    let line = exp(-68.0 * u * u);
+    let cell = abs(fract(1.65 * t + 0.32 * abs(fragmentInputs.coord.x)) - 0.5);
+    let tiles = 1.0 - smoothstep(0.025, 0.075, cell);
+    core = 0.2 * line;
+    aura = 0.95 * line + (0.72 + 0.48 * tiles) * exp(-4.8 * u * u);
+    aura += 0.27 * exp(-260.0 * (u - 0.36) * (u - 0.36));
+  } else if (fragmentInputs.shape < 7.5) {
+    let p = vec2f(u, 2.0 * t - 1.0);
+    let r = length(p);
+    let d = r - 0.94;
+    core = 0.5 * exp(-2800.0 * d * d);
+    aura = exp(-300.0 * d * d) + 0.42 * exp(-100.0 * (r - 0.83) * (r - 0.83)) + 0.15 * (1.0 - smoothstep(0.4, 0.98, r));
+    var inside: f32 = 1.0 - smoothstep(0.95, 0.995, r);
+    inside *= smoothstep(0.22, 0.72, noise(p * 1.9 + vec2f(fragmentInputs.tint.r * 7.0, fragmentInputs.tint.g * 5.0 + 3.0)));
+    core *= inside;
+    aura *= inside;
+  } else if (fragmentInputs.shape < 8.5) {
+    aura = exp(-4.5 * u * u);
+    core = 0.45 * exp(-52.0 * u * u);
+  } else if (fragmentInputs.shape < 9.5) {
+    let p = vec2f(fragmentInputs.coord.x, 2.0 * t - 1.0);
+    let d = length(p) + .09 * sin(p.x * 9. + p.y * 5.) * cos(p.y * 11.);
+    let opacity = fragmentInputs.tint.a * (1. - smoothstep(.02, .98, d));
+    fragmentOutputs.color = vec4f(fragmentInputs.tint.rgb * opacity, opacity);
+    return fragmentOutputs;
+  } else if (fragmentInputs.shape > 10.7) {
+    let seed = fract(fragmentInputs.shape) * 2.5;
+    let p = vec2f(fragmentInputs.coord.x, 2.0 * t - 1.0);
+    let r = length(p);
+    if (fragmentInputs.shape < 11.5) {
+      let age = fragmentInputs.tint.a;
+      let n = 0.62 * noise(p * 2.3 + seed * 71.0 + vec2f(0.0, age * 1.3)) + 0.38 * noise(p * 5.6 - seed * 37.0 - vec2f(age * 2.0, 0.0));
+      let d = r + 0.62 * (n - 0.5);
+      let body = 1.0 - smoothstep(0.55, 0.86, d);
+      let heat = (1.0 - smoothstep(0.0, 0.62, d * 0.55 + age * 0.86 + 0.42 * (n - 0.5)));
+      let ember = vec3f(0.62, 0.09, 0.02);
+      var glow: vec3f = mix(ember, fragmentInputs.tint.rgb, smoothstep(0.08, 0.42, heat));
+      glow = mix(glow, vec3f(1.0), smoothstep(0.55, 0.95, heat));
+      let cover = body * (1.0 - smoothstep(0.5, 1.0, age));
+      let soot = vec3f(0.045, 0.04, 0.05) * (0.7 + 0.9 * n);
+      fragmentOutputs.color = vec4f((soot + glow * heat * 2.1 * (1.0 - smoothstep(0.6, 0.95, age))) * cover, cover * 0.94);
+    } else if (fragmentInputs.shape < 12.5) {
+      let cut = u + 0.42 * abs(t - 0.5 + 0.3 * (seed - 0.5)) + 0.22 * step(0.55, noise(vec2f(t * 5.0, seed * 50.0)));
+      let solid = 1.0 - smoothstep(0.86, 0.98, cut);
+      let fold = 0.72 + 0.5 * step(0.12 * (seed - 0.4), fragmentInputs.coord.x * 0.6 + (t - 0.5));
+      fragmentOutputs.color = vec4f(fragmentInputs.tint.rgb * fold * solid * fragmentInputs.tint.a, solid * fragmentInputs.tint.a);
+    } else if (fragmentInputs.shape < 13.5) {
+      let age = fragmentInputs.tint.a;
+      let n = noise(p * 2.9 + seed * 53.0);
+      let d = r + 0.5 * (n - 0.5) + 0.12 * (noise(p * 9.0 - seed * 31.0) - 0.5);
+      let heat = exp(-7.0 * age);
+      let gone = 1.0 - smoothstep(0.7, 1.0, age);
+      let cover = (1.0 - smoothstep(0.5, 0.74, d)) * 0.93 * gone;
+      let crack = 1.0 - smoothstep(0.02, 0.1, abs(noise(p * 4.4 + seed * 17.0) - 0.5));
+      var hot: f32 = crack * (1.0 - smoothstep(0.3, 0.62, d)) + 0.55 * exp(-60.0 * (d - 0.55) * (d - 0.55)) * heat;
+      hot += (1.0 - smoothstep(0.0, 0.5, d)) * exp(-34.0 * age) * 1.4;
+      let glow = mix(vec3f(0.85, 0.13, 0.02), mix(fragmentInputs.tint.rgb, vec3f(1.0), 0.45 * heat), smoothstep(0.1, 0.75, heat));
+      let soot = vec3f(0.03, 0.026, 0.031) * (0.55 + 0.9 * n);
+      fragmentOutputs.color = vec4f(soot * cover + glow * hot * heat * 1.9 * cover, cover);
+    } else if (fragmentInputs.shape < 14.5) {
+      let wide = 0.16 + 0.84 * t;
+      let d = u / wide;
+      let threadValue = noise(vec2f(fragmentInputs.coord.x * 4.2 / wide + 9.0, t * 1.3));
+      var run: f32 = 0.5 + 0.5 * sin(6.28318 * (2.0 * t - 3.0 * seed) + 9.0 * threadValue);
+      run *= 0.35 + 0.9 * threadValue;
+      let body = (1.0 - smoothstep(0.35, 1.0, d)) * (1.0 - t) * (0.45 + 0.95 * run);
+      let cover = body * fragmentInputs.tint.a;
+      fragmentOutputs.color = vec4f(fragmentInputs.tint.rgb * cover, cover * 0.5);
+    } else if (fragmentInputs.shape > 15.5) {
+      let f = max(0.0, 1.0 - r);
+      fragmentOutputs.color = vec4f(fragmentInputs.tint.rgb * f * f * fragmentInputs.tint.a, 0.0);
+    } else {
+      let n = 0.6 * noise(p * 2.1 + seed * 47.0) + 0.4 * noise(p * 4.7 + seed * 19.0);
+      let d = r + 0.7 * (n - 0.5);
+      let cover = fragmentInputs.tint.a * (1.0 - smoothstep(0.28, 0.92, d));
+      let shade = 0.6 + 0.55 * n + 0.28 * p.x;
+      fragmentOutputs.color = vec4f(fragmentInputs.tint.rgb * shade * cover, cover);
+    }
+    return fragmentOutputs;
+  } else {
+    let d = length(fragmentInputs.coord);
+    let age = fragmentInputs.tint.a;
+    let delta = d - age * 1.17;
+    let front = exp(-550.0 * delta * delta);
+    let wake = exp(-9.0 * abs(delta)) * (1.0 - smoothstep(0.0, 0.08, delta));
+    let echo = exp(-920.0 * (delta + 0.15) * (delta + 0.15));
+    let cells = fragmentInputs.coord * 26.0;
+    let grid = vec2f(1.73205, 1.0);
+    let a = ((cells) - (grid) * floor((cells) / (grid))) - grid * 0.5;
+    let b = ((cells + grid * 0.5) - (grid) * floor((cells + grid * 0.5) / (grid))) - grid * 0.5;
+    let h = abs(select(b, a, dot(a, a) < dot(b, b)));
+    let edge = smoothstep(0.43, 0.49, max(h.y, dot(h, vec2f(0.866025, 0.5))));
+    let energy = (0.32 * front + 0.44 * wake + 0.2 * echo) * (0.55 + edge);
+    let fade = 1.0 - smoothstep(0.62, 1.0, age);
+    fragmentOutputs.color = vec4f((fragmentInputs.tint.rgb * energy + vec3f(0.13 * front * edge)) * fade, 0.0);
+    return fragmentOutputs;
+  }
+  fragmentOutputs.color = vec4f((fragmentInputs.tint.rgb * aura + vec3f(1.0) * core) * fragmentInputs.tint.a, 0.0);
+}`,
+};
