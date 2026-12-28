@@ -12,7 +12,8 @@ import type { Rect } from "../layout";
 import { type CanvasUI, palette } from "../toolkit";
 import type { ScreenTab } from "./frame";
 import {
-  cardColumns,
+  amountLeast,
+  cardFit,
   drawAmount,
   drawAnswer,
   drawCards,
@@ -21,7 +22,8 @@ import {
   type ScreenAmount,
   type ScreenCard,
   type ScreenTable,
-  tableRows,
+  tableFit,
+  tableNeed,
   toneOn,
 } from "./parts";
 
@@ -254,7 +256,7 @@ function leavesOf(
   upright: boolean,
   { deep, ...at }: Drawing = {},
 ): Leaf[] {
-  if (sheet.table || sheet.cards) return partLeaves(ui, r, sheet, upright);
+  if (sheet.table || sheet.cards || sheet.deal) return partLeaves(ui, r, sheet);
   const { picture, figure, text, tiles, extra } = sheet,
     fit = (part: ScreenSheet) =>
       (deep && leavesFor(ui, r, part, upright, { ...at, deep }, true)) ??
@@ -452,29 +454,34 @@ function partLeaves(
   ui: CanvasUI,
   r: Rect,
   { table, cards, deal }: ScreenSheet,
-  upright: boolean,
 ): Leaf[] {
   const pages = (n: number, draw: (page: number) => void) =>
     Array.from({ length: Math.max(1, n) }, (_, i) => () => draw(i));
   if (cards)
-    return pages(
-      Math.ceil(cards.length / cardColumns(r.w, cards.length)),
-      (page) => drawCards(ui, r, cards, page),
+    return pages(Math.ceil(cards.length / cardFit(ui, r, cards).each), (page) =>
+      drawCards(ui, r, cards, page),
     );
-  const least = 196,
-    beside = !!deal && !upright && r.w >= 400,
-    list = beside ? { ...r, w: Math.max(least, r.w * 0.42) } : r,
-    work = beside
-      ? { ...r, x: r.x + list.w + 14, w: r.w - list.w - 14 }
-      : undefined;
+  if (!table) return [() => drawDeal(ui, r, deal!)];
+  // As wide as its names need, as long as the deal keeps its room.
+  const share = Math.max(170, r.w * 0.42),
+    list = deal
+      ? {
+          ...r,
+          w: Math.max(share, Math.min(tableNeed(ui, table), r.w - 14 - DEAL)),
+        }
+      : r,
+    work = { ...r, x: r.x + list.w + 14, w: r.w - list.w - 14 };
   return pages(
-    Math.ceil(table!.rows.length / tableRows(list.h, table!)),
+    Math.ceil(table.rows.length / tableFit(ui, list, table).each),
     (page) => {
-      drawTable(ui, list, table!, page);
-      if (work) drawDeal(ui, work, deal!);
+      drawTable(ui, list, table, page);
+      if (deal) drawDeal(ui, work, deal);
     },
   );
 }
+const DEAL = 220;
+/** A list and what is chosen in it have room beside each other. */
+export const dealBeside = (r: Rect) => r.w >= 400 && r.w > r.h;
 function drawDeal(ui: CanvasUI, r: Rect, p: NonNullable<ScreenSheet["deal"]>) {
   ui.panel(r, false, palette.line);
   const x = r.x + 14,
@@ -483,23 +490,41 @@ function drawDeal(ui: CanvasUI, r: Rect, p: NonNullable<ScreenSheet["deal"]>) {
     return drawAnswer(ui, { x, y: r.y + 14, w, h: r.h - 28 }, p.answer);
   const facts = p.facts ?? [],
     // A low glass has the amount and what it costs in one line.
-    one = !!p.amount && !!p.total && r.h < 230,
+    step = p.amount
+      ? Math.max(w < 210 ? 108 : 124, amountLeast(ui, p.amount))
+      : 0,
+    one =
+      !!p.amount &&
+      !!p.total &&
+      r.h < 230 &&
+      textWidth(ui, p.total.value, LETTER) <= w - step - 6,
     amount = p.amount ? 42 : 0,
     total = p.total && !one ? 34 : 0,
     foot = r.y + r.h - 12 - total,
-    steps = foot - amount - (total ? 10 : 0),
-    side = p.art ? Math.min(w * 0.34, steps - r.y - 24) : 0,
-    left = x + (side ? side + 12 : 0),
+    steps = foot - amount - (!total ? 0 : r.h < 160 ? 3 : 10),
+    // The picture gives way to the words.
+    said = Math.max(
+      0,
+      ...facts.map(
+        ({ label, value }) =>
+          textWidth(ui, label, LETTER) + textWidth(ui, value, LETTER) + 12,
+      ),
+    ),
+    side = p.art ? Math.min(w * 0.34, steps - r.y - 24, w - said - 12) : 0,
+    left = x + (side > 24 ? side + 12 : 0),
     room = x + w - left;
   if (p.art && side > 24)
     drawArt(ui, { x, y: r.y + 12, w: side, h: side }, p.art, palette.text);
-  const lines = clampLines(ui, p.label, room, 2, LARGE, "label").lines;
+  const lines = clampLines(ui, p.label, room, 2, LARGE, "label").lines,
+    words = lines.length * (LARGE + 2) + facts.length * (LETTER + 6),
+    // Closer together where it is low: which quality it is has to be said.
+    [top, air] = r.y + 22 + words <= steps ? [14, 8] : [8, 1];
   lines.forEach((line, i) =>
-    drawText(ui, line, left, r.y + 14 + i * (LARGE + 2), { size: LARGE }),
+    drawText(ui, line, left, r.y + top + i * (LARGE + 2), { size: LARGE }),
   );
   facts.forEach(({ label, value }, i) => {
-    const y = r.y + 22 + lines.length * (LARGE + 2) + i * (LETTER + 6);
-    if (y + LETTER > steps - 4) return;
+    const y = r.y + top + lines.length * (LARGE + 2) + air + i * (LETTER + 6);
+    if (y + LETTER > steps - 1) return;
     const end = textWidth(ui, value, LETTER);
     drawText(ui, label, left, y, {
       ...{ size: LETTER, color: palette.muted, width: room - end - 6 },
@@ -507,10 +532,10 @@ function drawDeal(ui: CanvasUI, r: Rect, p: NonNullable<ScreenSheet["deal"]>) {
     drawText(ui, value, left + room, y, { size: LETTER, align: "right" });
   });
   if (p.amount)
-    drawAmount(ui, { x, y: steps, w: one ? 124 : w, h: amount }, p.amount);
+    drawAmount(ui, { x, y: steps, w: one ? step : w, h: amount }, p.amount);
   if (!p.total) return;
   if (one) {
-    const wide = w - 130;
+    const wide = w - step - 6;
     let size = LARGE + 2;
     while (size > LETTER && textWidth(ui, p.total.value, size) > wide) size--;
     drawText(ui, p.total.label, x + w, steps + 1, {
@@ -526,8 +551,11 @@ function drawDeal(ui: CanvasUI, r: Rect, p: NonNullable<ScreenSheet["deal"]>) {
   drawText(ui, p.total.label, x, foot + 14, {
     ...{ size: LETTER, color: palette.muted },
   });
-  drawText(ui, p.total.value, x + w, foot + 10, {
-    ...{ size: LARGE + 4, align: "right" },
+  let size = LARGE + 4;
+  const wide = w - textWidth(ui, p.total.label, LETTER) - 10;
+  while (size > LETTER && textWidth(ui, p.total.value, size) > wide) size--;
+  drawText(ui, p.total.value, x + w, foot + 14 + (LETTER - size) / 2, {
+    ...{ size, align: "right" },
   });
 }
 
@@ -561,6 +589,8 @@ const alsoUnder = (
 const SWITCH = 40;
 /** The number at the end of a name never stands on a line of its own. */
 const wholeName = (name: string) => name.replace(/ (?=\S{1,2}$)/, "\u00a0");
+/** What is said is the name as it is. */
+const said = (line: string) => line.replace(/(?<!MK)\u00a0/g, " ");
 /** How the tiles of a page are laid out: with their signs or without, and the value
  * beside the name or under it. The same for all of them. */
 interface RowBuild {
@@ -625,11 +655,11 @@ function grid(
     listed = !!ui.screen?.text && tiles.length > 0 && r.w >= 300,
     pictures = !listed && tiles.some((t) => typeof t.art === "function"),
     // On a narrow glass a picture stands beside its name, one tile a row.
-    beside = pictures && r.w < 300,
+    beside = pictures && r.w < 290,
     least = beside
       ? { w: r.w, h: 70 }
       : pictures
-        ? { w: 146, h: 82 }
+        ? { w: 142, h: 82 }
         : { w: 168, h: listed ? 36 : upright ? 40 : 50 },
     // A name breaks between its words, never within one.
     word =
@@ -678,6 +708,15 @@ function grid(
         ? 2
         : 1;
   const w = wide(columns);
+  // Beside its picture a name may take three lines.
+  if (beside)
+    for (const { label, value } of tiles) {
+      const { lines } = broken(ui, label, w - 80, LETTER);
+      least.h = Math.max(
+        least.h,
+        10 + Math.min(3, lines.length) * (LETTER + 1) + (value ? LARGE + 3 : 0),
+      );
+    }
   // Facts need one line as long as every value has room beside its name.
   if (
     facts &&
@@ -734,7 +773,10 @@ function grid(
 /** The lines of a text, and whether every word has room in them. */
 function broken(ui: CanvasUI, text: string, w: number, size: number) {
   const lines = ui.wrap(text, w, size, "label").map((line) => line.trimEnd());
-  return { lines, fits: lines.every((line) => textWidth(ui, line, size) <= w) };
+  return {
+    lines: lines.map(said),
+    fits: lines.every((line) => textWidth(ui, line, size) <= w),
+  };
 }
 
 const lettersOf = (ui: CanvasUI, text: string, w: number, most = 2) =>
@@ -839,9 +881,13 @@ export function drawTile(
       return;
     }
     const size = r.h < TWO_LINES ? LETTER : LARGE,
+      free = end - left - (value && !over ? textWidth(ui, value, size) + 4 : 0),
+      // A word that would lose its end may come closer to the value.
       beside =
-        end - left - (value && !over ? textWidth(ui, value, size) + 10 : 0),
-      lines = lettersOf(ui, wholeName(tile.label), beside),
+        value && !over && broken(ui, tile.label, free - 6, LETTER).fits
+          ? free - 6
+          : free,
+      lines = lettersOf(ui, wholeName(tile.label), beside).map(said),
       top = y + (r.h - lines.length * (LETTER + 1)) / 2;
     lines.forEach((line, i) =>
       drawText(ui, line, left, top + i * (LETTER + 1), {

@@ -206,28 +206,135 @@ export interface ScreenTable {
   readonly toggle?: (id: string | undefined) => void;
 }
 const HEAD = 26,
-  LEAST_ROW = 46;
-export const tableRows = (h: number, table: ScreenTable) =>
-  Math.max(1, Math.min(table.rows.length, Math.floor((h - HEAD) / LEAST_ROW)));
-/** A list with heads over its columns and at most one action in a row. */
-export function drawTable(ui: CanvasUI, r: Rect, table: ScreenTable, page = 0) {
-  const { columns, open } = table,
-    each = tableRows(r.h, table),
-    rows = table.rows.slice(page * each, (page + 1) * each),
-    acts = table.rows.some((row) => row.action),
-    side = acts ? 128 : 0,
+  LEAST_ROW = 46,
+  LOW_ROW = 36,
+  SMALL_GAP = " · ";
+/** The least width that a name needs on two lines. */
+const twoLines = (ui: CanvasUI, name: string) => {
+  const words = name.split(" ");
+  return Math.min(
+    ...words.map((_, i) =>
+      Math.max(
+        textWidth(ui, words.slice(0, i).join(" "), LETTER),
+        textWidth(ui, words.slice(i).join(" "), LETTER),
+      ),
+    ),
+  );
+};
+/** The least widths of its columns: a name may break between its words, all others
+ * stay on one line. */
+const needsOf = (ui: CanvasUI, { columns, rows }: ScreenTable) =>
+  columns.map(({ label }, i) =>
+    Math.max(
+      textWidth(ui, label, LETTER),
+      ...rows.map(({ cells }) =>
+        i ? textWidth(ui, cells[i] ?? "", LETTER) : twoLines(ui, cells[0]!),
+      ),
+    ),
+  );
+/** The least width of a list without actions that keeps its columns. */
+export const tableNeed = (ui: CanvasUI, table: ScreenTable) =>
+  needsOf(ui, table).reduce((n, w) => n + w + 12, 25);
+interface TableFit {
+  readonly places: readonly { x: number; w: number }[];
+  /** Room for the action of a row. */
+  readonly side: number;
+  /** Rows of a page, and how low one may be. */
+  readonly each: number;
+  readonly least: number;
+  readonly head: number;
+  readonly stacked?: {
+    readonly w: number;
+    /** All others on one line. */
+    readonly one: boolean;
+    readonly lines: number;
+    readonly names: number;
+    /** Room for the action under the words. */
+    readonly below: number;
+  };
+}
+/** How a list lies on this glass: columns under their heads; without heads where it is
+ * low; and where it is narrow the first cell over all the others. */
+export function tableFit(ui: CanvasUI, r: Rect, table: ScreenTable): TableFit {
+  const { columns, rows } = table,
+    room = r.w - 24,
+    acts = rows.flatMap(({ action }) => action ?? []),
+    keyed =
+      acts.length &&
+      Math.max(...acts.map((a) => textWidth(ui, a.label, LETTER))) +
+        (acts.some((a) => a.menu) ? 76 : 40),
+    needs = needsOf(ui, table),
+    need = needs.reduce((n, w) => n + w + 12, 0),
+    side = !acts.length
+      ? 0
+      : need + Math.max(128, keyed) <= room
+        ? Math.max(128, keyed)
+        : keyed,
+    stacked = columns.length > 1 && need + side > room,
     all = columns.reduce((n, { part }) => n + part, 0),
-    room = r.w - side - 24,
-    c = ui.ctx,
-    // A short list has roomier rows, up to a point.
-    ROW = Math.min(54, (r.h - HEAD) / Math.max(rows.length, open ? 4 : 1));
+    free = room - side,
+    shares = columns.map(({ part }) => (free * part) / all),
+    wide = shares.every((w, i) => w >= needs[i]! + 10)
+      ? shares
+      : needs.map((w, i) => w + 12 + ((free - need) * columns[i]!.part) / all);
   let left = r.x + 14;
-  const places = columns.map(({ part }) => {
-    const w = (room * part) / all,
-      at = { x: left, w: w - 10 };
+  const places = wide.map((w) => {
+    const at = { x: left, w: w - 10 };
     left += w;
     return at;
   });
+  if (stacked) {
+    const lay = (w: number, below: number) => {
+      const width = (text: string, size: number) => textWidth(ui, text, size);
+      const one = rows.every(
+          ({ cells }) => width(cells.slice(1).join(SMALL_GAP), LETTER) <= w,
+        ),
+        lines = one ? 1 : columns.length - 1,
+        names = rows.some(({ cells }) => width(cells[0]!, 18) > w) ? 2 : 1,
+        least = 14 + names * 18 + lines * 18 + below,
+        each = Math.max(1, Math.min(rows.length, Math.floor(r.h / least)));
+      return {
+        ...{ places, side, each, least, head: 0 },
+        stacked: { w, one, lines, names, below },
+        whole: rows.every(({ cells }) =>
+          cells.every((cell, i) =>
+            i
+              ? width(cell, LETTER) <= w
+              : Math.min(width(cell, 18), twoLines(ui, cell)) <= w,
+          ),
+        ),
+      };
+    };
+    const beside = lay(free - 6, 0);
+    // Where the words have no room beside the key, it stands under them.
+    return beside.whole || !side ? beside : lay(room - 6, 42);
+  }
+  const count = (head: number, least: number) =>
+      Math.max(1, Math.min(rows.length, Math.floor((r.h - head) / least))),
+    low =
+      r.h < 130 ||
+      (count(HEAD, LEAST_ROW) < rows.length &&
+        count(0, LOW_ROW) === rows.length);
+  return low
+    ? { places, side, each: count(0, LOW_ROW), least: LOW_ROW, head: 0 }
+    : {
+        places,
+        side,
+        each: count(HEAD, LEAST_ROW),
+        least: LEAST_ROW,
+        head: HEAD,
+      };
+}
+/** A list with heads over its columns and at most one action in a row. */
+export function drawTable(ui: CanvasUI, r: Rect, table: ScreenTable, page = 0) {
+  const { columns, open } = table,
+    { places, side, each, least, head, stacked } = tableFit(ui, r, table),
+    // A small glass shows the menu and the row it belongs to, nothing else.
+    alone = head ? undefined : table.rows.find((row) => row.id === open),
+    rows = alone ? [alone] : table.rows.slice(page * each, (page + 1) * each),
+    c = ui.ctx,
+    // A short list has roomier rows, up to a point.
+    ROW = Math.min(Math.max(54, least + 8), (r.h - head) / rows.length);
   const write = (
     text: string,
     i: number,
@@ -241,20 +348,25 @@ export function drawTable(ui: CanvasUI, r: Rect, table: ScreenTable, page = 0) {
       ...{ size, color, width: w, align: end ? "right" : "left" },
     });
   };
-  columns.forEach(({ label }, i) =>
-    write(
-      label,
-      i,
-      r.y + 3,
-      LETTER,
-      readable(palette.muted, uiTheme.surface.panel),
-    ),
-  );
-  c.fillStyle = palette.text;
-  c.fillRect(r.x, r.y + HEAD - 3, r.w, 2);
+  if (head) {
+    columns.forEach(({ label }, i) =>
+      write(
+        label,
+        i,
+        r.y + 3,
+        LETTER,
+        readable(palette.muted, uiTheme.surface.panel),
+      ),
+    );
+    c.fillStyle = palette.text;
+    c.fillRect(r.x, r.y + head - 3, r.w, 2);
+  }
   let menu: (() => void) | undefined;
   rows.forEach((row, n) => {
-    const box = { x: r.x, y: r.y + HEAD - 1 + n * ROW, w: r.w, h: ROW - 2 },
+    const box = {
+        ...{ x: r.x, y: r.y + head - (head && 1) + n * ROW },
+        ...{ w: r.w, h: ROW - 2 },
+      },
       { action } = row,
       id = "row-" + row.id,
       act = "act-" + row.id,
@@ -265,11 +377,39 @@ export function drawTable(ui: CanvasUI, r: Rect, table: ScreenTable, page = 0) {
       selected: chosen,
       hovered: ui.hover === act,
       description: row.cells.filter(Boolean).join(", "),
-      content: ({ style }) =>
+      content: ({ style }) => {
+        const colorOf = (i: number) =>
+          row.tone && i === 1 ? toneOn(row.tone, style.ground) : style.text;
+        if (stacked) {
+          const { w, one, lines, below } = stacked,
+            x = r.x + 14,
+            [first, ...rest] = row.cells;
+          let y = box.y + (box.h - below - 20 - lines * 18) / 2,
+            left = x;
+          const size = textWidth(ui, first!, 18) <= w ? 18 : LETTER,
+            names = clampLines(ui, first!, w, 2, size, "label").lines;
+          y -= (names.length - 1) * 9;
+          for (const name of names) {
+            drawText(ui, name, x, y, { size, color: style.text, width: w });
+            y += 18;
+          }
+          y += 4;
+          rest.forEach((cell, i) => {
+            const text = one && i ? SMALL_GAP + cell : cell;
+            drawText(ui, text, left, y, {
+              ...{
+                size: LETTER,
+                color: colorOf(i + 1),
+                width: x + w - left + 1,
+              },
+            });
+            if (one) left += textWidth(ui, text, LETTER);
+            else y += 18;
+          });
+          return;
+        }
         row.cells.forEach((cell, i) => {
-          const color =
-              row.tone && i === 1 ? toneOn(row.tone, style.ground) : style.text,
-            { w } = places[i]!,
+          const { w } = places[i]!,
             large = !i && textWidth(ui, cell, 18) <= w,
             size = large ? 18 : LETTER,
             // A long name takes two lines, it is never cut.
@@ -282,17 +422,22 @@ export function drawTable(ui: CanvasUI, r: Rect, table: ScreenTable, page = 0) {
               line,
               i,
               box.y + (box.h - lines.length * size) / 2 + n * size,
-              ...([size, color] as const),
+              ...([size, colorOf(i)] as const),
             ),
           );
-        }),
+        });
+      },
     });
     if (!row.run) ui.hits.at(-1)!.skipTab = true;
     if (!action) return;
-    const key = {
-      ...{ x: box.x + box.w - side + 4, y: box.y + 6 },
-      ...{ w: side - 12, h: box.h - 12 },
-    };
+    const air = box.h < 40 ? 2 : 6,
+      high = stacked?.below ? 36 : Math.min(box.h - air * 2, 42),
+      key = stacked?.below
+        ? { x: box.x + 14, y: box.y + box.h - 42, w: box.w - 22, h: high }
+        : {
+            ...{ x: box.x + box.w - side + 4, y: box.y + (box.h - high) / 2 },
+            ...{ w: side - 12, h: high },
+          };
     drawButton(
       ui,
       act,
@@ -314,7 +459,14 @@ export function drawTable(ui: CanvasUI, r: Rect, table: ScreenTable, page = 0) {
       },
     );
     if (action.menu && open === row.id)
-      menu = () => drawMenu(ui, r, key, action.menu!);
+      menu = () => {
+        // A press beside it closes it, and nothing under it answers.
+        ui.hits.push({
+          ...{ id: "menu-away", label: "Close", rect: r, skipTab: true },
+          action: () => table.toggle?.(undefined),
+        });
+        drawMenu(ui, r, key, action.menu!);
+      };
   });
   menu?.();
 }
@@ -325,12 +477,29 @@ function drawMenu(
   from: Rect,
   items: NonNullable<ScreenAction["menu"]>,
 ) {
-  const h = 42,
-    w = Math.min(r.w * 0.68, 330),
+  const width = (text = "") => (text ? textWidth(ui, text, LETTER) : 0),
+    most = (texts: readonly (string | undefined)[]) =>
+      Math.max(...texts.map(width)),
+    names = most(items.map((i) => i.label)),
+    ends = most(items.map((i) => i.cells?.at(-1))),
+    middles = most(items.map((i) => i.cells?.slice(0, -1).join(SMALL_GAP))),
+    need = 24 + names + (middles && middles + 16) + (ends && ends + 16),
+    // What it takes stands under its name on a narrow glass.
+    under = need > r.w && middles > 0,
+    w = Math.min(r.w, Math.max(Math.min(r.w * 0.68, 330), need)),
+    h = Math.max(34, Math.min(under ? 48 : 42, r.h / items.length - 2)),
     high = items.length * (h + 2),
     below = from.y + from.h + 6,
+    above = from.y - 6 - high,
+    foot = r.y + r.h + 6 - high,
     x = r.x + r.w - w,
-    y = below + high <= r.y + r.h + 6 ? below : from.y - 6 - high,
+    y = below <= foot ? below : above >= r.y ? above : Math.max(r.y, foot),
+    // Right behind the middle where that is clear of both others.
+    half = x + w * 0.52,
+    middle =
+      half >= x + 22 + names && half + middles + 16 <= x + w - 12 - ends
+        ? half
+        : x + w - 28 - ends - middles,
     c = ui.ctx;
   c.fillStyle = uiTheme.surface.panel;
   c.fillRect(x - 4, y - 4, w + 8, high + 6);
@@ -340,19 +509,23 @@ function drawMenu(
       ...{ part: "action", variant: "secondary" },
       description: [item.label, ...(item.cells ?? [])].join(", "),
       content: ({ style }) => {
-        const top = box.y + (h - LETTER) / 2,
-          cells = item.cells ?? [];
-        drawText(ui, item.label, x + 12, top, {
-          ...{ size: LETTER, color: style.text, width: w * 0.46 },
-        });
-        cells.forEach((cell, n) => {
-          const last = n === cells.length - 1;
-          drawText(ui, cell, last ? x + w - 12 : x + w * 0.52, top, {
-            size: LETTER,
-            color: style.text,
-            align: last ? "right" : "left",
+        const cells = item.cells ?? [],
+          top = box.y + (h - LETTER) / 2,
+          first = under ? box.y + (h - LETTER * 2 - 2) / 2 : top,
+          own = { size: LETTER, color: style.text };
+        drawText(ui, item.label, x + 12, first, { ...own, width: w - 24 });
+        if (cells.length > 1)
+          drawText(
+            ui,
+            cells.slice(0, -1).join(SMALL_GAP),
+            under ? x + 12 : middle,
+            under ? first + LETTER + 2 : top,
+            own,
+          );
+        if (cells.length)
+          drawText(ui, cells.at(-1)!, x + w - 12, top, {
+            ...{ ...own, align: "right" },
           });
-        });
       },
     });
   });
@@ -362,6 +535,8 @@ export interface ScreenCard {
   readonly id: string;
   readonly label: string;
   readonly name: string;
+  /** Before the name, where a card is too low for its label: "1" for a lane. */
+  readonly short?: string;
   /** At the end of its bar, as the grade of a material. */
   readonly mark?: string;
   readonly art?: ScreenArt;
@@ -372,56 +547,109 @@ export interface ScreenCard {
   readonly state: Parameters<typeof drawStateBlock>[2];
   readonly action?: ScreenAction;
 }
-/** Orders side by side: what it is, two facts, how it stands, what one can do. */
-export const cardColumns = (w: number, n: number) =>
-  Math.max(1, Math.min(n, 3, Math.floor((w + 10) / 150)));
+const CARD_GAP = 10,
+  LINE_CARD = 108;
+/** Orders side by side, or one over the other on a narrow glass. */
+export function cardFit(ui: CanvasUI, r: Rect, cards: readonly ScreenCard[]) {
+  const n = cards.length,
+    wide = (text = "") => textWidth(ui, text, LETTER),
+    least = Math.max(
+      140,
+      ...cards.map(
+        (card) =>
+          Math.max(
+            wide(card.state.word) + (card.state.waiting ? 40 : 24),
+            wide(card.action?.label) + 28,
+            // Where it is low its name stands in its bar.
+            r.h < 190
+              ? wide(nameText(card.name)) +
+                  (card.mark ? wide(card.mark) + 24 : 14)
+              : twoLines(ui, nameText(card.name)),
+            ...(card.facts ?? []).map((f) => wide(f.label) + wide(f.value) + 8),
+          ) + 16,
+      ),
+    ),
+    columns = Math.max(
+      1,
+      Math.min(n, 3, Math.floor((r.w + CARD_GAP) / (least + CARD_GAP))),
+    );
+  if (columns > 1 || n < 2 || r.w < 230 || r.h < LINE_CARD * 2 + CARD_GAP)
+    return {
+      ...{ lines: false, each: columns, h: r.h },
+      w: (r.w - CARD_GAP * (columns - 1)) / columns,
+    };
+  const each = Math.min(
+    n,
+    Math.floor((r.h + CARD_GAP) / (LINE_CARD + CARD_GAP)),
+  );
+  return {
+    ...{ lines: true, each, w: r.w },
+    h: Math.min(140, (r.h - CARD_GAP * (each - 1)) / each),
+  };
+}
+/** Orders: what it is, a fact or two, how it stands, what one can do. */
 export function drawCards(
   ui: CanvasUI,
   r: Rect,
   cards: readonly ScreenCard[],
   page = 0,
 ) {
-  const n = cardColumns(r.w, cards.length),
-    w = (r.w - 10 * (n - 1)) / n;
-  cards.slice(page * n, (page + 1) * n).forEach((card, i) => {
-    const box = { x: r.x + i * (w + 10), y: r.y, w, h: r.h },
+  const { each, w, h, lines: flat } = cardFit(ui, r, cards);
+  cards.slice(page * each, (page + 1) * each).forEach((card, i) => {
+    const box = {
+        x: r.x + (flat ? 0 : i * (w + CARD_GAP)),
+        y: r.y + (flat ? i * (h + CARD_GAP) : 0),
+        ...{ w, h },
+      },
       x = box.x + 8,
       wide = w - 16,
-      key = card.action ? 38 : 0,
-      high = Math.min(58, Math.max(40, box.h * 0.26)),
-      block = {
-        ...{ x, w: wide, h: high },
-        y: box.y + box.h - 8 - key - (key ? 6 : 0) - high,
-      };
-    ui.panel(box);
-    drawSection(ui, { x, y: box.y + 8, w: wide, h: 24 }, card.label, card.mark);
-    const lines = clampLines(
-        ui,
-        nameText(card.name),
-        wide,
-        2,
-        18,
-        "label",
-      ).lines,
+      name = nameText(card.name),
+      lines = clampLines(ui, name, wide, 2, 18, "label").lines,
+      both = card.short && `${card.short} ${name}`,
+      bar = wide - 12 - (card.mark ? textWidth(ui, card.mark, LETTER) + 10 : 0),
       facts = card.facts ?? [],
       words = lines.length * 20,
-      top = box.y + 38,
-      foot = block.y - 6 - facts.length * 20;
-    if (card.art && foot - top - words > 26)
+      key = !card.action ? 0 : flat ? 42 : 38,
+      least = 48 + words + facts.length * 20 + 50 + (key && key + 6),
+      // A low card says its name in its bar.
+      low = flat || box.h < least,
+      // Beside its key, or over it.
+      share = flat && key ? wide * 0.55 : wide,
+      high = flat ? 42 : Math.min(58, Math.max(38, box.h * 0.26)),
+      block = {
+        ...{ x, w: share, h: high },
+        y: box.y + box.h - 8 - high - (flat || !key ? 0 : key + 6),
+      };
+    ui.panel(box);
+    drawSection(
+      ui,
+      { x, y: box.y + 8, w: wide, h: 24 },
+      low
+        ? both && textWidth(ui, both, LETTER) <= bar
+          ? both
+          : name
+        : card.label,
+      card.mark,
+    );
+    const top = box.y + 38,
+      foot = low ? top : block.y - 6 - facts.length * 20;
+    if (!low && card.art && foot - top - words > 26)
       drawArt(
         ui,
         { x, y: top, w: wide, h: foot - top - words - 4 },
         card.art,
         palette.text,
       );
-    lines.forEach((line, k) =>
-      drawText(ui, line, x, foot - words + k * 20, {
-        ...{ size: 18, name: true, color: palette.text, width: wide },
-      }),
-    );
+    if (!low)
+      lines.forEach((line, k) =>
+        drawText(ui, line, x, foot - words + k * 20, {
+          ...{ size: 18, name: true, color: palette.text, width: wide },
+        }),
+      );
     facts.forEach(({ label, value }, k) => {
       const y = foot + k * 20 + 2,
         end = textWidth(ui, value, LETTER);
+      if (y + LETTER > block.y) return;
       drawText(ui, label, x, y, {
         ...{ size: LETTER, color: palette.muted, width: wide - end - 6 },
       });
@@ -436,13 +664,15 @@ export function drawCards(
       ui,
       "act-" + card.id,
       action.label,
-      { x, y: box.y + box.h - 8 - key, w: wide, h: key },
+      flat
+        ? { ...block, x: x + share + 6, w: wide - share - 6 }
+        : { x, y: box.y + box.h - 8 - key, w: wide, h: key },
       action.run ?? (() => {}),
       {
         ...{ disabled: action.disabled, pending: action.pending },
         // Only what is finished leads on.
         variant: action.main ? "primary" : "secondary",
-        fontSize: 18,
+        fontSize: flat ? LETTER : 18,
         description: `${action.label}, ${card.name}`,
       },
     );
@@ -456,11 +686,17 @@ export interface ScreenAmount {
   readonly change: (next: number) => void;
   readonly pending?: boolean;
 }
+const numberWidth = (ui: CanvasUI, { most }: ScreenAmount) =>
+  Math.max(24, textWidth(ui, String(most), 30) + 6);
+/** With one step each way. */
+export const amountLeast = (ui: CanvasUI, p: ScreenAmount) =>
+  numberWidth(ui, p) + 2 * (36 + 4);
 /** Less and more in single steps and in tens, with the number between them. */
 export function drawAmount(ui: CanvasUI, r: Rect, p: ScreenAmount) {
   const tens = p.most > 10 && r.w >= 250,
     steps = tens ? [-10, -1, 1, 10] : [-1, 1],
-    w = Math.min(48, (r.w - 44) / steps.length - 4),
+    number = numberWidth(ui, p),
+    w = Math.min(48, (r.w - number) / steps.length - 4),
     half = steps.length / 2;
   steps.forEach((by, i) => {
     const next = Math.max(1, Math.min(p.most, p.value + by)),
@@ -501,6 +737,7 @@ export function drawAnswer(
 ) {
   const c = ui.ctx,
     color = toneOn(p.tone, uiTheme.surface.panel),
+    low = r.h < 110,
     high = Math.min(74, r.h * 0.36),
     text = p.word.toUpperCase();
   let size = high * 0.72;
@@ -508,7 +745,8 @@ export function drawAnswer(
   // Letters in lines, as on a wall of lamps.
   c.save();
   c.beginPath();
-  for (let y = r.y; y < r.y + high; y += 5) c.rect(r.x, y, r.w, 3.9);
+  if (low) c.rect(r.x, r.y, r.w, high);
+  else for (let y = r.y; y < r.y + high; y += 5) c.rect(r.x, y, r.w, 3.9);
   c.clip();
   drawText(ui, text, r.x + r.w / 2, r.y + (high - size) / 2, {
     ...{ size, color, face: "title", align: "center", width: r.w - 20 },
@@ -516,7 +754,7 @@ export function drawAnswer(
   c.restore();
   c.fillStyle = color;
   c.fillRect(r.x, r.y + high - 3, r.w, 3);
-  let y = r.y + high + 12;
+  let y = r.y + high + (low ? 6 : 12);
   for (const line of p.lines)
     for (const part of clampLines(ui, line, r.w, 2, LETTER, "label").lines) {
       drawText(ui, part, r.x, y, { size: LETTER, width: r.w });
@@ -524,7 +762,8 @@ export function drawAnswer(
     }
   if (!p.total) return;
   c.fillStyle = palette.line;
-  c.fillRect(r.x, y + 4, r.w, 1.5);
+  if (low) y -= 5;
+  else c.fillRect(r.x, y + 4, r.w, 1.5);
   drawText(ui, p.total.label, r.x, y + 14, {
     size: LETTER,
     color: palette.muted,

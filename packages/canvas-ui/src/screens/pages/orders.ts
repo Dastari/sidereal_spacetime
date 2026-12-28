@@ -49,7 +49,7 @@ export function orderCard(
     { word, grade } = named(output.item.name);
   return {
     ...{ id: `lane-${lane}`, label: `Lane ${lane}`, state, action },
-    ...{ name: word, mark: grade },
+    ...{ name: word, short: String(lane), mark: grade },
     art: (ui, r) => drawItemArt(ui, r, output.item, art(ui)),
     facts: [
       working

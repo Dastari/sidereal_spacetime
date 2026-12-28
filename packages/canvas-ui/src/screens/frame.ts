@@ -59,11 +59,13 @@ export function drawScreenFrame(
     ...{ surface: true, skipTab: true, action: () => {} },
   });
   const tabs = page.tabs ?? [],
-    tabW = tabs.map(({ label }) => Math.ceil(textWidth(ui, label, 18)) + 32),
+    // The sign of the page stays; tabs and money go before its name.
+    held = r.w - LEAVE - 40,
+    tight = tabs.map(({ label }) => Math.ceil(textWidth(ui, label, 18)) + 24),
+    air = tight.reduce((n, w) => n + w + 11, 0) <= held ? 8 : 0,
+    tabW = tight.map((w) => w + air),
     purse = page.purse ? textWidth(ui, page.purse, 18) + 20 : 0,
     tabsW = tabW.reduce((n, w) => n + w + 3, 0),
-    // What has no room beside a readable title is left to the page.
-    held = r.w - LEAVE - 90,
     shownTabs = tabsW <= held ? tabsW : 0,
     shownPurse = purse && shownTabs + purse <= held ? purse : 0,
     leave = LEAVE + shownTabs + shownPurse;
@@ -130,10 +132,10 @@ export function drawScreenFrame(
     },
   );
   // Clear of the frame of a text screen.
-  const air = look.text ? 14 : 10;
+  const top = look.text ? 14 : 10;
   return {
-    ...{ x: EDGE, y: STRIP + air, w: r.w - EDGE * 2 },
-    h: r.h - STRIP - air - EDGE,
+    ...{ x: EDGE, y: STRIP + top, w: r.w - EDGE * 2 },
+    h: r.h - STRIP - top - EDGE,
   };
 }
 
