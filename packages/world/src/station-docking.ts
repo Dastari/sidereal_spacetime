@@ -64,7 +64,7 @@ import { floorPastCrates } from "./crate-ways";
 import { isDead } from "./combat-damage";
 import { constructionPilotCanControl } from "./construction-pilot";
 import { constructionPilotRepository } from "./construction-pilot-authority";
-import { ownedDeckAccess } from "./eva";
+import { resolveBoardingAuthority } from "./eva";
 import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
 import {
   checkReceipt,
@@ -1137,12 +1137,13 @@ export function tryBoardFromStation(
   if (!board) return false;
   const [x, y] = board.point,
     { shipId } = board.ship;
-  const access = ownedDeckAccess(
+  const boarding = resolveBoardingAuthority(
     ctx,
     { ...actor, shipId: visit.returnShipId },
     shipId,
   );
-  if (!access) return false;
+  if (!boarding.ok) return false;
+  const { access } = boarding;
   // Walk on until the ship's own floor holds the body here, so nobody is moved.
   const spot = freeDeckSpot(
     ctx,
@@ -1163,11 +1164,12 @@ export function tryBoardFromStation(
     [x, y],
   );
   if (spot?.x === x && spot.y === y)
-    return returnToShip(ctx, actor.id, { shipId, x, y });
+    return returnToShip(ctx, actor.id, { shipId, x, y, boarding });
   // Only a crate stands there: nobody is shut out of a ship by it.
   const past = floorPastCrates(ctx, access.instance, access.deck.id, [x, y]);
   return (
-    !!past && returnToShip(ctx, actor.id, { shipId, x: past[0], y: past[1] })
+    !!past &&
+    returnToShip(ctx, actor.id, { shipId, x: past[0], y: past[1], boarding })
   );
 }
 

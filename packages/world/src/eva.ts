@@ -218,6 +218,15 @@ export function ownedDeckAccess(
   actor: CharacterRow,
   shipId: string,
 ) {
+  return checkOwnedDeck(ctx, actor, shipId, false);
+}
+
+function checkOwnedDeck(
+  ctx: Pick<Context, "db">,
+  actor: CharacterRow,
+  shipId: string,
+  forReturn: boolean,
+) {
   const instance = ctx.db.constructionInstance.id.find(shipId),
     ship = ctx.db.ship.id.find(shipId),
     binding = ctx.db.gameShipAccess.shipId.find(shipId),
@@ -254,7 +263,13 @@ export function ownedDeckAccess(
       instanceId: instance.id,
       deckId: deck.id,
     },
-    admission,
+    // A return ticket can point to another system. This only validates
+    // the home deck. The door being crossed must be here.
+    admission:
+      forReturn &&
+      ctx.db.stationVisit?.characterId.find(actor.id)?.returnShipId === shipId
+        ? { ...admission, systemId: motion.systemId }
+        : admission,
     motion,
   });
   return allowed
@@ -1261,7 +1276,7 @@ export function resolveBoardingAuthority(
   const sourceShipId =
     existingVisit?.sourceShipId || sourceShipIdHint || actor.shipId;
   const homeAccess = sourceShipId
-    ? ownedDeckAccess(ctx, actor, sourceShipId)
+    ? checkOwnedDeck(ctx, actor, sourceShipId, true)
     : undefined;
   if (!homeAccess) {
     return {
@@ -1359,6 +1374,7 @@ export function commitAboard(
   point: readonly [number, number],
   access?: BoardingEntryAccess,
   homeAccess?: ReturnType<typeof ownedDeckAccess>,
+  ashore?: { returnShipId: string; returnX: number; returnY: number },
 ) {
   const existing = ctx.db.constructionLocation.characterId.find(actor.id);
   const existingVisit = ctx.db.constructionPassengerVisit.characterId.find(
@@ -1430,8 +1446,14 @@ export function commitAboard(
       sourceInstanceRevision: homeAccess.instance.revision,
       sourceSha256: homeAccess.instance.blueprintSha256,
       sourceSystemId: homeAccess.motion.systemId,
-      sourceX: homeAccess.instance.spawnX,
-      sourceY: homeAccess.instance.spawnY,
+      sourceX:
+        ashore?.returnShipId === homeAccess.instance.id
+          ? ashore.returnX
+          : homeAccess.instance.spawnX,
+      sourceY:
+        ashore?.returnShipId === homeAccess.instance.id
+          ? ashore.returnY
+          : homeAccess.instance.spawnY,
       revision: (existingVisit?.revision ?? 0n) + 1n,
       recoveryReason: "",
       retryAfterMicros: 0n,
