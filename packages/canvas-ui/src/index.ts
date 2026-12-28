@@ -2644,7 +2644,6 @@ export function createGameUI(
     state.vitals?.state !== "dead";
   /** Beside a window that has the screen: the player, the job they follow and what the game says. */
   const drawBeside = () => {
-    if (ui.phone || touching() || !showsYou(ui.width, ui.height)) return;
     if (!columnSays()) return keepClear();
     hudReadings = undefined;
     ui.piece(READINGS, () => {
