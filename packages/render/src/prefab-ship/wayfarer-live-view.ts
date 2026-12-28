@@ -377,6 +377,7 @@ export async function createWayfarerLiveView(
         {
           parent: root,
           batchRegions: regions,
+          regionPaints: true,
           assetLighting,
           reuseSources: true,
           transformGeometry: surface,

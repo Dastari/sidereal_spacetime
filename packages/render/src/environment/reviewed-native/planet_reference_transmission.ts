@@ -45,12 +45,15 @@ export function applyReferenceTransmission(
 }
 type Lease = {
   copy: PlanetIceCopy;
+  keep: ReturnType<Scene["onBeforeRenderObservable"]["add"]>;
   owners: number;
   materials: Map<PBRMaterial, number>;
 };
 const leases = new WeakMap<Scene, Lease>();
 /** One picture of what lies behind the ice per scene, shared across body materials and every retained LOD.
- * Babylon's glTF helper is not used: its picture holds the whole scene. */
+ * Babylon's glTF helper is not used: its picture holds the whole scene. Once a model with glass was loaded, a
+ * ship for example, that helper takes over every clear material that a mesh receives. The ice takes its own
+ * picture back before the frame is drawn, or the whole scene would be drawn twice. */
 export function acquireReferenceTransmission(
   scene: Scene,
   materials: readonly PBRMaterial[],
@@ -68,8 +71,14 @@ export function acquireReferenceTransmission(
   let lease = leases.get(scene);
   if (!lease) {
     const owned = new Map<PBRMaterial, number>();
+    const copy = createPlanetIceCopy(scene, owned);
     lease = {
-      copy: createPlanetIceCopy(scene, owned),
+      copy,
+      keep: scene.onBeforeRenderObservable.add(() => {
+        for (const { subSurface } of owned.keys())
+          if (subSurface.refractionTexture !== copy.target)
+            subSurface.refractionTexture = copy.target;
+      }),
       owners: 0,
       materials: owned,
     };
@@ -98,6 +107,7 @@ export function acquireReferenceTransmission(
       }
       lease!.owners--;
       if (lease!.owners === 0) {
+        scene.onBeforeRenderObservable.remove(lease!.keep);
         lease!.copy.dispose();
         leases.delete(scene);
       }
