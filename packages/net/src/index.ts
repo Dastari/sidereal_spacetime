@@ -192,6 +192,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownShipAutopilot: "shipLogic",
     ownRockAhead: "shipLogic",
     ownPirateNotices: "shipLogic",
+    ownFlightCalls: "shipLogic",
     ownPatrolNotices: "shipLogic",
     ownAfterburner: "shipLogic",
     ownShipPower: "shipLogic",

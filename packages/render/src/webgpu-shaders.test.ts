@@ -48,6 +48,7 @@ import "./screen-effects/shader";
 import "./jump-drive/lens";
 import { askBrowser, browserWanted } from "./webgpu-browser-check";
 import { createCargoPreview } from "./cargo-preview";
+import { createEntryBeam } from "./entry-beam";
 import { createStageSet } from "./character-stage-set";
 import { atlasEffect } from "./orbital-effects";
 import { createShipExhaust } from "./prefab-ship/exhaust";
@@ -200,6 +201,26 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
+
+  it("compiles the entry beam and the moving platform rings", async () => {
+    const scene = sceneWithCamera();
+    const stage = createStageSet(scene, new BaseTexture(scene));
+    const platform = stage.createPlatform();
+    platform.set(1, 1, 1, 0.6);
+    const beam = createEntryBeam(new TransformNode("traveller", scene), false);
+    const column = scene.getMeshByName("entry-transit")!;
+    for (const mesh of [column, platform.floor]) {
+      const material = mesh.material as ShaderMaterial;
+      expect(material.options.shaderLanguage).toBe(shaderLanguage);
+      const before = stagesCompiled();
+      await material.forceCompilationAsync(mesh);
+      expect(stagesCompiled() - before).toBe(2);
+    }
+    const { failures } = await compileScene(scene);
+    expectClean(failures, "character stage");
+    beam.dispose();
+    scene.dispose();
+  }, 30_000);
 
   it("compiles the pattern in the shared paint", async () => {
     const scene = sceneWithCamera();
@@ -822,7 +843,6 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       footprintCellsX: 2,
       footprintCellsY: 1,
     } as never);
-    createStageSet(scene, new BaseTexture(scene));
     const empty = {
       bounds: { x0: 0, y0: 0, x1: 2, y1: 2 },
       ...{ pieces: [], machines: [], stores: [] },

@@ -1,6 +1,11 @@
 import { createChatLog } from "./chat-log";
 import { palette } from "../../toolkit";
-import { drawMessageLine, type Message } from "../../message-line";
+import {
+  drawMessageLine,
+  drawMessageRing,
+  drawMessageRow,
+  type Message,
+} from "../../message-line";
 import { drawButton } from "../display/button";
 import { drawSpecimens, type KitPage } from "../gallery-page";
 import { createActivityFeed, type FeedEvent } from "./activity-feed";
@@ -243,6 +248,28 @@ export const feedPage: KitPage = {
                 drawMessageLine(ui, { ...r, y: r.y + i * 42 }, m, {
                   ...{ id: "said-" + i, hide() {} },
                 });
+            },
+          },
+          {
+            label: "The column at the bottom right, the newest last",
+            height: 230,
+            wide: true,
+            draw: (r) => {
+              const right = r.x + r.w - 12;
+              let bottom = r.y + 224;
+              drawMessageRing(ui, { right, bottom }, SAID[2]!, {
+                ...{ id: "column-sign", word: "ASH FIELD", press: "open" },
+                action() {},
+              });
+              bottom -= 40;
+              for (const m of SAID.slice(0, 3))
+                bottom =
+                  drawMessageRow(
+                    ui,
+                    { right, bottom, w: Math.min(360, r.w - 24) },
+                    m,
+                    { id: "column-" + m.id, hide() {} },
+                  ).y - 10;
             },
           },
         ],
