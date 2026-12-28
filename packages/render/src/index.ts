@@ -305,6 +305,7 @@ import {
   toneCrewEmissive,
 } from "./crew/voxel-crew-outfit";
 import { setGlowOccludingActors } from "./glow-occluders";
+import { givesShape, inPicture } from "./crew/joined-body";
 import { frameWork, jumpWork } from "./interface-work";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
@@ -1655,7 +1656,9 @@ async function buildWorld(
           ...(crew?.root.getChildMeshes() ?? []),
           ...(remoteCrew?.meshes() ?? []),
           ...(screenCrew?.meshes() ?? []),
-        ].filter((mesh) => mesh.isVisible && mesh.isEnabled()),
+        ].filter(
+          (mesh) => mesh.isVisible && mesh.isEnabled() && inPicture(mesh),
+        ),
       );
     } finally {
       screenCrew?.group.setEnabled(false);
@@ -1687,7 +1690,7 @@ async function buildWorld(
     localGlowOcclusion.set([
       ...flightEffects.meshes,
       ...imported.meshes,
-      ...actorMeshes(),
+      ...actorMeshes().filter(givesShape),
     ]);
     for (const mesh of flightEffects.meshes) includeLocalGlowMesh(mesh);
     localGlow.sync();
@@ -1702,13 +1705,15 @@ async function buildWorld(
   let groundMeshes = (): AbstractMesh[] => [],
     gearMeshes: AbstractMesh[] = [];
   const lightRoomActors = () =>
-    deckLight.actors([
-      ...(crew?.root.getChildMeshes() ?? avatar.getChildMeshes()),
-      ...(remoteCrew?.meshes() ?? []),
-      ...(screenCrew?.meshes() ?? []),
-      ...groundMeshes(),
-      ...(gearMeshes = gearMeshes.filter((mesh) => !mesh.isDisposed())),
-    ]);
+    deckLight.actors(
+      [
+        ...(crew?.root.getChildMeshes() ?? avatar.getChildMeshes()),
+        ...(remoteCrew?.meshes() ?? []),
+        ...(screenCrew?.meshes() ?? []),
+        ...groundMeshes(),
+        ...(gearMeshes = gearMeshes.filter((mesh) => !mesh.isDisposed())),
+      ].filter(inPicture),
+    );
   /** A crate or a part that somebody has in the arms. */
   const lightLoad = (meshes: AbstractMesh[]) => {
     lighting.addActor(meshes);
@@ -1727,20 +1732,26 @@ async function buildWorld(
   // layer, receive the actor lighting and stay capped to a small emissive accent.
   refreshCrewPresentation = () => {
     if (!crew) return;
-    const meshes = actorMeshes(),
-      onScreens = screenCrew?.meshes() ?? [];
+    const all = actorMeshes(),
+      meshes = all.filter(inPicture),
+      solid = all.filter(givesShape),
+      onScreens = (screenCrew?.meshes() ?? []).filter(inPicture);
     if (crewOutfit) {
       // Molded-plastic finish (inside toneCrewEmissive) plus the shared cool fill and rim.
       toneCrewEmissive([...meshes, ...onScreens]);
       moldedLightRig(scene).include([...meshes, ...onScreens]);
     }
     refreshLocalGlow();
-    environment.setOccluders([...imported.meshes, ...meshes]);
-    lighting.addActor(meshes);
+    environment.setOccluders([...imported.meshes, ...solid]);
+    lighting.addActor(solid);
+    lighting.addActor(
+      meshes.filter((mesh) => !givesShape(mesh)),
+      false,
+    );
     // They are hidden while the sun looks: as casters they would only cost time.
     lighting.addActor(onScreens, false);
     lightRoomActors();
-    setGlowOccludingActors(scene, meshes);
+    setGlowOccludingActors(scene, solid);
   };
   setGlowOccludingActors(scene, crew?.root.getChildMeshes() ?? []);
   // Voxel crew parts that loaded before this point get the shared finish and light rig now.

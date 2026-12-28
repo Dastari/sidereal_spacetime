@@ -34,6 +34,7 @@ import {
   paintName,
 } from "./name-label";
 import { createVoxelCrewVisual } from "./voxel-crew";
+import { createJoinedBody, type JoinedBody } from "./joined-body";
 import type { VisorEvent } from "./crew-visor";
 import type { LampBearer } from "../ship-lamps/bodies";
 import { createVoxelCrewOutfit } from "./voxel-crew-outfit";
@@ -141,6 +142,8 @@ interface Entry {
   outfit?: ReturnType<typeof createVoxelCrewOutfit>;
   /** Shares the local character’s held item attachments. */
   held?: VoxelHeldItem;
+  /** All of the above in a few draws, while nothing changes on it. */
+  joined?: JoinedBody;
   appearanceKey: string;
   /** Name label; absent where no 2D canvas exists (headless tests). */
   label?: Mesh;
@@ -353,12 +356,17 @@ export function createRemoteCrew(
     label.position.y = 2.04 + (NAME_PLATE.height / 2) * scale;
   };
 
+  const reworn = (entry: Entry) => {
+    entry.joined?.touch();
+    changed();
+  };
   const applyLook = (entry: Entry) => {
     const crew = entry.crew;
     if (!crew || entry.disposed) return;
     const key = JSON.stringify(entry.state.appearance);
     if (key !== entry.appearanceKey) {
       entry.appearanceKey = key;
+      entry.joined?.touch();
       crew.customize(entry.state.appearance);
       // Rows say nothing of a closed visor, so that a missing value is a known one.
       entry.outfit?.apply({
@@ -367,7 +375,7 @@ export function createRemoteCrew(
       });
     }
     entry.held ??= createVoxelHeldItem(scene, crew, {
-      onChange: changed,
+      onChange: () => reworn(entry),
       resting: () =>
         entry.state.seated || (!entry.state.aimActive && !entry.state.eva),
     });
@@ -410,8 +418,9 @@ export function createRemoteCrew(
         crew.root.setEnabled(false);
         entry.crew = crew;
         entry.dressBy = now() + DRESS_MS;
+        entry.joined = createJoinedBody(scene, crew, changed);
         entry.outfit = createVoxelCrewOutfit(scene, crew, {
-          onChange: changed,
+          onChange: () => reworn(entry),
           onVisor: (event) => options.onVisor?.(entry.state.id, event),
         });
         if (entry.label) {
@@ -431,6 +440,8 @@ export function createRemoteCrew(
   /** Release the full-detail body (skinned mesh, outfit, held item, label, EVA effects). */
   const releaseFull = (entry: Entry) => {
     entry.generation++;
+    entry.joined?.dispose();
+    entry.joined = undefined;
     entry.held?.dispose();
     entry.held = undefined;
     entry.outfit?.dispose();
@@ -828,6 +839,8 @@ export function createRemoteCrew(
         )
           fireTracer(entry);
         entry.lastShot = state.shotSequence;
+        if (entry.dressBy === undefined && !entry.outfit?.pending)
+          entry.joined?.step(dt);
       }
       for (let i = tracers.length - 1; i >= 0; i--) {
         const k = (t - tracers[i].start) / TRACER_MS;
@@ -837,7 +850,7 @@ export function createRemoteCrew(
         } else tracers[i].mesh.visibility = 1 - k;
       }
     },
-    /** Every mesh of every loaded body (lighting, shadows, glow occlusion). */
+    /** Every mesh of every loaded body: those that are lit and seen, those that throw a shadow, all. */
     meshes(): AbstractMesh[] {
       return [...entries.values()].flatMap(
         (e) =>
