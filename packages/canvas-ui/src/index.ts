@@ -396,7 +396,7 @@ import { createDiagnosticsUI } from "./diagnostics";
 import { followPageNotice, holdPageNotice, pageNotice } from "./notice";
 import { setWorkArea } from "./work-area";
 import { createRest, drawBarTitle } from "./bar";
-import { drawYou, showsYou, youRect } from "./you";
+import { drawYou, showsBeside, showsYou, youRect } from "./you";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
 import { contains, destinationBearing, overlaps, type Rect } from "./layout";
 
@@ -2228,7 +2228,7 @@ export function createGameUI(
       life: () => state.vitals && state.vitals.health / state.vitals.maxHealth,
       status: () => {
         const r = playerStatusRect(ui.width, ui.height, false);
-        return showsYou(ui.width, ui.height) ? r : undefined;
+        return showsBeside(ui.width, ui.height) ? r : undefined;
       },
     },
   );
@@ -2664,13 +2664,13 @@ export function createGameUI(
   const columnSays = () =>
     !ui.phone &&
     !touching() &&
-    showsYou(ui.width, ui.height) &&
+    showsBeside(ui.width, ui.height) &&
     state.hasActor &&
     state.status === "ready" &&
     state.vitals?.state !== "dead";
   /** Beside a window that has the screen: the player, the job they follow and what the game says. */
   const drawBeside = () => {
-    if (ui.phone || touching() || !showsYou(ui.width, ui.height)) return;
+    if (ui.phone || touching() || !showsBeside(ui.width, ui.height)) return;
     if (!columnSays()) return keepClear();
     hudReadings = undefined;
     ui.piece(READINGS, () => {

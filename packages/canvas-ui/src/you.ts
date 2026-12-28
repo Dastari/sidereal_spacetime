@@ -21,9 +21,12 @@ const SIZE = 124,
 export const YOU_WIDTH = EDGE_X + SIZE;
 /** The ship beside them: a ring as large, and its readings. */
 export const SHIP_RING = { w: SIZE + 10 + 112, h: SIZE } as const;
-/** A smaller screen has the plate with the readings, a touch screen a row of them. */
+/** A tiny window has the plate with the readings, a touch screen a row of them. */
 export const showsYou = (width: number, height: number) =>
   width >= 800 && height >= 480;
+/** Room for them beside an open window too. In a smaller one the window needs all of it. */
+export const showsBeside = (width: number, height: number) =>
+  width >= 1000 && height >= 560;
 export const youRect = (height: number): Rect => ({
   ...{ x: EDGE_X, y: height - EDGE_Y - SIZE },
   ...{ w: SIZE, h: SIZE },
