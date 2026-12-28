@@ -172,30 +172,14 @@ function disposeTemporal(pipeline: TAARenderingPipeline) {
 }
 const whole = new Viewport(0, 0, 1, 1);
 const nothing: PostProcess[] = [];
-export function createAntialiasing(
-  scene: Scene,
-  camera: Camera,
-  options: {
-    storage?: Store;
-    temporalResetIntegrated?: boolean;
-    initialMode?: string | null;
-    initial?: AntialiasingSettings;
-  } = {},
-) {
-  const engine = scene.getEngine();
-  const resolution = worldResolution(engine);
-  const instanceAttributes = engine.isWebGPU
-    ? createTemporalInstanceAttributes(scene)
-    : undefined;
-  const skinHistory = createTemporalSkinHistory();
-  const bonePalettes = createTemporalBonePalette(scene);
-  let bonePaletteStatus = { changed: false, pending: false, qualified: 0 };
-  let bonePaletteActive = false;
-  let skinHistoryDirty = false;
-  let skinHistoryReset = false;
-  let temporalResetPending = false;
-  const preparedSkeletons = new Set<number>();
-  const skinSamples: { id: string; values: Float32Array }[] = [];
+interface AntialiasingOptions {
+  storage?: Store;
+  temporalResetIntegrated?: boolean;
+  initialMode?: string | null;
+  initial?: AntialiasingSettings;
+}
+
+function preferences(options: AntialiasingOptions) {
   let storage = options.storage;
   if (!storage)
     try {
@@ -216,6 +200,63 @@ export function createAntialiasing(
     { mode: options.initialMode },
     options.initial ?? requested,
   );
+  return {
+    storage,
+    requested,
+    temporalResetIntegrated: options.temporalResetIntegrated === true,
+  };
+}
+
+/** Compile the WebGPU camera pass during asset loading. Otherwise the first
+ * ready meshes can build temporary canvas pipelines with the opposite winding
+ * and sample count. TAA installs material plugins and needs the loaded scene. */
+export function prepareWorldAntialiasing(
+  scene: Scene,
+  camera: Camera,
+  options: AntialiasingOptions,
+) {
+  if (!scene.getEngine().isWebGPU)
+    return () => createAntialiasing(scene, camera, options);
+  const settings = preferences(options);
+  if (settings.requested.mode === "taa")
+    return () => install(scene, camera, settings);
+  const prepared = install(scene, camera, settings);
+  // A failed asset load can dispose the scene before the world takes ownership.
+  scene.onDisposeObservable.addOnce(prepared.dispose);
+  return () => prepared;
+}
+
+export function createAntialiasing(
+  scene: Scene,
+  camera: Camera,
+  options: AntialiasingOptions = {},
+) {
+  return install(scene, camera, preferences(options));
+}
+
+function install(
+  scene: Scene,
+  camera: Camera,
+  {
+    storage,
+    requested,
+    temporalResetIntegrated,
+  }: ReturnType<typeof preferences>,
+) {
+  const engine = scene.getEngine();
+  const resolution = worldResolution(engine);
+  const instanceAttributes = engine.isWebGPU
+    ? createTemporalInstanceAttributes(scene)
+    : undefined;
+  const skinHistory = createTemporalSkinHistory();
+  const bonePalettes = createTemporalBonePalette(scene);
+  let bonePaletteStatus = { changed: false, pending: false, qualified: 0 };
+  let bonePaletteActive = false;
+  let skinHistoryDirty = false;
+  let skinHistoryReset = false;
+  let temporalResetPending = false;
+  const preparedSkeletons = new Set<number>();
+  const skinSamples: { id: string; values: Float32Array }[] = [];
   let active: Bundle | undefined,
     pending: Bundle | undefined,
     disposed = false,
@@ -236,7 +277,7 @@ export function createAntialiasing(
         caps.textureHalfFloatRender &&
         caps.textureHalfFloatLinearFiltering
       ),
-      temporalResetIntegrated: options.temporalResetIntegrated === true,
+      temporalResetIntegrated,
     };
   };
   /** The engine only tells the size of the world once a pass scales it. */

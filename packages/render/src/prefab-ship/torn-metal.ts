@@ -6,12 +6,8 @@ import type { StandardMaterial } from "@babylonjs/core/Materials/standardMateria
 import { Vector3, type Quaternion } from "@babylonjs/core/Maths/math.vector";
 import { canAppear } from "../appear-fade";
 
-/** The same noise on every machine. */
-export const noise = (n: number) => {
-  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return s - Math.floor(s);
-};
-
+import { noise } from "./torn-noise";
+export { noise };
 export type Paint = readonly [number, number, number, number];
 export const SOOT: Paint = [0.012, 0.01, 0.012, 0.78],
   CLEAR: Paint = [0.012, 0.01, 0.012, 0],

@@ -48,7 +48,6 @@ const overlays: readonly [DebugFeature, string][] = [
 ];
 const experiments: readonly [DebugFeature, string][] = [
   ["directFxaa", "Direct FXAA"],
-  ["exhaustInstances", "Exhaust instances"],
 ];
 type Finish = Exclude<keyof RenderQuality, "renderScale" | "fogMotion">;
 const finishes: readonly [Finish, string][] = [
@@ -90,6 +89,12 @@ function measured(
           value: known(data.gpuFrameMs, "ms") ?? "Unavailable",
         },
         { label: "Draw calls", value: data.drawCalls },
+        // Only after something went wrong. Its words are without private data already.
+        ...(data.frameErrors?.kinds ?? []).slice(0, 4).map((kind): Fact => ({
+          label: "Unfinished frames",
+          value: `${kind.count} × ${kind.message}${kind.place ? ` (${kind.place})` : ""}`,
+          tone: "danger",
+        })),
       ],
     ],
     [
@@ -238,7 +243,7 @@ export function createDiagnosticsUI(
   let refresh: ReturnType<typeof setInterval> | undefined;
   let enabled: Partial<Record<DebugFeature, boolean>> = {};
   let quality: RenderQuality = { ...RENDER_QUALITY_DEFAULTS };
-  let tab: "metrics" | "visuals" = "metrics";
+  let tab: "metrics" | "visuals" | "pipelines" = "metrics";
   let copied: "" | "Copied" | "Copy failed" = "";
   const remember = (data: RenderDiagnostics | undefined) => {
     if (data?.debugFeatures) enabled = { ...data.debugFeatures };
@@ -435,6 +440,21 @@ export function createDiagnosticsUI(
     // keeps comparisons independent of the previous shader cache.
     if (typeof location !== "undefined") {
       const url = new URL(location.href);
+      const worker = url.searchParams.get("structureWorker") === "1";
+      drawButton(
+        ui,
+        "diagnostics-structure-worker",
+        worker
+          ? "Reload without structure worker"
+          : "Reload with structure worker",
+        { x: at.x, y: at.y, w: at.w, h: 36 },
+        () => {
+          url.searchParams.set("structureWorker", worker ? "0" : "1");
+          location.assign(url);
+        },
+        { icon: "refresh" },
+      );
+      at.y += 46;
       const merged = url.searchParams.get("chunks") === "1";
       drawButton(
         ui,
@@ -499,6 +519,12 @@ export function createDiagnosticsUI(
       const data = sample?.(true);
       remember(data);
       const tabs = !!controls && !controls.metricsOnly;
+      const pipelineHistory =
+        tabs && controls.frameReport?.() ? data?.pipelineHistory : undefined;
+      if (!pipelineHistory && tab === "pipelines") {
+        tab = "metrics";
+        page.scrollTo({ y: 0 });
+      }
       const rect = { x: 8, y: 75, w: 396, h: Math.min(600, ui.height - 91) };
       if (!manager.isOpen(ID)) manager.open(ID, rect);
       manager.draw([
@@ -521,11 +547,20 @@ export function createDiagnosticsUI(
                 {
                   items: [
                     { id: "metrics", label: "Performance" },
-                    { id: "visuals", label: "Visuals and debug" },
+                    {
+                      id: "visuals",
+                      label: pipelineHistory ? "Visuals" : "Visuals and debug",
+                    },
+                    ...(pipelineHistory
+                      ? [{ id: "pipelines", label: "Pipelines" }]
+                      : []),
                   ],
                   value: tab,
                   change: (next) => {
-                    tab = next === "visuals" ? next : "metrics";
+                    tab =
+                      next === "visuals" || next === "pipelines"
+                        ? next
+                        : "metrics";
                     page.scrollTo({ y: 0 });
                     ui.invalidate();
                   },
@@ -543,7 +578,53 @@ export function createDiagnosticsUI(
             }
             page.draw(area, (view) => {
               const at: Column = { x: view.x + 2, y: view.y, w: view.w - 8 };
-              if (tabs && tab === "visuals") visuals(at, data);
+              if (tab === "pipelines" && pipelineHistory) {
+                heading(
+                  at,
+                  "Synchronous WebGPU builds",
+                  String(pipelineHistory.length),
+                );
+                write(
+                  at,
+                  pipelineHistory.length
+                    ? "Newest first. Times start when the world scene opens. Each row marks a draw that needed a new pipeline."
+                    : "No synchronous pipelines created while the world was visible.",
+                );
+                const row = 50,
+                  top = at.y;
+                const first = Math.max(
+                  0,
+                  Math.floor((view.viewport.y - top) / row),
+                );
+                const last = Math.min(
+                  pipelineHistory.length,
+                  Math.ceil((view.viewport.y + view.viewport.h - top) / row),
+                );
+                for (let i = first; i < last; i++) {
+                  const entry =
+                    pipelineHistory[pipelineHistory.length - 1 - i]!;
+                  const y = top + i * row;
+                  drawText(ui, entry.name, at.x, y, {
+                    name: true,
+                    size: 14,
+                    width: at.w,
+                    least: 11,
+                  });
+                  drawText(
+                    ui,
+                    `${(entry.atMs / 1000).toFixed(3)} s  ·  ${entry.view}  ·  frame ${entry.frame}  ·  FX ${entry.effectId}  ·  ${entry.samples}×`,
+                    at.x,
+                    y + 20,
+                    {
+                      size: 13,
+                      width: at.w,
+                      color: palette.muted,
+                      face: "body",
+                    },
+                  );
+                }
+                at.y += pipelineHistory.length * row;
+              } else if (tabs && tab === "visuals") visuals(at, data);
               else {
                 if (controls?.capture) report(at, controls.capture);
                 const frames = controls?.frameReport?.();

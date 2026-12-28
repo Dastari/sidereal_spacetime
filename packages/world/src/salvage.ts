@@ -1,3 +1,4 @@
+import { VICINITY_STEP_M, vicinityOf } from "./ship-place";
 import {
   gradeMark,
   stockId,
@@ -2137,6 +2138,18 @@ function salvageInSpace(ctx: ReadContext) {
             found.push(at);
         }
       }
+    // The exact place of a ship changes at every step, and only what lies at the edge of sight needs it.
+    const from = origin.fromShip && vicinityOf(ctx.db, origin.center),
+      near = (row: { x: number; y: number }) => {
+        const past =
+          !from || from === origin.center
+            ? 0
+            : Math.hypot(row.x - from.x, row.y - from.y) -
+              SPACE_DISCOVERY_RADIUS_METERS;
+        return Math.abs(past) > VICINITY_STEP_M
+          ? past < 0
+          : withinSpaceDiscovery(origin.point, row);
+      };
     let examined = 0;
     scan: for (const cell of origin.cells) {
       for (const row of ctx.db.salvageContainer.by_cell.filter([
@@ -2148,11 +2161,7 @@ function salvageInSpace(ctx: ReadContext) {
         if (row.shipId !== "" || row.systemId !== origin.admitted.systemId)
           continue;
         try {
-          if (
-            withinSpaceDiscovery(origin.point, row) &&
-            origin.sees(row) &&
-            holdsLoot(ctx, row.containerId)
-          )
+          if (near(row) && origin.sees(row) && holdsLoot(ctx, row.containerId))
             found.push(row);
         } catch {
           continue;
@@ -2164,8 +2173,6 @@ function salvageInSpace(ctx: ReadContext) {
   return found;
 }
 
-/** Farther than an arm reaches, so that the contents are there when a person arrives. */
-const CONTENTS_SLACK_M = 2;
 /**
  * Public filtered view: what is inside the salvage a person is close enough to open (#1786). From
  * farther away, and from inside a ship for salvage in space, only the container is told.
@@ -2175,18 +2182,12 @@ export function visibleSalvageItems(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
   const eva = ctx.db.evaBody?.characterId.find(actor.id),
-    reach =
-      CONTENTS_SLACK_M +
-      (eva ? SALVAGE_LIMITS.maxReachEvaM : SALVAGE_LIMITS.maxReachAboardM),
-    containers = (eva ? salvageInSpace(ctx) : salvageAboard(ctx, actor))
-      .filter((row) => {
-        const at = eva ?? { x: actor.localX, y: actor.localY };
-        const limit =
-          eva && row.kind === "hatch_freight"
-            ? SALVAGE_LIMITS.maxReachEvaM
-            : reach;
-        return Math.hypot(row.x - at.x, row.y - at.y) <= limit;
-      })
+    piles = eva ? salvageInSpace(ctx) : salvageAboard(ctx, actor);
+  // Leave idle subscriptions independent of the character's precise position.
+  if (!piles.length) return [];
+  const at = eva ?? { x: actor.localX, y: actor.localY },
+    containers = piles
+      .filter((row) => isSalvageReachable(at, row, !!eva))
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   if (containers.length === 0) return [];
 

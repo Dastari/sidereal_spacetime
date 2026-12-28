@@ -27,13 +27,16 @@ export const effectsOfItem = (db: Db["db"], itemId: string): ItemEffect[] => {
   const row = db.itemEffect?.itemId.find(itemId);
   return row ? readEffects(row.effectsJson) : [];
 };
-export const activeOn = (db: Db["db"], targetId: string, effect: ItemEffect) =>
-  db.activeEffect?.id.find(`${targetId}|${effect}`) ?? undefined;
+export const activeOn = (
+  db: ReadContext["db"],
+  targetId: string,
+  effect: ItemEffect | "arrival",
+) => db.activeEffect?.id.find(`${targetId}|${effect}`) ?? undefined;
 
 /** Start an effect, unless it is at work or has to pause. */
 export function startEffect(
   ctx: Db,
-  effect: ItemEffect,
+  effect: ItemEffect | "arrival",
   target: { id: string; drone: boolean },
   source: { id: string; weaponId: string },
   for_: {
@@ -128,19 +131,27 @@ export const activeEffectProjection = t.row("VisibleActiveEffect", {
 /** What is at work on the bodies and drones that the viewer sees. Never who caused it. Drones are
  * found by their arena: they move at every step, and this view must not run again each time. */
 export function visibleActiveEffects(
-  ctx: ReadContext,
+  ctx: Pick<ReadContext, "db">,
   visible:
     | {
-        actor: { id: string };
+        /** Undefined: for several readers. */
+        actor?: { id: string };
         bodies: readonly { body: { id: string } }[];
       }
     | undefined,
   arenas: readonly string[],
+  behindGlass: readonly { body: { id: string } }[] = [],
 ) {
   const { by_target, by_arena } = ctx.db.activeEffect;
   return [
     ...(visible?.bodies ?? []).flatMap((b) => [...by_target.filter(b.body.id)]),
     ...arenas.flatMap((id) => [...by_arena.filter(id)]),
+    // A landing is part of drawing a person through the glass. No combat
+    // effects cross that boundary, even when the person is in plain sight.
+    ...behindGlass.flatMap(({ body }) => {
+      const arrival = activeOn(ctx.db, body.id, "arrival");
+      return arrival ? [arrival] : [];
+    }),
   ].map((row) => ({
     // The row can be kept under the one who caused it, and that is not shown.
     id: `${row.targetId}|${row.effect}|${row.startedMicros}`,
@@ -148,6 +159,6 @@ export function visibleActiveEffects(
     effect: row.effect,
     startedMicros: row.startedMicros,
     untilMicros: row.untilMicros,
-    shieldLeft: row.targetId === visible?.actor.id ? row.amount : 0,
+    shieldLeft: row.targetId === visible?.actor?.id ? row.amount : 0,
   }));
 }

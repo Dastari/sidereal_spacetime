@@ -273,10 +273,17 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
           ),
       };
     for (const [kind, prepare] of Object.entries(kinds)) {
-      const mesh = CreateBox(kind, {}, scene);
-      mesh.material = new StandardMaterial(kind, scene);
-      answersPing(mesh, "ship", { shipId: kind });
-      prepare(mesh);
+      for (const colored of [false, true]) {
+        const mesh = CreateBox(kind, {}, scene);
+        mesh.material = new StandardMaterial(kind, scene);
+        if (colored)
+          mesh.setVerticesData(
+            "color",
+            new Float32Array(mesh.getTotalVertices() * 4).fill(1),
+          );
+        answersPing(mesh, "ship", { shipId: kind });
+        prepare(mesh);
+      }
     }
     const pings = createSensorPings(scene);
     const failed = harness.failures.length,
@@ -284,7 +291,33 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     await expect.poll(() => pings.prepare(), { timeout: 20_000 }).toBe(true);
     expectClean(harness.failures.slice(failed), "sensor ping");
     // The front, the hologram, and what answers: alone and as copies.
-    expect(stagesCompiled() - stages).toBeGreaterThanOrEqual(8);
+    expect(stagesCompiled() - stages).toBe(10);
+    const ready = stagesCompiled();
+    expect(
+      pings.update({
+        pings: [
+          {
+            id: "p",
+            shipId: "own",
+            x: 0,
+            y: 0,
+            startMs: 0,
+            rangeM: 900,
+            speedMs: 400,
+            holdSeconds: 3.75,
+          },
+        ],
+        nowMs: 1000,
+        x: 0,
+        y: 0,
+        heading: 0,
+        own: { shipId: "own", length: 8, width: 4 },
+      }),
+    ).toBe(true);
+    scene.customRenderTargets
+      .find((t) => t.name === "sensor-ping-answers")!
+      .render();
+    expect(stagesCompiled()).toBe(ready);
     pings.dispose();
     scene.dispose();
   }, 30_000);
@@ -542,7 +575,10 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     const stages = stagesCompiled();
     const failed = harness.failures.length;
     const feel = createFeelPlayer(scene, new TransformNode("ship", scene));
-    await compileScene(scene);
+    // The generic probe box can also compile a default material. Count only
+    // the two weapon batches, including any stages compiled during creation.
+    for (const mesh of scene.meshes)
+      await mesh.material!.forceCompilationAsync(mesh);
     expectClean(harness.failures.slice(failed), "weapon feel shaders");
     expect(stagesCompiled() - stages).toBe(4);
     feel.dispose();
@@ -715,7 +751,16 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     for (const [name, source] of fragments) {
       if (name === "planetHaloFragment")
         createPlanetAtmosphere(scene, name, 1, Color3.White(), 1);
-      else environmentMaterial(scene, name, source, name !== "skyFragment");
+      else {
+        const material = environmentMaterial(
+          scene,
+          name,
+          source,
+          name !== "skyFragment",
+        );
+        if (name === "skyCubeFragment")
+          expect(material.options.samplers).toContain("skyCube");
+      }
     }
     createPlanetNight(scene, "planet", new TransformNode("planet", scene));
     environmentMaterial(scene, "jump-sky", hyperspaceFragment, false);
@@ -1077,11 +1122,15 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
         expect(load).not.toHaveBeenCalled();
         expect(native.glslStages.count).toBe(0);
         const text = native.modules.join("\n");
+        // Babylon 9.40 uses the shared uniforms block. Newer WGSL processors
+        // move material plugin fields into the declared Material buffer.
+        expect(text).toMatch(
+          /\b(?:uniforms|_uniformsMaterial)\.nativeLavaPulse\b/,
+        );
         for (const marker of [
           "iceScatter",
           "ncSnow",
           "ncScatter",
-          "uniforms.nativeLavaPulse",
           "screenInk",
           "mesh.visibility < 0.996",
         ])

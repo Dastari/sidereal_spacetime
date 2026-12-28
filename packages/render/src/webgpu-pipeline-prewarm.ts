@@ -1,4 +1,5 @@
 import type { Scene } from "@babylonjs/core/scene";
+import type { ShaderPriority } from "./shader-budget";
 import { buildShadersAhead, framePassed } from "./mesh-readiness";
 import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type {
@@ -14,6 +15,7 @@ import type { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import type { RenderTargetWrapper } from "@babylonjs/core/Engines/renderTargetWrapper";
 import type { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Material } from "@babylonjs/core/Materials/material";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import {
@@ -556,7 +558,30 @@ export function buildMeshPipelineOptions(
     const writeMask = material.disableColorWrite ? 0 : 0xf;
     const stencilEnabled = !!material.stencil?.enabled;
     const fillMode = material.fillMode;
-    const textures = collectShadowDepthTextures(scene, mesh, material);
+    let textures = collectShadowDepthTextures(scene, mesh, material);
+    // The helm batches bind float32 palettes. Without float32 filtering
+    // Babylon gives each bound palette a bit alongside the shadow map in
+    // the pipeline key. Use the sampler names from PBRBaseMaterial.bind.
+    if (
+      mesh.metadata?.helmBatch &&
+      material instanceof PBRMaterial &&
+      !engine.getCaps().textureFloatLinearFiltering
+    ) {
+      for (const [sampler, texture] of [
+        ["albedoSampler", material.albedoTexture],
+        ["emissiveSampler", material.emissiveTexture],
+        [
+          "reflectivitySampler",
+          material.metallicTexture ?? material.reflectivityTexture,
+        ],
+      ] as const) {
+        const internal = texture?.getInternalTexture();
+        if (internal?.type === Constants.TEXTURETYPE_FLOAT) {
+          textures ??= {};
+          textures[sampler] = internal;
+        }
+      }
+    }
 
     if (transparent && material.needDepthPrePass) {
       entries.push({
@@ -640,6 +665,8 @@ export interface WebGPUPipelinePrewarmController {
     tag: WebGPUPipelinePrewarmTag,
     filter?: (mesh: AbstractMesh) => boolean,
   ): number;
+  /** At the chair the flight bank is needed before the EVA exterior. */
+  preferHelm(near: boolean): void;
   step(budgetOverride?: Partial<WebGPUPipelinePrewarmBudget>): number;
   markFirstFrameReady(): void;
   setSuspended(suspended: boolean): void;
@@ -662,8 +689,16 @@ export async function prepareDrawsAhead(
   meshes: readonly AbstractMesh[],
   current: () => boolean,
   tag: WebGPUPipelinePrewarmTag = "scene",
+  priority: ShaderPriority = "next",
 ) {
-  await buildShadersAhead(meshes, () => framePassed(scene), current);
+  await buildShadersAhead(
+    meshes,
+    () => framePassed(scene),
+    current,
+    false,
+    false,
+    priority,
+  );
   if (current()) enqueueWebGPUPipelinePrewarm(scene, meshes, tag);
 }
 
@@ -758,6 +793,9 @@ export function createWebGPUPipelinePrewarm(
   let lastStepMs = 0;
   let totalStepMs = 0;
 
+  let helmFirst = false;
+  const priorityOf = (tag: WebGPUPipelinePrewarmTag) =>
+    helmFirst && tag === "ship-bank" ? TAG_PRIORITY.eva + 1 : TAG_PRIORITY[tag];
   const queue: QueueEntry[] = [];
   const queuedMeshes = new Set<AbstractMesh>();
   let warmed = new WeakMap<AbstractMesh, string>();
@@ -828,7 +866,7 @@ export function createWebGPUPipelinePrewarm(
     insertQueueEntry({
       mesh,
       tag,
-      priority: TAG_PRIORITY[tag],
+      priority: priorityOf(tag),
       seq: ++seq,
       attempts: 0,
     });
@@ -868,6 +906,15 @@ export function createWebGPUPipelinePrewarm(
         if (enqueueOne(mesh, tag)) added++;
       }
       return added;
+    },
+
+    preferHelm(near) {
+      if (near === helmFirst) return;
+      helmFirst = near;
+      // Both banks can already be queued when the player walks to a door.
+      // Preserve age and retry counts, including within equal priorities.
+      for (const item of queue) item.priority = priorityOf(item.tag);
+      queue.sort((a, b) => a.priority - b.priority || b.seq - a.seq);
     },
 
     step(budgetOverride) {

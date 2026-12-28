@@ -49,6 +49,34 @@ function moved(
   return true;
 }
 
+/** Whether no corner of a box lies further than `reach` from where another pose puts it. */
+function within(
+  min: readonly number[],
+  max: readonly number[],
+  a: Matrix,
+  b: Matrix,
+  reach: number,
+) {
+  const m = a.m,
+    n = b.m;
+  for (let corner = 0; corner < 8; corner++) {
+    const x = corner & 1 ? max[0] : min[0],
+      y = corner & 2 ? max[1] : min[1],
+      z = corner & 4 ? max[2] : min[2];
+    let far = 0;
+    for (let axis = 0; axis < 3; axis++) {
+      const off =
+        x * (m[axis] - n[axis]) +
+        y * (m[axis + 4] - n[axis + 4]) +
+        z * (m[axis + 8] - n[axis + 8]) +
+        (m[axis + 12] - n[axis + 12]);
+      far += off * off;
+    }
+    if (!(far <= reach * reach)) return false;
+  }
+  return true;
+}
+
 // The authored vertices already live in the flight bank. Apply the current
 // joint-local matrix (including its pivot), never the moving world origin.
 export function jointVertices(
@@ -70,13 +98,24 @@ export function jointVertices(
     .map((source) => {
       const offset = start;
       start += source.getTotalVertices() * 3;
+      const p = source.getVerticesData("position")!,
+        min = [0, 1, 2].map((axis) => p[axis]),
+        max = [...min];
+      for (let i = 3; i < p.length; i++) {
+        min[i % 3] = Math.min(min[i % 3], p[i]);
+        max[i % 3] = Math.max(max[i % 3], p[i]);
+      }
       return {
         source,
         offset,
+        min,
+        max,
+        /** Left a little behind, because nobody can see so small a step. */
+        behind: false,
         pose: Matrix.Zero(),
         /** Place, turn and size at the last look. */
         stand: new Float64Array(10).fill(NaN),
-        p: source.getVerticesData("position")!,
+        p,
         n: normals ? source.getVerticesData("normal") : null,
       };
     })
@@ -89,9 +128,15 @@ export function jointVertices(
       from * 4,
       (to - from) * 4,
     );
-  return () => {
+  let slack = 0;
+  /** `reach`: how far in metres a corner may stay behind. For a ship that is small in the picture. */
+  return (reach = 0) => {
     let changed = false;
-    for (const { source, offset, pose, stand, p, n } of parts) {
+    const nearer = reach < slack;
+    slack = reach;
+    for (const part of parts) {
+      const { source, offset, pose, stand, p, n } = part;
+      if (nearer && part.behind) stand[0] = NaN;
       // Nearly every joint rests. Ten numbers say so; its matrix costs ten times as much.
       if (!moved(source, stand)) continue;
       // Only the local pose goes into the batch. A forced world update
@@ -104,6 +149,8 @@ export function jointVertices(
       source.computeWorldMatrix();
       const local = source._localMatrix;
       if (pose.equals(local)) continue;
+      part.behind = reach > 0 && within(part.min, part.max, local, pose, reach);
+      if (part.behind) continue;
       pose.copyFrom(local);
       changed = true;
       const m = pose.m;
@@ -430,7 +477,8 @@ function batch(sources: Mesh[], near = false) {
     mesh.layerMask = active ? mask : 0;
   }
   return {
-    update(enabled: boolean) {
+    /** `reach`: see `jointVertices`. */
+    update(enabled: boolean, reach = 0) {
       // One parent for all: ask it once, and each part only for itself.
       if (!enabled || !parent?.isEnabled()) return swap(false);
       const lights = mesh.lightSources;
@@ -466,7 +514,7 @@ function batch(sources: Mesh[], near = false) {
       }
       paint.refresh();
       emission.refresh();
-      move?.();
+      move?.(reach);
       return swap(active || mesh.isReady(true));
     },
     dispose() {
@@ -524,8 +572,8 @@ function batches(root: TransformNode, bank: TransformNode, near: boolean) {
     )
     .map((group) => batch(group, near));
   return {
-    update(enabled: boolean) {
-      for (const b of made) b.update(enabled);
+    update(enabled: boolean, reach = 0) {
+      for (const b of made) b.update(enabled, reach);
     },
     dispose() {
       for (const b of made) b.dispose();

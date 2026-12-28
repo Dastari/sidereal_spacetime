@@ -25,7 +25,8 @@ export const ENCOUNTERS = tunedRow(
     wait: 12,
     spacing: 6,
     flying: 6,
-    warning: 20,
+    warning: 12,
+    rookieExtra: 8,
     chase: 75,
     withdraw: 0.5,
     shield: 0.25,
@@ -49,6 +50,7 @@ export const ENCOUNTERS = tunedRow(
     spacing: ["Gap between haulers", "s", 4, 15],
     flying: ["Ships flying per system", "ships", 3, 10],
     warning: ["Time to pay or flee", "s", 10, 90],
+    rookieExtra: ["Extra time at levels 1 to 3", "s", 1, 90],
     chase: ["Break off an attack after", "s", 15, 300],
     withdraw: ["Leave at this share of guns or mains", "share", 0, 0.95, 2],
     shield: ["Turn a depleted bow away below", "share", 0, 1, 2],
@@ -294,6 +296,15 @@ export const radioRange = defineSetting({
   base: 5000,
   min: 1,
   max: 100000,
+});
+export const stationFuelPerKj = defineSetting({
+  id: "factory:station-fuel",
+  group: "Factory",
+  name: "Station fuel per kW per second",
+  unit: "µL",
+  base: 250,
+  min: 1,
+  max: 10000,
 });
 export const tradeDeclineSeconds = defineSetting({
   id: "chat:trade-decline",

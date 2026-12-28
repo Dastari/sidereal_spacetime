@@ -45,6 +45,8 @@ import {
 import { rockShare } from "@sidereal/sim/rock-horizon";
 import { createRockFades } from "./rock-fades";
 import { createTransitDust } from "./dust";
+import type { ArrivalScene } from "../arrival";
+import { prepareDrawsAhead } from "../webgpu-pipeline-prewarm";
 import { arrivalPreload } from "./arrival-preload";
 import { createBackgroundMotion } from "./background-motion";
 import { createDustField } from "./dust-field";
@@ -184,10 +186,7 @@ export function material(
         "gasStrength",
         "viewportHeight",
       ],
-      samplers:
-        fragmentSource === skyCubeFragment
-          ? ["skyCube", "nebula", "nebula2"]
-          : ["nebula", "nebula2"],
+      samplers: cube ? ["skyCube", "nebula", "nebula2"] : ["nebula", "nebula2"],
       needAlphaBlending: alpha,
     },
   );
@@ -495,7 +494,10 @@ export function createSpaceEnvironment(
     }
     if (planetGlow.isEnabled !== active) planetGlow.isEnabled = active;
   }
-  function add(body: SpaceBodyState, lod: PlanetLOD) {
+  const staged = new Map<string, Entry>();
+  const warmed = new WeakSet<Entry>();
+  let preparing: Entry | undefined;
+  function add(body: SpaceBodyState, lod: PlanetLOD, target = entries) {
     let lodRuntime:
       | ReturnType<typeof createNativeIceLODRuntime>
       | ReturnType<typeof createPlanetLODRuntime>
@@ -813,11 +815,66 @@ export function createSpaceEnvironment(
           (body.appearance === "volcanic" || body.recipe?.style === "volcanic"),
       ),
     };
-    entries.set(body.id, entry);
+    target.set(body.id, entry);
     return entry;
   }
   return {
     rockFades,
+    /** Keep staging out of lookups, selection, lamp occlusion and fades. Run after
+     * admission so an authorized rock can take its prepared instance first. */
+    prepareArrival(
+      next: ArrivalScene | undefined,
+      until: number,
+      motion: FogMotion,
+    ) {
+      for (const [id, entry] of staged) {
+        if (next?.rocks.some((rock) => rock.id === id)) continue;
+        staged.delete(id);
+        remove(entry);
+        if (performance.now() >= until) return false;
+      }
+      if (!next) return true;
+      const skyReady =
+        !next.region || area.prepareArrival(next.region, motion, next);
+      const scale =
+        scene.getEngine().getRenderHeight() /
+        (2 * Math.tan((scene.activeCamera?.fov ?? 0.5) / 2));
+      let ready = skyReady && !reviewedSystem.preparingArrival;
+      for (const [i, body] of next.rocks.entries()) {
+        if (entries.has(body.id)) continue;
+        if (performance.now() >= until) return false;
+        let entry = staged.get(body.id);
+        if (!entry) {
+          entry = add(body, 2, staged);
+          entry.node.setEnabled(false);
+          entry.detail?.(
+            (body.radius * scale) /
+              Math.max(
+                body.radius,
+                Math.hypot(body.x - next.x, body.y - next.y, body.height),
+              ),
+          );
+        }
+        if (warmed.has(entry)) continue;
+        if (i < 8) ready = false;
+        if (!preparing) {
+          const meshes = entry.node.getChildMeshes();
+          if (meshes.length) {
+            preparing = entry;
+            void prepareDrawsAhead(
+              scene,
+              meshes,
+              () => staged.get(body.id) === entry,
+            )
+              .then(() => warmed.add(entry))
+              .finally(() => {
+                preparing = undefined;
+              });
+          }
+        }
+      }
+      return ready;
+    },
     bodyPosition(id: string) {
       const root = entries.get(id)?.node;
       return root?.isEnabled()
@@ -840,6 +897,7 @@ export function createSpaceEnvironment(
     },
     /** The sky of a jump, a shader at a time. True when it is all there. */
     prepareJump: () => jumpSky?.prepare() ?? true,
+    prepareJumpFog: (motion: FogMotion) => area.prepareJumpFog(motion),
     /** What space is like in this picture, blended (`@sidereal/sim/ambience`), and the lightning of now. */
     get area() {
       return seen;
@@ -898,6 +956,7 @@ export function createSpaceEnvironment(
     /** Disabled/arrival celestial body meshes ready for bounded WebGPU pipeline prewarming. */
     prewarmMeshes(): AbstractMesh[] {
       const meshes = reviewedSystem.prewarmMeshes();
+      if (jumpSky) meshes.push(...jumpSky.prewarmMeshes());
       for (const entry of entries.values()) {
         if (!entry.node.isDisposed() && !entry.node.isEnabled(false)) {
           meshes.push(...entry.node.getChildMeshes());
@@ -973,6 +1032,8 @@ export function createSpaceEnvironment(
         // Of the picture before this one: at the end of a jump all is in place behind the walls.
         hidden: jumpCovers,
         quiet: !!options.quiet,
+        vx: options.vx,
+        vy: options.vy,
         reducedFlash: !!(options.reducedFlash ?? options.reducedMotion),
         lights: shine.take(foggy),
         sun: primaryLight && {
@@ -1114,9 +1175,13 @@ export function createSpaceEnvironment(
       }
       if (primaryLight) primaryLight.direction.negateToRef(light).normalize();
       wallLight.update(jumped?.light, seen.light);
-      const arrival: ArrivalAhead | undefined =
-        arrivalPreload(options, options.transitArrival, options.transitSpeed) ??
-        options.beyond;
+      const arrival: ArrivalAhead | undefined = options.beyond?.committed
+        ? options.beyond
+        : (arrivalPreload(
+            options,
+            options.transitArrival,
+            options.transitSpeed,
+          ) ?? options.beyond);
       reviewedSystem.update(
         options.bodies,
         options,
@@ -1132,6 +1197,17 @@ export function createSpaceEnvironment(
       for (const body of options.bodies) {
         if (isReviewedSystemBody(body)) continue;
         let entry = entries.get(body.id) ?? rockFades.back<Entry>(body.id);
+        const candidate = staged.get(body.id);
+        if (
+          !entry &&
+          candidate &&
+          candidate.signature ===
+            candidate.visualRevision(body, 2, false, false)
+        ) {
+          entry = candidate;
+          staged.delete(body.id);
+          rockFades.arrive(body.id, entry.node, entry.ready);
+        }
         if (entry) entries.set(body.id, entry);
         if (body.kind === "planet" && options.planetsEnabled === false) {
           setBodyRenderEnabled(entry?.node, false);
@@ -1323,6 +1399,8 @@ export function createSpaceEnvironment(
         releaseLegacyEntryGlow(entry.glowMeshes);
         entry.lodRuntime?.dispose();
       }
+      for (const entry of staged.values()) remove(entry);
+      staged.clear();
       radiationRing?.dispose();
       reviewedSystem.dispose();
       planetWorker.dispose();

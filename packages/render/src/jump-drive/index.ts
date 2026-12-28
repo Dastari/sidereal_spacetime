@@ -3,6 +3,7 @@
  * `scripts/art_library/jump_drive/build.py`. Parts of one kind (the arms, the lamps, the weights) share a
  * mesh and are drawn at once.
  */
+import { buildShadersAhead, framePassed } from "../mesh-readiness";
 import type { Animation } from "@babylonjs/core/Animations/animation";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { FresnelParameters } from "@babylonjs/core/Materials/fresnelParameters";
@@ -401,6 +402,16 @@ export async function loadJumpPart(
     thinGroups.push({ meshes, matrices, slots });
   }
   syncThinGroups(thinGroups);
+  const vapour = thinGroups.flatMap(({ meshes }) =>
+    meshes.filter((mesh) => mesh.material === puff),
+  );
+  if (vapour.length)
+    void buildShadersAhead(
+      vapour,
+      () => framePassed(scene),
+      () => !root.isDisposed(),
+      "thin",
+    );
   asset.dispose();
   for (const material of [...paint.values(), unused]) material.dispose();
   root.onDisposeObservable.addOnce(() => {

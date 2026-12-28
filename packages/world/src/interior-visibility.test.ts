@@ -42,7 +42,7 @@ import { ownInstances } from "./construction-instances";
 import { ownInteriorRooms } from "./visitor-ship";
 import { ownShipPowerDevices } from "./ship-power";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
-import { visibleCombatActions } from "./combat";
+import { visibleCombatActions } from "./combat-told";
 import { visibleGroundItemsView } from "./inventory-operations";
 import { ownItemDefinitionPins } from "./item-definition-views";
 import { visibleTractorBeamLinks } from "./tractor-beam";
@@ -865,17 +865,12 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
       "salvage-hall",
       "salvage-hold",
     ]);
+    // Owning the deck reveals every pile. Loot details require pickup reach.
     expect(
       visibleSalvageItems(ownerCtx)
         .map((s) => s.id)
         .sort(),
-    ).toEqual([
-      "salvage-item-bridge",
-      "salvage-item-bunks",
-      "salvage-item-engine",
-      "salvage-item-hall",
-      "salvage-item-hold",
-    ]);
+    ).toEqual(["salvage-item-bunks", "salvage-item-hall"]);
     expect(
       visibleTractorBeamLinks(ownerCtx)
         .map((l) => l.characterId)

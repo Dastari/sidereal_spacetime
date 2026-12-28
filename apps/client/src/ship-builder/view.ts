@@ -1,3 +1,4 @@
+import { plannedControls } from "./controls";
 import type {
   DesignerBox,
   DesignerPart,
@@ -195,6 +196,10 @@ const roomsFor = ({
   original,
   profile,
 }: ShipDesign): readonly ShipRoomStamp[] => {
+  if (!profile.kinds.length)
+    return SHIP_ROOM_STAMPS.filter(
+      (r) => !r.mounts.length && !r.fixtures.length,
+    );
   const bridge = profile.unbuilt && bridgeStamp(bridgeStampId(original.id));
   return profile.unbuilt
     ? [...(bridge ? [bridge] : []), ...SHIP_LOCK_STAMPS, ...SHIP_ROOM_STAMPS]
@@ -341,7 +346,8 @@ export function shelfGroups(
         },
       ];
     });
-  return [
+  const structureOnly = !design.profile.kinds.length;
+  const groups: DesignerPartGroup[] = [
     {
       id: "rooms",
       label: "Rooms",
@@ -442,7 +448,9 @@ export function shelfGroups(
       id: "outside",
       label: "Outside",
       icon: "thruster",
-      note: "Add or remove hull tiles inside your plan, or mount engines, side guns, and roof parts.",
+      note: structureOnly
+        ? "Add or remove hull tiles on this deck."
+        : "Add or remove hull tiles inside your plan, or mount engines, side guns, and roof parts.",
       parts: [
         {
           id: HULL_ADD_TOOL,
@@ -486,16 +494,21 @@ export function shelfGroups(
             ? {}
             : { off: "No exterior hull tile can be removed" }),
         },
-        ...parts(false, ({ id }) =>
-          design.hasPlace(id)
-            ? ""
-            : design.pieces.some(({ what }) => what === id)
-              ? "Already in every place for it"
-              : "No place for it on this ship",
-        ),
+        ...(structureOnly
+          ? []
+          : parts(false, ({ id }) =>
+              design.hasPlace(id)
+                ? ""
+                : design.pieces.some(({ what }) => what === id)
+                  ? "Already in every place for it"
+                  : "No place for it on this ship",
+            )),
       ],
     },
   ];
+  return structureOnly
+    ? groups.filter(({ id }) => id !== "machines" && id !== "furniture")
+    : groups;
 }
 
 /** Only what fits in the place of the chosen piece. */
@@ -530,6 +543,7 @@ export function numberGroups(
   now: PrefabStats,
   shield: { before: PlannedShield; now: PlannedShield },
   station = false,
+  controls?: ReturnType<typeof plannedControls>,
 ): PropertyGroup[] {
   const protects = (
     id: string,
@@ -626,6 +640,14 @@ export function numberGroups(
       fields: [
         level("power", "Power", now.powerDrawW, now.powerGenerationW),
         level("heat", "Heat", now.heatGenerationW, now.heatUsableW),
+        ...(controls
+          ? [
+              {
+                ...plain("controls", "Controls", controls.text),
+                ...(controls.add && { tone: "warning" as const }),
+              },
+            ]
+          : []),
         ...(now.heatUsableW < now.heatDissipationW
           ? [
               {
@@ -797,7 +819,17 @@ export function orderView(
   const place = (p: VesselPiece, ship = design.ship) =>
       roomAt(ship, p) ?? "ON THE HULL",
     left = Object.keys(order.left).length ? order.left : undefined;
+  const controls = plannedControls(design.ship, design.catalog.revision);
   const changes: ChangeItem[] = [
+    ...(!design.ship.station && controls.advice
+      ? [
+          {
+            id: "controls",
+            group: `${controls.text} controls in use`,
+            label: controls.advice,
+          },
+        ]
+      : []),
     ...(design.profile.unbuilt
       ? [
           {

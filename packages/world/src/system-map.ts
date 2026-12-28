@@ -246,6 +246,19 @@ function activeAdmissions(ctx: ReadContext) {
   }
   return [...ctx.db.worldAdmission.by_owner.filter(ctx.sender)];
 }
+/** The map of a system is large and nearly always the same as the last time. */
+let lastScape = { json: "", backgroundId: "", regionsJson: "" };
+function scapeOf(json: string) {
+  if (lastScape.json !== json) {
+    const doc = JSON.parse(json) as SystemMapDocument;
+    lastScape = {
+      ...{ json, backgroundId: doc.backgroundId },
+      regionsJson: JSON.stringify(spaceRegion(doc)),
+    };
+  }
+  const { backgroundId, regionsJson } = lastScape;
+  return { backgroundId, regionsJson };
+}
 export function admittedSystemScapes(ctx: ReadContext) {
   const ids = new Set<string>();
   for (const a of activeAdmissions(ctx)) {
@@ -261,19 +274,12 @@ export function admittedSystemScapes(ctx: ReadContext) {
     )
       ids.add(a.systemId);
   }
-  return [...ids].flatMap((id) => {
-    const row = ctx.db.systemMapDefinition.id.find(id);
-    if (!row) return id === starterScape.id ? [starterScape] : [];
-    const doc = JSON.parse(row.documentJson) as SystemMapDocument;
-    // Geometry and public presentation only: no resources, body roster or edit history.
-    return [
-      {
-        id,
-        backgroundId: doc.backgroundId,
-        regionsJson: JSON.stringify(spaceRegion(doc)),
-      },
-    ];
-  });
+  return [...ids].flatMap((id) => systemScape(ctx, id) ?? []);
+}
+export function systemScape(ctx: ReadContext, id: string) {
+  const row = ctx.db.systemMapDefinition.id.find(id);
+  if (!row) return id === starterScape.id ? starterScape : undefined;
+  return { id, ...scapeOf(row.documentJson) };
 }
 
 /** The rocks of all fields of this map, in place of those that were there. */
@@ -597,16 +603,7 @@ export const nearbyFieldProjection = t.row("NearbyFieldAsteroid", {
 });
 /** Resource occurrences remain private until a future scanning/mining permission contract. */
 export function nearbyFieldAsteroids(ctx: ReadContext) {
-  const result: {
-    id: string;
-    systemId: string;
-    x: number;
-    y: number;
-    height: number;
-    radius: number;
-    seed: number;
-    distSq: number;
-  }[] = [];
+  const result: ReturnType<typeof fieldRocksAt> = [];
   for (const admission of activeAdmissions(ctx)) {
     const actor = ctx.db.character.id.find(admission.characterId),
       ship = shipMotionOf(ctx.db, admission.shipId);
@@ -618,57 +615,74 @@ export function nearbyFieldAsteroids(ctx: ReadContext) {
       ship.systemId !== admission.systemId
     )
       continue;
-    const from = vicinityOf(ctx.db, ship),
-      inStation = rockInStation(ctx.db, ctx.sender, ship.systemId);
-    const lookout = fieldRockHorizon(ctx.db, ship.systemId, from);
-    // Legacy fields have rows. Use their actual bounds so a map with
-    // only procedural fields needs no legacy rock lookups.
-    const legacy = lookout.compiled?.legacy;
-    const cells = new Map<string, { cellX: number; cellY: number }>();
-    for (const { field, bounds } of legacy ?? [])
-      for (const cell of lookout.cellsFor(bounds, field.maxRadius))
-        cells.set(cell.cellX + "," + cell.cellY, cell);
-    const table = ctx.db.fieldAsteroid;
-    const search = legacy
-      ? cells.values()
-      : neighboringSpatialCells(placedCellOf(from)?.() ?? spatialCell(from));
-    for (const { cellX, cellY } of search)
-      for (const rock of table.by_cell.filter([
-        ship.systemId,
-        BigInt(cellX),
-        BigInt(cellY),
-      ])) {
-        if (lookout.sees(rock) && !inStation(rock))
-          result.push({
-            id: rock.id,
-            systemId: rock.systemId,
-            x: rock.x,
-            y: rock.y,
-            height: rock.height,
-            radius: rock.radius,
-            seed: rock.seed,
-            distSq: (rock.x - from.x) ** 2 + (rock.y - from.y) ** 2,
-          });
-      }
-    // Procedural fields generate deterministically on demand with zero static rows.
-    for (const rock of nearbyProceduralFieldRocks(
-      ctx.db,
-      ship.systemId,
-      from,
-      inStation,
-      lookout,
-    )) {
-      result.push({
-        id: rock.id,
-        systemId: ship.systemId,
-        x: rock.x,
-        y: rock.y,
-        height: rock.height,
-        radius: rock.radius,
-        seed: rock.seed,
-        distSq: (rock.x - from.x) ** 2 + (rock.y - from.y) ** 2,
-      });
+    result.push(...fieldRocksAt(ctx, ship.systemId, vicinityOf(ctx.db, ship)));
+  }
+  return result;
+}
+export function fieldRocksAt(
+  ctx: ReadContext,
+  systemId: string,
+  from: { x: number; y: number },
+) {
+  const result: {
+    id: string;
+    systemId: string;
+    x: number;
+    y: number;
+    height: number;
+    radius: number;
+    seed: number;
+    distSq: number;
+  }[] = [];
+  const inStation = rockInStation(ctx.db, ctx.sender, systemId);
+  const lookout = fieldRockHorizon(ctx.db, systemId, from);
+  // Legacy fields have rows. Use their actual bounds so a map with
+  // only procedural fields needs no legacy rock lookups.
+  const legacy = lookout.compiled?.legacy;
+  const cells = new Map<string, { cellX: number; cellY: number }>();
+  for (const { field, bounds } of legacy ?? [])
+    for (const cell of lookout.cellsFor(bounds, field.maxRadius))
+      cells.set(cell.cellX + "," + cell.cellY, cell);
+  const table = ctx.db.fieldAsteroid;
+  const search = legacy
+    ? cells.values()
+    : neighboringSpatialCells(placedCellOf(from)?.() ?? spatialCell(from));
+  for (const { cellX, cellY } of search)
+    for (const rock of table.by_cell.filter([
+      systemId,
+      BigInt(cellX),
+      BigInt(cellY),
+    ])) {
+      if (lookout.sees(rock) && !inStation(rock))
+        result.push({
+          id: rock.id,
+          systemId: rock.systemId,
+          x: rock.x,
+          y: rock.y,
+          height: rock.height,
+          radius: rock.radius,
+          seed: rock.seed,
+          distSq: (rock.x - from.x) ** 2 + (rock.y - from.y) ** 2,
+        });
     }
+  // Procedural fields generate deterministically on demand with zero static rows.
+  for (const rock of nearbyProceduralFieldRocks(
+    ctx.db,
+    systemId,
+    from,
+    inStation,
+    lookout,
+  )) {
+    result.push({
+      id: rock.id,
+      systemId: systemId,
+      x: rock.x,
+      y: rock.y,
+      height: rock.height,
+      radius: rock.radius,
+      seed: rock.seed,
+      distSq: (rock.x - from.x) ** 2 + (rock.y - from.y) ** 2,
+    });
   }
   return result
     .sort((a, b) => a.distSq - b.distSq || a.id.localeCompare(b.id))

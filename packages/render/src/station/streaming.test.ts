@@ -93,7 +93,9 @@ it("shows a room when its parts are there, and asks for all of them at once", ()
 
   // One room is missing: the others are there, and in play it comes in later.
   late = [...all.rooms.visible].at(-1)!;
-  look();
+  // A slow computer needs more than one of these looks for the rest.
+  const others = all.rooms.visible.size - 1;
+  for (let i = 0; i < 100 && view.rooms.visible.size < others; i++) look();
   expect(view.settled()).toBe(false);
   view.update({ ...atrium, dt: 0.1 });
   expect(view.settled()).toBe(false);
@@ -102,7 +104,13 @@ it("shows a room when its parts are there, and asks for all of them at once", ()
   expect(view.rooms.visible.size).toBe(all.rooms.visible.size - 1);
   const missing = late;
   late = "";
-  view.update({ ...atrium, dt: 0.1 });
+  // Nobody stands in it, so it is built over some frames and then shown.
+  for (let i = 0; i < 1000 && !view.rooms.visible.has(missing); i++) {
+    view.update({ ...atrium, dt: 0.1 });
+    expect(view.rooms.visible.size).toBeGreaterThanOrEqual(
+      all.rooms.visible.size - 1,
+    );
+  }
   expect(view.rooms.node(missing)?.isEnabled()).toBe(true);
   expect(view.settled()).toBe(true);
   whole.engine.dispose();
@@ -506,6 +514,26 @@ it("patches a newly visible visitor room without replacing the deck underfoot", 
   }
 });
 
+it("keeps late gear hidden even if the visibility row missed every transit frame", () => {
+  const { scene, engine } = setup();
+  const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
+  const exterior = createStationExteriors(scene, { fadeInMs: 600 });
+  const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  let now = 0;
+  const clock = vi
+    .spyOn(performance, "now")
+    .mockImplementation(() => (now += 0.25));
+  try {
+    exterior.update([pose], pose, undefined, camera, 720);
+    expect(exterior.assembling("k")).toBe(true);
+    expect(exterior.root("k")!.isEnabled()).toBe(false);
+  } finally {
+    clock.mockRestore();
+    exterior.dispose();
+    engine.dispose();
+  }
+});
+
 it("finishes arrival exteriors behind a disabled root even when the jump ends early", () => {
   const { scene, engine } = setup();
   const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
@@ -533,14 +561,19 @@ it("finishes arrival exteriors behind a disabled root even when the jump ends ea
     expect(exterior.assembling("k")).toBe(true);
     let partial = false,
       frames = 0;
+    const cargoCounts = new Set<number>();
     while (!root.isEnabled() && ++frames < 5000) {
       const children = root.getChildMeshes();
+      const cargo = children.filter((m) => m.name.startsWith("station:cargo:"));
+      if (cargo.length) cargoCounts.add(cargo.length);
       if (children.length) partial = true;
       expect(children.some((m) => m.isEnabled())).toBe(false);
       draw();
     }
     expect(frames).toBeLessThan(5000);
     expect(partial).toBe(true);
+    // The cargo hall itself must yield between meshes, under the hidden root.
+    expect(cargoCounts.size).toBeGreaterThan(1);
     expect(exterior.assembling("k")).toBe(false);
     const shell = scene.getMeshByName("station-exterior:shell")!;
     expect(shell.visibility).toBe(0);
@@ -567,6 +600,59 @@ it("finishes arrival exteriors behind a disabled root even when the jump ends ea
         ]);
     expect(describe("k", exterior)).toEqual(describe("immediate", reference));
     reference.dispose();
+  } finally {
+    exterior.dispose();
+    engine.dispose();
+  }
+});
+
+it("never draws a staged shell until admitted and reuses its geometry", () => {
+  const { scene, engine } = setup();
+  const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
+  const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  const exterior = createStationExteriors(scene);
+  try {
+    exterior.prepare([pose], Infinity);
+    const root = exterior.root(pose.id)!;
+    const shell = scene.getMeshByName("station-exterior:shell")!;
+    expect(shell).toBeDefined();
+    exterior.update(
+      [],
+      pose,
+      undefined,
+      camera,
+      720,
+      pose,
+      true,
+      false,
+      "background",
+      Date.now(),
+      false,
+      true,
+      [pose],
+    );
+    expect(shell.isEnabled()).toBe(false);
+    exterior.update([pose], pose, undefined, camera, 720);
+    expect(exterior.root(pose.id)).toBe(root);
+    expect(shell.isEnabled()).toBe(true);
+    exterior.update(
+      [],
+      pose,
+      undefined,
+      camera,
+      720,
+      pose,
+      true,
+      false,
+      "background",
+      Date.now(),
+      false,
+      true,
+      [pose],
+    );
+    expect(shell.isEnabled()).toBe(false);
+    exterior.update([], pose, undefined, camera, 720);
+    expect(exterior.root(pose.id)).toBeUndefined();
   } finally {
     exterior.dispose();
     engine.dispose();

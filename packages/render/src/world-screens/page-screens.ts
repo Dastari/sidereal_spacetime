@@ -27,6 +27,7 @@ import {
 import type { PageScreenPlace } from "@sidereal/sim/page-screens";
 import { CanvasTexture } from "../canvas-texture";
 import { setMeshRole } from "../mesh-roles";
+import { buildWhenQuiet } from "../shader-keeping";
 import { readingDistance } from "./reading-distance";
 import type { ScreenDrawing } from "./drawing";
 import { createPageGlass, createScreenGlass, glassPart } from "./glass";
@@ -389,6 +390,28 @@ export function attachPageScreens(
       way = 0;
     }
   }
+  /** Glass and light of a page, for their shaders: the first screen may be a long way off. */
+  let sample:
+    { page: Glass["page"]; light: NonNullable<Shown["light"]> } | undefined;
+  const forget = buildWhenQuiet(scene, () => {
+    if (!sample) {
+      const size = { widthM: 1, heightM: 1, shape: "flat" as const },
+        name = "page-screen sample";
+      sample = {
+        page: createScreenGlass(
+          scene,
+          glassPart(scene, name, size, { x: 0, y: 0, w: 1, h: 1 }, LIFT_M),
+          undefined,
+        ),
+        light: createScreenLight(scene, name, { ...size, wallM: PANEL_M }),
+      };
+      for (const { mesh } of [sample.page, sample.light]) {
+        mesh.parent = parent;
+        mesh.setEnabled(false);
+      }
+    }
+    return [sample.page.mesh, sample.light.mesh];
+  });
   const middle = new Vector3(),
     front = new Vector3(),
     upward = new Vector3(),
@@ -670,6 +693,9 @@ export function attachPageScreens(
     dispose() {
       scene.onAfterRenderCameraObservable.remove(watch);
       for (const own of [...shown.values()]) remove(own);
+      forget();
+      sample?.page.dispose();
+      sample?.light.dispose();
       housing.dispose();
     },
   };

@@ -85,6 +85,10 @@ import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
 import * as chat from "./player-chat";
 import { clean as plainText } from "./plain-text";
 import * as crewPasses from "./crew-passes";
+import * as crewReaders from "./crew-readers";
+import * as shotsTold from "./ship-shots-told";
+import * as combatTold from "./combat-told";
+import * as crewLooks from "./crew-looks";
 import * as crewSpots from "./crew-spots";
 import * as areaPasses from "./area-passes";
 import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
@@ -154,6 +158,8 @@ import { queueWayfarerFixedMainCorrection } from "./wayfarer-fixed-main-migratio
 import * as crewStanceRules from "./crew-stance";
 import { crewStance } from "./crew-stance-tables";
 import * as crewWorkRules from "./crew-work";
+import * as roster from "./roster-arrival";
+import { stationPeopleSeenFromSpace } from "./station-outside";
 import { crewWork } from "./crew-work-tables";
 import * as crewCarryRules from "./crew-carry";
 import { crewCarry, crewCarryStep } from "./crew-carry-tables";
@@ -229,6 +235,8 @@ import { tablesWithoutQueryBuilder } from "./view-query-builder";
 import { nearbyFieldRocksForMover, stepFieldRespawns } from "./asteroid-fields";
 import { cruiseObstacles } from "./cruise-obstacles";
 import { endField } from "./supercruise";
+import { cruiseArrival } from "./arrival-cruise";
+import { endArrival } from "./arrival-flight";
 import {
   nearbyFieldRockVeinProjection,
   ownShipMiningNoticeProjection,
@@ -900,6 +908,13 @@ import {
   visibleShipJumpDriveProjection,
 } from "./jump-drive-tables";
 import { admitCall, answered, isOwnStep, refusalOf } from "./call-guard";
+import {
+  shipArrival,
+  shipArrivalRocks,
+  arrivalProjection,
+} from "./arrival-tables";
+import { arrivalReady } from "./arrival-ready";
+import { ownArrivalScenery as arrivalScenery } from "./arrival-scenery";
 import * as jumpDrive from "./jump-drive";
 import { makeRoomForReceipt } from "./receipt-limits";
 import { isShipInTheLight } from "./gate-hold";
@@ -1256,6 +1271,9 @@ const db = schema(
     shipDisruption,
     shipMountActivation,
     shipMountTrace,
+    shipTraceTold: shotsTold.shipTraceTold,
+    shipBarrelTold: shotsTold.shipBarrelTold,
+    shipShotDue: shotsTold.shipShotDue,
     shipLoadedTubes,
     shipAmmoSpent,
     shipAmmoTest,
@@ -1351,8 +1369,14 @@ const db = schema(
     chatWriter: chat.chatWriter,
     crewPassSwitch: crewPasses.crewPassSwitch,
     crewReady: crewPasses.crewReady,
+    rosterArrival: roster.rosterArrival,
     stationSeen: crewPasses.stationSeen,
+    crewLook: crewLooks.crewLook,
+    crewDeed: crewLooks.crewDeed,
     crewSpot: crewSpots.crewSpot,
+    crewSpotRoom: crewSpots.crewSpotRoom,
+    crewPassGroup: crewReaders.crewPassGroup,
+    crewReader: crewReaders.crewReader,
     areaPassSwitch,
     areaReady,
     shipArea,
@@ -1505,6 +1529,8 @@ const db = schema(
     transitGateReceipt,
     shipTow,
     rescueSuit,
+    shipArrival,
+    shipArrivalRocks,
     shipJumpDrive,
     shipJumpDriveReceipt,
     medkitUse,
@@ -1829,6 +1855,10 @@ export const init = db.init((ctx) => {
   // never on a module update.
   sharedWorld.ensureCanonicalSystem(ctx.db);
 });
+export const arriveFromRoster = db.reducer(
+  { characterId: t.string() },
+  auth.gameAction(roster.arriveFromRoster),
+);
 export const enterLab = db.reducer({ name: t.string() }, (ctx, { name }) => {
   auth.requireGame(ctx);
   const clean = plainText(name);
@@ -1927,7 +1957,11 @@ export const setSupercruise = db.reducer(
       if (current) {
         // The field runs down and leaves the ship in ordinary cruise.
         const cruises = endField(ctx.db, shipId);
-        if (!cruises) ctx.db.shipTransit.shipId.delete(shipId);
+        if (!cruises) {
+          ctx.db.shipTransit.shipId.delete(shipId);
+          if (ctx.db.shipArrival.shipId.find(shipId)?.mode === "cruise")
+            endArrival(ctx, shipId);
+        }
         wakeShip(ctx.db, shipId);
         const prior = ctx.db.input.characterId.find(actor.id);
         if (prior)
@@ -3076,6 +3110,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           watch: (at) => driftWatch(ctx.db, at),
         },
         transit: {
+          arrival: (flight, update) => cruiseArrival(ctx, flight, update),
           read: (shipId) =>
             hasTransit ? ctx.db.shipTransit.shipId.find(shipId) : undefined,
           write: (row) => {
@@ -3334,6 +3369,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stepStationGunStores(ctx, previous?.last);
     missiles.stepMissileFlights(ctx);
     rockShots.stepRockShots(ctx);
+    shotsTold.stepShotsTold(ctx);
     stationHatches.stepStationHatches(ctx);
     eva.stepEva(ctx);
     // Legacy rows remain preserved for explicit validated migration. A missing
@@ -3450,6 +3486,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
     crewSpots.stepCrewSpots(ctx);
+    crewLooks.stepCrewLooks(ctx);
+    crewReaders.stepCrewReaders(ctx, secondChanged);
     screenFeeds.checkScreenWatchers(ctx);
     screenUseRules.checkScreenUse(ctx);
     if (!asleep && secondChanged) {
@@ -3917,9 +3955,12 @@ export const reloadWeapon = db.reducer(
  * reload, stun) of every body on the viewer's deck, the viewer included; see combat.ts. */
 export const visibleCombatActions = db.view(
   { name: "visible_combat_actions", public: true },
-  t.array(combat.combatActionProjection),
+  t.array(combatTold.combatActionProjection),
   auth.gameView((ctx) =>
-    combat.visibleCombatActions(ctx, passengerViews.visibleInteriorBodies(ctx)),
+    combatTold.visibleCombatActions(
+      ctx,
+      passengerViews.bodiesToTell(ctx, "fight"),
+    ),
   ),
 );
 
@@ -4910,8 +4951,9 @@ export const visibleActiveEffects = db.view(
   auth.gameView((ctx) =>
     itemEffects.visibleActiveEffects(
       ctx,
-      passengerViews.visibleInteriorBodies(ctx),
+      passengerViews.bodiesToTell(ctx, "fight"),
       drones.arenasInSight(ctx),
+      stationPeopleSeenFromSpace(ctx),
     ),
   ),
 );
@@ -5828,6 +5870,31 @@ export const roomCrew = db.anonymousView(
   { pass: t.string() },
   t.array(passengerViews.interiorCrewProjection),
   (ctx, args) => crewPasses.roomCrew(placedContext(ctx), args),
+);
+/** Looks, last actions and effects of the same people, for the same pass (#2544). */
+export const roomLooks = db.anonymousView(
+  { name: "room_looks", public: true },
+  { pass: t.string() },
+  t.array(crewPresentation.crewPresentationProjection),
+  (ctx, args) => crewPasses.roomLooks(placedContext(ctx), args),
+);
+export const roomActions = db.anonymousView(
+  { name: "room_actions", public: true },
+  { pass: t.string() },
+  t.array(combatTold.combatActionProjection),
+  (ctx, args) => crewPasses.roomActions(placedContext(ctx), args),
+);
+export const roomEffects = db.anonymousView(
+  { name: "room_effects", public: true },
+  { pass: t.string() },
+  t.array(itemEffects.activeEffectProjection),
+  (ctx, args) => crewPasses.roomEffects(placedContext(ctx), args),
+);
+export const roomDrones = db.anonymousView(
+  { name: "room_drones", public: true },
+  { pass: t.string() },
+  t.array(droneTables.droneProjection),
+  (ctx, args) => crewPasses.roomDrones(placedContext(ctx), args),
 );
 export const currentInteriorCrew = db.view(
   { name: "current_interior_crew", public: true },
@@ -7484,6 +7551,18 @@ export const cancelShipTransit = db.reducer(
     gateId: t.string(),
   },
   operatorOrGameAction(transitGate.cancelShipTransit),
+);
+export const signalArrivalReady = db.reducer(
+  { startMicros: t.u64() },
+  (ctx, { startMicros }) => {
+    auth.requireGame(ctx);
+    arrivalReady(ctx, startMicros);
+  },
+);
+export const ownArrivalScenery = db.view(
+  { name: "own_arrival_scenery", public: true },
+  t.array(arrivalProjection),
+  auth.gameView(arrivalScenery),
 );
 export const visibleShipJumpDrives = db.view(
   { name: "visible_ship_jump_drives", public: true },

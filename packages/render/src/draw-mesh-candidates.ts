@@ -1,5 +1,6 @@
 import type { Scene } from "@babylonjs/core/scene";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { isStaticMaterialUse } from "./static-material-freeze";
 
 export type MaterialUseScan = {
@@ -8,6 +9,10 @@ export type MaterialUseScan = {
   readonly eligible: readonly boolean[];
   readonly length: number;
 };
+
+/** Pictures after which a hidden owner of instances is visited again although none of them is shown. Its shader
+ * is then ready when they come back. The owners take turns, so that no picture has to visit many. */
+const HIDDEN_OWNER_EVERY = 32;
 
 /** Cheap admission before Babylon's readiness, world/bounds and LOD work.
  * Membership stays live: hidden banks return on their first visible frame.
@@ -29,63 +34,64 @@ export function createDrawMeshCandidates(
     eligible: materialEligible,
     length: 0,
   };
-  /** Positive in the pass where it was found on, negative where off. Emptying
-   * the map would make it anew three times in every frame. */
-  const parentEnabled = new Map<unknown, number>();
-  let pass = 0;
-  let lastParent: unknown = null;
-  let lastParentEnabled = true;
-  const isParentEnabled = (parent: AbstractMesh["parent"]): boolean => {
-    if (!parent) return true;
-    if (parent === lastParent) return lastParentEnabled;
-    const found = parentEnabled.get(parent);
-    let on = found === pass;
-    if (!on && found !== -pass) {
-      on = parent.isEnabled();
-      parentEnabled.set(parent, on ? pass : -pass);
-    }
-    lastParent = parent;
-    lastParentEnabled = on;
-    return on;
-  };
-  const resetParentCache = () => {
-    // Now and then, so that it does not keep what has left the scene.
-    if (++pass % 1000 === 0) parentEnabled.clear();
-    lastParent = null;
-    lastParentEnabled = true;
-  };
+  // Babylon hands the state of a parent down when it is switched or changed, so this one look also
+  // leaves out all children of a hidden bank.
   const drawable = (mesh: AbstractMesh) =>
-    mesh.isEnabled(false) &&
+    mesh.isEnabled() &&
     mesh.isVisible &&
-    isParentEnabled(mesh.parent) &&
     mesh.visibility > 0 &&
     !mesh.isDisposed();
-  let disposed = false;
+  /** No camera draws a mesh without a layer. It is an original whose batch stands in for it, or a shape for
+   * the glow or a shadow, and those passes bring their own materials. */
+  const drawn = (mesh: AbstractMesh) => mesh.layerMask !== 0 && drawable(mesh);
+  let disposed = false,
+    turn = 0;
+  /** The mesh at each place in the list when it was last looked at closely. */
+  const metAt: AbstractMesh[] = [];
+  /** Meshes that are prepared even when hidden, nearly all for their instances, and the turn of the last time. */
+  const owners = new Map<AbstractMesh, number>();
   const candidates: Scene["getActiveMeshCandidates"] = function () {
     const upstream = previous.call(scene);
     // A custom selector can have observable side effects even for hidden uses.
     if (disposed || !enabled() || typeof scene.customLODSelector === "function")
       return upstream;
-    resetParentCache();
     emitters.clear();
     for (const system of scene.particleSystems)
       if (system.isStarted()) emitters.add(system.emitter);
     result.length = 0;
+    turn++;
+    const prepare = (owner: AbstractMesh) => {
+      if (owners.get(owner) === turn) return;
+      owners.set(owner, turn);
+      result.data[result.length++] = owner;
+    };
     for (let i = 0; i < upstream.length; i++) {
       const mesh = upstream.data[i];
+      // Zero masks belong to offscreen passes or originals drawn in a
+      // batch. Explicit glow and shadow lists still visit their own meshes.
+      if (drawn(mesh)) {
+        // An instance reads the place and the shader of its owner, which is hidden as a rule.
+        if (mesh.isAnInstance) prepare((mesh as InstancedMesh).sourceMesh);
+        if (mesh.hasInstances || owners.has(mesh)) prepare(mesh);
+        else result.data[result.length++] = mesh;
+        continue;
+      }
       if (
-        // Zero masks belong to offscreen passes or originals drawn in a
-        // batch. Explicit glow and shadow lists still visit their own meshes.
-        (mesh.layerMask !== 0 && drawable(mesh)) ||
-        // Hidden shader owners still reset their hardware instance batches.
-        mesh.hasInstances ||
-        mesh.hasThinInstances ||
-        emitters.has(mesh) ||
+        (emitters.size > 0 && emitters.has(mesh)) ||
         mesh.actionManager?.hasSpecificTriggers2(12, 13)
       )
-        result.data[result.length++] = mesh;
+        prepare(mesh);
+      else if (metAt[i] !== mesh || (i + turn) % HIDDEN_OWNER_EVERY === 0) {
+        metAt[i] = mesh;
+        if (mesh.hasInstances || mesh.hasThinInstances) prepare(mesh);
+      }
     }
+    metAt.length = upstream.length;
     result.data.length = result.length;
+    // Else the glow or a shadow would still find the instances of the last picture that showed them.
+    for (const [owner, prepared] of owners)
+      if (owner.isDisposed()) owners.delete(owner);
+      else if (prepared !== turn) owner._preActivate();
     return result;
   };
   scene.getActiveMeshCandidates = candidates;
@@ -96,7 +102,6 @@ export function createDrawMeshCandidates(
     // returning mesh by a frame. Buffers belong to separate consumers.
     receivers() {
       if (!enabled()) return scene.meshes;
-      resetParentCache();
       // Written over, not emptied: an emptied list gives its memory back.
       let len = 0;
       const meshes = scene.meshes;
@@ -109,12 +114,11 @@ export function createDrawMeshCandidates(
     },
     materialUses() {
       if (!enabled()) return scene.meshes;
-      resetParentCache();
       let len = 0;
       const meshes = scene.meshes;
       for (let i = 0; i < meshes.length; i++) {
         const mesh = meshes[i];
-        if (drawable(mesh) || !isStaticMaterialUse(mesh))
+        if (drawn(mesh) || !isStaticMaterialUse(mesh))
           materialUses[len++] = mesh;
       }
       materialUses.length = len;
@@ -123,12 +127,11 @@ export function createDrawMeshCandidates(
     /** `hidden`: also the hidden uses that keep a shared material live. */
     materialUseScan(hidden = true): MaterialUseScan | undefined {
       if (!enabled()) return undefined;
-      resetParentCache();
       let len = 0;
       const meshes = scene.meshes;
       for (let i = 0; i < meshes.length; i++) {
         const mesh = meshes[i];
-        const vis = drawable(mesh);
+        const vis = drawn(mesh);
         if (!vis && !hidden) continue;
         const elig = isStaticMaterialUse(mesh);
         if (vis || !elig) {
@@ -151,8 +154,9 @@ export function createDrawMeshCandidates(
         scene.getActiveMeshCandidates = previous;
       result.data.length = result.length = 0;
       emitters.clear();
-      parentEnabled.clear();
-      receivers.length =
+      owners.clear();
+      metAt.length =
+        receivers.length =
         materialUses.length =
         materialVisible.length =
         materialEligible.length =

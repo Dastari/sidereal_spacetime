@@ -1,6 +1,11 @@
-import { createEntryBeam } from "./entry-beam";
+import { visiblePipelines } from "./visible-pipelines";
+import { createRosterArrivals, type ArrivalCue } from "./roster-arrivals";
 import { qualitySession } from "./quality-session";
-import { setSceneQuality, type QualityControls } from "./quality-presets";
+import {
+  fightDetail,
+  setSceneQuality,
+  type QualityControls,
+} from "./quality-presets";
 import type { SeenGiant } from "./mining/look/giants";
 import type { ShipStrike } from "./environment/area-strike";
 import type { AreaView } from "./environment/area-view";
@@ -34,6 +39,7 @@ import {
 } from "./space-projection";
 import { aimAtPart } from "./aimed-part";
 import { readShipWounds } from "@sidereal/sim/ship-wounds";
+import { createHangarZoom, roomFillsView } from "./hangar-zoom";
 import { createHelmAim, pointerHeading, type PilotMount } from "./helm-aim";
 import { createStruckQuery } from "./struck-surface";
 import type { MountAudio } from "./game-sound";
@@ -53,12 +59,7 @@ import { createDeckInUse } from "./deck-in-use";
 import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
-import {
-  buildShadersAhead,
-  framePassed,
-  renderRootMeshes,
-  renderRootReady,
-} from "./mesh-readiness";
+import { renderRootMeshes, renderRootReady } from "./mesh-readiness";
 import { installBabylonDownloads } from "./babylon-downloads";
 import { fetchWorldFiles } from "./entry-files";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
@@ -88,6 +89,7 @@ import {
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { celestialObservationRadius } from "./environment/reviewed-star-catalog";
 import { createFlightActiveSet } from "./flight-active-set";
+import { guardFrames } from "./frame-guard";
 import { createDrawMeshCandidates } from "./draw-mesh-candidates";
 import { createFastSnapshot } from "./fast-snapshot";
 import {
@@ -126,13 +128,15 @@ import {
   createLocalLightBudget,
   type LocalLightLimit,
 } from "./local-light-budget";
-import { createAntialiasing } from "./antialiasing-pipeline";
+import { prepareWorldAntialiasing } from "./antialiasing-pipeline";
 import { createTargetView } from "./target-view";
 import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
 import { guardShaderDisposal } from "./shader-disposal";
 import { damageShaderSamples } from "./machine-damage";
-import { keepShaders, quietMeshes } from "./shader-keeping";
+import { shaderBudget, shaderFrameBusy } from "./shader-budget";
+import { createViewCalm } from "./view-calm";
+import { createQuietBuild, keepShaders } from "./shader-keeping";
 import {
   guardTextureBindingFailure,
   readRenderBackend,
@@ -153,7 +157,6 @@ import {
   type WebGPUPipelinePrewarmBudget,
   type WebGPUPipelinePrewarmSnapshot,
   type WebGPUPipelinePrewarmTag,
-  enqueueWebGPUPipelinePrewarm,
 } from "./webgpu-pipeline-prewarm";
 export {
   WEBGPU_ASYNC_PIPELINES_STORAGE_KEY,
@@ -378,6 +381,8 @@ import {
 } from "./camera-motion";
 import { createSpaceEnvironment, type SpaceBodyState } from "./environment";
 export type { SpaceBodyState };
+import { arrivalDock, arrivalWork, type ArrivalScene } from "./arrival";
+export type { ArrivalScene };
 export type { ShipStrike };
 import {
   createStationExteriors,
@@ -402,7 +407,11 @@ import {
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { createStationAhead, type StationDoorstep } from "./station/ahead";
 import { createStationInspector } from "./station/inspect";
-import { createStationVessel, type StationVessel } from "./station/vessel";
+import {
+  createStationVessel,
+  seatStationAhead,
+  type StationVessel,
+} from "./station/vessel";
 import { arrivalView, createLastPicture } from "./last-picture";
 import { createVesselAhead } from "./vessel-ahead";
 import type { ShopStock } from "./station-shops/attach";
@@ -637,6 +646,7 @@ export type SceneState = {
   combatActions?: readonly CombatActionState[];
   /** Fires, knock-outs and shields on bodies and drones in view (visible_active_effects). */
   itemEffects?: readonly BodyEffect[];
+  arrivals?: readonly ArrivalCue[];
   /** Bodies in view that are using a medkit, own included (visible_medkit_use). */
   medkitUses?: readonly MedkitUseState[];
   /** Skills at work on bodies in view (#471). */
@@ -663,6 +673,8 @@ export type SceneState = {
   inspect: boolean;
   grid: boolean;
   seated?: boolean;
+  /** Which transition is within reach on this deck. Scheduling only. */
+  nextView?: "helm" | "eva";
   seatFacing?: number;
   seatContact?: SeatContact;
   sprinting?: boolean;
@@ -801,6 +813,8 @@ export interface WorldOptions {
   shareTemperateInvariantBanks?: boolean;
   instanceStaticAsteroids?: boolean;
   sharedWorld?: {
+    arrival?: () => ArrivalScene | undefined;
+    arrivalReady?: (startMicros: bigint) => void;
     bodies: (nowMs: number) => readonly SpaceBodyState[] | undefined;
     /** Lane lights, gates and collars of the station nearby. */
     docks?: () => StationDockingState | undefined;
@@ -902,6 +916,9 @@ export interface WorldOptions {
   ) => void;
   /** The rooms round the player are built and on the picture. */
   onDeckShown?: (id: string) => void;
+  /** Every picture has failed for a while, or one has come to its end again. The game's own interface is part
+   * of the picture, so whatever is said about it needs a place of its own. */
+  onPictureStuck?: (stuck: boolean) => void;
   /** Pieces that were missing from the ship or station came after all. `setVessel` with
    * the same place builds it again; the one from before stays until then. */
   onVesselOutdated?: () => void;
@@ -936,6 +953,8 @@ export function createWorld(
 /** Build stations and prepare EVA in slices under the cover, so the
  * character and the bar on the loading screen keep moving. */
 const LOAD_SLICE_MS = 8;
+/** Milliseconds of one picture for the shaders of clothes that were just put on. */
+const SUIT_MS = 2;
 /** Nobody walks this far between two states. */
 const RELOCATED_M = 8;
 /** No ship, for sets that are usually empty. */
@@ -1074,7 +1093,28 @@ async function buildWorld(
   let lastPipelineTargetRevision = -1;
   let evaPrewarmDirty = true;
   let prepareEva = !engine.isWebGPU && !!options.sharedWorld?.ships;
-  let suitMeshes: AbstractMesh[] | undefined;
+  /** What the player wears and what has no shaders for outside yet. */
+  let suitMeshes: AbstractMesh[] = [];
+  /** Another number whenever something is put on or taken off. */
+  let clothes = 0;
+  const suited = new WeakSet<AbstractMesh>();
+  /** True when each of them had its turn. */
+  const suitUp = (ms: number) => {
+    const until = performance.now() + ms,
+      waiting: AbstractMesh[] = [];
+    while (
+      suitMeshes.length &&
+      performance.now() < until &&
+      (firstFrame || !shaderFrameBusy(scene))
+    ) {
+      const mesh = suitMeshes.pop()!;
+      if (deckLight.prepareOutside(mesh)) suited.add(mesh);
+      else waiting.push(mesh);
+    }
+    const all = !suitMeshes.length;
+    suitMeshes.push(...waiting);
+    return all;
+  };
   let arrivalFeedTick = 0;
   let parkedEvaRoot: TransformNode | undefined;
   configureShipGlass(scene, pageUrl?.searchParams);
@@ -1122,6 +1162,11 @@ async function buildWorld(
   camera.minZ = 0.1;
   camera.maxZ = 1600;
   options.onScene?.(scene);
+  const finishAntialiasing = prepareWorldAntialiasing(scene, camera, {
+    initialMode: pageUrl?.searchParams.get("aa"),
+    initial: preferences.smoothing,
+    temporalResetIntegrated: true,
+  });
   // The canvas entry screen covers startup. Rendering each partial GLB assembly
   // compiles transient material/effect combinations before the final lighting
   // and visibility state exists, competing with asset decoding on slower GPUs.
@@ -1131,7 +1176,8 @@ async function buildWorld(
   vesselRoot.parent = shipRoot;
   let resumePlanetShaders = 0;
   const environment = createSpaceEnvironment(scene, {
-    deferPlanetShaders: () => resumePlanetShaders !== 0,
+    deferPlanetShaders: () =>
+      resumePlanetShaders !== 0 || shaderFrameBusy(scene),
     shareTemperateInvariantBanks: options.shareTemperateInvariantBanks,
     instanceStaticAsteroids: options.instanceStaticAsteroids,
   });
@@ -1145,6 +1191,7 @@ async function buildWorld(
   const deckLight = cabinLighting(scene, outside);
   const sharedShips = options.sharedWorld?.ships;
   const docks = createStationDockingView(scene);
+  const prepareArrival = arrivalWork();
   const surround = createStationSurround(scene);
   let docksNow: StationDockingState | undefined;
   /** Height of the stairs of the ship that stands in the hangar with the player. */
@@ -1189,11 +1236,13 @@ async function buildWorld(
     return place.length ? [...own, ...place] : own;
   };
   /** Set with the first picture. */
+  const quietBuild = createQuietBuild(scene),
+    viewCalm = createViewCalm(scene);
   let quietAt = Infinity,
     quietBuilt = false,
+    wavePrepared = false,
     jumpPrepared = false;
-  /** A jump may come: on the way to a gate, or the own drive charges. Its shaders are built then, one at a
-   * time, and never while the game is still loading (#1637). */
+  /** A gate in range or the start of charging gives the next draw priority. */
   const jumpAhead = () =>
     performance.now() >= quietAt &&
     (/charging|opening/.test(gatesNow?.drive?.phase ?? "") ||
@@ -1211,31 +1260,66 @@ async function buildWorld(
             beyond &&
             Math.hypot(x - displayed.x, y - displayed.y) < BEYOND_NEAR_M,
         )?.beyond);
-  const showJumpWaves = () => {
-    const near = !!gatesNow?.gates.length || !!gatesNow?.driveTank,
+  const showJumpWaves = (fogMotion: ReturnType<typeof fogMotionNow>) => {
+    const near =
+        !!gatesNow?.gates.length || !!gatesNow?.driveTank || !!gatesNow?.drive,
       // Players on weak machines turn the smoothing off, and with it all that bends the picture.
       off = antialiasing.snapshot().effective.mode === "off";
     jumpWaves.update(near ? (gatesNow?.waves ?? []) : [], displayed, {
       still: state.reducedMotion,
       off,
     });
-    if (!quietBuilt && performance.now() >= quietAt) {
-      quietBuilt = true;
-      screenEffects.prepare();
-      const small = quietMeshes(scene);
-      enqueueWebGPUPipelinePrewarm(scene, small, "scene");
-      void buildShadersAhead(
-        small,
-        () => framePassed(scene),
-        () => !scene.isDisposed,
-      );
+    const nowMs = performance.now();
+    viewCalm(
+      nowMs,
+      [
+        firstFrame,
+        vesselRoot,
+        stationVessel?.station.rooms.visible,
+        state.shipLogic?.outerOpen,
+        !!state.eva,
+        !!state.seated,
+        state.interior,
+        clothes,
+        gatesNow?.jump?.phase,
+        state.transitSpeed === undefined,
+      ],
+      !!(
+        state.mountEvents?.length ||
+        state.missiles?.length ||
+        state.ordnanceImpacts?.length ||
+        state.shieldImpacts?.length
+      ),
+    );
+    if (nowMs >= quietAt) {
+      if (!quietBuilt && !shaderBudget(scene).due("background")) {
+        quietBuilt = true;
+        screenEffects.prepare();
+      }
+      quietBuild(nowMs);
     }
-    if (!jumpPrepared && jumpAhead())
-      jumpPrepared = (off || jumpWaves.prepare()) && environment.prepareJump();
+    // Before the player walks out in other clothes than at the start.
+    if (!firstFrame && suitMeshes.length) suitUp(SUIT_MS);
+    // Preparing only at charge was too late for the very first frame.
+    // A drive at rest can build these variants before it has a destination.
+    if (near && nowMs >= quietAt) {
+      const urgent = jumpAhead();
+      if (!jumpPrepared || (!off && !wavePrepared)) {
+        const budget = shaderBudget(scene);
+        if (budget.due(urgent ? "next" : "background")) return;
+        const started = performance.now();
+        if (!off && !wavePrepared) wavePrepared = jumpWaves.prepare();
+        else if (!jumpPrepared) jumpPrepared = environment.prepareJump();
+        budget.charge(started);
+      } else if (!jumpNow() && !state.reducedMotion) {
+        environment.prepareJumpFog(fogMotion);
+      }
+    }
   };
   /** True while one is drawn. */
   const showSensorPings = () => {
-    if (performance.now() >= quietAt) sensorPings.prepare(!!state.seated);
+    if (performance.now() >= quietAt && !shaderBudget(scene).due("background"))
+      sensorPings.prepare(!!state.seated);
     const hulls = () => fogHulls(displayed),
       own = state.sensorPings?.length
         ? hulls().find(({ id }) => id === "own")
@@ -1771,6 +1855,10 @@ async function buildWorld(
     lighting.addActor(onScreens, false);
     lightRoomActors();
     setGlowOccludingActors(scene, solid);
+    const mine = crew.root.getChildMeshes();
+    // What is joined for drawing says nothing of what somebody puts on.
+    clothes = mine.filter(isWorn).reduce((sum, mesh) => sum + mesh.uniqueId, 0);
+    suitMeshes = mine.filter((mesh) => inPicture(mesh) && !suited.has(mesh));
   };
   setGlowOccludingActors(scene, crew?.root.getChildMeshes() ?? []);
   // Voxel crew parts that loaded before this point get the shared finish and light rig now.
@@ -2291,11 +2379,7 @@ async function buildWorld(
   let resizeFrame: number | undefined,
     aaFrame: number | undefined,
     ssaoFrame: number | undefined;
-  const antialiasing = createAntialiasing(scene, camera, {
-    initialMode: pageUrl?.searchParams.get("aa"),
-    initial: preferences.smoothing,
-    temporalResetIntegrated: true,
-  });
+  const antialiasing = finishAntialiasing();
   // Molded-plastic contact shading (optional SSAO over the pre-pass targets; see contact-shading.ts).
   const contactShading = createContactShading(
     scene,
@@ -2487,6 +2571,8 @@ async function buildWorld(
     createTornMachines(scene, shipRoot, fxPlayer.feel.kit, wallAhead);
   const feelSettings = weaponFeelSettings(scene);
   const viewKick = new Vector3();
+  /** Puts the camera back that was drawn aside, once. */
+  let kickBack: (() => void) | undefined;
   const fieldJolt = createFieldJolt();
   // The server stops a shot at a 0.3 m disc; allow for the body having moved since.
   const struckBody = (x: number, y: number, shooterId: string) => {
@@ -2786,6 +2872,11 @@ async function buildWorld(
   /** Set on the way in through a hatch, until the deck is on screen. */
   let evaTurnCarried = false;
   let flightZoom = initialFlightZoom;
+  const hangarZoom = createHangarZoom();
+  /** The hangar round the own ship under its shut hatch, and whether the ship was there from the start. */
+  let shutHangar:
+      { room: string; docks: StationDockingState; found: boolean } | undefined,
+    onPad = false;
   // Each view keeps its own wheel setting across transitions.
   let evaZoom = EVA_FLIGHT_ZOOM;
   const playerCamera = createPlayerCameraMotion();
@@ -2882,7 +2973,9 @@ async function buildWorld(
       return;
     }
     if (playerView === "flight") {
-      flightZoom = flightWheelZoom(flightZoom, deltaY, !!constructionFrame);
+      flightZoom = hangarZoom.wheel(flightZoom, (from) =>
+        flightWheelZoom(from, deltaY, !!constructionFrame),
+      );
       return;
     }
     zoom = Math.max(
@@ -3013,8 +3106,17 @@ async function buildWorld(
     ...(state.eva ? [] : [{ x: displayed.localX, y: displayed.localY }]),
     ...(state.crewmates ?? []).map((c) => ({ x: c.localX, y: c.localY })),
   ];
-  let arrival: ReturnType<typeof createEntryBeam> | undefined;
+  const arrivals = createRosterArrivals();
   let firstFrame = true;
+  const pipelineHistory = visiblePipelines(scene, () =>
+    firstFrame || options.isPresentationSuspended?.() || scene.isDisposed
+      ? undefined
+      : jumpNow()
+        ? "jump"
+        : state.seated && playerView === "flight"
+          ? "helm"
+          : playerView,
+  );
   const firstFrameGate = createFirstFrameGate(scene);
   /** The same for the rooms of a station, which the loading screen waits for. */
   const createStationGate = () =>
@@ -3568,7 +3670,23 @@ async function buildWorld(
         x: constructionFrame.centerX,
         y: constructionFrame.centerY,
       };
-    const deckView = playerView === "deck";
+    const deckView = playerView === "deck",
+      flightView = hangarZoom.frame(
+        flightZoom,
+        shutHangar &&
+          roomFillsView(
+            shutHangar.docks.plan,
+            shutHangar.room,
+            shutHangar.docks.pose,
+            {
+              x: displayed.x + deckCentre.x * c - deckCentre.y * s,
+              y: displayed.y + deckCentre.x * s + deckCentre.y * c,
+            },
+            aspect,
+          ),
+        dt,
+        state.reducedMotion || shutHangar?.found,
+      );
     const jumping = jumpNow();
     const framing = playerCamera.frame({
       view: playerView,
@@ -3593,7 +3711,7 @@ async function buildWorld(
       halfExtent: evaCamera
         ? evaZoom
         : Math.max(
-            deckView ? zoom : flightZoom,
+            deckView ? zoom : flightView,
             jumping && !state.reducedMotion && jumpDrawsBack(jumping)
               ? JUMP_VIEW[deckView ? "deck" : "flight"]
               : 0,
@@ -3686,7 +3804,15 @@ async function buildWorld(
         !options.onFrameCamera && (kicked || !!jolted || !!stretched),
       usualRadius = camera.radius;
     if (drawnAside && stretched) camera.radius *= stretched.back(!deckView);
-    if (drawnAside) camera.target.addInPlace(viewKick);
+    if (drawnAside) {
+      camera.target.addInPlace(viewKick);
+      kickBack = () => {
+        kickBack = undefined;
+        camera.target.subtractInPlace(viewKick);
+        camera.radius = usualRadius;
+        camera.getViewMatrix(true);
+      };
+    }
     camera.minZ = Math.max(0.1, camera.radius * 0.02, clearM);
     camera.maxZ = freePose
       ? Math.max(20_000, camera.radius * 6)
@@ -3731,8 +3857,28 @@ async function buildWorld(
     }
     prefabView?.setInterior(state.interior);
     updateInteriorScope();
-    if (vesselPresented && !state.awaitingInterior)
-      prefabView?.warmInactiveBank?.(2);
+    const helmNext =
+      state.nextView === "helm" && !state.eva && !state.airlockCycle;
+    if (
+      vesselPresented &&
+      !state.awaitingInterior &&
+      prefabView?.warmInactiveBank
+    ) {
+      // Share the shader budget with other preparations. At the chair a
+      // flight draw can be needed next, even before the usual quiet delay.
+      const budget = shaderBudget(scene);
+      for (
+        let i = 0;
+        i < 2 &&
+        !budget.due(helmNext && state.interior ? "next" : "background");
+        i++
+      ) {
+        const at = performance.now();
+        const more = prefabView.warmInactiveBank(1);
+        budget.charge(at);
+        if (!more) break;
+      }
+    }
     if (!firstFrame && worldPipelinePrewarm.supported) {
       const targetRev = worldPipelinePrewarm.targetRevision();
       if (targetRev !== lastPipelineTargetRevision || evaPrewarmDirty) {
@@ -3760,6 +3906,7 @@ async function buildWorld(
           "planet-arrival",
         );
       }
+      worldPipelinePrewarm.preferHelm(helmNext);
       worldPipelinePrewarm.step();
     }
     if (
@@ -3852,6 +3999,11 @@ async function buildWorld(
       roomShown,
     );
     const pad = landingPadSeen(docksNow);
+    shutHangar =
+      docksNow && pad?.hangar.alone
+        ? { room: pad.hangar.room, docks: docksNow, found: !onPad }
+        : undefined;
+    onPad = !!pad;
     padLiftM = pad?.liftM ?? 0;
     if (docksNow) stationExteriors.setHangar(docksNow.stationId, pad?.hangar);
     if (stationVessel || pad) {
@@ -3957,13 +4109,25 @@ async function buildWorld(
         dt,
         plainMining,
       );
+    const preview =
+      state.practice || focusedBodyId
+        ? undefined
+        : options.sharedWorld?.arrival?.();
+    const fogMotion = fogMotionNow(
+      renderQuality,
+      antialiasing.snapshot().effective.mode !== "off",
+    );
     mark?.("environment");
     environment.update({
       id: state.vistaId ?? DEFAULT_SPACE_VISTA,
       region: state.spaceRegion,
       transitSpeed: focusedBodyId ? undefined : state.transitSpeed,
       transitArrival: focusedBodyId ? undefined : state.transitArrival,
-      beyond: focusedBodyId ? undefined : beyondNow(),
+      beyond: focusedBodyId
+        ? undefined
+        : preview?.bodies.length
+          ? preview
+          : beyondNow(),
       quiet: performance.now() >= quietAt,
       heading: displayed.heading,
       x: displayed.x,
@@ -3987,10 +4151,7 @@ async function buildWorld(
           ...{ x: center.x, z: center.z, radius },
         })),
       hulls: () => fogHulls(displayed),
-      fogMotion: fogMotionNow(
-        renderQuality,
-        antialiasing.snapshot().effective.mode !== "off",
-      ),
+      fogMotion,
       jump: focusedBodyId ? undefined : jumpNow(),
       strikes: state.shipLightning,
       rootOf: (id) =>
@@ -4128,6 +4289,24 @@ async function buildWorld(
     );
     if (state.factoryLines?.length) state.factoryAudio?.(factoryScene.lines());
     mark?.("stations");
+    const stagedDock =
+      preview && !docksNow ? arrivalDock(preview.stations) : undefined;
+    if (preview)
+      prepareArrival(
+        preview,
+        [
+          (until) => stationExteriors.prepare(preview.stations, until),
+          (until) => environment.prepareArrival(preview, until, fogMotion),
+          (until) =>
+            jumpGates.prepare(preview.gates, frameStarted / 1000, until),
+          () => !stagedDock || docks.ready(stagedDock),
+        ],
+        options.sharedWorld?.arrivalReady,
+      );
+    else {
+      prepareArrival(undefined, []);
+      environment.prepareArrival(undefined, performance.now() + 1, fogMotion);
+    }
     if (
       stationExteriors.update(
         state.stations ?? [],
@@ -4143,12 +4322,15 @@ async function buildWorld(
           !state.awaitingInterior &&
           (vesselPresented || !options.station),
         environment.jumpCovers,
-        performance.now() >= quietAt,
+        // In the airlock the outside is the next thing that is seen.
+        performance.now() >= quietAt &&
+          (state.airlockCycle ? "next" : "background"),
         Date.now(),
         state.reducedMotion || state.reducedFlash,
         environment.jumpCovers ||
           !!jumpNow() ||
           state.transitSpeed !== undefined,
+        preview?.stations,
       ) ||
       dronesChanged ||
       watchChanged ||
@@ -4161,15 +4343,21 @@ async function buildWorld(
     mark?.("gates");
     if (
       buoys.update(!!state.practice, displayed) ||
-      jumpGates.update(gatesNow?.gates ?? [], displayed, frameStarted / 1000, {
-        still: state.reducedMotion,
-        hidden: environment.jumpCovers,
-      })
+      jumpGates.update(
+        gatesNow?.gates ?? [],
+        displayed,
+        frameStarted / 1000,
+        {
+          still: state.reducedMotion,
+          hidden: environment.jumpCovers,
+        },
+        preview?.gates,
+      )
     ) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
-    showJumpWaves();
+    showJumpWaves(fogMotion);
     mark?.("other");
     const requestedEffects = effectsAsked();
     state.equipmentAudio?.(requestedEffects);
@@ -4284,7 +4472,7 @@ async function buildWorld(
         // Like the outside of the station, its docks wait for the first picture, unless the player is at one.
         firstFrame && !docksNow?.viewer && !stationVessel
           ? undefined
-          : docksNow,
+          : (docksNow ?? stagedDock),
         displayed,
         frameStarted / 1000,
         state.reducedMotion,
@@ -4295,9 +4483,8 @@ async function buildWorld(
             : "all",
         padLiftM,
         performance.now() >= quietAt,
-        !!docksNow &&
-          !insideStation &&
-          stationExteriors.assembling(docksNow.stationId),
+        !docksNow ||
+          (!insideStation && stationExteriors.assembling(docksNow.stationId)),
       )
     ) {
       fastSnapshot?.invalidate();
@@ -4329,7 +4516,9 @@ async function buildWorld(
       displayed,
       dt,
       {
-        matrix: shipRoot.computeWorldMatrix(true),
+        // Force only a change within this render ID (turn or jump). Forcing
+        // a stationary root invalidates every fitted part on every frame.
+        matrix: shipRoot.computeWorldMatrix(!shipRoot.isSynchronized()),
         floorY: avatar.position.y,
       },
       new Set(state.salvageDrones?.map(({ salvageId }) => salvageId)),
@@ -4385,7 +4574,7 @@ async function buildWorld(
           tools: mining.tools,
           pixelsPerM: pixelsPerM(),
           struck,
-          pieces: renderQuality.particles ? 1 : 0.4,
+          detail: fightDetail(renderQuality),
         },
       ) ||
       servicing ||
@@ -4470,10 +4659,40 @@ async function buildWorld(
       fastSnapshot?.invalidate();
     const drawStart = meter ? performance.now() : 0;
     if (firstFrame || !lastPicture.draw(frameStarted, resized)) {
-      if (arrival) {
+      if (arrivals.active) {
         fastSnapshot?.invalidate();
-        if (!arrival.draw(frameStarted, () => scene.render()))
-          arrival = undefined;
+        if (state.reducedFlash || state.reducedMotion) arrivals.clear();
+        arrivals.draw(
+          frameStarted,
+          (id) => {
+            if (!id)
+              return crew && !state.dead
+                ? {
+                    root: avatar,
+                    seated: state.seated,
+                    seatContact: state.seatContact,
+                    crouched: state.crouched,
+                  }
+                : undefined;
+            const mate =
+              state.crewmates?.find((person) => person.id === id) ??
+              state.stationPeople?.find((person) => person.id === id);
+            if (!mate || mate.dead) return;
+            const root =
+              "stationId" in mate && typeof mate.stationId === "string"
+                ? stationExteriors.person(mate.stationId, id)
+                : remoteCrew?.body(id)?.crew.root;
+            return root
+              ? {
+                  root,
+                  seatContact: mate.seatContact,
+                  seated: mate.seated,
+                  crouched: mate.crouched,
+                }
+              : undefined;
+          },
+          () => scene.render(),
+        );
       } else scene.render();
     }
     const drawMs = meter ? performance.now() - drawStart : 0;
@@ -4486,11 +4705,7 @@ async function buildWorld(
         options.onDeckShown?.(deck);
       }
     }
-    if (drawnAside) {
-      camera.target.subtractInPlace(viewKick);
-      camera.radius = usualRadius;
-      camera.getViewMatrix(true);
-    }
+    kickBack?.();
     if (sampleUntil && frameStarted > sampleUntil) {
       sampleUntil = 0;
       if (!diagnosticsOpen) diagnostics.read(false);
@@ -4519,11 +4734,7 @@ async function buildWorld(
     if (prepareEva && initialStateApplied && !crewOutfit?.pending) {
       // The uniform can arrive after the initial readiness pass, already
       // under cabin lights. Give it the real exterior lights in small steps.
-      suitMeshes ??= avatar.getChildMeshes().filter(inPicture);
-      const until = performance.now() + LOAD_SLICE_MS;
-      while (suitMeshes.length && performance.now() < until)
-        deckLight.prepareOutside(suitMeshes.pop()!);
-      if (!suitMeshes.length) prepareEva = false;
+      prepareEva = !suitUp(LOAD_SLICE_MS);
     } else if (
       firstFrame &&
       initialStateApplied &&
@@ -4563,12 +4774,27 @@ async function buildWorld(
       onWebGPUFailure("Missing post-process texture", true);
     },
   );
-  engine.runRenderLoop(() => {
-    worldPipelinePrewarm.setSuspended(
-      !firstFrame && !!options.isPresentationSuspended?.(),
-    );
-    gatedRenderFrame();
-  });
+  const frames = guardFrames(
+    scene,
+    () => {
+      worldPipelinePrewarm.setSuspended(
+        !firstFrame && !!options.isPresentationSuspended?.(),
+      );
+      gatedRenderFrame();
+    },
+    {
+      broken() {
+        kickBack?.();
+        // Recorded or remembered from a picture that has no end.
+        fastSnapshot?.invalidate();
+        flightActiveSet.invalidate();
+        antialiasing.resetHistory();
+      },
+      stuck: options.onPictureStuck,
+    },
+  );
+  diagnostics.frameErrors = frames.errors;
+  engine.runRenderLoop(frames.frame);
   resize();
   const withSettings = (snapshot: ReturnType<typeof diagnostics.read>) => {
     return snapshot
@@ -4582,6 +4808,7 @@ async function buildWorld(
           ...fastSnapshot?.activeStats(),
           renderBackend: createdEngine.active,
           webgpuPipelines: worldPipelinePrewarm.snapshot(),
+          pipelineHistory,
           snapshotRendering: fastSnapshot?.snapshot(),
           debugFeatures: debugFeatures.snapshot(),
           debugOverlays: debugFeatures.overlaySnapshot(),
@@ -4820,6 +5047,7 @@ async function buildWorld(
     let prefab: PrefabShipViewHandle | undefined;
     try {
       if (!ahead) loadProgress.begin("place");
+      if (input.station) await seatStationAhead(input.station);
       loaded = input.station
         ? createStationVessel(scene, root, input.station, {
             glow: stationGlow,
@@ -6006,8 +6234,7 @@ async function buildWorld(
         state.reducedFlash
       )
         return;
-      arrival?.dispose();
-      arrival = createEntryBeam(avatar, true);
+      arrivals.own();
       fastSnapshot?.invalidate();
     },
     /** Where the player looks, for what is meant when nothing is pointed at:
@@ -6215,6 +6442,11 @@ async function buildWorld(
         next.interior ? next.selfCharacterId : undefined,
       );
       combatFx?.syncEffects(next.itemEffects ?? []);
+      arrivals.sync(
+        next.arrivals ?? [],
+        next.selfCharacterId,
+        performance.now(),
+      );
       medkitFx.sync(next.medkitUses ?? []);
       abilityFx.sync(next.abilityCues ?? []);
       placedGear.sync(next.interior ? (next.placedGear ?? []) : []);
@@ -6351,7 +6583,7 @@ async function buildWorld(
       worldPipelinePrewarm.dispose();
       evaReturn.clear();
       vesselAhead.dispose();
-      arrival?.dispose();
+      arrivals.dispose();
       lastPicture.release();
       vesselLifecycle.dispose();
       shipCargo?.dispose();

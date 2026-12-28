@@ -1,3 +1,4 @@
+import { noteShot } from "./ship-shots-told";
 import {
   atStationBuilder,
   requireStationExit,
@@ -834,6 +835,7 @@ export function settleGuns(
     const slot = mountSlotKey(shipId, id);
     db.shipReserve.key.delete(slot);
     db.shipWeaponCycle.key.delete(slot);
+    noteShot(db, slot);
     for (const row of [...db.shipAmmoSpent.by_slot.filter(slot)])
       db.shipAmmoSpent.key.delete(row.key);
   }
@@ -1391,7 +1393,11 @@ export function shipsAtCounter(
     ships,
     shelves,
     coming,
-    newShip: place ? newShipAtCounter(ctx, actor, place) : undefined,
+    newShip: home
+      ? newShipAtCounter(ctx, actor, { stationId: actor.shipId })
+      : place
+        ? newShipAtCounter(ctx, actor, place)
+        : undefined,
   };
   return JSON.stringify(answer);
 }

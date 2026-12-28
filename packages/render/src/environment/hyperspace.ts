@@ -1,3 +1,4 @@
+import { labelJumpShader } from "../jump-pipelines";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { useNativeShaders } from "../native-shaders";
 import * as wgsl from "./shaders-wgsl";
@@ -262,6 +263,9 @@ export function createJumpSky(
   },
 ) {
   let material: ShaderMaterial | undefined;
+  // The visible sphere must keep its normal material. WebGPU builds its
+  // pipeline from a mesh, so give it the same buffers under a disabled node.
+  let staged: Mesh | undefined;
   let ordinary = sky.material;
   const eye = new Vector3(),
     bow = new Vector3(),
@@ -305,6 +309,7 @@ export function createJumpSky(
         needAlphaBlending: over,
       },
     );
+    labelJumpShader(made.shaderPath, over ? "jump-sky-over" : "jump-sky");
     made.disableDepthWrite = true;
     if (cube) made.setTexture("skyCube", cube);
     made.setTexture("nebula", pictures.nebula);
@@ -347,14 +352,29 @@ export function createJumpSky(
       // Which sky picture there is belongs to the shader: wait for it.
       if (!material && pictures.cube && !pictures.cube()) return false;
       material ??= build();
-      if (!material.isReady(sky)) return false;
+      if (scene.getEngine().isWebGPU && !staged && sky.geometry) {
+        staged = new Mesh("jump-sky", scene);
+        staged.setEnabled(false);
+        staged.isPickable = false;
+        staged.parent = sky.parent;
+        staged.sideOrientation = sky.sideOrientation;
+        sky.geometry.applyToMesh(staged);
+        staged.material = material;
+        setMeshRole(staged, "environment");
+      }
+      if (!material.isReady(staged ?? sky)) return false;
       if (!sheet) {
+        if (staged)
+          enqueueWebGPUPipelinePrewarm(scene, staged, "planet-arrival");
         sheet = buildSheet();
         return false;
       }
       if (!sheet.material.isReady(sheet.mesh)) return false;
-      enqueueWebGPUPipelinePrewarm(scene, sheet.mesh, "scene");
+      enqueueWebGPUPipelinePrewarm(scene, sheet.mesh, "planet-arrival");
       return true;
+    },
+    prewarmMeshes() {
+      return staged && sheet ? [staged, sheet.mesh] : [];
     },
     update(
       moment: JumpMoment | undefined,
@@ -439,6 +459,7 @@ export function createJumpSky(
     },
     dispose() {
       stop();
+      staged?.dispose();
       sheet?.mesh.dispose();
       sheet?.material.dispose();
       sheet = undefined;

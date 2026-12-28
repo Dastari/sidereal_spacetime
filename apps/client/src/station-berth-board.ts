@@ -2,14 +2,14 @@
  * of the docks. A reservation names nobody. */
 import type { BerthNow } from "@sidereal/content/station-berth-board";
 import { berthInfo } from "@sidereal/sim/station-docking";
-import { hostedStation } from "@sidereal/sim/station-structure";
+import type { StationPlanRef } from "@sidereal/sim/station-structure";
+import { planOf } from "./station-plan";
 
-type Host = Parameters<typeof hostedStation>[0] & { stationId: string };
 let last: { key: string; list: readonly BerthNow[] } | undefined;
 
 /** The same list as before while nothing on a board has changed. */
 export function stationBerthsNow(
-  station: Host,
+  station: StationPlanRef,
   rows: Iterable<{
     stationId: string;
     berthId: string;
@@ -19,7 +19,7 @@ export function stationBerthsNow(
   /** Name of a ship the player can see. */
   shipName: (shipId: string) => string | undefined,
 ): readonly BerthNow[] | undefined {
-  const plan = hostedStation(station)?.plan;
+  const plan = planOf(station);
   if (!plan) return undefined;
   const here = [...rows]
     .filter(({ stationId }) => stationId === station.stationId)
