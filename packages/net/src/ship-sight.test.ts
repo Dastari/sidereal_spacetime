@@ -68,6 +68,15 @@ function world() {
     currentInteriorCrew: table("characterId"),
     roomCrew: table(),
     ownCrewPass: table("pass"),
+    ownCharacters: table("id"),
+    visibleCrewPresentation: table("characterId"),
+    roomLooks: table(),
+    visibleCombatActions: table("characterId"),
+    roomActions: table(),
+    visibleActiveEffects: table("id"),
+    roomEffects: table(),
+    visibleDrones: table(),
+    roomDrones: table(),
     nearShipMotion: table("shipId"),
     nearShipExhaust: table("shipId"),
     areaShipMotion: table(),
@@ -460,9 +469,9 @@ test("one crew update across handover, no late acknowledgement or retained body 
   ]);
   await late.answer();
   expect(late.open).toBe(false);
-  expect(w.ready).not.toContain("old");
+  expect(w.ready).not.toContain("all old");
   await w.asked.at(-1)!.answer([["roomCrew", "+", body]]);
-  expect(w.ready.at(-1)).toBe("next");
+  expect(w.ready.at(-1)).toBe("all next");
   await w.tx([["currentInteriorCrew", "-", body]]);
   await w.tx([
     ["roomCrew", "-", body],
@@ -478,4 +487,29 @@ test("one crew update across handover, no late acknowledgement or retained body 
   w.resources.dispose();
   for (const key of ["ownCrewPass", "currentInteriorCrew", "roomCrew"])
     expect(w.raw[key]!.listeners()).toBe(0);
+});
+
+test("looks and effects of a shared room: never the own look, the own shield as the server told it alone", async () => {
+  const w = world(),
+    c = w.connection as unknown as DbConnection;
+  crewSight(c)!.start(w.resources);
+  await w.tx([["ownCharacters", "+", { id: "me" }]]);
+  await w.asked.at(-1)!.answer([["ownCrewPass", "+", { pass: "p" }]]);
+  expect(w.asked.at(-1)!.sql).toHaveLength(5);
+  const shield = { id: "me|shield|1", targetId: "me", shieldLeft: 7 };
+  await w.tx([["visibleActiveEffects", "+", shield]]);
+  await w.asked.at(-1)!.answer([
+    ["roomLooks", "+", { characterId: "me", seated: false }],
+    ["roomLooks", "+", { characterId: "a", seated: false }],
+    ["roomEffects", "+", { ...shield, shieldLeft: 0 }],
+  ]);
+  const looks = c.db.visibleCrewPresentation;
+  expect([...looks.iter()]).toEqual([{ characterId: "a", seated: false }]);
+  expect(c.db.visibleActiveEffects.id.find(shield.id)).toEqual(shield);
+  await w.tx([
+    ["roomLooks", "-", { characterId: "a", seated: false }],
+    ["roomLooks", "+", { characterId: "a", seated: true }],
+  ]);
+  expect(looks.characterId.find("a")).toMatchObject({ seated: true });
+  w.resources.dispose();
 });

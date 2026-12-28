@@ -108,7 +108,11 @@ export function createFieldSound(
           buffer = bank.get(url);
         if (!buffer) {
           if (now >= prepareAfter && admit(url, fieldBytes[key]))
-            void bank.preload(url, key !== "lurch");
+            void bank.preload(
+              url,
+              key !== "lurch",
+              (key === "lurch" ? strike : p) ? "play" : "ahead",
+            );
           continue;
         }
         // A late decode can join the wind but never replay an impact.

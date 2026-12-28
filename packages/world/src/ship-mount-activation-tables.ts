@@ -16,7 +16,7 @@ export const shipMountActivation = table(
 );
 
 // Keep the existing replicated activation row stable across an additive publish.
-const traceFields = {
+export const traceFields = {
   key: t.string().primaryKey(),
   shipId: t.string(),
   mountId: t.string(),

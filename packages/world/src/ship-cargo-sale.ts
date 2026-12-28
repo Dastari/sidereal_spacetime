@@ -74,7 +74,9 @@ function worthOf(
 
 export function ownCargoResaleOffers(ctx: ReadContext) {
   const seen = shopsInView(ctx);
-  const actor = seen && activeCharacterFor(ctx.db, ctx.sender);
+  // Only a shop buys: away from one nobody needs the price of a whole hold.
+  if (!seen?.shops.length) return [];
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor) return [];
   const defs = itemDefinitions(ctx);
   return ownShipsHere(ctx, actor, seen.place.stationId).flatMap((shipId) => {

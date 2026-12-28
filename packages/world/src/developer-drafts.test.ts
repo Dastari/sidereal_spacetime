@@ -6,6 +6,7 @@ import type { DeveloperDone } from "@sidereal/sim/developer-change";
 import type { DraftList } from "@sidereal/sim/developer-draft";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
+  airlockCircuits,
   buttonDoors,
   buttonPlaceAt,
   editFittings,
@@ -13,6 +14,9 @@ import {
 import { designLines } from "@sidereal/sim/vessel-lines";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import type { StationDraftDetail } from "@sidereal/sim/station-draft";
+import { projectDeck, UPPER_DECK_PROFILE } from "@sidereal/sim/vessel-draft";
+import { hullAddCandidates } from "@sidereal/sim/vessel-edit";
+import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import type { VesselDraftDetail } from "@sidereal/sim/vessel-draft";
 import { stationStructureFor } from "./station-plans";
 import { writeStation } from "./station-plan-host";
@@ -135,6 +139,80 @@ describe("rights", () => {
 });
 
 describe("a draft", () => {
+  test("airlock wiring uses checked paired commands and reversible steps", () => {
+    const id = open(),
+      { document } = read(id),
+      [lock] = airlockCircuits(document);
+    const button = document.logic!.devices.find((d) => d.kind === "button")!;
+    const connect = {
+      do: "edit",
+      commands: [
+        {
+          do: "airlock-button",
+          id: button.id,
+          controller: lock.id,
+          signal: "open_outer",
+        },
+      ],
+    };
+    expect(() => change(id, connect, { who: helper })).toThrow(
+      "Developer access required",
+    );
+    const operationId = change(id, connect);
+    change(id, connect, { operationId, revision: 1n });
+    expect(() => change(id, connect, { revision: 1n })).toThrow(
+      "Somebody else",
+    );
+    expect(
+      read(id).document.logic!.links.filter(
+        (l) => l.from.device === button.id || l.to.device === button.id,
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          to: { device: lock.id, port: "open_outer" },
+        }),
+        expect.objectContaining({ from: { device: lock.id, port: "light" } }),
+      ]),
+    );
+    const edit = (command: unknown) =>
+      change(id, { do: "edit", commands: [command] });
+    expect(() => edit({ do: "fittings", logic: null, skylights: [] })).toThrow(
+      "Only undo",
+    );
+    expect(() =>
+      edit({
+        do: "airlock-doors",
+        ...lock,
+        inner: [lock.outer],
+        outer: lock.inner[0],
+      }),
+    ).toThrow();
+    edit({ do: "airlock-doors", ...lock, cycleS: 7.5 });
+    expect(airlockCircuits(read(id).document)).toEqual([
+      { ...lock, cycleS: 7.5 },
+    ]);
+    change(id, { do: "undo" });
+    change(id, { do: "undo" });
+    expect(read(id).document.logic).toEqual(document.logic);
+    change(id, { do: "redo" });
+    change(id, { do: "redo" });
+    expect(airlockCircuits(read(id).document)[0].cycleS).toBe(7.5);
+    edit({ do: "remove-airlock", id: lock.id });
+    expect(airlockCircuits(read(id).document)).toHaveLength(0);
+    edit({
+      do: "airlock-doors",
+      inner: lock.inner,
+      outer: lock.outer,
+      cycleS: 2,
+    });
+    expect(airlockCircuits(read(id).document)[0]).toMatchObject({
+      inner: lock.inner,
+      outer: lock.outer,
+      cycleS: 2,
+    });
+  });
+
   test("wall buttons and skylights are steps of the draft, and are published with it", () => {
     const id = open(),
       { document } = read(id),
@@ -178,6 +256,62 @@ describe("a draft", () => {
       JSON.parse(blueprint.canonical).prefab.document.logic.devices,
     ).toHaveLength((document.logic?.devices.length ?? 0) + 2);
   });
+  test("a second deck is edited independently, never as a live ship", () => {
+    const id = open(),
+      catalog = defaultPrefabComponentCatalog();
+    const main = read(id).document;
+    const add = { do: "edit", commands: [{ do: "deck-add" }] };
+    const edit = (command: unknown) =>
+      change(id, { do: "edit", commands: [command] });
+    expect(() => change(id, add, { who: helper })).toThrow(
+      "Developer access required",
+    );
+    const op = change(id, add);
+    change(id, add, { operationId: op, revision: 1n });
+    expect(() => change(id, add, { revision: 1n })).toThrow("Somebody else");
+    const doc = read(id).document;
+    expect(doc.decks).toHaveLength(2);
+    expect(() => prefabConstructionDocument(doc, catalog)).toThrow(
+      "decks.launch",
+    );
+    const top = projectDeck(doc, 1);
+    expect(top.mounts).toEqual([]);
+    expect(() =>
+      prefabConstructionDocument(top, catalog, { unbuilt: true }),
+    ).not.toThrow();
+    expect(() =>
+      edit({ do: "deck-edit", index: 1, commands: move.commands }),
+    ).toThrow("Only hull");
+    expect(() => edit({ do: "deck-restore", ...main })).toThrow("Only undo");
+    expect(() => edit({ do: "deck-remove", index: 0 })).toThrow("Only the top");
+    const cell = hullAddCandidates(top, catalog, UPPER_DECK_PROFILE)[0]!;
+    edit({ do: "deck-edit", index: 1, commands: [{ do: "hull-add", cell }] });
+    const changed = read(id).document;
+    expect(projectDeck(changed, 0)).toEqual(main);
+    expect(projectDeck(changed, 1)).not.toEqual(top);
+    edit({ do: "deck-copy", from: 1 });
+    const copied = read(id).document;
+    expect(copied.decks).toHaveLength(3);
+    expect(projectDeck(copied, 2).volumes[0].tiles).toEqual(
+      projectDeck(changed, 1).volumes[0].tiles,
+    );
+    edit({ do: "deck-remove", index: 2 });
+    expect(read(id).document).toEqual(changed);
+    change(id, { do: "undo" });
+    expect(read(id).document).toEqual(copied);
+    change(id, { do: "undo" });
+    change(id, { do: "undo" });
+    expect(read(id).document).toEqual(doc);
+    change(id, { do: "redo" });
+    expect(read(id).document).toEqual(changed);
+    edit({ do: "deck-copy", from: 0 });
+    const copiedMain = projectDeck(read(id).document, 2);
+    expect(copiedMain.wakeBeside).toBeUndefined();
+    expect(() =>
+      prefabConstructionDocument(copiedMain, catalog, { unbuilt: true }),
+    ).not.toThrow();
+  });
+
   test("keeps pipes and cables by the rules of the player, with undo", () => {
     const id = open(),
       { document } = read(id),
