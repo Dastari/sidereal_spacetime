@@ -167,7 +167,11 @@ function rawPoints(geom: Mesh, kinds: readonly string[]): Points | undefined {
     vertices,
   };
 }
-function movedPoints(source: VertexData, matrix: Matrix, shared = false): Points {
+function movedPoints(
+  source: VertexData,
+  matrix: Matrix,
+  shared = false,
+): Points {
   let data = source;
   if (!isStill(matrix)) {
     // Near points are already a private extraction. The same far shape can serve
@@ -190,7 +194,8 @@ function movedPoints(source: VertexData, matrix: Matrix, shared = false): Points
       channels.push({
         kind,
         stride,
-        data: values instanceof Float32Array ? values : new Float32Array(values),
+        data:
+          values instanceof Float32Array ? values : new Float32Array(values),
         format: "float",
       });
   }
