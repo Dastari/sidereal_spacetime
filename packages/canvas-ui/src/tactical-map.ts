@@ -295,7 +295,7 @@ export function drawChartGrid(
       );
       if (
         k % 4 === 0 &&
-        p > (horizontal ? 100 : 210) &&
+        p > (horizontal ? 100 : 280) &&
         p < span - 120 &&
         v.scale <= 100
       )
@@ -1151,13 +1151,25 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     if (sight > 6) {
       c.setLineDash([4, 5]);
       ring(chart.pixel, sight, alpha(palette.text, 0.6));
-      if (sight > 65 && chart.pixel.y - sight > 72)
-        write(
-          "Visual · " + units(SPACE_DISCOVERY_RADIUS_METERS),
-          chart.pixel.x,
-          chart.pixel.y - sight - 20,
-          { size: 13, align: "center", color: palette.muted },
-        );
+      // Reserve the same space as any other chart name. A contact
+      // just beyond eye range can sit directly on the old fixed label.
+      if (sight > 65)
+        names.push({
+          id: "visual-range",
+          rank: NAME_RANK.find,
+          at: chart.pixel,
+          gap: sight + 6,
+          first: "under",
+          width: 116,
+          paper: alpha(MAP_PAPER, 0.86),
+          lines: [
+            {
+              words: "Visual · " + units(SPACE_DISCOVERY_RADIUS_METERS),
+              size: 13,
+              color: palette.muted,
+            },
+          ],
+        });
     }
     c.restore();
   }
@@ -2226,6 +2238,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                 ...{ id, at: pixel, gap: 21, width: 164 },
                 rank: takesSides(q) ? NAME_RANK.ship : NAME_RANK.find,
                 light: contactShare(contactLook(q)),
+                paper: q.distant ? alpha(MAP_PAPER, 0.86) : undefined,
                 lines: [
                   { words: q.name, name: true, size: 14 },
                   ...(takesSides(q)
