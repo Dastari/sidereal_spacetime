@@ -1,8 +1,9 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { createEntryBeam, entryPose, ENTRY_BEAM_MS } from "./entry-beam";
+import { askBrowser, browserWanted } from "./webgpu-browser-check";
 it("charges before lift, accelerates and runs backwards on arrival", () => {
   expect(entryPose(600, false).lift).toBe(0);
   expect(entryPose(700, false).stretch).toBeLessThan(1);
@@ -39,24 +40,33 @@ it("leaves the avatar and nearby objects at their actual deck pose after renderi
   }
 });
 
-it("compiles the entry column through Babylon's WebGPU translation path", async () => {
-  const { createWebGPUShaderHarness, describeShaderFailure } =
-    await import("./webgpu-shader-harness");
-  const { ArcRotateCamera } =
-    await import("@babylonjs/core/Cameras/arcRotateCamera");
-  const { Vector3 } = await import("@babylonjs/core/Maths/math.vector");
-  const harness = await createWebGPUShaderHarness();
-  const scene = new Scene(harness.engine);
-  try {
-    new ArcRotateCamera("camera", 0.4, 1, 6, Vector3.Zero(), scene);
-    const beam = createEntryBeam(new TransformNode("actor", scene), true);
-    const column = scene.meshes[0];
-    await column.material!.forceCompilationAsync(column);
-    expect(harness.failures.map(describeShaderFailure)).toEqual([]);
-    expect(harness.glslStages.count).toBeGreaterThanOrEqual(2);
-    beam.dispose();
-  } finally {
-    scene.dispose();
-    harness.dispose();
-  }
-}, 30000);
+it.each([false, true])(
+  "compiles the entry column on WebGPU with native WGSL %s",
+  async (native) => {
+    const { createWebGPUShaderHarness, describeShaderFailure } =
+      await import("./webgpu-shader-harness");
+    const { ArcRotateCamera } =
+      await import("@babylonjs/core/Cameras/arcRotateCamera");
+    const { Vector3 } = await import("@babylonjs/core/Maths/math.vector");
+    const harness = await createWebGPUShaderHarness();
+    const scene = new Scene(harness.engine);
+    try {
+      vi.stubGlobal("location", { search: native ? "?wgsl=1" : "" });
+      new ArcRotateCamera("camera", 0.4, 1, 6, Vector3.Zero(), scene);
+      const beam = createEntryBeam(new TransformNode("actor", scene), true);
+      const column = scene.meshes[0];
+      await column.material!.forceCompilationAsync(column);
+      expect(harness.failures.map(describeShaderFailure)).toEqual([]);
+      expect(harness.glslStages.count).toBe(native ? 0 : 2);
+      expect(harness.modules.length).toBeGreaterThanOrEqual(2);
+      if (browserWanted)
+        expect((await askBrowser(harness.modules)).filter(Boolean)).toEqual([]);
+      beam.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+      scene.dispose();
+      harness.dispose();
+    }
+  },
+  60000,
+);

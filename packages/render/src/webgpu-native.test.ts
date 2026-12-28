@@ -127,7 +127,6 @@ it("keeps WebGPU translation confined to the remaining GLSL sites", () => {
         "build-hologram",
         "cargo-preview",
         "character-stage-set",
-        "character-stage-set",
         "environment/area-bolt",
         "environment/area-far",
         "environment/area-fog",
