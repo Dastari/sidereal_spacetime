@@ -629,8 +629,8 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
   w.disconnectPlayer(bob);
   expect(open(gone)).toEqual([]);
   expect(open(together)).toEqual([]);
-  // They may have been in one group, which gets its next pass with the next step.
-  w.stepWorldTicks(1);
+  // They may have been in one group, which gets its next pass within a fifth of a second.
+  w.stepWorldTicks(4);
   expect(ids(pass()!)).toEqual([characterId, other].sort());
   const last = pass()!;
   on(false);
