@@ -2903,7 +2903,7 @@ async function buildWorld(
     scene,
     options.undrawnMeshWorkEnabled,
     () => drawMeshCandidates.materialUses(),
-    () => drawMeshCandidates.materialUseScan(),
+    (hidden) => drawMeshCandidates.materialUseScan(hidden),
   );
   const flightActiveSet = createFlightActiveSet(scene);
   const fastSnapshot = engine.isWebGPU ? createFastSnapshot(scene) : undefined;
