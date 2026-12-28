@@ -25,6 +25,7 @@ const harness = vi.hoisted(() => ({
   manager: {
     getUser: vi.fn(),
     signinSilent: vi.fn(),
+    signinPopup: vi.fn(),
     signinRedirect: vi.fn(),
     signinRedirectCallback: vi.fn(),
     events: {
@@ -404,7 +405,9 @@ it("opens the public identity provider once with the local return query", async 
     );
     harness.actions!.signIn();
     harness.actions!.signIn();
-    expect(harness.manager.signinRedirect).toHaveBeenCalledExactlyOnceWith({
+    expect(harness.manager.signinPopup).toHaveBeenCalledExactlyOnceWith({
+      nonce: expect.any(String),
+      popupSignal: expect.any(AbortSignal),
       state: { returnQuery: "?review=ship" },
     });
     expect(harness.receive).toBeUndefined();
@@ -640,3 +643,41 @@ it("cancels the beam when the authoritative character changes during charge", as
     client.dispose();
   }
 });
+
+it.each(["failure", "expired"])(
+  "uses the same tab on the next press after popup %s",
+  async (reason) => {
+    const client = mount(publicOrigin, "/?review=ship");
+    try {
+      await vi.waitFor(() =>
+        expect(harness.read!()).toMatchObject({ ready: true }),
+      );
+      if (reason === "failure")
+        harness.manager.signinPopup.mockRejectedValueOnce(
+          new Error("Interrupted"),
+        );
+      else
+        harness.manager.signinPopup.mockImplementationOnce(async () => {
+          harness.manager.events.addUserLoaded.mock.calls[0][0]({
+            ...player,
+            expired: true,
+          });
+        });
+      harness.actions!.signIn();
+      await vi.waitFor(() =>
+        expect(harness.read!()).toMatchObject({
+          pending: false,
+          error: expect.stringContaining("continue in this tab"),
+        }),
+      );
+      harness.actions!.signIn();
+      expect(harness.manager.signinPopup).toHaveBeenCalledOnce();
+      expect(harness.manager.signinRedirect).toHaveBeenCalledExactlyOnceWith({
+        state: { returnQuery: "?review=ship" },
+        nonce: expect.any(String),
+      });
+    } finally {
+      client.dispose();
+    }
+  },
+);
