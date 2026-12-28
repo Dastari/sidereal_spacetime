@@ -290,16 +290,22 @@ export function createAppearFades(scene: Scene) {
       to: TransformNode,
       gone: () => void,
       ready = () => drawable(to),
+      keepPartial = false,
     ) {
       const old = fading.get(from),
         back = fading.get(to);
       if (old && back) {
         fades.arrive(to);
         fades.leave(from, gone);
-      } else if (still || old) {
+      } else if (still || (old && !keepPartial)) {
         // One that comes or goes itself hands on how far it is.
         forget(from);
         if (old && !back) watch(to, old);
+        gone();
+      } else if (old?.share === 0) {
+        // Nothing of the first picture showed. Wait for the new one itself.
+        forget(from);
+        fades.arrive(to, ready);
         gone();
       } else {
         // A change inside of them comes to its end first.
@@ -312,8 +318,18 @@ export function createAppearFades(scene: Scene) {
                 (node.isDescendantOf(from) || node.isDescendantOf(to)),
             ),
         };
-        watch(to, { share: 0, to: 1, sign: 1, turns: true, waits });
-        watch(from, { share: 1, to: 0, sign: -1, turns: true, waits, gone });
+        // A rock can change shape while it is still coming into view. Keep
+        // the dots it already has, and give the new shape the opposite set.
+        watch(to, {
+          share: 0,
+          to: 1,
+          sign: old?.sign === 1 ? -1 : 1,
+          turns: true,
+          waits,
+        });
+        if (old) Object.assign(old, { to: 0, turns: true, waits, gone });
+        else
+          watch(from, { share: 1, to: 0, sign: -1, turns: true, waits, gone });
       }
     },
     /** All of it shows, or it has gone some other way. */

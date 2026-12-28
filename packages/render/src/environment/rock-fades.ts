@@ -20,14 +20,21 @@ export function createRockFades(scene: Scene) {
   // Mining is updated just before the environment. Keep the outgoing model
   // until its replacement is ready, including a turn back across that boundary.
   const cuts = new Map<string, Rock>();
+  const arriving = new Map<string, TransformNode>();
   const returning = new Map<string, () => void>();
+  const exchange = (
+    from: TransformNode,
+    to: TransformNode,
+    remove: () => void,
+    ready?: () => boolean,
+  ) => appearFades(scene)!.swap(from, to, remove, ready, true);
   const handBack = (id: string, to: TransformNode, ready?: () => boolean) => {
     const remove = returning.get(id);
     if (!remove) return false;
     returning.delete(id);
     const cut = cuts.get(id)!;
     going.set(id + BEFORE + "cut", cut);
-    appearFades(scene)!.swap(cut.node, to, remove, ready);
+    exchange(cut.node, to, remove, ready);
     return true;
   };
   let before = new Set<string>(),
@@ -63,19 +70,21 @@ export function createRockFades(scene: Scene) {
     },
     cutNode: (id: string) => cuts.get(id)?.node,
     /** Called only once the worker has made the cut surface. */
-    cut(id: string, rock: Rock) {
+    cut(id: string, rock: Rock, broke = false) {
       if (cuts.get(id)?.node === rock.node && !going.has(id + BEFORE + "cut")) {
         cuts.set(id, rock);
         return;
       }
       cuts.set(id, rock);
       const wasLeaving = going.delete(id + BEFORE + "cut");
-      if (wasLeaving || (!now.has(id) && !now.has(parentOf(id))))
-        appearFades(scene)?.arrive(rock.node);
+      // A body in sight may have waited several pictures for the worker.
+      // Only a whole model actually handed over below covers its arrival.
+      if (wasLeaving || !broke) arriving.set(id, rock.node);
     },
     forgetCut(id: string, node: TransformNode) {
       if (cuts.get(id)?.node === node) {
         cuts.delete(id);
+        arriving.delete(id);
         going.delete(id + BEFORE + "cut");
         returning.delete(id);
       }
@@ -86,9 +95,12 @@ export function createRockFades(scene: Scene) {
       if (whole) returning.set(id, remove);
       else leave(id + BEFORE + "cut", rock, remove);
     },
-    /** If the environment culled the replacement, there is no handover. */
+    /** Start the fades for which the environment had no model to exchange. */
     finish() {
-      for (const remove of returning.values()) remove();
+      for (const node of arriving.values()) appearFades(scene)?.arrive(node);
+      arriving.clear();
+      for (const [id, remove] of returning)
+        leave(id + BEFORE + "cut", cuts.get(id)!, remove);
       returning.clear();
     },
     /** First in a picture. `sight`: every body that the player sees, whoever draws it. */
@@ -111,14 +123,15 @@ export function createRockFades(scene: Scene) {
       const cut = cuts.get(id);
       if (!fading(rock.node)) return remove();
       if (now.has(id) && cut && !returning.has(id)) {
+        arriving.delete(id);
         going.set(id, rock);
-        appearFades(scene)!.swap(rock.node, cut.node, () => {
+        exchange(rock.node, cut.node, () => {
           going.delete(id);
           remove();
         });
         return;
       }
-      if (now.has(id)) return remove();
+      if (now.has(id) && parentOf(id) === id) return remove();
       for (const other of now) if (parentOf(other) === id) return remove();
       leave(id, rock, remove);
     },
@@ -151,7 +164,7 @@ export function createRockFades(scene: Scene) {
       if (!fading(from.node)) return remove();
       const key = id + BEFORE + to.uniqueId;
       going.set(key, from);
-      appearFades(scene)!.swap(
+      exchange(
         from.node,
         to,
         () => {

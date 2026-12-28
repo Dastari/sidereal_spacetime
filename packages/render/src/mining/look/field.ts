@@ -51,6 +51,7 @@ export interface FieldRock {
 export function createRockField(root: TransformNode, useInstances = true) {
   const scene = root.getScene(),
     builder = rockBuilderOf(scene),
+    fades = appearFades(scene),
     kinds = new Map<string, Kind>();
   let count = 0;
   const keyOf = ({ form, n, radius, ores, skin, step }: RockModel) =>
@@ -89,6 +90,12 @@ export function createRockField(root: TransformNode, useInstances = true) {
   }
   function show(rock: Rock, kind: Kind) {
     rock.wanted = undefined;
+    // The worker can finish after this model has started to go away.
+    // Keep its current detail until then, or ask again if it comes back.
+    if (rock.shown && fades?.fades(rock.node)) {
+      rock.step = undefined;
+      return;
+    }
     const old = rock.shown,
       source = kind.mesh!,
       mesh = useInstances
@@ -104,14 +111,12 @@ export function createRockField(root: TransformNode, useInstances = true) {
     if (!old) return;
     rock.before.add(old);
     const gone = () => {
-        if (!rock.before.delete(old)) return;
-        old.mesh.dispose();
-        release(old.kind);
-        tidy();
-      },
-      fades = appearFades(scene);
-    // From one step of detail to the next dot by dot, not within a change of the whole rock.
-    if (!fades || fades.still || fades.within(mesh)) gone();
+      if (!rock.before.delete(old)) return;
+      old.mesh.dispose();
+      release(old.kind);
+      tidy();
+    };
+    if (!fades || fades.still) gone();
     else fades.swap(old.mesh, mesh, gone);
   }
   function order(kind: Kind, rock: RockModel) {
@@ -140,6 +145,7 @@ export function createRockField(root: TransformNode, useInstances = true) {
         const waiting = [...kind.waiting];
         kind.waiting.clear();
         for (const rock of waiting) show(rock, kind);
+        if (!kind.shownBy) tidy();
       },
     );
   }
@@ -164,6 +170,11 @@ export function createRockField(root: TransformNode, useInstances = true) {
         rock.px = px;
         const step = stepFor(made, px, rock.step);
         if (step === rock.step) return;
+        if (
+          rock.shown &&
+          (fades?.fades(rock.node) || fades?.fades(rock.shown.mesh))
+        )
+          return;
         rock.step = step;
         const model = rockModel(rock.body, step),
           key = keyOf(model);
