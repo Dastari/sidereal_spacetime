@@ -105,7 +105,8 @@ const state = (
 const origin = { x: 900, y: 400 };
 
 it("stages hidden gun mounts after a quiet picture and drops a departed station", async () => {
-  const view = createStationDockingView(scene, () => Promise.resolve(kit));
+  const load = vi.fn(async () => kit);
+  const view = createStationDockingView(scene, load);
   const now = state(),
     budget = shaderBudget(scene);
   const stage = () => view.update(now, origin, 0, false, "all", 0, true, true);
@@ -116,6 +117,7 @@ it("stages hidden gun mounts after a quiet picture and drops a departed station"
   const guns = () => scene.getTransformNodeByName("station-guns");
   stage();
   await next();
+  expect(load).toHaveBeenCalledOnce();
   expect(guns()).toBeNull();
   view.update(undefined, origin, 1);
   await next();

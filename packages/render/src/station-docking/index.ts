@@ -1130,32 +1130,34 @@ export function createStationDockingView(
     assembling: boolean,
   ) {
     const current = () => station === made;
-    const budget = shaderBudget(scene);
-    async function next() {
-      do {
+    async function fittings() {
+      const budget = shaderBudget(scene);
+      async function next() {
+        do {
+          await framePassed(scene);
+        } while (current() && !shown && budget.due("background"));
+        return current();
+      }
+      if (!shown) {
+        // The end of this very draw is still part of the task that built the root.
         await framePassed(scene);
-      } while (current() && !shown && budget.due("background"));
-      return current();
+        if (!current() || !(await next())) return;
+      }
+      await made.guns.loaded;
+      if (current() && !shown && (await next())) made.roofNumbers();
     }
-    if (!shown) {
-      // The end of this very draw is still part of the task that built the root.
-      await framePassed(scene);
-      if (!current() || !(await next())) return;
+    async function berths() {
+      const pieces = await fetchKit();
+      // A few milliseconds in a picture: they are thousands of plates (#1904).
+      while (
+        current() &&
+        pieces &&
+        !made.makeBerths(pieces, state, assembling ? 2 : MAKE_MS)
+      )
+        await framePassed(scene);
     }
-    await Promise.all([fetchKit(), made.guns.loaded]);
-    if (!current()) return;
-    if (!shown) {
-      if (!(await next())) return;
-      made.roofNumbers();
-      if (!(await next())) return;
-    }
-    // A few milliseconds in a picture: they are thousands of plates (#1904).
-    while (
-      current() &&
-      kit &&
-      !made.makeBerths(kit, state, assembling ? 2 : MAKE_MS)
-    )
-      await framePassed(scene);
+    // The destination's pads can keep assembling during the camera hold.
+    await Promise.all([berths(), fittings()]);
     if (!current()) return;
     await framePassed(scene);
     if (!current()) return;
