@@ -7,9 +7,10 @@ import { drawButton } from "../kit/display/button";
 import { drawIcon, type KitIcon } from "../kit/display/icon";
 import { clampLines, drawText, textWidth } from "../kit/display/text";
 import { uiTheme } from "@sidereal/ui/theme";
+import { contrast } from "@sidereal/ui/theme-builds";
 import { shapeRoom } from "../later-builds";
 import type { Rect } from "../layout";
-import { type CanvasUI, palette } from "../toolkit";
+import { type CanvasUI, palette, rgba } from "../toolkit";
 import type { ScreenTab } from "./frame";
 import {
   amountLeast,
@@ -186,7 +187,9 @@ export function drawSheet(
     keys = sheet.keys ?? [],
     // The lowest row has the way back and the page keys, when there are any.
     low = !!sheet.back || !!sheet.note,
-    needed = keys.map((k) => Math.ceil(textWidth(ui, k.label, LETTER)) + 26),
+    needed = keys.map(
+      (k) => Math.ceil(textWidth(ui, k.label, LETTER)) + 26 + keyLean(),
+    ),
     total = needed.reduce((n, w) => n + w + GAP, -GAP),
     // Leave a row for navigation, or wrap the actions on a small glass.
     separate = (turns: boolean) =>
@@ -229,7 +232,11 @@ export function drawSheet(
     // Words and keys stand on dark ground, whatever the picture is.
     const c = ui.ctx,
       wide = sheet.headline ? textWidth(ui, sheet.headline, LARGE) : 0;
-    c.fillStyle = THROUGH;
+    // A light or a strong page keeps its own ground there, for its dark letters.
+    c.fillStyle =
+      contrast(uiTheme.surface.panel, "#ffffff") < 7
+        ? rgba(uiTheme.surface.panel, 0.9)
+        : THROUGH;
     if (wide) c.fillRect(r.x - 6, r.y - 5, wide + 12, LARGE + 10);
     if (keyRows)
       c.fillRect(0, r.y + r.h - keyRows * (KEY_H + GAP), ui.width, ui.height);
@@ -574,17 +581,21 @@ const tooLong = (
   alsoUnder(ui, tile, cell);
 const alsoUnder = (
   ui: CanvasUI,
-  { label, value, art, on }: ScreenTile,
+  tile: ScreenTile,
   cell: { w: number; h: number },
-) =>
-  Math.max(
-    textWidth(ui, label, LETTER),
-    value ? textWidth(ui, value, LARGE) : 0,
-  ) >
-  cell.w -
-    20 -
-    (art ? signOf(art, cell.h) + 9 : 0) -
-    (on === undefined ? 0 : SWITCH + 8);
+) => {
+  const { label, value, art, on } = tile;
+  return (
+    Math.max(
+      textWidth(ui, label, LETTER),
+      value ? textWidth(ui, value, LARGE) : 0,
+    ) >
+    insideOf(cell, tile) +
+      2 -
+      (art ? signOf(art, cell.h) + 9 : 0) -
+      (on === undefined ? 0 : SWITCH + 8)
+  );
+};
 
 const SWITCH = 40;
 /** The number at the end of a name never stands on a line of its own. */
@@ -598,9 +609,21 @@ interface RowBuild {
   readonly under: boolean;
   /** The word of a switch stands over it, so that a name has its room. */
   readonly over: boolean;
+  /** Low lines with room for large values beside every name. */
+  readonly large?: boolean;
 }
 const leadOf = (tile: ScreenTile, h: number, signs: boolean) =>
   signs && tile.art ? signOf(tile.art, h) + 9 : 0;
+/** The width of the words in a tile. A slanted end is air enough at its side. */
+const insideOf = (
+  { w, h }: { w: number; h: number },
+  tile: Pick<ScreenTile, "run">,
+) => {
+  const room = tile.run
+    ? shapeRoom({ x: 0, y: 0, w, h }, uiTheme.shape.row).w
+    : w;
+  return room - (room < w ? 15 : 22);
+};
 /** The name on one line or two beside the value. */
 function namedBeside(
   ui: CanvasUI,
@@ -615,8 +638,7 @@ function namedBeside(
         ? textWidth(ui, tile.value, cell.h < TWO_LINES ? LETTER : LARGE) + 10
         : 0,
     room =
-      cell.w -
-      22 -
+      insideOf(cell, tile) -
       leadOf(tile, cell.h, signs) -
       value -
       (tile.on === undefined ? 0 : SWITCH + 8),
@@ -634,11 +656,20 @@ const rowBuild = (
   tiles: readonly ScreenTile[],
   cell: { w: number; h: number },
 ): RowBuild => {
+  const large =
+    cell.h >= TWO_LINES ||
+    tiles.every(
+      (t) =>
+        textWidth(ui, t.label, LETTER) +
+          (t.value ? textWidth(ui, t.value, LARGE) + 10 : 0) +
+          (t.on === undefined ? 0 : SWITCH + 8) <=
+        insideOf(cell, t) - leadOf(t, cell.h, true),
+    );
   for (const over of cell.h < TWO_LINES ? [false] : [false, true])
     for (const signs of [true, false])
       if (tiles.every((t) => namedBeside(ui, t, cell, signs, over).fits))
-        return { signs, over, under: false };
-  return { signs: true, over: false, under: cell.h >= TWO_LINES };
+        return { signs, over, large, under: false };
+  return { signs: true, over: false, large, under: cell.h >= TWO_LINES };
 };
 
 /** How many tiles fit, and how large they are. */
@@ -681,8 +712,12 @@ function grid(
   while (
     pictures &&
     columns > 1 &&
-    tiles.some(({ label }) => {
-      const { lines, fits } = broken(ui, label, wide(columns) - 20, LETTER);
+    tiles.some((t) => {
+      const { lines, fits } = broken(
+        ...([ui, t.label] as const),
+        insideOf({ w: wide(columns), h: least.h * 1.7 }, t),
+        LETTER,
+      );
       return !fits || lines.length > 2;
     })
   )
@@ -710,8 +745,10 @@ function grid(
   const w = wide(columns);
   // Beside its picture a name may take three lines.
   if (beside)
-    for (const { label, value } of tiles) {
-      const { lines } = broken(ui, label, w - 80, LETTER);
+    for (const t of tiles) {
+      const { value } = t,
+        room = insideOf({ w, h: least.h }, t) - 58,
+        { lines } = broken(ui, t.label, room, LETTER);
       least.h = Math.max(
         least.h,
         10 + Math.min(3, lines.length) * (LETTER + 1) + (value ? LARGE + 3 : 0),
@@ -734,11 +771,11 @@ function grid(
     !pictures &&
     least.h < TWO_LINES &&
     tiles.some(
-      ({ label, value, art, on }) =>
+      ({ label, value, art, on, run }) =>
         value &&
         !namedBeside(
           ui,
-          { label, value, art, on, id: "" },
+          { label, value, art, on, run, id: "" },
           { w, h: least.h },
           false,
         ).fits &&
@@ -790,13 +827,13 @@ export function drawTile(
 ) {
   const run = tile.run,
     lit = tile.chosen || tile.on;
-  const inside = (ink: string, dy: number, ground: string, room: Rect = r) => {
+  const inside = (ink: string, dy: number, ground: string) => {
     const color =
       tile.on !== undefined || tile.tone === undefined
         ? (tile.color ?? (uiTheme.build.row === "outline" ? palette.blue : ink))
         : (tile.color ?? toneOn(tile.tone, ground));
     const x = r.x + 12,
-      w = room.w - 22,
+      w = insideOf(r, tile),
       y = r.y + dy,
       value = tile.value;
     if (pictures === "beside") {
@@ -880,7 +917,7 @@ export function drawTile(
       });
       return;
     }
-    const size = r.h < TWO_LINES ? LETTER : LARGE,
+    const size = build.large || r.h >= TWO_LINES ? LARGE : LETTER,
       free = end - left - (value && !over ? textWidth(ui, value, size) + 4 : 0),
       // A word that would lose its end may come closer to the value.
       beside =
@@ -920,7 +957,6 @@ export function drawTile(
           own && tile.disabled ? palette.muted : style.text,
           offset,
           style.ground,
-          shapeRoom(r, style.shape),
         );
       },
     });
@@ -1106,6 +1142,12 @@ function figureOf(
   };
 }
 
+/** What a slanted end takes from the words of a key, beyond their usual air. */
+const keyLean = () => {
+  const r = { x: 0, y: 0, w: 200, h: KEY_H },
+    lean = r.w - shapeRoom(r, uiTheme.shape.action).w;
+  return Math.max(0, lean - 9);
+};
 function drawKeys(
   ui: CanvasUI,
   r: Rect,
@@ -1125,13 +1167,14 @@ function drawKeys(
   const key = (k: ScreenKeyButton, box: Rect) => {
     const size = LARGE - 2,
       width = textWidth(ui, k.label, size),
-      icon = width + size + 2 + KEY_AIR <= box.w ? k.icon : undefined;
+      icon =
+        width + size + 2 + KEY_AIR + keyLean() <= box.w ? k.icon : undefined;
     drawButton(ui, "key-" + k.id, k.label, box, k.run, {
       ...{ variant: k.variant ?? "secondary", icon },
       ...{
         disabled: k.disabled,
         pending: k.pending,
-        fontSize: width + 26 > box.w ? LETTER : size,
+        fontSize: width + 26 + keyLean() > box.w ? LETTER : size,
       },
       description: k.label,
     });

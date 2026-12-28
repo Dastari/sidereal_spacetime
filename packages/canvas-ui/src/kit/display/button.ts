@@ -130,6 +130,7 @@ export function drawButton(
       description: options.a11y?.description ?? options.reason,
     },
     content: ({ style, offset }) => {
+      const whole = r.w;
       r = shapeRoom(r, style.shape);
       const y = r.y + offset;
       const pad =
@@ -152,7 +153,8 @@ export function drawButton(
                 : style.text,
           });
       };
-      let right = r.x + r.w - pad;
+      // A slanted end is air enough.
+      let right = r.x + r.w - (r.w < whole ? 4 : pad);
       if (options.hint && r.w > 90) {
         const s = Math.min(mark + 4, r.h - 8);
         right -= hintWidth(ui, options.hint, s);

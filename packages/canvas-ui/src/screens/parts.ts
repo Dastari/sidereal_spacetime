@@ -4,12 +4,13 @@
  * a deal. Every theme dresses them; nothing here knows one. What stands in them is a
  * fact of the game, never decoration that looks like one.
  */
-import { uiTheme } from "@sidereal/ui/theme";
+import { partPaint, uiTheme } from "@sidereal/ui/theme";
 import { firstReadable, mix, readable } from "@sidereal/ui/theme-builds";
 import { shapePath } from "../control-builds";
 import { drawButton } from "../kit/display/button";
 import type { KitIcon } from "../kit/display/icon";
 import { clampLines, drawText, nameText, textWidth } from "../kit/display/text";
+import { shapeRoom } from "../later-builds";
 import type { Rect } from "../layout";
 import { type CanvasUI, palette, rgba } from "../toolkit";
 import { drawArt, type ScreenArt, type ScreenTone, toneColor } from "./sheet";
@@ -88,6 +89,8 @@ export function drawStateBlock(
     panel = uiTheme.surface.panel,
     color = toneOn(p.tone, panel, 3),
     whole = p.share === undefined && !p.waiting,
+    // The word keeps clear of a slope at its end.
+    room = shapeRoom(r, uiTheme.shape.row).w,
     dim = mix(panel, color, 0.24);
   c.save();
   shapePath(c, r, uiTheme.shape.row);
@@ -120,10 +123,10 @@ export function drawStateBlock(
     mark = p.icon && whole ? Math.min(r.h * 0.6, 34) : 0,
     lead = mark && mark + 8;
   let size = Math.max(least, r.h * 0.56);
-  while (size > least && textWidth(ui, p.word, size) + lead > r.w - edge - 14)
+  while (size > least && textWidth(ui, p.word, size) + lead > room - edge - 14)
     size--;
   const wide = textWidth(ui, p.word, size) + lead,
-    x = r.x + edge + Math.max(7, (r.w - edge - wide) / 2);
+    x = r.x + edge + Math.max(7, (room - edge - wide) / 2);
   const write = (ground: string) => {
     const ink = readable(whole || ground === color ? panel : color, ground);
     if (mark)
@@ -153,8 +156,12 @@ export function drawStateBlock(
 /** The bar over a part of a page. */
 export function drawSection(ui: CanvasUI, r: Rect, word: string, end?: string) {
   const c = ui.ctx,
-    ground = mix(uiTheme.surface.panel, palette.line, 0.42),
-    ink = readable(palette.text, ground),
+    ground =
+      partPaint.action?.rest || mix(uiTheme.surface.panel, palette.line, 0.42),
+    ink = firstReadable(
+      [palette.text, partPaint.action?.ink ?? palette.text],
+      ground,
+    ),
     y = r.y + (r.h - LETTER) / 2,
     side = end ? textWidth(ui, end, LETTER) + 10 : 0;
   c.fillStyle = ground;
@@ -234,7 +241,10 @@ const needsOf = (ui: CanvasUI, { columns, rows }: ScreenTable) =>
   );
 /** The least width of a list without actions that keeps its columns. */
 export const tableNeed = (ui: CanvasUI, table: ScreenTable) =>
-  needsOf(ui, table).reduce((n, w) => n + w + 12, 25);
+  needsOf(ui, table).reduce((n, w) => n + w + 12, 25 + slopeOf("row"));
+/** What the leaning end of a control takes from its words. */
+const slopeOf = (part: "row" | "action", h = 46) =>
+  200 - shapeRoom({ x: 0, y: 0, w: 200, h }, uiTheme.shape[part]).w;
 interface TableFit {
   readonly places: readonly { x: number; w: number }[];
   /** Room for the action of a row. */
@@ -270,9 +280,12 @@ export function tableFit(ui: CanvasUI, r: Rect, table: ScreenTable): TableFit {
       : need + Math.max(128, keyed) <= room
         ? Math.max(128, keyed)
         : keyed,
-    stacked = columns.length > 1 && need + side > room,
+    stacked =
+      columns.length > 1 && need + side + (side ? 0 : slopeOf("row")) > room,
     all = columns.reduce((n, { part }) => n + part, 0),
-    free = room - side,
+    // Clear of the slope that a row may end in.
+    slope = side ? 0 : slopeOf("row"),
+    free = room - side - slope,
     shares = columns.map(({ part }) => (free * part) / all),
     wide = shares.every((w, i) => w >= needs[i]! + 10)
       ? shares
@@ -448,7 +461,10 @@ export function drawTable(ui: CanvasUI, r: Rect, table: ScreenTable, page = 0) {
           ? table.toggle?.(open === row.id ? undefined : row.id)
           : action.run?.(),
       {
-        ...{ part: "action", fontSize: LETTER, selected: open === row.id },
+        ...{ part: "action", fontSize: LETTER },
+        // Open, it must still stand out on its row.
+        selected:
+          open === row.id && partPaint.action?.chosen !== partPaint.row?.chosen,
         ...{ disabled: action.disabled, pending: action.pending },
         trailingIcon: action.menu
           ? open === row.id
@@ -483,7 +499,8 @@ function drawMenu(
     names = most(items.map((i) => i.label)),
     ends = most(items.map((i) => i.cells?.at(-1))),
     middles = most(items.map((i) => i.cells?.slice(0, -1).join(SMALL_GAP))),
-    need = 24 + names + (middles && middles + 16) + (ends && ends + 16),
+    slope = slopeOf("action", 42),
+    need = 24 + slope + names + (middles && middles + 16) + (ends && ends + 16),
     // What it takes stands under its name on a narrow glass.
     under = need > r.w && middles > 0,
     w = Math.min(r.w, Math.max(Math.min(r.w * 0.68, 330), need)),
@@ -497,9 +514,9 @@ function drawMenu(
     // Right behind the middle where that is clear of both others.
     half = x + w * 0.52,
     middle =
-      half >= x + 22 + names && half + middles + 16 <= x + w - 12 - ends
+      half >= x + 22 + names && half + middles + 16 <= x + w - slope - 12 - ends
         ? half
-        : x + w - 28 - ends - middles,
+        : x + w - slope - 28 - ends - middles,
     c = ui.ctx;
   c.fillStyle = uiTheme.surface.panel;
   c.fillRect(x - 4, y - 4, w + 8, high + 6);
@@ -523,7 +540,7 @@ function drawMenu(
             own,
           );
         if (cells.length)
-          drawText(ui, cells.at(-1)!, x + w - 12, top, {
+          drawText(ui, cells.at(-1)!, x + w - slope - 12, top, {
             ...{ ...own, align: "right" },
           });
       },
@@ -558,8 +575,10 @@ export function cardFit(ui: CanvasUI, r: Rect, cards: readonly ScreenCard[]) {
       ...cards.map(
         (card) =>
           Math.max(
-            wide(card.state.word) + (card.state.waiting ? 40 : 24),
-            wide(card.action?.label) + 28,
+            wide(card.state.word) +
+              (card.state.waiting ? 40 : 24) +
+              slopeOf("row", 50),
+            wide(card.action?.label) + 28 + slopeOf("action", 38),
             // Where it is low its name stands in its bar.
             r.h < 190
               ? wide(nameText(card.name)) +

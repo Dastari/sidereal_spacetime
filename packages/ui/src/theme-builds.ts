@@ -146,11 +146,14 @@ const builtStyle: NonNullable<typeof later.built> = (
     ...{ build, shape, part, fill, ground },
     text: state.disabled
       ? readable(c.textMuted, ground, 3)
-      : readable(ink, ground),
+      : part === "close" || part === "arrow"
+        ? // A sign alone is large.
+          firstReadable([ink, uiTheme.surface.inset], ground, 3)
+        : readable(ink, ground),
     ...{ soft: readable(c.textSecondary, ground), glow: 0, inner: 0 },
     ...{ rim: edge, border: edge, mark: edge },
     line: state.disabled ? "" : paint.line,
-    ring: readable(c.primary, ground, 3),
+    ring: firstReadable([c.primary, paint.ink], ground, 3),
     alarm: variant === "danger" && !state.disabled,
   };
 };

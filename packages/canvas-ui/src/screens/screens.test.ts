@@ -227,8 +227,9 @@ test("wall actions keep their words on every glass, including beside page keys (
     }
 });
 
-// Three kinds of letters: usual, a wider face for titles, and one width for all.
-for (const theme of ["plain", "industrial", "amber"] as const)
+// Three kinds of letters: usual, a wider face for titles on controls with slanted ends,
+// and one width for all.
+for (const theme of ["plain", "federation", "amber"] as const)
   test(`no page in the ${theme} look has small or cut text`, () => {
     const wrong: string[] = [];
     for (const { id: page } of SAMPLE_PAGES)

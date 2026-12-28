@@ -1,6 +1,6 @@
 import { MEDICAL_MARK } from "@sidereal/content/station-medical-mark";
 import { uiTheme } from "@sidereal/ui/theme";
-import { readable } from "@sidereal/ui/theme-builds";
+import { firstReadable } from "@sidereal/ui/theme-builds";
 import { drawFactionEmblem } from "../faction-emblem";
 import { drawButton } from "../kit/display/button";
 import { drawText, textWidth } from "../kit/display/text";
@@ -69,7 +69,8 @@ export function drawScreenFrame(
     shownTabs = tabsW <= held ? tabsW : 0,
     shownPurse = purse && shownTabs + purse <= held ? purse : 0,
     leave = LEAVE + shownTabs + shownPurse;
-  drawStrip(
+  // What lies behind the end of the strip.
+  const over = drawStrip(
     ui,
     look,
     { ...r, h: STRIP },
@@ -78,9 +79,6 @@ export function drawScreenFrame(
       ...{ size: 20, edge: EDGE, leave, cursor: true },
     },
   );
-  // What lies behind the end of the strip.
-  const over =
-    look.band.form === "plate" ? uiTheme.surface.inset : look.band.fill;
   let x = r.w - leave;
   if (shownTabs) {
     // The strip opens, and the tabs stand in it as blocks of their own.
@@ -103,9 +101,18 @@ export function drawScreenFrame(
     ui.ctx.fillStyle = uiTheme.surface.panel;
     ui.ctx.fillRect(x, 0, 3, STRIP);
   }
+  // Clear of the marks of a strip that lie behind its words.
+  if (shownPurse && look.band.mark === "facets") {
+    ui.ctx.fillStyle = look.band.fill;
+    ui.ctx.fillRect(r.w - LEAVE - shownPurse, 0, shownPurse, STRIP);
+  }
   if (shownPurse)
     drawText(ui, page.purse!, r.w - LEAVE - 8, (STRIP - 18) / 2, {
-      ...{ size: 18, align: "right", color: readable(look.band.ink, over) },
+      ...{
+        size: 18,
+        align: "right",
+        color: firstReadable([look.band.ink, palette.text], over, 3),
+      },
     });
   const own = uiTheme.build.close === "outline";
   drawButton(
@@ -139,7 +146,8 @@ export function drawScreenFrame(
   };
 }
 
-/** The strip in the colours and the form of the owner. */
+/** The strip in the colours and the form of the owner. Says the colour behind its
+ * end. */
 export function drawStrip(
   ui: CanvasUI,
   look: ScreenLook,
@@ -159,7 +167,7 @@ export function drawStrip(
      * page that somebody works with. */
     t?: number;
   },
-) {
+): string {
   const { band } = look,
     c = ui.ctx,
     mark = look.emblem || p.icon ? r.h * 0.68 : 0,
@@ -200,8 +208,9 @@ export function drawStrip(
             : 2)) /
         2;
   c.fillStyle = band.fill;
+  const end = form === "plate" ? uiTheme.surface.inset : band.fill;
   if (form === "plate") {
-    c.fillStyle = uiTheme.surface.inset;
+    c.fillStyle = end;
     c.fillRect(r.x, r.y, r.w, r.h);
     c.fillStyle = band.fill;
     c.beginPath();
@@ -222,20 +231,24 @@ export function drawStrip(
   const loose =
     form === "centre" ? undefined : ([plate, r.w - (p.leave ?? 0)] as const);
   drawMark(ui, look, r, p.t ?? 0, loose);
-  let x = r.x + (form === "centre" ? (r.w - wide) / 2 : p.edge);
+  let x =
+    r.x +
+    (form === "centre"
+      ? Math.min((r.w - wide) / 2, r.w - (p.leave ?? 0) - 14 - wide)
+      : p.edge);
   const at = { x, y: middle - mark / 2, w: mark, h: mark };
   if (look.emblem) drawEmblem(ui, look, at);
   else if (p.icon) drawArt(ui, at, p.icon, band.ink);
   x += lead;
-  if (!fits) return;
+  if (!fits) return end;
   drawText(ui, title, x, middle - size / 2, {
     ...{ size, face, color: band.ink },
   });
-  if (!look.text || !p.cursor) return;
+  if (!look.text || !p.cursor) return end;
   // A second on, a second off.
   const now = performance.now();
   if (!ui.reducedMotion()) ui.wake(1000 - (now % 1000) + 1);
-  if (!ui.reducedMotion() && Math.floor(now / 1000) % 2) return;
+  if (!ui.reducedMotion() && Math.floor(now / 1000) % 2) return end;
   c.fillStyle = band.ink;
   c.fillRect(
     x + textWidth(ui, title, size, face) + size * 0.25,
@@ -243,6 +256,7 @@ export function drawStrip(
     size * 0.55,
     size,
   );
+  return end;
 }
 
 /** The frame of a text screen. */

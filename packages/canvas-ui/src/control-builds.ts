@@ -124,7 +124,14 @@ const drawBuild: NonNullable<typeof builds.control> = (c, r, style, state) => {
       shapePath(c, r, shape);
       c.clip();
     }
-    drawChosenMark(c, r, form, mark, 2);
+    // A straight edge does not fit a round end: the filled pill says it alone.
+    if (!(shape === "pill" && form === "edge" && fill))
+      // On a filled one it goes from edge to edge.
+      drawChosenMark(
+        c,
+        form === "edge" && fill ? { ...r, y: r.y - 1, h: r.h + 2 } : r,
+        ...([form, mark, 2] as const),
+      );
     c.restore();
   }
   if (state.ring) {
