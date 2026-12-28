@@ -5006,9 +5006,15 @@ export const RoomLooks = __t.object("RoomLooks", {
 });
 export type RoomLooks = __Infer<typeof RoomLooks>;
 
+export const RosterArrival = __t.object("RosterArrival", {
+  connectionId: __t.string(),
+});
+export type RosterArrival = __Infer<typeof RosterArrival>;
+
 export const RosterEquipment = __t.object("RosterEquipment", {
   characterId: __t.string(),
   equipmentJson: __t.string(),
+  level: __t.u32(),
 });
 export type RosterEquipment = __Infer<typeof RosterEquipment>;
 
@@ -9327,6 +9333,7 @@ export const VisibleStationDelivery = __t.object("VisibleStationDelivery", {
   goods: __t.string(),
   news: __t.string(),
   captainNews: __t.string(),
+  captainDueMicros: __t.i64(),
   lastRaid: __t.i64(),
   previousRaid: __t.i64(),
   funded: __t.bool(),
@@ -9355,6 +9362,7 @@ export const VisibleStationHaul = __t.object("VisibleStationHaul", {
   sizeClass: __t.string(),
   state: __t.string(),
   aboard: __t.bool(),
+  refusal: __t.string(),
   endsMicros: __t.u64(),
 });
 export type VisibleStationHaul = __Infer<typeof VisibleStationHaul>;

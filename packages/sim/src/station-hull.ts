@@ -10,6 +10,7 @@ import {
   type StationPoint,
   type StationRect,
 } from "@sidereal/content/station-plan";
+import { segmentDistance } from "./cargo-carrier-collision";
 import type { RigidBody } from "./collision";
 import {
   convexPieces,
@@ -298,6 +299,50 @@ export function stationContactOutline(
     throw new Error(`Station plan ${plan.id}: outline too detailed`);
   contacts.set(station, outline);
   return outline;
+}
+
+/** Directions that a ship tries on its way out, and the room beside its own radius (m). */
+const WAY_TURNS = Array.from(
+    { length: 24 },
+    (_, i) => (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 12),
+  ),
+  WAY_ROOM_M = 3;
+/**
+ * From a place between the wings of a station to `outM` from its middle, in the station frame, with as
+ * small a turn from the way to `goal` as the walls allow. A ship that already is closer to a wall than
+ * it should be may not come any closer. Undefined when the way to the goal is open, or every way ends
+ * at a wall.
+ */
+export function stationWayOut(
+  station: CompiledStation,
+  from: StationPoint,
+  goal: StationPoint,
+  shipRadiusM: number,
+  outM: number,
+): StationPoint | undefined {
+  const walls = stationContactOutline(station).parts.flatMap((part) =>
+      part.map((a, i) => [a, part[(i + 1) % part.length]!] as const),
+    ),
+    room = Math.min(
+      shipRadiusM + WAY_ROOM_M,
+      ...walls.map(([a, b]) => segmentDistance(from, from, a, b) - 0.01),
+    ),
+    open = (to: StationPoint) =>
+      walls.every(([a, b]) => segmentDistance(from, to, a, b) >= room),
+    straight = Math.atan2(goal[1] - from[1], goal[0] - from[0]);
+  if (open(goal)) return undefined;
+  for (const turn of WAY_TURNS) {
+    const ux = Math.cos(straight + turn),
+      uy = Math.sin(straight + turn),
+      along = from[0] * ux + from[1] * uy,
+      far =
+        Math.sqrt(
+          Math.max(0, along ** 2 + outM ** 2 - from[0] ** 2 - from[1] ** 2),
+        ) - along,
+      to: StationPoint = [from[0] + ux * far, from[1] + uy * far];
+    if (open(to)) return to;
+  }
+  return undefined;
 }
 
 /** Anything a ship meets is a feather to it; it never moves by itself. */

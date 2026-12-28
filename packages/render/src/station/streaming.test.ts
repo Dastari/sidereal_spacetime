@@ -561,14 +561,19 @@ it("finishes arrival exteriors behind a disabled root even when the jump ends ea
     expect(exterior.assembling("k")).toBe(true);
     let partial = false,
       frames = 0;
+    const cargoCounts = new Set<number>();
     while (!root.isEnabled() && ++frames < 5000) {
       const children = root.getChildMeshes();
+      const cargo = children.filter((m) => m.name.startsWith("station:cargo:"));
+      if (cargo.length) cargoCounts.add(cargo.length);
       if (children.length) partial = true;
       expect(children.some((m) => m.isEnabled())).toBe(false);
       draw();
     }
     expect(frames).toBeLessThan(5000);
     expect(partial).toBe(true);
+    // The cargo hall itself must yield between meshes, under the hidden root.
+    expect(cargoCounts.size).toBeGreaterThan(1);
     expect(exterior.assembling("k")).toBe(false);
     const shell = scene.getMeshByName("station-exterior:shell")!;
     expect(shell.visibility).toBe(0);
@@ -620,7 +625,7 @@ it("never draws a staged shell until admitted and reuses its geometry", () => {
       pose,
       true,
       false,
-      true,
+      "background",
       Date.now(),
       false,
       true,
@@ -639,7 +644,7 @@ it("never draws a staged shell until admitted and reuses its geometry", () => {
       pose,
       true,
       false,
-      true,
+      "background",
       Date.now(),
       false,
       true,

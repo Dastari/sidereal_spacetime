@@ -454,6 +454,25 @@ it("explains a lost gate race without exposing the internal gate name or phase",
   expect(message("Undock first")).toBe("Undock first");
 });
 
+it("asks for a laser only at a rock that holds something", () => {
+  const vein = {
+      ...{ rockId: "r60", primaryMaterialId: "water-ice" },
+      ...{ veinAppearance: "vein", remainingUnits: 50, totalUnits: 50 },
+      ...{ hasFind: false, findKind: "", findClaimed: false, known: true },
+    },
+    note = (rock: string) =>
+      targetView(
+        world({ nearbyFieldRockVeins: table("rockId", [vein]) }),
+        `asteroid:${rock}`,
+        {
+          ...{ from, places, canFly: true, offers: [] },
+          request: { pending: false, error: "" },
+        },
+      )!.note;
+  expect(note("r60")).toMatch(/no mining laser/);
+  expect(note("r40")).toBeUndefined();
+});
+
 it("describes collar access without assuming an old station size or number of locks", () => {
   for (const welcome of [false, true]) {
     const c = world({

@@ -48,6 +48,7 @@ import AnswerFlightCallReducer from "./answer_flight_call_reducer";
 import AnswerLawReducer from "./answer_law_reducer";
 import ApplyShipDraftOperationReducer from "./apply_ship_draft_operation_reducer";
 import ApplySystemMapReducer from "./apply_system_map_reducer";
+import ArriveFromRosterReducer from "./arrive_from_roster_reducer";
 import AssignInventoryHotbarReducer from "./assign_inventory_hotbar_reducer";
 import AttachEvaTetherReducer from "./attach_eva_tether_reducer";
 import BindGameSessionReducer from "./bind_game_session_reducer";
@@ -2598,6 +2599,7 @@ const reducersSchema = __reducers(
   __reducerSchema("answer_law", AnswerLawReducer),
   __reducerSchema("apply_ship_draft_operation", ApplyShipDraftOperationReducer),
   __reducerSchema("apply_system_map", ApplySystemMapReducer),
+  __reducerSchema("arrive_from_roster", ArriveFromRosterReducer),
   __reducerSchema("assign_inventory_hotbar", AssignInventoryHotbarReducer),
   __reducerSchema("attach_eva_tether", AttachEvaTetherReducer),
   __reducerSchema("bind_game_session", BindGameSessionReducer),

@@ -1,3 +1,4 @@
+import { PLATFORM } from "@sidereal/render/character-stage-layout";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createCanvasEntryUI,
@@ -286,6 +287,25 @@ describe("choosing a character", () => {
         expect(controls.some((c) => c.id.startsWith("slot-"))).toBe(false);
         expect(!!f.control("new-character")).toBe(n < 4);
         expect(!!f.control("enter-world")).toBe(n > 0);
+        const action = f.control("roster-action")!;
+        expect(
+          f.shown(n ? "ENTER" : "NEW CHARACTER"),
+          [w, h, n].join("x"),
+        ).toBe(true);
+        if (n) {
+          const hit = f.control("enter-world")!.rect;
+          expect(action.rect.y).toBeGreaterThanOrEqual(hit.y + hit.h);
+          const plate = f.ui.layout.plateRect(f.ui.layout.centre);
+          const label = f.text.find((t) => t.value === "ENTER")!;
+          if (action.rect.w >= 152)
+            expect(label.x + ("ENTER".length * 7) / 2).toBeCloseTo(
+              action.rect.x + action.rect.w / 2,
+              0,
+            );
+          expect(action.rect.x + action.rect.w / 2).toBeCloseTo(
+            plate.x + plate.w / 2,
+          );
+        }
         const targets = controls.filter((c) => c.id !== "sign-out");
         for (const { rect: r } of targets) {
           expect(r.x).toBeGreaterThanOrEqual(-0.5);
@@ -294,9 +314,12 @@ describe("choosing a character", () => {
           expect(r.y + r.h).toBeLessThanOrEqual(viewport.h + 0.5);
           for (const { rect: q } of targets)
             if (q !== r)
-              expect(q.x >= r.x + r.w - 0.5 || r.x >= q.x + q.w - 0.5).toBe(
-                true,
-              );
+              expect(
+                q.x >= r.x + r.w - 0.5 ||
+                  r.x >= q.x + q.w - 0.5 ||
+                  q.y >= r.y + r.h - 0.5 ||
+                  r.y >= q.y + q.h - 0.5,
+              ).toBe(true);
         }
         f.ui.dispose();
       }
@@ -332,6 +355,24 @@ describe("choosing a character", () => {
     expect(f.shown("HEALTH")).toBe(false);
     expect(f.shown("undefined")).toBe(false);
     expect(f.shown("NaN")).toBe(false);
+    f.ui.dispose();
+  });
+  it("keeps Enter clear of the moving plate throughout a swap", () => {
+    const people = crew("a", "b", "c");
+    const f = create(1280, 720, chosen(people));
+    f.settle();
+    for (const activeId of ["b", "c", "a"]) {
+      f.set(chosen(people, { activeId }));
+      do {
+        const action = f.control("roster-action");
+        if (action) {
+          const hit = f.control("enter-world")!.rect;
+          expect(action.rect.y).toBeGreaterThanOrEqual(hit.y + hit.h);
+        }
+        f.paint();
+      } while (f.ui.layout.moving);
+      expect(f.control("roster-action")).toBeDefined();
+    }
     f.ui.dispose();
   });
   it("moves the choice at once, waits for the server, then allows Play", async () => {
@@ -787,4 +828,73 @@ describe("before and after the roster", () => {
     expect(f.ui.cast().map((c) => c.id)).toEqual(["b"]);
     f.ui.dispose();
   });
+});
+
+it.each([
+  [390, 844, true],
+  [360, 740, true],
+  [844, 390, true],
+  [960, 540, true],
+  [660, 780, false],
+] as const)(
+  "keeps compact levels and projector controls clear at %ix%i (touch %s)",
+  async (w, h, touch) => {
+    await import("./phone");
+    vi.stubGlobal("matchMedia", () => ({ matches: touch }));
+    const rows = [
+      person("a", { level: 7 }),
+      person("b", { level: 19, name: "WWWWWWWWWWWWWWWW" }),
+      person("c", { level: 12 }),
+    ];
+    const f = create(w, h, chosen(rows), { stage: readyStage });
+    await vi.dynamicImportSettled();
+    f.settle();
+    expect(f.control("slot-a")).toBeDefined();
+    expect(f.shown("LV 7")).toBe(true);
+    expect(f.shown("LV 19")).toBe(true);
+    const third = f.control("slot-c")!.rect;
+    expect(third.y + third.h).toBeLessThanOrEqual(
+      f.control("roster-action")!.rect.y,
+    );
+    const action = f.control("roster-action")!;
+    expect(action.rect.w).toBeGreaterThan(w * 0.8);
+    expect(action.rect.y + action.rect.h).toBeLessThanOrEqual(
+      f.ui.layout.viewport.h - 24,
+    );
+    f.press("roster-action");
+    expect(f.actions.enter).toHaveBeenCalledOnce();
+    expect(f.shown("SIDEREAL")).toBe(true);
+    f.set(chosen(rows, { busy: "enter" }));
+    expect(f.shown("SIDEREAL")).toBe(false);
+    f.set(chosen(rows));
+    expect(f.shown("SIDEREAL")).toBe(true);
+    f.set(chosen(rows.slice(0, 1)));
+    f.settle();
+    f.press("new-character");
+    f.settle();
+    const stage = f.ui.layout;
+    const rim = stage.project({
+      ...stage.centre,
+      y: PLATFORM.height,
+      z: stage.centre.z + PLATFORM.radius,
+    });
+    expect(f.control("preview-in")!.rect.y).toBeGreaterThan(rim.y);
+  },
+);
+
+it("the visible action creates on an empty projector, waits for confirmation and enters once", () => {
+  const f = create(1280, 720, chosen([]));
+  f.key("Escape");
+  f.settle();
+  f.press("roster-action");
+  expect(f.control("character-name")).toBeDefined();
+  f.key("Escape");
+  f.set(chosen(crew("a"), { busy: "select" }));
+  expect(f.control("roster-action")?.disabled).toBe(true);
+  f.set(chosen(crew("a")));
+  f.settle();
+  f.press("roster-action");
+  expect(f.actions.enter).toHaveBeenCalledOnce();
+  f.set(chosen(crew("a"), { busy: "enter" }));
+  expect(f.control("roster-action")).toBeUndefined();
 });

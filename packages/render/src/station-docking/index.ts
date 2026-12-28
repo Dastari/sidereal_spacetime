@@ -1059,7 +1059,14 @@ export function createStationDockingView(
           mesh,
         ]),
     );
-    await prepareDrawsAhead(scene, [...meshes.values()], current);
+    await prepareDrawsAhead(
+      scene,
+      [...meshes.values()],
+      current,
+      "scene",
+      // An arrival waits for them.
+      assembling ? "next" : "background",
+    );
     if (current()) finished = made;
   }
   return {

@@ -18,6 +18,7 @@ import { stationWayTo } from "./station-map-service";
 import {
   atStationBerth,
   berthLead,
+  landingNotice,
   cratesInBeams,
   dockingPanel,
   hatchesIntoStation,
@@ -671,4 +672,18 @@ describe("the way across a collar", () => {
     ).toBe(false);
     expect(atStationBerth(world({}))).toBe(false);
   });
+});
+
+it("keeps the final instructions at the edge and offers control only where available", () => {
+  const dock = vi.fn();
+  expect(landingNotice("P1", 61, "Come in.", dock)).toBeUndefined();
+  expect(landingNotice("P1", 60, "Turn left.")?.action).toBeUndefined();
+  const cue = landingNotice("P1", 45, "Slow down.", dock);
+  expect(cue).toMatchObject({
+    title: "Pad P1",
+    short: "Slow down.",
+    action: { label: "Dock for me" },
+  });
+  cue!.action!.run();
+  expect(dock).toHaveBeenCalledOnce();
 });
