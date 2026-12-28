@@ -311,6 +311,7 @@ import type { CommsContact } from "@sidereal/canvas-ui/comms-window";
 import type { ContextNotice } from "@sidereal/canvas-ui";
 import type { TargetHint, TargetView } from "@sidereal/canvas-ui/target-window";
 import { createErrorNote } from "./error-note";
+import { mountStuckNotice } from "./stuck-notice";
 import { createEvaSuitInput } from "./eva-suit-input";
 import { evaDockingForScene, evaTethersForScene } from "./eva-tether-scene";
 import { airlockReadout, pressureWarnings } from "./airlock-readout";
@@ -6523,6 +6524,7 @@ export default function App({
       ReturnType<typeof createGameUI>,
       Awaited<ReturnType<(typeof import("@sidereal/render"))["createWorld"]>>
     >();
+    let stuckNotice: { dispose(): void } | undefined;
     const abort = new AbortController();
     const element = canvas.current!;
     renderModulePreloader
@@ -6544,6 +6546,11 @@ export default function App({
             signKit: stationSignKit,
             onVesselOutdated: () => {
               if (!lifecycle.disposed) setVesselOutdated((n) => n + 1);
+            },
+            onPictureStuck: (stuck) => {
+              stuckNotice?.dispose();
+              stuckNotice =
+                stuck && !lifecycle.disposed ? mountStuckNotice() : undefined;
             },
             onDeckShown: (id) => {
               if (!lifecycle.disposed) setShownDeck(id);
@@ -7964,6 +7971,7 @@ export default function App({
       const ownedGui = lifecycle.gui;
       const ownedView = lifecycle.world;
       abort.abort();
+      stuckNotice?.dispose();
       lifecycle.dispose();
       if (gui.current === ownedGui) gui.current = null;
       if (view.current === ownedView) view.current = null;

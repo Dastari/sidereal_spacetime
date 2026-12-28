@@ -89,6 +89,7 @@ import {
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { celestialObservationRadius } from "./environment/reviewed-star-catalog";
 import { createFlightActiveSet } from "./flight-active-set";
+import { guardFrames } from "./frame-guard";
 import { createDrawMeshCandidates } from "./draw-mesh-candidates";
 import { createFastSnapshot } from "./fast-snapshot";
 import {
@@ -915,6 +916,9 @@ export interface WorldOptions {
   ) => void;
   /** The rooms round the player are built and on the picture. */
   onDeckShown?: (id: string) => void;
+  /** Every picture has failed for a while, or one has come to its end again. The game's own interface is part
+   * of the picture, so whatever is said about it needs a place of its own. */
+  onPictureStuck?: (stuck: boolean) => void;
   /** Pieces that were missing from the ship or station came after all. `setVessel` with
    * the same place builds it again; the one from before stays until then. */
   onVesselOutdated?: () => void;
@@ -2567,6 +2571,8 @@ async function buildWorld(
     createTornMachines(scene, shipRoot, fxPlayer.feel.kit, wallAhead);
   const feelSettings = weaponFeelSettings(scene);
   const viewKick = new Vector3();
+  /** Puts the camera back that was drawn aside, once. */
+  let kickBack: (() => void) | undefined;
   const fieldJolt = createFieldJolt();
   // The server stops a shot at a 0.3 m disc; allow for the body having moved since.
   const struckBody = (x: number, y: number, shooterId: string) => {
@@ -3798,7 +3804,15 @@ async function buildWorld(
         !options.onFrameCamera && (kicked || !!jolted || !!stretched),
       usualRadius = camera.radius;
     if (drawnAside && stretched) camera.radius *= stretched.back(!deckView);
-    if (drawnAside) camera.target.addInPlace(viewKick);
+    if (drawnAside) {
+      camera.target.addInPlace(viewKick);
+      kickBack = () => {
+        kickBack = undefined;
+        camera.target.subtractInPlace(viewKick);
+        camera.radius = usualRadius;
+        camera.getViewMatrix(true);
+      };
+    }
     camera.minZ = Math.max(0.1, camera.radius * 0.02, clearM);
     camera.maxZ = freePose
       ? Math.max(20_000, camera.radius * 6)
@@ -4689,11 +4703,7 @@ async function buildWorld(
         options.onDeckShown?.(deck);
       }
     }
-    if (drawnAside) {
-      camera.target.subtractInPlace(viewKick);
-      camera.radius = usualRadius;
-      camera.getViewMatrix(true);
-    }
+    kickBack?.();
     if (sampleUntil && frameStarted > sampleUntil) {
       sampleUntil = 0;
       if (!diagnosticsOpen) diagnostics.read(false);
@@ -4762,12 +4772,27 @@ async function buildWorld(
       onWebGPUFailure("Missing post-process texture", true);
     },
   );
-  engine.runRenderLoop(() => {
-    worldPipelinePrewarm.setSuspended(
-      !firstFrame && !!options.isPresentationSuspended?.(),
-    );
-    gatedRenderFrame();
-  });
+  const frames = guardFrames(
+    scene,
+    () => {
+      worldPipelinePrewarm.setSuspended(
+        !firstFrame && !!options.isPresentationSuspended?.(),
+      );
+      gatedRenderFrame();
+    },
+    {
+      broken() {
+        kickBack?.();
+        // Recorded or remembered from a picture that has no end.
+        fastSnapshot?.invalidate();
+        flightActiveSet.invalidate();
+        antialiasing.resetHistory();
+      },
+      stuck: options.onPictureStuck,
+    },
+  );
+  diagnostics.frameErrors = frames.errors;
+  engine.runRenderLoop(frames.frame);
   resize();
   const withSettings = (snapshot: ReturnType<typeof diagnostics.read>) => {
     return snapshot
