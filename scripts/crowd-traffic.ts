@@ -227,6 +227,15 @@ function ledger(raw: string) {
 }
 async function metrics() {
   const raw = await (await fetch(endpoint)).text();
+  const times:Record<string,number>={};
+  for (const [,name,fields,val] of raw.matchAll(/^([a-z0-9_]+)(?:\{(.*)\})?\s+([\d.e+\-]+)/gm)) {
+    if (!/(_sum|_usec|_seconds_total|_time_micros|_time_ns)$/.test(name!) || /^(process|go)_/.test(name!))continue;
+    const reducer=/\breducer="(\w*)"/.exec(fields??"")?.[1]??"";
+    const txn=/\btxn_type="(\w*)"/.exec(fields??"")?.[1]??"";
+    if (reducer && !["step_world","set_intent"].includes(reducer))continue;
+    const k=[name,reducer,txn].filter(Boolean).join("/");
+    times[k]=(times[k]??0)+Number(val);
+  }
   const views = new Set([...raw.matchAll(/\bview="(\w+)"/g)].map((m) => m[1]!));
   // This server holds just the measured world. Count all queries and
   // mutations, including those made outside step_world.
@@ -242,7 +251,7 @@ async function metrics() {
       readFileSync(`/proc/${process.env.CROWD_SERVER_PID}/status`, "utf8"),
       Number(process.env.CROWD_CLOCK_HZ),
     ),
-    at: performance.now(),
+    at: performance.now(),times, client: process.cpuUsage(),
     reducers: reducerTimes(raw),
     ledger: ledger(raw),
     views,
@@ -291,7 +300,8 @@ async function run(players: Player[], waiting = 0) {
     peak = 0,
     inputs = 0,
     refused = 0,
-    replies = 0;
+    replies = 0,ack=0,grouped=0,repeats=0,changes=0,pending=0,refusedWalk=0,refusedFly=0;
+  const latencies:number[]=[],walkLatencies:number[]=[],flyLatencies:number[]=[];
   probe.c.db.ownSimulationStats.onUpdate((_ctx, _old, row) => {
     peak = Math.max(peak, row.peakMs);
   });
@@ -368,7 +378,7 @@ async function run(players: Player[], waiting = 0) {
         }
       });
     await sleep(i % 100);
-    let sign = 1;
+    let sign = 1, previous=0;
     while (!done) {
       if (Math.abs(actor().localY - mid) > reachM)
         sign = actor().localY > mid ? -1 : 1;
@@ -387,18 +397,24 @@ async function run(players: Player[], waiting = 0) {
         });
         // Only count a changed position after a reducer reply. One outstanding
         // probe per player, never reset its clock on a heartbeat.
+        const cost=performance.now()-now;
+        latencies.push(cost);(pilot?flyLatencies:walkLatencies).push(cost);
+        ack++;
+        if(accepted){grouped++; if(previous===sign)repeats++;else changes++}
+        previous=sign;
         if (sent) accepted = true;
       } catch (error) {
         if (!accepted) sent = 0;
         if (String(error).includes("power state is stale")) stalePower++;
-        refused++;
+        refused++; if(pilot)refusedFly++;else refusedWalk++;
       }
       await sleep(Math.max(0, 100 - (performance.now() - now)));
     }
+    if(accepted) pending++;
     if (sent) oldestPending = Math.max(oldestPending, end - sent);
     return moved;
   });
-  await sleep(traffic ? 180000 : 60000);
+  await sleep(180000);
   const end = performance.now();
   done = true;
   const shots = fight?.stop();
@@ -448,6 +464,10 @@ async function run(players: Player[], waiting = 0) {
     inserted: (after.rows.inserted - before.rows.inserted) / step.count,
     deleted: (after.rows.deleted - before.rows.deleted) / step.count,
   };
+  const callers=availableParallelism();
+  const clientCpuSeconds=((after.client.user-before.client.user)+(after.client.system-before.client.system))/1e6;
+  console.info("TIMING",JSON.stringify(Object.fromEntries(Object.keys(after.times).map(k=>[k,after.times[k]-(before.times[k]??0)]).filter(([,v])=>v))));
+  console.info("PLAYER",JSON.stringify({callers,clientCpuSeconds,clientShare:clientCpuSeconds/(seconds*callers),serverShare:(after.cpuMs-before.cpuMs)/1000/(seconds*callers),ack,grouped,repeats,changes,pending,refusedWalk,refusedFly,rate:inputs/n/seconds,ackP95:distribution(latencies).p95,walkP95:distribution(walkLatencies).p95,flyP95:distribution(flyLatencies).p95}));
   const cpu =
     cpus()[0]?.model + " (" + availableParallelism() + " logical CPUs)";
   console.info("PROFILE", cpu, JSON.stringify(perStep));
@@ -579,7 +599,7 @@ async function run(players: Player[], waiting = 0) {
     " |\n";
   appendFileSync(
     process.env.GITHUB_STEP_SUMMARY!,
-    "Timed over " + (traffic ? "three minutes" : "one minute") + ". Pause, step and input delays in ms. Worst is the longest completed input to first changed own position after acknowledgement. Pending is a lower bound at cutoff. Motion gaps are wall time between successive changed own positions on each client. Border gaps end on a change of 200 m ship area. Lost counts own ship deletions. Bytes are compressed WebSocket payloads to player one. View totals include all reducers.\n\n" +
+    "Timed over " + ("three minutes") + ". Pause, step and input delays in ms. Worst is the longest completed input to first changed own position after acknowledgement. Pending is a lower bound at cutoff. Motion gaps are wall time between successive changed own positions on each client. Border gaps end on a change of 200 m ship area. Lost counts own ship deletions. Bytes are compressed WebSocket payloads to player one. View totals include all reducers.\n\n" +
       table(Object.keys(result)) +
       table(Object.keys(result).map(() => "---")) +
       table(Object.values({ ...result, shared: String(shared) })) +
