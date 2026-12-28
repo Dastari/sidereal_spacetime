@@ -1,6 +1,7 @@
 import { actionHint } from "./input/actions";
 import { drawSlot, slotGrid, type SlotFeedback } from "./slot-grid";
-import { abilityOnKey, drawAbilitySlot } from "./ability-bar";
+import { abilityOnKey, abilityPlace, drawAbilitySlot } from "./ability-bar";
+import { barWidth, drawBar, type BarPlace } from "./bar";
 import type { AbilityState } from "./skills-window";
 import type { CanvasUI } from "./toolkit";
 import { palette } from "./toolkit";
@@ -13,6 +14,7 @@ import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
 import { drawInputHint } from "./kit/display/input-hint";
 import { drawText } from "./kit/display/text";
+import { showsYou, YOU_WIDTH, youRect } from "./you";
 
 const { colors } = uiTheme;
 
@@ -22,6 +24,11 @@ const STATUS_EDGE = 16,
   STATUS_GAP = 12,
   /** Narrowest action bar kept beside the status panel (47 px slots). */
   MIN_BESIDE_BAR = 560;
+/** What the plate or the ring at the left takes of the width. */
+const statusEnd = (width: number, height: number) =>
+  showsYou(width, height)
+    ? YOU_WIDTH
+    : STATUS_EDGE + statusWidth(width, height);
 // On short landscape screens, keep a second column for context prompts.
 const statusWidth = (width: number, height: number) =>
   Math.min(
@@ -31,13 +38,27 @@ const statusWidth = (width: number, height: number) =>
       ? Math.max(228, width - 2 * STATUS_EDGE - STATUS_GAP - 200)
       : STATUS_WIDTH,
   );
+/** A wide screen without touch shows what the hands hold as rings (`bar.ts`). */
+export const showsRings = (ui: CanvasUI) =>
+  ui.pointerType !== "touch" && !ui.phone && showsYou(ui.width, ui.height);
+/** Room for all that the rings can hold, so that nothing beside them moves when one comes or goes. */
+export function ringBarRect(
+  width: number,
+  height: number,
+  abilities?: readonly AbilityState[],
+): Rect {
+  const w = barWidth(
+    7 + [0, 1, 2].filter((i) => abilityOnKey(abilities, "foot", i)).length,
+  );
+  return { x: (width - w) / 2, y: height - 97, w, h: 87 };
+}
 /** The action bar is centred; when the centred bar would run into the
  * bottom-left player status it starts after it (narrowing to fit), and only
  * narrow screens keep it centred with the status stacked above. */
 export function actionBarRect(width: number, height: number): Rect {
   const full = Math.min(710, width - 24),
     centred = (width - full) / 2,
-    reserve = STATUS_EDGE + statusWidth(width, height) + STATUS_GAP,
+    reserve = statusEnd(width, height) + STATUS_GAP,
     beside = Math.min(710, width - reserve - 12);
   if (centred >= reserve || beside < MIN_BESIDE_BAR)
     return { x: centred, y: height - 97, w: full, h: 87 };
@@ -64,6 +85,11 @@ export function helmBarRect(
   const h = touch ? 72 : 62;
   return { x: (width - w) / 2, y: height - 10 - h, w, h };
 }
+/** The same as rings, with the line over them. It grows with the screen, clear of the ship beside it. */
+export function helmRingRect(width: number, height: number): Rect {
+  const w = Math.min(680, Math.max(HELM_BAR_WIDTH, width - 820));
+  return { x: (width - w) / 2, y: height - 127, w, h: 117 };
+}
 export const PLAYER_STATUS_HEIGHT = 232;
 /** Player status (name, vitals) sits bottom-left beside the action bar, sharing
  * its bottom edge; on narrow screens it stacks above the bar instead. */
@@ -73,6 +99,18 @@ export function playerStatusRect(
   helm = false,
 ): Rect {
   const bar = helm ? helmBarRect(width, height) : actionBarRect(width, height);
+  if (showsYou(width, height)) {
+    if (!helm) return youRect(height);
+    // The ship stands beside the player, or over them where the keys leave no room.
+    const at = YOU_WIDTH + 10,
+      room = at + HELM_STATUS.w + 8 <= bar.x,
+      you = youRect(height);
+    return {
+      x: room ? at : STATUS_EDGE,
+      y: (room ? bar.y + bar.h : you.y - 8) - HELM_STATUS.h,
+      ...HELM_STATUS,
+    };
+  }
   const beside = bar.x - STATUS_EDGE - STATUS_GAP;
   const full = Math.min(
     helm ? HELM_STATUS.w : STATUS_WIDTH,
@@ -197,7 +235,7 @@ type Entry =
     }
   | undefined;
 /** Eight action positions and two distinct quick-item positions. Only assigned
- * server slots invoke action intents; future slots stay explicitly disabled. */
+ * server slots invoke action intents; future slots stay explicitly disabled. Returns what it takes. */
 export function drawActionBar(
   ui: CanvasUI,
   r: Rect,
@@ -216,8 +254,80 @@ export function drawActionBar(
     activateQuick: (index: number) => void;
     abilities?: readonly AbilityState[];
     useAbility?: (id: string) => void;
+    /** What is left in the thing in the hands, while it is up. */
+    held?: { readonly part: number; readonly low: boolean };
+    /** Below 1 the bar rests. */
+    strength?: number;
   },
-) {
+): Rect | undefined {
+  const refused = !!options.binding && options.actionAllowed === false;
+  /** One place, whatever it looks like. */
+  const placeOf = (entry: Entry, index: number, isQuick: boolean) => {
+    const key = isQuick ? (index ? "0" : "9") : String(index + 1),
+      disabled = options.pending || (!isQuick && index >= 5),
+      closed = isQuick ? options.quickAllowed === false : refused,
+      feedback: SlotFeedback | undefined = !options.binding
+        ? undefined
+        : disabled || (closed && !isQuick)
+          ? "disabled"
+          : closed
+            ? "reject"
+            : "accept",
+      label = isQuick
+        ? `${key}: ${entry?.definition.name ?? "empty quick slot"}; ${options.binding ? "bind selected item" : entry?.supply ? "review supply" : entry ? "inspect item" : "open inventory"}`
+        : `${key}: ${entry?.definition.name ?? (index >= 5 ? "place for an ability from the Skills window" : "empty; choose an item in the inventory")}${options.assign && index < 5 ? "; assign selected item" : ""}`,
+      rarity = entry ? itemRarity(entry.definition.id, entry.id) : "common";
+    return {
+      ...{ id: (isQuick ? "quick-slot-" : "tool-") + index, disabled, closed },
+      ...{ feedback, rarity, hint: actionHint(key, "foot") },
+      label: label + (entry ? " · " + ITEM_RARITY_PALETTES[rarity].label : ""),
+      action: () =>
+        isQuick ? options.activateQuick(index) : options.activate(index),
+    };
+  };
+  const clearButton = (index: number, at: Rect) =>
+    ui.button("clear-tool-" + index, "×", at, () => options.clear(index), {
+      disabled: options.pending,
+    });
+  if (showsRings(ui)) {
+    const places: BarPlace[] = [];
+    const add = (entry: Entry, index: number, isQuick: boolean) => {
+      const ability =
+        !isQuick && index >= 5
+          ? abilityOnKey(options.abilities, "foot", index - 5)
+          : undefined;
+      if (ability)
+        places.push(
+          abilityPlace(ui, "foot", index - 5, ability, options.useAbility),
+        );
+      // An empty place is there only for whoever arranges the bar.
+      else if (entry || (options.assign && (isQuick || index < 5))) {
+        const { closed: _, rarity, ...place } = placeOf(entry, index, isQuick);
+        places.push({
+          ...place,
+          ...{ empty: !entry, icon: entry ? undefined : "add" },
+          picture: entry && ((box) => options.icon(ui, entry.definition, box)),
+          on: !!entry?.equipped && !options.assign,
+          part: entry?.equipped ? options.held?.part : undefined,
+          low: options.held?.low,
+          count: isQuick ? entry?.quantity : undefined,
+          tint:
+            rarity === "common" ? undefined : ITEM_RARITY_PALETTES[rarity].edge,
+          apart: isQuick && places.every((p) => !p.id.startsWith("quick")),
+        });
+      }
+    };
+    options.entries.forEach((entry, i) => add(entry, i, false));
+    options.quick.forEach((entry, i) => add(entry, i, true));
+    const taken = drawBar(ui, r, places, options.strength);
+    if (options.assign)
+      options.entries.slice(0, 5).forEach((entry, i) => {
+        const at = entry && ui.hits.find((h) => h.id === "tool-" + i)?.rect;
+        if (at)
+          clearButton(i, { x: at.x + at.w - 13, y: at.y - 3, w: 18, h: 18 });
+      });
+    return taken;
+  }
   // Keep all ten key targets at full height. On narrow screens the number
   // gets its own row above the item instead of landing on top of the icon.
   const narrow = r.w < 515,
@@ -242,7 +352,6 @@ export function drawActionBar(
       width: quick.w - 14,
     },
   );
-  const refused = !!options.binding && options.actionAllowed === false;
   if (options.assign && !refused && main.w >= 210)
     drawText(
       ui,
@@ -252,8 +361,6 @@ export function drawActionBar(
       { size: 13, color: palette.muted, align: "right", width: main.w - 90 },
     );
   function cell(entry: Entry, box: Rect, index: number, isQuick = false) {
-    const id = isQuick ? "quick-slot-" + index : "tool-" + index,
-      key = isQuick ? (index ? "0" : "9") : String(index + 1);
     const ability =
       !isQuick && index >= 5
         ? abilityOnKey(options.abilities, "foot", index - 5)
@@ -270,21 +377,17 @@ export function drawActionBar(
       );
       return;
     }
-    const disabled = options.pending || (!isQuick && index >= 5),
-      closed = isQuick ? options.quickAllowed === false : refused;
+    const { closed, hint, label, action, ...place } = placeOf(
+        entry,
+        index,
+        isQuick,
+      ),
+      { id, disabled } = place;
     drawActionWell(ui, box, id, {
-      disabled,
+      ...place,
       occupied: !!entry,
       selected: !!entry?.equipped,
       binding: !!options.binding && !closed,
-      feedback: !options.binding
-        ? undefined
-        : disabled || (closed && !isQuick)
-          ? "disabled"
-          : closed
-            ? "reject"
-            : "accept",
-      rarity: entry ? itemRarity(entry.definition.id) : "common",
     });
     const cx = box.x + box.w / 2;
     // Without a key above it the picture has the whole place.
@@ -315,40 +418,19 @@ export function drawActionBar(
         },
       );
     }
-    drawInputHint(
-      ui,
-      narrow ? cx - 8 : box.x + 4,
-      box.y + 3,
-      actionHint(key, "foot"),
-      { size: 16, disabled },
-    );
+    drawInputHint(ui, narrow ? cx - 8 : box.x + 4, box.y + 3, hint, {
+      size: 16,
+      disabled,
+    });
     if (isQuick && (entry?.quantity ?? 0) > 1 && size >= 32)
       drawStackBadge(ui, box, entry?.quantity);
     else if (entry?.equipped && !options.assign)
       ui.text("◆", box.x + box.w - 13, box.y + box.h - 15, 10, palette.blue);
-    const label = isQuick
-      ? `${key}: ${entry?.definition.name ?? "empty quick slot"}; ${options.binding ? "bind selected item" : entry?.supply ? "review supply" : entry ? "inspect item" : "open inventory"}`
-      : `${key}: ${entry?.definition.name ?? (index >= 5 ? "place for an ability from the Skills window" : "empty; choose an item in the inventory")}${options.assign && index < 5 ? "; assign selected item" : ""}`;
-    ui.hits.push({
-      id,
-      label:
-        label +
-        (entry
-          ? " · " + ITEM_RARITY_PALETTES[itemRarity(entry.definition.id)].label
-          : ""),
-      rect: box,
-      disabled,
-      action: () =>
-        isQuick ? options.activateQuick(index) : options.activate(index),
-    });
+    ui.hits.push({ id, label, rect: box, disabled, action });
     if (options.assign && entry && !isQuick && index < 5)
-      ui.button(
-        "clear-tool-" + index,
-        "×",
-        { x: box.x + box.w - 15, y: box.y + box.h - 16, w: 15, h: 15 },
-        () => options.clear(index),
-        { disabled: options.pending },
-      );
+      clearButton(index, {
+        ...{ x: box.x + box.w - 15, y: box.y + box.h - 16, w: 15, h: 15 },
+      });
   }
   for (const quickRow of [false, true]) {
     const group = quickRow ? quick : main;
@@ -370,4 +452,5 @@ export function drawActionBar(
         quickRow,
       );
   }
+  return r;
 }

@@ -44,6 +44,8 @@ export interface FixtureAction {
   id: string;
   service: "drones" | "armoury" | "machine" | "research" | "crane";
   label: string;
+  /** Goods go in and out of it by hand. */
+  byHand?: true;
 }
 const fixtures = new WeakMap<CompiledStation, readonly PlacedFixture[]>();
 /** The consoles and boards of the range, the research desk, the desks of cranes, and every rack, case and stand. */

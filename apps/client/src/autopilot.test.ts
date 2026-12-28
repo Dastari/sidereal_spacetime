@@ -95,8 +95,18 @@ it("tells everybody aboard where the ship flies, hits on the way and why it ende
         false,
       ),
     line = (ship: { x: number; y: number }) => routeLine(route(ship));
-  expect(line({ x: 0, y: 0 })).toBe("Dock · 25 s left");
-  expect(line({ x: 0, y: 19_990 })).toBe("Dock · 5 s left");
+  expect(line({ x: 0, y: 0 })).toBe("25 s left · Dock");
+  expect(line({ x: 0, y: 19_990 })).toBe("5 s left · Dock");
+  for (const reason of ["Waiting for a turn", "Rock in the gate lane"]) {
+    const hold = createShipRoute()(
+      { ...order, stage: "Queueing", reason },
+      { x: 0, y: 19_900 },
+      [],
+      undefined,
+      false,
+    );
+    expect(routeLine(hold)).toBe(reason);
+  }
   // The bar moves only together with the words.
   expect(route({ x: 0, y: 19_990 }).progress).toBeCloseTo(0.9995);
   expect(route({ x: 0, y: 19_991 })).toBe(route({ x: 0, y: 19_990 }));
@@ -128,6 +138,17 @@ it("tells everybody aboard where the ship flies, hits on the way and why it ende
   expect(notice("a", { ...over, reason: "Stopped" }, 0)?.title).toBe(
     "Autopilot off · Stop command",
   );
+  // At a station it says how far and what to do, once: the ship may drift on.
+  notice("a", quiet, 0, true);
+  const port = { station: "Tumbe", rangeM: 1080, phase: "" },
+    there = { ...over, reason: "Arrived" };
+  const far = ["TUMBE is 1.1 km away. Select it and ask for a berth."];
+  expect(notice("a", there, 0, true, () => port)?.lines).toEqual(far);
+  expect(notice("a", there, 0, true)?.lines).toEqual(far);
+  notice("a", quiet, 0, true);
+  expect(
+    notice("a", there, 0, true, () => ({ ...port, phase: "hold" }))?.lines,
+  ).toEqual(["The ship has stopped."]);
   // Nobody flies the ship: one line while it stops, and nothing more when it stands.
   const left = { ...quiet, stage: "Stopping", reason: "Nobody at the helm" };
   const helm = createAutopilot();

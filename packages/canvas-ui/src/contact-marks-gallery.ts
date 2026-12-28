@@ -3,6 +3,7 @@ import {
   type ContactKind,
   type ContactLook,
 } from "./contact-marks";
+import { drawMarker } from "./edge-markers";
 import { MAP_PAPER } from "./kit/data/map-view";
 import { drawText } from "./kit/display/text";
 import type { KitPage } from "./kit/gallery-page";
@@ -58,6 +59,18 @@ export const contactMarksPage: KitPage = {
           );
         });
       });
-      return height * (rows.length + 1) + 18;
+      const y = area.y + height * (rows.length + 1) + 30;
+      drawText(ui, "Off screen", area.x + 10, y - 8, {
+        size: 13,
+        width: left - 16,
+      });
+      for (const [i, alert] of [false, true].entries())
+        drawMarker(
+          ui,
+          { kind: "sensor", dx: 1, dy: 0, distance: 350, alert },
+          area.x + left + (i + 0.5) * step,
+          y,
+        );
+      return height * (rows.length + 1) + 68;
     },
 };

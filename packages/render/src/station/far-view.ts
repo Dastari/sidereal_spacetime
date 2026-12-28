@@ -129,6 +129,9 @@ function measure({ station, meshes, paint }: FarViewSource) {
   const elevations = [...station.decks.values()]
     .map((d) => d.elevationM)
     .sort((a, b) => b - a);
+  // The reader finishes one mesh before starting the next, including across yields.
+  // Keep up to 768 KiB per measurement. Larger meshes use temporary storage.
+  let scratch: Float32Array | undefined;
   function* read({ mesh, at }: FarViewSource["meshes"][number]) {
     const positions = mesh.getVerticesData("position"),
       paints = mesh.getVerticesData("uv2"),
@@ -137,16 +140,21 @@ function measure({ station, meshes, paint }: FarViewSource) {
     if (!positions || !paints || !tints || !indices) return;
     // The renderer's (x, up, -y).
     const { m } = at;
-    const n = positions.length / 3,
-      px = new Float32Array(n),
-      py = new Float32Array(n),
-      pz = new Float32Array(n);
+    const n = positions.length / 3;
+    let work = scratch;
+    if (!work || work.length < positions.length) {
+      work = new Float32Array(positions.length);
+      if (n <= 65536) scratch = work;
+    }
+    const px = work.subarray(0, n),
+      py = work.subarray(n, 2 * n),
+      pz = work.subarray(2 * n, 3 * n),
+      normal: Rgb = [0, 0, 0],
+      tint: Rgb = [0, 0, 0];
     for (let v = 0; v < n; v++) {
-      const [x, y, z] = [
-        positions[v * 3]!,
-        positions[v * 3 + 1]!,
-        positions[v * 3 + 2]!,
-      ];
+      const x = positions[v * 3]!,
+        y = positions[v * 3 + 1]!,
+        z = positions[v * 3 + 2]!;
       px[v] = x * m[0]! + y * m[4]! + z * m[8]! + m[12]!;
       pz[v] = x * m[1]! + y * m[5]! + z * m[9]! + m[13]!;
       py[v] = -(x * m[2]! + y * m[6]! + z * m[10]! + m[14]!);
@@ -157,14 +165,12 @@ function measure({ station, meshes, paint }: FarViewSource) {
         // The front of a face is on the other side in this order.
         b = indices[k + 2]!,
         c = indices[k + 1]!,
-        [ax, ay, bx, by, cx, cy] = [
-          px[a]!,
-          py[a]!,
-          px[b]!,
-          py[b]!,
-          px[c]!,
-          py[c]!,
-        ],
+        ax = px[a]!,
+        ay = py[a]!,
+        bx = px[b]!,
+        by = py[b]!,
+        cx = px[c]!,
+        cy = py[c]!,
         flat = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax),
         slot = Math.floor(paints[a * 2]! * STATION_PALETTE_COLUMNS),
         lamp = lampOf[slot];
@@ -209,8 +215,7 @@ function measure({ station, meshes, paint }: FarViewSource) {
           rows - 1,
           Math.floor((Math.max(ay, by, cy) - y0) / SAMPLE_M - 0.5),
         );
-      let tint: Rgb | undefined,
-        normal: Rgb = [0, 0, 1];
+      let sampled = false;
       for (let j = j0; j <= j1; j++)
         for (let i = i0; i <= i1; i++) {
           const x = x0 + (i + 0.5) * SAMPLE_M,
@@ -224,11 +229,11 @@ function measure({ station, meshes, paint }: FarViewSource) {
           if (z <= height[to]!) continue;
           height[to] = z;
           slots[to] = slot;
-          if (!tint) {
-            tint = colorOf(a, b, c);
-            const own = across(a, b, c),
-              size = Math.hypot(...own);
-            normal = own.map((v) => v / size) as Rgb;
+          if (!sampled) {
+            colorOf(a, b, c);
+            const size = Math.hypot(...across(a, b, c));
+            for (let k = 0; k < 3; k++) normal[k]! /= size;
+            sampled = true;
           }
           normals.set(normal, to * 3);
           colors.set(tint, to * 3);
@@ -236,9 +241,16 @@ function measure({ station, meshes, paint }: FarViewSource) {
     }
     /** Square to a triangle, and twice as long as its area. */
     function across(a: number, b: number, c: number): Rgb {
-      const [ux, uy, uz] = [px[b]! - px[a]!, py[b]! - py[a]!, pz[b]! - pz[a]!],
-        [vx, vy, vz] = [px[c]! - px[a]!, py[c]! - py[a]!, pz[c]! - pz[a]!];
-      return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+      const ux = px[b]! - px[a]!,
+        uy = py[b]! - py[a]!,
+        uz = pz[b]! - pz[a]!,
+        vx = px[c]! - px[a]!,
+        vy = py[c]! - py[a]!,
+        vz = pz[c]! - pz[a]!;
+      normal[0] = uy * vz - uz * vy;
+      normal[1] = uz * vx - ux * vz;
+      normal[2] = ux * vy - uy * vx;
+      return normal;
     }
     function rowOf(a: number) {
       return Math.floor(paints![a * 2 + 1]! * STATION_TABLE_ROWS);
@@ -249,12 +261,12 @@ function measure({ station, meshes, paint }: FarViewSource) {
         key = row * STATION_PALETTE_COLUMNS + slot;
       let own = known.get(key);
       if (!own) known.set(key, (own = paint(slot, row % STATION_PALETTE_ROWS)));
-      return [0, 1, 2].map(
-        (i) =>
-          (own![i]! *
+      for (let i = 0; i < 3; i++)
+        tint[i] =
+          (own[i]! *
             (tints![a * 4 + i]! + tints![b * 4 + i]! + tints![c * 4 + i]!)) /
-          3,
-      ) as Rgb;
+          3;
+      return tint;
     }
   }
   return {

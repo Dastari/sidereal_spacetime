@@ -1,9 +1,11 @@
 import { expect, test } from "vitest";
 import {
+  addBenchWork,
   createCrewWork,
   lockWorkOf,
   workOfCommand,
   workPlace,
+  worksOf,
 } from "./crew-work";
 import { talkOffer } from "./npc-talk";
 import type { TipBox } from "./object-tip";
@@ -121,4 +123,20 @@ test("a step that came just before it does not end it", () => {
   wait(2000);
   expect(work.read(back, true, undefined)?.kind).toBe("search");
   expect(work.read(BODY, true, undefined)).toBeUndefined();
+});
+
+test("hands are over the bench of the field while its cue lasts", () => {
+  const works = worksOf([]),
+    cue = { characterId: "me", startedMicros: 5n };
+  addBenchWork(works, [
+    { ...cue, ability: "field-bench" },
+    { ...cue, characterId: "mate", ability: "brace" },
+  ]);
+  expect([...works.keys()]).toEqual(["me"]);
+  const { work, told } = hands();
+  expect(work.read(BODY, false, undefined, works.get("me"))?.kind).toBe(
+    "build",
+  );
+  expect(work.read(BODY, false, undefined)).toBeUndefined();
+  expect(told).toEqual([]);
 });

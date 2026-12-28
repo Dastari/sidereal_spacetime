@@ -208,6 +208,7 @@ export interface ShipsAtCounter {
     name: string;
     revision: string;
     documentJson: string;
+    pad?: { bill: Record<string, number>; kw: number; problem: string };
     stationThemes?: ShipThemeId[];
     stationPlan?: HullPlanStatus["highestPlan"];
     deckId: string;
@@ -249,6 +250,13 @@ export interface ShipsAtCounter {
   coming: { definitionId: string; arrivesMicros: string }[];
   /** A ship from the bare hull of a plan (#1491), or the one that the drones build now. */
   newShip?: {
+    /** A private console uses its own loaded fleet and offers learned hulls only. */
+    home?: {
+      droneCount: number;
+      droneQuality: DroneQuality;
+      droneLevel: number;
+      fleet: import("./drone-rules").DroneSpec[];
+    };
     x: number;
     y: number;
     heading: number;

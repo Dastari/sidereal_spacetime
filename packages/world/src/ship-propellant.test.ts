@@ -277,4 +277,60 @@ test("a depot gives the first tenth of a tank and sells the rest by the litre", 
     ctx.db.stationShopStock.id.update(dry),
   );
   expect(() => buy(100, 25, { stationId })).toThrow("no fuel left here");
+
+  // On foot on that station the service desk lists the ship, for its owner alone, and sells the fuel (#2588).
+  const desk = (who = owner) =>
+      (worldModule.ownDockedShips as any)(
+        world.harness.viewContext(who.auth),
+      ) as { shipId: string }[],
+    other = world.connectDevPlayer("other"),
+    visit = (
+      { stationVisit }: { stationVisit: { insert(row: any): unknown } },
+      { id: characterId, owner }: { id: string; owner: unknown },
+      stationId: string,
+    ) =>
+      stationVisit.insert({
+        ...{ characterId, owner, stationId, visitId: characterId, deck: 0 },
+        ...{ z: 0, linkId: "", returnShipId: "", returnX: 0, returnY: 0 },
+        ...{ revision: 1n, hangarId: "" },
+      }),
+    change = (more: { shipId?: string; phase?: string }) =>
+      world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+        const me = ctx.db.character.id.find(characterId)!,
+          claim = ctx.db.stationBerthClaim.shipId.find(shipId)!,
+          { phase = claim.phase, ...on } = more;
+        ctx.db.character.id.update({ ...me, ...on });
+        ctx.db.stationVisit.characterId.delete(me.id);
+        if (on.shipId) visit(ctx.db, me, on.shipId);
+        ctx.db.stationBerthClaim.shipId.update({ ...claim, phase });
+      }),
+    filled = { ...dry, quantity: 300 };
+  world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+    ctx.db.stationShopStock.id.update(filled),
+  );
+  empty();
+  expect(desk()).toEqual([]);
+  change({ shipId: stationId });
+  const guest = world.enterPlayer(other, "Other").characterId;
+  world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+    const row = ctx.db.character.id.find(guest)!;
+    ctx.db.character.id.update({ ...row, shipId: stationId });
+    visit(ctx.db, row, stationId);
+  });
+  expect(desk(other)).toEqual([]);
+  buy(100, 25, { stationId });
+  expect([fuel(), pump().quantity]).toEqual([100, 200]);
+  expect(desk()).toEqual([
+    {
+      ...{ shipId, stationId, berthId: "b1" },
+      ...{ remainingL: 100, capacityL: capacity, pumpL: 200 },
+    },
+  ]);
+  // Not while it is still coming in, and not from another station.
+  change({ phase: "docking" });
+  expect(desk()).toEqual([]);
+  expect(() => buy(100, 25, { stationId })).toThrow("Only the owner");
+  change({ phase: "docked", shipId: "elsewhere" });
+  expect(desk()).toEqual([]);
+  expect(() => buy(100, 25, { stationId })).toThrow("Only the owner");
 });

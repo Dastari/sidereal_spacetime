@@ -8,6 +8,7 @@ import type {
   ChooserShip,
   DesignerChecklistProps,
 } from "@sidereal/canvas-ui/vessel-designer";
+import { HOME_PAD } from "@sidereal/content/home-pad";
 import { prefabById } from "@sidereal/content/prefabs";
 import {
   prefabBounds,
@@ -38,6 +39,7 @@ import { materialCostLabel } from "./view";
 
 export type CounterShip = ShipsAtCounter["ships"][number];
 export interface BuilderShip extends CounterShip {
+  readonly fleet?: import("@sidereal/sim/drone-rules").DroneSpec[];
   /** The hull of a ship that is not there yet. */
   readonly startId?: string;
   /** The drones build it now. */
@@ -89,6 +91,7 @@ const madeUp = (
     deckId = `${shipId}:deck`;
   return {
     ...{ shipId, deckId, floorM: FLOOR_M, x, y, heading, materialSources },
+    ...(newShip?.home && { ...newShip.home, droneSource: "bay" as const }),
     documentJson: previewDocument(doc, shipBuildCatalogFor(catalog), {
       ...{ shipId, deckId },
     }),
@@ -103,6 +106,8 @@ export function newShipOn(
   startId: string,
 ): BuilderShip | undefined {
   const start = answer.newShip && shipStart(startId);
+  if (start && answer.newShip?.home && sizeOff(answer, start.sizeClass))
+    return undefined;
   return (
     start &&
     madeUp(answer, NEW + startId, start, {
@@ -223,10 +228,15 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
     return {
       ...{ id: ship.shipId, name: ship.name, outline },
       picture: pictureOfDesign(doc, catalog, look),
-      detail: `Size ${doc.sizeClass} · ${size}`,
+      detail: ship.stationPlan
+        ? `Plan ${ship.stationPlan} · ${size}`
+        : `Size ${doc.sizeClass} · ${size}`,
       ...(ship.problem ? { off: ship.problem } : {}),
       facts: [
-        { label: "Size", price: `${doc.sizeClass}, ${size}` },
+        {
+          label: "Size",
+          price: `${ship.stationPlan ?? doc.sizeClass}, ${size}`,
+        },
         {
           label: "Rooms",
           price: whole(doc.rooms.filter((r) => !r.deck).length),
@@ -236,7 +246,9 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
         ? {
             note: {
               title: "The drones build this ship",
-              detail: "It is moored at a free berth when it is done.",
+              detail: answer.newShip?.home
+                ? "When finished it docks at a free collar or waits alongside for boarding by EVA."
+                : "It is moored at a free berth when it is done.",
             },
           }
         : open.length
@@ -258,6 +270,48 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
       ...{ id: "here", label: "At this station" },
       ships: answer.ships.map(mine),
     });
+  const core = answer.ships.find((s) => s.pad);
+  if (core?.pad) {
+    const { bill, kw, problem } = core.pad;
+    const { length, stern, halfWidth: w, lobbyHalf: h, coreEnd } = HOME_PAD;
+    groups.push({
+      id: "landing",
+      label: "Station expansion",
+      ships: [
+        {
+          id: "home-pad",
+          name: "Pad and hangar",
+          detail: "XL station · XS and S ships",
+          outline: [
+            [coreEnd, -h],
+            [stern, -h],
+            [stern, -w],
+            [length, -w],
+            [length, w],
+            [stern, w],
+            [stern, h],
+            [coreEnd, h],
+          ],
+          off: problem || undefined,
+          facts: [
+            { label: "Power", price: kw + " kW" },
+            ...Object.entries(bill).map(([id, n]) => ({
+              label: id[0]!.toUpperCase() + id.slice(1).replaceAll("-", " "),
+              price: whole(n),
+            })),
+          ],
+          ...(!problem && {
+            note: {
+              title: "At the bow",
+              detail:
+                "Uses the listed cargo. Walk forward from Build Control to reach the lift.",
+            },
+          }),
+          accept: "Build landing pad",
+        },
+      ],
+    });
+  }
   if (works)
     groups.push({ id: "works", label: "Being built", ships: [mine(works)] });
   if (!newShip || works) return groups;
@@ -265,6 +319,7 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
     sizes = [...new Set(SHIP_STARTS.map((id) => shipStart(id)!.sizeClass))];
   sizes.sort((a, b) => hullPlanRank(a) - hullPlanRank(b));
   for (const size of sizes) {
+    if (newShip.home && sizeOff(answer, size)) continue;
     const spec = hullPlanSpec(size),
       off = newShip.problem || sizeOff(answer, size);
     groups.push({
@@ -293,8 +348,9 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
             ],
             note: {
               title: "You put in everything else",
-              detail:
-                "First a bridge and an airlock. Then the drones can begin, and the ship stands at a free berth when they are done. Reactor, engine and the rest may follow there.",
+              detail: newShip.home
+                ? "Finish the flight checklist. Station drones draw from cargo grids here and on your docked ships."
+                : "First a bridge and an airlock. Then the drones can begin, and the ship stands at a free berth when they are done. Reactor, engine and the rest may follow there.",
             },
             accept: "Begin with this hull",
           };

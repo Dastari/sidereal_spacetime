@@ -43,14 +43,19 @@ const stationAhead = (
   berthId: string,
   [x, y]: StationPoint,
 ) => ({
-  key: JSON.stringify([host.stationId, host.revision.toString(), berthId]),
+  key: JSON.stringify([
+    host.stationId,
+    host.revision.toString(),
+    host.paint,
+    berthId,
+  ]),
   ahead: {
     input: {
       station: {
         id: host.stationId,
         planId: host.planId,
         planRevision: host.planRevision,
-        factionId: host.factionId,
+        factionId: host.paint ?? host.factionId,
       },
     },
     at: { deck: berthDoorDeck(station, berthId), x, y, heading: host.heading },

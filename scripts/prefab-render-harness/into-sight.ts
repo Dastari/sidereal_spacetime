@@ -12,6 +12,8 @@ import type { SystemMapDocument } from "@sidereal/content/system-map";
 import home from "../../packages/content/src/systems/home.json";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { spaceRegion } from "@sidereal/sim/space-background";
+import { prefabNozzleLayout } from "../../packages/render/src/prefab-ship/exhaust";
+import type { StationDockingState } from "../../packages/render/src/station-docking";
 import type { RemoteShipSnapshot } from "../../packages/render/src/prefab-ship/remote-exteriors";
 
 const q = new URLSearchParams(location.search),
@@ -45,8 +47,16 @@ interface Told {
   ships: { id: string; prefab: string; x: number; y: number }[];
   bodies: Body[];
   gates: Gates[number][];
+  docks: StationDockingState;
+  /** All engines burn and all lamps shine. */
+  burns: boolean;
   state: Partial<SceneState>;
 }
+/** Always there, far away: planets have their night side by it. */
+const STAR = {
+  ...{ vx: 0, vy: 0, heading: 0, omega: 0 },
+  ...map.bodies.find(({ kind }) => kind === "star"),
+} as Body;
 type Kind = (at: { x: number; y: number }) => Partial<Told>;
 const body =
     (
@@ -94,10 +104,39 @@ const body =
         ],
       },
     });
+/** What stands and shines outside of a station, without the station. */
+const docks: Kind = (at) => ({
+    docks: {
+      ...{ revision: "", stationId: "station", plan: KEYSTONE_PLAN },
+      factionId: "federation",
+      pose: { ...at, heading: 0 },
+      traffic: { taken: new Set(), closed: new Set() },
+      ...{ ships: [], inside: false },
+    },
+  }),
+  person: Kind = (at) => ({
+    state: {
+      evaBodies: [
+        {
+          ...{ id: "outside", name: "", elevation: 0.2, connected: true },
+          ...{ localX: at.x - X, localY: at.y - Y, sprinting: false },
+          ...{ seated: false, dead: false, aimActive: false, aimAngle: 0 },
+          ...{ shotSequence: 0n, appearance: {}, heldItem: null },
+          eva: {
+            ...{ phase: "free", localHeading: 0.6, forward: 0, strafe: 0 },
+            ...{ turn: 0, walking: false, cycling: false },
+          },
+        },
+      ] as never,
+    },
+  });
 export const KINDS: Record<string, Kind> = {
   ship: ship("fed.s.wren-plan"),
   "large-ship": ship("fed.l.albatross-plan"),
+  "burning-ship": (at) => ({ ...ship("fed.s.wren-plan")(at), burns: true }),
+  docks,
   station: (at) => ({
+    ...docks(at),
     state: {
       stations: [
         {
@@ -122,22 +161,30 @@ export const KINDS: Record<string, Kind> = {
   planet: body("planet", "desert-r014", 32, -81),
   ringed: body("planet", "gas-r005", 40, -100),
   moon: body("planet", "ice-moon-1-r002", 12, -60),
-  person: (at) => ({
-    state: {
-      evaBodies: [
-        {
-          ...{ id: "outside", name: "", elevation: 0.2, connected: true },
-          ...{ localX: at.x - X, localY: at.y - Y, sprinting: false },
-          ...{ seated: false, dead: false, aimActive: false, aimAngle: 0 },
-          ...{ shotSequence: 0n, appearance: {}, heldItem: null },
-          eva: {
-            ...{ phase: "free", localHeading: 0.6, forward: 0, strafe: 0 },
-            ...{ turn: 0, walking: false, cycling: false },
+  person,
+  tether: (at) => {
+    const { state } = person(at);
+    return {
+      state: {
+        ...state,
+        evaTethers: [
+          {
+            ...{ sourceCharacterId: "outside", targetId: "own" },
+            ...{ targetKind: "ship_anchor", mode: "slack", maxLengthM: 40 },
+            anchor: { localX: at.x - X - 14, localY: at.y - Y - 6 },
           },
-        },
-      ] as never,
+        ],
+      },
+    };
+  },
+  wake: (at) => ({
+    state: {
+      shipWakes: [
+        { id: "wake", heading: 0.7, hull: "M", jumpedMicros: micros(), ...at },
+      ],
     },
   }),
+  buoys: () => ({ state: { practice: {} as never } }),
   drone: (at) => ({
     state: {
       salvageDrones: [
@@ -248,9 +295,33 @@ async function main() {
   };
   const world = await createWorld(canvas, () => {}, {
     sharedWorld: {
-      bodies: () => told.bodies ?? [],
+      bodies: () => [STAR, ...(told.bodies ?? [])],
       gates: () => ({ gates: told.gates ?? [] }),
+      docks: () => told.docks,
+      lamps: () =>
+        new Map(
+          told.burns
+            ? told.ships!.map(({ id }) => [
+                id,
+                { front: true, spot: true, heading: 0.4 },
+              ])
+            : [],
+        ),
       ships: {
+        exhaust: () =>
+          new Map(
+            told.burns
+              ? told.ships!.map(({ id, prefab }) => [
+                  id,
+                  new Map(
+                    prefabNozzleLayout(
+                      prefabById(prefab)!,
+                      defaultPrefabComponentCatalog(),
+                    ).map((n) => [n.id, n.kind === "main" ? 1 : 0]),
+                  ),
+                ])
+              : [],
+          ),
         localShipId: () => "own",
         store: {
           getSnapshot: () => snapshot,

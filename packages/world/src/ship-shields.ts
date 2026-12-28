@@ -273,8 +273,9 @@ export function resolveShipStrike(
       rechargeAtMicros: now + bank.delayMicros,
     });
     if (absorbed > 0) {
-      const table = ctx.db.shieldImpact,
-        old = table.key.find(key);
+      const table = ctx.db.shieldImpactDue,
+        due = table.key.find(key),
+        old = due ?? ctx.db.shieldImpact.key.find(key);
       const length = Math.hypot(...outward);
       const row = {
         key,
@@ -289,7 +290,7 @@ export function resolveShipStrike(
         absorbed,
         offsetM,
       };
-      if (old) table.key.update(row);
+      if (due) table.key.update(row);
       else table.insert(row);
     }
   }

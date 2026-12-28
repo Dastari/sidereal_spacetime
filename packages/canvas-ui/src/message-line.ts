@@ -377,8 +377,12 @@ export function drawMessageRow(
     readonly id?: string;
     readonly press?: string;
     readonly hide?: (() => void) | false;
-    /** Runs out: `part` of it is left, `text` stands in the sign. */
-    readonly clock?: { readonly part: number; readonly text: string };
+    /** Runs out or fills: `part` of the ring is lit. In it stands `text`, or what `sign` draws. */
+    readonly clock?: {
+      readonly part: number;
+      readonly text?: string;
+      readonly sign?: (x: number, y: number) => void;
+    };
   } = {},
 ): Rect {
   const c = ui.ctx,
@@ -420,7 +424,8 @@ export function drawMessageRow(
     c.stroke();
   }
   c.restore();
-  if (clock)
+  if (clock?.sign) clock.sign(right - ring - 1, r.y + ring + 2);
+  else if (clock?.text)
     drawText(ui, clock.text, right - ring - 1, r.y + ring - 8, {
       ...{ size: 20, align: "center", color },
     });

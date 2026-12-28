@@ -19,6 +19,7 @@ export default __t.row({
   goods: __t.string(),
   news: __t.string(),
   captainNews: __t.string().name("captain_news"),
+  captainDueMicros: __t.i64().name("captain_due_micros"),
   lastRaid: __t.i64().name("last_raid"),
   previousRaid: __t.i64().name("previous_raid"),
   funded: __t.bool(),

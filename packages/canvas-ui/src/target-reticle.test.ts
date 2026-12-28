@@ -1,6 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { kitFixture } from "./kit/test-fixture";
-import { drawTargetReticle } from "./target-reticle";
+import {
+  drawTargetReticle,
+  reticleLayout,
+  resolveMarkers,
+} from "./target-reticle";
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -19,4 +23,32 @@ it("frames a body at the border, but draws no frame around the whole picture", (
   strokes = 0;
   drawTargetReticle(f.ui, marker, { x: 0.5, y: 0.5, size: 3 });
   expect(strokes).toBe(0);
+});
+it("keeps the range readable beside the words over the picture", () => {
+  const at = (over?: { x: number; y: number; w: number; h: number }[]) =>
+      reticleLayout(960, 540, { x: 0.5, y: 0.6, size: 0.1 }, 0, over).label.y,
+    below = at(),
+    words = { x: 400, y: below - 4, w: 200, h: 34 };
+  expect(at([words])).toBeLessThan(below - 60);
+  expect(at([{ ...words, x: 0 }])).toBe(below);
+});
+
+it("gives an offscreen scanner bearing only where there is no higher-priority marker", () => {
+  const sensor = {
+    kind: "sensor" as const,
+    key: "space:ship:a",
+    dx: 1,
+    dy: 0,
+    distance: 250,
+  };
+  const lock = { ...sensor, kind: "target" as const };
+  expect(resolveMarkers([sensor], () => [undefined], 960, 540).edge).toEqual([
+    sensor,
+  ]);
+  expect(
+    resolveMarkers([sensor, lock], () => [undefined], 960, 540).edge,
+  ).toEqual([lock]);
+  expect(
+    resolveMarkers([sensor], () => [{ x: 0.4, y: 0.5, size: 0.1 }], 960, 540),
+  ).toEqual({ edge: [], framed: [] });
 });

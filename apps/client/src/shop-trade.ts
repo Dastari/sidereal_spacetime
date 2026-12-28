@@ -115,7 +115,9 @@ export function tradeOf(
       }
     },
     view: {
-      captainNews: next?.captainNews,
+      captainNews: next?.captainDueMicros
+        ? `${next.captainNews} · Arrives ${inTime(Number(next.captainDueMicros) / 1000 - now)}`
+        : next?.captainNews,
       lacks: {
         goods: lacks.flatMap(
           (o) => inventoryDefinition(o.definitionId)?.name ?? [],

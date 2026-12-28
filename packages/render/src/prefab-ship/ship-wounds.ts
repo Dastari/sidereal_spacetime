@@ -436,6 +436,24 @@ export function hullOutward(
   return [x / l, y / l];
 }
 
+/** A shorter list of existing holes has no incoming projectile. Compare the
+ * public row before decoding it so a salvo still does the work only once.
+ * All other fields (mounts, power, loss and health bands) must be identical. */
+function closesHoles(before: string, after: string) {
+  if (after.length >= before.length) return false;
+  const oldEnd = before.indexOf("|"),
+    end = after.indexOf("|");
+  if (oldEnd <= 0) return false;
+  if (!after) return oldEnd === before.length - 1;
+  if (end < 0 || before.slice(oldEnd) !== after.slice(end)) return false;
+  if (end === 0) return true;
+  const known = new Set(before.slice(0, oldEnd).split(" "));
+  return after
+    .slice(0, end)
+    .split(" ")
+    .every((place) => known.has(place));
+}
+
 export interface ShipWoundLayer {
   /** What shows now. A row waits here until the shot that did it has landed. */
   shown(): Wounds;
@@ -1170,13 +1188,18 @@ export function createShipWoundLayer(
     shown: () => wounds,
     set(text, now = performance.now()) {
       // The shot that did it is told of in the same moment and may still be on its way.
+      const repaired =
+        text !== heard &&
+        !options.exteriorOnly &&
+        wanted !== undefined &&
+        closesHoles(wanted, text);
       if (text !== heard) {
         heard = text;
-        if (fx.fighting && wanted !== undefined) return false;
+        if (fx.fighting && wanted !== undefined && !repaired) return false;
       }
       if (
         text !== wanted &&
-        !(wanted !== undefined && now < fx.landsAt(root))
+        (repaired || wanted === undefined || now >= fx.landsAt(root))
       ) {
         const first = wanted === undefined;
         const before = new Set(wounds.lost),

@@ -345,22 +345,21 @@ export function captainNews(ctx: Read, stationId: string) {
     .sort((a, b) => Number(a.due - b.due))[0];
   const one = next ?? rows.sort((a, b) => Number(b.since - a.since))[0];
   const m = one && MASTERS.find((m) => m.id === one.id);
-  if (!one || !m) return "";
-  // The interface writes names in capitals.
+  if (!one || !m) return { text: "", due: 0n };
   const ship = "Freighter " + m.ship.toUpperCase(),
     captain = m.profile.name.toUpperCase();
   if (!next)
-    return one.stage === "bar"
-      ? `${captain} of freighter ${m.ship.toUpperCase()} is at the bar`
-      : `${ship} of ${captain} is at its berth`;
-  const minutes = (next.due % DAY) / minute;
-  const eta = [minutes / 60n, minutes % 60n]
-    .map((n) => String(n).padStart(2, "0"))
-    .join(":");
-  return (
-    `${ship} of ${captain} comes at ${eta} UTC` +
-    (next.fee && !next.covered
-      ? ` and looks for an escort, ${next.fee} cr`
-      : "")
-  );
+    return {
+      due: 0n,
+      text:
+        one.stage === "bar"
+          ? `${captain} of freighter ${m.ship.toUpperCase()} is at the bar`
+          : `${ship} of ${captain} is at its berth`,
+    };
+  return {
+    due: next.due,
+    text:
+      `${ship} of ${captain}` +
+      (next.fee && !next.covered ? ` seeks an escort, ${next.fee} cr` : ""),
+  };
 }

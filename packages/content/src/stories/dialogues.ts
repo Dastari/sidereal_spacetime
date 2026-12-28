@@ -354,6 +354,14 @@ function keeper(p: {
   news?: readonly News[];
   /** The quest that leads new players here for work. */
   newcomers?: string;
+  /** A given-up introduction takes priority over shopping, with the other work still available. */
+  restart?: {
+    quest: string;
+    greeting?: string;
+    offer: string;
+    accept: string;
+    other: string;
+  };
   /** A piece of music that moves with the talk, page by page. */
   music?: string;
 }): Dialogue {
@@ -465,6 +473,9 @@ function keeper(p: {
         when: state(quest, "ready"),
         go: `${quest}-back`,
       })),
+      ...(p.restart
+        ? [{ when: state(p.restart.quest, "free"), go: "restart" }]
+        : []),
       ...(p.greets ? [{ when: unheard("met"), go: "hello" }] : []),
       ...news.flatMap(({ key, when }) =>
         when ? [] : [{ when: unheard(key), go: key }],
@@ -511,6 +522,38 @@ function keeper(p: {
       { go: "hello", ...(sells && { quiet: true }) },
     ],
     nodes: {
+      ...(p.restart && {
+        restart: {
+          text: p.restart.greeting ?? p.again,
+          choices: [
+            ...goods,
+            {
+              id: "resume",
+              kind: "quest",
+              text: "Do you have work for me?",
+              go: "resume",
+            },
+            { ...works[0]!, text: p.restart.other },
+            { id: "else", kind: "say", text: "Something else.", go: "again" },
+            bye(),
+          ],
+        } satisfies DialogueNode,
+        resume: {
+          cue: "offer",
+          text: p.restart.offer,
+          quest: p.restart.quest,
+          choices: [
+            {
+              id: "accept",
+              kind: "quest",
+              text: p.restart.accept,
+              do: [{ do: "start-quest", quest: p.restart.quest }],
+              go: "end",
+            },
+            { id: "later", kind: "say", text: "Not now.", go: "restart" },
+          ],
+        } satisfies DialogueNode,
+      }),
       hello: {
         cue: "greet",
         mood: "friendly",
@@ -780,12 +823,17 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     hello:
       "Say what you want through the glass, {player}. Fuel and stores here. Anything heavy goes to the {place:nelcynda.workshop}.",
     again: "How is the ship running?",
-    dry: [
-      "Same glass, same prices, {player}.",
-      "You lean on that glass like somebody who pays for it.",
-    ],
+    dry: ["Same glass, same prices, {player}."],
     work: "We trade in fuel, spares and news. The last one is free.",
     tip: "Stay between the lights on your way in and out. Fire a gun and anyone who sees it can fire back.",
+    restart: {
+      quest: "port-message",
+      greeting: "You lean on that glass like somebody who pays for it.",
+      offer:
+        "I still need someone to carry a message to the {place:nelcynda.workshop} and bring the answer back. Take the job and ask me for the message.",
+      accept: "I will take the message.",
+      other: "Can I take the station tour?",
+    },
     quests: [
       {
         quest: "port-round",
@@ -1099,6 +1147,13 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     tip: "The {place:keystone.atrium}. Go there. Everybody else does, and they leave me alone while they are at it.",
     greets: true,
     newcomers: "first-job",
+    restart: {
+      quest: "first-job",
+      offer:
+        "Still looking for your first job? Pick this up again, then ask me about work here on the station.",
+      accept: "I will start again.",
+      other: "Can I look round the station?",
+    },
     quests: [
       {
         quest: "find-your-feet",

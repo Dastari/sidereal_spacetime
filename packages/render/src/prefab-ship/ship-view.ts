@@ -729,7 +729,7 @@ async function createPrefabShipViewImpl(
         theme,
         !!out.authored,
         out.authored?.layered,
-        !options.exteriorOnly,
+        options.exteriorOnly ? "outside" : true,
       ).map((h) => ({
         ...h,
         tag: h.decal.view,

@@ -35,6 +35,7 @@ const callsOf = (c: DbConnection): ShipBuilderCalls => ({
   change: (args) => c.reducers.changeShip(args),
   upgrade: (args) => c.reducers.upgradeChangedShip(args),
   startQueue: (args) => c.reducers.startShipBuildQueue(args),
+  stampPad: (args) => c.reducers.stampHomePad(args),
   startNew: (args) => c.reducers.startNewShip(args),
   cancelQueue: (args) => c.reducers.cancelShipBuildQueue(args),
 });
