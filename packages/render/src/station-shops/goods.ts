@@ -41,6 +41,7 @@ import { repaintPlasmaLamp } from "../prefab-ship/gun-lamps";
 import { shownPart } from "../prefab-ship/part-looks";
 import { createInsetNativeBatches } from "../inset-native-batches";
 import { readsPackedLight } from "../packed-light";
+import { makeFarForJoining } from "../screen-detail";
 import {
   inspectModelFromMeshes,
   rayHitsTransformedBox,
@@ -207,6 +208,8 @@ export async function loadGood(
   }
 }
 
+/** Triangles of a good on its shelf as the whole shop is seen: a third, but not less than this. */
+const FAR_GOOD = { share: 1 / 3, least: 150 };
 /** How many models are read at the same time. */
 const LOADS_AT_ONCE = 3;
 
@@ -259,8 +262,15 @@ export function createShopGoods(
       });
     }
   }
-  const load = (d: InventoryDefinition) =>
-    loadGood(scene, d, finishes, () => disposed);
+  async function load(d: InventoryDefinition) {
+    const goods = await loadGood(scene, d, finishes, () => disposed);
+    for (const part of goods?.parts ?? [])
+      await makeFarForJoining(
+        part,
+        Math.max(FAR_GOOD.least, (part.getTotalIndices() / 3) * FAR_GOOD.share),
+      );
+    return goods;
+  }
 
   /** Put one shop's goods (and its plain furniture) under a wing's node. */
   function show(

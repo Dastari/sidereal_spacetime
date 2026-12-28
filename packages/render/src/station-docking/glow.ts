@@ -1,3 +1,5 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
 import { Buffer } from "@babylonjs/core/Buffers/buffer";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -5,6 +7,11 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "../mesh-roles";
+import {
+  SHIP_OPENING_GLSL,
+  SHIP_OPENING_UNIFORMS,
+  bindShipOpening,
+} from "../see-player";
 
 /** All light of the lanes in one draw: no real lights, textures or glow passes. */
 const vertexSource = `
@@ -17,7 +24,9 @@ uniform mat4 worldViewProjection;
 varying vec2 coord;
 varying vec4 tint;
 varying float shape;
+varying vec3 place;
 void main(){
+  place=position;
   coord=uv;
   tint=color;
   shape=profile;
@@ -28,6 +37,8 @@ precision highp float;
 varying vec2 coord;
 varying vec4 tint;
 varying float shape;
+varying vec3 place;
+${SHIP_OPENING_GLSL}
 void main(){
   float r=length(coord);
   float core=0.0;
@@ -73,7 +84,7 @@ void main(){
     vec2 h=abs(dot(a,a)<dot(b,b)?a:b);
     light=0.16+0.5*smoothstep(0.42,0.49,max(h.y,dot(h,vec2(0.866025,0.5))));
   }
-  gl_FragColor=vec4((tint.rgb*light+vec3(core))*tint.a,0.0);
+  gl_FragColor=vec4((tint.rgb*light+vec3(core))*tint.a*(1.0-openedForShip(place)),0.0);
 }`;
 export const enum GlowShape {
   Lamp,
@@ -108,16 +119,20 @@ export function createGlowMesh(
   const material = new ShaderMaterial(
     "station-lane-lights",
     scene,
-    { vertexSource, fragmentSource },
+    useNativeShaders(scene) ? nativeSource : { vertexSource, fragmentSource },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position", "uv", "color", "profile"],
-      uniforms: ["worldViewProjection"],
+      uniforms: ["worldViewProjection", ...SHIP_OPENING_UNIFORMS],
       needAlphaBlending: true,
     },
   );
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
   material.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF;
+  bindShipOpening(material);
   mesh.material = material;
   mesh.isPickable = false;
   mesh.parent = parent;
@@ -193,3 +208,64 @@ export function createGlowMesh(
     },
   };
 }
+
+const nativeSource = {
+  vertexSource: /* wgsl */ `
+attribute position: vec3f;
+attribute uv: vec2f;
+attribute color: vec4f;
+attribute profile: f32;
+uniform worldViewProjection: mat4x4f;
+varying coord: vec2f;
+varying tint: vec4f;
+varying shape: f32;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.coord = vertexInputs.uv;
+  vertexOutputs.tint = vertexInputs.color;
+  vertexOutputs.shape = vertexInputs.profile;
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexInputs.position, 1.0);
+}`,
+  fragmentSource: /* wgsl */ `
+varying coord: vec2f;
+varying tint: vec4f;
+varying shape: f32;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let r = length(fragmentInputs.coord);
+  var core: f32 = 0.0;
+  var light: f32 = 0.0;
+  if (fragmentInputs.shape < 0.5) {
+    core = 1.0 - smoothstep(0.24, 0.32, r);
+    light = core + 0.55 * exp(-9.0 * r * r) * (1.0 - smoothstep(0.7, 1.0, r));
+    core *= 0.45 * (1.0 - smoothstep(0.0, 0.26, r));
+  } else if (fragmentInputs.shape < 1.5) {
+    let y = fragmentInputs.coord.y + abs(fragmentInputs.coord.x) * 0.75;
+    let d = min(abs(y - 0.62), abs(y - 0.1));
+    light = (1.0 - smoothstep(0.08, 0.14, d)) * (1.0 - smoothstep(0.62, 0.68, abs(fragmentInputs.coord.x)));
+  } else if (fragmentInputs.shape < 2.5) {
+    let turn = fract(atan2(fragmentInputs.coord.y, fragmentInputs.coord.x) * 2.5464791);
+    light = (1.0 - smoothstep(0.02, 0.035, abs(r - 0.93))) * smoothstep(0.0, 0.06, turn) * (1.0 - smoothstep(0.62, 0.68, turn));
+  } else if (fragmentInputs.shape < 3.5) {
+    let u = abs(fragmentInputs.coord.x);
+    core = 0.35 * (1.0 - smoothstep(0.1, 0.25, u));
+    light = (1.0 - smoothstep(0.25, 0.4, u)) + 0.35 * exp(-5.0 * u * u) * (1.0 - smoothstep(0.7, 1.0, u));
+  } else if (fragmentInputs.shape > 4.5) {
+    let a = abs(fragmentInputs.coord);
+    var d: f32;
+    if (fragmentInputs.shape < 5.5) { d = max(max(fragmentInputs.coord.y + a.x * 1.05 - 0.86, -fragmentInputs.coord.y - 0.06 - a.x * 0.12), -1.0); } else if (fragmentInputs.shape < 6.5) { d = max(abs(a.x - 0.4) - 0.18, a.y - 0.72); } else if (fragmentInputs.shape < 7.5) { d = max(abs(a.x - a.y) * 0.7071 - 0.17, max(a.x, a.y) - 0.72); } else if (fragmentInputs.shape < 8.5) { d = length(a - 0.42) - 0.17; } else { d = 9.0; }
+    if (fragmentInputs.shape < 5.5) { d = min(d, max(a.x - 0.2, abs(fragmentInputs.coord.y + 0.42) - 0.44)); }
+    light = 1.0 - smoothstep(-0.02, 0.03, d);
+    core = 0.4 * (1.0 - smoothstep(-0.16, -0.04, d));
+    if (fragmentInputs.shape > 8.5) { light = 0.55 * exp(-7.0 * r * r) * (1.0 - smoothstep(0.7, 1.0, r)); }
+  } else {
+    let cells = fragmentInputs.coord * vec2f(1.0, 1.0);
+    let grid = vec2f(1.73205, 1.0);
+    let a = ((cells) - (grid) * floor((cells) / (grid))) - grid * 0.5;
+    let b = ((cells + grid * 0.5) - (grid) * floor((cells + grid * 0.5) / (grid))) - grid * 0.5;
+    let h = abs(select(b, a, dot(a, a) < dot(b, b)));
+    light = 0.16 + 0.5 * smoothstep(0.42, 0.49, max(h.y, dot(h, vec2f(0.866025, 0.5))));
+  }
+  fragmentOutputs.color = vec4f((fragmentInputs.tint.rgb * light + vec3f(core)) * fragmentInputs.tint.a, 0.0);
+}`,
+};

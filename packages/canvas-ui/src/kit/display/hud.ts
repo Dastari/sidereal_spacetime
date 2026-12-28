@@ -27,6 +27,8 @@ export function drawPlate(
   const opacity = options.opacity ?? 0.9;
   const c = ui.ctx;
   c.save();
+  // Blunt corners: see `CanvasUI.panel`.
+  c.miterLimit = 2;
   c.beginPath();
   outline.forEach(([x, y], i) =>
     i ? c.lineTo(r.x + x, r.y + y) : c.moveTo(r.x + x, r.y + y),

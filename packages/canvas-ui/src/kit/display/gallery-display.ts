@@ -1,3 +1,4 @@
+import { drawHologram } from "./hologram";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
@@ -620,6 +621,24 @@ const text = page("text", "Text and reader", (ui) => {
       ui,
       area,
       [
+        {
+          label: "Sidereal Display",
+          height: 86,
+          draw: (r) => {
+            drawText(ui, "SIDEREAL", r.x, r.y, {
+              face: "display",
+              size: 36,
+              width: r.w,
+              least: 22,
+            });
+            drawText(ui, "DOCK 07 / 68%", r.x, r.y + 48, {
+              face: "display",
+              size: 20,
+              width: r.w,
+              color: colors.primary,
+            });
+          },
+        },
         {
           label: "Section heading",
           height: 96,
@@ -1328,6 +1347,14 @@ const stage = page("stage", "Character stage", (ui) => {
           const w = Math.min(130, r.w * 0.4);
           const x = r.x + (r.w - w) / 2;
           drawHoloFrame(ui, { x, y: r.y + 4, w, h: 180 });
+          drawHologram(
+            ui,
+            "gallery-empty",
+            { x, y: r.y + 4, w, h: 180 },
+            "Choose next",
+            pick((chosen + 1) % 3),
+            { empty: true },
+          );
           drawNamePlate(
             ui,
             { x: x + 5, y: r.y + 196, w: w - 10, h: 46 },
