@@ -5,6 +5,8 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
+import { stationSignalMaterial } from "../station-ways-kit";
+import { shaderBudget } from "../shader-budget";
 import { createStationGeometry } from "./geometry";
 import { setMeshRole } from "../mesh-roles";
 import { alwaysOpens, staysSolid } from "../see-player";
@@ -29,15 +31,20 @@ const PATIENCE_FRAMES = 900;
 /** Asks each mesh under a hidden root for its shader, some in each call. True when
  * all have been asked and are ready. */
 export function createRootWarmUp(root: TransformNode) {
-  let left = [...renderRootMeshes(root)];
+  const left = renderRootMeshes(root),
+    budget = shaderBudget(root.getScene());
   return (sliceMs: number) => {
-    const until = performance.now() + sliceMs,
+    if (!left.length) return true;
+    if (budget.due()) return false;
+    const start = performance.now(),
+      until = start + sliceMs,
       late = [];
     while (left.length) {
       const mesh = left.pop()!;
       if (!mesh.isDisposed() && !mesh.isReady(true)) late.push(mesh);
-      if (performance.now() > until) break;
+      if (budget.built() || performance.now() > until) break;
     }
+    budget.charge(start);
     left.unshift(...late);
     return !left.length;
   };
@@ -54,6 +61,7 @@ function preparePassage(vessel: StationVessel, root: TransformNode) {
   // Panes of lifts are stamped, windows are not. Leaves stay solid in front of the player: those of
   // the lifts and the wide ways are stamped too, those between two rooms are ordinary copies.
   const kinds = [
+    ["signal", "single", false],
     ["clear", "single", true],
     ["clear", "stamped", true],
     ["clear", "stamped", false],
@@ -76,12 +84,16 @@ function preparePassage(vessel: StationVessel, root: TransformNode) {
     mesh.setEnabled(false);
     mesh.isVisible = mesh.isPickable = false;
     mesh.parent = root;
-    mesh.material = vessel.station.materials[layer];
+    if (layer === "signal") {
+      const lamp = stationSignalMaterial(scene, "calm");
+      mesh.material = lamp;
+      mesh.onDisposeObservable.addOnce(() => lamp.dispose());
+    } else mesh.material = vessel.station.materials[layer];
     mesh.layerMask |= 0x10000000;
     mesh._resyncLightSources();
     setMeshRole(mesh, layer === "solid" ? "wall" : "effect");
     if (opens) alwaysOpens(mesh);
-    else staysSolid(mesh);
+    else if (layer !== "signal") staysSolid(mesh);
     if (layer === "solid") mesh.receiveShadows = drawn === "stamped";
     if (drawn === "copied") mesh.createInstance(mesh.name).setEnabled(false);
     if (drawn === "stamped")
