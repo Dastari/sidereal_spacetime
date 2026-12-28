@@ -322,6 +322,8 @@ export function createCanvasEntryUI(
   const back = () => {
     const state = read();
     if (state.kind === "waiting") state.cancel();
+    else if (state.kind === "character" && state.busy === "enter")
+      actions.cancel?.();
     else if (state.kind === "loading") {
       if (state.cancellable) actions.cancel?.();
     } else if (

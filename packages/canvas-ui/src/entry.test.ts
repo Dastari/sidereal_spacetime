@@ -430,7 +430,34 @@ describe("choosing a character", () => {
   });
 });
 
+it("backs out while the character is leaving the pad", () => {
+  const f = create(1280, 720, chosen(crew("a"), { busy: "enter" }));
+  f.key("Escape");
+  expect(f.actions.cancel).toHaveBeenCalledOnce();
+  f.ui.dispose();
+});
+
 describe("creating a character", () => {
+  it.each([
+    [960, 540],
+    [1280, 720],
+    [844, 390],
+  ])("keeps the Miner heading above the preview at %i by %i", (w, h) => {
+    const f = create(w, h, chosen([]));
+    f.press("character-name");
+    f.type("Ana");
+    f.press("create-character");
+    f.press("story-miner");
+    if (!f.control("change-perks")) f.press("background-next");
+    f.settle();
+    const top = f.ui.layout.characterRect(f.ui.layout.centre).y;
+    const heading = f.text.find(
+      (t) => t.value === "2 / 3" || t.value === "NEW CHARACTER",
+    );
+    expect(heading).toBeDefined();
+    expect(top).toBeGreaterThan(heading!.y + 24);
+    f.ui.dispose();
+  });
   it("opens for an account without characters and submits the typed name", async () => {
     const f = create(1920, 1080, chosen([]));
     expect(f.ui.snapshot().mode).toBe("create");
