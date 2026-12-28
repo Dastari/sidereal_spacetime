@@ -59,7 +59,6 @@ uniform vec3 ahead;
 uniform vec3 right;
 uniform vec3 up;
 uniform vec4 span; // first depth, last depth, slices, height of the camera
-uniform float nearer; // steps that a slice stands before its fog
 varying vec3 fromEye;varying float thick;varying float part;varying float ahead_;
 void main(){
  float u=(position.z+.5)/span.z,k=span.y/span.x;
@@ -69,8 +68,7 @@ void main(){
  part=log(k)/span.z;
  ahead_=depth;
  fromEye=ray*depth;
- // Along the line of sight: the same place in the picture.
- gl_Position=worldViewProjection*vec4(fromEye*pow(k,-nearer/span.z),1.);
+ gl_Position=worldViewProjection*vec4(fromEye,1.);
 }`;
 const fragmentSource = /* glsl */ `
 precision highp float;
@@ -423,7 +421,6 @@ export function createAreaFog(
         attributes: ["position"],
         uniforms: [
           ...["worldViewProjection", "ahead", "right", "up", "span", "eye"],
-          "nearer",
           ...["fogPlace", "fogShape", "fogSize", "fogColor", "fogGlow"],
           ...["fogStrike", "fogStrikeHue", "fogThreads"],
           ...["fogStrikeWide", "fogTrailFrom", "fogTrailTo", "fogEdge"],
@@ -504,8 +501,7 @@ export function createAreaFog(
           engine.getRenderWidth() / Math.max(1, engine.getRenderHeight()),
         ),
         { fogDots, fogSamples: slices } = qualityOf(scene),
-        side = ahead.y > LEVEL,
-        { mesh, material } = fogDots && side ? level : above;
+        { mesh, material } = fogDots && ahead.y > LEVEL ? level : above;
       mesh.setEnabled(on);
       eye.copyFrom(camera.globalPosition);
       mesh.position.copyFrom(eye);
@@ -530,10 +526,6 @@ export function createAreaFog(
       mesh.subMeshes[0]!.indexStart = (SLICES - slices) * 6;
       mesh.subMeshes[0]!.indexCount = slices * 6;
       material.setVector4("span", span.set(first, end, slices, eye.y));
-      // Without the dots a thing is before a slice or behind it. In the middle of its fog a slice would leave out
-      // half of a step before some of them, and they would show better than with the dots. So it stands where its
-      // fog begins: a lower quality hides a little more, and never less.
-      material.setFloat("nearer", side && !fogDots ? 0.5 : 0);
       material.setVector3("eye", eye);
       // Four banks and lanes to a turn of the picture. It goes on from where it is: when the size of the
       // banks changes, they grow round the ship and do not run past it. North is -z in the scene.
@@ -650,7 +642,6 @@ uniform ahead: vec3f;
 uniform right: vec3f;
 uniform up: vec3f;
 uniform span: vec4f;
-uniform nearer: f32;
 varying fromEye: vec3f;
 varying thick: f32;
 varying part: f32;
@@ -665,7 +656,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
   vertexOutputs.part = log(k) / uniforms.span.z;
   vertexOutputs.ahead_ = depth;
   vertexOutputs.fromEye = ray * depth;
-  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexOutputs.fromEye * pow(k, -uniforms.nearer / uniforms.span.z), 1.);
+  vertexOutputs.position = uniforms.worldViewProjection * vec4f(vertexOutputs.fromEye, 1.);
 }
 `;
 
