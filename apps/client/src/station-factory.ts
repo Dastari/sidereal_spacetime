@@ -541,8 +541,10 @@ export function openMachineService(
     const byHand = row.mayUse && plant?.size === "sm";
     const stationId = readStationDeckId(row.deckId)?.stationId;
     const workshop = !!stationId && !!lineDesign(row.designId)?.public;
-    if (byHand && (!stationId || workshop)) crates ??= watchRoomCrates(connection);
-    const nearby = () => stationId && !workshop ? {} : crates?.goods(row) ?? {};
+    if (byHand && (!stationId || workshop))
+      crates ??= watchRoomCrates(connection);
+    const nearby = () =>
+      stationId && !workshop ? {} : (crates?.goods(row) ?? {});
     /** Common goods that wait for the player at the Freight exchange of this station. */
     const waiting = () =>
       Object.fromEntries(
@@ -572,12 +574,14 @@ export function openMachineService(
     const { reducers } = connection;
     // Everybody who may use the machine takes things out, whatever its size.
     const storage: Omit<MachineActions, "showLine"> = {
-      toGrid: workshop || connection.db.visibleOwnStations?.shipId.find(row.instanceId)
-        ? () =>
-            hand("Sending it to the cargo grid", (once) =>
-              reducers.unloadFactoryMachine({ ...once, slot: "grid" }),
-            )
-        : undefined,
+      toGrid:
+        workshop ||
+        connection.db.visibleOwnStations?.shipId.find(row.instanceId)
+          ? () =>
+              hand("Sending it to the cargo grid", (once) =>
+                reducers.unloadFactoryMachine({ ...once, slot: "grid" }),
+              )
+          : undefined,
       openStorage:
         openStorage &&
         (() =>
@@ -619,7 +623,9 @@ export function openMachineService(
         ),
       // A gun gets its quality in the hands of whoever takes it.
       toExchange:
-        stationId && (!plant?.target.startsWith("item:") || (workshop && plant.target === "item:station-core"))
+        stationId &&
+        (!plant?.target.startsWith("item:") ||
+          (workshop && plant.target === "item:station-core"))
           ? () =>
               hand("Sending it", (once) =>
                 reducers.unloadFactoryMachine({ ...once, slot: "freight" }),

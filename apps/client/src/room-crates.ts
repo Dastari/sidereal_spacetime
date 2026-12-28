@@ -24,8 +24,12 @@ export function watchRoomCrates(connection: DbConnection) {
     goods(line: FactoryLineRow): Bill {
       const station = readStationDeckId(line.deckId);
       if (station) {
-        const summary = [...db.ownBuildingMetal.iter()].find(c=>c.containerId===station.stationId);
-        return summary?.deckId === line.deckId ? JSON.parse(summary.goodsJson) as Bill : {};
+        const summary = [...db.ownBuildingMetal.iter()].find(
+          (c) => c.containerId === station.stationId,
+        );
+        return summary?.deckId === line.deckId
+          ? (JSON.parse(summary.goodsJson) as Bill)
+          : {};
       }
       const document = constructionInstances(db).find(
         ({ id }) => id === line.instanceId,
