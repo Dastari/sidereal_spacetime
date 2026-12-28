@@ -3,11 +3,10 @@ import { isDamageUpdate, isStalePower, SEAT_RETRY_MS } from "./pilot-power";
 const BEHIND_MS = 400;
 /** This long without any answer, a connection counts as dead. */
 const STALLED_MS = 8_000;
-// The game offers controls every 50 ms. Leave a little room for timer jitter.
-// Send a held command on the third beat and retry a missing reply on the
-// second. Even losing a heartbeat leaves one beat before the 300 ms expiry.
-const HELD_MS = 140;
-const RETRY_MS = 95;
+// Offers arrive every 50 ms. Once replies take two beats, leave a third
+// beat between unchanged movement commands. Braking keeps its usual cadence.
+const HEARTBEAT_MS = 100;
+const BUSY_MS = 140;
 export type MovementIntent = {
   throttle: number;
   turn: number;
@@ -41,6 +40,7 @@ export function createIntentTransmitter<T extends object>(options: {
     acknowledged: boolean;
   };
   let previous: Attempt | undefined;
+  let replyMs = 0;
   let pending = new Set<Attempt>();
   let currentConnection: T | undefined;
   let failedUntil = 0;
@@ -53,6 +53,7 @@ export function createIntentTransmitter<T extends object>(options: {
       const now = options.now();
       if (currentConnection !== connection) {
         currentConnection = connection;
+        replyMs = 0;
         previous = undefined;
         pending = new Set();
         failedUntil = 0;
@@ -76,14 +77,19 @@ export function createIntentTransmitter<T extends object>(options: {
         if (now - stale.at < SEAT_RETRY_MS) return false;
       }
       const isIdle = !piloting && idle(intent);
+      let held = false;
       if (previous && same(previous.intent, intent)) {
+        held = previous.piloting === piloting && moving(intent);
         if (isIdle && previous.acknowledged) return false;
+        // Two outstanding commands also identify a backlog before the
+        // first reply. Never let the delay carry over to a different input.
+        const slow = replyMs >= HEARTBEAT_MS || pending.size > 1;
         const heartbeat =
-          piloting || moving(intent) || previous.release
-            ? previous.acknowledged
-              ? HELD_MS
-              : RETRY_MS
-            : 1000;
+          held && slow
+            ? BUSY_MS
+            : piloting || moving(intent) || previous.release
+              ? HEARTBEAT_MS
+              : 1000;
         const enteredPiloting = piloting && !previous.piloting;
         if (!enteredPiloting && now - previous.at < heartbeat) return false;
       }
@@ -91,7 +97,8 @@ export function createIntentTransmitter<T extends object>(options: {
       // of dropping the queue and accumulating another batch on the same socket.
       // A busy server gets time to catch up first: the next offer after its
       // answer carries the controls of that moment.
-      if (pending.size >= 32) {
+      // Keep two slots free for steering and release behind a held input.
+      if (pending.size >= (held ? 30 : 32)) {
         const [oldest] = pending;
         if (now - oldest!.at < STALLED_MS) return false;
         stalled = true;
@@ -119,6 +126,7 @@ export function createIntentTransmitter<T extends object>(options: {
             batch.delete(attempt);
             if (!disposed && pending === batch) {
               attempt.acknowledged = true;
+              replyMs = options.now() - attempt.at;
               if (previous === attempt) stale = undefined;
             }
           },
@@ -143,6 +151,7 @@ export function createIntentTransmitter<T extends object>(options: {
       return true;
     },
     reset() {
+      replyMs = 0;
       previous = undefined;
       pending = new Set();
       failedUntil = 0;

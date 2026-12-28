@@ -56,8 +56,6 @@ it("suppresses redundant acknowledged idle traffic while sending changes and pil
   expect(f.tx.offer(c, idle, true)).toBe(true);
   await flush();
   f.at(8120);
-  expect(f.tx.offer(c, idle, true)).toBe(false);
-  f.at(8170);
   expect(f.tx.offer(c, idle, true)).toBe(true);
   await flush();
   expect(f.send).toHaveBeenCalledTimes(5);
@@ -83,35 +81,63 @@ it("keeps moving commands fresh well inside the 300ms server expiry", async () =
   f.at(50);
   expect(f.tx.offer(c, walk)).toBe(false);
   f.at(100);
-  expect(f.tx.offer(c, walk)).toBe(false);
-  f.at(150);
   expect(f.tx.offer(c, walk)).toBe(true);
   await flush();
   expect(f.send).toHaveBeenCalledTimes(2);
 });
-it.each([
-  ["walk", walk, false],
-  ["thrust", { ...idle, throttle: 1 }, true],
-  ["braking", idle, true],
-] as const)(
-  "heals a dropped %s repeat before expiry, even with timer jitter",
-  async (_, intent, pilot) => {
-    const c = {},
-      f = setup(),
-      attempts: number[] = [];
-    f.send
-      .mockResolvedValueOnce(undefined)
-      .mockImplementationOnce(() => new Promise<void>(() => {}));
-    for (const at of [0, 50, 100, 149, 199, 248, 300, 350, 400]) {
-      f.at(at);
-      if (f.tx.offer(c, intent, pilot)) attempts.push(at);
-      await flush();
-    }
-    expect(attempts).toEqual([0, 149, 248, 400]);
-    expect(f.send).toHaveBeenLastCalledWith(c, intent);
-    f.tx.dispose();
-  },
-);
+it("backs off a held direction on a slow reply and recovers on a fast one", async () => {
+  const c = {},
+    f = setup();
+  f.tx.offer(c, walk);
+  f.at(120);
+  await flush();
+  expect(f.tx.offer(c, walk)).toBe(false);
+  f.at(150);
+  expect(f.tx.offer(c, walk)).toBe(true);
+  await flush();
+  f.at(250);
+  expect(f.tx.offer(c, walk)).toBe(true);
+  f.at(370);
+  await flush();
+  expect(f.tx.offer(c, walk)).toBe(false);
+  expect(f.tx.offer(c, { ...walk, dx: -1 })).toBe(true);
+  f.tx.reset();
+  expect(f.tx.offer(c, walk)).toBe(true);
+  f.at(470);
+  expect(f.tx.offer(c, walk)).toBe(true);
+  f.tx.dispose();
+});
+it("paces a backlog but sends a turn, brake and lost brake retry immediately when due", async () => {
+  const c = {},
+    f = setup(vi.fn(() => new Promise<void>(() => {})));
+  for (const t of [0, 100, 200, 250]) {
+    f.at(t);
+    expect(f.tx.offer(c, walk, true)).toBe(t !== 200);
+    await flush();
+  }
+  f.at(260);
+  expect(f.tx.offer(c, { ...walk, turn: 1 }, true)).toBe(true);
+  f.at(270);
+  expect(f.tx.offer(c, idle, true)).toBe(true);
+  f.at(370);
+  expect(f.tx.offer(c, idle, true)).toBe(true);
+  await flush();
+  expect(f.send).toHaveBeenLastCalledWith(c, idle);
+  f.tx.dispose();
+});
+it("keeps room for steering and stopping when movement repeats fill the queue", async () => {
+  const c = {},
+    f = setup(vi.fn(() => new Promise<void>(() => {})));
+  for (let t = 0; t < 6000; t += 50) {
+    f.at(t);
+    f.tx.offer(c, walk);
+    await flush();
+  }
+  expect(f.send).toHaveBeenCalledTimes(30);
+  expect(f.tx.offer(c, { ...walk, dx: -1 })).toBe(true);
+  expect(f.tx.offer(c, idle)).toBe(true);
+  f.tx.dispose();
+});
 it("retries a dropped walk release, then stays quiet after acknowledgement", async () => {
   const c = {},
     f = setup();
@@ -307,8 +333,6 @@ it("ignores an older failure after newer input has been accepted", async () => {
   await flush();
   expect(f.error).not.toHaveBeenCalled();
   f.at(200);
-  expect(f.tx.offer(c, idle, true)).toBe(false);
-  f.at(250);
   expect(f.tx.offer(c, idle, true)).toBe(true);
 });
 const stalePower = new Error(

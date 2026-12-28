@@ -6,7 +6,7 @@ export const WALK_FRESH_MICROS = 300_000n;
 export const WALK_CATCH_UP_MICROS = 4n * WALK_STEP_MICROS;
 /** Most unpaid walking time kept for a held key. Anything older is dropped, not replayed. */
 export const WALK_ARREARS_MICROS = 1_000_000n;
-/** A missed reply triggers a repeat after two 50 ms beats, an acknowledged hold after three.
+/** A held command repeats every two 50 ms beats, or three while replies are late.
  * Keep the shorter allowance when commands arrive together after a stall. */
 export const WALK_HEARTBEAT_MICROS = 100_000n;
 /** A single command never vouches for more: by then another repeat was due. */
