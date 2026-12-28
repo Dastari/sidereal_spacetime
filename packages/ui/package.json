@@ -9,6 +9,7 @@
     "./property-controls": "./src/property-controls.tsx",
     "./astronomical-units": "./src/astronomical-units.ts",
     "./theme": "./src/theme.ts",
+    "./theme-builds": "./src/theme-builds.ts",
     "./item-frame": "./src/item-frame.ts"
   },
   "dependencies": {
