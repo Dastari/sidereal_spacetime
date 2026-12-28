@@ -92,12 +92,17 @@ export function startCanvasClient(parent: HTMLElement) {
   };
   // While the beam plays the presentation can change many times. Keep a
   // single timer tied to the confirmed character and cancel on a new choice.
-  let transit: { id: string; timer: ReturnType<typeof setTimeout> } | undefined;
-  const cancelTransit = () => {
+  let transit:
+    | {
+        choice: EntryState & { kind: "character" };
+        timer?: ReturnType<typeof setTimeout>;
+      }
+    | undefined;
+  const cancelTransit = (reverse = false) => {
     if (!transit) return;
     clearTimeout(transit.timer);
     transit = undefined;
-    stage?.cancelDeparture();
+    stage?.cancelDeparture(reverse);
   };
   const disposeStage = () => {
     cancelTransit();
@@ -108,6 +113,8 @@ export function startCanvasClient(parent: HTMLElement) {
     stageLoading = stageFailed = stalled = false;
   };
   const failStage = () => {
+    // A failed preview must never leave the game waiting on a cancelled timer.
+    if (transit?.timer !== undefined) presentation?.departed?.();
     disposeStage();
     stageFailed = true;
     ui.invalidate();
@@ -211,9 +218,17 @@ export function startCanvasClient(parent: HTMLElement) {
         (next.kind === "loading" &&
           (next.error || next.reconnecting || next.destination)) ||
         (next.kind === "character" &&
-          (next.activeId !== transit.id || next.busy || before === "loading"))
-      )
-        cancelTransit();
+          (next.activeId !== transit.choice.activeId ||
+            next.busy ||
+            before === "loading"))
+      ) {
+        const interrupted = transit.timer !== undefined;
+        cancelTransit(true);
+        if (interrupted || next?.kind === "character")
+          presentation?.cancel?.(
+            next?.kind === "loading" ? next.error : undefined,
+          );
+      }
     }
     show();
     showOutage();
@@ -266,8 +281,9 @@ export function startCanvasClient(parent: HTMLElement) {
       const wasHidden = entry.hidden;
       const crossing = state.kind === "loading" && state.destination;
       state = presentation.state;
-      if (transit && state.kind === "character")
-        state = { ...state, busy: "enter" };
+      // Keep the camera on the pads while the game reports loading.
+      if (transit?.timer !== undefined)
+        state = { ...transit.choice, busy: "enter" };
       entry.hidden = state.kind === "world";
       entry.inert = entry.hidden;
       // Its own style keeps `hidden` from taking it away: without this the last picture of the
@@ -485,26 +501,20 @@ export function startCanvasClient(parent: HTMLElement) {
         const delay = readReducedFlash() ? 0 : (stage?.depart(id) ?? 0);
         if (!delay) return presentation?.enter();
         transit = {
-          id,
+          choice: state,
           timer: setTimeout(() => {
-            if (disposed || transit?.id !== id) return;
-            if (
-              presentation?.state.kind === "character" &&
-              presentation.state.activeId === id &&
-              !presentation.state.busy
-            )
-              presentation.enter();
-            else {
-              cancelTransit();
-              update();
-            }
+            if (disposed || !transit) return;
+            transit.timer = undefined;
+            presentation?.departed?.();
+            update();
           }, delay),
         };
+        presentation?.enter(true);
         update();
       },
       cancel: () => {
-        if (state.kind === "loading") {
-          cancelTransit();
+        if (state.kind === "loading" || transit) {
+          cancelTransit(true);
           presentation?.cancel();
         }
       },

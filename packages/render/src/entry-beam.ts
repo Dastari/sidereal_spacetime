@@ -134,6 +134,8 @@ export function createEntryBeam(subject: TransformNode, arrival: boolean) {
   column.material = material;
   const scale = subject.scaling.clone();
   let start: number | undefined,
+    elapsed = 0,
+    returning = false,
     released = false;
   function dispose() {
     if (released) return;
@@ -143,19 +145,29 @@ export function createEntryBeam(subject: TransformNode, arrival: boolean) {
   }
   return {
     dispose,
+    /** Retrace only the part of the departure that was actually shown. */
+    reverse() {
+      if (arrival || returning) return;
+      returning = true;
+      start = undefined;
+    },
     draw(now: number, render: () => void) {
       if (released || subject.isDisposed()) {
         dispose();
         render();
         return false;
       }
-      start ??= now;
-      if (arrival && now - start >= ENTRY_BEAM_MS) {
+      start ??= returning ? now + elapsed : now;
+      elapsed = returning ? start - now : Math.min(ENTRY_BEAM_MS, now - start);
+      if (
+        (arrival && elapsed >= ENTRY_BEAM_MS) ||
+        (returning && elapsed <= 0)
+      ) {
         dispose();
         render();
         return false;
       }
-      const pose = entryPose(now - start, arrival);
+      const pose = entryPose(elapsed, arrival);
       column.position.copyFrom(subject.position);
       column.position.y += 3;
       material.setFloat("phase", pose.phase);

@@ -60,3 +60,29 @@ it("compiles the entry column through Babylon's WebGPU translation path", async 
     harness.dispose();
   }
 }, 30000);
+
+it("sinks back from the last rendered pose and releases the interrupted beam", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    const actor = new TransformNode("actor", scene);
+    const beam = createEntryBeam(actor, false);
+    const height = (t: number) => {
+      let y = 0;
+      beam.draw(t, () => {
+        y = actor.position.y;
+      });
+      return y;
+    };
+    height(0);
+    const lifted = height(1120);
+    expect(lifted).toBeGreaterThan(0);
+    beam.reverse();
+    expect(height(1170)).toBeCloseTo(lifted);
+    expect(height(1270)).toBeLessThan(lifted);
+    expect(height(2290)).toBe(0);
+    expect(scene.meshes).toHaveLength(0);
+  } finally {
+    engine.dispose();
+  }
+});
