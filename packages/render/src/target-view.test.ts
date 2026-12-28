@@ -74,6 +74,45 @@ it("lies over the aim lines and under the panels", () => {
   expect(alone[0]).toBe(own);
 });
 
+it("shows the chosen ship alone, also when others touch it", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    camera = new ArcRotateCamera("game", 0, 1, 20, Vector3.Zero(), scene),
+    ship = (name: string, x: number, metadata?: object) => {
+      const root = new TransformNode(name, scene),
+        inner = new TransformNode("full", scene),
+        hull = CreateBox(`hull of ${name}`, { size: 8 }, scene);
+      root.metadata = metadata ?? null;
+      root.position.x = x;
+      inner.parent = root;
+      hull.parent = inner;
+      return root;
+    },
+    own = ship("own", 0);
+  ship("target", 9, { remoteShipId: "a" });
+  ship("neighbour", 18, { remoteShipId: "b" });
+  CreateBox("hit", { size: 1 }, scene).position.x = 9;
+  scene.render();
+  const box = { x: 0, y: 0, w: 60, h: 40 },
+    view = createTargetView(
+      ...([scene, camera] as const),
+      () => ({ x: 9, y: 0, z: 0, radius: 12 }),
+      undefined,
+      () => own,
+    ),
+    seen = (key: string, now: number) => {
+      expect(view.show(key, box, box)).toBe(true);
+      view.frame(now);
+      return scene.customRenderTargets[0]!.renderList!.map((m) => m.name);
+    };
+  engine.getRenderingCanvasClientRect = () =>
+    ({ width: 512, height: 256 }) as DOMRect;
+  expect(seen("space:ship:a", 0)).toEqual(["hull of target", "hit"]);
+  // Nor are ships a part of the rock behind them.
+  expect(seen("space:asteroid:r", 5000)).toEqual(["hit"]);
+  engine.dispose();
+});
+
 it("shows the outside of a station that the scene hides from a ship in its hangar", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine),
