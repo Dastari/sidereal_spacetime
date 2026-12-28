@@ -58,6 +58,9 @@ export function createRockFades(scene: Scene) {
   };
   return {
     share,
+    limit(node: TransformNode, visible: number) {
+      appearFades(scene)?.limit(node, visible);
+    },
     cutNode: (id: string) => cuts.get(id)?.node,
     /** Called only once the worker has made the cut surface. */
     cut(id: string, rock: Rock) {

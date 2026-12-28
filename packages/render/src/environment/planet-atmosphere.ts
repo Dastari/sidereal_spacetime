@@ -1,3 +1,6 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
+import * as wgsl from "./shaders-wgsl";
 import { setMeshRole } from "../mesh-roles";
 import type { Scene } from "@babylonjs/core/scene";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -105,8 +108,16 @@ export function createPlanetAtmosphere(
   const material = new ShaderMaterial(
     name + "-atmosphere-material",
     scene,
-    { vertexSource: planetHaloVertex, fragmentSource: planetHaloFragment },
+    useNativeShaders(scene)
+      ? {
+          vertexSource: wgsl.planetHaloVertex,
+          fragmentSource: wgsl.planetHaloFragment,
+        }
+      : { vertexSource: planetHaloVertex, fragmentSource: planetHaloFragment },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position"],
       uniforms: [
         "world",

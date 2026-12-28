@@ -117,6 +117,7 @@ export type ShipSystemsState = {
   status: string;
   error: string;
   pending: string;
+  readings?: readonly { label: string; value: string }[];
   budget: readonly { label: string; value: string }[];
   issues: readonly string[];
   /** The first of them that is about power, for the page that shows only that. */
@@ -304,20 +305,17 @@ export function createShipSystemsWindow(
   }
 
   function budget(ui: CanvasUI, r: Row, state: ShipSystemsState) {
-    if (!state.budget.length) return 0;
-    const top = heading(ui, r, "Budget");
-    return (
-      top +
-      drawFactList(
-        ui,
-        { ...r, y: r.y + top, h: 0 },
-        budgetFacts(state.budget),
-        {
-          size: 14,
-        },
-      ) +
-      18
-    );
+    let y = r.y;
+    function facts(title: string, lines: ShipSystemsState["budget"]) {
+      if (!lines.length) return;
+      y += heading(ui, { ...r, y }, title);
+      y +=
+        drawFactList(ui, { ...r, y, h: 0 }, budgetFacts(lines), { size: 14 }) +
+        18;
+    }
+    if (state.readings) facts("Live readings", state.readings);
+    facts("Design budget", state.budget);
+    return y - r.y;
   }
 
   function connections(ui: CanvasUI, r: Row, state: ShipSystemsState) {

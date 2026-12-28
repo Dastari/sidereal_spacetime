@@ -19,9 +19,21 @@ function corners(meshes: readonly Mesh[], each: (mesh: Mesh) => Matrix[]) {
   const seen: string[] = [];
   const at = new Vector3();
   for (const mesh of meshes) {
-    const p = mesh.getVerticesData("position")!;
+    mesh.skeleton?.prepare(true);
+    // Hidden pieces on joints lie in one point.
+    const p = mesh.skeleton
+        ? mesh.getPositionData(true)!
+        : mesh.getVerticesData("position")!,
+      joint = mesh.skeleton && mesh.getVerticesData("matricesIndices")!;
     for (const matrix of each(mesh))
       for (let i = 0; i < p.length; i += 3) {
+        if (
+          joint &&
+          !mesh
+            .skeleton!.bones[joint[(i / 3) * 4]!]!.getLocalMatrix()
+            .determinant()
+        )
+          continue;
         Vector3.TransformCoordinatesFromFloatsToRef(
           p[i]!,
           p[i + 1]!,
@@ -72,7 +84,7 @@ test("sixteen machines are drawn together, each where it is and in its own pose"
     });
     const drawn = together.update();
     // 34 to 45 for each machine before, 600 in all. Machines of another make share less.
-    expect(drawn).toBeLessThan(150);
+    expect(drawn).toBeLessThan(75);
     const was = corners(own, (mesh) => {
       const world = mesh.computeWorldMatrix(true);
       return Math.abs(world.determinant()) < 1e-9 ? [] : [world];
@@ -86,6 +98,13 @@ test("sixteen machines are drawn together, each where it is and in its own pose"
           : [world];
       },
     );
+    // A camera leaves a line out by this box, so all of the line must be in it.
+    for (const mesh of together.meshes.filter((m) => m.skeleton)) {
+      const { minimum, maximum } = mesh.getBoundingInfo().boundingBox,
+        p = mesh.getPositionData(true)!;
+      expect(p.some((v, i) => v && v < minimum.asArray()[i % 3]!)).toBe(false);
+      expect(p.some((v, i) => v && v > maximum.asArray()[i % 3]!)).toBe(false);
+    }
     expect(is.length).toBe(was.length);
     // Rounding may differ in the last place.
     const other = new Set(was);

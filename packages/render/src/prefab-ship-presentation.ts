@@ -320,9 +320,6 @@ export async function loadPrefabShipPresentation(
       {
         plume: controls.plume,
         mounts: doc.mounts,
-        onGlowMesh(mesh) {
-          includeGlowMesh(mesh);
-        },
       },
     );
     cleanups.push(() => exhaust.dispose());
@@ -461,9 +458,8 @@ export async function loadPrefabShipPresentation(
       detail,
     );
     cleanups.push(() => glowBatches.dispose());
-    // Exhaust templates exist before the first achieved output. Register
-    // their ownership before adapt() can mistake the hidden source for a
-    // black-mask occluder; replacements are registered by onGlowMesh above.
+    // The flames exist before the first achieved output. Register them before
+    // adapt() can mistake a hidden one for a black-mask occluder.
     const glowing = new Set<AbstractMesh>();
     const trackedGlow = new Set<AbstractMesh>();
     const includeGlowMesh = (mesh: AbstractMesh) => {
@@ -481,7 +477,7 @@ export async function loadPrefabShipPresentation(
         glow.removeIncludedOnlyMesh(mesh as Mesh);
       });
     };
-    for (const mesh of exhaust.glowMeshes()) includeGlowMesh(mesh);
+    for (const mesh of exhaust.meshes()) includeGlowMesh(mesh);
     let adaptedMeshes: AbstractMesh[] = [];
     const warmedMeshes = new WeakSet<AbstractMesh>();
     let warmedPipelineMeshes = new WeakSet<AbstractMesh>();

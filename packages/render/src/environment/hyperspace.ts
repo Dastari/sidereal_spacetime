@@ -1,3 +1,6 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
+import * as wgsl from "./shaders-wgsl";
 import { BODIES_BELOW_Y, createBodiesFirst } from "./bodies-first";
 import type { Scene } from "@babylonjs/core/scene";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
@@ -274,11 +277,19 @@ export function createJumpSky(
     const made = new ShaderMaterial(
       over ? "jump-sky-over" : "jump-sky",
       scene,
+      useNativeShaders(scene)
+        ? {
+            vertexSource: over ? SHEET_VERTEXWGSL : wgsl.skyVertex,
+            fragmentSource: hyperspaceFragmentWGSL,
+          }
+        : {
+            vertexSource: over ? SHEET_VERTEX : skyVertex,
+            fragmentSource: hyperspaceFragment,
+          },
       {
-        vertexSource: over ? SHEET_VERTEX : skyVertex,
-        fragmentSource: hyperspaceFragment,
-      },
-      {
+        shaderLanguage: useNativeShaders(scene)
+          ? ShaderLanguage.WGSL
+          : ShaderLanguage.GLSL,
         attributes: ["position"],
         uniforms: [
           ...["world", "viewProjection", "tint", "tint2", "gasStrength"],
@@ -436,3 +447,215 @@ export function createJumpSky(
     },
   };
 }
+
+export const hyperspaceFragmentWGSL = /* wgsl */ `
+#ifdef JUMP_SKY_CUBE
+var skyCubeSampler: sampler;
+var skyCube: texture_cube<f32>;
+#endif
+${wgsl.skyPlates}
+${wgsl.noise}
+uniform eye: vec3f;
+uniform bow: vec3f;
+uniform mouth: vec4f;
+uniform bubble: vec4f;
+uniform flow: vec3f;
+uniform look: vec2f;
+uniform deep: vec3f;
+uniform body: vec3f;
+uniform stream: vec3f;
+uniform spark: vec3f;
+#ifdef JUMP_OVER
+uniform over: f32;
+#endif
+fn cut(n: vec3f, cells: f32) -> vec3f {
+  return normalize(floor(n * cells) + .5);
+}
+fn line(d: f32, w: f32) -> f32 {
+  return exp(-d * d / (w * w));
+}
+fn stand(u: f32, lane: f32, side: f32, reach: f32) -> f32 {
+  let h = hash31(vec3f(lane, side, 5.));
+  let l = reach * (.45 + 1.2 * h);
+  return floor(hash31(vec3f(floor(u / l + h * 17.), lane, side + 41.)) * 4.) / 3.;
+}
+fn bars(at: vec2f, side: f32, reach: f32, smear: vec3f) -> vec4f {
+  let half_ = reach * .4142;
+  let wide = half_ * 2. / 7.;
+  let w = (at.y + half_) / wide;
+  let lane = floor(w);
+  let f = w - lane;
+  let u = at.x;
+  let h = stand(u, lane, side, reach);
+  let low = stand(u, lane - 1., side, reach);
+  let high = stand(u, lane + 1., side, reach);
+  let hl = hash31(vec3f(lane, side, 5.));
+  let l = reach * (.45 + 1.2 * hl);
+  let run = fract(u / l + hl * 17.);
+  var c: vec3f = mix(uniforms.deep, uniforms.body, smoothstep(0., .7, h));
+  c = mix(c, uniforms.body * .55 + uniforms.stream * .42, smoothstep(.7, 1., h));
+  c *= .35 + 1.05 * run * run;
+  c += smear * (.5 + h);
+  c *= 1. - .75 * max(0., low - h) * (1. - smoothstep(0., .5, f)) - .75 * max(0., high - h) * (1. - smoothstep(0., .5, 1. - f));
+  var glow: f32 = (step(low + .1, h) * line(f, .045) + step(high + .1, h) * line(1. - f, .045)) * (.2 + .8 * run) * h;
+  glow += line((1. - run) * l / reach, .012) * h * .9;
+  return vec4f(c, glow);
+}
+fn runs(at: vec2f, side: f32, wide: f32, longest: f32, seed: f32, share: f32) -> f32 {
+  let lane = floor(at.y / wide);
+  let h = hash31(vec3f(lane, side, seed));
+  let l = longest * (.35 + h);
+  let u = at.x * (1. + h * .6) / l + h * 37.;
+  let c = floor(u);
+  let f = fract(u);
+  let on = step(1. - share, hash31(vec3f(c, lane + side * 19., seed + 3.)));
+  let across = abs(fract(at.y / wide) - .5);
+  let tail = floor((1. - f) * 9.) / 9.;
+  return on * tail * tail * tail * (1. - smoothstep(.18 + .2 * h, .24 + .2 * h, across));
+}
+fn gathered(n: vec3f) -> f32 {
+  let g = n * 44.;
+  let c = floor(g);
+  let h = hash31(c);
+  let f = g - c - .5 - (vec3f(hash31(c + 7.), hash31(c + 13.), hash31(c + 29.)) - .5) * .5;
+  return step(.5, h) * (.4 + 2.2 * fract(h * 37.)) * exp(-dot(f, f) * 110.);
+}
+fn otherSpace(o: vec3f, d: vec3f, smear: vec3f) -> vec3f {
+  let across = vec3f(-uniforms.bow.z, 0., uniforms.bow.x);
+  let o2 = vec2f(dot(o, across), o.y);
+  let d2 = vec2f(dot(d, across), d.y);
+  let ahead = dot(d, uniforms.bow);
+  let start = dot(o, uniforms.bow);
+  let reach = uniforms.flow.y;
+  let run = uniforms.flow.x;
+  let towards = smoothstep(-.75, .75, ahead);
+  var t: f32 = 1e6;
+  var side: f32 = 0.;
+  var normal: vec2f = vec2f(0., -1.);
+  for (var i: i32 = 0; i < 8; i++) {
+    let a = f32(i) * .78539816;
+    let n = vec2f(sin(a), -cos(a));
+    let k = dot(d2, n);
+    if (k > 1e-4) {
+      let s = (reach - dot(o2, n)) / k;
+      if (s < t) {
+        t = s;
+        side = f32(i);
+        normal = n;
+      }
+    }
+  }
+  let hit = o2 + d2 * t;
+  let v = dot(hit, vec2f(-normal.y, normal.x));
+  let u = start + ahead * t + run;
+  let far = exp(-t / (reach * 7.));
+  let bar = bars(vec2f(u, v), side, reach, smear);
+  let glow = bar.w;
+  var color: vec3f = bar.rgb;
+  color += mix(uniforms.stream, uniforms.body * 2., .3) * glow * 1.2;
+  color += uniforms.stream * runs(vec2f(u + run * .7, v), side, reach * .052, reach * 1.6, 2., .26) * 1.15;
+  color += mix(vec3f(1.), uniforms.stream, .35) * runs(vec2f(u + run * 1.6, v + 3.), side, reach * .017, reach * 1.1, 11., .16) * 1.3;
+  color += uniforms.spark * runs(vec2f(u + run * 1.1, v + 9.), side, reach * .026, reach * .7, 23., .05) * 1.7;
+  let corner = reach * .4142 - abs(v);
+  let beat = .55 + .45 * step(.4, hash31(vec3f(floor(u / (reach * .35)), side, 3.)));
+  color += (uniforms.stream * line(corner, reach * .011) * 1.5 + uniforms.body * line(corner, reach * .06) * .55) * beat;
+  color *= far;
+  color = color * (.62 + .75 * towards) + mix(uniforms.body, uniforms.stream, .6) * pow(max(ahead, 0.), 6.) * .5;
+  return color;
+}
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  var d: vec3f = normalize(fragmentInputs.vLocal);
+  let o = uniforms.eye;
+  var edge: f32 = 0.;
+  var shade: f32 = 1.;
+  if (uniforms.bubble.z > 0.) {
+    let k = uniforms.bubble.y / uniforms.bubble.x - 1.;
+    let e = o + uniforms.bow * dot(o, uniforms.bow) * k;
+    let g = d + uniforms.bow * dot(d, uniforms.bow) * k;
+    let t = -dot(e, g) / dot(g, g);
+    if (t > 0.) {
+      let near = (e + g * t) / uniforms.bubble.y;
+      let rho = length(near);
+      var away: vec3f = o + d * t;
+      away -= d * dot(away, d);
+      away /= max(length(away), 1e-4);
+      let front = smoothstep(-.35, .95, dot(near, uniforms.bow) / max(rho, 1e-3));
+      if (rho < 1.) {
+        let face = normalize(near - normalize(g) * sqrt(1. - rho * rho));
+        d = normalize(d - (face - d * dot(face, d)) * .1 * uniforms.bubble.z);
+        shade = mix(1., .42 + .45 * rho * rho * rho, uniforms.bubble.z);
+      } else {
+        d = normalize(d - away * .3 * uniforms.bubble.z / (rho * rho));
+        shade = mix(1., smoothstep(.8, 1.7, rho) * .1 + .9, uniforms.bubble.z);
+      }
+      edge += (line(rho - 1., .014) * .8 + line(max(rho - 1., 0.), .16) * (select(.35, .1, rho < 1.))) * front * front * uniforms.bubble.w;
+    }
+  }
+  let c = uniforms.mouth.xyz - o;
+  let R = uniforms.mouth.w;
+  let far = length(c);
+  let within = far < R;
+  var hit: bool = within;
+  var ring: f32 = 0.;
+  var window: f32 = 0.;
+  var near: f32 = 0.;
+  let apart = select(0., smoothstep(0., 1.2, far / R - 1.), R > 0.);
+  if (R > 0. && !within) {
+    let t = dot(c, d);
+    let off = d * t - c;
+    let l = length(off);
+    let rho = l / R;
+    if (t > 0. && rho < 1.) {
+      hit = true;
+      let face = (off - d * sqrt(R * R - l * l)) / R;
+      let q = mix(face, cut(face, 4.), select(.3, 0., uniforms.look.x > .5));
+      d = normalize(d - (q - d * dot(q, d)) * .75 * apart);
+      near = R / far;
+      window = uniforms.look.x * (1. - smoothstep(.3, .85, near)) * (1. - .45 * rho * rho);
+      ring = pow(rho, 9.) * (select(.3, .06, uniforms.look.x > .5));
+      let r = abs(fract(face * 4.) - .5);
+      ring += smoothstep(.46, .5, max(r.x, max(r.y, r.z))) * (select(.12, .05, uniforms.look.x > .5)) * rho;
+    } else if (t > 0.) {
+      d = normalize(d - off / l * uniforms.look.y * 1.15 * R / (far * rho));
+    }
+    if (t > 0.) { ring += (line(rho - 1., .006 + .012 * apart) + line(rho - 1., select(.2, .05, rho < 1.)) * .3) * min(1., uniforms.look.y * 1.6 + .25); }
+    ring *= apart;
+  }
+  var other: bool = hit != (uniforms.look.x > .5);
+  if (R <= 0.) { other = uniforms.look.x > .5; }
+  let lane = normalize(d - uniforms.bow * dot(d, uniforms.bow) * .94);
+  let drift = (dot(o, uniforms.bow) + uniforms.flow.x) * .0011 + hash31(floor(lane * 9.)) * .35;
+  let smeared = normalize(lane + vec3f(sin(drift), -.55, cos(drift)) * .55);
+  let p = select(d, smeared, other);
+#ifdef JUMP_SKY_CUBE
+  let gas = textureSample(skyCube, skyCubeSampler, p).rgb;
+#else
+  let gas = vec3f(.03, .02, .07) * noise3(p * 4.);
+#endif
+  let sky = gas * uniforms.gasStrength + skyPictures(p);
+  var ordinary: vec3f = vec3f(.005, .008, .028) + sky * (1. + 3.5 * window);
+  if (window > 0.) { ordinary += (vec3f(.05, .09, .2) + mix(vec3f(1.), uniforms.stream, .25) * gathered(d) * (1. - smoothstep(.2, .45, near))) * window; }
+  var color: vec3f = select(ordinary, otherSpace(o, d, sky), other);
+  if (uniforms.flow.z > 0.) { color = mix(ordinary, otherSpace(o, d, sky), uniforms.flow.z); }
+  color = color * shade + mix(uniforms.stream, vec3f(1.), .35) * edge + mix(uniforms.stream, uniforms.body * 2.2, .35) * ring + vec3f(.4) * ring * ring * ring;
+#ifdef JUMP_OVER
+  fragmentOutputs.color = vec4f(color, uniforms.over);
+#else
+  fragmentOutputs.color = vec4f(color, 1.);
+#endif
+}
+`;
+
+const SHEET_VERTEXWGSL = /* wgsl */ `
+attribute position: vec3f;
+uniform viewProjection: mat4x4f;
+uniform world: mat4x4f;
+uniform drop: f32;
+varying vLocal: vec3f;
+@vertex
+fn main(input: VertexInputs) -> FragmentInputs {
+  vertexOutputs.vLocal = vec3f(vertexInputs.position.x, -uniforms.drop, vertexInputs.position.z);
+  vertexOutputs.position = uniforms.viewProjection * uniforms.world * vec4f(vertexInputs.position, 1.);
+}
+`;

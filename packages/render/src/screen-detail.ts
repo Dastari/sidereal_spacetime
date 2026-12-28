@@ -93,6 +93,17 @@ export function addFarVersion(mesh: Mesh, far: VertexData) {
   watchDetail(mesh.getScene(), mesh, (close) => show(close ? "near" : "far"));
 }
 
+const plainer = new WeakMap<Mesh, VertexData>();
+/** The far version of a thing that is joined with others into one mesh: that mesh shows it, see
+ * `createInsetNativeBatches`. By itself the thing stays as it is. */
+export const farOfJoined = (mesh: Mesh) => plainer.get(mesh);
+export async function makeFarForJoining(mesh: Mesh, triangles: number) {
+  const far = await plainerVersion(pointsOf(mesh), triangles);
+  // Less than a third saved is not worth a second version.
+  if (far && far.indices!.length * 1.5 < mesh.getTotalIndices())
+    plainer.set(mesh, far);
+}
+
 let simplifier: Promise<
   (typeof import("meshoptimizer/simplifier"))["MeshoptSimplifier"] | undefined
 >;
@@ -110,7 +121,8 @@ export async function plainerVersion(data: VertexData, triangles: number) {
   const tool = await loadSimplifier(),
     { positions, normals, colors, indices } = data;
   if (!tool || !positions || !normals || !colors || !indices) return undefined;
-  if (indices.length <= triangles * 3) return undefined;
+  const wanted = Math.round(triangles) * 3;
+  if (indices.length <= wanted) return undefined;
   const count = positions.length / 3,
     // Side and colour count as much as shape: a stripe must not run into its neighbour.
     looks = new Float32Array(count * 6);
@@ -127,7 +139,7 @@ export async function plainerVersion(data: VertexData, triangles: number) {
     6,
     [0.15, 0.15, 0.15, 0.6, 0.6, 0.6],
     null,
-    triangles * 3,
+    wanted,
     0.05,
     ["Permissive", "Prune"],
   );

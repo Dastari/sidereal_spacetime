@@ -36,6 +36,14 @@ const faces = {
         new URL("./fonts/FiraSans-Regular-more.woff2", import.meta.url),
     },
   },
+  // Original all-caps lettering for short names and headings.
+  display: {
+    family: "Sidereal Display",
+    weight: "400",
+    fallback: 'Orbitron, Rajdhani, "Fira Sans", sans-serif',
+    source: () =>
+      new URL("./fonts/SiderealDisplay-Regular.woff2", import.meta.url),
+  },
   title: {
     family: "Orbitron",
     weight: "800",
@@ -58,7 +66,8 @@ const faces = {
 export type CanvasTypeface = keyof typeof faces;
 
 export function canvasFont(size: number, role: CanvasTypeface = "label") {
-  const skin = wornSkin()?.faces?.[role];
+  // The wordmark is independent of faction lettering.
+  const skin = role === "display" ? undefined : wornSkin()?.faces?.[role];
   if (skin) {
     role = skin.face;
     size = Math.round(size * (skin.scale ?? 1) * 4) / 4;
@@ -70,7 +79,7 @@ export function canvasFont(size: number, role: CanvasTypeface = "label") {
 
 const loading = new WeakMap<FontFaceSet, Promise<unknown>>();
 /** Overlay and game may mount in succession. Don't duplicate faces or block
- * entry if a font fails to load. Repaint once all four have settled. */
+ * entry if a font fails to load. Repaint once the primary faces have settled. */
 export function loadCanvasFonts(fonts = document.fonts) {
   if (typeof FontFace === "undefined" || !fonts?.add)
     return fonts?.ready ?? Promise.resolve();

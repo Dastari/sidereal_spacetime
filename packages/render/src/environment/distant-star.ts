@@ -1,3 +1,6 @@
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { useNativeShaders } from "../native-shaders";
+import * as wgsl from "./shaders-wgsl";
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
@@ -27,10 +30,12 @@ export function createDistantStar(scene: Scene, bodyId: string) {
   const material = new ShaderMaterial(
     `distant-star:${bodyId}`,
     scene,
-    {
-      vertexSource: surfaceVertex,
-      // A burning point in a small halo of its own colour, with four short rays.
-      fragmentSource: `precision highp float; varying vec2 vUV;
+    useNativeShaders(scene)
+      ? { vertexSource: wgsl.surfaceVertex, fragmentSource: fragmentSourceWGSL }
+      : {
+          vertexSource: surfaceVertex,
+          // A burning point in a small halo of its own colour, with four short rays.
+          fragmentSource: `precision highp float; varying vec2 vUV;
 uniform vec3 core;
 uniform vec3 corona;
 uniform float shown;
@@ -43,8 +48,11 @@ void main(){
  float end=1.-smoothstep(.55,1.,r);
  gl_FragColor=vec4((core*point+corona*(halo+ray))*end*shown,1.);
 }`,
-    },
+        },
     {
+      shaderLanguage: useNativeShaders(scene)
+        ? ShaderLanguage.WGSL
+        : ShaderLanguage.GLSL,
       attributes: ["position", "normal", "uv"],
       uniforms: ["world", "viewProjection", "core", "corona", "shown"],
       needAlphaBlending: true,
@@ -89,3 +97,21 @@ void main(){
     },
   };
 }
+
+const fragmentSourceWGSL = /* wgsl */ `
+varying vUV: vec2f;
+uniform core: vec3f;
+uniform corona: vec3f;
+uniform shown: f32;
+@fragment
+fn main(input: FragmentInputs) -> FragmentOutputs {
+  let p = (fragmentInputs.vUV - .5) * 2.;
+  let r = length(p);
+  let a = abs(p);
+  let point = exp(-r * r * 190.) * 1.7;
+  let halo = exp(-r * 7.5) * .62;
+  let ray = exp(-min(a.x, a.y) * 34.) * exp(-max(a.x, a.y) * 4.6) * .5;
+  let end = 1. - smoothstep(.55, 1., r);
+  fragmentOutputs.color = vec4f((uniforms.core * point + uniforms.corona * (halo + ray)) * end * uniforms.shown, 1.);
+}
+`;

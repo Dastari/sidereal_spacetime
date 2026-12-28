@@ -956,7 +956,7 @@ export function visibleTradeNews(ctx: ReadContext) {
   });
 }
 export function ownResaleOffers(ctx: ReadContext) {
-  if (!shopsInView(ctx)) return [];
+  if (!shopsInView(ctx)?.shops.length) return [];
   const a = access(ctx);
   if (!a) return [];
   return a.data.items.flatMap((item) => {
