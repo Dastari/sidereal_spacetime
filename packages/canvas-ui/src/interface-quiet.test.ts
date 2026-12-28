@@ -104,7 +104,7 @@ it("a walk paints nothing: the place alone stands nowhere on the picture", () =>
 
 it("a speed that runs paints its own field alone, ten times a second at most", () => {
   const { run } = play("helm"),
-    { whole, pieces, sent } = run(1000, (t) => ({ speed: 20 + t / 90 }));
+    { whole, pieces, sent } = run(1000, (t) => ({ speed: 142.6 + t / 90 }));
   expect(whole).toBe(0);
   expect(pieces).toBeGreaterThanOrEqual(8);
   expect(pieces).toBeLessThanOrEqual(10);

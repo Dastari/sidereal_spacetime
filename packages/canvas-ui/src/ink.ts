@@ -393,10 +393,11 @@ export function measureInk(c: CanvasRenderingContext2D) {
       number(shadowOffsetX);
       number(shadowOffsetY);
       add(set.shadowColor);
-      // The transform does not scale a shadow. Its blur ends well inside twice
-      // its size.
+      // The transform does not scale a shadow. The spread of its blur is half its size, and three
+      // times that far out less is left than a colour can show.
       margin +=
-        2 * shadowBlur +
+        1.5 * shadowBlur +
+        2 +
         Math.max(Math.abs(shadowOffsetX), Math.abs(shadowOffsetY));
     }
     empty(box);

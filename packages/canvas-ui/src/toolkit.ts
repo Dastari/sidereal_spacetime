@@ -2790,9 +2790,9 @@ export class CanvasUI {
       return;
     this.lastPaint = performance.now();
     if (projectionChanged) this.because("words over the picture");
-    if (followed && this.lastFollowRevision !== follow)
-      this.because("labels in the world");
-    else if (broken) this.because(`${broken}, beside something else`);
+    if (typeof broken === "string")
+      this.because(`${broken}, beside something else`);
+    else if (broken) this.because("labels in the world");
     if (resized) this.because("size");
     if (fluid) this.because("held by the pointer");
     if (!this.why?.size) this.because("control or window");
@@ -3197,7 +3197,7 @@ export class CanvasUI {
       cache.set(key, cached);
       return cached;
     }
-    if (font && c.font !== font) c.font = font;
+    if (font) c.font = font;
     const width = c.measureText(text).width;
     if (cache.size >= MAX_MEASURE_CACHE_ENTRIES) {
       const oldest = cache.keys().next().value;
@@ -3242,7 +3242,7 @@ export class CanvasUI {
       size = this.screen.least;
     }
     const font = canvasFont(size, face);
-    if (c.font !== font) c.font = font;
+    c.font = font;
     c.fillStyle = color;
     c.textBaseline = "top";
     if (maxWidth !== undefined) text = text.trimEnd();
