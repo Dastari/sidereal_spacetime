@@ -1372,10 +1372,12 @@ export function createCanvasEntryUI(
     }
     const canTransfer = !!actions.account && !roster.length;
     const error = state.error;
+    // On short screens the heading would extend into the rising beam.
+    if (mode === "select" && state.busy === "enter") return drawBrand(l, "");
     drawBrand(l, mode === "select" ? "Character select" : "01   Name & look");
     drawStage(l, state, id);
     if (mode === "select") {
-      if (state.busy !== "enter") drawSignOut(l);
+      drawSignOut(l);
       if (error)
         drawText(ui, error, ui.width / 2, ui.height - 34, {
           size: 16,
