@@ -4,7 +4,7 @@ import type { ManagedWindowSpec } from "../../window-manager";
 import type { FloatingWindow, WindowStack } from "../../windows";
 import { contains, type Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
-import { placeWindow, workArea } from "../../work-area";
+import { placements, placeWindow, workArea } from "../../work-area";
 import {
   alpha,
   chamfer,
@@ -120,10 +120,12 @@ export function createDesktop(host: Host) {
   let flights: { from: Rect; to: Rect; at: number }[] = [];
   let lastTitle = { id: "", at: -1e9 };
 
+  const store = () =>
+    host.placements ?? (workArea(ui) ? placements() : undefined);
   const place = (win: FloatingWindow): WindowPlace => {
     let p = places.get(win.id);
     if (!p) {
-      const saved = host.placements?.read(win.id) ?? remembered.get(win.id);
+      const saved = store()?.read(win.id) ?? remembered.get(win.id);
       const size = win.preferredSize ?? win.rect;
       const asked = win.rect.x || win.rect.y ? { ...win.rect } : undefined;
       p = {
@@ -138,7 +140,8 @@ export function createDesktop(host: Host) {
   };
   const save = (id: string) => {
     const p = places.get(id);
-    if (p) host.placements?.write(id, { rect: p.free, zone: p.zone });
+    if (p && (!p.auto || p.zone))
+      store()?.write(id, { rect: p.free, zone: p.zone });
   };
   const shown = () => stack.windows.filter((w) => !places.get(w.id)?.minimised);
   const top = () =>

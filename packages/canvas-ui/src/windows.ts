@@ -3,6 +3,7 @@ import {
   areaKey,
   besidePerson,
   clearRoom,
+  placements,
   roomDown,
   type Side,
   workArea,
@@ -108,6 +109,13 @@ function standAside(panes: Set<FloatingWindow>, area: WorkArea) {
   return true;
 }
 
+/** What the player moves stands there the next time. All storages share one place. */
+const placeOf = (id: string) =>
+  id === "inventory" || id === "character" ? id : "storage";
+const saved = (id: string) => placements().read(placeOf(id))?.rect;
+const near = (a: Rect, b: Rect) =>
+  Math.abs(a.x - b.x) < 24 && Math.abs(a.y - b.y) < 24;
+
 /** The bounds that let a window fill this room and never leave it. */
 export const around = (room: Rect): Rect => ({
   x: room.x - margin,
@@ -163,7 +171,7 @@ export class WindowStack {
     side?: Side,
   ) {
     if (!this.windows.some((w) => w.id === id)) {
-      const pane = {
+      const pane: FloatingWindow = {
         minimumWidth,
         top,
         side,
@@ -173,6 +181,12 @@ export class WindowStack {
         limit: 0,
         preferredSize: { w: rect.w, h: rect.h },
       };
+      const kept = side && this.canvas && workArea(this.canvas) && saved(id);
+      // Two crates do not open on each other.
+      if (kept && !this.windows.some((w) => near(w.rect, kept))) {
+        pane.moved = true;
+        Object.assign(pane.rect, { x: kept.x, y: kept.y });
+      }
       this.windows.push(pane);
       if (this.desktop) {
         this.desktop.panes.add(pane);
@@ -185,6 +199,8 @@ export class WindowStack {
     const index = this.windows.findIndex((w) => w.id === id);
     if (index >= 0) {
       const [removed] = this.windows.splice(index, 1);
+      if (removed!.moved && removed!.side && workArea(this.canvas ?? this))
+        placements().write(placeOf(id), { rect: removed!.rect });
       if (this.desktop) {
         this.desktop.panes.delete(removed);
         // One that was made narrow for its neighbour gets its width back.

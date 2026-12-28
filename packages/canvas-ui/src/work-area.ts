@@ -1,4 +1,8 @@
 import type { Rect } from "./layout";
+import {
+  createPlacementStore,
+  type PlacementStore,
+} from "./kit/overlays/window-geometry";
 import { showsYou } from "./you";
 
 /** Where windows stand on a wide screen: beside the person in the middle, clear of what the player
@@ -39,6 +43,13 @@ export function setWorkArea(
   else areas.delete(canvas);
 }
 export const workArea = (canvas: object) => areas.get(canvas);
+let store: PlacementStore | undefined;
+/** Where the player has put windows on a wide screen, kept in this browser. */
+export const placements = () =>
+  (store ??= createPlacementStore(
+    globalThis.localStorage,
+    "sidereal-window-places",
+  ));
 export const areaKey = (area: WorkArea | undefined) =>
   area
     ? [area, ...area.taken]

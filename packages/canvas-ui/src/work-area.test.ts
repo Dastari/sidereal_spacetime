@@ -94,6 +94,44 @@ describe.each(SCREENS)("at %i x %i", (width, height) => {
   });
 });
 
+it("opens a window again where the player has put it, and never two on one place", () => {
+  const { canvas } = screen(1920, 1080),
+    open = (stack: WindowStack, id: string) => {
+      stack.open(
+        id,
+        { x: 8, y: 64, w: 440, h: 500 },
+        400,
+        undefined,
+        id === "inventory" ? "left" : "right",
+      );
+      stack.clamp(1920, 1080);
+      return stack.get(id)!.rect;
+    },
+    stack = new WindowStack(canvas);
+  const first = { ...open(stack, "crate-1") };
+  stack.move("crate-1", 300, 90, 1920, 1080);
+  const put = { ...stack.get("crate-1")!.rect };
+  expect(put.x).toBe(first.x + 300);
+  stack.close("crate-1");
+  // The next crate as well, the bag has a place of its own.
+  expect(open(stack, "crate-2")).toMatchObject({ x: put.x, y: put.y });
+  expect(open(stack, "crate-3").x).not.toBe(put.x);
+  expect(open(stack, "inventory").x).toBeLessThan(960);
+  // On a smaller screen it is still inside.
+  const small = screen(1280, 720),
+    again = new WindowStack(small.canvas);
+  again.open(
+    "crate-4",
+    { x: 8, y: 64, w: 440, h: 500 },
+    400,
+    undefined,
+    "right",
+  );
+  again.clamp(1280, 720);
+  const { x, w } = again.get("crate-4")!.rect;
+  expect(x + w).toBeLessThanOrEqual(1272);
+});
+
 it("gives up the job before the health where a window needs the room", () => {
   const width = 1280,
     height = 600,
