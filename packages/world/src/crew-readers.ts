@@ -103,9 +103,11 @@ const roomsOf = (row: { roomsJson: string }) =>
 const membersOf = (row: { membersJson: string }) =>
   JSON.parse(row.membersJson) as Member[];
 /** Those of the row who may still read the room. */
-function lasting(ctx: Reads, members: readonly Member[], groupId: string) {
-  const sessions = new Map<string, Member[]>(),
-    read = sessionsIn(ctx, groupId);
+function lasting(
+  members: readonly Member[],
+  read: (characterId: string) => Member[],
+) {
+  const sessions = new Map<string, Member[]>();
   return members.filter((member) => {
     let now = sessions.get(member[0]);
     if (!now) sessions.set(member[0], (now = read(member[0])));
@@ -119,7 +121,7 @@ export function crewGroup(ctx: Reads, groupId: string) {
   const row = ctx.db.crewPassGroup.id.find(groupId);
   if (!row) return;
   const members = membersOf(row);
-  return lasting(ctx, members, groupId).length === members.length
+  return lasting(members, sessionsIn(ctx, groupId)).length === members.length
     ? { serial: row.serial, members, rooms: new Set(roomsOf(row)) }
     : undefined;
 }
@@ -129,12 +131,10 @@ function syncGroup(db: Db, groupId: string, characterId?: string) {
   const table = db.crewPassGroup,
     row = table.id.find(groupId),
     members = row ? membersOf(row) : [],
-    kept = lasting({ db }, members, groupId),
+    read = sessionsIn({ db }, groupId),
+    kept = lasting(members, read),
     came = characterId
-      ? sessionsIn(
-          { db },
-          groupId,
-        )(characterId).filter(
+      ? read(characterId).filter(
           (session) => !kept.some((member) => same(member, session)),
         )
       : [];
@@ -298,7 +298,7 @@ export function stepCrewReaders(ctx: { db: Db }, wholeSecond: boolean) {
     const members = membersOf(row);
     for (const [characterId, , connectionId] of members)
       known.add(characterId + connectionId);
-    if (lasting(ctx, members, row.id).length < members.length)
+    if (lasting(members, sessionsIn(ctx, row.id)).length < members.length)
       syncGroup(db, row.id);
   }
   for (const { characterId, stationId, sharedRoom } of db.stationSeen.iter()) {
