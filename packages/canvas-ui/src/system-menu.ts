@@ -83,6 +83,9 @@ export interface SystemMenuProps {
     readonly flash: (reduced: boolean) => void;
     readonly effectAmount?: number;
     readonly setEffectAmount?: (amount: number) => void;
+    /** Windows in the colours of their ship or station, and without frames. */
+    readonly looks?: boolean;
+    readonly setLooks?: (on: boolean) => void;
     readonly chatter?: boolean;
     readonly setChatter?: (on: boolean) => void;
     readonly ideas?: boolean;
@@ -245,6 +248,21 @@ export function createSystemMenu(ui: CanvasUI) {
         ui.invalidate();
       },
     };
+    if (d.setLooks) {
+      y += 10;
+      y += drawSwitch(
+        ui,
+        "window-looks",
+        { x: r.x - 8, y, w: r.w + 16, h: 44 },
+        {
+          label: "Window colours",
+          description:
+            "Ships and stations show the colours of their faction. Off: one framed look for all.",
+          on: !!d.looks,
+          change: d.setLooks,
+        },
+      );
+    }
     y += 14;
     drawSlider(
       ui,

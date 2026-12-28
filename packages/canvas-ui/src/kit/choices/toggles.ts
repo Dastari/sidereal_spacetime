@@ -1,3 +1,5 @@
+import { resolveControlStyle } from "@sidereal/ui/theme";
+import { builds, framed, onControl } from "../../later-builds";
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
 import { clampLines } from "../display/text";
@@ -548,26 +550,40 @@ export function drawSegmented<T extends string>(
     const { id: itemId, rect, disabled } = items[i];
     const on = o.value === p.value;
     const hovered = ui.hover === itemId;
-    cell(ui, rect, {
-      selected: on,
-      hovered,
-      pressed: !on && isPressed(ui, itemId),
-      disabled,
-      tone: o.tone,
-    });
-    if (on && !disabled) {
+    // Without borders the chosen one is a block with letters of its own.
+    const chosen =
+      on &&
+      !disabled &&
+      !framed() &&
+      resolveControlStyle({ variant: "secondary", selected: true, hovered });
+    if (chosen && builds.control)
+      builds.control(ui.ctx, rect, chosen, { selected: true });
+    else
+      cell(ui, rect, {
+        selected: on,
+        hovered,
+        pressed: !on && isPressed(ui, itemId),
+        disabled,
+        tone: o.tone,
+      });
+    if (chosen) {
+      // Its mark is a part of the block.
+    } else if (on && !disabled) {
       ui.ctx.fillStyle = colors[o.tone ?? "primary"];
       ui.ctx.fillRect(rect.x + 10, rect.y + rect.h - 2, rect.w - 20, 2);
     } else if (i && p.options[i - 1].value !== p.value) {
       ui.ctx.fillStyle = fade(colors.border, 0.4);
       ui.ctx.fillRect(rect.x, rect.y + 7, 1, rect.h - 14);
     }
-    segmentContent(ui, rect, o, {
-      on,
-      disabled: !!disabled,
-      labels: !icons,
-      counts,
-    });
+    const content = () =>
+      segmentContent(ui, rect, o, {
+        on,
+        disabled: !!disabled,
+        labels: !icons,
+        counts,
+      });
+    if (chosen) onControl(chosen, content);
+    else content();
     focusRing(ui, itemId, rect);
     control(ui, itemId, rect, {
       disabled,

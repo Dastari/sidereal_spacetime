@@ -217,6 +217,7 @@ export const SAMPLE_PAGES = [
   { id: "machine", name: "Smelter" },
   { id: "machine-lanes", name: "Smelter with lanes" },
   { id: "ships", name: "Service desk" },
+  { id: "ships-wait", name: "Service desk, at work" },
   { id: "trade", name: "Trade desk" },
   { id: "bridge", name: "Switches of a ship" },
   { id: "cameras", name: "Cameras" },
@@ -282,7 +283,15 @@ function samplePower(
       },
       ...{ buyRepair() {}, fillQuantum() {}, refuel() {} },
     },
-    { change, window() {} },
+    {
+      ...{ change, window() {} },
+      trend: (now) => ({
+        ...{ most: 30, label: "Last 2 min" },
+        values: Array.from({ length: 24 }, (_, i) =>
+          i < 9 ? 0.43 : i < 13 ? 0.87 : i < 15 ? 1.08 : i < 23 ? 0.65 : now,
+        ),
+      }),
+    },
   );
 }
 
@@ -300,11 +309,15 @@ export function sampleSource(id: string, change: () => void): ScreenSource {
       ],
       1,
     );
-  if (id === "ships") {
+  if (id === "ships" || id === "ships-wait") {
     let answer: ServiceNow["answer"];
+    let made = false;
+    const pending = id === "ships-wait";
     const order = () => {
-      answer = { text: "The drones of the station begin" };
-      change();
+      answer = pending
+        ? undefined
+        : { text: "The drones of the station begin" };
+      if (made) change();
     };
     const service = (litres: number, parts: number) => [
       ...[litres > 300 ? 250 : 0, litres].flatMap((l, i) =>
@@ -325,10 +338,10 @@ export function sampleSource(id: string, change: () => void): ScreenSource {
           ]
         : []),
     ];
-    return createServiceSource(
+    const source = createServiceSource(
       sampleSource("berths", change),
       () => ({
-        ...{ place: "Service", purse: "2,400 cr", answer },
+        ...{ place: "Service", purse: "2,400 cr", answer, pending },
         ships: [
           {
             ...{ id: "a", name: "Wayfarer", berth: "2A" },
@@ -351,8 +364,12 @@ export function sampleSource(id: string, change: () => void): ScreenSource {
           },
         ],
       }),
-      change,
+      () => made && change(),
     );
+    // Its first order stays on its way.
+    if (pending) source.sheet().table!.rows[0]!.action!.menu![0]!.run!();
+    made = true;
+    return source;
   }
   if (id === "trade") {
     const { view, actions } = sampleShop({ invalidate: change }, "weapons");

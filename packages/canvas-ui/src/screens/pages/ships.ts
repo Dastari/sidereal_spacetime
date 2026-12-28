@@ -1,5 +1,6 @@
 /** A service desk: the ships of whoever stands at it, and what can be done for each. The
  * server decides every order and its price. */
+import { nameText } from "../../kit/display/text";
 import type { ScreenAction, ScreenTable } from "../parts";
 import type { ScreenSource } from "../sheet-view";
 import type { ScreenSheet, ScreenTone } from "../sheet";
@@ -73,15 +74,20 @@ export function createShipsSource(
           { label: "Berth", part: 2 },
         ],
         rows: ships.map(({ id, name, berth, state, services }) => ({
-          ...{ id, cells: [name, state.word, berth], tone: state.tone },
+          ...{
+            id,
+            cells: [nameText(name), state.word, berth],
+            tone: state.tone,
+          },
           action: services.length
             ? ({
-                ...{ id, label: "Service", pending },
+                // The dialog says that it is on its way.
+                ...{ id, label: "Service", disabled: pending },
                 menu: services.map((s) => ({
                   ...s,
                   run: () => {
                     asked = {
-                      ...{ ship: name, what: s.label },
+                      ...{ ship: nameText(name), what: s.label },
                       price: s.cells.at(-1),
                     };
                     toggle();
@@ -95,6 +101,13 @@ export function createShipsSource(
       };
       return {
         ...{ ...head, id: "ships" },
+        wait:
+          asked && pending
+            ? {
+                ...{ art: "ship", title: `${asked.what}, ${asked.ship}` },
+                text: asked.price && `The station takes ${asked.price}`,
+              }
+            : undefined,
         ...(ships.length
           ? { table }
           : {

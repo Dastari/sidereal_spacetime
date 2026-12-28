@@ -1,5 +1,7 @@
 import { type Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
+import { panelFrameGeometry, uiTheme } from "@sidereal/ui/theme";
+import { framed } from "../../later-builds";
 import { alpha, clamp, colors } from "./parts";
 
 export type PopupSide = "top" | "bottom" | "left" | "right";
@@ -96,6 +98,16 @@ export function placePopup(
   };
 }
 
+function popupOutline(ui: CanvasUI, r: Rect) {
+  const c = ui.ctx;
+  c.beginPath();
+  // The same shape as the ground of the panel.
+  if (uiTheme.panel.head) return c.rect(r.x, r.y, r.w, r.h);
+  for (const [i, [x, y]] of panelFrameGeometry(r.w, r.h).outline.entries())
+    c[i ? "lineTo" : "moveTo"](r.x + x, r.y + y);
+  c.closePath();
+}
+
 /** A panel that stands clear of whatever it covers, with an optional arrow. */
 export function popupPanel(
   ui: CanvasUI,
@@ -105,12 +117,25 @@ export function popupPanel(
   const c = ui.ctx;
   c.save();
   c.fillStyle = colors.background;
-  c.shadowColor = alpha(colors.background, 0.9);
+  // Always dark: on a light page too, a shadow of the ground would be a glow.
+  c.shadowColor = alpha("#02091b", 0.9);
   c.shadowBlur = 22;
   c.shadowOffsetY = 6;
   c.fillRect(rect.x + 6, rect.y + 6, rect.w - 12, rect.h - 12);
   c.restore();
   ui.panel(rect, true, options.tone);
+  if (!framed()) {
+    // It lies on a ground of its own colour: a thin edge, and a strip that says its tone.
+    c.save();
+    popupOutline(ui, rect);
+    c.strokeStyle = alpha(colors.border, 0.7);
+    c.lineWidth = 1;
+    c.stroke();
+    c.clip();
+    c.fillStyle = options.tone ?? colors.primary;
+    c.fillRect(rect.x, rect.y, rect.w, 3);
+    c.restore();
+  }
   const placed = options.placed;
   if (!placed) return;
   const { x, y } = placed.arrow;
@@ -127,7 +152,7 @@ export function popupPanel(
   c.moveTo(x - out[1] * d - out[0] * 1.5, y - out[0] * d - out[1] * 1.5);
   c.lineTo(x + out[0] * d, y + out[1] * d);
   c.lineTo(x + out[1] * d - out[0] * 1.5, y + out[0] * d - out[1] * 1.5);
-  c.fillStyle = colors.panel;
+  c.fillStyle = uiTheme.panel.window || colors.panel;
   c.fill();
   c.strokeStyle = alpha(options.tone ?? colors.primary, 0.85);
   c.lineWidth = 1;

@@ -135,6 +135,7 @@ import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
 import { guardShaderDisposal } from "./shader-disposal";
 import { damageShaderSamples } from "./machine-damage";
+import { stepDistantHull } from "./prefab-ship/compact-exterior";
 import { shaderBudget, shaderFrameBusy } from "./shader-budget";
 import { createViewCalm } from "./view-calm";
 import { createQuietBuild, keepShaders } from "./shader-keeping";
@@ -4466,6 +4467,20 @@ async function buildWorld(
       sharedShips?.runningDark?.(),
       state.reducedMotion,
       sharedShips?.redline?.(),
+    );
+    stepDistantHull(
+      scene,
+      !!(
+        walking ||
+        turning ||
+        drag ||
+        aiming ||
+        lastPicture.active ||
+        walkCommand?.dx ||
+        walkCommand?.dy ||
+        state.flightActuators?.some((a) => a.throttle > 0) ||
+        stationVessel?.station.buildingRooms()
+      ),
     );
     mark?.("other");
     // Their own ship stands in the hangar with whoever walks there.
