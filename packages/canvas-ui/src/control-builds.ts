@@ -81,17 +81,25 @@ export function drawBuild(
       step = h / 3;
     c.fillStyle = mark;
     c.beginPath();
+    // Clear of the ring.
     for (let i = 0; i < 3; i++) {
-      const y = r.y + 6 + i * step;
-      c.moveTo(r.x + 3, y + step * 0.3);
-      c.lineTo(r.x + 7, y);
-      c.lineTo(r.x + 7, y + step * 0.6);
-      c.lineTo(r.x + 3, y + step * 0.9);
+      const y = r.y + 6 + i * step,
+        x = r.x + (build === "typed" ? 10 : 6);
+      c.moveTo(x, y + step * 0.3);
+      c.lineTo(x + 4, y);
+      c.lineTo(x + 4, y + step * 0.6);
+      c.lineTo(x, y + step * 0.9);
       c.closePath();
     }
     c.fill();
   }
-  if (build === "typed" && !fill && style.part !== "row" && r.w > 24) {
+  if (
+    build === "typed" &&
+    !fill &&
+    !state.ring &&
+    style.part !== "row" &&
+    r.w > 24
+  ) {
     const arm = 5,
       top = r.y + r.h * 0.18,
       foot = r.y + r.h * 0.82;
@@ -110,8 +118,15 @@ export function drawBuild(
     c.stroke();
   }
   if (state.selected && !style.alarm && build !== "typed") {
-    const form = uiTheme.frame.mark;
-    drawChosenMark(c, r, form === "brackets" ? "edge" : form, mark, 2);
+    const form =
+      uiTheme.frame.mark === "brackets" ? "edge" : uiTheme.frame.mark;
+    c.save();
+    if (form === "edge" || form === "line") {
+      shapePath(c, r, shape);
+      c.clip();
+    }
+    drawChosenMark(c, r, form, mark, 2);
+    c.restore();
   }
   if (state.ring) {
     shapePath(c, r, shape, fill ? 3 : 1.5);
