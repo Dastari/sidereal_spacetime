@@ -19,11 +19,18 @@ const rules = Object.entries(ONLY_WITH).map(
   ([name, needed]) => [name, line(name), line(needed)] as const,
 );
 
-/** The same settings without those that change nothing in the shader. */
+/** The same settings without those that change nothing in the shader, always in the same order: Babylon lists
+ * them in the order in which a material came by them, and built one shader for each order. */
 export function definesThatMatter(defines: string) {
   defines = defines.replace(unread, "");
   for (const [name, setting, needed] of rules)
     if (defines.includes(name) && !needed.test(defines))
       defines = defines.replace(setting, "");
-  return defines;
+  const lines = defines.split("\n").filter(Boolean);
+  // One that goes over several lines would be torn apart.
+  if (!lines.every((one) => one.startsWith("#define "))) return defines;
+  return lines
+    .sort()
+    .map((one) => one + "\n")
+    .join("");
 }
