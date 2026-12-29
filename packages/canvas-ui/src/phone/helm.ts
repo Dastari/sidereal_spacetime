@@ -26,8 +26,8 @@ import {
   press,
   rect,
   SIGNS,
-  SPEED_LEAST,
   speedRect,
+  speedShown,
   STRIP_ROOM,
   stripOnTop,
   trigger,
@@ -144,7 +144,7 @@ export function helm(p: Play) {
     dock = selected?.docking ? m.target?.docking : m.docking;
   const held = berth?.phase === "docked";
   const speed = speedRect(a, onTop);
-  if (speed.w >= SPEED_LEAST) {
+  if (speedShown(a, speed)) {
     // The speed is what one looks for, the course beside it is quiet.
     const words = shipSpeed(s.speed ?? 0),
       course =

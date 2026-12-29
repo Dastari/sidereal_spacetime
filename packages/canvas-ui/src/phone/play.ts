@@ -36,9 +36,9 @@ export type Play = {
   goal?: (area: Rect) => void;
 };
 /** The three signs at the top right with their gaps: quests, map and menu. */
-export const SIGNS = 174;
+export const SIGNS = 168;
 /** The narrowest phones have no room for three beside the readings: the menu has the quests first. */
-const threeSigns = (a: Rect) => a.w >= 330;
+const threeSigns = (a: Rect) => a.w >= 320;
 const signsWidth = (a: Rect) => (threeSigns(a) ? SIGNS : SIGNS - 58);
 export const rect = (x: number, y: number, w: number, h = w): Rect => ({
   x,
@@ -181,7 +181,7 @@ export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
       color: mark,
     });
     drawText(ui, text, at + beside, a.y + (over ? 14 : 9) + (16 - size) / 2, {
-      ...{ size, width: step - 5 - beside },
+      ...{ size, width: step - (over ? 3 : 5) - beside },
       color: mark === palette.muted ? palette.text : mark,
     });
     if (part === undefined || !Number.isFinite(part)) return;
@@ -235,8 +235,9 @@ export function trigger(p: Play, r: Rect) {
   );
 }
 
-/** The least room in which the speed can be read. */
-export const SPEED_LEAST = 84;
+/** Whether the speed can be read there. An upright phone has messages in that row too. */
+export const speedShown = (a: Rect, speed: Rect) =>
+  speed.w >= (a.h > a.w ? 118 : 84);
 export function speedRect(a: Rect, onTop = false) {
   const tall = a.h > a.w;
   return rect(
@@ -273,7 +274,7 @@ export function zones(
   const speed = speedRect(a, stripOnTop(ui, a));
   return [
     ownPlace(ui),
-    ...(seated && speed.w >= SPEED_LEAST ? [speed] : []),
+    ...(seated && speedShown(a, speed) ? [speed] : []),
     ...(eva ? [driftRect(a)] : []),
     rect(a.x, a.y, Math.min(252, a.w - signsWidth(a)), 50),
     chatRect(ui, seated),
