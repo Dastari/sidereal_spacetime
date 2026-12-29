@@ -542,6 +542,22 @@ export function stationTips(
       : thingsSoon(station, input.withinMs);
   const { spot, shops, ways } = input,
     { stationId } = spot.station;
+  const room = station.roomAt(spot.deck, spot.x, spot.y)?.id;
+  const opening = (id: string) =>
+    station.decks.get(spot.deck)?.openings.find((o) => o.id === id);
+  const useLock = (
+    id: string,
+    distanceM: number,
+    reachM: number,
+    label = "Use lock",
+  ): TipOffer => ({
+    id: "use-lock",
+    verb: "button",
+    label,
+    distanceM,
+    reachM,
+    run: { kind: "lock", id },
+  });
   // The curtain is not a door in the plan. It works immediately, even
   // while the client is still indexing the furnishings of a large station.
   const curtain = input.airlock?.curtain && doorThing(input.airlock.hatchId);
@@ -551,7 +567,6 @@ export function stationTips(
       object: (id) => (curtain?.id === id ? curtain : undefined),
     };
   const { byId, byDeck, byGlass } = things,
-    room = station.roomAt(spot.deck, spot.x, spot.y)?.id,
     away = (p: { x: number; y: number }) =>
       Math.hypot(p.x - spot.x, p.y - spot.y);
   const occupied = (seat: StationSeat) =>
@@ -853,19 +868,6 @@ export function stationTips(
           },
         ]
       : [];
-  const useLock = (
-    id: string,
-    distanceM: number,
-    reachM: number,
-    label = "Use lock",
-  ): TipOffer => ({
-    id: "use-lock",
-    verb: "button",
-    label,
-    distanceM,
-    reachM,
-    run: { kind: "lock", id },
-  });
   function read(thing: Thing): TipObject {
     const { id, note, accent, seats, crates } = thing;
     let { name } = thing;
@@ -953,8 +955,6 @@ export function stationTips(
     };
   }
 
-  const opening = (id: string) =>
-    station.decks.get(spot.deck)?.openings.find((o) => o.id === id);
   function doorThing(id: string): TipObject | undefined {
     const at = input.airlock?.hatchId === id && input.airlock.curtain;
     const open = at
