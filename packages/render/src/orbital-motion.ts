@@ -334,6 +334,10 @@ export function machineryMotion(
   let previousInstruments: Playback["instruments"];
   let previousCharge: Playback["charge"];
   let previousGenerating: boolean | undefined;
+  let previousGeneratorMask = -1;
+  let previousMountFaults: Playback["mountFaults"];
+  let previousMachines: Playback["machines"];
+  let previousPaused: boolean | undefined;
   let cycle = 0,
     wave = 0,
     previousLoad = -1,
@@ -346,11 +350,13 @@ export function machineryMotion(
   // When a docked or distant ship's machinery and its reactor bounce lights lie
   // completely outside every active camera and external watcher (camera feeds,
   // target-view, monitors, mirrors), defer ticks and catch up on entry.
+  // Any state transition still steps once immediately so off->on restarts light
+  // up bounce lamps even when the reactor housing itself sits behind the camera.
   const scene = meshes[0]?.getScene();
   const sampleMeshes = meshes.filter((m) => m.getTotalVertices() > 0);
   let heldDelta = 0;
   let steppedOnce = false;
-  const bankInAnyWatcher = (): boolean => {
+  const bankInAnyWatcher = (state: MachineryState): boolean => {
     if (!scene || sampleMeshes.length === 0) return true;
     for (let i = 0; i < sampleMeshes.length; i++) {
       const m = sampleMeshes[i]!;
@@ -369,7 +375,8 @@ export function machineryMotion(
     }
     for (let i = 0; i < spill.length; i++) {
       const light = spill[i]!.light;
-      if (light.isDisposed() || !light.isEnabled() || light.intensity <= 0)
+      if (light.isDisposed() || lightHiddenByRoom(light)) continue;
+      if (state === "off" && (!light.isEnabled() || light.intensity <= 0))
         continue;
       if (
         isWatchedInScene(
@@ -383,7 +390,26 @@ export function machineryMotion(
     return false;
   };
   return (delta: number) => {
-    if (steppedOnce && !bankInAnyWatcher()) {
+    const state = controls.supply === 0 ? "off" : controls.state;
+    const supply = controls.supply ?? 1;
+    let generatorMask = 0;
+    if (controls.generators) {
+      let bit = 1;
+      for (const [mount] of machines) {
+        if (controls.generators.get(mount ?? "")) generatorMask |= bit;
+        bit <<= 1;
+      }
+    }
+    const stateChanged =
+      state !== previous ||
+      supply !== previousSupply ||
+      controls.generating !== previousGenerating ||
+      generatorMask !== previousGeneratorMask ||
+      controls.damage !== previousDamage ||
+      controls.mountFaults !== previousMountFaults ||
+      controls.machines !== previousMachines ||
+      controls.paused !== previousPaused;
+    if (steppedOnce && !stateChanged && !bankInAnyWatcher(state)) {
       heldDelta = Math.min(2, heldDelta + delta);
       return;
     }
@@ -392,8 +418,6 @@ export function machineryMotion(
       delta += heldDelta;
       heldDelta = 0;
     }
-    const state = controls.supply === 0 ? "off" : controls.state;
-    const supply = controls.supply ?? 1;
     const load = state === "overload" ? 1 : fraction(controls.load ?? 0.25);
     const thrust = driveOutput(controls);
     const damage = inspect
@@ -417,6 +441,10 @@ export function machineryMotion(
       !sinking &&
       !controls.thrustByMount &&
       previousGenerating === controls.generating &&
+      previousGeneratorMask === generatorMask &&
+      previousMountFaults === controls.mountFaults &&
+      previousMachines === controls.machines &&
+      previousPaused === controls.paused &&
       previousLoad === load &&
       previousThrust === thrust &&
       state === previous &&
@@ -428,6 +456,10 @@ export function machineryMotion(
     previousInstruments = controls.instruments;
     previousCharge = controls.charge;
     previousGenerating = controls.generating;
+    previousGeneratorMask = generatorMask;
+    previousMountFaults = controls.mountFaults;
+    previousMachines = controls.machines;
+    previousPaused = controls.paused;
 
     previousLoad = load;
     previousThrust = thrust;

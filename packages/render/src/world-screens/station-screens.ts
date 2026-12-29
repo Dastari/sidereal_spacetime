@@ -136,10 +136,10 @@ export function attachStationScreens(
   const invStation = new Matrix();
   const localPos = new Vector3();
   const stopCrewWatch = registerSceneWatcher(scene, {
-    active: () => watchedRooms.size > 0,
+    active: () => parent.isEnabled() && watchedRooms.size > 0,
     watchesAllShadows: true,
     watchesPoint(worldPos, _radiusM, root) {
-      if (watchedRooms.size === 0) return false;
+      if (!parent.isEnabled() || watchedRooms.size === 0) return false;
       for (let node = root?.parent; node; node = node.parent) {
         if (node.name.startsWith("station-room:")) {
           return watchedRooms.has(node.name.slice("station-room:".length));

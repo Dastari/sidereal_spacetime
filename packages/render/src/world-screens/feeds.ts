@@ -187,10 +187,10 @@ export function createCameraFeeds(
   const along = new Vector3();
   const feedVp = new Matrix();
   const stopWatcher = registerSceneWatcher(scene, {
-    active: () => feeds.size > 0,
+    active: () => parent.isEnabled() && feeds.size > 0,
     watchesAllShadows: true,
     watchesPoint(worldPos, radiusM) {
-      if (feeds.size === 0) return false;
+      if (!parent.isEnabled() || feeds.size === 0) return false;
       const frame = scene.getFrameId();
       const halfZ = scene.getEngine().isNDCHalfZRange;
       const margin = radiusM + 2;

@@ -239,19 +239,6 @@ export function createStationVessel(
   type SunShadowControl = { setPaused(paused: boolean): void };
   let shadowSkipped = false;
   let savedFallbackRefreshRate: number | undefined;
-  let sunReceivers: AbstractMesh[] = [];
-  let sunReceiversDirty = true;
-  let sunReceiversMask = 0;
-  let sunReceiversMeshCount = -1;
-  const markSunReceiversDirty = () => {
-    sunReceiversDirty = true;
-  };
-  const sunMeshAdded = scene.onNewMeshAddedObservable.add(
-    markSunReceiversDirty,
-  );
-  const sunMeshRemoved = scene.onMeshRemovedObservable.add(
-    markSunReceiversDirty,
-  );
   const setSunShadowPaused = (
     sun: ReturnType<Scene["getLightByName"]>,
     paused: boolean,
@@ -299,11 +286,26 @@ export function createStationVessel(
       if (shadowSkipped) setSunShadowPaused(sun, false);
       return;
     }
-    if (!sun || !sun.isEnabled() || !sun.shadowEnabled) return;
+    if (!sun) {
+      shadowSkipped = false;
+      savedFallbackRefreshRate = undefined;
+      return;
+    }
+    if (!sun.isEnabled() || !sun.shadowEnabled) {
+      if (shadowSkipped) setSunShadowPaused(sun, false);
+      return;
+    }
     const map = sun.getShadowGenerator()?.getShadowMap();
-    if (!map) return;
+    if (!map) {
+      shadowSkipped = false;
+      savedFallbackRefreshRate = undefined;
+      return;
+    }
     const excludeMask = sun.excludeWithLayerMask;
-    if (excludeMask === 0) return;
+    if (excludeMask === 0) {
+      if (shadowSkipped) setSunShadowPaused(sun, false);
+      return;
+    }
     if (!scene.activeCamera || sceneHasExternalWatchers(scene, map)) {
       if (shadowSkipped) setSunShadowPaused(sun, false);
       return;
@@ -312,31 +314,17 @@ export function createStationVessel(
     const excluded = sun.excludedMeshes;
     const included = sun.includedOnlyMeshes;
     const sceneMeshes = scene.meshes;
-    if (
-      sunReceiversDirty ||
-      sunReceiversMask !== excludeMask ||
-      sunReceiversMeshCount !== sceneMeshes.length
-    ) {
-      sunReceiversDirty = false;
-      sunReceiversMask = excludeMask;
-      sunReceiversMeshCount = sceneMeshes.length;
-      sunReceivers.length = 0;
-      for (let i = 0; i < sceneMeshes.length; i++) {
-        const m = sceneMeshes[i]!;
-        if (m.layerMask === 0 || (m.layerMask & excludeMask) !== 0) continue;
-        sunReceivers.push(m);
-      }
-    }
     let hasReceiver = false;
-    for (let i = 0; i < sunReceivers.length; i++) {
-      const m = sunReceivers[i]!;
+    for (let i = 0; i < sceneMeshes.length; i++) {
+      const m = sceneMeshes[i]!;
+      const mask = m.layerMask;
       if (
+        mask === 0 ||
+        (mask & excludeMask) !== 0 ||
         !m.receiveShadows ||
         !m.isVisible ||
         m.visibility <= 0 ||
-        m.layerMask === 0 ||
-        (m.layerMask & excludeMask) !== 0 ||
-        (includeMask !== 0 && (m.layerMask & includeMask) === 0) ||
+        (includeMask !== 0 && (mask & includeMask) === 0) ||
         !m.isEnabled() ||
         m.isDisposed()
       )
@@ -926,9 +914,6 @@ export function createStationVessel(
     pages,
     dispose() {
       scene.onBeforeRenderObservable.remove(stationSunShadowGuard);
-      scene.onNewMeshAddedObservable.remove(sunMeshAdded);
-      scene.onMeshRemovedObservable.remove(sunMeshRemoved);
-      sunReceivers = [];
       if (shadowSkipped) {
         setSunShadowPaused(scene.getLightByName("construction-star"), false);
       }
