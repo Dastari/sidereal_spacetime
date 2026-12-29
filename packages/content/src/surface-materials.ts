@@ -162,15 +162,15 @@ const list = [
   },
   {
     ...{ id: "alloy", label: "Light alloy, satin" },
-    ...{ ...metal, metal: 0.7, rough: 0.46, relief: "moulded", tileM: 0.4 },
-    ...{ sheen: 0.9, natural: [0.78, 0.77, 0.73] as const, slope: 0.05 },
+    ...{ ...metal, metal: 0.95, rough: 0.38, relief: "moulded", tileM: 0.5 },
+    ...{ sheen: 1.5, natural: [0.5, 0.49, 0.46] as const, slope: 0.03 },
     ...{ wear: 0.6, rust: 0, dent: 1, under: alloy },
     ...{ hit: "drone", sound: "plate", kgM2: 9, hard: 3 },
   },
   {
     ...{ id: "copper", label: "Copper and brass" },
     ...{ ...metal, metal: 1, rough: 0.2, relief: "moulded", tileM: 0.4 },
-    ...{ sheen: 1.2, natural: [0.78, 0.28, 0.13] as const, slope: 0.3 },
+    ...{ sheen: 1.9, natural: [0.42, 0.15, 0.07] as const, slope: 0.09 },
     ...{ wear: 0.4, rust: 0, dent: 0.8 },
     under: { colour: [0.6, 0.28, 0.14], metal: 0.9, rough: 0.3 },
     ...{ sound: "plate", kgM2: 18, hard: 3 },

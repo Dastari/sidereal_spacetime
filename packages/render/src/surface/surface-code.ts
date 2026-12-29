@@ -60,11 +60,14 @@ FN F surfPart(V3 v, F axis) {
   return v.z;
 }
 FN F surfStep(F low, F high, F x) { F t=clamp((x-low)/(high-low),0.0,1.0); return t*t*(3.0-2.0*t); }
-/** What polished metal mirrors in a room: a dark floor, pale walls and lamp strips under the ceiling that
+/** What polished metal mirrors in a room: a dark floor, walls of panels and posts, and lamp strips under the ceiling that
  * stay where they are while somebody walks by. 1 is the brightness of the lamps. */
 FN F surfRoom(V3 r, V3 p, F tall, F rough) {
   F soft=0.06+rough*0.9;
   F room=mix(0.05,0.42,surfStep(-0.55-soft,soft*0.7,r.y))*(1.0-0.35*surfStep(0.2,1.0,r.y));
+  // The wall across the room has panels and posts, so that a flat plate is never one flat grey.
+  F panel=fract((p.x+p.z+(r.x+r.z)*2.2+r.y*0.7)*0.8);
+  room=room*mix(1.0,0.45+1.2*surfStep(0.0,0.5+soft*0.3,min(panel,1.0-panel)*1.6),clamp(1.35-rough,0.0,1.0));
   F rise=max(r.y,0.12);
   F far=clamp((2.4-tall)/rise,0.0,9.0);
   F along=(p.z+r.z*far)/1.7;
@@ -278,8 +281,8 @@ export const BEFORE_LIGHTS = `
       slope=slope*(1.0-0.94*pool);
       relieved=relieved*(1.0-pool);
       base=base*(1.0-0.12*wet)*(1.0-0.14*film)*(1.0-0.3*pool);
-      rough=mix(mix(rough,rough*0.72,film),0.1,pool); glint=glint*(1.0-0.35*film);
-      metal=metal*(1.0-0.5*pool); f0=mix(f0,0.05,pool); studio=mix(studio,0.65,pool); water=pool; glint=mix(glint,0.4,pool);
+      rough=mix(mix(rough,rough*0.72,film),0.1,pool); glint=glint*(1.0-0.65*film);
+      metal=metal*(1.0-0.5*pool); f0=mix(f0,0.05,pool); studio=mix(studio,0.65,pool); water=pool; glint=mix(glint,0.25,pool);
       shadeDeep=mix(shadeDeep,1.0,pool*0.6);
     }
 
