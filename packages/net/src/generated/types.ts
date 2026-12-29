@@ -2873,6 +2873,16 @@ export const HangarGuestName = __t.object("HangarGuestName", {
 });
 export type HangarGuestName = __Infer<typeof HangarGuestName>;
 
+export const HullMarksShown = __t.object("HullMarksShown", {
+  id: __t.string(),
+  shipId: __t.string(),
+  side: __t.string(),
+  get marks() {
+    return __t.array(SurfaceImpact);
+  },
+});
+export type HullMarksShown = __Infer<typeof HullMarksShown>;
+
 export const HullPlanReceipt = __t.object("HullPlanReceipt", {
   id: __t.string(),
   characterId: __t.string(),

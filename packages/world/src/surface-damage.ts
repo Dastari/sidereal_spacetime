@@ -100,6 +100,13 @@ function patch(
   return row;
 }
 
+function showHull(db: Context["db"], { id, shipId, side, marks }: SurfaceRow) {
+  const table = db.hullMarksShown;
+  const shown = { id, shipId, side, marks };
+  if (table.id.find(id)) table.id.update(shown);
+  else table.insert(shown);
+}
+
 function save(db: Context["db"], row: SurfaceRow) {
   const batch = pending.get(db);
   if (batch?.has(row.id)) {
@@ -109,14 +116,22 @@ function save(db: Context["db"], row: SurfaceRow) {
   const table = db.surfaceDamage;
   const old = table.id.find(row.id);
   if (!row.marks.length && !row.panes.length) {
-    if (old) table.id.delete(row.id);
+    if (old) {
+      table.id.delete(row.id);
+      if (row.side) db.hullMarksShown.id.delete(row.id);
+    }
     return;
   }
   row.openFrame = row.gaps.length ? row.shipId : "";
-  row.dueMs = Math.min(
-    ...row.marks.map((m) => m.expiresMs),
-    ...row.panes.map((m) => m.expiresMs),
-  );
+  // Hull rows use the same due index for publication that station rows use for expiry.
+  // A repair with no shots pending can update the visible side immediately.
+  if (row.side) {
+    if (!row.dueMs) showHull(db, row);
+  } else
+    row.dueMs = Math.min(
+      ...row.marks.map((m) => m.expiresMs),
+      ...row.panes.map((m) => m.expiresMs),
+    );
   if (old) table.id.update(row);
   else table.insert(row);
 }
@@ -514,6 +529,8 @@ export function hullHit(
         : "aft";
   const batch = pending.get(ctx.db);
   const row = patch(ctx, batch ?? new Map(), shipId, "", "", side);
+  // The first hit sets a deadline. Later commands must not push it back.
+  row.dueMs ||= nowMs(ctx) + 1000 / rules.hullHz;
   addImpact(
     row,
     {
@@ -603,7 +620,7 @@ function obstructed(db: ReadContext["db"], row: SurfaceRow, gap: PaneGap) {
   );
 }
 
-export function mendStationSurfaces(ctx: Context) {
+export function stepSurfaceDamage(ctx: Context) {
   const now = nowMs(ctx);
   const due = new Range(
     { tag: "excluded", value: 0 },
@@ -611,6 +628,12 @@ export function mendStationSurfaces(ctx: Context) {
   );
   const changed = new Set<string>();
   for (const row of [...ctx.db.surfaceDamage.by_due.filter(due)]) {
+    if (row.side) {
+      // Include this step's hits and repairs. The scheduler may run inside a firing batch.
+      const current = pending.get(ctx.db)?.get(row.id) ?? row;
+      save(ctx.db, { ...current, dueMs: 0 });
+      continue;
+    }
     const next = expireImpacts(row, now);
     for (const p of row.panes) {
       if (p.expiresMs > now || p.hits !== 3) continue;
@@ -631,8 +654,10 @@ export function clearSurfaceDamage(db: Context["db"], shipId: string) {
   const batch = pending.get(db);
   if (batch)
     for (const [id, row] of batch) if (row.shipId === shipId) batch.delete(id);
-  for (const row of [...(db.surfaceDamage?.by_ship.filter(shipId) ?? [])])
+  for (const row of [...(db.surfaceDamage?.by_ship.filter(shipId) ?? [])]) {
     db.surfaceDamage.id.delete(row.id);
+    if (row.side) db.hullMarksShown.id.delete(row.id);
+  }
 }
 export function cleanMarks(
   db: Context["db"],
@@ -663,10 +688,12 @@ export function replacePane(
   });
 }
 
+type ShownSurface = Pick<SurfaceRow, "id" | "shipId" | "side" | "marks"> &
+  Partial<Pick<SurfaceRow, "deckId" | "roomId" | "panes">>;
 export function visibleSurfaceDamage(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) return [];
-  const visible: SurfaceRow[] = [];
+  const visible: ShownSurface[] = [];
   const rows = (shipId: string, deckId: string) =>
     ctx.db.surfaceDamage.by_visible_frame.filter(frame(shipId, deckId));
   const place = stationPlace(ctx, actor);
@@ -686,7 +713,8 @@ export function visibleSurfaceDamage(ctx: ReadContext) {
     }
   }
   for (const shipId of visibleShipIds(ctx))
-    for (const row of rows(shipId, "")) if (row.side) visible.push(row);
+    for (const row of ctx.db.hullMarksShown.by_ship.filter(shipId))
+      visible.push(row);
   return visible.flatMap(projectSurface);
 }
 
@@ -695,12 +723,12 @@ export function visibleSurfaceDamage(ctx: ReadContext) {
 export function projectSurface({
   id,
   shipId,
-  deckId,
-  roomId,
+  deckId = "",
+  roomId = "",
   side,
   marks,
-  panes,
-}: SurfaceRow) {
+  panes = [],
+}: ShownSurface) {
   const row = { id, shipId, deckId, roomId, side, marks, panes };
   if (!side) return [row];
   const groups = new Map<number, SurfaceImpact[]>();
@@ -735,7 +763,7 @@ export function surfaceWork(db: ReadContext["db"], shipId: string, id: string) {
   }
   if (typeof key !== "string") return;
   const row = pending.get(db)?.get(key) ?? db.surfaceDamage.id.find(key);
-  if (!row || row.shipId !== shipId || row.dueMs) return;
+  if (!row || row.shipId !== shipId || (!row.side && row.dueMs)) return;
   const hit = (pane ? row.panes : row.marks).find(
     (p) => surfaceRepairId(key, p, pane) === id,
   );

@@ -252,6 +252,7 @@ const PRIVATE_TABLES = [
   "ship_ping_charge",
   "room_fire",
   "surface_damage",
+  "hull_marks_shown",
   "fire_spray",
   "ship_instruments",
   "ship_reactor_start",
