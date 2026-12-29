@@ -4,20 +4,8 @@ import type { SceneState } from "@sidereal/render";
 import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
 import type { FlightEnvelope } from "@sidereal/sim/ifcs";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
-import type { SpaceRegion } from "@sidereal/sim/space-background";
-import {
-  visitDeckId,
-  type CompiledStation,
-} from "@sidereal/sim/station-structure";
-import { placeTheme } from "@sidereal/content/world-screens";
-import { windowLooks } from "@sidereal/canvas-ui/screens";
-import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import type { stancesOf } from "./crew-stance";
 import type { logicModelOfDocument } from "./eva";
-import { questLead, type QuestLead } from "./quest-lead";
-import type { QuestTarget } from "./quests";
-import { batteryReading, roomPower, type ShipStores } from "./ship-stores";
-import { stationScreensView } from "./station-screens";
 import { airlockReadout } from "./airlock-readout";
 import {
   routeLine,
@@ -29,7 +17,6 @@ import { activeCharacter } from "./character-roster";
 import { crewmatesFromViews } from "./crewmates";
 import { airlockNotice, logicButtonAction } from "./eva";
 import type { createWorldSound } from "./game-audio-events";
-import { letGoMark } from "./let-go";
 import { crewWithMedkit } from "./medkit-use";
 import { goalPlaces } from "./places";
 import { prefabSeatPresentation } from "./seated-presentation";
@@ -45,22 +32,12 @@ import {
   stationAirlockAction,
   type hatchesNow,
 } from "./station-airlock";
+import { stationWatchView, type StationSpot } from "./station-arena";
+import { boardingAhead, type ShipInside } from "./station-boarding";
 import {
-  stationWatchView,
-  watchNotice,
-  type StationSpot,
-} from "./station-arena";
-import {
-  boardingAhead,
-  ownShipDoor,
-  type ShipInside,
-} from "./station-boarding";
-import {
-  hangarPanelAt,
   hangarStairsFoot,
   hatchesIntoStation,
   opensHangar,
-  shipIsAway,
 } from "./station-docking";
 import { stationRoomHere } from "./station-map-service";
 import { seatOnStation } from "./station-seat";
@@ -69,9 +46,14 @@ import { hazardWarning, shieldNow, shieldOfDocument } from "./star-radiation";
 import type { createCrewWork } from "./crew-work";
 import { isShortWork, lockWorkOf } from "./crew-work";
 
-/** Tables whose value-only updates can be delivered straight to scene, audio and
- * HUD without re-running the whole App component. Non-UI tables are included so
- * a batch pairing them with movement does not fall back unnecessarily. */
+/** Hard upper bound (ms) between the first swallowed fast-path change and a
+ * full App run. Guarantees no derived state can stay stale longer than this. */
+export const FULL_SYNC_BOUND_MS = 250;
+
+/** Tables whose value-only ticks can feed scene, audio and helm motion
+ * directly between full App runs (bounded by FULL_SYNC_BOUND_MS). Alarms,
+ * vitals, air, power, tanks, shops, chat, trade and map discovery always
+ * trigger a full App run immediately. */
 export const MOVEMENT_FAST_TABLES: ReadonlySet<string> = new Set([
   "ownShips",
   "ownCharacters",
@@ -81,15 +63,10 @@ export const MOVEMENT_FAST_TABLES: ReadonlySet<string> = new Set([
   "visibleStationDoors",
   "visibleStationLifts",
   "visibleStationGates",
-  "ownScreenFeeds",
-  "visibleScreenPeople",
-  "visibleScreenLooks",
   "ownShipPropellant",
   "ownAfterburner",
   "ownAuthoredFlightActuators",
   "ownShipShields",
-  "ownShipPower",
-  "ownShipTanks",
   "visibleShipExhaust",
   "nearbyFieldAsteroids",
 ]);
@@ -104,23 +81,13 @@ type ShipPose = {
   omega: number;
 };
 
-type ShipPowerRow =
-  ReturnType<DbConnection["db"]["ownShipPower"]["iter"]> extends Iterable<
-    infer T
-  >
-    ? T
-    : never;
-
-export interface LiveMotionState {
-  stationWays?: ReturnType<typeof stationWaysView>;
-  stationAirlock?: ReturnType<typeof stationAirlockAction>;
-  nearbyButton?: ReturnType<typeof logicButtonAction>;
-  evaAction?: ReturnType<typeof logicButtonAction>;
-  airlock?: ReturnType<typeof airlockReadout>;
-  shipPower?: ShipPowerRow;
-}
-
 type WorldSoundArgs = Parameters<ReturnType<typeof createWorldSound>>[1];
+
+export interface MovementSyncOptions {
+  boundMs?: number;
+  setTimer?: (fn: () => void, ms: number) => unknown;
+  clearTimer?: (handle: unknown) => void;
+}
 
 export interface MovementSyncContext {
   eligible: boolean;
@@ -152,7 +119,6 @@ export interface MovementSyncContext {
   shipOrder: ShipOrder | undefined;
   envelope: FlightEnvelope | undefined;
   transit: { speed: number; ending: string } | undefined;
-  shipRadiusM: number | undefined;
   stationRows: ReturnType<
     DbConnection["db"]["visibleStations"]["iter"]
   > extends Iterable<infer T>
@@ -173,16 +139,13 @@ export interface MovementSyncContext {
         ? T
         : never)
     | undefined;
-  stationNow: CompiledStation | undefined;
   stationRoom: string | undefined;
-  placeLook: string;
-  windowColours: boolean;
   stationWayLit: StationGuide | undefined;
   onStationWays: boolean;
-  lawStage: string | undefined;
   servicePanel: string;
   suitedForAirlock: boolean;
   hatches: ReturnType<typeof hatchesNow> | undefined;
+  stationPromptKey: string;
   constructionVisit:
     | {
         characterId: string;
@@ -192,11 +155,6 @@ export interface MovementSyncContext {
       }
     | undefined;
   constructionDocumentJson: string | undefined;
-  constructionInstanceRevision: bigint | undefined;
-  shipPower: ShipPowerRow | undefined;
-  helmStores: ShipStores | undefined;
-  allStores: ShipStores | undefined;
-  roomLights: ReturnType<typeof roomPower>;
   logicModel: ReturnType<typeof logicModelOfDocument>;
   logicShipId: string | undefined;
   logicRows: readonly (ReturnType<
@@ -210,20 +168,15 @@ export interface MovementSyncContext {
   hasFires: boolean;
   hasTroubles: boolean;
   hasAbilityCues: boolean;
-  questTarget: QuestTarget | undefined;
-  questWayRef: { current: QuestLead };
   hasBerthWay: boolean;
-  chartedFields: readonly Pick<ChartedField, "name" | "at">[] | undefined;
-  platform: { x: number; y: number } | undefined;
   boardingKey: string;
   lastInside: ShipInside | undefined;
   seenInside: ReadonlyMap<string, ShipInside>;
   job: { name?: string; x: number; y: number } | undefined;
   systemPlaces: SystemPlaces;
-  spaceZones: SpaceRegion["zones"] | undefined;
   knownSpaceHazards: ReturnType<typeof import("./star-radiation").knownHazards>;
   radiationNoticeKey: string;
-  airlockNoticeKey: string;
+  shipPromptKey: string;
   lastingWork: boolean;
   deckHere: string | undefined;
   prefabSeatSource: Parameters<typeof prefabSeatPresentation>[0];
@@ -248,7 +201,6 @@ export interface MovementSyncContext {
       tipsHere: () => unknown;
     };
   };
-  liveMotion: { current: LiveMotionState };
   stationSpot: { current: StationSpot | undefined };
   spotNow: { current: { here: StationSpot | undefined; ahead: unknown } };
   sceneState: { current: SceneState };
@@ -302,8 +254,39 @@ interface DroneStructure {
   notice: string;
 }
 
-function noticeKey(notice: unknown): string {
-  return notice ? JSON.stringify(notice) : "";
+function stableKey(value: unknown): string {
+  return value ? JSON.stringify(value) : "";
+}
+
+/** Captures every station-side prompt, lift, staff, hangar and airlock UI edge
+ * so any change under E or docking falls back to a full App run immediately. */
+export function stationPromptKey(
+  ways: ReturnType<typeof stationWaysView>,
+  airlock: ReturnType<typeof stationAirlockAction>,
+): string {
+  return JSON.stringify({
+    lift: ways?.lift ?? null,
+    staff: ways?.staff ?? null,
+    hangarPad: ways?.hangarLock?.padId ?? null,
+    notice: ways?.notice ?? null,
+    airlock: airlock ?? null,
+  });
+}
+
+/** Captures every ship-side prompt, airlock notice/readout and helm-reach edge
+ * so any change under E or airlock falls back to a full App run immediately. */
+export function shipPromptKey(
+  notice: ReturnType<typeof airlockNotice>,
+  button: ReturnType<typeof logicButtonAction>,
+  airlock: ReturnType<typeof airlockReadout>,
+  nextView: SceneState["nextView"],
+): string {
+  return JSON.stringify({
+    notice: notice ?? null,
+    button: button ?? null,
+    airlock: airlock ?? null,
+    nextView: nextView ?? null,
+  });
 }
 
 function snapshotShips(db: DbConnection["db"]): Map<string, ShipStructure> {
@@ -380,7 +363,7 @@ function snapshotCrew(db: DbConnection["db"]): Map<string, CrewStructure> {
       shipId: row.shipId,
       deckId: row.deckId,
       visitId: row.visitId,
-      locationRevision: row.locationRevision,
+      locationRevision: String(row.locationRevision),
       connected: row.connected,
       dead: row.dead,
       operatorPoseState: row.operatorPoseState,
@@ -404,7 +387,7 @@ function crewMotionOnly(
       old.shipId !== row.shipId ||
       old.deckId !== row.deckId ||
       old.visitId !== row.visitId ||
-      old.locationRevision !== row.locationRevision ||
+      old.locationRevision !== String(row.locationRevision) ||
       old.connected !== row.connected ||
       old.dead !== row.dead ||
       old.operatorPoseState !== row.operatorPoseState ||
@@ -424,14 +407,14 @@ function snapshotDrones(db: DbConnection["db"]): Map<string, DroneStructure> {
       deck: row.deck,
       ducked: row.ducked,
       intent: row.intent,
-      intentUntil: row.intentUntil,
+      intentUntil: Number(row.intentUntil),
       health: row.health,
       maxHealth: row.maxHealth,
       guard: row.guard,
       maxGuard: row.maxGuard,
-      shotSequence: row.shotSequence,
+      shotSequence: Number(row.shotSequence),
       raysJson: row.raysJson,
-      hitSequence: row.hitSequence,
+      hitSequence: Number(row.hitSequence),
       paint: row.paint,
       signal: row.signal,
       notice: row.notice,
@@ -454,7 +437,7 @@ function dronesMotionOnly(
         !allowQuietMembershipChange ||
         row.notice !== "" ||
         row.signal !== "" ||
-        row.shotSequence !== 0
+        Number(row.shotSequence) !== 0
       )
         return false;
       continue;
@@ -465,14 +448,14 @@ function dronesMotionOnly(
       old.deck !== row.deck ||
       old.ducked !== row.ducked ||
       old.intent !== row.intent ||
-      old.intentUntil !== row.intentUntil ||
+      old.intentUntil !== Number(row.intentUntil) ||
       old.health !== row.health ||
       old.maxHealth !== row.maxHealth ||
       old.guard !== row.guard ||
       old.maxGuard !== row.maxGuard ||
-      old.shotSequence !== row.shotSequence ||
+      old.shotSequence !== Number(row.shotSequence) ||
       old.raysJson !== row.raysJson ||
-      old.hitSequence !== row.hitSequence ||
+      old.hitSequence !== Number(row.hitSequence) ||
       old.paint !== row.paint ||
       old.signal !== row.signal ||
       old.notice !== row.notice
@@ -497,8 +480,14 @@ function hasAnyRow(table: { iter(): Iterable<unknown> } | undefined): boolean {
   return false;
 }
 
-function hasSpatialAttachments(db: DbConnection["db"]): boolean {
-  return (
+/** Attachments whose scene geometry depends on the ship's live pose (docking
+ * links, tethers, EVA bodies, mining/tractor beams, active salvage drones and
+ * pulled salvage containers). When present, ship motion runs full App. */
+function hasSpatialAttachments(
+  db: DbConnection["db"],
+  shipId: string,
+): boolean {
+  if (
     hasAnyRow(db.visibleShipDockingLinks) ||
     hasAnyRow(db.ownShipDockingLinks) ||
     hasAnyRow(db.visibleEvaTetherLinks) ||
@@ -507,28 +496,85 @@ function hasSpatialAttachments(db: DbConnection["db"]): boolean {
     hasAnyRow(db.visibleMiningBeams) ||
     hasAnyRow(db.ownTractorBeamLinks) ||
     hasAnyRow(db.visibleTractorBeamLinks)
-  );
+  )
+    return true;
+  if (db.visibleShipSalvageDrones) {
+    for (const row of db.visibleShipSalvageDrones.iter()) {
+      if (row.shipId === shipId) return true;
+    }
+  }
+  if (db.visibleSalvageContainers) {
+    for (const row of db.visibleSalvageContainers.iter()) {
+      if (row.pulledBy === shipId) return true;
+    }
+  }
+  return false;
 }
 
-/** Coordinates movement-only row updates so ship motion, crew footsteps, drone
- * patrols and continuous flight telemetry reach scene, audio and CanvasUI
- * directly without re-running the full App component. */
-export function createMovementSync() {
+/** Delivers movement-only row ticks straight to scene, audio and helm between
+ * full App runs, with a hard upper bound (FULL_SYNC_BOUND_MS) so no derived
+ * value in App can ever stay stale longer than 250 ms. */
+export function createMovementSync(
+  onBoundDue?: () => void,
+  options?: MovementSyncOptions,
+) {
+  const boundMs = options?.boundMs ?? FULL_SYNC_BOUND_MS;
+  const setTimer =
+    options?.setTimer ?? ((fn, ms) => globalThis.setTimeout(fn, ms));
+  const clearTimer =
+    options?.clearTimer ??
+    ((handle) =>
+      globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>));
+
   let armed = false;
+  let boundTimer: unknown = undefined;
   let ctx: MovementSyncContext | undefined;
   let shipsSnap = new Map<string, ShipStructure>();
   let charsSnap = new Map<string, CharacterStructure>();
   let crewSnap = new Map<string, CrewStructure>();
   let dronesSnap = new Map<string, DroneStructure>();
 
+  function cancelBound() {
+    if (boundTimer !== undefined) {
+      clearTimer(boundTimer);
+      boundTimer = undefined;
+    }
+  }
+
+  function scheduleBound() {
+    if (boundTimer !== undefined || !onBoundDue) return;
+    boundTimer = setTimer(() => {
+      boundTimer = undefined;
+      armed = false;
+      onBoundDue();
+    }, boundMs);
+  }
+
+  function clearSnapshots() {
+    shipsSnap = new Map();
+    charsSnap = new Map();
+    crewSnap = new Map();
+    dronesSnap = new Map();
+  }
+
   function disarm() {
     armed = false;
+    cancelBound();
+  }
+
+  function dispose() {
+    armed = false;
+    cancelBound();
+    ctx = undefined;
+    clearSnapshots();
   }
 
   function capture(next: MovementSyncContext) {
+    cancelBound();
     ctx = next;
     if (!next.eligible || !next.connection?.isActive) {
       armed = false;
+      clearSnapshots();
       return;
     }
     const { db } = next.connection;
@@ -558,22 +604,15 @@ export function createMovementSync() {
       tables.has("visibleStationDoors") ||
       tables.has("visibleStationLifts") ||
       tables.has("visibleStationGates");
-    const screenFeedChanged =
-      tables.has("ownScreenFeeds") ||
-      tables.has("visibleScreenPeople") ||
-      tables.has("visibleScreenLooks");
     const propChanged = tables.has("ownShipPropellant");
     const burnerChanged = tables.has("ownAfterburner");
     const actuatorChanged = tables.has("ownAuthoredFlightActuators");
     const shieldChanged = tables.has("ownShipShields");
-    const powerChanged = tables.has("ownShipPower");
-    const tanksChanged = tables.has("ownShipTanks");
 
     const onStation = Boolean(ctx.stationHere && ctx.stationVisit);
+    if (shipChanged && onStation) return false;
     if (shipChanged && !shipsMotionOnly(db, shipsSnap)) return false;
     if (charChanged && !charactersMotionOnly(db, charsSnap)) return false;
-    // On a station, crew entering/leaving sight while sprinting room-to-room
-    // only affects scene crewmates, hangar panel and lazy tips.
     if (
       tables.has("currentInteriorCrew") &&
       !onStation &&
@@ -584,7 +623,6 @@ export function createMovementSync() {
     if (droneChanged && !dronesMotionOnly(db, dronesSnap, onStation))
       return false;
     if (stationWaysTableChanged && !onStation) return false;
-    if (screenFeedChanged && !onStation) return false;
 
     const prevActor = ctx.live.current.actor ?? ctx.actor;
     if (!prevActor || !prevActor.connected) return false;
@@ -605,12 +643,13 @@ export function createMovementSync() {
 
     const selectedTarget = readTargetId(ctx.selectedObject);
     if (
-      (actorMoved ||
+      (shipChanged ||
+        actorMoved ||
         actorSprintChanged ||
         crewChanged ||
         droneChanged ||
         stationWaysTableChanged ||
-        screenFeedChanged) &&
+        actuatorChanged) &&
       ctx.selectedObject &&
       !selectedTarget
     )
@@ -628,17 +667,20 @@ export function createMovementSync() {
     let nextUi: GameUIState = ctx.live.current.uiState;
     let nextScene: SceneState = ctx.sceneState.current;
     let nextSoundOpts: WorldSoundArgs | undefined = ctx.worldSoundOptions;
+    let nextSpot: StationSpot | undefined;
+    let nextSpotWithFoot: StationSpot | undefined;
     let sceneDirty = false;
     let guiDirty = false;
     let soundDirty = false;
     let tipsDirty = false;
 
-    // 1. Own ship motion
+    // 1. Own ship motion (positions for scene/audio; speed, target distance & route on helm)
     if (shipChanged && !ctx.stationHere) {
       const owned = db.ownShips.id.find(nextActor.shipId);
       if (Boolean(owned) !== Boolean(ctx.ownedShipId)) return false;
       if (owned) {
-        if (hasSpatialAttachments(db)) return false;
+        if (ctx.hasBerthWay) return false;
+        if (hasSpatialAttachments(db, owned.id)) return false;
         const boarding = boardingAhead(db, ctx.lastInside, ctx.seenInside);
         if ((boarding?.key ?? "") !== ctx.boardingKey) return false;
 
@@ -663,25 +705,6 @@ export function createMovementSync() {
             heading: owned.heading,
           };
         }
-
-        // Autopilot follow — bail out to full App on stage/active/waypoint transition.
-        const ap = ctx.autopilot;
-        const prevActive = ap.active;
-        const prevStage = ap.stage;
-        const prevGaveUp = ap.gaveUp;
-        const prevWpX = ap.waypoint?.x;
-        const prevWpY = ap.waypoint?.y;
-        const prevWpScope = ap.waypoint?.scope;
-        ap.follow(ctx.routeScope ?? "", ctx.shipOrder, nextPose);
-        if (
-          ap.active !== prevActive ||
-          ap.stage !== prevStage ||
-          ap.gaveUp !== prevGaveUp ||
-          ap.waypoint?.x !== prevWpX ||
-          ap.waypoint?.y !== prevWpY ||
-          ap.waypoint?.scope !== prevWpScope
-        )
-          return false;
 
         // Space target validity & live distance card
         let nextObjectDetails = nextUi.objectDetails;
@@ -710,7 +733,25 @@ export function createMovementSync() {
           }
         }
 
-        // Route & letGo
+        // Autopilot follow — bail out to full App on stage/active/waypoint transition.
+        const ap = ctx.autopilot;
+        const prevActive = ap.active;
+        const prevStage = ap.stage;
+        const prevGaveUp = ap.gaveUp;
+        const prevWpX = ap.waypoint?.x;
+        const prevWpY = ap.waypoint?.y;
+        const prevWpScope = ap.waypoint?.scope;
+        ap.follow(ctx.routeScope ?? "", ctx.shipOrder, nextPose);
+        if (
+          ap.active !== prevActive ||
+          ap.stage !== prevStage ||
+          ap.gaveUp !== prevGaveUp ||
+          ap.waypoint?.x !== prevWpX ||
+          ap.waypoint?.y !== prevWpY ||
+          ap.waypoint?.scope !== prevWpScope
+        )
+          return false;
+
         const shipRoute =
           ctx.shipOrder?.active && nextPose
             ? ctx.routeOf(
@@ -734,59 +775,11 @@ export function createMovementSync() {
               )
             : undefined;
         const autopilotText = shipRoute ? routeLine(shipRoute) : ap.gaveUp;
-        const contactKey = selectedTarget ? ctx.selectedObject : undefined;
-        const letGo =
-          ctx.seated && ctx.envelope && !ap.active
-            ? letGoMark(owned, ctx.envelope, {
-                field: ctx.transit,
-                goal:
-                  ap.waypoint?.scope === ctx.routeScope
-                    ? ap.waypoint
-                    : selectedTarget?.kind !== "body" &&
-                        contactKey &&
-                        nextObserver
-                      ? targetAt(db, contactKey, nextObserver, ctx.systemPlaces)
-                      : undefined,
-                rocks: db.nearbyFieldAsteroids.iter(),
-                rockDistanceM: [...db.ownRockAhead.iter()][0]?.distanceM,
-                radiusM: ctx.shipRadiusM,
-              })
-            : undefined;
-
         const nextSpeed =
           ctx.transit?.speed ??
           (ctx.staticConstruction ? 0 : Math.hypot(owned.vx, owned.vy));
         const nextHeadingDeg =
           ((((owned.heading * 180) / Math.PI) % 360) + 360) % 360;
-        const nextFactions = nextUi.factions?.sentinel
-          ? {
-              ...nextUi.factions,
-              sentinel: {
-                ...nextUi.factions.sentinel,
-                distanceM: Math.hypot(
-                  owned.x - nextUi.factions.sentinel.x,
-                  owned.y - nextUi.factions.sentinel.y,
-                ),
-              },
-            }
-          : nextUi.factions;
-
-        const nextQuestWay = ctx.questTarget
-          ? questLead({
-              stations: ctx.stationRows,
-              systemId: ctx.sharedSystemId,
-              fields: ctx.chartedFields,
-              ship: owned,
-              platform: ctx.platform,
-              target: ctx.questTarget,
-              gates: db.visibleTransitGates.iter(),
-            })
-          : {};
-        ctx.questWayRef.current = nextQuestWay;
-        const nextObjective =
-          ctx.seated && !ctx.hasBerthWay && !ctx.job
-            ? nextQuestWay.space
-            : nextUi.objective;
 
         nextUi = {
           ...nextUi,
@@ -794,10 +787,7 @@ export function createMovementSync() {
           heading: nextHeadingDeg,
           x: owned.x,
           y: owned.y,
-          letGo,
-          objective: nextObjective,
           autopilot: autopilotText,
-          factions: nextFactions,
           objectDetails: nextObjectDetails,
           shipHud: nextUi.shipHud
             ? {
@@ -828,7 +818,7 @@ export function createMovementSync() {
       }
     }
 
-    // 2. Shields & radiation hazard check (when shields or own ship moved)
+    // 2. Shields & radiation hazard edge check
     if (
       (shieldChanged || ownShipMoved) &&
       !ctx.stationHere &&
@@ -852,7 +842,7 @@ export function createMovementSync() {
             : undefined,
         ),
       );
-      if (noticeKey(nextRad?.notice) !== ctx.radiationNoticeKey) return false;
+      if (stableKey(nextRad?.notice) !== ctx.radiationNoticeKey) return false;
       if (nextSoundOpts) {
         let shieldRatio = nextSoundOpts.shield;
         if (shieldChanged) {
@@ -889,7 +879,7 @@ export function createMovementSync() {
       }
     }
 
-    // 3. Ship propellant
+    // 3. Ship propellant (helm fuel bar; inventory/refuel refreshes within <= 250 ms)
     if (propChanged && nextUi.shipHud && nextActor.shipId) {
       const nextProp =
         db.ownShipPropellant.shipId.find(nextActor.shipId) ?? undefined;
@@ -906,7 +896,7 @@ export function createMovementSync() {
       guiDirty = true;
     }
 
-    // 4. Ship afterburner
+    // 4. Ship afterburner (helm heat bar; active/locked toggle falls back immediately)
     if (burnerChanged && nextUi.shipHud && nextShip) {
       const nextBurner = [...db.ownAfterburner.iter()].find(
         (r) => r.shipId === nextShip!.id,
@@ -925,14 +915,13 @@ export function createMovementSync() {
       guiDirty = true;
     }
 
-    // 5. Ship flight actuators
+    // 5. Ship flight actuators (thruster plumes & flight audio)
     if (
       actuatorChanged &&
       nextShip &&
       ctx.authoredFlightAdmitted &&
       !ctx.stationHere
     ) {
-      if (ctx.selectedObject && !selectedTarget) return false;
       const nextActuators = [...db.ownAuthoredFlightActuators.iter()].filter(
         (a) => a.shipId === nextShip!.id,
       );
@@ -941,129 +930,25 @@ export function createMovementSync() {
       soundDirty = true;
     }
 
-    // 5b. Ship tanks (only shown in component details when inspecting a ship object)
-    if (tanksChanged && ctx.selectedObject && !selectedTarget) return false;
-
-    // 5c. Ship power grid (continuous generation/demand/energy changes while flying)
-    if (powerChanged && nextShip && !ctx.stationHere) {
-      const shipIdNow = nextShip.id;
-      const revNow = ctx.constructionInstanceRevision;
-      const nextPower = [...db.ownShipPower.iter()].find(
-        (row) => row.shipId === shipIdNow && row.instanceRevision === revNow,
-      );
-      const prevPower = ctx.shipPower;
-      if (Boolean(nextPower) !== Boolean(prevPower)) return false;
-      if (nextPower && prevPower) {
-        if (
-          nextPower.corePowered !== prevPower.corePowered ||
-          nextPower.brownout !== prevPower.brownout ||
-          (nextPower.generationW === 0) !== (prevPower.generationW === 0) ||
-          (nextPower.energyJ === 0) !== (prevPower.energyJ === 0) ||
-          roomPower(ctx.allStores, nextPower) !== ctx.roomLights
-        )
-          return false;
-        ctx.shipPower = nextPower;
-        ctx.liveMotion.current.shipPower = nextPower;
-        if (nextUi.shipHud) {
-          nextUi = {
-            ...nextUi,
-            shipHud: {
-              ...nextUi.shipHud,
-              grid:
-                nextPower.demandW >= 0
-                  ? {
-                      generationW: nextPower.generationW,
-                      demandW: nextPower.demandW,
-                      brownout: nextPower.brownout,
-                      battery: batteryReading(ctx.helmStores, nextPower),
-                      capacitors: ctx.helmStores?.capacitors,
-                    }
-                  : undefined,
-            },
-          };
-          guiDirty = true;
-        }
-        if (nextScene.shipSystems) {
-          nextScene = {
-            ...nextScene,
-            shipSystems: {
-              ...nextScene.shipSystems,
-              power: {
-                corePowered: nextPower.corePowered,
-                brownout: nextPower.brownout,
-                generationW: nextPower.generationW,
-                energyJ: nextPower.energyJ,
-              },
-            },
-          };
-          sceneDirty = true;
-        }
-      }
-    }
-
-    // 6. Own character walk / sprint (or station doors/lifts/gates opening while sprinting)
+    // 6. Own character walk / sprint & station doors/lifts/gates (pure checks first!)
     if (actorMoved || actorSprintChanged || stationWaysTableChanged) {
-      let ownWork = nextScene.work;
       if (actorMoved || actorSprintChanged) {
         const boarding = boardingAhead(db, ctx.lastInside, ctx.seenInside);
         if ((boarding?.key ?? "") !== ctx.boardingKey) return false;
-
-        // Check handsBusy / lastingWork state transition
-        ownWork = ctx.handsBusy.read(
-          ctx.deckHere
-            ? { x: nextActor.localX, y: nextActor.localY }
-            : undefined,
-          !!ctx.servicePanel || ctx.isGuiBlocked(),
-          lockWorkOf([...db.ownLockPanel.iter()][0]),
-          ctx.works.get(nextActor.id) as Parameters<
-            ReturnType<typeof createCrewWork>["read"]
-          >[3],
-        );
-        const nextLastingWork = !!ownWork && !isShortWork(ownWork.kind);
-        if (nextLastingWork !== ctx.lastingWork) return false;
       }
 
       if (ctx.stationHere && ctx.stationVisit) {
         const stationHereNow = ctx.stationHere;
         const stationVisitNow = ctx.stationVisit;
-        const nextSpot: StationSpot = {
+        const spot: StationSpot = {
           station: stationHereNow,
           deck: stationVisitNow.deck,
           x: nextActor.localX,
           y: nextActor.localY,
         };
-        const nextRoom = stationRoomHere(nextSpot);
-        if (nextRoom !== ctx.stationRoom) {
-          if (
-            ctx.stationWayLit &&
-            (!nextRoom || nextRoom === ctx.stationWayLit.to)
-          )
-            return false;
-          ctx.stationRoom = nextRoom;
-          if (ctx.stationNow) {
-            const nextLook = placeTheme(
-              ctx.stationNow.plan,
-              nextRoom ? ctx.stationNow.rooms.get(nextRoom) : undefined,
-            );
-            if (nextLook !== ctx.placeLook) {
-              ctx.placeLook = nextLook;
-              nextUi = {
-                ...nextUi,
-                windowLooks: ctx.windowColours
-                  ? windowLooks(nextLook)
-                  : undefined,
-              };
-            }
-          }
-        }
+        const nextRoom = stationRoomHere(spot);
+        if (nextRoom !== ctx.stationRoom) return false;
 
-        const spotWithFoot: StationSpot = {
-          ...nextSpot,
-          foot: hangarStairsFoot(db, {
-            x: nextActor.localX,
-            y: nextActor.localY,
-          }),
-        };
         const nextWays = stationWaysView({
           characterId: nextActor.id,
           station: stationHereNow,
@@ -1090,54 +975,39 @@ export function createMovementSync() {
             ? stationAirlockAction({
                 stations: ctx.stationRows,
                 hatches: ctx.hatches,
-                here: nextSpot,
+                here: spot,
                 body: undefined,
                 suited: ctx.suitedForAirlock,
               })
             : undefined;
-        const nextHangar =
-          ctx.onStationWays && nextWays?.hangarLock
-            ? hangarPanelAt(
-                db,
-                stationHereNow.stationId,
-                nextWays.hangarLock.padId,
-                [...db.currentInteriorCrew.iter()].flatMap((row) =>
-                  row.shipId === nextActor.shipId &&
-                  row.characterId !== nextActor.id &&
-                  row.deckId === visitDeckId(stationVisitNow) &&
-                  nextWays.hangarLock!.near({ x: row.localX, y: row.localY })
-                    ? [{ id: row.characterId, name: row.name }]
-                    : [],
-                ),
-              )
-            : undefined;
-        const nextStationNotice = ctx.onStationWays
-          ? (watchNotice(db.visibleDrones.iter()) ??
-            nextWays?.notice ??
-            (ctx.lawStage === "open" && ctx.servicePanel !== "law"
-              ? ({ kind: "case" } as const)
-              : undefined))
-          : nextUi.stationNotice;
+        // Any prompt/lift/staff/hangar/notice/airlock change under E runs full App at once.
+        if (stationPromptKey(nextWays, nextAirlock) !== ctx.stationPromptKey)
+          return false;
 
-        ctx.spotNow.current.here = nextSpot;
-        ctx.stationSpot.current = spotWithFoot;
-        ctx.liveMotion.current.stationWays = nextWays;
-        ctx.liveMotion.current.stationAirlock = nextAirlock;
-        if (ctx.questTarget) {
-          ctx.questWayRef.current = questLead({
-            stations: ctx.stationRows,
-            systemId: ctx.sharedSystemId,
-            fields: ctx.chartedFields,
-            ship: nextShip,
-            platform: ctx.platform,
-            target: ctx.questTarget,
-            spot: spotWithFoot,
-            ownShip: ownShipDoor(db),
-            shuttle: shipIsAway(db),
-            gates: db.visibleTransitGates.iter(),
-          });
+        let ownWork = nextScene.work;
+        if (actorMoved || actorSprintChanged) {
+          ownWork = ctx.handsBusy.read(
+            ctx.deckHere
+              ? { x: nextActor.localX, y: nextActor.localY }
+              : undefined,
+            !!ctx.servicePanel || ctx.isGuiBlocked(),
+            lockWorkOf([...db.ownLockPanel.iter()][0]),
+            ctx.works.get(nextActor.id) as Parameters<
+              ReturnType<typeof createCrewWork>["read"]
+            >[3],
+          );
+          if ((!!ownWork && !isShortWork(ownWork.kind)) !== ctx.lastingWork)
+            return false;
         }
 
+        nextSpot = spot;
+        nextSpotWithFoot = {
+          ...spot,
+          foot: hangarStairsFoot(db, {
+            x: nextActor.localX,
+            y: nextActor.localY,
+          }),
+        };
         nextScene = {
           ...nextScene,
           localX: nextActor.localX,
@@ -1149,7 +1019,7 @@ export function createMovementSync() {
             ? airlockCycleNow({
                 stations: ctx.stationRows,
                 hatches: ctx.hatches,
-                here: nextSpot,
+                here: spot,
                 body: undefined,
               })
             : null,
@@ -1162,15 +1032,7 @@ export function createMovementSync() {
                 })
               : nextScene.watch,
         };
-        nextUi = {
-          ...nextUi,
-          stationLift: ctx.onStationWays ? nextWays?.lift : undefined,
-          stationNotice: nextStationNotice,
-          stationStaff: ctx.onStationWays ? nextWays?.staff : undefined,
-          stationHangar: nextHangar,
-        };
         sceneDirty = true;
-        guiDirty = true;
         soundDirty = true;
         tipsDirty = true;
       } else if (ctx.constructionVisit) {
@@ -1182,8 +1044,6 @@ export function createMovementSync() {
           ctx.logicModel,
           aboardPoint,
         );
-        if (noticeKey(nextAirlockNotice) !== ctx.airlockNoticeKey) return false;
-
         const nextButton = logicButtonAction({
           shipId: ctx.logicShipId,
           logic: ctx.logicModel,
@@ -1201,16 +1061,6 @@ export function createMovementSync() {
           intoStation: hatchesIntoStation(db, nextActor.shipId),
           native: db.ownNativeAirlocks.iter(),
         });
-        const nextEvaAction =
-          nextButton?.airlock &&
-          (nextAirlock?.cycle || nextAirlock?.phase === "Cycling")
-            ? undefined
-            : nextButton;
-
-        ctx.liveMotion.current.nearbyButton = nextButton;
-        ctx.liveMotion.current.evaAction = nextEvaAction;
-        ctx.liveMotion.current.airlock = nextAirlock;
-
         const nextView =
           nextAirlock || nextButton?.airlock
             ? "eva"
@@ -1222,6 +1072,32 @@ export function createMovementSync() {
                 ) <= HELM_REACH_M
               ? "helm"
               : undefined;
+        // Any button/airlock/helm prompt change under E runs full App at once.
+        if (
+          shipPromptKey(
+            nextAirlockNotice,
+            nextButton,
+            nextAirlock,
+            nextView,
+          ) !== ctx.shipPromptKey
+        )
+          return false;
+
+        let ownWork = nextScene.work;
+        if (actorMoved || actorSprintChanged) {
+          ownWork = ctx.handsBusy.read(
+            ctx.deckHere
+              ? { x: nextActor.localX, y: nextActor.localY }
+              : undefined,
+            !!ctx.servicePanel || ctx.isGuiBlocked(),
+            lockWorkOf([...db.ownLockPanel.iter()][0]),
+            ctx.works.get(nextActor.id) as Parameters<
+              ReturnType<typeof createCrewWork>["read"]
+            >[3],
+          );
+          if ((!!ownWork && !isShortWork(ownWork.kind)) !== ctx.lastingWork)
+            return false;
+        }
 
         nextScene = {
           ...nextScene,
@@ -1231,12 +1107,7 @@ export function createMovementSync() {
           work: ownWork,
           nextView,
         };
-        nextUi = {
-          ...nextUi,
-          airlock: nextAirlock,
-        };
         sceneDirty = true;
-        guiDirty = true;
         soundDirty = true;
         tipsDirty = true;
       } else {
@@ -1244,7 +1115,7 @@ export function createMovementSync() {
       }
     }
 
-    // 7. Other interior crew movement
+    // 7. Other interior crew movement (same crewmatesFromViews / seat / medkit helpers)
     if (crewChanged) {
       if (!ctx.stationHere && ctx.stationRows.length) {
         nextScene = {
@@ -1320,33 +1191,6 @@ export function createMovementSync() {
         soundDirty = true;
         tipsDirty = true;
       }
-      const activeWays = ctx.liveMotion.current.stationWays;
-      if (
-        ctx.onStationWays &&
-        ctx.stationHere &&
-        ctx.stationVisit &&
-        activeWays?.hangarLock &&
-        !actorMoved
-      ) {
-        const stationVisitNow = ctx.stationVisit;
-        nextUi = {
-          ...nextUi,
-          stationHangar: hangarPanelAt(
-            db,
-            ctx.stationHere.stationId,
-            activeWays.hangarLock.padId,
-            [...db.currentInteriorCrew.iter()].flatMap((row) =>
-              row.shipId === nextActor.shipId &&
-              row.characterId !== nextActor.id &&
-              row.deckId === visitDeckId(stationVisitNow) &&
-              activeWays.hangarLock!.near({ x: row.localX, y: row.localY })
-                ? [{ id: row.characterId, name: row.name }]
-                : [],
-            ),
-          ),
-        };
-        guiDirty = true;
-      }
     }
 
     // 8. Station drone patrol movement
@@ -1355,26 +1199,22 @@ export function createMovementSync() {
         ...nextScene,
         drones: [...db.visibleDrones.iter()],
       };
-      if (onStation) dronesSnap = snapshotDrones(db);
       sceneDirty = true;
       soundDirty = true;
     }
 
-    // 9. Station security camera feeds & people on screen
-    if (screenFeedChanged && ctx.deliverInterior && ctx.stationVisit) {
-      nextScene = {
-        ...nextScene,
-        ...stationScreensView(db),
-      };
-      sceneDirty = true;
-      tipsDirty = true;
+    // All checks passed — commit atomically, then arm the 250 ms hard bound.
+    if (nextSpot && nextSpotWithFoot) {
+      ctx.spotNow.current.here = nextSpot;
+      ctx.stationSpot.current = nextSpotWithFoot;
     }
-
     if (onStation && tables.has("currentInteriorCrew")) {
       crewSnap = snapshotCrew(db);
     }
+    if (droneChanged && onStation) {
+      dronesSnap = snapshotDrones(db);
+    }
 
-    // Commit direct updates synchronously to live refs, renderer, audio and CanvasUI.
     ctx.live.current.actor = nextActor;
     ctx.live.current.ship = nextShip;
     ctx.live.current.evaShipPose = nextPose;
@@ -1397,8 +1237,9 @@ export function createMovementSync() {
     if (guiDirty) {
       ctx.updateGui(nextUi);
     }
+    scheduleBound();
     return true;
   }
 
-  return { capture, disarm, tryHandle };
+  return { capture, disarm, dispose, tryHandle };
 }

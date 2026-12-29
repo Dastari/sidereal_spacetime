@@ -4,7 +4,11 @@ import { HOME_SYSTEM, STAR_SYSTEMS } from "@sidereal/content/star-systems";
 import { chatInbox } from "./player-chat";
 import { createFrameReport } from "./frame-report";
 import { usePolledState } from "./polled-state";
-import { createMovementSync, type LiveMotionState } from "./movement-sync";
+import {
+  createMovementSync,
+  shipPromptKey,
+  stationPromptKey,
+} from "./movement-sync";
 import { constructionInstances } from "@sidereal/net/visited-ship";
 import { contactVitals, observeIntel, targetIntel } from "./space-selection";
 import {
@@ -727,8 +731,6 @@ export default function App({
   onSignOut?: () => void;
 }) {
   const [frames] = useState(createFrameReport);
-  const [movementSync] = useState(createMovementSync);
-  const liveMotion = useRef<LiveMotionState>({});
   const readArrival = useMemo(arrivalReader, []);
   const appStarted = frames.active ? performance.now() : undefined;
   const [sharedReview] = useState(() =>
@@ -907,6 +909,10 @@ export default function App({
   const [revision, refresh] = useState(0),
     [interior, setInterior] = useState(true),
     [outsideViewHint, setOutsideViewHint] = useState(false);
+  const [movementSync] = useState(() =>
+    createMovementSync(() => refresh((v) => v + 1)),
+  );
+  const movementSyncCaptured = useRef(false);
   const [vistaId, setVistaId] = useState(() => DEFAULT_SPACE_VISTA);
   const [reducedMotion, setReducedMotion] = useState(lessMotion);
   const [flashChoice, setFlashChoice] = useState(readReducedFlash);
@@ -1306,8 +1312,9 @@ export default function App({
   const acceptedSceneKey = useRef<string | undefined>(undefined);
   useEffect(() => {
     const active = createConnectionSession(
-      (change, onStatus, sessionAuth) =>
-        connect(
+      (change, onStatus, sessionAuth) => {
+        let created: ReturnType<typeof connect> | undefined;
+        created = connect(
           (domains, tables) => {
             // Remote exhaust and asteroid field rows are read only by the renderer
             // via domain-versioned caches, so skip React/CanvasUI refreshes for them.
@@ -1315,6 +1322,10 @@ export default function App({
               !domains ||
               UI_REACTIVE_DOMAINS.some((domain) => domains.has(domain))
             ) {
+              if (!created || created !== connection.current) {
+                change();
+                return;
+              }
               if (tables && movementSync.tryHandle(tables)) return;
               movementSync.disarm();
               change();
@@ -1322,9 +1333,14 @@ export default function App({
           },
           onStatus,
           sessionAuth,
-        ),
+        );
+        return created;
+      },
       (c) => {
-        if (connection.current !== c) clearControlsRef.current();
+        if (connection.current !== c) {
+          movementSync.disarm();
+          clearControlsRef.current();
+        }
         connection.current = c;
         sharedPresentation.select(
           sharedEnabled ? getSharedWorldBinding(c)?.store : undefined,
@@ -1345,7 +1361,10 @@ export default function App({
               }
             : undefined,
         );
-        if (s !== "ready") clearControlsRef.current();
+        if (s !== "ready") {
+          movementSync.disarm();
+          clearControlsRef.current();
+        }
         setStatus(s);
         if (e) {
           connectionError.current = e;
@@ -1367,6 +1386,7 @@ export default function App({
     session.current = active;
     return () => {
       session.current = null;
+      movementSync.dispose();
       active.dispose();
       // Detach the old socket. Fast Refresh can re-run this effect while keeping
       // its state object; permanently disposing that object would hide all contacts.
@@ -4093,7 +4113,7 @@ export default function App({
                 live.current.ship ?? ship,
                 compiledPhysics,
                 envelope,
-                liveMotion.current.shipPower ?? shipPower,
+                shipPower,
                 [...c.db.ownShipMountSlots.iter()].filter(
                   (m) => m.shipId === ship.id,
                 ),
@@ -4912,9 +4932,6 @@ export default function App({
     }
     const tipActor = live.current.actor ?? actor,
       tipPose = live.current.evaShipPose ?? evaShipPose,
-      tipWays = liveMotion.current.stationWays ?? stationWays,
-      tipAirlock = liveMotion.current.stationAirlock ?? stationAirlock,
-      tipEvaAction = liveMotion.current.evaAction ?? evaAction,
       at = { x: tipActor.localX, y: tipActor.localY },
       sits = !!couch || !!constructionSeat,
       ground = [...c.db.visibleGroundItems.iter()].filter(
@@ -4965,8 +4982,8 @@ export default function App({
             [...c.db.ownReachableCargoContainers.iter()].some(
               (row) => row.id === id,
             ),
-          ways: tipWays,
-          airlock: tipAirlock,
+          ways: stationWays,
+          airlock: stationAirlock,
           hatchFree: (id) => {
             const own = hatches?.own.has(`${spot.station.stationId}/${id}`);
             return (
@@ -5069,12 +5086,12 @@ export default function App({
             : sits
               ? "seated"
               : undefined,
-        button: tipEvaAction,
+        button: evaAction,
         logic: logicModel,
         doorButtons: (door) =>
           doorPanelCommands(
             logicModel,
-            tipEvaAction,
+            evaAction,
             door,
             logicShipId,
             logicRows,
@@ -8425,7 +8442,10 @@ export default function App({
     constructionInstance?.furnishingRevision,
   ]);
   useLayoutEffect(() => {
-    if (paused) return;
+    if (paused) {
+      movementSync.disarm();
+      return;
+    }
     const gap = frames.gap;
     const sceneStart = gap ? performance.now() : 0;
     const salvagePiles =
@@ -9271,14 +9291,7 @@ export default function App({
     gap?.({ gapSoundMs: guiStart - soundStart });
     gui.current?.update(uiState);
     gap?.({ gapGuiMs: performance.now() - guiStart });
-    liveMotion.current = {
-      stationWays,
-      stationAirlock,
-      nearbyButton,
-      evaAction,
-      airlock,
-      shipPower,
-    };
+    movementSyncCaptured.current = true;
     movementSync.capture({
       eligible:
         enteredWorld &&
@@ -9309,31 +9322,22 @@ export default function App({
       shipOrder,
       envelope,
       transit,
-      shipRadiusM,
       stationRows,
       sharedSystemId: sharedAdmission?.systemId,
       stationHere,
       stationVisit,
-      stationNow,
       stationRoom,
-      placeLook,
-      windowColours,
       stationWayLit,
       onStationWays: !!onStationWays,
-      lawStage,
       servicePanel,
       suitedForAirlock: evaSuitCheck(wornGear).ready,
       hatches,
+      stationPromptKey: stationPromptKey(stationWays, stationAirlock),
       constructionVisit,
       constructionDocumentJson:
         constructionInstance?.id === actor?.shipId
           ? constructionInstance?.documentJson
           : undefined,
-      constructionInstanceRevision: constructionInstance?.revision,
-      shipPower,
-      helmStores,
-      allStores,
-      roomLights: lights,
       logicModel,
       logicShipId,
       logicRows,
@@ -9343,17 +9347,12 @@ export default function App({
       hasFires: fireScene.length > 0,
       hasTroubles: troubles.length > 0,
       hasAbilityCues: abilityCues.length > 0,
-      questTarget: c && ready ? quests.target() : undefined,
-      questWayRef,
       hasBerthWay: !!berthWay,
-      chartedFields: activeSpaceRegion?.charted,
-      platform: beacon && { x: beacon.beaconX, y: beacon.beaconY },
       boardingKey: boarding?.key ?? "",
       lastInside: lastInside.current,
       seenInside,
       job,
       systemPlaces,
-      spaceZones: activeSpaceRegion?.zones,
       knownSpaceHazards: knownHazards(
         bodyDestinations(navigationBodies),
         activeSpaceRegion?.zones,
@@ -9361,15 +9360,12 @@ export default function App({
       radiationNoticeKey: radiation?.notice
         ? JSON.stringify(radiation.notice)
         : "",
-      airlockNoticeKey: (() => {
-        const note = airlockNotice(
-          logicRows,
-          logicShipId,
-          logicModel,
-          aboardPoint,
-        );
-        return note ? JSON.stringify(note) : "";
-      })(),
+      shipPromptKey: shipPromptKey(
+        airlockNotice(logicRows, logicShipId, logicModel, aboardPoint),
+        nearbyButton,
+        airlock,
+        sceneState.current.nextView,
+      ),
       lastingWork,
       deckHere,
       prefabSeatSource: placementBinding ?? prefabShip,
@@ -9384,7 +9380,6 @@ export default function App({
       worldSound,
       worldSoundOptions: soundOptions,
       live,
-      liveMotion,
       stationSpot,
       spotNow,
       sceneState,
@@ -9398,6 +9393,16 @@ export default function App({
     revision,
     c,
     sharedAdmission,
+    paused,
+    shipStores,
+    batteryNews,
+    visorNote,
+    servicePanel,
+    takenMap,
+    ideas,
+    objectMenuAt,
+    shownDeck,
+    visibleUntil,
     crouched,
     vaultHere,
     sceneKey,
@@ -9448,6 +9453,15 @@ export default function App({
     warhead,
     enteredWorld,
   ]);
+  // Disarm after any committed render that skipped the scene/UI layout effect
+  // above (for example while paused or on an untracked state change) so the
+  // fast path can never run against a stale captured context. Doing this in a
+  // layout effect rather than the render body avoids disarming on bailed-out
+  // React renders that never commit.
+  useLayoutEffect(() => {
+    if (!movementSyncCaptured.current) movementSync.disarm();
+    movementSyncCaptured.current = false;
+  });
   const hasActiveBuildQueue =
     ready && !!c && [...c.db.ownShipBuildQueue.iter()].length > 0;
   useEffect(() => {
