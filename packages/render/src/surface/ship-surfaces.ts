@@ -50,10 +50,8 @@ export interface ShipRooms {
   /** What kind of room it is, when its name does not say so. */
   kind?(room: string): string | undefined;
 }
-/** So many parts are kept for one ship. The largest has some 90 devices and rooms. */
-const SHIP_PARTS = 192,
-  /** Height of the main deck in a ship's own metres: boots and carts leave their marks above it. */
-  DECK = 3 / 16;
+/** Height of the main deck in a ship's own metres: boots and carts leave their marks above it. */
+const DECK = 3 / 16;
 
 export class ShipSurfaces {
   private readonly parts = new Map<string, number>();
@@ -63,7 +61,6 @@ export class ShipSurfaces {
   private users = 1;
   private constructor(
     private readonly system: SurfaceSystem,
-    private readonly first: number,
     /** Its own row of the palette. */
     readonly paint: number,
     private rooms: ShipRooms,
@@ -72,13 +69,8 @@ export class ShipSurfaces {
   static open(system: SurfaceSystem | undefined, rooms: ShipRooms) {
     const paint = system?.store.takePaint();
     if (!system || paint === undefined) return undefined;
-    const first = system.store.takeParts(SHIP_PARTS);
-    if (first === undefined) {
-      system.store.freePaint(paint);
-      return undefined;
-    }
     system.store.place(paint, DECK);
-    return new ShipSurfaces(system, first, paint, rooms);
+    return new ShipSurfaces(system, paint, rooms);
   }
   /** For another view of the same ship that keeps some of its meshes. Each of them lets go of it once. */
   share(rooms: ShipRooms) {
@@ -96,8 +88,7 @@ export class ShipSurfaces {
   private part(name: string) {
     let at = this.parts.get(name);
     if (at === undefined) {
-      // Whoever comes after the last place shares it.
-      at = this.first + Math.min(this.parts.size, SHIP_PARTS - 1);
+      at = this.system.store.takePart();
       this.parts.set(name, at);
     }
     return at;
@@ -263,7 +254,7 @@ export class ShipSurfaces {
     if (this.closed || --this.users) return;
     this.closed = true;
     for (const m of this.materials.values()) m.dispose(false, false);
-    this.system.store.freeParts(this.first, SHIP_PARTS);
+    for (const at of this.parts.values()) this.system.store.freePart(at);
     this.system.store.freePaint(this.paint);
   }
 }
