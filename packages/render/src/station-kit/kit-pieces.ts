@@ -10,7 +10,8 @@ import type {
   StationPieceSet,
   StationWallSpec,
 } from "../station/pieces";
-import type { StationSink } from "../station/geometry";
+import { STATION_JOINT } from "@sidereal/sim/station-walls";
+import type { Point3, StationSink } from "../station/geometry";
 import type { StationRoomStyle } from "../station/layout";
 import { finishSteps } from "../steps";
 import { cargoBay } from "./cargo-bay";
@@ -116,6 +117,10 @@ const INNER = [0.965, 0.965] as const,
   ONE = [1, 1] as const;
 /** Of the height of a cut jamb: its cap ends over that of the low wall. */
 const JAMB_OVER = 1.006;
+/** The jambs of a door frame stand so far into the opening. */
+const JAMB_IN_M = 0.09;
+/** Of the height of a door frame that goes under another one. */
+const UNDER = 0.985;
 
 type Part = Parameters<StationSink["mesh"]>[0];
 /** Triangles of a part on the lower plates and the others; the same for every
@@ -170,27 +175,70 @@ const lowerPainted = (sink: StationSink): StationSink => ({
   },
 });
 
-/** A corner post without the backs of its plates: in the kit file they lie in one
- * plane with the back of the post itself, seen from outside over a cut wall. */
-const withoutPlateBacks = (sink: StationSink): StationSink => ({
+/** A corner post whose back is all of one paint. In the kit file the backs of its plates lie
+ * in one plane with the back of the post itself; a low post has nothing else there. */
+const withOneBack = (sink: StationSink, low: boolean): StationSink => ({
   ...sink,
-  at: (...move) => withoutPlateBacks(sink.at(...move)),
+  at: (...move) => withOneBack(sink.at(...move), low),
   mesh(part) {
     if (part.slot === "secondary") return sink.mesh(part);
     const { indices, positions } = part,
-      kept: number[] = [];
+      kept: number[] = [],
+      back: number[] = [];
     for (let i = 0; i < indices.length; i += 3) {
-      const corners = [indices[i]!, indices[i + 1]!, indices[i + 2]!];
-      if (
-        ![0, 1].some((axis) =>
+      const corners = [indices[i]!, indices[i + 1]!, indices[i + 2]!],
+        behind = [0, 1].some((axis) =>
           corners.every((c) => Math.abs(positions[c * 3 + axis]!) < 1e-4),
-        )
-      )
-        kept.push(...corners);
+        );
+      (behind ? back : kept).push(...corners);
     }
     sink.mesh({ ...part, indices: kept });
+    if (low && back.length)
+      sink.mesh({ ...part, slot: "secondary", indices: back });
   },
 });
+
+/** Leans what is made for a right corner into one of another angle, so that each of its
+ * legs lies along a wall. */
+function leaning(sink: StationSink, angle: number): StationSink {
+  const [c, s] = [Math.cos(angle), Math.sin(angle)],
+    place = ([x, y, z]: Point3): Point3 => [x + y * c, y * s, z],
+    facing = ([x, y, z]: Point3): Point3 => {
+      const v: Point3 = [x, (y - x * c) / s, z],
+        long = Math.hypot(...v) || 1;
+      return [v[0] / long, v[1] / long, v[2] / long];
+    },
+    all = (from: ArrayLike<number>, to: (p: Point3) => Point3) =>
+      Array.from({ length: from.length / 3 }, (_, i) =>
+        to([from[i * 3]!, from[i * 3 + 1]!, from[i * 3 + 2]!]),
+      ).flat();
+  return {
+    ...sink,
+    at: (...move) => leaning(sink.at(...move), angle),
+    mesh: (part, steps) =>
+      sink.mesh(
+        {
+          ...part,
+          positions: all(part.positions, place),
+          normals: all(part.normals, facing),
+        },
+        steps,
+      ),
+    lamp: (at, ...rest) => sink.lamp?.(place(at), ...rest),
+    glow:
+      sink.glow &&
+      ((card, row) =>
+        sink.glow!(
+          {
+            ...card,
+            at: place(card.at),
+            u: place(card.u),
+            v: place(card.v),
+          },
+          row,
+        )),
+  };
+}
 
 export function stationKitPieces(
   kit: StationKit,
@@ -461,18 +509,19 @@ export function stationKitPieces(
         faction = stationKitFaction(factionId) ?? options.faction,
         from = seed ?? Math.round(length * 8),
         runs = low
-          ? lowRun(length, from)
-          : wallRun(length, from, style, spec.plain, spec.behind);
+          ? lowRun(length, from, spec.metres)
+          : wallRun(length, from, style, spec.plain, spec.behind, spec.metres);
       faces(sink, runs, 0, "solid", faction, far);
       if (!low) {
         if (stationHasBand(faction)) checks(sink, runs);
         else stripe(sink, runs);
       }
     },
-    wallPost(sink, { low, far }) {
+    wallPost(sink, { low, far, angle = Math.PI / 2 }) {
+      const square = Math.abs(angle - Math.PI / 2) < 0.01;
       // Its back stays a little inside, behind the backs of the two walls.
       kit.stamp(
-        withoutPlateBacks(sink),
+        withOneBack(square ? sink : leaning(sink, angle), low),
         low ? "post.corner.low" : "post.corner",
         BACK_M,
         BACK_M,
@@ -485,9 +534,21 @@ export function stationKitPieces(
       if (!low)
         kit.stamp(sink, "face.rib.1", 0.5, 0, 0, Math.PI, { lod: far ? 1 : 0 });
     },
-    opening(sink, { width, kind, low, far }: StationOpeningSpec) {
+    opening(sink, { width, kind, low, far, under }: StationOpeningSpec) {
       const half = width / 2;
-      const lod = far ? 1 : 0;
+      const lod = far ? 1 : 0,
+        rise = under ? UNDER : 1,
+        // The file has no backs of the jambs, and the walls stop beside them. A post in the
+        // corner beside a door has its own back in front of these.
+        backs = (top: number) => {
+          for (const from of [-half - STATION_JOINT.frameM, half - JAMB_IN_M])
+            sink.box(
+              "secondary",
+              [from, 2 * BACK_M, 0.004],
+              [from + STATION_JOINT.frameM + JAMB_IN_M, 3 * BACK_M, top],
+              { skip: "tdblr" },
+            );
+        };
       if (kind === "window") {
         faces(
           sink,
@@ -501,19 +562,21 @@ export function stationKitPieces(
       }
       if (low) {
         // Turned round, the left jamb of the piece stands at the far end.
-        const over = { stretch: [1, 1, JAMB_OVER], lod } as const;
+        const over = { stretch: [1, 1, JAMB_OVER * rise], lod } as const;
         kit.stamp(sink, "face.jamb.low.l", half, 0, 0, Math.PI, over);
         kit.stamp(sink, "face.jamb.low.r", -half, 0, 0, Math.PI, over);
+        backs(1.1 * rise);
         return;
       }
       const portal = portalFor(kit, kind, width);
       if (portal)
         for (const layer of ["solid", "signal"] as const)
           kit.stamp(sink, portal.id, half, 0, 0, Math.PI, {
-            stretch: [portal.stretch, 1, 1],
+            stretch: [portal.stretch, 1, rise],
             layer,
             lod,
           });
+      backs(4 * rise);
     },
     // The board is part of the frame; its socket is `sign.header`.
     nameHeader() {},
@@ -537,19 +600,21 @@ export function stationKitPieces(
           );
     },
     /** A window has a sill at 1.1 m, a glass wall starts lower. */
-    pane(sink, { width, from }) {
+    pane(sink, { width, from, metres }) {
       faces(
         sink,
-        from < 1 ? glassFaces(width) : plainWindow(width),
+        from < 1 ? glassFaces(width, metres) : plainWindow(width),
         -width / 2,
         "clear",
       );
     },
     /** Inside of an outer wall of glass. */
-    windowWall(sink, { length, low, factionId, far }) {
+    windowWall(sink, { length, low, factionId, far, metres }) {
       faces(
         sink,
-        low ? lowRun(length, Math.round(length * 8)) : glassFaces(length),
+        low
+          ? lowRun(length, Math.round(length * 8), metres)
+          : glassFaces(length, metres),
         0,
         "solid",
         stationKitFaction(factionId) ?? options.faction,
@@ -800,11 +865,15 @@ const GLASS_LAYER = {
   glow: "glow",
   clear: "clear",
 } as const satisfies Record<StationGlassPart, StationKitLayer>;
-const glassFaces = (length: number) => plainWindow(length, "face.glass");
+const glassFaces = (length: number, metres?: number) =>
+  plainWindow(length, "face.glass", metres);
 /** Windows come up to 4 m wide; wider ones are laid side by side. */
-function plainWindow(width: number, name = "face.window"): KitRun[] {
-  const whole = Math.max(1, Math.round(width)),
-    parts: number[] = [];
+function plainWindow(
+  width: number,
+  name = "face.window",
+  whole = Math.max(1, Math.round(width)),
+): KitRun[] {
+  const parts: number[] = [];
   for (let left = whole; left > 0;) {
     const n = left > 4 ? (left === 5 ? 3 : 4) : left;
     parts.push(n);

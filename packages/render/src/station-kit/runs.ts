@@ -84,9 +84,10 @@ export function wallRun(
   /** Spans with furniture before them: no pilaster would fit there, and nobody
    * could reach what is for hands. */
   behind: readonly (readonly [number, number])[] = [],
+  /** So many metres of plates, when they are to give more than usual. */
+  whole = metres(length),
 ): KitRun[] {
   const random = kitRandom(seed),
-    whole = metres(length),
     /** May something that stands out or needs a hand fill the next n metres? */
     free = (n: number, spans = plain) => {
       const from = ((whole - left) * length) / whole,
@@ -95,7 +96,7 @@ export function wallRun(
     },
     share = style === "works" || style === "bay" ? 0.6 : 0.3,
     ids: [string, number][] = [];
-  let left = metres(length),
+  let left = whole,
     last = "";
   const add = (id: string, n: number) => {
     ids.push([id, n]);
@@ -705,10 +706,14 @@ export function hullRunWith(
 }
 
 /** A cut wall: plain lengths with a lamp, a grille or a mark now and then. */
-export function lowRun(length: number, seed: number): KitRun[] {
+export function lowRun(
+  length: number,
+  seed: number,
+  whole = metres(length),
+): KitRun[] {
   const random = kitRandom(seed),
     ids: [string, number][] = [];
-  let left = metres(length),
+  let left = whole,
     last = "";
   while (left > 0) {
     const special = ["lamp", "vent", "lamp", "mark", "case"].filter(

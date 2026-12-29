@@ -26,6 +26,7 @@
     "./vessel-edit": "./src/vessel-edit.ts",
     "./vessel-walls": "./src/vessel-walls.ts",
     "./wall-joints": "./src/wall-joints.ts",
+    "./station-walls": "./src/station-walls.ts",
     "./ship-crates-aboard": "./src/ship-crates-aboard.ts",
     "./vessel-plan": "./src/vessel-plan.ts",
     "./ship-build-check": "./src/ship-build-check.ts",
