@@ -736,7 +736,7 @@ export function createStationSigns(
       sample._resyncLightSources();
     }
     const current = () => !strip.isDisposed() && !scene.isDisposed;
-    void prepareDrawsAhead(scene, [strip], current);
+    void prepareDrawsAhead(scene, [strip], current, "first-view");
     // The route is needed on arrival. Leave the other paints for a
     // quiet stretch of the approach, even if the door opens first.
     void prepareDrawsAhead(

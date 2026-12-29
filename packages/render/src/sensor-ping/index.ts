@@ -715,7 +715,11 @@ export function createSensorPings(scene: Scene) {
           ),
         );
         const prewarm = getWebGPUPipelinePrewarm(scene);
-        if (prewarm?.supported && !drawing && gateFrames < MAX_PING_GATE_FRAMES) {
+        if (
+          prewarm?.supported &&
+          !drawing &&
+          gateFrames < MAX_PING_GATE_FRAMES
+        ) {
           const wantSheet = target.renderList!.length > 0;
           const mainMeshes = [
             ...(lit ? [front] : []),
@@ -724,7 +728,8 @@ export function createSensorPings(scene: Scene) {
           const mainReady =
             !mainMeshes.length || prewarm.ensureMeshReady(mainMeshes, "eva");
           const answersReady =
-            !wantSheet || prewarm.ensureTargetReady(target.renderList!, target, "eva");
+            !wantSheet ||
+            prewarm.ensureTargetReady(target.renderList!, target, "eva");
           if (!mainReady || !answersReady) {
             gateFrames++;
             front.setEnabled(false);

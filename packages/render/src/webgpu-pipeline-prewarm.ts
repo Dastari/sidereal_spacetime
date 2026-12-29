@@ -39,6 +39,7 @@ export const WEBGPU_ASYNC_PIPELINES_STORAGE_KEY =
 /** Categories of upcoming content warmed ahead of transitions. */
 export type WebGPUPipelinePrewarmTag =
   | "first-view"
+  | "jump"
   | "eva"
   | "ship-bank"
   | "planet-arrival"
@@ -47,6 +48,7 @@ export type WebGPUPipelinePrewarmTag =
 
 const TAG_PRIORITY: Record<WebGPUPipelinePrewarmTag, number> = {
   "first-view": 50,
+  jump: 45,
   eva: 40,
   "ship-bank": 30,
   "planet-arrival": 25,
@@ -59,6 +61,7 @@ const IDLE_TARGET_CHECK_STEPS = 15;
 
 const ALL_TAGS: readonly WebGPUPipelinePrewarmTag[] = [
   "first-view",
+  "jump",
   "eva",
   "ship-bank",
   "planet-arrival",
@@ -786,7 +789,10 @@ export function buildMeshPipelineOptions(
         copyEffect ??
         subMesh.effect ??
         material.getEffect()) as EffectInternals | null;
-      if (passMaterial && (!effect || !effect.isReady() || !effect._pipelineContext)) {
+      if (
+        passMaterial &&
+        (!effect || !effect.isReady() || !effect._pipelineContext)
+      ) {
         const hasHwInst =
           !!engine.getCaps().instancedArrays &&
           (mesh.hasThinInstances ||
@@ -794,7 +800,8 @@ export function buildMeshPipelineOptions(
               ((mesh as { instances?: AbstractMesh[] }).instances?.length ??
                 0) > 0));
         material.isReadyForSubMesh(mesh, subMesh, hasHwInst);
-        effect = (subMesh.effect ?? material.getEffect()) as EffectInternals | null;
+        effect = (subMesh.effect ??
+          material.getEffect()) as EffectInternals | null;
       }
       if (!effect || !effect.isReady() || !effect._pipelineContext) {
         return { status: "not-ready" };
@@ -828,7 +835,12 @@ export function buildMeshPipelineOptions(
         ? !material.cullBackFaces
         : material.cullBackFaces;
       const cullFace = (cullBack ?? true) ? 1 : 2;
-      const frontFace = resolveFrontFace(mesh, subMesh, material, target.invertY);
+      const frontFace = resolveFrontFace(
+        mesh,
+        subMesh,
+        material,
+        target.invertY,
+      );
       const writeMask = material.disableColorWrite ? 0 : 0xf;
       const stencilEnabled = !!material.stencil?.enabled;
       const fillMode = material.fillMode;
@@ -1073,18 +1085,23 @@ export function buildGlowPipelineOptions(
   mesh: AbstractMesh,
   layer: GlowLayer,
   allowInstanced = false,
+  hiddenSample = false,
 ): {
   result: BuildMeshPipelineOptionsResult;
   target?: WebGPUPipelineTargetDescriptor;
 } {
-  if (mesh.isDisposed() || scene.isDisposed || !layer.isEnabled)
+  if (
+    mesh.isDisposed() ||
+    scene.isDisposed ||
+    (!hiddenSample && !layer.isEnabled)
+  )
     return { result: { status: "skip", reason: "disposed" } };
   if (mesh instanceof InstancedMesh)
     return { result: { status: "skip", reason: "instanced" } };
   const geometry = mesh.geometry;
   if (!geometry || mesh.getTotalVertices() <= 0 || !mesh.subMeshes?.length)
     return { result: { status: "skip", reason: "no-geometry" } };
-  if (!layer.hasMesh(mesh))
+  if (!hiddenSample && !layer.hasMesh(mesh))
     return { result: { status: "skip", reason: "no-material" } };
 
   const mainTexture = layer.mainTexture;
@@ -1466,6 +1483,7 @@ function emptyTagStats(): Record<
 > {
   return {
     "first-view": { queued: 0, warmed: 0, created: 0 },
+    jump: { queued: 0, warmed: 0, created: 0 },
     eva: { queued: 0, warmed: 0, created: 0 },
     "ship-bank": { queued: 0, warmed: 0, created: 0 },
     "planet-arrival": { queued: 0, warmed: 0, created: 0 },
@@ -1477,6 +1495,7 @@ function emptyTagStats(): Record<
 function emptyTagCounts(): Record<WebGPUPipelinePrewarmTag, number> {
   return {
     "first-view": 0,
+    jump: 0,
     eva: 0,
     "ship-bank": 0,
     "planet-arrival": 0,
@@ -2525,6 +2544,7 @@ export function createWebGPUPipelinePrewarm(
           : {}),
         byTag: {
           "first-view": { ...byTag["first-view"] },
+          jump: { ...byTag.jump },
           eva: { ...byTag.eva },
           "ship-bank": { ...byTag["ship-bank"] },
           "planet-arrival": { ...byTag["planet-arrival"] },

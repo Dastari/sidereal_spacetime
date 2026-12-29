@@ -167,9 +167,15 @@ it("on WebGPU warms sensor-ping pipelines asynchronously without target.render()
       entries: readonly unknown[],
     ) => Promise<GPURenderPipeline>[];
   };
-  fakePrewarmEngine.isWebGPU = true;
+  Object.defineProperty(engine, "isWebGPU", {
+    value: true,
+    configurable: true,
+  });
+  Object.defineProperty(engine, "currentSampleCount", {
+    value: 4,
+    configurable: true,
+  });
   fakePrewarmEngine.asynchronousPipelineCreation = false;
-  fakePrewarmEngine.currentSampleCount = 4;
   fakePrewarmEngine._colorFormat = "rgba8unorm";
   fakePrewarmEngine._depthTextureFormat = "depth24plus-stencil8";
   fakePrewarmEngine.createRenderPipelineAsync = (entries) =>

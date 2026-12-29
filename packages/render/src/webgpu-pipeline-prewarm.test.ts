@@ -27,6 +27,7 @@ import { WebGPUCacheRenderPipeline } from "@babylonjs/core/Engines/WebGPU/webgpu
 import { createWebGPUShaderHarness } from "./webgpu-shader-harness";
 import {
   WEBGPU_ASYNC_PIPELINES_STORAGE_KEY,
+  buildGlowPipelineOptions,
   buildMeshPipelineOptions,
   buildShadowPipelineOptions,
   createWebGPUPipelinePrewarm,
@@ -1516,6 +1517,7 @@ it("ensureMeshReady gates main-pass meshes and ensureTargetReady honors RTT pass
     const overrideEffect = {
       uniqueId: 942,
       isReady: () => true,
+      dispose: () => {},
       _pipelineContext: {
         shaderProcessingContext: { attributeNamesFromEffect: ["position"] },
       },
@@ -1550,6 +1552,109 @@ it("ensureMeshReady gates main-pass meshes and ensureTargetReady honors RTT pass
     await Promise.resolve();
     await Promise.resolve();
     expect(prewarm.ensureTargetReady([rock], rtt, "eva")).toBe(true);
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("orders jump tag above eva and below first-view with per-tag counts, and allows hiddenSample in buildGlowPipelineOptions", async () => {
+  const { engine, scene, calls } = createMockWebGPUScene();
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    const mEva = CreateBox("eva-sample", {}, scene);
+    const mJump = CreateBox("jump-sample", {}, scene);
+    const mFirst = CreateBox("first-sample", {}, scene);
+    for (const [idx, mesh] of [mEva, mJump, mFirst].entries()) {
+      mesh.material = new StandardMaterial(`mat-${idx}`, scene);
+      attachReadyEffect(mesh, 960 + idx);
+    }
+
+    prewarm.enqueue([mEva], "eva");
+    prewarm.enqueue([mJump], "jump");
+    prewarm.enqueue([mFirst], "first-view");
+    expect(prewarm.pendingForTag("jump")).toMatchObject({
+      queued: 1,
+      inFlight: 0,
+      total: 1,
+    });
+
+    // Step 1 picks first-view (50), step 2 picks jump (45), step 3 picks eva (40).
+    expect(
+      prewarm.stepLoading({ maxMeshesPerFrame: 1, maxPipelinesPerFrame: 1 }),
+    ).toBe(1);
+    expect(calls[0]?.[0]?.effect.uniqueId).toBe(962);
+    expect(
+      prewarm.stepLoading({ maxMeshesPerFrame: 1, maxPipelinesPerFrame: 1 }),
+    ).toBe(1);
+    expect(calls[1]?.[0]?.effect.uniqueId).toBe(961);
+    expect(
+      prewarm.stepLoading({ maxMeshesPerFrame: 1, maxPipelinesPerFrame: 1 }),
+    ).toBe(1);
+    expect(calls[2]?.[0]?.effect.uniqueId).toBe(960);
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prewarm.snapshot().byTag.jump).toMatchObject({
+      queued: 0,
+      warmed: 1,
+      created: 1,
+    });
+
+    // buildGlowPipelineOptions(..., hiddenSample = true) bypasses !layer.isEnabled and !layer.hasMesh(mesh).
+    const hiddenMesh = CreateBox("hidden-plume", {}, scene);
+    hiddenMesh.material = new StandardMaterial("hidden-plume-mat", scene);
+    const fakeGlowEffect = {
+      uniqueId: 970,
+      isReady: () => true,
+      dispose: () => {},
+      _pipelineContext: {
+        shaderProcessingContext: { attributeNamesFromEffect: ["position"] },
+      },
+    };
+    const fakeLayer = {
+      isEnabled: false,
+      hasMesh: () => false,
+      mainTexture: {
+        renderPassId: 55,
+        renderTarget: {
+          isMulti: false,
+          samples: 1,
+          _disableEngineYFlip: false,
+          texture: { _hardwareTexture: { format: "rgba8unorm" } },
+          depthStencilTexture: {
+            format: Constants.TEXTUREFORMAT_DEPTH24UNORM_STENCIL8,
+            _hardwareTexture: { format: "depth24plus-stencil8" },
+          },
+        },
+      },
+      _thinEffectLayer: {
+        _isSubMeshReady: () => true,
+        _effectLayerMapGenerationOptions: {},
+      },
+    } as never;
+    const prevPassId = engine.currentRenderPassId;
+    engine.currentRenderPassId = 55;
+    hiddenMesh.subMeshes[0]!.setEffect(fakeGlowEffect as never);
+    engine.currentRenderPassId = prevPassId;
+
+    expect(
+      buildGlowPipelineOptions(scene, hiddenMesh, fakeLayer, false, false)
+        .result.status,
+    ).toBe("skip");
+    const built = buildGlowPipelineOptions(
+      scene,
+      hiddenMesh,
+      fakeLayer,
+      false,
+      true,
+    );
+    expect(built.result.status).toBe("ready");
+    if (built.result.status === "ready") {
+      expect(built.result.entries[0]?.effect.uniqueId).toBe(970);
+    }
+
     prewarm.dispose();
   } finally {
     scene.dispose();

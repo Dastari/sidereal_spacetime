@@ -109,6 +109,7 @@ export function framePassed(scene: Scene): Promise<void> {
 /** Resolve pending `framePassed` waiters without notifying unrelated `onAfterRenderObservable`
  * subscribers (used during held WebGPU loading ticks before the first real draw). */
 export function notifyFramePassed(scene: Scene): void {
+  shaderBudget(scene).stepCoverTick();
   const list = frameWaiters.get(scene);
   if (!list?.length) return;
   const pending = list.splice(0);

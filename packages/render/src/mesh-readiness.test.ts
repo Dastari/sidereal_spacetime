@@ -328,6 +328,26 @@ test("notifyFramePassed resolves framePassed waiters without firing onAfterRende
   expect(afterRenderOnce).toHaveBeenCalledTimes(1);
 });
 
+test("shaderBudget advances across held cover ticks via notifyFramePassed while frameId stays 0", () => {
+  const { scene } = fixture();
+  const budget = shaderBudget(scene);
+  expect(scene.getFrameId()).toBe(0);
+  expect(budget.due("next")).toBe(false);
+
+  // Triggering a shader compile locks the current tick.
+  scene
+    .getEngine()
+    .onBeforeShaderCompilationObservable.notifyObservers({} as never);
+  expect(budget.built()).toBe(true);
+  expect(budget.due("next")).toBe(true);
+
+  // A held WebGPU cover tick advances the budget epoch without advancing _frameId.
+  notifyFramePassed(scene);
+  expect(scene.getFrameId()).toBe(0);
+  expect(budget.built()).toBe(false);
+  expect(budget.due("next")).toBe(false);
+});
+
 test("restoreMeshEffect rebinds the cabin PBR effect on the same render id after prepareOutside (ready and async-not-ready)", async () => {
   const { scene } = fixture();
   const sun = new DirectionalLight("sun", new Vector3(0, -1, 0), scene);

@@ -1716,14 +1716,16 @@ export function createStationExteriors(
         // On WebGPU after the loading cover opens, enqueue the finished exterior's shaders
         // and pipelines before enabling the root and starting its fade-in so large stations
         // never hitch on arrival. Under the cover (!opened), #2978 enables the exterior and
-        // first-view prewarm compiles it directly.
-        if (
-          built &&
+        // first-view prewarm compiles it directly; once shown, never hide it again.
+        const rockReady = !built?.rock || built.rock.ready;
+        const needsArrivalPipelines =
+          !!built &&
+          !own.shown &&
           !inside &&
           opened &&
-          prewarm?.supported &&
-          !own.pipelinesReady
-        ) {
+          !!prewarm?.supported &&
+          !own.pipelinesReady;
+        if (needsArrivalPipelines && rockReady) {
           if (!own.warmed) {
             own.warmed = true;
             void buildShadersAhead(
@@ -1760,12 +1762,7 @@ export function createStationExteriors(
             }
           }
         }
-        const waitingPipelines =
-          !!built &&
-          !inside &&
-          opened &&
-          !!prewarm?.supported &&
-          !own.pipelinesReady;
+        const waitingPipelines = needsArrivalPipelines && !own.pipelinesReady;
         const away = inside || hidden || !built || waitingPipelines;
         if (root.isEnabled(false) === away) {
           root.setEnabled(!away);

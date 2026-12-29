@@ -934,3 +934,60 @@ it("never draws a staged shell until admitted and reuses its geometry", () => {
     engine.dispose();
   }
 });
+
+it("enqueues a newly finished station exterior for WebGPU pipeline prewarm before fading it in", async () => {
+  const { scene, engine } = setup();
+  const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
+  const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  let ready = false;
+  const enqueue = vi.fn(() => 1);
+  const enqueueShadowCasters = vi.fn(() => 1);
+  const ensureMeshReady = vi.fn(() => ready);
+  const { createWebGPUPipelinePrewarm } =
+    await import("../webgpu-pipeline-prewarm");
+  const prewarm = createWebGPUPipelinePrewarm(scene);
+  // Spy on the attached scene prewarmer as a supported WebGPU controller.
+  Object.defineProperty(prewarm, "supported", { value: true });
+  prewarm.enqueue = enqueue;
+  prewarm.enqueueShadowCasters = enqueueShadowCasters;
+  prewarm.ensureMeshReady = ensureMeshReady;
+  const exterior = createStationExteriors(scene, { fadeInMs: 600 });
+  try {
+    // Pump sliced assembly while opened = true; the exterior stays disabled
+    // until assembly finishes, shaders compile, and WebGPU pipelines are ready.
+    for (let i = 0; i < 64; i++) {
+      exterior.update([pose], pose, undefined, camera, 720);
+      if (exterior.root(pose.id) && !exterior.assembling(pose.id)) break;
+    }
+    expect(exterior.assembling(pose.id)).toBe(false);
+    const root = exterior.root(pose.id)!;
+    expect(root.isEnabled(false)).toBe(false);
+    // Let buildShadersAhead settle across frames (NullEngine may keep a texture
+    // mesh unready for buildShadersAhead's bounded turn cap).
+    const { notifyFramePassed } = await import("../mesh-readiness");
+    for (let i = 0; i < 300 && enqueue.mock.calls.length === 0; i++) {
+      notifyFramePassed(scene);
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+    exterior.update([pose], pose, undefined, camera, 720);
+    expect(enqueue).toHaveBeenCalled();
+    expect(enqueueShadowCasters).toHaveBeenCalled();
+    expect(ensureMeshReady).toHaveBeenCalled();
+    expect(root.isEnabled(false)).toBe(false);
+
+    // Once WebGPU pipelines settle, the root enables and begins fading in.
+    ready = true;
+    exterior.update([pose], pose, undefined, camera, 720);
+    expect(root.isEnabled(false)).toBe(true);
+
+    // Once shown, it must never be hidden again even if ensureMeshReady returns false.
+    ready = false;
+    exterior.update([pose], pose, undefined, camera, 720);
+    expect(root.isEnabled(false)).toBe(true);
+  } finally {
+    prewarm.dispose();
+    exterior.dispose();
+    engine.dispose();
+  }
+});
