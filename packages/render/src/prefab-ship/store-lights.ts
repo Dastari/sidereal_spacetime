@@ -5,6 +5,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
 import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { markPulsing, setGlowStrength } from "../glow-strength";
 import type { Playback, StoreCharge } from "../orbital-motion";
@@ -113,10 +114,16 @@ export function storeLights(
     markPulsing(lamp);
     const parts = (of: Mesh) => {
       of.subMeshes = [];
-      return [0, 1].map(
-        () =>
-          new SubMesh(0, 0, positions.length / 3, 0, indices.length, of, of),
-      );
+      return [0, 1].map(() => {
+        const part = new SubMesh(
+          ...([0, 0, positions.length / 3, 0, indices.length, of, of] as const),
+        );
+        // Bounds of its own, those of all bars. Else a part of them is not drawn while the ship lies still.
+        const { minimum, maximum } = of.getBoundingInfo();
+        return part.setBoundingInfo(
+          new BoundingInfo(minimum, maximum, of.getWorldMatrix()),
+        );
+      });
     };
     return [
       {
