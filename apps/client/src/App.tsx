@@ -385,6 +385,7 @@ import { prefabSeatPresentation } from "./seated-presentation";
 import { stancesOf } from "./crew-stance";
 import {
   carriedTip,
+  stationCrateTips,
   carryCommand,
   createCarry,
   liftCrateOffers,
@@ -2748,22 +2749,23 @@ export default function App({
   /** The own body, and where its crate would stand now. */
   const carryNow = () => {
     const body = {
-      x: actor?.localX ?? 0,
-      y: actor?.localY ?? 0,
+      x: evaView?.localX ?? actor?.localX ?? 0,
+      y: evaView?.localY ?? actor?.localY ?? 0,
       facing: view.current?.playerFacing() ?? 0,
     };
     return {
       body,
-      landing: c
-        ? carry.landing(
-            c.db,
-            ownArms,
-            constructionVisit && actor
-              ? { shipId: actor.shipId, deckId: constructionVisit.deckId }
-              : undefined,
-            body,
-          )
-        : undefined,
+      landing:
+        c && !evaBody && !stationVisit
+          ? carry.landing(
+              c.db,
+              ownArms,
+              constructionVisit && actor
+                ? { shipId: actor.shipId, deckId: constructionVisit.deckId }
+                : undefined,
+              body,
+            )
+          : undefined,
     };
   };
   const [stepUp] = useState(createStepUp);
@@ -4832,35 +4834,37 @@ export default function App({
         stations: stationRows,
         ship: evaShipPose,
       });
+      const near = [
+        ...spaceTips({
+          ship: evaShipPose,
+          button: evaAction,
+          hull: evaAction?.hull && {
+            ...evaAction.hull,
+            ...(evaAction.shipId === evaShipPose.id && {
+              pose: evaShipPose,
+            }),
+          },
+          hatch: stationAirlock?.at && {
+            id: stationAirlock.hatchId,
+            stationId: stationAirlock.stationId,
+            name: "Airlock",
+            label: stationAirlock.label,
+            refusal: stationAirlock.refusal,
+            x: stationAirlock.at[0],
+            y: stationAirlock.at[1],
+          },
+        }),
+        ...weaponBoxes,
+        ...stationGuns,
+        ...(!ownArms ? salvage : []),
+      ];
+      if (ownArms)
+        near.push(
+          carriedTip({ load: ownArms, ...carryNow(), near, space: true }),
+        );
       return {
-        near: [
-          ...spaceTips({
-            ship: evaShipPose,
-            button: evaAction,
-            hull: evaAction?.hull && {
-              ...evaAction.hull,
-              ...(evaAction.shipId === evaShipPose.id && {
-                pose: evaShipPose,
-              }),
-            },
-            hatch: stationAirlock?.at && {
-              id: stationAirlock.hatchId,
-              stationId: stationAirlock.stationId,
-              name: "Airlock",
-              label: stationAirlock.label,
-              refusal: stationAirlock.refusal,
-              x: stationAirlock.at[0],
-              y: stationAirlock.at[1],
-            },
-          }),
-          ...weaponBoxes,
-          ...stationGuns,
-          ...salvage,
-        ],
-        object: (id) =>
-          [...weaponBoxes, ...stationGuns, ...salvage].find(
-            (item) => item.id === id,
-          ),
+        near,
+        object: (id) => near.find((item) => item.id === id),
         actor: { pose: "space", dead },
         at: { x: evaView.localX, y: evaView.localY },
       };
@@ -4948,7 +4952,18 @@ export default function App({
               : [];
           },
         }),
-        floor = groundTips(ground, at);
+        floor = [
+          ...groundTips(ground, at),
+          ...(!ownArms
+            ? stationCrateTips(
+                c.db,
+                stationNow.plan,
+                spot.station.stationId,
+                spot.deck,
+                at,
+              )
+            : []),
+        ];
       near = [
         // Nobody else sees that there is something here: it has no place of its own.
         ...(law
@@ -5143,7 +5158,15 @@ export default function App({
     if (sits && !near.some(({ own }) => own))
       near = [...near, ownSeatObject("seated", at)];
     if (ownArms && !sits && !seated && !evaBody)
-      near = [...near, carriedTip({ load: ownArms, ...carryNow(), near })];
+      near = [
+        ...near,
+        carriedTip({
+          load: ownArms,
+          ...carryNow(),
+          near,
+          station: spot ? stationNow?.plan : undefined,
+        }),
+      ];
     return {
       near: [...near, ...traders.filter((t) => t.offers[0]!.distanceM <= 4)],
       object: (id) => traders.find((t) => t.id === id) ?? object(id),
@@ -8788,6 +8811,7 @@ export default function App({
               hullInSight,
             ).map((mate) => ({
               ...crewWithMedkit(mate, medkitUsers),
+              load: loads.get(mate.id),
               work: works.get(mate.id),
             }))
           : [],
@@ -10469,7 +10493,10 @@ export default function App({
   });
   // A crate in the own arms shows it all the time, also while one only looks round.
   const crateInArms =
-    ownArms?.kind === "crate" && servicePanel !== "cargo"
+    ownArms?.kind === "crate" &&
+    !evaBody &&
+    !stationVisit &&
+    servicePanel !== "cargo"
       ? ownArms.startedMicros
       : undefined;
   useEffect(() => {

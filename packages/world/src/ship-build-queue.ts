@@ -113,7 +113,7 @@ import {
 import { shipRoomStamp } from "@sidereal/content/ship-room-stamps";
 import { activeCharacterFor } from "./active-character";
 import { touchShipAtmosphere } from "./airlock-field";
-import { connectedActor } from "./cargo-containers";
+import { connectedActor, standingCrates } from "./cargo-containers";
 import { invalidateShipVoxelBreaches } from "./compartment-pressure";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import {
@@ -1060,7 +1060,7 @@ export type QueueRow = NonNullable<
  * ship is rebuilt would leave the queue without its next wake.
  */
 export const cratesAboard = (db: Db, shipId: string): CrateAboard[] =>
-  [...db.shipCargoContainer.by_ship.filter(shipId)].flatMap((crate) => {
+  standingCrates({ db }, shipId).flatMap((crate) => {
     const spec = cargoContainerSpec(crate.sizeClass),
       size = spec && cargoFootprintForRotation(spec, crate.quarterTurns),
       elevation = db.constructionDeck.id.find(crate.deckId)?.elevation,

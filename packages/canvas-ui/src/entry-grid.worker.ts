@@ -3,12 +3,14 @@ import type { Rect } from "./layout";
 
 type Lamp = { x: number; y: number; phase: number };
 type Message =
+  | { pause: true }
   | { grid: OffscreenCanvas; bar: OffscreenCanvas }
   | { w: number; h: number; lamps: Lamp[] }
   | { strip: Rect; span: number };
 
 let ctx: OffscreenCanvasRenderingContext2D,
   bar: OffscreenCanvasRenderingContext2D;
+let timer: ReturnType<typeof setTimeout> | undefined;
 let lamps: Lamp[],
   span = 0,
   width = 0,
@@ -30,12 +32,19 @@ function draw() {
   }
   // A busy game renderer can hold up frame callbacks in both threads.
   // Sample the clock at most 25 times a second, with no catch-up work.
-  setTimeout(draw, 40);
+  timer = setTimeout(draw, 40);
 }
 self.onmessage = ({ data }: MessageEvent<Message>) => {
   if ("grid" in data) {
-    ctx = data.grid.getContext("2d")!;
-    bar = data.bar.getContext("2d")!;
+    // Prefer CPU backing for these small layers while WebGPU prepares the world.
+    ctx = data.grid.getContext("2d", { willReadFrequently: true })!;
+    bar = data.bar.getContext("2d", { willReadFrequently: true })!;
+  } else if ("pause" in data) {
+    clearTimeout(timer);
+    timer = undefined;
+    span = 0;
+    // Drop the two backing stores. The next load supplies their sizes.
+    ctx.canvas.width = bar.canvas.width = 0;
   } else if ("lamps" in data) {
     // Only the soft lights use a smaller backing store. Their coordinates
     // still match the full-size sky, including on odd-sized viewports.
@@ -44,9 +53,8 @@ self.onmessage = ({ data }: MessageEvent<Message>) => {
     ctx.canvas.width = Math.ceil(width / 2);
     ctx.canvas.height = Math.ceil(height / 2);
     ctx.scale(ctx.canvas.width / width, ctx.canvas.height / height);
-    const first = !lamps;
     lamps = data.lamps;
-    if (first) draw();
+    if (timer === undefined) draw();
   } else if ("strip" in data) {
     span = data.span;
     const w = Math.round(data.strip.w),

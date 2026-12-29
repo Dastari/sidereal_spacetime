@@ -132,8 +132,7 @@ export function entryGrid(canvas: HTMLCanvasElement) {
   function start() {
     if (failed || typeof field.transferControlToOffscreen !== "function")
       return;
-    // A transferred canvas cannot be transferred a second time. Give a
-    // reconnect or a deck change fresh layers, leaving the same sky in place.
+    // Each layer transfers once. Reconnects and deck changes reuse both.
     const lights = document.createElement("canvas");
     const sweep = document.createElement("canvas");
     let worker: Worker | undefined;
@@ -181,9 +180,10 @@ export function entryGrid(canvas: HTMLCanvasElement) {
         paint(w, h);
       }
       if (!animate) return stop();
-      const init = !motion;
+      const init = !motion || motion.lights.hidden;
       motion ??= start();
       if (!motion) return;
+      motion.lights.hidden = false;
       if (resize || init) motion.worker.postMessage({ w, h, lamps });
       if (!loading) motion.sweep.hidden = true;
     },
@@ -204,7 +204,11 @@ export function entryGrid(canvas: HTMLCanvasElement) {
     },
     hide() {
       field.hidden = true;
-      stop();
+      if (!motion || motion.lights.hidden) return;
+      // Tearing down a worker here can stall the first game frame while
+      // Chromium drains graphics work. Park it until the next load or dispose.
+      motion.lights.hidden = motion.sweep.hidden = true;
+      motion.worker.postMessage({ pause: true });
     },
     dispose() {
       stop();

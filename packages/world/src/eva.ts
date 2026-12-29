@@ -95,6 +95,7 @@ import {
   type EvaSuitMode,
 } from "@sidereal/sim/eva-suit";
 import { inChamber } from "@sidereal/sim/ship-logic-model";
+import { carryAcross } from "./crew-carry";
 import { characterCarriedMassKg } from "./construction-flight-input";
 import * as auth from "./auth";
 import { consumeInputControl } from "./input-control";
@@ -580,13 +581,19 @@ function actorPressurizedAboard(
 }
 
 /** Mass of the suited body (body, suit and everything carried), kg. */
-function suitedMassKg(ctx: Pick<ReadContext, "db">, characterId: string) {
+export function suitedMassKg(
+  ctx: Pick<ReadContext, "db">,
+  characterId: string,
+) {
+  const load = ctx.db.crewCarry?.characterId.find(characterId)?.massKg ?? 0;
   try {
     return (
-      EVA_SUIT.bodyMassKg + characterCarriedMassKg(ctx as never, characterId)
+      EVA_SUIT.bodyMassKg +
+      load +
+      characterCarriedMassKg(ctx as never, characterId)
     );
   } catch {
-    return EVA_SUIT.bodyMassKg + 30;
+    return EVA_SUIT.bodyMassKg + load + 30;
   }
 }
 
@@ -1080,6 +1087,7 @@ export function floatFree(
     serverTick: ctx.timestamp.microsSinceUnixEpoch / 50_000n,
     revision: 1n,
   });
+  carryAcross(ctx, actor.id);
   const suit = ctx.db.evaSuit.characterId.find(actor.id),
     base = suit
       ? normalizeSuit(suit)
@@ -1277,6 +1285,7 @@ export function tryStepOut(
     // Crossing a hatch while holding breath preserves the original deadline.
     revision: baseSuit.revision + 1n,
   });
+  carryAcross(ctx, actor.id);
   // The character no longer counts toward the ship's flight mass.
   markShipFlightDirty(ctx, motion.shipId);
   return true;
@@ -1559,6 +1568,7 @@ export function commitAboard(
     },
     (row) => saveCharacter(ctx, row),
   );
+  carryAcross(ctx, actor.id);
   markShipFlightDirty(ctx, shipId);
   wakeShipAir(ctx.db, shipId);
 }
