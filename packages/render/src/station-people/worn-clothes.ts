@@ -17,11 +17,7 @@ import {
   wornOutfitKey,
   type WornSheetCache,
 } from "./outfit-cache";
-import {
-  chargePeopleBudget,
-  raceCancel,
-  type PeopleCancelSignal,
-} from "./people-budget";
+import { chargePeopleBudget } from "./people-budget";
 import { peopleWorkerFor } from "./people-worker-client";
 import {
   BARE_CLOTH_SLOTS,
@@ -208,11 +204,6 @@ export async function wearClothesAsync(
   wear: ClothesWear,
   look: WearLook,
   isCancelled: () => boolean = () => false,
-  options?: {
-    signal?: PeopleCancelSignal;
-    onBeforeWorker?: () => void;
-    onAfterWorker?: () => Promise<boolean>;
-  },
 ): Promise<boolean> {
   if (wear.bareArm)
     crew.setStudyCoverage(covers.filter((region) => !ARMS.includes(region)));
@@ -245,14 +236,7 @@ export async function wearClothesAsync(
   const worker = peopleWorkerFor(scene);
   let result: readonly WornSheetCache[] | undefined;
   if (worker?.usesWorker) {
-    options?.onBeforeWorker?.();
-    result = await raceCancel(
-      worker.wear(job),
-      () => isCancelled() || scene.isDisposed,
-      options?.signal,
-    );
-    if (isCancelled() || scene.isDisposed) return true;
-    if (options?.onAfterWorker && !(await options.onAfterWorker())) return true;
+    result = await worker.wear(job);
     if (isCancelled() || scene.isDisposed) return true;
     // If the worker failed mid-flight (its transferred input buffers are now
     // detached), re-extract cleanly from the still-live meshes and finish on

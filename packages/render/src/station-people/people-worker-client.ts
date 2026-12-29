@@ -264,6 +264,11 @@ export function createPeopleWorkerClient(
         transfer,
       );
     },
+    /** Cancels in-flight worker jobs (e.g. on tab hide) without marking the worker broken. */
+    cancelPending() {
+      hiddenAt = undefined;
+      for (const id of [...pending.keys()]) settle(id, undefined);
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

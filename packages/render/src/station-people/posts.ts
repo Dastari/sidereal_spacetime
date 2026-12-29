@@ -190,24 +190,30 @@ export function attachStationPosts(
       // person in work and ONE room ahead.
       if (!canPreparePeopleAhead(scene) || bodies.isBusy?.()) return;
 
+      if (!bodies.prewarm) return;
       const roomBuilt = (roomId: string) => {
         const n = rooms.node(roomId);
         return !!n && !n.isDisposed();
       };
       // Pick the single highest-priority unopened person (which selects the
-      // single closest room ahead in the walking direction).
-      type AheadTarget =
-        | { kind: "post"; one: One; priority: number }
+      // single closest room ahead in the walking direction) and prewarm only
+      // their outfit/still cache entry so visible rooms always take priority.
+      let best:
         | {
-            kind: "prewarm";
             npcId: string;
             look: One["npc"]["look"];
             seat: One["seat"];
+            asleep: boolean;
             priority: number;
-          };
-      let best: AheadTarget | undefined;
+          }
+        | undefined;
       for (const one of posts) {
-        if (filled.has(one) || rooms.visible.has(one.place.room)) continue;
+        if (
+          filled.has(one) ||
+          prewarmed.has(one.npc.id) ||
+          rooms.visible.has(one.place.room)
+        )
+          continue;
         if (!roomBuilt(one.place.room)) continue;
         const priority =
           people.aheadPriority?.(
@@ -216,10 +222,16 @@ export function attachStationPosts(
             false,
           ) ?? 100;
         if (!best || priority < best.priority) {
-          best = { kind: "post", one, priority };
+          best = {
+            npcId: one.npc.id,
+            look: one.npc.look,
+            seat: one.seat,
+            asleep: !!one.post.asleep,
+            priority,
+          };
         }
       }
-      if (bodies.prewarm && people.upcoming) {
+      if (people.upcoming) {
         for (const { spot, priority } of people.upcoming(
           roomBuilt,
           rooms.visible,
@@ -231,10 +243,10 @@ export function attachStationPosts(
           }
           if (!best || priority < best.priority) {
             best = {
-              kind: "prewarm",
               npcId: spot.npc.id,
               look: spot.npc.look,
               seat: spot.post.seat,
+              asleep: false,
               priority,
             };
           }
@@ -243,17 +255,13 @@ export function attachStationPosts(
         }
       }
       if (!best) return;
-      if (best.kind === "post") {
-        void fill(best.one, best.priority);
-      } else if (bodies.prewarm) {
-        const npcIdKey = best.npcId;
-        prewarmed.add(npcIdKey);
-        void bodies
-          .prewarm(best.look, best.seat, best.priority, () => !gone)
-          .catch(() => {
-            prewarmed.delete(npcIdKey);
-          });
-      }
+      const npcIdKey = best.npcId;
+      prewarmed.add(npcIdKey);
+      void bodies
+        .prewarm(best.look, best.seat, best.priority, () => !gone, best.asleep)
+        .catch(() => {
+          prewarmed.delete(npcIdKey);
+        });
     },
     dispose() {
       gone = true;

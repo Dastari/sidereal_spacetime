@@ -26,11 +26,7 @@ import {
   type PersonLookKeyInput,
   type SkinnedPartCache,
 } from "./outfit-cache";
-import {
-  chargePeopleBudget,
-  raceCancel,
-  type PeopleCancelSignal,
-} from "./people-budget";
+import { chargePeopleBudget, waitPeopleTurn } from "./people-budget";
 import type { RawPartInput } from "./body-merge-core";
 import { peopleWorkerFor } from "./people-worker-client";
 import {
@@ -166,11 +162,42 @@ function mergeableSignature(mesh: Mesh): string {
   return `${mesh.name}|${mesh.getTotalVertices()}|${mesh.getTotalIndices()}|${materialSignature(mesh)}|${hashFloats(mesh.getVerticesData("color"))}`;
 }
 
+function prepareLivingInputs(
+  scene: Scene,
+  body: readonly Mesh[],
+  look?: PersonLookKeyInput,
+) {
+  const drawnFaces: Mesh[] = [];
+  const mergeable: { mesh: Mesh; sig: string }[] = [];
+  for (const mesh of body) {
+    if (mesh.material instanceof PBRMaterial && mesh.material.albedoTexture) {
+      // The same finish as the picture on the still face.
+      mesh.material.metallic = 0;
+      mesh.material.roughness = 0.8;
+      mesh.material.backFaceCulling = false;
+      drawnFaces.push(mesh);
+      continue;
+    }
+    mergeable.push({ mesh, sig: mergeableSignature(mesh) });
+  }
+  mergeable.sort((a, b) => (a.sig < b.sig ? -1 : a.sig > b.sig ? 1 : 0));
+  const cache = look ? outfitCacheFor(scene) : undefined;
+  const cacheKey =
+    cache && look && mergeable.length
+      ? livingBodyKey(
+          look,
+          mergeable.map((m) => m.sig),
+        )
+      : undefined;
+  const cached = cacheKey ? cache?.getLiving(cacheKey) : undefined;
+  return { drawnFaces, mergeable, cache, cacheKey, cached };
+}
+
 /**
  * Asynchronous `livingBody`: checks the shared skinned-body cache first, then
  * offloads painting, normal/winding verification and part merging to
  * `people-worker.ts` using transferable typed arrays. On any worker failure,
- * completes on the main thread from the intact `fitted` rig.
+ * completes on the main thread inside the same slot and frame budget.
  */
 export async function livingBodyAsync(
   scene: Scene,
@@ -181,38 +208,12 @@ export async function livingBodyAsync(
     hidden?: boolean;
     look?: PersonLookKeyInput;
     isCancelled?: () => boolean;
-    signal?: PeopleCancelSignal;
-    onBeforeWorker?: () => void;
+    bindWake?: (wake: () => void) => () => void;
   },
 ): Promise<LivingBody | undefined> {
   const startPrep = performance.now();
-  const { body } = fitted;
-  const drawnFaces: Mesh[] = [];
-  const mergeable: { mesh: Mesh; sig: string }[] = [];
-  for (const mesh of body) {
-    if (mesh.material instanceof PBRMaterial && mesh.material.albedoTexture) {
-      mesh.material.metallic = 0;
-      mesh.material.roughness = 0.8;
-      mesh.material.backFaceCulling = false;
-      drawnFaces.push(mesh);
-      continue;
-    }
-    mergeable.push({
-      mesh,
-      sig: mergeableSignature(mesh),
-    });
-  }
-  mergeable.sort((a, b) => (a.sig < b.sig ? -1 : a.sig > b.sig ? 1 : 0));
-
-  const cache = options?.look ? outfitCacheFor(scene) : undefined;
-  const cacheKey =
-    cache && options?.look && mergeable.length
-      ? livingBodyKey(
-          options.look,
-          mergeable.map((m) => m.sig),
-        )
-      : undefined;
-  const cached = cacheKey ? cache?.getLiving(cacheKey) : undefined;
+  const { drawnFaces, mergeable, cache, cacheKey, cached } =
+    prepareLivingInputs(scene, fitted.body, options?.look);
   if (cached) {
     const built = buildLivingFromParts(
       scene,
@@ -263,16 +264,13 @@ export async function livingBodyAsync(
 
   let merged: LivingBodyCacheEntry | undefined;
   if (rawParts.length) {
-    options?.onBeforeWorker?.();
     const cancelled = () =>
       scene.isDisposed || stage.isDisposed() || !!options?.isCancelled?.();
-    merged = await raceCancel(
-      worker.mergeLiving(rawParts),
-      cancelled,
-      options?.signal,
-    );
+    merged = await worker.mergeLiving(rawParts);
     if (cancelled()) return undefined;
     if (!merged) {
+      if (!(await waitPeopleTurn(scene, cancelled, true, options?.bindWake)))
+        return undefined;
       const startFallback = performance.now();
       const built = livingBody(scene, stage, fitted, finishes, options);
       chargePeopleBudget(scene, startFallback);
@@ -302,94 +300,60 @@ export async function livingBodyAsync(
 export function livingBody(
   scene: Scene,
   stage: TransformNode,
-  { crew, body, leave }: Fitted,
+  fitted: Fitted,
   finishes: Finishes,
   options?: { hidden?: boolean; look?: PersonLookKeyInput },
 ) {
-  const drawn: Mesh[] = [];
-  const mergeable: { mesh: Mesh; sig: string }[] = [];
-  for (const mesh of body) {
-    if (mesh.material instanceof PBRMaterial && mesh.material.albedoTexture) {
-      // The same finish as the picture on the still face.
-      mesh.material.metallic = 0;
-      mesh.material.roughness = 0.8;
-      mesh.material.backFaceCulling = false;
-      drawn.push(mesh);
-      continue;
-    }
-    mergeable.push({
-      mesh,
-      sig: mergeableSignature(mesh),
-    });
-  }
-  mergeable.sort((a, b) => (a.sig < b.sig ? -1 : a.sig > b.sig ? 1 : 0));
-
-  const cache = options?.look ? outfitCacheFor(scene) : undefined;
-  const cacheKey =
-    cache && options?.look && mergeable.length
-      ? livingBodyKey(
-          options.look,
-          mergeable.map((m) => m.sig),
-        )
-      : undefined;
-  const cached = cacheKey ? cache?.getLiving(cacheKey) : undefined;
-
+  const { crew, body, leave } = fitted;
+  const { drawnFaces, mergeable, cache, cacheKey, cached } =
+    prepareLivingInputs(scene, body, options?.look);
   if (cached) {
-    for (const { mesh } of mergeable) {
-      if (
-        mesh.getTotalVertices() > 0 &&
-        mesh.getTotalIndices() > 0 &&
-        mesh.isVerticesDataPresent("matricesIndices")
-      )
-        mesh.layerMask = 0;
+    return buildLivingFromParts(
+      scene,
+      stage,
+      fitted,
+      finishes,
+      drawnFaces,
+      mergeable,
+      cached,
+      options,
+    );
+  }
+  const drawn: Mesh[] = [...drawnFaces];
+  const groups = { lit: [] as VertexData[], glow: [] as VertexData[] };
+  for (const { mesh } of mergeable) {
+    const data = VertexData.ExtractFromMesh(mesh, true, true);
+    if (!data.positions || !data.indices || !data.matricesIndices) continue;
+    // Every part of a body is bound to the same rig in the same pose, so the
+    // points can stay where they are.
+    const { kind, part } = painted(mesh, data, Matrix.Identity());
+    part.matricesIndices = data.matricesIndices;
+    part.matricesWeights = data.matricesWeights;
+    groups[kind].push(part);
+    mesh.layerMask = 0;
+  }
+  const entry: { lit?: SkinnedPartCache; glow?: SkinnedPartCache } = {};
+  for (const kind of ["lit", "glow"] as const) {
+    const [first, ...rest] = groups[kind];
+    if (!first) continue;
+    const merged = rest.length ? first.merge(rest, true) : first;
+    const mesh = new Mesh(`station-person:${kind}`, scene);
+    if (cacheKey) {
+      const packed = packSkinned(merged);
+      entry[kind] = packed;
+      applySkinned(mesh, packed);
+    } else {
+      merged.applyToMesh(mesh);
     }
-    for (const kind of ["lit", "glow"] as const) {
-      const part = cached[kind];
-      if (!part) continue;
-      const mesh = new Mesh(`station-person:${kind}`, scene);
-      applySkinned(mesh, part);
-      mesh.material = finishes[kind];
-      mesh.skeleton = crew.skeleton ?? null;
-      mesh.parent = crew.model;
-      mesh.alwaysSelectAsActiveMesh = true;
-      drawn.push(mesh);
-    }
-  } else {
-    const groups = { lit: [] as VertexData[], glow: [] as VertexData[] };
-    for (const { mesh } of mergeable) {
-      const data = VertexData.ExtractFromMesh(mesh, true, true);
-      if (!data.positions || !data.indices || !data.matricesIndices) continue;
-      // Every part of a body is bound to the same rig in the same pose, so the
-      // points can stay where they are.
-      const { kind, part } = painted(mesh, data, Matrix.Identity());
-      part.matricesIndices = data.matricesIndices;
-      part.matricesWeights = data.matricesWeights;
-      groups[kind].push(part);
-      mesh.layerMask = 0;
-    }
-    const entry: { lit?: SkinnedPartCache; glow?: SkinnedPartCache } = {};
-    for (const kind of ["lit", "glow"] as const) {
-      const [first, ...rest] = groups[kind];
-      if (!first) continue;
-      const merged = rest.length ? first.merge(rest, true) : first;
-      const mesh = new Mesh(`station-person:${kind}`, scene);
-      if (cacheKey) {
-        const packed = packSkinned(merged);
-        entry[kind] = packed;
-        applySkinned(mesh, packed);
-      } else {
-        merged.applyToMesh(mesh);
-      }
-      mesh.material = finishes[kind];
-      mesh.skeleton = crew.skeleton ?? null;
-      mesh.parent = crew.model;
-      // A raised arm must not leave the picture before the rest of the body.
-      mesh.alwaysSelectAsActiveMesh = true;
-      drawn.push(mesh);
-    }
-    if (cacheKey && (entry.lit || entry.glow)) {
-      cache?.setLiving(cacheKey, entry as LivingBodyCacheEntry);
-    }
+    mesh.material = finishes[kind];
+    mesh.skeleton = crew.skeleton ?? null;
+    mesh.parent = crew.model;
+    // A raised arm must not leave the picture before the rest of the body.
+    mesh.alwaysSelectAsActiveMesh = true;
+    drawn.push(mesh);
+  }
+  if (cacheKey && (entry.lit || entry.glow)) {
+    cache?.setLiving(cacheKey, entry as LivingBodyCacheEntry);
   }
   for (const mesh of drawn) {
     mesh.layerMask = options?.hidden ? 0 : 0x0fffffff;

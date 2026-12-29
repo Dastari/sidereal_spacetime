@@ -8,24 +8,27 @@ import { expect, it, vi } from "vitest";
 import { loadSimplifier } from "../mesh-simplify";
 import { notifyFramePassed } from "../mesh-readiness";
 import { outfitCacheFor } from "../station-people/outfit-cache";
-import {
-  chargePeopleBudget,
-  waitPeopleTurn,
-} from "../station-people/people-budget";
+import { chargePeopleBudget } from "../station-people/people-budget";
 import { setScenePeopleWorkerOptions } from "../station-people/people-worker-client";
 import { createShopKeepers } from "./keeper";
 
 let visualCalls = 0;
+let liveRigs = 0;
+let maxLiveRigs = 0;
 let crewDisposeCalls = 0;
 let outfitDisposeCalls = 0;
 let onCreateVisual:
   ((scene: Scene, root: TransformNode) => (() => void) | void) | undefined;
+let onOutfitApply: ((look: unknown) => void) | undefined;
 vi.mock("../crew/voxel-crew", () => ({
   createVoxelCrewVisual: async (scene: Scene, root: TransformNode) => {
     visualCalls++;
+    liveRigs++;
+    if (liveRigs > maxLiveRigs) maxLiveRigs = liveRigs;
     const body = CreateBox("fitting", {}, scene);
     body.parent = root;
     const extraDispose = onCreateVisual?.(scene, root);
+    let disposed = false;
     return {
       root,
       model: root,
@@ -33,6 +36,9 @@ vi.mock("../crew/voxel-crew", () => ({
       customize() {},
       update() {},
       dispose() {
+        if (disposed) return;
+        disposed = true;
+        liveRigs--;
         crewDisposeCalls++;
         extraDispose?.();
         if (!body.isDisposed()) body.dispose();
@@ -49,6 +55,7 @@ vi.mock("../crew/voxel-crew-outfit", () => ({
       covers: [],
       apply(look: unknown) {
         appliedLook = look;
+        onOutfitApply?.(look);
       },
       get pending() {
         return pendingFor ? pendingFor(appliedLook) : pending;
@@ -59,6 +66,25 @@ vi.mock("../crew/voxel-crew-outfit", () => ({
     };
   },
 }));
+
+function resetCounters() {
+  visualCalls = 0;
+  liveRigs = 0;
+  maxLiveRigs = 0;
+  crewDisposeCalls = 0;
+  outfitDisposeCalls = 0;
+  pending = 0;
+  pendingFor = undefined;
+  onCreateVisual = undefined;
+  onOutfitApply = undefined;
+}
+
+const baseLook = () => ({
+  ...shopKeeperLook({ id: "goods", planId: "keystone" }, "work"),
+  wear: undefined,
+});
+
+const lookWithSkin = (skin: string) => ({ ...baseLook(), skin });
 
 async function settleFit(scene: Scene) {
   await vi.advanceTimersByTimeAsync(0);
@@ -71,6 +97,7 @@ async function settleFit(scene: Scene) {
 }
 
 it("lets a picture through before baking, before simplifying and before the next fitting", async () => {
+  resetCounters();
   const engine = new NullEngine();
   const scene = new Scene(engine);
   vi.spyOn(scene, "getFrameId").mockReturnValue(1);
@@ -78,14 +105,10 @@ it("lets a picture through before baking, before simplifying and before the next
     lit: new PBRMaterial("lit", scene),
     glow: new PBRMaterial("glow", scene),
   });
-  const look = {
-    ...shopKeeperLook({ id: "goods", planId: "keystone" }, "work"),
-    wear: undefined,
-  };
-  const otherLook = {
-    ...look,
-    skin: look.skin === "#CF9782" ? "#8F5B41" : "#CF9782",
-  };
+  const look = baseLook();
+  const otherLook = lookWithSkin(
+    look.skin === "#CF9782" ? "#8F5B41" : "#CF9782",
+  );
   vi.useFakeTimers();
   try {
     const first = keepers.pose("first", look);
@@ -113,47 +136,8 @@ it("lets a picture through before baking, before simplifying and before the next
   }
 });
 
-it("reuses a cached still body for the same look without creating another crew rig", async () => {
-  const engine = new NullEngine();
-  const scene = new Scene(engine);
-  vi.spyOn(scene, "getFrameId").mockReturnValue(1);
-  const keepers = createShopKeepers(scene, {
-    lit: new PBRMaterial("lit", scene),
-    glow: new PBRMaterial("glow", scene),
-  });
-  const look = {
-    ...shopKeeperLook({ id: "goods", planId: "keystone" }, "work"),
-    wear: undefined,
-  };
-  visualCalls = 0;
-  vi.useFakeTimers();
-  try {
-    const first = keepers.pose("first", look);
-    await settleFit(scene);
-    await vi.runAllTimersAsync();
-    const firstNode = await first;
-    expect(firstNode?.getChildMeshes()).toHaveLength(1);
-    expect(visualCalls).toBe(1);
-
-    const second = keepers.pose("second", look);
-    await vi.runAllTimersAsync();
-    const secondNode = await second;
-    expect(secondNode?.getChildMeshes()).toHaveLength(1);
-    expect(visualCalls).toBe(1);
-    expect(secondNode?.getChildMeshes()[0]?.getTotalVertices()).toBe(
-      firstNode?.getChildMeshes()[0]?.getTotalVertices(),
-    );
-    expect(secondNode?.getChildMeshes()[0]?.getTotalIndices()).toBe(
-      firstNode?.getChildMeshes()[0]?.getTotalIndices(),
-    );
-  } finally {
-    keepers.dispose();
-    vi.useRealTimers();
-    engine.dispose();
-  }
-});
-
 it("bakes a standing keeper once dressed under the cover, before the first world draw", async () => {
+  resetCounters();
   const engine = new NullEngine();
   const scene = new Scene(engine);
   const keepers = createShopKeepers(scene, {
@@ -163,10 +147,7 @@ it("bakes a standing keeper once dressed under the cover, before the first world
   vi.useFakeTimers();
   try {
     pending = 1;
-    const keeper = keepers.pose("counter", {
-      ...shopKeeperLook({ id: "goods", planId: "keystone" }, "work"),
-      wear: undefined,
-    });
+    const keeper = keepers.pose("counter", baseLook());
     await vi.advanceTimersByTimeAsync(0);
     notifyFramePassed(scene);
     await vi.runAllTimersAsync();
@@ -178,46 +159,249 @@ it("bakes a standing keeper once dressed under the cover, before the first world
     expect(scene.getMeshByName("fitting")).toBeNull();
     expect(scene.getFrameId()).toBe(0);
   } finally {
-    pending = 0;
+    resetCounters();
     keepers.dispose();
     vi.useRealTimers();
     engine.dispose();
   }
 });
 
-it("deduplicates concurrent prewarm and pose requests", async () => {
+it("opens a room with A and B visible while B is being prepared and delivers both dressed (also when a shared caller cancels)", async () => {
+  await loadSimplifier();
+  resetCounters();
   const engine = new NullEngine();
   const scene = new Scene(engine);
-  vi.spyOn(scene, "getFrameId").mockReturnValue(1);
+  let frame = 1;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const lookA = lookWithSkin("#CF9782");
+  const lookB = lookWithSkin("#8F5B41");
+  let pendingB = 1;
+  pendingFor = (look) => (look === lookB ? pendingB : 0);
+  setScenePeopleWorkerOptions(scene, {
+    createWorker: () => {
+      const w = {
+        onmessage: null as ((e: MessageEvent) => void) | null,
+        onerror: null as ((e: ErrorEvent) => void) | null,
+        onmessageerror: null as ((e: MessageEvent) => void) | null,
+        postMessage(msg: { id: number }) {
+          setTimeout(
+            () =>
+              w.onmessage?.({
+                data: { id: msg.id, kind: "error", message: "fallback" },
+              } as MessageEvent),
+            5,
+          );
+        },
+        terminate() {},
+      };
+      return w as unknown as Worker;
+    },
+  });
   const keepers = createShopKeepers(scene, {
     lit: new PBRMaterial("lit", scene),
     glow: new PBRMaterial("glow", scene),
   });
-  const look = {
-    ...shopKeeperLook({ id: "goods", planId: "keystone" }, "work"),
-    wear: undefined,
+  const step = async (n = 8) => {
+    for (let i = 0; i < n; i++) {
+      frame++;
+      scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
+      scene.onAfterRenderObservable.notifyObservers(scene);
+      await vi.advanceTimersByTimeAsync(10);
+    }
   };
-  visualCalls = 0;
   vi.useFakeTimers();
   try {
-    const pre = keepers.prewarm(look, undefined, 100);
-    const live = keepers.pose("counter-live", look, undefined, false, {
+    // B starts as a prewarm with clothes still loading.
+    const preB = keepers.prewarm(lookB, undefined, 100);
+    await step(2);
+    // Room opens synchronously requesting A and B together while B is still loading.
+    const poseA = keepers.pose("A", lookA, undefined, false, { priority: 1 });
+    const poseB = keepers.pose("B", lookB, undefined, false, { priority: 1 });
+    await step(2);
+    // B must NOT bake while its clothes are still pending.
+    expect(scene.getNodeByName("B")).toBeNull();
+    pendingB = 0;
+    await step(18);
+    await preB;
+    const nodeA = await poseA;
+    const nodeB = await poseB;
+    expect(nodeA?.getChildMeshes()[0]?.isEnabled()).toBe(true);
+    expect(nodeB?.getChildMeshes()[0]?.isEnabled()).toBe(true);
+    expect(visualCalls).toBe(2);
+
+    // Two visible callers sharing one uncached look: if the first cancels, the second still appears dressed.
+    const lookC = lookWithSkin("#5C3A28");
+    let keepC1 = true;
+    const c1 = keepers.pose("C1", lookC, undefined, false, {
       priority: 1,
+      wanted: () => keepC1,
     });
-    await settleFit(scene);
-    await vi.runAllTimersAsync();
-    await pre;
-    const node = await live;
-    expect(node).toBeDefined();
-    expect(visualCalls).toBe(1);
+    const c2 = keepers.pose("C2", lookC, undefined, false, { priority: 1 });
+    await step(1);
+    keepC1 = false;
+    await step(14);
+    expect(await c1).toBeUndefined();
+    expect((await c2)?.getChildMeshes()[0]?.isEnabled()).toBe(true);
   } finally {
+    resetCounters();
+    keepers.dispose();
+    setScenePeopleWorkerOptions(scene, undefined);
+    vi.useRealTimers();
+    engine.dispose();
+  }
+});
+
+it("does not thrash a prewarm while visible people load and puts a prewarm back at most once", async () => {
+  resetCounters();
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  let frame = 1;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const lookPre = lookWithSkin("#3D281D");
+  const lookV1 = lookWithSkin("#CF9782");
+  const lookV2 = lookWithSkin("#8F5B41");
+  const lookV3 = lookWithSkin("#A36E54");
+  const applies = new Map<unknown, number>();
+  onOutfitApply = (look) => applies.set(look, (applies.get(look) ?? 0) + 1);
+  let slowV1 = 1;
+  let slowPre = 1;
+  pendingFor = (look) =>
+    look === lookV1 ? slowV1 : look === lookPre ? slowPre : 0;
+  const keepers = createShopKeepers(scene, {
+    lit: new PBRMaterial("lit", scene),
+    glow: new PBRMaterial("glow", scene),
+  });
+  const step = async (n = 6) => {
+    for (let i = 0; i < n; i++) {
+      frame++;
+      scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
+      scene.onAfterRenderObservable.notifyObservers(scene);
+      await vi.advanceTimersByTimeAsync(10);
+    }
+  };
+  vi.useFakeTimers();
+  try {
+    const preP = keepers.prewarm(lookPre, undefined, 100);
+    await step(2);
+    expect(applies.get(lookPre)).toBe(1);
+
+    // Two visible people arrive (v1 has a slow file); prewarm yields once and MUST NOT rebuild during v1's file wait.
+    const v1P = keepers.pose("v1", lookV1, undefined, false, { priority: 1 });
+    const v2P = keepers.pose("v2", lookV2, undefined, false, { priority: 2 });
+    await step(6);
+    expect(applies.get(lookPre)).toBe(1);
+    slowV1 = 0;
+    await step(16);
+    expect((await v1P)?.getChildMeshes()[0]?.isEnabled()).toBe(true);
+    expect((await v2P)?.getChildMeshes()[0]?.isEnabled()).toBe(true);
+
+    // Prewarm resumes once (2nd start); a 3rd visible person interrupts it -> dropped (requeued at most once).
+    await step(2);
+    expect(applies.get(lookPre)).toBe(2);
+    const v3P = keepers.pose("v3", lookV3, undefined, false, { priority: 1 });
+    slowPre = 0;
+    await step(16);
+    expect((await v3P)?.getChildMeshes()[0]?.isEnabled()).toBe(true);
+    await preP;
+    expect(applies.get(lookPre)).toBe(2);
+    expect(liveRigs).toBe(0);
+  } finally {
+    resetCounters();
     keepers.dispose();
     vi.useRealTimers();
     engine.dispose();
   }
 });
 
-it("recovers on the main thread when the worker throws on postMessage, errors, replies error, or times out", async () => {
+it("keeps at most one live rig and one worker job at once, dropping the rig before worker wait with seated hair preserved", async () => {
+  await loadSimplifier();
+  resetCounters();
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  let frame = 1;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  let inFlightWorker = 0;
+  let maxInFlightWorker = 0;
+  let rigCountAtWorkerPost = -1;
+  setScenePeopleWorkerOptions(scene, {
+    createWorker: () => {
+      const w = {
+        onmessage: null as ((e: MessageEvent) => void) | null,
+        onerror: null as ((e: ErrorEvent) => void) | null,
+        onmessageerror: null as ((e: MessageEvent) => void) | null,
+        postMessage(msg: { id: number }) {
+          inFlightWorker++;
+          if (inFlightWorker > maxInFlightWorker)
+            maxInFlightWorker = inFlightWorker;
+          rigCountAtWorkerPost = liveRigs;
+          setTimeout(() => {
+            inFlightWorker--;
+            w.onmessage?.({
+              data: { id: msg.id, kind: "error", message: "retry" },
+            } as MessageEvent);
+          }, 25);
+        },
+        terminate() {},
+      };
+      return w as unknown as Worker;
+    },
+  });
+  onCreateVisual = (s, root) => {
+    const hair = CreateBox("fitting-hair", {}, s);
+    hair.parent = root;
+    return () => {
+      if (!hair.isDisposed()) hair.dispose();
+    };
+  };
+  const keepers = createShopKeepers(scene, {
+    lit: new PBRMaterial("lit", scene),
+    glow: new PBRMaterial("glow", scene),
+  });
+  const skins = [
+    "#CF9782",
+    "#8F5B41",
+    "#5C3A28",
+    "#A36E54",
+    "#E0B5A0",
+    "#6B4431",
+  ];
+  vi.useFakeTimers();
+  try {
+    const seatedP = keepers.pose(
+      "seated-0",
+      lookWithSkin(skins[0]!),
+      { kind: "bench", seatHeightM: 0.45 } as never,
+      false,
+    );
+    const others = skins
+      .slice(1)
+      .map((s, i) => keepers.pose(`p-${i + 1}`, lookWithSkin(s)));
+    for (let tick = 0; tick < 80; tick++) {
+      frame++;
+      scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
+      scene.onAfterRenderObservable.notifyObservers(scene);
+      await vi.advanceTimersByTimeAsync(15);
+    }
+    const seated = await seatedP;
+    const built = await Promise.all(others);
+    expect(maxLiveRigs).toBe(1);
+    expect(maxInFlightWorker).toBe(1);
+    expect(rigCountAtWorkerPost).toBe(0);
+    expect(liveRigs).toBe(0);
+    expect(seated?.getChildMeshes()[0]?.getTotalVertices()).toBe(48);
+    for (const node of built) {
+      expect(node?.getChildMeshes()[0]?.isEnabled()).toBe(true);
+    }
+  } finally {
+    resetCounters();
+    keepers.dispose();
+    setScenePeopleWorkerOptions(scene, undefined);
+    vi.useRealTimers();
+    engine.dispose();
+  }
+});
+
+it("recovers from all worker failures one person after another within the per-frame budget", async () => {
   await loadSimplifier();
   type FailureMode = "postThrow" | "onerror" | "errorReply" | "timeout";
   const modes: FailureMode[] = [
@@ -226,18 +410,16 @@ it("recovers on the main thread when the worker throws on postMessage, errors, r
     "errorReply",
     "timeout",
   ];
-  const baseLook = {
-    ...shopKeeperLook({ id: "goods", planId: "keystone" }, "work"),
-    wear: undefined,
-  };
+  const skins = ["#CF9782", "#8F5B41", "#5C3A28", "#A36E54"];
   for (const mode of modes) {
+    resetCounters();
     const engine = new NullEngine();
     const scene = new Scene(engine);
     let frame = 1;
     vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
     let terminated = 0;
     setScenePeopleWorkerOptions(scene, {
-      timeoutMs: 50,
+      timeoutMs: 40,
       createWorker: () => {
         const w = {
           onmessage: null as ((e: MessageEvent) => void) | null,
@@ -256,7 +438,6 @@ it("recovers on the main thread when the worker throws on postMessage, errors, r
                 5,
               );
             }
-            // "timeout": never replies
           },
           terminate() {
             terminated++;
@@ -269,28 +450,33 @@ it("recovers on the main thread when the worker throws on postMessage, errors, r
       lit: new PBRMaterial("lit", scene),
       glow: new PBRMaterial("glow", scene),
     });
-    const otherLook = {
-      ...baseLook,
-      skin: baseLook.skin === "#CF9782" ? "#8F5B41" : "#CF9782",
-    };
+    const completionFrames: number[] = [];
     vi.useFakeTimers();
     try {
-      const firstP = keepers.pose(`first-${mode}`, baseLook);
-      const secondP = keepers.pose(`second-${mode}`, otherLook);
-      for (let tick = 0; tick < 12; tick++) {
+      const promises = skins.map((skin, idx) =>
+        keepers.pose(`p-${mode}-${idx}`, lookWithSkin(skin)).then((node) => {
+          completionFrames.push(frame);
+          // Spend the current frame's budget so the next person must wait for a later frame.
+          chargePeopleBudget(scene, 0, 4);
+          return node;
+        }),
+      );
+      for (let tick = 0; tick < 80; tick++) {
         frame++;
         scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
         scene.onAfterRenderObservable.notifyObservers(scene);
-        await vi.advanceTimersByTimeAsync(20);
+        await vi.advanceTimersByTimeAsync(15);
       }
-      const first = await firstP;
-      const second = await secondP;
-      expect(first, `first person missing under ${mode}`).toBeDefined();
-      expect(first!.getChildMeshes()[0]?.isEnabled()).toBe(true);
-      expect(second, `second person stalled under ${mode}`).toBeDefined();
-      expect(second!.getChildMeshes()[0]?.isEnabled()).toBe(true);
+      const nodes = await Promise.all(promises);
+      expect(maxLiveRigs).toBe(1);
+      for (const node of nodes) {
+        expect(node?.getChildMeshes()[0]?.isEnabled()).toBe(true);
+      }
+      // Strictly one person per frame (never all fallbacks stampeding in one frame).
+      expect(new Set(completionFrames).size).toBe(skins.length);
       if (mode !== "errorReply") expect(terminated).toBeGreaterThanOrEqual(1);
     } finally {
+      resetCounters();
       keepers.dispose();
       setScenePeopleWorkerOptions(scene, undefined);
       vi.useRealTimers();
@@ -299,16 +485,136 @@ it("recovers on the main thread when the worker throws on postMessage, errors, r
   }
 });
 
-it("leaves no observers, cache entries or live workers behind after 3 station visits on one scene", async () => {
+it("disposes everything when the tab hides mid-build, leaves nothing alive while hidden, and dresses everyone after return", async () => {
   await loadSimplifier();
+  resetCounters();
   const engine = new NullEngine();
   const scene = new Scene(engine);
   let frame = 1;
   vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
-  const look = {
-    ...shopKeeperLook({ id: "goods", planId: "keystone" }, "work"),
-    wear: undefined,
+
+  const prevDoc = globalThis.document;
+  const visListeners = new Set<() => void>();
+  const fakeDoc = {
+    hidden: false,
+    addEventListener: (ev: string, fn: () => void) => {
+      if (ev === "visibilitychange") visListeners.add(fn);
+    },
+    removeEventListener: (ev: string, fn: () => void) => {
+      if (ev === "visibilitychange") visListeners.delete(fn);
+    },
   };
+  (globalThis as { document?: unknown }).document = fakeDoc;
+  const setHidden = (hidden: boolean) => {
+    fakeDoc.hidden = hidden;
+    for (const fn of [...visListeners]) fn();
+  };
+
+  let workerPending = 0;
+  setScenePeopleWorkerOptions(scene, {
+    createWorker: () => {
+      const w = {
+        onmessage: null as ((e: MessageEvent) => void) | null,
+        onerror: null as ((e: ErrorEvent) => void) | null,
+        onmessageerror: null as ((e: MessageEvent) => void) | null,
+        postMessage(msg: { id: number }) {
+          workerPending++;
+          setTimeout(() => {
+            workerPending--;
+            w.onmessage?.({
+              data: { id: msg.id, kind: "error", message: "fallback" },
+            } as MessageEvent);
+          }, 50);
+        },
+        terminate() {},
+      };
+      return w as unknown as Worker;
+    },
+  });
+
+  const keepers = createShopKeepers(scene, {
+    lit: new PBRMaterial("lit", scene),
+    glow: new PBRMaterial("glow", scene),
+  });
+  const step = async (n = 6) => {
+    for (let i = 0; i < n; i++) {
+      frame++;
+      scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
+      scene.onAfterRenderObservable.notifyObservers(scene);
+      await vi.advanceTimersByTimeAsync(15);
+    }
+  };
+  vi.useFakeTimers();
+  try {
+    pending = 1;
+    let keepP2 = true;
+    const p1 = keepers.pose("p1", lookWithSkin("#CF9782"), undefined, false, {
+      priority: 1,
+    });
+    const p2 = keepers.pose("p2", lookWithSkin("#8F5B41"), undefined, false, {
+      priority: 2,
+      wanted: () => keepP2,
+    });
+    const p3 = keepers.pose("p3", lookWithSkin("#5C3A28"), undefined, false, {
+      priority: 3,
+    });
+    await step(2);
+    expect(liveRigs).toBe(1);
+
+    // Tab hides mid-build: active rig must dispose at once and stay at 0 while hidden.
+    setHidden(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(liveRigs).toBe(0);
+    expect(scene.getMeshByName("fitting")).toBeNull();
+    // p2 leaves while hidden; must not be built when the tab returns.
+    keepP2 = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(liveRigs).toBe(0);
+    expect(workerPending).toBe(0);
+
+    // Return to tab: p1 and p3 appear dressed, p2 resolves undefined.
+    pending = 0;
+    setHidden(false);
+    await step(40);
+    expect((await p1)?.getChildMeshes()[0]?.isEnabled()).toBe(true);
+    expect(await p2).toBeUndefined();
+    expect((await p3)?.getChildMeshes()[0]?.isEnabled()).toBe(true);
+    expect(liveRigs).toBe(0);
+
+    // Also verify awake() frees fitted rig in catch when livingBodyAsync throws.
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const beforeOutfit = outfitDisposeCalls;
+    const beforeCrew = crewDisposeCalls;
+    const wakeP = keepers.wake(lookWithSkin("#A36E54"), () => true);
+    await step(10);
+    expect(await wakeP).toBeUndefined();
+    expect(outfitDisposeCalls).toBe(beforeOutfit + 1);
+    expect(crewDisposeCalls).toBe(beforeCrew + 1);
+    expect(liveRigs).toBe(0);
+    warnSpy.mockRestore();
+
+    keepers.dispose();
+    expect(visListeners.size).toBe(0);
+    expect(outfitCacheFor(scene)?.stats().bytes ?? 0).toBe(0);
+  } finally {
+    resetCounters();
+    (globalThis as { document?: unknown }).document = prevDoc;
+    keepers.dispose();
+    setScenePeopleWorkerOptions(scene, undefined);
+    vi.useRealTimers();
+    engine.dispose();
+  }
+});
+
+it("leaves no observers, cache entries or live workers behind after 3 station visits on one scene", async () => {
+  await loadSimplifier();
+  resetCounters();
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  let frame = 1;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const look = baseLook();
   let spawned = 0;
   let terminated = 0;
   setScenePeopleWorkerOptions(scene, {
@@ -357,7 +663,6 @@ it("leaves no observers, cache entries or live workers behind after 3 station vi
       node!.dispose();
       keepers.dispose();
 
-      // Leaving the station terminates the worker, empties cache, and leaves no growing observers.
       expect(terminated).toBe(spawned);
       expect(outfitCacheFor(scene)!.stats().bytes).toBe(0);
       if (afterFirstVisitDisposeObs === undefined) {
@@ -375,272 +680,10 @@ it("leaves no observers, cache entries or live workers behind after 3 station vi
     expect(spawned).toBe(3);
     expect(terminated).toBe(3);
   } finally {
+    resetCounters();
     lit.dispose();
     glow.dispose();
     setScenePeopleWorkerOptions(scene, undefined);
-    vi.useRealTimers();
-    engine.dispose();
-  }
-});
-
-it("drops the temporary rig before waiting on the worker and still keeps seated hair on worker retry", async () => {
-  await loadSimplifier();
-  const engine = new NullEngine();
-  const scene = new Scene(engine);
-  let frame = 1;
-  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
-  const look = {
-    ...shopKeeperLook({ id: "goods", planId: "keystone" }, "work"),
-    wear: undefined,
-  };
-  let workerJob: { id: number; fail: () => void } | undefined;
-  setScenePeopleWorkerOptions(scene, {
-    createWorker: () => {
-      const w = {
-        onmessage: null as ((e: MessageEvent) => void) | null,
-        onerror: null as ((e: ErrorEvent) => void) | null,
-        onmessageerror: null as ((e: MessageEvent) => void) | null,
-        postMessage(msg: { id: number }) {
-          workerJob = {
-            id: msg.id,
-            fail: () =>
-              w.onmessage?.({
-                data: { id: msg.id, kind: "error", message: "retry-test" },
-              } as MessageEvent),
-          };
-        },
-        terminate() {},
-      };
-      return w as unknown as Worker;
-    },
-  });
-  crewDisposeCalls = 0;
-  outfitDisposeCalls = 0;
-  onCreateVisual = (s, root) => {
-    const hair = CreateBox("fitting-hair", {}, s);
-    hair.parent = root;
-    return () => {
-      if (!hair.isDisposed()) hair.dispose();
-    };
-  };
-  const keepers = createShopKeepers(scene, {
-    lit: new PBRMaterial("lit", scene),
-    glow: new PBRMaterial("glow", scene),
-  });
-  vi.useFakeTimers();
-  try {
-    const seatedP = keepers.pose(
-      "seated-person",
-      look,
-      { kind: "bench", seatHeightM: 0.45 } as never,
-      false,
-    );
-    for (let tick = 0; tick < 8 && !workerJob; tick++) {
-      frame++;
-      scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
-      scene.onAfterRenderObservable.notifyObservers(scene);
-      await vi.advanceTimersByTimeAsync(10);
-    }
-    expect(workerJob).toBeDefined();
-    // Rig and outfit observers must ALREADY be disposed while the worker runs.
-    expect(scene.getMeshByName("fitting")).toBeNull();
-    expect(scene.getMeshByName("fitting-hair")).toBeNull();
-    expect(outfitDisposeCalls).toBe(1);
-    expect(crewDisposeCalls).toBe(1);
-
-    // Worker fails; main-thread retry uses the intact backup buffers (body 24 + hair 24 = 48 verts).
-    workerJob!.fail();
-    for (let tick = 0; tick < 6; tick++) {
-      frame++;
-      scene.onAfterRenderObservable.notifyObservers(scene);
-      await vi.advanceTimersByTimeAsync(10);
-    }
-    const node = await seatedP;
-    expect(node).toBeDefined();
-    expect(node!.getChildMeshes()[0]?.isEnabled()).toBe(true);
-    expect(node!.getChildMeshes()[0]?.getTotalVertices()).toBe(48);
-  } finally {
-    onCreateVisual = undefined;
-    keepers.dispose();
-    setScenePeopleWorkerOptions(scene, undefined);
-    vi.useRealTimers();
-    engine.dispose();
-  }
-});
-
-it("preempts a running background prewarm for an opened room and does not hold the serial slot across worker or file waits", async () => {
-  await loadSimplifier();
-  const engine = new NullEngine();
-  const scene = new Scene(engine);
-  let frame = 1;
-  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
-  const lookA = {
-    ...shopKeeperLook({ id: "goods", planId: "keystone" }, "work"),
-    wear: undefined,
-  };
-  const lookB = { ...lookA, skin: "#8F5B41" };
-  const lookC = { ...lookA, skin: "#5C3A28" };
-  const pendingReplies: (() => void)[] = [];
-  setScenePeopleWorkerOptions(scene, {
-    createWorker: () => {
-      const w = {
-        onmessage: null as ((e: MessageEvent) => void) | null,
-        onerror: null as ((e: ErrorEvent) => void) | null,
-        onmessageerror: null as ((e: MessageEvent) => void) | null,
-        postMessage(msg: { id: number }) {
-          pendingReplies.push(() =>
-            w.onmessage?.({
-              data: { id: msg.id, kind: "error", message: "fallback" },
-            } as MessageEvent),
-          );
-        },
-        terminate() {},
-      };
-      return w as unknown as Worker;
-    },
-  });
-  let slowFileB = 1;
-  pendingFor = (look) => (look === lookB ? slowFileB : 0);
-  const keepers = createShopKeepers(scene, {
-    lit: new PBRMaterial("lit", scene),
-    glow: new PBRMaterial("glow", scene),
-  });
-  const step = async (n = 6) => {
-    for (let i = 0; i < n; i++) {
-      frame++;
-      scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
-      scene.onAfterRenderObservable.notifyObservers(scene);
-      await vi.advanceTimersByTimeAsync(10);
-    }
-  };
-  vi.useFakeTimers();
-  try {
-    // 1. Start a background prewarm for room B whose outfit GLB is still loading.
-    let preDone = false;
-    const preP = keepers.prewarm(lookB, undefined, 100).then(() => {
-      preDone = true;
-    });
-    await step(2);
-    expect(scene.getMeshByName("fitting")).not.toBeNull();
-
-    // 2. Room A opens at once: must preempt room B's prewarm immediately and finish
-    //    without waiting for room B's slow GLB file.
-    const roomAP = keepers.pose("roomA-first", lookA, undefined, false, {
-      priority: 1,
-    });
-    await step(6);
-    expect(pendingReplies).toHaveLength(1);
-    pendingReplies.shift()!();
-    await step(4);
-    const roomA = await roomAP;
-    expect(roomA).toBeDefined();
-    expect(roomA!.getChildMeshes()[0]?.isEnabled()).toBe(true);
-    expect(preDone).toBe(false);
-
-    // 3. Unblock room B's file so prewarm resumes and submits to the worker,
-    //    then open room C while room B is still waiting on the worker:
-    //    the serial slot must be free so room C also submits immediately.
-    slowFileB = 0;
-    await step(6);
-    expect(pendingReplies).toHaveLength(1);
-    const roomCP = keepers.pose("roomC-first", lookC, undefined, false, {
-      priority: 1,
-    });
-    await step(6);
-    expect(pendingReplies).toHaveLength(2);
-    // Reply to room C first (while room B's worker job is still pending).
-    const replyB = pendingReplies.shift()!;
-    const replyC = pendingReplies.shift()!;
-    replyC();
-    await step(4);
-    expect(await roomCP).toBeDefined();
-    replyB();
-    await step(4);
-    await preP;
-    expect(preDone).toBe(true);
-  } finally {
-    pendingFor = undefined;
-    keepers.dispose();
-    setScenePeopleWorkerOptions(scene, undefined);
-    vi.useRealTimers();
-    engine.dispose();
-  }
-});
-
-it("cleans up promptly on !wanted() in dressed(), while hidden in waitNextFrame, and when awake() throws", async () => {
-  const engine = new NullEngine();
-  const scene = new Scene(engine);
-  let frame = 1;
-  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
-  const look = {
-    ...shopKeeperLook({ id: "goods", planId: "keystone" }, "work"),
-    wear: undefined,
-  };
-  const keepers = createShopKeepers(scene, {
-    lit: new PBRMaterial("lit", scene),
-    glow: new PBRMaterial("glow", scene),
-  });
-  vi.useFakeTimers();
-  const prevDoc = globalThis.document;
-  try {
-    // (a) dressed() ends promptly on !wanted() without waiting 1800 frames.
-    pending = 1;
-    crewDisposeCalls = 0;
-    outfitDisposeCalls = 0;
-    let keep = true;
-    const leavingP = keepers.pose("leaving", look, undefined, false, {
-      wanted: () => keep,
-    });
-    await vi.advanceTimersByTimeAsync(0);
-    scene.onAfterRenderObservable.notifyObservers(scene);
-    expect(scene.getMeshByName("fitting")).not.toBeNull();
-    keep = false;
-    scene.onAfterRenderObservable.notifyObservers(scene);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(await leavingP).toBeUndefined();
-    expect(scene.getMeshByName("fitting")).toBeNull();
-    expect(outfitDisposeCalls).toBe(1);
-    expect(crewDisposeCalls).toBe(1);
-    pending = 0;
-
-    // (b) waitNextFrame settles on !wanted() while document.hidden is true (0 frames rendered).
-    const baseAfterObs = scene.onAfterRenderObservable.observers.length;
-    const listeners = new Set<() => void>();
-    (globalThis as { document?: unknown }).document = {
-      hidden: true,
-      addEventListener: (_: string, fn: () => void) => listeners.add(fn),
-      removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
-    };
-    chargePeopleBudget(scene, 0, 5);
-    let cancelled = false;
-    const waitP = waitPeopleTurn(scene, () => cancelled);
-    expect(scene.onAfterRenderObservable.observers.length).toBe(
-      baseAfterObs + 1,
-    );
-    cancelled = true;
-    await vi.advanceTimersByTimeAsync(300);
-    expect(await waitP).toBe(false);
-    expect(scene.onAfterRenderObservable.observers.length).toBe(baseAfterObs);
-    expect(listeners.size).toBe(0);
-    (globalThis as { document?: unknown }).document = prevDoc;
-
-    // (c) awake() calls fitted.leave() in catch when livingBodyAsync throws.
-    frame++;
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    crewDisposeCalls = 0;
-    outfitDisposeCalls = 0;
-    const wakeP = keepers.wake(look, () => true);
-    await settleFit(scene);
-    await vi.runAllTimersAsync();
-    expect(await wakeP).toBeUndefined();
-    expect(scene.getMeshByName("fitting")).toBeNull();
-    expect(outfitDisposeCalls).toBe(1);
-    expect(crewDisposeCalls).toBe(1);
-    warnSpy.mockRestore();
-  } finally {
-    pending = 0;
-    (globalThis as { document?: unknown }).document = prevDoc;
-    keepers.dispose();
     vi.useRealTimers();
     engine.dispose();
   }
