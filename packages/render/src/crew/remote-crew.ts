@@ -248,6 +248,7 @@ export function createRemoteCrew(
   )
     ? new Map()
     : undefined;
+  let spraying: ReadonlySet<string> = new Set();
   const all = crews.get(scene) ?? new Set();
   crews.set(scene, all);
   /** The same person in another crew. */
@@ -807,7 +808,9 @@ export function createRemoteCrew(
         entry.vault.accept(state.vault, from ?? { x: NaN, y: NaN });
         const over =
           state.seated || state.dead ? undefined : entry.vault.frame(dt);
-        const aimActive = state.aimActive && !over;
+        const sprays = spraying.has(state.id);
+        entry.held?.setExtinguisher(sprays);
+        const aimActive = (state.aimActive || sprays) && !over;
         const work = entry.work(state.work);
         const pose = {
           seated: state.seated,
@@ -1103,6 +1106,12 @@ export function createRemoteCrew(
       return hit ? hit.distanceM / horizontal : undefined;
     },
     /** Everybody whose lamp shines, also far away where only a simple body is drawn. */
+    /** Who puts out a fire now. */
+    setSprays(ids: ReadonlySet<string>) {
+      spraying = ids;
+    },
+    /** The end of what somebody holds, in the scene. */
+    muzzleOf: (id: string) => entries.get(id)?.held?.muzzle(),
     *lampBearers(): Generator<LampBearer> {
       for (const [id, { state, crew, held, marker }] of entries) {
         const { lamps } = state.appearance,

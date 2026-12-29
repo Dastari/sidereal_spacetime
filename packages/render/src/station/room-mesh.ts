@@ -22,6 +22,7 @@ import {
   type CompiledStation,
   type StationOpening,
 } from "@sidereal/sim/station-structure";
+import { stationHolders } from "@sidereal/sim/station-holders";
 import { padRect } from "@sidereal/sim/station-pad";
 import {
   type WallPrint,
@@ -299,23 +300,26 @@ export function stationSideOfWall(
 
 /** Where the code of the room is printed or a screen hangs on a wall, in
  * metres along it: there it stays flat, or a pilaster or a vent would hide the
- * letters, and a screen would hang over a hatch or an emergency station. */
+ * letters, and a screen would hang over a hatch or an emergency station. So does
+ * the wall behind an extinguisher. */
 function flatOnWall(
-  { plan, furnish }: CompiledStation,
+  station: CompiledStation,
   room: { id: string; wing: string },
   prints: readonly WallPrint[],
   { normal, turn }: StationSide,
   from: StationPoint,
   length: number,
 ): [number, number][] {
-  const [dx, dy] = [Math.cos(turn), Math.sin(turn)];
-  const span = (
-    at: StationPoint,
+  const { plan, furnish } = station,
+    [dx, dy] = [Math.cos(turn), Math.sin(turn)];
+  const span = (at: StationPoint, half: number, reach: number) =>
+    onWall(wingToStation(wingOf(plan, room.wing), at), half, reach);
+  const onWall = (
+    [x, y]: StationPoint,
     half: number,
     reach: number,
   ): [number, number][] => {
-    const [x, y] = wingToStation(wingOf(plan, room.wing), at),
-      off = (x - from[0]) * normal[0] + (y - from[1]) * normal[1],
+    const off = (x - from[0]) * normal[0] + (y - from[1]) * normal[1],
       along = (x - from[0]) * dx + (y - from[1]) * dy;
     return Math.abs(off) < reach && along + half > 0 && along - half < length
       ? [[along - half, along + half]]
@@ -327,6 +331,9 @@ function flatOnWall(
       const wide = SCREEN_GLASS[piece]?.widthM ?? 0;
       return wide > 1 ? span([x, y], wide / 2 + 0.12, 0.35) : [];
     }),
+    ...stationHolders(station).flatMap((h) =>
+      h.roomId === room.id ? onWall([h.x, h.y], 0.35, 0.3) : [],
+    ),
   ];
 }
 

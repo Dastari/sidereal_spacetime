@@ -280,6 +280,7 @@
     "./station-ways-double": "./src/station-ways-double.ts",
     "./station-hull": "./src/station-hull.ts",
     "./station-rock": "./src/station-rock.ts",
+    "./station-holders": "./src/station-holders.ts",
     "./station-structure": "./src/station-structure.ts",
     "./station-structure-core": "./src/station-structure-core.ts",
     "./station-walk": "./src/station-walk.ts",
