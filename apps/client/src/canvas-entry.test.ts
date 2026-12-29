@@ -76,6 +76,7 @@ const harness = vi.hoisted(() => ({
     portrait: vi.fn(),
     retry: vi.fn(),
     start: vi.fn(),
+    stop: vi.fn(),
     setBusy: vi.fn(),
     dispose: vi.fn(),
   },
@@ -270,6 +271,10 @@ it("keeps one stage for every character and passes edits and server looks to it"
     harness.receive!(loading);
     expect(created).toHaveBeenCalledOnce();
     expect(harness.stage.dispose).not.toHaveBeenCalled();
+    expect(harness.stage.canvas.style).toMatchObject({ visibility: "hidden" });
+    harness.receive!(choosing([a, b]));
+    expect(harness.stage.canvas.style).toMatchObject({ visibility: "" });
+    expect(harness.stage.start).toHaveBeenCalledTimes(2);
     harness.receive!({ state: { kind: "world" } });
     expect(harness.stage.dispose).toHaveBeenCalledOnce();
     expect(harness.view!()).toBeUndefined();
@@ -617,8 +622,11 @@ it("starts loading on the press and holds the world until one full departure", a
     vi.advanceTimersByTime(1749);
     expect(harness.read!()).toMatchObject({ kind: "character", busy: "enter" });
     expect(departed).not.toHaveBeenCalled();
+    expect(harness.stage.stop).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(departed).toHaveBeenCalledOnce();
+    expect(harness.stage.stop).toHaveBeenCalled();
+    expect(harness.stage.canvas.style).toMatchObject({ visibility: "hidden" });
     expect(harness.read!()).toMatchObject({ kind: "loading" });
     const world = { state: { kind: "world" as const }, arrive };
     harness.receive!(world);

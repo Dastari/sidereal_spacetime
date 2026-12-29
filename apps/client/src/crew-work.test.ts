@@ -97,6 +97,21 @@ test("a load that the server moves takes the hands along, once, and nothing is t
   expect(read(BODY, said("mend", "m"))).toBe("touch");
 });
 
+test("whoever put something away and walks on is not turned back to that place", () => {
+  const { work, wait } = hands(),
+    said = {
+      ...{ kind: "stow" as const, key: "1", x: 1, y: 0, heightM: 0.5 },
+    },
+    away = { x: 6, y: 4 };
+  work.read(BODY, false, undefined);
+  expect(work.read(BODY, false, undefined, said)?.kind).toBe("stow");
+  // The arms finish on the way.
+  wait(400);
+  expect(work.read(away, false, undefined, said)?.kind).toBe("stow");
+  wait(1000);
+  expect(work.read(away, false, undefined, said)).toBeUndefined();
+});
+
 test("one talks with people and reads signs, and types only at a screen", () => {
   const at = (panel: string) => workOfCommand({ kind: "panel", panel });
   expect(at(talkOffer({ id: "n", name: "A B" } as never).panel)).toBe("talk");
