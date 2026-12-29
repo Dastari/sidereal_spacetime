@@ -296,6 +296,7 @@ import {
   type AirCacheState,
   type ShipWakeState,
 } from "./space-finds";
+import { createTurningPointer } from "./turning-pointer";
 import {
   createShipSkillFx,
   type ShipCueState,
@@ -3035,6 +3036,7 @@ async function buildWorld(
   let drag:
     | { id: number; x: number; y: number; moved: boolean; turns: boolean }
     | undefined;
+  const turningPointer = createTurningPointer(canvas);
   const viewTurns = () => state.interior || !!state.eva || !!focusedBodyId;
   const turnView = (dx: number, dy: number) => {
     if (focusedBodyId) observation.drag(dx, dy);
@@ -3057,6 +3059,7 @@ async function buildWorld(
       moved: false,
       turns: viewTurns(),
     };
+    if (drag.turns) turningPointer.press();
     canvas.setPointerCapture(e.pointerId);
   };
   const move = (e: PointerEvent) => {
@@ -3067,6 +3070,7 @@ async function buildWorld(
       drag.moved = true;
       return;
     }
+    turningPointer.hide();
     turnView(e.clientX - drag.x, e.clientY - drag.y);
     drag = { ...drag, x: e.clientX, y: e.clientY, moved: true };
   };
@@ -3075,6 +3079,7 @@ async function buildWorld(
       return;
     const held = drag;
     drag = undefined;
+    turningPointer.show();
     if (canvas.hasPointerCapture(held.id))
       canvas.releasePointerCapture(held.id);
     if (
@@ -5036,9 +5041,11 @@ async function buildWorld(
       },
       new Set(state.salvageDrones?.map(({ salvageId }) => salvageId)),
     );
+    // In the tunnel the place the ship left is not around it any more (#3043).
+    const left = jumpNow()?.phase === "travel";
     spaceFinds.update(
-      state.airCaches ?? [],
-      state.shipWakes ?? [],
+      left ? [] : (state.airCaches ?? []),
+      left ? [] : (state.shipWakes ?? []),
       displayed,
       pixelsPerM(),
     );

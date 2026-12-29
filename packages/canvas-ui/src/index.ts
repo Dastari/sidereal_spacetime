@@ -662,7 +662,6 @@ export type GameUIState = {
   revision?: string;
   receipts: number;
   pending: boolean;
-  vistaId: string;
   reducedMotion: boolean;
   /** Signal lights hold still and gunfire is dimmer. */
   reducedFlash: boolean;
@@ -897,7 +896,6 @@ export type GameUIActions = FireActions &
     view: () => void;
     enter: (name: string) => void;
     rename: (name: string) => void;
-    vista: (id: string) => void;
     motion: (reduced: boolean) => void;
     flash: (reduced: boolean) => void;
     effectAmount?: (amount: number) => void;
@@ -955,7 +953,6 @@ export function createGameUI(
   scene: Scene | undefined,
   initial: GameUIState,
   initialActions: GameUIActions,
-  vistas: readonly { id: string; name: string }[],
 ) {
   let currentActions = initialActions;
   const actions = createLiveActionProxy(() => currentActions);
@@ -2666,9 +2663,6 @@ export function createGameUI(
         setLooks: actions.windowLooks,
         ideas: state.ideas,
         setIdeas: actions.ideas,
-        vistas,
-        vista: state.vistaId,
-        setVista: actions.vista,
         scale: ui.scale,
         setScale(value) {
           ui.scale = logicalUiScale(value);

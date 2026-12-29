@@ -16,7 +16,6 @@ it("keeps chat and menu below the assignment notice and yields to the deck", () 
     interior: false,
     receipts: 0,
     pending: false,
-    vistaId: "",
     reducedMotion: false,
     reducedFlash: false,
     destinations: [],
