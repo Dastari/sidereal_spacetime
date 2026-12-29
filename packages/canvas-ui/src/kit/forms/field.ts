@@ -1,3 +1,4 @@
+import { lessMotion } from "../../settings/saved";
 import { outlinePath } from "../../component-state";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { Rect } from "../../layout";
@@ -466,9 +467,7 @@ export function drawTextBox(
 
 /** Three marks that fill in turn. Still, but complete, with reduced motion. */
 export function drawPending(ui: CanvasUI, r: Rect) {
-  const reduced =
-    globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
-    false;
+  const reduced = lessMotion();
   const step = reduced ? 3 : Math.floor(performance.now() / 260) % 4;
   const c = ui.ctx;
   c.save();

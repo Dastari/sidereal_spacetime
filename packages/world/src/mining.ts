@@ -1074,7 +1074,11 @@ export function stepMiningContactCollect(ctx: Context): number {
 
   for (const pile of [...ctx.db.salvageContainer.iter()]) {
     if (picked >= MINING_LIMITS.maxContactPickupsPerStep) break;
-    if (pile.kind !== "ore_chunk" || pile.shipId || pile.expiresMicros <= now) {
+    if (
+      (pile.kind !== "ore_chunk" && !pile.id.startsWith("load:")) ||
+      pile.shipId ||
+      pile.expiresMicros <= now
+    ) {
       continue;
     }
     // Leave pieces already claimed by a tractor beam, drone, or EVA tether alone.

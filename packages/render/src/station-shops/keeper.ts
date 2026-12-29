@@ -47,7 +47,11 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
 
   /** Clothes load and the pose settles while the scene draws; the half-dressed
    * body itself is never drawn. */
-  function dressed(stage: TransformNode, done: () => boolean) {
+  function dressed(
+    stage: TransformNode,
+    done: () => boolean,
+    standing = false,
+  ) {
     return new Promise<void>((resolve) => {
       const hide = scene.onBeforeActiveMeshesEvaluationObservable.add(() => {
         for (const mesh of stage.getChildMeshes(false)) mesh.layerMask = 0;
@@ -66,6 +70,18 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         scene.onDisposeObservable.remove(gone);
         resolve();
       };
+      // The mannequin has already sampled idle. WebGPU can spend many
+      // loading ticks preparing the view without drawing the scene once.
+      // Use those ticks for standing people only. Once the scene draws,
+      // leave fitting and its timeout to the normal observer above.
+      if (standing && scene.getFrameId() === 0) {
+        const check = () => {
+          if (scene.isDisposed || disposed || scene.getFrameId() !== 0) return;
+          if (done()) finish();
+          else void framePassed(scene).then(check);
+        };
+        void framePassed(scene).then(check);
+      }
     });
   }
 
@@ -158,7 +174,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
           use: seat,
         });
       if (seat) sit();
-      await dressed(stage, ready);
+      await dressed(stage, ready, mannequin && !look.figure);
       if (seat?.kind === "bed" && !scene.isDisposed) {
         // It is down now and may stretch its legs: until then it sat on the edge.
         sit();

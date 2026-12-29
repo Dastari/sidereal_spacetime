@@ -49,7 +49,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         kind: "until",
         when: { any: [{ is: "at-helm" }, HAS_BERTH] },
         leads: "helm",
-        text: "Walk to the bridge and sit down at the helm",
+        text: "Walk to the bridge. Point at the helm chair to sit down",
       },
       {
         id: "berth",
@@ -104,7 +104,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         kind: "until",
         when: { any: [{ is: "at-helm" }, PORT_BERTH] },
         leads: "helm",
-        text: "Walk to the bridge and sit down at the helm",
+        text: "Walk to the bridge. Point at the helm chair to sit down",
       },
       {
         id: "berth",

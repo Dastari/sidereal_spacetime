@@ -36,6 +36,7 @@ export interface DeveloperDoor {
   readonly builtKey: RefObject<string | undefined>;
   readonly showStore: (store: SharedWorldStore | undefined) => void;
   readonly tryScene?: (scene: Scene, onDone: () => void) => void;
+  readonly tools: NonNullable<DeveloperHost["tools"]>;
   readonly refresh: () => void;
   readonly notice: (message: string) => void;
 }
@@ -147,6 +148,7 @@ export function useDeveloperMode(door: DeveloperDoor) {
         syncStationPlans: (stations, onLoaded) => {
           void syncVisibleStationPlans(connection.current, stations, onLoaded);
         },
+        tools: () => now.current.tools(),
         closed: (why) => {
           mode.current = undefined;
           const { hud, showStore, refresh, notice } = now.current;

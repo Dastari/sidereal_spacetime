@@ -25,6 +25,7 @@ import {
 } from "@sidereal/sim/cargo-containers";
 import { cannotFlyYet } from "@sidereal/sim/ship-new";
 import type { HullButton } from "@sidereal/sim/structure/from-ship";
+import type { FireSceneRow } from "@sidereal/sim/ship-fire";
 import type { ActionVerb } from "@sidereal/sim/object-actions";
 import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
 import {
@@ -44,7 +45,7 @@ import {
   prefabStorageSocketKey,
   type PrefabShipBinding,
 } from "./container-selection";
-import type { EvaAction } from "./eva";
+import { doorPanelAction, type EvaAction } from "./eva";
 import {
   boxAt,
   boxGapM,
@@ -232,6 +233,11 @@ export interface ShipTipsInput {
   ownersOnly?: (objectId: string) => boolean;
   /** With a controller there is no pointer: the way the character looks takes its place. */
   byFacing?: boolean;
+  /** Extinguisher boards are separate from the prefab furniture. */
+  fireScene?: readonly Pick<
+    FireSceneRow,
+    "kind" | "id" | "x" | "y" | "dx" | "dy"
+  >[];
   /** Crates in reach, as the server disclosed them. */
   containers: readonly { id: string; name: string; placedObjectId: string }[];
   /** What one of them does in one press, beside opening it. */
@@ -439,6 +445,12 @@ export function shipTips(input: ShipTipsInput): {
       { door } = button;
     const id = `panel:${button.deviceId}`;
     const offers = [buttonOffer(button)];
+    if (
+      button.airlock ||
+      button.door ||
+      logic?.doors.some((d) => doorPanelAction(logic, button, d.doorId))
+    )
+      offers[0]!.passage = true;
     if (input.owner) {
       const nearest = logic?.doors
         .filter((d) => away(...d.center) <= DOOR_BUTTON_REACH_M)
@@ -462,6 +474,22 @@ export function shipTips(input: ShipTipsInput): {
     }
   }
 
+  function wallStorage(placedObjectId: string) {
+    const board = input.fireScene?.find(
+      (f) => f.kind === "holder" && f.id === placedObjectId,
+    );
+    // Bottle centre and wall plate, including the sign above it. Without a
+    // known position keep the offer accessible without inventing a hit area.
+    return board
+      ? boxAt(
+          board.x + board.dx * 0.15,
+          board.y + board.dy * 0.15,
+          0.25,
+          0.4,
+          1.6,
+        )
+      : boxAt(at.x, at.y, 0, 0, 0);
+  }
   for (const row of input.containers) {
     const key =
         input.place && row.placedObjectId.startsWith(input.place)
@@ -478,7 +506,7 @@ export function shipTips(input: ShipTipsInput): {
     const box =
         crate?.box ??
         boxOf(id) ??
-        (stowed ? cargoBox(stowed, ship) : boxAt(at.x, at.y)),
+        (stowed ? cargoBox(stowed, ship) : wallStorage(row.placedObjectId)),
       name = placedName(row);
     add(id, name, box, [
       {
@@ -610,6 +638,7 @@ export function shipTips(input: ShipTipsInput): {
             front = logic?.panels.find((p) => p.deviceId === deviceId)?.front;
           offers.push({
             id: row.id,
+            passage: true,
             verb: "button",
             label: row.label,
             ...granted(
@@ -697,7 +726,7 @@ const buttonOffer = (
   label: step ?? label,
   distanceM: 0,
   reachM: LOGIC_PANEL_REACH_M,
-  ...(outside && { outside }),
+  ...(outside && { outside, passage: true }),
   run: { kind: "button", shipId, deviceId },
 });
 
@@ -778,7 +807,7 @@ export function weaponStorageTips({
     }
     return [
       {
-        ...{ id, name: row.name, box: box || boxAt(at.x, at.y) },
+        ...{ id, name: row.name, box: box || boxAt(at.x, at.y, 0, 0, 0) },
         // The server says that an arm reaches it.
         ...(!own && { farOff: true }),
         offers: [

@@ -10,7 +10,12 @@ import { LAW, isContraband, substance } from "@sidereal/content/contraband";
 type Db = Partial<
   Pick<
     ViewCtx<InferSchema<typeof world>>["db"],
-    "lawCase" | "inventoryItem" | "inventoryContainer" | "stationPlanHost"
+    | "lawCase"
+    | "crewCarry"
+    | "inventoryContainerScope"
+    | "inventoryItem"
+    | "inventoryContainer"
+    | "stationPlanHost"
   >
 >;
 
@@ -25,8 +30,19 @@ export function requireNoCase(db: Db, characterId: string, stationId: string) {
 }
 
 /** Contraband somebody has on them. */
-export const carriedContraband = (db: Db, characterId: string) =>
-  carriedItems(db, characterId, isContraband);
+export const carriedContraband = (db: Db, characterId: string) => {
+  const goods = carriedItems(db, characterId, isContraband),
+    load = db.crewCarry?.characterId.find(characterId);
+  if (load)
+    for (const scope of db.inventoryContainerScope!.by_root.filter(
+      load.subjectId,
+    ))
+      for (const item of db.inventoryItem!.by_container.filter(
+        scope.containerId,
+      ))
+        if (isContraband(item.definitionId)) goods.push(item);
+  return goods;
+};
 /** Items of some kinds that somebody has on them: worn, in the pockets, or in a bag they wear. */
 export function carriedItems(
   db: Db,

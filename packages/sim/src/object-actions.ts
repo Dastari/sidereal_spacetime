@@ -251,6 +251,8 @@ export function chooseActionTarget(input: {
   selected?: string;
   pointer?: string;
   previous?: string;
+  /** Only controls without a pointer may choose a nearby world object. */
+  nearest?: boolean;
 }): TargetChoice | undefined {
   const { targets, facing } = input,
     find = (id: string | undefined) =>
@@ -264,6 +266,7 @@ export function chooseActionTarget(input: {
   if (own) return { id: own.id, by: "near" };
   const held = targets.find((t) => t.held && t.usable);
   if (held) return { id: held.id, by: "held" };
+  if (input.nearest === false) return;
   const behindM = targets.some((t) => t.byFacing && t.usable)
     ? TURNED_AWAY_M
     : BEHIND_M;

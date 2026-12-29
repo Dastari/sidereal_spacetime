@@ -116,6 +116,7 @@ import {
 } from "./ground-items";
 import {
   createObjectOnScreenCache,
+  pickProjected,
   createScreenBounds,
   type SceneBox,
   type ScreenRect,
@@ -2499,7 +2500,11 @@ async function buildWorld(
       pickStore: factoryScene.pickStore,
       model: factoryScene.beltOrCrateModel,
     },
-    blocked: selectionBlocked,
+    // Aiming blocks clicks, but a door under the crosshair can still offer E.
+    blocked: () =>
+      state.combat?.active
+        ? !!options.blocksCameraInput?.()
+        : selectionBlocked(),
     aiming: () =>
       !!state.combat?.active && !(options.blocksCameraInput?.() ?? false),
     ...objectAsks,
@@ -6003,7 +6008,41 @@ async function buildWorld(
       scene.resetCachedMaterial();
     },
   });
+  const bodyScreen = (rect: DOMRect) => {
+    const w = engine.getRenderWidth(),
+      h = engine.getRenderHeight();
+    const p = Vector3.Project(
+      avatar.getAbsolutePosition(),
+      Matrix.Identity(),
+      scene.getTransformMatrix(),
+      camera.viewport.toGlobal(w, h),
+    );
+    return [
+      rect.left + (p.x / w) * rect.width,
+      rect.top + (p.y / h) * rect.height,
+    ] as const;
+  };
   return {
+    /** CSS pixels from the displayed body, with the same camera that projected it. */
+    evaPointer(x: number, y: number) {
+      if (
+        state.eva?.phase !== "free" ||
+        focusedBodyId ||
+        freeCamera ||
+        drag?.turns
+      )
+        return;
+      const rect = canvas.getBoundingClientRect();
+      if (x < rect.left || y < rect.top || x >= rect.right || y >= rect.bottom)
+        return;
+      const [cx, cy] = bodyScreen(rect);
+      return {
+        right: x - cx,
+        up: cy - y,
+        alpha: camera.alpha,
+        beta: camera.beta,
+      };
+    },
     updateFurnishings,
     /** The same ship with more of its rooms known (#493). It is built out of view, and the ship on
      * screen stays until the other can take its place. */
@@ -6255,21 +6294,7 @@ async function buildWorld(
         /** Screen-to-ship mapping angle (camera azimuth + ship heading), review drivers only. */
         screenAngle: camera.alpha + state.heading,
         /** The own body's position on screen (CSS pixels in the canvas), review drivers only. */
-        bodyScreen: (() => {
-          const rect = canvas.getBoundingClientRect();
-          const w = engine.getRenderWidth(),
-            h = engine.getRenderHeight();
-          const p = Vector3.Project(
-            avatar.getAbsolutePosition(),
-            Matrix.Identity(),
-            scene.getTransformMatrix(),
-            camera.viewport.toGlobal(w, h),
-          );
-          return [
-            rect.left + (p.x / w) * rect.width,
-            rect.top + (p.y / h) * rect.height,
-          ];
-        })(),
+        bodyScreen: bodyScreen(canvas.getBoundingClientRect()),
         bodies: evaCrew?.diagnostics() ?? [],
         tetherCount: evaTethers.count,
       };
@@ -6315,19 +6340,6 @@ async function buildWorld(
     setGraphicsSettings(patch: Partial<GraphicsSettings>) {
       fastSnapshot?.invalidate();
       graphics.set(patch);
-    },
-    resetGraphicsSettings() {
-      fastSnapshot?.invalidate();
-      flightActiveSet.invalidate();
-      invalidateStaticMaterials(scene);
-      graphics.reset();
-      aaFrame = scene.getFrameId();
-      antialiasing.reset();
-      worldPipelinePrewarm.invalidateTarget();
-      localLights.reset();
-      applyRenderQuality({ ...RENDER_QUALITY_DEFAULTS }, true);
-      if (backendPreference.snapshot().requested !== "auto")
-        backendPreference.set("auto");
     },
     getLocalLightBudget() {
       return localLights.snapshot();
@@ -6664,31 +6676,29 @@ async function buildWorld(
         return [{ x: p.x, y: p.y, dx, dy, status, distance }];
       });
     },
-    /** Which of these things is under the pointer. In space, where the own ship is drawn as one
-     * of many and its parts cannot be picked. */
+    /** Small controls and loose objects without a pickable mesh of their own. */
     pointedAt<T extends { id: string; box: SceneBox; part?: boolean }>(
       things: readonly T[],
+      previous?: string,
     ): T | undefined {
-      if (!pointerClient || focusedBodyId) return;
+      if (!pointerClient || focusedBodyId || drag?.turns || !things.length)
+        return;
       const rect = canvas.getBoundingClientRect(),
         x = pointerClient.x - rect.left,
         y = pointerClient.y - rect.top;
-      let best: T | undefined,
-        least = Infinity;
-      for (const thing of things) {
-        const box = this.objectOnScreen(thing).object;
+      return pickProjected(things, x, y, previous, (thing) => {
+        const [x0, y0, , x1, y1] = thing.box;
         if (
-          !box ||
-          x < box.x ||
-          y < box.y ||
-          x > box.x + box.w ||
-          y > box.y + box.h
+          !state.eva &&
+          !placeShown(
+            (x0 + x1) / 2,
+            (y0 + y1) / 2,
+            arrivals.ownDeckY ?? avatar.position.y,
+          )
         )
-          continue;
-        const off = Math.hypot(x - box.x - box.w / 2, y - box.y - box.h / 2);
-        if (off < least) [best, least] = [thing, off];
-      }
-      return best;
+          return;
+        return this.objectOnScreen(thing).object;
+      });
     },
     /** The pile under the pointer, for whoever flies a ship. */
     salvageAtPointer() {

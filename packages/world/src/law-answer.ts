@@ -16,6 +16,7 @@ import { markShipFlightDirty } from "./construction-flight-dirty";
 import { transaction } from "./inventory";
 import { lawRoomsOf, letOut, roomOf } from "./law";
 import { caseGoods, caseAt } from "./law-case";
+import { afterInspection } from "./crew-carry";
 import { spendItemUnit } from "./medkit-use";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { placeInStationRoom, requireFree } from "./station-plan-host";
@@ -77,7 +78,10 @@ export function answerLaw(
           cause,
           "confiscated",
         );
-    if (goods.length) markShipFlightDirty(ctx, a.actor.shipId);
+    if (goods.length) {
+      afterInspection(ctx, a.actor.id, goods);
+      markShipFlightDirty(ctx, a.actor.shipId);
+    }
 
     const fine = args.choice === "pay" ? BigInt(row.fine) : 0n;
     const wallet = fine

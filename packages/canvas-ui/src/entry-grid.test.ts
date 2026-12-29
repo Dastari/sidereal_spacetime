@@ -39,7 +39,7 @@ function fixture(fail = false) {
   return { canvas, view, worker, start };
 }
 
-it("transfers once, redraws the static sky only on resize and stops on world entry", () => {
+it("parks the transferred layers on entry and resumes them without a new worker", () => {
   const { canvas, view, worker, start } = fixture();
   const [field] = canvas.before.mock.calls[0]!;
   view.draw(false, true);
@@ -59,6 +59,19 @@ it("transfers once, redraws the static sky only on resize and stops on world ent
   );
   view.light({ x: 5, y: 10, w: 200, h: 12 }, 1, 64);
   expect(bar.hidden).toBe(false);
+  view.hide();
+  expect(field.hidden && lights.hidden && bar.hidden).toBe(true);
+  expect(worker.postMessage).toHaveBeenLastCalledWith({ pause: true });
+  const paused = worker.postMessage.mock.calls.length;
+  view.hide();
+  expect(worker.postMessage).toHaveBeenCalledTimes(paused);
+  expect(worker.terminate).not.toHaveBeenCalled();
+  view.draw(true, true);
+  expect(lights.hidden).toBe(false);
+  expect(worker.postMessage).toHaveBeenLastCalledWith(
+    expect.objectContaining({ w: 720 }),
+  );
+  expect(start).toHaveBeenCalledOnce();
   view.draw(false, true);
   expect(worker.terminate).toHaveBeenCalledOnce();
   expect(bar.remove).toHaveBeenCalledOnce();
@@ -68,7 +81,7 @@ it("transfers once, redraws the static sky only on resize and stops on world ent
   expect(start).toHaveBeenCalledTimes(2);
   view.hide();
   expect(field.hidden).toBe(true);
-  expect(worker.terminate).toHaveBeenCalledTimes(2);
+  expect(worker.terminate).toHaveBeenCalledOnce();
   view.dispose();
   expect(worker.terminate).toHaveBeenCalledTimes(2);
 });

@@ -62,6 +62,7 @@ import {
   requireShipOperator,
 } from "./ship-operator";
 import { WALK_STEP_MICROS } from "@sidereal/sim/walking-catch-up";
+import { carryAcross } from "./crew-carry";
 import { saveCharacter } from "./character-place";
 import { settlePassengerAshore } from "./construction-passenger-authority";
 import type { StepOver } from "./crew-stance";
@@ -564,6 +565,7 @@ export function placeOnStation(
     localY: spot.y,
     sprinting: false,
   });
+  carryAcross(ctx, characterId);
   if (!old) settlePassengerAshore(ctx, characterId);
   clearControls(ctx, characterId);
   placedHere(
