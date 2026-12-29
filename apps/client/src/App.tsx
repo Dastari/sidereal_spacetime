@@ -3280,8 +3280,15 @@ export default function App({
   const heldHandheld = itemDefinitionOf(
     inventory.items.find((item) => item.equipmentSlot === "hand"),
   );
-  const fireScene =
+  const visibleFires =
     ready && c && actor?.connected ? [...c.db.visibleFireScene.iter()] : [];
+  const fireRows = useRef(visibleFires);
+  if (
+    visibleFires.length !== fireRows.current.length ||
+    visibleFires.some((f, i) => f !== fireRows.current[i])
+  )
+    fireRows.current = visibleFires;
+  const fireScene = fireRows.current;
   useEffect(() => {
     if (combat?.weaponDefinitionId === EXTINGUISHER) setCombatEnabled(true);
   }, [combat?.weaponDefinitionId]);
@@ -3290,9 +3297,7 @@ export default function App({
   useEffect(() => {
     if (fireRoom)
       setError(
-        "Fire in " +
-          fireRoom.replace(/[-_]/g, " ") +
-          " · Use an extinguisher or vent the room",
+        "Fire in " + fireRoom.replace(/[-_]/g, " ") + " · Spray or vent",
       );
   }, [fireRoom, setError]);
   const ownCombatAction =
@@ -4224,9 +4229,18 @@ export default function App({
         combat?.weaponItemId,
       ),
       reload: reloadNow && { ...reloadNow, canStop: learned("half-load") },
-      energy: combat?.energy ?? 0,
-      capacity: combat?.capacity ?? 0,
-      shotCost: combat?.shotCost ?? 0,
+      energy:
+        combat?.weaponDefinitionId === EXTINGUISHER
+          ? combat.energy * 100
+          : (combat?.energy ?? 0),
+      capacity:
+        combat?.weaponDefinitionId === EXTINGUISHER
+          ? 100
+          : (combat?.capacity ?? 0),
+      shotCost:
+        combat?.weaponDefinitionId === EXTINGUISHER
+          ? combat.shotCost * 100
+          : (combat?.shotCost ?? 0),
       kept: combat?.kept,
       lastHit,
     },
@@ -8312,7 +8326,9 @@ export default function App({
               )
             : [],
       heldCharge:
-        combat?.weaponDefinitionId === EXTINGUISHER ? combat.energy : undefined,
+        combat?.weaponDefinitionId === EXTINGUISHER
+          ? { amount: combat.energy }
+          : undefined,
       combat: {
         drawn: combatEnabled,
         active: combatEnabled && localStanceActive,

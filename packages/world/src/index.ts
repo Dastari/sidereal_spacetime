@@ -2958,7 +2958,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     combat.stepCombat(ctx);
     compartmentPressure.stepShipAtmospheres(ctx);
     if (ctx.db.roomFire.count() || ctx.db.fireSpray.count())
-      fires.stepFires(ctx);
+      fires.stepFires(ctx, previous?.last);
     stepStruck(ctx);
     combatDamage.stepDamage(ctx);
     hazards.stepShipHazards(ctx, previous?.last);

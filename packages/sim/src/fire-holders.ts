@@ -6,6 +6,8 @@ import {
 } from "@sidereal/content/ship-prefab";
 import type { PrefabCargoSocket } from "./prefab-cargo-sockets";
 import { prefabShipObjects } from "./prefab-deck-objects";
+import { canOccupyDeck } from "./construction-collision";
+import { prefabWalkFrame } from "./prefab-construction";
 import { FIRE_HOLDER } from "./ship-fire";
 
 const cached = new WeakMap<ShipPrefabDocumentV1, PrefabCargoSocket[]>();
@@ -28,6 +30,8 @@ export function fireHolders(
   for (const wall of parts.filter(
     (p) => p.sourceId.startsWith("PART_") && p.max[0] - p.min[0] > 1,
   )) {
+    // The aft end of the original corridor is a service bay outside the standing deck.
+    if (wall.max[0] < -8.9) continue;
     const sign = wall.min[1] > 0 ? -1 : 1;
     const y = sign < 0 ? wall.min[1] : wall.max[1];
     for (let x = wall.min[0] + 0.5; x <= wall.max[0] - 0.5; x += 0.5) {
@@ -58,6 +62,8 @@ export function fireHolders(
       });
     }
   }
+  const compact = doc.id.includes(".xs.") || doc.id.endsWith(".shuttle-plan");
+  const frame = compact ? prefabWalkFrame(doc, catalog) : undefined;
   for (const edge of [...interior.partitions, ...interior.exteriorWalls]) {
     if (edge.type !== "wall.full") continue;
     const [x0, y0] = edge.a,
@@ -81,6 +87,7 @@ export function fireHolders(
       const clear = (d: number, r: number) =>
         parts.every(
           (p) =>
+            p.view === "flight" ||
             p.min[2] > 1.9 ||
             p.max[2] < 0.25 ||
             p.min[0] > x + dx * d + r ||
@@ -89,8 +96,8 @@ export function fireHolders(
             p.max[1] < y + dy * d - r,
         );
       if (
-        !clear(0.36, 0.25) ||
-        !clear(0.86, 0.33) ||
+        !clear(0.36, compact ? 0.18 : 0.25) ||
+        (!compact && !clear(0.86, 0.33)) ||
         interior.doors.some(
           (d) =>
             Math.hypot(
@@ -104,7 +111,7 @@ export function fireHolders(
                 Math.min(d.a[1], d.b[1]) - y,
                 y - Math.max(d.a[1], d.b[1]),
               ),
-            ) < 0.8,
+            ) < (compact ? 0.45 : 0.8),
         )
       )
         continue;
@@ -115,7 +122,7 @@ export function fireHolders(
         room: room.id,
         centreM: local(x + dx * depth, y + dy * depth),
         facing: dx ? (dx > 0 ? "fore" : "aft") : dy > 0 ? "port" : "starboard",
-        approachesM: [0.85, 1, 0.7, 1.15].flatMap((d) =>
+        approachesM: [0.85, 1, 0.7, 1.15, 0.55, 0.5].flatMap((d) =>
           [0, 0.2, -0.2].map((shift) =>
             local(x + dx * d + dy * shift, y + dy * d + dx * shift),
           ),
@@ -145,10 +152,21 @@ export function fireHolders(
             Math.hypot(
               s.centreM[0] - o.centreM[0],
               s.centreM[1] - o.centreM[1],
-            ) > 1.5,
+            ) > (compact ? 0.85 : 1.5),
         ),
       )
-      .sort((a, b) => score(a) - score(b))[0];
+      .sort((a, b) => score(a) - score(b))
+      .find(
+        (s) =>
+          !frame ||
+          s.approachesM.some((position) =>
+            canOccupyDeck(
+              frame,
+              { shipId: frame.shipId, deckId: frame.deckId, position },
+              0.3,
+            ),
+          ),
+      );
     if (best) out.push({ ...best, key: key + "/" + FIRE_HOLDER });
   }
   cached.set(doc, out);

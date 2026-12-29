@@ -6,6 +6,7 @@
  * Then the ship itself is changed: each room gets a name of its own, and the same must hold for the
  * names, the machines and the furniture of the rooms.
  */
+import { planToShip } from "../packages/sim/src/prefab-cargo-sockets";
 import { equipBottle, fightFire } from "./fire-smoke";
 import assert from "node:assert/strict";
 import { DbConnection, tables } from "../packages/net/src/generated";
@@ -232,6 +233,30 @@ export async function visitorRoomsSmoke(options: {
     const hidden = design.rooms.filter((room) => !ofShip().includes(room));
     assert.deepEqual(hidden.flatMap(found), [], "nothing of the hidden rooms");
     const fire = await fightFire(host.c, guest.c, spy, bottles, options);
+    // A fire beyond the guest's room knowledge must never appear on the wire.
+    host.c.subscriptionBuilder().subscribe(tables.visibleFireScene);
+    const unseen = hidden[0]!;
+    const [l, b, r, t] = unseen.rect;
+    const [x, y] = planToShip(design)((l + r) / 2, (b + t) / 2);
+    write(
+      `UPDATE character SET local_x = ${x}, local_y = ${y} WHERE id = '${host.actor().id}'`,
+    );
+    await host.c.reducers.enterDeveloper({});
+    await host.c.reducers.startFireHere({});
+    await host.c.reducers.leaveDeveloper({});
+    await wait(
+      () =>
+        [...host.c.db.visibleFireScene.iter()].some(
+          (row) => row.roomId === unseen.id && row.kind === "fire",
+        ),
+      "captain sees the other fire",
+    );
+    assert(
+      ![...spy.db.visibleFireScene.iter()].some(
+        (row) => row.roomId === unseen.id,
+      ),
+      "the guest cannot see the fire through a shut room",
+    );
     await visitorRepairSmoke(host.c, spy, shipId, write, wait);
     return {
       fire,

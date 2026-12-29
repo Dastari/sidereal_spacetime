@@ -423,7 +423,10 @@ export function socketsOf(
       socket,
       name: piece?.name ?? "Storage",
       // One that comes with the room, and not from the list, stands where it stood.
-      id: piece?.id ?? `${socket.designId}@${middle.join()}`,
+      id:
+        socket.designId === "extinguisher-holder"
+          ? socket.key
+          : (piece?.id ?? `${socket.designId}@${middle.join()}`),
     };
   });
 }

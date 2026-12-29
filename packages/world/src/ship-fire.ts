@@ -1,4 +1,5 @@
 import { visibleStationHolders } from "./station-extinguishers";
+import { isOwnStation } from "./own-station";
 import { stationPlace } from "./station-visit";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -14,12 +15,12 @@ import { partDistanceM, partPoint } from "@sidereal/sim/ship-defense";
 import {
   burn,
   EXTINGUISHER,
+  FIRE_HOLDER,
   FIRE,
   SPRAY_MS,
   sprayHits,
   type FireSceneRow,
 } from "@sidereal/sim/ship-fire";
-import { FIRE_HOLDER } from "@sidereal/sim/ship-fire";
 
 import type world from "./index";
 import {
@@ -91,6 +92,7 @@ function light(
 }
 
 export function igniteAt(ctx: Context, shipId: string, x: number, y: number) {
+  if (isOwnStation(ctx.db, shipId)) return false;
   const roomId = characterCompartmentId(ctx, { shipId, localX: x, localY: y });
   if (!roomId) return false;
   const deck = [...ctx.db.constructionDeck.by_instance.filter(shipId)].find(
@@ -202,7 +204,7 @@ function advance(ctx: Context, row: Fire, now: bigint) {
     return;
   }
   // Never replay elapsed wall time as unattended damage after a restart.
-  if (now - row.updatedMicros < SECOND) return;
+  if (now / SECOND <= row.updatedMicros / SECOND) return;
   const binding = shipPrefabBinding(db, shipId);
   if (
     !binding ||
@@ -283,11 +285,12 @@ function advance(ctx: Context, row: Fire, now: bigint) {
     updatedMicros: now,
   });
 }
-export function stepFires(ctx: Context) {
+export function stepFires(ctx: Context, previous?: bigint) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   for (const row of [...ctx.db.fireSpray.iter()])
     if (row.untilMicros <= now) ctx.db.fireSpray.id.delete(row.id);
-  for (const row of [...ctx.db.roomFire.iter()]) advance(ctx, row, now);
+  if (previous === undefined || previous / SECOND !== now / SECOND)
+    for (const row of [...ctx.db.roomFire.iter()]) advance(ctx, row, now);
 }
 
 export function sprayExtinguisher(
@@ -327,7 +330,10 @@ export function sprayExtinguisher(
   const seconds = Math.min(SPRAY_MS / 1000, energy * FIRE.duration);
   const next = {
     itemId,
-    energy: Math.max(0, energy - seconds / FIRE.duration),
+    energy:
+      energy - seconds / FIRE.duration < 1e-9
+        ? 0
+        : energy - seconds / FIRE.duration,
     checkpointMicros: now,
     lastShotMicros: now,
     revision: args.expectedRevision + 1n,
@@ -432,6 +438,7 @@ export function visibleFireScene(ctx: Reader): Required<FireSceneRow>[] {
       ax = scope.accessX - x,
       ay = scope.accessY - y,
       d = Math.hypot(ax, ay);
+    if (!d) continue;
     const bottle = [
       ...ctx.db.inventoryItem.by_container.filter(containerId),
     ][0];

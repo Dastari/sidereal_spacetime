@@ -658,7 +658,7 @@ export type SceneState = {
   /** Voxel crew: the r001 item in the authoritative hand (its inventory definition's crewItemId);
    * null = empty hand, omitted = follow the cosmetic weapon (previews). */
   heldItem?: string | null;
-  heldCharge?: number;
+  heldCharge?: { amount: number; broken?: boolean };
   /** The local character's id (combat actions of this body drive the local crew). */
   selfCharacterId?: string;
   /** Moments of handheld weapon effects, for sound. */

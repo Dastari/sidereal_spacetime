@@ -203,7 +203,10 @@ export function combatView(ctx: ReadContext) {
       item?.definitionId === EXTINGUISHER
         ? {
             capacity: 1,
-            shotCost: SPRAY_MS / 1000 / FIRE.duration,
+            shotCost: Math.min(
+              energy?.energy || 1,
+              SPRAY_MS / 1000 / FIRE.duration,
+            ),
             cooldownMs: SPRAY_MS,
             rangeMeters: FIRE.distance,
           }

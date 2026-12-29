@@ -88,7 +88,9 @@ export function useItemInternal(
     const held = a.data.items.find(
       (i) => i.equipmentSlot === "hand" && i.definitionId === EXTINGUISHER,
     );
-    if (effect.service === "water" && held && targetItemId === held.id) {
+    if (effect.service === "water" && targetItemId) {
+      if (!held || targetItemId !== held.id)
+        fail("Hold the extinguisher to refill it");
       const charge = ctx.db.weaponEnergy.itemId.find(held.id);
       if (!charge || charge.energy >= 1) fail("Extinguisher already full");
       ctx.db.weaponEnergy.itemId.update({

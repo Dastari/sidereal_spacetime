@@ -1,6 +1,13 @@
 import { test, expect } from "vitest";
-import { PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import {
+  PREFAB_SHIPS,
+  SHIP_PLANS,
+  STATION_PLANS,
+  RETIRED_SHIPS,
+} from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { canOccupyDeck } from "./construction-collision";
+import { prefabWalkFrame } from "./prefab-construction";
 import { fireHolders } from "./fire-holders";
 import { FIRE, burn, sprayHits } from "./ship-fire";
 
@@ -14,8 +21,25 @@ test("pressure and absence put fires out and the nozzle must point at the fire",
 });
 test("two wall holders with an approach on crewed plans", () => {
   const catalog = defaultPrefabComponentCatalog();
-  const missing = PREFAB_SHIPS.filter(
-    (doc) => doc.rooms.length && fireHolders(doc, catalog).length !== 2,
-  ).map((doc) => doc.id);
+  const missing = [
+    ...PREFAB_SHIPS,
+    ...SHIP_PLANS,
+    ...RETIRED_SHIPS,
+    ...STATION_PLANS,
+  ]
+    .filter((doc) => {
+      const frame = prefabWalkFrame(doc, catalog);
+      const usable = fireHolders(doc, catalog).filter((h) =>
+        h.approachesM.some((position) =>
+          canOccupyDeck(
+            frame,
+            { shipId: frame.shipId, deckId: frame.deckId, position },
+            0.3,
+          ),
+        ),
+      );
+      return usable.length !== 2;
+    })
+    .map((doc) => doc.id);
   expect(missing).toEqual([]);
 });

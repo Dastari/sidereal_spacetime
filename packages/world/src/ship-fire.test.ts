@@ -3,6 +3,7 @@ import { FIRE } from "@sidereal/sim/ship-fire";
 import { STATION_PLANS } from "@sidereal/content/station-plan";
 import { compileStation } from "@sidereal/sim/station-structure";
 import { createWorldTestContext } from "./module-test-harness";
+import { giveItems } from "./rules/quests";
 import { saveCharacter } from "./character-place";
 import { forgetShipPrefabs } from "./ship-logic";
 import { igniteAt, stepFires, visibleFireScene } from "./ship-fire";
@@ -22,7 +23,9 @@ function aboard() {
       b.placedObjectId.endsWith("/extinguisher-holder"),
     );
   expect(boxes()).toHaveLength(2);
-  const box = boxes()[0]!,
+  const box = boxes().find((b) =>
+      b.placedObjectId.endsWith(":helm/extinguisher-holder"),
+    )!,
     { accessX: x, accessY: y } = db.inventoryContainerScope.containerId.find(
       box.containerId,
     )!;
@@ -120,6 +123,26 @@ test("an empty holder stays empty across upgrades and an empty ship cannot burn 
   expect(left.energy).toBeLessThan(1);
   pulse();
   expect(db.weaponEnergy.itemId.find(bottle.id)).toEqual(left);
+  harness.withReducerTx(session.auth, (ctx) =>
+    giveItems(ctx, characterId, [{ item: "distilled-water", count: 1 }]),
+  );
+  const water = [...db.inventoryItem.by_character.filter(characterId)].find(
+    (i) => i.definitionId === "distilled-water",
+  )!;
+  const expectedRevision =
+    db.inventoryState.characterId.find(characterId)!.revision;
+  harness.withReducerTx(session.auth, (ctx) =>
+    api.useInventoryItem(ctx, {
+      itemId: water.id,
+      targetItemId: bottle.id,
+      expectedRevision,
+      operationId: "fill-bottle-test",
+    }),
+  );
+  expect(db.weaponEnergy.itemId.find(bottle.id)!.energy).toBe(1);
+  expect(db.inventoryItem.id.find(water.id)?.quantity ?? 0).toBe(
+    water.quantity - 1,
+  );
   world.disconnectPlayer(session);
   const before = [...db.shipComponentDamage.by_ship.filter(shipId)];
   for (let i = 0; i < FIRE.unattended; i++) step();
@@ -138,3 +161,47 @@ test("station holders face accessible public rooms", () => {
       ).toBe("public");
   }
 });
+
+test("a shut bridge door buys time and an open one carries the fire", () => {
+  for (const open of [true, false]) {
+    const { world, harness, db, fire, step, shipId } = aboard();
+    const root = fire(),
+      fires = () => [...db.roomFire.by_ship.filter(shipId)];
+    expect(root.roomId).toBe("bridge");
+    harness.withReducerTx(world.operatorAuth, (ctx) => {
+      ctx.db.constructionDoor.insert({
+        id: "d-bridge",
+        instanceId: shipId,
+        deckId: root.deckId,
+        x: 0,
+        y: 0,
+        quarterTurns: 0,
+        fraction: 0,
+        targetOpen: false,
+        blocked: false,
+        moving: false,
+        revision: 1n,
+      });
+      ctx.db.roomFire.id.update({ ...root, age: FIRE.spreadOpen - 1 });
+    });
+    step();
+    expect(fires()).toHaveLength(1);
+    harness.withReducerTx(world.operatorAuth, (ctx) => {
+      const door = ctx.db.constructionDoor.id.find("d-bridge")!;
+      if (open)
+        ctx.db.constructionDoor.id.update({
+          ...door,
+          fraction: 1,
+          targetOpen: true,
+        });
+      else
+        ctx.db.roomFire.id.update({
+          ...ctx.db.roomFire.id.find(root.id)!,
+          age: FIRE.spreadClosed - 1,
+        });
+    });
+    step();
+    expect(fires()).toHaveLength(2);
+    expect(db.constructionDoor.id.find("d-bridge")!.targetOpen).toBe(open);
+  }
+}, 120000);
