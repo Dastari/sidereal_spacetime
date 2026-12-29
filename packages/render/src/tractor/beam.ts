@@ -263,7 +263,7 @@ export function createTractorBeam(batch: () => FeelBatch) {
       // Round the back of the load. Open until it has caught.
       const p = mid[n - 1]!,
         r = field(m, 1),
-        close = 1.42 * m.grip;
+        close = 1.15 * m.grip;
       side.set(
         p.side.x * Math.cos(a) + p.over.x * Math.sin(a),
         p.side.y * Math.cos(a) + p.over.y * Math.sin(a),
@@ -425,7 +425,7 @@ export function createTractorBeam(batch: () => FeelBatch) {
       for (let i = 0; i < 9; i++) {
         const u = i / 8,
           // From the wrist in front of the load, over its shoulder, to the far side.
-          w = -1.35 + u * (1.1 + 1.35 * m.grip),
+          w = -1.12 + u * (0.95 + 1.25 * m.grip),
           open = 1 + 0.55 * (1 - m.grip) * u;
         put(
           ...([i, p.at, side, Math.cos(w) * r * open] as const),
@@ -491,7 +491,7 @@ export function createTractorBeam(batch: () => FeelBatch) {
       if (m.power <= 0.004 || m.reach <= 0.01) return;
       length = Math.max(0.5, Vector3.Distance(m.from, m.to) + m.arch);
       const n = Math.max(
-        8,
+        12,
         Math.min(18, Math.round((6 + length / 2.4) * (0.5 + 0.5 * m.detail))),
       );
       if (m.lines) core(m, n, time, scale);

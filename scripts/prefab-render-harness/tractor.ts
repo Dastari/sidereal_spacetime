@@ -171,8 +171,8 @@ async function main() {
     wide: look(27, -1, 0, 26, 0.32, -Math.PI / 2),
     near: look(29, 7, 1, 16, 0.5, -Math.PI / 2),
     bow: look(29, -3, 1, 23, 0.45, -Math.PI / 2),
-    door: look(15, -12, 1.5, 9, 0.86, 0),
-    hold: look(10.5, -8, 1, 6.2, 0.62, 0, true),
+    door: look(14, -9.5, 1, 7.6, 0.8, 0),
+    hold: look(11, -7.4, 1, 5, 0.6, 0, true),
     side: look(20, -14, 0, 17, 0.5, -Math.PI / 2),
   };
   function filmed(t: number): View {
@@ -260,7 +260,7 @@ async function main() {
         },
       });
     }
-    const [lx, ly] = local(20, -3),
+    const [lx, ly] = local(41, 0),
       works = loads.length > 0;
     Object.assign(state, {
       ...{

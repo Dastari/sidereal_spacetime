@@ -444,7 +444,8 @@ export function createTractor(scene: Scene, changed: () => void) {
     beam.light(Shape.Glow, along, 0.62 * scale, colour, 0.95 * beat, 0.7);
     if (!marked) return;
     const wave = plain ? 0 : 0.06 * Math.sin(time * 3.2);
-    along.set(foot!.x, foot!.y + 0.3, foot!.z);
+    // Over the parts beside it, so that nothing cuts it.
+    along.set(foot!.x, foot!.y + 1.7, foot!.z);
     out.set(1, 0, 0);
     from.set(0, 0, 1);
     beam.ring(
@@ -460,6 +461,7 @@ export function createTractor(scene: Scene, changed: () => void) {
         28,
       ] as const),
     );
+    along.y -= 1.4;
     beam.patch(along, up, 3.4, tint, 0.55);
   }
 }
