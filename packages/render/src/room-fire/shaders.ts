@@ -174,7 +174,8 @@ void main(){
     float soot=inside(d,0.68,0.3)*0.62;
     // How deep it went stands in the tint: a small fire leaves brown and grey, a large one black.
     float deep=tint.r;
-    float cover=max(burnt*mix(0.8,0.98,deep),soot*mix(0.6,1.0,deep))*power;
+    // Where the surface below is burnt itself (tint.g), only the glow is left to draw.
+    float cover=max(burnt*mix(0.8,0.98,deep),soot*mix(0.6,1.0,deep))*power*(1.0-tint.g);
     vec3 col=mix(vec3(0.085,0.05,0.032),mix(vec3(0.10,0.075,0.06),vec3(0.020,0.017,0.017),deep),burnt);
     float ash=smoothstep(0.58,0.78,grain)*burnt*mix(0.4,0.22,deep);
     col=mix(col,vec3(0.17,0.16,0.155),ash);
@@ -357,7 +358,8 @@ fn look(p: vec2f, shape: f32, beside: f32, tint: vec3f, power: f32, age: f32, se
     let burnt = inside(d+0.34*(grain-0.5),0.42,0.09);
     // How deep it went stands in the tint: a small fire leaves brown and grey, a large one black.
     let deep = tint.r;
-    let cover = max(burnt*mix(0.8,0.98,deep),inside(d,0.68,0.3)*0.62*mix(0.6,1.0,deep))*power;
+    // Where the surface below is burnt itself (tint.g), only the glow is left to draw.
+    let cover = max(burnt*mix(0.8,0.98,deep),inside(d,0.68,0.3)*0.62*mix(0.6,1.0,deep))*power*(1.0-tint.g);
     var col: vec3f = mix(vec3f(0.085,0.05,0.032),mix(vec3f(0.10,0.075,0.06),vec3f(0.020,0.017,0.017),deep),burnt);
     col=mix(col,vec3f(0.17,0.16,0.155),smoothstep(0.58,0.78,grain)*burnt*mix(0.4,0.22,deep));
     // Cracks that still glow.

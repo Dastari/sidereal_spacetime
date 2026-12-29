@@ -1018,13 +1018,14 @@ export async function loadAuthoredStudy(
               ]);
             let group = groups.get(key);
             if (!group) {
+              const material = options.surfaces!.material(region, pooled);
               group = {
                 geometry: { key, positions: [], normals: [], indices: [] },
-                material: options.surfaces!.material(region, pooled),
+                material,
                 ranges: [],
                 region,
                 materialKey: canonical(["surface", region]),
-                surface: options.surfaces!.start(light),
+                surface: options.surfaces!.start(light, material),
               };
               groups.set(key, group);
             }
