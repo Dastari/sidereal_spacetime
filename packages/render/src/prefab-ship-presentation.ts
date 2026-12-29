@@ -391,6 +391,23 @@ export async function loadPrefabShipPresentation(
     const local =
       !visualVariant && sessionTemplate(scene.getEngine().getRenderingCanvas());
     if (!visualVariant && !local) controls.plume = engineLight(scene, doc);
+    const holdModule = doc.rooms.some((r) => r.tallHold)
+      ? import("./albatross-hall")
+      : undefined;
+    const bowModule =
+      doc.id === "ind.s.station-core"
+        ? import("./prefab-ship/bow-door")
+        : undefined;
+    const usesStructure =
+      !visualVariant && !local && usesShipStructure(scene, doc);
+    const structureDoorsModule = usesStructure
+      ? import("./structure/doors")
+      : undefined;
+    const wayfarerAccessModule =
+      !usesStructure &&
+      (isWayfarerHullAccessProfile(doc) || isWayfarerAccessProfile(doc))
+        ? import("./prefab-ship/wayfarer-access-doors")
+        : undefined;
     const view = await createPrefabShipView(scene, doc, {
       playback: controls,
       localTemplate: local ? { ...local, playback: controls } : undefined,
@@ -408,20 +425,13 @@ export async function loadPrefabShipPresentation(
       accessResolver,
     });
     cleanups.push(() => view.dispose());
-    const hold = doc.rooms.some((r) => r.tallHold)
-      ? await (
-          await import("./albatross-hall")
-        ).attachHall(scene, view.root, doc)
+    const hold = holdModule
+      ? await (await holdModule).attachHall(scene, view.root, doc)
       : undefined;
     if (hold) cleanups.push(hold.dispose);
-    const bow =
-      doc.id === "ind.s.station-core"
-        ? (await import("./prefab-ship/bow-door")).createBowDoor(
-            scene,
-            view.root,
-            doc.theme,
-          )
-        : undefined;
+    const bow = bowModule
+      ? (await bowModule).createBowDoor(scene, view.root, doc.theme)
+      : undefined;
     if (bow) {
       bow.setInside(interior);
       cleanups.push(bow.dispose);
@@ -436,15 +446,14 @@ export async function loadPrefabShipPresentation(
       },
     );
     cleanups.push(() => exhaust.dispose());
-    const structureDoors =
-      !visualVariant && !local && usesShipStructure(scene, doc)
-        ? (await import("./structure/doors")).createStructureDoors
-        : undefined;
+    const structureDoors = structureDoorsModule
+      ? (await structureDoorsModule).createStructureDoors
+      : undefined;
     let doors = structureDoors
       ? structureDoors(scene, view.root, doc, catalog, { controls })
       : isWayfarerHullAccessProfile(doc)
         ? await (
-            await import("./prefab-ship/wayfarer-access-doors")
+            await wayfarerAccessModule!
           ).createWayfarerHullAccessDoors(
             scene,
             view.root,
@@ -454,7 +463,7 @@ export async function loadPrefabShipPresentation(
           )
         : isWayfarerAccessProfile(doc)
           ? await (
-              await import("./prefab-ship/wayfarer-access-doors")
+              await wayfarerAccessModule!
             ).createWayfarerAccessDoors(scene, view.root, accessResolver!)
           : accessResolver && usesFleetAccessDoors(doc)
             ? await createFederationFleetAccessDoors(

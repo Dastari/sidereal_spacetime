@@ -1022,6 +1022,19 @@ async function buildWorld(
   options.onLoadStage?.("ship");
   installBabylonDownloads();
   fetchWorldFiles();
+  // Overlap dynamic chunk loading with engine/GPU initialization so later
+  // startup stages do not stall waiting on module fetches.
+  const remoteExteriorsModule = options.sharedWorld?.ships
+    ? import("./prefab-ship/remote-exteriors")
+    : undefined;
+  if (options.construction) {
+    for (const part of [
+      import("./prefab-ship/ship-view"),
+      import("./prefab-ship/doors"),
+      import("./prefab-ship/logic-panels"),
+    ])
+      void part.catch(() => {});
+  }
   loadProgress.begin("space");
   let initialStateApplied = false;
   let backendStorage: Storage | undefined;
@@ -1480,6 +1493,7 @@ async function buildWorld(
       !!docksNow?.ships.some((s) => s.berthId === id && s.phase === "docked"),
   };
   let vesselPresented = !!(options.construction || options.station);
+  let ownExteriorDeferred = vesselPresented;
   const onCameraFault = ({ kind, at, away, floorM }: CameraFault) =>
     fxPlayer?.feel.droneLoss({
       loss: kind === "break" ? "camera" : "wires",
@@ -1490,49 +1504,53 @@ async function buildWorld(
       deck: floorM,
     });
   let leavingStation = () => {};
-  const sharedExteriors = sharedShips
-    ? await import("./prefab-ship/remote-exteriors").then(
-        ({ createRemoteShipExteriors }) =>
-          createRemoteShipExteriors(scene, sharedShips.store, {
-            viewDependentDetail: true,
-            stagePrototypes: true,
-            localShipId: () =>
-              vesselPresented ? sharedShips.localShipId() : undefined,
-            warmShipId: sharedShips.warmShipId,
-            exteriorLogic: sharedShips.exteriorLogic,
-            accessResolver: publishedAccessBytes,
-            covers: sharedShips.covers,
-            wounds: sharedShips.wounds,
-            onCoversChanged: () => {
-              flightActiveSet.invalidate();
-              fastSnapshot?.invalidate();
-            },
-            onLeave: () => {
-              appearances.settle();
-              leavingStation();
-            },
-            destroyed: (at, radius) =>
-              salvagePiles.wreckAt(state.salvagePiles ?? [], at, radius),
-            stretch: (id, root, pose, x, z, nowMs) =>
-              jumpStretches.other(
-                id,
-                root,
-                state.reducedMotion ? [] : gatesNow?.waves,
-                pose,
-                x,
-                z,
-                nowMs / 1000,
-              ),
-            hidden: (id) => environment.jumpCovers || inTheLight.has(id),
-            heightM: (id) => {
-              const ship = docksNow?.landed?.find((s) => s.shipId === id);
-              return ship ? padLiftM - ship.dropM : 0;
-            },
-            onError: (error) =>
-              console.warn("remote ship exterior unavailable", error),
-          }),
-      )
-    : undefined;
+  const initSharedExteriors = (
+    createRemoteShipExteriors: (typeof import("./prefab-ship/remote-exteriors"))["createRemoteShipExteriors"],
+  ) =>
+    createRemoteShipExteriors(scene, sharedShips!.store, {
+      viewDependentDetail: true,
+      stagePrototypes: true,
+      localShipId: () =>
+        vesselPresented ? sharedShips!.localShipId() : undefined,
+      warmShipId: sharedShips!.warmShipId,
+      deferOwnExterior: () => ownExteriorDeferred && vesselPresented,
+      exteriorLogic: sharedShips!.exteriorLogic,
+      accessResolver: publishedAccessBytes,
+      covers: sharedShips!.covers,
+      wounds: sharedShips!.wounds,
+      onCoversChanged: () => {
+        flightActiveSet.invalidate();
+        fastSnapshot?.invalidate();
+      },
+      onLeave: () => {
+        appearances.settle();
+        leavingStation();
+      },
+      destroyed: (at, radius) =>
+        salvagePiles.wreckAt(state.salvagePiles ?? [], at, radius),
+      stretch: (id, root, pose, x, z, nowMs) =>
+        jumpStretches.other(
+          id,
+          root,
+          state.reducedMotion ? [] : gatesNow?.waves,
+          pose,
+          x,
+          z,
+          nowMs / 1000,
+        ),
+      hidden: (id) => environment.jumpCovers || inTheLight.has(id),
+      heightM: (id) => {
+        const ship = docksNow?.landed?.find((s) => s.shipId === id);
+        return ship ? padLiftM - ship.dropM : 0;
+      },
+      onError: (error) =>
+        console.warn("remote ship exterior unavailable", error),
+    });
+  let sharedExteriors:
+    | ReturnType<
+        (typeof import("./prefab-ship/remote-exteriors"))["createRemoteShipExteriors"]
+      >
+    | undefined;
   let remoteShips = sharedExteriors;
   // Stations are built before the switches exist.
   let glowOn = () => true;
@@ -1599,7 +1617,7 @@ async function buildWorld(
   cyan.emissiveColor = Color3.FromHexString("#68ded0");
   marker.material = cyan;
   marker.parent = shipRoot;
-  let imported: { meshes: AbstractMesh[] };
+  let imported: { meshes: AbstractMesh[] } = { meshes: [] };
   let installed: InstalledPlacement[] = [];
   const shipEquipment: InstalledPlacement[] = [];
   let assetFailure = false;
@@ -1634,63 +1652,82 @@ async function buildWorld(
     dispose(): void;
   }>();
   try {
-    if (options.construction) {
-      const loaded = await loadConstructionInstance(
-        scene,
-        vesselRoot,
-        options.construction,
-      );
-      deckInUse.show(loaded);
-      installed = loaded.placements;
-      imported = { meshes: loaded.meshes };
-      walkingElevation = loaded.walkingElevation;
-      constructionFrame = loaded.cameraFrame;
-      updateConstructionDoors = loaded.setDoors;
-      updateConstructionView = loaded.setView;
-      if ("dispose" in loaded) disposeConstruction = loaded.dispose;
-      prefabView = await loadPrefabShipPresentation(
-        scene,
-        vesselRoot,
-        options.construction.documentJson,
-        options.prefabVisualVariant,
-        options.construction.furnishingsJson,
-        publishedAccessBytes,
-        undefined,
-        missingFromShip,
-      );
-      if (prefabView)
-        for (const mesh of imported.meshes) mesh.setEnabled(false);
-    } else if (options.station) {
-      stationVessel = createStationVessel(scene, vesselRoot, options.station, {
-        glow: stationGlow,
-        ...stationBerths,
-        onCameraFault,
-        withPeople: withScreenPeople,
-        pageDrawing: options.pageDrawing,
-        signKit: options.signKit,
-        ...(await stationInside(redrawVessel)),
-      });
-      walkingElevation = stationVessel.walkingElevation;
-      constructionFrame = stationVessel.cameraFrame;
-      disposeConstruction = stationVessel.dispose;
-      imported = { meshes: [] };
-    } else {
-      // No authorized construction scene: the character has no vessel.
-      imported = { meshes: [] };
-      installed = [];
-    }
-    options.onLoadStage?.("environment");
-    await environment.ready;
-    loadProgress.end("space");
-    options.onLoadStage?.("crew");
+    const vesselTask = (async () => {
+      if (options.construction) {
+        const [loaded, loadedPrefab] = await Promise.all([
+          loadConstructionInstance(scene, vesselRoot, options.construction),
+          loadPrefabShipPresentation(
+            scene,
+            vesselRoot,
+            options.construction.documentJson,
+            options.prefabVisualVariant,
+            options.construction.furnishingsJson,
+            publishedAccessBytes,
+            undefined,
+            missingFromShip,
+          ),
+        ]);
+        deckInUse.show(loaded);
+        installed = loaded.placements;
+        imported = { meshes: loaded.meshes };
+        walkingElevation = loaded.walkingElevation;
+        constructionFrame = loaded.cameraFrame;
+        updateConstructionDoors = loaded.setDoors;
+        updateConstructionView = loaded.setView;
+        if ("dispose" in loaded) disposeConstruction = loaded.dispose;
+        prefabView = loadedPrefab;
+        if (prefabView)
+          for (const mesh of imported.meshes) mesh.setEnabled(false);
+      } else if (options.station) {
+        stationVessel = createStationVessel(
+          scene,
+          vesselRoot,
+          options.station,
+          {
+            glow: stationGlow,
+            ...stationBerths,
+            onCameraFault,
+            withPeople: withScreenPeople,
+            pageDrawing: options.pageDrawing,
+            signKit: options.signKit,
+            ...(await stationInside(redrawVessel)),
+          },
+        );
+        walkingElevation = stationVessel.walkingElevation;
+        constructionFrame = stationVessel.cameraFrame;
+        disposeConstruction = stationVessel.dispose;
+        imported = { meshes: [] };
+      } else {
+        // No authorized construction scene: the character has no vessel.
+        imported = { meshes: [] };
+        installed = [];
+      }
+    })();
+    const environmentTask = environment.ready.then(() => {
+      options.onLoadStage?.("environment");
+      loadProgress.end("space");
+    });
     loadProgress.begin("crew");
+    const crewTask = createVoxelCrewVisual(scene, shipRoot, undefined, {
+      shared: true,
+      onLoad: (meshes) => lightLoad(meshes),
+    });
+    const remoteExteriorsTask = remoteExteriorsModule?.then(
+      ({ createRemoteShipExteriors }) => {
+        sharedExteriors = initSharedExteriors(createRemoteShipExteriors);
+        remoteShips = sharedExteriors;
+      },
+    );
+    const [, , voxel] = await Promise.all([
+      vesselTask,
+      environmentTask,
+      crewTask,
+      remoteExteriorsTask,
+    ]);
+    options.onLoadStage?.("crew");
     {
       // Voxel crew: authored actions drive the arms. The head kit and armour follow the
       // character's appearance and equipped inventory (see customizeCrew).
-      const voxel = await createVoxelCrewVisual(scene, shipRoot, undefined, {
-        shared: true,
-        onLoad: (meshes) => lightLoad(meshes),
-      });
       crew = voxel;
       const joined = (ownJoined = createJoinedBody(scene, voxel, () =>
         refreshCrewPresentation(),
@@ -5385,6 +5422,17 @@ async function buildWorld(
       appearances.settle();
       loadProgress.end("finish");
       worldPipelinePrewarm.markFirstFrameReady();
+      if (ownExteriorDeferred) {
+        ownExteriorDeferred = false;
+        void remoteShips
+          ?.warmLocal({ inPlay: true })
+          .then(() => {
+            evaPrewarmDirty = true;
+          })
+          .catch((error) =>
+            console.warn("remote ship exterior unavailable", error),
+          );
+      }
       const damageSamples = damageShaderSamples(scene);
       moldedLightRig(scene).include([damageSamples[0]!]);
       void prepareDrawsAhead(
@@ -5410,7 +5458,10 @@ async function buildWorld(
   };
   // Prepare the disabled fans too when the player enters with all lights off.
   void prepareDrawsAhead(scene, shipLamps.prepare(), () => !scene.isDisposed);
-  await remoteShips?.warmLocal();
+  // Entering inside a ship or station hides the own remote exterior; warm it
+  // immediately after the first picture so entry is not blocked while EVA still
+  // finishes warming before the player reaches the airlock (#2888, #1904).
+  if (!ownExteriorDeferred) await remoteShips?.warmLocal();
   const gatedRenderFrame = guardTextureBindingFailure(
     createdEngine.active,
     presentationFrames.wrap(renderWorldFrame),
@@ -5703,29 +5754,31 @@ async function buildWorld(
     let prefab: PrefabShipViewHandle | undefined;
     try {
       if (!ahead) loadProgress.begin("place");
-      if (input.station) await seatStationAhead(input.station);
-      loaded = input.station
-        ? createStationVessel(scene, root, input.station, {
-            glow: stationGlow,
-            ...stationBerths,
-            onCameraFault,
-            withPeople: withScreenPeople,
-            pageDrawing: options.pageDrawing,
-            signKit: options.signKit,
-            ...(await stationInside(redrawVessel)),
-          })
-        : await loadConstructionInstance(scene, root, input.construction!);
-      if (input.construction) {
-        prefab = await loadPrefabShipPresentation(
-          scene,
-          root,
-          input.construction.documentJson,
-          options.prefabVisualVariant,
-          input.construction.furnishingsJson,
-          publishedAccessBytes,
-          ahead || state.interior || !!state.awaitingInterior,
-          missingFromShip,
-        );
+      if (input.station) {
+        await seatStationAhead(input.station);
+        loaded = createStationVessel(scene, root, input.station, {
+          glow: stationGlow,
+          ...stationBerths,
+          onCameraFault,
+          withPeople: withScreenPeople,
+          pageDrawing: options.pageDrawing,
+          signKit: options.signKit,
+          ...(await stationInside(redrawVessel)),
+        });
+      } else {
+        [loaded, prefab] = await Promise.all([
+          loadConstructionInstance(scene, root, input.construction!),
+          loadPrefabShipPresentation(
+            scene,
+            root,
+            input.construction!.documentJson,
+            options.prefabVisualVariant,
+            input.construction!.furnishingsJson,
+            publishedAccessBytes,
+            ahead || state.interior || !!state.awaitingInterior,
+            missingFromShip,
+          ),
+        ]);
         if (prefab) for (const mesh of loaded.meshes) mesh.setEnabled(false);
       }
       return {
