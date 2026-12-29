@@ -177,15 +177,20 @@ export function bankWarmup<T>(queue: T[], ready: (item: T) => boolean) {
  * a first turn before its repeats. Keep every mesh in the queue because
  * a shared effect can still draw with another vertex layout or winding. */
 export function firstFinishes(meshes: AbstractMesh[]) {
-  const first: AbstractMesh[] = [],
+  const batches: AbstractMesh[] = [],
+    first: AbstractMesh[] = [],
     repeat: AbstractMesh[] = [];
   const seen = new Set<unknown>();
   for (const mesh of meshes) {
+    if (mesh.metadata?.helmBatch) {
+      batches.push(mesh);
+      continue;
+    }
     const effect = mesh.subMeshes?.[0]?.effect ?? mesh.material ?? mesh;
     (seen.has(effect) ? repeat : first).push(mesh);
     seen.add(effect);
   }
-  return first.concat(repeat);
+  return batches.concat(first, repeat);
 }
 
 /** On deck the exterior strips are disabled. The flight shaders still
@@ -563,31 +568,8 @@ export async function loadPrefabShipPresentation(
     if (far) cleanups.push(() => far.dispose());
     const flightScale = createFlightScale(far, detail);
     let scale = Infinity;
-    if (!local && !visualVariant) {
-      let guns: ReturnType<typeof turningBatches> | undefined,
-        outside: TransformNode | undefined;
-      // After the guns were turned and their lamps set.
-      const turned = scene.onBeforeRenderObservable.add(() => {
-        if (!outside) {
-          outside = flightBank(view.root);
-          guns = outside && turningBatches(outside);
-          if (outside && interior)
-            warmFlightDraws(
-              scene,
-              view.root,
-              outside,
-              () => !disposed && interior,
-            );
-        }
-        // From afar a dish or a fan stays where it is until a corner has moved a quarter of a point.
-        if (outside?.isEnabled())
-          guns?.update(true, scale < 12 ? 0.25 / scale : 0);
-      });
-      cleanups.push(() => {
-        scene.onBeforeRenderObservable.remove(turned);
-        guns?.dispose();
-      });
-    }
+    let guns: ReturnType<typeof turningBatches> | undefined,
+      outside: TransformNode | undefined;
     const glowBatches = createShipGlowOccluders(
       scene,
       view.root,
@@ -803,6 +785,33 @@ export async function loadPrefabShipPresentation(
         },
       );
     let systems = systemsOf();
+    if (!local && !visualVariant) {
+      // Build the exterior turning batches before the first frame so the loading-cover
+      // inactive-bank prewarmer sees and compiles their WebGPU pipelines ahead of Tab.
+      outside = flightBank(view.root);
+      guns = outside && turningBatches(outside);
+      let warmedFlight = false;
+      // After the guns were turned and their lamps set.
+      const turned = scene.onBeforeRenderObservable.add(() => {
+        if (!warmedFlight) {
+          warmedFlight = true;
+          if (outside && interior)
+            warmFlightDraws(
+              scene,
+              view.root,
+              outside,
+              () => !disposed && interior,
+            );
+        }
+        // From afar a dish or a fan stays where it is until a corner has moved a quarter of a point.
+        if (outside?.isEnabled())
+          guns?.update(true, scale < 12 ? 0.25 / scale : 0);
+      });
+      cleanups.push(() => {
+        scene.onBeforeRenderObservable.remove(turned);
+        guns?.dispose();
+      });
+    }
     const shutters = createShipShutters(
       view.root,
       SHIP_THEMES[doc.theme].slots,

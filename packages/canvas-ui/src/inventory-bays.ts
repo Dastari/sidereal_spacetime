@@ -20,6 +20,7 @@ import {
   AMMO_STORE_KIND,
 } from "@sidereal/sim/ship-ammo-store";
 import { boxSide } from "@sidereal/sim/machine-box";
+import { FIRE_HOLDER } from "@sidereal/sim/ship-fire";
 import type { InventoryItem } from "./inventory";
 import { itemRarity } from "./item-frame";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
@@ -41,6 +42,7 @@ export function bayView(
       AMMO_MAGAZINE_KIND,
       TANK_PLACE_KIND,
       MACHINE_BOX_KIND,
+      FIRE_HOLDER,
     ].includes(policy.fixtureKind)
   )
     return "rack";
@@ -129,12 +131,30 @@ export function layoutBays(
 }
 
 /** The picture of a gun that hangs upright: as large as its place allows. */
-export function hangsAt(slot: ContainerSlotSpec, { box, art }: Bay) {
+export function hangsAt(slot: ContainerSlotSpec, { art }: Bay) {
   if (slot.height <= slot.width) return undefined;
   const h = art.h - 12,
     // Clearly taller than wide, or the picture would lie on its side.
-    w = Math.min(box.w - 16, h / 1.25);
+    w = Math.min(art.w - 8, h / 1.25);
   return { x: art.x + (art.w - w) / 2, y: art.y + 8, w, h };
+}
+
+/** The cells that a thing covers in its place, at the size it has in the backpack. */
+export function bayFootprint(
+  slot: ContainerSlotSpec,
+  { art }: Bay,
+  item: InventoryItem,
+): Rect {
+  const d = itemDefinitionOf(item);
+  if (!d) return art;
+  const cell = art.w / slot.width,
+    [w, h] = item.rotated ? [d.height, d.width] : [d.width, d.height];
+  return {
+    x: art.x + (item.x - slot.x) * cell + 2,
+    y: art.y + (item.y - slot.y) * cell + 2,
+    w: w * cell - 4,
+    h: h * cell - 4,
+  };
 }
 
 /** What a place is for, when nothing is in it. */
@@ -176,34 +196,33 @@ export function drawBay(
   const item = itemDefinitionOf(o.stock),
     name = bayName(slot),
     refused = o.fits === false;
-  const rarity = o.stock ? itemRarity(o.stock.definitionId) : undefined;
-  drawSlot(ui, box, {
-    empty: !o.stock,
-    hovered: o.hovered,
-    selected: o.held,
-    rarity,
-    feedback: o.fits ? "accept" : undefined,
-  });
+  // Things in a rack have a frame of their own size, so nobody takes the row for their size.
+  if (view === "stand")
+    drawSlot(ui, box, {
+      empty: !o.stock,
+      hovered: o.hovered,
+      selected: o.held,
+      rarity: o.stock ? itemRarity(o.stock.definitionId) : undefined,
+      feedback: o.fits ? "accept" : undefined,
+    });
   const c = ui.ctx;
   c.save();
   if (refused) c.globalAlpha *= 0.5;
   if (view === "rack") {
     // The same cells as in the backpack, so the size of the place is plain.
-    const w = art.w / slot.width,
-      h = art.h / slot.height;
-    if (!o.stock)
-      for (let y = 0; y < slot.height; y++)
-        for (let x = 0; x < slot.width; x++)
-          drawSlot(
-            ui,
-            {
-              x: art.x + x * w + 5,
-              y: art.y + y * h + 5,
-              w: w - 10,
-              h: h - 10,
-            },
-            { well: true },
-          );
+    const cell = art.w / slot.width;
+    for (let y = 0; y < slot.height; y++)
+      for (let x = 0; x < slot.width; x++)
+        drawSlot(
+          ui,
+          {
+            x: art.x + x * cell + 2,
+            y: art.y + y * cell + 2,
+            w: cell - 4,
+            h: cell - 4,
+          },
+          { well: true, feedback: o.fits ? "accept" : undefined },
+        );
   } else if (!o.stock) {
     drawSlot(ui, art, { well: true });
     drawIcon(

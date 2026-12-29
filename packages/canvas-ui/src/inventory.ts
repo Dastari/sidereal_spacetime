@@ -106,6 +106,7 @@ import {
 } from "@sidereal/sim/inventory-slot-policy";
 import {
   holdsWeapons,
+  carryRefusal,
   STORAGE_SHORTCUTS,
   storageShortcuts,
   type StorageShortcutId,
@@ -113,6 +114,7 @@ import {
 import {
   bayRefusal,
   bayView,
+  bayFootprint,
   drawBay,
   hangsAt,
   layoutBays,
@@ -427,6 +429,28 @@ export function stackPart(
         : {}),
   };
 }
+const masses = new WeakMap<
+  InventoryState,
+  ReturnType<typeof inventoryMass> | null
+>();
+/** Weighed once for each state: a drag asks for every cell and every frame. */
+function massOf(state: InventoryState, itemId: string) {
+  let known = masses.get(state);
+  if (known === undefined) {
+    try {
+      known = inventoryMass(
+        state,
+        itemDefinitionOf,
+        LIQUID_DENSITY_KG_PER_LITRE,
+      );
+    } catch {
+      // Partial snapshots have unknown mass. The server still checks it.
+      known = null;
+    }
+    masses.set(state, known);
+  }
+  return known?.itemMass(itemId);
+}
 export function inventoryPlacement(
   state: InventoryState,
   item: InventoryItem,
@@ -459,6 +483,14 @@ export function inventoryPlacement(
       y,
       rotated,
     });
+    if (reason) return reason;
+  }
+  // Before what is in the way: no other place helps against weight. Of a stack some still fits above.
+  if (!part && container.carried && !isCarried(state, item)) {
+    const reason = carryRefusal(
+      massOf(state, item.id) ?? 0,
+      state.carryLimitKg - state.carriedMassKg,
+    );
     if (reason) return reason;
   }
   for (const other of state.items) {
@@ -1165,6 +1197,9 @@ export function createInventoryUI(
   const windowBounds = () =>
     options?.bounds?.() ??
     (shortScreen() ? { x: 0, y: 0, w: ui.width, h: ui.height } : undefined);
+  /** A wall holder for one thing: that thing is all there is to show. */
+  const holdsOne = ({ slotPolicy }: Pick<InventoryContainer, "slotPolicy">) =>
+    bayView(slotPolicy) === "rack" && slotPolicy!.slots.length === 1;
   /** Painted height of each storage window's content. */
   const contentHeights = new Map<string, number>();
   /** A storage window is as large as what it stores needs, up to the screen. */
@@ -1177,9 +1212,11 @@ export function createInventoryUI(
       // A phone on its side puts the controls beside the grid, if both fit.
       w: shortScreen()
         ? Math.max(640, Math.min(ui.width - 16, grid + 262))
-        : c.slotPolicy
-          ? 620
-          : gridWidth(c.width),
+        : holdsOne(c)
+          ? 340
+          : c.slotPolicy
+            ? 620
+            : gridWidth(c.width),
       h: 68 + (contentHeights.get(id) ?? 142 + c.height * INVENTORY_CELL_SIZE),
     };
   }
@@ -2382,13 +2419,13 @@ export function createInventoryUI(
           itemButton(
             state,
             stock,
-            body,
+            bay && view === "rack" ? bayFootprint(slot, bay, stock) : body,
             window,
             pending,
             !matches.has(stock.id),
             navigation,
             false,
-            true,
+            view !== "rack",
             bay && view === "rack" ? hangsAt(slot, bay) : undefined,
           );
           const hit = ui.hits.at(-1)!;
@@ -2752,28 +2789,32 @@ export function createInventoryUI(
       h: 32,
     };
     const half = (readings.w - 18) / 2;
-    drawCapacity(
-      ui,
-      { ...readings, w: stackMeters ? readings.w : half },
-      container.slotPolicy ? (view ? "Places" : "Bays") : "Slots",
-      container.slotPolicy ? count : used,
-      container.slotPolicy?.slots.length ?? container.width * container.height,
-      "",
-      "grid",
-      !!view,
-    );
-    if (stackMeters) y += 40;
-    drawCapacity(
-      ui,
-      stackMeters
-        ? { ...readings, y }
-        : { ...readings, x: readings.x + half + 18, w: half },
-      personalHeader ? "Carried" : "Mass",
-      payload,
-      capacity,
-      " kg",
-      personalHeader ? "backpack" : "cargo",
-    );
+    const single = holdsOne(container);
+    if (!single) {
+      drawCapacity(
+        ui,
+        { ...readings, w: stackMeters ? readings.w : half },
+        container.slotPolicy ? (view ? "Places" : "Bays") : "Slots",
+        container.slotPolicy ? count : used,
+        container.slotPolicy?.slots.length ??
+          container.width * container.height,
+        "",
+        "grid",
+        !!view,
+      );
+      if (stackMeters) y += 40;
+      drawCapacity(
+        ui,
+        stackMeters
+          ? { ...readings, y }
+          : { ...readings, x: readings.x + half + 18, w: half },
+        personalHeader ? "Carried" : "Mass",
+        payload,
+        capacity,
+        " kg",
+        personalHeader ? "backpack" : "cargo",
+      );
+    }
     if (bulkRow) y += 42;
     if (bulk)
       drawButton(
@@ -2789,7 +2830,7 @@ export function createInventoryUI(
         },
         { icon: bulk.icon, disabled: pending || !count },
       );
-    y += bulkRow ? h + 12 : 44;
+    if (!single) y += bulkRow ? h + 12 : 44;
     if (container.takeOnly) {
       const kindLabel = nameText(
         container.salvageKind === "corpse" ? "Body" : "Salvage",
@@ -2814,7 +2855,10 @@ export function createInventoryUI(
       });
       y += 22;
     }
-    const takes = container.slotPolicy && policyTakes(container.slotPolicy);
+    const takes =
+      container.slotPolicy &&
+      !(single && count) &&
+      policyTakes(container.slotPolicy);
     if (takes) {
       const { lines } = clampLines(ui, takes, side.w, 3, 14);
       for (const line of lines) {
@@ -2830,6 +2874,7 @@ export function createInventoryUI(
       items: state.items.filter((i) => i.containerId === container.id),
       gear: state.items.filter((i) => i.equipmentSlot),
       definitionOf: itemDefinitionOf,
+      roomKg: state.carryLimitKg - state.carriedMassKg,
     });
     for (const [i, { id, label, itemId, refusal }] of shortcuts.entries()) {
       const weapon = state.items.find((item) =>
@@ -2841,7 +2886,7 @@ export function createInventoryUI(
           : id.endsWith("-armour")
             ? actions.swapOutfit && (() => actions.swapOutfit!(container.id))
             : weapon &&
-              (id === "equip-weapon"
+              (id === "equip-weapon" || id === "take-extinguisher"
                 ? () => actions.equipItem(weapon.id)
                 : actions.transferItem &&
                   (() => actions.transferItem!(weapon.id, container.id)));
@@ -2860,7 +2905,7 @@ export function createInventoryUI(
             ? "fuel"
             : id.endsWith("-armour")
               ? "shirt"
-              : id === "equip-weapon"
+              : id === "equip-weapon" || id === "take-extinguisher"
                 ? "user-check"
                 : "download",
           variant: i ? undefined : "primary",

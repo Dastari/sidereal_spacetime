@@ -10,6 +10,7 @@ import {
   suitBays,
   hatchFromInside,
   hatchFromOutside,
+  hatchMouth,
   hatchUse,
   stationHatches,
   type HatchUse,
@@ -38,7 +39,7 @@ export interface StationAirlockAction {
   label: string;
   /** Why not now. */
   refusal?: string;
-  /** From space: where the hatch is, in the world. */
+  /** From space: where its outer door is, in the world. */
   at?: readonly [number, number];
   curtain?: readonly [number, number];
 }
@@ -136,7 +137,8 @@ export function stationAirlockAction(input: {
       stationId: row.stationId,
       hatchId: hatch.id,
       label: actionText("Go into", row.name),
-      at: stationToWorld(row, berthFrame(plan, hatch).at),
+      // The outer door: the wall behind it is under a roof.
+      at: stationToWorld(row, hatchMouth(plan, hatch).at),
       refusal:
         use !== "free"
           ? USED[use]
@@ -295,7 +297,16 @@ function airlocksFrom(
         [x, y] = stationToWorld(row, at),
         dx = x - body.x,
         dy = y - body.y;
-      return { row, x, y, out, dx, dy, distance: Math.hypot(dx, dy) };
+      return {
+        row,
+        id: lock.id,
+        x,
+        y,
+        out,
+        dx,
+        dy,
+        distance: Math.hypot(dx, dy),
+      };
     });
   });
 }
@@ -329,17 +340,24 @@ export function airlockBearings(input: {
 
 /** The arrows in front of a station's hatch, in the frame of the ship the view is drawn from. */
 export function stationHatchCues(
-  stations: Iterable<StationRow>,
+  stations: readonly StationRow[],
   body: Floating | undefined,
   reference: ShipPose,
   hatches: HatchesNow,
 ) {
   if (!body) return [];
-  return airlocksFrom(stations, body, hatches)
-    .filter(({ distance }) => distance <= 45)
-    .map(({ row, x, y, out }) => {
-      const at = worldToShip(reference, [x, y]),
-        n = rotate(out, row.heading - reference.heading);
-      return { x: at[0], y: at[1], nx: n[0], ny: n[1], status: "Open" };
-    });
+  const near = hatchOutside(stations, body);
+  return (
+    airlocksFrom(stations, body, hatches)
+      // In reach its own hint with the key stands there: a second sign "Open" looked like a button.
+      .filter(
+        ({ distance, row, id }) =>
+          distance <= 45 && !(near?.row === row && near.hatch.id === id),
+      )
+      .map(({ row, x, y, out }) => {
+        const at = worldToShip(reference, [x, y]),
+          n = rotate(out, row.heading - reference.heading);
+        return { x: at[0], y: at[1], nx: n[0], ny: n[1], status: "Open" };
+      })
+  );
 }

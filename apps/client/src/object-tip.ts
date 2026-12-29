@@ -119,6 +119,9 @@ export interface TipObject {
   speaks?: boolean;
   /** Only when it is asked for: nobody passes a reactor to switch it off. */
   quiet?: boolean;
+  /** A way in that somebody floats in front of. In space the pointer steers the suit and the
+   * door is under a roof: the door is meant without pointing at it, also with a gun in hand. */
+  facingBody?: boolean;
   /** The pointer means it from any distance. */
   farOff?: boolean;
   /** Higher wins among unpointed near targets (e.g. airlock cycle over locker). */
@@ -230,6 +233,7 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
       mode === "nearest" ||
       thing.id === pointer ||
       thing.id === selected ||
+      thing.facingBody ||
       (!aiming && (personalTip(thing) || !hasTipArea(thing)))
     )
       known.set(thing.id, thing);
@@ -260,10 +264,14 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
         usable:
           !object.quiet &&
           answers(object, actions) &&
-          (mode === "nearest" || personalTip(object) || !hasTipArea(object)),
+          (mode === "nearest" ||
+            object.facingBody ||
+            personalTip(object) ||
+            !hasTipArea(object)),
         own: object.own,
         held:
           object.held ||
+          (mode !== "nearest" && object.facingBody) ||
           (mode === "pointer" && (object.carried || object.personal)),
         priority: object.priority,
         byFacing: object.byFacing,
