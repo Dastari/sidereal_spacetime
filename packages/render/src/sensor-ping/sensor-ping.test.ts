@@ -124,11 +124,19 @@ it("is made ready one small step a picture, unseen, and the first ping finds all
       drawn.push(this.renderList!.length);
     });
   let steps = 0;
+  const warmupDraws = [0, 0];
   for (; !pings.prepare(true) && steps < 200; steps++) {
     // Between two steps the game goes on, and nothing of it answers.
     expect(frame(9_000)).toBe(false);
     expect(scene.customRenderTargets).toHaveLength(0);
+    for (const [i, name] of [
+      "sensor-ping-front",
+      "sensor-ping-hologram",
+    ].entries()) {
+      if (scene.getMeshByName(name)?.isEnabled()) warmupDraws[i]!++;
+    }
   }
+  expect(warmupDraws).toEqual([1, 1]);
   expect(steps).toBeGreaterThan(5);
   expect(steps).toBeLessThan(30);
   // Never all at once, and in the end all of them.
@@ -369,6 +377,38 @@ it("caps WebGPU ping gating by 150 ms at 5 fps / 1 fps so front, fog and answers
       rock.mesh.getMaterialForRenderPass(target.renderPassId),
     ).toBeUndefined();
   } finally {
+    prewarm.dispose();
+    engine.dispose();
+  }
+});
+
+it("preserves WebGPU warmup render-pass overrides and avoids renderList churn across idle updates", () => {
+  const { engine, scene, thing, pings, frame } = world();
+  const { root, mesh } = thing("rock");
+  answersPing(root, "rock");
+  const prewarm = createWebGPUPipelinePrewarm(scene);
+  Object.defineProperty(prewarm, "supported", { value: true });
+  prewarm.ensureMeshReady = () => true;
+  const overrides: boolean[] = [];
+  prewarm.ensureTargetReady = (meshes, target) => {
+    if (!meshes.includes(mesh)) return true;
+    overrides.push(!!mesh.getMaterialForRenderPass(target.renderPassId));
+    return overrides.length >= 3;
+  };
+  try {
+    for (let i = 0; i < 50 && !pings.prepare(); i++) {
+      expect(frame(9_000)).toBe(false);
+    }
+    expect(overrides).toEqual([true, true, true]);
+    const target = scene.textures.find(
+      (t) => t.name === "sensor-ping-answers",
+    ) as RenderTargetTexture;
+    expect(mesh.getMaterialForRenderPass(target.renderPassId)).toBeUndefined();
+    const idleList = target.renderList;
+    expect(frame(9_016)).toBe(false);
+    expect(target.renderList).toBe(idleList);
+  } finally {
+    pings.dispose();
     prewarm.dispose();
     engine.dispose();
   }

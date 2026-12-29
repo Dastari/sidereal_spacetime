@@ -399,7 +399,8 @@ export function createSensorPings(scene: Scene) {
     holds = new Array<number>(MOST_PINGS * 4).fill(0),
     hull = new Array<number>(MOST_PINGS * 4).fill(0),
     foes = new Array<number>(MOST_FOES * 4).fill(0);
-  function rest() {
+  function rest(force = false) {
+    if (!force && !drawing && gateFrames === 0) return false;
     const wasDrawing = drawing;
     drawing = false;
     gateFrames = 0;
@@ -785,7 +786,7 @@ export function createSensorPings(scene: Scene) {
       };
     },
     dispose() {
-      rest();
+      rest(true);
       made?.front.dispose();
       made?.sheet.dispose();
       made?.frontLook.dispose();
