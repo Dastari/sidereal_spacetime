@@ -136,6 +136,9 @@ export interface StationMoment {
   linkId: string;
   x: number;
   y: number;
+  steadyLights?: boolean;
+  /** Light left on the failing wall screen, 0 to 1. */
+  picture?: number;
   /** Fraction at the lamp in the occupied room, including its switchboard. */
   lightOf?: (room: string) => number;
   /** Nearby moving sleeves, only while the person is in view. */

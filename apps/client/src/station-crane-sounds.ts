@@ -162,6 +162,8 @@ export function createCraneSounds(play: Play) {
           say(bridge ? "crane-start" : "arm-turn", bridge ? 0.9 : 0.7);
           carryAt = time + 1;
         } else if (part === "grip") say("grab-close");
+        else if (bridge && part === "up" && was.part === "grip")
+          say("hoist-load", 0.62);
         else if (part === "release") {
           say("crate-set");
           say("grab-open", 0.8, OPEN_AFTER_S);

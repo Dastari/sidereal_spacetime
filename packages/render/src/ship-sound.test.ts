@@ -8,6 +8,7 @@ import {
   fieldSounds,
   environmentSounds,
   handlingSounds,
+  flightSounds,
   soundscapeSounds,
   equipmentSounds,
   stellarSounds,
@@ -44,6 +45,7 @@ const rows: Record<string, Row> = Object.assign(
     "r012",
     "r013",
     "r014",
+    "r015",
   ].map((rev) => JSON.parse(file(`/audio/ship/${rev}/bank.json`).toString())),
 );
 
@@ -55,7 +57,7 @@ it("ships every cue with its catalogued takes, and every bed at the loop length"
   for (const [cue, count] of Object.entries(takes))
     expect(rows[cue]?.count, cue).toBe(count);
   const beds = Object.keys(rows).filter((k) => !(k in takes));
-  expect(beds.length).toBe(79);
+  expect(beds.length).toBe(80);
   for (const key of beds) {
     expect(rows[key].channels, key).toBe(1);
     expect(rows[key].frames, key).toBe(
@@ -112,6 +114,7 @@ it("repeats the sounds heard most often with at least four takes", () => {
 it("pins both formats by content and stays inside the download budget", () => {
   // Charge the 19 on-demand sprites separately. Four takes each, including
   // two full-length pad movements. The first-minute allowance is unchanged.
+  const flight = { opus: 0, mp3: 0 };
   const extra = { opus: 0, mp3: 0 };
   const handling = { opus: 0, mp3: 0 };
   const environment = { opus: 0, mp3: 0 };
@@ -131,33 +134,40 @@ it("pins both formats by content and stays inside the download budget", () => {
           "." + ext,
         ),
       );
-      const budget = soundscapeSounds.has(key)
-        ? extra
-        : handlingSounds.has(key)
-          ? handling
-          : environmentSounds.has(key)
-            ? environment
-            : fieldSounds.has(key)
-              ? field
-              : equipmentSounds.has(key)
-                ? equipment
-                : stellarSounds.has(key)
-                  ? stars
-                  : stormShipSounds.has(key)
-                    ? storm
-                    : actionShipSounds.has(key)
-                      ? actions
-                      : key === "air-loss" || key === "departure"
-                        ? notices
-                        : key === "cutter-bite" || key === "ore-split"
-                          ? mining
-                          : total;
+      const budget = flightSounds.has(key)
+        ? flight
+        : soundscapeSounds.has(key)
+          ? extra
+          : handlingSounds.has(key)
+            ? handling
+            : environmentSounds.has(key)
+              ? environment
+              : fieldSounds.has(key)
+                ? field
+                : equipmentSounds.has(key)
+                  ? equipment
+                  : stellarSounds.has(key)
+                    ? stars
+                    : stormShipSounds.has(key)
+                      ? storm
+                      : actionShipSounds.has(key)
+                        ? actions
+                        : key === "air-loss" || key === "departure"
+                          ? notices
+                          : key === "cutter-bite" || key === "ore-split"
+                            ? mining
+                            : total;
       budget[ext] += data.length;
       expect(data.length, key).toBe(row[ext].bytes);
       expect(createHash("sha256").update(data).digest("hex"), key).toBe(
         row[ext].sha256,
       );
     }
+  // On demand only. 36 events with three takes each and one guarded jet loop.
+  for (const key of flightSounds)
+    expect(rows[key].count, key).toBe(key in takes ? 3 : 1);
+  expect(flight.opus).toBeLessThanOrEqual(2_850_000);
+  expect(flight.mp3).toBeLessThanOrEqual(3_160_000);
   for (const key of soundscapeSounds)
     expect(rows[key].count, key).toBe(key in takes ? 4 : 1);
   expect(extra.opus).toBeLessThanOrEqual(800_000);

@@ -76,6 +76,8 @@ export type SoundState = ShipTelemetry & {
   helmetSealed?: boolean;
   lowOxygen?: boolean;
   hullContact?: boolean;
+  /** The helm now sounds only the red notice. Keep the exposure layers. */
+  helmNotices?: boolean;
   dead?: boolean;
   fieldDrive?: FieldState;
   jumpDrive?: JumpDriveSoundState;
@@ -91,6 +93,12 @@ export type SoundState = ShipTelemetry & {
 };
 const intervals: Partial<Record<SoundCue, number>> = {
   "hull-breach": 0.65,
+  "plate-torn": 0.65,
+  "impact-frame": 1.3,
+  "impact-armour": 0.24,
+  "terminal-type": 0.48,
+  "breach-wind": 1.7,
+  "gun-torn": 0.24,
   "air-loss": 5,
   departure: 12,
   "hull-patch": 0.45,
@@ -228,13 +236,9 @@ export function createSoundscape(
     rate = 1,
     from?: SoundFrom,
   ) {
-    // Hold the r014 one-shots for a new listening pass. Room loops and the
-    // continuous shield field use shipBeds and stay in service.
-    if (soundscapeSounds.has(cue)) {
-      if (!cue.startsWith("impact-")) return;
-      cue = "hull-hit";
-      level = 0.68;
-    }
+    // Only r014 loops and unreplaced one-shots remain in this set.
+    // The former use shipBeds. Leave the latter out of playback and prefetch.
+    if (soundscapeSounds.has(cue)) return;
     const speech = from?.speechMetres;
     const bus = speech === undefined ? category(cue, from?.who) : "comms";
     if (bus === "comms" && from?.who && (from.muffle ?? 0) >= 1) return;
@@ -337,7 +341,11 @@ export function createSoundscape(
       dull: BiquadFilterNode | undefined;
     const throughHull =
       mix.touching() &&
-      (cue === "explosion" || cue === "hull-hit" || cue.startsWith("impact-"));
+      (cue === "explosion" ||
+        cue === "hull-hit" ||
+        cue === "plate-torn" ||
+        cue === "gun-torn" ||
+        cue.startsWith("impact-"));
     if (throughHull || (from?.muffle ?? 0) > CLEAR) {
       dull = ctx.createBiquadFilter();
       dull.type = "lowpass";
@@ -513,7 +521,7 @@ export function createSoundscape(
           ? { ...state, star: undefined, radiation: undefined }
           : state;
 
-      radiation = heard.radiation;
+      radiation = heard.helmNotices ? undefined : heard.radiation;
       warn();
       ship.update(heard);
       fieldDrive.update(state.fieldDrive);

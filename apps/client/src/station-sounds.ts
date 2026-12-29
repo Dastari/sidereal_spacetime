@@ -89,12 +89,7 @@ const DRONE_BEDS: Record<
   shield: { kind: "drone-hover", rate: 0.88, level: 0.85 },
   brute: { kind: "drone-heavy", rate: 1, level: 1 },
 };
-const DRONE_CUES: SoundCue[] = [
-  "drone-slew",
-  "drone-wake",
-  "drone-alert",
-  "drone-down",
-];
+const DRONE_CUES: SoundCue[] = ["drone-wake", "drone-alert", "drone-down"];
 /** A camera that is shot to pieces, and its wires that touch now and then. */
 const CAMERA_FAULTS = {
   break: { cue: "drone-down", level: 0.75, rate: 1.35 },
@@ -364,7 +359,7 @@ export function createStationSounds(
         droneSaid.set(cue, time);
         play(
           cue,
-          falloff(far(d)) * (cue === "drone-slew" ? 0.36 : 1),
+          falloff(far(d)) * (cue.startsWith("rotor-") ? 0.54 : 1),
           panOf(x, y),
           0,
           motorRate(d),
@@ -376,7 +371,8 @@ export function createStationSounds(
         const before = drones.get(d.id);
         drones.set(d.id, d.intent);
         if (first || before === d.intent) continue;
-        if (d.intent === "lock" && before) say("drone-slew", d, 0.24);
+        if (d.intent === "lock" && before)
+          say(d.droneType === "brute" ? "rotor-large" : "rotor-small", d, 1.5);
         else if (d.intent === "wake") say("drone-wake", d, 0.12);
         else if (d.intent === "dead" && before) say("drone-down", d, 0.06);
         // The long shot is the one to run from, so it is never left out.

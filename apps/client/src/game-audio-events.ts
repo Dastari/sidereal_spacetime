@@ -1,4 +1,6 @@
 import {
+  chargeLeft,
+  startCue,
   glassCue,
   glassRate,
   handCue,
@@ -37,6 +39,7 @@ import {
 } from "@sidereal/render/game-sound";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
+import { createFlightCues, type FlightInput } from "./flight-cues";
 import { createWorkSounds, type workReadings } from "./train-audio";
 import { gameAudio } from "./game-audio";
 import { createStormSounds } from "./storm-sounds";
@@ -131,6 +134,7 @@ type Feedback = Battle & {
   entered?: boolean;
   work?: ReturnType<typeof workReadings>;
   station?: boolean;
+  flight?: FlightInput;
   systemId?: string;
   /** A star wears down the shields of the ship, or is about to. */
   radiation?: import("./star-radiation").HazardWarning;
@@ -175,7 +179,7 @@ const strideOf = (sprinting?: boolean) => (sprinting ? 0.91 : 0.67);
 function propulsion(s: SceneState, meta: Feedback) {
   if (
     !s.mountShipId ||
-    !meta.engineMounts ||
+    (!meta.engineMounts && !meta.flight?.boost) ||
     !s.flightActuators?.length ||
     s.eva ||
     meta.powered === false ||
@@ -186,7 +190,13 @@ function propulsion(s: SceneState, meta: Feedback) {
   const c = Math.cos(s.heading),
     sin = Math.sin(s.heading);
   const drives: DriveSound[] = [];
-  let jets = 0;
+  let jets = 0,
+    bow = false,
+    front = 0,
+    rear = 0,
+    weight = 0,
+    x = 0,
+    z = 0;
   for (const a of s.flightActuators) {
     if (
       !a.placedObjectId?.startsWith(prefix) ||
@@ -196,12 +206,29 @@ function propulsion(s: SceneState, meta: Feedback) {
       !Number.isFinite(a.nozzleY)
     )
       continue;
+    // Compare achieved axial thrust. A steering jet can fire against a
+    // forward burn. Only the active reverse group moves the sound forward.
+    if (meta.flight?.boost && a.exhaustY > 0.999999) {
+      const t = Math.min(1, a.throttle);
+      front = Math.max(front, t);
+      // Fore jets may fire with a drive's aft-mounted thrust reverser.
+      // Keep the fore jets in front. Ships without them use their actual exits.
+      if (!bow && a.nozzleY > 0) {
+        bow = true;
+        x = z = weight = 0;
+      }
+      if (!bow || a.nozzleY > 0) {
+        x += t * (c * a.nozzleX - sin * a.nozzleY);
+        z += t * (-sin * a.nozzleX - c * a.nozzleY);
+        weight += t;
+      }
+    } else if (a.exhaustY < -0.999999) rear = Math.max(rear, a.throttle);
     const mount = prefabSourceMountId(a.placedObjectId.slice(prefix.length));
     if (!mount) continue;
     const id =
       meta.engineSlots?.find((m) => m.mountId === mount)
         ?.componentDefinitionId ??
-      meta.engineMounts.find((m) => m.id === mount)?.component;
+      meta.engineMounts?.find((m) => m.id === mount)?.component;
     if (!id) continue;
     const part = prefabComponentDefinition(id, meta.engineCatalog);
     if (part?.propulsion?.role === "maneuver")
@@ -220,7 +247,15 @@ function propulsion(s: SceneState, meta: Feedback) {
       z: -sin * a.nozzleX - c * a.nozzleY,
     });
   }
-  return { drives, jets };
+  return {
+    drives: front > rear ? [] : drives,
+    jets,
+    boost: meta.flight?.boost ? Math.min(1, Math.max(front, rear)) : 0,
+    retro:
+      front > rear
+        ? { x: x / weight, z: z / weight, throttle: front }
+        : undefined,
+  };
 }
 
 /** Which music belongs to where the player is. `area` is what the place in space asks for. */
@@ -242,6 +277,7 @@ function musicZoneOf(
 export function createWorldSound(audio: Audio = gameAudio) {
   const { play } = audio;
   const work = createWorkSounds(play);
+  const receiverCues = createFlightCues(audio);
   const pad = createPadSounds(audio);
   const lamps = createLampSound(play);
   const equipment = createEquipmentSounds((cue, level = 1) =>
@@ -609,6 +645,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
         "puff",
         "lock",
         "explosion",
+        "jet-light",
+        "boost",
+        "boost-off",
         "cruise-on",
         "cruise-off",
       );
@@ -732,6 +771,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       equipment.moment(undefined, false);
       lamps.moment([], undefined, 0);
       local = work(s);
+      receiverCues(s);
       terminal = undefined;
       previous = last = mix = undefined;
       recent.clear();
@@ -772,6 +812,12 @@ export function createWorldSound(audio: Audio = gameAudio) {
       for (const a of s.flightActuators ?? [])
         if (Number.isFinite(a.throttle))
           thrust = Math.max(thrust, Math.min(1, a.throttle));
+    const ping = receiverCues(
+      s,
+      meta.flight,
+      meta.systemId,
+      (fieldBeds?.["grey-fog"] ?? 0) * 4,
+    );
     const engines = propulsion(s, meta);
     const plant = plantRates(s, meta.engineSlots);
     if (
@@ -807,6 +853,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
           before?.systemId === meta.systemId
             ? mix?.star
             : undefined,
+        helmNotices: !!s.seated && !!meta.flight,
         radiation:
           hearsStar(s, meta) &&
           meta.radiation?.star &&
@@ -844,6 +891,8 @@ export function createWorldSound(audio: Audio = gameAudio) {
         musicZone: musicZoneOf(s, meta, areaMusic),
         scene: eva ? "eva" : s.seated ? "helm" : "deck",
         thrust,
+        boost: engines?.boost,
+        retro: engines?.retro,
         drives: engines?.drives,
         jets: eva ? thrust : engines?.jets,
         exterior: !s.interior && !eva,
@@ -866,7 +915,12 @@ export function createWorldSound(audio: Audio = gameAudio) {
             : []),
           ...(s.shipSystems?.power?.brownout ? (["warning"] as const) : []),
         ],
-        breach: !eva && !!s.shipSystems?.losingAir,
+        breach:
+          !eva &&
+          !s.stationWays &&
+          !!s.interior &&
+          !meta.work?.holes &&
+          !!s.shipSystems?.losingAir,
         speed: Math.hypot(s.vx ?? 0, s.vy ?? 0),
         powered: meta.powered ?? true,
         cruise: meta.cruise,
@@ -1096,6 +1150,23 @@ export function createWorldSound(audio: Audio = gameAudio) {
         doors.set(d.openingId, d.fraction);
     }
     if (baseline || !prev || !before) return;
+    const ignition = startCue(s, prev, meta.engineSlots);
+    if (ignition) play(ignition, 0.78);
+    if (s.shipSystems?.shields !== prev.shipSystems?.shields) {
+      const left = chargeLeft(s),
+        was = chargeLeft(prev);
+      if (was !== undefined && was > 0) {
+        if (was <= 3 && (left === undefined || left > was || left === 0))
+          audio.stop("charge-rise");
+        if (plant.shieldRate) {
+          if (left === 0) play("charge-full", 0.58);
+          else if (left !== undefined && was > 3 && left <= 3)
+            play("charge-rise", 0.57, 0, 0, 1, {
+              motion: { duration: 3, elapsed: 3 - left },
+            });
+        }
+      }
+    }
     if (
       s.stationWays?.visit === prev.stationWays?.visit &&
       s.interior &&
@@ -1256,6 +1327,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
         emergencyAt = now;
       }
     } else if (
+      !ignition &&
       meta.powered !== undefined &&
       before.powered !== undefined &&
       meta.powered !== before.powered &&
@@ -1287,6 +1359,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     else if (
       s.seated &&
       prev.seated &&
+      !ping &&
       before.contacts === 0 &&
       (meta.contacts ?? 0) > 0
     ) {
@@ -1339,17 +1412,47 @@ export function createWorldSound(audio: Audio = gameAudio) {
       systems.damage !== prior.damage
     ) {
       const health = new Map(prior.damage?.map((d) => [d.id, d.hp]));
+      let loss: SoundCue | undefined;
+      if (coupled(s) && systems.shipId === s.mountShipId && !s.dead) {
+        for (const d of systems.damage ?? []) {
+          if (d.hp > 0 || d.hp >= (health.get(d.id) ?? d.maxHp)) continue;
+          loss ??= "part-lost";
+          if (!d.objectId?.startsWith("mount:")) continue;
+          // A stripped slot may be empty by the time the zero HP arrives.
+          const mount = d.objectId.slice(6);
+          const id =
+            before.engineSlots?.find((m) => m.mountId === mount)
+              ?.componentDefinitionId ||
+            meta.engineSlots?.find((m) => m.mountId === mount)
+              ?.componentDefinitionId ||
+            before.engineMounts?.find((m) => m.id === mount)?.component;
+          if (
+            id &&
+            prefabComponentDefinition(id, before.engineCatalog)?.family ===
+              "weapon"
+          ) {
+            loss = "gun-torn";
+            break;
+          }
+          if (id?.startsWith("armor-plate.")) loss = "plate-torn";
+          else if (
+            id &&
+            loss === "part-lost" &&
+            impactCue(
+              d.objectId,
+              [{ mountId: mount, componentDefinitionId: id }],
+              true,
+            ) === "impact-composite"
+          )
+            loss = "impact-composite";
+        }
+      }
       let far = false;
       for (const d of systems.damage ?? []) {
         if (d.hp >= (health.get(d.id) ?? d.maxHp)) continue;
-        if (
-          d.hp <= 0 &&
-          !s.eva &&
-          !s.stationWays &&
-          s.mountShipId === systems.shipId
-        ) {
-          play("part-lost", 0.76);
-          far = false;
+        // A fatal strike has a single transmission through the hull.
+        if (loss) {
+          play(loss, loss === "part-lost" ? 0.76 : 0.58);
           break;
         }
         const at = d.objectId && cabin?.mounts.get(d.objectId);
@@ -1357,7 +1460,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
           far = true;
         else {
           const hit = impactCue(d.objectId, meta.engineSlots);
-          // The new impacts measure 3.4 LU above the old hull recording.
+          // Leave headroom for the weapon transient and the warning bus.
           play(hit, hit === "hull-hit" ? 0.68 : 0.46);
           far = false;
           break;

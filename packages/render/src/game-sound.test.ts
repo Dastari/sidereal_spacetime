@@ -216,6 +216,10 @@ describe("game soundscape", () => {
     const ui = [
       "touch-glass",
       "bearing",
+      "ping-send",
+      "ping-return",
+      "ping-distant",
+      "helm-danger",
       "trade-change",
       "chat-arrival",
       "target-inspect",
@@ -1034,6 +1038,17 @@ it("warms before the ring, sounds once per private visit and never replays an ex
   crossing(2n, true, 0.1);
   expect(sources(cue)).toHaveLength(1);
   crossing(3n, true);
+  sound.update({
+    ...helm,
+    helmNotices: true,
+    radiation: {
+      shipId: "ours",
+      starId: "s",
+      harmMicros: 4n,
+      inside: true,
+      dose: 0.1,
+    },
+  });
   expect(sources(cue)).toHaveLength(2);
   sound.dispose();
 });
@@ -1183,11 +1198,42 @@ it("runs one capped blast recovery, keeps the switch independent and clears it o
   sound.dispose();
 });
 
-it("holds the r014 one-shots and restores the earlier hull hit", () => {
+it("places the separate reverse burner at the firing nozzles and turns it with the camera", () => {
+  const { sound, starts } = graph();
+  sound.mountAudio(0, 0, { ...camera, alpha: 0 });
+  sound.update(helm);
+  sound.update({
+    ...helm,
+    thrust: 1,
+    boost: 1,
+    retro: { throttle: 1, x: 0, z: -12 },
+  });
+  const source = (key: "burn" | "burn-retro") =>
+    starts.find(
+      (n) => (n.buffer as unknown as { url: string })?.url === shipUrl(key),
+    );
+  expect(source("burn")).toBeUndefined();
+  const front = source("burn-retro")!;
+  const pan = front.outputs[0].outputs[0].pan.setTargetAtTime;
+  expect(pan.mock.lastCall![0]).toBeGreaterThan(0);
+  sound.mountAudio(0, 0, { ...camera, alpha: Math.PI });
+  expect(pan.mock.lastCall![0]).toBeLessThan(0);
+  sound.update({ ...helm, thrust: 1, boost: 1 });
+  expect(front.stop).toHaveBeenCalledOnce();
+  expect(source("burn")).toBeDefined();
+  sound.dispose();
+});
+
+it("keeps every unreplaced r014 one-shot silent", () => {
   const { sound, voices } = graph();
+  expect(all.filter((cue) => soundscapeSounds.has(cue)).sort()).toEqual([
+    "chat-arrival",
+    "core-deploy",
+    "drone-slew",
+  ]);
   for (const cue of all) if (soundscapeSounds.has(cue)) sound.play(cue);
   expect(
     voices().map((n) => (n.buffer as unknown as { url: string })?.url),
-  ).toEqual([shipUrl("hull-hit")]);
+  ).toEqual([]);
   sound.dispose();
 });

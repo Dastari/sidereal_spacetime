@@ -8639,6 +8639,14 @@ export default function App({
       repair: handRepairRow,
       dialogue: !!scenePlayer.talkView() || !!talk.read(),
       entered: enteredWorld,
+      flight:
+        ready && c && actor?.connected
+          ? {
+              db: c.db,
+              notice: uiState.stationNotice,
+              boost: uiState.shipHud?.afterburner?.active,
+            }
+          : undefined,
       work:
         ready && c && actor?.connected
           ? workReadings(c.db, actor.shipId, stationHere?.stationId)

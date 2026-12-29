@@ -340,7 +340,13 @@ export function createStationVessel(
         { x: state.localX ?? at.x, y: state.localY ?? at.y },
         dt,
       );
-      state.stationAudio?.({ ...ways.moment(at), faults, gestures });
+      state.stationAudio?.({
+        ...ways.moment(at, failing?.of),
+        picture: failing?.picture(),
+        steadyLights: state.reducedMotion || state.reducedFlash,
+        faults,
+        gestures,
+      });
       gestures = undefined;
       faults = [];
     },
