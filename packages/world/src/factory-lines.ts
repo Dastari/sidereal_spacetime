@@ -111,6 +111,10 @@ import {
   SHOP_ITEM_SOURCE,
 } from "@sidereal/sim/station-shops";
 import {
+  FLOOR_GOODS_WAITING,
+  floorGoodsBlockedByPolygons,
+} from "./cargo-in-beam";
+import {
   agree,
   firstInside,
   insideOf,
@@ -1790,6 +1794,15 @@ export function standLine(
       person.y < Math.max(...ys) + 0.5
     )
       fail("Someone stands there");
+  if (
+    floorGoodsBlockedByPolygons(
+      db,
+      instanceId,
+      deckId,
+      own.map((o) => o.vertices),
+    )
+  )
+    fail(FLOOR_GOODS_WAITING);
   for (const { vertices } of own) {
     const [[x0, y0], , [x1, y1]] = vertices;
     for (let px = x0 + CLEAR_M; px < x1; px += CLEAR_M * 2)

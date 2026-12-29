@@ -98,6 +98,7 @@ export function crewmatesFromViews(
     out.push({
       id: body.characterId,
       shipId: body.shipId,
+      deckId: body.deckId,
       name: body.name,
       localX: body.localX,
       localY: body.localY,

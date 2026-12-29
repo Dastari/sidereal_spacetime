@@ -139,6 +139,8 @@ export interface StationPassages {
   extra?: (
     deck: number,
     at?: { x: number; y: number },
+    link?: string,
+    load?: import("./station-stairs").StairLoad,
   ) => {
     /** Convex, counter-clockwise. */
     floors?: StationPoint[][];

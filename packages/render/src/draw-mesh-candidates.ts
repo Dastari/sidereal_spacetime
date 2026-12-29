@@ -50,21 +50,27 @@ export function createDrawMeshCandidates(
   const metAt: AbstractMesh[] = [];
   /** Meshes that are prepared even when hidden, nearly all for their instances, and the turn of the last time. */
   const owners = new Map<AbstractMesh, number>();
+  const ownerList: AbstractMesh[] = [];
+  const prepare = (owner: AbstractMesh) => {
+    const prev = owners.get(owner);
+    if (prev === turn) return;
+    if (prev === undefined) ownerList.push(owner);
+    owners.set(owner, turn);
+    result.data[result.length++] = owner;
+  };
   const candidates: Scene["getActiveMeshCandidates"] = function () {
     const upstream = previous.call(scene);
     // A custom selector can have observable side effects even for hidden uses.
     if (disposed || !enabled() || typeof scene.customLODSelector === "function")
       return upstream;
-    emitters.clear();
-    for (const system of scene.particleSystems)
+    if (emitters.size > 0) emitters.clear();
+    const systems = scene.particleSystems;
+    for (let i = 0; i < systems.length; i++) {
+      const system = systems[i];
       if (system.isStarted()) emitters.add(system.emitter);
+    }
     result.length = 0;
     turn++;
-    const prepare = (owner: AbstractMesh) => {
-      if (owners.get(owner) === turn) return;
-      owners.set(owner, turn);
-      result.data[result.length++] = owner;
-    };
     for (let i = 0; i < upstream.length; i++) {
       const mesh = upstream.data[i];
       // Zero masks belong to offscreen passes or originals drawn in a
@@ -89,9 +95,17 @@ export function createDrawMeshCandidates(
     metAt.length = upstream.length;
     result.data.length = result.length;
     // Else the glow or a shadow would still find the instances of the last picture that showed them.
-    for (const [owner, prepared] of owners)
-      if (owner.isDisposed()) owners.delete(owner);
-      else if (prepared !== turn) owner._preActivate();
+    let write = 0;
+    for (let i = 0; i < ownerList.length; i++) {
+      const owner = ownerList[i];
+      if (owner.isDisposed()) {
+        owners.delete(owner);
+        continue;
+      }
+      if (owners.get(owner) !== turn) owner._preActivate();
+      ownerList[write++] = owner;
+    }
+    ownerList.length = write;
     return result;
   };
   scene.getActiveMeshCandidates = candidates;
@@ -155,6 +169,7 @@ export function createDrawMeshCandidates(
       result.data.length = result.length = 0;
       emitters.clear();
       owners.clear();
+      ownerList.length = 0;
       metAt.length =
         receivers.length =
         materialUses.length =

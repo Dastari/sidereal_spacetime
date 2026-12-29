@@ -239,6 +239,13 @@ export function createStationWaysLink(
           model.gantry.id,
         ).z;
     }
+    // Crew and loose items carry an accepted elevation, not a link. Never
+    // promote a floor position under a flight, or put a climber on the floor.
+    if (
+      Math.abs(decks - Math.round(decks)) * plan.deckPitchM > UP_M &&
+      !shaftUnder(at.x, at.y)
+    )
+      return storedZ;
     return settleStationWalk(
       station,
       received,
@@ -255,6 +262,30 @@ export function createStationWaysLink(
         [x0, y0, x1, y1] = link.rect;
       return px >= x0 && px <= x1 && py >= y0 && py <= y1;
     });
+  // The upper half still belongs to the visible flight even though its
+  // nearest deck (and therefore its stored room) has already changed.
+  function visibleFlight(x: number, y: number, z: number) {
+    if (shown === undefined) return false;
+    const up = z - (shown - ways.zeroDeck) * plan.deckPitchM;
+    if (up < plan.deckPitchM / 2 || up >= plan.deckPitchM) return false;
+    const place = wingPlace(station, { x, y, deck: shown });
+    if (!place) return false;
+    return (
+      ways.decks
+        .get(place.wing + ":" + shown)
+        ?.stairs.some(({ link, lower }) => {
+          const [a, b, c, d] = link.rect;
+          return (
+            lower === shown &&
+            place.x >= a &&
+            place.y >= b &&
+            place.x <= c &&
+            place.y <= d &&
+            link.stops.some((s) => s.deck === lower && inView.has(s.room))
+          );
+        }) ?? false
+    );
+  }
   const doorsSeen = () => {
     const open = new Set<string>();
     for (const id of live.openRows) {
@@ -319,6 +350,7 @@ export function createStationWaysLink(
       dt: number,
       berths?: BerthPassages,
       standing?: StationStanding,
+      load?: import("@sidereal/sim/station-ways").StairLoad,
     ) =>
       footing.frame(
         station,
@@ -328,6 +360,7 @@ export function createStationWaysLink(
         Math.min(dt, 1),
         berths,
         standing,
+        load,
       ),
     /** After the walk: the floor under the body where it is drawn. */
     settle(displayed: At) {
@@ -349,9 +382,12 @@ export function createStationWaysLink(
     ladderAt: (at: At, z: number) => stationLadderAt(ways, at.x, at.y, z),
     /** The floor under somebody else, from where they are drawn, or undefined
      * while that deck is not drawn. */
+    visibleFlight,
     heightOf(at: At, storedZ: number) {
       const z = floorAt(at, storedZ);
-      return shown === undefined || stationShownDeck(ways, z) <= shown
+      return shown === undefined ||
+        stationShownDeck(ways, z) <= shown ||
+        visibleFlight(at.x, at.y, z)
         ? z
         : undefined;
     },

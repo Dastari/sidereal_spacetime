@@ -65,6 +65,27 @@ describe("crew under the ceiling light", () => {
       cabin.update(false);
       expect(boots.material.imageProcessingConfiguration).toBe(original);
     } finally {
+      cabin.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  });
+
+  it("removes its frame observer and disposes its lights on dispose", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    try {
+      expect(scene.onBeforeRenderObservable.hasObservers()).toBe(false);
+      const lightsBefore = scene.lights.length;
+      const cabin = cabinLighting(scene, []);
+      expect(scene.onBeforeRenderObservable.hasObservers()).toBe(true);
+      expect(scene.lights.length).toBe(lightsBefore + 1);
+      cabin.dim(0.5);
+      expect(scene.lights.length).toBe(lightsBefore + 2);
+      cabin.dispose();
+      expect(scene.onBeforeRenderObservable.hasObservers()).toBe(false);
+      expect(scene.lights.length).toBe(lightsBefore);
+    } finally {
       scene.dispose();
       engine.dispose();
     }

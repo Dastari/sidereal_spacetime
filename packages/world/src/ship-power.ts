@@ -75,6 +75,7 @@ import {
   shipLinesDevice,
 } from "./factory-power";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
+import { shipPrefabBinding } from "./ship-logic";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { freighterCruises } from "./freighters";
 import { patrolCruises } from "./patrol-ships";
@@ -1664,12 +1665,11 @@ function matchedSolve(
   // Last, because it decodes the whole ship document. A level needs no such look: whoever gives a ship
   // a new revision marks its systems dirty in the same transaction, which refuses it above. The view of
   // a pilot runs at every step (#616).
-  const revision = (
-    instance ??
-    (level
-      ? { revision: level.instanceRevision }
-      : ctx.db.constructionInstance.id.find(shipId))
-  )?.revision;
+  const revision =
+    instance?.revision ??
+    level?.instanceRevision ??
+    shipPrefabBinding(ctx.db, shipId)?.revision ??
+    ctx.db.constructionInstance.id.find(shipId)?.revision;
   if (
     !compiled ||
     row.inputHash !== compiled.inputHash ||
@@ -1751,6 +1751,10 @@ export function prefabPowerReady(
   shipId: string,
   instance?: InstanceRow | null,
 ) {
+  if (instance === undefined) {
+    const binding = shipPrefabBinding(ctx.db, shipId);
+    if (binding) return !!currentShipPower(ctx, shipId)?.corePowered;
+  }
   const row = instance === undefined ? shipPlan(ctx.db, shipId) : instance;
   // The power runtime governs prefab ships only; other construction admissions retain their gate.
   return (

@@ -1,6 +1,7 @@
 import {
   advanceIntake,
   dropIntake,
+  releaseIntake,
   startIntake,
   routePile,
   unavailable,
@@ -285,8 +286,9 @@ export function stepShipSalvageDrones(ctx: Context) {
   let left = ITEMS_PER_STEP;
   for (const job of [...drones.iter()]) {
     const { salvageId, shipId, mountId } = job,
-      end = () => {
-        dropIntake(ctx, salvageId);
+      end = (early = false) => {
+        if (early) releaseIntake(ctx, salvageId);
+        else dropIntake(ctx, salvageId);
         drones.salvageId.delete(salvageId);
       },
       binding = shipPrefabBinding(ctx.db, shipId),
@@ -316,7 +318,7 @@ export function stepShipSalvageDrones(ctx: Context) {
         ? unavailable(ctx, shipId)
         : isShipDestroyed(ctx, shipId) || isShipLockedInTransit(ctx.db, shipId))
     ) {
-      end();
+      end(true);
       continue;
     }
     const [bx, by] = shipToWorld(pose, bay.at);
@@ -325,7 +327,7 @@ export function stepShipSalvageDrones(ctx: Context) {
       apart > bay.rangeM * SALVAGE_DRONE_HOLD_MARGIN ||
       idleBay(ctx, shipId, mountId)
     ) {
-      end();
+      end(true);
       continue;
     }
     if (job.departMicros > now) continue;
@@ -333,7 +335,7 @@ export function stepShipSalvageDrones(ctx: Context) {
     let crateId: string | undefined;
     if (route) {
       const result = advanceIntake(ctx, route, binding!, pose);
-      if (result === "landed") end();
+      if (result === "landed") end(false);
       if (result === "drop") {
         noteShipMining(
           ctx,
@@ -341,7 +343,7 @@ export function stepShipSalvageDrones(ctx: Context) {
           route.notice || "Drone lost the path to the hold",
           now,
         );
-        end();
+        end(true);
       }
       if (left <= 0) continue;
       if (typeof result === "object") crateId = result.crateId;

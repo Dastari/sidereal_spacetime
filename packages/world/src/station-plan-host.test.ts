@@ -44,6 +44,10 @@ import {
   stationReach,
   stationSight,
 } from "./station-visit";
+import { setCrouch } from "./crew-stance";
+import { releaseForDeath, respawnCharacter } from "./character-death";
+import { canReachOnDeck } from "@sidereal/sim/construction-collision";
+import { stationHeadroom } from "@sidereal/sim/station-walk";
 
 function table(primary: string, indexes: Record<string, string> = {}) {
   const rows = new Map<string, any>();
@@ -86,7 +90,9 @@ beforeEach(() => {
     stationPlanHost: table("stationId", { by_system: "systemId" }),
     transitGateStructure: table("gateId", { by_system: "systemId" }),
     stationHatch: table("key", { by_station: "stationId" }),
-    stationBerthClaim: table("berthKey"),
+    stationBerthClaim: Object.assign(table("berthKey"), {
+      shipId: { find: () => undefined },
+    }),
     stationVisit: table("characterId", { by_station: "stationId" }),
     stationTester: table("owner"),
     stationDoorState: table("id", { by_station: "stationId" }),
@@ -103,6 +109,18 @@ beforeEach(() => {
     evaBody: table("characterId"),
     input: table("characterId"),
     combatAim: table("characterId"),
+    crewStance: table("characterId", { by_ship: "shipId" }),
+    crewCarry: table("characterId"),
+    evaAirlockCycle: table("characterId"),
+    evaSuit: table("characterId"),
+    rescueSuit: table("characterId"),
+    constructionPassengerVisit: table("characterId"),
+    placedGear: table("id", { by_owner: "owner", by_ship: "shipId" }),
+    inventoryItem: table("id", { by_character: "characterId" }),
+    inventoryContainer: table("id", { by_character: "characterId" }),
+    lifecycleOutbox: table("id"),
+    objectLifecycle: table("objectId"),
+    lifecycleEvent: table("eventId"),
     activeCharacterSession: table("owner"),
   };
   ctx = {
@@ -608,6 +626,18 @@ test("views read a position only when somebody else or a thing is there", () => 
 test("down the Atrium stair with a hand on the rail, and out of a wall that is there after an update (#2252)", () => {
   // The upper half of the stair; it comes down towards -y.
   expect(put(0, 118, 72, 3)).toBe(true);
+  expect(db.stationVisit.characterId.find("c0")).toMatchObject({
+    deck: 3,
+    linkId: "l1-stair-1",
+    z: 4.5,
+  });
+  expect(put(1, 118, 72, 2)).toBe(true);
+  expect(db.stationVisit.characterId.find("c1")).toMatchObject({
+    deck: 2,
+    linkId: "",
+    z: 0,
+  });
+  expect(db.character.id.find("c1")).toMatchObject({ localX: 118, localY: 72 });
   const step = (dx: number, dy: number) =>
     stepStationActor(
       as(0),
@@ -631,4 +661,177 @@ test("down the Atrium stair with a hand on the rail, and out of a wall that is t
   const { localX, localY } = db.character.id.find("c0");
   expect(localY).toBeLessThan(63);
   expect(localX).toBeLessThan(116.6);
+});
+
+test("losing crouch or dying under stairs on nelcynda@3 never traps or passes through low steps, and crouched reach uses the crouched frame", () => {
+  // Nelcynda has two stairs and no medical room, so respawn without a docked ship wakes in place.
+  db.stationPlanHost.insert({
+    stationId: "nelcynda",
+    planId: "nelcynda",
+    planRevision: 3,
+    systemId: "sol",
+    name: "Nelcynda",
+    factionId: "f",
+    x: 2000,
+    y: 500,
+    heading: 0,
+    stage: "public",
+    revision: 1n,
+    updatedMicros: 1n,
+  });
+  // Place c0 on Nelcynda deck 1 (pit), crouch, and move under pit-stair into crouch-only clearance.
+  expect(placeOnStation(ctx, "c0", "nelcynda", { deck: 1, x: 19, y: 18 })).toBe(
+    true,
+  );
+  setCrouch(as(0), { crouched: true });
+  db.character.id.update({
+    ...db.character.id.find("c0"),
+    localX: 19,
+    localY: 20.686,
+  });
+  // Death and in-place respawn keep c0 crouched until clear of the low steps.
+  db.characterVitals.insert({
+    characterId: "c0",
+    health: 0,
+    maxHealth: 100,
+    state: "dead",
+    lastDamageMicros: 1n,
+    downedUntilMicros: 1n,
+    checkpointMicros: 1n,
+  });
+  releaseForDeath(ctx, "c0", false);
+  expect(db.crewStance.characterId.find("c0")?.crouched).toBe(true);
+  expect(respawnCharacter(ctx, "c0")).toBe(true);
+  expect(db.crewStance.characterId.find("c0")?.crouched).toBe(true);
+  expect(db.characterVitals.characterId.find("c0")?.state).toBe("active");
+  // Even if crewStance is forcibly stripped while under the low steps, walking
+  // north cannot pass through the solid low steps and walking south escapes cleanly.
+  for (const startY of [20.686, 20.05]) {
+    db.crewStance.characterId.delete("c0");
+    db.character.id.update({
+      ...db.character.id.find("c0"),
+      localX: 19,
+      localY: startY,
+    });
+    for (let i = 0; i < 30; i++)
+      stepStationActor(
+        ctx,
+        db.character.id.find("c0"),
+        { dx: 0, dy: 1, sprint: false },
+        0.05,
+      );
+    expect(db.stationVisit.characterId.find("c0").linkId).toBe("");
+    expect(db.character.id.find("c0").localY).toBeLessThan(21.5);
+    expect(db.crewStance.characterId.find("c0")?.crouched).toBe(true);
+    for (let i = 0; i < 30; i++)
+      stepStationActor(
+        ctx,
+        db.character.id.find("c0"),
+        { dx: 0, dy: -1, sprint: false },
+        0.05,
+      );
+    expect(db.character.id.find("c0").localY).toBeLessThan(19);
+    // Once clear of the low steps, standing up succeeds.
+    setCrouch(as(0), { crouched: false });
+    expect(db.crewStance.characterId.find("c0")?.crouched ?? false).toBe(false);
+  }
+
+  // Crouched reach and ground-item cargo frame under Keystone l1-stair-1 use the crouched frame.
+  expect(put(1, 118, 70, 2)).toBe(true);
+  setCrouch(as(1), { crouched: true });
+  db.character.id.update({
+    ...db.character.id.find("c1"),
+    localX: 118,
+    localY: 67.8,
+  });
+  const place = stationPlaceOf(ctx, "c1")!;
+  expect(stationReach(ctx, place, { deck: 2, x: 118, y: 66.5 }, 2.5)).toBe(
+    true,
+  );
+  const cargo = stationCargo(ctx, db.character.id.find("c1"))!;
+  expect(
+    canReachOnDeck(
+      cargo.geometry.frame,
+      { shipId: "keystone", deckId: place.deckId, position: [118, 67.8] },
+      { shipId: "keystone", deckId: place.deckId, position: [118, 66.5] },
+      2.5,
+    ),
+  ).toBe(true);
+});
+
+test("wakeOnStation and escapeLowStairs never cross walls or leave someone standing in crouch-only clearance", () => {
+  db.stationPlanHost.insert({
+    stationId: "nelcynda",
+    planId: "nelcynda",
+    planRevision: 3,
+    systemId: "sol",
+    name: "Nelcynda",
+    factionId: "f",
+    x: 2000,
+    y: 500,
+    heading: 0,
+    stage: "public",
+    revision: 1n,
+    updatedMicros: 1n,
+  });
+
+  // Rule 1: Nelcynda quay (30.5, 25.25) lies under the lowest steps of lookout-stair
+  // beside the wall to store (behind staff door walk--store). wakeOnStation must stay
+  // in quay on a reachable spot — never jump through the wall into store.
+  expect(placeOnStation(ctx, "c0", "nelcynda", { deck: 2, x: 33, y: 26 })).toBe(
+    true,
+  );
+  db.character.id.update({
+    ...db.character.id.find("c0"),
+    localX: 30.5,
+    localY: 25.25,
+  });
+  wakeOnStation(ctx, "c0");
+  const woke = stationPlaceOf(ctx, "c0")!;
+  expect(woke.room).toBe("quay");
+  expect(
+    stationHeadroom(stationPlace(ctx, db.character.id.find("c0"))!.station, {
+      deck: woke.deck,
+      x: db.character.id.find("c0").localX,
+      y: db.character.id.find("c0").localY,
+    }),
+  ).toBe(true);
+
+  // When no spot in the same room is reachable on foot (e.g. wedged in a wall),
+  // wakeOnStation falls back to the station's ordinary clinic/arrival room, never store.
+  db.character.id.update({
+    ...db.character.id.find("c0"),
+    localX: 30.5,
+    localY: 25.0,
+  });
+  wakeOnStation(ctx, "c0");
+  expect(stationPlaceOf(ctx, "c0")!.room).toBe("clinic");
+
+  // Rule 2: escapeLowStairs on nelcynda pit (17.90, 20.50) stays in pit and
+  // either lands on standing headroom or keeps the character crouched.
+  expect(placeOnStation(ctx, "c0", "nelcynda", { deck: 1, x: 19, y: 18 })).toBe(
+    true,
+  );
+  db.crewStance.characterId.delete("c0");
+  db.character.id.update({
+    ...db.character.id.find("c0"),
+    localX: 17.9,
+    localY: 20.5,
+  });
+  stepStationActor(
+    ctx,
+    db.character.id.find("c0"),
+    { dx: 0, dy: 0, sprint: false },
+    0.05,
+  );
+  const escaped = db.character.id.find("c0");
+  const escapedPlace = stationPlace(ctx, escaped)!;
+  expect(stationPlaceOf(ctx, "c0")!.room).toBe("pit");
+  expect(
+    stationHeadroom(escapedPlace.station, {
+      deck: escapedPlace.deck,
+      x: escaped.localX,
+      y: escaped.localY,
+    }) || !!db.crewStance.characterId.find("c0")?.crouched,
+  ).toBe(true);
 });

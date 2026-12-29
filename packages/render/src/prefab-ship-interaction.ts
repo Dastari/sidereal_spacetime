@@ -222,6 +222,19 @@ export function createPrefabBeamClip(
   });
 }
 
+const IMPACT_MAX_POOL = 8;
+const IMPACT_SPARK_VELOCITIES: readonly Vector3[] = Array.from(
+  { length: 6 },
+  (_, i) => {
+    const a = (i / 6) * Math.PI * 2;
+    return new Vector3(
+      Math.cos(a) * 1.6,
+      0.8 + (i % 3) * 0.5,
+      Math.sin(a) * 1.6,
+    );
+  },
+);
+
 /** Short emissive burst at the authoritative impact point (ship-local game metres). */
 export function createImpactFlash(
   scene: Scene,
@@ -229,13 +242,27 @@ export function createImpactFlash(
   clock: () => number = () => performance.now(),
 ) {
   let material: StandardMaterial | undefined;
+  const pool: AbstractMesh[][] = [];
   const live: {
     meshes: AbstractMesh[];
     start: number;
     last: number;
-    sparks: Vector3[];
   }[] = [];
+  const recycle = (meshes: AbstractMesh[]) => {
+    if (pool.length < IMPACT_MAX_POOL && meshes.every((m) => !m.isDisposed())) {
+      for (let j = 0; j < meshes.length; j++) {
+        const m = meshes[j];
+        m.setEnabled(false);
+        m.visibility = 0;
+      }
+      pool.push(meshes);
+    } else {
+      for (let j = 0; j < meshes.length; j++)
+        if (!meshes[j].isDisposed()) meshes[j].dispose(false, false);
+    }
+  };
   const observer = scene.onBeforeRenderObservable.add(() => {
+    if (!live.length) return;
     const now = clock();
     for (let i = live.length - 1; i >= 0; i--) {
       const fx = live[i];
@@ -247,12 +274,12 @@ export function createImpactFlash(
       core.visibility = Math.max(0, 1 - k);
       for (let j = 1; j < fx.meshes.length; j++) {
         const s = fx.meshes[j];
-        const v = fx.sparks[j - 1];
+        const v = IMPACT_SPARK_VELOCITIES[j - 1];
         s.position.addInPlaceFromFloats(v.x * dt, v.y * dt, v.z * dt);
         s.visibility = Math.max(0, 1 - k);
       }
       if (k >= 1) {
-        for (const m of fx.meshes) m.dispose();
+        recycle(fx.meshes);
         live.splice(i, 1);
       }
     }
@@ -267,43 +294,74 @@ export function createImpactFlash(
         material.emissiveColor = new Color3(0.45, 1, 0.55);
         material.diffuseColor = Color3.Black();
       }
-      const at = new Vector3(x, FLOOR_TOP_M + heightM, -y);
-      const core = CreateSphere(
-        "prefab-impact-core",
-        { diameter: 1, segments: 6 },
-        scene,
-      );
-      core.parent = shipRoot;
-      core.position.copyFrom(at);
-      const meshes: AbstractMesh[] = [core];
-      const velocities: Vector3[] = [];
-      for (let i = 0; i < 6; i++) {
-        const spark = CreateBox("prefab-impact-spark", { size: 0.035 }, scene);
-        spark.parent = shipRoot;
-        spark.position.copyFrom(at);
-        const a = (i / 6) * Math.PI * 2;
-        velocities.push(
-          new Vector3(
-            Math.cos(a) * 1.6,
-            0.8 + (i % 3) * 0.5,
-            Math.sin(a) * 1.6,
-          ),
-        );
-        meshes.push(spark);
+      const py = FLOOR_TOP_M + heightM;
+      const pz = -y;
+      let meshes: AbstractMesh[] | undefined;
+      while (pool.length) {
+        const candidate = pool.pop()!;
+        if (candidate.every((m) => !m.isDisposed())) {
+          meshes = candidate;
+          break;
+        }
       }
-      for (const m of meshes) {
-        m.material = material;
-        m.isPickable = false;
-        setMeshRole(m, "effect");
+      if (meshes) {
+        const core = meshes[0];
+        core.parent = shipRoot;
+        core.position.set(x, py, pz);
+        core.scaling.setAll(0.12);
+        core.visibility = 1;
+        core.setEnabled(true);
+        for (let j = 1; j < meshes.length; j++) {
+          const s = meshes[j];
+          s.parent = shipRoot;
+          s.position.set(x, py, pz);
+          s.visibility = 1;
+          s.setEnabled(true);
+        }
+      } else {
+        const template = live.find(
+          (f) => !f.meshes[0].isDisposed() && !f.meshes[1].isDisposed(),
+        )?.meshes;
+        const core = template
+          ? template[0].clone("prefab-impact-core", shipRoot, true)!
+          : CreateSphere(
+              "prefab-impact-core",
+              { diameter: 1, segments: 6 },
+              scene,
+            );
+        core.parent = shipRoot;
+        core.position.set(x, py, pz);
+        core.scaling.setAll(0.12);
+        meshes = [core];
+        for (let i = 0; i < 6; i++) {
+          const spark = template?.[1]
+            ? template[1].clone("prefab-impact-spark", shipRoot, true)!
+            : i > 0
+              ? meshes[1].clone("prefab-impact-spark", shipRoot, true)!
+              : CreateBox("prefab-impact-spark", { size: 0.035 }, scene);
+          spark.parent = shipRoot;
+          spark.position.set(x, py, pz);
+          meshes.push(spark);
+        }
+        for (let j = 0; j < meshes.length; j++) {
+          const m = meshes[j];
+          m.material = material;
+          m.isPickable = false;
+          m.visibility = 1;
+          m.setEnabled(true);
+          setMeshRole(m, "effect");
+        }
       }
       const now = clock();
-      live.push({ meshes, start: now, last: now, sparks: velocities });
+      live.push({ meshes, start: now, last: now });
       return meshes;
     },
     dispose() {
       scene.onBeforeRenderObservable.remove(observer);
-      for (const fx of live) for (const m of fx.meshes) m.dispose();
+      for (const fx of live) for (const m of fx.meshes) m.dispose(false, false);
       live.length = 0;
+      for (const rig of pool) for (const m of rig) m.dispose(false, false);
+      pool.length = 0;
       material?.dispose();
     },
   };

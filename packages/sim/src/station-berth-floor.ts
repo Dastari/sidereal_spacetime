@@ -171,8 +171,8 @@ export function withBerthPassages(
       ? new Set([...passages.doors, ...berths.doors])
       : passages.doors,
     extra: extra
-      ? (deck, at) => {
-          const a = extra(deck, at),
+      ? (deck, at, link, load) => {
+          const a = extra(deck, at, link, load),
             b = berths.extra(deck, at);
           return {
             ...a,
