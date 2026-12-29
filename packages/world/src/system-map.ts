@@ -214,6 +214,7 @@ function activeAdmissions(ctx: ReadContext) {
  * Cache per systemId and guard with a `view_mark` so views skip decoding the
  * whole `system_map_definition` row across the ABI when unchanged (#3084). */
 const SCAPE_CACHE_MAX = 64;
+const EVICTED_SCAPE_MAX = 1024;
 const scapeTopic = (id: string) => "system-scape|" + id;
 type MentionedPlans = ReturnType<typeof mentionedStationPlans>;
 interface ScapeEntry {
@@ -225,12 +226,57 @@ interface ScapeEntry {
   mentionedPlans: MentionedPlans;
   chartCache: Map<string, string>;
 }
+interface EvictedScape {
+  mark: bigint | undefined;
+  missing: boolean;
+  len: number;
+  h1: number;
+  h2: number;
+}
 const scapeCache = new Map<string, ScapeEntry>();
+const evictedScapes = new Map<string, EvictedScape>();
+function textFingerprint(text: string): [number, number] {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b1;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b);
+  }
+  return [h1 >>> 0, h2 >>> 0];
+}
+function putScapeCache(id: string, entry: ScapeEntry) {
+  evictedScapes.delete(id);
+  if (!scapeCache.has(id) && scapeCache.size >= SCAPE_CACHE_MAX) {
+    const oldest = scapeCache.entries().next();
+    if (!oldest.done) {
+      const [oldId, oldEntry] = oldest.value;
+      scapeCache.delete(oldId);
+      if (oldEntry.mark !== undefined) {
+        if (evictedScapes.size >= EVICTED_SCAPE_MAX) {
+          const drop = evictedScapes.keys().next();
+          if (!drop.done) evictedScapes.delete(drop.value);
+        }
+        const [h1, h2] = oldEntry.missing
+          ? [0, 0]
+          : textFingerprint(oldEntry.json);
+        evictedScapes.set(oldId, {
+          mark: oldEntry.mark,
+          missing: oldEntry.missing,
+          len: oldEntry.json.length,
+          h1,
+          h2,
+        });
+      }
+    }
+  }
+  scapeCache.set(id, entry);
+}
 export function noteSystemMapChanged(db: object, systemId: string) {
   noteChange(db, scapeTopic(systemId));
 }
 /** World step (once a second): initializes missing marks after an upgrade and
- * catches any manual SQL edit to `system_map_definition`. */
+ * catches any manual SQL edit to `system_map_definition` (including evicted entries). */
 export function checkSystemScapes(
   db: Pick<Context["db"], "systemMapDefinition"> & { viewMark?: unknown },
 ) {
@@ -246,12 +292,40 @@ export function checkSystemScapes(
       (cached &&
         cached.mark === mark &&
         (cached.missing || cached.json !== row.documentJson))
-    )
+    ) {
       noteChange(db, topic);
+      continue;
+    }
+    if (!cached && evictedScapes.size) {
+      const evicted = evictedScapes.get(row.id);
+      if (!evicted) continue;
+      if (evicted.mark !== mark) {
+        evictedScapes.delete(row.id);
+        continue;
+      }
+      const changed =
+        evicted.missing ||
+        evicted.len !== row.documentJson.length ||
+        (() => {
+          const [h1, h2] = textFingerprint(row.documentJson);
+          return h1 !== evicted.h1 || h2 !== evicted.h2;
+        })();
+      if (changed) {
+        evictedScapes.delete(row.id);
+        noteChange(db, topic);
+      }
+    }
   }
   for (const [id, cached] of scapeCache) {
     if (seen.has(id) || cached.missing) continue;
     noteChange(db, scapeTopic(id));
+  }
+  if (evictedScapes.size) {
+    for (const [id, evicted] of [...evictedScapes]) {
+      if (seen.has(id)) continue;
+      evictedScapes.delete(id);
+      if (!evicted.missing) noteChange(db, scapeTopic(id));
+    }
   }
 }
 function buildScapeEntry(
@@ -275,8 +349,7 @@ function buildScapeEntry(
     mentionedPlans: mentionedStationPlans(regionsJson),
     chartCache: new Map(),
   };
-  if (scapeCache.size >= SCAPE_CACHE_MAX) scapeCache.clear();
-  scapeCache.set(id, entry);
+  putScapeCache(id, entry);
   return entry;
 }
 function projectScape(ctx: ReadContext, entry: ScapeEntry) {
@@ -325,8 +398,7 @@ export function systemScape(ctx: ReadContext, id: string) {
   const row = ctx.db.systemMapDefinition.id.find(id);
   if (!row) {
     if (mark !== undefined) {
-      if (scapeCache.size >= SCAPE_CACHE_MAX) scapeCache.clear();
-      scapeCache.set(id, {
+      putScapeCache(id, {
         mark,
         missing: true,
         json: "",

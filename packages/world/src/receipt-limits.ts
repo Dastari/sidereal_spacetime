@@ -46,21 +46,15 @@ export function makeRoomForReceipt<T extends { createdMicros: bigint }>(
   for (const row of remaining.slice(0, Math.min(over, budget))) drop(row);
 }
 
-/** Safe revision-guarded / ephemeral retry receipt tables eligible for periodic age expiry.
- * Excludes all financial, item-transfer, one-time grant/migration, and operator-audit tables. */
+/** Safe monotonic-revision retry receipt tables eligible for periodic 7-day age expiry.
+ * Every table here is strictly guarded by a monotonic server revision that is never reset
+ * while the target exists, and carries no money, items, access grants, names, or audit trail.
+ * All other receipt tables are never deleted by age (#3084). */
 export const AGE_PRUNED_RECEIPT_TABLES = [
-  ["editReceipt", "id"],
   ["combatReceipt", "id"],
   ["interactionReceipt", "id"],
-  ["evaSuitReceipt", "id"],
-  ["evaTetherReceipt", "key"],
-  ["shipDockingReceipt", "key"],
   ["characterSelectionReceipt", "key"],
   ["compartmentVentReceipt", "id"],
-  ["constructionPassengerReceipt", "id"],
-  ["shipJumpDriveReceipt", "key"],
-  ["transitGateReceipt", "key"],
-  ["shipVoxelRepairReceipt", "operationId"],
 ] as const;
 
 const SWEEP_INTERVAL_MICROS = 60_000_000n;

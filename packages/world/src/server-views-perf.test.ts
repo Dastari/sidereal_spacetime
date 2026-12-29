@@ -1,12 +1,23 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Identity } from "spacetimedb";
 import { expect, test, vi } from "vitest";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
-import { newSystemMap } from "@sidereal/content/system-map";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { MAP_BACKGROUNDS, newSystemMap } from "@sidereal/content/system-map";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { SHIP_RIGHT } from "@sidereal/sim/passenger-admission";
-import { admittedSystemScapes, putSystemMap } from "./system-map";
+import { trustedPrefabTemplateFor } from "./prefab-ship-authority";
+import {
+  admittedSystemScapes,
+  checkSystemScapes,
+  putSystemMap,
+  systemScape,
+} from "./system-map";
 import { ownCargoResaleOffers } from "./ship-cargo-sale";
 import { stationPeopleSeenFromSpace } from "./station-outside";
 import { WREN_PLAN_JSON, gridCorner } from "./grid-storage-test-fixture";
@@ -15,6 +26,14 @@ import {
   lifecycleTestTables,
 } from "./lifecycle-test-tables";
 import { placedShips } from "./ship-place";
+import {
+  headedInstances,
+  insertInstance,
+  saveInstance,
+} from "./construction-instance-head";
+import { constructionCollision } from "./construction-doors";
+import { shipSeatsOf } from "./seat-reach";
+import { markNow } from "./view-marks";
 
 function memTable(
   key: string,
@@ -23,6 +42,7 @@ function memTable(
   const rows = new Map<string, any>();
   return {
     iter: () => rows.values(),
+    count: () => rows.size,
     insert: (r: any) => {
       rows.set(r[key], r);
     },
@@ -334,4 +354,178 @@ test("stationPeopleSeenFromSpace skips viewer.point when ship cell is far from s
   expect(seen).toEqual([]);
   // Ship cell (0, 0) is ~3000 m from Keystone, so exact shipWorldMotion was never read.
   expect(motionReads).toBe(0);
+});
+
+test("saveInstance bumps revision when documentJson changes with equal hash, and no other world file writes constructionInstance directly", () => {
+  const owner = Identity.fromString("4".repeat(64));
+  const rawInstances = memTable("id", { by_owner: "owner" });
+  const heads = memTable("id", { by_owner: "owner" });
+  let documentReads = 0;
+  const db: any = {
+    constructionInstance: {
+      ...rawInstances,
+      id: {
+        ...rawInstances.id,
+        find: (id: string) => {
+          documentReads++;
+          return rawInstances.id.find(id);
+        },
+      },
+    },
+    constructionInstanceHead: heads,
+    constructionDoor: memTable("id", { by_deck: "deckId" }),
+    constructionCargoAssembly: memTable("id", { by_instance: "instanceId" }),
+    constructionCargoPlacement: memTable("id", { by_instance: "instanceId" }),
+    shipCargoContainer: memTable("id", { by_ship: "shipId" }),
+    shipFurnishingState: memTable("shipId"),
+    shipLogicState: memTable("key"),
+    factoryLine: memTable("id", { by_instance: "instanceId" }),
+    surfaceDamage: memTable("id", { by_open: "shipId" }),
+    viewMark: memTable("id"),
+  };
+  const catalog = defaultPrefabComponentCatalog();
+  const wrenDoc = JSON.parse(
+    trustedPrefabTemplateFor(prefabById("fed.s.wren-plan")!, catalog).snapshot
+      .canonical,
+  );
+  const wayfarerDoc = JSON.parse(
+    trustedPrefabTemplateFor(prefabById("fed.m.wayfarer-plan")!, catalog)
+      .snapshot.canonical,
+  );
+  const deckId = wrenDoc.layout.decks[0].id as string;
+  // Give the second document the same deck id so we compare collision/seats on the same deck.
+  wayfarerDoc.layout.decks[0].id = deckId;
+  for (const w of wayfarerDoc.layout.walls ?? [])
+    if (w.deckId) w.deckId = deckId;
+  for (const r of wayfarerDoc.layout.rooms ?? [])
+    if (r.deckId) r.deckId = deckId;
+  const baseRow: any = {
+    id: "ship-hash-guard",
+    owner,
+    workspaceId: "ws",
+    blueprintId: "bp-1",
+    blueprintSha256: "same-sha-256",
+    name: "Wren",
+    revision: 1n,
+    documentJson: JSON.stringify(wrenDoc),
+    idMapJson: "{}",
+    spawnDeckId: deckId,
+    spawnX: 0,
+    spawnY: 0,
+    createdMicros: 1n,
+  };
+  insertInstance({ db }, baseRow);
+
+  const readsInView = () => {
+    const viewDb = Object.create(db, {
+      ...placedShips(db),
+      constructionInstance: { value: headedInstances(db) },
+    });
+    const inst = viewDb.constructionInstance.id.find(baseRow.id)!;
+    const frame = constructionCollision({ db: viewDb } as any, inst, deckId);
+    const seats = shipSeatsOf({ db: viewDb } as any, inst);
+    return { frame, seats };
+  };
+
+  // First read parses documentJson; second read hits warm cache with 0 raw document reads.
+  const first = readsInView();
+  documentReads = 0;
+  readsInView();
+  expect(documentReads).toBe(0);
+
+  // Mutate documentJson to a different prefab while keeping revision and blueprintSha256 equal.
+  saveInstance({ db }, { ...baseRow, documentJson: JSON.stringify(wayfarerDoc) });
+  // saveInstance automatically raised revision and synced constructionInstanceHead.
+  expect(rawInstances.id.find(baseRow.id)!.revision).toBe(2n);
+  expect(heads.id.find(baseRow.id)!.revision).toBe(2n);
+
+  const updated = readsInView();
+  expect(updated.frame).not.toBe(first.frame);
+  expect(updated.seats).not.toEqual(first.seats);
+
+  // Static invariant: every write to constructionInstance in packages/world/src goes through
+  // construction-instance-head.ts (insertInstance / saveInstance).
+  const srcDir = dirname(fileURLToPath(import.meta.url));
+  const offenders: string[] = [];
+  for (const file of readdirSync(srcDir)) {
+    if (
+      !file.endsWith(".ts") ||
+      file.endsWith(".test.ts") ||
+      file === "construction-instance-head.ts"
+    )
+      continue;
+    const text = readFileSync(join(srcDir, file), "utf8");
+    if (/\bconstructionInstance\.(insert|id\.update)\s*\(/.test(text))
+      offenders.push(file);
+  }
+  expect(offenders).toEqual([]);
+});
+
+test("checkSystemScapes wakes views for manual SQL edits and deletes even after scapeCache eviction", () => {
+  const db: any = {
+    stationPlanHost: memTable("stationId", { by_system: "systemId" }),
+    stationTester: memTable("owner"),
+    systemMapDefinition: memTable("id"),
+    viewMark: memTable("id"),
+  };
+  const initialBg = MAP_BACKGROUNDS[0]!.id;
+  const editedBg = MAP_BACKGROUNDS[1]!.id;
+  for (let i = 0; i < 70; i++) {
+    const id = `evict-sys-${i}`;
+    db.systemMapDefinition.insert({
+      id,
+      revision: 1n,
+      documentJson: JSON.stringify({
+        ...newSystemMap(id),
+        backgroundId: initialBg,
+      }),
+      updatedMicros: 1n,
+    });
+  }
+  checkSystemScapes(db);
+  const viewer = Identity.fromString("5".repeat(64));
+  const viewDb = Object.create(db, placedShips(db));
+  // Read all 70 systems in view mode so evict-sys-0 and evict-sys-1 are evicted past the 64-entry cache.
+  for (let i = 0; i < 70; i++) {
+    const scape = systemScape(
+      { db: viewDb, sender: viewer } as any,
+      `evict-sys-${i}`,
+    );
+    expect(scape?.backgroundId).toBe(initialBg);
+  }
+
+  const mark0Before = markNow(db, "system-scape|evict-sys-0");
+  const mark1Before = markNow(db, "system-scape|evict-sys-1");
+  expect(mark0Before).toBeDefined();
+  expect(mark1Before).toBeDefined();
+
+  // No-op checkSystemScapes must not bump marks for untouched evicted systems.
+  checkSystemScapes(db);
+  expect(markNow(db, "system-scape|evict-sys-0")).toBe(mark0Before);
+  expect(markNow(db, "system-scape|evict-sys-1")).toBe(mark1Before);
+
+  // Simulate manual SQL edit on evicted evict-sys-0 and manual SQL delete on evicted evict-sys-1.
+  db.systemMapDefinition.id.update({
+    id: "evict-sys-0",
+    revision: 1n,
+    documentJson: JSON.stringify({
+      ...newSystemMap("evict-sys-0"),
+      backgroundId: editedBg,
+    }),
+    updatedMicros: 2n,
+  });
+  db.systemMapDefinition.id.delete("evict-sys-1");
+
+  checkSystemScapes(db);
+  expect(markNow(db, "system-scape|evict-sys-0")).not.toBe(mark0Before);
+  expect(markNow(db, "system-scape|evict-sys-1")).not.toBe(mark1Before);
+
+  // View wakes and serves the SQL-edited backgroundId for evict-sys-0 and undefined for deleted evict-sys-1.
+  expect(
+    systemScape({ db: viewDb, sender: viewer } as any, "evict-sys-0")
+      ?.backgroundId,
+  ).toBe(editedBg);
+  expect(
+    systemScape({ db: viewDb, sender: viewer } as any, "evict-sys-1"),
+  ).toBeUndefined();
 });
