@@ -1,6 +1,11 @@
 import { originalCoolingJoint } from "../power-parts";
 import { sensorPart } from "../sensor-motion";
 import { primeCombatPick } from "../combat-pick";
+import {
+  joinVertexPaints,
+  paintedGeometry,
+  type VertexPaint,
+} from "../vertex-paint";
 import { steps } from "../steps";
 import { shieldPart } from "../shield-motion";
 import { batteryDisplay, isChargeLamp } from "./store-lights";
@@ -565,6 +570,8 @@ export async function loadAuthoredStudy(
     mergeDeckStatic?: boolean;
     /** The pinned Wayfarer deck never changes theme. Only identical cabin paints may share. */
     mergeFurniture?: boolean;
+    /** Fixed deck only. Whether an instance will get the orbital coating. */
+    deckCoating?: (piece: string) => boolean;
     /** Source-pinned reusable object metadata; independent of scene and placement names. */
     assetLighting?: ReadonlyMap<string, AuthoredAssetLighting>;
     /** Optional grammar clipping/deformation, after the native node and instance transforms.
@@ -592,6 +599,8 @@ export async function loadAuthoredStudy(
     string,
     {
       geometry: MergeGroup;
+      vertexPaint?: VertexPaint;
+      fixedPaint?: boolean;
       material: PBRMaterial;
       ranges: AuthoredRange[];
       paintSpans?: PaintSpan[];
@@ -1073,6 +1082,21 @@ export async function loadAuthoredStudy(
                 indices: [],
               },
               material,
+              fixedPaint:
+                !!options.deckCoating &&
+                !joint &&
+                !ownLamp &&
+                !ownedEmission &&
+                !isReactorRotor &&
+                !/^(core|alarm|trace|ion)(\.|$)|^glass|-(floor|wall)-/.test(
+                  original.name,
+                ) &&
+                (!definition.extensions ||
+                  Object.keys(object(definition.extensions)).every(
+                    (k) =>
+                      k === "KHR_materials_clearcoat" ||
+                      k === "KHR_materials_emissive_strength",
+                  )),
               ranges: [],
               paintSpans: familyKey ? [] : undefined,
               region,
@@ -1151,6 +1175,25 @@ export async function loadAuthoredStudy(
     // originals must participate in scene-wide shader/prepass invalidation.
     // Their containers continue to own disposal; no source meshes are admitted.
     ensureActive();
+    const { deckCoating } = options;
+    if (
+      deckCoating &&
+      options.regionPaints &&
+      options.reuseSources &&
+      !options.themed &&
+      !options.paintKit
+    )
+      joinVertexPaints(groups, (g) =>
+        g.fixedPaint && g.region
+          ? {
+              equipment: g.ranges.every((r) => isAuthoredEquipmentRole(r.role)),
+              coating:
+                !!g.geometry.uvs &&
+                takesCoating(g.material.name) &&
+                g.ranges.every((r) => deckCoating(r.piece)),
+            }
+          : undefined,
+      );
     const usedMaterials = new Set(
       [...groups.values()].map((group) => group.material),
     );
@@ -1172,15 +1215,20 @@ export async function loadAuthoredStudy(
         await step.rest();
         ensureActive();
       }
-      const data = new VertexData();
-      data.positions = Float32Array.from(group.geometry.positions);
-      data.normals = Float32Array.from(group.geometry.normals);
-      data.indices = Uint32Array.from(group.geometry.indices);
-      if (group.geometry.uvs) data.uvs = Float32Array.from(group.geometry.uvs);
-      if (group.geometry.uvs2)
-        data.uvs2 = Float32Array.from(group.geometry.uvs2);
-      if (group.geometry.tangents)
-        data.tangents = Float32Array.from(group.geometry.tangents);
+      const data = group.vertexPaint
+        ? paintedGeometry(group.vertexPaint)
+        : new VertexData();
+      if (!group.vertexPaint) {
+        data.positions = Float32Array.from(group.geometry.positions);
+        data.normals = Float32Array.from(group.geometry.normals);
+        data.indices = Uint32Array.from(group.geometry.indices);
+        if (group.geometry.uvs)
+          data.uvs = Float32Array.from(group.geometry.uvs);
+        if (group.geometry.uvs2)
+          data.uvs2 = Float32Array.from(group.geometry.uvs2);
+        if (group.geometry.tangents)
+          data.tangents = Float32Array.from(group.geometry.tangents);
+      }
       const mesh = createCompactMesh(`authored-study:${key}`, scene, data);
       mesh.parent = options.parent ?? null;
       primeCombatPick(mesh);
@@ -1208,6 +1256,9 @@ export async function loadAuthoredStudy(
             }
           : {}),
         authoredStudy: {
+          ...(group.vertexPaint
+            ? { deckCoating: group.vertexPaint.coating }
+            : {}),
           materialKey: batchRegions.size ? group.materialKey : key,
           placementRanges: group.ranges,
           equipmentOnly: group.ranges.every((range) =>
@@ -1232,7 +1283,11 @@ export async function loadAuthoredStudy(
       placedTriangles: meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0),
       batches: meshes.length,
       vertexBufferBytes: meshes.reduce(
-        (n, m) => n + m.getTotalVertices() * 8 * 4 + m.getTotalIndices() * 4,
+        (n, m) =>
+          n +
+          m.getTotalVertices() *
+            (8 * 4 + (m.isVerticesDataPresent("color") ? 8 : 0)) +
+          m.getTotalIndices() * 4,
         0,
       ),
       ownedImportedTextures: options.reuseSources
