@@ -3414,13 +3414,13 @@ async function buildWorld(
           : prefabBeamClip?.surface(...hit),
       nodeOf: (id, inside) => {
         if (inside || id === state.mountShipId) return shipRoot;
-        const target = remoteShips?.activationTarget(id);
-        if (!target) return undefined;
+        const root = remoteShips?.rootOf(id);
+        if (!root) return undefined;
         return Vector3.Distance(
-          target.root.getAbsolutePosition(),
+          root.getAbsolutePosition(),
           camera.globalPosition,
         ) <= REMOTE_MARK_MAX_DIST_M
-          ? target.root
+          ? root
           : undefined;
       },
       paneNodeOf: (id, inside) =>
@@ -5250,6 +5250,7 @@ async function buildWorld(
               roomShown(x + nx * 0.4, y + ny * 0.4, true) ||
               roomShown(x - nx * 0.4, y - ny * 0.4, true),
             shown =
+              !!state.interior &&
               cabinShown &&
               vesselPresented &&
               !state.eva &&
@@ -7345,6 +7346,7 @@ async function buildWorld(
           antialiasing.resetHistory();
         }
         prefabView?.setInterior(state.interior);
+        surfaceMarks?.pieces.onViewChanged();
       }
       prefabPicker?.select(selection);
       stationInspector.select(selection);

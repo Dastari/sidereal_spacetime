@@ -96,6 +96,9 @@ const seedOf = (id: string) => {
   return (h >>> 0) % 9973;
 };
 const systems = new WeakMap<Scene, MarkPictures>();
+const readiness = new WeakMap<Scene, () => boolean>();
+export const surfaceMarksRehearsed = (scene: Scene) =>
+  readiness.get(scene)?.() ?? true;
 
 export interface SurfaceMarksQuality {
   deep: boolean;
@@ -167,6 +170,7 @@ export function createSurfaceMarks(
       isDeep: () => pictures.deep,
     });
   systems.set(scene, pictures);
+  readiness.set(scene, () => pieces.rehearsed && panes.warmed);
 
   /** Allocates the 72-slot GPU atlas cache (24.0 MB at 256, 6.0 MB at 128). */
   const makeAtlas = (atlasSize: MarkAtlasSize) => {
@@ -498,6 +502,7 @@ export function createSurfaceMarks(
     if (disposed) return;
     disposed = true;
     systems.delete(scene);
+    readiness.delete(scene);
     resetAtlasCache();
     pieces.dispose();
     panes.dispose();

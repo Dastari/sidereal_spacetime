@@ -524,6 +524,9 @@ export function createBreakingPanes(
       stepWarm(node);
     },
     /** True only while shards are actively flying/sweeping (at rest = false, so fastSnapshot stays armed). */
+    get warmed() {
+      return prepared && !warm;
+    },
     get inSight() {
       return anyMoving;
     },

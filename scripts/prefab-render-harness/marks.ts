@@ -17,9 +17,10 @@ import {
   surfaceRow,
   type SurfaceMaterialId,
 } from "@sidereal/content/surface-materials";
-import type {
-  PaneNow,
-  SurfaceMark,
+import {
+  surfaceMarksRehearsed,
+  type PaneNow,
+  type SurfaceMark,
 } from "../../packages/render/src/surface-marks";
 import { MARKED } from "../../packages/render/src/surface-marks/looks";
 import { moldedLightRig } from "../../packages/render/src/molded-plastic";
@@ -418,10 +419,13 @@ async function main() {
         }
         return true;
       }
-      // Advance past the 5s calm window + quiet rehearsal frames without forcing a 24 MB atlas download.
-      for (let i = 0; i < 240; i++) {
+      // Step past the 5s calm window in one tick, then let quiet rehearsal finish every active variant (marks, pane holes, breaking pane).
+      page.__kit.tick(5200);
+      await wait(16);
+      for (let i = 0; i < 160; i++) {
         page.__kit.tick(33);
-        if (i % 8 === 0) await wait(4);
+        await wait(20);
+        if (surfaceMarksRehearsed(scene)) break;
       }
       return true;
     },

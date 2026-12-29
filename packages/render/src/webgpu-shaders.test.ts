@@ -460,7 +460,7 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     expect(early[1]).toMatch(/#define SURFACE_PANES/);
     await marks.load();
     do {
-      marks.update();
+      marks.update(undefined, false);
     } while (marks.pieces.pendingCuts > 0);
     const before = harness.failures.length,
       [plain, pane, ...cut] = await defines();

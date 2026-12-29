@@ -4,6 +4,7 @@
  * cut down, faded and hidden like its wall, and everything without a mark is drawn exactly as if there were none.
  */
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import type { Geometry } from "@babylonjs/core/Meshes/geometry";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
@@ -67,6 +68,39 @@ const isInstance = (mesh: AbstractMesh): mesh is InstancedMesh =>
 const shape = (mesh: AbstractMesh): Mesh =>
   isInstance(mesh) ? mesh.sourceMesh : (mesh as Mesh);
 
+const floatBufferCache = new WeakMap<
+  Geometry,
+  Map<string, Float32Array | null>
+>();
+
+/** Zero-copy Float32Array view of a geometry vertex buffer when tightly packed; cached otherwise. */
+function readFloatData(mesh: Mesh, kind: string): ArrayLike<number> | null {
+  const { geometry } = mesh;
+  if (!geometry) return null;
+  const vb = geometry.getVertexBuffer(kind);
+  if (!vb) return null;
+  const raw = vb.getData();
+  if (
+    raw instanceof Float32Array &&
+    vb.type === VertexBuffer.FLOAT &&
+    vb.byteOffset === 0 &&
+    vb.byteStride === vb.getSize() * 4
+  ) {
+    return raw;
+  }
+  let map = floatBufferCache.get(geometry);
+  if (!map) floatBufferCache.set(geometry, (map = new Map()));
+  if (map.has(kind)) return map.get(kind)!;
+  const copied = mesh.getVerticesData(kind);
+  const floats = copied
+    ? copied instanceof Float32Array
+      ? copied
+      : Float32Array.from(copied)
+    : null;
+  map.set(kind, floats);
+  return floats;
+}
+
 /** Corners from the buffers of a mesh, each a mixture of three of its own. */
 function pieceOf(
   mesh: Mesh,
@@ -85,7 +119,7 @@ function pieceOf(
   const kinds = geometry!.getVerticesDataKinds().flatMap((kind) => {
     const from = geometry!.getVertexBuffer(kind)!;
     if (from.getIsInstanced()) return [];
-    const data = mesh.getVerticesData(kind);
+    const data = readFloatData(mesh, kind);
     if (!data) return [];
     const size = from.getSize(),
       out = new Float32Array(corners * size);
@@ -153,6 +187,9 @@ export function createMarkedPieces(
     rehearseDirty = true,
     lastActiveCount = -1,
     lastTargetRev = -1,
+    baseCompiled = 0,
+    lastBaseCompiled = -1,
+    inRehearsalPump = false,
     pause = 0,
     changed = false,
     disposed = false;
@@ -161,15 +198,24 @@ export function createMarkedPieces(
   const targetRev = () =>
     getWebGPUPipelinePrewarm(scene)?.targetRevision() ?? 0;
 
+  const NEVER_ROLE = new Set(["crew", "planet", "environment", "proxy"]);
   const takes = (mesh: AbstractMesh) => {
-    const { material } = mesh;
+    const { material, metadata } = mesh;
+    if (
+      !material ||
+      material.getClassName() !== "PBRMaterial" ||
+      mesh.skeleton ||
+      metadata?.markPiece ||
+      metadata?.markProbe ||
+      NEVER_ROLE.has(metadata?.role)
+    )
+      return false;
+    // Architectural glass (station/ship windows) often carries role "effect" with alpha-blended PBRMaterial:
+    // allow marks & pane holes on it unless explicitly opted out, while crew visors stay excluded by role "crew".
     return (
-      !!material &&
-      material.getClassName() === "PBRMaterial" &&
-      !mesh.skeleton &&
-      !mesh.metadata?.markPiece &&
-      !mesh.metadata?.markProbe &&
-      takesMarks(mesh)
+      takesMarks(mesh) ||
+      (metadata?.marks !== false &&
+        !!material.needAlphaBlendingForMesh(shape(mesh)))
     );
   };
   const usable = (mesh: AbstractMesh) =>
@@ -187,8 +233,8 @@ export function createMarkedPieces(
     kind: "marks" | "holes",
   ): string | undefined => {
     const source = shape(mesh),
-      sub = source.subMeshes?.[0],
-      effect = sub?.effect;
+      sub = mesh.subMeshes?.[0] ?? source.subMeshes?.[0],
+      effect = sub?.effect ?? source.subMeshes?.[0]?.effect;
     if (!effect?.isReady()) return undefined;
     const mat = source.material,
       alpha = !!mat?.needAlphaBlendingForMesh(source),
@@ -231,8 +277,7 @@ export function createMarkedPieces(
         probeKind ? `${of.name}:mark-probe-${probeKind}` : `${of.name}:marks`,
         scene,
       ),
-      { role, seePlayer, shipLamps } = of.metadata ?? {},
-      { kinds, order } = pieceOf(source, strips, indices);
+      { role, seePlayer, shipLamps } = of.metadata ?? {};
     // What the shaders ask of the mesh. Nothing else may take it for a wall.
     mesh.metadata = {
       role,
@@ -243,11 +288,17 @@ export function createMarkedPieces(
     };
     mesh.isPickable = false;
     mesh.doNotSerialize = true;
-    for (const { kind, size, out } of kinds)
-      mesh.setVerticesBuffer(
-        new VertexBuffer(scene.getEngine(), out, kind, false, false, size),
-      );
-    mesh.setIndices(order);
+    if (probeKind === "holes" && source.geometry) {
+      // Share source's exact Geometry so WebGPU GPURenderPipeline vertex buffer layouts/strides/formats match 1:1.
+      source.geometry.applyToMesh(mesh);
+    } else {
+      const { kinds, order } = pieceOf(source, strips, indices);
+      for (const { kind, size, out } of kinds)
+        mesh.setVerticesBuffer(
+          new VertexBuffer(scene.getEngine(), out, kind, false, false, size),
+        );
+      mesh.setIndices(order);
+    }
     mesh.parent = of;
     place?.decomposeToTransformNode(mesh);
     mesh.sideOrientation = source.sideOrientation;
@@ -280,13 +331,18 @@ export function createMarkedPieces(
     if (mesh.isDisposed() || !mesh.material || !mesh.subMeshes?.length)
       return false;
     const sub = mesh.subMeshes[0]!;
-    const ready = mesh.material.isReadyForSubMesh(mesh, sub, useInstances);
-    if (!ready || !sub.effect?.isReady()) return false;
-    const prewarmer = getWebGPUPipelinePrewarm(scene);
-    if (prewarmer?.supported) {
-      return prewarmer.ensureMeshReady([mesh], tag);
+    inRehearsalPump = true;
+    try {
+      const ready = mesh.material.isReadyForSubMesh(mesh, sub, useInstances);
+      if (!ready || !sub.effect?.isReady()) return false;
+      const prewarmer = getWebGPUPipelinePrewarm(scene);
+      if (prewarmer?.supported) {
+        return prewarmer.ensureMeshReady([mesh], tag);
+      }
+      return true;
+    } finally {
+      inRehearsalPump = false;
     }
-    return true;
   }
 
   function unlinkPiece(id: string, piece: Piece) {
@@ -439,7 +495,7 @@ export function createMarkedPieces(
         changed = true;
         if (known) unlinkPiece(id, known);
         const positions =
-          key && source.getVerticesData(VertexBuffer.PositionKind);
+          key && readFloatData(source, VertexBuffer.PositionKind);
         if (positions && indices) {
           let grid = triGrids.get(indices as object);
           if (grid === undefined && !triGrids.has(indices as object)) {
@@ -447,7 +503,7 @@ export function createMarkedPieces(
             triGrids.set(indices as object, grid);
           }
           const normals =
-              source.getVerticesData(VertexBuffer.NormalKind) ?? undefined,
+              readFloatData(source, VertexBuffer.NormalKind) ?? undefined,
             doubleSided = source.material?.backFaceCulling === false,
             strips = cutUnder(positions, indices, discs, scale, {
               normals,
@@ -570,24 +626,24 @@ export function createMarkedPieces(
     }
     const active = scene.getActiveMeshes(),
       activeLen = active.length;
-    // Stop scanning completely once every active variant is rehearsed.
+    // Stop scanning completely once every ready variant is rehearsed; wake only on new mesh/shader/view.
     if (
       rehearseDone &&
       !rehearseDirty &&
+      baseCompiled === lastBaseCompiled &&
       (activeLen === 0 || activeLen === lastActiveCount)
     )
       return;
     const budget = shaderBudget(scene);
     // Never lengthen the loading cover, never run within 5s of a view change, respect frame shader budget.
     if (budget.covered || budget.due("background")) return;
-    if (++pause < 4) return;
+    if (++pause < 2) return;
     pause = 0;
     const started = performance.now();
     // Under WebGPU fastSnapshot replay, getActiveMeshes() is empty: inspect enabled visible meshes instead.
     const list: readonly AbstractMesh[] =
       activeLen > 0 ? (active.data as readonly AbstractMesh[]) : scene.meshes;
     const count = activeLen > 0 ? activeLen : list.length;
-    let sawNotReady = false;
     for (let i = 0; i < count; i++) {
       const mesh = list[i]!;
       if (!mesh) continue;
@@ -598,13 +654,11 @@ export function createMarkedPieces(
         continue;
       if (!usable(mesh) || !takes(mesh)) continue;
       const source = shape(mesh),
-        sub = source.subMeshes[0]!,
-        indices = source.getIndices();
+        sub = mesh.subMeshes[0] ?? source.subMeshes[0]!,
+        indices = source.getIndices(false, false);
       if (!indices || indices.length < 3) continue;
-      if (!sub.effect?.isReady()) {
-        sawNotReady = true;
+      if (!(sub?.effect?.isReady() || source.subMeshes[0]?.effect?.isReady()))
         continue;
-      }
       const mKey = variantKey(mesh, "marks");
       if (mKey && !rehearsedMarks.has(mKey)) {
         const piece = make(
@@ -672,8 +726,9 @@ export function createMarkedPieces(
     }
     budget.charge(started);
     lastActiveCount = activeLen;
+    lastBaseCompiled = baseCompiled;
     rehearseDirty = false;
-    if (!sawNotReady) rehearseDone = true;
+    rehearseDone = true;
   }
 
   /** Advance any real mark pieces or glass holes waiting on async WebGPU pipeline creation. */
@@ -734,6 +789,11 @@ export function createMarkedPieces(
     }
   }
 
+  const compileObserver = scene
+    .getEngine()
+    .onBeforeShaderCompilationObservable.add(() => {
+      if (!inRehearsalPump) baseCompiled++;
+    });
   // Newly added meshes (e.g. streamed station rooms, arriving ships) notify us directly instead of scanning scene.meshes.
   const addedObserver = scene.onNewMeshAddedObservable.add((mesh) => {
     if (disposed || mesh.metadata?.markPiece || mesh.metadata?.markProbe)
@@ -757,6 +817,9 @@ export function createMarkedPieces(
   function dispose() {
     if (disposed) return;
     disposed = true;
+    scene
+      .getEngine()
+      .onBeforeShaderCompilationObservable.remove(compileObserver);
     scene.onNewMeshAddedObservable.remove(addedObserver);
     scene.onMeshRemovedObservable.remove(removedObserver);
     rehearsal?.piece.dispose();
@@ -928,6 +991,11 @@ export function createMarkedPieces(
         }
       }
       changed = true;
+    },
+    /** Wake quiet rehearsal after a view switch (e.g. ship interior <-> flight) without dropping cached variants. */
+    onViewChanged() {
+      rehearseDirty = true;
+      rehearseDone = false;
     },
     /** Each frame. True when something is drawn otherwise. `rehearseOn`: allow background shader rehearsal. */
     step(rehearseOn: boolean) {

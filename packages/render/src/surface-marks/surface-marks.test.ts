@@ -520,12 +520,18 @@ describe("performance, correctness, and lifecycle invariants", () => {
       root = new TransformNode("root", scene),
       visor = CreateBox("crew-visor", { size: 1 }, scene),
       visorMat = new PBRMaterial("visor", scene),
+      windowGlass = CreateBox("window-glass", { size: 1 }, scene),
+      windowMat = new PBRMaterial("station-clear", scene),
       hull = CreateBox("remote-hull", { size: 1 }, scene),
       hullMat = new PBRMaterial("hull", scene);
     visorMat.alpha = 0.4;
     visor.material = visorMat;
     visor.metadata = { role: "crew" };
     visor.parent = root;
+    windowMat.alpha = 0.22;
+    windowGlass.material = windowMat;
+    windowGlass.metadata = { role: "effect" };
+    windowGlass.parent = root;
     hull.material = hullMat;
     hull.metadata = { role: "remote" };
     hull.parent = root;
@@ -543,9 +549,11 @@ describe("performance, correctness, and lifecycle invariants", () => {
       ],
       [],
     );
-    while (pieces.pendingCuts > 0) pieces.step(true);
-    const cut = scene.meshes.filter((m) => m.metadata?.markPiece);
-    expect(cut.map((m) => m.parent)).toEqual([hull]);
+    while (pieces.pendingCuts > 0) pieces.step(false);
+    const cut = scene.meshes.filter(
+      (m) => m.metadata?.markPiece && !m.metadata?.markProbe,
+    );
+    expect(cut.map((m) => m.parent)).toEqual([windowGlass, hull]);
     engine.dispose();
   });
 
