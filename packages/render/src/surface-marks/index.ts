@@ -62,8 +62,7 @@ export interface SurfaceMark {
   /** How far before or behind this place the drawn surface may lie; without it, as close as a wall. */
   reachM?: number;
 }
-/** Points of one picture: on a small machine a quarter of the memory (11 instead of 46 MB). */
-export const MARK_PICTURE = { high: 256, low: 128 } as const;
+/** Points of one picture: on a small machine a quarter of the memory (12 instead of 48 MB). */
 const URLS = {
   256: "/assets/surface-marks/r001/marks-256.bin",
   128: "/assets/surface-marks/r001/marks-128.bin",
@@ -85,7 +84,7 @@ export function createSurfaceMarks(
   scene: Scene,
   {
     deep = true,
-    size = MARK_PICTURE.high as keyof typeof URLS,
+    size = 256 as keyof typeof URLS,
     load = loadMarks as typeof loadMarks,
   } = {},
 ) {

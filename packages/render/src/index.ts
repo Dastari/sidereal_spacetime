@@ -1140,7 +1140,11 @@ async function buildWorld(
     shipLamps = createShipLamps(scene),
     // Hits that stay (#3024), switched off until the owner has seen them.
     surfaceMarks = marksWanted()
-      ? createSurfaceMarks(scene, { deep: renderQuality.plastic })
+      ? createSurfaceMarks(scene, {
+          deep: renderQuality.plastic,
+          // Phones and modest machines begin with one of these two.
+          size: ["low", "medium"].includes(renderQuality.preset) ? 128 : 256,
+        })
       : undefined,
     lampSources = createShipLampSources(),
     shipArea = createShipArea(),
