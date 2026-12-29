@@ -7,7 +7,13 @@ import { createWorldTestContext } from "./module-test-harness";
 import { giveItems } from "./rules/quests";
 import { saveCharacter } from "./character-place";
 import { forgetShipPrefabs } from "./ship-logic";
-import { fireCrew, igniteAt, stepFires, visibleFireScene } from "./ship-fire";
+import {
+  fireCrew,
+  igniteAt,
+  sprayExtinguisher,
+  stepFires,
+  visibleFireScene,
+} from "./ship-fire";
 import { stationHolders } from "@sidereal/sim/station-holders";
 import { issueMissingStorage } from "./ship-cargo-operator";
 import * as api from "./index";
@@ -165,7 +171,8 @@ test("station holders face accessible public rooms", () => {
 
 test("a shut bridge door buys time and an open one carries the fire", () => {
   for (const open of [true, false]) {
-    const { world, harness, db, fire, step, shipId } = aboard();
+    const { world, session, characterId, harness, db, fire, step, shipId } =
+      aboard();
     const root = fire(),
       fires = () => [...db.roomFire.by_ship.filter(shipId)];
     expect(root.roomId).toBe("bridge");
@@ -204,6 +211,34 @@ test("a shut bridge door buys time and an open one carries the fire", () => {
     step();
     expect(fires()).toHaveLength(2);
     expect(db.constructionDoor.id.find("d-bridge")!.targetOpen).toBe(open);
+    if (!open) continue;
+    // From the bridge the jet reaches the flames next door through the open door, not through a wall.
+    const next = fires().find((f) => f.id !== root.id)!,
+      item = [...db.inventoryItem.iter()].find(
+        (i) => i.definitionId === "fire-extinguisher",
+      )!;
+    let expectedRevision = 0n;
+    const sprayAt = (x: number) => {
+      world.advanceMicros(1000000n);
+      harness.withReducerTx(session.auth, (ctx) => {
+        const { localX, localY } = ctx.db.character.id.find(characterId)!;
+        ctx.db.roomFire.id.update({ ...next, x });
+        ctx.db.inventoryItem.id.update({
+          ...item,
+          characterId,
+          containerId: "",
+          equipmentSlot: "hand",
+        });
+        sprayExtinguisher(ctx, {
+          itemId: item.id,
+          expectedRevision: expectedRevision++,
+          aimAngle: Math.atan2(x - localX, next.y - localY),
+        });
+      });
+      return db.roomFire.id.find(next.id)!.strength;
+    };
+    expect(sprayAt(2.65)).toBe(next.strength);
+    expect(sprayAt(next.x)).toBeLessThan(next.strength);
   }
 }, 120000);
 

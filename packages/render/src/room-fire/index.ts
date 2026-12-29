@@ -7,7 +7,7 @@
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
-import type { FireSceneRow } from "@sidereal/sim/ship-fire";
+import { flameWidth, type FireSceneRow } from "@sidereal/sim/ship-fire";
 import type { WallQuery } from "../hit-surface";
 import { WALL_RAYS } from "../ship-lamps/choose";
 import type { Lamp } from "../ship-lamps/types";
@@ -72,7 +72,7 @@ export function fireSize(strength: number) {
   const s = Math.min(1, Math.max(0, strength));
   return {
     /** Metres round the middle that burn, and how high the highest tongue is. */
-    wide: 0.24 + 1.36 * s,
+    wide: flameWidth(s),
     tall: 0.62 + 1.2 * s,
     embers: Math.round(3 + 15 * s),
     puffs: Math.round(4 + 8 * s + 16 * s * s),

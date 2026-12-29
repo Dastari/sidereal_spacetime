@@ -195,3 +195,30 @@ it("a canister of quantum fuel is sealed: it only goes in", () => {
     { id: "fill-tank", label: "Fill from canister", itemId: "q" },
   ]);
 });
+
+it("an extinguisher is taken in one press, and one that is too heavy says so first", () => {
+  const { width, height, policy } = FITTED_STORAGE["extinguisher-holder"]!,
+    bottle = {
+      id: "bottle",
+      definitionId: "fire-extinguisher",
+      x: 0,
+      y: 0,
+      rotated: false,
+    },
+    at = (items: (typeof bottle)[], roomKg: number, hand = false) =>
+      storageShortcuts({
+        storage: { width, height, slotPolicy: policy },
+        items,
+        gear: hand ? [{ ...bottle, equipmentSlot: "hand" }] : [],
+        definitionOf,
+        roomKg,
+      });
+  expect(at([bottle], 4)).toMatchObject([
+    { id: "take-extinguisher", itemId: "bottle" },
+  ]);
+  expect(at([bottle], 4)[0]!.refusal).toBeUndefined();
+  expect(at([bottle], 2.1)[0]!.refusal).toBe(
+    "Too heavy: put down 1.9 kg first",
+  );
+  expect(at([], 0, true)).toMatchObject([{ id: "hang-extinguisher" }]);
+});

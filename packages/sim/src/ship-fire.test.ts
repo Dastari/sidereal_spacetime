@@ -14,7 +14,7 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { canOccupyDeck } from "./construction-collision";
 import { prefabWalkFrame } from "./prefab-construction";
 import { fireHolders } from "./fire-holders";
-import { FIRE, burn, sprayHits } from "./ship-fire";
+import { FIRE, burn, flameWidth, sprayHits } from "./ship-fire";
 
 test("pressure and absence put fires out and the nozzle must point at the fire", () => {
   expect(burn(0.3, 101, 0, 1)).toBeGreaterThan(0.3);
@@ -23,6 +23,9 @@ test("pressure and absence put fires out and the nozzle must point at the fire",
   expect(sprayHits(0, 2, 0, 1, 3)).toBe(true);
   expect(sprayHits(0, -2, 0, 1, 3)).toBe(false);
   expect(sprayHits(0, 2, 0, 1, 1)).toBe(false);
+  // The edge of a large fire counts as well, beside a small one it does not.
+  expect(sprayHits(1.8, 2, 0, 1, 3, flameWidth(1))).toBe(true);
+  expect(sprayHits(1.8, 2, 0, 1, 3, flameWidth(0.2))).toBe(false);
 });
 test("two wall holders with an approach on crewed plans", () => {
   const catalog = defaultPrefabComponentCatalog();
@@ -94,4 +97,8 @@ test("thirty seconds to react and ten to fetch a bottle, but two minutes of igno
   expect(isolated.unsafe).toBeGreaterThan(FIRE.spreadOpen);
   expect(isolated.unsafe).toBeLessThanOrEqual(120);
   expect(isolated.age).toBeGreaterThan(100);
+});
+
+test("one full bottle puts out six full fires", () => {
+  expect(FIRE.duration * FIRE.suppression).toBeGreaterThanOrEqual(6);
 });
