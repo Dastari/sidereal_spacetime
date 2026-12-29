@@ -1,5 +1,6 @@
 import { aimRevision } from "./target-card";
 import { drawLockPanel, lockPanelHeight, type LockPanel } from "./lock-panel";
+import { skillReaders } from "./skill-link";
 import { createPlayerChat, type ChatActions } from "./player-chat";
 export type { PlayerLine } from "./player-chat";
 import { berthHoldsShip } from "@sidereal/sim/station-docking";
@@ -1147,28 +1148,42 @@ export function createGameUI(
   let troubleOpen = false;
   let releaseCharacterPreview: (() => void) | undefined;
   const inventory = initialActions.inventory
-    ? createInventoryUI(ui, liveInventoryActions, {
-        presets: Object.keys(CREW_OUTFITS),
-        appearance: () => appearance,
-        biography: () => state.biography?.(),
-        change: (patch) => {
-          appearance = { ...appearance, ...patch };
-          customize();
+    ? createInventoryUI(
+        ui,
+        liveInventoryActions,
+        {
+          presets: Object.keys(CREW_OUTFITS),
+          appearance: () => appearance,
+          biography: () => state.biography?.(),
+          change: (patch) => {
+            appearance = { ...appearance, ...patch };
+            customize();
+          },
+          selected: () => resolveCrewAppearance(appearance).outfit,
+          reducedMotion: () => state.reducedMotion,
+          label: (preset) =>
+            CREW_OUTFITS[preset as keyof typeof CREW_OUTFITS]?.name ?? preset,
+          select: (preset) => {
+            appearance = mergeCrewAppearance(appearance, {
+              outfit: preset as CrewAppearance["outfit"],
+            });
+            customize();
+          },
+          onRegisterRelease: (release) => {
+            releaseCharacterPreview = release;
+          },
         },
-        selected: () => resolveCrewAppearance(appearance).outfit,
-        reducedMotion: () => state.reducedMotion,
-        label: (preset) =>
-          CREW_OUTFITS[preset as keyof typeof CREW_OUTFITS]?.name ?? preset,
-        select: (preset) => {
-          appearance = mergeCrewAppearance(appearance, {
-            outfit: preset as CrewAppearance["outfit"],
-          });
-          customize();
-        },
-        onRegisterRelease: (release) => {
-          releaseCharacterPreview = release;
-        },
-      })
+        chat
+          ? {
+              chatOpen: chat.open,
+              share: (id, name) => {
+                if (!canChat()) return;
+                if (ui.phone) inventory?.close();
+                chat.insert("item", id, name);
+              },
+            }
+          : undefined,
+      )
     : undefined;
   let state = initial,
     menu = false;
@@ -1196,7 +1211,17 @@ export function createGameUI(
   );
   const tactical = createTacticalMap(ui, actions);
   const factions = createFactionWindow(ui, actions);
-  const skills = createSkillsWindow(ui, actions);
+  const skills = createSkillsWindow(
+    ui,
+    actions,
+    chat
+      ? (node) => {
+          if (!canChat()) return;
+          skills.close();
+          chat.insert("skill", node.id, node.name);
+        }
+      : undefined,
+  );
   const gainMessage = createGainMessage();
   /** Whoever wants to fire at the helm while they look at the deck reads where the guns are. */
   let gunsNote: { until: number } | undefined;
@@ -1206,6 +1231,15 @@ export function createGameUI(
     state.hasActor && state.connected && state.status === "ready"
       ? state.progress
       : undefined;
+  skillReaders.set(ui, {
+    owned: () => progressState()?.owned,
+    show(id) {
+      if (!progressState()) return;
+      chat?.close();
+      inventory?.close();
+      skills.show(id);
+    },
+  });
   const abilities = () => progressState()?.abilities;
   /** False when nothing lies on the key, so that it stays free for others. */
   const pressAbility = (seat: AbilitySeat, slot: number) => {
@@ -3286,12 +3320,11 @@ export function createGameUI(
     if (kitGallery.draw()) return;
     const service = currentActions.readService?.();
     lastService = service;
-    if (service) {
+    if (service && !skills.open) {
       tactical.close();
       if (flightInfo.open) flightInfo.close();
       if (networkInfo.open) networkInfo.close();
       if (factions.open) factions.close();
-      if (skills.open) skills.close();
       ui.modal = true;
       drawBeside(service.glass);
       service.draw(ui);

@@ -2,6 +2,7 @@
  * Rules as content definitions (#879): the same check for the editor, for saving and for the
  * server. The words are in `@sidereal/scripting/rules`; this file knows which ids exist.
  */
+import { TALENTS } from "@sidereal/content/progression";
 import { CURRENCIES } from "@sidereal/content/currencies";
 import { FACTION_EMBLEMS } from "@sidereal/content/faction-emblems";
 import {
@@ -55,6 +56,7 @@ export const knowsId: KnowsId = (kind, id) => {
       plan.rooms.map((room) => [plan.id, room.id] as const),
     );
     ids = {
+      skill: new Set(TALENTS.filter((n) => !n.masters).map((n) => n.id)),
       job: new Set(STATION_JOBS.map((job) => job.id)),
       item: new Set(INVENTORY_DEFINITIONS.map((d) => d.id)),
       currency: new Set(CURRENCIES.map((c) => c.id)),

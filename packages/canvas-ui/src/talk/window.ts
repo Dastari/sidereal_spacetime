@@ -20,6 +20,7 @@ import type { Rect } from "../layout";
 import { type CanvasUI, palette } from "../toolkit";
 import {
   drawLinkCard,
+  closeLinkCard,
   drawLinkText,
   layoutLinkText,
   linkTextHeight,
@@ -362,6 +363,7 @@ export function createTalkWindow(
 
   function follow(ui: CanvasUI, view: TalkView) {
     if (view.key === key) return;
+    closeLinkCard(ui, "talk-link-");
     key = view.key;
     since = now();
     all = ui.still();
@@ -566,6 +568,7 @@ export function createTalkWindow(
     draw(ui: CanvasUI) {
       const view = read();
       if (!view) {
+        if (key) closeLinkCard(ui, "talk-link-");
         key = "";
         rect = undefined;
         return;

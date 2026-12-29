@@ -25,6 +25,7 @@ import {
   skillProgress,
   talentRefusal,
 } from "@sidereal/sim/progression";
+import { skillSigns as ICONS } from "./skill-link";
 import { drawMeterBar } from "./kit/charts/meters";
 import { createScrollArea } from "./kit/data/scroll-area";
 import {
@@ -36,7 +37,6 @@ import {
   drawSurface,
   drawText,
   nameText,
-  type KitIcon,
 } from "./kit/display";
 import { hintWords } from "./kit/display/input-hint";
 import { ABILITY_ACTIONS } from "./ability-bar";
@@ -85,16 +85,6 @@ interface LinksCard {
   readonly name: string;
 }
 const LINKS: LinksCard = { id: "links", name: "Links" };
-const ICONS: Record<SkillId | LinksCard["id"], KitIcon> = {
-  links: "link",
-  combat: "crosshair",
-  medicine: "medkit",
-  exploration: "compass",
-  piloting: "helm",
-  gunnery: "guns",
-  engineering: "wrench",
-  industry: "crate",
-};
 /** Skills a player can use today come first. */
 const ready = (skill: SkillDefinition) =>
   !!skill.trainedBy ||
@@ -137,7 +127,14 @@ export function partLines(
 }
 
 const ID = "skills";
-export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
+export function createSkillsWindow(
+  ui: CanvasUI,
+  actions: ProgressActions,
+  share?: (node: TalentNode) => void,
+) {
+  let target = "",
+    jump = false,
+    offset = 0;
   const area = createScrollArea(ui, "skills-page", { label: "skills" });
   const manager = createWindowManager(ui);
   let open = false;
@@ -246,13 +243,27 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
       const side = live ? 118 : 0,
         top = y,
         width = w - (side && side + 14);
-      if (visible(y, 44)) {
-        drawText(ui, title, x, y, {
-          name: !node.masters,
-          size: node.masters ? 15 : 18,
-          color: live && !node.masters ? palette.text : palette.muted,
-          width: w - (side || 130) - 12,
-        });
+      if (viewport && target === node.id) offset = y - viewport.y + area.y;
+      const heading = ui.wrap(
+        title,
+        w - (side || 130) - 12,
+        node.masters ? 15 : 18,
+        "label",
+      );
+      if (visible(y, 44 + heading.length * 22)) {
+        heading.forEach((line, i) =>
+          drawText(ui, line, x, y + i * 22, {
+            name: !node.masters,
+            size: node.masters ? 15 : 18,
+            color:
+              target === node.id
+                ? palette.gold
+                : live && !node.masters
+                  ? palette.text
+                  : palette.muted,
+            width: w - (side || 130) - 12,
+          }),
+        );
         if (have)
           drawBadge(ui, x + w, y, badge, {
             tone: "success",
@@ -282,7 +293,7 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
           },
         );
       }
-      y += node.masters ? 22 : 26;
+      y += (heading.length - 1) * 22 + (node.masters ? 22 : 26);
       if (node.joins)
         say(node.joins.map(nameOf).join(" and "), 14, palette.blue, width);
       say(node.text, 15, live ? palette.text : palette.muted, width);
@@ -359,7 +370,35 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
       }
       if (visible(y, 1)) drawSeparator(ui, { x, y, w, h: 1 });
       y += 12;
+      const start = y;
       offer(node, node.name, "Learned");
+      if (share) {
+        if (viewport) {
+          const action = () => share(node);
+          ui.hits.push({
+            id: "skill-" + node.id,
+            label: node.name + ", Shift-click to link in chat",
+            skipTab: true,
+            rect: { x, y: start, w: w - 132, h: y - start },
+            action: (e) => {
+              if (e?.shiftKey) action();
+            },
+          });
+          drawButton(
+            ui,
+            "share-" + node.id,
+            "Link in chat",
+            { x, y, w: 136, h: ui.phone ? 44 : 34 },
+            action,
+            {
+              icon: "link",
+              fontSize: 14,
+              description: "Link " + node.name + " in chat",
+            },
+          );
+        }
+        y += ui.phone ? 50 : 40;
+      }
       keys(node.id);
       const master = TALENTS.find((n) => n.masters === node.id);
       if (!master) continue;
@@ -481,12 +520,18 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
       );
       return y - view.y + 6;
     });
+    if (jump) {
+      jump = false;
+      area.scrollTo({ y: offset - 14 });
+    }
   }
   return {
     get open() {
       return open;
     },
-    show() {
+    show(id = "") {
+      target = id;
+      jump = !!id;
       open = true;
       area.scrollTo({ y: 0 });
       ui.focus = "";

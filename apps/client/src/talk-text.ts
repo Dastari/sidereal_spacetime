@@ -11,6 +11,7 @@ import {
   FACTION_EMBLEMS,
   publicFactionName,
 } from "@sidereal/content/faction-emblems";
+import { TALENTS } from "@sidereal/content/progression";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { NPC_MANNER_TEXT, npcProfile } from "@sidereal/content/npcs";
 import { stationShop } from "@sidereal/content/station-shops";
@@ -58,6 +59,12 @@ function linkPart(
   prevText = "",
 ): TalkPart {
   switch (kind) {
+    case "skill": {
+      const node = TALENTS.find((n) => n.id === id && !n.masters);
+      return node
+        ? { label: label ?? node.name, link: { kind, node } }
+        : (label ?? id);
+    }
     case "item": {
       const definition = INVENTORY_DEFINITIONS.find((d) => d.id === id);
       return definition
