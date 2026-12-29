@@ -367,6 +367,9 @@ export async function createWayfarerLiveView(
         ? { ...original, sha256: local.sha256, triangles: local.triangles }
         : original;
     });
+    const mergePaint = mergeFurniture(
+      new URLSearchParams(globalThis.location?.search),
+    );
     const used = new Set(instances.map((row) => row.piece));
     const regions = new Map(
       instances.map((row) => [
@@ -400,9 +403,8 @@ export async function createWayfarerLiveView(
           parent: root,
           batchRegions: regions,
           regionPaints: true,
-          mergeFurniture: mergeFurniture(
-            new URLSearchParams(globalThis.location?.search),
-          ),
+          mergeFurniture: mergePaint,
+          deckCoating: mergePaint ? coated : undefined,
           assetLighting,
           reuseSources: true,
           transformGeometry: surface,
@@ -462,9 +464,10 @@ export async function createWayfarerLiveView(
       mesh.parent = deckBank!;
       if (
         mesh.material instanceof PBRMaterial &&
-        mesh.metadata.authoredStudy.placementRanges.every(
-          (r: { piece: string }) => coated(r.piece),
-        )
+        (mesh.metadata.authoredStudy.deckCoating ??
+          mesh.metadata.authoredStudy.placementRanges.every(
+            (r: { piece: string }) => coated(r.piece),
+          ))
       )
         finish(mesh, mesh.material, "deck");
     }
