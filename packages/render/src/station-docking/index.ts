@@ -1186,6 +1186,9 @@ export function createStationDockingView(
     if (current()) finished = made;
   }
   return {
+    // Prime the same kit as the exterior. Even a cached promise would
+    // otherwise leave the first visible shell without its pads and collars.
+    fetchKit,
     ready(state: StationDockingState) {
       return (
         !!station &&

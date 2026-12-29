@@ -345,6 +345,7 @@ function* buildExterior(
   pieces: StationPieceSet,
   materials: StationMaterials,
   dock: ReturnType<typeof dockRooms>,
+  resources: { dispose(): void }[],
   fields: readonly StationRoofField[],
   glowOn?: () => boolean,
   farParts?: (sink: StationSink, plan: StationPlan) => void,
@@ -777,8 +778,9 @@ function* buildExterior(
     yield;
   }
   const drift = createStationDrift(scene, near, station.furnish),
-    rock = createStationRock(scene, parent, plan, drift);
+    rock = createStationRock(scene, parent, plan, drift, resources);
   const glow = createStationGlow(scene, parent, glowOn);
+  resources.push(glow);
   const cards = (geometry: StationGeometry) =>
       stationGlowCards(geometry.glows, materials.lampColor),
     roomCards = (room: StationRoomView) => [
@@ -835,6 +837,7 @@ function* buildExterior(
     (deck) => station.decks.get(deck)!.elevationM,
     worn,
   );
+  resources.push(print);
   yield;
   // The far version is measured from what stands here now, and comes later.
   const far = stationFarView(
@@ -1014,13 +1017,14 @@ export function createStationExteriors(
       Partial<StationPieceSet> | (() => Promise<Partial<StationPieceSet>>);
     /** Whether the files with what stands in and round a station are here; asks for them when not. */
     ready?: (station: CompiledStation) => boolean;
+    failed?: (station: CompiledStation) => boolean;
     /** Simple stand-ins in the far version for what stands on the outside as a
      * mesh of its own: guns, pylons. All of them are one draw with it. */
     farParts?: (sink: StationSink, plan: StationPlan) => void;
     /** Where letters stand on the roofs, which stay clear of machines there. */
     roofFields?: (plan: StationPlan) => readonly StationRoofField[];
     paintSets?: readonly StationKitPaint[];
-    onError?: (error: unknown) => void;
+    onError?: (error: unknown, kit?: boolean) => void;
     /** How long the real hall behind the glass takes to come in; zero shows
      * it at once. */
     glassFadeMs?: number;
@@ -1033,18 +1037,23 @@ export function createStationExteriors(
   const { pieces: given } = options;
   let pieces =
     typeof given === "function" ? undefined : createStationPieces(given);
+  let kitFailed = false;
   let asked = false,
     disposed = false;
   function ask() {
     if (asked || typeof given !== "function") return;
+    kitFailed = false;
     asked = true;
     given()
       .catch((error: unknown) => {
-        options.onError?.(error);
+        kitFailed = true;
+        if (!pieces) arriving.clear();
+        options.onError?.(error, true);
         return {};
       })
       .then((set) => {
-        if (disposed) return;
+        if (disposed || kitFailed) return;
+        failures.clear();
         // Stations with the pieces from before are built again.
         for (const old of entries.values()) old.dispose();
         entries.clear();
@@ -1059,6 +1068,7 @@ export function createStationExteriors(
     dock?: ReturnType<typeof dockRooms>;
     /** What is left to build, for a station the player is inside of. */
     work?: ReturnType<typeof buildExterior>;
+    releaseParts?(): void;
     fade?: ReturnType<typeof createFadeIn>;
     shown?: boolean;
     /** Where it was drawn last. */
@@ -1125,6 +1135,7 @@ export function createStationExteriors(
   }[] = [];
   function retire(own: Entry) {
     own.root.setEnabled(false);
+    if (own.work) own.releaseParts?.();
     retiring.push({ own, children: own.root.getChildMeshes() });
   }
   function release(until: number) {
@@ -1228,6 +1239,10 @@ export function createStationExteriors(
     }
     // The one from before stays in the picture until then.
     if (options.ready && !options.ready(structure)) return found;
+    if (options.failed?.(structure)) {
+      failed(pose);
+      return;
+    }
     found?.dispose();
     const root = new TransformNode(`station-exterior:${pose.id}`, scene);
     opensForShip(root);
@@ -1239,6 +1254,7 @@ export function createStationExteriors(
       pose.factionId,
     );
     const dock = dockRooms(scene, root, structure, pieces, materials);
+    const resources: { dispose(): void }[] = [];
     found = {
       key,
       dock,
@@ -1255,15 +1271,17 @@ export function createStationExteriors(
         pieces,
         materials,
         dock,
+        resources,
         (options.roofFields ?? stationRoofFields)(structure.plan),
         options.glow,
         options.farParts,
       ),
+      releaseParts() {
+        for (const part of resources.splice(0)) part.dispose();
+      },
       dispose() {
         this.crew?.dispose();
-        this.built?.glow.dispose();
-        this.built?.print.dispose();
-        this.built?.rock?.dispose();
+        this.releaseParts?.();
         root.dispose();
         materials.dispose();
       },
@@ -1280,18 +1298,49 @@ export function createStationExteriors(
     entries.set(pose.id, found);
     return found;
   }
+  // A generator that threw is closed. Drop it, including any work already
+  // sent for the rock. Give a failed covered attempt one fresh start on
+  // opening, and back off if the same fault persists in flight.
+  const failures = new Map<string, { key: string; retryAt: number }>();
+  function failed(pose: StationPose, error?: unknown) {
+    entries.get(pose.id)?.dispose();
+    entries.delete(pose.id);
+    arriving.delete(pose.id);
+    failures.set(pose.id, {
+      key: entryKey(pose),
+      retryAt: loading.length ? 0 : performance.now() + 10000,
+    });
+    if (error) options.onError?.(error);
+  }
+  function blocked(pose: StationPose) {
+    const failure = failures.get(pose.id);
+    if (!failure) return false;
+    if (
+      failure.key === entryKey(pose) &&
+      (loading.length || performance.now() < failure.retryAt)
+    )
+      return true;
+    failures.delete(pose.id);
+    return false;
+  }
   /** Builds for a while, or to the end. */
-  function build(own: Entry, until: number) {
-    while (own.work) {
-      const { done, value } = own.work.next();
-      if (done) {
-        own.work = undefined;
-        own.built = value;
-        own.fade = createFadeIn(
-          () => own.root.getChildMeshes(),
-          options.fadeInMs,
-        );
-      } else if (performance.now() > until) return;
+  function build(pose: StationPose, own: Entry, until: number) {
+    try {
+      while (own.work) {
+        const { done, value } = own.work.next();
+        if (done) {
+          own.work = undefined;
+          own.built = value;
+          own.fade = createFadeIn(
+            () => own.root.getChildMeshes(),
+            options.fadeInMs,
+          );
+        } else if (performance.now() > until) return true;
+      }
+      return true;
+    } catch (error) {
+      failed(pose, error);
+      return false;
     }
   }
   /** Swaps the glow for clear glass and the real room, by the server's rule. */
@@ -1360,31 +1409,36 @@ export function createStationExteriors(
   }
   function loadSlice() {
     timer = undefined;
-    if (disposed || scene.isDisposed) return;
+    if (disposed || scene.isDisposed || kitFailed) return;
     const until = performance.now() + ENTRY_SLICE_MS;
     let waiting = false;
     for (const pose of loading) {
+      if (blocked(pose)) continue;
       if (performance.now() >= until) {
         waiting = true;
         break;
       }
-      if (!pieces) {
-        if (options.ready && planReady(pose, until)) {
-          const station = hostedStation({ ...pose, stationId: pose.id });
-          if (station) options.ready(station);
+      try {
+        if (!pieces) {
+          if (options.ready && planReady(pose, until)) {
+            const station = hostedStation({ ...pose, stationId: pose.id });
+            if (station) options.ready(station);
+          }
+          waiting = true;
+          continue;
         }
-        waiting = true;
-        continue;
+        const own = entry(pose, pieces, until);
+        if (!own || own.key !== entryKey(pose)) {
+          if (!blocked(pose)) waiting = true;
+          continue;
+        }
+        if (!own.work) continue;
+        own.root.setEnabled(false);
+        if (performance.now() < until && !build(pose, own, until)) continue;
+        if (own.work) waiting = true;
+      } catch (error) {
+        failed(pose, error);
       }
-      const own = entry(pose, pieces, until);
-      if (!own || own.key !== entryKey(pose)) {
-        waiting = true;
-        continue;
-      }
-      if (!own.work) continue;
-      own.root.setEnabled(false);
-      if (performance.now() < until) build(own, until);
-      if (own.work) waiting = true;
     }
     // Back off when only a download can make progress.
     if (waiting)
@@ -1407,8 +1461,10 @@ export function createStationExteriors(
       if (!loading.length) return stopLoading();
       ask();
       if (
+        !kitFailed &&
         timer === undefined &&
         loading.some((pose) => {
+          if (blocked(pose)) return false;
           const own = entries.get(pose.id);
           return !own || own.key !== entryKey(pose) || own.work;
         })
@@ -1417,18 +1473,15 @@ export function createStationExteriors(
     },
     readyForEntry(enteredAtMs: number | undefined, nowMs: number) {
       return (
+        kitFailed ||
         (enteredAtMs !== undefined && nowMs - enteredAtMs >= 4000) ||
         loading.every((pose) => {
+          if (blocked(pose)) return true;
           const own = entries.get(pose.id);
           return (
             own?.key === entryKey(pose) &&
             !own.work &&
-            // The near rock is delivered separately from the station shell.
-            (!own.built ||
-              (own.shown &&
-                (!own.built.near.isEnabled(false) ||
-                  !own.built.rock ||
-                  own.built.rock.ready)))
+            (!own.built || own.shown)
           );
         })
       );
@@ -1440,6 +1493,7 @@ export function createStationExteriors(
       ask();
       for (const pose of poses) {
         if (UNDRAWN_PLANS.has(pose.planId)) continue;
+        if (blocked(pose)) continue;
         const cached = entries.get(pose.id);
         if (cached?.shown) continue;
         if (performance.now() >= until) return false;
@@ -1452,7 +1506,8 @@ export function createStationExteriors(
         const own = entry(pose, pieces, until);
         if (!own) continue;
         own.root.setEnabled(false);
-        if (own.work && performance.now() < until) build(own, until);
+        if (own.work && performance.now() < until && !build(pose, own, until))
+          continue;
         if (!own.built) return false;
         if (!own.warmed) {
           own.warmed = true;
@@ -1532,6 +1587,7 @@ export function createStationExteriors(
             changed = true;
           }
         }
+      for (const id of failures.keys()) if (!kept.has(id)) failures.delete(id);
       for (const id of compiling.keys())
         if (!kept.has(id)) compiling.delete(id);
       for (const id of arriving) if (!kept.has(id)) arriving.delete(id);
@@ -1544,7 +1600,7 @@ export function createStationExteriors(
           ? performance.now() + slice
           : Infinity;
       // Together with the walls, not after them.
-      if (opened && asked && !pieces && options.ready)
+      if (opened && asked && !kitFailed && !pieces && options.ready)
         for (const pose of stations) {
           if (UNDRAWN_PLANS.has(pose.planId)) continue;
           if (until !== Infinity && !planReady(pose, until)) break;
@@ -1564,17 +1620,34 @@ export function createStationExteriors(
       if (retiring.length) release(Math.min(until, performance.now() + 1));
       // An ordinary visibility row can arrive after the jump clock clears,
       // or just before charge. A live exterior still has to share the frame.
-      if (travelling || options.fadeInMs)
+      if (!kitFailed && (travelling || options.fadeInMs))
         for (const pose of stations)
           if (!entries.get(pose.id)?.built && !UNDRAWN_PLANS.has(pose.planId))
             arriving.add(pose.id);
       for (const pose of pieces ? stations : []) {
         // The generators of a wild gate are drawn by the gate itself.
         if (UNDRAWN_PLANS.has(pose.planId)) continue;
+        if (blocked(pose) || kitFailed) {
+          arriving.delete(pose.id);
+          continue;
+        }
+        if (entries.get(pose.id)?.built?.rock?.failed) {
+          failed(pose, new Error("Station rock unavailable"));
+          changed = true;
+          continue;
+        }
         const inside = pose.id === insideId;
-        if (!opened) {
+        // A closed hangar is the player's room. As before, finish that
+        // room here rather than in one long frame after opening.
+        if (!opened && !hangars.get(pose.id)?.alone) {
           const own = entries.get(pose.id);
-          if (!own || own.work || own.key !== entryKey(pose)) continue;
+          if (
+            !own ||
+            own.work ||
+            own.key !== entryKey(pose) ||
+            (own.built?.rock && !own.built.rock.ready)
+          )
+            continue;
         }
         const sliced =
           arriving.has(pose.id) && !inside && !hangars.has(pose.id);
@@ -1586,11 +1659,16 @@ export function createStationExteriors(
         const slow =
           inside ||
           Math.hypot(pose.x - viewer.x, pose.y - viewer.y) > FAR_AWAY_M;
-        if (own.work && (!sliced || performance.now() < until))
-          build(
+        if (
+          own.work &&
+          (!sliced || performance.now() < until) &&
+          !build(
+            pose,
             own,
             sliced ? until : slow ? performance.now() + slice : Infinity,
-          );
+          )
+        )
+          continue;
         if (own.built) arriving.delete(pose.id);
         const { root, built } = own,
           away = inside || hidden || !built;
@@ -1760,12 +1838,13 @@ export function createStationExteriors(
       );
     },
     /** Gear has a separate root. Keep it out of the picture until the shell is complete. */
-    assembling: (id: string) => arriving.has(id),
+    assembling: (id: string) =>
+      kitFailed || failures.has(id) || arriving.has(id),
     /** For parts on the outside: station frame, metres. */
     root: (stationId: string) => entries.get(stationId)?.root,
     /** Pieces that were missing are here: asks for all of them again. */
     askAgain() {
-      if (!pieces) return;
+      if (!pieces && !kitFailed) return;
       asked = false;
       ask();
     },

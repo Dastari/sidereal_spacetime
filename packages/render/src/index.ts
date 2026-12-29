@@ -1476,16 +1476,21 @@ async function buildWorld(
     flightActiveSet.invalidate();
   });
   const stationExteriors = createStationExteriors(scene, {
-    pieces: async () => ({
-      ...(await stationPiecesFromKit(true)),
-      ...stationFurnishOutside.pieces,
-    }),
+    pieces: async () => {
+      const [outside] = await Promise.all([
+        stationPiecesFromKit(true),
+        docks.fetchKit(),
+      ]);
+      return { ...outside, ...stationFurnishOutside.pieces };
+    },
+    failed: stationFurnishOutside.failed,
     ready: stationFurnishOutside.ready,
     paintSets: stationFurnishPaintSets(),
     glow: stationGlow,
     fadeInMs: FADE_IN_MS,
-    onError(error) {
+    onError(error, kit) {
       console.warn("station exterior unavailable", error);
+      if (!kit) return;
       for (const url of STATION_KIT_URLS)
         lateFiles.ask(url, stationExteriors.askAgain);
     },

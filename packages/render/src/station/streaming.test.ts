@@ -379,6 +379,89 @@ it("waits only for nearby or docked stations, never past four seconds from entry
   }
 });
 
+it("drops an interrupted build and cancels the retry's rock jobs if the row goes away", async () => {
+  const { PINNED_STATION_PLANS } =
+    await import("@sidereal/sim/station-structure");
+  const { plan } = PINNED_STATION_PLANS.find(({ plan }) => plan.rock)!;
+  const pose = {
+    id: "one",
+    planId: plan.id,
+    planRevision: plan.revision,
+    x: 0,
+    y: 0,
+    heading: 0,
+  };
+  const { scene, engine } = setup();
+  const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
+  const onError = vi.fn(),
+    terminate = vi.fn();
+  const exterior = createStationExteriors(scene, { fadeInMs: 600, onError });
+  let attempts = 0,
+    posted = 0,
+    now = 0;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  vi.spyOn(performance, "now").mockImplementation(
+    () => (now += posted ? 55 : 0.1),
+  );
+  vi.stubGlobal(
+    "Worker",
+    class {
+      constructor() {
+        if (++attempts === 1)
+          throw new DOMException("blocked", "SecurityError");
+      }
+      postMessage() {
+        posted++;
+      }
+      terminate = terminate;
+    },
+  );
+  try {
+    exterior.prepareEntry([pose], pose);
+    vi.runAllTimers();
+    expect(onError).toHaveBeenCalledOnce();
+    expect(exterior.root(pose.id)).toBeUndefined();
+    expect(exterior.readyForEntry(0, 100)).toBe(true);
+    exterior.stopLoading();
+    for (let i = 0; !posted && i < 5000; i++)
+      exterior.update([pose], pose, undefined, camera, 720);
+    expect(attempts).toBe(2);
+    expect(posted).toBe(2);
+    expect(exterior.assembling(pose.id)).toBe(true);
+    exterior.update([], pose, undefined, camera, 720);
+    expect(terminate).toHaveBeenCalledOnce();
+  } finally {
+    exterior.dispose();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    engine.dispose();
+  }
+});
+
+it("keeps a failed kit off the first picture until the late file retry", async () => {
+  const { scene, engine } = setup();
+  const pieces = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("missing"))
+    .mockResolvedValue({});
+  const exterior = createStationExteriors(scene, { pieces, fadeInMs: 600 });
+  const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    exterior.prepareEntry([pose], pose);
+    await vi.runAllTimersAsync();
+    expect(exterior.readyForEntry(0, 100)).toBe(true);
+    expect(exterior.root(pose.id)).toBeUndefined();
+    exterior.stopLoading();
+    exterior.askAgain();
+    expect(pieces).toHaveBeenCalledTimes(2);
+  } finally {
+    exterior.dispose();
+    vi.useRealTimers();
+    engine.dispose();
+  }
+});
+
 it("lets a station fade in for somebody in space", () => {
   let now = 5000;
   vi.spyOn(performance, "now").mockImplementation(() => now);
