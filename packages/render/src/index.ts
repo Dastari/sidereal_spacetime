@@ -4121,8 +4121,8 @@ async function buildWorld(
     feelSettings.reducedMotion = state.reducedMotion ?? false;
     feelSettings.reducedFlash = state.reducedFlash;
     if ((cabinShown || stationVessel) && !state.practice)
-    if (cabinShown || stationVessel)
-      tornMachines?.(dt, [displayed.localX, displayed.localY]);
+      if (cabinShown || stationVessel)
+        tornMachines?.(dt, [displayed.localX, displayed.localY]);
     const kicked =
       !options.onFrameCamera && !!combatFx?.cameraKick(dt, viewKick);
     const jolted =
