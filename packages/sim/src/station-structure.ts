@@ -86,8 +86,8 @@ export const withStationObstacles = (
   standing: (deck: number) => DeckObstacle[],
 ): StationPassages => ({
   ...passages,
-  extra: (deck, at) => {
-    const more = passages.extra?.(deck, at);
+  extra: (deck, at, link, load) => {
+    const more = passages.extra?.(deck, at, link, load);
     return {
       ...more,
       obstacles: [...(more?.obstacles ?? []), ...standing(deck)],

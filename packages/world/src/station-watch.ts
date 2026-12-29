@@ -84,6 +84,7 @@ import {
   hears,
 } from "./station-hearing";
 import {
+  upOnGantryM,
   stationPeople,
   stationPlaceOf,
   stationSight,
@@ -464,7 +465,19 @@ function securityLooks(
                   : "";
     if (!reason) return [];
     const at = { x: p.x, y: p.y };
-    return [{ body, deck, at, reason, seen: bodyInSight(at, conduct) }];
+    return [
+      {
+        body,
+        deck,
+        at,
+        reason,
+        seen: bodyInSight(
+          at,
+          conduct,
+          Math.max(0, upOnGantryM({ station, deck, visit: p.visit })),
+        ),
+      },
+    ];
   });
   const group = securityOf(stationId),
     bangs = bangsOn(ctx, stationId);

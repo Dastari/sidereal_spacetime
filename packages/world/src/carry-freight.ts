@@ -21,7 +21,11 @@ import {
 import type world from "./index";
 import { crateInStationBeam } from "./cargo-in-beam";
 import { floorCrates, placeAtStation } from "./station-cargo";
-import { stationReach, type StationPlace } from "./station-visit";
+import {
+  fitsStationStairs,
+  stationReach,
+  type StationPlace,
+} from "./station-visit";
 import { spaceObserver } from "./shared-world-views";
 import { releaseTractorBeamForCharacter } from "./tractor-beam";
 import { counterTakes } from "./station-shops";
@@ -118,6 +122,8 @@ export function takeStationCrate(
   place: StationPlace,
   id: string,
 ) {
+  if (!fitsStationStairs(ctx, place.visit.characterId, "loaded"))
+    fail("Move clear of the steps to lift the crate");
   const { db } = ctx,
     stored = db.stationCrate.containerId.find(id),
     crate = db.shipCargoContainer.id.find(id);

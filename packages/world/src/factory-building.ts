@@ -1,4 +1,9 @@
-import { lineDesign } from "@sidereal/sim/factory-line-designs";
+import { lineDesign, lineObstacles } from "@sidereal/sim/factory-line-designs";
+import { footprint, walksOf } from "@sidereal/sim/factory-overhead";
+import {
+  FLOOR_GOODS_WAITING,
+  floorGoodsBlockedByPolygons,
+} from "./cargo-in-beam";
 import { takeWorkshopGoods } from "./workshop-grid";
 import { packWorkshopOutput } from "./station-freight";
 import { stockId, stockGrade, itemKey } from "@sidereal/content/material-stock";
@@ -184,6 +189,22 @@ export function buildFactoryLine(
     const { layout, added, removed, back, access, problem } = site.draft(edits);
     if (problem) fail(problem);
     if (!added.length && !removed.length) fail("Nothing changes");
+    if (added.length) {
+      const footprints = [
+        ...lineObstacles(standing?.id ?? "draft", layout, site.at).map(
+          (o) => o.vertices,
+        ),
+        ...walksOf(layout).map((g) => {
+          const b = footprint(g);
+          return [
+            [site.at[0] + b.x0, site.at[1] + b.y0] as const,
+            [site.at[0] + b.x1, site.at[1] + b.y1] as const,
+          ];
+        }),
+      ];
+      if (floorGoodsBlockedByPolygons(db, shipId, deckId, footprints))
+        fail(FLOOR_GOODS_WAITING);
+    }
     if (
       edits.some((e) =>
         ["walk", "stairs", "jib", "bridge", "unmount"].includes(e.do),

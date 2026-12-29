@@ -611,6 +611,8 @@ export type SceneState = {
     presentation?: "scoped";
     secondaryHandOccupied?: boolean;
     active: boolean;
+    /** Server-accepted aim row, used for predicted collision so rejected aim never stands up. */
+    aiming?: boolean;
     angle: number;
     range: number;
     itemId?: string;
@@ -2635,7 +2637,13 @@ async function buildWorld(
           range,
         ) ?? prefabBeamClip?.(origin, direction, range, prefabView?.doors());
       const limit = structure ?? range,
-        body = remoteCrew?.beamClip(origin, direction, limit),
+        body = remoteCrew?.beamClip(
+          origin,
+          direction,
+          limit,
+          state.constructionDeckId,
+          stationVessel?.deckElevation(state.constructionDeckId),
+        ),
         drone = arenaDrones.beamClip(origin, direction, limit),
         eye = stationVessel?.cameras.beamClip(origin, direction, limit);
       return body === undefined && drone === undefined && eye === undefined

@@ -38,6 +38,8 @@ import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { gameShipAccess } from "@sidereal/sim/game-ship-access";
 import { clearAim } from "./combat";
 import { letGo } from "./crew-carry";
+import { keepCrouched } from "./crew-stance";
+import { fitsStationStairs } from "./station-visit";
 import { endCrewWork } from "./crew-work";
 import { leaveCouch } from "./interactions";
 import { recoverConstructionPilotAuthority } from "./construction-pilot-authority";
@@ -99,7 +101,10 @@ export function releaseForDeath(
   )
     ctx.db.station.id.update({ ...station, occupantId: undefined });
   clearAim(ctx, characterId);
-  if (ctx.db.crewStance?.characterId.find(characterId))
+  if (
+    ctx.db.crewStance?.characterId.find(characterId) &&
+    fitsStationStairs(ctx, characterId, "standing")
+  )
     ctx.db.crewStance.characterId.delete(characterId);
   endCrewWork(ctx, characterId);
   letGo(ctx, characterId);
@@ -350,6 +355,14 @@ export function respawnCharacter(ctx: Context, characterId: string) {
       place = undefined; // unreadable geometry: respawn in place rather than stall
     }
     if (place) moveOnDeck(ctx, characterId, place);
+    // After moving to medical, rally or ship, standing room is clear; if they
+    // respawned in place under low stairs, keep them crouched until there is room.
+    if (fitsStationStairs(ctx, characterId, "standing")) {
+      if (ctx.db.crewStance?.characterId.find(characterId))
+        ctx.db.crewStance.characterId.delete(characterId);
+    } else {
+      keepCrouched(ctx, characterId);
+    }
   }
   ctx.db.characterVitals.characterId.update({
     ...row,
