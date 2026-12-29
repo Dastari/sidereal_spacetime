@@ -1,3 +1,4 @@
+import { lessMotion } from "./settings/saved";
 import { entryGrid } from "./entry-grid";
 import { drawHologram } from "./kit/display/hologram";
 import type {
@@ -125,6 +126,7 @@ export type EntryActions = {
   account?: () => void;
   signIn: () => void;
   signOut: () => void;
+  settings?: () => void;
   development: () => void;
   enter: () => void;
   /** Leave the loading screen and return to the characters. */
@@ -197,9 +199,7 @@ export function createCanvasEntryUI(
     });
     void gallery.open();
   }
-  const reduced = () =>
-    globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
-    false;
+  const reduced = () => lessMotion();
 
   const layout: StageLayout = createStageLayout();
   const castChanged = () => {
@@ -1394,6 +1394,7 @@ export function createCanvasEntryUI(
         play: enter,
         create: startCreate,
         signOut: actions.signOut,
+        settings: actions.settings,
         waiting: state.busy === "select" || !!wanted,
       });
       canvas.setAttribute(
@@ -1417,7 +1418,10 @@ export function createCanvasEntryUI(
         drawStage(l, state, id);
         drawProgress(loading!, state);
         if (state.error && !state.cancellable) drawSignOut(l);
-      } else drawCard(l, state);
+      } else {
+        drawCard(l, state);
+        if (state.kind === "sign-in") drawSettings(l);
+      }
       return;
     }
     const character = roster.find((c) => c.id === id);
@@ -1446,6 +1450,7 @@ export function createCanvasEntryUI(
     drawStage(l, state, id);
     if (mode === "select") {
       drawSignOut(l);
+      drawSettings(l, 1);
       if (error)
         drawText(ui, error, ui.width / 2, ui.height - 34, {
           size: 16,
@@ -1524,14 +1529,25 @@ export function createCanvasEntryUI(
           : "Select a character.",
     );
   };
-  function drawSignOut(l: EntryLayout) {
+  /** The signs at the top right, counted from the edge. */
+  function corner(l: EntryLayout, place = 0) {
     const w = ui.phone ? 48 : 44;
-    const box = {
-      x: ui.width - l.margin - w,
+    return {
+      x: ui.width - l.margin - w - place * (w + 8),
       y: l.shape === "wide" ? 30 : 3,
       w,
       h: 44,
     };
+  }
+  function drawSettings(l: EntryLayout, place = 0) {
+    if (!actions.settings) return;
+    drawIconButton(
+      ...([ui, "settings", "settings", "Settings"] as const),
+      ...([corner(l, place), actions.settings] as const),
+    );
+  }
+  function drawSignOut(l: EntryLayout) {
+    const box = corner(l);
     drawIconButton(
       ui,
       "sign-out",

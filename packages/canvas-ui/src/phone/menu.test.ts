@@ -1,8 +1,72 @@
-import { expect, it } from "vitest";
-import { menuParent } from "./menu";
-it("backs out of settings a level at a time and opens the ship directly", () => {
-  expect(menuParent("Graphics")).toBe("Settings");
-  expect(menuParent("Settings")).toBe("Home");
-  expect(menuParent("Vessel")).toBe("Home");
-  expect(menuParent("Home")).toBeUndefined();
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { kitFixture, touchScreen } from "../kit/test-fixture";
+import { createSystemMenu, type SystemMenuProps } from "../system-menu";
+import * as phone from "./index";
+
+beforeEach(touchScreen);
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+const nothing = () => {};
+function open(w: number, h: number) {
+  const f = kitFixture(w, h),
+    menu = createSystemMenu(f.ui),
+    chosen = vi.fn(),
+    p = {
+      close: vi.fn(),
+      commands: [
+        { id: "open-quests", label: "Quests", icon: "task-list", run: chosen },
+      ],
+      display: {
+        scale: { value: f.ui.scale, set: (v: number) => (f.ui.scale = v) },
+      },
+      ...{ graphics: {}, sound: {}, account: {} },
+      comfort: {
+        motion: { value: false, set: nothing },
+        flash: { value: false, set: vi.fn() },
+      },
+    } satisfies SystemMenuProps;
+  f.ui.phone = phone;
+  f.ui.phonePage = true;
+  f.ui.draw = () => menu.draw(p);
+  menu.show("Home");
+  f.paint();
+  return { f, menu, p, chosen };
+}
+
+it("reaches every page of the settings with a thumb, and goes back one step at a time", () => {
+  for (const [w, h] of [
+    [390, 844],
+    [360, 640],
+    [844, 390],
+    [667, 375],
+  ] as const) {
+    const { f, menu, p, chosen } = open(w, h);
+    f.click("open-quests");
+    expect(chosen).toHaveBeenCalledOnce();
+    f.click("phone-settings");
+    for (const page of ["Display", "Comfort", "Account"]) {
+      const { rect } = f.find("tab-" + page);
+      expect(rect.h, `${page} at ${w}`).toBeGreaterThanOrEqual(44);
+      expect(rect.x + rect.w).toBeLessThanOrEqual(w);
+      f.click("tab-" + page);
+      expect(menu.page).toBe(page);
+    }
+    f.click("tab-Comfort");
+    f.click("flash");
+    expect(p.comfort.flash.set).toHaveBeenCalledWith(true);
+    expect(menu.back()).toBe(true);
+    expect(menu.page).toBe("Home");
+    expect(menu.back()).toBe(false);
+  }
+});
+it("makes the pages larger, and never the buttons of the game", () => {
+  const { f } = open(390, 844);
+  f.click("phone-settings");
+  f.click("tab-Display");
+  f.click("scale-1.25");
+  expect(f.ui.scale).toBe(1.25);
+  f.ui.phonePage = false;
+  expect(f.ui.scale).toBe(1);
 });

@@ -182,6 +182,8 @@ export interface QualityControls {
   value: RenderQuality;
   pending: boolean;
   recommended?: Preset;
+  /** What this device starts with when nothing was chosen. */
+  usual?: Preset;
   queued: boolean;
   fps?: number;
   cpu?: number;

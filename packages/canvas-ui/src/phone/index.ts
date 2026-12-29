@@ -1,5 +1,5 @@
 // This is the only runtime entry to the phone layout from the game canvas.
-export { pageScale, sizeSetting } from "./scale";
+export { pageScale } from "./scale";
 export { frame, room } from "../kit/phone/frame";
 export { coreSteps } from "./core";
 export { jobCards } from "./jobs";
@@ -10,8 +10,8 @@ export { waitingForShip, assignmentPage } from "./assignment";
 export { foot, playing, pickerOpen } from "./foot";
 export { goalLine, goalOf } from "./goal";
 export { helm, canShoot } from "./helm";
-export { qualitySection, graphicChoices } from "./graphics";
-export { menu, backMenu } from "./menu";
+export { graphicChoices } from "./graphics";
+export { menu } from "./menu";
 export { bag, backBag, inspectWorn, viewingWorn } from "./bag";
 export { buildPage } from "./work";
 export { pinch } from "../kit/phone/pinch";

@@ -1,32 +1,8 @@
 import { drawButton } from "../kit/display/button";
 import { drawText } from "../kit/display/text";
-import { local } from "../kit/overlays/parts";
 import type { SegmentedProps } from "../kit/choices/toggles";
 import type { Rect } from "../layout";
 import type { CanvasUI } from "../toolkit";
-
-/** Only expand one group of expensive options at a time. */
-export function qualitySection(ui: CanvasUI, group: string, r: Rect) {
-  const nav = local(ui, "quality-section", () => ({ open: "" }));
-  const expanded = nav.open === group;
-  drawButton(
-    ui,
-    "graphics-section-" + group,
-    group,
-    r,
-    () => {
-      nav.open = expanded ? "" : group;
-      ui.invalidate();
-    },
-    {
-      align: "start",
-      selected: expanded,
-      trailingIcon: expanded ? "chevron-up" : "chevron-down",
-      fontSize: 17,
-    },
-  );
-  return expanded;
-}
 
 /** Wide options such as antialiasing modes keep their full labels. */
 export function graphicChoices<T extends string>(
