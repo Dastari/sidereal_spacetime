@@ -6400,43 +6400,76 @@ async function buildWorld(
     /** Where a thing and the player are on the canvas now, in CSS pixels. `box`
      * stands on the floor under the player, for what the picture does not know
      * by this id. Nothing for what is not in the picture. */
-    objectOnScreen(object: {
-      id: string;
-      box: SceneBox;
-      /** The box is a part of the thing with this id. */
-      part?: boolean;
-    }) {
-      if (state.dead || state.awaitingInterior || focusedBodyId) return {};
-      const { x, z } = avatar.position,
-        y = arrivals.ownDeckY ?? avatar.position.y,
-        floor = state.eva ? 0 : y,
-        { box } = object;
-      const own = object.part
-        ? undefined
-        : object.id.startsWith("salvage:")
-          ? pileBounds(object.id.slice("salvage:".length))
-          : object.id.startsWith("asteroid:")
-            ? asteroidBounds(object.id.slice("asteroid:".length))
-            : stationVessel
-              ? stationInspector.bounds(object.id)
-              : prefabPicker?.bounds(object.id);
-      const seen = screenBounds(
-        own ?? {
-          min: [box[0], floor + box[2], -box[4]],
-          max: [box[3], floor + box[5], -box[1]],
-        },
-      );
-      return {
-        object:
-          seen && object.id.startsWith("asteroid:") ? besideRock(seen) : seen,
-        // In space the body lies flat, whichever way it is turned.
-        player: screenBounds(
-          state.eva
-            ? { min: [x - 0.7, y, z - 0.7], max: [x + 0.7, y + 1, z + 0.7] }
-            : { min: [x - 0.3, y, z - 0.3], max: [x + 0.3, y + 1.8, z + 0.3] },
-        ),
+    objectOnScreen: (() => {
+      const lastMatrix = new Float32Array(16);
+      let lastKey = "";
+      let lastResult: {
+        object?: ReturnType<typeof screenBounds>;
+        player?: ReturnType<typeof screenBounds>;
+      } = {};
+      let hasCache = false;
+      return (object: {
+        id: string;
+        box: SceneBox;
+        /** The box is a part of the thing with this id. */
+        part?: boolean;
+      }) => {
+        if (state.dead || state.awaitingInterior || focusedBodyId) {
+          hasCache = false;
+          return {};
+        }
+        const { x, z } = avatar.position,
+          y = arrivals.ownDeckY ?? avatar.position.y,
+          floor = state.eva ? 0 : y,
+          { box } = object,
+          m = scene.getTransformMatrix().m,
+          rw = engine.getRenderWidth(),
+          rh = engine.getRenderHeight();
+        let matrixSame = hasCache;
+        if (matrixSame)
+          for (let i = 0; i < 16; i++)
+            if (lastMatrix[i] !== m[i]) {
+              matrixSame = false;
+              break;
+            }
+        const dynamic =
+          object.id.startsWith("salvage:") || object.id.startsWith("asteroid:");
+        const key = `${object.id}|${object.part ? 1 : 0}|${box[0]},${box[1]},${box[2]},${box[3]},${box[4]},${box[5]}|${x},${y},${z}|${state.eva ? 1 : 0}|${rw}x${rh}|${dynamic ? scene.getFrameId() : 0}`;
+        if (matrixSame && key === lastKey) return lastResult;
+        for (let i = 0; i < 16; i++) lastMatrix[i] = m[i]!;
+        lastKey = key;
+        hasCache = true;
+        const own = object.part
+          ? undefined
+          : object.id.startsWith("salvage:")
+            ? pileBounds(object.id.slice("salvage:".length))
+            : object.id.startsWith("asteroid:")
+              ? asteroidBounds(object.id.slice("asteroid:".length))
+              : stationVessel
+                ? stationInspector.bounds(object.id)
+                : prefabPicker?.bounds(object.id);
+        const seen = screenBounds(
+          own ?? {
+            min: [box[0], floor + box[2], -box[4]],
+            max: [box[3], floor + box[5], -box[1]],
+          },
+        );
+        lastResult = {
+          object:
+            seen && object.id.startsWith("asteroid:") ? besideRock(seen) : seen,
+          // In space the body lies flat, whichever way it is turned.
+          player: screenBounds(
+            state.eva
+              ? { min: [x - 0.7, y, z - 0.7], max: [x + 0.7, y + 1, z + 0.7] }
+              : {
+                  min: [x - 0.3, y, z - 0.3],
+                  max: [x + 0.3, y + 1.8, z + 0.3],
+                },
+          ),
+        };
+        return lastResult;
       };
-    },
+    })(),
     /** A camera on the wall under the cursor. It offers nothing, but has a name. */
     cameraPointed() {
       const id = stationInspector.camera(),
