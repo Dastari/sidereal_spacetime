@@ -240,6 +240,8 @@ type Hit = {
   surface?: boolean;
   /** Browser cursor for handles whose direction matters, such as a splitter. */
   cursor?: string;
+  /** The same while it is dragged. Without one the pointer shows that something is held. */
+  dragCursor?: string;
 };
 /** The part of a key press that a canvas control may act on. */
 export interface CanvasKey {
@@ -1482,10 +1484,12 @@ export class CanvasUI {
   }
   private updateCursor() {
     const cursors = gameCursors();
-    // A locked pointer has no cursor; camera modes that lock it never show one.
+    // A locked pointer has no cursor; camera modes that lock it never show one. Nor does a view
+    // that is being turned with the button held.
     if (
-      typeof document !== "undefined" &&
-      document.pointerLockElement === this.canvas
+      this.canvas.dataset?.viewTurning !== undefined ||
+      (typeof document !== "undefined" &&
+        document.pointerLockElement === this.canvas)
     ) {
       this.canvas.style.cursor = "none";
       return;
@@ -1494,7 +1498,7 @@ export class CanvasUI {
     const worldHover = !!this.canvas.dataset?.prefabObject;
     this.canvas.style.cursor =
       this.holding || (this.active?.moved && this.active.hit.drag)
-        ? cursors.grab
+        ? (!this.holding && this.active?.hit.dragCursor) || cursors.grab
         : this.guest
           ? this.guest.input.cursor()
           : hit?.disabled

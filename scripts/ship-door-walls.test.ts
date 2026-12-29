@@ -1,9 +1,12 @@
 /** A door the server keeps shut must stop the player's own picture too, or the walk snaps back. */
 import { expect, test } from "vitest";
-import { createDebugCollisionSource } from "../../render/src/debug-collision-source";
-import { createWorldTestContext } from "./module-test-harness";
-import { FED_BASTION_PIN, FED_WAYFARER_PLAN_PIN } from "./prefab-ship-pins";
-import { shipPrefabBinding } from "./ship-logic";
+import { createDebugCollisionSource } from "../packages/render/src/debug-collision-source";
+import { createWorldTestContext } from "../packages/world/src/module-test-harness";
+import {
+  FED_BASTION_PIN,
+  FED_WAYFARER_PLAN_PIN,
+} from "../packages/world/src/prefab-ship-pins";
+import { shipPrefabBinding } from "../packages/world/src/ship-logic";
 
 test.each([FED_WAYFARER_PLAN_PIN, FED_BASTION_PIN])(
   "every inner door of a built $id that is shut is a wall on both sides",

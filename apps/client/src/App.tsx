@@ -368,7 +368,7 @@ const UI_REACTIVE_DOMAINS: readonly RevisionDomain[] = [
   "combat",
   "eva",
 ];
-import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "@sidereal/content";
+import { DEFAULT_SPACE_VISTA } from "@sidereal/content";
 import { LAB_BODIES } from "@sidereal/content/space";
 import { arrivalReader } from "./arrival-scenery";
 import { rockLook } from "@sidereal/content/star-systems";
@@ -2830,9 +2830,6 @@ export default function App({
     sharedAdmission?.shipId,
   ]);
   useEffect(() => {
-    localStorage.setItem("sidereal.vista", vistaId);
-  }, [vistaId]);
-  useEffect(() => {
     if (!actor || !ready || actor.connected || !c?.isActive) return;
     const connectionId = c.connectionId?.toHexString() ?? "";
     const inFlight = rejoinInFlight.current;
@@ -3593,7 +3590,12 @@ export default function App({
     c && ship
       ? (c.db.ownShipAutopilot.shipId.find(ship.id) ?? undefined)
       : undefined;
-  autopilot.follow(routeScope ?? "", shipOrder);
+  autopilot.follow(
+    routeScope ?? "",
+    shipOrder,
+    // The place of a station that holds the ship is no place of the ship.
+    stationHere ? undefined : evaShipPose,
+  );
   const job =
     c && ready ? jobObjective(c, sharedAdmission?.systemId) : undefined;
   const shipRoute =
@@ -4711,7 +4713,6 @@ export default function App({
     revision: ship && "revision" in ship ? ship.revision.toString() : undefined,
     receipts: c ? Number(c.db.ownEditReceipts.count()) : 0,
     pending,
-    vistaId,
     reducedMotion,
     reducedFlash,
     effectAmount,
@@ -7506,7 +7507,6 @@ export default function App({
                         }),
                       );
                   },
-                  vista: setVistaId,
                   motion: setReducedMotion,
                   flash(reduced) {
                     setFlashChoice(reduced);
@@ -8078,7 +8078,6 @@ export default function App({
                   dismiss: () => setError(""),
                   retry: () => location.reload(),
                 },
-                SPACE_VISTAS,
               );
               if (lifecycle.attachGui(nextGui)) gui.current = nextGui;
             },
