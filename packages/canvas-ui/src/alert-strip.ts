@@ -1,6 +1,7 @@
 /** What may not wait, over a window that has the whole screen: health, air, fire, a missile, an attack,
  * somebody who counts down. It takes its height from the window, and none while nothing presses. */
 import type { LiveHealth } from "./character-sheet";
+import { roundedHealth } from "./eva-reserves";
 import type { Rect } from "./layout";
 import type { Message } from "./message-line";
 
@@ -21,12 +22,13 @@ export function createHealthWatch() {
     if (at === undefined) until = 0;
     last = at;
     const part = health ? health.health / health.maxHealth : 1;
-    if (!health || (now >= until && part > 0.5)) return;
+    const life = roundedHealth(health);
+    if (!health || !life || (now >= until && part > 0.5)) return;
     const message: Message = {
       ...{ id: "health", icon: "heart" },
       tone: part <= 0.25 ? "danger" : "warning",
-      title: `Health ${Math.round(health.health)}`,
-      text: `of ${Math.round(health.maxHealth)}`,
+      title: `Health ${life.current}`,
+      text: `of ${life.max}`,
     };
     return { message, leftMs: part > 0.5 ? until - now : undefined };
   };

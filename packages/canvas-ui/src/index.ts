@@ -304,7 +304,7 @@ import {
   drawAirlockStatus,
   type AirlockStatus,
 } from "./airlock-status";
-export type { AirlockStatus } from "./airlock-status";
+export { airlockCountdown, type AirlockStatus } from "./airlock-status";
 import {
   drawStationLiftPanel,
   drawStationStaffButton,

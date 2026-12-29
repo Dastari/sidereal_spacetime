@@ -8,6 +8,7 @@ import {
   bindMovementSyncFlush,
   createMovementSync,
   isMovementKeyEvent,
+  radiationNoticeKey,
   shipPromptKey,
   stationPromptKey,
 } from "./movement-sync";
@@ -9419,9 +9420,7 @@ export default function App({
             bodyDestinations(navigationBodies),
             activeSpaceRegion?.zones,
           ),
-          radiationNoticeKey: radiation?.notice
-            ? JSON.stringify(radiation.notice)
-            : "",
+          radiationNoticeKey: radiationNoticeKey(radiation?.notice),
           shipPromptKey: shipPromptKey(
             airlockNotice(logicRows, logicShipId, logicModel, aboardPoint),
             nearbyButton,
