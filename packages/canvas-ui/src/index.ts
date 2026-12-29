@@ -198,6 +198,7 @@ import {
   type Preset,
 } from "@sidereal/render/render-quality";
 import { flightButtons, topHudLayout } from "./system-menu-layout";
+import { drawWindowRow, windowCells, windowRowWidth } from "./window-row";
 import { shipSpeed, drawHelmStrip, helmStripRect } from "./helm-strip";
 import {
   drawStripCells,
@@ -662,6 +663,8 @@ export type GameUIState = {
   receipts: number;
   pending: boolean;
   vistaId: string;
+  /** Every window in one row at the top right, a proposal of #3039. */
+  windowRow?: boolean;
   reducedMotion: boolean;
   /** Signal lights hold still and gunfire is dimmer. */
   reducedFlash: boolean;
@@ -3483,15 +3486,41 @@ export function createGameUI(
         // Points that wait to be spent: a star alone says that to nobody.
         (progress.free && !narrow ? ` · +${progress.free}` : "");
     const levelIcon = progress?.free ? ("star" as const) : undefined;
-    const buttonWidths = levelLabel
-      ? [
-          Math.max(
-            narrow ? 76 : 104,
-            buttonWidth(ui, levelLabel, { icon: levelIcon, size: "lg" }),
-          ),
-          menuWidth,
-        ]
-      : [menuWidth];
+    const pages =
+      state.windowRow && open
+        ? windowCells(
+            {
+              quests:
+                actions.openService && (() => actions.openService?.("quests")),
+              map: () => {
+                if (!actions.stationMap?.toggle()) tactical.show(state);
+              },
+              inventory: () => inventory?.toggle("inventory"),
+              character: () => inventory?.toggle("character"),
+              skills: progress ? skills.show : undefined,
+              ship: hasShipSystems()
+                ? () => actions.openService?.("ship-systems")
+                : undefined,
+              factions: factionState() ? factions.show : undefined,
+              settings: setMenu,
+            },
+            {
+              ready: quests.filter((q) => q.ready).length,
+              points: progress?.free,
+            },
+          )
+        : undefined;
+    const buttonWidths = pages
+      ? [windowRowWidth(ui, pages) + 8, 58]
+      : levelLabel
+        ? [
+            Math.max(
+              narrow ? 76 : 104,
+              buttonWidth(ui, levelLabel, { icon: levelIcon, size: "lg" }),
+            ),
+            menuWidth,
+          ]
+        : [menuWidth];
     const topHud = topHudLayout(w, buttonWidths, touching() ? 44 : 40);
     const helm =
       shipContext &&
@@ -3515,6 +3544,8 @@ export function createGameUI(
           {
             cruise: atHelm() ? actions.cruise : undefined,
             supercruise: atHelm() ? actions.supercruise : undefined,
+            // The row at the top right has them.
+            row: !!pages,
             map:
               state.tactical && state.connected
                 ? () => tactical.show(state)
@@ -3666,7 +3697,8 @@ export function createGameUI(
           ...{ quiet: true, state: menu ? "on" : "off", action: setMenu },
         });
       };
-      if (open) onPicture(ui, row, cells, 0.5);
+      if (pages) drawWindowRow(ui, firstButton, pages, menuButton, setMenu);
+      else if (open) onPicture(ui, row, cells, 0.5);
       else {
         drawPlate(ui, row);
         cells();

@@ -37,6 +37,8 @@ export interface HelmActions {
   navigationOpen?: boolean;
   systems?: () => void;
   factions?: () => void;
+  /** The map, the ship and the factions stand in the row of windows. */
+  row?: boolean;
 }
 
 const share = (part: number, whole: number) =>
@@ -130,7 +132,10 @@ export function helmPages(actions: HelmActions): StripCell[] {
     hint: actionHint(key, "helm"),
     state: open ? "on" : action ? "off" : "blocked",
   });
-  const { comms, commsOpen, map, navigation, navigationOpen } = actions;
+  const { comms, commsOpen, map, navigation, navigationOpen } = actions,
+    elsewhere = actions.row
+      ? ["ship-map", "ship-systems", "ship-factions"]
+      : [];
   return [
     page(
       ...(["comms", "/", "Comms", "antenna"] as const),
@@ -149,7 +154,7 @@ export function helmPages(actions: HelmActions): StripCell[] {
       ...(["factions", "F", "Factions", "flag"] as const),
       ...(["Who is friend and who is at war.", actions.factions] as const),
     ),
-  ];
+  ].filter((cell) => !elsewhere.includes(cell.id));
 }
 
 /** What stands in the one line of the ship: first what endangers it, then what it does, then what
