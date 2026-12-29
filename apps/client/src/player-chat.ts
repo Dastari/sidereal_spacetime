@@ -15,10 +15,15 @@ export function chatInbox() {
         dirty = true;
         changed();
       };
+      const links = c.db.ownChatLinks;
+      links?.onInsert(mark);
+      links?.onDelete(mark);
       table.onInsert(mark);
       table.onDelete(mark);
       mark();
       return () => {
+        links?.removeOnInsert(mark);
+        links?.removeOnDelete(mark);
         table.removeOnInsert(mark);
         table.removeOnDelete(mark);
         latest = undefined;
@@ -28,7 +33,16 @@ export function chatInbox() {
     },
     read(c: DbConnection | null) {
       if (dirty && c) {
-        rows = [...c.db.ownChat.iter()];
+        const details = new Map(
+          [...(c.db.ownChatLinks?.iter() ?? [])].map((row) => [
+            row.id,
+            row.linksJson,
+          ]),
+        );
+        rows = [...c.db.ownChat.iter()].map((row) => {
+          const data = details.get(row.id);
+          return data ? { ...row, links: JSON.parse(data) } : row;
+        });
         const before = latest;
         latest = rows.reduce(
           (at, line) => (line.sentMicros > at ? line.sentMicros : at),

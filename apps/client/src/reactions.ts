@@ -1,4 +1,5 @@
 /** What a guard of a station says to the player (#879), on the player's own clock. */
+import { TALENTS } from "@sidereal/content/progression";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { moneyText } from "@sidereal/content/currencies";
 import type { WarningView } from "@sidereal/canvas-ui";
@@ -25,8 +26,10 @@ export function plainLine(source: string) {
             : (part.label ??
               (part.kind === "money"
                 ? moneyText(part.id, part.amount ?? 0)
-                : (INVENTORY_DEFINITIONS.find(({ id }) => id === part.id)
-                    ?.name ?? part.id))),
+                : part.kind === "skill"
+                  ? (TALENTS.find((n) => n.id === part.id)?.name ?? part.id)
+                  : (INVENTORY_DEFINITIONS.find(({ id }) => id === part.id)
+                      ?.name ?? part.id))),
       )
       .join("");
   } catch {
