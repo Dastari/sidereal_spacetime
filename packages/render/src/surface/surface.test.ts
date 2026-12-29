@@ -31,9 +31,14 @@ import { surfaceSystem, surfacesWanted } from "./surface-system";
 import {
   SURFACE_COLOUR_PLACES,
   SURFACE_PARTS,
+  surfaceMaterial,
   SurfaceStore,
+  type SurfacePlugin,
   surfaceTable,
 } from "./surface-plugin";
+import { shaderBudget } from "../shader-budget";
+import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { startStudioPrefilter } from "../studio-prefilter";
 
 const square = (z: number, size = 1) => ({
@@ -537,6 +542,70 @@ describe("one material system", () => {
     late.drop();
     ship.dispose();
     expect(ship.names).not.toContain("mount:late");
+    engine.dispose();
+  });
+
+  it("lets go of the material of a room that is built again, but not while another batch still needs it", () => {
+    const engine = capable(),
+      scene = new Scene(engine),
+      system = surfaceSystem(scene, "high", load, true)!,
+      ship = ShipSurfaces.open(system, { of: () => "hall" })!,
+      like = { backFaceCulling: true, twoSidedLighting: false },
+      build = (lamps: string) => {
+        const material = ship.material(lamps, like),
+          batch = ship.start("solid", material);
+        return {
+          ...{ material, drop: batch.drop },
+          mesh: () => {
+            batch.add(square(0), still, {
+              ...{ object: "FLOOR_hall", piece: "floor.plate", paint: "deck" },
+              ...{ family: "plastic-dark", colour: [0.1, 0.1, 0.2] },
+            });
+            return batch.mesh("ship");
+          },
+        };
+      },
+      kept = (m: PBRMaterial) => scene.materials.includes(m),
+      count = scene.materials.length;
+    const old = build("room 1"),
+      mesh = old.mesh(),
+      next = build("room 1");
+    expect(next.material).toBe(old.material);
+    mesh.dispose();
+    expect(kept(old.material)).toBe(true);
+    next.mesh().dispose();
+    // Nothing more to let go of.
+    next.drop();
+    expect(kept(old.material)).toBe(false);
+    build("room 2").drop();
+    expect(scene.materials).toHaveLength(count);
+    const last = build("room 3").mesh();
+    ship.dispose();
+    expect(() => last.dispose()).not.toThrow();
+    engine.dispose();
+  });
+
+  it("asks for no shader while the ship behind the loading screen is dark", () => {
+    const engine = capable(),
+      scene = new Scene(engine),
+      { store } = surfaceSystem(scene, "low", load, true)!,
+      plugin = surfaceMaterial(store, "low").pluginManager!.getPlugin(
+        "Surface",
+      ) as SurfacePlugin,
+      budget = shaderBudget(scene),
+      ready = () => plugin.isReadyForSubMesh();
+    // The pictures of this engine never come.
+    vi.spyOn(BaseTexture.prototype, "isReady").mockReturnValue(true);
+    // A page without a loading screen.
+    expect(ready()).toBe(true);
+    budget.cover(true);
+    expect(ready()).toBe(false);
+    budget.light(true);
+    expect(ready()).toBe(true);
+    budget.light(false);
+    expect(ready()).toBe(false);
+    budget.cover(false);
+    expect(ready()).toBe(true);
     engine.dispose();
   });
 

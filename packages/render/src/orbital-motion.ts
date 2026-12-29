@@ -14,6 +14,7 @@ import { actionActive, launchPeriod, articulateParts } from "./orbital-parts";
 import { registerLocalPbrLight } from "./pbr-light-budget";
 import { lightHiddenByRoom } from "./authored-asset-lighting";
 import { markPulsing, setGlowStrength } from "./glow-strength";
+import { surfaceOf } from "./surface/open-surfaces";
 import { InstrumentGlass } from "./prefab-ship/instrument-glass";
 import { EMPTY_CHARGE, LOW_CHARGE } from "./prefab-ship/store-lights";
 import { advanceIonHeat, ionColour } from "./prefab-ship/ion-colour";
@@ -181,7 +182,7 @@ export function machineryMotion(
       idleWritten?: boolean;
     }
   >();
-  const spill: { light: PointLight; mount?: string }[] = [];
+  const spill: { light: PointLight; mount?: string; stays: boolean }[] = [];
   // Two adjacent windings can be torn away, exposing the inner pressure vessel.
   // Keep their original meshes for a repair on the same mount.
   const windings: { mesh: AbstractMesh; mount?: string; lost: boolean }[] = [];
@@ -273,7 +274,9 @@ export function machineryMotion(
             `reactor-bounce:${mesh.parent?.uniqueId ?? "root"}:${mesh.uniqueId}:${spill.length}`,
           );
           mesh.onDisposeObservable.addOnce(() => light.dispose());
-          spill.push({ light, mount });
+          // The shared surfaces (#2969) have one shader for each number of lamps. There it only goes dark.
+          const stays = light.includedOnlyMeshes.some(surfaceOf);
+          spill.push({ light, mount, stays });
         }
       }
       rotors.push({
@@ -510,7 +513,7 @@ export function machineryMotion(
                 : 1),
         );
     }
-    for (const { light, mount } of spill) {
+    for (const { light, mount, stays } of spill) {
       const { speed, damage, load: output } = machines.get(mount)!;
       const nextIntensity =
         state === "off"
@@ -520,7 +523,8 @@ export function machineryMotion(
             (2.4 + 2.8 * output + 2.1 * jacket(1)) *
             (damage ? fault : 1);
       light.intensity = nextIntensity;
-      const shouldEnable = nextIntensity > 0 && !lightHiddenByRoom(light);
+      const shouldEnable =
+        (stays || nextIntensity > 0) && !lightHiddenByRoom(light);
       if (light.isEnabled(false) !== shouldEnable)
         light.setEnabled(shouldEnable);
       if (damage) light.diffuse.set(1, 0.11, 0.02);

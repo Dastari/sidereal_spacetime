@@ -21,6 +21,7 @@ import { WEAR_SIZE, type WearMap } from "@sidereal/content/surface-wear";
 import { SURFACE_MATERIALS } from "@sidereal/content/surface-materials";
 import { applySurfaceFinish, SURFACE_FINISHES } from "../molded-plastic";
 import { REFLECTANCE } from "../prefab-ship/ship-finishes";
+import { shaderBudget } from "../shader-budget";
 import {
   layersIn,
   RELIEF_FILES,
@@ -502,6 +503,7 @@ export const SURFACE_TEXT = {
 };
 
 export class SurfacePlugin extends MaterialPluginBase {
+  private readonly budget: ReturnType<typeof shaderBudget>;
   constructor(
     material: PBRMaterial,
     readonly store: SurfaceStore,
@@ -526,6 +528,7 @@ export class SurfacePlugin extends MaterialPluginBase {
       false,
     );
     this.doNotSerialize = true;
+    this.budget = shaderBudget(store.scene);
     // Only now are `store` and `tier` set, which the code needs.
     this._pluginManager._addPlugin(this);
     this._enable(true);
@@ -548,6 +551,14 @@ export class SurfacePlugin extends MaterialPluginBase {
     defines.SURFACE_ROUND = t.round;
     defines.SURFACE_PARALLAX = !!t.parallax;
     defines.SURFACE_SKIN = this.skin;
+    // This shader keeps narrow highlights calm by itself, with the fine relief in it. Babylon turns its own way on for
+    // every material when the first glass comes, so what the material says about it does not count here.
+    defines.SPECULARAA = false;
+    // Babylon keeps the falloff of a lamp that went out. The same shader would be built again under another name.
+    for (let i = +defines.LIGHTCOUNT || 0; i < defines.MAXLIGHTCOUNT; i++)
+      for (const kind of ["GLTF", "PHYSICAL", "STANDARD"])
+        if (defines[`LIGHT_FALLOFF_${kind}${i}`])
+          defines[`LIGHT_FALLOFF_${kind}${i}`] = false;
   }
   override getAttributes(attributes: string[]) {
     attributes.push("surfaceKey", "surfacePart", "surfacePlate");
@@ -570,7 +581,8 @@ export class SurfacePlugin extends MaterialPluginBase {
     textures.push(...this.pictures);
   }
   override isReadyForSubMesh() {
-    return this.pictures.every((t) => t.isReady());
+    // Before Babylon looks for its shader. One for other lamps than it will be drawn with is never used.
+    return !this.budget.dark && this.pictures.every((t) => t.isReady());
   }
   override bindForSubMesh(buffer: UniformBuffer) {
     const { table, state, palette, relief, wear } = this.store;
@@ -685,9 +697,7 @@ export function surfaceMaterial(
 ) {
   const material = new PBRMaterial(name, store.scene);
   material.albedoColor.set(1, 1, 1);
-  // The shader does the last one itself, with the fine relief in it. It has to stay so when F3 puts the finish on
-  // again: otherwise each of these materials wants another shader in that picture.
-  applySurfaceFinish(material, "plastic-light", { specularAA: false });
+  applySurfaceFinish(material, "plastic-light");
   skin?.(material);
   new SurfacePlugin(material, store, tier, !!skin);
   return material;

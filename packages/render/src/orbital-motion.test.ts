@@ -47,6 +47,31 @@ test("of two reactors only the one that runs turns (#1220)", () => {
   engine.dispose();
 });
 
+test("the lamp of a reactor that stops goes dark, and is counted on only in the shared surfaces (#2969)", () => {
+  const engine = new NullEngine(),
+    lamp = (surface?: object) => {
+      const scene = new Scene(engine),
+        rotor = CreateBox("rotor", { width: 2 }, scene),
+        controls = { ...playback(), generating: true };
+      rotor.material = new PBRMaterial("rotor", scene);
+      rotor.metadata = { surface };
+      const step = machineryMotion([rotor], controls)!,
+        [light] = scene.lights;
+      for (let i = 0; i < 5; i++) step(0.05);
+      expect(light.intensity).toBeGreaterThan(0);
+      controls.generating = false;
+      for (let i = 0; i < 400; i++) step(0.05);
+      expect(light.intensity).toBe(0);
+      return light;
+    };
+  expect(lamp().isEnabled()).toBe(false);
+  const shared = lamp({});
+  expect(shared.isEnabled()).toBe(true);
+  // But not in a room that nobody sees.
+  hideAssetLight(shared, true);
+  engine.dispose();
+});
+
 test("the two drums of the largest reactor turn round their own middle (#1695)", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine),

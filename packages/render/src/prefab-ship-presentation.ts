@@ -704,19 +704,22 @@ export async function loadPrefabShipPresentation(
       for (const mesh of emissive) includeGlowMesh(mesh);
     };
     adapt();
-    // (#2969) The one material of the solid parts has few shaders. The one of a torn hull is made with them behind the
-    // loading screen, and when the ship is built again in play it waits for quiet.
+    // (#2969) The shaders of a torn hull in the one material of the solid parts. The loading screen does not wait for
+    // them: they are made in quiet pictures after it.
     const solid = view.root.getChildMeshes().filter(surfaceOf);
     if (solid.length) {
-      const torn = paintAhead(scene);
-      void torn.askEarly(
+      const torn = paintAhead(scene),
+        budget = shaderBudget(scene);
+      torn.ask(
         solid.map((mesh) => ({
           mesh,
           role: mesh.metadata.role,
           coloured: true,
         })),
       );
-      const turns = scene.onBeforeRenderObservable.add(() => torn.step());
+      const turns = scene.onBeforeRenderObservable.add(() => {
+        if (!budget.covered) torn.step();
+      });
       cleanups.push(() => {
         scene.onBeforeRenderObservable.remove(turns);
         torn.dispose();
