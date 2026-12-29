@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
-import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_PLAN as plan,
+  NELCYNDA_PLAN,
+  NELCYNDA_V2,
+} from "@sidereal/content/station-plan";
 import { withoutUnseenHangar } from "@sidereal/render/station-docking";
 import { prefabById } from "@sidereal/content/prefabs";
 import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
@@ -105,9 +109,9 @@ function world(options: {
     visibleStations: table("stationId", [
       {
         stationId: "keystone",
-        planId: plan.id,
+        planId: (options.plan ?? plan).id,
         planRevision: (options.plan ?? plan).revision,
-        name: "Keystone",
+        name: (options.plan ?? plan).name,
         revision: 1n,
         ...host,
       },
@@ -686,4 +690,19 @@ it("keeps the final instructions at the edge and offers control only where avail
   });
   cue!.action!.run();
   expect(dock).toHaveBeenCalledOnce();
+});
+
+it("names the port limit in traffic control even when flying a small ship", () => {
+  for (const [port, limit] of [
+    [NELCYNDA_V2, "M"],
+    [NELCYNDA_PLAN, "XL"],
+  ] as const) {
+    const panel = dockingPanel(
+      world({ plan: port, at: [15, 92] }),
+      true,
+      idle,
+    )!;
+    expect(panel.station).toBe(port.name + " (up to " + limit + ")");
+    expect(panel.free.map((b) => b.id)).not.toContain("T2");
+  }
 });

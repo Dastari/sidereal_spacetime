@@ -40,6 +40,7 @@ import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
 import { sizeShare } from "@sidereal/sim/ship-fight";
 import {
   stationOutlineDistance,
+  largestBerthClass,
   worldToStation,
 } from "@sidereal/sim/station-docking";
 import { gateNear, gateState, inHyperspace, type GateState } from "./jump-gate";
@@ -697,7 +698,8 @@ export function targetDetails(
     case "station": {
       const row = db.visibleStations.stationId.find(id)!,
         plan = planOf(row),
-        berths = shipBerthsOf(plan);
+        berths = shipBerthsOf(plan),
+        largest = plan && largestBerthClass(plan);
       const services = [
         // Said before one flies there: without it the last metres are flown by hand.
         plan &&
@@ -717,7 +719,12 @@ export function targetDetails(
         },
         stats: stats([
           ["Owner", factionName(row.factionId)],
-          ["Berths", berths ? String(berths) : undefined],
+          [
+            "Berths",
+            berths
+              ? String(berths) + (largest ? " · up to " + largest : "")
+              : undefined,
+          ],
           ["Services", upper(services.join(", "))],
         ]),
       });
