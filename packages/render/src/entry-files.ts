@@ -8,13 +8,18 @@ import {
 import { prefabById } from "@sidereal/content/prefabs";
 import { FIRST_SHIP } from "@sidereal/content/ship-starts";
 import { SHIP_KIT_REVISION } from "@sidereal/content/ship-kit";
+import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import { fetchAhead } from "./asset-downloads";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
 import { SKY_URLS } from "./environment";
-import { TEMPLATE_DOCUMENT_URLS } from "./prefab-ship/authored-template-assets";
+import { studioEnvironmentHdrUrl } from "./molded-plastic";
+import {
+  TEMPLATE_DOCUMENT_URLS,
+  templateAssets,
+} from "./prefab-ship/authored-template-assets";
 import { SKIN_URLS } from "./structure/skin";
 import { fleetSurface } from "./prefab-ship/fleet-components";
-import { shipModelUrls } from "./prefab-ship/ship-models";
+import { shipModelUrls, warmShipModelPins } from "./prefab-ship/ship-models";
 import {
   hostedStation,
   type StationPlanRef,
@@ -25,7 +30,10 @@ import {
   stationFurnishFilesOf,
   stationFurnishAhead,
 } from "./station-furnish/game-furnish";
-import { STATION_INSIDE_URLS } from "./station-kit/game-kit";
+import {
+  STATION_INSIDE_URLS,
+  STATION_KIT_URLS,
+} from "./station-kit/game-kit";
 
 /** Light, sky, the body and its first moves: every place needs them. All other moves
  * follow the first picture (`loadAllStudyAnimations`). */
@@ -37,7 +45,19 @@ export const WORLD_URLS: readonly string[] = [
   ...Object.values(SKY_URLS),
 ];
 /** Known before the server says where the player stands, so asked for at sign-in. */
-export const fetchWorldFiles = () => fetchAhead(WORLD_URLS, "auto");
+export function fetchWorldFiles() {
+  if (typeof navigator !== "undefined" && "gpu" in navigator) {
+    void import("./webgpu-backend")
+      .then((m) => m.prepareWebGPUCompilers())
+      .catch(() => {});
+  }
+  if (typeof requestIdleCallback === "function") {
+    requestIdleCallback(() => void studioEnvironmentHdrUrl(), {
+      timeout: 2000,
+    });
+  }
+  return fetchAhead(WORLD_URLS, "auto");
+}
 
 /** What every ship reads one after another. */
 export const SHIP_URLS: readonly string[] = [
@@ -50,22 +70,31 @@ export const SHIP_URLS: readonly string[] = [
   ...SKIN_URLS,
 ];
 /** As soon as the player is known to be aboard a ship, or to start on one: a new player
- * always starts on the same. */
-export function fetchShipFiles(newcomer = false) {
+ * always starts on the same. When the active character's ship plan is already known,
+ * prefetch and verify its pinned component models off-thread as well. */
+export function fetchShipFiles(
+  newcomer = false,
+  plan?: Pick<ShipPrefabDocumentV1, "mounts" | "fixtures">,
+) {
   // The program first: these parts are small, and nothing is drawn without them.
   for (const part of [
     import("./prefab-ship/ship-view"),
+    import("./prefab-ship/remote-exteriors"),
+    import("./prefab-ship/doors"),
+    import("./prefab-ship/logic-panels"),
     import("./structure/ship"),
     import("./structure/draw"),
     import("./structure/doors"),
   ])
     part.catch(() => {});
-  const first = newcomer ? prefabById(FIRST_SHIP) : undefined;
+  const target = plan ?? (newcomer ? prefabById(FIRST_SHIP) : undefined);
 
   // Whoever needs it asks again and hears of a failure.
   fleetSurface().catch(() => {});
+  templateAssets().catch(() => {});
+  if (target) warmShipModelPins(target);
   return fetchAhead(
-    first ? [...shipModelUrls(first), ...SHIP_URLS] : SHIP_URLS,
+    target ? [...shipModelUrls(target), ...SHIP_URLS] : SHIP_URLS,
     "auto",
   );
 }
@@ -88,7 +117,7 @@ export function fetchStationFiles(
   const next = ahead && hostedStation(ahead);
   return fetchAhead(
     [
-      ...STATION_INSIDE_URLS,
+      ...(place ? STATION_INSIDE_URLS : STATION_KIT_URLS),
       ...(place
         ? stationFurnishFilesAt(place.station, place.deck, [place.x, place.y])
         : next

@@ -1424,10 +1424,11 @@ export default function App({
     );
   }, [signedIn, status === "ready"]);
   const c = connection.current;
-  // Keep heavy 3D world creation off the main thread while browsing the roster:
-  // network file prefetches still warm the cache, and building starts at ENTER
-  // (overlapping the departure beam) and then outlives connection drops until
-  // the account changes.
+  // Keep heavy 3D world creation off the main thread while browsing the roster
+  // and while the departure beam plays: non-blocking file prefetches and
+  // off-thread hashing stay active meanwhile, and building starts once the beam
+  // finishes (or immediately when reduced motion skips it) and then outlives
+  // connection drops until the account changes.
   const worldKey = c?.identity?.toHexString();
   const startedKey = useRef<string | undefined>(undefined);
   const { nextStartedKey, worldStarted } = resolveWorldStart({
@@ -1435,6 +1436,7 @@ export default function App({
     worldKey,
     startedKey: startedKey.current,
     entering: !!entering,
+    departing: !!entering?.departing,
     enteredWorld,
   });
   startedKey.current = nextStartedKey;
@@ -1998,7 +2000,7 @@ export default function App({
     };
   const spotNow = useRef({ here: spotHere, ahead: boarding?.files });
   spotNow.current = { here: spotHere, ahead: boarding?.files };
-  const aboardShip = !!actor?.shipId && !aboardStation;
+  const aboardShip = !!actor?.shipId && !stationHere;
   // The first character starts on a ship of its own: its files come while it is made.
   const newcomer =
     !!c && status === "ready" && !c.db.ownCharacters.iter().next().value;
@@ -2006,25 +2008,6 @@ export default function App({
   // switch begins, including one while the renderer module is still loading.
   const waitingForChoice = !enteredWorld && (!!entryBusy || status !== "ready");
   const placeOwner = waitingForChoice ? undefined : actor?.id;
-  useEffect(() => {
-    if (!newcomer && (!placeOwner || (!aboardShip && !aboardStation))) return;
-    let release: (() => void) | undefined,
-      left = false;
-    void renderModulePreloader.load().then(
-      ({ fetchStationFiles, fetchShipFiles }) => {
-        if (left) return;
-        const { here, ahead } = spotNow.current;
-        release = aboardStation
-          ? fetchStationFiles(here, ahead)
-          : fetchShipFiles(newcomer);
-      },
-      () => undefined,
-    );
-    return () => {
-      left = true;
-      release?.();
-    };
-  }, [aboardStation, aboardShip, newcomer, placeOwner]);
   const jumpsAway = !!c && status === "ready" && leavesSystem(c.db);
   useEffect(() => {
     if (!jumpsAway) return;
@@ -2970,6 +2953,27 @@ export default function App({
       ),
     [constructionInstance?.documentJson, constructionInstance?.furnishingsJson],
   );
+  useEffect(() => {
+    if (!newcomer && (!placeOwner || (!aboardShip && !aboardStation))) return;
+    const plan = prefabShip?.doc;
+    let releases: (() => void)[] = [],
+      left = false;
+    void renderModulePreloader.load().then(
+      ({ fetchStationFiles, fetchShipFiles }) => {
+        if (left) return;
+        const { here, ahead } = spotNow.current;
+        if (aboardStation) releases.push(fetchStationFiles(here, ahead));
+        if (newcomer || aboardShip)
+          releases.push(fetchShipFiles(newcomer, plan));
+      },
+      () => undefined,
+    );
+    return () => {
+      left = true;
+      for (const release of releases) release();
+      releases = [];
+    };
+  }, [aboardStation, aboardShip, newcomer, placeOwner, prefabShip?.doc]);
   const shipRadiusM = useMemo(
     () =>
       worldStarted && constructionInstance
@@ -3026,6 +3030,23 @@ export default function App({
         : undefined,
     [worldStarted, ownsCurrentShip, prefabShip, readPlacement],
   );
+  // Pre-warm the placement cache while idle on the roster so entering does not
+  // pay a 50 ms synchronous collision compile on the click or after the beam.
+  useEffect(() => {
+    if (
+      worldStarted ||
+      entering ||
+      !ready ||
+      !ownsCurrentShip ||
+      !prefabShip ||
+      typeof requestIdleCallback !== "function"
+    )
+      return;
+    const id = requestIdleCallback(() => void readPlacement(prefabShip), {
+      timeout: 2500,
+    });
+    return () => cancelIdleCallback(id);
+  }, [worldStarted, !!entering, ready, ownsCurrentShip, prefabShip, readPlacement]);
   const currentShipDamage =
     c && ready && ownsCurrentShip && ship
       ? [...c.db.ownShipComponentDamage.iter()].filter(

@@ -4,14 +4,17 @@ import {
   authoredInteriorComponentPiece,
   TEMPLATE_OBJECT_PIECES,
 } from "./authored-template-objects";
-import { fixtureModel, fleetModel, fleetUrl } from "./fleet-components";
+import {
+  fixtureModel,
+  fleetBytes,
+  fleetModel,
+  fleetUrl,
+} from "./fleet-components";
 import { partLookUrl, partsWithLook } from "./part-looks";
 
-/** The models of the machines and the furniture in the plan of a ship, to be asked for together
- * (`fetchAhead`). The view asks for them again, group after group, and has the last word. */
-export function shipModelUrls(
+function shipModelPins(
   plan: Pick<ShipPrefabDocumentV1, "mounts" | "fixtures">,
-): string[] {
+) {
   const machines = plan.mounts.flatMap(
       ({ component }) => fleetModel(component) ?? [],
     ),
@@ -26,6 +29,29 @@ export function shipModelUrls(
           authoredInteriorComponentPiece(component, true),
         ),
     ].flatMap((piece) => fixtureModel(piece) ?? []);
+  return { machines, furniture };
+}
+
+/** Fetch and verify pinned fleet bytes off the main thread while on the roster
+ * or during the departure beam so world startup hits warm verified RAM buffers. */
+export function warmShipModelPins(
+  plan: Pick<ShipPrefabDocumentV1, "mounts" | "fixtures">,
+) {
+  const { machines, furniture } = shipModelPins(plan);
+  const seen = new Set<string>();
+  for (const pin of [...machines, ...furniture]) {
+    if (seen.has(pin.sha256)) continue;
+    seen.add(pin.sha256);
+    void fleetBytes(pin.sha256, pin.bytes).catch(() => {});
+  }
+}
+
+/** The models of the machines and the furniture in the plan of a ship, to be asked for together
+ * (`fetchAhead`). The view asks for them again, group after group, and has the last word. */
+export function shipModelUrls(
+  plan: Pick<ShipPrefabDocumentV1, "mounts" | "fixtures">,
+): string[] {
+  const { machines, furniture } = shipModelPins(plan);
   return [
     ...new Set([
       ...[...machines, ...furniture].map(({ sha256 }) => fleetUrl(sha256)),

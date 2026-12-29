@@ -1,6 +1,7 @@
 import { WebGPUEngine } from "@babylonjs/core/Engines/webgpuEngine";
 // TAA/prepass need MRT, which Babylon's tree-shaken engine entry does not register.
 import "@babylonjs/core/Engines/WebGPU/Extensions/engine.multiRender";
+import { Tools } from "@babylonjs/core/Misc/tools";
 import glslangJs from "@babylonjs/core/assets/glslang/glslang.js?url";
 import glslangWasm from "@babylonjs/core/assets/glslang/glslang.wasm?url";
 import twgslJs from "@babylonjs/core/assets/twgsl/twgsl.js?url";
@@ -15,6 +16,50 @@ type EngineInternals = {
   _device?: GPUDevice;
 };
 
+interface PreparedCompilers {
+  glslang?: unknown;
+  twgsl?: unknown;
+}
+
+let compilersPromise: Promise<PreparedCompilers> | undefined;
+
+/** Preload and initialize Babylon's glslang + twgsl WASM translators ahead of
+ * `createWebGPUEngine` so entering the world does not wait on script/WASM fetch
+ * and compilation. Safe to call on any browser (no-op without WebGPU). */
+export function prepareWebGPUCompilers(): Promise<PreparedCompilers> {
+  if (
+    typeof navigator === "undefined" ||
+    !("gpu" in navigator) ||
+    typeof document === "undefined"
+  ) {
+    return Promise.resolve({});
+  }
+  return (compilersPromise ??= (async (): Promise<PreparedCompilers> => {
+    const scope = globalThis as unknown as {
+      glslang?: (wasmPath: string) => Promise<unknown>;
+      twgsl?: (wasmPath: string) => Promise<unknown>;
+    };
+    const [glslang, twgsl] = await Promise.all([
+      (async () => {
+        if (!scope.glslang) await Tools.LoadBabylonScriptAsync(glslangJs);
+        return scope.glslang
+          ? await scope.glslang(Tools.GetBabylonScriptURL(glslangWasm))
+          : undefined;
+      })().catch(() => undefined),
+      (async () => {
+        if (!scope.twgsl) await Tools.LoadBabylonScriptAsync(twgslJs);
+        return scope.twgsl
+          ? await scope.twgsl(Tools.GetBabylonScriptURL(twgslWasm))
+          : undefined;
+      })().catch(() => undefined),
+    ]);
+    return { glslang, twgsl };
+  })().catch(() => {
+    compilersPromise = undefined;
+    return {};
+  }));
+}
+
 /** Compiler assets are bundled from the pinned Babylon dependency, never a CDN. */
 export async function createWebGPUEngine(
   canvas: HTMLCanvasElement,
@@ -22,6 +67,7 @@ export async function createWebGPUEngine(
   deviceLoss: "restore" | "fallback" = "restore",
 ) {
   if (!(await WebGPUEngine.IsSupportedAsync)) return undefined;
+  const compilers = await prepareWebGPUCompilers();
   const engine = new WebGPUEngine(canvas, {
     // Preserve scene-target MSAA; the resolved presentation image needs no MSAA.
     antialias: false,
@@ -39,8 +85,18 @@ export async function createWebGPUEngine(
   });
   try {
     await engine.initAsync(
-      { jsPath: glslangJs, wasmPath: glslangWasm },
-      { jsPath: twgslJs, wasmPath: twgslWasm },
+      {
+        jsPath: glslangJs,
+        wasmPath: glslangWasm,
+        ...(compilers.glslang
+          ? { glslang: Promise.resolve(compilers.glslang) }
+          : {}),
+      },
+      {
+        jsPath: twgslJs,
+        wasmPath: twgslWasm,
+        ...(compilers.twgsl ? { twgsl: compilers.twgsl } : {}),
+      },
     );
     // The first canvas draw presents the scene after the offscreen passes.
     // Fold its clear into that draw. Raw canvas copies happen after endFrame.

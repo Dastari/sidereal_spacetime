@@ -1,4 +1,4 @@
-import { createEntryBeam, ENTRY_BEAM_MS } from "./entry-beam";
+import { createEntryBeam, ENTRY_BEAM_MS, prepareEntryBeam } from "./entry-beam";
 import { deviceQuality, limitedScale } from "./render-quality";
 import { measureHangar } from "./quality-measurement";
 import { installBabylonDownloads } from "./babylon-downloads";
@@ -98,6 +98,8 @@ function build({
     lastReflectionsEnabled = true,
     lost = false;
   let departure: ReturnType<typeof createEntryBeam> | undefined;
+  let departingId: string | undefined;
+  let departStartedAt = 0;
   let error: string | undefined;
   const invalidate = () => {
     if (disposed) return;
@@ -241,6 +243,7 @@ function build({
   mirror.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYTWOFRAMES;
   scene.customRenderTargets.push(mirror);
   const set = createStageSet(scene, mirror);
+  void prepareEntryBeam(scene);
   const glow = new GlowLayer("stage-glow", scene, {
     mainTextureRatio: 0.5,
     blurKernelSize: 30,
@@ -267,6 +270,10 @@ function build({
 
   function createActor(id: string) {
     const root = new TransformNode("stage-character-" + id, scene);
+    // Keep non-uniform scaling permanently above Babylon's 1e-6 threshold so
+    // character PBR, shadow, and mirror shaders compile once on load rather
+    // than recompiling mid-beam when entryPose stretches the body.
+    root.scaling.set(1, 1, 1.00002);
     let crew: Awaited<ReturnType<typeof createVoxelCrewVisual>> | undefined;
     let outfit: ReturnType<typeof createVoxelCrewOutfit> | undefined;
     let gear: Awaited<ReturnType<typeof equipVoxelCrewItem>> | undefined;
@@ -656,12 +663,14 @@ function build({
       mirror.resetRefreshCounter();
       mirrorDirty = false;
     }
-    for (const actor of actors.values()) actor.animate(reduced);
+    for (const [id, actor] of actors)
+      if (!departure || id === departingId) actor.animate(reduced);
     withSceneCoordinateContext(scene, () => {
       engine.beginFrame();
       if (departure) {
-        if (!departure.draw(now, () => scene.render())) {
+        if (!departure.draw(now, () => scene.render(), departStartedAt)) {
           departure = undefined;
+          departingId = undefined;
           invalidateReadiness();
         }
       } else scene.render();
@@ -710,15 +719,16 @@ function build({
       return;
     }
     probe?.stop();
-    // Phones draw idle characters at half rate.
-    if (coarse && !layout.moving && !dirty && now - lastFrame < 31) return;
+    // Phones draw idle characters at half rate, but never throttle an active beam.
+    if (coarse && !layout.moving && !dirty && !departure && now - lastFrame < 31)
+      return;
     const since = now - lastFrame,
       turn = now - lastTurn;
     lastTurn = now;
-    if (busy && since < stagePauseMs(turn)) return;
+    if (busy && !departure && since < stagePauseMs(turn)) return;
     if (!frame(performance.now())) return;
-    // Frames are slow for another reason while the game loads.
-    if (adaptive && lastFrame && since < 500 && !dirty && !busy) {
+    // Frames are slow for another reason while the game loads; never resize mid-beam.
+    if (adaptive && lastFrame && since < 500 && !dirty && !busy && !departure) {
       slowFrames =
         since > (coarse ? 45 : 26)
           ? slowFrames + 1
@@ -801,8 +811,9 @@ function build({
       )
         return 0;
       departure?.dispose();
+      departingId = id;
+      departStartedAt = performance.now();
       departure = createEntryBeam(actor.root, false);
-      invalidateReadiness();
       dirty = true;
       return ENTRY_BEAM_MS;
     },
@@ -811,6 +822,7 @@ function build({
       else {
         departure?.dispose();
         departure = undefined;
+        departingId = undefined;
         invalidateReadiness();
       }
       dirty = true;
