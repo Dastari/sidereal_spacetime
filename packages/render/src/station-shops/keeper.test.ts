@@ -19,9 +19,12 @@ let crewDisposeCalls = 0;
 let outfitDisposeCalls = 0;
 let onCreateVisual:
   ((scene: Scene, root: TransformNode) => (() => void) | void) | undefined;
+let blockVisual: (() => Promise<void> | undefined) | undefined;
 let onOutfitApply: ((look: unknown) => void) | undefined;
 vi.mock("../crew/voxel-crew", () => ({
   createVoxelCrewVisual: async (scene: Scene, root: TransformNode) => {
+    const hold = blockVisual?.();
+    if (hold) await hold;
     visualCalls++;
     liveRigs++;
     if (liveRigs > maxLiveRigs) maxLiveRigs = liveRigs;
@@ -76,6 +79,7 @@ function resetCounters() {
   pending = 0;
   pendingFor = undefined;
   onCreateVisual = undefined;
+  blockVisual = undefined;
   onOutfitApply = undefined;
 }
 
@@ -684,6 +688,180 @@ it("leaves no observers, cache entries or live workers behind after 3 station vi
     lit.dispose();
     glow.dispose();
     setScenePeopleWorkerOptions(scene, undefined);
+    vi.useRealTimers();
+    engine.dispose();
+  }
+});
+
+it("requeues when a visible caller leaves and another rejoins before the microtask", async () => {
+  resetCounters();
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  let frame = 1;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const look = baseLook();
+  const keepers = createShopKeepers(scene, {
+    lit: new PBRMaterial("lit", scene),
+    glow: new PBRMaterial("glow", scene),
+  });
+  vi.useFakeTimers();
+  try {
+    pending = 1;
+    let keepFirst = true;
+    const firstP = keepers.pose("first", look, undefined, false, {
+      priority: 1,
+      wanted: () => keepFirst,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    scene.onAfterRenderObservable.notifyObservers(scene);
+    expect(liveRigs).toBe(1);
+
+    // First caller leaves -> dressed() stops synchronously on the render tick;
+    // before the microtask settles fit(), a second visible caller joins the same tracker.
+    keepFirst = false;
+    scene.onAfterRenderObservable.notifyObservers(scene);
+    const secondP = keepers.pose("second", look, undefined, false, {
+      priority: 1,
+    });
+    pending = 0;
+    for (let i = 0; i < 12; i++) {
+      frame++;
+      scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
+      scene.onAfterRenderObservable.notifyObservers(scene);
+      await vi.advanceTimersByTimeAsync(10);
+    }
+    expect(await firstP).toBeUndefined();
+    expect((await secondP)?.getChildMeshes()[0]?.isEnabled()).toBe(true);
+    expect(liveRigs).toBe(0);
+  } finally {
+    resetCounters();
+    keepers.dispose();
+    vi.useRealTimers();
+    engine.dispose();
+  }
+});
+
+it("requeues when a yielding prewarm becomes visible before the microtask", async () => {
+  resetCounters();
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  let frame = 1;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const lookA = lookWithSkin("#CF9782");
+  const lookB = lookWithSkin("#8F5B41");
+  const keepers = createShopKeepers(scene, {
+    lit: new PBRMaterial("lit", scene),
+    glow: new PBRMaterial("glow", scene),
+  });
+  vi.useFakeTimers();
+  try {
+    pending = 1;
+    const preB = keepers.prewarm(lookB, undefined, 100);
+    await vi.advanceTimersByTimeAsync(0);
+    scene.onAfterRenderObservable.notifyObservers(scene);
+    expect(liveRigs).toBe(1);
+
+    // A becomes visible -> render tick makes prewarm(B) yield synchronously in dressed();
+    // before the microtask settles fit(), B itself becomes visible too.
+    const poseA = keepers.pose("A", lookA, undefined, false, { priority: 1 });
+    scene.onAfterRenderObservable.notifyObservers(scene);
+    const poseB = keepers.pose("B", lookB, undefined, false, { priority: 1 });
+    pending = 0;
+    for (let i = 0; i < 20; i++) {
+      frame++;
+      scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
+      scene.onAfterRenderObservable.notifyObservers(scene);
+      await vi.advanceTimersByTimeAsync(10);
+    }
+    await preB;
+    expect((await poseA)?.getChildMeshes()[0]?.isEnabled()).toBe(true);
+    expect((await poseB)?.getChildMeshes()[0]?.isEnabled()).toBe(true);
+    expect(liveRigs).toBe(0);
+  } finally {
+    resetCounters();
+    keepers.dispose();
+    vi.useRealTimers();
+    engine.dispose();
+  }
+});
+
+it("times out a hanging file inside the slot so the next person still stands", async () => {
+  resetCounters();
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  let frame = 1;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+  const lookStuck = lookWithSkin("#CF9782");
+  const lookNext = lookWithSkin("#8F5B41");
+  const keepers = createShopKeepers(scene, {
+    lit: new PBRMaterial("lit", scene),
+    glow: new PBRMaterial("glow", scene),
+  });
+  vi.useFakeTimers();
+  try {
+    // 1. Base crew file never answers for the first attempt; after 10 s timeout it
+    //    requeues to the back once and the next person stands immediately.
+    let blockCalls = 0;
+    blockVisual = () => {
+      blockCalls++;
+      if (blockCalls === 1 || blockCalls === 3) {
+        return new Promise<void>(() => {});
+      }
+      return undefined;
+    };
+    const stuckP = keepers.pose("stuck-crew", lookStuck, undefined, false, {
+      priority: 1,
+    });
+    const nextP = keepers.pose("next-person", lookNext, undefined, false, {
+      priority: 2,
+    });
+    await vi.advanceTimersByTimeAsync(10_050);
+    for (let i = 0; i < 10; i++) {
+      frame++;
+      scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
+      scene.onAfterRenderObservable.notifyObservers(scene);
+      await vi.advanceTimersByTimeAsync(10);
+    }
+    // Second person stands even while first person's file never answered.
+    expect((await nextP)?.getChildMeshes()[0]?.isEnabled()).toBe(true);
+    // First person retries once and drops after its second 10 s timeout.
+    await vi.advanceTimersByTimeAsync(10_050);
+    expect(await stuckP).toBeUndefined();
+    expect(liveRigs).toBe(0);
+
+    // 2. Outfit file never answers (`pending = 1` forever): next person still stands.
+    blockVisual = undefined;
+    const lookStuckOutfit = lookWithSkin("#5C3A28");
+    const lookOkOutfit = lookWithSkin("#A36E54");
+    pendingFor = (look) => (look === lookStuckOutfit ? 1 : 0);
+    const stuckOutfitP = keepers.pose(
+      "stuck-outfit",
+      lookStuckOutfit,
+      undefined,
+      false,
+      { priority: 1 },
+    );
+    const okOutfitP = keepers.pose(
+      "ok-outfit",
+      lookOkOutfit,
+      undefined,
+      false,
+      { priority: 2 },
+    );
+    await vi.advanceTimersByTimeAsync(10_050);
+    for (let i = 0; i < 10; i++) {
+      frame++;
+      scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
+      scene.onAfterRenderObservable.notifyObservers(scene);
+      await vi.advanceTimersByTimeAsync(10);
+    }
+    expect((await okOutfitP)?.getChildMeshes()[0]?.isEnabled()).toBe(true);
+    await vi.advanceTimersByTimeAsync(10_050);
+    expect(await stuckOutfitP).toBeUndefined();
+    expect(liveRigs).toBe(0);
+  } finally {
+    resetCounters();
+    keepers.dispose();
     vi.useRealTimers();
     engine.dispose();
   }

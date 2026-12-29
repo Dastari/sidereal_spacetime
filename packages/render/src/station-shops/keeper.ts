@@ -72,7 +72,7 @@ import { type FacePicture, paintedFace } from "./painted-face";
 
 type Look = CrewAppearance & Pick<NpcLook, "wear"> & { figure?: true };
 type QueueKind = "visible" | "prewarm";
-type BuildOutcome = "done" | "dropped" | "requeue";
+type BuildOutcome = "done" | "dropped" | "requeue" | "requeue-back";
 
 /** A dressed body has 9,000 triangles and stands 80 dots high on the screen. */
 const FAR_TRIANGLES = 2400;
@@ -80,6 +80,11 @@ const FAR_TRIANGLES = 2400;
 const FACING = Matrix.RotationY(Math.PI);
 /** The finish of the goods is partly metal. Measured beside a face with a skin of its own (#766). */
 const FACE_LIGHTER = 1.22;
+/** Max visible-tab wait for a base crew or outfit file inside the slot. */
+const FILE_WAIT_MS: Record<QueueKind, number> = {
+  visible: 10_000,
+  prewarm: 5_000,
+};
 const textureOf = (mesh: Mesh) =>
   mesh.material instanceof PBRMaterial ? mesh.material.albedoTexture : null;
 const isTabHidden = () => typeof document !== "undefined" && !!document.hidden;
@@ -87,40 +92,138 @@ const isTabHidden = () => typeof document !== "undefined" && !!document.hidden;
 /** Reference count of active `createShopKeepers` instances per scene so leaving
  * a station terminates the worker and empties the cache once all keepers dispose. */
 const activeKeepers = new WeakMap<Scene, number>();
+const sceneCleanups = new WeakMap<Scene, Set<() => void>>();
+
+function onSceneDispose(scene: Scene, fn: () => void): () => void {
+  let set = sceneCleanups.get(scene);
+  if (!set) {
+    set = new Set();
+    sceneCleanups.set(scene, set);
+    scene.onDisposeObservable.addOnce(() => {
+      const all = sceneCleanups.get(scene);
+      sceneCleanups.delete(scene);
+      if (all) for (const run of [...all]) run();
+    });
+  }
+  set.add(fn);
+  return () => {
+    set?.delete(fn);
+  };
+}
 
 export function createShopKeepers(scene: Scene, finishes: Finishes) {
   let disposed = false,
     preparing = false;
   activeKeepers.set(scene, (activeKeepers.get(scene) ?? 0) + 1);
 
-  // Single-waiter hide/dispose wake notifier (zero per-wait timers).
-  let activeWake: (() => void) | undefined;
+  // Single-slot hide/dispose/timeout wake notifier (zero polling timers).
+  const wakeListeners = new Set<() => void>();
   let resumeHidden: (() => void) | undefined;
+  const wakeActive = () => {
+    for (const fn of [...wakeListeners]) fn();
+  };
   const bindWake = (fn: () => void) => {
-    activeWake = fn;
+    wakeListeners.add(fn);
     return () => {
-      if (activeWake === fn) activeWake = undefined;
+      wakeListeners.delete(fn);
     };
   };
   const onVisibility = () => {
-    if (disposed) return;
+    if (disposed || scene.isDisposed) return;
     if (isTabHidden()) {
       peopleWorkerFor(scene)?.cancelPending();
-      activeWake?.();
+      wakeActive();
     } else {
       const resume = resumeHidden;
       resumeHidden = undefined;
       resume?.();
     }
   };
+  const cleanupVisibility = () => {
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", onVisibility);
+    }
+    wakeActive();
+    wakeListeners.clear();
+    const resume = resumeHidden;
+    resumeHidden = undefined;
+    resume?.();
+  };
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", onVisibility);
   }
+  const offSceneDispose = onSceneDispose(scene, () => {
+    cleanupVisibility();
+    for (const item of line.splice(0)) item.drop();
+  });
   function waitVisible(): Promise<void> {
     if (disposed || scene.isDisposed || !isTabHidden())
       return Promise.resolve();
     return new Promise<void>((resolve) => {
       resumeHidden = resolve;
+    });
+  }
+
+  /** Arms a visible-tab-only file timeout inside the slot (one constant, one place). */
+  function armFileTimer(kind: QueueKind, onTimeout: () => void): () => void {
+    if (scene.getFrameId() <= 0 || isTabHidden()) return () => {};
+    const timer = setTimeout(onTimeout, FILE_WAIT_MS[kind]);
+    return () => clearTimeout(timer);
+  }
+
+  /**
+   * Bounds waiting on the base crew GLB (`createVoxelCrewVisual`) inside the
+   * slot so a file that never answers cannot hold the only slot forever.
+   */
+  function awaitCrewVisual(
+    stage: TransformNode,
+    mannequin: boolean,
+    kind: QueueKind,
+    stopEarly: () => boolean,
+    fileState?: { timedOut: boolean },
+  ): Promise<Awaited<ReturnType<typeof createVoxelCrewVisual>> | undefined> {
+    const isStopped = () =>
+      disposed || scene.isDisposed || isTabHidden() || stopEarly();
+    if (isStopped()) return Promise.resolve(undefined);
+    const loading = createVoxelCrewVisual(scene, stage, undefined, {
+      shared: true,
+      mannequin,
+    });
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const finish = (
+        crew: Awaited<ReturnType<typeof createVoxelCrewVisual>> | undefined,
+      ) => {
+        if (settled) return;
+        settled = true;
+        stopTimer();
+        offWake();
+        resolve(crew);
+      };
+      const offWake = bindWake(() => {
+        if (isStopped()) finish(undefined);
+      });
+      const stopTimer = armFileTimer(kind, () => {
+        if (fileState) fileState.timedOut = true;
+        finish(undefined);
+      });
+      loading.then(
+        (crew) => {
+          if (settled || isStopped()) {
+            if (!scene.isDisposed) crew.dispose();
+            finish(undefined);
+            return;
+          }
+          finish(crew);
+        },
+        (error) => {
+          if (settled) return;
+          settled = true;
+          stopTimer();
+          offWake();
+          reject(error);
+        },
+      );
     });
   }
 
@@ -151,6 +254,8 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     done: () => boolean,
     standing = false,
     stopEarly: () => boolean = () => false,
+    kind?: QueueKind,
+    fileState?: { timedOut: boolean },
   ): Promise<boolean> {
     if (disposed || scene.isDisposed || isTabHidden() || stopEarly())
       return Promise.resolve(false);
@@ -161,6 +266,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       const finish = (ok: boolean) => {
         if (settled) return;
         settled = true;
+        stopTimer?.();
         offWake();
         if (!scene.isDisposed) {
           scene.onAfterRenderObservable.remove(watch);
@@ -181,6 +287,12 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       });
       const gone = scene.onDisposeObservable.addOnce(() => finish(false));
       const offWake = bindWake(checkStop);
+      const stopTimer = kind
+        ? armFileTimer(kind, () => {
+            if (fileState) fileState.timedOut = true;
+            finish(false);
+          })
+        : undefined;
       // The mannequin has already sampled idle. WebGPU can spend many
       // loading ticks preparing the view without drawing the scene once.
       // Use those ticks for standing people only. Once the scene draws,
@@ -253,6 +365,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     readonly prewarmWanted: (() => boolean)[];
     item?: QueueItem;
     requeues: number;
+    fileTimeouts: number;
     hasVisibleWaiter(): boolean;
     anyWanted(): boolean;
   }
@@ -313,11 +426,13 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
           outcome = "dropped";
         }
         if (
-          outcome === "requeue" &&
+          (outcome === "requeue" || outcome === "requeue-back") &&
           !disposed &&
           !scene.isDisposed &&
           next.wanted()
         ) {
+          if (outcome === "requeue-back")
+            next.priority = Number.MAX_SAFE_INTEGER;
           next.order = seq++;
           line.push(next);
         } else if (outcome !== "done") {
@@ -384,17 +499,19 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     seat: VoxelCrewUse | undefined,
     asleep: boolean,
     stopEarly: () => boolean,
+    kind: QueueKind,
+    fileState?: { timedOut: boolean },
   ) {
     const isStopped = () =>
       disposed || scene.isDisposed || isTabHidden() || stopEarly();
-    const crew = await createVoxelCrewVisual(scene, stage, undefined, {
-      shared: true,
+    const crew = await awaitCrewVisual(
+      stage,
       mannequin,
-    });
-    if (isStopped()) {
-      if (!scene.isDisposed) crew.dispose();
-      return undefined;
-    }
+      kind,
+      stopEarly,
+      fileState,
+    );
+    if (!crew) return undefined;
     // Clothing takes several pictures. Use that time and the first moving
     // person's actual skeleton, without waiting to switch poses.
     if (
@@ -435,7 +552,15 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         });
       if (seat) sit();
       chargePeopleBudget(scene, startApply);
-      if (!(await dressed(ready, mannequin && !look.figure, isStopped))) {
+      if (
+        !(await dressed(
+          ready,
+          mannequin && !look.figure,
+          isStopped,
+          kind,
+          fileState,
+        ))
+      ) {
         leave();
         return undefined;
       }
@@ -444,7 +569,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         const startBed = performance.now();
         sit();
         chargePeopleBudget(scene, startBed);
-        if (!(await dressed(ready, false, isStopped))) {
+        if (!(await dressed(ready, false, isStopped, kind, fileState))) {
           leave();
           return undefined;
         }
@@ -458,7 +583,14 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         leave();
         return undefined;
       }
-      await wearClothesAsync(crew, outfit.covers, look.wear, look, isStopped);
+      await wearClothesAsync(
+        crew,
+        outfit.covers,
+        look.wear,
+        look,
+        isStopped,
+        bindWake,
+      );
     }
     if (isStopped()) {
       leave();
@@ -724,6 +856,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       visibleWanted,
       prewarmWanted,
       requeues: 0,
+      fileTimeouts: 0,
       hasVisibleWaiter: () =>
         !disposed && !scene.isDisposed && visibleWanted.some((fn) => fn()),
       anyWanted: () =>
@@ -748,10 +881,18 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       !tracker.hasVisibleWaiter() && hasQueuedVisible();
     const stopStep = () => !tracker.anyWanted() || shouldYieldToVisible();
 
-    const decideInterrupt = (): BuildOutcome => {
+    const decideInterrupt = (fileTimedOut = false): BuildOutcome => {
       if (!tracker.anyWanted() || disposed || scene.isDisposed)
         return "dropped";
       if (isTabHidden()) return "requeue";
+      if (fileTimedOut) {
+        if (tracker.fileTimeouts < 1) {
+          tracker.fileTimeouts++;
+          return "requeue-back";
+        }
+        return "dropped";
+      }
+      if (tracker.hasVisibleWaiter()) return "requeue";
       if (shouldYieldToVisible()) {
         if (tracker.requeues < 1) {
           tracker.requeues++;
@@ -775,6 +916,10 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         }
         if (!tracker.anyWanted()) return "dropped";
 
+        const activeKind: QueueKind = tracker.hasVisibleWaiter()
+          ? "visible"
+          : "prewarm";
+        const fileState = { timedOut: false };
         const worker = peopleWorkerFor(scene);
         if (worker?.usesWorker) {
           const stage = new TransformNode("shop-keeper-fitting", scene);
@@ -782,10 +927,19 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
           let backupJob: StillMergeJobInput | undefined;
           try {
             fitted = await withStageHidden(stage, () =>
-              fit(stage, look, !seat, seat, !!asleep, stopStep),
+              fit(
+                stage,
+                look,
+                !seat,
+                seat,
+                !!asleep,
+                stopStep,
+                activeKind,
+                fileState,
+              ),
             );
             if (!fitted || stopStep() || isTabHidden()) {
-              return decideInterrupt();
+              return decideInterrupt(fileState.timedOut);
             }
             const features = fitted.crew.face;
             stage.setEnabled(false);
@@ -883,6 +1037,8 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
           seat,
           asleep,
           stopStep,
+          activeKind,
+          fileState,
           cacheOnly,
           cacheKey,
         );
@@ -892,7 +1048,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
           return "done";
         }
         if (result.node && !result.node.isDisposed()) result.node.dispose();
-        return decideInterrupt();
+        return decideInterrupt(fileState.timedOut);
       },
       drop: () => finishEntry(undefined),
     };
@@ -919,6 +1075,8 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     seat: VoxelCrewUse | undefined,
     asleep: boolean | undefined,
     stopEarly: () => boolean,
+    kind: QueueKind = "visible",
+    fileState?: { timedOut: boolean },
     cacheOnly = false,
     cacheKey?: string,
   ): Promise<{ node?: TransformNode; entry?: StillBodyCacheEntry }> {
@@ -940,7 +1098,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     try {
       // A display body has no knees to bend: who sits is one that can move.
       fitted = await withStageHidden(stage, () =>
-        fit(stage, look, !seat, seat, !!asleep, isStopped),
+        fit(stage, look, !seat, seat, !!asleep, isStopped, kind, fileState),
       );
       if (!fitted || isStopped()) return {};
       const features = fitted.crew.face;
@@ -1022,15 +1180,26 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     look: Look,
     wanted: () => boolean,
   ): Promise<LivingBody | undefined> {
+    let fileTimeouts = 0;
     return runVisible(0, wanted, async (stillWanted, done) => {
       const stage = new TransformNode("station-person", scene);
       let fitted: Awaited<ReturnType<typeof fit>> | undefined;
       let living: LivingBody | undefined;
       let handed = false;
       const stopWake = () => !stillWanted();
+      const fileState = { timedOut: false };
       try {
         const built = await withStageHidden(stage, async () => {
-          fitted = await fit(stage, look, false, undefined, false, stopWake);
+          fitted = await fit(
+            stage,
+            look,
+            false,
+            undefined,
+            false,
+            stopWake,
+            "visible",
+            fileState,
+          );
           if (!fitted || !stillWanted() || isTabHidden()) return undefined;
           if (
             !(await waitPeopleTurn(
@@ -1054,7 +1223,12 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         });
         if (!built || !stillWanted() || isTabHidden()) {
           built?.dispose();
-          return isTabHidden() && stillWanted() ? "requeue" : "dropped";
+          if (isTabHidden() && stillWanted()) return "requeue";
+          if (fileState.timedOut && stillWanted() && fileTimeouts < 1) {
+            fileTimeouts++;
+            return "requeue-back";
+          }
+          return "dropped";
         }
         const prewarm = getWebGPUPipelinePrewarm(scene);
         if (prewarm?.supported) {
@@ -1089,13 +1263,17 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     priority: number,
     wanted: (() => boolean) | undefined,
   ): Promise<TransformNode | undefined> {
+    let fileTimeouts = 0;
     return runVisible(priority, wanted, async (stillWanted, done) => {
+      const fileState = { timedOut: false };
       const { node } = await makeSync(
         name,
         look,
         seat,
         asleep,
         () => !stillWanted(),
+        "visible",
+        fileState,
       );
       if (node) {
         if (!stillWanted()) {
@@ -1105,7 +1283,12 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         done(node);
         return "done";
       }
-      return isTabHidden() && stillWanted() ? "requeue" : "dropped";
+      if (isTabHidden() && stillWanted()) return "requeue";
+      if (fileState.timedOut && stillWanted() && fileTimeouts < 1) {
+        fileTimeouts++;
+        return "requeue-back";
+      }
+      return "dropped";
     });
   }
 
@@ -1205,14 +1388,8 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     dispose() {
       if (disposed) return;
       disposed = true;
-      if (typeof document !== "undefined") {
-        document.removeEventListener("visibilitychange", onVisibility);
-      }
-      activeWake?.();
-      activeWake = undefined;
-      const resume = resumeHidden;
-      resumeHidden = undefined;
-      resume?.();
+      offSceneDispose();
+      cleanupVisibility();
       for (const item of line.splice(0)) item.drop();
       const left = (activeKeepers.get(scene) ?? 1) - 1;
       if (left <= 0) {

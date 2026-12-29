@@ -37,7 +37,7 @@ export function attachStationVisitors(
   people: Pick<StationPeople, "add"> &
     Partial<Pick<StationPeople, "away" | "aheadPriority">>,
   bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake"> &
-    Partial<Pick<ReturnType<typeof createShopKeepers>, "isBusy">>,
+    Partial<Pick<ReturnType<typeof createShopKeepers>, "prewarm" | "isBusy">>,
   /** Is a ship fast at this gate? */
   docked: (berthId: string) => boolean = () => false,
 ) {
@@ -81,6 +81,7 @@ export function attachStationVisitors(
     ];
   });
   type One = (typeof list)[number];
+  const prewarmed = new Set<string>();
   let gone = false,
     lastMs = 0;
 
@@ -267,14 +268,27 @@ export function attachStationVisitors(
             void dress(one, now.stop, priority);
           } else if (
             !aheadStarted &&
+            bodies.prewarm &&
+            !prewarmed.has(`${one.id}:${now.stop}`) &&
             canPreparePeopleAhead(scene) &&
             !bodies.isBusy?.()
           ) {
             aheadStarted = true;
+            const preKey = `${one.id}:${now.stop}`;
+            prewarmed.add(preKey);
             const priority =
               people.aheadPriority?.(place.deck, [place.x, place.y], false) ??
               100;
-            void dress(one, now.stop, priority);
+            void bodies
+              .prewarm(
+                one.spot.npc.look,
+                one.spot.post.seat,
+                priority,
+                () => !gone,
+              )
+              .catch(() => {
+                prewarmed.delete(preKey);
+              });
           }
         }
         spot.wakeM =

@@ -17,7 +17,7 @@ import {
   wornOutfitKey,
   type WornSheetCache,
 } from "./outfit-cache";
-import { chargePeopleBudget } from "./people-budget";
+import { chargePeopleBudget, waitPeopleTurn } from "./people-budget";
 import { peopleWorkerFor } from "./people-worker-client";
 import {
   BARE_CLOTH_SLOTS,
@@ -204,6 +204,7 @@ export async function wearClothesAsync(
   wear: ClothesWear,
   look: WearLook,
   isCancelled: () => boolean = () => false,
+  bindWake?: (wake: () => void) => () => void,
 ): Promise<boolean> {
   if (wear.bareArm)
     crew.setStudyCoverage(covers.filter((region) => !ARMS.includes(region)));
@@ -242,6 +243,16 @@ export async function wearClothesAsync(
     // detached), re-extract cleanly from the still-live meshes and finish on
     // the main thread so no person ever stands undressed.
     if (!result) {
+      if (
+        !(await waitPeopleTurn(
+          scene,
+          () => isCancelled() || scene.isDisposed,
+          true,
+          bindWake,
+        ))
+      ) {
+        return true;
+      }
       const startFallback = performance.now();
       const retry = extractJobInput(eligible, covers, wear, look);
       if (retry) result = runWearClothesCore(retry);

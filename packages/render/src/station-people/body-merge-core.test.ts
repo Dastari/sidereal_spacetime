@@ -13,12 +13,7 @@ import { painted } from "../station-shops/bake";
 import { paintedFace } from "../station-shops/painted-face";
 import { extractMaterialPaint, livingBody } from "./body";
 import { mergeLivingPartsCore, mergeStillPartsCore } from "./body-merge-core";
-import {
-  livingBodyKey,
-  LOW_POWER_OUTFIT_CACHE_BYTES,
-  outfitCacheFor,
-  stillBodyKey,
-} from "./outfit-cache";
+import { livingBodyKey, outfitCacheFor, stillBodyKey } from "./outfit-cache";
 import { createStationPeople } from "./people";
 import {
   canPreparePeopleAhead,
@@ -268,13 +263,11 @@ it("gates ahead preparation by loading cover, viewCalm 5 s window, low quality, 
     calm(1100 + HOLD_MS + 10, ["hall"], false);
     expect(canPreparePeopleAhead(scene)).toBe(true);
 
-    // 3. Low quality disables ahead preparation, disables worker, caps cache at 8 MiB.
+    // 3. Low quality disables ahead preparation, worker, and outfit cache.
     setSceneQuality(scene, QUALITY.low);
     expect(canPreparePeopleAhead(scene)).toBe(false);
     expect(peopleWorkerFor(scene)).toBeUndefined();
-    expect(outfitCacheFor(scene)!.stats().maxBytes).toBe(
-      LOW_POWER_OUTFIT_CACHE_BYTES,
-    );
+    expect(outfitCacheFor(scene)).toBeUndefined();
 
     // 4. Exhausted 3 ms budget never resets on timers inside the same frameId.
     setSceneQuality(scene, QUALITY.high);

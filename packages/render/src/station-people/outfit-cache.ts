@@ -2,8 +2,8 @@
  * Bounded per-scene cache for worked-out station people outfits (#3074).
  *
  * Stores pure CPU typed arrays only (never Babylon Mesh/Texture/Material objects)
- * under one shared LRU byte limit (32 MiB desktop, 8 MiB Low quality / phones),
- * cleared on station exit or scene disposal.
+ * under one shared LRU byte limit (32 MiB desktop; disabled on Low quality /
+ * phones), cleared on station exit or scene disposal.
  */
 import type { Scene } from "@babylonjs/core/scene";
 import type { ClothesWear } from "@sidereal/content/station-wardrobe";
@@ -13,8 +13,6 @@ import { isLowPowerPeopleTier } from "./people-budget";
 
 /** Desktop byte cap across all cached outfit buffers in one scene. */
 export const DEFAULT_OUTFIT_CACHE_BYTES = 32 * 1024 * 1024;
-/** Low-quality and phone byte cap across all cached outfit buffers in one scene. */
-export const LOW_POWER_OUTFIT_CACHE_BYTES = 8 * 1024 * 1024;
 
 export type IndexArray = Uint16Array | Uint32Array;
 
@@ -424,17 +422,15 @@ export type StationOutfitCache = ReturnType<typeof createOutfitCache>;
 const sceneCaches = new WeakMap<Scene, StationOutfitCache>();
 const disposeHooked = new WeakSet<Scene>();
 
-/** Returns the shared bounded outfit cache for a scene (8 MiB on low quality / phones). */
+/** Returns the shared bounded outfit cache for a scene (`undefined` on Low quality / phones). */
 export function outfitCacheFor(
   scene: Scene | undefined,
 ): StationOutfitCache | undefined {
-  if (!scene || scene.isDisposed) return undefined;
+  if (!scene || scene.isDisposed || isLowPowerPeopleTier(scene))
+    return undefined;
   let cache = sceneCaches.get(scene);
   if (!cache) {
-    const cap = isLowPowerPeopleTier(scene)
-      ? LOW_POWER_OUTFIT_CACHE_BYTES
-      : DEFAULT_OUTFIT_CACHE_BYTES;
-    cache = createOutfitCache(cap);
+    cache = createOutfitCache(DEFAULT_OUTFIT_CACHE_BYTES);
     sceneCaches.set(scene, cache);
     if (!disposeHooked.has(scene)) {
       disposeHooked.add(scene);

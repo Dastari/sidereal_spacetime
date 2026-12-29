@@ -6,6 +6,7 @@ import { qualityOf } from "./quality-presets";
  */
 import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { pointsOf, replacePoints } from "./compact-geometry";
 import { loadSimplifier, simplifyAttributeMesh } from "./mesh-simplify";
