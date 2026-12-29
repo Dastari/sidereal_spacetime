@@ -296,18 +296,22 @@ import {
   insideStation,
   opensHangar,
   hatchesIntoStation,
-  stationDockingScene,
   serverSeconds,
 } from "./station-docking";
 import {
   createGateCommand,
   gateState,
   jumpDriveHud,
-  jumpGateScene,
   jumpInProgress,
   leavesSystem,
   setKeepsGuns,
 } from "./jump-gate";
+import {
+  createDockSceneCache,
+  createGateSceneCache,
+  createObjectTipCache,
+  createPrefabDetailsCache,
+} from "./scene-callback-cache";
 import {
   dockingKey,
   type DockingPanelState,
@@ -2924,54 +2928,84 @@ export default function App({
             row.instanceRevision === constructionInstance?.revision,
         )
       : undefined;
+  const prefabDetailsCache = useRef<
+    ReturnType<typeof createPrefabDetailsCache> | undefined
+  >(undefined);
+  prefabDetailsCache.current ??= createPrefabDetailsCache();
   /** What is known of a thing on the ship, and the commands that go with it. */
-  const prefabDetailsOf = (id: string) =>
-    storageObjectDetails(
-      prefabObjectDetails(
-        id,
-        prefabShip?.doc,
-        prefabShip?.catalog,
-        ownsCurrentShip
-          ? "owner"
-          : constructionInstance
-            ? "passenger"
-            : undefined,
-        {
-          doorReadings: doorReadings(logicRows, logicShipId, logicModel),
-          travel: view.current?.doorTravel(),
-          ...(ownsCurrentShip && c && ship
+  const prefabDetailsOf = (id: string) => {
+    const role = ownsCurrentShip
+      ? "owner"
+      : constructionInstance
+        ? "passenger"
+        : undefined;
+    const travel = view.current?.doorTravel();
+    return prefabDetailsCache.current!.get(
+      id,
+      {
+        conn: c,
+        revisions: getDomainRevisions(c),
+        shipId: ship?.id ?? "",
+        role,
+        worksHere,
+        ready,
+        prefabShip,
+        actor,
+        shipStores,
+        displayedOutputs,
+        containers: inventory.containers,
+        visitInstanceId: constructionVisit?.instanceId ?? "",
+        visitDeckId: constructionVisit?.deckId ?? "",
+        logicShipId,
+        logicModel,
+        travel,
+      },
+      () => ({
+        doorReadings: doorReadings(logicRows, logicShipId, logicModel),
+        travel,
+        ...(ownsCurrentShip && c && ship
+          ? {
+              shipId: ship.id,
+              weaponRows,
+              tanks: [...c.db.ownShipTanks.iter()].filter(
+                (t) => t.shipId === ship.id,
+              ),
+              switches: [...c.db.ownShipSwitches.iter()],
+              stores: shipStores,
+              repairBays: [...c.db.ownRepairBays.iter()],
+              powerFittings: [
+                ...c.db.ownAuthoredFlightPowerFittings.iter(),
+              ].filter((f) => f.shipId === ship.id),
+              throttles: ready ? displayedOutputs : [],
+              damage: currentShipDamage ?? [],
+            }
+          : worksHere && c && ship
             ? {
                 shipId: ship.id,
-                weaponRows,
-                tanks: [...c.db.ownShipTanks.iter()].filter(
-                  (t) => t.shipId === ship.id,
-                ),
                 switches: [...c.db.ownShipSwitches.iter()],
                 stores: shipStores,
-                repairBays: [...c.db.ownRepairBays.iter()],
-                powerFittings: [
-                  ...c.db.ownAuthoredFlightPowerFittings.iter(),
-                ].filter((f) => f.shipId === ship.id),
-                throttles: ready ? displayedOutputs : [],
-                damage: currentShipDamage ?? [],
+                damage: [...c.db.ownShipComponentDamage.iter()].filter(
+                  (d) => d.shipId === ship.id,
+                ),
               }
-            : worksHere && c && ship
-              ? {
-                  shipId: ship.id,
-                  switches: [...c.db.ownShipSwitches.iter()],
-                  stores: shipStores,
-                  damage: [...c.db.ownShipComponentDamage.iter()].filter(
-                    (d) => d.shipId === ship.id,
-                  ),
-                }
-              : {}),
-        },
-        actor,
-        prefabShip?.furnishings,
-      ),
-      storageOf(id),
-      ownsCurrentShip,
+            : {}),
+      }),
+      (context) =>
+        storageObjectDetails(
+          prefabObjectDetails(
+            id,
+            prefabShip?.doc,
+            prefabShip?.catalog,
+            role,
+            context,
+            actor,
+            prefabShip?.furnishings,
+          ),
+          storageOf(id),
+          ownsCurrentShip,
+        ),
     );
+  };
   const shipScreenLayout = useMemo(
     () => (prefabShip ? shipPageScreens(prefabShip.doc) : []),
     [prefabShip],
@@ -6027,6 +6061,18 @@ export default function App({
       );
     return answer;
   };
+  const docksCache = useRef<
+    ReturnType<typeof createDockSceneCache> | undefined
+  >(undefined);
+  docksCache.current ??= createDockSceneCache();
+  const gatesCache = useRef<
+    ReturnType<typeof createGateSceneCache> | undefined
+  >(undefined);
+  gatesCache.current ??= createGateSceneCache();
+  const objectTipCache = useRef<
+    ReturnType<typeof createObjectTipCache> | undefined
+  >(undefined);
+  objectTipCache.current ??= createObjectTipCache();
   /** What the tooltip shows, beside its object as the picture has it now. */
   const objectTip = () => {
     if (loadingRef.current) return;
@@ -6038,13 +6084,11 @@ export default function App({
           ? view.current?.cameraPointed()
           : undefined;
     if (eye)
-      return {
-        name: stationThingText("camera", "security")!.name,
-        rows: [],
-        brief: false,
-        named: true,
-        anchor: view.current?.objectOnScreen(eye).object,
-      };
+      return objectTipCache.current!.forEye(
+        eye.id,
+        stationThingText("camera", "security")!.name,
+        view.current?.objectOnScreen(eye).object,
+      );
     if (!tip) return undefined;
     const { object, rows, by, leave } = tip,
       { uiState, evaPhase } = live.current,
@@ -6054,19 +6098,28 @@ export default function App({
         row.key === "E" ? { ...row, key: undefined } : row,
       seen = view.current?.objectOnScreen(object),
       // From outside, the seat is somewhere behind the hull.
-      hidden = object.own && !uiState.interior;
-    return {
-      id: object.id,
-      name: object.name,
-      note: object.note,
-      accent: object.accent,
-      rows: taken ? rows.map(withoutKey) : rows,
-      leave: taken && leave ? withoutKey(leave) : leave,
-      brief: by === "near",
-      anchor: hidden ? undefined : seen?.object,
-      avoid:
-        seen?.player && (uiState.interior || evaPhase) ? [seen.player] : [],
-    };
+      hidden = object.own && !uiState.interior,
+      anchor = hidden ? undefined : seen?.object,
+      player = seen?.player;
+    return objectTipCache.current!.forTip(
+      tip,
+      taken,
+      uiState.interior,
+      !!evaPhase,
+      anchor,
+      player,
+      () => ({
+        id: object.id,
+        name: object.name,
+        note: object.note,
+        accent: object.accent,
+        rows: taken ? rows.map(withoutKey) : rows,
+        leave: taken && leave ? withoutKey(leave) : leave,
+        brief: by === "near",
+        anchor,
+        avoid: player && (uiState.interior || evaPhase) ? [player] : [],
+      }),
+    );
   };
   const runTip = (id: string) => {
     const tip = readTip();
@@ -6642,18 +6695,18 @@ export default function App({
                       ? placeSphere(connection.current.db, key)
                       : undefined,
                   docks: () => {
-                    const scene =
-                      connection.current && !onBench.current
-                        ? stationDockingScene(
-                            connection.current.db,
-                            live.current.uiState.interior,
-                          )
-                        : undefined;
-                    if (
-                      scene &&
-                      dockFloor.current?.stationId === scene.stationId
-                    )
-                      scene.cargoPlan = dockFloor.current;
+                    const conn = connection.current;
+                    if (!conn || onBench.current) {
+                      docksCache.current!.reset();
+                      worldSound.dockMoment(undefined);
+                      return undefined;
+                    }
+                    const { scene } = docksCache.current!.get(
+                      conn,
+                      getDomainRevisions(conn),
+                      live.current.uiState.interior,
+                      dockFloor.current,
+                    );
                     worldSound.dockMoment(scene);
                     return scene;
                   },
@@ -6667,12 +6720,18 @@ export default function App({
                       !onBench.current ? connection.current?.db : undefined,
                     ),
                   gates: () => {
-                    const gates =
-                      connection.current && !onBench.current
-                        ? jumpGateScene(connection.current.db)
-                        : undefined;
-                    worldSound.gateMoment(gates);
-                    return gates;
+                    const conn = connection.current;
+                    if (!conn || onBench.current) {
+                      gatesCache.current!.reset();
+                      worldSound.gateMoment(undefined);
+                      return undefined;
+                    }
+                    const { scene } = gatesCache.current!.get(
+                      conn,
+                      getDomainRevisions(conn),
+                    );
+                    worldSound.gateMoment(scene);
+                    return scene;
                   },
                   lamps: () => {
                     const conn = connection.current;

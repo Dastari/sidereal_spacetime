@@ -367,7 +367,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownInteractions: "world",
   });
 
-const SHARED_SUPPLEMENTARY_TABLE_DOMAINS = Object.freeze({
+export const SHARED_SUPPLEMENTARY_TABLE_DOMAINS = Object.freeze({
   ownWorldAdmission: "admission",
   visibleShipDescriptions: "appearance",
   // Joined and subscribed by ship-sight.ts
