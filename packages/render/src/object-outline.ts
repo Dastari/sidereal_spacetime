@@ -2,6 +2,7 @@ import "@babylonjs/core/ShadersWGSL/ShadersInclude/bonesDeclaration";
 import "@babylonjs/core/ShadersWGSL/ShadersInclude/bonesVertex";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { useNativeShaders } from "./native-shaders";
+import { prepareOutline } from "./outline-preparation";
 /** A single silhouette shared by selected objects and all parts of a moving
  * furnishing. The mask has its own colour target, independent of the scene's
  * WebGPU pre-pass attachments. No extra passes while inactive. */
@@ -177,6 +178,7 @@ export function createObjectOutline(scene: Scene) {
       ? ShaderLanguage.WGSL
       : ShaderLanguage.GLSL,
   });
+  const stopPreparation = prepareOutline(scene, material, coverMaterial, edge);
   edge.onApply = (effect) => {
     const color = preview && !valid ? red : cyan;
     effect.setFloat3("edgeColor", color[0], color[1], color[2]);
@@ -274,6 +276,7 @@ export function createObjectOutline(scene: Scene) {
       return active();
     },
     dispose() {
+      stopPreparation?.();
       selected = [];
       covers = [];
       preview = undefined;

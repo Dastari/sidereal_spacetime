@@ -18,7 +18,10 @@ import {
   readStationThingId,
   stationThingId,
 } from "@sidereal/content/station-things";
-import { createComponentPreview } from "../component-preview";
+import {
+  createComponentPreview,
+  prepareComponentPreview,
+} from "../component-preview";
 import { createSight } from "../in-sight";
 import { createDistanceTest } from "../combat-pick";
 import { createSeenOutline } from "../seen-outline";
@@ -206,6 +209,7 @@ export function createStationInspector(
   shipRoot: TransformNode,
   sources: Sources,
 ) {
+  prepareComponentPreview(scene);
   const outline = createSeenOutline(scene),
     sight = createSight(scene),
     reach = createDistanceTest(),
@@ -521,6 +525,7 @@ export function createStationInspector(
       meshes: [mesh],
       portrait: () =>
         (portrait ??= createComponentPreview(
+          scene,
           flatPose(
             model.parts.map((part) => ({
               positions: part.positions,
@@ -562,7 +567,7 @@ export function createStationInspector(
       from,
       meshes,
       portrait: () =>
-        (portrait ??= createComponentPreview(picture(meshes, front()))),
+        (portrait ??= createComponentPreview(scene, picture(meshes, front()))),
       dispose() {
         portrait?.dispose();
       },
@@ -703,6 +708,7 @@ export function createStationInspector(
       meshes: [mesh],
       portrait: () =>
         (portrait ??= createComponentPreview(
+          scene,
           flatPose(
             [
               {

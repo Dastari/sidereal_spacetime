@@ -2790,7 +2790,8 @@ export class CanvasUI {
     }
     const c = texture.getContext() as CanvasRenderingContext2D;
     this.marksInk ??= measureInk(c);
-    if (size !== this.marksSize) {
+    const resized = size !== this.marksSize;
+    if (resized) {
       this.marksSize = size;
       texture.scaleTo(this.backingWidth, this.backingHeight);
       this.marksInk.forget(true);
@@ -2812,9 +2813,12 @@ export class CanvasUI {
       this.ctx = ctx;
       this.panels = panels;
     }
+    // A fresh marker texture starts transparent. Send only the areas of
+    // the new marks, even when they are on opposite sides of the view.
     const { ink, changed } = this.marksInk.end(
       this.backingWidth,
       this.backingHeight,
+      resized,
     );
     this.marksArea = ink;
     layer.bands = ink && [ink];
