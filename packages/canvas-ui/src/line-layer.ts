@@ -169,6 +169,14 @@ export class LineLayer extends Layer {
   prepare(): () => void {
     if (this.warmed || this.prepObserver || this.scene.isDisposed)
       return () => {};
+    const engine = this.scene.getEngine();
+    if (
+      !engine ||
+      typeof engine.createEffect !== "function" ||
+      typeof (engine as { createDrawContext?: unknown }).createDrawContext !==
+        "function"
+    )
+      return () => {};
     this.isReady();
     const stop = () => {
       if (!this.prepObserver) return;
