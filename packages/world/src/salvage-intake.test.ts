@@ -110,6 +110,7 @@ test.each(["hold", "control", "interrupted"])(
       ...db.shipCargoContainer.id.find("tractor-crate")!,
       x: delivery === "control" ? 12 : 10,
       y: delivery === "control" ? -2 : -9,
+      baseZM: delivery === "control" ? 1 : 0,
     });
     const binding = shipPrefabBinding(db, shipId)!;
     const door = () => logicDoorOpen(db, binding, "hold-outer");
@@ -158,6 +159,7 @@ test.each(["hold", "control", "interrupted"])(
         );
         const route = () => db.salvageIntake.salvageId.find(salvageId);
         expect(route()?.doorId).toBe("hold-outer");
+        expect(JSON.parse(route()!.path).points[1].s).toBe(0.8);
         const peek = () =>
           [
             ...world.visibleSalvageContainers(harness.viewContext(alice.auth)),
@@ -189,7 +191,18 @@ test.each(["hold", "control", "interrupted"])(
         step(4);
         step(4);
         expect(door()).toBe(true);
+        expect(JSON.parse(route()!.path).phase).toBe("hold");
+        step(0.75);
+        expect(JSON.parse(route()!.path).phase).toBe("hold");
+        step(0.05);
         expect(JSON.parse(route()!.path).phase).toBe("inside");
+        if (delivery === "hold")
+          expect(JSON.parse(route()!.path).points.at(-1)).toMatchObject({
+            x: 8.75,
+            y: -9.75,
+            h: 0.5,
+            s: 1.8,
+          });
         expect(db.salvageContainer.id.find(salvageId)).toBeTruthy();
         step(2);
         if (delivery === "control") {
@@ -197,9 +210,9 @@ test.each(["hold", "control", "interrupted"])(
           expect(lock()).toMatchObject({ phase: "pressurising" });
           step(4);
           expect(JSON.parse(route()!.path).points.at(-1)).toMatchObject({
-            x: 1.5,
-            y: -7.5,
-            h: 0,
+            x: 1.75,
+            y: -7.75,
+            h: 1.5,
           });
           step(2);
         }
