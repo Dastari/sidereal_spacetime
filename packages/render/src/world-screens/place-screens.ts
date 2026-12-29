@@ -24,7 +24,7 @@ import type { Point3 } from "../station/geometry";
 import { CanvasTexture } from "../canvas-texture";
 import { readingDistance } from "./reading-distance";
 import { createCameraPage, type CameraPageFeed } from "./camera-page";
-import type { ScreenDrawing } from "./drawing";
+import { screenCopies, type ScreenDrawing } from "./drawing";
 import {
   createCameraFeeds,
   feedPixels,
@@ -256,6 +256,7 @@ export function attachScreens(
         eyes.push([x, z, -y]);
         rooms.set(room, eyes);
       }
+      const budget = screenCopies(scene);
       const readable = range(f.camera, LEAST_PX);
       for (const screen of list) {
         const near =
@@ -334,7 +335,14 @@ export function attachScreens(
           slot.glass.sharp(f.inUse === screen.id);
           slot.glass.update(picture, slot.state, light);
         }
-        if (!visible) continue;
+        // Feed state and access above are immediate. Only its caption can wait.
+        if (
+          !visible ||
+          !budget.left ||
+          !own.page?.mesh.isVisible ||
+          !own.page.mesh.isEnabled()
+        )
+          continue;
         own.names = own.slots.map(({ displayed: camera, state }, i) => {
           const { x, y, w, h, main } = screen.slots[i]!;
           return {
@@ -353,6 +361,7 @@ export function attachScreens(
             );
         if (part) {
           texture.send(part);
+          budget.left--;
           if (!own.painted) own.page?.picture(texture);
           own.painted = changed = true;
         }
