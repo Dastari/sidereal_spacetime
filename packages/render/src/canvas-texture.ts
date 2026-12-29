@@ -83,6 +83,8 @@ export class CanvasTexture extends DynamicTexture {
     if (
       !clamped ||
       !texture ||
+      (texture.width !== undefined &&
+        (texture.width !== canvas.width || texture.height !== canvas.height)) ||
       (texture !== this.sent && (texture.isReady || texture.generateMipMaps)) ||
       (clamped.w >= canvas.width && clamped.h >= canvas.height) ||
       !this.sendPart(texture, canvas, clamped, bottomUp)
@@ -112,10 +114,22 @@ export class CanvasTexture extends DynamicTexture {
     if (engine.isWebGPU) {
       const target = (
         texture as unknown as {
-          _hardwareTexture?: { underlyingResource?: { format?: string } };
+          _hardwareTexture?: {
+            underlyingResource?: {
+              format?: string;
+              width?: number;
+              height?: number;
+            };
+          };
         }
       )._hardwareTexture?.underlyingResource;
-      if (!engine._device || !target) return false;
+      if (
+        !engine._device ||
+        !target ||
+        (target.width !== undefined &&
+          (target.width !== canvas.width || target.height !== canvas.height))
+      )
+        return false;
       if (
         bottomUp &&
         bottomUp.length === w * h * 4 &&
@@ -148,54 +162,61 @@ export class CanvasTexture extends DynamicTexture {
     )
       return false;
     const bound = engine._bindTextureDirectly(gl.TEXTURE_2D, texture, true);
-    // WebGPU allocates zeroed storage at creation. WebGL needs the
-    // allocation before the first subimage, with no canvas upload.
-    if (texture !== this.sent)
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA,
-        canvas.width,
-        canvas.height,
-        0,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        null,
-      );
-    if (bottomUp && bottomUp.length === w * h * 4) {
-      engine._unpackFlipY(false);
-      gl.texSubImage2D(
-        gl.TEXTURE_2D,
-        0,
-        x,
-        flipped,
-        w,
-        h,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        bottomUp,
-      );
-      if (!bound) engine._bindTextureDirectly(gl.TEXTURE_2D, null);
+    try {
+      // WebGPU allocates zeroed storage at creation. WebGL needs the
+      // allocation before the first subimage, with no canvas upload.
+      if (texture !== this.sent)
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          0,
+          gl.RGBA,
+          canvas.width,
+          canvas.height,
+          0,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          null,
+        );
+      if (bottomUp && bottomUp.length === w * h * 4) {
+        engine._unpackFlipY(false);
+        gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+        gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+        gl.texSubImage2D(
+          gl.TEXTURE_2D,
+          0,
+          x,
+          flipped,
+          w,
+          h,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          bottomUp,
+        );
+        return true;
+      }
+      engine._unpackFlipY(true);
+      // The rows are counted in the turned picture, on both sides.
+      gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x);
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, flipped);
+      try {
+        gl.texSubImage2D(
+          gl.TEXTURE_2D,
+          0,
+          x,
+          flipped,
+          w,
+          h,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          canvas,
+        );
+      } finally {
+        gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+        gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+      }
       return true;
+    } finally {
+      if (!bound) engine._bindTextureDirectly(gl.TEXTURE_2D, null);
     }
-    engine._unpackFlipY(true);
-    // The rows are counted in the turned picture, on both sides.
-    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, flipped);
-    gl.texSubImage2D(
-      gl.TEXTURE_2D,
-      0,
-      x,
-      flipped,
-      w,
-      h,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      canvas,
-    );
-    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-    if (!bound) engine._bindTextureDirectly(gl.TEXTURE_2D, null);
-    return true;
   }
 }
