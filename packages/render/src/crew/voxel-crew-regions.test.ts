@@ -47,6 +47,9 @@ it("gives every triangle of the bare body one region, so clothes can hide exactl
   );
   const coverage = createStudyBaseCoverage(base);
   body.dispose();
+  expect(() =>
+    coverage.refresh("male", new Set(["feet", "legs"])),
+  ).not.toThrow();
   expect(() => coverage.dispose()).not.toThrow();
   scene.dispose();
   engine.dispose();

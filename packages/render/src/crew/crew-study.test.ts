@@ -1,7 +1,7 @@
 import { ARSENAL_PARTS } from "@sidereal/content/crew-arsenal";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { inflateSync } from "node:zlib";
+import { gunzipSync, inflateSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -18,6 +18,8 @@ import {
   crewStudyUrl,
 } from "@sidereal/content/crew-study";
 import { createVoxelCrewVisual } from "./voxel-crew";
+import { lateFiles } from "../late-files";
+import { flightlineUrl } from "./crew-flightline";
 import { createStudyCrewOutfit } from "./crew-study-outfit";
 import { studyCrewPalette } from "./crew-study-materials";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -1738,3 +1740,135 @@ it("hidden crew pauses owned animation tracks and skips frame observers until re
     engine.dispose();
   }
 });
+
+it("disposing a crew mid-load cancels its outfit without WeakMap errors, lateFiles retries, or leaks while a staying person gets boots, hat and hair (#3064)", async () => {
+  const { engine, scene, crew: goneByCrew } = await load();
+  const bodyBytes = bytes("crew-body.glb");
+  const animBytes = bytes("anim/crew-anims.glb");
+  const makeCrew = (name: string) =>
+    createVoxelCrewVisual(scene, new TransformNode(name, scene), bodyBytes, {
+      faceAtlas: false,
+      studyAnimation: animBytes,
+    });
+  const goneByParent = await makeCrew("gone-room");
+  const parent2 = goneByParent.root.parent as TransformNode;
+  const goneDefault = await makeCrew("gone-default");
+  const staying = await makeCrew("stay-room");
+  const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const askSpy = vi.spyOn(lateFiles, "ask").mockImplementation(() => {});
+  try {
+    const look = {
+      bodyType: "male" as const,
+      hairStyle: "hair.crop" as const,
+      equippedComponents: {
+        boots: "wear-boots-undercity-common",
+        helmet: "wear-hat-regent-common",
+      },
+    };
+    const loadDiskPart = (url: string) => {
+      const rel = url.split(`/assets/crew/${CREW_STUDY.revision}/`)[1];
+      const packed = rel && flightlineUrl(rel);
+      const raw = urlBytes(packed || url);
+      const data =
+        raw[0] === 0x1f && raw[1] === 0x8b
+          ? new Uint8Array(gunzipSync(raw))
+          : raw;
+      return SceneLoader.LoadAssetContainerAsync(
+        "",
+        data,
+        scene,
+        undefined,
+        ".glb",
+      );
+    };
+    const deferred: { release: () => void }[] = [];
+    const loadedForGone: { dispose: ReturnType<typeof vi.spyOn> }[] = [];
+    const makeDeferredLoader = (trackDisposed: boolean) => (url: string) =>
+      new Promise<Awaited<ReturnType<typeof loadDiskPart>>>((resolve) => {
+        deferred.push({
+          release: () => {
+            void loadDiskPart(url).then((container) => {
+              if (trackDisposed) {
+                loadedForGone.push({
+                  dispose: vi.spyOn(container, "dispose"),
+                });
+              }
+              resolve(container);
+            });
+          },
+        });
+      });
+
+    // Three rigs disposed mid-load (via crew.dispose(), parent room disposal, and
+    // default loader rejection) WITHOUT calling outfit.dispose() manually; a fourth
+    // visible rig stays on the same scene and must receive every part.
+    const outfitGone1 = createStudyCrewOutfit(scene, goneByCrew, {
+      face: false,
+      load: makeDeferredLoader(true),
+    });
+    const outfitGone2 = createStudyCrewOutfit(scene, goneByParent, {
+      face: false,
+      load: makeDeferredLoader(true),
+    });
+    const outfitGoneDefault = createStudyCrewOutfit(scene, goneDefault, {
+      face: false,
+    });
+    const outfitStay = createStudyCrewOutfit(scene, staying, {
+      face: false,
+      load: makeDeferredLoader(false),
+    });
+
+    outfitGone1.apply(look);
+    outfitGone2.apply(look);
+    outfitGoneDefault.apply(look);
+    outfitStay.apply(look);
+    expect(outfitGone1.pending).toBeGreaterThan(0);
+    expect(outfitGone2.pending).toBeGreaterThan(0);
+    expect(outfitStay.pending).toBeGreaterThan(0);
+
+    // Dispose all three transient bodies while boots, hat and hair are still in flight.
+    goneByCrew.dispose();
+    parent2.dispose();
+    goneDefault.dispose();
+
+    // Release every deferred GLB load (both for the disposed bodies and the staying person).
+    for (const item of deferred) item.release();
+    await settle(outfitGone1);
+    await settle(outfitGone2);
+    await settle(outfitGoneDefault);
+    await settle(outfitStay);
+
+    // No WeakMap / Crew study part warnings, no lateFiles re-asks, and every late container disposed.
+    const outfitWarnings = warnSpy.mock.calls.filter((args) =>
+      args.some((arg) => /Crew study part|weak map key/i.test(String(arg))),
+    );
+    expect(outfitWarnings).toHaveLength(0);
+    expect(askSpy).not.toHaveBeenCalled();
+    expect(loadedForGone.length).toBeGreaterThanOrEqual(6);
+    for (const entry of loadedForGone) {
+      expect(entry.dispose).toHaveBeenCalledTimes(1);
+    }
+
+    // The visible person that stayed receives boots, hat and hair intact.
+    expect(outfitStay.armour).toMatchObject({
+      boots: "wear.boots.undercity.common",
+      helmet: "wear.hat.regent.common",
+    });
+    const stayingMeshes = staying.root
+      .getChildMeshes()
+      .filter((m) => m.isEnabled() && m.getTotalVertices() > 0);
+    expect(stayingMeshes.some((m) => /boot/i.test(m.name))).toBe(true);
+    expect(stayingMeshes.some((m) => /hat|regent|helmet/i.test(m.name))).toBe(
+      true,
+    );
+    expect(stayingMeshes.some((m) => /hair/i.test(m.name))).toBe(true);
+
+    outfitStay.dispose();
+    staying.dispose();
+  } finally {
+    warnSpy.mockRestore();
+    askSpy.mockRestore();
+    scene.dispose();
+    engine.dispose();
+  }
+}, 30000);
