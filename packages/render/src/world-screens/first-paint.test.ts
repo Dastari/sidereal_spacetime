@@ -58,13 +58,17 @@ function setup(paint: (id: string) => void) {
   /** Whose state was asked for. */
   const asked: string[] = [],
     now = (at: PageScreen) => (asked.push(at.id), at);
+  let frameId = 0;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => frameId);
   return {
     scene,
     asked,
-    frame: (list: PageScreen[]) =>
-      pages.frame({
+    frame: (list: PageScreen[]) => {
+      frameId++;
+      return pages.frame({
         ...{ list, screen: now, camera, nowMs: 0, inView: () => true },
-      }),
+      });
+    },
   };
 }
 const canvases = (scene: Scene) =>
@@ -94,20 +98,22 @@ test("many pages that change at once are painted over some frames, the one in us
     painted: string[] = [];
   const { frame } = setup((id) => {
     painted.push(id);
-    clock += 1.5;
+    clock += 0.1;
   });
   vi.spyOn(performance, "now").mockImplementation(() => clock);
   const ids = ["a", "b", "c", "d", "e"],
     list = [...ids.map((id) => screen(id)), screen("own", { viewer: "own" })],
-    frames = [0, 1, 2].map(() => {
+    frames = [0, 1, 2, 3, 4].map(() => {
       painted = [];
       frame(list);
       return painted;
     });
   expect(frames).toEqual([
-    ["own", "a", "b"],
-    ["own", "c", "d"],
-    ["own", "e", "a"],
+    ["own", "a"],
+    ["own", "b"],
+    ["own", "c"],
+    ["own", "d"],
+    ["own", "e"],
   ]);
 });
 
@@ -170,4 +176,20 @@ test("a till too small to read keeps its housing, and a glass of a wall panel go
     screen("panel", { ...lit, mount: "panel" }),
   ]);
   expect(painted).toEqual(["till"]);
+});
+
+test("a disabled room takes no turns and its pages catch up two at a time", () => {
+  const painted: string[] = [];
+  const { scene, frame } = setup((id) => painted.push(id));
+  vi.spyOn(performance, "now").mockReturnValue(0);
+  const parent = scene.getTransformNodeByName("place")!;
+  const list = ["a", "b", "c"].map((id) => screen(id));
+  parent.setEnabled(false);
+  frame(list);
+  expect(painted).toEqual([]);
+  parent.setEnabled(true);
+  frame(list);
+  expect(painted).toEqual(["a", "b"]);
+  frame(list);
+  expect(painted).toEqual(["a", "b", "c", "a"]);
 });

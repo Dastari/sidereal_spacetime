@@ -1,3 +1,4 @@
+import type { Node } from "@babylonjs/core/node";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -320,6 +321,9 @@ export function hideAssetLight(light: Light, hidden: boolean): boolean {
   return budgetedLights.has(light);
 }
 
+// Keep determinant history across pictures, but check each ancestry anew.
+const socketScales = new WeakMap<Node, number>();
+
 /** Called by the existing scene budget; no private selection or camera priority. */
 export function getAuthoredAssetLightSources(
   scene: Scene,
@@ -330,7 +334,7 @@ export function getAuthoredAssetLightSources(
   if (sharedParentEnabled.size > 0) sharedParentEnabled.clear();
   lastAssetParent = null;
   lastAssetParentEnabled = true;
-  const refresh = createOwnedTransformRefresh();
+  const refresh = createOwnedTransformRefresh(socketScales);
   const result: ManagedLocalLight[] = [];
   for (const source of entries.values()) {
     const { light, parent } = source;

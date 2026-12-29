@@ -21,6 +21,7 @@ export function createStationRock(
   parent: TransformNode,
   plan: StationPlan,
   drift: StationDrift | undefined,
+  resources: { dispose(): void }[],
 ) {
   const works = worksPlan(plan);
   if (!works) return;
@@ -34,6 +35,7 @@ export function createStationRock(
     far: Mesh | undefined,
     away = false,
     hidden = false,
+    failed = false,
     news = false;
   const show = () => {
     near?.setEnabled(!hidden && !away);
@@ -46,11 +48,22 @@ export function createStationRock(
     news = true;
     return mesh;
   };
+  // Own the in-flight jobs even if posting one throws, or the station
+  // disappears before its shell iterator returns.
+  resources.push({
+    dispose() {
+      builder.dispose();
+      near?.dispose();
+      far?.dispose();
+      material.dispose();
+    },
+  });
   builder.build(
     { kind: "works", works, step: FAR_STEP_M, drift: [] },
     () => 0,
     ([body]) => {
       far = take(body, parent);
+      failed ||= !far;
       if (far) far.name = "station-exterior:rock:far";
       show();
     },
@@ -66,6 +79,7 @@ export function createStationRock(
     () => 1,
     ([body, ...loose]) => {
       near = take(body, parent);
+      failed ||= !near;
       if (near) near.name = "station-exterior:rock";
       loose.forEach((rock, i) => take(rock, drift!.groups[i]!.node));
       show();
@@ -86,11 +100,8 @@ export function createStationRock(
     get ready() {
       return !!near;
     },
-    dispose() {
-      builder.dispose();
-      near?.dispose();
-      far?.dispose();
-      material.dispose();
+    get failed() {
+      return failed;
     },
   };
 }

@@ -608,6 +608,7 @@ import {
   plainError,
 } from "./character-roster";
 import { combatNote, createReloadClock } from "./combat-status";
+import { resolveWorldStart } from "./world-start";
 import {
   objectDetails,
   interactionAction,
@@ -934,6 +935,8 @@ export default function App({
   const wasReady = useRef(false);
   const entryBlocked = useRef(true);
   entryBlocked.current = !enteredWorld;
+  const enteringRef = useRef(false);
+  enteringRef.current = !!entering;
   const pausedRef = useRef(false);
   // HUD-only reload label timing (see combat-status.ts).
   const reloadClock = useRef(createReloadClock());
@@ -1343,20 +1346,28 @@ export default function App({
   }, [auth?.token]);
   const signedIn = !!auth?.token;
   useEffect(() => {
-    if (!signedIn) return;
+    if (!signedIn && status !== "ready") return;
     // The server still has to say where the player stands; these files are needed anywhere.
     void renderModulePreloader.load().then(
       ({ fetchWorldFiles }) => fetchWorldFiles(),
       () => undefined,
     );
-  }, [signedIn]);
+  }, [signedIn, status === "ready"]);
   const c = connection.current;
-  // The world and its HUD start with the first accepted rows and then outlive
-  // every drop of the connection: the rows stay until new ones replace them.
+  // Keep heavy 3D world creation off the main thread while browsing the roster:
+  // network file prefetches still warm the cache, and building starts at ENTER
+  // (overlapping the departure beam) and then outlives connection drops until
+  // the account changes.
   const worldKey = c?.identity?.toHexString();
   const startedKey = useRef<string | undefined>(undefined);
-  if (status === "ready") startedKey.current = worldKey;
-  const worldStarted = !!worldKey && startedKey.current === worldKey;
+  const { nextStartedKey, worldStarted } = resolveWorldStart({
+    status,
+    worldKey,
+    startedKey: startedKey.current,
+    entering: !!entering,
+    enteredWorld,
+  });
+  startedKey.current = nextStartedKey;
   useEffect(() => {
     if (!c) return;
     // The page of a screen is a window of the player's on a glass in the world.
@@ -2228,6 +2239,8 @@ export default function App({
     !paused &&
     status === "ready" &&
     !!actor?.connected;
+  const coverShownRef = useRef(true);
+  coverShownRef.current = !enteredWorld || showingDeckLoad;
   const destination = showingDeckLoad
     ? nameText(
         (ship?.id === actor.shipId && ship.name) ||
@@ -2827,10 +2840,10 @@ export default function App({
   );
   const shipRadiusM = useMemo(
     () =>
-      constructionInstance
+      worldStarted && constructionInstance
         ? evaModelOfDocument(constructionInstance.documentJson)?.radiusM
         : undefined,
-    [constructionInstance?.documentJson],
+    [worldStarted, constructionInstance?.documentJson],
   );
   const shipStores = useShipStores(
     ready ? c : null,
@@ -2876,8 +2889,10 @@ export default function App({
   const [readPlacement] = useState(createPlacementReader);
   const placementBinding = useMemo(
     () =>
-      ownsCurrentShip && prefabShip ? readPlacement(prefabShip) : undefined,
-    [ownsCurrentShip, prefabShip, readPlacement],
+      worldStarted && ownsCurrentShip && prefabShip
+        ? readPlacement(prefabShip)
+        : undefined,
+    [worldStarted, ownsCurrentShip, prefabShip, readPlacement],
   );
   const currentShipDamage =
     c && ready && ownsCurrentShip && ship
@@ -4224,7 +4239,13 @@ export default function App({
       beacon: beaconToComeBack(placedGear),
     },
     rescue:
-      c && ready && actor?.connected && actor.shipId && !evaBody && !stationHere
+      worldStarted &&
+      c &&
+      ready &&
+      actor?.connected &&
+      actor.shipId &&
+      !evaBody &&
+      !stationHere
         ? rescueState(
             c.db,
             actor.shipId,
@@ -6551,6 +6572,7 @@ export default function App({
     setLoadFailure(undefined);
     setWorldReady(false);
     setShownDeck(undefined);
+    setLoadedSceneKey(undefined);
     if (!worldStarted) return;
     // Start the account world once. Its accepted private vessel is installed
     // separately as keyed projections arrive, and revoked without restarting.
@@ -7944,7 +7966,8 @@ export default function App({
               (gui.current?.pointerBlocked() ?? false),
             isPresentationSuspended: () =>
               pausedRef.current ||
-              (entryBlocked.current && !loadingRef.current),
+              (entryBlocked.current && !enteringRef.current),
+            isCoverShown: () => coverShownRef.current,
             blocksObjectSelection: () =>
               entryBlocked.current ||
               loadingRef.current ||
@@ -10062,6 +10085,7 @@ export default function App({
       enter: (departing = false) => {
         if (actor && !entryBusy) {
           setEntryError("");
+          if (!worldStarted) loadProgress.begin("space");
           setEntering({ id: actor.id, departing });
         }
       },

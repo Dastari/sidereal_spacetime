@@ -5,6 +5,7 @@ export type LampWall = readonly [number, number, number, number];
 export interface LampShadow {
   x: number;
   z: number;
+  cells?: { radius: number; walls: LampShadow["runs"][] };
   runs: { a: number; b: number; c: number; d: number; limit: number }[];
 }
 
@@ -49,6 +50,7 @@ export function lampShadow(
   x: number,
   z: number,
   reach: number,
+  indexCells = false,
 ): LampShadow | undefined {
   const runs: LampShadow["runs"] = [];
   for (const [ax, az, bx, bz] of walls) {
@@ -78,16 +80,37 @@ export function lampShadow(
     });
   }
   if (!runs.length) return undefined;
-  return { x, z, runs };
+  return {
+    x,
+    z,
+    runs,
+    cells: indexCells ? { radius: Math.ceil(reach), walls: [] } : undefined,
+  };
 }
-export function inLampShadow(
-  { x, z, runs }: LampShadow,
-  px: number,
-  pz: number,
-) {
-  const dx = px - x,
-    dz = pz - z;
-  for (const { a, b, c, d, limit } of runs) {
+
+/** Many vertices of a cabin are in the same metre square. Keep a wall
+ * only if the square can pass all three shadow tests. A linear expression
+ * is largest at the corner in the direction of its two coefficients. */
+function candidates(shadow: LampShadow, dx: number, dz: number) {
+  const { cells, runs } = shadow;
+  if (!cells) return runs;
+  const { radius, walls } = cells;
+  const x = Math.floor(dx),
+    z = Math.floor(dz);
+  if (x < -radius || x >= radius || z < -radius || z >= radius) return runs;
+  const index = (z + radius) * 2 * radius + x + radius;
+  if (walls[index]) return walls[index];
+  const max = (u: number, v: number) =>
+    u * (u > 0 ? x + 1 : x) + v * (v > 0 ? z + 1 : z);
+  return (walls[index] = runs.filter(
+    ({ a, b, c, d, limit }) =>
+      max(d - b, a - c) > limit && max(-b, a) >= -1e-5 && max(d, -c) >= -1e-5,
+  ));
+}
+export function inLampShadow(shadow: LampShadow, px: number, pz: number) {
+  const dx = px - shadow.x,
+    dz = pz - shadow.z;
+  for (const { a, b, c, d, limit } of candidates(shadow, dx, dz)) {
     if (
       (d - b) * dx + (a - c) * dz > limit &&
       // Float32 fittings can land microscopically off a shared endpoint.

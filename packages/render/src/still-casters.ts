@@ -7,7 +7,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { shadowBankRevision } from "./shadow-transform-refresh";
 
-/** Pictures without a change before the parts are merged, and before they are merged again. */
+/** After a change, wait for a quiet spell before rebuilding. The initial bank is already complete. */
 const CALM = 90;
 /** Script time for each picture while they are merged, milliseconds. */
 const SLICE_MS = 1.2;
@@ -52,7 +52,8 @@ function mergeBank({ frame, sources }: StillBank, now: () => number) {
     merged: Mesh[] = [],
     replaced = new Set<AbstractMesh>(),
     revision = 0,
-    calm = 0;
+    calm = CALM;
+  const output: AbstractMesh[] = [];
   const shown = (mesh: Mesh) =>
     !mesh.isDisposed() &&
     mesh.isEnabled() &&
@@ -88,6 +89,7 @@ function mergeBank({ frame, sources }: StillBank, now: () => number) {
     parts = [];
     replaced = new Set();
     calm = 0;
+    output.length = 0;
   };
   function* build(): Generator<void, void> {
     revision = revisionNow();
@@ -105,7 +107,9 @@ function mergeBank({ frame, sources }: StillBank, now: () => number) {
         0
       )
         continue;
-      groups.set(sides, [...(groups.get(sides) ?? []), mesh]);
+      const group = groups.get(sides);
+      if (group) group.push(mesh);
+      else groups.set(sides, [mesh]);
       parts.push({
         mesh,
         geometry: mesh.geometry,
@@ -195,7 +199,7 @@ function mergeBank({ frame, sources }: StillBank, now: () => number) {
       } while (now() < until);
     },
     /** The same list with the merged meshes in place of the parts. */
-    swap(all: readonly AbstractMesh[]) {
+    swap(all: readonly (AbstractMesh | undefined)[], count: number) {
       // Hidden as a whole it draws nothing, and is still merged when it comes back.
       if (!merged.length || !frame.isEnabled()) return all;
       if (!same()) {
@@ -204,7 +208,16 @@ function mergeBank({ frame, sources }: StillBank, now: () => number) {
       }
       for (const mesh of merged)
         mesh.freezeWorldMatrix(frame.computeWorldMatrix());
-      return [...all.filter((mesh) => !replaced.has(mesh)), ...merged];
+      // Babylon consumes this list synchronously. Keep its storage, but read
+      // the live entries every time so an actor can enter or leave mid-frame.
+      let n = 0;
+      for (let i = 0; i < count; i++) {
+        const mesh = all[i];
+        if (mesh && !replaced.has(mesh)) output[n++] = mesh;
+      }
+      for (const mesh of merged) output[n++] = mesh;
+      output.length = n;
+      return output;
     },
   };
 }
@@ -234,12 +247,10 @@ export function mergeStillCasters(
     count: number,
   ) => {
     if (!all) return null;
-    const own = all.slice(0, count).filter((mesh) => mesh !== undefined);
-    const out = banks.reduce<readonly AbstractMesh[]>(
-      (meshes, bank) => bank.swap(meshes),
-      own,
-    );
-    return out === own ? null : out;
+    let out = all;
+    for (const bank of banks)
+      out = bank.swap(out, out === all ? count : out.length);
+    return out === all ? null : out;
   };
   map.getCustomRenderList = list as unknown as NonNullable<
     typeof map.getCustomRenderList

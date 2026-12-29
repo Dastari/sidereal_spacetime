@@ -220,6 +220,11 @@ export function createViewAxes() {
   };
 }
 
+interface WaveTargets {
+  readonly capture: PostProcess | undefined;
+  readonly beforeFinalPass: boolean;
+}
+
 function createJumpWavePass(scene: Scene) {
   const engine = scene.getEngine(),
     axes = createViewAxes();
@@ -232,8 +237,9 @@ function createJumpWavePass(scene: Scene) {
     if (attached && pass) camera?.detachPostProcess(pass);
     attached = false;
   };
-  let wavePipeline = false;
-  function preparePipeline() {
+  let wavePipeline = false,
+    capturePipeline = false;
+  function preparePipeline(targets?: WaveTargets) {
     if (
       wavePipeline ||
       !isWebGPUPipelineEngine(engine) ||
@@ -241,11 +247,14 @@ function createJumpWavePass(scene: Scene) {
       !getWebGPUPipelinePrewarm(scene)?.snapshot().prewarmEnabled
     )
       return true;
-    // The pressure wave is appended last. It uses PostProcessManager's
-    // two-component full-screen quad and the main framebuffer, not the MRT.
+    // One pipeline per budget turn. Capture writes into the wave's input.
+    // The wave writes into another RGBA8 input if scaling or FXAA follows.
+    const capture = capturePipeline ? undefined : targets?.capture;
+    const intermediate = !!capture || !!targets?.beforeFinalPass;
     const quad = new Mesh("jump-wave", scene);
     quad.setEnabled(false);
-    wavePipeline = true;
+    if (capture) capturePipeline = true;
+    else wavePipeline = true;
     try {
       // Mesh.setVerticesData ignores the stride when it creates the geometry.
       // Use the same float2 layout as PostProcessManager from the first upload.
@@ -260,18 +269,27 @@ function createJumpWavePass(scene: Scene) {
         ),
       );
       quad.setIndices([0, 1, 2, 0, 2, 3]);
+      // Babylon falls back to the main depth format even for an undefined
+      // option. Shadow that default only on the isolated engine. Move this
+      // flag into createIsolatedPipelinesAsync when it supports depthless targets.
+      const target = intermediate
+        ? Object.create(engine, { _depthTextureFormat: { value: undefined } })
+        : engine;
       const jobs = createIsolatedPipelinesAsync(
-        engine as unknown as WebGPUEngine,
+        target as WebGPUEngine,
         undefined,
         [
           {
             mesh: quad,
-            effect: pass!.getEffect(),
+            effect: (capture ?? pass!).getEffect(),
             depthTest: false,
-            depthWrite: false,
+            // PostProcess.apply ends with setAlphaMode(0), which restores
+            // the write mask even when the target has no depth attachment.
+            depthWrite: true,
             cullEnabled: false,
-            frontFace: 1,
-            sampleCount: engine.currentSampleCount,
+            frontFace: intermediate ? 2 : 1,
+            sampleCount: intermediate ? 1 : engine.currentSampleCount,
+            ...(intermediate ? { colorFormat: "rgba8unorm" as const } : {}),
           },
         ],
       );
@@ -368,8 +386,9 @@ function createJumpWavePass(scene: Scene) {
   });
   return {
     /** Compiled before it is needed: the first jump of all is seen too. True when there is nothing to wait for. */
-    prepare(): boolean {
-      if (usable) return usable.ready() ? preparePipeline() : usable.settled();
+    prepare(targets?: WaveTargets): boolean {
+      if (usable)
+        return usable.ready() ? preparePipeline(targets) : usable.settled();
       make();
       return false;
     },
@@ -414,7 +433,7 @@ export function createJumpWaves(scene: Scene) {
   let out: { key: string; x: number; y: number } | undefined;
   return {
     /** Built before the first jump that is seen. True when it is there, or left out. */
-    prepare: () => pass.prepare(),
+    prepare: pass.prepare,
     update(
       waves: readonly JumpWave[],
       /** The own ship as it is drawn now: the middle of the scene. */

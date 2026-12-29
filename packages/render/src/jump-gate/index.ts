@@ -679,8 +679,10 @@ export function createJumpGates(
       share = shareOf(entry),
       power = gatePower(state),
       time = still ? 0 : seconds;
-    root.position.set(state.x - origin.x, 0, origin.y - state.y);
-    root.rotation.y = state.heading;
+    const x = state.x - origin.x,
+      z = origin.y - state.y;
+    if (!root.position.equalsToFloats(x, 0, z)) root.position.set(x, 0, z);
+    if (root.rotation.y !== state.heading) root.rotation.y = state.heading;
     pods?.turn(power, time);
     // Light has no dots: it grows with the rest.
     light.set(power * share, time, !!state.arriving);

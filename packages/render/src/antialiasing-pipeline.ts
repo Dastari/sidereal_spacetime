@@ -698,6 +698,14 @@ function install(
   }
   reconcile();
   return {
+    /** With a wave attached the combined scale pass splits back into capture
+     * and scale. The camera's current pass list may still show the shortcut. */
+    waveTargets() {
+      return {
+        capture: active?.first.at(-1),
+        beforeFinalPass: !!active?.last.length,
+      };
+    },
     snapshot(): AntialiasingSnapshot {
       return {
         requested: { ...requested },
@@ -728,6 +736,14 @@ function install(
     set,
     reset: () => set({ ...ANTIALIASING_DEFAULTS }),
     resetHistory,
+    /** Advance pending AA bundle promotion and pass order without notifying scene render observers
+     * (used during held WebGPU loading ticks before the first real draw). */
+    stepPending() {
+      if (disposed) return;
+      promotePending(true);
+      recheckOffBypass();
+      order();
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

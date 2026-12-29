@@ -177,6 +177,7 @@ export function createIsolatedPipelinesAsync(
   engine: WebGPUEngine,
   layout: PrePassPipelineLayout | undefined,
   entries: readonly IWebGPURenderPipelineAsyncCreationOptions[],
+  ignoreDepthBias = false,
 ): Promise<GPURenderPipeline>[] {
   const internals = engine as unknown as Required<EngineInternals>;
   // Rebuilt per call: it is a few small arrays, and it can never outlive a device or cache reset.
@@ -213,8 +214,13 @@ export function createIsolatedPipelinesAsync(
         );
       }
       // createRenderPipelineAsync has no depth bias option, and decals use one.
-      cache.setDepthBiasSlopeScale((material?.zOffset ?? 0) * reverse);
-      cache.setDepthBias((material?.zOffsetUnits ?? 0) * reverse);
+      // Shadow map passes call setState with zero zOffset/zOffsetUnits.
+      cache.setDepthBiasSlopeScale(
+        ignoreDepthBias ? 0 : (material?.zOffset ?? 0) * reverse,
+      );
+      cache.setDepthBias(
+        ignoreDepthBias ? 0 : (material?.zOffsetUnits ?? 0) * reverse,
+      );
       instanced = usesInstanceBuffers(entry.mesh, entry.effect);
       if (instanced) world ??= createWorldBuffers(engine);
       // Babylon restores the previous alpha mode before looking up the

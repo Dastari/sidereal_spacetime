@@ -47,6 +47,9 @@ export const sceneSurface =
     // and the game then opens only after its 20 s of patience.
     marks.texture.update(true);
     const main = layerOf("game-interface");
+    // Send the empty main layer too: when WebGPU holds the first scene draw under the
+    // loading cover until scene.isReady(), onBeforeCameraRenderObservable has not fired yet.
+    main.texture.update(true);
     // The scene's before-render hook still holds the previous camera transform.
     // This hook runs after the displayed camera's view/projection is installed.
     const observer = scene.onBeforeCameraRenderObservable.add(paint);

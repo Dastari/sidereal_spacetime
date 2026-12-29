@@ -28,8 +28,10 @@ import { createWebGPUShaderHarness } from "./webgpu-shader-harness";
 import {
   WEBGPU_ASYNC_PIPELINES_STORAGE_KEY,
   buildMeshPipelineOptions,
+  buildShadowPipelineOptions,
   createWebGPUPipelinePrewarm,
   enqueueWebGPUPipelinePrewarm,
+  ensureScenePassTarget,
   getWebGPUPipelinePrewarm,
   readWebGPUAsyncPipelines,
   resolveScenePassTarget,
@@ -967,7 +969,7 @@ it("puts jump-wave, jump-sky and jump-sky-over in Babylon's WebGPU cache before 
     cache.setCullFace(1);
     cache.setBuffers(pp._vertexBuffers, pp._indexBuffer, null);
     cache.setDepthTestEnabled(false);
-    cache.setDepthWriteEnabled(false);
+    cache.setDepthWriteEnabled(true);
     cache.setCullEnabled(false);
     cache.setFrontFace(1);
     const draw: JumpDraws = {};
@@ -1087,6 +1089,388 @@ it("binds the non-filterable helm palettes by PBR sampler name even without shad
     expect(
       filtered.status === "ready" && filtered.entries[0]?.textures,
     ).toBeUndefined();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("prewarms first-view pipelines asynchronously under the loading cover with bounded concurrency", async () => {
+  const resolvers: Array<() => void> = [];
+  const { engine, scene, calls } = createMockWebGPUScene({
+    createRenderPipelineAsync: (entries) =>
+      entries.map(
+        () =>
+          new Promise<GPURenderPipeline>((resolve) => {
+            resolvers.push(() => resolve({} as GPURenderPipeline));
+          }),
+      ),
+  });
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    const meshes = Array.from({ length: 5 }, (_, i) => {
+      const m = CreateBox(`deck-${i}`, {}, scene);
+      m.material = new StandardMaterial(`deck-mat-${i}`, scene);
+      attachReadyEffect(m, 600 + i);
+      return m;
+    });
+    expect(prewarm.enqueueFirstView("first-view")).toBe(meshes.length);
+    // Normal step() does nothing before markFirstFrameReady(), while stepLoading() runs under cover.
+    expect(prewarm.step()).toBe(0);
+    expect(calls).toHaveLength(0);
+
+    // Concurrency cap maxInFlight=2 holds remaining meshes in queue until earlier promises settle.
+    expect(
+      prewarm.stepLoading({ maxPipelinesPerFrame: 4, maxInFlight: 2 }),
+    ).toBe(2);
+    expect(prewarm.pendingForTag("first-view")).toMatchObject({
+      queued: 3,
+      inFlight: 2,
+      total: 5,
+    });
+    expect(
+      prewarm.stepLoading({ maxPipelinesPerFrame: 4, maxInFlight: 2 }),
+    ).toBe(0);
+
+    resolvers.splice(0).forEach((r) => r());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(
+      prewarm.stepLoading({ maxPipelinesPerFrame: 4, maxInFlight: 2 }),
+    ).toBe(2);
+    resolvers.splice(0).forEach((r) => r());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(
+      prewarm.stepLoading({ maxPipelinesPerFrame: 4, maxInFlight: 2 }),
+    ).toBe(1);
+    resolvers.splice(0).forEach((r) => r());
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(prewarm.pendingForTag("first-view").total).toBe(0);
+    expect(calls).toHaveLength(5);
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("derives PCF shadow writeMask=0 (filter=6) and non-PCF writeMask=0xf in buildShadowPipelineOptions", () => {
+  const { engine, scene } = createMockWebGPUScene();
+  try {
+    const mesh = CreateBox("caster", {}, scene);
+    mesh.material = new PBRMaterial("caster-mat", scene);
+    const shadowEffect = {
+      uniqueId: 777,
+      isReady: () => true,
+      _pipelineContext: {
+        shaderProcessingContext: { attributeNamesFromEffect: ["position"] },
+      },
+    };
+    const subMesh = mesh.subMeshes[0]!;
+    const drawSpy = vi.spyOn(subMesh, "_getDrawWrapper").mockReturnValue({
+      effect: shadowEffect,
+    } as never);
+    const fakeShadowMap = {
+      renderPassId: 99,
+      renderTarget: {
+        isMulti: false,
+        samples: 1,
+        _disableEngineYFlip: false,
+        texture: { _hardwareTexture: { format: "rgba16float" } },
+        depthStencilTexture: {
+          format: Constants.TEXTUREFORMAT_DEPTH32_FLOAT,
+          _hardwareTexture: { format: "depth32float" },
+        },
+      },
+    };
+    const mkGenerator = (filter: number) =>
+      ({
+        _filter: filter,
+        filter,
+        forceBackFacesOnly: true,
+        getShadowMap: () => fakeShadowMap,
+        getShadowMapForRendering: () => fakeShadowMap,
+        isReady: () => true,
+      }) as never;
+
+    const pcf = buildShadowPipelineOptions(scene, mesh, mkGenerator(6));
+    expect(pcf.result.status).toBe("ready");
+    if (pcf.result.status === "ready") {
+      expect(pcf.result.entries[0]?.writeMask).toBe(0);
+      expect(pcf.result.entries[0]?.cullEnabled).toBe(true);
+    }
+
+    const plain = buildShadowPipelineOptions(scene, mesh, mkGenerator(0));
+    expect(plain.result.status).toBe("ready");
+    if (plain.result.status === "ready") {
+      expect(plain.result.entries[0]?.writeMask).toBe(0xf);
+    }
+    drawSpy.mockRestore();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("ensureTargetReady reuses matching main-pass pipelines and gates mismatched targets until async warm finishes", async () => {
+  const resolvers: Array<() => void> = [];
+  const { engine, scene } = createMockWebGPUScene({
+    createRenderPipelineAsync: (entries) =>
+      entries.map(
+        () =>
+          new Promise<GPURenderPipeline>((resolve) => {
+            resolvers.push(() => resolve({} as GPURenderPipeline));
+          }),
+      ),
+  });
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    const mesh = CreateBox("feed-wall", {}, scene);
+    mesh.material = new StandardMaterial("feed-wall-mat", scene);
+    attachReadyEffect(mesh, 801);
+
+    // Camera RTT with matching single-target format & samples (after main pass is warmed).
+    const rtt = {
+      renderTarget: {
+        isMulti: false,
+        samples: 4,
+        _disableEngineYFlip: false,
+        texture: { _hardwareTexture: { format: "rgba8unorm" } },
+        depthStencilTexture: {
+          format: Constants.TEXTUREFORMAT_DEPTH24_STENCIL8,
+          _hardwareTexture: { format: "depth24plus-stencil8" },
+        },
+      },
+    } as unknown as RenderTargetTexture;
+
+    // Not warmed yet: returns false and enqueues async warm-up.
+    expect(prewarm.ensureTargetReady([mesh], rtt, "scene")).toBe(false);
+    expect(prewarm.stepLoading()).toBe(1);
+    // Still in-flight: must keep returning false so feeds do not draw synchronously.
+    expect(prewarm.ensureTargetReady([mesh], rtt, "scene")).toBe(false);
+
+    resolvers.splice(0).forEach((r) => r());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prewarm.ensureTargetReady([mesh], rtt, "scene")).toBe(true);
+
+    // ensureScenePassTarget resizes an unallocated first post-process without drawing.
+    let resized = false;
+    const fakePass = {
+      _options: 1,
+      samples: 4,
+      renderTargetSamplingMode: 2,
+      inputTexture: null as unknown,
+      resize: () => {
+        resized = true;
+        fakePass.inputTexture = rtt.renderTarget;
+      },
+    };
+    scene.activeCamera!._postProcesses = [fakePass as never];
+    expect(ensureScenePassTarget(scene)).toBe(true);
+    expect(resized).toBe(true);
+    scene.activeCamera!._postProcesses = [];
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("re-enqueues a previously warmed mesh when its compiled effect changes (e.g. late lighting update)", async () => {
+  const { engine, scene, calls } = createMockWebGPUScene();
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    const mesh = CreateBox("guest-face", {}, scene);
+    mesh.material = new StandardMaterial("guest-face-mat", scene);
+    attachReadyEffect(mesh, 901);
+
+    expect(prewarm.enqueueFirstView("first-view")).toBe(1);
+    expect(prewarm.stepLoading()).toBe(1);
+    await Promise.resolve();
+    expect(calls).toHaveLength(1);
+    // Same effect: skipped cleanly.
+    expect(prewarm.enqueueFirstView("first-view")).toBe(0);
+
+    // Lighting changes produce a new effect.uniqueId: must re-enqueue and warm the new variant.
+    attachReadyEffect(mesh, 902);
+    expect(prewarm.enqueueFirstView("first-view")).toBe(1);
+    expect(prewarm.stepLoading()).toBe(1);
+    expect(calls).toHaveLength(2);
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("does not re-enqueue failed, skipped, or retry-exhausted first-view meshes across repeated enqueueFirstView calls", async () => {
+  let rejectFirst: ((err: Error) => void) | undefined;
+  const { engine, scene, calls } = createMockWebGPUScene({
+    createRenderPipelineAsync: (entries) =>
+      entries.map(
+        () =>
+          new Promise<GPURenderPipeline>((_resolve, reject) => {
+            rejectFirst = reject;
+          }),
+      ),
+  });
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene, {
+      budget: { maxRetriesPerMesh: 2 },
+    });
+    const failedMesh = CreateBox("failed-mesh", {}, scene);
+    failedMesh.material = new StandardMaterial("failed-mat", scene);
+    attachReadyEffect(failedMesh, 910);
+
+    const skippedMesh = CreateBox("skipped-mesh", {}, scene);
+    skippedMesh.material = null;
+
+    const unreadyMesh = CreateBox("unready-mesh", {}, scene);
+    const unreadyMat = new StandardMaterial("unready-mat", scene);
+    unreadyMesh.material = unreadyMat;
+    vi.spyOn(unreadyMesh, "isReady").mockReturnValue(false);
+
+    expect(prewarm.enqueueFirstView("first-view")).toBe(3);
+    expect(prewarm.stepLoading({ maxRetriesPerMesh: 2 })).toBe(1);
+    expect(calls).toHaveLength(1);
+
+    // Async rejection must record failedKeys and settle failedMesh so repeated enqueueFirstView
+    // never retries it or holds the loading cover.
+    rejectFirst?.(new Error("simulated gpu rejection"));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Exhaust retries on unreadyMesh (2 retries) while calling enqueueFirstView every tick.
+    for (let tick = 0; tick < 5; tick++) {
+      prewarm.enqueueFirstView("first-view");
+      prewarm.stepLoading({ maxRetriesPerMesh: 2 });
+    }
+
+    expect(prewarm.pendingForTag("first-view").total).toBe(0);
+    expect(prewarm.enqueueFirstView("first-view")).toBe(0);
+    // Even if explicitly enqueued, failedKeys guard prevents calling createRenderPipelineAsync again.
+    prewarm.enqueue(failedMesh, "first-view");
+    prewarm.stepLoading();
+    expect(calls).toHaveLength(1);
+
+    // After invalidateTarget(), skipped/unready meshes may be retried, while failedKeys still
+    // guards the same failed warmKey if target signature matches.
+    prewarm.invalidateTarget();
+    expect(prewarm.enqueue(skippedMesh, "first-view")).toBe(1);
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("checks transmission opaque target eligibility without calling _shouldRender()", () => {
+  const { engine, scene } = createMockWebGPUScene();
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    const opaqueBox = CreateBox("opaque-hull", {}, scene);
+    opaqueBox.material = new StandardMaterial("opaque-mat", scene);
+    attachReadyEffect(opaqueBox, 920);
+
+    const shouldRenderSpy = vi.fn(() => true);
+    const fakeOpaqueTarget = {
+      refreshRate: 1,
+      renderList: [opaqueBox],
+      _shouldRender: shouldRenderSpy,
+      renderTarget: {
+        isMulti: false,
+        samples: 1,
+        _disableEngineYFlip: false,
+        texture: { _hardwareTexture: { format: "rgba8unorm" } },
+        depthStencilTexture: {
+          format: Constants.TEXTUREFORMAT_DEPTH24_STENCIL8,
+          _hardwareTexture: { format: "depth24plus-stencil8" },
+        },
+      },
+    } as unknown as RenderTargetTexture;
+
+    const glass = CreateBox("glass-pane", {}, scene);
+    const glassMat = new PBRMaterial("glass-mat", scene);
+    glassMat.subSurface.isRefractionEnabled = true;
+    glassMat.subSurface.refractionTexture = fakeOpaqueTarget;
+    glass.material = glassMat;
+    attachReadyEffect(glass, 921);
+
+    (
+      scene as unknown as {
+        _transmissionHelper?: { getOpaqueTarget: () => RenderTargetTexture };
+      }
+    )._transmissionHelper = {
+      getOpaqueTarget: () => fakeOpaqueTarget,
+    };
+
+    // Main pass (2 meshes) + transmission opaque copy pass (1 mesh) = 3 enqueued, 0 _shouldRender calls.
+    expect(prewarm.enqueueFirstView("first-view")).toBe(3);
+    expect(shouldRenderSpy).not.toHaveBeenCalled();
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("promotes queued and in-flight lower-priority meshes to first-view so pendingForTag('first-view') stays accurate", async () => {
+  const resolvers: Array<() => void> = [];
+  const { engine, scene } = createMockWebGPUScene({
+    createRenderPipelineAsync: (entries) =>
+      entries.map(
+        () =>
+          new Promise<GPURenderPipeline>((resolve) => {
+            resolvers.push(() => resolve({} as GPURenderPipeline));
+          }),
+      ),
+  });
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    const meshQueued = CreateBox("queued-under-bank", {}, scene);
+    meshQueued.material = new StandardMaterial("bank-mat-a", scene);
+    attachReadyEffect(meshQueued, 930);
+
+    const meshInFlight = CreateBox("inflight-under-bank", {}, scene);
+    meshInFlight.material = new StandardMaterial("bank-mat-b", scene);
+    attachReadyEffect(meshInFlight, 931);
+
+    // Enqueue both under lower-priority ship-bank first; start compiling meshInFlight.
+    expect(prewarm.enqueue([meshInFlight, meshQueued], "ship-bank")).toBe(2);
+    expect(prewarm.stepLoading({ maxMeshesPerFrame: 1 })).toBe(1);
+    expect(prewarm.pendingForTag("ship-bank")).toMatchObject({
+      queued: 1,
+      inFlight: 1,
+      total: 2,
+    });
+    expect(prewarm.pendingForTag("first-view").total).toBe(0);
+
+    // Now enqueueFirstView runs: both the queued mesh and the in-flight mesh must promote to first-view.
+    prewarm.enqueueFirstView("first-view");
+    expect(prewarm.pendingForTag("first-view")).toMatchObject({
+      queued: 1,
+      inFlight: 1,
+      total: 2,
+    });
+    expect(prewarm.pendingForTag("ship-bank").total).toBe(0);
+
+    // Step the remaining queued mesh and settle both promises.
+    expect(prewarm.stepLoading()).toBe(1);
+    expect(prewarm.pendingForTag("first-view")).toMatchObject({
+      queued: 0,
+      inFlight: 2,
+      total: 2,
+    });
+    resolvers.splice(0).forEach((r) => r());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prewarm.pendingForTag("first-view").total).toBe(0);
+    expect(prewarm.pendingForTag("ship-bank").total).toBe(0);
+    prewarm.dispose();
   } finally {
     scene.dispose();
     engine.dispose();

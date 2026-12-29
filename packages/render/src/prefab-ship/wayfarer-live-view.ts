@@ -367,6 +367,9 @@ export async function createWayfarerLiveView(
         ? { ...original, sha256: local.sha256, triangles: local.triangles }
         : original;
     });
+    const mergePaint = mergeFurniture(
+      new URLSearchParams(globalThis.location?.search),
+    );
     const used = new Set(instances.map((row) => row.piece));
     const regions = new Map(
       instances.map((row) => [
@@ -400,9 +403,8 @@ export async function createWayfarerLiveView(
           parent: root,
           batchRegions: regions,
           regionPaints: true,
-          mergeFurniture: mergeFurniture(
-            new URLSearchParams(globalThis.location?.search),
-          ),
+          mergeFurniture: mergePaint,
+          deckCoating: mergePaint ? coated : undefined,
           assetLighting,
           reuseSources: true,
           transformGeometry: surface,
@@ -462,9 +464,10 @@ export async function createWayfarerLiveView(
       mesh.parent = deckBank!;
       if (
         mesh.material instanceof PBRMaterial &&
-        mesh.metadata.authoredStudy.placementRanges.every(
-          (r: { piece: string }) => coated(r.piece),
-        )
+        (mesh.metadata.authoredStudy.deckCoating ??
+          mesh.metadata.authoredStudy.placementRanges.every(
+            (r: { piece: string }) => coated(r.piece),
+          ))
       )
         finish(mesh, mesh.material, "deck");
     }
@@ -518,10 +521,10 @@ export async function createWayfarerLiveView(
     if (deckRig) assetRigs.push(deckRig);
     assetRigs.push(flightRig);
 
-    // The game creates its construction lights after loading its ship. Configure the
-    // owned surfaces when those lights exist, preserving other actors' fill lighting.
-    const lightingObserver = scene.onBeforeRenderObservable.addOnce(() => {
-      if (root.isDisposed() || options.exteriorOnly) return;
+    if (!options.exteriorOnly) {
+      // The world creates its star and fill before loading the ship. Prepare
+      // both banks now so pipeline warm-up sees the first draw's light list
+      // even while the loading screen holds back scene.render().
       const fill = scene.getLightByName("construction-fill");
       if (fill) fill.excludedMeshes.push(...allMeshes());
       const shadow = scene
@@ -539,8 +542,6 @@ export async function createWayfarerLiveView(
           { frame: flightBank, sources: flightCandidate!.meshes },
         ]);
       }
-    });
-    if (!options.exteriorOnly) {
       const fixtureLimit = Math.max(
         0,
         Math.min(8, Math.floor(options.roomLights ?? 8)),
@@ -730,7 +731,6 @@ export async function createWayfarerLiveView(
         };
       },
       dispose() {
-        scene.onBeforeRenderObservable.remove(lightingObserver);
         stillCasters?.dispose();
         const owned = new Set<AbstractMesh>(allMeshes());
         const fill = scene.getLightByName("construction-fill");

@@ -17,8 +17,21 @@ export function createEvaReturn<T extends { dispose(): void }>() {
     parked = undefined;
     value.dispose();
   }
+  const matches = (
+    next: ConstructionRenderInput | undefined,
+    ownerShipId: string | undefined,
+  ) =>
+    !!parked &&
+    !!next &&
+    ownerShipId === parked.source.instanceId &&
+    parked.source.instanceId === next.instanceId &&
+    parked.source.deckId === next.deckId &&
+    parked.source.documentJson === next.documentJson &&
+    parked.source.furnishingsJson === next.furnishingsJson &&
+    parked.source.furnishingRevision === next.furnishingRevision;
   return {
     clear,
+    has: matches,
     retainOnly(ownerShipId: string | undefined) {
       if (parked && parked.source.instanceId !== ownerShipId) clear();
     },
@@ -31,16 +44,8 @@ export function createEvaReturn<T extends { dispose(): void }>() {
       ownerShipId: string | undefined,
     ) {
       if (!parked) return;
-      const { source, value, timer } = parked;
-      if (
-        !next ||
-        ownerShipId !== source.instanceId ||
-        source.instanceId !== next.instanceId ||
-        source.deckId !== next.deckId ||
-        source.documentJson !== next.documentJson ||
-        source.furnishingsJson !== next.furnishingsJson ||
-        source.furnishingRevision !== next.furnishingRevision
-      ) {
+      const { value, timer } = parked;
+      if (!matches(next, ownerShipId)) {
         clear();
         return;
       }

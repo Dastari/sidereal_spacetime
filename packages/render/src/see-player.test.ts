@@ -303,6 +303,34 @@ test("only paint of this scene gets the code", () => {
   ).toBe(true);
 });
 
+test("reading a resting ship's opening leaves its children current, even after a same-frame turn", () => {
+  const root = new TransformNode("ship", scene),
+    hull = CreateBox("hull", {}, scene),
+    area = createShipArea(),
+    frame = { centerX: 2, centerY: 0, halfExtent: 4 };
+  const pad = new TransformNode("pad", scene);
+  root.parent = pad;
+  hull.parent = root;
+  const first = area(root, frame, 0);
+  hull.computeWorldMatrix();
+  scene.incrementRenderId();
+  expect(area(root, frame, 0)).toBe(first);
+  expect(hull.isSynchronized()).toBe(true);
+  // A move after that read cannot wait for the next render id.
+  root.position.set(3, 1, 4);
+  root.rotation.y = Math.PI / 2;
+  const moved = area(root, frame, 0);
+  expect(moved.x).toBeCloseTo(3);
+  expect(moved.z).toBeCloseTo(2);
+  expect(moved.floor).toBe(1);
+  expect(hull.isSynchronized()).toBe(false);
+  hull.computeWorldMatrix();
+  expect(area(root, frame, 0)).toBe(moved);
+  expect(hull.isSynchronized()).toBe(true);
+  pad.position.y = -3;
+  expect(area(root, frame, 0).floor).toBe(-2);
+});
+
 test("a station opens for the whole ship at its berth, but never for a wall of that ship", () => {
   const station = new TransformNode("station", scene);
   opensForShip(station);

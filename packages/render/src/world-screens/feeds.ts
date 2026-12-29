@@ -13,6 +13,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { withoutSeePlayer } from "../see-player";
+import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 
 /** The lens looks down this far, and sees so much up and down, radians: the tops
  * of the far walls stay out of the picture, as rooms have no ceiling. */
@@ -184,7 +185,12 @@ export function createCameraFeeds(
         `camera-feed:${id}`,
         feedPixels(size, shape),
         scene,
-        { generateMipMaps: false },
+        {
+          generateMipMaps: false,
+          // Match the main camera pass's depth-stencil attachment on WebGPU
+          // so rooms drawn on screen reuse existing render pipelines.
+          generateStencilBuffer: scene.getEngine().isStencilEnable,
+        },
       );
     texture.samples = 4;
     // What lies behind the room is dark, and still told apart from a dead glass.
@@ -239,6 +245,15 @@ export function createCameraFeeds(
       });
       // A shader that is missing is asked for now and drawn when it is there.
       ready = texture.isReadyForRendering();
+      if (ready) {
+        const prewarmer = getWebGPUPipelinePrewarm(scene);
+        if (prewarmer?.supported)
+          ready = prewarmer.ensureTargetReady(
+            texture.renderList,
+            texture,
+            "scene",
+          );
+      }
       if (ready) withoutSeePlayer(scene, () => texture.render());
       texture.renderList = [];
     });
