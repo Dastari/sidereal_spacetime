@@ -161,7 +161,16 @@ import {
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
-import { inSomeonesArms } from "./cargo-in-beam";
+import {
+  floorGoodsBlockedOnFrame,
+  floorGoodsOnDeck,
+  inSomeonesArms,
+  polygonsOverlapFloorGoods,
+} from "./cargo-in-beam";
+import { withLines } from "@sidereal/sim/factory-line-designs";
+import { isQuantumTankSize } from "@sidereal/sim/jump-drive";
+import { jumpDriveDeckObstacles } from "@sidereal/sim/jump-drive-place";
+import { rebindFloorIntakes } from "./salvage-intake";
 import { replayShipOrders, publishExterior } from "./ship-build";
 import { SHIP_MATERIALS_REVISION } from "@sidereal/content/ship-materials";
 import { catalogAfterBuild } from "@sidereal/sim/prefab-catalog";
@@ -641,7 +650,11 @@ function deckRoutes(
   frame: DeckCollisionFrame,
   spawn: Point,
   step: 0.25 | 0.1,
-  more: readonly { kind: "crate"; id: string; points: Point[] }[] = [],
+  more: readonly {
+    kind: "crate" | "floor";
+    id: string;
+    points: Point[];
+  }[] = [],
 ) {
   const toShip = prefabToShipMetres(doc),
     pilot = prefabFlightModel(doc, catalog).station;
@@ -952,11 +965,24 @@ export function planPrefabUpgrade(
     targetCatalog,
     furnishings.overrides,
   );
-  const frame: DeckCollisionFrame = {
+  const installedDrive = ctx.db.shipJumpDrive?.shipId.find(S);
+  const driveObstacles =
+    installedDrive?.installed && isQuantumTankSize(installedDrive.tankSize)
+      ? jumpDriveDeckObstacles(
+          targetPrefab,
+          targetCatalog,
+          installedDrive.tankSize,
+          0,
+        )
+      : [];
+  const baseFrame: DeckCollisionFrame = {
     ...pureFrame,
     shipId: S,
     deckId: deck.id,
   };
+  const frame: DeckCollisionFrame = driveObstacles.length
+    ? withLines(baseFrame, driveObstacles)
+    : baseFrame;
   const z = deck.elevation + PREFAB_STANDING_OFFSET_M;
   const targetOriginM = prefabOrigin(targetPrefab);
   const targetClearHeightM = effectiveDeckClearHeightM(deck.ceiling, true);
@@ -1283,6 +1309,21 @@ export function planPrefabUpgrade(
   const nestedOfPlacedCargo = new Set(
     placedCargo.flatMap((c) => c.nestedContainerIds),
   );
+  const placedCratePolys = placedCargo.flatMap((c) => {
+    const spec = cargoContainerSpec(c.sizeClass);
+    const size = spec && cargoFootprintForRotation(spec, c.quarterTurns);
+    if (!size) return [];
+    return [
+      projectCargoFootprintToShipLocal({
+        x: c.x,
+        y: c.y,
+        width: size.width,
+        height: size.height,
+        quarterTurns: c.quarterTurns,
+        prefabOriginM: targetOriginM,
+      }).polygonM,
+    ];
+  });
   const parcels = new Map(
     [...ctx.db.salvageContainer.by_ship.filter(S)]
       .filter((p) => p.id.startsWith("floor:"))
@@ -1323,8 +1364,66 @@ export function planPrefabUpgrade(
     );
     const parcel = parcels.get(c.id);
     if (ground || parcel) {
-      const from: Point = [c.localX, c.localY];
-      const keep = standable(from);
+      const from: Point = parcel ? [parcel.x, parcel.y] : [c.localX, c.localY];
+      const reachableFromSpawn = (p: Point) => {
+        const [g0, g1] = deckRouteGroups(effectiveFrame, [spawn, p], 0.25);
+        return g0 !== undefined && g0 >= 0 && g1 === g0;
+      };
+      const keep = parcel
+        ? canOccupyDeck(
+            effectiveFrame,
+            { shipId: S, deckId: deck.id, position: from },
+            0.25,
+          ) &&
+          !polygonsOverlapFloorGoods(placedCratePolys, [from]) &&
+          reachableFromSpawn(from)
+        : standable(from);
+      let toM: Point = keep ? from : [round(spawn[0]), round(spawn[1])];
+      if (parcel && !keep) {
+        // Keep floor parcels on clear, reachable deck space: prefer their
+        // intake chamber (so deliverFreight stays on the entry side of inner
+        // doors), then spawn, then any deck-0 cargo grid.
+        const toShip = prefabToShipMetres(targetPrefab);
+        const candidates: Point[] = [];
+        const targetLogic = shipLogicModel(targetPrefab, targetCatalog);
+        const job = ctx.db.salvageIntake?.salvageId.find(parcel.id);
+        const jobController = job?.transfer
+          ? (JSON.parse(job.transfer) as { controllerId?: string }).controllerId
+          : undefined;
+        const preferredChamber =
+          targetLogic?.chambers.find((c) => c.controllerId === jobController) ??
+          targetLogic?.chambers[0];
+        if (preferredChamber) {
+          const [x0, y0, x1, y1] = preferredChamber.bounds;
+          for (let x = x0 + 0.5; x <= x1 - 0.5; x += 1)
+            for (let y = y0 + 0.5; y <= y1 - 0.5; y += 1)
+              candidates.push([x, y]);
+        }
+        candidates.push(spawn);
+        for (const room of targetPrefab.rooms) {
+          if (room.deck !== 0 || !room.cargoGrid) continue;
+          const [x0, y0, x1, y1] = room.cargoGrid;
+          for (let x = x0 + 0.5; x <= x1 - 0.5; x += 1)
+            for (let y = y0 + 0.5; y <= y1 - 0.5; y += 1)
+              candidates.push(toShip([x, y]));
+        }
+        const taken = groundDrops.filter((g) => g.parcelId).map((g) => g.toM);
+        const fits = (p: Point, radius: number) =>
+          canOccupyDeck(
+            effectiveFrame,
+            { shipId: S, deckId: deck.id, position: p },
+            radius,
+          ) &&
+          !polygonsOverlapFloorGoods(placedCratePolys, [p]) &&
+          !taken.some(
+            (t) => Math.abs(t[0] - p[0]) < 1 && Math.abs(t[1] - p[1]) < 1,
+          ) &&
+          reachableFromSpawn(p);
+        const clearSpot =
+          candidates.find((p) => fits(p, 0.5)) ??
+          candidates.find((p) => fits(p, 0.25));
+        if (clearSpot) toM = [round(clearSpot[0]), round(clearSpot[1])];
+      }
       groundDrops.push({
         ...(parcel ? { parcelId: parcel.id } : {}),
         containerId: c.id,
@@ -1333,7 +1432,7 @@ export function planPrefabUpgrade(
           .map((i) => i.id)
           .sort(),
         fromM: from,
-        toM: keep ? from : [round(spawn[0]), round(spawn[1])],
+        toM,
         moved: !keep,
       });
       continue;
@@ -1367,6 +1466,7 @@ export function planPrefabUpgrade(
         c.localY,
       ]),
     ],
+    floorGoods: groundDrops.filter((g) => g.parcelId).map((g) => g.toM),
     reached: (at: DeckCollisionFrame, crates: typeof placedCargoOnDeck) =>
       new Set(
         deckRoutes(
@@ -1376,20 +1476,29 @@ export function planPrefabUpgrade(
           at,
           spawn,
           0.25,
-          crates.map((c) => {
-            const { width, height } = cargoFootprintForRotation(
-              cargoContainerSpec(c.sizeClass)!,
-              c.quarterTurns,
-            )!;
-            return {
-              ...{ kind: "crate" as const, id: c.id },
-              points: projectCargoFootprintToShipLocal({
-                ...{ x: c.x, y: c.y, width, height },
-                quarterTurns: c.quarterTurns,
-                prefabOriginM: targetOriginM,
-              }).approachesM.map(([x, y]): Point => [x, y]),
-            };
-          }),
+          [
+            ...crates.map((c) => {
+              const { width, height } = cargoFootprintForRotation(
+                cargoContainerSpec(c.sizeClass)!,
+                c.quarterTurns,
+              )!;
+              return {
+                ...{ kind: "crate" as const, id: c.id },
+                points: projectCargoFootprintToShipLocal({
+                  ...{ x: c.x, y: c.y, width, height },
+                  quarterTurns: c.quarterTurns,
+                  prefabOriginM: targetOriginM,
+                }).approachesM.map(([x, y]): Point => [x, y]),
+              };
+            }),
+            ...groundDrops
+              .filter((g) => g.parcelId)
+              .map((g) => ({
+                kind: "floor" as const,
+                id: g.parcelId!,
+                points: [g.toM],
+              })),
+          ],
         )?.flatMap((g) => (g.reached ? [`${g.kind} ${g.id}`] : [])),
       ),
   };
@@ -1881,6 +1990,37 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
       });
     }
   }
+  // Relocate ground drops and floor parcels before re-qualifying crates so crate placement checks
+  // see their target deck positions and floor parcels remain clear and reachable.
+  for (const g of plan.summary.groundDrops) {
+    if (g.parcelId) {
+      const pile = ctx.db.salvageContainer.id.find(g.parcelId)!;
+      archiveRow(ctx.db, op, sequence, "salvageContainer", "updated", pile);
+      ctx.db.salvageContainer.id.update({
+        ...pile,
+        deckId: deck.id,
+        x: g.toM[0],
+        y: g.toM[1],
+        revision: pile.revision + 1n,
+      });
+    }
+    if (!g.moved) continue;
+    const container = ctx.db.inventoryContainer.id.find(g.containerId)!;
+    archiveRow(
+      ctx.db,
+      op,
+      sequence,
+      "inventoryContainer",
+      "updated",
+      container,
+    );
+    ctx.db.inventoryContainer.id.update({
+      ...container,
+      localX: g.toM[0],
+      localY: g.toM[1],
+    });
+  }
+  rebindFloorIntakes(ctx, S, [...transfers.values()]);
   const toQualify = [
     ...plan.summary.placedCargo,
     ...plan.moves.flatMap(({ store, crate, containers }) =>
@@ -1991,37 +2131,6 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
       });
     }
   }
-  for (const g of plan.summary.groundDrops) {
-    if (g.parcelId) {
-      const pile = ctx.db.salvageContainer.id.find(g.parcelId)!;
-      archiveRow(ctx.db, op, sequence, "salvageContainer", "updated", pile);
-      ctx.db.salvageContainer.id.update({
-        ...pile,
-        deckId: deck.id,
-        x: g.toM[0],
-        y: g.toM[1],
-        revision: pile.revision + 1n,
-      });
-      // Replan the indoor leg against the replacement deck at the next step.
-      const job = transfers.get(g.parcelId);
-      if (job) ctx.db.salvageIntake.insert(job);
-    }
-    if (!g.moved) continue;
-    const container = ctx.db.inventoryContainer.id.find(g.containerId)!;
-    archiveRow(
-      ctx.db,
-      op,
-      sequence,
-      "inventoryContainer",
-      "updated",
-      container,
-    );
-    ctx.db.inventoryContainer.id.update({
-      ...container,
-      localX: g.toM[0],
-      localY: g.toM[1],
-    });
-  }
   if (actor || ammoBoxes(ctx.db, S).size)
     moveRounds(ctx, actor, next, plan.rounds!);
 
@@ -2093,6 +2202,22 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
       )
     )
       fail(`${characterId} would not stand on free floor`);
+  }
+  const floorGoodsAfter = floorGoodsOnDeck(ctx.db, S, deck.id);
+  if (floorGoodsAfter.length) {
+    if (floorGoodsBlockedOnFrame(ctx.db, S, deck.id, finalFrame, 0.25))
+      fail("goods waiting on the floor would be obstructed");
+    const [spawnGroup, ...parcelGroups] = deckRouteGroups(
+      finalFrame,
+      [plan.summary.spawnM, ...floorGoodsAfter.map((p): Point => [p.x, p.y])],
+      0.25,
+    );
+    if (
+      spawnGroup === undefined ||
+      spawnGroup < 0 ||
+      parcelGroups.some((g) => g !== spawnGroup)
+    )
+      fail("goods waiting on the floor would be unreachable");
   }
   if (
     actor

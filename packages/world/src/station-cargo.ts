@@ -67,7 +67,11 @@ import {
   deckCargoGridBounds,
   deckClearHeightM,
 } from "./cargo-containers";
-import { crateInStationBeam, placeKeptForBeam } from "./cargo-in-beam";
+import {
+  crateInStationBeam,
+  floorGoodsBlockedByPolygons,
+  placeKeptForBeam,
+} from "./cargo-in-beam";
 import {
   constructionCollision,
   constructionProtectedOpenings,
@@ -376,6 +380,8 @@ function holdSpot(
     )
       continue;
     const p = projected(binding, crate.sizeClass, { x, y, quarterTurns })!;
+    if (floorGoodsBlockedByPolygons(ctx.db, shipId, deck.id, [p.polygonM]))
+      continue;
     const fits = validateCargoDeckPlacement({
       cellPolygonM: p.cellPolygonM,
       polygonM: p.polygonM,

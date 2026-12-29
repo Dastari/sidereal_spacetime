@@ -6,7 +6,10 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import type { PrefabCargoSocket } from "./prefab-cargo-sockets";
+import {
+  freezeCachedSockets,
+  type PrefabCargoSocket,
+} from "./prefab-cargo-sockets";
 import { prefabShipObjects } from "./prefab-deck-objects";
 import { canOccupyDeck } from "./construction-collision";
 import { prefabWalkFrame } from "./prefab-construction";
@@ -15,6 +18,14 @@ import { FIRE_HOLDER } from "./ship-fire";
 /** The deck camera begins behind the ship, a little to port: metres that a holder may hang
  * further away to show its face, not its back. */
 const SEEN = { aft: 0, port: 1, starboard: 5, fore: 6 };
+const fireHoldersCache = new WeakMap<
+  ShipPrefabDocumentV1,
+  WeakMap<
+    PrefabComponentCatalog,
+    { all?: readonly PrefabCargoSocket[]; own?: readonly PrefabCargoSocket[] }
+  >
+>();
+
 /** Only whole opaque wall metres, clear of the swing/slide of a door, with
  * space for the bottle and a standing person. Keys survive a refit. */
 export function fireHolders(
@@ -23,7 +34,19 @@ export function fireHolders(
   /** Only those in the room of the helm or the reactor itself: a guest who knows but some rooms
    * finds the same ones. */
   own = false,
-) {
+): readonly PrefabCargoSocket[] {
+  let byCatalog = fireHoldersCache.get(doc);
+  if (!byCatalog) {
+    byCatalog = new WeakMap();
+    fireHoldersCache.set(doc, byCatalog);
+  }
+  let entry = byCatalog.get(catalog);
+  if (!entry) {
+    entry = {};
+    byCatalog.set(catalog, entry);
+  }
+  const cached = own ? entry.own : entry.all;
+  if (cached) return cached;
   const out: PrefabCargoSocket[] = [];
   const interior = deriveInterior(doc, 0, catalog),
     parts = prefabShipObjects(doc, catalog);
@@ -198,5 +221,8 @@ export function fireHolders(
     if (best && (!own || best.room === target?.room))
       out.push({ ...best, key: key + "/" + FIRE_HOLDER });
   }
-  return out;
+  const frozen = freezeCachedSockets(out);
+  if (own) entry.own = frozen;
+  else entry.all = frozen;
+  return frozen;
 }

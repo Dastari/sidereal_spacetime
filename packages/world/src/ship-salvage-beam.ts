@@ -2,6 +2,7 @@ import {
   advanceIntake,
   deliverFreight,
   dropIntake,
+  releaseIntake,
   startIntake,
   routePile,
 } from "./salvage-intake";
@@ -183,8 +184,9 @@ export function stepShipSalvageBeams(ctx: Context) {
   let left = ITEMS_PER_STEP - deliverFreight(ctx, ITEMS_PER_STEP);
   for (const beam of [...beams.iter()]) {
     const { salvageId, shipId, mountId } = beam,
-      end = () => {
-        dropIntake(ctx, salvageId);
+      end = (early = false) => {
+        if (early) releaseIntake(ctx, salvageId);
+        else dropIntake(ctx, salvageId);
         beams.salvageId.delete(salvageId);
       },
       binding = shipPrefabBinding(ctx.db, shipId),
@@ -208,7 +210,7 @@ export function stepShipSalvageBeams(ctx: Context) {
       pile.systemId !== pose.systemId ||
       isShipLockedInTransit(ctx.db, shipId)
     ) {
-      end();
+      end(true);
       continue;
     }
     const [x, y] = shipToWorld(pose, projector.at);
@@ -216,14 +218,15 @@ export function stepShipSalvageBeams(ctx: Context) {
       Math.hypot(pile.x - x, pile.y - y) > projector.rangeM * HOLD_MARGIN ||
       idle(ctx, shipId, mountId)
     ) {
-      end();
+      end(true);
       continue;
     }
     const route = ctx.db.salvageIntake?.salvageId.find(salvageId);
     let crateId: string | undefined;
     if (route) {
       const result = advanceIntake(ctx, route, binding, pose);
-      if (result === "drop" || result === "landed") end();
+      if (result === "drop") end(true);
+      else if (result === "landed") end(false);
       if (typeof result === "object") crateId = result.crateId;
       else if (result !== "ready") continue;
     }

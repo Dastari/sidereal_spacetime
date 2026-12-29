@@ -154,14 +154,14 @@ export function clearLine(
 ) {
   const d = Math.hypot(to.x - from.x, to.y - from.y);
   return (
-    d < 0.05 ||
+    (d < 0.05 && (!beam.groups?.length || Math.abs(bodyM - eyeM) < 0.05)) ||
     castPrefabBeam(
       beam,
       [from.x, from.y],
       bearing(to.x - from.x, to.y - from.y),
-      d,
+      Math.max(d, 1e-6),
       eyeM,
-      (bodyM - eyeM) / d,
+      (bodyM - eyeM) / Math.max(d, 1e-6),
     ).kind === "none"
   );
 }
@@ -326,10 +326,25 @@ function onRay(
       const sides = points.map(side);
       return Math.min(...sides) <= 1e-6 && Math.max(...sides) >= -1e-6;
     };
+  const groups = beam.groups
+    ?.filter(({ bounds: [bx, by, bX, bY] }) =>
+      cut([
+        [bx, by],
+        [bX, by],
+        [bX, bY],
+        [bx, bY],
+      ]),
+    )
+    .map((group) => ({
+      bounds: group.bounds,
+      objects: group.objects.filter(({ polygon }) => cut(polygon)),
+    }))
+    .filter(({ objects }) => objects.length > 0);
   return {
     ...beam,
     segments: beam.segments.filter(({ a, b }) => cut([a, b])),
     objects: beam.objects.filter(({ polygon }) => cut(polygon)),
+    groups: groups?.length ? groups : undefined,
   };
 }
 /**
@@ -354,9 +369,18 @@ export function seenFan(
   for (let r = 0; r < rays; r++) {
     const angle = from + ((to - from) * r) / Math.max(1, rays - 1);
     const near = onRay(beam, [eye.x, eye.y], angle),
-      // Walls end a ray for good; only low things let the view on behind them.
+      // Only full-height opaque walls/closed doors end a ray for good; low cover,
+      // overhead stairs/gantries and broken windows let downward sight lines pass.
+      // Use centerline distance (halfM: 0) so grazing rays match clearLine's t < d test.
       wall = castPrefabBeam(
-        near,
+        {
+          ...near,
+          segments: near.segments
+            .filter((s) => !s.brokenWindow)
+            .map((s) => ({ ...s, halfM: 0 })),
+          objects: [],
+          groups: undefined,
+        },
         [eye.x, eye.y],
         angle,
         rangeM,

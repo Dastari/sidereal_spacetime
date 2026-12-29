@@ -18,13 +18,13 @@ import type {
   StationRect,
   StationSide,
 } from "@sidereal/content/station-plan";
-import {
-  stationToWing,
-  type CompiledStation,
-  type StationBoundaryKind,
-} from "@sidereal/sim/station-structure";
+import { type CompiledStation } from "@sidereal/sim/station-structure";
 import type { StationGateState } from "@sidereal/sim/station-checkpoint";
 import {
+  STEP,
+  bareAlong,
+  stairMargins,
+  stairCount,
   compileStationWays,
   type StationDoorway,
   type StationGate,
@@ -113,10 +113,6 @@ const STAIR_END_M = { half: 0.088, under: 0.43, over: 0.106, thick: 0.016 };
 /** The post at the head of a stair: how far before its end, and stretched so
  * that it ends over the handrail. */
 const HEAD_POST = { inM: 0.104, tall: 1.12 };
-/** So far the side of a stair keeps from the line of a wall it runs along: past its plates. */
-const STAIR_OFF_WALL_M = 0.2;
-/** Size a kit step is modelled at. */
-const STEP = { tread: 0.36, riser: 5 / 28 };
 /** Height of a storey of the shaft pieces, and of the walls on the top deck. */
 const STOREY_M = 5,
   WALL_M = 4;
@@ -377,36 +373,6 @@ function liftMark(
   }
 }
 
-/** The parts of a line along a link's edge where the rooms have nothing of their
- * own: a wall in the same place needs no pane before it, nor a rail one more. */
-function bareAlong(
-  station: CompiledStation | undefined,
-  link: StationShaft["link"],
-  deck: number,
-  [axis, line, from, to]: readonly [0 | 1, number, number, number],
-  kinds: readonly StationBoundaryKind[],
-) {
-  let bare: [number, number][] = [[from, to]];
-  if (!station) return bare;
-  const wing = station.plan.wings.find(({ id }) => id === link.wing)!;
-  for (const { wing: own, kind, a, b } of station.decks.get(deck)?.walls ??
-    []) {
-    if (own !== link.wing || !kinds.includes(kind)) continue;
-    const [p, q] = [stationToWing(wing, a), stationToWing(wing, b)],
-      off = [p, q].map((v) => Math.abs(v[1 - axis]! - line));
-    if (Math.max(...off) > 0.05) continue;
-    const [start, end] = [p[axis], q[axis]].sort((v, w) => v - w) as [
-      number,
-      number,
-    ];
-    bare = bare.flatMap(([s, t]): [number, number][] => [
-      [s, Math.min(t, start)],
-      [Math.max(s, end), t],
-    ]);
-  }
-  return bare.filter(([s, t]) => t - s > 0.05);
-}
-
 /** Draws with the kit into a mesh of a room or a deck. */
 function wayPieces(kit: StationKit) {
   const pieces = stationKitPieces(kit);
@@ -512,23 +478,11 @@ function wayPieces(kit: StationKit) {
       full = upright ? x1 - x0 : y1 - y0,
       whole = upright ? y1 - y0 : x1 - x0,
       lane = dimmed(sink, RAIL_LAMP.flight).at(x, y, 0, turn);
-    // Along a wall its posts, rail and beam stand before the plates, not in them.
-    const offWall = (line: number) => {
-      const axis = upright ? 1 : 0,
-        [from, to] = upright ? [y0, y1] : [x0, x1],
-        bare = bareAlong(
-          station,
-          stair.link,
-          stair.lower,
-          [axis, line, from, to],
-          ["wall", "hull"],
-        ).reduce((sum, [s, t]) => sum + t - s, 0);
-      return bare < to - from - 0.5 ? STAIR_OFF_WALL_M : 0;
-    };
-    const near = offWall({ n: x0, e: y1, s: x1, w: y0 }[up]),
-      broad = full - near - offWall({ n: x1, e: y0, s: x0, w: y1 }[up]),
+    const [low, high] = stairMargins(station, stair.link, stair.lower);
+    const near = up === "n" || up === "w" ? low : high,
+      broad = full - low - high,
       own = lane.at(near, 0);
-    const count = Math.ceil(stair.rise / 0.18),
+    const count = stairCount(stair.rise),
       tread = stair.run / count,
       riser = stair.rise / count,
       size = nearest([1, 2, 3, 4], broad);

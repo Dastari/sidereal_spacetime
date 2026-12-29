@@ -274,10 +274,10 @@ export function createStationFooting() {
       berths?: BerthPassages,
       /** Things on the floor that are not in the plan. */
       standing?: StationStanding,
+      load: import("./station-stairs").StairLoad = "standing",
     ): DeckCollisionFrame | undefined {
       clock += seconds;
-      const up = stationWaysOf(station).gantries.has(link) ? link : "",
-        key = `${stationId}:${deck}:${up}`;
+      const key = `${stationId}:${deck}:${link}:${load}`;
       if (
         kept?.key === key &&
         kept.live === live.door &&
@@ -296,7 +296,8 @@ export function createStationFooting() {
         deck,
         standing ? withStationObstacles(ways, standing) : ways,
         undefined,
-        up,
+        link,
+        load,
       );
       if (!frame) return undefined;
       // Leaves may be moving while a row exists; without rows nothing moves.

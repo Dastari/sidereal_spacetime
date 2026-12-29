@@ -17,6 +17,7 @@ import {
 import { planToShipMetres } from "./prefab-deck-objects";
 import type { ShipLogicModel } from "./ship-logic-model";
 
+export type InnerDoor = { id: string; at: P2; toward: P2 };
 export type PullPoint = { x: number; y: number; h: number; s: number };
 export type PullPath = {
   shipId: string;
@@ -60,10 +61,9 @@ export function receivingDoor(
   if (!grid || !logic) return;
   const [a, b, c, d] = grid.rect;
   const dest = local(crate ?? [(a + c) / 2, (b + d) / 2]);
-  // Rooms are rectangles. Joining doorway centres within a room never
-  // crosses its walls. Walk backwards from the crate to find reachable locks.
+  // Walk backwards from the crate to find reachable locks.
   const doors = deriveInterior(doc, grid.deck, catalog).doors;
-  const ways = new Map<string, { id: string; at: P2 }[]>([[grid.room, []]]);
+  const ways = new Map<string, InnerDoor[]>([[grid.room, []]]);
   for (const [room, way] of ways)
     for (const door of doors) {
       if (door.exterior || !door.rooms.includes(room)) continue;
@@ -71,7 +71,11 @@ export function receivingDoor(
       if (!other || ways.has(other)) continue;
       const { a, b, id } = door;
       const at = local([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
-      ways.set(other, [{ id, at: [...at] }, ...way]);
+      // deriveInterior puts the positive plan-axis neighbour first.
+      // In ship metres +plan Y is port and +plan X is forward.
+      const sign = door.rooms[0] === room ? 1 : -1;
+      const toward: P2 = a[1] === b[1] ? [-sign, 0] : [0, sign];
+      ways.set(other, [{ id, at: [...at], toward }, ...way]);
     }
   const candidates = eva.entries.flatMap((entry) => {
     if (throughDoor && throughDoor !== entry.id) return [];
