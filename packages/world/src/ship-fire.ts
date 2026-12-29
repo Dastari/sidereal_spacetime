@@ -118,9 +118,6 @@ export function ignitePart(
   mountId: string,
   cause: "hit" | "short" | "hot",
 ) {
-  // Only one external ignition per incident. A fresh scorch counts until it cools.
-  if (!ctx.db.roomFire.by_ship.filter(shipId)[Symbol.iterator]().next().done)
-    return;
   const binding = shipPrefabBinding(ctx.db, shipId);
   if (!binding) return;
   const part = prefabShipObjects(binding.doc, binding.catalog).find(
@@ -133,6 +130,9 @@ export function ignitePart(
         part.componentId ?? "",
       ))
   )
+    return;
+  // Only one external ignition per incident. A fresh scorch counts until it cools.
+  if (!ctx.db.roomFire.by_ship.filter(shipId)[Symbol.iterator]().next().done)
     return;
   if (ctx.random() >= FIRE[cause]) return;
   const [x, y] = partPoint(binding.doc, part);
