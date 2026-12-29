@@ -63,7 +63,7 @@ const VERTEX = `
   F one=piece.w; F two=more.x;
   // The hole opens where it was hit and runs outwards; some pieces hang on a little longer.
   F wait=far*0.055+one*0.07+two*two*two*0.55*step(0.5,far);
-  F t=max(age-wait,0.0)*loose*(1.0-more.y);
+  F t=max(age-wait,0.0)*loose*step(more.y,0.5);
   F push=exp(-far*1.25);
   F back=1.0; if (two>0.84) { back=-0.45; }
   V3 v=V3(out2.x*(0.25+1.7*push)*(0.4+one),out2.y*1.1*push+0.5*push*two,-side*back*(0.35+3.4*push)*(0.45+0.8*two));
@@ -83,11 +83,12 @@ const VERTEX = `
       F fell=min(t,land); F lain=max(t-land,0.0);
       F drag=0.09+0.16*two;
       // Nothing slides past the sides of the window, where a door or a post stands, nor stays in the wall below it.
-      F way=land+drag; F side2=UNI(paneCut).y-0.08;
+      // The whole piece counts, not its middle: long ones would reach into the post beside them.
+      F way=land+drag; F side2=max(UNI(paneCut).y-0.05+more.y,0.06);
       F to=piece.x+v.x*way; F past=max(abs(to)-side2,0.0);
       // Those lie anywhere in its width, or there would be a heap at each end.
       if (past>0.0) { v.x=(sign(to)*side2*(1.0-min(past*3.0,1.0)*1.1*fract(two*7.3+one*3.1))-piece.x)/way; }
-      F least=(${WALL_HALF_M}+0.05+0.16*one)/way;
+      F least=(${WALL_HALF_M}+0.05+0.16*one+max(-more.y-0.12,0.0))/way;
       if (abs(v.z)<least) { v.z=least*sign(v.z); }
       moved=V3(v.x*(fell+drag*(1.0-exp(-lain/drag))),v.y*fell-4.905*fell*fell,v.z*(fell+drag*(1.0-exp(-lain/drag))));
       // One small hop, and then it lies.

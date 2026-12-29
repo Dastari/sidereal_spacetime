@@ -20,7 +20,7 @@ export interface PanePieces {
   normals: Float32Array;
   /** Middle along and up, its size, a dice. */
   piece: Float32Array;
-  /** Another dice, 1 when it stays in the frame, 1 at the rim of its face, 1 on its narrow sides. */
+  /** Another dice, 1 when it stays in the frame or else minus how far out its furthest corner is, 1 at the rim of its face, 1 on its narrow sides. */
   trait: Float32Array;
   indices: Uint32Array;
   count: number;
@@ -239,6 +239,7 @@ export function panePieces(shape: PaneShape): PanePieces {
     const x = p.reduce((n, q) => n + q[0], 0) / p.length,
       y = p.reduce((n, q) => n + q[1], 0) / p.length,
       size = Math.sqrt(areaOf(p)),
+      reach = Math.max(...p.map(([u, v]) => Math.hypot(u - x, v - y))),
       a = roll(),
       b = roll(),
       framed = p.some(
@@ -265,7 +266,7 @@ export function panePieces(shape: PaneShape): PanePieces {
         positions.set([u, v, w], at * 3);
         normals.set(normal, at * 3);
         piece.set([x, y, size, a], at * 4);
-        trait.set([b, stays ? 1 : 0, rim, side], at * 4);
+        trait.set([b, stays ? 1 : -reach, rim, side], at * 4);
         return at++;
       },
       middle = put(x, y, thick, [0, 0, 1], 0, 0),

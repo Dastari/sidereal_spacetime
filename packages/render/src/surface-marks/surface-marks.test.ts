@@ -273,7 +273,7 @@ describe("glass that breaks", () => {
           Math.abs(
             (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]),
           ) / 2;
-        staying += trait[a * 4 + 1]!;
+        staying += Number(trait[a * 4 + 1]! > 0);
       }
       expect(area).toBeCloseTo(3 * 2.1, 2);
       expect(count).toBeLessThan(600);
