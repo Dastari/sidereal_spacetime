@@ -20,7 +20,7 @@ import { mergeStillCasters } from "./still-casters";
 const engines: NullEngine[] = [];
 afterEach(() => engines.splice(0).forEach((engine) => engine.dispose()));
 
-function ship() {
+function ship(now?: () => number) {
   const engine = new NullEngine(),
     scene = new Scene(engine);
   engines.push(engine);
@@ -48,7 +48,7 @@ function ship() {
   person.material = plain;
   shadow.addShadowCaster(person);
   const bank = registerOwnedShadowCasterBank(root, parts),
-    merge = mergeStillCasters(shadow, [{ frame: root, sources: parts }]),
+    merge = mergeStillCasters(shadow, [{ frame: root, sources: parts }], now),
     map = shadow.getShadowMap()!;
   const list = (): readonly AbstractMesh[] =>
     map.getCustomRenderList!(0, map.renderList, map.renderList!.length) ??
@@ -100,6 +100,25 @@ test("the still parts of a ship are one draw for each kind of face, with the sam
   root.rotation.y += 0.4;
   root.computeWorldMatrix(true);
   expect(corners(list().slice(2))).toEqual(corners(solid));
+});
+
+test("a complete bank starts immediately and reuses only the list storage", () => {
+  const { scene, list, map, person, pass, bank } = ship(() => 0);
+  pass(1);
+  const first = list();
+  expect(first).toHaveLength(4);
+  const visitor = CreateBox("visitor", {}, scene);
+  const index = map.renderList!.indexOf(person);
+  map.renderList![index] = visitor;
+  expect(list()).toBe(first);
+  expect(first).toContain(visitor);
+  expect(first).not.toContain(person);
+  bank.invalidate();
+  expect(list()).toBe(map.renderList);
+  pass(90);
+  expect(list()).toBe(map.renderList);
+  pass(1);
+  expect(list()).toHaveLength(4);
 });
 
 test.each<
