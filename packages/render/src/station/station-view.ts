@@ -197,30 +197,6 @@ export function createStationView(
   let settled = true;
   const rooms = new Map<string, StationRoomView>(),
     shown = new Map<string, boolean[]>();
-  /** Closed rooms' meshes temporarily removed from `scene.meshes` so Babylon and
-   * scene-wide scans skip closed rooms completely. Re-added when the room opens. */
-  const parkedRoomMeshes = new Map<string, AbstractMesh[]>();
-  function parkRoom(id: string, view: StationRoomView) {
-    view.node.setEnabled(false);
-    let parked = parkedRoomMeshes.get(id);
-    for (const mesh of view.node.getChildMeshes(false)) {
-      if (scene.meshes.indexOf(mesh) === -1) continue;
-      scene.removeMesh(mesh, false);
-      if (!parked) parkedRoomMeshes.set(id, (parked = []));
-      parked.push(mesh);
-    }
-  }
-  function unparkRoom(id: string, view: StationRoomView) {
-    const parked = parkedRoomMeshes.get(id);
-    if (parked) {
-      parkedRoomMeshes.delete(id);
-      for (const mesh of parked) {
-        if (!mesh.isDisposed() && scene.meshes.indexOf(mesh) === -1)
-          scene.addMesh(mesh, false);
-      }
-    }
-    view.node.setEnabled(true);
-  }
   /** Track `parent`'s world matrix so frozen static descendants refresh automatically
    * if a caller ever moves the station root. */
   const lastParentWorld = parent.computeWorldMatrix(false).clone();
@@ -290,9 +266,9 @@ export function createStationView(
     for (let i = 0; i < culledRoomNodes.length; i++)
       culledRoomNodes[i]![CULLED_ROOM] = false;
     culledRoomNodes.length = 0;
-    if (disposed || !parent.isEnabled() || visible.size === 0) return;
+    if (disposed || !parent.isEnabled() || rooms.size === 0) return;
     // Install lazily on first active-mesh evaluation so we wrap *after*
-    // createDrawMeshCandidates and only scan the ~130 drawable candidates.
+    // createDrawMeshCandidates and only scan drawable candidates.
     if (!candidatesInstalled) {
       candidatesInstalled = true;
       previousCandidates = scene.getActiveMeshCandidates;
@@ -301,14 +277,22 @@ export function createStationView(
     syncFrozenParentWorld();
     const skipClip = scene.skipFrustumClipping;
     const planes = scene.frustumPlanes;
-    if (skipClip || !planes || planes.length < 6) return;
+    const canFrustumCull = !skipClip && !!planes && planes.length >= 6;
     const parentWorld = parent.computeWorldMatrix(false);
     const isIdentity = parentWorld.isIdentity();
     const pm = parentWorld.m;
-    for (const id of visible) {
-      const view = rooms.get(id);
+    for (const [id, view] of rooms) {
+      // Closed rooms stay on scene.meshes (preserving walking NPCs, device-loss
+      // rebuilds and quality invalidation) and leave candidate selection at once.
+      if (!view.node.isEnabled(false)) {
+        const roomNode = view.node as TaggedRoomNode;
+        roomNode[CULLED_ROOM] = true;
+        culledRoomNodes.push(roomNode);
+        continue;
+      }
+      if (!canFrustumCull || !visible.has(id)) continue;
       const box = roomBoxes.get(id);
-      if (!view || !box) continue;
+      if (!box) continue;
       let minX = box[0] - ROOM_CULL_PAD_XZ_M;
       let maxX = box[2] + ROOM_CULL_PAD_XZ_M;
       let minY = box[4] - 1.0;
@@ -349,7 +333,7 @@ export function createStationView(
       }
       let outside = false;
       for (let i = 0; i < 6; i++) {
-        const p = planes[i]!;
+        const p = planes![i]!;
         const nx = p.normal.x;
         const ny = p.normal.y;
         const nz = p.normal.z;
@@ -365,12 +349,6 @@ export function createStationView(
         const roomNode = view.node as TaggedRoomNode;
         roomNode[CULLED_ROOM] = true;
         culledRoomNodes.push(roomNode);
-        const kids = view.node.getChildTransformNodes(true);
-        for (let k = 0; k < kids.length; k++) {
-          const kid = kids[k] as TaggedRoomNode;
-          kid[CULLED_ROOM] = true;
-          culledRoomNodes.push(kid);
-        }
       }
     }
   };
@@ -476,7 +454,9 @@ export function createStationView(
       if (py > y1) y1 = py;
     }
     const z0 = station.decks.get(r.deck)?.elevationM ?? 0;
-    roomBoxes.set(id, [x0, y0, x1, y1, z0, z0 + plan.clearHeightM]);
+    const storeys = r.storeys ?? 1;
+    const heightM = Math.max(plan.clearHeightM, storeys * plan.deckPitchM);
+    roomBoxes.set(id, [x0, y0, x1, y1, z0, z0 + heightM]);
   }
   const roomWorldVP = new Matrix();
   /** Screen-space thresholds for keeping full-detail room walls (`lod0`).
@@ -595,6 +575,21 @@ export function createStationView(
       if (value) {
         rooms.set(id, value);
         shown.set(id, []);
+        const box = roomBoxes.get(id);
+        if (box) {
+          let topY = box[5];
+          const baseY = value.node.position.y;
+          for (const mesh of value.node.getChildMeshes(false)) {
+            if (!mesh.getTotalVertices()) continue;
+            const localTop =
+              baseY +
+              mesh.position.y +
+              mesh.getBoundingInfo().boundingBox.maximum.y;
+            if (localTop > topY) topY = localTop;
+          }
+          if (topY > box[5])
+            roomBoxes.set(id, [box[0], box[1], box[2], box[3], box[4], topY]);
+        }
       }
       started = startedNode = undefined;
       return true;
@@ -847,7 +842,6 @@ export function createStationView(
     remote.delete(id);
     details.get(id)?.return();
     details.delete(id);
-    parkedRoomMeshes.delete(id);
     rooms.get(id)?.node.dispose();
     rooms.delete(id);
     shown.delete(id);
@@ -937,8 +931,7 @@ export function createStationView(
       const lenses = walking.has(next) ? undefined : onScreens.get(next);
       if (!lenses) wanted.set(next, clock);
       if (!buildUntil(next, until, lenses)) return;
-      const built = rooms.get(next);
-      if (built) parkRoom(next, built);
+      rooms.get(next)?.node.setEnabled(false);
       if (performance.now() > until) return;
     }
     // What the room next door will show at once is there when its door opens.
@@ -951,7 +944,6 @@ export function createStationView(
       if (detailUntil(id, view, wanted, near!, false, until)) {
         view.furniture.update(near!, false);
         view.syncBatches();
-        parkRoom(id, view);
       }
       if (performance.now() > until) return;
     }
@@ -970,10 +962,8 @@ export function createStationView(
       if (++count > IDLE.rooms) break;
       if (tried.has(id) || !canBuild(id)) continue;
       spare.add(id);
-      if (buildUntil(id, Math.min(until, now + IDLE.sliceMs))) {
-        const built = rooms.get(id);
-        if (built) parkRoom(id, built);
-      }
+      if (buildUntil(id, Math.min(until, now + IDLE.sliceMs)))
+        rooms.get(id)?.node.setEnabled(false);
       break;
     }
   }
@@ -1201,9 +1191,8 @@ export function createStationView(
         changed = true;
         for (const [id, view] of rooms) {
           const wantOpen = visible.has(id);
-          if (view.node.isEnabled(false) === wantOpen) continue;
-          if (wantOpen) unparkRoom(id, view);
-          else parkRoom(id, view);
+          if (view.node.isEnabled(false) !== wantOpen)
+            view.node.setEnabled(wantOpen);
         }
       }
       // Rooms in view get their details in the same part of a frame that the
@@ -1408,7 +1397,6 @@ export function createStationView(
         culledRoomNodes[i]![CULLED_ROOM] = false;
       culledRoomNodes.length = 0;
       roomCullCandidates.data.length = roomCullCandidates.length = 0;
-      parkedRoomMeshes.clear();
       parent.onEnabledStateChangedObservable.remove(parking);
       seen.clear();
       cut.clear();

@@ -4,9 +4,9 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
-import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { stationFurnishWalls } from "@sidereal/content/station-furnish";
 import { stationDeckId } from "@sidereal/sim/station-structure";
@@ -904,6 +904,114 @@ it("culls off-frustum open rooms from active mesh candidates and restores them w
   camera.setTarget(new Vector3(134, 0, -90));
   scene.render();
   expect(scene.getActiveMeshCandidates().length).toBe(visibleCount);
+  view.dispose();
+  engine.dispose();
+});
+
+it("keeps closed-room meshes on scene.meshes while excluding closed rooms from active candidates", () => {
+  const { engine, scene, root } = setup();
+  const camera = new FreeCamera("cam", new Vector3(134, 15, -110), scene);
+  camera.setTarget(new Vector3(134, 0, -80));
+  scene.activeCamera = camera;
+  const view = createStationView(scene, root, KEYSTONE);
+  view.update({
+    deck: 2,
+    player: [134, 80],
+    toCamera: [0, -1],
+    people: [{ deck: 2, x: 134, y: 80 }],
+    dt: Infinity,
+  });
+  // Build adjacent closed rooms next door
+  for (let i = 0; i < 200; i++) {
+    view.update({
+      deck: 2,
+      player: [134, 80],
+      toCamera: [0, -1],
+      people: [{ deck: 2, x: 134, y: 80 }],
+      dt: 0.1,
+    });
+  }
+  const closedNode = root
+    .getChildTransformNodes(true)
+    .find((n) => n.name.startsWith("station-room:") && !n.isEnabled(false));
+  expect(closedNode).toBeDefined();
+  const openNode = view.rooms.node([...view.rooms.visible][0]!)!;
+  // Closed room meshes stay registered on scene.meshes (none stripped by closing),
+  // closed rooms are excluded from active candidates, and a walker reparented out
+  // of a closed room into an open room remains on scene.meshes and is drawn.
+  const inSceneClosed = closedNode!
+    .getChildMeshes(false)
+    .filter((m) => scene.meshes.includes(m));
+  expect(inSceneClosed.length).toBeGreaterThan(0);
+  const walker = CreateBox("npc-walker", { size: 1 }, scene);
+  walker.parent = closedNode!;
+  scene.render();
+  expect(scene.meshes.includes(walker)).toBe(true);
+  const whileClosed = scene.getActiveMeshCandidates();
+  const closedCandSet = new Set<AbstractMesh>();
+  for (let i = 0; i < whileClosed.length; i++)
+    closedCandSet.add(whileClosed.data[i]!);
+  expect(closedCandSet.has(walker)).toBe(false);
+  for (const m of inSceneClosed) expect(closedCandSet.has(m)).toBe(false);
+  walker.parent = openNode;
+  scene.render();
+  expect(scene.meshes.includes(walker)).toBe(true);
+  const whileOpen = scene.getActiveMeshCandidates();
+  const openCandSet = new Set<AbstractMesh>();
+  for (let i = 0; i < whileOpen.length; i++)
+    openCandSet.add(whileOpen.data[i]!);
+  expect(openCandSet.has(walker)).toBe(true);
+  view.dispose();
+  engine.dispose();
+});
+
+it("keeps two-storey Keystone room and three-storey hangar unculled when viewing their upper storeys", () => {
+  const { engine, scene, root } = setup();
+  const camera = new FreeCamera("cam", Vector3.Zero(), scene);
+  camera.fov = 0.5;
+  scene.activeCamera = camera;
+  const view = createStationView(scene, root, KEYSTONE);
+  const keptForRoom = (roomId: string) => {
+    const node = view.rooms.node(roomId)!;
+    const roomMeshes = new Set(node.getChildMeshes(false));
+    const cands = scene.getActiveMeshCandidates();
+    let kept = 0;
+    for (let i = 0; i < cands.length; i++)
+      if (roomMeshes.has(cands.data[i]!)) kept++;
+    return kept;
+  };
+  // 1) Two-storey Keystone atrium (deck 2, elevation 0, storeys=2 -> top 10 m):
+  // look slightly upward at y=8.5 m so the floor (y=0) is below the frustum.
+  view.update({
+    deck: 2,
+    player: [134, 80],
+    toCamera: [0, -1],
+    people: [{ deck: 2, x: 134, y: 80 }],
+    dt: Infinity,
+    rooms: new Set(["atrium"]),
+    sudden: true,
+  });
+  camera.position.set(134, 9.5, -55);
+  camera.setTarget(new Vector3(134, 9.0, -80));
+  scene.render();
+  expect(keptForRoom("atrium")).toBeGreaterThan(0);
+
+  // 2) Three-storey hangar own-hangar-P1 (deck -1, elevation -15, storeys=3 -> top 0 m):
+  // look horizontally at y=-1.5 m so the floor (-15 m) and single-storey top (-11 m) are below the frustum.
+  view.update({
+    deck: -1,
+    player: [28, -3],
+    toCamera: [0, -1],
+    people: [{ deck: -1, x: 28, y: -3 }],
+    dt: Infinity,
+    rooms: new Set(["own-hangar-P1"]),
+    sudden: true,
+  });
+  camera.position.set(28, -1.5, 22);
+  camera.setTarget(new Vector3(28, -1.5, 3));
+  scene.render();
+  expect(keptForRoom("own-hangar-P1")).toBeGreaterThan(0);
+
   view.dispose();
   engine.dispose();
 });

@@ -37,6 +37,8 @@ type DetailWatch = {
 };
 type SceneDetailHub = {
   entries: DetailWatch[];
+  iterating: boolean;
+  needsCompact: boolean;
   observer: ReturnType<
     Scene["onBeforeActiveMeshesEvaluationObservable"]["add"]
   >;
@@ -47,7 +49,13 @@ function sceneDetailHub(scene: Scene): SceneDetailHub {
   let hub = detailHubs.get(scene);
   if (hub) return hub;
   const entries: DetailWatch[] = [];
-  const observer = scene.onBeforeActiveMeshesEvaluationObservable.add(() => {
+  const state: SceneDetailHub = {
+    entries,
+    iterating: false,
+    needsCompact: false,
+    observer: null as never,
+  };
+  state.observer = scene.onBeforeActiveMeshesEvaluationObservable.add(() => {
     const camera = scene.activeCamera;
     if (!camera || !entries.length) return;
     const eye = camera.globalPosition;
@@ -57,22 +65,45 @@ function sceneDetailHub(scene: Scene): SceneDetailHub {
     const scale =
       (qualityOf(scene).models * scene.getEngine().getRenderHeight()) /
       (2 * Math.tan(camera.fov / 2));
-    for (let i = 0; i < entries.length; i++) {
-      const e = entries[i]!;
-      if (!e.active || !e.shown()) continue;
-      const { centerWorld, extendSizeWorld } =
-        e.mesh.getBoundingInfo().boundingBox;
-      const dx = Math.max(0, Math.abs(ex - centerWorld.x) - extendSizeWorld.x);
-      const dy = Math.max(0, Math.abs(ey - centerWorld.y) - extendSizeWorld.y);
-      const dz = Math.max(0, Math.abs(ez - centerWorld.z) - extendSizeWorld.z);
-      const away = Math.max(0.1, Math.hypot(dx, dy, dz));
-      const now = showsNear(scale / away, e.near);
-      if (now === e.near) continue;
-      e.near = now;
-      e.change(now);
+    state.iterating = true;
+    try {
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i]!;
+        if (!e.active || !e.shown()) continue;
+        const { centerWorld, extendSizeWorld } =
+          e.mesh.getBoundingInfo().boundingBox;
+        const dx = Math.max(
+          0,
+          Math.abs(ex - centerWorld.x) - extendSizeWorld.x,
+        );
+        const dy = Math.max(
+          0,
+          Math.abs(ey - centerWorld.y) - extendSizeWorld.y,
+        );
+        const dz = Math.max(
+          0,
+          Math.abs(ez - centerWorld.z) - extendSizeWorld.z,
+        );
+        const away = Math.max(0.1, Math.hypot(dx, dy, dz));
+        const now = showsNear(scale / away, e.near);
+        if (now === e.near) continue;
+        e.near = now;
+        e.change(now);
+      }
+    } finally {
+      state.iterating = false;
+      if (state.needsCompact) {
+        state.needsCompact = false;
+        let w = 0;
+        for (let i = 0; i < entries.length; i++) {
+          const e = entries[i]!;
+          if (e.active) entries[w++] = e;
+        }
+        entries.length = w;
+      }
     }
   });
-  hub = { entries, observer };
+  hub = state;
   detailHubs.set(scene, hub);
   scene.onDisposeObservable.addOnce(() => {
     entries.length = 0;
@@ -99,6 +130,10 @@ export function watchDetail(
   hub.entries.push(entry);
   mesh.onDisposeObservable.addOnce(() => {
     entry.active = false;
+    if (hub.iterating) {
+      hub.needsCompact = true;
+      return;
+    }
     const idx = hub.entries.indexOf(entry);
     if (idx >= 0) {
       const last = hub.entries.pop()!;

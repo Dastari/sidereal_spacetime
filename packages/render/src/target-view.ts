@@ -15,6 +15,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Node } from "@babylonjs/core/node";
 import type { Scene } from "@babylonjs/core/scene";
 import { getWebGPUPipelinePrewarm } from "./webgpu-pipeline-prewarm";
+import { registerSceneWatcher } from "./scene-watchers";
 import { FLEET_FLAMES, fleetFlames } from "./prefab-ship/exhaust";
 
 export interface TargetBox {
@@ -146,6 +147,26 @@ export function createTargetView(
     listedAt = -Infinity;
   /** Switched on for the moment in which the picture is drawn. */
   let woken: TransformNode | undefined;
+  let cachedSphereFrame = -1;
+  let cachedSphere: Sphere | undefined;
+  const stopWatcher = registerSceneWatcher(scene, {
+    active: () => !!shown,
+    watchesAllShadows: true,
+    watchesPoint(worldPos, radiusM) {
+      if (!shown) return false;
+      const frame = scene.getFrameId();
+      if (cachedSphereFrame !== frame) {
+        cachedSphereFrame = frame;
+        cachedSphere = locate(shown.kind, shown.id);
+      }
+      if (!cachedSphere) return false;
+      const dx = worldPos.x - cachedSphere.x;
+      const dy = worldPos.y - cachedSphere.y;
+      const dz = worldPos.z - cachedSphere.z;
+      const reach = cachedSphere.radius + radiusM + 2;
+      return dx * dx + dy * dy + dz * dz <= reach * reach;
+    },
+  });
   const engine = scene.getEngine();
   const read = (key: string) => {
     const [, kind, id] = key.match(/^(?:space:)?([^:]+):(.+)$/) ?? [];
@@ -330,6 +351,9 @@ export function createTargetView(
       fleetFlames(scene)?.watch(sphere);
       own.texture.resetRefreshCounter();
     },
-    dispose: hide,
+    dispose() {
+      stopWatcher();
+      hide();
+    },
   };
 }

@@ -64,6 +64,8 @@ export const stationGateOfRow = (row: StationGateRow): StationGateState => ({
   shows: row.shows as StationGateState["shows"],
   since: row.sinceMicros,
 });
+let nextStationLiveRevision = 1;
+
 export function stationLiveOfRows(rows: {
   doors: Iterable<StationDoorRow>;
   lifts: Iterable<StationLiftRow>;
@@ -79,6 +81,7 @@ export function stationLiveOfRows(rows: {
       [...rows.gates].map((r) => [r.gateId, stationGateOfRow(r)]),
     );
   return {
+    revision: nextStationLiveRevision++,
     door: (id) => doors.get(id),
     lift: (id) => lifts.get(id),
     gate: (id) => gates.get(id),
@@ -192,6 +195,7 @@ export function createStationDoorGuess() {
     if (!ahead.size) return live;
     return {
       ...live,
+      revision: nextStationLiveRevision++,
       door: (id) => ahead.get(id) ?? live.door(id),
       openRows: [...new Set([...live.openRows, ...ahead.keys()])],
     };

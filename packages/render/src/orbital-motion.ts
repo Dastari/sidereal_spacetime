@@ -23,60 +23,13 @@ import { Light } from "@babylonjs/core/Lights/light";
 import { lampRange, type LampWall } from "./lamp-walls";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Frustum } from "@babylonjs/core/Maths/math.frustum";
-import { Plane } from "@babylonjs/core/Maths/math.plane";
-import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Scene } from "@babylonjs/core/scene";
+import { isWatchedInScene } from "./scene-watchers";
 
 const scratchReactorClamp = Vector3.Zero();
-
-type OrbitalFrustumCache = {
-  frameId: number;
-  count: number;
-  planes: Plane[][];
-  vp: Matrix;
-};
-const orbitalFrustumCaches = new WeakMap<Scene, OrbitalFrustumCache>();
 const ORBITAL_CULL_MARGIN_M = 8.0;
-
-function orbitalFrustums(scene: Scene): OrbitalFrustumCache {
-  let cache = orbitalFrustumCaches.get(scene);
-  if (!cache) {
-    cache = { frameId: -1, count: 0, planes: [], vp: new Matrix() };
-    orbitalFrustumCaches.set(scene, cache);
-  }
-  const frameId = scene.getFrameId();
-  if (cache.frameId === frameId) return cache;
-  cache.frameId = frameId;
-  cache.count = 0;
-  const cams =
-    scene.activeCameras && scene.activeCameras.length > 0
-      ? scene.activeCameras
-      : scene.activeCamera
-        ? [scene.activeCamera]
-        : [];
-  const halfZ = scene.getEngine().isNDCHalfZRange;
-  for (const cam of cams) {
-    if (!cam) continue;
-    let slot = cache.planes[cache.count];
-    if (!slot) {
-      slot = [
-        new Plane(0, 0, 0, 0),
-        new Plane(0, 0, 0, 0),
-        new Plane(0, 0, 0, 0),
-        new Plane(0, 0, 0, 0),
-        new Plane(0, 0, 0, 0),
-        new Plane(0, 0, 0, 0),
-      ];
-      cache.planes.push(slot);
-    }
-    cam.getViewMatrix().multiplyToRef(cam.getProjectionMatrix(), cache.vp);
-    Frustum.GetPlanesToRef(cache.vp, slot, halfZ);
-    cache.count++;
-  }
-  return cache;
-}
 
 function withinLocalRange(
   mesh: AbstractMesh,
@@ -390,44 +343,47 @@ export function machineryMotion(
     driveHeat = 0,
     previous: MachineryState | undefined,
     previousSupply = 1;
-  // When a docked or distant ship's machinery lies completely outside every
-  // active camera frustum (with a generous margin), defer animation ticks and
-  // catch up smoothly on the first frame it enters view.
+  // When a docked or distant ship's machinery and its reactor bounce lights lie
+  // completely outside every active camera and external watcher (camera feeds,
+  // target-view, monitors, mirrors), defer ticks and catch up on entry.
   const scene = meshes[0]?.getScene();
   const sampleMeshes = meshes.filter((m) => m.getTotalVertices() > 0);
   let heldDelta = 0;
   let steppedOnce = false;
-  const bankInAnyFrustum = (): boolean => {
+  const bankInAnyWatcher = (): boolean => {
     if (!scene || sampleMeshes.length === 0) return true;
-    const frustums = orbitalFrustums(scene);
-    if (frustums.count === 0) return true;
     for (let i = 0; i < sampleMeshes.length; i++) {
       const m = sampleMeshes[i]!;
       if (m.isDisposed() || !m.isVisible || !m.isEnabled()) continue;
       if (m.alwaysSelectAsActiveMesh) return true;
       const sphere = m.getBoundingInfo().boundingSphere;
-      const c = sphere.centerWorld;
-      const r = sphere.radiusWorld + ORBITAL_CULL_MARGIN_M;
-      for (let ci = 0; ci < frustums.count; ci++) {
-        const planes = frustums.planes[ci]!;
-        let inside = true;
-        for (let p = 0; p < 6; p++) {
-          const pl = planes[p]!;
-          if (
-            pl.normal.x * c.x + pl.normal.y * c.y + pl.normal.z * c.z + pl.d <=
-            -r
-          ) {
-            inside = false;
-            break;
-          }
-        }
-        if (inside) return true;
-      }
+      if (
+        isWatchedInScene(
+          scene,
+          sphere.centerWorld,
+          sphere.radiusWorld + ORBITAL_CULL_MARGIN_M,
+          m,
+        )
+      )
+        return true;
+    }
+    for (let i = 0; i < spill.length; i++) {
+      const light = spill[i]!.light;
+      if (light.isDisposed() || !light.isEnabled() || light.intensity <= 0)
+        continue;
+      if (
+        isWatchedInScene(
+          scene,
+          light.getAbsolutePosition(),
+          light.range + ORBITAL_CULL_MARGIN_M,
+        )
+      )
+        return true;
     }
     return false;
   };
   return (delta: number) => {
-    if (steppedOnce && !bankInAnyFrustum()) {
+    if (steppedOnce && !bankInAnyWatcher()) {
       heldDelta = Math.min(2, heldDelta + delta);
       return;
     }

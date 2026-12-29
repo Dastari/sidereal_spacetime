@@ -5,6 +5,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import type { VoxelCrewAction } from "@sidereal/content/crew-voxel-bundle";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
@@ -307,6 +308,51 @@ describe("crew off-camera culling and zero-alloc IK", () => {
     scene.render();
     expect(crew.posePaused).toBe(false);
     stopWatch();
+    crew.dispose();
+    scene.dispose();
+    engine.dispose();
+  });
+
+  it("wakes on the very first frame of a 180-degree ArcRotateCamera or FreeCamera.cameraRotation turn and finishes off-camera one-shots", async () => {
+    const { engine, scene, crew } = await load();
+    engine.getDeltaTime = () => 16;
+    // 1) ArcRotateCamera quick 180-degree alpha flip
+    const arc = new ArcRotateCamera(
+      "arc",
+      0,
+      Math.PI / 2,
+      10,
+      Vector3.Zero(),
+      scene,
+    );
+    scene.activeCamera = arc;
+    crew.setCullable(true);
+    crew.root.position.set(25, 0, 0); // behind arc camera at (+10, 0, 0) looking at (0, 0, 0)
+    scene.render();
+    expect(crew.posePaused).toBe(true);
+    // Start a one-shot while culled and advance enough time for it to finish off-camera
+    crew.play("wave", 0.08);
+    expect(crew.acting).toBeDefined();
+    for (let i = 0; i < 8; i++) scene.render();
+    expect(crew.acting).toBeUndefined();
+    // Flip camera 180 degrees to face +X where the crew stands: must wake on THIS exact frame
+    arc.alpha = Math.PI;
+    scene.render();
+    expect(crew.posePaused).toBe(false);
+
+    // 2) FreeCamera rotation via cameraRotation (applied inside camera.update(), after onBeforeAnimations)
+    const free = new FreeCamera("free", new Vector3(0, 1.5, 0), scene);
+    free.rotation.set(0, 0, 0); // looking +Z
+    scene.activeCamera = free;
+    crew.root.position.set(0, 0, -20); // behind free camera
+    scene.render();
+    expect(crew.posePaused).toBe(true);
+    // Rotate 180 degrees via cameraRotation so camera.update() turns toward -Z during scene.render()
+    free.inertia = 0;
+    free.cameraRotation.y = Math.PI;
+    scene.render();
+    expect(crew.posePaused).toBe(false);
+
     crew.dispose();
     scene.dispose();
     engine.dispose();

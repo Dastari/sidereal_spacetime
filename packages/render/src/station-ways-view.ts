@@ -431,6 +431,7 @@ export function createStationWaysView(
     cabinsKey = "",
     shown: number | undefined,
     steadyLive: StationLive | undefined,
+    steadyLiveRevision: number | undefined,
     steadyRooms: ReadonlySet<string> | undefined,
     steadyShown: number | undefined,
     steadyHeight = NaN,
@@ -517,9 +518,12 @@ export function createStationWaysView(
               if (!steadyRooms!.has(id)) return false;
             return true;
           })());
+      const liveRevision = live.revision;
       if (
         !steadyActiveMotion &&
+        liveRevision !== undefined &&
         live === steadyLive &&
+        liveRevision === steadyLiveRevision &&
         sameRooms &&
         shown === steadyShown &&
         focus.height === steadyHeight &&
@@ -726,6 +730,7 @@ export function createStationWaysView(
         );
       }
       steadyLive = live;
+      steadyLiveRevision = liveRevision;
       steadyRooms = focus.rooms ? new Set(focus.rooms) : undefined;
       steadyShown = shown;
       steadyHeight = focus.height;

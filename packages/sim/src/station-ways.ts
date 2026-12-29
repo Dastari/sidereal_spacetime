@@ -53,6 +53,9 @@ export interface StationPlace {
   link: string;
 }
 export interface StationLive {
+  /** Monotonic revision incremented whenever door, lift or gate state changes.
+   * Callers that mutate a live view in place bump this; omitted when unknown. */
+  readonly revision?: number;
   door(id: string): StationDoorState | undefined;
   lift(id: string): StationLiftState | undefined;
   gate(id: string): StationGateState | undefined;

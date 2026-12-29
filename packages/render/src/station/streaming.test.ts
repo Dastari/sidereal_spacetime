@@ -64,14 +64,10 @@ it("builds the first look room by room and ends with the same picture", () => {
       .sort();
   expect(shown(sliced.scene)).toEqual(shown(whole.scene));
 
-  // The rooms next door follow bit by bit, out of sight (kept off scene.meshes until opened).
-  const beforeMeshes = sliced.root.getChildMeshes(false).length;
-  const beforeSceneMeshes = sliced.scene.meshes.length;
+  // The rooms next door follow bit by bit, out of sight.
+  const before = sliced.scene.meshes.length;
   for (let i = 0; i < 200; i++) view.update({ ...atrium, dt: 0.1 });
-  expect(sliced.root.getChildMeshes(false).length).toBeGreaterThan(
-    beforeMeshes,
-  );
-  expect(sliced.scene.meshes.length).toBe(beforeSceneMeshes);
+  expect(sliced.scene.meshes.length).toBeGreaterThan(before);
   expect(shown(sliced.scene)).toEqual(shown(whole.scene));
   whole.engine.dispose();
   sliced.engine.dispose();
