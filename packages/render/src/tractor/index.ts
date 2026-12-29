@@ -408,7 +408,13 @@ export function createTractor(scene: Scene, changed: () => void) {
             beam.patch(out, up, 4.2, tint, 0.32 * passed * gone * reach);
           }
         }
-        const power = hands * gone,
+        // Under a shut roof nobody sees it, and its ring would stick out.
+        const depth = door
+            ? (door.x - one.at.x) * door.nx + (door.y - one.at.y) * door.ny
+            : 0,
+          seen = open ? 1 : 1 - smooth((depth - 0.4) / 0.8),
+          lit = hands * gone,
+          power = lit * seen,
           // From the deck to its crate the field alone carries it.
           taken = deck ? (deck.last ? Infinity : deck.up) : rests,
           carried =
@@ -418,9 +424,10 @@ export function createTractor(scene: Scene, changed: () => void) {
                   ? 1
                   : 1 -
                     smooth((one.inside - arrives(load.points) - 0.1) / 0.35)) *
-                gone
+                gone *
+                seen
               : 0;
-        if (!door || power + carried <= 0.01) continue;
+        if (!door || lit + carried <= 0.01) continue;
         moment.veil = 0;
         // While it lets go, the field stays where the load is.
         moment.reach = carried || one.inside > rests ? 1 : clamp(hands * 1.6);
@@ -436,7 +443,7 @@ export function createTractor(scene: Scene, changed: () => void) {
         moment.power = Math.min(1, power + carried);
         moment.size = 0.75;
         moment.arch = 0;
-        beam.draw(moment, time, scale);
+        if (moment.power > 0.01) beam.draw(moment, time, scale);
         if (hands < 0.01) continue;
         // Two small heads on the inside of the frame hold it by its sides.
         const tx = -door.ny,
@@ -450,7 +457,7 @@ export function createTractor(scene: Scene, changed: () => void) {
         moment.detail = detail * 0.5;
         moment.loadM = 0.4;
         moment.to = side;
-        for (const s of [-1, 1]) {
+        for (const s of power > 0.01 ? [-1, 1] : []) {
           onShip(
             ...([door.x + tx * half * s - door.nx * 0.45] as const),
             door.y + ty * half * s - door.ny * 0.45,
@@ -472,7 +479,7 @@ export function createTractor(scene: Scene, changed: () => void) {
           -(Math.hypot(one.at.x - door.x, one.at.y - door.y) ** 2) / 14,
         );
         onShip(door.x, door.y, 0.24, along);
-        beam.patch(along, up, 0.75 * door.wide, tint, 0.6 * near * power);
+        beam.patch(along, up, 0.75 * door.wide, tint, 0.6 * near * lit);
         // Where it will stand.
         if (load.phase === "inside") {
           const spot = load.points[load.points.length - 1]!;
@@ -531,26 +538,26 @@ export function createTractor(scene: Scene, changed: () => void) {
       dz = foot!.z - muzzle!.z,
       l = Math.hypot(dx, dz) || 1;
     along.set(
-      foot!.x + (dx / l) * 0.78,
-      muzzle!.y + 0.62,
-      foot!.z + (dz / l) * 0.78,
+      foot!.x + (dx / l) * 0.6,
+      muzzle!.y + 0.45,
+      foot!.z + (dz / l) * 0.6,
     );
-    // A mast, a collar and the glass of the lamp.
+    // A mast, a dark dish that keeps the light its own colour over a red or white plate, and the glass.
     const bar = (y: number, radius: number, long: number, c: Tint) =>
       fx().solid(
         ...([along.x, y, along.z, radius, long, 0.7071, 0, 0, 0.7071] as const),
         ...c,
         false,
       );
-    bar(along.y - 0.3, 0.05, 0.49, [0.16, 0.18, 0.24]);
-    bar(along.y - 0.1, 0.13, 0.08, [0.1, 0.11, 0.15]);
+    bar(along.y - 0.25, 0.05, 0.36, [0.16, 0.18, 0.24]);
+    bar(along.y - 0.06, 0.27 * scale, 0.05, [0.03, 0.035, 0.05]);
     bar(along.y + 0.04, 0.1 * Math.min(1.5, scale), 0.2, [
-      0.2 + colour[0] * beat,
-      0.2 + colour[1] * beat,
-      0.2 + colour[2] * beat,
+      0.05 + colour[0] * beat,
+      0.05 + colour[1] * beat,
+      0.05 + colour[2] * beat,
     ]);
     along.y += 0.06;
-    beam.light(Shape.Glow, along, 0.85 * scale, colour, 0.95 * beat, 0.7);
+    beam.light(Shape.Glow, along, 0.42 * scale, colour, 0.8 * beat, 0.25);
     if (!marked) return;
     const wave = plain ? 0 : 0.06 * Math.sin(time * 3.2);
     // Over the parts beside it, so that nothing cuts it.
