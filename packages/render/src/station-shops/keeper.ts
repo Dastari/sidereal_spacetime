@@ -18,8 +18,13 @@ import {
 import { createVoxelCrewVisual } from "../crew/voxel-crew";
 import { createVoxelCrewOutfit } from "../crew/voxel-crew-outfit";
 import { prepareShopPaints } from "./prepare";
-import { type LivingBody, livingBody } from "../station-people/body";
-import { wearClothes } from "../station-people/worn-clothes";
+import {
+  extractMaterialPaint,
+  type LivingBody,
+  livingBody,
+  livingBodyAsync,
+} from "../station-people/body";
+import { wearClothesAsync } from "../station-people/worn-clothes";
 import {
   outfitCacheFor,
   packFloat32,
@@ -29,6 +34,15 @@ import {
   type StillBodyCacheEntry,
   type StillPartCache,
 } from "../station-people/outfit-cache";
+import type {
+  RawFacePlateInput,
+  RawPartInput,
+} from "../station-people/body-merge-core";
+import {
+  chargePeopleBudget,
+  waitPeopleTurn,
+} from "../station-people/people-budget";
+import { peopleWorkerFor } from "../station-people/people-worker-client";
 import { createCompactMesh, pointsOf, replacePoints } from "../compact-geometry";
 import { canReadPackedLight } from "../packed-light";
 import {
@@ -109,30 +123,70 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     return first && rest.length ? first.merge(rest, true) : first;
   }
 
-  // Once the assets are cached, awaiting them resumes in the same browser
-  // task. Give input and drawing a turn between the expensive parts.
-  const pause = () => new Promise<void>((done) => setTimeout(done));
-
-  // One body is dressed at a time: a shop full of figures must not stop a frame.
-  const line: (() => Promise<void>)[] = [];
+  // One body is dressed at a time, ordered by priority (visible/waking = 0,
+  // ahead-of-walking rooms > 0). Cancelled ahead requests are skipped cleanly.
+  interface QueueItem {
+    priority: number;
+    order: number;
+    wanted?: () => boolean;
+    run: () => Promise<void>;
+    cancel: () => void;
+  }
+  const line: QueueItem[] = [];
   let busy = false;
+  let seq = 0;
+  function pickNext(): QueueItem | undefined {
+    while (line.length) {
+      let bestIdx = 0;
+      for (let i = 1; i < line.length; i++) {
+        const a = line[i]!,
+          b = line[bestIdx]!;
+        if (
+          a.priority < b.priority ||
+          (a.priority === b.priority && a.order < b.order)
+        ) {
+          bestIdx = i;
+        }
+      }
+      const [item] = line.splice(bestIdx, 1);
+      if (!item) return undefined;
+      if (disposed || (item.wanted && !item.wanted())) {
+        item.cancel();
+        continue;
+      }
+      return item;
+    }
+    return undefined;
+  }
   async function serve() {
     if (busy) return;
     busy = true;
-    for (let next = line.shift(); next; next = line.shift()) {
-      await next();
-      if (line.length && !disposed) await pause();
+    for (let next = pickNext(); next; next = pickNext()) {
+      await next.run();
+      if (line.length && !disposed) {
+        await waitPeopleTurn(scene, () => disposed, true);
+      }
     }
     busy = false;
   }
-  /** `first`: before all who wait already. */
-  const inLine = <T>(work: () => Promise<T | undefined>, first = false) =>
+  const inLine = <T>(
+    work: () => Promise<T | undefined>,
+    priority = 0,
+    wanted?: () => boolean,
+  ) =>
     new Promise<T | undefined>((resolve, reject) => {
-      // One that fails must not leave everybody after it undressed.
-      const turn = () =>
-        (disposed ? Promise.resolve(undefined) : work()).then(resolve, reject);
-      if (first) line.unshift(turn);
-      else line.push(turn);
+      line.push({
+        priority,
+        order: seq++,
+        wanted,
+        // One that fails must not leave everybody after it undressed.
+        run: () =>
+          (disposed || (wanted && !wanted())
+            ? Promise.resolve(undefined)
+            : work()
+          ).then(resolve, reject),
+        cancel: () => resolve(undefined),
+      });
       void serve();
     });
   /** The crew body with these clothes on, not drawn yet. */
@@ -142,11 +196,14 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     mannequin: boolean,
     seat?: VoxelCrewUse,
     asleep = false,
+    wanted?: () => boolean,
   ) {
+    const startCreate = performance.now();
     const crew = await createVoxelCrewVisual(scene, stage, undefined, {
       shared: true,
       mannequin,
     });
+    chargePeopleBudget(scene, startCreate);
     // Clothing takes several pictures. Use that time and the first moving
     // person's actual skeleton, without waiting to switch poses.
     if (
@@ -172,6 +229,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       crew.dispose();
     };
     try {
+      const startApply = performance.now();
       crew.customize(look);
       outfit.apply(look);
       if (asleep) crew.face.setExpression("asleep");
@@ -185,6 +243,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
           use: seat,
         });
       if (seat) sit();
+      chargePeopleBudget(scene, startApply);
       await dressed(stage, ready, mannequin && !look.figure);
       if (seat?.kind === "bed" && !scene.isDisposed) {
         // It is down now and may stretch its legs: until then it sat on the edge.
@@ -195,8 +254,32 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       leave();
       throw error;
     }
-    if (look.wear && !scene.isDisposed)
-      wearClothes(crew, outfit.covers, look.wear, look);
+    if (look.wear && !scene.isDisposed && !(wanted && !wanted())) {
+      // Yield out of onAfterRenderObservable before reading mesh channels or
+      // applying cached wear buffers so we respect the ~3 ms frame budget.
+      if (
+        !(await waitPeopleTurn(
+          scene,
+          () => disposed || (!!wanted && !wanted()),
+        ))
+      ) {
+        leave();
+        return undefined;
+      }
+      const startWear = performance.now();
+      await wearClothesAsync(
+        crew,
+        outfit.covers,
+        look.wear,
+        look,
+        () => disposed || scene.isDisposed || (!!wanted && !wanted()),
+      );
+      chargePeopleBudget(scene, startWear);
+    }
+    if (disposed || scene.isDisposed || (wanted && !wanted())) {
+      leave();
+      return undefined;
+    }
     const body = crew.root
       .getChildMeshes(false)
       .filter(
@@ -294,25 +377,35 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     if (!wanted()) return undefined;
     const stage = new TransformNode("station-person", scene);
     try {
-      const fitted = await fit(stage, look, false);
-      if (disposed || scene.isDisposed || !wanted()) {
-        fitted.leave();
+      const fitted = await fit(stage, look, false, undefined, false, wanted);
+      if (!fitted || disposed || scene.isDisposed || !wanted()) {
+        fitted?.leave();
         if (!scene.isDisposed) stage.dispose();
         return undefined;
       }
       // Yield between outfit fitting and living-body merge so neither stacks onto
       // the other in one browser task.
-      await pause();
-      if (disposed || scene.isDisposed || !wanted()) {
+      if (!(await waitPeopleTurn(scene, () => disposed || !wanted(), true))) {
         fitted.leave();
         if (!scene.isDisposed) stage.dispose();
         return undefined;
       }
       const prewarm = getWebGPUPipelinePrewarm(scene);
-      const living = livingBody(scene, stage, fitted, finishes, {
+      const startLiving = performance.now();
+      const living = await livingBodyAsync(scene, stage, fitted, finishes, {
         hidden: prewarm?.supported ? true : undefined,
         cacheKey: livingLookKey(look),
+        isCancelled: () => disposed || !wanted(),
       });
+      chargePeopleBudget(scene, startLiving);
+      if (!living || disposed || scene.isDisposed || !wanted()) {
+        living?.dispose();
+        if (!living) {
+          fitted.leave();
+          if (!scene.isDisposed) stage.dispose();
+        }
+        return undefined;
+      }
       if (prewarm?.supported) {
         await waitPipelinesReady(living.meshes, wanted);
         if (disposed || scene.isDisposed || !wanted()) {
@@ -329,31 +422,115 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       return undefined;
     }
   }
+  function extractStillJob(
+    body: readonly Mesh[],
+    facePicture?: FacePicture,
+  ): {
+    parts: RawPartInput[];
+    facePlates: RawFacePlateInput[];
+    facePicture?: { size: number; rgba: Uint8Array; lighter: number };
+    farTriangles: number;
+  } {
+    const parts: RawPartInput[] = [];
+    const facePlates: RawFacePlateInput[] = [];
+    for (const mesh of body) {
+      const matrix = Float32Array.from(
+        mesh.computeWorldMatrix(true).multiply(FACING).m,
+      );
+      if (textureOf(mesh)) {
+        const data = still(mesh);
+        if (data.positions && data.normals && data.uvs && data.indices) {
+          const paint = extractMaterialPaint(mesh, !!data.colors);
+          facePlates.push({
+            positions: packFloat32(data.positions),
+            normals: packFloat32(data.normals),
+            uvs: packFloat32(data.uvs),
+            indices: packIndices(data.indices, data.positions.length / 3),
+            tint: paint.tint,
+            glows: paint.glows,
+            matrix,
+          });
+        }
+        continue;
+      }
+      const data = still(mesh);
+      if (!data.positions || !data.indices) continue;
+      const paint = extractMaterialPaint(mesh, !!data.colors);
+      parts.push({
+        ...paint,
+        positions: packFloat32(data.positions),
+        normals: data.normals ? packFloat32(data.normals) : null,
+        colors: data.colors ? packFloat32(data.colors) : null,
+        indices: packIndices(data.indices, data.positions.length / 3),
+        matrix,
+      });
+    }
+    return {
+      parts,
+      facePlates,
+      facePicture: facePicture
+        ? {
+            size: facePicture.size,
+            rgba: new Uint8Array(facePicture.rgba),
+            lighter: FACE_LIGHTER,
+          }
+        : undefined,
+      farTriangles: FAR_TRIANGLES,
+    };
+  }
   async function make(
     name: string,
     look: Look,
     seat?: VoxelCrewUse,
     asleep?: boolean,
+    wanted?: () => boolean,
+    cacheOnly = false,
   ): Promise<TransformNode | undefined> {
+    const isCancelled = () => disposed || scene.isDisposed || (!!wanted && !wanted());
     const cache = !look.figure ? outfitCacheFor(scene) : undefined;
     const cacheKey = cache ? stillBodyKey(look, seat, asleep) : undefined;
     const cached = cacheKey ? cache?.getStill(cacheKey) : undefined;
     if (cached) {
-      if (disposed || scene.isDisposed) return undefined;
-      return buildStillFromCache(name, cached);
+      if (isCancelled() || cacheOnly) return undefined;
+      const startBuild = performance.now();
+      const node = buildStillFromCache(name, cached);
+      chargePeopleBudget(scene, startBuild);
+      return node;
     }
+    if (isCancelled()) return undefined;
     const stage = new TransformNode("shop-keeper-fitting", scene);
     let fitted: Awaited<ReturnType<typeof fit>> | undefined;
     let pending: TransformNode | undefined;
     try {
       // A display body has no knees to bend: who sits is one that can move.
-      fitted = await fit(stage, look, !seat, seat, asleep);
-      if (disposed || scene.isDisposed) return undefined;
+      fitted = await fit(stage, look, !seat, seat, asleep, wanted);
+      if (!fitted || isCancelled()) return undefined;
       const { body } = fitted,
         features = fitted.crew.face;
       stage.setEnabled(false);
-      await pause();
-      if (disposed || scene.isDisposed) return undefined;
+      if (!(await waitPeopleTurn(scene, isCancelled, true))) return undefined;
+
+      const worker = !look.figure ? peopleWorkerFor(scene) : undefined;
+      if (worker?.usesWorker && !look.figure) {
+        const startExtract = performance.now();
+        const job = extractStillJob(body, features.pixels);
+        chargePeopleBudget(scene, startExtract);
+        const merged = await worker.mergeStill(job);
+        if (isCancelled()) return undefined;
+        if (merged && merged.parts.length) {
+          if (cacheKey) cache?.setStill(cacheKey, merged);
+          if (cacheOnly) return undefined;
+          if (!(await waitPeopleTurn(scene, isCancelled, true)))
+            return undefined;
+          const startBuild = performance.now();
+          const node = buildStillFromCache(name, merged);
+          chargePeopleBudget(scene, startBuild);
+          return node;
+        }
+        if (isCancelled()) return undefined;
+      }
+
+      const startBake = performance.now();
       const node = (pending = new TransformNode(name, scene));
       node.setEnabled(false);
       const { parts } = bake(
@@ -365,17 +542,19 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       );
       const face = look.figure ? undefined : facesOf(body, features.pixels);
       for (const part of parts) part.parent = node;
-      await pause();
-      if (disposed || scene.isDisposed) return undefined;
+      chargePeopleBudget(scene, startBake);
+      if (!(await waitPeopleTurn(scene, isCancelled, true))) return undefined;
       const cachedParts: StillPartCache[] = [];
       for (const part of parts) {
         // Figures are joined with the goods around them later, with both versions.
         if (look.figure) await makeFarForJoining(part, FAR_TRIANGLES);
+        const startSimp = performance.now();
         const nearPoints = pointsOf(part);
         const far = look.figure
           ? undefined
           : await plainerVersion(nearPoints, FAR_TRIANGLES);
-        if (disposed || scene.isDisposed) return undefined;
+        chargePeopleBudget(scene, startSimp);
+        if (isCancelled()) return undefined;
         part.isVisible = true;
         // Only now: a plainer version must not leave an eye out.
         let finalNear = nearPoints;
@@ -396,6 +575,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       if (cacheKey && cachedParts.length) {
         cache?.setStill(cacheKey, { parts: cachedParts });
       }
+      if (cacheOnly) return undefined;
       pending = undefined;
       node.setEnabled(true);
       return node;
@@ -420,18 +600,44 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       seat?: VoxelCrewUse,
       /** With closed eyes. */
       asleep?: boolean,
-    ) => inLine(() => make(name, look, seat, asleep)),
+      options?: { priority?: number; wanted?: () => boolean },
+    ) =>
+      inLine(
+        () => make(name, look, seat, asleep, options?.wanted),
+        options?.priority ?? 0,
+        options?.wanted,
+      ),
+    /** Pre-warms a still person into the outfit/still cache ahead of their door opening. */
+    prewarm: (
+      look: Look,
+      seat?: VoxelCrewUse,
+      priority = 100,
+      wanted?: () => boolean,
+    ) => {
+      const cache = !look.figure ? outfitCacheFor(scene) : undefined;
+      if (cache?.getStill(stillBodyKey(look, seat, false))) {
+        return Promise.resolve();
+      }
+      return inLine(
+        () => make("station-prewarm", look, seat, false, wanted, true),
+        priority,
+        wanted,
+      ).then(() => {});
+    },
     /** The same person with a body that moves; undefined when that is not
      * `wanted` any more by the time it is their turn. */
     wake: (look: Look, wanted: () => boolean) =>
-      inLine(() => awake(look, wanted), true),
+      inLine(() => awake(look, wanted), 0, wanted),
     /** A shop figure in clothes that are for sale. */
     wear: (definitionIds: readonly string[]) =>
-      inLine(() =>
-        make(`shop-figure:${definitionIds[0]}`, shopFigureLook(definitionIds)),
+      inLine(
+        () =>
+          make(`shop-figure:${definitionIds[0]}`, shopFigureLook(definitionIds)),
+        10,
       ),
     dispose() {
       disposed = true;
+      for (const item of line.splice(0)) item.cancel();
     },
   };
 }

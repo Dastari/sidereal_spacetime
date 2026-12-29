@@ -24,6 +24,8 @@ import {
   type LivingBodyCacheEntry,
   type SkinnedPartCache,
 } from "./outfit-cache";
+import type { RawPartInput } from "./body-merge-core";
+import { peopleWorkerFor } from "./people-worker-client";
 import {
   AT_COUNTER_M,
   createHands,
@@ -79,6 +81,168 @@ function materialSignature(mesh: Mesh): string {
   const e = pbr.emissiveColor;
   const a = pbr.albedoColor;
   return `${pbr.emissiveIntensity.toFixed(4)}:${e.r.toFixed(4)},${e.g.toFixed(4)},${e.b.toFixed(4)}:${a.r.toFixed(4)},${a.g.toFixed(4)},${a.b.toFixed(4)}`;
+}
+
+export function extractMaterialPaint(
+  mesh: Mesh,
+  hasVertexColors: boolean,
+): { kind: "lit" | "glow"; tint: readonly [number, number, number]; glows: boolean } {
+  const pbr = mesh.material instanceof PBRMaterial ? mesh.material : undefined;
+  const shine = pbr ? pbr.emissiveColor.scale(pbr.emissiveIntensity) : undefined;
+  const glows = !!shine && Math.max(shine.r, shine.g, shine.b) > 0.2;
+  if (glows && shine) {
+    return { kind: "glow", tint: [shine.r, shine.g, shine.b], glows: true };
+  }
+  const albedo = pbr?.albedoColor;
+  if (albedo) {
+    return { kind: "lit", tint: [albedo.r, albedo.g, albedo.b], glows: false };
+  }
+  return {
+    kind: "lit",
+    tint: hasVertexColors ? [1, 1, 1] : [0.4, 0.4, 0.4],
+    glows: false,
+  };
+}
+
+function buildLivingFromParts(
+  scene: Scene,
+  stage: TransformNode,
+  fitted: Fitted,
+  finishes: Finishes,
+  drawnFaceMeshes: Mesh[],
+  mergeable: readonly { mesh: Mesh; sig: string }[],
+  merged: LivingBodyCacheEntry,
+  options?: { hidden?: boolean },
+) {
+  const { crew, body, leave } = fitted;
+  const drawn: Mesh[] = [...drawnFaceMeshes];
+  for (const { mesh } of mergeable) {
+    if (
+      !mesh.isDisposed() &&
+      mesh.getTotalVertices() > 0 &&
+      mesh.getTotalIndices() > 0 &&
+      mesh.isVerticesDataPresent("matricesIndices")
+    )
+      mesh.layerMask = 0;
+  }
+  for (const kind of ["lit", "glow"] as const) {
+    const part = merged[kind];
+    if (!part) continue;
+    const mesh = new Mesh(`station-person:${kind}`, scene);
+    applySkinned(mesh, part);
+    mesh.material = finishes[kind];
+    mesh.skeleton = crew.skeleton ?? null;
+    mesh.parent = crew.model;
+    mesh.alwaysSelectAsActiveMesh = true;
+    drawn.push(mesh);
+  }
+  for (const mesh of drawn) {
+    mesh.layerMask = options?.hidden ? 0 : 0x0fffffff;
+    dress(mesh);
+  }
+  return attachLivingControls(scene, stage, { crew, body, leave }, finishes, drawn);
+}
+
+/**
+ * Asynchronous `livingBody`: checks the shared skinned-body cache first, then
+ * offloads painting, normal/winding verification and part merging to
+ * `people-worker.ts` using transferable typed arrays.
+ */
+export async function livingBodyAsync(
+  scene: Scene,
+  stage: TransformNode,
+  fitted: Fitted,
+  finishes: Finishes,
+  options?: { hidden?: boolean; cacheKey?: string; isCancelled?: () => boolean },
+): Promise<LivingBody | undefined> {
+  const { body } = fitted;
+  const drawnFaces: Mesh[] = [];
+  const mergeable: { mesh: Mesh; sig: string }[] = [];
+  for (const mesh of body) {
+    if (mesh.material instanceof PBRMaterial && mesh.material.albedoTexture) {
+      mesh.material.metallic = 0;
+      mesh.material.roughness = 0.8;
+      mesh.material.backFaceCulling = false;
+      drawnFaces.push(mesh);
+      continue;
+    }
+    mergeable.push({
+      mesh,
+      sig: `${mesh.name}|${mesh.getTotalVertices()}|${mesh.getTotalIndices()}|${materialSignature(mesh)}`,
+    });
+  }
+  mergeable.sort((a, b) => (a.sig < b.sig ? -1 : a.sig > b.sig ? 1 : 0));
+
+  const cache = options?.cacheKey ? outfitCacheFor(scene) : undefined;
+  const cacheKey =
+    cache && options?.cacheKey && mergeable.length
+      ? livingBodyKey([options.cacheKey, ...mergeable.map((m) => m.sig)])
+      : undefined;
+  const cached = cacheKey ? cache?.getLiving(cacheKey) : undefined;
+  if (cached) {
+    return buildLivingFromParts(
+      scene,
+      stage,
+      fitted,
+      finishes,
+      drawnFaces,
+      mergeable,
+      cached,
+      options,
+    );
+  }
+
+  const rawParts: RawPartInput[] = [];
+  for (const { mesh } of mergeable) {
+    const data = VertexData.ExtractFromMesh(mesh, false, false);
+    if (
+      !data.positions ||
+      !data.indices ||
+      !data.matricesIndices ||
+      !data.matricesWeights
+    )
+      continue;
+    const vCount = data.positions.length / 3;
+    const paint = extractMaterialPaint(mesh, !!data.colors);
+    rawParts.push({
+      ...paint,
+      positions: packFloat32(data.positions),
+      normals: data.normals ? packFloat32(data.normals) : null,
+      colors: data.colors ? packFloat32(data.colors) : null,
+      indices: packIndices(data.indices, vCount),
+      matricesIndices: packFloat32(data.matricesIndices),
+      matricesWeights: packFloat32(data.matricesWeights),
+    });
+  }
+
+  const worker = peopleWorkerFor(scene);
+  let merged: LivingBodyCacheEntry | undefined;
+  if (rawParts.length) {
+    if (worker?.usesWorker) {
+      merged = await worker.mergeLiving(rawParts);
+      if (scene.isDisposed || stage.isDisposed() || options?.isCancelled?.())
+        return undefined;
+    }
+    if (!merged) {
+      // Fallback to synchronous `livingBody` if worker is unavailable or failed.
+      return livingBody(scene, stage, fitted, finishes, options);
+    }
+    if (cacheKey && (merged.lit || merged.glow)) {
+      cache?.setLiving(cacheKey, merged);
+    }
+  } else {
+    merged = {};
+  }
+  return buildLivingFromParts(
+    scene,
+    stage,
+    fitted,
+    finishes,
+    drawnFaces,
+    mergeable,
+    merged,
+    options,
+  );
 }
 
 export function livingBody(
@@ -174,6 +338,16 @@ export function livingBody(
     mesh.layerMask = options?.hidden ? 0 : 0x0fffffff;
     dress(mesh);
   }
+  return attachLivingControls(scene, stage, { crew, body, leave }, finishes, drawn);
+}
+
+function attachLivingControls(
+  scene: Scene,
+  stage: TransformNode,
+  { crew, body, leave }: Fitted,
+  finishes: Finishes,
+  drawn: Mesh[],
+) {
 
   const prewarm = getWebGPUPipelinePrewarm(scene);
   const props = new Map<string, Mesh>();

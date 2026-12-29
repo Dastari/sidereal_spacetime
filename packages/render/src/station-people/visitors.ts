@@ -33,7 +33,8 @@ const NOTICE_M = 3.2,
 export function attachStationVisitors(
   scene: Scene,
   view: StationView,
-  people: Pick<StationPeople, "add"> & Partial<Pick<StationPeople, "away">>,
+  people: Pick<StationPeople, "add"> &
+    Partial<Pick<StationPeople, "away" | "aheadPriority">>,
   bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake">,
   /** Is a ship fast at this gate? */
   docked: (berthId: string) => boolean = () => false,
@@ -88,15 +89,25 @@ export function attachStationVisitors(
     still?.dispose();
     return !!still;
   }
-  async function dress(one: One, stop: number) {
+  async function dress(one: One, stop: number, priority = 0) {
     one.posed = stop;
     const { spot } = one,
+      room = one.anchor,
       node = await bodies.pose(
         `station-post:${one.id}`,
         spot.npc.look,
         spot.post.seat,
+        undefined,
+        {
+          priority,
+          wanted: () =>
+            !gone && one.posed === stop && !!room && !room.isDisposed(),
+        },
       );
-    if (!node) return;
+    if (!node) {
+      if (one.posed === stop) one.posed = -1;
+      return;
+    }
     // They went on, or their room went, while they dressed.
     if (gone || one.posed !== stop || !one.anchor || one.anchor.isDisposed()) {
       if (one.posed === stop) one.posed = -1;
@@ -245,8 +256,12 @@ export function attachStationVisitors(
           undress(one);
         }
         const node = anchor(one);
-        if (node && one.posed < 0 && rooms.visible.has(place.room))
-          void dress(one, now.stop);
+        if (node && one.posed < 0) {
+          const priority = rooms.visible.has(place.room)
+            ? 0
+            : (people.aheadPriority?.(place.deck, [place.x, place.y]) ?? 100);
+          void dress(one, now.stop, priority);
+        }
         spot.wakeM =
           !one.still ||
           visitorNow(station, round, sharedMs + AHEAD_MS).doing === "walks"

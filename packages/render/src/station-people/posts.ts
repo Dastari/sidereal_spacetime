@@ -24,8 +24,10 @@ const BREATH = 0.02,
 export function attachStationPosts(
   scene: Scene,
   view: StationView,
-  people: Pick<StationPeople, "add" | "place">,
-  bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake">,
+  people: Pick<StationPeople, "add" | "place"> &
+    Partial<Pick<StationPeople, "aheadPriority" | "upcoming">>,
+  bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake"> &
+    Partial<Pick<ReturnType<typeof createShopKeepers>, "prewarm">>,
 ) {
   const { station, rooms } = view;
   const posts = stationPosts(station.plan).flatMap((post) => {
@@ -49,14 +51,16 @@ export function attachStationPosts(
   type One = (typeof posts)[number];
   /** Dressing, or in their place. */
   const filled = new Set<One>(),
-    seen = new Set<One>();
+    seen = new Set<One>(),
+    postNpcIds = new Set(posts.map((p) => p.npc.id)),
+    prewarmed = new Set<string>();
   let gone = false;
 
-  async function fill(one: One) {
+  async function fill(one: One, priority = 0) {
     const room = rooms.node(one.place.room);
     if (!room || filled.has(one)) return;
     filled.add(one);
-    seen.add(one);
+    if (priority === 0) seen.add(one);
     room.onDisposeObservable.addOnce(() => {
       filled.delete(one);
       one.still = undefined;
@@ -66,8 +70,15 @@ export function attachStationPosts(
       one.npc.look,
       one.seat,
       one.post.asleep,
+      {
+        priority,
+        wanted: () => !gone && !room.isDisposed(),
+      },
     );
-    if (!node) return;
+    if (!node) {
+      if (!room.isDisposed()) filled.delete(one);
+      return;
+    }
     // The room went while they dressed; a new one asks again.
     if (gone || room.isDisposed()) return node.dispose();
     const { x, y, facing } = one.place;
@@ -79,7 +90,8 @@ export function attachStationPosts(
 
   const stop = [
     rooms.onVisible((visible) => {
-      for (const one of posts) if (visible.has(one.place.room)) void fill(one);
+      for (const one of posts)
+        if (visible.has(one.place.room)) void fill(one, 0);
     }),
     ...posts.map((one) => {
       const { post, place, npc, seat } = one;
@@ -141,9 +153,50 @@ export function attachStationPosts(
       return changed;
     },
     still: (id: string) => posts.find(({ post }) => post.id === id)?.still,
-    /** Rooms that were let go and built again have their people back. */
+    /** Dress posts in built ahead rooms (prioritized by walking direction) and
+     * pre-warm shopkeepers before their door opens. */
     look() {
-      for (const one of seen) void fill(one);
+      const aheadPosts: { one: One; priority: number }[] = [];
+      for (const one of posts) {
+        if (filled.has(one)) continue;
+        const room = rooms.node(one.place.room);
+        if (!room || room.isDisposed()) continue;
+        const priority = rooms.visible.has(one.place.room)
+          ? 0
+          : (people.aheadPriority?.(one.place.deck, [
+              one.place.x,
+              one.place.y,
+            ]) ?? 100);
+        aheadPosts.push({ one, priority });
+      }
+      if (aheadPosts.length) {
+        aheadPosts.sort((a, b) => a.priority - b.priority);
+        for (const { one, priority } of aheadPosts) void fill(one, priority);
+      }
+      if (bodies.prewarm && people.upcoming) {
+        for (const { spot, priority } of people.upcoming(
+          (roomId) => {
+            const n = rooms.node(roomId);
+            return !!n && !n.isDisposed();
+          },
+          rooms.visible,
+        )) {
+          if (postNpcIds.has(spot.npc.id) || spot.free) continue;
+          if (prewarmed.has(spot.npc.id)) continue;
+          prewarmed.add(spot.npc.id);
+          const roomId = spot.room;
+          void bodies
+            .prewarm(
+              spot.npc.look,
+              spot.post.seat,
+              priority,
+              () => !gone && !!rooms.node(roomId),
+            )
+            .catch(() => {
+              prewarmed.delete(spot.npc.id);
+            });
+        }
+      }
     },
     dispose() {
       gone = true;
