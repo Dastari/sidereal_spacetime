@@ -147,6 +147,22 @@ export function createCombatFeedback(
     string,
     { angle: number; space: boolean; at: number }
   >();
+  let hurtGradCache:
+    | {
+        ctx: CanvasRenderingContext2D;
+        w: number;
+        h: number;
+        grad: CanvasGradient;
+      }
+    | undefined;
+  let deathGradCache:
+    | {
+        ctx: CanvasRenderingContext2D;
+        w: number;
+        h: number;
+        grad: CanvasGradient;
+      }
+    | undefined;
   return function draw(
     ui: CanvasUI,
     w: number,
@@ -236,17 +252,26 @@ export function createCombatFeedback(
     if (hurtK < 1 && !choking) {
       c.save();
       const alpha = (state.reducedMotion ? 0.16 : 0.55) * (1 - hurtK);
-      const grad = c.createRadialGradient(
-        w / 2,
-        h / 2,
-        Math.min(w, h) * 0.3,
-        w / 2,
-        h / 2,
-        Math.max(w, h) * 0.75,
-      );
-      grad.addColorStop(0, "rgba(255,40,70,0)");
-      grad.addColorStop(1, `rgba(255,40,70,${alpha.toFixed(3)})`);
-      c.fillStyle = grad;
+      if (
+        !hurtGradCache ||
+        hurtGradCache.ctx !== c ||
+        hurtGradCache.w !== w ||
+        hurtGradCache.h !== h
+      ) {
+        const grad = c.createRadialGradient(
+          w / 2,
+          h / 2,
+          Math.min(w, h) * 0.3,
+          w / 2,
+          h / 2,
+          Math.max(w, h) * 0.75,
+        );
+        grad.addColorStop(0, "rgba(255,40,70,0)");
+        grad.addColorStop(1, "rgba(255,40,70,1)");
+        hurtGradCache = { ctx: c, w, h, grad };
+      }
+      c.globalAlpha *= alpha;
+      c.fillStyle = hurtGradCache.grad;
       c.fillRect(0, 0, w, h);
       c.restore();
     }
@@ -322,17 +347,25 @@ export function createCombatFeedback(
       // A player without screen effects gets a plain dark edge.
       if (state.effectAmount === 0) {
         c.save();
-        const shade = c.createRadialGradient(
-          w / 2,
-          h / 2,
-          Math.min(w, h) * 0.15,
-          w / 2,
-          h / 2,
-          Math.max(w, h) * 0.7,
-        );
-        shade.addColorStop(0, "rgba(20,0,8,0.25)");
-        shade.addColorStop(1, "rgba(40,0,12,0.72)");
-        c.fillStyle = shade;
+        if (
+          !deathGradCache ||
+          deathGradCache.ctx !== c ||
+          deathGradCache.w !== w ||
+          deathGradCache.h !== h
+        ) {
+          const shade = c.createRadialGradient(
+            w / 2,
+            h / 2,
+            Math.min(w, h) * 0.15,
+            w / 2,
+            h / 2,
+            Math.max(w, h) * 0.7,
+          );
+          shade.addColorStop(0, "rgba(20,0,8,0.25)");
+          shade.addColorStop(1, "rgba(40,0,12,0.72)");
+          deathGradCache = { ctx: c, w, h, grad: shade };
+        }
+        c.fillStyle = deathGradCache.grad;
         c.fillRect(0, 0, w, h);
         c.restore();
       }

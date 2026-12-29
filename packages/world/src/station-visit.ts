@@ -13,12 +13,20 @@ import {
   visitDeckId,
 } from "@sidereal/sim/station-structure";
 import { canReachOnDeck } from "@sidereal/sim/construction-collision";
-import { stationBeamModel, stationDeckFrame } from "@sidereal/sim/station-walk";
+import {
+  stationHeadroom,
+  stationBeamModel,
+  stationDeckFrame,
+} from "@sidereal/sim/station-walk";
 import { withStanding } from "@sidereal/sim/prefab-beam";
 import { factoryCover } from "./factory-floor-space";
 import { stationGantries } from "@sidereal/sim/gantry";
 import { CLOSED_PASSAGES } from "@sidereal/sim/station-structure";
-import { joinsDecks } from "@sidereal/sim/station-ways";
+import {
+  joinsDecks,
+  stairLoadOf,
+  type StairLoad,
+} from "@sidereal/sim/station-ways";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 import { stationPassages } from "./station-passages";
 import {
@@ -50,6 +58,9 @@ export type StationReadContext = {
         | "stationLiftState"
         | "stationGateState"
         | "factoryLine"
+        | "crewCarry"
+        | "crewStance"
+        | "combatAim"
       >
     >;
 };
@@ -106,13 +117,41 @@ export function stationPlaceOf(ctx: StationReadContext, characterId: string) {
   const actor = ctx.db.character.id.find(characterId);
   return actor ? stationPlace(ctx, actor) : undefined;
 }
-/** Metres over the floor of the deck, on a gantry and its stairs; else 0. */
+/** Signed height from the nearest deck on steps or on a gantry. */
 export const upOnGantryM = (
   place: Pick<StationPlace, "station" | "deck" | "visit">,
 ) =>
-  stationGantries(place.station.plan).has(place.visit.linkId)
+  place.visit.linkId &&
+  (stationGantries(place.station.plan).has(place.visit.linkId) ||
+    stationWaysOf(place.station).stairs.has(place.visit.linkId))
     ? place.visit.z - stationDeckElevation(place.station.plan, place.deck)
     : 0;
+/** One shared stair-clearance rule from `@sidereal/sim/station-ways` applied to world tables. */
+export function stationStairLoad(
+  db: Partial<Pick<Db, "crewCarry" | "crewStance" | "combatAim">>,
+  characterId: string,
+): StairLoad {
+  return stairLoadOf({
+    carryingCrate:
+      db.crewCarry?.characterId.find(characterId)?.kind === "crate",
+    crouched: !!db.crewStance?.characterId.find(characterId)?.crouched,
+    aiming: !!db.combatAim?.characterId.find(characterId)?.active,
+  });
+}
+/** A stance change, raising a weapon or taking a crate must fit before the row changes. */
+export function fitsStationStairs(
+  ctx: StationReadContext,
+  id: string,
+  load: StairLoad,
+) {
+  if (!ctx.db.stationVisit?.characterId.find(id)) return true;
+  const place = stationPlaceOf(ctx, id);
+  return (
+    !place ||
+    !!place.visit.linkId ||
+    stationHeadroom(place.station, place, load)
+  );
+}
 /** Lies on the floor of this deck or up on one of its gantries. */
 export function sameStorey(
   place: Pick<StationPlace, "station" | "deck">,
@@ -132,7 +171,7 @@ export const stationReach = (
   maximumM: number,
 ) =>
   at.deck === place.deck &&
-  upOnGantryM(place) <= REACH_DOWN_M &&
+  Math.abs(upOnGantryM(place)) <= REACH_DOWN_M &&
   canReachOnDeck(
     stationFrame(ctx, place),
     {
@@ -308,25 +347,32 @@ export function stationShotModel(
   const visit = ctx.db.stationVisit?.characterId?.find(actor.id);
   const station = visit && stationStructureOf(ctx, visit.stationId);
   if (!visit || !station || visit.stationId !== actor.shipId) return undefined;
+  const deckElevationM = stationDeckElevation(station.plan, visit.deck);
+  const offset = Math.max(0, upOnGantryM({ station, deck: visit.deck, visit }));
   const model = stationBeamModel(
     station,
     visit.deck,
     stationPassages(ctx, visit.stationId, visit.hangarId),
-    // Somebody up on a gantry shoots over the machines below.
-    upOnGantryM({ station, deck: visit.deck, visit }),
   );
   const lines = factoryCover(ctx, visit.stationId, visitDeckId(visit));
-  return model && withStanding(model, () => lines);
+  return (
+    model && {
+      model: withStanding(model, () => lines),
+      feetZ: deckElevationM + offset,
+      deckElevationM,
+    }
+  );
 }
 /** The deck collision around a place, with the doors as they are now. */
 export const stationFrame = (
   ctx: StationReadContext,
   place: Pick<StationPlace, "station" | "stationId" | "deck"> & {
     hangarId?: string;
-    visit?: { linkId: string };
+    visit?: { characterId?: string; linkId: string };
   },
   at?: { x: number; y: number },
   passages?: ReturnType<typeof stationPassages>,
+  load?: StairLoad,
 ) => ({
   ...stationDeckFrame(
     place.station,
@@ -338,6 +384,10 @@ export const stationFrame = (
       : (passages ?? stationPassages(ctx, place.stationId, place.hangarId)),
     at,
     place.visit?.linkId,
+    load ??
+      (place.visit?.characterId
+        ? stationStairLoad(ctx.db, place.visit.characterId)
+        : undefined),
   )!,
   // Where a body is said to stand; in an own hangar its deck has the ship in its name.
   deckId: stationDeckId(place.stationId, place.deck, place.hangarId),

@@ -16,7 +16,10 @@ import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTextur
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { castCharacterBeam } from "@sidereal/sim/combat-damage";
+import {
+  castCharacterBeam,
+  characterBeamTarget,
+} from "@sidereal/sim/combat-damage";
 import { appearFades, canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 import { evaTetherMount } from "../eva/eva-tethers";
@@ -68,6 +71,8 @@ import { createEvaBodyPresentation } from "../eva/eva-body";
 export interface RemoteCrewState {
   id: string;
   name: string;
+  /** Server deck id when on a station or multi-deck ship, used to match server shot filtering. */
+  deckId?: string;
   /** Ship-local metres, the same frame as the local character. */
   localX: number;
   localY: number;
@@ -1072,28 +1077,41 @@ export function createRemoteCrew(
      * their displayed position): the local laser sight stops at a crewmate like the shot will,
      * and passes over one who is crouched below it.
      */
-    beamClip(origin: Vector3, direction: Vector3, range: number) {
+    beamClip(
+      origin: Vector3,
+      direction: Vector3,
+      range: number,
+      deckId?: string,
+      deckElevationM?: number,
+    ) {
       const inverse = Matrix.Invert(shipRoot.computeWorldMatrix(true));
       const o = Vector3.TransformCoordinates(origin, inverse);
       const d = Vector3.TransformNormal(direction, inverse).normalize();
       const horizontal = Math.hypot(d.x, d.z);
       if (horizontal < 1e-6) return undefined;
+      const shooterFeetZ = o.y - MUZZLE_HEIGHT_M;
       const targets = [...entries.entries()]
         .filter(
           ([, e]) =>
-            e.state.connected && !e.state.dead && !e.leaving && e.motion.last,
+            e.state.connected &&
+            !e.state.dead &&
+            !e.leaving &&
+            e.motion.last &&
+            (!deckId || !e.state.deckId || e.state.deckId === deckId),
         )
-        .map(([id, e]) => ({
-          id,
-          x: e.motion.last!.x,
-          y: e.motion.last!.y,
-          topM:
+        .map(([id, e]) =>
+          characterBeamTarget(
+            id,
+            e.motion.last!.x,
+            e.motion.last!.y,
             BODY_HEIGHT_M[
               e.state.crouched && !e.state.aimActive ? "crouched" : "standing"
-            ] +
-            e.motion.last!.z -
-            (o.y - MUZZLE_HEIGHT_M),
-        }));
+            ],
+            e.motion.last!.z,
+            shooterFeetZ,
+            deckElevationM,
+          ),
+        );
       if (!targets.length) return undefined;
       const hit = castCharacterBeam(
         [o.x, -o.z],

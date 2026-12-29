@@ -117,3 +117,42 @@ test("the torn hull of the shared surfaces is made behind the loading screen, an
   spy.mockRestore();
   engine.dispose();
 });
+
+test("paintAhead re-checks when vertex buffer kinds or strides change and keeps late-material asks", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    mat = new PBRMaterial("hull", scene),
+    mesh = new Mesh("tri", scene);
+  mesh.setVerticesData("position", [0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  mesh.setIndices([0, 1, 2]);
+  let picture = 0,
+    compiled = 0;
+  vi.spyOn(scene, "getFrameId").mockImplementation(() => ++picture);
+  const spy = vi.spyOn(Mesh.prototype, "isReady").mockImplementation(() => {
+    compiled++;
+    return true;
+  });
+  const ahead = paintAhead(scene);
+  // Material assigned after ask() must still be compiled when step() runs.
+  ahead.ask([{ mesh, role: "hull", coloured: false }]);
+  mesh.material = mat;
+  ahead.step();
+  expect(compiled).toBe(1);
+  // Adding normals and UVs without changing vertex count must compile a new shader.
+  mesh.setVerticesData("normal", [0, 1, 0, 0, 1, 0, 0, 1, 0]);
+  mesh.setVerticesData("uv", [0, 0, 1, 0, 0, 1]);
+  ahead.ask([{ mesh, role: "hull", coloured: false }]);
+  ahead.step();
+  expect(compiled).toBe(2);
+  // Changing color buffer stride from 3 to 4 must also compile a new shader.
+  mesh.setVerticesData("color", [1, 1, 1, 1, 1, 1, 1, 1, 1], false, 3);
+  ahead.ask([{ mesh, role: "hull", coloured: false }]);
+  ahead.step();
+  expect(compiled).toBe(3);
+  mesh.setVerticesData("color", [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], false, 4);
+  ahead.ask([{ mesh, role: "hull", coloured: false }]);
+  ahead.step();
+  expect(compiled).toBe(4);
+  spy.mockRestore();
+  engine.dispose();
+});
