@@ -24685,6 +24685,52 @@
     "icon": "/assets/crew/field-items-r001/icons/drone.png"
   },
   {
+    "id": "crew/field-items-r001/field/fire_board",
+    "name": "Fire board",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/fire_board.glb",
+    "triangles": 670,
+    "materials": ["tool:body"]
+  },
+  {
+    "id": "crew/field-items-r001/field/fire_board_bottle",
+    "name": "Fire board bottle",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/fire_board_bottle.glb",
+    "triangles": 1083,
+    "materials": ["tool:body"]
+  },
+  {
+    "id": "crew/field-items-r001/field/fire_board_bottle_old",
+    "name": "Fire board bottle old",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/fire_board_bottle_old.glb",
+    "triangles": 1235,
+    "materials": ["tool:body"]
+  },
+  {
+    "id": "crew/field-items-r001/field/fire_extinguisher",
+    "name": "Fire extinguisher",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/fire_extinguisher.glb",
+    "triangles": 3813,
+    "materials": ["tool:body", "tool:metal", "tool:signal"],
+    "icon": "/assets/crew/field-items-r001/icons/fire_extinguisher.png"
+  },
+  {
+    "id": "crew/field-items-r001/field/fire_extinguisher_old",
+    "name": "Fire extinguisher old",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/fire_extinguisher_old.glb",
+    "triangles": 4039,
+    "materials": ["tool:body", "tool:metal", "tool:signal"]
+  },
+  {
     "id": "crew/field-items-r001/field/flashlight",
     "name": "Flashlight",
     "group": "Equipment",

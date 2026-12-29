@@ -264,12 +264,23 @@ async function sheet(ids: readonly string[] = kinds(), columns = 5) {
   dispatchEvent(new Event("resize"));
   for (const [i, id] of ids.entries()) {
     await select(`prefab:${id}`, 1);
-    world.objectPreview(`prefab:${id}`, nothing);
-    // Printed pictures are read first, and it is drawn at most every 50 ms.
-    await new Promise((done) => setTimeout(done, 60));
-    await frames(2);
-    const picture = world.objectPreview(`prefab:${id}`, nothing),
-      left = (i % columns) * w,
+    // Wait for the worker's first frame, including a cold worker launch.
+    const picture = world.objectPreview(`prefab:${id}`, nothing);
+    const context = picture?.getContext("2d");
+    if (picture && context) {
+      const until = performance.now() + 3000;
+      while (performance.now() < until) {
+        await frames(2);
+        const { data } = context.getImageData(
+          0,
+          0,
+          picture.width,
+          picture.height,
+        );
+        if (new Uint32Array(data.buffer).some(Boolean)) break;
+      }
+    }
+    const left = (i % columns) * w,
       top = Math.floor(i / columns) * h;
     if (picture) c.drawImage(picture, left, top + 24, 272, 144);
     c.fillStyle = "#e8f2ff";
