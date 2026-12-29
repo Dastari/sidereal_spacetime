@@ -7,7 +7,7 @@ import { sampleBank } from "./sample-bank";
 import type { Surroundings } from "./room-echo";
 export type { RoomShape } from "./room-echo";
 import { createLightning } from "./lightning-sound";
-export type { ThunderFrame, ThunderPart, SoundOutput } from "./lightning-sound";
+export type { ThunderFrame, ThunderPart } from "./lightning-sound";
 import {
   createSceneMix,
   critical,

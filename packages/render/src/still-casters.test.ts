@@ -1,3 +1,4 @@
+import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { afterEach, expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Skeleton } from "@babylonjs/core/Bones/skeleton";
@@ -5,7 +6,7 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -227,5 +228,46 @@ test("a live sibling of a fixed deck only updates the changing part of its rig",
   person.scalingDeterminant = -1;
   cache.update(casters);
   expect(person.worldMatrixFromCache.m[0]).toBe(-1);
+  cache.dispose();
+});
+
+test("a thin cargo batch refreshes its own bounds without invalidating a still deck", () => {
+  const { scene } = ship();
+  const frame = new TransformNode("ship frame", scene);
+  const hold = new TransformNode("hold", scene);
+  hold.parent = frame;
+  const crate = CreateBox("cargo", {}, scene);
+  crate.parent = hold;
+  crate.metadata = { shipCargoIds: ["box"] };
+  const matrices = Float32Array.from(Matrix.Translation(4, 0, 0).m);
+  crate.thinInstanceSetBuffer("matrix", matrices, 16, true);
+  const cache = createShadowCasterTransformCache();
+  const refresh = () => {
+    expect(cache.update([crate]).dirty).toBe(true);
+    return crate.getBoundingInfo().boundingBox.centerWorld.x;
+  };
+  expect(refresh()).toBe(4);
+  const version = frame._childUpdateId;
+  // Same buffer, different placement, even within this render id.
+  matrices[12] = 7;
+  expect(refresh()).toBe(7);
+  expect(frame._childUpdateId).toBe(version);
+  frame.position.x = 3;
+  expect(refresh()).toBe(10);
+  hold.position.x = 1;
+  expect(refresh()).toBe(11);
+  frame.position.x = 5;
+  expect(refresh()).toBe(13);
+
+  // A custom observer or a different kind of thin batch keeps the full refresh.
+  const moved = frame._childUpdateId;
+  const watcher = crate.onAfterWorldMatrixUpdateObservable.add(() => {});
+  expect(refresh()).toBe(13);
+  expect(frame._childUpdateId).toBeGreaterThan(moved);
+  crate.onAfterWorldMatrixUpdateObservable.remove(watcher);
+  crate.metadata = {};
+  const previous = frame._childUpdateId;
+  refresh();
+  expect(frame._childUpdateId).toBeGreaterThan(previous);
   cache.dispose();
 });

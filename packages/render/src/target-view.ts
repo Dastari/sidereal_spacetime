@@ -14,6 +14,7 @@ import { Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Node } from "@babylonjs/core/node";
 import type { Scene } from "@babylonjs/core/scene";
+import { getWebGPUPipelinePrewarm } from "./webgpu-pipeline-prewarm";
 import { FLEET_FLAMES, fleetFlames } from "./prefab-ship/exhaust";
 
 export interface TargetBox {
@@ -130,7 +131,17 @@ export function createTargetView(
   ownShip?: () => TransformNode | undefined,
 ) {
   let own: ReturnType<typeof create> | undefined;
-  let shown: { key: string; kind: string; id: string } | undefined;
+  type Place = ReturnType<typeof placeOnScreen>;
+  let shown:
+    | {
+        key: string;
+        kind: string;
+        id: string;
+        width: number;
+        height: number;
+        place: Place;
+      }
+    | undefined;
   let drawnAt = -Infinity,
     listedAt = -Infinity;
   /** Switched on for the moment in which the picture is drawn. */
@@ -145,7 +156,12 @@ export function createTargetView(
       "target-view",
       { width, height },
       scene,
-      { generateMipMaps: false },
+      {
+        generateMipMaps: false,
+        // The main camera uses depth and stencil. Depth alone makes WebGPU
+        // compile another pipeline for every material already on screen.
+        generateStencilBuffer: engine.isStencilEnable,
+      },
     );
     texture.samples = 4;
     texture.clearColor = new Color4(0.012, 0.02, 0.035, 1);
@@ -164,22 +180,34 @@ export function createTargetView(
       woken?.setEnabled(false);
       fleetFlames(scene)?.alone(false);
     });
-    scene.customRenderTargets.push(texture);
     const layer = new Layer("target-view", null, scene, false);
+    layer.isEnabled = false;
     layer.texture = texture;
     layer.applyPostProcess = false;
     underPanels(scene.layers, layer);
     return {
       texture,
       eye,
-      layer,
       width,
       height,
-      dispose() {
+      position(place: Place) {
+        layer.isEnabled = !!place;
+        if (!place) return;
+        layer.scale.set(place.scale.x, place.scale.y);
+        layer.offset.set(place.offset.x, place.offset.y);
+        texture.uScale = place.u.scale;
+        texture.uOffset = place.u.offset;
+        texture.vScale = place.v.scale;
+        texture.vOffset = place.v.offset;
+      },
+      detach() {
+        layer.isEnabled = false;
         const at = scene.customRenderTargets.indexOf(texture);
         if (at >= 0) scene.customRenderTargets.splice(at, 1);
+      },
+      dispose() {
+        // Layer owns the texture, which unregisters itself on disposal.
         layer.dispose();
-        texture.dispose();
         eye.dispose();
       },
     };
@@ -248,34 +276,31 @@ export function createTargetView(
       const sharp = Math.min(2, engine.getRenderWidth() / rect.width),
         width = Math.round(at.w * sharp),
         height = Math.round(at.h * sharp);
-      if (own?.width !== width || own.height !== height) {
-        own?.dispose();
-        own = create(width, height);
-        drawnAt = listedAt = -Infinity;
-      }
-      if (shown?.key !== key) drawnAt = listedAt = -Infinity;
-      shown = target;
       const place = placeOnScreen(at, seen, { w: rect.width, h: rect.height });
-      own.layer.isEnabled = !!place;
-      if (!place) return true;
-      own.layer.scale.set(place.scale.x, place.scale.y);
-      own.layer.offset.set(place.offset.x, place.offset.y);
-      own.texture.uScale = place.u.scale;
-      own.texture.uOffset = place.u.offset;
-      own.texture.vScale = place.v.scale;
-      own.texture.vOffset = place.v.offset;
+      if (
+        shown?.key !== key ||
+        shown.width !== width ||
+        shown.height !== height
+      ) {
+        own?.detach();
+        drawnAt = listedAt = -Infinity;
+      } else if (drawnAt !== -Infinity) own?.position(place);
+      // The interface paints during the main camera pass. Leave allocation
+      // and the first draw to the next frame so the card can open now.
+      shown = { ...target, width, height, place };
       return true;
     },
     hide,
     /** Before the scene is drawn. */
     frame(now: number) {
-      if (!own || !shown || !own.layer.isEnabled) return;
+      if (!shown?.place) return;
       if (now - drawnAt < (EVERY_MS[shown.kind] ?? 200)) return;
       const sphere = locate(shown.kind, shown.id);
       if (!sphere) return;
-      drawnAt = now;
-      aim(own.eye, sphere, ROOM[shown.kind]);
-      fleetFlames(scene)?.watch(sphere);
+      if (own?.width !== shown.width || own.height !== shown.height) {
+        own?.dispose();
+        own = create(shown.width, shown.height);
+      }
       const off = switchedOff?.(shown.kind, shown.id);
       if (now - listedAt >= LIST_MS || off !== woken) {
         listedAt = now;
@@ -287,6 +312,22 @@ export function createTargetView(
         own.texture.renderList = parts(shown.kind, shown.id, sphere);
         woken?.setEnabled(false);
       }
+      if (drawnAt === -Infinity) {
+        // The first render of a registered target is automatic, even at
+        // refresh rate zero. Keep it off the list until the shared queue
+        // has prepared any missing variants, e.g. with scene MSAA off.
+        const prewarm = getWebGPUPipelinePrewarm(scene);
+        if (
+          prewarm?.supported &&
+          !prewarm.ensureTargetReady(own.texture.renderList!, own.texture)
+        )
+          return;
+        scene.customRenderTargets.push(own.texture);
+        own.position(shown.place);
+      }
+      drawnAt = now;
+      aim(own.eye, sphere, ROOM[shown.kind]);
+      fleetFlames(scene)?.watch(sphere);
       own.texture.resetRefreshCounter();
     },
     dispose: hide,

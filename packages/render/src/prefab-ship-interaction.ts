@@ -946,6 +946,7 @@ export function createPrefabObjectPicker(
   let lastPickView: Float32Array | undefined;
   let lastCamera: unknown;
   let lastPointer: { x: number; y: number } | undefined;
+  let underPointer: string | undefined;
   let pointerDirty = false;
   let rmbTurning = false;
   let wasTurning = false;
@@ -1008,13 +1009,22 @@ export function createPrefabObjectPicker(
     if (!lastPointer) return;
     const camera = scene.activeCamera;
     if (!camera) return;
-    if (!pointerDirty && !viewChanged(camera)) return;
+    if (!pointerDirty && !viewChanged(camera)) {
+      // Changing device or raising a weapon may change the offer without moving the mouse.
+      hover(
+        underPointer && (asks.offers?.(underPointer) ?? true)
+          ? underPointer
+          : undefined,
+      );
+      return;
+    }
     const nowMs = clock();
     if (nowMs - lastHoverPickMs < HOVER_PICK_INTERVAL_MS) return;
     lastHoverPickMs = nowMs;
     pointerDirty = false;
     snapshotView(camera);
     const id = pickAt(lastPointer.x, lastPointer.y);
+    underPointer = id;
     hover(id && (asks.offers?.(id) ?? true) ? id : undefined);
   });
   canvas.addEventListener("pointermove", move);
