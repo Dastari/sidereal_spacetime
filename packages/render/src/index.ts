@@ -58,7 +58,7 @@ import { createFieldJolt } from "./field-jolt";
 import { createPracticeBuoys } from "./practice-buoys";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
 import { createDeckInUse } from "./deck-in-use";
-import { createEvaReturn } from "./eva-return";
+import { createEvaReturn, warmPreparedShip } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
 import {
@@ -5918,32 +5918,31 @@ async function buildWorld(
     value.loaded.dispose?.();
     value.root.dispose();
   }
-  const quietSlice = (urgent: () => boolean) => async () => {
-    if (urgent() || disposed) return;
-    await new Promise<void>((done) => requestAnimationFrame(() => done()));
-    while (!urgent() && !disposed && performance.now() < quietAt)
-      await new Promise<void>((done) => requestAnimationFrame(() => done()));
-  };
-  const warmPreparedShip = (root: TransformNode) => {
-    const meshes = root.getChildMeshes().filter((mesh) => {
-      if (
-        !mesh.isEnabled(false) ||
-        mesh.getTotalVertices() <= 0 ||
-        (!mesh.hasThinInstances && mesh.isVerticesDataPresent("world0"))
-      )
-        return false;
-      for (let p = mesh.parent; p && p !== root; p = p.parent)
-        if (!p.isEnabled(false)) return false;
-      return true;
-    });
-    if (meshes.length)
-      void prepareDrawsAhead(
-        scene,
-        meshes,
-        () => !root.isDisposed() && !disposed,
-        "eva",
-        "background",
+  const quietSlice = (urgent: () => boolean) => {
+    let sliceStart = performance.now();
+    return async () => {
+      if (urgent() || disposed) return;
+      const busy =
+        firstFrame ||
+        lastPicture.active ||
+        receivingRooms ||
+        !!state.combatActions?.length ||
+        !!state.shieldImpacts?.length;
+      const budgetMs = Math.min(64, Math.max(16, engine.getDeltaTime() * 0.25));
+      if (!busy && performance.now() - sliceStart < budgetMs) return;
+      do {
+        await new Promise<void>((done) => requestAnimationFrame(() => done()));
+      } while (
+        !urgent() &&
+        !disposed &&
+        (firstFrame ||
+          lastPicture.active ||
+          receivingRooms ||
+          !!state.combatActions?.length ||
+          !!state.shieldImpacts?.length)
       );
+      sliceStart = performance.now();
+    };
   };
   const aheadFrame = new TransformNode("vessel-ahead", scene);
   let doorstep: StationDoorstep | undefined,
@@ -5967,7 +5966,7 @@ async function buildWorld(
       value.prefab?.setDormant(true);
       parkedEvaRoot = root;
       evaPrewarmDirty = true;
-      warmPreparedShip(root);
+      void warmPreparedShip(scene, root, () => !root.isDisposed() && !disposed);
       return {
         ...value,
         dispose() {
@@ -5993,7 +5992,12 @@ async function buildWorld(
       const value = await loadVessel(input, root, true);
       value.prefab?.setDormant(true);
       evaPrewarmDirty = true;
-      if (!input.station && !root.isDisposed()) warmPreparedShip(root);
+      if (!input.station && !root.isDisposed())
+        void warmPreparedShip(
+          scene,
+          root,
+          () => !root.isDisposed() && !disposed,
+        );
       return value;
     },
     discard: discardVessel,
@@ -6158,7 +6162,10 @@ async function buildWorld(
     initialKey: vesselKey(options),
     clear: clearVessel,
     prepare(input: VesselInput) {
-      const claimed = evaReturn.claim(input.construction, input.ownedVesselId);
+      const claimed =
+        input.construction && input.ownedVesselId
+          ? evaReturn.claim(input.construction, input.ownedVesselId)
+          : undefined;
       if (claimed) {
         return {
           ready: claimed.ready.then((value) => {

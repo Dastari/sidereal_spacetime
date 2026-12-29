@@ -93,3 +93,11 @@ it("prepares the own ship on demand, keeps it while begin is false, and marks in
   slot.want({ source, ownerShipId: "stranger", begin: true });
   expect(load).toHaveBeenCalledTimes(1);
 });
+
+it("keeps a parked own ship intact when claim is called for a station (no construction)", () => {
+  const { slot, view } = launch();
+  expect(slot.claim(undefined, undefined)).toBeUndefined();
+  expect(slot.readyFor("owner")).toBe(true);
+  expect(view.dispose).not.toHaveBeenCalled();
+  expect(slot.claim(source, "owner")?.loaded).toBe(true);
+});

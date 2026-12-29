@@ -1,4 +1,13 @@
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Node } from "@babylonjs/core/node";
+import type { Scene } from "@babylonjs/core/scene";
 import type { ConstructionRenderInput } from "./construction-instance";
+import { framePassed } from "./mesh-readiness";
+import { GAME_PBR_LIGHT_LIMIT } from "./pbr-light-budget";
+import { shaderBudget } from "./shader-budget";
+import { enqueueWebGPUPipelinePrewarm } from "./webgpu-pipeline-prewarm";
 
 export interface EvaReturnTarget {
   source: ConstructionRenderInput;
@@ -190,14 +199,15 @@ export function createEvaReturn<T extends { dispose(): void }>(
       return value;
     },
     /** Claim either a ready parked own ship or an in-flight sliced preparation
-     * (marking it urgent so remaining slices finish at once). Clears mismatches. */
+     * (marking it urgent so remaining slices finish at once). Never clears the
+     * parked own ship when loading a station or non-owned vessel. */
     claim(
       next: ConstructionRenderInput | undefined,
       ownerShipId: string | undefined,
     ): EvaReturnClaim<T> | undefined {
-      if (!slot) return;
+      if (!slot || !next || !ownerShipId) return;
       if (!matchesSource(slot, next, ownerShipId)) {
-        clear();
+        if (slot.ownerShipId === ownerShipId) clear();
         return;
       }
       const own = slot;
@@ -223,4 +233,82 @@ export function createEvaReturn<T extends { dispose(): void }>(
       };
     },
   };
+}
+
+function checkMeshWithRoomLights(
+  mesh: AbstractMesh,
+  roomLights: readonly PointLight[],
+): boolean {
+  const base = mesh._lightSources;
+  const slots = Math.max(0, GAME_PBR_LIGHT_LIMIT - base.length);
+  const added: PointLight[] = [];
+  const parents: (Node | null)[] = [];
+  for (let i = 0; i < roomLights.length && added.length < slots; i++) {
+    const l = roomLights[i]!;
+    if (l.isDisposed() || base.includes(l)) continue;
+    added.push(l);
+    parents.push(l.parent);
+  }
+  const savedLen = base.length;
+  const mat = mesh.material;
+  const everyCall = mat?.checkReadyOnEveryCall;
+  try {
+    for (const l of added) {
+      l.parent = null;
+      base.push(l);
+    }
+    if (mat) mat.checkReadyOnEveryCall = true;
+    return mesh.isReady(true);
+  } finally {
+    if (mat) mat.checkReadyOnEveryCall = everyCall!;
+    base.length = savedLen;
+    for (let i = 0; i < added.length; i++) added[i]!.parent = parents[i]!;
+  }
+}
+
+/** Progressively warm shaders and WebGPU pipelines of a hidden prepared ship
+ * under the background shader budget, using the exact deck room-light count
+ * that boarding will assign so stepping aboard needs no shader recompile. */
+export async function warmPreparedShip(
+  scene: Scene,
+  root: TransformNode,
+  current: () => boolean,
+) {
+  const meshes = root.getChildMeshes().filter((mesh) => {
+    if (
+      !mesh.isEnabled(false) ||
+      mesh.getTotalVertices() <= 0 ||
+      (!mesh.hasThinInstances && mesh.isVerticesDataPresent("world0"))
+    )
+      return false;
+    for (let p = mesh.parent; p && p !== root; p = p.parent)
+      if (!p.isEnabled(false)) return false;
+    return true;
+  });
+  if (!meshes.length) return;
+  const roomLights = scene.lights.filter(
+    (l): l is PointLight =>
+      l instanceof PointLight && l.isDescendantOf(root) && l.isEnabled(false),
+  );
+  const budget = shaderBudget(scene);
+  let waiting = meshes;
+  for (let turn = 0; turn < 200 && waiting.length; turn++) {
+    await framePassed(scene);
+    const left: AbstractMesh[] = [];
+    for (const mesh of waiting) {
+      while (current() && !scene.isDisposed && budget.due("background")) {
+        const at = scene.getFrameId();
+        await framePassed(scene);
+        if (at === scene.getFrameId()) break;
+      }
+      if (!current() || scene.isDisposed || root.isDisposed()) return;
+      if (mesh.isDisposed()) continue;
+      const started = performance.now();
+      const ready = checkMeshWithRoomLights(mesh, roomLights);
+      budget.charge(started);
+      if (!ready) left.push(mesh);
+      else enqueueWebGPUPipelinePrewarm(scene, mesh, "eva");
+    }
+    waiting = left;
+  }
 }
