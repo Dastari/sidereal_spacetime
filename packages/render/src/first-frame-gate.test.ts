@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import {
   createFirstFrameGate,
+  createFirstViewPipelineLatch,
   pausePartialDraws,
   unreadyParts,
 } from "./first-frame-gate";
@@ -109,4 +110,116 @@ it("waits for extra readiness (such as WebGPU pipelines) with honest progress an
   expect(stuck.open(11_000)).toBe(true);
   expect(warn).toHaveBeenCalledWith(expect.stringMatching(/: pipelines$/));
   warn.mockRestore();
+});
+
+it("invalidates the first-view pipeline latch on target revision change, unready target, or pending AA", () => {
+  const latch = createFirstViewPipelineLatch();
+
+  // Latch ready on target revision 1, with next-view pipelines still pending.
+  expect(
+    latch.update({
+      pendingAA: false,
+      targetReady: true,
+      targetRevision: 1,
+      enqueued: true,
+      sceneReady: true,
+      firstViewPending: 0,
+    }),
+  ).toBe(true);
+  // Starts the 2500 ms next-view window at t=1000.
+  expect(
+    latch.canOpen({
+      nowMs: 1000,
+      pendingAA: false,
+      targetReady: true,
+      targetRevision: 1,
+      firstViewPending: 0,
+      nextViewPending: 4,
+      nextViewBudgetMs: 2500,
+    }),
+  ).toBe(false);
+
+  // Target invalidates (revision 1 -> 2) during the next-view window: must refuse to open
+  // even past the original 2500 ms budget until re-prepared on revision 2.
+  expect(
+    latch.canOpen({
+      nowMs: 4000,
+      pendingAA: false,
+      targetReady: true,
+      targetRevision: 2,
+      firstViewPending: 0,
+      nextViewPending: 0,
+      nextViewBudgetMs: 2500,
+    }),
+  ).toBe(false);
+  expect(latch.isReady(2, false, true)).toBe(false);
+
+  // Re-prepare on revision 2; pending AA must invalidate immediately.
+  expect(
+    latch.update({
+      pendingAA: false,
+      targetReady: true,
+      targetRevision: 2,
+      enqueued: true,
+      sceneReady: true,
+      firstViewPending: 0,
+    }),
+  ).toBe(true);
+  expect(
+    latch.canOpen({
+      nowMs: 4100,
+      pendingAA: true,
+      targetReady: true,
+      targetRevision: 2,
+      firstViewPending: 0,
+      nextViewPending: 0,
+      nextViewBudgetMs: 2500,
+    }),
+  ).toBe(false);
+  // Once invalidated by pending AA, even after AA settles, must wait for update() on current target.
+  expect(
+    latch.canOpen({
+      nowMs: 4200,
+      pendingAA: false,
+      targetReady: true,
+      targetRevision: 2,
+      firstViewPending: 0,
+      nextViewPending: 0,
+      nextViewBudgetMs: 2500,
+    }),
+  ).toBe(false);
+
+  // Target ready and updated on revision 2 -> opens cleanly when next-view finishes or budget elapses.
+  expect(
+    latch.update({
+      pendingAA: false,
+      targetReady: true,
+      targetRevision: 2,
+      enqueued: true,
+      sceneReady: true,
+      firstViewPending: 0,
+    }),
+  ).toBe(true);
+  expect(
+    latch.canOpen({
+      nowMs: 4300,
+      pendingAA: false,
+      targetReady: true,
+      targetRevision: 2,
+      firstViewPending: 0,
+      nextViewPending: 2,
+      nextViewBudgetMs: 2500,
+    }),
+  ).toBe(false);
+  expect(
+    latch.canOpen({
+      nowMs: 6800,
+      pendingAA: false,
+      targetReady: true,
+      targetRevision: 2,
+      firstViewPending: 0,
+      nextViewPending: 2,
+      nextViewBudgetMs: 2500,
+    }),
+  ).toBe(true);
 });

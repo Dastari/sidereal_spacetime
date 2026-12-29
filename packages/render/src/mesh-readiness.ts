@@ -1,4 +1,5 @@
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { Material } from "@babylonjs/core/Materials/material";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -103,6 +104,42 @@ export function framePassed(scene: Scene): Promise<void> {
   return new Promise<void>((done) => {
     list!.push(done);
   });
+}
+
+/** Resolve pending `framePassed` waiters without notifying unrelated `onAfterRenderObservable`
+ * subscribers (used during held WebGPU loading ticks before the first real draw). */
+export function notifyFramePassed(scene: Scene): void {
+  const list = frameWaiters.get(scene);
+  if (!list?.length) return;
+  const pending = list.splice(0);
+  for (let i = 0; i < pending.length; i++) pending[i]!();
+}
+
+/** Force PushMaterial readiness checks to re-evaluate a mesh's current light list and material
+ * state even within the same `scene.getRenderId()`, restoring `checkReadyOnEveryCall` afterwards. */
+export function restoreMeshEffect(mesh: AbstractMesh): boolean {
+  if (mesh.isDisposed() || mesh.getTotalVertices() <= 0) return true;
+  const saved: Array<{ material: Material; everyCall: boolean }> = [];
+  const seen = new Set<Material>();
+  const track = (material: Material | null | undefined) => {
+    if (!material || seen.has(material)) return;
+    seen.add(material);
+    saved.push({ material, everyCall: material.checkReadyOnEveryCall });
+    material.checkReadyOnEveryCall = true;
+  };
+  track(mesh.material);
+  if (mesh.subMeshes) {
+    for (let i = 0; i < mesh.subMeshes.length; i++) {
+      track(mesh.subMeshes[i]?.getMaterial());
+    }
+  }
+  try {
+    return mesh.isReady(true);
+  } finally {
+    for (let i = 0; i < saved.length; i++) {
+      saved[i]!.material.checkReadyOnEveryCall = saved[i]!.everyCall;
+    }
+  }
 }
 
 const draws = new WeakMap<

@@ -1267,18 +1267,24 @@ type ExtraPass =
       texture: RenderTargetTexture;
       queued: Set<AbstractMesh>;
       warmed: WeakMap<AbstractMesh, string>;
+      settled: WeakMap<AbstractMesh, string>;
+      settledEpoch: number;
     }
   | {
       kind: "shadow";
       generator: ShadowGenerator;
       queued: Set<AbstractMesh>;
       warmed: WeakMap<AbstractMesh, string>;
+      settled: WeakMap<AbstractMesh, string>;
+      settledEpoch: number;
     }
   | {
       kind: "glow";
       layer: GlowLayer;
       queued: Set<AbstractMesh>;
       warmed: WeakMap<AbstractMesh, string>;
+      settled: WeakMap<AbstractMesh, string>;
+      settledEpoch: number;
     }
   | {
       kind: "variant";
@@ -1286,6 +1292,8 @@ type ExtraPass =
       effects: readonly (Effect | null | undefined)[];
       queued: Set<AbstractMesh>;
       warmed: WeakMap<AbstractMesh, string>;
+      settled: WeakMap<AbstractMesh, string>;
+      settledEpoch: number;
     };
 
 interface QueueEntry {
@@ -1444,6 +1452,43 @@ function emptyTagCounts(): Record<WebGPUPipelinePrewarmTag, number> {
   };
 }
 
+/** Pure, side-effect-free check for whether Babylon's transmission opaque target is
+ * active and consumed by at least one enabled, visible refractive material. Never calls
+ * `opaqueTarget._shouldRender()`, which mutates ObjectRenderer's refresh counter. */
+function isTransmissionTargetNeeded(
+  scene: Scene,
+  opaqueTarget: RenderTargetTexture,
+): boolean {
+  if (opaqueTarget.refreshRate === 0) return false;
+  if (!opaqueTarget.renderTarget?.texture) return false;
+  for (let i = 0; i < scene.meshes.length; i++) {
+    const mesh = scene.meshes[i]!;
+    if (!mesh.isEnabled() || !mesh.isVisible || mesh.visibility <= 0) continue;
+    const mat = mesh.material;
+    if (
+      mat instanceof PBRMaterial &&
+      mat.subSurface.isRefractionEnabled &&
+      mat.subSurface.refractionTexture === opaqueTarget
+    ) {
+      return true;
+    }
+    const subs = mesh.subMeshes;
+    if (subs && subs.length > 1) {
+      for (let j = 0; j < subs.length; j++) {
+        const subMat = subs[j]?.getMaterial();
+        if (
+          subMat instanceof PBRMaterial &&
+          subMat.subSurface.isRefractionEnabled &&
+          subMat.subSurface.refractionTexture === opaqueTarget
+        ) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 /**
  * Scene-owned controller for Babylon 9.40 WebGPU pipeline prewarming and opt-in
  * asynchronousPipelineCreation:
@@ -1496,8 +1541,17 @@ export function createWebGPUPipelinePrewarm(
   const queue: QueueEntry[] = [];
   const queuedMeshes = new Set<AbstractMesh>();
   let warmed = new WeakMap<AbstractMesh, string>();
+  let settled = new WeakMap<AbstractMesh, string>();
+  let settleEpoch = 0;
   const byTag = emptyTagStats();
   const inFlightByTag = emptyTagCounts();
+  interface InFlightItem {
+    tag: WebGPUPipelinePrewarmTag;
+    warmKey: string;
+    mesh: AbstractMesh;
+    pass?: ExtraPass;
+  }
+  const inFlightItems = new Set<InFlightItem>();
   const pendingByKey = new Map<string, number>();
   const failedKeys = new Set<string>();
 
@@ -1551,6 +1605,15 @@ export function createWebGPUPipelinePrewarm(
     effects: [],
     queued: new Set(),
     warmed: new WeakMap(),
+    settled: new WeakMap(),
+    settledEpoch: 0,
+  };
+
+  const ensurePassEpoch = (pass: ExtraPass) => {
+    if (pass.settledEpoch !== settleEpoch) {
+      pass.settled = new WeakMap();
+      pass.settledEpoch = settleEpoch;
+    }
   };
 
   const getCopyPass = (texture: RenderTargetTexture) => {
@@ -1561,9 +1624,12 @@ export function createWebGPUPipelinePrewarm(
         texture,
         queued: new Set(),
         warmed: new WeakMap(),
+        settled: new WeakMap(),
+        settledEpoch: settleEpoch,
       };
       copyPasses.set(texture, pass);
     }
+    ensurePassEpoch(pass);
     return pass;
   };
   const getShadowPass = (generator: ShadowGenerator) => {
@@ -1574,18 +1640,71 @@ export function createWebGPUPipelinePrewarm(
         generator,
         queued: new Set(),
         warmed: new WeakMap(),
+        settled: new WeakMap(),
+        settledEpoch: settleEpoch,
       };
       shadowPasses.set(generator, pass);
     }
+    ensurePassEpoch(pass);
     return pass;
   };
   const getGlowPass = (layer: GlowLayer) => {
     let pass = glowPasses.get(layer);
     if (!pass) {
-      pass = { kind: "glow", layer, queued: new Set(), warmed: new WeakMap() };
+      pass = {
+        kind: "glow",
+        layer,
+        queued: new Set(),
+        warmed: new WeakMap(),
+        settled: new WeakMap(),
+        settledEpoch: settleEpoch,
+      };
       glowPasses.set(layer, pass);
     }
+    ensurePassEpoch(pass);
     return pass;
+  };
+
+  const matchesWarmedEffects = (
+    mesh: AbstractMesh,
+    prevKey: string | undefined,
+    targetSignature: string,
+  ): boolean => {
+    if (!prevKey || !prevKey.startsWith(targetSignature + "|")) return false;
+    const effectPart = prevKey.slice(targetSignature.length + 1);
+    const subs = mesh.subMeshes;
+    if (subs?.length) {
+      for (let i = 0; i < subs.length; i++) {
+        const sub = subs[i]!;
+        const eff = sub.effect ?? sub.getMaterial()?.getEffect();
+        if (eff && !effectPart.includes(`${i}:${eff.uniqueId}:`)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+
+  const promoteInFlight = (
+    mesh: AbstractMesh,
+    tag: WebGPUPipelinePrewarmTag,
+    pass?: ExtraPass,
+  ): boolean => {
+    const incomingPriority = priorityOf(tag);
+    let promoted = false;
+    for (const item of inFlightItems) {
+      if (
+        item.mesh === mesh &&
+        item.pass?.queued === pass?.queued &&
+        incomingPriority > priorityOf(item.tag)
+      ) {
+        inFlightByTag[item.tag] = Math.max(0, inFlightByTag[item.tag] - 1);
+        item.tag = tag;
+        inFlightByTag[tag]++;
+        promoted = true;
+      }
+    }
+    return promoted;
   };
 
   const resolveCandidateMesh = (
@@ -1621,31 +1740,56 @@ export function createWebGPUPipelinePrewarm(
       (!pass || pass.kind !== "copy" || mesh.subMeshes?.length !== 1)
     )
       return false;
+    if (pass) ensurePassEpoch(pass);
     const queued = pass?.queued ?? queuedMeshes;
-    if (queued.has(mesh)) return false;
-    if (queue.length >= baseBudget.maxQueueSize) return false;
-    // Skip re-queueing only if already warmed for the latest target signature AND
-    // every subMesh still uses the same compiled effect (lighting or material changes
-    // produce a new effect.uniqueId and must warm the new variant).
-    if (!pass && lastTargetSignature) {
-      const prevWarm = warmed.get(mesh);
-      if (prevWarm?.startsWith(lastTargetSignature + "|")) {
-        const effectPart = prevWarm.slice(lastTargetSignature.length + 1);
-        const subs = mesh.subMeshes;
-        let sameEffects = true;
-        if (subs?.length) {
-          for (let i = 0; i < subs.length; i++) {
-            const sub = subs[i]!;
-            const eff = sub.effect ?? sub.getMaterial()?.getEffect();
-            if (eff && !effectPart.includes(`${i}:${eff.uniqueId}:`)) {
-              sameEffects = false;
-              break;
-            }
+    if (queued.has(mesh)) {
+      // Promote already-queued work when a higher-priority caller (e.g. first-view) needs it.
+      const incomingPriority = priorityOf(tag);
+      for (let i = 0; i < queue.length; i++) {
+        const existing = queue[i]!;
+        if (
+          existing.mesh === mesh &&
+          existing.pass?.queued === pass?.queued &&
+          existing.copyEffect === copyEffect
+        ) {
+          if (incomingPriority > existing.priority) {
+            queue.splice(i, 1);
+            byTag[existing.tag].queued = Math.max(
+              0,
+              byTag[existing.tag].queued - 1,
+            );
+            existing.tag = tag;
+            existing.priority = incomingPriority;
+            byTag[tag].queued++;
+            insertQueueEntry(existing);
+            return true;
           }
+          return false;
         }
-        if (sameEffects) return false;
       }
+      return false;
     }
+    if (queue.length >= baseBudget.maxQueueSize) return false;
+    // Skip re-queueing meshes that already failed, skipped, or exhausted retries for this target/effect.
+    if (!pass && lastTargetSignature) {
+      const prevSettled = settled.get(mesh);
+      if (
+        prevSettled === lastTargetSignature ||
+        matchesWarmedEffects(mesh, prevSettled, lastTargetSignature)
+      ) {
+        return false;
+      }
+      // Skip re-queueing only if already warmed for the latest target signature AND
+      // every subMesh still uses the same compiled effect (lighting or material changes
+      // produce a new effect.uniqueId and must warm the new variant).
+      if (matchesWarmedEffects(mesh, warmed.get(mesh), lastTargetSignature)) {
+        promoteInFlight(mesh, tag, pass);
+        return false;
+      }
+    } else if (pass) {
+      if (pass.settled.has(mesh)) return false;
+    }
+    if (promoteInFlight(mesh, tag, pass)) return false;
     queued.add(mesh);
     byTag[tag].queued++;
     insertQueueEntry({
@@ -1706,8 +1850,12 @@ export function createWebGPUPipelinePrewarm(
     if (target.signature !== lastTargetSignature) {
       lastTargetSignature = target.signature;
       targetRevision++;
+      settleEpoch++;
       warmed = new WeakMap<AbstractMesh, string>();
+      settled = new WeakMap<AbstractMesh, string>();
       variantPass.warmed = new WeakMap<AbstractMesh, string>();
+      variantPass.settled = new WeakMap<AbstractMesh, string>();
+      variantPass.settledEpoch = settleEpoch;
     }
     prePassSeen ||= target.mrt;
     if (idle) return 0;
@@ -1743,7 +1891,9 @@ export function createWebGPUPipelinePrewarm(
       let drawTarget: WebGPUPipelineTargetDescriptor | undefined;
       let built: BuildMeshPipelineOptionsResult;
       let ignoreDepthBias = false;
+      if (pass) ensurePassEpoch(pass);
       const cache = pass?.warmed ?? warmed;
+      const settledCache = pass?.settled ?? settled;
 
       if (pass?.kind === "shadow") {
         const res = buildShadowPipelineOptions(
@@ -1808,16 +1958,22 @@ export function createWebGPUPipelinePrewarm(
         if (entry.attempts < budget.maxRetriesPerMesh) {
           entry.attempts++;
           deferred.push(entry);
+        } else {
+          settledCache.set(entry.mesh, drawTarget.signature);
         }
         continue;
       }
       if (built.status === "skip") {
         if (built.reason === "instanced") skippedInstanced++;
+        settledCache.set(entry.mesh, drawTarget.signature);
         continue;
       }
 
       const warmKey = `${drawTarget.signature}|${built.effectSignature}`;
-      if (cache.get(entry.mesh) === warmKey) continue;
+      if (cache.get(entry.mesh) === warmKey || failedKeys.has(warmKey)) {
+        if (failedKeys.has(warmKey)) settledCache.set(entry.mesh, warmKey);
+        continue;
+      }
 
       let promises: Promise<GPURenderPipeline>[];
       try {
@@ -1836,6 +1992,7 @@ export function createWebGPUPipelinePrewarm(
       } catch (error) {
         pipelinesFailed++;
         failedKeys.add(warmKey);
+        settledCache.set(entry.mesh, warmKey);
         if (prefs.asyncPipelineCreation) {
           fallback(
             `WebGPU async pipeline prewarm threw: ${error instanceof Error ? error.message : String(error)}`,
@@ -1864,13 +2021,23 @@ export function createWebGPUPipelinePrewarm(
           warmKey,
           (pendingByKey.get(warmKey) ?? 0) + promises.length,
         );
-        const entryTag = entry.tag;
         for (let p = 0; p < promises.length; p++) {
           const promise = promises[p]!;
           const targetMesh = entry.mesh;
+          const flightItem: InFlightItem = {
+            tag: entry.tag,
+            warmKey,
+            mesh: targetMesh,
+            pass,
+          };
+          inFlightItems.add(flightItem);
           const finishKey = () => {
+            if (!inFlightItems.delete(flightItem)) return;
             inFlight = Math.max(0, inFlight - 1);
-            inFlightByTag[entryTag] = Math.max(0, inFlightByTag[entryTag] - 1);
+            inFlightByTag[flightItem.tag] = Math.max(
+              0,
+              inFlightByTag[flightItem.tag] - 1,
+            );
             const left = (pendingByKey.get(warmKey) ?? 1) - 1;
             if (left <= 0) pendingByKey.delete(warmKey);
             else pendingByKey.set(warmKey, left);
@@ -1884,6 +2051,7 @@ export function createWebGPUPipelinePrewarm(
               if (disposed) return;
               pipelinesFailed++;
               failedKeys.add(warmKey);
+              settledCache.set(targetMesh, warmKey);
               if (cache.get(targetMesh) === warmKey) {
                 cache.delete(targetMesh);
               }
@@ -1984,12 +2152,15 @@ export function createWebGPUPipelinePrewarm(
     enqueueOutsideVariant(mesh, tag, effects, lights) {
       if (!supported || disposed || !prefs.prewarmEnabled) return 0;
       if (!effects.length || !effects.some((e) => e?.isReady())) return 0;
+      ensurePassEpoch(variantPass);
       const pass: Extract<ExtraPass, { kind: "variant" }> = {
         kind: "variant",
         lights,
         effects,
         queued: variantPass.queued,
         warmed: variantPass.warmed,
+        settled: variantPass.settled,
+        settledEpoch: variantPass.settledEpoch,
       };
       return enqueueOne(mesh, tag, pass) ? 1 : 0;
     },
@@ -2026,10 +2197,13 @@ export function createWebGPUPipelinePrewarm(
             if (
               !caster.isEnabled() ||
               !caster.isVisible ||
-              caster.visibility <= 0 ||
-              pass.warmed.has(caster)
+              caster.visibility <= 0
             )
               continue;
+            if (pass.warmed.has(caster)) {
+              promoteInFlight(caster, tag, pass);
+              continue;
+            }
             if (enqueueOne(caster, tag, pass)) added++;
           }
         }
@@ -2045,14 +2219,19 @@ export function createWebGPUPipelinePrewarm(
             !mesh.isEnabled() ||
             !mesh.isVisible ||
             mesh.visibility <= 0 ||
-            pass.warmed.has(mesh) ||
             !layer.hasMesh(mesh)
           )
             continue;
+          if (pass.warmed.has(mesh)) {
+            promoteInFlight(mesh, tag, pass);
+            continue;
+          }
           if (enqueueOne(mesh, tag, pass)) added++;
         }
       }
       // 4. Transmission opaque helper pass, if active and needed by visible materials.
+      // Pure eligibility check: never call opaqueTarget._shouldRender(), which mutates
+      // Babylon's ObjectRenderer._currentRefreshId and transmission-lifecycle state.
       const helper = (
         scene as Scene & {
           _transmissionHelper?: {
@@ -2061,18 +2240,17 @@ export function createWebGPUPipelinePrewarm(
         }
       )._transmissionHelper;
       const opaqueTarget = helper?.getOpaqueTarget?.();
-      if (opaqueTarget && opaqueTarget._shouldRender?.()) {
+      if (opaqueTarget && isTransmissionTargetNeeded(scene, opaqueTarget)) {
         const copyPass = getCopyPass(opaqueTarget);
         const list = opaqueTarget.renderList ?? scene.meshes;
         for (let i = 0; i < list.length; i++) {
           const mesh = list[i]!;
-          if (
-            !mesh.isEnabled() ||
-            !mesh.isVisible ||
-            mesh.visibility <= 0 ||
-            copyPass.warmed.has(mesh)
-          )
+          if (!mesh.isEnabled() || !mesh.isVisible || mesh.visibility <= 0)
             continue;
+          if (copyPass.warmed.has(mesh)) {
+            promoteInFlight(mesh, tag, copyPass);
+            continue;
+          }
           if (enqueueOne(mesh, tag, copyPass)) added++;
         }
       }
@@ -2092,6 +2270,7 @@ export function createWebGPUPipelinePrewarm(
       for (let i = 0; i < meshes.length; i++) {
         const mesh = resolveCandidateMesh(meshes[i]!);
         if (!mesh) continue;
+        if (pass.settled.has(mesh)) continue;
         const built = buildMeshPipelineOptions(
           scene,
           mesh,
@@ -2189,8 +2368,12 @@ export function createWebGPUPipelinePrewarm(
       lastTargetSignature = undefined;
       lastTarget = undefined;
       targetRevision++;
+      settleEpoch++;
       warmed = new WeakMap<AbstractMesh, string>();
+      settled = new WeakMap<AbstractMesh, string>();
       variantPass.warmed = new WeakMap<AbstractMesh, string>();
+      variantPass.settled = new WeakMap<AbstractMesh, string>();
+      variantPass.settledEpoch = settleEpoch;
     },
 
     fallback,
@@ -2246,6 +2429,7 @@ export function createWebGPUPipelinePrewarm(
       queue.length = 0;
       queuedMeshes.clear();
       variantPass.queued.clear();
+      inFlightItems.clear();
       pendingByKey.clear();
       failedKeys.clear();
       for (const tag of ALL_TAGS) {

@@ -60,7 +60,12 @@ import { createDeckInUse } from "./deck-in-use";
 import { createEvaReturn } from "./eva-return";
 import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
-import { renderRootMeshes, renderRootReady } from "./mesh-readiness";
+import {
+  notifyFramePassed,
+  renderRootMeshes,
+  renderRootReady,
+  restoreMeshEffect,
+} from "./mesh-readiness";
 import { installBabylonDownloads } from "./babylon-downloads";
 import { fetchWorldFiles } from "./entry-files";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
@@ -467,6 +472,7 @@ export type { ShipLampState } from "./ship-lamps/ships";
 import { paceSlowLinks } from "./webgl-frame-pace";
 import {
   createFirstFrameGate,
+  createFirstViewPipelineLatch,
   pausePartialDraws,
   unreadyParts,
 } from "./first-frame-gate";
@@ -1118,6 +1124,8 @@ async function buildWorld(
   /** Another number whenever something is put on or taken off. */
   let clothes = 0;
   const suited = new WeakSet<AbstractMesh>();
+  const suitAttempts = new WeakMap<AbstractMesh, number>();
+  const MAX_SUIT_ATTEMPTS = 60;
   /** True when each of them had its turn. */
   const suitUp = (ms: number) => {
     const until = performance.now() + ms,
@@ -1136,21 +1144,34 @@ async function buildWorld(
       ) {
         suited.add(mesh);
       } else if (deckLight.prepareOutside(mesh)) {
-        if (worldPipelinePrewarm.supported) {
-          const outsideEffects = mesh.subMeshes.map((sub) => sub.effect);
-          if (outsideEffects.some((effect) => effect?.isReady())) {
-            worldPipelinePrewarm.enqueueOutsideVariant(
-              mesh,
-              "eva",
-              outsideEffects,
-              outside,
-            );
-            worldPipelinePrewarm.enqueueShadowCasters(mesh, "eva");
-            // Restore the cabin effect on the subMesh before the next cabin draw.
-            mesh.isReady(true);
+        let outsideReady = true;
+        try {
+          if (worldPipelinePrewarm.supported) {
+            const outsideEffects = mesh.subMeshes.map((sub) => sub.effect);
+            outsideReady = outsideEffects.some((effect) => effect?.isReady());
+            if (outsideReady) {
+              worldPipelinePrewarm.enqueueOutsideVariant(
+                mesh,
+                "eva",
+                outsideEffects,
+                outside,
+              );
+              worldPipelinePrewarm.enqueueShadowCasters(mesh, "eva");
+            }
           }
+        } finally {
+          // Force PushMaterial to rebind the cabin effect on this same render id,
+          // even when the outside shader is still compiling asynchronously.
+          restoreMeshEffect(mesh);
         }
-        suited.add(mesh);
+        if (outsideReady) {
+          suited.add(mesh);
+        } else {
+          const tries = (suitAttempts.get(mesh) ?? 0) + 1;
+          suitAttempts.set(mesh, tries);
+          if (tries >= MAX_SUIT_ATTEMPTS) suited.add(mesh);
+          else waiting.push(mesh);
+        }
       } else waiting.push(mesh);
     }
     const all = !suitMeshes.length;
@@ -3191,8 +3212,7 @@ async function buildWorld(
   /** Upper bound (ms) to spend under the loading cover on likely-next views after first-view pipelines finish. */
   const NEXT_VIEW_COVER_MS = 2500;
   let firstViewEnqueued = false;
-  let firstViewPipelinesReady = false;
-  let firstViewReadyAt: number | undefined;
+  const firstViewLatch = createFirstViewPipelineLatch();
   const nextViewPendingCount = () =>
     worldPipelinePrewarm.pendingForTag("ship-bank").total +
     worldPipelinePrewarm.pendingForTag("eva").total +
@@ -3204,12 +3224,15 @@ async function buildWorld(
       !worldPipelinePrewarm.snapshot().prewarmEnabled
     )
       return true;
-    if (!firstViewPipelinesReady) return false;
-    if (worldPipelinePrewarm.pendingForTag("first-view").total > 0)
-      return false;
-    firstViewReadyAt ??= nowMs;
-    if (nextViewPendingCount() === 0) return true;
-    return nowMs - firstViewReadyAt >= NEXT_VIEW_COVER_MS;
+    return firstViewLatch.canOpen({
+      nowMs,
+      pendingAA: antialiasing.snapshot().pending,
+      targetReady: resolveScenePassTarget(scene).ready,
+      targetRevision: worldPipelinePrewarm.targetRevision(),
+      firstViewPending: worldPipelinePrewarm.pendingForTag("first-view").total,
+      nextViewPending: nextViewPendingCount(),
+      nextViewBudgetMs: NEXT_VIEW_COVER_MS,
+    });
   };
   const firstFrameGate = createFirstFrameGate(
     scene,
@@ -3223,12 +3246,20 @@ async function buildWorld(
         return parts;
       const first = worldPipelinePrewarm.pendingForTag("first-view");
       if (first.total > 0) return [...new Set([...parts, ...first.names])];
-      if (!firstViewPipelinesReady)
+      const pendingAA = antialiasing.snapshot().pending;
+      const targetReady = resolveScenePassTarget(scene).ready;
+      const targetRev = worldPipelinePrewarm.targetRevision();
+      if (!firstViewLatch.isReady(targetRev, pendingAA, targetReady))
         return [...new Set([...parts, "pipelines"])];
       if (
-        nextViewPendingCount() > 0 &&
-        firstViewReadyAt !== undefined &&
-        performance.now() - firstViewReadyAt < NEXT_VIEW_COVER_MS
+        firstViewLatch.waitingForNextView(
+          performance.now(),
+          targetRev,
+          pendingAA,
+          targetReady,
+          nextViewPendingCount(),
+          NEXT_VIEW_COVER_MS,
+        )
       )
         return [...new Set([...parts, "next-view pipelines"])];
       return parts;
@@ -4950,17 +4981,21 @@ async function buildWorld(
     if (holdFirstWebGPUDraw) {
       // Under the loading cover on WebGPU, prepare real targets and compile first-view
       // (and bounded next-view) pipelines asynchronously before issuing the first draw.
+      // Keep loading work separate from scene render observers and _frameId so no
+      // one-shot onAfterRender subscriber fires before a draw and the gate-opening
+      // tick does not count or notify observers twice.
       scene.incrementRenderId();
-      (scene as unknown as { _frameId: number })._frameId++;
       camera.update();
-      scene.onBeforeRenderObservable.notifyObservers(scene);
-      if (!antialiasing.snapshot().pending && ensureScenePassTarget(scene)) {
+      antialiasing.stepPending();
+      const pendingAA = antialiasing.snapshot().pending;
+      if (!pendingAA && ensureScenePassTarget(scene)) {
         const sceneAssembled =
           initialStateApplied &&
           !crewOutfit?.pending &&
           (stationVessel?.station.settled() ?? true) &&
           (vesselPresented || !(options.construction || options.station));
-        if (sceneAssembled && resolveScenePassTarget(scene).ready) {
+        const targetReady = resolveScenePassTarget(scene).ready;
+        if (sceneAssembled && targetReady) {
           worldPipelinePrewarm.enqueueFirstView("first-view");
           firstViewEnqueued = true;
           const targetRev = worldPipelinePrewarm.targetRevision();
@@ -4971,16 +5006,21 @@ async function buildWorld(
           }
           worldPipelinePrewarm.preferHelm(helmNext);
           worldPipelinePrewarm.stepLoading();
-          if (
-            firstViewEnqueued &&
-            scene.isReady() &&
-            worldPipelinePrewarm.pendingForTag("first-view").total === 0
-          ) {
-            firstViewPipelinesReady = true;
-          }
+          firstViewLatch.update({
+            pendingAA,
+            targetReady: resolveScenePassTarget(scene).ready,
+            targetRevision: worldPipelinePrewarm.targetRevision(),
+            enqueued: firstViewEnqueued,
+            sceneReady: scene.isReady(),
+            firstViewPending:
+              worldPipelinePrewarm.pendingForTag("first-view").total,
+          });
+        } else {
+          firstViewLatch.invalidate();
         }
+      } else {
+        firstViewLatch.invalidate();
       }
-      scene.onAfterRenderObservable.notifyObservers(scene);
     } else if (firstFrame || !lastPicture.draw(frameStarted, resized)) {
       drawScene();
     }
@@ -5062,6 +5102,7 @@ async function buildWorld(
       onReady("Vessel ready");
       presentationFrames.ready();
     } else if (holdFirstWebGPUDraw) {
+      notifyFramePassed(scene);
       kickBack?.();
     }
   };

@@ -728,6 +728,14 @@ function install(
     set,
     reset: () => set({ ...ANTIALIASING_DEFAULTS }),
     resetHistory,
+    /** Advance pending AA bundle promotion and pass order without notifying scene render observers
+     * (used during held WebGPU loading ticks before the first real draw). */
+    stepPending() {
+      if (disposed) return;
+      promotePending(true);
+      recheckOffBypass();
+      order();
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

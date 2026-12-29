@@ -70,3 +70,106 @@ export function pausePartialDraws() {
     return false;
   };
 }
+
+export interface FirstViewLatchInput {
+  pendingAA: boolean;
+  targetReady: boolean;
+  targetRevision: number;
+  enqueued: boolean;
+  sceneReady: boolean;
+  firstViewPending: number;
+}
+
+export interface FirstViewLatchOpenInput {
+  nowMs: number;
+  pendingAA: boolean;
+  targetReady: boolean;
+  targetRevision: number;
+  firstViewPending: number;
+  nextViewPending: number;
+  nextViewBudgetMs: number;
+}
+
+/** Tracks whether first-view WebGPU pipelines finished for the current prepared target revision.
+ * Invalidates automatically when AA becomes pending, the render target is not ready, or the
+ * target revision changes (resize / quality / AA change during the next-view window). */
+export function createFirstViewPipelineLatch() {
+  let readyRev: number | undefined;
+  let readyAt: number | undefined;
+
+  const invalidate = () => {
+    readyRev = undefined;
+    readyAt = undefined;
+  };
+
+  return {
+    invalidate,
+    isReady(
+      targetRevision: number,
+      pendingAA: boolean,
+      targetReady: boolean,
+    ): boolean {
+      if (pendingAA || !targetReady || readyRev !== targetRevision) {
+        if (readyRev !== undefined) invalidate();
+        return false;
+      }
+      return true;
+    },
+    update(input: FirstViewLatchInput): boolean {
+      if (
+        input.pendingAA ||
+        !input.targetReady ||
+        (readyRev !== undefined && input.targetRevision !== readyRev)
+      ) {
+        invalidate();
+        return false;
+      }
+      if (input.enqueued && input.sceneReady && input.firstViewPending === 0) {
+        readyRev = input.targetRevision;
+        return true;
+      }
+      invalidate();
+      return false;
+    },
+    canOpen(input: FirstViewLatchOpenInput): boolean {
+      if (
+        input.pendingAA ||
+        !input.targetReady ||
+        readyRev === undefined ||
+        input.targetRevision !== readyRev
+      ) {
+        if (
+          input.pendingAA ||
+          !input.targetReady ||
+          (readyRev !== undefined && input.targetRevision !== readyRev)
+        ) {
+          invalidate();
+        }
+        return false;
+      }
+      if (input.firstViewPending > 0) return false;
+      readyAt ??= input.nowMs;
+      if (input.nextViewPending === 0) return true;
+      return input.nowMs - readyAt >= input.nextViewBudgetMs;
+    },
+    waitingForNextView(
+      nowMs: number,
+      targetRevision: number,
+      pendingAA: boolean,
+      targetReady: boolean,
+      nextViewPending: number,
+      nextViewBudgetMs: number,
+    ): boolean {
+      if (
+        pendingAA ||
+        !targetReady ||
+        readyRev !== targetRevision ||
+        nextViewPending <= 0 ||
+        readyAt === undefined
+      ) {
+        return false;
+      }
+      return nowMs - readyAt < nextViewBudgetMs;
+    },
+  };
+}
