@@ -76,6 +76,8 @@ export interface PrefabShipViewHandle {
   setInterior(interior: boolean): void;
   /** While `draw` runs, hull and roof are closed: see `PrefabShipView`. */
   withHullClosed(draw: () => void): void;
+  /** What stands in one of its two views, also while the other one is shown. */
+  meshesOf(view: "deck" | "flight"): AbstractMesh[];
   setDormant(dormant: boolean): void;
   /** Progressively compile shaders on inactive view banks without blocking startup or switches. */
   warmInactiveBank?(budget?: number): boolean;
@@ -945,6 +947,7 @@ export async function loadPrefabShipPresentation(
         }
         return warmBank(budget);
       },
+      meshesOf: (side) => view.meshesOf?.(side) ?? [],
       withHullClosed: (draw) =>
         view.withHullClosed ? view.withHullClosed(draw) : draw(),
       setInterior(next) {
