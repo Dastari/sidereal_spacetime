@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { drawComponent } from "./component-preview";
+import { componentRaster, drawComponent } from "./component-preview-raster";
 
 test("a picture shows the front of a piece, and what stands behind its glass", () => {
   const wall = (z: number, half: number) => [
@@ -88,4 +88,48 @@ test("a poster shows its print, and nothing where the print is clear", () => {
   expect(whole.red).toBeGreaterThan(1000);
   expect(whole.blue).toBeGreaterThan(1000);
   expect(look(true)).toEqual({ ...whole, blue: 0 });
+});
+
+test("the worker keeps the geometry while a part moves, changes tint and gets a print", () => {
+  const points = new Float32Array([-1, 1, 0, 1, 1, 0, 1, -1, 0]);
+  const part = {
+    points,
+    indices: new Uint32Array([0, 1, 2]),
+    paint: {
+      data: new Uint8Array(12).fill(255),
+      format: [4, 5121, 0, 4, true, 3] as const,
+    },
+  };
+  const render = componentRaster([part, part]);
+  const pose = (x: number, red: number) => ({
+    matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1],
+    tint: [red, 0, 0, 0, 0, 0, 1],
+  });
+  const first = render({ turns: 0, frame: [pose(0, 1), pose(0, 1)] });
+  const red = (pixels: Uint8ClampedArray) =>
+    pixels.filter((v, i) => i % 4 === 0 && v > 100).length;
+  const before = red(first);
+  expect(before).toBeGreaterThan(0);
+  const moved = render({
+    turns: 0,
+    frame: [pose(0, 0), pose(3, 1)],
+    pixels: first,
+  });
+  expect(moved).toBe(first);
+  expect(red(moved)).toBeLessThan(before);
+  expect(red(moved)).toBeGreaterThan(0);
+  const clear = render({
+    turns: 0,
+    frame: [pose(0, 0), pose(3, 1)],
+    prints: [
+      {
+        part: 1,
+        print: {
+          cutOut: true,
+          paint: { width: 1, height: 1, data: [255, 255, 255, 0] },
+        },
+      },
+    ],
+  });
+  expect(red(clear)).toBe(0);
 });

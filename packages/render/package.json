@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./interface-work": "./src/interface-work.ts",
     "./canvas-texture": "./src/canvas-texture.ts",
+    "./object-on-screen": "./src/object-on-screen.ts",
     "./screen-pixels": "./src/screen-pixels.ts",
     "./world-screens/drawing": "./src/world-screens/drawing.ts",
     "./world-screens/page-screens": "./src/world-screens/page-screens.ts",
