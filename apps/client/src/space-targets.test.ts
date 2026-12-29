@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
 import type { DbConnection } from "@sidereal/net";
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_PLAN,
+  NELCYNDA_PLAN,
+  NELCYNDA_V2,
+} from "@sidereal/content/station-plan";
 import {
   commsContacts,
   listTargets,
@@ -565,5 +569,30 @@ it("describes collar access without assuming an old station size or number of lo
         value: welcome ? "Within 3 km" : "Pass required",
       },
     ]);
+  }
+});
+
+it("counts ship berths and the largest accepted class on the visible revision", () => {
+  for (const [plan, value] of [
+    [NELCYNDA_V2, "3 · up to M"],
+    [NELCYNDA_PLAN, "4 · up to XL"],
+  ] as const) {
+    const c = world({
+      visibleStations: table("stationId", [
+        {
+          stationId: "k",
+          name: plan.name,
+          planId: plan.id,
+          planRevision: plan.revision,
+          systemId: "s",
+          x: 1200,
+          y: 0,
+          heading: 0,
+        },
+      ]),
+    });
+    expect(
+      targetDetails(c, "space:station:k", from, places)?.stats,
+    ).toContainEqual({ label: "Berths", value });
   }
 });

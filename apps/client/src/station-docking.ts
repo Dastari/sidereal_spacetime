@@ -40,6 +40,7 @@ import {
   collarExtension,
   berthOffers,
   berthRefusal,
+  largestBerthClass,
   berthState,
   fitBerth,
   motionInStation,
@@ -751,12 +752,13 @@ export function dockingPanel(
   const flies = fliesIn(db, shipId),
     offersKey = `${host.stationId}@${shipId}`;
   const background = db.ownBackground?.iter().next().value;
+  const largest = !claim && largestBerthClass(plan);
   const base = {
     stationId: host.stationId,
     station:
-      background?.returnStationId === host.stationId
-        ? host.name + " · Home"
-        : host.name,
+      host.name +
+      (background?.returnStationId === host.stationId ? " · Home" : "") +
+      (largest ? ` (up to ${largest})` : ""),
     rangeM: Math.hypot(motion.x - middle.x, motion.y - middle.y),
     pending: request.pending,
     watchCheck: plan.id === "keystone" && background?.watchCheck,
