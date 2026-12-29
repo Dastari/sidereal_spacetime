@@ -6,8 +6,12 @@ import { qualityOf } from "./quality-presets";
  */
 import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { pointsOf, replacePoints } from "./compact-geometry";
+import { loadSimplifier, simplifyAttributeMesh } from "./mesh-simplify";
+
+export { loadSimplifier };
 
 /** Above this many dots for a metre the near version shows. The game starts at 45
  * on a screen of 1080 lines and ends at 270. */
@@ -146,6 +150,39 @@ const nearParts = new WeakMap<Mesh, { vertices: number; indices: number }>();
 /** How much of the buffers of a mesh is its near version, when a far one lies behind it. */
 export const nearPartOf = (mesh: Mesh) => nearParts.get(mesh);
 
+/**
+ * Wires near/far submesh ranges on a mesh whose buffers already contain
+ * `[near..., far...]`, avoiding an extra unpack + merge + repack + GPU upload.
+ */
+export function attachPrebuiltFarVersion(
+  mesh: Mesh,
+  nearVertices: number,
+  nearIndices: number,
+  minimum: Vector3,
+  maximum: Vector3,
+) {
+  const total = mesh.getTotalVertices(),
+    ranges = {
+      near: [0, nearVertices, 0, nearIndices],
+      far: [
+        nearVertices,
+        total - nearVertices,
+        nearIndices,
+        mesh.getTotalIndices() - nearIndices,
+      ],
+    } as const;
+  const show = (which: "near" | "far") => {
+    const part = mesh.subMeshes[0]!;
+    [part.verticesStart, part.verticesCount, part.indexStart, part.indexCount] =
+      ranges[which];
+  };
+  nearParts.set(mesh, { vertices: nearVertices, indices: nearIndices });
+  // The size of the thing is that of its near version.
+  mesh.buildBoundingInfo(minimum, maximum);
+  show("near");
+  watchDetail(mesh.getScene(), mesh, (close) => show(close ? "near" : "far"));
+}
+
 /** Adds the far version to a mesh of one part. Both lie in the same buffers and
  * only the range that is drawn changes, so copies, picking and paint stay one. */
 export function addFarVersion(mesh: Mesh, far: VertexData) {
@@ -154,26 +191,7 @@ export function addFarVersion(mesh: Mesh, far: VertexData) {
     indices = near.indices!.length,
     { minimum, maximum } = mesh.getBoundingInfo();
   replacePoints(mesh, near.merge(far, true));
-  const total = mesh.getTotalVertices(),
-    ranges = {
-      near: [0, vertices, 0, indices],
-      far: [
-        vertices,
-        total - vertices,
-        indices,
-        mesh.getTotalIndices() - indices,
-      ],
-    } as const;
-  const show = (which: "near" | "far") => {
-    const part = mesh.subMeshes[0]!;
-    [part.verticesStart, part.verticesCount, part.indexStart, part.indexCount] =
-      ranges[which];
-  };
-  nearParts.set(mesh, { vertices, indices });
-  // The size of the thing is that of its near version.
-  mesh.buildBoundingInfo(minimum, maximum);
-  show("near");
-  watchDetail(mesh.getScene(), mesh, (close) => show(close ? "near" : "far"));
+  attachPrebuiltFarVersion(mesh, vertices, indices, minimum, maximum);
 }
 
 const plainer = new WeakMap<Mesh, VertexData>();
@@ -187,17 +205,6 @@ export async function makeFarForJoining(mesh: Mesh, triangles: number) {
     plainer.set(mesh, far);
 }
 
-let simplifier: Promise<
-  (typeof import("meshoptimizer/simplifier"))["MeshoptSimplifier"] | undefined
->;
-/** What thins out triangles, or undefined where that is not possible. */
-export const loadSimplifier = () =>
-  (simplifier ??= import("meshoptimizer/simplifier")
-    .then(async ({ MeshoptSimplifier }) => {
-      await MeshoptSimplifier.ready;
-      return MeshoptSimplifier.supported ? MeshoptSimplifier : undefined;
-    })
-    .catch(() => undefined));
 /** A far version made on the spot, for things that are put together in the game.
  * Undefined where that is not possible; the near version then stays. */
 export async function plainerVersion(data: VertexData, triangles: number) {
@@ -205,42 +212,19 @@ export async function plainerVersion(data: VertexData, triangles: number) {
     { positions, normals, colors, indices } = data;
   if (!tool || !positions || !normals || !colors || !indices) return undefined;
   const wanted = Math.round(triangles) * 3;
-  if (indices.length <= wanted) return undefined;
-  const count = positions.length / 3,
-    // Side and colour count as much as shape: a stripe must not run into its neighbour.
-    looks = new Float32Array(count * 6);
-  for (let i = 0; i < count; i++)
-    for (let k = 0; k < 3; k++) {
-      looks[i * 6 + k] = normals[i * 3 + k]!;
-      looks[i * 6 + 3 + k] = colors[i * 4 + k]!;
-    }
-  const [kept] = tool.simplifyWithAttributes(
-    Uint32Array.from(indices),
-    Float32Array.from(positions),
-    3,
-    looks,
-    6,
-    [0.15, 0.15, 0.15, 0.6, 0.6, 0.6],
-    null,
+  const simplified = simplifyAttributeMesh(
+    tool,
+    indices,
+    positions,
+    normals,
+    colors,
     wanted,
-    0.05,
-    ["Permissive", "Prune"],
   );
-  // Only the points that are left.
-  const to = new Int32Array(count).fill(-1),
-    order: number[] = [];
+  if (!simplified) return undefined;
   const far = new VertexData();
-  far.indices = Array.from(kept, (v) => {
-    if (to[v]! < 0) to[v] = order.push(v) - 1;
-    return to[v]!;
-  });
-  const take = (from: ArrayLike<number>, size: number) =>
-    Float32Array.from(
-      { length: order.length * size },
-      (_, i) => from[order[Math.floor(i / size)]! * size + (i % size)]!,
-    );
-  far.positions = take(positions, 3);
-  far.normals = take(normals, 3);
-  far.colors = take(colors, 4);
+  far.positions = simplified.positions;
+  far.normals = simplified.normals;
+  far.colors = simplified.colors;
+  far.indices = simplified.indices;
   return far;
 }

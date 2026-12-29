@@ -16,6 +16,7 @@ import { stationSeatPresentation } from "../crew/seat-presentation";
 import type { StationView } from "../station/station-view";
 import type { createShopKeepers } from "../station-shops/keeper";
 import type { StationPeople } from "./people";
+import { canPreparePeopleAhead } from "./people-budget";
 
 /** How much higher the chest of a sleeper goes, and the pace of it. */
 const BREATH = 0.02,
@@ -24,8 +25,10 @@ const BREATH = 0.02,
 export function attachStationPosts(
   scene: Scene,
   view: StationView,
-  people: Pick<StationPeople, "add" | "place">,
-  bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake">,
+  people: Pick<StationPeople, "add" | "place"> &
+    Partial<Pick<StationPeople, "aheadPriority" | "upcoming">>,
+  bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake"> &
+    Partial<Pick<ReturnType<typeof createShopKeepers>, "prewarm" | "isBusy">>,
 ) {
   const { station, rooms } = view;
   const posts = stationPosts(station.plan).flatMap((post) => {
@@ -49,14 +52,14 @@ export function attachStationPosts(
   type One = (typeof posts)[number];
   /** Dressing, or in their place. */
   const filled = new Set<One>(),
-    seen = new Set<One>();
+    postNpcIds = new Set(posts.map((p) => p.npc.id)),
+    prewarmed = new Set<string>();
   let gone = false;
 
-  async function fill(one: One) {
+  async function fill(one: One, priority = 0) {
     const room = rooms.node(one.place.room);
     if (!room || filled.has(one)) return;
     filled.add(one);
-    seen.add(one);
     room.onDisposeObservable.addOnce(() => {
       filled.delete(one);
       one.still = undefined;
@@ -66,8 +69,15 @@ export function attachStationPosts(
       one.npc.look,
       one.seat,
       one.post.asleep,
+      {
+        priority,
+        wanted: () => !gone && !room.isDisposed(),
+      },
     );
-    if (!node) return;
+    if (!node) {
+      if (!room.isDisposed()) filled.delete(one);
+      return;
+    }
     // The room went while they dressed; a new one asks again.
     if (gone || room.isDisposed()) return node.dispose();
     const { x, y, facing } = one.place;
@@ -79,7 +89,21 @@ export function attachStationPosts(
 
   const stop = [
     rooms.onVisible((visible) => {
-      for (const one of posts) if (visible.has(one.place.room)) void fill(one);
+      const candidates: { one: One; priority: number }[] = [];
+      for (const one of posts) {
+        if (!visible.has(one.place.room) || filled.has(one)) continue;
+        candidates.push({
+          one,
+          priority:
+            people.aheadPriority?.(
+              one.place.deck,
+              [one.place.x, one.place.y],
+              true,
+            ) ?? 1,
+        });
+      }
+      candidates.sort((a, b) => a.priority - b.priority);
+      for (const { one, priority } of candidates) void fill(one, priority);
     }),
     ...posts.map((one) => {
       const { post, place, npc, seat } = one;
@@ -141,9 +165,103 @@ export function attachStationPosts(
       return changed;
     },
     still: (id: string) => posts.find(({ post }) => post.id === id)?.still,
-    /** Rooms that were let go and built again have their people back. */
+    /**
+     * Dress visible posts immediately, and when budgets allow (never under
+     * loading cover, never within 5 s of a view change, never on Low quality /
+     * phones), prepare at most ONE person from ONE room ahead of the walking
+     * direction while the queue is idle.
+     */
     look() {
-      for (const one of seen) void fill(one);
+      // Visible rooms always proceed immediately.
+      for (const one of posts) {
+        if (filled.has(one) || !rooms.visible.has(one.place.room)) continue;
+        const room = rooms.node(one.place.room);
+        if (!room || room.isDisposed()) continue;
+        const priority =
+          people.aheadPriority?.(
+            one.place.deck,
+            [one.place.x, one.place.y],
+            true,
+          ) ?? 1;
+        void fill(one, priority);
+      }
+      // Background ahead-of-walking preparation: strictly gated by existing
+      // budgets (`shaderBudget` / `viewCalm` / `build-budget`), at most ONE
+      // person in work and ONE room ahead.
+      if (!canPreparePeopleAhead(scene) || bodies.isBusy?.()) return;
+
+      if (!bodies.prewarm) return;
+      const roomBuilt = (roomId: string) => {
+        const n = rooms.node(roomId);
+        return !!n && !n.isDisposed();
+      };
+      // Pick the single highest-priority unopened person (which selects the
+      // single closest room ahead in the walking direction) and prewarm only
+      // their outfit/still cache entry so visible rooms always take priority.
+      let best:
+        | {
+            npcId: string;
+            look: One["npc"]["look"];
+            seat: One["seat"];
+            asleep: boolean;
+            priority: number;
+          }
+        | undefined;
+      for (const one of posts) {
+        if (
+          filled.has(one) ||
+          prewarmed.has(one.npc.id) ||
+          rooms.visible.has(one.place.room)
+        )
+          continue;
+        if (!roomBuilt(one.place.room)) continue;
+        const priority =
+          people.aheadPriority?.(
+            one.place.deck,
+            [one.place.x, one.place.y],
+            false,
+          ) ?? 100;
+        if (!best || priority < best.priority) {
+          best = {
+            npcId: one.npc.id,
+            look: one.npc.look,
+            seat: one.seat,
+            asleep: !!one.post.asleep,
+            priority,
+          };
+        }
+      }
+      if (people.upcoming) {
+        for (const { spot, priority } of people.upcoming(
+          roomBuilt,
+          rooms.visible,
+        )) {
+          if (spot.free || prewarmed.has(spot.npc.id)) continue;
+          if (postNpcIds.has(spot.npc.id)) {
+            const post = posts.find((p) => p.npc.id === spot.npc.id);
+            if (!post || filled.has(post)) continue;
+          }
+          if (!best || priority < best.priority) {
+            best = {
+              npcId: spot.npc.id,
+              look: spot.npc.look,
+              seat: spot.post.seat,
+              asleep: false,
+              priority,
+            };
+          }
+          // `upcoming` is sorted by priority; first eligible is the best room ahead.
+          break;
+        }
+      }
+      if (!best) return;
+      const npcIdKey = best.npcId;
+      prewarmed.add(npcIdKey);
+      void bodies
+        .prewarm(best.look, best.seat, best.priority, () => !gone, best.asleep)
+        .catch(() => {
+          prewarmed.delete(npcIdKey);
+        });
     },
     dispose() {
       gone = true;

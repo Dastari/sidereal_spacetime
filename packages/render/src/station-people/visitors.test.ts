@@ -6,7 +6,7 @@ import { stationPosts } from "@sidereal/sim/station-posts";
 import { visitorBerth } from "@sidereal/sim/station-shuttles";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { roundTimes, visitorGate } from "@sidereal/sim/station-visitors";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { PersonSpot } from "./people";
 import { attachStationVisitors } from "./visitors";
 
@@ -63,6 +63,46 @@ it("goes aboard and comes out of a ship at the gate, and waits there without one
     expect(out(next - 4000)).toBeCloseTo(5);
     expect(out(next - 1000)).toBeCloseTo(1.25);
     expect(out(next + 1000)).toBeLessThan(0);
+  } finally {
+    visitors.dispose();
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("uses prewarm instead of pose for visitors in unopened rooms", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
+    { round } = stationPosts(station.plan).find(
+      (post) => post.round && visitorBerth(station, post.round),
+    )! as { round: Parameters<typeof visitorGate>[0] },
+    room = new TransformNode("closed-room", scene),
+    pose = vi.fn(async () => undefined),
+    prewarm = vi.fn(async () => undefined);
+  vi.spyOn(scene, "getFrameId").mockReturnValue(1);
+  const visitors = attachStationVisitors(
+    scene,
+    {
+      station,
+      // No room is visible (all rooms unopened), while their nodes are built.
+      rooms: { visible: new Set<string>(), node: () => room },
+    } as unknown as Parameters<typeof attachStationVisitors>[1],
+    { add: () => () => {} },
+    {
+      pose,
+      prewarm,
+      wake: () => undefined,
+      isBusy: () => false,
+    } as never,
+    () => false,
+  );
+  try {
+    const { startMs, lengthMs } = roundTimes(round, Date.now());
+    // Midway through the round visitors are seated/standing in unopened rooms.
+    visitors.follow(startMs + lengthMs * 0.5);
+    expect(pose).not.toHaveBeenCalled();
+    expect(prewarm).toHaveBeenCalledTimes(1);
   } finally {
     visitors.dispose();
     scene.dispose();
