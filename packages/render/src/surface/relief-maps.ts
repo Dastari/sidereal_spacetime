@@ -104,7 +104,7 @@ function scratches(count: number, seed: number, long: number): Field {
       dx: Math.cos(turn),
       dy: Math.sin(turn),
       reach,
-      wide: 0.0016 + 0.0028 * dice(i, 5, seed) ** 3,
+      wide: 0.0031 + 0.0018 * dice(i, 5, seed) ** 3,
       deep: 0.35 + 0.65 * dice(i, 6, seed),
     };
   });
@@ -116,9 +116,11 @@ function scratches(count: number, seed: number, long: number): Field {
         y = near(v - l.y),
         along = x * l.dx + y * l.dy;
       if (Math.abs(along) > l.reach) continue;
+      // Towards its ends a scratch gets flatter, never narrower than a point of the picture: that would be dots.
       const off = Math.abs(x * l.dy - y * l.dx),
-        thin = l.wide * (1 - (along / l.reach) ** 2);
-      if (off < thin) most = Math.max(most, l.deep * (1 - off / thin));
+        fade = 1 - (along / l.reach) ** 2;
+      if (off < l.wide)
+        most = Math.max(most, l.deep * fade * (1 - off / l.wide));
     }
     return most;
   };
