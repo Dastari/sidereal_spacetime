@@ -1,5 +1,8 @@
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { Scene } from "@babylonjs/core/scene";
 import { SHIP_PLANS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
@@ -9,8 +12,10 @@ import {
 } from "@sidereal/sim/gun-locker";
 import { FITTED_STORAGE } from "@sidereal/sim/fitted-storage";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { rackFinishes, rackThings } from "./rack-display";
 import { hung, seatIn, showingStorageOf } from "./ship-racks";
+import * as goods from "./station-shops/goods";
 
 const catalog = defaultPrefabComponentCatalog();
 
@@ -75,4 +80,50 @@ it("stands a thing on its own board of the shelf of finds, inside its bay", () =
     ["upper", "lower"].flatMap((board) => [-1, 0, 1].map((x) => [x, board])),
   );
   expect(seatIn(FINDS_SHELF_DESIGN, "elsewhere", { lit })).toBeUndefined();
+});
+
+it("coalesces rack item arrivals into one rebuild instead of one per item", async () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  const pending: Array<() => void> = [];
+  const loadSpy = vi.spyOn(goods, "loadGood").mockImplementation(
+    (s) =>
+      new Promise((resolve) => {
+        pending.push(() =>
+          resolve({
+            parts: [CreateBox("good-part", { size: 0.2 }, s)],
+          } as never),
+        );
+      }),
+  );
+  try {
+    const finishes = rackFinishes(scene, "test-rack");
+    let rebuilds = 0;
+    const things = rackThings(scene, finishes, () => rebuilds++);
+    for (const id of ["compact-carbine", "beam-rifle", "rail-rifle"]) {
+      things.model(id);
+    }
+    expect(things.pending()).toBe(3);
+
+    // First two resolve while the third is still in flight: no premature rebuild.
+    pending[0]!();
+    await Promise.resolve();
+    await Promise.resolve();
+    pending[1]!();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(rebuilds).toBe(0);
+    expect(things.pending()).toBe(1);
+
+    // Last item settles: exactly one coalesced rebuild runs.
+    pending[2]!();
+    await things.ready();
+    expect(things.pending()).toBe(0);
+    expect(rebuilds).toBe(1);
+    things.dispose();
+  } finally {
+    loadSpy.mockRestore();
+    scene.dispose();
+    engine.dispose();
+  }
 });

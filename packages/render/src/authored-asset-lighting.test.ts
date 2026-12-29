@@ -141,6 +141,10 @@ test("generic standalone object sockets follow accepted transforms, retain stabl
   const engine = new NullEngine(),
     scene = new Scene(engine);
   const parent = new TransformNode("standalone-object-world", scene);
+  const pad = new TransformNode("pad", scene);
+  parent.parent = pad;
+  const hull = new TransformNode("hull", scene);
+  hull.parent = parent;
   parent.position.set(100, 200, 300);
   const near = new Mesh("near-room-receiver", scene),
     otherRoom = new Mesh("other-room-receiver", scene);
@@ -167,7 +171,9 @@ test("generic standalone object sockets follow accepted transforms, retain stabl
   const sources = getAuthoredAssetLightSources(scene);
   expect(sources).toHaveLength(1);
   expect(sources[0].position).toMatchObject({ x: 113, y: 222, z: 329 });
+  hull.computeWorldMatrix();
   expect(getAuthoredAssetLightSources(scene)[0].apply).toBe(sources[0].apply);
+  expect(hull.isSynchronized()).toBe(true);
   expect(rig.lights[0].includedOnlyMeshes).toHaveLength(1);
   expect(rig.lights[0].includedOnlyMeshes[0]).toBe(near);
   expect(rig.lights[0].includedOnlyMeshes).not.toContain(otherRoom);
@@ -177,6 +183,8 @@ test("generic standalone object sockets follow accepted transforms, retain stabl
   expect(rig.lights[0].falloffType).toBe(Light.FALLOFF_STANDARD);
   parent.position.x += 10;
   expect(getAuthoredAssetLightSources(scene)[0].position.x).toBe(123);
+  pad.position.y = -4;
+  expect(getAuthoredAssetLightSources(scene)[0].position.y).toBe(218);
   rig.setEnabled(false);
   expect(getAuthoredAssetLightSources(scene)[0].eligible).toBe(false);
   expect(rig.lights[0].isEnabled()).toBe(false);

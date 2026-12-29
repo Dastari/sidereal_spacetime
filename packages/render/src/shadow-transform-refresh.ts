@@ -396,7 +396,7 @@ export function createShadowCasterTransformCache() {
       // Inspect only a few owned roots here; avoid leaf qualification overhead
       // on frames where nothing could be skipped.
       let moving = false;
-      const roots = createOwnedTransformRefresh();
+      const roots = createOwnedTransformRefresh(determinants);
       for (const bank of banks) {
         let written = false;
         for (let node: Node | null = bank.root; node; node = node.parent) {
@@ -468,7 +468,9 @@ export function createShadowCasterTransformCache() {
           return recordDirty(casters, banks, true);
         }
       }
-      const refresh = createOwnedTransformRefresh(),
+      // Reuse the checked scales here too. Forcing the shared ship frame
+      // for each live caster dirties the bank we just established was still.
+      const refresh = createOwnedTransformRefresh(determinants),
         dirty = new Set<OwnedBank>();
       for (const bank of banks) {
         let previous = history.get(bank);

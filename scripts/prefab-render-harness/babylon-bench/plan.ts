@@ -51,8 +51,11 @@ export function plan(query: URLSearchParams) {
           quality,
           sample: "1",
         });
-        for (const key of switches)
+        for (const key of switches) {
+          // Leave both arms on the game's default unless comparing shader languages.
+          if (key === "wgsl" && !query.has(key)) continue;
           params.set(key, candidate && query.get(key) === "1" ? "1" : "0");
+        }
         // Ship glow clipping is on by default. Compare against the full blur and merge.
         if (candidate && query.get("glowClip") === "0")
           params.set("glowClip", "0");

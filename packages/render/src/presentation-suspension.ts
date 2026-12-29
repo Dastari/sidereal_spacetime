@@ -6,6 +6,10 @@ export function createPresentationFrameGate(isSuspended?: () => boolean) {
     ready() {
       usableFrameDelivered = true;
     },
+    /** Re-arm the gate for a fresh covered entry (e.g. second character or new vessel). */
+    reset() {
+      usableFrameDelivered = false;
+    },
     wrap(renderFrame: () => void) {
       return () => {
         if (usableFrameDelivered && isSuspended?.()) return;

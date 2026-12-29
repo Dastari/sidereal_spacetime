@@ -78,6 +78,7 @@ export function canvasFont(size: number, role: CanvasTypeface = "label") {
 }
 
 const loading = new WeakMap<FontFaceSet, Promise<unknown>>();
+const settled = new WeakSet<FontFaceSet>();
 /** Overlay and game may mount in succession. Don't duplicate faces or block
  * entry if a font fails to load. Repaint once the primary faces have settled. */
 export function loadCanvasFonts(fonts = document.fonts) {
@@ -105,18 +106,21 @@ export function loadCanvasFonts(fonts = document.fonts) {
       }),
     );
     loading.set(fonts, ready);
+    void ready.then(() => settled.add(fonts));
   }
   return ready;
 }
 
-/** Calls `changed` once the fonts have settled, and again when characters of
- * a `more` file have arrived. Returns the end of it. */
+/** A page created after the primary faces settled already used them for its
+ * first paint. Only earlier pages may have used a fallback. All pages still
+ * need to paint again when a file of rarer characters arrives. */
 export function watchCanvasFonts(changed: () => void) {
   const fonts = globalThis.document?.fonts;
+  const waiting = !settled.has(fonts);
   let watching = true;
   void loadCanvasFonts().then(() => {
     if (!watching) return;
-    changed();
+    if (waiting) changed();
     fonts?.addEventListener?.("loadingdone", changed);
   });
   return () => {

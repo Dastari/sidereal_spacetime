@@ -205,9 +205,10 @@ export function jointVertices(
       send("position", positions, offset, offset + p.length);
       if (directions) send("normal", directions, offset, offset + p.length);
     }
-    if (!changed || piecewise) return;
+    if (!changed || piecewise) return changed;
     mesh.updateVerticesData("position", positions, true);
     if (directions) mesh.updateVerticesData("normal", directions);
+    return changed;
   };
 }
 

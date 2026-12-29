@@ -63,9 +63,39 @@ afterEach(() => {
   engine.dispose();
 });
 
-it("starts building an in-sight station under the loading cover without 3 ms slicing and never blocks on broken plans", () => {
+it("runs the worker inside prepareEntry/readyForEntry/stopLoading and ignores late replies after cancellation", () => {
   const camera = new FreeCamera("cam", new Vector3(0, 200, 0), scene);
-  const ext = createStationExteriors(scene, { fadeInMs: 600 });
+  const doc = pinnedStationPlan(TUMBE_PLAN.id, TUMBE_PLAN.revision)!;
+  const compiled = compileStation(doc.plan, doc.furnish);
+  const pieces = createStationPieces();
+  const quick = buildExteriorQuickFar(compiled);
+  const { near, far } = buildExteriorPacked(compiled, pieces);
+  const posted: number[] = [];
+  const cancelled: number[] = [];
+  let onMsg: ((ev: MessageEvent) => void) | null = null;
+  const fakeWorker = {
+    set onmessage(fn: ((ev: MessageEvent) => void) | null) {
+      onMsg = fn;
+    },
+    get onmessage() {
+      return onMsg;
+    },
+    onerror: null,
+    onmessageerror: null,
+    postMessage(msg: { kind: string; id?: number; request?: { id: number } }) {
+      if (msg.kind === "build" && msg.request) posted.push(msg.request.id);
+      if (msg.kind === "cancel" && msg.id !== undefined) cancelled.push(msg.id);
+    },
+    terminate: vi.fn(),
+  };
+  const ext = createStationExteriors(scene, {
+    worker: true,
+    workerClient: createExteriorWorkerClient({
+      createWorker: () => fakeWorker as unknown as Worker,
+    }),
+    pieces,
+    fadeInMs: 600,
+  });
   const pose = {
     id: "outpost-1",
     planId: TUMBE_PLAN.id,
@@ -82,10 +112,24 @@ it("starts building an in-sight station under the loading cover without 3 ms sli
     y: 200,
     heading: 0,
   };
-  let now = 1000;
-  const spy = vi.spyOn(performance, "now").mockImplementation(() => (now += 5));
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
-    // Under cover (`opened=false`, `cover=true`), builds to completion in one tick without 3 ms slicing.
+    ext.prepareEntry([pose, broken], { x: 0, y: 0 });
+    vi.advanceTimersByTime(10);
+    expect(posted).toHaveLength(1);
+    // Waiting on worker before 4 s cap, released at 4 s cap.
+    expect(ext.readyForEntry(100, 3999)).toBe(false);
+    expect(ext.readyForEntry(100, 4100)).toBe(true);
+
+    // Deliver worker replies while under cover -> full visibility on first picture (no quickFar).
+    const id = posted[0]!;
+    const deliver = (data: unknown) =>
+      fakeWorker.onmessage?.({ data } as MessageEvent);
+    deliver({ kind: "quickFar", id, data: quick });
+    deliver({ kind: "near", id, data: near });
+    deliver({ kind: "far", id, data: { ...far } });
+    vi.advanceTimersByTime(10);
+    // Covered update presents the assembled station before opening.
     ext.update(
       [pose, broken],
       { x: 0, y: 0 },
@@ -94,25 +138,33 @@ it("starts building an in-sight station under the loading cover without 3 ms sli
       720,
       { x: 0, y: 0 },
       false,
-      false,
-      false,
-      Date.now(),
-      false,
-      false,
-      undefined,
-      true,
     );
     const root = ext.root("outpost-1");
     expect(root).toBeDefined();
     expect(root!.isEnabled()).toBe(true);
-    // Built under cover -> already full visibility (no post-entry fade-in).
-    const shell = scene.getMeshByName("station-exterior:shell")!;
-    expect(shell.visibility).toBe(1);
-    // Broken station never causes entryReady to return false.
-    expect(ext.entryReady([broken], { x: 0, y: 0 })).toBe(true);
+    expect(scene.getMeshByName("station-exterior:far:quick")).toBeNull();
+    expect(scene.getMeshByName("station-exterior:shell")!.visibility).toBe(1);
+    expect(ext.readyForEntry(100, 200)).toBe(true);
+    ext.stopLoading();
+    expect(vi.getTimerCount()).toBe(0);
+
+    // Interrupted build: departing mid-worker-build cancels the job and late replies leave nothing behind.
+    const pose2 = { ...pose, id: "outpost-2" };
+    ext.update([pose2], { x: 0, y: 0 }, undefined, camera, 720);
+    expect(posted).toHaveLength(2);
+    const id2 = posted[1]!;
+    const meshesBeforeLeave = scene.meshes.length;
+    ext.update([], { x: 0, y: 0 }, undefined, camera, 720);
+    expect(cancelled).toContain(id2);
+    deliver({ kind: "quickFar", id: id2, data: quick });
+    deliver({ kind: "near", id: id2, data: near });
+    deliver({ kind: "far", id: id2, data: { ...far } });
+    ext.update([], { x: 0, y: 0 }, undefined, camera, 720);
+    expect(ext.root("outpost-2")).toBeUndefined();
+    expect(scene.meshes.length).toBeLessThanOrEqual(meshesBeforeLeave);
   } finally {
-    spy.mockRestore();
     ext.dispose();
+    vi.useRealTimers();
   }
 });
 
@@ -654,6 +706,7 @@ it("handles SecurityError on Worker construction without leaks, published baseRe
       heading: 0,
     };
     expect(() => {
+      ext.prepareEntry([pose], { x: 0, y: 0 });
       for (let i = 0; i < 3; i++)
         ext.update(
           [pose],
@@ -663,13 +716,6 @@ it("handles SecurityError on Worker construction without leaks, published baseRe
           720,
           { x: 0, y: 0 },
           false,
-          false,
-          false,
-          Date.now(),
-          false,
-          false,
-          undefined,
-          true,
         );
     }).not.toThrow();
     ext.dispose();

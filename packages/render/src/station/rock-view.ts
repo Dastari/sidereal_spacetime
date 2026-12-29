@@ -21,15 +21,11 @@ export function createStationRock(
   parent: TransformNode,
   plan: StationPlan,
   drift: StationDrift | undefined,
+  resources: { dispose(): void }[],
 ) {
   const works = worksPlan(plan);
   if (!works) return;
-  let builder: ReturnType<typeof createRockBuilder>;
-  try {
-    builder = createRockBuilder();
-  } catch {
-    return;
-  }
+  const builder = createRockBuilder();
   const material = rockMaterial(scene);
   fadeableMaterial(material);
   // Where a sharp edge folds the skin over one would look through it into the dark. Every corner knows
@@ -39,6 +35,7 @@ export function createStationRock(
     far: Mesh | undefined,
     away = false,
     hidden = false,
+    failed = false,
     news = false;
   const show = () => {
     near?.setEnabled(!hidden && !away);
@@ -51,38 +48,44 @@ export function createStationRock(
     news = true;
     return mesh;
   };
-  try {
-    builder.build(
-      { kind: "works", works, step: FAR_STEP_M, drift: [] },
-      () => 0,
-      ([body]) => {
-        far = take(body, parent);
-        if (far) far.name = "station-exterior:rock:far";
-        show();
-      },
-    );
-    builder.build(
-      {
-        ...{ kind: "works", works, step: NEAR_STEP_M },
-        drift: (drift?.groups ?? []).map(({ middle, stones }) => ({
-          middle,
-          stones,
-        })),
-      },
-      () => 1,
-      ([body, ...loose]) => {
-        near = take(body, parent);
-        if (near) near.name = "station-exterior:rock";
-        loose.forEach((rock, i) => take(rock, drift!.groups[i]!.node));
-        show();
-        builder.dispose();
-      },
-    );
-  } catch {
-    builder.dispose();
-    material.dispose();
-    return;
-  }
+  // Own the in-flight jobs even if posting one throws, or the station
+  // disappears before its shell iterator returns.
+  resources.push({
+    dispose() {
+      builder.dispose();
+      near?.dispose();
+      far?.dispose();
+      material.dispose();
+    },
+  });
+  builder.build(
+    { kind: "works", works, step: FAR_STEP_M, drift: [] },
+    () => 0,
+    ([body]) => {
+      far = take(body, parent);
+      failed ||= !far;
+      if (far) far.name = "station-exterior:rock:far";
+      show();
+    },
+  );
+  builder.build(
+    {
+      ...{ kind: "works", works, step: NEAR_STEP_M },
+      drift: (drift?.groups ?? []).map(({ middle, stones }) => ({
+        middle,
+        stones,
+      })),
+    },
+    () => 1,
+    ([body, ...loose]) => {
+      near = take(body, parent);
+      failed ||= !near;
+      if (near) near.name = "station-exterior:rock";
+      loose.forEach((rock, i) => take(rock, drift!.groups[i]!.node));
+      show();
+      builder.dispose();
+    },
+  );
   return {
     /** True once after some of it has come. */
     show(next: { far: boolean; hidden: boolean }) {
@@ -97,11 +100,8 @@ export function createStationRock(
     get ready() {
       return !!near;
     },
-    dispose() {
-      builder.dispose();
-      near?.dispose();
-      far?.dispose();
-      material.dispose();
+    get failed() {
+      return failed;
     },
   };
 }

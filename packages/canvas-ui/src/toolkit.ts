@@ -1388,11 +1388,22 @@ export class CanvasUI {
     }
   }
   /** What stands beside things of the world goes with them in the same picture. */
-  private follow(now: number) {
-    const all = this.followPieces.map((id) => this.widgets.get(id));
+  private follow(now: number, changedIds?: readonly string[]) {
+    const ids = changedIds ?? this.followPieces;
+    const all = ids.map((id) => this.widgets.get(id));
     if (!all.length || !all.every(Boolean)) return false;
     for (const widget of all) widget!.due = now;
     return true;
+  }
+  /** The widget whose registered hits own `id`, if any. */
+  private pieceOwningHit(id: string): Widget | undefined {
+    if (!id || !this.widgets.size) return undefined;
+    const index = this.hits.findIndex((h) => h.id === id);
+    if (index < 0) return undefined;
+    for (const widget of this.widgets.values())
+      if (index >= widget.hit && index < widget.hit + widget.hits)
+        return widget;
+    return undefined;
   }
   private paintPiece(widget: Widget, now: number) {
     const { ink, hits, panels } = this,
@@ -1537,9 +1548,14 @@ export class CanvasUI {
   /** Read after `frameRevision`: what is drawn beside things of the world, such
    * as a tooltip on an object. It is painted again in the same frame. */
   followRevision?: () => string;
+  /** Per-piece revisions for parts that move with the world: only the piece
+   * whose own revision changed is repainted, without failing when another
+   * optional piece is absent. */
+  followByPiece?: () => Record<string, string>;
   /** The parts that show it, when they are pieces: only they are painted again. */
   followPieces: readonly string[] = [];
   private lastFollowRevision = "";
+  private lastPieceFollow = new Map<string, string>();
   /** Only with a surface: a plain canvas is not sent anywhere. */
   private ink?: ReturnType<typeof measureInk>;
   /** Read after `frameRevision`, so both can use the same readings. */
@@ -2003,20 +2019,34 @@ export class CanvasUI {
       this.active.y = this.pointer.y;
     }
     this.updateCursor();
+    const passiveChanged = this.passiveRegions?.some(
+      (r) =>
+        contains(r, before.x, before.y) !==
+        contains(r, this.pointer.x, this.pointer.y),
+    );
+    const hoverChanged = this.hover !== previousHover;
     if (
-      this.passiveRegions?.some(
-        (r) =>
-          contains(r, before.x, before.y) !==
-          contains(r, this.pointer.x, this.pointer.y),
-      ) ||
-      this.hover !== previousHover ||
+      passiveChanged ||
       // Something there follows the pointer. Otherwise it looks the same all over a control.
       (this.hover !== "" && this.pointerRead) ||
       !!this.active ||
       this.holding ||
       this.fluid
-    )
+    ) {
       this.invalidate();
+    } else if (hoverChanged) {
+      const prevWidget = this.pieceOwningHit(previousHover);
+      const nextWidget = this.pieceOwningHit(this.hover);
+      const prevCovered = !previousHover || !!prevWidget;
+      const nextCovered = !this.hover || !!nextWidget;
+      if (prevCovered && nextCovered && (prevWidget || nextWidget)) {
+        if (prevWidget) this.repaint(prevWidget.id, 0);
+        if (nextWidget && nextWidget !== prevWidget)
+          this.repaint(nextWidget.id, 0);
+      } else {
+        this.invalidate();
+      }
+    }
   };
   private afterMove = () => this.updateCursor();
   private up = (e: PointerEvent) => {
@@ -2783,6 +2813,16 @@ export class CanvasUI {
     if (projectionChanged) this.dirty = true;
     const follow = this.followRevision?.() ?? "";
     const followed = follow !== (this.lastFollowRevision ?? "");
+    const pieceFollow = this.followByPiece?.();
+    let changedFollowIds: string[] | undefined;
+    if (pieceFollow) {
+      for (const [id, rev] of Object.entries(pieceFollow))
+        if (this.lastPieceFollow.get(id) !== rev)
+          (changedFollowIds ??= []).push(id);
+      for (const id of this.lastPieceFollow.keys())
+        if (!(id in pieceFollow)) (changedFollowIds ??= []).push(id);
+    }
+    const pieceFollowed = !!changedFollowIds?.length;
     const w = Math.max(1, Math.round(this.canvas.clientWidth)),
       h = Math.max(1, Math.round(this.canvas.clientHeight));
     const pixelRatio = this.onGlass ? 1 : screenPixels(window.devicePixelRatio);
@@ -2816,10 +2856,22 @@ export class CanvasUI {
         if (due !== undefined) this.dirty = true;
     const now = performance.now(),
       pieces = !this.dirty && !this.part && !fluid && this.widgets?.size,
-      moved = followed && pieces ? this.follow(now) : !followed,
+      moved =
+        (followed ? (pieces ? this.follow(now) : false) : true) &&
+        (pieceFollowed
+          ? pieces
+            ? this.follow(now, changedFollowIds)
+            : false
+          : true),
       broken = !moved || (!!pieces && this.paintPieces(now));
-    if (!broken) this.lastFollowRevision = follow;
-    else this.dirty = true;
+    if (!broken) {
+      this.lastFollowRevision = follow;
+      if (pieceFollow) {
+        this.lastPieceFollow.clear();
+        for (const [id, v] of Object.entries(pieceFollow))
+          this.lastPieceFollow.set(id, v);
+      }
+    } else this.dirty = true;
     if (
       (!this.dirty && !this.part) ||
       (!resized &&
@@ -2841,6 +2893,11 @@ export class CanvasUI {
     this.why!.clear();
     this.lastFrameRevision = frameRevision;
     this.lastFollowRevision = follow;
+    if (pieceFollow) {
+      this.lastPieceFollow.clear();
+      for (const [id, v] of Object.entries(pieceFollow))
+        this.lastPieceFollow.set(id, v);
+    }
     const part = this.dirty || fluid ? undefined : this.partPixels(pixelRatio);
     this.part = undefined;
     this.dirty = false;

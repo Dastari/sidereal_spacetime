@@ -415,6 +415,7 @@ it("batches a crowded scene in one upload and retains space for the local ship",
 it("compiles the shared combat material on the WebGPU GLSL path", async () => {
   const gpu = await createWebGPUShaderHarness();
   try {
+    vi.stubGlobal("location", { search: "?wgsl=0" });
     const scene = new Scene(gpu.engine);
     createCombatBatch(scene);
     const mesh = scene.meshes[0];
@@ -423,6 +424,7 @@ it("compiles the shared combat material on the WebGPU GLSL path", async () => {
     expect(gpu.glslStages.count).toBeGreaterThanOrEqual(2);
     scene.dispose();
   } finally {
+    vi.unstubAllGlobals();
     gpu.dispose();
   }
 }, 20000);

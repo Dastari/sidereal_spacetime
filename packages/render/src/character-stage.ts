@@ -92,6 +92,10 @@ function build({
     dirty = true,
     pending = 0,
     subjectsDirty = true,
+    sceneSettled = false,
+    mirrorDirty = true,
+    lastGlowEnabled = true,
+    lastReflectionsEnabled = true,
     lost = false;
   let departure: ReturnType<typeof createEntryBeam> | undefined;
   let error: string | undefined;
@@ -99,6 +103,10 @@ function build({
     if (disposed) return;
     dirty = true;
     onInvalidate?.();
+  };
+  const invalidateReadiness = () => {
+    sceneSettled = false;
+    mirrorDirty = true;
   };
 
   const engine = new Engine(canvas, true, {
@@ -116,6 +124,7 @@ function build({
   });
   engine.onContextRestoredObservable.add(() => {
     lost = false;
+    invalidateReadiness();
     invalidate();
   });
   installBabylonDownloads();
@@ -154,7 +163,10 @@ function build({
   const settleEnvironment = () => {
     environmentPending = false;
     if (disposed) release();
-    else invalidate();
+    else {
+      invalidateReadiness();
+      invalidate();
+    }
   };
   const environment = new HDRCubeTexture(
     ROOM_LIGHT_URL,
@@ -216,7 +228,7 @@ function build({
 
   const mirror = new MirrorTexture(
     "stage-floor-reflection",
-    { width: 480, height: 270 },
+    { width: 320, height: 180 },
     scene,
     false,
   );
@@ -226,6 +238,7 @@ function build({
   mirror.renderList = [];
   mirror.wrapU = mirror.wrapV = Texture.CLAMP_ADDRESSMODE;
   mirror.activeCamera = camera;
+  mirror.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYTWOFRAMES;
   scene.customRenderTargets.push(mirror);
   const set = createStageSet(scene, mirror);
   const glow = new GlowLayer("stage-glow", scene, {
@@ -275,6 +288,7 @@ function build({
       if (gone) return;
       subjectsDirty = true;
       portraitDue = true;
+      invalidateReadiness();
       invalidate();
     };
     function apply() {
@@ -465,6 +479,7 @@ function build({
         crew?.dispose();
         root.dispose();
         subjectsDirty = true;
+        invalidateReadiness();
       },
     };
   }
@@ -481,19 +496,25 @@ function build({
       ),
     );
   }
-  function listSubjects() {
+  function listSubjects(reflections: boolean) {
     subjectsDirty = false;
-    const bodies = [...actors.values()].flatMap((actor) =>
-      actor.root.getChildMeshes(),
-    );
+    const bodies: AbstractMesh[] = [];
+    for (const actor of actors.values())
+      for (const mesh of actor.root.getChildMeshes()) bodies.push(mesh);
+    // Keep the single instanced disc body alongside the glowing ring so the
+    // opaque deck still occludes the rear arc of the ring in the reflection.
     const metal = platforms.flatMap((p) => [...p.parts, p.light]);
     const map = shadows.getShadowMap();
-    if (map) map.renderList = bodies;
+    if (map) {
+      map.renderList = bodies;
+      map.resetRefreshCounter();
+    }
     for (const mesh of bodies) {
       mesh.receiveShadows = true;
       lightStageHair(mesh.material);
     }
-    mirror.renderList = [...bodies, ...metal];
+    mirror.renderList = reflections ? [...bodies, ...metal] : [];
+    mirrorDirty = true;
   }
 
   const probe = measureHangar(engine, measure, coarse);
@@ -504,7 +525,9 @@ function build({
     slowFrames = 0,
     lastFrame = 0,
     frames = 0,
-    appliedRevision = -1;
+    appliedRevision = -1,
+    projectionRevision = -1;
+  const staged = new Set<string>();
   let raf = 0,
     lastTurn = 0,
     busy = false,
@@ -534,36 +557,76 @@ function build({
     if (canvas.width === pw && canvas.height === ph) return;
     engine.setSize(pw, ph, true);
     dirty = true;
+    mirrorDirty = true;
   }
   function frame(now: number) {
     if (disposed || lost) return false;
     const reduced = reducedMotion();
     const moving = layout.step(now, reduced);
     fit();
-    if (appliedRevision !== layout.revision) dirty = true;
+    const layoutChanged = appliedRevision !== layout.revision;
+    if (layoutChanged) {
+      dirty = true;
+      mirrorDirty = true;
+    }
     // Leave the final pad image on the canvas while the world takes over the
     // GPU. Layout, a resize or cancelling the trip can still repaint at once.
     const hold = busy && departure?.departed;
     if (!measuring() && (reduced || hold) && !dirty && !moving) return false;
     appliedRevision = layout.revision;
     const { viewport, view, spots } = layout;
-    camera.freezeProjectionMatrix(
-      Matrix.FromArray(plateProjection(view, viewport.w, viewport.h)),
-    );
+    if (projectionRevision !== layout.revision) {
+      projectionRevision = layout.revision;
+      camera.freezeProjectionMatrix(
+        Matrix.FromArray(plateProjection(view, viewport.w, viewport.h)),
+      );
+    }
     while (platforms.length < spots.length) {
       const platform = set.createPlatform();
       glow.addIncludedOnlyMesh(platform.light);
       platforms.push(platform);
       subjectsDirty = true;
+      invalidateReadiness();
     }
     const settings = measuring() ? probe!.preset : defaults;
+    if (settings.glow !== lastGlowEnabled) {
+      lastGlowEnabled = settings.glow;
+      invalidateReadiness();
+    }
     glow.isEnabled = settings.glow;
+    if (settings.reflections !== lastReflectionsEnabled) {
+      lastReflectionsEnabled = settings.reflections;
+      subjectsDirty = true;
+      invalidateReadiness();
+    }
     const mirrorIndex = scene.customRenderTargets.indexOf(mirror);
     if (settings.reflections && mirrorIndex < 0)
       scene.customRenderTargets.push(mirror);
     if (!settings.reflections && mirrorIndex >= 0)
       scene.customRenderTargets.splice(mirrorIndex, 1);
-    const staged = new Set<string>();
+    const wantedMirrorRate = !settings.reflections
+      ? RenderTargetTexture.REFRESHRATE_RENDER_ONCE
+      : reduced && !moving && !departure
+        ? RenderTargetTexture.REFRESHRATE_RENDER_ONCE
+        : RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYTWOFRAMES;
+    if (mirror.refreshRate !== wantedMirrorRate) {
+      mirror.refreshRate = wantedMirrorRate;
+      if (settings.reflections) mirrorDirty = true;
+    }
+    const shadowMap = shadows.getShadowMap();
+    if (shadowMap) {
+      const wantedShadowRate =
+        moving || departure
+          ? RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME
+          : reduced
+            ? RenderTargetTexture.REFRESHRATE_RENDER_ONCE
+            : RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYTWOFRAMES;
+      if (shadowMap.refreshRate !== wantedShadowRate) {
+        shadowMap.refreshRate = wantedShadowRate;
+        shadowMap.resetRefreshCounter();
+      }
+    }
+    staged.clear();
     platforms.forEach((platform, i) => {
       const spot = spots[i];
       if (!spot || (!spot.id && !spots.some((s) => s.id) && busy))
@@ -588,20 +651,36 @@ function build({
     });
     for (const [id, actor] of actors)
       if (!staged.has(id)) actor.place(0, 4, 0, 0);
-    if (subjectsDirty) listSubjects();
+    if (subjectsDirty) listSubjects(settings.reflections);
+    if (settings.reflections && (mirrorDirty || !sceneSettled)) {
+      mirror.resetRefreshCounter();
+      mirrorDirty = false;
+    }
     for (const actor of actors.values()) actor.animate(reduced);
     withSceneCoordinateContext(scene, () => {
       engine.beginFrame();
       if (departure) {
-        if (!departure.draw(now, () => scene.render())) departure = undefined;
+        if (!departure.draw(now, () => scene.render())) {
+          departure = undefined;
+          invalidateReadiness();
+        }
       } else scene.render();
-      const settled = scene.isReady();
-      dirty =
-        !settled ||
-        moving ||
-        [...actors.values()].some((actor) => actor.waiting);
+      if (!sceneSettled) sceneSettled = scene.isReady();
+      const settled = sceneSettled;
+      let anyWaiting = false;
+      for (const actor of actors.values())
+        if (actor.waiting) {
+          anyWaiting = true;
+          break;
+        }
+      dirty = !settled || moving || anyWaiting;
       if (settled && !moving && !busy && !departure) {
-        const due = [...actors.values()].find((actor) => actor.portraitDue);
+        let due: Actor | undefined;
+        for (const actor of actors.values())
+          if (actor.portraitDue) {
+            due = actor;
+            break;
+          }
         if (due) {
           due.capture();
           dirty = true;
@@ -723,6 +802,7 @@ function build({
         return 0;
       departure?.dispose();
       departure = createEntryBeam(actor.root, false);
+      invalidateReadiness();
       dirty = true;
       return ENTRY_BEAM_MS;
     },
@@ -731,6 +811,7 @@ function build({
       else {
         departure?.dispose();
         departure = undefined;
+        invalidateReadiness();
       }
       dirty = true;
     },

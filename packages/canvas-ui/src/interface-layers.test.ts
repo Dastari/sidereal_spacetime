@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { createDiagnosticsUI } from "./diagnostics";
 import { changedFields, changedReadings } from "./flight-diagnostics-hud";
 import type { GameUIState } from "./index";
+import { placeActionTip } from "./kit/overlays/action-tip";
+import { createAnchorHold, createPointHold } from "./label-hold";
 import type { Rect } from "./layout";
 import { CanvasUI, type CanvasSurface } from "./toolkit";
 import { inkContext as context } from "./kit/test-context";
@@ -29,7 +32,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function kit() {
+function kit(w = W, h = H) {
   const sent: { on: string; part?: Rect }[] = [];
   const layerOf = (on: string) => {
     const ctx = context();
@@ -53,8 +56,8 @@ function kit() {
   const ui = new CanvasUI(
     {
       style: {},
-      clientWidth: W,
-      clientHeight: H,
+      clientWidth: w,
+      clientHeight: h,
       addEventListener() {},
       removeEventListener() {},
       setAttribute() {},
@@ -407,4 +410,241 @@ test("fuel burnt in flight changes the readings only, also in the tank of the in
       inventory: { items: [{}] },
     } as unknown as GameUIState),
   ).toBeUndefined();
+});
+
+test("followByPiece repaints only the changed piece without falling back when an optional piece is absent", () => {
+  const { ui, frame } = kit();
+  let labelX = 100;
+  const all = vi.fn();
+  ui.followByPiece = () => ({ beside: String(labelX) });
+  ui.draw = () => {
+    all();
+    ui.ctx.fillRect(0, 0, 60, 20);
+    ui.piece("beside", () => {
+      ui.hits.push({
+        id: "tip-use",
+        label: "Use",
+        rect: { x: labelX, y: 100, w: 40, h: 20 },
+      } as never);
+      ui.ctx.fillRect(labelX, 100, 40, 20);
+    });
+  };
+  frame();
+  all.mockClear();
+  labelX = 112;
+  const sent = frame(5);
+  expect(sent).toEqual([
+    { on: "panels", part: { x: 199, y: 199, w: 106, h: 42 } },
+  ]);
+  expect(all).not.toHaveBeenCalled();
+  // Unchanged revision paints and uploads nothing.
+  expect(frame(16)).toEqual([]);
+});
+
+test("hovering a control inside a piece repaints only that piece immediately", () => {
+  const { ui, frame } = kit();
+  const all = vi.fn();
+  const pieceDraw = vi.fn();
+  ui.draw = () => {
+    all();
+    ui.ctx.fillRect(0, 0, 50, 20);
+    ui.piece("panel", () => {
+      pieceDraw();
+      const hot = ui.hover === "btn";
+      ui.hits.push({
+        id: "btn",
+        label: "Go",
+        rect: { x: 100, y: 100, w: 40, h: 20 },
+      } as never);
+      ui.ctx.fillStyle = hot ? "#fff" : "#888";
+      ui.ctx.fillRect(100, 100, 40, 20);
+    });
+  };
+  Object.assign(ui.canvas, {
+    getBoundingClientRect: () => ({ left: 0, top: 0 }),
+  });
+  frame();
+  all.mockClear();
+  pieceDraw.mockClear();
+  (ui as unknown as { move(e: unknown): void }).move({
+    clientX: 110,
+    clientY: 110,
+    pointerType: "mouse",
+    preventDefault() {},
+    stopImmediatePropagation() {},
+  });
+  const sent = frame(5);
+  expect(all).not.toHaveBeenCalled();
+  expect(pieceDraw).toHaveBeenCalled();
+  expect(sent).toEqual([
+    { on: "panels", part: { x: 199, y: 199, w: 82, h: 42 } },
+  ]);
+});
+
+test("F3 diagnostics samples at most twice a second and repaints as its own piece", () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    const { ui, frame } = kit(1280, 720);
+    const all = vi.fn();
+    let fps = 60;
+    const sample = vi.fn(() => ({
+      fps: fps++,
+      frameMs: 16.6,
+      renderCpuMs: 2.1,
+      drawCalls: 120,
+      activeMeshes: 40,
+      totalMeshes: 100,
+      activeIndices: 1000,
+      materials: 20,
+      textures: 10,
+      lights: 4,
+      shadowMaps: 1,
+      renderWidth: 1280,
+      renderHeight: 720,
+      hardwareScale: 1,
+    }));
+    const diag = createDiagnosticsUI(ui, sample);
+    ui.draw = () => {
+      all();
+      ui.ctx.fillRect(0, 0, 40, 20);
+      diag.draw();
+    };
+    diag.toggle();
+    frame(0);
+    // Let the scroll area's initial content-height measurement settle.
+    frame(50);
+    expect(sample).toHaveBeenCalledTimes(1);
+    // Unrelated full repaints within 480 ms reuse the cached sample.
+    ui.invalidate();
+    frame(50);
+    ui.invalidate();
+    frame(50);
+    expect(sample).toHaveBeenCalledTimes(1);
+    all.mockClear();
+    // The 500 ms timer repaints only the diagnostics piece, not the whole HUD.
+    now += 500;
+    vi.advanceTimersByTime(500);
+    const sent = frame(0);
+    expect(sample).toHaveBeenCalledTimes(2);
+    expect(all).not.toHaveBeenCalled();
+    expect(sent.length).toBeGreaterThan(0);
+    for (const { part } of sent) {
+      expect(part!.w).toBeLessThan(1280);
+      expect(part!.h).toBeLessThan(720);
+    }
+    expect(ui.paintMetrics().pieces).toBeGreaterThanOrEqual(1);
+    diag.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("placeActionTip snaps arrow coordinates to whole pixels so sub-pixel anchor jitter produces identical geometry", () => {
+  const bounds = { x: 0, y: 0, w: 1280, h: 720 };
+  const size = { w: 140, h: 48 };
+  const a = placeActionTip(
+    { x: 400.12, y: 300.21, w: 60, h: 40 },
+    size,
+    bounds,
+  );
+  const b = placeActionTip(
+    { x: 400.44, y: 300.48, w: 60, h: 40 },
+    size,
+    bounds,
+  );
+  expect(a).toEqual(b);
+  expect(Number.isInteger(a!.arrow.x)).toBe(true);
+  expect(Number.isInteger(a!.arrow.y)).toBe(true);
+});
+
+test("world-following anchor and point holds suppress 1-2 px settle repaints and follow slow 0.5 px/frame drift smoothly without stepping", () => {
+  // 1. Settling by 1-2 px while at rest produces zero repaints on CanvasUI.
+  const { ui, frame } = kit(1280, 720);
+  const anchorHold = createAnchorHold();
+  let rawAnchor: Rect = { x: 500, y: 300, w: 80, h: 60 };
+  let heldAnchor = anchorHold.hold("helm", rawAnchor, 240, 180);
+  const pieceDraw = vi.fn();
+  ui.followByPiece = () => {
+    heldAnchor = anchorHold.hold("helm", rawAnchor, 240, 180);
+    return {
+      beside: `${heldAnchor.x},${heldAnchor.y},${heldAnchor.w},${heldAnchor.h}`,
+    };
+  };
+  ui.draw = () => {
+    ui.piece("beside", () => {
+      pieceDraw();
+      ui.ctx.fillRect(heldAnchor.x, heldAnchor.y, 40, 20);
+    });
+  };
+  frame(0);
+  pieceDraw.mockClear();
+  for (const [dx, dy] of [
+    [0.8, 0.5],
+    [1.6, 1.1],
+    [2.2, 1.8],
+    [2.0, 1.9],
+  ]) {
+    rawAnchor = { x: 500 + dx, y: 300 + dy, w: 80, h: 60 };
+    expect(frame(16)).toEqual([]);
+  }
+  expect(pieceDraw).not.toHaveBeenCalled();
+
+  // 2. Slow drift of 0.5 px per picture: once released past 3 px, moves steadily
+  //    with no step larger than 1 px per picture (no 3 px staircase jumps).
+  let prevX = heldAnchor.x;
+  let released = false;
+  let maxStepAfterRelease = 0;
+  let movedStepsAfterRelease = 0;
+  for (let i = 1; i <= 30; i++) {
+    rawAnchor = { x: 500 + i * 0.5, y: 300, w: 80, h: 60 };
+    frame(16);
+    const step = Math.abs(heldAnchor.x - prevX);
+    if (!released && step > 0) {
+      released = true;
+    } else if (released) {
+      maxStepAfterRelease = Math.max(maxStepAfterRelease, step);
+      if (step > 0) movedStepsAfterRelease++;
+    }
+    prevX = heldAnchor.x;
+  }
+  expect(released).toBe(true);
+  expect(maxStepAfterRelease).toBeLessThanOrEqual(1);
+  expect(movedStepsAfterRelease).toBeGreaterThanOrEqual(10);
+  expect(heldAnchor.x).toBe(515);
+
+  // 3. After ~200 ms of stillness, the hold re-engages and suppresses 1-2 px drift again.
+  for (let i = 0; i < 14; i++) frame(16); // 224 ms still
+  pieceDraw.mockClear();
+  rawAnchor = { x: 516.5, y: 301.2, w: 80, h: 60 };
+  expect(frame(16)).toEqual([]);
+  expect(pieceDraw).not.toHaveBeenCalled();
+
+  // 4. Same rest-only hold + smooth 0.5 px/frame drift for point labels.
+  const pointHold = createPointHold();
+  let pPrev = pointHold.hold("npc-1", 200, 150);
+  expect(pointHold.hold("npc-1", 201.9, 151.8)).toEqual(pPrev);
+  let pReleased = false;
+  let pMaxStep = 0;
+  let pMoved = 0;
+  for (let i = 1; i <= 24; i++) {
+    now += 16;
+    const p = pointHold.hold("npc-1", 200 + i * 0.5, 150);
+    const step = Math.abs(p.x - pPrev.x);
+    if (!pReleased && step > 0) pReleased = true;
+    else if (pReleased) {
+      pMaxStep = Math.max(pMaxStep, step);
+      if (step > 0) pMoved++;
+    }
+    pPrev = p;
+  }
+  expect(pReleased).toBe(true);
+  expect(pMaxStep).toBeLessThanOrEqual(1);
+  expect(pMoved).toBeGreaterThanOrEqual(8);
+  // Rest >= 200 ms re-engages hold.
+  now += 220;
+  const settled = pointHold.hold("npc-1", 212, 150);
+  now += 16;
+  expect(pointHold.hold("npc-1", 213.5, 151.4)).toEqual(settled);
+  pointHold.prune(new Set());
+  expect(pointHold.hold("npc-1", 214, 151)).toEqual({ x: 214, y: 151 });
 });

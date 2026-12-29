@@ -10,6 +10,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { loadAuthoredStudy } from "./wayfarer-authored-study";
+import { createConstructionLighting } from "../construction-instance";
 import { createWayfarerLiveView } from "./wayfarer-live-view";
 
 // Actual view lifecycle with deterministic mesh imports. Source byte/geometry admission
@@ -95,6 +96,10 @@ function setup() {
 }
 it("switches whole cohorts, room fixtures and emissive admission together, then restores the deck", async () => {
   const scene = setup(),
+    rig = createConstructionLighting(scene, []),
+    fill = scene.getLightByName("construction-fill")!,
+    casters = rig.primaryLight.getShadowGenerator()!.getShadowMap()!,
+    other = new Mesh("crew", scene),
     view = await createWayfarerLiveView(scene, readShipPrefab(legacyWayfarer), {
       catalog: defaultPrefabComponentCatalog(),
       view: "deck",
@@ -105,6 +110,12 @@ it("switches whole cohorts, room fixtures and emissive admission together, then 
     .mock.results.map((r) => r.value);
   const deckBank = await deck,
     flightBank = await flight;
+  // Pipeline preparation runs under the cover, before any render observers.
+  for (const mesh of [...deckBank.meshes, ...flightBank.meshes]) {
+    expect(mesh.lightSources.includes(fill)).toBe(false);
+    expect(casters.renderList?.includes(mesh)).toBe(true);
+  }
+  expect(other.lightSources.includes(fill)).toBe(true);
   expect(deckBank.meshes.every((mesh: Mesh) => mesh.isEnabled())).toBe(true);
   expect(flightBank.meshes.every((mesh: Mesh) => !mesh.isEnabled())).toBe(true);
   expect(
@@ -137,6 +148,8 @@ it("switches whole cohorts, room fixtures and emissive admission together, then 
   expect(view.emissiveMeshes()).toEqual(deckBank.meshes);
   expect(fixtures.every((light) => light.isEnabled())).toBe(true);
   view.dispose();
+  expect(fill.excludedMeshes).toHaveLength(0);
+  expect(casters.renderList).toHaveLength(0);
   expect(deckBank.disposed && flightBank.disposed).toBe(true);
   expect(scene.lights.some((light) => light.name.startsWith("wayfarer:"))).toBe(
     false,
