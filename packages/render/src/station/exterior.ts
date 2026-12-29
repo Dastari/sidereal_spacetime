@@ -27,7 +27,10 @@ import {
   type CompiledStationRoom,
   type StationWall,
 } from "@sidereal/sim/station-structure";
-import { enqueueWebGPUPipelinePrewarmRoot } from "../webgpu-pipeline-prewarm";
+import {
+  enqueueWebGPUPipelinePrewarmRoot,
+  getWebGPUPipelinePrewarm,
+} from "../webgpu-pipeline-prewarm";
 import { appearFades } from "../appear-fade";
 import { answersPing } from "../sensor-ping/answers";
 import { buildShadersAhead, framePassed } from "../mesh-readiness";
@@ -134,6 +137,9 @@ const UPLOAD_SLICE_MS = 1.5;
 const ENTRY_SLICE_MS = 50;
 /** A station so far away is built like that too, when the player comes into its star system. */
 const FAR_AWAY_M = 10_000;
+/** Upper bound spent waiting for WebGPU pipelines before revealing a live-arriving exterior. */
+const PIPELINE_WAIT_MS = 1500;
+const PIPELINE_WAIT_FRAMES = 90;
 /** What a jump left behind waits so long for its twin at the other end. */
 const TWIN_MS = 5000;
 
@@ -1090,6 +1096,11 @@ export function createStationExteriors(
     /** The shaders of its near and far version were asked for. */
     warmed?: boolean;
     shadersReady?: boolean;
+    /** WebGPU pipelines were enqueued and settled before fade-in begins. */
+    pipelinesEnqueued?: boolean;
+    pipelinesReady?: boolean;
+    pipelineWaitFrames?: number;
+    pipelineWaitAt?: number;
     materials?: StationMaterials;
     structure?: CompiledStation;
     /** The lamps of a station that nobody maintains sag outside too. */
@@ -1230,9 +1241,49 @@ export function createStationExteriors(
       atOnce ? () => "next" : () => rank,
     ).then(() => {
       if (entries.get(key) !== own || own.root.isDisposed()) return;
-      enqueueWebGPUPipelinePrewarmRoot(scene, own.root, "scene");
+      const prewarm = getWebGPUPipelinePrewarm(scene);
+      if (prewarm?.supported) {
+        const meshes = own.root.getChildMeshes();
+        prewarm.enqueue(meshes, "planet-arrival");
+        prewarm.enqueueShadowCasters(meshes, "planet-arrival");
+        own.pipelinesEnqueued = true;
+      } else {
+        enqueueWebGPUPipelinePrewarmRoot(scene, own.root, "scene");
+      }
       own.shadersReady = true;
     });
+  }
+  function stepEntryPipelines(own: Entry): boolean {
+    if (own.pipelinesReady) return true;
+    const prewarm = getWebGPUPipelinePrewarm(scene);
+    if (!prewarm?.supported) {
+      own.pipelinesReady = true;
+      return true;
+    }
+    const now = performance.now();
+    own.pipelineWaitAt ??= now;
+    own.pipelineWaitFrames = (own.pipelineWaitFrames ?? 0) + 1;
+    const expired =
+      own.pipelineWaitFrames >= PIPELINE_WAIT_FRAMES ||
+      now - own.pipelineWaitAt >= PIPELINE_WAIT_MS;
+    if (!own.shadersReady) {
+      if (expired) {
+        own.pipelinesReady = true;
+        return true;
+      }
+      return false;
+    }
+    const meshes = own.root.getChildMeshes();
+    if (!own.pipelinesEnqueued) {
+      prewarm.enqueue(meshes, "planet-arrival");
+      prewarm.enqueueShadowCasters(meshes, "planet-arrival");
+      own.pipelinesEnqueued = true;
+    }
+    if (prewarm.ensureMeshReady(meshes, "planet-arrival") || expired) {
+      own.pipelinesReady = true;
+      return true;
+    }
+    return false;
   }
   function makeNamedPlan(plan: StationPlan, stationId: string): StationPlan {
     if (!plan.home) return plan;
@@ -2436,6 +2487,7 @@ export function createStationExteriors(
           stepWorkerUpload(pose, own, until, false);
           if (!own.built) return false;
           warmEntry(key, own, true);
+          stepEntryPipelines(own);
           if (performance.now() >= until) return false;
           continue;
         }
@@ -2451,6 +2503,7 @@ export function createStationExteriors(
           continue;
         if (!own.built) return false;
         warmEntry(key, own, true);
+        stepEntryPipelines(own);
         if (performance.now() >= until) return false;
       }
       return poses.every(
@@ -2458,7 +2511,9 @@ export function createStationExteriors(
           UNDRAWN_PLANS.has(p.planId) ||
           entries.get(p.id)?.failed ||
           entries.get(p.id)?.shown ||
-          entries.get(p.id)?.shadersReady,
+          (entries.get(p.id)?.shadersReady &&
+            (!getWebGPUPipelinePrewarm(scene)?.supported ||
+              entries.get(p.id)?.pipelinesReady)),
       );
     },
     /** Under a landing pad: `undefined` when no ship goes down or up in view. */
@@ -2709,7 +2764,39 @@ export function createStationExteriors(
           !own.shadersReady &&
           (own.warmWaitFrames ?? 0) < 20;
         if (waitingShaders) own.warmWaitFrames = (own.warmWaitFrames ?? 0) + 1;
-        if (!built || waitingShaders) {
+        // On WebGPU after the loading cover opens, when a visible stand-in
+        // (`quickFar` or a visible `quickRock`) already holds the view, wait
+        // briefly for the finished exterior's shaders and pipelines before
+        // revealing `near` / starting fade-in (bounded by 1.5 s and 90 frames).
+        // Without a visible stand-in, enqueue prewarm asynchronously but reveal
+        // immediately so the station is never empty. Under the cover (!opened),
+        // #2972/#2978 entry readiness and first-view prewarm handle it directly;
+        // once shown, never hide again.
+        const prewarm = getWebGPUPipelinePrewarm(scene);
+        const rockReady = !built?.rock || built.rock.ready;
+        const hasStandIn =
+          (!!own.quickFar &&
+            !own.quickFar.isDisposed() &&
+            own.quickFar.isEnabled(false)) ||
+          !!own.quickRock?.visible;
+        const needsArrivalPipelines =
+          !!built &&
+          !own.shown &&
+          !own.builtUnderCover &&
+          !inside &&
+          !hidden &&
+          opened &&
+          !openRoofs.get(pose.id)?.size &&
+          !hangars.get(pose.id)?.alone &&
+          !!prewarm?.supported &&
+          !own.pipelinesReady;
+        if (needsArrivalPipelines && rockReady) {
+          if (!own.warmed) warmEntry(pose.id, own, false);
+          if (hasStandIn) stepEntryPipelines(own);
+        }
+        const waitingPipelines =
+          needsArrivalPipelines && hasStandIn && !own.pipelinesReady;
+        if (!built || waitingShaders || waitingPipelines) {
           const hangar = hangars.get(pose.id);
           if (hangar?.alone && !inside && !hidden && own.fromWorker) {
             const x = pose.x - origin.x,
@@ -2787,7 +2874,7 @@ export function createStationExteriors(
           changed = true;
         }
         if (inside || !opened) own.fade?.(Infinity);
-        if (inside || !built) continue;
+        if (inside) continue;
         if (!known && !hidden) changed = own.shown = true;
         if ((quiet || !opened) && !own.warmed) warmEntry(pose.id, own, !opened);
         if (hidden) continue;

@@ -43,6 +43,7 @@ export const WEBGPU_ASYNC_PIPELINES_STORAGE_KEY =
 /** Categories of upcoming content warmed ahead of transitions. */
 export type WebGPUPipelinePrewarmTag =
   | "first-view"
+  | "jump"
   | "eva"
   | "ship-bank"
   | "planet-arrival"
@@ -51,6 +52,7 @@ export type WebGPUPipelinePrewarmTag =
 
 const TAG_PRIORITY: Record<WebGPUPipelinePrewarmTag, number> = {
   "first-view": 50,
+  jump: 45,
   eva: 40,
   "ship-bank": 30,
   "planet-arrival": 25,
@@ -63,6 +65,7 @@ const IDLE_TARGET_CHECK_STEPS = 15;
 
 const ALL_TAGS: readonly WebGPUPipelinePrewarmTag[] = [
   "first-view",
+  "jump",
   "eva",
   "ship-bank",
   "planet-arrival",
@@ -754,6 +757,7 @@ export function buildMeshPipelineOptions(
   copyEffect?: Effect,
   lightsOverride?: readonly Light[],
   effectsOverride?: readonly (Effect | null | undefined)[],
+  renderPassId?: number,
 ): BuildMeshPipelineOptionsResult {
   if (mesh.isDisposed() || scene.isDisposed)
     return { status: "skip", reason: "disposed" };
@@ -764,65 +768,117 @@ export function buildMeshPipelineOptions(
     return { status: "skip", reason: "no-geometry" };
 
   const engine = scene.getEngine();
+  const passMaterial =
+    renderPassId !== undefined &&
+    typeof mesh.getMaterialForRenderPass === "function"
+      ? mesh.getMaterialForRenderPass(renderPassId)
+      : undefined;
+  const prevPassId = engine.currentRenderPassId;
+  if (passMaterial && renderPassId !== undefined) {
+    engine.currentRenderPassId = renderPassId;
+  }
   const entries: IWebGPURenderPipelineAsyncCreationOptions[] = [];
   const effectIds: string[] = [];
   let sawMaterial = false;
   let skippedInstancedOnly = false;
   let instanced = false;
 
-  for (let i = 0; i < mesh.subMeshes.length; i++) {
-    const subMesh = mesh.subMeshes[i]!;
-    const material = subMesh.getMaterial();
-    if (!material) continue;
-    sawMaterial = true;
-    const effect = (effectsOverride?.[i] ??
-      copyEffect ??
-      subMesh.effect ??
-      material.getEffect()) as EffectInternals | null;
-    if (!effect || !effect.isReady() || !effect._pipelineContext) {
-      return { status: "not-ready" };
-    }
-    // WebGPUEngine.createRenderPipelineAsync does not bind the world0..3 override buffers of
-    // hardware instances; thin instances keep them in the geometry and are fully supported.
-    if (usesInstanceBuffers(mesh, effect)) {
-      if (!allowInstanced || !hasPlainInstances(scene, mesh)) {
-        skippedInstancedOnly = true;
-        continue;
+  try {
+    for (let i = 0; i < mesh.subMeshes.length; i++) {
+      const subMesh = mesh.subMeshes[i]!;
+      const material = passMaterial ?? subMesh.getMaterial();
+      if (!material) continue;
+      sawMaterial = true;
+      let effect = (effectsOverride?.[i] ??
+        copyEffect ??
+        subMesh.effect ??
+        material.getEffect()) as EffectInternals | null;
+      if (
+        passMaterial &&
+        (!effect || !effect.isReady() || !effect._pipelineContext)
+      ) {
+        const hasHwInst =
+          !!engine.getCaps().instancedArrays &&
+          (mesh.hasThinInstances ||
+            (hasPlainInstances(scene, mesh) &&
+              ((mesh as { instances?: AbstractMesh[] }).instances?.length ??
+                0) > 0));
+        material.isReadyForSubMesh(mesh, subMesh, hasHwInst);
+        effect = (subMesh.effect ??
+          material.getEffect()) as EffectInternals | null;
       }
-      instanced = true;
-    }
+      if (!effect || !effect.isReady() || !effect._pipelineContext) {
+        return { status: "not-ready" };
+      }
+      // WebGPUEngine.createRenderPipelineAsync does not bind the world0..3 override buffers of
+      // hardware instances; thin instances keep them in the geometry and are fully supported.
+      if (usesInstanceBuffers(mesh, effect)) {
+        if (!allowInstanced || !hasPlainInstances(scene, mesh)) {
+          skippedInstancedOnly = true;
+          continue;
+        }
+        instanced = true;
+      }
 
-    const transparent = material.needAlphaBlendingForMesh(mesh);
-    const alphaMode = transparent
-      ? material.alphaMode
-      : Constants.ALPHA_DISABLE;
-    const depthWrite = transparent
-      ? !!material.forceDepthWrite
-      : !material.disableDepthWrite;
-    const depthTest = engine.getDepthBuffer();
-    const depthCompare =
-      material.depthFunction !== 0
-        ? material.depthFunction
-        : engine.useReverseDepthBuffer
-          ? Constants.GEQUAL
-          : Constants.LEQUAL;
-    const cullEnabled = material.backFaceCulling;
-    const cullBack = scene._mirroredCameraPosition
-      ? !material.cullBackFaces
-      : material.cullBackFaces;
-    const cullFace = (cullBack ?? true) ? 1 : 2;
-    const frontFace = resolveFrontFace(mesh, subMesh, material, target.invertY);
-    const writeMask = material.disableColorWrite ? 0 : 0xf;
-    const stencilEnabled = !!material.stencil?.enabled;
-    const fillMode = material.fillMode;
-    const textures = collectFloatTextures(
-      scene,
-      mesh,
-      material,
-      collectShadowDepthTextures(scene, mesh, material, lightsOverride),
-    );
+      const transparent = material.needAlphaBlendingForMesh(mesh);
+      const alphaMode = transparent
+        ? material.alphaMode
+        : Constants.ALPHA_DISABLE;
+      const depthWrite = transparent
+        ? !!material.forceDepthWrite
+        : !material.disableDepthWrite;
+      const depthTest = engine.getDepthBuffer();
+      const depthCompare =
+        material.depthFunction !== 0
+          ? material.depthFunction
+          : engine.useReverseDepthBuffer
+            ? Constants.GEQUAL
+            : Constants.LEQUAL;
+      const cullEnabled = material.backFaceCulling;
+      const cullBack = scene._mirroredCameraPosition
+        ? !material.cullBackFaces
+        : material.cullBackFaces;
+      const cullFace = (cullBack ?? true) ? 1 : 2;
+      const frontFace = resolveFrontFace(
+        mesh,
+        subMesh,
+        material,
+        target.invertY,
+      );
+      const writeMask = material.disableColorWrite ? 0 : 0xf;
+      const stencilEnabled = !!material.stencil?.enabled;
+      const fillMode = material.fillMode;
+      const textures = collectFloatTextures(
+        scene,
+        mesh,
+        material,
+        collectShadowDepthTextures(scene, mesh, material, lightsOverride),
+      );
 
-    if (transparent && material.needDepthPrePass) {
+      if (transparent && material.needDepthPrePass) {
+        entries.push({
+          effect,
+          mesh,
+          subMesh,
+          fillMode,
+          sampleCount: target.sampleCount,
+          ...(target.colorFormat ? { colorFormat: target.colorFormat } : {}),
+          ...(target.depthStencilFormat
+            ? { depthStencilFormat: target.depthStencilFormat }
+            : {}),
+          alphaMode: Constants.ALPHA_DISABLE,
+          depthWrite: true,
+          depthTest,
+          depthCompare,
+          cullEnabled,
+          cullFace,
+          frontFace,
+          writeMask: 0,
+          stencilEnabled,
+          ...(textures ? { textures } : {}),
+        });
+      }
+
       entries.push({
         effect,
         mesh,
@@ -833,43 +889,25 @@ export function buildMeshPipelineOptions(
         ...(target.depthStencilFormat
           ? { depthStencilFormat: target.depthStencilFormat }
           : {}),
-        alphaMode: Constants.ALPHA_DISABLE,
-        depthWrite: true,
+        alphaMode,
+        depthWrite,
         depthTest,
         depthCompare,
         cullEnabled,
         cullFace,
         frontFace,
-        writeMask: 0,
+        writeMask,
         stencilEnabled,
         ...(textures ? { textures } : {}),
       });
+      effectIds.push(
+        `${i}:${effect.uniqueId}:${alphaMode}:${depthWrite ? 1 : 0}:${frontFace}:${textures ? Object.keys(textures).join(",") : ""}`,
+      );
     }
-
-    entries.push({
-      effect,
-      mesh,
-      subMesh,
-      fillMode,
-      sampleCount: target.sampleCount,
-      ...(target.colorFormat ? { colorFormat: target.colorFormat } : {}),
-      ...(target.depthStencilFormat
-        ? { depthStencilFormat: target.depthStencilFormat }
-        : {}),
-      alphaMode,
-      depthWrite,
-      depthTest,
-      depthCompare,
-      cullEnabled,
-      cullFace,
-      frontFace,
-      writeMask,
-      stencilEnabled,
-      ...(textures ? { textures } : {}),
-    });
-    effectIds.push(
-      `${i}:${effect.uniqueId}:${alphaMode}:${depthWrite ? 1 : 0}:${frontFace}:${textures ? Object.keys(textures).join(",") : ""}`,
-    );
+  } finally {
+    if (passMaterial && renderPassId !== undefined) {
+      engine.currentRenderPassId = prevPassId;
+    }
   }
 
   if (!sawMaterial) return { status: "skip", reason: "no-material" };
@@ -1051,18 +1089,23 @@ export function buildGlowPipelineOptions(
   mesh: AbstractMesh,
   layer: GlowLayer,
   allowInstanced = false,
+  hiddenSample = false,
 ): {
   result: BuildMeshPipelineOptionsResult;
   target?: WebGPUPipelineTargetDescriptor;
 } {
-  if (mesh.isDisposed() || scene.isDisposed || !layer.isEnabled)
+  if (
+    mesh.isDisposed() ||
+    scene.isDisposed ||
+    (!hiddenSample && !layer.isEnabled)
+  )
     return { result: { status: "skip", reason: "disposed" } };
   if (mesh instanceof InstancedMesh)
     return { result: { status: "skip", reason: "instanced" } };
   const geometry = mesh.geometry;
   if (!geometry || mesh.getTotalVertices() <= 0 || !mesh.subMeshes?.length)
     return { result: { status: "skip", reason: "no-geometry" } };
-  if (!layer.hasMesh(mesh))
+  if (!hiddenSample && !layer.hasMesh(mesh))
     return { result: { status: "skip", reason: "no-material" } };
 
   const mainTexture = layer.mainTexture;
@@ -1362,6 +1405,11 @@ export interface WebGPUPipelinePrewarmController {
     texture: RenderTargetTexture,
     tag?: WebGPUPipelinePrewarmTag,
   ): boolean;
+  /** Check if every eligible mesh has ready WebGPU pipelines for the main scene pass, enqueuing misses asynchronously. */
+  ensureMeshReady(
+    meshes: readonly AbstractMesh[],
+    tag?: WebGPUPipelinePrewarmTag,
+  ): boolean;
   /** At the chair the flight bank is needed before the EVA exterior. */
   preferHelm(near: boolean): void;
   /** Step bounded background prewarming after the first frame is ready. */
@@ -1449,6 +1497,7 @@ function emptyTagStats(): Record<
 > {
   return {
     "first-view": { queued: 0, warmed: 0, created: 0 },
+    jump: { queued: 0, warmed: 0, created: 0 },
     eva: { queued: 0, warmed: 0, created: 0 },
     "ship-bank": { queued: 0, warmed: 0, created: 0 },
     "planet-arrival": { queued: 0, warmed: 0, created: 0 },
@@ -1460,6 +1509,7 @@ function emptyTagStats(): Record<
 function emptyTagCounts(): Record<WebGPUPipelinePrewarmTag, number> {
   return {
     "first-view": 0,
+    jump: 0,
     eva: 0,
     "ship-bank": 0,
     "planet-arrival": 0,
@@ -1712,6 +1762,45 @@ export function createWebGPUPipelinePrewarm(
           return false;
         }
       }
+    }
+    return true;
+  };
+
+  const matchesGlowWarmedEffects = (
+    mesh: AbstractMesh,
+    layer: GlowLayer,
+    prevKey: string | undefined,
+  ): boolean => {
+    if (!prevKey || !layer.mainTexture) return false;
+    const target = resolveCopyTarget(layer.mainTexture);
+    if (!target || !prevKey.startsWith(target.signature + "|")) return false;
+    const effectPart = prevKey.slice(target.signature.length + 1);
+    const thin = (layer as GlowLayerInternals)._thinEffectLayer;
+    const useOwnMaterial = !!thin?._useMeshMaterial?.(mesh as MeshInternals);
+    const subs = mesh.subMeshes;
+    if (!subs?.length) return true;
+    if (useOwnMaterial) {
+      for (let i = 0; i < subs.length; i++) {
+        const sub = subs[i]!;
+        const eff = sub.effect ?? sub.getMaterial()?.getEffect();
+        if (eff && !effectPart.includes(`${i}:${eff.uniqueId}:`)) {
+          return false;
+        }
+      }
+      return true;
+    }
+    const prevPassId = engine.currentRenderPassId;
+    engine.currentRenderPassId = layer.mainTexture.renderPassId;
+    try {
+      for (let i = 0; i < subs.length; i++) {
+        const sub = subs[i]!;
+        const eff = sub._getDrawWrapper()?.effect;
+        if (eff && !effectPart.includes(`${i}:${eff.uniqueId}:`)) {
+          return false;
+        }
+      }
+    } finally {
+      engine.currentRenderPassId = prevPassId;
     }
     return true;
   };
@@ -2001,10 +2090,18 @@ export function createWebGPUPipelinePrewarm(
       } else {
         drawTarget = pass ? resolveCopyTarget(pass.texture) : target;
         if (!drawTarget) continue;
+        const copyPassId =
+          pass?.kind === "copy" ? pass.texture.renderPassId : undefined;
+        const hasPassOverride =
+          copyPassId !== undefined &&
+          !!entry.mesh.getMaterialForRenderPass?.(copyPassId);
         // The pre-pass has its own shader variants. Hidden meshes keep the previous variant until
         // asked again, and warming that one would be useless, so refresh the effect first.
         built =
-          !entry.copyEffect && prePassSeen && !entry.mesh.isReady(true)
+          !entry.copyEffect &&
+          !hasPassOverride &&
+          prePassSeen &&
+          !entry.mesh.isReady(true)
             ? { status: "not-ready" }
             : buildMeshPipelineOptions(
                 scene,
@@ -2012,8 +2109,16 @@ export function createWebGPUPipelinePrewarm(
                 drawTarget,
                 isolated,
                 entry.copyEffect,
+                undefined,
+                undefined,
+                copyPassId,
               );
-        if (built.status === "not-ready" && !prePassSeen && !entry.copyEffect) {
+        if (
+          built.status === "not-ready" &&
+          !prePassSeen &&
+          !entry.copyEffect &&
+          !hasPassOverride
+        ) {
           // Trigger bounded shader readiness once; never spin in a blocking loop.
           if (entry.mesh.isReady(true)) {
             built = buildMeshPipelineOptions(
@@ -2021,6 +2126,10 @@ export function createWebGPUPipelinePrewarm(
               entry.mesh,
               drawTarget,
               isolated,
+              undefined,
+              undefined,
+              undefined,
+              copyPassId,
             );
           }
         }
@@ -2332,9 +2441,14 @@ export function createWebGPUPipelinePrewarm(
             !layer.hasMesh(mesh)
           )
             continue;
-          if (pass.warmed.has(mesh)) {
+          if (matchesGlowWarmedEffects(mesh, layer, pass.warmed.get(mesh))) {
             promoteInFlight(mesh, tag, pass);
             continue;
+          }
+          if (pass.warmed.has(mesh)) {
+            // Re-warm when a glowing mesh's compiled effect changed (e.g. signal-light-bars
+            // recompiling after lighting updates under the loading cover).
+            pass.settled.delete(mesh);
           }
           if (enqueueOne(mesh, tag, pass)) added++;
         }
@@ -2386,10 +2500,14 @@ export function createWebGPUPipelinePrewarm(
           mesh,
           drawTarget,
           isolated,
+          undefined,
+          undefined,
+          undefined,
+          texture.renderPassId,
         );
         if (built.status === "skip") continue;
         if (built.status === "not-ready") {
-          enqueueOne(mesh, urgentTag, pass);
+          enqueueOne(mesh, tag === "scene" ? urgentTag : tag, pass);
           allReady = false;
           continue;
         }
@@ -2400,8 +2518,12 @@ export function createWebGPUPipelinePrewarm(
           continue;
         }
         // If this RTT has identical single-target formats/samples/invertY to the main pass
-        // and the mesh is already warmed & settled in the main pass, it hits Babylon's cache.
-        if (lastTarget && sameSingleTarget(drawTarget, lastTarget)) {
+        // and the mesh has no pass-override material, reuse a settled main-pass pipeline.
+        if (
+          lastTarget &&
+          sameSingleTarget(drawTarget, lastTarget) &&
+          !mesh.getMaterialForRenderPass?.(texture.renderPassId)
+        ) {
           const mainKey = `${lastTarget.signature}|${built.effectSignature}`;
           if (warmed.get(mesh) === mainKey && !pendingByKey.has(mainKey)) {
             pass.warmed.set(mesh, warmKey);
@@ -2409,6 +2531,50 @@ export function createWebGPUPipelinePrewarm(
           }
         }
         enqueueOne(mesh, tag === "scene" ? urgentTag : tag, pass);
+        allReady = false;
+      }
+      return allReady;
+    },
+
+    ensureMeshReady(meshes, tag = "eva") {
+      if (!supported || disposed || !prefs.prewarmEnabled) return true;
+      const drawTarget = resolveScenePassTarget(scene);
+      if (!drawTarget.ready) return false;
+      const isolated = canPrewarmIsolated(webgpuEngine);
+      if (drawTarget.mrt && !isolated) return true;
+      let allReady = true;
+      for (let i = 0; i < meshes.length; i++) {
+        const mesh = resolveCandidateMesh(meshes[i]!);
+        if (!mesh) continue;
+        const prevSettled = settled.get(mesh);
+        if (
+          prevSettled === drawTarget.signature ||
+          matchesWarmedEffects(mesh, prevSettled, drawTarget.signature)
+        ) {
+          continue;
+        }
+        const built = buildMeshPipelineOptions(
+          scene,
+          mesh,
+          drawTarget,
+          isolated,
+        );
+        if (built.status === "skip") continue;
+        if (built.status === "not-ready") {
+          enqueueOne(mesh, tag);
+          allReady = false;
+          continue;
+        }
+        const warmKey = `${drawTarget.signature}|${built.effectSignature}`;
+        if (failedKeys.has(warmKey)) continue;
+        if (warmed.get(mesh) === warmKey) {
+          if (pendingByKey.has(warmKey)) {
+            promoteInFlight(mesh, tag);
+            allReady = false;
+          }
+          continue;
+        }
+        enqueueOne(mesh, tag);
         allReady = false;
       }
       return allReady;
@@ -2530,6 +2696,7 @@ export function createWebGPUPipelinePrewarm(
           : {}),
         byTag: {
           "first-view": { ...byTag["first-view"] },
+          jump: { ...byTag.jump },
           eva: { ...byTag.eva },
           "ship-bank": { ...byTag["ship-bank"] },
           "planet-arrival": { ...byTag["planet-arrival"] },

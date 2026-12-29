@@ -303,3 +303,27 @@ it("lets the hidden neon shader start before the first sign uploads its halo", (
     scene.getEngine().dispose();
   }
 });
+
+it("creates and enqueues guide-preparation as first-view when an enabled station interior loads under cover", async () => {
+  const scene = sceneOf();
+  const parent = new TransformNode("vessel-root", scene);
+  const { createWebGPUPipelinePrewarm } =
+    await import("../webgpu-pipeline-prewarm");
+  const prewarm = createWebGPUPipelinePrewarm(scene);
+  const enqueue = vi.spyOn(prewarm, "enqueue");
+  const signs = createStationSigns(scene, KEYSTONE_PLAN, { parent });
+  try {
+    expect(parent.isEnabled()).toBe(true);
+    const strip = scene.getMeshByName("guide-preparation");
+    expect(strip).toBeTruthy();
+    expect(strip!.isEnabled()).toBe(false);
+    expect(strip!.material?.name).toBe("station-guide-line");
+    expect(enqueue).toHaveBeenCalledWith([strip], "first-view", undefined);
+  } finally {
+    signs.dispose();
+    prewarm.dispose();
+    parent.dispose();
+    vi.unstubAllGlobals();
+    scene.getEngine().dispose();
+  }
+});

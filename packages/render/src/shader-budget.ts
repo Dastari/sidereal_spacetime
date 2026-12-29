@@ -13,27 +13,34 @@ function createBudget(scene: Scene) {
   const engine = scene.getEngine();
   let compiled = -1,
     frame = -1,
+    coverTicks = 0,
     spent = 0,
     first = 0,
     waiting = 0,
     held = false,
     fighting = false;
+  const currentTick = () => scene.getFrameId() + coverTicks;
   const rankOf = (priority: ShaderPriority) =>
     fighting && priority === "combat" ? rank.next + 1 : rank[priority];
   const observer = engine.onBeforeShaderCompilationObservable.add(() => {
-    compiled = scene.getFrameId();
+    compiled = currentTick();
   });
   scene.onDisposeObservable.addOnce(() =>
     engine.onBeforeShaderCompilationObservable.remove(observer),
   );
   return {
     /** A new shader was built in this picture, by whoever. */
-    built: () => compiled === scene.getFrameId(),
+    built: () => compiled === currentTick(),
+    /** Advance the budget epoch by one tick while draws are held under the loading cover
+     * (so scene.getFrameId() stays 0 without locking due() until the cover opens). */
+    stepCoverTick() {
+      coverTicks++;
+    },
     /** Nothing more in this picture. */
     due(priority: ShaderPriority = "next") {
       const mine = rankOf(priority);
       if (held && mine < rank.next) return true;
-      const now = scene.getFrameId();
+      const now = currentTick();
       if (frame !== now) {
         // A late caller blocked by this picture's work gets first use of
         // the next one. A revoked request expires after just one picture.

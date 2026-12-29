@@ -31,7 +31,10 @@ import { AREA_FOG_ORDER } from "../environment/area-fog";
 import { createViewAxes } from "../environment/jump-wave-pass";
 import { setMeshRole } from "../mesh-roles";
 import { qualityOf } from "../quality-presets";
-import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
+import {
+  enqueueWebGPUPipelinePrewarm,
+  getWebGPUPipelinePrewarm,
+} from "../webgpu-pipeline-prewarm";
 import { PING_KINDS, pingAnswers, type PingAnswer } from "./answers";
 import { glowM, pingFogOf } from "./fog";
 import {
@@ -170,7 +173,12 @@ export function createSensorPings(scene: Scene) {
     warmed = false,
     lookAt = -Infinity,
     drawing = false,
+    gateFrames = 0,
+    gateStartedMs: number | undefined,
     lastSize = "";
+  const MAX_PING_GATE_FRAMES = 12;
+  const MAX_PING_GATE_MS = 150;
+  const MAX_WARM_PIPELINE_WAIT = 60;
   const dressed = new Map<Mesh, ShaderMaterial>();
 
   function make() {
@@ -391,9 +399,12 @@ export function createSensorPings(scene: Scene) {
     holds = new Array<number>(MOST_PINGS * 4).fill(0),
     hull = new Array<number>(MOST_PINGS * 4).fill(0),
     foes = new Array<number>(MOST_FOES * 4).fill(0);
-  function rest() {
-    if (!drawing) return false;
+  function rest(force = false) {
+    if (!force && !drawing && gateFrames === 0) return false;
+    const wasDrawing = drawing;
     drawing = false;
+    gateFrames = 0;
+    gateStartedMs = undefined;
     made?.front.setEnabled(false);
     made?.sheet.setEnabled(false);
     const list = scene.customRenderTargets,
@@ -403,7 +414,7 @@ export function createSensorPings(scene: Scene) {
     if (made?.target) made.target.renderList = [];
     fog.hue[3] = 0;
     fog.fade.fill(0);
-    return true;
+    return wasDrawing;
   }
   // Synchronous WebGL can report ready on the very call that built the
   // program. Yield before trying another variant or drawing the samples.
@@ -435,6 +446,7 @@ export function createSensorPings(scene: Scene) {
       mesh.setEnabled(false);
     }
     return {
+      meshes: shown,
       ready: () =>
         prepared(look, alone) &&
         prepared(look, model, true) &&
@@ -452,6 +464,63 @@ export function createSensorPings(scene: Scene) {
     yield;
     while (!ready()) yield;
     const { front, sheet, target, hologram, looks } = made;
+    const prewarm = getWebGPUPipelinePrewarm(scene);
+    if (prewarm?.supported) {
+      // On WebGPU, compile all five sensor-ping pipelines asynchronously without
+      // synchronous warmup draws (target.render() or toggling front/sheet enabled).
+      const mainMeshes = hologram ? [front, sheet] : [front];
+      prewarm.ensureMeshReady(mainMeshes, "scene");
+      if (target) {
+        for (const material of looks) material.setVector4("look", look);
+        if (scene.activeCamera) target.activeCamera = scene.activeCamera;
+        const each = samples(looks[0]!);
+        try {
+          while (!each.ready()) yield;
+          for (
+            let wait = 0;
+            wait < MAX_WARM_PIPELINE_WAIT &&
+            !prewarm.ensureTargetReady(each.meshes, target, "scene");
+            wait++
+          ) {
+            yield;
+          }
+        } finally {
+          each.dispose();
+        }
+        yield;
+        // Also warm real scene answer meshes asynchronously with their pass override material.
+        for (let from = 0; ; from += WARM_AT_ONCE) {
+          gather(Infinity);
+          const some = target.renderList!.slice(from, from + WARM_AT_ONCE);
+          try {
+            if (some.length) {
+              for (
+                let wait = 0;
+                wait < MAX_WARM_PIPELINE_WAIT &&
+                !prewarm.ensureTargetReady(some, target, "scene");
+                wait++
+              ) {
+                yield;
+              }
+            }
+          } finally {
+            undress();
+            target.renderList = [];
+          }
+          if (!some.length) break;
+          yield;
+        }
+      }
+      for (
+        let wait = 0;
+        wait < MAX_WARM_PIPELINE_WAIT &&
+        !prewarm.ensureMeshReady(mainMeshes, "scene");
+        wait++
+      ) {
+        yield;
+      }
+      return;
+    }
     if (target) {
       for (const material of looks) material.setVector4("look", look);
       if (scene.activeCamera) target.activeCamera = scene.activeCamera;
@@ -500,7 +569,7 @@ export function createSensorPings(scene: Scene) {
     /** In a quiet moment, one small step a picture: the first ping then has nothing new to build. At the helm the
      * picture of numbers gets its full size too, as long as nobody pings it takes only memory. True when all is there. */
     prepare(atHelm = false): boolean {
-      if (drawing) return false;
+      if (drawing || gateFrames > 0) return false;
       if (!warmed) {
         steps ??= warmUp();
         warmed = !!steps.next().done;
@@ -527,7 +596,9 @@ export function createSensorPings(scene: Scene) {
               })
               .sort((a, b) => a.ageS - b.ageS)
               .slice(0, MOST_PINGS);
-      if (!now.length || !camera) return rest();
+      if (!now.length || !camera) {
+        return rest();
+      }
       made ??= make();
       const { front, sheet, frontLook, hologram, looks, target } = made,
         calm = f.calm ? 1 : 0,
@@ -599,6 +670,17 @@ export function createSensorPings(scene: Scene) {
         how.set(plain ? 1 : 0, calm, fine, ahead.y > -0.35 ? 1 : 0),
       );
       const lit = drawn.some((light) => light > 0.001);
+      const oldestAgeMs = now[now.length - 1]!.ageS * 1000;
+      if (gateStartedMs !== undefined && f.nowMs < gateStartedMs) {
+        gateStartedMs = undefined;
+      }
+      const gateWaitedMs =
+        gateStartedMs === undefined ? 0 : f.nowMs - gateStartedMs;
+      const canGate =
+        !drawing &&
+        gateFrames < MAX_PING_GATE_FRAMES &&
+        oldestAgeMs < MAX_PING_GATE_MS &&
+        gateWaitedMs < MAX_PING_GATE_MS;
       if (hologram && target) {
         if (f.nowMs - lookAt > LOOK_AGAIN_MS || f.nowMs < lookAt || !drawing) {
           lookAt = f.nowMs;
@@ -647,9 +729,48 @@ export function createSensorPings(scene: Scene) {
             calm,
           ),
         );
+        const prewarm = getWebGPUPipelinePrewarm(scene);
+        if (prewarm?.supported && canGate) {
+          const wantSheet = target.renderList!.length > 0;
+          const mainMeshes = [
+            ...(lit ? [front] : []),
+            ...(wantSheet ? [sheet] : []),
+          ];
+          const mainReady =
+            !mainMeshes.length || prewarm.ensureMeshReady(mainMeshes, "eva");
+          const answersReady =
+            !wantSheet ||
+            prewarm.ensureTargetReady(target.renderList!, target, "eva");
+          if (!mainReady || !answersReady) {
+            gateStartedMs ??= f.nowMs;
+            gateFrames++;
+            front.setEnabled(false);
+            sheet.setEnabled(false);
+            fog.hue[3] = 0;
+            fog.fade.fill(0);
+            return false;
+          }
+        }
         if (!drawing) scene.customRenderTargets.push(target);
         sheet.setEnabled(target.renderList!.length > 0);
+      } else {
+        const prewarm = getWebGPUPipelinePrewarm(scene);
+        if (
+          prewarm?.supported &&
+          canGate &&
+          lit &&
+          !prewarm.ensureMeshReady([front], "eva")
+        ) {
+          gateStartedMs ??= f.nowMs;
+          gateFrames++;
+          front.setEnabled(false);
+          fog.hue[3] = 0;
+          fog.fade.fill(0);
+          return false;
+        }
       }
+      gateFrames = 0;
+      gateStartedMs = undefined;
       front.setEnabled(lit);
       drawing = true;
       return true;
@@ -665,7 +786,7 @@ export function createSensorPings(scene: Scene) {
       };
     },
     dispose() {
-      rest();
+      rest(true);
       made?.front.dispose();
       made?.sheet.dispose();
       made?.frontLook.dispose();

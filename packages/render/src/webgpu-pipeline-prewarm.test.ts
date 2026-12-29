@@ -28,6 +28,7 @@ import { WebGPUCacheRenderPipeline } from "@babylonjs/core/Engines/WebGPU/webgpu
 import { createWebGPUShaderHarness } from "./webgpu-shader-harness";
 import {
   WEBGPU_ASYNC_PIPELINES_STORAGE_KEY,
+  buildGlowPipelineOptions,
   buildMeshPipelineOptions,
   buildShadowPipelineOptions,
   createWebGPUPipelinePrewarm,
@@ -1473,6 +1474,261 @@ it("promotes queued and in-flight lower-priority meshes to first-view so pending
     expect(prewarm.pendingForTag("ship-bank").total).toBe(0);
     prewarm.dispose();
   } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("ensureMeshReady gates main-pass meshes and ensureTargetReady honors RTT pass-override materials", async () => {
+  const resolvers: Array<() => void> = [];
+  const { engine, scene, calls } = createMockWebGPUScene({
+    createRenderPipelineAsync: (entries) =>
+      entries.map(
+        () =>
+          new Promise<GPURenderPipeline>((resolve) => {
+            resolvers.push(() => resolve({} as GPURenderPipeline));
+          }),
+      ),
+  });
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    prewarm.markFirstFrameReady();
+
+    // 1. Main-pass ensureMeshReady returns false while queued/in-flight, true once settled.
+    const front = CreateBox("ping-front", {}, scene);
+    front.material = new StandardMaterial("front-mat", scene);
+    attachReadyEffect(front, 940);
+
+    expect(prewarm.ensureMeshReady([front], "eva")).toBe(false);
+    expect(prewarm.step()).toBe(1);
+    expect(prewarm.ensureMeshReady([front], "eva")).toBe(false);
+    resolvers.splice(0).forEach((r) => r());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prewarm.ensureMeshReady([front], "eva")).toBe(true);
+
+    // 2. RTT pass-override material (e.g. sensor-ping target.setMaterialForRendering)
+    // compiles using the override material's effect on texture.renderPassId without touching pass 0.
+    const rock = CreateBox("rock-hull", {}, scene);
+    const rockMat = new StandardMaterial("rock-mat", scene);
+    rock.material = rockMat;
+    attachReadyEffect(rock, 941);
+
+    const overrideMat = new StandardMaterial("ping-answer-mat", scene);
+    const overrideEffect = {
+      uniqueId: 942,
+      isReady: () => true,
+      dispose: () => {},
+      _pipelineContext: {
+        shaderProcessingContext: { attributeNamesFromEffect: ["position"] },
+      },
+    };
+    const rttPassId = 77;
+    rock.setMaterialForRenderPass(rttPassId, overrideMat);
+    const prevPassId = engine.currentRenderPassId;
+    engine.currentRenderPassId = rttPassId;
+    rock.subMeshes[0]!.setEffect(overrideEffect as never);
+    engine.currentRenderPassId = prevPassId;
+
+    const rtt = {
+      renderPassId: rttPassId,
+      renderTarget: {
+        isMulti: false,
+        samples: 1,
+        _disableEngineYFlip: false,
+        texture: { _hardwareTexture: { format: "rgba16float" } },
+        depthStencilTexture: {
+          format: Constants.TEXTUREFORMAT_DEPTH32_FLOAT,
+          _hardwareTexture: { format: "depth32float" },
+        },
+      },
+    } as unknown as RenderTargetTexture;
+
+    expect(prewarm.ensureTargetReady([rock], rtt, "eva")).toBe(false);
+    expect(prewarm.step()).toBe(1);
+    expect(calls[calls.length - 1]?.[0]?.effect.uniqueId).toBe(942);
+    // Pass 0 effect must remain untouched.
+    expect(rock.subMeshes[0]!.effect?.uniqueId).toBe(941);
+    resolvers.splice(0).forEach((r) => r());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prewarm.ensureTargetReady([rock], rtt, "eva")).toBe(true);
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("orders jump tag above eva and below first-view with per-tag counts, and allows hiddenSample in buildGlowPipelineOptions", async () => {
+  const { engine, scene, calls } = createMockWebGPUScene();
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    const mEva = CreateBox("eva-sample", {}, scene);
+    const mJump = CreateBox("jump-sample", {}, scene);
+    const mFirst = CreateBox("first-sample", {}, scene);
+    for (const [idx, mesh] of [mEva, mJump, mFirst].entries()) {
+      mesh.material = new StandardMaterial(`mat-${idx}`, scene);
+      attachReadyEffect(mesh, 960 + idx);
+    }
+
+    prewarm.enqueue([mEva], "eva");
+    prewarm.enqueue([mJump], "jump");
+    prewarm.enqueue([mFirst], "first-view");
+    expect(prewarm.pendingForTag("jump")).toMatchObject({
+      queued: 1,
+      inFlight: 0,
+      total: 1,
+    });
+
+    // Step 1 picks first-view (50), step 2 picks jump (45), step 3 picks eva (40).
+    expect(
+      prewarm.stepLoading({ maxMeshesPerFrame: 1, maxPipelinesPerFrame: 1 }),
+    ).toBe(1);
+    expect(calls[0]?.[0]?.effect.uniqueId).toBe(962);
+    expect(
+      prewarm.stepLoading({ maxMeshesPerFrame: 1, maxPipelinesPerFrame: 1 }),
+    ).toBe(1);
+    expect(calls[1]?.[0]?.effect.uniqueId).toBe(961);
+    expect(
+      prewarm.stepLoading({ maxMeshesPerFrame: 1, maxPipelinesPerFrame: 1 }),
+    ).toBe(1);
+    expect(calls[2]?.[0]?.effect.uniqueId).toBe(960);
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prewarm.snapshot().byTag.jump).toMatchObject({
+      queued: 0,
+      warmed: 1,
+      created: 1,
+    });
+
+    // buildGlowPipelineOptions(..., hiddenSample = true) bypasses !layer.isEnabled and !layer.hasMesh(mesh).
+    const hiddenMesh = CreateBox("hidden-plume", {}, scene);
+    hiddenMesh.material = new StandardMaterial("hidden-plume-mat", scene);
+    const fakeGlowEffect = {
+      uniqueId: 970,
+      isReady: () => true,
+      dispose: () => {},
+      _pipelineContext: {
+        shaderProcessingContext: { attributeNamesFromEffect: ["position"] },
+      },
+    };
+    const fakeLayer = {
+      isEnabled: false,
+      hasMesh: () => false,
+      mainTexture: {
+        renderPassId: 55,
+        renderTarget: {
+          isMulti: false,
+          samples: 1,
+          _disableEngineYFlip: false,
+          texture: { _hardwareTexture: { format: "rgba8unorm" } },
+          depthStencilTexture: {
+            format: Constants.TEXTUREFORMAT_DEPTH24UNORM_STENCIL8,
+            _hardwareTexture: { format: "depth24plus-stencil8" },
+          },
+        },
+      },
+      _thinEffectLayer: {
+        _isSubMeshReady: () => true,
+        _effectLayerMapGenerationOptions: {},
+      },
+    } as never;
+    const prevPassId = engine.currentRenderPassId;
+    engine.currentRenderPassId = 55;
+    hiddenMesh.subMeshes[0]!.setEffect(fakeGlowEffect as never);
+    engine.currentRenderPassId = prevPassId;
+
+    expect(
+      buildGlowPipelineOptions(scene, hiddenMesh, fakeLayer, false, false)
+        .result.status,
+    ).toBe("skip");
+    const built = buildGlowPipelineOptions(
+      scene,
+      hiddenMesh,
+      fakeLayer,
+      false,
+      true,
+    );
+    expect(built.result.status).toBe("ready");
+    if (built.result.status === "ready") {
+      expect(built.result.entries[0]?.effect.uniqueId).toBe(970);
+    }
+
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+it("re-enqueues a glowing own-material mesh in enqueueFirstView when its compiled effect changes", async () => {
+  const { engine, scene, calls } = createMockWebGPUScene();
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    const bars = CreateBox("signal-light-bars", {}, scene);
+    bars.material = new StandardMaterial("signal-light-bars-mat", scene);
+    attachReadyEffect(bars, 710);
+
+    const glowPassId = 56;
+    const fakeLayer = {
+      isEnabled: true,
+      hasMesh: (m: unknown) => m === bars,
+      mainTexture: {
+        renderPassId: glowPassId,
+        renderTarget: {
+          isMulti: false,
+          samples: 1,
+          _disableEngineYFlip: false,
+          texture: { _hardwareTexture: { format: "rgba8unorm" } },
+          depthStencilTexture: {
+            format: Constants.TEXTUREFORMAT_DEPTH32_FLOAT,
+            _hardwareTexture: { format: "depth32float" },
+          },
+        },
+      },
+      _thinEffectLayer: {
+        _useMeshMaterial: () => true,
+        _isSubMeshReady: (subMesh: {
+          _drawWrappers?: Array<{ effect?: unknown } | undefined>;
+          setEffect: (e: unknown) => void;
+        }) => {
+          const mainEff = subMesh._drawWrappers?.[0]?.effect;
+          if (mainEff) subMesh.setEffect(mainEff);
+          return true;
+        },
+        _effectLayerMapGenerationOptions: {},
+      },
+    };
+    scene.effectLayers.push(fakeLayer as never);
+
+    prewarm.enqueueFirstView("first-view");
+    prewarm.stepLoading({ maxMeshesPerFrame: 8, maxPipelinesPerFrame: 8 });
+    await Promise.resolve();
+    await Promise.resolve();
+    const firstGlowCalls = calls.filter(
+      (c) =>
+        c[0]?.effect.uniqueId === 710 &&
+        c[0]?.depthStencilFormat === "depth32float",
+    );
+    expect(firstGlowCalls).toHaveLength(1);
+
+    // Lighting changes under cover -> mesh compiles a new main-pass effect (711).
+    attachReadyEffect(bars, 711);
+    prewarm.enqueueFirstView("first-view");
+    prewarm.stepLoading({ maxMeshesPerFrame: 8, maxPipelinesPerFrame: 8 });
+    await Promise.resolve();
+    await Promise.resolve();
+    const updatedGlowCalls = calls.filter(
+      (c) =>
+        c[0]?.effect.uniqueId === 711 &&
+        c[0]?.depthStencilFormat === "depth32float",
+    );
+    expect(updatedGlowCalls).toHaveLength(1);
+    prewarm.dispose();
+  } finally {
+    scene.effectLayers.length = 0;
     scene.dispose();
     engine.dispose();
   }
