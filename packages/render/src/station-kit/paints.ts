@@ -4,8 +4,8 @@ import {
   STATION_PALETTE_ROWS as ROWS,
   STATION_SLOTS,
   type StationSlot,
-} from "../station/geometry";
-import { ENERGY_COLOR } from "@sidereal/content/weapon-feel";
+} from "../station/geometry-core";
+import { ENERGY_COLOR } from "@sidereal/content/energy-color";
 import file from "./paints.json";
 
 const linear = (v: number) =>

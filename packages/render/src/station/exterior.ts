@@ -1287,7 +1287,9 @@ export function createStationExteriors(
         own.built?.glow.power(main);
       },
     });
-    const isPublished = pose.planRevision >= 1_000_000;
+    const exteriorFurnish = doc.furnish
+      ? { outside: doc.furnish.outside, roofs: doc.furnish.roofs }
+      : undefined;
     // Register entry before `start()` so synchronous callbacks (e.g. immediate onError) see `entries.get(pose.id) === own`.
     entries.set(pose.id, own);
     const cancel = workerClient!.start(
@@ -1298,7 +1300,11 @@ export function createStationExteriors(
         factionId: pose.factionId,
         homeName: homeStationName(pose.id),
         paintSets: options.paintSets,
-        ...(isPublished && { customPlan: doc }),
+        plan,
+        furnish: exteriorFurnish,
+        roofFields: (options.roofFields ?? stationRoofFields)(plan),
+        roofBatteries: stationRoofBatteries(plan),
+        roofItems: stationRoofItems(plan),
       },
       {
         onQuickFar(data) {

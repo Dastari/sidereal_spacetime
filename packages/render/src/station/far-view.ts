@@ -27,7 +27,7 @@ import {
 } from "./geometry-core";
 import { unpackLight } from "./packed-light-math";
 import { ROOF_DROP_M } from "./layout";
-import { STATION_OUTSIDE_ROW, stationWingRow } from "./paint-tables";
+import { STATION_OUTSIDE_ROW, stationWingRow } from "./paint-tables-core";
 
 /** WebGL / Babylon `VertexBuffer.UNSIGNED_BYTE` constant (avoids importing `@babylonjs/core` into workers). */
 const UNSIGNED_BYTE = 5121;

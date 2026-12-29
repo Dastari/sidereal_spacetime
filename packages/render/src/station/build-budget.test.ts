@@ -282,6 +282,10 @@ it("times out a silent or stalled exterior worker and falls back to the main thr
         stationId: "outpost-stalled",
         planId: TUMBE_PLAN.id,
         planRevision: TUMBE_PLAN.revision,
+        plan: TUMBE_PLAN,
+        roofFields: [],
+        roofBatteries: [],
+        roofItems: [],
       },
       { onQuickFar, onNear: vi.fn(), onFar: vi.fn(), onError },
     );
@@ -681,11 +685,8 @@ it("handles SecurityError on Worker construction without leaks, published baseRe
     furnish: baseDoc.furnish,
   };
   const compiled = compileForWorker({
-    id: 1,
-    stationId: "pub-rock",
-    planId: pubDoc.plan.id,
-    planRevision: pubDoc.plan.revision,
-    customPlan: pubDoc,
+    plan: pubDoc.plan,
+    furnish: pubDoc.furnish,
   });
   expect(compiled).toBeDefined();
   expect(stationRoofItems(compiled!.plan).length).toBe(

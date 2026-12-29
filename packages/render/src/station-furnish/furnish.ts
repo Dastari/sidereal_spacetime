@@ -8,36 +8,18 @@ import type {
   StationPiece,
   StationPieceSet,
 } from "../station/pieces";
-import { STATION_PAINT_SET_ROW, type StationSink } from "../station/geometry";
+import type { StationSink } from "../station/geometry-core";
 import type { StationKit } from "../station-kit/kit-file";
-import {
-  STATION_FIXED_PAINT_ROW,
-  type StationKitPaint,
-} from "../station-kit/paints";
 import { machineKitPiece } from "../machine-kit/pieces";
 import { TREE_RING_M } from "@sidereal/content/seating";
-import file from "./paints.json";
+import {
+  STATION_FURNISH_PAINTS,
+  STATION_FURNISH_ROWS as ROWS,
+  stationFurnishPaintSets,
+  stationFurnishRow,
+} from "./paint-rows";
 
-const FIXED = file.fixed as unknown as Record<string, StationKitPaint>;
-/** Paints that are the same for every faction, in the order of their rows. */
-export const STATION_FURNISH_PAINTS: readonly string[] = Object.keys(FIXED);
-const ROWS = new Map(
-  STATION_FURNISH_PAINTS.map((name, i) => [name, STATION_PAINT_SET_ROW + i]),
-);
-export const stationFurnishRow = (paint: string) =>
-  ROWS.get(paint) ??
-  STATION_FIXED_PAINT_ROW[paint as keyof typeof STATION_FIXED_PAINT_ROW];
-
-/** The paints for `paintSets` of a station view, in the order of their rows. */
-export const stationFurnishPaintSets = (): StationKitPaint[] =>
-  STATION_FURNISH_PAINTS.map((name) =>
-    // The red lamps show the way out when the others sag.
-    name === "den:red"
-      ? { ...FIXED[name]!, steady: true }
-      : name === "den:screen"
-        ? { ...FIXED[name]!, picture: true }
-        : FIXED[name]!,
-  );
+export { STATION_FURNISH_PAINTS, stationFurnishPaintSets, stationFurnishRow };
 
 /**
  * The same sink with a fixed paint for everything that has none of its own.

@@ -3,13 +3,13 @@
  * line, which decks lie behind the same line and are shown as one, what is
  * behind each stretch and how the fronts meet. No GPU here.
  */
-import type { StationPoint } from "@sidereal/content/station-plan";
-import type {
-  CompiledStation,
-  CompiledStationRoom,
-  StationWall,
-} from "@sidereal/sim/station-structure";
-import { berthFrame } from "@sidereal/sim/station-docking";
+import type { StationPoint } from "@sidereal/content/station-plan-rules";
+import {
+  berthFrameCore as berthFrame,
+  type CompiledStation,
+  type CompiledStationRoom,
+  type StationWall,
+} from "@sidereal/sim/station-structure-core";
 import {
   composeFacade,
   type Facade,

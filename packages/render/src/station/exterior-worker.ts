@@ -2,7 +2,7 @@
  * Dedicated module worker for station exterior compilation, kit stamping,
  * vertex lighting, compact buffer packing, tilt sorting, far-view sampling,
  * and distant mesh joining. Keeps all heavy CPU work off the main thread
- * without bundling `@babylonjs/core`.
+ * without bundling `@babylonjs/core` or station/catalog JSONs.
  */
 import {
   createStationKit,
@@ -12,17 +12,17 @@ import {
 } from "../station-kit/kit-file";
 import { stationKitPieces } from "../station-kit/kit-pieces";
 import { STATION_FIXED_PAINT_ROW } from "../station-kit/paints";
-import { stationFurnishRow } from "../station-furnish/furnish";
+import { stationFurnishRow } from "../station-furnish/paint-rows";
 import pieceFiles from "../station-furnish/piece-files.json";
 import { createStationPieces, type StationPieceSet } from "./pieces";
 import {
-  buildExteriorPacked,
+  buildExteriorPackedCore,
   buildExteriorQuickFar,
   collectPackedTransfers,
-  compileForWorker,
+  compileForWorkerCore,
   type ExteriorWorkerMessage,
   type ExteriorWorkerRequest,
-} from "./exterior-build";
+} from "./exterior-build-core";
 
 type WorkerInput =
   | { kind: "build"; request: ExteriorWorkerRequest }
@@ -120,11 +120,7 @@ self.onmessage = async ({ data }: MessageEvent<WorkerInput>) => {
   const { id } = request;
   inFlight.add(id);
   try {
-    const station = compileForWorker(request);
-    if (!station) {
-      post({ kind: "error", id, message: "Station plan unavailable" });
-      return;
-    }
+    const station = compileForWorkerCore(request);
     if (cancelled.has(id)) return;
 
     // Stage 1: send quick plan-derived far mesh immediately so arriving players see something at once.
@@ -155,9 +151,12 @@ self.onmessage = async ({ data }: MessageEvent<WorkerInput>) => {
       },
     });
 
-    const { far } = buildExteriorPacked(station, pieces, {
+    const { far } = buildExteriorPackedCore(station, pieces, {
       paintSets: request.paintSets,
       factionId: request.factionId,
+      roofFields: request.roofFields,
+      roofBatteries: request.roofBatteries,
+      roofItems: request.roofItems,
       onNear(near) {
         if (cancelled.has(id)) return;
         const payload = missingFurnish.length
