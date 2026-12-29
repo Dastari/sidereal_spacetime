@@ -397,14 +397,6 @@ export function createDiagnosticsUI(
       at.y += 46;
     }
     heading(at, "Render cost");
-    drawText(
-      ui,
-      `${data.fps.toFixed(0)} fps · ${data.frameMs.toFixed(1)} ms · ${data.drawCalls} draws · ${data.renderWidth}×${data.renderHeight}`,
-      at.x,
-      at.y,
-      { size: 13, color: palette.blue, width: at.w },
-    );
-    at.y += 22;
     for (const [key, label] of finishes)
       toggle(
         at,
@@ -699,6 +691,24 @@ export function createDiagnosticsUI(
                   },
                 );
                 y += 46;
+              }
+              if (data) {
+                // Above the scrolled page, so it stays in sight on every tab.
+                const x =
+                  v.x +
+                  14 +
+                  drawText(ui, `${data.fps.toFixed(0)} fps`, v.x + 2, y, {
+                    size: 18,
+                    color: palette.blue,
+                  });
+                drawText(
+                  ui,
+                  `${data.frameMs.toFixed(1)} ms · ${data.drawCalls} draws · ${data.renderWidth}×${data.renderHeight}`,
+                  x,
+                  y + 4,
+                  { size: 13, width: v.x + v.w - x, least: 11 },
+                );
+                y += 30;
               }
               const area = { x: v.x, y, w: v.w, h: v.y + v.h - y };
               if (!data) {
