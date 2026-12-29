@@ -387,22 +387,22 @@ export function measureInk(c: CanvasRenderingContext2D) {
     if (mode !== "source-over" && OUTSIDE.test(mode)) whole = true;
     add(set.filter);
     const { shadowBlur, shadowOffsetX, shadowOffsetY } = set;
-    let margin = 1;
+    empty(box);
+    area(box, 1);
+    if (box[2]! < box[0]!) return;
     if (shadowBlur || shadowOffsetX || shadowOffsetY) {
       number(shadowBlur);
       number(shadowOffsetX);
       number(shadowOffsetY);
       add(set.shadowColor);
-      // The transform does not scale a shadow. The spread of its blur is half its size, and three
-      // times that far out less is left than a colour can show.
-      margin +=
-        1.5 * shadowBlur +
-        2 +
-        Math.max(Math.abs(shadowOffsetX), Math.abs(shadowOffsetY));
+      // Union the original ink with its displaced shadow. Offsets and the
+      // three-sigma blur allowance are in device pixels, even under zoom.
+      const spread = 1.5 * shadowBlur + 2;
+      box[0] = box[0]! - Math.max(0, spread - shadowOffsetX);
+      box[1] = box[1]! - Math.max(0, spread - shadowOffsetY);
+      box[2] = box[2]! + Math.max(0, spread + shadowOffsetX);
+      box[3] = box[3]! + Math.max(0, spread + shadowOffsetY);
     }
-    empty(box);
-    area(box, margin);
-    if (box[2]! < box[0]!) return;
     if (now.length === now.data.length) {
       const more = new Float64Array(2 * now.length);
       more.set(now.data);

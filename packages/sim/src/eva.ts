@@ -36,6 +36,10 @@ import {
 import { prefabById } from "@sidereal/content/prefabs";
 import { isMaglockBoots } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "./prefab-deck-objects";
+import {
+  sweepSegment,
+  type DeckColliderSegment,
+} from "./construction-collision";
 import type { MassProperties } from "./ifcs";
 import {
   EVA_SUIT,
@@ -439,11 +443,99 @@ export function evaSolidAt(
   return true;
 }
 
+// Keep the edges beside the immutable model. Only the few within reach
+// of the moving disc need a closest-point or time-of-impact calculation.
+const boundaries = new WeakMap<EvaShipModel, DeckColliderSegment[]>();
+function edgesOf(model: EvaShipModel) {
+  let edges = boundaries.get(model);
+  if (!edges) {
+    edges = [];
+    for (const { id, outline } of model.hull)
+      for (const loop of [outline.outer, ...outline.holes])
+        for (let i = 0; i < loop.length; i++)
+          edges.push({
+            id,
+            a: loop[i],
+            b: loop[(i + 1) % loop.length],
+            halfWidthM: 0,
+          });
+    boundaries.set(model, edges);
+  }
+  return edges;
+}
+
+function beyond(
+  { a, b }: DeckColliderSegment,
+  left: number,
+  right: number,
+  bottom: number,
+  top: number,
+) {
+  return (
+    (a[0] < left && b[0] < left) ||
+    (a[0] > right && b[0] > right) ||
+    (a[1] < bottom && b[1] < bottom) ||
+    (a[1] > top && b[1] > top)
+  );
+}
+
+/** Test the path, not just its end. The body can inherit much more than
+ * hold speed, and the closest side after a crossing can be the far side. */
+function firstContact(
+  model: EvaShipModel,
+  from: P2,
+  to: P2,
+  open: OpenEntries,
+  radius: number,
+) {
+  const delta: P2 = [to[0] - from[0], to[1] - from[1]];
+  if (!delta[0] && !delta[1]) return;
+  const left = Math.min(from[0], to[0]) - radius,
+    right = Math.max(from[0], to[0]) + radius,
+    bottom = Math.min(from[1], to[1]) - radius,
+    top = Math.max(from[1], to[1]) + radius;
+  let first: ReturnType<typeof sweepSegment>;
+  for (const edge of edgesOf(model)) {
+    if (beyond(edge, left, right, bottom, top)) continue;
+    const hit = sweepSegment(from, delta, edge, radius);
+    if (!hit || (first && hit.time >= first.time)) continue;
+    if (open.size) {
+      const centre: P2 = [
+        from[0] + delta[0] * hit.time,
+        from[1] + delta[1] * hit.time,
+      ];
+      const at = closestOnSegment(centre, edge.a, edge.b);
+      if (
+        model.entries.some((e) => {
+          if (!open.has(e.id)) return false;
+          const { along, depth } = doorwayCoords(e, at);
+          return (
+            Math.abs(along) <= (e.clearHalfM ?? EVA.doorwayHalfM) &&
+            depth >= -EVA.doorwayBeforeM &&
+            depth <= EVA.doorwayDepthM
+          );
+        })
+      )
+        continue;
+    }
+    first = hit;
+  }
+  // A hull may have appeared around a body. Sweeping from inside would
+  // catch the interior face during escape. Recover with the ordinary push.
+  if (!first || evaBodyBlocked(model, from, open, radius)) return;
+  const { time, normal } = first;
+  const point: P2 = [
+    from[0] + delta[0] * time + normal[0] * 1e-6,
+    from[1] + delta[1] * time + normal[1] * 1e-6,
+  ];
+  return { point, normal };
+}
+
 const RING = Array.from({ length: 12 }, (_, k) => [
   Math.cos((k * Math.PI) / 6),
   Math.sin((k * Math.PI) / 6),
 ]);
-/** A body disc at `p` overlaps solid hull (centre plus 12 rim samples). */
+/** Exact disc against closed outlines. At an open lane sample the cutaway too. */
 export function evaBodyBlocked(
   model: EvaShipModel,
   p: readonly [number, number],
@@ -451,6 +543,16 @@ export function evaBodyBlocked(
   radius: number = EVA.bodyRadiusM,
 ): boolean {
   if (evaSolidAt(model, p, open)) return true;
+  if (!open.size) {
+    const [x, y] = p;
+    for (const edge of edgesOf(model)) {
+      if (beyond(edge, x - radius, x + radius, y - radius, y + radius))
+        continue;
+      const [qx, qy] = closestOnSegment(p, edge.a, edge.b);
+      if ((qx - x) ** 2 + (qy - y) ** 2 < radius ** 2 - 1e-10) return true;
+    }
+    return false;
+  }
   for (const [cx, cy] of RING)
     if (evaSolidAt(model, [p[0] + cx * radius, p[1] + cy * radius], open))
       return true;
@@ -608,6 +710,14 @@ export function evaMove(
   radius: number = EVA.bodyRadiusM,
 ): EvaMoveResult {
   const full: P2 = [p[0] + delta[0], p[1] + delta[1]];
+  if (delta[0] ** 2 + delta[1] ** 2 >= radius ** 2) {
+    const hit = firstContact(model, [p[0], p[1]], full, open, radius);
+    if (hit) {
+      const [nx, ny] = hit.normal,
+        into = Math.min(0, v[0] * nx + v[1] * ny);
+      return { point: hit.point, removed: [nx * into, ny * into] };
+    }
+  }
   if (!evaBodyBlocked(model, full, open, radius))
     return { point: full, removed: [0, 0] };
   const into = slideIntoDoorway(model, p, delta, v, open, radius);
@@ -1035,9 +1145,25 @@ export function evaWorldContact(
   pose: ShipPose,
   body: EvaFreeState,
   open: OpenEntries,
+  previous?: Pick<EvaFreeState, "x" | "y">,
 ): { body: EvaFreeState; impactSpeed: number } | undefined {
   const local = worldToShip(pose, [body.x, body.y]);
-  const out = evaPushOut(model, local, open);
+  // The world has already moved the ships. Express the start at the
+  // preceding pose so the sweep also catches a hull moving across a suit.
+  const start =
+    previous &&
+    worldToShip(
+      {
+        ...pose,
+        x: pose.x - pose.vx * EVA.tickSeconds,
+        y: pose.y - pose.vy * EVA.tickSeconds,
+        heading: pose.heading - pose.omega * EVA.tickSeconds,
+      },
+      [previous.x, previous.y],
+    );
+  const out =
+    (start && firstContact(model, start, local, open, EVA.bodyRadiusM)) ??
+    evaPushOut(model, local, open);
   if (!out) return;
   const [x, y] = shipToWorld(pose, out.point);
   const n = rotate(out.normal, pose.heading);

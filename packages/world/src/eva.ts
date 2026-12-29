@@ -3,7 +3,10 @@ import { stationBeside, stationContact } from "./station-hull";
 import { fieldRocksForShot } from "./asteroid-fields";
 import { rockInStation } from "./station-rocks";
 import { nearestHold, rockContact, rocksAround } from "./suit-rocks";
-import { isBackdrop } from "@sidereal/content/shared-system";
+import {
+  SHARED_SYSTEM_MAX_TOTAL_SHIPS,
+  isBackdrop,
+} from "@sidereal/content/shared-system";
 import { saveCharacter } from "./character-place";
 import { requireShipOperator } from "./ship-operator";
 /**
@@ -49,6 +52,11 @@ import {
   evaReleaseReason,
   evaStaysAtStation,
   evaWorldContact,
+  evaBodyBlocked,
+  worldToShip,
+  evaSolids,
+  type EvaFreeState,
+  type P2,
   hasMaglockBoots,
   localToWorld,
   maglockBootsActive,
@@ -161,11 +169,53 @@ const BOARD_SPACING_M = 0.6;
 
 /** The ship for a body outside, with its armour as it is drawn, or null. */
 export function evaModelFor(
-  db: Pick<Db, "constructionInstance">,
+  db: Pick<Db, "constructionInstance"> &
+    Partial<Pick<Db, "constructionFlightCompiled">>,
   shipId: string,
 ): EvaShipModel | null {
   const ship = shipPrefabBinding(db, shipId);
-  return ship && evaBodyModel(ship.doc, ship.catalog);
+  if (ship) return evaBodyModel(ship.doc, ship.catalog);
+  // Unpublished construction ships have no prefab or doors. Physics still
+  // knows their capsule. Motion rows use the authored origin, not the COM.
+  const compiled = db.constructionFlightCompiled?.shipId.find(shipId);
+  if (compiled?.status !== "ready") return null;
+  return compiledHull(compiled.hullJson);
+}
+
+const capsules = new Map<string, EvaShipModel>();
+function compiledHull(json: string): EvaShipModel | null {
+  const known = capsules.get(json);
+  if (known) return known;
+  let hull;
+  try {
+    hull = JSON.parse(
+      json,
+    ) as import("@sidereal/sim/flight-definition").CompiledFlightHull;
+  } catch {
+    return null;
+  }
+  if (!hull) return null;
+  const {
+    authoredMidpointX: x,
+    authoredMidpointY: y,
+    radius: r,
+    halfLength: h,
+  } = hull;
+  if (![x, y, r, h].every(Number.isFinite) || r <= 0 || h < 0) return null;
+  const outer: P2[] = [];
+  for (const sign of [1, -1]) {
+    for (let i = 0; i <= 16; i++) {
+      const a = (i * Math.PI) / 16;
+      outer.push([
+        x + sign * r * Math.cos(a),
+        y + sign * (h + r * Math.sin(a)),
+      ]);
+    }
+  }
+  const model = evaSolids([{ id: "capsule", outer }]);
+  if (capsules.size >= SHARED_SYSTEM_MAX_TOTAL_SHIPS) capsules.clear();
+  capsules.set(json, model);
+  return model;
 }
 
 const poseOf = (m: MotionRow): ShipPose => ({
@@ -182,7 +232,7 @@ function cellOf(x: number, y: number) {
   return { cellX: BigInt(c.cellX), cellY: BigInt(c.cellY) };
 }
 
-/** Prefab ships with EVA geometry near a world point in one system (3×3 cells, bounded). */
+/** Ships with EVA geometry near a world point in one system (3×3 cells, bounded). */
 function nearbyShips(db: Db, systemId: string, x: number, y: number) {
   const found: { motion: MotionRow; model: EvaShipModel }[] = [];
   let examined = 0;
@@ -192,7 +242,7 @@ function nearbyShips(db: Db, systemId: string, x: number, y: number) {
       BigInt(cell.cellX),
       BigInt(cell.cellY),
     ])) {
-      if (++examined > 256) return found;
+      if (++examined > SHARED_SYSTEM_MAX_TOTAL_SHIPS) return found;
       if (motion.systemId !== systemId || isShipInTheLight(db, motion.shipId))
         continue;
       const model = evaModelFor(db, motion.shipId);
@@ -1804,6 +1854,66 @@ function persistSuitStep(
 const suitAvailability = (suit: SuitRow) =>
   suit.propellantKg > 0 && suit.powerJ > 0 ? 1 : 0;
 
+/** A nearby hull can sweep across the suit and end beyond its reach in one tick. */
+function meetShip(
+  ctx: Context,
+  actor: CharacterRow,
+  body: EvaRow,
+  state: EvaFreeState,
+  motion: MotionRow,
+  model: EvaShipModel,
+) {
+  const travel =
+    Math.hypot(state.x - body.x, state.y - body.y) +
+    Math.hypot(motion.vx, motion.vy) * EVA.tickSeconds;
+  if (
+    Math.hypot(state.x - motion.x, state.y - motion.y) >
+    model.radiusM + EVA.bodyRadiusM + travel
+  )
+    return;
+  return evaWorldContact(
+    model,
+    poseOf(motion),
+    state,
+    passableEntries(ctx, actor, motion.shipId),
+    body,
+  );
+}
+
+/** A station's nearest exit can be inside a berthed ship. Only resolve
+ * door access for ships that actually stand in the way of the correction. */
+function meetStation(
+  ctx: Context,
+  actor: CharacterRow,
+  body: EvaRow,
+  state: EvaFreeState,
+  ships: ReturnType<typeof nearbyShips>,
+) {
+  let openings: Map<string, Set<string>> | undefined;
+  return stationContact(
+    ctx.db,
+    actor.owner,
+    body.systemId,
+    state,
+    body,
+    (x, y) =>
+      ships.some(({ motion, model }) => {
+        if (
+          Math.hypot(x - motion.x, y - motion.y) >
+          model.radiusM + EVA.bodyRadiusM
+        )
+          return false;
+        openings ??= new Map();
+        let open = openings.get(motion.shipId);
+        if (!open) {
+          open = passableEntries(ctx, actor, motion.shipId);
+          openings.set(motion.shipId, open);
+        }
+        return evaBodyBlocked(model, worldToShip(poseOf(motion), [x, y]), open);
+      }),
+  );
+}
+
 function stepLocal(
   ctx: Context,
   actor: CharacterRow,
@@ -1897,22 +2007,9 @@ function stepLocal(
   let worldState = { ...w, omega: next.omega };
   let contacted = false;
   // A local reference does not make other nearby hulls intangible.
-  for (const nearby of ships) {
-    if (
-      nearby.motion.shipId === shipId ||
-      Math.hypot(
-        worldState.x - nearby.motion.x,
-        worldState.y - nearby.motion.y,
-      ) >
-        nearby.model.radiusM + EVA.bodyRadiusM + 1
-    )
-      continue;
-    const contact = evaWorldContact(
-      nearby.model,
-      poseOf(nearby.motion),
-      worldState,
-      passableEntries(ctx, actor, nearby.motion.shipId),
-    );
+  for (const { motion: other, model: otherHull } of ships) {
+    if (other.shipId === shipId) continue;
+    const contact = meetShip(ctx, actor, body, worldState, other, otherHull);
     if (!contact) continue;
     worldState = { ...worldState, ...contact.body };
     contacted = true;
@@ -1921,7 +2018,7 @@ function stepLocal(
   const rocks = rocksAround(ctx.db, body.systemId, worldState);
   for (const wall of [
     rockContact(ctx.db, rocks, worldState),
-    stationContact(ctx.db, actor.owner, body.systemId, worldState),
+    meetStation(ctx, actor, body, worldState, ships),
   ]) {
     if (!wall) continue;
     worldState = { ...worldState, ...wall.body };
@@ -2085,25 +2182,14 @@ function stepFree(
   let state = step.state;
   // Hulls are solid: a ship that moved into the body (or the body into it) pushes it out.
   for (const { motion, model } of ships) {
-    const pose = poseOf(motion);
-    if (
-      Math.hypot(state.x - pose.x, state.y - pose.y) >
-      model.radiusM + EVA.bodyRadiusM + 1
-    )
-      continue;
-    const contact = evaWorldContact(
-      model,
-      pose,
-      state,
-      passableEntries(ctx, actor, motion.shipId),
-    );
+    const contact = meetShip(ctx, actor, body, state, motion, model);
     if (!contact) continue;
     state = contact.body;
     applyImpact(ctx, actor.id, contact.impactSpeed);
   }
   for (const wall of [
     rockContact(ctx.db, rocks, state),
-    stationContact(ctx.db, actor.owner, body.systemId, state),
+    meetStation(ctx, actor, body, state, ships),
   ]) {
     if (!wall) continue;
     state = wall.body;

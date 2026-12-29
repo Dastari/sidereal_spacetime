@@ -6,6 +6,8 @@ import type { RigidBody } from "@sidereal/sim/collision";
 import {
   EVA,
   evaWorldContact,
+  evaBodyBlocked,
+  worldToShip,
   type EvaFreeState,
   type EvaShipModel,
   type EvaStation,
@@ -105,7 +107,12 @@ export function stationContact(
   owner: Identity,
   systemId: string,
   body: EvaFreeState,
+  previous?: Pick<EvaFreeState, "x" | "y">,
+  shipBlocks?: (x: number, y: number) => boolean,
 ) {
+  const travel = previous
+    ? Math.hypot(body.x - previous.x, body.y - previous.y)
+    : 0;
   const walls: [EvaShipModel, ShipPose][] = [];
   for (const host of db.stationPlanHost.by_system.filter(systemId)) {
     const station = stationStructureFor(db, host);
@@ -114,7 +121,10 @@ export function stationContact(
     // They stand far out from the rooms (#1739).
     walls.push([stationPlatformModel(station), pose]);
     walls.push([stationStrutModel(station), pose]);
-    if (stationDistanceM(host, body, station) > EVA.bodyRadiusM + CHAMBER_M)
+    if (
+      stationDistanceM(host, body, station) >
+      EVA.bodyRadiusM + CHAMBER_M + travel
+    )
       continue;
     walls.push([stationHullModel(station), pose]);
     for (const [berthId, model] of stationChamberModels(station)) {
@@ -131,7 +141,7 @@ export function stationContact(
     db,
     systemId,
     owner,
-    ({ x, y }) => Math.hypot(x - body.x, y - body.y) <= GATE_NEAR_M,
+    ({ x, y }) => Math.hypot(x - body.x, y - body.y) <= GATE_NEAR_M + travel,
   )) {
     const look = lookOf(gate);
     if (look) walls.push([gatePostModel(look), poseOf(gate)]);
@@ -143,7 +153,13 @@ export function stationContact(
   for (let pass = 0; pass < 4; pass++) {
     let pushed = false;
     for (const [model, pose] of walls) {
-      const contact = evaWorldContact(model, pose, at, new Set());
+      const contact = evaWorldContact(
+        model,
+        pose,
+        at,
+        new Set(),
+        pass === 0 ? previous : undefined,
+      );
       if (!contact) continue;
       at = contact.body;
       impactSpeed = Math.max(impactSpeed, contact.impactSpeed);
@@ -151,5 +167,30 @@ export function stationContact(
     }
     if (!pushed) break;
   }
-  return touched ? { body: at, impactSpeed } : undefined;
+  if (!touched) return;
+  if (previous && shipBlocks?.(at.x, at.y)) {
+    // Keep the last clear position in a pinch. If a hull has appeared
+    // around the suit, find a nearby exit common to both obstacles.
+    const shut = new Set<string>();
+    const clear = (x: number, y: number) =>
+      !shipBlocks(x, y) &&
+      !walls.some(([model, pose]) =>
+        evaBodyBlocked(model, worldToShip(pose, [x, y]), shut),
+      );
+    const stop = (x: number, y: number) => ({
+      body: { ...at, x, y, vx: 0, vy: 0 },
+      impactSpeed,
+    });
+    if (clear(previous.x, previous.y)) return stop(previous.x, previous.y);
+    for (let ring = 1; ring <= 32; ring++) {
+      const radius = ring * EVA.bodyRadiusM;
+      for (let i = 0; i < 16; i++) {
+        const angle = (i * Math.PI) / 8,
+          x = previous.x + radius * Math.cos(angle),
+          y = previous.y + radius * Math.sin(angle);
+        if (clear(x, y)) return stop(x, y);
+      }
+    }
+  }
+  return { body: at, impactSpeed };
 }
