@@ -74,7 +74,8 @@ export function structureSurface(
 ): SurfaceMaterialId {
   if (part === "wall.leaf") return "leaf";
   if (part === "floor.carpet") return "carpet";
-  if (part === "floor.grate") return "steel";
+  // As the plates of metal beside it: bright steel round every grate reads as white lines on the floor.
+  if (part === "floor.grate") return "enamel";
   if (part === "floor.tile") return "gloss";
   if (part.startsWith("floor.")) {
     if (!/field|plate/.test(part)) return "polymer";

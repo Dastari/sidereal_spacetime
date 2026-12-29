@@ -76,7 +76,7 @@ FN F surfRoom(V3 r, V3 p, F tall, F rough) {
   F along=(p.z+r.z*far)/1.7;
   F strip=abs(along-floor(along)-0.5)*1.7;
   F lamp=mix(1.0-surfStep(0.1,0.14+rough*1.3,strip),0.3,quick);
-  return room+lamp*surfStep(0.02,0.3+rough,r.y)*mix(1.2,0.35,surfStep(0.1,0.6,rough));
+  return room+lamp*surfStep(0.02,0.3+rough,r.y)*mix(0.9,0.35,surfStep(0.1,0.6,rough));
 }
 `;
 
@@ -116,8 +116,10 @@ export const BEFORE_LIGHTS = `
   F axis2=surfAxis(b); F side=surfPart(b,axis2);
   F blend=0.5*(1.0-surfStep(0.0,0.35,facing-side));
 
-  V2 m=surfPlane(p,axis); V2 dmx=DDX(m); V2 dmy=DDY(m);
-  V2 m2=surfPlane(p,axis2); V2 dm2x=DDX(m2); V2 dm2y=DDY(m2);
+  // How big a pixel is comes from the place itself: on a bevel the direction of the picture changes between two pixels.
+  V3 px=DDX(p); V3 py=DDY(p);
+  V2 m=surfPlane(p,axis); V2 dmx=surfPlane(px,axis); V2 dmy=surfPlane(py,axis);
+  V2 m2=surfPlane(p,axis2); V2 dm2x=surfPlane(px,axis2); V2 dm2y=surfPlane(py,axis2);
   F away=length(scenePosition-IN(vPositionW));
   F upward=nObj.y; F wall=1.0-surfStep(0.35,0.75,abs(nObj.y));
 
