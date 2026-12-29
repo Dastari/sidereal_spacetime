@@ -4154,7 +4154,10 @@ async function buildWorld(
         ) {
           const landing = arrivals.prepareOwn(arrivingBody());
           worldPipelinePrewarm.enqueue(landing.column, "first-view");
-          if (!landing.fixed) worldPipelinePrewarm.enqueueArrival(bodyMeshes);
+          // Joining replaces the separate clothes and requests another warm-up.
+          // Wait for that callback rather than building both sets of variants.
+          if (!landing.fixed && ownJoined?.joined)
+            worldPipelinePrewarm.enqueueArrival(bodyMeshes);
         }
       }
       for (const pose of state.stations ?? []) {

@@ -1485,22 +1485,28 @@ it("warms the folded arrival while leaving the walking pose and shader bound", a
   keepShaders(harness.engine);
   const scene = new Scene(harness.engine);
   scene.environmentBRDFTexture = new BaseTexture(scene);
-  new ArcRotateCamera("cam", 0.4, 1, 20, Vector3.Zero(), scene);
+  const camera = new ArcRotateCamera("cam", 0.4, 1, 20, Vector3.Zero(), scene);
   const prewarm = createWebGPUPipelinePrewarm(scene);
   try {
     const mesh = CreateBox("crew", {}, scene);
     const material = new PBRMaterial("crew", scene);
     mesh.material = material;
     await material.forceCompilationAsync(mesh);
+    const engine = harness.engine;
+    const previous = engine.currentRenderPassId;
+    engine.currentRenderPassId = camera.renderPassId;
     expect(mesh.isReady(true)).toBe(true);
     const walking = mesh.subMeshes[0]!.effect;
     expect(walking?.defines).not.toContain("#define NONUNIFORMSCALING");
+    engine.currentRenderPassId = previous;
     expect(prewarm.enqueueArrival([mesh])).toBe(1);
     expect(prewarm.enqueueArrival([mesh])).toBe(0);
     await vi.waitFor(() => {
       prewarm.stepLoading();
       expect(prewarm.pendingForTag("first-view").total).toBe(0);
     });
+    expect(engine.currentRenderPassId).toBe(previous);
+    engine.currentRenderPassId = camera.renderPassId;
     expect(mesh.scaling.y).toBe(1);
     expect(mesh.nonUniformScaling).toBe(false);
     expect(mesh.subMeshes[0]!.effect).toBe(walking);

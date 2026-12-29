@@ -1951,6 +1951,14 @@ export function createWebGPUPipelinePrewarm(
         // if a texture is pending or compilation throws.
         const mesh = entry.mesh;
         const y = mesh.scaling.y;
+        // Scene.isReady and the draw use the camera's material defines.
+        // Pass zero can have a different light list on an EVA suit.
+        const previous = engine.currentRenderPassId;
+        const camera = scene.activeCamera;
+        engine.currentRenderPassId =
+          camera?.outputRenderTarget?.renderPassId ??
+          camera?.renderPassId ??
+          previous;
         try {
           mesh.scaling.y = y * 0.5;
           mesh.computeWorldMatrix(true);
@@ -1971,9 +1979,13 @@ export function createWebGPUPipelinePrewarm(
               : { status: "not-ready" };
           }
         } finally {
-          mesh.scaling.y = y;
-          mesh.computeWorldMatrix(true);
-          restoreMeshEffect(mesh);
+          try {
+            mesh.scaling.y = y;
+            mesh.computeWorldMatrix(true);
+            restoreMeshEffect(mesh);
+          } finally {
+            engine.currentRenderPassId = previous;
+          }
         }
       } else if (pass?.kind === "variant") {
         drawTarget = target;
