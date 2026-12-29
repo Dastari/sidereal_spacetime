@@ -7,7 +7,7 @@ import {
   updatePart,
 } from "./ship-parts-kept";
 import { ABILITY_RULES } from "@sidereal/content/progression";
-import { jumpKeepsGuns, pushedParts } from "./ability-state";
+import { jumpKeepsGuns, pushedParts, overcharged } from "./ability-state";
 import { padLoad, padDevice } from "./home-pad-power";
 import { prepareRepairBays } from "./repair-bay";
 import { isRunningDark } from "./ship-running-dark";
@@ -28,7 +28,7 @@ import { applyPropulsionLoad } from "./ship-propellant";
 import { activeAutopilot } from "./ship-autopilot-order";
 import { powerSignature } from "@sidereal/sim/sensor-signature";
 import { economyFactors } from "@sidereal/content/economy-factors";
-import { PULSE_FALLBACK } from "@sidereal/content/pulse-power";
+import { PULSE_FALLBACK, PULSE_UNBANKED } from "@sidereal/content/pulse-power";
 import { holdsCruise } from "@sidereal/sim/ifcs";
 import { consumeInputControl } from "./input-control";
 /** S4-2: installed state owns joules; S4-1 compiles only topology and pinned rules. */
@@ -79,7 +79,7 @@ import { acceptedPassengerAccess } from "./construction-passenger-access";
 import { freighterCruises } from "./freighters";
 import { patrolCruises } from "./patrol-ships";
 import { captainCruises } from "./pirate-ships";
-import { isShipCrew } from "./ship-crew-access";
+import { isShipCrew, mayAboard } from "./ship-crew-access";
 import { visitorSeesMount } from "./visitor-ship";
 import { persistedMountSlotsOf } from "./ship-mounts";
 import {
@@ -118,6 +118,8 @@ import {
   fittedDevices,
   ensureDurableBurnsOnIsolateMiss,
   orderOf,
+  pulseSlot,
+  pendingPulses,
   saveCharge,
   saveFigures,
   settleCharge,
@@ -480,7 +482,7 @@ function retire(
   );
   if (
     row.mountId.startsWith("mount:") &&
-    row.definition.includes("laser-cannon.")
+    /\/(?:laser-cannon|railgun|plasma-turret)\./.test(row.definition)
   ) {
     ctx.db.shipWeaponCharge.key.delete(row.shipId + "/" + row.mountId.slice(6));
   }
@@ -1080,11 +1082,6 @@ export function stepShipPower(
       } else if (d.definition.startsWith("shield-")) {
         if (!charging)
           d.demandW = mode === "cruise" ? 0 : Math.min(d.demandW, d.idleW);
-        else if (d.peakW) {
-          // Keep the engines ahead of shield recovery, including on an empty bank.
-          d.priority = 4;
-          d.order = 3;
-        }
       }
     }
     // The combat solver budgets steady active demand. Pulse weapons instead draw
@@ -1093,27 +1090,41 @@ export function stepShipPower(
     const chargeWeapons: ((
       supply: Readonly<Record<string, number>>,
     ) => void)[] = [];
+    const pulses: { id: string; energyJ: number }[] = [];
+    const pending = pendingPulses(ctx.db, shipId);
     let weaponsSteady = true;
+    const fast = overcharged(ctx.db, shipId) === "fast";
     const installedByMount = new Map(installed.map((r) => [r.mountId, r]));
     const installedById = new Map(installed.map((r) => [r.id, r]));
     for (const d of devices) {
-      if (!d.pulseJ || isolated.has(d.id) || !d.id.startsWith("mount:"))
-        continue;
+      if (!d.pulseJ || !d.id.startsWith("mount:")) continue;
       const installedGun = installedByMount.get(d.id);
       if (!installedGun) continue;
+      // Only the ready shot needs a separate row for firing and for views.
+      // Keep intermediate rail/plasma joules with the bank that paid for them.
+      const slot = d.definition.startsWith("laser-cannon.")
+        ? undefined
+        : {
+            id: pulseSlot(installedGun.id),
+            energyJ: pending?.get(installedGun.id) ?? 0,
+          };
+      if (slot) pulses.push(slot);
+      if (isolated.has(d.id)) continue;
       const capacity = d.pulseJ;
       const key = shipId + "/" + d.id.slice(6);
       const prev = ctx.db.shipWeaponCharge.key.find(key);
       const initial =
         d.alive && prev?.deviceId === installedGun.id
-          ? Math.min(prev.energyJ, capacity)
+          ? Math.min(prev.energyJ || slot?.energyJ || 0, capacity)
           : 0;
       if (d.alive && initial < capacity && d.demandW > d.idleW)
         weaponsSteady = false;
       // The mount follows the target all the time, also when the pulse is ready.
       const heldW = d.idleW + (d.mountW ?? 0);
+      const normalW = Math.max(0, d.demandW - heldW);
+      const extraW = fast ? normalW * (ABILITY_RULES.overRate - 1) : 0;
       d.demandW = Math.min(
-        d.demandW,
+        d.demandW + extraW,
         heldW + (capacity - initial) / POWER_STEP_SECONDS,
       );
       if (
@@ -1127,7 +1138,11 @@ export function stepShipPower(
           ? Math.max(0, d.demandW * (supply[d.id] ?? 0) - heldW) *
             POWER_STEP_SECONDS
           : 0;
-        const energyJ = Math.min(capacity, initial + delivered);
+        let energyJ = Math.min(capacity, initial + delivered);
+        if (slot) {
+          slot.energyJ = energyJ < capacity ? energyJ : 0;
+          if (slot.energyJ) energyJ = 0;
+        }
         if (prev?.deviceId === installedGun.id && energyJ === prev.energyJ)
           return;
         weaponsSteady = false;
@@ -1213,6 +1228,7 @@ export function stepShipPower(
       ],
       POWER_STEP_SECONDS,
       PULSE_FALLBACK.read(economyFactors()) / 100,
+      PULSE_UNBANKED.read(economyFactors()) / 100,
     );
     // Charge stores, physical routes and the meter all use the same actual demand.
     if (result.limitedW)
@@ -1240,11 +1256,6 @@ export function stepShipPower(
     const stored = result.devices.filter(
       (state) =>
         (deviceById.get(state.id)?.capacityJ ?? 0) > 0 || state.energyJ > 0,
-    );
-    const chargeChanged = saveCharge(
-      ctx.db,
-      shipId,
-      stored.map((state) => ({ id: state.uuid, energyJ: state.energyJ })),
     );
     const supply = Object.fromEntries(
       devices.map((d) => [
@@ -1317,6 +1328,12 @@ export function stepShipPower(
     }
     if (jumpDrive) supply[jumpDrive.id] = result.supply[jumpDrive.id] ?? 0;
     for (const charge of chargeWeapons) charge(supply);
+    const chargeChanged = saveCharge(
+      ctx.db,
+      shipId,
+      stored.map((state) => ({ id: state.uuid, energyJ: state.energyJ })),
+      pulses,
+    );
     advanceBays?.(supply);
     const coreIds = meta.coreIds;
     // A damaged or patched computer still steers the ship (#422); a broken one gets nothing.
@@ -1334,7 +1351,12 @@ export function stepShipPower(
       const part = meta.componentById.get(componentOf(d.definition)),
         shield = part?.shield;
       if (!shield) continue;
-      const ready = d.alive && (supply[d.id] ?? 0) >= 1;
+      const delivered = d.demandW * (supply[d.id] ?? 0);
+      const ready =
+        d.alive &&
+        !isolated.has(d.id) &&
+        delivered >= d.idleW &&
+        (supply[d.id] ?? 0) > 0;
       if (shield.role === "emitter") {
         emitter ||= ready;
         continue;
@@ -1345,9 +1367,7 @@ export function stepShipPower(
         capacityHp: shield.capacityHp * condition,
         rechargePerS: ready
           ? shield.rechargePerS *
-            (result.limitedW?.[d.id] !== undefined && d.peakW
-              ? (d.demandW - d.idleW) / d.peakW
-              : 1) *
+            (d.peakW ? Math.max(0, (delivered - d.idleW) / d.peakW) : 1) *
             condition *
             (pushed.has(d.id) ? ABILITY_RULES.pushed : 1)
           : 0,
@@ -1399,7 +1419,8 @@ export function stepShipPower(
     const figuresChanged = saveFigures(
       ctx.db,
       shipId,
-      next,
+      // Don't log a second copy of the moving bank total at every step.
+      pulses.length ? { ...next, energyJ: -1 } : next,
       driveSupply.pendingFuel,
     );
     if (driveSupply.pendingFuel && figuresChanged)
@@ -1416,10 +1437,18 @@ export function stepShipPower(
           POWER_STEP_SECONDS,
         reserve: !!deviceById.get(state.id)?.reserve,
       })),
-      next,
+      // The helm compares demand with available output. The private solve
+      // and fuel burn still use only the joules actually generated.
+      {
+        ...next,
+        generationW: feeding.reduce((total, d) => total + d.generationW, 0),
+      },
       tick,
-      // Also the last figures of a ship that comes to rest.
-      solveChanged || (!figuresChanged && !chargeChanged),
+      // Sample moving banks on the meter clock even when the solve changes.
+      // Keep the first reading and the last figures of a ship coming to rest.
+      !previous ||
+        (solveChanged && !stored.some((s) => deviceById.get(s.id)?.reserve)) ||
+        (!figuresChanged && !chargeChanged),
       () =>
         powerSignature(
           loads,
@@ -1902,11 +1931,17 @@ export function ownShipPower(ctx: ReadContext) {
     // Guests see the room go dark and the screens go out. A negative
     // figure means unavailable, as for the two signal readings below.
     const dark = isDark(row);
-    const { energyJ, generationW, demandW } = reads
-      ? dark
-        ? NOTHING
-        : (shownGrid(ctx.db, id) ?? row)
-      : { generationW: dark ? 0 : -1, energyJ: dark ? 0 : -1, demandW: -1 };
+    const pilot =
+      !reads &&
+      actors.some(
+        (actor) => actor.shipId === id && mayAboard(ctx, actor.id, id, "fly"),
+      );
+    const { energyJ, generationW, demandW } =
+      reads || pilot
+        ? dark
+          ? NOTHING
+          : (shownGrid(ctx.db, id) ?? row)
+        : { generationW: dark ? 0 : -1, energyJ: dark ? 0 : -1, demandW: -1 };
     const signal = reads ? powerSignal(ctx.db, id) : undefined;
     return [
       {
@@ -1926,17 +1961,33 @@ export function ownShipPower(ctx: ReadContext) {
     ];
   });
 }
-/** What each store holds and how fast it fills, in the steps of `savePowerMeter`. A visitor reads only
+/** What each store holds and how fast it fills, in the steps of `savePowerMeter`. Pilots read the whole grid. Other visitors read only
  * of the parts in sight, for a row says what its owner has built in (#493). */
 export function ownShipPowerDevices(ctx: ReadContext) {
   const owned = ownedShips(ctx);
-  return [...readableShips(ctx, "cabin")].flatMap((shipId) => {
+  const actors = activeCharacterListFor(ctx.db, ctx.sender);
+  return [...readableShips(ctx, "cabin", actors)].flatMap((shipId) => {
     const shown = shownPower(ctx.db, shipId);
     const all = [
       ...(shown ? fittedDevices(ctx.db, shipId) : devicesOf(ctx.db, shipId)),
     ];
     const sees = owned.has(shipId) ? undefined : visitorSeesMount(ctx, shipId),
-      rows = sees ? all.filter((row) => sees(row.mountId)) : all;
+      pilot =
+        sees &&
+        actors.some(
+          (actor) =>
+            actor.shipId === shipId && mayAboard(ctx, actor.id, shipId, "fly"),
+        ),
+      rows = sees
+        ? all.filter(
+            (row) =>
+              sees(row.mountId) ||
+              (pilot &&
+                /\/(?:capacitor|battery|reactor|solar-array)\./.test(
+                  row.definition,
+                )),
+          )
+        : all;
     return rows.map(({ id, mountId, definition, energyJ, running }) => {
       const store = shown?.get(id);
       return {

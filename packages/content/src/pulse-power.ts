@@ -4,10 +4,21 @@ import { defineSetting } from "./economy-factors";
 export const PULSE_FALLBACK = defineSetting({
   id: "ship:pulse-fallback",
   group: "Ship power",
-  name: "Weapon and shield charge rate without capacitor power",
+  name: "Weapon and shield charge rate with an empty bank",
   unit: "%",
   base: 80,
-  min: 1,
+  min: 25,
+  max: 100,
+  visible: true,
+});
+
+export const PULSE_UNBANKED = defineSetting({
+  id: "ship:pulse-unbanked",
+  group: "Ship power",
+  name: "Weapon and shield charge rate without an installed bank",
+  unit: "%",
+  base: 100,
+  min: 25,
   max: 100,
   visible: true,
 });

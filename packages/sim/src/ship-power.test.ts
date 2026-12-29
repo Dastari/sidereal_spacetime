@@ -307,7 +307,7 @@ test("a ship short of power goes dark in three steps, flight and air last (#337)
   expect(dark(flight! / 2)).toEqual(["comfort", "production", "flight"]);
 });
 
-test("only the peak spends the bank, then battery and generation carry a slower pulse", () => {
+test("only the peak spends the bank, then spare generation feeds both the slower pulse and the bank", () => {
   const bank = { ...battery, id: "cap", reserve: true };
   const gun = device("gun", {
     priority: 5,
@@ -342,8 +342,12 @@ test("only the peak spends the bank, then battery and generation carry a slower 
     };
   };
   expect(solve(500)).toEqual({ battery: 10000, cap: 200, limited: undefined });
-  expect(solve(40)).toEqual({ battery: 9800, cap: 0, limited: 6800 });
-  expect(solve(0)).toEqual({ battery: 9760, cap: 0, limited: 6800 });
+  expect(solve(40)).toEqual({ battery: 10000, cap: 0, limited: 6800 });
+  expect(solve(0)).toEqual({ battery: 10000, cap: 50, limited: 6800 });
   expect(solve(0, 0).limited).toBe(6800);
-  expect(solve()).toEqual({ battery: 10000, cap: undefined, limited: 6800 });
+  expect(solve()).toEqual({
+    battery: 10000,
+    cap: undefined,
+    limited: undefined,
+  });
 });

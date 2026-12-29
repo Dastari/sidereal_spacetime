@@ -224,16 +224,16 @@ export function capacitorMeter(
         : percent <= 25
           ? palette.gold
           : colors.energy,
-    summary: percent + "%" + arrow,
+    summary: percent + "%" + arrow + (percent <= 25 ? " Low" : ""),
     value:
       percent +
       "%" +
-      (direction > 0
-        ? " · Filling"
-        : direction < 0
-          ? " · Draining"
-          : percent <= 25
-            ? " · Low"
+      (percent <= 25
+        ? " · Low" + arrow
+        : direction > 0
+          ? " · Filling"
+          : direction < 0
+            ? " · Draining"
             : ""),
   };
 }
@@ -430,14 +430,26 @@ export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
     drawIcon(ui, { x: at, y: y - 1, w: size + 1, h: size + 1 }, icon, {
       color,
     });
+    const low = icon === "power-cell" && summary?.endsWith(" Low");
+    if (stacked && low)
+      drawText(ui, "Low", r.x + r.w - 8, r.y + 3, {
+        size: 11,
+        color,
+        width: 30,
+        align: "right",
+      });
     const from = at + size + (stacked ? 2 : 5),
       label =
         (icon === "power-cell" || icon === "bolt") && summary
-          ? summary
+          ? !stacked
+            ? summary
+            : icon === "bolt"
+              ? summary.replace("%", "")
+              : summary.replace(" Low", "")
           : known
             ? `${Math.round(fraction * 100)}`
             : "—",
-      bar = each - size - 13 - 26;
+      bar = each - size - 13 - (low ? 55 : 26);
     // Numbers alone where a bar would be too short to read.
     if (bar > 24) {
       const { ctx } = ui;

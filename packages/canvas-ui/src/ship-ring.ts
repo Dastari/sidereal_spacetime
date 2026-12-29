@@ -105,7 +105,8 @@ export function drawShipRing(
           tone === palette.red ||
           tone === palette.gold,
         color = trouble ? tone! : palette.muted,
-        fraction = exact ? undefined : meter?.fraction;
+        fraction = exact ? undefined : meter?.fraction,
+        low = meter?.icon === "power-cell" && meter.summary?.endsWith(" Low");
       drawIcon(ui, { x, y: y + 3, w: 18, h: 18 }, row.icon, { color });
       drawText(
         ui,
@@ -118,12 +119,12 @@ export function drawShipRing(
         y + 3,
         {
           ...{ size: 17, least: 12, color: trouble ? tone : palette.text },
-          width: fraction === undefined ? w - 26 : 50,
+          width: fraction === undefined ? w - 26 : low ? 68 : 50,
         },
       );
       if (fraction === undefined || !Number.isFinite(fraction)) return;
       const c = ui.ctx,
-        left = x + 78,
+        left = x + (low ? 96 : 78),
         long = x + ROWS - left;
       c.fillStyle = alpha(uiTheme.surface.scrim, 0.7);
       c.fillRect(left - 1, y + 10, long + 2, 5);

@@ -205,6 +205,7 @@ function fixture(
       shipMissileLock: rows("shipId"),
       shipWeaponCycle: rows("key"),
       shipWeaponCharge: rows("key"),
+      shipPowerDevice: rows("id"),
       shipRailCharge: rows("key"),
       shipReserve: rows("key"),
       shipAmmoTest: rows("shipId"),
@@ -2383,8 +2384,8 @@ function railFixture() {
     }
   };
   const key = shipId + "/" + rail.mount;
-  const refill = () => {
-    const row = { key, deviceId: "rail", energyJ: 2_400_000 };
+  const refill = (energyJ = 2_400_000) => {
+    const row = { key, deviceId: "rail", energyJ };
     if (f.ctx.db.shipWeaponCharge.key.find(key))
       f.ctx.db.shipWeaponCharge.key.update(row);
     else f.ctx.db.shipWeaponCharge.insert(row);
@@ -2431,23 +2432,40 @@ test("a railgun charges in public before each shot, then spends exactly one slug
   expect(events.get(key).sequence).toBe(1n);
 });
 
-test("the next charge overlaps only the end of the railgun cooldown", () => {
-  const { pull, step, key, events, refill } = railFixture();
-  pull();
-  step(2400);
-  pull();
-  step(7500);
-  expect(() => pull()).toThrow(/cooling down/);
-  step(100);
-  pull();
-  step(2300);
-  expect(() => pull()).toThrow(/Rail charging/);
-  step(100);
-  expect(() => pull()).toThrow(/Rail charging/);
-  refill();
-  pull();
-  expect(events.get(key).sequence).toBe(2n);
-});
+test.each([false, true])(
+  "one public wind-up ends when the rail has refilled (empty bank %s)",
+  (empty) => {
+    const { ctx, pull, step, key, events, refill } = railFixture();
+    ctx.db.shipPowerDevice.insert({
+      id: "cap",
+      shipId,
+      definition: "c/capacitor.lg@1",
+      energyJ: empty ? 0 : 12_600_000,
+    });
+    pull();
+    step(2400);
+    pull();
+    step(7500);
+    expect(() => pull()).toThrow(/cooling down/);
+    step(100);
+    const rate = empty ? 192 : 240;
+    refill(7600 * rate);
+    if (empty) {
+      expect(() => pull()).toThrow(/Rail charging/);
+      expect(visibleShipRailCharges(ctx)).toEqual([]);
+      step(2500);
+      refill(10100 * rate);
+    }
+    pull();
+    expect(visibleShipRailCharges(ctx)).toHaveLength(1);
+    step(2300);
+    expect(() => pull()).toThrow(/Rail charging/);
+    step(100);
+    refill();
+    pull();
+    expect(events.get(key).sequence).toBe(2n);
+  },
+);
 
 test("a held charge dissipates free of cost on timeout, power, cruise or helm loss", () => {
   for (const interrupt of [

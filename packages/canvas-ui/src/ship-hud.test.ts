@@ -820,8 +820,8 @@ test("the capacitor meter sits beside grid, shows low charge and stays private",
   const rows = shipMeters({ ...ship, grid });
   expect(rows.map((r) => r.label)).toEqual(["Hull", "Grid", "Capacitors"]);
   expect(rows[2]).toMatchObject({
-    summary: "10%↓",
-    value: "10% · Draining",
+    summary: "10%↓ Low",
+    value: "10% · Low↓",
     fraction: 0.1,
   });
   expect(shipMeters({ ...ship, grid, crewReadings: true })).toEqual([]);

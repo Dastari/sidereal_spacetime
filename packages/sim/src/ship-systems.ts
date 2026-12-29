@@ -1188,12 +1188,12 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
   }
   const peaks = weapons.filter(({ d }) => capacitorPulseJ(d) > 0);
   const pulseKj = sum(peaks, ({ d }) => capacitorPulseJ(d) / 1000);
-  if (pulseKj > capacitorKj + 1e-9)
+  if (capacitorKj > 0 && pulseKj > capacitorKj + 1e-9)
     issue(
       "warning",
       "capacitor-too-small",
       peaks.map((r) => r.p.id),
-      `One volley uses ${r2(pulseKj)} kJ, capacitors hold ${r2(capacitorKj)} kJ. Weapons refill more slowly without capacitor power.`,
+      `One volley uses ${r2(pulseKj)} kJ, capacitors hold ${r2(capacitorKj)} kJ. Weapons refill more slowly when the bank runs dry.`,
     );
 
   // Defense.

@@ -3431,6 +3431,8 @@ export default function App({
         )
       : undefined;
   // A guest reads only of the batteries in sight, which say nothing about the whole ship (#493).
+  const flyingByRight = seated && !!(rights & SHIP_RIGHT.fly);
+  const helmStores = ownsCurrentShip || flyingByRight ? shipStores : undefined;
   const allStores = ownsCurrentShip ? shipStores : undefined,
     lights = roomPower(allStores, shipPower);
   const [readPowerNews] = useState(powerNews),
@@ -4370,8 +4372,8 @@ export default function App({
                   generationW: shipPower.generationW,
                   demandW: shipPower.demandW,
                   brownout: shipPower.brownout,
-                  battery: batteryReading(allStores, shipPower),
-                  capacitors: allStores?.capacitors,
+                  battery: batteryReading(helmStores, shipPower),
+                  capacitors: helmStores?.capacitors,
                 }
               : undefined,
           weapons: seated && ready && prefabShip ? weapons : undefined,
@@ -4449,7 +4451,7 @@ export default function App({
             prefabShip,
             currentShipDamage ?? [],
           ),
-          crewReadings: !!passengerVisit && !compiledPhysics,
+          crewReadings: !!passengerVisit && !compiledPhysics && !flyingByRight,
           flight:
             compiledPhysics?.status === "ready"
               ? flightComputer?.powered && shipPower?.corePowered

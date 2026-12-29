@@ -1474,7 +1474,7 @@ const weaponKinds: WeaponKind[] = [
     buildTimeS: [480, 960],
     techTier: [3, 3],
     notes:
-      "A capacitor bank speeds up charging between shots. Needs a gunner station.",
+      "A charged capacitor bank supplies the pulse before the grid. Needs a gunner station.",
   },
   {
     kind: "missile-pod",

@@ -1,6 +1,6 @@
 /** The Ship Hall simulator. Nothing here has a world id, an inventory or a reward path. */
 import { economyFactors } from "@sidereal/content/economy-factors";
-import { PULSE_FALLBACK } from "@sidereal/content/pulse-power";
+import { PULSE_FALLBACK, PULSE_UNBANKED } from "@sidereal/content/pulse-power";
 import { FUEL_RULES } from "@sidereal/content/ship-fuel";
 import {
   PHYSICAL_CATALOG,
@@ -413,6 +413,7 @@ export function stepDraftFlight(
       state.power,
       dt,
       PULSE_FALLBACK.read(economyFactors()) / 100,
+      PULSE_UNBANKED.read(economyFactors()) / 100,
     );
     for (const charge of charging) charge(p.supply);
     state.power = p.devices;
