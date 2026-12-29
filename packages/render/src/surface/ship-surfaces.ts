@@ -35,6 +35,8 @@ export interface SurfaceMesh {
   ship: ShipSurfaces;
   spans: readonly Span[];
   keys: Uint8Array;
+  /** The parts of the ship in it. */
+  parts: ReadonlySet<string>;
   /** How the light of the room is worked into its corners: like cloth, like painted fittings, or not at all. */
   light: "fabric_blue" | "primary" | "solid";
 }
@@ -50,20 +52,19 @@ export interface ShipRooms {
   /** What kind of room it is, when its name does not say so. */
   kind?(room: string): string | undefined;
 }
-/** So many parts are kept for one ship. The largest has some 90 devices and rooms. */
-const SHIP_PARTS = 192,
-  /** Height of the main deck in a ship's own metres: boots and carts leave their marks above it. */
-  DECK = 3 / 16;
+/** Height of the main deck in a ship's own metres: boots and carts leave their marks above it. */
+const DECK = 3 / 16;
 
 export class ShipSurfaces {
   private readonly parts = new Map<string, number>();
+  /** Parts of batches that are no mesh yet. */
+  private readonly building = new Set<ReadonlySet<string>>();
   private readonly materials = new Map<string, PBRMaterial>();
   private readonly lost = new Map<string, number>();
   private closed = false;
   private users = 1;
   private constructor(
     private readonly system: SurfaceSystem,
-    private readonly first: number,
     /** Its own row of the palette. */
     readonly paint: number,
     private rooms: ShipRooms,
@@ -72,13 +73,8 @@ export class ShipSurfaces {
   static open(system: SurfaceSystem | undefined, rooms: ShipRooms) {
     const paint = system?.store.takePaint();
     if (!system || paint === undefined) return undefined;
-    const first = system.store.takeParts(SHIP_PARTS);
-    if (first === undefined) {
-      system.store.freePaint(paint);
-      return undefined;
-    }
     system.store.place(paint, DECK);
-    return new ShipSurfaces(system, first, paint, rooms);
+    return new ShipSurfaces(system, paint, rooms);
   }
   /** For another view of the same ship that keeps some of its meshes. Each of them lets go of it once. */
   share(rooms: ShipRooms) {
@@ -96,8 +92,7 @@ export class ShipSurfaces {
   private part(name: string) {
     let at = this.parts.get(name);
     if (at === undefined) {
-      // Whoever comes after the last place shares it.
-      at = this.first + Math.min(this.parts.size, SHIP_PARTS - 1);
+      at = this.system.store.takePart();
       this.parts.set(name, at);
     }
     return at;
@@ -118,7 +113,9 @@ export class ShipSurfaces {
   }
   start(light: SurfaceMesh["light"] = "solid") {
     const spans: Span[] = [],
-      batch = new SurfaceBatch();
+      batch = new SurfaceBatch(),
+      parts = new Set<string>();
+    this.building.add(parts);
     return {
       add: (
         shape: SurfaceShape,
@@ -138,23 +135,28 @@ export class ShipSurfaces {
           ),
           raised = SURFACE_MATERIALS[material]!.second === "raised",
           [first, second] = this.colours(colour, raised),
+          name = shipPart(object, room),
           at = batch.add(shape, matrix, {
             ...{
               paint: this.paint,
               material,
               first,
               second,
-              part: this.part(shipPart(object, room)),
+              part: this.part(name),
             },
           });
+        parts.add(name);
         spans.push({ start: at.corner, name: paint, piece, colour, raised });
         return at.index;
       },
       mesh: (name: string): Mesh => {
         const { mesh, keys } = batch.mesh(name, this.system.store.scene);
         mesh.metadata = {
-          surface: { ship: this, spans, keys, light } satisfies SurfaceMesh,
+          surface: {
+            ...{ ship: this, spans, keys, parts, light },
+          } satisfies SurfaceMesh,
         };
+        this.building.delete(parts);
         return mesh;
       },
     };
@@ -180,12 +182,15 @@ export class ShipSurfaces {
     },
   ) {
     const corners = edges.length,
+      names = new Set<string>(),
       keys = new Uint8Array(corners * 4),
       parts = new Uint16Array(corners * 2);
     spans.forEach(({ start, slot, layer: { part, zone } }, i) => {
       const end = spans[i + 1]?.start ?? corners,
         material = surfaceRow(structureSurface(part, slot, this.kind(zone))),
-        own = this.part(shipPart("", zone));
+        name = shipPart("", zone),
+        own = this.part(name);
+      names.add(name);
       for (let at = start; at < end; at++) {
         keys[at * 4] = material;
         keys[at * 4 + 3] = edges[at]!;
@@ -197,7 +202,7 @@ export class ShipSurfaces {
     mesh.metadata = {
       ...mesh.metadata,
       surface: {
-        ...{ ship: this, spans: [], keys, light: "solid" },
+        ...{ ship: this, spans: [], keys, parts: names, light: "solid" },
       } satisfies SurfaceMesh,
     };
   }
@@ -259,11 +264,26 @@ export class ShipSurfaces {
       this.state(name, wounds(now));
     }
   }
+  /** One of its views is gone: the places of parts that no mesh has any more are free for others. */
+  private tidy() {
+    const used = [...this.building];
+    for (const mesh of this.system.store.scene.meshes) {
+      const surface = surfaceOf(mesh);
+      if (surface?.ship === this) used.push(surface.parts);
+    }
+    for (const [name, at] of this.parts) {
+      if (used.some((names) => names.has(name))) continue;
+      this.system.store.freePart(at);
+      this.parts.delete(name);
+      this.lost.delete(name);
+    }
+  }
   dispose() {
-    if (this.closed || --this.users) return;
+    if (this.closed) return;
+    if (--this.users) return this.tidy();
     this.closed = true;
     for (const m of this.materials.values()) m.dispose(false, false);
-    this.system.store.freeParts(this.first, SHIP_PARTS);
+    for (const at of this.parts.values()) this.system.store.freePart(at);
     this.system.store.freePaint(this.paint);
   }
 }

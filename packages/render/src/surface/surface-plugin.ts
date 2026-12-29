@@ -20,11 +20,18 @@ import { WEAR_SIZE, type WearMap } from "@sidereal/content/surface-wear";
 import { SURFACE_MATERIALS } from "@sidereal/content/surface-materials";
 import { applySurfaceFinish, SURFACE_FINISHES } from "../molded-plastic";
 import { REFLECTANCE } from "../prefab-ship/ship-finishes";
-import { LAYERS, layerOf } from "./relief-layers";
+import {
+  layersIn,
+  RELIEF_FILES,
+  type Relief,
+  type ReliefFile,
+} from "./relief-file";
+import { LAYERS, layerOf, RELIEF_MEANS } from "./relief-layers";
 import {
   BEFORE_LIGHTS,
   FUNCTIONS,
   readers,
+  STATE_ROW,
   surfaceCode,
   SURFACE_COLOURS,
   SURFACE_GLOBALS,
@@ -36,8 +43,16 @@ export const SURFACE_TIERS = {
   // From, to: metres from the eye where depth goes over into the flat picture.
   high: { relief: 512, fine: true, round: true, parallax: [6, 12] },
   medium: { relief: 256, fine: true, round: false, parallax: undefined },
-  low: { relief: 256, fine: false, round: false, parallax: undefined },
-} as const;
+  low: { relief: "marks", fine: false, round: false, parallax: undefined },
+} as const satisfies Record<
+  string,
+  {
+    relief: ReliefFile;
+    fine: boolean;
+    round: boolean;
+    parallax: readonly number[] | undefined;
+  }
+>;
 export type SurfaceTier = keyof typeof SURFACE_TIERS;
 
 /** How a part looks, 0 to 1 each. On a ship it follows from the health the server already sends; on a station
@@ -53,7 +68,7 @@ export interface SurfaceState {
 }
 /** How many parts and colours all ships and stations of a scene can have together. Whoever gets none keeps the
  * materials of today. */
-export const SURFACE_PARTS = 1024,
+export const SURFACE_PARTS = 4 * STATE_ROW,
   SURFACE_COLOUR_PLACES = 254;
 const PARTS = SURFACE_PARTS,
   COLOURS = 256,
@@ -96,16 +111,74 @@ export function surfaceTable() {
   return out;
 }
 
-/** The four small pictures that all materials of a scene share. */
+/** Brings one layer to the graphics card, with its smaller pictures. Babylon can only send all layers at once. */
+function putLayer(
+  picture: RawTexture2DArray,
+  at: number,
+  size: number,
+  layer: Uint8Array<ArrayBuffer>,
+) {
+  const texture = picture.getInternalTexture(),
+    engine = picture.getScene()!.getEngine() as unknown as {
+      isWebGPU?: boolean;
+      _device?: GPUDevice;
+      _gl?: WebGL2RenderingContext;
+      _bindTextureDirectly?(
+        target: number,
+        texture: unknown,
+        upload?: boolean,
+      ): boolean;
+      _unpackFlipY?(flip: boolean): void;
+    },
+    target = (
+      texture as unknown as {
+        _hardwareTexture?: { underlyingResource?: GPUTexture };
+      } | null
+    )?._hardwareTexture?.underlyingResource,
+    gl = engine._gl;
+  if (!texture || (engine.isWebGPU ? !target : !gl?.texSubImage3D)) return;
+  if (gl) {
+    // As an upload: bound for drawing it would set the sampler of whatever is drawn at the moment.
+    engine._bindTextureDirectly!(gl.TEXTURE_2D_ARRAY, texture, true);
+    engine._unpackFlipY!(false);
+  }
+  for (let from = 0, level = 0; size >= 1; size /= 2, level++) {
+    const bytes = layer.subarray(from, (from += size * size * 4));
+    if (gl)
+      gl.texSubImage3D(
+        ...([gl.TEXTURE_2D_ARRAY, level, 0, 0, at, size, size, 1] as const),
+        ...([gl.RGBA, gl.UNSIGNED_BYTE, bytes] as const),
+      );
+    else
+      engine._device!.queue.writeTexture(
+        { texture: target!, mipLevel: level, origin: { x: 0, y: 0, z: at } },
+        bytes,
+        { bytesPerRow: size * 4 },
+        { width: size, height: size },
+      );
+  }
+  if (gl) engine._bindTextureDirectly!(gl.TEXTURE_2D_ARRAY, null);
+}
+
+/** The small pictures that all materials of a scene share. */
 export class SurfaceStore {
   readonly table: RawTexture;
-  readonly relief: BaseTexture;
+  /** Until its file is there every place has the mean of its material, as from far away. */
+  readonly relief: RawTexture2DArray;
+  /** Told once when something is worn, wet or hurt for the first time. */
+  onUsed?: () => void;
   readonly palette: RawTexture;
   readonly state: RawTexture;
   readonly wear: RawTexture2DArray;
   private readonly colours = new Float32Array(COLOURS * PAINTS * 4).fill(1);
   private readonly marks = new Uint8Array(PARTS * 2 * 4);
   private readonly drawn = new Uint8Array(WEAR_SIZE ** 2 * 4 * PAINTS);
+  /** The relief as it is on the graphics card. Babylon brings it back from here when the card was lost. */
+  private readonly held: Uint8Array<ArrayBuffer>;
+  private arriving: { at: number; layer: Uint8Array<ArrayBuffer> }[] = [];
+  private readonly observer: ReturnType<
+    Scene["onBeforeRenderObservable"]["add"]
+  >;
   /** The colours of each row of the palette. */
   private readonly known = Array.from(
     { length: PAINTS },
@@ -113,12 +186,10 @@ export class SurfaceStore {
   );
   private readonly painted = new Uint8Array(PAINTS);
   private readonly taken = new Uint8Array(PARTS);
-  private readonly handed = new Map<number, number>();
   /** Throws when this machine cannot hold the pictures, and leaves nothing behind then. */
   constructor(
     readonly scene: Scene,
-    layers: Uint8Array,
-    size: number,
+    private readonly file: ReliefFile = 512,
   ) {
     const caps = scene.getEngine().getCaps(),
       before = scene.textures.length,
@@ -166,24 +237,27 @@ export class SurfaceStore {
       );
       this.state = list(
         this.marks,
-        PARTS * 2,
-        1,
+        STATE_ROW * 2,
+        PARTS / STATE_ROW,
         Constants.TEXTURETYPE_UNSIGNED_BYTE,
       );
-      const relief = keep(
+      const { size } = RELIEF_FILES[file],
+        means = RELIEF_MEANS.slice(-layersIn(file)),
+        points = new Uint32Array(size * size * means.length);
+      means.forEach((mean, i) => {
+        const [point] = new Uint32Array(Uint8Array.from(mean).buffer);
+        points.fill(point!, i * size * size, (i + 1) * size * size);
+      });
+      this.held = new Uint8Array(points.buffer);
+      this.relief = keep(
         new RawTexture2DArray(
-          ...([
-            layers,
-            size,
-            size,
-            LAYERS.length,
-            Constants.TEXTUREFORMAT_RGBA,
-          ] as const),
-          ...([scene, true, false, Texture.TRILINEAR_SAMPLINGMODE] as const),
+          ...([this.held, size, size, means.length] as const),
+          ...([Constants.TEXTUREFORMAT_RGBA, scene, true, false] as const),
+          Texture.TRILINEAR_SAMPLINGMODE,
         ),
       );
-      relief.anisotropicFilteringLevel = 8;
-      this.relief = relief;
+      this.relief.anisotropicFilteringLevel = 8;
+      this.relief.wrapU = this.relief.wrapV = Texture.WRAP_ADDRESSMODE;
       this.wear = keep(
         new RawTexture2DArray(
           ...([
@@ -198,12 +272,28 @@ export class SurfaceStore {
       );
       this.wear.wrapU = this.wear.wrapV = Texture.CLAMP_ADDRESSMODE;
       for (let paint = 0; paint < PAINTS; paint++) this.place(paint, 0);
-      this.relief.wrapU = this.relief.wrapV = Texture.WRAP_ADDRESSMODE;
     } catch (error) {
       // The one that failed is in this list too.
       for (const t of scene.textures.slice(before)) t.dispose();
       throw error;
     }
+    this.observer = scene.onBeforeRenderObservable.add(() => {
+      this.send();
+      this.sharpen();
+    });
+  }
+  /** The file has arrived. Its layers go to the graphics card one by one, one a picture, into the texture that is there
+   * already: no shader, no material and no recorded picture changes, and nothing stands still for it. */
+  fill({ layers }: Relief) {
+    this.arriving = layers.map((layer, at) => ({ at, layer }));
+  }
+  private sharpen() {
+    const next = this.arriving.shift();
+    if (!next) return;
+    const { size } = RELIEF_FILES[this.file],
+      bytes = size * size * 4;
+    this.held.set(next.layer.subarray(0, bytes), next.at * bytes);
+    putLayer(this.relief, next.at, size, next.layer);
   }
   /** A row of the palette for a ship or station: its colours, and where it lies. Nothing when all are taken. */
   takePaint() {
@@ -261,27 +351,18 @@ export class SurfaceStore {
       (paint * COLOURS + at) * 4,
     );
   }
-  /** So many parts beside each other, for a ship or station: the first of them, or nothing when they do not fit.
-   * They look new until `set` says otherwise. */
-  takeParts(count: number) {
-    let free = 0;
-    // Part 0 is everything that never gets a state.
-    for (let i = 1; i < PARTS; i++) {
-      free = this.taken[i] ? 0 : free + 1;
-      if (free < count) continue;
-      const first = i - count + 1;
-      this.taken.fill(1, first, i + 1);
-      this.handed.set(first, count);
-      return first;
-    }
-    return undefined;
+  /** A place for the state of one part, which looks new until `set` says otherwise. When all are taken it is 0, the
+   * place of everything that never gets a state: no part ever shows what happened to another. */
+  takePart() {
+    const part = this.taken.indexOf(0, 1);
+    if (part < 0) return 0;
+    this.taken[part] = 1;
+    return part;
   }
-  /** Only what `takeParts` gave, all of it and once: anything else would be the places of another ship. */
-  freeParts(first: number, count: number) {
-    if (this.handed.get(first) !== count) return;
-    this.handed.delete(first);
-    this.taken.fill(0, first, first + count);
-    this.marks.fill(0, first * 8, (first + count) * 8);
+  freePart(part: number) {
+    if (!within(part, PARTS) || !part) return;
+    this.taken[part] = 0;
+    this.marks.fill(0, part * 8, (part + 1) * 8);
     this.marked = true;
   }
   /** A ship or station: the height of its deck in its own metres, and the wear drawn for it, if any. */
@@ -301,6 +382,7 @@ export class SurfaceStore {
       this.drawn.fill(0, paint * size, (paint + 1) * size);
     else return;
     this.redrawn = true;
+    if (wear) this.used();
     if (wear) this.worn.add(paint);
     else this.worn.delete(paint);
   }
@@ -310,7 +392,7 @@ export class SurfaceStore {
   private repainted = false;
   private marked = false;
   set(part: number, state: Partial<SurfaceState>) {
-    if (!within(part, PARTS)) return;
+    if (!within(part, PARTS) || !part) return;
     const {
       worn = 0,
       rust = 0,
@@ -321,6 +403,7 @@ export class SurfaceStore {
       dirt = 0,
     } = state;
     this.marked = true;
+    if (worn || rust || wet || hit || burnt || frost || dirt) this.used();
     this.marks.set(
       [worn, rust, wet, hit, burnt, frost, dirt, 0].map((x) =>
         Math.round(255 * Math.min(1, Math.max(0, x))),
@@ -328,7 +411,14 @@ export class SurfaceStore {
       part * 8,
     );
   }
-  /** Brings what changed to the graphics card. */
+  /** Whether anything was ever worn, wet or hurt. */
+  isUsed = false;
+  private used() {
+    if (this.isUsed) return;
+    this.isUsed = true;
+    this.onUsed?.();
+  }
+  /** Brings what changed to the graphics card. Every picture asks for it, so nobody else has to. */
   send() {
     if (this.repainted) this.palette.update(half([...this.colours]));
     if (this.marked) this.state.update(this.marks);
@@ -337,6 +427,7 @@ export class SurfaceStore {
     this.redrawn = false;
   }
   dispose() {
+    this.scene.onBeforeRenderObservable.remove(this.observer);
     for (const t of [
       this.table,
       this.relief,
