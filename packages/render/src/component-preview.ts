@@ -172,17 +172,19 @@ export function selectionPose(
       return printRevision;
     },
     prints,
-    geometry() {
+    *geometry() {
       // Selection and hover alone need no readbacks, including on phones
       // where the window may not show a picture.
-      for (const source of sources) source.load?.();
       // Babylon still owns the source buffers. Transfer only private copies.
-      return sources.map(({ mesh, p, vertices, paint, uv }) => ({
-        points: new Float32Array(p),
-        indices: new Uint32Array(vertices),
-        paint: paint ? { data: paint.slice() } : copyAttribute(mesh, "color"),
-        uv: uv ? copyAttribute(mesh, uv) : undefined,
-      }));
+      for (const { mesh, p, vertices, paint, uv, load } of sources) {
+        load?.();
+        yield {
+          points: new Float32Array(p),
+          indices: new Uint32Array(vertices),
+          paint: paint ? { data: paint.slice() } : copyAttribute(mesh, "color"),
+          uv: uv ? copyAttribute(mesh, uv) : undefined,
+        };
+      }
     },
     frame() {
       return sources.map(({ local, tint }) => ({ matrix: local.m, tint }));
@@ -202,6 +204,8 @@ export function createComponentPreview(pose: Picture, turns = 0) {
   let worker: Worker | undefined,
     refresh: (() => void) | undefined,
     pixels: Uint8ClampedArray<ArrayBuffer> | undefined;
+  let collecting: number | undefined;
+  let geometry: Extract<PreviewRequest["geometry"], unknown[]> | undefined;
   let sent = -1,
     prints = -1,
     next = -Infinity,
@@ -210,6 +214,7 @@ export function createComponentPreview(pose: Picture, turns = 0) {
     disposed = false;
   function dispose() {
     disposed = true;
+    if (collecting !== undefined) cancelAnimationFrame(collecting);
     worker?.terminate();
     worker = undefined;
     refresh = undefined;
@@ -219,6 +224,7 @@ export function createComponentPreview(pose: Picture, turns = 0) {
   }
   function changed() {
     if (
+      collecting !== undefined ||
       !refresh ||
       busy ||
       sent === pose.revision ||
@@ -230,7 +236,8 @@ export function createComponentPreview(pose: Picture, turns = 0) {
     const transfer: Transferable[] = pixels ? [pixels.buffer] : [];
     if ("geometry" in pose) {
       if (sent === -1) {
-        request.geometry = pose.geometry();
+        request.geometry = geometry!;
+        geometry = undefined;
         for (const { points, indices, paint, uv } of request.geometry) {
           transfer.push(points.buffer, indices.buffer);
           if (paint) transfer.push(paint.data.buffer);
@@ -272,6 +279,26 @@ export function createComponentPreview(pose: Picture, turns = 0) {
         } catch {
           dispose();
           return;
+        }
+        if ("geometry" in pose) {
+          // Let the window paint first. Copy between pieces so even a
+          // detailed machine does not consume one long opening frame.
+          const parts = pose.geometry();
+          geometry = [];
+          const collect = () => {
+            const until = performance.now() + 1;
+            do {
+              const part = parts.next();
+              if (part.done) {
+                collecting = undefined;
+                changed();
+                return;
+              }
+              geometry!.push(part.value);
+            } while (performance.now() < until);
+            collecting = requestAnimationFrame(collect);
+          };
+          collecting = requestAnimationFrame(collect);
         }
         worker.onerror = worker.onmessageerror = () => {
           const wake = refresh;

@@ -686,6 +686,10 @@ export function measureInk(c: CanvasRenderingContext2D) {
       gone = (to: number) => {
         for (; j < to; j += 6) take(b, j);
       };
+    // The insertion of a whole window can exceed the local look-ahead.
+    // Extend just one search by the difference in length. This still
+    // bounds the total work when no calls match at all.
+    let extra = Math.abs(length - (to - from));
     while (i < length && j < to) {
       if (same(i, j)) {
         i += 6;
@@ -693,12 +697,14 @@ export function measureInk(c: CanvasRenderingContext2D) {
         continue;
       }
       // One call replaced, or some new ones or old ones in between.
+      const reach = AHEAD + extra;
       let by = 6;
-      if (!same(i + 6, j + 6))
-        while (by < AHEAD && !same(i + by, j) && !same(i, j + by)) by += 6;
-      else by = AHEAD;
-      if (by < AHEAD && same(i + by, j)) fresh(i + by);
-      else if (by < AHEAD) gone(j + by);
+      if (!same(i + 6, j + 6)) {
+        while (by < reach && !same(i + by, j) && !same(i, j + by)) by += 6;
+        if (by >= AHEAD) extra = 0;
+      } else by = reach;
+      if (by < reach && same(i + by, j)) fresh(i + by);
+      else if (by < reach) gone(j + by);
       else {
         fresh(i + 6);
         gone(j + 6);
@@ -744,14 +750,15 @@ export function measureInk(c: CanvasRenderingContext2D) {
     end(
       width: number,
       height: number,
+      transparent = false,
     ): { ink?: Rect; changed: Rect[]; bands?: Rect[] } {
       const full = { x: 0, y: 0, w: width, h: height };
       const area = whole ? full : pixels(all, width, height);
       const old = before;
       const changed =
-        whole || !old
+        whole || (!old && !(transparent && area))
           ? [full]
-          : differing(old, 0, old.length, width, height, loose);
+          : differing(old ?? now, 0, old?.length ?? 0, width, height, loose);
       const bands = whole ? undefined : bandsOf(now, width, height);
       const last = now;
       before = whole ? undefined : last;

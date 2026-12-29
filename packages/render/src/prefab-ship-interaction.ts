@@ -824,7 +824,7 @@ export function createPrefabObjectPicker(
           hit.object,
           direct,
         );
-        silhouette.select([direct.length ? direct : [mesh]]);
+        silhouette.select([direct.length ? direct : [mesh]], true);
       },
       portrait(refresh: () => void) {
         return mesh && portraits.get(mesh)?.read(refresh);
