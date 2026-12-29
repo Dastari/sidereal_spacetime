@@ -167,24 +167,29 @@ export const boxGapM = (b: TipBox, x: number, y: number) =>
 export const personalTip = (thing: TipObject) =>
   !!(thing.own || thing.carried || thing.held || thing.personal);
 
-/** The exact scene pick comes first. These also need a screen hit area
- * when there is no mesh or the control is very small. */
+/** A point without extent records a distance but supplies no hit area. */
+export function hasTipArea({ box }: TipObject) {
+  return box.every(Number.isFinite) && (box[3] > box[0] || box[4] > box[1]);
+}
+
+/** A precise scene hit comes first. Every other offer can use its bounds,
+ * whatever id the server supplied. The helm picks rocks and piles in space
+ * separately, so a large rock cannot cover the deck in the interior view. */
 export function projectedTips(
-  { near, at }: Pick<TipInput, "near" | "at">,
-  eva: boolean,
+  { near, at, actor }: Pick<TipInput, "near" | "at" | "actor">,
+  mode: TipInput["mode"],
 ) {
+  if (mode === "nearest") return [];
   return near.filter(
     (thing) =>
       !personalTip(thing) &&
-      (thing.farOff || boxGapM(thing.box, at.x, at.y) <= POINTER_M) &&
-      (eva ||
-        /^(panel|cargo|ground|salvage):/.test(thing.id) ||
-        thing.offers.some(
-          (o) =>
-            o.run.kind === "airlock" ||
-            (thing.id.startsWith("prefab:") &&
-              (o.verb === "helm" || o.run.kind === "container")),
-        )),
+      thing.offers.length > 0 &&
+      (mode !== "aim" || thing.offers.some(passageOffer)) &&
+      !(
+        actor.pose === "helm" && thing.offers.every((o) => o.verb === "salvage")
+      ) &&
+      hasTipArea(thing) &&
+      (thing.farOff || boxGapM(thing.box, at.x, at.y) <= POINTER_M),
   );
 }
 
@@ -225,7 +230,7 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
       mode === "nearest" ||
       thing.id === pointer ||
       thing.id === selected ||
-      (!aiming && personalTip(thing))
+      (!aiming && (personalTip(thing) || !hasTipArea(thing)))
     )
       known.set(thing.id, thing);
   for (const id of [selected, pointer]) {
@@ -250,7 +255,12 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
         distanceM:
           object.farOff && object.id === pointer ? 0 : boxGapM(box, at.x, at.y),
         bearing: Math.atan2(x - at.x, y - at.y),
-        usable: !object.quiet && answers(object, actions),
+        // A missing area must not strand a usable offer. A real area outside
+        // the picture or in a hidden room never qualifies for this fallback.
+        usable:
+          !object.quiet &&
+          answers(object, actions) &&
+          (mode === "nearest" || personalTip(object) || !hasTipArea(object)),
         own: object.own,
         held:
           object.held ||
@@ -266,7 +276,7 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
       selected,
       pointer,
       previous: input.previous,
-      nearest: mode === "nearest",
+      nearest: !aiming,
     }),
     object = choice && known.get(choice.id);
   if (!choice || !object) return undefined;
