@@ -76,7 +76,7 @@ FN F surfRoom(V3 r, V3 p, F tall, F rough) {
   F along=(p.z+r.z*far)/1.7;
   F strip=abs(along-floor(along)-0.5)*1.7;
   F lamp=mix(1.0-surfStep(0.1,0.14+rough*1.3,strip),0.3,quick);
-  return room+lamp*surfStep(0.02,0.3+rough,r.y)*mix(0.9,0.35,surfStep(0.1,0.6,rough));
+  return room+lamp*surfStep(0.02,0.3+rough,r.y)*mix(0.55,0.3,surfStep(0.1,0.6,rough));
 }
 `;
 
