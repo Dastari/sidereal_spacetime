@@ -981,7 +981,10 @@ export function createPbrLightBudget(
         let candidateCount = 0;
         for (const [light, id] of r.locals) {
           if (!enabledSet.has(light)) continue;
-          if (light.parent) (refresh ??= createOwnedTransformRefresh(receiverScales))(light.parent);
+          if (light.parent)
+            (refresh ??= createOwnedTransformRefresh(receiverScales))(
+              light.parent,
+            );
           if (light instanceof ShadowLight)
             light.computeTransformedInformation();
           const position = light.getAbsolutePosition();

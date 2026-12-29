@@ -9,10 +9,7 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import type { VoxelCrewAction } from "@sidereal/content/crew-voxel-bundle";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import {
-  createVoxelCrewVisual,
-  registerCrewCameraWatch,
-} from "./voxel-crew";
+import { createVoxelCrewVisual, registerCrewCameraWatch } from "./voxel-crew";
 import { solveTwoBone } from "./voxel-ik";
 import {
   selectVoxelCrewLayers,

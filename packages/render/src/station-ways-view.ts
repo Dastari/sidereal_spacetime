@@ -289,6 +289,8 @@ export interface StationWaysPainters {
     moving(motion: StationDeckMotion): void;
     /** Goes on with what `still` asked for, at least one step. True when something new shows. */
     step?(until: number): boolean;
+    /** True while incremental `still` work is queued or in progress. */
+    busy?(): boolean;
     /** Every door, stair and lift that was asked for is there, if not yet as it looks from here. */
     settled?(): boolean;
     dispose?(): void;
@@ -511,7 +513,8 @@ export function createStationWaysView(
           !!steadyRooms &&
           focus.rooms.size === steadyRooms.size &&
           (() => {
-            for (const id of focus.rooms!) if (!steadyRooms!.has(id)) return false;
+            for (const id of focus.rooms!)
+              if (!steadyRooms!.has(id)) return false;
             return true;
           })());
       if (
@@ -628,7 +631,7 @@ export function createStationWaysView(
           stale = true;
         }
         if (level.step?.(until)) changed = stale = true;
-        if (!(level.settled?.() ?? true)) activeMotion = true;
+        if (!(level.settled?.() ?? true) || level.busy?.()) activeMotion = true;
         if (stale) {
           level.cards =
             level.glow?.(

@@ -1453,6 +1453,7 @@ export function stationWaysKit(
           });
         },
         step: stepSolids,
+        busy: () => !!(work || wanted),
         settled: complete,
         dispose: () => void work?.return({ made: [], glow: [] }),
         glow: (place) => [

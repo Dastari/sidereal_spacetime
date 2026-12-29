@@ -224,7 +224,11 @@ export function solveTwoBone(
   if (poleDirectionRoot && _ikPole.lengthSquared() < 1e-8)
     throw new Error("Operator hand contact degenerate");
   if (_ikPole.lengthSquared() < 1e-8) {
-    _ikPole.set(-_ikDir.x * _ikDir.z, -_ikDir.y * _ikDir.z, 1 - _ikDir.z * _ikDir.z);
+    _ikPole.set(
+      -_ikDir.x * _ikDir.z,
+      -_ikDir.y * _ikDir.z,
+      1 - _ikDir.z * _ikDir.z,
+    );
   }
   _ikPole.normalize();
   _ikEt.set(

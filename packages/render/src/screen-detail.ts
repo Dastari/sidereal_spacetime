@@ -37,7 +37,9 @@ type DetailWatch = {
 };
 type SceneDetailHub = {
   entries: DetailWatch[];
-  observer: ReturnType<Scene["onBeforeActiveMeshesEvaluationObservable"]["add"]>;
+  observer: ReturnType<
+    Scene["onBeforeActiveMeshesEvaluationObservable"]["add"]
+  >;
 };
 const detailHubs = new WeakMap<Scene, SceneDetailHub>();
 
@@ -87,7 +89,13 @@ export function watchDetail(
   shown = () => mesh.isEnabled(),
 ) {
   const hub = sceneDetailHub(scene);
-  const entry: DetailWatch = { mesh, change, shown, near: undefined, active: true };
+  const entry: DetailWatch = {
+    mesh,
+    change,
+    shown,
+    near: undefined,
+    active: true,
+  };
   hub.entries.push(entry);
   mesh.onDisposeObservable.addOnce(() => {
     entry.active = false;

@@ -187,7 +187,10 @@ export function voxelCrewVariant(appearance: CrewAppearance): VoxelCrewVariant {
 const MELEE_CLIP_S = 25 / 24;
 
 /** Extra visibility checks (e.g. live remote security cameras) so off-screen people seen on a screen keep posing. */
-export type CrewCameraWatch = (root: TransformNode, worldPos: Vector3) => boolean;
+export type CrewCameraWatch = (
+  root: TransformNode,
+  worldPos: Vector3,
+) => boolean;
 const crewWatchers = new WeakMap<Scene, Set<CrewCameraWatch>>();
 export function registerCrewCameraWatch(
   scene: Scene,
@@ -286,7 +289,10 @@ function crewVisibleDistance(scene: Scene, root: TransformNode): number {
     let inside = true;
     for (let i = 0; i < 6; i++) {
       const p = planes[i]!;
-      if (p.normal.x * cx + p.normal.y * cy + p.normal.z * cz + p.d <= -CREW_WAKE_RADIUS_M) {
+      if (
+        p.normal.x * cx + p.normal.y * cy + p.normal.z * cz + p.d <=
+        -CREW_WAKE_RADIUS_M
+      ) {
         inside = false;
         break;
       }
@@ -550,9 +556,7 @@ export async function createVoxelCrewVisual(
         : undefined,
   };
   const supportChain =
-    joints.get("upper_arm.L") &&
-    joints.get("forearm.L") &&
-    joints.get("hand.L")
+    joints.get("upper_arm.L") && joints.get("forearm.L") && joints.get("hand.L")
       ? {
           root: rigRoot,
           upper: joints.get("upper_arm.L")!,
@@ -932,8 +936,7 @@ export async function createVoxelCrewVisual(
       } else {
         const v = ch.value as Vector3;
         const cur = ch.target.position;
-        if (cur.x !== v.x || cur.y !== v.y || cur.z !== v.z)
-          cur.copyFrom(v);
+        if (cur.x !== v.x || cur.y !== v.y || cur.z !== v.z) cur.copyFrom(v);
       }
     }
   };
@@ -1167,8 +1170,12 @@ export async function createVoxelCrewVisual(
         if (!to) continue;
         const sole = VOXEL_CREW_ANKLE_HEIGHT_M * modelScale;
         const blend = to.hold < 1;
-        const ownUpper = blend ? leg.upper.rotationQuaternion?.clone() : undefined;
-        const ownLower = blend ? leg.lower.rotationQuaternion?.clone() : undefined;
+        const ownUpper = blend
+          ? leg.upper.rotationQuaternion?.clone()
+          : undefined;
+        const ownLower = blend
+          ? leg.lower.rotationQuaternion?.clone()
+          : undefined;
         const ownEnd = blend ? leg.end.rotationQuaternion?.clone() : undefined;
         // The step the clip takes on the way down stays; the seat's own height does not lift it.
         seatAt.y = Math.max(sole, seatAt.y - using.lift);
@@ -1239,13 +1246,7 @@ export async function createVoxelCrewVisual(
       onDeck && !m.reducedMotion ? slungRoom : undefined,
       frameS,
     );
-    heldMotion?.update(
-      m,
-      poseClass(m),
-      gripClip,
-      frameS,
-      gripDriver?.group,
-    );
+    heldMotion?.update(m, poseClass(m), gripClip, frameS, gripDriver?.group);
     placeSupportHand();
     leadHand("R", gripGuide);
     leadHand("L", freeHandGuide);
@@ -1694,7 +1695,13 @@ export async function createVoxelCrewVisual(
   };
   // face: the driving clip's expression track each frame, plus the blink timer
   const faceObserver = animationScene?.onBeforeRenderObservable.add(() => {
-    if (operatorPose?.frozen || sleeping || culled || heldFrame || !root.isEnabled())
+    if (
+      operatorPose?.frozen ||
+      sleeping ||
+      culled ||
+      heldFrame ||
+      !root.isEnabled()
+    )
       return;
     const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
     const driver =
@@ -1707,7 +1714,12 @@ export async function createVoxelCrewVisual(
         ((frame - (g?.from ?? 0)) * 24) /
         (g?.targetedAnimations[0]?.animation.framePerSecond ?? 60);
       const track = CREW_STUDY.clips[driver]?.expressionTrack;
-      let expression: (typeof track extends readonly (readonly [number, infer E])[] | undefined ? E : never) | undefined;
+      let expression:
+        | (typeof track extends
+            readonly (readonly [number, infer E])[] | undefined
+            ? E
+            : never)
+        | undefined;
       if (track) {
         for (let i = track.length - 1; i >= 0; i--) {
           const [at, id] = track[i]!;
@@ -2302,7 +2314,8 @@ export async function createVoxelCrewVisual(
         culled = false;
         heldFrame = false;
         heldDt = 0;
-        if (!disposed && !operatorPose?.frozen && root.isEnabled()) wakeTracks();
+        if (!disposed && !operatorPose?.frozen && root.isEnabled())
+          wakeTracks();
       }
     },
     /** Play a one-shot action (emote, reload, interact ...) over the current state. */

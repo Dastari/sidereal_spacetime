@@ -126,7 +126,10 @@ export function attachStationShops(
   // stay inside the box without forcing alwaysSelectAsActiveMesh.
   const paddedMeshes = new WeakSet<Mesh>();
   const enableLivingBodyCulling = <
-    T extends { crew: { setCullable(v: boolean): void; modelScale: number }; meshes: readonly Mesh[] },
+    T extends {
+      crew: { setCullable(v: boolean): void; modelScale: number };
+      meshes: readonly Mesh[];
+    },
   >(
     body: T | undefined,
   ): T | undefined => {
@@ -165,13 +168,7 @@ export function attachStationShops(
   };
   /** Those without a counter. */
   const posts = attachStationPosts(scene, view, people, keepers);
-  const visitors = attachStationVisitors(
-    scene,
-    view,
-    people,
-    keepers,
-    docked,
-  );
+  const visitors = attachStationVisitors(scene, view, people, keepers, docked);
   /** Who sold something to the player since the last frame. */
   const sold = new Set<string>();
   let purchases: number | undefined;

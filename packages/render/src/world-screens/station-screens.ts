@@ -137,11 +137,7 @@ export function attachStationScreens(
   const localPos = new Vector3();
   const stopCrewWatch = registerCrewCameraWatch(scene, (root, worldPos) => {
     if (watchedRooms.size === 0) return false;
-    for (
-      let node = root.parent;
-      node;
-      node = node.parent
-    ) {
+    for (let node = root.parent; node; node = node.parent) {
       if (node.name.startsWith("station-room:")) {
         return watchedRooms.has(node.name.slice("station-room:".length));
       }
