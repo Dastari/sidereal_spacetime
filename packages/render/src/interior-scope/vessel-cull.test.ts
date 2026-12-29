@@ -11,6 +11,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { SHAPE_REVISION } from "@sidereal/content/ship-layout";
 import { createShipGlowOccluders } from "../ship-glow-occluders";
+import { hideRanges } from "../hidden-ranges";
 import { createInteriorScope } from "./index";
 
 const U = 32;
@@ -210,6 +211,36 @@ describe("drawing only the rooms a visitor is shown", () => {
       drawn: ["a"],
       hiddenMeshes: 1,
     });
+  });
+
+  it("keeps the rooms cut when a machine is taken away or put back", () => {
+    const shared = batch("shared", [2, 6, 10]),
+      upload = vi.spyOn(engine, "updateDynamicIndexBuffer"),
+      { frame, settle } = setup(),
+      who = {},
+      /** The corners of the triangles with a surface that are drawn. */
+      drawn = () => {
+        const list = [...(upload.mock.lastCall![1] as Uint32Array)].slice(
+          0,
+          shared.subMeshes[0]!.indexCount,
+        );
+        return [...new Set(list)].map((i) => Math.floor(i / 4));
+      },
+      fittings = () => [...new Set(drawn())];
+    frame(["a"]);
+    // The one in the hidden room b goes, and comes back.
+    hideRanges(shared, who, [{ indexStart: 6, indexCount: 6 }]);
+    expect(fittings()).toEqual([0]);
+    hideRanges(shared, who, []);
+    expect(fittings()).toEqual([0]);
+    // The one in the room that is shown: nothing of it, and nothing of the others.
+    hideRanges(shared, who, [{ indexStart: 0, indexCount: 6 }]);
+    expect(drawn()).toEqual([0]);
+    frame(["a", "b"]);
+    expect(drawn()).toEqual([0, 1, 1, 1, 1]);
+    hideRanges(shared, who, []);
+    settle(["a"]);
+    expect(drawn()).toEqual([0, 0, 0, 0]);
   });
 
   it("adds a room without visiting the old triangles or restarting the cover", () => {

@@ -7,7 +7,7 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
-import { applySurfaceFinish } from "../molded-plastic";
+import { applySurfaceFinish, refreshMoldedFinishes } from "../molded-plastic";
 import type { Playback } from "../orbital-motion";
 import { inHelmBatch } from "../prefab-ship/helm-detail-batches";
 import { storeLights } from "../prefab-ship/store-lights";
@@ -203,4 +203,46 @@ it("leaves alone what moves, what has a picture of its own and what has other li
   expect(ship.lamp()).toBe(first + 2);
   joined.dispose();
   expect(ship.lamp()).toBe(first);
+});
+
+it("lets go of the material of a room that is built again, but not of one that others wear", () => {
+  const glow = [1, 0, 0],
+    build = () => {
+      const joined = joinLamps(ship, [
+        lamp("emit_a", ["prop:1"], glow),
+        lamp("emit_b", ["prop:2"], glow),
+      ])!;
+      return { ...joined, material: joined.meshes[0]!.material };
+    },
+    worn = () => scene.materials.filter((m) => m.name === "surface:lamps");
+  let old = build();
+  for (let i = 0; i < 100; i++) {
+    room = new TransformNode("room", scene);
+    const next = build();
+    old.dispose();
+    old = next;
+  }
+  expect(worn()).toEqual([old.material]);
+  const other = build();
+  expect(other.material).toBe(old.material);
+  old.dispose();
+  expect(worn()).toEqual([other.material]);
+  other.dispose();
+  expect(worn()).toEqual([]);
+});
+
+it("needs no other shader when F3 puts the finish on again", () => {
+  const plain = ship.material("hall", new PBRMaterial("like", scene)),
+    { meshes } = join([
+      lamp("emit_a", ["prop:1"], [1, 0, 0]),
+      lamp("emit_b", ["prop:2"], [1, 0, 0]),
+    ]),
+    smooth = () =>
+      [plain, meshes[0]!.material as PBRMaterial].map(
+        (m) => m.enableSpecularAntiAliasing,
+      ),
+    before = smooth();
+  expect(before).toEqual([false, true]);
+  refreshMoldedFinishes(scene);
+  expect(smooth()).toEqual(before);
 });
