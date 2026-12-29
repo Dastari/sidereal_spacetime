@@ -1,3 +1,6 @@
+import { used } from "./yard-sale";
+import { operateLock } from "./station-locks";
+import { lockKey } from "./station-lock-rights";
 import {
   editVessel,
   PLAYER_PROFILE,
@@ -42,7 +45,11 @@ import {
 import { createWorldTestContext } from "./module-test-harness";
 import { giveItems } from "./rules/quests";
 import { shipPrefabBinding } from "./ship-logic";
-import { CURRENT_SHIP_PINS, FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import {
+  CURRENT_SHIP_PINS,
+  FED_WREN_PLAN_PIN,
+  FED_WAYFARER_PLAN_PIN,
+} from "./prefab-ship-pins";
 import { stationWorld, table, STATION } from "./station-test-world";
 import {
   batchHullHits,
@@ -508,8 +515,144 @@ function glassShip(pin: typeof FED_WREN_PLAN_PIN) {
       enable();
       deckHits(ctx, actor, deck, "compact-pistol", hits, 0, false);
     });
-  return { world, shipId, characterId, db, run, shoot, binding, session };
+  const change = (command: VesselCommand) =>
+    run((ctx) => {
+      const actor = ctx.db.character.id.find(characterId)!;
+      const ship = shipInBerth(ctx, actor, "", shipId, {
+        requireStation: false,
+        allowDamage: true,
+      });
+      const edit = editVessel(ship.design, [command], {
+        catalog: ship.catalog,
+        profile: PLAYER_PROFILE,
+      });
+      if (!edit.ok) throw Error(JSON.stringify(edit.problems));
+      rebuild(ctx, actor, ship, edit.document, ship.instance.revision + 1n);
+    });
+  const mendPanes = () =>
+    run((ctx) => {
+      for (const { repair } of surfaceSteps(ctx.db, shipId, [0, 0]))
+        if (repair?.kind === "surface" && repair.broken)
+          expect(finishSurface(ctx, shipId, repair.damageId)).toBe(true);
+    });
+  return {
+    world,
+    shipId,
+    characterId,
+    db,
+    run,
+    shoot,
+    binding,
+    session,
+    change,
+    mendPanes,
+  };
 }
+
+test("adding a Wren hull tile keeps shown and pending marks on their plan positions", () => {
+  const { world, shipId, run, db, binding, change } =
+    glassShip(FED_WREN_PLAN_PIN);
+  const origin = prefabOrigin(binding().doc);
+  const hit = (y: number) =>
+    run((ctx) => {
+      enable();
+      hullHit(ctx, shipId, [2, y], "kinetic", [1, 0]);
+    });
+  hit(0);
+  world.stepWorldTicks(7);
+  hit(1);
+  change({ do: "hull-add", cell: [-1, -4] });
+  const next = binding().doc;
+  expect(Math.hypot(...prefabOrigin(next).map((x, i) => x - origin[i]))).toBe(
+    0.5,
+  );
+  const positions = () =>
+    [...db.hullMarksShown.by_ship.filter(shipId)].flatMap((row) =>
+      row.marks.map((m) => [m.x, m.y]),
+    );
+  const expected = [0, 1].map((y) =>
+    prefabToShipMetres(next)([origin[0] + y, origin[1] - 2]),
+  );
+  expect(positions()).toEqual(expected.slice(0, 1));
+  world.stepWorldTicks(7);
+  expect(positions()).toEqual(expected);
+}, 30000);
+
+test("a private room requires its broken window to be repaired before the lock changes", () => {
+  const { shipId, characterId, db, run, shoot, binding, mendPanes } = glassShip(
+    FED_WAYFARER_PLAN_PIN,
+  );
+  shoot();
+  const broken = openGaps(db, shipId);
+  const door = binding().logic!.doors.find((d) =>
+    broken.some((g) => g.roomA === d.innerRoom || g.roomB === d.innerRoom),
+  )!;
+  expect(door).toBeDefined();
+  const id = lockKey(shipId, "private", door.innerRoom!);
+  const operate = (action: string) =>
+    run((ctx) =>
+      operateLock(ctx, {
+        action,
+        target:
+          action === "Inspect"
+            ? door.deviceId
+            : lockKey(shipId, "door", door.deviceId),
+        expectedRevision: 0n,
+        operationId: "window-lock",
+      }),
+    );
+  run((ctx) => {
+    ctx.db.ownStation.insert({
+      shipId,
+      characterId,
+      ownerName: "Engineer",
+      soldBy: "",
+      createdMicros: 0n,
+      padReserveSpent: false,
+    });
+    saveCharacter(ctx, {
+      ...ctx.db.character.id.find(characterId)!,
+      localX: door.center[0],
+      localY: door.center[1],
+    });
+  });
+  operate("Inspect");
+  expect(() => operate("Mark private")).toThrow(/glass/);
+  expect(() => operate("Owner")).toThrow(/glass/);
+  expect(db.propertyLock.id.find(id)).toBeFalsy();
+  expect(openGaps(db, shipId)).toEqual(broken);
+  mendPanes();
+  operate("Mark private");
+  expect(db.propertyLock.id.find(id)?.mode).toBe("Private");
+  shoot();
+  expect(
+    openGaps(db, shipId).some((g) =>
+      [g.roomA, g.roomB].includes(door.innerRoom!),
+    ),
+  ).toBe(false);
+}, 30000);
+
+test("the yard deducts replacement glass but pays the same for cosmetic marks", () => {
+  const { shipId, db, run, shoot, mendPanes } = glassShip(FED_WREN_PLAN_PIN);
+  const offer = () => used({ db }, shipId)!;
+  const clean = offer();
+  run((ctx) => {
+    enable();
+    hullHit(ctx, shipId, [2, 0], "kinetic");
+  });
+  expect(offer().ship).toEqual(clean.ship);
+  expect(offer().damaged).toBe(false);
+  shoot();
+  const damaged = offer();
+  expect(damaged.damaged).toBe(true);
+  const count = openGaps(db, shipId).length;
+  expect(count).toBeGreaterThan(0);
+  expect(damaged.ship.bill.glass).toBe(clean.ship.bill.glass - count);
+  expect(damaged.ship.credits).toBeLessThan(clean.ship.credits);
+  mendPanes();
+  expect(offer().ship).toEqual(clean.ship);
+  expect(offer().damaged).toBe(false);
+}, 30000);
 
 test.each([
   ["fed.m.wayfarer-plan", 6, -7],
@@ -519,26 +662,12 @@ test.each([
 ] as const)(
   "adding hull to %s keeps broken glass on the same plan segment",
   (id, x, y) => {
-    const { shipId, characterId, db, run, shoot, binding } = glassShip(
+    const { shipId, db, shoot, binding, change } = glassShip(
       CURRENT_SHIP_PINS.find((p) => p.prefabId === id)!,
     );
     shoot();
     const gaps = () => openGaps(db, shipId);
     const before = gaps();
-    const change = (command: VesselCommand) =>
-      run((ctx) => {
-        const actor = ctx.db.character.id.find(characterId)!;
-        const ship = shipInBerth(ctx, actor, "", shipId, {
-          requireStation: false,
-          allowDamage: true,
-        });
-        const edit = editVessel(ship.design, [command], {
-          catalog: ship.catalog,
-          profile: PLAYER_PROFILE,
-        });
-        if (!edit.ok) throw Error(JSON.stringify(edit.problems));
-        rebuild(ctx, actor, ship, edit.document, ship.instance.revision + 1n);
-      });
     change({ do: "hull-add", cell: [x, y] });
     const { doc, catalog } = binding(),
       parts = deriveInterior(doc, 0, catalog).partitions;

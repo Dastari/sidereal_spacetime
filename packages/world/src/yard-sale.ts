@@ -1,3 +1,4 @@
+import { BATTLE_MARKS } from "@sidereal/content/battle-marks";
 import { fittedExtinguisher } from "@sidereal/sim/ship-fire";
 import { noteShot } from "./ship-shots-told";
 import { REPAIRS } from "@sidereal/content/industry-core";
@@ -156,23 +157,25 @@ function saleProblem(
 /** A vessel as the yard counts it: its design, and what its material and whole parts are worth. */
 export function used({ db }: Reader, shipId: string) {
   const binding = shipPrefabBinding(db, shipId);
-  return (
-    binding && {
-      ...{ binding },
-      ship: usedShip(
-        binding.doc,
-        binding.catalog,
-        {
-          voxels: [...db.shipVoxelDamage.by_ship.filter(shipId)],
-          components: [...db.shipComponentDamage.by_ship.filter(shipId)],
-        },
-        [...db.shipCargoContainer.by_ship.filter(shipId)].flatMap(
-          ({ sizeClass }) => cargoContainerSpec(sizeClass)?.sizeClass ?? [],
-        ),
-        REPAIRS,
+  if (!binding) return;
+  const voxels = [...db.shipVoxelDamage.by_ship.filter(shipId)];
+  const components = [...db.shipComponentDamage.by_ship.filter(shipId)];
+  let paneGlass = 0;
+  for (const row of db.surfaceDamage?.by_ship.filter(shipId) ?? [])
+    paneGlass += row.panes.length * BATTLE_MARKS.glass;
+  return {
+    binding,
+    damaged: !!(voxels.length || components.length || paneGlass),
+    ship: usedShip(
+      binding.doc,
+      binding.catalog,
+      { voxels, components, paneGlass },
+      [...db.shipCargoContainer.by_ship.filter(shipId)].flatMap(
+        ({ sizeClass }) => cargoContainerSpec(sizeClass)?.sizeClass ?? [],
       ),
-    }
-  );
+      REPAIRS,
+    ),
+  };
 }
 
 /** The player's ships at this station, for the counter of the yard: what each is worth to it, or why
@@ -193,9 +196,7 @@ export function ownYardOffers(ctx: ReadContext) {
             credits: ctx.db.shipIssue?.shipId.find(shipId)
               ? 0n
               : BigInt(its.ship.credits),
-            damaged:
-              !![...ctx.db.shipVoxelDamage.by_ship.filter(shipId)].length ||
-              !![...ctx.db.shipComponentDamage.by_ship.filter(shipId)].length,
+            damaged: its.damaged,
             crates: [...ctx.db.shipCargoContainer.by_ship.filter(shipId)]
               .length,
             refusal: saleProblem(ctx, actor, stationId, shipId) ?? "",
