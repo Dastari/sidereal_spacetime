@@ -102,6 +102,7 @@ import {
   createStaticMaterialFreeze,
   invalidateStaticMaterials,
 } from "./static-material-freeze";
+import { installOpaqueDrawOrder } from "./opaque-draw-order";
 import { createDebugVisibilityRevision } from "./debug-visibility-revision";
 import { createShipGlowOccluders } from "./ship-glow-occluders";
 import { createLocalGlowController } from "./local-glow-controller";
@@ -1993,6 +1994,7 @@ async function buildWorld(
   const objectAsks = {
     offers: (id: string) => options.offersAction?.(id) ?? false,
     onLost: () => options.onObjectSelected?.(undefined),
+    isCameraTurning: () => !!drag?.turns,
   };
   let prefabPicker: PrefabObjectPicker | undefined = prefabBinding
     ? createPrefabObjectPicker(
@@ -3141,6 +3143,7 @@ async function buildWorld(
     () => drawMeshCandidates.materialUses(),
     (hidden) => drawMeshCandidates.materialUseScan(hidden),
   );
+  const opaqueDrawOrder = installOpaqueDrawOrder(scene);
   const flightActiveSet = createFlightActiveSet(scene);
   const fastSnapshot = engine.isWebGPU ? createFastSnapshot(scene) : undefined;
   // Capture the installed deck floor once. The actor can subsequently
@@ -7119,6 +7122,7 @@ async function buildWorld(
       fastSnapshot?.dispose();
       flightActiveSet.dispose();
       staticMaterials.dispose();
+      opaqueDrawOrder.dispose();
       drawMeshCandidates.dispose();
       updateConstructionDoors = undefined;
       updateConstructionView = undefined;

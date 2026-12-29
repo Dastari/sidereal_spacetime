@@ -3,6 +3,10 @@ import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { evaBodyBlocked, worldToShip } from "@sidereal/sim/eva";
+import { evaBodyModel } from "@sidereal/sim/structure/skin";
 import { WALK_SPEED_MPS } from "@sidereal/sim";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
@@ -340,6 +344,32 @@ test("stops a spacewalker at the platform of a gun, and leaves the space beside 
     4.6,
   );
   expect(meet(6)).toBeUndefined();
+});
+
+test("a platform cannot push a suit into the engine of the Bastion at L1", () => {
+  db.stationTester.insert({ owner: owners[0] });
+  const host = db.stationPlanHost.stationId.find("keystone");
+  const hull = evaBodyModel(
+    prefabById("fed.l.bastion-plan")!,
+    defaultPrefabComponentCatalog(),
+  );
+  const [sx, sy] = stationToWorld(host, { x: 236, y: 125 });
+  const pose = {
+    x: sx,
+    y: sy,
+    heading: host.heading + Math.PI,
+    vx: 0,
+    vy: 0,
+    omega: 0,
+  };
+  const blocks = (x: number, y: number) =>
+    evaBodyBlocked(hull, worldToShip(pose, [x, y]), new Set());
+  const [x, y] = stationToWorld(host, { x: 231.5, y: 154.25 });
+  const start = { x, y, vx: 0, vy: 0, heading: 0, omega: 0 };
+  const contact = stationContact(db, owners[0]!, "sol", start, start, blocks)!;
+  expect(blocks(contact.body.x, contact.body.y)).toBe(false);
+  expect(stationContact(db, owners[0]!, "sol", contact.body)).toBeUndefined();
+  expect(contact.impactSpeed).toBe(0);
 });
 
 /** Flies at something for a while, as the world moves a body, and says where that ends. */
