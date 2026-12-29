@@ -1,6 +1,5 @@
 import type { Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
-import { drawHoloFrame } from "./stage";
 
 /** An accessible action placed over a projected object or an empty socket. */
 export function drawHologram(
@@ -13,10 +12,8 @@ export function drawHologram(
 ) {
   const hot = !options.disabled && (ui.hover === id || ui.focus === id);
   ui.hits.push({ id, rect, label, action, disabled: options.disabled });
-  if (!options.empty) {
-    if (hot) drawHoloFrame(ui, rect, 0.65);
-    return;
-  }
+  // A figure gets no box around it: its name plate answers to the pointer.
+  if (!options.empty) return;
   const c = ui.ctx,
     t = ui.still() ? 0 : performance.now() / 1000;
   const size = Math.min(rect.w * 0.78, rect.h * 0.7, 112) * (hot ? 1.1 : 1);
