@@ -1423,7 +1423,12 @@ export function createStationExteriors(
           return (
             own?.key === entryKey(pose) &&
             !own.work &&
-            (!own.built || own.shown)
+            // The near rock is delivered separately from the station shell.
+            (!own.built ||
+              (own.shown &&
+                (!own.built.near.isEnabled(false) ||
+                  !own.built.rock ||
+                  own.built.rock.ready)))
           );
         })
       );
