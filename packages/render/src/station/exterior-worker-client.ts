@@ -19,6 +19,7 @@ export interface ExteriorWorkerCallbacks {
   onQuickFar(data: ExteriorQuickFarResult): void;
   onNear(data: ExteriorNearResult): void;
   onFar(data: ExteriorFarResult): void;
+  onAssetError?(urls: readonly string[], message: string, kit?: boolean): void;
   onError(message: string): void;
 }
 
@@ -100,6 +101,12 @@ export function createExteriorWorkerClient(
           clearTimer(entry);
           active.delete(data.id);
           entry.callbacks.onFar(data.data);
+        } else if (data.kind === "assetError") {
+          clearTimer(entry);
+          active.delete(data.id);
+          if (entry.callbacks.onAssetError)
+            entry.callbacks.onAssetError(data.urls, data.message, data.kit);
+          else entry.callbacks.onError(data.message);
         } else if (data.kind === "error") {
           clearTimer(entry);
           active.delete(data.id);

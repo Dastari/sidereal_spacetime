@@ -47,9 +47,28 @@ const FURNISH_FILE_OF = new Map<string, string>(
   ),
 );
 
-async function fetchBytes(url: string): Promise<ArrayBuffer> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+class MissingAssetError extends Error {
+  constructor(
+    readonly url: string,
+    readonly kit: boolean,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function fetchBytes(url: string, kit = false): Promise<ArrayBuffer> {
+  let res: Response;
+  try {
+    res = await fetch(url);
+  } catch (err) {
+    throw new MissingAssetError(
+      url,
+      kit,
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+  if (!res.ok) throw new MissingAssetError(url, kit, `${url}: ${res.status}`);
   return res.arrayBuffer();
 }
 
@@ -57,7 +76,7 @@ let kitPromise: Promise<StationKit> | undefined;
 function getKit(): Promise<StationKit> {
   return (kitPromise ??= loadStationKit(
     STATION_KIT_URLS,
-    fetchBytes,
+    (url) => fetchBytes(url, true),
     paintRow,
   ).catch((err) => {
     kitPromise = undefined;
@@ -66,29 +85,26 @@ function getKit(): Promise<StationKit> {
 }
 
 const furnishKit = createStationKit([], stationFurnishRow);
-const furnishAsked = new Map<string, Promise<boolean>>();
-async function loadFurnish(urls: readonly string[]): Promise<string[]> {
-  const missed: string[] = [];
+const furnishAsked = new Map<string, Promise<void>>();
+async function loadFurnish(urls: readonly string[]): Promise<void> {
   await Promise.all(
-    urls.map(async (url) => {
+    urls.map((url) => {
       let job = furnishAsked.get(url);
       if (!job) {
-        job = fetchBytes(url)
+        job = fetchBytes(url, false)
           .then((bytes) => {
             furnishKit.add(readStationKitFile(bytes));
-            return true;
           })
           .catch((error: unknown) => {
             console.warn("station furniture unavailable", error);
             furnishAsked.delete(url);
-            return false;
+            throw error;
           });
         furnishAsked.set(url, job);
       }
-      if (!(await job)) missed.push(url);
+      return job;
     }),
   );
-  return missed;
 }
 
 const inFlight = new Set<number>();
@@ -131,12 +147,11 @@ self.onmessage = async ({ data }: MessageEvent<WorkerInput>) => {
     );
 
     // Fetch only the exterior kit and the furnish GLB(s) actually referenced by outside scenery.
+    // Fail fast on the first missing kit/furnish file so the loading gate never waits behind a known failure.
     const furnishUrls = outsideFurnishUrls(station.furnish?.outside);
-    const [kit, missingFurnish] = await Promise.all([
+    const [kit] = await Promise.all([
       getKit(),
-      furnishUrls.length
-        ? loadFurnish(furnishUrls)
-        : Promise.resolve<string[]>([]),
+      furnishUrls.length ? loadFurnish(furnishUrls) : Promise.resolve(),
     ]);
     if (cancelled.has(id)) return;
 
@@ -159,14 +174,11 @@ self.onmessage = async ({ data }: MessageEvent<WorkerInput>) => {
       roofItems: request.roofItems,
       onNear(near) {
         if (cancelled.has(id)) return;
-        const payload = missingFurnish.length
-          ? { ...near, missingFurnish }
-          : near;
         post(
-          { kind: "near", id, data: payload },
+          { kind: "near", id, data: near },
           collectPackedTransfers(
-            payload.meshes.map((m) => m.packed),
-            [...payload.shellCards, ...payload.roofCards.map(([, c]) => c)],
+            near.meshes.map((m) => m.packed),
+            [...near.shellCards, ...near.roofCards.map(([, c]) => c)],
           ),
         );
       },
@@ -177,11 +189,22 @@ self.onmessage = async ({ data }: MessageEvent<WorkerInput>) => {
       collectPackedTransfers([far.far, far.joined]),
     );
   } catch (err) {
-    post({
-      kind: "error",
-      id,
-      message: err instanceof Error ? err.message : String(err),
-    });
+    if (cancelled.has(id)) return;
+    if (err instanceof MissingAssetError) {
+      post({
+        kind: "assetError",
+        id,
+        urls: [err.url],
+        kit: err.kit,
+        message: err.message,
+      });
+    } else {
+      post({
+        kind: "error",
+        id,
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
   } finally {
     inFlight.delete(id);
     cancelled.delete(id);

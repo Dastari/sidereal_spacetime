@@ -235,6 +235,13 @@ export type ExteriorWorkerMessage =
   | { kind: "quickFar"; id: number; data: ExteriorQuickFarResult }
   | { kind: "near"; id: number; data: ExteriorNearResult }
   | { kind: "far"; id: number; data: ExteriorFarResult }
+  | {
+      kind: "assetError";
+      id: number;
+      urls: readonly string[];
+      message: string;
+      kit?: boolean;
+    }
   | { kind: "error"; id: number; message: string };
 
 /** Compiles a station shell in the worker directly from the request payload (zero bundled plans). */

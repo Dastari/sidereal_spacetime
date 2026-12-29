@@ -406,11 +406,9 @@ it("drops an interrupted build and cancels the retry's rock jobs if the row goes
   vi.stubGlobal(
     "Worker",
     class {
-      constructor() {
-        if (++attempts === 1)
-          throw new DOMException("blocked", "SecurityError");
-      }
+      private id = ++attempts;
       postMessage() {
+        if (this.id === 1) throw new Error("rock worker post failed");
         posted++;
       }
       terminate = terminate;
@@ -422,6 +420,7 @@ it("drops an interrupted build and cancels the retry's rock jobs if the row goes
     expect(onError).toHaveBeenCalledOnce();
     expect(exterior.root(pose.id)).toBeUndefined();
     expect(exterior.readyForEntry(0, 100)).toBe(true);
+    terminate.mockClear();
     exterior.stopLoading();
     for (let i = 0; !posted && i < 5000; i++)
       exterior.update([pose], pose, undefined, camera, 720);

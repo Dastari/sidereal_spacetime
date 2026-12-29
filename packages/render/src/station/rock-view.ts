@@ -89,6 +89,7 @@ export function createStationRock(
   return {
     /** True once after some of it has come. */
     show(next: { far: boolean; hidden: boolean }) {
+      builder.checkStalls();
       const changed = news || next.far !== away || next.hidden !== hidden;
       ({ far: away, hidden } = next);
       news = false;
@@ -98,6 +99,7 @@ export function createStationRock(
     /** 0 to 1: its lamps hang on the power of the station. */
     lamps: (light: number) => material.setLamps(light),
     get ready() {
+      builder.checkStalls();
       return !!near;
     },
     get failed() {
