@@ -105,7 +105,11 @@ export function stationContact(
   owner: Identity,
   systemId: string,
   body: EvaFreeState,
+  previous?: Pick<EvaFreeState, "x" | "y">,
 ) {
+  const travel = previous
+    ? Math.hypot(body.x - previous.x, body.y - previous.y)
+    : 0;
   const walls: [EvaShipModel, ShipPose][] = [];
   for (const host of db.stationPlanHost.by_system.filter(systemId)) {
     const station = stationStructureFor(db, host);
@@ -114,7 +118,10 @@ export function stationContact(
     // They stand far out from the rooms (#1739).
     walls.push([stationPlatformModel(station), pose]);
     walls.push([stationStrutModel(station), pose]);
-    if (stationDistanceM(host, body, station) > EVA.bodyRadiusM + CHAMBER_M)
+    if (
+      stationDistanceM(host, body, station) >
+      EVA.bodyRadiusM + CHAMBER_M + travel
+    )
       continue;
     walls.push([stationHullModel(station), pose]);
     for (const [berthId, model] of stationChamberModels(station)) {
@@ -131,7 +138,7 @@ export function stationContact(
     db,
     systemId,
     owner,
-    ({ x, y }) => Math.hypot(x - body.x, y - body.y) <= GATE_NEAR_M,
+    ({ x, y }) => Math.hypot(x - body.x, y - body.y) <= GATE_NEAR_M + travel,
   )) {
     const look = lookOf(gate);
     if (look) walls.push([gatePostModel(look), poseOf(gate)]);
@@ -143,7 +150,13 @@ export function stationContact(
   for (let pass = 0; pass < 4; pass++) {
     let pushed = false;
     for (const [model, pose] of walls) {
-      const contact = evaWorldContact(model, pose, at, new Set());
+      const contact = evaWorldContact(
+        model,
+        pose,
+        at,
+        new Set(),
+        pass === 0 ? previous : undefined,
+      );
       if (!contact) continue;
       at = contact.body;
       impactSpeed = Math.max(impactSpeed, contact.impactSpeed);

@@ -369,7 +369,7 @@ interface Hit {
   id: string;
 }
 /** Analytic moving point against a finite capsule (segment expanded by circle radius). */
-function sweepSegment(
+export function sweepSegment(
   p: Point,
   delta: Point,
   segment: DeckColliderSegment,
