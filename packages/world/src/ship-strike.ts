@@ -1,3 +1,4 @@
+import { ignitePart } from "./ship-fire";
 import { shipIdentifies } from "./space-witness";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
@@ -242,6 +243,8 @@ export function applyShipStrike(
           },
         ).damage
       : 0;
+  if (damage > 0 && objectId && structure && penetration > 0)
+    ignitePart(ctx, victimId, objectId, "hit");
   const core =
     !selected &&
     penetration > 0 &&

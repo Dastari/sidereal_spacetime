@@ -1,3 +1,4 @@
+import { EXTINGUISHER, FIRE, SPRAY_MS } from "@sidereal/sim/ship-fire";
 import { houseShot } from "./port-house";
 import {
   actorDeckIndexFromLocation,
@@ -199,16 +200,26 @@ export function combatView(ctx: ReadContext) {
     base = item && itemDefinitions(ctx).weapon(item),
     energy = item && ctx.db.weaponEnergy.itemId.find(item.id),
     definition =
-      item &&
-      base &&
-      keepsakeShot(
-        item.definitionId,
-        base,
-        energy,
-        energy?.energy ?? base.capacity,
-        aim?.angle,
-        false,
-      );
+      item?.definitionId === EXTINGUISHER
+        ? {
+            capacity: 1,
+            shotCost: Math.min(
+              energy?.energy || 1,
+              SPRAY_MS / 1000 / FIRE.duration,
+            ),
+            cooldownMs: SPRAY_MS,
+            rangeMeters: FIRE.distance,
+          }
+        : item &&
+          base &&
+          keepsakeShot(
+            item.definitionId,
+            base,
+            energy,
+            energy?.energy ?? base.capacity,
+            aim?.angle,
+            false,
+          );
   return [
     {
       characterId: actor.id,

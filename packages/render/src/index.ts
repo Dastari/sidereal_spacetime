@@ -4120,6 +4120,7 @@ async function buildWorld(
     // Drawn only: undone right after the render, so picking and the aim sent never see it.
     feelSettings.reducedMotion = state.reducedMotion ?? false;
     feelSettings.reducedFlash = state.reducedFlash;
+    if ((cabinShown || stationVessel) && !state.practice)
     if (cabinShown || stationVessel)
       tornMachines?.(dt, [displayed.localX, displayed.localY]);
     const kicked =

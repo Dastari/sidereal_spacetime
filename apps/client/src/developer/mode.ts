@@ -102,6 +102,7 @@ import { createVesselsRoom } from "./vessels";
 /** The calls of the server, each answered with JSON. */
 export interface DeveloperCalls
   extends DeveloperEditCalls, DefinitionCalls, DraftCalls {
+  startFireHere?(): Promise<unknown>;
   visitor(on: boolean): Promise<unknown>;
   enter(): Promise<unknown>;
   leave(): Promise<unknown>;
@@ -705,6 +706,25 @@ export function openDeveloperMode(host: DeveloperHost) {
             run: () => void setVisitor(!look?.visitor),
           },
         ]),
+    ...(editor && host.character() && host.calls()?.startFireHere
+      ? [
+          {
+            id: "start-fire",
+            label: "Start a fire here",
+            detail: "In the room where your character stands",
+            group: "Commands",
+            run: () =>
+              void host
+                .calls()
+                ?.startFireHere?.()
+                .then(() => close("Fire started"))
+                .catch((error) => {
+                  trouble = message(error);
+                  ui.invalidate();
+                }),
+          },
+        ]
+      : []),
     ...(editor?.commands() ?? []),
     ...(definitions.any()
       ? [

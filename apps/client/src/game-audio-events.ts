@@ -125,6 +125,8 @@ function battery(id: string): SoundCue {
     : "cannon";
 }
 type Feedback = Battle & {
+  fireRoom?: string;
+  spraying?: boolean;
   dialogue?: boolean;
   repair?: import("./ship-trouble").OwnHandRepairRow;
   /** Unset or true: the player is in the world. False: it loads behind a menu. */
@@ -1130,6 +1132,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
       }
     }
     // Only the listener’s accepted readings can raise these warnings.
+    if (meta.fireRoom && meta.fireRoom !== before.fireRoom)
+      play("alarm-air", 1, 0, 0, 0.8);
+    if (meta.spraying && !before.spraying) play("air-loss", 0.42, 0, 0, 1.35);
     if (meta.detected && !before.detected) play("alarm-detected", 0.91);
     if (meta.lowAir && before.lowAir === false) play("alarm-air", 1);
     if (

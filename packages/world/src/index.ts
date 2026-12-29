@@ -621,6 +621,8 @@ import * as abilities from "./abilities";
 import * as droneForeman from "./drone-foreman";
 import { effectsOf, ventedUntil } from "./ability-state";
 import * as medkits from "./medkit-use";
+import { roomFire, fireSpray, fireSceneProjection } from "./ship-fire-tables";
+import * as fires from "./ship-fire";
 import { handRepair, handRepairEnd } from "./hand-repair-tables";
 import { workAtFieldBench } from "./field-bench";
 import * as handRepairs from "./hand-repair";
@@ -1562,6 +1564,8 @@ const db = schema(
     ...abilityTables,
     shipWound,
     shipWoundDue,
+    roomFire,
+    fireSpray,
     handRepair,
     handRepairEnd,
     stationShopStock,
@@ -2953,6 +2957,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     combat.stepCombat(ctx);
     compartmentPressure.stepShipAtmospheres(ctx);
+    if (ctx.db.roomFire.count() || ctx.db.fireSpray.count())
+      fires.stepFires(ctx, previous?.last);
     stepStruck(ctx);
     combatDamage.stepDamage(ctx);
     hazards.stepShipHazards(ctx, previous?.last);
@@ -4229,6 +4235,19 @@ export const cycleShipVent = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(compartmentPressure.cycleShipVent)),
+);
+export const visibleFireScene = db.view(
+  { name: "visible_fire_scene", public: true },
+  t.array(fireSceneProjection),
+  auth.gameView(fires.visibleFireScene),
+);
+export const startFireHere = db.reducer(
+  {},
+  auth.gameAction(alive(fires.startFireHere)),
+);
+export const sprayExtinguisher = db.reducer(
+  { itemId: t.string(), expectedRevision: t.u64(), aimAngle: t.f64() },
+  auth.gameAction(alive(fires.sprayExtinguisher)),
 );
 export const ownShipAtmosphere = db.view(
   { name: "own_ship_atmosphere", public: true },

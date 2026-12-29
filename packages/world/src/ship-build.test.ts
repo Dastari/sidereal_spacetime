@@ -409,6 +409,8 @@ it("changes the ship in one step and keeps all that stays", () => {
     [cold]: stored[cold],
     [locker]: stored[`${locker}#1`],
     [tank]: stored[tank],
+    "engine/extinguisher-holder": stored["engine/extinguisher-holder"],
+    "helm/extinguisher-holder": stored["helm/extinguisher-holder"],
   });
   expect(stored[tank]).toBeDefined();
   for (const scope of db().inventoryContainerScope.by_root.filter(

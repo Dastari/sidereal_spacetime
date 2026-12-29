@@ -25,4 +25,86 @@ export interface FireSceneRow {
   strength: number;
   /** Person operating the nozzle, otherwise empty. */
   characterId: string;
+  /** Fill fraction of the bottle, if present. */
+  amount?: number;
+  /** "old" for a weathered fitting. */
+  variant?: string;
+}
+
+import { tunedRow } from "@sidereal/content/economy-factors";
+
+export const FIRE = tunedRow(
+  "fire",
+  "Ship fires",
+  {
+    ignition: 0.2,
+    growth: 0.018,
+    air: 3,
+    minimum: 35,
+    unattended: 12,
+    spreadOpen: 22,
+    spreadClosed: 80,
+    reach: 2,
+    injury: 3,
+    wear: 0.0015,
+    hit: 0.08,
+    short: 0.12,
+    hot: 0.15,
+    redline: 0.98,
+    burning: 0.25,
+    distance: 5,
+    width: 0.7,
+    suppression: 0.24,
+    duration: 12,
+    refill: 0.25,
+    scorch: 45,
+  },
+  {
+    ignition: ["Initial strength", "share", 0.05, 1, 2],
+    growth: ["Growth per second", "share", 0, 0.2, 3],
+    air: ["Air used at full strength", "kPa/s", 0.1, 30, 1],
+    minimum: ["Minimum air pressure", "kPa", 5, 95],
+    unattended: ["Burnout without crew", "s", 1, 60],
+    spreadOpen: ["Spread through an opening", "s", 2, 180],
+    spreadClosed: ["Spread through a shut door", "s", 5, 600],
+    reach: ["Heat radius", "m", 0.5, 5, 1],
+    injury: ["Burn damage", "HP/s", 0, 15, 1],
+    wear: ["Equipment wear per second", "share", 0, 0.01, 4],
+    hit: ["Ignition on penetration", "chance", 0, 1, 3],
+    short: ["Ignition on lightning trip", "chance", 0, 1, 3],
+    hot: ["Ignition on overheating", "chance", 0, 1, 3],
+    redline: ["Overheat threshold", "share", 0.5, 1, 2],
+    burning: ["Ignition on burning hit", "chance", 0, 1, 3],
+    distance: ["Spray reach", "m", 1, 10, 1],
+    width: ["Spray radius", "m", 0.1, 1.5, 1],
+    suppression: ["Suppression per second", "share", 0.05, 1, 2],
+    duration: ["Full cylinder", "s", 2, 60],
+    refill: ["Refill per water bottle", "share", 0.05, 1, 2],
+    scorch: ["Scorch lasts", "s", 1, 300],
+  },
+  true,
+);
+
+/** A pulse is a single server transaction. A lost mouse-up cannot empty a cylinder. */
+export const SPRAY_MS = 200;
+export function sprayHits(
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  length: number,
+) {
+  const along = x * dx + y * dy;
+  return (
+    along >= 0 && along <= length && Math.abs(x * dy - y * dx) <= FIRE.width
+  );
+}
+export function burn(
+  strength: number,
+  pressure: number,
+  absent: number,
+  seconds: number,
+) {
+  if (pressure < FIRE.minimum || absent >= FIRE.unattended) return 0;
+  return Math.min(1, strength + (absent ? 0 : seconds * FIRE.growth));
 }
