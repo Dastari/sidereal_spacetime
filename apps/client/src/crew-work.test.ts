@@ -55,6 +55,13 @@ test("who walks away stops, and the server knows that by itself", () => {
   expect(told).toEqual(["type"]);
 });
 
+test("stepping into space releases the airlock control in the old deck frame", () => {
+  const { work } = hands();
+  work.command({ kind: "airlock", stationId: "station" }, LOCKER, BODY);
+  expect(work.read(BODY, false, undefined)?.kind).toBe("touch");
+  expect(work.read({ x: 201, y: 120 }, false, undefined)).toBeUndefined();
+});
+
 test("the hands stay at the lock that was touched until its work is done", () => {
   const { work, told } = hands();
   work.command({ kind: "lock", id: "door" }, LOCKER, BODY);

@@ -189,7 +189,7 @@ const wingOutlines = (plan: StationPlan, wing: string) =>
       .map(({ rect }) => rect),
     stationBaySpace(plan, wing),
   );
-/** Station frame, metres. Without entries: nobody walks in from space here. */
+/** Station frame, metres. The server checks bay curtains separately from ship doors. */
 export function stationHullModel(station: CompiledStation): EvaShipModel {
   let model = models.get(station);
   if (model) return model;

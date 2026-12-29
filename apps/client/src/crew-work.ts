@@ -244,7 +244,10 @@ export function createCrewWork(
       }
       if (!work) return said?.kind === "mend" ? said : undefined;
       // The server ends it by itself for whoever walks.
-      if (moved && !isShortWork(work.kind)) end(false);
+      // A button stays where it was pressed. After stepping into EVA its
+      // coordinates belong to the old deck and cannot guide the suit's hands.
+      if (moved && (work.kind === "touch" || !isShortWork(work.kind)))
+        end(false);
       else if (work.kind === "pick" || work.kind === "cut") end();
       else if (/^(type|search|talk|read)$/.test(work.kind)) {
         opened ||= open && now() >= turnsUp;
