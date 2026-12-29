@@ -464,7 +464,7 @@ test("saveInstance bumps revision when documentJson changes with equal hash, and
   expect(offenders).toEqual([]);
 });
 
-test("checkSystemScapes wakes views for manual SQL edits and deletes even after scapeCache eviction", () => {
+test("checkSystemScapes keeps existing systems cached and wakes views on manual SQL edits and deletes", () => {
   const db: any = {
     stationPlanHost: memTable("stationId", { by_system: "systemId" }),
     stationTester: memTable("owner"),
@@ -488,7 +488,7 @@ test("checkSystemScapes wakes views for manual SQL edits and deletes even after 
   checkSystemScapes(db);
   const viewer = Identity.fromString("5".repeat(64));
   const viewDb = Object.create(db, placedShips(db));
-  // Read all 70 systems in view mode so evict-sys-0 and evict-sys-1 are evicted past the 64-entry cache.
+  // Read all 70 existing systems; none are evicted while they exist.
   for (let i = 0; i < 70; i++) {
     const scape = systemScape(
       { db: viewDb, sender: viewer } as any,
@@ -502,12 +502,13 @@ test("checkSystemScapes wakes views for manual SQL edits and deletes even after 
   expect(mark0Before).toBeDefined();
   expect(mark1Before).toBeDefined();
 
-  // No-op checkSystemScapes must not bump marks for untouched evicted systems.
+  // No-op checkSystemScapes must not bump marks for untouched systems.
   checkSystemScapes(db);
   expect(markNow(db, "system-scape|evict-sys-0")).toBe(mark0Before);
   expect(markNow(db, "system-scape|evict-sys-1")).toBe(mark1Before);
 
-  // Simulate manual SQL edit on evicted evict-sys-0 and manual SQL delete on evicted evict-sys-1.
+  // Manual SQL edit on evict-sys-0, read by a view BEFORE the 1 s check, then checked:
+  // the cached entry is never evicted, so the 1 s check still detects the change and wakes views.
   db.systemMapDefinition.id.update({
     id: "evict-sys-0",
     revision: 1n,
@@ -517,6 +518,10 @@ test("checkSystemScapes wakes views for manual SQL edits and deletes even after 
     }),
     updatedMicros: 2n,
   });
+  expect(
+    systemScape({ db: viewDb, sender: viewer } as any, "evict-sys-0")
+      ?.backgroundId,
+  ).toBe(initialBg);
   db.systemMapDefinition.id.delete("evict-sys-1");
 
   checkSystemScapes(db);

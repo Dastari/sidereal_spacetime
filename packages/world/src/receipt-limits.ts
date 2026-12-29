@@ -1,105 +1,26 @@
 /** The receipts that let a client repeat a request safely are kept for the newest requests only.
  * Money and goods have their own records, which stay. */
 export const RECEIPTS_KEPT = 128;
-/** Age limit (7 days) for pure revision-guarded / ephemeral retry receipts.
- * A browser WebSocket retry can never arrive a week later, and revision-checked
- * reducers stay safe without older receipts. Money, item-transfer, migration and
- * operator-audit tables are deliberately excluded from age expiry (#3084). */
-export const RECEIPT_MAX_AGE_MICROS = 7n * 24n * 3_600_000_000n;
 /** A long list from before shrinks bit by bit, so that no single request does all of it. */
 const DROPPED_AT_ONCE = 64;
 
-/** Makes room for one more. Call it before the insert, with the rows of one player.
- * When `nowMicros` is supplied, also drops receipts older than `maxAgeMicros`. */
+/** Makes room for one more. Call it before the insert, with the rows of one player. */
 export function makeRoomForReceipt<T extends { createdMicros: bigint }>(
   rows: Iterable<T>,
   drop: (row: T) => void,
   most = RECEIPTS_KEPT,
-  nowMicros?: bigint,
-  maxAgeMicros = RECEIPT_MAX_AGE_MICROS,
 ) {
-  const all = [...rows];
-  const dropped = new Set<T>();
-  let removed = 0;
-  if (nowMicros !== undefined && nowMicros > maxAgeMicros) {
-    const cutoff = nowMicros - maxAgeMicros;
-    for (const row of all) {
-      if (removed >= DROPPED_AT_ONCE) break;
-      if (row.createdMicros > 0n && row.createdMicros < cutoff) {
-        drop(row);
-        dropped.add(row);
-        removed++;
-      }
-    }
-  }
-  const remaining = dropped.size ? all.filter((r) => !dropped.has(r)) : all;
-  const over = remaining.length - most + 1;
+  const all = [...rows],
+    over = all.length - most + 1;
   if (over <= 0) return;
-  remaining.sort((a, b) =>
+  all.sort((a, b) =>
     a.createdMicros < b.createdMicros
       ? -1
       : a.createdMicros > b.createdMicros
         ? 1
         : 0,
   );
-  const budget = Math.max(0, DROPPED_AT_ONCE - removed);
-  for (const row of remaining.slice(0, Math.min(over, budget))) drop(row);
-}
-
-/** Safe monotonic-revision retry receipt tables eligible for periodic 7-day age expiry.
- * Every table here is strictly guarded by a monotonic server revision that is never reset
- * while the target exists, and carries no money, items, access grants, names, or audit trail.
- * All other receipt tables are never deleted by age (#3084). */
-export const AGE_PRUNED_RECEIPT_TABLES = [
-  ["combatReceipt", "id"],
-  ["interactionReceipt", "id"],
-  ["characterSelectionReceipt", "key"],
-  ["compartmentVentReceipt", "id"],
-] as const;
-
-const SWEEP_INTERVAL_MICROS = 60_000_000n;
-let lastSweepMicros = 0n;
-let sweepIndex = 0;
-
-/** Reset periodic sweep cursor (tests only). */
-export function resetReceiptSweep() {
-  lastSweepMicros = 0n;
-  sweepIndex = 0;
-}
-
-/** Bounded background age sweep: visits one eligible table per minute and deletes
- * at most `DROPPED_AT_ONCE` rows older than `maxAgeMicros` so disconnected players'
- * old retry receipts never accumulate unboundedly. */
-export function pruneExpiredReceipts(
-  db: Record<string, unknown>,
-  nowMicros: bigint,
-  options?: { force?: boolean; maxAgeMicros?: bigint },
-): number {
-  const maxAge = options?.maxAgeMicros ?? RECEIPT_MAX_AGE_MICROS;
-  if (nowMicros <= maxAge) return 0;
-  if (!options?.force && nowMicros - lastSweepMicros < SWEEP_INTERVAL_MICROS)
-    return 0;
-  lastSweepMicros = nowMicros;
-  const cutoff = nowMicros - maxAge;
-  const [tableName, pk] =
-    AGE_PRUNED_RECEIPT_TABLES[sweepIndex++ % AGE_PRUNED_RECEIPT_TABLES.length]!;
-  const table = db[tableName] as
-    | ({
-        iter?: () => Iterable<Record<string, unknown>>;
-      } & Record<string, { delete?: (key: unknown) => unknown }>)
-    | undefined;
-  const del = table?.[pk]?.delete;
-  if (!table?.iter || !del) return 0;
-  const expired: unknown[] = [];
-  for (const row of table.iter()) {
-    const created = row.createdMicros;
-    if (typeof created === "bigint" && created > 0n && created < cutoff) {
-      expired.push(row[pk]);
-      if (expired.length >= DROPPED_AT_ONCE) break;
-    }
-  }
-  for (const key of expired) del.call(table[pk], key);
-  return expired.length;
+  for (const row of all.slice(0, Math.min(over, DROPPED_AT_ONCE))) drop(row);
 }
 
 /** Reading every receipt of a player for each one more is most of the work of a shot. */
