@@ -65,16 +65,18 @@ FN F surfStep(F low, F high, F x) { F t=clamp((x-low)/(high-low),0.0,1.0); retur
  * stay where they are while somebody walks by. 1 is the brightness of the lamps. */
 FN F surfRoom(V3 r, V3 p, F tall, F rough) {
   F soft=0.06+rough*0.9;
+  // On a rod or a hinge the whole room lies within a few pixels: there it is one calm grey instead of stripes.
+  F quick=surfStep(0.05,0.35,length(DDX(r))+length(DDY(r)));
   F room=mix(0.12,0.42,surfStep(-0.55-soft,soft*0.7,r.y))*(1.0-0.35*surfStep(0.2,1.0,r.y));
   // The wall across the room has panels and posts, so that a flat plate is never one flat grey.
   F panel=fract((p.x+p.z+(r.x+r.z)*2.2+r.y*0.7)*0.8);
-  room=room*mix(1.0,0.45+1.2*surfStep(0.0,0.5+soft*0.3,min(panel,1.0-panel)*1.6),clamp(1.35-rough,0.0,1.0));
+  room=room*mix(1.0,0.45+1.2*surfStep(0.0,0.5+soft*0.3,min(panel,1.0-panel)*1.6),clamp(1.35-rough,0.0,1.0)*(1.0-0.85*quick));
   F rise=max(r.y,0.12);
   F far=clamp((2.4-tall)/rise,0.0,9.0);
   F along=(p.z+r.z*far)/1.7;
   F strip=abs(along-floor(along)-0.5)*1.7;
-  F lamp=1.0-surfStep(0.1,0.14+rough*1.3,strip);
-  return room+lamp*surfStep(0.02,0.3+rough,r.y)*mix(1.5,0.35,surfStep(0.1,0.6,rough));
+  F lamp=mix(1.0-surfStep(0.1,0.14+rough*1.3,strip),0.3,quick);
+  return room+lamp*surfStep(0.02,0.3+rough,r.y)*mix(1.2,0.35,surfStep(0.1,0.6,rough));
 }
 `;
 

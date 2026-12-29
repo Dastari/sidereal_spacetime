@@ -43,6 +43,7 @@ describe("one material system", () => {
       "casting",
       "deckplate",
       "grating",
+      "powder",
     ]);
     expect(new Set(SURFACE_MATERIALS.map((m) => m.id)).size).toBe(
       SURFACE_MATERIALS.length,
@@ -301,11 +302,13 @@ describe("one material system", () => {
       store = new SurfaceStore(new Scene(engine), layers(), size),
       colours = store as unknown as { colours: Float32Array };
     // Two dark blues that are close together stay two.
-    expect(store.colour([0.0021, 0.0021, 0.0102])).toBe(0);
-    expect(store.colour([0.0024, 0.0021, 0.0106])).toBe(1);
+    expect(store.colour(0, [0.0021, 0.0021, 0.0102])).toBe(0);
+    expect(store.colour(0, [0.0024, 0.0021, 0.0106])).toBe(1);
     for (let i = 2; i < SURFACE_COLOUR_PLACES; i++)
-      expect(store.colour([i / 254, 0, 0])).toBe(i);
-    expect(store.colour([0.5, 0.5, 0.5])).toBeUndefined();
+      expect(store.colour(0, [i / 254, 0, 0])).toBe(i);
+    expect(store.colour(0, [0.5, 0.5, 0.5])).toBeUndefined();
+    // The next ship has a row of its own.
+    expect(store.colour(1, [0.5, 0.5, 0.5])).toBe(0);
     const before = colours.colours.slice();
     store.repaint(0, 256, [9, 9, 9]);
     store.repaint(8, 0, [9, 9, 9]);

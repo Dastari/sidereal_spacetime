@@ -106,7 +106,12 @@ export class SurfaceStore {
   private readonly colours = new Float32Array(COLOURS * PAINTS * 4).fill(1);
   private readonly marks = new Uint8Array(PARTS * 2 * 4);
   private readonly drawn = new Uint8Array(WEAR_SIZE ** 2 * 4 * PAINTS);
-  private readonly known = new Map<string, number>();
+  /** The colours of each row of the palette. */
+  private readonly known = Array.from(
+    { length: PAINTS },
+    () => new Map<string, number>(),
+  );
+  private readonly painted = new Uint8Array(PAINTS);
   private readonly taken = new Uint8Array(PARTS);
   private readonly handed = new Map<number, number>();
   /** Throws when this machine cannot hold the pictures, and leaves nothing behind then. */
@@ -193,8 +198,6 @@ export class SurfaceStore {
       );
       this.wear.wrapU = this.wear.wrapV = Texture.CLAMP_ADDRESSMODE;
       for (let paint = 0; paint < PAINTS; paint++) this.place(paint, 0);
-      // Nothing is drawn yet, and that is on the card already.
-      this.redrawn = false;
       this.relief.wrapU = this.relief.wrapV = Texture.WRAP_ADDRESSMODE;
     } catch (error) {
       // The one that failed is in this list too.
@@ -202,35 +205,49 @@ export class SurfaceStore {
       throw error;
     }
   }
-  /** The place of a linear colour in the palette; new ones are added. Nothing when all places are taken. */
-  colour(rgb: readonly number[]) {
-    // Steps that the eye cannot tell apart, near black too, where the dark blues of the ships lie close together.
-    const key = rgb
-      .slice(0, 3)
-      .map((x) => Math.round(Math.sqrt(Math.max(0, x)) * 2000))
-      .join();
-    let at = this.known.get(key);
+  /** A row of the palette for a ship or station: its colours, and where it lies. Nothing when all are taken. */
+  takePaint() {
+    const paint = this.painted.indexOf(0);
+    if (paint < 0) return undefined;
+    this.painted[paint] = 1;
+    return paint;
+  }
+  freePaint(paint: number) {
+    if (!within(paint, PAINTS) || !this.painted[paint]) return;
+    this.painted[paint] = 0;
+    this.known[paint]!.clear();
+    this.place(paint, 0);
+  }
+  /** The place of a linear colour in a row; new ones are added. Nothing when all places are taken. */
+  colour(paint: number, rgb: readonly number[]) {
+    const known = this.known[paint]!,
+      // Steps that the eye cannot tell apart, near black too, where the dark blues of the ships lie close together.
+      key = rgb
+        .slice(0, 3)
+        .map((x) => Math.round(Math.sqrt(Math.max(0, x)) * 2000))
+        .join();
+    let at = known.get(key);
     if (at === undefined) {
-      if (this.known.size >= FREE) return undefined;
-      at = this.known.size;
-      this.known.set(key, at);
-      for (let paint = 0; paint < PAINTS; paint++) this.repaint(paint, at, rgb);
+      if (known.size >= FREE) return undefined;
+      at = known.size;
+      known.set(key, at);
+      this.repaint(paint, at, rgb);
     }
     return at;
   }
-  get coloursLeft() {
-    return FREE - this.known.size;
-  }
-  /** Like `colour`; with a full palette the most similar one that is there. */
-  nearest(rgb: readonly number[]) {
-    const at = this.colour(rgb);
+  /** Like `colour`; with a full row the most similar one that is there. */
+  nearest(paint: number, rgb: readonly number[]) {
+    const at = this.colour(paint, rgb);
     if (at !== undefined) return at;
     let best = 0,
       least = Infinity;
     for (let i = 0; i < FREE; i++) {
       let far = 0;
       for (let k = 0; k < 3; k++)
-        far += (Math.sqrt(this.colours[i * 4 + k]!) - Math.sqrt(rgb[k]!)) ** 2;
+        far +=
+          (Math.sqrt(this.colours[(paint * COLOURS + i) * 4 + k]!) -
+            Math.sqrt(rgb[k]!)) **
+          2;
       if (far < least) [best, least] = [i, far];
     }
     return best;
@@ -280,9 +297,15 @@ export class SurfaceStore {
     const size = WEAR_SIZE ** 2 * 4;
     this.repainted = true;
     if (wear) this.drawn.set(wear.points, paint * size);
-    else this.drawn.fill(0, paint * size, (paint + 1) * size);
+    else if (this.worn.has(paint))
+      this.drawn.fill(0, paint * size, (paint + 1) * size);
+    else return;
     this.redrawn = true;
+    if (wear) this.worn.add(paint);
+    else this.worn.delete(paint);
   }
+  /** Rows with drawn wear. */
+  private readonly worn = new Set<number>();
   private redrawn = false;
   private repainted = false;
   private marked = false;
@@ -324,7 +347,7 @@ export class SurfaceStore {
       t.dispose();
   }
   get colourCount() {
-    return this.known.size;
+    return this.known.reduce((sum, { size }) => sum + size, 0);
   }
 }
 

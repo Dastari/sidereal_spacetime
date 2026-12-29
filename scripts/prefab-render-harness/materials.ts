@@ -232,7 +232,7 @@ async function start() {
       api.state(looks[state] ?? {}, only);
       for (const ship of ships()) {
         ship.store.place(
-          ...([0, 0] as const),
+          ...([ship.paint, 3 / 16] as const),
           state === "drawn" ? wearMap(DRAWN, [-12, -14, 12, 14]) : undefined,
         );
         ship.store.send();
@@ -267,7 +267,7 @@ async function start() {
     /** All materials beside each other, clean, worn and wet, and six colours: one mesh, one material. */
     board(place: readonly [number, number, number], tilt = 0.6) {
       const [ship] = ships(),
-        store = ship!.store,
+        { store, paint } = ship!,
         first = store.takeParts(3)!,
         [x0, y0, z0] = [-1.85, 1.07, 0];
       const colours: Partial<
@@ -313,6 +313,7 @@ async function start() {
             ice: [0.55, 0.72, 0.82],
             leaf: [0.06, 0.36, 0.03],
           },
+          powder: [0.55, 0.42, 0.02],
         },
         six = [
           [0.6, 0.6, 0.63],
@@ -336,8 +337,9 @@ async function start() {
             [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
             {
               material: surfaceRow(id),
-              first: store.nearest(c),
-              second: store.nearest(c2),
+              first: store.nearest(paint, c),
+              second: store.nearest(paint, c2),
+              paint,
               part: first + state,
             },
           );
