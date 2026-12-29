@@ -38,7 +38,7 @@ type TransformHooks = {
 
 function supported(
   node: Node,
-  mode: "rigid" | "live" | "caster" = "rigid",
+  mode: "rigid" | "live" | "caster" | "cargo" = "rigid",
 ): node is TransformNode {
   const methods = stock.get(node.constructor);
   if (!methods || !(node instanceof TransformNode)) return false;
@@ -68,7 +68,7 @@ function supported(
         ((mode === "rigid" && node.skeleton) ||
           node.morphTargetManager ||
           node.bakedVertexAnimationManager)) ||
-      (node instanceof Mesh && node.hasThinInstances) ||
+      (node instanceof Mesh && node.hasThinInstances && mode !== "cargo") ||
       node.doNotSyncBoundingInfo
     )
       return false;
@@ -117,11 +117,28 @@ export function rigWorld(node: TransformNode) {
  * first refresh of each node. Custom callbacks clear the memo. */
 export function createOwnedTransformRefresh(
   casterScales?: WeakMap<Node, number>,
+  steadyShip = false,
 ) {
   const visited = new Set<Node>();
   const chain: TransformNode[] = [];
   return (mesh: Node) => {
     if (mesh.isDisposed()) return;
+    // Crate placements can change independently of the ship. Keep Babylon's
+    // bounds refresh on the batch, but let its stock parents stay current.
+    const cargo =
+      steadyShip &&
+      mesh instanceof Mesh &&
+      mesh.hasThinInstances &&
+      !mesh.skeleton &&
+      mesh.refreshBoundingInfo === Mesh.prototype.refreshBoundingInfo &&
+      Array.isArray(mesh.metadata?.shipCargoIds) &&
+      mesh.thinInstanceRefreshBoundingInfo ===
+        Mesh.prototype.thinInstanceRefreshBoundingInfo &&
+      mesh.getBoundingInfo === Mesh.prototype.getBoundingInfo &&
+      mesh._updateBoundingInfo === Mesh.prototype._updateBoundingInfo &&
+      mesh._updateSubMeshesBoundingInfo ===
+        Mesh.prototype._updateSubMeshesBoundingInfo;
+    const leaf = cargo ? "cargo" : "caster";
     chain.length = 0;
     let safe = true;
     for (
@@ -129,9 +146,7 @@ export function createOwnedTransformRefresh(
       node && !visited.has(node);
       node = node.parent
     ) {
-      if (
-        !supported(node, casterScales && node === mesh ? "caster" : "rigid")
-      ) {
+      if (!supported(node, casterScales && node === mesh ? leaf : "rigid")) {
         safe = false;
         break;
       }
@@ -145,7 +160,7 @@ export function createOwnedTransformRefresh(
     }
     for (let i = chain.length - 1; i >= 0; i--) {
       const node = chain[i];
-      refreshNode(node, casterScales);
+      refreshNode(node, cargo && node === mesh ? undefined : casterScales);
       visited.add(node);
     }
   };
@@ -259,6 +274,8 @@ function isDeformingCaster(mesh: AbstractMesh): boolean {
  * a full per-leaf fingerprint. Unowned actors keep forced preparation. Unknown
  * callback paths restore the original ordered phase and discard bank history. */
 export function createShadowCasterTransformCache() {
+  const steadyShip =
+    new URLSearchParams(globalThis.location?.search).get("steadyShip") !== "0";
   let history = new WeakMap<
     OwnedBank,
     {
@@ -386,7 +403,7 @@ export function createShadowCasterTransformCache() {
         if (bank && !bank.disposed && !mesh.isDisposed()) banks.add(bank);
       }
       if (!banks.size) {
-        const refresh = createOwnedTransformRefresh(determinants);
+        const refresh = createOwnedTransformRefresh(determinants, steadyShip);
         for (const mesh of casters)
           if (!isCasterVisible(mesh)) hidden.push(mesh);
           else refresh(mesh);
@@ -545,7 +562,7 @@ export function createShadowCasterTransformCache() {
       if (!hidden.length) return;
       // Hidden skinned parts still contribute their bounds to the light fit.
       // Refresh moved parts even when their outfit is drawn as one mesh.
-      const refresh = createOwnedTransformRefresh(determinants);
+      const refresh = createOwnedTransformRefresh(determinants, steadyShip);
       for (const mesh of hidden) refresh(mesh);
       hidden.length = 0;
     },
