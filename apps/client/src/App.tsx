@@ -510,6 +510,7 @@ import { stationHatches } from "@sidereal/sim/station-airlock";
 import { stationSeatAt } from "@sidereal/sim/station-seats";
 import { openComponentControlService } from "./component-control-service";
 import { isCrewHere } from "./component-control-ship";
+import { shipWindowOf } from "./ship-window";
 import {
   openStationMap,
   remembersStation,
@@ -4018,11 +4019,10 @@ export default function App({
       c &&
       ready &&
       actor?.connected &&
-      ownsCurrentShip &&
+      ((ownsCurrentShip && !passengerVisit) || worksHere) &&
       ship &&
       prefabShip &&
       constructionInstance?.id === ship.id &&
-      !passengerVisit &&
       !evaBody
         ? {
             id: ship.id,
@@ -7420,6 +7420,11 @@ export default function App({
                         conn.reducers.updatePlayerTrade(intent),
                       );
                   },
+                  shipWindow: (refresh, close) =>
+                    shipWindowOf(
+                      connection.current!,
+                      () => view.current?.shipMap,
+                    )(refresh, close),
                   objectDetails: {
                     page: {
                       shape(id) {

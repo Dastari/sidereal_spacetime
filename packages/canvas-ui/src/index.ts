@@ -29,7 +29,7 @@ import {
   changedReadings,
   windowPixels,
 } from "./flight-diagnostics-hud";
-import { createFlightDiagnostics } from "./flight-diagnostics";
+import { createShipWindow, type OpenShipWindow } from "./ship-window";
 import {
   createNetworkDiagnostics,
   type NetworkReading,
@@ -37,6 +37,11 @@ import {
 export type { NetworkReading, SimulationStats } from "./network-diagnostics";
 import type { FlightReading } from "./flight-diagnostics-model";
 export type { FlightReading } from "./flight-diagnostics-model";
+export type {
+  OpenShipWindow,
+  ShipWindowPart,
+  ShipWindowReading,
+} from "./ship-window";
 import type { AudioMix } from "./audio-menu";
 import { createSystemMenu } from "./system-menu";
 import { createOnScreenKeyboard } from "./kit/forms/on-screen-keyboard";
@@ -861,6 +866,8 @@ export type GameUIActions = FireActions &
     trade?: (intent: TradeIntent) => void;
     inventory?: InventoryActions;
     objectDetails?: ObjectDetailsActions;
+    /** Reads the own ship for its window, only while that is open. */
+    shipWindow?: OpenShipWindow;
     /** Pages on glasses in the world, used from where the player stands. */
     nearPage?: InputNear;
     /** Once in every frame, before anything is read. */
@@ -1156,7 +1163,7 @@ export function createGameUI(
     navExpanded = false,
     destinationPage = 0;
   let showGroundLabels = true;
-  const flightInfo = createFlightDiagnostics(ui);
+  const flightInfo = createShipWindow(ui, () => currentActions.shipWindow);
   const networkInfo = createNetworkDiagnostics(ui, (enabled) =>
     currentActions.diagnostics?.(enabled),
   );
@@ -1711,7 +1718,7 @@ export function createGameUI(
     if (currentActions.practice) return askLeave();
     if (sceneOverlay.key("Escape")) return change();
     if (networkInfo.open) return networkInfo.close();
-    if (flightInfo.open) return flightInfo.close();
+    if (flightInfo.open) return flightInfo.back();
     if (factions.open) return factions.close();
     if (skills.open) return skills.close();
     if (tactical.open) return tactical.close();
@@ -2582,6 +2589,14 @@ export function createGameUI(
               ),
             ]
           : []),
+        command(
+          "ship",
+          "My ship",
+          "thruster",
+          { key: "F2" },
+          !!currentActions.shipWindow && !!state.flightTelemetry,
+          () => flightInfo.toggle(state),
+        ),
         command(
           "character",
           "Character",

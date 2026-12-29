@@ -1,0 +1,220 @@
+/** The ship window: what the own ship has, where it is, how it does and what can be done about it. */
+import { createFlightDetails, detailNotes } from "../flight-diagnostics";
+import {
+  flightHistory,
+  type Tab as DetailTab,
+} from "../flight-diagnostics-model";
+import type { GameUIState } from "../index";
+import { createInstrumentWindow } from "../instruments";
+import type { Rect } from "../layout";
+import { palette, type CanvasUI } from "../toolkit";
+import { inTrouble, type OpenShipWindow, type ShipWindowSource } from "./model";
+import { drawPhone, phoneBack } from "./phone";
+import {
+  button,
+  newState,
+  para,
+  say,
+  SHIP_TABS,
+  type ShipPageInput,
+  type ShipTab,
+} from "./pieces";
+import { drawSystems } from "./systems";
+import { PAGES } from "./tabs";
+
+export type * from "./model";
+const DETAILS: Record<ShipTab, DetailTab> = {
+  Overview: "Overview",
+  Systems: "Systems",
+  Propulsion: "Propulsion",
+  Power: "Power",
+  Heat: "Thermal",
+  Signature: "Signature",
+};
+
+export function createShipWindow(
+  ui: CanvasUI,
+  /** Subscriptions and pictures exist only while it is open. */
+  source: () => OpenShipWindow | undefined,
+) {
+  let open = false,
+    view = newState(),
+    game: ShipWindowSource | undefined,
+    drawn: ReturnType<ShipWindowSource["read"]>,
+    lastInput: ShipPageInput | undefined;
+  const history = flightHistory(),
+    details = createFlightDetails(ui, history);
+  const panel = createInstrumentWindow(ui, "ship-window", {
+    look: "place",
+    // A wide screen gets a larger ship.
+    w: () => Math.max(1720, (ui.height - 32) * 2.45),
+    h: 1080,
+    tabId: "ship-tab",
+    onClose: () => close(),
+  });
+  const refresh = () => {
+    drawn = undefined;
+    if (open) ui.invalidate();
+  };
+  function close() {
+    open = false;
+    game?.dispose();
+    game = drawn = lastInput = undefined;
+    panel.hide();
+    ui.keyboard = false;
+    ui.focus = "";
+    ui.invalidate();
+  }
+  function sample(s: GameUIState) {
+    const from =
+      s.hasActor &&
+      s.connected &&
+      s.status === "ready" &&
+      !s.eva &&
+      s.vitals?.state !== "dead"
+        ? s.flightTelemetry
+        : undefined;
+    if (open && (!from || from.id !== history.current?.id)) close();
+    history.update(from?.id, from?.read, performance.now());
+    if (open && !history.current) close();
+  }
+  const go = (next: Partial<typeof view>) => {
+    if (next.tab && next.tab !== view.tab)
+      view.scroll.about.offset = view.scroll.list.offset = 0;
+    if (next.kind !== undefined && next.kind !== view.kind)
+      view.scroll.about.offset = 0;
+    Object.assign(view, next);
+    ui.invalidate();
+  };
+  /** A page of old readings, with the way back. */
+  function drawDetails(s: GameUIState, r: Rect) {
+    const head = ui.phone ? 0 : 54;
+    if (head) {
+      button(
+        ui,
+        "ship-back",
+        view.tab,
+        { x: r.x, y: r.y, w: 170, h: 42 },
+        () => go({ details: false }),
+        { icon: "chevron-left" },
+      );
+      para(
+        ui,
+        detailNotes[DETAILS[view.tab]],
+        r.x + 188,
+        r.y + 12,
+        r.w - 188,
+        15,
+        palette.muted,
+        2,
+      );
+    }
+    details.draw(
+      { ...r, y: r.y + head, h: r.h - head },
+      s,
+      DETAILS[view.tab],
+      panel.readings,
+    );
+  }
+  function input(s: GameUIState): ShipPageInput | undefined {
+    const flight = history.current,
+      ship = (drawn ??= game?.read());
+    return (
+      flight &&
+      ship &&
+      game && {
+        view,
+        go,
+        ship,
+        flight,
+        fuel: s.shipHud?.propellant,
+        picture: game.picture,
+        flip: game.flip,
+        repair: game.repair,
+        aimDrones: game.aimDrones,
+      }
+    );
+  }
+  return {
+    get open() {
+      return open;
+    },
+    toggle(s: GameUIState) {
+      if (open) {
+        close();
+        return true;
+      }
+      sample(s);
+      const from = source();
+      if (!history.current || !from) return false;
+      open = true;
+      view = newState();
+      game = from(refresh, close);
+      panel.show();
+      ui.focus = "";
+      ui.invalidate();
+      return true;
+    },
+    close,
+    /** Escape and the button of a controller: one step back, then out. */
+    back() {
+      if (view.details) return go({ details: false });
+      const to = ui.phone && lastInput ? phoneBack(lastInput) : undefined;
+      if (to) return to();
+      close();
+    },
+    revision(s: GameUIState) {
+      sample(s);
+      return open ? "ship:" + history.samples.at(-1)?.time : "";
+    },
+    draw(s: GameUIState) {
+      if (!open || !history.current) return false;
+      ui.modal = true;
+      ui.setWorldCursor("default");
+      const p = input(s);
+      lastInput = p;
+      const title = "Ship · " + s.shipName;
+      const waiting = (r: Rect) =>
+        say(
+          ui,
+          "Readings are on their way",
+          r.x + r.w / 2,
+          r.y + r.h / 2 - 12,
+          20,
+          palette.muted,
+          {
+            align: "center",
+          },
+        );
+      if (ui.phone) {
+        if (p) drawPhone(ui, title, p, close, (r) => drawDetails(s, r));
+        else waiting({ x: 0, y: 0, w: ui.width, h: ui.height });
+        return true;
+      }
+      panel.draw({
+        title,
+        icon: "ship",
+        tabs: SHIP_TABS.map((id) => ({
+          id,
+          label: id,
+          count: id === "Systems" ? p?.ship.parts.length : undefined,
+          marker:
+            id === "Systems" && p?.ship.parts.some(inTrouble)
+              ? ("error" as const)
+              : undefined,
+        })),
+        tab: view.tab,
+        change: (tab) => go({ tab: tab as ShipTab, details: false }),
+        body: (r) => {
+          if (!p) return waiting(r);
+          const area = { ...r, y: r.y + 10, h: r.h - 10 };
+          if (view.details) return drawDetails(s, area);
+          if (view.tab === "Systems") return drawSystems(ui, area, p);
+          PAGES[view.tab](ui, area, p);
+        },
+        note: p?.ship.error,
+      });
+      return true;
+    },
+  };
+}

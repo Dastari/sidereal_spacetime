@@ -149,17 +149,43 @@ export function livePlan(
     },
   };
 }
+/** Worked out once for a plan and what is fitted in it: that takes a good part of a frame. */
+function perFitting<T>(
+  make: (source: SystemsDesignSource, slots: ReturnType<typeof slotsOf>) => T,
+) {
+  const known = new WeakMap<object, { key: string; made: T }>();
+  return (db: Db, shipId: string, source: SystemsDesignSource) => {
+    const slots = slotsOf(db, shipId),
+      key = JSON.stringify([
+        source.catalogRevision,
+        slots.map((s) => [
+          s.mountId,
+          s.deckId,
+          s.socketedItemId && s.componentDefinitionId,
+        ]),
+      ]);
+    let last = known.get(source.doc);
+    if (last?.key !== key)
+      known.set(source.doc, (last = { key, made: make(source, slots) }));
+    return last.made;
+  };
+}
+const slotsOf = (db: Db, shipId: string) =>
+  [...db.ownShipMountSlots.iter()].filter((s) => s.shipId === shipId);
+const standardLines = perFitting(
+  ({ doc, catalogRevision }, mountSlots): LinePlan =>
+    deriveDefaultPrefabServiceGraph(doc, catalogRevision, { mountSlots }),
+);
+const serviceEnds = perFitting(
+  ({ doc, catalogRevision }, slots) =>
+    derivePrefabServiceEndpoints(doc, catalogRevision, slots).endpoints,
+);
 export const standardPlan = (
   db: Db,
   shipId: string,
   doc: SystemsDesignSource["doc"],
   catalogRevision: string,
-): LinePlan =>
-  deriveDefaultPrefabServiceGraph(doc, catalogRevision, {
-    mountSlots: [...db.ownShipMountSlots.iter()].filter(
-      (s) => s.shipId === shipId,
-    ),
-  });
+): LinePlan => standardLines(db, shipId, { doc, catalogRevision });
 /** What the lines of the ship under somebody's feet can join. */
 export function shipLaying(db: Db) {
   const actor = [...db.ownCharacters.iter()].find((c) => c.connected),
@@ -212,6 +238,19 @@ export function isCrewHere(db: Db) {
         g.shipId === actor.shipId && g.granteeId === actor.id && !g.revoked,
     )
   );
+}
+
+/** The ship whose machines somebody may read here: their own, or one they work on. */
+export function shipHere(db: Db) {
+  const actor = [...db.ownCharacters.iter()].find((c) => c.connected),
+    instance = constructionInstances(db).find((i) => i.id === actor?.shipId),
+    owned = [...db.ownShips.iter()].some((s) => s.id === actor?.shipId),
+    // The server answers the owner and the crew, nobody else.
+    crew = isCrewHere(db),
+    source = (owned || crew) && instance && sourceOf(instance);
+  return instance && source
+    ? { actor, instance, shipId: instance.id, crew, source }
+    : undefined;
 }
 
 /** Hull and walls of each deck, to find one's way under the floor. */
@@ -267,29 +306,18 @@ export const shipRisers = (plan: LinePlan, deckOf = (id: string) => id) =>
     })),
   );
 
-export function shipControl(
+/** Every part that is fitted in the ship, with its state, and the lines that feed it. */
+export function shipFitments(
   db: Db,
+  aboard: NonNullable<ReturnType<typeof shipHere>>,
   draft?: LinePlan,
-  /** Lives as long as the window, so that machines go on between two messages. */
-  lines = createShipLines(),
-): ControlReadings {
-  const actor = [...db.ownCharacters.iter()].find((c) => c.connected),
-    instance = constructionInstances(db).find((i) => i.id === actor?.shipId),
-    owned = [...db.ownShips.iter()].some((s) => s.id === actor?.shipId),
-    // The server answers the owner and the crew, nobody else.
-    crew = isCrewHere(db),
-    source = (owned || crew) && instance && sourceOf(instance);
-  if (!instance || !source)
-    return empty(
-      "Not a ship you work on",
-      "The owner and the crew read and switch its machines. The owner makes somebody aboard crew with Cargo access.",
-    );
-  const { doc, catalogRevision } = source,
-    shipId = instance.id;
+) {
+  const { shipId, source } = aboard,
+    { doc, catalogRevision } = source;
   const here = <T extends { shipId: string }>(rows: Iterable<T>) =>
     [...rows].filter((row) => row.shipId === shipId);
   const slots = here(db.ownShipMountSlots.iter()),
-    { endpoints } = derivePrefabServiceEndpoints(doc, catalogRevision, slots),
+    endpoints = serviceEnds(db, shipId, source),
     defs = new Map(
       shipComponentCatalogFor(catalogRevision).components.map((d) => [d.id, d]),
     );
@@ -385,6 +413,46 @@ export function shipControl(
           : "Go to the machine or to a console",
     };
   });
+  return {
+    endpoints,
+    defs,
+    devices,
+    parts,
+    grid,
+    deckOf,
+    plan,
+    runs,
+    fitments,
+  };
+}
+
+export function shipControl(
+  db: Db,
+  draft?: LinePlan,
+  /** Lives as long as the window, so that machines go on between two messages. */
+  lines = createShipLines(),
+): ControlReadings {
+  const aboard = shipHere(db);
+  if (!aboard)
+    return empty(
+      "Not a ship you work on",
+      "The owner and the crew read and switch its machines. The owner makes somebody aboard crew with Cargo access.",
+    );
+  const { actor, shipId, crew, source } = aboard,
+    { doc, catalogRevision } = source;
+  const here = <T extends { shipId: string }>(rows: Iterable<T>) =>
+    [...rows].filter((row) => row.shipId === shipId);
+  const {
+    endpoints,
+    defs,
+    devices,
+    parts,
+    grid,
+    deckOf,
+    plan,
+    runs,
+    fitments,
+  } = shipFitments(db, aboard, draft);
   const used = new Set(endpoints.map((e) => e.deckId)),
     deckAt = (deck: number) =>
       [...used].find((id) => Number(/\d+$/.exec(id)?.[0] ?? 0) === deck),

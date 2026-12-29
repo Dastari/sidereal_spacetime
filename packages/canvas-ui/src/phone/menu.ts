@@ -86,6 +86,7 @@ export function menu(
     command("chart");
     service("quests", "task-list");
     command("character");
+    command("ship");
     tab("Vessel");
     service("ship-systems", "bolt");
     command("skills");

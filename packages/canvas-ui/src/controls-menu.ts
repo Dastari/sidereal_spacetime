@@ -32,7 +32,7 @@ const NOTES: Readonly<Record<InputDevice, readonly string[]>> = {
   keyboard: [
     "Hold the right mouse button to turn the view. The wheel zooms.",
     "In windows the arrow keys move to the next control, Enter presses it and Escape goes back. F6 moves the keyboard to the interface and back.",
-    "F2 shows ship diagnostics, F3 and F4 show render and network diagnostics.",
+    "F2 opens your ship with all its parts, F3 and F4 show render and network diagnostics.",
   ],
   gamepad: [
     "The left stick walks and flies. Pull it back to end cruise; any push ends the autopilot. The right stick aims a raised weapon, or turns the view and zooms.",
