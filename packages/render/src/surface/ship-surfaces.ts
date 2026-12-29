@@ -21,7 +21,7 @@ import {
 } from "./surface-batch";
 import { joinLamps } from "./lamp-batch";
 import { surfaceOf } from "./open-surfaces";
-import type { SurfaceState } from "./surface-plugin";
+import type { BurntPlace, SurfaceState } from "./surface-plugin";
 import type { SurfaceSystem } from "./surface-system";
 
 type RGB = readonly number[];
@@ -321,6 +321,12 @@ export class ShipSurfaces {
       this.parts.delete(name);
       this.lost.delete(name);
     }
+  }
+  /** Where fire was. An empty list: clean again. */
+  burn(places: readonly BurntPlace[]) {
+    if (this.closed) return;
+    this.system.store.burn(this.paint, places);
+    this.system.store.send();
   }
   dispose() {
     if (this.closed) return;

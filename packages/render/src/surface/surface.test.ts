@@ -338,6 +338,13 @@ describe("one material system", () => {
     );
     expect(store.relief.getInternalTexture()).toBeTruthy();
     expect(MARKS).toHaveLength(5);
+    // Soot of a fire is one of them.
+    const other = vi.fn(load),
+      fire = surfaceSystem(new Scene(engine), "low", other, true)!.store;
+    fire.burn(0, []);
+    expect(other).not.toHaveBeenCalled();
+    fire.burn(0, [{ x: 0, z: 0, strength: 1, seed: 0, room: [-1, 1, -1, 1] }]);
+    expect(other).toHaveBeenCalledOnce();
     engine.dispose();
   });
 

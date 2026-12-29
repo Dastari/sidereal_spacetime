@@ -4419,6 +4419,7 @@ async function buildWorld(
             ? undefined
             : { x: displayed.localX, y: displayed.localY },
           muzzle: hornOf,
+          blacken: (places) => prefabView?.blacken?.(places) ?? false,
           still: !!state.reducedMotion,
         },
         dt,

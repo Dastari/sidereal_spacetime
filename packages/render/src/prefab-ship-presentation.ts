@@ -7,6 +7,7 @@ import { shipBatchesEnabled } from "./prefab-ship/ship-palette";
 import { playback } from "./orbital-motion";
 import { sessionTemplate } from "./orbital-session";
 import { shipSystems } from "./prefab-ship/orbital-systems";
+import type { SootPlace } from "./room-fire/soot";
 import { engineLight, usesShipStructure } from "./structure/switch";
 import { isWayfarerHullAccessProfile } from "@sidereal/content/hull-access-profile";
 import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
@@ -82,6 +83,8 @@ export interface PrefabShipViewHandle {
   /** Progressively compile shaders on inactive view banks without blocking startup or switches. */
   warmInactiveBank?(budget?: number): boolean;
   updateSystems(...state: Parameters<ReturnType<typeof shipSystems>>): boolean;
+  /** Surfaces that show a burnt room themselves (#2969). False when this ship has none. */
+  blacken?(places: readonly SootPlace[] | undefined): boolean;
   /** The same ship with other rooms known (#493), made out of view. `show` puts it in place within
    * one frame. `cabin` gives the new meshes the light of the rooms. Undefined: this ship has to
    * be built anew. */
@@ -801,6 +804,7 @@ export async function loadPrefabShipPresentation(
         if (!interior) shutters.update(controls.dark ?? 0);
         return changed;
       },
+      blacken: (places) => interior && systems.blacken(places, shipRoot),
       setCovers: (kinds) => covers.set(kinds),
       setWounds(text) {
         const whole = woundText === "";
