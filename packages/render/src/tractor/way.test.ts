@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { arrives, gently, placeOnWay, setsOff, type WayPoint } from "./way";
+import {
+  arrives,
+  gently,
+  placeOnWay,
+  setsDown,
+  setsOff,
+  type WayPoint,
+} from "./way";
 
 const way: WayPoint[] = [
   { x: 0, y: 0, h: 1, s: 0 },
@@ -68,4 +75,11 @@ it("knows when a load on the deck sets off for a crate in another room, and that
   expect(setsOff([{ x: 5.5, y: -10, h: 0, s: 0 }])).toBeUndefined();
   expect(setsOff(delivery)).toBe(14.5);
   expect(arrives(delivery)).toBe(15.8);
+  expect([landing, delivery].map(setsDown)).toEqual([true, true]);
+  // No free deck: it hangs in the hold, and sets off from there.
+  const hangs = landing.slice(0, 3);
+  expect(setsDown(hangs)).toBe(false);
+  expect(
+    setsOff([...hangs, { ...hangs[2]!, s: 9 }, { x: 4, y: -9, h: 1.5, s: 10 }]),
+  ).toBe(9);
 });

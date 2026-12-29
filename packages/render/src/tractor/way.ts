@@ -97,6 +97,13 @@ export function setsOff(points: readonly WayPoint[]) {
   }
   return undefined;
 }
+/** The way ends with setting down. Where a hold has no free deck, a load hangs in it until there is air
+ * again: its way ends there for now, without this. */
+export function setsDown(points: readonly WayPoint[]) {
+  const a = points[points.length - 2],
+    b = points[points.length - 1]!;
+  return !!a && a.x === b.x && a.y === b.y;
+}
 /** The second of the way at which a load is over the place where it goes. */
 export function arrives(points: readonly WayPoint[]) {
   let i = points.length - 1;

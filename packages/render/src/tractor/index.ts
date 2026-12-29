@@ -13,6 +13,7 @@ import {
   arrives,
   gently,
   placeOnWay,
+  setsDown,
   setsOff,
   type WayPlace,
   type WayPoint,
@@ -238,7 +239,12 @@ export function createTractor(scene: Scene, changed: () => void) {
         one.size =
           1 -
           (deck ? (1 - DECK_SIZE) * smooth((since - deck.down + 1) / 0.8) : 0);
-        if (load.phase === "inside" && load.stored && !deck?.last)
+        if (
+          load.phase === "inside" &&
+          load.stored &&
+          !deck?.last &&
+          setsDown(load.points)
+        )
           // Behind it comes the next one, so it goes in as soon as it is there.
           one.size *=
             go === undefined
@@ -350,11 +356,18 @@ export function createTractor(scene: Scene, changed: () => void) {
         const { door } = load,
           last = load.points[load.points.length - 1]!.s,
           deck = onDeck(load),
+          go = setsOff(load.points),
+          // Without a free place on the deck it hangs in the hold until there is air.
+          rests =
+            deck?.down ??
+            (go === undefined
+              ? last
+              : load.points[load.points.findIndex(({ s }) => s === go) - 1]!.s),
           // Behind a shut door nothing takes hold of it.
           hands =
             door && load.phase === "inside"
               ? smooth(one.inside / HANDS_S) *
-                (1 - smooth((one.inside - (deck?.down ?? last) - 0.1) / 0.5))
+                (1 - smooth((one.inside - rests - 0.1) / 0.5))
               : 0,
           open = look.open === load.shipId;
         middle.copyFrom(one.place);
@@ -392,10 +405,14 @@ export function createTractor(scene: Scene, changed: () => void) {
         }
         const power = hands * gone,
           // From the deck to its crate the field alone carries it.
+          taken = deck ? (deck.last ? Infinity : deck.up) : rests,
           carried =
-            deck && !deck.last && one.inside > deck.up
-              ? smooth((one.inside - deck.up) / GRIP_S) *
-                (1 - smooth((one.inside - arrives(load.points) - 0.1) / 0.35)) *
+            load.phase === "inside" && one.inside > taken
+              ? smooth((one.inside - taken) / GRIP_S) *
+                (go === undefined
+                  ? 1
+                  : 1 -
+                    smooth((one.inside - arrives(load.points) - 0.1) / 0.35)) *
                 gone
               : 0;
         if (!door || power + carried <= 0.01) continue;
@@ -410,11 +427,11 @@ export function createTractor(scene: Scene, changed: () => void) {
         moment.from = along;
         moment.lines = false;
         moment.holds = 1;
-        moment.power = power + carried;
+        moment.power = Math.min(1, power + carried);
         moment.size = 0.75;
         moment.arch = 0;
         beam.draw(moment, time, scale);
-        if (carried) continue;
+        if (hands < 0.01) continue;
         // Two small heads on the inside of the frame hold it by its sides.
         const tx = -door.ny,
           ty = door.nx,
