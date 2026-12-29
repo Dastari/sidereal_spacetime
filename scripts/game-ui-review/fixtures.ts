@@ -7,6 +7,10 @@ import type {
   ObjectTipState,
 } from "../../packages/canvas-ui/src/index";
 import { GRAPHICS_DEFAULTS } from "../../packages/render/src/graphics-settings-data";
+import {
+  QUALITY,
+  type RenderQuality,
+} from "../../packages/render/src/quality-presets";
 import type { FireOverlay } from "../../packages/canvas-ui/src/fire-control";
 import {
   createServiceWindow,
@@ -85,11 +89,8 @@ const foot: GameUIState = {
   speed: 0,
   heading: 42,
   mass: 186400,
-  thrust: 2140000,
   x: 1284.6,
   y: -402.1,
-  revision: "17",
-  receipts: 23,
   pending: false,
   reducedMotion: false,
   reducedFlash: false,
@@ -131,13 +132,17 @@ const foot: GameUIState = {
   vesselServices: [
     ["ship-systems", "Ship systems"],
     ["component-control", "Machines and lines"],
-    ["inventory-operations", "Inventory operations"],
     ["cargo", "Cargo manager"],
     ["atmosphere", "Atmosphere"],
     ["eva-links", "Docking & rescue"],
     ["eva-suit", "EVA suit"],
-    ["training", "Training station ↗"],
+    ["quests", "Quests"],
+    ["wallet", "Wallet"],
   ].map(([id, label]) => ({ id, label })),
+  audioUsual: {
+    ...{ master: 0.75, music: 0.85, ambience: 0.6, effects: 0.95, ui: 0.8 },
+    ...{ muted: false, ringing: true },
+  },
   audio: {
     master: 0.8,
     music: 0.45,
@@ -624,7 +629,8 @@ export function fixtureActions(
   set: (patch: Partial<GameUIState>) => void,
   log: (name: string, value?: unknown) => void,
 ): GameUIActions {
-  let service: CanvasServiceView | undefined;
+  let service: CanvasServiceView | undefined,
+    quality: RenderQuality = QUALITY.high;
   const changeFaction = (id: string, patch: object) => {
     const { factions } = read();
     if (factions)
@@ -659,6 +665,14 @@ export function fixtureActions(
             until: stepUntil,
           }
         : undefined,
+    readQuality: () => ({
+      ...{ value: quality, pending: false, queued: false, scale: 1 },
+      ...{ usual: "high" as const, find: call("find-quality") },
+      change(patch: Partial<RenderQuality>) {
+        quality = { ...quality, ...patch };
+        set({});
+      },
+    }),
     qualityHint: () => (query.has("slow") ? ("low" as const) : undefined),
     diagnosticsQuality: call("quality"),
   };
@@ -822,7 +836,6 @@ export function fixtureActions(
     repairDrones: call("repair-drones"),
     audio: (patch) => set({ audio: { ...read().audio!, ...patch } }),
     graphics: (patch) => set({ graphics: { ...read().graphics!, ...patch } }),
-    graphicsReset: () => set({ graphics: { ...GRAPHICS_DEFAULTS } }),
     localLightLimit: (localLightLimit) => set({ localLightLimit }),
     antialiasing: (patch) =>
       set({

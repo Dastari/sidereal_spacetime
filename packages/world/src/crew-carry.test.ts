@@ -285,7 +285,8 @@ test("without a free place near, a crate stays in the arms, and goes back where 
 
 test("a failed forced drop searches once until the deck changes", () => {
   const p = hold(),
-    { me } = p;
+    { me } = p,
+    blocker = p.friend("Crewmate", 2);
   expect(p.lift()).toBe("");
   p.operator((ctx) =>
     saveCharacter(ctx, { ...ctx.db.character.id.find(me), connected: false }),
@@ -310,7 +311,18 @@ test("a failed forced drop searches once until the deck changes", () => {
   } finally {
     search.mockRestore();
   }
-  p.operator((ctx) => ctx.db.shipCargoContainer.id.delete("next"));
+  // Crossing the retry interval alone does not justify another search.
+  p.w.advanceMicros(10_000_000n);
+  p.seconds(0.1);
+  expect(p.carried()?.subjectId).toBe(p.crate);
+  // A crewmate steps off the only available spot. No crate or fitting moved.
+  p.operator((ctx) => {
+    const person = ctx.db.character.id.find(blocker);
+    saveCharacter(ctx, { ...person, localY: person.localY + 1 });
+  });
+  p.seconds(0.1);
+  expect(p.carried()).toBeTruthy();
+  p.w.advanceMicros(10_000_000n);
   p.seconds(0.1);
   expect(p.carried()).toBeFalsy();
 });

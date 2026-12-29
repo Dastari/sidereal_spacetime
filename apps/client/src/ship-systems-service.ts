@@ -74,6 +74,7 @@ export function openShipSystemsService(
     canvas: () => HTMLCanvasElement | null;
     openRepairStock: (deviceId: string) => void;
     rights?: () => void;
+    services?: () => void;
   },
 ) {
   gameAudio.prepare("engine-switch");
@@ -645,6 +646,7 @@ export function openShipSystemsService(
     },
     openRepairBay: callbacks.openRepairStock,
     rights: callbacks.rights,
+    services: callbacks.services,
     switchRepairBay: (deviceId, enabled) => {
       const bay = [...connection.db.ownRepairBays.iter()].find(
         (row) => row.deviceId === deviceId,
