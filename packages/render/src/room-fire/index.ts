@@ -267,7 +267,7 @@ export function createRoomFire(
         vy: (-0.17 + lift) * speed,
         vz: (dz + dx * turn) * speed,
         age: 0,
-        life: 1.5 + 1.5 * Math.random(),
+        life: 1.8 + 2 * Math.random(),
         size: 0.05,
         seed,
         left: Math.max(
@@ -591,8 +591,7 @@ export function createRoomFire(
         size = fireSize(f.strength),
         low = Math.min(1, f.strength / 0.12),
         z = -row.y,
-        lean = push(row),
-        bent = Math.min(1, Math.hypot(lean.x, lean.z));
+        lean = push(row);
       fx.put(
         FireShape.Glow,
         row.x,
@@ -679,23 +678,27 @@ export function createRoomFire(
             (a.x - eye.x) ** 2 -
             (a.z - eye.z) ** 2,
         );
-      for (const t of tongues)
+      for (const t of tongues) {
+        // Each ducks where the jet meets it. It leans but little: laid down it would look like a splinter.
+        const away = push({ x: t.x, y: -t.z }),
+          hit = Math.hypot(away.x, away.z);
         fx.put(
           FireShape.Tongue,
           t.x,
           0.02,
           t.z,
-          lean.x * 0.9,
+          away.x * 0.22,
           1,
-          lean.z * 0.9,
+          away.z * 0.22,
           0,
           FLAME,
-          t.power,
-          t.wide,
-          t.tall * (1 - 0.45 * bent),
+          t.power * (1 - 0.5 * hit),
+          t.wide * (1 - 0.3 * hit),
+          t.tall * (1 - 0.45 * hit),
           0,
           t.s,
         );
+      }
       if (still) continue;
       for (let i = 0; i < size.embers; i++) {
         const s = part(seed * 3 + i * 0.7548),
@@ -725,7 +728,7 @@ export function createRoomFire(
   const toLocal = (place: Vector3) =>
     Vector3.TransformCoordinates(place, root.getWorldMatrix().clone().invert());
   /** Sprays press the flames away from them. */
-  function push(row: FireSceneRow) {
+  function push(row: { x: number; y: number }) {
     let x = 0,
       z = 0;
     for (const { row: s } of sprays.values()) {
@@ -832,21 +835,22 @@ export function createRoomFire(
     }
     for (const p of puffs) {
       const t = p.age / p.life;
-      // On the floor it grows flat.
-      const flat = p.y <= p.size * 0.43 ? 0.8 : 1;
+      // Its weight presses it down on the deck and out to the sides.
+      const flat = smooth(Math.min(1, Math.max(0, (p.age - 0.5) / 1.9)));
       fx.put(
         FireShape.Cloud,
         p.x,
-        p.y,
+        p.y * (1 - 0.4 * flat),
         p.z,
         0,
         0,
         0,
-        (p.seed - 0.5) * 2.4,
+        // Flat it lies level.
+        (p.seed - 0.5) * 2.4 * (1 - flat),
         CLOUD,
         0.93 * Math.min(1, p.age * 25),
-        p.size * 1.25,
-        p.size * 1.25 * flat,
+        p.size * (1.25 + 0.5 * flat),
+        p.size * (1.25 - 0.6 * flat),
         t,
         p.seed,
       );
