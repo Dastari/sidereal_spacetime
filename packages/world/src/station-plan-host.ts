@@ -474,17 +474,15 @@ function taken(
   hangarId: string,
   floor: number,
 ) {
-  const nearby: { x: number; y: number }[] = [];
+  const nearby: { x: number; y: number; z: number }[] = [];
   for (const other of stationPeople(ctx, stationId, hangarId))
-    if (
-      other.body.id !== self &&
-      other.deck === deck &&
-      Math.abs(other.visit.z - floor) < BODY_HEIGHT_M.standing
-    )
-      nearby.push({ x: other.x, y: other.y });
-  return (x: number, y: number) =>
+    if (other.body.id !== self && other.deck === deck)
+      nearby.push({ x: other.x, y: other.y, z: other.visit.z });
+  return (x: number, y: number, z = floor) =>
     nearby.some(
-      (other) => Math.hypot(other.x - x, other.y - y) < BODY_SPACING_M,
+      (other) =>
+        Math.abs(other.z - z) < BODY_HEIGHT_M.standing &&
+        Math.hypot(other.x - x, other.y - y) < BODY_SPACING_M,
     );
 }
 /**
@@ -531,22 +529,29 @@ export function placeOnStation(
           hangarId,
           stationDeckElevation(station.plan, at.deck),
         ),
+    {
+      load:
+        db.crewCarry?.characterId.find(characterId)?.kind === "crate"
+          ? "loaded"
+          : "standing",
+    },
   );
   if (at.exact && (spot?.x !== at.x || spot.y !== at.y)) return false;
   if (!spot || padUnder(station, { deck: at.deck, ...spot }) !== pad)
     return false;
   const z =
+    spot.tread?.z ??
     stationDeckElevation(station.plan, at.deck) +
-    (hangarId
-      ? hangarStairM(ctx, { stationId, hangarId }, [spot.x, spot.y])
-      : 0);
+      (hangarId
+        ? hangarStairM(ctx, { stationId, hangarId }, [spot.x, spot.y])
+        : 0);
   const old = db.stationVisit.characterId.find(characterId);
   if (old?.stationId === stationId)
     db.stationVisit.characterId.update({
       ...old,
       deck: at.deck,
       z,
-      linkId: "",
+      linkId: spot.tread?.linkId ?? "",
       hangarId,
       revision: old.revision + 1n,
     });
@@ -562,7 +567,7 @@ export function placeOnStation(
       visitId: ctx.newUuidV4().toString(),
       deck: at.deck,
       z,
-      linkId: "",
+      linkId: spot.tread?.linkId ?? "",
       hangarId,
       returnShipId: actor.shipId,
       returnX: actor.localX,

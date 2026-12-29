@@ -15,6 +15,7 @@ import { OPPOSITE, rectSide, stationGantries } from "./gantry";
 import { OUT } from "./station-rails";
 import { createStationFooting } from "./station-ways-client";
 import { stairAxis } from "./station-stairs";
+import { walkableNear } from "./station-round-ways";
 import { clearLine } from "./watch-sight";
 import { castPrefabBeam } from "./prefab-beam";
 import {
@@ -379,6 +380,8 @@ it("crouching, standing and carrying a crate need successively more room, but on
     expect(stationHeadroom(station, here(inside), load)).toBe(false);
     expect(stationHeadroom(station, here(outside), load)).toBe(true);
   }
+  // A station worker already underneath can start their walk out here.
+  expect(walkableNear(station, 2, [118, 70], [122, 70])).toEqual([118, 70]);
   const model = stationBeamModel(station, 2, { doors: new Set() })!;
   const ray = (y: number, slope = 0) =>
     castPrefabBeam(model, [121, y], -Math.PI / 2, 4, 1.3, slope);

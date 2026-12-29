@@ -608,6 +608,18 @@ test("views read a position only when somebody else or a thing is there", () => 
 test("down the Atrium stair with a hand on the rail, and out of a wall that is there after an update (#2252)", () => {
   // The upper half of the stair; it comes down towards -y.
   expect(put(0, 118, 72, 3)).toBe(true);
+  expect(db.stationVisit.characterId.find("c0")).toMatchObject({
+    deck: 3,
+    linkId: "l1-stair-1",
+    z: 4.5,
+  });
+  expect(put(1, 118, 72, 2)).toBe(true);
+  expect(db.stationVisit.characterId.find("c1")).toMatchObject({
+    deck: 2,
+    linkId: "",
+    z: 0,
+  });
+  expect(db.character.id.find("c1")).toMatchObject({ localX: 118, localY: 72 });
   const step = (dx: number, dy: number) =>
     stepStationActor(
       as(0),

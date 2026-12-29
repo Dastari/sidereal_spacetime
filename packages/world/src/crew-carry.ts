@@ -136,9 +136,11 @@ export function requireFreeArms(db: CarryDb, characterId: string, both = true) {
 /** The walk of somebody with a load. */
 export function walkLoaded<
   T extends { dx: number; dy: number; sprint: boolean },
->(db: CarryDb, characterId: string, command: T): T {
-  const pace = db.crewCarry?.characterId.find(characterId)?.pace;
-  return pace ? loadedWalk(command, pace) : command;
+>(db: CarryDb, characterId: string, command: T): T & { stairLoad?: "loaded" } {
+  const load = db.crewCarry?.characterId.find(characterId);
+  if (!load) return command;
+  const walk = loadedWalk(command, load.pace);
+  return load.kind === "crate" ? { ...walk, stairLoad: "loaded" } : walk;
 }
 
 /** In a seat or at the helm: nobody holds a load there. */

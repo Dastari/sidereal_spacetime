@@ -655,8 +655,8 @@ export function stationWayCollision(
   };
 }
 
-/** Metres a body has climbed on a stair, measured along it. */
-function stairProgress(stair: StationStair, x: number, y: number) {
+/** Fraction of the flight climbed, measured along its run. */
+export function stairProgress(stair: StationStair, x: number, y: number) {
   const [x0, y0, x1, y1] = stair.link.rect;
   const s = { n: y - y0, e: x - x0, s: y1 - y, w: x1 - x }[stair.link.up!];
   return Math.max(0, Math.min(1, s / stair.run));

@@ -9,6 +9,7 @@ import {
   type DeckCollisionFrame,
   type DeckObstacle,
 } from "./construction-collision";
+import { stairProgress } from "./station-ways";
 import { stationWaysOf, wingPlace } from "./station-ways-passages";
 import { stairAxis, stairSolids, type StairLoad } from "./station-stairs";
 import { gantryPace, stationGantries, type GantryModel } from "./gantry";
@@ -473,22 +474,56 @@ export function stationHeadroom(
   load: StairLoad = "standing",
   radius = STATION_BODY_RADIUS_M,
 ) {
+  return stationSupport(station, at, load, radius) === true;
+}
+/** A free floor wins over any flight above it. Only an explicit placement
+ * on the low steps or at the upper opening can start on a tread. */
+function stationSupport(
+  station: CompiledStation,
+  at: { deck: number; x: number; y: number },
+  load: StairLoad,
+  radius: number,
+) {
   const ways = stationWaysOf(station);
   if (!ways.stairs.size && !ways.gantries.size) return true;
   const place = wingPlace(station, at);
   if (!place) return true;
   const { wing, deck, x, y } = place;
   for (const stair of ways.decks.get(wing + ":" + deck)?.stairs ?? []) {
-    if (stair.lower === deck && !stair.ground[load].fits(x, y, radius))
-      return false;
-    if (stair.upper === deck) {
-      const [a, b, c, d] = stair.link.rect;
-      if (x >= a && x <= c && y >= b && y <= d) return false;
+    const lower = stair.lower === deck;
+    if (lower && stair.ground[load].fits(x, y, radius)) continue;
+    const [a, b, c, d] = stair.link.rect;
+    if (x < a || x > c || y < b || y > d) {
+      if (lower) return false;
+      continue;
     }
+    // A crate or a taller stance cannot turn a crouching place into a shortcut up.
+    if (lower && stair.ground.crouched.fits(x, y, radius)) return false;
+    const progress = stairProgress(stair, x, y);
+    if (deck !== (progress < 0.5 ? stair.lower : stair.upper)) return false;
+    return {
+      linkId: stair.link.id,
+      z: station.decks.get(stair.lower)!.elevationM + progress * stair.rise,
+    };
   }
-  for (const model of ways.gantriesOn.get(wing + ":" + deck) ?? [])
+  for (const model of ways.gantriesOn.get(wing + ":" + deck) ?? []) {
+    // A placement has no entry step to put it on a ladder or low bridge.
+    const { gantry } = model;
+    for (const {
+      kind,
+      rect: [a, b, c, d],
+    } of gantry.stairs)
+      if (
+        (kind === "ladder" || gantry.heightM < 3) &&
+        x >= a &&
+        x <= c &&
+        y >= b &&
+        y <= d
+      )
+        return false;
     for (const ground of model.clearances)
       if (!ground[load].fits(x, y, radius)) return false;
+  }
   return true;
 }
 
@@ -499,24 +534,40 @@ export function freeStationSpot(
   deck: number,
   passages: StationPassages,
   center: { x: number; y: number },
-  taken: (x: number, y: number) => boolean = () => false,
-): { x: number; y: number } | undefined {
+  taken: (x: number, y: number, z?: number) => boolean = () => false,
+  placement?: { load: StairLoad },
+): { x: number; y: number; tread?: { linkId: string; z: number } } | undefined {
   for (let ring = 0; ring <= 6; ring++)
     for (let n = 0; n < (ring ? 8 : 1); n++) {
       const x = center.x + ring * 0.75 * Math.cos((n * Math.PI) / 4),
-        y = center.y + ring * 0.75 * Math.sin((n * Math.PI) / 4),
-        frame = stationDeckFrame(station, stationId, deck, passages, { x, y });
+        y = center.y + ring * 0.75 * Math.sin((n * Math.PI) / 4);
+      const support = stationSupport(
+        station,
+        { deck, x, y },
+        placement?.load ?? "standing",
+        STATION_BODY_RADIUS_M,
+      );
+      if (!support || (support !== true && (!placement || ring))) continue;
+      const tread = support === true ? undefined : support;
+      const frame = stationDeckFrame(
+        station,
+        stationId,
+        deck,
+        passages,
+        { x, y },
+        tread?.linkId,
+        placement?.load,
+      );
       if (
         frame &&
-        !taken(x, y) &&
-        stationHeadroom(station, { deck, x, y }) &&
+        !taken(x, y, tread?.z) &&
         canOccupyDeck(
           frame,
           { shipId: stationId, deckId: frame.deckId, position: [x, y] },
           STATION_BODY_RADIUS_M,
         )
       )
-        return { x, y };
+        return tread ? { x, y, tread } : { x, y };
     }
   return undefined;
 }

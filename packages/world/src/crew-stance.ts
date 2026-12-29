@@ -19,8 +19,7 @@ import { findVault } from "@sidereal/sim/cover";
 import { vaultPlace, vaultSeconds, type Vault } from "@sidereal/sim/vault";
 import { fitsStationStairs } from "./station-visit";
 import { bracedUntil } from "./ability-state";
-import { loadedWalk } from "@sidereal/sim/carry-load";
-import { requireFreeArms } from "./crew-carry";
+import { requireFreeArms, walkLoaded } from "./crew-carry";
 import { activeCharacterFor } from "./active-character";
 import { visibleBodiesToDraw } from "./construction-passenger-views";
 import type { crewStance } from "./crew-stance-tables";
@@ -84,9 +83,8 @@ export function walkInStance<
 ): { command: T; micros: bigint } {
   // Carry the clearance with the paid walk. A late input can take many
   // sweeps, none of which needs a second lookup of the same load or stance.
-  const load = db.crewCarry?.characterId.find(characterId);
-  if (load) command = loadedWalk(command, load.pace);
-  if (load?.kind === "crate") command = { ...command, stairLoad: "loaded" };
+  const walk = walkLoaded(db, characterId, command);
+  command = walk;
   // A braced body stands still.
   if (bracedUntil(db, characterId, now)) return { command, micros: 0n };
   const row = stanceOf(db, characterId);
@@ -94,10 +92,7 @@ export function walkInStance<
   const since = now - landsAt(row);
   if (row.crouched) {
     command = crouchedWalk(command);
-    if (
-      load?.kind !== "crate" &&
-      !db.combatAim?.characterId.find(characterId)?.active
-    )
+    if (!walk.stairLoad && !db.combatAim?.characterId.find(characterId)?.active)
       command = { ...command, stairLoad: "crouched" };
   }
   return {
