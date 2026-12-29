@@ -3253,7 +3253,8 @@ async function buildWorld(
     )?.position;
   const roomFire = createRoomFire(
     scene,
-    vesselRoot,
+    // Not the vessel itself: that one is another after boarding.
+    shipRoot,
     () => walkingElevation,
     () => {
       fastSnapshot?.invalidate();

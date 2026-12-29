@@ -164,7 +164,7 @@ export interface RoomFireInput {
 
 export function createRoomFire(
   scene: Scene,
-  vessel: TransformNode,
+  ship: TransformNode,
   floor: () => number,
   onChange: () => void = () => {},
 ) {
@@ -183,7 +183,7 @@ export function createRoomFire(
   /** Powder where the cloud came down. It is swept away by the air of the ship. */
   const powder: { x: number; z: number; amount: number; seed: number }[] = [];
   const root = new TransformNode("room-fire", scene);
-  root.parent = vessel;
+  root.parent = ship;
   const boards = createFireBoards(scene, root, onChange);
   let batch: FireBatch | undefined,
     time = 0,
