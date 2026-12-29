@@ -27,6 +27,7 @@ export type TipCommand =
   | { kind: "object"; action: string }
   /** A seat of a station. */
   | { kind: "seat"; objectId: string }
+  | { kind: "treatment"; objectId: string; expectedPrice: number }
   /** A seat or a light of a ship. */
   | { kind: "place"; objectId: string; action: string; revision: bigint }
   | { kind: "button"; shipId: string; deviceId: string }

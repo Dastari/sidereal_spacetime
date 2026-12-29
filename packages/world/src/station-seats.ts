@@ -114,6 +114,8 @@ export function leaveStationSeat(ctx: Context, characterId: string): boolean {
     row = db.couchSeat.characterId.find(characterId),
     named = row && readSeatObject(row.objectId);
   if (!named) return false;
+  const pending = db.clinicTimer?.characterId.find(characterId);
+  if (pending) db.clinicTimer.scheduledId.delete(pending.scheduledId);
   db.couchSeat.characterId.delete(characterId);
   const actor = db.character.id.find(characterId);
   // Moved away by something else: the place on this station is not theirs any more.

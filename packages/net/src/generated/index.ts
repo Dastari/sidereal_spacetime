@@ -262,6 +262,7 @@ import RequestShipDockReducer from "./request_ship_dock_reducer";
 import RequestShipJumpDriveReducer from "./request_ship_jump_drive_reducer";
 import RequestShipTransitReducer from "./request_ship_transit_reducer";
 import RequestStationBerthReducer from "./request_station_berth_reducer";
+import RequestTreatmentReducer from "./request_treatment_reducer";
 import ResetTalentsReducer from "./reset_talents_reducer";
 import ResizeShipPlanReducer from "./resize_ship_plan_reducer";
 import ResumeShipBuildQueueReducer from "./resume_ship_build_queue_reducer";
@@ -2919,6 +2920,7 @@ const reducersSchema = __reducers(
   __reducerSchema("request_ship_jump_drive", RequestShipJumpDriveReducer),
   __reducerSchema("request_ship_transit", RequestShipTransitReducer),
   __reducerSchema("request_station_berth", RequestStationBerthReducer),
+  __reducerSchema("request_treatment", RequestTreatmentReducer),
   __reducerSchema("reset_talents", ResetTalentsReducer),
   __reducerSchema("resize_ship_plan", ResizeShipPlanReducer),
   __reducerSchema("resume_ship_build_queue", ResumeShipBuildQueueReducer),
