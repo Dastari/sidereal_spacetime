@@ -8,6 +8,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
+import { createWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { createJumpSky } from "./hyperspace";
 import type { JumpMoment } from "./jump-look";
 
@@ -83,6 +84,9 @@ it("builds both skies of a jump ahead, one at a time, and the jump builds nothin
     } as unknown as Parameters<typeof createJumpSky>[2];
   sky.parent = root;
   let cube: typeof picture | undefined;
+  starfield.mesh.setEnabled(false);
+  const queue = createWebGPUPipelinePrewarm(scene),
+    enqueue = vi.spyOn(queue, "enqueue");
   const jump = createJumpSky(scene, sky, starfield, {
       cube: () => cube,
       nebula: picture,
@@ -95,6 +99,9 @@ it("builds both skies of a jump ahead, one at a time, and the jump builds nothin
   cube = picture;
   expect([jump.prepare(), built()]).toEqual([false, 2]);
   expect([jump.prepare(), built()]).toEqual([true, 2]);
+  expect(enqueue).toHaveBeenCalledWith(starfield.mesh, "jump", undefined);
+  expect(starfield.mesh.isEnabled()).toBe(false);
+  queue.dispose();
   expect(sky.material).toBe(ordinary);
   jump.update(
     {

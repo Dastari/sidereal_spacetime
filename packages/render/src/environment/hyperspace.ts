@@ -365,6 +365,9 @@ export function createJumpSky(
       if (!material.isReady(staged ?? sky)) return false;
       if (!sheet) {
         if (staged) enqueueWebGPUPipelinePrewarm(scene, staged, "jump");
+        // Low hides the ordinary stars, but the mouth of the jump shows them.
+        if (!starfield.mesh.isEnabled(false))
+          enqueueWebGPUPipelinePrewarm(scene, starfield.mesh, "jump");
         sheet = buildSheet();
         return false;
       }
