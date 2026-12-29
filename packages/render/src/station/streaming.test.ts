@@ -934,68 +934,11 @@ it("never draws a staged shell until admitted and reuses its geometry", () => {
   }
 });
 
-it("enqueues a newly finished station exterior for WebGPU pipeline prewarm before fading it in", async () => {
+it("reveals arriving stations immediately when no visible stand-in exists, even while WebGPU pipelines are pending", async () => {
+  const { TUMBE_PLAN } = await import("@sidereal/content/station-plan");
   const { scene, engine } = setup();
   const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
-  const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
-  let ready = false;
-  const enqueue = vi.fn(() => 1);
-  const enqueueShadowCasters = vi.fn(() => 1);
-  const ensureMeshReady = vi.fn(() => ready);
-  const { createWebGPUPipelinePrewarm } =
-    await import("../webgpu-pipeline-prewarm");
-  const prewarm = createWebGPUPipelinePrewarm(scene);
-  // Spy on the attached scene prewarmer as a supported WebGPU controller.
-  Object.defineProperty(prewarm, "supported", { value: true });
-  prewarm.enqueue = enqueue;
-  prewarm.enqueueShadowCasters = enqueueShadowCasters;
-  prewarm.ensureMeshReady = ensureMeshReady;
-  const exterior = createStationExteriors(scene, { fadeInMs: 600 });
-  try {
-    // Pump sliced assembly while opened = true; the exterior stays disabled
-    // until assembly finishes, shaders compile, and WebGPU pipelines are ready.
-    for (let i = 0; i < 64; i++) {
-      exterior.update([pose], pose, undefined, camera, 720);
-      if (exterior.root(pose.id) && !exterior.assembling(pose.id)) break;
-    }
-    expect(exterior.assembling(pose.id)).toBe(false);
-    const root = exterior.root(pose.id)!;
-    expect(root.isEnabled(false)).toBe(false);
-    // Let buildShadersAhead settle across frames (NullEngine may keep a texture
-    // mesh unready for buildShadersAhead's bounded turn cap).
-    const { notifyFramePassed } = await import("../mesh-readiness");
-    for (let i = 0; i < 300 && enqueue.mock.calls.length === 0; i++) {
-      notifyFramePassed(scene);
-      await Promise.resolve();
-      await Promise.resolve();
-    }
-    exterior.update([pose], pose, undefined, camera, 720);
-    expect(enqueue).toHaveBeenCalled();
-    expect(enqueueShadowCasters).toHaveBeenCalled();
-    expect(ensureMeshReady).toHaveBeenCalled();
-    expect(root.isEnabled(false)).toBe(false);
-
-    // Once WebGPU pipelines settle, the root enables and begins fading in.
-    ready = true;
-    exterior.update([pose], pose, undefined, camera, 720);
-    expect(root.isEnabled(false)).toBe(true);
-
-    // Once shown, it must never be hidden again even if ensureMeshReady returns false.
-    ready = false;
-    exterior.update([pose], pose, undefined, camera, 720);
-    expect(root.isEnabled(false)).toBe(true);
-  } finally {
-    prewarm.dispose();
-    exterior.dispose();
-    engine.dispose();
-  }
-});
-
-it("bounds the WebGPU arrival pipeline wait by 1.5 s at low frame rate", async () => {
-  const { scene, engine } = setup();
-  const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
-  const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
-  let now = 1000;
+  let now = 5000;
   const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
   const { createWebGPUPipelinePrewarm } =
     await import("../webgpu-pipeline-prewarm");
@@ -1005,26 +948,178 @@ it("bounds the WebGPU arrival pipeline wait by 1.5 s at low frame rate", async (
   prewarm.enqueueShadowCasters = vi.fn(() => 1);
   prewarm.ensureMeshReady = vi.fn(() => false);
   const exterior = createStationExteriors(scene, { fadeInMs: 600 });
+  const a = { ...KEYSTONE, id: "a", x: 0, y: 0, heading: 0 };
+  const b = { ...KEYSTONE, id: "b", x: 530, y: 0, heading: 0 };
+  const c = {
+    id: "c",
+    planId: TUMBE_PLAN.id,
+    planRevision: TUMBE_PLAN.revision,
+    x: 530,
+    y: 0,
+    heading: 0,
+  };
   try {
-    for (let i = 0; i < 64; i++) {
-      now += 10;
-      exterior.update([pose], pose, undefined, camera, 720);
-      if (exterior.root(pose.id) && !exterior.assembling(pose.id)) break;
+    // No worker -> no visible quickFar stand-in: both stations reveal immediately and fade in.
+    for (let i = 0; i < 120; i++) {
+      exterior.update([a, b], { x: 0, y: 0 }, undefined, camera, 720);
+      if (!exterior.assembling("a") && !exterior.assembling("b")) break;
     }
-    const root = exterior.root(pose.id)!;
-    expect(root.isEnabled(false)).toBe(false);
-    // Advance wall clock by 1.6 s across only 2 frames (simulating ~1 fps):
-    // must reveal via the 1.5 s time bound instead of waiting 90 frames.
-    now += 800;
-    exterior.update([pose], pose, undefined, camera, 720);
-    expect(root.isEnabled(false)).toBe(false);
-    now += 800;
-    exterior.update([pose], pose, undefined, camera, 720);
-    expect(root.isEnabled(false)).toBe(true);
+    expect(exterior.root("a")!.isEnabled(false)).toBe(true);
+    expect(exterior.root("b")!.isEnabled(false)).toBe(true);
+    now += 300;
+    exterior.update([a, b], { x: 0, y: 0 }, undefined, camera, 720);
+    expect(
+      exterior
+        .root("a")!
+        .getChildMeshes()
+        .filter((m) => m.isEnabled() && m.visibility > 0).length,
+    ).toBeGreaterThan(0);
+    expect(
+      exterior
+        .root("b")!
+        .getChildMeshes()
+        .filter((m) => m.isEnabled() && m.visibility > 0).length,
+    ).toBeGreaterThan(0);
+
+    // Replacing the second station with Tumbe reveals immediately too, without hiding the first.
+    for (let i = 0; i < 120; i++) {
+      exterior.update([a, c], { x: 0, y: 0 }, undefined, camera, 720);
+      if (!exterior.assembling("c")) break;
+    }
+    expect(exterior.root("a")!.isEnabled(false)).toBe(true);
+    expect(exterior.root("c")!.isEnabled(false)).toBe(true);
   } finally {
     nowSpy.mockRestore();
     prewarm.dispose();
     exterior.dispose();
     engine.dispose();
   }
+});
+
+it("waits behind a visible quickFar stand-in for WebGPU arrival pipelines, bounded by 1.5 s at low frame rate", async () => {
+  const { TUMBE_PLAN } = await import("@sidereal/content/station-plan");
+  const { compileStation, pinnedStationPlan } =
+    await import("@sidereal/sim/station-structure");
+  const { buildExteriorPacked, buildExteriorQuickFar } =
+    await import("./exterior-build");
+  const { createExteriorWorkerClient } =
+    await import("./exterior-worker-client");
+  const { createStationPieces } = await import("./pieces");
+  const { createWebGPUPipelinePrewarm } =
+    await import("../webgpu-pipeline-prewarm");
+  const { notifyFramePassed } = await import("../mesh-readiness");
+  const doc = pinnedStationPlan(TUMBE_PLAN.id, TUMBE_PLAN.revision)!;
+  const compiled = compileStation(doc.plan, doc.furnish);
+  const pieces = createStationPieces();
+  const quick = buildExteriorQuickFar(compiled);
+  const { near } = buildExteriorPacked(compiled, pieces);
+  const pose = {
+    id: "outpost-standin",
+    planId: TUMBE_PLAN.id,
+    planRevision: TUMBE_PLAN.revision,
+    x: 0,
+    y: 200,
+    heading: 0,
+  };
+
+  const runWorkerArrival = async (releaseByReady: boolean) => {
+    const { scene, engine } = setup();
+    const camera = new FreeCamera("c", new Vector3(0, 200, 0), scene);
+    let now = 1000;
+    const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
+    let ready = false;
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    Object.defineProperty(prewarm, "supported", { value: true });
+    const enqueue = vi.fn(() => 1);
+    const enqueueShadowCasters = vi.fn(() => 1);
+    const ensureMeshReady = vi.fn(() => ready);
+    prewarm.enqueue = enqueue;
+    prewarm.enqueueShadowCasters = enqueueShadowCasters;
+    prewarm.ensureMeshReady = ensureMeshReady;
+    const posted: number[] = [];
+    let onMsg: ((ev: MessageEvent) => void) | null = null;
+    const fakeWorker = {
+      set onmessage(fn: ((ev: MessageEvent) => void) | null) {
+        onMsg = fn;
+      },
+      get onmessage() {
+        return onMsg;
+      },
+      onerror: null,
+      onmessageerror: null,
+      postMessage(msg: { kind: string; request?: { id: number } }) {
+        if (msg.kind === "build" && msg.request) posted.push(msg.request.id);
+      },
+      terminate: vi.fn(),
+    };
+    const exterior = createStationExteriors(scene, {
+      worker: true,
+      workerClient: createExteriorWorkerClient({
+        createWorker: () => fakeWorker as unknown as Worker,
+      }),
+      pieces,
+      fadeInMs: 600,
+    });
+    try {
+      exterior.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+      expect(posted).toHaveLength(1);
+      const id = posted[0]!;
+      fakeWorker.onmessage?.({
+        data: { kind: "quickFar", id, data: quick },
+      } as MessageEvent);
+      fakeWorker.onmessage?.({
+        data: { kind: "near", id, data: near },
+      } as MessageEvent);
+      for (let i = 0; i < 64; i++) {
+        now += 10;
+        exterior.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+        if (!exterior.assembling(pose.id)) break;
+      }
+      // Let warmEntry's shader pass finish so waitingShaders clears and only waitingPipelines holds near.
+      for (let i = 0; i < 300 && enqueue.mock.calls.length === 0; i++) {
+        notifyFramePassed(scene);
+        await Promise.resolve();
+        await Promise.resolve();
+      }
+      exterior.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+      const root = exterior.root(pose.id)!;
+      const quickMesh = scene.getMeshByName("station-exterior:far:quick")!;
+      const shell = scene.getMeshByName("station-exterior:shell")!;
+      // Root stays enabled so quickFar holds the view while near waits for WebGPU pipelines.
+      expect(enqueue).toHaveBeenCalled();
+      expect(enqueueShadowCasters).toHaveBeenCalled();
+      expect(ensureMeshReady).toHaveBeenCalled();
+      expect(root.isEnabled(false)).toBe(true);
+      expect(quickMesh.isEnabled()).toBe(true);
+      expect(shell.isEnabled()).toBe(false);
+
+      if (releaseByReady) {
+        ready = true;
+        now += 16;
+        exterior.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+        expect(shell.isEnabled()).toBe(true);
+        // Once shown, never hide again even if ensureMeshReady returns false.
+        ready = false;
+        now += 16;
+        exterior.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+        expect(shell.isEnabled()).toBe(true);
+      } else {
+        // Low frame rate (~1 fps): still reveals via the 1.5 s wall-clock cap.
+        now += 800;
+        exterior.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+        expect(shell.isEnabled()).toBe(false);
+        now += 800;
+        exterior.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+        expect(shell.isEnabled()).toBe(true);
+      }
+    } finally {
+      nowSpy.mockRestore();
+      prewarm.dispose();
+      exterior.dispose();
+      engine.dispose();
+    }
+  };
+
+  await runWorkerArrival(true);
+  await runWorkerArrival(false);
 });

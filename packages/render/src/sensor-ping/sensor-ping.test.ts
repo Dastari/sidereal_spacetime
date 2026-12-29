@@ -236,7 +236,7 @@ it("on WebGPU warms sensor-ping pipelines asynchronously without target.render()
 
   try {
     // Trigger a ping BEFORE warmup finishes: update() must gate drawing while async pipelines compile.
-    expect(frame(11_000)).toBe(false);
+    expect(frame(10_016)).toBe(false);
     ensureRttFormat();
     attachMockEffects();
     expect(scene.customRenderTargets).toHaveLength(0);
@@ -253,7 +253,7 @@ it("on WebGPU warms sensor-ping pipelines asynchronously without target.render()
       resolvers.splice(0).forEach((r) => r());
       await Promise.resolve();
       await Promise.resolve();
-      if (frame(11_050 + i * 16)) break;
+      if (frame(10_032 + i * 16)) break;
     }
 
     // Once pipelines settle, the ping renders normally with zero synchronous target.render() warmup draws.
@@ -262,6 +262,113 @@ it("on WebGPU warms sensor-ping pipelines asynchronously without target.render()
     expect(scene.getMeshByName("sensor-ping-front")!.isEnabled()).toBe(true);
   } finally {
     renderSpy.mockRestore();
+    prewarm.dispose();
+    engine.dispose();
+  }
+});
+
+it("caps WebGPU ping gating by 150 ms at 5 fps / 1 fps so front, fog and answers start together, and cleans up on expiry while gated", () => {
+  const gas = {
+    density: 0.8,
+    glow: [0.4, 0.45, 0.5] as [number, number, number],
+    clearM: 60,
+    reachM: 300,
+  };
+  const makeStalledWebGPUWorld = () => {
+    const w = world();
+    const fakeEngine = w.engine as unknown as {
+      isWebGPU: boolean;
+      asynchronousPipelineCreation: boolean;
+      currentSampleCount: number;
+      _colorFormat: string;
+      _depthTextureFormat: string;
+      createRenderPipelineAsync: (
+        entries: readonly unknown[],
+      ) => Promise<GPURenderPipeline>[];
+    };
+    Object.defineProperty(w.engine, "isWebGPU", {
+      value: true,
+      configurable: true,
+    });
+    Object.defineProperty(w.engine, "currentSampleCount", {
+      value: 4,
+      configurable: true,
+    });
+    fakeEngine.asynchronousPipelineCreation = false;
+    fakeEngine._colorFormat = "rgba8unorm";
+    fakeEngine._depthTextureFormat = "depth24plus-stencil8";
+    // Never resolve async pipeline compilation so the gate must fall back by time.
+    fakeEngine.createRenderPipelineAsync = (entries) =>
+      entries.map(() => new Promise<GPURenderPipeline>(() => {}));
+    const prewarm = createWebGPUPipelinePrewarm(w.scene);
+    prewarm.markFirstFrameReady();
+    const rock = w.thing("rock");
+    answersPing(rock.root, "rock");
+    return { ...w, prewarm, rock };
+  };
+
+  // At 60 fps, 10 fps, 5 fps, and 1 fps when pipelines never settle, the gate
+  // caps delay at 150 ms from ping start (keeping the wave's own clock) and
+  // starts front, fog, and answers together.
+  for (const stepMs of [16, 100, 200, 1000]) {
+    const { engine, scene, pings, frame, prewarm } = makeStalledWebGPUWorld();
+    try {
+      let t = 10_000;
+      let drewAt: number | undefined;
+      for (let i = 0; i < 15; i++, t += stepMs) {
+        if (frame(t, { fog: gas })) {
+          drewAt = t;
+          break;
+        }
+        expect(pings.state.drawing).toBe(false);
+        expect(scene.getMeshByName("sensor-ping-front")!.isEnabled()).toBe(
+          false,
+        );
+        expect(scene.getMeshByName("sensor-ping-hologram")!.isEnabled()).toBe(
+          false,
+        );
+        expect(pingFogOf(scene).hue[3]).toBe(0);
+        expect(scene.customRenderTargets).toHaveLength(0);
+      }
+      expect(drewAt).toBeDefined();
+      expect(drewAt! - 10_000).toBeLessThanOrEqual(Math.max(150 + stepMs, 200));
+      expect(pings.state.drawing).toBe(true);
+      expect(pings.state.answers).toBe(1);
+      expect(scene.customRenderTargets).toHaveLength(1);
+      expect(scene.getMeshByName("sensor-ping-front")!.isEnabled()).toBe(true);
+      expect(scene.getMeshByName("sensor-ping-hologram")!.isEnabled()).toBe(
+        true,
+      );
+      expect(pingFogOf(scene).hue[3]).toBe(1);
+      expect(pingFogOf(scene).fade[0]).toBeGreaterThan(0);
+    } finally {
+      prewarm.dispose();
+      engine.dispose();
+    }
+  }
+
+  // Ping expires while still gated (never drew): rest() must still undress and clear state.answers.
+  const { engine, scene, pings, frame, prewarm, rock } =
+    makeStalledWebGPUWorld();
+  try {
+    expect(frame(10_000, { fog: gas })).toBe(false);
+    expect(pings.state.drawing).toBe(false);
+    expect(pings.state.answers).toBe(1);
+    const target = scene.textures.find(
+      (t) => t.name === "sensor-ping-answers",
+    ) as RenderTargetTexture;
+    expect(
+      rock.mesh.getMaterialForRenderPass(target.renderPassId),
+    ).toBeDefined();
+
+    expect(frame(17_000, { fog: gas })).toBe(false);
+    expect(pings.state).toMatchObject({ drawing: false, answers: 0 });
+    expect(scene.customRenderTargets).toHaveLength(0);
+    expect(pingFogOf(scene).hue[3]).toBe(0);
+    expect(
+      rock.mesh.getMaterialForRenderPass(target.renderPassId),
+    ).toBeUndefined();
+  } finally {
     prewarm.dispose();
     engine.dispose();
   }

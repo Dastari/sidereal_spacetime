@@ -381,6 +381,7 @@ export function createStudyCrewOutfit(
         });
         const repaint = (palette: Record<string, string>) =>
           swatches.forEach((paint) => paint(palette));
+        const initialPaletteKey = paletteKey;
         const initial = garmentPalette(appearance, request.id, request.palette);
         repaint(initial);
         paintCheckBand(request.id, meshes);
@@ -434,6 +435,15 @@ export function createStudyCrewOutfit(
           for (let i = 0; i < meshes.length; i++) {
             meshes[i]!.setEnabled(enabled[i]!);
           }
+        }
+        if (paletteKey !== initialPaletteKey) {
+          const latest = garmentPalette(
+            appearance,
+            request.id,
+            request.palette,
+          );
+          registry.setPalette(latest);
+          repaint(latest);
         }
         active.get(slot)?.dispose();
         const garmentRegions =

@@ -114,6 +114,9 @@ export function createStationRock(
       builder.checkStalls();
       return !!near || builder.unavailable;
     },
+    get visible() {
+      return !!far || !!near;
+    },
     get failed() {
       return !gaveUp && failed;
     },

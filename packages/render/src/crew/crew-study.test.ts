@@ -1494,6 +1494,78 @@ describe("immutable provisional crew study", () => {
       engine.dispose();
     }
   });
+
+  it("repaints the latest palette when an attachment colour changes during WebGPU prewarm", async () => {
+    const { scene, engine, crew } = await load();
+    engine.getDeltaTime = () => 16;
+    scene.useConstantAnimationDeltaTime = true;
+    const { createWebGPUPipelinePrewarm } =
+      await import("../webgpu-pipeline-prewarm");
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    Object.defineProperty(prewarm, "supported", { value: true });
+    let ready = false;
+    const ensureMeshReady = vi.fn(() => ready);
+    prewarm.enqueueShadowCasters = vi.fn(() => 1);
+    prewarm.ensureMeshReady = ensureMeshReady;
+    prewarm.pendingForTag = vi.fn(() => ({
+      queued: ready ? 0 : 1,
+      inFlight: 0,
+      total: ready ? 0 : 1,
+      names: ready ? [] : ["helmet"],
+    }));
+    const outfit = createStudyCrewOutfit(scene, crew, {
+      face: false,
+      load: (url) =>
+        SceneLoader.LoadAssetContainerAsync(
+          "",
+          urlBytes(url),
+          scene,
+          undefined,
+          ".glb",
+        ),
+    });
+    try {
+      scene.render();
+      outfit.apply({
+        hairStyle: "none",
+        suit: "#cc2222",
+        equippedComponents: { helmet: "wardrobe-suit-helmet" },
+      });
+      await vi.waitFor(() =>
+        expect(ensureMeshReady.mock.calls.length).toBeGreaterThan(0),
+      );
+      // Change palette on the same slot while the helmet is still held in prewarm.
+      outfit.apply({
+        hairStyle: "none",
+        suit: "#22cc44",
+        equippedComponents: { helmet: "wardrobe-suit-helmet" },
+      });
+      ready = true;
+      for (let i = 0; i < 6 && outfit.pending > 0; i++) {
+        scene.render();
+        await Promise.resolve();
+        await Promise.resolve();
+      }
+      await vi.waitFor(() => expect(outfit.pending).toBe(0), { timeout: 1000 });
+      const suitPrimary = crew.root
+        .getChildMeshes()
+        .map((m) => m.material)
+        .find(
+          (mat): mat is PBRMaterial =>
+            mat instanceof PBRMaterial &&
+            mat.name.includes("crew.suit_primary"),
+        );
+      expect(suitPrimary).toBeDefined();
+      expect(suitPrimary!.albedoColor.g).toBeGreaterThan(
+        suitPrimary!.albedoColor.r,
+      );
+    } finally {
+      prewarm.dispose();
+      outfit.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  });
 });
 
 it("resolves every explicit study hairstyle unchanged for either body, mode and state, while invalid ids fail", () => {

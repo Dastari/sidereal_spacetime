@@ -5,6 +5,7 @@ import {
   createFirstViewPipelineLatch,
   pausePartialDraws,
   shouldRearmEntryGate,
+  stepPrepareEva,
   unreadyParts,
 } from "./first-frame-gate";
 
@@ -50,13 +51,40 @@ it("is patient as long as parts get ready, and tells how many are", () => {
   warn.mockRestore();
 });
 
-it("does not blame a part for one long frame", () => {
+it("does not blame a part for one long frame, but still opens at the absolute 20 s limit", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const gate = createFirstFrameGate({ isReady: () => false }, 5000, () => [
     "hull",
   ]);
   expect(gate.open(0)).toBe(false);
-  // A shader compiler held the page for twenty seconds.
-  expect(gate.open(20_000)).toBe(false);
+  // One 10 s shader-compile frame exceeds 5 s patience but stays under the 20 s absolute cap.
+  expect(gate.open(10_000)).toBe(false);
+  expect(warn).not.toHaveBeenCalled();
+  // By 20 s of wall clock from the first drawable moment, the gate opens unconditionally.
+  expect(gate.open(20_000)).toBe(true);
+  expect(warn).toHaveBeenCalledWith(expect.stringMatching(/: hull$/));
+  warn.mockRestore();
+});
+
+it("enforces the absolute 20 s wall-clock limit even when parts make progress or frames take 2 s", () => {
+  for (const stepMs of [100, 2000]) {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let stationPending = true;
+    const gate = createFirstFrameGate({ isReady: () => false }, 20_000, () =>
+      stationPending ? ["crew", "station"] : ["crew"],
+    );
+    let openedAt: number | undefined;
+    for (let t = 0; t <= 30_000; t += stepMs) {
+      if (t >= 18_000) stationPending = false;
+      if (gate.open(t)) {
+        openedAt = t;
+        break;
+      }
+    }
+    expect(openedAt).toBe(20_000);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/: crew$/));
+    warn.mockRestore();
+  }
 });
 
 it("names files and shaders when no mesh waits", () => {
@@ -605,4 +633,70 @@ it("bounds interior suit preparation under the shared 2.5 s next-view limit and 
   expect(entry.open(5000)).toBe(true);
   expect(warn).not.toHaveBeenCalled();
   warn.mockRestore();
+});
+
+it("clears prepareEva on suit/space entry and after cover open so roof lamps strip back on deck", () => {
+  const suitUp = vi.fn(() => false);
+
+  // Entering in EVA or space (!interior) clears prepareEva without waiting for suitUp.
+  expect(
+    stepPrepareEva({
+      prepareEva: true,
+      firstFrame: true,
+      interior: false,
+      initialStateApplied: true,
+      crewPending: false,
+      viewReady: true,
+      webgpuPrewarm: true,
+      hasSuitMeshes: true,
+      suitUp,
+    }),
+  ).toBe(false);
+  expect(suitUp).not.toHaveBeenCalled();
+
+  // Entering indoors runs suitUp until it reports done.
+  expect(
+    stepPrepareEva({
+      prepareEva: true,
+      firstFrame: true,
+      interior: true,
+      initialStateApplied: true,
+      crewPending: false,
+      viewReady: true,
+      webgpuPrewarm: true,
+      hasSuitMeshes: true,
+      suitUp,
+    }),
+  ).toBe(true);
+  expect(suitUp).toHaveBeenCalledTimes(1);
+
+  suitUp.mockReturnValueOnce(true);
+  expect(
+    stepPrepareEva({
+      prepareEva: true,
+      firstFrame: true,
+      interior: true,
+      initialStateApplied: true,
+      crewPending: false,
+      viewReady: true,
+      webgpuPrewarm: true,
+      hasSuitMeshes: true,
+      suitUp,
+    }),
+  ).toBe(false);
+
+  // Once the first frame opens (even via timeout), prepareEva is always false.
+  expect(
+    stepPrepareEva({
+      prepareEva: true,
+      firstFrame: false,
+      interior: true,
+      initialStateApplied: true,
+      crewPending: true,
+      viewReady: false,
+      webgpuPrewarm: true,
+      hasSuitMeshes: true,
+      suitUp,
+    }),
+  ).toBe(false);
 });

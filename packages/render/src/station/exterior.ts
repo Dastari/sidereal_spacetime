@@ -2764,12 +2764,21 @@ export function createStationExteriors(
           !own.shadersReady &&
           (own.warmWaitFrames ?? 0) < 20;
         if (waitingShaders) own.warmWaitFrames = (own.warmWaitFrames ?? 0) + 1;
-        // On WebGPU after the loading cover opens, enqueue the finished exterior's shaders
-        // and pipelines before revealing `near` / starting fade-in (bounded by 1.5 s and 90 frames
-        // so low frame rates never extend an empty view). Under the cover (!opened), #2972/#2978
-        // entry readiness and first-view prewarm handle it directly; once shown, never hide again.
+        // On WebGPU after the loading cover opens, when a visible stand-in
+        // (`quickFar` or a visible `quickRock`) already holds the view, wait
+        // briefly for the finished exterior's shaders and pipelines before
+        // revealing `near` / starting fade-in (bounded by 1.5 s and 90 frames).
+        // Without a visible stand-in, enqueue prewarm asynchronously but reveal
+        // immediately so the station is never empty. Under the cover (!opened),
+        // #2972/#2978 entry readiness and first-view prewarm handle it directly;
+        // once shown, never hide again.
         const prewarm = getWebGPUPipelinePrewarm(scene);
         const rockReady = !built?.rock || built.rock.ready;
+        const hasStandIn =
+          (!!own.quickFar &&
+            !own.quickFar.isDisposed() &&
+            own.quickFar.isEnabled(false)) ||
+          !!own.quickRock?.visible;
         const needsArrivalPipelines =
           !!built &&
           !own.shown &&
@@ -2783,9 +2792,10 @@ export function createStationExteriors(
           !own.pipelinesReady;
         if (needsArrivalPipelines && rockReady) {
           if (!own.warmed) warmEntry(pose.id, own, false);
-          stepEntryPipelines(own);
+          if (hasStandIn) stepEntryPipelines(own);
         }
-        const waitingPipelines = needsArrivalPipelines && !own.pipelinesReady;
+        const waitingPipelines =
+          needsArrivalPipelines && hasStandIn && !own.pipelinesReady;
         if (!built || waitingShaders || waitingPipelines) {
           const hangar = hangars.get(pose.id);
           if (hangar?.alone && !inside && !hidden && own.fromWorker) {

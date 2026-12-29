@@ -174,8 +174,10 @@ export function createSensorPings(scene: Scene) {
     lookAt = -Infinity,
     drawing = false,
     gateFrames = 0,
+    gateStartedMs: number | undefined,
     lastSize = "";
   const MAX_PING_GATE_FRAMES = 12;
+  const MAX_PING_GATE_MS = 150;
   const MAX_WARM_PIPELINE_WAIT = 60;
   const dressed = new Map<Mesh, ShaderMaterial>();
 
@@ -398,8 +400,10 @@ export function createSensorPings(scene: Scene) {
     hull = new Array<number>(MOST_PINGS * 4).fill(0),
     foes = new Array<number>(MOST_FOES * 4).fill(0);
   function rest() {
-    if (!drawing) return false;
+    const wasDrawing = drawing;
     drawing = false;
+    gateFrames = 0;
+    gateStartedMs = undefined;
     made?.front.setEnabled(false);
     made?.sheet.setEnabled(false);
     const list = scene.customRenderTargets,
@@ -409,7 +413,7 @@ export function createSensorPings(scene: Scene) {
     if (made?.target) made.target.renderList = [];
     fog.hue[3] = 0;
     fog.fade.fill(0);
-    return true;
+    return wasDrawing;
   }
   // Synchronous WebGL can report ready on the very call that built the
   // program. Yield before trying another variant or drawing the samples.
@@ -564,7 +568,7 @@ export function createSensorPings(scene: Scene) {
     /** In a quiet moment, one small step a picture: the first ping then has nothing new to build. At the helm the
      * picture of numbers gets its full size too, as long as nobody pings it takes only memory. True when all is there. */
     prepare(atHelm = false): boolean {
-      if (drawing) return false;
+      if (drawing || gateFrames > 0) return false;
       if (!warmed) {
         steps ??= warmUp();
         warmed = !!steps.next().done;
@@ -592,7 +596,6 @@ export function createSensorPings(scene: Scene) {
               .sort((a, b) => a.ageS - b.ageS)
               .slice(0, MOST_PINGS);
       if (!now.length || !camera) {
-        gateFrames = 0;
         return rest();
       }
       made ??= make();
@@ -666,6 +669,17 @@ export function createSensorPings(scene: Scene) {
         how.set(plain ? 1 : 0, calm, fine, ahead.y > -0.35 ? 1 : 0),
       );
       const lit = drawn.some((light) => light > 0.001);
+      const oldestAgeMs = now[now.length - 1]!.ageS * 1000;
+      if (gateStartedMs !== undefined && f.nowMs < gateStartedMs) {
+        gateStartedMs = undefined;
+      }
+      const gateWaitedMs =
+        gateStartedMs === undefined ? 0 : f.nowMs - gateStartedMs;
+      const canGate =
+        !drawing &&
+        gateFrames < MAX_PING_GATE_FRAMES &&
+        oldestAgeMs < MAX_PING_GATE_MS &&
+        gateWaitedMs < MAX_PING_GATE_MS;
       if (hologram && target) {
         if (f.nowMs - lookAt > LOOK_AGAIN_MS || f.nowMs < lookAt || !drawing) {
           lookAt = f.nowMs;
@@ -715,11 +729,7 @@ export function createSensorPings(scene: Scene) {
           ),
         );
         const prewarm = getWebGPUPipelinePrewarm(scene);
-        if (
-          prewarm?.supported &&
-          !drawing &&
-          gateFrames < MAX_PING_GATE_FRAMES
-        ) {
+        if (prewarm?.supported && canGate) {
           const wantSheet = target.renderList!.length > 0;
           const mainMeshes = [
             ...(lit ? [front] : []),
@@ -731,6 +741,7 @@ export function createSensorPings(scene: Scene) {
             !wantSheet ||
             prewarm.ensureTargetReady(target.renderList!, target, "eva");
           if (!mainReady || !answersReady) {
+            gateStartedMs ??= f.nowMs;
             gateFrames++;
             front.setEnabled(false);
             sheet.setEnabled(false);
@@ -745,11 +756,11 @@ export function createSensorPings(scene: Scene) {
         const prewarm = getWebGPUPipelinePrewarm(scene);
         if (
           prewarm?.supported &&
-          !drawing &&
+          canGate &&
           lit &&
-          gateFrames < MAX_PING_GATE_FRAMES &&
           !prewarm.ensureMeshReady([front], "eva")
         ) {
+          gateStartedMs ??= f.nowMs;
           gateFrames++;
           front.setEnabled(false);
           fog.hue[3] = 0;
@@ -758,6 +769,7 @@ export function createSensorPings(scene: Scene) {
         }
       }
       gateFrames = 0;
+      gateStartedMs = undefined;
       front.setEnabled(lit);
       drawing = true;
       return true;

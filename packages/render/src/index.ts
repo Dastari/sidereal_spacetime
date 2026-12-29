@@ -478,6 +478,7 @@ import {
   createFirstFrameGate,
   pausePartialDraws,
   shouldRearmEntryGate,
+  stepPrepareEva,
   unreadyParts,
 } from "./first-frame-gate";
 import { droneActions } from "./station-drones/actions";
@@ -1406,8 +1407,9 @@ async function buildWorld(
       suitMeshes.length &&
       (!(state.interior && state.interiorScope) ||
         !shaderBudget(scene).due("background"))
-    )
-      suitUp(SUIT_MS);
+    ) {
+      if (suitUp(SUIT_MS)) prepareEva = false;
+    }
     // Preparing only at charge was too late for the very first frame.
     // A drive at rest can build these variants before it has a destination.
     if (near && nowMs >= quietAt) {
@@ -5185,17 +5187,21 @@ async function buildWorld(
       loadProgress.begin("finish");
       loadProgress.advance("finish", waiting.part, undefined, waiting.parts);
     }
-    if (
-      firstFrame &&
-      initialStateApplied &&
-      !crewOutfit?.pending &&
-      viewReadyForEntry() &&
-      state.interior &&
-      (prepareEva || (worldPipelinePrewarm.supported && suitMeshes.length > 0))
-    ) {
+    if (firstFrame) {
       // The uniform can arrive after the initial readiness pass, already
-      // under cabin lights. Give it the real exterior lights in small steps.
-      prepareEva = !suitUp(LOAD_SLICE_MS);
+      // under cabin lights. Give it the real exterior lights in small steps
+      // indoors, and clear the flag immediately on outside/suit entry.
+      prepareEva = stepPrepareEva({
+        prepareEva,
+        firstFrame,
+        interior: state.interior,
+        initialStateApplied,
+        crewPending: !!crewOutfit?.pending,
+        viewReady: viewReadyForEntry(),
+        webgpuPrewarm: worldPipelinePrewarm.supported,
+        hasSuitMeshes: suitMeshes.length > 0,
+        suitUp: () => suitUp(LOAD_SLICE_MS),
+      });
     }
     if (
       firstFrame &&
@@ -5208,6 +5214,7 @@ async function buildWorld(
         kickBack?.();
       }
       firstFrame = false;
+      prepareEva = false;
       markSceneOpened(scene, frameStarted);
       reportDeckShown();
       stationExteriors.stopLoading();
