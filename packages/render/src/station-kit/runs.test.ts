@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { floorBorder, floorTiles, hallFloor, wallRun } from "./runs";
+import {
+  floorBorder,
+  floorTiles,
+  hallFloor,
+  lowRun,
+  wallRun,
+  withLamps,
+} from "./runs";
 
 it("paints nothing round a floor and lays tread only at the doors of a works (#775)", () => {
   const walls = [
@@ -81,4 +88,30 @@ it("puts no pilaster, no grille and nothing for hands behind furniture", () => {
       }
     }
   expect(seen).toBeGreaterThan(100);
+});
+
+it("gives a wall that a post makes shorter its lamps back, on free plates (#3014)", () => {
+  const screen = [2.75, 7.08] as const,
+    lit = (run: { id: string }[]) =>
+      run.filter(({ id }) => /^face\.(rib|low\.lamp)\./.test(id)).length;
+  for (let seed = 1; seed < 60; seed++)
+    for (const low of [false, true]) {
+      const run = low
+          ? lowRun(15.4, seed, 16)
+          : wallRun(15.4, seed, "public", [screen]),
+        more = withLamps(run, 1, low ? [] : [screen]);
+      expect(more.reduce((sum, { length }) => sum + length, 0)).toBeCloseTo(
+        15.4,
+      );
+      // A wall that is full of other things stays as it is.
+      expect(lit(more) - lit(run)).toBe(more === run ? 0 : 1);
+      if (!low && more !== run) {
+        expect(more.at(-1)!.id).toMatch(/^face\.wall\./);
+        for (const { id, at, length } of more)
+          if (id === "face.rib.1")
+            expect(at >= screen[1] || at + length <= screen[0]).toBe(true);
+      }
+    }
+  // The only plate of a short wall takes it, if nothing else is left.
+  expect(lit(withLamps(lowRun(3, 1, 3), 1))).toBe(1);
 });
