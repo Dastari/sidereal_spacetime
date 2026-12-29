@@ -110,6 +110,7 @@ export function paintAhead(scene: Scene) {
   let head = 0,
     now: Stand | undefined,
     pictures = 0,
+    closed = false,
     early: Stand[] = [];
   const end = () => {
     now?.stand.dispose(false, false);
@@ -197,15 +198,20 @@ export function paintAhead(scene: Scene) {
       }
     },
     /** For the few shaders of the shared surfaces (#2969): all at once, while the loading screen stands before the
-     * ship. It waits for them like for every other mesh of the scene. */
-    async askNow(wears: readonly Wears[]) {
+     * ship. It waits for them like for every other mesh of the scene. In play they take their turn like the others. */
+    async askEarly(wears: readonly Wears[]) {
+      if (budget.covered === false) return void waiting.push(...wears);
+      // The lamps of the scene decide which shader it is, and they may come after the ship.
+      await framePassed(scene);
+      if (closed) return;
       for (const one of wears) {
         const made = standIn(one);
-        if (made && !isUp(made)) early.push(made);
+        if (made && !isUp(made, budget.covered)) early.push(made);
       }
       while (early.length) {
         await framePassed(scene);
-        early = early.filter((made) => !isUp(made));
+        // Until the screen opens the lamps can still change.
+        early = early.filter((made) => !isUp(made, budget.covered));
       }
     },
     /** Call in each picture. `urgent` bypasses background pauses once a ship is actually damaged. */
@@ -234,6 +240,7 @@ export function paintAhead(scene: Scene) {
       }
     },
     dispose() {
+      closed = true;
       waiting.length = 0;
       head = 0;
       for (const { stand } of early) stand.dispose(false, false);
@@ -254,8 +261,8 @@ export function paintAhead(scene: Scene) {
     if (isReady(now) || ++pictures > MOST_PICTURES) end();
   }
   /** Then it has done its work. */
-  function isUp(made: Stand) {
-    if (!isReady(made)) return false;
+  function isUp(made: Stand, keep = false) {
+    if (!isReady(made) || keep) return false;
     made.stand.dispose(false, false);
     return true;
   }

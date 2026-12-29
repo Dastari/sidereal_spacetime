@@ -704,15 +704,24 @@ export async function loadPrefabShipPresentation(
       for (const mesh of emissive) includeGlowMesh(mesh);
     };
     adapt();
-    // (#2969) The one material of the solid parts has few shaders. The one of a torn hull is made with them.
-    const torn = paintAhead(scene);
-    void torn.askNow(
-      view.root
-        .getChildMeshes()
-        .filter(surfaceOf)
-        .map((mesh) => ({ mesh, role: mesh.metadata.role, coloured: true })),
-    );
-    cleanups.push(() => torn.dispose());
+    // (#2969) The one material of the solid parts has few shaders. The one of a torn hull is made with them behind the
+    // loading screen, and when the ship is built again in play it waits for quiet.
+    const solid = view.root.getChildMeshes().filter(surfaceOf);
+    if (solid.length) {
+      const torn = paintAhead(scene);
+      void torn.askEarly(
+        solid.map((mesh) => ({
+          mesh,
+          role: mesh.metadata.role,
+          coloured: true,
+        })),
+      );
+      const turns = scene.onBeforeRenderObservable.add(() => torn.step());
+      cleanups.push(() => {
+        scene.onBeforeRenderObservable.remove(turns);
+        torn.dispose();
+      });
+    }
     const driveLights = new Map<
       TransformNode,
       ReturnType<typeof batchDriveLights>
