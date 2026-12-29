@@ -5,6 +5,7 @@ import { chatInbox } from "./player-chat";
 import { createFrameReport } from "./frame-report";
 import { usePolledState } from "./polled-state";
 import {
+  bindMovementSyncFlush,
   createMovementSync,
   shipPromptKey,
   stationPromptKey,
@@ -911,7 +912,9 @@ export default function App({
     [interior, setInterior] = useState(true),
     [outsideViewHint, setOutsideViewHint] = useState(false);
   const [movementSync] = useState(() =>
-    createMovementSync(() => refresh((v) => v + 1)),
+    createMovementSync(() => refresh((v) => v + 1), {
+      onFlush: () => flushSync(() => refresh((v) => v + 1)),
+    }),
   );
   const movementSyncCaptured = useRef(false);
   const [vistaId, setVistaId] = useState(() => DEFAULT_SPACE_VISTA);
@@ -9498,6 +9501,9 @@ export default function App({
     }, 100);
     return () => window.clearInterval(id);
   }, [hasActiveBuildQueue, builder, developer]);
+  // Flush any waiting fast-path update synchronously before input handlers
+  // (keys, clicks, context menu) and when returning to a visible tab.
+  useEffect(() => bindMovementSyncFlush(movementSync), [movementSync]);
   // Physically held keys outlive an input-effect re-run (see retainsHeldInput).
   useEffect(listenForPlayer, []);
   useEffect(
@@ -10038,6 +10044,7 @@ export default function App({
         send();
         return true;
       }
+      if (!repeat) movementSync.flush();
       const once = (run: () => void) => {
         if (!repeat) run();
         return true;
@@ -10403,6 +10410,7 @@ export default function App({
         gui.current?.blocked()
       )
         return;
+      movementSync.flush();
       if (id === "reload") {
         void input.reload();
         return true;

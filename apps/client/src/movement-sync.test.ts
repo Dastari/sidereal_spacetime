@@ -6,6 +6,7 @@ import type { SceneState } from "@sidereal/render";
 import { createAutopilot, createShipRoute } from "./autopilot";
 import { createCrewWork } from "./crew-work";
 import {
+  bindMovementSyncFlush,
   createMovementSync,
   FULL_SYNC_BOUND_MS,
   MOVEMENT_FAST_TABLES,
@@ -126,14 +127,14 @@ function makeFixture(overrides: Partial<MovementSyncContext> = {}) {
     },
   ];
   const propellant = [
-    { id: "p-1", shipId: "ship-1", remainingL: 200, capacityL: 200 },
+    { id: "p-1", shipId: "ship-1", remainingL: 180, capacityL: 200 },
   ];
   const tanks = [
     {
       id: "t-1",
       shipId: "ship-1",
       mountId: "mount:tank-1",
-      remainingL: 200,
+      remainingL: 180,
       capacityL: 200,
     },
   ];
@@ -472,15 +473,16 @@ describe("createMovementSync", () => {
     f.ships[0] = { ...f.ships[0]!, x: 130, tick: 13n };
     expect(sync.tryHandle(new Set(["ownShips"]))).toBe(false);
 
-    // Re-arm, swallow a tick, then cancel via full run (disarm / capture / dispose).
+    // Re-arm, swallow a tick: disarm() does NOT clear the bound; only capture() or dispose() does.
     sync.capture(f.ctx);
     f.ships[0] = { ...f.ships[0]!, x: 140, tick: 14n };
     expect(sync.tryHandle(new Set(["ownShips"]))).toBe(true);
     expect(timers.tasks.size).toBe(1);
     sync.disarm();
+    expect(timers.tasks.size).toBe(1);
+    sync.capture(f.ctx);
     expect(timers.tasks.size).toBe(0);
 
-    sync.capture(f.ctx);
     f.ships[0] = { ...f.ships[0]!, x: 150, tick: 15n };
     expect(sync.tryHandle(new Set(["ownShips"]))).toBe(true);
     expect(timers.tasks.size).toBe(1);
@@ -543,7 +545,7 @@ describe("createMovementSync", () => {
     ).toBe(true);
     // Helm fuel & ship pose updated immediately; inventory.shipFuel and field audio await bound.
     expect(f.live.current.uiState.shipHud?.propellant?.remainingL).toBe(140);
-    expect(f.live.current.uiState.inventory?.shipFuel?.remainingL).toBe(200);
+    expect(f.live.current.uiState.inventory?.shipFuel?.remainingL).toBe(180);
     expect(timers.tasks.size).toBe(1);
 
     // At 250 ms the bound fires and delivers both derived values to screen & sound.
@@ -899,6 +901,304 @@ describe("createMovementSync", () => {
 
     it.each(cases)("$id: $finding", ({ verify }) => {
       verify();
+    });
+  });
+
+  // Reviewer's round-2 proofs (R2-1, R2-2, R2-3) and input entrance flush.
+  describe("PR #3098 round-2 proofs (R2-1, R2-2, R2-3) and input flush", () => {
+    it("R2-1: disarm() on untracked commits or pause never cancels the 250 ms bound; visibilitychange to visible flushes immediately", () => {
+      const timers = makeFakeTimers();
+      const onBoundDue = vi.fn();
+      const onFlush = vi.fn();
+      const f = makeFixture();
+      const sync = createMovementSync(onBoundDue, {
+        setTimer: timers.setTimer,
+        clearTimer: timers.clearTimer,
+        onFlush: () => {
+          onFlush();
+          sync.capture(f.ctx);
+        },
+      });
+      sync.capture(f.ctx);
+
+      // Swallow a non-full fuel drop -> 250 ms bound armed.
+      f.propellant[0] = { ...f.propellant[0]!, remainingL: 140 };
+      expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(true);
+      expect(timers.tasks.size).toBe(1);
+
+      // Untracked React commit or pause calls disarm(): bound timer MUST survive.
+      sync.disarm();
+      expect(timers.tasks.size).toBe(1);
+      // Fast path is disarmed until next capture, while bound still fires on schedule.
+      f.propellant[0] = { ...f.propellant[0]!, remainingL: 130 };
+      expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(false);
+      timers.fireAll();
+      expect(onBoundDue).toHaveBeenCalledTimes(1);
+
+      // Tab returns to visible while a swallowed change is waiting -> flushes at once.
+      sync.capture(f.ctx);
+      f.propellant[0] = { ...f.propellant[0]!, remainingL: 120 };
+      expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(true);
+      expect(timers.tasks.size).toBe(1);
+
+      const docListeners = new Map<string, Set<EventListener>>();
+      const fakeDoc = {
+        hidden: true,
+        addEventListener: (type: string, fn: EventListener) => {
+          if (!docListeners.has(type)) docListeners.set(type, new Set());
+          docListeners.get(type)!.add(fn);
+        },
+        removeEventListener: (type: string, fn: EventListener) => {
+          docListeners.get(type)?.delete(fn);
+        },
+      };
+      const fakeWin = {
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      };
+      const unbind = bindMovementSyncFlush(
+        sync,
+        fakeWin as unknown as Window,
+        fakeDoc as unknown as Document,
+      );
+      // Still hidden -> does not flush.
+      for (const fn of docListeners.get("visibilitychange") ?? [])
+        fn({} as Event);
+      expect(onFlush).not.toHaveBeenCalled();
+      expect(timers.tasks.size).toBe(1);
+
+      // Visible -> pulls the waiting bound forward immediately and clears timer via capture.
+      fakeDoc.hidden = false;
+      for (const fn of docListeners.get("visibilitychange") ?? [])
+        fn({} as Event);
+      expect(onFlush).toHaveBeenCalledTimes(1);
+      expect(timers.tasks.size).toBe(0);
+      unbind();
+    });
+
+    it("R2-2: bound timer is armed before any mutation or throwing callback", () => {
+      const timers = makeFakeTimers();
+      const onBoundDue = vi.fn();
+      const f = makeFixture({
+        updateGui: () => {
+          throw new Error("boom");
+        },
+      });
+      const sync = createMovementSync(onBoundDue, {
+        setTimer: timers.setTimer,
+        clearTimer: timers.clearTimer,
+      });
+      sync.capture(f.ctx);
+
+      f.propellant[0] = { ...f.propellant[0]!, remainingL: 120 };
+      expect(() => sync.tryHandle(new Set(["ownShipPropellant"]))).toThrow(
+        "boom",
+      );
+      // Even though updateGui threw, the 250 ms bound is armed and fast path is disarmed.
+      expect(timers.tasks.size).toBe(1);
+      expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(false);
+      timers.fireAll();
+      expect(onBoundDue).toHaveBeenCalledTimes(1);
+    });
+
+    it("R2-3: stationPromptKey covers ways.near, ways.call() and ways.door(), and full->non-full tank is not swallowed", () => {
+      const farWays = {
+        near: [],
+        call: () => ({
+          id: "lift",
+          label: "Call lift",
+          distanceM: 5.0,
+          reachM: 2.5,
+        }),
+        door: () => undefined,
+        lift: undefined,
+        staff: undefined,
+        hangarLock: undefined,
+        notice: undefined,
+        scene: {
+          lifts: [{ liftId: "lift-1" }],
+          doors: [{ wayId: "door-1" }],
+        },
+      } as unknown as Parameters<typeof stationPromptKey>[0];
+      const nearWays = {
+        ...farWays,
+        near: [
+          { sort: "link", id: "lift-1" },
+          { sort: "door", id: "door-1" },
+        ],
+        call: () => ({
+          id: "lift",
+          label: "Open lift",
+          distanceM: 1.2,
+          reachM: 2.5,
+        }),
+        door: () => ({
+          id: "door",
+          label: "Crank open",
+          distanceM: 1.0,
+          reachM: 2.0,
+        }),
+      } as unknown as Parameters<typeof stationPromptKey>[0];
+      const flippedDoorWays = {
+        ...nearWays,
+        door: () => ({
+          id: "door",
+          label: "Crank shut",
+          distanceM: 1.0,
+          reachM: 2.0,
+        }),
+      } as unknown as Parameters<typeof stationPromptKey>[0];
+
+      const kFar = stationPromptKey(farWays, undefined);
+      const kNear = stationPromptKey(nearWays, undefined);
+      const kFlipped = stationPromptKey(flippedDoorWays, undefined);
+      expect(kNear).not.toBe(kFar);
+      expect(kFlipped).not.toBe(kNear);
+
+      // Pure distance jitter while remaining in reach with identical offers keeps key stable.
+      const jitterWays = {
+        ...nearWays,
+        call: () => ({
+          id: "lift",
+          label: "Open lift",
+          distanceM: 1.1,
+          reachM: 2.5,
+        }),
+        door: () => ({
+          id: "door",
+          label: "Crank open",
+          distanceM: 0.9,
+          reachM: 2.0,
+        }),
+      } as unknown as Parameters<typeof stationPromptKey>[0];
+      expect(stationPromptKey(jitterWays, undefined)).toBe(kNear);
+
+      // Full -> non-full tank transition must NOT be swallowed when a refuel hint can be shown.
+      const f = makeFixture();
+      f.propellant[0] = {
+        ...f.propellant[0]!,
+        remainingL: 200,
+        capacityL: 200,
+      };
+      f.tanks[0] = { ...f.tanks[0]!, remainingL: 200, capacityL: 200 };
+      f.live.current.uiState = {
+        ...f.live.current.uiState,
+        shipHud: {
+          ...f.live.current.uiState.shipHud!,
+          propellant: { ...f.propellant[0]! },
+        },
+        inventory: {
+          ...f.live.current.uiState.inventory!,
+          shipFuel: buildShipFuelState(f.db as never, {
+            shipId: "ship-1",
+            owned: true,
+          }),
+        },
+      };
+      const sync = createMovementSync();
+      sync.capture(f.ctx);
+      f.propellant[0] = {
+        ...f.propellant[0]!,
+        remainingL: 199,
+        capacityL: 200,
+      };
+      expect(sync.tryHandle(new Set(["ownShipPropellant"]))).toBe(false);
+    });
+
+    it("flushes waiting swallowed changes at the entrance of key, click and context inputs (ignoring key repeat)", () => {
+      const timers = makeFakeTimers();
+      const order: string[] = [];
+      const f = makeFixture();
+      const sync = createMovementSync(() => order.push("timer"), {
+        setTimer: timers.setTimer,
+        clearTimer: timers.clearTimer,
+        onFlush: () => {
+          order.push("flush");
+          sync.capture(f.ctx);
+        },
+      });
+      sync.capture(f.ctx);
+
+      const winCapture = new Map<string, EventListener[]>();
+      const winBubble = new Map<string, EventListener[]>();
+      const fakeWin = {
+        addEventListener: (
+          type: string,
+          fn: EventListener,
+          capture?: boolean,
+        ) => {
+          const map = capture ? winCapture : winBubble;
+          if (!map.has(type)) map.set(type, []);
+          map.get(type)!.push(fn);
+        },
+        removeEventListener: (
+          type: string,
+          fn: EventListener,
+          capture?: boolean,
+        ) => {
+          const map = capture ? winCapture : winBubble;
+          const list = map.get(type);
+          if (!list) return;
+          const idx = list.indexOf(fn);
+          if (idx >= 0) list.splice(idx, 1);
+        },
+      };
+      const fakeDoc = {
+        hidden: false,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      };
+      const dispatch = (type: string, event: Record<string, unknown> = {}) => {
+        for (const fn of winCapture.get(type) ?? [])
+          fn(event as unknown as Event);
+        for (const fn of winBubble.get(type) ?? [])
+          fn(event as unknown as Event);
+      };
+
+      const unbind = bindMovementSyncFlush(
+        sync,
+        fakeWin as unknown as Window,
+        fakeDoc as unknown as Document,
+      );
+      // Register game input handlers AFTER bindMovementSyncFlush, as App.tsx does.
+      fakeWin.addEventListener("keydown", () => order.push("handle-key"));
+      fakeWin.addEventListener("pointerdown", () => order.push("handle-click"));
+      fakeWin.addEventListener("contextmenu", () =>
+        order.push("handle-context"),
+      );
+
+      // Key repeat while holding movement key does NOT flush.
+      f.ships[0] = { ...f.ships[0]!, x: 110, tick: 11n };
+      expect(sync.tryHandle(new Set(["ownShips"]))).toBe(true);
+      dispatch("keydown", { key: "w", repeat: true });
+      expect(order).toEqual(["handle-key"]);
+      expect(timers.tasks.size).toBe(1);
+
+      // Pressing E / hotkey (repeat: false) flushes BEFORE the handler runs.
+      order.length = 0;
+      dispatch("keydown", { key: "e", repeat: false });
+      expect(order).toEqual(["flush", "handle-key"]);
+      expect(timers.tasks.size).toBe(0);
+
+      // Click flushes BEFORE click handler runs.
+      order.length = 0;
+      f.ships[0] = { ...f.ships[0]!, x: 120, tick: 12n };
+      expect(sync.tryHandle(new Set(["ownShips"]))).toBe(true);
+      dispatch("pointerdown");
+      expect(order).toEqual(["flush", "handle-click"]);
+
+      // Context menu flushes BEFORE context handler runs.
+      order.length = 0;
+      f.ships[0] = { ...f.ships[0]!, x: 130, tick: 13n };
+      expect(sync.tryHandle(new Set(["ownShips"]))).toBe(true);
+      dispatch("contextmenu");
+      expect(order).toEqual(["flush", "handle-context"]);
+
+      // With nothing waiting, input does NOT flush redundantly.
+      order.length = 0;
+      dispatch("pointerdown");
+      expect(order).toEqual(["handle-click"]);
+      unbind();
     });
   });
 });

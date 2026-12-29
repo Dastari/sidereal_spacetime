@@ -1,4 +1,6 @@
 import type { GameUIState } from "@sidereal/canvas-ui";
+import { shipTankNeedL } from "@sidereal/canvas-ui/ship-refuel";
+import { spareFuelL } from "@sidereal/content/ship-fuel";
 import type { CharacterRow, DbConnection, StationRow } from "@sidereal/net";
 import type { SceneState } from "@sidereal/render";
 import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
@@ -87,6 +89,7 @@ export interface MovementSyncOptions {
   boundMs?: number;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
+  onFlush?: () => void;
 }
 
 export interface MovementSyncContext {
@@ -258,18 +261,62 @@ function stableKey(value: unknown): string {
   return value ? JSON.stringify(value) : "";
 }
 
-/** Captures every station-side prompt, lift, staff, hangar and airlock UI edge
- * so any change under E or docking falls back to a full App run immediately. */
+function tipOfferKey(
+  offer:
+    | {
+        id?: string;
+        label?: string;
+        distanceM: number;
+        reachM: number;
+        refusal?: string;
+        run?: unknown;
+      }
+    | undefined,
+) {
+  if (!offer) return null;
+  return {
+    id: offer.id ?? null,
+    label: offer.label ?? null,
+    inReach: offer.distanceM <= offer.reachM,
+    refusal: offer.refusal ?? null,
+    run: offer.run ?? null,
+  };
+}
+
+/** Captures every station-side prompt, lift, staff, hangar, door, call-button
+ * and airlock UI edge so any change under E or docking falls back to a full
+ * App run immediately. */
 export function stationPromptKey(
   ways: ReturnType<typeof stationWaysView>,
   airlock: ReturnType<typeof stationAirlockAction>,
 ): string {
+  const near = (ways?.near ?? []).map(({ sort, id }) => {
+    const baseId = id.replace(/~b$/, "");
+    const offer = sort === "link" ? ways?.call(baseId) : ways?.door(baseId);
+    return { sort, id, offer: tipOfferKey(offer) };
+  });
+  const liftIds = new Set<string>();
+  for (const row of ways?.scene?.lifts ?? []) liftIds.add(row.liftId);
+  const doorIds = new Set<string>();
+  for (const row of ways?.scene?.doors ?? []) {
+    doorIds.add(row.wayId.replace(/~b$/, ""));
+  }
+  if (airlock?.hatchId) doorIds.add(airlock.hatchId.replace(/~b$/, ""));
+  const calls = [...liftIds]
+    .sort()
+    .map((id) => [id, tipOfferKey(ways?.call(id))]);
+  const doors = [...doorIds]
+    .sort()
+    .map((id) => [id, tipOfferKey(ways?.door(id))]);
   return JSON.stringify({
     lift: ways?.lift ?? null,
     staff: ways?.staff ?? null,
     hangarPad: ways?.hangarLock?.padId ?? null,
     notice: ways?.notice ?? null,
     airlock: airlock ?? null,
+    near,
+    calls,
+    doors,
   });
 }
 
@@ -525,9 +572,11 @@ export function createMovementSync(
     options?.clearTimer ??
     ((handle) =>
       globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>));
+  const onFlush = options?.onFlush;
 
   let armed = false;
   let boundTimer: unknown = undefined;
+  let pendingBound = false;
   let ctx: MovementSyncContext | undefined;
   let shipsSnap = new Map<string, ShipStructure>();
   let charsSnap = new Map<string, CharacterStructure>();
@@ -542,6 +591,7 @@ export function createMovementSync(
   }
 
   function scheduleBound() {
+    pendingBound = true;
     if (boundTimer !== undefined || !onBoundDue) return;
     boundTimer = setTimer(() => {
       boundTimer = undefined;
@@ -557,19 +607,37 @@ export function createMovementSync(
     dronesSnap = new Map();
   }
 
+  /** Stops future fast-path ticks without clearing any pending 250 ms bound;
+   * only capture() (a completed full effect) or dispose() clears the bound. */
   function disarm() {
     armed = false;
+  }
+
+  /** Pulls a waiting swallowed change forward immediately (e.g. before player
+   * input or when a hidden tab becomes visible). If the flush throws or skips
+   * capture (such as while paused), the bound timer stays armed. */
+  function flush(): boolean {
+    if (!pendingBound && boundTimer === undefined) return false;
+    armed = false;
     cancelBound();
+    try {
+      (onFlush ?? onBoundDue)?.();
+    } finally {
+      if (pendingBound) scheduleBound();
+    }
+    return true;
   }
 
   function dispose() {
     armed = false;
+    pendingBound = false;
     cancelBound();
     ctx = undefined;
     clearSnapshots();
   }
 
   function capture(next: MovementSyncContext) {
+    pendingBound = false;
     cancelBound();
     ctx = next;
     if (!next.eligible || !next.connection?.isActive) {
@@ -585,7 +653,7 @@ export function createMovementSync(
     armed = true;
   }
 
-  function tryHandle(tables: ReadonlySet<string>): boolean {
+  function tryHandleInner(tables: ReadonlySet<string>): boolean {
     if (!armed || !ctx || !ctx.eligible) return false;
     const c = ctx.connection;
     if (!c?.isActive) return false;
@@ -879,21 +947,50 @@ export function createMovementSync(
       }
     }
 
-    // 3. Ship propellant (helm fuel bar; inventory/refuel refreshes within <= 250 ms)
-    if (propChanged && nextUi.shipHud && nextActor.shipId) {
+    // 3. Ship propellant (helm fuel bar; empty, full<->non-full and spare-fuel
+    // edges run full App immediately so refuel shortcuts stay current)
+    if (propChanged && nextActor.shipId) {
       const nextProp =
         db.ownShipPropellant.shipId.find(nextActor.shipId) ?? undefined;
-      const prevProp = nextUi.shipHud.propellant;
-      if (
-        Boolean(nextProp) !== Boolean(prevProp) ||
-        (nextProp?.remainingL ?? 1) <= 0 !== (prevProp?.remainingL ?? 1) <= 0
-      )
+      const prevHudProp = nextUi.shipHud?.propellant;
+      const prevFuel = nextUi.inventory?.shipFuel;
+      const prevProp = prevHudProp ?? prevFuel;
+      if (nextUi.shipHud && Boolean(nextProp) !== Boolean(prevHudProp))
         return false;
-      nextUi = {
-        ...nextUi,
-        shipHud: { ...nextUi.shipHud, propellant: nextProp },
-      };
-      guiDirty = true;
+      if ((nextProp?.remainingL ?? 1) <= 0 !== (prevProp?.remainingL ?? 1) <= 0)
+        return false;
+      const refuelCanShow = !ctx.seated || Boolean(prevFuel);
+      if (refuelCanShow && prevProp && nextProp) {
+        const tankSpec = {
+          hasTank: prevFuel?.hasTank ?? true,
+          tankDestroyed: prevFuel?.tankDestroyed ?? false,
+        };
+        const prevFull =
+          shipTankNeedL({
+            ...tankSpec,
+            capacityL: prevProp.capacityL,
+            remainingL: prevProp.remainingL,
+          }) <= 1e-6;
+        const nextFull =
+          shipTankNeedL({
+            ...tankSpec,
+            capacityL: nextProp.capacityL,
+            remainingL: nextProp.remainingL,
+          }) <= 1e-6;
+        if (prevFull !== nextFull) return false;
+        const prevSpare =
+          spareFuelL(prevProp.capacityL, prevProp.remainingL) > 1e-6;
+        const nextSpare =
+          spareFuelL(nextProp.capacityL, nextProp.remainingL) > 1e-6;
+        if (prevSpare !== nextSpare) return false;
+      }
+      if (nextUi.shipHud) {
+        nextUi = {
+          ...nextUi,
+          shipHud: { ...nextUi.shipHud, propellant: nextProp },
+        };
+        guiDirty = true;
+      }
     }
 
     // 4. Ship afterburner (helm heat bar; active/locked toggle falls back immediately)
@@ -1203,7 +1300,10 @@ export function createMovementSync(
       soundDirty = true;
     }
 
-    // All checks passed — commit atomically, then arm the 250 ms hard bound.
+    // All checks passed — arm the hard 250 ms bound BEFORE mutating anything or
+    // invoking any callback that can throw, so a swallowed change can never be
+    // dropped without a full App run.
+    scheduleBound();
     if (nextSpot && nextSpotWithFoot) {
       ctx.spotNow.current.here = nextSpot;
       ctx.stationSpot.current = nextSpotWithFoot;
@@ -1237,9 +1337,55 @@ export function createMovementSync(
     if (guiDirty) {
       ctx.updateGui(nextUi);
     }
-    scheduleBound();
     return true;
   }
 
-  return { capture, disarm, dispose, tryHandle };
+  function tryHandle(tables: ReadonlySet<string>): boolean {
+    try {
+      return tryHandleInner(tables);
+    } catch (error) {
+      armed = false;
+      scheduleBound();
+      throw error;
+    }
+  }
+
+  return { capture, disarm, dispose, flush, tryHandle };
+}
+
+/** Flushes any waiting swallowed fast-path change synchronously at the entrance
+ * of discrete player input (keys, clicks, context actions) and when a hidden
+ * tab returns to visible. */
+export function bindMovementSyncFlush(
+  sync: Pick<ReturnType<typeof createMovementSync>, "flush">,
+  win: Pick<Window, "addEventListener" | "removeEventListener"> = window,
+  doc: Pick<
+    Document,
+    "addEventListener" | "removeEventListener" | "hidden"
+  > = document,
+): () => void {
+  const onKeyDown = (event: Event) => {
+    if ((event as KeyboardEvent).repeat) return;
+    sync.flush();
+  };
+  const onPointer = () => {
+    sync.flush();
+  };
+  const onVisibility = () => {
+    if (!doc.hidden) sync.flush();
+  };
+  win.addEventListener("keydown", onKeyDown, true);
+  win.addEventListener("pointerdown", onPointer, true);
+  win.addEventListener("pointerup", onPointer, true);
+  win.addEventListener("click", onPointer, true);
+  win.addEventListener("contextmenu", onPointer, true);
+  doc.addEventListener("visibilitychange", onVisibility);
+  return () => {
+    win.removeEventListener("keydown", onKeyDown, true);
+    win.removeEventListener("pointerdown", onPointer, true);
+    win.removeEventListener("pointerup", onPointer, true);
+    win.removeEventListener("click", onPointer, true);
+    win.removeEventListener("contextmenu", onPointer, true);
+    doc.removeEventListener("visibilitychange", onVisibility);
+  };
 }
