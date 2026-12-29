@@ -53,3 +53,35 @@ export function placeOnWay(
   out.h = exact.h + dh * k;
   return out;
 }
+
+/** The server counts even speed. A load gathers way and slows down on the same line, and is at both ends
+ * when the server says so: the second of the way that is drawn for this second. */
+export function gently(points: readonly WayPoint[], s: number) {
+  const first = points[0]!,
+    last = points[points.length - 1]!;
+  let from = first.s,
+    to = last.s;
+  for (const p of points) {
+    if (p.x !== first.x || p.y !== first.y) break;
+    from = p.s;
+  }
+  for (let i = points.length - 1; i >= 0; i--) {
+    const p = points[i]!;
+    if (p.x !== last.x || p.y !== last.y) break;
+    to = p.s;
+  }
+  const all = to - from,
+    u = s - from;
+  if (all <= 0 || u <= 0 || u >= all) return s;
+  const w = Math.min(0.45, 0.35 * all),
+    v = all / (all - w),
+    left = all - u;
+  return (
+    from +
+    (u < w
+      ? (v * u * u) / (2 * w)
+      : left < w
+        ? all - (v * left * left) / (2 * w)
+        : v * (u - w / 2))
+  );
+}

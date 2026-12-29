@@ -9,7 +9,7 @@ import {
   type Tint,
   type TractorDesign,
 } from "./beam";
-import { placeOnWay, type WayPlace, type WayPoint } from "./way";
+import { gently, placeOnWay, type WayPlace, type WayPoint } from "./way";
 export type { TractorDesign, WayPoint };
 
 /** A load that a ship brings into its hold, as the server says (`pullPath`). */
@@ -22,6 +22,8 @@ export interface TractorLoadState {
   points: readonly WayPoint[];
   /** When this phase began, by the clock of this page (ms). */
   startedMs: number;
+  /** The way ends on a crate in the hold, which takes it in. Nobody else is told where that is. */
+  stored?: boolean;
   /** The door it goes through: middle and outward direction, ship-local, and its opening (m). */
   door?: {
     x: number;
@@ -47,11 +49,16 @@ export interface TractorSceneState {
   design?: TractorDesign;
   tint?: Tint;
 }
-/** Seconds: to reach out, to close round the load, to let go, and how long before the door the second beam comes. */
-const REACH_S = 0.55,
-  GRIP_S = 0.5,
+/** Seconds: to reach out, to close round the load, to let go, and how quickly the beams at the door take over. */
+const REACH_S = 0.3,
+  GRIP_S = 0.4,
   GONE_S = 0.6,
-  HANDS_S = 1.6;
+  HANDS_S = 0.3,
+  /** A load goes into its crate in so many seconds. */
+  STORE_S = 0.3,
+  /** Everything outside floats at this height, and the middle of a load is so far over its foot. */
+  FLOAT_M = 0.9,
+  MIDDLE_M = 0.45;
 export const TRACTOR_BLUE: Tint = [0.16, 0.5, 1.25];
 const READY: Tint = [0.25, 1.05, 0.42],
   BROKEN: Tint = [1.15, 0.16, 0.05],
@@ -73,6 +80,8 @@ interface Held {
   place: Vector3;
   world: { x: number; y: number };
   turn: number;
+  /** 1, and less while its crate takes it in. */
+  size: number;
   seed: number;
 }
 
@@ -88,6 +97,7 @@ export function createTractor(scene: Scene, changed: () => void) {
     along = new Vector3(),
     point = new Vector3(),
     side = new Vector3(),
+    middle = new Vector3(),
     up = new Vector3(0, 1, 0),
     moment = { from, to: point } as BeamMoment;
   let batch: FeelBatch | undefined,
@@ -142,7 +152,7 @@ export function createTractor(scene: Scene, changed: () => void) {
               state: load,
               // Who comes later sees the beam as it is by now.
               on: load.phase === "approach" ? since : 9,
-              ...{ since, inside: 0, off: -1, turn: 0 },
+              ...{ since, inside: 0, off: -1, turn: 0, size: 1 },
               tool: {
                 ...{ shipId: load.shipId, mountId: load.mountId },
                 target: { x: 0, y: 0 },
@@ -165,14 +175,29 @@ export function createTractor(scene: Scene, changed: () => void) {
         one.since = since;
         one.inside = load.phase === "inside" ? since : 0;
         seat(hull);
-        placeOnWay(load.points, since, one.at);
-        // It lifts out of the plane that everything floats in, and turns calmly until it is set down.
-        const end = load.points[load.points.length - 1]!.s,
-          down =
-            load.phase === "inside" ? smooth((since - end + 1.6) / 1.4) : 0;
+        placeOnWay(load.points, gently(load.points, since), one.at);
+        const end = load.points[load.points.length - 1]!.s;
+        if (load.phase === "approach") {
+          // It is lifted when it has been caught, not before.
+          const lift =
+              load.points.find(({ h }) => h > load.points[0]!.h)?.s ?? 0,
+            up = smooth((since - REACH_S) / Math.max(0.1, lift - REACH_S));
+          one.at.h =
+            FLOAT_M +
+            (Math.max(FLOAT_M, load.points[load.points.length - 1]!.h) -
+              FLOAT_M) *
+              up;
+        }
+        one.size =
+          load.phase === "inside" && load.stored
+            ? 1 - 0.85 * smooth((since - end + STORE_S) / STORE_S)
+            : 1;
+        // It turns calmly, and lies straight at the door and when it is set down.
+        const straight =
+          load.phase === "inside" ? 1 : smooth((since - end + 0.9) / 0.9);
         one.turn =
           -root.yaw +
-          (0.55 * Math.sin(one.on * 0.7 + one.seed) + 0.5) * (1 - down);
+          (0.55 * Math.sin(one.on * 0.7 + one.seed) + 0.5) * (1 - straight);
         onShip(one.at.x, one.at.y, one.at.h, one.place);
         one.world.x = one.place.x + origin.x;
         one.world.y = origin.y - one.place.z;
@@ -212,7 +237,10 @@ export function createTractor(scene: Scene, changed: () => void) {
     lifted(id: string) {
       const one = held.get(id);
       return one && one.off < 0
-        ? { x: one.world.x, y: one.world.y, h: one.place.y, turn: one.turn }
+        ? {
+            ...{ x: one.world.x, y: one.world.y, h: one.place.y },
+            ...{ turn: one.turn, size: one.size },
+          }
         : undefined;
     },
     /** Last in a picture. `detail` 0 is the plain beam for little power. */
@@ -240,18 +268,28 @@ export function createTractor(scene: Scene, changed: () => void) {
           reach = clamp(one.on / REACH_S),
           grip = smooth((one.on - REACH_S) / GRIP_S),
           passed =
-            load.phase === "inside" ? 1 - smooth(one.inside / GONE_S) : 1;
+            load.phase === "inside" && load.door
+              ? 1 - smooth((one.inside - 0.15) / 0.35)
+              : 1;
         const { door } = load,
           last = load.points[load.points.length - 1]!.s,
-          left = load.phase === "approach" ? last - one.since : 0,
-          hands = !door
-            ? 0
-            : load.phase === "inside"
-              ? 1 - smooth((one.inside - last - 0.1) / 0.5)
-              : smooth((HANDS_S - left) / 0.7),
+          // Behind a shut door nothing takes hold of it.
+          hands =
+            door && load.phase === "inside"
+              ? smooth(one.inside / HANDS_S) *
+                (1 - smooth((one.inside - last - 0.1) / 0.5))
+              : 0,
           open = look.open === load.shipId;
+        middle.copyFrom(one.place);
+        middle.y += MIDDLE_M * one.size;
         Object.assign(moment, {
-          ...{ to: one.place, loadM: LOAD_M, seed: one.seed, tint, design },
+          ...{
+            to: middle,
+            loadM: LOAD_M * (0.4 + 0.6 * one.size),
+            seed: one.seed,
+            tint,
+            design,
+          },
           ...{ plain: look.plain, detail, lines: true, veil: 0 },
         });
         if (tool.muzzle && passed > 0 && load.mountId) {
@@ -262,8 +300,7 @@ export function createTractor(scene: Scene, changed: () => void) {
           moment.size = 1;
           moment.holds = 1 - hands;
           moment.arch =
-            Math.min(3.2, 0.07 * Vector3.Distance(tool.muzzle, one.place)) +
-            0.35;
+            Math.min(3.2, 0.07 * Vector3.Distance(tool.muzzle, middle)) + 0.35;
           if (open && tool.foot && door) {
             onShip(door.x, door.y, 0, along);
             moment.veil =
@@ -284,7 +321,7 @@ export function createTractor(scene: Scene, changed: () => void) {
         // One grip, along the way through the door.
         onShip(
           ...([one.at.x + door.nx * 3, one.at.y + door.ny * 3] as const),
-          ...([one.at.h, along] as const),
+          ...([one.at.h + MIDDLE_M, along] as const),
         );
         moment.from = along;
         moment.lines = false;
@@ -312,8 +349,11 @@ export function createTractor(scene: Scene, changed: () => void) {
             along,
           );
           emitter(along);
-          along.subtractToRef(one.place, side);
-          side.normalize().scaleInPlace(0.8).addInPlace(one.place);
+          along.subtractToRef(middle, side);
+          side
+            .normalize()
+            .scaleInPlace(0.8 * one.size)
+            .addInPlace(middle);
           moment.power = power * 0.85;
           moment.seed = one.seed + s;
           beam.draw(moment, time, scale);

@@ -1,6 +1,6 @@
 /**
  * Review of the tractor beam (#3030) with the real game renderer and no server: a class L ship, a crate and
- * scrap outside, and the way into the hold. The clock moves only when it is told to (tractor-film.mjs).
+ * scrap outside, and the way into the hold as the rules of the server count it (packages/world/src/salvage-intake.ts). The clock moves only when it is told to (tractor-film.mjs).
  *   ?w=1280&h=720&design=strands|rings|ribbon|today
  *   await __tractor.at(seconds)   // that moment of the scene, with the camera of the film
  *   __tractor.camera = { at: [x, y, height], half, beta, alpha } holds another camera; `null` goes back
@@ -10,7 +10,14 @@ import type { Scene } from "@babylonjs/core/scene";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabOrigin } from "@sidereal/content/ship-prefab";
 import { prefabById } from "@sidereal/content/prefabs";
-import { shipToWorld } from "@sidereal/sim/eva";
+import { prefabEvaModel, shipToWorld, type P2 } from "@sidereal/sim/eva";
+import { shipLogicModel } from "@sidereal/sim/ship-logic-model";
+import {
+  distance,
+  receivingDoor,
+  routeAround,
+} from "@sidereal/sim/salvage-route";
+import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { salvageProjectors } from "@sidereal/sim/salvage-projector";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { prefabDoorSpecs } from "../../packages/render/src/prefab-ship/doors";
@@ -71,65 +78,81 @@ async function main() {
     design = (q.get("design") ?? "strands") as TractorDesign | "today",
     today = design === "today",
     pose = { x: 0, y: 0, heading: 0 };
-  /** Places of the plan, height and seconds between them. */
-  const way = (
-    ...stops: [x: number, y: number, h: number, seconds: number][]
-  ) => {
-    let s = 0;
-    return stops.map(([px, py, h, seconds]): WayPoint => {
-      const [x, y] = local(px, py);
-      return { x, y, h, s: (s += seconds) };
-    });
-  };
-  const crate = {
-      id: "crate",
-      begins: 2.2,
-      approach: way(
-        [33, 17, 0.9, 0],
-        [33, 17, 0.9, 1.05],
-        [35, 17, 2.2, 0.55],
-        [44, 12, 2.4, 0.95],
-        [47, 0, 2.4, 1.0],
-        [43, -13, 2.2, 1.1],
-        [30, -17, 1.9, 1.1],
-        [16, -17.5, 1.6, 1.15],
-        [11, -14.6, 1.45, 0.75],
-      ),
-      inside: way(
-        [11, -14.6, 1.45, 0],
-        [11, -14.4, 1.45, 0.35],
-        [11, -10, 1.4, 0.95],
-        [11, -7.3, 1.4, 0.8],
-        [11.4, -6.2, 1.4, 0.55],
-        [11.4, -6.2, 0.75, 0.75],
-        [11.4, -6.2, 0.75, 0.2],
-      ),
+  /** The settings of the server, in seconds and metres (#3047). */
+  const RULES = {
+      ...{ clearance: 1.6, speed: 24, lift: 0.8, height: 1.2, unload: 1.8 },
+      ...{ cycle: 3, leaves: 0.8, close: 3 },
     },
-    scrap = {
-      id: "scrap",
-      begins: 11.4,
-      approach: way(
-        [27, -26, 0.9, 0],
-        [27, -26, 0.9, 1.05],
-        [25, -25, 1.8, 0.4],
-        [16, -19, 1.7, 1.1],
-        [11, -14.6, 1.45, 0.75],
-      ),
-      inside: way(
-        [11, -14.6, 1.45, 0],
-        [11, -14.4, 1.45, 0.3],
-        [11, -10, 1.4, 0.85],
-        [11, -8.2, 1.4, 0.55],
-        [10.6, -8, 0.55, 0.8],
-        [10.6, -8, 0.55, 0.2],
-      ),
+    eva = prefabEvaModel(doc, catalog),
+    logic = shipLogicModel(doc, catalog),
+    boxes = [
+      { id: "box-a", sizeClass: "cargo-crate-medium", x: 9.5, y: -7.5 },
+      { id: "box-b", sizeClass: "cargo-crate-small", x: 11.5, y: -8.5 },
+      { id: "box-c", sizeClass: "cargo-crate-small", x: 9.5, y: -6 },
+    ],
+    walls = [{ model: eva, pose: { ...pose, vx: 0, vy: 0, omega: 0 } }];
+  interface Load {
+    id: string;
+    begins: number;
+    approach: WayPoint[];
+    inside: WayPoint[];
+    /** Before the door, on its way in, and in its crate. */
+    waits: number;
+    enters: number;
+    landed: number;
+  }
+  /** One load as `startIntake` and `advanceIntake` bring it. */
+  function bring(
+    id: string,
+    from: P2,
+    begins: number,
+    box: (typeof boxes)[number],
+    first: boolean,
+  ): Load {
+    const spec = cargoContainerSpec(box.sizeClass)!,
+      at: P2 = [
+        box.x + spec.footprintCellsX / 2,
+        box.y + spec.footprintCellsY / 2,
+      ],
+      { entry, landing } = receivingDoor(doc, eva, logic, at, catalog)!,
+      front: P2 = [
+        entry.hatch[0] + entry.normal[0] * (RULES.clearance + 1),
+        entry.hatch[1] + entry.normal[1] * (RULES.clearance + 1),
+      ],
+      start: P2 = [...local(...from)],
+      way = routeAround(walls, start, front, RULES.clearance)!,
+      point = ([x, y]: P2, h: number, s: number) => ({ x, y, h, s });
+    let s = RULES.lift;
+    const approach = [point(start, 0, 0), point(start, RULES.height, s)];
+    for (let i = 1; i < way.length; i++)
+      approach.push(
+        point(
+          way[i]!,
+          RULES.height,
+          (s += distance(way[i - 1]!, way[i]!) / RULES.speed),
+        ),
+      );
+    const waits = begins + s,
+      enters = waits + (first ? RULES.cycle + RULES.leaves : 0);
+    return {
+      ...{ id, begins, approach, waits, enters },
+      inside: [
+        point(front, RULES.height, 0),
+        point(entry.hatch, RULES.height, RULES.unload * 0.35),
+        point(entry.inside, RULES.height, RULES.unload * 0.45),
+        point(landing, RULES.height, RULES.unload * 0.85),
+        point(landing, spec.heightM, RULES.unload),
+      ],
+      landed: enters + RULES.unload,
     };
-  const lasts = (points: readonly WayPoint[]) => points[points.length - 1]!.s,
-    handed = (load: typeof crate) => load.begins + lasts(load.approach),
-    landed = (load: typeof crate) => handed(load) + lasts(load.inside),
-    END = landed(scrap) + 4.2,
-    opens = handed(crate) - 1.5,
-    shuts = landed(scrap) + 1.2;
+  }
+  const crate = bring("crate", [33, 17], 2, boxes[0]!, true),
+    scrap = bring("scrap", [27, -26], crate.landed + 0.6, boxes[1]!, false),
+    more = bring("more", [35, -27], scrap.landed + 0.6, boxes[0]!, false),
+    all = [crate, scrap, more],
+    opens = crate.waits + RULES.cycle,
+    shuts = more.landed + RULES.close,
+    END = shuts + 2.2;
   const world2 = (x: number, y: number) => shipToWorld(pose, local(x, y));
   const look = (
     x: number,
@@ -146,38 +169,24 @@ async function main() {
     fixed: View | null = null;
   const views = {
     wide: look(27, -1, 0, 26, 0.32, -Math.PI / 2),
-    near: look(28, 5, 1, 16, 0.5, -Math.PI / 2),
-    bow: look(30, -4, 1, 19, 0.5, -Math.PI / 2),
-    door: look(14, -13, 1.5, 8.5, 0.86, 0),
-    hold: look(11, -8, 1, 6.2, 0.62, 0, true),
+    near: look(29, 7, 1, 16, 0.5, -Math.PI / 2),
+    bow: look(29, -3, 1, 23, 0.45, -Math.PI / 2),
+    door: look(15, -12, 1.5, 9, 0.86, 0),
+    hold: look(10.5, -8, 1, 6.2, 0.62, 0, true),
+    side: look(20, -14, 0, 17, 0.5, -Math.PI / 2),
   };
   function filmed(t: number): View {
-    const a = crate.begins,
-      b = handed(crate),
-      c = landed(crate);
-    if (t < a - 0.2) return views.wide;
-    if (t < a + 2.2) return glide(views.wide, views.near, (t - a + 0.2) / 1.6);
-    if (t < b - 1.9) return glide(views.near, views.bow, (t - a - 2.2) / 2.6);
-    if (t < b + 1.25)
-      return glide(
-        { ...views.door, half: 10.5 },
-        views.door,
-        (t - b + 1.9) / 2.4,
-      );
-    if (t < c + 0.6) return views.hold;
-    if (t < handed(scrap) - 0.9)
-      return glide(
-        look(20, -14, 0, 19, 0.42, -Math.PI / 2),
-        look(17, -14, 0, 15, 0.5, -Math.PI / 2),
-        (t - c) / 3,
-      );
-    if (t < landed(scrap) - 0.9) return views.door;
-    if (t < landed(scrap) + 0.7) return views.hold;
-    return glide(
-      views.door,
-      look(20, -8, 0, 22, 0.42, -Math.PI / 2),
-      (t - shuts - 0.9) / 2,
-    );
+    const inHold = (load: Load) =>
+      t > load.enters + 0.62 && t < load.landed + 0.45;
+    if (t < 1.4) return views.wide;
+    if (t < 2.9) return glide(views.wide, views.near, (t - 1.4) / 1.1);
+    if (t < crate.waits - 0.35)
+      return glide(views.near, views.bow, (t - 2.7) / 1.1);
+    if (inHold(crate) || inHold(scrap)) return views.hold;
+    if (t < crate.landed) return views.door;
+    if (t < scrap.landed) return views.side;
+    if (t < more.waits - 0.6) return views.side;
+    return views.door;
   }
   type Pile = NonNullable<SceneState["salvagePiles"]>[number];
   function show() {
@@ -189,39 +198,22 @@ async function main() {
       scatter: [number, number, string][] = [
         [38, 20, "hull:1"],
         [23, 21, "hull:2"],
-        [35, -27, "engine:1,hull:1"],
         [19, -31, "hull:1"],
       ];
     scatter.forEach(([x, y, debris], i) => {
       const [wx, wy] = world2(x, y);
       piles.push({ id: `rest-${i}`, x: wx, y: wy, theme: "riftjack", debris });
     });
-    for (const load of [crate, scrap]) {
-      const inAt = handed(load),
-        done = landed(load),
-        phase = t < inAt ? "approach" : "inside",
-        first = load.approach[0]!,
-        lastPoint = load.inside[load.inside.length - 1]!,
-        rests = t >= done,
-        [x, y] = shipToWorld(
-          pose,
-          rests ? [lastPoint.x, lastPoint.y] : [first.x, first.y],
-        ),
+    for (const load of all) {
+      const first = load.approach[0]!,
+        [x, y] = shipToWorld(pose, [first.x, first.y]),
         pile: Pile = {
-          ...{
-            id: load.id,
-            x,
-            y,
-            theme: "riftjack",
-            debris: "hull:2,engine:1",
-          },
+          ...{ id: load.id, x, y, theme: "riftjack" },
+          debris: load === more ? "engine:1,hull:1" : "hull:2,engine:1",
           ...(load === crate
             ? { find: "crate" as const, theme: "federation" }
             : {}),
         };
-      // What has arrived is the hold's; it is not in space any more.
-      if (rests && !view.inside) continue;
-      if (rests && load === scrap) continue;
       if (today && t >= load.begins) {
         // As the game does it now: straight to the projector.
         const apart = Math.hypot(
@@ -240,30 +232,36 @@ async function main() {
           ...{ targetId: load.id, mode: "reel_in", maxLengthM: 400, width: 5 },
         });
       }
+      // What has arrived is in its crate.
+      if (!today && t >= load.landed) continue;
       piles.push(pile);
-      if (!today && t >= load.begins && (!rests || load === crate))
-        loads.push({
-          ...{
-            id: load.id,
-            shipId: "own",
-            mountId: rests ? "" : projector.mountId,
-            phase,
-          },
-          points: phase === "approach" ? load.approach : load.inside,
-          startedMs:
-            Date.now() -
-            (t - (phase === "approach" ? load.begins : inAt)) * 1000,
-          door: rests
-            ? undefined
-            : {
-                ...{ x: gate.center[0], y: gate.center[1] },
-                ...{ nx: gate.normal[0], ny: gate.normal[1] },
-                ...{ wide: gate.span, high: 2.4 },
-              },
-        });
+      if (today || t < load.begins) continue;
+      const phase =
+          t < load.waits ? "approach" : t < load.enters ? "hold" : "inside",
+        points =
+          phase === "approach"
+            ? load.approach
+            : phase === "inside"
+              ? load.inside
+              : [{ ...load.inside[0]!, s: 0 }],
+        since =
+          phase === "approach"
+            ? load.begins
+            : phase === "hold"
+              ? load.waits
+              : load.enters;
+      loads.push({
+        ...{ id: load.id, shipId: "own", mountId: projector.mountId, phase },
+        ...{ points, stored: true, startedMs: Date.now() - (t - since) * 1000 },
+        door: {
+          ...{ x: gate.center[0], y: gate.center[1] },
+          ...{ nx: gate.normal[0], ny: gate.normal[1] },
+          ...{ wide: gate.span, high: 2.4 },
+        },
+      });
     }
     const [lx, ly] = local(20, -3),
-      works = loads.some(({ phase }) => phase === "approach");
+      works = loads.length > 0;
     Object.assign(state, {
       ...{
         x: pose.x,
@@ -276,6 +274,11 @@ async function main() {
       reducedMotion: q.has("plain"),
       salvagePiles: piles,
       evaTethers: tethers,
+      constructionDeckId: "deck-0",
+      shipCargoContainers: boxes.map((box) => ({
+        ...{ ...box, shipId: ship.layout.id, deckId: "deck-0" },
+        ...{ quarterTurns: 0, revision: 1n },
+      })),
       shipLogic: {
         doors: new Map([["hold-outer", !today && t >= opens && t < shuts]]),
         outerOpen: !today && t >= opens && t < shuts,
@@ -293,7 +296,7 @@ async function main() {
                     lamp: works ? "working" : (page.__lamp ?? "ready"),
                     marked:
                       (page.__marked as boolean | undefined) ??
-                      (t > 0.7 && t < crate.begins),
+                      (t > 0.6 && t < crate.begins),
                   },
                 ],
           },
@@ -369,8 +372,12 @@ async function main() {
       opens,
       shuts,
       end: END,
-      crate: [crate.begins, handed(crate), landed(crate)],
-      scrap: [scrap.begins, handed(scrap), landed(scrap)],
+      ...Object.fromEntries(
+        all.map(({ id, begins, waits, enters, landed }) => [
+          id,
+          [begins, waits, enters, landed],
+        ]),
+      ),
     },
     set camera(view: View | null) {
       fixed = view;

@@ -52,6 +52,8 @@ export interface Find {
   /** In a beam that leads it round the hull: its height in the scene, and how it is turned. */
   h?: number;
   turn?: number;
+  /** Less than 1 while its crate takes it in. */
+  size?: number;
 }
 /** World metres, and how far over the ships. */
 interface Cut {
@@ -400,14 +402,19 @@ export function createFinds(
         own.root.rotationQuaternion = (
           own.root.rotationQuaternion ?? new Quaternion()
         ).copyFrom(turn);
+        own.root.scaling.setAll(find.size ?? 1);
         const share = shareOf(own.root);
         // Two short blinks, then dark for a while; an empty crate does not call any more.
         const beat = (time + seed) % 1.8,
-          on = still
-            ? 0.75
-            : beat < 0.16 || (beat > 0.3 && beat < 0.46)
-              ? 1
-              : 0.16;
+          // Found: in the beam of a ship it only glows.
+          on =
+            find.h !== undefined
+              ? 0.1
+              : still
+                ? 0.75
+                : beat < 0.16 || (beat > 0.3 && beat < 0.46)
+                  ? 1
+                  : 0.16;
         if (state.lid < 0.5) {
           LAMP.rotateByQuaternionToRef(turn, place).addInPlace(
             own.root.position,

@@ -204,7 +204,7 @@ export function createTractorBeam(batch: () => FeelBatch) {
       broad = m.size * scale;
     const bed: Tint = [m.tint[0] * 0.12, m.tint[1] * 0.12, m.tint[2] * 0.2];
     for (const [wide, hot, power, tint] of [
-      [0.8, 0, 0.95, bed],
+      [1.1, 0, 1, bed],
       [0.62, 0, 0.42, m.tint],
       [0.17, 1, 1.05, m.tint],
     ] as const) {
@@ -326,7 +326,7 @@ export function createTractorBeam(batch: () => FeelBatch) {
       shift = m.plain
         ? 0.5
         : (time * 6.5) / gap - Math.floor((time * 6.5) / gap);
-    for (let k = 0; m.lines && k < count; k++) {
+    for (let k = 0; m.lines && length > 5 && k < count; k++) {
       const far = (k + 1 - shift) * gap,
         t = far / length;
       if (t <= 0.02 || t >= Math.min(m.reach, 0.97)) continue;

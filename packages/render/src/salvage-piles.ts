@@ -92,6 +92,8 @@ interface Shown {
   /** In a beam that leads it round the hull: its height in the scene, and how it is turned. */
   h?: number;
   turn?: number;
+  /** Less than 1 while its crate takes it in. */
+  size?: number;
   /** Seconds in the beam of a ship, and where that comes from. */
   pulled: number;
   from?: { x: number; y: number };
@@ -309,6 +311,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         const { x, y } = first.moving || first.fading ? first : heap;
         heap.root.rotationQuaternion = null;
         heap.root.position.set(x - at.x, first.h ?? HEIGHT_M, at.y - y);
+        heap.root.scaling.setAll(first.size ?? 1);
         if (first.turn !== undefined)
           heap.root.rotationQuaternion = Quaternion.RotationAxis(
             Vector3.UpReadOnly,
@@ -378,7 +381,9 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       /** Those that a tractor beam leads on a way of their own (`./tractor`). */
       lifted?: (
         id: string,
-      ) => { x: number; y: number; h: number; turn: number } | undefined,
+      ) =>
+        | { x: number; y: number; h: number; turn: number; size: number }
+        | undefined,
     ) {
       placed.clear();
       if (!piles.length && !shown.size && !heaps.size) return;
@@ -469,6 +474,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         const led = local ? undefined : lifted?.(id);
         pile.h = led?.h;
         pile.turn = led?.turn;
+        pile.size = led?.size;
         if (led) {
           pile.taken = pile.moving = true;
           pile.x = led.x;

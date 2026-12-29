@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { placeOnWay, type WayPoint } from "./way";
+import { gently, placeOnWay, type WayPoint } from "./way";
 
 const way: WayPoint[] = [
   { x: 0, y: 0, h: 1, s: 0 },
@@ -29,4 +29,21 @@ it("never leaves the way of the server by more than half a metre, and never jump
     );
     last = p;
   }
+});
+
+it("gathers way and slows down, and is at both ends when the server says so", () => {
+  const way = [
+    { x: 0, y: 0, h: 0, s: 0 },
+    { x: 0, y: 0, h: 1, s: 0.5 },
+    { x: 24, y: 0, h: 1, s: 1.5 },
+    { x: 24, y: 0, h: 0, s: 2 },
+  ];
+  for (const s of [0, 0.5, 1.5, 1.8]) expect(gently(way, s)).toBeCloseTo(s);
+  const steps = Array.from(
+    { length: 21 },
+    (_, i) => gently(way, 0.5 + i / 20) - gently(way, 0.5 + (i - 1) / 20),
+  ).slice(1);
+  expect(Math.min(...steps)).toBeGreaterThan(0);
+  expect(steps[0]!).toBeLessThan(0.3 * steps[10]!);
+  expect(steps[19]!).toBeCloseTo(steps[0]!);
 });
