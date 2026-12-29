@@ -99,13 +99,18 @@ export function fetchShipFiles(
   );
 }
 /** Off-thread worker prebuild of the active ship's layered structure while idle
- * on the character screen. */
+ * on the character screen. Skips if the caller is no longer idle (e.g. departure
+ * beam started while the module import was still settling). */
 export function prewarmShipStructure(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
+  shouldRun?: () => boolean,
 ): void {
   void import("./structure/ship")
-    .then(({ warmShipStructure }) => warmShipStructure(doc, catalog))
+    .then(({ warmShipStructure }) => {
+      if (shouldRun && !shouldRun()) return;
+      warmShipStructure(doc, catalog);
+    })
     .catch(() => {});
 }
 export interface StationPlace {

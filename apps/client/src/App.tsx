@@ -3030,8 +3030,8 @@ export default function App({
         : undefined,
     [worldStarted, ownsCurrentShip, prefabShip, readPlacement],
   );
-  // Pre-warm the placement cache while idle on the roster so entering does not
-  // pay a 50 ms synchronous collision compile on the click or after the beam.
+  // Pre-warm the placement and ship-structure caches while idle on the roster
+  // so entering does not pay synchronous compile cost during or after the beam.
   useEffect(() => {
     if (
       worldStarted ||
@@ -3042,18 +3042,26 @@ export default function App({
       typeof requestIdleCallback !== "function"
     )
       return;
+    let cancelled = false;
+    const stillIdle = () => !cancelled && !enteringRef.current;
     const id = requestIdleCallback(
       () => {
+        if (!stillIdle()) return;
         void readPlacement(prefabShip);
         void renderModulePreloader.load().then(
-          ({ prewarmShipStructure }) =>
-            prewarmShipStructure(prefabShip.doc, prefabShip.catalog),
+          ({ prewarmShipStructure }) => {
+            if (!stillIdle()) return;
+            prewarmShipStructure(prefabShip.doc, prefabShip.catalog, stillIdle);
+          },
           () => undefined,
         );
       },
       { timeout: 2500 },
     );
-    return () => cancelIdleCallback(id);
+    return () => {
+      cancelled = true;
+      cancelIdleCallback(id);
+    };
   }, [
     worldStarted,
     !!entering,
