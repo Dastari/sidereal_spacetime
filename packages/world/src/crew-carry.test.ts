@@ -1,3 +1,9 @@
+import { floatFree, commitAboard } from "./eva";
+import { carriedContraband } from "./law-case";
+import { collectPile } from "./salvage";
+import { placeOnStation, returnToShip } from "./station-plan-host";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { expect, test } from "vitest";
 import { every } from "@sidereal/content/test-every";
 import {
@@ -337,6 +343,38 @@ test("a missile goes from the magazine to the floor, over to a friend and back, 
   const wrapper = where().containerId;
   expect(p.carried().subjectId).toBe(wrapper);
 
+  // A bulky stack uses the same ground wrapper through both handovers.
+  const home = p.db.shipWorldMotion.shipId.find(p.shipId),
+    deckId = p.db.constructionLocation.characterId.find(p.me).deckId;
+  p.operator((ctx) =>
+    floatFree(ctx, ctx.db.character.id.find(p.me), {
+      x: home.x + 45,
+      y: home.y,
+      systemId: home.systemId,
+      vx: 0,
+      vy: 0,
+      heading: 0,
+      shipId: p.shipId,
+      deckId,
+    }),
+  );
+  expect(p.db.inventoryContainer.id.find(wrapper).shipId).toBe("");
+  expect(p.put(0, 0)).toBe("");
+  const [freight] = p.see("visibleSalvageContainers");
+  expect(p.lift(freight.id, "item")).toBe("");
+  p.operator((ctx) =>
+    commitAboard(
+      ctx,
+      ctx.db.character.id.find(p.me),
+      ctx.db.evaBody.characterId.find(p.me),
+      p.shipId,
+      deckId,
+      deck(8.5, 3.5),
+    ),
+  );
+  expect(where().containerId).toBe(wrapper);
+  expect(p.db.inventoryContainer.id.find(wrapper).shipId).toBe(p.shipId);
+
   // Whoever may not look inside knows of no load. Whoever may does not learn what it weighs.
   const bob = p.friend("Bob", 1);
   expect(p.seenBy(bob, "visibleCrewCarry")).toEqual([]);
@@ -412,4 +450,199 @@ test("a missile goes from the magazine to the floor, over to a friend and back, 
     p.db.inventoryContainerScope.containerId,
   ])
     expect(rows.find(wrapper)).toBeFalsy();
+});
+
+test("one crate follows the suit, survives a departing ship and a disconnect, and can be caught only once", () => {
+  const p = hold(),
+    { db, me, shipId, crate } = p,
+    deckId = db.constructionLocation.characterId.find(me).deckId;
+  const check = (aboard: string, held: boolean) => {
+    expect([...db.shipCargoContainer.iter()]).toMatchObject([
+      { id: crate, shipId: aboard },
+    ]);
+    expect(db.inventoryContainer.id.find(crate).shipId).toBe(aboard);
+    expect(db.inventoryContainerScope.containerId.find(crate).instanceId).toBe(
+      aboard,
+    );
+    expect(!!p.carried()).toBe(held);
+    expect(
+      [...db.salvageContainer.iter()].filter((r) => r.containerId === crate),
+    ).toHaveLength(held || aboard ? 0 : 1);
+  };
+  expect(p.lift()).toBe("");
+  const load = p.carried();
+  const ship = db.shipWorldMotion.shipId.find(shipId);
+  const out = () =>
+    p.operator((ctx) =>
+      floatFree(ctx, ctx.db.character.id.find(me), {
+        x: ship.x + 50,
+        y: ship.y,
+        systemId: ship.systemId,
+        vx: 0,
+        vy: 0,
+        heading: 0,
+        shipId,
+        deckId,
+      }),
+    );
+  out();
+  check("", true);
+  expect(p.carried().startedMicros).toBe(load.startedMicros);
+  const loaded = db.evaSuit.characterId.find(me).massKg;
+  p.place(shipId, ship.x + 3000, ship.y);
+  expect(p.put(1000, -999)).toBe("");
+  check("", false);
+  expect(db.evaSuit.characterId.find(me).massKg).toBeCloseTo(
+    loaded - load.massKg,
+  );
+  const [pile] = p.see("visibleSalvageContainers");
+  expect(Math.hypot(pile.x - ship.x - 50, pile.y - ship.y)).toBeLessThanOrEqual(
+    1.8,
+  );
+  expect(p.lift(pile.id)).toBe("");
+  expect(db.salvageExpirySchedule.salvageId.find(pile.id)).toBeFalsy();
+  check("", true);
+  const connected = (connected: boolean) =>
+    p.operator((ctx) =>
+      saveCharacter(ctx, { ...ctx.db.character.id.find(me), connected }),
+    );
+  connected(false);
+  p.seconds(0.1);
+  check("", false);
+  connected(true);
+  expect(p.lift(pile.id)).not.toBe("");
+  const [again] = p.see("visibleSalvageContainers");
+  expect(p.lift(again.id)).toBe("");
+  p.place(shipId, ship.x, ship.y);
+  p.operator((ctx) =>
+    commitAboard(
+      ctx,
+      ctx.db.character.id.find(me),
+      ctx.db.evaBody.characterId.find(me),
+      shipId,
+      deckId,
+      deck(8.5, -2),
+    ),
+  );
+  check(shipId, true);
+  expect(p.put(9.5, -3.5)).toBe("");
+  check(shipId, false);
+  expect(p.lift()).toBe("");
+  out();
+  p.hit(1000);
+  check("", false);
+  const [loose] = [...db.salvageContainer.iter()].filter(
+    (r) => r.containerId === crate,
+  );
+  p.operator((ctx) =>
+    expect(
+      collectPile(
+        ctx,
+        loose.id,
+        shipId,
+        { actorId: me, causationId: "beam" },
+        1,
+      ).moved,
+    ).toBe(1),
+  );
+  check(shipId, false);
+});
+
+test("a station passage keeps freight private on a hit, a cargo grid accepts it and the same crate comes back", () => {
+  const p = hold(),
+    { db, me, shipId, crate } = p,
+    stationId = "cargo-stop",
+    plan = KEYSTONE_PLAN;
+  p.operator((ctx) =>
+    ctx.db.stationPlanHost.insert({
+      stationId,
+      planId: plan.id,
+      name: plan.name,
+      planRevision: plan.revision,
+      systemId: ctx.db.shipWorldMotion.shipId.find(shipId).systemId,
+      factionId: "",
+      x: 5000,
+      y: 5000,
+      heading: 0,
+      stage: "public",
+      revision: 1n,
+      updatedMicros: 0n,
+    }),
+  );
+  const bottle = "bonded-bottle";
+  p.operator((ctx) =>
+    ctx.db.inventoryItem.insert({
+      id: bottle,
+      characterId: "",
+      containerId: crate,
+      definitionId: "contraband-bilgefire",
+      x: 0,
+      y: 0,
+      quantity: 1,
+      equipmentSlot: "",
+      rotated: false,
+    }),
+  );
+  expect(p.lift()).toBe("");
+  const step = (deck: number, x: number, y: number) =>
+    p.operator((ctx) =>
+      expect(placeOnStation(ctx, me, stationId, { deck, x, y })).toBe(true),
+    );
+  step(2, 110, 47);
+  expect(db.shipCargoContainer.id.find(crate).shipId).toBe("");
+  expect(carriedContraband(db, me).map((g) => g.id)).toEqual([bottle]);
+  expect(p.put(0, 0)).toMatch(/cargo grid/i);
+  p.hit(5);
+  p.seconds(0.1);
+  expect(p.carried()?.subjectId).toBe(crate);
+  const [a, b, c, d] = plan.cargoBays![0]!.landing;
+  step(stationDockDeck(plan), (a + c) / 2, (b + d) / 2);
+  expect(p.put(0, 0)).toBe("");
+  expect(db.stationCrate.containerId.find(crate)?.stationId).toBe(stationId);
+  expect(carriedContraband(db, me)).toHaveLength(0);
+  expect(db.inventoryItem.id.find(bottle).containerId).toBe(crate);
+  expect(p.lift()).toBe("");
+  expect([...db.stationCrate.iter()]).toHaveLength(0);
+  p.operator((ctx) => expect(returnToShip(ctx, me)).toBe(true));
+  expect(p.carried()?.shipId).toBe(shipId);
+  expect([...db.shipCargoContainer.iter()]).toMatchObject([
+    { id: crate, shipId },
+  ]);
+});
+
+test("a guest brings the load aboard but cannot set it down without cargo rights", () => {
+  const p = hold(),
+    { me, shipId, db, crate } = p;
+  const guest = p.wingman("Witness", 42);
+  const home = db.shipWorldMotion.shipId.find(shipId);
+  expect(p.lift()).toBe("");
+  p.operator((ctx) =>
+    floatFree(ctx, ctx.db.character.id.find(me), {
+      x: home.x + 45,
+      y: home.y,
+      systemId: home.systemId,
+      vx: 0,
+      vy: 0,
+      heading: 0,
+      shipId,
+      deckId: ctx.db.constructionLocation.characterId.find(me).deckId,
+    }),
+  );
+  expect(p.seenBy(guest.id, "visibleCrewCarry")).toMatchObject([
+    { characterId: me, subjectId: "", massKg: 0 },
+  ]);
+  p.operator((ctx) =>
+    commitAboard(
+      ctx,
+      ctx.db.character.id.find(me),
+      ctx.db.evaBody.characterId.find(me),
+      guest.shipId,
+      ctx.db.gameShipAccess.shipId.find(guest.shipId).deckId,
+      deck(8.5, -2),
+    ),
+  );
+  expect(p.put(9.5, -3.5)).toMatch(/permission/);
+  expect(p.carried()).toMatchObject({ subjectId: crate, shipId: guest.shipId });
+  expect(db.shipCargoContainer.id.find(crate).shipId).toBe(guest.shipId);
+  expect([...db.shipCargoContainer.by_ship.filter(shipId)]).toHaveLength(0);
 });

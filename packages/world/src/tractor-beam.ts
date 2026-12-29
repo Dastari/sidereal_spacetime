@@ -206,6 +206,7 @@ function isActorFreeToOperate(
   actor: CharacterRow,
 ): boolean {
   if (
+    ctx.db.crewCarry?.characterId.find(actor.id) ||
     ctx.db.couchSeat?.characterId.find(actor.id) ||
     ctx.db.constructionPilotSeat?.characterId.find(actor.id) ||
     ctx.db.station?.shipId.find(actor.shipId)?.occupantId === actor.id
@@ -467,8 +468,16 @@ function resolveTractorTarget(
     if (pose.mode !== "eva" || pose.systemId !== salvage.systemId)
       return { status: "missing" };
   }
-  const tare =
-    salvage.kind === "ship_wreck" ? WRECK_TARE_MASS_KG : CORPSE_TARE_MASS_KG;
+  const freight =
+    salvage.id.startsWith("load:") &&
+    ctx.db.shipCargoContainer.id.find(salvage.containerId);
+  const tare = salvage.id.startsWith("load:")
+    ? freight
+      ? cargoContainerSpec(freight.sizeClass)!.tareMassKg
+      : 0
+    : salvage.kind === "ship_wreck"
+      ? WRECK_TARE_MASS_KG
+      : CORPSE_TARE_MASS_KG;
   const contents = containerContentsMassKg(ctx, salvage.containerId);
   if (!contents.ok) return { status: "invalid", reason: contents.reason };
   const massKg = tare + contents.massKg;
