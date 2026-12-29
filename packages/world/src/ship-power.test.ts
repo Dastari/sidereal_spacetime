@@ -24,7 +24,13 @@ import {
   snapshotPin,
   registerComponentCatalogSnapshot,
 } from "@sidereal/sim/component-catalogs";
-import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
+import { SHIP_ROLES } from "@sidereal/sim/passenger-admission";
+import { CURRENT_SHIP_PINS } from "./prefab-ship-pins";
+import { powerDevices, stepPower } from "@sidereal/sim/ship-power";
+import {
+  compilePrefabShipSystems,
+  shipComponentCatalogFor,
+} from "@sidereal/sim/prefab-ship-systems";
 import { compileFlightDefinition } from "@sidereal/sim/flight-definition";
 import { lifecycleTestTables } from "./lifecycle-test-tables";
 import { stepShipSystems } from "./ship-systems";
@@ -46,7 +52,13 @@ import {
   legacyQueuedPowerDamageLoss,
 } from "./ship-power";
 import { recordFlightConsumption } from "./construction-flight-consumption";
-import { devicesOf, saveFuel, settleShip, tanksOf } from "./ship-running";
+import {
+  devicesOf,
+  pendingPulses,
+  saveFuel,
+  settleShip,
+  tanksOf,
+} from "./ship-running";
 import {
   ownShipSwitches,
   setShipDeviceEnabled,
@@ -466,6 +478,23 @@ test("owner/current admitted crew only; revocation, unaccepted passengers and st
   });
   expect(ownShipInstruments(guest)).toEqual([]);
   expect(ownShipPropellant(guest)).toEqual([]);
+  f.db.constructionPassengerGrant.id.update({
+    id: "pass",
+    rights: SHIP_ROLES.Pilot,
+  });
+  expect(ownShipPower(guest)[0]).toMatchObject({
+    demandW: ownShipPower(f.ctx)[0]!.demandW,
+    signalThermal: -1,
+    shortJson: "",
+  });
+  expect(
+    ownShipPowerDevices(guest).some((row) =>
+      row.definition.includes("/battery."),
+    ),
+  ).toBe(true);
+  expect(ownShipInstruments(guest)).toEqual([]);
+  f.db.constructionPassengerGrant.id.update({ id: "pass", rights: 0 });
+  expect(ownShipPower(guest)[0]?.demandW).toBe(-1);
   f.db.shipInventoryGrant.insert({
     shipId: "ship",
     granteeOwner: GUEST,
@@ -1022,14 +1051,57 @@ test("a Crest laser draws from its routed network to fill one shot then idles", 
   // The Crest has no capacitor. Its ordinary feed still completes a pulse.
   for (let i = 0; i < 35; i++) f.tick();
   expect(charge().energyJ).toBe(110000);
-  expect(drawing - firingDemand()).toBeCloseTo(66000);
+  expect(drawing - firingDemand()).toBeCloseTo(82500);
   f.db.shipWeaponCharge.key.update({ ...charge(), energyJ: 0 });
   wakeShipPower(f.db, "ship");
   f.tick();
-  expect(charge().energyJ).toBeCloseTo(3300);
+  expect(charge().energyJ).toBeCloseTo(4125);
   f.damage("laser", 0);
   f.tick();
   expect(charge().energyJ).toBe(0);
+});
+
+test("all shielded plans keep the field up at full thrust with weak or stopped reactors", () => {
+  let shielded = 0;
+  for (const { prefabId } of CURRENT_SHIP_PINS) {
+    const { input, report } = compilePrefabShipSystems(
+      prefabById(prefabId)!,
+      CATALOG.revision,
+    );
+    const plan = powerDevices(input, "combat");
+    const shields = plan.filter((d) => d.recovery);
+    if (!shields.length) continue;
+    shielded++;
+    for (const fraction of [0, 0.3])
+      for (const empty of [true, false]) {
+        const devices = plan.map((d) =>
+          d.generationW
+            ? {
+                ...d,
+                alive: fraction > 0,
+                generationW: d.generationW * fraction,
+              }
+            : d,
+        );
+        const result = stepPower(
+          devices,
+          report.networks,
+          devices.map((d) => ({
+            id: d.id,
+            uuid: d.id,
+            energyJ: empty && d.reserve ? 0 : d.capacityJ,
+            running: d.generationW > 0,
+          })),
+        );
+        for (const d of shields) {
+          expect(result.supply[d.id], prefabId + " " + d.id).toBe(1);
+          expect(result.limitedW?.[d.id] ?? d.demandW).toBeGreaterThanOrEqual(
+            d.idleW,
+          );
+        }
+      }
+  }
+  expect(shielded).toBeGreaterThan(0);
 });
 
 test("the large ship's rails and recovering shield share the bank, then both refill more slowly", () => {
@@ -1038,7 +1110,10 @@ test("the large ship's rails and recovering shield share the bank, then both ref
   f.compile();
   f.tick();
   const bank = f.device("capacitor").energyJ;
-  const rail = () => f.db.shipWeaponCharge.key.find("ship/rail-s").energyJ;
+  const rail = () => {
+    const row = f.db.shipWeaponCharge.key.find("ship/rail-s");
+    return row.energyJ || pendingPulses(f.db, "ship")?.get(row.deviceId) || 0;
+  };
   const shield = () => f.db.shieldSector.rows[0].rechargePerS;
   const initial = rail();
   f.tick();
@@ -1047,12 +1122,42 @@ test("the large ship's rails and recovering shield share the bank, then both ref
   expect(draw).toBeGreaterThan(0);
   expect(recovery).toBeGreaterThan(0);
   expect(bank - f.device("capacitor").energyJ).toBeGreaterThan(2 * draw);
+  const charged = rail(),
+    bankBefore = f.device("capacitor").energyJ;
+  f.db.gunOvercharge.insert({ shipId: "ship", phase: "fast" });
+  f.tick();
+  expect(rail() - charged).toBeCloseTo(2 * draw);
+  expect(bankBefore - f.device("capacitor").energyJ).toBeGreaterThan(4 * draw);
+  expect(shield()).toBeCloseTo(recovery);
+  const progress = rail();
   f.charge("capacitor", 0);
   const before = rail();
+  expect(before).toBe(progress);
   f.tick();
   expect(rail() - before).toBeCloseTo(draw * 0.8);
   expect(shield()).toBeCloseTo(recovery * 0.8);
   expect(f.db.shieldSector.rows[0].powered).toBe(true);
+});
+
+test("a fighting Bastion writes one exact charge row per step and at most two meter rows a second", () => {
+  const f = fixture(prefabById("fed.l.bastion-plan")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  for (let i = 0; i < 10; i++) f.tick();
+  const m = meter(f);
+  for (let i = 0; i < 20; i++) f.tick();
+  const { writes } = m.take();
+  expect(writes["shipCharge.update"]).toBe(20);
+  expect(writes["shipPowerMeter.update"]).toBeLessThanOrEqual(2);
+  expect(writes["shipWeaponCharge.update"]).toBeUndefined();
+  expect(writes["shipRun.update"]).toBeUndefined();
+  const exact = currentShipPower(f.ctx, "ship")!;
+  expect(exact.energyJ).toBeCloseTo(
+    devicesOf(f.db, "ship").reduce((n, d) => n + d.energyJ, 0),
+  );
+  expect(exact.generationW).toBeLessThan(exact.demandW);
+  const meterRow = f.db.shipPowerMeter.rows[0];
+  expect(meterRow.generationW).toBeGreaterThan(meterRow.demandW);
 });
 
 test("a replacement laser cannot inherit the old installed device's charge", () => {

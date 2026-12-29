@@ -272,7 +272,14 @@ it.each([320, 390])(
     );
     words.length = 0;
     grid.demandW = 50000;
+    grid.capacitors = { percent: 15, direction: 1 };
     f.paint();
-    expect(words).toContain("100%");
+    expect(words).toEqual(
+      expect.arrayContaining([
+        "100%",
+        "Low",
+        ...(width === 320 ? ["15%", "↑"] : ["15%↑"]),
+      ]),
+    );
   },
 );

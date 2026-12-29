@@ -6,6 +6,7 @@ import type {
 } from "./ship-systems";
 import {
   PULSE_FALLBACK,
+  PULSE_UNBANKED,
   capacitorPulseJ,
   weaponPulseJ,
 } from "@sidereal/content/pulse-power";
@@ -41,6 +42,8 @@ export interface PowerDevice {
   surge?: boolean;
   /** Rated watts above rest and traverse for shield recovery or one pulse. */
   peakW?: number;
+  /** Maintain the field at defense priority. Only its recovery waits for propulsion. */
+  recovery?: boolean;
   /** One shot on the installed, undamaged part. */
   pulseJ?: number;
 }
@@ -118,6 +121,7 @@ export function powerDevices(
         idleW,
         ...(mountW && { mountW }),
         ...(pulseJ && { pulseJ }),
+        ...(peak && d.shield && { recovery: true }),
         ...(peak &&
           demandW > idleW + mountW && { peakW: demandW - idleW - mountW }),
         generationW: d.power.generationKw * 1000,
@@ -259,6 +263,7 @@ export function stepPower(
   previous: readonly PowerDeviceState[],
   seconds = POWER_STEP_SECONDS,
   fallback = PULSE_FALLBACK.base / 100,
+  unbanked = PULSE_UNBANKED.base / 100,
 ): PowerStep {
   const { at, byId, groups } = orderFor(devices, islands);
   const old: (PowerDeviceState | undefined)[] = devices.map(() => undefined);
@@ -336,9 +341,9 @@ export function stepPower(
       }
     }
     // Without a battery on the same net, a capacitor has to do for everything.
+    const banked = stores.some((i) => devices[i]!.reserve);
     const keeps =
-      stores.some((i) => devices[i]!.reserve) &&
-      stores.some((i) => devices[i]!.alive && !devices[i]!.reserve);
+      banked && stores.some((i) => devices[i]!.alive && !devices[i]!.reserve);
     const kept = (i: number) => keeps && !!devices[i]!.reserve;
     const drains = keeps
       ? [...stores.filter((i) => !kept(i)), ...stores.filter(kept)]
@@ -378,47 +383,46 @@ export function stepPower(
         supplied[i] = 1;
       }
     }
-    let recovering = false;
+    // Only the peak draws the bank. Idle, traverse and shield maintenance have
+    // already been paid. The final partial step must be able to finish a pulse.
+    const payPeak = (i: number) => {
+      const d = devices[i]!;
+      const held = d.idleW + (d.mountW ?? 0);
+      const peak = (d.demandW - held) * seconds;
+      let bank = 0;
+      if (banked)
+        for (const j of stores)
+          if (devices[j]!.reserve && peak > bank) bank += draw(j, peak - bank);
+      const rate = banked ? fallback : unbanked;
+      const goal = Math.min(peak, Math.max(bank, d.peakW! * seconds * rate));
+      // Ordinary generation, then batteries, carry the shortfall. If even that
+      // is short, a shield keeps its field and regains only what was paid for.
+      const net = Math.min(goal - bank, budget(false));
+      take(net, false);
+      const given = bank + net;
+      row.loadJ += given;
+      const requested = d.recovery ? given : goal;
+      if (requested < peak)
+        (limitedW ??= {})[d.id] = held + requested / seconds;
+      if (!d.recovery && given + 1e-6 < goal) {
+        supplied[i] = (held * seconds + given) / (held * seconds + goal);
+        row.brownout = true;
+      }
+    };
+    let recovery: number[] | undefined;
     for (const i of group.byNeed) {
       const d = devices[i]!;
-      if (!d.alive || d.generationW !== 0) continue;
-      let required = d.demandW * seconds,
-        give = 0;
-      const held = d.idleW + (d.mountW ?? 0);
-      if (d.peakW && d.demandW > held) {
-        // Rest and traverse are ordinary loads. Only pay for a pulse if they are powered.
-        recovering = true;
-        const rest = held * seconds;
-        give = Math.min(rest, budget(false));
-        take(give, false);
-        if (give === rest) {
-          const peak = required - rest;
-          let bank = 0;
-          for (const j of stores)
-            if (devices[j]!.reserve && peak > bank)
-              bank += draw(j, peak - bank);
-          // Limit the rate, not the remaining joules (the last step must finish).
-          const goal = Math.min(
-            peak,
-            Math.max(bank, d.peakW * seconds * fallback),
-          );
-          if (goal < peak) {
-            required = rest + goal;
-            (limitedW ??= {})[d.id] = required / seconds;
-          }
-          let left = goal - bank;
-          if (keeps && left > 0)
-            for (const j of stores) if (!kept(j)) left -= draw(j, left);
-          const net = Math.min(left, budget(false));
-          take(net, false);
-          give = required - (left - net);
-        }
-      } else {
-        give = Math.min(required, budget(false));
-        take(give, false);
+      if (recovery && d.priority > 4) {
+        for (const j of recovery) payPeak(j);
+        recovery = undefined;
       }
+      if (!d.alive || d.generationW !== 0) continue;
+      const held = d.idleW + (d.mountW ?? 0);
+      const peak = d.peakW && d.demandW > held;
+      const required = (peak ? held : d.demandW) * seconds;
+      let give = Math.min(required, budget(false));
+      take(give, false);
       if (keeps && d.surge && !d.peakW && give < required) {
-        // Its rest never comes from the capacitor.
         const more = Math.min(
           required - give,
           Math.max(0, d.demandW - d.idleW) * seconds,
@@ -429,8 +433,15 @@ export function stepPower(
       }
       row.loadJ += give;
       supplied[i] = required > 0 ? give / required : 1;
-      if (give < required) row.brownout = true;
+      if (give < required) {
+        row.brownout = true;
+        if (peak) (limitedW ??= {})[d.id] = held;
+      } else if (peak) {
+        if (d.recovery) (recovery ??= []).push(i);
+        else payPeak(i);
+      }
     }
+    if (recovery) for (const i of recovery) payPeak(i);
     for (const i of members)
       if (
         devices[i]!.alive &&
@@ -444,9 +455,7 @@ export function stepPower(
       for (const i of stores) {
         const d = devices[i]!,
           s = states[i]!;
-        // Otherwise an empty bank alternates between full charge rate and discharge every tick.
-        if (!!d.reserve !== reserve || !d.alive || (reserve && recovering))
-          continue;
+        if (!!d.reserve !== reserve || !d.alive) continue;
         if (s.energyJ < (old[i]?.energyJ ?? 0)) continue;
         const give = Math.min(
           netGeneration,

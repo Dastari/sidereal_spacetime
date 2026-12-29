@@ -819,12 +819,27 @@ test("the capacitor meter sits beside grid, shows low charge and stays private",
   };
   const rows = shipMeters({ ...ship, grid });
   expect(rows.map((r) => r.label)).toEqual(["Hull", "Grid", "Capacitors"]);
+  const { ui, text } = paint(ship, {});
+  drawHudStatus(ui, playerStatusRect(1280, 720, true), {
+    name: "Aster",
+    mode: "Helm",
+    ship: { ...ship, grid },
+  });
+  expect(text.mock.calls.map(([word]) => word)).toEqual(
+    expect.arrayContaining(["Low", "10%↓"]),
+  );
   expect(rows[2]).toMatchObject({
     summary: "10%↓",
-    value: "10% · Draining",
+    warning: "Low",
+    value: "10% · Low↓",
     fraction: 0.1,
   });
   expect(shipMeters({ ...ship, grid, crewReadings: true })).toEqual([]);
+  expect(
+    shipMeters({ ...ship, grid, crewReadings: true, crewPower: true }).map(
+      (r) => r.label,
+    ),
+  ).toEqual(["Grid", "Capacitors"]);
   expect(
     shipMeters({ ...ship, grid: { ...grid, capacitors: undefined } }),
   ).toHaveLength(2);

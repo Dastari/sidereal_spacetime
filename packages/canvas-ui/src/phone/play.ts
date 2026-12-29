@@ -126,6 +126,8 @@ export interface Reading {
   readonly icon: KitIcon;
   readonly color?: string;
   readonly text: string;
+  /** Short warning instead of the bar, leaving room for the figure and flow arrow. */
+  readonly warning?: string;
   readonly part?: number;
   /** What is used up piece by piece: a pale bar in pieces, so it is never taken for the air. */
   readonly pieces?: boolean;
@@ -170,7 +172,7 @@ export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
     readings.some(({ text }) => textWidth(ui, text, size) > step - 7 - beside)
   )
     size--;
-  readings.forEach(({ icon, text, part, pieces, color }, i) => {
+  readings.forEach(({ icon, text, part, pieces, color, warning }, i) => {
     const at = x + i * step,
       mark = color ?? tone(part);
     drawIcon(ui, rect(at, a.y + (over ? -2 : 9), over ? 15 : 18), icon, {
@@ -190,6 +192,14 @@ export function instruments(p: Play, own: Own, readings: readonly Reading[]) {
         color: mark === palette.muted ? palette.text : mark,
       },
     );
+    if (warning) {
+      drawText(ui, warning, at, a.y + 30, {
+        size: 11,
+        color: mark,
+        width: step - 3,
+      });
+      return;
+    }
     if (part === undefined || !Number.isFinite(part)) return;
     const c = ui.ctx,
       long = step - 14;
