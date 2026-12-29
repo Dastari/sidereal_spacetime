@@ -23,7 +23,7 @@ import {
   shrinkLayer,
 } from "./relief-file";
 import { ShipSurfaces } from "./ship-surfaces";
-import { surfaceOf } from "./open-surfaces";
+import { surfaceOf, surfaceTier } from "./open-surfaces";
 import { tintShipPaint } from "../prefab-ship/ship-palette";
 import { surfaceSystem, surfacesWanted } from "./surface-system";
 import {
@@ -293,6 +293,31 @@ describe("one material system", () => {
     engine.dispose();
   });
 
+  it("puts a layer into its texture on WebGL without touching the program that is drawing", async () => {
+    const engine = capable(),
+      scene = new Scene(engine),
+      bind = vi.fn(),
+      { store } = surfaceSystem(scene, "medium", load, true)!,
+      gl = { TEXTURE_2D_ARRAY: 7, texSubImage3D: vi.fn() };
+    Object.assign(engine, {
+      ...{ _gl: gl, _bindTextureDirectly: bind, _unpackFlipY: vi.fn() },
+    });
+    await new Promise((done) => setTimeout(done));
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    expect(gl.texSubImage3D).toHaveBeenCalledTimes(9);
+    expect(bind.mock.calls).toEqual([
+      [7, store.relief.getInternalTexture(), true],
+      [7, null],
+    ]);
+    engine.dispose();
+  });
+
+  it("spares a phone the large file on every step", () => {
+    expect(surfaceTier("medium", true)).toBe("low");
+    expect(surfaceTier("medium", false)).toBe("medium");
+    expect(surfaceTier("ultra", false)).toBe("high");
+  });
+
   it("fetches the marks of use on the lowest step only when something is worn or hurt", () => {
     const engine = capable(),
       asked = vi.fn(load),
@@ -453,6 +478,44 @@ describe("one material system", () => {
     ship.dispose();
     ship.dispose();
     expect(ShipSurfaces.open(system, { of: () => "" })).toBeDefined();
+    engine.dispose();
+  });
+
+  it("frees the places of parts that a rebuilt ship no longer has, and only those", () => {
+    const engine = capable(),
+      system = surfaceSystem(new Scene(engine), "high", load, true)!,
+      rooms = { of: () => "hall" },
+      ship = ShipSurfaces.open(system, rooms)!,
+      built = (...objects: string[]) => {
+        const batch = ship.start();
+        for (const object of objects)
+          batch.add(square(0), still, {
+            ...{ object, piece: "floor.plate", paint: "deck" },
+            ...{ family: "plastic-dark", colour: [0.1, 0.1, 0.2] },
+          });
+        return batch.mesh("ship");
+      },
+      old = built("mount:sold", "mount:both"),
+      kept = built("mount:kept"),
+      free = vi.spyOn(system.store, "freePart");
+    ship.share(rooms);
+    const next = built("mount:both", "mount:new"),
+      // Still being put together while the old view goes.
+      late = ship.start();
+    late.add(square(0), still, {
+      ...{ object: "mount:late", piece: "floor.plate", paint: "deck" },
+      ...{ family: "plastic-dark", colour: [0.1, 0.1, 0.2] },
+    });
+    old.dispose();
+    ship.dispose();
+    expect(ship.names).toEqual([
+      "mount:both",
+      "mount:kept",
+      "mount:new",
+      "mount:late",
+    ]);
+    expect(free).toHaveBeenCalledOnce();
+    expect([kept, next].every((mesh) => !mesh.isDisposed())).toBe(true);
     engine.dispose();
   });
 
