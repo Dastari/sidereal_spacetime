@@ -84,9 +84,10 @@ export function wallRun(
   /** Spans with furniture before them: no pilaster would fit there, and nobody
    * could reach what is for hands. */
   behind: readonly (readonly [number, number])[] = [],
+  /** So many metres of plates, when they are to give more than usual. */
+  whole = metres(length),
 ): KitRun[] {
   const random = kitRandom(seed),
-    whole = metres(length),
     /** May something that stands out or needs a hand fill the next n metres? */
     free = (n: number, spans = plain) => {
       const from = ((whole - left) * length) / whole,
@@ -95,7 +96,7 @@ export function wallRun(
     },
     share = style === "works" || style === "bay" ? 0.6 : 0.3,
     ids: [string, number][] = [];
-  let left = metres(length),
+  let left = whole,
     last = "";
   const add = (id: string, n: number) => {
     ids.push([id, n]);
@@ -704,11 +705,74 @@ export function hullRunWith(
   return out;
 }
 
+/** A plain plate with a lamp in it: a pilaster, or the lamp of a cut wall. */
+const LIT: Record<string, [string, number][]> = {
+  "face.wall.2": [
+    ["face.wall.1", 1],
+    ["face.rib.1", 1],
+  ],
+  "face.wall.4": [
+    ["face.wall.2", 2],
+    ["face.rib.1", 1],
+    ["face.wall.1", 1],
+  ],
+  "face.low.2": [["face.low.lamp.2", 2]],
+  "face.low.4": [
+    ["face.low.2", 2],
+    ["face.low.lamp.2", 2],
+  ],
+};
+/** Puts `count` more lamps on the next free plates: a post can take so much from a wall that
+ * its pattern has fewer, and no room is to grow darker by it. Nothing stands out in `taken`,
+ * at the end of a whole wall, or beside other equipment. */
+export function withLamps(
+  run: KitRun[],
+  count: number,
+  taken: readonly (readonly [number, number])[] = [],
+): KitRun[] {
+  const length = run.reduce((sum, part) => sum + part.length, 0),
+    calm = (id: string | undefined) => /^face\.(wall|low)\.\d/.test(id ?? "");
+  let out = run;
+  for (let left = count; left > 0; left--) {
+    const ids = out.map(({ id, length, stretch }): [string, number] => [
+        id,
+        Math.round(length / stretch),
+      ]),
+      next = ids
+        .map(([id], i) =>
+          laid(length, [
+            ...ids.slice(0, i),
+            ...(LIT[id] ?? []),
+            ...ids.slice(i + 1),
+          ]),
+        )
+        .find((made, i) => {
+          const lit = LIT[ids[i]![0]];
+          if (!lit) return false;
+          const at = i + lit.findIndex(([id]) => !calm(id)),
+            { id, at: from, length: wide } = made[at]!,
+            beside = [made[at - 1]?.id, made[at + 1]?.id];
+          return (
+            beside.every((other) =>
+              other ? calm(other) : id === "face.low.lamp.2",
+            ) && !taken.some(([a, b]) => a < from + wide && b > from)
+          );
+        });
+    if (!next) break;
+    out = next;
+  }
+  return out;
+}
+
 /** A cut wall: plain lengths with a lamp, a grille or a mark now and then. */
-export function lowRun(length: number, seed: number): KitRun[] {
+export function lowRun(
+  length: number,
+  seed: number,
+  whole = metres(length),
+): KitRun[] {
   const random = kitRandom(seed),
     ids: [string, number][] = [];
-  let left = metres(length),
+  let left = whole,
     last = "";
   while (left > 0) {
     const special = ["lamp", "vent", "lamp", "mark", "case"].filter(

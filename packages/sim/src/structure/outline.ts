@@ -53,6 +53,13 @@ export function curveAt(outline: readonly Pt2[], i: number) {
     last: i === to || plate(i + 1) !== plate(i),
   };
 }
+/** Does the wall run on over corner `i`? On a curve and in a straight line it does. A bend
+ * between two flat sides is a corner like any other, however slight. */
+export const runsOn = (outline: readonly Pt2[], i: number) =>
+  smoothAt(outline, i) &&
+  (Math.abs(bendAt(outline, i)) < 1e-6 ||
+    !!curveAt(outline, i) ||
+    !!curveAt(outline, i - 1));
 /** The number of every side, for all that is chosen by it. The sides that a changed hull
  * has kept from its plan (`base`) keep the plan's numbers too, so that nothing on them
  * changes when a room is added elsewhere. A new side gets one of its own; its seed is its
