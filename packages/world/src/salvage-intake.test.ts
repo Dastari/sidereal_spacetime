@@ -586,7 +586,7 @@ test.each([
             0,
           );
           step(4);
-          step(2);
+          step(5);
           expect(route()).toBeNull();
           expect([
             ...db.inventoryItem.by_container.filter("tractor-crate"),
@@ -706,12 +706,26 @@ test.each([
             y: -7.5,
             h: 2,
           });
+          const lifts = () =>
+            [landed, "floor:" + second].map((id) => {
+              const r = db.salvageIntake.salvageId.find(id)!;
+              const [, start, raised, door] = JSON.parse(r.path).points;
+              expect(
+                Math.hypot(door.x - raised.x, door.y - raised.y) /
+                  (door.s - raised.s),
+              ).toBeCloseTo(5);
+              return r.startMicros + BigInt(Math.round(start.s * 1e6));
+            });
+          const [a, b] = lifts();
+          expect(b - a).toBe(350_000n);
+          step(0.15);
+          expect(lifts()).toEqual([a, b]);
           // The crate fills before arrival. Keep both jobs and replan.
           db.inventoryContainer.id.update({
             ...db.inventoryContainer.id.find("tractor-crate")!,
             maxMassKg: 0,
           });
-          step(2);
+          step(5);
           expect(floor()).toHaveLength(2);
           expect(db.salvageIntake.salvageId.find(landed)?.notice).toContain(
             "Make room",
@@ -737,7 +751,18 @@ test.each([
             y: -2,
           });
           step(0.1);
-          step(2);
+          const [again, next] = lifts();
+          expect(next - again).toBe(350_000n);
+          expect(again).toBeGreaterThan(b);
+          // Interrupt after the first lift but before the second.
+          step(0.15);
+          db.shipPowerState.shipId.delete(shipId);
+          harness.withReducerTx(w.operatorAuth, stepShipSalvageBeams);
+          expect(floor()).toHaveLength(2);
+          step(0.1);
+          const [restored, later] = lifts();
+          expect(later - restored).toBe(350_000n);
+          step(5);
           expect(floor()).toHaveLength(0);
         }
         expect(route()).toBeNull();

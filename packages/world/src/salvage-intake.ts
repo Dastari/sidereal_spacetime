@@ -95,6 +95,22 @@ const clearanceSetting = numberSetting(
 // Clamp persisted settings written before the narrower safe range.
 const clearance = () => Math.min(1.6, Math.max(1.5, clearanceSetting()));
 const speed = numberSetting("speed", "Tow speed", "m/s", 34, 1, 100);
+const insideSpeed = numberSetting(
+  "inside-speed",
+  "Carry through inner doors",
+  "m/s",
+  5,
+  1,
+  34,
+);
+const liftGap = numberSetting(
+  "lift-gap",
+  "Time between parcel lifts",
+  "s",
+  0.35,
+  0.05,
+  2,
+);
 const lift = numberSetting("lift", "Take hold and lift", "s", 0.8, 0.1, 5);
 // The rendered leaves take 0.7 s for a full stroke.
 const doorTravel = numberSetting(
@@ -490,18 +506,20 @@ function carryInside(
   route: Route,
   path: PullPath,
   transfer: Transfer,
+  departMicros = ctx.timestamp.microsSinceUnixEpoch,
 ) {
   const { points } = path,
     last = points[points.length - 1];
-  let s = Number(ctx.timestamp.microsSinceUnixEpoch - route.startMicros) / 1e6,
+  let s = Number(departMicros - route.startMicros) / 1e6,
     from = xy(last);
   points.push(point(from, last.h, s));
   if (transfer.floor) {
     s += lift();
     points.push(point(from, height(), s));
   }
+  const pace = insideSpeed();
   for (const to of [...transfer.way.map((d) => d.at), transfer.dest]) {
-    s += distance(from, to) / speed();
+    s += distance(from, to) / pace;
     points.push(point(to, Math.max(height(), last.h, transfer.topM), s));
     from = to;
   }
@@ -519,18 +537,39 @@ function carryInside(
  * a safe way to storage, independent of the original operator or the helm. */
 export function deliverFreight(ctx: Context, limit: number) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
+  const jobs = [...(ctx.db.salvageIntake?.iter() ?? [])].filter(onDeck);
+  if (!jobs.length) return 0;
+  // The first two points keep a parcel on its own tile until its
+  // scheduled lift. Rebuild the queue from these paths after a restart,
+  // so a new or redirected parcel cannot take an existing lift time.
+  const gap = micros(liftGap());
+  const nextLift = new Map<string, bigint>();
+  const queue = jobs
+    .sort(
+      (a, b) =>
+        Number(a.startMicros - b.startMicros) ||
+        a.salvageId.localeCompare(b.salvageId),
+    )
+    .map((route) => {
+      const transfer = JSON.parse(route.transfer) as Transfer;
+      const path = JSON.parse(route.path) as PullPath;
+      const key = keyOf(route.shipId, route.doorId);
+      if (transfer.delivering && path.points[1]) {
+        const next = route.startMicros + micros(path.points[1].s) + gap;
+        if (next > (nextLift.get(key) ?? now)) nextLift.set(key, next);
+      }
+      return { route, transfer, path, key };
+    });
   const plans = new Map<string, Map<string, string>>();
   let moved = 0;
-  for (const route of [...(ctx.db.salvageIntake?.iter() ?? [])]) {
-    if (!onDeck(route) || moved >= limit) continue;
+  for (const { route, transfer, path, key } of queue) {
+    if (moved >= limit) break;
     const { shipId, salvageId, characterId, doorId } = route;
     const pile = ctx.db.salvageContainer.id.find(salvageId);
     if (!pile || pile.shipId !== shipId) {
       dropIntake(ctx, salvageId);
       continue;
     }
-    const transfer = JSON.parse(route.transfer) as Transfer;
-    const path = JSON.parse(route.path) as PullPath;
     const origin: P2 = [pile.x, pile.y];
     const paused = (notice: string) => {
       if (route.notice === notice && !transfer.delivering) return;
@@ -609,11 +648,14 @@ export function deliverFreight(ctx: Context, limit: number) {
       distance(dest, transfer.dest) > 1e-6 ||
       topM !== transfer.topM
     ) {
+      const depart = nextLift.get(key) ?? now;
+      nextLift.set(key, depart + gap);
       carryInside(
         ctx,
         { ...route, revision: b.revision },
         { ...path, points: [point(origin, 0, 0)] },
         { ...transfer, way, dest, topM, crateId },
+        depart,
       );
       continue;
     }

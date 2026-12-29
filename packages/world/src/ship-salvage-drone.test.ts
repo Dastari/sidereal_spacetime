@@ -329,7 +329,11 @@ describe("ship salvage drones (#1034)", () => {
                 deliverFreight(ctx, 10),
               );
             move();
-            worldCtx.stepShipPowerTicks(1, 4_000_000n);
+            const due = db.salvageIntake.salvageId.find(id)!.endMicros;
+            worldCtx.stepShipPowerTicks(
+              1,
+              due - harness.clock.now().microsSinceUnixEpoch + 50_000n,
+            );
             expect(move(), db.salvageIntake.salvageId.find(id)?.notice).toBe(1);
             expect(db.inventoryItem.id.find(before.id)?.containerId).toBe(
               "after-refit",
