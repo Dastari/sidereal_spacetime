@@ -1,4 +1,4 @@
-import type { StationPoint } from "@sidereal/content/station-plan";
+import type { StationPoint, StationWing } from "@sidereal/content/station-plan";
 import { stationDoorOpen } from "./station-door";
 import {
   stationToWing,
@@ -105,6 +105,34 @@ function stairPaceOf(
   return known.get(key);
 }
 
+/** A sweep uses just one wing. In a wing at the station origin the rails
+ * and door leaves are already in station coordinates. */
+function stationColliders(
+  wing: StationWing,
+  { floors, segments }: ReturnType<typeof stationWayCollision>,
+) {
+  const aligned =
+    wing.angleDeg === 0 && wing.origin[0] === 0 && wing.origin[1] === 0;
+  return {
+    floors: floors.map(([x, y, X, Y]) => {
+      const polygon: StationPoint[] = [
+        [x, y],
+        [X, y],
+        [X, Y],
+        [x, Y],
+      ];
+      return aligned ? polygon : polygon.map((p) => wingToStation(wing, p));
+    }),
+    segments: aligned
+      ? segments
+      : segments.map((s) => ({
+          ...s,
+          a: wingToStation(wing, s.a),
+          b: wingToStation(wing, s.b),
+        })),
+  };
+}
+
 /** Doors, stairs and shafts for `stationDeckFrame` and the sight rules. `now` is
  * missing in database views; they ask only for `doors`, which needs no clock. */
 export function stationWaysPassages(
@@ -125,49 +153,31 @@ export function stationWaysPassages(
     ownLinks: true,
     extra: (deck, at, link, load) => {
       if (now === undefined) return {};
-      const places: StationPlace[] = [];
+      const pace = stairPaceOf(ways, deck, !!link && ways.stairs.has(link));
       if (at) {
         const place = wingPlace(station, { deck, ...at });
-        if (place) places.push(place);
+        if (!place) return { pace };
+        const wing = station.plan.wings.find((w) => w.id === place.wing)!;
+        const local = stationWayCollision(ways, live, place, now, link, load);
+        return { pace, ...stationColliders(wing, local) };
       }
-      const found = at
-        ? places.map((p) => stationWayCollision(ways, live, p, now, link, load))
-        : station.plan.wings.map((w) =>
-            stationWayCollision(
-              ways,
-              live,
-              { wing: w.id, deck },
-              now,
-              link,
-              load,
-            ),
-          );
-      const wings = at
-        ? places.map((p) => p.wing)
-        : station.plan.wings.map((w) => w.id);
+      const all = station.plan.wings.map((wing) =>
+        stationColliders(
+          wing,
+          stationWayCollision(
+            ways,
+            live,
+            { wing: wing.id, deck },
+            now,
+            link,
+            load,
+          ),
+        ),
+      );
       return {
-        pace: stairPaceOf(ways, deck, !!link && ways.stairs.has(link)),
-        floors: found.flatMap((f, i) => {
-          const wing = station.plan.wings.find((w) => w.id === wings[i])!;
-          return f.floors.map(([x0, y0, x1, y1]) =>
-            (
-              [
-                [x0, y0],
-                [x1, y0],
-                [x1, y1],
-                [x0, y1],
-              ] as StationPoint[]
-            ).map((p) => wingToStation(wing, p)),
-          );
-        }),
-        segments: found.flatMap((f, i) => {
-          const wing = station.plan.wings.find((w) => w.id === wings[i])!;
-          return f.segments.map((s) => ({
-            ...s,
-            a: wingToStation(wing, s.a),
-            b: wingToStation(wing, s.b),
-          }));
-        }),
+        pace,
+        floors: all.flatMap((f) => f.floors),
+        segments: all.flatMap((f) => f.segments),
       };
     },
   };
