@@ -47,6 +47,27 @@ test("a pile is pulled in from afar and opened from near by, on the one key ther
   expect(key(1005)).toBe("Open");
 });
 
+test("a pointer reaches the distant pile while the controller picks the nearer one", () => {
+  const input = {
+    near: salvageTips({
+      ship,
+      body,
+      piles: [pile(1010), { ...pile(1004), id: "closer" }],
+    }),
+    object: () => undefined,
+    actor: { pose: "space" as const },
+    at: { x: 0, y: 0 },
+    facing: 0,
+  };
+  expect(readObjectTip({ ...input, mode: "nearest" })?.object.id).toBe(
+    "salvage:closer",
+  );
+  expect(
+    readObjectTip({ ...input, mode: "pointer", pointer: "salvage:wreck" })
+      ?.object.id,
+  ).toBe("salvage:wreck");
+});
+
 test("a wreck and a body near by offer their window and everything at once", () => {
   const near = { ...pile(1005), kind: "ship_wreck" };
   const offers = (tips: ReturnType<typeof salvageTips>) =>

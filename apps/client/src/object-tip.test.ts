@@ -42,6 +42,13 @@ test("a mouse needs a hit or selection, switching to a stick restores the neares
   expect(shownAction(tip, { id: crate.id, rows: tip.rows }, "open")).toBe(true);
 });
 
+test("a private offer with no scene object stays available while the mouse is away", () => {
+  const personal = { ...crate, id: "law", personal: true };
+  const input = { ...here, near: [crate, personal] };
+  expect(readObjectTip(input)?.object).toBe(personal);
+  expect(readObjectTip({ ...input, pointer: crate.id })?.object).toBe(crate);
+});
+
 test("aiming ignores selection and nearness, keeping only passage controls under the pointer", () => {
   const door: TipObject = {
     ...crate,

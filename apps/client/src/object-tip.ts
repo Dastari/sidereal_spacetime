@@ -12,6 +12,7 @@ import {
   type ObjectAction,
   objectActions,
   type OfferedAction,
+  POINTER_M,
   type TargetChoice,
 } from "@sidereal/sim/object-actions";
 import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
@@ -107,6 +108,8 @@ export interface TipObject {
   accent?: string;
   /** The character sits on it. */
   own?: boolean;
+  /** A private offer for this character with no object in the scene. */
+  personal?: boolean;
   /** The own beam holds it. */
   held?: boolean;
   /** It is in the arms: its first action stays there beside whatever else is meant. */
@@ -161,6 +164,30 @@ export const boxAt = (
 export const boxGapM = (b: TipBox, x: number, y: number) =>
   Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[1] - y, 0, y - b[4]));
 
+export const personalTip = (thing: TipObject) =>
+  !!(thing.own || thing.carried || thing.held || thing.personal);
+
+/** The exact scene pick comes first. These also need a screen hit area
+ * when there is no mesh or the control is very small. */
+export function projectedTips(
+  { near, at }: Pick<TipInput, "near" | "at">,
+  eva: boolean,
+) {
+  return near.filter(
+    (thing) =>
+      !personalTip(thing) &&
+      (thing.farOff || boxGapM(thing.box, at.x, at.y) <= POINTER_M) &&
+      (eva ||
+        /^(panel|cargo|ground|salvage):/.test(thing.id) ||
+        thing.offers.some(
+          (o) =>
+            o.run.kind === "airlock" ||
+            (thing.id.startsWith("prefab:") &&
+              (o.verb === "helm" || o.run.kind === "container")),
+        )),
+  );
+}
+
 /** Something it offers could be done here, or it says why not. */
 const answers = (object: TipObject, actions: readonly ObjectAction[]) =>
   actions.some(
@@ -198,7 +225,7 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
       mode === "nearest" ||
       thing.id === pointer ||
       thing.id === selected ||
-      (!aiming && (thing.own || thing.held || thing.carried))
+      (!aiming && personalTip(thing))
     )
       known.set(thing.id, thing);
   for (const id of [selected, pointer]) {
@@ -220,11 +247,14 @@ export function readObjectTip(input: TipInput): ObjectTip | undefined {
     return [
       {
         id: object.id,
-        distanceM: object.farOff ? 0 : boxGapM(box, at.x, at.y),
+        distanceM:
+          object.farOff && object.id === pointer ? 0 : boxGapM(box, at.x, at.y),
         bearing: Math.atan2(x - at.x, y - at.y),
         usable: !object.quiet && answers(object, actions),
         own: object.own,
-        held: object.held || (mode === "pointer" && object.carried),
+        held:
+          object.held ||
+          (mode === "pointer" && (object.carried || object.personal)),
         priority: object.priority,
         byFacing: object.byFacing,
       },

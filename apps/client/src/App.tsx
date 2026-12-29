@@ -410,7 +410,9 @@ import {
 import {
   boxAt,
   ownSeatObject,
+  personalTip,
   pointerOffers,
+  projectedTips,
   readObjectTip,
   shownAction,
   type ObjectTip,
@@ -4914,6 +4916,7 @@ export default function App({
           ? [
               {
                 id: "law",
+                personal: true,
                 name: law.label,
                 box: boxAt(at.x, at.y),
                 offers: [
@@ -6047,10 +6050,7 @@ export default function App({
       return mode === "nearest" ||
         waiting.object.id === pointer ||
         (mode !== "aim" &&
-          (waiting.object.id === selectedObject ||
-            waiting.object.own ||
-            waiting.object.held ||
-            waiting.object.carried))
+          (waiting.object.id === selectedObject || personalTip(waiting.object)))
         ? waiting
         : undefined;
     if (
@@ -6094,29 +6094,15 @@ export default function App({
       asked.current.selected !== selectedObject
     ) {
       const here = tipsHere();
-      // Loose items and small controls need a screen hit area even without a
-      // pickable mesh. Keep the exact scene pick first on decorated decks.
-      const projected =
-        here?.near.filter(
-          (thing) =>
-            !thing.own &&
-            !thing.carried &&
-            !thing.held &&
-            (live.current.evaPhase ||
-              /^(panel|cargo|ground|salvage):/.test(thing.id) ||
-              thing.offers.some(
-                (o) =>
-                  o.run.kind === "airlock" ||
-                  (thing.id.startsWith("prefab:") &&
-                    (o.verb === "helm" || o.run.kind === "container")),
-              )),
-        ) ?? [];
       asked.current = {
         of: tipsHere,
         device: playerControls.device,
         selected: selectedObject,
         answers: new Map(),
-        here: here && { ...here, projected },
+        here: here && {
+          ...here,
+          projected: projectedTips(here, !!live.current.evaPhase),
+        },
       };
     }
     return asked.current.here;
@@ -6214,7 +6200,7 @@ export default function App({
         row.key === "E" ? { ...row, key: undefined } : row,
       seen = view.current?.objectOnScreen(object),
       // The player owns this action even when the load hangs across the room.
-      personal = object.own || object.carried || object.held;
+      personal = personalTip(object);
     return {
       id: object.id,
       name: object.name,

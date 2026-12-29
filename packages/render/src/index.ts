@@ -6681,6 +6681,16 @@ async function buildWorld(
       let best: T | undefined,
         least = Infinity;
       for (const thing of things) {
+        const [x0, y0, , x1, y1] = thing.box;
+        if (
+          !state.eva &&
+          !placeShown(
+            (x0 + x1) / 2,
+            (y0 + y1) / 2,
+            arrivals.ownDeckY ?? avatar.position.y,
+          )
+        )
+          continue;
         const box = this.objectOnScreen(thing).object;
         if (!box) continue;
         const dx = x - box.x - box.w / 2,
