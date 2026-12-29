@@ -24,6 +24,7 @@ import {
   stationStrutModel,
 } from "@sidereal/sim/station-guns";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
+import type { StationPlace } from "./station-near";
 import type world from "./index";
 import type { SpaceMover } from "./shared-world-physics";
 import { stationStructureFor } from "./station-plans";
@@ -109,6 +110,8 @@ export function stationContact(
   body: EvaFreeState,
   previous?: Pick<EvaFreeState, "x" | "y">,
   shipBlocks?: (x: number, y: number) => boolean,
+  /** Reuse the same visibility and swept-distance checks for suit landings. */
+  nearby?: StationPlace[],
 ) {
   const travel = previous
     ? Math.hypot(body.x - previous.x, body.y - previous.y)
@@ -126,6 +129,7 @@ export function stationContact(
       EVA.bodyRadiusM + CHAMBER_M + travel
     )
       continue;
+    nearby?.push(host);
     walls.push([stationHullModel(station), pose]);
     for (const [berthId, model] of stationChamberModels(station)) {
       const key = `${host.stationId}/${berthId}`;

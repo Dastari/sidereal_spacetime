@@ -105,32 +105,21 @@ export function stationAirlockAction(input: {
           )
             continue;
           const at = stationToWorld(row, bayPoint(bay, side, 0));
-          const lock = stationAirlocks(plan)
-            .filter((b) => hatches.use(row.stationId, b.id) === "free")
-            .map((b) => {
-              const [x, y] = stationToWorld(row, berthFrame(plan, b).at);
-              const dx = x - body.x,
-                dy = y - body.y;
-              const heading = ["E", "NE", "N", "NW", "W", "SW", "S", "SE"][
-                (Math.round((Math.atan2(dy, dx) * 4) / Math.PI) + 8) % 8
-              ];
-              return { id: b.id, m: Math.round(Math.hypot(dx, dy)), heading };
-            })
-            .sort((a, b) => a.m - b.m)[0];
-          const where = lock
-            ? " · Airlock " + lock.m + " m " + lock.heading
-            : " · No free airlock";
-          const busy = hatches.use(row.stationId, bay.berth.id);
-          return {
+          const prompt = {
             stationId: row.stationId,
             hatchId: bay.berth.id,
             at,
-            label: "Bay",
-            refusal:
-              body.phase === "bay"
-                ? "Walk back outside"
-                : (busy === "expected" || busy === "ship" ? "Busy" : "Closed") +
-                  where,
+          };
+          if (body.phase === "bay")
+            return { ...prompt, label: "Bay", refusal: "Walk out" };
+          const busy = hatches.use(row.stationId, bay.berth.id);
+          return {
+            ...prompt,
+            label:
+              busy === "expected" || busy === "ship"
+                ? "Bay busy"
+                : "Bay closed",
+            refusal: wayOut(plan, row.stationId, hatches, point, row.heading),
           };
         }
       }
@@ -163,17 +152,22 @@ export function stationAirlockAction(input: {
   if (exit) {
     const { stationId } = here.station,
       hatchId = exit.bay.berth.id;
+    const busy = hatches.use(stationId, hatchId);
+    const curtain = bayPoint(exit.bay, exit.side, 0);
+    if (busy !== "free")
+      return {
+        stationId,
+        hatchId,
+        curtain,
+        label: busy === "closed" ? "Bay closed" : "Bay busy",
+        refusal: wayOut(plan, stationId, hatches, curtain, 0),
+      };
     return {
       stationId,
       hatchId,
       label: "Go out into space",
-      curtain: bayPoint(exit.bay, exit.side, 0),
-      refusal:
-        hatches.use(stationId, hatchId) !== "free"
-          ? "Bay closed or busy · Use the suit airlock"
-          : !suited
-            ? "Put on a space suit first"
-            : undefined,
+      curtain,
+      refusal: !suited ? "Put on a space suit first" : undefined,
     };
   }
   const found = plan && hatchFromInside(plan, here);
@@ -204,6 +198,34 @@ export function stationAirlockAction(input: {
               ? "Walk in first"
               : undefined,
   };
+}
+
+/** Bearing to a dedicated suit lock, or to a free collar on older plans. */
+function wayOut(
+  plan: NonNullable<ReturnType<typeof planOf>>,
+  stationId: string,
+  hatches: HatchesNow,
+  point: readonly [number, number],
+  heading: number,
+) {
+  const locks = stationAirlocks(plan);
+  const lock = (locks.length ? locks : stationHatches(plan))
+    .filter((b) => hatches.use(stationId, b.id) === "free")
+    .map((b) => {
+      const [x, y] = berthFrame(plan, b).at,
+        dx = x - point[0],
+        dy = y - point[1];
+      return {
+        m: Math.round(Math.hypot(dx, dy)),
+        angle: Math.atan2(dy, dx) + heading,
+      };
+    })
+    .sort((a, b) => a.m - b.m)[0];
+  if (!lock) return "No airlock";
+  const direction = ["E", "NE", "N", "NW", "W", "SW", "S", "SE"][
+    ((Math.round((lock.angle * 4) / Math.PI) % 8) + 8) % 8
+  ];
+  return "EVA " + lock.m + "m " + direction;
 }
 
 function hatchOutside(stations: Iterable<StationRow>, body: Outside) {

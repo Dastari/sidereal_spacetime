@@ -420,6 +420,7 @@ import {
   type ShipFrame,
   wholeShip,
 } from "./see-ship";
+import { cargoExit } from "@sidereal/sim/station-airlock";
 import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { createStationAhead, type StationDoorstep } from "./station/ahead";
 import { createStationInspector } from "./station/inspect";
@@ -3330,7 +3331,18 @@ async function buildWorld(
     );
   let stationGate = createStationGate();
   /** The picture that fades now was taken at a lock between a station and space. */
-  let throughLock = false;
+  let throughLock = false,
+    throughBay = false;
+  function atCurtain(s: SceneState) {
+    const plan = stationVessel?.station.station.plan,
+      deck =
+        s.constructionDeckId && readStationDeckId(s.constructionDeckId)?.deck;
+    return (
+      !!plan &&
+      typeof deck === "number" &&
+      !!cargoExit(plan, { deck, x: s.localX, y: s.localY })
+    );
+  }
   /** The place the player has just left, until the new one can be drawn. */
   const lastPicture = createLastPicture(scene, {
     onDraw() {
@@ -3925,6 +3937,8 @@ async function buildWorld(
         state.reducedMotion || shutHangar?.found,
       );
     const jumping = jumpNow();
+    // The new deck can arrive several frames after the old one was captured.
+    if (throughLock && !state.eva && atCurtain(state)) throughBay = true;
     const framing = playerCamera.frame({
       view: playerView,
       actor: {
@@ -3968,7 +3982,11 @@ async function buildWorld(
       dt,
       awaiting: awaitingView,
       // A station and space have their own north: the camera turns behind the fading picture.
-      cut: firstDeck || selectedView.cut || (throughLock && lastPicture.active),
+      // At a curtain the same floor stays underfoot. Keep the camera
+      // spring and the last complete picture until the room is ready.
+      cut:
+        !throughBay &&
+        (firstDeck || selectedView.cut || (throughLock && lastPicture.active)),
       reducedMotion: state.reducedMotion,
     });
     camera.alpha = framing.alpha;
@@ -4569,6 +4587,7 @@ async function buildWorld(
       state.reducedMotion,
     );
     throughLock &&= lastPicture.active;
+    throughBay &&= throughLock;
     if (!vesselPresented) vesselRoot.setEnabled(false);
     else if (stationVessel) {
       // Seen from space it has its roofs on.
@@ -4831,6 +4850,7 @@ async function buildWorld(
         performance.now() >= quietAt,
         !docksNow ||
           (!insideStation && stationExteriors.assembling(docksNow.stationId)),
+        viewerPoint(),
       )
     ) {
       fastSnapshot?.invalidate();
@@ -4839,7 +4859,7 @@ async function buildWorld(
     if (docksNow)
       stationExteriors.setOpenRoofs(
         docksNow.stationId,
-        openHangars(docksNow, viewerPoint()),
+        openHangars(docksNow, viewerPoint(), eva?.phase),
         docksNow.viewer?.phase === "assigned" ||
           docksNow.viewer?.phase === "clamping"
           ? docksNow.viewer.berthId
@@ -6823,8 +6843,10 @@ async function buildWorld(
           !next.eva &&
           !!next.awaitingInterior &&
           (!!options.station || !!doorstep);
-      if (!firstFrame && (intoSpace || outOfSpace))
+      if (!firstFrame && (intoSpace || outOfSpace)) {
+        throughBay = intoSpace && atCurtain(state);
         throughLock = lastPicture.take();
+      }
       if (next.furnishings) updateFurnishings(next.furnishings);
       // The ship was docked, or left its berth, since the deck was on screen last.
       if (

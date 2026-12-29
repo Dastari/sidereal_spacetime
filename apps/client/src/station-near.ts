@@ -12,15 +12,21 @@ type Host = NonNullable<ReturnType<Db["visibleStations"]["stationId"]["find"]>>;
 export { planOf };
 
 /** The ship the player is on, or came from, with the station that matters to it. */
-export function around(db: Db) {
+export function around(db: Db, forView = false) {
   const actor = activeCharacter(db);
   if (!actor?.connected) return;
   const visit = [...db.ownStationVisit.iter()].find(
     (row) => row.characterId === actor.id,
   );
   const shipId = visit?.returnShipId ?? actor.shipId;
-  const claim = db.ownStationBerth.shipId.find(shipId);
+  // The view through a suit visor follows the suit. A distant ship's
+  // reservation must never choose or open a private hangar in this view.
+  const body =
+    forView &&
+    [...(db.ownEvaBody?.iter() ?? [])].find((b) => b.characterId === actor.id);
+  const claim = body ? undefined : db.ownStationBerth.shipId.find(shipId);
   const motion = db.visibleShipMotion.shipId.find(shipId);
+  const from = body || motion;
   let host: Host | undefined,
     rangeM = Infinity;
   const wanted = visit?.stationId ?? claim?.stationId;
@@ -28,8 +34,9 @@ export function around(db: Db) {
     const plan = planOf(row);
     // The halves of a jump gate have no berths; `jump-gate.ts` shows them.
     if (!plan?.berths.length || (wanted && row.stationId !== wanted)) continue;
-    const distance = motion
-      ? stationOutlineDistance(plan, worldToStation(row, [motion.x, motion.y]))
+    if (body && row.systemId !== body.systemId) continue;
+    const distance = from
+      ? stationOutlineDistance(plan, worldToStation(row, [from.x, from.y]))
       : 0;
     if (distance >= rangeM) continue;
     host = row;

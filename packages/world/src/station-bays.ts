@@ -32,7 +32,7 @@ function admits(ctx: Context, host: Host, bay: SuitBay, body: Body) {
     { stationId, planId } = host,
     { characterId, exitShipId } = body;
   if (
-    hatchState(ctx, stationId, bay.berth.id) ||
+    !bayAvailable(ctx, host, bay) ||
     !db.character.id.find(characterId)?.connected ||
     isDead(ctx, characterId) ||
     !suitReady(ctx, characterId) ||
@@ -48,14 +48,6 @@ function admits(ctx: Context, host: Host, bay: SuitBay, body: Body) {
     )
       return false;
   }
-  const status = db.stationState?.stationId.find(stationId);
-  if (
-    status?.level === "evacuation" ||
-    status?.danger.includes(bay.berth.room) ||
-    status?.closed.some((c) => c.place === bay.berth.room) ||
-    stationPower(ctx, stationId).room(bay.berth.room).level !== "mains"
-  )
-    return false;
   if (
     (db.stationAttacker?.id.find(stationId + "/" + exitShipId)?.untilMicros ??
       0n) > ctx.timestamp.microsSinceUnixEpoch
@@ -66,6 +58,23 @@ function admits(ctx: Context, host: Host, bay: SuitBay, body: Body) {
     planId === "keystone" &&
     db.characterBackground?.characterId.find(characterId);
   if (start && start.pirateStart && !start.watchCleared) return false;
+  return true;
+}
+
+/** A curtain is the station's pressure boundary. As on the rest of the
+ * dock deck there is no separately vented chamber or pressure timer. */
+export function bayAvailable(ctx: Context, host: Host, bay: SuitBay) {
+  const { db } = ctx,
+    { stationId } = host;
+  if (hatchState(ctx, stationId, bay.berth.id)) return false;
+  const status = db.stationState?.stationId.find(stationId);
+  if (
+    status?.level === "evacuation" ||
+    status?.danger.includes(bay.berth.room) ||
+    status?.closed.some((c) => c.place === bay.berth.room) ||
+    stationPower(ctx, stationId).room(bay.berth.room).level !== "mains"
+  )
+    return false;
   for (const delivery of db.stationDeliveryShip?.by_station.filter(stationId) ??
     [])
     if (delivery.berthId === bay.berth.id) return false;
@@ -134,19 +143,14 @@ export function crossBay(
   ctx: Context,
   before: Body,
   body: Body,
+  nearby: readonly Host[],
   occupied: (host: Host, bay: SuitBay) => boolean,
 ) {
   const { db } = ctx;
-  const travel = Math.hypot(body.x - before.x, body.y - before.y);
-  if (!travel) return;
-  for (const host of db.stationPlanHost.by_system.filter(body.systemId)) {
+  if (body.x === before.x && body.y === before.y) return;
+  for (const host of nearby) {
     const station = stationStructureFor(db, host);
-    if (
-      !station ||
-      stationDistanceM(host, body, station) > travel + 1 ||
-      !stationKnownTo(db, host, body.owner)
-    )
-      continue;
+    if (!station) continue;
     const to = worldToStation(host, [body.x, body.y]),
       from = worldToStation(host, [before.x, before.y]);
     for (const bay of suitBays(station.plan)) {
@@ -193,7 +197,12 @@ export function walkApron(
 ) {
   for (const host of ctx.db.stationPlanHost.by_system.filter(body.systemId)) {
     const station = stationStructureFor(ctx.db, host);
-    if (!station || stationDistanceM(host, body, station) > 1) continue;
+    if (
+      !station ||
+      stationDistanceM(host, body, station) > 1 ||
+      !stationKnownTo(ctx.db, host, body.owner)
+    )
+      continue;
     const here = worldToStation(host, [body.x, body.y]);
     for (const bay of suitBays(station.plan)) {
       if (!bay.apronM) continue;

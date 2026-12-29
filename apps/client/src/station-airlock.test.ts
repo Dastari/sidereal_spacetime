@@ -191,7 +191,7 @@ it("points a blocked suit to a free airlock and offers the return only on the ca
   const { body } = outside(41, 144.3);
   expect(
     ask({ body: { ...body, phase: "curtain" }, hatches: now({ C1: "ship" }) }),
-  ).toMatch(/Busy · Airlock 32 m NE/);
+  ).toBe("EVA 32m NE");
   expect(ask(inside(41, 143.4))).toBe("Go out into space");
   expect(ask(inside(41, 143.4, 1))).toBeUndefined();
 });

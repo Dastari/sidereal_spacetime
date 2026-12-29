@@ -2518,4 +2518,36 @@ describe("landing on foot at the force curtain", () => {
       ).toBeGreaterThan(144);
     }
   });
+  it("treats only the surface claim as occupied and never boards the private ship",()=>{
+    for(const hidden of [false,true]){
+      const {f,who,body,visit}=approach("P2");
+      f.db.stationBerthClaim.insert({shipId:"other",kind:"pad",stationId:STATION,berthId:"P2",
+        berthKey:hidden?"below/other":STATION+"/P2",phase:hidden?"docked":"rising"});
+      stepEva(f.context(who.owner));
+      expect(body()?.phase).toBe(hidden?"bay":"curtain");
+      expect(visit()).toBeFalsy();
+    }
+  });
+
+  it("walks from the cargo curtain to the street through its regular door",()=>{
+    const {f,who,actor}=approach("C1");
+    f.run(.05);
+    const go=(x:number,y:number)=>{
+      for(let i=0;i<260;i++){
+        const dx=x-actor().localX,dy=y-actor().localY;
+        const dist=Math.hypot(dx,dy);
+        if(dist<.12)return;
+        stepStationActor(f.context(who.owner),actor(),{dx:dx/dist,dy:dy/dist,sprint:false},.05);
+        f.run(.05);
+        stepStationWaysFor(f.context(who.owner),STATION);
+      }
+      throw new Error("Stopped at "+[actor().localX,actor().localY]+" on the way to "+[x,y]);
+    };
+    go(55,143.35);
+    go(55,133);
+    go(59,133);
+    go(59,130);
+    expect(actor().localY).toBeLessThan(132);
+  });
+
 });

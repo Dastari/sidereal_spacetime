@@ -13,14 +13,15 @@ import {
   HATCH_USE_TEXT,
   STATION_AIRLOCK,
   chamberSpot,
+  cargoExit,
+  bayPoint,
   hatchFromInside,
   hatchFromOutside,
   hatchUse,
 } from "@sidereal/sim/station-airlock";
-import { cargoExit, bayPoint } from "@sidereal/sim/station-airlock";
 import { rotate } from "@sidereal/sim/eva";
 import { stationToWorld } from "@sidereal/sim/station-docking";
-import { departureReserve } from "./station-bays";
+import { bayAvailable, departureReserve } from "./station-bays";
 import { activeCharacterFor } from "./active-character";
 import { GATE_HOLD_TEXT } from "./gate-hold";
 import { isDead } from "./combat-damage";
@@ -118,7 +119,7 @@ export function useStationAirlock(ctx: Context, args: { stationId: string }) {
     requireFree(ctx, actor);
     const person = { body: actor, visit };
     if (notOutside(ctx, person)) fail("Check your suit and return ship first");
-    if (hatchState(ctx, stationId, exit.bay.berth.id))
+    if (!bayAvailable(ctx, host, exit.bay))
       fail("Bay closed or busy. Use the suit airlock");
     const dir = rotate(exit.bay.frame.out, host.heading);
     stepIntoSpace(

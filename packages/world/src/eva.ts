@@ -1,4 +1,5 @@
 import { noRoomFor, onShipsOf } from "./player-shares";
+import type { StationPlace } from "./station-near";
 import { crossBay, walkApron } from "./station-bays";
 import { hatchOffsets } from "@sidereal/sim/station-airlock";
 import { worldToStation } from "@sidereal/sim/station-docking";
@@ -1891,6 +1892,7 @@ function meetStation(
   body: EvaRow,
   state: EvaFreeState,
   ships: ReturnType<typeof nearbyShips>,
+  nearby: StationPlace[],
 ) {
   let openings: Map<string, Set<string>> | undefined;
   return stationContact(
@@ -1914,6 +1916,7 @@ function meetStation(
         }
         return evaBodyBlocked(model, worldToShip(poseOf(motion), [x, y]), open);
       }),
+    nearby,
   );
 }
 
@@ -1924,6 +1927,7 @@ function stepLocal(
   suit: SuitRow,
   input: { dx: number; dy: number; turn: number },
   tick: bigint,
+  nearby: StationPlace[],
 ) {
   const shipId = body.anchorShipId;
   const motion = shipMotionOf(ctx.db, shipId);
@@ -2021,7 +2025,7 @@ function stepLocal(
   const rocks = rocksAround(ctx.db, body.systemId, worldState);
   for (const wall of [
     rockContact(ctx.db, rocks, worldState),
-    meetStation(ctx, actor, body, worldState, ships),
+    meetStation(ctx, actor, body, worldState, ships, nearby),
   ]) {
     if (!wall) continue;
     worldState = { ...worldState, ...wall.body };
@@ -2147,6 +2151,7 @@ function stepFree(
   suit: SuitRow,
   input: { dx: number; dy: number; turn: number },
   tick: bigint,
+  nearby: StationPlace[],
 ) {
   const ships = nearbyShips(ctx.db, body.systemId, body.x, body.y);
   const candidates: EvaReferenceCandidate[] = ships.map(
@@ -2192,7 +2197,7 @@ function stepFree(
   }
   for (const wall of [
     rockContact(ctx.db, rocks, state),
-    meetStation(ctx, actor, body, state, ships),
+    meetStation(ctx, actor, body, state, ships, nearby),
   ]) {
     if (!wall) continue;
     state = wall.body;
@@ -2297,11 +2302,13 @@ function stepBody(ctx: Context, body: EvaRow, tick: bigint) {
     if (moved) writeBody(ctx, moved);
     return;
   }
-  if (inShipFrame(body)) stepLocal(ctx, actor, body, suit, input, tick);
-  else stepFree(ctx, actor, body, suit, input, tick);
+  const nearby: StationPlace[] = [];
+  if (inShipFrame(body)) stepLocal(ctx, actor, body, suit, input, tick, nearby);
+  else stepFree(ctx, actor, body, suit, input, tick, nearby);
+  if (!nearby.length && body.phase !== "curtain") return;
   const next = ctx.db.evaBody.characterId.find(actor.id);
   if (!next) return;
-  const crossing = crossBay(ctx, body, next, (host, bay) =>
+  const crossing = crossBay(ctx, body, next, nearby, (host, bay) =>
     nearbyShips(ctx.db, body.systemId, next.x, next.y).some(
       ({ motion, model }) => {
         const { side, out } = hatchOffsets(
