@@ -1,4 +1,8 @@
-import { surfaceSteps, finishSurface } from "./surface-damage";
+import {
+  surfaceSteps,
+  finishSurface,
+  deductBrokenGlass,
+} from "./surface-damage";
 import { atStationBuilder } from "./station-builder";
 import { isOwnStation } from "./own-station";
 import { REPAIRS } from "@sidereal/content/industry-core";
@@ -943,12 +947,14 @@ function applyDamagedScrapRule(
   ctx: Context,
   shipId: string,
   design: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
   order: ShipOrder,
   step: BuildQueueStep,
   catalog: PrefabComponentCatalog,
   back: Bill,
 ) {
   const { db } = ctx;
+  deductBrokenGlass(db, shipId, design, after, catalog, back);
   for (const piece of order.comesOut) {
     if (piece.kind === "furniture") continue;
     const pieceKey = `mount:${piece.id}`;
@@ -2739,7 +2745,7 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   addBill(back, rounds);
   addBill(back, step.keepBill ?? {});
   // Apply #981 scrap rule to any damaged components or hull tiles removed in this step.
-  applyDamagedScrapRule(ctx, shipId, design, order, step, catalog, back);
+  applyDamagedScrapRule(ctx, shipId, design, after, order, step, catalog, back);
   // The rest stays with the drones for a later step. A damaged machine does not come back whole.
   const kept: Bill = {};
   for (const [id, n] of Object.entries(step.keepBill ?? {})) {

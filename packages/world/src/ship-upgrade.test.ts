@@ -2325,6 +2325,14 @@ test(
   HEAVY,
   () => {
     const { f, shipId, old, args, plan } = fleetShip(FED_WREN_PIN);
+    const wear = { id: "outer", shipId, side: "aft", marks: [{ hits: 2 }] };
+    f.db.surfaceDamage.insert(wear);
+    f.db.surfaceDamage.insert({
+      id: "old-pane",
+      shipId,
+      side: "",
+      panes: [{ hits: 3 }],
+    });
     fillHolders(f, shipId, old, FED_WREN_PIN);
     settleAmmoStores(f.ctx, shipId);
     const before = goodsAboard(f, shipId),
@@ -2333,6 +2341,7 @@ test(
     expect(f.snapshot()).toBe(snapshot);
     requestNewest(f.ctx, args);
     expect(goodsAboard(f, shipId)).toEqual(before);
+    expect(f.db.surfaceDamage.rows).toEqual([wear]);
     expect(plan().action).toBe("current");
     expect(
       gridStorageOf(f.ctx.db, shipId).some(

@@ -73,7 +73,15 @@ export const surfaceRepairId = (
   pane: boolean,
 ) =>
   (pane ? "pane:" : "mark:") +
-  JSON.stringify([rowId, p.targetId, p.atMs, p.x, p.y, p.z]);
+  // Exterior view rows have a delivery group after the private JSON key.
+  JSON.stringify([
+    rowId.replace(/#\d+$/, ""),
+    p.targetId,
+    p.atMs,
+    p.x,
+    p.y,
+    p.z,
+  ]);
 
 export interface Aperture {
   ax: number;

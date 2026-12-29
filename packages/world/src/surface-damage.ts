@@ -1,5 +1,11 @@
+import { positiveOverlap } from "@sidereal/sim/layout-geometry";
+import { cargoBeamObjects } from "@sidereal/sim/cargo-containers";
+import { ABILITY_RULES } from "@sidereal/content/progression";
+import { constructionCollision } from "./construction-doors";
+import { factoryObstacles } from "./factory-floor-space";
+import { deckOf } from "./cover";
 import type { BuildQueueStep } from "@sidereal/sim/ship-build-queue";
-import { walkablePane, surfaceRepairId } from "@sidereal/sim/surface-damage";
+import { surfaceRepairId } from "@sidereal/sim/surface-damage";
 /** Battle damage belongs to a surface in its local frame. No shooter, inventory, or private
  * equipment identity is part of the projection. A stationary mark never needs a clock tick. */
 import {
@@ -9,7 +15,14 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import { BATTLE_MARKS as rules } from "@sidereal/content/battle-marks";
-import { deriveInterior } from "@sidereal/content/ship-prefab";
+import {
+  deriveInterior,
+  prefabOrigin,
+  type ShipPrefabDocumentV1,
+  type PrefabComponentCatalog,
+} from "@sidereal/content/ship-prefab";
+import { STRUCTURE_MATERIALS } from "@sidereal/content/ship-materials";
+import { RECOVERY } from "@sidereal/content/recycling";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import { roomIdsAtPoint } from "@sidereal/sim/interior-visibility";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
@@ -31,7 +44,11 @@ import { renewStationSights } from "./station-sight-changes";
 import { stationPlace, stationSight, type StationPlace } from "./station-visit";
 import { lockKey } from "./station-lock-rights";
 import { shutReason } from "./station-shops";
-import type { PaneGap, SurfaceRow } from "./surface-damage-tables";
+import {
+  openGaps,
+  type PaneGap,
+  type SurfaceRow,
+} from "./surface-damage-tables";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -80,6 +97,11 @@ function patch(
 }
 
 function save(db: Context["db"], row: SurfaceRow) {
+  const batch = pending.get(db);
+  if (batch?.has(row.id)) {
+    batch.set(row.id, row);
+    return;
+  }
   const table = db.surfaceDamage;
   const old = table.id.find(row.id);
   if (!row.marks.length && !row.panes.length) {
@@ -350,17 +372,18 @@ export function deckHits(
 }
 
 /** Only the current reducer's synchronous step owns this buffer. Never reuse it on rollback. */
-const pending = new WeakMap<Context, Batch>();
+const pending = new WeakMap<ReadContext["db"], Batch>();
 export function batchHullHits<T>(ctx: Context, step: () => T): T {
-  if (!rules.enabled || pending.has(ctx)) return step();
+  if (!rules.enabled || pending.has(ctx.db)) return step();
   const batch: Batch = new Map();
-  pending.set(ctx, batch);
+  pending.set(ctx.db, batch);
   try {
     const result = step();
+    pending.delete(ctx.db);
     for (const row of batch.values()) save(ctx.db, row);
     return result;
   } finally {
-    pending.delete(ctx);
+    pending.delete(ctx.db);
   }
 }
 export function hullHit(
@@ -386,7 +409,7 @@ export function hullHit(
       : ny > 0
         ? "fore"
         : "aft";
-  const batch = pending.get(ctx);
+  const batch = pending.get(ctx.db);
   const row = patch(ctx, batch ?? new Map(), shipId, "", "", side);
   addImpact(
     row,
@@ -411,6 +434,69 @@ export function hullHit(
   if (!batch) save(ctx.db, row);
 }
 
+/** Test the volume the pane will occupy, including a fixed pane above its sill.
+ * Use current collision geometry so a crate moved after the quote also stops the work. */
+function obstructed(db: ReadContext["db"], row: SurfaceRow, gap: PaneGap) {
+  const { shipId, deckId } = row;
+  const { ax, ay, bx, by } = gap;
+  const dx = bx - ax,
+    dy = by - ay,
+    length = Math.hypot(dx, dy);
+  if (!length) return true;
+  const near = (
+    { localX: x, localY: y }: { localX: number; localY: number },
+    radius: number,
+  ) => {
+    const t = Math.min(
+      1,
+      Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (length * length)),
+    );
+    return Math.hypot(x - ax - t * dx, y - ay - t * dy) < radius;
+  };
+  for (const c of db.character.by_ship.filter(shipId))
+    if (
+      !db.evaBody.characterId.find(c.id) &&
+      deckOf({ db }, c.id) === deckId &&
+      near(c, 0.36)
+    )
+      return true;
+  for (const gear of db.placedGear?.by_ship.filter(shipId) ?? [])
+    if (
+      gear.deckId === deckId &&
+      near(gear, ABILITY_RULES.gearRadiusM + 0.0625)
+    )
+      return true;
+  const x = (-dy * 0.0625) / length,
+    y = (dx * 0.0625) / length;
+  const pane: [number, number][] = [
+    [ax + x, ay + y],
+    [bx + x, by + y],
+    [bx - x, by - y],
+    [ax - x, ay - y],
+  ];
+  const crosses = (vertices: [number, number][], topM?: number) =>
+    (gap.full || topM === undefined || topM > WINDOW_SILL_M) &&
+    positiveOverlap(pane, vertices);
+  if (row.dueMs) {
+    const crates = [
+      ...(db.shipCargoContainer?.by_ship.filter(shipId) ?? []),
+    ].filter((c) => c.deckId === deckId);
+    return (
+      cargoBeamObjects(crates).some((c) => crosses(c.polygon, c.z[1])) ||
+      factoryObstacles({ db }, shipId, deckId).some((o) =>
+        crosses(o.vertices, o.topM),
+      )
+    );
+  }
+  const instance = db.constructionInstance.id.find(shipId);
+  return (
+    !instance ||
+    constructionCollision({ db }, instance, deckId).obstacles.some((o) =>
+      crosses(o.vertices, o.topM),
+    )
+  );
+}
+
 export function mendStationSurfaces(ctx: Context) {
   const now = nowMs(ctx);
   const due = new Range(
@@ -420,6 +506,12 @@ export function mendStationSurfaces(ctx: Context) {
   const changed = new Set<string>();
   for (const row of [...ctx.db.surfaceDamage.by_due.filter(due)]) {
     const next = expireImpacts(row, now);
+    for (const p of row.panes) {
+      if (p.expiresMs > now || p.hits !== 3) continue;
+      const gap = row.gaps.find((g) => g.targetId === p.targetId);
+      if (gap && obstructed(ctx.db, row, gap))
+        next.panes.push({ ...p, expiresMs: now + 1000 * rules.retrySeconds });
+    }
     const gaps = row.gaps.filter((g) =>
       next.panes.some((p) => p.targetId === g.targetId),
     );
@@ -430,6 +522,9 @@ export function mendStationSurfaces(ctx: Context) {
 }
 
 export function clearSurfaceDamage(db: Context["db"], shipId: string) {
+  const batch = pending.get(db);
+  if (batch)
+    for (const [id, row] of batch) if (row.shipId === shipId) batch.delete(id);
   for (const row of [...(db.surfaceDamage?.by_ship.filter(shipId) ?? [])])
     db.surfaceDamage.id.delete(row.id);
 }
@@ -438,10 +533,15 @@ export function cleanMarks(
   shipId: string,
   clean: (mark: SurfaceImpact) => boolean,
 ) {
-  for (const row of db.surfaceDamage?.by_ship.filter(shipId) ?? []) {
+  const batch = pending.get(db);
+  function cleanRow(row: SurfaceRow) {
     const marks = row.marks.filter((m) => !clean(m));
     if (marks.length !== row.marks.length) save(db, { ...row, marks });
   }
+  for (const row of db.surfaceDamage?.by_ship.filter(shipId) ?? [])
+    if (!batch?.has(row.id)) cleanRow(row);
+  if (batch)
+    for (const row of batch.values()) if (row.shipId === shipId) cleanRow(row);
 }
 export function replacePane(
   db: Context["db"],
@@ -481,14 +581,38 @@ export function visibleSurfaceDamage(ctx: ReadContext) {
   }
   for (const shipId of visibleShipIds(ctx))
     for (const row of rows(shipId, "")) if (row.side) visible.push(row);
-  return visible.map(({ id, shipId, deckId, roomId, side, marks, panes }) => ({
-    id,
-    shipId,
-    deckId,
-    roomId,
-    side,
+  return visible.flatMap(projectSurface);
+}
+
+/** Keep one write and one eviction order per side. Only the small groups containing
+ * a new or evicted mark change on the wire. Positions stay fixed when hits merge. */
+export function projectSurface({
+  id,
+  shipId,
+  deckId,
+  roomId,
+  side,
+  marks,
+  panes,
+}: SurfaceRow) {
+  const row = { id, shipId, deckId, roomId, side, marks, panes };
+  if (!side) return [row];
+  const groups = new Map<number, SurfaceImpact[]>();
+  for (const m of marks) {
+    let hash =
+      Math.imul(Math.round(m.x * 1000), 73856093) ^
+      Math.imul(Math.round(m.y * 1000), 19349663) ^
+      Math.imul(Math.round(m.z * 1000), 83492791);
+    hash ^= hash >>> 16;
+    const key = hash & 15;
+    const items = groups.get(key);
+    if (items) items.push(m);
+    else groups.set(key, [m]);
+  }
+  return Array.from(groups, ([key, marks]) => ({
+    ...row,
+    id: id + "#" + key,
     marks,
-    panes,
   }));
 }
 
@@ -504,31 +628,14 @@ export function surfaceWork(db: ReadContext["db"], shipId: string, id: string) {
     return;
   }
   if (typeof key !== "string") return;
-  const row = db.surfaceDamage.id.find(key);
+  const row = pending.get(db)?.get(key) ?? db.surfaceDamage.id.find(key);
   if (!row || row.shipId !== shipId || row.dueMs) return;
   const hit = (pane ? row.panes : row.marks).find(
     (p) => surfaceRepairId(key, p, pane) === id,
   );
   if (!hit) return;
   const gap = pane && row.gaps.find((g) => g.targetId === hit.targetId);
-  if (gap && walkablePane(gap)) {
-    for (const c of db.character.by_ship.filter(shipId)) {
-      if (
-        db.constructionLocation.characterId.find(c.id)?.deckId !== row.deckId ||
-        db.evaBody.characterId.find(c.id)
-      )
-        continue;
-      const x = Math.max(
-          Math.min(gap.ax, gap.bx),
-          Math.min(c.localX, Math.max(gap.ax, gap.bx)),
-        ),
-        y = Math.max(
-          Math.min(gap.ay, gap.by),
-          Math.min(c.localY, Math.max(gap.ay, gap.by)),
-        );
-      if (Math.hypot(c.localX - x, c.localY - y) < 0.4) return;
-    }
-  }
+  if (gap && obstructed(db, row, gap)) return;
   return {
     row,
     hit,
@@ -588,4 +695,39 @@ export function finishSurface(ctx: Context, shipId: string, id: string) {
       marks: work.row.marks.filter((m) => m.atMs > work.hit.atMs),
     });
   return true;
+}
+
+/** A broken pane is worth only the destroyed structure share. Leave the frame and
+ * glass from other pieces alone, including panes still present after this step. */
+export function deductBrokenGlass(
+  db: ReadContext["db"],
+  shipId: string,
+  design: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+  back: Record<string, number>,
+) {
+  if (!back.glass) return;
+  const broken = openGaps(db, shipId);
+  if (!broken.length) return;
+  const [ox, oy] = prefabOrigin(design);
+  const panes = deriveInterior(after, 0, catalog).partitions.filter(
+    (p) => p.type === "window" || p.type === "wall.glazed",
+  );
+  let glass = 0;
+  for (const { ax, ay, bx, by } of broken) {
+    const x = ox + (ay + by) / 2,
+      y = oy - (ax + bx) / 2;
+    if (
+      panes.some(
+        ({ a, b }) => (a[0] + b[0]) / 2 === x && (a[1] + b[1]) / 2 === y,
+      )
+    )
+      continue;
+    glass +=
+      STRUCTURE_MATERIALS.window(Math.hypot(bx - ax, by - ay)).glass ?? 0;
+  }
+  const lost = glass - Math.floor(glass * RECOVERY.hull);
+  if (back.glass <= lost) delete back.glass;
+  else back.glass -= lost;
 }

@@ -99,7 +99,12 @@ function targetOf(ctx: Context, targetId: string, shipId: string) {
   if (work) {
     const { x, y } = work.hit;
     return {
-      row: { id: targetId },
+      // The order identifies one hit. The permanent repair history belongs to the surface.
+      row: {
+        id: work.pane
+          ? JSON.stringify(["pane", shipId, work.row.deckId, work.hit.targetId])
+          : "marks:" + work.row.id,
+      },
       distanceM: ([a, b]: Point) => Math.hypot(a - x, b - y),
       nearest: (): Point => [x, y],
       plan: () => ({
