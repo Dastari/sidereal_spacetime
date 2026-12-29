@@ -1,3 +1,4 @@
+import { atShipConsole, helmRight } from "./ship-crew-access";
 import { publicRockId } from "./public-rock";
 import { selectedCut, cutLots } from "@sidereal/content/material-grades";
 import { MINING } from "@sidereal/content/asteroid-fields";
@@ -401,7 +402,7 @@ export function startMiningRock(
     aim?: { x: number; y: number };
   },
 ) {
-  const actor = pilot(ctx, shipId);
+  const actor = pilot(ctx, shipId, "mine");
   const binding = shipPrefabBinding(ctx.db, shipId);
   const pose = shipMotionOf(ctx.db, shipId);
   if (!binding || !pose) return fail("Ship is not in space");
@@ -518,7 +519,7 @@ export function stopMiningRock(
   ctx: Context,
   { shipId, mountId }: { shipId: string; mountId?: string },
 ) {
-  pilot(ctx, shipId);
+  pilot(ctx, shipId, "mine");
   if (mountId) {
     const beam = ctx.db.shipMiningBeam.mountKey.find(
       mountKeyOf(shipId, mountId),
@@ -534,7 +535,7 @@ export function revealRockFind(
   ctx: Context,
   { shipId, rockId }: { shipId: string; rockId: string },
 ) {
-  const actor = pilot(ctx, shipId);
+  const actor = pilot(ctx, shipId, "mine");
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const pose = shipMotionOf(ctx.db, shipId);
   if (!pose) return fail("Ship is not in space");
@@ -820,9 +821,15 @@ export function stepShipMiningBeams(ctx: Context): number {
       !binding ||
       !laser ||
       !seat?.operational ||
-      seat.occupantId !== live.characterId ||
       !actor?.connected ||
       actor.shipId !== live.shipId ||
+      !(seat.occupantId === actor.id ? helmRight : atShipConsole)(
+        { db: ctx.db, sender: actor.owner },
+        actor.id,
+        live.shipId,
+        "mine",
+        now,
+      ) ||
       isDead(ctx, live.characterId) ||
       isShipDestroyed(ctx, live.shipId) ||
       isShipLockedInTransit(ctx.db, live.shipId) ||

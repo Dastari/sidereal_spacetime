@@ -1,3 +1,5 @@
+import { openShipRights, roleOf } from "./ship-rights";
+import { SHIP_RIGHT } from "@sidereal/sim/passenger-admission";
 import { HOME_SYSTEM, STAR_SYSTEMS } from "@sidereal/content/star-systems";
 import { chatInbox } from "./player-chat";
 import { createFrameReport } from "./frame-report";
@@ -1401,6 +1403,16 @@ export default function App({
       blocked: () => gui.current?.pointerBlocked() ?? true,
     };
     function openService(connection: NonNullable<typeof c>) {
+      if (
+        servicePanel === "ship-rights" ||
+        servicePanel.startsWith("ship-rights/")
+      )
+        return openShipRights(
+          connection,
+          closeServicePanel,
+          invalidate,
+          servicePanel.split("/")[1],
+        );
       const map = stationMapOfPanel(servicePanel);
       if (map)
         return openStationMap({
@@ -1592,6 +1604,7 @@ export default function App({
         case "ship-systems":
           return openShipSystemsService(connection, {
             ...options,
+            rights: () => openServicePanel("ship-rights"),
             openRepairStock: (deviceId) => {
               closeServicePanel();
               gui.current?.openRepairStock(deviceId);
@@ -1697,7 +1710,7 @@ export default function App({
     // These rows can change without any HUD change, e.g. a visitor flies into boarding range.
     const unlisten = shopOfPanel(servicePanel)
       ? getDomainRevisionHandle(c)?.subscribe(["inventory"], invalidate)
-      : servicePanel === "eva-links"
+      : servicePanel === "eva-links" || servicePanel.startsWith("ship-rights")
         ? getDomainRevisionHandle(c)?.subscribe(
             ["eva", "admission"],
             invalidate,
@@ -1828,6 +1841,12 @@ export default function App({
             p.admitted,
         )
       : undefined;
+  const invitation =
+    c &&
+    [...c.db.ownPassengerGrants.iter()].find(
+      (g) =>
+        !g.issuedByYou && g.rights && !g.accepted && g.granteeId === actor?.id,
+    );
   const passengerMotion =
     c && passengerVisit
       ? (c.db.visibleShipMotion.shipId.find(passengerVisit.shipId) ?? undefined)
@@ -2426,13 +2445,27 @@ export default function App({
       ? [...c.db.ownStations.iter()].find((row) => row.shipId === ship.id)
       : undefined
   ) as StationRow | undefined;
-  const seated = Boolean(
-      actor &&
-      (station?.occupantId === actor.id ||
-        (constructionVisit &&
-          authoredFlight.status &&
-          authoredFlight.status.seatState !== "none")),
-    ),
+  const pass =
+    passengerVisit && c?.db.ownPassengerGrants.id.find(passengerVisit.grantId);
+  const rights = pass?.rights ?? 0;
+  const atConsole =
+    !!(rights & (SHIP_RIGHT.guns | SHIP_RIGHT.mine | SHIP_RIGHT.cargo)) &&
+    !!c &&
+    [...c.db.ownConstructionSeat.iter()].some(
+      (s) =>
+        s.characterId === actor?.id &&
+        s.instanceId === actor.shipId &&
+        !s.releasePending,
+    );
+  const seated =
+      (atConsole && !interior) ||
+      Boolean(
+        actor &&
+        (station?.occupantId === actor.id ||
+          (constructionVisit &&
+            authoredFlight.status &&
+            authoredFlight.status.seatState !== "none")),
+      ),
     ready = status === "ready";
   const shieldRows =
     c && ready && actor?.shipId
@@ -2459,7 +2492,7 @@ export default function App({
           ),
         )
       : undefined;
-  const outsideView = allowsOutsideView({ atHelm: seated });
+  const outsideView = allowsOutsideView({ atHelm: seated || atConsole });
   const closeOutsideView = closesOutsideView({
     accepted: acceptedInterior,
     deckView: interior,
@@ -3478,7 +3511,10 @@ export default function App({
     ? []
     : [
         ...(actor?.shipId
-          ? [{ id: "ship-systems", label: "Ship systems" }]
+          ? [
+              { id: "ship-systems", label: "Ship systems" },
+              { id: "ship-rights", label: "Rights aboard" },
+            ]
           : []),
         ...((ownsCurrentShip || worksHere) && !stationVisit
           ? [{ id: "component-control", label: "Machines and lines" }]
@@ -3557,8 +3593,11 @@ export default function App({
       : undefined;
   const autopilotText = shipRoute ? routeLine(shipRoute) : autopilot.gaveUp;
   const layout = useMemo(
-    () => (ownsCurrentShip ? helmLayout(prefabShip) : undefined),
-    [prefabShip, ownsCurrentShip],
+    () =>
+      ownsCurrentShip || rights & SHIP_RIGHT.guns
+        ? helmLayout(prefabShip)
+        : undefined,
+    [prefabShip, ownsCurrentShip, rights],
   );
   // Cool Hands: the guns hit in full further out while the player sits at the helm, as on the server.
   const gunRange =
@@ -3582,7 +3621,7 @@ export default function App({
         : reach;
     }) ?? [];
   const bindingsKey =
-    ship && actor && ownsCurrentShip
+    ship && actor && (ownsCurrentShip || rights & SHIP_RIGHT.guns)
       ? "sidereal.fire-groups.v1:" + actor.id + ":" + ship.id
       : "";
   const bindings = useMemo(
@@ -3842,7 +3881,11 @@ export default function App({
           zoneIds,
           laser: shipMiningLasers.length > 0,
           flight:
-            ownsCurrentShip && helmHere && !couch && !transit && !cruise.active
+            (ownsCurrentShip || rights & SHIP_RIGHT.fly) &&
+            helmHere &&
+            !couch &&
+            !transit &&
+            !cruise.active
               ? () => {
                   const atHelm = live.current.uiState.seated;
                   return {
@@ -4094,6 +4137,17 @@ export default function App({
           })
         : undefined) ??
       berthWay?.landing ??
+      (invitation
+        ? {
+            title: nameText(invitation.shipName),
+            icon: "users",
+            seconds: 8,
+            short: "Invitation · Rights aboard",
+            lines: [
+              roleOf(invitation.rights) + " · Open Vessel → Rights aboard",
+            ],
+          }
+        : undefined) ??
       (seated && c && ready ? radioNotice(c.db) : undefined) ??
       autopilotNotice(ship?.id, shipOrder, undefined, seated, () =>
         c ? dockingPanel(c.db, seated) : undefined,
@@ -4118,7 +4172,11 @@ export default function App({
         : passengerInterior
           ? {
               title: passengerInterior.name,
-              ...{ icon: "users", seconds: 6, short: "You are a passenger" },
+              ...{
+                icon: "users",
+                seconds: 6,
+                short: rights ? roleOf(rights) : "You are a passenger",
+              },
               lines: [
                 ...(passengerInterior.flightStatus !== "ready"
                   ? [`Flight unavailable: ${passengerInterior.flightReason}`]
@@ -7635,6 +7693,7 @@ export default function App({
                   chat: {
                     actor: () => live.current.actor?.id,
                     read: () => inbox.read(connection.current),
+                    invite: (line) => openServicePanel("ship-rights/" + line),
                     head: (id) =>
                       view.current?.chatHead(id, id === live.current.actor?.id),
                     release: () => {
@@ -9085,7 +9144,16 @@ export default function App({
     return () => {
       heldInput.current = { ...heldInput.current, ready: false };
     };
-  }, [actor?.id, actor?.connected, seated, interior, ready, network, inEva]);
+  }, [
+    actor?.id,
+    actor?.connected,
+    seated,
+    interior,
+    ready,
+    network,
+    inEva,
+    atConsole,
+  ]);
   useEffect(() => {
     const keys = heldKeys.current;
     const context = heldInput.current;
@@ -9183,7 +9251,7 @@ export default function App({
       control?.activate(active ? c : null, actor?.id);
       if (!active || !c || !control?.canSend(c)) return;
       // Reloading the ship's visuals blocks the keys, not an engaged flight.
-      const suspended = !!live.current.couch;
+      const suspended = !!live.current.couch || atConsole;
       const windowOpen =
         entryBlocked.current ||
         !focused ||
@@ -9727,7 +9795,16 @@ export default function App({
       window.removeEventListener("blur", blur);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [actor?.id, actor?.connected, seated, interior, ready, network, inEva]);
+  }, [
+    actor?.id,
+    actor?.connected,
+    seated,
+    interior,
+    ready,
+    network,
+    inEva,
+    atConsole,
+  ]);
   useEffect(() => {
     const element = canvas.current!;
     let focused = true;

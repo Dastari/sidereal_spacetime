@@ -6,10 +6,17 @@ vi.mock("spacetimedb/server", async () =>
 );
 
 // What a guest sees, who is not crew: "ship-crew-access.test.ts".
-vi.mock("./ship-crew-access", () => ({
-  isShipCrew: (_ctx: unknown, actor: { id: string }) =>
-    actor.id === "char-charlie",
-}));
+vi.mock("./ship-crew-access", async (original) => {
+  const real = await original<typeof import("./ship-crew-access")>();
+  const crew = (id: string) => id === "char-charlie";
+  const mayAboard: typeof real.mayAboard = (ctx, id, ship, right, now) =>
+    right === "repair" ? crew(id) : real.mayAboard(ctx, id, ship, right, now);
+  return {
+    ...real,
+    mayAboard,
+    isShipCrew: (_ctx: unknown, actor: { id: string }) => crew(actor.id),
+  };
+});
 
 import {
   applyShipVoxelDamage,

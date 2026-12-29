@@ -23,6 +23,7 @@ export interface PlayerLine {
   sentMicros: bigint;
 }
 export interface ChatActions {
+  invite?: (line: string) => void;
   read: () => readonly PlayerLine[];
   actor: () => string | undefined;
   release: () => void;
@@ -384,12 +385,18 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     }
     if (selected) {
       const entry = selected;
+      const columns = actions.invite ? 4 : 3;
       const button = (id: string, i: number, run: () => void) =>
         drawButton(
           ui,
           "chat-" + id,
           id,
-          { x: r.x + (i * (r.w + 8)) / 3, y, w: (r.w + 8) / 3 - 8, h: bar },
+          {
+            x: r.x + (i * (r.w + 8)) / columns,
+            y,
+            w: (r.w + 8) / columns - 8,
+            h: bar,
+          },
           run,
           { fontSize: 15 },
         );
@@ -401,7 +408,12 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
         selected = undefined;
         post({ channel: "ignore", body: "", target: entry.name, replyTo: "" });
       });
-      button("Cancel", 2, () => {
+      if (actions.invite)
+        button("Invite", 2, () => {
+          close();
+          actions.invite?.(entry.id);
+        });
+      button("Cancel", columns - 1, () => {
         selected = undefined;
         focus();
       });

@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 import { DRONE_ITEM_ID } from "@sidereal/content/drone-rules";
 import { prefabShipSystemsInput } from "@sidereal/sim/prefab-ship-systems";
 import { requireItemLevel, rollOf } from "./item-gear";
@@ -355,7 +356,13 @@ function ownBay(ctx: Context, deviceId: string, expectedRevision: bigint) {
     !actor?.connected ||
     actor.shipId !== device.shipId ||
     db.evaBody.characterId.find(actor.id) ||
-    !db.ship.id.find(device.shipId)?.owner.isEqual(sender) ||
+    !mayAboard(
+      ctx,
+      actor.id,
+      device.shipId,
+      "machines",
+      ctx.timestamp.microsSinceUnixEpoch,
+    ) ||
     (row && (row.shipId !== device.shipId || row.mountId !== device.mountId))
   )
     throw new SenderError("Current ship owner aboard required");
@@ -804,7 +811,7 @@ export function ownRepairBays(ctx: Read) {
   if (
     !actor?.connected ||
     !actor.shipId ||
-    !ctx.db.ship.id.find(actor.shipId)?.owner.isEqual(ctx.sender)
+    !mayAboard(ctx, actor.id, actor.shipId, "machines")
   )
     return [];
   const devices = [

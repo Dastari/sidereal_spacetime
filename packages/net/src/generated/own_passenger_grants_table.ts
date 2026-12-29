@@ -19,4 +19,10 @@ export default __t.row({
   expiresMicros: __t.u64().name("expires_micros"),
   revision: __t.u64(),
   issuedByYou: __t.bool().name("issued_by_you"),
+  rights: __t.u8(),
+  oneVisit: __t.bool().name("one_visit"),
+  accepted: __t.bool(),
+  person: __t.string(),
+  shipName: __t.string().name("ship_name"),
+  duty: __t.string(),
 });

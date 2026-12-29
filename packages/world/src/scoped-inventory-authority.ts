@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 import { needRoomFor, onShipsOf } from "./player-shares";
 import { mayInspect, rememberTaking } from "./station-lockers";
 import { propertyAllows } from "./station-lock-rights";
@@ -735,6 +736,22 @@ export function readCargoBase(
               revoked: g.revoked,
             }))
         : [];
+      const visit =
+        a && ctx.db.constructionPassengerVisit?.characterId.find(a.id);
+      const pass =
+        visit && ctx.db.constructionPassengerGrant.id.find(visit.grantId);
+      if (
+        a &&
+        pass?.rights &&
+        mayAboard(ctx, a.id, pass.shipId, "cargo", nowMicros)
+      )
+        inventoryGrants.push({
+          principal,
+          resourceId: pass.shipId,
+          capability: "inventory.transfer",
+          expiresMicros: pass.expiresMicros,
+          revoked: false,
+        });
       return [...constructionGrants, ...inventoryGrants];
     },
     acceptedCrewVisit: (visitId) => {

@@ -1,3 +1,10 @@
+import {
+  SHIP_RIGHT,
+  SHIP_ROLES,
+  type ShipRight,
+} from "@sidereal/sim/passenger-admission";
+import { mayAboard } from "./ship-crew-access";
+import { pilot } from "./ship-mount-activation";
 /** Crew of somebody else's ship on the real module (#337): a passenger who may also use the cargo. */
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
@@ -706,4 +713,86 @@ test("ignored, absent and offline whispers have one answer and an exact reply go
       (r) => r.body === "That player is unavailable.",
     ),
   ).toHaveLength(3);
+});
+
+test("only the owner delegates, each right stands alone, and a revoked pilot stops at once", () => {
+  const { db, w, owner, guest, shipId, theirs, run } = guestAboard();
+  const id = theirs.characterId;
+  const edit = (rights: number, auth = owner.auth) => {
+    const [pass] = db.constructionPassengerGrant.by_grantee.filter(
+      guest.identity,
+    );
+    return run(auth, (ctx) =>
+      worldModule.setShipRights(ctx, {
+        shipId,
+        granteeId: id,
+        grantId: pass.id,
+        expectedRevision: pass.revision,
+        rights,
+        oneVisit: true,
+        operationId: "rights-" + pass.revision,
+      }),
+    );
+  };
+  const check = (right: ShipRight) =>
+    mayAboard(w.harness.viewContext(guest.auth), id, shipId, right);
+  expect(edit(127, guest.auth)).not.toBe("");
+  expect(edit(128)).not.toBe("");
+  for (const right of Object.keys(SHIP_RIGHT) as ShipRight[]) {
+    expect(edit(1 | SHIP_RIGHT[right])).toBe("");
+    for (const key of Object.keys(SHIP_RIGHT) as ShipRight[])
+      expect(check(key), right + " allows " + key).toBe(
+        key === "board" || key === right,
+      );
+  }
+  expect(edit(SHIP_ROLES.Pilot)).toBe("");
+  const seat = db.station.shipId.find(shipId);
+  expect(
+    run(guest.auth, (ctx) => {
+      worldModule.claimInputControl(ctx, {});
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(id),
+        localX: seat.localX,
+        localY: seat.localY,
+      });
+    }),
+  ).toBe("");
+  w.stepWorldTicks(2);
+  const enter = () =>
+    run(guest.auth, (ctx) =>
+      worldModule.enterAuthoredPilot(ctx, {
+        stationId: seat.id,
+        expectedStationRevision:
+          ctx.db.constructionFlightBinding.shipId.find(shipId).revision,
+        operationId: "pilot-guest",
+      }),
+    );
+  expect(enter()).toBe("");
+  expect(run(guest.auth, (ctx) => pilot(ctx, shipId, "guns"))).toMatch(
+    /permission/,
+  );
+  expect(run(guest.auth, (ctx) => pilot(ctx, shipId, "mine"))).toMatch(
+    /permission/,
+  );
+  expect(run(guest.auth, (ctx) => pilot(ctx, shipId, "cargo"))).toMatch(
+    /permission/,
+  );
+  expect(run(guest.auth, (ctx) => pilot(ctx, shipId))).toBe("");
+  expect(edit(SHIP_ROLES.Guest)).toBe("");
+  expect(db.station.shipId.find(shipId).occupantId).toBeUndefined();
+  expect(enter()).not.toBe("");
+  expect(db.input.characterId.find(id)).toMatchObject({ turn: 0, throttle: 0 });
+  const v = db.constructionPassengerVisit.characterId.find(id);
+  expect(
+    run(guest.auth, (ctx) =>
+      worldModule.returnShipPassenger(ctx, {
+        expectedVisitId: v.visitId,
+        expectedRevision: v.revision,
+        operationId: "return-guest",
+      }),
+    ),
+  ).toBe("");
+  expect([
+    ...db.constructionPassengerGrant.by_ship.filter(shipId),
+  ]).toHaveLength(0);
 });

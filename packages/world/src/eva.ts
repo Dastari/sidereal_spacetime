@@ -1,3 +1,4 @@
+import { finishPassengerVisit } from "./construction-passenger-access";
 import { noRoomFor, onShipsOf } from "./player-shares";
 import type { StationPlace } from "./station-near";
 import { crossBay, walkApron } from "./station-bays";
@@ -1213,7 +1214,7 @@ export function tryStepOut(
     : location.visitId;
   ctx.db.constructionLocation.characterId.delete(actor.id);
   if (leavingForeignVisit) {
-    ctx.db.constructionPassengerVisit.characterId.delete(actor.id);
+    finishPassengerVisit(ctx.db, visit);
     const admission = ctx.db.worldAdmission.characterId.find(actor.id);
     if (admission && admission.shipId !== visit.sourceShipId) {
       ctx.db.worldAdmission.characterId.update({
@@ -1510,11 +1511,16 @@ export function commitAboard(
       recoveryReason: "",
       retryAfterMicros: 0n,
     };
+    if (access.grant.rights && !access.grant.accepted)
+      ctx.db.constructionPassengerGrant.id.update({
+        ...access.grant,
+        accepted: true,
+      });
     if (existingVisit)
       ctx.db.constructionPassengerVisit.characterId.update(visitRow);
     else ctx.db.constructionPassengerVisit.insert(visitRow);
   } else if (access?.kind === "owner" && existingVisit) {
-    ctx.db.constructionPassengerVisit.characterId.delete(actor.id);
+    finishPassengerVisit(ctx.db, existingVisit);
   }
   if (existing) ctx.db.constructionLocation.characterId.update(location);
   else ctx.db.constructionLocation.insert(location);

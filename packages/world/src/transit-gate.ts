@@ -1,3 +1,4 @@
+import { helmRight } from "./ship-crew-access";
 /**
  * Server-authoritative modular jump gates and linear accelerators (#248 Phase 2).
  *
@@ -875,7 +876,17 @@ function pilotStillAtHelm(
   if (ctx.db.stationVisitorAdmission?.characterId?.find(pilotCharacterId))
     return false;
   const seat = ctx.db.station?.shipId?.find(shipId);
-  return !!seat?.operational && seat.occupantId === pilotCharacterId;
+  return (
+    !!seat?.operational &&
+    seat.occupantId === pilotCharacterId &&
+    helmRight(
+      { db: ctx.db, sender: actor.owner },
+      actor.id,
+      shipId,
+      "fly",
+      ctx.timestamp.microsSinceUnixEpoch,
+    )
+  );
 }
 
 /** Puts the ship and everybody aboard into another star system, as one step. Returns who was aboard. */

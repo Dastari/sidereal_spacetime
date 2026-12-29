@@ -1,3 +1,6 @@
+import { atShipConsole, helmRight, mayAboard } from "./ship-crew-access";
+import { consumeInputControl } from "./input-control";
+import { prefabPowerReady } from "./ship-power";
 import { noteShot, shotOf } from "./ship-shots-told";
 import { powerSignal } from "./shown-figures";
 import { HIDDEN_SIGNAL, hiddenFrom, roughly } from "./hidden-places";
@@ -174,14 +177,50 @@ const MAX_DUE = 24;
 const PLATFORM_PREFAB = "fed.s.sentinel";
 /** Accepted without a discharge. The shot still needs its own command. */
 const RAIL_STARTED = "Charging";
-export function pilot(ctx: Context, shipId: string) {
+type Duty = "fly" | "guns" | "mine" | "cargo";
+function consoleReady(ctx: Context, id: string, shipId: string, right: Duty) {
+  const actor = ctx.db.character.id.find(id);
+  return (
+    !!actor?.connected &&
+    actor.shipId === shipId &&
+    atShipConsole(
+      { db: ctx.db, sender: actor.owner },
+      id,
+      shipId,
+      right,
+      ctx.timestamp.microsSinceUnixEpoch,
+    ) &&
+    !isDead(ctx, id) &&
+    prefabPowerReady(ctx, shipId) &&
+    (ctx.sender.isEqual(ctx.databaseIdentity) ||
+      (!!ctx.connectionId &&
+        ctx.db.inputControl.characterId.find(id)?.connectionId ===
+          ctx.connectionId.toHexString())) &&
+    consumeInputControl(ctx, id)
+  );
+}
+
+function stillAtGuns(ctx: Context, shipId: string, id: string) {
+  const actor = ctx.db.character.id.find(id);
+  if (!actor?.connected || actor.shipId !== shipId) return false;
+  return ctx.db.station.shipId.find(shipId)?.occupantId === id
+    ? helmRight(
+        { db: ctx.db, sender: actor.owner },
+        id,
+        shipId,
+        "guns",
+        ctx.timestamp.microsSinceUnixEpoch,
+      ) && canConsumeConstructionPilot(ctx, id)
+    : consoleReady(ctx, id, shipId, "guns");
+}
+
+export function pilot(ctx: Context, shipId: string, right: Duty = "fly") {
   const actor = activeCharacterFor(ctx.db, ctx.sender),
     seat = ctx.db.station.shipId.find(shipId);
   if (
     !actor?.connected ||
     actor.shipId !== shipId ||
     !seat?.operational ||
-    seat.occupantId !== actor.id ||
     ctx.db.defensePlatform?.shipId.find(shipId) ||
     ctx.db.evaBody.characterId.find(actor.id) ||
     ctx.db.stationVisitorAdmission.characterId.find(actor.id) ||
@@ -189,6 +228,14 @@ export function pilot(ctx: Context, shipId: string) {
     isShipLockedInTransit(ctx.db, shipId)
   )
     throw new SenderError("Active pilot required");
+  if (seat.occupantId !== actor.id) {
+    if (consoleReady(ctx, actor.id, shipId, right)) return actor;
+    throw new SenderError("Active pilot required");
+  }
+  if (
+    !helmRight(ctx, actor.id, shipId, right, ctx.timestamp.microsSinceUnixEpoch)
+  )
+    throw new SenderError("Ship permission required");
   if (!canRecordConstructionPilot(ctx, actor.id)) {
     const reason = classifyPilotIntentRejection(ctx, actor.id);
     if (reason === "stale-power") throw new SenderError(STALE_SHIP_POWER_ERROR);
@@ -666,12 +713,12 @@ export function stepRailCharges(ctx: Context) {
     const rig = loadRig(ctx, shipId);
     const held =
       now < row.expiresMicros &&
-      occupantOf(ctx, shipId) === pilotId &&
+      (pilotId || !occupantOf(ctx, shipId)) &&
       (!pilotId ||
         (!!db.character.id.find(pilotId)?.connected &&
           !isDead(ctx, pilotId) &&
           !db.input.characterId.find(pilotId)?.sprint &&
-          canConsumeConstructionPilot(ctx, pilotId))) &&
+          stillAtGuns(ctx, shipId, pilotId))) &&
       db.shipTransit?.shipId.find(shipId)?.reason !== "" &&
       !isShipLockedInTransit(db, shipId) &&
       !isShipDestroyed(ctx, shipId) &&
@@ -724,6 +771,7 @@ export function resolve(
   variant: MissileVariant = "standard",
   payload?: Payload,
   aimM?: number,
+  operator = occupantOf(ctx, rig.shipId),
 ) {
   const { shipId } = rig,
     mountId = arc.mount;
@@ -766,7 +814,7 @@ export function resolve(
   const charged =
     !!bank?.active &&
     bank.component === component.id &&
-    bank.pilotId === occupantOf(ctx, shipId) &&
+    bank.pilotId === operator &&
     now < bank.expiresMicros;
   if (charged && now < bank.readyMicros) return "Rail charging";
   // A new charge may overlap the end of the cooldown, never shorten it.
@@ -775,7 +823,7 @@ export function resolve(
     return "Mount cooling down";
   const heatJ =
     remainingWeaponHeat(cycle, now, shot.coolingW) +
-    shot.heatPerShotJ * effectsOf(ctx.db, occupantOf(ctx, shipId)).gunHeat;
+    shot.heatPerShotJ * effectsOf(ctx.db, operator).gunHeat;
   if (heatJ > shot.heatCapacityJ) return "Weapon overheated";
   const charge = shot.energyPerShotJ
     ? ctx.db.shipWeaponCharge.key.find(key)
@@ -896,7 +944,7 @@ export function resolve(
       startedMicros: now,
       readyMicros,
       active: true,
-      pilotId: occupantOf(ctx, shipId),
+      pilotId: operator,
       expiresMicros: readyMicros + BigInt(RAIL_HOLD_MS) * 1000n,
       dueMicros: now + PERIOD,
       recentRequests: request
@@ -1018,6 +1066,7 @@ export function resolve(
           "helm:" + key + ":" + sequence,
           outward,
           aim,
+          operator,
         );
     if (typeof result !== "string") {
       damage = result.damage;
@@ -1145,7 +1194,7 @@ function manualFire(
   missile?: MissileChoice,
   payload?: Payload,
 ) {
-  const actor = pilot(ctx, shipId);
+  const actor = pilot(ctx, shipId, "guns");
   if (aimM !== undefined && (!Number.isFinite(aimM) || aimM < 0))
     throw new SenderError("Invalid aim distance");
   let key: string, request: string;
@@ -1214,6 +1263,7 @@ function manualFire(
     solution?.variant,
     payload,
     solution ? solution.range : aimM,
+    actor.id,
   );
   if (error && error !== RAIL_STARTED) throw new SenderError(error);
   keepLastShot(ctx, shipId, shot);
@@ -1269,7 +1319,7 @@ export function setShipDefense(
   ctx: Context,
   { shipId, enabled }: { shipId: string; enabled: boolean },
 ) {
-  const actor = pilot(ctx, shipId);
+  const actor = pilot(ctx, shipId, "guns");
   const state = readState(ctx, shipId);
   if (enabled) {
     const rig = loadRig(ctx, shipId);
@@ -1342,12 +1392,11 @@ function track(ctx: Context, state: State, shot: LastShot, now: bigint) {
   if (
     !actor?.connected ||
     actor.shipId !== shipId ||
-    db.station.shipId.find(shipId)?.occupantId !== pilotId ||
     db.inputControl.characterId.find(pilotId)?.connectionId !==
       state.connection ||
     isDead(ctx, pilotId) ||
     isShipLockedInTransit(db, shipId) ||
-    !canConsumeConstructionPilot(ctx, pilotId)
+    !stillAtGuns(ctx, shipId, pilotId)
   ) {
     disarm(state);
     return "Manual";
@@ -1401,7 +1450,20 @@ function track(ctx: Context, state: State, shot: LastShot, now: bigint) {
         const obstacle = traceMount(ctx, source, rig.doc, flak, bearing, field);
         const [x, y] = shipToWorld(source, mountOrigin(rig.doc, flak));
         if (Math.hypot(m.x - x, m.y - y) >= obstacle.distanceM) continue;
-        const result = resolve(ctx, rig, shot, flak, () => field, bearing, "");
+        const result = resolve(
+          ctx,
+          rig,
+          shot,
+          flak,
+          () => field,
+          bearing,
+          "",
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          pilotId,
+        );
         if (!result) return "Intercepting";
         break;
       }
@@ -1437,6 +1499,10 @@ function track(ctx: Context, state: State, shot: LastShot, now: bigint) {
     bearing,
     "",
     contact.shipId,
+    undefined,
+    undefined,
+    undefined,
+    pilotId,
   );
   return result === "Mount cooling down"
     ? "Tracking"
@@ -1857,7 +1923,7 @@ export function setMissileLock(
   command: Omit<MountCommand, "mountId"> & MissileChoice,
 ) {
   const { shipId, targetShipId, variant, operationId } = command;
-  const actor = pilot(ctx, shipId);
+  const actor = pilot(ctx, shipId, "guns");
   const connection = ctx.connectionId?.toHexString();
   if (!connection) throw new SenderError("Pilot connection required");
   let request: string;
@@ -1921,14 +1987,13 @@ function validLock(ctx: Context, row: Lock) {
     !actor?.connected ||
     actor.shipId !== shipId ||
     !seat?.operational ||
-    seat.occupantId !== pilotId ||
     db.inputControl.characterId.find(pilotId)?.connectionId !==
       row.connection ||
     db.shipTransit?.shipId.find(shipId)?.reason === "" ||
     db.input.characterId.find(pilotId)?.sprint ||
     isDead(ctx, pilotId) ||
     isShipLockedInTransit(db, shipId) ||
-    !canConsumeConstructionPilot(ctx, pilotId)
+    !stillAtGuns(ctx, shipId, pilotId)
   )
     return false;
   const rig = loadRig(ctx, shipId);
@@ -1965,7 +2030,8 @@ export function ownMissileLock(ctx: ReadContext) {
       !row?.targetShipId ||
       row.pilotId !== actor.id ||
       !actor.connected ||
-      ctx.db.station.shipId.find(row.shipId)?.occupantId !== actor.id ||
+      (ctx.db.station.shipId.find(row.shipId)?.occupantId !== actor.id &&
+        !atShipConsole(ctx, actor.id, row.shipId, "guns")) ||
       ctx.db.inputControl.characterId.find(actor.id)?.connectionId !==
         row.connection
     )
@@ -2024,8 +2090,19 @@ export function stepWeaponCooling(ctx: Context, previous: bigint | undefined) {
 
 // Counts are individual rounds for this feed. A shared magazine is common
 // capacity, so the client must not sum these across linked barrels.
+function weaponReader(ctx: ReadContext) {
+  const [owned] = ownGameShipAccess(ctx);
+  if (owned) return owned;
+  const a = activeCharacterFor(ctx.db, ctx.sender);
+  if (
+    a?.connected &&
+    ctx.db.constructionPassengerVisit?.characterId.find(a.id) &&
+    mayAboard(ctx, a.id, a.shipId, "guns")
+  )
+    return { characterId: a.id, shipId: a.shipId };
+}
 export function ownShipWeapons(ctx: ReadContext) {
-  const [access] = ownGameShipAccess(ctx);
+  const access = weaponReader(ctx);
   if (!access || !ctx.db.character.id.find(access.characterId)?.connected)
     return [];
   const { shipId } = access;
@@ -2139,7 +2216,7 @@ export function setShipFireMode(
   command: MountCommand & { mode: string },
 ) {
   const { shipId, mountId, operationId, mode } = command;
-  const actor = pilot(ctx, shipId);
+  const actor = pilot(ctx, shipId, "guns");
   if (mode !== "rotating" && mode !== "salvo")
     throw new SenderError("Invalid gun mode");
   let key: string, request: string;

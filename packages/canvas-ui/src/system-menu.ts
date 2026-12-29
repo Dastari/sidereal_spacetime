@@ -46,6 +46,7 @@ const tabIcons: Record<MenuTab, KitIcon> = {
 };
 const serviceIcons: Readonly<Record<string, KitIcon>> = {
   "ship-systems": "gauge",
+  "ship-rights": "users",
   "inventory-operations": "backpack",
   cargo: "crate",
   quests: "task-list",

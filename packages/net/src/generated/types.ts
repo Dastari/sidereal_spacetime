@@ -1549,6 +1549,9 @@ export const ConstructionPassengerGrant = __t.object("ConstructionPassengerGrant
   instanceRevision: __t.u64(),
   expiresMicros: __t.u64(),
   revision: __t.u64(),
+  rights: __t.u8(),
+  oneVisit: __t.bool(),
+  accepted: __t.bool(),
 });
 export type ConstructionPassengerGrant = __Infer<typeof ConstructionPassengerGrant>;
 
@@ -4727,6 +4730,12 @@ export const PassengerAdmission = __t.object("PassengerAdmission", {
   expiresMicros: __t.u64(),
   revision: __t.u64(),
   issuedByYou: __t.bool(),
+  rights: __t.u8(),
+  oneVisit: __t.bool(),
+  accepted: __t.bool(),
+  person: __t.string(),
+  shipName: __t.string(),
+  duty: __t.string(),
 });
 export type PassengerAdmission = __Infer<typeof PassengerAdmission>;
 

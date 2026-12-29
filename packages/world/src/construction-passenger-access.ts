@@ -1,5 +1,7 @@
+import { endShipAutopilot } from "./ship-autopilot-order";
 import type { Identity } from "spacetimedb";
-import type { Infer } from "spacetimedb/server";
+import type world from "./index";
+import type { ReducerCtx, InferSchema, Infer } from "spacetimedb/server";
 import type {
   constructionPassengerGrant,
   constructionPassengerVisit,
@@ -103,4 +105,26 @@ export function acceptedPassengerAccess(
     motion: shipMotionOf(ctx.db, v.shipId) ?? undefined,
     deck: ctx.db.constructionDeck.id.find(v.deckId) ?? undefined,
   });
+}
+
+/** Every way off a ship consumes a single-visit invitation, even if the
+ * visitor leaves through an airlock rather than taking the return shuttle. */
+export function finishPassengerVisit(
+  db: Pick<
+    ReducerCtx<InferSchema<typeof world>>["db"],
+    | "constructionPassengerVisit"
+    | "constructionPassengerGrant"
+    | "shipAutopilot"
+    | "shipTransit"
+  >,
+  visit: Infer<typeof constructionPassengerVisit.rowType>,
+) {
+  if (
+    db.shipAutopilot?.shipId.find(visit.shipId)?.orderedBy === visit.characterId
+  )
+    endShipAutopilot(db, visit.shipId, "Pilot left");
+  const grant = db.constructionPassengerGrant?.id.find(visit.grantId);
+  if (grant?.oneVisit && grant.granteeId === visit.characterId)
+    db.constructionPassengerGrant.id.delete(grant.id);
+  db.constructionPassengerVisit.characterId.delete(visit.characterId);
 }

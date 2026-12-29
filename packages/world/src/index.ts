@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 import {
   courseError,
   AUTO_TRANSIT_DISTANCE,
@@ -1851,13 +1852,21 @@ export const ownShips = db.view(
 export const ownStations = db.view(
   { name: "own_stations", public: true },
   t.array(station.rowType),
-  (ctx) =>
-    !auth.canReadGame(ctx)
-      ? []
-      : [...ctx.db.ship.by_owner.filter(ctx.sender)].flatMap((s) => {
-          const seat = ctx.db.station.shipId.find(s.id);
-          return seat ? [seat] : [];
-        }),
+  (ctx) => {
+    if (!auth.canReadGame(ctx)) return [];
+    const ships = [...ctx.db.ship.by_owner.filter(ctx.sender)].map((s) => s.id);
+    const a = activeCharacterFor(ctx.db, ctx.sender);
+    if (
+      a?.connected &&
+      !ships.includes(a.shipId) &&
+      mayAboard(ctx, a.id, a.shipId, "fly")
+    )
+      ships.push(a.shipId);
+    return ships.flatMap((id) => {
+      const seat = ctx.db.station.shipId.find(id);
+      return seat ? [seat] : [];
+    });
+  },
 );
 export const ownEditReceipts = db.view(
   { name: "own_edit_receipts", public: true },
@@ -1976,7 +1985,16 @@ export const setSupercruise = db.reducer(
       throw new SenderError("Take helm control first");
     const shipId = actor.shipId;
     const station = ctx.db.station.shipId.find(shipId);
-    if (station?.occupantId !== actor.id)
+    if (
+      station?.occupantId !== actor.id ||
+      !mayAboard(
+        ctx,
+        actor.id,
+        shipId,
+        "fly",
+        ctx.timestamp.microsSinceUnixEpoch,
+      )
+    )
       throw new SenderError("Occupy the helm first");
     endShipAutopilot(ctx.db, shipId, "Manual control");
     const current = ctx.db.shipTransit.shipId.find(shipId);
@@ -2178,6 +2196,13 @@ export const setAfterburner = db.reducer(
     }
     if (
       ctx.db.station.shipId.find(actor.shipId)?.occupantId !== actor.id ||
+      !mayAboard(
+        ctx,
+        actor.id,
+        actor.shipId,
+        "fly",
+        ctx.timestamp.microsSinceUnixEpoch,
+      ) ||
       combatDamage.isDead(ctx, actor.id)
     )
       throw new SenderError("Occupy the helm first");
@@ -5908,6 +5933,18 @@ export const ownAuthoredFlightActuators = db.view(
   auth.gameView(readAuthoredFlightActuators),
 );
 
+export const setShipRights = db.reducer(
+  {
+    shipId: t.string(),
+    granteeId: t.string(),
+    grantId: t.string(),
+    expectedRevision: t.u64(),
+    rights: t.u8(),
+    oneVisit: t.bool(),
+    operationId: t.string(),
+  },
+  passengers.setShipRights,
+);
 export const grantShipPassenger = db.reducer(
   {
     shipId: t.string(),

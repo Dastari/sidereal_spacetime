@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 import { REPAIRS } from "@sidereal/content/industry-core";
 /**
  * Server authority for persisted under-floor service routes & multi-deck feedthroughs,
@@ -567,7 +568,17 @@ function requireRouteActor(
       visit?.shipId === shipId);
 
   if (allowOccupantRepair) {
-    if (!ownsShip && !occupiesShip)
+    if (
+      !ownsShip &&
+      (!occupiesShip ||
+        !mayAboard(
+          ctx,
+          actor.id,
+          shipId,
+          "repair",
+          ctx.timestamp.microsSinceUnixEpoch,
+        ))
+    )
       fail("Ship ownership or occupancy required to repair service routes");
   } else {
     if (!ownsShip) fail("Ship ownership required to edit service routes");

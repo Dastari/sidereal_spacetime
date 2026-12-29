@@ -1378,9 +1378,39 @@ export async function visitorRepairSmoke(
     "guest loses crew details without resubscribing",
   );
   assert.deepEqual(named(), []);
-  const grant = [...spy.db.ownPassengerGrants.iter()].find(
-    (g) => g.shipId === shipId,
-  )!;
+  // A passenger should gain only the named station data and lose it
+  // immediately on the same subscription, while still aboard (#3001).
+  const pass = () =>
+    [...spy.db.ownPassengerGrants.iter()].find((g) => g.shipId === shipId)!;
+  const helm = () =>
+    [...spy.db.ownStations.iter()].some((s) => s.shipId === shipId);
+  const guns = () =>
+    [...spy.db.ownShipWeapons.iter()].some((s) => s.shipId === shipId);
+  const rights = async (rights: number) => {
+    const g = pass();
+    await host.reducers.setShipRights({
+      shipId,
+      granteeId: actor.id,
+      grantId: g.id,
+      expectedRevision: g.revision,
+      rights,
+      oneVisit: true,
+      operationId: crypto.randomUUID(),
+    });
+    await wait(
+      () => pass()?.revision === g.revision + 1n,
+      "changed rights arrived",
+    );
+  };
+  assert(!helm() && !guns());
+  await rights(17);
+  await wait(helm, "pilot reads helm");
+  assert(!guns());
+  await rights(9);
+  await wait(() => !helm() && guns(), "gunner loses helm and reads guns");
+  await rights(1);
+  await wait(() => !helm() && !guns(), "guest loses both");
+  const grant = pass();
   await host.reducers.revokeShipPassenger({
     grantId: grant.id,
     expectedRevision: grant.revision,

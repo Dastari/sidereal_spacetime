@@ -132,3 +132,31 @@ export function passengerAdmission(f: PassengerAdmissionFacts) {
     refit: false as const,
   };
 }
+
+/** A zero mask is a historical timed pass. Boarding accepts the invitation. */
+export const SHIP_RIGHT = {
+  board: 1,
+  cargo: 2,
+  machines: 4,
+  guns: 8,
+  fly: 16,
+  mine: 32,
+  sell: 64,
+} as const;
+export type ShipRight = keyof typeof SHIP_RIGHT;
+const { board, cargo, machines, guns, fly, mine, sell } = SHIP_RIGHT;
+export const SHIP_ROLES = {
+  Guest: board,
+  Crew: board | cargo | machines | mine,
+  Gunner: board | guns,
+  Pilot: board | fly,
+  "Second in command": board | cargo | machines | guns | fly | mine | sell,
+} as const;
+export function validShipRights(rights: number) {
+  return (
+    Number.isInteger(rights) &&
+    rights > 0 &&
+    rights <= SHIP_ROLES["Second in command"] &&
+    !!(rights & board)
+  );
+}

@@ -1,3 +1,4 @@
+import { SHIP_RIGHT } from "@sidereal/sim/passenger-admission";
 import { t, type InferSchema, type ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import {
@@ -153,6 +154,12 @@ export const passengerGrantProjection = t.row("PassengerAdmission", {
   expiresMicros: t.u64(),
   revision: t.u64(),
   issuedByYou: t.bool(),
+  rights: t.u8(),
+  oneVisit: t.bool(),
+  accepted: t.bool(),
+  person: t.string(),
+  shipName: t.string(),
+  duty: t.string(),
 });
 /** Owner sees their invitations; recipient sees only invitations naming their
  * current character. No account identity, documents or control grants leak. */
@@ -161,16 +168,7 @@ export function ownPassengerGrants(ctx: Context) {
   if (!a) return [];
   const out = new Map<
     string,
-    {
-      id: string;
-      shipId: string;
-      granteeId: string;
-      deckId: string;
-      instanceRevision: bigint;
-      expiresMicros: bigint;
-      revision: bigint;
-      issuedByYou: boolean;
-    }
+    import("spacetimedb/server").Infer<typeof passengerGrantProjection>
   >();
   let count = 0;
   for (const rows of [
@@ -182,7 +180,34 @@ export function ownPassengerGrants(ctx: Context) {
       const own = g.owner.isEqual(ctx.sender),
         recipient = g.granteeOwner.isEqual(ctx.sender) && g.granteeId === a.id;
       if (!own && !recipient) continue;
+      const person = ctx.db.character.id.find(g.granteeId),
+        ship = ctx.db.ship.id.find(g.shipId);
+      if (
+        !person?.owner.isEqual(g.granteeOwner) ||
+        !ship?.owner.isEqual(g.owner)
+      )
+        continue;
+      const aboard =
+        ctx.db.constructionPassengerVisit.characterId.find(g.granteeId)
+          ?.grantId === g.id;
       out.set(g.id, {
+        person: person.name,
+        shipName: ship.name,
+        rights: g.rights ?? 0,
+        oneVisit: !!g.oneVisit,
+        accepted: !!g.accepted,
+        duty: !aboard
+          ? ""
+          : g.rights & SHIP_RIGHT.fly &&
+              ctx.db.station.shipId.find(g.shipId)?.occupantId ===
+                g.granteeId &&
+              !ctx.db.constructionPilotSeat.characterId.find(g.granteeId)
+                ?.recoveryRequested
+            ? "Helm"
+            : g.rights & SHIP_RIGHT.guns &&
+                ctx.db.couchSeat.characterId.find(g.granteeId)
+              ? "Guns"
+              : "Aboard",
         id: g.id,
         shipId: g.shipId,
         granteeId: g.granteeId,

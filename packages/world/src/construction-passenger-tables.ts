@@ -21,6 +21,9 @@ export const constructionPassengerGrant = table(
     instanceRevision: t.u64(),
     expiresMicros: t.u64(),
     revision: t.u64(),
+    rights: t.u8().default(0),
+    oneVisit: t.bool().default(false),
+    accepted: t.bool().default(false),
   },
 );
 export const constructionPassengerVisit = table(

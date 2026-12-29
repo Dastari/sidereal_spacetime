@@ -205,6 +205,9 @@ export function setStationGuest(
   if (!pass || pass.instanceRevision !== instance.revision) {
     if (pass) db.constructionPassengerGrant.id.delete(pass.id);
     db.constructionPassengerGrant.insert({
+      rights: 0,
+      oneVisit: false,
+      accepted: false,
       ...{ id: ctx.newUuidV4().toString(), ...people },
       deckId: instance.spawnDeckId,
       ...{ instanceRevision: instance.revision, expiresMicros, revision: 1n },

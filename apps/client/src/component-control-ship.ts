@@ -1,3 +1,4 @@
+import { SHIP_RIGHT } from "@sidereal/sim/passenger-admission";
 /** The machines and lines of the ship somebody is on, for the shared control
  * window (#337). It reads only what the server's views already show its owner. */
 import type {
@@ -193,6 +194,16 @@ export function shipLaying(db: Db) {
  * the switches: in an airlock or on the stairs there are none, for the owner either. */
 export function isCrewHere(db: Db) {
   const actor = [...db.ownCharacters.iter()].find((c) => c.connected);
+  const grant =
+    actor &&
+    [...(db.ownPassengerGrants?.iter() ?? [])].find(
+      (g) =>
+        !g.issuedByYou &&
+        g.granteeId === actor.id &&
+        g.shipId === actor.shipId &&
+        g.duty,
+    );
+  if (grant?.rights) return !!(grant.rights & SHIP_RIGHT.machines);
   return (
     !!actor &&
     ![...db.ownShips.iter()].some((s) => s.id === actor.shipId) &&
