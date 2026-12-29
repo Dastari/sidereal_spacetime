@@ -375,8 +375,8 @@ function upright(
       (y - pen.frame.y) * TEXELS,
     ]),
     [floor, soft ? wall + 0.35 : wall],
-    // A wedge lies with its first side against its wall.
-    { skip: "<", ...(soft ? { soft } : { hide: [0] }) },
+    // A wedge shows all of its sides: the soft end of the rail beside it opens on it.
+    { skip: "<", ...(soft && { soft }) },
   );
 }
 /** What the walls of the rooms run into: the lining of the hull and the posts in its corners. */
