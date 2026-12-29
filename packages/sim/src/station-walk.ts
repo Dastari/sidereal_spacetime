@@ -365,13 +365,7 @@ function stairCover(station: CompiledStation, deck: CompiledStationDeck) {
     };
   }
   const ways = stationWaysOf(station);
-  for (const {
-    link,
-    lower,
-    rise,
-    run,
-    margins,
-  } of ways.stairs.values()) {
+  for (const { link, lower, rise, run, margins } of ways.stairs.values()) {
     // Only the lower deck needs overhead stair metal (for people standing under
     // or climbing the lower half). Upper decks behave identically to before.
     if (deck.deck !== lower) continue;

@@ -279,7 +279,11 @@ test("a station revision cannot place stairs onto a person", () => {
   // Standing under the low steps, carrying a crate in standing-only clearance,
   // or crouched where standing room disappears: all refused.
   expect(
-    whyNotInUse(before, after, use([{ name: "Alice", deck: 2, x: 118, y: 65 }])),
+    whyNotInUse(
+      before,
+      after,
+      use([{ name: "Alice", deck: 2, x: 118, y: 65 }]),
+    ),
   ).toMatch("Alice is where stairs will be");
   expect(
     whyNotInUse(
@@ -297,6 +301,10 @@ test("a station revision cannot place stairs onto a person", () => {
   ).toMatch("Alice is where stairs will be");
   // Under the high end with full standing headroom: allowed.
   expect(
-    whyNotInUse(before, after, use([{ name: "Alice", deck: 2, x: 118, y: 70 }])),
+    whyNotInUse(
+      before,
+      after,
+      use([{ name: "Alice", deck: 2, x: 118, y: 70 }]),
+    ),
   ).toBeUndefined();
 });

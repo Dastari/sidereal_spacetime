@@ -132,7 +132,8 @@ export function stationStairLoad(
   characterId: string,
 ): StairLoad {
   return stairLoadOf({
-    carryingCrate: db.crewCarry?.characterId.find(characterId)?.kind === "crate",
+    carryingCrate:
+      db.crewCarry?.characterId.find(characterId)?.kind === "crate",
     crouched: !!db.crewStance?.characterId.find(characterId)?.crouched,
     aiming: !!db.combatAim?.characterId.find(characterId)?.active,
   });

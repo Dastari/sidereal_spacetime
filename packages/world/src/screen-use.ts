@@ -70,7 +70,8 @@ function inReach(
     const device = visibleMachines(ctx, actor).find((p) => p.id === screenId);
     return (
       !!device &&
-      (!here || (here.room === device.room && Math.abs(upOnGantryM(here)) <= 0.6)) &&
+      (!here ||
+        (here.room === device.room && Math.abs(upOnGantryM(here)) <= 0.6)) &&
       Math.hypot(actor.localX - device.at[0], actor.localY - device.at[1]) <=
         (reachNow(ctx, actor.id, "screen", device.reachM) ?? -1)
     );

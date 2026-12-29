@@ -93,7 +93,8 @@ export function walkInStance<
   const load = stairLoadOf({
     carryingCrate,
     crouched: !!row?.crouched,
-    aiming: !!row?.crouched && !!db.combatAim?.characterId.find(characterId)?.active,
+    aiming:
+      !!row?.crouched && !!db.combatAim?.characterId.find(characterId)?.active,
   });
   let out: T & { stairLoad?: StairLoad } =
     load === "standing" ? command : { ...command, stairLoad: load };

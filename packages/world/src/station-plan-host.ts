@@ -538,7 +538,8 @@ export function placeOnStation(
         ),
     {
       load: stairLoadOf({
-        carryingCrate: db.crewCarry?.characterId.find(characterId)?.kind === "crate",
+        carryingCrate:
+          db.crewCarry?.characterId.find(characterId)?.kind === "crate",
       }),
     },
   );
@@ -897,7 +898,13 @@ function escapeLowStairs(
         py = y + ring * 0.5 * Math.sin((n * Math.PI) / 8);
       if (room && place.station.roomAt(place.deck, px, py)?.id !== room)
         continue;
-      if (!stationHeadroom(place.station, { deck: place.deck, x: px, y: py }, "crouched"))
+      if (
+        !stationHeadroom(
+          place.station,
+          { deck: place.deck, x: px, y: py },
+          "crouched",
+        )
+      )
         continue;
       const f = stationFrame(ctx, place, { x: px, y: py }, ways, "crouched");
       if (
@@ -963,15 +970,15 @@ function sweepStation(
     out = free
       ? undefined
       : (outOfWall(frame, position) ??
-          behindHatch(place, position) ??
-          (!place.visit.linkId &&
-          !stationHeadroom(
-            place.station,
-            { deck: place.deck, x: actor.localX, y: actor.localY },
-            "crouched",
-          )
-            ? escapeLowStairs(ctx, place, ways, position)
-            : undefined));
+        behindHatch(place, position) ??
+        (!place.visit.linkId &&
+        !stationHeadroom(
+          place.station,
+          { deck: place.deck, x: actor.localX, y: actor.localY },
+          "crouched",
+        )
+          ? escapeLowStairs(ctx, place, ways, position)
+          : undefined));
   if (!free && !out) return;
   const norm = Math.max(1, Math.hypot(command.dx, command.dy)),
     reach =

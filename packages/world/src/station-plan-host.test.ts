@@ -37,7 +37,13 @@ import {
 } from "./station-plan-host";
 import { stationContact } from "./station-hull";
 import { fillPlaces, placedContext } from "./character-place";
-import { stationCargo, stationPlace, stationPlaceOf, stationReach, stationSight } from "./station-visit";
+import {
+  stationCargo,
+  stationPlace,
+  stationPlaceOf,
+  stationReach,
+  stationSight,
+} from "./station-visit";
 import { setCrouch } from "./crew-stance";
 import { releaseForDeath, respawnCharacter } from "./character-death";
 import { canReachOnDeck } from "@sidereal/sim/construction-collision";
