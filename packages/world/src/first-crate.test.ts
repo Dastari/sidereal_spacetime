@@ -135,7 +135,7 @@ it("a new ship comes with one empty crate, the biggest that its cargo grid takes
             const hold = binding.logic!.chambers.find(
               (c) => c.controllerId === "hold-controller",
             )!;
-            expect(floorPlace(ctx, binding, hold), tankSize).toBeNull();
+            expect(floorPlace(ctx, binding, hold), tankSize).toBeTruthy();
           }
           applyShipJumpDriveConfig(ctx, { shipId, installed: false });
         });

@@ -22,6 +22,7 @@ import {
   stationDeckId,
 } from "@sidereal/sim/station-structure";
 import { seatSteps } from "@sidereal/sim/station-seats";
+import { stairLoadOf } from "@sidereal/sim/station-ways";
 import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
 import { stationPaneOf } from "../surface-marks/on-scene";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
@@ -102,6 +103,9 @@ import {
 } from "../world-screens/page-screens";
 
 interface StationSceneState {
+  combat?: { active: boolean; aiming?: boolean };
+  crouched?: boolean;
+  load?: { kind: string };
   constructionDeckId?: string;
   /** Live doors, lifts and gates. Without them people open doors. */
   stationWays?: StationWaysState;
@@ -425,7 +429,11 @@ export function createStationVessel(
         off = (deck: number) => Math.abs(decks.get(deck)!.elevationM - z),
         deck = [...decks.keys()].sort((a, b) => off(a) - off(b))[0]!,
         room = view.station.roomAt(deck, x, y);
-      return !room || view.rooms.visible.has(room.id);
+      return (
+        !room ||
+        view.rooms.visible.has(room.id) ||
+        (live && ways.visibleFlight(x, y, z))
+      );
     },
     /** A window of a deck by its id, for the glass that breaks in it. */
     windowOf(deckId: string, id: string) {
@@ -474,6 +482,11 @@ export function createStationVessel(
           dt,
           options.berths?.(),
           standing(input.id, state.factoryLines),
+          stairLoadOf({
+            carryingCrate: state.load?.kind === "crate",
+            crouched: state.crouched,
+            aiming: state.combat?.aiming ?? state.combat?.active,
+          }),
         );
       const deck = deckOf(state);
       return deck === undefined
@@ -482,6 +495,12 @@ export function createStationVessel(
             state.constructionDeckId,
             people(state, displayed, deck),
           );
+    },
+    deckElevation(deckId: string | undefined) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return deck === undefined
+        ? undefined
+        : view.station.decks.get(deck)?.elevationM;
     },
     beamClip(
       shipRoot: TransformNode,

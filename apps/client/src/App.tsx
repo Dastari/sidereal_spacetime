@@ -515,6 +515,7 @@ import { stationHatches } from "@sidereal/sim/station-airlock";
 import { stationSeatAt } from "@sidereal/sim/station-seats";
 import { openComponentControlService } from "./component-control-service";
 import { isCrewHere } from "./component-control-ship";
+import { shipWindowOf } from "./ship-window";
 import {
   openStationMap,
   remembersStation,
@@ -4077,15 +4078,17 @@ export default function App({
       : undefined;
   const uiState: GameUIState = {
     networkTelemetry: network.read,
+    ownsShip: ownsCurrentShip,
     flightTelemetry:
       c &&
       ready &&
       actor?.connected &&
-      ownsCurrentShip &&
+      ((ownsCurrentShip && !passengerVisit) ||
+        worksHere ||
+        rights & SHIP_RIGHT.fly) &&
       ship &&
       prefabShip &&
       constructionInstance?.id === ship.id &&
-      !passengerVisit &&
       !evaBody
         ? {
             id: ship.id,
@@ -4103,7 +4106,13 @@ export default function App({
                 [...c.db.ownAuthoredFlightActuators.iter()].filter(
                   (a) => a.shipId === ship.id,
                 ),
-                currentShipDamage ?? [],
+                // The crew reads these too.
+                [...c.db.ownShipComponentDamage.iter()].filter(
+                  (d) => d.shipId === ship.id,
+                ),
+                [...c.db.ownShipSwitches.iter()].filter(
+                  (s) => s.shipId === ship.id,
+                ),
               ),
           }
         : undefined,
@@ -7501,6 +7510,11 @@ export default function App({
                         conn.reducers.updatePlayerTrade(intent),
                       );
                   },
+                  shipWindow: (refresh, close) =>
+                    shipWindowOf(
+                      connection.current!,
+                      () => view.current?.shipMap,
+                    )(refresh, close),
                   objectDetails: {
                     page: {
                       shape(id) {
@@ -7648,12 +7662,10 @@ export default function App({
                       connection.current!.reducers.enterLab({ name }),
                     ),
                   rename: (name) => {
-                    if (live.current.constructionInstance) {
-                      setError("Rename the construction template in Shipyard.");
-                      return;
-                    }
                     const current = live.current.ship;
-                    if (current && "revision" in current)
+                    if (!current || !("revision" in current))
+                      setError("Only the owner names a ship.");
+                    else
                       void perform(() =>
                         connection.current!.reducers.renameShip({
                           shipId: current.id,
@@ -8586,6 +8598,7 @@ export default function App({
       combat: {
         drawn: combatEnabled,
         active: combatEnabled && localStanceActive,
+        aiming: !!combat?.aimActive,
         presentation: "scoped",
         angle:
           evaView && evaShipPose
@@ -10143,10 +10156,17 @@ export default function App({
       sendAim: (active, angle) => {
         const current = connection.current;
         if (!current?.isActive || !live.current.ready) return Promise.resolve();
-        return current.reducers.setCombatAim({
-          active,
-          angle,
-        });
+        return current.reducers
+          .setCombatAim({
+            active,
+            angle,
+          })
+          .catch((error: unknown) => {
+            // If the server rejects raising a weapon while crouched (e.g. under low
+            // stairs), drop the local combat toggle so predicted stance stays aligned.
+            if (active && live.current.crouched) setCombatEnabled(false);
+            throw error;
+          });
       },
       fire: (itemId, expectedRevision, aimAngle) => {
         const reducers = connection.current!.reducers;

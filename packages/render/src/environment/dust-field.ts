@@ -9,7 +9,8 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { setMeshRole } from "../mesh-roles";
 import {
   dustAnchor,
-  dustCell,
+  dustCellToRef,
+  type DustCell,
   dustDepthLayers,
   dustLayout,
   dustMotion,
@@ -304,8 +305,16 @@ export function createDustField(scene: Scene, root: TransformNode) {
           scale: layer.sizeScale,
         };
         anchors[layerIndex] = anchor;
+        const scratchCell: DustCell = {
+          x: 0,
+          y: 0,
+          height: 0,
+          size: 0,
+          opacity: 0,
+          lengthVariation: 0,
+        };
         for (let i = 0; i < layout.count; i++) {
-          const cell = dustCell(
+          const cell = dustCellToRef(
             i,
             anchor.x,
             anchor.y,
@@ -313,6 +322,7 @@ export function createDustField(scene: Scene, root: TransformNode) {
             layout.columns,
             layout.rows,
             layerIndex,
+            scratchCell,
           );
           const m = count * 16,
             g = count * 4;

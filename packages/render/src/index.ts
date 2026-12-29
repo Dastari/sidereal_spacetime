@@ -141,6 +141,8 @@ import {
 } from "./local-light-budget";
 import { prepareWorldAntialiasing } from "./antialiasing-pipeline";
 import { createTargetView } from "./target-view";
+import { createShipMap } from "./ship-map";
+export type { ShipMapPicture, ShipMapWish } from "./ship-map";
 import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
 import { guardShaderDisposal } from "./shader-disposal";
@@ -622,6 +624,8 @@ export type SceneState = {
     presentation?: "scoped";
     secondaryHandOccupied?: boolean;
     active: boolean;
+    /** Server-accepted aim row, used for predicted collision so rejected aim never stands up. */
+    aiming?: boolean;
     angle: number;
     range: number;
     itemId?: string;
@@ -2478,6 +2482,9 @@ async function buildWorld(
       kind === "station" ? stationExteriors.outsideHidden(id) : undefined,
     () => (stationVessel ? undefined : shipRoot),
   );
+  const shipMap = createShipMap(
+    () => prefabView && { root: vesselRoot, meshesOf: prefabView.meshesOf },
+  );
   /** A point of the world on the canvas, in CSS pixels. */
   const pointOnScreen = (at: Vector3) => {
     const p = Vector3.Project(
@@ -2659,7 +2666,13 @@ async function buildWorld(
           range,
         ) ?? prefabBeamClip?.(origin, direction, range, prefabView?.doors());
       const limit = structure ?? range,
-        body = remoteCrew?.beamClip(origin, direction, limit),
+        body = remoteCrew?.beamClip(
+          origin,
+          direction,
+          limit,
+          state.constructionDeckId,
+          stationVessel?.deckElevation(state.constructionDeckId),
+        ),
         drone = arenaDrones.beamClip(origin, direction, limit),
         eye = stationVessel?.cameras.beamClip(origin, direction, limit);
       return body === undefined && drone === undefined && eye === undefined
@@ -4231,14 +4244,14 @@ async function buildWorld(
         kickBack = undefined;
         camera.target.subtractInPlace(viewKick);
         camera.radius = usualRadius;
-        camera.getViewMatrix(true);
+        camera.getViewMatrix();
       };
     }
     camera.minZ = Math.max(0.1, camera.radius * 0.02, clearM);
     camera.maxZ = freePose
       ? Math.max(20_000, camera.radius * 6)
       : Math.max(1600, camera.radius + 1600);
-    if (options.onFrameCamera) camera.getViewMatrix(true);
+    camera.getViewMatrix();
     updateConstructionView?.(camera.position, state.interior);
     step?.("updateCameraMs");
     if (
@@ -4279,7 +4292,6 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       antialiasing.resetHistory();
     }
-    prefabView?.setInterior(state.interior);
     updateInteriorScope();
     step?.("updateInteriorSightMs");
     // Place bodies and names against this picture’s room list. A guest can
@@ -4530,7 +4542,6 @@ async function buildWorld(
       fields: state.shipLogic?.fields,
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
-    camera.getViewMatrix(true);
     step?.("updateShipSystemsMs");
     docksNow = state.practice ? undefined : options.sharedWorld?.docks?.();
     if (docksNow) {
@@ -5951,6 +5962,7 @@ async function buildWorld(
     deckInUse.leave();
     disposeConstruction?.();
     disposeConstruction = undefined;
+    shipMap.drop();
     prefabView?.dispose();
     prefabView = undefined;
     vesselRoot.dispose();
@@ -6622,6 +6634,8 @@ async function buildWorld(
     },
     /** The selected thing itself, for its window. */
     targetView,
+    /** The ship one is aboard, from above, for the ship window. */
+    shipMap,
     /** What a click here selects in space, for whoever fires with the same button. */
     targetAtPointer(point: { clientX: number; clientY: number }) {
       if (state.interior || focusedBodyId || !vesselPresented) return;
@@ -7422,6 +7436,7 @@ async function buildWorld(
       factoryScene.dispose();
       groundItems.dispose();
       targetView.dispose();
+      shipMap.drop();
       stationExteriors.dispose();
       combatAim.dispose();
       pbrLights.dispose();
@@ -7483,6 +7498,7 @@ async function buildWorld(
       debugFeatures.dispose();
       disposeConstruction?.();
       prefabView?.dispose();
+      deckLight.dispose();
       disposeConstruction = undefined;
       scene.dispose();
       engine.dispose();

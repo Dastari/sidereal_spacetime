@@ -6,7 +6,7 @@ import {
   applyShipVoxelDamage,
 } from "./ship-voxel-damage";
 import { isTestCopy, noteReload } from "./armoury";
-import { stationDeckOf } from "./station-visit";
+import { fitsStationStairs, stationDeckOf } from "./station-visit";
 import { stoppedReload } from "@sidereal/sim/abilities";
 import { outOfNotice } from "@sidereal/sim/first-shot";
 import { CAMERA_HEALTH } from "@sidereal/sim/station-cameras";
@@ -135,6 +135,12 @@ function upsertAim(
   angle: number,
   now: bigint,
 ) {
+  if (
+    active &&
+    ctx.db.crewStance?.characterId.find(characterId)?.crouched &&
+    !fitsStationStairs(ctx, characterId, "standing")
+  )
+    throw new SenderError("Move clear of the steps to aim");
   const row = {
     characterId,
     active,

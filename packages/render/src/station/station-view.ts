@@ -15,8 +15,8 @@ import { dotsPerMetre, showsNear } from "../screen-detail";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import {
+  BEAM_HEIGHT_M,
   FLOOR_TOP_M,
-  castPrefabBeam,
   withStanding,
   type BeamObject,
 } from "@sidereal/sim/prefab-beam";
@@ -35,6 +35,7 @@ import {
 import { stationDoorstep } from "@sidereal/sim/station-doorstep";
 import { shownStationRooms } from "@sidereal/sim/station-visibility";
 import {
+  castStationBeam,
   doorsNearPeople,
   stationBeamModel,
   stationDeckFrame,
@@ -837,12 +838,13 @@ export function createStationView(
       along.normalize();
       const flat = Math.hypot(along.x, along.z);
       if (flat < 1e-6) return undefined;
-      const hit = castPrefabBeam(
+      const hit = castStationBeam(
         beams.model,
         [from.x, -from.z],
         Math.atan2(along.x, -along.z),
         range * flat,
-        Math.max(0.05, from.y - elevation),
+        from.y - BEAM_HEIGHT_M,
+        elevation,
         along.y / flat,
       );
       return hit.kind === "none" ? undefined : hit.distanceM / flat;

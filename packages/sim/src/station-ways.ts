@@ -20,8 +20,26 @@ import {
 } from "@sidereal/content/station-plan";
 import { stationGateRed, type StationGateState } from "./station-checkpoint";
 import type { DeckColliderSegment } from "./construction-collision";
+export {
+  STAIR_BOARD_RISE_M,
+  STEP,
+  stairCount,
+  stairLoadOf,
+  type StairLoad,
+} from "./station-stairs";
+import {
+  STAIR_BOARD_RISE_M,
+  stairBarriers,
+  stairCount,
+  type StairLoad,
+} from "./station-stairs";
 import { RAIL_HALF_M, stairSide } from "./station-rails";
-import { stationDockDeck } from "./station-structure";
+import {
+  stationDockDeck,
+  stationToWing,
+  type CompiledStation,
+  type StationBoundaryKind,
+} from "./station-structure";
 import {
   stationDoorClearance,
   stationDoorOpen,
@@ -84,6 +102,9 @@ export interface StationStair {
   /** Climbing metres; beyond them the landing is flat. */
   run: number;
   rise: number;
+  margins: [number, number];
+  ground: ReturnType<typeof stairBarriers>;
+  rails: DeckColliderSegment[];
 }
 export interface StationShaft {
   buttons?: readonly { deck: number; room: StationRect; at: StationPoint }[];
@@ -154,7 +175,65 @@ const cellKey = (wing: string, deck: number, cx: number, cy: number) =>
 const within = (x: number, y: number, r: StationRect, pad = 0) =>
   x >= r[0] - pad && x <= r[2] + pad && y >= r[1] - pad && y <= r[3] + pad;
 
-export function compileStationWays(plan: StationPlan): StationWays {
+/** So far the side of a stair keeps from the line of a wall it runs along: past its plates. */
+const STAIR_OFF_WALL_M = 0.2;
+/** The parts of a line along a link's edge where the rooms have nothing of their
+ * own: a wall in the same place needs no pane before it, nor a rail one more. */
+export function bareAlong(
+  station: CompiledStation | undefined,
+  link: StationLink,
+  deck: number,
+  [axis, line, from, to]: readonly [0 | 1, number, number, number],
+  kinds: readonly StationBoundaryKind[],
+) {
+  let bare: [number, number][] = [[from, to]];
+  if (!station) return bare;
+  const wing = station.plan.wings.find(({ id }) => id === link.wing)!;
+  for (const { wing: own, kind, a, b } of station.decks.get(deck)?.walls ??
+    []) {
+    if (own !== link.wing || !kinds.includes(kind)) continue;
+    const [p, q] = [stationToWing(wing, a), stationToWing(wing, b)],
+      off = [p, q].map((v) => Math.abs(v[1 - axis]! - line));
+    if (Math.max(...off) > 0.05) continue;
+    const [start, end] = [p[axis], q[axis]].sort((v, w) => v - w) as [
+      number,
+      number,
+    ];
+    bare = bare.flatMap(([s, t]): [number, number][] => [
+      [s, Math.min(t, start)],
+      [Math.max(s, end), t],
+    ]);
+  }
+  return bare.filter(([s, t]) => t - s > 0.05);
+}
+
+/** Wall plates move a stringer away from the edge of a flight. Distances
+ * from the smaller and the larger transverse coordinate, in wing metres. */
+export function stairMargins(
+  station: CompiledStation | undefined,
+  link: StationLink,
+  lower: number,
+): [number, number] {
+  const [x0, y0, x1, y1] = link.rect;
+  const axis = link.up === "n" || link.up === "s" ? 1 : 0;
+  const [from, to] = axis ? [y0, y1] : [x0, x1];
+  function gap(line: number) {
+    const bare = bareAlong(
+      station,
+      link,
+      lower,
+      [axis, line, from, to],
+      ["wall", "hull"],
+    ).reduce((sum, [s, t]) => sum + t - s, 0);
+    return bare < to - from - 0.5 ? STAIR_OFF_WALL_M : 0;
+  }
+  return axis ? [gap(x0), gap(x1)] : [gap(y0), gap(y1)];
+}
+
+export function compileStationWays(
+  plan: StationPlan,
+  station?: CompiledStation,
+): StationWays {
   const rooms = new Map(plan.rooms.map((room) => [room.id, room]));
   const zeroDeck = stationDockDeck(plan),
     hangars = stationHangars(plan);
@@ -287,15 +366,29 @@ export function compileStationWays(plan: StationPlan): StationWays {
     const decks = link.stops.map((s) => s.deck),
       lower = Math.min(...decks),
       upper = Math.max(...decks);
-    if (link.kind === "stair")
+    if (link.kind === "stair") {
+      const run = stationStairRun(link),
+        rise = (upper - lower) * plan.deckPitchM,
+        margins = stairMargins(station, link, lower);
       stairs.set(link.id, {
         link,
         lower,
         upper,
-        run: stationStairRun(link),
-        rise: (upper - lower) * plan.deckPitchM,
+        run,
+        rise,
+        margins,
+        rails: [],
+        ground: stairBarriers(
+          "under:" + link.id,
+          link.rect,
+          link.up!,
+          rise,
+          run,
+          false,
+          margins,
+        ),
       });
-    else {
+    } else {
       const spec = stationLiftSpec(link.kind, decks, plan.deckPitchM, zeroDeck);
       const doors = new Map<
         number,
@@ -362,7 +455,9 @@ export function compileStationWays(plan: StationPlan): StationWays {
           const rail = along?.includes(side)
             ? stairSide(side, from, to)
             : { a: from, b: to, halfWidthM: RAIL_HALF_M };
-          wall(link.wing, deck, name, rail.a, rail.b, rail.halfWidthM);
+          if (stair && deck === lower && side !== opening?.side)
+            stair.rails.push({ id: name, ...rail });
+          else wall(link.wing, deck, name, rail.a, rail.b, rail.halfWidthM);
         };
         if (opening?.side !== side) {
           piece(id, a, b);
@@ -507,6 +602,8 @@ export function stationWayCollision(
   live: StationLive,
   place: { wing: string; deck: number; x?: number; y?: number },
   now: bigint,
+  link = "",
+  load: StairLoad = "standing",
 ): { floors: readonly StationRect[]; segments: DeckColliderSegment[] } {
   const { x, y } = place;
   const cell =
@@ -514,6 +611,12 @@ export function stationWayCollision(
       ? (ways.decks.get(`${place.wing}:${place.deck}`) ?? NONE)
       : cellAt(ways, { ...place, x, y });
   const moving: DeckColliderSegment[] = [];
+  const rails: DeckColliderSegment[] = [];
+  for (const stair of cell.stairs)
+    if (place.deck === stair.lower)
+      rails.push(
+        ...(link === stair.link.id ? stair.rails : stair.ground[load].segments),
+      );
   for (const way of cell.doorways)
     moving.push(
       ...leaves(
@@ -550,6 +653,7 @@ export function stationWayCollision(
     floors: cell.floors,
     segments: [
       ...cell.segments,
+      ...rails,
       // Leaves that reached a body all the same (a long server pause) let it go;
       // they open again on the next look.
       ...moving.filter(
@@ -562,8 +666,8 @@ export function stationWayCollision(
   };
 }
 
-/** Metres a body has climbed on a stair, measured along it. */
-function stairProgress(stair: StationStair, x: number, y: number) {
+/** Fraction of the flight climbed, measured along its run. */
+export function stairProgress(stair: StationStair, x: number, y: number) {
   const [x0, y0, x1, y1] = stair.link.rect;
   const s = { n: y - y0, e: x - x0, s: y1 - y, w: x1 - x }[stair.link.up!];
   return Math.max(0, Math.min(1, s / stair.run));
@@ -573,9 +677,16 @@ export const STAIR_PACE = 0.7;
 /** Metres in which a body slows down at the first step and speeds up at the last. */
 const STAIR_PACE_EASE_M = 0.5;
 /** The pace at a point on a stair; 1 beside it and on its flat landing. */
-export function stationStairPace(stair: StationStair, x: number, y: number) {
+export function stationStairPace(
+  stair: StationStair,
+  x: number,
+  y: number,
+  riding = true,
+) {
   if (!within(x, y, stair.link.rect)) return 1;
-  const s = stairProgress(stair, x, y) * stair.run,
+  const progress = stairProgress(stair, x, y);
+  if (!riding && progress * stair.rise > STAIR_BOARD_RISE_M) return 1;
+  const s = progress * stair.run,
     inside = Math.min(s, stair.run - s) / STAIR_PACE_EASE_M;
   return 1 - (1 - STAIR_PACE) * Math.max(0, Math.min(1, inside));
 }
@@ -592,10 +703,16 @@ export function settleStationPlace(
   const cell = cellAt(ways, place);
   for (const stair of cell.stairs)
     if (within(place.x, place.y, stair.link.rect)) {
-      const deck =
-        stairProgress(stair, place.x, place.y) < 0.5
-          ? stair.lower
-          : stair.upper;
+      // An unlinked walker can only board from the foot. The low end
+      // separates that entry from every reachable point underneath.
+      const progress = stairProgress(stair, place.x, place.y);
+      if (
+        place.deck === stair.lower &&
+        place.link !== stair.link.id &&
+        progress * stair.rise > STAIR_BOARD_RISE_M
+      )
+        continue;
+      const deck = progress < 0.5 ? stair.lower : stair.upper;
       return deck === place.deck && place.link === stair.link.id
         ? place
         : { ...place, deck, link: stair.link.id };
@@ -650,7 +767,7 @@ export function stationHeight(
 
 /** For feet on steps: the tread under a point of a stair. Hook for the animation. */
 export function stationStairTread(stair: StationStair, x: number, y: number) {
-  const count = Math.ceil(stair.rise / 0.18);
+  const count = stairCount(stair.rise);
   const index = Math.min(
     count,
     Math.floor(stairProgress(stair, x, y) * count + 1e-6),

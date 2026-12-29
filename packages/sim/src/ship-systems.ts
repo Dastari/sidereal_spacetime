@@ -410,6 +410,30 @@ export function degradeShipComponent(
   };
 }
 
+/** Heat that these parts give away: no more than the pumps bring to the radiators, and what the hull
+ * loses by itself. Parts as damaged as they are (`degradeShipComponent`). */
+export function shipCooling(
+  parts: readonly Pick<ShipComponentDefinition, "heat" | "fluids">[],
+  passiveKw: number,
+) {
+  let radiatorKw = 0,
+    pumpLps = 0;
+  for (const { heat, fluids } of parts) {
+    radiatorKw += heat.rejectionKw;
+    pumpLps += fluids.coolantSupplyLps;
+  }
+  const pumpLimitedKw = Math.min(
+    radiatorKw,
+    pumpLps * SHIP_THERMAL_MODEL.coolantKwPerLps,
+  );
+  return {
+    radiatorKw,
+    pumpLps,
+    pumpLimitedKw,
+    rejectionKw: pumpLimitedKw + passiveKw,
+  };
+}
+
 // ------------------------------------------------------------------- modes
 type Rule =
   | "main"
@@ -916,14 +940,12 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
     );
 
   // Heat.
-  const radiatorKw = sum(resolved, (r) => r.d.heat.rejectionKw);
-  const pumpLps = sum(resolved, (r) => r.d.fluids.coolantSupplyLps);
-  const pumpLimitedKw = Math.min(
-    radiatorKw,
-    pumpLps * SHIP_THERMAL_MODEL.coolantKwPerLps,
+  const passiveKw = hull.passiveHeatRejectionKw;
+  const { radiatorKw, pumpLps, pumpLimitedKw } = shipCooling(
+    resolved.map((r) => r.d),
+    passiveKw,
   );
   const sinkMj = sum(resolved, (r) => r.d.heat.storageMj);
-  const passiveKw = hull.passiveHeatRejectionKw;
   const heatModes = {} as Record<ShipSystemsMode, ShipHeatModeReport>;
   for (const mode of SHIP_SYSTEMS_MODES) {
     const generated = sum(resolved, (r) => {

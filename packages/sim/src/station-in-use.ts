@@ -24,7 +24,8 @@ import {
   type CompiledStation,
   type StationPassages,
 } from "./station-structure";
-import { stationDeckFrame } from "./station-walk";
+import { stationDeckFrame, stationHeadroom } from "./station-walk";
+import type { StairLoad } from "./station-stairs";
 
 /** The same content, whatever the order of the keys: a published plan is written down sorted. */
 function alike(a: unknown, b: unknown): boolean {
@@ -113,6 +114,8 @@ export interface StationUse {
     readonly y: number;
     /** The stairs, the lift or the walkway that they are on. */
     readonly link?: string;
+    /** Headroom envelope needed when standing on the floor. */
+    readonly load?: StairLoad;
   }[];
   /** Who floats in space near it, and the ships that no berth holds. */
   readonly outside: readonly {
@@ -162,11 +165,20 @@ const open = ({ plan, decks }: CompiledStation): StationPassages => ({
 });
 const standsFree = (
   station: CompiledStation,
-  { deck, x, y }: StationUse["people"][number],
+  { deck, x, y, link = "", load = "standing" }: StationUse["people"][number],
 ) => {
-  const frame = stationDeckFrame(station, "", deck, open(station), { x, y });
+  const frame = stationDeckFrame(
+    station,
+    "",
+    deck,
+    open(station),
+    { x, y },
+    link,
+    load,
+  );
   return (
     !!frame &&
+    (!!link || stationHeadroom(station, { deck, x, y }, load)) &&
     canOccupyDeck(
       frame,
       { shipId: "", deckId: frame.deckId, position: [x, y] },
@@ -278,6 +290,9 @@ export function whyNotInUse(
       return `${name} is on stairs or in a lift that goes. They have to step off first`;
     if (room && !after.rooms.has(room.id))
       return `${name} is in ${room.name}, which goes. They have to leave it first`;
+    // Who is climbing an unchanged stair is above furniture on the floor below.
+    if (link && old.links.some((l) => l.id === link && l.kind === "stair"))
+      continue;
     const seat = stationSeatAt(before, deck, x, y),
       still = seat && stationSeat(after, seat.id);
     if (seat) {
@@ -289,8 +304,26 @@ export function whyNotInUse(
           !stationSeatExits(after, still).length)
       )
         return `${name} sits on something that changes. They have to stand up first`;
-    } else if (standsFree(before, person) && !standsFree(after, person))
-      return `${name} is where a wall or a piece of furniture will be. They have to step aside first`;
+    } else if (
+      standsFree(before, person) &&
+      (!standsFree(after, person) ||
+        (!link &&
+          person.load === "crouched" &&
+          stationHeadroom(before, person, "standing") &&
+          !stationHeadroom(after, person, "standing")))
+    ) {
+      const load = person.load ?? "standing";
+      const lostHeadroom =
+        !link &&
+        ((stationHeadroom(before, person, load) &&
+          !stationHeadroom(after, person, load)) ||
+          (person.load === "crouched" &&
+            stationHeadroom(before, person, "standing") &&
+            !stationHeadroom(after, person, "standing")));
+      return lostHeadroom
+        ? `${name} is where stairs will be. They have to step aside first`
+        : `${name} is where a wall or a piece of furniture will be. They have to step aside first`;
+    }
     const who = inWayOfNewPeople(before, after, person);
     if (who)
       return `${name} is where ${who} will be. They have to step aside first`;
