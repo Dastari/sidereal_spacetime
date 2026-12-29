@@ -4397,6 +4397,7 @@ async function buildWorld(
           rows: vesselPresented ? burning : undefined,
           shows: (x, y) => roomShown(x, y, false),
           wall: wallAhead,
+          stands: () => acceptedWalkFrame(0)?.obstacles ?? [],
           me: state.eva
             ? undefined
             : { x: displayed.localX, y: displayed.localY },

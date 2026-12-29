@@ -27,7 +27,7 @@ const FLAME: Rgb = [1, 0.3, 0.035],
 const CEILING_M = 1.95,
   WALL_M = 2.25,
   /** No flame is higher than the walls. */
-  FLAME_M = 1.85;
+  FLAME_M = 2.1;
 /** Smoke leaves this much of the picture free round the own character. */
 const CLEAR_M = 1.05;
 /** The most fires that light a room at once: four lamps with walls are all there are, and people carry some. */
@@ -37,6 +37,9 @@ const OUT_S = 0.55,
   SMOKE_S = 3.2,
   LOOK_S = 0.4;
 const PUFFS = 260;
+/** Beds of a large fire, and how high the tongues of one stand beside each other. */
+const BEDS = 7,
+  TONGUES = [1, 0.72, 0.5, 0.36, 0.3];
 /** So far a look goes for walls: more than any light, or the last piece of a wall would have no end. */
 const LOOK_M = 60,
   WALLS_M = 5,
@@ -66,16 +69,18 @@ export function fireSize(strength: number) {
   const s = Math.min(1, Math.max(0, strength));
   return {
     /** Metres round the middle that burn, and how high the highest tongue is. */
-    wide: 0.17 + 0.7 * s,
-    tall: 0.72 + 1.3 * s,
-    tongues: Math.round(3 + 12 * s),
-    embers: Math.round(3 + 13 * s),
-    puffs: Math.round(4 + 14 * s),
+    wide: 0.24 + 1.36 * s,
+    tall: 0.62 + 1.2 * s,
+    embers: Math.round(3 + 15 * s),
+    puffs: Math.round(4 + 8 * s + 16 * s * s),
     /** How far the light reaches, and how strong it is. */
     reach: 3.4 + 5.2 * s,
     light: 2.4 + 5.2 * s,
   };
 }
+
+/** How far a burnt place reaches, metres. */
+const markSize = (shown: number) => 0.34 + 1.36 * shown;
 
 /** A wall as a fire before it sees it, ship metres. */
 interface Wall {
@@ -97,8 +102,27 @@ interface Fire {
   /** Metres to the wall in WALL_RAYS directions, from astern round by port and ahead. */
   walls: number[];
   round: Wall[];
+  /** Where it burns once it is large. */
+  beds: Bed[];
   looked: number;
   gone: boolean;
+}
+/** One bed of coals and low fire with its own tongues. A small fire is the first, a large one all of them. */
+interface Bed {
+  x: number;
+  z: number;
+  /** The strength of the fire from which on it burns. */
+  from: number;
+  seed: number;
+  /** It stands at a wall or at furniture and climbs that. */
+  climbs?: boolean;
+  /** Metres of open deck round it. */
+  free: number;
+}
+/** Something on the deck, as people walk into it: its outline and its top, ship metres. */
+export interface Stand {
+  vertices: readonly (readonly [number, number])[];
+  topM?: number;
 }
 interface Spray {
   row: FireSceneRow;
@@ -128,6 +152,8 @@ export interface RoomFireInput {
   shows?: (x: number, y: number) => boolean;
   /** How far it is to the next wall or shut door. */
   wall: WallQuery;
+  /** What stands on the deck: a large fire takes hold of it. */
+  stands?: () => readonly Stand[];
   /** The own character, whom smoke never hides. */
   me?: { x: number; y: number };
   /** The end of the horn in somebody's hands, in the scene. */
@@ -304,7 +330,7 @@ export function createRoomFire(
     for (const mark of marks.values()) {
       const { row, shown, seed } = mark,
         z = -row.y,
-        r = 0.38 + 0.95 * shown;
+        r = markSize(shown);
       for (const { dx, dy, near, from, to } of mark.walls) {
         // Not over a corner or a door.
         if (near > 1.25 || from < 0.2 || to < 0.2) continue;
@@ -336,8 +362,9 @@ export function createRoomFire(
         1,
         0,
         seed * TURN,
-        SMOKE,
-        Math.min(1, 0.45 + 0.9 * shown),
+        // How deep it went: brown and grey after a small fire, black after a large one.
+        [Math.min(1, Math.max(0, (shown - 0.12) / 0.55)), 0, 0],
+        Math.min(1, 0.8 + 0.6 * shown),
         r,
         r,
         still ? 0.5 * heatOf(row) : heatOf(row),
@@ -452,75 +479,220 @@ export function createRoomFire(
       by = Math.min(out, far);
     return [f.row.x + dx * by, dz * by - f.row.y] as const;
   }
+  /** Where a fire burns as it grows: over the tiles round it, at the nearest wall and on what stands there. */
+  function spread(f: Fire, stands: readonly Stand[]): Bed[] {
+    const { row, seed } = f,
+      z = -row.y,
+      beds: Bed[] = [{ x: row.x, z, from: 0, seed, free: 2 }];
+    // What stands high enough to burn. It takes hold of that from the deck: outlines hold gaps, as between
+    // a table and its bench, and nothing burns in the air.
+    const near = stands
+      .filter(({ topM = 0 }) => topM > 0.12)
+      .map(({ vertices }) => {
+        const xs = vertices.map((v) => v[0]),
+          ys = vertices.map((v) => v[1]),
+          [x0, x1, y0, y1] = [
+            Math.min(...xs),
+            Math.max(...xs),
+            Math.min(...ys),
+            Math.max(...ys),
+          ],
+          // The place on its side that is nearest, and a step back from it.
+          x = Math.min(x1, Math.max(x0, row.x)),
+          y = Math.min(y1, Math.max(y0, row.y)),
+          far = Math.hypot(x - row.x, y - row.y),
+          back = 1 - 0.3 / Math.max(far, 0.3);
+        return {
+          x: row.x + (x - row.x) * back,
+          y: row.y + (y - row.y) * back,
+          far,
+          least: Math.min(x1 - x0, y1 - y0),
+          off: (px: number, py: number) =>
+            Math.hypot(
+              px - Math.min(x1, Math.max(x0, px)),
+              py - Math.min(y1, Math.max(y0, py)),
+            ),
+          /** A place on it, or behind it as seen from the fire. */
+          hides: (px: number, py: number) => {
+            for (let t = 0.1; t < 1.01; t += 0.1) {
+              const qx = row.x + (px - row.x) * t,
+                qy = row.y + (py - row.y) * t;
+              if (qx > x0 && qx < x1 && qy > y0 && qy < y1) return true;
+            }
+            return false;
+          },
+        };
+      });
+    const clear = (x: number, y: number) => {
+      const far = Math.hypot(x - row.x, y - row.y);
+      return far < wallAt(f.walls, (x - row.x) / far, (row.y - y) / far) - 0.1;
+    };
+    const hold = near
+      .filter(
+        // A stool is too small for it.
+        (s) => s.least > 0.5 && s.far > 0.4 && s.far < 1.9 && clear(s.x, s.y),
+      )
+      .sort((a, b) => a.far - b.far)[0];
+    if (hold)
+      beds.push({
+        x: hold.x,
+        z: -hold.y,
+        from: 0.38,
+        seed: part(seed + 0.31),
+        climbs: true,
+        free: 2,
+      });
+    const wall = [...f.round].sort((a, b) => a.near - b.near)[0];
+    if (wall && wall.near > 0.35 && wall.near < 1.8)
+      beds.push({
+        x: row.x + wall.dx * (wall.near - 0.3),
+        z: z - wall.dy * (wall.near - 0.3),
+        from: 0.36,
+        seed: part(seed + 0.57),
+        climbs: true,
+        free: 2,
+      });
+    for (let i = 0; i < 9 && beds.length < BEDS; i++) {
+      const turn = seed * TURN + i * 2.399,
+        [x, bz] = within(f, turn, i < 4 ? 0.62 : 1.28, 0.3);
+      // Not twice in one place, and not inside a machine or behind one.
+      if (beds.some((b) => Math.hypot(b.x - x, b.z - bz) < 0.42)) continue;
+      if (near.some((s) => s.hides(x, -bz))) continue;
+      beds.push({
+        ...{ x, z: bz, seed: part(seed + i * 0.618) },
+        from: 0.13 + 0.08 * beds.length,
+        free: 2,
+      });
+    }
+    // Its glowing bed ends at the wall and at the foot of the furniture: it does not run under them.
+    for (const bed of beds) {
+      const x = bed.x - row.x,
+        y = -bed.z - row.y;
+      bed.free = Math.min(
+        2,
+        ...near.map((s) => s.off(bed.x, -bed.z)).filter((off) => off > 0),
+        ...f.round
+          .filter((w) => {
+            const side = y * w.dx - x * w.dy;
+            return side > w.from - 0.4 && side < w.to + 0.4;
+          })
+          .map((w) => w.near - x * w.dx - y * w.dy),
+      );
+    }
+    return beds;
+  }
   function drawFlames(fx: FireBatch, still: boolean) {
     const pace = still ? 0.35 : 1;
+    const eye =
+      scene.activeCamera && toLocal(scene.activeCamera.globalPosition);
     for (const f of fires.values()) {
       if (f.strength < 0.02) continue;
       const { row, seed } = f,
         size = fireSize(f.strength),
         low = Math.min(1, f.strength / 0.12),
-        z = -row.y;
-      const lean = push(row);
+        z = -row.y,
+        lean = push(row),
+        bent = Math.min(1, Math.hypot(lean.x, lean.z));
       fx.put(
         FireShape.Glow,
         row.x,
-        0.35 + size.tall * 0.25,
+        0.3 + size.tall * 0.25,
         z,
         0,
         0,
         0,
         0,
         GLOW,
-        0.34 * low * (1 + 0.1 * waver(time * pace, seed)),
-        size.wide * 1.7 + 0.5,
-        size.wide * 1.7 + 0.5,
+        0.3 * low * (1 + 0.1 * waver(time * pace, seed)),
+        size.wide * 1.25 + 0.6,
+        size.wide * 1.1 + 0.6,
         0,
         seed,
       );
-      // From the back to the front, so that the nearest tongue is the last.
+      const beds = (
+        f.beds.length ? f.beds : [{ x: row.x, z, from: 0, seed, free: 2 }]
+      )
+        .map((bed) => ({
+          bed,
+          lit: bed.from
+            ? smooth(Math.min(1, Math.max(0, (f.strength - bed.from) / 0.28)))
+            : 1,
+        }))
+        .filter(({ lit }) => lit > 0.02);
       const tongues = [];
-      for (let i = 0; i < size.tongues; i++) {
-        const s = part(seed + i * 0.618),
-          turn = i * 2.399 + seed * TURN,
-          // The highest ones stand in the middle.
-          out = i === 0 ? 0 : Math.sqrt((i - 0.35) / size.tongues),
-          [x, depth] = within(f, turn, out * size.wide * 0.8, 0.14);
-        const beat =
-            0.5 + 0.5 * Math.sin(time * pace * (2.1 + 1.5 * s) + s * 50),
-          tall = Math.min(
-            FLAME_M,
-            size.tall *
-              (1 - 0.62 * out) *
-              (0.74 + 0.34 * beat) *
-              (0.8 + 0.4 * s),
-          );
-        tongues.push({
-          x,
-          depth,
-          s,
-          tall,
-          wide: Math.min(0.42, 0.1 + tall * 0.2) * (0.85 + 0.4 * part(s * 9)),
-        });
+      for (const { bed, lit } of beds) {
+        const first = !bed.from,
+          r = first ? 0.2 + 0.34 * f.strength : 0.16 + 0.3 * lit,
+          glow = Math.min(r * 1.75 + 0.12, Math.max(0.3, bed.free + 0.06));
+        fx.put(
+          FireShape.Bed,
+          bed.x,
+          0.018,
+          bed.z,
+          0,
+          1,
+          0,
+          bed.seed * TURN,
+          FLAME,
+          low * lit,
+          glow,
+          glow,
+          0,
+          bed.seed,
+        );
+        const top = first
+          ? size.tall
+          : (0.42 + 0.5 * f.strength) * lit * (bed.climbs ? 1.5 : 1);
+        for (let i = 0; i < TONGUES.length; i++) {
+          const s = part(bed.seed + i * 0.618),
+            // The first is the highest and stands in the middle, the last are low and wide.
+            turn = i * 2.1 + bed.seed * TURN,
+            out = i ? Math.min(r * 0.85, Math.max(0.12, bed.free - 0.08)) : 0,
+            beat = 0.5 + 0.5 * Math.sin(time * pace * (1.9 + 1.6 * s) + s * 50),
+            tall = Math.max(
+              0.24,
+              Math.min(
+                FLAME_M,
+                top *
+                  TONGUES[i]! *
+                  (0.78 + 0.34 * beat) *
+                  (first && !i ? 1.1 : 0.8 + 0.36 * s),
+              ),
+            );
+          tongues.push({
+            x: bed.x + Math.cos(turn) * out,
+            z: bed.z + Math.sin(turn) * out,
+            s,
+            power: low * lit,
+            tall,
+            // Never wider than high, or it would lie there like a shard.
+            wide: Math.min(0.62 * tall, 0.34 * r + 0.1 + 0.14 * tall),
+          });
+        }
       }
-      const eye = scene.activeCamera;
-      const [ex, ez] = eye ? toLocalWay(eye.globalPosition, row) : [0, 1];
-      tongues.sort(
-        (a, b) => a.x * ex + a.depth * ez - (b.x * ex + b.depth * ez),
-      );
+      // From the back to the front, so that the nearest tongue is the last.
+      if (eye)
+        tongues.sort(
+          (a, b) =>
+            (b.x - eye.x) ** 2 +
+            (b.z - eye.z) ** 2 -
+            (a.x - eye.x) ** 2 -
+            (a.z - eye.z) ** 2,
+        );
       for (const t of tongues)
         fx.put(
           FireShape.Tongue,
           t.x,
           0.02,
-          t.depth,
+          t.z,
           lean.x * 0.9,
           1,
           lean.z * 0.9,
           0,
           FLAME,
-          low,
+          t.power,
           t.wide,
-          t.tall * (1 - 0.45 * Math.min(1, Math.hypot(lean.x, lean.z))),
+          t.tall * (1 - 0.45 * bent),
           0,
           t.s,
         );
@@ -528,18 +700,14 @@ export function createRoomFire(
       for (let i = 0; i < size.embers; i++) {
         const s = part(seed * 3 + i * 0.7548),
           life = part(time * (0.38 + 0.25 * s) + s * 7),
+          { bed } = beds[i % beds.length]!,
           turn = s * 90 + life * (2.5 * s + 1),
-          [x, ez2] = within(
-            f,
-            turn,
-            size.wide * (0.25 + 0.7 * s) * (0.5 + life),
-            0.06,
-          );
+          out = (0.12 + 0.3 * s) * (0.5 + life);
         fx.put(
           FireShape.Ember,
-          x + lean.x * life,
-          0.15 + life * (0.7 + size.tall * 0.85),
-          ez2 + lean.z * life,
+          bed.x + Math.cos(turn) * out + lean.x * life,
+          0.15 + life * (0.7 + size.tall * 0.75),
+          bed.z + Math.sin(turn) * out + lean.z * life,
           0,
           0,
           0,
@@ -556,13 +724,6 @@ export function createRoomFire(
   }
   const toLocal = (place: Vector3) =>
     Vector3.TransformCoordinates(place, root.getWorldMatrix().clone().invert());
-  function toLocalWay(eye: Vector3, row: FireSceneRow): [number, number] {
-    const seen = toLocal(eye),
-      x = seen.x - row.x,
-      z = seen.z + row.y,
-      l = Math.hypot(x, z) || 1;
-    return [x / l, z / l];
-  }
   /** Sprays press the flames away from them. */
   function push(row: FireSceneRow) {
     let x = 0,
@@ -597,7 +758,9 @@ export function createRoomFire(
       const colour: Rgb = [0, 1, 2].map(
         (c) => SMOKE[c]! + (STEAM[c]! * 0.75 - SMOKE[c]!) * wet * 0.8,
       ) as never;
-      const fade = Math.min(1, f.smoke * 3);
+      const fade = Math.min(1, f.smoke * 3),
+        thick = f.smoke * f.smoke,
+        beds = f.beds.filter((b) => b.from < f.smoke - 0.1);
       for (let i = 0; i < size.puffs; i++) {
         const s = part(seed * 5 + i * 0.5698),
           life = part(
@@ -609,15 +772,21 @@ export function createRoomFire(
           turn = s * 57 + 0.5 * Math.sin(time * 0.3 + s * 9),
           dx = Math.cos(turn),
           dz = Math.sin(turn),
-          r = 0.24 + 0.24 * climb + (0.34 + 0.42 * f.smoke) * along,
+          r =
+            0.24 +
+            (0.24 + 0.2 * thick) * climb +
+            (0.34 + 0.5 * f.smoke) * along,
+          bed = beds[i % Math.max(1, beds.length)],
+          fromX = ((bed?.x ?? row.x) - row.x) * (1 - along),
+          fromZ = ((bed?.z ?? z) - z) * (1 - along),
           free = Math.max(0.05, wallAt(f.walls, dx, dz) - r * 0.8),
           out = Math.min(free, along * (0.7 + 2.3 * f.smoke) + 0.1 * climb);
         fx.put(
           FireShape.Smoke,
-          row.x + dx * out + lean.x * climb * 0.5,
+          row.x + fromX + dx * out + lean.x * climb * 0.5,
           size.tall * 0.55 +
             (CEILING_M - 0.1 * s - size.tall * 0.55) * smooth(climb),
-          z + dz * out + lean.z * climb * 0.5,
+          z + fromZ + dz * out + lean.z * climb * 0.5,
           0,
           0,
           0,
@@ -626,7 +795,7 @@ export function createRoomFire(
           fade *
             Math.min(1, life * 7) *
             (1 - along) ** 0.9 *
-            (0.5 + 0.34 * f.smoke),
+            (0.46 + 0.5 * f.smoke),
           r,
           r,
           f.strength * (1 - climb) * (1 - wet),
@@ -722,6 +891,7 @@ export function createRoomFire(
                 smoke: 0,
                 walls: [],
                 round: [],
+                beds: [],
                 looked: -9,
                 gone: false,
               });
@@ -771,6 +941,7 @@ export function createRoomFire(
             f.looked = time;
             f.walls = look(f.row.x, f.row.y, input.wall, LOOK_M);
             f.round = wallsRound(f.row.x, f.row.y, input.wall);
+            f.beds = spread(f, input.stands?.() ?? []);
           }
         }
         fly(step);
@@ -843,7 +1014,7 @@ export function createRoomFire(
     burntAt(x: number, y: number) {
       let burnt = 0;
       for (const { row, shown } of marks.values()) {
-        const r = 0.38 + 0.95 * shown,
+        const r = markSize(shown),
           far = Math.hypot(row.x - x, row.y - y);
         burnt = Math.max(
           burnt,

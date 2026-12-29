@@ -16,12 +16,14 @@ export const enum FireShape {
   Soot = 17,
   /** Powder of the extinguisher on the floor. */
   Powder = 18,
+  /** The bed of a fire on the floor: coals and low fire that all its tongues grow out of. */
+  Bed = 19,
   /** Firelight: one slice of the floor, from the fire to the wall. A lit room is too bright for a lamp to
    * show in it, so the light lies over the paint. `age`: length, `seed`: half width, as shares of the reach. */
-  FloorLight = 19,
+  FloorLight = 20,
   /** The same on a piece of wall. `age`: the shortest way to the wall, `roll`: the piece's middle from
    * there, `seed`: half the piece, all as shares of the reach. */
-  WallLight = 20,
+  WallLight = 21,
 }
 
 export const vertexGlsl = `
@@ -43,7 +45,7 @@ void main(){
   vec2 q=position.xy;
   float c=cos(fxAxis.w);
   float s=sin(fxAxis.w);
-  if(shape>19.5){
+  if(shape>20.5){
     c=1.0;
     s=0.0;
   }
@@ -77,7 +79,7 @@ void main(){
   float beside=clear.w>0.0?length(eye.xy*(me.z/eye.z)-me.xy)/clear.w:9.0;
   vCoord=vec4(q,shape,beside);
   vTint=fxTint;
-  vLook=shape>19.5?vec4(fxSize.z,fxAxis.w,fxSize.w,0.0):vec4(fxSize.z,fxSize.w,c,s);
+  vLook=shape>20.5?vec4(fxSize.z,fxAxis.w,fxSize.w,0.0):vec4(fxSize.z,fxSize.w,c,s);
   gl_Position=projection*vec4(eye,1.0);
 }`;
 
@@ -99,6 +101,12 @@ float noise(vec2 p){
   return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),f.x),mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),f.x),f.y);
 }
 float inside(float d,float edge,float soft){ return 1.0-smoothstep(edge-soft,edge+soft,d); }
+// White-yellow where it is hottest, then orange, and a dark red at the rim and the tips.
+vec3 ramp(float h,vec3 tint){
+  vec3 col=mix(vec3(0.46,0.035,0.012),tint,smoothstep(0.05,0.26,h));
+  col=mix(col,vec3(1.0,0.60,0.08),smoothstep(0.26,0.52,h));
+  return mix(col,vec3(1.0,0.94,0.66),smoothstep(0.55,0.95,h))*(1.0+0.3*h);
+}
 void main(){
   vec2 p=vCoord.xy;
   float shape=vCoord.z;
@@ -109,17 +117,14 @@ void main(){
   float r=length(p);
   if(shape<0.5){
     float t=p.y*0.5+0.5;
-    float x=p.x+(noise(vec2(p.x*1.1+seed*31.0,t*1.9-time*1.7+seed*17.0))-0.5)*0.95*t;
-    float n=noise(vec2(x*2.3+seed*53.0,t*2.7-time*2.6))*0.64+noise(vec2(x*5.1+seed*11.0,t*6.0-time*4.2))*0.36;
-    float wide=0.86*sqrt(clamp(t*7.0,0.0,1.0))*pow(1.0-t,0.62)+0.001;
-    float heat=(1.0-abs(x)/wide)*(1.12-0.8*t)+(n-0.5)*(0.35+1.25*t);
-    heat*=inside(abs(p.x),0.9,0.1)*smoothstep(0.0,0.06,t);
-    float body=smoothstep(0.03,0.13,heat);
-    vec3 col=mix(tint*vec3(0.78,0.30,0.35),tint,smoothstep(0.13,0.26,heat));
-    col=mix(col,vec3(1.0,0.66,0.11),smoothstep(0.34,0.46,heat));
-    col=mix(col,vec3(1.0,0.93,0.55),smoothstep(0.62,0.80,heat)*(1.0-0.6*t));
-    float cover=body*power*mix(0.94,0.7,t);
-    gl_FragColor=vec4(col*(1.0+0.35*heat)*body*power,cover);
+    float x=p.x+(noise(vec2(p.x*0.9+seed*31.0,t*1.7-time*1.6+seed*17.0))-0.5)*(0.3+0.85*t)*t*1.3;
+    float n=noise(vec2(x*2.1+seed*53.0,t*2.5-time*2.5))*0.62+noise(vec2(x*4.6+seed*11.0,t*5.6-time*4.3))*0.38;
+    float wide=0.92*pow(1.0-t,0.8)*mix(0.8,1.0,smoothstep(0.0,0.3,t))+0.001;
+    // Towards the tip it hangs together less and less, until pieces fly off.
+    float fire=(1.0-abs(x)/wide)*(1.0-0.45*t)+(n-0.5)*(0.55+1.75*t)-0.16*t-(1.0-smoothstep(0.0,0.3,t))*(0.1+1.1*abs(p.x));
+    float body=smoothstep(0.02,0.2,fire)*inside(abs(p.x),0.86,0.13)*smoothstep(0.0,0.2,t)*(1.0-smoothstep(0.86,1.0,t));
+    float h=clamp(fire*(1.28-0.95*t)+0.22*(1.0-t)*(1.0-t),0.0,1.0);
+    gl_FragColor=vec4(ramp(h,tint)*body*power,body*power*mix(0.66,0.95,smoothstep(0.05,0.4,h)));
     return;
   }
   if(shape<1.5){
@@ -167,10 +172,12 @@ void main(){
     float d=r*(1.42-0.75*ray)+0.22*(grain-0.5);
     float burnt=inside(d+0.34*(grain-0.5),0.42,0.09);
     float soot=inside(d,0.68,0.3)*0.62;
-    float cover=max(burnt*0.93,soot)*power;
-    vec3 col=mix(vec3(0.075,0.042,0.026),vec3(0.013,0.011,0.013),burnt);
-    float ash=smoothstep(0.66,0.8,grain)*burnt*0.5;
-    col=mix(col,vec3(0.2,0.19,0.19),ash);
+    // How deep it went stands in the tint: a small fire leaves brown and grey, a large one black.
+    float deep=tint.r;
+    float cover=max(burnt*mix(0.8,0.98,deep),soot*mix(0.6,1.0,deep))*power;
+    vec3 col=mix(vec3(0.085,0.05,0.032),mix(vec3(0.10,0.075,0.06),vec3(0.020,0.017,0.017),deep),burnt);
+    float ash=smoothstep(0.58,0.78,grain)*burnt*mix(0.4,0.22,deep);
+    col=mix(col,vec3(0.17,0.16,0.155),ash);
     // Cracks that still glow.
     float crack=1.0-smoothstep(0.0,0.07,abs(noise(p*5.0+seed*71.0)-0.5));
     float ember=crack*burnt*age*(0.65+0.35*noise(p*3.0+time*0.7));
@@ -188,10 +195,20 @@ void main(){
     gl_FragColor=vec4(mix(vec3(0.012,0.010,0.012),vec3(0.055,0.034,0.026),t)*cover,cover);
     return;
   }
-  if(shape>18.5){
+  if(shape>18.5&&shape<19.5){
+    float slow=noise(p*2.2+vec2(seed*43.0,time*0.35));
+    float n=noise(p*4.2+vec2(seed*19.0,-time*0.8))*0.6+noise(p*9.0+vec2(time*0.5,seed*7.0))*0.4;
+    float d=r+0.55*(slow-0.5)+0.3*(n-0.5);
+    float body=inside(d,0.55,0.3)*inside(r,0.88,0.12);
+    // Dark coals lie between the glowing ones.
+    float h=clamp((1.0-d)*1.15+(n-0.5)*1.1-0.05,0.0,1.0);
+    gl_FragColor=vec4(ramp(h,tint)*mix(0.35,1.0,smoothstep(0.08,0.35,h))*body*power,body*power*0.92);
+    return;
+  }
+  if(shape>19.5){
     float t=p.y*0.5+0.5;
     float far;
-    if(shape<19.5){
+    if(shape<20.5){
       if(abs(p.x)>t) discard;
       far=age*length(vec2(t,p.x*seed/max(age,0.001)));
     } else {
@@ -200,7 +217,7 @@ void main(){
       far=length(vec3(age,along,(t-0.3)*0.34));
     }
     float light=max(0.0,1.0-far);
-    light=light*light*(shape<19.5?1.0:1.0-smoothstep(0.62,1.0,t));
+    light=light*light*(shape<20.5?1.0:1.0-smoothstep(0.62,1.0,t));
     float cover=light*0.62*power;
     gl_FragColor=vec4(tint*cover*(1.0+0.5*light),cover*0.82);
     return;
@@ -228,8 +245,8 @@ fn main(input: VertexInputs) -> FragmentInputs {
   let shape = vertexInputs.fxPlace.w;
   let q = vertexInputs.position.xy;
   let size = vertexInputs.fxSize;
-  let c = select(cos(vertexInputs.fxAxis.w),1.0,shape>19.5);
-  let s = select(sin(vertexInputs.fxAxis.w),0.0,shape>19.5);
+  let c = select(cos(vertexInputs.fxAxis.w),1.0,shape>20.5);
+  let s = select(sin(vertexInputs.fxAxis.w),0.0,shape>20.5);
   let frame = uniforms.view*uniforms.world;
   let turned = vec2f(c*q.x-s*q.y,s*q.x+c*q.y)*size.xy;
   var eye: vec3f;
@@ -261,7 +278,7 @@ fn main(input: VertexInputs) -> FragmentInputs {
   if(uniforms.clear.w>0.0) { beside=length(eye.xy*(me.z/eye.z)-me.xy)/uniforms.clear.w; }
   vertexOutputs.vCoord=vec4f(q,shape,beside);
   vertexOutputs.vTint=vertexInputs.fxTint;
-  vertexOutputs.vLook=select(vec4f(size.z,size.w,c,s),vec4f(size.z,vertexInputs.fxAxis.w,size.w,0.0),shape>19.5);
+  vertexOutputs.vLook=select(vec4f(size.z,size.w,c,s),vec4f(size.z,vertexInputs.fxAxis.w,size.w,0.0),shape>20.5);
   vertexOutputs.position=uniforms.projection*vec4f(eye,1.0);
 }`;
 
@@ -282,20 +299,24 @@ fn noise(p: vec2f) -> f32 {
   return mix(mix(hash(i),hash(i+vec2f(1.0,0.0)),f.x),mix(hash(i+vec2f(0.0,1.0)),hash(i+vec2f(1.0,1.0)),f.x),f.y);
 }
 fn inside(d: f32, edge: f32, soft: f32) -> f32 { return 1.0-smoothstep(edge-soft,edge+soft,d); }
+// White-yellow where it is hottest, then orange, and a dark red at the rim and the tips.
+fn ramp(h: f32, tint: vec3f) -> vec3f {
+  var col: vec3f = mix(vec3f(0.46,0.035,0.012),tint,smoothstep(0.05,0.26,h));
+  col=mix(col,vec3f(1.0,0.60,0.08),smoothstep(0.26,0.52,h));
+  return mix(col,vec3f(1.0,0.94,0.66),smoothstep(0.55,0.95,h))*(1.0+0.3*h);
+}
 fn look(p: vec2f, shape: f32, beside: f32, tint: vec3f, power: f32, age: f32, seed: f32, c: f32, s: f32, time: f32) -> vec4f {
   let r = length(p);
   let t = p.y*0.5+0.5;
   if(shape<0.5){
-    let x = p.x+(noise(vec2f(p.x*1.1+seed*31.0,t*1.9-time*1.7+seed*17.0))-0.5)*0.95*t;
-    let n = noise(vec2f(x*2.3+seed*53.0,t*2.7-time*2.6))*0.64+noise(vec2f(x*5.1+seed*11.0,t*6.0-time*4.2))*0.36;
-    let wide = 0.86*sqrt(clamp(t*7.0,0.0,1.0))*pow(max(0.0,1.0-t),0.62)+0.001;
-    var heat: f32 = (1.0-abs(x)/wide)*(1.12-0.8*t)+(n-0.5)*(0.35+1.25*t);
-    heat*=inside(abs(p.x),0.9,0.1)*smoothstep(0.0,0.06,t);
-    let body = smoothstep(0.03,0.13,heat);
-    var col: vec3f = mix(tint*vec3f(0.78,0.30,0.35),tint,smoothstep(0.13,0.26,heat));
-    col=mix(col,vec3f(1.0,0.66,0.11),smoothstep(0.34,0.46,heat));
-    col=mix(col,vec3f(1.0,0.93,0.55),smoothstep(0.62,0.80,heat)*(1.0-0.6*t));
-    return vec4f(col*(1.0+0.35*heat)*body*power,body*power*mix(0.94,0.7,t));
+    let x = p.x+(noise(vec2f(p.x*0.9+seed*31.0,t*1.7-time*1.6+seed*17.0))-0.5)*(0.3+0.85*t)*t*1.3;
+    let n = noise(vec2f(x*2.1+seed*53.0,t*2.5-time*2.5))*0.62+noise(vec2f(x*4.6+seed*11.0,t*5.6-time*4.3))*0.38;
+    let wide = 0.92*pow(max(0.0,1.0-t),0.8)*mix(0.8,1.0,smoothstep(0.0,0.3,t))+0.001;
+    // Towards the tip it hangs together less and less, until pieces fly off.
+    let fire = (1.0-abs(x)/wide)*(1.0-0.45*t)+(n-0.5)*(0.55+1.75*t)-0.16*t-(1.0-smoothstep(0.0,0.3,t))*(0.1+1.1*abs(p.x));
+    let body = smoothstep(0.02,0.2,fire)*inside(abs(p.x),0.86,0.13)*smoothstep(0.0,0.2,t)*(1.0-smoothstep(0.86,1.0,t));
+    let h = clamp(fire*(1.28-0.95*t)+0.22*(1.0-t)*(1.0-t),0.0,1.0);
+    return vec4f(ramp(h,tint)*body*power,body*power*mix(0.66,0.95,smoothstep(0.05,0.4,h)));
   }
   if(shape<1.5){
     let core = exp(-30.0*r*r);
@@ -334,9 +355,11 @@ fn look(p: vec2f, shape: f32, beside: f32, tint: vec3f, power: f32, age: f32, se
     let grain = noise(p*7.0+seed*19.0)*0.6+noise(p*17.0+seed*5.0)*0.4;
     let d = r*(1.42-0.75*ray)+0.22*(grain-0.5);
     let burnt = inside(d+0.34*(grain-0.5),0.42,0.09);
-    let cover = max(burnt*0.93,inside(d,0.68,0.3)*0.62)*power;
-    var col: vec3f = mix(vec3f(0.075,0.042,0.026),vec3f(0.013,0.011,0.013),burnt);
-    col=mix(col,vec3f(0.2,0.19,0.19),smoothstep(0.66,0.8,grain)*burnt*0.5);
+    // How deep it went stands in the tint: a small fire leaves brown and grey, a large one black.
+    let deep = tint.r;
+    let cover = max(burnt*mix(0.8,0.98,deep),inside(d,0.68,0.3)*0.62*mix(0.6,1.0,deep))*power;
+    var col: vec3f = mix(vec3f(0.085,0.05,0.032),mix(vec3f(0.10,0.075,0.06),vec3f(0.020,0.017,0.017),deep),burnt);
+    col=mix(col,vec3f(0.17,0.16,0.155),smoothstep(0.58,0.78,grain)*burnt*mix(0.4,0.22,deep));
     // Cracks that still glow.
     let crack = 1.0-smoothstep(0.0,0.07,abs(noise(p*5.0+seed*71.0)-0.5));
     let ember = crack*burnt*age*(0.65+0.35*noise(p*3.0+time*0.7));
@@ -349,10 +372,19 @@ fn look(p: vec2f, shape: f32, beside: f32, tint: vec3f, power: f32, age: f32, se
     let cover = inside(d,0.62,0.34)*(1.0-smoothstep(0.42,0.98,t+0.3*(n-0.5)))*mix(0.95,0.62,t)*inside(abs(p.x),0.9,0.1)*power;
     return vec4f(mix(vec3f(0.012,0.010,0.012),vec3f(0.055,0.034,0.026),t)*cover,cover);
   }
-  if(shape>18.5){
+  if(shape>18.5&&shape<19.5){
+    let slow = noise(p*2.2+vec2f(seed*43.0,time*0.35));
+    let n = noise(p*4.2+vec2f(seed*19.0,-time*0.8))*0.6+noise(p*9.0+vec2f(time*0.5,seed*7.0))*0.4;
+    let d = r+0.55*(slow-0.5)+0.3*(n-0.5);
+    let body = inside(d,0.55,0.3)*inside(r,0.88,0.12);
+    // Dark coals lie between the glowing ones.
+    let h = clamp((1.0-d)*1.15+(n-0.5)*1.1-0.05,0.0,1.0);
+    return vec4f(ramp(h,tint)*mix(0.35,1.0,smoothstep(0.08,0.35,h))*body*power,body*power*0.92);
+  }
+  if(shape>19.5){
     var far: f32;
     var high: f32 = 1.0;
-    if(shape<19.5){
+    if(shape<20.5){
       if(abs(p.x)>t) { return vec4f(0.0); }
       far=age*length(vec2f(t,p.x*seed/max(age,0.001)));
     } else {
