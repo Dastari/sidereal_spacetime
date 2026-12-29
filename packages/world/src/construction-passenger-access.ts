@@ -107,8 +107,29 @@ export function acceptedPassengerAccess(
   });
 }
 
-/** Every way off a ship consumes a single-visit invitation, even if the
- * visitor leaves through an airlock rather than taking the return shuttle. */
+/** A trip can span many deck visits. Only accepted, trip-limited passes
+ * expire when boarding home or another ship. Pending offers remain intact. */
+export function endOtherTrips(
+  db: Pick<
+    ReducerCtx<InferSchema<typeof world>>["db"],
+    "constructionPassengerGrant"
+  >,
+  actor: { id: string; owner: Identity },
+  keepGrantId?: string,
+) {
+  for (const g of [
+    ...(db.constructionPassengerGrant?.by_grantee?.filter(actor.owner) ?? []),
+  ])
+    if (
+      g.granteeId === actor.id &&
+      g.oneVisit &&
+      g.accepted &&
+      g.id !== keepGrantId
+    )
+      db.constructionPassengerGrant.id.delete(g.id);
+}
+
+/** Stepping ashore or into space ends deck authority, but keeps the trip. */
 export function finishPassengerVisit(
   db: Pick<
     ReducerCtx<InferSchema<typeof world>>["db"],
@@ -118,13 +139,14 @@ export function finishPassengerVisit(
     | "shipTransit"
   >,
   visit: Infer<typeof constructionPassengerVisit.rowType>,
+  continueTrip = false,
 ) {
   if (
     db.shipAutopilot?.shipId.find(visit.shipId)?.orderedBy === visit.characterId
   )
     endShipAutopilot(db, visit.shipId, "Pilot left");
   const grant = db.constructionPassengerGrant?.id.find(visit.grantId);
-  if (grant?.oneVisit && grant.granteeId === visit.characterId)
+  if (!continueTrip && grant?.oneVisit && grant.granteeId === visit.characterId)
     db.constructionPassengerGrant.id.delete(grant.id);
   db.constructionPassengerVisit.characterId.delete(visit.characterId);
 }

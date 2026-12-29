@@ -150,13 +150,13 @@ export const SHIP_ROLES = {
   Crew: board | cargo | machines | mine,
   Gunner: board | guns,
   Pilot: board | fly,
-  "Second in command": board | cargo | machines | guns | fly | mine | sell,
+  "Second in command": board | cargo | machines | guns | fly | mine,
 } as const;
 export function validShipRights(rights: number) {
   return (
     Number.isInteger(rights) &&
     rights > 0 &&
-    rights <= SHIP_ROLES["Second in command"] &&
+    rights <= (SHIP_ROLES["Second in command"] | sell) &&
     !!(rights & board)
   );
 }

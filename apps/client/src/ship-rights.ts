@@ -69,6 +69,29 @@ function friends(id: string) {
   };
 }
 
+/** A guest just walked off a docked ship. Keep the shuttle to their own ship
+ * available without warning them that the ship they arrived on is missing. */
+export function hasCrewBerth(
+  db: DbConnection["db"],
+  stationId: string,
+  id: string,
+) {
+  const trips = new Set(
+    [...db.ownPassengerGrants.iter()]
+      .filter((g) => g.granteeId === id && g.accepted && g.rights)
+      .map((g) => g.shipId),
+  );
+  return (
+    trips.size > 0 &&
+    [...db.visibleStationBerths.iter()].some(
+      (b) =>
+        b.stationId === stationId &&
+        b.state === "docked" &&
+        trips.has(b.shipId),
+    )
+  );
+}
+
 export function openShipRights(
   c: DbConnection,
   close: () => void,
@@ -235,7 +258,7 @@ export function openShipRights(
         id: "rights-keep",
         label: "Until taken back",
         description: p.oneVisit
-          ? "For this visit only. Leaving ends access."
+          ? "This trip · Includes spacewalks and station stops."
           : "They can return after leaving.",
         on: !p.oneVisit,
         disabled: pending,
@@ -270,6 +293,7 @@ export function openShipRights(
           kind: "switch",
           id: "rights-" + key,
           label: labels[key],
+          description: key === "sell" ? "They keep the money" : undefined,
           on: !!(p.rights & bit),
           disabled: pending,
           change: (on) => {
@@ -278,8 +302,6 @@ export function openShipRights(
           },
         });
       }
-      if (p.rights & SHIP_RIGHT.sell)
-        note("Sales pay the seller. Use lasting access to sell ashore.");
 
       if (p.oneVisit)
         rows.push({
@@ -330,15 +352,17 @@ export function openShipRights(
         note(summary(g.rights));
         note(
           g.endWithOwner
-            ? "Until you leave or the owner signs out"
+            ? "This trip or until the owner signs out"
             : g.oneVisit
-              ? "For this visit"
+              ? "This trip"
               : "Until taken back",
         );
         if (g.id === visit?.grantId) {
           watch(g);
           if (g.rights & (SHIP_RIGHT.guns | SHIP_RIGHT.mine))
             note("Sit in a spare seat to operate from there.");
+        } else if (g.accepted && g.oneVisit) {
+          note("Come back aboard through the airlock.");
         } else if (!visit) {
           button(
             "accept-" + g.id,

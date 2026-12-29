@@ -8,9 +8,11 @@ import { endShipAutopilot } from "./ship-autopilot-order";
 import {
   acceptedPassengerAccess,
   finishPassengerVisit,
+  endOtherTrips,
 } from "./construction-passenger-access";
 import { needRoomFor, onShipsOf } from "./player-shares";
 import { stepStarts } from "./world-clock";
+import { freeDeckSpot } from "./character-death";
 import { saveCharacter } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 
@@ -527,6 +529,7 @@ export function boardShipPassenger(
   if (ctx.db.constructionFlightCompiled.shipId.find(i.id)?.status !== "ready")
     throw new SenderError("Passenger destination flight definition is invalid");
   const visitId = ctx.newUuidV4().toString();
+  endOtherTrips(ctx.db, a, g.id);
   if (g.rights && !g.accepted)
     ctx.db.constructionPassengerGrant.id.update({ ...g, accepted: true });
   ctx.db.constructionPassengerVisit.insert({
@@ -606,8 +609,7 @@ function preparePassengerReturn(ctx: Context, v: Visit) {
     m.shipId !== v.shipId ||
     m.revision !== v.admissionRevision ||
     i.revision !== v.sourceInstanceRevision ||
-    i.blueprintSha256 !== v.sourceSha256 ||
-    motion.systemId !== v.sourceSystemId
+    i.blueprintSha256 !== v.sourceSha256
   )
     throw new SenderError("Original passenger return relation changed");
   const repo = constructionPilotRepository(ctx, a.id);
@@ -637,11 +639,16 @@ function preparePassengerReturn(ctx: Context, v: Visit) {
     systemId: motion.systemId,
     revision: m.revision + 1n,
   };
+  const spot =
+    freeDeckSpot(ctx, a, i, d, location, [v.sourceX, v.sourceY]) ??
+    freeDeckSpot(ctx, a, i, d, location, [i.spawnX, i.spawnY]);
+  if (!spot)
+    throw new SenderError("Original passenger return position is obstructed");
   const candidate = {
     ...a,
     shipId: i.id,
-    localX: v.sourceX,
-    localY: v.sourceY,
+    localX: spot.x,
+    localY: spot.y,
     sprinting: false,
   };
   if (
@@ -663,17 +670,6 @@ function preparePassengerReturn(ctx: Context, v: Visit) {
     }).walkDeck
   )
     throw new SenderError("Original passenger return access changed");
-  const frame = constructionCollision(ctx, i, d.id);
-  if (
-    !canOccupyDeck(
-      frame,
-      { shipId: i.id, deckId: d.id, position: [v.sourceX, v.sourceY] },
-      0.3,
-    ) ||
-    !availablePoint(ctx, i.id, d.id, a.id, v.sourceX, v.sourceY)
-  )
-    throw new SenderError("Original passenger return position is obstructed");
-  standingSupport({ actor: candidate, location, instance: i, deck: d });
   return () => {
     // Vacate a blocked seat only in the transaction that actually moves the
     // passenger onto a supported floor. No intermediate, unsupported pose.
@@ -733,7 +729,7 @@ export function returnShipPassenger(
   receipt(ctx, op, v.visitId, v.revision + 1n);
 }
 /**
- * Stepping ashore ends the passenger visit, just as an EVA exit does. Keep
+ * Stepping ashore ends deck access but leaves the trip open. Keep
  * the station's system until the shuttle actually goes to the visitor's
  * ship. Old saves can still have both visits, even after a pass expired.
  */
@@ -769,7 +765,7 @@ export function settlePassengerAshore(ctx: Context, characterId: string) {
     shipId: v.sourceShipId,
     revision: admission.revision + 1n,
   });
-  finishPassengerVisit(db, v);
+  finishPassengerVisit(db, v, true);
   return true;
 }
 
@@ -803,6 +799,12 @@ function recover(ctx: Context, v: Visit) {
 /** The last game connection closed. Only explicitly linked visits and
  * pending offers end here. A standing pass survives both sign-outs. */
 export function endOwnerVisits(ctx: Context) {
+  // Return a signing-out passenger before their session disappears. A fast
+  // reconnect must never see a stale deck or wait for the recovery sweep.
+  for (const visit of [
+    ...ctx.db.constructionPassengerVisit.by_owner.filter(ctx.sender),
+  ])
+    recover(ctx, visit);
   for (const g of [
     ...ctx.db.constructionPassengerGrant.by_owner.filter(ctx.sender),
   ]) {

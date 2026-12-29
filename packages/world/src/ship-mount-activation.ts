@@ -227,15 +227,28 @@ export function pilot(ctx: Context, shipId: string, right: Duty = "fly") {
     !ctx.db.constructionFlightBinding.shipId.find(shipId) ||
     isShipLockedInTransit(ctx.db, shipId)
   )
-    throw new SenderError("Active pilot required");
-  if (seat.occupantId !== actor.id) {
-    if (consoleReady(ctx, actor.id, shipId, right)) return actor;
-    throw new SenderError("Active pilot required");
-  }
+    throw new SenderError(
+      right === "guns"
+        ? "You may not use the guns of this ship"
+        : "Active pilot required",
+    );
+  if (
+    seat.occupantId !== actor.id &&
+    consoleReady(ctx, actor.id, shipId, right)
+  )
+    return actor;
   if (
     !mayAboard(ctx, actor.id, shipId, right, ctx.timestamp.microsSinceUnixEpoch)
   )
-    throw new SenderError("Ship permission required");
+    throw new SenderError(
+      right === "guns"
+        ? "You may not use the guns of this ship"
+        : "Ship permission required",
+    );
+  if (seat.occupantId !== actor.id)
+    throw new SenderError(
+      right === "guns" ? "Sit down to use the guns" : "Active pilot required",
+    );
   if (!canRecordConstructionPilot(ctx, actor.id)) {
     const reason = classifyPilotIntentRejection(ctx, actor.id);
     if (reason === "stale-power") throw new SenderError(STALE_SHIP_POWER_ERROR);

@@ -1,3 +1,5 @@
+import { relocateShip } from "./transit-gate";
+import { ownedGameShipAccess } from "./game-ship-access-authority";
 import {
   SHIP_RIGHT,
   SHIP_ROLES,
@@ -19,7 +21,7 @@ import {
   type TestSession,
   type WorldTestContext,
 } from "./module-test-harness";
-import { FED_WAYFARER_PLAN_PIN } from "./prefab-ship-pins";
+import { FED_WAYFARER_PLAN_PIN, FED_BASTION_PIN } from "./prefab-ship-pins";
 import { saveFuel, tanksOf } from "./ship-running";
 import { saveShipMotion } from "./ship-place";
 import { show, watched } from "./view-scenario-test-support";
@@ -33,10 +35,12 @@ import { show, watched } from "./view-scenario-test-support";
 ).glass = cabinPiece("cabin.screen.wall")!.glass;
 
 /** A guest the owner has let aboard, without the use of the cargo until `share`. */
-function guestAboard() {
+function guestAboard(
+  pin?: Parameters<WorldTestContext["configureStarterPrefab"]>[0],
+) {
   const w = createWorldTestContext(),
     db = w.harness.db as any;
-  w.configureStarterPrefab();
+  w.configureStarterPrefab(pin);
   const owner = w.connectDevPlayer("crew-owner"),
     guest = w.connectDevPlayer("crew-guest"),
     mine = w.enterPlayer(owner, "Owner"),
@@ -306,7 +310,12 @@ test("a guest reads of beds, set-down things and holes only in the rooms in sigh
         JSON.parse(show(name, ctx)),
       ) as any[];
     return {
-      beds: rows("ownInteractions").length > 0,
+      beds: rows("ownInteractions").some(
+        (r) =>
+          r.id.startsWith(shipId + ":seat:") ||
+          db.constructionInteractionBinding.objectId.find(r.id)?.instanceId ===
+            shipId,
+      ),
       gear: rows("visiblePlacedGear").map((r) => r.id),
       holes: rows("ownShipVoxelDamage").map((r) => r.id),
     };
@@ -357,7 +366,7 @@ test("a guest reads of beds, set-down things and holes only in the rooms in sigh
   expect(view("ownShipComponentDamage")).toEqual([]);
   stand(0.75, 3.125);
   expect(view("ownShipComponentDamage")).toHaveLength(1);
-  // The owner takes the leave back while there is no way home.
+  // A stale return point must fall back to safe floor on the guest's ship.
   run(w.operatorAuth, (ctx) => {
     const visits = ctx.db.constructionPassengerVisit.characterId;
     visits.update({ ...visits.find(theirs.characterId), sourceX: 999 });
@@ -374,7 +383,7 @@ test("a guest reads of beds, set-down things and holes only in the rooms in sigh
       }),
     ),
   ).toBe("");
-  expect(db.character.id.find(theirs.characterId).shipId).toBe(shipId);
+  expect(db.character.id.find(theirs.characterId).shipId).toBe(theirs.shipId);
   expect(reads()).toEqual({ beds: false, gear: [], holes: [] });
   expect(view("ownShipComponentDamage")).toEqual([]);
 });
@@ -770,7 +779,7 @@ test("only the owner delegates, each right stands alone, and a revoked pilot sto
     );
   expect(enter()).toBe("");
   expect(run(guest.auth, (ctx) => pilot(ctx, shipId, "guns"))).toMatch(
-    /permission/,
+    /may not use the guns/,
   );
   expect(run(guest.auth, (ctx) => pilot(ctx, shipId, "mine"))).toMatch(
     /permission/,
@@ -795,7 +804,7 @@ test("only the owner delegates, each right stands alone, and a revoked pilot sto
         operationId: "guest-fire",
         localHeading: 0,
       }),
-    /permission/,
+    /may not use the guns/,
   );
   denied(
     "mine",
@@ -958,3 +967,108 @@ test.each([false, true])(
     );
   },
 );
+test("cargo sales are a separate decision for every preset", () => {
+  for (const role of Object.values(SHIP_ROLES))
+    expect(role & SHIP_RIGHT.sell).toBe(0);
+});
+test.each(["revoke", "owner signs out", "guest reconnects"])(
+  "after a jump the guest has a visible, walkable return immediately when %s",
+  (action) => {
+    const { db, w, guest, owner, shipId, theirs, run } = guestAboard();
+    const id = theirs.characterId,
+      home = theirs.shipId;
+    const [g] = db.constructionPassengerGrant.by_grantee.filter(guest.identity);
+    expect(
+      run(owner.auth, (ctx) =>
+        worldModule.setShipRights(ctx, {
+          shipId,
+          granteeId: id,
+          grantId: g.id,
+          expectedRevision: g.revision,
+          rights: SHIP_ROLES.Crew,
+          oneVisit: true,
+          endWithOwner: action === "owner signs out",
+          operationId: "trip",
+        }),
+      ),
+    ).toBe("");
+    const jump = (id: string, system: string) =>
+      w.harness.withReducerTx(w.operatorAuth, (ctx) =>
+        relocateShip(ctx as any, id, system, { x: 100, y: 100, heading: 0 }, 0),
+      );
+    jump(shipId, "away");
+    expect(db.worldAdmission.characterId.find(id).systemId).toBe("away");
+    expect(
+      mayAboard(w.harness.viewContext(guest.auth), id, shipId, "machines"),
+    ).toBe(true);
+    // The return ticket identifies the guest's ship, never a stale system.
+    if (action === "revoke") jump(home, "new-home");
+    let user = guest;
+    if (action === "revoke")
+      expect(
+        run(owner.auth, (ctx) =>
+          worldModule.revokeShipPassenger(ctx, {
+            grantId: g.id,
+            expectedRevision: g.revision + 1n,
+            operationId: "end-trip",
+          }),
+        ),
+      ).toBe("");
+    else if (action === "owner signs out")
+      expect(run(owner.auth, (ctx) => worldModule.signOutGame(ctx, {}))).toBe(
+        "",
+      );
+    else {
+      expect(run(guest.auth, (ctx) => worldModule.signOutGame(ctx, {}))).toBe(
+        "",
+      );
+      user = w.reconnectDevPlayer(guest);
+      w.enterPlayer(user, "Guest");
+    }
+    expect(db.constructionPassengerVisit.characterId.find(id)).toBeFalsy();
+    expect(db.constructionPassengerGrant.id.find(g.id)).toBeFalsy();
+    expect(db.character.id.find(id)).toMatchObject({
+      connected: true,
+      shipId: home,
+    });
+    expect(db.worldAdmission.characterId.find(id)).toMatchObject({
+      shipId: home,
+      systemId: db.shipWorldMotion.shipId.find(home).systemId,
+    });
+    const deck = db.constructionLocation.characterId.find(id).deckId;
+    expect(
+      ownedGameShipAccess(w.harness.viewContext(user.auth), home, deck),
+    ).toMatchObject({ walkDeck: true, readInterior: true });
+  },
+);
+
+test("only a gunner sees live shields aboard a shielded ship, with no generator timing", () => {
+  const { db, w, guest, owner, theirs, run, shipId } =
+    guestAboard(FED_BASTION_PIN);
+  w.stepShipPowerTicks(4);
+  const id = theirs.characterId;
+  const edit = (rights: number) => {
+    const [g] = db.constructionPassengerGrant.by_grantee.filter(guest.identity);
+    return run(owner.auth, (ctx) =>
+      worldModule.setShipRights(ctx, {
+        shipId,
+        granteeId: id,
+        grantId: g.id,
+        expectedRevision: g.revision,
+        rights,
+        oneVisit: true,
+        endWithOwner: false,
+        operationId: "gunner-" + rights,
+      }),
+    );
+  };
+  const shields = () =>
+    worldModule.ownShipShields(w.harness.viewContext(guest.auth));
+  expect(edit(SHIP_ROLES.Gunner)).toBe("");
+  expect(shields().length).toBeGreaterThan(0);
+  expect(
+    shields().every((r) => r.shipId === shipId && r.rechargeAtMicros === 0n),
+  ).toBe(true);
+  expect(edit(SHIP_ROLES.Pilot)).toBe("");
+  expect(shields()).toEqual([]);
+});

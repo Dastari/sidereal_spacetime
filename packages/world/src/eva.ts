@@ -1,4 +1,7 @@
-import { finishPassengerVisit } from "./construction-passenger-access";
+import {
+  endOtherTrips,
+  finishPassengerVisit,
+} from "./construction-passenger-access";
 import { noRoomFor, onShipsOf } from "./player-shares";
 import type { StationPlace } from "./station-near";
 import { crossBay, walkApron } from "./station-bays";
@@ -318,11 +321,9 @@ function checkOwnedDeck(
     },
     // A return ticket can point to another system. This only validates
     // the home deck. The door being crossed must be here.
-    admission:
-      forReturn &&
-      ctx.db.stationVisit?.characterId.find(actor.id)?.returnShipId === shipId
-        ? { ...admission, systemId: motion.systemId }
-        : admission,
+    admission: forReturn
+      ? { ...admission, systemId: motion.systemId }
+      : admission,
     motion,
   });
   return allowed
@@ -1214,7 +1215,7 @@ export function tryStepOut(
     : location.visitId;
   ctx.db.constructionLocation.characterId.delete(actor.id);
   if (leavingForeignVisit) {
-    finishPassengerVisit(ctx.db, visit);
+    finishPassengerVisit(ctx.db, visit, true);
     const admission = ctx.db.worldAdmission.characterId.find(actor.id);
     if (admission && admission.shipId !== visit.sourceShipId) {
       ctx.db.worldAdmission.characterId.update({
@@ -1474,6 +1475,11 @@ export function commitAboard(
     });
   if (ctx.db.evaAirlockCycle.characterId.find(actor.id))
     ctx.db.evaAirlockCycle.characterId.delete(actor.id);
+  endOtherTrips(
+    ctx.db,
+    actor,
+    access?.kind === "passenger" ? access.grant.id : undefined,
+  );
   if (access?.kind === "passenger" && homeAccess) {
     const sourceVisitId =
       existingVisit?.sourceVisitId ||

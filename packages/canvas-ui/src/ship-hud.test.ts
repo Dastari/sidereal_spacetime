@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
+  shipMeters,
   drawHudStatus,
   drawShipActions,
   incomingAlarm,
@@ -793,4 +794,19 @@ test("a wide helm shows only what can be used, as rings on the same keys", () =>
   kit.paint();
   expect(kit.find("ship-ping")).toMatchObject({ disabled: true });
   expect(kit.find("ship-ping").label).toContain("Too little charge");
+});
+
+test("gunner instruments omit private or unavailable readings", () => {
+  const gunner = {
+    ...ship,
+    crewReadings: true,
+    flight: "Flight telemetry unavailable",
+  };
+  expect(shipMeters({ ...gunner, shields: [] })).toEqual([]);
+  expect(
+    shipMeters({
+      ...gunner,
+      shields: [{ sector: 0, chargeHp: 40, capacityHp: 50, powered: true }],
+    }),
+  ).toMatchObject([{ label: "Shields", summary: "80%" }]);
 });

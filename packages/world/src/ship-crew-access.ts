@@ -46,7 +46,7 @@ export function mayAboard(
   const ship = ctx.db.ship?.id.find(shipId);
   if (!ship) return false;
   if (ship.owner.isEqual(ctx.sender)) return true;
-  // A shop is on shore. Only a standing invitation accepted by boarding
+  // A shop is on shore. Only a current invitation accepted by boarding
   // allows a later sale, and the shop checks this ship is docked there.
   if (right === "sell") {
     for (const g of ctx.db.constructionPassengerGrant?.by_ship.filter(shipId) ??

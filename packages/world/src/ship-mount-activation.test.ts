@@ -331,9 +331,11 @@ test("powered Wren accepts all three roof mounts independently and bounds replay
 
 test("owner alone cannot activate a mount, including after pilot authority is lost", () => {
   const { ctx, actor, seat, events } = fixture();
-  expect(() => fire(ctx, { ...cmd, shipId: "other" })).toThrow(/pilot/);
+  expect(() => fire(ctx, { ...cmd, shipId: "other" })).toThrow(
+    /may not use the guns/,
+  );
   seat.occupantId = "stranger";
-  expect(() => fire(ctx, cmd)).toThrow(/pilot/);
+  expect(() => fire(ctx, cmd)).toThrow(/Sit down to use the guns/);
   seat.occupantId = actor.id;
   ctx.pilot = "revoked";
   expect(() => fire(ctx, cmd)).toThrow(/pilot/);
@@ -342,7 +344,7 @@ test("owner alone cannot activate a mount, including after pilot authority is lo
   );
   ctx.pilot = actor.id;
   ctx.db.evaBody.characterId.find = () => ({});
-  expect(() => fire(ctx, cmd)).toThrow(/pilot/);
+  expect(() => fire(ctx, cmd)).toThrow(/may not use the guns/);
   expect(events.size).toBe(0);
 });
 
@@ -1793,7 +1795,9 @@ test("registered defense platforms refuse manual firing even with stale seat cre
   db.defensePlatform = { shipId: { find: () => ({ id: "sentinel", shipId }) } };
   ctx.pilot = seat.occupantId = actor.id;
   seat.operational = true;
-  expect(() => fire(ctx, { ...cmd, mountId: guns[0].mount })).toThrow(/pilot/);
+  expect(() => fire(ctx, { ...cmd, mountId: guns[0].mount })).toThrow(
+    /may not use the guns/,
+  );
   tick();
   expect(events.size).toBe(0);
 });

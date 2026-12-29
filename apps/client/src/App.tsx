@@ -1,4 +1,4 @@
-import { openShipRights, roleOf } from "./ship-rights";
+import { hasCrewBerth, openShipRights, roleOf } from "./ship-rights";
 import { SHIP_RIGHT } from "@sidereal/sim/passenger-admission";
 import { HOME_SYSTEM, STAR_SYSTEMS } from "@sidereal/content/star-systems";
 import { chatInbox } from "./player-chat";
@@ -4152,7 +4152,10 @@ export default function App({
       autopilotNotice(ship?.id, shipOrder, undefined, seated, () =>
         c ? dockingPanel(c.db, seated) : undefined,
       ) ??
-      (stationSpot.current && c && shipIsAway(c.db)
+      (stationSpot.current &&
+      c &&
+      shipIsAway(c.db) &&
+      !(actor && hasCrewBerth(c.db, actor.shipId, actor.id))
         ? SHIP_AWAY_NOTICE
         : undefined) ??
       batteryNews ??
@@ -4409,6 +4412,7 @@ export default function App({
             prefabShip,
             currentShipDamage ?? [],
           ),
+          crewReadings: !!passengerVisit && !compiledPhysics,
           flight:
             compiledPhysics?.status === "ready"
               ? flightComputer?.powered && shipPower?.corePowered
@@ -4654,11 +4658,13 @@ export default function App({
     speed: stationHere
       ? undefined
       : (transit?.speed ??
-        (staticConstruction
-          ? 0
-          : ship
-            ? Math.hypot(ship.vx, ship.vy)
-            : undefined)),
+        (passengerMotion
+          ? Math.hypot(passengerMotion.vx, passengerMotion.vy)
+          : staticConstruction
+            ? 0
+            : ship
+              ? Math.hypot(ship.vx, ship.vy)
+              : undefined)),
     heading:
       !stationHere && ship
         ? ((((ship.heading * 180) / Math.PI) % 360) + 360) % 360
