@@ -354,6 +354,8 @@ interface AuthoredSource {
     data: AuthoredPrimitive;
     sourceId: number;
     indexStart: number;
+    /** Moves as this joint, where its material does not say so. */
+    joint?: string;
   }[];
   identities: Map<JsonObject, Map<SurfaceFamily, string>>;
 }
@@ -388,6 +390,69 @@ function crystalFacets(parts: AuthoredSource["primitives"]) {
         : [],
     );
   });
+}
+
+/** The head of a tractor projector stands on a fixed foot: every closed piece above that foot turns with it.
+ * The model only names the parts that spin; the rest is told apart here, once for each model. */
+const TRACTOR_HEAD = /^module\.tractor-projector\./,
+  FOOT_SHARE = 0.355;
+const heads = new WeakMap<
+  AuthoredSource["primitives"],
+  AuthoredSource["primitives"]
+>();
+export function turningHead(parts: AuthoredSource["primitives"]) {
+  const known = heads.get(parts);
+  if (known) return known;
+  let top = 0;
+  for (const { data } of parts)
+    for (let i = 1; i < data.positions.length; i += 3)
+      top = Math.max(top, data.positions[i]!);
+  const out = parts.flatMap((part) => {
+    if (part.material.name.includes("~")) return [part];
+    const { positions, indices } = part.data,
+      up = new Map<string, number>(),
+      root = (i: number): number => {
+        while (above[i] !== i) i = above[i] = above[above[i]!]!;
+        return i;
+      },
+      above = Array.from({ length: positions.length / 3 }, (_, i) => i);
+    // Points at one place are one point, however many faces meet there.
+    for (let i = 0; i < above.length; i++) {
+      const key = [0, 1, 2]
+          .map((k) => Math.round(positions[i * 3 + k]! * 2000))
+          .join(),
+        first = up.get(key);
+      if (first === undefined) up.set(key, i);
+      else above[root(i)] = root(first);
+    }
+    for (let i = 0; i < indices.length; i += 3) {
+      above[root(indices[i + 1]!)] = root(indices[i]!);
+      above[root(indices[i + 2]!)] = root(indices[i]!);
+    }
+    const low = new Map<number, number>();
+    for (let i = 0; i < above.length; i++) {
+      const r = root(i);
+      low.set(r, Math.min(low.get(r) ?? Infinity, positions[i * 3 + 1]!));
+    }
+    const faces: [number[], number[]] = [[], []];
+    for (let i = 0; i < indices.length; i += 3)
+      faces[low.get(root(indices[i]!))! > FOOT_SHARE * top ? 1 : 0].push(
+        ...[indices[i]!, indices[i + 1]!, indices[i + 2]!],
+      );
+    return faces.flatMap((own, i) =>
+      own.length
+        ? [
+            {
+              ...part,
+              data: { ...part.data, indices: own },
+              ...(i ? { joint: "yaw" } : {}),
+            },
+          ]
+        : [],
+    );
+  });
+  heads.set(parts, out);
+  return out;
 }
 
 // Only verified public source assets survive a visit. Placement batches, private
@@ -704,7 +769,9 @@ export async function loadAuthoredStudy(
         throw Error(`Unplaced authored piece: ${piece.id}`);
       const parts = /^module\.shield-emitter\.(sm|md|lg)$/.test(piece.id)
         ? crystalFacets(source.primitives)
-        : source.primitives;
+        : TRACTOR_HEAD.test(piece.id)
+          ? turningHead(source.primitives)
+          : source.primitives;
       for (const part of parts) {
         if (step.due()) {
           await step.rest();
@@ -824,7 +891,7 @@ export async function loadAuthoredStudy(
         const joint =
           originalCoolingJoint(piece.id, original.name) ??
           (/^(module|drive)\./.test(piece.id)
-            ? original.name.split("~")[1]
+            ? (part.joint ?? original.name.split("~")[1])
             : undefined);
         const airColumn =
           piece.id.startsWith("module.life-support.") &&
