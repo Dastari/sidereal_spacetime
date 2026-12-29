@@ -1345,6 +1345,88 @@ describe("immutable provisional crew study", () => {
     scene.dispose();
     engine.dispose();
   });
+
+  it("on WebGPU holds a newly loaded seated hair part disabled while its pipelines prewarm, keeping the previous hair visible", async () => {
+    const { scene, engine, crew } = await load();
+    engine.getDeltaTime = () => 16;
+    scene.useConstantAnimationDeltaTime = true;
+    const { createWebGPUPipelinePrewarm } =
+      await import("../webgpu-pipeline-prewarm");
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    let pipelinesReady = false;
+    Object.defineProperty(prewarm, "supported", { value: true });
+    const enqueueShadowCasters = vi.fn(() => 1);
+    const ensureMeshReady = vi.fn(() => pipelinesReady);
+    const pendingForTag = vi.fn(() => ({
+      queued: pipelinesReady ? 0 : 1,
+      inFlight: 0,
+      total: pipelinesReady ? 0 : 1,
+      names: pipelinesReady ? [] : ["hair"],
+    }));
+    prewarm.enqueueShadowCasters = enqueueShadowCasters;
+    prewarm.ensureMeshReady = ensureMeshReady;
+    prewarm.pendingForTag = pendingForTag;
+    const outfit = createStudyCrewOutfit(scene, crew, {
+      face: false,
+      load: (url) =>
+        SceneLoader.LoadAssetContainerAsync(
+          "",
+          urlBytes(url),
+          scene,
+          undefined,
+          ".glb",
+        ),
+    });
+    try {
+      crew.customize({
+        bodyType: "female",
+        hairStyle: "ponytail",
+        equippedComponents: {},
+        weapon: "none",
+      });
+      outfit.apply({
+        bodyType: "female",
+        hairStyle: "ponytail",
+        equippedComponents: {},
+      });
+      await settle(outfit);
+      // Enter play (frameId > 0) and sit down so @seated hair loads lazily.
+      crew.update({ moving: false, seated: true });
+      for (let i = 0; i < 30; i++) scene.render();
+      // Let GLB load complete while pipelinesReady is still false.
+      for (let i = 0; i < 8 && ensureMeshReady.mock.calls.length === 0; i++) {
+        await Promise.resolve();
+        await Promise.resolve();
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      expect(enqueueShadowCasters).toHaveBeenCalled();
+      expect(ensureMeshReady).toHaveBeenCalled();
+      const seatedHair = crew.root
+        .getChildMeshes()
+        .find((m) => m.name.includes("@seated"));
+      const standHair = crew.root
+        .getChildMeshes()
+        .find(
+          (m) =>
+            m.material?.name.startsWith("crew.hair") &&
+            !m.name.includes("@seated"),
+        );
+      expect(seatedHair?.isEnabled(false)).toBe(false);
+      expect(standHair?.isEnabled(false)).toBe(true);
+
+      // Once WebGPU pipelines settle, the seated hair enables and standing hair disposes.
+      pipelinesReady = true;
+      scene.render();
+      await settle(outfit);
+      expect(seatedHair?.isEnabled(false)).toBe(true);
+      expect(standHair?.isDisposed()).toBe(true);
+    } finally {
+      prewarm.dispose();
+      outfit.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  });
 });
 
 it("resolves every explicit study hairstyle unchanged for either body, mode and state, while invalid ids fail", () => {

@@ -43,6 +43,8 @@ import {
 } from "./crew-study-face";
 import { fitNeckwear, neckwearWidth } from "./crew-neckwear";
 import { toneCrewEmissive } from "./voxel-crew-outfit";
+import { framePassed } from "../mesh-readiness";
+import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import {
   crewWardrobeItem,
   isPlainClothing,
@@ -336,7 +338,7 @@ export function createStudyCrewOutfit(
     }
     pending++;
     void load(file.file)
-      .then((container) => {
+      .then(async (container) => {
         if (disposed || generations.get(slot) !== generation) {
           container.dispose();
           return;
@@ -381,9 +383,31 @@ export function createStudyCrewOutfit(
           ? part.covers.filter((region) => request.regions!.includes(region))
           : [...part.covers];
         covers.push(...(part.covers_by_mode?.[request.mode ?? "full"] ?? []));
-        active.get(slot)?.dispose();
         // Staged crew can be hidden until entry completes. Preserve only each part’s own flag.
         const enabled = meshes.map((mesh) => mesh.isEnabled(false));
+        const prewarm = getWebGPUPipelinePrewarm(scene);
+        if (prewarm?.supported && scene.getFrameId() > 0) {
+          // Keep the previous part visible while WebGPU compiles the new part's
+          // main-pass and shadow-map pipelines asynchronously (e.g. @seated hair at helm).
+          for (const mesh of meshes) mesh.setEnabled(false);
+          options.onChange?.();
+          for (const mesh of meshes) mesh.isReady(true);
+          prewarm.enqueueShadowCasters(meshes, "eva");
+          for (let wait = 0; wait < 20; wait++) {
+            const mainReady = prewarm.ensureMeshReady(meshes, "eva");
+            const shadowsSettled = prewarm.pendingForTag("eva").total === 0;
+            if (mainReady && shadowsSettled) break;
+            await framePassed(scene);
+            if (disposed || generations.get(slot) !== generation) {
+              unattach();
+              return;
+            }
+          }
+          for (let i = 0; i < meshes.length; i++) {
+            meshes[i]!.setEnabled(enabled[i]!);
+          }
+        }
+        active.get(slot)?.dispose();
         const garmentRegions =
           slot === "uniform"
             ? meshes.map((mesh) =>

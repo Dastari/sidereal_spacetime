@@ -4,7 +4,8 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Material } from "@babylonjs/core/Materials/material";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { createDefineCache } from "./shader-defines";
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { createDefineCache, pbrWGSLDefines } from "./shader-defines";
 import {
   enqueueWebGPUPipelinePrewarm,
   prepareDrawsAhead,
@@ -101,14 +102,24 @@ export function keepShaders(engine: AbstractEngine, most = UNUSED_KEPT) {
   /** The one asked for last is at the end. */
   const kept = new Set<Effect>();
   const definesThatMatter = createDefineCache();
+  const pbr = engine.isWebGPU && createDefineCache(pbrWGSLDefines);
   const unusedOf = (effect: Effect) => effect._refCount <= 1;
   const create = engine.createEffect.bind(engine);
   engine.createEffect = (...args: Parameters<typeof create>) => {
-    const options = args[1] as { attributes?: unknown; defines?: string };
+    const options = args[1] as {
+      attributes?: unknown;
+      defines?: string;
+      shaderLanguage?: ShaderLanguage;
+    };
     if (options?.attributes && options.defines)
       args[1] = {
         ...options,
-        defines: definesThatMatter(options.defines),
+        defines:
+          pbr &&
+          args[0] === "pbr" &&
+          options.shaderLanguage === ShaderLanguage.WGSL
+            ? pbr(options.defines)
+            : definesThatMatter(options.defines),
       } as (typeof args)[1];
     const effect = create(...args);
     if (!kept.delete(effect)) effect._refCount++;

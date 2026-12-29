@@ -1,7 +1,11 @@
 import type { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import type { Scene } from "@babylonjs/core/scene";
 import type { ShaderPriority } from "./shader-budget";
-import { buildShadersAhead, framePassed } from "./mesh-readiness";
+import {
+  buildShadersAhead,
+  framePassed,
+  restoreMeshEffect,
+} from "./mesh-readiness";
 import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type {
   IWebGPURenderPipelineAsyncCreationOptions,
@@ -1330,6 +1334,14 @@ type ExtraPass =
       settledEpoch: number;
     }
   | {
+      kind: "arrival";
+      generator?: ShadowGenerator;
+      queued: Set<AbstractMesh>;
+      warmed: WeakMap<AbstractMesh, string>;
+      settled: WeakMap<AbstractMesh, string>;
+      settledEpoch: number;
+    }
+  | {
       kind: "variant";
       lights: readonly Light[];
       effects: readonly (Effect | null | undefined)[];
@@ -1378,6 +1390,8 @@ export interface WebGPUPipelinePrewarmController {
     tag: WebGPUPipelinePrewarmTag,
     onlyListed?: boolean,
   ): number;
+  /** The local landing folds the body and its shadow along the vertical axis. */
+  enqueueArrival(meshes: readonly AbstractMesh[]): number;
   /** Enqueue a mesh with an alternate light list and compiled effects (e.g. outside-light crew). */
   enqueueOutsideVariant(
     mesh: AbstractMesh,
@@ -1651,6 +1665,21 @@ export function createWebGPUPipelinePrewarm(
     GlowLayer,
     Extract<ExtraPass, { kind: "glow" }>
   >();
+  const arrivalPass = (
+    generator?: ShadowGenerator,
+  ): Extract<ExtraPass, { kind: "arrival" }> => ({
+    kind: "arrival",
+    generator,
+    queued: new Set(),
+    warmed: new WeakMap(),
+    settled: new WeakMap(),
+    settledEpoch: settleEpoch,
+  });
+  const landing = arrivalPass();
+  const landingShadows = new WeakMap<
+    ShadowGenerator,
+    ReturnType<typeof arrivalPass>
+  >();
   const variantPass: Extract<ExtraPass, { kind: "variant" }> = {
     kind: "variant",
     lights: [],
@@ -1733,6 +1762,45 @@ export function createWebGPUPipelinePrewarm(
           return false;
         }
       }
+    }
+    return true;
+  };
+
+  const matchesGlowWarmedEffects = (
+    mesh: AbstractMesh,
+    layer: GlowLayer,
+    prevKey: string | undefined,
+  ): boolean => {
+    if (!prevKey || !layer.mainTexture) return false;
+    const target = resolveCopyTarget(layer.mainTexture);
+    if (!target || !prevKey.startsWith(target.signature + "|")) return false;
+    const effectPart = prevKey.slice(target.signature.length + 1);
+    const thin = (layer as GlowLayerInternals)._thinEffectLayer;
+    const useOwnMaterial = !!thin?._useMeshMaterial?.(mesh as MeshInternals);
+    const subs = mesh.subMeshes;
+    if (!subs?.length) return true;
+    if (useOwnMaterial) {
+      for (let i = 0; i < subs.length; i++) {
+        const sub = subs[i]!;
+        const eff = sub.effect ?? sub.getMaterial()?.getEffect();
+        if (eff && !effectPart.includes(`${i}:${eff.uniqueId}:`)) {
+          return false;
+        }
+      }
+      return true;
+    }
+    const prevPassId = engine.currentRenderPassId;
+    engine.currentRenderPassId = layer.mainTexture.renderPassId;
+    try {
+      for (let i = 0; i < subs.length; i++) {
+        const sub = subs[i]!;
+        const eff = sub._getDrawWrapper()?.effect;
+        if (eff && !effectPart.includes(`${i}:${eff.uniqueId}:`)) {
+          return false;
+        }
+      }
+    } finally {
+      engine.currentRenderPassId = prevPassId;
     }
     return true;
   };
@@ -1966,6 +2034,48 @@ export function createWebGPUPipelinePrewarm(
         );
         drawTarget = res.target;
         built = res.result;
+      } else if (pass?.kind === "arrival") {
+        // Ask Babylon for the same NONUNIFORMSCALING variant the landing
+        // uses. Restore the walking pose and effects before yielding, even
+        // if a texture is pending or compilation throws.
+        const mesh = entry.mesh;
+        const y = mesh.scaling.y;
+        // Scene.isReady and the draw use the camera's material defines.
+        // Pass zero can have a different light list on an EVA suit.
+        const previous = engine.currentRenderPassId;
+        const camera = scene.activeCamera;
+        engine.currentRenderPassId =
+          camera?.outputRenderTarget?.renderPassId ??
+          camera?.renderPassId ??
+          previous;
+        try {
+          mesh.scaling.y = y * 0.5;
+          mesh.computeWorldMatrix(true);
+          if (pass.generator) {
+            const res = buildShadowPipelineOptions(
+              scene,
+              mesh,
+              pass.generator,
+              isolated,
+            );
+            drawTarget = res.target;
+            built = res.result;
+            ignoreDepthBias = true;
+          } else {
+            drawTarget = target;
+            built = restoreMeshEffect(mesh)
+              ? buildMeshPipelineOptions(scene, mesh, target, isolated)
+              : { status: "not-ready" };
+          }
+        } finally {
+          try {
+            mesh.scaling.y = y;
+            mesh.computeWorldMatrix(true);
+            restoreMeshEffect(mesh);
+          } finally {
+            engine.currentRenderPassId = previous;
+          }
+        }
       } else if (pass?.kind === "variant") {
         drawTarget = target;
         built = buildMeshPipelineOptions(
@@ -2221,6 +2331,43 @@ export function createWebGPUPipelinePrewarm(
       return added;
     },
 
+    enqueueArrival(meshes) {
+      if (!supported || disposed || !prefs.prewarmEnabled) return 0;
+      let added = 0;
+      const mask = scene.activeCamera?.layerMask ?? 0x0fffffff;
+      for (const mesh of meshes) {
+        if (
+          !mesh.isEnabled() ||
+          !mesh.isVisible ||
+          mesh.visibility <= 0 ||
+          mesh.isWorldMatrixFrozen ||
+          !mesh.isVerticesDataPresent("normal")
+        )
+          continue;
+        if (mesh.layerMask & mask && enqueueOne(mesh, "first-view", landing))
+          added++;
+        if (!scene.shadowsEnabled) continue;
+        for (const light of scene.lights) {
+          if (!light.isEnabled() || !light.shadowEnabled) continue;
+          const sg = light.getShadowGenerator() as ShadowGenerator | null;
+          if (
+            !sg ||
+            !(
+              sg.getShadowMapForRendering?.() ?? sg.getShadowMap()
+            )?.renderList?.includes(mesh)
+          )
+            continue;
+          let pass = landingShadows.get(sg);
+          if (!pass) {
+            pass = arrivalPass(sg);
+            landingShadows.set(sg, pass);
+          }
+          if (enqueueOne(mesh, "first-view", pass)) added++;
+        }
+      }
+      return added;
+    },
+
     enqueueOutsideVariant(mesh, tag, effects, lights) {
       if (!supported || disposed || !prefs.prewarmEnabled) return 0;
       if (!effects.length || !effects.some((e) => e?.isReady())) return 0;
@@ -2294,9 +2441,14 @@ export function createWebGPUPipelinePrewarm(
             !layer.hasMesh(mesh)
           )
             continue;
-          if (pass.warmed.has(mesh)) {
+          if (matchesGlowWarmedEffects(mesh, layer, pass.warmed.get(mesh))) {
             promoteInFlight(mesh, tag, pass);
             continue;
+          }
+          if (pass.warmed.has(mesh)) {
+            // Re-warm when a glowing mesh's compiled effect changed (e.g. signal-light-bars
+            // recompiling after lighting updates under the loading cover).
+            pass.settled.delete(mesh);
           }
           if (enqueueOne(mesh, tag, pass)) added++;
         }
@@ -2559,6 +2711,7 @@ export function createWebGPUPipelinePrewarm(
       disposed = true;
       queue.length = 0;
       queuedMeshes.clear();
+      landing.queued.clear();
       variantPass.queued.clear();
       inFlightItems.clear();
       pendingByKey.clear();

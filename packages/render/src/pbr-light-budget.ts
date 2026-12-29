@@ -1,4 +1,5 @@
 import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
+import type { Node } from "@babylonjs/core/node";
 import type { Scene } from "@babylonjs/core/scene";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Light } from "@babylonjs/core/Lights/light";
@@ -515,16 +516,27 @@ type Registry = {
   protected: Map<Light, number>;
   locals: Map<Light, string>;
   materials: Set<Material>;
+  revision: number;
 };
 const registries = new WeakMap<Scene, Registry>();
 const activeControllers = new WeakSet<Scene>();
 function registry(scene: Scene) {
   let r = registries.get(scene);
   if (!r) {
-    r = { protected: new Map(), locals: new Map(), materials: new Set() };
+    r = {
+      protected: new Map(),
+      locals: new Map(),
+      materials: new Set(),
+      revision: 0,
+    };
     registries.set(scene, r);
   }
   return r;
+}
+
+/** Monotonic revision incremented when light budgets or receiver light lists change. */
+export function pbrLightRevision(scene: Scene): number {
+  return registries.get(scene)?.revision ?? 0;
 }
 
 /** Actual owner handles; lower order wins, independent of shadowEnabled. */
@@ -794,6 +806,7 @@ export function createPbrLightBudget(
     }
   };
   const scratch = createUpdateScratch();
+  const receiverScales = new WeakMap<Node, number>();
   let inUpdate = false;
   const owner = {
     limit,
@@ -949,7 +962,7 @@ export function createPbrLightBudget(
         if (evictedMembership) s.localIndex.version = -1;
         if (globals.length > 1)
           globals.sort((a, b) => r.protected.get(a)! - r.protected.get(b)!);
-        let refresh = createOwnedTransformRefresh();
+        let refresh = createOwnedTransformRefresh(receiverScales);
         candidates.length = 0;
         let candidateCount = 0;
         for (const [light, id] of r.locals) {
@@ -963,7 +976,7 @@ export function createPbrLightBudget(
             light.computeTransformedInformation !== stockTransformInformation ||
             light.getAbsolutePosition !== stockAbsolutePosition
           )
-            refresh = createOwnedTransformRefresh();
+            refresh = createOwnedTransformRefresh(receiverScales);
           let entry = candidatePool[candidateCount];
           if (!entry) {
             entry = {
@@ -1036,6 +1049,7 @@ export function createPbrLightBudget(
           !sameLights(s.prevOther, other)
         ) {
           s.topologyVer++;
+          r.revision++;
           s.prevEnabled = enabled.slice();
           s.prevGlobals = globals.slice();
           s.prevLocals = locals.slice();
@@ -1406,6 +1420,7 @@ export function createPbrLightBudget(
           previous.set(mesh, incumbents);
           old.length = next.length;
           for (let i = 0; i < next.length; i++) old[i] = next[i];
+          r.revision++;
           if (effectiveChanged) {
             const owned = ownedDirtyHooks(mesh);
             mesh._markSubMeshesAsLightDirty();
