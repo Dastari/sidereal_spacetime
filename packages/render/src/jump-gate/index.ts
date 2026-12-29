@@ -19,7 +19,10 @@ import { answersPing } from "../sensor-ping/answers";
 import type { ArrivalAhead } from "../environment/reviewed-system-bodies";
 import { buildShadersAhead } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
-import { enqueueWebGPUPipelinePrewarmRoot } from "../webgpu-pipeline-prewarm";
+import {
+  enqueueWebGPUPipelinePrewarm,
+  enqueueWebGPUPipelinePrewarmRoot,
+} from "../webgpu-pipeline-prewarm";
 import { fadeableMaterial } from "../station/fade";
 import { createStationGeometry, finishSteps } from "../station/geometry";
 import { createStationGlow, stationGlowCards } from "../station/glow-cards";
@@ -655,6 +658,9 @@ export function createJumpGates(
     const made = build(state, look, kit, seconds);
     entries.set(state.id, made);
     made.root.setEnabled(false);
+    // The curtain is the first thing lit at charge. The rest of the gate
+    // keeps its ordinary priority, including its heavy station structure.
+    enqueueWebGPUPipelinePrewarm(scene, made.light.mesh, "jump");
     void buildShadersAhead(
       made.root.getChildMeshes(),
       nextFrame,

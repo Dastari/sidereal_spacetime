@@ -188,8 +188,9 @@ export function createFlightEffects(scene: Scene, shipRoot: TransformNode) {
   sample.material = materials[0]!;
   sample.parent = root;
   sample.setEnabled(false);
-  const forget = buildWhenQuiet(scene, () => [sample]);
+  const forget = buildWhenQuiet(scene, () => [sample], "jump");
   return {
+    sample,
     meshes,
     update(rows: readonly FlightEffectActuator[] = [], _reducedMotion = false) {
       // Missing/rejected/foreign projections remove geometry as well as firing.

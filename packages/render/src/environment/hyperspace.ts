@@ -364,13 +364,12 @@ export function createJumpSky(
       }
       if (!material.isReady(staged ?? sky)) return false;
       if (!sheet) {
-        if (staged)
-          enqueueWebGPUPipelinePrewarm(scene, staged, "planet-arrival");
+        if (staged) enqueueWebGPUPipelinePrewarm(scene, staged, "jump");
         sheet = buildSheet();
         return false;
       }
       if (!sheet.material.isReady(sheet.mesh)) return false;
-      enqueueWebGPUPipelinePrewarm(scene, sheet.mesh, "planet-arrival");
+      enqueueWebGPUPipelinePrewarm(scene, sheet.mesh, "jump");
       return true;
     },
     prewarmMeshes() {

@@ -1,6 +1,5 @@
-import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { prepareJumpQuad } from "./jump-quad";
 import { labelJumpShader } from "../jump-pipelines";
-import type { WebGPUEngine } from "@babylonjs/core/Engines/webgpuEngine";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { useNativeShaders } from "../native-shaders";
 /**
@@ -10,15 +9,11 @@ import { useNativeShaders } from "../native-shaders";
  */
 import { Camera } from "@babylonjs/core/Cameras/camera";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
-import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import {
   getWebGPUPipelinePrewarm,
   isWebGPUPipelineEngine,
 } from "../webgpu-pipeline-prewarm";
-import {
-  canPrewarmIsolated,
-  createIsolatedPipelinesAsync,
-} from "../webgpu-pipeline-prewarm-mrt";
+import { canPrewarmIsolated } from "../webgpu-pipeline-prewarm-mrt";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
@@ -251,55 +246,20 @@ function createJumpWavePass(scene: Scene) {
     // The wave writes into another RGBA8 input if scaling or FXAA follows.
     const capture = capturePipeline ? undefined : targets?.capture;
     const intermediate = !!capture || !!targets?.beforeFinalPass;
-    const quad = new Mesh("jump-wave", scene);
-    quad.setEnabled(false);
     if (capture) capturePipeline = true;
     else wavePipeline = true;
     try {
-      // Mesh.setVerticesData ignores the stride when it creates the geometry.
-      // Use the same float2 layout as PostProcessManager from the first upload.
-      quad.setVerticesBuffer(
-        new VertexBuffer(
-          engine,
-          [1, 1, -1, 1, -1, -1, 1, -1],
-          VertexBuffer.PositionKind,
-          false,
-          false,
-          2,
-        ),
+      prepareJumpQuad(
+        scene,
+        "jump-wave",
+        (capture ?? pass!).getEffect(),
+        intermediate
+          ? { colorFormat: "rgba8unorm", sampleCount: 1, invertY: true }
+          : { sampleCount: engine.currentSampleCount ?? 1, invertY: false },
+        intermediate,
       );
-      quad.setIndices([0, 1, 2, 0, 2, 3]);
-      // Babylon falls back to the main depth format even for an undefined
-      // option. Shadow that default only on the isolated engine. Move this
-      // flag into createIsolatedPipelinesAsync when it supports depthless targets.
-      const target = intermediate
-        ? Object.create(engine, { _depthTextureFormat: { value: undefined } })
-        : engine;
-      const jobs = createIsolatedPipelinesAsync(
-        target as WebGPUEngine,
-        undefined,
-        [
-          {
-            mesh: quad,
-            effect: (capture ?? pass!).getEffect(),
-            depthTest: false,
-            // PostProcess.apply ends with setAlphaMode(0), which restores
-            // the write mask even when the target has no depth attachment.
-            depthWrite: true,
-            cullEnabled: false,
-            frontFace: intermediate ? 2 : 1,
-            sampleCount: intermediate ? 1 : engine.currentSampleCount,
-            ...(intermediate ? { colorFormat: "rgba8unorm" as const } : {}),
-          },
-        ],
-      );
-      // Optional preparation. A driver refusal still leaves the ordinary
-      // first draw and the pass's shader approval check intact.
-      void Promise.allSettled(jobs);
     } catch (error) {
       console.warn("Jump wave will build on first use", error);
-    } finally {
-      quad.dispose();
     }
     return false;
   }
