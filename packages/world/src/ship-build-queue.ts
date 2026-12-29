@@ -1,4 +1,6 @@
+import { HAND_REPAIR_ENDS } from "@sidereal/sim/hand-repair";
 import {
+  surfaceWork,
   surfaceSteps,
   finishSurface,
   deductBrokenGlass,
@@ -2550,6 +2552,15 @@ export function wakeShipBuildQueue(ctx: Context, args: { wake: WakeRow }) {
   const blocker = queueBlocker(ctx, queue, actor, now, isRepairQueue);
   if (blocker) {
     pauseQueue(ctx, queue, blocker.status, blocker.reason, now);
+    return;
+  }
+
+  if (
+    step.repair?.kind === "surface" &&
+    step.repair.damageId.startsWith("pane:") &&
+    surfaceWork(db, shipId, step.repair.damageId)?.blocked()
+  ) {
+    pauseQueue(ctx, queue, "paused_occupied", HAND_REPAIR_ENDS.blocked, now);
     return;
   }
 
