@@ -260,8 +260,8 @@ export function measureInk(c: CanvasRenderingContext2D) {
   }
 
   const settings = keepSettings(c);
-  /** Clip and dashes, which `save` keeps: two hashes each. */
-  let state = [0, 0, 0, 0];
+  /** Clip and dashes, two hashes each, then the empty-clip flag. */
+  let state = [0, 0, 0, 0, 0];
   let kept: { state: number[]; at: Matrix; zoom: number }[] = [];
   /** The transform, counted along: to ask for it makes an object each time. */
   let at: Matrix = PLAIN;
@@ -512,6 +512,10 @@ export function measureInk(c: CanvasRenderingContext2D) {
       state[3] = hash[1]!;
     },
     clip: (args) => {
+      // measureHeight draws under a zero-size rectangle. These calls
+      // cannot change a pixel, even if the measured text changes.
+      if (!whole && !args.length && path[0] === path[2] && path[1] === path[3])
+        state[4] = 1;
       mix(state[0]!);
       mix(state[1]!);
       usePath();
@@ -640,6 +644,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
             return real.apply(c, args);
           }
         : (...args: number[]) => {
+            if (paint && state[4]) return;
             if (clipped && paint) return real.apply(c, args);
             begin();
             if (note) note(args);
@@ -729,7 +734,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
     widths = new Map();
     settings.refresh();
     if (!emptied) return;
-    state = [0, 0, 0, 0];
+    state = [0, 0, 0, 0, 0];
     kept = [];
     turn(PLAIN);
     settings.reset();

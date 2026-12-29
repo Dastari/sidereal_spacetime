@@ -20,7 +20,8 @@ export const sceneSurface =
     const onProcessor =
       new URLSearchParams(globalThis.location?.search).get("uiCpu") !== "0";
     const backing = () => {
-      if (!onProcessor) return { width: 1, height: 1 };
+      if (!onProcessor || typeof engine.createCanvas !== "function")
+        return { width: 1, height: 1 };
       // Even a small panel upload can wait for earlier scene draws if its
       // source is on the GPU. Only the first context request sets this hint.
       const canvas = engine.createCanvas(1, 1);

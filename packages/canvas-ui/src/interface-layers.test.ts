@@ -150,7 +150,16 @@ test("opening and closing a long window leaves the unchanged HUD on the card", (
   const { ui, frame } = kit();
   let open = false;
   ui.draw = () => {
-    if (open) for (let i = 0; i < 125; i++) ui.ctx.fillRect(10, 10 + i, 30, 1);
+    if (open) {
+      // The height pass uses a zero-size clip before the real window.
+      ui.ctx.save();
+      ui.ctx.beginPath();
+      ui.ctx.rect(0, 0, 0, 0);
+      ui.ctx.clip();
+      ui.ctx.fillRect(0, 0, W, H);
+      ui.ctx.restore();
+      for (let i = 0; i < 125; i++) ui.ctx.fillRect(10, 10 + i, 30, 1);
+    }
     ui.ctx.fillRect(300, 0, 100, 300);
     if (!open) ui.ctx.fillRect(10, 10, 5, 5);
   };

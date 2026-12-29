@@ -42,3 +42,23 @@ test("the card of a thing has the rows of its tooltip, and runs them by the same
   f.paint();
   expect(f.ui.hits.map((hit) => hit.id.replace("tip", ""))).toEqual(inCard);
 });
+
+test("a tall equipment window can scroll on its first paint", () => {
+  const { ui } = kitFixture(1440, 900);
+  const card = createObjectDetailsUI(ui, { action() {}, close() {} });
+  ui.draw = () =>
+    card.draw({
+      placementId: "prefab:mount:reactor",
+      name: "Reactor",
+      category: "Power",
+      stats: Array.from({ length: 20 }, (_, i) => ({
+        label: "Output " + i,
+        value: "1 MW",
+      })),
+      actions: [],
+    });
+  ui.paint();
+  expect(
+    ui.hits.find((h) => h.id === "object-details-scroll")?.wheel?.(18),
+  ).toBe(true);
+});
