@@ -79,6 +79,7 @@ import {
   stationPassages,
 } from "./station-passages";
 import { berthedShips } from "./station-berths";
+import { stageObstruction } from "./station-hull";
 import { hangarOf, padUnder } from "./station-hangars";
 import {
   findPublishedStationBlueprint,
@@ -296,6 +297,19 @@ export function writeStation(ctx: Context, args: Placed) {
     [...(db.factoryLine?.by_instance.filter(args.stationId) ?? [])].length
   )
     fail("Take its production lines away first");
+  const row = {
+    ...args,
+    revision: (old?.revision ?? 0n) + 1n,
+    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+  };
+  const opens = old
+    ? old.stage !== row.stage && old.stage !== "public" && row.stage !== "off"
+    : row.stage === "public";
+  if (opens) {
+    const prior = old && !moved && !other ? old : undefined;
+    const why = stageObstruction(db, row, prior);
+    if (why) fail(why);
+  }
   const install =
     old?.planRevision === args.planRevision && old.planId === args.planId
       ? undefined
@@ -305,11 +319,6 @@ export function writeStation(ctx: Context, args: Placed) {
           old ? stationStructureFor(db, old)?.plan : undefined,
           next!,
         );
-  const row = {
-    ...args,
-    revision: (old?.revision ?? 0n) + 1n,
-    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-  };
   if (old) {
     db.stationPlanHost.stationId.update(row);
     // Rows for another revision of the plan are nobody's answer.

@@ -1,0 +1,469 @@
+/**
+ * (#2969) One material for every solid surface: each corner of a mesh says what it
+ * is made of, which colours of the palette it takes and which part of the ship it belongs to. How that part
+ * is doing (worn, rusty, wet, hit, burnt, frozen) is one point in a small picture, so a change never
+ * touches a mesh or a material.
+ */
+import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
+import type { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
+import { RawTexture2DArray } from "@babylonjs/core/Materials/Textures/rawTexture2DArray";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { ToHalfFloat } from "@babylonjs/core/Misc/textureTools";
+import type { Scene } from "@babylonjs/core/scene";
+import { WEAR_SIZE, type WearMap } from "@sidereal/content/surface-wear";
+import { SURFACE_MATERIALS } from "@sidereal/content/surface-materials";
+import { applySurfaceFinish, SURFACE_FINISHES } from "../molded-plastic";
+import { REFLECTANCE } from "../prefab-ship/ship-finishes";
+import { LAYERS, layerOf } from "./relief-layers";
+import {
+  BEFORE_LIGHTS,
+  FUNCTIONS,
+  readers,
+  surfaceCode,
+  SURFACE_COLOURS,
+  SURFACE_GLOBALS,
+  SURFACE_VARYINGS,
+} from "./surface-code";
+
+/** What the graphics steps of the game switch on. The same for every material of a scene. */
+export const SURFACE_TIERS = {
+  // From, to: metres from the eye where depth goes over into the flat picture.
+  high: { relief: 512, fine: true, round: true, parallax: [6, 12] },
+  medium: { relief: 256, fine: true, round: false, parallax: undefined },
+  low: { relief: 256, fine: false, round: false, parallax: undefined },
+} as const;
+export type SurfaceTier = keyof typeof SURFACE_TIERS;
+
+/** How a part looks, 0 to 1 each. On a ship it follows from the health the server already sends; on a station
+ * whoever lays it out draws it (see `surfaceWear` for places with soft borders). Nothing gets old by itself. */
+export interface SurfaceState {
+  worn: number;
+  rust: number;
+  wet: number;
+  dirt: number;
+  hit: number;
+  burnt: number;
+  frost: number;
+}
+/** How many parts and colours all ships and stations of a scene can have together. Whoever gets none keeps the
+ * materials of today. */
+export const SURFACE_PARTS = 1024,
+  SURFACE_COLOUR_PLACES = 254;
+const PARTS = SURFACE_PARTS,
+  COLOURS = 256,
+  /** The last two places of a palette row say where the ship or station lies. */
+  FREE = SURFACE_COLOUR_PLACES,
+  /** Ships and stations at the same time: each has a row of the palette and a layer of drawn wear. */
+  PAINTS = 8,
+  half = (values: number[]) => Uint16Array.from(values, ToHalfFloat);
+
+const within = (i: number, end: number) =>
+  Number.isInteger(i) && i >= 0 && i < end;
+
+/** The rows of the list as numbers for the shader. */
+export function surfaceTable() {
+  const out: number[] = [];
+  for (const m of SURFACE_MATERIALS) {
+    const f0 = ((m.ior - 1) / (m.ior + 1)) ** 2,
+      own = SURFACE_FINISHES["plastic-light"];
+    out.push(
+      ...[m.metal, m.rough, f0, m.ior],
+      ...[
+        m.studio / own.environment,
+        m.glint / own.specular,
+        1 / m.tileM,
+        m.slope,
+      ],
+      ...[
+        m.depthM,
+        m.flat ? 1 : 0,
+        m.second === "raised" ? 1 : m.second === "sunk" ? 2 : 0,
+        layerOf(m.relief),
+      ],
+      ...[m.wear, m.rust, m.dent, m.crack],
+      ...[m.porous, m.burn, m.frost, 0],
+      ...[...m.under.colour, m.under.metal],
+      ...[m.under.rough, m.sheen ?? (m.under.metal ? 0.7 : 0), 0, 0],
+      ...[0, 0, 0, 0],
+    );
+  }
+  return out;
+}
+
+/** The four small pictures that all materials of a scene share. */
+export class SurfaceStore {
+  readonly table: RawTexture;
+  readonly relief: BaseTexture;
+  readonly palette: RawTexture;
+  readonly state: RawTexture;
+  readonly wear: RawTexture2DArray;
+  private readonly colours = new Float32Array(COLOURS * PAINTS * 4).fill(1);
+  private readonly marks = new Uint8Array(PARTS * 2 * 4);
+  private readonly drawn = new Uint8Array(WEAR_SIZE ** 2 * 4 * PAINTS);
+  private readonly known = new Map<string, number>();
+  private readonly taken = new Uint8Array(PARTS);
+  /** Throws when this machine cannot hold the pictures, and leaves nothing behind then. */
+  constructor(
+    readonly scene: Scene,
+    layers: Uint8Array,
+    size: number,
+  ) {
+    const caps = scene.getEngine().getCaps(),
+      before = scene.textures.length,
+      keep = <T extends BaseTexture>(t: T) => {
+        if (!t.getInternalTexture()) throw Error("A picture was not made");
+        return t;
+      };
+    if (
+      !caps.textureHalfFloat ||
+      caps.texture2DArrayMaxLayerCount < LAYERS.length
+    )
+      throw Error("This graphics card has no half floats or too few layers");
+    try {
+      const list = (
+        data: Uint8Array | Uint16Array,
+        w: number,
+        h: number,
+        type: number,
+      ) =>
+        keep(
+          new RawTexture(
+            ...([
+              data,
+              w,
+              h,
+              Constants.TEXTUREFORMAT_RGBA,
+              scene,
+              false,
+              false,
+            ] as const),
+            ...([Texture.NEAREST_SAMPLINGMODE, type] as const),
+          ),
+        );
+      this.table = list(
+        half(surfaceTable()),
+        8,
+        SURFACE_MATERIALS.length,
+        Constants.TEXTURETYPE_HALF_FLOAT,
+      );
+      this.palette = list(
+        half([...this.colours]),
+        COLOURS,
+        PAINTS,
+        Constants.TEXTURETYPE_HALF_FLOAT,
+      );
+      this.state = list(
+        this.marks,
+        PARTS * 2,
+        1,
+        Constants.TEXTURETYPE_UNSIGNED_BYTE,
+      );
+      const relief = keep(
+        new RawTexture2DArray(
+          ...([
+            layers,
+            size,
+            size,
+            LAYERS.length,
+            Constants.TEXTUREFORMAT_RGBA,
+          ] as const),
+          ...([scene, true, false, Texture.TRILINEAR_SAMPLINGMODE] as const),
+        ),
+      );
+      relief.anisotropicFilteringLevel = 8;
+      this.relief = relief;
+      this.wear = keep(
+        new RawTexture2DArray(
+          ...([
+            this.drawn,
+            WEAR_SIZE,
+            WEAR_SIZE,
+            PAINTS,
+            Constants.TEXTUREFORMAT_RGBA,
+          ] as const),
+          ...([scene, false, false, Texture.BILINEAR_SAMPLINGMODE] as const),
+        ),
+      );
+      this.wear.wrapU = this.wear.wrapV = Texture.CLAMP_ADDRESSMODE;
+      for (let paint = 0; paint < PAINTS; paint++) this.place(paint, 0);
+      this.relief.wrapU = this.relief.wrapV = Texture.WRAP_ADDRESSMODE;
+    } catch (error) {
+      // The one that failed is in this list too.
+      for (const t of scene.textures.slice(before)) t.dispose();
+      throw error;
+    }
+  }
+  /** The place of a linear colour in the palette; new ones are added. Nothing when all places are taken. */
+  colour(rgb: readonly number[]) {
+    // Steps that the eye cannot tell apart, near black too, where the dark blues of the ships lie close together.
+    const key = rgb
+      .slice(0, 3)
+      .map((x) => Math.round(Math.sqrt(Math.max(0, x)) * 2000))
+      .join();
+    let at = this.known.get(key);
+    if (at === undefined) {
+      if (this.known.size >= FREE) return undefined;
+      at = this.known.size;
+      this.known.set(key, at);
+      for (let paint = 0; paint < PAINTS; paint++) this.repaint(paint, at, rgb);
+    }
+    return at;
+  }
+  /** Another colour for everything that uses this place of the palette: a few bytes, no mesh. */
+  repaint(paint: number, at: number, rgb: readonly number[]) {
+    if (!within(paint, PAINTS) || !within(at, FREE)) return;
+    this.colours.set(
+      [rgb[0]!, rgb[1]!, rgb[2]!, 1],
+      (paint * COLOURS + at) * 4,
+    );
+  }
+  /** So many parts beside each other, for a ship or station: the first of them, or nothing when they do not fit.
+   * They look new until `set` says otherwise. */
+  takeParts(count: number) {
+    let free = 0;
+    // Part 0 is everything that never gets a state.
+    for (let i = 1; i < PARTS; i++) {
+      free = this.taken[i] ? 0 : free + 1;
+      if (free < count) continue;
+      const first = i - count + 1;
+      this.taken.fill(1, first, i + 1);
+      return first;
+    }
+    return undefined;
+  }
+  freeParts(first: number, count: number) {
+    this.taken.fill(0, first, first + count);
+    this.marks.fill(0, first * 8, (first + count) * 8);
+  }
+  /** A ship or station: the height of its deck in its own metres, and the wear drawn for it, if any. */
+  place(paint: number, floor: number, wear?: WearMap) {
+    if (!within(paint, PAINTS)) return;
+    const at = (paint * COLOURS + FREE) * 4;
+    this.colours.set(
+      wear
+        ? [wear.x, wear.z, 1 / (WEAR_SIZE * wear.stepM), 1, floor, 0, 0, 0]
+        : [0, 0, 0, 0, floor, 0, 0, 0],
+      at,
+    );
+    const size = WEAR_SIZE ** 2 * 4;
+    if (wear) this.drawn.set(wear.points, paint * size);
+    else this.drawn.fill(0, paint * size, (paint + 1) * size);
+    this.redrawn = true;
+  }
+  private redrawn = false;
+  set(part: number, state: Partial<SurfaceState>) {
+    if (!within(part, PARTS)) return;
+    const {
+      worn = 0,
+      rust = 0,
+      wet = 0,
+      hit = 0,
+      burnt = 0,
+      frost = 0,
+      dirt = 0,
+    } = state;
+    this.marks.set(
+      [worn, rust, wet, hit, burnt, frost, dirt, 0].map((x) =>
+        Math.round(255 * Math.min(1, Math.max(0, x))),
+      ),
+      part * 8,
+    );
+  }
+  send() {
+    this.palette.update(half([...this.colours]));
+    this.state.update(this.marks);
+    if (this.redrawn) this.wear.update(this.drawn);
+    this.redrawn = false;
+  }
+  dispose() {
+    for (const t of [
+      this.table,
+      this.relief,
+      this.palette,
+      this.state,
+      this.wear,
+    ])
+      t.dispose();
+  }
+  get colourCount() {
+    return this.known.size;
+  }
+}
+
+/** The text of the shader. A review page may put another one here and look at it without a reload. */
+export const SURFACE_TEXT = {
+  body: BEFORE_LIGHTS,
+  functions: FUNCTIONS,
+  translate: surfaceCode,
+  revision: 1,
+};
+
+export class SurfacePlugin extends MaterialPluginBase {
+  constructor(
+    material: PBRMaterial,
+    readonly store: SurfaceStore,
+    private readonly tier: SurfaceTier = "high",
+  ) {
+    // Before the baked light of the cabin (186), which multiplies the colour that is found here.
+    super(
+      material,
+      "Surface",
+      180,
+      {
+        SURFACE_REVISION: 0,
+        SURFACE_FINE: false,
+        SURFACE_ROUND: false,
+        SURFACE_PARALLAX: false,
+      },
+      false,
+      false,
+    );
+    this.doNotSerialize = true;
+    // Only now are `store` and `tier` set, which the code needs.
+    this._pluginManager._addPlugin(this);
+    this._enable(true);
+  }
+  override getClassName() {
+    return "SurfacePlugin";
+  }
+  override isCompatible(language: ShaderLanguage) {
+    return language === ShaderLanguage.GLSL || language === ShaderLanguage.WGSL;
+  }
+  override prepareDefines(defines: MaterialDefines) {
+    const t = SURFACE_TIERS[this.tier];
+    // Babylon finds a compiled shader by its switches, so another text needs another number.
+    defines.SURFACE_REVISION = SURFACE_TEXT.revision;
+    defines.SURFACE_FINE = t.fine;
+    defines.SURFACE_ROUND = t.round;
+    defines.SURFACE_PARALLAX = !!t.parallax;
+  }
+  override getAttributes(attributes: string[]) {
+    attributes.push("surfaceKey", "surfacePart", "surfacePlate");
+  }
+  override getSamplers(samplers: string[]) {
+    samplers.push(
+      "surfaceTable",
+      "surfaceState",
+      "surfacePalette",
+      "surfaceRelief",
+      "surfaceWear",
+    );
+  }
+  override getActiveTextures(textures: BaseTexture[]) {
+    const { table, state, palette, relief, wear } = this.store;
+    textures.push(table, state, palette, relief, wear);
+  }
+  override isReadyForSubMesh() {
+    const { table, state, palette, relief, wear } = this.store;
+    return [table, state, palette, relief, wear].every((t) => t.isReady());
+  }
+  override bindForSubMesh(buffer: UniformBuffer) {
+    const { table, state, palette, relief, wear } = this.store;
+    buffer.setTexture("surfaceTable", table);
+    buffer.setTexture("surfaceState", state);
+    buffer.setTexture("surfacePalette", palette);
+    buffer.setTexture("surfaceRelief", relief);
+    buffer.setTexture("surfaceWear", wear);
+  }
+  override getCustomCode(
+    type: string,
+    language = ShaderLanguage.GLSL,
+  ): Record<string, string> | null {
+    const gpu = language === ShaderLanguage.WGSL,
+      varyings = SURFACE_VARYINGS.map((v) =>
+        gpu ? `varying ${v}: vec4f;` : `varying vec4 ${v};`,
+      ).join("\n");
+    if (type === "vertex") {
+      const out = gpu ? "vertexOutputs." : "",
+        own = gpu ? "vertexInputs." : "",
+        v4 = gpu ? "vec4f" : "vec4";
+      return {
+        CUSTOM_VERTEX_DEFINITIONS:
+          varyings +
+          (gpu
+            ? "\nattribute surfaceKey: vec4f;\nattribute surfacePart: vec2f;\nattribute surfacePlate: vec4f;"
+            : "\nattribute vec4 surfaceKey; attribute vec2 surfacePart; attribute vec4 surfacePlate;"),
+        CUSTOM_VERTEX_MAIN_END: `
+          ${out}vSurfPlace=${v4}(${own}position,${own}surfaceKey.w);
+#ifdef NORMAL
+          ${out}vSurfNormal=${v4}(${own}normal,${own}surfacePart.x*65535.0);
+#else
+          ${out}vSurfNormal=${v4}(0.0,1.0,0.0,${own}surfacePart.x*65535.0);
+#endif
+          ${out}vSurfKeys=${v4}(${own}surfaceKey.xyz*255.0,${own}surfacePart.y*65535.0);
+          ${out}vSurfPlate=${own}surfacePlate;
+          ${out}vSurfX=${v4}(normalize(finalWorld[0].xyz),
+            sign(dot(cross(finalWorld[0].xyz,finalWorld[1].xyz),finalWorld[2].xyz)));
+          ${out}vSurfY=${v4}(normalize(finalWorld[1].xyz),0.0);`,
+      };
+    }
+    if (type !== "fragment") return null;
+    const near = SURFACE_TIERS[this.tier].parallax ?? [0, 1],
+      code = (s: string) =>
+        SURFACE_TEXT.translate(s, gpu)
+          .replaceAll("SURFACE_NEAR", near[0].toFixed(1))
+          .replaceAll("SURFACE_FAR", near[1].toFixed(1));
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: [
+        varyings,
+        gpu
+          ? ["surfaceTable", "surfaceState", "surfacePalette"]
+              .map((t) => `var ${t}: texture_2d<f32>;`)
+              .join("\n") +
+            "\nvar surfaceReliefSampler: sampler; var surfaceRelief: texture_2d_array<f32>;" +
+            "\nvar surfaceWearSampler: sampler; var surfaceWear: texture_2d_array<f32>;"
+          : "uniform highp sampler2D surfaceTable; uniform highp sampler2D surfaceState; uniform highp sampler2D surfacePalette; uniform highp sampler2DArray surfaceRelief; uniform highp sampler2DArray surfaceWear;",
+        ...SURFACE_GLOBALS.map((g) =>
+          gpu ? `var<private> ${g}: f32;` : `float ${g};`,
+        ),
+        ...SURFACE_COLOURS.map((g) =>
+          gpu ? `var<private> ${g}: vec3f;` : `vec3 ${g};`,
+        ),
+        readers(gpu),
+        code(SURFACE_TEXT.functions),
+      ].join("\n"),
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: code(SURFACE_TEXT.body),
+      CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: `
+        metallicRoughness=${gpu ? "vec2f" : "vec2"}(surfMetal,surfRough); ior=surfIor;`,
+      [`!${REFLECTANCE.gloss}`]: "1.0;",
+      [`!${REFLECTANCE.base}`]: "surfF0*outParams.specularWeight;",
+      // Bare metal mirrors the room as brightly as the lamps shine here, so it goes dark with them.
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
+        ${gpu ? "var surfLamps: vec3f" : "vec3 surfLamps"}=diffuseBase;
+#ifdef CABIN_BOUNCE
+        surfLamps+=${gpu ? "fragmentInputs." : ""}vCabinLight.rgb;
+#endif
+        finalRadianceScaled+=surfSheen*dot(surfLamps,${gpu ? "vec3f" : "vec3"}(0.3,0.6,0.1));
+#ifdef REFLECTION
+        finalIrradiance*=surfStudio; finalRadianceScaled*=surfStudio;
+#endif
+#ifdef SPECULARTERM
+        finalSpecularScaled*=surfGlint;
+#endif
+#ifdef CABIN_BOUNCE
+        cabinDiffuse*=surfShade*(1.0-0.45*surfMetal);
+#endif`,
+    };
+  }
+}
+
+/** The one material of a scene. Lamps and glass keep their own for now, see the wiki page. */
+export function surfaceMaterial(
+  store: SurfaceStore,
+  tier: SurfaceTier = "high",
+  name = "surface",
+) {
+  const material = new PBRMaterial(name, store.scene);
+  material.albedoColor.set(1, 1, 1);
+  applySurfaceFinish(material, "plastic-light");
+  // The shader does this itself, with the fine relief in it.
+  material.enableSpecularAntiAliasing = false;
+  new SurfacePlugin(material, store, tier);
+  return material;
+}

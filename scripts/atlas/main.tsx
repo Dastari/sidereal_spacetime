@@ -26,8 +26,6 @@ async function start() {
       manifest={manifest}
       tools={{
         shipyard: studio + "/shipyard/prefabs",
-        universe: studio + "/map",
-        definitions: studio + "/definitions",
       }}
     />,
   );

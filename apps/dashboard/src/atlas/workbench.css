@@ -108,8 +108,7 @@
   font-size: 14px;
 }
 .wb-list,
-.wb-properties,
-.wb-story {
+.wb-properties {
   display: flex;
   flex-direction: column;
   overflow: auto;
@@ -123,26 +122,10 @@
   border: 0;
   border-left: 1px solid #24364e;
 }
-.wb-story {
-  background: #081321;
-  border-right: 0;
-  padding: 24px;
-}
-.wb-list p,
-.wb-summary p {
+.wb-list p {
   color: #adc0d6;
   line-height: 1.55;
   white-space: pre-line;
-}
-.wb-summary {
-  overflow-wrap: anywhere;
-}
-.wb-summary strong {
-  color: #87dcfa;
-}
-.wb-summary li {
-  padding: 10px 0;
-  border-top: 1px solid #233246;
 }
 .wb-pairs {
   display: grid;
@@ -213,13 +196,9 @@
     order: 1;
   }
   .wb-list,
-  .wb-properties,
-  .wb-story {
+  .wb-properties {
     overflow: visible;
     flex: none;
-  }
-  .wb-story {
-    order: 1;
   }
   .wb-list {
     order: 3;

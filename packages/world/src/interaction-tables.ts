@@ -16,6 +16,17 @@ export const couchSeat = table(
   { name: "couch_seat" },
   { characterId: t.string().primaryKey(), objectId: t.string().unique() },
 );
+/** One appointment per patient. Standing up cancels the scheduled row. */
+export const clinicTimer = table(
+  { name: "clinic_timer", public: false },
+  {
+    scheduledId: t.u64().primaryKey().autoInc(),
+    scheduledAt: t.scheduleAt(),
+    characterId: t.string().unique(),
+    objectId: t.string(),
+    price: t.u32(),
+  },
+);
 export const interactionReceipt = table(
   {
     name: "interaction_receipt",
