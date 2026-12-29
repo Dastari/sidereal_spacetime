@@ -211,6 +211,11 @@ test("live environment keeps XY contact transforms and becomes finer near by wit
   expect(far.position.asArray()).toEqual([1, 2, 200]);
   expect(far.rotation.y).toBe(0.57);
   expect(far.metadata.bodyId).toBe("field-rock");
+  far.computeWorldMatrix(true);
+  environment.update(options);
+  expect(far.isSynchronized()).toBe(true);
+  environment.update({ ...options, x: 101 });
+  expect(far.position.x).toBe(0);
   body.x += 0.5;
   environment.update(options);
   expect(current()).toBe(far);

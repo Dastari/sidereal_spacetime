@@ -20,7 +20,7 @@ import { mergeStillCasters } from "./still-casters";
 const engines: NullEngine[] = [];
 afterEach(() => engines.splice(0).forEach((engine) => engine.dispose()));
 
-function ship() {
+function ship(now?: () => number) {
   const engine = new NullEngine(),
     scene = new Scene(engine);
   engines.push(engine);
@@ -48,7 +48,7 @@ function ship() {
   person.material = plain;
   shadow.addShadowCaster(person);
   const bank = registerOwnedShadowCasterBank(root, parts),
-    merge = mergeStillCasters(shadow, [{ frame: root, sources: parts }]),
+    merge = mergeStillCasters(shadow, [{ frame: root, sources: parts }], now),
     map = shadow.getShadowMap()!;
   const list = (): readonly AbstractMesh[] =>
     map.getCustomRenderList!(0, map.renderList, map.renderList!.length) ??
@@ -100,6 +100,25 @@ test("the still parts of a ship are one draw for each kind of face, with the sam
   root.rotation.y += 0.4;
   root.computeWorldMatrix(true);
   expect(corners(list().slice(2))).toEqual(corners(solid));
+});
+
+test("a complete bank starts immediately and reuses only the list storage", () => {
+  const { scene, list, map, person, pass, bank } = ship(() => 0);
+  pass(1);
+  const first = list();
+  expect(first).toHaveLength(4);
+  const visitor = CreateBox("visitor", {}, scene);
+  const index = map.renderList!.indexOf(person);
+  map.renderList![index] = visitor;
+  expect(list()).toBe(first);
+  expect(first).toContain(visitor);
+  expect(first).not.toContain(person);
+  bank.invalidate();
+  expect(list()).toBe(map.renderList);
+  pass(90);
+  expect(list()).toBe(map.renderList);
+  pass(1);
+  expect(list()).toHaveLength(4);
 });
 
 test.each<
@@ -177,4 +196,36 @@ test("hidden as a whole they draw nothing, and are still merged when they come b
   expect(list()).toEqual(map.renderList);
   root.setEnabled(true);
   expect(list().slice(2)).toEqual(made);
+});
+
+test("a live sibling of a fixed deck only updates the changing part of its rig", () => {
+  const { root, parts, person, scene } = ship();
+  const shipFrame = new TransformNode("ship frame", scene);
+  root.parent = shipFrame;
+  person.parent = shipFrame;
+  person.skeleton = new Skeleton("idle crew", "idle crew", scene);
+  const cache = createShadowCasterTransformCache();
+  const casters = [...parts, person];
+  for (let i = 0; i < 3; i++) cache.update(casters);
+  const frame = shipFrame._childUpdateId,
+    idle = person._childUpdateId;
+  // The skeleton still casts its current pose. A repeated placement does
+  // not require the stationary ancestors to compute a new world matrix.
+  expect(cache.update(casters).dirty).toBe(true);
+  expect([shipFrame._childUpdateId, person._childUpdateId]).toEqual([
+    frame,
+    idle,
+  ]);
+  person.position.y += 2;
+  cache.update(casters);
+  expect(person.worldMatrixFromCache.m[13]).toBe(2);
+  expect(shipFrame._childUpdateId).toBe(frame);
+  // Even a second write before Babylon advances the render id must be seen.
+  shipFrame.position.x = 7;
+  cache.update(casters);
+  expect(person.worldMatrixFromCache.m[12]).toBe(7);
+  person.scalingDeterminant = -1;
+  cache.update(casters);
+  expect(person.worldMatrixFromCache.m[0]).toBe(-1);
+  cache.dispose();
 });

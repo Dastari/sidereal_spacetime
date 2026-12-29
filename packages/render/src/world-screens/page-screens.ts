@@ -29,7 +29,7 @@ import { CanvasTexture } from "../canvas-texture";
 import { setMeshRole } from "../mesh-roles";
 import { buildWhenQuiet, shaderSample } from "../shader-keeping";
 import { readingDistance } from "./reading-distance";
-import type { ScreenDrawing } from "./drawing";
+import { screenCopies, type ScreenDrawing } from "./drawing";
 import { createPageGlass, createScreenGlass, glassPart } from "./glass";
 import {
   createScreenLight,
@@ -590,6 +590,7 @@ export function attachPageScreens(
       nowMs,
       inView,
     }: PageScreensFrame<T>) {
+      const budget = screenCopies(scene);
       let changed = renewed;
       renewed = false;
       used = inUse;
@@ -669,21 +670,34 @@ export function attachPageScreens(
         )
           continue;
         if (screen.viewer !== "own") screen.highPx = high * facing;
-        if (mode === "on" && high >= least && camera.isInFrustum(page.mesh))
+        if (
+          mode === "on" &&
+          high >= least &&
+          page.mesh.isVisible &&
+          page.mesh.isEnabled() &&
+          camera.isInFrustum(page.mesh)
+        )
           // What the player uses, or can use from here, answers in the same frame.
-          if (screen.viewer === "own") changed = paint(own, nowMs) || changed;
-          else readable.push(own);
+          if (screen.viewer === "own") {
+            if (budget.left && paint(own, nowMs)) {
+              budget.left--;
+              changed = true;
+            }
+          } else readable.push(own);
       }
       const started = performance.now(),
         first = turn;
       turn = 0;
       for (let i = 0; i < readable.length; i++) {
         const at = (first + i) % readable.length;
-        if (i && performance.now() - started > PAINT_MS) {
+        if (!budget.left || (i && performance.now() - started > PAINT_MS)) {
           turn = at;
           break;
         }
-        changed = paint(readable[at]!, nowMs) || changed;
+        if (paint(readable[at]!, nowMs)) {
+          budget.left--;
+          changed = true;
+        }
       }
       return changed;
     },

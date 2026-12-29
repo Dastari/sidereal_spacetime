@@ -53,3 +53,43 @@ test("display lettering is opt-in and keeps a fallback for missing glyphs", () =
   expect(canvasFont(36, "title")).toContain('"Orbitron"');
   expect(canvasFont(16, "body")).toContain('"Fira Sans"');
 });
+
+test("a late font repaints every waiting screen but a new screen already has it", async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((done) => {
+    finish = done;
+  });
+  vi.stubGlobal(
+    "FontFace",
+    class {
+      load() {
+        return pending;
+      }
+    },
+  );
+  const fonts = Object.assign(new EventTarget(), { add() {} });
+  vi.stubGlobal("document", { fonts });
+  const first = vi.fn(),
+    second = vi.fn(),
+    gone = vi.fn(),
+    later = vi.fn();
+  const stop = [watchCanvasFonts(first), watchCanvasFonts(second)];
+  try {
+    watchCanvasFonts(gone)();
+    finish();
+    await loadCanvasFonts();
+    stop.push(watchCanvasFonts(later));
+    await Promise.resolve();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(later).not.toHaveBeenCalled();
+    fonts.dispatchEvent(new Event("loadingdone"));
+    expect(first).toHaveBeenCalledTimes(2);
+    expect(second).toHaveBeenCalledTimes(2);
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(gone).not.toHaveBeenCalled();
+  } finally {
+    for (const off of stop) off();
+    vi.unstubAllGlobals();
+  }
+});

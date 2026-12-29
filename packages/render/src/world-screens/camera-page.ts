@@ -85,7 +85,27 @@ export function createCameraPage(
         );
       words = readable(letter, pxPerM(), words);
       const time = words && main?.state === "live" ? clockOf(nowMs) : "",
-        key = JSON.stringify([width, height, words, time, all]);
+        // The live image is a separate texture. A cut affects this one only
+        // when a visible caption, signal indicator or slot layout changes.
+        key = JSON.stringify([
+          width,
+          height,
+          words,
+          time,
+          words && main?.name.toUpperCase(),
+          all.map(({ x, y, w, h, main, state }) => [
+            x,
+            y,
+            w,
+            h,
+            main,
+            main && words
+              ? state
+              : state === "no-access" || state === "no-signal"
+                ? "off"
+                : main && state === "live",
+          ]),
+        ]);
       if (key === drawn) return undefined;
       drawn = key;
       g.fillStyle = TONE.ground;

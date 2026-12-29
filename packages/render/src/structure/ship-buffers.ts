@@ -68,7 +68,7 @@ export function cabinSources(
     if (!list) sources.set(zone, (list = []));
     list.push({
       ...lamp,
-      shadow: lampShadow(walls, oy - at[1], ox - at[0], REACH_M),
+      shadow: lampShadow(walls, oy - at[1], ox - at[0], REACH_M, true),
     });
   }
   return sources;
