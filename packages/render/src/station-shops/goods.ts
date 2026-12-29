@@ -320,6 +320,7 @@ export function createShopGoods(
     const prewarm = getWebGPUPipelinePrewarm(scene);
     /** Displays the player is close enough to; the others are not drawn. */
     const near = new Set<string>();
+    const firstNearAt = new Map<string, number>();
     let gone = false;
 
     /** A figure wears the good with the rest of its set, until it is sold out. */
@@ -348,6 +349,7 @@ export function createShopGoods(
       if (display.hold === "worn") return wear(display);
       // The player walked on before it was this one's turn.
       if (!near.has(display.id) && !drawn.has(display.id)) return;
+      const startedAt = firstNearAt.get(display.id) ?? performance.now();
       const goods = await model(d);
       if (!goods || gone) return;
       const seat = seatGood(
@@ -398,18 +400,27 @@ export function createShopGoods(
           dress(sign);
         }
       const parts = node.getChildMeshes(false);
+      const deadline = startedAt + 500;
+      const ready =
+        !prewarm?.supported ||
+        parts.length === 0 ||
+        prewarm.ensureMeshReady(parts, "scene");
       const needsWarm =
-        !now &&
-        !!prewarm?.supported &&
-        near.has(display.id) &&
-        parts.length > 0 &&
-        !prewarm.ensureMeshReady(parts, "scene");
+        !now && near.has(display.id) && !ready && performance.now() < deadline;
       const entry = { count: spots.length, node, warming: needsWarm };
       node.setEnabled(!needsWarm && near.has(display.id));
       drawn.set(display.id, entry);
       if (needsWarm) {
-        const deadline = performance.now() + 1500;
-        for (let waited = 0; waited < 45; waited++) {
+        for (let waited = 0; waited < 20; waited++) {
+          const leftMs = deadline - performance.now();
+          if (leftMs <= 0) break;
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, Math.min(100, leftMs));
+            void framePassed(scene).then(() => {
+              clearTimeout(timer);
+              resolve();
+            });
+          });
           if (
             gone ||
             scene.isDisposed ||
@@ -417,15 +428,11 @@ export function createShopGoods(
             drawn.get(display.id) !== entry
           )
             return;
-          if (prewarm!.ensureMeshReady(parts, "scene")) break;
-          if (performance.now() >= deadline) break;
-          await new Promise<void>((resolve) => {
-            const timer = setTimeout(resolve, 100);
-            void framePassed(scene).then(() => {
-              clearTimeout(timer);
-              resolve();
-            });
-          });
+          if (
+            prewarm!.ensureMeshReady(parts, "scene") ||
+            performance.now() >= deadline
+          )
+            break;
         }
         if (
           gone ||
@@ -560,8 +567,11 @@ export function createShopGoods(
               (!display.floor && fill) ||
               stationFurnitureIsNear(distance, own, was);
           if (is === was) continue;
-          if (is) near.add(display.id);
-          else near.delete(display.id);
+          if (is) {
+            near.add(display.id);
+            if (!firstNearAt.has(display.id))
+              firstNearAt.set(display.id, performance.now());
+          } else near.delete(display.id);
           const now = drawn.get(display.id);
           // An empty place has nothing in it, or its sign; only a figure hides.
           if (now) {

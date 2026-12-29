@@ -1,13 +1,19 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { NELCYNDA_FURNISH } from "@sidereal/content/station-furnish";
 import { NELCYNDA_PLAN } from "@sidereal/content/station-plan";
-import { shopLayout } from "@sidereal/content/station-shop-layout";
+import {
+  shopLayout,
+  type ShopLayout,
+} from "@sidereal/content/station-shop-layout";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Skeleton } from "@babylonjs/core/Bones/skeleton";
+import { createWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { prepareShopPaints } from "./prepare";
 import { expect, it, vi } from "vitest";
 import { createShopGoods, seatGood } from "./goods";
@@ -94,6 +100,122 @@ it("prepares both shop paints alone, in copies and on a real skeleton, then rele
       expect(scene.meshes).toHaveLength(0);
     }
   } finally {
+    engine.dispose();
+  }
+});
+
+it("caps first loaded shop display wait at 500 ms from first approach, including prior load time", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    prewarm = createWebGPUPipelinePrewarm(scene);
+  Object.defineProperty(prewarm, "supported", { value: true });
+  prewarm.ensureMeshReady = () => false;
+  let now = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  let resolveSlowLoad: (() => void) | undefined;
+  const loader = vi
+    .spyOn(SceneLoader, "LoadAssetContainerAsync")
+    .mockImplementation(async (_root, url, s) => {
+      if (String(url).includes("weld")) {
+        await new Promise<void>((resolve) => {
+          resolveSlowLoad = resolve;
+        });
+      }
+      const target = s ?? scene;
+      const lit = CreateBox("body", { size: 0.25 }, target);
+      lit.material = new PBRMaterial("lit", target);
+      const glow = CreateBox("trim", { size: 0.2 }, target);
+      const glowMat = new PBRMaterial("glow", target);
+      glowMat.emissiveColor.set(1, 0.5, 0.2);
+      glow.material = glowMat;
+      return {
+        meshes: [lit, glow],
+        dispose: () => {
+          lit.dispose();
+          glow.dispose();
+        },
+      } as never;
+    });
+  const layout: ShopLayout = {
+    wing: "w0",
+    deck: 0,
+    rooms: ["store"],
+    desks: [],
+    pieces: [
+      {
+        id: "p0",
+        kind: "shelf",
+        at: [0, 0],
+        size: [1.6, 1.4, 0.5],
+        rotationDeg: 0,
+        hung: false,
+      },
+    ],
+    displays: [
+      {
+        id: "d-fast",
+        piece: "p0",
+        slot: 0,
+        definitionId: "quantum-canister",
+        at: [0, 0],
+        rotationDeg: 0,
+        heightM: 1,
+        box: [0.6, 0.4, 0.4],
+        hold: "upright",
+        reachM: 1.5,
+      },
+      {
+        id: "d-slow",
+        piece: "p0",
+        slot: 1,
+        definitionId: "weld-head",
+        at: [0.8, 0],
+        rotationDeg: 0,
+        heightM: 1,
+        box: [0.6, 0.4, 0.4],
+        hold: "upright",
+        reachM: 1.5,
+      },
+    ],
+  };
+  const goods = createShopGoods(scene);
+  const shown = goods.show(layout, new TransformNode("wing", scene));
+  const flush = async () => {
+    scene.onAfterRenderObservable.notifyObservers(scene);
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  };
+  try {
+    shown.look([0, 0], true);
+    await vi.waitFor(() =>
+      expect(scene.getTransformNodeByName("shop-good:d-fast")).not.toBeNull(),
+    );
+    const fast = scene.getTransformNodeByName("shop-good:d-fast")!;
+    expect(fast.getChildMeshes(false).length).toBeGreaterThanOrEqual(4);
+    expect(fast.isEnabled()).toBe(false);
+
+    now = 499;
+    await flush();
+    expect(fast.isEnabled()).toBe(false);
+
+    now = 500;
+    await flush();
+    expect(fast.isEnabled()).toBe(true);
+
+    // Slow model load already spent >= 500 ms since first approach: shows immediately.
+    now = 600;
+    resolveSlowLoad?.();
+    await vi.waitFor(() =>
+      expect(scene.getTransformNodeByName("shop-good:d-slow")).not.toBeNull(),
+    );
+    expect(scene.getTransformNodeByName("shop-good:d-slow")!.isEnabled()).toBe(
+      true,
+    );
+  } finally {
+    shown.dispose();
+    goods.dispose();
+    loader.mockRestore();
+    clock.mockRestore();
+    prewarm.dispose();
     engine.dispose();
   }
 });

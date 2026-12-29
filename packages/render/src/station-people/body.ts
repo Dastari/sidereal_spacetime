@@ -89,10 +89,8 @@ export function livingBody(
 
   const prewarm = getWebGPUPipelinePrewarm(scene);
   const props = new Map<string, Mesh>();
-  const propGate = new Map<
-    string,
-    { ready: boolean; waited: number; startedMs: number }
-  >();
+  const readyProps = new Set<string>();
+  const jobGate = new Map<Job, { waited: number; startedMs: number }>();
   /** What a hand holds at a job, made when it is first needed. */
   function prop(job: Job, side: Side) {
     const key = job + side;
@@ -109,38 +107,48 @@ export function livingBody(
   }
   /** The things of this job in the hands, and no others. */
   function holdProps(job: Job) {
+    const active: { key: string; mesh: Mesh }[] = [];
+    const activeKeys = new Set<string>();
     for (const side of ["R", "L"] as const) {
       const held =
         !!PROPS[job]?.[side] && hands.part(side) > 0.55 ? job + side : "";
-      if (held) prop(job, side);
-      for (const [key, mesh] of props) {
-        if (!key.endsWith(side)) continue;
-        if (key !== held) {
-          mesh.setEnabled(false);
-          continue;
-        }
-        if (prewarm?.supported) {
-          let gate = propGate.get(key);
-          if (!gate) {
-            gate = { ready: false, waited: 0, startedMs: performance.now() };
-            propGate.set(key, gate);
-          }
-          if (!gate.ready) {
-            if (
-              prewarm.ensureMeshReady([mesh], "scene") ||
-              ++gate.waited >= 20 ||
-              performance.now() - gate.startedMs >= 500
-            ) {
-              gate.ready = true;
-            } else {
-              mesh.setEnabled(false);
-              continue;
-            }
-          }
-        }
-        mesh.setEnabled(true);
+      if (held) {
+        activeKeys.add(held);
+        active.push({ key: held, mesh: prop(job, side) });
       }
     }
+    for (const [key, mesh] of props) {
+      if (!activeKeys.has(key)) mesh.setEnabled(false);
+    }
+    if (!active.length) return;
+    if (prewarm?.supported) {
+      const unready = active.filter(({ key }) => !readyProps.has(key));
+      if (unready.length) {
+        let gate = jobGate.get(job);
+        if (!gate) {
+          gate = { waited: 0, startedMs: performance.now() };
+          jobGate.set(job, gate);
+        }
+        const ready = prewarm.ensureMeshReady(
+          unready.map(({ mesh }) => mesh),
+          "scene",
+        );
+        if (
+          !ready &&
+          gate.waited < 20 &&
+          performance.now() - gate.startedMs < 500
+        ) {
+          gate.waited++;
+          if (active.every(({ mesh }) => !mesh.isEnabled())) return;
+          for (const { key, mesh } of active)
+            mesh.setEnabled(readyProps.has(key));
+          return;
+        }
+        for (const { key } of unready) readyProps.add(key);
+        jobGate.delete(job);
+      }
+    }
+    for (const { mesh } of active) mesh.setEnabled(true);
   }
 
   const hands = createHands(crew.root, {

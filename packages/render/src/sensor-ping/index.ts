@@ -26,6 +26,8 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Observer } from "@babylonjs/core/Misc/observable";
+import type { Node } from "@babylonjs/core/node";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AmbienceFog } from "@sidereal/content/ambience";
 import { AREA_FOG_ORDER } from "../environment/area-fog";
@@ -189,7 +191,109 @@ export function createSensorPings(scene: Scene) {
   const warmedAnswers = new WeakSet<Mesh>();
   const scannedRoots = new WeakSet<TransformNode>();
   const disabledRoots = new Set<TransformNode>();
+  const dirtyRoots = new Set<TransformNode>();
+  type ChildSnap = { len: number; last: Node | undefined };
+  type ChildWatch = {
+    enabled: Observer<boolean> | null;
+    dispose: Observer<Node> | null;
+  };
+  type RootWatch = {
+    enabled: Observer<boolean> | null;
+    dispose: Observer<Node> | null;
+    containers: Map<Node, ChildSnap>;
+    disabledChildren: Map<AbstractMesh, ChildWatch>;
+  };
+  const watchedRoots = new Map<TransformNode, RootWatch>();
+  const directChildren = (node: Node) =>
+    (node as unknown as { _children?: Node[] | null })._children ?? undefined;
+  const snapChildren = (node: Node): ChildSnap => {
+    const kids = directChildren(node);
+    const len = kids?.length ?? 0;
+    return { len, last: len ? kids![len - 1] : undefined };
+  };
+  const invalidateRoot = (root: TransformNode) => {
+    scannedRoots.delete(root);
+    dirtyRoots.add(root);
+  };
+  const clearDisabledChildren = (watch: RootWatch) => {
+    for (const [mesh, w] of watch.disabledChildren) {
+      if (w.enabled)
+        mesh.onEffectiveEnabledStateChangedObservable.remove(w.enabled);
+      if (w.dispose) mesh.onDisposeObservable.remove(w.dispose);
+    }
+    watch.disabledChildren.clear();
+  };
+  const unwatchRoot = (root: TransformNode) => {
+    const watch = watchedRoots.get(root);
+    if (!watch) return;
+    if (watch.enabled)
+      root.onEffectiveEnabledStateChangedObservable.remove(watch.enabled);
+    if (watch.dispose) root.onDisposeObservable.remove(watch.dispose);
+    clearDisabledChildren(watch);
+    watchedRoots.delete(root);
+    dirtyRoots.delete(root);
+    disabledRoots.delete(root);
+    scannedRoots.delete(root);
+  };
+  const ensureWatch = (root: TransformNode): RootWatch => {
+    let watch = watchedRoots.get(root);
+    if (watch) return watch;
+    watch = {
+      enabled: null,
+      dispose: null,
+      containers: new Map(),
+      disabledChildren: new Map(),
+    };
+    watch.enabled = root.onEffectiveEnabledStateChangedObservable.add(
+      (enabled) => {
+        if (enabled) invalidateRoot(root);
+        else scannedRoots.delete(root);
+      },
+    );
+    watch.dispose = root.onDisposeObservable.addOnce(() => unwatchRoot(root));
+    watchedRoots.set(root, watch);
+    return watch;
+  };
+  const recordScannedRoot = (
+    root: TransformNode,
+    meshes: readonly AbstractMesh[],
+  ) => {
+    const watch = ensureWatch(root);
+    clearDisabledChildren(watch);
+    watch.containers.clear();
+    watch.containers.set(root, snapChildren(root));
+    for (const child of root.getChildTransformNodes(false))
+      if (!child.isDisposed()) watch.containers.set(child, snapChildren(child));
+    for (const mesh of meshes) {
+      if (mesh.isDisposed()) continue;
+      if (directChildren(mesh)?.length)
+        watch.containers.set(mesh, snapChildren(mesh));
+      if (!mesh.isEnabled()) {
+        const w: ChildWatch = { enabled: null, dispose: null };
+        w.enabled = mesh.onEffectiveEnabledStateChangedObservable.add(
+          (enabled) => {
+            if (!enabled) return;
+            if (w.enabled)
+              mesh.onEffectiveEnabledStateChangedObservable.remove(w.enabled);
+            if (w.dispose) mesh.onDisposeObservable.remove(w.dispose);
+            watch.disabledChildren.delete(mesh);
+            invalidateRoot(root);
+          },
+        );
+        w.dispose = mesh.onDisposeObservable.addOnce(() => {
+          if (w.enabled)
+            mesh.onEffectiveEnabledStateChangedObservable.remove(w.enabled);
+          watch.disabledChildren.delete(mesh);
+        });
+        watch.disabledChildren.set(mesh, w);
+      }
+    }
+    scannedRoots.add(root);
+    dirtyRoots.delete(root);
+    disabledRoots.delete(root);
+  };
   let scannedRevision = -1;
+  let lastRootNodesLen = scene.rootNodes.length;
   let meshAdded = true;
   const meshAddedObserver = scene.onNewMeshAddedObservable.add(() => {
     meshAdded = true;
@@ -579,10 +683,20 @@ export function createSensorPings(scene: Scene) {
           if (!some.length) {
             scannedRevision = pingAnswersRevision(scene);
             meshAdded = false;
+            lastRootNodesLen = scene.rootNodes.length;
             disabledRoots.clear();
+            dirtyRoots.clear();
             for (const [node] of pingAnswers(scene)) {
-              if (node.isEnabled()) scannedRoots.add(node);
-              else disabledRoots.add(node);
+              ensureWatch(node);
+              if (node.isEnabled()) {
+                const meshes = node.getChildMeshes(false);
+                if (node instanceof Mesh || node instanceof InstancedMesh)
+                  meshes.push(node);
+                recordScannedRoot(node, meshes);
+              } else {
+                scannedRoots.delete(node);
+                disabledRoots.add(node);
+              }
             }
             break;
           }
@@ -684,27 +798,56 @@ export function createSensorPings(scene: Scene) {
             }
           } else {
             const rev = pingAnswersRevision(scene);
-            let reEnabled = false;
-            if (disabledRoots.size) {
-              for (const node of [...disabledRoots]) {
-                if (node.isDisposed()) disabledRoots.delete(node);
-                else if (node.isEnabled()) {
-                  disabledRoots.delete(node);
-                  reEnabled = true;
+            for (const node of [...disabledRoots]) {
+              if (node.isDisposed()) unwatchRoot(node);
+              else if (node.isEnabled()) {
+                disabledRoots.delete(node);
+                invalidateRoot(node);
+              }
+            }
+            for (const [root, watch] of [...watchedRoots]) {
+              if (root.isDisposed()) {
+                unwatchRoot(root);
+                continue;
+              }
+              if (dirtyRoots.has(root) || disabledRoots.has(root)) continue;
+              for (const [container, snap] of watch.containers) {
+                if (container.isDisposed()) {
+                  invalidateRoot(root);
+                  break;
+                }
+                const kids = directChildren(container);
+                const len = kids?.length ?? 0;
+                const last = len ? kids![len - 1] : undefined;
+                if (len !== snap.len || last !== snap.last) {
+                  invalidateRoot(root);
+                  break;
                 }
               }
             }
-            if (meshAdded || rev !== scannedRevision || reEnabled) {
-              const scanAll = meshAdded;
+            const rootNodesChanged =
+              scene.rootNodes.length !== lastRootNodesLen;
+            if (
+              meshAdded ||
+              rev !== scannedRevision ||
+              dirtyRoots.size > 0 ||
+              rootNodesChanged
+            ) {
+              const scanAll = meshAdded || rootNodesChanged;
               const fresh: AbstractMesh[] = [];
               const seen = new Set<Mesh>();
               let hitCap = false;
-              for (const [node, answer] of pingAnswers(scene)) {
+              const activeAnswers = pingAnswers(scene);
+              for (const [node, answer] of activeAnswers) {
+                ensureWatch(node);
                 if (!node.isEnabled()) {
+                  scannedRoots.delete(node);
+                  dirtyRoots.delete(node);
                   disabledRoots.add(node);
                   continue;
                 }
-                if (!scanAll && scannedRoots.has(node)) continue;
+                if (!scanAll && scannedRoots.has(node) && !dirtyRoots.has(node))
+                  continue;
                 const lookMat = looks[lookOf(answer)]!;
                 const meshes = node.getChildMeshes(false);
                 if (node instanceof Mesh || node instanceof InstancedMesh)
@@ -727,12 +870,17 @@ export function createSensorPings(scene: Scene) {
                     break;
                   }
                 }
-                if (!nodeCapped) scannedRoots.add(node);
+                if (!nodeCapped) recordScannedRoot(node, meshes);
                 if (hitCap) break;
               }
               if (!hitCap) {
                 meshAdded = false;
-                scannedRevision = rev;
+                lastRootNodesLen = scene.rootNodes.length;
+                if (rev !== scannedRevision) {
+                  for (const root of [...watchedRoots.keys()])
+                    if (!activeAnswers.has(root)) unwatchRoot(root);
+                  scannedRevision = rev;
+                }
               }
               if (fresh.length) {
                 if (prewarm.ensureTargetReady(fresh, target, "scene")) {
@@ -963,7 +1111,9 @@ export function createSensorPings(scene: Scene) {
     },
     dispose() {
       scene.onNewMeshAddedObservable.remove(meshAddedObserver);
+      for (const root of [...watchedRoots.keys()]) unwatchRoot(root);
       disabledRoots.clear();
+      dirtyRoots.clear();
       rest(true);
       made?.front.dispose();
       made?.sheet.dispose();
