@@ -373,7 +373,11 @@ function chipped(seed: number, field: Field): Field {
   };
 }
 
-export function buildWorks(plan: WorksPlan, step = 1.15): RockSkin {
+export function buildWorks(
+  plan: WorksPlan,
+  step = 1.15,
+  onProgress?: () => void,
+): RockSkin {
   const { rock } = plan,
     { seed } = rock,
     { field, bench } = worksFields(plan),
@@ -400,12 +404,15 @@ export function buildWorks(plan: WorksPlan, step = 1.15): RockSkin {
       step,
       undefined,
       0.35,
+      onProgress,
     ),
     // The camera looks down at 35 degrees at the least: what faces the depth more than that is never seen.
     // Higher up such a face may be one side of a fold, and without it there would be a hole.
     kept: number[] = [];
+  onProgress?.();
   // While all faces still look the same way.
   unfold(net);
+  onProgress?.();
   const at = (i: number, o: number) => net.positions[3 * i + o]!;
   for (let i = 0; i < net.indices.length; i += 3) {
     const [a, b, c] = [
@@ -420,7 +427,13 @@ export function buildWorks(plan: WorksPlan, step = 1.15): RockSkin {
     if (at(a, 1) > SHIP_LOW_M - 2 || ny / (Math.hypot(nx, ny, nz) || 1) < 0.85)
       kept.push(a, b, c);
   }
-  return paint({ ...net, indices: Uint32Array.from(kept) }, rock, skin, bench);
+  return paint(
+    { ...net, indices: Uint32Array.from(kept) },
+    rock,
+    skin,
+    bench,
+    onProgress,
+  );
 }
 
 /** Where the skin folded over itself, or runs out into a splinter, its corners go to the middle of their
@@ -531,6 +544,7 @@ function paint(
   rock: StationRock,
   field: Field,
   bench: ReturnType<typeof worksFields>["bench"],
+  onProgress?: () => void,
 ): RockSkin {
   const { seed } = rock,
     { positions: p, normals: q } = net,
@@ -547,6 +561,7 @@ function paint(
       ...{ x, h, z: -y, reach, color: LIGHT[color] },
     }));
   for (let i = 0; i < n; i++) {
+    if (onProgress && (i & 1023) === 0) onProgress();
     const [x, h, z] = [p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!],
       [a, b, c] = [q[3 * i]!, q[3 * i + 1]!, q[3 * i + 2]!],
       layer =

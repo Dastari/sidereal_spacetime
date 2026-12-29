@@ -25,6 +25,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PLANET_PREP_MAX_WAIT_MS } from "../environment/planet-shadow-preparation";
 import {
+  createRockBuilder,
   MAX_ROCK_WORKER_RETRIES,
   ROCK_WORKER_STALL_TIMEOUT_MS,
 } from "../mining/look/rock-builder";
@@ -49,7 +50,10 @@ import {
   compileForWorker,
   stationRoofItems,
 } from "./exterior-build";
-import { createExteriorWorkerClient } from "./exterior-worker-client";
+import {
+  createExteriorWorkerClient,
+  WORKER_STALL_TIMEOUT_MS,
+} from "./exterior-worker-client";
 import { createStationPieces } from "./pieces";
 import { createStationTilt } from "./tilt";
 
@@ -1409,5 +1413,166 @@ it("shows station shell without rock when rock Worker throws SecurityError or st
   } finally {
     nowSpy.mockRestore();
     (globalThis as { Worker?: unknown }).Worker = origWorker;
+  }
+});
+
+it("never ends a slow but living rock or exterior worker over 40s+ and pauses silence clock while tab is hidden or idle", () => {
+  expect(ROCK_WORKER_STALL_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000);
+  expect(WORKER_STALL_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000);
+  let now = 1_000;
+  const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const origWorker = globalThis.Worker;
+  const origDocument = globalThis.document;
+  let hidden = false;
+  const listeners = new Set<() => void>();
+  const setHidden = (next: boolean) => {
+    hidden = next;
+    for (const fn of listeners) fn();
+  };
+  (globalThis as { document?: unknown }).document = {
+    get hidden() {
+      return hidden;
+    },
+    addEventListener(type: string, fn: () => void) {
+      if (type === "visibilitychange") listeners.add(fn);
+    },
+    removeEventListener(type: string, fn: () => void) {
+      if (type === "visibilitychange") listeners.delete(fn);
+    },
+  };
+  try {
+    // 1. Slow but living rock worker running 90 s (well past 40 s and 60 s silence limit) with periodic heartbeats.
+    const rockTerminate = vi.fn();
+    let rockWorkerInstance:
+      | {
+          onmessage: ((ev: MessageEvent) => void) | null;
+          postMessage: (m: { id: number }) => void;
+          ids: number[];
+        }
+      | undefined;
+    (globalThis as { Worker?: unknown }).Worker = class {
+      onmessage: ((ev: MessageEvent) => void) | null = null;
+      onerror: ((ev: ErrorEvent) => void) | null = null;
+      ids: number[] = [];
+      constructor() {
+        rockWorkerInstance = this;
+      }
+      postMessage(m: { id: number }) {
+        this.ids.push(m.id);
+      }
+      terminate = rockTerminate;
+    };
+    const rockBuilder = createRockBuilder();
+    const rockDone = vi.fn();
+    try {
+      rockBuilder.build(
+        { kind: "whole", body: {} as never, step: 1 },
+        () => 0,
+        rockDone,
+      );
+      const rockId = rockWorkerInstance!.ids[0]!;
+      // 90 s total with a sign of life every 5 s -> never terminated.
+      for (let step = 0; step < 18; step++) {
+        now += 5_000;
+        rockBuilder.checkStalls();
+        rockWorkerInstance!.onmessage?.({
+          data: { id: rockId, alive: true },
+        } as MessageEvent);
+      }
+      expect(rockTerminate).not.toHaveBeenCalled();
+      expect(rockBuilder.unavailable).toBe(false);
+      // Hidden tab for 120 s (2x silence limit) does not advance silence clock.
+      setHidden(true);
+      now += 120_000;
+      rockBuilder.checkStalls();
+      expect(rockTerminate).not.toHaveBeenCalled();
+      setHidden(false);
+      now += 30_000;
+      rockBuilder.checkStalls();
+      expect(rockTerminate).not.toHaveBeenCalled();
+      // Worker completes cleanly and idle queue never times out.
+      rockWorkerInstance!.onmessage?.({
+        data: { id: rockId, rocks: [undefined], ms: 90_000 },
+      } as MessageEvent);
+      expect(rockDone).toHaveBeenCalledOnce();
+      now += 180_000;
+      rockBuilder.checkStalls();
+      expect(rockTerminate).not.toHaveBeenCalled();
+    } finally {
+      rockBuilder.dispose();
+    }
+
+    // 2. Slow but living exterior worker running 90 s with periodic progress heartbeats + hidden tab pause.
+    const extTerminate = vi.fn();
+    const extIds: number[] = [];
+    const extWorker = {
+      onmessage: null as ((ev: MessageEvent) => void) | null,
+      onerror: null as ((ev: ErrorEvent) => void) | null,
+      onmessageerror: null as (() => void) | null,
+      postMessage(m: { kind: string; request?: { id: number } }) {
+        if (m.kind === "build" && m.request) extIds.push(m.request.id);
+      },
+      terminate: extTerminate,
+    };
+    const extClient = createExteriorWorkerClient({
+      createWorker: () => extWorker as unknown as Worker,
+    });
+    const onError = vi.fn();
+    const onFar = vi.fn();
+    try {
+      extClient.start(
+        {
+          stationId: "slow-living",
+          planId: TUMBE_PLAN.id,
+          planRevision: TUMBE_PLAN.revision,
+          plan: TUMBE_PLAN,
+          roofFields: [],
+          roofBatteries: [],
+          roofItems: [],
+        },
+        {
+          onQuickFar: vi.fn(),
+          onNear: vi.fn(),
+          onFar,
+          onError,
+        },
+      );
+      const id = extIds[0]!;
+      for (let step = 0; step < 18; step++) {
+        now += 5_000;
+        extClient.checkStalls(now);
+        extWorker.onmessage?.({
+          data: { kind: "progress", id },
+        } as MessageEvent);
+      }
+      expect(extTerminate).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+      expect(extClient.available).toBe(true);
+      // Hidden tab for 120 s pauses silence clock.
+      setHidden(true);
+      now += 120_000;
+      extClient.checkStalls(now);
+      expect(extTerminate).not.toHaveBeenCalled();
+      setHidden(false);
+      now += 30_000;
+      extClient.checkStalls(now);
+      expect(extTerminate).not.toHaveBeenCalled();
+      // Final reply finishes job; idle queue for 180 s never triggers stall.
+      extWorker.onmessage?.({
+        data: { kind: "far", id, data: {} },
+      } as MessageEvent);
+      expect(onFar).toHaveBeenCalledOnce();
+      now += 180_000;
+      extClient.checkStalls(now);
+      expect(extTerminate).not.toHaveBeenCalled();
+      expect(extClient.available).toBe(true);
+    } finally {
+      extClient.dispose();
+    }
+    expect(listeners.size).toBe(0);
+  } finally {
+    nowSpy.mockRestore();
+    (globalThis as { Worker?: unknown }).Worker = origWorker;
+    (globalThis as { document?: unknown }).document = origDocument;
   }
 });

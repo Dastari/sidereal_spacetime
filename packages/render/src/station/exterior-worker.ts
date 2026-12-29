@@ -57,6 +57,12 @@ class MissingAssetError extends Error {
   }
 }
 
+const HEARTBEAT_MS = 1_000;
+const pulseListeners = new Set<() => void>();
+function notifyFetchProgress() {
+  for (const fn of pulseListeners) fn();
+}
+
 async function fetchBytes(url: string, kit = false): Promise<ArrayBuffer> {
   let res: Response;
   try {
@@ -69,7 +75,9 @@ async function fetchBytes(url: string, kit = false): Promise<ArrayBuffer> {
     );
   }
   if (!res.ok) throw new MissingAssetError(url, kit, `${url}: ${res.status}`);
-  return res.arrayBuffer();
+  const bytes = await res.arrayBuffer();
+  notifyFetchProgress();
+  return bytes;
 }
 
 let kitPromise: Promise<StationKit> | undefined;
@@ -135,12 +143,23 @@ self.onmessage = async ({ data }: MessageEvent<WorkerInput>) => {
   const { request } = data;
   const { id } = request;
   inFlight.add(id);
+  let lastPulse = performance.now();
+  const pulse = () => {
+    if (cancelled.has(id)) return;
+    const now = performance.now();
+    if (now - lastPulse >= HEARTBEAT_MS) {
+      lastPulse = now;
+      post({ kind: "progress", id });
+    }
+  };
+  pulseListeners.add(pulse);
   try {
     const station = compileForWorkerCore(request);
     if (cancelled.has(id)) return;
 
     // Stage 1: send quick plan-derived far mesh immediately so arriving players see something at once.
     const quick = buildExteriorQuickFar(station);
+    lastPulse = performance.now();
     post(
       { kind: "quickFar", id, data: quick },
       collectPackedTransfers([quick.quickFar]),
@@ -154,6 +173,7 @@ self.onmessage = async ({ data }: MessageEvent<WorkerInput>) => {
       furnishUrls.length ? loadFurnish(furnishUrls) : Promise.resolve(),
     ]);
     if (cancelled.has(id)) return;
+    pulse();
 
     const pieces: StationPieceSet = createStationPieces({
       ...stationKitPieces(kit, { hullLod: 1 }),
@@ -172,8 +192,10 @@ self.onmessage = async ({ data }: MessageEvent<WorkerInput>) => {
       roofFields: request.roofFields,
       roofBatteries: request.roofBatteries,
       roofItems: request.roofItems,
+      onProgress: pulse,
       onNear(near) {
         if (cancelled.has(id)) return;
+        lastPulse = performance.now();
         post(
           { kind: "near", id, data: near },
           collectPackedTransfers(
@@ -206,6 +228,7 @@ self.onmessage = async ({ data }: MessageEvent<WorkerInput>) => {
       });
     }
   } finally {
+    pulseListeners.delete(pulse);
     inFlight.delete(id);
     cancelled.delete(id);
   }
