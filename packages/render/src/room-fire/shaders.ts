@@ -124,7 +124,7 @@ void main(){
     float fire=(1.0-abs(x)/wide)*(1.0-0.45*t)+(n-0.5)*(0.55+1.75*t)-0.16*t-(1.0-smoothstep(0.0,0.3,t))*(0.1+1.1*abs(p.x));
     float body=smoothstep(0.02,0.2,fire)*inside(abs(p.x),0.86,0.13)*smoothstep(0.0,0.2,t)*(1.0-smoothstep(0.86,1.0,t));
     float h=clamp(fire*(1.28-0.95*t)+0.22*(1.0-t)*(1.0-t),0.0,1.0);
-    gl_FragColor=vec4(ramp(h,tint)*body*power,body*power*mix(0.66,0.95,smoothstep(0.05,0.4,h)));
+    gl_FragColor=vec4(ramp(h*(0.45+0.55*power),tint)*body*power,body*power*mix(0.66,0.95,smoothstep(0.05,0.4,h)));
     return;
   }
   if(shape<1.5){
@@ -202,7 +202,7 @@ void main(){
     float body=inside(d,0.55,0.3)*inside(r,0.88,0.12);
     // Dark coals lie between the glowing ones.
     float h=clamp((1.0-d)*1.15+(n-0.5)*1.1-0.05,0.0,1.0);
-    gl_FragColor=vec4(ramp(h,tint)*mix(0.35,1.0,smoothstep(0.08,0.35,h))*body*power,body*power*0.92);
+    gl_FragColor=vec4(ramp(h*(0.45+0.55*power),tint)*mix(0.35,1.0,smoothstep(0.08,0.35,h))*body*power,body*power*0.92);
     return;
   }
   if(shape>19.5){
@@ -316,7 +316,7 @@ fn look(p: vec2f, shape: f32, beside: f32, tint: vec3f, power: f32, age: f32, se
     let fire = (1.0-abs(x)/wide)*(1.0-0.45*t)+(n-0.5)*(0.55+1.75*t)-0.16*t-(1.0-smoothstep(0.0,0.3,t))*(0.1+1.1*abs(p.x));
     let body = smoothstep(0.02,0.2,fire)*inside(abs(p.x),0.86,0.13)*smoothstep(0.0,0.2,t)*(1.0-smoothstep(0.86,1.0,t));
     let h = clamp(fire*(1.28-0.95*t)+0.22*(1.0-t)*(1.0-t),0.0,1.0);
-    return vec4f(ramp(h,tint)*body*power,body*power*mix(0.66,0.95,smoothstep(0.05,0.4,h)));
+    return vec4f(ramp(h*(0.45+0.55*power),tint)*body*power,body*power*mix(0.66,0.95,smoothstep(0.05,0.4,h)));
   }
   if(shape<1.5){
     let core = exp(-30.0*r*r);
@@ -379,7 +379,7 @@ fn look(p: vec2f, shape: f32, beside: f32, tint: vec3f, power: f32, age: f32, se
     let body = inside(d,0.55,0.3)*inside(r,0.88,0.12);
     // Dark coals lie between the glowing ones.
     let h = clamp((1.0-d)*1.15+(n-0.5)*1.1-0.05,0.0,1.0);
-    return vec4f(ramp(h,tint)*mix(0.35,1.0,smoothstep(0.08,0.35,h))*body*power,body*power*0.92);
+    return vec4f(ramp(h*(0.45+0.55*power),tint)*mix(0.35,1.0,smoothstep(0.08,0.35,h))*body*power,body*power*0.92);
   }
   if(shape>19.5){
     var far: f32;
