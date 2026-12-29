@@ -3961,7 +3961,9 @@ async function buildWorld(
         : state.inspect
           ? 0.6
           : evaCamera
-            ? EVA_CAMERA_BETA
+            ? eva?.phase === "maglocked"
+              ? RPG_BETA
+              : EVA_CAMERA_BETA
             : 0.015,
       dt,
       awaiting: awaitingView,

@@ -239,6 +239,21 @@ describe("same-plane scene", () => {
     expect(s.phase).toBe("free");
     expect(s.elevation).toBeCloseTo(0.1875 + EVA.floatElevationM, 9);
   });
+  it("stands on the station datum at the accepted world point of a pad apron", () => {
+    const [x, y] = shipToWorld(ship, [20, -3]);
+    const pose = evaScene(
+      body({ phase: "bay", anchorShipId: "", walking: true, x, y }),
+      ship,
+    );
+    expect(pose).toMatchObject({
+      phase: "maglocked",
+      walking: true,
+      upright: true,
+      elevation: 0,
+    });
+    expect(pose.localX).toBeCloseTo(20);
+    expect(pose.localY).toBeCloseTo(-3);
+  });
   it("a free body (or one in another ship's frame) is placed by its world pose", () => {
     const w = shipToWorld(ship, [20, -3]);
     const s = evaScene(

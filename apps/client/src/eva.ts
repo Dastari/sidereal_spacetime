@@ -324,7 +324,7 @@ export const logicModelOfDocument = (documentJson: string | undefined) =>
 const DECK_FLOOR_M = 0.1875;
 
 export interface EvaScene {
-  /** Render clip family: floating (zero-g). `maglocked` is reserved for mag boots aboard. */
+  /** Clip family. Suits on a pad apron use the same standing clips as boots aboard. */
   phase: "free" | "maglocked";
   /** In the loaded ship's frame (same plane): drawn in the deck view like a crewmate. */
   local: boolean;
@@ -371,18 +371,19 @@ export function evaScene(
     ? ([body.localX, body.localY] as [number, number])
     : worldToShip(ship, [body.x, body.y]);
   return {
-    phase: "free",
+    phase: body.phase === "bay" ? "maglocked" : "free",
+    ...(body.phase === "bay" && { upright: true }),
     local,
     localX: p[0],
     localY: p[1],
     localHeading: local
       ? body.localHeading
       : wrapAngle(body.heading - ship.heading),
-    elevation: DECK_FLOOR_M + EVA.floatElevationM,
+    elevation: body.phase === "bay" ? 0 : DECK_FLOOR_M + EVA.floatElevationM,
     forward: body.forward,
     strafe: body.strafe,
     turn: body.turn,
-    walking: false,
+    walking: body.phase === "bay" && body.walking,
     cycling: false,
   };
 }

@@ -1,4 +1,7 @@
 import { noRoomFor, onShipsOf } from "./player-shares";
+import { crossBay, walkApron } from "./station-bays";
+import { hatchOffsets } from "@sidereal/sim/station-airlock";
+import { worldToStation } from "@sidereal/sim/station-docking";
 import { stationBeside, stationContact } from "./station-hull";
 import { fieldRocksForShot } from "./asteroid-fields";
 import { rockInStation } from "./station-rocks";
@@ -2289,8 +2292,37 @@ function stepBody(ctx: Context, body: EvaRow, tick: bigint) {
     dy: command?.dy ?? 0,
     turn: command?.turn ?? 0,
   };
+  if (body.phase === "bay") {
+    const moved = walkApron(ctx, body, input, tick);
+    if (moved) writeBody(ctx, moved);
+    return;
+  }
   if (inShipFrame(body)) stepLocal(ctx, actor, body, suit, input, tick);
   else stepFree(ctx, actor, body, suit, input, tick);
+  const next = ctx.db.evaBody.characterId.find(actor.id);
+  if (!next) return;
+  const crossing = crossBay(ctx, body, next, (host, bay) =>
+    nearbyShips(ctx.db, body.systemId, next.x, next.y).some(
+      ({ motion, model }) => {
+        const { side, out } = hatchOffsets(
+          bay.frame,
+          worldToStation(host, [motion.x, motion.y]),
+        );
+        const radius = model.radiusM + EVA.bodyRadiusM;
+        return (
+          Math.abs(side) < bay.halfM + radius &&
+          out < radius &&
+          out > -bay.depthM - radius
+        );
+      },
+    ),
+  );
+  if (crossing) writeBody(ctx, crossing);
+  else if (
+    next.phase === "curtain" &&
+    Math.hypot(next.x - body.x, next.y - body.y) > 0
+  )
+    writeBody(ctx, { ...next, phase: "free" });
 }
 
 /** Scheduled step (20 Hz, after the shared world stepped ships and ship logic ran). */
@@ -2816,7 +2848,7 @@ export function visibleEvaBodies(ctx: ReadContext) {
         characterId: body.characterId,
         name: character.name,
         systemId: body.systemId,
-        phase: anchored ? "local" : "free",
+        phase: anchored ? "local" : body.phase === "bay" ? "bay" : "free",
         x: body.x,
         y: body.y,
         vx: body.vx,

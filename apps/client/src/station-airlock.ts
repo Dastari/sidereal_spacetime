@@ -3,6 +3,11 @@ import { actionText } from "@sidereal/canvas-ui/kit";
 import type { DbConnection } from "@sidereal/net";
 import {
   STATION_AIRLOCK,
+  stationAirlocks,
+  bayPoint,
+  cargoExit,
+  hatchOffsets,
+  suitBays,
   hatchFromInside,
   hatchFromOutside,
   hatchUse,
@@ -10,7 +15,11 @@ import {
   type HatchUse,
 } from "@sidereal/sim/station-airlock";
 import { rotate, worldToShip, type ShipPose } from "@sidereal/sim/eva";
-import { berthFrame, stationToWorld } from "@sidereal/sim/station-docking";
+import {
+  berthFrame,
+  stationToWorld,
+  worldToStation,
+} from "@sidereal/sim/station-docking";
 import { planOf } from "./station-plan";
 
 interface StationRow {
@@ -31,6 +40,7 @@ export interface StationAirlockAction {
   refusal?: string;
   /** From space: where the hatch is, in the world. */
   at?: readonly [number, number];
+  curtain?: readonly [number, number];
 }
 /** The short form of `HATCH_USE_TEXT`, for the end of a line. */
 const USED = {
@@ -75,12 +85,57 @@ export function stationAirlockAction(input: {
   /** Set while the character walks on a station. */
   here?: Here;
   /** Set while they float in space. */
-  body?: Outside & { vx: number; vy: number };
+  body?: Outside & { vx: number; vy: number; phase?: string };
   /** They wear everything a space suit needs. */
   suited: boolean;
 }): StationAirlockAction | undefined {
   const { here, body, suited, hatches } = input;
   if (body) {
+    if (body.phase === "curtain" || body.phase === "bay") {
+      for (const row of input.stations) {
+        const plan = row.systemId === body.systemId && planOf(row);
+        if (!plan) continue;
+        const point = worldToStation(row, [body.x, body.y]);
+        for (const bay of suitBays(plan)) {
+          const { out, side } = hatchOffsets(bay.frame, point);
+          if (
+            out > 0.6 ||
+            out < -bay.apronM ||
+            Math.abs(side) > bay.halfM + 0.01
+          )
+            continue;
+          const at = stationToWorld(row, bayPoint(bay, side, 0));
+          const lock = stationAirlocks(plan)
+            .filter((b) => hatches.use(row.stationId, b.id) === "free")
+            .map((b) => {
+              const [x, y] = stationToWorld(row, berthFrame(plan, b).at);
+              const dx = x - body.x,
+                dy = y - body.y;
+              const heading = ["E", "NE", "N", "NW", "W", "SW", "S", "SE"][
+                (Math.round((Math.atan2(dy, dx) * 4) / Math.PI) + 8) % 8
+              ];
+              return { id: b.id, m: Math.round(Math.hypot(dx, dy)), heading };
+            })
+            .sort((a, b) => a.m - b.m)[0];
+          const where = lock
+            ? " · Airlock " + lock.m + " m " + lock.heading
+            : " · No free airlock";
+          const busy = hatches.use(row.stationId, bay.berth.id);
+          return {
+            stationId: row.stationId,
+            hatchId: bay.berth.id,
+            at,
+            label: "Bay",
+            refusal:
+              body.phase === "bay"
+                ? "Walk back outside"
+                : (busy === "expected" || busy === "ship" ? "Busy" : "Closed") +
+                  where,
+          };
+        }
+      }
+      return;
+    }
     const at = hatchOutside(input.stations, body);
     if (!at) return;
     const { row, hatch, plan } = at,
@@ -103,8 +158,25 @@ export function stationAirlockAction(input: {
               : undefined,
     };
   }
-  const plan = here && planOf(here.station),
-    found = plan && hatchFromInside(plan, here);
+  const plan = here && planOf(here.station);
+  const exit = plan && cargoExit(plan, here);
+  if (exit) {
+    const { stationId } = here.station,
+      hatchId = exit.bay.berth.id;
+    return {
+      stationId,
+      hatchId,
+      label: "Go out into space",
+      curtain: bayPoint(exit.bay, exit.side, 0),
+      refusal:
+        hatches.use(stationId, hatchId) !== "free"
+          ? "Bay closed or busy · Use the suit airlock"
+          : !suited
+            ? "Put on a space suit first"
+            : undefined,
+    };
+  }
+  const found = plan && hatchFromInside(plan, here);
   if (!found) return;
   const { station } = here,
     { hatch, place } = found,

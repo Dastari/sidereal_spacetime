@@ -1,3 +1,4 @@
+import { evaSuitCheck } from "@sidereal/content/crew-wardrobe";
 import { carryLimitOf } from "./ability-state";
 import {
   legacyInventorySnapshot,
@@ -441,6 +442,15 @@ export function transaction(
     );
   }
   goodsKept?.();
+  // Spacers on a pad have no public way out except through the curtain.
+  // Keep the worn suit intact across swaps, stowing, drops and destruction.
+  if (ctx.db.evaBody?.characterId.find(a.actor.id)?.phase === "bay") {
+    const equipped = [...ctx.db.inventoryItem.by_character.filter(a.actor.id)]
+      .filter((i) => i.equipmentSlot)
+      .map((i) => ({ slot: i.equipmentSlot, id: i.definitionId }));
+    if (!evaSuitCheck(equipped).ready)
+      fail("Keep your suit on until you are inside");
+  }
   synchronizeLegacyInventory(ctx, a.actor.id, a.data);
   const revision = state.revision + 1n;
   ctx.db.inventoryState.characterId.update({ ...state, revision });

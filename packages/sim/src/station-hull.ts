@@ -17,7 +17,7 @@ import {
   outlineOf,
   type ContactOutline,
 } from "./collision-outline";
-import { stationChamber, stationHatches } from "./station-airlock";
+import { BAY_WALL_M, stationChamber, stationHatches } from "./station-airlock";
 import { berthFrame } from "./station-docking";
 import { rockOutlines } from "./station-rock";
 import type { EvaHullPart, EvaShipModel, P2 } from "./eva";
@@ -27,8 +27,6 @@ import {
   type CompiledStation,
 } from "./station-structure";
 
-/** Thickness of the side walls of a bay. */
-const BAY_WALL_M = 0.5;
 export const STATION_ROOF_M = 10;
 
 /** Bay space a ship can fly in: open on the side of its berth. */
