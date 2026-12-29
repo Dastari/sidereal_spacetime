@@ -506,6 +506,7 @@ function resolveRays(
       : [angle];
   const ballistics = calibreBallisticsForWeapon(weaponDefinitionId);
   const hits: ShotHit[] = [];
+  let equipmentHit: ShotHit | undefined;
   let applied = NO_DAMAGE;
   for (const a of angles) {
     // EVA shooters fire in the world frame: the ray stops at the first other EVA body.
@@ -544,6 +545,7 @@ function resolveRays(
             },
           );
     if (result) applied = merge(applied, result);
+    if (hit.kind === "object" && result?.damage) equipmentHit ??= hit;
     const melee = weaponMode(definition) === "melee",
       quiet = melee || firesQuietly(ctx, actor.id, weaponDefinitionId);
     if (hit.kind === "character" && result?.damage)
@@ -584,7 +586,7 @@ function resolveRays(
     houseShot(ctx, actor.id, hits);
   // The impact row reports the ray nearest the aim (the middle pellet).
   const main = hits[Math.floor((hits.length - 1) / 2)];
-  return { hits, main, applied };
+  return { hits, main, applied, equipmentHit };
 }
 
 /** What the barrels of this gun do when the trigger is pulled now. */
@@ -763,6 +765,7 @@ function executeShot(
         definition,
         sequence: row.shotSequence,
         hits: rays.hits,
+        equipmentHit: rays.equipmentHit,
         stun: (characterId, ms) => stun(ctx, characterId, ms, now),
       });
     points = rays.hits.map((h) => {

@@ -1,3 +1,6 @@
+import { canCharacterAccessShipCargo } from "./cargo-containers";
+import { shipRoomLabel } from "./visitor-ship";
+import { justStood } from "./last-stand";
 import { visibleStationHolders } from "./station-extinguishers";
 import { isOwnStation } from "./own-station";
 import { stationPlace } from "./station-visit";
@@ -115,6 +118,9 @@ export function ignitePart(
   mountId: string,
   cause: "hit" | "short" | "hot",
 ) {
+  // Only one external ignition per incident. A fresh scorch counts until it cools.
+  if (!ctx.db.roomFire.by_ship.filter(shipId)[Symbol.iterator]().next().done)
+    return;
   const binding = shipPrefabBinding(ctx.db, shipId);
   if (!binding) return;
   const part = prefabShipObjects(binding.doc, binding.catalog).find(
@@ -123,7 +129,7 @@ export function ignitePart(
   if (
     !part ||
     (cause === "hit" &&
-      !/^(reactor|battery|fuel-tank|quantum-tank|generator|engine|thruster|power)[.-]/.test(
+      !/^(reactor|battery|fuel-tank|quantum-tank|generator|engine|thruster|thrust-block|power|console|computer-core)[.-]/.test(
         part.componentId ?? "",
       ))
   )
@@ -195,6 +201,30 @@ function spread(
   return false;
 }
 
+type Person = NonNullable<ReturnType<Context["db"]["character"]["id"]["find"]>>;
+/** The same right for causing a fire and for keeping it alive. A visitor pass alone never counts. */
+export function fireCrew(
+  ctx: Context,
+  shipId: string,
+  actor: Pick<Person, "id" | "owner">,
+) {
+  return canCharacterAccessShipCargo(
+    ctx,
+    shipId,
+    actor,
+    ctx.timestamp.microsSinceUnixEpoch,
+  );
+}
+
+function protectedFromFire(ctx: Context, actor: Person, now: bigint) {
+  if (justStood(ctx.db, actor.id, now)) return true;
+  const session = ctx.db.activeCharacterSession.owner.find(actor.owner);
+  return (
+    session?.characterId === actor.id &&
+    now - session.updatedMicros < BigInt(FIRE.entryGrace) * SECOND
+  );
+}
+
 function advance(ctx: Context, row: Fire, now: bigint) {
   const { db } = ctx,
     { shipId, roomId, id } = row;
@@ -227,7 +257,9 @@ function advance(ctx: Context, row: Fire, now: bigint) {
   );
   const air = pressure(db, shipId, roomId),
     kpa = air?.pressureKpa ?? COMPARTMENT_PRESSURE.nominalKpa;
-  const absent = crew.length ? 0 : row.absent + 1;
+  const absent = crew.some((c) => fireCrew(ctx, shipId, c))
+    ? 0
+    : row.absent + 1;
   const strength = burn(row.strength, kpa, absent, 1);
   if (!strength) return scorch(ctx, row);
   const age = row.age + 1;
@@ -258,6 +290,7 @@ function advance(ctx: Context, row: Fire, now: bigint) {
         FIRE.injury &&
         Math.hypot(c.localX - row.x, c.localY - row.y) <= FIRE.reach &&
         characterCompartmentId(ctx, c) === roomId &&
+        !protectedFromFire(ctx, c, now) &&
         suitExposureFor(ctx, c.id) !== "none"
       )
         damageCharacter(
@@ -373,6 +406,30 @@ export function sprayExtinguisher(
   if (strength <= 0) scorch(ctx, fire);
   else db.roomFire.id.update({ ...fire, strength });
 }
+/** Everyone aboard hears the room name. No location, identity or intensity crosses this boundary. */
+export function ownFireAlarms(ctx: Reader) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected || !actor.shipId) return [];
+  const burning = [...ctx.db.roomFire.by_ship.filter(actor.shipId)].filter(
+    (f) => f.strength > 0,
+  );
+  if (!burning.length || ctx.db.stationVisit.characterId.find(actor.id))
+    return [];
+  const visit = visitedDeck(ctx);
+  if (!visit) return [];
+  const names = new Set(
+    burning.map(({ roomId }) => {
+      const label =
+        shipRoomLabel(visit.instance, roomId) ??
+        shipPrefabBinding(ctx.db, actor.shipId)?.doc.rooms.find(
+          (r) => r.id === roomId,
+        )?.label;
+      return label?.toUpperCase() || "SHIP";
+    }),
+  );
+  return [...names].sort().map((name) => ({ name }));
+}
+
 export function visibleFireScene(ctx: Reader): Required<FireSceneRow>[] {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) return [];
@@ -383,11 +440,12 @@ export function visibleFireScene(ctx: Reader): Required<FireSceneRow>[] {
   const { instance, deck } = visit,
     shipId = instance.id;
   const rows: Required<FireSceneRow>[] = [];
-  const sight = visit.visibility();
+  let resolved: ReturnType<typeof visit.visibility> | undefined;
+  const sight = () => (resolved ??= visit.visibility());
   for (const f of ctx.db.roomFire.by_ship.filter(shipId)) {
     if (
       f.deckId !== deck.id ||
-      !isRoomNameVisible(sight, instance, deck, f.roomId)
+      !isRoomNameVisible(sight(), instance, deck, f.roomId)
     )
       continue;
     rows.push({
@@ -403,7 +461,7 @@ export function visibleFireScene(ctx: Reader): Required<FireSceneRow>[] {
     });
   }
   for (const f of ctx.db.fireSpray.by_ship.filter(shipId)) {
-    if (f.deckId !== deck.id || !sight.isPointVisible(f.x, f.y)) continue;
+    if (f.deckId !== deck.id || !sight().isPointVisible(f.x, f.y)) continue;
     const bottle = [
       ...ctx.db.inventoryItem.by_character.filter(f.characterId),
     ].find(
@@ -436,7 +494,8 @@ export function visibleFireScene(ctx: Reader): Required<FireSceneRow>[] {
       )?.containerId;
     if (!containerId) continue;
     const scope = ctx.db.inventoryContainerScope.containerId.find(containerId);
-    if (!scope || !sight.isPointVisible(scope.accessX, scope.accessY)) continue;
+    if (!scope || !sight().isPointVisible(scope.accessX, scope.accessY))
+      continue;
     const box = ctx.db.inventoryContainer.id.find(containerId);
     if (!box) continue;
     const { localX: x, localY: y } = box,

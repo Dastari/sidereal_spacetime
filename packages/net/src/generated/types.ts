@@ -2681,6 +2681,11 @@ export const FieldWork = __t.object("FieldWork", {
 });
 export type FieldWork = __Infer<typeof FieldWork>;
 
+export const FireAlarm = __t.object("FireAlarm", {
+  name: __t.string(),
+});
+export type FireAlarm = __Infer<typeof FireAlarm>;
+
 export const FireScene = __t.object("FireScene", {
   id: __t.string(),
   amount: __t.f64(),
@@ -3839,6 +3844,9 @@ export type OwnExposure = __Infer<typeof OwnExposure>;
 
 export const OwnFactions = __t.object("OwnFactions", {});
 export type OwnFactions = __Infer<typeof OwnFactions>;
+
+export const OwnFireAlarms = __t.object("OwnFireAlarms", {});
+export type OwnFireAlarms = __Infer<typeof OwnFireAlarms>;
 
 export const OwnFlightCalls = __t.object("OwnFlightCalls", {});
 export type OwnFlightCalls = __Infer<typeof OwnFlightCalls>;
