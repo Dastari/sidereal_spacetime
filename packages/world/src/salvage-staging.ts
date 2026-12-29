@@ -2,9 +2,16 @@
  * Only the trip to the crate is a job. Losing the job never loses the freight. */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { prefabCargoGrids, prefabOrigin } from "@sidereal/content/ship-prefab";
-import { canOccupyDeck } from "@sidereal/sim/construction-collision";
-import { PREFAB_DECK_ID } from "@sidereal/sim/prefab-construction";
+import {
+  canOccupyDeck,
+  type DeckCollisionFrame,
+} from "@sidereal/sim/construction-collision";
+import {
+  walkRouteOnDeck,
+  PREFAB_DECK_ID,
+} from "@sidereal/sim/prefab-construction";
 import { inDoorway, type LogicChamber } from "@sidereal/sim/ship-logic-model";
+import type { InnerDoor } from "@sidereal/sim/salvage-route";
 import type { P2 } from "@sidereal/sim/eva";
 import type world from "./index";
 import type { ShipPrefabBinding } from "./ship-logic";
@@ -73,6 +80,82 @@ export function looseParcel(ctx: Context, id: string) {
   );
 }
 
+function deckFrame(ctx: Context, shipId: string) {
+  const instance = ctx.db.constructionInstance.id.find(shipId);
+  const deck = [...ctx.db.constructionDeck.by_instance.filter(shipId)].find(
+    (d) => d.sourceDeckId === PREFAB_DECK_ID,
+  );
+  if (instance && deck) return constructionCollision(ctx, instance, deck.id);
+}
+
+// A raised load can pass above the cargo grid. Machinery and walls still
+// block it. Use the same deck snapshot as crew collision, including refits.
+const fixed = ({ id }: { id: string }) => !id.startsWith("ship-cargo:");
+function aboveCargo(frame: DeckCollisionFrame) {
+  return {
+    ...frame,
+    obstacles: frame.obstacles.filter(fixed),
+    segments: frame.segments.filter(fixed),
+  };
+}
+
+const parcelRadius = 0.25;
+
+export function freightPath(
+  frame: DeckCollisionFrame,
+  from: P2,
+  way: InnerDoor[],
+  dest: P2,
+): P2[] | undefined {
+  const points: P2[] = [];
+  const append = (to: P2, square = false) => {
+    const path = walkRouteOnDeck(frame, from, to, parcelRadius, 0.25, 512);
+    if (square && path.length !== 1) return false;
+    points.push(...path);
+    from = to;
+    return true;
+  };
+  try {
+    for (const { at, toward } of way) {
+      if (!toward) return; // Older, unstarted handovers have no direction.
+      // Give each side a full metre. A bunk, desk or drive may stand
+      // opposite an opening. Then make the turn half a metre away.
+      const side = (sign: number): P2 => {
+        const offset = (d: number): P2 => [
+          at[0] + toward[0] * d,
+          at[1] + toward[1] * d,
+        ];
+        const position = offset(sign);
+        return canOccupyDeck(
+          frame,
+          { shipId: frame.shipId, deckId: frame.deckId, position },
+          parcelRadius,
+        )
+          ? position
+          : offset(sign / 2);
+      };
+      append(side(-1));
+      if (!append(side(1), true)) return;
+    }
+    append(dest);
+    return points;
+  } catch {
+    // The deck has no clear route within the local search budget.
+    return;
+  }
+}
+
+export function insidePath(
+  ctx: Context,
+  shipId: string,
+  from: P2,
+  way: InnerDoor[],
+  dest: P2,
+) {
+  const frame = deckFrame(ctx, shipId);
+  return frame && freightPath(aboveCargo(frame), from, way, dest);
+}
+
 /** A movable obstruction (undefined) can clear. If even the empty
  * deck has no place (null), hand each parcel through the lock alone. */
 export function floorPlace(
@@ -83,15 +166,12 @@ export function floorPlace(
 ): FloorPlace | null | undefined {
   const { shipId } = b,
     { db } = ctx;
-  const instance = db.constructionInstance.id.find(shipId);
-  const deck = [...db.constructionDeck.by_instance.filter(shipId)].find(
-    (d) => d.sourceDeckId === PREFAB_DECK_ID,
-  );
-  if (!instance || !deck) return;
-  const frame = constructionCollision(ctx, instance, deck.id);
+  const frame = deckFrame(ctx, shipId);
+  if (!frame) return;
+  const { deckId } = frame;
   const [ox, oy] = prefabOrigin(b.doc);
   const cargo = [...db.salvageContainer.by_ship.filter(shipId)].filter(
-    (p) => p.deckId === deck.id,
+    (p) => p.deckId === deckId,
   );
   const crew = [...db.character.by_ship.filter(shipId)].filter(
     (c) => c.connected && !db.evaBody.characterId.find(c.id),
@@ -104,23 +184,13 @@ export function floorPlace(
       b.logic?.doors.some((d) => inDoorway(d, at, 0.5)) ||
       cargo.some((c) => Math.abs(c.x - u) < 1 && Math.abs(c.y - v) < 1) ||
       crew.some((c) => Math.hypot(c.localX - u, c.localY - v) < 0.8) ||
-      !canOccupyDeck(
-        frame,
-        { shipId, deckId: deck.id, position: [u, v] },
-        0.5,
-      ) ||
-      placeKeptForBeam(
-        db,
-        shipId,
-        deck.id,
-        { x, y, width: 1, height: 1 },
-        check,
-      )
+      !canOccupyDeck(frame, { shipId, deckId, position: [u, v] }, 0.5) ||
+      placeKeptForBeam(db, shipId, deckId, { x, y, width: 1, height: 1 }, check)
     )
       return;
-    return { at, x, y, deckId: deck.id };
+    return { at, x, y, deckId };
   };
-  if (check) return check.deckId === deck.id ? free(check.at) : undefined;
+  if (check) return check.deckId === deckId ? free(check.at) : undefined;
   const grid = prefabCargoGrids(b.doc).find(
     (g) => g.room === chamber.room,
   )?.rect;
@@ -132,6 +202,17 @@ export function floorPlace(
       for (let v = y0 + 0.5; v <= y1 - 0.5; v++) {
         yield [u, v] as P2;
       }
+    // A fitted drive can cover the whole grid. Look for a row alongside
+    // either end, still inside this chamber, one lattice unit off the casing.
+    const drive =
+      grid && frame.obstacles.find((o) => o.id === "jump-drive:drive");
+    if (!drive) return;
+    const ys = drive.vertices.map((p) => p[1]),
+      gap = 0.5 + 1 / 16;
+    for (const v of [Math.min(...ys) - gap, Math.max(...ys) + gap]) {
+      if (v - 0.5 < chamber.bounds[1] || v + 0.5 > chamber.bounds[3]) continue;
+      for (let u = x0 + 0.5; u <= x1 - 0.5; u++) yield [u, v] as P2;
+    }
   };
   for (const at of positions()) {
     const place = free(at);
@@ -139,16 +220,11 @@ export function floorPlace(
   }
   // Ignore moveable cargo on this second pass, retaining the drive,
   // tank, deck walls and other installed machinery.
-  const fixed = ({ id }: { id: string }) => !id.startsWith("ship-cargo:");
-  const empty = {
-    ...frame,
-    obstacles: frame.obstacles.filter(fixed),
-    segments: frame.segments.filter(fixed),
-  };
+  const empty = aboveCargo(frame);
   for (const at of positions())
     if (
       !b.logic?.doors.some((d) => inDoorway(d, at, 0.5)) &&
-      canOccupyDeck(empty, { shipId, deckId: deck.id, position: at }, 0.5)
+      canOccupyDeck(empty, { shipId, deckId, position: at }, 0.5)
     )
       return undefined;
   return null;

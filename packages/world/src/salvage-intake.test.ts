@@ -18,7 +18,12 @@ import { saveCharacter } from "./character-place";
 import { saveShipMotion } from "./ship-place";
 import { shipMotionOf } from "./ship-motion";
 import { floatFree } from "./eva";
-import { floorPlace } from "./salvage-staging";
+import { floorPlace, freightPath } from "./salvage-staging";
+import { prefabWalkFrame } from "@sidereal/sim/prefab-construction";
+import { sweepDeckCircle } from "@sidereal/sim/construction-collision";
+import { jumpDriveDeckObstacles } from "@sidereal/sim/jump-drive-place";
+import { withLines } from "@sidereal/sim/factory-line-designs";
+import type { P2 } from "@sidereal/sim/eva";
 import { FED_WREN_PLAN_PIN, SHIP_PLAN_PINS } from "./prefab-ship-pins";
 import { addCargoCrate, addGridCrate } from "./grid-storage-test-fixture";
 import {
@@ -51,10 +56,53 @@ test(
           doc,
           eva,
           logic,
-          [grid.rect[0], grid.rect[1]],
+          [
+            (grid.rect[0] + grid.rect[2]) / 2,
+            (grid.rect[1] + grid.rect[3]) / 2,
+          ],
           catalog,
         );
         expect(choice, doc.id).toBeDefined();
+        const deck = prefabWalkFrame(doc, catalog);
+        const { entry, way, landing, dest } = choice!;
+        const check = (floor: P2, frame = deck) => {
+          const inbound = freightPath(frame, entry.inside, [], floor);
+          const outbound = way.length
+            ? freightPath(frame, floor, way, dest)
+            : [];
+          expect(inbound, doc.id).toBeDefined();
+          expect(outbound, doc.id).toBeDefined();
+          if (doc.id === "fed.l.bastion-plan" && way.length && frame === deck)
+            expect(outbound).toEqual([
+              [5, -9],
+              [3, -9],
+              [3, -9.5],
+              [1, -9.5],
+              [1, -7],
+            ]);
+          let position = entry.inside;
+          for (const to of [...inbound!, ...outbound!]) {
+            const hit = sweepDeckCircle(
+              frame,
+              { shipId: frame.shipId, deckId: frame.deckId, position },
+              [to[0] - position[0], to[1] - position[1]],
+              0.25,
+            );
+            expect(hit.contacts, doc.id).toEqual([]);
+            expect(hit.exhausted, doc.id).toBe(false);
+            position = to;
+          }
+        };
+        check(landing);
+        if (doc.id === "fed.l.bastion-plan" && way.length)
+          for (const size of ["medium", "large"] as const) {
+            const fitted = withLines(
+              deck,
+              jumpDriveDeckObstacles(doc, catalog, size),
+            );
+            for (const u of [5.5, 6.5, 7.5, 8.5])
+              check([u, size === "large" ? -10.4375 : -7.5625], fitted);
+          }
         const model = evaBodyModel(doc, catalog);
         const walls = [
           { model, pose: { x: 0, y: 0, heading: 0, vx: 0, vy: 0, omega: 0 } },
@@ -578,21 +626,6 @@ test.each([
           });
         expect(db.salvageContainer.id.find(salvageId)).toBeTruthy();
         step(2);
-        if (delivery === "drive") {
-          // The drive occupies every staging tile. Pass directly through
-          // after refill instead of waiting for the crew to clear the hold.
-          expect(lock()).toMatchObject({ phase: "pressurising" });
-          expect([...db.salvageContainer.by_ship.filter(shipId)]).toHaveLength(
-            0,
-          );
-          step(4);
-          step(5);
-          expect(route()).toBeNull();
-          expect([
-            ...db.inventoryItem.by_container.filter("tractor-crate"),
-          ]).toMatchObject([{ quantity: 2 }]);
-          return;
-        }
         if (remote) {
           const landed = "floor:" + salvageId;
           const floor = () =>

@@ -888,8 +888,20 @@ export function prefabWalkRoute(
     draftFurnishings,
     deck,
   );
+  return walkRouteOnDeck(frame, from, to, radiusM, 0.025);
+}
+
+/** Route against a resolved deck, including fitted machinery. A server caller
+ * can use a coarser lattice and limit the search to a short local detour. */
+export function walkRouteOnDeck(
+  frame: DeckCollisionFrame,
+  from: readonly [number, number],
+  to: readonly [number, number],
+  radiusM: number,
+  step: number,
+  limit = Infinity,
+): [number, number][] {
   const pad = radiusM + 0.002;
-  const step = 0.025;
   const loc = (p: readonly [number, number]) => ({
     shipId: frame.shipId,
     deckId: frame.deckId,
@@ -937,8 +949,9 @@ export function prefabWalkRoute(
     const cy = Math.round((p[1] - y0) / step);
     let best: number | undefined;
     let bestD = Infinity;
-    for (let dy = -16; dy <= 16; dy++)
-      for (let dx = -16; dx <= 16; dx++) {
+    const reach = Math.ceil(0.4 / step);
+    for (let dy = -reach; dy <= reach; dy++)
+      for (let dx = -reach; dx <= reach; dx++) {
         const gx = cx + dx;
         const gy = cy + dy;
         if (gx < 0 || gy < 0 || gx >= nx || gy >= ny) continue;
@@ -990,7 +1003,7 @@ export function prefabWalkRoute(
   const done = new Set<number>();
   const h = (i: number) =>
     Math.hypot(at(i)[0] - at(goal)[0], at(i)[1] - at(goal)[1]);
-  while (heap.length) {
+  while (heap.length && done.size < limit) {
     const { i } = pop();
     if (i === goal) break;
     if (done.has(i)) continue;
@@ -1037,6 +1050,8 @@ export function prefabWalkRoute(
         far = j;
         break;
       }
+    if (far === k && !clear(cur, path[far]))
+      throw Error("Route crosses a deck obstruction");
     out.push(path[far]);
     cur = path[far];
     k = far + 1;

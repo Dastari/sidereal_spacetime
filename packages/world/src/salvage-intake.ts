@@ -31,6 +31,7 @@ import {
   receivingDoor,
   routeAround,
   xy,
+  type InnerDoor,
   type PullPath,
   type PullPoint,
   type Wall,
@@ -65,6 +66,7 @@ import {
   batchSize,
   batchTime,
   batchIdle,
+  insidePath,
   floorPlace,
   looseParcel,
   type FloorPlace,
@@ -310,6 +312,7 @@ function plan(salvageId: string, walls: Wall[], start: P2, end: P2, r: number) {
 
 const noCrate = "Make room in a cargo crate.";
 const noFloor = "Clear a metre of floor inside the cargo door.";
+const blockedInside = "Clear the way to the receiving crate.";
 const closedWay = "Open the inner door to the receiving crate.";
 export function startIntake(
   ctx: Context,
@@ -493,7 +496,7 @@ const batchFull = (batch: Route[], now: bigint) =>
 
 type Transfer = {
   controllerId: string;
-  way: { id: string; at: P2 }[];
+  way: InnerDoor[];
   dest: P2;
   topM: number;
   delivering?: boolean;
@@ -512,13 +515,15 @@ function carryInside(
     last = points[points.length - 1];
   let s = Number(departMicros - route.startMicros) / 1e6,
     from = xy(last);
+  const legs = insidePath(ctx, route.shipId, from, transfer.way, transfer.dest);
+  if (!legs) return false;
   points.push(point(from, last.h, s));
   if (transfer.floor) {
     s += lift();
     points.push(point(from, height(), s));
   }
   const pace = insideSpeed();
-  for (const to of [...transfer.way.map((d) => d.at), transfer.dest]) {
+  for (const to of legs) {
     s += distance(from, to) / pace;
     points.push(point(to, Math.max(height(), last.h, transfer.topM), s));
     from = to;
@@ -531,6 +536,7 @@ function carryInside(
     transfer: JSON.stringify({ ...transfer, delivering: true }),
     endMicros: route.startMicros + micros(s + lift()),
   });
+  return true;
 }
 
 /** Once on deck, freight belongs to the ship. Its hoist needs power and
@@ -649,14 +655,17 @@ export function deliverFreight(ctx: Context, limit: number) {
       topM !== transfer.topM
     ) {
       const depart = nextLift.get(key) ?? now;
-      nextLift.set(key, depart + gap);
-      carryInside(
-        ctx,
-        { ...route, revision: b.revision },
-        { ...path, points: [point(origin, 0, 0)] },
-        { ...transfer, way, dest, topM, crateId },
-        depart,
-      );
+      if (
+        carryInside(
+          ctx,
+          { ...route, revision: b.revision },
+          { ...path, points: [point(origin, 0, 0)] },
+          { ...transfer, way, dest, topM, crateId },
+          depart,
+        )
+      )
+        nextLift.set(key, depart + gap);
+      else paused(blockedInside);
       continue;
     }
     const delivery = collectPile(
@@ -805,8 +814,7 @@ export function advanceIntake(
       return "drop";
     if (transfer.delivering && now < route.endMicros) return "wait";
     if (transfer.delivering) return "ready";
-    carryInside(ctx, route, path, transfer);
-    return "wait";
+    return carryInside(ctx, route, path, transfer) ? "wait" : "drop";
   }
   const last = points[points.length - 1],
     front = xy(last);
@@ -925,15 +933,37 @@ export function advanceIntake(
       signalShipLogic(ctx, shipId, controllerId, "return_air");
       return wait(noFloor);
     }
+    // During a single handover the centre of a grid may be occupied
+    // by a fitted drive. Hover over a clear place until air returns.
+    const at = floor?.at ?? landing;
+    let legs = insidePath(ctx, shipId, entry.inside, [], at);
+    if (!legs && way.length && !stage) {
+      const spot = floorPlace(ctx, b, chamber);
+      if (spot) legs = insidePath(ctx, shipId, entry.inside, [], spot.at);
+    }
+    if (!legs) {
+      signalShipLogic(ctx, shipId, controllerId, "return_air");
+      return wait(blockedInside);
+    }
     inside.push(
       point(entry.hatch, last.h, duration * 0.35),
       point(entry.inside, last.h, duration * 0.45),
-      point(
-        floor?.at ?? landing,
-        way.length ? last.h : Math.max(last.h, topM),
-        duration * 0.85,
-      ),
     );
+    const lengths = legs.map((to, i) =>
+      distance(i ? legs[i - 1] : entry.inside, to),
+    );
+    const length = lengths.reduce((a, b) => a + b, 0);
+    let travelled = 0;
+    for (const [i, to] of legs.entries()) {
+      travelled += lengths[i];
+      inside.push(
+        point(
+          to,
+          way.length ? last.h : Math.max(last.h, topM),
+          duration * (0.45 + 0.4 * (length ? travelled / length : 1)),
+        ),
+      );
+    }
     if (way.length) {
       if (floor) inside.push(point(floor.at, 0, duration));
       update(
