@@ -16,10 +16,11 @@ import type { CompiledStation } from "@sidereal/sim/station-structure-core";
 import type { HitSurfaceQuery } from "../hit-surface";
 import { damageOf, paneBetween, type DamageRow } from "./from-server";
 import type { SurfaceMark, SurfaceMarks } from "./index";
+import { drawnGlass } from "./drawn-glass";
 import type { Pane } from "./panes";
 
 type Point = readonly [number, number];
-/** Metres over the floor between which a pane is drawn: the shop windows of stations, and the glass on a half wall in ships. */
+/** Metres over the floor between which a pane is drawn: the shop windows of stations, and in ships until the picture says it. */
 export const STATION_PANE = { low: 1.1, high: 3.2 } as const,
   SHIP_PANE = {
     low: 11 / 16,
@@ -46,19 +47,30 @@ export interface ShipPlan {
   doc: ShipPrefabDocumentV1;
   catalog: PrefabComponentCatalog;
 }
+/** Kits differ in the height of their windows; asked once for each pane of a plan. */
+const heights = new WeakMap<
+  ShipPrefabDocumentV1,
+  Map<string, { low: number; high: number }>
+>();
 export function shipPaneOf(
   { doc, catalog }: ShipPlan,
   on: string,
   id: string,
+  drawn?: TransformNode,
 ): Pane | undefined {
   const wall = id.startsWith("wall-")
     ? deriveInterior(doc, 0, catalog).partitions[Number(id.slice(5))]
     : undefined;
   if (!wall) return;
-  const toShip = prefabToShipMetres(doc);
-  return paneBetween(toShip(wall.a) as Point, toShip(wall.b) as Point, {
-    ...{ id, on, ...SHIP_PANE, kind: "laminated", floor: FLOOR_TOP_M },
-  });
+  const toShip = prefabToShipMetres(doc),
+    pane = paneBetween(toShip(wall.a) as Point, toShip(wall.b) as Point, {
+      ...{ id, on, ...SHIP_PANE, kind: "laminated", floor: FLOOR_TOP_M },
+    });
+  let known = heights.get(doc);
+  if (!known) heights.set(doc, (known = new Map()));
+  const glass = known.get(id) ?? (drawn && drawnGlass(drawn, pane));
+  if (glass) known.set(id, glass);
+  return { ...pane, ...glass };
 }
 
 /** Glass that broke before the eyes of the player, by the name of its sound (#3025). */

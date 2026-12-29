@@ -3324,7 +3324,7 @@ async function buildWorld(
       paneOf: (deckId, on, id) =>
         stationVessel
           ? stationVessel.windowOf(deckId, id)
-          : prefabBinding && shipPaneOf(prefabBinding, on, id),
+          : prefabBinding && shipPaneOf(prefabBinding, on, id, shipRoot),
       surface: (deckId, ...hit) =>
         stationVessel
           ? stationVessel.surface(deckId, ...hit)

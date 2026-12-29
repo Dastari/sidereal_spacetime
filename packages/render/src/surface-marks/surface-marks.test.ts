@@ -11,6 +11,7 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
+import { drawnGlass } from "./drawn-glass";
 import { cutUnder, type Disc, type Strip } from "./cut";
 import { createMarkedPieces, type PlacedMark } from "./pieces";
 import type { Asked } from "./plugin";
@@ -277,6 +278,40 @@ describe("glass that breaks", () => {
       expect(staying / (indices.length / 9)).toBeLessThan(0.5);
     },
   );
+});
+
+describe("the glass as it is drawn", () => {
+  it("is found with its own height, in a ship that lies anywhere", () => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      ship = new TransformNode("ship", scene),
+      glass = new PBRMaterial("glass", scene),
+      window = (x: number, low: number, high: number) => {
+        const size = { width: 1, depth: 0.03, height: high - low };
+        const mesh = CreateBox("window", size, scene);
+        mesh.position.set(x, 0.25 + (low + high) / 2, -3);
+        mesh.parent = ship;
+        mesh.material = glass;
+      };
+    glass.alpha = 0.3;
+    ship.position.set(400, 0, -90);
+    ship.rotation.y = 1.1;
+    window(0.5, 0.2, 1.4);
+    window(1.5, 0.7, 1.6);
+    const pane = (a: number) =>
+      drawnGlass(
+        ship,
+        paneBetween([a, 3], [a + 1, 3], {
+          ...{ id: "p", on: "s", low: 0.69, high: 1.7, floor: 0.25 },
+          kind: "laminated",
+        }),
+      );
+    expect(pane(0)!.low).toBeCloseTo(0.2, 3);
+    expect(pane(0)!.high).toBeCloseTo(1.4, 3);
+    expect(pane(1)!.low).toBeCloseTo(0.7, 3);
+    expect(pane(5)).toBeUndefined();
+    engine.dispose();
+  });
 });
 
 describe("the pieces of safety glass", () => {

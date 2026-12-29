@@ -85,7 +85,8 @@ const VERTEX = `
       // Nothing slides past the sides of the window, where a door or a post stands, nor stays in the wall below it.
       F way=land+drag; F side2=UNI(paneCut).y-0.08;
       F to=piece.x+v.x*way; F past=max(abs(to)-side2,0.0);
-      if (past>0.0) { v.x=(sign(to)*max(side2-0.03-min(past,1.0)*(0.15+0.5*two),0.0)-piece.x)/way; }
+      // Those lie anywhere in its width, or there would be a heap at each end.
+      if (past>0.0) { v.x=(sign(to)*side2*(1.0-min(past*3.0,1.0)*1.1*fract(two*7.3+one*3.1))-piece.x)/way; }
       F least=(${WALL_HALF_M}+0.05+0.16*one)/way;
       if (abs(v.z)<least) { v.z=least*sign(v.z); }
       moved=V3(v.x*(fell+drag*(1.0-exp(-lain/drag))),v.y*fell-4.905*fell*fell,v.z*(fell+drag*(1.0-exp(-lain/drag))));
