@@ -19,6 +19,7 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import { roleSlotMaterial, slotOfMaterialName } from "../prefab-ship/materials";
 import { Shape, type FeelBatch } from "../weapon-feel/batch";
+import { sameLoad, wasSetDown } from "../tractor/way";
 import { chance, oreLook } from "./looks";
 import { loadPieces, type Piece } from "./model";
 
@@ -49,6 +50,11 @@ export interface Find {
   open: boolean;
   /** A beam or a drone has it. */
   taken?: boolean;
+  /** In a beam that leads it round the hull: its height in the scene, and how it is turned. */
+  h?: number;
+  turn?: number;
+  /** Less than 1 while its crate takes it in. */
+  size?: number;
 }
 /** World metres, and how far over the ships. */
 interface Cut {
@@ -302,17 +308,20 @@ export function createFinds(
         }
         if (state) state.find = find;
         else {
-          const from = find.find === "ore" ? cutAt(find.x, find.y) : undefined;
+          const known = wasSetDown(find.id),
+            from =
+              find.find === "ore" && !known ? cutAt(find.x, find.y) : undefined;
           // One that was already open when it came into view does not open again.
           shown.set(
             find.id,
             (state = { find, born: time, from, lid: find.open ? 1 : 0 }),
           );
           // One that was cut off just now comes out of the rock.
-          if (find.find === "ore" && !from) copies.arrive(find.id, oreReady);
+          if (find.find === "ore" && !from && !known)
+            copies.arrive(find.id, oreReady);
         }
-        const seed = chance(find.id),
-          other2 = chance(find.id, 7),
+        const seed = chance(sameLoad(find.id)),
+          other2 = chance(sameLoad(find.id), 7),
           way = state.from
             ? smooth(Math.min(1, (time - state.born) / OUT_S))
             : 1,
@@ -326,7 +335,8 @@ export function createFinds(
         } else state.from = undefined;
         place.set(
           x - origin.x,
-          height + (still ? 0 : 0.16 * Math.sin(time * 0.7 + seed * 9)),
+          find.h ??
+            height + (still ? 0 : 0.16 * Math.sin(time * 0.7 + seed * 9)),
           origin.y - y,
         );
         if (find.find === "ore") {
@@ -380,32 +390,40 @@ export function createFinds(
         let own = crates.get(find.id);
         if (!own) {
           crates.set(find.id, (own = build(find, state.lid > 0)));
-          fades?.arrive(own.root);
+          if (!wasSetDown(find.id)) fades?.arrive(own.root);
           other = true;
         }
         const wasOpen = own.lid !== 0;
         swing(own, state.lid ? LID_OPEN * smooth(state.lid) : 0);
         other ||= wasOpen !== (own.lid !== 0);
-        Quaternion.RotationYawPitchRollToRef(
-          seed * 6.28 + (still ? 0 : time * 0.05),
-          0.16 + (still ? 0 : 0.05 * Math.sin(time * 0.5)),
-          0.12 * (other2 - 0.5),
-          turn,
-        );
+        if (find.turn !== undefined)
+          Quaternion.RotationYawPitchRollToRef(find.turn, 0, 0, turn);
+        else
+          Quaternion.RotationYawPitchRollToRef(
+            seed * 6.28 + (still ? 0 : time * 0.05),
+            0.16 + (still ? 0 : 0.05 * Math.sin(time * 0.5)),
+            0.12 * (other2 - 0.5),
+            turn,
+          );
         own.root.position.copyFrom(place);
         own.root.rotationQuaternion = (
           own.root.rotationQuaternion ?? new Quaternion()
         ).copyFrom(turn);
+        own.root.scaling.setAll(find.size ?? 1);
         // No mining beacon in front of the hands of the person catching it.
         if (find.id.startsWith("load:")) continue;
         const share = shareOf(own.root);
         // Two short blinks, then dark for a while; an empty crate does not call any more.
         const beat = (time + seed) % 1.8,
-          on = still
-            ? 0.75
-            : beat < 0.16 || (beat > 0.3 && beat < 0.46)
-              ? 1
-              : 0.16;
+          // Found: in the beam of a ship it only glows.
+          on =
+            find.h !== undefined
+              ? 0.1
+              : still
+                ? 0.75
+                : beat < 0.16 || (beat > 0.3 && beat < 0.46)
+                  ? 1
+                  : 0.16;
         if (state.lid < 0.5) {
           LAMP.rotateByQuaternionToRef(turn, place).addInPlace(
             own.root.position,

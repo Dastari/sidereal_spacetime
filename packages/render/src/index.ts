@@ -234,6 +234,8 @@ import {
   type SalvageDroneSceneState,
 } from "./salvage-drones";
 export type { SalvagePileSceneState } from "./salvage-piles";
+import { createTractor, type TractorSceneState } from "./tractor";
+export type { TractorSceneState } from "./tractor";
 export type { SensorPing } from "./sensor-ping";
 import { createMining, type MiningSceneState } from "./mining";
 export type { MiningBeamSceneState, MiningSceneState } from "./mining";
@@ -784,6 +786,8 @@ export type SceneState = {
   salvagePiles?: readonly SalvagePileSceneState[];
   /** Mining lasers that are on, and the rocks that have lost ore. */
   mining?: MiningSceneState;
+  /** Tractor projectors, and what they lead into a hold (#3030). Without it all is drawn as before. */
+  tractor?: TractorSceneState;
   salvageDrones?: readonly SalvageDroneSceneState[];
   /** How far the beam of the suit or of the flown ship reaches a pile. None: no beam. */
   salvageReachM?: number;
@@ -4470,7 +4474,10 @@ async function buildWorld(
       // the leaves still finish their stroke inside the airlock cycle window.
       dt: vesselPresented ? Math.min(engine.getDeltaTime() / 1000, 1) : 1,
       cycle: state.airlockCycle ?? null,
-      actors: bodiesOnDeck(),
+      actors:
+        tractor && state.mountShipId
+          ? [...bodiesOnDeck(), ...tractor.atDoors(state.mountShipId)]
+          : bodiesOnDeck(),
       cyclingBodies: (state.evaBodies ?? [])
         .filter((b) => b.eva?.cycling)
         .map((b) => ({ x: b.localX, y: b.localY })),
@@ -5073,6 +5080,11 @@ async function buildWorld(
       frameStarted,
       state,
     );
+    if (state.tractor || tractor)
+      (tractor ??= createTractor(scene, () => {
+        fastSnapshot?.invalidate();
+        flightActiveSet.invalidate();
+      })).begin(state.tractor, shipNode, displayed, Date.now(), dt);
     salvagePiles.update(
       state.salvagePiles ?? [],
       displayed,
@@ -5084,6 +5096,7 @@ async function buildWorld(
         floorY: avatar.position.y,
       },
       new Set(state.salvageDrones?.map(({ salvageId }) => salvageId)),
+      tractor?.lifted,
     );
     // In the tunnel the place the ship left is not around it any more (#3043).
     const left = jumpNow()?.phase === "travel";
@@ -5098,7 +5111,10 @@ async function buildWorld(
       state.shipPacts ?? [],
       pixelsPerM(),
     );
-    salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
+    salvageDrones.update(
+      ...([state.salvageDrones, displayed, dt, Date.now()] as const),
+      tractor?.lifted,
+    );
     if (showSensorPings()) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -5136,7 +5152,9 @@ async function buildWorld(
           shieldImpacts: state.shieldImpacts ?? [],
           stationField: docks.field,
           stationMounts: docks.mounts,
-          tools: mining.tools,
+          tools: tractor?.tools.length
+            ? [...mining.tools, ...tractor.tools]
+            : mining.tools,
           pixelsPerM: pixelsPerM(),
           struck,
           detail: fightDetail(renderQuality),
@@ -5155,6 +5173,11 @@ async function buildWorld(
       pixelsPerM(),
       plainMining,
     );
+    tractor?.draw(shipNode, pixelsPerM(), {
+      plain: !!state.reducedMotion,
+      detail: plainMining && !state.reducedMotion ? 0 : 1,
+      open: state.interior && vesselPresented ? state.mountShipId : undefined,
+    });
     step?.("updateCombatMs");
     if (lightLamps(bodies, dt, frameStarted / 1000)) {
       flightActiveSet.invalidate();
@@ -5518,6 +5541,12 @@ async function buildWorld(
     },
     environment.rockFades,
   );
+  let tractor: ReturnType<typeof createTractor> | undefined;
+  /** The ship as it stands in this picture, from outside or from inside. */
+  const shipNode = (id: string) =>
+    id === state.mountShipId && vesselPresented && prefabBinding
+      ? shipRoot
+      : remoteShips?.activationTarget(id)?.root;
   const pixelsPerM = () =>
     engine.getRenderHeight() /
     (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2));
@@ -7403,6 +7432,7 @@ async function buildWorld(
       evaCollars.dispose();
       evaTethers.dispose();
       salvagePiles.dispose();
+      tractor?.dispose();
       mining.dispose();
       salvageDrones.dispose();
       evaCrew?.dispose();

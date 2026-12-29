@@ -468,6 +468,8 @@ import {
   salvageOnDeck,
   salvageTips,
 } from "./salvage";
+import { minedFind } from "./mining-scene";
+import { tractorForScene, tractorNotice } from "./tractor-scene";
 import { miningLasers } from "@sidereal/sim/mining";
 import { activeMiningNotice, shipMiningTips } from "./mining";
 import { miningForScene } from "./mining-scene";
@@ -4274,6 +4276,7 @@ export default function App({
         ? SHIP_AWAY_NOTICE
         : undefined) ??
       batteryNews ??
+      tractorNotice(c?.db, actor?.shipId) ??
       activeMiningNotice(c?.db, actor?.shipId) ??
       (outsideViewHint && !outsideView ? OUTSIDE_VIEW_HINT : undefined) ??
       airlockNotice(logicRows, logicShipId, logicModel, aboardPoint) ??
@@ -8432,6 +8435,28 @@ export default function App({
               )?.entries.find(({ id }) => "line:" + id === mount)?.hatch,
           )
         : [];
+    const pilesHere = [
+        ...salvagePiles,
+        ...(ready && c && actor?.connected && !evaBody && actor.shipId
+          ? salvageOnDeck(c.db, actor.shipId, deckHere).map((p) => ({
+              id: p.id,
+              x: p.x,
+              y: p.y,
+              theme: p.theme || "federation",
+              debris: p.debris || "",
+              local: true,
+              // What a beam has set down keeps the look that it had outside.
+              ...(p.pullPath && minedFind(p)),
+            }))
+          : []),
+      ],
+      tractor =
+        ready && c && actor?.connected
+          ? tractorForScene(
+              ...([c.db, pilesHere, evaShipPose, salvageBeams] as const),
+              (id) => selectedObject === PREFAB_OBJECT_PREFIX + "mount:" + id,
+            )
+          : undefined;
     const salvageDrones =
       ready && c && actor?.connected
         ? salvageDronesForScene(c.db, evaShipPose, salvageBays)
@@ -8826,19 +8851,8 @@ export default function App({
               shapes: [...(c.db.nearbyRockShapes?.iter() ?? [])],
             })
           : undefined,
-      salvagePiles: [
-        ...salvagePiles,
-        ...(ready && c && actor?.connected && !evaBody && actor.shipId
-          ? salvageOnDeck(c.db, actor.shipId, deckHere).map((p) => ({
-              id: p.id,
-              x: p.x,
-              y: p.y,
-              theme: p.theme || "federation",
-              debris: p.debris || "",
-              local: true,
-            }))
-          : []),
-      ],
+      salvagePiles: pilesHere,
+      tractor,
       salvageDrones,
       salvageReachM: evaBody
         ? TRACTOR_BEAM_LIMITS.maxRangeM
