@@ -2873,6 +2873,16 @@ export const HangarGuestName = __t.object("HangarGuestName", {
 });
 export type HangarGuestName = __Infer<typeof HangarGuestName>;
 
+export const HullMarksShown = __t.object("HullMarksShown", {
+  id: __t.string(),
+  shipId: __t.string(),
+  side: __t.string(),
+  get marks() {
+    return __t.array(SurfaceImpact);
+  },
+});
+export type HullMarksShown = __Infer<typeof HullMarksShown>;
+
 export const HullPlanReceipt = __t.object("HullPlanReceipt", {
   id: __t.string(),
   characterId: __t.string(),
@@ -5225,6 +5235,16 @@ export const SalvageContainer = __t.object("SalvageContainer", {
 });
 export type SalvageContainer = __Infer<typeof SalvageContainer>;
 
+export const SalvageDoor = __t.object("SalvageDoor", {
+  key: __t.string(),
+  shipId: __t.string(),
+  doorId: __t.string(),
+  controllerId: __t.string(),
+  revision: __t.u64(),
+  closeMicros: __t.u64(),
+});
+export type SalvageDoor = __Infer<typeof SalvageDoor>;
+
 export const SalvageExpiryCursor = __t.object("SalvageExpiryCursor", {
   id: __t.u32(),
   skipCount: __t.u64(),
@@ -5236,6 +5256,20 @@ export const SalvageExpirySchedule = __t.object("SalvageExpirySchedule", {
   expiresMicros: __t.u64(),
 });
 export type SalvageExpirySchedule = __Infer<typeof SalvageExpirySchedule>;
+
+export const SalvageIntake = __t.object("SalvageIntake", {
+  salvageId: __t.string(),
+  shipId: __t.string(),
+  revision: __t.u64(),
+  characterId: __t.string(),
+  doorId: __t.string(),
+  startMicros: __t.u64(),
+  endMicros: __t.u64(),
+  path: __t.string(),
+  notice: __t.string(),
+  transfer: __t.string(),
+});
+export type SalvageIntake = __Infer<typeof SalvageIntake>;
 
 export const SalvageReceipt = __t.object("SalvageReceipt", {
   key: __t.string(),
@@ -8581,6 +8615,71 @@ export const SupplyStock = __t.object("SupplyStock", {
 });
 export type SupplyStock = __Infer<typeof SupplyStock>;
 
+export const SurfaceDamage = __t.object("SurfaceDamage", {
+  id: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  roomId: __t.string(),
+  side: __t.string(),
+  get marks() {
+    return __t.array(SurfaceImpact);
+  },
+  get panes() {
+    return __t.array(SurfaceImpact);
+  },
+  visibleFrame: __t.string(),
+  openFrame: __t.string(),
+  dueMs: __t.f64(),
+  get gaps() {
+    return __t.array(SurfaceOpening);
+  },
+});
+export type SurfaceDamage = __Infer<typeof SurfaceDamage>;
+
+export const SurfaceDamageSeen = __t.object("SurfaceDamageSeen", {
+  id: __t.string(),
+  shipId: __t.string(),
+  deckId: __t.string(),
+  roomId: __t.string(),
+  side: __t.string(),
+  get marks() {
+    return __t.array(SurfaceImpact);
+  },
+  get panes() {
+    return __t.array(SurfaceImpact);
+  },
+});
+export type SurfaceDamageSeen = __Infer<typeof SurfaceDamageSeen>;
+
+export const SurfaceImpact = __t.object("SurfaceImpact", {
+  targetId: __t.string(),
+  kind: __t.string(),
+  weaponId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  z: __t.f64(),
+  nx: __t.f64(),
+  ny: __t.f64(),
+  nz: __t.f64(),
+  hits: __t.u16(),
+  atMs: __t.f64(),
+  expiresMs: __t.f64(),
+});
+export type SurfaceImpact = __Infer<typeof SurfaceImpact>;
+
+export const SurfaceOpening = __t.object("SurfaceOpening", {
+  targetId: __t.string(),
+  edgeId: __t.string(),
+  roomA: __t.string(),
+  roomB: __t.string(),
+  ax: __t.f64(),
+  ay: __t.f64(),
+  bx: __t.f64(),
+  by: __t.f64(),
+  sillM: __t.f64(),
+});
+export type SurfaceOpening = __Infer<typeof SurfaceOpening>;
+
 export const SystemBody = __t.object("SystemBody", {
   id: __t.string(),
   systemId: __t.string(),
@@ -9289,6 +9388,9 @@ export const VisibleSalvageContainerStatus = __t.object("VisibleSalvageContainer
   pullSeconds: __t.f64(),
   oreRock: __t.string(),
   looseKg: __t.f64(),
+  pullPath: __t.string(),
+  pullStartMicros: __t.u64(),
+  pullNotice: __t.string(),
 });
 export type VisibleSalvageContainerStatus = __Infer<typeof VisibleSalvageContainerStatus>;
 
@@ -9623,6 +9725,9 @@ export type VisibleStationShops = __Infer<typeof VisibleStationShops>;
 
 export const VisibleStations = __t.object("VisibleStations", {});
 export type VisibleStations = __Infer<typeof VisibleStations>;
+
+export const VisibleSurfaceDamage = __t.object("VisibleSurfaceDamage", {});
+export type VisibleSurfaceDamage = __Infer<typeof VisibleSurfaceDamage>;
 
 export const VisibleTractorBeamLinkStatus = __t.object("VisibleTractorBeamLinkStatus", {
   characterId: __t.string(),

@@ -67,6 +67,18 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
     gone = 0,
     rim: DirectionalLight | undefined;
   const forward = new Vector3();
+  function makeRim() {
+    if (rim) return rim;
+    const { colour, shine } = DARK_ROOM.rim;
+    rim = new DirectionalLight("cabin-rim", Vector3.Down(), scene);
+    rim.setEnabled(false);
+    rim.diffuse = Color3.FromArray(colour);
+    rim.specular = rim.diffuse.scale(shine);
+    rim.shadowEnabled = false;
+    protectPbrLight(rim, 1);
+    rimPeople();
+    return rim;
+  }
   /** Only people and gear on the floor get the rim, and only while the rooms are dark. */
   function rimPeople() {
     if (!rim) return;
@@ -80,15 +92,7 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
   }
   /** `unlit`: how far the ship has lost all power. */
   function dim(amount: number, unlit = 0) {
-    if (amount && !rim) {
-      const { colour, shine } = DARK_ROOM.rim;
-      rim = new DirectionalLight("cabin-rim", Vector3.Down(), scene);
-      rim.diffuse = Color3.FromArray(colour);
-      rim.specular = rim.diffuse.scale(shine);
-      rim.shadowEnabled = false;
-      protectPbrLight(rim, 1);
-      rimPeople();
-    }
+    if (amount) makeRim();
     if (rim && amount) {
       // From behind the subject, whichever way the camera looks.
       scene.activeCamera?.getDirectionToRef(
@@ -406,6 +410,27 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
         mesh._resyncLightSources();
       }
       return true;
+    },
+    /** The same for the light of a ship without power, which shines on people from one more side: the shader of a
+     * dressed crew mesh for it. Returns its lamps then, or nothing when there is nothing to prepare. */
+    prepareDark(shown: AbstractMesh): readonly Light[] | undefined {
+      const mesh = shown instanceof InstancedMesh ? shown.sourceMesh : shown;
+      if (mesh.isDisposed() || !mesh.getTotalVertices() || !covered.has(mesh))
+        return undefined;
+      const light = makeRim(),
+        { material } = mesh;
+      if (!material || mesh.lightSources.includes(light)) return undefined;
+      const everyCall = material.checkReadyOnEveryCall;
+      try {
+        mesh.lightSources.push(light);
+        mesh._markSubMeshesAsLightDirty();
+        material.checkReadyOnEveryCall = true;
+        mesh.isReady(true);
+        return [...mesh.lightSources];
+      } finally {
+        material.checkReadyOnEveryCall = everyCall;
+        mesh._resyncLightSources();
+      }
     },
     refresh() {
       // F3 just reapplied the preferred finish, including an explicit OFF.

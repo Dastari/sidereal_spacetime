@@ -1,3 +1,5 @@
+import { sharedPane } from "./surface-damage-smoke";
+import type { visitorRoomsSmoke } from "./visitor-rooms-smoke";
 import { SHIP_ROLES } from "../packages/sim/src/passenger-admission";
 /**
  * Visibility leak smoke (wiki `Architecture/Visibility and Interest Management`, hard rules 2 and
@@ -74,6 +76,15 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
     "shipId",
   ],
   visibleShipSystemEffects: ["power", "shipId"],
+  visibleSurfaceDamage: [
+    "deckId",
+    "id",
+    "marks",
+    "panes",
+    "roomId",
+    "shipId",
+    "side",
+  ],
   visibleShipWounds: ["shipId", "wounds"],
   nearShipWounds: ["shipId", "wounds"],
   nearMissiles: MISSILE_COLUMNS,
@@ -215,6 +226,8 @@ const PRIVATE_TABLES = [
   "factory_crane",
   "station_crane_orders",
   "scanner_mark_key",
+  "salvage_door",
+  "salvage_intake",
   "ship_sensor_ping",
   "ship_sensor_returns",
   "ship_sensor_window",
@@ -240,6 +253,8 @@ const PRIVATE_TABLES = [
   "ship_power_meter",
   "ship_ping_charge",
   "room_fire",
+  "surface_damage",
+  "hull_marks_shown",
   "fire_spray",
   "ship_instruments",
   "ship_reactor_start",
@@ -747,6 +762,46 @@ export async function visibilityLeakSmoke(options: {
     // every view. Removing ownership must end delivery even with the report left.
     const write = (query: string) =>
       operatorSql(options.host, options.database, query);
+    // A visitor can follow the incoming load just through the threshold.
+    // Its crate, the item and the pilot's reason for waiting stay private.
+    const pile = crypto.randomUUID(),
+      item = crypto.randomUUID();
+    const here = { x: motion.x + 25, y: motion.y },
+      cell = spatialCell(here);
+    const payload = JSON.stringify({
+      shipId: ownShip.id,
+      mountId: "tractor",
+      kind: "beam",
+      doorId: "hold-outer",
+      phase: "inside",
+      points: [3, 2, 1, 0].map((x, s) => ({ x, y: 0, h: 1, s })),
+    });
+    const load = () => spy.db.visibleSalvageContainers.id.find(pile);
+    try {
+      write(
+        `INSERT INTO inventory_item (id, character_id, definition_id, container_id, equipment_slot, x, y, rotated, quantity, grade) VALUES ('${item}', '', 'medkit', '${pile}', '', 0, 0, false, 1, 1)`,
+      );
+      write(
+        `INSERT INTO salvage_container (id,kind,source_id,source_name,system_id,ship_id,deck_id,x,y,cell_x,cell_y,container_id,expires_micros,revision,theme,debris) VALUES ('${pile}','loot_crate','','Smoke','${motion.systemId}','','',${here.x},${here.y},${cell.cellX},${cell.cellY},'${pile}',${(Date.now() + 600000) * 1000},1,'','')`,
+      );
+      write(
+        `INSERT INTO salvage_intake (salvage_id,ship_id,revision,character_id,door_id,start_micros,end_micros,path,notice,transfer) VALUES ('${pile}','${ownShip.id}',1,'${actor.id}','hold-outer',1,2,'${payload}','Seal suits','')`,
+      );
+      await wait(() => !!load()?.pullPath, "visitor sees the tow");
+      assert.equal(load()!.pullNotice, "");
+      assert.equal(JSON.parse(load()!.pullPath).points.length, 3);
+      assert(
+        ![...spy.db.visibleSalvageItems.iter()].some((row) => row.id === item),
+      );
+      write(
+        `UPDATE salvage_container SET x=500000, cell_x=500000 WHERE id='${pile}'`,
+      );
+      await wait(() => !load(), "leaving sight removes the tow");
+    } finally {
+      write(`DELETE FROM salvage_intake WHERE salvage_id='${pile}'`);
+      write(`DELETE FROM salvage_container WHERE id='${pile}'`);
+      write(`DELETE FROM inventory_item WHERE id='${item}'`);
+    }
     // Same open subscription throughout. A visible ship does not give the
     // observer its exact pulse origin if it emitted far out of sight.
     const erasePing = () =>
@@ -1339,9 +1394,9 @@ export async function visitorRepairSmoke(
   host: DbConnection,
   spy: DbConnection,
   shipId: string,
-  write: (statement: string) => void,
-  wait: (check: () => boolean, label: string) => Promise<void>,
+  fixture: Parameters<typeof visitorRoomsSmoke>[0],
 ) {
+  const { write, wait } = fixture;
   const actor = [...spy.db.ownCharacters.iter()][0]!;
   const deckId = [...spy.db.ownConstructionLocation.iter()][0]!.deckId;
   const marker = "private-equipment-" + crypto.randomUUID();
@@ -1414,6 +1469,7 @@ export async function visitorRepairSmoke(
   await wait(() => !helm() && guns(), "gunner loses helm and reads guns");
   await rights(SHIP_ROLES.Guest);
   await wait(() => !helm() && !guns(), "guest loses both");
+  const afterLeaving = await sharedPane(host, spy, fixture);
   const grant = pass();
   await host.reducers.revokeShipPassenger({
     grantId: grant.id,
@@ -1427,6 +1483,7 @@ export async function visitorRepairSmoke(
       ) && !rows().length,
     "leave ends room and cut access",
   );
+  await afterLeaving();
   write(
     `UPDATE ship_service_route SET revision = 2 WHERE key = '${shipId}/${marker}'`,
   );

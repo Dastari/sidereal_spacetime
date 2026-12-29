@@ -1402,6 +1402,8 @@ export interface WebGPUPipelinePrewarmController {
     tag: WebGPUPipelinePrewarmTag,
     effects: readonly (Effect | null | undefined)[],
     lights: readonly Light[],
+    /** Whoever has more than one variant of a mesh gives the others a name. */
+    name?: string,
   ): number;
   /** Check if every eligible mesh has ready WebGPU pipelines for `texture`, enqueuing misses asynchronously. */
   ensureTargetReady(
@@ -1684,14 +1686,24 @@ export function createWebGPUPipelinePrewarm(
     ShadowGenerator,
     ReturnType<typeof arrivalPass>
   >();
-  const variantPass: Extract<ExtraPass, { kind: "variant" }> = {
-    kind: "variant",
-    lights: [],
-    effects: [],
-    queued: new Set(),
-    warmed: new WeakMap(),
-    settled: new WeakMap(),
-    settledEpoch: 0,
+  type VariantPass = Extract<ExtraPass, { kind: "variant" }>;
+  const variantPasses = new Map<string, VariantPass>();
+  const variantPassOf = (name: string) => {
+    let pass = variantPasses.get(name);
+    if (!pass)
+      variantPasses.set(
+        name,
+        (pass = {
+          kind: "variant",
+          lights: [],
+          effects: [],
+          queued: new Set(),
+          warmed: new WeakMap(),
+          settled: new WeakMap(),
+          settledEpoch: 0,
+        }),
+      );
+    return pass;
   };
 
   const ensurePassEpoch = (pass: ExtraPass) => {
@@ -1977,9 +1989,11 @@ export function createWebGPUPipelinePrewarm(
       settleEpoch++;
       warmed = new WeakMap<AbstractMesh, string>();
       settled = new WeakMap<AbstractMesh, string>();
-      variantPass.warmed = new WeakMap<AbstractMesh, string>();
-      variantPass.settled = new WeakMap<AbstractMesh, string>();
-      variantPass.settledEpoch = settleEpoch;
+      for (const pass of variantPasses.values()) {
+        pass.warmed = new WeakMap<AbstractMesh, string>();
+        pass.settled = new WeakMap<AbstractMesh, string>();
+        pass.settledEpoch = settleEpoch;
+      }
     }
     prePassSeen ||= target.mrt;
     if (idle) return 0;
@@ -2386,11 +2400,12 @@ export function createWebGPUPipelinePrewarm(
       return added;
     },
 
-    enqueueOutsideVariant(mesh, tag, effects, lights) {
+    enqueueOutsideVariant(mesh, tag, effects, lights, name = "outside") {
       if (!supported || disposed || !prefs.prewarmEnabled) return 0;
       if (!effects.length || !effects.some((e) => e?.isReady())) return 0;
+      const variantPass = variantPassOf(name);
       ensurePassEpoch(variantPass);
-      const pass: Extract<ExtraPass, { kind: "variant" }> = {
+      const pass: VariantPass = {
         kind: "variant",
         lights,
         effects,
@@ -2673,9 +2688,11 @@ export function createWebGPUPipelinePrewarm(
       settleEpoch++;
       warmed = new WeakMap<AbstractMesh, string>();
       settled = new WeakMap<AbstractMesh, string>();
-      variantPass.warmed = new WeakMap<AbstractMesh, string>();
-      variantPass.settled = new WeakMap<AbstractMesh, string>();
-      variantPass.settledEpoch = settleEpoch;
+      for (const pass of variantPasses.values()) {
+        pass.warmed = new WeakMap<AbstractMesh, string>();
+        pass.settled = new WeakMap<AbstractMesh, string>();
+        pass.settledEpoch = settleEpoch;
+      }
     },
 
     fallback,
@@ -2732,7 +2749,7 @@ export function createWebGPUPipelinePrewarm(
       queue.length = 0;
       queuedMeshes.clear();
       landing.queued.clear();
-      variantPass.queued.clear();
+      for (const pass of variantPasses.values()) pass.queued.clear();
       inFlightItems.clear();
       pendingByKey.clear();
       failedKeys.clear();

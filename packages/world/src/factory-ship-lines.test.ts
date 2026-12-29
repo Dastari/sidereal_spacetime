@@ -204,8 +204,8 @@ test("it works while the ship is empty, and rests without drawing power", () => 
 test("a ship with a line rests like any other, and wakes when the line starts or stops", () => {
   const resting = () => shipRestOf(db(), shipId)?.power ?? false;
   const loadW = () => db().factoryLoad.lineId.find(line)!.loadW;
-  // Shields and batteries take 40 s to fill.
-  world.stepWorldTicks(900);
+  // Allow up to 90 s for cold shields, gun buffers and the depleted bank to refill.
+  for (let i = 0; i < 72 && !resting(); i++) world.stepWorldTicks(25);
   expect([loadW(), resting()]).toEqual([0, true]);
   supply(1200);
   world.advanceMicros(1_000_000n);

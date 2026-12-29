@@ -713,9 +713,9 @@ export function surfaceMaterial(
 ) {
   const material = new PBRMaterial(name, store.scene);
   material.albedoColor.set(1, 1, 1);
-  applySurfaceFinish(material, "plastic-light");
-  // The shader does this itself, with the fine relief in it.
-  material.enableSpecularAntiAliasing = false;
+  // The shader does the last one itself, with the fine relief in it. It has to stay so when F3 puts the finish on
+  // again: otherwise each of these materials wants another shader in that picture.
+  applySurfaceFinish(material, "plastic-light", { specularAA: false });
   skin?.(material);
   new SurfacePlugin(material, store, tier, !!skin);
   return material;

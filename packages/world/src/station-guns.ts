@@ -5,12 +5,12 @@
  * has switched them on. They never shoot at people on foot, at ships that only
  * pass, across the lanes and berths that the plan keeps clear, or without warning.
  */
+import { weaponPulseJ } from "@sidereal/content/pulse-power";
 import { flightsIn } from "./missile-flight";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import { shipToWorld, worldToShip } from "@sidereal/sim/eva";
 import {
-  laserPulseJ,
   mountOrigin,
   mountTraceRange,
   scanBearing,
@@ -161,7 +161,7 @@ function defend(ctx: Context, stationId: string) {
           id: s.shipId,
         })),
       ];
-      const pulseJ = laserPulseJ(component),
+      const pulseJ = weaponPulseJ(component),
         key = mountSlotKey(shipId, gun.mount);
       for (const { x, y, mark, id } of at) {
         const bearing = scanBearing(source, undefined, arc, { x, y });

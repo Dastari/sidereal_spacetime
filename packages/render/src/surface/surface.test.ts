@@ -539,6 +539,11 @@ describe("one material system", () => {
     ]);
     expect(free).toHaveBeenCalledOnce();
     expect([kept, next].every((mesh) => !mesh.isDisposed())).toBe(true);
+    // And when nothing comes of that.
+    ship.share(rooms);
+    late.drop();
+    ship.dispose();
+    expect(ship.names).not.toContain("mount:late");
     engine.dispose();
   });
 
