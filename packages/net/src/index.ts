@@ -361,6 +361,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownCharacters: "world",
     ownBackground: "world",
     ownChat: "world",
+    ownChatLinks: "world",
     ownActiveCharacter: "world",
     ownShips: "world",
     ownStations: "world",
