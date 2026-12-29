@@ -697,6 +697,14 @@ function install(
     reconcile();
   }
   reconcile();
+  let cachedSnapshot: AntialiasingSnapshot | undefined;
+  let snapRequested: AntialiasingSettings | undefined;
+  let snapActive: Bundle | undefined;
+  let snapPending = false;
+  let snapError: string | undefined;
+  let snapPalettePending = false;
+  let snapPaletteQualified = 0;
+  let snapSkinReset = false;
   return {
     /** With a wave attached the combined scale pass splits back into capture
      * and scale. The camera's current pass list may still show the shortcut. */
@@ -707,7 +715,26 @@ function install(
       };
     },
     snapshot(): AntialiasingSnapshot {
-      return {
+      const hasPending = !!pending;
+      if (
+        cachedSnapshot &&
+        snapRequested === requested &&
+        snapActive === active &&
+        snapPending === hasPending &&
+        snapError === error &&
+        snapPalettePending === bonePaletteStatus.pending &&
+        snapPaletteQualified === bonePaletteStatus.qualified &&
+        snapSkinReset === skinHistoryReset
+      )
+        return cachedSnapshot;
+      snapRequested = requested;
+      snapActive = active;
+      snapPending = hasPending;
+      snapError = error;
+      snapPalettePending = bonePaletteStatus.pending;
+      snapPaletteQualified = bonePaletteStatus.qualified;
+      snapSkinReset = skinHistoryReset;
+      cachedSnapshot = {
         requested: { ...requested },
         temporalBonePalettes: {
           pending: bonePaletteStatus.pending,
@@ -729,9 +756,10 @@ function install(
               renderScale: 1,
               fxaa: false,
             },
-        pending: !!pending,
+        pending: hasPending,
         ...(error ? { error } : {}),
       };
+      return cachedSnapshot;
     },
     set,
     reset: () => set({ ...ANTIALIASING_DEFAULTS }),

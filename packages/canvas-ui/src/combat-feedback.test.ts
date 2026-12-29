@@ -195,6 +195,12 @@ it("flashes red for a blow, but not four times a second while the air is bad", (
     // Shot while the breath is still held: that is a blow like any other.
     draw(ui, 640, 480, state(3n, 9_000_000n), () => {});
     expect(flashes).toBe(1);
+    // Repeated paints during the same flash reuse the cached full-screen gradient.
+    draw(ui, 640, 480, state(3n, 9_000_000n), () => {});
+    expect(flashes).toBe(1);
+    // Resizing rebuilds the cached gradient for the new dimensions.
+    draw(ui, 800, 600, state(3n, 9_000_000n), () => {});
+    expect(flashes).toBe(2);
   } finally {
     vi.unstubAllGlobals();
   }

@@ -34,10 +34,74 @@ const MOST_PICTURES = 300;
 const SHARE_MS = 0.5,
   MOST_AT_ONCE = 6;
 const done = new WeakMap<Material, Set<string>>();
+type CheckedWear = {
+  material: Material;
+  role: string | undefined;
+  coloured: boolean;
+  copied: boolean;
+  receiveShadows: boolean;
+  hasVertexAlpha: boolean;
+  vertices: number;
+};
+const checkedMeshes = new WeakMap<AbstractMesh, CheckedWear[]>();
+
+function alreadyChecked(
+  mesh: AbstractMesh,
+  from: Mesh,
+  material: Material,
+  role: string | undefined,
+  coloured: boolean,
+  copied: boolean,
+): boolean {
+  const list = checkedMeshes.get(mesh);
+  if (!list) return false;
+  const receiveShadows = from.receiveShadows;
+  const hasVertexAlpha = from.hasVertexAlpha;
+  const vertices = from.getTotalVertices();
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (
+      e.material === material &&
+      e.role === role &&
+      e.coloured === coloured &&
+      e.copied === copied &&
+      e.receiveShadows === receiveShadows &&
+      e.hasVertexAlpha === hasVertexAlpha &&
+      e.vertices === vertices
+    )
+      return true;
+  }
+  return false;
+}
+
+function markChecked(
+  mesh: AbstractMesh,
+  from: Mesh,
+  material: Material,
+  role: string | undefined,
+  coloured: boolean,
+  copied: boolean,
+) {
+  let list = checkedMeshes.get(mesh);
+  if (!list) {
+    list = [];
+    checkedMeshes.set(mesh, list);
+  }
+  list.push({
+    material,
+    role,
+    coloured,
+    copied,
+    receiveShadows: from.receiveShadows,
+    hasVertexAlpha: from.hasVertexAlpha,
+    vertices: from.getTotalVertices(),
+  });
+}
 
 export function paintAhead(scene: Scene) {
   const waiting: Wears[] = [],
     budget = shaderBudget(scene);
+  let head = 0;
   let now: { stand: Mesh; from: Mesh; copied: boolean } | undefined,
     pictures = 0;
   const end = () => {
@@ -48,25 +112,51 @@ export function paintAhead(scene: Scene) {
     const from = mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh,
       material = other ?? from.material;
     if (!(from instanceof Mesh) || !material || from.isDisposed()) return;
-    const copied = mesh !== from,
-      sizes = new Map<string, number>();
-    for (const kind of from.getVerticesDataKinds()) {
+    const copied = mesh !== from;
+    if (alreadyChecked(mesh, from, material, role, coloured, copied)) return;
+    const kinds = from.getVerticesDataKinds();
+    kinds.sort();
+    let hasColor = false;
+    let key = `${copied ? 1 : 0}|${from.receiveShadows ? 1 : 0}|${from.hasVertexAlpha ? 1 : 0}|${role ?? ""}`;
+    const sizeKinds: string[] = [];
+    const sizeValues: number[] = [];
+    for (let i = 0; i < kinds.length; i++) {
+      const kind = kinds[i];
       const buffer = from.getVertexBuffer(kind) as VertexBuffer | null;
-      if (buffer && !buffer.getIsInstanced()) sizes.set(kind, buffer.getSize());
+      if (buffer && !buffer.getIsInstanced()) {
+        const size = buffer.getSize();
+        sizeKinds.push(kind);
+        sizeValues.push(size);
+        if (kind === VertexBuffer.ColorKind) hasColor = true;
+      }
     }
-    if (coloured && !sizes.has(VertexBuffer.ColorKind))
-      sizes.set(VertexBuffer.ColorKind, 4);
-    const key = JSON.stringify([
-      ...[copied, from.receiveShadows, from.hasVertexAlpha, role],
-      [...sizes].sort(),
-    ]);
+    if (coloured && !hasColor) {
+      // Maintain sorted key order when injecting synthetic color channel.
+      let insertAt = sizeKinds.length;
+      for (let i = 0; i < sizeKinds.length; i++) {
+        if (VertexBuffer.ColorKind < sizeKinds[i]) {
+          insertAt = i;
+          break;
+        }
+      }
+      sizeKinds.splice(insertAt, 0, VertexBuffer.ColorKind);
+      sizeValues.splice(insertAt, 0, 4);
+    }
+    for (let i = 0; i < sizeKinds.length; i++)
+      key += `|${sizeKinds[i]}:${sizeValues[i]}`;
+    markChecked(mesh, from, material, role, coloured, copied);
     let known = done.get(material);
     if (!known) done.set(material, (known = new Set()));
     if (known.has(key)) return;
     known.add(key);
     const stand = canAppear(new Mesh("ship-shader", scene));
-    for (const [kind, size] of sizes)
-      stand.setVerticesData(kind, new Float32Array(3 * size), false, size);
+    for (let i = 0; i < sizeKinds.length; i++)
+      stand.setVerticesData(
+        sizeKinds[i],
+        new Float32Array(3 * sizeValues[i]),
+        false,
+        sizeValues[i],
+      );
     stand.setIndices([0, 1, 2]);
     stand.metadata = { ...stand.metadata, role };
     stand.material = material;
@@ -79,11 +169,29 @@ export function paintAhead(scene: Scene) {
   }
   return {
     ask(wears: readonly Wears[]) {
-      waiting.push(...wears);
+      for (let i = 0; i < wears.length; i++) {
+        const w = wears[i];
+        const from =
+          w.mesh instanceof InstancedMesh ? w.mesh.sourceMesh : w.mesh;
+        const material = w.material ?? from.material;
+        if (!(from instanceof Mesh) || !material || from.isDisposed()) continue;
+        if (
+          alreadyChecked(
+            w.mesh,
+            from,
+            material,
+            w.role,
+            w.coloured,
+            w.mesh !== from,
+          )
+        )
+          continue;
+        waiting.push(w);
+      }
     },
     /** Call in each picture. `urgent` bypasses background pauses once a ship is actually damaged. */
     step(urgent = false) {
-      if (!now && !waiting.length) return;
+      if (!now && head >= waiting.length) return;
       const firstMinute = !urgent && isFirstMinute(scene);
       let remain = Infinity;
       if (!urgent) {
@@ -97,7 +205,7 @@ export function paintAhead(scene: Scene) {
       const begun = performance.now();
       for (let i = 0; i < limit; i++) {
         // One new shader in a picture for everything that prepares some.
-        if ((!now && !waiting.length) || budget.due(priority)) return;
+        if ((!now && head >= waiting.length) || budget.due(priority)) return;
         const started = performance.now();
         look();
         budget.charge(started);
@@ -108,13 +216,18 @@ export function paintAhead(scene: Scene) {
     },
     dispose() {
       waiting.length = 0;
+      head = 0;
       end();
     },
   };
   function look() {
-    while (!now && waiting.length) {
-      now = standIn(waiting.shift()!);
+    while (!now && head < waiting.length) {
+      now = standIn(waiting[head++]!);
       pictures = 0;
+    }
+    if (head >= waiting.length) {
+      waiting.length = 0;
+      head = 0;
     }
     if (!now) return;
     const { stand, from, copied } = now;

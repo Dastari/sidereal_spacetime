@@ -113,15 +113,14 @@ export function rigWorld(node: TransformNode) {
     : node.computeWorldMatrix(true);
 }
 
-/** One synchronous preparation phase. Without a scale history, force the
- * first refresh of each node. Custom callbacks clear the memo. */
-export function createOwnedTransformRefresh(
+/** Reusable synchronous preparation phase that avoids allocating Sets/Arrays per picture. */
+export function createReusableOwnedTransformRefresh(
   casterScales?: WeakMap<Node, number>,
   steadyShip = false,
 ) {
   const visited = new Set<Node>();
   const chain: TransformNode[] = [];
-  return (mesh: Node) => {
+  const run = (mesh: Node) => {
     if (mesh.isDisposed()) return;
     // Crate placements can change independently of the ship. Keep Babylon's
     // bounds refresh on the batch, but let its stock parents stay current.
@@ -164,6 +163,21 @@ export function createOwnedTransformRefresh(
       visited.add(node);
     }
   };
+  return {
+    run,
+    reset() {
+      if (visited.size > 0) visited.clear();
+    },
+  };
+}
+
+/** One synchronous preparation phase. Without a scale history, force the
+ * first refresh of each node. Custom callbacks clear the memo. */
+export function createOwnedTransformRefresh(
+  casterScales?: WeakMap<Node, number>,
+  steadyShip = false,
+) {
+  return createReusableOwnedTransformRefresh(casterScales, steadyShip).run;
 }
 
 /** Refresh the complete shadow-fit list, including disabled banks. */
@@ -303,6 +317,19 @@ export function createShadowCasterTransformCache() {
   const nodes: Node[] = [];
   const parents: (Node | null)[] = [];
   const listed: AbstractMesh[] = [];
+  const seenNodes = new Set<Node>();
+  const banks = new Set<OwnedBank>();
+  const dirtyBanks = new Set<OwnedBank>();
+  const steadyRefresh = createReusableOwnedTransformRefresh(
+    determinants,
+    steadyShip,
+  );
+  const rootRefresh = createReusableOwnedTransformRefresh(determinants, false);
+  const plainRefresh = createReusableOwnedTransformRefresh();
+  const refreshAllCasters = (casters: readonly AbstractMesh[]) => {
+    plainRefresh.reset();
+    for (let i = 0; i < casters.length; i++) plainRefresh.run(casters[i]);
+  };
   function nodesAbove(casters: readonly AbstractMesh[]): readonly Node[] {
     let same = listed.length === casters.length;
     for (let i = 0; same && i < listed.length; i++)
@@ -312,20 +339,21 @@ export function createShadowCasterTransformCache() {
     if (same) return nodes;
     nodes.length = parents.length = 0;
     listed.length = casters.length;
-    const seen = new Set<Node>();
+    seenNodes.clear();
     for (let i = 0; i < casters.length; i++) {
       listed[i] = casters[i];
       if (casters[i].isDisposed()) continue;
       for (
         let node: Node | null = casters[i];
-        node && !seen.has(node);
+        node && !seenNodes.has(node);
         node = node.parent
       ) {
-        seen.add(node);
+        seenNodes.add(node);
         nodes.push(node);
         parents.push(node.parent);
       }
     }
+    seenNodes.clear();
     return nodes;
   }
   function recordDirty(
@@ -397,29 +425,32 @@ export function createShadowCasterTransformCache() {
   return {
     update(casters: readonly AbstractMesh[]): { dirty: boolean } {
       hidden.length = 0;
-      const banks = new Set<OwnedBank>();
-      for (const mesh of casters) {
+      banks.clear();
+      for (let i = 0; i < casters.length; i++) {
+        const mesh = casters[i];
         const bank = ownedBanks.get(mesh);
         if (bank && !bank.disposed && !mesh.isDisposed()) banks.add(bank);
       }
       if (!banks.size) {
-        const refresh = createOwnedTransformRefresh(determinants, steadyShip);
-        for (const mesh of casters)
+        steadyRefresh.reset();
+        for (let i = 0; i < casters.length; i++) {
+          const mesh = casters[i];
           if (!isCasterVisible(mesh)) hidden.push(mesh);
-          else refresh(mesh);
+          else steadyRefresh.run(mesh);
+        }
         return recordDirty(casters, banks);
       }
       // Moving/content-changing banks use the original phase immediately.
       // Inspect only a few owned roots here; avoid leaf qualification overhead
       // on frames where nothing could be skipped.
       let moving = false;
-      const roots = createOwnedTransformRefresh(determinants);
+      rootRefresh.reset();
       for (const bank of banks) {
         let written = false;
         for (let node: Node | null = bank.root; node; node = node.parent) {
           if (!supported(node, "live")) {
             history = new WeakMap();
-            refreshShadowCasterTransforms(casters);
+            refreshAllCasters(casters);
             return recordDirty(casters, banks, true);
           }
           const raw = node as unknown as {
@@ -440,7 +471,7 @@ export function createShadowCasterTransformCache() {
         }
         // The view places the ship again in every frame, mostly at the same
         // place. Only the matrix tells whether that moved anything.
-        if (written && !moving) roots(bank.root);
+        if (written && !moving) rootRefresh.run(bank.root);
         const previous = history.get(bank),
           matrix = bank.root.worldMatrixFromCache.m;
         moving ||= !previous || previous.revision !== bank.revision;
@@ -449,16 +480,23 @@ export function createShadowCasterTransformCache() {
             moving ||= !Object.is(matrix[i], previous.values[i]);
       }
       if (moving) {
-        refreshShadowCasterTransforms(casters);
+        refreshAllCasters(casters);
         for (const bank of banks) {
-          const values = Float64Array.from(bank.root.worldMatrixFromCache.m),
-            token = {};
-          history.set(bank, {
-            values,
-            revision: bank.revision,
-            determinant: bank.root.scalingDeterminant,
-            token,
-          });
+          const matrix = bank.root.worldMatrixFromCache.m;
+          const prev = history.get(bank);
+          if (prev) {
+            for (let i = 0; i < 16; i++) prev.values[i] = matrix[i];
+            prev.revision = bank.revision;
+            prev.determinant = bank.root.scalingDeterminant;
+            prev.token = {};
+          } else {
+            history.set(bank, {
+              values: Float64Array.from(matrix),
+              revision: bank.revision,
+              determinant: bank.root.scalingDeterminant,
+              token: {},
+            });
+          }
           for (
             let node: TransformNode | null = bank.root;
             node;
@@ -481,14 +519,14 @@ export function createShadowCasterTransformCache() {
                 bounds.sub))
         ) {
           history = new WeakMap();
-          refreshShadowCasterTransforms(casters);
+          refreshAllCasters(casters);
           return recordDirty(casters, banks, true);
         }
       }
       // Reuse the checked scales here too. Forcing the shared ship frame
       // for each live caster dirties the bank we just established was still.
-      const refresh = createOwnedTransformRefresh(determinants),
-        dirty = new Set<OwnedBank>();
+      rootRefresh.reset();
+      dirtyBanks.clear();
       for (const bank of banks) {
         let previous = history.get(bank);
         let stale = !previous || previous.revision !== bank.revision;
@@ -501,7 +539,7 @@ export function createShadowCasterTransformCache() {
             !node.isSynchronized() ||
             determinants.get(node) !== node.scalingDeterminant;
         }
-        if (stale) refresh(bank.root);
+        if (stale) rootRefresh.run(bank.root);
         for (
           let node: TransformNode | null = bank.root;
           node;
@@ -513,7 +551,7 @@ export function createShadowCasterTransformCache() {
         if (previous)
           for (let i = 0; i < 16; i++)
             changed ||= !Object.is(matrix[i], previous.values[i]);
-        if (changed) dirty.add(bank);
+        if (changed) dirtyBanks.add(bank);
         if (!previous) {
           previous = {
             values: new Float64Array(16),
@@ -528,16 +566,18 @@ export function createShadowCasterTransformCache() {
         previous.revision = bank.revision;
         previous.determinant = bank.root.scalingDeterminant;
       }
-      if (dirty.size === banks.size) {
-        refreshShadowCasterTransforms(casters);
-        for (const mesh of casters) {
+      if (dirtyBanks.size === banks.size) {
+        refreshAllCasters(casters);
+        for (let i = 0; i < casters.length; i++) {
+          const mesh = casters[i];
           const bank = ownedBanks.get(mesh);
           const token = bank && history.get(bank)?.token;
           if (token) prepared.set(mesh, token);
         }
         return recordDirty(casters, banks);
       }
-      for (const mesh of casters) {
+      for (let i = 0; i < casters.length; i++) {
+        const mesh = casters[i];
         const bank = ownedBanks.get(mesh);
         const token = bank && history.get(bank)?.token;
         if ((!bank || bank.disposed) && !isCasterVisible(mesh)) {
@@ -547,10 +587,10 @@ export function createShadowCasterTransformCache() {
         if (
           !bank ||
           bank.disposed ||
-          dirty.has(bank) ||
+          dirtyBanks.has(bank) ||
           prepared.get(mesh) !== token
         ) {
-          refresh(mesh);
+          rootRefresh.run(mesh);
           if (token) prepared.set(mesh, token);
         }
       }
@@ -562,12 +602,18 @@ export function createShadowCasterTransformCache() {
       if (!hidden.length) return;
       // Hidden skinned parts still contribute their bounds to the light fit.
       // Refresh moved parts even when their outfit is drawn as one mesh.
-      const refresh = createOwnedTransformRefresh(determinants, steadyShip);
-      for (const mesh of hidden) refresh(mesh);
+      steadyRefresh.reset();
+      for (let i = 0; i < hidden.length; i++) steadyRefresh.run(hidden[i]);
       hidden.length = 0;
     },
     dispose() {
       hidden.length = nodes.length = parents.length = listed.length = 0;
+      banks.clear();
+      dirtyBanks.clear();
+      seenNodes.clear();
+      steadyRefresh.reset();
+      rootRefresh.reset();
+      plainRefresh.reset();
       history = new WeakMap();
       hasSnapshot = false;
       lastIds = [];

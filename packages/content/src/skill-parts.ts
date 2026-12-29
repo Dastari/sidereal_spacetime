@@ -43,17 +43,51 @@ const PARTS: Readonly<Record<SkillPart, Part>> = {
   },
   "drone-bay": { name: "a drone bay", kinds: [["drone-bay"]] },
 };
-const kindOf = (component: string) => component.split(".")[0]!;
+const kindOf = (component: string) => {
+  const dot = component.indexOf(".");
+  return dot < 0 ? component : component.slice(0, dot);
+};
 const has = ({ kinds }: Part, components: Iterable<string>) => {
-  const fitted = new Set([...components].map(kindOf));
+  const fitted = new Set<string>();
+  for (const component of components) fitted.add(kindOf(component));
   return kinds.every((group) => group.some((kind) => fitted.has(kind)));
 };
 
 /** What of all this a ship with these components has. */
-export const skillPartsOf = (components: readonly string[]) =>
-  (Object.keys(PARTS) as SkillPart[]).filter((id) =>
-    has(PARTS[id], components),
-  );
+export function skillPartsOf(components: readonly string[]): SkillPart[] {
+  let hasShieldGen = false,
+    hasShieldEmit = false,
+    hasFlak = false,
+    hasGun = false,
+    hasWarp = false,
+    hasDrone = false;
+  for (let i = 0; i < components.length; i++) {
+    const kind = kindOf(components[i]);
+    if (kind === "shield-generator") hasShieldGen = true;
+    else if (kind === "shield-emitter") hasShieldEmit = true;
+    else if (kind === "flak-cannon") {
+      hasFlak = true;
+      hasGun = true;
+    } else if (
+      kind === "autocannon" ||
+      kind === "laser-cannon" ||
+      kind === "railgun" ||
+      kind === "plasma-turret" ||
+      kind === "point-defense" ||
+      kind === "side-cannon"
+    )
+      hasGun = true;
+    else if (kind === "warp-drive") hasWarp = true;
+    else if (kind === "drone-bay") hasDrone = true;
+  }
+  const out: SkillPart[] = [];
+  if (hasShieldGen && hasShieldEmit) out.push("shield");
+  if (hasFlak) out.push("flak");
+  if (hasGun) out.push("guns");
+  if (hasWarp) out.push("jump-drive");
+  if (hasDrone) out.push("drone-bay");
+  return out;
+}
 
 /** Where a player gets one, or undefined while nobody can. */
 function placeOf({ kinds }: Part): string | undefined {

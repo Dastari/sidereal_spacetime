@@ -85,7 +85,7 @@ import {
 } from "./prefab-ship/loose-pieces";
 import type { FurnishingOverride } from "@sidereal/content/wayfarer-furnishings";
 import { cabinLighting, type ParkedCabinLighting } from "./cabin-lighting";
-import { getAuthoredAssetLightSources } from "./authored-asset-lighting";
+import { collectAuthoredAssetLightSources } from "./authored-asset-lighting";
 import { createPbrLightBudget } from "./pbr-light-budget";
 import { LIGHTNING } from "@sidereal/sim/area-hazards";
 import {
@@ -136,7 +136,9 @@ import {
 } from "./construction-instance";
 import {
   createLocalLightBudget,
+  type LocalLightBudgetFrame,
   type LocalLightLimit,
+  type ManagedLocalLight,
 } from "./local-light-budget";
 import { prepareWorldAntialiasing } from "./antialiasing-pipeline";
 import { createTargetView } from "./target-view";
@@ -2599,6 +2601,11 @@ async function buildWorld(
   let temporalAppearance = "";
   let customizedCrew: typeof crew;
   const localLights = createLocalLightBudget();
+  const localLightCandidates: ManagedLocalLight[] = [];
+  const localLightFrame: LocalLightBudgetFrame = {
+    focus: camera.target,
+    maxShadowLights: undefined,
+  };
   if (preferences.lights !== undefined)
     localLights.setLimit(preferences.lights, false);
   // Vessel installation replaces the pointer. Always resolve the current
@@ -4157,14 +4164,14 @@ async function buildWorld(
         kickBack = undefined;
         camera.target.subtractInPlace(viewKick);
         camera.radius = usualRadius;
-        camera.getViewMatrix(true);
+        camera.getViewMatrix();
       };
     }
     camera.minZ = Math.max(0.1, camera.radius * 0.02, clearM);
     camera.maxZ = freePose
       ? Math.max(20_000, camera.radius * 6)
       : Math.max(1600, camera.radius + 1600);
-    if (options.onFrameCamera) camera.getViewMatrix(true);
+    camera.getViewMatrix();
     updateConstructionView?.(camera.position, state.interior);
     if (
       stationVessel?.update(
@@ -4202,7 +4209,6 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       antialiasing.resetHistory();
     }
-    prefabView?.setInterior(state.interior);
     updateInteriorScope();
     // Place bodies and names against this picture’s room list. A guest can
     // reveal or lose sight of a crewmate on this very frame.
@@ -4450,7 +4456,6 @@ async function buildWorld(
       fields: state.shipLogic?.fields,
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
-    camera.getViewMatrix(true);
     docksNow = state.practice ? undefined : options.sharedWorld?.docks?.();
     if (docksNow) {
       const wounds = sharedShips
@@ -4654,23 +4659,30 @@ async function buildWorld(
     mark?.("other");
     state.starAudio?.(focusedBodyId ? undefined : environment.starHeard());
     debugFeatures.afterFrame();
-    localGlow.sync();
     const lightingAllowed = scene.lightsEnabled;
-    localLights.update(
-      [
-        ...(fxPlayer?.getLocalLightSources(lightingAllowed) ?? []),
-        ...lighting.getLocalLightSources(lightingAllowed),
-        ...getAuthoredAssetLightSources(scene, lightingAllowed),
-        ...shipEquipment.flatMap((placement) =>
-          placement.lighting.getLocalLightSources(lightingAllowed),
-        ),
-      ],
-      {
-        focus: camera.target,
-        maxShadowLights:
-          renderQuality.shadows === "all" ? undefined : renderQuality.shadows,
-      },
+    localLightCandidates.length = 0;
+    const fxSources = fxPlayer?.getLocalLightSources(lightingAllowed);
+    if (fxSources)
+      for (let i = 0; i < fxSources.length; i++)
+        localLightCandidates.push(fxSources[i]);
+    const lightingSources = lighting.getLocalLightSources(lightingAllowed);
+    for (let i = 0; i < lightingSources.length; i++)
+      localLightCandidates.push(lightingSources[i]);
+    collectAuthoredAssetLightSources(
+      scene,
+      lightingAllowed,
+      localLightCandidates,
     );
+    for (let i = 0; i < shipEquipment.length; i++) {
+      const equipSources =
+        shipEquipment[i].lighting.getLocalLightSources(lightingAllowed);
+      for (let j = 0; j < equipSources.length; j++)
+        localLightCandidates.push(equipSources[j]);
+    }
+    localLightFrame.focus = camera.target;
+    localLightFrame.maxShadowLights =
+      renderQuality.shadows === "all" ? undefined : renderQuality.shadows;
+    localLights.update(localLightCandidates, localLightFrame);
     if (pbrLights.update(camera.target)) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -7366,6 +7378,7 @@ async function buildWorld(
       debugFeatures.dispose();
       disposeConstruction?.();
       prefabView?.dispose();
+      deckLight.dispose();
       disposeConstruction = undefined;
       scene.dispose();
       engine.dispose();

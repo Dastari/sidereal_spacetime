@@ -177,6 +177,14 @@ const componentIndexes = new Map<
   string,
   ReadonlyMap<string, ShipComponentDefinition>
 >();
+const composedIndexes = new WeakMap<
+  object,
+  ReadonlyMap<string, ShipComponentDefinition>
+>();
+const revisionPinIndexes = new Map<
+  string,
+  ReadonlyMap<string, ShipComponentDefinition> | null
+>();
 /**
  * Full catalog definition of a component at the prefab's catalog revision (default: current).
  * The prefab catalog adapter drops envelopes and most stats; instances spawned against an older
@@ -186,10 +194,20 @@ export function prefabComponentDefinition(
   id: string,
   catalogRevision?: string,
 ): ShipComponentDefinition | undefined {
-  if (catalogRevision) {
+  if (catalogRevision && catalogRevision.includes("+")) {
     const composed = composedShipComponentCatalog(catalogRevision);
-    if (composed) return composed.components.find((c) => c.id === id);
+    if (composed) {
+      let index = composedIndexes.get(composed);
+      if (!index) {
+        index = shipComponentIndex(composed);
+        composedIndexes.set(composed, index);
+      }
+      return index.get(id);
+    }
   }
+  const cacheKey = catalogRevision ?? "";
+  let cached = revisionPinIndexes.get(cacheKey);
+  if (cached !== undefined) return cached?.get(id);
   const at = catalogRevision?.match(/@(\d+)$/);
   const revision = (
     at ? Number(at[1]) : SHIP_COMPONENT_CATALOG_REVISION
@@ -197,10 +215,14 @@ export function prefabComponentDefinition(
   const key = String(revision);
   let index = componentIndexes.get(key);
   if (!index) {
-    if (!SHIP_COMPONENT_CATALOG_REVISIONS.includes(revision)) return undefined;
+    if (!SHIP_COMPONENT_CATALOG_REVISIONS.includes(revision)) {
+      if (!cacheKey.includes("+")) revisionPinIndexes.set(cacheKey, null);
+      return undefined;
+    }
     index = shipComponentIndex(buildShipComponentCatalog(revision));
     componentIndexes.set(key, index);
   }
+  if (!cacheKey.includes("+")) revisionPinIndexes.set(cacheKey, index);
   return index.get(id);
 }
 
