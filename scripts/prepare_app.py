@@ -42,6 +42,8 @@ PUBLISHED_RUNTIME = (
     "ship-kit/r002",
     # Relief and paint of the plates of a ship built from layers (#509).
     "ship-structure/r002",
+    # Relief of every material, for the one surface shader (#2969). Loaded only when it is switched on.
+    "surface/r001",
     "ship-objects/r001",
     "ship-objects/freight-r001",
     "ship-objects/freight-far-r002",
