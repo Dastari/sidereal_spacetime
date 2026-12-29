@@ -11,7 +11,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { prefabById } from "@sidereal/content/prefabs";
 import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
-import { createAppearFades } from "../appear-fade";
+import { canAppear, createAppearFades } from "../appear-fade";
 import { farShipSamples, stepDistantHull } from "./compact-exterior";
 import { publishedShipAccessBytes } from "./wayfarer-access-assets";
 import { moldedLightRig } from "../molded-plastic";
@@ -19,6 +19,7 @@ import { formationLights } from "./formation-lights";
 import { configureShipBatches } from "./ship-palette";
 import { bakeHull } from "./distant-hull";
 import {
+  buildProxy,
   loadRemoteExteriorPrototype,
   resolvePublishedExterior,
 } from "./remote-exteriors";
@@ -107,12 +108,21 @@ it.each(["ind.s.shuttle-plan", "fed.s.wren-plan"])(
       const { proxy } = ship.instantiate(new TransformNode("ship", scene), "a"),
         hull = (proxy.getChildMeshes()[0] as InstancedMesh).sourceMesh,
         samples = farShipSamples(scene),
-        [paint, lamp] = samples.meshes;
+        [paint, lamp, proxySample] = samples.meshes;
       expect(hull.material!.name).toBe("formation-relief");
       const { defines } = shaderOf(paint!);
       expect(defines).toContain("#define INSTANCES");
       expect(defines).toContain("#define APPEARS");
       expect(shaderOf(paint!)).toEqual(shaderOf(hull));
+      const proxyFrame = canAppear(
+        new TransformNode("proxy-check-frame", scene),
+      );
+      const [proxyHull] = buildProxy(scene, doc, proxyFrame, "proxy-check");
+      expect(proxyHull).toBeDefined();
+      proxyHull!.receiveShadows = true;
+      moldedLightRig(scene).include([proxyHull!]);
+      proxyHull!.createInstance("proxy-check");
+      expect(shaderOf(proxySample!)).toEqual(shaderOf(proxyHull!));
       // A larger ship has at least three.
       const own = ship.sources.filter(
           (mesh) =>
@@ -127,8 +137,8 @@ it.each(["ind.s.shuttle-plan", "fed.s.wren-plan"])(
         before = all().map((some) => some.length);
       samples.dispose();
       expect(all().map((some) => some.length)).toEqual([
-        before[0]! - 4,
-        before[1]! - 4,
+        before[0]! - 6,
+        before[1]! - 5,
         before[2]! - 1,
       ]);
     } finally {

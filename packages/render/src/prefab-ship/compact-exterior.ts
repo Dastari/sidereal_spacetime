@@ -568,9 +568,21 @@ export function farShipSamples(scene: Scene) {
     },
   );
   like.dispose(false, false);
+  const proxy = new Mesh("far-ship-sample:proxy", scene);
+  proxy.setVerticesData("position", new Float32Array(9));
+  proxy.setVerticesData("normal", new Float32Array(9));
+  proxy.setVerticesData("color", new Float32Array(12));
+  proxy.setIndices(new Uint32Array([0, 1, 2]));
+  proxy.hasVertexAlpha = false;
+  proxy.sideOrientation = Constants.MATERIAL_CounterClockWiseSideOrientation;
+  const proxyPaint = new PBRMaterial("far-ship-sample-proxy", scene);
+  proxyPaint.metallic = 0.24;
+  proxyPaint.roughness = 0.62;
+  proxyPaint.directIntensity = 0.6;
+  proxy.material = proxyPaint;
   canAppear(root).setEnabled(false);
   const lamps = formationLightsSample(scene),
-    meshes = lamps ? [mesh, lamps] : [mesh];
+    meshes = lamps ? [mesh, lamps, proxy] : [mesh, proxy];
   for (const one of meshes) {
     one.parent = root;
     one.receiveShadows = true;
@@ -581,6 +593,7 @@ export function farShipSamples(scene: Scene) {
     meshes,
     dispose() {
       mesh.dispose(false, true);
+      proxy.dispose(false, true);
       lamps?.dispose();
       root.dispose();
     },
