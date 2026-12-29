@@ -208,7 +208,8 @@ export function materialSounds(
     ) {
       let strike = steps[cue];
       if (!strike || (!hit && strike === "small")) return;
-      if (hit?.running && strike === "boot") strike = "run";
+      if (hit?.object === "skin" && strike === "boot") strike = "bare";
+      else if (hit?.running && strike === "boot") strike = "run";
       if (
         !hit &&
         (strike === "tool" || strike === "hull" || strike === "rattle")

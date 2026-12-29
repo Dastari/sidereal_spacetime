@@ -14,6 +14,7 @@ vi.mock("./sample-bank", () => {
   return {
     SAMPLE_CACHE_BYTES: 32_000_000,
     sampleBank: () => ({
+      small: false,
       stored: (url: string) => files.stored.has(url),
       get: (url: string) => {
         if (url.endsWith(".room.opus") || files.cold.has(url)) return;
@@ -1245,6 +1246,11 @@ it("keeps the old cue until both material recordings are ready, with no late dou
     contact: { ...from.contact, surface: "unknown" },
   });
   expect(names()).toEqual(["step.opus", "step.opus", "step.opus"]);
+  // With only one voice left, the pair must fall back as a unit.
+  ctx.currentTime++;
+  sound.play("step", 1, 0, 0, 1, from);
+  expect(names().at(-1)).toBe("step.opus");
+  for (const voice of voices()) voice.onended?.();
   ctx.currentTime++;
   sound.play("step", 1, 0, 0, 1, from);
   expect(names().slice(-2)).toEqual(["boot.opus", "glass.opus"]);
@@ -1323,4 +1329,82 @@ it("layers ballistic and energy strikes on the disclosed material", async () => 
     "casting.opus",
   ]);
   sound.dispose();
+});
+
+it("covers every authored surface with both strengths and fits the phone cache", async () => {
+  const { SURFACE_MATERIALS } =
+    await import("@sidereal/content/surface-materials");
+  const { materialSounds } = await import("./material-sound");
+  const { default: manifest } =
+    await import("../../../apps/client/public/audio/contacts/r001/bank.json");
+  const { ctx, sound } = graph();
+  const bank = materialSounds(ctx as unknown as BaseAudioContext, () => 0);
+  for (const m of SURFACE_MATERIALS) {
+    const hit = { object: "steel", surface: m.id, kg: 1, speedMps: 1 };
+    for (const speedMps of [1, 12]) {
+      const layers = bank.ship("step", { ...hit, speedMps }, 1, false, 2)!;
+      const reply = layers[1];
+      expect((reply.buffer as unknown as { url: string }).url).toBe(
+        "/audio/contacts/r001/" + m.sound + ".opus",
+      );
+      expect(reply.count).toBe(manifest[m.sound].count);
+      expect(reply.index >= reply.count / 2).toBe(speedMps === 12);
+    }
+    expect(
+      bank.weapon(
+        {
+          kind: "impact",
+          profile: "ballistic.pistol",
+          characterId: "other",
+          surface: "metal",
+          surfaceId: m.id,
+        },
+        2,
+        false,
+      ),
+    ).toHaveLength(2);
+    expect(bank.ship("step", hit, 1, false, 1)).toBeUndefined();
+  }
+  const bytes = Object.values(manifest).reduce(
+    (sum, file) => sum + file.count * file.channels * file.frames * 4,
+    0,
+  );
+  expect(bytes / 2).toBeLessThan(6000000);
+  sound.dispose();
+});
+
+it("reserves entry for the scene, then loads the occupied floor first and stops in the menu", async () => {
+  vi.useFakeTimers();
+  const { sound } = graph();
+  const asked = () =>
+    files.preload.mock.calls
+      .map(([url]) => url)
+      .filter((u) => u.includes("/contacts/"));
+  files.preload.mockClear();
+  const state = {
+    powered: true,
+    speed: 0,
+    cruise: false,
+    thrust: 0,
+    contactFloor: "carpet",
+  };
+  try {
+    sound.update({ ...state, scene: "menu" });
+    await vi.advanceTimersByTimeAsync(2000);
+    sound.update({ ...state, scene: "deck" });
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(asked()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(100);
+    await vi.dynamicImportSettled();
+    expect(asked()[0]).toMatch(/carpet\.opus$/);
+    const initial = asked().length;
+    await vi.advanceTimersByTimeAsync(181);
+    expect(asked()).toHaveLength(initial + 1);
+    sound.update({ ...state, scene: "menu" });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(asked()).toHaveLength(initial + 1);
+  } finally {
+    sound.dispose();
+    vi.useRealTimers();
+  }
 });

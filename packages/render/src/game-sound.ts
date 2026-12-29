@@ -302,7 +302,10 @@ export function createSoundscape(
       due =
         now +
         (Number.isFinite(delay)
-          ? Math.min(impact ? MOST_AHEAD_S : 0.09, Math.max(0, delay - early))
+          ? Math.min(
+              impact ? MOST_AHEAD_S : cue === "land" ? 1.5 : 0.09,
+              Math.max(0, delay - early),
+            )
           : 0);
     const old = impact && from?.strike ? strikes.get(once) : undefined;
     if (old && old.of === from?.strike) {
@@ -339,7 +342,7 @@ export function createSoundscape(
       from?.contact,
       level,
       mix.vacuum(),
-      voiceLimit.scene - playing.size,
+      Math.min(voiceLimit.scene - playing.size, voiceLimit.same - count),
     );
     // A previously prepared effect may only have its compressed copy left.
     // Give a local decode one short onset window, preserving scheduled time.
