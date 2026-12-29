@@ -703,118 +703,265 @@ it("clears prepareEva on suit/space entry and after cover open so roof lamps str
   ).toBe(false);
 });
 
-it("keeps the cover until frame-1 GPU work drains and the first full CanvasUI upload completes (order)", async () => {
-  // WebGPU: onSubmittedWorkDone must finish AND first full interface upload must complete
-  // before ready() releases the cover (and flushInterface runs only after GPU drain).
+function fakeEndFrameObservable() {
+  const listeners = new Set<() => void>();
+  return {
+    addOnce(callback: () => void) {
+      listeners.add(callback);
+      return callback;
+    },
+    remove(observer: unknown) {
+      return listeners.delete(observer as () => void);
+    },
+    notify() {
+      const current = [...listeners];
+      listeners.clear();
+      for (const fn of current) fn();
+    },
+    get size() {
+      return listeners.size;
+    },
+  };
+}
+
+it("submits in endFrame, asks onSubmittedWorkDone only after submit, and opens once GPU work finishes", async () => {
   const events: string[] = [];
+  const endFrameObs = fakeEndFrameObservable();
   let resolveGpu!: () => void;
-  let fullUploaded = false;
-  const webgpuDrain = createFirstFrameDrain({
+  const ui = { fullTextureUploads: 0, idlePaintChecks: 0 };
+
+  const drain = createFirstFrameDrain({
     engine: {
       isWebGPU: true,
+      onEndFrameObservable: endFrameObs,
       _device: {
         queue: {
-          onSubmittedWorkDone: () =>
-            new Promise<void>((resolve) => {
+          onSubmittedWorkDone: () => {
+            events.push("ask");
+            return new Promise<void>((resolve) => {
               resolveGpu = () => {
                 events.push("gpu-done");
                 resolve();
               };
+            });
+          },
+        },
+      },
+    },
+    readInterface: () => ({ ...ui }),
+  });
+
+  // Frame 1 draws the whole picture including the interface upload.
+  const preDraw = { ...ui };
+  events.push("draw");
+  ui.fullTextureUploads = 1;
+  ui.idlePaintChecks = 1;
+  drain.begin(1000, 1000, preDraw);
+
+  // Before endFrame submits, onSubmittedWorkDone must NOT have been called yet.
+  expect(events).toEqual(["draw"]);
+  expect(drain.inFlight).toBe(true);
+  expect(drain.canOpen(1000)).toBe(false);
+
+  // engine.endFrame() submits the recorded WebGPU command buffers, then notifies onEndFrameObservable.
+  events.push("submit");
+  endFrameObs.notify();
+  expect(events).toEqual(["draw", "submit", "ask"]);
+  expect(drain.inFlight).toBe(true);
+  expect(drain.canOpen(1016)).toBe(false);
+
+  // Once the submitted picture finishes on the card, the gate opens on the next tick.
+  resolveGpu();
+  await Promise.resolve();
+  await Promise.resolve();
+
+  drain.poll(1032);
+  expect(drain.inFlight).toBe(false);
+  expect(drain.canOpen(1032)).toBe(true);
+  events.push("open");
+  expect(events).toEqual(["draw", "submit", "ask", "gpu-done", "open"]);
+  expect(drain.active).toBe(false);
+  drain.dispose();
+});
+
+it("does not stall when the interface has nothing to paint in the drawn picture", async () => {
+  const endFrameObs = fakeEndFrameObservable();
+  let resolveGpu!: () => void;
+  // Already uploaded on an earlier entry; nothing dirty on this picture.
+  const ui = { fullTextureUploads: 4, idlePaintChecks: 10 };
+
+  const drain = createFirstFrameDrain({
+    engine: {
+      isWebGPU: true,
+      onEndFrameObservable: endFrameObs,
+      _device: {
+        queue: {
+          onSubmittedWorkDone: () =>
+            new Promise<void>((resolve) => {
+              resolveGpu = resolve;
             }),
         },
       },
     },
-    interfaceReady: () => fullUploaded,
-    flushInterface: () => {
-      events.push("canvas-ui-send");
-      fullUploaded = true;
-    },
+    readInterface: () => ({ ...ui }),
   });
 
-  webgpuDrain.begin(1000, 1000);
-  expect(webgpuDrain.active).toBe(true);
-  expect(webgpuDrain.ready(1016)).toBe(false);
-  expect(events).toEqual([]);
+  const preDraw = { ...ui };
+  // CanvasUI.paint() ran during the picture, saw nothing dirty, and did not upload.
+  ui.idlePaintChecks = 11;
+  drain.begin(2000, 2000, preDraw);
+  endFrameObs.notify();
+  expect(drain.canOpen(2016)).toBe(false);
 
   resolveGpu();
   await Promise.resolve();
   await Promise.resolve();
 
-  expect(webgpuDrain.ready(1032)).toBe(true);
-  events.push("onReady");
-  expect(events).toEqual(["gpu-done", "canvas-ui-send", "onReady"]);
-  expect(webgpuDrain.active).toBe(false);
-  webgpuDrain.dispose();
+  expect(drain.canOpen(2032)).toBe(true);
+  expect(drain.active).toBe(false);
+  drain.dispose();
+});
 
-  // WebGL2: fenceSync + flush + non-blocking clientWaitSync holds until signaled
-  // even if the interface already uploaded during frame 1, and deletes the sync object.
+it("draws a follow-up whole picture (at most one in flight) when frame 1 had pending interface paint, and resets cleanly on suspend", async () => {
+  const endFrameObs = fakeEndFrameObservable();
+  const resolvers: (() => void)[] = [];
+  const ask = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        resolvers.push(resolve);
+      }),
+  );
+  // Global counter already > 0 from a prior entry; must check delta since begin().
+  const ui = { fullTextureUploads: 5, idlePaintChecks: 12 };
+  const entry = createEntryGate({
+    scene: { isReady: () => true },
+    unready: () => [],
+    extraReady: () => true,
+  });
+  const drain = createFirstFrameDrain({
+    engine: {
+      isWebGPU: true,
+      onEndFrameObservable: endFrameObs,
+      _device: { queue: { onSubmittedWorkDone: ask } },
+    },
+    readInterface: () => ({ ...ui }),
+  });
+
+  // Start entry #1, open entryGate, begin draining, then suspend mid-drain before endFrame fires.
+  entry.begin(1000);
+  expect(entry.open(1000)).toBe(true);
+  const pre1 = { ...ui };
+  // Throttled dirty paint: neither fullTextureUploads nor idlePaintChecks advances.
+  drain.begin(1000, entry.enteredAt()!, pre1);
+  expect(drain.active).toBe(true);
+  expect(endFrameObs.size).toBe(1);
+
+  // Suspend in the middle: cancels the pending endFrame observer and rearms both gates.
+  drain.reset();
+  entry.rearm();
+  entry.suspend();
+  expect(drain.active).toBe(false);
+  expect(drain.inFlight).toBe(false);
+  expect(endFrameObs.size).toBe(0);
+  endFrameObs.notify();
+  expect(ask).not.toHaveBeenCalled();
+
+  // Re-enter cleanly: fresh gate and fresh baseline counter (5).
+  entry.begin(3000);
+  expect(entry.open(3000)).toBe(true);
+  const pre2 = { ...ui };
+  // Frame 1 under cover is throttled (no upload yet, still dirty).
+  drain.begin(3000, entry.enteredAt()!, pre2);
+  endFrameObs.notify();
+  expect(ask).toHaveBeenCalledTimes(1);
+  // While frame 1 is in flight, no second picture may start.
+  expect(drain.inFlight).toBe(true);
+  expect(drain.canOpen(3016)).toBe(false);
+
+  // Frame 1 finishes on GPU -> inFlight drops, but interface still did not upload -> stays closed.
+  resolvers.shift()!();
+  await Promise.resolve();
+  await Promise.resolve();
+  drain.poll(3032);
+  expect(drain.inFlight).toBe(false);
+  expect(drain.canOpen(3032)).toBe(false);
+
+  // Now draw whole normal picture #2 which completes the full CanvasUI upload (5 -> 6).
+  const pre3 = { ...ui };
+  ui.fullTextureUploads = 6;
+  ui.idlePaintChecks = 13;
+  drain.trackPicture(pre3);
+  endFrameObs.notify();
+  expect(ask).toHaveBeenCalledTimes(2);
+  expect(drain.canOpen(3048)).toBe(false);
+
+  resolvers.shift()!();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(drain.canOpen(3064)).toBe(true);
+  drain.dispose();
+});
+
+it("enforces the shared 20 s opening limit, WebGL2 fence cleanup, lost device, and hidden tab", async () => {
+  // 1. WebGL2 fence inserted after endFrame + existing 20 s limit from enteredAt still wins.
+  const endFrameObs = fakeEndFrameObservable();
   const syncToken = {} as WebGLSync;
   let glStatus = 0x911d; // TIMEOUT_EXPIRED
   const gl = {
     SYNC_GPU_COMMANDS_COMPLETE: 0x9117,
     ALREADY_SIGNALED: 0x911a,
     CONDITION_SATISFIED: 0x911c,
-    WAIT_FAILED: 0x911d + 1,
+    WAIT_FAILED: 0x911e,
     fenceSync: vi.fn(() => syncToken),
     clientWaitSync: vi.fn(() => glStatus),
     deleteSync: vi.fn(),
     flush: vi.fn(),
     isContextLost: () => false,
   };
-  let glUiUploaded = true;
-  const webglDrain = createFirstFrameDrain({
-    engine: { isWebGPU: false, _gl: gl },
-    interfaceReady: () => glUiUploaded,
-  });
-
-  webglDrain.begin(2000, 2000);
-  expect(gl.fenceSync).toHaveBeenCalledWith(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-  expect(gl.flush).toHaveBeenCalledTimes(1);
-  expect(webglDrain.ready(2016)).toBe(false);
-  expect(gl.deleteSync).not.toHaveBeenCalled();
-
-  glUiUploaded = false;
-  glStatus = gl.CONDITION_SATISFIED;
-  // GPU is now drained, but interface still not uploaded -> cover stays up.
-  expect(webglDrain.ready(2032)).toBe(false);
-  expect(gl.deleteSync).toHaveBeenCalledWith(syncToken);
-
-  glUiUploaded = true;
-  expect(webglDrain.ready(2048)).toBe(true);
-  webglDrain.dispose();
-});
-
-it("enforces the shared 20 s opening limit and never blocks on lost device or hidden tab", async () => {
-  // 1. Existing 20 s limit from enteredAt still wins when GPU work never resolves.
-  const syncToken = {} as WebGLSync;
-  const gl = {
-    SYNC_GPU_COMMANDS_COMPLETE: 0x9117,
-    ALREADY_SIGNALED: 0x911a,
-    CONDITION_SATISFIED: 0x911c,
-    WAIT_FAILED: 0x911e,
-    fenceSync: vi.fn(() => syncToken),
-    clientWaitSync: vi.fn(() => 0x911d),
-    deleteSync: vi.fn(),
-    flush: vi.fn(),
-    isContextLost: () => false,
-  };
   const bounded = createFirstFrameDrain({
-    engine: { isWebGPU: false, _gl: gl },
-    interfaceReady: () => false,
+    engine: { isWebGPU: false, _gl: gl, onEndFrameObservable: endFrameObs },
+    readInterface: () => ({
+      fullTextureUploads: 0,
+      idlePaintChecks: 0,
+    }),
   });
-  // Suppose entryGate already spent 18 s before frame 1 was submitted.
   const enteredAt = 5000;
   bounded.begin(enteredAt + 18_000, enteredAt);
-  expect(bounded.ready(enteredAt + FIRST_FRAME_PATIENCE_MS - 1)).toBe(false);
-  expect(bounded.ready(enteredAt + FIRST_FRAME_PATIENCE_MS)).toBe(true);
+  expect(gl.fenceSync).not.toHaveBeenCalled();
+  endFrameObs.notify();
+  expect(gl.fenceSync).toHaveBeenCalledWith(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  expect(gl.flush).toHaveBeenCalledTimes(1);
+  expect(bounded.canOpen(enteredAt + FIRST_FRAME_PATIENCE_MS - 1)).toBe(false);
+  expect(bounded.canOpen(enteredAt + FIRST_FRAME_PATIENCE_MS)).toBe(true);
   expect(gl.deleteSync).toHaveBeenCalledWith(syncToken);
   bounded.dispose();
 
-  // 2. Lost WebGPU device releases immediately without hanging.
+  // WebGL2 normal completion when fence signals after endFrame.
+  const glOk = createFirstFrameDrain({
+    engine: { isWebGPU: false, _gl: gl, onEndFrameObservable: endFrameObs },
+    readInterface: () => ({
+      fullTextureUploads: 1,
+      idlePaintChecks: 1,
+    }),
+  });
+  glStatus = 0x911d;
+  glOk.begin(1000, 1000, {
+    fullTextureUploads: 0,
+    idlePaintChecks: 0,
+  });
+  endFrameObs.notify();
+  expect(glOk.canOpen(1016)).toBe(false);
+  glStatus = gl.CONDITION_SATISFIED;
+  expect(glOk.canOpen(1032)).toBe(true);
+  glOk.dispose();
+
+  // 2. Lost WebGPU device opens at once.
   let loseDevice!: () => void;
+  const lostEndFrame = fakeEndFrameObservable();
   const lostDrain = createFirstFrameDrain({
     engine: {
       isWebGPU: true,
+      onEndFrameObservable: lostEndFrame,
       _device: {
         queue: { onSubmittedWorkDone: () => new Promise<void>(() => {}) },
         lost: new Promise<void>((resolve) => {
@@ -822,30 +969,40 @@ it("enforces the shared 20 s opening limit and never blocks on lost device or hi
         }),
       },
     },
-    interfaceReady: () => false,
+    readInterface: () => ({
+      fullTextureUploads: 0,
+      idlePaintChecks: 0,
+    }),
   });
   lostDrain.begin(1000, 1000);
-  expect(lostDrain.ready(1016)).toBe(false);
+  lostEndFrame.notify();
+  expect(lostDrain.canOpen(1016)).toBe(false);
   loseDevice();
   await Promise.resolve();
-  expect(lostDrain.ready(1032)).toBe(true);
+  expect(lostDrain.canOpen(1032)).toBe(true);
   lostDrain.dispose();
 
-  // 3. Hidden tab never blocks on throttled background frames.
+  // 3. Hidden tab opens at once.
   let hidden = false;
+  const hiddenEndFrame = fakeEndFrameObservable();
   const hiddenDrain = createFirstFrameDrain({
     engine: {
       isWebGPU: true,
+      onEndFrameObservable: hiddenEndFrame,
       _device: {
         queue: { onSubmittedWorkDone: () => new Promise<void>(() => {}) },
       },
     },
-    interfaceReady: () => false,
+    readInterface: () => ({
+      fullTextureUploads: 0,
+      idlePaintChecks: 0,
+    }),
     isHidden: () => hidden,
   });
   hiddenDrain.begin(1000, 1000);
-  expect(hiddenDrain.ready(1016)).toBe(false);
+  hiddenEndFrame.notify();
+  expect(hiddenDrain.canOpen(1016)).toBe(false);
   hidden = true;
-  expect(hiddenDrain.ready(1032)).toBe(true);
+  expect(hiddenDrain.canOpen(1032)).toBe(true);
   hiddenDrain.dispose();
 });

@@ -359,39 +359,48 @@ export interface FirstFrameDrainEngine {
     flush?: () => void;
     isContextLost?: () => boolean;
   };
+  readonly onEndFrameObservable?: {
+    addOnce(callback: () => void): unknown;
+    remove?(observer: unknown): boolean;
+  };
   readonly onContextLostObservable?: {
     add(callback: () => void): unknown;
     remove?(observer: unknown): boolean;
   };
 }
 
+export interface FirstFrameInterfaceSnapshot {
+  readonly fullTextureUploads: number;
+  readonly idlePaintChecks: number;
+}
+
 export interface FirstFrameDrainConfig {
   engine: FirstFrameDrainEngine;
-  /** True once the first full interface upload (`CanvasUI.send`) has gone through
-   * (or when no interface surface is attached to the scene). */
-  interfaceReady: () => boolean;
-  /** Optional trigger to run one interface paint/upload after frame-1 GPU work drains
-   * if no full interface upload happened during frame 1. */
-  flushInterface?: () => void;
+  /** Snapshot of the scene's CanvasUI upload/paint state, or undefined when no interface is attached. */
+  readInterface: () => FirstFrameInterfaceSnapshot | undefined;
   /** True when the tab is hidden so the cover never blocks on throttled background frames. */
   isHidden?: () => boolean;
   /** Shared upper bound from `enteredAt` so the 20 s opening rule still wins. */
   maxWaitMs?: number;
 }
 
-/** Keeps the loading cover up after frame 1 is submitted until (a) the GPU has
- * finished frame 1's work (`queue.onSubmittedWorkDone` on WebGPU, fence sync on WebGL2)
- * and (b) the first full `CanvasUI.send` upload has gone through, so a subsequent
- * HUD upload does not stall the main thread right after the cover lifts.
+/** Keeps the loading cover up after frame 1 while whole normal pictures continue to
+ * render (at most one in flight so the GPU queue never grows) until a picture that
+ * contained the interface (a full upload since `begin()` or an interface pass with
+ * nothing to paint) has actually finished on the GPU.
+ * WebGPU asks `queue.onSubmittedWorkDone()` and WebGL2 inserts its fence only after
+ * `engine.endFrame()` has submitted the picture (`onEndFrameObservable`).
  * Always yields to the shared 20 s opening limit, device/context loss, or a hidden tab. */
 export function createFirstFrameDrain(config: FirstFrameDrainConfig) {
   let active = false;
-  let gpuDone = false;
+  let inFlight = false;
+  let pictureHasInterface = false;
   let lost = false;
   let deadlineMs = 0;
   let generation = 0;
+  let beginFullUploads = 0;
   let sync: WebGLSync | null = null;
-  let flushedInterface = false;
+  let endFrameObserver: unknown;
 
   const releaseSync = () => {
     if (!sync) return;
@@ -403,8 +412,16 @@ export function createFirstFrameDrain(config: FirstFrameDrainConfig) {
     }
   };
 
+  const cancelEndFrame = () => {
+    if (endFrameObserver === undefined) return;
+    config.engine.onEndFrameObservable?.remove?.(endFrameObserver);
+    endFrameObserver = undefined;
+  };
+
   const markLost = () => {
     lost = true;
+    inFlight = false;
+    cancelEndFrame();
     releaseSync();
   };
 
@@ -412,20 +429,91 @@ export function createFirstFrameDrain(config: FirstFrameDrainConfig) {
     config.engine.onContextLostObservable?.add(markLost);
   void config.engine._device?.lost?.then(markLost, markLost);
 
-  const pollGpu = (): boolean => {
-    if (gpuDone) return true;
+  const armFenceAfterSubmit = (token: number) => {
+    if (generation !== token || !active || lost || config.engine.isDisposed) {
+      inFlight = false;
+      return;
+    }
+    if (config.engine.isWebGPU) {
+      const queue = config.engine._device?.queue;
+      const onDone = queue?.onSubmittedWorkDone;
+      if (typeof onDone === "function") {
+        void Promise.resolve(onDone.call(queue)).then(
+          () => {
+            if (generation === token) inFlight = false;
+          },
+          () => {
+            if (generation === token) inFlight = false;
+          },
+        );
+        return;
+      }
+      inFlight = false;
+      return;
+    }
+    const gl = config.engine._gl;
+    if (gl?.fenceSync && gl.clientWaitSync && !gl.isContextLost?.()) {
+      sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (sync) {
+        gl.flush?.();
+        return;
+      }
+    }
+    inFlight = false;
+  };
+
+  const hasGpuFence = () => {
+    if (lost || config.engine.isDisposed) return false;
+    if (config.engine.isWebGPU) {
+      return (
+        typeof config.engine._device?.queue?.onSubmittedWorkDone === "function"
+      );
+    }
+    const gl = config.engine._gl;
+    return !!(gl?.fenceSync && gl.clientWaitSync && !gl.isContextLost?.());
+  };
+
+  const recordSubmittedPicture = (
+    preDraw: FirstFrameInterfaceSnapshot | undefined,
+  ) => {
+    cancelEndFrame();
+    releaseSync();
+    const postDraw = config.readInterface();
+    pictureHasInterface =
+      !postDraw ||
+      postDraw.fullTextureUploads > beginFullUploads ||
+      postDraw.idlePaintChecks > (preDraw?.idlePaintChecks ?? 0);
+    if (!hasGpuFence()) {
+      inFlight = false;
+      return;
+    }
+    const token = generation;
+    inFlight = true;
+    if (config.engine.onEndFrameObservable) {
+      endFrameObserver = config.engine.onEndFrameObservable.addOnce(() => {
+        endFrameObserver = undefined;
+        armFenceAfterSubmit(token);
+      });
+    } else {
+      armFenceAfterSubmit(token);
+    }
+  };
+
+  const pollGpu = () => {
+    if (!inFlight) return;
     if (lost || config.engine.isDisposed) {
+      cancelEndFrame();
       releaseSync();
-      gpuDone = true;
-      return true;
+      inFlight = false;
+      return;
     }
     if (!config.engine.isWebGPU && sync) {
       const gl = config.engine._gl;
       if (!gl || gl.isContextLost?.()) {
         lost = true;
         sync = null;
-        gpuDone = true;
-        return true;
+        inFlight = false;
+        return;
       }
       const status = gl.clientWaitSync!(sync, 0, 0);
       if (
@@ -434,96 +522,89 @@ export function createFirstFrameDrain(config: FirstFrameDrainConfig) {
         status === gl.WAIT_FAILED
       ) {
         releaseSync();
-        gpuDone = true;
-        return true;
+        inFlight = false;
       }
     }
-    return gpuDone;
   };
+
+  const bypasses = (nowMs: number) =>
+    lost ||
+    !!config.engine.isDisposed ||
+    !!config.isHidden?.() ||
+    nowMs >= deadlineMs;
 
   return {
     get active() {
       return active;
     },
-    /** Start draining frame 1 right after it has been submitted. */
-    begin(nowMs: number, enteredAtMs = nowMs) {
+    get inFlight() {
+      return inFlight;
+    },
+    /** Begin draining after `entryGate` opens and frame 1 has drawn; pass the
+     * pre-draw interface snapshot taken immediately before frame 1 drew. */
+    begin(
+      nowMs: number,
+      enteredAtMs = nowMs,
+      preDraw?: FirstFrameInterfaceSnapshot,
+    ) {
+      cancelEndFrame();
       releaseSync();
       generation++;
-      const token = generation;
       active = true;
-      flushedInterface = false;
+      inFlight = false;
+      pictureHasInterface = false;
       deadlineMs = enteredAtMs + (config.maxWaitMs ?? FIRST_FRAME_PATIENCE_MS);
-      if (lost || config.engine.isDisposed) {
-        gpuDone = true;
-        return;
-      }
-      if (config.engine.isWebGPU) {
-        const queue = config.engine._device?.queue;
-        const onDone = queue?.onSubmittedWorkDone;
-        if (typeof onDone === "function") {
-          gpuDone = false;
-          void Promise.resolve(onDone.call(queue)).then(
-            () => {
-              if (generation === token) gpuDone = true;
-            },
-            () => {
-              if (generation === token) gpuDone = true;
-            },
-          );
-          return;
-        }
-        gpuDone = true;
-        return;
-      }
-      const gl = config.engine._gl;
-      if (gl?.fenceSync && gl.clientWaitSync && !gl.isContextLost?.()) {
-        sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-        if (sync) {
-          gl.flush?.();
-          gpuDone = false;
-          return;
-        }
-      }
-      gpuDone = true;
+      beginFullUploads = preDraw?.fullTextureUploads ?? 0;
+      recordSubmittedPicture(preDraw);
     },
-    /** True once frame 1's GPU work and the first full interface upload have completed,
-     * or an escape condition (20 s opening limit, lost device/context, hidden tab) fired. */
-    ready(nowMs: number): boolean {
-      if (!active) return false;
-      if (
-        lost ||
-        config.engine.isDisposed ||
-        config.isHidden?.() ||
-        nowMs >= deadlineMs
-      ) {
+    /** Track a subsequent whole normal picture drawn under the cover once the
+     * previous picture's fence completed without satisfying the interface check. */
+    trackPicture(preDraw?: FirstFrameInterfaceSnapshot) {
+      if (!active) return;
+      recordSubmittedPicture(preDraw);
+    },
+    /** Advance non-blocking WebGL fence polling and escape checks before deciding
+     * whether to open or start another picture. */
+    poll(nowMs: number) {
+      if (!active) return;
+      if (bypasses(nowMs)) {
+        cancelEndFrame();
         releaseSync();
+        inFlight = false;
+        return;
+      }
+      pollGpu();
+    },
+    /** True when the submitted picture containing the interface has finished on the
+     * GPU (or an escape condition fired). Disarms the gate once it returns true. */
+    canOpen(nowMs: number): boolean {
+      if (!active) return false;
+      pollGpu();
+      if (bypasses(nowMs)) {
+        cancelEndFrame();
+        releaseSync();
+        inFlight = false;
         active = false;
         return true;
       }
-      if (!pollGpu()) return false;
-      if (!config.interfaceReady()) {
-        if (!flushedInterface && config.flushInterface) {
-          flushedInterface = true;
-          config.flushInterface();
-        }
-        if (!config.interfaceReady()) return false;
-      }
-      releaseSync();
+      if (inFlight || !pictureHasInterface) return false;
       active = false;
       return true;
     },
     reset() {
       generation++;
       active = false;
-      gpuDone = false;
-      flushedInterface = false;
+      inFlight = false;
+      pictureHasInterface = false;
+      cancelEndFrame();
       releaseSync();
     },
     dispose() {
       generation++;
       active = false;
-      gpuDone = false;
-      flushedInterface = false;
+      inFlight = false;
+      pictureHasInterface = false;
+      cancelEndFrame();
       releaseSync();
       if (contextLostObserver !== undefined) {
         config.engine.onContextLostObservable?.remove?.(contextLostObserver);

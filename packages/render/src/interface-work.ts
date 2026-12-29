@@ -5,6 +5,8 @@ export interface InterfaceWork {
   readonly repaints: number;
   readonly textureUploads?: number;
   readonly fullTextureUploads?: number;
+  /** Paint passes where the interface had nothing left to paint or upload. */
+  readonly idlePaintChecks?: number;
   readonly markPaints?: number;
   /** Parts painted alone, without the rest of the interface. */
   readonly pieces?: number;
