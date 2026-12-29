@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { FromHalfFloat } from "@babylonjs/core/Misc/textureTools";
 import { SURFACE_MATERIALS } from "@sidereal/content/surface-materials";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
@@ -39,6 +40,7 @@ import {
 import { createSurfaceMarks } from "./index";
 import { createBreakingPanes, PANE_PIECES, type PaneNow } from "./panes";
 import { PLUGIN, takesMarks } from "./plugin";
+import { BEFORE_LIGHTS, markCode } from "./code";
 import {
   MARKED,
   MARK_LAYERS,
@@ -46,6 +48,7 @@ import {
   SINGLE,
   VARIANTS,
   WITHOUT_MARKS,
+  type MarkedMaterial,
 } from "./looks";
 import { panePieces, type GlassKind } from "./pane-pieces";
 
@@ -865,17 +868,23 @@ describe("performance, correctness, and lifecycle invariants", () => {
     engine.dispose();
   });
 
-  it("mirrors source lightSources without aliasing so mark pieces cannot mutate or wipe receiver lights", () => {
+  it("mirrors source lightSources without aliasing and pads mark pieces to a fixed light count across rooms", () => {
     const engine = new NullEngine(),
       scene = new Scene(engine),
       root = new TransformNode("ship", scene),
       mat = new PBRMaterial("floor", scene),
-      wall = CreateBox("deck-floor", { size: 2 }, scene),
+      wallA = CreateBox("deck-floor-a", { size: 2 }, scene),
+      wallB = CreateBox("deck-floor-b", { size: 2 }, scene),
       l1 = new PointLight("lamp-a", new Vector3(0, 2, 0), scene),
-      l2 = new PointLight("lamp-b", new Vector3(1, 2, 0), scene);
-    wall.material = mat;
-    wall.parent = root;
-    wall.lightSources.splice(0, wall.lightSources.length, l1, l2);
+      l2 = new PointLight("lamp-b", new Vector3(1, 2, 0), scene),
+      l3 = new PointLight("lamp-c", new Vector3(2, 2, 0), scene);
+    mat.maxSimultaneousLights = 4;
+    wallA.material = wallB.material = mat;
+    wallA.parent = wallB.parent = root;
+    wallB.position.set(10, 0, 0);
+    wallA.lightSources.splice(0, wallA.lightSources.length, l1);
+    wallB.lightSources.splice(0, wallB.lightSources.length, l1, l2, l3);
+    const sceneLightsBefore = scene.lights.length;
     const pieces = createMarkedPieces(scene, new WeakMap<SubMesh, Asked>());
     pieces.show(
       [
@@ -887,21 +896,143 @@ describe("performance, correctness, and lifecycle invariants", () => {
           radiusM: 0.2,
           reachM: 0.3,
         },
+        {
+          id: "m2",
+          node: root,
+          at: [11, 0, 0],
+          normal: [1, 0, 0],
+          radiusM: 0.2,
+          reachM: 0.3,
+        },
       ],
       [],
       true,
     );
-    const markMesh = scene.meshes.find((m) => m.metadata?.markPiece);
-    expect(markMesh).toBeTruthy();
-    expect(markMesh!.lightSources).not.toBe(wall.lightSources);
-    expect(markMesh!.lightSources).toEqual([l1, l2]);
-    // Mutating markMesh.lightSources or disposing markMesh must never touch wall.lightSources.
-    markMesh!.lightSources.length = 0;
-    expect(wall.lightSources).toEqual([l1, l2]);
+    while (pieces.pendingCuts > 0) pieces.step(false);
+    const markMeshes = scene.meshes.filter((m) => m.metadata?.markPiece);
+    expect(markMeshes.length).toBe(2);
+    // Dark pad lights stay detached from scene.lights so they never affect other meshes or light-budgeting.
+    expect(scene.lights.length).toBe(sceneLightsBefore);
+    const markA = markMeshes.find((m) => m.name.startsWith("deck-floor-a"))!;
+    const markB = markMeshes.find((m) => m.name.startsWith("deck-floor-b"))!;
+    // Both pieces pad to the exact same fixed light count (4), with real lights first and intensity=0 pads after.
+    expect(markA.lightSources.length).toBe(4);
+    expect(markB.lightSources.length).toBe(4);
+    expect(markA.lightSources[0]).toBe(l1);
+    expect(markA.lightSources.slice(1).every((l) => l.intensity === 0)).toBe(
+      true,
+    );
+    expect(markB.lightSources.slice(0, 3)).toEqual([l1, l2, l3]);
+    expect(markB.lightSources[3]!.intensity).toBe(0);
+    // Mutating markA.lightSources or disposing pieces must never touch wallA.lightSources.
+    expect(markA.lightSources).not.toBe(wallA.lightSources);
+    markA.lightSources.length = 0;
+    expect(wallA.lightSources).toEqual([l1]);
     pieces.step(false);
-    expect(markMesh!.lightSources).toEqual([l1, l2]);
+    expect(markA.lightSources.length).toBe(4);
     pieces.show([], [], true);
-    expect(wall.lightSources).toEqual([l1, l2]);
+    expect(wallA.lightSources).toEqual([l1]);
+    pieces.dispose();
+    engine.dispose();
+  });
+
+  it("uploads real per-triangle surfaceKey materials near a hit and falls back colours & relief together", () => {
+    // 1. Shader fallback consistency (GLSL & WGSL): missing slot resets `layer = c.x` before looking up `row` and `slot`.
+    for (const gpu of [false, true]) {
+      const code = markCode(BEFORE_LIGHTS, gpu);
+      expect(code).toContain("if (slot<-0.5) { layer=c.x; slot=markTexel(");
+    }
+    // 2. Cutting a SurfacePlugin mesh emits the real material layers found in `surfaceKey` on the hit triangles.
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      root = new TransformNode("ship", scene),
+      mat = new PBRMaterial("surf", scene),
+      wall = CreateBox("surf-wall", { size: 2 }, scene),
+      vertCount = wall.getTotalVertices(),
+      steelRow = SURFACE_MATERIALS.findIndex((m) => m.id === "steel"),
+      copperRow = SURFACE_MATERIALS.findIndex((m) => m.id === "copper"),
+      keys = new Uint8Array(vertCount * 4);
+    for (let i = 0; i < vertCount; i++) {
+      keys[i * 4] = i % 2 === 0 ? steelRow : copperRow;
+    }
+    wall.setVerticesBuffer(
+      new VertexBuffer(engine, keys, "surfaceKey", {
+        type: VertexBuffer.UNSIGNED_BYTE,
+        size: 4,
+        normalized: true,
+        updatable: false,
+      }),
+    );
+    wall.material = mat;
+    wall.parent = root;
+    const requested = new Set<number>();
+    const pieces = createMarkedPieces(scene, new WeakMap<SubMesh, Asked>(), {
+      onNeedLayers: (layers) => {
+        for (const l of layers) requested.add(l);
+      },
+    });
+    const variant = 2;
+    pieces.show(
+      [
+        {
+          id: "hit-surf",
+          node: root,
+          at: [1, 0, 0],
+          normal: [1, 0, 0],
+          radiusM: 0.25,
+          reachM: 0.3,
+          variant,
+        },
+      ],
+      [],
+      true,
+    );
+    const steelLayer =
+      MARKED.indexOf("steel" as MarkedMaterial) * VARIANTS + variant;
+    const copperLayer =
+      MARKED.indexOf("copper" as MarkedMaterial) * VARIANTS + variant;
+    expect(requested.has(steelLayer)).toBe(true);
+    expect(requested.has(copperLayer)).toBe(true);
+    pieces.dispose();
+    engine.dispose();
+  });
+
+  it("refreshes marks when a disabled room comes back into view (#3102)", () => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      shipRoot = new TransformNode("station", scene),
+      roomNode = new TransformNode("room-far", scene),
+      mat = new PBRMaterial("wall", scene),
+      wall = CreateBox("far-wall", { size: 2 }, scene);
+    roomNode.parent = shipRoot;
+    wall.parent = roomNode;
+    wall.material = mat;
+    // Room is out of view (disabled) when the hit arrives.
+    roomNode.setEnabled(false);
+    const pieces = createMarkedPieces(scene, new WeakMap<SubMesh, Asked>());
+    pieces.show(
+      [
+        {
+          id: "hit-hidden",
+          node: shipRoot,
+          at: [1, 0, 0],
+          normal: [1, 0, 0],
+          radiusM: 0.2,
+          reachM: 0.3,
+        },
+      ],
+      [],
+      true,
+    );
+    expect(pieces.parts).toBe(0);
+    // Player walks back: room is re-enabled and refreshNode queues the mark cleanly.
+    roomNode.setEnabled(true);
+    pieces.refreshNode(shipRoot);
+    pieces.step(false);
+    expect(pieces.parts).toBe(1);
+    const markMesh = scene.meshes.find((m) => m.metadata?.markPiece);
+    expect(markMesh?.isEnabled()).toBe(true);
+    pieces.dispose();
     engine.dispose();
   });
 });

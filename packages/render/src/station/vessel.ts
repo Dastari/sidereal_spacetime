@@ -627,7 +627,7 @@ export function createStationVessel(
       const out: AbstractMesh[] = [];
       for (const id of roomIds) {
         const node = view.rooms.node(id);
-        if (!node || node.isDisposed()) continue;
+        if (!node || node.isDisposed() || !node.isEnabled()) continue;
         for (const mesh of node.getChildMeshes(false)) out.push(mesh);
       }
       // Include direct non-room children of parent (e.g. station passage frames) that have geometry.

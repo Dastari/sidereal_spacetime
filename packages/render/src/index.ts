@@ -1188,6 +1188,8 @@ async function buildWorld(
   // Hits that stay (#3024). When the server setting is OFF nothing is allocated: no texture, no Scene UBO fields, no plugin.
   let surfaceMarks: SurfaceMarks | undefined;
   let showDamage: ReturnType<typeof createDamageOnScene> | undefined;
+  let lastMarkVisibleRooms: unknown;
+  let lastMarkScopeRev: unknown;
   const markCandidates = (
     node: TransformNode,
     at: readonly [number, number, number],
@@ -5350,6 +5352,13 @@ async function buildWorld(
     salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
     if (marksOn() || surfaceMarks) {
       const marks = ensureSurfaceMarks();
+      const visRooms = stationVessel?.station.rooms.visible,
+        scopeRev = interiorScope?.revision;
+      if (visRooms !== lastMarkVisibleRooms || scopeRev !== lastMarkScopeRev) {
+        lastMarkVisibleRooms = visRooms;
+        lastMarkScopeRev = scopeRev;
+        marks.pieces.refreshNode(shipRoot);
+      }
       if (state.surfaceDamage) ensureShowDamage()(state.surfaceDamage);
       const nowMs = Date.now(),
         paneSeen = (pane: PaneNow) => {

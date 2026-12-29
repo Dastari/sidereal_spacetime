@@ -422,7 +422,7 @@ async function main() {
       // Step past the 5s calm window in one tick, then let quiet rehearsal finish every active variant (marks, pane holes, breaking pane).
       page.__kit.tick(5200);
       await wait(16);
-      for (let i = 0; i < 160; i++) {
+      for (let i = 0; i < 320; i++) {
         page.__kit.tick(33);
         await wait(20);
         if (surfaceMarksRehearsed(scene)) break;

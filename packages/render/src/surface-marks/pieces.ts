@@ -4,6 +4,10 @@
  * cut down, faded and hidden like its wall, and everything without a mark is drawn exactly as if there were none.
  */
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { Light } from "@babylonjs/core/Lights/light";
+import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import type { Effect } from "@babylonjs/core/Materials/effect";
+import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Geometry } from "@babylonjs/core/Meshes/geometry";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -12,6 +16,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { SURFACE_MATERIALS } from "@sidereal/content/surface-materials";
 import { bouncesLike } from "../prefab-ship/orbital-bounce";
 import { shaderBudget } from "../shader-budget";
 import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
@@ -22,8 +27,29 @@ import {
   type Strip,
   type TriGrid,
 } from "./cut";
+import { MARKED, VARIANTS, type MarkedMaterial } from "./looks";
 import type { PaneNow } from "./panes";
 import { takesMarks, type Asked } from "./plugin";
+
+const OWN_SET_BY_ROW = Int16Array.from(SURFACE_MATERIALS, ({ id }) =>
+  MARKED.indexOf(id as MarkedMaterial),
+);
+
+const baseDefinesCache = new WeakMap<Effect, string>();
+const LIGHT_DEFINE_LINE =
+  /^#define (?:LIGHT\d+|(?:HEMI|POINT|DIR|SPOT|AREA|CLUST)LIGHT\d+|LIGHT_FALLOFF_\w+|SHADOW\w*|MAXLIGHTCOUNT\b|LIGHTCOUNT\b|SPECULARTERM\b|INSTANCES\b|THIN_INSTANCES\b|INSTANCESCOLOR\b|PREPASS_VELOCITY\w*)/;
+
+function baseDefinesNoLights(effect: Effect): string {
+  let cached = baseDefinesCache.get(effect);
+  if (cached !== undefined) return cached;
+  const raw = effect.defines ?? "";
+  cached = raw
+    .split("\n")
+    .filter((line) => line && !LIGHT_DEFINE_LINE.test(line))
+    .join("\n");
+  baseDefinesCache.set(effect, cached);
+  return cached;
+}
 
 /** Maximum time (ms) spent cutting mark pieces in one frame: spreads bursts smoothly. */
 const CUT_BUDGET_MS = 1.0;
@@ -36,6 +62,8 @@ export interface PlacedMark {
   normal: readonly [number, number, number];
   radiusM: number;
   reachM: number;
+  /** Variant index (0..VARIANTS-1) so per-triangle surfaceKey materials request the matching atlas layer. */
+  variant?: number;
 }
 export interface MarkedPiecesOptions {
   /** Fast spatial lookup of meshes near a hit (room/batch lists), avoiding full-scene scans. */
@@ -46,6 +74,8 @@ export interface MarkedPiecesOptions {
   ) => readonly AbstractMesh[];
   /** Current deep-parallax flag (part of the variant cache key). */
   isDeep?: () => boolean;
+  /** Requests GPU atlas layers discovered on SurfacePlugin hit triangles (`vSurfKeys.x`). */
+  onNeedLayers?: (layers: readonly number[]) => void;
 }
 interface Piece {
   /** None when nothing of it lies under a mark after all. */
@@ -99,6 +129,27 @@ function readFloatData(mesh: Mesh, kind: string): ArrayLike<number> | null {
     : null;
   map.set(kind, floats);
   return floats;
+}
+
+/** Reads `surfaceKey` vertex buffer as raw Uint8Array (byteStride 4) when tightly packed, or float fallback. */
+function readSurfaceKeyRows(
+  mesh: Mesh,
+): { bytes?: Uint8Array; floats?: ArrayLike<number> } | null {
+  const { geometry } = mesh;
+  if (!geometry) return null;
+  const vb = geometry.getVertexBuffer("surfaceKey");
+  if (!vb) return null;
+  const raw = vb.getData();
+  if (
+    raw instanceof Uint8Array &&
+    vb.type === VertexBuffer.UNSIGNED_BYTE &&
+    vb.byteOffset === 0 &&
+    vb.byteStride === 4
+  ) {
+    return { bytes: raw };
+  }
+  const floats = readFloatData(mesh, "surfaceKey");
+  return floats ? { floats } : null;
 }
 
 /** Corners from the buffers of a mesh, each a mixture of three of its own. */
@@ -189,14 +240,81 @@ export function createMarkedPieces(
       | undefined,
     rehearseDone = false,
     rehearseDirty = true,
-    lastActiveCount = -1,
+    lastSceneMeshCount = -1,
     lastTargetRev = -1,
     baseCompiled = 0,
     lastBaseCompiled = -1,
     inRehearsalPump = false,
-    pause = 0,
     changed = false,
     disposed = false;
+
+  // Lazy dark pad PointLights (intensity = 0, detached from scene.lights) so every mark piece
+  // uses ONE fixed light count (cap) instead of spawning separate shaders for LIGHTCOUNT 1..8.
+  const padLights: PointLight[] = [],
+    tmpLights: Light[] = [];
+  const ensurePadLights = (count: number) => {
+    while (padLights.length < count) {
+      // Suppress scene.addLight so constructing a dark pad light never touches scene.lights,
+      // never triggers _resyncLightSource on other meshes, and never dirties scene materials.
+      const origAdd = scene.addLight;
+      scene.addLight = () => {};
+      let pad: PointLight;
+      try {
+        pad = new PointLight(
+          `mark-pad-${padLights.length}`,
+          Vector3.Zero(),
+          scene,
+        );
+      } finally {
+        scene.addLight = origAdd;
+      }
+      pad.intensity = 0;
+      pad.diffuse.set(0, 0, 0);
+      // Non-zero specular with intensity = 0 keeps SPECULARTERM uniform across all rooms while contributing 0 light.
+      pad.specular.set(0.0001, 0.0001, 0.0001);
+      pad.falloffType = Light.FALLOFF_STANDARD;
+      pad.shadowEnabled = false;
+      pad.doNotSerialize = true;
+      pad.setEnabled(false);
+      padLights.push(pad);
+    }
+  };
+  const lightCapOf = (source: Mesh): number => {
+    const maxUbo = scene.getEngine().getCaps().maxUniformBuffersPerShaderStage,
+      engineMax = maxUbo != null ? Math.max(maxUbo - 4, 1) : 8,
+      matMax =
+        (source.material as PBRMaterial | null)?.maxSimultaneousLights ?? 4;
+    return Math.max(1, Math.min(matMax, engineMax));
+  };
+  const buildPaddedLights = (source: Mesh, out: Light[]): Light[] => {
+    const cap = lightCapOf(source),
+      src = source.lightSources;
+    out.length = 0;
+    for (let i = 0; i < src.length && out.length < cap; i++) {
+      const l = src[i]!;
+      if (l.isEnabled() && l.getTypeID() !== Light.LIGHTTYPEID_POINTLIGHT)
+        out.push(l);
+    }
+    for (let i = 0; i < src.length && out.length < cap; i++) {
+      const l = src[i]!;
+      if (l.isEnabled() && l.getTypeID() === Light.LIGHTTYPEID_POINTLIGHT)
+        out.push(l);
+    }
+    if (out.length < cap) {
+      ensurePadLights(cap - out.length);
+      for (let k = 0; out.length < cap; k++) out.push(padLights[k]!);
+    }
+    return out;
+  };
+  const lightSigOf = (lights: readonly Light[], receiveShadows: boolean) => {
+    let sig = "";
+    for (let i = 0; i < lights.length; i++) {
+      const l = lights[i]!,
+        sh = receiveShadows && l.shadowEnabled ? 1 : 0;
+      sig += `${i ? "," : ""}${l.getTypeID()}:${l.falloffType}:${sh}`;
+    }
+    return sig;
+  };
 
   const isDeep = () => options.isDeep?.() ?? true;
   const targetRev = () =>
@@ -280,12 +398,16 @@ export function createMarkedPieces(
             ? `${k}:${vb.byteStride}:${vb.byteOffset}:${vb.getSize()}:${vb.type}:${vb.normalized ? 1 : 0}`
             : `${k}:${vb.getSize()}`;
         })
-        .join(",");
-    return `${kind}|${effect.uniqueId}|${source.sideOrientation}|${source.renderingGroupId}|${alpha ? 1 : 0}|${alphaMode}|${cull}|${depthWrite}|${depthFn}|${detNeg}|${inst}|${kind === "marks" && isDeep() ? 1 : 0}|${targetRev()}|${kinds}`;
+        .join(","),
+      effectKey =
+        kind === "marks"
+          ? `${baseDefinesNoLights(effect)}|${lightSigOf(buildPaddedLights(source, tmpLights), source.receiveShadows)}`
+          : `${effect.uniqueId}`;
+    return `${kind}|${effectKey}|${source.sideOrientation}|${source.renderingGroupId}|${alpha ? 1 : 0}|${alphaMode}|${cull}|${depthWrite}|${depthFn}|${detNeg}|${inst}|${kind === "marks" && isDeep() ? 1 : 0}|${targetRev()}|${kinds}`;
   };
 
   /** Follows what the owner of a mesh changes on it. */
-  function follow(mesh: Mesh, of: AbstractMesh) {
+  function follow(mesh: Mesh, of: AbstractMesh, padToFixedCount = true) {
     const source = shape(of);
     if (mesh.material !== source.material) mesh.material = source.material;
     mesh.isVisible = of.isVisible;
@@ -293,22 +415,25 @@ export function createMarkedPieces(
     mesh.layerMask = of.layerMask;
     mesh.renderingGroupId = source.renderingGroupId;
     mesh.receiveShadows = source.receiveShadows;
-    // Mirror source's lights into mesh's own array without aliasing source.lightSources
-    // (aliasing lets light-budgeting or dispose mutate source._lightSources in place).
-    const srcLights = source.lightSources,
+    // Mirror source's lights into mesh's own array without aliasing source.lightSources.
+    // Mark pieces pad to a fixed light count so LIGHTCOUNT 1..8 share one compiled shader pair;
+    // hole probes mirror source's exact unpadded lights so SURFACE_PANES matches source 1:1.
+    const wantLights = padToFixedCount
+        ? buildPaddedLights(source, tmpLights)
+        : source.lightSources,
       dstLights = mesh.lightSources;
-    let lightsDiffer = dstLights.length !== srcLights.length;
+    let lightsDiffer = dstLights.length !== wantLights.length;
     if (!lightsDiffer) {
-      for (let i = 0; i < srcLights.length; i++) {
-        if (dstLights[i] !== srcLights[i]) {
+      for (let i = 0; i < wantLights.length; i++) {
+        if (dstLights[i] !== wantLights[i]) {
           lightsDiffer = true;
           break;
         }
       }
     }
     if (lightsDiffer) {
-      dstLights.length = srcLights.length;
-      for (let i = 0; i < srcLights.length; i++) dstLights[i] = srcLights[i]!;
+      dstLights.length = wantLights.length;
+      for (let i = 0; i < wantLights.length; i++) dstLights[i] = wantLights[i]!;
       mesh._markSubMeshesAsLightDirty();
     }
   }
@@ -391,7 +516,7 @@ export function createMarkedPieces(
     // Lit by the lamps of its wall, mirrored into mesh's own lightSources array in `follow`.
     mesh._resyncLightSources = mesh._resyncLightSource = () => {};
     mesh._removeLightSource = () => {};
-    follow(mesh, of);
+    follow(mesh, of, probeKind !== "holes");
     if (withThinInstance) {
       mesh.thinInstanceSetBuffer("matrix", identityBuf.slice(), 16, true);
     }
@@ -525,7 +650,8 @@ export function createMarkedPieces(
       scale = Math.hypot(m[0]!, m[1]!, m[2]!) || 1,
       { minimum, maximum } = source.geometry!.extend,
       discs: Disc[] = [],
-      hitIds = new Set<string>();
+      hitIds = new Set<string>(),
+      hitVariants = new Set<number>();
     let ready = false,
       key = "";
     /** Into the metres of the mesh, if it reaches so far. */
@@ -564,6 +690,7 @@ export function createMarkedPieces(
           reach: mark.reachM / scale,
         });
         hitIds.add(mark.id);
+        if (mark.variant !== undefined) hitVariants.add(mark.variant);
         key += `${mark.id}:${mark.radiusM.toFixed(3)}:${discs
           .at(-1)!
           .at.map((v) => v.toFixed(3))
@@ -599,6 +726,34 @@ export function createMarkedPieces(
               : undefined,
             vKey = variantKey(of, "marks") ?? "",
             prewarmer = getWebGPUPipelinePrewarm(scene);
+          // For SurfacePlugin meshes, inspect the real per-pixel material key (`surfaceKey.x`)
+          // on every cut triangle and request its atlas layer(s) so relief & colours always match.
+          if (strips.length && hitVariants.size && options.onNeedLayers) {
+            const surfKeys = readSurfaceKeyRows(source);
+            if (surfKeys) {
+              const sets = new Set<number>();
+              for (let s = 0; s < strips.length; s++) {
+                const tri = strips[s]!.triangle * 3;
+                for (let c = 0; c < 3; c++) {
+                  const vi = indices[tri + c]!,
+                    row = surfKeys.bytes
+                      ? surfKeys.bytes[vi * 4]!
+                      : Math.round(surfKeys.floats![vi * 4]! * 255);
+                  if (row >= 0 && row < OWN_SET_BY_ROW.length) {
+                    const ownSet = OWN_SET_BY_ROW[row]!;
+                    if (ownSet >= 0) sets.add(ownSet);
+                  }
+                }
+              }
+              if (sets.size) {
+                const layers: number[] = [];
+                for (const ownSet of sets)
+                  for (const variant of hitVariants)
+                    layers.push(ownSet * VARIANTS + variant);
+                options.onNeedLayers(layers);
+              }
+            }
+          }
           let waitingReady = false;
           if (
             mesh &&
@@ -647,6 +802,15 @@ export function createMarkedPieces(
   function look(mesh: AbstractMesh, onlyHoles = false) {
     if (!usable(mesh) || !takes(mesh)) return;
     const source = shape(mesh);
+    // Skip cutting disabled rooms/meshes unless we are clearing an existing piece or hole;
+    // when the room is re-enabled, `refreshNode()` queues it cleanly.
+    if (
+      !mesh.isEnabled() &&
+      !open.has(source) &&
+      !pieces.has(`${mesh.uniqueId}`) &&
+      !(source === mesh && source.hasThinInstances)
+    )
+      return;
     let holes = false;
     if (source === mesh && source.hasThinInstances) {
       // Not `thinInstanceGetWorldMatrices`: its list is made once, and is too short when more copies are shown later.
@@ -705,36 +869,26 @@ export function createMarkedPieces(
       }
       piece.dispose();
       rehearsal = undefined;
-      pause = 0;
-      return;
     }
-    const active = scene.getActiveMeshes(),
-      activeLen = active.length;
+    const meshCount = scene.meshes.length;
     // Stop scanning completely once every ready variant is rehearsed; wake only on new mesh/shader/view.
     if (
       rehearseDone &&
       !rehearseDirty &&
       baseCompiled === lastBaseCompiled &&
-      (activeLen === 0 || activeLen === lastActiveCount)
+      meshCount === lastSceneMeshCount
     )
       return;
     const budget = shaderBudget(scene);
     // Never lengthen the loading cover, never run within 5s of a view change, respect frame shader budget.
     if (budget.covered || budget.due("background")) return;
-    if (++pause < 2) return;
-    pause = 0;
     const started = performance.now();
-    // Under WebGPU fastSnapshot replay, getActiveMeshes() is empty: inspect enabled visible meshes instead.
-    const list: readonly AbstractMesh[] =
-      activeLen > 0 ? (active.data as readonly AbstractMesh[]) : scene.meshes;
-    const count = activeLen > 0 ? activeLen : list.length;
-    for (let i = 0; i < count; i++) {
+    // Scan all enabled, visible scene meshes (not only the current frustum) so turning toward
+    // another wall, floor, machine or glass pane hits already-rehearsed variants on WebGPU & WebGL2.
+    const list = scene.meshes;
+    for (let i = 0; i < list.length; i++) {
       const mesh = list[i]!;
-      if (!mesh) continue;
-      if (
-        activeLen === 0 &&
-        (!mesh.isEnabled() || !mesh.isVisible || mesh.visibility <= 0)
-      )
+      if (!mesh || !mesh.isEnabled() || !mesh.isVisible || mesh.visibility <= 0)
         continue;
       if (!usable(mesh) || !takes(mesh)) continue;
       const source = shape(mesh),
@@ -809,7 +963,7 @@ export function createMarkedPieces(
       }
     }
     budget.charge(started);
-    lastActiveCount = activeLen;
+    lastSceneMeshCount = meshCount;
     lastBaseCompiled = baseCompiled;
     rehearseDirty = false;
     rehearseDone = true;
@@ -914,6 +1068,8 @@ export function createMarkedPieces(
     pieces.clear();
     byMarkId.clear();
     pendingPieceReady.clear();
+    for (const pad of padLights) pad.dispose();
+    padLights.length = 0;
     pendingCut.clear();
     pendingHoles.clear();
     open.clear();
@@ -978,7 +1134,8 @@ export function createMarkedPieces(
         );
         for (let i = 0; i < near.length; i++) {
           const mesh = near[i]!;
-          if (usable(mesh) && takes(mesh)) pendingCut.add(mesh);
+          if (mesh.isEnabled() && usable(mesh) && takes(mesh))
+            pendingCut.add(mesh);
         }
       }
       // 3. Panes: check glass meshes near any broken pane and clear closed panes.
@@ -1034,7 +1191,8 @@ export function createMarkedPieces(
           m.at,
           Math.max(m.radiusM, m.reachM),
         ))
-          if (usable(mesh) && takes(mesh)) pendingCut.add(mesh);
+          if (mesh.isEnabled() && usable(mesh) && takes(mesh))
+            pendingCut.add(mesh);
       }
       for (const { pane, node: pNode } of panes) {
         if (pNode !== node) continue;

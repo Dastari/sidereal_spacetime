@@ -17,6 +17,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { SurfaceMaterialId } from "@sidereal/content/surface-materials";
 import { shareWithScene } from "../scene-block";
+import { shaderBudget } from "../shader-budget";
 import {
   loadLayers,
   openLayerPack,
@@ -168,6 +169,9 @@ export function createSurfaceMarks(
     pieces = createMarkedPieces(scene, asked, {
       candidatesOf,
       isDeep: () => pictures.deep,
+      onNeedLayers: (layers) => {
+        if (placed.length) void ensureAtlas(layers);
+      },
     });
   systems.set(scene, pictures);
   readiness.set(scene, () => pieces.rehearsed && panes.warmed);
@@ -192,10 +196,14 @@ export function createSurfaceMarks(
   };
 
   // On-demand 72-slot LRU atlas cache (slot 0 pinned to NOISE_LAYER, slots 1..71 LRU).
+  // In quiet moments after entry (setting ON), the layer pack opens and NOISE_LAYER decodes
+  // into CPU memory ONLY (0 MB GPU atlas allocated until the first mark arrives).
   let realAtlas: RawTexture2DArray | undefined,
     pack: LayerPack | undefined,
+    cachedNoiseBytes: Uint8Array<ArrayBuffer> | undefined,
     customLayers: Uint8Array<ArrayBuffer>[] | undefined,
     atlasAbort: AbortController | undefined,
+    packPromise: Promise<void> | undefined,
     loadPromise: Promise<void> | undefined,
     atlasReady = false,
     useClock = 0;
@@ -211,7 +219,9 @@ export function createSurfaceMarks(
     atlasAbort = undefined;
     pack?.dispose();
     pack = undefined;
+    cachedNoiseBytes = undefined;
     customLayers = undefined;
+    packPromise = undefined;
     loadPromise = undefined;
     atlasReady = false;
     decoding.clear();
@@ -361,44 +371,92 @@ export function createSurfaceMarks(
       });
   };
 
+  /** Allocates the GPU atlas texture on demand and synchronously seeds slot 0 if noise is already decoded. */
+  const attachRealAtlas = () => {
+    if (!realAtlas) realAtlas = pictures.atlas = makeAtlas(size);
+    if (cachedNoiseBytes && logicalToSlot[NOISE_LAYER]! < 0) {
+      slotToLogical[0] = NOISE_LAYER;
+      logicalToSlot[NOISE_LAYER] = 0;
+      putLayer(realAtlas, 0, size, cachedNoiseBytes);
+      gridStore.setSlot(NOISE_LAYER, 0);
+      gridStore.flush(scene, data);
+      atlasReady = true;
+      step++;
+    }
+  };
+
+  /** Quietly opens the layer pack and decodes NOISE_LAYER into CPU RAM (0 MB GPU atlas allocated). */
+  const preparePack = () => {
+    if (disposed || load || pack || customLayers)
+      return packPromise ?? Promise.resolve();
+    if (packPromise) return packPromise;
+    const abort = (atlasAbort ??= new AbortController()),
+      requestedSize = size;
+    const promise = openLayerPack(
+      URLS[requestedSize],
+      requestedSize,
+      MARK_LAYERS,
+      abort.signal,
+    )
+      .then(async (opened) => {
+        if (disposed || abort.signal.aborted) {
+          opened.dispose();
+          return;
+        }
+        pack = opened;
+        // Pre-decode noise layer in CPU RAM while idle so the first mark uploads slot 0 synchronously.
+        const decoded = await opened.decode([NOISE_LAYER], abort.signal);
+        if (disposed || abort.signal.aborted) return;
+        const noise = decoded.get(NOISE_LAYER);
+        if (noise) cachedNoiseBytes = noise;
+        if (placed.length) {
+          attachRealAtlas();
+          requestNeededLayers();
+          carry(true);
+        }
+      })
+      .catch((error) => {
+        if ((error as { name?: string })?.name === "AbortError" || disposed)
+          return;
+        if (packPromise === promise) packPromise = undefined;
+        console.warn("Hits leave no marks", error);
+      });
+    packPromise = promise;
+    return promise;
+  };
+
   const ensureAtlas = (wantLayers?: Iterable<number>) => {
     neededLayers.add(NOISE_LAYER);
     if (wantLayers) for (const l of wantLayers) neededLayers.add(l);
     if (pack || customLayers) {
+      attachRealAtlas();
       requestNeededLayers();
-      return loadPromise ?? Promise.resolve();
+      return loadPromise ?? packPromise ?? Promise.resolve();
     }
     if (loadPromise) return loadPromise;
+    if (!load) {
+      return preparePack().then(() => {
+        if (disposed || !pack || !placed.length) return;
+        attachRealAtlas();
+        requestNeededLayers();
+        carry(true);
+      });
+    }
     const abort = (atlasAbort = new AbortController()),
       requestedSize = size;
-    const promise = (
-      load
-        ? load(requestedSize, abort.signal).then(({ layers }) => {
-            if (disposed || abort.signal.aborted) return;
-            customLayers = layers;
-            realAtlas = pictures.atlas = makeAtlas(requestedSize);
-            requestNeededLayers();
-          })
-        : openLayerPack(
-            URLS[requestedSize],
-            requestedSize,
-            MARK_LAYERS,
-            abort.signal,
-          ).then((opened) => {
-            if (disposed || abort.signal.aborted) {
-              opened.dispose();
-              return;
-            }
-            pack = opened;
-            realAtlas = pictures.atlas = makeAtlas(requestedSize);
-            requestNeededLayers();
-          })
-    ).catch((error) => {
-      if ((error as { name?: string })?.name === "AbortError" || disposed)
-        return;
-      if (loadPromise === promise) loadPromise = undefined;
-      console.warn("Hits leave no marks", error);
-    });
+    const promise = load(requestedSize, abort.signal)
+      .then(({ layers }) => {
+        if (disposed || abort.signal.aborted) return;
+        customLayers = layers;
+        attachRealAtlas();
+        requestNeededLayers();
+      })
+      .catch((error) => {
+        if ((error as { name?: string })?.name === "AbortError" || disposed)
+          return;
+        if (loadPromise === promise) loadPromise = undefined;
+        console.warn("Hits leave no marks", error);
+      });
     loadPromise = promise;
     return promise;
   };
@@ -490,10 +548,11 @@ export function createSurfaceMarks(
 
   let placed: PlacedMark[] = [];
   // A broken pane is no glass any more, also before the pictures of the marks are there.
-  const carry = () =>
+  const carry = (immediate = false) =>
     pieces.show(
       atlasReady ? placed : [],
       holes.map(({ pane, frame }) => ({ pane, node: shown[frame]!.node })),
+      immediate,
     );
 
   const places = new WeakMap<TransformNode, Float32Array>();
@@ -522,9 +581,9 @@ export function createSurfaceMarks(
       if (deepChanged) pieces.onQualityChanged();
       panes.setMost(next.most);
       if (size !== next.size) {
-        const hadAtlas = !!(pack || customLayers || loadPromise);
+        const hadPack = !!(pack || packPromise || customLayers || loadPromise);
         size = next.size;
-        if (hadAtlas) {
+        if (hadPack) {
           resetAtlasCache();
           if (placed.length) void ensureAtlas();
         }
@@ -589,6 +648,7 @@ export function createSurfaceMarks(
           normal,
           radiusM: face.radiusM,
           reachM: mark.reachM ?? REACH_M,
+          variant: face.variant,
         });
       }
       gridStore.sync(list);
@@ -605,13 +665,18 @@ export function createSurfaceMarks(
       if (placed.length) {
         void ensureAtlas(activeLayers);
       }
-      carry();
+      carry(atlasReady);
       step++;
     },
     /** Each frame, after ships have moved: costs nothing while they lie still and nothing cools or fades.
      * True when the picture changes. */
     update(ms = Date.now(), rehearseOn = true) {
       if (disposed) return false;
+      // Quietly open the layer pack and pre-decode NOISE_LAYER in CPU RAM after entry (0 MB GPU atlas until 1st mark).
+      if (rehearseOn && !pack && !packPromise && !customLayers && !load) {
+        const budget = shaderBudget(scene);
+        if (!budget.covered && !budget.due("background")) void preparePack();
+      }
       const uploaded = flushUploads();
       const at = seconds(ms);
       // Also when marks came: an old one that has long been cold must not glow again.

@@ -106,7 +106,7 @@ markGone=0.0; markMetal=0.0; markRough=0.5; markGlow=V3(0.0,0.0,0.0); markDim=1.
         }
 #endif
         F slot=markTexel(${SLOT_AT}+INT(layer+0.5)).x;
-        if (slot<-0.5) { slot=markTexel(${SLOT_AT}+INT(c.x+0.5)).x; }
+        if (slot<-0.5) { layer=c.x; slot=markTexel(${SLOT_AT}+INT(layer+0.5)).x; }
         if (abs(off)<c.z && dot(nor,b.xyz)>0.6 && dots<left && slot>=-0.5 && noiseSlot>=-0.5) {
           V3 upward=V3(0.0,1.0,0.0); if (abs(b.y)>0.9) { upward=V3(0.0,0.0,-1.0); }
           V3 t0=normalize(cross(upward,b.xyz)); V3 u0=cross(b.xyz,t0);
