@@ -64,6 +64,8 @@ export class ShipSurfaces {
   /** Parts of batches that are no mesh yet. */
   private readonly building = new Set<ReadonlySet<string>>();
   private readonly materials = new Map<string, PBRMaterial>();
+  /** How many meshes of lamps each of those has. */
+  private readonly lampUsers = new Map<PBRMaterial, number>();
   private readonly lost = new Map<string, number>();
   private closed = false;
   private users = 1;
@@ -163,6 +165,10 @@ export class ShipSurfaces {
         this.building.delete(parts);
         return mesh;
       },
+      /** No mesh comes of it, as when the player left before the room was there. Its places go with the view. */
+      drop: () => {
+        this.building.delete(parts);
+      },
     };
   }
   private kind(room: string | null | undefined) {
@@ -230,7 +236,8 @@ export class ShipSurfaces {
     }
     return m;
   }
-  /** The same for its lamps: they shine by the palette (`shine`), and mirror nothing of the studio in a room. */
+  /** The same for its lamps: they shine by the palette (`shine`), and mirror nothing of the studio in a room. A room
+   * that is built again has lamps of its own, so each mesh lets go of it (`freeLampMaterial`). */
   lampMaterial(family: string, like: PBRMaterial) {
     const key = "lamps:" + family;
     let m = this.materials.get(key);
@@ -246,7 +253,16 @@ export class ShipSurfaces {
       setPbrLightBudget(m, GAME_PBR_LIGHT_LIMIT);
       this.materials.set(key, m);
     }
+    this.lampUsers.set(m, (this.lampUsers.get(m) ?? 0) + 1);
     return m;
+  }
+  freeLampMaterial(m: PBRMaterial) {
+    const left = (this.lampUsers.get(m) ?? 0) - 1;
+    if (left > 0) return void this.lampUsers.set(m, left);
+    if (!this.lampUsers.delete(m)) return;
+    for (const [key, one] of this.materials)
+      if (one === m) this.materials.delete(key);
+    m.dispose(false, false);
   }
   /** A place for one lamp, and back. */
   lamp() {
