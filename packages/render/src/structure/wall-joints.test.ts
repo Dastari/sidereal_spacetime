@@ -8,11 +8,18 @@ import {
   SHIP_PLANS,
   STATION_CORE_PLAN,
   STATION_PLANS,
+  WREN_PLAN,
 } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { applyWayfarerAuthoredPlacementEdits } from "@sidereal/content/wayfarer-authored-gameplay";
 import { HULL_ACCESS_PHYSICAL } from "@sidereal/content/hull-access-profile";
 import { buildStructure } from "@sidereal/sim/structure/build";
 import { structureOfShip } from "@sidereal/sim/structure/from-ship";
+import {
+  editVessel,
+  PLAYER_PROFILE,
+  type VesselCommand,
+} from "@sidereal/sim/vessel-edit";
 import { authoredWallJoints } from "../prefab-ship/authored-wall-joints";
 import { flatOverlaps, type FlatFaces } from "../station/flat-overlaps";
 import { trianglesOf } from "./draw";
@@ -46,30 +53,59 @@ function add(things: Map<string, Faces>, name: string, faces: Faces) {
 describe("walls that are built in layers", () => {
   const catalog = defaultPrefabComponentCatalog(),
     plans = [...SHIP_PLANS, ...STATION_PLANS, STATION_CORE_PLAN];
+  function shared(plan: (typeof plans)[number], cut?: number) {
+    const things = new Map<string, Faces>();
+    for (const layer of buildStructure(structureOfShip(plan, catalog, 0, cut))
+      .layers)
+      if (
+        /^(wall|door)\./.test(layer.part) &&
+        !["void", "leaf"].includes(layer.role) &&
+        layer.zone !== "outside"
+      ) {
+        const { x, y, turn } = layer.frame;
+        add(
+          things,
+          layer.run ??
+            (layer.part === "wall.post" ? "corners" : `hull ${x} ${y} ${turn}`),
+          trianglesOf(layer),
+        );
+      }
+    return overlaps(things);
+  }
   it.each([
     ["cut low", 32],
     ["whole", undefined],
   ])("share no plane in any plan, %s", { timeout: 60_000 }, (_, cut) => {
-    for (const plan of plans) {
-      const things = new Map<string, Faces>();
-      for (const layer of buildStructure(structureOfShip(plan, catalog, 0, cut))
-        .layers)
-        if (
-          /^(wall|door)\./.test(layer.part) &&
-          !["void", "leaf"].includes(layer.role) &&
-          layer.zone !== "outside"
-        ) {
-          const { x, y, turn } = layer.frame;
-          add(
-            things,
-            layer.run ??
-              (layer.part === "wall.post"
-                ? "corners"
-                : `hull ${x} ${y} ${turn}`),
-            trianglesOf(layer),
-          );
-        }
-      expect([plan.id, overlaps(things)]).toEqual([plan.id, []]);
+    for (const plan of plans)
+      expect([plan.id, shared(plan, cut)]).toEqual([plan.id, []]);
+  });
+  it("share no plane at any step of a player who builds walls", () => {
+    const wall = (
+        a: [number, number],
+        b: [number, number],
+        to: "wall" | "door" | "open",
+      ): VesselCommand => ({ do: "wall", a, b, to }),
+      steps: VesselCommand[][] = [
+        [wall([4, -1], [5, -1], "door")],
+        [wall([8, 2], [8, 4], "open")],
+        [wall([4, 1], [4, 2], "door")],
+        [wall([4, -1], [4, 1], "wall")],
+        ["table", "chair-a", "chair-b"].map((id) => ({ do: "remove", id })),
+        // A new wall across the cabin, which meets the others in two new joints.
+        [
+          {
+            ...{ do: "room-part", id: "cabin", newId: "part" },
+            ...{ a: [4, 1], b: [8, 1], door: [5.5, 1] },
+          },
+        ],
+      ];
+    let plan = WREN_PLAN;
+    for (const step of steps) {
+      const done = editVessel(plan, step, { catalog, profile: PLAYER_PROFILE });
+      expect(done.problems.map(({ text }) => text)).toEqual([]);
+      if (done.ok) plan = done.document;
+      for (const cut of [32, undefined])
+        expect([step, shared(plan, cut)]).toEqual([step, []]);
     }
   });
 });
@@ -86,10 +122,22 @@ describe("the low walls of the authored Wayfarer", () => {
     ).set("native.deck", "hull-access/r002/native.deck.glb"),
     moved = new Set<string>(HULL_ACCESS_PHYSICAL.omitted.deck),
     rows: { object: string; piece: string; matrix: number[][] }[] = [
-      ...json(`${study}layout.json`).placements.filter(
-        (r: { object: string; piece: string }) =>
-          /^int\.(halfwall|post)\./.test(r.piece) && !moved.has(r.object),
-      ),
+      ...(
+        json(`${study}layout.json`).placements as {
+          object: string;
+          piece: string;
+          matrix: number[][];
+        }[]
+      )
+        .filter(
+          ({ object, piece }) =>
+            /^int\.(halfwall|post)\./.test(piece) && !moved.has(object),
+        )
+        // The game moves some of them, and makes two of the walls shorter.
+        .map((row) => ({
+          ...row,
+          matrix: applyWayfarerAuthoredPlacementEdits(row.object, row.matrix),
+        })),
       {
         object: "native.deck",
         piece: "native.deck",
@@ -197,6 +245,62 @@ describe("the low walls of the authored Wayfarer", () => {
     expect(overlaps(before).some(corner)).toBe(true);
     expect(joints.posts.get("1.5,-1")).toMatchObject({ kind: "corner" });
     expect(overlaps(after)).toEqual([]);
+  });
+  it("reach from post to post, and nothing on them hangs beside them", () => {
+    const joints = authoredWallJoints(rows),
+      things = drawn(joints),
+      spans = joints.runs
+        .filter(
+          ({ a, b, start, end }) =>
+            Math.hypot(a[0] - b[0], a[1] - b[1]) - start - end > 0.05,
+        )
+        .map(({ walls, a, b, start, end }) => {
+          const k = a[0] === b[0] ? 1 : 0,
+            up = b[k]! > a[k]! ? 1 : -1,
+            ends = [a[k]! + start * up, b[k]! - end * up].sort((p, q) => p - q);
+          return { name: walls[0]!.split("|")[0]!, k, ends, at: a[1 - k]! };
+        });
+    expect(spans.length).toBeGreaterThan(15);
+    const posts = [...joints.posts.values()].map(({ outline }) => outline),
+      within = (v: number, all: number[], by: number) =>
+        v > Math.min(...all) - by && v < Math.max(...all) + by;
+    for (const [name, { positions }] of things) {
+      const own = spans.filter((span) => span.name === name),
+        reached = own.map(() => [Infinity, -Infinity]);
+      if (!own.length) continue;
+      for (let i = 0; i < positions.length; i += 3) {
+        const p = [-positions[i + 2]!, -positions[i]!],
+          on = [...spans.entries()].filter(
+            ([, { k, ends, at }]) =>
+              within(p[k]!, ends, 0.006) && Math.abs(p[1 - k]! - at) < 0.146,
+          );
+        for (const [n] of on) {
+          const span = reached[own.indexOf(spans[n]!)],
+            v = p[spans[n]!.k]!;
+          if (span) {
+            span[0] = Math.min(span[0]!, v);
+            span[1] = Math.max(span[1]!, v);
+          }
+        }
+        if (
+          !on.length &&
+          !posts.some((outline) =>
+            [0, 1].every((k) =>
+              within(
+                p[k]!,
+                outline.map((c) => c[k]!),
+                0.02,
+              ),
+            ),
+          )
+        )
+          expect.fail(`${name} hangs in the air at ${p}`);
+      }
+      own.forEach(({ ends }, n) => {
+        expect(Math.abs(reached[n]![0]! - ends[0]!)).toBeLessThan(0.006);
+        expect(Math.abs(reached[n]![1]! - ends[1]!)).toBeLessThan(0.006);
+      });
+    }
   });
   it("takes the walls out of the model with the wide doors, and nothing else", () => {
     const joints = authoredWallJoints(rows),

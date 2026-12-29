@@ -36,10 +36,12 @@ interface Part {
   vertices: readonly number[];
   triangles: readonly number[];
 }
-/** A rigid frame on the floor: where `along` starts, and where it points. */
+/** A frame on the floor: where `along` starts, and where it points. */
 interface Frame {
   at: JointPoint;
   way: JointPoint;
+  /** A placement can make a wall a little shorter, so that a door has room. */
+  scale: number;
 }
 
 /** Half of the depth of a low wall at its widest, and so much a post stands out from it. */
@@ -50,7 +52,11 @@ const HALF = 0.139,
   DOOR_POST = [0.112, 0.25] as const,
   /** Half of the frame between two panels, and the one at each end of a wall. */
   DIVIDER = 0.035,
-  EDGE = 0.04;
+  EDGE = 0.04,
+  /** What is farther than this from both ends of a panel belongs to its middle. */
+  MIDDLE = 0.3,
+  /** The door of a locker needs a panel as wide as this. */
+  LOCKER = 0.86;
 const WALL = /^int\.halfwall\.l([\d.]+)$/,
   POST = /^int\.post\./;
 /** Height, and half of the depth, of the plain box inside every wall. */
@@ -143,8 +149,9 @@ function partsOf({ positions, indices }: Geometry): Part[] {
 const frameOf = ({ matrix }: Row): Frame => ({
   at: [matrix[0]![3]!, matrix[1]![3]!],
   way: [Math.round(matrix[0]![0]!), Math.round(matrix[1]![0]!)],
+  scale: Math.hypot(matrix[0]![0]!, matrix[1]![0]!),
 });
-const onward = ({ at, way }: Frame, by: number): JointPoint => [
+const onward = ({ at, way }: Omit<Frame, "scale">, by: number): JointPoint => [
   at[0] + way[0] * by,
   at[1] + way[1] * by,
 ];
@@ -204,7 +211,7 @@ class Fitter {
             source.normals[index * 3]!,
             source.normals[index * 3 + 2]!,
           );
-        this.positions.push(lx + sx, up, lz + sz);
+        this.positions.push((lx + sx) / into.scale, up, lz + sz);
         this.normals.push(nx, source.normals[index * 3 + 1]!, nz);
         this.uvs?.push(source.uvs![index * 2]!, source.uvs![index * 2 + 1]!);
         return at;
@@ -249,7 +256,8 @@ export interface AuthoredWallJoints {
 export function authoredWallJoints(rows: readonly Row[]): AuthoredWallJoints {
   const walls = rows.flatMap((row) => {
       const length = Number(WALL.exec(row.piece)?.[1]);
-      return length ? [{ row, length, frame: frameOf(row) }] : [];
+      const frame = frameOf(row);
+      return length ? [{ row, length, frame }] : [];
     }),
     byName = new Map(walls.map((wall) => [wall.row.object, wall])),
     /** Draws what no wall of its own can: it has all the paints and one plain panel. */
@@ -269,7 +277,7 @@ export function authoredWallJoints(rows: readonly Row[]): AuthoredWallJoints {
     lines = [
       ...walls.map(
         ({ row, length, frame }) =>
-          [row.object, frame.at, onward(frame, length)] as const,
+          [row.object, frame.at, onward(frame, length * frame.scale)] as const,
       ),
       ...(deck ? DECK_WALLS : []),
     ],
@@ -320,18 +328,25 @@ export function authoredWallJoints(rows: readonly Row[]): AuthoredWallJoints {
       length = long - r.start - r.end;
     // Between a post and the frame of a door beside it nothing is left.
     if (length < 0.05) return;
-    const from: Frame = { at: onward({ at: r.a, way }, r.start), way },
+    const from: Frame = {
+        at: onward({ at: r.a, way }, r.start),
+        way,
+        scale: 1,
+      },
       // Panels stay what they were, as far as this part of the wall has them.
+      scale = own ? wall.frame.scale : 1,
       begins = own
-        ? (r.a[0] - wall.frame.at[0]) * way[0] +
-          (r.a[1] - wall.frame.at[1]) * way[1]
+        ? ((r.a[0] - wall.frame.at[0]) * way[0] +
+            (r.a[1] - wall.frame.at[1]) * way[1]) /
+          scale
         : 0,
       drawn = baysOf(wall.length),
       count = own
         ? Math.max(
             1,
             drawn.filter(
-              ([p, q]) => (p + q) / 2 > begins && (p + q) / 2 < begins + long,
+              ([p, q]) =>
+                (p + q) / 2 > begins && (p + q) / 2 < begins + long / scale,
             ).length,
           )
         : baysOf(length).length,
@@ -388,6 +403,10 @@ export function authoredWallJoints(rows: readonly Row[]): AuthoredWallJoints {
           if (wide > (q - p) / 2) {
             if (bay - (x0 - p) - (q - x1) > 0.04)
               put(a + (x0 - p), b - (q - x1));
+          } else if (Math.min(x0 - p, q - x1) > MIDDLE) {
+            // The door of a locker, with its frame and its handle: all of it moves as one.
+            const by = (a + b - p - q) / 2;
+            if (bay > LOCKER) put(x0 + by, x1 + by);
           } else if (wide < bay - 0.16) {
             const side = q - x1 < x0 - p,
               at = side ? b - (q - x1) - wide : a + (x0 - p);
@@ -408,7 +427,7 @@ export function authoredWallJoints(rows: readonly Row[]): AuthoredWallJoints {
       ys = outline.map(([, y]) => y),
       [x0, x1] = [Math.min(...xs), Math.max(...xs)],
       [y0, y1] = [Math.min(...ys), Math.max(...ys)],
-      from: Frame = { at: [0, 0], way: [1, 0] },
+      from: Frame = { at: [0, 0], way: [1, 0], scale: 1 },
       // The strip on top is the softest box, the base the plainest.
       part = parts.find(isLong),
       box = (by: number, low: number, high: number) => {
