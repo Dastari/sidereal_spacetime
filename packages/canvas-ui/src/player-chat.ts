@@ -4,6 +4,7 @@ import {
   layoutLinkText,
   drawLinkText,
   drawLinkCard,
+  closeLinkCard,
   linkTextHeight,
 } from "./talk/link-text";
 import type { TalkPart } from "./talk/view";
@@ -115,6 +116,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
   let window: Rect | undefined, place: Rect | undefined;
   const unread = new Set<string>();
   const close = () => {
+    closeLinkCard(ui, "chat-history:");
     open = false;
     selected = undefined;
     ui.focus = "";

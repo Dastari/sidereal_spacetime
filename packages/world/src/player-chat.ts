@@ -14,10 +14,14 @@ import {
   radioRange,
 } from "@sidereal/content/economy-private";
 import { economyFactors } from "@sidereal/content/economy-factors";
-import { MAX_CHAT_LINKS, type ChatLink } from "@sidereal/content/chat-links";
+import {
+  MAX_CHAT_LINKS,
+  type ChatReceiptLink,
+} from "@sidereal/content/chat-links";
 import { TALENTS } from "@sidereal/content/progression";
 import { readEffects } from "@sidereal/sim/item-effects";
 import { access } from "./inventory";
+import { implicitPin } from "@sidereal/sim/pinned-definitions";
 import { rollOf } from "./item-gear";
 import type world from "./index";
 import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
@@ -112,7 +116,7 @@ export function expireChat(ctx: Context) {
 /** Only these two requests can become links. Never consult a story or a station.
  * Consume a whole braced group even if it is malformed, without recursion. */
 function linkedMessage(ctx: Context, actor: Actor, source: string) {
-  const links: ChatLink[] = [];
+  const links: ChatReceiptLink[] = [];
   let body = "",
     at = 0,
     depth = 0,
@@ -155,16 +159,22 @@ function linkedMessage(ctx: Context, actor: Actor, source: string) {
       const definition = bag.defs.find(item);
       if (!definition) continue;
       const name = clean(definition.name);
-      const roll = rollOf(ctx.db, item),
+      const pin = bag.defs.pin(item),
+        seed = implicitPin(item.definitionId),
+        roll = rollOf(ctx.db, item),
         row = ctx.db.itemRoll.itemId.find(id);
       links.push({
         kind: "item",
         start: body.length,
         end: body.length + name.length,
-        definition,
+        definitionId: item.definitionId,
+        pin:
+          pin.itemRevision === seed.itemRevision &&
+          pin.weaponRevision === seed.weaponRevision
+            ? undefined
+            : [String(pin.itemRevision), String(pin.weaponRevision)],
         quantity: item.quantity,
         grade: item.grade,
-        weapon: bag.defs.weapon(item),
         roll:
           roll && row
             ? {

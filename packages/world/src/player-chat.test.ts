@@ -1,3 +1,4 @@
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import { expect, test } from "vitest";
 import * as world from "./index";
 import { createWorldTestContext } from "./module-test-harness";
@@ -107,12 +108,16 @@ test("only catalogue skills and held items become links, counted by delivered co
     { kind: "skill", id: "brace", start: 4, end: 9 },
     {
       kind: "item",
-      definition: { id: held.definitionId },
+      definitionId: held.definitionId,
       quantity: held.quantity,
     },
   ]);
-  expect(line.body).toBe("See Brace and " + links[1].definition.name);
+  expect(line.body).toBe(
+    "See Brace and " + inventoryDefinition(held.definitionId).name,
+  );
   expect(line.linksJson).not.toContain(held.id);
+  expect(links[1]).not.toHaveProperty("definition");
+  expect(links[1]).not.toHaveProperty("weapon");
   expect(send("{skill:brace}".repeat(9))).toMatchObject({
     channel: "system",
     linksJson: "",

@@ -35,6 +35,15 @@ const tapped = (ui: CanvasUI) =>
     target: "",
     popup: createPopover(ui, "link-card"),
   }));
+/** A tap belongs to one window. Do not carry it into the next conversation or chat session. */
+export function closeLinkCard(
+  ui: CanvasUI,
+  owner: "chat-history:" | "talk-link-",
+) {
+  const state = tapped(ui);
+  if (state.popup.isOpen() && state.target.startsWith(owner))
+    state.popup.close();
+}
 interface Run {
   readonly text: string;
   readonly x: number;

@@ -6,14 +6,24 @@ import type { WeaponDefinition } from "./weapons";
 export const MAX_CHAT_LINKS = 8;
 
 /** Offsets in the delivered plain JS string. Never includes a bag or instance key. */
-export type ChatLink = { start: number; end: number } & (
+type Link<Item> = { start: number; end: number } & (
   | { kind: "skill"; id: string }
-  | {
+  | ({
       kind: "item";
-      definition: InventoryDefinition;
       quantity: number;
       grade?: number;
-      weapon?: WeaponDefinition;
       roll?: ItemRollView;
-    }
+    } & Item)
 );
+
+/** Only send explicit pins when different from the catalogue's implicit revisions. */
+export type ChatReceiptLink = Link<{
+  definitionId: string;
+  pin?: [itemRevision: string, weaponRevision: string];
+}>;
+
+/** Resolved by the reader from public definitions before the UI sees it. */
+export type ChatLink = Link<{
+  definition: InventoryDefinition;
+  weapon?: WeaponDefinition;
+}>;

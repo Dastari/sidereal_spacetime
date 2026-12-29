@@ -182,7 +182,10 @@ it("reads both links from the receipt, opens the reader's skill and keeps draft 
     });
   f.paint();
   expect(f.has("link-open-skills")).toBe(true);
-  f.click("link-card-close");
+  chat.close();
+  f.paint();
+  chat.start();
+  f.paint();
   expect(f.has("link-open-skills")).toBe(false);
   expect(show).toHaveBeenCalledTimes(1);
   chat.insert("skill", "brace", "Brace");
