@@ -6003,7 +6003,41 @@ async function buildWorld(
       scene.resetCachedMaterial();
     },
   });
+  const bodyScreen = (rect: DOMRect) => {
+    const w = engine.getRenderWidth(),
+      h = engine.getRenderHeight();
+    const p = Vector3.Project(
+      avatar.getAbsolutePosition(),
+      Matrix.Identity(),
+      scene.getTransformMatrix(),
+      camera.viewport.toGlobal(w, h),
+    );
+    return [
+      rect.left + (p.x / w) * rect.width,
+      rect.top + (p.y / h) * rect.height,
+    ] as const;
+  };
   return {
+    /** CSS pixels from the displayed body, with the same camera that projected it. */
+    evaPointer(x: number, y: number) {
+      if (
+        state.eva?.phase !== "free" ||
+        focusedBodyId ||
+        freeCamera ||
+        drag?.turns
+      )
+        return;
+      const rect = canvas.getBoundingClientRect();
+      if (x < rect.left || y < rect.top || x >= rect.right || y >= rect.bottom)
+        return;
+      const [cx, cy] = bodyScreen(rect);
+      return {
+        right: x - cx,
+        up: cy - y,
+        alpha: camera.alpha,
+        beta: camera.beta,
+      };
+    },
     updateFurnishings,
     /** The same ship with more of its rooms known (#493). It is built out of view, and the ship on
      * screen stays until the other can take its place. */
@@ -6255,21 +6289,7 @@ async function buildWorld(
         /** Screen-to-ship mapping angle (camera azimuth + ship heading), review drivers only. */
         screenAngle: camera.alpha + state.heading,
         /** The own body's position on screen (CSS pixels in the canvas), review drivers only. */
-        bodyScreen: (() => {
-          const rect = canvas.getBoundingClientRect();
-          const w = engine.getRenderWidth(),
-            h = engine.getRenderHeight();
-          const p = Vector3.Project(
-            avatar.getAbsolutePosition(),
-            Matrix.Identity(),
-            scene.getTransformMatrix(),
-            camera.viewport.toGlobal(w, h),
-          );
-          return [
-            rect.left + (p.x / w) * rect.width,
-            rect.top + (p.y / h) * rect.height,
-          ];
-        })(),
+        bodyScreen: bodyScreen(canvas.getBoundingClientRect()),
         bodies: evaCrew?.diagnostics() ?? [],
         tetherCount: evaTethers.count,
       };
