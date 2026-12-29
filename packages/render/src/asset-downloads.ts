@@ -253,50 +253,194 @@ const partLost = (error: unknown) =>
   error instanceof TypeError &&
   /dynamically imported module|module script failed/i.test(error.message);
 
+function abortError(reason?: unknown) {
+  if (reason instanceof Error) return reason;
+  const error = new Error(
+    typeof reason === "string" ? reason : "The operation was aborted.",
+  );
+  error.name = "AbortError";
+  return error;
+}
+
+function hasHeader(headers: HeadersInit | undefined, name: string): boolean {
+  if (!headers) return false;
+  const target = name.toLowerCase();
+  if (headers instanceof Headers) return headers.has(target);
+  if (Array.isArray(headers))
+    return headers.some(([key]) => key.toLowerCase() === target);
+  return Object.keys(headers).some((key) => key.toLowerCase() === target);
+}
+
+export interface InFlightPayload {
+  readonly status: number;
+  readonly statusText: string;
+  readonly headers: Headers;
+  readonly bytes: Uint8Array;
+}
+
+/**
+ * Shares concurrent requests for the exact same URL while the request is in
+ * flight, and drops all references as soon as it settles (0 bytes retained).
+ *
+ * - Waiter abort isolation: aborting one caller rejects only that caller while
+ *   other waiters keep the shared request alive. Only when every waiter aborts
+ *   is the underlying request aborted and removed so an immediate retry starts
+ *   fresh.
+ * - Error isolation: a failed request is removed immediately so a subsequent
+ *   retry starts a fresh network request.
+ */
+export function createInFlightRequests<T>() {
+  interface Entry {
+    controller: AbortController;
+    waiters: number;
+    maxWaiters: number;
+    promise: Promise<T>;
+  }
+  const active = new Map<string, Entry>();
+
+  return {
+    /** Number of URLs currently in flight (0 once all requests settle). */
+    size: () => active.size,
+    run(
+      key: string,
+      load: (signal: AbortSignal) => Promise<T>,
+      signal?: AbortSignal | null,
+    ): Promise<{ value: T; shared: boolean }> {
+      if (signal?.aborted) return Promise.reject(abortError(signal.reason));
+      let entry = active.get(key);
+      if (!entry) {
+        const controller = new AbortController();
+        const created: Entry = {
+          controller,
+          waiters: 0,
+          maxWaiters: 0,
+          promise: null as unknown as Promise<T>,
+        };
+        let raw: Promise<T>;
+        try {
+          raw = load(controller.signal);
+        } catch (error) {
+          raw = Promise.reject(error);
+        }
+        created.promise = raw.finally(() => {
+          if (active.get(key) === created) active.delete(key);
+        });
+        // Prevent unhandled rejection if all waiters aborted before load settled.
+        created.promise.catch(() => {});
+        active.set(key, created);
+        entry = created;
+      }
+      const current = entry;
+      current.waiters++;
+      if (current.waiters > current.maxWaiters)
+        current.maxWaiters = current.waiters;
+      return new Promise<{ value: T; shared: boolean }>((resolve, reject) => {
+        let settled = false;
+        const release = () => {
+          if (settled) return false;
+          settled = true;
+          signal?.removeEventListener("abort", onAbort);
+          return true;
+        };
+        const onAbort = () => {
+          if (!release()) return;
+          current.waiters--;
+          if (current.waiters <= 0) {
+            if (active.get(key) === current) active.delete(key);
+            current.controller.abort(signal?.reason);
+          }
+          reject(abortError(signal?.reason));
+        };
+        signal?.addEventListener("abort", onAbort, { once: true });
+        current.promise.then(
+          (value) => {
+            if (!release()) return;
+            resolve({ value, shared: current.maxWaiters > 1 });
+          },
+          (error) => {
+            if (!release()) return;
+            reject(error);
+          },
+        );
+      });
+    },
+  };
+}
+
 /** Reads an answer in parts, so a big file shows how far it is. */
-function counted(
+async function readResponseBytes(
   url: string,
   response: Response,
-  ask: () => Promise<Response>,
-  signal?: AbortSignal | null,
-) {
-  if (!response.ok || !response.body) return response;
-  let next: Response | undefined = response;
-  const once = async () => {
-    const from = next ?? (await ask());
-    next = undefined;
-    if (!from.ok) throw new Error(`${url}: HTTP ${from.status}`);
-    const reader = from.body!.getReader(),
-      parts: Uint8Array[] = [];
-    let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      parts.push(value);
-      downloads.progress(url, (size += value.length));
+  countProgress: boolean,
+): Promise<Uint8Array> {
+  if (!response.body) return new Uint8Array(await response.arrayBuffer());
+  const reader = response.body.getReader(),
+    parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    size += value.length;
+    if (countProgress) downloads.progress(url, size);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    all.set(part, at);
+    at += part.length;
+  }
+  return all;
+}
+
+/** Wraps already-read bytes as a standard Response. Single callers reuse the
+ * backing buffer without an extra copy; concurrent waiters each get a copy so
+ * detaching one ArrayBuffer cannot affect another caller. */
+function responseFromPayload(
+  payload: InFlightPayload,
+  shared: boolean,
+): Response {
+  let reused = false;
+  const takeBytes = (): Uint8Array<ArrayBuffer> => {
+    if (!shared && !reused && payload.bytes.buffer instanceof ArrayBuffer) {
+      reused = true;
+      return payload.bytes as Uint8Array<ArrayBuffer>;
     }
-    const all = new Uint8Array(size);
-    let at = 0;
-    for (const part of parts) {
-      all.set(part, at);
-      at += part.length;
-    }
-    return all;
+    const copy = new Uint8Array(payload.bytes.byteLength);
+    copy.set(payload.bytes);
+    return copy;
   };
-  const read = async () => {
-    try {
-      return await untilItArrives(url, once, lineBroke, signal);
-    } catch (error) {
-      if (!signal?.aborted) downloads.fail(url);
-      throw error;
-    }
-  };
-  const text = async () => new TextDecoder().decode(await read());
-  return Object.assign(response, {
-    arrayBuffer: async () => (await read()).buffer,
+  const body = () => takeBytes().buffer;
+  const text = async () => new TextDecoder().decode(takeBytes());
+  const base = new Response(null, {
+    status: payload.status,
+    statusText: payload.statusText,
+    headers: payload.headers,
+  });
+  let stream: ReadableStream<Uint8Array> | null | undefined;
+  Object.defineProperty(base, "body", {
+    configurable: true,
+    get() {
+      if (stream === undefined) {
+        if (payload.status === 204 || payload.status === 304) stream = null;
+        else {
+          const chunk = takeBytes();
+          stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              if (chunk.byteLength > 0) controller.enqueue(chunk);
+              controller.close();
+            },
+          });
+        }
+      }
+      return stream;
+    },
+  });
+  return Object.assign(base, {
+    arrayBuffer: async () => body(),
     blob: async () =>
-      new Blob([await read()], {
-        type: response.headers.get("content-type") ?? "",
+      new Blob([body()], {
+        type: payload.headers.get("content-type") ?? "",
       }),
     text,
     json: async () => JSON.parse(await text()) as unknown,
@@ -306,6 +450,7 @@ function counted(
 /** Sounds are left out: nobody waits for them. */
 export const isGameFile = (path: string) =>
   /^\/(?:assets|reviewed-planets|reviewed-stars)\//.test(path);
+const inFlightGameFiles = createInFlightRequests<InFlightPayload>();
 let installed = false;
 /** Puts every file the page loads through `downloads`. Once, before the first one. */
 export function installAssetDownloads() {
@@ -319,26 +464,50 @@ export function installAssetDownloads() {
     if (
       typeof input !== "string" ||
       !isGameFile(input) ||
-      (init?.method ?? "GET") !== "GET"
+      (init?.method ?? "GET") !== "GET" ||
+      hasHeader(init?.headers, "range")
     )
       return load(input, init);
     const url = downloads.address(input);
-    const ask = async () => {
-      const response = await load(url, init);
-      if (isPassing(response.status)) throw new NotNow(response);
-      return response;
+    const loadOnce = async (signal: AbortSignal): Promise<InFlightPayload> => {
+      const requestInit = init ? { ...init, signal } : { signal };
+      const ask = async (): Promise<InFlightPayload> => {
+        const response = await load(url, requestInit);
+        if (isPassing(response.status)) throw new NotNow(response);
+        const bytes = await readResponseBytes(url, response, response.ok);
+        return {
+          status: response.status,
+          statusText: response.statusText,
+          headers: new Headers(response.headers),
+          bytes,
+        };
+      };
+      downloads.begin(url);
+      try {
+        const payload = await untilItArrives(url, ask, lineBroke, signal);
+        if (payload.status < 200 || payload.status >= 300) downloads.fail(url);
+        return payload;
+      } catch (error) {
+        if (signal.aborted) downloads.end(url);
+        else downloads.fail(url);
+        if (error instanceof NotNow) {
+          const bytes = await readResponseBytes(url, error.response, false);
+          return {
+            status: error.response.status,
+            statusText: error.response.statusText,
+            headers: new Headers(error.response.headers),
+            bytes,
+          };
+        }
+        throw error;
+      }
     };
-    downloads.begin(url);
-    try {
-      const response = await untilItArrives(url, ask, lineBroke, init?.signal);
-      if (!response.ok) downloads.fail(url);
-      return counted(url, response, ask, init?.signal);
-    } catch (error) {
-      if (init?.signal?.aborted) downloads.end(url);
-      else downloads.fail(url);
-      if (error instanceof NotNow) return error.response;
-      throw error;
-    }
+    const { value, shared } = await inFlightGameFiles.run(
+      url,
+      loadOnce,
+      init?.signal,
+    );
+    return responseFromPayload(value, shared);
   };
   if (typeof PerformanceObserver === "undefined") return;
   new PerformanceObserver((entries) => {

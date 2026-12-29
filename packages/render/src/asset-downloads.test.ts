@@ -1,5 +1,10 @@
 import { expect, it, vi } from "vitest";
-import { fetchAhead, createDownloads, type AssetList } from "./asset-downloads";
+import {
+  createInFlightRequests,
+  fetchAhead,
+  createDownloads,
+  type AssetList,
+} from "./asset-downloads";
 
 const list: AssetList = {
   "/assets/station": { "hull.glb": [1000, 4000, "0123456789ab"] },
@@ -133,4 +138,87 @@ it("a roster switch drops the old requests and immediately reclaims shared files
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("shares concurrent in-flight requests and retains nothing after settlement", async () => {
+  const inflight = createInFlightRequests<Uint8Array>();
+  let release!: (bytes: Uint8Array) => void;
+  const loader = vi.fn(
+    () =>
+      new Promise<Uint8Array>((resolve) => {
+        release = resolve;
+      }),
+  );
+
+  const a = inflight.run("/assets/a.glb", loader);
+  const b = inflight.run("/assets/a.glb", loader);
+  expect(loader).toHaveBeenCalledTimes(1);
+  expect(inflight.size()).toBe(1);
+
+  const bytes = new Uint8Array([1, 2, 3, 4]);
+  release(bytes);
+  const [ra, rb] = await Promise.all([a, b]);
+  expect(ra.value).toBe(bytes);
+  expect(rb.value).toBe(bytes);
+  expect(ra.shared).toBe(true);
+  expect(rb.shared).toBe(true);
+  // Zero retained bytes / entries after completion.
+  expect(inflight.size()).toBe(0);
+
+  // Subsequent sequential request runs fresh (no JS byte cache; browser HTTP cache serves it).
+  const single = await inflight.run("/assets/a.glb", async () => bytes);
+  expect(single.shared).toBe(false);
+  expect(inflight.size()).toBe(0);
+});
+
+it("isolates waiter aborts and retries cleanly after abort or error", async () => {
+  const inflight = createInFlightRequests<string>();
+  const signals: AbortSignal[] = [];
+  const resolvers: Array<{
+    resolve: (v: string) => void;
+    reject: (e: unknown) => void;
+  }> = [];
+  const load = vi.fn((signal: AbortSignal) => {
+    signals.push(signal);
+    return new Promise<string>((resolve, reject) => {
+      resolvers.push({ resolve, reject });
+    });
+  });
+
+  // Waiter 1 aborts while waiter 2 stays alive: shared load continues for waiter 2.
+  const c1 = new AbortController();
+  const c2 = new AbortController();
+  const w1 = inflight.run("/assets/hull.glb", load, c1.signal);
+  const w2 = inflight.run("/assets/hull.glb", load, c2.signal);
+  expect(load).toHaveBeenCalledTimes(1);
+  c1.abort();
+  await expect(w1).rejects.toMatchObject({ name: "AbortError" });
+  expect(signals[0]!.aborted).toBe(false);
+  resolvers[0]!.resolve("ok-1");
+  expect((await w2).value).toBe("ok-1");
+  expect(inflight.size()).toBe(0);
+
+  // All waiters abort: underlying request aborts and immediate retry starts fresh.
+  const c3 = new AbortController();
+  const w3 = inflight.run("/assets/hull.glb", load, c3.signal);
+  c3.abort();
+  await expect(w3).rejects.toMatchObject({ name: "AbortError" });
+  expect(signals[1]!.aborted).toBe(true);
+  expect(inflight.size()).toBe(0);
+
+  const w4 = inflight.run("/assets/hull.glb", load);
+  expect(load).toHaveBeenCalledTimes(3);
+  resolvers[2]!.resolve("ok-after-abort");
+  expect((await w4).value).toBe("ok-after-abort");
+
+  // Error: entry clears and subsequent retry starts fresh and succeeds.
+  const w5 = inflight.run("/assets/hull.glb", load);
+  resolvers[3]!.reject(new TypeError("network down"));
+  await expect(w5).rejects.toThrow("network down");
+  expect(inflight.size()).toBe(0);
+
+  const w6 = inflight.run("/assets/hull.glb", load);
+  expect(load).toHaveBeenCalledTimes(5);
+  resolvers[4]!.resolve("ok-after-error");
+  expect((await w6).value).toBe("ok-after-error");
 });
