@@ -42,6 +42,9 @@ export async function createWebGPUEngine(
       { jsPath: glslangJs, wasmPath: glslangWasm },
       { jsPath: twgslJs, wasmPath: twgslWasm },
     );
+    // The first canvas draw presents the scene after the offscreen passes.
+    // Fold its clear into that draw. Raw canvas copies happen after endFrame.
+    engine.lazyCanvasClear = true;
     if (onFailure) watchWebGPUFailures(engine, onFailure);
     return engine;
   } catch (error) {
