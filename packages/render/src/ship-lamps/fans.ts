@@ -8,6 +8,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "../mesh-roles";
+import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { MOST_LAMPS } from "./choose";
 import { lampHaze, lampShader } from "./shader";
 
@@ -128,5 +129,6 @@ export function createLampFans(scene: Scene) {
   // Over the fog of an area (1), or that would cover them.
   mesh.alphaIndex = 2;
   mesh.setEnabled(false);
+  enqueueWebGPUPipelinePrewarm(scene, mesh, "eva");
   return mesh;
 }

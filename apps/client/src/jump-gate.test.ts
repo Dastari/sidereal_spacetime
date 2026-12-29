@@ -550,3 +550,34 @@ it("keeps the wave of the own drive while the new place of the ship is not known
   db.visibleStations = table("stationId", []);
   expect(wave(100)).toEqual(before);
 });
+
+it("commits the destination system bodies while an own gate jump is active", () => {
+  const db = world([0, 0], "charging") as unknown as Record<
+    string,
+    { iter(): Iterable<Record<string, unknown>> }
+  >;
+  const [origin] = [...db.visibleTransitGates!.iter()];
+  const dest = {
+    ...origin,
+    gateId: "b",
+    systemId: ACUBENS.id,
+    destinationGateId: "a",
+    destinationSystemId: origin!.systemId,
+    activeShipId: "",
+    phase: "standby",
+    x: 500,
+    y: -200,
+  };
+  origin!.destinationGateId = "b";
+  origin!.destinationSystemId = ACUBENS.id;
+  db.visibleTransitGates = table("gateId", [origin!, dest]) as unknown as {
+    iter(): Iterable<Record<string, unknown>>;
+  };
+  const seen = jumpGateScene(db as unknown as DbConnection["db"]);
+  expect(seen?.beyond).toMatchObject({
+    committed: true,
+    x: 500,
+    y: -200,
+  });
+  expect(seen?.beyond?.bodies?.length).toBeGreaterThan(0);
+});

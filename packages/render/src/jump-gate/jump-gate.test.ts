@@ -8,6 +8,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { createAppearFades } from "../appear-fade";
 import { isStaticMaterialUse } from "../static-material-freeze";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
+import { createWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { gateStep } from "./far-steps";
 import { createJumpGates, type JumpGateState } from "./index";
 
@@ -312,4 +313,41 @@ it("yields during ring preparation and can abandon an unfinished gate without dr
     gates.dispose();
     engine.dispose();
   }
+});
+
+it("shows an arriving gate as soon as shaders finish even when WebGPU pipeline prewarm stalls", async () => {
+  const timings: number[] = [];
+  for (const stall of [false, true]) {
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      queue = createWebGPUPipelinePrewarm(scene);
+    Object.defineProperty(queue, "supported", { value: true });
+    queue.ensureMeshReady = () => !stall;
+    let now = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    const gates = createJumpGates(scene, { kit: () => Promise.resolve(kit) }),
+      here = [{ ...stands("arriving", "ring", 5), arriving: 1 }],
+      at = { x: 0, y: 0 };
+    try {
+      for (let i = 0; i < 600; i++) {
+        gates.update(here, at, now / 1000);
+        if (scene.getTransformNodeByName("jump-gate:arriving")?.isEnabled())
+          break;
+        scene.onAfterRenderObservable.notifyObservers(scene);
+        for (let j = 0; j < 8; j++) await Promise.resolve();
+        now += 50;
+      }
+      expect(
+        scene.getTransformNodeByName("jump-gate:arriving")?.isEnabled(),
+      ).toBe(true);
+      timings.push(now);
+    } finally {
+      clock.mockRestore();
+      queue.dispose();
+      gates.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  }
+  expect(timings[1]).toBe(timings[0]);
 });

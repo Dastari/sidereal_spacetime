@@ -1,6 +1,7 @@
 import { MEDICAL_MARK } from "@sidereal/content/station-medical-mark";
 import type { Scene } from "@babylonjs/core/scene";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import {
   neonPictures,
@@ -424,35 +425,164 @@ export function drawSignAtlas(
   };
 }
 
-export function createSignAtlas(scene: Scene, part?: SignAtlasPart) {
-  const size = atlasSize(part);
+/** Release Babylon's CPU recovery copy; the deterministic atlas and wear textures repaint on restore. */
+function dropRecoveryCopy(texture: Texture) {
+  const internal = texture.getInternalTexture() as
+    | (ReturnType<Texture["getInternalTexture"]> & {
+        _bufferView?: ArrayBufferView | null;
+        _bufferViewArray?: (ArrayBufferView | null)[] | null;
+      })
+    | null;
+  if (!internal) return;
+  internal._bufferView = null;
+  internal._bufferViewArray = null;
+}
+
+/** Paint into an ephemeral 2D canvas, read RGBA bytes, and release its backing store immediately. */
+function paintToPixels<T>(
+  size: number,
+  draw: (paint: Paint) => T,
+): { data: Uint8ClampedArray; fontReady: boolean; result: T } | undefined {
+  if (typeof document === "undefined") return undefined;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  try {
+    const paint = canvas.getContext("2d", {
+      willReadFrequently: true,
+    }) as Paint | null;
+    if (!paint) return undefined;
+    const result = draw(paint);
+    const fontReady = signFontReady(paint);
+    const { data } = paint.getImageData(0, 0, size, size);
+    return { data, fontReady, result };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+function fontsReadyNow(): boolean {
+  if (typeof document === "undefined") return true;
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  try {
+    const paint = canvas.getContext("2d") as Paint | null;
+    return !paint || signFontReady(paint);
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+/** On WebGPU, upload from CPU pixel bytes via RawTexture (writeTexture) instead of
+ * DynamicTexture (copyExternalImageToTexture), avoiding a >500 ms readback stall on 2048x2048.
+ * Neither the scratch canvas nor Babylon's recovery buffer is retained after upload; context
+ * restore repaints deterministically on demand. */
+function createPaintedTexture<T>(
+  scene: Scene,
+  name: string,
+  size: number,
+  draw: (paint: Paint) => T,
+): {
+  texture: Texture;
+  fontReady: boolean;
+  repaint(): void;
+  result: T;
+} {
+  const engine = scene.getEngine();
+  if (engine.isWebGPU) {
+    const painted = paintToPixels(size, draw);
+    if (painted) {
+      const texture = RawTexture.CreateRGBATexture(
+        painted.data,
+        size,
+        size,
+        scene,
+        true,
+        true,
+        Texture.TRILINEAR_SAMPLINGMODE,
+      );
+      texture.name = name;
+      texture.hasAlpha = true;
+      dropRecoveryCopy(texture);
+      let disposed = false;
+      const repaint = () => {
+        if (disposed) return;
+        const next = paintToPixels(size, draw);
+        if (!next) return;
+        texture.update(next.data);
+        dropRecoveryCopy(texture);
+      };
+      const restored = engine.onContextRestoredObservable?.add(repaint);
+      texture.onDisposeObservable.addOnce(() => {
+        disposed = true;
+        if (restored) engine.onContextRestoredObservable?.remove(restored);
+      });
+      return {
+        texture,
+        fontReady: painted.fontReady,
+        repaint,
+        result: painted.result,
+      };
+    }
+  }
   const texture = new DynamicTexture(
-    "station-sign-atlas",
+    name,
     { width: size, height: size },
     scene,
     true,
     Texture.TRILINEAR_SAMPLINGMODE,
   );
   texture.hasAlpha = true;
+  const paint = texture.getContext() as unknown as Paint;
+  const result = draw(paint);
+  const fontReady = signFontReady(paint);
+  texture.update();
+  return {
+    texture,
+    fontReady,
+    repaint: () => {
+      draw(paint);
+      texture.update();
+    },
+    result,
+  };
+}
+
+export function createSignAtlas(scene: Scene, part?: SignAtlasPart) {
+  const size = atlasSize(part);
+  const {
+    texture,
+    fontReady,
+    repaint,
+    result: atlas,
+  } = createPaintedTexture(scene, "station-sign-atlas", size, (c) =>
+    drawSignAtlas(c, part),
+  );
   texture.anisotropicFilteringLevel = 16;
   texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
-  const paint = texture.getContext() as unknown as Paint;
-  const atlas = drawSignAtlas(paint, part);
-  texture.update();
   // The typeface may come after the signs. Every letter keeps its place, so
   // only the picture is drawn again.
   const fonts = globalThis.document?.fonts;
-  if (fonts?.addEventListener && !signFontReady(paint)) {
+  if (fonts?.addEventListener && !fontReady) {
+    let disposeObserver:
+      ReturnType<Texture["onDisposeObservable"]["addOnce"]> | undefined;
     const again = () => {
-      if (!signFontReady(paint)) return;
+      if (!fontsReadyNow()) return;
       fonts.removeEventListener("loadingdone", again);
-      drawSignAtlas(paint, part);
-      texture.update();
+      if (disposeObserver) {
+        texture.onDisposeObservable.remove(disposeObserver);
+        disposeObserver = undefined;
+      }
+      repaint();
     };
     fonts.addEventListener("loadingdone", again);
-    texture.onDisposeObservable.addOnce(() =>
-      fonts.removeEventListener("loadingdone", again),
-    );
+    disposeObserver = texture.onDisposeObservable.addOnce(() => {
+      disposeObserver = undefined;
+      fonts.removeEventListener("loadingdone", again);
+    });
   }
   return { texture, atlas };
 }
@@ -460,63 +590,54 @@ export function createSignAtlas(scene: Scene, part?: SignAtlasPart) {
 /** Wear for floor paint: mostly whole, with scuffs. Tiles every few metres. */
 export function createWearTexture(scene: Scene) {
   const size = 512;
-  const texture = new DynamicTexture(
-    "station-floor-wear",
-    { width: size, height: size },
-    scene,
-    true,
-    Texture.TRILINEAR_SAMPLINGMODE,
-  );
-  const c = texture.getContext() as unknown as Paint;
-  c.clearRect(0, 0, size, size);
-  c.fillStyle = "rgba(255,255,255,0.95)";
-  c.fillRect(0, 0, size, size);
-  c.globalCompositeOperation = "destination-out";
-  let seed = 7;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const wrap = (draw: () => void) => {
-    for (const dx of [-size, 0, size])
-      for (const dy of [-size, 0, size]) {
-        c.save();
-        c.translate(dx, dy);
-        draw();
-        c.restore();
-      }
-  };
-  for (let i = 0; i < 90; i++) {
-    const [x, y, a, l] = [
-      random() * size,
-      random() * size,
-      random() * Math.PI,
-      14 + random() * 60,
-    ];
-    const w = 1 + random() * 2.4,
-      alpha = 0.3 + random() * 0.45;
-    wrap(() => {
-      c.strokeStyle = `rgba(0,0,0,${alpha})`;
-      c.lineWidth = w;
-      c.beginPath();
-      c.moveTo(x, y);
-      c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
-      c.stroke();
-    });
-  }
-  for (let i = 0; i < 420; i++) {
-    const [x, y, r] = [
-      random() * size,
-      random() * size,
-      0.8 + random() ** 3 * 5,
-    ];
-    const alpha = 0.3 + random() * 0.5;
-    wrap(() => {
-      c.fillStyle = `rgba(0,0,0,${alpha})`;
-      c.beginPath();
-      c.ellipse(x, y, r, r * 0.6, x, 0, Math.PI * 2);
-      c.fill();
-    });
-  }
-  c.globalCompositeOperation = "source-over";
-  texture.hasAlpha = true;
-  texture.update();
-  return texture;
+  return createPaintedTexture(scene, "station-floor-wear", size, (c) => {
+    c.clearRect(0, 0, size, size);
+    c.fillStyle = "rgba(255,255,255,0.95)";
+    c.fillRect(0, 0, size, size);
+    c.globalCompositeOperation = "destination-out";
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const wrap = (draw: () => void) => {
+      for (const dx of [-size, 0, size])
+        for (const dy of [-size, 0, size]) {
+          c.save();
+          c.translate(dx, dy);
+          draw();
+          c.restore();
+        }
+    };
+    for (let i = 0; i < 90; i++) {
+      const [x, y, a, l] = [
+        random() * size,
+        random() * size,
+        random() * Math.PI,
+        14 + random() * 60,
+      ];
+      const w = 1 + random() * 2.4,
+        alpha = 0.3 + random() * 0.45;
+      wrap(() => {
+        c.strokeStyle = `rgba(0,0,0,${alpha})`;
+        c.lineWidth = w;
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+        c.stroke();
+      });
+    }
+    for (let i = 0; i < 420; i++) {
+      const [x, y, r] = [
+        random() * size,
+        random() * size,
+        0.8 + random() ** 3 * 5,
+      ];
+      const alpha = 0.3 + random() * 0.5;
+      wrap(() => {
+        c.fillStyle = `rgba(0,0,0,${alpha})`;
+        c.beginPath();
+        c.ellipse(x, y, r, r * 0.6, x, 0, Math.PI * 2);
+        c.fill();
+      });
+    }
+    c.globalCompositeOperation = "source-over";
+  }).texture;
 }

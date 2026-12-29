@@ -1789,3 +1789,39 @@ it("warms the folded arrival while leaving the walking pose and shader bound", a
     harness.dispose();
   }
 }, 60_000);
+
+it("prepares plain-instanced source meshes with useInstances=true instead of mesh.isReady(true)", async () => {
+  vi.spyOn(BaseTexture.prototype, "isReady").mockReturnValue(true);
+  vi.spyOn(BaseTexture.prototype, "isReadyOrNotBlocking").mockReturnValue(true);
+  const harness = await createWebGPUShaderHarness();
+  keepShaders(harness.engine);
+  const scene = new Scene(harness.engine);
+  scene.environmentBRDFTexture = new BaseTexture(scene);
+  new ArcRotateCamera("cam", 0.4, 1, 20, Vector3.Zero(), scene);
+  const prewarm = createWebGPUPipelinePrewarm(scene);
+  try {
+    const source = CreateBox("shop-model-src", {}, scene);
+    const mat = new PBRMaterial("shop-goods", scene);
+    source.material = mat;
+    const copy = source.createInstance("shop-model-inst");
+    copy.setEnabled(false);
+    source.setEnabled(false);
+
+    const meshReadySpy = vi.spyOn(source, "isReady");
+    const subReadySpy = vi.spyOn(mat, "isReadyForSubMesh");
+
+    expect(prewarm.ensureMeshReady([copy], "scene")).toBe(false);
+    await vi.waitFor(() => {
+      prewarm.stepLoading();
+      expect(prewarm.ensureMeshReady([copy], "scene")).toBe(true);
+    });
+    expect(subReadySpy).toHaveBeenCalledWith(source, source.subMeshes[0], true);
+    expect(meshReadySpy).not.toHaveBeenCalled();
+    expect(source.subMeshes[0]!.effect?.defines).toContain("#define INSTANCES");
+    expect(harness.failures).toEqual([]);
+  } finally {
+    prewarm.dispose();
+    scene.dispose();
+    harness.dispose();
+  }
+}, 60_000);

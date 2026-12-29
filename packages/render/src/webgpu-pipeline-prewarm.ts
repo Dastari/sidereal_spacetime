@@ -789,10 +789,14 @@ export function buildMeshPipelineOptions(
       const material = passMaterial ?? subMesh.getMaterial();
       if (!material) continue;
       sawMaterial = true;
+      const sharedStdMat =
+        material instanceof PBRMaterial || material instanceof StandardMaterial;
       let effect = (effectsOverride?.[i] ??
         copyEffect ??
         subMesh.effect ??
-        material.getEffect()) as EffectInternals | null;
+        (passMaterial || !sharedStdMat
+          ? material.getEffect()
+          : null)) as EffectInternals | null;
       if (
         passMaterial &&
         (!effect || !effect.isReady() || !effect._pipelineContext)
@@ -2095,13 +2099,27 @@ export function createWebGPUPipelinePrewarm(
         const hasPassOverride =
           copyPassId !== undefined &&
           !!entry.mesh.getMaterialForRenderPass?.(copyPassId);
+        const isMeshReady = () => {
+          const usePlainInstances =
+            isolated &&
+            !entry.mesh.hasThinInstances &&
+            !!webgpuEngine.getCaps().instancedArrays &&
+            hasPlainInstances(scene, entry.mesh) &&
+            ((entry.mesh as { instances?: AbstractMesh[] }).instances?.length ??
+              0) > 0;
+          if (!usePlainInstances) return entry.mesh.isReady(true);
+          return (
+            !entry.mesh.isDisposed() &&
+            entry.mesh.subMeshes.every((sub) => {
+              const mat = sub.getMaterial();
+              return !mat || mat.isReadyForSubMesh(entry.mesh, sub, true);
+            })
+          );
+        };
         // The pre-pass has its own shader variants. Hidden meshes keep the previous variant until
         // asked again, and warming that one would be useless, so refresh the effect first.
         built =
-          !entry.copyEffect &&
-          !hasPassOverride &&
-          prePassSeen &&
-          !entry.mesh.isReady(true)
+          !entry.copyEffect && !hasPassOverride && prePassSeen && !isMeshReady()
             ? { status: "not-ready" }
             : buildMeshPipelineOptions(
                 scene,
@@ -2120,7 +2138,7 @@ export function createWebGPUPipelinePrewarm(
           !hasPassOverride
         ) {
           // Trigger bounded shader readiness once; never spin in a blocking loop.
-          if (entry.mesh.isReady(true)) {
+          if (isMeshReady()) {
             built = buildMeshPipelineOptions(
               scene,
               entry.mesh,
@@ -2538,6 +2556,8 @@ export function createWebGPUPipelinePrewarm(
 
     ensureMeshReady(meshes, tag = "eva") {
       if (!supported || disposed || !prefs.prewarmEnabled) return true;
+      const effectiveTag: WebGPUPipelinePrewarmTag =
+        tag === "scene" ? "eva" : tag;
       const drawTarget = resolveScenePassTarget(scene);
       if (!drawTarget.ready) return false;
       const isolated = canPrewarmIsolated(webgpuEngine);
@@ -2561,7 +2581,7 @@ export function createWebGPUPipelinePrewarm(
         );
         if (built.status === "skip") continue;
         if (built.status === "not-ready") {
-          enqueueOne(mesh, tag);
+          enqueueOne(mesh, effectiveTag);
           allReady = false;
           continue;
         }
@@ -2569,12 +2589,12 @@ export function createWebGPUPipelinePrewarm(
         if (failedKeys.has(warmKey)) continue;
         if (warmed.get(mesh) === warmKey) {
           if (pendingByKey.has(warmKey)) {
-            promoteInFlight(mesh, tag);
+            promoteInFlight(mesh, effectiveTag);
             allReady = false;
           }
           continue;
         }
-        enqueueOne(mesh, tag);
+        enqueueOne(mesh, effectiveTag);
         allReady = false;
       }
       return allReady;
