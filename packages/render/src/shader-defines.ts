@@ -35,6 +35,18 @@ export function definesThatMatter(defines: string) {
     .join("");
 }
 
+const alphaBlend = line("ALPHABLEND");
+const radiance = line("RADIANCEOVERALPHA");
+const specular = line("SPECULAROVERALPHA");
+
+/** In Babylon's WGSL pbrBlockFinalLitComponents both switches are inside
+ * ALPHABLEND. The standard material reads SPECULAROVERALPHA independently. */
+export function pbrWGSLDefines(defines: string) {
+  if (!alphaBlend.test(defines))
+    defines = defines.replace(radiance, "").replace(specular, "");
+  return definesThatMatter(defines);
+}
+
 /** A room of repeated finishes asks for the same long list at every draw
  * when the lights change. Keep the exact input, never a material or effect.
  * The oldest entry leaves first, bounding the cost of a long flight. */
