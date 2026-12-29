@@ -109,6 +109,7 @@ import {
   type GroundItem,
 } from "./ground-items";
 import {
+  createObjectOnScreenCache,
   createScreenBounds,
   type SceneBox,
   type ScreenRect,
@@ -6401,13 +6402,7 @@ async function buildWorld(
      * stands on the floor under the player, for what the picture does not know
      * by this id. Nothing for what is not in the picture. */
     objectOnScreen: (() => {
-      const lastMatrix = new Float32Array(16);
-      let lastKey = "";
-      let lastResult: {
-        object?: ReturnType<typeof screenBounds>;
-        player?: ReturnType<typeof screenBounds>;
-      } = {};
-      let hasCache = false;
+      const cache = createObjectOnScreenCache(screenBounds, besideRock);
       return (object: {
         id: string;
         box: SceneBox;
@@ -6415,30 +6410,14 @@ async function buildWorld(
         part?: boolean;
       }) => {
         if (state.dead || state.awaitingInterior || focusedBodyId) {
-          hasCache = false;
+          cache.clear();
           return {};
         }
         const { x, z } = avatar.position,
           y = arrivals.ownDeckY ?? avatar.position.y,
           floor = state.eva ? 0 : y,
           { box } = object,
-          m = scene.getTransformMatrix().m,
-          rw = engine.getRenderWidth(),
-          rh = engine.getRenderHeight();
-        let matrixSame = hasCache;
-        if (matrixSame)
-          for (let i = 0; i < 16; i++)
-            if (lastMatrix[i] !== m[i]) {
-              matrixSame = false;
-              break;
-            }
-        const dynamic =
-          object.id.startsWith("salvage:") || object.id.startsWith("asteroid:");
-        const key = `${object.id}|${object.part ? 1 : 0}|${box[0]},${box[1]},${box[2]},${box[3]},${box[4]},${box[5]}|${x},${y},${z}|${state.eva ? 1 : 0}|${rw}x${rh}|${dynamic ? scene.getFrameId() : 0}`;
-        if (matrixSame && key === lastKey) return lastResult;
-        for (let i = 0; i < 16; i++) lastMatrix[i] = m[i]!;
-        lastKey = key;
-        hasCache = true;
+          canvas = engine.getRenderingCanvas();
         const own = object.part
           ? undefined
           : object.id.startsWith("salvage:")
@@ -6448,26 +6427,21 @@ async function buildWorld(
               : stationVessel
                 ? stationInspector.bounds(object.id)
                 : prefabPicker?.bounds(object.id);
-        const seen = screenBounds(
-          own ?? {
+        return cache.read({
+          viewProjection: scene.getTransformMatrix().m,
+          shipWorld: shipRoot.getWorldMatrix().m,
+          width: canvas?.clientWidth ?? 0,
+          height: canvas?.clientHeight ?? 0,
+          objectBounds: own ?? {
             min: [box[0], floor + box[2], -box[4]],
             max: [box[3], floor + box[5], -box[1]],
           },
-        );
-        lastResult = {
-          object:
-            seen && object.id.startsWith("asteroid:") ? besideRock(seen) : seen,
-          // In space the body lies flat, whichever way it is turned.
-          player: screenBounds(
-            state.eva
-              ? { min: [x - 0.7, y, z - 0.7], max: [x + 0.7, y + 1, z + 0.7] }
-              : {
-                  min: [x - 0.3, y, z - 0.3],
-                  max: [x + 0.3, y + 1.8, z + 0.3],
-                },
-          ),
-        };
-        return lastResult;
+          isAsteroid: object.id.startsWith("asteroid:"),
+          playerX: x,
+          playerY: y,
+          playerZ: z,
+          eva: !!state.eva,
+        });
       };
     })(),
     /** A camera on the wall under the cursor. It offers nothing, but has a name. */
