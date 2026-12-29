@@ -47,7 +47,12 @@ import {
   type LaneSignal,
   type LaneViewer,
 } from "@sidereal/sim/station-lanes";
-import { stationChamber, stationHatches } from "@sidereal/sim/station-airlock";
+import {
+  stationChamber,
+  stationHatches,
+  hatchOffsets,
+  suitBays,
+} from "@sidereal/sim/station-airlock";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import { appearFades, canAppear } from "../appear-fade";
@@ -173,10 +178,27 @@ const ROOF_OPENS_M = 90,
 export function openHangars(
   { plan, pose, viewer, pads = [] }: StationDockingState,
   from: { x: number; y: number },
+  suit?: "free" | "maglocked",
 ): ReadonlySet<string> {
   const [x, y] = worldToStation(pose, [from.x, from.y]),
     own = viewer?.phase === "hold" ? undefined : viewer?.berthId,
     open = new Set<string>();
+  // Show only the fixed public bay the suit stands in. The ship and
+  // private hangar below it play no part in this view.
+  if (suit) {
+    if (suit === "maglocked")
+      for (const bay of suitBays(plan)) {
+        if (!bay.apronM) continue;
+        const { side, out } = hatchOffsets(bay.frame, [x, y]);
+        if (
+          Math.abs(side) <= bay.halfM + 0.01 &&
+          out >= -bay.apronM &&
+          out <= 0.01
+        )
+          open.add(bay.berth.room);
+      }
+    return open;
+  }
   for (const { id, kind, room, at } of plan.berths) {
     if (kind !== "pad") continue;
     const away = Math.hypot(x - at[0], y - at[1]);
@@ -1260,11 +1282,13 @@ export function createStationDockingView(
       quiet = false,
       /** Prepare the fittings behind the incomplete exterior without drawing them. */
       assembling = false,
+      /** A spacewalker can be kilometres from the ship at the scene origin. */
+      observer = origin,
     ): boolean {
       const near =
         !assembling &&
         state &&
-        Math.hypot(state.pose.x - origin.x, state.pose.y - origin.y) <
+        Math.hypot(state.pose.x - observer.x, state.pose.y - observer.y) <
           VISIBLE_M;
       let changed = false;
       if (

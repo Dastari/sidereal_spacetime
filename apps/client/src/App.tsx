@@ -2379,6 +2379,7 @@ export default function App({
         label: evaStatusLabel(evaBody, evaShipPose, evaNowMicros, evaSuitRow),
         help: evaHelp(),
         maglock: false,
+        walkingOnPad: evaBody.phase === "bay",
         stranded: evaBody.stranded,
         beacon: evaBody.returnEndsMicros > 0n,
         free: evaSuitRow?.mode === "free",

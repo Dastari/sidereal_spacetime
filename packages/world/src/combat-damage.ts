@@ -890,8 +890,11 @@ function interiorExposureFor(ctx: Pick<Context, "db">, characterId: string) {
 }
 
 function evaExposureFor(ctx: Pick<Context, "db">, characterId: string) {
-  if (ctx.db.evaBody?.characterId.find(characterId))
-    return suitExposureFor(ctx, characterId);
+  const body = ctx.db.evaBody?.characterId.find(characterId);
+  if (body)
+    return body.phase === "bay"
+      ? ("none" as const)
+      : suitExposureFor(ctx, characterId);
   return interiorExposureFor(ctx, characterId);
 }
 
@@ -1000,7 +1003,8 @@ export function stepDamage(ctx: Context) {
   let evaCount = 0;
   for (const body of ctx.db.evaBody?.iter() ?? []) {
     if (++evaCount > 4096) break;
-    applyExposure(body.characterId, body.owner, true);
+    // Pad aprons have station air. Keep the suit on for immediate egress.
+    if (body.phase !== "bay") applyExposure(body.characterId, body.owner, true);
   }
   const hazardShips = new Set<string>();
   let atmCount = 0;

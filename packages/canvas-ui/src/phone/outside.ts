@@ -67,13 +67,41 @@ export function outside(
     /** Upright the choice of what to do here stands in the same row. */
     room = a.h > a.w && (p.tip?.rows.length ?? 0) > 1 ? a.w - 236 : at.w,
     words = eva.label.replace(/^EVA · /, ""),
-    calm = /^(Free|Stabilised|Drifting)/.test(words) && !eva.stranded,
-    size = 17;
-  drawShade(ui, { ...at, w: Math.min(room, textWidth(ui, words, size)) }, 0.6);
-  drawText(ui, words, at.x, at.y + 5, {
-    ...{ size, width: Math.min(room, at.w), least: 12 },
-    color: calm ? palette.text : palette.gold,
-  });
+    drift = /^(Free|Stabilised|Drifting)/.test(words),
+    calm = drift && !eva.stranded,
+    // A blocked airlock has no use button. Give its directions the drift
+    // readout's protected space so a bearing cannot cover the distance.
+    hatch =
+      (drift || eva.walkingOnPad || words === "Stranded") &&
+      !eva.beacon &&
+      p.tip?.rows.length === 1 &&
+      p.tip.rows[0];
+  if (hatch && hatch.id === "airlock" && !hatch.allowed && hatch.why) {
+    drawShade(ui, at, 0.6);
+    drawText(ui, hatch.label, at.x, at.y, {
+      size: 14,
+      width: at.w,
+      least: 12,
+      color: palette.text,
+    });
+    drawText(ui, hatch.why, at.x, at.y + 15, {
+      size: 14,
+      width: at.w,
+      least: 12,
+      color: palette.gold,
+    });
+  } else {
+    const size = 17;
+    drawShade(
+      ui,
+      { ...at, w: Math.min(room, textWidth(ui, words, size)) },
+      0.6,
+    );
+    drawText(ui, words, at.x, at.y + 5, {
+      ...{ size, width: Math.min(room, at.w), least: 12 },
+      color: calm ? palette.text : palette.gold,
+    });
+  }
   thumbButton(
     ui,
     "phone-steady",

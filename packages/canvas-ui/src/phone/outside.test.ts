@@ -121,3 +121,22 @@ it("offers the way home only to whoever is lost, and lets go of what is selected
   expect(has("phone-beacon")).toBe(false);
   expect(has("phone-steady")).toBe(true);
 });
+
+it("keeps the entire way to a suit airlock on screen without a button", () => {
+  for (const [w, h] of PHONES) {
+    const { f, p, words } = outside(w, h);
+    for (const label of ["No way in here", "Bay closed", "Bay busy"]) {
+      Object.assign(p, {
+        tip: {
+          name: "Bay",
+          brief: true,
+          rows: [{ id: "airlock", label, allowed: false, why: "EVA 171 m NE" }],
+        },
+      });
+      f.paint();
+      expect(words, w + " x " + h).toContain(label);
+      expect(words, w + " x " + h).toContain("EVA 171 m NE");
+      expect(f.ui.hits.some(({ id }) => id === "phone-use")).toBe(false);
+    }
+  }
+});

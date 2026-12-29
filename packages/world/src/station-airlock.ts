@@ -13,10 +13,15 @@ import {
   HATCH_USE_TEXT,
   STATION_AIRLOCK,
   chamberSpot,
+  cargoExit,
+  bayPoint,
   hatchFromInside,
   hatchFromOutside,
   hatchUse,
 } from "@sidereal/sim/station-airlock";
+import { rotate } from "@sidereal/sim/eva";
+import { stationToWorld } from "@sidereal/sim/station-docking";
+import { bayAvailable, departureReserve } from "./station-bays";
 import { activeCharacterFor } from "./active-character";
 import { GATE_HOLD_TEXT } from "./gate-hold";
 import { isDead } from "./combat-damage";
@@ -29,6 +34,7 @@ import {
   notOutside,
   peopleAt,
   startCycle,
+  stepIntoSpace,
 } from "./station-hatches";
 import {
   placeOnStation,
@@ -105,6 +111,28 @@ export function useStationAirlock(ctx: Context, args: { stationId: string }) {
 
   if (visit?.stationId !== stationId)
     throw new SenderError("Go to the airlock first");
+  const exit =
+    !visit.hangarId &&
+    !visit.linkId &&
+    cargoExit(plan, { deck: visit.deck, x: actor.localX, y: actor.localY });
+  if (exit) {
+    requireFree(ctx, actor);
+    const person = { body: actor, visit };
+    if (notOutside(ctx, person)) fail("Check your suit and return ship first");
+    if (!bayAvailable(ctx, host, exit.bay))
+      fail("Bay closed or busy. Use the suit airlock");
+    const dir = rotate(exit.bay.frame.out, host.heading);
+    stepIntoSpace(
+      ctx,
+      host,
+      person,
+      stationToWorld(host, bayPoint(exit.bay, exit.side, 0.35)),
+      [dir[0] * STATION_AIRLOCK.driftMs, dir[1] * STATION_AIRLOCK.driftMs],
+      dir,
+    );
+    departureReserve(ctx, actor.id);
+    return;
+  }
   const found = hatchFromInside(plan, {
     deck: visit.deck,
     x: actor.localX,
