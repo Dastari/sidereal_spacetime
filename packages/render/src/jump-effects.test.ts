@@ -5,6 +5,7 @@ import { WebGPUTextureHelper } from "@babylonjs/core/Engines/WebGPU/webgpuTextur
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Scene } from "@babylonjs/core/scene";
 import { expect, it, vi } from "vitest";
@@ -65,6 +66,15 @@ it("prepares the three local glow draws on separate turns without enabling the p
     const original = harness.engine.currentRenderPassId;
     let frame = 0;
     vi.spyOn(scene, "getFrameId").mockImplementation(() => frame);
+    const unsupported = createJumpGlowPreparation(scene, layer);
+    const empty = new Mesh("empty", scene);
+    const inspect = vi.spyOn(queue, "snapshot");
+    unsupported(empty);
+    frame++;
+    unsupported(empty);
+    expect(inspect).toHaveBeenCalledTimes(1);
+    inspect.mockRestore();
+    empty.dispose();
     const turns: number[] = [];
     await vi.waitFor(
       () => {

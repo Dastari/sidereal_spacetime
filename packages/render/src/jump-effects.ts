@@ -39,13 +39,15 @@ export function createJumpGlowPreparation(scene: Scene, layer: GlowLayer) {
     )
       return;
     const budget = shaderBudget(scene);
+    if (budget.due("next")) return;
+    previous = scene.getFrameId();
     if (
-      budget.due("next") ||
       !canPrewarmIsolated(engine) ||
       !getWebGPUPipelinePrewarm(scene)?.snapshot().prewarmEnabled
-    )
+    ) {
+      stage = 3;
       return;
-    previous = scene.getFrameId();
+    }
     const start = performance.now();
     try {
       if (stage === 0) {
@@ -56,6 +58,9 @@ export function createJumpGlowPreparation(scene: Scene, layer: GlowLayer) {
           false,
           true,
         );
+        // Retry pending shaders only. An unsupported sample or target goes
+        // through the normal first draw without polling it at every gate.
+        if (result.status === "skip") stage = 3;
         if (result.status !== "ready") return;
         void Promise.allSettled(
           createIsolatedPipelinesAsync(
@@ -84,8 +89,11 @@ export function createJumpGlowPreparation(scene: Scene, layer: GlowLayer) {
         );
       } else {
         const target = resolveScenePassTarget(scene);
+        if (target.mrt) {
+          stage = 3;
+          return;
+        }
         if (!target.ready) return;
-        if (target.mrt) return;
         const thin = parts._thinEffectLayer;
         const effect = thin._mergeDrawWrapper[0]?.effect;
         if (!effect?.isReady()) return;
