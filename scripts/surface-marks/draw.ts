@@ -776,6 +776,41 @@ const HITS: Record<MarkedMaterial, Hit> = {
       ),
     };
   },
+  powder(x, y, s, r, a) {
+    // A soft uneven patch of film is gone, and one or two strips of it tore off further.
+    const strip = (k: number, wide: number) => {
+        const at = (hash(k, 8, s) * 0.45 + k * 0.5) * TAU + 0.5 * (r - 0.4),
+          off =
+            Math.atan2(Math.sin(a - at), Math.cos(a - at)) * Math.max(r, 0.2);
+        return (
+          under(wide * 0.75, wide, Math.abs(off)) * (0.25 + 0.2 * hash(k, 7, s))
+        );
+      },
+      lobe = round(a, 1.5, s),
+      edge =
+        0.25 +
+        0.24 * lobe +
+        0.05 * round(a, 4, s + 2) +
+        Math.max(strip(0, 0.13), hash(3, 7, s) > 0.4 ? strip(1, 0.09) : 0),
+      off = under(edge - 0.014, edge + 0.014, r),
+      hole = 0.13 + 0.035 * round(a, 1.3, s),
+      wrinkle = Math.sin(r * 46 + 3 * noise(x * 3, y * 3, s));
+    return {
+      h: mix(
+        LEVEL -
+          0.42 * under(0.04, 0.8, r) -
+          0.05 * off +
+          0.2 * bump(edge + 0.045, 0.035, r) * (0.35 + 0.65 * lobe) +
+          0.009 *
+            wrinkle *
+            smooth(edge + 0.08, edge + 0.14, r) *
+            under(0.6, 0.86, r),
+        0.02,
+        under(hole - 0.03, hole + 0.03, r),
+      ),
+      gone: off,
+    };
+  },
 };
 
 /** What light and plasma do: metal melts and runs, plastic sags and blisters, threads and board char, brittle stuff glazes. */
@@ -789,6 +824,7 @@ const BURNS: Record<MarkedMaterial, readonly [Way, wide: number]> = {
   ...{ lens: ["sag", 0.36], ceramic: ["glaze", 0.42], board: ["char", 0.4] },
   ...{ composite: ["char", 0.32], stone: ["glaze", 0.46] },
   ...{ crystal: ["glaze", 0.34], ice: ["glaze", 0.5] },
+  ...{ powder: ["sag", 0.42] },
 };
 function burnt(id: MarkedMaterial, x: number, y: number, s: number): Point {
   const [way, wide] = BURNS[id],

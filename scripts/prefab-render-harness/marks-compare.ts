@@ -5,7 +5,6 @@
  */
 import { MeshUVSpaceRenderer } from "@babylonjs/core/Meshes/meshUVSpaceRenderer";
 import "@babylonjs/core/Materials/material.decalMap";
-import { DecalMapConfiguration } from "@babylonjs/core/Materials/material.decalMapConfiguration";
 import type { Scene } from "@babylonjs/core/scene";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
@@ -73,6 +72,9 @@ export function compareWays(
         panel.position.z + 0.05,
       );
     });
+  const draws = () =>
+    (scene.getEngine() as unknown as { _drawCalls?: { current: number } })
+      ._drawCalls?.current;
   const real = () => new Event("tick").timeStamp;
   return async (way: Way, count: number) => {
     for (const m of maps) m.dispose();
@@ -85,9 +87,9 @@ export function compareWays(
       if (decal) decal.isEnabled = false;
       p.decalMap = null as never;
     }
-    const spots = places(count),
+    const spots = places(count);
+    let bytes = 0,
       begin = real();
-    let bytes = 0;
     if (way === "map") {
       for (const p of panels) {
         const map = new MeshUVSpaceRenderer(p, scene, {
@@ -95,13 +97,14 @@ export function compareWays(
           height: 1024,
         });
         p.decalMap = map as never;
-        const paint = p.material as PBRMaterial;
-        paint.decalMap = new DecalMapConfiguration(paint as never) as never;
-        paint.decalMap!.isEnabled = true;
+        (p.material as PBRMaterial).decalMap!.isEnabled = true;
         maps.push(map);
         bytes += 1024 * 1024 * 4;
       }
-      await scene.whenReadyAsync();
+      for (let i = 0; i < 400 && !maps.every((m) => m.isReady()); i++)
+        await new Promise((done) => setTimeout(done, 10));
+      if (!maps.every((m) => m.isReady())) throw Error("No decal maps");
+      begin = real();
       spots.forEach((spot, i) =>
         maps[i % PANELS]!.renderTexture(
           picture,
@@ -176,6 +179,7 @@ export function compareWays(
     return {
       way,
       count,
+      draws: draws(),
       madeMs: Math.round(made),
       frameMs: middle(whole),
       callMs: middle(own),

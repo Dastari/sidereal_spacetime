@@ -13,6 +13,7 @@ import {
   HEADS,
   LISTED,
   LOOKS_AT,
+  OWN_AT,
   POOL_AT,
   WIDE,
 } from "./grid";
@@ -64,15 +65,27 @@ if (MARK(markState).x>0.5) {
         F dots=fract(dot(floor(MARK_PIXEL.xy),V2(0.7548777,0.5698403)));
         F left=clamp((e.z-MARK(markState).y)/${n(FADE_S)},0.0,1.0);
         F off=dot(d,b.xyz);
+        F layer=c.x; F turned=b.w;
+#ifdef SURFACE_REVISION
+        // This pixel knows what it is made of, better than the server: a hole through a frame and its panel looks like both.
+        F own=markTexel(${OWN_AT}+INT(IN(vSurfKeys).x+0.5)).x;
+        if (own<-0.5) { left=0.0; }
+        else { layer=own*${n(VARIANTS)}+layer-floor(layer/${n(VARIANTS)}+0.001)*${n(VARIANTS)}; }
+#endif
         if (abs(off)<${n(BOX_M)} && dot(nor,b.xyz)>0.6 && dots<left) {
           V3 upward=V3(0.0,1.0,0.0); if (abs(b.y)>0.9) { upward=V3(0.0,0.0,-1.0); }
           V3 t0=normalize(cross(upward,b.xyz)); V3 u0=cross(b.xyz,t0);
-          F cr=cos(b.w); F sr=sin(b.w);
+          I row=${LOOKS_AT}+INT(layer/${n(VARIANTS)}+0.001)*4;
+          F tall=c.y/(${n(SURFACE_LEVEL)}*wide);
+#ifdef SURFACE_REVISION
+          V4 own2=markTexel(row+3);
+          tall=min(0.075/wide,own2.z)/${n(SURFACE_LEVEL)};
+          if (own2.w>0.5) { turned=floor(turned/1.5707963+0.5)*1.5707963; }
+#endif
+          F cr=cos(turned); F sr=sin(turned);
           V3 tx=t0*cr+u0*sr; V3 ty=u0*cr-t0*sr;
           V2 q=V2(dot(d,tx),dot(d,ty))/wide;
           V2 qx=V2(dot(px,tx),dot(px,ty))*(0.5/wide); V2 qy=V2(dot(py,tx),dot(py,ty))*(0.5/wide);
-          F layer=c.x;
-          F tall=c.y/(${n(SURFACE_LEVEL)}*wide);
 #ifdef SURFACE_MARKS_DEEP
           // How large one pixel is here; what is smaller than a few of them shows no depth.
           F fine=1.0-markStep(0.03,0.09,length(qx)+length(qy));
@@ -93,7 +106,6 @@ if (MARK(markState).x>0.5) {
           V4 m=markPicture(q*0.5+V2(0.5,0.5),layer,qx,qy);
           F far=length(q);
           if (far<1.0) {
-            I row=${LOOKS_AT}+INT(layer/${n(VARIANTS)}+0.001)*4;
             V4 bare=markTexel(row); V4 inside=markTexel(row+1); V4 halo=markTexel(row+2); V4 more=markTexel(row+3);
             V4 dust=markPicture(q*0.8+V2(layer*0.37,layer*0.61),${n(NOISE_LAYER)},qx*1.6,qy*1.6);
             V3 base=surfaceAlbedo;

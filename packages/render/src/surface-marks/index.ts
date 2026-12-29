@@ -176,13 +176,14 @@ export function createSurfaceMarks(
   return {
     pictures: { data, atlas },
     /** Fetches the pictures. Call it when the first picture of the game is shown. */
-    load: () =>
+    load: (root?: TransformNode) =>
       (loaded ??= load(size)
         .then(({ layers }) => {
           if (scene.isDisposed) return;
           atlas.update(layers);
           ready = true;
           step++;
+          if (root && !root.isDisposed()) panes.prepare(root);
         })
         .catch((error) => console.warn("Hits leave no marks", error))),
     /** All marks that this player knows, and the node that each ship or station hangs from. Call it only when

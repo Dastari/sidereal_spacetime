@@ -3,7 +3,14 @@
  * lie near a place. Worked out anew only when a mark comes or goes, never for each frame.
  */
 import { ToHalfFloat } from "@babylonjs/core/Misc/textureTools";
-import { MARKED, markSet, VARIANTS, type MarkFace } from "./looks";
+import { SURFACE_MATERIALS } from "@sidereal/content/surface-materials";
+import {
+  MARKED,
+  markSet,
+  VARIANTS,
+  type MarkedMaterial,
+  type MarkFace,
+} from "./looks";
 
 /** Ships and stations with marks at the same time. */
 export const FRAMES = 4;
@@ -15,6 +22,7 @@ export const LISTED = 10;
 export const WIDE = 256,
   TALL = 48;
 export const LOOKS_AT = HEADS,
+  OWN_AT = HEADS + 160,
   POOL_AT = HEADS + WIDE;
 const POOL = (WIDE * TALL - POOL_AT) / 4;
 /** The most marks that are drawn; the newest win. */
@@ -49,12 +57,12 @@ const slots = (x: number, y: number, z: number) => {
 
 export function lookRows() {
   return MARKED.flatMap((id) => {
-    const { under, inside, halo } = markSet(id);
+    const { under, inside, halo, depth, turn } = markSet(id);
     return [
       ...[...(under.colour ?? [-1, -1, -1]), under.metal],
       ...[...inside.colour, inside.from],
       ...[...halo.colour, halo.strength],
-      ...[halo.reach, under.rough, 0, 0],
+      ...[halo.reach, under.rough, depth, turn === "any" ? 0 : 1],
     ];
   });
 }
@@ -72,6 +80,10 @@ export function markGrid(marks: readonly GridMark[]): MarkGrid {
     >(),
     boxes: number[][] = [];
   put(LOOKS_AT, lookRows());
+  // The one surface material knows for each pixel what it is made of: which set that is.
+  SURFACE_MATERIALS.forEach(({ id }, row) =>
+    put(OWN_AT + row, [MARKED.indexOf(id as MarkedMaterial)]),
+  );
   for (let i = 0; i < HEADS; i++) out[i * 4 + 3] = ToHalfFloat(-1);
   let left = 0;
   for (const mark of marks.slice(-MARKS_DRAWN)) {

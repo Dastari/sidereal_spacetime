@@ -41,6 +41,13 @@ export interface PaneNow extends Pane {
   /** Nothing falls here. */
   weightless?: boolean;
 }
+export interface PaneSeen {
+  shown?: boolean;
+  /** Metres over the floor at which the wall is cut down for the view. */
+  cutM?: number;
+  /** 0 to 1. */
+  light?: number;
+}
 /** At most so many panes lie in pieces at once, and so many pieces are one pane. */
 export const PANES_DRAWN = 12;
 export const PANE_PIECES = { high: 900, low: 260 } as const;
@@ -246,6 +253,33 @@ export function createBreakingPanes(
     mesh.material = material;
     return { now, mesh, material };
   }
+  let warm: Drawn | undefined;
+  function dress({ now, mesh, material }: Drawn, ms: number, seen?: PaneSeen) {
+    const { shown = true, cutM = 99, light: lamps = 1 } = seen ?? {};
+    mesh.setEnabled(shown);
+    if (!shown) return;
+    const broken = now.stage === "broken";
+    time.set(
+      broken ? Math.max(0, (ms - now.atMs) / 1000) : 0,
+      now.from,
+      broken ? 1 : 0,
+      now.weightless ? 1 : 0,
+    );
+    hit.set(now.hit[0], now.hit[1], LIE_S, 1);
+    cut.x = cutM;
+    const camera = scene.activeCamera?.globalPosition,
+      origin = scene.floatingOriginOffset;
+    if (camera)
+      eye.set(camera.x - origin.x, camera.y - origin.y, camera.z - origin.z, 0);
+    glass.set(...TINT[now.kind], now.kind === "tempered" ? 0.7 : 0.15);
+    light.x = lamps;
+    material.setVector4("paneTime", time);
+    material.setVector4("paneHit", hit);
+    material.setVector4("paneCut", cut);
+    material.setVector4("paneEye", eye);
+    material.setVector4("paneGlass", glass);
+    material.setVector4("paneLight", light);
+  }
   return {
     /** Panes that are more than starred. Others are taken away. */
     show(
@@ -276,43 +310,29 @@ export function createBreakingPanes(
         drawn.delete(id);
       }
     },
-    /** Each frame. `cutAt`: how high the wall of a pane still stands, for walls that are cut down for the view. */
-    update(
-      ms = Date.now(),
-      cutAt?: (pane: PaneNow) => number,
-      shown?: (pane: PaneNow) => boolean,
-      brightness?: (pane: PaneNow) => number,
-    ) {
-      for (const { now, mesh, material } of drawn.values()) {
-        mesh.setEnabled(shown?.(now) ?? true);
-        if (!mesh.isEnabled()) continue;
-        const broken = now.stage === "broken";
-        time.set(
-          broken ? Math.max(0, (ms - now.atMs) / 1000) : 0,
-          now.from,
-          broken ? 1 : 0,
-          now.weightless ? 1 : 0,
-        );
-        hit.set(now.hit[0], now.hit[1], LIE_S, 1);
-        cut.x = cutAt?.(now) ?? 99;
-        const camera = scene.activeCamera?.globalPosition,
-          origin = scene.floatingOriginOffset;
-        if (camera)
-          eye.set(
-            camera.x - origin.x,
-            camera.y - origin.y,
-            camera.z - origin.z,
-            0,
-          );
-        glass.set(...TINT[now.kind], now.kind === "tempered" ? 0.7 : 0.15);
-        light.x = brightness?.(now) ?? 1;
-        material.setVector4("paneTime", time);
-        material.setVector4("paneHit", hit);
-        material.setVector4("paneCut", cut);
-        material.setVector4("paneEye", eye);
-        material.setVector4("paneGlass", glass);
-        material.setVector4("paneLight", light);
-      }
+    /** Each frame. `seen`: how the wall of a pane is drawn now; nothing said is whole and lit. */
+    update(ms = Date.now(), seen?: (pane: PaneNow) => PaneSeen | undefined) {
+      for (const pane of drawn.values()) dress(pane, ms, seen?.(pane.now));
+    },
+    /** Draws a pane that nobody can see for a few pictures: so its shader is there before the first one bursts. */
+    prepare(node: TransformNode) {
+      if (warm || drawn.size) return;
+      const id = "prepare",
+        now: PaneNow = {
+          ...{ id, on: id, middle: [0, 0, 0], way: [1, 0], half: 0.2 },
+          ...{ low: 1, high: 1.2, kind: "tempered", stage: "cracked" },
+          ...{ hit: [0, 1.1], from: 1, atMs: 0 },
+        };
+      warm = { ...build(now, node), key: id };
+      warm.mesh.alwaysSelectAsActiveMesh = true;
+      dress(warm, 0, { cutM: 0 });
+      let pictures = 0;
+      const seen = scene.onAfterRenderObservable.add(() => {
+        if (!warm?.material.isReady(warm.mesh) || ++pictures < 3) return;
+        scene.onAfterRenderObservable.remove(seen);
+        warm.mesh.dispose(false, true);
+        warm = undefined;
+      });
     },
     /** True while pieces fly: the picture changes by itself. */
     moving: (ms = Date.now()) =>

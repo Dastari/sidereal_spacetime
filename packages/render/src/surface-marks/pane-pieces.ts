@@ -210,10 +210,7 @@ export function panePieces(shape: PaneShape): PanePieces {
       rim = p.map(([u, v]) => {
         const d = Math.hypot(u - x, v - y) || 1,
           n = [(u - x) / d, (v - y) / d, 0];
-        return [
-          put(u, v, thick, n, 1, 1),
-          put(u, v, -thick, n, 1, 1),
-        ] as const;
+        return [put(u, v, thick, n, 1, 1), put(u, v, -thick, n, 1, 1)] as const;
       });
     for (let i = 0; i < p.length; i++) {
       const j = (i + 1) % p.length;

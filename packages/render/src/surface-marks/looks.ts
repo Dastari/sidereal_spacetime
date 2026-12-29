@@ -170,6 +170,12 @@ export const MARK_SETS = {
     inside: hole(0.25, [0.35, 0.52, 0.62]),
     halo: { colour: [0.82, 0.9, 0.96], strength: 0.65, reach: 0.72 },
   },
+  // Thin sheet gives way softly; the coat lifts off it as a film and curls up at its round edges.
+  powder: {
+    ...{ size: 1.1, depth: 0.5, inside: hole(0.36), turn: "any" },
+    under: { colour: [0.3, 0.305, 0.315], metal: 0.65, rough: 0.55 },
+    halo: { colour: [0.75, 0.76, 0.77], strength: 0.2, reach: 0.9 },
+  },
 } as const satisfies Record<string, MarkSet>;
 export type MarkedMaterial = keyof typeof MARK_SETS;
 export const MARKED = Object.keys(MARK_SETS) as MarkedMaterial[];

@@ -5060,9 +5060,11 @@ async function buildWorld(
       pixelsPerM(),
     );
     salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
-    if (!firstFrame) void surfaceMarks?.load();
+    if (!firstFrame) void surfaceMarks?.load(shipRoot);
     if (surfaceMarks?.update()) fastSnapshot?.invalidate();
-    surfaceMarks?.panes.update();
+    surfaceMarks?.panes.update(Date.now(), ({ middle, way }) =>
+      stationVessel?.pane(middle, way),
+    );
     if (showSensorPings()) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();

@@ -81,7 +81,7 @@ import { attachStationLockers } from "./lockers";
 import { createStationOverview } from "./overview";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationInside } from "./surround";
-import { createStationPieces } from "./pieces";
+import { createStationPieces, STATION_CUT_M } from "./pieces";
 import { stationFloorSteps } from "@sidereal/sim/station-floor-signs";
 import { scheduleFloorLayout } from "./floor-layout";
 import { stepUntil } from "../steps";
@@ -418,6 +418,31 @@ export function createStationVessel(
         deck = [...decks.keys()].sort((a, b) => off(a) - off(b))[0]!,
         room = view.station.roomAt(deck, x, y);
       return !room || view.rooms.visible.has(room.id);
+    },
+    /** How a pane in a wall is seen now: at all, how high the wall still stands, and by how much light. */
+    pane(middle: readonly number[], way: readonly number[]) {
+      const [x, z, y] = [middle[0]!, middle[1]!, -middle[2]!],
+        normal: [number, number] = [way[1]!, way[0]!],
+        { decks } = view.station,
+        deck = [...decks].find(
+          ([, d]) => Math.abs(d.elevationM - z) < 0.5,
+        )?.[0],
+        beside = [-0.4, 0.4].flatMap((off) => {
+          const room =
+            deck === undefined
+              ? undefined
+              : view.station.roomAt(
+                  deck,
+                  x + normal[0] * off,
+                  y + normal[1] * off,
+                );
+          return room ? [room.id] : [];
+        });
+      return {
+        shown: beside.some((id) => view.rooms.visible.has(id)),
+        cutM: view.wallIsLow([x, y], normal) ? STATION_CUT_M : 99,
+        light: beside.length && beside.every((id) => dark.has(id)) ? 0.3 : 1,
+      };
     },
     carry: <T extends { localX: number; localY: number; elevationM?: number }>(
       items: readonly T[],
