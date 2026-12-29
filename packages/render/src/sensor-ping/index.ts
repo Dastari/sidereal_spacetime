@@ -14,6 +14,7 @@ import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
  * neither of the two is drawn and nothing is asked.
  */
 import "@babylonjs/core/Meshes/thinInstanceMesh";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -180,6 +181,9 @@ export function createSensorPings(scene: Scene) {
   const MAX_PING_GATE_MS = 150;
   const MAX_WARM_PIPELINE_WAIT = 60;
   const dressed = new Map<Mesh, ShaderMaterial>();
+  const warmedAnswers = new WeakSet<Mesh>();
+  let pendingWarm: AbstractMesh[] = [];
+  let pendingWarmWaited = 0;
 
   function make() {
     const front = frontMesh(scene),
@@ -405,6 +409,8 @@ export function createSensorPings(scene: Scene) {
     drawing = false;
     gateFrames = 0;
     gateStartedMs = undefined;
+    pendingWarm = [];
+    pendingWarmWaited = 0;
     made?.front.setEnabled(false);
     made?.sheet.setEnabled(false);
     const list = scene.customRenderTargets,
@@ -426,21 +432,60 @@ export function createSensorPings(scene: Scene) {
     prepared(made.frontLook, made.front) &&
     (!made.hologram || prepared(made.hologram, made.sheet));
   /** A thing of each sort that Babylon has a shader of its own for: alone, a copy, and many in one. */
-  function samples(look: ShaderMaterial) {
-    const [alone, model, many] = ["alone", "model", "many"].map((name) => {
+  function samples(look: ShaderMaterial, includeCompact = false) {
+    const makeSample = (name: string, compact: boolean) => {
       const mesh = setMeshRole(
         new Mesh(`ping-sample-${name}`, scene),
         "effect",
       );
       mesh.setVerticesData("position", new Array(9).fill(0));
-      mesh.setVerticesData("normal", new Array(9).fill(0));
+      if (compact) {
+        mesh.setVerticesBuffer(
+          new VertexBuffer(
+            engine,
+            new Int16Array(12),
+            VertexBuffer.NormalKind,
+            false,
+            true,
+            8,
+            false,
+            0,
+            3,
+            VertexBuffer.SHORT,
+            true,
+            true,
+          ),
+        );
+      } else {
+        mesh.setVerticesData("normal", new Array(9).fill(0));
+      }
       mesh.setIndices([0, 1, 2]);
       mesh.material = look;
       return mesh;
-    }) as [Mesh, Mesh, Mesh];
+    };
+    const alone = makeSample("alone", false);
+    const model = makeSample("model", false);
+    const many = makeSample("many", false);
     model.isVisible = false;
     many.thinInstanceAdd(Matrix.Identity());
-    const shown = [alone, model.createInstance("ping-sample-copy"), many];
+    const owned: Mesh[] = [alone, model, many];
+    const shown: AbstractMesh[] = [
+      alone,
+      model.createInstance("ping-sample-copy"),
+      many,
+    ];
+    let compactAlone: Mesh | undefined;
+    let compactFade: Mesh | undefined;
+    let compactMany: Mesh | undefined;
+    if (includeCompact) {
+      compactAlone = makeSample("compact-alone", true);
+      compactFade = makeSample("compact-fade", true);
+      compactFade.visibility = 0.5;
+      compactMany = makeSample("compact-many", true);
+      compactMany.thinInstanceAdd(Matrix.Identity());
+      owned.push(compactAlone, compactFade, compactMany);
+      shown.push(compactAlone, compactFade, compactMany);
+    }
     for (const mesh of shown) {
       mesh.alwaysSelectAsActiveMesh = true;
       mesh.setEnabled(false);
@@ -450,12 +495,15 @@ export function createSensorPings(scene: Scene) {
       ready: () =>
         prepared(look, alone) &&
         prepared(look, model, true) &&
-        prepared(look, many, true),
+        prepared(look, many, true) &&
+        (!compactAlone || prepared(look, compactAlone)) &&
+        (!compactFade || prepared(look, compactFade)) &&
+        (!compactMany || prepared(look, compactMany, true)),
       show: () => {
         for (const mesh of shown) mesh.setEnabled(true);
         return shown;
       },
-      dispose: () => [alone, model, many].forEach((mesh) => mesh.dispose()),
+      dispose: () => owned.forEach((mesh) => mesh.dispose()),
     };
   }
   /** Each step is one picture. Nothing of it is seen. */
@@ -473,7 +521,7 @@ export function createSensorPings(scene: Scene) {
       if (target) {
         for (const material of looks) material.setVector4("look", look);
         if (scene.activeCamera) target.activeCamera = scene.activeCamera;
-        const each = samples(looks[0]!);
+        const each = samples(looks[0]!, true);
         try {
           while (!each.ready()) yield;
           for (
@@ -494,13 +542,22 @@ export function createSensorPings(scene: Scene) {
           const some = target.renderList!.slice(from, from + WARM_AT_ONCE);
           try {
             if (some.length) {
-              for (
-                let wait = 0;
-                wait < MAX_WARM_PIPELINE_WAIT &&
-                !prewarm.ensureTargetReady(some, target, "scene");
-                wait++
-              ) {
+              let settled = false;
+              for (let wait = 0; wait < MAX_WARM_PIPELINE_WAIT; wait++) {
+                if (prewarm.ensureTargetReady(some, target, "scene")) {
+                  settled = true;
+                  break;
+                }
                 yield;
+              }
+              if (settled) {
+                for (const mesh of some) {
+                  const source =
+                    mesh instanceof InstancedMesh
+                      ? mesh.sourceMesh
+                      : (mesh as Mesh);
+                  warmedAnswers.add(source);
+                }
               }
             }
           } finally {
@@ -573,13 +630,77 @@ export function createSensorPings(scene: Scene) {
       if (!warmed) {
         steps ??= warmUp();
         warmed = !!steps.next().done;
-      } else if (atHelm && made?.target && scene.activeCamera) {
-        const before = lastSize;
-        size(scene.activeCamera);
-        // Its first use clears all of it, which would else be a part of the first ping.
-        if (before !== lastSize) {
-          made.target.renderList = [];
-          made.target.render();
+      } else {
+        if (atHelm && made?.target && scene.activeCamera) {
+          const before = lastSize;
+          size(scene.activeCamera);
+          // Its first use clears all of it, which would else be a part of the first ping.
+          if (before !== lastSize) {
+            made.target.renderList = [];
+            made.target.render();
+          }
+        }
+        const prewarm = getWebGPUPipelinePrewarm(scene);
+        if (prewarm?.supported && made?.target) {
+          const { target, looks } = made;
+          if (pendingWarm.length) {
+            const alive = pendingWarm.filter((m) => !m.isDisposed());
+            if (
+              !alive.length ||
+              prewarm.ensureTargetReady(alive, target, "scene") ||
+              ++pendingWarmWaited >= MAX_WARM_PIPELINE_WAIT
+            ) {
+              for (const mesh of alive) {
+                const source =
+                  mesh instanceof InstancedMesh
+                    ? mesh.sourceMesh
+                    : (mesh as Mesh);
+                warmedAnswers.add(source);
+              }
+              undress();
+              pendingWarm = [];
+              pendingWarmWaited = 0;
+            }
+          } else {
+            const fresh: AbstractMesh[] = [];
+            const seen = new Set<Mesh>();
+            for (const [node, answer] of pingAnswers(scene)) {
+              if (!node.isEnabled()) continue;
+              const lookMat = looks[lookOf(answer)]!;
+              const meshes = node.getChildMeshes(false);
+              if (node instanceof Mesh || node instanceof InstancedMesh)
+                meshes.push(node);
+              for (const mesh of meshes) {
+                if (!solid(mesh)) continue;
+                const source =
+                  mesh instanceof InstancedMesh
+                    ? mesh.sourceMesh
+                    : (mesh as Mesh);
+                if (warmedAnswers.has(source) || seen.has(source)) continue;
+                seen.add(source);
+                target.setMaterialForRendering(source, lookMat);
+                dressed.set(source, lookMat);
+                fresh.push(mesh);
+                if (fresh.length >= WARM_AT_ONCE) break;
+              }
+              if (fresh.length >= WARM_AT_ONCE) break;
+            }
+            if (fresh.length) {
+              if (prewarm.ensureTargetReady(fresh, target, "scene")) {
+                for (const mesh of fresh) {
+                  const source =
+                    mesh instanceof InstancedMesh
+                      ? mesh.sourceMesh
+                      : (mesh as Mesh);
+                  warmedAnswers.add(source);
+                }
+                undress();
+              } else {
+                pendingWarm = fresh;
+                pendingWarmWaited = 0;
+              }
+            }
+          }
         }
       }
       return warmed;
@@ -682,6 +803,11 @@ export function createSensorPings(scene: Scene) {
         oldestAgeMs < MAX_PING_GATE_MS &&
         gateWaitedMs < MAX_PING_GATE_MS;
       if (hologram && target) {
+        if (pendingWarm.length) {
+          pendingWarm = [];
+          pendingWarmWaited = 0;
+          undress();
+        }
         if (f.nowMs - lookAt > LOOK_AGAIN_MS || f.nowMs < lookAt || !drawing) {
           lookAt = f.nowMs;
           gather(reach);

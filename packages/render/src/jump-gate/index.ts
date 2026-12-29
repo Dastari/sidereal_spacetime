@@ -22,6 +22,7 @@ import { setMeshRole } from "../mesh-roles";
 import {
   enqueueWebGPUPipelinePrewarm,
   enqueueWebGPUPipelinePrewarmRoot,
+  getWebGPUPipelinePrewarm,
 } from "../webgpu-pipeline-prewarm";
 import { fadeableMaterial } from "../station/fade";
 import { createStationGeometry, finishSteps } from "../station/geometry";
@@ -661,14 +662,31 @@ export function createJumpGates(
     // The curtain is the first thing lit at charge. The rest of the gate
     // keeps its ordinary priority, including its heavy station structure.
     enqueueWebGPUPipelinePrewarm(scene, made.light.mesh, "jump");
+    const prewarm = getWebGPUPipelinePrewarm(scene);
     void buildShadersAhead(
       made.root.getChildMeshes(),
       nextFrame,
       () => entries.get(state.id) === made,
-    ).then(() => {
+    ).then(async () => {
+      if (prewarm?.supported && entries.get(state.id) === made) {
+        const meshes = made.root.getChildMeshes();
+        const deadline = performance.now() + 1500;
+        for (let waited = 0; waited < 45; waited++) {
+          if (entries.get(state.id) !== made || scene.isDisposed) return;
+          if (prewarm.ensureMeshReady(meshes, "jump")) break;
+          if (performance.now() >= deadline) break;
+          await new Promise<void>((done) => {
+            const timer = setTimeout(done, 100);
+            void nextFrame().then(() => {
+              clearTimeout(timer);
+              done();
+            });
+          });
+        }
+      }
+      if (entries.get(state.id) !== made) return;
       made.built = true;
-      if (entries.get(state.id) === made)
-        enqueueWebGPUPipelinePrewarmRoot(scene, made.root, "scene");
+      enqueueWebGPUPipelinePrewarmRoot(scene, made.root, "scene");
       void shapes.get(made.shape)?.solids.thinOut(nextFrame);
     });
     return made;

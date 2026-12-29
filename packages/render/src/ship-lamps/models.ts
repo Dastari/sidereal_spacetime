@@ -14,6 +14,7 @@ import { canAppear, shareOf } from "../appear-fade";
 import { createCompactMesh } from "../compact-geometry";
 import { setGlowStrength } from "../glow-strength";
 import { setMeshRole } from "../mesh-roles";
+import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { applySurfaceFinish } from "../molded-plastic";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
 import {
@@ -124,6 +125,7 @@ export function createShipLampModels(
       ranges: LampPart["ranges"];
       nearest: number;
       detail: number;
+      warmWaited: number;
     }
   >();
   // Dynamic buffers can lose their contents with the graphics context. A new
@@ -211,6 +213,7 @@ export function createShipLampModels(
       mesh.doNotSyncBoundingInfo = true;
       canAppear(setMeshRole(mesh, "equipment"));
       if (finish === "glowing") onGlow?.(mesh);
+      if (getWebGPUPipelinePrewarm(scene)?.supported) mesh.setEnabled(false);
       drawn.set(
         key,
         (group = {
@@ -223,6 +226,7 @@ export function createShipLampModels(
           ranges: part.ranges,
           nearest: Infinity,
           detail: 0,
+          warmWaited: 0,
         }),
       );
     }
@@ -288,6 +292,7 @@ export function createShipLampModels(
         add(key, glass, model.glass, head, world, view);
       }
       let changed = false;
+      const prewarm = getWebGPUPipelinePrewarm(scene);
       for (const group of drawn.values()) {
         const { mesh, count, matrices } = group;
         changed ||= group.shown !== count;
@@ -296,7 +301,6 @@ export function createShipLampModels(
           if (mesh.isEnabled()) mesh.setEnabled(false);
           continue;
         }
-        if (!mesh.isEnabled()) mesh.setEnabled(true);
         const level = lampDetail(
           dotsPerMetre(scene, group.nearest),
           group.detail,
@@ -320,6 +324,17 @@ export function createShipLampModels(
         group.paint?.forEach((row, i) =>
           sendThinInstances(mesh, CHANNELS[i]!, row, 4, count),
         );
+        if (!mesh.isEnabled()) {
+          if (
+            prewarm?.supported &&
+            group.warmWaited < 20 &&
+            !prewarm.ensureMeshReady([mesh], "scene")
+          ) {
+            group.warmWaited++;
+          } else {
+            mesh.setEnabled(true);
+          }
+        }
       }
       return changed;
     },

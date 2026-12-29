@@ -61,6 +61,7 @@ import { createVaultRun, type AcceptedVault, type VaultRun } from "./vault-run";
 import type { LadderPlace } from "../station-ladder";
 import type { VoxelCrewEva, VoxelCrewMotion } from "./voxel-crew-clips";
 import { angleDelta } from "../camera";
+import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { createEvaBodyPresentation } from "../eva/eva-body";
 
 /** Server-projected presentation of another character (current_interior_crew + visible_crew_presentation). */
@@ -153,6 +154,7 @@ interface Entry {
   /** Name label; absent where no 2D canvas exists (headless tests). */
   label?: Mesh;
   labelKey: string;
+  labelWarmWaited?: number;
   namePlace?: NamePlacement;
   lastShot?: bigint;
   evaBody?: ReturnType<typeof createEvaBodyPresentation>;
@@ -346,6 +348,7 @@ export function createRemoteCrew(
     material.backFaceCulling = false;
     plane.material = material;
     plane.parent = group;
+    plane.setEnabled(false);
     return plane;
   };
   const drawLabel = (entry: Entry) => {
@@ -363,6 +366,7 @@ export function createRemoteCrew(
       dead ? "#ff8f8f" : connected ? "#e8f1ff" : "#8b98ab",
     );
     texture.update();
+    getWebGPUPipelinePrewarm(scene)?.enqueue(entry.label, "scene");
   };
   // The camera moves before this crew is posed. Use its current view, not
   // the scene transform from the previous draw. Reuse storage for the full tier.
@@ -847,13 +851,25 @@ export function createRemoteCrew(
         // The room and floor must both be visible before waking it.
         crew.root.setEnabled(!!d);
         // Only a fully visible body may compete for a name.
-        entry.label?.setEnabled(
-          !!d &&
+        if (entry.label) {
+          const wantLabel =
+            !!d &&
             options.names !== false &&
             entry.tier === "full" &&
             !entry.leaving &&
-            !fades?.fades(crew.root),
-        );
+            !fades?.fades(crew.root);
+          let showLabel = wantLabel;
+          if (wantLabel && !entry.label.isEnabled()) {
+            const prewarm = getWebGPUPipelinePrewarm(scene);
+            if (prewarm?.supported && (entry.labelWarmWaited ?? 0) < 20) {
+              if (!prewarm.ensureMeshReady([entry.label], "scene")) {
+                entry.labelWarmWaited = (entry.labelWarmWaited ?? 0) + 1;
+                showLabel = false;
+              }
+            }
+          }
+          entry.label.setEnabled(showLabel);
+        }
         if (!d) {
           if (visible && entry.leaving) destroy(state.id);
           continue;

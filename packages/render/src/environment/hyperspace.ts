@@ -11,7 +11,14 @@ import { Vector2, Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { setMeshRole } from "../mesh-roles";
-import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
+import {
+  enqueueWebGPUPipelinePrewarm,
+  getWebGPUPipelinePrewarm,
+} from "../webgpu-pipeline-prewarm";
+import {
+  enqueueBehindIce,
+  showBehindIce,
+} from "./reviewed-native/planet-ice-copy";
 import type { WallLight } from "./jump-light";
 import { jumpLook, type JumpColour, type JumpMoment } from "./jump-look";
 import { noise, skyPlates, skyVertex } from "./shaders";
@@ -335,7 +342,24 @@ export function createJumpSky(
     return { mesh, material: made };
   }
   const bodiesFirst = createBodiesFirst(() => sky.parent);
+  let skyWarmWaited = 0,
+    sheetWarmWaited = 0;
+  function ensureStaged() {
+    if (!material || !scene.getEngine().isWebGPU || staged || !sky.geometry)
+      return;
+    staged = new Mesh("jump-sky", scene);
+    staged.setEnabled(false);
+    staged.isPickable = false;
+    staged.parent = sky.parent;
+    staged.sideOrientation = sky.sideOrientation;
+    sky.geometry.applyToMesh(staged);
+    staged.material = material;
+    setMeshRole(staged, "environment");
+    showBehindIce(staged);
+  }
   function stop() {
+    skyWarmWaited = 0;
+    sheetWarmWaited = 0;
     sheet?.mesh.setEnabled(false);
     bodiesFirst(false);
     if (!material || sky.material !== material) return;
@@ -347,24 +371,21 @@ export function createJumpSky(
     get material() {
       return material;
     },
+    get ordinaryMaterial() {
+      return sky.material === material ? ordinary : sky.material;
+    },
     /** One of the two skies at a time, so that the page never waits for both. True when nothing is left. */
     prepare(): boolean {
       // Which sky picture there is belongs to the shader: wait for it.
       if (!material && pictures.cube && !pictures.cube()) return false;
       material ??= build();
-      if (scene.getEngine().isWebGPU && !staged && sky.geometry) {
-        staged = new Mesh("jump-sky", scene);
-        staged.setEnabled(false);
-        staged.isPickable = false;
-        staged.parent = sky.parent;
-        staged.sideOrientation = sky.sideOrientation;
-        sky.geometry.applyToMesh(staged);
-        staged.material = material;
-        setMeshRole(staged, "environment");
-      }
+      ensureStaged();
       if (!material.isReady(staged ?? sky)) return false;
       if (!sheet) {
-        if (staged) enqueueWebGPUPipelinePrewarm(scene, staged, "jump");
+        if (staged) {
+          enqueueWebGPUPipelinePrewarm(scene, staged, "jump");
+          enqueueBehindIce(scene, staged, "jump");
+        }
         // Low hides the ordinary stars, but the mouth of the jump shows them.
         if (!starfield.mesh.isEnabled(false))
           enqueueWebGPUPipelinePrewarm(scene, starfield.mesh, "jump");
@@ -388,9 +409,21 @@ export function createJumpSky(
         return NO_JUMP;
       }
       material ??= build();
+      const prewarm = getWebGPUPipelinePrewarm(scene);
       if (sky.material !== material) {
+        ensureStaged();
         // The jump begins with nothing to see, so the ordinary sky can stay until this one is compiled.
-        if (!material.isReady(sky)) return NO_JUMP;
+        if (!material.isReady(staged ?? sky)) return NO_JUMP;
+        if (staged) enqueueBehindIce(scene, staged, "jump");
+        if (
+          prewarm?.supported &&
+          staged &&
+          skyWarmWaited < 10 &&
+          !prewarm.ensureMeshReady([staged], "jump")
+        ) {
+          skyWarmWaited++;
+          return NO_JUMP;
+        }
         ordinary = sky.material;
         sky.material = material;
       }
@@ -410,8 +443,18 @@ export function createJumpSky(
       // Seen from below it would be nowhere: there the bodies come and go with the walls.
       const drop = frame.camera.y - JUMP_SHEET_Y,
         fades = drop > 1 && sheet.material.isReady(sheet.mesh),
-        building = fades && moment.phase === "exit" && now.covered,
-        under = fades && now.over > 0 && (now.over < 1 || building);
+        building = fades && moment.phase === "exit" && now.covered;
+      let under = fades && now.over > 0 && (now.over < 1 || building);
+      if (
+        under &&
+        !sheet.mesh.isEnabled() &&
+        prewarm?.supported &&
+        sheetWarmWaited < 10 &&
+        !prewarm.ensureMeshReady([sheet.mesh], "jump")
+      ) {
+        sheetWarmWaited++;
+        under = false;
+      }
       sheet.mesh.setEnabled(under);
       bodiesFirst(under);
       if (under) {

@@ -413,3 +413,55 @@ it("preserves WebGPU warmup render-pass overrides and avoids renderList churn ac
     engine.dispose();
   }
 });
+
+it("warms compact snorm16x4 and fading ping samples plus late answer meshes on WebGPU", () => {
+  const { engine, scene, thing, pings } = world();
+  const prewarm = createWebGPUPipelinePrewarm(scene);
+  Object.defineProperty(prewarm, "supported", { value: true });
+  prewarm.ensureMeshReady = () => true;
+  const seenNames = new Set<string>();
+  let holdLate = true;
+  let lateRef:
+    { name: string; getMaterialForRenderPass(id: number): unknown } | undefined;
+  let lateOverrideSeen = false;
+  prewarm.ensureTargetReady = (meshes, target) => {
+    for (const m of meshes) {
+      seenNames.add(m.name);
+      if (m === lateRef) {
+        lateOverrideSeen = !!m.getMaterialForRenderPass(target.renderPassId);
+        return !holdLate;
+      }
+    }
+    return true;
+  };
+  try {
+    for (let i = 0; i < 60 && !pings.prepare(); i++) {}
+    expect(pings.state.warmed).toBe(true);
+    expect(seenNames.has("ping-sample-compact-alone")).toBe(true);
+    expect(seenNames.has("ping-sample-compact-fade")).toBe(true);
+    expect(seenNames.has("ping-sample-compact-many")).toBe(true);
+
+    // Late answer arriving after initial warmup is warmed incrementally without undressing early.
+    const late = thing("late-gate");
+    answersPing(late.root, "station");
+    lateRef = late.mesh;
+    expect(pings.prepare()).toBe(true);
+    expect(lateOverrideSeen).toBe(true);
+    const target = scene.textures.find(
+      (t) => t.name === "sensor-ping-answers",
+    ) as RenderTargetTexture;
+    expect(
+      late.mesh.getMaterialForRenderPass(target.renderPassId),
+    ).toBeDefined();
+
+    holdLate = false;
+    expect(pings.prepare()).toBe(true);
+    expect(
+      late.mesh.getMaterialForRenderPass(target.renderPassId),
+    ).toBeUndefined();
+  } finally {
+    pings.dispose();
+    prewarm.dispose();
+    engine.dispose();
+  }
+});

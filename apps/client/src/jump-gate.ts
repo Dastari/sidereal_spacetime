@@ -539,13 +539,22 @@ export function jumpGateScene(db: Db):
       ),
     );
   }
+  let gateBeyond: ArrivalAhead | undefined;
   const gates = rows.flatMap((gate) => {
     const from = rows.find(
         ({ destinationGateId }) => destinationGateId === gate.gateId,
       ),
-      look = gateLook(gate.look);
-    if (look && aboard && gate.activeShipId === aboard)
+      look = gateLook(gate.look),
+      beyond = beyondOf(
+        gate.systemId,
+        gate.destinationSystemId,
+        rows.find(({ gateId }) => gateId === gate.destinationGateId),
+      );
+    if (look && aboard && gate.activeShipId === aboard) {
       jump = jumpOf(db, gate, look, now);
+      if (using(gate.phase) && beyond)
+        gateBeyond = { ...beyond, committed: true };
+    }
     // The other gate of a pair may stand in another star system.
     if (systemId && gate.systemId !== systemId) return [];
     return {
@@ -561,11 +570,7 @@ export function jumpGateScene(db: Db):
       busy: !!from && using(from.phase),
       arriving: arrivingLight(from, now),
       shipId: gate.activeShipId,
-      beyond: beyondOf(
-        gate.systemId,
-        gate.destinationSystemId,
-        rows.find(({ gateId }) => gateId === gate.destinationGateId),
-      ),
+      beyond,
     };
   });
   const own = aboard ? drives.find((d) => d.shipId === aboard) : undefined;
@@ -575,7 +580,7 @@ export function jumpGateScene(db: Db):
   return {
     ...{ gates, waves, gone, jump, driveTank },
     drive: own && driveStateOf(db, own, now),
-    beyond: own && driveBeyond(db, own),
+    beyond: gateBeyond ?? (own && driveBeyond(db, own)),
   };
 }
 

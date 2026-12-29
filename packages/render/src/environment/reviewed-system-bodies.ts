@@ -30,7 +30,10 @@ import {
 import type { SpaceBodyState } from "./index";
 import { appearFades } from "../appear-fade";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
+import {
+  enqueueWebGPUPipelinePrewarm,
+  getWebGPUPipelinePrewarm,
+} from "../webgpu-pipeline-prewarm";
 
 type Runtime = {
   root: TransformNode;
@@ -65,6 +68,7 @@ type Entry = {
   shown?: boolean;
   /** It was coming or going in the last picture. */
   faded?: boolean;
+  warmWaited?: number;
   glowMeshes?: Set<Mesh>;
   glowActive: boolean;
   glowDirty: boolean;
@@ -281,8 +285,13 @@ export function createReviewedSystemBodies(
             worker: bodyWorker,
             signal,
             shareTemperateInvariantBanks: options.shareTemperateInvariantBanks,
+            prewarmTag: entry.ahead ? "jump" : "planet-arrival",
             prepareMaterial: (mesh, nextFrame, opaqueRefraction) =>
-              shadows.prepare(mesh, nextFrame, { signal, opaqueRefraction }),
+              shadows.prepare(mesh, nextFrame, {
+                signal,
+                opaqueRefraction,
+                tag: entry.ahead ? "jump" : "planet-arrival",
+              }),
           },
         );
         let atmosphere:
@@ -337,12 +346,13 @@ export function createReviewedSystemBodies(
             night.mesh.material!.forceCompilationAsync(night.mesh),
           ]),
         );
-        enqueueWebGPUPipelinePrewarm(scene, atmosphere.mesh, "planet-arrival");
+        const tag = entry.ahead ? "jump" : "planet-arrival";
+        enqueueWebGPUPipelinePrewarm(scene, [atmosphere.mesh, night.mesh], tag);
         if (planet.iceTarget)
           enqueueWebGPUPipelinePrewarm(
             scene,
-            atmosphere.mesh,
-            "planet-arrival",
+            [atmosphere.mesh, night.mesh],
+            tag,
             planet.iceTarget,
           );
       }
@@ -356,7 +366,7 @@ export function createReviewedSystemBodies(
       enqueueWebGPUPipelinePrewarm(
         scene,
         created.root.getChildMeshes(),
-        "planet-arrival",
+        entry.ahead ? "jump" : "planet-arrival",
       );
     } catch (error) {
       created?.dispose();
@@ -580,23 +590,34 @@ export function createReviewedSystemBodies(
               body.radius * frustumEnvelope(body),
               activeFrustum,
             );
+          let showNow = inView;
+          if (showNow && !active.root.isEnabled(false)) {
+            const prewarm = getWebGPUPipelinePrewarm(scene);
+            if (prewarm?.supported && (entry.warmWaited ?? 0) < 20) {
+              const meshes = active.root.getChildMeshes();
+              if (meshes.length && !prewarm.ensureMeshReady(meshes, "jump")) {
+                entry.warmWaited = (entry.warmWaited ?? 0) + 1;
+                showNow = false;
+              }
+            }
+          }
           // Built only now, while it is in the picture already.
-          if (fades && inView && (!entry.shown || fades.leaving(active.root)))
+          if (fades && showNow && (!entry.shown || fades.leaving(active.root)))
             fades.arrive(active.root);
-          else if (fades && active.root.isEnabled(false) && !inView)
+          else if (fades && active.root.isEnabled(false) && !showNow)
             fades.drop(active.root);
-          entry.shown = true;
+          if (showNow) entry.shown = true;
           if (fades?.fades(active.root) || entry.faded) {
             entry.faded = fades!.fades(active.root);
             active.shine?.(fades!.share(active.root));
           }
-          setBodyRenderEnabled(active.root, inView);
-          if (inView)
+          setBodyRenderEnabled(active.root, showNow);
+          if (showNow)
             active.light?.(
               camera,
               towardsStar(body, bodies, starlight) ? starlight : undefined,
             );
-          if (inView) syncEntryGlow(entry, active);
+          if (showNow) syncEntryGlow(entry, active);
           else entry.glowActive = false;
         } else {
           entry.glowActive = false;

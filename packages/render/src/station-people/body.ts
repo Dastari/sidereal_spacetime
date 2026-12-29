@@ -14,6 +14,7 @@ import { createCrewTalk } from "../crew/crew-talk";
 import type { createVoxelCrewVisual } from "../crew/voxel-crew";
 import type { VoxelCrewMotion } from "../crew/voxel-crew-clips";
 import type { VoxelCrewUse } from "../crew/crew-use";
+import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { dress, type Finishes, painted } from "../station-shops/bake";
 import {
   AT_COUNTER_M,
@@ -46,6 +47,7 @@ export function livingBody(
   stage: TransformNode,
   { crew, body, leave }: Fitted,
   finishes: Finishes,
+  options?: { hidden?: boolean },
 ) {
   const drawn: Mesh[] = [];
   const groups = { lit: [] as VertexData[], glow: [] as VertexData[] };
@@ -81,11 +83,13 @@ export function livingBody(
     drawn.push(mesh);
   }
   for (const mesh of drawn) {
-    mesh.layerMask = 0x0fffffff;
+    mesh.layerMask = options?.hidden ? 0 : 0x0fffffff;
     dress(mesh);
   }
 
+  const prewarm = getWebGPUPipelinePrewarm(scene);
   const props = new Map<string, Mesh>();
+  const propGate = new Map<string, { ready: boolean; waited: number }>();
   /** What a hand holds at a job, made when it is first needed. */
   function prop(job: Job, side: Side) {
     const key = job + side;
@@ -106,8 +110,32 @@ export function livingBody(
       const held =
         !!PROPS[job]?.[side] && hands.part(side) > 0.55 ? job + side : "";
       if (held) prop(job, side);
-      for (const [key, mesh] of props)
-        if (key.endsWith(side)) mesh.setEnabled(key === held);
+      for (const [key, mesh] of props) {
+        if (!key.endsWith(side)) continue;
+        if (key !== held) {
+          mesh.setEnabled(false);
+          continue;
+        }
+        if (prewarm?.supported) {
+          let gate = propGate.get(key);
+          if (!gate) {
+            gate = { ready: false, waited: 0 };
+            propGate.set(key, gate);
+          }
+          if (!gate.ready) {
+            if (
+              prewarm.ensureMeshReady([mesh], "scene") ||
+              ++gate.waited >= 20
+            ) {
+              gate.ready = true;
+            } else {
+              mesh.setEnabled(false);
+              continue;
+            }
+          }
+        }
+        mesh.setEnabled(true);
+      }
     }
   }
 
@@ -128,6 +156,10 @@ export function livingBody(
     crew,
     talk,
     meshes: drawn as readonly Mesh[],
+    show() {
+      for (const mesh of drawn)
+        if (!mesh.isDisposed()) mesh.layerMask |= 0x0fffffff;
+    },
     /** Above the head, in the world. */
     crown: (to: Vector3) =>
       to

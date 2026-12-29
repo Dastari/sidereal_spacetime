@@ -52,6 +52,8 @@ import {
   type StationInspectModel,
 } from "../station/inspect-model";
 import { stationFurnitureIsNear } from "../station/furniture";
+import { framePassed } from "../mesh-readiness";
+import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { prepareShopPaints } from "./prepare";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
 import { soldOutSign } from "./sold-out";
@@ -311,7 +313,11 @@ export function createShopGoods(
         dress(body);
       }
     const left = new Map<string, number>();
-    const drawn = new Map<string, { count: number; node: TransformNode }>();
+    const drawn = new Map<
+      string,
+      { count: number; node: TransformNode; warming?: boolean }
+    >();
+    const prewarm = getWebGPUPipelinePrewarm(scene);
     /** Displays the player is close enough to; the others are not drawn. */
     const near = new Set<string>();
     let gone = false;
@@ -391,8 +397,45 @@ export function createShopGoods(
           );
           dress(sign);
         }
-      node.setEnabled(near.has(display.id));
-      drawn.set(display.id, { count: spots.length, node });
+      const parts = node.getChildMeshes(false);
+      const needsWarm =
+        !!prewarm?.supported &&
+        near.has(display.id) &&
+        parts.length > 0 &&
+        !prewarm.ensureMeshReady(parts, "scene");
+      const entry = { count: spots.length, node, warming: needsWarm };
+      node.setEnabled(!needsWarm && near.has(display.id));
+      drawn.set(display.id, entry);
+      if (needsWarm) {
+        const deadline = performance.now() + 1500;
+        for (let waited = 0; waited < 45; waited++) {
+          if (
+            gone ||
+            scene.isDisposed ||
+            node.isDisposed() ||
+            drawn.get(display.id) !== entry
+          )
+            return;
+          if (prewarm!.ensureMeshReady(parts, "scene")) break;
+          if (performance.now() >= deadline) break;
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, 100);
+            void framePassed(scene).then(() => {
+              clearTimeout(timer);
+              resolve();
+            });
+          });
+        }
+        if (
+          gone ||
+          scene.isDisposed ||
+          node.isDisposed() ||
+          drawn.get(display.id) !== entry
+        )
+          return;
+        entry.warming = false;
+        node.setEnabled(near.has(display.id));
+      }
       arrived();
     }
     let keeper: TransformNode | undefined;
@@ -522,7 +565,8 @@ export function createShopGoods(
           // An empty place has nothing in it, or its sign; only a figure hides.
           if (now) {
             now.node.setEnabled(
-              is &&
+              !now.warming &&
+                is &&
                 (display.hold !== "worn" ||
                   left.get(display.definitionId) !== 0),
             );
