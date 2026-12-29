@@ -226,6 +226,9 @@ export const stationFurnishByRoom = {
 /** For the outside of stations. One can be drawn once `ready` says so. */
 export const stationFurnishOutside = {
   pieces,
+  /** Once ready, files that failed are absent until the late-file retry. */
+  failed: (station: CompiledStation) =>
+    stationFurnishFilesOf(station).some((url) => !loader.has(url)),
   ready: (station: CompiledStation) =>
     loader.ready(stationFurnishFilesOf(station)),
 };

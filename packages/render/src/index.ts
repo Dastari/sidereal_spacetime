@@ -1531,16 +1531,21 @@ async function buildWorld(
     flightActiveSet.invalidate();
   });
   const stationExteriors = createStationExteriors(scene, {
-    pieces: async () => ({
-      ...(await stationPiecesFromKit(true)),
-      ...stationFurnishOutside.pieces,
-    }),
+    pieces: async () => {
+      const [outside] = await Promise.all([
+        stationPiecesFromKit(true),
+        docks.fetchKit(),
+      ]);
+      return { ...outside, ...stationFurnishOutside.pieces };
+    },
+    failed: stationFurnishOutside.failed,
     ready: stationFurnishOutside.ready,
     paintSets: stationFurnishPaintSets(),
     glow: stationGlow,
     fadeInMs: FADE_IN_MS,
-    onError(error) {
+    onError(error, kit) {
       console.warn("station exterior unavailable", error);
+      if (!kit) return;
       for (const url of STATION_KIT_URLS)
         lateFiles.ask(url, stationExteriors.askAgain);
     },
@@ -3216,11 +3221,8 @@ async function buildWorld(
   );
   /** Upper bound (ms) to spend under the loading cover on likely-next views after first-view pipelines finish. */
   const NEXT_VIEW_COVER_MS = 2500;
-  /** Parallel entry hook for nearby station exterior assembly under the cover (plugged by lane graph). */
-  const stationsReadyForEntry = (
-    _enteredAtMs: number | undefined,
-    _nowMs: number,
-  ) => true;
+  /** Parallel entry hook for nearby station exterior assembly under the cover. */
+  const stationsReadyForEntry = stationExteriors.readyForEntry;
   let stationsEntryReady = true;
   const viewReadyForEntry = () => {
     const vesselRequested =
@@ -4598,14 +4600,20 @@ async function buildWorld(
       environment.prepareArrival(undefined, performance.now() + 1, fogMotion);
       remoteShips?.prepareNearest(displayed, until);
     }
+    // Under a closed hatch the hangar is the room we are loading.
+    const exteriors =
+      firstFrame && pad?.inside
+        ? (state.stations ?? []).filter(({ id }) => id === docksNow?.stationId)
+        : (state.stations ?? []);
+    if (firstFrame && initialStateApplied && !options.station)
+      stationExteriors.prepareEntry(
+        exteriors,
+        viewerPoint(),
+        docksNow?.stationId,
+      );
     if (
       stationExteriors.update(
-        // Under a closed hatch the hangar is the room we are loading.
-        firstFrame && pad?.inside
-          ? (state.stations ?? []).filter(
-              ({ id }) => id === docksNow?.stationId,
-            )
-          : (state.stations ?? []),
+        exteriors,
         displayed,
         (vesselPresented || lastPicture.active) &&
           !(state.overview && !state.interior)
@@ -4614,7 +4622,7 @@ async function buildWorld(
         camera,
         engine.getRenderHeight(),
         viewerPoint(),
-        (!firstFrame || !!pad?.inside) &&
+        !firstFrame &&
           !state.awaitingInterior &&
           (vesselPresented || !options.station),
         environment.jumpCovers,
@@ -4779,8 +4787,11 @@ async function buildWorld(
     }
     if (
       docks.update(
-        // Like the outside of the station, its docks wait for the first picture, unless the player is at one.
-        firstFrame && !docksNow?.viewer && !stationVessel
+        // Bring the docks into the same first picture as their shell.
+        firstFrame &&
+          !docksNow?.viewer &&
+          !stationVessel &&
+          !(docksNow && stationExteriors.root(docksNow.stationId)?.isEnabled())
           ? undefined
           : (docksNow ?? stagedDock),
         displayed,
@@ -5137,6 +5148,7 @@ async function buildWorld(
       }
       firstFrame = false;
       reportDeckShown();
+      stationExteriors.stopLoading();
       quietAt = performance.now() + QUIET_MS;
       appearances.settle();
       loadProgress.end("finish");
@@ -6863,6 +6875,12 @@ async function buildWorld(
         fastSnapshot?.invalidate();
       }
       state = next;
+      if (firstFrame && !options.station)
+        stationExteriors.prepareEntry(
+          next.stations ?? [],
+          next,
+          docksNow?.stationId,
+        );
       remoteCrew?.sync(next.crewmates ?? [], {
         x: next.localX,
         y: next.localY,
