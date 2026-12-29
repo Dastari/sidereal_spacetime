@@ -10,7 +10,7 @@ on:
       scene:
         description: Scene (fights is 20 people shooting in one hall, and 12 ships between rocks)
         type: choice
-        options: [all, fights, atrium, door, space, mixed, hall, battle]
+        options: [all, fights, atrium, door, space, mixed, hall, battle, traffic]
         default: all
       phases:
         description: Profile exclusive step phases and decoded rows in the private build
@@ -52,7 +52,7 @@ jobs:
           lfs: false
       - uses: ./.github/actions/setup
       - run: python scripts/dev.py setup
-      - run: python scripts/crowd.py "$PLAYERS" "$SCENE"
+      - run: python scripts/crowd-traffic.py "$PLAYERS" "$SCENE"
         env:
           PLAYERS: ${{ matrix.players || (matrix.scene == 'hall' && 20 || 12) }}
           SCENE: ${{ matrix.scene }}
