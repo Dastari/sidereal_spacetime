@@ -6,6 +6,9 @@ import {
 } from "@sidereal/sim/cargo-containers";
 
 type Jobs = {
+  salvageIntake?: {
+    by_ship: { filter(id: string): Iterable<{ transfer: string }> };
+  };
   crewCarry?: { subjectId: { find(id: string): unknown } };
   shipHoldCrane?: {
     containerId: { find(id: string): unknown };
@@ -64,7 +67,22 @@ export function placeKeptForBeam(
   shipId: string,
   deckId: string,
   at: { x: number; y: number; width: number; height: number },
+  checking?: { x: number; y: number },
 ): boolean {
+  for (const route of (db as Jobs).salvageIntake?.by_ship.filter(shipId) ??
+    []) {
+    if (!route.transfer) continue;
+    const floor = JSON.parse(route.transfer).floor;
+    if (
+      floor?.deckId === deckId &&
+      !(checking?.x === floor.x && checking?.y === floor.y) &&
+      at.x < floor.x + 1 &&
+      at.x + at.width > floor.x &&
+      at.y < floor.y + 1 &&
+      at.y + at.height > floor.y
+    )
+      return true;
+  }
   const lift = (db as Jobs).shipHoldCrane?.shipId.find(shipId);
   if (
     lift &&

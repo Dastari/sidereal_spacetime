@@ -1,4 +1,11 @@
+import { stepSalvageDoors } from "./salvage-intake";
 import { mayAboard } from "./ship-crew-access";
+import {
+  hullMarksShown,
+  surfaceDamage,
+  surfaceDamageProjection,
+} from "./surface-damage-tables";
+import * as marks from "./surface-damage";
 import {
   courseError,
   AUTO_TRANSIT_DISTANCE,
@@ -957,6 +964,8 @@ import {
   scrapPending,
   shipPieceShed,
   shipSalvageBeam,
+  salvageIntake,
+  salvageDoor,
   shipSalvageDrone,
   visibleShipSalvageDroneProjection,
 } from "./salvage-tables";
@@ -1279,6 +1288,8 @@ const db = schema(
     combatAction,
     characterVitals,
     characterStruck,
+    hullMarksShown,
+    surfaceDamage,
     shipComponentDamage,
     shipVoxelDamage,
     shipVoxelRepairReceipt,
@@ -1373,6 +1384,8 @@ const db = schema(
     shipPieceShed,
     scrapPending,
     shipSalvageBeam,
+    salvageIntake,
+    salvageDoor,
     shipSalvageDrone,
     stationConveyorLane,
     stationConveyorReceipt,
@@ -2915,7 +2928,9 @@ function nobodyOnline(db: StepContext["db"]) {
  * give exactly the state of twenty transactions, but only their net change is logged. */
 function runWorldSteps(ctx: StepContext, times: bigint[], asleep: boolean) {
   for (const time of times)
-    rememberingRows(ctx.db, () => runWorldStep(ctx, time, asleep));
+    rememberingRows(ctx.db, () =>
+      marks.batchHullHits(ctx, () => runWorldStep(ctx, time, asleep)),
+    );
 }
 /** Steps belong to the server, also when a login is what wakes the world. Returns the undo. */
 function actAsServer(ctx: StepContext, time: bigint) {
@@ -3437,6 +3452,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       (shipId) => skillPacts.convoyOf(ctx.db, shipId),
     );
     shipTows.stepShipTows(ctx);
+    stepSalvageDoors(ctx);
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx, previous?.last);
     stepDefensePlatforms(ctx, previous?.last);
@@ -3615,6 +3631,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       knowledge.stepLeads(ctx, connected);
     }
     if (movedLately) refreshSignals(ctx, movedLately);
+    marks.stepSurfaceDamage(ctx);
   } finally {
     noteStepBefore(undefined);
     restoreCaller();
@@ -3927,6 +3944,11 @@ export const ownCombat = db.view(
   { name: "own_combat", public: true },
   t.array(combat.combatProjection),
   auth.gameView(combat.combatView),
+);
+export const visibleSurfaceDamage = db.view(
+  { name: "visible_surface_damage", public: true },
+  t.array(surfaceDamageProjection),
+  auth.gameView(marks.visibleSurfaceDamage),
 );
 export const ownCombatImpact = db.view(
   { name: "own_combat_impact", public: true },
@@ -6051,6 +6073,11 @@ export const sendChat = db.reducer(
     replyTo: t.string(),
   },
   auth.gameAction(chat.sendChat),
+);
+export const ownChatLinks = db.view(
+  { name: "own_chat_links", public: true },
+  t.array(chat.chatLinksRow),
+  auth.gameView(chat.ownChatLinks),
 );
 export const ownChat = db.view(
   { name: "own_chat", public: true },

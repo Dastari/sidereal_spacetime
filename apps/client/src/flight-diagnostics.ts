@@ -12,13 +12,14 @@ import {
   PREFAB_FLIGHT_PROFILE as profile,
 } from "@sidereal/sim/prefab-flight";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
-import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
+import type { PersistedMountSlotInput } from "@sidereal/sim/prefab-ship-systems";
 import {
   addComponentSignature,
   hullSignature,
 } from "@sidereal/sim/sensor-signature";
 import { steerableTurnRate, type FlightEnvelope } from "@sidereal/sim/ifcs";
 import type { FlightReading } from "@sidereal/canvas-ui";
+import { shipNumbers } from "./ship-numbers";
 
 type Design = { doc: ShipPrefabDocumentV1; catalog: PrefabComponentCatalog };
 type Physics = {
@@ -37,7 +38,6 @@ type Grid = {
   corePowered: boolean;
   brownout: boolean;
 };
-type Mount = { mountId: string; componentDefinitionId: string };
 type Weapon = {
   mountId: string;
   heatJ: number;
@@ -125,22 +125,26 @@ export function flightReading(
   physics: Physics | undefined,
   e: FlightEnvelope | undefined,
   grid: Grid | undefined,
-  slots: readonly Mount[],
+  slots: readonly PersistedMountSlotInput[],
   weapons: readonly Weapon[],
   actuators: readonly Actuator[],
-  damage: readonly { objectId: string; hp: number }[],
+  damage: readonly { objectId: string; performance: number }[],
+  switches: readonly { mountId: string; enabled: boolean }[] = [],
 ): FlightReading {
   let plan = plans.get(design.doc);
   if (!plan) {
     plan = designPlan(design);
     plans.set(design.doc, plan);
   }
-  const slotsById = new Map(
-    slots.map((s) => [s.mountId, s.componentDefinitionId]),
-  );
   const guns = new Map(weapons.map((g) => [g.mountId, g]));
-  const destroyed = new Set(
-    damage.filter((r) => r.hp <= 0).map((r) => r.objectId),
+  const { parts, cooling } = shipNumbers(
+    design.doc,
+    design.catalog.revision,
+    slots,
+    damage,
+    new Set(
+      switches.filter((s) => !s.enabled).map((s) => `mount:${s.mountId}`),
+    ),
   );
   const drives = new Map<string, number>();
   for (const a of actuators) {
@@ -162,17 +166,16 @@ export function flightReading(
   const load =
     grid && grid.demandW > 0 ? Math.min(1, grid.generationW / grid.demandW) : 0;
   let heat = 0,
-    rejection = 0,
     storage = 0,
     installed = 0;
   const systems = plan.mounts.flatMap((m) => {
-    const id = slotsById.get(m.id) ?? m.component;
-    const part = id && prefabComponentDefinition(id, design.catalog.revision);
-    if (!part) return [];
+    const fitted = parts.get("mount:" + m.id);
+    if (!fitted) return [];
     installed++;
-    const broken = destroyed.has("mount:" + m.id),
+    const { def: part, device, works } = fitted,
+      broken = !device.alive,
       gun = guns.get(m.id);
-    const online = !!grid?.corePowered && !broken && (gun?.powered ?? true);
+    const online = !!grid?.corePowered && works && (gun?.powered ?? true);
     const throttle = drives.get(m.id) ?? 0;
     const activity = part.propulsion
       ? throttle
@@ -192,10 +195,7 @@ export function flightReading(
     );
     const thermal = draw(part.heat);
     heat += thermal;
-    if (!broken) {
-      rejection += part.heat.rejectionKw;
-      storage += part.power.storageKwh;
-    }
+    if (works) storage += part.power.storageKwh;
     return [
       {
         ...m,
@@ -246,7 +246,7 @@ export function flightReading(
       online: grid.corePowered,
     },
     heat: grid ? heat : undefined,
-    rejection,
+    rejection: cooling.kw,
     signal: grid ? signal : undefined,
     weaponHeat: weapons.reduce((s, g) => s + g.heatJ, 0) / 1000,
     weaponCapacity: weapons.reduce((s, g) => s + g.heatCapacityJ, 0) / 1000,

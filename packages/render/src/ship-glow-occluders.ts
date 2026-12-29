@@ -39,6 +39,7 @@ export function setHiddenByRoom(mesh: AbstractMesh, hidden: boolean) {
   if (hidden) hiddenByRoom.add(mesh);
   else hiddenByRoom.delete(mesh);
 }
+export const isHiddenByRoom = (mesh: AbstractMesh) => hiddenByRoom.has(mesh);
 
 /** Replace a geometry's index buffer with the same contents without rebuilding the masks. */
 export function keepGlowMask(

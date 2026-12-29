@@ -414,6 +414,29 @@ describe("tractor-beam world authority", () => {
   it("enforces exclusive lock per target, ACL, dead actor, and range caps", () => {
     const { db, ctxFor } = makeFixture();
 
+    const parcel = {
+      id: "floor:loose",
+      kind: "scrap",
+      shipId: "ship-1",
+      deckId: "",
+      x: 3,
+      y: 2,
+      containerId: "crate-1",
+      expiresMicros: 2n ** 62n,
+    };
+    db.salvageContainer.insert(parcel);
+    const grab = {
+      targetKind: "salvage_container",
+      targetId: parcel.id,
+      expectedRevision: 0n,
+      operationId: "grab",
+    } as const;
+    expect(() => engageTractorBeam(ctxFor(STRANGER), grab)).toThrow(
+      SenderError,
+    );
+    expect(
+      db.tractorBeamLink.characterId.find("char-stranger"),
+    ).toBeUndefined();
     // Stranger cannot tractor owner's ship cargo crate.
     expect(() =>
       engageTractorBeam(ctxFor(STRANGER), {

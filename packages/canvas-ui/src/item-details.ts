@@ -544,6 +544,8 @@ export interface ItemCardOptions {
   readonly compare?: ItemComparison;
   /** The item itself. Without it the card shows the model only. */
   readonly itemId?: string;
+  /** A receipt describes a real item without sharing its private key. */
+  readonly snapshot?: boolean;
   /** Its roll, where it is not one of the player's items. */
   readonly roll?: ItemRollView;
   /** Not made yet: lines after the certain figures of `roll`. */
@@ -571,9 +573,10 @@ export function itemCard(
   split = false,
 ) {
   const data = itemDetails(d, options.weapon);
-  const roll =
-    options.roll ?? itemRollOf({ id: options.itemId, definitionId: d.id });
-  const own = itemRollText(d, roll, !!options.itemId);
+  const roll = options.snapshot
+    ? options.roll
+    : (options.roll ?? itemRollOf({ id: options.itemId, definitionId: d.id }));
+  const own = itemRollText(d, roll, !!(options.itemId || options.snapshot));
   const quality = roll?.quality ?? itemRarity(d.id);
   const inner = split
     ? (width - CARD_PAD * 2 - SPLIT_GAP) / 2
@@ -631,7 +634,9 @@ export function itemCard(
         (roll && uniqueQuality(d.id) ? " · Unique" : "");
   const headBase =
     name.length * 23 + 2 + (rarity ? 19 : 0) + 19 + (own ? 19 : 0);
-  const hold = itemHoldOf({ id: options.itemId, definitionId: d.id }),
+  const hold = options.snapshot
+      ? undefined
+      : itemHoldOf({ id: options.itemId, definitionId: d.id }),
     rule = bindRule(d.id, roll?.quality);
   const binding =
     hold === "bound"

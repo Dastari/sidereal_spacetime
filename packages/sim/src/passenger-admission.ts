@@ -160,3 +160,30 @@ export function validShipRights(rights: number) {
     !!(rights & board)
   );
 }
+
+/** Whether somebody may do this on a ship: the one rule of the server and of the buttons that a player
+ * is shown. Selling in a shop has a rule of its own. */
+export function allowsAboard(
+  right: Exclude<ShipRight, "sell"> | "repair",
+  who: {
+    owner: boolean;
+    /** What the accepted invitation of this visit holds, 0 for a historical one. Undefined without one. */
+    rights(): number | undefined;
+    /** A historical pass for the cargo. */
+    pass(): boolean;
+  },
+): boolean {
+  if (who.owner || (right === "cargo" && who.pass())) return true;
+  const held = who.rights();
+  if (held === undefined) return false;
+  if (!held)
+    return (
+      right === "repair" ||
+      right === "board" ||
+      (right === "machines" && who.pass())
+    );
+  return (
+    validShipRights(held) &&
+    !!(held & SHIP_RIGHT[right === "repair" ? "machines" : right])
+  );
+}

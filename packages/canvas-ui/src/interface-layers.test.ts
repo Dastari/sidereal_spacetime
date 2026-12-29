@@ -89,7 +89,7 @@ test("aim marks that move are sent alone, only where they were and are", () => {
   ]);
   expect(ui.paintMetrics()).toMatchObject({
     panelPixels: 4 * W * H,
-    markPixels: 4 * W * H + 142 * 22,
+    markPixels: 62 * 22 + 142 * 22,
   });
   // Without marks the layer is only hidden. The next ones replace what was in it.
   at = undefined;
@@ -144,6 +144,32 @@ test("what stays the same is painted again but not sent, whatever asked for it",
   ui.invalidate();
   ui.ctx.fillStyle = "#f00";
   expect(sent()).toContainEqual({ x: 0, y: 0, w: 2 * W, h: 2 * H });
+});
+
+test("opening and closing a long window leaves the unchanged HUD on the card", () => {
+  const { ui, frame } = kit();
+  let open = false;
+  ui.draw = () => {
+    if (open) {
+      // The height pass uses a zero-size clip before the real window.
+      ui.ctx.save();
+      ui.ctx.beginPath();
+      ui.ctx.rect(0, 0, 0, 0);
+      ui.ctx.clip();
+      ui.ctx.fillRect(0, 0, W, H);
+      ui.ctx.restore();
+      for (let i = 0; i < 125; i++) ui.ctx.fillRect(10, 10 + i, 30, 1);
+    }
+    ui.ctx.fillRect(300, 0, 100, 300);
+    if (!open) ui.ctx.fillRect(10, 10, 5, 5);
+  };
+  frame();
+  for (open of [true, false]) {
+    ui.invalidate();
+    expect(frame()).toEqual([
+      { on: "panels", part: { x: 19, y: 19, w: 62, h: 252 } },
+    ]);
+  }
 });
 
 test("a changed part is painted and sent alone", () => {
