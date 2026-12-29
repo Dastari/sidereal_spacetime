@@ -133,7 +133,9 @@ def horn(p, old):
             # A grip for the left hand, a red collar, and the wide mouth.
             p.lathe("rubber", [(0, -.36), (.27, -.38), (.27, -1.18), (.22, -1.22)][::-1], (0, 0), n, sharp=.5)
             p.lathe("deep" if old else "red", [(.27, -1.4), (.34, -1.38), (.34, -1.2), (.27, -1.18)], (0, 0), n, sharp=.5)
-            p.lathe("rubber", [(0, -2.5), (.4, -2.5), (.48, -2.92), (.57, -2.95), (.57, -2.78), (.46, -2.55), (.34, -1.95), (.27, -1.38)], (0, 0), n, sharp=.5)
+            p.lathe("rubber", [(0, -2.8), (.4, -2.8), (.5, -3.2), (.6, -3.2), (.5, -2.75), (.36, -2.05), (.27, -1.38)], (0, 0), n, sharp=.5)
+            # A pale lip: the end of a dark horn before a dark suit.
+            p.lathe("stained" if old else "label", [(.46, -3.24), (.5, -3.36), (.66, -3.36), (.68, -3.3), (.62, -3.1), (.56, -3.08)], (0, 0), n, sharp=.5)
 
 
 def level(p):
@@ -171,17 +173,17 @@ def board(p):
         half = [(0, foot), (r - .02, foot), (r, foot + .02), (r, top + .01), (r * .72, top + .055 + grow * .5), (.05 + grow, top + .07 + grow * .6), (.05 + grow, top + .17 + grow), (0, top + .17 + grow)]
         return half + [(-a, b) for a, b in half[-2:0:-1]]
 
-    # Back plate, frame, and the bright field.
+    # Back plate, frame, and the dark field: a red bottle stands out before it, and so does the pale
+    # shape of one that is gone.
     p.prism("rubber", kit.forms.octagon(-.25, .4, .25, 1.24, .05), -.05, 0, "y", .012)
-    p.prism("label", kit.forms.octagon(-.205, .445, .205, 1.195, .035), -.056, -.04, "y", 0)
+    p.prism("ink", kit.forms.octagon(-.205, .445, .205, 1.195, .035), -.056, -.04, "y", 0)
     for x in ((-.25, -.205), (.205, .25)):
         p.box("red", x, (-.095, -.04), (.47, 1.17), .01)
     p.box("red", (-.205, .205), (-.095, -.04), (1.17, 1.24), .01)
-    p.flat("red", outline(.022), 0, -.058)
-    p.flat("ink", outline(0), 0, -.0595)
+    p.flat("label", outline(.026), 0, -.058)
     # Where it is gone, the shape says what belongs here.
-    p.flat("red", flame(.27, 0, .62), 0, -.0605)
-    p.flat("label", heart(.27, 0, .62), 0, -.0615)
+    p.flat("red", flame(.3, 0, .6), 0, -.0605)
+    p.flat("label", heart(.3, 0, .6), 0, -.0615)
     # The shelf it stands on, and a clamp with two arms.
     p.prism("rubber", [(-.2, -.23), (.2, -.23), (.23, -.2), (.23, -.03), (-.23, -.03), (-.23, -.2)], .47, .515, "z", .01)
     p.box("red", (-.2, .2), (-.24, -.222), (.468, .55), .006)
@@ -190,7 +192,7 @@ def board(p):
         p.box("alloy", x, (-.2, -.05), (.84, .885), .008)
         p.box("rubber", sorted((s * .1, s * .14)), (-.225, -.185), (.83, .895), .01)
     # The sign leans out over it: it is read from above as well as from the room.
-    with p.at(0, -.03, 1.27, 0, -.72):
+    with p.at(0, -.235, 1.29, 0, -.62):
         p.prism("red", kit.forms.octagon(-.25, 0, .25, .36, .035), -.03, .02, "y", .01)
         p.flat("label", kit.forms.octagon(-.225, .024, .225, .336, .025), 0, -.0312)
         p.flat("red", kit.forms.octagon(-.21, .039, .21, .321, .02), 0, -.0324)
@@ -200,8 +202,9 @@ def board(p):
         p.tube("label", [(-.115, -.034, .272), (-.165, -.034, .262), (-.185, -.034, .215), (-.18, -.034, .16)], .008, 4)
         p.flat("label", flame(.235, .1, .062), 0, -.0336)
         p.flat("red", heart(.235, .1, .062), 0, -.0348)
+    # Two strong arms from the wall carry it.
     for x in (-.2, .2):
-        p.prism("rubber", [(-.02, 1.2), (-.02, 1.52), (0, 1.52), (0, 1.2)], x - .015, x + .015, "x", 0)
+        p.prism("rubber", [(-.225, 1.27), (-.225, 1.33), (-.02, 1.6), (0, 1.6), (0, 1.2), (-.05, 1.2)], x - .022, x + .022, "x", .006)
 
 
 # The colours stand in the corners, so all paint of a part is one draw. Only what shines is apart.
@@ -295,7 +298,7 @@ def main():
                 with p.at(turn=pi):
                     extinguisher(p, old)
                     y, z = PIVOT[1] - HORN, PIVOT[2]
-                    turned = {k: p.matrix @ kit.forms.Vector(v) for k, v in dict(muzzle=(0, y, z - 2.95), support=(0, y, z - .78)).items()}
+                    turned = {k: p.matrix @ kit.forms.Vector(v) for k, v in dict(muzzle=(0, y, z - 3.36), support=(0, y, z - .78)).items()}
             kit.seal(p)
             data = pack(p, name, kit.DM, sockets=[("socket.grip", (0, 0, 0), ""), ("socket.muzzle", turned["muzzle"], "horn"), ("socket.support", turned["support"], "horn")],
                         shade=lambda v: .8 + .2 * min(1, max(0, (5.4 - v.y) / 2.4)))

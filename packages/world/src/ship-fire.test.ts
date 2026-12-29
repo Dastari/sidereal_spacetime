@@ -7,7 +7,7 @@ import { giveItems } from "./rules/quests";
 import { saveCharacter } from "./character-place";
 import { forgetShipPrefabs } from "./ship-logic";
 import { igniteAt, stepFires, visibleFireScene } from "./ship-fire";
-import { stationHolders } from "./station-extinguishers";
+import { stationHolders } from "@sidereal/sim/station-holders";
 import { issueMissingStorage } from "./ship-cargo-operator";
 import * as api from "./index";
 

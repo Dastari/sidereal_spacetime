@@ -10,6 +10,9 @@ import { canOccupyDeck } from "./construction-collision";
 import { prefabWalkFrame } from "./prefab-construction";
 import { FIRE_HOLDER } from "./ship-fire";
 
+/** The deck camera begins behind the ship, a little to port: metres that a holder may hang
+ * further away to show its face, not its back. */
+const SEEN = { aft: 0, port: 1, starboard: 5, fore: 6 };
 const cached = new WeakMap<ShipPrefabDocumentV1, PrefabCargoSocket[]>();
 /** Only whole opaque wall metres, clear of the swing/slide of a door, with
  * space for the bottle and a standing person. Keys survive a refit. */
@@ -144,6 +147,7 @@ export function fireHolders(
       : [0, key === "helm" ? 100 : -100];
     const score = (s: PrefabCargoSocket) =>
       Math.hypot(s.centreM[0] - tx, s.centreM[1] - ty) +
+      SEEN[s.facing] +
       (s.room === target?.room ? 0 : 4);
     const best = candidates
       .filter((s) =>

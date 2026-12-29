@@ -103,6 +103,8 @@ interface Fire {
 interface Spray {
   row: FireSceneRow;
   owed: number;
+  /** The mouth of the horn. */
+  tip: Vector3;
 }
 interface Puff {
   x: number;
@@ -219,6 +221,7 @@ export function createRoomFire(
         at,
       );
     } else at.set(row.x + dx * 0.75, 1.0, -row.y + dz * 0.75);
+    spray.tip.copyFrom(at);
     const reach = Math.max(0.4, row.strength),
       rate = settings.quality === "reduced" ? 34 : 62;
     spray.owed += dt * rate;
@@ -633,6 +636,31 @@ export function createRoomFire(
     }
   }
   function drawCloud(fx: FireBatch) {
+    // It leaves the horn as one dense stream, whatever the frame rate.
+    for (const { row, tip } of sprays.values()) {
+      const length = Math.hypot(row.dx, row.dy) || 1,
+        long = Math.min(1.1, row.strength - 0.7);
+      for (let k = 0; k * 0.09 < long; k++) {
+        const d = 0.03 + k * 0.09 + 0.05 * Math.sin(time * 41 + k * 5.1),
+          size = 0.13 + d * 0.24;
+        fx.put(
+          FireShape.Cloud,
+          tip.x + (row.dx / length) * d,
+          tip.y - 0.1 * d,
+          tip.z - (row.dy / length) * d,
+          0,
+          0,
+          0,
+          k * 1.7 + time * 9,
+          CLOUD,
+          0.95,
+          size,
+          size,
+          0.12,
+          (k * 0.37) % 1,
+        );
+      }
+    }
     for (const p of puffs) {
       const t = p.age / p.life;
       // On the floor it grows flat.
@@ -710,7 +738,7 @@ export function createRoomFire(
           } else if (row.kind === "spray") {
             const s = sprays.get(row.id);
             if (s) s.row = row;
-            else sprays.set(row.id, { row, owed: 1 });
+            else sprays.set(row.id, { row, owed: 1, tip: new Vector3() });
           }
         }
         for (const id of [...marks.keys()]) if (!kept.has(id)) marks.delete(id);
