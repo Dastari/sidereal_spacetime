@@ -19,7 +19,9 @@ import type { StationPeople } from "./people";
 
 /** How much higher the chest of a sleeper goes, and the pace of it. */
 const BREATH = 0.02,
-  BREATH_MS = 750;
+  BREATH_MS = 750,
+  /** Park still bodies out of unseen rooms before the room node lingers out (10 s). */
+  STILL_PARK_MS = 8500;
 
 export function attachStationPosts(
   scene: Scene,
@@ -27,7 +29,7 @@ export function attachStationPosts(
   people: Pick<StationPeople, "add" | "place"> &
     Partial<Pick<StationPeople, "aheadPriority" | "upcoming">>,
   bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake"> &
-    Partial<Pick<ReturnType<typeof createShopKeepers>, "prewarm">>,
+    Partial<Pick<ReturnType<typeof createShopKeepers>, "prewarm" | "parkStill">>,
 ) {
   const { station, rooms } = view;
   const posts = stationPosts(station.plan).flatMap((post) => {
@@ -45,6 +47,7 @@ export function attachStationPosts(
         seat,
         npc: postNpc(post, station.plan)!,
         still: undefined as Still,
+        unseenSince: undefined as number | undefined,
       },
     ];
   });
@@ -52,18 +55,29 @@ export function attachStationPosts(
   /** Dressing, or in their place. */
   const filled = new Set<One>(),
     seen = new Set<One>(),
+    parked = new Set<One>(),
     postNpcIds = new Set(posts.map((p) => p.npc.id)),
     prewarmed = new Set<string>();
   let gone = false;
+
+  function releaseStill(one: One, node: TransformNode) {
+    if (!gone && bodies.parkStill) {
+      bodies.parkStill(node, one.npc.look, one.seat, one.post.asleep);
+    } else if (!node.isDisposed()) {
+      node.dispose();
+    }
+  }
 
   async function fill(one: One, priority = 0) {
     const room = rooms.node(one.place.room);
     if (!room || filled.has(one)) return;
     filled.add(one);
-    if (priority === 0) seen.add(one);
+    if (priority < 45) seen.add(one);
     room.onDisposeObservable.addOnce(() => {
       filled.delete(one);
+      parked.delete(one);
       one.still = undefined;
+      one.unseenSince = undefined;
     });
     const node = await bodies.pose(
       `station-post:${one.post.id}`,
@@ -79,19 +93,41 @@ export function attachStationPosts(
       if (!room.isDisposed()) filled.delete(one);
       return;
     }
-    // The room went while they dressed; a new one asks again.
-    if (gone || room.isDisposed()) return node.dispose();
+    // The room went while they dressed; park for reuse or dispose on teardown.
+    if (gone || room.isDisposed()) {
+      releaseStill(one, node);
+      return;
+    }
     const { x, y, facing } = one.place;
     node.parent = room;
     node.position.set(x, 0, -y);
     node.rotation.y = facing + Math.PI;
     one.still = node;
+    one.unseenSince = rooms.visible.has(one.place.room)
+      ? undefined
+      : performance.now();
   }
 
   const stop = [
     rooms.onVisible((visible) => {
-      for (const one of posts)
-        if (visible.has(one.place.room)) void fill(one, 0);
+      const candidates: { one: One; priority: number }[] = [];
+      for (const one of posts) {
+        if (!visible.has(one.place.room)) continue;
+        one.unseenSince = undefined;
+        parked.delete(one);
+        if (filled.has(one)) continue;
+        candidates.push({
+          one,
+          priority:
+            people.aheadPriority?.(
+              one.place.deck,
+              [one.place.x, one.place.y],
+              true,
+            ) ?? 1,
+        });
+      }
+      candidates.sort((a, b) => a.priority - b.priority);
+      for (const { one, priority } of candidates) void fill(one, priority);
     }),
     ...posts.map((one) => {
       const { post, place, npc, seat } = one;
@@ -153,20 +189,42 @@ export function attachStationPosts(
       return changed;
     },
     still: (id: string) => posts.find(({ post }) => post.id === id)?.still,
-    /** Dress posts in built ahead rooms (prioritized by walking direction) and
-     * pre-warm shopkeepers before their door opens. */
+    /** Dress posts in built ahead rooms (prioritized by walking direction),
+     * park still bodies out of long-unseen rooms for reuse, and pre-warm
+     * shopkeepers before their door opens. */
     look() {
+      const now = performance.now();
       const aheadPosts: { one: One; priority: number }[] = [];
       for (const one of posts) {
+        const isVisible = rooms.visible.has(one.place.room);
+        if (one.still && !one.still.isDisposed()) {
+          if (isVisible) {
+            one.unseenSince = undefined;
+            parked.delete(one);
+          } else if (bodies.parkStill) {
+            if (one.unseenSince === undefined) {
+              one.unseenSince = now;
+            } else if (now - one.unseenSince >= STILL_PARK_MS) {
+              const node = one.still;
+              one.still = undefined;
+              one.unseenSince = undefined;
+              filled.delete(one);
+              parked.add(one);
+              releaseStill(one, node);
+            }
+          }
+        }
         if (filled.has(one)) continue;
         const room = rooms.node(one.place.room);
         if (!room || room.isDisposed()) continue;
-        const priority = rooms.visible.has(one.place.room)
-          ? 0
-          : (people.aheadPriority?.(one.place.deck, [
-              one.place.x,
-              one.place.y,
-            ]) ?? 100);
+        // Skip re-filling rooms that were already seen or parked while unseen.
+        if (!isVisible && (seen.has(one) || parked.has(one))) continue;
+        const priority =
+          people.aheadPriority?.(
+            one.place.deck,
+            [one.place.x, one.place.y],
+            isVisible,
+          ) ?? (isVisible ? 1 : 100);
         aheadPosts.push({ one, priority });
       }
       if (aheadPosts.length) {

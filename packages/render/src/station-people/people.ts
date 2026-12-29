@@ -195,23 +195,29 @@ export function createStationPeople(
       }
     | undefined;
 
-  function aheadPriority(deck: number, at: StationPoint): number {
-    if (!motion) return 100;
+  function aheadPriority(
+    deck: number,
+    at: StationPoint,
+    visible = false,
+  ): number {
+    if (!motion) return visible ? 1 : 100;
     const dx = at[0] - motion.x;
     const dy = at[1] - motion.y;
     const dist = Math.hypot(dx, dy);
+    if (visible) return 1 + Math.min(40, dist * 0.5);
     const deckPenalty = deck === motion.deck ? 0 : 15;
     let dirBias = 0;
     if (motion.moving && dist > 0.25) {
       const cos = (dx * motion.dirX + dy * motion.dirY) / dist;
       dirBias = -cos * 12;
     }
-    return Math.max(1, 50 + dist + dirBias + deckPenalty);
+    return Math.max(45, 65 + dist + dirBias + deckPenalty);
   }
 
   function sleep(one: One) {
     if (!one.body) return false;
-    one.body.dispose();
+    if (one.body.recycle) one.body.recycle();
+    else one.body.dispose();
     one.body = undefined;
     if (!one.on) one.spot.still()?.setEnabled(true);
     return true;
@@ -236,7 +242,11 @@ export function createStationPeople(
       .finally(() => (one.waking = false));
     const still = one.spot.still();
     if (!body) return;
-    if (!still || !wanted()) return body.dispose();
+    if (!still || !wanted()) {
+      if (body.recycle) body.recycle();
+      else body.dispose();
+      return;
+    }
     still.setEnabled(false);
     one.mind.rest();
     one.body = body;

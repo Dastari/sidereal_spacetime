@@ -434,6 +434,39 @@ function attachLivingControls(
       for (const mesh of drawn)
         if (!mesh.isDisposed()) mesh.layerMask |= 0x0fffffff;
     },
+    /** Parks this moving body out of the scene graph with animations and props asleep. */
+    park() {
+      if (scene.isDisposed || stage.isDisposed()) return;
+      talk.stop();
+      crew.face.setLook(0);
+      crew.face.setExpression(null);
+      for (const mesh of props.values())
+        if (!mesh.isDisposed()) mesh.setEnabled(false);
+      crew.root.position.setAll(0);
+      crew.root.rotation.set(0, HOME, 0);
+      stage.parent = null;
+      stage.setEnabled(false);
+      crew.root.setEnabled(false);
+      settling = 2;
+      gestures = 0;
+    },
+    /** Restores a parked moving body for reuse at a new post or revisit. */
+    reset() {
+      if (scene.isDisposed || stage.isDisposed()) return;
+      settling = 2;
+      gestures = 0;
+      talk.stop();
+      crew.face.setLook(0);
+      crew.face.setExpression(null);
+      crew.root.position.setAll(0);
+      crew.root.rotation.set(0, HOME, 0);
+      stage.setEnabled(true);
+      crew.root.setEnabled(true);
+      for (const mesh of drawn)
+        if (!mesh.isDisposed()) mesh.layerMask = 0x0fffffff;
+    },
+    /** Optional hook attached by `createShopKeepers` to return this body to the reuse stock. */
+    recycle: undefined as (() => void) | undefined,
     /** Above the head, in the world. */
     crown: (to: Vector3) =>
       to

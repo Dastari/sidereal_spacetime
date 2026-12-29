@@ -162,3 +162,51 @@ it("bakes a standing keeper once dressed under the cover, before the first world
     engine.dispose();
   }
 });
+
+it("deduplicates concurrent prewarm and pose requests and reuses parked still nodes", async () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  vi.spyOn(scene, "getFrameId").mockReturnValue(1);
+  const keepers = createShopKeepers(scene, {
+    lit: new PBRMaterial("lit", scene),
+    glow: new PBRMaterial("glow", scene),
+  });
+  const look = {
+    ...shopKeeperLook({ id: "goods", planId: "keystone" }, "work"),
+    wear: undefined,
+  };
+  visualCalls = 0;
+  vi.useFakeTimers();
+  try {
+    const pre = keepers.prewarm(look, undefined, 100);
+    const live = keepers.pose("counter-live", look, undefined, false, {
+      priority: 1,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 3; i++) {
+      scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
+      scene.onAfterRenderObservable.notifyObservers(scene);
+    }
+    await vi.runAllTimersAsync();
+    await pre;
+    const node = await live;
+    expect(node).toBeDefined();
+    expect(visualCalls).toBe(1);
+
+    // Park the still node when its room leaves view, then reuse it directly.
+    keepers.parkStill(node, look);
+    expect(node?.isEnabled()).toBe(false);
+    expect(keepers.stockStats().parkedStill).toBe(1);
+
+    const reused = await keepers.pose("counter-revisit", look);
+    expect(reused).toBe(node);
+    expect(reused?.name).toBe("counter-revisit");
+    expect(reused?.isEnabled()).toBe(true);
+    expect(keepers.stockStats().stillHits).toBe(1);
+    expect(visualCalls).toBe(1);
+  } finally {
+    keepers.dispose();
+    vi.useRealTimers();
+    engine.dispose();
+  }
+});

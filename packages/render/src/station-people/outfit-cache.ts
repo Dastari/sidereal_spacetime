@@ -208,6 +208,16 @@ export function stillBodyKey(
   asleep = false,
 ): string {
   return JSON.stringify([
+    look.headArtRevision ?? "",
+    look.outfit ?? "",
+    look.bodyStyle ?? "",
+    look.armor ?? "",
+    look.helmet ?? "",
+    look.backpack ?? null,
+    look.backpackStyle ?? "",
+    look.weapon ?? "",
+    !!look.visorOpen,
+    look.expression ?? "",
     look.bodyType ?? "",
     look.skin ?? "",
     look.hair ?? "",

@@ -40,8 +40,10 @@ import type {
 } from "../station-people/body-merge-core";
 import {
   chargePeopleBudget,
+  peopleBudgetRemainingMs,
   waitPeopleTurn,
 } from "../station-people/people-budget";
+import { createPersonStock } from "../station-people/person-stock";
 import { peopleWorkerFor } from "../station-people/people-worker-client";
 import { createCompactMesh, pointsOf, replacePoints } from "../compact-geometry";
 import { canReadPackedLight } from "../packed-light";
@@ -69,6 +71,18 @@ const textureOf = (mesh: Mesh) =>
 export function createShopKeepers(scene: Scene, finishes: Finishes) {
   let disposed = false,
     preparing = false;
+  const stock = createPersonStock();
+  scene.onDisposeObservable.addOnce(() => stock.dispose());
+
+  function attachRecycle(stockKey: string, living: LivingBody): LivingBody {
+    let returned = false;
+    living.recycle = () => {
+      if (returned) return;
+      returned = true;
+      stock.parkLiving(stockKey, living);
+    };
+    return living;
+  }
 
   /** Clothes load and the pose settles while the scene draws; the half-dressed
    * body itself is never drawn. */
@@ -132,9 +146,45 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     run: () => Promise<void>;
     cancel: () => void;
   }
+  interface InFlightStill {
+    promise: Promise<StillBodyCacheEntry | undefined>;
+    item?: QueueItem;
+    wantedList: (() => boolean)[];
+  }
+  const MAX_INFLIGHT_WORKER = 2;
   const line: QueueItem[] = [];
+  const inFlightStill = new Map<string, InFlightStill>();
+  const workerSlotWaiters: (() => void)[] = [];
+  let inflightWorkers = 0;
   let busy = false;
   let seq = 0;
+  function acquireWorkerSlot(): Promise<void> {
+    if (inflightWorkers < MAX_INFLIGHT_WORKER) {
+      inflightWorkers++;
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      workerSlotWaiters.push(() => {
+        inflightWorkers++;
+        resolve();
+      });
+    });
+  }
+  function releaseWorkerSlot() {
+    inflightWorkers = Math.max(0, inflightWorkers - 1);
+    const next = workerSlotWaiters.shift();
+    if (next) next();
+  }
+  function promoteInFlight(
+    tracker: InFlightStill,
+    priority: number,
+    wanted?: () => boolean,
+  ) {
+    tracker.wantedList.push(wanted ?? (() => true));
+    if (tracker.item && priority < tracker.item.priority) {
+      tracker.item.priority = priority;
+    }
+  }
   function pickNext(): QueueItem | undefined {
     while (line.length) {
       let bestIdx = 0;
@@ -173,9 +223,10 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     work: () => Promise<T | undefined>,
     priority = 0,
     wanted?: () => boolean,
+    onQueued?: (item: QueueItem) => void,
   ) =>
     new Promise<T | undefined>((resolve, reject) => {
-      line.push({
+      const item: QueueItem = {
         priority,
         order: seq++,
         wanted,
@@ -186,7 +237,9 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
             : work()
           ).then(resolve, reject),
         cancel: () => resolve(undefined),
-      });
+      };
+      onQueued?.(item);
+      line.push(item);
       void serve();
     });
   /** The crew body with these clothes on, not drawn yet. */
@@ -373,8 +426,11 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
   async function awake(
     look: Look,
     wanted: () => boolean,
+    stockKey: string,
   ): Promise<LivingBody | undefined> {
     if (!wanted()) return undefined;
+    const reused = stock.takeLiving(stockKey);
+    if (reused) return attachRecycle(stockKey, reused);
     const stage = new TransformNode("station-person", scene);
     try {
       const fitted = await fit(stage, look, false, undefined, false, wanted);
@@ -414,7 +470,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         }
         living.show();
       }
-      return living;
+      return attachRecycle(stockKey, living);
     } catch (error) {
       // The still one stays where it is.
       console.warn("station person stays still", error);
@@ -478,57 +534,216 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       farTriangles: FAR_TRIANGLES,
     };
   }
-  async function make(
+  async function buildCachedNode(
+    name: string,
+    cached: StillBodyCacheEntry,
+    isCancelled: () => boolean,
+  ): Promise<TransformNode | undefined> {
+    if (isCancelled()) return undefined;
+    if (peopleBudgetRemainingMs(scene) <= 0.25) {
+      if (!(await waitPeopleTurn(scene, isCancelled))) return undefined;
+    }
+    if (isCancelled()) return undefined;
+    const startBuild = performance.now();
+    const node = buildStillFromCache(name, cached);
+    chargePeopleBudget(scene, startBuild);
+    return node;
+  }
+
+  /**
+   * Computes an uncached still body entry with in-flight deduplication and
+   * non-blocking worker offload: once the fitting rig is extracted and disposed,
+   * the fitting queue is released so the next person can fit while the worker
+   * merges and simplifies off-thread.
+   */
+  function startStillComputation(
+    name: string,
+    look: Look,
+    seat: VoxelCrewUse | undefined,
+    asleep: boolean | undefined,
+    priority: number,
+    wanted: (() => boolean) | undefined,
+    cacheKey: string,
+    cacheOnly: boolean,
+  ): Promise<TransformNode | undefined> {
+    const cache = outfitCacheFor(scene);
+    const wantedList: (() => boolean)[] = [wanted ?? (() => true)];
+    const anyWanted = () =>
+      !disposed && !scene.isDisposed && wantedList.some((fn) => fn());
+    const callerCancelled = () =>
+      disposed || scene.isDisposed || (!!wanted && !wanted());
+
+    let resolveEntry!: (entry: StillBodyCacheEntry | undefined) => void;
+    const entryPromise = new Promise<StillBodyCacheEntry | undefined>(
+      (resolve) => {
+        resolveEntry = resolve;
+      },
+    );
+    const tracker: InFlightStill = {
+      promise: entryPromise,
+      wantedList,
+    };
+    inFlightStill.set(cacheKey, tracker);
+
+    let syncNode: TransformNode | undefined;
+    let workerResultPromise: Promise<StillBodyCacheEntry | undefined> | undefined;
+    let handedToWorker = false;
+
+    const finishEntry = (entry: StillBodyCacheEntry | undefined) => {
+      inFlightStill.delete(cacheKey);
+      resolveEntry(entry);
+    };
+
+    const queuePromise = inLine<void>(
+      async () => {
+        tracker.item = undefined;
+        const already = cache?.getStill(cacheKey);
+        if (already) {
+          finishEntry(already);
+          return;
+        }
+        if (!anyWanted()) {
+          finishEntry(undefined);
+          return;
+        }
+        const worker = peopleWorkerFor(scene);
+        if (worker?.usesWorker) {
+          await acquireWorkerSlot();
+          if (!anyWanted()) {
+            releaseWorkerSlot();
+            finishEntry(undefined);
+            return;
+          }
+          const stage = new TransformNode("shop-keeper-fitting", scene);
+          let fitted: Awaited<ReturnType<typeof fit>> | undefined;
+          try {
+            fitted = await fit(stage, look, !seat, seat, asleep, anyWanted);
+            if (!fitted || !anyWanted()) {
+              releaseWorkerSlot();
+              finishEntry(undefined);
+              return;
+            }
+            const { body } = fitted,
+              features = fitted.crew.face;
+            stage.setEnabled(false);
+            if (!(await waitPeopleTurn(scene, () => !anyWanted(), true))) {
+              releaseWorkerSlot();
+              finishEntry(undefined);
+              return;
+            }
+            const startExtract = performance.now();
+            const job = extractStillJob(body, features.pixels);
+            chargePeopleBudget(scene, startExtract);
+            // Release the temporary crew rig before the worker runs so peak
+            // scene meshes stay flat and the next person can begin fitting.
+            fitted.leave();
+            fitted = undefined;
+            if (!scene.isDisposed) stage.dispose();
+            handedToWorker = true;
+            workerResultPromise = worker
+              .mergeStill(job)
+              .then((merged) => {
+                if (merged && merged.parts.length && !disposed && !scene.isDisposed) {
+                  cache?.setStill(cacheKey, merged);
+                  return merged;
+                }
+                return undefined;
+              })
+              .catch((error) => {
+                console.warn("shopkeeper worker merge failed", error);
+                return undefined;
+              })
+              .finally(() => {
+                releaseWorkerSlot();
+              });
+            void workerResultPromise.then((entry) => finishEntry(entry));
+            return;
+          } catch (error) {
+            console.warn("shopkeeper unavailable", error);
+            if (!handedToWorker) {
+              releaseWorkerSlot();
+              finishEntry(undefined);
+            }
+            return;
+          } finally {
+            fitted?.leave();
+            if (!scene.isDisposed && !stage.isDisposed()) stage.dispose();
+          }
+        }
+
+        // Synchronous fallback (Node tests or browsers without Worker).
+        const result = await makeSync(
+          name,
+          look,
+          seat,
+          asleep,
+          anyWanted,
+          cacheOnly,
+          cacheKey,
+        );
+        syncNode = result.node;
+        finishEntry(result.entry);
+      },
+      priority,
+      anyWanted,
+      (item) => {
+        tracker.item = item;
+      },
+    ).then((res) => {
+      if (!handedToWorker && inFlightStill.get(cacheKey) === tracker) {
+        finishEntry(undefined);
+      }
+      return res;
+    });
+
+    return (async () => {
+      await queuePromise;
+      if (syncNode) {
+        if (cacheOnly || callerCancelled()) {
+          if (!syncNode.isDisposed()) syncNode.dispose();
+          return undefined;
+        }
+        return syncNode;
+      }
+      const entry = await (workerResultPromise ?? entryPromise);
+      if (!entry || cacheOnly || callerCancelled()) return undefined;
+      return buildCachedNode(name, entry, callerCancelled);
+    })();
+  }
+
+  async function makeSync(
     name: string,
     look: Look,
     seat?: VoxelCrewUse,
     asleep?: boolean,
     wanted?: () => boolean,
     cacheOnly = false,
-  ): Promise<TransformNode | undefined> {
-    const isCancelled = () => disposed || scene.isDisposed || (!!wanted && !wanted());
+    cacheKey?: string,
+  ): Promise<{ node?: TransformNode; entry?: StillBodyCacheEntry }> {
+    const isCancelled = () =>
+      disposed || scene.isDisposed || (!!wanted && !wanted());
     const cache = !look.figure ? outfitCacheFor(scene) : undefined;
-    const cacheKey = cache ? stillBodyKey(look, seat, asleep) : undefined;
-    const cached = cacheKey ? cache?.getStill(cacheKey) : undefined;
+    const key = cacheKey ?? (cache ? stillBodyKey(look, seat, asleep) : undefined);
+    const cached = key ? cache?.getStill(key) : undefined;
     if (cached) {
-      if (isCancelled() || cacheOnly) return undefined;
+      if (isCancelled() || cacheOnly) return { entry: cached };
       const startBuild = performance.now();
       const node = buildStillFromCache(name, cached);
       chargePeopleBudget(scene, startBuild);
-      return node;
+      return { node, entry: cached };
     }
-    if (isCancelled()) return undefined;
+    if (isCancelled()) return {};
     const stage = new TransformNode("shop-keeper-fitting", scene);
     let fitted: Awaited<ReturnType<typeof fit>> | undefined;
     let pending: TransformNode | undefined;
     try {
       // A display body has no knees to bend: who sits is one that can move.
       fitted = await fit(stage, look, !seat, seat, asleep, wanted);
-      if (!fitted || isCancelled()) return undefined;
+      if (!fitted || isCancelled()) return {};
       const { body } = fitted,
         features = fitted.crew.face;
       stage.setEnabled(false);
-      if (!(await waitPeopleTurn(scene, isCancelled, true))) return undefined;
-
-      const worker = !look.figure ? peopleWorkerFor(scene) : undefined;
-      if (worker?.usesWorker && !look.figure) {
-        const startExtract = performance.now();
-        const job = extractStillJob(body, features.pixels);
-        chargePeopleBudget(scene, startExtract);
-        const merged = await worker.mergeStill(job);
-        if (isCancelled()) return undefined;
-        if (merged && merged.parts.length) {
-          if (cacheKey) cache?.setStill(cacheKey, merged);
-          if (cacheOnly) return undefined;
-          if (!(await waitPeopleTurn(scene, isCancelled, true)))
-            return undefined;
-          const startBuild = performance.now();
-          const node = buildStillFromCache(name, merged);
-          chargePeopleBudget(scene, startBuild);
-          return node;
-        }
-        if (isCancelled()) return undefined;
-      }
+      if (!(await waitPeopleTurn(scene, isCancelled, true))) return {};
 
       const startBake = performance.now();
       const node = (pending = new TransformNode(name, scene));
@@ -543,7 +758,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       const face = look.figure ? undefined : facesOf(body, features.pixels);
       for (const part of parts) part.parent = node;
       chargePeopleBudget(scene, startBake);
-      if (!(await waitPeopleTurn(scene, isCancelled, true))) return undefined;
+      if (!(await waitPeopleTurn(scene, isCancelled, true))) return {};
       const cachedParts: StillPartCache[] = [];
       for (const part of parts) {
         // Figures are joined with the goods around them later, with both versions.
@@ -554,7 +769,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
           ? undefined
           : await plainerVersion(nearPoints, FAR_TRIANGLES);
         chargePeopleBudget(scene, startSimp);
-        if (isCancelled()) return undefined;
+        if (isCancelled()) return {};
         part.isVisible = true;
         // Only now: a plainer version must not leave an eye out.
         let finalNear = nearPoints;
@@ -563,7 +778,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
           replacePoints(part, finalNear);
           far?.merge(face);
         }
-        if (cacheKey) {
+        if (key) {
           cachedParts.push({
             kind: part.material === finishes.glow ? "glow" : "lit",
             near: packStatic(finalNear),
@@ -572,17 +787,17 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         }
         if (far) addFarVersion(part, far);
       }
-      if (cacheKey && cachedParts.length) {
-        cache?.setStill(cacheKey, { parts: cachedParts });
-      }
-      if (cacheOnly) return undefined;
+      const entry: StillBodyCacheEntry | undefined =
+        key && cachedParts.length ? { parts: cachedParts } : undefined;
+      if (key && entry) cache?.setStill(key, entry);
+      if (cacheOnly) return { entry };
       pending = undefined;
       node.setEnabled(true);
-      return node;
+      return { node, entry };
     } catch (error) {
       // The shop still trades with nobody behind the counter.
       console.warn("shopkeeper unavailable", error);
-      return undefined;
+      return {};
     } finally {
       fitted?.leave();
       if (!scene.isDisposed) {
@@ -594,19 +809,53 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
 
   return {
     /** Someone standing at the origin, facing the shop's front, or on a `seat`. */
-    pose: (
+    pose: async (
       name: string,
       look: Look,
       seat?: VoxelCrewUse,
       /** With closed eyes. */
       asleep?: boolean,
       options?: { priority?: number; wanted?: () => boolean },
-    ) =>
-      inLine(
-        () => make(name, look, seat, asleep, options?.wanted),
-        options?.priority ?? 0,
+    ) => {
+      const isCancelled = () =>
+        disposed || scene.isDisposed || (!!options?.wanted && !options.wanted());
+      if (isCancelled()) return undefined;
+      const priority = options?.priority ?? 0;
+      const stillKey = !look.figure
+        ? stillBodyKey(look, seat, asleep)
+        : undefined;
+      if (stillKey) {
+        const reused = stock.takeStill(stillKey, name);
+        if (reused) return reused;
+        const cached = outfitCacheFor(scene)?.getStill(stillKey);
+        if (cached) return buildCachedNode(name, cached, isCancelled);
+        const pending = inFlightStill.get(stillKey);
+        if (pending) {
+          promoteInFlight(pending, priority, options?.wanted);
+          const entry = await pending.promise;
+          if (!entry || isCancelled()) return undefined;
+          return buildCachedNode(name, entry, isCancelled);
+        }
+        return startStillComputation(
+          name,
+          look,
+          seat,
+          asleep,
+          priority,
+          options?.wanted,
+          stillKey,
+          false,
+        );
+      }
+      return inLine(
+        () =>
+          makeSync(name, look, seat, asleep, options?.wanted).then(
+            (r) => r.node,
+          ),
+        priority,
         options?.wanted,
-      ),
+      );
+    },
     /** Pre-warms a still person into the outfit/still cache ahead of their door opening. */
     prewarm: (
       look: Look,
@@ -614,30 +863,65 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       priority = 100,
       wanted?: () => boolean,
     ) => {
-      const cache = !look.figure ? outfitCacheFor(scene) : undefined;
-      if (cache?.getStill(stillBodyKey(look, seat, false))) {
-        return Promise.resolve();
+      if (disposed || scene.isDisposed || look.figure) return Promise.resolve();
+      const stillKey = stillBodyKey(look, seat, false);
+      if (outfitCacheFor(scene)?.getStill(stillKey)) return Promise.resolve();
+      const pending = inFlightStill.get(stillKey);
+      if (pending) {
+        promoteInFlight(pending, priority, wanted);
+        return pending.promise.then(() => {});
       }
-      return inLine(
-        () => make("station-prewarm", look, seat, false, wanted, true),
+      return startStillComputation(
+        "station-prewarm",
+        look,
+        seat,
+        false,
         priority,
         wanted,
+        stillKey,
+        true,
       ).then(() => {});
+    },
+    /** Returns a still body to the bounded reuse stock instead of disposing it. */
+    parkStill: (
+      node: TransformNode | undefined,
+      look: Look,
+      seat?: VoxelCrewUse,
+      asleep?: boolean,
+    ) => {
+      if (!node || node.isDisposed()) return;
+      if (disposed || scene.isDisposed || look.figure) {
+        node.dispose();
+        return;
+      }
+      stock.parkStill(stillBodyKey(look, seat, asleep), node);
     },
     /** The same person with a body that moves; undefined when that is not
      * `wanted` any more by the time it is their turn. */
-    wake: (look: Look, wanted: () => boolean) =>
-      inLine(() => awake(look, wanted), 0, wanted),
+    wake: (look: Look, wanted: () => boolean) => {
+      if (disposed || scene.isDisposed || !wanted())
+        return Promise.resolve(undefined);
+      const stockKey = stillBodyKey(look, undefined, false);
+      const reused = stock.takeLiving(stockKey);
+      if (reused) return Promise.resolve(attachRecycle(stockKey, reused));
+      return inLine(() => awake(look, wanted, stockKey), 0, wanted);
+    },
     /** A shop figure in clothes that are for sale. */
     wear: (definitionIds: readonly string[]) =>
       inLine(
         () =>
-          make(`shop-figure:${definitionIds[0]}`, shopFigureLook(definitionIds)),
+          makeSync(
+            `shop-figure:${definitionIds[0]}`,
+            shopFigureLook(definitionIds),
+          ).then((r) => r.node),
         10,
       ),
+    /** Reuse stock metrics for diagnostics and tests. */
+    stockStats: () => stock.stats(),
     dispose() {
       disposed = true;
       for (const item of line.splice(0)) item.cancel();
+      stock.dispose();
     },
   };
 }
