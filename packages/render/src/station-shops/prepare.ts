@@ -13,6 +13,11 @@ export async function prepareShopPaints(
   current: () => boolean,
   skeleton?: Skeleton,
 ) {
+  for (const finish of [finishes.lit, finishes.glow]) {
+    const metadata = (finish.metadata ??= {});
+    if (typeof metadata === "object")
+      (metadata as Record<string, unknown>).rests = true;
+  }
   const samples = [];
   for (const finish of [finishes.lit, finishes.glow]) {
     for (const copied of skeleton ? [false] : [true, false]) {

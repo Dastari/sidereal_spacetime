@@ -1,8 +1,10 @@
 /** The screens of a hosted station (#1761). Which pictures are on them, and who may
  * see those, comes from the server. */
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { registerSceneWatcher } from "../scene-watchers";
 import { cameraLook } from "@sidereal/content/camera-looks";
 import { cameraNames, stationCameras } from "@sidereal/content/station-cameras";
 import {
@@ -130,6 +132,38 @@ export function attachStationScreens(
     const a = (facingDeg * Math.PI) / 180;
     return low.has(wallOf(room, Math.sin(a), Math.cos(a)));
   };
+  let watchedRooms: ReadonlySet<string> = new Set();
+  const invStation = new Matrix();
+  const localPos = new Vector3();
+  const stopCrewWatch = registerSceneWatcher(scene, {
+    active: () => parent.isEnabled() && watchedRooms.size > 0,
+    watchesAllShadows: true,
+    watchesPoint(worldPos, _radiusM, root) {
+      if (!parent.isEnabled() || watchedRooms.size === 0) return false;
+      for (let node = root?.parent; node; node = node.parent) {
+        if (node.name.startsWith("station-room:")) {
+          return watchedRooms.has(node.name.slice("station-room:".length));
+        }
+        if (node === parent) break;
+      }
+      parent.computeWorldMatrix(false).invertToRef(invStation);
+      Vector3.TransformCoordinatesToRef(worldPos, invStation, localPos);
+      for (const id of watchedRooms) {
+        const room = station.rooms.get(id);
+        if (!room) continue;
+        const elevation = floorM(room.deck);
+        const height = Math.max(
+          plan.clearHeightM,
+          (room.storeys ?? 1) * plan.deckPitchM,
+        );
+        if (localPos.y < elevation - 1 || localPos.y > elevation + height + 1)
+          continue;
+        if (station.roomAt(room.deck, localPos.x, -localPos.z)?.id === id)
+          return true;
+      }
+      return false;
+    },
+  });
   const screens = attachScreens(
     scene,
     parent,
@@ -173,7 +207,10 @@ export function attachStationScreens(
           }),
         );
       },
-      keep: view.keepForScreens,
+      keep(rooms) {
+        watchedRooms = rooms.size ? new Set(rooms.keys()) : new Set();
+        view.keepForScreens(rooms);
+      },
     },
     options,
   );
@@ -193,6 +230,7 @@ export function attachStationScreens(
       return screens.frame(f);
     },
     dispose() {
+      stopCrewWatch();
       stopCut();
       patrols?.dispose();
       group?.dispose();
