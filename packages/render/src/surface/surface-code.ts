@@ -217,28 +217,39 @@ export const BEFORE_LIGHTS = `
     // Feet polish the high parts of a grip plate first.
     F polished=raised*surfStep(0.3,0.9,used*mix(0.45,1.0,busy)*1.5)*(0.55+0.45*masks.g);
 
-    // A blow: dent, torn skin, gouges and cracks sit in one place and come one after the other.
-    F torn=0.0; F crack=0.0;
+    // A hit has one middle: a hole, dark bare steel, a bright torn rim, gouges that run away from it and a
+    // scorched ring. The harder the part was hit, the more of them there are and the larger they get.
+    F torn=0.0; F lip=0.0; F hole=0.0; F scorch=0.0; F crack=0.0;
     if (broken>0.001) {
       V4 blow=surfMap(m*0.75+own,${layer("damage")},dmx*0.75,dmy*0.75);
-      // Fewer and weaker away from where it was hit hardest.
-      F limit=1.0-broken*mix(0.5,1.0,surfStep(0.4,0.62,wide*0.6+masks.r*0.4));
-      torn=surfStep(limit*0.9,limit*0.9+0.16,blow.b)*min(broken*4.0,1.0);
-      F felt=surfStep(0.0,0.5,broken);
-      weather=weather+surfLift(surfSlope(blow)*(1.3*felt*ages.z*(1.0-0.5*surfStep(0.6,0.95,upward))),axis);
-      crack=surfStep(limit*0.8+0.02,limit*0.8+0.3,blow.a)*ages.w;
+      F limit=1.0-broken*mix(0.3,0.52,surfStep(0.35,0.65,wide*0.6+masks.r*0.4));
+      F into=blow.b-limit; F fuzzy=0.008+3.0*(length(dmx)+length(dmy));
+      torn=surfStep(0.0-fuzzy,fuzzy,into);
+      lip=torn*(1.0-surfStep(0.015,0.05+fuzzy,into));
+      hole=surfStep(0.27,0.3+fuzzy,into)*mix(0.35,1.0,wall);
+      scorch=surfStep(-0.3,-0.03,into+(masks.g-0.5)*0.16)*(1.0-torn);
+      F felt=surfStep(-0.4,0.0,into);
+      weather=weather+surfLift(surfSlope(blow)*(1.5*felt*ages.z),axis);
+      crack=surfStep(0.35,0.6,blow.a-max(limit-0.42,0.0)*1.4)*(1.0-torn);
       // The blast lifts the paint of the edges near it too.
-      F split=broken*rim*0.3; torn=max(torn,surfStep(1.0-split,1.0-split+0.05,chips.a));
+      F split=broken*rim*0.12; flake=max(flake,surfStep(1.0-split,1.0-split+0.05,chips.a));
     }
-    F bare=clamp(flake+polished+scratch*0.6+torn,0.0,1.0);
+    F bare=clamp(flake+polished+scratch*0.6+torn+crack*0.8,0.0,1.0);
     base=mix(base,mix(base*0.86,V3(0.36,0.35,0.33),hasMetal*0.7),clamp(fringe,0.0,1.0)*step(metal,0.5));
     base=mix(base,below,bare);
     metal=mix(metal,under.w,bare*hasMetal);
     rough=mix(rough,more.x+(masks.g-0.5)*0.16,bare);
     f0=mix(f0,0.04,bare*hasMetal);
     glint=mix(glint,0.4,bare*hasMetal); studio=mix(studio,0.75,bare*hasMetal);
-    relieved=relieved-0.0011*max(flake,torn)*step(metal-0.2,under.w)-0.0005*scratch;
-    base=mix(base,base*0.12,crack); rough=mix(rough,0.8,crack); relieved=relieved-0.002*crack;
+    relieved=relieved-0.0011*flake*step(metal-0.2,under.w)-0.0005*scratch;
+    // Steel that a shot went through is dark and rough; only the torn rim is bright.
+    base=mix(base,mix(base*0.3,V3(0.095,0.094,0.098),hasMetal),torn);
+    rough=mix(rough,0.6,torn);
+    base=mix(base,base*0.4,crack); relieved=relieved-0.0015*crack;
+    base=mix(base,mix(first*1.2+V3(0.05,0.05,0.05),V3(0.62,0.62,0.64),hasMetal),lip*0.9); rough=mix(rough,0.3,lip);
+    relieved=relieved+0.0018*lip;
+    base=mix(base,V3(0.006,0.006,0.007),hole); metal=metal*(1.0-hole); rough=mix(rough,0.95,hole);
+    base=mix(base,base*0.16+V3(0.006,0.005,0.005),scorch*0.9*(1.0-0.75*crack)); rough=mix(rough,0.85,scorch);
 
     // Soot of shots and fire.
     F soot=surfStep(1.0-0.8*state2.x*takes.y,1.55-0.8*state2.x*takes.y,wide*0.72+masks.r*0.16+masks.g*0.12);
