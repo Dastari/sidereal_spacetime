@@ -43,8 +43,8 @@ export function fitFirstCrate(ctx: Context, shipId: string) {
   );
   const containerId =
     existing?.crate.id ??
-    crateOnGrid(ctx, shipId, choices) ??
-    crateOnGrid(ctx, shipId, choices, true);
+    crateOnGrid(ctx, shipId, choices, false, true) ??
+    crateOnGrid(ctx, shipId, choices, true, true);
   if (!containerId) return { status: "no room" };
   db.shipCargoReceipt.insert({
     id: receiptId(shipId),

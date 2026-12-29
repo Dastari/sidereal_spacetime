@@ -34,6 +34,8 @@ export interface ShipStores {
   reactors: ReadonlyMap<string, boolean>;
   /** Batteries and capacitors by mount. */
   stores: ReadonlyMap<string, StoreReading>;
+  /** Capacity-weighted charge and net direction, at the precision of the helm. */
+  capacitors?: { percent: number; direction: number };
   /** All batteries together. */
   battery?: { level: number; energyJ: number; flowW: number };
 }
@@ -55,6 +57,47 @@ export function shipStoreReader(
       parts.set(definition, part(componentOf(definition)));
     return parts.get(definition);
   };
+  let previousBank:
+    | { shipId: string; capacityJ: number; percent: number; direction: number }
+    | undefined;
+  // Flow can reverse between meter steps. Require a visible change in charge
+  // before reversing the arrow, and ignore small oscillations near empty.
+  function bankReading(
+    shipId: string,
+    bank?: { capacityJ: number; level: number; flowW: number },
+  ) {
+    if (!bank) {
+      previousBank = undefined;
+      return;
+    }
+    const { capacityJ, level, flowW } = bank;
+    const percent = Math.round(level * 100);
+    const prev =
+      previousBank?.shipId === shipId && previousBank.capacityJ === capacityJ
+        ? previousBank
+        : undefined;
+    let direction = Math.sign(flowW);
+    if (percent === 0 || percent === 100) direction = 0;
+    else if (prev) {
+      const delta = percent - prev.percent;
+      if (Math.abs(delta) < 2)
+        direction = direction === prev.direction ? direction : 0;
+      else if (
+        Math.sign(delta) !== direction ||
+        (prev.percent === 0 && percent <= 5)
+      )
+        direction = 0;
+    }
+    const anchor =
+      prev &&
+      percent > 0 &&
+      percent < 100 &&
+      Math.abs(percent - prev.percent) < 2
+        ? prev.percent
+        : percent;
+    previousBank = { shipId, capacityJ, percent: anchor, direction };
+    return { percent, direction };
+  }
   let shown: ShipStores | undefined,
     key = "";
   /** The same object as before while it would show the same. */
@@ -92,22 +135,30 @@ export function shipStoreReader(
     ]);
     if (next !== key) {
       key = next;
-      const batteries = [...stores.values()].filter((s) => !s.capacitor),
-        sum = (of: "energyJ" | "capacityJ" | "flowW") =>
-          batteries.reduce((all, s) => all + s[of], 0);
+      const totals = (capacitor: boolean) => {
+        let capacityJ = 0,
+          energyJ = 0,
+          flowW = 0;
+        for (const store of stores.values())
+          if (store.capacitor === capacitor) {
+            capacityJ += store.capacityJ;
+            energyJ += store.energyJ;
+            flowW += store.flowW;
+          }
+        return capacityJ
+          ? { level: energyJ / capacityJ, capacityJ, energyJ, flowW }
+          : undefined;
+      };
+      const battery = totals(false),
+        capacitors = bankReading(shipId, totals(true));
       shown =
         reactors.size || stores.size || instruments.size
           ? {
               instruments,
               reactors,
               stores,
-              ...(batteries.length && {
-                battery: {
-                  level: sum("energyJ") / sum("capacityJ"),
-                  energyJ: sum("energyJ"),
-                  flowW: sum("flowW"),
-                },
-              }),
+              battery,
+              capacitors,
             }
           : undefined;
     }
@@ -343,7 +394,8 @@ export function powerCard(
         },
       ],
       ...(store.capacitor && {
-        status: "Kept for guns, shields and the jump drive. Fills first.",
+        status:
+          "Feeds pulse weapons and shield recovery first. Fills from spare generation.",
       }),
     };
   }

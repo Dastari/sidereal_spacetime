@@ -1,4 +1,4 @@
-import { deckHits } from "./surface-damage";
+import { deckHits, hullHit } from "./surface-damage";
 import { withEconomyFactors } from "@sidereal/content/economy-factors";
 import { shipLookOf } from "@sidereal/sim/ship-look";
 import { editVessel, PLAYER_PROFILE } from "@sidereal/sim/vessel-edit";
@@ -2328,8 +2328,11 @@ test(
   HEAVY,
   () => {
     const { f, shipId, old, args, plan } = fleetShip(FED_WREN_PIN);
-    const wear = { id: "outer", shipId, side: "aft", marks: [{ hits: 2 }] };
-    f.db.surfaceDamage.insert(wear);
+    const at: [number, number] = [0, 2];
+    withEconomyFactors({ "setting:battle-marks:enabled": { price: 2 } }, () => {
+      for (let i = 0; i < 2; i++)
+        hullHit(f.ctx, shipId, prefabToShipMetres(old)(at), "kinetic", [0, -1]);
+    });
     f.db.surfaceDamage.insert({
       id: "old-pane",
       shipId,
@@ -2344,7 +2347,12 @@ test(
     expect(f.snapshot()).toBe(snapshot);
     requestNewest(f.ctx, args);
     expect(goodsAboard(f, shipId)).toEqual(before);
-    expect(f.db.surfaceDamage.rows).toEqual([wear]);
+    const [x, y] = prefabToShipMetres(shipPrefabBinding(f.ctx.db, shipId)!.doc)(
+      at,
+    );
+    expect(f.db.surfaceDamage.rows).toMatchObject([
+      { shipId, side: "aft", marks: [{ x, y, hits: 2 }] },
+    ]);
     expect(plan().action).toBe("current");
     expect(
       gridStorageOf(f.ctx.db, shipId).some(
