@@ -53,7 +53,12 @@ test("hullDamageDirectoryEntries checks reach + patch kit count across bag, bay,
     ownShips: [{ id: "ship-1" }],
     ownShipCargoContainers: [
       {
-        ...{ id: "crate-1", shipId: "ship-1", deckId: "d", sizeClass: "cargo-crate-half" },
+        ...{
+          id: "crate-1",
+          shipId: "ship-1",
+          deckId: "d",
+          sizeClass: "cargo-crate-half",
+        },
         ...{ x: gridX, y: gridY, quarterTurns: 0, sealed: false },
       },
     ],
