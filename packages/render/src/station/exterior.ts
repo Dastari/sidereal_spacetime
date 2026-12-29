@@ -28,7 +28,10 @@ import {
   type CompiledStationRoom,
   type StationWall,
 } from "@sidereal/sim/station-structure";
-import { enqueueWebGPUPipelinePrewarmRoot } from "../webgpu-pipeline-prewarm";
+import {
+  enqueueWebGPUPipelinePrewarmRoot,
+  getWebGPUPipelinePrewarm,
+} from "../webgpu-pipeline-prewarm";
 import { appearFades } from "../appear-fade";
 import { answersPing } from "../sensor-ping/answers";
 import { buildShadersAhead, framePassed } from "../mesh-readiness";
@@ -1076,6 +1079,10 @@ export function createStationExteriors(
     /** The shaders of its near and far version were asked for. */
     warmed?: boolean;
     shadersReady?: boolean;
+    /** WebGPU pipelines were enqueued and settled before fade-in begins. */
+    pipelinesEnqueued?: boolean;
+    pipelinesReady?: boolean;
+    pipelineWaitFrames?: number;
     materials?: StationMaterials;
     structure?: CompiledStation;
     /** The lamps of a station that nobody maintains sag outside too. */
@@ -1526,9 +1533,34 @@ export function createStationExteriors(
             true,
           ).then(() => {
             if (entries.get(key) !== own) return;
-            enqueueWebGPUPipelinePrewarmRoot(scene, own.root, "scene");
+            const prewarm = getWebGPUPipelinePrewarm(scene);
+            if (prewarm?.supported) {
+              const meshes = own.root.getChildMeshes();
+              prewarm.enqueue(meshes, "planet-arrival");
+              prewarm.enqueueShadowCasters(meshes, "planet-arrival");
+              own.pipelinesEnqueued = true;
+            } else {
+              enqueueWebGPUPipelinePrewarmRoot(scene, own.root, "scene");
+            }
             own.shadersReady = true;
           });
+        }
+        if (own.shadersReady && !own.pipelinesReady) {
+          const prewarm = getWebGPUPipelinePrewarm(scene);
+          if (!prewarm?.supported) {
+            own.pipelinesReady = true;
+          } else {
+            own.pipelineWaitFrames = (own.pipelineWaitFrames ?? 0) + 1;
+            if (
+              prewarm.ensureMeshReady(
+                own.root.getChildMeshes(),
+                "planet-arrival",
+              ) ||
+              own.pipelineWaitFrames >= 90
+            ) {
+              own.pipelinesReady = true;
+            }
+          }
         }
         if (performance.now() >= until) return false;
       }
@@ -1536,7 +1568,9 @@ export function createStationExteriors(
         (p) =>
           UNDRAWN_PLANS.has(p.planId) ||
           entries.get(p.id)?.shown ||
-          entries.get(p.id)?.shadersReady,
+          (entries.get(p.id)?.shadersReady &&
+            (!getWebGPUPipelinePrewarm(scene)?.supported ||
+              entries.get(p.id)?.pipelinesReady)),
       );
     },
     /** Under a landing pad: `undefined` when no ship goes down or up in view. */
@@ -1677,14 +1711,68 @@ export function createStationExteriors(
         )
           continue;
         if (own.built) arriving.delete(pose.id);
-        const { root, built } = own,
-          away = inside || hidden || !built;
+        const { root, built } = own;
+        const prewarm = getWebGPUPipelinePrewarm(scene);
+        // On WebGPU after the loading cover opens, enqueue the finished exterior's shaders
+        // and pipelines before enabling the root and starting its fade-in so large stations
+        // never hitch on arrival. Under the cover (!opened), #2978 enables the exterior and
+        // first-view prewarm compiles it directly.
+        if (
+          built &&
+          !inside &&
+          opened &&
+          prewarm?.supported &&
+          !own.pipelinesReady
+        ) {
+          if (!own.warmed) {
+            own.warmed = true;
+            void buildShadersAhead(
+              root.getChildMeshes(),
+              () => framePassed(scene),
+              () => !root.isDisposed(),
+              false,
+              false,
+              () => "next",
+            ).then(() => {
+              if (root.isDisposed()) return;
+              const meshes = root.getChildMeshes();
+              prewarm.enqueue(meshes, "planet-arrival");
+              prewarm.enqueueShadowCasters(meshes, "planet-arrival");
+              own.pipelinesEnqueued = true;
+              own.shadersReady = true;
+            });
+          } else if (own.shadersReady) {
+            if (!own.pipelinesEnqueued) {
+              const meshes = root.getChildMeshes();
+              prewarm.enqueue(meshes, "planet-arrival");
+              prewarm.enqueueShadowCasters(meshes, "planet-arrival");
+              own.pipelinesEnqueued = true;
+            }
+            own.pipelineWaitFrames = (own.pipelineWaitFrames ?? 0) + 1;
+            if (
+              prewarm.ensureMeshReady(
+                root.getChildMeshes(),
+                "planet-arrival",
+              ) ||
+              own.pipelineWaitFrames >= 90
+            ) {
+              own.pipelinesReady = true;
+            }
+          }
+        }
+        const waitingPipelines =
+          !!built &&
+          !inside &&
+          opened &&
+          !!prewarm?.supported &&
+          !own.pipelinesReady;
+        const away = inside || hidden || !built || waitingPipelines;
         if (root.isEnabled(false) === away) {
           root.setEnabled(!away);
           changed = true;
         }
         if (inside || !opened) own.fade?.(Infinity);
-        if (inside || !built) continue;
+        if (inside || !built || waitingPipelines) continue;
         if (!known && !hidden) changed = own.shown = true;
         if (quiet && !own.warmed) {
           // Else the picture stops when a far station comes near enough for its near version (#1694).

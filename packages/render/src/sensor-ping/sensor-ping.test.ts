@@ -7,6 +7,8 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { expect, it, vi } from "vitest";
+import { Constants } from "@babylonjs/core/Engines/constants";
+import { createWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { answersPing, createSensorPings } from ".";
 import { pingFogOf } from "./fog";
 import { pingAt, pingEndsS, pingTint, type SensorPing } from "./wave";
@@ -150,4 +152,111 @@ it("is made ready one small step a picture, unseen, and the first ping finds all
   expect(target.renderList).toHaveLength(40);
   render.mockRestore();
   engine.dispose();
+});
+
+it("on WebGPU warms sensor-ping pipelines asynchronously without target.render() and gates the first ping until ready", async () => {
+  const { engine, scene, thing, pings, frame } = world();
+  const resolvers: Array<() => void> = [];
+  const fakePrewarmEngine = engine as unknown as {
+    isWebGPU: boolean;
+    asynchronousPipelineCreation: boolean;
+    currentSampleCount: number;
+    _colorFormat: string;
+    _depthTextureFormat: string;
+    createRenderPipelineAsync: (
+      entries: readonly unknown[],
+    ) => Promise<GPURenderPipeline>[];
+  };
+  fakePrewarmEngine.isWebGPU = true;
+  fakePrewarmEngine.asynchronousPipelineCreation = false;
+  fakePrewarmEngine.currentSampleCount = 4;
+  fakePrewarmEngine._colorFormat = "rgba8unorm";
+  fakePrewarmEngine._depthTextureFormat = "depth24plus-stencil8";
+  fakePrewarmEngine.createRenderPipelineAsync = (entries) =>
+    entries.map(
+      () =>
+        new Promise<GPURenderPipeline>((resolve) => {
+          resolvers.push(() => resolve({} as GPURenderPipeline));
+        }),
+    );
+
+  const prewarm = createWebGPUPipelinePrewarm(scene);
+  prewarm.markFirstFrameReady();
+
+  const rock = thing("rock");
+  answersPing(rock.root, "rock");
+
+  // Give mock renderTarget formats to any RenderTargetTexture created by sensor-ping.
+  const ensureRttFormat = () => {
+    const t = scene.textures.find(
+      (tex) => tex.name === "sensor-ping-answers",
+    ) as RenderTargetTexture | undefined;
+    if (t && !(t.renderTarget as unknown as { texture?: unknown })?.texture) {
+      (t as unknown as { _renderTarget: unknown })._renderTarget = {
+        isMulti: false,
+        samples: 1,
+        _disableEngineYFlip: false,
+        texture: { _hardwareTexture: { format: "rgba16float" } },
+        depthStencilTexture: {
+          format: Constants.TEXTUREFORMAT_DEPTH32_FLOAT,
+          _hardwareTexture: { format: "depth32float" },
+        },
+      };
+    }
+    return t;
+  };
+  // Attach ready mock effects for sensor-ping ShaderMaterials so buildMeshPipelineOptions resolves.
+  const attachMockEffects = () => {
+    for (const m of scene.meshes) {
+      for (const sub of m.subMeshes ?? []) {
+        const eff = sub.effect as
+          | { _pipelineContext?: unknown; isReady?: () => boolean }
+          | null
+          | undefined;
+        if (eff && !eff._pipelineContext) {
+          eff._pipelineContext = {
+            shaderProcessingContext: {
+              attributeNamesFromEffect: ["position", "normal", "uv"],
+            },
+          };
+        }
+      }
+    }
+  };
+
+  const renderSpy = vi
+    .spyOn(RenderTargetTexture.prototype, "render")
+    .mockImplementation(() => {});
+
+  try {
+    // Trigger a ping BEFORE warmup finishes: update() must gate drawing while async pipelines compile.
+    expect(frame(11_000)).toBe(false);
+    ensureRttFormat();
+    attachMockEffects();
+    expect(scene.customRenderTargets).toHaveLength(0);
+    expect(scene.getMeshByName("sensor-ping-front")!.isEnabled()).toBe(false);
+    expect(scene.getMeshByName("sensor-ping-hologram")!.isEnabled()).toBe(
+      false,
+    );
+
+    // Step prewarmer and settle async pipelines.
+    for (let i = 0; i < 6; i++) {
+      ensureRttFormat();
+      attachMockEffects();
+      prewarm.step({ maxMeshesPerFrame: 16, maxPipelinesPerFrame: 16 });
+      resolvers.splice(0).forEach((r) => r());
+      await Promise.resolve();
+      await Promise.resolve();
+      if (frame(11_050 + i * 16)) break;
+    }
+
+    // Once pipelines settle, the ping renders normally with zero synchronous target.render() warmup draws.
+    expect(renderSpy).not.toHaveBeenCalled();
+    expect(pings.state.drawing).toBe(true);
+    expect(scene.getMeshByName("sensor-ping-front")!.isEnabled()).toBe(true);
+  } finally {
+    renderSpy.mockRestore();
+    prewarm.dispose();
+    engine.dispose();
+  }
 });

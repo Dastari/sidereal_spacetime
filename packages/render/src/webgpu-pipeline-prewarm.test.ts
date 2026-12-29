@@ -1476,3 +1476,83 @@ it("promotes queued and in-flight lower-priority meshes to first-view so pending
     engine.dispose();
   }
 });
+
+it("ensureMeshReady gates main-pass meshes and ensureTargetReady honors RTT pass-override materials", async () => {
+  const resolvers: Array<() => void> = [];
+  const { engine, scene, calls } = createMockWebGPUScene({
+    createRenderPipelineAsync: (entries) =>
+      entries.map(
+        () =>
+          new Promise<GPURenderPipeline>((resolve) => {
+            resolvers.push(() => resolve({} as GPURenderPipeline));
+          }),
+      ),
+  });
+  try {
+    const prewarm = createWebGPUPipelinePrewarm(scene);
+    prewarm.markFirstFrameReady();
+
+    // 1. Main-pass ensureMeshReady returns false while queued/in-flight, true once settled.
+    const front = CreateBox("ping-front", {}, scene);
+    front.material = new StandardMaterial("front-mat", scene);
+    attachReadyEffect(front, 940);
+
+    expect(prewarm.ensureMeshReady([front], "eva")).toBe(false);
+    expect(prewarm.step()).toBe(1);
+    expect(prewarm.ensureMeshReady([front], "eva")).toBe(false);
+    resolvers.splice(0).forEach((r) => r());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prewarm.ensureMeshReady([front], "eva")).toBe(true);
+
+    // 2. RTT pass-override material (e.g. sensor-ping target.setMaterialForRendering)
+    // compiles using the override material's effect on texture.renderPassId without touching pass 0.
+    const rock = CreateBox("rock-hull", {}, scene);
+    const rockMat = new StandardMaterial("rock-mat", scene);
+    rock.material = rockMat;
+    attachReadyEffect(rock, 941);
+
+    const overrideMat = new StandardMaterial("ping-answer-mat", scene);
+    const overrideEffect = {
+      uniqueId: 942,
+      isReady: () => true,
+      _pipelineContext: {
+        shaderProcessingContext: { attributeNamesFromEffect: ["position"] },
+      },
+    };
+    const rttPassId = 77;
+    rock.setMaterialForRenderPass(rttPassId, overrideMat);
+    const prevPassId = engine.currentRenderPassId;
+    engine.currentRenderPassId = rttPassId;
+    rock.subMeshes[0]!.setEffect(overrideEffect as never);
+    engine.currentRenderPassId = prevPassId;
+
+    const rtt = {
+      renderPassId: rttPassId,
+      renderTarget: {
+        isMulti: false,
+        samples: 1,
+        _disableEngineYFlip: false,
+        texture: { _hardwareTexture: { format: "rgba16float" } },
+        depthStencilTexture: {
+          format: Constants.TEXTUREFORMAT_DEPTH32_FLOAT,
+          _hardwareTexture: { format: "depth32float" },
+        },
+      },
+    } as unknown as RenderTargetTexture;
+
+    expect(prewarm.ensureTargetReady([rock], rtt, "eva")).toBe(false);
+    expect(prewarm.step()).toBe(1);
+    expect(calls[calls.length - 1]?.[0]?.effect.uniqueId).toBe(942);
+    // Pass 0 effect must remain untouched.
+    expect(rock.subMeshes[0]!.effect?.uniqueId).toBe(941);
+    resolvers.splice(0).forEach((r) => r());
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prewarm.ensureTargetReady([rock], rtt, "eva")).toBe(true);
+    prewarm.dispose();
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});

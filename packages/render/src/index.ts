@@ -1144,6 +1144,7 @@ async function buildWorld(
       if (
         mesh.isDisposed() ||
         mesh.getTotalVertices() <= 0 ||
+        mesh.layerMask === 0 ||
         !mesh.material ||
         !mesh.subMeshes?.length
       ) {
@@ -1177,9 +1178,14 @@ async function buildWorld(
           if (tries >= MAX_SUIT_ATTEMPTS) suited.add(mesh);
           else waiting.push(mesh);
         }
-      } else waiting.push(mesh);
+      } else {
+        const tries = (suitAttempts.get(mesh) ?? 0) + 1;
+        suitAttempts.set(mesh, tries);
+        if (tries >= MAX_SUIT_ATTEMPTS) suited.add(mesh);
+        else waiting.push(mesh);
+      }
     }
-    const all = !suitMeshes.length;
+    const all = !suitMeshes.length && !waiting.length;
     suitMeshes.push(...waiting);
     return all;
   };
@@ -3246,6 +3252,7 @@ async function buildWorld(
         parts.push(options.station ? "station" : "vessel");
       }
       if (crewOutfit?.pending) parts.push("crew");
+      if (prepareEva && state.interior) parts.push("suit");
       if (!stationsEntryReady) {
         parts.push("station exterior");
       }
@@ -3278,7 +3285,7 @@ async function buildWorld(
       if (!viewReadyForEntry()) return false;
       if (crewOutfit?.pending) return false;
       if (!stationsEntryReady) return false;
-      if (!(!prepareEva || worldPipelinePrewarm.supported)) return false;
+      if (!(!prepareEva || !state.interior)) return false;
       if (
         !worldPipelinePrewarm.supported ||
         !worldPipelinePrewarm.snapshot().prewarmEnabled
@@ -4133,9 +4140,10 @@ async function buildWorld(
         );
       }
       if (crew && !crew.root.isDisposed()) {
-        const worn = crew.root.getChildMeshes().filter(inPicture);
-        worldPipelinePrewarm.enqueue(worn, "ship-bank");
-        worldPipelinePrewarm.enqueueShadowCasters(worn, "ship-bank");
+        const allCrew = crew.root.getChildMeshes();
+        const pic = allCrew.filter(inPicture);
+        worldPipelinePrewarm.enqueue(pic, "ship-bank");
+        worldPipelinePrewarm.enqueueShadowCasters(allCrew, "ship-bank");
       }
       for (const pose of state.stations ?? []) {
         if (stationExteriors.assembling(pose.id)) continue;
@@ -5130,6 +5138,7 @@ async function buildWorld(
       initialStateApplied &&
       !crewOutfit?.pending &&
       viewReadyForEntry() &&
+      state.interior &&
       (prepareEva || (worldPipelinePrewarm.supported && suitMeshes.length > 0))
     ) {
       // The uniform can arrive after the initial readiness pass, already
