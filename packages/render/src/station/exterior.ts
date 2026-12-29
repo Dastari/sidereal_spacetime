@@ -1019,6 +1019,7 @@ export function createStationExteriors(
     lightWalls: Mesh[];
     apart: Mesh[];
     halls: StationRoomView[];
+    cargoQueued?: boolean;
     cargoQueue?: string[];
     cargoWork?: ReturnType<typeof stationRoomSteps>;
     cargoTilt?: Generator<void, void>;
@@ -1617,7 +1618,14 @@ export function createStationExteriors(
           }
           if (!ready) return changed;
           own.structure = structure;
-          u.cargoQueue = [...cargoRooms(structure)];
+        }
+        if (options.failed?.(own.structure)) {
+          failedAsset(pose, [], undefined);
+          return true;
+        }
+        if (!u.cargoQueued) {
+          u.cargoQueued = true;
+          u.cargoQueue = [...cargoRooms(own.structure)];
         }
         while (u.cargoWork || u.cargoTilt || u.cargoQueue?.length) {
           if (u.cargoTilt) {
