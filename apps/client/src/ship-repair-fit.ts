@@ -50,6 +50,8 @@ import {
   voxelRepairDistanceM,
   voxelToMetresCenter,
 } from "@sidereal/sim/ship-voxel-damage";
+import { planDeckOf, standsOnCargoGrid } from "@sidereal/sim/grid-storage";
+import { aboardRights } from "./aboard-rights";
 import { createOperationId } from "./operation-id";
 
 let cachedDefaultCatalog: ShipComponentCatalog | undefined;
@@ -82,11 +84,24 @@ export function actorShipLocalPos(db: DbConnection["db"], shipId: string) {
   return { x: actor.localX, y: actor.localY, actor };
 }
 
-/** Count patch kits available for hand repair: carried bag + repair bay stock + usable crates aboard. */
+/** Patch kits that the server would take for a repair by this player: from their bag, and with the
+ * right to the cargo also from the repair bays and the open crates on the cargo grid. */
 export function availablePatchKits(
   db: DbConnection["db"],
   shipId: string,
+  /** Tells which crates stand on the grid. Without it all of them count. */
+  doc?: ShipPrefabDocumentV1,
 ): number {
+  const rights = aboardRights(db),
+    stock =
+      [...(db.ownShips?.iter() ?? [])].some((s) => s.id === shipId) ||
+      (rights.shipId === shipId && rights.may("cargo")),
+    deckAt = new Map(
+      [...(db.ownConstructionDecks?.iter() ?? [])].map((d) => [
+        d.id,
+        planDeckOf(d.elevation),
+      ]),
+    );
   const containers = [...(db.ownInventoryContainers?.iter() ?? [])];
   const byId = new Map(containers.map((c) => [c.id, c]));
   const ownItems = [...(db.ownInventoryItems?.iter() ?? [])];
@@ -110,8 +125,14 @@ export function availablePatchKits(
       .map((c) => c.id),
   );
   const shipCrateIds = new Set(
-    [...(db.ownShipCargoContainers?.iter() ?? [])]
-      .filter((c) => c.shipId === shipId)
+    [...((stock && db.ownShipCargoContainers?.iter()) || [])]
+      .filter(
+        (c) =>
+          c.shipId === shipId &&
+          !c.sealed &&
+          !c.lift &&
+          (!doc || standsOnCargoGrid(doc, deckAt.get(c.deckId) ?? 0, c)),
+      )
       .map((c) => c.id),
   );
 
@@ -137,7 +158,7 @@ export function availablePatchKits(
       total += Math.max(0, item.quantity ?? 1);
     }
   }
-  for (const bay of db.ownRepairBays?.iter() ?? []) {
+  for (const bay of (stock && db.ownRepairBays?.iter()) || []) {
     if (bay.shipId === shipId) total += Math.max(0, bay.patches ?? 0);
   }
   return total;
@@ -233,7 +254,7 @@ export function hullDamageDirectoryEntries(
   doc?: ShipPrefabDocumentV1,
 ): ComponentDirectory {
   const pos = actorShipLocalPos(db, shipId);
-  const kitsHave = availablePatchKits(db, shipId);
+  const kitsHave = availablePatchKits(db, shipId, doc);
   const rows = [...(db.ownShipVoxelDamage?.iter() ?? [])].filter(
     (r) => r.shipId === shipId && r.integrity < 1,
   );
@@ -311,7 +332,7 @@ export function partDamageDirectoryEntries(
       prefabShipObjects(doc, catalog).map((o) => [o.id, o]),
     ),
     at = actorShipLocalPos(db, shipId),
-    kitsHave = availablePatchKits(db, shipId),
+    kitsHave = availablePatchKits(db, shipId, doc),
     strips =
       [...(db.ownTalents?.iter() ?? [])].some(
         (r) => r.node === "cannibalise",

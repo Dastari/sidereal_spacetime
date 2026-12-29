@@ -225,6 +225,7 @@
     "./wayfarer-prefab.v1.json": "./src/wayfarer-prefab.v1.json",
     "./ship-ammunition": "./src/ship-ammunition.ts",
     "./ship-fuel": "./src/ship-fuel.ts",
+    "./part-purposes": "./src/part-purposes.ts",
     "./pulse-power": "./src/pulse-power.ts",
     "./economy-private": "./src/economy-private.ts",
     "./economy-factors": "./src/economy-factors.ts",
