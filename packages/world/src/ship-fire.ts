@@ -20,6 +20,7 @@ import {
   EXTINGUISHER,
   FIRE_HOLDER,
   FIRE,
+  flameWidth,
   SPRAY_MS,
   sprayHits,
   type FireSceneRow,
@@ -396,15 +397,30 @@ export function sprayExtinguisher(
   };
   if (db.fireSpray.id.find(spray.id)) db.fireSpray.id.update(spray);
   else db.fireSpray.insert(spray);
-  const fire = db.roomFire.id.find(compartmentAtmosphereId(shipId, roomId));
-  if (
-    !fire?.strength ||
-    !sprayHits(fire.x - x, fire.y - y, dx, dy, hit.distanceM + FIRE.width)
-  )
-    return;
-  const strength = fire.strength - FIRE.suppression * seconds;
-  if (strength <= 0) scorch(ctx, fire);
-  else db.roomFire.id.update({ ...fire, strength });
+  const here = compartmentAtmosphereId(shipId, roomId);
+  for (const fire of [...db.roomFire.by_ship.filter(shipId)]) {
+    if (!fire.strength || fire.deckId !== deck.id) continue;
+    const ox = fire.x - x,
+      oy = fire.y - y,
+      flames = flameWidth(fire.strength),
+      own = fire.id === here;
+    if (!sprayHits(ox, oy, dx, dy, hit.distanceM, flames)) continue;
+    // Into the next room only through an opening: the way to their middle has to be free.
+    // A fire never burns closer than 0.35 m to a wall or a shut door.
+    if (!own) {
+      const away = Math.hypot(ox, oy);
+      if (
+        away > FIRE.distance + flames ||
+        resolveStructureImpact(ctx, actor, Math.atan2(ox, oy), away, 0)
+          .distanceM <
+          away - 0.3
+      )
+        continue;
+    }
+    const strength = fire.strength - FIRE.suppression * seconds;
+    if (strength <= 0) scorch(ctx, fire);
+    else db.roomFire.id.update({ ...fire, strength });
+  }
 }
 /** Everyone aboard hears the room name. No location, identity or intensity crosses this boundary. */
 export function ownFireAlarms(ctx: Reader) {

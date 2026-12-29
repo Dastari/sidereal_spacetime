@@ -6230,6 +6230,7 @@ export default function App({
     if (waiting)
       return mode === "nearest" ||
         waiting.object.id === pointer ||
+        waiting.object.facingBody ||
         (mode !== "aim" &&
           (waiting.object.id === selectedObject || personalTip(waiting.object)))
         ? waiting

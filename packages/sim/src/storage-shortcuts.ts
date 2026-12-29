@@ -5,6 +5,7 @@
  */
 import { itemTags } from "@sidereal/content/item-tags";
 import type { GridDefinition } from "./inventory";
+import { EXTINGUISHER, FIRE_HOLDER } from "./ship-fire";
 import {
   isSuitLockerKind,
   planSlotPolicyStock,
@@ -18,6 +19,8 @@ export const STORAGE_SHORTCUTS = {
   "store-armour": "Store armour",
   "store-weapon": "Store held weapon",
   "equip-weapon": "Equip this weapon",
+  "take-extinguisher": "Take extinguisher",
+  "hang-extinguisher": "Hang up extinguisher",
   "fill-tank": "Fill from canister",
   "fill-canister": "Fill canister",
 } as const;
@@ -52,6 +55,8 @@ export interface StorageShortcutInput {
   ) => GridDefinition | undefined;
   /** The place that is pointed at, where one can point at it. */
   slotId?: string;
+  /** What the character can still carry, kg. */
+  roomKg?: number;
   /** For the place at a tank: what else the character carries, how full a canister is, and how much
    * the tank takes and gives, where that is known. */
   carried?: readonly Thing[];
@@ -67,6 +72,12 @@ export interface StorageShortcutInput {
     keeps?: string;
   };
 }
+
+/** Why something of this mass cannot be picked up: said before the try, not after it. */
+export const carryRefusal = (massKg: number, roomKg: number | undefined) =>
+  roomKg !== undefined && massKg > roomKg + 1e-6
+    ? `Too heavy: put down ${(Math.ceil((massKg - roomKg) * 10 - 1e-6) / 10).toFixed(1)} kg first`
+    : undefined;
 
 /** Less than this is empty, or full. */
 const MIN_L = 0.05;
@@ -86,6 +97,7 @@ export function storageShortcuts({
   gear,
   definitionOf,
   slotId,
+  roomKg,
   carried = [],
   litresIn,
   tank,
@@ -136,6 +148,28 @@ export function storageShortcuts({
         : []),
     ];
   }
+  const heavy = (item: Thing | undefined) => {
+    const refusal =
+      item && carryRefusal(definitionOf(item)?.massKg ?? 0, roomKg);
+    return refusal ? { refusal } : {};
+  };
+  if (policy.fixtureKind === FIRE_HOLDER) {
+    const inside = items.find((i) => i.definitionId === EXTINGUISHER),
+      inHand = gear.some(
+        (i) => i.equipmentSlot === "hand" && i.definitionId === EXTINGUISHER,
+      );
+    return inside
+      ? [
+          {
+            ...offer("take-extinguisher"),
+            itemId: inside.id,
+            ...heavy(inside),
+          },
+        ]
+      : inHand
+        ? [offer("hang-extinguisher")]
+        : [];
+  }
   if (isSuitLockerKind(policy.fixtureKind)) {
     if (items.length) return [offer("equip-armour")];
     const worn = gear.some(
@@ -178,7 +212,14 @@ export function storageShortcuts({
         [heldDefinition!],
         definitionOf,
       ).ok,
-    equip = meant ? [offer("equip-weapon", meant)] : [],
+    equip = meant
+      ? [
+          {
+            ...offer("equip-weapon", meant),
+            ...heavy(items.find(({ id }) => id === meant.itemId)),
+          },
+        ]
+      : [],
     store = fits ? [offer("store-weapon")] : [];
   // The first one has the key: what is pointed at, else what makes the hands free.
   return slotId ? [...equip, ...store] : [...store, ...equip];
