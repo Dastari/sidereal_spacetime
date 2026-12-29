@@ -93,6 +93,8 @@ export type ShipHudState = {
   incomingMissiles?: number;
   integrity?: { hp: number; maxHp: number; damaged: number; count: number };
   flight: string;
+  /** Shared motion and shield readings, without private helm instruments. */
+  crewReadings?: boolean;
   cruiseAvailable: boolean;
   cruiseActive: boolean;
   /** The running autopilot in one line: goal and time left. */
@@ -158,6 +160,7 @@ export function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
       ? (mass / 1000).toFixed(1) + " t"
       : undefined;
   const hullTone = healthColor(hull);
+  if (ship.crewReadings && !shields?.length) return [];
   if (!shields?.length && !grid && !propellant)
     return [
       {
@@ -289,7 +292,9 @@ export function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
           : colors.stamina,
     });
   }
-  return rows;
+  return ship.crewReadings
+    ? rows.filter((row) => row.icon === "shield" && row.value !== "—")
+    : rows;
 }
 
 export const facing = (heading?: number) =>
@@ -428,7 +433,8 @@ function drawHelmStatus(
   const tall = exact && !small;
   const pad = small ? 6 : 8;
   const title =
-    exact || ship.flight !== "Core powered" || state.mode !== "Helm";
+    !ship.crewReadings &&
+    (exact || ship.flight !== "Core powered" || state.mode !== "Helm");
   const titleH = !title ? 0 : small ? 15 : 20;
   const motionH = small ? 17 : 25;
   const readings = shipMeters(ship, state.mass).map((row) => ({

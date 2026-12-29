@@ -1,3 +1,4 @@
+import { freshPassengerGrantId } from "./construction-passenger-session";
 /**
  * Stations that players own, as far as the rest of the server has to know them: which vessel is one,
  * that it never moves, that others only break what can be mended, and whom its owner lets in. Deployment and
@@ -205,7 +206,11 @@ export function setStationGuest(
   if (!pass || pass.instanceRevision !== instance.revision) {
     if (pass) db.constructionPassengerGrant.id.delete(pass.id);
     db.constructionPassengerGrant.insert({
-      ...{ id: ctx.newUuidV4().toString(), ...people },
+      rights: 0,
+      oneVisit: false,
+      endWithOwner: false,
+      accepted: false,
+      ...{ id: freshPassengerGrantId(ctx), ...people },
       deckId: instance.spawnDeckId,
       ...{ instanceRevision: instance.revision, expiresMicros, revision: 1n },
     });

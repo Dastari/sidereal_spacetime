@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 import { arrivalDuration } from "./arrival-ready";
 import { advanceArrival, endArrival } from "./arrival-flight";
 import { QUANTUM } from "@sidereal/content/ship-fuel";
@@ -281,7 +282,17 @@ function pilotAtHelm(ctx: Context, pilotCharacterId: string, shipId: string) {
   if (ctx.db.evaBody.characterId.find(pilotCharacterId)) return;
   if (ctx.db.stationVisitorAdmission.characterId.find(pilotCharacterId)) return;
   const seat = ctx.db.station.shipId.find(shipId);
-  if (seat?.operational && seat.occupantId === pilotCharacterId)
+  if (
+    seat?.operational &&
+    seat.occupantId === pilotCharacterId &&
+    mayAboard(
+      { db: ctx.db, sender: actor.owner },
+      actor.id,
+      shipId,
+      "fly",
+      ctx.timestamp.microsSinceUnixEpoch,
+    )
+  )
     return actor.owner;
 }
 

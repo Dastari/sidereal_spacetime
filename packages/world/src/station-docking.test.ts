@@ -182,7 +182,10 @@ function fixture(stationId = STATION) {
     constructionFlightDirty: ["shipId"],
     constructionLocation: ["characterId", { by_instance: "instanceId" }],
     constructionPassengerVisit: ["characterId", { by_ship: "shipId" }],
-    constructionPassengerGrant: ["id", { by_ship: "shipId" }],
+    constructionPassengerGrant: [
+      "id",
+      { by_ship: "shipId", by_grantee: "granteeOwner" },
+    ],
     authSession: ["id", { by_owner: "owner" }],
     constructionPilotSeat: ["characterId"],
     couchSeat: ["characterId"],
@@ -787,6 +790,9 @@ describe("station berths", () => {
         shipId = pilot.shipId,
         grant = {
           id: "ticket",
+          rights: 1,
+          oneVisit: true,
+          accepted: true,
           owner: pilot.owner,
           shipId,
           deckId,
@@ -844,6 +850,7 @@ describe("station berths", () => {
         expect(passenger()).toBeUndefined();
       };
       out();
+      expect(db.constructionPassengerGrant.id.find(grant.id)).toBeDefined();
       if (mode === "old save") {
         db.constructionPassengerVisit.insert({
           ...original,
@@ -882,6 +889,7 @@ describe("station berths", () => {
       Object.assign(actor(), { localX: board.at[0], localY: board.at[1] - 2 });
       leaveStation(ctx);
       expect(actor().shipId).toBe(guest.shipId);
+      expect(db.constructionPassengerGrant.id.find(grant.id)).toBeUndefined();
       expect(admission().systemId).toBe(
         mode === "another system" ? "home" : "sol",
       );

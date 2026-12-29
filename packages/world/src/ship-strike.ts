@@ -104,6 +104,7 @@ export function applyShipStrike(
   causationId: string,
   outward?: P2,
   aim?: P2,
+  operator?: string,
 ) {
   const other = shipPrefabBinding(ctx.db, victimId);
   if (
@@ -222,7 +223,7 @@ export function applyShipStrike(
   const penetration = structure?.penetration ?? physical;
   const cause = {
     causationId,
-    actorId: ctx.db.station?.shipId.find(shipId)?.occupantId,
+    actorId: operator ?? ctx.db.station?.shipId.find(shipId)?.occupantId,
   };
   let damage =
     penetration > 0 && objectId

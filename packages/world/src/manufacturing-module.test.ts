@@ -162,7 +162,7 @@ describe("production world module: manufacturing & freight input, output, full c
             expectedRevision: 1n,
           });
         }),
-      ).toThrow(/owner aboard required/i);
+      ).toThrow(/machine and repair access required/i);
       expect(
         harness.db.shipRepairBay.deviceId.find(repairBayDeviceId)!.enabled,
       ).toBe(true);
@@ -472,7 +472,7 @@ describe("production world module: manufacturing & freight input, output, full c
           x: 0,
           y: 0,
         }),
-      ).toThrow(/owner aboard/i);
+      ).toThrow(/cargo and machine access aboard/i);
       expect(readBay().revision).toBe(bayRevBeforeBob);
 
       // 4. Withdraw to explicit carried grid cell (pockets 0,0) + exact replay + reuse conflict
@@ -682,7 +682,7 @@ describe("production world module: manufacturing & freight input, output, full c
             y: 0,
           });
         }),
-      ).toThrow(/installed repair bay required/i);
+      ).toThrow(/ship with a repair bay required/i);
       expect(() =>
         harness.withReducerTx(alice.auth, (ctx) => {
           worldModule.transferRepairStock(ctx, {

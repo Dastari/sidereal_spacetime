@@ -35,7 +35,7 @@ import { spendItemUnit } from "./medkit-use";
 import { paySale } from "./progression";
 import { synchronizeLegacyInventory } from "./scoped-inventory-authority";
 import { deliveryList, stationShips } from "./station-freight";
-import { ownShipsHere } from "./ship-cargo-sale";
+import { ownShipsHere, saleShipsHere } from "./ship-cargo-sale";
 import { moveStock, shelfRow, shopPurse } from "./station-economy";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import {
@@ -82,8 +82,13 @@ export const unitsIn = (held: readonly Held[]) =>
   held.reduce((sum, { item }) => sum + unitsOf(item), 0);
 
 /** Everything the player could sell here, the ships first. */
-function heldBy(ctx: ReadContext, actor: Actor, stationId: string) {
-  const inShips = ownShipsHere(ctx, actor, stationId).flatMap((shipId) =>
+function heldBy(
+  ctx: ReadContext,
+  actor: Actor,
+  stationId: string,
+  now?: bigint,
+) {
+  const inShips = saleShipsHere(ctx, actor, stationId, now).flatMap((shipId) =>
     goodsOnGrid(ctx, shipId),
   );
   const a = access(ctx);
@@ -101,6 +106,7 @@ export function handOver(
   held: readonly Held[],
   quantity: number,
   causationId: string,
+  selling = false,
 ) {
   const { db } = ctx,
     now = ctx.timestamp.microsSinceUnixEpoch;
@@ -122,7 +128,13 @@ export function handOver(
     if (shipId) {
       bumpContainerRevision(
         ctx,
-        resolveContainerAccess(ctx, actor, containerId, now),
+        resolveContainerAccess(
+          ctx,
+          actor,
+          containerId,
+          now,
+          selling ? "sell" : "cargo",
+        ),
         now,
         new Set(),
       );
@@ -365,7 +377,7 @@ export function sellBulkGoods(
   if (shopPurse(ctx, stationId, now) < credits)
     fail(SHOP_REFUSAL_TEXT["no-purse"]);
 
-  const { a, held: all } = heldBy(ctx, actor, stationId);
+  const { a, held: all } = heldBy(ctx, actor, stationId, now);
   const held = all.filter(({ item }) => item.definitionId === definitionId);
   if (unitsIn(held) < quantity)
     fail(
@@ -373,7 +385,14 @@ export function sellBulkGoods(
         .map((id) => goodsNotOnGrid(db, id, (other) => other === definitionId))
         .find((text) => text) ?? "You do not have that many here",
     );
-  const { bought, carried } = handOver(ctx, actor, held, quantity, receipt.id);
+  const { bought, carried } = handOver(
+    ctx,
+    actor,
+    held,
+    quantity,
+    receipt.id,
+    true,
+  );
   if (a && carried) {
     synchronizeLegacyInventory(ctx, actor.id, a.data);
     const state = db.inventoryState.characterId.find(actor.id)!;
