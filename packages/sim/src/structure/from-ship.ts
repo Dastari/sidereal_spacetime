@@ -512,13 +512,19 @@ function buildShipInput(
               },
             ];
       }),
-      ...(deck ? [] : fireHolders(doc, catalog)).map(
-        ({ room, centreM: [x, ahead] }) => ({
-          room,
-          at: [ahead + ox, oy - x] as Pt2,
-          half: 0.3,
-        }),
-      ),
+      ...(deck
+        ? []
+        : fireHolders(
+            doc,
+            catalog,
+            // A guest still learns the rooms: what hangs in one must not change with the next.
+            doc.rooms.some(({ id }) => id.startsWith("unseen-")),
+          )
+      ).map(({ room, centreM: [x, ahead] }) => ({
+        room,
+        at: [ahead + ox, oy - x] as Pt2,
+        half: 0.3,
+      })),
     ],
     grids: prefabCargoGrids(doc, deck).map(({ rect }) => [...rect]),
     stands: [
