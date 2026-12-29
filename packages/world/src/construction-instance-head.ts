@@ -45,12 +45,22 @@ export function insertInstance(ctx: { db: object }, row: Instance) {
   syncHead(db, row);
   return saved;
 }
-/** The one way to change it. */
+/** The one way to change it. Guarantees `revision` advances whenever `documentJson`
+ * changes without a new `blueprintSha256`, so view caches keyed by `(id, revision)`
+ * and `(blueprintId, blueprintSha256)` never serve a stale document. */
 export function saveInstance(ctx: { db: object }, row: Instance) {
   noteShipParts(ctx.db, row.id);
-  const db = ctx.db as HeadDb,
-    saved = db.constructionInstance.id.update(row);
-  syncHead(db, row);
+  const db = ctx.db as HeadDb;
+  const prev = db.constructionInstance.id.find(row.id);
+  const next =
+    prev &&
+    prev.documentJson !== row.documentJson &&
+    prev.revision === row.revision &&
+    prev.blueprintSha256 === row.blueprintSha256
+      ? { ...row, revision: row.revision + 1n }
+      : row;
+  const saved = db.constructionInstance.id.update(next);
+  syncHead(db, next);
   return saved;
 }
 /** World step: fills the table after an upgrade. Costs two counts when nothing is missing. */

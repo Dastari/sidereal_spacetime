@@ -1,4 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { Light } from "@babylonjs/core/Lights/light";
+import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
+import { PrepareDefinesForLights } from "@babylonjs/core/Materials/materialHelper.functions";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { FromHalfFloat } from "@babylonjs/core/Misc/textureTools";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -231,18 +237,40 @@ it("lets go of the material of a room that is built again, but not of one that o
   expect(worn()).toEqual([]);
 });
 
-it("needs no other shader when F3 puts the finish on again", () => {
+it("has the same shader before and after the first glass, F3 and the end of a fire", () => {
   const plain = ship.material("hall", new PBRMaterial("like", scene)),
     { meshes } = join([
       lamp("emit_a", ["prop:1"], [1, 0, 0]),
       lamp("emit_b", ["prop:2"], [1, 0, 0]),
     ]),
-    smooth = () =>
-      [plain, meshes[0]!.material as PBRMaterial].map(
-        (m) => m.enableSpecularAntiAliasing,
-      ),
-    before = smooth();
-  expect(before).toEqual([false, true]);
+    both = [plain, meshes[0]!.material as PBRMaterial],
+    defines = both.map(() => new MaterialDefines()),
+    names = () =>
+      both.map((material, i) => {
+        const its = defines[i]!;
+        its.markAsLightDirty();
+        PrepareDefinesForLights(scene, meshes[0]!, its, true);
+        // As Babylon does before it asks the plugins.
+        its.SPECULARAA = material.enableSpecularAntiAliasing;
+        material
+          .pluginManager!.getPlugin("Surface")!
+          .prepareDefines(...[its, scene, meshes[0]!]);
+        its.rebuild();
+        return its.toString();
+      });
+  new HemisphericLight("sky", Vector3.Up(), scene);
+  const fire = new PointLight("fire", Vector3.Zero(), scene);
+  fire.falloffType = Light.FALLOFF_GLTF;
+  fire.setEnabled(false);
+  const before = names();
+  expect(before[0]).toContain("LIGHTCOUNT 1");
+  for (const on of [true, false]) {
+    for (const m of both) m.enableSpecularAntiAliasing = on;
+    expect(names()).toEqual(before);
+  }
   refreshMoldedFinishes(scene);
-  expect(smooth()).toEqual(before);
+  fire.setEnabled(true);
+  expect(names()[0]).toContain("LIGHT_FALLOFF_GLTF1");
+  fire.setEnabled(false);
+  expect(names()).toEqual(before);
 });

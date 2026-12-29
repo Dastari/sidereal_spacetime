@@ -46,12 +46,18 @@ function arcMeta(doc: ShipPrefabDocumentV1, arc: PrefabMountArc) {
 function arcKey(doc: ShipPrefabDocumentV1, arc: PrefabMountArc): string {
   return arcMeta(doc, arc).key;
 }
+export interface BodySightTarget {
+  readonly bodyId: string;
+  readonly x: number;
+  readonly y: number;
+}
 export function saveSight(
   db: SightDb,
   source: ShipMotionRow,
   others: readonly ShipMotionRow[],
   doc: ShipPrefabDocumentV1,
   arcs: readonly PrefabMountArc[],
+  bodies?: readonly BodySightTarget[],
 ) {
   const table = db.scannerSight;
   if (!table) return;
@@ -76,11 +82,45 @@ export function saveSight(
         hits.push(row.shipId);
     }
     seen[key] = hits;
+    if (bodies) {
+      const bodyHits: string[] = [];
+      for (let i = 0; i < bodies.length; i++) {
+        const body = bodies[i]!;
+        const dx = mx - body.x;
+        const dy = body.y - my;
+        if (dx * dx + dy * dy > rangeSq) continue;
+        if (
+          fullCircle ||
+          arcAllows(arc, wrap(Math.atan2(dx, dy) - source.heading))
+        )
+          bodyHits.push(body.bodyId);
+      }
+      seen["b|" + key] = bodyHits;
+    }
   }
   const next = { observerId: source.shipId, sightJson: JSON.stringify(seen) },
     old = table.observerId.find(source.shipId);
   if (!old) table.insert(next);
   else if (old.sightJson !== next.sightJson) table.observerId.update(next);
+}
+const parsedSight = new Map<
+  string,
+  { json: string; seen: Record<string, string[]> }
+>();
+function readSightRow(db: object, observerId: string) {
+  const row =
+    remembers(db) && (db as SightDb).scannerSight?.observerId.find(observerId);
+  if (!row) return undefined;
+  let cached = parsedSight.get(observerId);
+  if (cached?.json !== row.sightJson) {
+    if (parsedSight.size >= 512) parsedSight.clear();
+    cached = {
+      json: row.sightJson,
+      seen: JSON.parse(row.sightJson) as Record<string, string[]>,
+    };
+    parsedSight.set(observerId, cached);
+  }
+  return cached.seen;
 }
 /** Ids seen by these scanners, or undefined: measure it. */
 export function rememberedSight(
@@ -89,15 +129,39 @@ export function rememberedSight(
   doc: ShipPrefabDocumentV1,
   arcs: readonly PrefabMountArc[],
 ) {
-  const row =
-    remembers(db) && (db as SightDb).scannerSight?.observerId.find(observerId);
-  if (!row) return undefined;
-  const seen = JSON.parse(row.sightJson) as Record<string, string[]>,
-    ids = new Set<string>();
+  const seen = readSightRow(db, observerId);
+  if (!seen) return undefined;
+  const ids = new Set<string>();
   for (const arc of arcs) {
     const found = seen[arcKey(doc, arc)];
     if (!found) return undefined;
     for (const id of found) ids.add(id);
   }
   return ids;
+}
+/** Per-arc ship and body hits remembered for `own_target_intel`, or undefined: measure it. */
+export function rememberedIntelSight(
+  db: object,
+  observerId: string,
+  doc: ShipPrefabDocumentV1,
+  arcs: readonly PrefabMountArc[],
+):
+  | {
+      ships: readonly (readonly string[])[];
+      bodies: readonly (readonly string[])[];
+    }
+  | undefined {
+  const seen = readSightRow(db, observerId);
+  if (!seen) return undefined;
+  const ships: (readonly string[])[] = [];
+  const bodies: (readonly string[])[] = [];
+  for (const arc of arcs) {
+    const key = arcKey(doc, arc);
+    const shipHits = seen[key];
+    const bodyHits = seen["b|" + key];
+    if (!shipHits || !bodyHits) return undefined;
+    ships.push(shipHits);
+    bodies.push(bodyHits);
+  }
+  return { ships, bodies };
 }

@@ -26,12 +26,19 @@ type Db = Pick<ViewCtx<InferSchema<typeof world>>, "db">["db"];
 type RollDb = Partial<Pick<Db, "itemRoll">>;
 type GearDb = RollDb & Partial<Pick<Db, "inventoryItem">>;
 
-/** The roll of an instance, or undefined for standard issue. */
-export function rollOf(
-  db: RollDb,
-  item: { id: string; definitionId: string },
+/** Decode an already-fetched `item_roll` row, or undefined for standard issue. */
+export function rollFromRow(
+  row:
+    | {
+        definitionId: string;
+        quality: string;
+        itemLevel: number;
+        statsJson: string;
+      }
+    | null
+    | undefined,
+  item: { definitionId: string },
 ): ItemRoll | undefined {
-  const row = db.itemRoll?.itemId.find(item.id);
   return row &&
     row.definitionId === item.definitionId &&
     isItemQuality(row.quality)
@@ -41,6 +48,13 @@ export function rollOf(
         points: readStatPoints(row.statsJson),
       }
     : undefined;
+}
+/** The roll of an instance, or undefined for standard issue. */
+export function rollOf(
+  db: RollDb,
+  item: { id: string; definitionId: string },
+): ItemRoll | undefined {
+  return rollFromRow(db.itemRoll?.itemId.find(item.id), item);
 }
 
 const NONE = Object.freeze(gearFigures([]));

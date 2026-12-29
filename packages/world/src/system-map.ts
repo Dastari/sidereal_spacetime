@@ -5,14 +5,24 @@ import type { StarTraits } from "@sidereal/content/stars";
 import { keepClear, rockInStation } from "./station-rocks";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
 import { stationStructureFor } from "./station-plans";
-import { bodiesChanged, placedCellOf, vicinityOf } from "./ship-place";
+import {
+  bodiesChanged,
+  placedCellOf,
+  remembers,
+  vicinityOf,
+} from "./ship-place";
+import { markNow, noteChange } from "./view-marks";
 import { activeCharacterFor } from "./active-character";
 import { spaceVista } from "@sidereal/content/environment";
 import { celestialAsset } from "@sidereal/content/celestial-assets";
 import { publishZones } from "./zones";
 import { planMapGates, type MapGateHooks } from "./system-gates";
 import { settledHeight } from "@sidereal/sim/rock-bands";
-import { chartFor, chartLabels } from "./chart-visibility";
+import {
+  chartFor,
+  chartLabels,
+  mentionedStationPlans,
+} from "./chart-visibility";
 import { spaceRegion } from "@sidereal/sim/space-background";
 import {
   t,
@@ -200,21 +210,99 @@ function activeAdmissions(ctx: ReadContext) {
   }
   return [...ctx.db.worldAdmission.by_owner.filter(ctx.sender)];
 }
-/** The map of a system is large and nearly always the same as the last time. */
-let lastScape = { json: "", backgroundId: "", regionsJson: "" };
-let chartCache = new Map<string, string>();
-function scapeOf(ctx: ReadContext, json: string) {
-  if (lastScape.json !== json) {
-    const doc = JSON.parse(json) as SystemMapDocument;
-    chartCache = new Map();
-    lastScape = {
-      ...{ json, backgroundId: doc.backgroundId },
-      regionsJson: JSON.stringify(spaceRegion(doc)),
-    };
+/** The map of a system is large and nearly always the same as the last time.
+ * Cache per systemId and guard with a `view_mark` so views skip decoding the
+ * whole `system_map_definition` row across the ABI when unchanged (#3084). */
+/** Negative cache bound for nonexistent system IDs; real systems stay cached until deleted. */
+const MISSING_SCAPE_CACHE_MAX = 64;
+const scapeTopic = (id: string) => "system-scape|" + id;
+type MentionedPlans = ReturnType<typeof mentionedStationPlans>;
+interface ScapeEntry {
+  mark: bigint | undefined;
+  missing: boolean;
+  json: string;
+  backgroundId: string;
+  regionsJson: string;
+  mentionedPlans: MentionedPlans;
+  chartCache: Map<string, string>;
+}
+const scapeCache = new Map<string, ScapeEntry>();
+let missingScapeCount = 0;
+function putScapeCache(id: string, entry: ScapeEntry) {
+  const prev = scapeCache.get(id);
+  if (entry.missing) {
+    if (!prev) {
+      if (missingScapeCount >= MISSING_SCAPE_CACHE_MAX) return;
+      missingScapeCount++;
+    } else if (!prev.missing) {
+      if (missingScapeCount >= MISSING_SCAPE_CACHE_MAX) {
+        scapeCache.delete(id);
+        return;
+      }
+      missingScapeCount++;
+    }
+  } else if (prev?.missing) {
+    missingScapeCount--;
   }
-  const { backgroundId, regionsJson } = lastScape;
+  scapeCache.set(id, entry);
+}
+export function noteSystemMapChanged(db: object, systemId: string) {
+  noteChange(db, scapeTopic(systemId));
+}
+/** World step (once a second): initializes missing marks after an upgrade,
+ * catches any manual SQL edit to `system_map_definition`, and drops deleted systems. */
+export function checkSystemScapes(
+  db: Pick<Context["db"], "systemMapDefinition"> & { viewMark?: unknown },
+) {
+  if (!db.viewMark || !db.systemMapDefinition) return;
+  const seen = new Set<string>();
+  for (const row of db.systemMapDefinition.iter()) {
+    seen.add(row.id);
+    const topic = scapeTopic(row.id);
+    const mark = markNow(db, topic);
+    const cached = scapeCache.get(row.id);
+    if (
+      mark === undefined ||
+      (cached &&
+        cached.mark === mark &&
+        (cached.missing || cached.json !== row.documentJson))
+    )
+      noteChange(db, topic);
+  }
+  for (const [id, cached] of [...scapeCache]) {
+    if (seen.has(id) || cached.missing) continue;
+    scapeCache.delete(id);
+    noteChange(db, scapeTopic(id));
+  }
+}
+function buildScapeEntry(
+  id: string,
+  json: string,
+  mark: bigint | undefined,
+): ScapeEntry {
+  const prev = scapeCache.get(id);
+  if (prev && !prev.missing && prev.json === json) {
+    prev.mark = mark;
+    return prev;
+  }
+  const doc = JSON.parse(json) as SystemMapDocument;
+  const regionsJson = JSON.stringify(spaceRegion(doc));
+  const entry: ScapeEntry = {
+    mark,
+    missing: false,
+    json,
+    backgroundId: doc.backgroundId,
+    regionsJson,
+    mentionedPlans: mentionedStationPlans(regionsJson),
+    chartCache: new Map(),
+  };
+  putScapeCache(id, entry);
+  return entry;
+}
+function projectScape(ctx: ReadContext, entry: ScapeEntry) {
+  const { backgroundId, regionsJson, mentionedPlans, chartCache } = entry;
   // A cached chart may be shared only by accounts with the same omissions.
-  const labels = chartLabels(ctx, regionsJson);
+  const labels = chartLabels(ctx, regionsJson, mentionedPlans);
   if (!labels) return { backgroundId, regionsJson };
   let chart = chartCache.get(labels.key);
   if (!chart) {
@@ -226,24 +314,53 @@ function scapeOf(ctx: ReadContext, json: string) {
 export function admittedSystemScapes(ctx: ReadContext) {
   const ids = new Set<string>();
   for (const a of activeAdmissions(ctx)) {
-    const actor = ctx.db.character.id.find(a.characterId),
-      ship = shipMotionOf(ctx.db, a.shipId);
+    const actor = ctx.db.character.id.find(a.characterId);
+    // Read `ship_place` directly when available so ship renames, refits or
+    // flight-binding updates (`aboard|shipId`) never re-run this view.
+    const shipSystem =
+      ctx.db.shipPlace?.shipId.find(a.shipId)?.systemId ??
+      shipMotionOf(ctx.db, a.shipId)?.systemId;
     if (
       actor?.connected &&
       actor.owner.isEqual(ctx.sender) &&
       // Aboard, or on a station with the ship in the same system: the chart is there as well.
       (actor.shipId === a.shipId ||
         ctx.db.stationVisit?.characterId.find(actor.id)) &&
-      ship?.systemId === a.systemId
+      shipSystem === a.systemId
     )
       ids.add(a.systemId);
   }
   return [...ids].flatMap((id) => systemScape(ctx, id) ?? []);
 }
 export function systemScape(ctx: ReadContext, id: string) {
+  const mark = remembers(ctx.db) ? markNow(ctx.db, scapeTopic(id)) : undefined;
+  if (mark !== undefined) {
+    const cached = scapeCache.get(id);
+    if (cached && cached.mark === mark) {
+      if (cached.missing)
+        return id === starterScape.id ? starterScape : undefined;
+      return { id, ...projectScape(ctx, cached) };
+    }
+  }
   const row = ctx.db.systemMapDefinition.id.find(id);
-  if (!row) return id === starterScape.id ? starterScape : undefined;
-  return { id, ...scapeOf(ctx, row.documentJson) };
+  if (!row) {
+    if (mark !== undefined) {
+      putScapeCache(id, {
+        mark,
+        missing: true,
+        json: "",
+        backgroundId: "",
+        regionsJson: "",
+        mentionedPlans: [],
+        chartCache: new Map(),
+      });
+    }
+    return id === starterScape.id ? starterScape : undefined;
+  }
+  return {
+    id,
+    ...projectScape(ctx, buildScapeEntry(id, row.documentJson, mark)),
+  };
 }
 
 /** The rocks of all fields of this map, in place of those that were there. */
@@ -484,6 +601,7 @@ export function putSystemMap(
     row = { id: doc.id, revision, documentJson: JSON.stringify(doc) };
   if (old) db.systemMapDefinition.id.update(row);
   else db.systemMapDefinition.insert(row);
+  noteSystemMapChanged(db, doc.id);
   publishZones(ctx, doc, revision);
   db.systemMapEdit.insert({
     id: editId,

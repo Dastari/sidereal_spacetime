@@ -317,7 +317,7 @@ function join(ship: ShipSurfaces, sources: Mesh[], controls?: Playback) {
     dispose() {
       for (const { at } of slots) ship.freeLamp(at);
       mesh.dispose();
-      ship.freeLampMaterial(material);
+      ship.freeMaterial(material);
     },
   };
 }

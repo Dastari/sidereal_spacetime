@@ -418,7 +418,10 @@ export function bindGameTableRevisions(options: {
   >;
   resources: ReturnType<typeof createConnectionResources>;
   constructionReview?: boolean;
-  onChange?: (domains: ReadonlySet<RevisionDomain>) => void;
+  onChange?: (
+    domains: ReadonlySet<RevisionDomain>,
+    tables?: ReadonlySet<string>,
+  ) => void;
   onComponentSnapshotsChanged?: () => void;
   onItemPresentationChanged?: () => void;
 }): DomainRevisionHandle {
@@ -449,7 +452,9 @@ export function bindGameTableRevisions(options: {
   let flushQueued = false;
   let pendingSnapshotsInstall = false;
   let pendingPresentationInstall = false;
+  let allTablesPending = false;
   const pendingDomains = new Set<RevisionDomain>();
+  const pendingTables = new Set<string>();
   const subscribers = new Set<{
     domains: ReadonlySet<RevisionDomain> | null;
     listener: DomainChangeListener;
@@ -467,6 +472,8 @@ export function bindGameTableRevisions(options: {
     flushQueued = false;
     if (disposed) {
       pendingDomains.clear();
+      pendingTables.clear();
+      allTablesPending = false;
       pendingSnapshotsInstall = false;
       pendingPresentationInstall = false;
       return;
@@ -482,7 +489,10 @@ export function bindGameTableRevisions(options: {
     if (pendingDomains.size === 0) return;
     const finish = publications.get(db)?.();
     const changed = new Set(pendingDomains);
+    const changedTables = allTablesPending ? undefined : new Set(pendingTables);
     pendingDomains.clear();
+    pendingTables.clear();
+    allTablesPending = false;
     const current = readRevisions();
     for (const entry of [...subscribers]) {
       if (entry.domains === null) {
@@ -496,7 +506,7 @@ export function bindGameTableRevisions(options: {
         }
       }
     }
-    onChange?.(changed);
+    onChange?.(changed, changedTables);
     finish?.();
   }
 
@@ -504,12 +514,15 @@ export function bindGameTableRevisions(options: {
     domain: RevisionDomain,
     immediate = false,
     sideEffect?: "snapshots" | "presentation",
+    tableKey?: string,
   ) {
     if (disposed) return;
     counts[domain]++;
     counts.global++;
     snapshotDirty = true;
     pendingDomains.add(domain);
+    if (tableKey) pendingTables.add(tableKey);
+    else allTablesPending = true;
     if (sideEffect === "snapshots") pendingSnapshotsInstall = true;
     else if (sideEffect === "presentation") pendingPresentationInstall = true;
     if (immediate) {
@@ -526,6 +539,7 @@ export function bindGameTableRevisions(options: {
   function attachTable(
     table: SubscribableTable | undefined,
     domain: RevisionDomain,
+    tableKey: string,
     attachOptions?: {
       insertOnly?: boolean;
       immediate?: boolean;
@@ -534,7 +548,12 @@ export function bindGameTableRevisions(options: {
   ) {
     if (!table) return;
     const handler = () =>
-      bump(domain, attachOptions?.immediate, attachOptions?.sideEffect);
+      bump(
+        domain,
+        attachOptions?.immediate,
+        attachOptions?.sideEffect,
+        tableKey,
+      );
     table.onInsert(handler);
     if (!attachOptions?.insertOnly) {
       table.onUpdate?.(handler);
@@ -555,7 +574,7 @@ export function bindGameTableRevisions(options: {
     if (key === "ownSimulationStats" || key === "ownArrivalScenery") continue;
     const domain = GAME_TABLE_DOMAINS[key];
     if (key === "componentCatalogSnapshots") {
-      attachTable(db[key], domain, {
+      attachTable(db[key], domain, key, {
         insertOnly: true,
         sideEffect: "snapshots",
       });
@@ -569,32 +588,37 @@ export function bindGameTableRevisions(options: {
       key === "ownItemEffects" ||
       key === "ownTestItems"
     ) {
-      attachTable(db[key], domain, { sideEffect: "presentation" });
+      attachTable(db[key], domain, key, { sideEffect: "presentation" });
     } else {
-      attachTable(db[key], domain, { immediate: domain === "admission" });
+      attachTable(db[key], domain, key, { immediate: domain === "admission" });
     }
   }
 
   attachTable(
     db.ownWorldAdmission,
     SHARED_SUPPLEMENTARY_TABLE_DOMAINS.ownWorldAdmission,
+    "ownWorldAdmission",
     { immediate: true },
   );
   attachTable(
     db.visibleShipDescriptions,
     SHARED_SUPPLEMENTARY_TABLE_DOMAINS.visibleShipDescriptions,
+    "visibleShipDescriptions",
   );
   for (const key of JOINED_TABLE_KEYS)
-    attachTable(db[key], SHARED_SUPPLEMENTARY_TABLE_DOMAINS[key]);
+    attachTable(db[key], SHARED_SUPPLEMENTARY_TABLE_DOMAINS[key], key);
   attachTable(
     db.ownRosterEquipment,
     SHARED_SUPPLEMENTARY_TABLE_DOMAINS.ownRosterEquipment,
+    "ownRosterEquipment",
   );
 
   resources.listen(() => {
     disposed = true;
     flushQueued = false;
     pendingDomains.clear();
+    pendingTables.clear();
+    allTablesPending = false;
     pendingSnapshotsInstall = false;
     pendingPresentationInstall = false;
     subscribers.clear();
@@ -621,6 +645,7 @@ export function bindGameTableRevisions(options: {
       counts[domain]++;
       pendingDomains.add(domain);
     }
+    allTablesPending = true;
     counts.global++;
     snapshotDirty = true;
     flush();
@@ -637,7 +662,10 @@ export function bindGameTableRevisions(options: {
 }
 
 export function connect(
-  onChange: (domains?: ReadonlySet<RevisionDomain>) => void,
+  onChange: (
+    domains?: ReadonlySet<RevisionDomain>,
+    tables?: ReadonlySet<string>,
+  ) => void,
   onStatus: (
     status: NetworkState,
     error?: string,

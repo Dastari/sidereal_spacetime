@@ -75,7 +75,7 @@ import { access, transaction } from "./inventory";
 import { freighterNews } from "./freighters";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import { hasSilencer } from "./gun-looks";
-import { rollOf } from "./item-gear";
+import { rollFromRow, rollOf } from "./item-gear";
 import { createRoll } from "./item-rolls";
 import { recordLifecycleEvent } from "./lifecycle";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -640,11 +640,13 @@ export function buyShopItem(
 export function resaleOf(
   ctx: Pick<ReadContext, "db">,
   a: {
-    defs: Pick<Access["defs"], "find">;
+    defs: Pick<Access["defs"], "find" | "pinSource">;
     data: Pick<Access["data"], "containers" | "items">;
   },
   item: Item,
-): { worth: bigint; source: string | undefined } | { refusal: string } {
+):
+  | { worth: bigint; source: string | undefined; quality: string }
+  | { refusal: string } {
   if ((item.grade ?? 1) > 1)
     return {
       refusal: "Choose Use as G1 in your bag before selling better stock",
@@ -663,23 +665,25 @@ export function resaleOf(
   if (hasSilencer(ctx.db, item))
     return { refusal: "Take the silencer off first" };
   const d = a.defs.find(item);
-  const pinSource = ctx.db.inventoryItemPin.itemId.find(item.id)?.source;
-  const rollSource = ctx.db.itemRoll?.itemId.find(item.id)?.source;
+  const pinSource = a.defs.pinSource(item);
+  const rollRow = ctx.db.itemRoll?.itemId.find(item.id);
+  const rollSource = rollRow?.source;
   const source =
     pinSource === CRAFTED_ITEM_SOURCE || rollSource === CRAFTED_ITEM_SOURCE
       ? CRAFTED_ITEM_SOURCE
       : pinSource;
+  const roll = rollFromRow(rollRow, item);
   const worth =
     d &&
     resaleWorth(
       d,
       source,
-      rollOf(ctx.db, item),
+      roll,
       source === CRAFTED_ITEM_SOURCE ? materialWorth(d) : undefined,
     );
   return worth === undefined
     ? { refusal: "Shops do not buy this" }
-    : { worth, source };
+    : { worth, source, quality: roll?.quality ?? "common" };
 }
 export function sellShopItem(
   ctx: Context,
