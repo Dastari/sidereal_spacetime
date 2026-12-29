@@ -980,6 +980,7 @@ export async function createVoxelCrewVisual(
       for (const side of ["R", "L"] as const)
         leadHand(side, () => jobGuide!(side));
     loaded?.step(frameS, m.load, {
+      outside: !!m.eva,
       falls:
         !!(m.dead || m.downed || m.sprinting) ||
         performance.now() - struckAt < 500,

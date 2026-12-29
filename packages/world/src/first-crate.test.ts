@@ -20,7 +20,13 @@ import { shipCargoContainerCollision } from "./construction-doors";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN, CURRENT_SHIP_PINS } from "./prefab-ship-pins";
 import { prefabShipSpawner } from "./ship-assign";
-import { shipPrefabBinding } from "./ship-logic";
+import { withEconomyFactors } from "@sidereal/content/economy-factors";
+import {
+  shipPrefabBinding,
+  signalShipLogic,
+  stepShipLogic,
+  logicDeviceState,
+} from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 
 it("a new ship comes with one empty crate, the biggest that its cargo grid takes", () => {
@@ -88,6 +94,28 @@ it("a new ship comes with one empty crate, the biggest that its cargo grid takes
             ),
             id,
           ).toBeDefined();
+      }
+      for (const chamber of binding.logic?.chambers ?? []) {
+        for (const enabled of [false, true])
+          withEconomyFactors(
+            { "setting:salvage-route:enabled": { price: enabled ? 2 : 1 } },
+            () => {
+              for (const [signal, phase] of [
+                ["open_outer", "vacuum"],
+                ["open_inner", "pressurised"],
+              ] as const) {
+                world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+                  signalShipLogic(ctx, shipId, chamber.controllerId, signal),
+                );
+                world.advanceMicros(5000000n);
+                world.harness.withReducerTx(world.operatorAuth, stepShipLogic);
+                expect(
+                  logicDeviceState(db, binding, chamber.controllerId),
+                  id + " " + chamber.room + " " + signal + " " + enabled,
+                ).toMatchObject({ phase });
+              }
+            },
+          );
       }
       for (const { id } of crates)
         expect([...db.inventoryItem.by_container.filter(id)]).toEqual([]);

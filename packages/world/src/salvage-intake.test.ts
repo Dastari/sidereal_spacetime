@@ -19,7 +19,7 @@ import { saveShipMotion } from "./ship-place";
 import { shipMotionOf } from "./ship-motion";
 import { SHIP_PLAN_PINS } from "./prefab-ship-pins";
 import { addCargoCrate, addGridCrate } from "./grid-storage-test-fixture";
-import { spawnShipWreckSalvage, layScrap } from "./salvage";
+import { spawnShipWreckSalvage, layScrap, pileMassKg } from "./salvage";
 import {
   logicDeviceState,
   logicDoorOpen,
@@ -53,27 +53,29 @@ test(
           { model, pose: { x: 0, y: 0, heading: 0, vx: 0, vy: 0, omega: 0 } },
         ];
         const { hatch, normal } = choice!.entry;
-        const end: [number, number] = [
-          hatch[0] + 2.6 * normal[0],
-          hatch[1] + 2.6 * normal[1],
-        ];
-        for (const d of [Math.max(50, model.radiusM + 5), 200])
-          for (let a = 0; a < 360; a += 5) {
-            const rad = (a * Math.PI) / 180;
-            const path = routeAround(
-              walls,
-              [d * Math.cos(rad), d * Math.sin(rad)],
-              end,
-              1.6,
-            );
-            if (
-              !path ||
-              path.slice(1).some((b, i) => blocked(walls, path[i], b, 1.6))
-            )
-              failures.push(
-                doc.id + " " + choice!.entry.id + " " + d + "m " + a,
+        for (const radius of [1.5, 1.6]) {
+          const end: [number, number] = [
+            hatch[0] + (radius + 1) * normal[0],
+            hatch[1] + (radius + 1) * normal[1],
+          ];
+          for (const d of [Math.max(50, model.radiusM + 5), 200])
+            for (let a = 0; a < 360; a += 5) {
+              const rad = (a * Math.PI) / 180;
+              const path = routeAround(
+                walls,
+                [d * Math.cos(rad), d * Math.sin(rad)],
+                end,
+                radius,
               );
-          }
+              if (
+                !path ||
+                path.slice(1).some((b, i) => blocked(walls, path[i], b, radius))
+              )
+                failures.push(
+                  doc.id + " " + choice!.entry.id + " " + d + "m " + a,
+                );
+            }
+        }
         if (doc.id === "fed.l.bastion-plan")
           expect(choice?.entry.id).toBe("hold-outer");
       }
@@ -590,7 +592,9 @@ test.each([
           if (delivery === "interrupted batch") {
             db.shipPowerState.shipId.delete(shipId);
             harness.withReducerTx(w.operatorAuth, stepShipSalvageBeams);
-            expect(db.salvageIntake.salvageId.find(landed)).toBeNull();
+            expect(db.salvageIntake.salvageId.find(landed)?.notice).toContain(
+              "power",
+            );
             expect(floor()[0]).toEqual(first);
             harness.withReducerTx(w.operatorAuth, (ctx) =>
               spawnShipWreckSalvage(ctx, shipId, pose.systemId, pose.x, pose.y),
@@ -606,7 +610,7 @@ test.each([
           // A second pickup shares the open door, even on a single projector.
           w.stepWorldTicks(1);
           const [px, py] = shipToWorld(moving, [-60, 0]);
-          harness.withReducerTx(alice.auth, (ctx) => {
+          const second = harness.withReducerTx(alice.auth, (ctx) => {
             layScrap(
               ctx,
               {
@@ -624,8 +628,21 @@ test.each([
             const other = [...ctx.db.salvageContainer.iter()].find(
               (p) => p.sourceId === "second",
             )!;
-            world.collectSalvage(ctx, { shipId, salvageId: other.id });
+            return other.id;
           });
+          const hold = db.inventoryContainer.id.find("tractor-crate")!;
+          const maxMassKg = harness.withReducerTx(alice.auth, (ctx) =>
+            pileMassKg(ctx, first),
+          );
+          db.inventoryContainer.id.update({ ...hold, maxMassKg });
+          const take = () =>
+            harness.withReducerTx(alice.auth, (ctx) =>
+              world.collectSalvage(ctx, { shipId, salvageId: second }),
+            );
+          expect(take).toThrow("Make room");
+          expect(db.salvageContainer.id.find(second)?.shipId).toBe("");
+          db.inventoryContainer.id.update(hold);
+          take();
           step(5);
           expect(door()).toBe(true);
           step(2);
@@ -634,6 +651,15 @@ test.each([
             true,
           );
           expect(door()).toBe(true);
+          // The pilot leaves. The hoist still has two loads to deliver.
+          db.station.id.update({
+            ...db.station.shipId.find(shipId)!,
+            occupantId: undefined,
+          });
+          db.character.id.update({
+            ...db.character.id.find(characterId)!,
+            connected: false,
+          });
           step(0.05);
           step(0.6);
           expect(door()).toBe(false);
@@ -648,16 +674,34 @@ test.each([
             y: -7.5,
             h: 2,
           });
+          // The crate fills before arrival. Keep both jobs and replan.
+          db.inventoryContainer.id.update({
+            ...db.inventoryContainer.id.find("tractor-crate")!,
+            maxMassKg: 0,
+          });
+          step(2);
+          expect(floor()).toHaveLength(2);
+          expect(db.salvageIntake.salvageId.find(landed)?.notice).toContain(
+            "Make room",
+          );
+          const spare = addGridCrate(db, shipId, "spare");
+          db.shipCargoContainer.id.update({
+            ...db.shipCargoContainer.id.find(spare)!,
+            x: 13,
+            y: -2,
+          });
+          step(0.1);
           step(2);
           expect(floor()).toHaveLength(0);
         }
         expect(route()).toBeNull();
         expect(peek()).toBeUndefined();
         expect(
-          [...db.inventoryItem.by_container.filter("tractor-crate")].reduce(
-            (n, row) => n + row.quantity,
-            0,
-          ),
+          [
+            ...db.inventoryItem.by_container.filter(
+              remote ? "spare" : "tractor-crate",
+            ),
+          ].reduce((n, row) => n + row.quantity, 0),
         ).toBe(remote ? 3 : 2);
         if (delivery === "hold") {
           const crate = db.shipCargoContainer.id.find("tractor-crate")!;

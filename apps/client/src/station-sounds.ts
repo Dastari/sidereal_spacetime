@@ -1,3 +1,4 @@
+import { stationSurface, wetFloor } from "@sidereal/render/floor-contact";
 import { createPortSounds, portDoor } from "./port-sounds";
 import { stationAcoustics } from "./room-acoustics";
 import { inHangarRoom } from "@sidereal/sim/station-pad";
@@ -149,6 +150,8 @@ export function createStationSounds(
     acoustic: ReturnType<typeof stationAcoustics> | undefined,
     surrounds: SoundState["surroundings"],
     paths: SoundPaths | undefined,
+    wear: StationMoment["wearByDeck"],
+    floorDeck = 0,
     heardOn: CompiledStation | undefined,
     movesUntil = 0,
     easedAt = 0,
@@ -485,6 +488,7 @@ export function createStationSounds(
     ways = [];
     cabins = [];
     acoustic = surrounds = undefined;
+    wear = undefined;
     paths = heardOn = undefined;
     movesUntil = 0;
     for (const map of [doors, lifts, stopped, drones, droneSaid]) map.clear();
@@ -505,6 +509,10 @@ export function createStationSounds(
         }
       return best;
     },
+    wet: (x: number, y: number, deck = floorDeck) =>
+      wetFloor(wear?.get(deck), x, y),
+    surface: (x: number, y: number, deck = floorDeck, wall = false) =>
+      heardOn && stationSurface(heardOn, deck, x, y, wall),
     onStair: () => stair,
     onLadder: () => ladder,
     loosePlates: port.plate,
@@ -520,6 +528,8 @@ export function createStationSounds(
         place = m.station.plan.id;
         loadAt = 0;
       }
+      wear = m.wearByDeck;
+      floorDeck = m.deck;
       if (heardOn !== m.station) {
         heardOn = m.station;
         const plan = planOf(m.station);

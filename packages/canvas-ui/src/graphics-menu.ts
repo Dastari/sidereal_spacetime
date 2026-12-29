@@ -40,9 +40,17 @@ export function drawGraphicsMenu(
     if (y > r.y) y += 20;
     y += drawSectionHeading(ui, { ...r, y, h: 18 }, title) + 12;
   };
+  const fixedSamples = backend?.state.active === "webgpu";
   if (quality)
-    y += drawQuality(ui, r, quality, localLimit, setLocalLimit, antialiasing);
-  else y += drawAntialiasingMenu(ui, { ...r, y }, antialiasing);
+    y += drawQuality(
+      ...([ui, r, quality, localLimit, setLocalLimit] as const),
+      ...([antialiasing, fixedSamples] as const),
+    );
+  else
+    y += drawAntialiasingMenu(
+      ...([ui, { ...r, y }, antialiasing] as const),
+      ...([undefined, fixedSamples] as const),
+    );
   heading("Image");
   const columns = r.w >= 520 ? 2 : 1;
   const w = (r.w - 28 * (columns - 1)) / columns;

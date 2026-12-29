@@ -7,7 +7,7 @@ import {
 } from "@sidereal/sim/passenger-admission";
 import { mayAboard } from "./ship-crew-access";
 import { pilot } from "./ship-mount-activation";
-import { fireCrew } from "./ship-fire";
+import { igniteAt, fireCrew } from "./ship-fire";
 /** Crew of somebody else's ship on the real module (#337): a passenger who may also use the cargo. */
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
@@ -1268,3 +1268,111 @@ test("only a gunner sees live shields aboard a shielded ship, with no generator 
   expect(edit(SHIP_ROLES.Pilot)).toBe("");
   expect(shields()).toEqual([]);
 });
+
+test("a guest can borrow only a holder bottle during a fire and the same cylinder goes home on departure", () => {
+  const { w, guest, db, shipId, theirs, run } = guestAboard();
+  const id = theirs.characterId;
+  const box = [...db.instanceInventoryBinding.by_instance.filter(shipId)].find(
+    (b) => b.placedObjectId.endsWith(":helm/extinguisher-holder"),
+  );
+  const home = box.containerId,
+    bottle = [...db.inventoryItem.by_container.filter(home)][0].id;
+  const { accessX: x, accessY: y } =
+    db.inventoryContainerScope.containerId.find(home);
+  const view = () => w.harness.viewContext(guest.auth);
+  const available = () =>
+    [...worldModule.ownReachableCargoContainers(view())].map((b) => b.id);
+  const take = (operationId: string) =>
+    run(guest.auth, (ctx) =>
+      worldModule.equipScopedCargoItem(ctx, {
+        operationId,
+        itemId: bottle,
+        sourceContainerId: home,
+        expectedSourceRevision:
+          ctx.db.inventoryContainerScope.containerId.find(home).revision,
+        expectedCharacterRevision:
+          ctx.db.inventoryState.characterId.find(id).revision,
+        expectedItemRevision:
+          ctx.db.inventoryItemMembership.itemId.find(bottle).revision,
+      }),
+    );
+  expect(
+    run(guest.auth, (ctx) => {
+      worldModule.claimInputControl(ctx, {});
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(id),
+        localX: x,
+        localY: y,
+      });
+    }),
+  ).toBe("");
+  expect(available()).toEqual([]);
+  expect(take("no-fire")).toMatch(/grant|access/i);
+  const light = () =>
+    expect(
+      run(w.operatorAuth, (ctx) => {
+        if (!igniteAt(ctx, shipId, x, y)) throw Error("No fire");
+      }),
+    ).toBe("");
+  light();
+  expect(available()).toEqual([home]);
+  expect(take("borrow")).toBe("");
+  expect(
+    run(guest.auth, (ctx) =>
+      worldModule.sprayExtinguisher(ctx, {
+        itemId: bottle,
+        expectedRevision: 0n,
+        aimAngle: 0,
+      }),
+    ),
+  ).toBe("");
+  const charge = db.weaponEnergy.itemId.find(bottle).energy;
+  expect(charge).toBeLessThan(1);
+  const fire = [...db.roomFire.by_ship.filter(shipId)][0];
+  expect(run(w.operatorAuth, (ctx) => ctx.db.roomFire.id.delete(fire.id))).toBe(
+    "",
+  );
+  expect(available()).toEqual([home]);
+  const membership = db.inventoryItemMembership.itemId.find(bottle);
+  expect(
+    run(guest.auth, (ctx) =>
+      worldModule.transferScopedCargoItem(ctx, {
+        operationId: "put-back",
+        itemId: bottle,
+        sourceContainerId: membership.rootContainerId,
+        expectedSourceRevision: ctx.db.inventoryContainerScope.containerId.find(
+          membership.rootContainerId,
+        ).revision,
+        destinationContainerId: home,
+        expectedDestinationRevision:
+          ctx.db.inventoryContainerScope.containerId.find(home).revision,
+        expectedItemRevision: membership.revision,
+        expectedCharacterRevision:
+          ctx.db.inventoryState.characterId.find(id).revision,
+        x: 0,
+        y: 0,
+        rotated: false,
+      }),
+    ),
+  ).toBe("");
+  expect(available()).toEqual([]);
+  light();
+  expect(take("borrow-again")).toBe("");
+  const visit = db.constructionPassengerVisit.characterId.find(id);
+  expect(
+    run(guest.auth, (ctx) =>
+      worldModule.returnShipPassenger(ctx, {
+        expectedVisitId: visit.visitId,
+        expectedRevision: visit.revision,
+        operationId: "leave",
+      }),
+    ),
+  ).toBe("");
+  expect(db.inventoryItem.id.find(bottle)).toMatchObject({
+    containerId: home,
+    characterId: "",
+    equipmentSlot: "",
+  });
+  expect(db.weaponEnergy.itemId.find(bottle).energy).toBe(charge);
+  expect(db.itemBinding.itemId.find(bottle)).toBeFalsy();
+}, 120000);

@@ -1,3 +1,4 @@
+import { drawLoadLight } from "./load-light";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
@@ -14,9 +15,11 @@ export interface LoadBarProps {
   readonly stopped?: boolean;
   /** One line above the bar and one below, for low windows. */
   readonly compact?: boolean;
+  /** Return the sweep area for a separate animation clock. */
+  readonly stepped?: boolean;
 }
 
-const { colors, motion, surface } = uiTheme;
+const { colors, surface } = uiTheme;
 const DETAIL = 16;
 const BAR_PX = { full: 18, compact: 12 };
 /** The height `drawLoadBar` uses, to leave room for it. */
@@ -78,7 +81,9 @@ export function drawLoadBar(ui: CanvasUI, r: Rect, props: LoadBarProps) {
     w: bar.w - 6,
     h: bar.h - 6,
   };
-  const filled = inner.w * fraction;
+  const filled =
+      inner.w * (props.stepped ? loadPercent(fraction) / 100 : fraction),
+    span = Math.max(60, inner.w * 0.16);
   if (filled > 1) {
     chamfer(ui, { ...inner, w: filled }, inner.h / 2, 0);
     const fill = c.createLinearGradient(inner.x, 0, inner.x + filled, 0);
@@ -89,24 +94,21 @@ export function drawLoadBar(ui: CanvasUI, r: Rect, props: LoadBarProps) {
     c.fillStyle = fill;
     c.fill();
     c.shadowBlur = 0;
-    if (!stopped && !ui.still()) {
-      // A light runs along the full part, so a long step still looks alive.
+    if (!stopped && !ui.still() && !props.stepped) {
       c.clip();
-      const span = Math.max(60, inner.w * 0.16);
-      const at =
-        inner.x -
-        span +
-        ((performance.now() / motion.pulse) % 1) * (filled + span * 2);
-      const light = c.createLinearGradient(at, 0, at + span, 0);
-      light.addColorStop(0, alpha(colors.text, 0));
-      light.addColorStop(0.5, alpha(colors.text, 0.75));
-      light.addColorStop(1, alpha(colors.text, 0));
-      c.fillStyle = light;
-      c.fillRect(at, inner.y, span, inner.h);
+      drawLoadLight(
+        c,
+        inner.x,
+        inner.y,
+        filled,
+        inner.h,
+        span,
+        performance.now(),
+      );
     }
   }
   c.restore();
-  if (!stopped) ui.wake(ui.still() ? 250 : 33);
+  if (!stopped) ui.wake(props.stepped ? 120 : ui.still() ? 250 : 33);
   y += bar.h + (compact ? 5 : 9);
 
   if (!compact) {
@@ -133,4 +135,6 @@ export function drawLoadBar(ui: CanvasUI, r: Rect, props: LoadBarProps) {
         width: r.w,
       },
     );
+  if (props.stepped && filled > 1 && !stopped && !ui.still())
+    return { rect: { ...inner, w: filled }, span };
 }

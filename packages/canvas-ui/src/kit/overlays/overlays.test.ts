@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { drawActionTip } from "./action-tip";
+import { drawActionTip, overActionTip } from "./action-tip";
 import type { CanvasUI } from "../../toolkit";
 import { kitFixture } from "../test-fixture";
 import {
@@ -638,7 +638,12 @@ test("the count opens the other actions without triggering the first one", () =>
       ],
     }),
   );
+  f.pointer("pointermove", box.x + box.w + 6, box.y);
+  expect(overActionTip(f.ui, "tip", id, box)).toBe(true);
+  f.pointer("pointermove", 800, 600);
+  expect(overActionTip(f.ui, "tip", id, box)).toBe(false);
   f.click("tip-more-one");
+  expect(overActionTip(f.ui, "tip", id, box)).toBe(true);
   expect(choose).not.toHaveBeenCalled();
   allowed = false;
   f.paint();

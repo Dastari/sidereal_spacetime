@@ -3,7 +3,7 @@ import {
   deliverFreight,
   dropIntake,
   startIntake,
-  useIntake,
+  routePile,
 } from "./salvage-intake";
 import { mayAboard } from "./ship-crew-access";
 /**
@@ -145,13 +145,13 @@ export function collectSalvage(
     if (no) why = no;
     else if (busy.has(id)) why = "The beam still has something";
     else if (
-      !useIntake() &&
+      !routePile(salvageId) &&
       hullBetween(ctx, pose.systemId, { x, y }, pile, shipId)
     )
       why = "A hull is in the way";
     else {
       const micros = Math.round((EXTRA_S + apart / SPEED_MS) * 1e6);
-      const endMicros = useIntake()
+      const endMicros = routePile(salvageId)
         ? startIntake(
             ctx,
             { shipId, salvageId, mountId: id, characterId: actor.id },
@@ -220,10 +220,12 @@ export function stepShipSalvageBeams(ctx: Context) {
       continue;
     }
     const route = ctx.db.salvageIntake?.salvageId.find(salvageId);
+    let crateId: string | undefined;
     if (route) {
       const result = advanceIntake(ctx, route, binding, pose);
       if (result === "drop" || result === "landed") end();
-      if (result !== "ready") continue;
+      if (typeof result === "object") crateId = result.crateId;
+      else if (result !== "ready") continue;
     }
     if (beam.endMicros > now || left <= 0) continue;
     const { moved, done } = collectPile(
@@ -235,6 +237,7 @@ export function stepShipSalvageBeams(ctx: Context) {
         actorId: beam.characterId,
       },
       left,
+      crateId,
     );
     left -= moved;
     if (!done) continue;

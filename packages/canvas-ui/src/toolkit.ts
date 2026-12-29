@@ -566,7 +566,7 @@ interface SurfaceTexture {
   getContext: () => unknown;
   scaleTo: (width: number, height: number) => void;
   /** Send the canvas to the graphics card, or only `part` of it, in pixels. */
-  send: (part?: Rect) => void;
+  send: (part?: Rect, bottomUp?: Uint8ClampedArray) => void;
   dispose: () => void;
   hasAlpha: boolean;
 }
@@ -1347,8 +1347,14 @@ export class CanvasUI {
   /** Draws a part of the interface that can later be painted again without the rest: see
    * `repaint`. `draw` reads what it shows anew each time and says where it stands only by its own
    * ink. `wake` inside of it wakes only this part. */
-  piece(id: string, draw: () => void) {
-    const begin = !this.widget && this.ink?.setting();
+  piece(
+    id: string,
+    draw: () => void,
+    /** For a fixed, opaque inset only. All changing pixels must lie inside
+     * this rectangle, already intersected with any enclosing scroll clip. */
+    opaque?: Rect,
+  ) {
+    const begin = !this.widget && this.ink?.setting(opaque);
     if (!begin) return draw();
     const { hits, panels } = this,
       regions = (this.passiveRegions ??= []),
@@ -1407,18 +1413,46 @@ export class CanvasUI {
         return widget;
     return undefined;
   }
+  private inset?: CanvasRenderingContext2D | null;
   private paintPiece(widget: Widget, now: number) {
     const { ink, hits, panels } = this,
       regions = (this.passiveRegions ??= []);
     // A press in progress or an open menu counts its controls from the start of the list.
     if (!ink || this.hasOverlay() || this.leaving?.length) return false;
-    // It is drawn twice: to see what differs, and at these places.
-    const draw = () => {
+    // Only a fixed inset can skip the first draw to measure what differs.
+    let pixels: Uint8ClampedArray | undefined;
+    const draw = (area?: Rect) => {
       this.hits = [];
       this.panels = [];
       this.passiveRegions = [];
       this.overlayQueue = [];
-      widget.draw();
+      if (!area || typeof document === "undefined" || !document.createElement)
+        return widget.draw();
+      // A copy from the full GPU canvas, even for just a few rows, can
+      // synchronise the entire frame. Paint the opaque inset at upload
+      // size in CPU memory, bottom up as the texture expects it.
+      const scratch = (this.inset ??= document
+        .createElement("canvas")
+        .getContext("2d", { willReadFrequently: true, alpha: false }));
+      if (!scratch) return widget.draw();
+      const { x, y, w, h } = area;
+      if (scratch.canvas.width !== w) scratch.canvas.width = w;
+      if (scratch.canvas.height !== h) scratch.canvas.height = h;
+      const panel = this.ctx;
+      const [sx, , , sy, tx, ty] = widget.begin.at;
+      this.ctx = scratch;
+      scratch.save();
+      try {
+        scratch.setTransform(sx, 0, 0, -sy, tx - x, y + h - ty);
+        widget.draw();
+        pixels = scratch.getImageData(0, 0, w, h).data;
+      } finally {
+        scratch.restore();
+        this.ctx = panel;
+      }
+      // Keep the panel current for subsequent window moves and overlays.
+      panel.setTransform(1, 0, 0, -1, x, y + h);
+      panel.drawImage(scratch.canvas, 0, 0);
     };
     widget.due = undefined;
     this.widget = widget;
@@ -1472,7 +1506,7 @@ export class CanvasUI {
     const layer: SurfaceLayer["layer"] | undefined = this.surface?.layer;
     if (layer?.bands && again.ink)
       layer.bands = widenBands(layer.bands, again.ink);
-    for (const area of again.changed) this.send(this.texture, area);
+    for (const area of again.changed) this.send(this.texture, area, pixels);
     if (again.changed.length) this.textureUploadCount++;
     return true;
   }
@@ -1484,10 +1518,12 @@ export class CanvasUI {
   }
   private updateCursor() {
     const cursors = gameCursors();
-    // A locked pointer has no cursor; camera modes that lock it never show one.
+    // A locked pointer has no cursor; camera modes that lock it never show one. Nor does a view
+    // that is being turned with the button held.
     if (
-      typeof document !== "undefined" &&
-      document.pointerLockElement === this.canvas
+      this.canvas.dataset?.viewTurning !== undefined ||
+      (typeof document !== "undefined" &&
+        document.pointerLockElement === this.canvas)
     ) {
       this.canvas.style.cursor = "none";
       return;
@@ -2787,8 +2823,13 @@ export class CanvasUI {
     this.markPaintCount++;
     for (const part of changed) this.send(texture, part);
   }
-  private send(texture: SurfaceTexture, part: Rect) {
-    texture.send(part);
+  private send(
+    texture: SurfaceTexture,
+    part: Rect,
+    pixels?: Uint8ClampedArray,
+  ) {
+    if (pixels) texture.send(part, pixels);
+    else texture.send(part);
     if (texture === this.texture)
       this.panelPixels = (this.panelPixels ?? 0) + part.w * part.h;
     else this.markPixels = (this.markPixels ?? 0) + part.w * part.h;

@@ -1,3 +1,4 @@
+import { layScrap, stageParcel } from "./salvage";
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
 import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
@@ -20,7 +21,8 @@ import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { ownStationBerths } from "./station-docking";
 import { setUpShelves } from "./station-economy";
-import { placeOnStation } from "./station-plan-host";
+import { crateOnGrid } from "./ship-stores-fit";
+import { placeOnStation, returnToShip } from "./station-plan-host";
 import { stepYard, visibleYardShips } from "./station-yard";
 import { changeMoney } from "./wallet";
 import { ownYardOffers } from "./yard-sale";
@@ -34,7 +36,7 @@ let me: string, wren: string;
 const db = () => world.harness.db as any;
 const run = <T>(f: (ctx: any) => T) =>
   world.harness.withReducerTx(session.auth, f);
-const operator = (f: (ctx: any) => void) =>
+const operator = <T>(f: (ctx: any) => T) =>
   world.harness.withReducerTx(world.operatorAuth, f);
 const [curlew, telfer] = YARD_SHIPS as [string, string, string];
 const price = yardShip(curlew)!.price;
@@ -242,6 +244,61 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
     const purse = ctx.db.stationEconomy.stationId.find(STATION);
     ctx.db.stationEconomy.stationId.update({ ...purse, purse: 24_000n });
   });
+  const parcel = operator((ctx) => {
+    layScrap(
+      ctx,
+      {
+        sourceId: "waiting",
+        systemId: "test",
+        x: 100,
+        y: 100,
+        sourceName: "Scrap",
+        theme: "",
+        debris: "hull:400",
+      },
+      { "iron-ingot": 3 },
+      24,
+    );
+    const pile = [...ctx.db.salvageContainer.by_system.filter("test")].find(
+      (p) => p.sourceId === "waiting",
+    )!;
+    const deck = [...ctx.db.constructionDeck.by_instance.filter(small)][0]!;
+    return stageParcel(ctx, pile.id, small, deck.id, [1, 1]);
+  });
+  // A crate carried off at the hatch is not part of the ship sold to the yard.
+  const buyer = db().character.id.find(me),
+    visit = db().stationVisit.characterId.find(me);
+  const held = run((ctx) => {
+    const id = crateOnGrid(
+      ctx,
+      wren,
+      [{ sizeClass: "cargo-crate-quarter", label: "Hand luggage" }],
+      true,
+    )!;
+    const root = ctx.db.inventoryContainerScope.containerId.find(id);
+    expect(
+      returnToShip(ctx, me, { shipId: wren, x: root.accessX, y: root.accessY }),
+    ).toBe(true);
+    worldModule.liftLoad(ctx, { kind: "crate", id });
+    return id;
+  });
+  const ashore = () =>
+    operator((ctx) =>
+      expect(
+        placeOnStation(ctx, me, STATION, {
+          deck: visit.deck,
+          x: buyer.localX,
+          y: buyer.localY,
+        }),
+      ).toBe(true),
+    );
+  ashore();
+  operator((ctx) =>
+    expect(returnToShip(ctx, me, { shipId: small, x: 0, y: 0 })).toBe(true),
+  );
+  expect(db().shipCargoContainer.id.find(held).shipId).toBe(small);
+  ashore();
+  expect(db().shipCargoContainer.id.find(held).shipId).toBe("");
   const { credits: worth, refusal } = offer(small);
   expect(refusal).toBe("");
   expect(worth).toBeGreaterThan(5_000n);
@@ -307,7 +364,9 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
       r.quantity,
     ]),
   );
+  expect(db().salvageContainer.id.find(parcel)).toBeFalsy();
   expect(waits).toMatchObject({
+    "iron-ingot": 3,
     ...{ "patch-kit": 5, "alloy-sheet": 4, "pressure-seal": 1 },
     ...REPAIR_RECIPES["repair-drone"].inputs,
     ...{ [cover!.id]: 1, "copper-cathode": 7, "shield-emitter": 1 },
@@ -326,6 +385,12 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
   expect(db().stationVisit.characterId.find(me).returnShipId).toBe(other);
   expect(db().worldAdmission.characterId.find(me).shipId).toBe(other);
 
+  expect(db().crewCarry.characterId.find(me)?.subjectId).toBe(held);
+  expect(db().shipCargoContainer.id.find(held)?.shipId).toBe("");
+
+  operator((ctx) => expect(returnToShip(ctx, me)).toBe(true));
+  expect(db().shipCargoContainer.id.find(held)?.shipId).toBe(other);
+  ashore();
   // Nothing of it stays behind but the books, and the world goes on without it.
   world.stepWorldTicks(60);
   // (The mark of its parts stays, so that no process goes on with rows it kept: one short row.)

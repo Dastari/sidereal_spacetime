@@ -48,6 +48,7 @@ export function receivingDoor(
   logic: ShipLogicModel | null,
   crate?: P2,
   catalog?: PrefabComponentCatalog,
+  throughDoor?: string,
 ) {
   const grids = prefabCargoGrids(doc);
   const local = planToShipMetres(doc);
@@ -73,6 +74,7 @@ export function receivingDoor(
       ways.set(other, [{ id, at: [...at] }, ...way]);
     }
   const candidates = eva.entries.flatMap((entry) => {
+    if (throughDoor && throughDoor !== entry.id) return [];
     const way = entry.room && ways.get(entry.room);
     if (!way) return [];
     const chamber = logic.chambers.find((c) => c.room === entry.room);

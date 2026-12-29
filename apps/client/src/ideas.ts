@@ -24,7 +24,7 @@ export interface Surroundings {
   /** The ship can cut rock. */
   readonly laser: boolean;
   /** Only aboard an own ship with a helm. */
-  readonly flight?: () => { seated: boolean; key: string };
+  readonly flight?: () => { seated: boolean; key: string; mouse?: boolean };
   readonly jobs: readonly {
     readonly jobId: string;
     readonly readyMicros: bigint;
@@ -102,7 +102,9 @@ function flightHint(
   if (!flight) return undefined;
   return {
     get text() {
-      const { seated, key } = flight();
+      const { seated, key, mouse } = flight();
+      if (mouse && !seated)
+        return `Point at the helm and press ${key}${mining ? " to mine" : ""}.`;
       if (mining)
         return seated
           ? "Point at a rock to see what you can mine."

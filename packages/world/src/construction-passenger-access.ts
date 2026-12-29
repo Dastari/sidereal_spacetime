@@ -1,3 +1,4 @@
+import { returnFireLoan } from "./fire-loan";
 import { endShipAutopilot } from "./ship-autopilot-order";
 import type { Identity } from "spacetimedb";
 import type world from "./index";
@@ -131,16 +132,12 @@ export function endOtherTrips(
 
 /** Stepping ashore or into space ends deck authority, but keeps the trip. */
 export function finishPassengerVisit(
-  db: Pick<
-    ReducerCtx<InferSchema<typeof world>>["db"],
-    | "constructionPassengerVisit"
-    | "constructionPassengerGrant"
-    | "shipAutopilot"
-    | "shipTransit"
-  >,
+  ctx: ReducerCtx<InferSchema<typeof world>>,
   visit: Infer<typeof constructionPassengerVisit.rowType>,
   continueTrip = false,
 ) {
+  const { db } = ctx;
+  returnFireLoan(ctx, visit);
   if (
     db.shipAutopilot?.shipId.find(visit.shipId)?.orderedBy === visit.characterId
   )

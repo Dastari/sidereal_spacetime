@@ -69,15 +69,15 @@ export function loadInDoorway(
       size = spec && cargoFootprintForRotation(spec, crate.quarterTurns);
     if (!size) continue;
     const [x, y] = planToShipMetres(binding.doc)([crate.x, crate.y]);
+    // Only the leaf plane is swept. The deeper crew safety zone
+    // would stop the lock beside a legal crate in an adjacent cell.
+    const dx =
+      Math.max(x - size.height, Math.min(x, door.center[0])) - door.center[0];
+    const dy =
+      Math.max(y, Math.min(y + size.width, door.center[1])) - door.center[1];
     if (
-      inDoorway(
-        door,
-        [
-          Math.max(x - size.height, Math.min(x, door.center[0])),
-          Math.max(y, Math.min(y + size.width, door.center[1])),
-        ],
-        0,
-      )
+      Math.abs(dx * door.normal[0] + dy * door.normal[1]) < 1e-6 &&
+      Math.abs(dx * door.along[0] + dy * door.along[1]) < door.span / 2
     )
       return true;
   }
