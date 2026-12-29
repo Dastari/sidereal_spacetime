@@ -168,6 +168,23 @@ test("the first screen and glass draw precede duplicate lamp finishes, without d
   ]);
 });
 
+test("firstFinishes puts helm-finishes batches ahead of repeats even when they share a material", () => {
+  const solid = {},
+    hatch = {},
+    helmFinish = {};
+  const meshes = [
+    { subMeshes: [{ effect: solid }] },
+    { subMeshes: [{ effect: solid }] },
+    { subMeshes: [{ effect: hatch }] },
+    { subMeshes: [{ effect: solid }], metadata: { helmBatch: true } },
+    { subMeshes: [{ effect: hatch }], metadata: { helmBatch: true } },
+    { subMeshes: [{ effect: helmFinish }], metadata: { helmBatch: true } },
+  ] as unknown as Parameters<typeof firstFinishes>[0];
+  expect(firstFinishes(meshes).map((m) => meshes.indexOf(m))).toEqual([
+    3, 4, 5, 0, 2, 1,
+  ]);
+});
+
 test("strip-light samples keep a capped shader for each receiver group without turning on the flight bank", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);
