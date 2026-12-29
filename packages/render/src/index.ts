@@ -123,6 +123,7 @@ import {
 import { isMassive } from "@sidereal/sim/rock-carving";
 import { createMagazineStock } from "./magazine-stock";
 import { createCabinLife } from "./cabin-life";
+import { createRoomFire } from "./room-fire";
 import { createShipCupboards } from "./ship-cupboards";
 import { createShipRacks } from "./ship-racks";
 import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
@@ -657,6 +658,8 @@ export type SceneState = {
   /** Voxel crew: the r001 item in the authoritative hand (its inventory definition's crewItemId);
    * null = empty hand, omitted = follow the cosmetic weapon (previews). */
   heldItem?: string | null;
+  /** What is left in a held extinguisher, 0 to 1. */
+  heldCharge?: { amount: number; broken?: boolean };
   /** The local character's id (combat actions of this body drive the local crew). */
   selfCharacterId?: string;
   /** Moments of handheld weapon effects, for sound. */
@@ -872,6 +875,8 @@ export interface WorldOptions {
       | undefined;
     /** `visible_ship_lamps`: front lights and spot lights that shine, the player's own ship as well. */
     lamps?: () => ReadonlyMap<string, ShipLampState>;
+    /** Fires, their marks, the holders of extinguishers and who sprays (`visible_fire_scene`). */
+    fireScene?: () => readonly import("@sidereal/sim/ship-fire").FireSceneRow[];
     /** Where the pilot points the spot light now, ship-local, while it is on. Once a frame. */
     aimSpot?: (heading: number) => void;
     /** Other players' ships from the accepted `visible_ship_*` views (exterior only). */
@@ -2185,7 +2190,11 @@ async function buildWorld(
         shipLamps.hasHalo,
       );
     const lit = shipLamps.update(
-      [...lampSources.lamps(shownLamps(lamps)), ...carriedLamps()],
+      [
+        ...lampSources.lamps(shownLamps(lamps)),
+        ...carriedLamps(),
+        ...roomFire.lamps(),
+      ],
       function* () {
         yield* lampSources.hulls(ships);
         yield* environment.lampRocks(rocks);
@@ -3221,6 +3230,36 @@ async function buildWorld(
         })
       : undefined;
   let cabinLife = mountCabinLife();
+  /** What burns on the deck the player stands on. */
+  const fireRows = () => {
+    const rows = options.sharedWorld?.fireScene?.(),
+      here = options.station?.id ?? options.construction?.instanceId;
+    return rows?.filter(
+      (row) =>
+        (row.stationId || row.shipId) === here &&
+        (!row.deckId || row.deckId === state.constructionDeckId),
+    );
+  };
+  const selfId = () => state.selfCharacterId ?? "self";
+  const sprays = (characterId: string) =>
+    !!fireRows()?.some(
+      (row) => row.kind === "spray" && row.characterId === characterId,
+    );
+  /** The end of the horn in somebody's hands. */
+  const hornOf = (characterId: string) =>
+    (characterId === selfId()
+      ? heldItem?.muzzle()
+      : remoteCrew?.muzzleOf(characterId)
+    )?.position;
+  const roomFire = createRoomFire(
+    scene,
+    vesselRoot,
+    () => walkingElevation,
+    () => {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    },
+  );
   /** The own character and the crewmates in sight. Ship metres. */
   const bodiesOnDeck = () => [
     ...(state.eva ? [] : [{ x: displayed.localX, y: displayed.localY }]),
@@ -3887,7 +3926,7 @@ async function buildWorld(
           : movementHeading === undefined
             ? undefined
             : movementHeading + avatar.rotation.y,
-        combat: !over && (state.combat?.active ?? false),
+        combat: !over && ((state.combat?.active ?? false) || sprays(selfId())),
         crouching:
           ((!!state.crouched && !state.combat?.active) || !!state.kneeling) &&
           !eva,
@@ -4329,6 +4368,38 @@ async function buildWorld(
           bodies: cabinShown && vesselPresented ? bodiesOnDeck() : undefined,
           shows: (x, y) => roomShown(x, y, false),
           power: (prefabView?.unlitRooms?.() ?? 0) < 0.5,
+          still: !!state.reducedMotion,
+        },
+        dt,
+      )
+    ) {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    }
+    const burning = cabinShown || stationVessel ? fireRows() : undefined;
+    const { heldCharge } = state;
+    heldItem?.setExtinguisher(
+      sprays(selfId()),
+      heldCharge?.amount,
+      heldCharge?.broken,
+    );
+    remoteCrew?.setSprays(
+      new Set(
+        burning?.flatMap((row) =>
+          row.kind === "spray" ? [row.characterId] : [],
+        ),
+      ),
+    );
+    if (
+      roomFire.update(
+        {
+          rows: vesselPresented ? burning : undefined,
+          shows: (x, y) => roomShown(x, y, false),
+          wall: wallAhead,
+          me: state.eva
+            ? undefined
+            : { x: displayed.localX, y: displayed.localY },
+          muzzle: hornOf,
           still: !!state.reducedMotion,
         },
         dt,
@@ -5253,6 +5324,12 @@ async function buildWorld(
       void prepareDrawsAhead(
         scene,
         damageSamples,
+        () => !scene.isDisposed,
+        "ship-bank",
+      );
+      void prepareDrawsAhead(
+        scene,
+        roomFire.prepare(),
         () => !scene.isDisposed,
         "ship-bank",
       );
@@ -7150,6 +7227,7 @@ async function buildWorld(
     dispose() {
       if (disposed) return;
       disposed = true;
+      roomFire.dispose();
       stopLateFurniture();
       stopLateFiles();
       interiorScope?.dispose();

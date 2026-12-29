@@ -18,6 +18,11 @@ import {
   type CrewItemDefinition,
   type CrewItemHolster,
 } from "@sidereal/content/crew-items";
+import {
+  createExtinguisherHold,
+  isExtinguisher,
+  SPRAY_CLASS,
+} from "./extinguisher-hold";
 import { createVoxelItemVisual } from "../equipment/voxel-items";
 import type { createVoxelCrewVisual } from "./voxel-crew";
 import type { VoxelCrewAction } from "@sidereal/content/crew-voxel-bundle";
@@ -314,6 +319,8 @@ interface Held {
   strap?: ReturnType<typeof createSlingStrap>;
   /** Lamps that follow what the gun does, for items that come with light keys. */
   lamp?: LampLight;
+  /** Tips up and swings its horn out while it sprays. */
+  extinguisher?: ReturnType<typeof createExtinguisherHold>;
 }
 
 /** Presentation only. The selected item moves directly between the two
@@ -339,6 +346,9 @@ export function createVoxelHeldItem(
   let lodGeneration = 0;
   let lodPending = false;
   let spent = false;
+  /** Of an extinguisher: whether it sprays, and what is left in it. */
+  let spraying = false,
+    left = { amount: 1, broken: false };
   const loadVisual = options.loadVisual ?? createVoxelItemVisual;
   const createVisual: typeof createVoxelItemVisual = async (...args) => {
     const visual = await loadVisual(...args);
@@ -622,9 +632,25 @@ export function createVoxelHeldItem(
       held.lamp.setEmpty(spent);
       held.lamp.bind(visual.root);
     }
+    bindExtinguisher(held);
     if (options.resting) stowed = resting(item);
     attach(held);
   };
+  function bindExtinguisher(h: Held) {
+    if (!isExtinguisher(h.item.id)) return;
+    h.extinguisher = createExtinguisherHold(h.visual.root);
+    h.extinguisher.fill(left.amount, left.broken);
+  }
+  function stepExtinguisher(h: Held) {
+    if (!h.extinguisher || h.phase !== "held" || travel.active) return;
+    const cls = spraying ? SPRAY_CLASS : null;
+    if (h.cls !== cls) crew.setArmedClass((h.cls = cls), h.fit?.stock);
+    h.extinguisher.step(
+      spraying,
+      Math.min(0.1, scene.getEngine().getDeltaTime() / 1000),
+      h.place?.rotation ?? Quaternion.Identity(),
+    );
+  }
   const observer = scene.onBeforeRenderObservable.add(updateLod);
   function updateLod() {
     if (!held || lodPending || disposed) return;
@@ -656,6 +682,7 @@ export function createVoxelHeldItem(
         current.visual.dispose();
         current.visual = visual;
         current.lod = lod;
+        bindExtinguisher(current);
         if (against && slung && (lod === "lod1" || slungLod === "lod0")) {
           // Coming nearer or going away must not shift it on the back.
           Object.assign(current, { against, slung, slungLod });
@@ -685,14 +712,19 @@ export function createVoxelHeldItem(
       }
     }
     step();
-    if (held) stepReload(held);
+    if (held) {
+      stepReload(held);
+      stepExtinguisher(held);
+    }
     updateSupport();
   });
   function updateSupport() {
     // The rig applies its own animated contact windows after clip evaluation.
     held?.visual.setSightDeployed(crew.raisedSight);
     crew.setSupportTarget(
-      held?.phase === "held" ? held.visual.supportTarget : null,
+      held?.phase === "held" && (held.extinguisher?.raised ?? 1) > 0.4
+        ? held.visual.supportTarget
+        : null,
     );
   }
   /** How far the body is into changing the magazine. */
@@ -801,6 +833,13 @@ export function createVoxelHeldItem(
     setEmpty(empty: boolean) {
       spent = empty;
       held?.lamp?.setEmpty(empty);
+    },
+    /** An extinguisher sprays, and so much is left in it, 0 to 1. */
+    setExtinguisher(sprays: boolean, amount = 1, broken = false) {
+      spraying = sprays;
+      if (left.amount === amount && left.broken === broken) return;
+      left = { amount, broken };
+      held?.extinguisher?.fill(amount, broken);
     },
     /** Armed reload clip with the item's reload part clip (magazine drop / cell swap). */
     reload() {
