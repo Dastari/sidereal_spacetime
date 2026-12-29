@@ -308,7 +308,7 @@ export function setStationCrane(
   const at = craneDesks(place.station).find((d) => d.craneId === crane.id);
   if (
     !at ||
-    upOnGantryM(place) > 0.6 ||
+    Math.abs(upOnGantryM(place)) > 0.6 ||
     !canReachStationFixture(
       stationFrame(ctx, place, place),
       place.stationId,

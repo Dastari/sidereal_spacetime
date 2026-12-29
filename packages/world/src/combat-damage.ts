@@ -18,7 +18,8 @@
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import { shipPart, updatePart } from "./ship-parts-kept";
 import { weaponPassesOver } from "./developer-safety";
-import { stationDeckOf } from "./station-visit";
+import { stationDeckOf, stationStructureOf } from "./station-visit";
+import { stationDeckElevation } from "@sidereal/sim/station-structure";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { SenderError, t } from "spacetimedb/server";
 import { investigate } from "./station-witness";
@@ -47,6 +48,7 @@ import {
   availabilityLoss,
   catalogDamageStates,
   characterArmorMitigation,
+  characterBeamTarget,
   componentDamageState,
   componentHitDamage,
   freshVitals,
@@ -137,7 +139,15 @@ export function characterTargets(
   };
   const own = ctx.db.constructionLocation.characterId.find(actor.id);
   const stationDeck = stationDeckOf(ctx, actor.id);
-  // On a station somebody may stand on a platform of the same deck.
+  const visit = stationDeck
+    ? ctx.db.stationVisit.characterId.find(actor.id)
+    : undefined;
+  const station = visit ? stationStructureOf(ctx, visit.stationId) : undefined;
+  const deckElevationM =
+    station && visit
+      ? stationDeckElevation(station.plan, visit.deck)
+      : undefined;
+  // On a station somebody may stand on a platform or lower stair of the same deck.
   const feet = (id: string) =>
     stationDeck ? (ctx.db.stationVisit.characterId.find(id)?.z ?? 0) : 0;
   const from = feet(actor.id);
@@ -163,7 +173,17 @@ export function characterTargets(
       other,
       ctx.timestamp.microsSinceUnixEpoch,
     );
-    targets.push({ id: other.id, x, y, topM: topM + feet(other.id) - from });
+    targets.push(
+      characterBeamTarget(
+        other.id,
+        x,
+        y,
+        topM,
+        feet(other.id),
+        from,
+        deckElevationM,
+      ),
+    );
   }
   return targets;
 }
