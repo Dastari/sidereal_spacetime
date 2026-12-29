@@ -3,6 +3,7 @@
  * `{speaker}` are names, `{shelves}` is what the counter of the speaker is out of. There is no other markup, so text can carry no code and no address.
  */
 export const LINK_KINDS = [
+  "skill",
   "item",
   "quest",
   "place",

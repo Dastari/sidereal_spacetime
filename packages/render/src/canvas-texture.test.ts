@@ -51,3 +51,41 @@ it("skips zero-sized rects and clamps fractional partial uploads to canvas bound
   );
   expect(copyExternalImageToTexture).toHaveBeenCalledTimes(1);
 });
+
+it("uploads just the first marker to a fresh texture, bottom row first", () => {
+  const writeTexture = vi.fn(),
+    update = vi.fn();
+  const texture = {
+    isReady: false,
+    _hardwareTexture: { underlyingResource: { format: "rgba8unorm" } },
+  };
+  const getImageData = vi.fn(() => ({
+    data: new Uint8ClampedArray([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),
+  }));
+  const fake = Object.assign(Object.create(CanvasTexture.prototype), {
+    getInternalTexture: () => texture,
+    getContext: () => ({
+      canvas: { width: 3000, height: 1000 },
+      getContextAttributes: () => ({ willReadFrequently: true }),
+      getImageData,
+    }),
+    _getEngine: () => ({
+      isWebGPU: true,
+      _device: { queue: { writeTexture } },
+    }),
+    update,
+  }) as CanvasTexture;
+  fake.send({ x: 80, y: 65, w: 1, h: 3 });
+  expect(update).not.toHaveBeenCalled();
+  expect(texture.isReady).toBe(true);
+  expect(getImageData).toHaveBeenCalledWith(80, 65, 1, 3);
+  expect(writeTexture).toHaveBeenCalledWith(
+    {
+      texture: texture._hardwareTexture.underlyingResource,
+      origin: { x: 80, y: 932 },
+    },
+    new Uint8ClampedArray([9, 10, 11, 12, 5, 6, 7, 8, 1, 2, 3, 4]),
+    { bytesPerRow: 4 },
+    { width: 1, height: 3 },
+  );
+});

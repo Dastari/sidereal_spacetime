@@ -147,6 +147,11 @@ it("opens the goods when they are asked for, and leaving them ends the talk", as
 });
 it("turns links into things, places and money, and never fails on one", () => {
   const link = (text: string) => talkParts(text, host)[0];
+  expect(link("{skill:half-load|reload}")).toMatchObject({
+    label: "reload",
+    link: { kind: "skill", node: { name: "Half Load" } },
+  });
+  expect(link("{skill:gone|old}")).toBe("old");
   expect(link("{item:medkit}")).toMatchObject({ link: { kind: "item" } });
   expect(link("{money:credits:600}")).toMatchObject({ label: "600 cr" });
   expect(link("{faction:federation}")).toMatchObject({ label: "Orion Crest" });
