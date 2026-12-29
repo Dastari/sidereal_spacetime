@@ -10,11 +10,13 @@ type Message =
 let ctx: OffscreenCanvasRenderingContext2D,
   bar: OffscreenCanvasRenderingContext2D;
 let lamps: Lamp[],
-  span = 0;
-function draw(time: number) {
-  const { width, height } = ctx.canvas;
+  span = 0,
+  width = 0,
+  height = 0;
+function draw() {
+  const time = performance.now();
   ctx.clearRect(0, 0, width, height);
-  ctx.shadowBlur = 9;
+  ctx.shadowBlur = 4.5;
   ctx.shadowColor = "#39dfff";
   ctx.fillStyle = "#b5ffff";
   for (const lamp of lamps) {
@@ -26,17 +28,25 @@ function draw(time: number) {
     bar.clearRect(0, 0, w, h);
     drawLoadLight(bar, 0, 0, w, h, span, time);
   }
-  requestAnimationFrame(draw);
+  // A busy game renderer can hold up frame callbacks in both threads.
+  // Sample the clock at most 25 times a second, with no catch-up work.
+  setTimeout(draw, 40);
 }
 self.onmessage = ({ data }: MessageEvent<Message>) => {
   if ("grid" in data) {
     ctx = data.grid.getContext("2d")!;
     bar = data.bar.getContext("2d")!;
   } else if ("lamps" in data) {
-    ctx.canvas.width = data.w;
-    ctx.canvas.height = Math.ceil(data.h / 2);
-    if (!lamps) requestAnimationFrame(draw);
+    // Only the soft lights use a smaller backing store. Their coordinates
+    // still match the full-size sky, including on odd-sized viewports.
+    width = data.w;
+    height = data.h / 2;
+    ctx.canvas.width = Math.ceil(width / 2);
+    ctx.canvas.height = Math.ceil(height / 2);
+    ctx.scale(ctx.canvas.width / width, ctx.canvas.height / height);
+    const first = !lamps;
     lamps = data.lamps;
+    if (first) draw();
   } else if ("strip" in data) {
     span = data.span;
     const w = Math.round(data.strip.w),
