@@ -252,14 +252,17 @@ export const BEFORE_LIGHTS = `
     if (broken>0.001) {
       V4 blow=surfMap(m*0.75+own,${layer("damage")},dmx*0.75,dmy*0.75);
       F limit=1.0-broken*mix(0.3,0.52,surfStep(0.35,0.65,wide*0.6+masks.r*0.4));
-      F into=blow.b-limit; F fuzzy=0.008+3.0*(length(dmx)+length(dmy));
+      // Never the same outline twice: the paint breaks where it is weak.
+      F into=blow.b-limit+(chips.a-0.5)*0.09+(masks.g-0.5)*0.07; F fuzzy=0.008+3.0*(length(dmx)+length(dmy));
       torn=surfStep(0.0-fuzzy,fuzzy,into);
-      lip=torn*(1.0-surfStep(0.015,0.05+fuzzy,into));
-      hole=surfStep(0.27,0.3+fuzzy,into)*mix(0.35,1.0,wall);
+      // The rim is bent up on some sides only. Cloth and carpet have none, they char.
+      F soft=surfStep(0.4,0.7,takes.x);
+      lip=torn*(1.0-surfStep(0.01,0.04+fuzzy,into))*surfStep(0.3,0.62,marks.b*0.5+chips.g*0.5)*(1.0-soft);
+      hole=max(surfStep(0.27,0.3+fuzzy,into)*mix(0.35,1.0,wall),torn*soft*0.8);
       scorch=surfStep(-0.3,-0.03,into+(masks.g-0.5)*0.16)*(1.0-torn);
       F felt=surfStep(-0.4,0.0,into);
-      weather=weather+surfLift(surfSlope(blow)*(1.5*felt*ages.z),axis);
-      crack=surfStep(0.35,0.6,blow.a-max(limit-0.42,0.0)*1.4)*(1.0-torn);
+      weather=weather+surfLift(surfSlope(blow)*(1.5*felt*ages.z*(1.0-soft)),axis);
+      crack=surfStep(0.35,0.6,blow.a-max(limit-0.42,0.0)*1.4)*(1.0-torn)*(1.0-soft);
       // The blast lifts the paint of the edges near it too.
       F split=broken*rim*0.12; flake=max(flake,surfStep(1.0-split,1.0-split+0.05,chips.a));
     }

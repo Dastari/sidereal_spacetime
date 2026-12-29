@@ -69,10 +69,7 @@ export class ShipSurfaces {
     private rooms: ShipRooms,
   ) {}
   /** Nothing when the scene has no places left: that ship keeps the materials of today. */
-  static open(
-    system: SurfaceSystem | undefined,
-    rooms: ShipRooms,
-  ) {
+  static open(system: SurfaceSystem | undefined, rooms: ShipRooms) {
     const paint = system?.store.takePaint();
     if (!system || paint === undefined) return undefined;
     const first = system.store.takeParts(SHIP_PARTS);
@@ -111,7 +108,12 @@ export class ShipSurfaces {
     // Grips are a little paler than their plate, tone in tone.
     return [
       first,
-      raised ? store.nearest(this.paint, colour.map((x) => x * 1.14 + 0.006)) : first,
+      raised
+        ? store.nearest(
+            this.paint,
+            colour.map((x) => x * 1.14 + 0.006),
+          )
+        : first,
     ] as const;
   }
   start(light: SurfaceMesh["light"] = "solid") {
@@ -137,7 +139,13 @@ export class ShipSurfaces {
           raised = SURFACE_MATERIALS[material]!.second === "raised",
           [first, second] = this.colours(colour, raised),
           at = batch.add(shape, matrix, {
-            ...{ paint: this.paint, material, first, second, part: this.part(shipPart(object, room)) },
+            ...{
+              paint: this.paint,
+              material,
+              first,
+              second,
+              part: this.part(shipPart(object, room)),
+            },
           });
         spans.push({ start: at.corner, name: paint, piece, colour, raised });
         return at.index;
