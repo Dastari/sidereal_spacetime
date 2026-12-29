@@ -518,17 +518,15 @@ export async function createWayfarerLiveView(
     if (deckRig) assetRigs.push(deckRig);
     assetRigs.push(flightRig);
 
-    let lightingConfigured = false;
-    const configureConstructionLights = () => {
-      if (lightingConfigured || root.isDisposed() || options.exteriorOnly)
-        return true;
+    // The game creates its construction lights after loading its ship. Configure the
+    // owned surfaces when those lights exist, preserving other actors' fill lighting.
+    const lightingObserver = scene.onBeforeRenderObservable.addOnce(() => {
+      if (root.isDisposed() || options.exteriorOnly) return;
       const fill = scene.getLightByName("construction-fill");
+      if (fill) fill.excludedMeshes.push(...allMeshes());
       const shadow = scene
         .getLightByName("construction-star")
         ?.getShadowGenerator();
-      if (!fill && !(shadow instanceof ShadowGenerator)) return false;
-      lightingConfigured = true;
-      if (fill) fill.excludedMeshes.push(...allMeshes());
       if (shadow instanceof ShadowGenerator) {
         shadow.bias = 0.0005;
         shadow.normalBias = 0.01;
@@ -541,8 +539,7 @@ export async function createWayfarerLiveView(
           { frame: flightBank, sources: flightCandidate!.meshes },
         ]);
       }
-      return true;
-    };
+    });
     if (!options.exteriorOnly) {
       const fixtureLimit = Math.max(
         0,
@@ -649,14 +646,6 @@ export async function createWayfarerLiveView(
       scene.onBeforeRenderObservable.remove(observer),
     );
     setView(options.view);
-    // Configure immediately when construction lights already exist so WebGPU prewarm
-    // under the loading cover sees the final light exclusions and shadow casters before
-    // the first render; fall back to before-render for callers that add lights later.
-    const lightingObserver = configureConstructionLights()
-      ? null
-      : scene.onBeforeRenderObservable.addOnce(() => {
-          configureConstructionLights();
-        });
     return {
       root,
       // Its lettering is part of the model.
@@ -741,8 +730,7 @@ export async function createWayfarerLiveView(
         };
       },
       dispose() {
-        if (lightingObserver)
-          scene.onBeforeRenderObservable.remove(lightingObserver);
+        scene.onBeforeRenderObservable.remove(lightingObserver);
         stillCasters?.dispose();
         const owned = new Set<AbstractMesh>(allMeshes());
         const fill = scene.getLightByName("construction-fill");
