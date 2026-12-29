@@ -204,6 +204,7 @@ import { createVaultRun, type AcceptedVault } from "./crew/vault-run";
 import { loadedWalk } from "@sidereal/sim/carry-load";
 import { crouchedWalk } from "@sidereal/sim/body";
 import { findVault } from "@sidereal/sim/cover";
+import { withWindowSills } from "@sidereal/sim/surface-damage";
 import type { Vault } from "@sidereal/sim/vault";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { posePlacementHeading } from "./crew/pose-integration-motion";
@@ -247,6 +248,7 @@ import { createObjectPresentation } from "./object-presentation";
 import { applyCutawayVisibility, prepareCutawayMeshes } from "./cutaway";
 import {
   createSurfaceMarks,
+  burstWindows,
   createDamageOnScene,
   marksWanted,
   shipPaneOf,
@@ -2998,11 +3000,24 @@ async function buildWorld(
         lines: shipLines(state.factoryLines),
         jumpDrive: jumpDriveTank,
       });
+      const frame = collision.exact ? collision.frames[0] : undefined;
       walkFrame = {
         state,
         source: debugCollision,
         jumpDrive: jumpDriveTank,
-        frame: collision.exact ? collision.frames[0] : undefined,
+        // A burst window is climbed over.
+        frame:
+          frame && prefabBinding && state.surfaceDamage?.length
+            ? withWindowSills(
+                frame,
+                burstWindows(
+                  prefabBinding,
+                  state.surfaceDamage,
+                  state.mountShipId,
+                  state.constructionDeckId,
+                ),
+              )
+            : frame,
       };
     }
     return walkFrame.frame;

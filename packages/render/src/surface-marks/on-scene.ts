@@ -12,7 +12,10 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { FLOOR_TOP_M } from "@sidereal/sim/prefab-beam";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
-import { SHIP_WINDOW_SILL_M } from "@sidereal/sim/surface-damage";
+import {
+  SHIP_WINDOW_SILL_M,
+  type Aperture,
+} from "@sidereal/sim/surface-damage";
 import type { CompiledStation } from "@sidereal/sim/station-structure-core";
 import type { HitSurfaceQuery } from "../hit-surface";
 import { damageOf, paneBetween, type DamageRow } from "./from-server";
@@ -48,6 +51,31 @@ export interface ShipPlan {
   doc: ShipPrefabDocumentV1;
   catalog: PrefabComponentCatalog;
 }
+/** The two ends of a pane, in metres of the ship. */
+function endsOf({ doc, catalog }: ShipPlan, id: string) {
+  const wall = id.startsWith("wall-")
+      ? deriveInterior(doc, 0, catalog).partitions[Number(id.slice(5))]
+      : undefined,
+    toShip = prefabToShipMetres(doc);
+  return wall && ([toShip(wall.a), toShip(wall.b)] as [Point, Point]);
+}
+/** Where one climbs out of a burst window on this deck: the server asks the same (`withWindowSills`). */
+export const burstWindows = (
+  plan: ShipPlan,
+  rows: readonly DamageRow[],
+  shipId: string | undefined,
+  deckId: string | undefined,
+): Aperture[] =>
+  rows.flatMap((row) =>
+    !row.deckId || row.shipId !== shipId || row.deckId !== deckId
+      ? []
+      : row.panes.flatMap(({ targetId, hits }) => {
+          const ends = hits > 2 && endsOf(plan, targetId);
+          if (!ends) return [];
+          const [[ax, ay], [bx, by]] = ends;
+          return [{ ax, ay, bx, by, sillM: SHIP_WINDOW_SILL_M }];
+        }),
+  );
 /** Kits differ in the height of their windows; asked once for each pane of a plan. */
 const heights = new WeakMap<
   ShipPrefabDocumentV1,
@@ -59,14 +87,11 @@ export function shipPaneOf(
   id: string,
   drawn?: TransformNode,
 ): Pane | undefined {
-  const wall = id.startsWith("wall-")
-    ? deriveInterior(doc, 0, catalog).partitions[Number(id.slice(5))]
-    : undefined;
-  if (!wall) return;
-  const toShip = prefabToShipMetres(doc),
-    pane = paneBetween(toShip(wall.a) as Point, toShip(wall.b) as Point, {
-      ...{ id, on, ...SHIP_PANE, kind: "laminated", floor: FLOOR_TOP_M },
-    });
+  const ends = endsOf({ doc, catalog }, id);
+  if (!ends) return;
+  const pane = paneBetween(...ends, {
+    ...{ id, on, ...SHIP_PANE, kind: "laminated", floor: FLOOR_TOP_M },
+  });
   let known = heights.get(doc);
   if (!known) heights.set(doc, (known = new Map()));
   const glass = known.get(id) ?? (drawn && drawnGlass(drawn, pane));

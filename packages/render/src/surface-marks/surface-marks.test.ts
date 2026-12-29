@@ -1,6 +1,10 @@
 import { damageOf, paneBetween, type DamageRow } from "./from-server";
 import type { SurfaceMarks } from "./index";
-import { createDamageOnScene } from "./on-scene";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
+import { withWindowSills } from "@sidereal/sim/surface-damage";
+import { burstWindows, createDamageOnScene } from "./on-scene";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { FromHalfFloat } from "@babylonjs/core/Misc/textureTools";
@@ -390,6 +394,36 @@ describe("what the server keeps", () => {
     // A star is a mark on the pane that is still there.
     expect(at(1, -1).marks).toMatchObject([{ material: "glass" }]);
     expect(at(3, -1).marks).toEqual([]);
+  });
+  it("lets the player climb out of a burst window of a ship, and out of no other", () => {
+    const doc = prefabById("fed.m.crest")!,
+      plan = { doc, catalog: defaultPrefabComponentCatalog() },
+      at = { ...hit, targetId: "wall-35", x: -1, y: 3.5, nx: 1, ny: 0 },
+      on = (hits: number, deckId = "d") =>
+        burstWindows(
+          plan,
+          [{ ...row, deckId, marks: [], panes: [{ ...at, hits }] }],
+          "s",
+          "d",
+        );
+    expect(on(2)).toEqual([]);
+    expect(on(3, "other")).toEqual([]);
+    const [gap] = on(3);
+    expect([gap!.ax, gap!.bx]).toEqual([-1, -1]);
+    expect([gap!.ay, gap!.by].sort()).toEqual([3, 4]);
+    const wall = {
+        ...{ id: "partition:1", a: [-1, 3] as const, b: [-1, 6] as const },
+        halfWidthM: 0.125,
+      },
+      frame = {
+        ...{ walls: [wall], segments: [wall], obstacles: [], supports: [] },
+        openings: [],
+      } as unknown as DeckCollisionFrame,
+      sills = withWindowSills(frame, on(3));
+    expect(sills.obstacles).toMatchObject([{ topM: 11 / 16 }]);
+    // The wall beside the window stands as before.
+    expect(sills.segments).not.toContain(wall);
+    expect(withWindowSills(frame, on(2))).toBe(frame);
   });
 });
 

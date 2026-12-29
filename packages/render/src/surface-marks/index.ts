@@ -37,7 +37,12 @@ import { createMarkedPieces, type PlacedMark } from "./pieces";
 import { PLUGIN, SurfaceMarksPlugin, type MarkPictures } from "./plugin";
 
 export type { DamageRow } from "./from-server";
-export { createDamageOnScene, shipPaneOf, type PaneMoment } from "./on-scene";
+export {
+  burstWindows,
+  createDamageOnScene,
+  shipPaneOf,
+  type PaneMoment,
+} from "./on-scene";
 export type { PaneNow } from "./panes";
 export { marksWanted } from "./shards";
 
