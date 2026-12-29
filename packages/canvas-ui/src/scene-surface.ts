@@ -15,10 +15,11 @@ export const sceneSurface =
   (paint, dispose) => {
     const engine = scene.getEngine();
     let previousViewport = engine.currentViewport;
-    // Read just the dirty pixels. Copying even a tiny area directly from
-    // a GPU canvas can wait for all previous draws. ?uiCpu=0 compares.
+    // Copying even a tiny area directly from a GPU canvas can wait for all
+    // previous draws, but painting on the processor costs more. Off until it
+    // has been measured on real graphics cards: ?uiCpu=1 compares.
     const onProcessor =
-      new URLSearchParams(globalThis.location?.search).get("uiCpu") !== "0";
+      new URLSearchParams(globalThis.location?.search).get("uiCpu") === "1";
     const backing = () => {
       if (!onProcessor || typeof engine.createCanvas !== "function")
         return { width: 1, height: 1 };
