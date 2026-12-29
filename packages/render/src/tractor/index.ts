@@ -182,12 +182,14 @@ export function createTractor(scene: Scene, changed: () => void) {
       for (const load of state.loads) {
         const hull = ship(load.shipId);
         if (!hull || !load.points.length) continue;
-        now.add(load.id);
-        let one = held.get(load.id);
+        // On the deck it has another ID, and the same beam lets go of it.
+        const id = sameLoad(load.id);
+        now.add(id);
+        let one = held.get(id);
         const since = Math.max(0, (nowMs - load.startedMs) / 1000);
         if (!one)
           held.set(
-            load.id,
+            id,
             (one = {
               state: load,
               // Who comes later sees the beam as it is by now.
@@ -201,10 +203,7 @@ export function createTractor(scene: Scene, changed: () => void) {
               place: new Vector3(),
               world: { x: 0, y: 0 },
               seed:
-                ([...sameLoad(load.id)].reduce(
-                  (n, c) => (n * 31 + c.charCodeAt(0)) % 997,
-                  7,
-                ) /
+                ([...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) /
                   997) *
                 6,
             }),
@@ -317,7 +316,7 @@ export function createTractor(scene: Scene, changed: () => void) {
     },
     /** Where a pile is drawn, while a beam brings it: world metres, height in the scene, its turn. */
     lifted(id: string) {
-      const one = held.get(id);
+      const one = held.get(sameLoad(id));
       return one && one.off < 0
         ? {
             ...{ x: one.world.x, y: one.world.y, h: one.place.y },
@@ -418,7 +417,8 @@ export function createTractor(scene: Scene, changed: () => void) {
               : 0;
         if (!door || power + carried <= 0.01) continue;
         moment.veil = 0;
-        moment.reach = carried ? 1 : clamp(hands * 1.6);
+        // While it lets go, the field stays where the load is.
+        moment.reach = carried || one.inside > rests ? 1 : clamp(hands * 1.6);
         moment.grip = carried || smooth((hands - 0.5) * 2);
         // One grip, along the way through the door.
         onShip(
@@ -439,6 +439,7 @@ export function createTractor(scene: Scene, changed: () => void) {
           half = door.wide / 2 - 0.1;
         moment.lines = true;
         moment.holds = 0;
+        moment.reach = clamp(hands * 1.6);
         moment.size = 0.5;
         moment.arch = 0.1;
         moment.detail = detail * 0.5;
