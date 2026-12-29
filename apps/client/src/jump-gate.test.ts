@@ -318,11 +318,37 @@ it("shows large-ship jump drive status, fuel shortage, hyperspace moment and com
       ]),
       visibleStations: table("stationId"),
       ownSpaceBodies: table("id"),
-      visibleTransitGates: table("gateId"),
+      visibleTransitGates: table("gateId", [
+        {
+          gateId: "here",
+          systemId: HOME_SYSTEM,
+          destinationSystemId: ACUBENS.id,
+          destinationGateId: "there",
+          x: 500_000,
+          y: 0,
+        },
+        {
+          gateId: "there",
+          systemId: ACUBENS.id,
+          x: ACUBENS.gate.x,
+          y: ACUBENS.gate.y,
+        },
+      ]),
       visibleShipJumpDrives: table("shipId", [drive]),
     } as unknown as DbConnection["db"];
   };
 
+  const hidden = {
+    ...driveWorld(),
+    visibleTransitGates: table("gateId"),
+  } as unknown as DbConnection["db"];
+  const panel = jumpDriveHud(hidden, true, idle);
+  expect(panel?.rangeM).toBe(0);
+  expect(panel?.gate?.text).toMatch(/waypoint on the map/);
+  expect(panel?.gate?.command).toBeUndefined();
+  expect(
+    jumpDriveHud(hidden, true, idle, { x: 150_000, y: 0 })?.gate?.text,
+  ).toMatch(/To Waypoint/);
   expect(
     jumpDriveHud(driveWorld({ fuelL: 40 }), true, idle)?.gate,
   ).toMatchObject({
@@ -377,10 +403,11 @@ it("shows large-ship jump drive status, fuel shortage, hyperspace moment and com
   expect(shown(0, 5)).toMatchObject({ destroyed: true });
 
   const calls: string[] = [];
+  let active = hidden;
   const run = createGateCommand(
     (task) =>
       void task({
-        db: driveWorld(),
+        db: active,
         reducers: {
           requestShipJumpDrive: vi.fn(async (a: { targetName: string }) => {
             calls.push(`jump ${a.targetName}`);
@@ -389,6 +416,10 @@ it("shows large-ship jump drive status, fuel shortage, hyperspace moment and com
       } as unknown as DbConnection),
     (point) => calls.push(point ? "fly" : "let go"),
   );
+  run("open");
+  await Promise.resolve();
+  expect(calls).toEqual([]);
+  active = driveWorld();
   run("open");
   await Promise.resolve();
   expect(calls).toEqual(["let go", "jump Acubens"]);
@@ -518,4 +549,35 @@ it("keeps the wave of the own drive while the new place of the ship is not known
   db.visibleShipMotion = table("shipId", []);
   db.visibleStations = table("stationId", []);
   expect(wave(100)).toEqual(before);
+});
+
+it("commits the destination system bodies while an own gate jump is active", () => {
+  const db = world([0, 0], "charging") as unknown as Record<
+    string,
+    { iter(): Iterable<Record<string, unknown>> }
+  >;
+  const [origin] = [...db.visibleTransitGates!.iter()];
+  const dest = {
+    ...origin,
+    gateId: "b",
+    systemId: ACUBENS.id,
+    destinationGateId: "a",
+    destinationSystemId: origin!.systemId,
+    activeShipId: "",
+    phase: "standby",
+    x: 500,
+    y: -200,
+  };
+  origin!.destinationGateId = "b";
+  origin!.destinationSystemId = ACUBENS.id;
+  db.visibleTransitGates = table("gateId", [origin!, dest]) as unknown as {
+    iter(): Iterable<Record<string, unknown>>;
+  };
+  const seen = jumpGateScene(db as unknown as DbConnection["db"]);
+  expect(seen?.beyond).toMatchObject({
+    committed: true,
+    x: 500,
+    y: -200,
+  });
+  expect(seen?.beyond?.bodies?.length).toBeGreaterThan(0);
 });

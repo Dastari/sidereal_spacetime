@@ -1,11 +1,11 @@
 /**
- * PROPOSAL, NOT FOR RELEASE (#2969). What things are made of: one list for how a surface looks, how it
+ * (#2969) What things are made of: one list for how a surface looks, how it
  * wears, what a hit on it does and how it sounds. Colour is never part of a material: it is given to it.
  * The place of a material in this list is its number in a corner of a mesh, so new ones go to the end.
  */
 import type { HitMaterial } from "./weapon-feel-surface";
 
-/** Fine relief of a surface: a layer of the one relief picture (render/surface/relief-maps.ts). */
+/** Fine relief of a surface: a layer of the one relief picture (render/surface/relief-layers.ts). */
 export const RELIEFS = [
   "moulded",
   "grain",
@@ -58,6 +58,10 @@ export interface SurfaceMaterial {
   studio: number;
   glint: number;
   relief: Relief;
+  /** How strongly bare metal mirrors the lamps and walls of a room; painted metal does so where it is bare. */
+  sheen?: number;
+  /** Its own colour, linear, for things that have no paint. */
+  natural?: readonly [number, number, number];
   /** Metres that one relief picture covers, how strong its slope is, and its real depth in metres. */
   tileM: number;
   slope: number;
@@ -144,33 +148,37 @@ const list = [
   },
   {
     ...{ id: "steel", label: "Bare steel, brushed" },
-    ...{ ...metal, metal: 0.85, rough: 0.34, relief: "brushed", tileM: 0.4 },
-    ...{ slope: 0.08, wear: 0.4, rust: 1, dent: 0.7, under: steel },
+    ...{ ...metal, metal: 0.95, rough: 0.27, relief: "brushed", tileM: 0.4 },
+    ...{ slope: 0.16, wear: 0.4, rust: 1, dent: 0.7, under: steel },
+    ...{ sheen: 1.1, natural: [0.36, 0.4, 0.46] as const },
     ...{ sound: "plate", kgM2: 24, hard: 5 },
   },
   {
     ...{ id: "casting", label: "Cast iron, machine beds" },
-    ...{ ...metal, metal: 0.6, rough: 0.52, relief: "cast", tileM: 0.4 },
-    ...{ slope: 0.35, wear: 0.7, rust: 0.9, dent: 0.2, under: castIron },
+    ...{ ...metal, metal: 0.35, rough: 0.66, relief: "cast", tileM: 0.3 },
+    ...{ sheen: 0.4, natural: [0.062, 0.064, 0.07] as const, slope: 0.7 },
+    ...{ wear: 0.7, rust: 0.9, dent: 0.2, under: castIron },
     ...{ hit: "machine", sound: "casting", kgM2: 90, hard: 5 },
   },
   {
     ...{ id: "alloy", label: "Light alloy, satin" },
-    ...{ ...metal, metal: 0.8, rough: 0.4, relief: "brushed", tileM: 0.6 },
-    ...{ slope: 0.05, wear: 0.6, rust: 0, dent: 1, under: alloy },
+    ...{ ...metal, metal: 0.95, rough: 0.38, relief: "moulded", tileM: 0.5 },
+    ...{ sheen: 1.5, natural: [0.5, 0.49, 0.46] as const, slope: 0.03 },
+    ...{ wear: 0.6, rust: 0, dent: 1, under: alloy },
     ...{ hit: "drone", sound: "plate", kgM2: 9, hard: 3 },
   },
   {
     ...{ id: "copper", label: "Copper and brass" },
-    ...{ ...metal, metal: 0.9, rough: 0.33, relief: "brushed", tileM: 0.5 },
-    ...{ slope: 0.06, wear: 0.4, rust: 0, dent: 0.8 },
+    ...{ ...metal, metal: 1, rough: 0.2, relief: "moulded", tileM: 0.4 },
+    ...{ sheen: 1.9, natural: [0.42, 0.15, 0.07] as const, slope: 0.09 },
+    ...{ wear: 0.4, rust: 0, dent: 0.8 },
     under: { colour: [0.6, 0.28, 0.14], metal: 0.9, rough: 0.3 },
     ...{ sound: "plate", kgM2: 18, hard: 3 },
   },
   {
     ...{ id: "deckplate", label: "Deck plate with grip" },
-    ...{ ...metal, metal: 0, ior: 1.46, studio: 0.55, glint: 1.2 },
-    ...{ rough: 0.42, relief: "tread", tileM: 0.5, slope: 0.5, depthM: 0.006 },
+    ...{ ...metal, metal: 0, ior: 1.46, studio: 0.55, glint: 1.5 },
+    ...{ rough: 0.39, relief: "tread", tileM: 0.5, slope: 0.4, depthM: 0.006 },
     ...{ flat: true, second: "raised", wear: 1, rust: 0.8, dent: 0.4 },
     ...{ under: steel, hit: "floor", sound: "plate", kgM2: 32, hard: 5 },
     floor: true,

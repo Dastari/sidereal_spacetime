@@ -14,6 +14,7 @@ import { createCrewTalk } from "../crew/crew-talk";
 import type { createVoxelCrewVisual } from "../crew/voxel-crew";
 import type { VoxelCrewMotion } from "../crew/voxel-crew-clips";
 import type { VoxelCrewUse } from "../crew/crew-use";
+import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { dress, type Finishes, painted } from "../station-shops/bake";
 import {
   AT_COUNTER_M,
@@ -46,6 +47,7 @@ export function livingBody(
   stage: TransformNode,
   { crew, body, leave }: Fitted,
   finishes: Finishes,
+  options?: { hidden?: boolean },
 ) {
   const drawn: Mesh[] = [];
   const groups = { lit: [] as VertexData[], glow: [] as VertexData[] };
@@ -81,11 +83,14 @@ export function livingBody(
     drawn.push(mesh);
   }
   for (const mesh of drawn) {
-    mesh.layerMask = 0x0fffffff;
+    mesh.layerMask = options?.hidden ? 0 : 0x0fffffff;
     dress(mesh);
   }
 
+  const prewarm = getWebGPUPipelinePrewarm(scene);
   const props = new Map<string, Mesh>();
+  const readyProps = new Set<string>();
+  const jobGate = new Map<Job, { waited: number; startedMs: number }>();
   /** What a hand holds at a job, made when it is first needed. */
   function prop(job: Job, side: Side) {
     const key = job + side;
@@ -102,13 +107,48 @@ export function livingBody(
   }
   /** The things of this job in the hands, and no others. */
   function holdProps(job: Job) {
+    const active: { key: string; mesh: Mesh }[] = [];
+    const activeKeys = new Set<string>();
     for (const side of ["R", "L"] as const) {
       const held =
         !!PROPS[job]?.[side] && hands.part(side) > 0.55 ? job + side : "";
-      if (held) prop(job, side);
-      for (const [key, mesh] of props)
-        if (key.endsWith(side)) mesh.setEnabled(key === held);
+      if (held) {
+        activeKeys.add(held);
+        active.push({ key: held, mesh: prop(job, side) });
+      }
     }
+    for (const [key, mesh] of props) {
+      if (!activeKeys.has(key)) mesh.setEnabled(false);
+    }
+    if (!active.length) return;
+    if (prewarm?.supported) {
+      const unready = active.filter(({ key }) => !readyProps.has(key));
+      if (unready.length) {
+        let gate = jobGate.get(job);
+        if (!gate) {
+          gate = { waited: 0, startedMs: performance.now() };
+          jobGate.set(job, gate);
+        }
+        const ready = prewarm.ensureMeshReady(
+          unready.map(({ mesh }) => mesh),
+          "scene",
+        );
+        if (
+          !ready &&
+          gate.waited < 20 &&
+          performance.now() - gate.startedMs < 500
+        ) {
+          gate.waited++;
+          if (active.every(({ mesh }) => !mesh.isEnabled())) return;
+          for (const { key, mesh } of active)
+            mesh.setEnabled(readyProps.has(key));
+          return;
+        }
+        for (const { key } of unready) readyProps.add(key);
+        jobGate.delete(job);
+      }
+    }
+    for (const { mesh } of active) mesh.setEnabled(true);
   }
 
   const hands = createHands(crew.root, {
@@ -128,6 +168,10 @@ export function livingBody(
     crew,
     talk,
     meshes: drawn as readonly Mesh[],
+    show() {
+      for (const mesh of drawn)
+        if (!mesh.isDisposed()) mesh.layerMask |= 0x0fffffff;
+    },
     /** Above the head, in the world. */
     crown: (to: Vector3) =>
       to

@@ -47,7 +47,6 @@ import AimShipSpotReducer from "./aim_ship_spot_reducer";
 import AnswerFlightCallReducer from "./answer_flight_call_reducer";
 import AnswerLawReducer from "./answer_law_reducer";
 import ApplyShipDraftOperationReducer from "./apply_ship_draft_operation_reducer";
-import ApplySystemMapReducer from "./apply_system_map_reducer";
 import ArriveFromRosterReducer from "./arrive_from_roster_reducer";
 import AssignInventoryHotbarReducer from "./assign_inventory_hotbar_reducer";
 import AttachEvaTetherReducer from "./attach_eva_tether_reducer";
@@ -244,7 +243,6 @@ import ReadyAbilityReducer from "./ready_ability_reducer";
 import RearmShipReducer from "./rearm_ship_reducer";
 import RefillSuitPropellantReducer from "./refill_suit_propellant_reducer";
 import RefitConstructionInstanceReducer from "./refit_construction_instance_reducer";
-import RefreshDefinitionUsageReducer from "./refresh_definition_usage_reducer";
 import RefuelShipFromCanisterReducer from "./refuel_ship_from_canister_reducer";
 import RegisterTransitGateReducer from "./register_transit_gate_reducer";
 import ReleaseInputControlReducer from "./release_input_control_reducer";
@@ -262,6 +260,7 @@ import RequestShipDockReducer from "./request_ship_dock_reducer";
 import RequestShipJumpDriveReducer from "./request_ship_jump_drive_reducer";
 import RequestShipTransitReducer from "./request_ship_transit_reducer";
 import RequestStationBerthReducer from "./request_station_berth_reducer";
+import RequestTreatmentReducer from "./request_treatment_reducer";
 import ResetTalentsReducer from "./reset_talents_reducer";
 import ResizeShipPlanReducer from "./resize_ship_plan_reducer";
 import ResumeShipBuildQueueReducer from "./resume_ship_build_queue_reducer";
@@ -404,7 +403,6 @@ import * as ShopDeliveryProcedure from "./shop_delivery_procedure";
 // Import all table schema definitions
 import AdminAuthoredRulesRow from "./admin_authored_rules_table";
 import AdminContentDefinitionHeadsRow from "./admin_content_definition_heads_table";
-import AdminContentDefinitionUsageRow from "./admin_content_definition_usage_table";
 import AdminContentDefinitionsRow from "./admin_content_definitions_table";
 import AdminRuleHealthRow from "./admin_rule_health_table";
 import AdminRuleTracesRow from "./admin_rule_traces_table";
@@ -506,7 +504,6 @@ import OwnKnowledgeRow from "./own_knowledge_table";
 import OwnLawCaseRow from "./own_law_case_table";
 import OwnLeadsRow from "./own_leads_table";
 import OwnLockPanelRow from "./own_lock_panel_table";
-import OwnMapShipsRow from "./own_map_ships_table";
 import OwnMedkitUseRow from "./own_medkit_use_table";
 import OwnMissileLockRow from "./own_missile_lock_table";
 import OwnNativeAirlocksRow from "./own_native_airlocks_table";
@@ -595,7 +592,6 @@ import OwnStationsRow from "./own_stations_table";
 import OwnStruckRow from "./own_struck_table";
 import OwnSubstanceStateRow from "./own_substance_state_table";
 import OwnSupercruiseRow from "./own_supercruise_table";
-import OwnSystemMapsRow from "./own_system_maps_table";
 import OwnTalentsRow from "./own_talents_table";
 import OwnTargetIntelRow from "./own_target_intel_table";
 import OwnTestItemsRow from "./own_test_items_table";
@@ -706,13 +702,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, AdminContentDefinitionHeadsRow),
-  adminContentDefinitionUsage: __table({
-    name: 'admin_content_definition_usage',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, AdminContentDefinitionUsageRow),
   adminContentDefinitions: __table({
     name: 'admin_content_definitions',
     indexes: [
@@ -1420,13 +1409,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnLockPanelRow),
-  ownMapShips: __table({
-    name: 'own_map_ships',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnMapShipsRow),
   ownMedkitUse: __table({
     name: 'own_medkit_use',
     indexes: [
@@ -2043,13 +2025,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnSupercruiseRow),
-  ownSystemMaps: __table({
-    name: 'own_system_maps',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnSystemMapsRow),
   ownTalents: __table({
     name: 'own_talents',
     indexes: [
@@ -2704,7 +2679,6 @@ const reducersSchema = __reducers(
   __reducerSchema("answer_flight_call", AnswerFlightCallReducer),
   __reducerSchema("answer_law", AnswerLawReducer),
   __reducerSchema("apply_ship_draft_operation", ApplyShipDraftOperationReducer),
-  __reducerSchema("apply_system_map", ApplySystemMapReducer),
   __reducerSchema("arrive_from_roster", ArriveFromRosterReducer),
   __reducerSchema("assign_inventory_hotbar", AssignInventoryHotbarReducer),
   __reducerSchema("attach_eva_tether", AttachEvaTetherReducer),
@@ -2901,7 +2875,6 @@ const reducersSchema = __reducers(
   __reducerSchema("rearm_ship", RearmShipReducer),
   __reducerSchema("refill_suit_propellant", RefillSuitPropellantReducer),
   __reducerSchema("refit_construction_instance", RefitConstructionInstanceReducer),
-  __reducerSchema("refresh_definition_usage", RefreshDefinitionUsageReducer),
   __reducerSchema("refuel_ship_from_canister", RefuelShipFromCanisterReducer),
   __reducerSchema("register_transit_gate", RegisterTransitGateReducer),
   __reducerSchema("release_input_control", ReleaseInputControlReducer),
@@ -2919,6 +2892,7 @@ const reducersSchema = __reducers(
   __reducerSchema("request_ship_jump_drive", RequestShipJumpDriveReducer),
   __reducerSchema("request_ship_transit", RequestShipTransitReducer),
   __reducerSchema("request_station_berth", RequestStationBerthReducer),
+  __reducerSchema("request_treatment", RequestTreatmentReducer),
   __reducerSchema("reset_talents", ResetTalentsReducer),
   __reducerSchema("resize_ship_plan", ResizeShipPlanReducer),
   __reducerSchema("resume_ship_build_queue", ResumeShipBuildQueueReducer),

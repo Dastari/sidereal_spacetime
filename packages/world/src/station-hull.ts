@@ -30,6 +30,8 @@ import type { SpaceMover } from "./shared-world-physics";
 import { stationStructureFor } from "./station-plans";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 import { knownGates, lookOf } from "./transit-gate";
+import { shipMotionsIn } from "./ship-motion";
+import { shipRadiusOf } from "./jump-arrival";
 
 type Db = ReducerCtx<(typeof world)["schemaType"]>["db"];
 /** Farther than any ship flies in one tick. Supercruise looks farther: cruise-obstacles.ts. */
@@ -40,6 +42,45 @@ const CHAMBER_M = 6;
 const ROCK_NEAR_M = 100;
 /** No post of a gate stands farther from its middle, with a step more. */
 const GATE_NEAR_M = 200;
+
+/** A change of stage can make a hull solid around an unsuspecting pilot.
+ * Check the same walls as the contact step before changing anyone's view.
+ * Ships already subject to the walls may be held right against a collar. */
+export function stageObstruction(
+  db: Db,
+  host: StationPlace,
+  previous?: StationPlace,
+) {
+  const station = stationStructureFor(db, host);
+  if (!station) return;
+  const pose = poseOf(host),
+    shut = new Set<string>(),
+    hull = stationHullModel(station);
+  const newlySolid = (owner?: Identity) =>
+    (host.stage === "public" || (!!owner && stationKnownTo(db, host, owner))) &&
+    !(previous && owner && stationKnownTo(db, previous, owner));
+  for (const ship of shipMotionsIn(db, host.systemId)) {
+    const owner = db.ship.id.find(ship.shipId)?.owner;
+    if (!newlySolid(owner)) continue;
+    const at = worldToShip(pose, [ship.x, ship.y]);
+    if (evaBodyBlocked(hull, at, shut, shipRadiusOf(db, ship.shipId)))
+      return "A ship is in the way. Wait until it clears the station before changing its stage";
+  }
+  for (const body of db.evaBody.iter()) {
+    if (body.systemId !== host.systemId) continue;
+    if (!newlySolid(body.owner)) continue;
+    const at = worldToShip(pose, [body.x, body.y]);
+    if (
+      [
+        hull,
+        stationPlatformModel(station),
+        stationStrutModel(station),
+        ...stationChamberModels(station).values(),
+      ].some((wall) => evaBodyBlocked(wall, at, shut))
+    )
+      return "A spacewalker is in the way. Wait until they clear the station before changing its stage";
+  }
+}
 
 /** Bodies for the contact step of one system. */
 export function stationBodies(

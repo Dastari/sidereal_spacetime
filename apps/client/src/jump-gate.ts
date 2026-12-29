@@ -30,7 +30,6 @@ import {
   SOLAR_SYSTEM,
 } from "@sidereal/content/shared-system";
 import {
-  ACUBENS,
   HOME_SYSTEM,
   NAMED_BODIES,
   STAR_SYSTEMS,
@@ -296,6 +295,7 @@ function ownJumpDrive(db: Db) {
 }
 
 function jumpDriveTarget(
+  db: Db,
   ship: { systemId: string; x: number; y: number },
   waypoint?: JumpDriveWaypoint,
 ) {
@@ -310,20 +310,24 @@ function jumpDriveTarget(
       };
     }
   }
-  if (ship.systemId === HOME_SYSTEM) {
-    return {
-      systemId: ACUBENS.id,
-      x: ACUBENS.gate.x,
-      y: ACUBENS.gate.y,
-      name: ACUBENS.name,
-    };
+  // The destination comes from the other end of a route on this pilot's map.
+  // Its position can change, and seeing just one end does not reveal the other.
+  for (const gate of db.visibleTransitGates.iter()) {
+    if (
+      gate.systemId !== ship.systemId ||
+      gate.destinationSystemId === ship.systemId
+    )
+      continue;
+    const end = db.visibleTransitGates.gateId.find(gate.destinationGateId);
+    if (!end || end.systemId !== gate.destinationSystemId) continue;
+    const { systemId, x, y } = end;
+    const distance = Math.hypot(x - ship.x, y - ship.y);
+    if (
+      distance >= JUMP_DRIVE_MIN_RANGE_M &&
+      distance <= JUMP_DRIVE_MAX_RANGE_M
+    )
+      return { systemId, x, y, name: systemName(systemId) ?? end.name };
   }
-  return {
-    systemId: HOME_SYSTEM,
-    x: 0,
-    y: 0,
-    name: systemName(HOME_SYSTEM)!,
-  };
 }
 
 function clientNearExclusion(
@@ -363,7 +367,7 @@ function clientNearExclusion(
 /** The planets where the own drive leads. Its row does not say where a waypoint lies. */
 function driveBeyond(db: Db, drive: Drive) {
   const ship = db.visibleShipMotion.shipId.find(drive.shipId),
-    to = ship && jumpDriveTarget(ship);
+    to = ship && jumpDriveTarget(db, ship);
   return to &&
     isJumpDriveActivePhase(drive.phase) &&
     drive.targetSystemId === to.systemId &&
@@ -539,13 +543,22 @@ export function jumpGateScene(db: Db):
       ),
     );
   }
+  let gateBeyond: ArrivalAhead | undefined;
   const gates = rows.flatMap((gate) => {
     const from = rows.find(
         ({ destinationGateId }) => destinationGateId === gate.gateId,
       ),
-      look = gateLook(gate.look);
-    if (look && aboard && gate.activeShipId === aboard)
+      look = gateLook(gate.look),
+      beyond = beyondOf(
+        gate.systemId,
+        gate.destinationSystemId,
+        rows.find(({ gateId }) => gateId === gate.destinationGateId),
+      );
+    if (look && aboard && gate.activeShipId === aboard) {
       jump = jumpOf(db, gate, look, now);
+      if (using(gate.phase) && beyond)
+        gateBeyond = { ...beyond, committed: true };
+    }
     // The other gate of a pair may stand in another star system.
     if (systemId && gate.systemId !== systemId) return [];
     return {
@@ -561,11 +574,7 @@ export function jumpGateScene(db: Db):
       busy: !!from && using(from.phase),
       arriving: arrivingLight(from, now),
       shipId: gate.activeShipId,
-      beyond: beyondOf(
-        gate.systemId,
-        gate.destinationSystemId,
-        rows.find(({ gateId }) => gateId === gate.destinationGateId),
-      ),
+      beyond,
     };
   });
   const own = aboard ? drives.find((d) => d.shipId === aboard) : undefined;
@@ -575,7 +584,7 @@ export function jumpGateScene(db: Db):
   return {
     ...{ gates, waves, gone, jump, driveTank },
     drive: own && driveStateOf(db, own, now),
-    beyond: own && driveBeyond(db, own),
+    beyond: gateBeyond ?? (own && driveBeyond(db, own)),
   };
 }
 
@@ -625,8 +634,9 @@ function jumpDrivePanel(
   waypoint?: JumpDriveWaypoint,
 ): DockingPanelState {
   const { drive, ship } = own,
-    target = jumpDriveTarget(ship, waypoint),
-    rangeM = Math.hypot(target.x - ship.x, target.y - ship.y),
+    target = jumpDriveTarget(db, ship, waypoint),
+    rangeM = target ? Math.hypot(target.x - ship.x, target.y - ship.y) : 0,
+    destination = drive.targetName || target?.name || "the destination",
     now = clockOf(ship, [drive]),
     nowMicros = BigInt(Math.round(now * 1e6));
   const state = (
@@ -656,23 +666,15 @@ function jumpDrivePanel(
     return state(
       "Charging",
       "wait",
-      `To ${drive.targetName || target.name}. Stay at the helm. Energy ${Math.floor(share * 10) * 10} %.`,
+      `To ${destination}. Stay at the helm. Energy ${Math.floor(share * 10) * 10} %.`,
       { id: "stop", text: "Stop" },
     );
   }
   if (drive.phase === "opening") {
-    return state(
-      "Opening",
-      "ready",
-      `Opening jump to ${drive.targetName || target.name}.`,
-    );
+    return state("Opening", "ready", `Opening jump to ${destination}.`);
   }
   if (drive.phase === "transit" || drive.phase === "exit") {
-    return state(
-      "On the way",
-      "ready",
-      onTheWay(drive.targetName || target.name, drive, now),
-    );
+    return state("On the way", "ready", onTheWay(destination, drive, now));
   }
   const missing = jumpDriveMissing(db, drive);
   if (missing) return state("Not ready", "wait", missing);
@@ -684,6 +686,12 @@ function jumpDrivePanel(
     );
   }
 
+  if (!target)
+    return state(
+      "Choose a destination",
+      "wait",
+      "Set a waypoint on the map to use the jump drive.",
+    );
   const nearObstacle = clientNearExclusion(db, ship);
   if (nearObstacle) {
     return state("", "wait", `Move at least 20 km away from ${nearObstacle}.`);
@@ -869,7 +877,8 @@ export const createGateCommand =
       const { ship } = own,
         operationId = createOperationId();
       if (command === "open") {
-        const target = jumpDriveTarget(ship, getWaypoint?.());
+        const target = jumpDriveTarget(c.db, ship, getWaypoint?.());
+        if (!target) return;
         flyTo();
         await c.reducers.requestShipJumpDrive({
           operationId,

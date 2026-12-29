@@ -6,6 +6,7 @@
 import { insidePolygon } from "@sidereal/content/construction-grammar";
 import {
   STATION_SEATS,
+  clinic,
   TREE_RING_M,
   seatsShareCushion,
   type SeatPose,
@@ -53,6 +54,16 @@ export interface StationSeat {
 
 /** How near the middle of a body must be to its place. */
 export const SEAT_REACH_M = { sit: 1.3, lie: 2.1 } as const;
+/** Only the lying position of the port clinic's medical bed. */
+export const isClinicBed = (planId: string, seat: StationSeat) =>
+  planId === "nelcynda" &&
+  seat.piece === "clinic/bed.medical-1" &&
+  seat.spec.pose === "lie";
+
+/** The clinic waives the whole bill for somebody who cannot pay. */
+export const treatmentPrice = (credits: bigint) =>
+  credits < BigInt(clinic.price) ? 0 : clinic.price;
+
 const CELL_M = 2;
 const cellOf = (deck: number, x: number, y: number) =>
   `${deck}:${Math.floor(x / CELL_M)},${Math.floor(y / CELL_M)}`;

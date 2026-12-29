@@ -1,5 +1,8 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
+import { withEconomyFactors } from "@sidereal/content/economy-factors";
+import { requestTreatment, treatPatient } from "./clinic";
+import { freshVitals } from "@sidereal/sim/combat-damage";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
@@ -243,3 +246,114 @@ test("nobody stays in a seat after a death, a lost connection, a departure or a 
   expect(db.couchSeat.rows.size).toBe(0);
   expect(at(0)).toEqual({ x: seat.x, y: seat.y });
 });
+
+function clinicVisit(credits = 100n) {
+  const port = stationStructure("nelcynda", 3)!;
+  const bed = [...allStationSeats(port)].find(
+    (s) => s.room === "clinic" && s.spec.pose === "lie",
+  )!;
+  Object.assign(db.stationPlanHost.stationId.find("keystone"), {
+    planId: port.plan.id,
+    planRevision: 3,
+  });
+  Object.assign(db, {
+    clinicTimer: table("scheduledId", { characterId: "characterId" }),
+    characterVitals: table("characterId"),
+    characterWallet: table("characterId"),
+    currencyChange: table("id"),
+  });
+  db.characterVitals.insert({
+    characterId: "c0",
+    ...freshVitals(1n),
+    health: 35,
+  });
+  db.characterWallet.insert({ characterId: "c0", credits, revision: 1n });
+  const front = { deck: bed.deck, ...stationSeatExits(port, bed)[0]! };
+  place(0, front);
+  const objectId = stationSeatObject("keystone", bed.id);
+  const start = (expectedPrice = 40) =>
+    requestTreatment(as(0), { objectId, expectedPrice });
+  const finish = () => {
+    const timer = db.clinicTimer.characterId.find("c0");
+    if (!timer) return;
+    expect(timer.scheduledAt.value.microsSinceUnixEpoch).toBe(2_000_001n);
+    ctx.timestamp.microsSinceUnixEpoch = 2_000_001n;
+    treatPatient({ ...ctx, databaseIdentity: ctx.sender }, { timer });
+    db.clinicTimer.scheduledId.delete(timer.scheduledId);
+  };
+  return {
+    bed,
+    front,
+    start,
+    finish,
+    objectId,
+    health: () => db.characterVitals.characterId.find("c0"),
+    wallet: () => db.characterWallet.characterId.find("c0").credits,
+  };
+}
+
+test("the port charges once for an actual heal, never for resting or an interrupted appointment", () => {
+  const { bed, start, finish, health, wallet } = clinicVisit();
+  use(0, bed);
+  expect(db.clinicTimer.iter()).toHaveLength(0);
+  use(0, bed, "stand");
+  start();
+  expect(() => start()).toThrow("Stand up");
+  expect(wallet()).toBe(100n);
+  use(0, bed, "stand");
+  expect(db.clinicTimer.iter()).toHaveLength(0);
+  start();
+  finish();
+  expect(health().health).toBe(health().maxHealth);
+  expect(wallet()).toBe(60n);
+  expect(db.currencyChange.iter()).toMatchObject([
+    { delta: -40n, reason: "clinic" },
+  ]);
+  use(0, bed, "stand");
+  expect(() => start()).toThrow("No treatment");
+});
+test("a changed quote, occupied bed, distant patient or wrong seat cannot start treatment", () => {
+  const { bed, start, front, objectId, wallet } = clinicVisit();
+  expect(() => start(0)).toThrow("price");
+  expect(() =>
+    requestTreatment(as(0), {
+      objectId: objectId.slice(0, -1) + "2",
+      expectedPrice: 40,
+    }),
+  ).toThrow("clinic bed");
+  place(1, front);
+  use(1, bed);
+  expect(() => start()).toThrow("occupied");
+  use(1, bed, "stand");
+  place(0, { ...front, x: front.x + 10 });
+  expect(() => start()).toThrow("closer");
+  expect(db.clinicTimer.iter()).toHaveLength(0);
+  expect(wallet()).toBe(100n);
+});
+test("the price follows developer settings and unaffordable care is waived without debt", () => {
+  const { start, finish, health, wallet } = clinicVisit(20n);
+  withEconomyFactors({ "setting:clinic:price": { price: 0.5 } }, () =>
+    expect(() => start(0)).toThrow("price"),
+  );
+  start(0);
+  finish();
+  expect(health().health).toBe(health().maxHealth);
+  expect(wallet()).toBe(20n);
+  expect(db.currencyChange.iter()).toHaveLength(0);
+});
+test.each(["full", "dead", "gone", "broke"])(
+  "no charge when the scheduled patient is %s",
+  (reason) => {
+    const { start, finish, health, wallet } = clinicVisit();
+    start();
+    if (reason === "full") health().health = health().maxHealth;
+    if (reason === "dead") health().state = "dead";
+    if (reason === "gone") db.character.id.find("c0").connected = false;
+    if (reason === "broke")
+      db.characterWallet.characterId.find("c0").credits = 0n;
+    finish();
+    expect(db.currencyChange.iter()).toHaveLength(0);
+    expect(wallet()).toBe(reason === "broke" ? 0n : 100n);
+    if (reason !== "full") expect(health().health).toBe(35);
+  },
+);
