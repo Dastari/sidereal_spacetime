@@ -74,9 +74,8 @@ export const sightProbe = db.reducer({ actors:t.array(t.string()), phase:t.strin
 """
 
 
-def run(ref):
-    # Hold all other code fixed. The PR changes only this production file.
-    source = "packages/world/src/shared-world-views.ts"
+def run(ref, source="packages/world/src/shared-world-views.ts", probe=PROBE, scene="ships"):
+    # Hold all other code fixed. Only the production file under test differs.
     views = subprocess.check_output(["git", "show", f"{ref}:{source}"], cwd=dev.ROOT)
     with TemporaryDirectory(dir=dev.ROOT / ".runtime") as tmp:
         root = Path(tmp)
@@ -89,14 +88,14 @@ def run(ref):
                 (world.parent / child.name).symlink_to(child, target_is_directory=True)
         (root / source).write_bytes(views)
         with (world / "src/index.ts").open("a") as out:
-            out.write(PROBE)
+            out.write(probe)
         dev.cli("build", "--module-path", str(world))
         with smoke.private_smoke_server(dev) as url:
             database = "sight-pair-smoke"
             smoke._publish_group_database(dev, database, url, reset=False,
                                           env=smoke._smoke_env_for_url(dev, url), module=world / "dist/bundle.js")
             report = root / "rows.json"
-            dev.run(["node_modules/.bin/tsx", "scripts/sight-pair.ts", url, database, str(report)], timeout=115)
+            dev.run(["node_modules/.bin/tsx", "scripts/sight-pair.ts", url, database, str(report), scene], timeout=115)
             return json.loads(report.read_text())
 
 

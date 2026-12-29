@@ -4,6 +4,7 @@ import { writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { DbConnection, tables } from "../packages/net/src/generated";
 import { STARTER_CATALOG, STARTER_PREFAB_ID } from "./native-starter-smoke";
+import { checkRoom } from "./crew-pair";
 import { operatorCall } from "./smoke-operator";
 import { placeKeystone, putAboard } from "./station-smoke";
 
@@ -68,6 +69,34 @@ async function run() {
     JSON.stringify(STARTER_CATALOG.revision),
     "false",
   );
+  if (process.argv[5] === "rooms") {
+    // Thirteen readers in one room cross the former pass boundary. One
+    // more person stands on the other side of a door.
+    const players = [];
+    for (let i = 0; i < 14; i++) players.push(await connect(i));
+    const ids = players.map((p) => p.actor().id);
+    placeKeystone(operator, { x: 50000, y: 50000 }, players[0]!.systemId, ids);
+    for (const [i, p] of players.entries())
+      await putAboard(
+        operator,
+        p,
+        wait,
+        "keystone-test",
+        i === 13 ? "lobby" : "atrium",
+      );
+    const probe = (phase: string) =>
+      operator("crew_probe", JSON.stringify(ids), JSON.stringify(phase));
+    probe("start");
+    const reader = players[0]!.c;
+    await subscribe(reader, [
+      "ownCrewPass",
+      "ownCharacterWallet",
+      "currentInteriorCrew",
+    ]);
+    const frames = await checkRoom(reader, players[3]!.c, ids, probe, wait);
+    writeFileSync(report, JSON.stringify(frames));
+    return;
+  }
   const visitor = await connect(0),
     players = [visitor, await connect(1), await connect(2)],
     { c, systemId } = visitor;
