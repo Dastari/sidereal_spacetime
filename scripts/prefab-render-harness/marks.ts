@@ -298,8 +298,73 @@ async function main() {
     ];
     page.__kitState = { ...page.__kitState, breakingPanes: panes };
   }
+  const seen = () =>
+    (scene as unknown as { __marks?: { rehearsing: boolean; parts: number } })
+      .__marks;
+  /** So many marks, all of them in the picture, and every program for them there. */
+  async function spread(count: number) {
+    const engine = scene.getEngine(),
+      [w, h] = [engine.getRenderWidth(), engine.getRenderHeight()],
+      columns = Math.ceil(Math.sqrt(count * 1.6)),
+      rows = Math.ceil(count / columns),
+      // The points of the screen are met from the eye of the picture before.
+      eye = scene.activeCamera!.globalPosition;
+    marks = [];
+    for (let i = 0; i < count; i++) {
+      const ray = scene.createPickingRay(
+          ((0.14 + (0.72 * ((i % columns) + 0.5)) / columns) * w) | 0,
+          ((0.16 + (0.7 * (Math.floor(i / columns) + 0.5)) / rows) * h) | 0,
+          Matrix.IdentityReadOnly,
+          scene.activeCamera,
+        ),
+        to = ray.origin.add(ray.direction.scale(10)),
+        place = meet([eye.x, -eye.z, eye.y], [to.x, -to.z, to.y]);
+      if (place) add(place, { atMs: i, material: "enamel" });
+    }
+    show();
+    page.__kit.refresh();
+    for (let i = 0, calm = 0; !count && i < 150 && calm < 12; i++) {
+      page.__kit.tick(33);
+      await wait(4);
+      calm = seen()?.rehearsing ? 0 : calm + 1;
+    }
+    spreads.push(marks);
+    return marks.length;
+  }
+  const spreads: SurfaceMark[][] = [];
+  /** Puts back one of the lists that were spread before. */
+  async function again(which: number) {
+    marks = spreads[which]!;
+    show();
+    page.__kit.refresh();
+    await frames(2);
+  }
+  async function frames(count: number) {
+    for (let i = 0; i < count; i++) {
+      page.__kit.tick(33);
+      // Waits for everything before it.
+      await scene.getEngine().readPixels(0, 0, 1, 1);
+    }
+  }
+  function counts() {
+    const engine = scene.getEngine() as unknown as {
+        _compiledEffects: Record<string, { defines: string }>;
+        _drawCalls?: { current: number };
+      },
+      programs = Object.values(engine._compiledEffects);
+    return {
+      marks: marks.length,
+      draws: engine._drawCalls?.current,
+      parts: seen()?.parts,
+      programs: programs.length,
+      withMarks: programs.filter(({ defines }) =>
+        /SURFACE_MARKS\b/.test(defines),
+      ).length,
+    };
+  }
   page.__marks = {
     pane,
+    ...{ spread, again, frames, counts },
     compare: (at: [number, number, number]) =>
       compareWays(
         scene,

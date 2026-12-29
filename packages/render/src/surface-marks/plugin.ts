@@ -1,26 +1,40 @@
-/** (#3024) Brings the marks into every solid material of a scene. See `code.ts` for how they are drawn. */
+/**
+ * (#3024) Lets every solid material of a scene draw marks. Its program is the one without them until a part of a mesh is
+ * asked to carry some (`pieces.ts`). See `code.ts` for how they are drawn.
+ */
+import type { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
 import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import type { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   BEFORE_LIGHTS,
+  EARLY,
   FUNCTIONS,
   GLOBALS,
   markCode,
   markReader,
+  NEARER,
   PANE_HOLES,
 } from "./code";
 
 export const PLUGIN = "SurfaceMarks";
+/** `marks`: only its marks, over the same triangles without them. `holes`: glass, but none where a pane is broken. */
+export interface Asked {
+  marks?: boolean;
+  holes?: boolean;
+}
 export interface MarkPictures {
   readonly data: BaseTexture;
   readonly atlas: BaseTexture;
   readonly deep: boolean;
+  /** What a part of a mesh is drawn with; most have nothing. */
+  readonly asked: WeakMap<SubMesh, Asked>;
 }
 /** Never on these: people, the ground outside, the sky and what only glows. */
 const NONE = new Set([
@@ -34,6 +48,15 @@ const NONE = new Set([
 export const takesMarks = ({ metadata }: Pick<AbstractMesh, "metadata">) =>
   (metadata?.marks as boolean | undefined) ?? !NONE.has(metadata?.role);
 
+const vertexText = (gpu: boolean) => {
+  const place = gpu ? "vertexOutputs.position" : "gl_Position";
+  return {
+    CUSTOM_VERTEX_MAIN_END: `
+#ifdef SURFACE_MARKS
+${place}.z=${place}.z-${NEARER}*${place}.w;
+#endif`,
+  };
+};
 const texts = new Map<boolean, Record<string, string>>();
 function build(gpu: boolean): Record<string, string> {
   const v2 = gpu ? "vec2f" : "vec2",
@@ -50,7 +73,7 @@ function build(gpu: boolean): Record<string, string> {
       markCode(FUNCTIONS, gpu),
       "#endif",
     ].join("\n"),
-    CUSTOM_FRAGMENT_MAIN_BEGIN: markCode(PANE_HOLES, gpu),
+    CUSTOM_FRAGMENT_MAIN_BEGIN: markCode(PANE_HOLES + EARLY, gpu),
     CUSTOM_FRAGMENT_BEFORE_LIGHTS: markCode(BEFORE_LIGHTS, gpu),
     CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: `
 #ifdef SURFACE_MARKS
@@ -60,6 +83,11 @@ metallicRoughness=mix(metallicRoughness,${v2}(markMetal,markRough),markGone);
     CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
 #ifdef SURFACE_MARKS
 finalEmissive=finalEmissive*${v3}(markDim)+markGlow;
+#endif`,
+    // The glass itself was drawn before.
+    CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
+#ifdef SURFACE_ON_GLASS
+finalColor.a=markCover;
 #endif`,
   };
 }
@@ -79,11 +107,14 @@ export class SurfaceMarksPlugin extends MaterialPluginBase {
         SURFACE_MARKS: false,
         SURFACE_MARKS_DEEP: false,
         SURFACE_PANES: false,
+        SURFACE_ON_GLASS: false,
       },
       false,
       false,
     );
     this.doNotSerialize = true;
+    // A drawing that was recorded may be played again without asking.
+    this._bindsMaterialValuesOnly = true;
     this._pluginManager._addPlugin(this);
     this._enable(true);
   }
@@ -93,15 +124,26 @@ export class SurfaceMarksPlugin extends MaterialPluginBase {
   override isCompatible(language: ShaderLanguage) {
     return language === ShaderLanguage.GLSL || language === ShaderLanguage.WGSL;
   }
-  override prepareDefines(
+  /** The only call that knows which part of a mesh it is about; the program is chosen right after it. */
+  override isReadyForSubMesh(
     defines: MaterialDefines,
     _scene: Scene,
-    mesh: AbstractMesh,
+    _engine: AbstractEngine,
+    part: SubMesh,
   ) {
-    // Panes of glass are drawn among the effects, but they are hit like walls.
-    defines.SURFACE_PANES = !!mesh.material?.needAlphaBlendingForMesh(mesh);
-    defines.SURFACE_MARKS = takesMarks(mesh) || defines.SURFACE_PANES;
-    defines.SURFACE_MARKS_DEEP = defines.SURFACE_MARKS && this.pictures.deep;
+    const asked = this.pictures.asked.get(part),
+      marks = !!asked?.marks,
+      holes = !!asked?.holes;
+    if (defines.SURFACE_MARKS !== marks || defines.SURFACE_PANES !== holes) {
+      const mesh = part.getMesh();
+      defines.SURFACE_MARKS = marks;
+      defines.SURFACE_MARKS_DEEP = marks && this.pictures.deep;
+      defines.SURFACE_PANES = holes;
+      defines.SURFACE_ON_GLASS =
+        marks && !!mesh.material?.needAlphaBlendingForMesh(mesh);
+      defines.markAsUnprocessed();
+    }
+    return true;
   }
   override getSamplers(samplers: string[]) {
     samplers.push("markData", "markAtlas");
@@ -110,13 +152,20 @@ export class SurfaceMarksPlugin extends MaterialPluginBase {
   override hasTexture(texture: BaseTexture) {
     return texture === this.pictures.data || texture === this.pictures.atlas;
   }
-  override bindForSubMesh(buffer: UniformBuffer) {
+  override bindForSubMesh(
+    buffer: UniformBuffer,
+    _scene: Scene,
+    _engine: AbstractEngine,
+    part: SubMesh,
+  ) {
+    if (!this.pictures.asked.get(part)?.marks) return;
     buffer.setTexture("markData", this.pictures.data);
     buffer.setTexture("markAtlas", this.pictures.atlas);
   }
   override getCustomCode(type: string, language = ShaderLanguage.GLSL) {
-    if (type !== "fragment") return null;
     const gpu = language === ShaderLanguage.WGSL;
+    if (type === "vertex") return vertexText(gpu);
+    if (type !== "fragment") return null;
     let text = texts.get(gpu);
     if (!text) texts.set(gpu, (text = build(gpu)));
     return { ...text };

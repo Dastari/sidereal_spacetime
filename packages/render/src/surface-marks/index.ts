@@ -21,6 +21,7 @@ import {
   frameLift,
   MARKS_DRAWN,
   markGrid,
+  REACH_M,
   TALL,
   WIDE,
   type MarkGrid,
@@ -32,6 +33,7 @@ import {
   type PaneNow,
 } from "./panes";
 import { MARK_LAYERS, markFace } from "./looks";
+import { createMarkedPieces, type PlacedMark } from "./pieces";
 import { PLUGIN, SurfaceMarksPlugin, type MarkPictures } from "./plugin";
 
 export type { DamageRow } from "./from-server";
@@ -115,7 +117,10 @@ export function createSurfaceMarks(
   atlas.name = "mark-pictures";
   atlas.wrapU = atlas.wrapV = Texture.WRAP_ADDRESSMODE;
   atlas.anisotropicFilteringLevel = 4;
-  systems.set(scene, { data, atlas, deep });
+  const asked: MarkPictures["asked"] = new WeakMap(),
+    pieces = createMarkedPieces(scene, asked);
+  systems.set(scene, { data, atlas, deep, asked });
+  (scene as Scene & { __marks?: typeof pieces }).__marks = pieces;
   let step = 0,
     /** The step that the last picture was drawn with. */
     told = 0,
@@ -177,6 +182,13 @@ export function createSurfaceMarks(
       : null;
   });
   scene.onDisposeObservable.addOnce(() => systems.delete(scene));
+  let placed: PlacedMark[] = [];
+  const carry = () =>
+    ready &&
+    pieces.show(
+      placed,
+      holes.map(({ pane, frame }) => ({ pane, node: shown[frame]!.node })),
+    );
   const places = new WeakMap<TransformNode, Float32Array>();
   return {
     pictures: { data, atlas },
@@ -188,6 +200,7 @@ export function createSurfaceMarks(
           atlas.update(layers);
           ready = true;
           step++;
+          carry();
           if (root && !root.isDisposed()) panes.prepare(root);
         })
         .catch((error) => console.warn("Hits leave no marks", error))),
@@ -204,6 +217,7 @@ export function createSurfaceMarks(
       shown = [];
       from = Infinity;
       busyUntil = 0;
+      placed = [];
       const list = [],
         frameOf = (id: string) => {
           const known = shown.findIndex((f) => f.id === id);
@@ -222,10 +236,15 @@ export function createSurfaceMarks(
           endsAt = mark.expiresMs ? seconds(mark.expiresMs) : 60_000;
         busyUntil = Math.max(busyUntil, coldAt);
         if (mark.expiresMs) from = Math.min(from, endsAt - FADE_S);
+        const at = [mark.x, mark.z, -mark.y] as const,
+          normal = [mark.nx, mark.nz, -mark.ny] as const;
         list.push({
-          ...{ frame, face, coldAt, endsAt, reachM: mark.reachM },
-          at: [mark.x, mark.z, -mark.y] as const,
-          normal: [mark.nx, mark.nz, -mark.ny] as const,
+          ...{ frame, face, coldAt, endsAt, at, normal },
+          reachM: mark.reachM,
+        });
+        placed.push({
+          ...{ id: mark.id, node: shown[frame]!.node, at, normal },
+          ...{ radiusM: face.radiusM, reachM: mark.reachM ?? REACH_M },
         });
       }
       grid = markGrid(list);
@@ -239,6 +258,7 @@ export function createSurfaceMarks(
           return frame === undefined ? [] : [{ pane, frame }];
         });
       data.update(grid.texels);
+      carry();
       step++;
     },
     /** Each frame, after ships have moved: costs nothing while they lie still and nothing cools or fades.
@@ -261,11 +281,12 @@ export function createSurfaceMarks(
         places.set(node, Float32Array.from(m));
         step++;
       }
-      const changed = step !== told;
+      const changed = pieces.step() || step !== told;
       told = step;
       return changed;
     },
     panes,
+    pieces,
     get count() {
       return ready ? shown.length : 0;
     },

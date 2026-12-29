@@ -6,7 +6,7 @@
  * With "frames": n a step is a film, and its JavaScript gives picture i as a data address.
  * STEPS.json: { "query": "plan=keystone&marks=1", "steps": [{ "run": "await __marks.wall([0,0,0])", "name": "a" }] }
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   cdp,
@@ -31,6 +31,32 @@ const [out, list] = process.argv.slice(2),
     ready = "__marksReady",
   } = JSON.parse(readFileSync(list, "utf8"));
 mkdirSync(out, { recursive: true });
+/** Seconds of processor that a program and all that it started have used: a busy computer does not change them. */
+function spent(pid) {
+  const used = new Map(),
+    of = new Map();
+  for (const id of readdirSync("/proc")) {
+    if (!/^\d+$/.test(id)) continue;
+    try {
+      const f = readFileSync(`/proc/${id}/stat`, "utf8")
+        .split(") ")
+        .at(-1)
+        .split(" ");
+      of.set(+id, +f[1]);
+      used.set(+id, (+f[11] + +f[12]) / 100);
+    } catch {
+      // It ended meanwhile.
+    }
+  }
+  let sum = 0;
+  for (const [id, seconds] of used)
+    for (let up = id; up > 1; up = of.get(up))
+      if (up === pid) {
+        sum += seconds;
+        break;
+      }
+  return sum;
+}
 const vite = await startHarness(port);
 let chrome;
 try {
@@ -89,9 +115,22 @@ try {
     }
   };
   await load(query);
-  for (const { run: script, name, frames, go } of steps) {
+  for (const { run: script, name, frames, go, cost, again } of steps) {
     if (go) {
       await load(go);
+      continue;
+    }
+    // What one picture costs all processors together: on a machine without a graphics card that is all of it.
+    if (cost) {
+      if (again !== undefined) await run(`__marks.again(${again})`);
+      const before = spent(chrome.pid);
+      await run(`__marks.frames(${cost})`);
+      console.log(
+        name,
+        Math.round(((spent(chrome.pid) - before) / cost) * 1000),
+        "ms of processor for a picture",
+        JSON.stringify(await run("__marks.counts()")),
+      );
       continue;
     }
     // A film: `run` gives picture i of them as a data address.

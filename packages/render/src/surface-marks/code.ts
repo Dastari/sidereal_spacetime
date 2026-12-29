@@ -1,9 +1,10 @@
 /**
  * (#3024) The shader of the marks, in the small dialect of `surface/surface-code.ts`. It runs inside of the
  * materials that are there already, so a mark follows corners, posts and slanted panels, is cut off with a wall
- * that is cut down, opens with it for the player and is lit like it, and costs no draw call.
+ * that is cut down, opens with it for the player and is lit like it.
  *
- * Every pixel asks a grid which marks lie near it. Without marks in the picture that is one comparison.
+ * Only the triangles that carry a mark are drawn a second time with it (`pieces.ts`); everything else keeps its program.
+ * Of these every pixel asks a grid which marks lie near it, and those without one end before any light.
  */
 import { readers, surfaceCode } from "../surface/surface-code";
 import {
@@ -30,11 +31,8 @@ FN F markStep(F low, F high, F x) { F t=clamp((x-low)/(high-low),0.0,1.0); retur
 FN V4 markPicture(V2 at, F layer, V2 dx, V2 dy) { return SAMPLE(markAtlas, at, layer, dx, dy); }
 `;
 
-export const BEFORE_LIGHTS = `
-#ifdef SURFACE_MARKS
-markGone=0.0; markGlow=V3(0.0,0.0,0.0); markDim=1.0;
-if (MARK(markState).x>0.5) {
-  V3 dpx=DDX(IN(vPositionW)); V3 dpy=DDY(IN(vPositionW));
+/** Where the marks of a pixel stand in the list: walks through the frames up to `first`. */
+const FIND = `
   LOOP(${FRAMES}) {
     if (FLOAT(i)>MARK(markState).x-0.5) { break; }
     V4 low=MARK(markFrames)[i*5+3]; V4 high=MARK(markFrames)[i*5+4];
@@ -42,17 +40,46 @@ if (MARK(markState).x>0.5) {
     V3 at=IN(vPositionW);
     V3 p=V3(dot(r0.xyz,at)+r0.w,dot(r1.xyz,at)+r1.w,dot(r2.xyz,at)+r2.w);
     if (p.x<low.x || p.y<low.y || p.z<low.z || p.x>high.x || p.y>high.y || p.z>high.z) { continue; }
-    V3 nor=V3(dot(r0.xyz,normalW),dot(r1.xyz,normalW),dot(r2.xyz,normalW));
     V3 cell=floor(p/${n(CELL_M)});
     V3 key=V3(cell.x,cell.y+low.w,cell.z);
     I hashed=(INT(key.x)*73856093)^(INT(key.y)*19349663)^(INT(key.z)*83492791);
     V4 head=markTexel(hashed&${HEADS - 1});
     if (head.x!=key.x || head.y!=key.y || head.z!=key.z || head.w<0.0) { head=markTexel((hashed>>${HEAD_BITS}u)&${HEADS - 1}); }
     if (head.x!=key.x || head.y!=key.y || head.z!=key.z || head.w<0.0) { continue; }
+    I first=${POOL_AT}+INT(head.w+0.5)*4;
+`;
+
+/** Ends every pixel that no mark covers, before colour, lamps and shadows are worked out for it. */
+export const EARLY = `
+#ifdef SURFACE_MARKS
+{
+  F markNear=0.0;
+  ${FIND}
+    LOOP(${LISTED}) {
+      V4 a=markTexel(first+i*4);
+      V4 b=markTexel(first+i*4+1); V4 c=markTexel(first+i*4+2);
+      V3 d=p-(cell+V3(0.5,0.5,0.5))*${n(CELL_M)}-a.xyz;
+      F off=dot(d,b.xyz);
+      if (abs(off)<c.z && dot(d,d)-off*off<a.w*a.w) { markNear=1.0; break; }
+      if (a.w<0.0) { break; }
+    }
+    if (markNear>0.5) { break; }
+  }
+  if (markNear<0.5) { discard; }
+}
+#endif
+`;
+
+export const BEFORE_LIGHTS = `
+#ifdef SURFACE_MARKS
+markGone=0.0; markGlow=V3(0.0,0.0,0.0); markDim=1.0; markCover=0.0;
+{
+  V3 dpx=DDX(IN(vPositionW)); V3 dpy=DDY(IN(vPositionW));
+  ${FIND}
+    V3 nor=V3(dot(r0.xyz,normalW),dot(r1.xyz,normalW),dot(r2.xyz,normalW));
     V3 eye=V3(dot(r0.xyz,viewDirectionW),dot(r1.xyz,viewDirectionW),dot(r2.xyz,viewDirectionW));
     V3 px=V3(dot(r0.xyz,dpx),dot(r1.xyz,dpx),dot(r2.xyz,dpx));
     V3 py=V3(dot(r0.xyz,dpy),dot(r1.xyz,dpy),dot(r2.xyz,dpy));
-    I first=${POOL_AT}+INT(head.w+0.5)*4;
     LOOP(${LISTED}) {
       V4 a=markTexel(first+i*4);
       V3 d=p-(cell+V3(0.5,0.5,0.5))*${n(CELL_M)}-a.xyz;
@@ -151,7 +178,7 @@ if (MARK(markState).x>0.5) {
             markRough=mix(mix(more.y,0.9,deep),0.85,soot);
             markGone=max(markGone,touched);
             markDim=markDim*(1.0-touched);
-            alpha=mix(alpha,1.0,clamp(gone+0.5*halo.w*around+soot*0.5,0.0,1.0)*0.9);
+            markCover=mix(markCover,1.0,clamp(gone+0.5*halo.w*around+soot*0.5,0.0,1.0)*0.9);
             // What was molten glows until it is cold: orange, then a dull red that dies in the thin places first.
             F hot=clamp((e.x-MARK(markState).y)*e.y,0.0,1.0);
             if (hot>0.0) {
@@ -185,7 +212,15 @@ if (MARK(markState).z>0.5) {
 #endif
 `;
 
-export const GLOBALS = ["markGone", "markMetal", "markRough", "markDim"];
+/** So much nearer than the same triangles without marks, whichever of the two is drawn first. */
+export const NEARER = "0.000002";
+export const GLOBALS = [
+  "markGone",
+  "markMetal",
+  "markRough",
+  "markDim",
+  "markCover",
+];
 export const markCode = (source: string, gpu: boolean) =>
   surfaceCode(source, gpu)
     .replace(/MARK_PIXEL/g, gpu ? "fragmentInputs.position" : "gl_FragCoord")

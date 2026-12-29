@@ -55,6 +55,8 @@ export const PANE_PIECES = { high: 900, low: 260 } as const;
 export const LIE_S = 45,
   SWEEP_S = 12;
 
+/** Half as thick as the wall under a pane, with what stands out of it. */
+const WALL_HALF_M = 0.24;
 const VERTEX = `
   V4 piece=ATT(shardPiece); V4 more=ATT(shardMore);
   F age=UNI(paneTime).x; F side=UNI(paneTime).y; F loose=UNI(paneTime).z; F afloat=UNI(paneTime).w;
@@ -82,6 +84,12 @@ const VERTEX = `
       done=clamp(t/max(land,0.02),0.0,1.0);
       F fell=min(t,land); F lain=max(t-land,0.0);
       F drag=0.09+0.16*two;
+      // Nothing slides past the sides of the window, where a door or a post stands, nor stays in the wall below it.
+      F way=land+drag; F side2=UNI(paneCut).y-0.08;
+      F to=piece.x+v.x*way; F past=max(abs(to)-side2,0.0);
+      if (past>0.0) { v.x=(sign(to)*max(side2-0.03-min(past,1.0)*(0.15+0.5*two),0.0)-piece.x)/way; }
+      F least=(${WALL_HALF_M}+0.05+0.16*one)/way;
+      if (abs(v.z)<least) { v.z=least*sign(v.z); }
       moved=V3(v.x*(fell+drag*(1.0-exp(-lain/drag))),v.y*fell-4.905*fell*fell,v.z*(fell+drag*(1.0-exp(-lain/drag))));
       // One small hop, and then it lies.
       moved.y=moved.y+0.05*one*abs(sin(min(lain*11.0,6.2831853)))*exp(-lain*6.0);
@@ -267,6 +275,7 @@ export function createBreakingPanes(
     );
     hit.set(now.hit[0], now.hit[1], LIE_S, 1);
     cut.x = cutM;
+    cut.y = now.half;
     const camera = scene.activeCamera?.globalPosition,
       origin = scene.floatingOriginOffset;
     if (camera)

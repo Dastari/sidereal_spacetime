@@ -8,6 +8,10 @@ import type { Playback } from "../orbital-motion";
 import { DARK_ROOM, toDark } from "./running-dark";
 
 const receivers = new WeakSet<AbstractMesh>();
+/** A piece that was cut out of a mesh takes the light of the cabin as that does. */
+export function bouncesLike(whole: AbstractMesh, piece: AbstractMesh) {
+  if (receivers.has(whole)) receivers.add(piece);
+}
 // Pack four channels for cool, warm, monitor and
 // ambient visibility. The independent supply/display envelopes are uniforms.
 // This keeps the bake valid across a hit, brownout or dark computer.

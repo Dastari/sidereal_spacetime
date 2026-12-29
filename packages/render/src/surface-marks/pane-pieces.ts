@@ -1,6 +1,6 @@
 /**
  * (#3025) Breaks a pane of glass into pieces round the place that was hit: numbers only. Tempered glass falls apart into
- * small blocks, laminated glass into long sheets that run away from the hit. All pieces together are the whole pane, without
+ * small crooked blocks, laminated glass into long sheets that run away from the hit. All pieces together are the whole pane, without
  * gaps, so the same mesh shows it cracked, bursting and lying on the floor.
  */
 export type GlassKind = "tempered" | "laminated";
@@ -71,39 +71,102 @@ const areaOf = (p: readonly Point[]) =>
     }, 0),
   ) / 2;
 
-/** Small blocks in crooked rows, smallest where it was hit. */
+/** How far apart the middles of two blocks lie: a third where it was hit of what it is far away from there. */
+const APART = { near: 0.34, farM: 1.1 };
+/** Small blocks of any shape, smallest where it was hit: each is all that lies nearer to its middle than to any other. */
 function blocks(shape: PaneShape, roll: () => number): Point[][] {
   const wide = shape.half * 2,
     tall = shape.high - shape.low,
-    size = Math.max(0.075, Math.sqrt((wide * tall) / shape.most)),
-    columns = Math.ceil(wide / size),
-    rows = Math.ceil(tall / size),
-    grid = Array.from({ length: (columns + 1) * (rows + 1) }, (_, i): Point => {
-      const c = i % (columns + 1),
-        r = Math.floor(i / (columns + 1)),
-        // Its border stays straight.
-        x = c && c < columns ? c + (roll() - 0.5) * 0.62 : c,
-        y = r && r < rows ? r + (roll() - 0.5) * 0.62 : r;
-      return [
-        -shape.half + (x * wide) / columns,
-        shape.low + (y * tall) / rows,
-      ];
-    }),
-    out: Point[][] = [];
-  for (let r = 0; r < rows; r++)
-    for (let c = 0; c < columns; c++) {
-      const i = r * (columns + 1) + c,
-        [p, q, s, t] = [
-          grid[i]!,
-          grid[i + 1]!,
-          grid[i + columns + 2]!,
-          grid[i + columns + 1]!,
-        ],
-        near = Math.hypot(p[0] - shape.hit[0], p[1] - shape.hit[1]) < 0.45;
-      if (near || roll() < 0.12) out.push([p, q, s], [p, s, t]);
-      else out.push([p, q, s, t]);
+    size = Math.max(0.085, 1.12 * Math.sqrt((wide * tall) / shape.most)),
+    apart = (x: number, y: number) =>
+      size *
+      (APART.near +
+        (1 - APART.near) *
+          Math.min(
+            1,
+            Math.hypot(x - shape.hit[0], y - shape.hit[1]) / APART.farM,
+          )),
+    /** The middles in boxes as wide as the largest distance, with a border of empty ones. */
+    BORDER = 3,
+    columns = Math.ceil(wide / size) + 2 * BORDER,
+    boxes: Point[][] = Array.from(
+      { length: columns * (Math.ceil(tall / size) + 2 * BORDER) },
+      () => [],
+    ),
+    boxOf = (x: number, y: number) =>
+      (Math.floor((y - shape.low) / size) + BORDER) * columns +
+      Math.floor((x + shape.half) / size) +
+      BORDER,
+    middles: Point[] = [];
+  for (let tries = 0; tries < shape.most * 9; tries++) {
+    if (middles.length === shape.most) break;
+    // Every third throw goes near the hit, where there is room for many.
+    const close = tries % 3 === 0,
+      turn = roll() * 2 * Math.PI,
+      out = Math.sqrt(roll()) * APART.farM,
+      x = close ? shape.hit[0] + Math.cos(turn) * out : (roll() - 0.5) * wide,
+      y = close
+        ? shape.hit[1] + Math.sin(turn) * out
+        : shape.low + roll() * tall;
+    if (Math.abs(x) >= shape.half || y <= shape.low || y >= shape.high)
+      continue;
+    const least = apart(x, y);
+    const box = boxOf(x, y);
+    let free = true;
+    for (let j = -1; j <= 1 && free; j++)
+      for (let i = -1; i <= 1 && free; i++)
+        for (const p of boxes[box + j * columns + i]!)
+          if ((p[0] - x) ** 2 + (p[1] - y) ** 2 < least * least) free = false;
+    if (!free) continue;
+    boxes[box]!.push([x, y]);
+    middles.push([x, y]);
+  }
+  return middles.map(([x, y]) => {
+    let cell: Point[] = [
+      [-shape.half, shape.low],
+      [shape.half, shape.low],
+      [shape.half, shape.high],
+      [-shape.half, shape.high],
+    ];
+    const near: Point[] = [],
+      box = boxOf(x, y);
+    for (let j = -BORDER; j <= BORDER; j++)
+      for (let i = -BORDER; i <= BORDER; i++) {
+        const row = Math.floor(box / columns) + j,
+          column = (box % columns) + i;
+        if (row >= 0 && column >= 0 && column < columns)
+          near.push(...(boxes[row * columns + column] ?? []));
+      }
+    const from = (list: readonly Point[]) =>
+      list
+        .map(([p, q]) => [p - x, q - y, (p - x) ** 2 + (q - y) ** 2] as const)
+        .filter(([, , far]) => far > 0)
+        .sort((a, b) => a[2] - b[2]);
+    // Few pieces on a large pane may have a neighbour that is further away than these boxes.
+    const others = from(middles.length < 60 ? middles : near);
+    for (const [dx, dy, far] of others) {
+      // Who is twice as far away as the last corner takes nothing more.
+      if (
+        far >
+        4 * Math.max(...cell.map(([p, q]) => (p - x) ** 2 + (q - y) ** 2))
+      )
+        break;
+      const before = cell;
+      cell = [];
+      for (let i = 0; i < before.length; i++) {
+        const a = before[i]!,
+          b = before[(i + 1) % before.length]!,
+          p = far / 2 - (a[0] - x) * dx - (a[1] - y) * dy,
+          q = far / 2 - (b[0] - x) * dx - (b[1] - y) * dy;
+        if (p >= 0) cell.push(a);
+        if (p * q < 0) {
+          const t = p / (p - q);
+          cell.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+      }
     }
-  return out;
+    return cell;
+  });
 }
 /** Long pieces between cracks that run out from the hit, cut across here and there. */
 function sheets(shape: PaneShape, roll: () => number): Point[][] {
