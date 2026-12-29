@@ -53,6 +53,7 @@ import {
   type ShipBuffers,
   type ShipPart,
 } from "./ship-buffers";
+import { surfacesWanted } from "../surface/open-surfaces";
 import type { ShipSurfaces } from "../surface/ship-surfaces";
 import { deckLampWalls } from "../lamp-walls";
 import { prepareStructure } from "./work";
@@ -183,6 +184,10 @@ export function warmShipStructure(
 ): void {
   if (typeof Worker === "undefined") return;
   const whole = structureOfShip(doc, catalog, deck, STRUCTURE_CUT);
+  const deckWalls = deckLampWalls(
+    deriveInterior(doc, deck, catalog),
+    prefabOrigin(doc),
+  );
   const flightWhole = structureOfShip(doc, catalog, deck, undefined);
   const flightInput = {
     ...outsideOfStructure(flightWhole),
@@ -190,11 +195,14 @@ export function warmShipStructure(
   };
   const deckInput = { ...whole, cockpit: whole.cockpit };
   const deckKey = JSON.stringify(deckInput);
+  const deckSurfaces = surfacesWanted();
+  const deckBufKey = `${deckKey}|1|1|${deckSurfaces ? 1 : 0}`;
   const flightKey = `${JSON.stringify(flightInput)}|0|1|0`;
-  const needDeck = !builtCache.has(deckKey) && !builtPending.has(deckKey);
+  const needDeckBuf =
+    !buffersCache.has(deckBufKey) && !buffersPending.has(deckBufKey);
   const needFlight =
     !buffersCache.has(flightKey) && !buffersPending.has(flightKey);
-  if (!needDeck && !needFlight) return;
+  if (!needDeckBuf && !needFlight) return;
   let worker: Worker;
   try {
     worker = new Worker(new URL("./work-thread.ts", import.meta.url), {
@@ -236,16 +244,26 @@ export function warmShipStructure(
         close();
       }
     });
-  if (needDeck) {
+  if (needDeckBuf) {
     const task = run(
-      { kind: "plan", input: deckInput },
-      (v) => (v as { built?: BuiltStructure } | undefined)?.built,
-    ).then((built) => {
-      builtPending.delete(deckKey);
-      if (built) rememberBounded(builtCache, deckKey, built);
-      return built;
+      {
+        kind: "ship",
+        task: {
+          source: deckInput,
+          walls: deckWalls,
+          inside: true,
+          origin: prefabOrigin(doc),
+          decals: true,
+          surfaces: deckSurfaces,
+        },
+      },
+      (v) => (v as { ship?: ShipBuffers } | undefined)?.ship,
+    ).then((ship) => {
+      buffersPending.delete(deckBufKey);
+      if (ship) rememberBounded(buffersCache, deckBufKey, ship);
+      return ship;
     });
-    builtPending.set(deckKey, task);
+    buffersPending.set(deckBufKey, task);
   }
   if (needFlight) {
     const task = run(

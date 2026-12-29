@@ -10756,6 +10756,7 @@ export default function App({
         gui.current?.movementBlocked() === true,
       enter: (departing = false) => {
         if (actor && !entryBusy) {
+          enteringRef.current = true;
           setEntryError("");
           if (!worldStarted) loadProgress.begin("space");
           setEntering({ id: actor.id, departing });

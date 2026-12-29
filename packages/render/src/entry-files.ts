@@ -98,16 +98,21 @@ export function fetchShipFiles(
     "auto",
   );
 }
-/** Off-thread worker prebuild of the active ship's layered structure while idle
- * on the character screen. Skips if the caller is no longer idle (e.g. departure
- * beam started while the module import was still settling). */
+/** Off-thread worker prebuild of the active ship's layered structure and pure
+ * dressing cache while idle on the character screen. Skips if the caller is no
+ * longer idle (e.g. departure beam started while imports were still settling). */
 export function prewarmShipStructure(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
   shouldRun?: () => boolean,
 ): void {
-  void import("./structure/ship")
-    .then(({ warmShipStructure }) => {
+  void Promise.all([
+    import("./structure/ship"),
+    import("@sidereal/sim/ship-dresser"),
+  ])
+    .then(([{ warmShipStructure }, { dressShip }]) => {
+      if (shouldRun && !shouldRun()) return;
+      dressShip(doc, { catalog });
       if (shouldRun && !shouldRun()) return;
       warmShipStructure(doc, catalog);
     })
