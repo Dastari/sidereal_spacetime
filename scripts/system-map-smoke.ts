@@ -8,12 +8,10 @@ export async function systemMapDenialSmoke(c: DbConnection) {
   ]) {
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(
-        () =>
-          reject(Error(`Private subscription did not reject: ${table}`)),
+        () => reject(Error(`Private subscription did not reject: ${table}`)),
         5000,
       );
-      c
-        .subscriptionBuilder()
+      c.subscriptionBuilder()
         .onError(() => {
           clearTimeout(timer);
           resolve();
