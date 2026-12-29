@@ -118,6 +118,8 @@ export function createSurfaceMarks(
   atlas.anisotropicFilteringLevel = 4;
   systems.set(scene, { data, atlas, deep });
   let step = 0,
+    /** The step that the last picture was drawn with. */
+    told = 0,
     now = 0,
     loaded: Promise<void> | undefined,
     ready = false,
@@ -243,8 +245,7 @@ export function createSurfaceMarks(
     /** Each frame, after ships have moved: costs nothing while they lie still and nothing cools or fades.
      * True when the picture changes. */
     update(ms = Date.now()) {
-      if (!shown.length || !ready) return false;
-      const before = step;
+      if (!ready) return false;
       const at = seconds(ms);
       if ((at < busyUntil + 0.2 || at > from) && at - now > 0.05) {
         now = at;
@@ -257,7 +258,9 @@ export function createSurfaceMarks(
         places.set(node, Float32Array.from(m));
         step++;
       }
-      return step !== before;
+      const changed = step !== told;
+      told = step;
+      return changed;
     },
     panes,
     get count() {

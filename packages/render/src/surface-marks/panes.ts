@@ -351,11 +351,11 @@ export function createBreakingPanes(
           return now.kind;
       }
     },
-    /** True while pieces fly: the picture changes by itself. */
-    moving: (ms = Date.now()) =>
-      [...drawn.values()].some(
-        ({ now }) => now.stage === "broken" && ms - now.atMs < 6000,
-      ),
+    /** Broken panes are in the picture: pieces fly, or the light on them follows the eye. */
+    get inSight() {
+      for (const { mesh } of drawn.values()) if (mesh.isEnabled()) return true;
+      return !!warm;
+    },
     get meshes() {
       return [...drawn.values()].map(({ mesh }) => mesh);
     },
