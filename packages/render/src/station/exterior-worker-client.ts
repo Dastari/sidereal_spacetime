@@ -14,6 +14,8 @@ import type {
 
 /** Maximum silence without any progress or heartbeat message for an active build before terminating the worker. */
 export const WORKER_STALL_TIMEOUT_MS = 60_000;
+/** Maximum load retries before marking the exterior worker unavailable for the session (2nd load failure falls back to main thread). */
+export const MAX_EXTERIOR_LOAD_RETRIES = 1;
 
 const isTabHidden = () => typeof document !== "undefined" && !!document.hidden;
 
@@ -33,6 +35,7 @@ export interface ExteriorWorkerClientOptions {
 }
 
 interface ActiveBuild {
+  request: Omit<ExteriorWorkerRequest, "id">;
   callbacks: ExteriorWorkerCallbacks;
   timer?: ReturnType<typeof setTimeout>;
   lastProgressMs: number;
@@ -50,6 +53,8 @@ export function createExteriorWorkerClient(
       }));
   let worker: Worker | undefined;
   let broken = !options.createWorker && typeof Worker === "undefined";
+  let hasReplied = false;
+  let loadFailures = 0;
   let nextId = 0;
   let disposed = false;
   let hiddenAt: number | undefined;
@@ -150,57 +155,133 @@ export function createExteriorWorkerClient(
     }
   }
 
+  function retryLoad(reason: string) {
+    loadFailures++;
+    worker?.terminate();
+    worker = undefined;
+    const retry = [...active.entries()];
+    if (!retry.length) return;
+    const w = ensureWorker();
+    if (!w) {
+      failBroken(reason);
+      return;
+    }
+    const nowMs = performance.now();
+    for (const [id, entry] of retry) {
+      armTimer(id, entry, nowMs, true);
+      try {
+        w.postMessage({ kind: "build", request: { ...entry.request, id } });
+      } catch (err) {
+        failBroken(
+          err instanceof Error
+            ? err.message
+            : "Station exterior worker postMessage failed",
+        );
+        return;
+      }
+    }
+  }
+
   function ensureWorker(): Worker | undefined {
     if (disposed || broken) return undefined;
     if (worker) return worker;
+    let created: Worker;
     try {
-      worker = makeWorker();
-      worker.onmessage = ({ data }: MessageEvent<ExteriorWorkerMessage>) => {
-        const nowMs = performance.now();
-        syncVisibility(nowMs);
-        if (data.kind === "progress") {
-          if (active.has(data.id)) touchAll(nowMs);
-          return;
-        }
-        const entry = active.get(data.id);
-        if (!entry) return;
-        if (data.kind === "quickFar") {
-          touchAll(nowMs);
-          entry.callbacks.onQuickFar(data.data);
-        } else if (data.kind === "near") {
-          touchAll(nowMs);
-          entry.callbacks.onNear(data.data);
-        } else if (data.kind === "far") {
-          clearTimer(entry);
-          active.delete(data.id);
-          if (!active.size) hiddenAt = undefined;
-          else touchAll(nowMs);
-          entry.callbacks.onFar(data.data);
-        } else if (data.kind === "assetError") {
-          clearTimer(entry);
-          active.delete(data.id);
-          if (!active.size) hiddenAt = undefined;
-          if (entry.callbacks.onAssetError)
-            entry.callbacks.onAssetError(data.urls, data.message, data.kit);
-          else entry.callbacks.onError(data.message);
-        } else if (data.kind === "error") {
-          clearTimer(entry);
-          active.delete(data.id);
-          if (!active.size) hiddenAt = undefined;
-          entry.callbacks.onError(data.message);
-        }
-      };
-      worker.onerror = (ev) => {
-        failBroken(ev.message || "Station exterior worker error");
-      };
-      worker.onmessageerror = () => {
-        failBroken("Station exterior worker message error");
-      };
-      return worker;
+      created = makeWorker();
     } catch {
       broken = true;
       return undefined;
     }
+    worker = created;
+    created.onmessage = ({ data }: MessageEvent<ExteriorWorkerMessage>) => {
+      if (disposed || worker !== created) return;
+      if (
+        !data ||
+        typeof data !== "object" ||
+        typeof data.id !== "number" ||
+        typeof data.kind !== "string"
+      ) {
+        failBroken("Station exterior worker sent an invalid reply");
+        return;
+      }
+      hasReplied = true;
+      loadFailures = 0;
+      const nowMs = performance.now();
+      syncVisibility(nowMs);
+      if (data.kind === "progress") {
+        if (active.has(data.id)) touchAll(nowMs);
+        return;
+      }
+      const entry = active.get(data.id);
+      if (!entry) return;
+      if (data.kind === "quickFar") {
+        if (
+          !data.data ||
+          typeof data.data !== "object" ||
+          typeof data.data.radius !== "number"
+        ) {
+          failBroken("Station exterior worker sent a malformed quickFar reply");
+          return;
+        }
+        touchAll(nowMs);
+        entry.callbacks.onQuickFar(data.data);
+      } else if (data.kind === "near") {
+        if (!Array.isArray(data.data?.meshes)) {
+          failBroken("Station exterior worker sent a malformed near reply");
+          return;
+        }
+        touchAll(nowMs);
+        entry.callbacks.onNear(data.data);
+      } else if (data.kind === "far") {
+        if (!data.data) {
+          failBroken("Station exterior worker sent a malformed far reply");
+          return;
+        }
+        clearTimer(entry);
+        active.delete(data.id);
+        if (!active.size) hiddenAt = undefined;
+        else touchAll(nowMs);
+        entry.callbacks.onFar(data.data);
+      } else if (data.kind === "assetError") {
+        if (!Array.isArray(data.urls) || typeof data.message !== "string") {
+          failBroken(
+            "Station exterior worker sent a malformed assetError reply",
+          );
+          return;
+        }
+        clearTimer(entry);
+        active.delete(data.id);
+        if (!active.size) hiddenAt = undefined;
+        if (entry.callbacks.onAssetError)
+          entry.callbacks.onAssetError(data.urls, data.message, data.kit);
+        else entry.callbacks.onError(data.message);
+      } else if (data.kind === "error") {
+        clearTimer(entry);
+        active.delete(data.id);
+        if (!active.size) hiddenAt = undefined;
+        entry.callbacks.onError(
+          typeof data.message === "string"
+            ? data.message
+            : "Station exterior worker error",
+        );
+      } else {
+        failBroken("Station exterior worker sent an unexpected reply");
+      }
+    };
+    created.onerror = (ev) => {
+      if (disposed || worker !== created) return;
+      const reason = ev?.message || "Station exterior worker error";
+      if (!hasReplied && loadFailures < MAX_EXTERIOR_LOAD_RETRIES) {
+        retryLoad(reason);
+        return;
+      }
+      failBroken(reason);
+    };
+    created.onmessageerror = () => {
+      if (disposed || worker !== created) return;
+      failBroken("Station exterior worker message error");
+    };
+    return created;
   }
 
   return {
@@ -218,6 +299,7 @@ export function createExteriorWorkerClient(
       const id = ++nextId;
       const nowMs = performance.now();
       const entry: ActiveBuild = {
+        request,
         callbacks,
         lastProgressMs: nowMs,
       };

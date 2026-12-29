@@ -1,11 +1,15 @@
 import { rockShare } from "@sidereal/sim/rock-horizon";
-import { expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { createAppearFades } from "../appear-fade";
 import { createRockField } from "../mining/look/field";
+import { setRockBuilderSyncForTests } from "../mining/look/rock-builder";
 import { createRockFades } from "./rock-fades";
+
+beforeAll(() => setRockBuilderSyncForTests(true));
+afterAll(() => setRockBuilderSyncForTests(false));
 
 it("fades a rock that comes or goes, not one that mining takes over or that breaks", () => {
   const scene = new Scene(new NullEngine()),

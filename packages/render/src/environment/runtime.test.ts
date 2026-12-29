@@ -1,4 +1,12 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
@@ -7,6 +15,9 @@ import { createSpaceEnvironment, type SpaceBodyState } from "./index";
 import { planetRecipe } from "@sidereal/content/environment";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { setRockBuilderSyncForTests } from "../mining/look/rock-builder";
+beforeAll(() => setRockBuilderSyncForTests(true));
+afterAll(() => setRockBuilderSyncForTests(false));
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
