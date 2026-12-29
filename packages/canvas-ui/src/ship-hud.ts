@@ -96,6 +96,8 @@ export type ShipHudState = {
   flight: string;
   /** Shared motion and shield readings, without private helm instruments. */
   crewReadings?: boolean;
+  /** A passenger with flight rights has the grid without private hull or fuel data. */
+  crewPower?: boolean;
   cruiseAvailable: boolean;
   cruiseActive: boolean;
   /** The running autopilot in one line: goal and time left. */
@@ -139,7 +141,10 @@ export type HudStatus = {
 };
 
 /** `summary` is the short value; the exact one shows under the pointer. */
-type StatusMeter = Reading & { readonly summary?: string };
+type StatusMeter = Reading & {
+  readonly summary?: string;
+  readonly warning?: string;
+};
 
 function ratio(value?: number, maximum?: number) {
   if (
@@ -224,7 +229,8 @@ export function capacitorMeter(
         : percent <= 25
           ? palette.gold
           : colors.energy,
-    summary: percent + "%" + arrow + (percent <= 25 ? " Low" : ""),
+    summary: percent + "%" + arrow,
+    warning: percent <= 25 ? "Low" : undefined,
     value:
       percent +
       "%" +
@@ -246,7 +252,8 @@ export function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
       ? (mass / 1000).toFixed(1) + " t"
       : undefined;
   const hullTone = healthColor(hull);
-  if (ship.crewReadings && !shields?.length) return [];
+  if (ship.crewReadings && !shields?.length && !(ship.crewPower && grid))
+    return [];
   if (!shields?.length && !grid && !propellant)
     return [
       {
@@ -340,7 +347,12 @@ export function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
     });
   }
   return ship.crewReadings
-    ? rows.filter((row) => row.icon === "shield" && row.value !== "—")
+    ? rows.filter(
+        (row) =>
+          (row.icon === "shield" && row.value !== "—") ||
+          (ship.crewPower &&
+            (row.icon === "bolt" || row.icon === "power-cell")),
+      )
     : rows;
 }
 
@@ -394,6 +406,7 @@ export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
   const readings: {
     icon: StatusMeter["icon"];
     summary?: string;
+    warning?: string;
     color: string;
     fraction?: number;
   }[] = state.ship
@@ -424,15 +437,14 @@ export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
     else x += drawText(ui, course, x, y, { size }) + 12;
   }
   const each = (r.x + r.w - 8 - x) / Math.max(1, readings.length);
-  readings.forEach(({ icon, color, fraction = NaN, summary }, i) => {
+  readings.forEach(({ icon, color, fraction = NaN, summary, warning }, i) => {
     const at = x + i * each,
       known = Number.isFinite(fraction);
     drawIcon(ui, { x: at, y: y - 1, w: size + 1, h: size + 1 }, icon, {
       color,
     });
-    const low = icon === "power-cell" && summary?.endsWith(" Low");
-    if (stacked && low)
-      drawText(ui, "Low", r.x + r.w - 8, r.y + 3, {
+    if (stacked && warning)
+      drawText(ui, warning, r.x + r.w - 8, r.y + 3, {
         size: 11,
         color,
         width: 30,
@@ -442,14 +454,14 @@ export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
       label =
         (icon === "power-cell" || icon === "bolt") && summary
           ? !stacked
-            ? summary
+            ? summary + (warning ? " " + warning : "")
             : icon === "bolt"
               ? summary.replace("%", "")
-              : summary.replace(" Low", "")
+              : summary
           : known
             ? `${Math.round(fraction * 100)}`
             : "—",
-      bar = each - size - 13 - (low ? 55 : 26);
+      bar = each - size - 13 - (warning ? 55 : 26);
     // Numbers alone where a bar would be too short to read.
     if (bar > 24) {
       const { ctx } = ui;

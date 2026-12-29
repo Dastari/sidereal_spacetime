@@ -4451,7 +4451,8 @@ export default function App({
             prefabShip,
             currentShipDamage ?? [],
           ),
-          crewReadings: !!passengerVisit && !compiledPhysics && !flyingByRight,
+          crewReadings: !!passengerVisit && !compiledPhysics,
+          crewPower: flyingByRight,
           flight:
             compiledPhysics?.status === "ready"
               ? flightComputer?.powered && shipPower?.corePowered

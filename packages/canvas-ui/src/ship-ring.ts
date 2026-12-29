@@ -106,7 +106,7 @@ export function drawShipRing(
           tone === palette.gold,
         color = trouble ? tone! : palette.muted,
         fraction = exact ? undefined : meter?.fraction,
-        low = meter?.icon === "power-cell" && meter.summary?.endsWith(" Low");
+        low = meter?.warning;
       drawIcon(ui, { x, y: y + 3, w: 18, h: 18 }, row.icon, { color });
       drawText(
         ui,
@@ -114,7 +114,7 @@ export function drawShipRing(
           ? "Capacitors · " + meter.value
           : exact || !meter
             ? row.value
-            : (meter.summary ?? meter.value),
+            : (meter.summary ?? meter.value) + (low ? " " + low : ""),
         x + 26,
         y + 3,
         {

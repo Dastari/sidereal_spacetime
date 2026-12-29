@@ -106,7 +106,7 @@ export function helm(p: Play) {
   const { ui, controls, actions: m, state: s, tip } = p,
     ship = s.shipHud!,
     sh = ship.shields ?? [],
-    grid = ship.crewReadings ? undefined : ship.grid,
+    grid = ship.crewReadings && !ship.crewPower ? undefined : ship.grid,
     power = grid && powerMeter(grid),
     capacitors = capacitorMeter(grid?.capacitors),
     fuel = ship.propellant,
@@ -135,6 +135,7 @@ export function helm(p: Play) {
               {
                 icon: meter.icon,
                 text: meter.summary,
+                warning: meter === capacitors ? capacitors.warning : undefined,
                 part: meter.fraction,
                 color:
                   meter.color === uiTheme.colors.energy
