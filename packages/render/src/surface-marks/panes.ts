@@ -49,14 +49,14 @@ export const LIE_S = 45,
   SWEEP_S = 12;
 
 const VERTEX = `
-  V4 piece=ATT(piece); V4 trait=ATT(trait);
+  V4 piece=ATT(shardPiece); V4 more=ATT(shardMore);
   F age=UNI(paneTime).x; F side=UNI(paneTime).y; F loose=UNI(paneTime).z; F afloat=UNI(paneTime).w;
   V2 hit=UNI(paneHit).xy;
   V2 off=piece.xy-hit; F far=length(off); V2 out2=off/max(far,0.08);
-  F one=piece.w; F two=trait.x;
+  F one=piece.w; F two=more.x;
   // The hole opens where it was hit and runs outwards; some pieces hang on a little longer.
   F wait=far*0.055+one*0.07+two*two*two*0.55*step(0.5,far);
-  F t=max(age-wait,0.0)*loose*(1.0-trait.y);
+  F t=max(age-wait,0.0)*loose*(1.0-more.y);
   F push=exp(-far*1.25);
   F back=1.0; if (two>0.84) { back=-0.45; }
   V3 v=V3(out2.x*(0.25+1.7*push)*(0.4+one),out2.y*1.1*push+0.5*push*two,-side*back*(0.35+3.4*push)*(0.45+0.8*two));
@@ -94,8 +94,8 @@ const VERTEX = `
   // In a wall that is cut down for the view the teeth above the cut are not there.
   F hidden=step(UNI(paneCut).x,piece.y)*(1.0-step(0.0001,t));
   V4 world4=UNI(world)*V4(q,1.0);
-  OUT(vNormal)=V4((UNI(world)*V4(n0,0.0)).xyz,trait.w);
-  OUT(vPlace)=V4(world4.xyz,trait.z);
+  OUT(vNormal)=V4((UNI(world)*V4(n0,0.0)).xyz,more.w);
+  OUT(vPlace)=V4(world4.xyz,more.z);
   OUT(vLook)=V4(one,two,piece.z,step(0.0001,t));
   POSITION=UNI(viewProjection)*world4;
   if (hidden>0.5) { POSITION=V4(2.0,2.0,2.0,1.0); }
@@ -155,8 +155,8 @@ export function paneShaders(gpu: boolean) {
       [
         ["position", 3],
         ["normal", 3],
-        ["piece", 4],
-        ["trait", 4],
+        ["shardPiece", 4],
+        ["shardMore", 4],
       ] as const
     )
       .map(([name, n]) =>
@@ -207,7 +207,7 @@ export function createBreakingPanes(
   function make(name: string) {
     const material = new ShaderMaterial(name, scene, paneShaders(native), {
       shaderLanguage: native ? ShaderLanguage.WGSL : ShaderLanguage.GLSL,
-      attributes: ["position", "normal", "piece", "trait"],
+      attributes: ["position", "normal", "shardPiece", "shardMore"],
       uniforms: UNIFORMS,
       needAlphaBlending: true,
     });
@@ -227,8 +227,8 @@ export function createBreakingPanes(
     data.normals = normals;
     data.indices = indices;
     data.applyToMesh(mesh);
-    mesh.setVerticesData("piece", piece, false, 4);
-    mesh.setVerticesData("trait", trait, false, 4);
+    mesh.setVerticesData("shardPiece", piece, false, 4);
+    mesh.setVerticesData("shardMore", trait, false, 4);
     setMeshRole(mesh, "effect");
     mesh.isPickable = false;
     // Pieces fly further than the pane is large.

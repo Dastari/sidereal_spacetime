@@ -4,6 +4,7 @@
  * Without `marks=1` the same page shows the game as it is.
  */
 import "./station-room";
+import { compareWays } from "./marks-compare";
 import type { Scene } from "@babylonjs/core/scene";
 import { Ray } from "@babylonjs/core/Culling/ray";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -35,6 +36,8 @@ import {
 interface Kit {
   look(next: Record<string, unknown>): Promise<Record<string, unknown>>;
   tick(ms: number): void;
+  /** Hands the state to the game again. */
+  refresh(): void;
   scene: Scene;
   world: { update(state: unknown): void };
   station: {
@@ -316,6 +319,17 @@ async function main() {
   }
   page.__marks = {
     pane,
+    compare: (at: [number, number, number]) =>
+      compareWays(
+        scene,
+        at,
+        (list) => {
+          marks = list;
+          show();
+          page.__kit.refresh();
+        },
+        () => page.__kit.tick(33),
+      ),
     clearPanes() {
       page.__kitState = { ...page.__kitState, breakingPanes: (panes = []) };
     },

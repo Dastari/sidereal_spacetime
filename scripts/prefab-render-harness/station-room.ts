@@ -267,8 +267,7 @@ async function main() {
       stationSupplies: [],
       watch: { conduct: {}, broken: [], watching: [], notices: [] },
       // What another page adds, such as marks.ts.
-      ...(window as unknown as { __kitState?: Partial<SceneState> })
-        .__kitState,
+      ...(window as unknown as { __kitState?: Partial<SceneState> }).__kitState,
       stationWays: {
         ...{ visit: "review", deck, lifts: [], gates: [] },
         // They open for whoever comes near, and stay open here while that one stands.
@@ -411,7 +410,15 @@ async function main() {
   clearInterval(pump);
   size(innerWidth, innerHeight);
   Object.assign(window, {
-    __kit: { look, tick, scene, engine: scene!.getEngine(), world, station },
+    __kit: {
+      look,
+      tick,
+      refresh: () => world!.update(state()),
+      scene,
+      engine: scene!.getEngine(),
+      world,
+      station,
+    },
     __kitReady: true,
   });
 }

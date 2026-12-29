@@ -123,6 +123,7 @@ import { fullAreaAmbience } from "@sidereal/sim/ambience";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
 import { screenFace } from "./world-screens/screen-material";
+import { createSurfaceMarks } from "./surface-marks";
 import { createSeePlayer, opensForShip, staysSolid } from "./see-player";
 import { definesThatMatter } from "./shader-defines";
 import { lightMaterials } from "./ship-lamps/light";
@@ -403,6 +404,37 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "ship lamps");
     expect(modules).toBeGreaterThanOrEqual(6);
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles marks of hits in walls and glass, and the pieces of a pane", async () => {
+    const scene = sceneWithCamera();
+    createSeePlayer(scene);
+    const marks = createSurfaceMarks(scene, { size: 128 }),
+      wall = new PBRMaterial("wall", scene),
+      glass = new PBRMaterial("glass", scene);
+    glass.alpha = 0.3;
+    for (const paint of [wall, glass])
+      setMeshRole(CreateBox(paint.name, {}, scene), "wall").material = paint;
+    marks.show([], () => new TransformNode("station", scene), [
+      {
+        ...{ id: "w", on: "s", middle: [0, 0, 0], way: [1, 0], half: 1 },
+        ...{ low: 1, high: 3, kind: "tempered", stage: "broken" },
+        ...{ hit: [0, 2], from: 1, atMs: 0 },
+      },
+    ]);
+    marks.panes.update(1000);
+    expect(marks.panes.meshes).toHaveLength(1);
+    const { failures, modules } = await compileScene(scene);
+    expectClean(failures, "marks of hits");
+    expect(modules).toBeGreaterThanOrEqual(6);
+    const defines = [wall, glass].map((paint) => {
+      const sub = scene.getMeshByName(paint.name)!.subMeshes[0]!;
+      expect(paint.isReadyForSubMesh(sub.getMesh(), sub)).toBe(true);
+      return sub.effect!.defines;
+    });
+    expect(defines[0]).toMatch(/#define SURFACE_MARKS_DEEP/);
+    expect(defines[1]).toMatch(/#define SURFACE_PANES/);
     scene.dispose();
   }, 30_000);
 
