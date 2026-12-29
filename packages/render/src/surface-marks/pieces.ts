@@ -82,6 +82,7 @@ const turned = new Vector3(),
   moved = new Vector3(),
   back = new Matrix(),
   whole = new Matrix(),
+  thin = new Matrix(),
   one = new Matrix();
 
 export function createMarkedPieces(
@@ -250,10 +251,15 @@ export function createMarkedPieces(
     const source = shape(mesh);
     let holes = false;
     if (source === mesh && source.hasThinInstances) {
-      const list = source.thinInstanceGetWorldMatrices(),
-        world = source.computeWorldMatrix();
-      for (let i = 0; i < source.thinInstanceCount; i++) {
-        const thin = list[i]!;
+      // Not `thinInstanceGetWorldMatrices`: its list is made once, and is too short when more copies are shown later.
+      const { matrixData } = source._thinInstanceDataStorage,
+        world = source.computeWorldMatrix(),
+        count = Math.min(
+          source.thinInstanceCount,
+          (matrixData?.length ?? 0) / 16,
+        );
+      for (let i = 0; i < count; i++) {
+        Matrix.FromArrayToRef(matrixData!, i * 16, thin);
         thin.multiplyToRef(world, one);
         if (lookAt(mesh, one, `${mesh.uniqueId}:${i}`, thin)) holes = true;
       }

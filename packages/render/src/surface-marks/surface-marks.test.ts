@@ -9,6 +9,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { FromHalfFloat } from "@babylonjs/core/Misc/textureTools";
 import { SURFACE_MATERIALS } from "@sidereal/content/surface-materials";
+import "@babylonjs/core/Meshes/thinInstanceMesh";
+import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
@@ -242,6 +244,38 @@ describe("the pieces that carry marks", () => {
     expect(cut()[0]!.isVisible).toBe(false);
     pieces.show([], []);
     expect(cut()).toEqual([]);
+    engine.dispose();
+  });
+  it("follows copies that are shown only after the first look, like the lights of a machine", () => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      node = new TransformNode("ship", scene),
+      mesh = CreateBox("copies", { size: 1 }, scene),
+      pieces = createMarkedPieces(scene, new WeakMap<SubMesh, Asked>());
+    mesh.parent = node;
+    mesh.material = new PBRMaterial("paint", scene);
+    mesh.thinInstanceSetBuffer(
+      "matrix",
+      Float32Array.from([
+        ...Matrix.Identity().asArray(),
+        ...Matrix.Translation(5, 0, 0).asArray(),
+      ]),
+    );
+    mesh.thinInstanceCount = 1;
+    // Somebody asks for the list now, and Babylon keeps it as short as it is.
+    expect(mesh.thinInstanceGetWorldMatrices()).toHaveLength(1);
+    mesh.thinInstanceCount = 2;
+    pieces.show(
+      [
+        {
+          ...{ id: "a", node, at: [5.5, 0, 0], normal: [1, 0, 0] },
+          ...{ radiusM: 0.1, reachM: 0.2 },
+        },
+      ],
+      [],
+    );
+    const cut = scene.meshes.filter((m) => m.metadata?.markPiece);
+    expect(cut.map(({ position }) => position.x)).toEqual([5]);
     engine.dispose();
   });
 });
