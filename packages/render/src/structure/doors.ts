@@ -72,6 +72,8 @@ interface Board {
   light: [number, number, number, number];
   /** Where it is now, for the outline of a chosen door. */
   pose: Matrix;
+  /** Slot in this material, absent while hidden or inside the jamb. */
+  slot?: number;
 }
 interface Door {
   spec: PrefabDoorSpec;
@@ -175,6 +177,11 @@ export function createStructureDoors(
     mesh.parent = parent;
     mesh.isPickable = false;
     mesh.alwaysSelectAsActiveMesh = true;
+    // The ship moves every step. Only the leaves can change their local bounds.
+    mesh.doNotSyncBoundingInfo = true;
+    mesh.onAfterWorldMatrixUpdateObservable.add(() =>
+      mesh.getBoundingInfo().update(mesh.worldMatrixFromCache),
+    );
     setMeshRole(mesh, "equipment");
     if (name === "gate" || name === "hatch") mesh.metadata.flightDoor = true;
     staysSolid(mesh);
@@ -300,8 +307,37 @@ export function createStructureDoors(
     shown: ((x: number, y: number) => boolean) | undefined,
     /** Rooms without air: their light is red, on the doors too. */
     alarm: readonly string[] = [],
-    dirty = true,
     instances = 0;
+  function visible(spec: PrefabDoorSpec) {
+    return (
+      spec.exterior || (view === "deck" && (!shown || shown(...spec.center)))
+    );
+  }
+  function place(board: Board, half: number, open: number) {
+    // Into the wall beside it: what has passed the jamb is not drawn.
+    const by = board.side * open * half,
+      u0 = Math.max(-half, board.u[0] + by),
+      u1 = Math.min(half, board.u[1] + by),
+      { frame, across, middle } = board,
+      c = Math.cos(frame.turn),
+      s = Math.sin(frame.turn);
+    if (u1 - u0 <= 1e-6) return false;
+    const u = middle + (u0 + u1) / 2,
+      x = frame.x + u * c - across * s,
+      y = frame.y + u * s + across * c,
+      w = u1 - u0,
+      // The two leaves face each other: half a turn.
+      way = -board.side;
+    // prettier-ignore
+    Matrix.FromValuesToRef(
+      -s * w * way, 0, -c * w * way, 0,
+      0, board.high, 0, 0,
+      c * board.thick * way, 0, -s * board.thick * way, 0,
+      oy - y, board.y, ox - x, 1,
+      board.pose,
+    );
+    return true;
+  }
   function rebuild() {
     readBoards(view);
     const matrices = new Map<Mesh, number[]>(all.map((mesh) => [mesh, []])),
@@ -309,37 +345,19 @@ export function createStructureDoors(
       lights = new Map<Mesh, number[]>([...indoors].map((mesh) => [mesh, []]));
     for (const { boards } of doors)
       for (const { list } of Object.values(boards))
-        for (const { pose } of list) Matrix.ScalingToRef(0, 0, 0, pose);
+        for (const board of list) {
+          board.slot = undefined;
+          Matrix.ScalingToRef(0, 0, 0, board.pose);
+        }
     for (const { spec, open, boards } of doors) {
-      if (view === "flight" && !spec.exterior) continue;
-      if (shown && !spec.exterior && !shown(spec.center[0], spec.center[1]))
-        continue;
+      if (!visible(spec)) continue;
       const { list, half } = boards[view]!;
       for (const board of list) {
         const mesh = meshes[board.as];
-        // Into the wall beside it: what has passed the jamb is not drawn.
-        const by = board.side * open * half,
-          u0 = Math.max(-half, board.u[0] + by),
-          u1 = Math.min(half, board.u[1] + by),
-          { frame, across, middle } = board,
-          c = Math.cos(frame.turn),
-          s = Math.sin(frame.turn);
-        if (u1 - u0 <= 1e-6) continue;
-        const u = middle + (u0 + u1) / 2,
-          x = frame.x + u * c - across * s,
-          y = frame.y + u * s + across * c,
-          w = u1 - u0,
-          // The two leaves face each other: half a turn.
-          way = -board.side,
-          to = matrices.get(mesh)!;
-        // prettier-ignore
-        to.push(
-          -s * w * way, 0, -c * w * way, 0,
-          0, board.high, 0, 0,
-          c * board.thick * way, 0, -s * board.thick * way, 0,
-          oy - y, board.y, ox - x, 1,
-        );
-        Matrix.FromArrayToRef(to, to.length - 16, board.pose);
+        if (!place(board, half, open)) continue;
+        const to = matrices.get(mesh)!;
+        board.slot = to.length / 16;
+        board.pose.copyToArray(to, to.length);
         colours.get(mesh)!.push(...board.colour, 1);
         const [cool, warm, screen, sky] = board.light;
         lights
@@ -357,6 +375,7 @@ export function createStructureDoors(
         continue;
       }
       mesh.thinInstanceSetBuffer("matrix", new Float32Array(list), 16, false);
+      mesh.thinInstanceRefreshBoundingInfo();
       mesh.thinInstanceSetBuffer(
         "color",
         new Float32Array(colours.get(mesh)!),
@@ -372,15 +391,46 @@ export function createStructureDoors(
           false,
         );
     }
+    poseHoods();
+  }
+  function poseHoods() {
     if (hooded)
       for (const node of parent.getChildTransformNodes(false)) {
         const hood = (node.metadata as { shipHood?: ShipHood } | null)
           ?.shipHood;
         hood?.pose(doors.find(({ spec }) => spec.id === hood.door)?.open ?? 0);
       }
-    dirty = false;
+  }
+  /** While the same boards show, only their transforms move. A board entering
+   * or leaving the wall changes the order of all three streams together. */
+  function slide(moving: Door[]) {
+    const spans = new Map<Mesh, { first: number; last: number }>();
+    for (const { spec, boards, open } of moving) {
+      if (!visible(spec)) continue;
+      const { list, half } = boards[view]!;
+      for (const board of list) {
+        const { slot } = board;
+        if (place(board, half, open) !== (slot !== undefined)) return rebuild();
+        if (slot === undefined) continue;
+        const mesh = meshes[board.as];
+        mesh.thinInstanceSetMatrixAt(slot, board.pose, false);
+        const span = spans.get(mesh);
+        if (span) {
+          span.first = Math.min(span.first, slot);
+          span.last = Math.max(span.last, slot);
+        } else spans.set(mesh, { first: slot, last: slot });
+      }
+    }
+    for (const [mesh, { first, last }] of spans) {
+      mesh.thinInstancePartialBufferUpdate("matrix", last - first + 1, first);
+      mesh.thinInstanceRefreshBoundingInfo();
+    }
+    poseHoods();
   }
   rebuild();
+  // Babylon retains the instance matrices, but a partially written GPU buffer
+  // has no complete backing copy for context restoration.
+  const restored = scene.getEngine().onContextRestoredObservable.add(rebuild);
   return {
     doors: () =>
       doors.map(({ spec, open }) => ({
@@ -403,11 +453,10 @@ export function createStructureDoors(
       rebuild();
     },
     update(input: DoorUpdate) {
-      const now = input.alarm ?? [];
-      if (now.length !== alarm.length || now.some((id, i) => id !== alarm[i])) {
-        alarm = now;
-        dirty = true;
-      }
+      let moving: Door[] | undefined;
+      const now = input.alarm ?? [],
+        relight =
+          now.length !== alarm.length || now.some((id, i) => id !== alarm[i]);
       for (const door of doors) {
         const { spec } = door,
           logic = fleet && spec.exterior,
@@ -423,9 +472,12 @@ export function createStructureDoors(
                 );
         if (next === door.open) continue;
         door.open = next;
-        dirty = true;
+        (moving ??= []).push(door);
       }
-      if (dirty) rebuild();
+      if (relight) {
+        alarm = now;
+        rebuild();
+      } else if (moving) slide(moving);
       fields?.update(
         input.fields?.size
           ? doors.map(({ spec, open }) => ({ id: spec.id, open }))
@@ -434,6 +486,7 @@ export function createStructureDoors(
       );
     },
     dispose() {
+      scene.getEngine().onContextRestoredObservable.remove(restored);
       fields?.dispose();
       for (const mesh of all) mesh.dispose();
       for (const material of materials) material.dispose();
