@@ -890,6 +890,11 @@ export function createStudyCrewOutfit(
         if (p) joint.position.copyFrom(p);
       }
   });
+  // A body that is gone already calls `dispose` at once, before these are given.
+  let offCrewDispose: (() => void) | undefined;
+  let rootDisposeObserver: ReturnType<
+    typeof crew.root.onDisposeObservable.addOnce
+  > = null;
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -916,8 +921,9 @@ export function createStudyCrewOutfit(
       crew.setHiddenRegions([]);
     }
   }
-  const offCrewDispose = crew.onDispose?.(dispose);
-  const rootDisposeObserver = crew.root.onDisposeObservable.addOnce(dispose);
+  offCrewDispose = crew.onDispose?.(dispose);
+  if (!disposed)
+    rootDisposeObserver = crew.root.onDisposeObservable.addOnce(dispose);
   return {
     apply,
     get pending() {
