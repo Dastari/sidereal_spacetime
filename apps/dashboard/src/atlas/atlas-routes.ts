@@ -1,24 +1,20 @@
 export const sections = [
-  { name: "Library", pages: ["models", "textures"] },
-  { name: "Crew", pages: ["crew", "arena", "npcs"] },
-  { name: "Construction", pages: ["ships", "assembly", "station"] },
+  { name: "Library", pages: ["models", "textures", "notes"] },
+  { name: "Crew", pages: ["crew", "arena"] },
+  { name: "Construction", pages: ["ships"] },
   { name: "Universe", pages: ["worlds", "asteroids"] },
-  { name: "Stories", pages: ["quests"] },
   { name: "Interface", pages: ["gallery"] },
 ] as const;
 export type Studio = (typeof sections)[number]["pages"][number];
 export const labels: Record<Studio, string> = {
   models: "Models",
+  notes: "Old notes",
   textures: "Textures",
   crew: "Wardrobe",
   arena: "Motion arena",
-  npcs: "NPCs",
   ships: "Ships",
-  assembly: "Whole station",
-  station: "Terminal",
   worlds: "Celestials",
   asteroids: "Asteroids",
-  quests: "Quests",
   gallery: "UI kit",
 };
 export function readStudio(hash: string, hosted: boolean): Studio {
@@ -43,8 +39,5 @@ export function studioHash(
   return "#" + params.toString();
 }
 export function draftMode(page: Studio) {
-  if (page === "arena") return "crew";
-  return page === "npcs" || page === "crew" || page === "quests"
-    ? page
-    : undefined;
+  return page === "crew" || page === "arena" ? "crew" : undefined;
 }

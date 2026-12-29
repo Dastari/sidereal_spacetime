@@ -152,9 +152,6 @@ export type AdminAuthoredRules = __Infer<typeof AdminAuthoredRules>;
 export const AdminContentDefinitionHeads = __t.object("AdminContentDefinitionHeads", {});
 export type AdminContentDefinitionHeads = __Infer<typeof AdminContentDefinitionHeads>;
 
-export const AdminContentDefinitionUsage = __t.object("AdminContentDefinitionUsage", {});
-export type AdminContentDefinitionUsage = __Infer<typeof AdminContentDefinitionUsage>;
-
 export const AdminContentDefinitions = __t.object("AdminContentDefinitions", {});
 export type AdminContentDefinitions = __Infer<typeof AdminContentDefinitions>;
 
@@ -3285,17 +3282,6 @@ export const LockWork = __t.object("LockWork", {
 });
 export type LockWork = __Infer<typeof LockWork>;
 
-export const MapShipProjection = __t.object("MapShipProjection", {
-  shipId: __t.string(),
-  systemId: __t.string(),
-  name: __t.string(),
-  x: __t.f64(),
-  y: __t.f64(),
-  heading: __t.f64(),
-  serverTick: __t.u64(),
-});
-export type MapShipProjection = __Infer<typeof MapShipProjection>;
-
 export const MedkitFlight = __t.object("MedkitFlight", {
   characterId: __t.string(),
   targetId: __t.string(),
@@ -4021,9 +4007,6 @@ export type OwnLeads = __Infer<typeof OwnLeads>;
 export const OwnLockPanel = __t.object("OwnLockPanel", {});
 export type OwnLockPanel = __Infer<typeof OwnLockPanel>;
 
-export const OwnMapShips = __t.object("OwnMapShips", {});
-export type OwnMapShips = __Infer<typeof OwnMapShips>;
-
 export const OwnMedkitUse = __t.object("OwnMedkitUse", {});
 export type OwnMedkitUse = __Infer<typeof OwnMedkitUse>;
 
@@ -4648,9 +4631,6 @@ export type OwnSubstanceState = __Infer<typeof OwnSubstanceState>;
 
 export const OwnSupercruise = __t.object("OwnSupercruise", {});
 export type OwnSupercruise = __Infer<typeof OwnSupercruise>;
-
-export const OwnSystemMaps = __t.object("OwnSystemMaps", {});
-export type OwnSystemMaps = __Infer<typeof OwnSystemMaps>;
 
 export const OwnTalentRow = __t.object("OwnTalentRow", {
   node: __t.string(),
@@ -8555,14 +8535,6 @@ export const SystemMapEdit = __t.object("SystemMapEdit", {
   createdMicros: __t.u64(),
 });
 export type SystemMapEdit = __Infer<typeof SystemMapEdit>;
-
-export const SystemMapProjection = __t.object("SystemMapProjection", {
-  id: __t.string(),
-  revision: __t.u64(),
-  documentJson: __t.string(),
-  sourceFingerprint: __t.string(),
-});
-export type SystemMapProjection = __Infer<typeof SystemMapProjection>;
 
 export const SystemPlace = __t.object("SystemPlace", {
   id: __t.string(),

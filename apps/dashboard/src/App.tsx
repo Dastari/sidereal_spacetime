@@ -10,16 +10,11 @@ import {
   ArrowUpRight,
   BookOpen,
   Box,
-  ChartNoAxesCombined,
-  DatabaseZap,
-  Code2,
-  Compass,
-  FlaskConical,
   Layers,
   LayoutGrid,
+  NotebookText,
   MousePointer2,
   Move,
-  Music2,
   Orbit,
   Palette,
   Redo2,
@@ -27,7 +22,6 @@ import {
   Shield,
   Ship,
   Undo2,
-  Users,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { ThemePicker } from "./editor/ThemePicker";
@@ -35,113 +29,52 @@ import { WorkspaceBoundary } from "./editor/WorkspaceBoundary";
 import "./editor/theme.css";
 import "./style.css";
 const Atlas = lazy(() => import("./atlas/Atlas"));
-const MapEditor = lazy(() => import("./map-editor/MapEditor"));
-const PlanetStudio = lazy(() => import("./planet-studio/PlanetStudio"));
 const PrefabShipyard = lazy(() => import("./shipyard/prefab/PrefabShipyard"));
-const DefinitionsWorkspace = lazy(
-  () => import("./definitions/DefinitionsWorkspace"),
-);
+const OldNotes = lazy(async () => ({
+  default: (await import("./atlas/OldNotes")).OldNotes,
+}));
 const tools = [
-  [
-    "World explorer",
-    Orbit,
-    "Live entity inspection, selection and authorized editing.",
-    "M3",
-  ],
-  [
-    "Firmament",
-    Compass,
-    "Galaxy baselines, procedural zones, placement and seed controls.",
-    "M8",
-  ],
   [
     "Shipyard",
     Ship,
-    "Modular rooms, equipment, armor, roofs, markings and utility routes.",
-    "M3",
+    "Build a hull, fit rooms and equipment, and publish a design.",
+    "prefabs",
   ],
   [
-    "Foundry",
-    Box,
-    "Entity packages, components, blueprints and lifecycle hooks.",
-    "M3",
-  ],
-  [
-    "Genesis",
-    FlaskConical,
-    "Planet and asteroid generation, material preview and packages.",
-    "M8",
-  ],
-  [
-    "Materials",
-    Palette,
-    "PBR materials, shaders, effects, parameter schemas and previews.",
-    "M8",
-  ],
-  [
-    "Atelier",
+    "Asset atlas",
     Layers,
-    "Blender meshes, sockets, collision shapes, LOD and asset validation.",
-    "M2",
+    "Compare models, try finishes and inspect crew, textures and worlds.",
+    "atlas",
   ],
   [
-    "Scripts",
-    Code2,
-    "Versioned code, lifecycle events, validation and audit.",
-    "M3",
+    "Component workshop",
+    Palette,
+    "Browse the dashboard’s web parts and material families.",
+    "components",
   ],
   [
-    "Sound studio",
-    Music2,
-    "Audio assets, waveform/cue editing, buses and spatial preview.",
-    "M8",
-  ],
-  [
-    "Accounts & security",
-    Shield,
-    "Characters, MFA, roles, permissions, grants and moderation.",
-    "M1",
-  ],
-  [
-    "Factions",
-    Users,
-    "Membership, relationships, storage permissions and content access.",
-    "M5",
-  ],
-  [
-    "Metrics",
-    ChartNoAxesCombined,
-    "Tick budgets, subscriptions, memory, failures and audit.",
-    "M9",
+    "Old notes",
+    NotebookText,
+    "Save a copy of the drafts stored in this browser.",
+    "notes",
   ],
 ] as const;
-type Route =
-  | "atlas"
-  | "map"
-  | "planets"
-  | "dashboard"
-  | "prefabs"
-  | "components"
-  | "definitions";
-const ROUTE_PATHS: Partial<Record<Route, string>> = {
+type Route = "dashboard" | (typeof tools)[number][3];
+const ROUTE_PATHS: Record<Route, string> = {
   dashboard: "/",
   prefabs: "/shipyard/prefabs",
+  atlas: "/atlas",
+  components: "/components",
+  notes: "/old-notes",
 };
-/** The prefab Shipyard is the Shipyard: `/shipyard` and its old sub-paths open it. */
-const currentRoute = (): Route =>
-  location.pathname === "/atlas"
-    ? "atlas"
-    : location.pathname === "/map"
-      ? "map"
-      : location.pathname.includes("shipyard")
-        ? "prefabs"
-        : location.pathname.includes("planets")
-          ? "planets"
-          : location.pathname.startsWith("/definitions")
-            ? "definitions"
-            : location.pathname.includes("components")
-              ? "components"
-              : "dashboard";
+function currentRoute(): Route {
+  const path = location.pathname;
+  if (path === "/shipyard" || path.startsWith("/shipyard/")) return "prefabs";
+  return (
+    tools.find(([, , , route]) => ROUTE_PATHS[route] === path)?.[3] ??
+    "dashboard"
+  );
+}
 export default function App() {
   return (
     <StudioAuthGate>
@@ -151,16 +84,13 @@ export default function App() {
 }
 function StudioApp() {
   const [route, setRoute] = useState<Route>(currentRoute);
-  const [toolDetail, setToolDetail] = useState<(typeof tools)[number] | null>(
-    null,
-  );
   useEffect(() => {
     const pop = () => setRoute(currentRoute());
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
   }, []);
   const navigate = (next: Route) => {
-    history.pushState({}, "", ROUTE_PATHS[next] ?? `/${next}`);
+    history.pushState({}, "", ROUTE_PATHS[next]);
     setRoute(next);
   };
   const clientUrl = new URL(window.location.href);
@@ -191,41 +121,16 @@ function StudioApp() {
           >
             <LayoutGrid />
           </ToolButton>
-          <ToolButton
-            label="Shipyard"
-            active={route === "prefabs"}
-            onClick={() => navigate("prefabs")}
-          >
-            <Ship />
-          </ToolButton>
-          <ToolButton
-            label="Map editor"
-            active={route === "map"}
-            onClick={() => navigate("map")}
-          >
-            <Compass />
-          </ToolButton>
-          <ToolButton
-            label="Genesis"
-            active={route === "planets"}
-            onClick={() => navigate("planets")}
-          >
-            <FlaskConical />
-          </ToolButton>
-          <ToolButton
-            label="Asset atlas"
-            active={route === "atlas"}
-            onClick={() => navigate("atlas")}
-          >
-            <Layers />
-          </ToolButton>
-          <ToolButton
-            label="Definitions"
-            active={route === "definitions"}
-            onClick={() => navigate("definitions")}
-          >
-            <DatabaseZap />
-          </ToolButton>
+          {tools.map(([title, Icon, , destination]) => (
+            <ToolButton
+              key={destination}
+              label={title}
+              active={route === destination}
+              onClick={() => navigate(destination)}
+            >
+              <Icon />
+            </ToolButton>
+          ))}
           <span className="rail-spacer" />
           <a
             className="tool-button"
@@ -236,13 +141,6 @@ function StudioApp() {
             <ArrowUpRight />
           </a>
           <ThemePicker />
-          <ToolButton
-            label="UI component workshop"
-            active={route === "components"}
-            onClick={() => navigate("components")}
-          >
-            <Palette />
-          </ToolButton>
           <a
             className="tool-button"
             href="/help/shipyard.md"
@@ -261,29 +159,20 @@ function StudioApp() {
             }
           >
             {route === "atlas" ? (
-              <Atlas
-                tools={{
-                  shipyard: "/shipyard/prefabs",
-                  universe: "/map",
-                  definitions: "/definitions",
-                }}
-              />
-            ) : route === "map" ? (
-              <MapEditor />
-            ) : route === "planets" ? (
-              <PlanetStudio />
+              <Atlas />
             ) : route === "prefabs" ? (
               <PrefabShipyard />
-            ) : route === "definitions" ? (
-              <DefinitionsWorkspace />
+            ) : route === "notes" ? (
+              <OldNotes />
             ) : route === "dashboard" ? (
               <main className="dashboard">
                 <div className="page-heading">
                   <div>
-                    <span className="muted">Creator workspace</span>
-                    <h1>Build a living universe.</h1>
+                    <span className="muted">Sidereal Studio</span>
+                    <h1>Creator workspaces</h1>
                     <p>
-                      The authoring suite, rebuilt around one persistent world.
+                      Open developer mode in the game with F8 to edit systems,
+                      stations, definitions, people and stories.
                     </p>
                   </div>
                   <a
@@ -295,67 +184,23 @@ function StudioApp() {
                   </a>
                 </div>
                 <div className="suite-list">
-                  {tools.map((tool) => {
-                    const [title, Icon, description, milestone] = tool;
-                    return (
-                      <button
-                        key={title}
-                        className="suite-row"
-                        onClick={() =>
-                          title === "Firmament" || title === "World explorer"
-                            ? navigate("map")
-                            : title === "Shipyard"
-                              ? navigate("prefabs")
-                              : title === "Genesis"
-                                ? navigate("planets")
-                                : title === "Foundry"
-                                  ? navigate("definitions")
-                                  : setToolDetail(tool)
-                        }
-                      >
-                        <span className="suite-icon">
-                          <Icon size={24} />
-                        </span>
-                        <div>
-                          <h2>{title}</h2>
-                          <p>{description}</p>
-                        </div>
-                        <Status>
-                          {title === "Firmament" || title === "World explorer"
-                            ? "Map editor"
-                            : title === "Shipyard"
-                              ? "Prefab Shipyard ready"
-                              : title === "Genesis"
-                                ? "Generator ready"
-                                : title === "Foundry"
-                                  ? "Definitions: items and weapons"
-                                  : milestone + " planned"}
-                        </Status>
-                        <ArrowUpRight size={18} />
-                      </button>
-                    );
-                  })}
-                </div>
-                {toolDetail && (
-                  <dialog open className="detail-dialog">
+                  {tools.map(([title, Icon, description, destination]) => (
                     <button
-                      className="close"
-                      onClick={() => setToolDetail(null)}
+                      key={destination}
+                      className="suite-row"
+                      onClick={() => navigate(destination)}
                     >
-                      Close
+                      <span className="suite-icon">
+                        <Icon size={24} />
+                      </span>
+                      <div>
+                        <h2>{title}</h2>
+                        <p>{description}</p>
+                      </div>
+                      <ArrowUpRight size={18} />
                     </button>
-                    <h2>{toolDetail[0]}</h2>
-                    <p>{toolDetail[2]}</p>
-                    <p>
-                      This workspace is scoped for {toolDetail[3]}. See the
-                      authoring contract for the required reducers, UI and
-                      acceptance tests.
-                    </p>
-                    <a href="/help/shipyard.md" target="_blank">
-                      Read authoring contract
-                    </a>
-                  </dialog>
-                )}
+                  ))}
+                </div>
               </main>
             ) : (
               <main className="dashboard">
