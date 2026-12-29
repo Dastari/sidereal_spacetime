@@ -17,8 +17,10 @@ import { BODY_HEIGHT_M, crouchedWalk } from "@sidereal/sim/body";
 import type { DeckCollisionFrame } from "@sidereal/sim/construction-collision";
 import { findVault } from "@sidereal/sim/cover";
 import { vaultPlace, vaultSeconds, type Vault } from "@sidereal/sim/vault";
+import { fitsStationStairs } from "./station-visit";
 import { bracedUntil } from "./ability-state";
-import { requireFreeArms, walkLoaded } from "./crew-carry";
+import { loadedWalk } from "@sidereal/sim/carry-load";
+import { requireFreeArms } from "./crew-carry";
 import { activeCharacterFor } from "./active-character";
 import { visibleBodiesToDraw } from "./construction-passenger-views";
 import type { crewStance } from "./crew-stance-tables";
@@ -28,7 +30,7 @@ type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Row = Infer<typeof crewStance.rowType>;
 /** Part of the database: some callers and tests describe only the tables they use. */
 type StanceDb = Partial<
-  Pick<Context["db"], "crewStance" | "abilityCue" | "crewCarry">
+  Pick<Context["db"], "crewStance" | "abilityCue" | "crewCarry" | "combatAim">
 >;
 
 /** What a step asks instead of walking: the landing place, or nothing. */
@@ -80,14 +82,26 @@ export function walkInStance<
   micros: bigint,
   now: bigint,
 ): { command: T; micros: bigint } {
-  command = walkLoaded(db, characterId, command);
+  // Carry the clearance with the paid walk. A late input can take many
+  // sweeps, none of which needs a second lookup of the same load or stance.
+  const load = db.crewCarry?.characterId.find(characterId);
+  if (load) command = loadedWalk(command, load.pace);
+  if (load?.kind === "crate") command = { ...command, stairLoad: "loaded" };
   // A braced body stands still.
   if (bracedUntil(db, characterId, now)) return { command, micros: 0n };
   const row = stanceOf(db, characterId);
   if (!row) return { command, micros };
   const since = now - landsAt(row);
+  if (row.crouched) {
+    command = crouchedWalk(command);
+    if (
+      load?.kind !== "crate" &&
+      !db.combatAim?.characterId.find(characterId)?.active
+    )
+      command = { ...command, stairLoad: "crouched" };
+  }
   return {
-    command: row.crouched ? crouchedWalk(command) : command,
+    command,
     micros: since < 0n ? 0n : since < micros ? since : micros,
   };
 }
@@ -127,6 +141,8 @@ export function setCrouch(ctx: Context, args: { crouched: boolean }) {
   const old = stanceOf(ctx.db, actor.id),
     now = ctx.timestamp.microsSinceUnixEpoch;
   if ((old?.crouched ?? false) === args.crouched) return;
+  if (!args.crouched && !fitsStationStairs(ctx, actor.id, "standing"))
+    throw new SenderError("Move clear of the steps to stand up");
   if (!args.crouched && old && now > landsAt(old) + KEEP_MICROS)
     return void ctx.db.crewStance.characterId.delete(actor.id);
   write(

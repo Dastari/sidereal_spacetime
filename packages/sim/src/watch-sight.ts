@@ -154,14 +154,14 @@ export function clearLine(
 ) {
   const d = Math.hypot(to.x - from.x, to.y - from.y);
   return (
-    d < 0.05 ||
+    (d < 0.05 && (!beam.groups?.length || Math.abs(bodyM - eyeM) < 0.05)) ||
     castPrefabBeam(
       beam,
       [from.x, from.y],
       bearing(to.x - from.x, to.y - from.y),
-      d,
+      Math.max(d, 1e-6),
       eyeM,
-      (bodyM - eyeM) / d,
+      (bodyM - eyeM) / Math.max(d, 1e-6),
     ).kind === "none"
   );
 }

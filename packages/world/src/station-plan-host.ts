@@ -34,7 +34,12 @@ import {
 } from "@sidereal/sim/station-structure";
 import { shuttleStop } from "@sidereal/sim/station-shuttle";
 import { hatchBehind, hatchFront } from "@sidereal/sim/station-airlock";
-import { freeStationSpot, outOfWall } from "@sidereal/sim/station-walk";
+import { BODY_HEIGHT_M } from "@sidereal/sim/body";
+import {
+  freeStationSpot,
+  outOfWall,
+  stationHeadroom,
+} from "@sidereal/sim/station-walk";
 import {
   inUse,
   onlyPeopleDiffer,
@@ -467,10 +472,15 @@ function taken(
   deck: number,
   self: string,
   hangarId: string,
+  floor: number,
 ) {
   const nearby: { x: number; y: number }[] = [];
   for (const other of stationPeople(ctx, stationId, hangarId))
-    if (other.body.id !== self && other.deck === deck)
+    if (
+      other.body.id !== self &&
+      other.deck === deck &&
+      Math.abs(other.visit.z - floor) < BODY_HEIGHT_M.standing
+    )
       nearby.push({ x: other.x, y: other.y });
   return (x: number, y: number) =>
     nearby.some(
@@ -513,7 +523,14 @@ export function placeOnStation(
     at,
     at.exact
       ? undefined
-      : taken(ctx, stationId, at.deck, characterId, hangarId),
+      : taken(
+          ctx,
+          stationId,
+          at.deck,
+          characterId,
+          hangarId,
+          stationDeckElevation(station.plan, at.deck),
+        ),
   );
   if (at.exact && (spot?.x !== at.x || spot.y !== at.y)) return false;
   if (!spot || padUnder(station, { deck: at.deck, ...spot }) !== pad)
@@ -715,6 +732,12 @@ export function returnToShip(
 
 // ------------------------------------------------------------------- walking
 
+type StationStep = {
+  dx: number;
+  dy: number;
+  sprint: boolean;
+  stairLoad?: "crouched" | "loaded";
+};
 /** Doors, lifts and gates do not change inside a batch of walk sweeps.
  * Each body still asks for collision at its exact position. Hangars use
  * their own ship and stairs and never use these shared passages. */
@@ -724,7 +747,7 @@ export type WalkPassages = Map<string, ReturnType<typeof stationPassages>>;
 export function stepStationActor(
   ctx: Context,
   actor: Actor,
-  command: { dx: number; dy: number; sprint: boolean },
+  command: StationStep,
   seconds: number,
   /** Asked instead of walking: a way over an obstacle. */
   over?: StepOver,
@@ -777,7 +800,7 @@ export function stepStationActor(
 export function walkStationFloor(
   ctx: Context,
   actor: Actor,
-  command: { dx: number; dy: number; sprint: boolean },
+  command: StationStep,
   micros: bigint,
   batch: NonNullable<Parameters<typeof stepStationActor>[5]>,
 ) {
@@ -834,14 +857,20 @@ function sweepStation(
   actor: Actor,
   place: NonNullable<ReturnType<typeof stationPlace>>,
   ways: ReturnType<typeof stationPassages> | undefined,
-  command: { dx: number; dy: number; sprint: boolean },
+  command: StationStep,
   seconds: number,
   over?: StepOver,
 ) {
   const position: [number, number] = [actor.localX, actor.localY],
     start = { shipId: place.stationId, deckId: place.deckId, position },
     frame = withoutPenetratedObstacles(
-      stationFrame(ctx, place, { x: actor.localX, y: actor.localY }, ways),
+      stationFrame(
+        ctx,
+        place,
+        { x: actor.localX, y: actor.localY },
+        ways,
+        command.stairLoad,
+      ),
       position,
       STATION_BODY_RADIUS_M,
     );
@@ -867,6 +896,16 @@ function sweepStation(
         ).position);
   if (!to) return;
   const [localX, localY] = to;
+  if (
+    over &&
+    (!stationHeadroom(place.station, place, "loaded") ||
+      !stationHeadroom(
+        place.station,
+        { deck: place.deck, x: localX, y: localY },
+        "loaded",
+      ))
+  )
+    return;
   // Through the inner door of the lock everybody comes into the hangar of their own ship.
   const pad = padUnder(place.station, {
       deck: place.deck,

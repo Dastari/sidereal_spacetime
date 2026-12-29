@@ -8,12 +8,23 @@ import {
   PINNED_STATION_PLANS,
   wingToStation,
   STATION_BODY_RADIUS_M,
+  stationDeckId,
   stationStructure,
 } from "./station-structure";
 import { OPPOSITE, rectSide, stationGantries } from "./gantry";
 import { OUT } from "./station-rails";
-import { stationDeckFrame } from "./station-walk";
+import { createStationFooting } from "./station-ways-client";
+import { stairAxis } from "./station-stairs";
+import { clearLine } from "./watch-sight";
+import { castPrefabBeam } from "./prefab-beam";
 import {
+  stationHeadroom,
+  stationBeamModel,
+  freeStationSpot,
+  stationDeckFrame,
+} from "./station-walk";
+import {
+  stationWaysOf,
   settleStationWalk,
   stationWaysPassages,
 } from "./station-ways-passages";
@@ -215,3 +226,164 @@ for (const { plan } of PINNED_STATION_PLANS) {
     });
   }
 }
+
+it("every open flight has a second, level walk, with the same escape on the server and client", () => {
+  const still = () => undefined,
+    live = { door: still, lift: still, gate: still, openRows: [] };
+  for (const { plan } of PINNED_STATION_PLANS) {
+    const station = stationStructure(plan.id, plan.revision)!,
+      ways = stationWaysOf(station),
+      passages = stationWaysPassages(station, live, [], 0n);
+    const gantries = [...ways.gantries.values()].flatMap(({ gantry: g }) =>
+      g.stairs
+        .filter((s) => g.heightM >= 3 && s.kind !== "ladder")
+        .map((stair) => ({
+          link: { ...stair, id: g.id, wing: g.wing },
+          lower: g.deck,
+          run: stairAxis(stair.rect, stair.up).run,
+          rise: g.heightM,
+        })),
+    );
+    for (const { link, lower: deck, run, rise } of [
+      ...ways.stairs.values(),
+      ...gantries,
+    ]) {
+      const wing = plan.wings.find((w) => w.id === link.wing)!,
+        { point, width } = stairAxis(link.rect, link.up!);
+      const foot = station.decks.get(deck)!.elevationM;
+      const at = (s: number, t: number) => wingToStation(wing, point(s, t));
+      let entered = 0;
+      for (const side of [-1, 1]) {
+        const fraction = ways.gantries.has(link.id) ? 0.99 : 0.7,
+          s = run * fraction,
+          from = at(s, width / 2 + side * (width / 2 + 0.55)),
+          centre = at(s, width / 2);
+        const client = createStationFooting();
+        const body = (position: StationPoint) => ({
+          shipId: "s",
+          deckId: stationDeckId("s", deck),
+          position,
+        });
+        let here = from;
+        const local = () =>
+          stationDeckFrame(station, "s", deck, passages, {
+            x: here[0],
+            y: here[1],
+          })!;
+        // Some rails stand flush against a room wall.
+        if (!canOccupyDeck(local(), body(here), STATION_BODY_RADIUS_M))
+          continue;
+        const walk = (to: StationPoint) => {
+          for (let i = 0; i < 40; i++) {
+            const [x, y] = here,
+              dist = Math.hypot(to[0] - x, to[1] - y),
+              scale = Math.min(1, 0.24 / dist);
+            const accepted = settleStationWalk(
+              station,
+              live,
+              { deck, x, y },
+              0n,
+            );
+            expect(accepted).toEqual({ deck, linkId: "", z: foot });
+            expect(
+              client.settle(station, live, "v", accepted, { x, y }, 0n),
+            ).toEqual(accepted);
+            if (dist < 1e-6) return true;
+            const delta: [number, number] = [
+              (to[0] - x) * scale,
+              (to[1] - y) * scale,
+            ];
+            const move = (frame: ReturnType<typeof local>) =>
+              walkDeckCircle(frame, body(here), delta, STATION_BODY_RADIUS_M)
+                .position;
+            const next = move(local());
+            expect(move(client.frame(station, "s", live, 0n, 0.05)!)).toEqual(
+              next,
+            );
+            here = [next[0], next[1]];
+            if (Math.hypot(x - here[0], y - here[1]) < 1e-6) return false;
+          }
+          return false;
+        };
+        const room = local();
+        const straight = walkDeckCircle(
+          {
+            ...room,
+            segments: room.segments.filter(
+              (s) =>
+                !s.id.includes("under:") && !s.id.includes("gantry:" + link.id),
+            ),
+          },
+          body(here),
+          [centre[0] - here[0], centre[1] - here[1]],
+          STATION_BODY_RADIUS_M,
+        );
+        const open =
+          Math.hypot(
+            straight.position[0] - centre[0],
+            straight.position[1] - centre[1],
+          ) < 1e-5;
+        const reached = walk(centre);
+        if (open) expect(reached, link.id + " side " + side).toBe(true);
+        if (reached) {
+          entered++;
+          expect(
+            freeStationSpot(station, "s", deck, passages, {
+              x: here[0],
+              y: here[1],
+            }),
+          ).toEqual({ x: here[0], y: here[1] });
+          expect(
+            settleStationWalk(
+              station,
+              live,
+              { deck, x: here[0], y: here[1] },
+              0n,
+              link.id,
+            ).z,
+          ).toBeCloseTo(foot + rise * fraction);
+          // Reconnecting on the same spot with a different saved link,
+          // then receiving a late floor row, cannot drop the climber.
+          const above = { deck, linkId: link.id };
+          const shown = { x: here[0], y: here[1] };
+          client.settle(station, live, "climber", above, shown, 0n);
+          expect(
+            client.settle(
+              station,
+              live,
+              "climber",
+              { deck, linkId: "" },
+              shown,
+              0n,
+              2,
+            ).linkId,
+          ).toBe(link.id);
+          expect(walk(at(0, width / 2))).toBe(false);
+          expect(walk(centre)).toBe(true);
+        }
+        expect(walk(from)).toBe(true);
+      }
+      expect(entered, link.id).toBeGreaterThan(0);
+    }
+  }
+});
+
+it("crouching, standing and carrying a crate need successively more room, but only metal stops a ray", () => {
+  const station = stationStructure("keystone", 3)!,
+    here = (y: number) => ({ deck: 2, x: 118, y });
+  for (const [load, inside, outside] of [
+    ["crouched", 66, 67],
+    ["standing", 67, 68.2],
+    ["loaded", 68.2, 69],
+  ] as const) {
+    expect(stationHeadroom(station, here(inside), load)).toBe(false);
+    expect(stationHeadroom(station, here(outside), load)).toBe(true);
+  }
+  const model = stationBeamModel(station, 2, { doors: new Set() })!;
+  const ray = (y: number, slope = 0) =>
+    castPrefabBeam(model, [121, y], -Math.PI / 2, 4, 1.3, slope);
+  expect(clearLine(model, here(70), 1.3, here(70), 4.6)).toBe(false);
+  expect(ray(70).kind).toBe("none");
+  expect(ray(66).targetId).toMatch(/^stair:/);
+  expect(ray(70, 0.75).targetId).toMatch(/^stair:/);
+});

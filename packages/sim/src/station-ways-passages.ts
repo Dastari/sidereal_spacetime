@@ -22,7 +22,8 @@ import {
 const compiled = new WeakMap<CompiledStation, StationWays>();
 export function stationWaysOf(station: CompiledStation): StationWays {
   let ways = compiled.get(station);
-  if (!ways) compiled.set(station, (ways = compileStationWays(station.plan)));
+  if (!ways)
+    compiled.set(station, (ways = compileStationWays(station.plan, station)));
   return ways;
 }
 
@@ -52,7 +53,7 @@ export function wingPlace(
       const [x, y] = stationToWing(owner, [at.x, at.y]);
       const [x0, y0, x1, y1] = candidate.rect;
       if (x >= x0 && x <= x1 && y >= y0 && y <= y1)
-        return { wing: owner.id, deck: at.deck, x, y, link: candidate.id };
+        return { wing: owner.id, deck: at.deck, x, y, link };
     }
     return undefined;
   }
@@ -64,10 +65,15 @@ type Pace = (x: number, y: number) => number;
 const paces = new WeakMap<StationWays, Map<number, Pace | undefined>>();
 /** How fast people walk at a point of this deck: slower on the stairs that start or
  * end here. The same function each time; undefined on a deck without stairs. */
-function stairPaceOf(ways: StationWays, deck: number): Pace | undefined {
+function stairPaceOf(
+  ways: StationWays,
+  deck: number,
+  riding: boolean,
+): Pace | undefined {
   let known = paces.get(ways);
   if (!known) paces.set(ways, (known = new Map()));
-  if (!known.has(deck)) {
+  const key = deck * 2 + Number(riding);
+  if (!known.has(key)) {
     const stairs = [...ways.stairs.values()]
       .filter((stair) => stair.lower === deck || stair.upper === deck)
       .map((stair) => ({
@@ -75,20 +81,28 @@ function stairPaceOf(ways: StationWays, deck: number): Pace | undefined {
         wing: ways.plan.wings.find((w) => w.id === stair.link.wing)!,
       }));
     known.set(
-      deck,
+      key,
       stairs.length
         ? (x, y) => {
             let pace = 1;
             for (const { stair, wing } of stairs) {
               const at = stationToWing(wing, [x, y]);
-              pace = Math.min(pace, stationStairPace(stair, at[0], at[1]));
+              pace = Math.min(
+                pace,
+                stationStairPace(
+                  stair,
+                  at[0],
+                  at[1],
+                  riding || deck === stair.upper,
+                ),
+              );
             }
             return pace;
           }
         : undefined,
     );
   }
-  return known.get(deck);
+  return known.get(key);
 }
 
 /** Doors, stairs and shafts for `stationDeckFrame` and the sight rules. `now` is
@@ -109,7 +123,7 @@ export function stationWaysPassages(
     doors,
     ownDoors: true,
     ownLinks: true,
-    extra: (deck, at) => {
+    extra: (deck, at, link, load) => {
       if (now === undefined) return {};
       const places: StationPlace[] = [];
       if (at) {
@@ -117,15 +131,22 @@ export function stationWaysPassages(
         if (place) places.push(place);
       }
       const found = at
-        ? places.map((p) => stationWayCollision(ways, live, p, now))
+        ? places.map((p) => stationWayCollision(ways, live, p, now, link, load))
         : station.plan.wings.map((w) =>
-            stationWayCollision(ways, live, { wing: w.id, deck }, now),
+            stationWayCollision(
+              ways,
+              live,
+              { wing: w.id, deck },
+              now,
+              link,
+              load,
+            ),
           );
       const wings = at
         ? places.map((p) => p.wing)
         : station.plan.wings.map((w) => w.id);
       return {
-        pace: stairPaceOf(ways, deck),
+        pace: stairPaceOf(ways, deck, !!link && ways.stairs.has(link)),
         floors: found.flatMap((f, i) => {
           const wing = station.plan.wings.find((w) => w.id === wings[i])!;
           return f.floors.map(([x0, y0, x1, y1]) =>

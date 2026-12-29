@@ -69,6 +69,8 @@ export interface BeamObject {
   polygon: P2[];
   /** From the bottom of the deck, `FLOOR_TOP_M` below the floor. */
   z: [number, number];
+  /** Rise per metre from polygon[0] along each axis for a sloping prism. */
+  incline?: P2;
   /** What it is, for the sound and the marks of a hit, where the model does not know its id. */
   design?: string;
 }
@@ -82,6 +84,11 @@ export interface PrefabBeamModel {
   bow: { id: string; polygon: P2[]; heights(p: P2): [number, number] }[];
   /** Ship-local footprint and height band (plan metres) of objects that can stop a beam. */
   objects: BeamObject[];
+  /** Detailed structures such as stair flights, culled as a unit before testing their parts. */
+  groups?: {
+    bounds: [number, number, number, number];
+    objects: BeamObject[];
+  }[];
   bounds: [number, number, number, number];
 }
 export interface BeamHit {
@@ -333,31 +340,60 @@ export function castPrefabBeam(
     if (t !== undefined && t < best.t)
       best = { t, kind: s.kind, id: s.id, halfM: s.halfM };
   }
-  for (const obj of model.objects) {
-    if (!slope && !(obj.z[0] < z && obj.z[1] > z)) continue;
-    if (slope) {
-      const t = ((slope < 0 ? obj.z[1] : obj.z[0]) - z) / slope;
+  const groups = model.groups;
+  for (let i = -1; i < (groups?.length ?? 0); i++) {
+    let objects = model.objects;
+    if (i >= 0 && groups) {
+      const {
+        bounds: [x, y, X, Y],
+        objects: parts,
+      } = groups[i];
+      const endX = o[0] + d[0] * best.t,
+        endY = o[1] + d[1] * best.t;
       if (
-        t > 0 &&
-        t < best.t &&
-        insidePolygon(obj.polygon, o[0] + d[0] * t, o[1] + d[1] * t)
+        Math.max(o[0], endX) < x ||
+        Math.min(o[0], endX) > X ||
+        Math.max(o[1], endY) < y ||
+        Math.min(o[1], endY) > Y
       )
-        best = { t, kind: "object", id: obj.id, halfM: 0 };
+        continue;
+      objects = parts;
     }
-    for (let i = 0; i < obj.polygon.length; i++) {
-      const t = raySegment(
-        o,
-        d,
-        obj.polygon[i],
-        obj.polygon[(i + 1) % obj.polygon.length],
-      );
-      if (
-        t !== undefined &&
-        t < best.t &&
-        z + t * slope >= obj.z[0] &&
-        z + t * slope <= obj.z[1]
-      )
-        best = { t, kind: "object", id: obj.id, halfM: 0 };
+    for (const obj of objects) {
+      // In the frame of an inclined face the prism is level.
+      let start = z,
+        rate = slope;
+      if (obj.incline) {
+        const [x, y] = obj.polygon[0],
+          [u, v] = obj.incline;
+        start -= (o[0] - x) * u + (o[1] - y) * v;
+        rate -= d[0] * u + d[1] * v;
+      }
+      if (!rate && !(obj.z[0] < start && obj.z[1] > start)) continue;
+      if (rate) {
+        const t = ((rate < 0 ? obj.z[1] : obj.z[0]) - start) / rate;
+        if (
+          t > 0 &&
+          t < best.t &&
+          insidePolygon(obj.polygon, o[0] + d[0] * t, o[1] + d[1] * t)
+        )
+          best = { t, kind: "object", id: obj.id, halfM: 0 };
+      }
+      for (let i = 0; i < obj.polygon.length; i++) {
+        const t = raySegment(
+          o,
+          d,
+          obj.polygon[i],
+          obj.polygon[(i + 1) % obj.polygon.length],
+        );
+        if (
+          t !== undefined &&
+          t < best.t &&
+          start + t * rate >= obj.z[0] &&
+          start + t * rate <= obj.z[1]
+        )
+          best = { t, kind: "object", id: obj.id, halfM: 0 };
+      }
     }
   }
   // Bow profiles: march the ray inside each bow tile until the roof or keel reaches the beam.

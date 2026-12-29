@@ -82,6 +82,17 @@ it("shows the way up a stair without a gap, a jump or a floor over the head", ()
   vessel.dispose();
 });
 
+it("keeps the feet below and the climber above at one floor point", () => {
+  const { vessel, look } = visit(2, 118, 69.6);
+  expect(look().z).toBe(0);
+  for (const z of [0, 3.3]) {
+    expect(vessel.heightOf(118, 69.6, z)).toBeCloseTo(z);
+    expect(vessel.shows(118, 69.6, z)).toBe(true);
+  }
+  expect(vessel.groundAt(118, 69.6, 0)).toBeUndefined();
+  expect(vessel.groundAt(118, 69.6, 3.3)).toBeDefined();
+  vessel.dispose();
+});
 it("rides the cabin down past the decks, and others ride at its height", () => {
   const { world, vessel, look } = visit(3, 118, 92.4);
   const id = "l1-lift-2",

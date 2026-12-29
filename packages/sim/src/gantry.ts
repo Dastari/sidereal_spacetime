@@ -16,6 +16,7 @@ import type {
   StationSide,
 } from "@sidereal/content/station-plan";
 import type { DeckColliderSegment } from "./construction-collision";
+import { stairAxis, stairBarriers, type StairLoad } from "./station-stairs";
 import { OUT, RAIL_HALF_M, stairSide } from "./station-rails";
 
 /** Floor before the first step that still counts, so that a body at the foot stands on something. */
@@ -76,6 +77,8 @@ export interface GantryModel {
   };
   /** What people on the floor of the room walk into. */
   ground: DeckColliderSegment[];
+  clearances: ReturnType<typeof stairBarriers>[];
+  below: Record<StairLoad, DeckColliderSegment[]>;
 }
 
 const cabinRect = ([x, y]: StationPoint): StationRect => [
@@ -211,6 +214,36 @@ export function gantryModel(
     .filter(({ open }) => !open)
     .map(({ a, b }, i) => rail(`edge-${i}`, a, b));
   const outline = edges.map(({ a, b }, i) => rail(`under-${i}`, a, b));
+  const clearances: ReturnType<typeof stairBarriers>[] = [];
+  const below: Record<StairLoad, DeckColliderSegment[]> = {
+    standing: [],
+    crouched: [],
+    loaded: [],
+  };
+  for (const [i, stair] of stairs.entries()) {
+    const { rect, up } = stair;
+    // The low bridge has a closed perimeter and the ladder has a cage.
+    const open = byWalls && heightM >= 3 && stair.kind !== "ladder";
+    const parts = open
+      ? stairBarriers(
+          "gantry:" + id + ":" + i,
+          rect,
+          up,
+          heightM,
+          stairAxis(rect, up).run,
+          true,
+        )
+      : undefined;
+    if (parts) clearances.push(parts);
+    const closed = [
+      ...sidesOf(stair, i, rect),
+      rail(`stair-${i}:${up}`, ...rectSide(rect, up)),
+    ];
+    for (const load of ["standing", "crouched", "loaded"] as const)
+      below[load].push(...(parts?.[load].segments ?? closed));
+  }
+  if (heightM < 3)
+    for (const group of Object.values(below)) group.push(...outline);
   return {
     gantry,
     tiles: [...tiles.values()],
@@ -225,15 +258,9 @@ export function gantryModel(
       ],
       segments: [...rails, ...wallsAbove, ...cabinWalls],
     },
-    ground: [
-      ...walls,
-      // Below the head of the stairs nobody fits.
-      ...stairs.map(({ rect, up }, i) =>
-        rail(`stair-${i}:${up}`, ...rectSide(rect, up)),
-      ),
-      // Below half height nobody fits at all; belts and pipes do.
-      ...(heightM < 3 ? outline : []),
-    ],
+    ground: below.standing,
+    below,
+    clearances,
   };
 }
 /** Posts stand in the line of the rails, not on the edge of the tile. */
@@ -307,7 +334,15 @@ export function onGantry(
   y: number,
   was: boolean,
 ): boolean {
-  if (stairAt(model, x, y)) return true;
+  const stair = stairAt(model, x, y);
+  if (stair)
+    return (
+      was ||
+      model.gantry === HOLD_GANTRY ||
+      stair.kind === "ladder" ||
+      model.gantry.heightM < 3 ||
+      climbed(stair, x, y) * model.gantry.heightM <= 1
+    );
   return (
     was &&
     (model.gantry.floors.some((r) => inside(x, y, r)) ||
@@ -327,10 +362,21 @@ const PACE_EASE_M: Record<GantryStairKind, number> = {
   ladder: 0.1,
 };
 /** The pace at a point for somebody on this gantry; 1 on its floors. */
-export function gantryPace({ gantry }: GantryModel, x: number, y: number) {
+export function gantryPace(
+  { gantry }: GantryModel,
+  x: number,
+  y: number,
+  riding = true,
+) {
   let pace = 1;
   for (const stair of gantry.stairs) {
     if (!inside(x, y, stair.rect)) continue;
+    if (
+      !riding &&
+      stair.kind !== "ladder" &&
+      climbed(stair, x, y) * gantry.heightM > 1
+    )
+      continue;
     const { rect, up, kind } = stair,
       run = up === "n" || up === "s" ? rect[3] - rect[1] : rect[2] - rect[0],
       s = climbed(stair, x, y) * run,

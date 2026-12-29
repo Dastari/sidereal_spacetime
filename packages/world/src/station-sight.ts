@@ -145,10 +145,11 @@ export const isDark = (ctx: Context, stationId: string, roomId: string) =>
 export const bodyInSight = (
   at: { x: number; y: number },
   conduct: Conduct,
+  offset = 0,
 ): SeenBody => ({
   x: at.x,
   y: at.y,
-  heightM: conduct.crouched ? CROUCHED_M : STANDING_M,
+  heightM: offset + (conduct.crouched ? CROUCHED_M : STANDING_M),
   shows: conspicuous(conduct),
 });
 

@@ -243,8 +243,18 @@ export function createStationFooting() {
       if (deck === accepted.deck && link === (accepted.linkId ?? link))
         ahead = 0;
       else if ((ahead += seconds) > LAG_S) {
-        deck = accepted.deck;
-        link = accepted.linkId ?? link;
+        // Corrections of position still settle at either end of the flight.
+        // A stale link alone cannot move feet through the metal between them.
+        const ways = stationWaysOf(station);
+        const steps = (id: string) =>
+          ways.stairs.has(id) || ways.gantries.has(id);
+        if (
+          link === accepted.linkId ||
+          !(steps(link) || steps(accepted.linkId ?? ""))
+        ) {
+          deck = accepted.deck;
+          link = accepted.linkId ?? link;
+        }
         ahead = 0;
       }
       const next = settleStationWalk(
@@ -270,10 +280,10 @@ export function createStationFooting() {
       berths?: BerthPassages,
       /** Things on the floor that are not in the plan. */
       standing?: StationStanding,
+      load: import("./station-stairs").StairLoad = "standing",
     ): DeckCollisionFrame | undefined {
       clock += seconds;
-      const up = stationWaysOf(station).gantries.has(link) ? link : "",
-        key = `${stationId}:${deck}:${up}`;
+      const key = `${stationId}:${deck}:${link}:${load}`;
       if (
         kept?.key === key &&
         kept.live === live.door &&
@@ -292,7 +302,8 @@ export function createStationFooting() {
         deck,
         standing ? withStationObstacles(ways, standing) : ways,
         undefined,
-        up,
+        link,
+        load,
       );
       if (!frame) return undefined;
       // Leaves may be moving while a row exists; without rows nothing moves.

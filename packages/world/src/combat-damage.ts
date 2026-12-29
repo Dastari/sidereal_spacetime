@@ -163,7 +163,14 @@ export function characterTargets(
       other,
       ctx.timestamp.microsSinceUnixEpoch,
     );
-    targets.push({ id: other.id, x, y, topM: topM + feet(other.id) - from });
+    const bottomM = feet(other.id) - from;
+    targets.push({
+      id: other.id,
+      x,
+      y,
+      topM: topM + bottomM,
+      ...(bottomM && { bottomM }),
+    });
   }
   return targets;
 }

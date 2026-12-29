@@ -345,6 +345,8 @@ export interface CharacterTarget {
   y: number;
   /** Its top above the shooter's deck. Without it a shot at any height hits. */
   topM?: number;
+  /** Feet relative to the shooter on a raised surface. */
+  bottomM?: number;
 }
 
 /**
@@ -379,6 +381,14 @@ export function castCharacterBeam(
     if (disc < 0) continue;
     const t = -b - Math.sqrt(disc);
     if (t < 0 || t > maxDistanceM) continue;
+    if (
+      target.bottomM !== undefined &&
+      Math.max(
+        MUZZLE_HEIGHT_M + (rise ?? 0) * t,
+        MUZZLE_HEIGHT_M - (rise ?? 0) * b,
+      ) < target.bottomM
+    )
+      continue;
     if (
       rise !== undefined &&
       target.topM !== undefined &&

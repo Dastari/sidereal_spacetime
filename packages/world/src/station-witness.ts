@@ -19,7 +19,11 @@ import {
   workingCameras,
   deskOperator,
 } from "./station-sight";
-import { stationPlaceOf, type StationPlace } from "./station-visit";
+import {
+  upOnGantryM,
+  stationPlaceOf,
+  type StationPlace,
+} from "./station-visit";
 import { stationEvacuated } from "./station-state";
 import { watchFloors } from "./station-watch";
 import { hears, type Heard } from "./station-hearing";
@@ -138,6 +142,7 @@ export function witnesses(
   const seen = bodyInSight(
       { x, y },
       conductOf(ctx, body, !!room && isDark(ctx, stationId, room)),
+      upOnGantryM(place),
     ),
     line = eyeLine(beam);
   if (stationEvacuated(ctx, stationId)) return [];
