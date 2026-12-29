@@ -47,6 +47,25 @@ function fixture() {
   return { engine, scene, glow, mesh, clear, clip, restore, add };
 }
 
+test("a single mask proxy leaves readiness to its draw and still prewarms", () => {
+  const { engine, glow, mesh } = fixture();
+  const select = vi
+    .spyOn(mesh.subMeshes[0], "getMaterial")
+    .mockReturnValue(null);
+  try {
+    const ready = glow.mainTexture.customIsReadyFunction!;
+    expect(ready(mesh, 0, false)).toBe(true);
+    expect(select).not.toHaveBeenCalled();
+    ready(mesh, 0, true);
+    expect(select).toHaveBeenCalledTimes(1);
+    mesh.metadata = {};
+    ready(mesh, 0, false);
+    expect(select).toHaveBeenCalledTimes(2);
+  } finally {
+    engine.dispose();
+  }
+});
+
 test("both blur sizes cover every mask group plus the halo, clearing stale light and restoring the full viewport", () => {
   const { engine, glow, clip, clear, restore, add } = fixture();
   try {
