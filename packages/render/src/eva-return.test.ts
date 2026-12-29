@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createEvaReturn } from "./eva-return";
+
 const source = {
   instanceId: "owner",
   deckId: "main",
@@ -7,6 +8,7 @@ const source = {
   furnishingRevision: 1n,
   furnishingsJson: "{}",
 };
+
 function launch() {
   vi.useFakeTimers();
   const slot = createEvaReturn<{ dispose: () => void }>();
@@ -14,15 +16,21 @@ function launch() {
   slot.park(source, view);
   return { slot, view };
 }
+
 afterEach(() => vi.useRealTimers());
-it("hands the same assembly back once, without a stale timeout disposing it on deck", () => {
+
+it("keeps the parked own ship without timing out while retained and hands it back once", () => {
   const { slot, view } = launch();
   slot.retainOnly("owner");
+  vi.advanceTimersByTime(600_000);
+  expect(slot.readyFor("owner")).toBe(true);
+  expect(slot.has(source, "owner")).toBe(true);
   expect(slot.take({ ...source }, "owner")).toBe(view);
+  expect(slot.readyFor("owner")).toBe(false);
   expect(slot.take(source, "owner")).toBeUndefined();
-  vi.runAllTimers();
   expect(view.dispose).not.toHaveBeenCalled();
 });
+
 it.each([
   { deckId: "upper" },
   { instanceId: "away" },
@@ -35,16 +43,53 @@ it.each([
   expect(slot.take(source, "owner")).toBeUndefined();
   expect(view.dispose).toHaveBeenCalledOnce();
 });
-it("releases the hidden ship when ownership is lost, the world closes or EVA lasts too long", () => {
-  for (const reason of ["ownership", "dispose", "timeout", "visitor"]) {
+
+it("releases the hidden ship when ownership is lost, the world closes or memory limit drops it", () => {
+  for (const reason of ["ownership", "dispose", "far", "visitor"]) {
     const { slot, view } = launch();
     if (reason === "ownership") slot.retainOnly(undefined);
     if (reason === "dispose") slot.clear();
-    if (reason === "timeout") vi.advanceTimersByTime(120000);
+    if (reason === "far") slot.want(undefined);
     if (reason === "visitor")
       expect(slot.take(source, undefined)).toBeUndefined();
     expect(slot.take(source, "owner")).toBeUndefined();
     slot.clear();
     expect(view.dispose).toHaveBeenCalledOnce();
   }
+});
+
+it("prepares the own ship on demand, keeps it while begin is false, and marks in-flight work urgent on claim", async () => {
+  let resolveLoad!: (value: { dispose: () => void }) => void;
+  let urgentCheck: (() => boolean) | undefined;
+  const load = vi.fn((_src, urgent: () => boolean) => {
+    urgentCheck = urgent;
+    return new Promise<{ dispose: () => void }>((r) => {
+      resolveLoad = r;
+    });
+  });
+  const slot = createEvaReturn<{ dispose: () => void }>({ load });
+
+  // begin=false does not start loading when empty
+  slot.want({ source, ownerShipId: "owner", begin: false });
+  expect(load).not.toHaveBeenCalled();
+
+  // begin=true starts quiet sliced loading
+  slot.want({ source, ownerShipId: "owner", begin: true });
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(urgentCheck?.()).toBe(false);
+  expect(slot.readyFor("owner")).toBe(false);
+
+  // Claiming while in-flight hands over the promise and flips urgent=true
+  const claimed = slot.claim(source, "owner");
+  expect(claimed?.loaded).toBe(false);
+  expect(urgentCheck?.()).toBe(true);
+
+  const built = { dispose: vi.fn() };
+  resolveLoad(built);
+  expect(await claimed!.ready).toBe(built);
+  expect(built.dispose).not.toHaveBeenCalled();
+
+  // Visitor / mismatched owner never starts loading
+  slot.want({ source, ownerShipId: "stranger", begin: true });
+  expect(load).toHaveBeenCalledTimes(1);
 });

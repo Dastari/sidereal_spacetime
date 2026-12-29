@@ -258,6 +258,8 @@ export interface PrefabShipViewOptions {
   theme?: ShipThemeId;
   /** Real point lights for the brightest deck-view room lights (0-8). Default: one per room, up to 8. */
   roomLights?: number;
+  /** Optional slice yield for background preparation so frames keep drawing. */
+  pause?: import("../steps").Pause;
   /** Skip component and furniture GLB lookups and always draw procedural stand-ins. */
   standinComponents?: boolean;
   /** Deck object GLBs (SHIPS-COMPONENTS ship-objects) load from `${objectsBaseUrl}<designId>.glb`.
@@ -682,7 +684,7 @@ async function createPrefabShipViewImpl(
             nativeAccess: out.separateAccess,
             furnishings: options.furnishings,
             previous: rooms?.previous.authored,
-            pause: rooms?.pause,
+            pause: rooms?.pause ?? options.pause,
           },
         );
       }

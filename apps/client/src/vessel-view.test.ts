@@ -135,7 +135,7 @@ test("bridges late assignment to installed deck once, without reappearing on EVA
   );
 });
 
-test("a prepared deck opens no loading screen, and one behind a hatch that is not ready does", () => {
+test("a prepared deck opens no loading screen, and an unready deck waits 6 s as a last resort", () => {
   vi.useFakeTimers();
   try {
     const change = vi.fn();
@@ -154,10 +154,10 @@ test("a prepared deck opens no loading screen, and one behind a hatch that is no
     }
     expect(dockedCrossing("teal", "guest", [claim])).toBe(false);
     scheduleDeckLoading("guest", false, undefined, () => true, change);
-    vi.advanceTimersByTime(5000);
+    vi.advanceTimersByTime(10_000);
     expect(change).not.toHaveBeenCalled();
     scheduleDeckLoading("teal", true, undefined, () => false, change);
-    vi.advanceTimersByTime(1499);
+    vi.advanceTimersByTime(5999);
     expect(change).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(change).toHaveBeenCalledTimes(1);
@@ -165,17 +165,17 @@ test("a prepared deck opens no loading screen, and one behind a hatch that is no
     vi.useRealTimers();
   }
 });
-test("a slow boarding waits 800 ms and holds the loading screen at least 500 ms", () => {
+test("a slow boarding holds the previous view for 6 s before last-resort cover and holds cover at least 500 ms", () => {
   vi.useFakeTimers();
   try {
     const change = vi.fn();
     const start = () =>
       scheduleDeckLoading("guest", false, undefined, () => false, change);
     const cancel = start();
-    vi.advanceTimersByTime(700);
+    vi.advanceTimersByTime(5000);
     cancel?.();
     start();
-    vi.advanceTimersByTime(799);
+    vi.advanceTimersByTime(5999);
     expect(change).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(change).toHaveBeenCalledOnce();

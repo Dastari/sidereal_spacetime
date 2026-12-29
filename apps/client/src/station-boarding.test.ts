@@ -2,7 +2,12 @@ import type { DbConnection } from "@sidereal/net";
 import { berthDoorstep } from "@sidereal/sim/station-doorstep";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { expect, it } from "vitest";
-import { asPrepared, boardingAhead, ownShipDoor } from "./station-boarding";
+import {
+  asPrepared,
+  boardingAhead,
+  ownShipAhead,
+  ownShipDoor,
+} from "./station-boarding";
 
 const table = (key: string, rows: object[] = []) => ({
   iter: () => rows.values(),
@@ -246,4 +251,104 @@ it("shows the vessel as it was made ready, though a guest now sees more of it", 
   });
   expect(asPrepared(now, ship)).toBe(now);
   expect(asPrepared(now, undefined)).toBe(now);
+});
+
+it("keeps the own ship in EVA while near or docked, drops it only when far away, and prepares again from 60 m or when a door opens", () => {
+  const evaWorld = (o: {
+    evaAt: [number, number];
+    owned?: boolean;
+    doorOpen?: boolean;
+    dockedAtStation?: boolean;
+  }) =>
+    ({
+      ownCharacters: table("id", [
+        { id: "me", connected: true, shipId: "wren", localX: 0, localY: 0 },
+      ]),
+      ownEvaBody: table("characterId", [
+        {
+          characterId: "me",
+          systemId: "sol",
+          x: o.evaAt[0],
+          y: o.evaAt[1],
+          exitShipId: "wren",
+        },
+      ]),
+      ownShips: table(
+        "id",
+        o.owned === false ? [] : [{ id: "wren", systemId: "sol", x: 0, y: 0 }],
+      ),
+      visibleShipMotion: table("shipId", [
+        { shipId: "wren", systemId: "sol", x: 0, y: 0 },
+      ]),
+      ownStationVisit: table("characterId"),
+      ownConstructionLocation: table("characterId"),
+      ownStationBerth: table(
+        "shipId",
+        o.dockedAtStation
+          ? [
+              {
+                shipId: "wren",
+                stationId: "keystone",
+                berthId: "N2",
+                phase: "docked",
+              },
+            ]
+          : [],
+      ),
+      visibleStations: table("stationId", [
+        {
+          stationId: "keystone",
+          planId: "keystone",
+          planRevision: 3,
+          factionId: "federation",
+          systemId: "sol",
+          x: 0,
+          y: 0,
+          heading: 0,
+          revision: 1n,
+        },
+      ]),
+      visibleShipLogic: table(
+        "key",
+        o.doorOpen
+          ? [{ key: "wren:door", shipId: "wren", kind: "door", open: true }]
+          : [],
+      ),
+    }) as unknown as DbConnection["db"];
+
+  // Near the ship (<= 60 m): kept AND begins preparing if not already parked.
+  const near = ownShipAhead(evaWorld({ evaAt: [45, 0] }), ship);
+  expect(near?.own).toMatchObject({ ownerShipId: "wren", begin: true });
+
+  // Mid distance (60-400 m, door closed): stays kept without starting a fresh load.
+  const mid = ownShipAhead(evaWorld({ evaAt: [180, 0] }), ship);
+  expect(mid?.own).toMatchObject({ ownerShipId: "wren", begin: false });
+
+  // Exterior door opens at mid distance: starts preparing immediately.
+  const doorOpen = ownShipAhead(
+    evaWorld({ evaAt: [180, 0], doorOpen: true }),
+    ship,
+  );
+  expect(doorOpen?.own).toMatchObject({ ownerShipId: "wren", begin: true });
+
+  // Really far away (>= 400 m) and not docked near player: released for memory limits.
+  expect(ownShipAhead(evaWorld({ evaAt: [450, 0] }), ship)).toBeUndefined();
+
+  // Never caches a non-owned visitor ship.
+  expect(
+    ownShipAhead(evaWorld({ evaAt: [10, 0], owned: false }), ship),
+  ).toBeUndefined();
+
+  // Ashore on a station: always kept and prepares quietly even far from the hatch.
+  const ashore = world({
+    phase: "docked",
+    ashore: [0, 0],
+  }) as unknown as Record<string, unknown>;
+  ashore.ownShips = table("id", [{ id: "wren", systemId: "sol", x: 0, y: 0 }]);
+  expect(
+    ownShipAhead(ashore as unknown as DbConnection["db"], ship)?.own,
+  ).toMatchObject({
+    ownerShipId: "wren",
+    begin: true,
+  });
 });
