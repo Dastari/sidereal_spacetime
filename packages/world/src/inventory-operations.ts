@@ -1,3 +1,4 @@
+import { fireLoan } from "./fire-loan";
 import { gradedMaterial } from "@sidereal/content/material-stock";
 import { inSomeonesArms } from "./cargo-in-beam";
 import { isTestCopy, refuseMixedStacks } from "./armoury";
@@ -232,7 +233,10 @@ export function destroyItem(ctx: Context, args: Mutation & { itemId: string }) {
   transaction(ctx, args, "destroy-item", [args.itemId], (a) => {
     if (!a.canItem(args.itemId)) throw new SenderError("Item is out of reach");
     const item = ctx.db.inventoryItem.id.find(args.itemId)!;
-    if (ctx.db.itemBinding.itemId.find(item.id)?.characterId !== a.actor.id)
+    const binding = ctx.db.itemBinding.itemId.find(item.id);
+    if (fireLoan(binding?.cause))
+      throw new SenderError("Return the ship's extinguisher to its holder");
+    if (binding?.characterId !== a.actor.id)
       throw new SenderError(
         "Only an item that is bound to you can be destroyed",
       );

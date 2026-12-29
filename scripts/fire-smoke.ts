@@ -7,13 +7,16 @@ type Fixture = Parameters<typeof visitorRoomsSmoke>[0];
 export async function equipBottle(
   c: DbConnection,
   { write, wait, sql }: Fixture,
+  socket = "helm",
 ) {
   const actor = [...c.db.ownCharacters.iter()][0]!;
   const box = sql(
     ["access_x", "access_y", "placed_object_id"],
     `inventory_container_scope WHERE instance_id = '${actor.shipId}'`,
   ).find((row) =>
-    String(row.placed_object_id).endsWith("/extinguisher-holder"),
+    String(row.placed_object_id).endsWith(
+      ":" + socket + "/extinguisher-holder",
+    ),
   );
   assert(box, "starter ship has a fire extinguisher");
   write(
@@ -46,9 +49,10 @@ export async function fightFire(
   host: DbConnection,
   guest: DbConnection,
   spy: DbConnection,
-  bottles: string[],
-  { write, wait, host: url, database }: Fixture,
+  hostBottle: string,
+  options: Fixture,
 ) {
+  const { write, wait, host: url, database } = options;
   const at = [...guest.db.ownCharacters.iter()][0]!,
     captain = [...host.db.ownCharacters.iter()][0]!;
   await assert.rejects(
@@ -75,7 +79,20 @@ export async function fightFire(
   const fire = () =>
     [...spy.db.visibleFireScene.iter()].find((r) => r.kind === "fire");
   await wait(() => !!fire(), "guest sees a fire in the same room");
-  await wait(() => fire()!.strength > 0.2, "unopposed fire grows");
+  // The passenger came aboard empty-handed. Only the ship's full second holder opens.
+  const bottles = [hostBottle, await equipBottle(guest, options, "engine")];
+  assert(
+    [...guest.db.ownReachableCargoContainers.iter()].every((box) =>
+      box.placedObjectId.endsWith("/extinguisher-holder"),
+    ),
+  );
+  write(
+    `UPDATE character SET local_x = ${at.localX}, local_y = ${at.localY} WHERE id = '${at.id}'`,
+  );
+  await wait(
+    () => !!fire() && fire()!.strength > 0.2,
+    "back in the burning room",
+  );
   const start = fire()!.strength;
   for (let turn = 0; turn < 10 && fire(); turn++) {
     for (const [i, c] of [host, guest].entries()) {
