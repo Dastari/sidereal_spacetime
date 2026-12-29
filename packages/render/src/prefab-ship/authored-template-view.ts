@@ -123,9 +123,8 @@ interface Bank {
   structure?: ShipStructureView;
   stop?: () => void;
   /** All lamps that stand still, in one mesh (#2969). */
-  lamps?: ReturnType<LampJoin>;
+  lamps?: ReturnType<ShipSurfaces["joinLamps"]>;
 }
-type LampJoin = typeof import("../surface/lamp-batch").joinLamps;
 export interface AuthoredTemplateView {
   banks: Bank[];
   modelColours: ModelColours;
@@ -1394,17 +1393,10 @@ export async function buildAuthoredTemplateView(
         }
     };
     applyTheme(options.theme, true);
-    if (surfaces) {
-      // Now each lamp has its place, its light and its colour.
-      const { joinLamps } = await import("../surface/lamp-batch");
-      for (const bank of banks)
-        if (bank.tag === "deck" && !borrowed.has(bank))
-          bank.lamps = joinLamps(
-            surfaces,
-            bank.loaded.meshes,
-            options.playback,
-          );
-    }
+    // Now each lamp has its place, its light and its colour.
+    for (const bank of banks)
+      if (bank.tag === "deck" && !borrowed.has(bank))
+        bank.lamps = surfaces?.joinLamps(bank.loaded.meshes, options.playback);
     return {
       plan,
       layered,

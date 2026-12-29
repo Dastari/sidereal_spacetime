@@ -25,7 +25,6 @@ import {
 import type { Scene } from "@babylonjs/core/scene";
 import { openSurfaces } from "../surface/open-surfaces";
 import type { ShipSurfaces } from "../surface/ship-surfaces";
-import type { joinLamps } from "../surface/lamp-batch";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
@@ -197,7 +196,7 @@ export async function createWayfarerLiveView(
   let stillCasters: ReturnType<typeof mergeStillCasters> | undefined;
   let surfaces: ShipSurfaces | undefined;
   /** All lamps of the rooms that stand still, in one mesh (#2969). */
-  let lamps: ReturnType<typeof joinLamps>;
+  let lamps: ReturnType<ShipSurfaces["joinLamps"]>;
   const allMeshes = () => [
     ...(candidate?.meshes ?? []),
     ...(flightCandidate?.meshes ?? []),
@@ -666,12 +665,7 @@ export async function createWayfarerLiveView(
     root.onDisposeObservable.addOnce(() =>
       scene.onBeforeRenderObservable.remove(observer),
     );
-    if (surfaces && candidate)
-      lamps = (await import("../surface/lamp-batch")).joinLamps(
-        surfaces,
-        candidate.meshes,
-        controls,
-      );
+    if (candidate) lamps = surfaces?.joinLamps(candidate.meshes, controls);
     setView(options.view);
     return {
       root,

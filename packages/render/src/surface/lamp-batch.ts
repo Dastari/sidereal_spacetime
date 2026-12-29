@@ -110,11 +110,16 @@ function family(mesh: Mesh) {
   ]);
 }
 
+/** The way back: `?surfaceLamps=0` leaves every lamp in its own mesh and material. */
+const wanted = (search: string | undefined = globalThis.location?.search) =>
+  new URLSearchParams(search ?? "").get("surfaceLamps") !== "0";
+
 export function joinLamps(
   ship: ShipSurfaces,
   meshes: readonly AbstractMesh[],
   controls?: Playback,
 ) {
+  if (!wanted()) return undefined;
   const groups = new Map<string, Mesh[]>();
   for (const mesh of meshes) {
     if (!fits(mesh)) continue;

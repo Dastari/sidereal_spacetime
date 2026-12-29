@@ -2,6 +2,7 @@
  * (#2969) The solid parts of one ship in the one material. It hands out the numbers that the corners of its meshes carry,
  * one copy of the material for each group of lamps, and keeps how each part is doing.
  */
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import {
@@ -10,6 +11,7 @@ import {
 } from "@sidereal/content/surface-materials";
 import { shipSurface, structureSurface } from "@sidereal/content/surface-parts";
 import { applySurfaceFinish } from "../molded-plastic";
+import type { Playback } from "../orbital-motion";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
 import {
   putKeys,
@@ -17,6 +19,7 @@ import {
   SurfaceBatch,
   type SurfaceShape,
 } from "./surface-batch";
+import { joinLamps } from "./lamp-batch";
 import { surfaceOf } from "./open-surfaces";
 import type { SurfaceState } from "./surface-plugin";
 import type { SurfaceSystem } from "./surface-system";
@@ -278,6 +281,10 @@ export class ShipSurfaces {
       this.lost.set(name, now);
       this.state(name, wounds(now));
     }
+  }
+  /** The lamps among these meshes that stand still, in one mesh or a few. */
+  joinLamps(...of: [readonly AbstractMesh[], Playback?]) {
+    return joinLamps(this, ...of);
   }
   dispose() {
     if (this.closed || --this.users) return;
