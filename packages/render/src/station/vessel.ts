@@ -235,6 +235,19 @@ export function createStationVessel(
   type SunShadowControl = { setPaused(paused: boolean): void };
   let shadowSkipped = false;
   let savedFallbackRefreshRate: number | undefined;
+  let sunReceivers: AbstractMesh[] = [];
+  let sunReceiversDirty = true;
+  let sunReceiversMask = 0;
+  let sunReceiversMeshCount = -1;
+  const markSunReceiversDirty = () => {
+    sunReceiversDirty = true;
+  };
+  const sunMeshAdded = scene.onNewMeshAddedObservable.add(
+    markSunReceiversDirty,
+  );
+  const sunMeshRemoved = scene.onMeshRemovedObservable.add(
+    markSunReceiversDirty,
+  );
   const setSunShadowPaused = (
     sun: ReturnType<Scene["getLightByName"]>,
     paused: boolean,
@@ -294,10 +307,25 @@ export function createStationVessel(
     const includeMask = sun.includeOnlyWithLayerMask;
     const excluded = sun.excludedMeshes;
     const included = sun.includedOnlyMeshes;
-    const meshes = scene.meshes;
+    const sceneMeshes = scene.meshes;
+    if (
+      sunReceiversDirty ||
+      sunReceiversMask !== excludeMask ||
+      sunReceiversMeshCount !== sceneMeshes.length
+    ) {
+      sunReceiversDirty = false;
+      sunReceiversMask = excludeMask;
+      sunReceiversMeshCount = sceneMeshes.length;
+      sunReceivers.length = 0;
+      for (let i = 0; i < sceneMeshes.length; i++) {
+        const m = sceneMeshes[i]!;
+        if (m.layerMask === 0 || (m.layerMask & excludeMask) !== 0) continue;
+        sunReceivers.push(m);
+      }
+    }
     let hasReceiver = false;
-    for (let i = 0; i < meshes.length; i++) {
-      const m = meshes[i]!;
+    for (let i = 0; i < sunReceivers.length; i++) {
+      const m = sunReceivers[i]!;
       if (
         !m.receiveShadows ||
         !m.isVisible ||
@@ -879,6 +907,9 @@ export function createStationVessel(
     pages,
     dispose() {
       scene.onBeforeRenderObservable.remove(stationSunShadowGuard);
+      scene.onNewMeshAddedObservable.remove(sunMeshAdded);
+      scene.onMeshRemovedObservable.remove(sunMeshRemoved);
+      sunReceivers = [];
       if (shadowSkipped) {
         setSunShadowPaused(scene.getLightByName("construction-star"), false);
       }

@@ -230,9 +230,14 @@ export function createStationView(
   let disposed = false;
   let candidatesInstalled = false;
   let previousCandidates: Scene["getActiveMeshCandidates"] | undefined;
+  let hasClosedRooms = false;
   const filterRoomCandidates: Scene["getActiveMeshCandidates"] = function () {
     const upstream = previousCandidates!.call(scene);
-    if (disposed || culledRoomNodes.length === 0) return upstream;
+    if (disposed) return upstream;
+    // draw-mesh-candidates already omits disabled (closed-room) meshes; only
+    // check closed rooms here when upstream is raw scene.meshes (e.g. tests).
+    const checkClosed = hasClosedRooms && upstream.data === scene.meshes;
+    if (culledRoomNodes.length === 0 && !checkClosed) return upstream;
     let outLen = 0;
     const src = upstream.data;
     const dst = roomCullCandidates.data;
@@ -244,7 +249,7 @@ export function createStationView(
         p && p !== parent;
         p = p.parent as TaggedRoomNode | null
       ) {
-        if (p[CULLED_ROOM]) {
+        if (p[CULLED_ROOM] || (checkClosed && !p.isEnabled(false))) {
           skipped = true;
           break;
         }
@@ -266,6 +271,7 @@ export function createStationView(
     for (let i = 0; i < culledRoomNodes.length; i++)
       culledRoomNodes[i]![CULLED_ROOM] = false;
     culledRoomNodes.length = 0;
+    hasClosedRooms = false;
     if (disposed || !parent.isEnabled() || rooms.size === 0) return;
     // Install lazily on first active-mesh evaluation so we wrap *after*
     // createDrawMeshCandidates and only scan drawable candidates.
@@ -282,12 +288,8 @@ export function createStationView(
     const isIdentity = parentWorld.isIdentity();
     const pm = parentWorld.m;
     for (const [id, view] of rooms) {
-      // Closed rooms stay on scene.meshes (preserving walking NPCs, device-loss
-      // rebuilds and quality invalidation) and leave candidate selection at once.
       if (!view.node.isEnabled(false)) {
-        const roomNode = view.node as TaggedRoomNode;
-        roomNode[CULLED_ROOM] = true;
-        culledRoomNodes.push(roomNode);
+        hasClosedRooms = true;
         continue;
       }
       if (!canFrustumCull || !visible.has(id)) continue;
@@ -575,21 +577,6 @@ export function createStationView(
       if (value) {
         rooms.set(id, value);
         shown.set(id, []);
-        const box = roomBoxes.get(id);
-        if (box) {
-          let topY = box[5];
-          const baseY = value.node.position.y;
-          for (const mesh of value.node.getChildMeshes(false)) {
-            if (!mesh.getTotalVertices()) continue;
-            const localTop =
-              baseY +
-              mesh.position.y +
-              mesh.getBoundingInfo().boundingBox.maximum.y;
-            if (localTop > topY) topY = localTop;
-          }
-          if (topY > box[5])
-            roomBoxes.set(id, [box[0], box[1], box[2], box[3], box[4], topY]);
-        }
       }
       started = startedNode = undefined;
       return true;

@@ -140,9 +140,11 @@ function ensureFreshFrustums(scene: Scene): SceneWatcherState {
       slot = { planes: createPlanes(), pos: new Vector3() };
       state.cameras.push(slot);
     }
-    // Pass force=true so direct alpha/beta/radius/target/position/rotation writes
-    // take effect on THIS frame before camera.update() has run.
-    cam.getViewMatrix(true).multiplyToRef(cam.getProjectionMatrix(), state.vp);
+    // getViewMatrix(false) checks _isSynchronizedViewMatrix() so direct
+    // alpha/beta/radius/target/position/rotation writes and post-camera.update()
+    // changes recompute immediately without triggering spurious _hasMoved /
+    // onViewMatrixChangedObservable dirtying while the camera stands still.
+    cam.getViewMatrix(false).multiplyToRef(cam.getProjectionMatrix(), state.vp);
     Frustum.GetPlanesToRef(state.vp, slot.planes, halfZRange);
     slot.pos.copyFrom(cam.globalPosition);
     state.count++;

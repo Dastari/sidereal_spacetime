@@ -211,7 +211,7 @@ export function createCameraFeeds(
         if (feed.planesFrame !== frame) {
           feed.planesFrame = frame;
           feed.eye
-            .getViewMatrix(true)
+            .getViewMatrix(false)
             .multiplyToRef(feed.eye.getProjectionMatrix(), feedVp);
           Frustum.GetPlanesToRef(feedVp, planes, halfZ);
         }
