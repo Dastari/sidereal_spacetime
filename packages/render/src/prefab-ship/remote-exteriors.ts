@@ -702,9 +702,6 @@ export interface RemoteShipExteriorsOptions {
   accessResolver?: (piece: ShipAccessDoorPiece) => Promise<Uint8Array>;
   localShipId: () => string | undefined;
   warmShipId?: () => string | undefined;
-  /** While true (initial loading cover over an interior vessel), postpone eager
-   * loading of the hidden own-ship exterior until the first picture opens. */
-  deferOwnExterior?: () => boolean;
   exteriorLogic?: () => ReadonlyMap<
     string,
     {
@@ -1199,7 +1196,6 @@ export function createRemoteShipExteriors(
   let reconciledDescriptions: RemoteShipSnapshot["shipDescription"] | undefined;
   let reconciledLocal: string | undefined;
   let reconciledWarm: string | undefined;
-  let reconciledDeferOwn: boolean | undefined;
   const reconcile = () => {
     checkWarmWaiters();
     if (disposed) return;
@@ -1212,12 +1208,10 @@ export function createRemoteShipExteriors(
     }
     const local = options.localShipId();
     const warm = options.warmShipId?.() ?? local;
-    const deferOwn = !!options.deferOwnExterior?.();
     if (
       reconciledDescriptions === snapshot.shipDescription &&
       reconciledLocal === local &&
-      reconciledWarm === warm &&
-      reconciledDeferOwn === deferOwn
+      reconciledWarm === warm
     ) {
       let members = 0;
       for (const motion of snapshot.shipMotion) {
@@ -1245,7 +1239,7 @@ export function createRemoteShipExteriors(
           ownDescription.appearanceRevision,
         )
       : undefined;
-    if (ownExterior && !deferOwn) request(ownExterior);
+    if (ownExterior) request(ownExterior);
     const wanted = new Set(snapshot.shipMotion.map((m) => m.shipId));
     for (const id of [...entries.keys()]) if (!wanted.has(id)) leave(id);
     for (const id of wanted) {
@@ -1291,19 +1285,15 @@ export function createRemoteShipExteriors(
         entry.setName?.(entry.name);
         if (options.stagePrototypes) {
           entry.design = resolved;
-          if (!prototypes.has(resolved.key) && !(deferOwn && id === warm))
-            waiting.add(entry);
-        } else if (!(deferOwn && id === warm)) {
-          request(resolved);
-        }
+          if (!prototypes.has(resolved.key)) waiting.add(entry);
+        } else request(resolved);
         attach(entry);
-        if (id === warm && entry.prototype && !deferOwn) prepareWarm(entry);
+        if (id === warm && entry.prototype) prepareWarm(entry);
       }
     }
     reconciledDescriptions = snapshot.shipDescription;
     reconciledLocal = local;
     reconciledWarm = warm;
-    reconciledDeferOwn = deferOwn;
   };
   const unbind = (["shipMotion", "shipDescription", "admission"] as const).map(
     (table) => store.subscribeTable(table, reconcile),
@@ -1942,7 +1932,7 @@ export function createRemoteShipExteriors(
     sourceMeshes(): Mesh[] {
       return [...loaded.values()].flatMap((p) => [...p.sources]);
     },
-    async warmLocal(warmOptions?: { inPlay?: boolean }) {
+    async warmLocal() {
       const id = options.warmShipId?.() ?? options.localShipId();
       const d = store
         .getSnapshot()
@@ -2001,23 +1991,8 @@ export function createRemoteShipExteriors(
             mesh.material.allowShaderHotSwapping = false;
         if (scene.getEngine().getRenderingCanvas()) {
           const access = entry.access;
-          if (warmOptions?.inPlay) {
-            if (access) prepared.add(access);
-            preparingOutside = access;
-            try {
-              await prepareDrawsAhead(
-                scene,
-                renderRootMeshes(root, true),
-                current,
-                "eva",
-                "next",
-              );
-            } finally {
-              if (preparingOutside === access) preparingOutside = undefined;
-            }
-          } else if ((await waitForRenderRoot(root, current, true)) && access) {
+          if ((await waitForRenderRoot(root, current, true)) && access)
             prepared.add(access);
-          }
         }
         if (current())
           enqueueWebGPUPipelinePrewarm(

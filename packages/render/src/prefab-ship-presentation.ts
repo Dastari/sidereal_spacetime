@@ -410,6 +410,13 @@ export async function loadPrefabShipPresentation(
       (isWayfarerHullAccessProfile(doc) || isWayfarerAccessProfile(doc))
         ? import("./prefab-ship/wayfarer-access-doors")
         : undefined;
+    for (const mod of [
+      holdModule,
+      bowModule,
+      structureDoorsModule,
+      wayfarerAccessModule,
+    ])
+      mod?.catch(() => {});
     const view = await createPrefabShipView(scene, doc, {
       playback: controls,
       localTemplate: local ? { ...local, playback: controls } : undefined,

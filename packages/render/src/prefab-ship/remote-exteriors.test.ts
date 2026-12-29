@@ -1591,28 +1591,3 @@ test("a broken mount leaves no triangles in the shared paint of this ship alone"
     scene.dispose();
   }
 });
-
-test("deferOwnExterior skips eager own-ship prototype loading until released and warms cleanly in play", async () => {
-  const scene = headless();
-  const store = fakeStore([{ id: "home", x: 0, y: 0 }]);
-  let deferOwn = true;
-  const load = vi.fn(
-    (s: Scene, r: Parameters<typeof loadRemoteExteriorPrototype>[1]) =>
-      loadRemoteExteriorPrototype(s, r, { standinComponents: true }),
-  );
-  const remote = createRemoteShipExteriors(scene, store, {
-    localShipId: () => "home",
-    deferOwnExterior: () => deferOwn,
-    stagePrototypes: true,
-    load,
-  });
-  remote.prepareNearest({ x: 0, y: 0 }, performance.now() + 50);
-  expect(load).not.toHaveBeenCalled();
-  deferOwn = false;
-  await remote.warmLocal({ inPlay: true });
-  expect(load).toHaveBeenCalledTimes(1);
-  expect(remote.warmLocalMeshes().length).toBeGreaterThan(0);
-  remote.dispose();
-  scene.dispose();
-  scene.getEngine().dispose();
-});

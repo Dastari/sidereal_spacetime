@@ -2,6 +2,7 @@ import { expect, test, vi } from "vitest";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
+  allOrDispose,
   assetSha256,
   isVerifiedImmutableAsset,
   mapWithConcurrency,
@@ -121,4 +122,54 @@ test("verifyImmutableAssetSha256 marks only verified buffers and rejects mismatc
   expect(isVerifiedImmutableAsset(bytes, "0".repeat(64))).toBe(false);
   expect(isVerifiedImmutableAsset(bytes, "not-hex")).toBe(false);
   expect(isVerifiedImmutableAsset(copy, expected)).toBe(false);
+});
+
+test("allOrDispose returns fulfilled tuple without disposing on success", async () => {
+  const disposed: string[] = [];
+  const [a, b] = await allOrDispose([
+    { promise: Promise.resolve("first"), dispose: (v) => disposed.push(v) },
+    { promise: Promise.resolve(42), dispose: (v) => disposed.push(String(v)) },
+  ]);
+  expect(a).toBe("first");
+  expect(b).toBe(42);
+  expect(disposed).toEqual([]);
+});
+
+test("allOrDispose waits for late siblings and disposes every fulfilled sibling when one fails", async () => {
+  const disposed: string[] = [];
+  let resolveLate!: (value: string) => void;
+  const late = new Promise<string>((resolve) => {
+    resolveLate = resolve;
+  });
+  const pending = allOrDispose([
+    { promise: Promise.resolve("early"), dispose: (v) => disposed.push(v) },
+    {
+      promise: Promise.reject(new Error("sister-failed")),
+      dispose: () => disposed.push("never"),
+    },
+    { promise: late, dispose: (v) => disposed.push(v) },
+  ]);
+  // Resolve the slower sibling after the failure has already rejected.
+  setTimeout(() => resolveLate("late"), 10);
+  await expect(pending).rejects.toThrow("sister-failed");
+  expect(disposed).toEqual(["late", "early"]);
+});
+
+test("allOrDispose still disposes remaining siblings if a cleanup throws and reports first rejection", async () => {
+  const disposed: string[] = [];
+  await expect(
+    allOrDispose([
+      { promise: Promise.resolve("a"), dispose: (v) => disposed.push(v) },
+      {
+        promise: Promise.resolve("b"),
+        dispose: () => {
+          disposed.push("b");
+          throw new Error("dispose-boom");
+        },
+      },
+      { promise: Promise.reject(new Error("first-err")) },
+      { promise: Promise.reject(new Error("second-err")) },
+    ]),
+  ).rejects.toThrow("first-err");
+  expect(disposed).toEqual(["b", "a"]);
 });

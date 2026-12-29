@@ -33,7 +33,7 @@ import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator"
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { verifyImmutableAssetSha256 } from "../asset-digest";
+import { allOrDispose, verifyImmutableAssetSha256 } from "../asset-digest";
 import {
   readWayfarerAuthoredStudy,
   WAYFARER_AUTHORED_STUDY_PINS,
@@ -274,16 +274,23 @@ export async function createWayfarerLiveView(
       ),
     };
     const rooms = new Map<string, string | null>();
-    const [equipment, replacements, openedSurfaces] = await Promise.all([
-      options.localTemplate
-        ? Promise.resolve(options.localTemplate)
-        : fleetComponents(visible),
-      options.localTemplate?.pieces
-        ? Promise.resolve(options.localTemplate.pieces)
-        : fleetFixtures(instances),
-      !options.exteriorOnly
-        ? openSurfaces(scene, { of: (object) => rooms.get(object) })
-        : Promise.resolve(undefined),
+    const [equipment, replacements, openedSurfaces] = await allOrDispose([
+      {
+        promise: options.localTemplate
+          ? Promise.resolve(options.localTemplate)
+          : fleetComponents(visible),
+      },
+      {
+        promise: options.localTemplate?.pieces
+          ? Promise.resolve(options.localTemplate.pieces)
+          : fleetFixtures(instances),
+      },
+      {
+        promise: !options.exteriorOnly
+          ? openSurfaces(scene, { of: (object) => rooms.get(object) })
+          : Promise.resolve(undefined),
+        dispose: (value) => value?.dispose(),
+      },
     ]);
     surfaces = openedSurfaces;
     if (!equipment) throw Error("Missing Wayfarer equipment");

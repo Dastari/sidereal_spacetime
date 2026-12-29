@@ -123,3 +123,49 @@ export async function mapWithConcurrency<T, R>(
   }
   return results;
 }
+
+export interface AllOrDisposeTask<T> {
+  readonly promise: Promise<T>;
+  readonly dispose?: (value: T) => void;
+}
+
+/** Await parallel tasks together; if any task rejects, wait for every sibling
+ * to settle, dispose all fulfilled siblings that provide a `dispose` callback
+ * (in reverse order), and rethrow the first rejection. */
+export async function allOrDispose<
+  const T extends readonly AllOrDisposeTask<any>[],
+>(
+  tasks: T,
+): Promise<{
+  -readonly [K in keyof T]: T[K] extends AllOrDisposeTask<infer V> ? V : never;
+}> {
+  const settled = await Promise.allSettled(tasks.map((task) => task.promise));
+  let firstError: unknown;
+  let failed = false;
+  for (const outcome of settled) {
+    if (outcome.status === "rejected" && !failed) {
+      failed = true;
+      firstError = outcome.reason;
+    }
+  }
+  if (failed) {
+    for (let i = settled.length - 1; i >= 0; i--) {
+      const outcome = settled[i]!;
+      if (outcome.status === "fulfilled") {
+        try {
+          tasks[i]!.dispose?.(outcome.value);
+        } catch {
+          /* Continue disposing remaining siblings before rethrowing firstError. */
+        }
+      }
+    }
+    throw firstError;
+  }
+  return settled.map(
+    (outcome) => (outcome as PromiseFulfilledResult<unknown>).value,
+  ) as {
+    -readonly [K in keyof T]: T[K] extends AllOrDisposeTask<infer V>
+      ? V
+      : never;
+  };
+}

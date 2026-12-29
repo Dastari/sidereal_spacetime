@@ -21,7 +21,11 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import "../gltf2-loader";
-import { assetSha256, isVerifiedImmutableAsset } from "../asset-digest";
+import {
+  allOrDispose,
+  assetSha256,
+  isVerifiedImmutableAsset,
+} from "../asset-digest";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { MultiMaterial } from "@babylonjs/core/Materials/multiMaterial";
@@ -506,11 +510,16 @@ async function importAuthoredSource(
       throw Error("Ambiguous authored material name inside one pinned GLB");
     definitions.set(def.name, def);
   }
-  const [container] = await Promise.all([
-    LoadAssetContainerAsync(bytes, scene, {
-      pluginExtension: ".glb",
-    }),
-    precomputeDocumentImageDigests(document),
+  const [container] = await allOrDispose([
+    {
+      promise: LoadAssetContainerAsync(bytes, scene, {
+        pluginExtension: ".glb",
+      }),
+      dispose: (value) => value.dispose(),
+    },
+    {
+      promise: precomputeDocumentImageDigests(document),
+    },
   ]);
   try {
     if (scene.isDisposed) throw Error("Authored study load cancelled");
