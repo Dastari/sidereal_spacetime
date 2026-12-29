@@ -23,6 +23,8 @@ import {
   wayfarerAccessFurnitureMatrix,
 } from "@sidereal/content/wayfarer-access-profile";
 import type { Scene } from "@babylonjs/core/scene";
+import { openSurfaces } from "../surface/open-surfaces";
+import type { ShipSurfaces } from "../surface/ship-surfaces";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
@@ -191,6 +193,7 @@ export async function createWayfarerLiveView(
     Awaited<ReturnType<typeof loadAuthoredStudy>> | undefined;
   const assetRigs: ReturnType<typeof createAuthoredAssetLighting>[] = [];
   let stillCasters: ReturnType<typeof mergeStillCasters> | undefined;
+  let surfaces: ShipSurfaces | undefined;
   const allMeshes = () => [
     ...(candidate?.meshes ?? []),
     ...(flightCandidate?.meshes ?? []),
@@ -377,7 +380,9 @@ export async function createWayfarerLiveView(
         `${options.exteriorOnly ? "exterior" : "own"}/${LOUNGE.has(row.object) || row.object === "HULL_far_bay04_cluster" ? "lounge" : "rest"}`,
       ]),
     );
-    if (!options.exteriorOnly)
+    if (!options.exteriorOnly) {
+      const rooms = new Map(instances.map((row) => [row.object, row.room]));
+      surfaces = await openSurfaces(scene, (object) => rooms.get(object));
       candidate = await loadAuthoredStudy(
         scene,
         [
@@ -408,8 +413,10 @@ export async function createWayfarerLiveView(
           assetLighting,
           reuseSources: true,
           transformGeometry: surface,
+          surfaces,
         },
       );
+    }
     const flightInstances = [
       ...flight.instances.filter(
         (row) =>
@@ -746,6 +753,7 @@ export async function createWayfarerLiveView(
         for (const rig of assetRigs) rig.dispose();
         for (const light of lights) light.dispose();
         candidate?.dispose();
+        surfaces?.dispose();
         flightCandidate!.dispose();
         root.dispose();
       },
@@ -755,6 +763,7 @@ export async function createWayfarerLiveView(
     for (const rig of assetRigs) rig.dispose();
     for (const light of lights) light.dispose();
     candidate?.dispose();
+    surfaces?.dispose();
     flightCandidate?.dispose();
     root.dispose();
     throw error;

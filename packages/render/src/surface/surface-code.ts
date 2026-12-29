@@ -6,6 +6,7 @@
  * Everything is worked out in metres of the object that carries the mesh, so nothing swims when a ship
  * flies, and slopes are added as gradients on the surface, so no tangents and no seams are needed.
  */
+import { FAR_BORDER } from "./piece-faces";
 import { layerOf } from "./relief-layers";
 
 const n = (x: number) => (Number.isInteger(x) ? x + ".0" : String(x));
@@ -16,7 +17,7 @@ export const SURFACE_VARYINGS = [
   "vSurfPlace", // place in the object, edge
   "vSurfNormal", // direction in the object, part row
   "vSurfKeys", // material, colour one, colour two, paint row
-  "vSurfPlate", // the flat plate this pixel lies on, in its two directions
+  "vSurfPlate", // how far to the four borders of the flat plate this pixel lies on
   "vSurfX", // the object's x direction in the world
   "vSurfY",
 ] as const;
@@ -105,8 +106,8 @@ export const BEFORE_LIGHTS = `
   F upward=nObj.y; F wall=1.0-surfStep(0.35,0.75,abs(nObj.y));
 
   // How far to the border of this plate. A bevel is all border.
-  V4 plate=IN(vSurfPlate);
-  F border=min(min(m.x-plate.x,plate.z-m.x),min(m.y-plate.y,plate.w-m.y));
+  V4 plate=IN(vSurfPlate)*FAR_BORDER;
+  F border=min(min(plate.x,plate.z),min(plate.y,plate.w));
   F rim=max(edge,1.0-surfStep(0.004,0.02,border));
 
   // Fine relief. Patterns stop at the edge of the flat plate; grain goes round it.
@@ -261,7 +262,7 @@ export const BEFORE_LIGHTS = `
       V4 crust=surfMap(m*1.7+own,${layer("rust")},dmx*1.7,dmy*1.7);
       F eaten=clamp(damp*(0.10+0.5*rim+0.3*beside*masks.r+0.75*bare+0.35*(1.0-height)*relief*step(0.0001,depth)),0.0,0.95);
       F red=surfStep(1.0-eaten,1.12-eaten,crust.b*0.6+masks.r*0.4);
-      F below2=surfStep(0.0,0.05,plate.w-m.y)*(1.0-surfStep(0.15,1.1,plate.w-m.y));
+      F below2=surfStep(0.0,0.05,plate.w)*(1.0-surfStep(0.15,1.1,plate.w));
       F run=surfStep(1.0-damp*0.6,1.25-damp*0.6,masks.b)*wall*below2;
       base=mix(base,base*V3(0.72,0.42,0.24),run*0.75*(1.0-red));
       V3 oxide=mix(V3(0.055,0.021,0.011),V3(0.30,0.095,0.025),surfStep(0.15,0.9,crust.a*0.65+crust.b*0.35));
@@ -383,6 +384,7 @@ export function surfaceCode(source: string, gpu: boolean) {
       )
       .replace(/DDX\(/g, gpu ? "dpdx(" : "dFdx(")
       .replace(/DDY\(/g, gpu ? "dpdy(" : "dFdy(")
+      .replace(/FAR_BORDER/g, n(FAR_BORDER))
       .replace(/PLACE_A/g, "254")
       .replace(/PLACE_B/g, "255")
       .replace(/INT\(/g, gpu ? "i32(" : "int(")

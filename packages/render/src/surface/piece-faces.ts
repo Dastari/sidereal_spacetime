@@ -144,11 +144,13 @@ export function facesOf(
     flat = (t: number) => {
       for (let k = 0; k < 3; k++) {
         const n = indices[t * 3 + k]! * 3;
+        // Some models list their corners the other way round.
         if (
-          normals[n]! * face[t * 3]! +
-            normals[n + 1]! * face[t * 3 + 1]! +
-            normals[n + 2]! * face[t * 3 + 2]! <
-          0.998
+          Math.abs(
+            normals[n]! * face[t * 3]! +
+              normals[n + 1]! * face[t * 3 + 1]! +
+              normals[n + 2]! * face[t * 3 + 2]!,
+          ) < 0.998
         )
           return false;
       }
@@ -215,7 +217,8 @@ export const FAR_BORDER = 16;
 /**
  * For each corner the distances to the four borders of its plate, seen along the main direction the plate looks in
  * (the same two directions as in the shader): low first, low second, high first, high second.
- * `positions` are those of the new corners where they stand, `turn` the 3 x 3 part that brought directions there.
+ * `positions` are those of the new corners where they stand, from corner `at` on; `turn` is the 3 x 3 part that brought
+ * directions there. A bevel is nothing but border, something round has none.
  */
 export function plateBorders(
   faces: Faces,
@@ -223,9 +226,9 @@ export function plateBorders(
   turn: ArrayLike<number>,
   out: Uint16Array,
   at: number,
-  from = 0,
 ) {
-  const { plate, facing } = faces,
+  const from = at * 3,
+    { plate, facing } = faces,
     plates = facing.length / 3,
     axis = new Uint8Array(plates),
     box = new Float64Array(plates * 4);

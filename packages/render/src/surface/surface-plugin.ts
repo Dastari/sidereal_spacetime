@@ -192,6 +192,8 @@ export class SurfaceStore {
       );
       this.wear.wrapU = this.wear.wrapV = Texture.CLAMP_ADDRESSMODE;
       for (let paint = 0; paint < PAINTS; paint++) this.place(paint, 0);
+      // Nothing is drawn yet, and that is on the card already.
+      this.redrawn = false;
       this.relief.wrapU = this.relief.wrapV = Texture.WRAP_ADDRESSMODE;
     } catch (error) {
       // The one that failed is in this list too.
@@ -215,9 +217,27 @@ export class SurfaceStore {
     }
     return at;
   }
+  get coloursLeft() {
+    return FREE - this.known.size;
+  }
+  /** Like `colour`; with a full palette the most similar one that is there. */
+  nearest(rgb: readonly number[]) {
+    const at = this.colour(rgb);
+    if (at !== undefined) return at;
+    let best = 0,
+      least = Infinity;
+    for (let i = 0; i < FREE; i++) {
+      let far = 0;
+      for (let k = 0; k < 3; k++)
+        far += (Math.sqrt(this.colours[i * 4 + k]!) - Math.sqrt(rgb[k]!)) ** 2;
+      if (far < least) [best, least] = [i, far];
+    }
+    return best;
+  }
   /** Another colour for everything that uses this place of the palette: a few bytes, no mesh. */
   repaint(paint: number, at: number, rgb: readonly number[]) {
     if (!within(paint, PAINTS) || !within(at, FREE)) return;
+    this.repainted = true;
     this.colours.set(
       [rgb[0]!, rgb[1]!, rgb[2]!, 1],
       (paint * COLOURS + at) * 4,
@@ -240,6 +260,7 @@ export class SurfaceStore {
   freeParts(first: number, count: number) {
     this.taken.fill(0, first, first + count);
     this.marks.fill(0, first * 8, (first + count) * 8);
+    this.marked = true;
   }
   /** A ship or station: the height of its deck in its own metres, and the wear drawn for it, if any. */
   place(paint: number, floor: number, wear?: WearMap) {
@@ -252,11 +273,14 @@ export class SurfaceStore {
       at,
     );
     const size = WEAR_SIZE ** 2 * 4;
+    this.repainted = true;
     if (wear) this.drawn.set(wear.points, paint * size);
     else this.drawn.fill(0, paint * size, (paint + 1) * size);
     this.redrawn = true;
   }
   private redrawn = false;
+  private repainted = false;
+  private marked = false;
   set(part: number, state: Partial<SurfaceState>) {
     if (!within(part, PARTS)) return;
     const {
@@ -268,6 +292,7 @@ export class SurfaceStore {
       frost = 0,
       dirt = 0,
     } = state;
+    this.marked = true;
     this.marks.set(
       [worn, rust, wet, hit, burnt, frost, dirt, 0].map((x) =>
         Math.round(255 * Math.min(1, Math.max(0, x))),
@@ -275,9 +300,11 @@ export class SurfaceStore {
       part * 8,
     );
   }
+  /** Brings what changed to the graphics card. */
   send() {
-    this.palette.update(half([...this.colours]));
-    this.state.update(this.marks);
+    if (this.repainted) this.palette.update(half([...this.colours]));
+    if (this.marked) this.state.update(this.marks);
+    this.repainted = this.marked = false;
     if (this.redrawn) this.wear.update(this.drawn);
     this.redrawn = false;
   }
@@ -328,6 +355,10 @@ export class SurfacePlugin extends MaterialPluginBase {
     // Only now are `store` and `tier` set, which the code needs.
     this._pluginManager._addPlugin(this);
     this._enable(true);
+  }
+  /** For a copy of the material, which Babylon makes without plugins (`cloneShipMaterial`). */
+  putOn(material: PBRMaterial) {
+    return new SurfacePlugin(material, this.store, this.tier);
   }
   override getClassName() {
     return "SurfacePlugin";

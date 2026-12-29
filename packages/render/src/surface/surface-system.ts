@@ -3,6 +3,7 @@
  * the address asks for it, and until then no file is loaded, no picture made and no shader built.
  */
 import type { Scene } from "@babylonjs/core/scene";
+import { surfacesWanted } from "./open-surfaces";
 import { afterStudioPrefilter } from "../studio-prefilter";
 import { loadRelief, RELIEF_WAIT } from "./relief-file";
 import {
@@ -12,9 +13,7 @@ import {
   type SurfaceTier,
 } from "./surface-plugin";
 
-export const surfacesWanted = (
-  search: string | undefined = globalThis.location?.search,
-) => new URLSearchParams(search ?? "").get("surfaces") === "1";
+export { surfacesWanted } from "./open-surfaces";
 
 const systems = new WeakMap<Scene, Promise<SurfaceSystem | undefined>>();
 export type SurfaceSystem = ReturnType<typeof build>;
@@ -36,6 +35,8 @@ function build(scene: Scene, store: SurfaceStore, tier: SurfaceTier) {
   scene.onDisposeObservable.addOnce(dispose);
   return {
     store,
+    /** A copy with lamps of its own. Whoever asks for it lets go of it. */
+    make: () => surfaceMaterial(store, tier),
     /** The one material of everything solid. */
     get material() {
       return (shared ??= surfaceMaterial(store, tier));
