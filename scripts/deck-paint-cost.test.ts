@@ -1,6 +1,7 @@
 import { it } from "vitest";
 import { build, preview } from "vite";
-import { mkdtempSync, mkdirSync, symlinkSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
@@ -71,18 +72,9 @@ it.runIf(process.env.MEASURED_WRITE === "1")(
       build: { outDir },
       preview: { port: 5914, strictPort: true, host: "127.0.0.1" },
     });
-    const home = process.env.HOME;
-    if (process.env.GITHUB_ACTIONS) {
-      process.env.HOME = mkdtempSync(resolve(tmpdir(), "deck-chrome-"));
-      const dir = resolve(
-        process.env.HOME,
-        ".cache/ms-playwright/chromium_headless_shell-ci/chrome-headless-shell-linux64",
-      );
-      mkdirSync(dir, { recursive: true });
-      symlinkSync("/usr/bin/google-chrome", dir + "/chrome-headless-shell");
-    }
+    if (process.env.GITHUB_ACTIONS) execFileSync("npx",["--yes","playwright@1.67.0-alpha-2026-12-17","install","--only-shell","chromium"],{stdio:"inherit"});
     try {
-      for (const backend of ["webgpu", "webgl"])
+      for (const backend of ["webgl", "webgpu"])
         for (const chunks of [0, 1, 1, 0]) {
           const gpu = backend === "webgpu";
           const { chrome, endpoint } = await launchChrome(480, 270, [
@@ -97,6 +89,7 @@ it.runIf(process.env.MEASURED_WRITE === "1")(
                 ]
               : []),
           ]);
+          chrome.stderr.on("data",(s:Buffer)=>{if(/fatal|lost|error|warning/i.test(s.toString()))console.log(s.toString().slice(0,480))});
           const client = await cdp(endpoint);
           try {
             const { targetId } = await client.send("Target.createTarget", {
@@ -175,7 +168,7 @@ it.runIf(process.env.MEASURED_WRITE === "1")(
           }
         }
     } finally {
-      process.env.HOME = home;
+
       await server.close();
     }
   },
