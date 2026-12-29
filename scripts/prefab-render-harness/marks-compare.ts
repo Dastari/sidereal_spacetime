@@ -163,7 +163,10 @@ export function compareWays(
     if (way === "inside") bytes = 256 * 48 * 8;
     tick();
     const made = real() - begin;
-    await scene.whenReadyAsync();
+    for (let i = 0; i < 60 && !scene.isReady(); i++) {
+      tick();
+      await new Promise((done) => setTimeout(done, 20));
+    }
     for (let i = 0; i < 4; i++) tick();
     const engine = scene.getEngine(),
       // Reading one pixel waits for everything before it.
