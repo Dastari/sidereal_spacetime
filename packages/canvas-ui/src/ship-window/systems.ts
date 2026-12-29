@@ -383,22 +383,31 @@ export function partHits(
   return over && (() => nameTag(ui, r, over.box, fullName(over.part)));
 }
 /** Bow and sides by name, round the ship and never on it. Behind the stern no line crosses them. */
-export function directions(ui: CanvasUI, { frame }: Placed, left: number) {
+export function directions(
+  ui: CanvasUI,
+  { frame }: Placed,
+  left: number,
+  /** Lines may run here. */
+  ground = false,
+) {
   const { x, y, w, h } = frame,
+    name = (words: string, x: number, y: number, right = false) => {
+      const long = textWidth(ui, words, 14);
+      if (ground)
+        fill(
+          ui,
+          { x: (right ? x - long : x) - 4, y: y - 2, w: long + 8, h: 19 },
+          mapGround(),
+        );
+      say(ui, words, x, y, 14, palette.muted, {
+        align: right ? "right" : "left",
+      });
+    },
     behind = x - left > textWidth(ui, "Starboard side", 14) + 14,
-    align = behind ? "right" : "left",
     at = behind ? x - 10 : x;
-  say(ui, "Port side", at, behind ? y : y - 20, 14, palette.muted, { align });
-  say(
-    ui,
-    "Starboard side",
-    at,
-    behind ? y + h - 14 : y + h + 5,
-    14,
-    palette.muted,
-    { align },
-  );
-  say(ui, "Bow", x + w + 6, y + h / 2 - 8, 14, palette.muted);
+  name("Port side", at, behind ? y : y - 20, behind);
+  name("Starboard side", at, behind ? y + h - 14 : y + h + 5, behind);
+  name("Bow", x + w + 6, y + h / 2 - 8);
 }
 
 function mapWithCards(ui: CanvasUI, p: ShipPageInput, r: Rect) {
@@ -446,7 +455,6 @@ function mapWithCards(ui: CanvasUI, p: ShipPageInput, r: Rect) {
     { side, lit },
     placed,
   );
-  directions(ui, placed, r.x);
   const tag = partHits(ui, p, bare ? ship.parts : shown, placed, r);
   const cards = now.map((id) => {
     const all = ofKind(shown, id),
@@ -501,6 +509,8 @@ function mapWithCards(ui: CanvasUI, p: ShipPageInput, r: Rect) {
     c.fill();
     c.restore();
   });
+  // Over the lines, on a ground of their own.
+  directions(ui, placed, r.x, wires.length > 0);
   for (const { item, rect } of places)
     card(ui, p, item.all, rect, item.id === kind);
   if (paged)

@@ -10,6 +10,7 @@ import {
   clampLines,
   drawText,
   nameLines,
+  textWidth,
   type TextOptions,
 } from "../kit/display/text";
 import { isPressed, pushControl } from "../kit/data/interaction";
@@ -343,6 +344,16 @@ export function capacitorBlock(
   }
   return y - top;
 }
+/** As many whole names as fit into the room, and how many more there are. */
+function namesFor(ui: CanvasUI, names: readonly string[], room: number) {
+  for (let n = names.length; n > 0; n--) {
+    const words =
+      names.slice(0, n).join(", ") +
+      (n < names.length ? ` and ${names.length - n} more` : "");
+    if (textWidth(ui, words, 13) <= room) return words;
+  }
+  return names.length ? `${names.length} draw from it` : "";
+}
 /** One line at the foot of Systems: the quick store, always in sight. */
 export function capacitorStrip(
   ui: CanvasUI,
@@ -398,7 +409,11 @@ export function capacitorStrip(
       ui,
       busy.length
         ? busy.map((d) => `${d.name}: ${d.now}`).join(", ")
-        : cap.draws.map((d) => d.name).join(", ") || "Nothing draws from it",
+        : namesFor(
+            ui,
+            cap.draws.map((d) => d.name),
+            room,
+          ) || "Nothing draws from it",
       tx,
       r.y + 35,
       15,

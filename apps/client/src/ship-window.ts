@@ -359,7 +359,7 @@ export function readShip(db: Db): ShipWindowReading | undefined {
             ? "side"
             : undefined,
       switch:
-        entry?.switchable && !gone && shipSwitch(db, shipId, id)
+        entry?.switchable && whole && shipSwitch(db, shipId, id)
           ? { on: entry.on, refusal: entry.refusal }
           : undefined,
       repair: repair && {
