@@ -85,3 +85,14 @@ export function gently(points: readonly WayPoint[], s: number) {
         : v * (u - w / 2))
   );
 }
+
+/** When a load in the ship sets off again for a crate in another room: the second of its way at which it
+ * leaves the place where it was put down. `undefined`: it is not on such a leg. */
+export function setsOff(points: readonly WayPoint[]) {
+  for (let i = points.length - 2; i > 0; i--) {
+    const a = points[i - 1]!,
+      b = points[i]!;
+    if (a.x === b.x && a.y === b.y) return b.s;
+  }
+  return undefined;
+}

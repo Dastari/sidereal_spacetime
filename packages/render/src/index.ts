@@ -4445,7 +4445,10 @@ async function buildWorld(
       // the leaves still finish their stroke inside the airlock cycle window.
       dt: vesselPresented ? Math.min(engine.getDeltaTime() / 1000, 1) : 1,
       cycle: state.airlockCycle ?? null,
-      actors: bodiesOnDeck(),
+      actors:
+        tractor && state.mountShipId
+          ? [...bodiesOnDeck(), ...tractor.atDoors(state.mountShipId)]
+          : bodiesOnDeck(),
       cyclingBodies: (state.evaBodies ?? [])
         .filter((b) => b.eva?.cycling)
         .map((b) => ({ x: b.localX, y: b.localY })),

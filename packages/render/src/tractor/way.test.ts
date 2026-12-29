@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { gently, placeOnWay, type WayPoint } from "./way";
+import { gently, placeOnWay, setsOff, type WayPoint } from "./way";
 
 const way: WayPoint[] = [
   { x: 0, y: 0, h: 1, s: 0 },
@@ -46,4 +46,25 @@ it("gathers way and slows down, and is at both ends when the server says so", ()
   expect(Math.min(...steps)).toBeGreaterThan(0);
   expect(steps[0]!).toBeLessThan(0.3 * steps[10]!);
   expect(steps[19]!).toBeCloseTo(steps[0]!);
+});
+
+it("knows when a load on the deck sets off for a crate in another room, and that a waiting one does not", () => {
+  // As the server sends them (packages/world/src/salvage-intake.ts).
+  const landing = [
+      { x: 12.6, y: -9, h: 1.2, s: 0 },
+      { x: 9.55, y: -9, h: 1.2, s: 0.81 },
+      { x: 5.5, y: -10, h: 1.2, s: 1.53 },
+      { x: 5.5, y: -10, h: 0, s: 1.8 },
+    ],
+    delivery = [
+      { x: 5.5, y: -10, h: 0, s: 0 },
+      { x: 5.5, y: -10, h: 0, s: 13.7 },
+      { x: 5.5, y: -10, h: 1.2, s: 14.5 },
+      { x: 4, y: -9, h: 1.5, s: 14.86 },
+      { x: 1, y: -7, h: 1.5, s: 15.8 },
+      { x: 1, y: -7, h: 1.5, s: 16.6 },
+    ];
+  expect(setsOff(landing)).toBeUndefined();
+  expect(setsOff([{ x: 5.5, y: -10, h: 0, s: 0 }])).toBeUndefined();
+  expect(setsOff(delivery)).toBe(14.5);
 });

@@ -9,7 +9,13 @@ import {
   type Tint,
   type TractorDesign,
 } from "./beam";
-import { gently, placeOnWay, type WayPlace, type WayPoint } from "./way";
+import {
+  gently,
+  placeOnWay,
+  setsOff,
+  type WayPlace,
+  type WayPoint,
+} from "./way";
 export type { TractorDesign, WayPoint };
 
 /** A load that a ship brings into its hold, as the server says (`pullPath`). */
@@ -71,6 +77,8 @@ const REACH_S = 0.3,
   STORE_S = 0.3,
   /** Piles lie smaller on a deck than in space (`../salvage-piles`). */
   DECK_SIZE = 0.55,
+  /** An automatic door opens so long before a load is there: its leaves take 0.7 s. */
+  DOOR_AHEAD_S = 0.7,
   /** Everything outside floats at this height, and the middle of a load is so far over its foot. */
   FLOAT_M = 0.9,
   MIDDLE_M = 0.45;
@@ -136,6 +144,16 @@ export function createTractor(scene: Scene, changed: () => void) {
     return Vector3.TransformCoordinatesFromFloatsToRef(
       ...([x, h, -y, root.matrix, to] as const),
     );
+  }
+  /** Loads that wait on the deck are in no beam. */
+  function beams() {
+    let n = 0;
+    for (const { state: load, since } of held.values()) {
+      const deck = onDeck(load);
+      if (!deck || since < deck.down + 0.6 || (!deck.last && since > deck.up))
+        n++;
+    }
+    return n;
   }
   function seat(ship: TransformNode) {
     root.matrix.copyFrom(ship.computeWorldMatrix(true));
@@ -256,6 +274,29 @@ export function createTractor(scene: Scene, changed: () => void) {
         tools.push(tool);
       }
     },
+    /** Where automatic doors open for a load, ship-local: only while the server has it on its way to a
+     * crate in another room. A load that waits on the deck opens nothing, and neither does one whose way
+     * was stopped (no power, a door that is shut or locked): the server takes that leg away again. */
+    atDoors(shipId: string) {
+      const places: WayPlace[] = [];
+      for (const { state: load, since, off } of held.values()) {
+        if (off >= 0 || load.shipId !== shipId || load.phase !== "inside")
+          continue;
+        const go = setsOff(load.points),
+          end = load.points[load.points.length - 1]!.s;
+        if (go === undefined || since < go - DOOR_AHEAD_S || since > end)
+          continue;
+        for (const s of [since, since + DOOR_AHEAD_S])
+          places.push(
+            placeOnWay(load.points, gently(load.points, s), {
+              x: 0,
+              y: 0,
+              h: 0,
+            }),
+          );
+      }
+      return places;
+    },
     /** Where a pile is drawn, while a beam brings it: world metres, height in the scene, its turn. */
     lifted(id: string) {
       const one = held.get(id);
@@ -282,7 +323,7 @@ export function createTractor(scene: Scene, changed: () => void) {
         tint = state.tint ?? TRACTOR_BLUE,
         design = state.design ?? "strands",
         // Several beams at once share what one picture may cost.
-        detail = look.detail * (held.size > 2 ? 0.6 : 1);
+        detail = look.detail * (beams() > 2 ? 0.6 : 1);
       for (const one of held.values()) {
         const { state: load, tool } = one,
           hull = ship(load.shipId);
