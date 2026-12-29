@@ -233,12 +233,13 @@ describe("domain subscription revisions", () => {
   it("reports the exact changed table keys to onChange and clears them on markAll", async () => {
     const db = createMockDb();
     const resources = createConnectionResources();
-    const onChange = vi.fn<
-      (
-        domains: ReadonlySet<RevisionDomain>,
-        tables?: ReadonlySet<string>,
-      ) => void
-    >();
+    const onChange =
+      vi.fn<
+        (
+          domains: ReadonlySet<RevisionDomain>,
+          tables?: ReadonlySet<string>,
+        ) => void
+      >();
     const handle = bindGameTableRevisions({ db, resources, onChange });
 
     db.ownShips.emitUpdate();

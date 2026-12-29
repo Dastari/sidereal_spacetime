@@ -99,7 +99,13 @@ function makeFixture(overrides: Partial<MovementSyncContext> = {}) {
   ];
   const propellant = [{ shipId: "ship-1", remainingL: 120, capacityL: 200 }];
   const afterburner = [
-    { shipId: "ship-1", requested: false, active: false, locked: false, heat: 0.2 },
+    {
+      shipId: "ship-1",
+      requested: false,
+      active: false,
+      locked: false,
+      heat: 0.2,
+    },
   ];
   const actuators = [
     {
@@ -160,6 +166,21 @@ function makeFixture(overrides: Partial<MovementSyncContext> = {}) {
     ownAfterburner: table(afterburner),
     ownAuthoredFlightActuators: table(actuators),
     ownShipShields: table(shields),
+    ownShipPower: table(
+      [
+        {
+          shipId: "ship-1",
+          instanceRevision: 1n,
+          corePowered: true,
+          brownout: false,
+          generationW: 1000,
+          demandW: 400,
+          energyJ: 5000,
+        },
+      ],
+      "shipId",
+    ),
+    ownShipTanks: table([]),
     ownShipRadiation: table([]),
     visibleShipDockingLinks: table([]),
     ownShipDockingLinks: table([]),
@@ -199,7 +220,10 @@ function makeFixture(overrides: Partial<MovementSyncContext> = {}) {
     currentPassengerInterior: table([]),
   };
 
-  const connection = { isActive: true, db } as unknown as MovementSyncContext["connection"];
+  const connection = {
+    isActive: true,
+    db,
+  } as unknown as MovementSyncContext["connection"];
   const updateView = vi.fn();
   const updateGui = vi.fn();
   const worldSound = vi.fn() as unknown as MovementSyncContext["worldSound"];
@@ -302,8 +326,25 @@ function makeFixture(overrides: Partial<MovementSyncContext> = {}) {
     servicePanel: "",
     suitedForAirlock: false,
     hatches: undefined,
-    constructionVisit: { characterId: "char-1", instanceId: "ship-1", deckId: "deck-1" },
+    constructionVisit: {
+      characterId: "char-1",
+      instanceId: "ship-1",
+      deckId: "deck-1",
+    },
     constructionDocumentJson: undefined,
+    constructionInstanceRevision: 1n,
+    shipPower: {
+      shipId: "ship-1",
+      instanceRevision: 1n,
+      corePowered: true,
+      brownout: false,
+      generationW: 1000,
+      demandW: 400,
+      energyJ: 5000,
+    } as unknown as MovementSyncContext["shipPower"],
+    helmStores: undefined,
+    allStores: undefined,
+    roomLights: "normal",
     logicModel: null,
     logicShipId: "ship-1",
     logicRows: [],
@@ -313,7 +354,11 @@ function makeFixture(overrides: Partial<MovementSyncContext> = {}) {
     hasFires: false,
     hasTroubles: false,
     hasAbilityCues: false,
-    hasActiveQuestTarget: false,
+    questTarget: { kind: "helm" },
+    questWayRef: { current: {} },
+    hasBerthWay: false,
+    chartedFields: [],
+    platform: undefined,
     boardingKey: "",
     lastInside: undefined,
     seenInside: new Map(),
@@ -335,7 +380,9 @@ function makeFixture(overrides: Partial<MovementSyncContext> = {}) {
     routeOf: createShipRoute(),
     handsBusy: createCrewWork(() => {}),
     worldSound,
-    worldSoundOptions: { shield: 0.8 } as unknown as MovementSyncContext["worldSoundOptions"],
+    worldSoundOptions: {
+      shield: 0.8,
+    } as unknown as MovementSyncContext["worldSoundOptions"],
     live,
     liveMotion,
     stationSpot: { current: undefined },
@@ -407,7 +454,9 @@ describe("createMovementSync", () => {
     sync.capture(f.ctx);
 
     // Non-movement alarm/vitals table must always run App immediately.
-    expect(sync.tryHandle(new Set(["ownShips", "ownIncomingMissiles"]))).toBe(false);
+    expect(sync.tryHandle(new Set(["ownShips", "ownIncomingMissiles"]))).toBe(
+      false,
+    );
     expect(sync.tryHandle(new Set(["ownCharacterVitals"]))).toBe(false);
 
     // Renaming a ship is a structural change -> must run App.
@@ -467,7 +516,12 @@ describe("createMovementSync", () => {
     const f = makeFixture({ seated: false });
     sync.capture(f.ctx);
 
-    f.characters[0] = { ...f.characters[0]!, localX: 2.5, localY: 3.5, sprinting: true };
+    f.characters[0] = {
+      ...f.characters[0]!,
+      localX: 2.5,
+      localY: 3.5,
+      sprinting: true,
+    };
     f.crew[0] = { ...f.crew[0]!, localX: 6.0, localY: 7.0 };
     expect(
       sync.tryHandle(new Set(["ownCharacters", "currentInteriorCrew"])),
@@ -538,7 +592,6 @@ describe("createMovementSync", () => {
     expect(
       sync.tryHandle(
         new Set([
-          "ownStationMaps",
           "ownScreenFeeds",
           "visibleScreenPeople",
           "currentInteriorCrew",
@@ -549,6 +602,9 @@ describe("createMovementSync", () => {
     ).toBe(true);
     expect(f.sceneState.current.drones?.length).toBe(2);
 
+    // Map discovery falls back so tactical station map refreshes immediately.
+    expect(sync.tryHandle(new Set(["ownStationMaps"]))).toBe(false);
+
     // Alerting drone entering sight must fall back to App immediately!
     f.drones.push({
       ...f.drones[0]!,
@@ -557,5 +613,32 @@ describe("createMovementSync", () => {
       signal: "warn",
     });
     expect(sync.tryHandle(new Set(["visibleDrones"]))).toBe(false);
+  });
+
+  it("updates ship power demand/generation directly and falls back on brownout or tank inspection", () => {
+    const f = makeFixture();
+    const sync = createMovementSync();
+    sync.capture(f.ctx);
+
+    const powerRow = [...f.ctx.connection!.db.ownShipPower.iter()][0] as {
+      demandW: number;
+      generationW: number;
+      brownout: boolean;
+    };
+    powerRow.demandW = 650;
+    expect(sync.tryHandle(new Set(["ownShipPower", "ownShipTanks"]))).toBe(
+      true,
+    );
+    expect(f.live.current.uiState.shipHud?.grid?.demandW).toBe(650);
+
+    // Brownout edge must fall back immediately so effects/notices update.
+    powerRow.brownout = true;
+    expect(sync.tryHandle(new Set(["ownShipPower"]))).toBe(false);
+
+    // Tank updates while inspecting a ship component fall back so details update.
+    powerRow.brownout = false;
+    f.ctx.selectedObject = "tank-1";
+    sync.capture(f.ctx);
+    expect(sync.tryHandle(new Set(["ownShipTanks"]))).toBe(false);
   });
 });

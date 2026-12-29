@@ -4093,7 +4093,7 @@ export default function App({
                 live.current.ship ?? ship,
                 compiledPhysics,
                 envelope,
-                shipPower,
+                liveMotion.current.shipPower ?? shipPower,
                 [...c.db.ownShipMountSlots.iter()].filter(
                   (m) => m.shipId === ship.id,
                 ),
@@ -5211,7 +5211,12 @@ export default function App({
       ];
     const tipTraders =
       live.current.tipsHere !== tipsHere && c && ready && !seated && !trade
-        ? tradeTargets(c, tipActor, deckHere, stationHere ? undefined : prefabShip)
+        ? tradeTargets(
+            c,
+            tipActor,
+            deckHere,
+            stationHere ? undefined : prefabShip,
+          )
         : traders;
     return {
       near: [...near, ...tipTraders.filter((t) => t.offers[0]!.distanceM <= 4)],
@@ -9272,6 +9277,7 @@ export default function App({
       nearbyButton,
       evaAction,
       airlock,
+      shipPower,
     };
     movementSync.capture({
       eligible:
@@ -9323,6 +9329,11 @@ export default function App({
         constructionInstance?.id === actor?.shipId
           ? constructionInstance?.documentJson
           : undefined,
+      constructionInstanceRevision: constructionInstance?.revision,
+      shipPower,
+      helmStores,
+      allStores,
+      roomLights: lights,
       logicModel,
       logicShipId,
       logicRows,
@@ -9332,7 +9343,11 @@ export default function App({
       hasFires: fireScene.length > 0,
       hasTroubles: troubles.length > 0,
       hasAbilityCues: abilityCues.length > 0,
-      hasActiveQuestTarget: !!(c && ready && quests.target()),
+      questTarget: c && ready ? quests.target() : undefined,
+      questWayRef,
+      hasBerthWay: !!berthWay,
+      chartedFields: activeSpaceRegion?.charted,
+      platform: beacon && { x: beacon.beaconX, y: beacon.beaconY },
       boardingKey: boarding?.key ?? "",
       lastInside: lastInside.current,
       seenInside,

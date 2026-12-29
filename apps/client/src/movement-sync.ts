@@ -5,11 +5,18 @@ import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
 import type { FlightEnvelope } from "@sidereal/sim/ifcs";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
-import { visitDeckId, type CompiledStation } from "@sidereal/sim/station-structure";
+import {
+  visitDeckId,
+  type CompiledStation,
+} from "@sidereal/sim/station-structure";
 import { placeTheme } from "@sidereal/content/world-screens";
 import { windowLooks } from "@sidereal/canvas-ui/screens";
+import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import type { stancesOf } from "./crew-stance";
 import type { logicModelOfDocument } from "./eva";
+import { questLead, type QuestLead } from "./quest-lead";
+import type { QuestTarget } from "./quests";
+import { batteryReading, roomPower, type ShipStores } from "./ship-stores";
 import { stationScreensView } from "./station-screens";
 import { airlockReadout } from "./airlock-readout";
 import {
@@ -43,12 +50,17 @@ import {
   watchNotice,
   type StationSpot,
 } from "./station-arena";
-import { boardingAhead, type ShipInside } from "./station-boarding";
+import {
+  boardingAhead,
+  ownShipDoor,
+  type ShipInside,
+} from "./station-boarding";
 import {
   hangarPanelAt,
   hangarStairsFoot,
   hatchesIntoStation,
   opensHangar,
+  shipIsAway,
 } from "./station-docking";
 import { stationRoomHere } from "./station-map-service";
 import { seatOnStation } from "./station-seat";
@@ -69,7 +81,6 @@ export const MOVEMENT_FAST_TABLES: ReadonlySet<string> = new Set([
   "visibleStationDoors",
   "visibleStationLifts",
   "visibleStationGates",
-  "ownStationMaps",
   "ownScreenFeeds",
   "visibleScreenPeople",
   "visibleScreenLooks",
@@ -77,6 +88,8 @@ export const MOVEMENT_FAST_TABLES: ReadonlySet<string> = new Set([
   "ownAfterburner",
   "ownAuthoredFlightActuators",
   "ownShipShields",
+  "ownShipPower",
+  "ownShipTanks",
   "visibleShipExhaust",
   "nearbyFieldAsteroids",
 ]);
@@ -91,12 +104,20 @@ type ShipPose = {
   omega: number;
 };
 
+type ShipPowerRow =
+  ReturnType<DbConnection["db"]["ownShipPower"]["iter"]> extends Iterable<
+    infer T
+  >
+    ? T
+    : never;
+
 export interface LiveMotionState {
   stationWays?: ReturnType<typeof stationWaysView>;
   stationAirlock?: ReturnType<typeof stationAirlockAction>;
   nearbyButton?: ReturnType<typeof logicButtonAction>;
   evaAction?: ReturnType<typeof logicButtonAction>;
   airlock?: ReturnType<typeof airlockReadout>;
+  shipPower?: ShipPowerRow;
 }
 
 type WorldSoundArgs = Parameters<ReturnType<typeof createWorldSound>>[1];
@@ -139,16 +160,16 @@ export interface MovementSyncContext {
     : never;
   sharedSystemId: string | undefined;
   stationHere:
-    | (ReturnType<DbConnection["db"]["visibleStations"]["iter"]> extends Iterable<
-        infer T
-      >
+    | (ReturnType<
+        DbConnection["db"]["visibleStations"]["iter"]
+      > extends Iterable<infer T>
         ? T
         : never)
     | undefined;
   stationVisit:
-    | (ReturnType<DbConnection["db"]["ownStationVisit"]["iter"]> extends Iterable<
-        infer T
-      >
+    | (ReturnType<
+        DbConnection["db"]["ownStationVisit"]["iter"]
+      > extends Iterable<infer T>
         ? T
         : never)
     | undefined;
@@ -171,6 +192,11 @@ export interface MovementSyncContext {
       }
     | undefined;
   constructionDocumentJson: string | undefined;
+  constructionInstanceRevision: bigint | undefined;
+  shipPower: ShipPowerRow | undefined;
+  helmStores: ShipStores | undefined;
+  allStores: ShipStores | undefined;
+  roomLights: ReturnType<typeof roomPower>;
   logicModel: ReturnType<typeof logicModelOfDocument>;
   logicShipId: string | undefined;
   logicRows: readonly (ReturnType<
@@ -184,7 +210,11 @@ export interface MovementSyncContext {
   hasFires: boolean;
   hasTroubles: boolean;
   hasAbilityCues: boolean;
-  hasActiveQuestTarget: boolean;
+  questTarget: QuestTarget | undefined;
+  questWayRef: { current: QuestLead };
+  hasBerthWay: boolean;
+  chartedFields: readonly Pick<ChartedField, "name" | "at">[] | undefined;
+  platform: { x: number; y: number } | undefined;
   boardingKey: string;
   lastInside: ShipInside | undefined;
   seenInside: ReadonlyMap<string, ShipInside>;
@@ -536,6 +566,8 @@ export function createMovementSync() {
     const burnerChanged = tables.has("ownAfterburner");
     const actuatorChanged = tables.has("ownAuthoredFlightActuators");
     const shieldChanged = tables.has("ownShipShields");
+    const powerChanged = tables.has("ownShipPower");
+    const tanksChanged = tables.has("ownShipTanks");
 
     const onStation = Boolean(ctx.stationHere && ctx.stationVisit);
     if (shipChanged && !shipsMotionOnly(db, shipsSnap)) return false;
@@ -609,7 +641,6 @@ export function createMovementSync() {
         if (hasSpatialAttachments(db)) return false;
         const boarding = boardingAhead(db, ctx.lastInside, ctx.seenInside);
         if ((boarding?.key ?? "") !== ctx.boardingKey) return false;
-        if (ctx.hasActiveQuestTarget && ctx.seated) return false;
 
         ownShipMoved = true;
         nextShip = owned;
@@ -694,7 +725,9 @@ export function createMovementSync() {
                     },
                     ctx.sharedSystemId ?? "",
                   ),
-                  ...(ctx.job?.name ? [ctx.job as { name: string; x: number; y: number }] : []),
+                  ...(ctx.job?.name
+                    ? [ctx.job as { name: string; x: number; y: number }]
+                    : []),
                 ],
                 ctx.envelope,
                 !!ctx.transit,
@@ -725,19 +758,35 @@ export function createMovementSync() {
           (ctx.staticConstruction ? 0 : Math.hypot(owned.vx, owned.vy));
         const nextHeadingDeg =
           ((((owned.heading * 180) / Math.PI) % 360) + 360) % 360;
-        const nextFactions =
-          nextUi.factions?.sentinel
-            ? {
-                ...nextUi.factions,
-                sentinel: {
-                  ...nextUi.factions.sentinel,
-                  distanceM: Math.hypot(
-                    owned.x - nextUi.factions.sentinel.x,
-                    owned.y - nextUi.factions.sentinel.y,
-                  ),
-                },
-              }
-            : nextUi.factions;
+        const nextFactions = nextUi.factions?.sentinel
+          ? {
+              ...nextUi.factions,
+              sentinel: {
+                ...nextUi.factions.sentinel,
+                distanceM: Math.hypot(
+                  owned.x - nextUi.factions.sentinel.x,
+                  owned.y - nextUi.factions.sentinel.y,
+                ),
+              },
+            }
+          : nextUi.factions;
+
+        const nextQuestWay = ctx.questTarget
+          ? questLead({
+              stations: ctx.stationRows,
+              systemId: ctx.sharedSystemId,
+              fields: ctx.chartedFields,
+              ship: owned,
+              platform: ctx.platform,
+              target: ctx.questTarget,
+              gates: db.visibleTransitGates.iter(),
+            })
+          : {};
+        ctx.questWayRef.current = nextQuestWay;
+        const nextObjective =
+          ctx.seated && !ctx.hasBerthWay && !ctx.job
+            ? nextQuestWay.space
+            : nextUi.objective;
 
         nextUi = {
           ...nextUi,
@@ -746,6 +795,7 @@ export function createMovementSync() {
           x: owned.x,
           y: owned.y,
           letGo,
+          objective: nextObjective,
           autopilot: autopilotText,
           factions: nextFactions,
           objectDetails: nextObjectDetails,
@@ -808,8 +858,10 @@ export function createMovementSync() {
         if (shieldChanged) {
           const cap = nextShields.reduce((s, b) => s + b.capacityHp, 0);
           shieldRatio = cap
-            ? nextShields.reduce((s, b) => s + (b.powered ? b.chargeHp : 0), 0) /
-              cap
+            ? nextShields.reduce(
+                (s, b) => s + (b.powered ? b.chargeHp : 0),
+                0,
+              ) / cap
             : undefined;
         }
         nextSoundOpts = {
@@ -844,8 +896,7 @@ export function createMovementSync() {
       const prevProp = nextUi.shipHud.propellant;
       if (
         Boolean(nextProp) !== Boolean(prevProp) ||
-        ((nextProp?.remainingL ?? 1) <= 0) !==
-          ((prevProp?.remainingL ?? 1) <= 0)
+        (nextProp?.remainingL ?? 1) <= 0 !== (prevProp?.remainingL ?? 1) <= 0
       )
         return false;
       nextUi = {
@@ -888,6 +939,66 @@ export function createMovementSync() {
       nextScene = { ...nextScene, flightActuators: nextActuators };
       sceneDirty = true;
       soundDirty = true;
+    }
+
+    // 5b. Ship tanks (only shown in component details when inspecting a ship object)
+    if (tanksChanged && ctx.selectedObject && !selectedTarget) return false;
+
+    // 5c. Ship power grid (continuous generation/demand/energy changes while flying)
+    if (powerChanged && nextShip && !ctx.stationHere) {
+      const shipIdNow = nextShip.id;
+      const revNow = ctx.constructionInstanceRevision;
+      const nextPower = [...db.ownShipPower.iter()].find(
+        (row) => row.shipId === shipIdNow && row.instanceRevision === revNow,
+      );
+      const prevPower = ctx.shipPower;
+      if (Boolean(nextPower) !== Boolean(prevPower)) return false;
+      if (nextPower && prevPower) {
+        if (
+          nextPower.corePowered !== prevPower.corePowered ||
+          nextPower.brownout !== prevPower.brownout ||
+          (nextPower.generationW === 0) !== (prevPower.generationW === 0) ||
+          (nextPower.energyJ === 0) !== (prevPower.energyJ === 0) ||
+          roomPower(ctx.allStores, nextPower) !== ctx.roomLights
+        )
+          return false;
+        ctx.shipPower = nextPower;
+        ctx.liveMotion.current.shipPower = nextPower;
+        if (nextUi.shipHud) {
+          nextUi = {
+            ...nextUi,
+            shipHud: {
+              ...nextUi.shipHud,
+              grid:
+                nextPower.demandW >= 0
+                  ? {
+                      generationW: nextPower.generationW,
+                      demandW: nextPower.demandW,
+                      brownout: nextPower.brownout,
+                      battery: batteryReading(ctx.helmStores, nextPower),
+                      capacitors: ctx.helmStores?.capacitors,
+                    }
+                  : undefined,
+            },
+          };
+          guiDirty = true;
+        }
+        if (nextScene.shipSystems) {
+          nextScene = {
+            ...nextScene,
+            shipSystems: {
+              ...nextScene.shipSystems,
+              power: {
+                corePowered: nextPower.corePowered,
+                brownout: nextPower.brownout,
+                generationW: nextPower.generationW,
+                energyJ: nextPower.energyJ,
+              },
+            },
+          };
+          sceneDirty = true;
+        }
+      }
     }
 
     // 6. Own character walk / sprint (or station doors/lifts/gates opening while sprinting)
@@ -1012,6 +1123,20 @@ export function createMovementSync() {
         ctx.stationSpot.current = spotWithFoot;
         ctx.liveMotion.current.stationWays = nextWays;
         ctx.liveMotion.current.stationAirlock = nextAirlock;
+        if (ctx.questTarget) {
+          ctx.questWayRef.current = questLead({
+            stations: ctx.stationRows,
+            systemId: ctx.sharedSystemId,
+            fields: ctx.chartedFields,
+            ship: nextShip,
+            platform: ctx.platform,
+            target: ctx.questTarget,
+            spot: spotWithFoot,
+            ownShip: ownShipDoor(db),
+            shuttle: shipIsAway(db),
+            gates: db.visibleTransitGates.iter(),
+          });
+        }
 
         nextScene = {
           ...nextScene,
