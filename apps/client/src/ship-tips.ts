@@ -25,6 +25,7 @@ import {
 } from "@sidereal/sim/cargo-containers";
 import { cannotFlyYet } from "@sidereal/sim/ship-new";
 import type { HullButton } from "@sidereal/sim/structure/from-ship";
+import type { FireSceneRow } from "@sidereal/sim/ship-fire";
 import type { ActionVerb } from "@sidereal/sim/object-actions";
 import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
 import {
@@ -232,6 +233,11 @@ export interface ShipTipsInput {
   ownersOnly?: (objectId: string) => boolean;
   /** With a controller there is no pointer: the way the character looks takes its place. */
   byFacing?: boolean;
+  /** Extinguisher boards are separate from the prefab furniture. */
+  fireScene?: readonly Pick<
+    FireSceneRow,
+    "kind" | "id" | "x" | "y" | "dx" | "dy"
+  >[];
   /** Crates in reach, as the server disclosed them. */
   containers: readonly { id: string; name: string; placedObjectId: string }[];
   /** What one of them does in one press, beside opening it. */
@@ -468,6 +474,22 @@ export function shipTips(input: ShipTipsInput): {
     }
   }
 
+  function wallStorage(placedObjectId: string) {
+    const board = input.fireScene?.find(
+      (f) => f.kind === "holder" && f.id === placedObjectId,
+    );
+    // Bottle centre and wall plate, including the sign above it. Without a
+    // known position keep the offer accessible without inventing a hit area.
+    return board
+      ? boxAt(
+          board.x + board.dx * 0.15,
+          board.y + board.dy * 0.15,
+          0.25,
+          0.4,
+          1.6,
+        )
+      : boxAt(at.x, at.y, 0, 0, 0);
+  }
   for (const row of input.containers) {
     const key =
         input.place && row.placedObjectId.startsWith(input.place)
@@ -484,7 +506,7 @@ export function shipTips(input: ShipTipsInput): {
     const box =
         crate?.box ??
         boxOf(id) ??
-        (stowed ? cargoBox(stowed, ship) : boxAt(at.x, at.y)),
+        (stowed ? cargoBox(stowed, ship) : wallStorage(row.placedObjectId)),
       name = placedName(row);
     add(id, name, box, [
       {
@@ -785,7 +807,7 @@ export function weaponStorageTips({
     }
     return [
       {
-        ...{ id, name: row.name, box: box || boxAt(at.x, at.y) },
+        ...{ id, name: row.name, box: box || boxAt(at.x, at.y, 0, 0, 0) },
         // The server says that an arm reaches it.
         ...(!own && { farOff: true }),
         offers: [
