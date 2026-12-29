@@ -254,7 +254,7 @@ describe("production world module: walking while the world step is late (#435)",
         systemId: admission.systemId,
         name: "Keystone",
         factionId: "federation",
-        x: 0,
+        x: 1000, // Clear the starter ship. The scanner and player use station coordinates.
         y: 0,
         heading: 0,
         stage: "public",
