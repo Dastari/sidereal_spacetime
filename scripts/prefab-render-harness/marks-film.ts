@@ -18,21 +18,19 @@ interface Shot {
   pane?: "l" | "r";
 }
 const SHOTS: Shot[] = [
-  { t: 0.8, weapon: "compact-pistol", at: [114.3, 1.95] },
-  { t: 1.15, weapon: "compact-pistol", at: [114.62, 1.7] },
-  { t: 1.5, weapon: "compact-pistol", at: [114.2, 1.62] },
-  { t: 2.5, weapon: "shotgun", at: [115.5, 1.85] },
-  { t: 3.3, weapon: "shotgun", at: [115.75, 1.72] },
-  { t: 4.3, weapon: "rail-rifle", at: [116.75, 1.9] },
-  { t: 5.1, weapon: "beam-rifle", at: [117.2, 1.6] },
-  { t: 14.2, weapon: "compact-pistol", at: [110.75, 1.9], pane: "r" },
-  { t: 15.0, weapon: "compact-pistol", at: [110.35, 2.1], pane: "r" },
-  { t: 15.8, weapon: "compact-pistol", at: [110.6, 2.0], pane: "r" },
-  { t: 18.4, weapon: "shotgun", at: [105.3, 2.0], pane: "l" },
-  { t: 19.1, weapon: "shotgun", at: [105.2, 1.9], pane: "l" },
+  { t: 0.8, weapon: "compact-pistol", at: [112.4, 1.98] },
+  { t: 1.15, weapon: "compact-pistol", at: [112.72, 1.72] },
+  { t: 1.5, weapon: "compact-pistol", at: [112.34, 1.6] },
+  { t: 2.5, weapon: "shotgun", at: [113.3, 1.86] },
+  { t: 3.3, weapon: "shotgun", at: [113.42, 1.7] },
+  { t: 4.3, weapon: "rail-rifle", at: [114.2, 1.98] },
+  { t: 5.1, weapon: "beam-rifle", at: [114.55, 1.6] },
+  { t: 14.2, weapon: "compact-pistol", at: [110.85, 1.9], pane: "r" },
+  { t: 15.1, weapon: "compact-pistol", at: [110.3, 2.1], pane: "r" },
+  { t: 16.0, weapon: "compact-pistol", at: [110.6, 2.0], pane: "r" },
 ];
 /** Seconds of the film. */
-export const LONG = 26.5;
+export const LONG = 25;
 const MIDDLE = { l: 105.5, r: 110.5 } as const;
 
 type Key = readonly [t: number, ...values: number[]];
@@ -46,71 +44,65 @@ const between = (keys: readonly Key[], t: number) => {
   return a.slice(1).map((v, n) => v + (b[n + 1]! - v) * k);
 };
 /** Where the player is. */
-const WAY: Key[] = [
-  ...([
-    [0, 114.6, 84.6],
-    [2, 114.6, 84.6],
-    [2.4, 115.4, 84.6],
-    [3.6, 115.4, 84.6],
-  ] as Key[]),
-  ...([
-    [4.1, 116.6, 84.6],
-    [7, 116.6, 84.6],
+const WAY = [
+  ...[
+    [0, 112.5, 84.6],
+    [2, 112.5, 84.6],
+    [2.4, 113.3, 84.6],
+    [3.6, 113.3, 84.6],
+  ],
+  ...[
+    [4.1, 114.1, 84.6],
+    [7, 114.1, 84.6],
     [9.6, 104.5, 84.2],
-  ] as Key[]),
+  ],
   // The picture is dark here for a moment.
-  ...([
+  ...[
     [10.01, 104.5, 84.2],
-    [12.6, 115.2, 84.8],
-    [13.1, 115.2, 84.8],
-  ] as Key[]),
-  ...([
-    [13.7, 110.4, 84.9],
-    [16.8, 110.4, 84.9],
-    [17.9, 106.2, 84.9],
-    [19.8, 106.2, 84.9],
-  ] as Key[]),
-  ...([
-    [20.6, 109.4, 87.2],
-    [21.6, 111.8, 87.2],
-    [23, 114, 84.6],
-    [30, 114, 84.6],
-  ] as Key[]),
-];
+    [12.6, 113.3, 84.8],
+    [13.1, 113.3, 84.8],
+  ],
+  ...[
+    [13.8, 110.5, 84.8],
+    [18, 110.5, 84.8],
+    [18.7, 109.4, 86.2],
+    [19.9, 111.7, 86],
+  ],
+  ...[
+    [21.2, 113.2, 84.7],
+    [30, 113.2, 84.7],
+  ],
+] as unknown as Key[];
 /** What the camera looks at, and half the height of its picture. */
-const EYE: Key[] = [
-  ...([
-    [0, 115, 86.4, 3.4],
-    [5.4, 115.6, 86.4, 3.2],
-    [6.1, 115.7, 87.2, 1.7],
-  ] as Key[]),
-  ...([
-    [7, 115.7, 87.2, 1.7],
-    [7.8, 114, 85.6, 5],
+const EYE = [
+  ...[
+    [0, 113.3, 86.6, 2.7],
+    [5.4, 113.5, 86.6, 2.6],
+    [6.1, 113.5, 87.3, 1.45],
+  ],
+  ...[
+    [7.1, 113.5, 87.3, 1.45],
+    [7.9, 112, 85.6, 5],
     [9.6, 105.5, 85.4, 5],
-  ] as Key[]),
-  ...([
+  ],
+  ...[
     [10.01, 105.5, 85.4, 5],
-    [12.4, 115, 86.2, 4],
-    [13.1, 115, 86.2, 4],
-  ] as Key[]),
-  ...([
-    [13.8, 110.5, 86.5, 3],
-    [16.9, 110.5, 86.7, 2.7],
-    [17.9, 105.6, 86.6, 2.9],
-  ] as Key[]),
-  ...([
-    [19.9, 105.6, 86.6, 2.9],
-    [20.8, 110.2, 86.6, 2.7],
-    [21.7, 111, 86.6, 2.8],
-  ] as Key[]),
-  ...([
-    [22.8, 112.5, 86.4, 5],
-    [30, 112.5, 86.4, 5],
-  ] as Key[]),
-];
+    [12.4, 113.2, 86.3, 3.4],
+    [13.1, 113.2, 86.3, 3.4],
+  ],
+  ...[
+    [13.9, 111, 86.6, 2.6],
+    [17.6, 111, 86.5, 2.5],
+    [18.6, 110.8, 86.2, 2.4],
+  ],
+  ...[
+    [20.2, 111.2, 86.1, 2.5],
+    [21.6, 112, 86.5, 3.3],
+    [30, 112, 86.5, 3.3],
+  ],
+] as unknown as Key[];
 /** The staff mend everything in a moment here. */
-const MENDED = { from: 23.6, to: 25.4 };
+const MENDED = { from: 22, to: 23.6 };
 
 export interface Stage {
   now(): { x: number; y: number; zoom?: number; stand?: [number, number] };
@@ -153,7 +145,7 @@ export function film(stage: Stage) {
       next = SHOTS.find((s) => s.t > t - 0.5) ?? SHOTS.at(-1)!,
       gun = next.weapon,
       [px, py] = between(WAY, t) as [number, number],
-      drawn = t < 6 || (t > 13.2 && t < 19.9),
+      drawn = t < 6 || (t > 13.2 && t < 17.8),
       definition = inventoryDefinition(gun),
       action: CombatActionState | undefined = own && {
         ...{ characterId: "me", definitionId: own.weapon },

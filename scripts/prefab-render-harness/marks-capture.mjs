@@ -1,6 +1,7 @@
 /**
  * Pictures of marks.html: each step is JavaScript that runs in the page, and a name when a picture is wanted.
  *   node scripts/prefab-render-harness/marks-capture.mjs OUT_DIR STEPS.json [--port 5593] [--size 1280x800] [--gpu]
+ * "page" and "ready" name another page of the harness and what it sets when it is loaded.
  * With "frames": n a step is a film, and its JavaScript gives picture i as a data address.
  * STEPS.json: { "query": "plan=keystone&marks=1", "steps": [{ "run": "await __marks.wall([0,0,0])", "name": "a" }] }
  */
@@ -22,7 +23,12 @@ const [out, list] = process.argv.slice(2),
   gpu = process.argv.includes("--gpu"),
   port = Number(option("port", 5593)),
   [width, height] = option("size", "1280x800").split("x").map(Number),
-  { query, steps } = JSON.parse(readFileSync(list, "utf8"));
+  {
+    query,
+    steps,
+    page: file = "marks.html",
+    ready = "__marksReady",
+  } = JSON.parse(readFileSync(list, "utf8"));
 mkdirSync(out, { recursive: true });
 const vite = await startHarness(port);
 let chrome;
@@ -70,11 +76,11 @@ try {
     ...{ width, height, deviceScaleFactor: 1, mobile: false },
   });
   await page("Page.navigate", {
-    url: `http://127.0.0.1:${port}/marks.html?${query}`,
+    url: `http://127.0.0.1:${port}/${file}?${query}`,
   });
   for (let i = 0; ; i++) {
     await sleep(250);
-    if (await run("!!window.__marksReady").catch(() => false)) break;
+    if (await run(`!!window.${ready}`).catch(() => false)) break;
     const failed = await run("window.__kitError").catch(() => undefined);
     if (failed) throw Error(failed);
     if (i > 480) throw Error("The page did not load");

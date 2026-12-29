@@ -93,12 +93,20 @@ if (MARK(markState).x>0.5) {
             // Walk down along the line of sight, from the height of the rim, until the ground is met.
             V2 lean=V2(dot(eye,tx),dot(eye,ty))*(-tall*fine/max(dot(eye,b.xyz),0.22));
             V2 start=q-lean*${n(1 - SURFACE_LEVEL)};
-            F last=0.0; F lastGap=0.25; F reach=0.0; F found=0.0;
+            F last=0.0; F reach=0.0; F found=0.0;
             LOOP(14) {
               F now=(FLOAT(i)+1.0)/14.0;
               F gap=1.0-now-markPicture((start+lean*now)*0.5+V2(0.5,0.5),layer,qx,qy).b;
-              if (gap<=0.0) { reach=mix(last,now,clamp(lastGap/max(lastGap-gap,0.0001),0.0,1.0)); found=1.0; break; }
-              last=now; lastGap=gap; reach=now;
+              if (gap<=0.0) { reach=now; found=1.0; break; }
+              last=now; reach=now;
+            }
+            // Between the last two places: halves of halves, so that steep walls have no steps.
+            if (found>0.5) {
+              F low1=last; F high1=reach;
+              LOOP(5) {
+                reach=(low1+high1)*0.5;
+                if (1.0-reach-markPicture((start+lean*reach)*0.5+V2(0.5,0.5),layer,qx,qy).b>0.0) { low1=reach; } else { high1=reach; }
+              }
             }
             q=start+lean*reach;
           }

@@ -1,3 +1,4 @@
+import { damageOf, paneBetween, type DamageRow } from "./from-server";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { FromHalfFloat } from "@babylonjs/core/Misc/textureTools";
@@ -176,4 +177,40 @@ describe("glass that breaks", () => {
       expect(staying / (indices.length / 9)).toBeLessThan(0.5);
     },
   );
+});
+
+describe("what the server keeps", () => {
+  const hit = {
+      ...{ targetId: "wall-3", kind: "wall", weaponId: "compact-pistol" },
+      ...{ x: 4.5, y: 2, z: 1.3, nx: 0, ny: -1, nz: 0 },
+      ...{ hits: 1, atMs: 5, expiresMs: 0 },
+    },
+    row = { id: "r", shipId: "s", deckId: "d", marks: [hit], panes: [] },
+    read = (rows: DamageRow[]) =>
+      damageOf(rows, {
+        floorOf: (_, deck) => (deck === "d" ? 3 : undefined),
+        paneOf: (_, id) =>
+          paneBetween([3, 2], [6, 2], {
+            ...{ id, on: "s", low: 1.1, high: 3.2, kind: "tempered" },
+            floor: 3,
+          }),
+      });
+  it("puts a mark at its height, keeps it when it is hit again, and leaves other decks out", () => {
+    const [one] = read([row]).marks,
+      again = { ...hit, hits: 4, atMs: 9 },
+      [two] = read([{ ...row, marks: [again] }]).marks;
+    expect(one).toMatchObject({ material: "enamel", x: 4.5, y: 2, z: 4.3 });
+    expect(two!.id).toBe(one!.id);
+    expect(read([{ ...row, deckId: "other" }]).marks).toEqual([]);
+  });
+  it("knows where a pane was hit and from which side", () => {
+    const at = (hits: number, ny: number) =>
+      read([{ ...row, marks: [], panes: [{ ...hit, hits, ny }] }]);
+    expect(at(3, -1).panes[0]).toMatchObject({ stage: "broken", from: 1 });
+    expect(at(3, 1).panes[0]!.from).toBe(-1);
+    expect(at(2, -1).panes[0]!.hit).toEqual([0, 1.3]);
+    // A star is a mark on the pane that is still there.
+    expect(at(1, -1).marks).toMatchObject([{ material: "glass" }]);
+    expect(at(3, -1).marks).toEqual([]);
+  });
 });

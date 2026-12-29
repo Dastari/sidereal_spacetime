@@ -104,8 +104,8 @@ export const MARK_SETS = {
   // It closes behind the round: a slit with puckered lips.
   rubber: {
     ...{ size: 0.95, depth: 0.32, inside: hole(0.35), turn: "any" },
-    under: { colour: [0.13, 0.13, 0.135], metal: 0, rough: 0.9 },
-    halo: { colour: [0.16, 0.16, 0.16], strength: 0.3, reach: 0.6 },
+    under: { colour: [0.3, 0.3, 0.31], metal: 0, rough: 0.9 },
+    halo: { colour: [0.26, 0.26, 0.27], strength: 0.42, reach: 0.6 },
   },
   // Torn along its threads, with a brown singed border and loose ends.
   cloth: {
@@ -263,8 +263,8 @@ export function markFace({
       const v = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453;
       return v - Math.floor(v);
     },
-    // Twice the marks is not twice the size: pistol 1, heavy guns up to 2.4.
-    calibre = Math.min(2.4, Math.max(0.75, (markM / PISTOL_MARK) ** 0.75)),
+    // Twice the marks is not twice the size: pistol 1, heavy guns up to 1.9.
+    calibre = Math.min(1.9, Math.max(0.75, (markM / PISTOL_MARK) ** 0.75)),
     radiusM = Math.min(
       LARGEST_M,
       PISTOL_M *
