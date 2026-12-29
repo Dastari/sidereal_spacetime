@@ -5,12 +5,25 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
-import { TUMBE_PLAN } from "@sidereal/content/station-plan";
+import { prefabById } from "@sidereal/content/prefabs";
+import {
+  KEYSTONE_PLAN,
+  NELCYNDA_PLAN,
+  TUMBE_PLAN,
+} from "@sidereal/content/station-plan";
+import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import {
+  compileStation,
+  pinnedStationPlan,
+} from "@sidereal/sim/station-structure";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PLANET_PREP_MAX_WAIT_MS } from "../environment/planet-shadow-preparation";
 import { createPlanetShadows } from "../environment/planet-shadows";
 import { moldedLightRig } from "../molded-plastic";
 import { paintAhead } from "../prefab-ship/paint-ahead";
+import { createShipWoundLayer } from "../prefab-ship/ship-wounds";
 import {
   backgroundPrepRemainingMs,
   chargeBackgroundPrep,
@@ -21,6 +34,14 @@ import {
 } from "./build-budget";
 import { createStationDockingView } from "../station-docking";
 import { createStationExteriors } from "./exterior";
+import {
+  buildExteriorPacked,
+  buildExteriorQuickFar,
+  compileForWorker,
+  stationRoofItems,
+} from "./exterior-build";
+import { createExteriorWorkerClient } from "./exterior-worker-client";
+import { createStationPieces } from "./pieces";
 import { createStationTilt } from "./tilt";
 
 let engine: NullEngine;
@@ -198,4 +219,549 @@ it("pauses station-docking background prep while a station builds and keeps tilt
     setStationBuildingCount(scene, 0);
     docking.dispose();
   }
+});
+
+it("times out a silent or stalled exterior worker and falls back to the main thread", () => {
+  vi.useFakeTimers();
+  try {
+    // Case A: fake worker stays completely silent -> terminates and falls back to main thread.
+    const silent = {
+      onmessage: null as ((ev: MessageEvent) => void) | null,
+      onerror: null as ((ev: ErrorEvent) => void) | null,
+      onmessageerror: null as (() => void) | null,
+      postMessage: vi.fn(),
+      terminate: vi.fn(),
+    };
+    const silentClient = createExteriorWorkerClient({
+      createWorker: () => silent as unknown as Worker,
+      timeoutMs: 1000,
+    });
+    const camera = new FreeCamera("cam", new Vector3(0, 200, 0), scene);
+    const ext = createStationExteriors(scene, {
+      worker: true,
+      workerClient: silentClient,
+    });
+    const pose = {
+      id: "outpost-silent",
+      planId: TUMBE_PLAN.id,
+      planRevision: TUMBE_PLAN.revision,
+      x: 0,
+      y: 200,
+      heading: 0,
+    };
+    ext.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+    expect(silent.postMessage).toHaveBeenCalledTimes(1);
+    expect(silentClient.available).toBe(true);
+    expect(scene.getMeshByName("station-exterior:shell")).toBeNull();
+
+    vi.advanceTimersByTime(1000);
+    expect(silent.terminate).toHaveBeenCalledTimes(1);
+    expect(silentClient.available).toBe(false);
+
+    // Next update falls back cleanly to the main-thread builder and produces the shell.
+    ext.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+    expect(scene.getMeshByName("station-exterior:shell")).not.toBeNull();
+    ext.dispose();
+
+    // Case B: fake worker sends quickFar then stalls -> timer resets on quickFar, then times out.
+    const stalled = {
+      onmessage: null as ((ev: MessageEvent) => void) | null,
+      onerror: null as ((ev: ErrorEvent) => void) | null,
+      onmessageerror: null as (() => void) | null,
+      postMessage: vi.fn(),
+      terminate: vi.fn(),
+    };
+    const stalledClient = createExteriorWorkerClient({
+      createWorker: () => stalled as unknown as Worker,
+      timeoutMs: 1000,
+    });
+    const onQuickFar = vi.fn();
+    const onError = vi.fn();
+    stalledClient.start(
+      {
+        stationId: "outpost-stalled",
+        planId: TUMBE_PLAN.id,
+        planRevision: TUMBE_PLAN.revision,
+      },
+      { onQuickFar, onNear: vi.fn(), onFar: vi.fn(), onError },
+    );
+    const reqId = (
+      stalled.postMessage.mock.calls[0]![0] as { request: { id: number } }
+    ).request.id;
+
+    vi.advanceTimersByTime(600);
+    stalled.onmessage?.({
+      data: {
+        kind: "quickFar",
+        id: reqId,
+        data: { center: { x: 0, y: 0 }, radius: 10, worn: false },
+      },
+    } as MessageEvent);
+    expect(onQuickFar).toHaveBeenCalledTimes(1);
+
+    // 600 ms after quickFar (1200 ms total): still alive because quickFar reset the stall timer.
+    vi.advanceTimersByTime(600);
+    expect(onError).not.toHaveBeenCalled();
+    expect(stalledClient.available).toBe(true);
+
+    // 400 ms more (1000 ms since quickFar): times out, terminates, and reports error.
+    vi.advanceTimersByTime(400);
+    expect(stalled.terminate).toHaveBeenCalledTimes(1);
+    expect(stalledClient.available).toBe(false);
+    expect(onError).toHaveBeenCalledTimes(1);
+    stalledClient.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("lets damaged ship wounds proceed while a station builds and caps planet shadow wait & async charging", async () => {
+  let now = 20_000;
+  let frame = 1;
+  const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const frameSpy = vi
+    .spyOn(scene, "getFrameId")
+    .mockImplementation(() => frame);
+  try {
+    markSceneOpened(scene, now);
+    setStationBuildingCount(scene, 1);
+
+    // A ship that takes a hit beside a building station still shows holes immediately.
+    const doc = prefabById("fed.s.wren")!;
+    const catalog = prefabComponentCatalogFor("ship-components-v1@4");
+    const root = new TransformNode("ship", scene);
+    const hull = CreateBox("hull", { size: 7, height: 5 }, scene);
+    hull.parent = root;
+    const layer = createShipWoundLayer(scene, root, doc, catalog, {
+      exteriorOnly: true,
+    });
+    const row = "55,31 -56,-1|turret";
+    layer.set(row, 0);
+    for (let i = 0; i < 20; i++) {
+      frame++;
+      if (!layer.set(row, 16 * (i + 1))) break;
+    }
+    expect(
+      scene.meshes.filter((m) => m.name.startsWith("ship-wounds:")).length,
+    ).toBeGreaterThanOrEqual(3);
+    layer.dispose();
+
+    // Planet shadow prep never starves forever while stations keep building, and charges only sync work.
+    const shadows = createPlanetShadows(scene);
+    shadows.setPrimaryLight(new DirectionalLight("sun", Vector3.Down(), scene));
+    const planet = CreateBox("planet", {}, scene);
+    planet.metadata = { planetShadow: { cast: false } };
+    const planetMat = new PBRMaterial("ground", scene);
+    planet.material = planetMat;
+
+    let compileCalls = 0;
+    vi.spyOn(planetMat, "forceCompilationAsync").mockImplementation(() => {
+      compileCalls++;
+      // 0.1 ms of synchronous work, followed by 50 ms of asynchronous GPU wait.
+      now += 0.1;
+      return new Promise<void>((resolve) => {
+        queueMicrotask(() => {
+          now += 50;
+          resolve();
+        });
+      });
+    });
+
+    // Keep station building continuously, advancing clock past PLANET_PREP_MAX_WAIT_MS.
+    let yields = 0;
+    const stepMs = Math.ceil(PLANET_PREP_MAX_WAIT_MS / 2);
+    await shadows.prepare(planet, async () => {
+      yields++;
+      frame++;
+      now += stepMs;
+    });
+    expect(compileCalls).toBeGreaterThan(0);
+    expect(yields).toBeGreaterThanOrEqual(3);
+
+    // Synchronous-only charging: 50 ms async wait must NOT exhaust the 1 ms budget.
+    setStationBuildingCount(scene, 0);
+    frame++;
+    now = 25_000;
+    const planet2 = CreateBox("planet-2", {}, scene);
+    planet2.metadata = { planetShadow: { cast: false } };
+    const mat2 = new PBRMaterial("ground-2", scene);
+    planet2.material = mat2;
+    let remainingAfterSync = -1;
+    vi.spyOn(mat2, "forceCompilationAsync").mockImplementation(() => {
+      now += 0.15;
+      return new Promise<void>((resolve) => {
+        queueMicrotask(() => {
+          remainingAfterSync = backgroundPrepRemainingMs(scene, now);
+          now += 50;
+          resolve();
+        });
+      });
+    });
+    await shadows.prepare(planet2, async () => {
+      frame++;
+    });
+    // Async 50 ms wait was NOT charged; only ~0.15 ms sync work was charged.
+    expect(remainingAfterSync).toBeGreaterThan(0.5);
+    shadows.dispose();
+  } finally {
+    setStationBuildingCount(scene, 0);
+    nowSpy.mockRestore();
+    frameSpy.mockRestore();
+  }
+});
+
+it("handles per-key worker errors, sync postMessage throws, simulated silence, open roofs, and visible berths", () => {
+  // 1. Per-key {kind:'error'} falls back once to main thread instead of retrying forever.
+  let buildsSent = 0;
+  const perKeyWorker = {
+    onmessage: null as ((ev: MessageEvent) => void) | null,
+    onerror: null as ((ev: ErrorEvent) => void) | null,
+    onmessageerror: null as (() => void) | null,
+    postMessage(msg: { kind: string; request?: { id: number } }) {
+      if (msg.kind === "build" && msg.request) {
+        buildsSent++;
+        this.onmessage?.({
+          data: { kind: "error", id: msg.request.id, message: "kit failed" },
+        } as MessageEvent);
+      }
+    },
+    terminate: vi.fn(),
+  };
+  const camera = new FreeCamera("cam", new Vector3(0, 200, 0), scene);
+  const pose = {
+    id: "outpost-err",
+    planId: TUMBE_PLAN.id,
+    planRevision: TUMBE_PLAN.revision,
+    x: 0,
+    y: 200,
+    heading: 0,
+  };
+  const extErr = createStationExteriors(scene, {
+    worker: true,
+    workerClient: createExteriorWorkerClient({
+      createWorker: () => perKeyWorker as unknown as Worker,
+    }),
+  });
+  for (let i = 0; i < 10; i++)
+    extErr.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+  expect(buildsSent).toBe(1);
+  expect(scene.getMeshByName("station-exterior:shell")).not.toBeNull();
+  extErr.dispose();
+
+  // 2. Synchronous postMessage throw does not escape update() and falls back to main thread.
+  const throwWorker = {
+    onmessage: null,
+    onerror: null,
+    onmessageerror: null,
+    postMessage() {
+      throw new Error("sync clone failure");
+    },
+    terminate: vi.fn(),
+  };
+  const extThrow = createStationExteriors(scene, {
+    worker: true,
+    workerClient: createExteriorWorkerClient({
+      createWorker: () => throwWorker as unknown as Worker,
+    }),
+  });
+  expect(() =>
+    extThrow.update([pose], { x: 0, y: 0 }, undefined, camera, 720),
+  ).not.toThrow();
+  expect(throwWorker.terminate).toHaveBeenCalledTimes(1);
+  expect(scene.getMeshByName("station-exterior:shell")).not.toBeNull();
+  extThrow.dispose();
+
+  // 3. Simulated clock silence (no real setTimeout) clears isStationBuilding and falls back.
+  let now = 50_000;
+  const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => now);
+  try {
+    const quietWorker = {
+      onmessage: null,
+      onerror: null,
+      onmessageerror: null,
+      postMessage: vi.fn(),
+      terminate: vi.fn(),
+    };
+    const extSilent = createStationExteriors(scene, {
+      worker: true,
+      workerClient: createExteriorWorkerClient({
+        createWorker: () => quietWorker as unknown as Worker,
+        timeoutMs: 1000,
+      }),
+    });
+    extSilent.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+    expect(isStationBuilding(scene)).toBe(true);
+    now += 2000;
+    extSilent.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+    expect(quietWorker.terminate).toHaveBeenCalledTimes(1);
+    expect(isStationBuilding(scene)).toBe(false);
+    expect(scene.getMeshByName("station-exterior:shell")).not.toBeNull();
+    extSilent.dispose();
+  } finally {
+    nowSpy.mockRestore();
+  }
+
+  // 4. Open roofs on a worker-built pad station after a 1-frame ready=false delay populate bay + floorSeen + glow.
+  const doc = pinnedStationPlan(TUMBE_PLAN.id, TUMBE_PLAN.revision)!;
+  const station = compileStation(doc.plan, doc.furnish);
+  const padRoom = doc.plan.berths.find((b) => b.kind === "pad")!.room;
+  const pieces = createStationPieces();
+  const quick = buildExteriorQuickFar(station);
+  const { near, far } = buildExteriorPacked(station, pieces);
+  let allowReady = false;
+  const realishWorker = {
+    onmessage: null as ((ev: MessageEvent) => void) | null,
+    onerror: null,
+    onmessageerror: null,
+    postMessage(msg: { kind: string; request?: { id: number } }) {
+      if (msg.kind === "build" && msg.request) {
+        const id = msg.request.id;
+        this.onmessage?.({
+          data: { kind: "quickFar", id, data: quick },
+        } as MessageEvent);
+        this.onmessage?.({
+          data: { kind: "near", id, data: near },
+        } as MessageEvent);
+        this.onmessage?.({
+          data: { kind: "far", id, data: { ...far } },
+        } as MessageEvent);
+      }
+    },
+    terminate: vi.fn(),
+  };
+  const extPad = createStationExteriors(scene, {
+    worker: true,
+    workerClient: createExteriorWorkerClient({
+      createWorker: () => realishWorker as unknown as Worker,
+    }),
+    pieces,
+    ready: () => allowReady,
+    fadeInMs: 600,
+    glassFadeMs: 0,
+  });
+  for (let i = 0; i < 25; i++)
+    extPad.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+  // Open pad roof while ready=false for 1 frame, then ready=true -> bay must still build and show floorSeen=true.
+  extPad.setOpenRoofs(pose.id, new Set([padRoom]));
+  extPad.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+  allowReady = true;
+  for (let i = 0; i < 5; i++)
+    extPad.update([pose], { x: 0, y: 0 }, undefined, camera, 720);
+  expect(extPad.floorSeen(pose.id, padRoom)).toBe(true);
+  extPad.dispose();
+
+  // 5. Mid-fade keeps quickFar solid (visibility = 1) while stippling in near/far, including far at cam.y = 2500.
+  let fadeNow = 80_000;
+  const fadeSpy = vi
+    .spyOn(performance, "now")
+    .mockImplementation(() => fadeNow);
+  try {
+    const farCam = new FreeCamera("farcam", new Vector3(0, 2500, 0), scene);
+    const extFade = createStationExteriors(scene, {
+      worker: true,
+      workerClient: createExteriorWorkerClient({
+        createWorker: () => realishWorker as unknown as Worker,
+      }),
+      pieces,
+      fadeInMs: 600,
+    });
+    for (let i = 0; i < 30; i++) {
+      fadeNow += 16;
+      extFade.update([pose], { x: 0, y: 0 }, undefined, farCam, 720);
+      if (scene.getMeshByName("station-exterior:far")?.isEnabled(false)) break;
+    }
+    const qf = scene.getMeshByName("station-exterior:far:quick");
+    const exactFar = scene.getMeshByName("station-exterior:far");
+    expect(exactFar).not.toBeNull();
+    // At mid-fade, quickFar remains solid (1) while exact far fades in (< 1) so no shared stipple dots punch holes.
+    if (qf && !qf.isDisposed()) expect(qf.visibility).toBe(1);
+    expect(exactFar!.visibility).toBeLessThan(1);
+    fadeNow += 1000;
+    extFade.update([pose], { x: 0, y: 0 }, undefined, farCam, 720);
+    expect(exactFar!.visibility).toBe(1);
+    expect(scene.getMeshByName("station-exterior:far:quick")).toBeNull();
+    extFade.dispose();
+  } finally {
+    fadeSpy.mockRestore();
+  }
+
+  // 6. Visible near station in station-docking (assembling=false) still builds berths while another station builds.
+  const fakeKit = {
+    has: () => false,
+    piece: () => undefined,
+    ids: () => [],
+    stamp: () => {},
+  };
+  const docking = createStationDockingView(scene, async () => fakeKit as never);
+  const nearDock = {
+    revision: "r1",
+    stationId: "other-visible",
+    plan: TUMBE_PLAN,
+    pose: { x: 0, y: 100, heading: 0 },
+    traffic: { taken: new Set<string>(), closed: new Set<string>() },
+    ships: [],
+    inside: false,
+  };
+  setStationBuildingCount(scene, 1);
+  // First call kicks off fetchKit(); let microtask settle, then step while isStationBuilding remains true.
+  docking.update(nearDock, { x: 0, y: 0 }, 1, false, "all", 0, false, false);
+  return Promise.resolve().then(() => {
+    for (let i = 0; i < 60; i++)
+      docking.update(
+        nearDock,
+        { x: 0, y: 0 },
+        1 + i * 0.016,
+        false,
+        "all",
+        0,
+        false,
+        false,
+      );
+    expect(scene.getTransformNodeByName("station-berth-lamps")).not.toBeNull();
+    setStationBuildingCount(scene, 0);
+    docking.dispose();
+  });
+});
+
+it("handles SecurityError on Worker construction without leaks, published baseRevision roof items, and shifted cargo far views", () => {
+  // 1. SecurityError from new Worker on a large station in a rock does not throw or leak nodes/materials.
+  const origWorker = globalThis.Worker;
+  const nodesBefore = scene.transformNodes.length;
+  const matsBefore = scene.materials.length;
+  (globalThis as { Worker?: unknown }).Worker = class {
+    constructor() {
+      throw new DOMException("blocked", "SecurityError");
+    }
+  };
+  try {
+    const camera = new FreeCamera("cam", new Vector3(0, 200, 0), scene);
+    const ext = createStationExteriors(scene, { worker: true });
+    const pose = {
+      id: "rock-sec",
+      planId: NELCYNDA_PLAN.id,
+      planRevision: NELCYNDA_PLAN.revision,
+      x: 0,
+      y: 200,
+      heading: 0,
+    };
+    expect(() => {
+      for (let i = 0; i < 3; i++)
+        ext.update(
+          [pose],
+          { x: 0, y: 0 },
+          undefined,
+          camera,
+          720,
+          { x: 0, y: 0 },
+          false,
+          false,
+          false,
+          Date.now(),
+          false,
+          false,
+          undefined,
+          true,
+        );
+    }).not.toThrow();
+    ext.dispose();
+    expect(scene.transformNodes.length).toBe(nodesBefore);
+    expect(scene.materials.length).toBe(matsBefore);
+  } finally {
+    (globalThis as { Worker?: unknown }).Worker = origWorker;
+  }
+
+  // 2. Published plan (revision >= 1_000_000) with baseRevision preserves roof items in isolated worker compile.
+  const baseDoc = pinnedStationPlan(NELCYNDA_PLAN.id, NELCYNDA_PLAN.revision)!;
+  const pubDoc = {
+    plan: {
+      ...baseDoc.plan,
+      revision: 1_000_010,
+      baseRevision: baseDoc.plan.revision,
+    },
+    furnish: baseDoc.furnish,
+  };
+  const compiled = compileForWorker({
+    id: 1,
+    stationId: "pub-rock",
+    planId: pubDoc.plan.id,
+    planRevision: pubDoc.plan.revision,
+    customPlan: pubDoc,
+  });
+  expect(compiled).toBeDefined();
+  expect(stationRoofItems(compiled!.plan).length).toBe(
+    stationRoofItems(baseDoc.plan).length,
+  );
+  expect(stationRoofItems(compiled!.plan).length).toBeGreaterThan(0);
+
+  // 3. Shifted cargo-room station measures far view in station-local space (matches origin 0,0,0).
+  const cargoDoc = pinnedStationPlan(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!;
+  const cargoStation = compileStation(cargoDoc.plan, cargoDoc.furnish);
+  const pieces = createStationPieces();
+  const quick = buildExteriorQuickFar(cargoStation);
+  const { near } = buildExteriorPacked(cargoStation, pieces);
+  const measureCargoFarVerts = (x: number, y: number, heading: number) => {
+    const s = new Scene(engine);
+    s.useRightHandedSystem = true;
+    const cam = new FreeCamera("c", new Vector3(0, 200, 0), s);
+    let sentQuick = false;
+    const w = {
+      onmessage: null as ((ev: MessageEvent) => void) | null,
+      onerror: null,
+      onmessageerror: null,
+      postMessage(msg: { kind: string; request?: { id: number } }) {
+        if (msg.kind === "build" && msg.request) {
+          const id = msg.request.id;
+          // Send quickFar first so root moves to (x, 0, -y) with rotation heading before near arrives.
+          this.onmessage?.({
+            data: { kind: "quickFar", id, data: quick },
+          } as MessageEvent);
+          sentQuick = true;
+          setTimeout(() => {}, 0);
+          (w as { deliverNear?: () => void }).deliverNear = () =>
+            this.onmessage?.({
+              data: { kind: "near", id, data: near },
+            } as MessageEvent);
+        }
+      },
+      terminate: vi.fn(),
+    } as {
+      onmessage: ((ev: MessageEvent) => void) | null;
+      onerror: null;
+      onmessageerror: null;
+      postMessage: (msg: { kind: string; request?: { id: number } }) => void;
+      terminate: ReturnType<typeof vi.fn>;
+      deliverNear?: () => void;
+    };
+    const ext = createStationExteriors(s, {
+      worker: true,
+      workerClient: createExteriorWorkerClient({
+        createWorker: () => w as unknown as Worker,
+      }),
+      pieces,
+    });
+    const pose = {
+      id: "cargo-shifted",
+      planId: KEYSTONE_PLAN.id,
+      planRevision: KEYSTONE_PLAN.revision,
+      x,
+      y,
+      heading,
+    };
+    ext.update([pose], { x: 0, y: 0 }, undefined, cam, 720);
+    expect(sentQuick).toBe(true);
+    w.deliverNear?.();
+    for (let i = 0; i < 400; i++) {
+      ext.update([pose], { x: 0, y: 0 }, undefined, cam, 720);
+      if (s.getMeshByName("station-exterior:far")) break;
+    }
+    const farMesh = s.getMeshByName("station-exterior:far");
+    const verts = farMesh?.getTotalVertices() ?? 0;
+    ext.dispose();
+    s.dispose();
+    return verts;
+  };
+  const atOrigin = measureCargoFarVerts(0, 0, 0);
+  const shifted = measureCargoFarVerts(680, 200, 0.2);
+  expect(atOrigin).toBeGreaterThan(0);
+  expect(shifted).toBe(atOrigin);
 });

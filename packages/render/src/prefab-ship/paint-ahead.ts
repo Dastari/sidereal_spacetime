@@ -81,13 +81,16 @@ export function paintAhead(scene: Scene) {
     ask(wears: readonly Wears[]) {
       waiting.push(...wears);
     },
-    /** Call in each picture. */
-    step() {
+    /** Call in each picture. `urgent` bypasses background pauses once a ship is actually damaged. */
+    step(urgent = false) {
       if (!now && !waiting.length) return;
-      if (isStationBuilding(scene)) return;
-      const remain = backgroundPrepRemainingMs(scene);
-      if (remain <= 0) return;
-      const firstMinute = isFirstMinute(scene);
+      const firstMinute = !urgent && isFirstMinute(scene);
+      let remain = Infinity;
+      if (!urgent) {
+        if (isStationBuilding(scene)) return;
+        remain = backgroundPrepRemainingMs(scene);
+        if (remain <= 0) return;
+      }
       const priority = firstMinute ? "background" : "combat";
       const limit = firstMinute ? 1 : MOST_AT_ONCE;
       const share = Math.min(SHARE_MS, remain);
@@ -98,7 +101,7 @@ export function paintAhead(scene: Scene) {
         const started = performance.now();
         look();
         budget.charge(started);
-        chargeBackgroundPrep(scene, started);
+        if (!urgent) chargeBackgroundPrep(scene, started);
         // Still waiting for the graphics card, or it took its time over this one.
         if (now || performance.now() - begun > share) return;
       }

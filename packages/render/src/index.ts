@@ -2113,7 +2113,10 @@ async function buildWorld(
       function* () {
         yield* lampSources.hulls(ships);
         yield* environment.lampRocks(rocks);
-        yield* stationShadows(state.stations ?? [], stationExteriors.root);
+        yield* stationShadows(
+          state.stations ?? [],
+          stationExteriors.shadowRoot,
+        );
         yield* salvagePiles.shadows();
         yield* mining.shadows();
       },
@@ -4871,7 +4874,14 @@ async function buildWorld(
     }
     const entryStationsReady = (() => {
       const list = state.stations ?? [];
-      if (!list.length || pad?.inside || options.station) return true;
+      if (
+        !list.length ||
+        pad?.inside ||
+        options.station ||
+        surround.complete ||
+        environment.jumpCovers
+      )
+        return true;
       if (stationExteriors.entryReady(list, viewerPoint(), undefined))
         return true;
       stationCoverSince ??= frameStarted;
@@ -4887,28 +4897,30 @@ async function buildWorld(
       !crewOutfit?.pending &&
       // Not before the rooms in view stand.
       (stationVessel?.station.settled() ?? true) &&
-      entryStationsReady &&
-      firstFrameGate.open(performance.now()) &&
       !assetFailure
     ) {
-      firstFrame = false;
-      markSceneOpened(scene, frameStarted);
-      quietAt = performance.now() + QUIET_MS;
-      appearances.settle();
-      loadProgress.end("finish");
-      worldPipelinePrewarm.markFirstFrameReady();
-      const damageSamples = damageShaderSamples(scene);
-      moldedLightRig(scene).include([damageSamples[0]!]);
-      void prepareDrawsAhead(
-        scene,
-        damageSamples,
-        () => !scene.isDisposed,
-        "ship-bank",
-      );
-      evaPrewarmDirty = true;
-      lateFiles.play();
-      onReady("Vessel ready");
-      presentationFrames.ready();
+      // Advance `firstFrameGate` in parallel with `entryStationsReady` so their time limits never stack.
+      const gateOpen = firstFrameGate.open(performance.now());
+      if (gateOpen && entryStationsReady) {
+        firstFrame = false;
+        markSceneOpened(scene, frameStarted);
+        quietAt = performance.now() + QUIET_MS;
+        appearances.settle();
+        loadProgress.end("finish");
+        worldPipelinePrewarm.markFirstFrameReady();
+        const damageSamples = damageShaderSamples(scene);
+        moldedLightRig(scene).include([damageSamples[0]!]);
+        void prepareDrawsAhead(
+          scene,
+          damageSamples,
+          () => !scene.isDisposed,
+          "ship-bank",
+        );
+        evaPrewarmDirty = true;
+        lateFiles.play();
+        onReady("Vessel ready");
+        presentationFrames.ready();
+      }
     }
   };
   // Prepare the disabled fans too when the player enters with all lights off.

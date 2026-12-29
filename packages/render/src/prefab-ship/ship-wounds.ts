@@ -814,7 +814,7 @@ export function createShipWoundLayer(
   const shaders = paintAhead(scene);
   let looked = -Infinity,
     pause = LOOK_MS;
-  function readyShaders(now: number) {
+  function readyShaders(now: number, urgent = false) {
     if (now - looked > pause) {
       looked = now;
       const ask = () =>
@@ -829,7 +829,7 @@ export function createShipWoundLayer(
         options.closed?.(ask);
       }
     }
-    shaders.step();
+    shaders.step(urgent);
   }
   function putHole(id: string, spot: { at: Vector3; turn: Quaternion }) {
     let mesh = placed.get(id);
@@ -1281,8 +1281,13 @@ export function createShipWoundLayer(
         changed = true;
       } else if (enabled) stepRooms();
       if (pieces.step(now)) changed = true;
+      const damaged =
+        wounds.holes.length > 0 || wounds.lost.length > 0 || wounds.ended;
       if (enabled && !ready) {
-        if (!isStationBuilding(scene)) {
+        if (damaged) {
+          // Visible damage never waits behind station exterior builds.
+          ready = workOn(scene, ahead);
+        } else if (!isStationBuilding(scene)) {
           const share = backgroundPrepRemainingMs(scene);
           if (share > 0) {
             const started = performance.now();
@@ -1293,12 +1298,9 @@ export function createShipWoundLayer(
       } else if (
         enabled &&
         !wounds.ended &&
-        !isStationBuilding(scene) &&
-        (!isFirstMinute(scene) ||
-          wounds.holes.length > 0 ||
-          wounds.lost.length > 0)
+        (damaged || (!isStationBuilding(scene) && !isFirstMinute(scene)))
       ) {
-        readyShaders(now);
+        readyShaders(now, damaged);
       }
       if (enabled) breakUp(now);
       const result = changed;

@@ -1057,6 +1057,10 @@ function createStation(
   };
 }
 
+/** Maximum time hidden docking prep waits for another station build before proceeding. */
+const MAX_DOCK_PREP_WAIT_MS = 5000;
+/** Minimal per-frame berth slice (ms) for a visible near station when another station builds. */
+const VISIBLE_BERTH_MIN_MS = 0.5;
 /** For docks that are not there yet, in one picture. */
 const MAKE_MS = 4;
 /** Keeps the docks of the station near the viewer in the space scene. */
@@ -1146,14 +1150,16 @@ export function createStationDockingView(
     async function fittings() {
       const budget = shaderBudget(scene);
       async function next() {
+        const waitedSince = performance.now();
         do {
           await framePassed(scene);
         } while (
           current() &&
           !shown &&
           (budget.due("background") ||
-            isStationBuilding(scene) ||
-            backgroundPrepRemainingMs(scene) <= 0)
+            ((isStationBuilding(scene) ||
+              backgroundPrepRemainingMs(scene) <= 0) &&
+              performance.now() - waitedSince < MAX_DOCK_PREP_WAIT_MS))
         );
         return current();
       }
@@ -1175,16 +1181,18 @@ export function createStationDockingView(
       const pieces = await fetchKit();
       // A few milliseconds in a picture: they are thousands of plates (#1904).
       while (current() && pieces) {
+        const waitedSince = performance.now();
         while (
           current() &&
           !shown &&
-          (isStationBuilding(scene) || backgroundPrepRemainingMs(scene) <= 0)
+          (isStationBuilding(scene) || backgroundPrepRemainingMs(scene) <= 0) &&
+          performance.now() - waitedSince < MAX_DOCK_PREP_WAIT_MS
         )
           await framePassed(scene);
         if (!current()) return;
-        const limit = Math.min(
-          assembling ? 2 : MAKE_MS,
-          backgroundPrepRemainingMs(scene),
+        const limit = Math.max(
+          VISIBLE_BERTH_MIN_MS,
+          Math.min(assembling ? 2 : MAKE_MS, backgroundPrepRemainingMs(scene)),
         );
         const started = performance.now();
         const done = made.makeBerths(pieces, state, limit);
@@ -1301,10 +1309,11 @@ export function createStationDockingView(
       }
       ({ pose } = state);
       place(station, pose, origin, liftM);
+      // A visible near station with assembling=false must still build its berths even if another station builds.
       const berthSlice = isStationBuilding(scene)
-        ? 0
+        ? VISIBLE_BERTH_MIN_MS
         : isFirstMinute(scene)
-          ? backgroundPrepRemainingMs(scene)
+          ? Math.max(VISIBLE_BERTH_MIN_MS, backgroundPrepRemainingMs(scene))
           : quiet
             ? MAKE_MS
             : Infinity;

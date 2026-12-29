@@ -47,6 +47,9 @@ export interface PlanetShadowPreparationOptions {
   /** Caller-owned shared scheduler: no private frame queue is created here. */
   yield: () => Promise<void>;
 }
+/** Maximum time planet shadow prep waits for a station build or budget before proceeding. */
+export const PLANET_PREP_MAX_WAIT_MS = 5000;
+
 /** One manager-owned adapter. Caller serializes requests and invalidates them on light changes.
  * Shares authored material/geometry; never changes actual lighting or visible meshes.
  * NullEngine readiness is not evidence of GPU compilation or hardware performance.
@@ -82,12 +85,13 @@ export function createPlanetShadowPreparation(
       let opaque:
         ReturnType<typeof createOpaquePlanetPreparationMaterial> | undefined;
       const yieldWhenReady = async () => {
+        const waitedSince = performance.now();
         do {
           await options.yield();
           check();
         } while (
-          isStationBuilding(scene) ||
-          backgroundPrepRemainingMs(scene) <= 0
+          (isStationBuilding(scene) || backgroundPrepRemainingMs(scene) <= 0) &&
+          performance.now() - waitedSince < PLANET_PREP_MAX_WAIT_MS
         );
       };
       try {
@@ -170,8 +174,9 @@ export function createPlanetShadowPreparation(
                 },
               );
             const opaqueStart = performance.now();
-            await opaque.material.forceCompilationAsync(proxy);
+            const opaqueCompile = opaque.material.forceCompilationAsync(proxy);
             chargeBackgroundPrep(scene, opaqueStart);
+            await opaqueCompile;
             check();
             if (copyEffect && !copyEffect.isDisposed)
               queue?.enqueue(source, "planet-arrival", target, copyEffect);
@@ -179,15 +184,17 @@ export function createPlanetShadowPreparation(
           }
           proxy.material = material;
           const matStart = performance.now();
-          await material.forceCompilationAsync(proxy);
+          const matCompile = material.forceCompilationAsync(proxy);
           chargeBackgroundPrep(scene, matStart);
+          await matCompile;
           check();
         }
         if (request.cast) {
           await yieldWhenReady();
           const castStart = performance.now();
-          await shadows.forceCompilationAsync();
+          const castCompile = shadows.forceCompilationAsync();
           chargeBackgroundPrep(scene, castStart);
+          await castCompile;
           check();
         }
       } finally {
