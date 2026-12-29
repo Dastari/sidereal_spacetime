@@ -204,7 +204,8 @@ export function createTractorBeam(batch: () => FeelBatch) {
       broad = m.size * scale;
     const bed: Tint = [m.tint[0] * 0.12, m.tint[1] * 0.12, m.tint[2] * 0.2];
     for (const [wide, hot, power, tint] of [
-      [1.1, 0, 1, bed],
+      [0.9, 0, 1, bed],
+      [1.2, 0, 1, bed],
       [0.62, 0, 0.42, m.tint],
       [0.17, 1, 1.05, m.tint],
     ] as const) {
@@ -289,16 +290,7 @@ export function createTractorBeam(batch: () => FeelBatch) {
     if (m.holds > 0 && m.grip > 0 && m.reach >= 1) {
       const p = mid[n - 1]!,
         r = field(m, 1);
-      // Where the staves meet behind it, and the belt that holds them.
-      arc.set(p.at.x + p.way.x * r, p.at.y + p.way.y * r, p.at.z + p.way.z * r);
-      light(
-        Shape.Glow,
-        arc,
-        0.75 * m.size * scale,
-        m.tint,
-        0.9 * m.power * m.grip * m.holds,
-        0.8,
-      );
+      // The belt that holds the staves.
       ring(
         ...([
           p.at,

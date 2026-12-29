@@ -426,10 +426,13 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         theme,
         debris,
         pull,
-        local = false,
+        local: lies = false,
         find,
         open = false,
       } of near) {
+        // What a beam takes from the deck is drawn as what it brings from outside.
+        const led = lifted?.(id),
+          local = lies && !led;
         let x = restX,
           y = restY;
         let pile = shown.get(id);
@@ -471,7 +474,6 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
           x += (pull.x - x) * way;
           y += (pull.y - y) * way;
         }
-        const led = local ? undefined : lifted?.(id);
         pile.h = led?.h;
         pile.turn = led?.turn;
         pile.size = led?.size;

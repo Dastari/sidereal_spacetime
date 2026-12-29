@@ -34,6 +34,19 @@ export interface TractorLoadState {
     high: number;
   };
 }
+/** A load may wait on the deck until there is air again, and goes on into a crate behind the inner door:
+ * the seconds of its way when it is put down and when it is taken up again. */
+function onDeck({ phase, points }: TractorLoadState) {
+  const first = phase === "inside" ? points.findIndex(({ h }) => h < 0.05) : -1;
+  if (first < 0) return;
+  let last = first;
+  while (points[last + 1] && points[last + 1]!.h < 0.05) last++;
+  return {
+    down: points[first]!.s,
+    up: points[last]!.s,
+    last: !points[last + 1],
+  };
+}
 /** A projector that is in the picture, whether it works or not. */
 export interface TractorHeadState {
   shipId: string;
@@ -56,6 +69,8 @@ const REACH_S = 0.3,
   HANDS_S = 0.3,
   /** A load goes into its crate in so many seconds. */
   STORE_S = 0.3,
+  /** Piles lie smaller on a deck than in space (`../salvage-piles`). */
+  DECK_SIZE = 0.55,
   /** Everything outside floats at this height, and the middle of a load is so far over its foot. */
   FLOAT_M = 0.9,
   MIDDLE_M = 0.45;
@@ -188,10 +203,14 @@ export function createTractor(scene: Scene, changed: () => void) {
               FLOAT_M) *
               up;
         }
+        const deck = onDeck(load);
         one.size =
-          load.phase === "inside" && load.stored
-            ? 1 - 0.85 * smooth((since - end + STORE_S) / STORE_S)
-            : 1;
+          1 -
+          (deck
+            ? (1 - DECK_SIZE) * smooth((since - deck.down + STORE_S) / STORE_S)
+            : 0);
+        if (load.phase === "inside" && load.stored && !deck?.last)
+          one.size *= 1 - 0.85 * smooth((since - end + STORE_S) / STORE_S);
         // It turns calmly, and lies straight at the door and when it is set down.
         const straight =
           load.phase === "inside" ? 1 : smooth((since - end + 0.9) / 0.9);
@@ -273,11 +292,12 @@ export function createTractor(scene: Scene, changed: () => void) {
               : 1;
         const { door } = load,
           last = load.points[load.points.length - 1]!.s,
+          deck = onDeck(load),
           // Behind a shut door nothing takes hold of it.
           hands =
             door && load.phase === "inside"
               ? smooth(one.inside / HANDS_S) *
-                (1 - smooth((one.inside - last - 0.1) / 0.5))
+                (1 - smooth((one.inside - (deck?.down ?? last) - 0.1) / 0.5))
               : 0,
           open = look.open === load.shipId;
         middle.copyFrom(one.place);
@@ -300,7 +320,7 @@ export function createTractor(scene: Scene, changed: () => void) {
           moment.size = 1;
           moment.holds = 1 - hands;
           moment.arch =
-            Math.min(3.2, 0.07 * Vector3.Distance(tool.muzzle, middle)) + 0.35;
+            Math.min(3.6, 0.09 * Vector3.Distance(tool.muzzle, middle)) + 0.6;
           if (open && tool.foot && door) {
             onShip(door.x, door.y, 0, along);
             moment.veil =
@@ -313,11 +333,16 @@ export function createTractor(scene: Scene, changed: () => void) {
             beam.patch(out, up, 4.2, tint, 0.32 * passed * gone * reach);
           }
         }
-        const power = hands * gone;
-        if (!door || power <= 0.01) continue;
+        const power = hands * gone,
+          // From the deck to its crate the field alone carries it.
+          carried =
+            deck && !deck.last && one.inside > deck.up
+              ? smooth((one.inside - deck.up) / GRIP_S) * gone
+              : 0;
+        if (!door || power + carried <= 0.01) continue;
         moment.veil = 0;
-        moment.reach = clamp(hands * 1.6);
-        moment.grip = smooth((hands - 0.5) * 2);
+        moment.reach = carried ? 1 : clamp(hands * 1.6);
+        moment.grip = carried || smooth((hands - 0.5) * 2);
         // One grip, along the way through the door.
         onShip(
           ...([one.at.x + door.nx * 3, one.at.y + door.ny * 3] as const),
@@ -326,10 +351,11 @@ export function createTractor(scene: Scene, changed: () => void) {
         moment.from = along;
         moment.lines = false;
         moment.holds = 1;
-        moment.power = power;
+        moment.power = power + carried;
         moment.size = 0.75;
         moment.arch = 0;
         beam.draw(moment, time, scale);
+        if (carried) continue;
         // Two small heads on the inside of the frame hold it by its sides.
         const tx = -door.ny,
           ty = door.nx,
@@ -441,7 +467,7 @@ export function createTractor(scene: Scene, changed: () => void) {
       0.2 + colour[2] * beat,
     ]);
     along.y += 0.06;
-    beam.light(Shape.Glow, along, 0.62 * scale, colour, 0.95 * beat, 0.7);
+    beam.light(Shape.Glow, along, 0.85 * scale, colour, 0.95 * beat, 0.7);
     if (!marked) return;
     const wave = plain ? 0 : 0.06 * Math.sin(time * 3.2);
     // Over the parts beside it, so that nothing cuts it.

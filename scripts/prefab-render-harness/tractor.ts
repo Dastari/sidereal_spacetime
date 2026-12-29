@@ -80,15 +80,15 @@ async function main() {
     pose = { x: 0, y: 0, heading: 0 };
   /** The settings of the server, in seconds and metres (#3047). */
   const RULES = {
-      ...{ clearance: 1.6, speed: 24, lift: 0.8, height: 1.2, unload: 1.8 },
+      ...{ clearance: 1.6, speed: 34, lift: 0.8, height: 1.2, unload: 1.8 },
       ...{ cycle: 3, leaves: 0.8, close: 3 },
     },
     eva = prefabEvaModel(doc, catalog),
     logic = shipLogicModel(doc, catalog),
     boxes = [
-      { id: "box-a", sizeClass: "cargo-crate-medium", x: 9.5, y: -7.5 },
-      { id: "box-b", sizeClass: "cargo-crate-small", x: 11.5, y: -8.5 },
-      { id: "box-c", sizeClass: "cargo-crate-small", x: 9.5, y: -6 },
+      // New ships of this plan have the large one here.
+      { id: "box-a", sizeClass: "cargo-crate-large", x: 10, y: -8 },
+      { id: "box-b", sizeClass: "cargo-crate-small", x: 11.5, y: -6 },
     ],
     walls = [{ model: eva, pose: { ...pose, vx: 0, vy: 0, omega: 0 } }];
   interface Load {
@@ -140,14 +140,18 @@ async function main() {
         point(front, RULES.height, 0),
         point(entry.hatch, RULES.height, RULES.unload * 0.35),
         point(entry.inside, RULES.height, RULES.unload * 0.45),
-        point(landing, RULES.height, RULES.unload * 0.85),
+        point(
+          landing,
+          Math.max(RULES.height, spec.heightM),
+          RULES.unload * 0.85,
+        ),
         point(landing, spec.heightM, RULES.unload),
       ],
       landed: enters + RULES.unload,
     };
   }
   const crate = bring("crate", [33, 17], 2, boxes[0]!, true),
-    scrap = bring("scrap", [27, -26], crate.landed + 0.6, boxes[1]!, false),
+    scrap = bring("scrap", [27, -26], crate.landed + 0.6, boxes[0]!, false),
     more = bring("more", [35, -27], scrap.landed + 0.6, boxes[0]!, false),
     all = [crate, scrap, more],
     opens = crate.waits + RULES.cycle,
@@ -171,7 +175,7 @@ async function main() {
     wide: look(27, -1, 0, 26, 0.32, -Math.PI / 2),
     near: look(29, 7, 1, 16, 0.5, -Math.PI / 2),
     bow: look(29, -3, 1, 23, 0.45, -Math.PI / 2),
-    door: look(14, -9.5, 1, 7.6, 0.8, 0),
+    door: look(14, -8.4, 1, 7.6, 0.8, 0),
     hold: look(11, -7.4, 1, 5, 0.6, 0, true),
     side: look(20, -14, 0, 17, 0.5, -Math.PI / 2),
   };
@@ -362,13 +366,11 @@ async function main() {
       for (let i = 0; i < active.length; i++) {
         const { name, metadata } = active.data[i]!;
         names.push(name);
-        if (
-          metadata?.orbitalJoint &&
-          /tractor/i.test(
-            JSON.stringify(metadata.authoredStudy?.placementRanges ?? []),
-          )
-        )
-          head.push(`${metadata.orbitalJoint}: ${name}`);
+        // Its turning head is `yaw`, its lenses are `projector`.
+        if (/^(yaw|projector)$/.test(metadata?.orbitalJoint ?? ""))
+          head.push(
+            `${metadata.orbitalJoint} ${JSON.stringify(metadata.orbitalPiece ?? metadata.authoredStudy?.placementRanges).slice(0, 90)}`,
+          );
       }
       return {
         draws: drawsBefore,
