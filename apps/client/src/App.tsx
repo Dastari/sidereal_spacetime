@@ -4,6 +4,7 @@ import { HOME_SYSTEM, STAR_SYSTEMS } from "@sidereal/content/star-systems";
 import { chatInbox } from "./player-chat";
 import { createFrameReport } from "./frame-report";
 import { usePolledState } from "./polled-state";
+import { createMovementSync, type LiveMotionState } from "./movement-sync";
 import { constructionInstances } from "@sidereal/net/visited-ship";
 import { contactVitals, observeIntel, targetIntel } from "./space-selection";
 import {
@@ -726,6 +727,8 @@ export default function App({
   onSignOut?: () => void;
 }) {
   const [frames] = useState(createFrameReport);
+  const [movementSync] = useState(createMovementSync);
+  const liveMotion = useRef<LiveMotionState>({});
   const readArrival = useMemo(arrivalReader, []);
   const appStarted = frames.active ? performance.now() : undefined;
   const [sharedReview] = useState(() =>
@@ -1305,13 +1308,15 @@ export default function App({
     const active = createConnectionSession(
       (change, onStatus, sessionAuth) =>
         connect(
-          (domains) => {
+          (domains, tables) => {
             // Remote exhaust and asteroid field rows are read only by the renderer
             // via domain-versioned caches, so skip React/CanvasUI refreshes for them.
             if (
               !domains ||
               UI_REACTIVE_DOMAINS.some((domain) => domains.has(domain))
             ) {
+              if (tables && movementSync.tryHandle(tables)) return;
+              movementSync.disarm();
               change();
             }
           },
@@ -2797,9 +2802,10 @@ export default function App({
   const [carry] = useState(createCarry);
   /** The own body, and where its crate would stand now. */
   const carryNow = () => {
+    const liveActor = live.current.actor ?? actor;
     const body = {
-      x: evaView?.localX ?? actor?.localX ?? 0,
-      y: evaView?.localY ?? actor?.localY ?? 0,
+      x: evaView?.localX ?? liveActor?.localX ?? 0,
+      y: evaView?.localY ?? liveActor?.localY ?? 0,
       facing: view.current?.playerFacing() ?? 0,
     };
     return {
@@ -3935,8 +3941,12 @@ export default function App({
   };
   systemIdRef.current = sharedAdmission?.systemId;
   questInSpaceRef.current = (target) =>
-    questLead({ ...inSpace, target, gates: c?.db.visibleTransitGates.iter() })
-      .space;
+    questLead({
+      ...inSpace,
+      ship: live.current.ship ?? inSpace.ship,
+      target,
+      gates: c?.db.visibleTransitGates.iter(),
+    }).space;
   const questWay = questLead({
     ...inSpace,
     target: c && ready ? quests.target() : undefined,
@@ -4078,7 +4088,7 @@ export default function App({
             read: () =>
               flightReading(
                 prefabShip,
-                ship,
+                live.current.ship ?? ship,
                 compiledPhysics,
                 envelope,
                 shipPower,
@@ -4896,7 +4906,12 @@ export default function App({
         at: { x: evaView.localX, y: evaView.localY },
       };
     }
-    const at = { x: actor.localX, y: actor.localY },
+    const tipActor = live.current.actor ?? actor,
+      tipPose = live.current.evaShipPose ?? evaShipPose,
+      tipWays = liveMotion.current.stationWays ?? stationWays,
+      tipAirlock = liveMotion.current.stationAirlock ?? stationAirlock,
+      tipEvaAction = liveMotion.current.evaAction ?? evaAction,
+      at = { x: tipActor.localX, y: tipActor.localY },
       sits = !!couch || !!constructionSeat,
       ground = [...c.db.visibleGroundItems.iter()].filter(
         (row) => row.deckId === deckHere,
@@ -4946,8 +4961,8 @@ export default function App({
             [...c.db.ownReachableCargoContainers.iter()].some(
               (row) => row.id === id,
             ),
-          ways: stationWays,
-          airlock: stationAirlock,
+          ways: tipWays,
+          airlock: tipAirlock,
           hatchFree: (id) => {
             const own = hatches?.own.has(`${spot.station.stationId}/${id}`);
             return (
@@ -5050,12 +5065,12 @@ export default function App({
             : sits
               ? "seated"
               : undefined,
-        button: evaAction,
+        button: tipEvaAction,
         logic: logicModel,
         doorButtons: (door) =>
           doorPanelCommands(
             logicModel,
-            evaAction,
+            tipEvaAction,
             door,
             logicShipId,
             logicRows,
@@ -5136,25 +5151,23 @@ export default function App({
       // In a fight nothing may stand in front of the target.
       if (
         seated &&
-        evaShipPose &&
+        tipPose &&
         !enemyNear(c.db, {
-          ...evaShipPose,
+          ...tipPose,
           systemId: sharedAdmission?.systemId ?? "",
         })
       )
         near = [
           ...near,
           ...shipSalvageTips({
-            ship: evaShipPose,
+            ship: tipPose,
             collecting: ore.active(),
             veins: c.db.nearbyFieldRockVeins?.iter(),
             projectors: salvageBeams,
             droneBays: salvageBays,
             drones: [...c.db.visibleShipSalvageDrones.iter()],
             piles: pilesInSpace(c.db),
-            hold: ownsCurrentShip
-              ? salvageHold(c.db, evaShipPose.id)
-              : undefined,
+            hold: ownsCurrentShip ? salvageHold(c.db, tipPose.id) : undefined,
             enemyNear: (() => {
               const hostileIds = new Set(
                 [...c.db.ownScannerContacts.iter()]
@@ -5164,15 +5177,13 @@ export default function App({
               return contacts.some(
                 (contact) =>
                   hostileIds.has(contact.shipId) &&
-                  Math.hypot(
-                    contact.x - evaShipPose.x,
-                    contact.y - evaShipPose.y,
-                  ) <= SALVAGE_DRONE_ENEMY_RADIUS_M,
+                  Math.hypot(contact.x - tipPose.x, contact.y - tipPose.y) <=
+                    SALVAGE_DRONE_ENEMY_RADIUS_M,
               );
             })(),
           }),
           ...shipMiningTips({
-            ship: evaShipPose,
+            ship: tipPose,
             lasers: shipMiningLasers,
             rocks: [...c.db.nearbyFieldAsteroids.iter()],
             veins: [...(c.db.nearbyFieldRockVeins?.iter() ?? [])],
@@ -5194,9 +5205,13 @@ export default function App({
           station: spot ? stationNow?.plan : undefined,
         }),
       ];
+    const tipTraders =
+      live.current.tipsHere !== tipsHere && c && ready && !seated && !trade
+        ? tradeTargets(c, tipActor, deckHere, stationHere ? undefined : prefabShip)
+        : traders;
     return {
-      near: [...near, ...traders.filter((t) => t.offers[0]!.distanceM <= 4)],
-      object: (id) => traders.find((t) => t.id === id) ?? object(id),
+      near: [...near, ...tipTraders.filter((t) => t.offers[0]!.distanceM <= 4)],
+      object: (id) => tipTraders.find((t) => t.id === id) ?? object(id),
       actor: {
         pose,
         dead,
@@ -9096,10 +9111,11 @@ export default function App({
       ? currentShipDamage?.find((d) => d.componentId.startsWith("warp-drive"))
       : undefined;
     if (builder.practice()) {
+      movementSync.disarm();
       gui.current?.update(uiState);
       return;
     }
-    worldSound(sceneState.current, {
+    const soundOptions = {
       get ships() {
         return ready && c && ship && sharedAdmission && !stationHere
           ? musicContacts(c.db, ship.id, sharedAdmission.systemId)
@@ -9230,8 +9246,119 @@ export default function App({
             )
           : undefined,
       powered: shipPower?.corePowered,
-    });
+    };
+    worldSound(sceneState.current, soundOptions);
     gui.current?.update(uiState);
+    liveMotion.current = {
+      stationWays,
+      stationAirlock,
+      nearbyButton,
+      evaAction,
+      airlock,
+    };
+    movementSync.capture({
+      eligible:
+        enteredWorld &&
+        ready &&
+        !paused &&
+        !developer.active &&
+        !builder.active &&
+        !evaBody &&
+        !awaitingShip &&
+        !awaitingInterior &&
+        !changingDeck &&
+        !showingDeckLoad &&
+        furnishingEdit?.mode !== "move" &&
+        !!actor?.connected &&
+        !!c?.isActive,
+      connection: c,
+      actor,
+      ownedShipId: ownedShip?.id,
+      ship,
+      staticConstruction,
+      deliverInterior,
+      seated,
+      sitting: !!couch || !!constructionSeat,
+      crouched,
+      combatEnabled,
+      selectedObject,
+      routeScope,
+      shipOrder,
+      envelope,
+      transit,
+      shipRadiusM,
+      stationRows,
+      sharedSystemId: sharedAdmission?.systemId,
+      stationHere,
+      stationVisit,
+      stationRoom,
+      stationWayLit,
+      onStationWays: !!onStationWays,
+      lawStage,
+      servicePanel,
+      suitedForAirlock: evaSuitCheck(wornGear).ready,
+      hatches,
+      constructionVisit,
+      constructionDocumentJson:
+        constructionInstance?.id === actor?.shipId
+          ? constructionInstance?.documentJson
+          : undefined,
+      logicModel,
+      logicShipId,
+      logicRows,
+      helmStation: station,
+      helmHere,
+      authoredFlightAdmitted: authoredFlight.admitted,
+      hasFires: fireScene.length > 0,
+      hasTroubles: troubles.length > 0,
+      hasAbilityCues: abilityCues.length > 0,
+      hasActiveQuestTarget: !!(c && ready && quests.target()),
+      boardingKey: boarding?.key ?? "",
+      lastInside: lastInside.current,
+      seenInside,
+      job,
+      systemPlaces,
+      spaceZones: activeSpaceRegion?.zones,
+      knownSpaceHazards: knownHazards(
+        bodyDestinations(navigationBodies),
+        activeSpaceRegion?.zones,
+      ),
+      radiationNoticeKey: radiation?.notice
+        ? JSON.stringify(radiation.notice)
+        : "",
+      airlockNoticeKey: (() => {
+        const note = airlockNotice(
+          logicRows,
+          logicShipId,
+          logicModel,
+          aboardPoint,
+        );
+        return note ? JSON.stringify(note) : "";
+      })(),
+      lastingWork,
+      deckHere,
+      prefabSeatSource: placementBinding ?? prefabShip,
+      stances,
+      works,
+      loads,
+      kneeling,
+      medkitUsers,
+      autopilot,
+      routeOf,
+      handsBusy,
+      worldSound,
+      worldSoundOptions: soundOptions,
+      live,
+      liveMotion,
+      stationSpot,
+      spotNow,
+      sceneState,
+      updateView: (nextScene) =>
+        view.current?.update(builder.scene(developer.scene(nextScene))),
+      updateGui: (nextUi) => gui.current?.update(nextUi),
+      baseTipsHere: tipsHere,
+      isGuiBlocked: () => !!gui.current?.blocked(),
+    });
   }, [
     revision,
     c,

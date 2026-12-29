@@ -230,6 +230,30 @@ describe("domain subscription revisions", () => {
     expect(inventoryOrAsteroids).toHaveBeenCalledTimes(2);
   });
 
+  it("reports the exact changed table keys to onChange and clears them on markAll", async () => {
+    const db = createMockDb();
+    const resources = createConnectionResources();
+    const onChange = vi.fn<
+      (
+        domains: ReadonlySet<RevisionDomain>,
+        tables?: ReadonlySet<string>,
+      ) => void
+    >();
+    const handle = bindGameTableRevisions({ db, resources, onChange });
+
+    db.ownShips.emitUpdate();
+    db.visibleShipExhaust.emitUpdate();
+    await flushMicrotasks();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(new Set(onChange.mock.calls[0]![1])).toEqual(
+      new Set(["ownShips", "visibleShipExhaust"]),
+    );
+
+    handle.markAll();
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(onChange.mock.calls[1]![1]).toBeUndefined();
+  });
+
   it("notifies admission revocations and grant changes immediately without microtask delay", async () => {
     const db = createMockDb();
     const resources = createConnectionResources();
