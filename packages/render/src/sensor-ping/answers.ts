@@ -24,6 +24,9 @@ export interface PingAnswer {
   readonly clearOnly?: boolean;
 }
 const all = new WeakMap<Scene, Map<TransformNode, PingAnswer>>();
+const revisions = new WeakMap<Scene, number>();
+const bump = (scene: Scene) =>
+  revisions.set(scene, (revisions.get(scene) ?? 0) + 1);
 export function answersPing<T extends TransformNode>(
   node: T,
   kind: PingKind,
@@ -33,10 +36,16 @@ export function answersPing<T extends TransformNode>(
   let nodes = all.get(scene);
   if (!nodes) all.set(scene, (nodes = new Map()));
   if (!nodes.has(node))
-    node.onDisposeObservable.addOnce(() => nodes.delete(node));
+    node.onDisposeObservable.addOnce(() => {
+      nodes.delete(node);
+      bump(scene);
+    });
   nodes.set(node, { kind, ...more });
+  bump(scene);
   return node;
 }
 export const pingAnswers = (
   scene: Scene,
 ): ReadonlyMap<TransformNode, PingAnswer> => all.get(scene) ?? new Map();
+export const pingAnswersRevision = (scene: Scene): number =>
+  revisions.get(scene) ?? 0;

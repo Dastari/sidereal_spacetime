@@ -1341,7 +1341,8 @@ async function buildWorld(
   /** A gate in range or the start of charging gives the next draw priority. */
   const jumpAhead = () =>
     performance.now() >= quietAt &&
-    (/charging|opening/.test(gatesNow?.drive?.phase ?? "") ||
+    (!!gatesNow?.jump ||
+      /charging|opening/.test(gatesNow?.drive?.phase ?? "") ||
       !!gatesNow?.gates.some(
         ({ x, y }) =>
           Math.hypot(x - displayed.x, y - displayed.y) < JUMP_NEAR_M,
@@ -4274,10 +4275,13 @@ async function buildWorld(
     }
     if (!firstFrame && worldPipelinePrewarm.supported) {
       const targetRev = worldPipelinePrewarm.targetRevision();
+      const jumping = !!gatesNow?.beyond?.committed || !!jumpNow();
       if (targetRev !== lastPipelineTargetRevision || evaPrewarmDirty) {
         lastPipelineTargetRevision = targetRev;
         evaPrewarmDirty = false;
         enqueueLikelyNextPipelines();
+      } else if (jumping && ++arrivalFeedTick % 10 === 0) {
+        worldPipelinePrewarm.enqueue(environment.prewarmMeshes(), "jump");
       } else if (state.transitArrival && ++arrivalFeedTick % 30 === 0) {
         worldPipelinePrewarm.enqueue(
           environment.prewarmMeshes(),
@@ -4285,7 +4289,9 @@ async function buildWorld(
         );
       }
       worldPipelinePrewarm.preferHelm(helmNext);
-      worldPipelinePrewarm.step();
+      worldPipelinePrewarm.step(
+        environment.jumpCovers ? { maxPipelinesPerFrame: 4 } : undefined,
+      );
     }
     if (
       prefabView?.updateSystems(
@@ -4391,6 +4397,13 @@ async function buildWorld(
     if (stationVessel || pad) {
       surround.prepare();
       surround.berths(docksNow?.ships, docksNow?.hatches);
+    } else if (
+      !firstFrame &&
+      docksNow &&
+      performance.now() >= quietAt &&
+      !shaderBudget(scene).due("background")
+    ) {
+      surround.prepare();
     }
     const seenFromInside = () =>
       vesselPresented && state.interior && !state.eva && !focusedBodyId
@@ -5641,6 +5654,7 @@ async function buildWorld(
           ? (value.loaded as StationVessel)
           : undefined;
     if (!vessel || !doorstep || firstFrame) return (stationAhead = undefined);
+    if (performance.now() < quietAt) return;
     if (stationAhead?.vessel !== vessel) {
       stationAhead = createStationAhead(vessel, value!.root);
       remoteShips?.prepareLanded();

@@ -4,6 +4,7 @@ import type { Effect } from "@babylonjs/core/Materials/effect";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import type { Scene } from "@babylonjs/core/scene";
+import { bodyShapes } from "./crew/joined-body";
 import { prepareJumpQuad } from "./environment/jump-quad";
 import { shaderBudget } from "./shader-budget";
 import {
@@ -62,11 +63,31 @@ export function createJumpGlowPreparation(scene: Scene, layer: GlowLayer) {
         // through the normal first draw without polling it at every gate.
         if (result.status === "skip") stage = 3;
         if (result.status !== "ready") return;
+        const entries = [...result.entries];
+        for (const shape of bodyShapes(scene)) {
+          if (
+            shape === sample ||
+            shape.isDisposed() ||
+            shape.getTotalVertices() <= 0 ||
+            !shape.material
+          )
+            continue;
+          const occluder = buildGlowPipelineOptions(
+            scene,
+            shape,
+            layer,
+            false,
+            true,
+          );
+          if (occluder.result.status === "ready") {
+            entries.push(...occluder.result.entries);
+          }
+        }
         void Promise.allSettled(
           createIsolatedPipelinesAsync(
             engine as unknown as WebGPUEngine,
             undefined,
-            result.entries,
+            entries,
           ),
         );
       } else if (stage === 1) {

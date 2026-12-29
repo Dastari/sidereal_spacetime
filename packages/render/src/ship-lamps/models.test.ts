@@ -6,6 +6,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Scene } from "@babylonjs/core/scene";
 import { prefabById } from "@sidereal/content/prefabs";
 import { expect, it, vi } from "vitest";
+import { createWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { createShipLampModels } from "./models";
 import { createShipLampSources } from "./ships";
 
@@ -88,6 +89,68 @@ it("sends only changed lamp groups and keeps identical mounts on different ships
   } finally {
     send.mockRestore();
     models.dispose();
+    engine.dispose();
+  }
+});
+
+it("shows all parts of one lamp together on WebGPU and returns true when the 500 ms cap enables them", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    prewarm = createWebGPUPipelinePrewarm(scene);
+  Object.defineProperty(prewarm, "supported", { value: true });
+  // Only the glowing glass is ready; roof housing and head stay stalled.
+  prewarm.ensureMeshReady = (meshes) =>
+    meshes.every((mesh) => mesh.name.endsWith("/glowing"));
+  let now = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const models = createShipLampModels(scene),
+    doc = prefabById("fed.l.bastion-plan")!,
+    root = new TransformNode("ship", scene),
+    ship = {
+      id: "a",
+      doc,
+      root,
+      state: { front: true, spot: true, heading: 0 },
+    },
+    head = createShipLampSources()
+      .step([ship], 0)
+      .find(
+        ({ place }) => place.out === undefined && place.spec.kind === "spot",
+      )!;
+  const enabledNames = () =>
+    scene.meshes
+      .filter((m) => m.name.startsWith("ship-lamp:") && m.isEnabled())
+      .map((m) => m.name.split("/").at(-1))
+      .sort();
+  try {
+    expect(models.update([head])).toBe(false);
+    await vi.waitFor(() => {
+      models.update([head]);
+      expect(scene.meshes.some((m) => m.name.startsWith("ship-lamp:"))).toBe(
+        true,
+      );
+    });
+    expect(enabledNames()).toEqual([]);
+
+    now = 100;
+    expect(models.update([head])).toBe(false);
+    expect(enabledNames()).toEqual([]);
+
+    now = 499;
+    expect(models.update([head])).toBe(false);
+    expect(enabledNames()).toEqual([]);
+
+    now = 500;
+    expect(models.update([head])).toBe(true);
+    expect(enabledNames()).toEqual(["glowing", "head", "roof"]);
+
+    now = 550;
+    expect(models.update([head])).toBe(false);
+    expect(enabledNames()).toEqual(["glowing", "head", "roof"]);
+  } finally {
+    clock.mockRestore();
+    models.dispose();
+    prewarm.dispose();
     engine.dispose();
   }
 });

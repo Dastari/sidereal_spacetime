@@ -52,6 +52,8 @@ import {
   type StationInspectModel,
 } from "../station/inspect-model";
 import { stationFurnitureIsNear } from "../station/furniture";
+import { framePassed } from "../mesh-readiness";
+import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { prepareShopPaints } from "./prepare";
 import { bake, dress, type Finishes, type GoodsBox, type Model } from "./bake";
 import { soldOutSign } from "./sold-out";
@@ -311,9 +313,14 @@ export function createShopGoods(
         dress(body);
       }
     const left = new Map<string, number>();
-    const drawn = new Map<string, { count: number; node: TransformNode }>();
+    const drawn = new Map<
+      string,
+      { count: number; node: TransformNode; warming?: boolean }
+    >();
+    const prewarm = getWebGPUPipelinePrewarm(scene);
     /** Displays the player is close enough to; the others are not drawn. */
     const near = new Set<string>();
+    const firstNearAt = new Map<string, number>();
     let gone = false;
 
     /** A figure wears the good with the rest of its set, until it is sold out. */
@@ -342,6 +349,7 @@ export function createShopGoods(
       if (display.hold === "worn") return wear(display);
       // The player walked on before it was this one's turn.
       if (!near.has(display.id) && !drawn.has(display.id)) return;
+      const startedAt = firstNearAt.get(display.id) ?? performance.now();
       const goods = await model(d);
       if (!goods || gone) return;
       const seat = seatGood(
@@ -391,8 +399,51 @@ export function createShopGoods(
           );
           dress(sign);
         }
-      node.setEnabled(near.has(display.id));
-      drawn.set(display.id, { count: spots.length, node });
+      const parts = node.getChildMeshes(false);
+      const deadline = startedAt + 500;
+      const ready =
+        !prewarm?.supported ||
+        parts.length === 0 ||
+        prewarm.ensureMeshReady(parts, "scene");
+      const needsWarm =
+        !now && near.has(display.id) && !ready && performance.now() < deadline;
+      const entry = { count: spots.length, node, warming: needsWarm };
+      node.setEnabled(!needsWarm && near.has(display.id));
+      drawn.set(display.id, entry);
+      if (needsWarm) {
+        for (let waited = 0; waited < 20; waited++) {
+          const leftMs = deadline - performance.now();
+          if (leftMs <= 0) break;
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, Math.min(100, leftMs));
+            void framePassed(scene).then(() => {
+              clearTimeout(timer);
+              resolve();
+            });
+          });
+          if (
+            gone ||
+            scene.isDisposed ||
+            node.isDisposed() ||
+            drawn.get(display.id) !== entry
+          )
+            return;
+          if (
+            prewarm!.ensureMeshReady(parts, "scene") ||
+            performance.now() >= deadline
+          )
+            break;
+        }
+        if (
+          gone ||
+          scene.isDisposed ||
+          node.isDisposed() ||
+          drawn.get(display.id) !== entry
+        )
+          return;
+        entry.warming = false;
+        node.setEnabled(near.has(display.id));
+      }
       arrived();
     }
     let keeper: TransformNode | undefined;
@@ -516,13 +567,17 @@ export function createShopGoods(
               (!display.floor && fill) ||
               stationFurnitureIsNear(distance, own, was);
           if (is === was) continue;
-          if (is) near.add(display.id);
-          else near.delete(display.id);
+          if (is) {
+            near.add(display.id);
+            if (!firstNearAt.has(display.id))
+              firstNearAt.set(display.id, performance.now());
+          } else near.delete(display.id);
           const now = drawn.get(display.id);
           // An empty place has nothing in it, or its sign; only a figure hides.
           if (now) {
             now.node.setEnabled(
-              is &&
+              !now.warming &&
+                is &&
                 (display.hold !== "worn" ||
                   left.get(display.definitionId) !== 0),
             );

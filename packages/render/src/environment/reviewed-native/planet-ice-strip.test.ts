@@ -4,8 +4,10 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Scene } from "@babylonjs/core/scene";
 import { afterEach, expect, test, vi } from "vitest";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { createDebugFeatures } from "../../debug-features";
-import { showBehindIce } from "./planet-ice-copy";
+import { createWebGPUPipelinePrewarm } from "../../webgpu-pipeline-prewarm";
+import { enqueueBehindIce, showBehindIce } from "./planet-ice-copy";
 import { iceStrip } from "./planet-ice-strip";
 import { referenceMaterial } from "./planet_reference_materials";
 import { acquireReferenceTransmission } from "./planet_reference_transmission";
@@ -96,4 +98,70 @@ test("the copy shades fewer columns and restores the whole target on F3, even wh
   expect(refreshes).toBe(4);
   debug.dispose();
   glass.dispose();
+});
+
+test("prewarms disabled backdrops, ordinary sky effect and late jump sky into planet-ice-behind", () => {
+  const { scene, material } = setup();
+  const prewarm = createWebGPUPipelinePrewarm(scene);
+  Object.defineProperty(prewarm, "supported", { value: true });
+  const calls: {
+    mesh: string;
+    tag: string;
+    target?: string;
+    effect?: boolean;
+  }[] = [];
+  prewarm.enqueue = ((
+    meshes: unknown,
+    tag: string,
+    target?: { name: string },
+    effect?: unknown,
+  ) => {
+    const list = Array.isArray(meshes) ? meshes : [meshes];
+    for (const m of list)
+      calls.push({
+        mesh: (m as { name: string }).name,
+        tag,
+        target: target?.name,
+        effect: !!effect,
+      });
+    return list.length;
+  }) as typeof prewarm.enqueue;
+
+  const sky = CreateBox("surrounding-galaxy", { size: 1 }, scene);
+  const ordinaryMat = new ShaderMaterial("baked-sky", scene, "baked", {});
+  const jumpMat = new ShaderMaterial("jump-sky", scene, "jump", {});
+  const fakeEffect = { isDisposed: false, isReady: () => true };
+  ordinaryMat.getEffect = () => fakeEffect as never;
+  sky.material = jumpMat;
+  showBehindIce(sky, () => ordinaryMat);
+
+  const stars = CreateBox("distant-spherical-starfield", { size: 1 }, scene);
+  stars.setEnabled(false);
+  showBehindIce(stars);
+
+  const glass = acquireReferenceTransmission(scene, [material]);
+  expect(calls).toContainEqual({
+    mesh: "surrounding-galaxy",
+    tag: "jump",
+    target: "planet-ice-behind",
+    effect: true,
+  });
+  expect(calls).toContainEqual({
+    mesh: "distant-spherical-starfield",
+    tag: "jump",
+    target: "planet-ice-behind",
+    effect: false,
+  });
+
+  const stagedJump = CreateBox("jump-sky", { size: 1 }, scene);
+  enqueueBehindIce(scene, stagedJump, "jump");
+  expect(calls).toContainEqual({
+    mesh: "jump-sky",
+    tag: "jump",
+    target: "planet-ice-behind",
+    effect: false,
+  });
+
+  glass.dispose();
+  prewarm.dispose();
 });

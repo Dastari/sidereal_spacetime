@@ -22,6 +22,7 @@ import { setMeshRole } from "../mesh-roles";
 import {
   enqueueWebGPUPipelinePrewarm,
   enqueueWebGPUPipelinePrewarmRoot,
+  getWebGPUPipelinePrewarm,
 } from "../webgpu-pipeline-prewarm";
 import { fadeableMaterial } from "../station/fade";
 import { createStationGeometry, finishSteps } from "../station/geometry";
@@ -367,6 +368,10 @@ export function createJumpGates(
     glow: ReturnType<typeof createStationGlow>;
     /** All its shaders are there, also those of the light that is still off. */
     built: boolean;
+    /** Shader compilation finished; an arriving gate may show immediately without waiting for pipelines. */
+    shadersReady?: boolean;
+    /** A ship is emerging from this gate now: never hold it back. */
+    urgent?: boolean;
     /** It was in the picture. */
     seen?: boolean;
     pods?: ReturnType<typeof createPods>;
@@ -656,19 +661,39 @@ export function createJumpGates(
       return made;
     }
     const made = build(state, look, kit, seconds);
+    made.urgent = state.arriving > 0;
     entries.set(state.id, made);
     made.root.setEnabled(false);
     // The curtain is the first thing lit at charge. The rest of the gate
     // keeps its ordinary priority, including its heavy station structure.
     enqueueWebGPUPipelinePrewarm(scene, made.light.mesh, "jump");
+    const prewarm = getWebGPUPipelinePrewarm(scene);
     void buildShadersAhead(
       made.root.getChildMeshes(),
       nextFrame,
       () => entries.get(state.id) === made,
-    ).then(() => {
+    ).then(async () => {
+      if (entries.get(state.id) !== made) return;
+      made.shadersReady = true;
+      enqueueWebGPUPipelinePrewarmRoot(scene, made.root, "jump");
+      if (!made.urgent && prewarm?.supported) {
+        const meshes = made.root.getChildMeshes();
+        const deadline = performance.now() + 1500;
+        for (let waited = 0; waited < 45; waited++) {
+          if (entries.get(state.id) !== made || scene.isDisposed) return;
+          if (made.urgent || prewarm.ensureMeshReady(meshes, "jump")) break;
+          if (performance.now() >= deadline) break;
+          await new Promise<void>((done) => {
+            const timer = setTimeout(done, 100);
+            void nextFrame().then(() => {
+              clearTimeout(timer);
+              done();
+            });
+          });
+        }
+      }
+      if (entries.get(state.id) !== made) return;
       made.built = true;
-      if (entries.get(state.id) === made)
-        enqueueWebGPUPipelinePrewarmRoot(scene, made.root, "scene");
       void shapes.get(made.shape)?.solids.thinOut(nextFrame);
     });
     return made;
@@ -798,6 +823,10 @@ export function createJumpGates(
           if (look.pods && makeAhead(state, look, kit, seconds)) continue;
           if (entry) leave(state.id, entry);
           entry = create(state, look, kit, seconds);
+        }
+        if (state.arriving > 0) {
+          entry.urgent = true;
+          if (entry.shadersReady) entry.built = true;
         }
         const shown = entry.built && !hidden;
         if (entry.root.isEnabled(false) !== shown) {
