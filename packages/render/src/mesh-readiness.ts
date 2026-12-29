@@ -212,6 +212,7 @@ export async function buildShadersAhead(
   copied: boolean | "thin" = false,
   warmDraw = false,
   priority: ShaderPriority | (() => ShaderPriority) = "next",
+  onReady?: (mesh: AbstractMesh) => void,
 ) {
   const rank = typeof priority === "function" ? priority : () => priority;
   let waiting = meshes.filter((mesh) => mesh.getTotalVertices() > 0);
@@ -233,7 +234,10 @@ export async function buildShadersAhead(
       if (mesh.isDisposed()) continue;
       const started = performance.now();
       if (!isReady(mesh, copied)) left.push(mesh);
-      else if (warmDraw && !sampled) sampled = warm(scene, mesh) === true;
+      else {
+        if (warmDraw && !sampled) sampled = warm(scene, mesh) === true;
+        onReady?.(mesh);
+      }
       budget.charge(started);
     }
     waiting = left;
