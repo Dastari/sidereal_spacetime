@@ -717,7 +717,29 @@ export function createPbrLightBudget(
             : 4,
       );
       if (get() !== bounded) {
-        stockSet.call(material, bounded);
+        const raw = material as unknown as {
+          _blockDirtyMechanism?: boolean;
+          _uniformBufferLayoutBuilt?: boolean;
+          _activeEffect?: unknown;
+        };
+        // A brand-new PBR material that has never prepared an effect yet has no
+        // ready submeshes to invalidate; skip Babylon's full scene.meshes scan.
+        const skipDirty =
+          pbr &&
+          !material.isFrozen &&
+          raw._uniformBufferLayoutBuilt === false &&
+          !raw._activeEffect;
+        if (skipDirty) {
+          const before = raw._blockDirtyMechanism;
+          raw._blockDirtyMechanism = true;
+          try {
+            stockSet.call(material, bounded);
+          } finally {
+            raw._blockDirtyMechanism = before;
+          }
+        } else {
+          stockSet.call(material, bounded);
+        }
         if (pbr) pendingCaps.add(material as BudgetPbrMaterial);
       }
     };
