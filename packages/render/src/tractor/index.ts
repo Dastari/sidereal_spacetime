@@ -33,6 +33,8 @@ export interface TractorLoadState {
   startedMs: number;
   /** The way ends on a crate in the hold, which takes it in. Nobody else is told where that is. */
   stored?: boolean;
+  /** A drone of the ship carries it, and no beam does: `mountId` is its bay. */
+  drone?: boolean;
   /** The door it goes through: middle and outward direction, ship-local, and its opening (m). */
   door?: {
     x: number;
@@ -270,6 +272,7 @@ export function createTractor(scene: Scene, changed: () => void) {
       const busy = new Set<string>();
       const ease = 1 - Math.exp(-dt * 7);
       for (const one of held.values()) {
+        if (one.state.drone) continue;
         // At the door it hands over and is free for the next one.
         if (one.state.phase === "inside" && one.inside > GONE_S) continue;
         const id = key(one.state.shipId, one.state.mountId);
@@ -346,6 +349,9 @@ export function createTractor(scene: Scene, changed: () => void) {
           hull = ship(load.shipId);
         if (!hull) continue;
         seat(hull);
+        const deck = onDeck(load);
+        // A drone needs no beam. From the deck the hoist of the ship takes the load on, whoever brought it.
+        if (load.drone && !deck) continue;
         const gone = one.off < 0 ? 1 : 1 - one.off / GONE_S,
           reach = clamp(one.on / REACH_S),
           grip = smooth((one.on - REACH_S) / GRIP_S),
@@ -355,7 +361,6 @@ export function createTractor(scene: Scene, changed: () => void) {
               : 1;
         const { door } = load,
           last = load.points[load.points.length - 1]!.s,
-          deck = onDeck(load),
           go = setsOff(load.points),
           // Without a free place on the deck it hangs in the hold until there is air.
           rests =
@@ -365,7 +370,7 @@ export function createTractor(scene: Scene, changed: () => void) {
               : load.points[load.points.findIndex(({ s }) => s === go) - 1]!.s),
           // Behind a shut door nothing takes hold of it.
           hands =
-            door && load.phase === "inside"
+            door && load.phase === "inside" && !load.drone
               ? smooth(one.inside / HANDS_S) *
                 (1 - smooth((one.inside - rests - 0.1) / 0.5))
               : 0,
@@ -382,7 +387,7 @@ export function createTractor(scene: Scene, changed: () => void) {
           },
           ...{ plain: look.plain, detail, lines: true, veil: 0 },
         });
-        if (tool.muzzle && passed > 0 && load.mountId) {
+        if (tool.muzzle && passed > 0 && load.mountId && !load.drone) {
           moment.from = tool.muzzle;
           moment.reach = reach;
           moment.grip = grip;

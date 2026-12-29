@@ -12,6 +12,7 @@ import {
   cargoFootprintForRotation,
 } from "@sidereal/sim/cargo-containers";
 import { planToShipMetres } from "@sidereal/sim/prefab-deck-objects";
+import { loadsUseDoors } from "@sidereal/sim/salvage-projector";
 import { pullPosition, type PullPath } from "@sidereal/sim/salvage-route";
 
 export const numberSetting = (
@@ -35,15 +36,14 @@ export const numberSetting = (
   });
   return () => setting.read(economyFactors());
 };
-const active = numberSetting("enabled", "Use cargo doors", "on", 0, 0, 1, 0);
-export const useIntake = () => active() === 1;
+export { loadsUseDoors as useIntake } from "@sidereal/sim/salvage-projector";
 
 export function loadInDoorway(
   ctx: ReducerCtx<InferSchema<typeof world>>,
   binding: ShipPrefabBinding,
   door: LogicDoor,
 ) {
-  if (!useIntake()) return false;
+  if (!loadsUseDoors()) return false;
   const { db } = ctx;
   // A carried load has a position even between writes. Use the same
   // server time as the picture and hold the leaves until it clears.

@@ -26,6 +26,7 @@ import { TRACTOR_BEAM_LIMITS } from "@sidereal/sim/tractor-beam";
 import { minedFind } from "./mining-scene";
 import { enterOnFreshPower } from "./pilot-power";
 import { boxAt, type TipObject } from "./object-tip";
+import { pullPathOf, pullPlace } from "./tractor-scene";
 import { createOperationId } from "./operation-id";
 
 type Point = { x: number; y: number };
@@ -38,7 +39,13 @@ type Pile = Point & {
   deckId?: string;
   expiresMicros?: bigint;
 };
-type ShipPile = Pile & { pulledBy: string; oreRock?: string; looseKg?: number };
+type ShipPile = Pile & {
+  pulledBy: string;
+  oreRock?: string;
+  looseKg?: number;
+  pullPath?: string;
+  pullStartMicros?: bigint;
+};
 type SalvageDroneClaim = {
   salvageId: string;
   shipId: string;
@@ -330,8 +337,14 @@ export function shipSalvageTips(input: {
     if (d.shipId !== ship.id) continue;
     usedByMount.set(d.mountId, (usedByMount.get(d.mountId) ?? 0) + 1);
   }
-  return piles.map((pile): TipObject => {
+  return piles.map((row): TipObject => {
     const offers: TipObject["offers"][number][] = [];
+    // The words stay with a load on its way in.
+    const path = pullPathOf(row),
+      pile =
+        path?.shipId === ship.id
+          ? { ...row, ...xy(shipToWorld(ship, pullPlace(row, path))) }
+          : row;
     const claimedByDrone = droneByPile.get(pile.id);
     const rock = pile.oreRock,
       collecting = rock && rock === input.collecting;
@@ -461,6 +474,12 @@ export function pilesForScene(
               (m) => m.shipId === pulledBy,
             ));
     if (!ship) return { id, x, y, theme, debris, ...mined };
+    // On the way that the server plans it is drawn by the beam itself (`./tractor-scene`).
+    const path = pullPathOf(row);
+    if (path) {
+      const at = xy(shipToWorld(ship, pullPlace(row, path)));
+      return { id, ...at, theme, debris, ...mined };
+    }
     const at =
       pulledBy === own?.id
         ? (ownProjectors.find(({ mountId }) => mountId === pulledMount)?.at ??
@@ -499,6 +518,7 @@ export function salvageDronesForScene(
       row.shipId === own?.id
         ? own
         : motions.find((m) => m.shipId === row.shipId);
+    const load = db.visibleSalvageContainers.id.find(row.salvageId);
     const localBay =
       row.shipId === own?.id
         ? ownBays.find((b) => b.mountId === row.mountId)?.at
@@ -521,6 +541,8 @@ export function salvageDronesForScene(
       arriveMicros: row.arriveMicros,
       departMicros: row.departMicros,
       returnMicros: row.returnMicros,
+      // It goes the way of its load (`./tractor-scene`), and not straight home.
+      ...(load?.pullPath && { led: true }),
     };
   });
 }

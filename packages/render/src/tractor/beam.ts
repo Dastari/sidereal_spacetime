@@ -112,8 +112,13 @@ export function createTractorBeam(batch: () => FeelBatch) {
       w.z = (b.z - a.z) / l;
       line[i]!.strong = Math.max(0.004, line[i]!.strong);
     }
-    for (let i = 1; i < n; i++)
-      batch().ribbon(line[i - 1]!, line[i]!, colour, hot, power);
+    for (let i = 1; i < n; i++) {
+      let a = line[i - 1]!,
+        b = line[i]!;
+      // The stronger end last: its share is 1, and the other end is never whiter than white.
+      if (a.strong > b.strong) [a, b] = [b, a];
+      batch().ribbon(a, b, colour, hot, power);
+    }
   }
   const put = (
     i: number,

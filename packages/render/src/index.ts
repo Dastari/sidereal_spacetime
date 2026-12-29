@@ -5098,7 +5098,10 @@ async function buildWorld(
       state.shipPacts ?? [],
       pixelsPerM(),
     );
-    salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
+    salvageDrones.update(
+      ...([state.salvageDrones, displayed, dt, Date.now()] as const),
+      tractor?.lifted,
+    );
     if (showSensorPings()) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();

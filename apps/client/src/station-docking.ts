@@ -91,7 +91,7 @@ type Db = DbConnection["db"];
 type Host = NonNullable<ReturnType<Db["visibleStations"]["stationId"]["find"]>>;
 
 /** The outside of a ship: its own document when one is aboard, else its published exterior. */
-function modelsOf(db: Db, shipId: string): PrefabModels | null {
+export function shipModels(db: Db, shipId: string): PrefabModels | null {
   for (const { id, documentJson } of db.ownConstructionInstances?.iter() ??
     []) {
     const own = id === shipId ? modelsOfDocument(documentJson) : null;
@@ -109,7 +109,7 @@ function modelsOf(db: Db, shipId: string): PrefabModels | null {
 const profiles = new WeakMap<PrefabModels, ShipDockProfile>();
 /** Its hull and the airlocks that can open. Null: this page does not know the ship, only the server does. */
 function profileOf(db: Db, shipId: string): ShipDockProfile | null {
-  const models = modelsOf(db, shipId);
+  const models = shipModels(db, shipId);
   if (!models) return null;
   let profile = profiles.get(models);
   if (!profile) {
@@ -509,7 +509,7 @@ function berthsForWalker(
       continue;
     const motion = db.visibleShipMotion.shipId.find(row.shipId),
       profile = profileOf(db, row.shipId),
-      models = modelsOf(db, row.shipId);
+      models = shipModels(db, row.shipId);
     if (!motion || !models?.logic || !profile) continue;
     const { doors } = logicDoorStates(
       [...db.visibleShipLogic.iter()].filter((r) => r.shipId === row.shipId),
