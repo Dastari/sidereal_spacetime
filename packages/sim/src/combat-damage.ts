@@ -349,6 +349,36 @@ export interface CharacterTarget {
   bottomM?: number;
 }
 
+/** Build a character beam target relative to the shooter's feet, shared by server and client.
+ * When `deckElevationM` is supplied, feet below the deck floor clamp to the floor so upper-half
+ * stair shots match pre-PR between-deck rules and never dip below a closed deck slab. */
+export function characterBeamTarget(
+  id: string,
+  x: number,
+  y: number,
+  heightM: number,
+  targetFeetZ: number,
+  shooterFeetZ: number,
+  deckElevationM?: number,
+): CharacterTarget {
+  const from =
+      deckElevationM === undefined
+        ? shooterFeetZ
+        : Math.max(deckElevationM, shooterFeetZ),
+    feet =
+      deckElevationM === undefined
+        ? targetFeetZ
+        : Math.max(deckElevationM, targetFeetZ),
+    bottomM = feet - from;
+  return {
+    id,
+    x,
+    y,
+    topM: heightM + bottomM,
+    ...(bottomM !== 0 && { bottomM }),
+  };
+}
+
 /**
  * First character body a planar beam reaches before `maxDistanceM` (a disc of
  * `CHARACTER_HIT_RADIUS_M` around each character). Bodies the origin is inside are skipped, so a
@@ -381,22 +411,21 @@ export function castCharacterBeam(
     if (disc < 0) continue;
     const t = -b - Math.sqrt(disc);
     if (t < 0 || t > maxDistanceM) continue;
-    if (
-      target.bottomM !== undefined &&
-      Math.max(
-        MUZZLE_HEIGHT_M + (rise ?? 0) * t,
-        MUZZLE_HEIGHT_M - (rise ?? 0) * b,
-      ) < target.bottomM
-    )
-      continue;
-    if (
-      rise !== undefined &&
-      target.topM !== undefined &&
-      // It must be above the body all the way across.
-      Math.min(MUZZLE_HEIGHT_M + rise * t, MUZZLE_HEIGHT_M - rise * b) >
-        target.topM
-    )
-      continue;
+    if (rise !== undefined) {
+      if (
+        target.bottomM !== undefined &&
+        Math.max(MUZZLE_HEIGHT_M + rise * t, MUZZLE_HEIGHT_M - rise * b) <
+          target.bottomM
+      )
+        continue;
+      if (
+        target.topM !== undefined &&
+        // It must be above the body all the way across.
+        Math.min(MUZZLE_HEIGHT_M + rise * t, MUZZLE_HEIGHT_M - rise * b) >
+          target.topM
+      )
+        continue;
+    }
     if (!best || t < best.t) best = { id: target.id, t };
   }
   if (!best) return;

@@ -243,18 +243,8 @@ export function createStationFooting() {
       if (deck === accepted.deck && link === (accepted.linkId ?? link))
         ahead = 0;
       else if ((ahead += seconds) > LAG_S) {
-        // Corrections of position still settle at either end of the flight.
-        // A stale link alone cannot move feet through the metal between them.
-        const ways = stationWaysOf(station);
-        const steps = (id: string) =>
-          ways.stairs.has(id) || ways.gantries.has(id);
-        if (
-          link === accepted.linkId ||
-          !(steps(link) || steps(accepted.linkId ?? ""))
-        ) {
-          deck = accepted.deck;
-          link = accepted.linkId ?? link;
-        }
+        deck = accepted.deck;
+        link = accepted.linkId ?? link;
         ahead = 0;
       }
       const next = settleStationWalk(

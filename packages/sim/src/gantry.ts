@@ -16,7 +16,12 @@ import type {
   StationSide,
 } from "@sidereal/content/station-plan";
 import type { DeckColliderSegment } from "./construction-collision";
-import { stairAxis, stairBarriers, type StairLoad } from "./station-stairs";
+import {
+  STAIR_BOARD_RISE_M,
+  stairAxis,
+  stairBarriers,
+  type StairLoad,
+} from "./station-stairs";
 import { OUT, RAIL_HALF_M, stairSide } from "./station-rails";
 
 /** Floor before the first step that still counts, so that a body at the foot stands on something. */
@@ -341,7 +346,7 @@ export function onGantry(
       model.gantry === HOLD_GANTRY ||
       stair.kind === "ladder" ||
       model.gantry.heightM < 3 ||
-      climbed(stair, x, y) * model.gantry.heightM <= 1
+      climbed(stair, x, y) * model.gantry.heightM <= STAIR_BOARD_RISE_M
     );
   return (
     was &&
@@ -374,7 +379,7 @@ export function gantryPace(
     if (
       !riding &&
       stair.kind !== "ladder" &&
-      climbed(stair, x, y) * gantry.heightM > 1
+      climbed(stair, x, y) * gantry.heightM > STAIR_BOARD_RISE_M
     )
       continue;
     const { rect, up, kind } = stair,

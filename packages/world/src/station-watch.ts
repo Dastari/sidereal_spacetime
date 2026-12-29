@@ -474,7 +474,7 @@ function securityLooks(
         seen: bodyInSight(
           at,
           conduct,
-          upOnGantryM({ station, deck, visit: p.visit }),
+          Math.max(0, upOnGantryM({ station, deck, visit: p.visit })),
         ),
       },
     ];

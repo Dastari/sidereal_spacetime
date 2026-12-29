@@ -370,13 +370,14 @@ export function castPrefabBeam(
     }
   }
   const groups = model.groups;
-  for (let i = -1; i < (groups?.length ?? 0); i++) {
+  const groupCount = groups?.length ?? 0;
+  for (let i = -1; i < groupCount; i++) {
     let objects = model.objects;
-    if (i >= 0 && groups) {
+    if (i >= 0) {
       const {
         bounds: [x, y, X, Y],
         objects: parts,
-      } = groups[i];
+      } = groups![i]!;
       const endX = o[0] + d[0] * best.t,
         endY = o[1] + d[1] * best.t;
       if (

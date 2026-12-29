@@ -142,7 +142,7 @@ export function witnesses(
   const seen = bodyInSight(
       { x, y },
       conductOf(ctx, body, !!room && isDark(ctx, stationId, room)),
-      upOnGantryM(place),
+      Math.max(0, upOnGantryM(place)),
     ),
     line = eyeLine(beam);
   if (stationEvacuated(ctx, stationId)) return [];

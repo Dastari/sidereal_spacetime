@@ -22,6 +22,7 @@ import {
   stationDeckId,
 } from "@sidereal/sim/station-structure";
 import { seatSteps } from "@sidereal/sim/station-seats";
+import { stairLoadOf } from "@sidereal/sim/station-ways";
 import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import {
@@ -101,7 +102,7 @@ import {
 } from "../world-screens/page-screens";
 
 interface StationSceneState {
-  combat?: { active: boolean };
+  combat?: { active: boolean; aiming?: boolean };
   crouched?: boolean;
   load?: { kind: string };
   constructionDeckId?: string;
@@ -442,11 +443,11 @@ export function createStationVessel(
           dt,
           options.berths?.(),
           standing(input.id, state.factoryLines),
-          state.load?.kind === "crate"
-            ? "loaded"
-            : state.crouched && !state.combat?.active
-              ? "crouched"
-              : "standing",
+          stairLoadOf({
+            carryingCrate: state.load?.kind === "crate",
+            crouched: state.crouched,
+            aiming: state.combat?.aiming ?? state.combat?.active,
+          }),
         );
       const deck = deckOf(state);
       return deck === undefined
@@ -455,6 +456,12 @@ export function createStationVessel(
             state.constructionDeckId,
             people(state, displayed, deck),
           );
+    },
+    deckElevation(deckId: string | undefined) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return deck === undefined
+        ? undefined
+        : view.station.decks.get(deck)?.elevationM;
     },
     beamClip(
       shipRoot: TransformNode,

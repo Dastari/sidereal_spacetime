@@ -16,7 +16,18 @@ export const STEP = {
   overlap: 0.02,
 };
 export const stairCount = (rise: number) => Math.ceil(rise / 0.18);
+/** Height below which an unlinked walker boards a flight at its foot instead of walking underneath. */
+export const STAIR_BOARD_RISE_M = 1;
 export type StairLoad = "standing" | "crouched" | "loaded";
+/** Which clearance envelope a person needs under stairs, shared by server and client. */
+export function stairLoadOf(state: {
+  carryingCrate?: boolean;
+  crouched?: boolean;
+  aiming?: boolean;
+}): StairLoad {
+  if (state.carryingCrate) return "loaded";
+  return state.crouched && !state.aiming ? "crouched" : "standing";
+}
 const clear = {
   standing: BODY_HEIGHT_M.standing + 0.15,
   crouched: BODY_HEIGHT_M.crouched + 0.15,

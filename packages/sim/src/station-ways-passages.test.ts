@@ -14,11 +14,14 @@ import {
 import { OPPOSITE, rectSide, stationGantries } from "./gantry";
 import { OUT } from "./station-rails";
 import { createStationFooting } from "./station-ways-client";
-import { stairAxis } from "./station-stairs";
+import { stairAxis, stairLoadOf } from "./station-stairs";
 import { walkableNear } from "./station-round-ways";
-import { clearLine } from "./watch-sight";
-import { castPrefabBeam } from "./prefab-beam";
+import { clearLine, seenFan, SIGHT, STANDING_M } from "./watch-sight";
+import { beamAround, cameraEyes } from "./station-cameras";
+import { BEAM_HEIGHT_M, castPrefabBeam } from "./prefab-beam";
+import { castCharacterBeam, characterBeamTarget } from "./combat-damage";
 import {
+  castStationBeam,
   stationHeadroom,
   stationBeamModel,
   freeStationSpot,
@@ -343,8 +346,8 @@ it("every open flight has a second, level walk, with the same escape on the serv
               link.id,
             ).z,
           ).toBeCloseTo(foot + rise * fraction);
-          // Reconnecting on the same spot with a different saved link,
-          // then receiving a late floor row, cannot drop the climber.
+          // A late row within the lag window keeps predicted footing, while a
+          // server correction after LAG_S is accepted in either direction.
           const above = { deck, linkId: link.id };
           const shown = { x: here[0], y: here[1] };
           client.settle(station, live, "climber", above, shown, 0n);
@@ -356,8 +359,23 @@ it("every open flight has a second, level walk, with the same escape on the serv
               { deck, linkId: "" },
               shown,
               0n,
-              2,
+              0.5,
             ).linkId,
+          ).toBe(link.id);
+          expect(
+            client.settle(
+              station,
+              live,
+              "climber",
+              { deck, linkId: "" },
+              shown,
+              0n,
+              1.5,
+            ).linkId,
+          ).toBe("");
+          expect(
+            client.settle(station, live, "climber", above, shown, 0n, 2.0)
+              .linkId,
           ).toBe(link.id);
           expect(walk(at(0, width / 2))).toBe(false);
           expect(walk(centre)).toBe(true);
@@ -389,4 +407,143 @@ it("crouching, standing and carrying a crate need successively more room, but on
   expect(ray(70).kind).toBe("none");
   expect(ray(66).targetId).toMatch(/^stair:/);
   expect(ray(70, 0.75).targetId).toMatch(/^stair:/);
+});
+
+it("client and server share one clearance, beam and sight rule across stairs and gantries", () => {
+  const station = stationStructure("keystone", 3)!,
+    model1 = stationBeamModel(station, 1, { doors: new Set() })!,
+    model2 = stationBeamModel(station, 2, { doors: new Set() })!,
+    model3 = stationBeamModel(station, 3, { doors: new Set() })!;
+  // Shared standing / crouched / loaded rule.
+  const loadRows: readonly [Parameters<typeof stairLoadOf>[0], string][] = [
+    [{}, "standing"],
+    [{ crouched: true }, "crouched"],
+    [{ crouched: true, aiming: true }, "standing"],
+    [{ carryingCrate: true }, "loaded"],
+    [{ carryingCrate: true, crouched: true }, "loaded"],
+  ];
+  for (const [state, expected] of loadRows)
+    expect(stairLoadOf(state)).toBe(expected);
+
+  // Structure & character shots: server and client call the same sim helpers.
+  const beamRows: readonly {
+    name: string;
+    server: unknown;
+    client: unknown;
+    expected: unknown;
+  }[] = [
+    {
+      name: "under high steps is clear",
+      server: castStationBeam(model2, [121, 70], -Math.PI / 2, 4, 0, 0, 0).kind,
+      client: castStationBeam(model2, [121, 70], -Math.PI / 2, 4, 0, 0, 0).kind,
+      expected: "none",
+    },
+    {
+      name: "low steps block level shot",
+      server: castStationBeam(model2, [121, 66], -Math.PI / 2, 4, 0, 0, 0).kind,
+      client: castStationBeam(model2, [121, 66], -Math.PI / 2, 4, 0, 0, 0).kind,
+      expected: "object",
+    },
+    {
+      name: "upper-half stair on deck 3 stays above closed floor (same as pre-PR)",
+      server: castStationBeam(model3, [118, 69], 0, 10, 2.75, 5, 0).kind,
+      client: castStationBeam(
+        model3,
+        [118, 69],
+        0,
+        10,
+        2.75 + BEAM_HEIGHT_M - BEAM_HEIGHT_M,
+        5,
+        0,
+      ).kind,
+      expected: "none",
+    },
+    {
+      name: "level shot under stair misses climber on lower steps",
+      server: castCharacterBeam(
+        [118, 64],
+        0,
+        10,
+        [characterBeamTarget("c", 118, 67, 1.7, 2.2, 0, 0)],
+        0.3,
+        0,
+      ),
+      client: castCharacterBeam(
+        [118, 64],
+        0,
+        10,
+        [characterBeamTarget("c", 118, 67, 1.7, 2.2, 0, 0)],
+        0.3,
+        0,
+      ),
+      expected: undefined,
+    },
+    {
+      name: "planar beam (rise undefined) ignores vertical bounds symmetrically",
+      server: castCharacterBeam(
+        [118, 64],
+        0,
+        10,
+        [{ id: "low", x: 118, y: 67, topM: -0.65, bottomM: -2.4 }],
+        0.3,
+        undefined,
+      )?.id,
+      client: castCharacterBeam(
+        [118, 64],
+        0,
+        10,
+        [{ id: "low", x: 118, y: 67, topM: -0.65, bottomM: -2.4 }],
+        0.3,
+        0,
+      ),
+      expected: undefined,
+    },
+  ];
+  for (const row of beamRows) {
+    if (row.name.startsWith("planar")) {
+      expect(row.server, row.name).toBe("low");
+      expect(row.client, row.name).toBeUndefined();
+    } else {
+      expect(row.server, row.name).toEqual(row.expected);
+      expect(row.client, row.name).toEqual(row.server);
+    }
+  }
+  // Upper deck has no negative-height stair cover; gantry floor blocks vertical sight.
+  expect(model3.groups).toBeUndefined();
+  expect(
+    clearLine(model1, { x: 118, y: 44 }, 1.6, { x: 118, y: 44 }, 4.6),
+  ).toBe(false);
+  // Camera cone never marks a spot safe that clearLine sees (cam-lounge-1 under l5-stair-12).
+  const cam = cameraEyes(station).get("cam-lounge-1")!;
+  const near = beamAround(model2, cam.x, cam.y, SIGHT.camera.rangeM);
+  const from = cam.yaw - cam.swing - SIGHT.camera.halfAngle,
+    to = cam.yaw + cam.swing + SIGHT.camera.halfAngle,
+    rays = 64,
+    steps = 32,
+    rangeM = SIGHT.camera.rangeM;
+  const fan = seenFan(
+    near,
+    { x: cam.x, y: cam.y, eyeM: SIGHT.camera.eyeM },
+    { from, to, rays, steps, rangeM },
+    STANDING_M,
+  );
+  let falseSafe = 0;
+  for (let r = 0; r < rays; r++) {
+    const a = from + ((to - from) * r) / (rays - 1);
+    for (let s = 0; s < steps; s++) {
+      if (fan[r * steps + s] !== 0) continue;
+      const d = ((s + 0.5) * rangeM) / steps;
+      if (
+        clearLine(
+          near,
+          cam,
+          SIGHT.camera.eyeM,
+          { x: cam.x + Math.sin(a) * d, y: cam.y + Math.cos(a) * d },
+          STANDING_M,
+        )
+      )
+        falseSafe++;
+    }
+  }
+  expect(falseSafe).toBe(0);
 });

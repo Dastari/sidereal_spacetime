@@ -14,9 +14,11 @@ import { stationWaysOf, wingPlace } from "./station-ways-passages";
 import { stairAxis, stairSolids, type StairLoad } from "./station-stairs";
 import { gantryPace, stationGantries, type GantryModel } from "./gantry";
 import {
+  BEAM_HEIGHT_M,
   FLOOR_TOP_M,
   type BeamObject,
   beamHeightBand,
+  castPrefabBeam,
   type PrefabBeamModel,
 } from "./prefab-beam";
 import {
@@ -319,10 +321,11 @@ export const stationOpeningOpen = (
   (stationOpeningAlwaysOpen(opening.kind) || passages.doors.has(opening.id));
 
 type FlightGroups = NonNullable<PrefabBeamModel["groups"]>;
-const metal = new WeakMap<CompiledStationDeck, FlightGroups>();
+const metal = new WeakMap<CompiledStationDeck, FlightGroups | undefined>();
+/** Thickness of a gantry walkway plate/grate (station_furnish/gantry.py). */
+const GANTRY_FLOOR_THICK_M = 0.13;
 function stairCover(station: CompiledStation, deck: CompiledStationDeck) {
-  const known = metal.get(deck);
-  if (known) return known;
+  if (metal.has(deck)) return metal.get(deck);
   const parts: FlightGroups = [];
   function add(id: string, wingId: string, base: number) {
     const wing = station.plan.wings.find((w) => w.id === wingId)!;
@@ -365,19 +368,20 @@ function stairCover(station: CompiledStation, deck: CompiledStationDeck) {
   for (const {
     link,
     lower,
-    upper,
     rise,
     run,
     margins,
   } of ways.stairs.values()) {
-    if (deck.deck !== lower && deck.deck !== upper) continue;
+    // Only the lower deck needs overhead stair metal (for people standing under
+    // or climbing the lower half). Upper decks behave identically to before.
+    if (deck.deck !== lower) continue;
     stairSolids(
       link.rect,
       link.up!,
       rise,
       run,
       false,
-      add(link.id, link.wing, deck.deck === lower ? 0 : -rise),
+      add(link.id, link.wing, 0),
       margins,
     );
   }
@@ -393,9 +397,56 @@ function stairCover(station: CompiledStation, deck: CompiledStationDeck) {
           true,
           add(gantry.id, gantry.wing, 0),
         );
+    if (gantry.floors.length) {
+      const put = add(gantry.id + ":floor", gantry.wing, 0);
+      for (const [x0, y0, x1, y1] of gantry.floors)
+        put(
+          [
+            [x0, y0],
+            [x1, y0],
+            [x1, y1],
+            [x0, y1],
+          ],
+          gantry.heightM - GANTRY_FLOOR_THICK_M,
+          gantry.heightM,
+        );
+    }
   }
-  metal.set(deck, parts);
-  return parts;
+  const result = parts.length ? parts : undefined;
+  metal.set(deck, result);
+  return result;
+}
+
+/** Height above the deck floor where a handheld station shot starts.
+ * Clamped to the deck floor so upper-half stair shots never dip below a closed deck slab. */
+export function stationBeamStartM(
+  shooterFeetZ: number,
+  deckElevationM: number,
+  muzzleHeightM = BEAM_HEIGHT_M,
+): number {
+  return muzzleHeightM + Math.max(0, shooterFeetZ - deckElevationM);
+}
+
+/** Cast a handheld shot against a station deck's walls, doors, blockers and lower-deck stairs.
+ * Shared by server impact resolution and client laser clipping. */
+export function castStationBeam(
+  model: PrefabBeamModel,
+  origin: readonly [number, number],
+  angle: number,
+  rangeM: number,
+  shooterFeetZ: number,
+  deckElevationM: number,
+  slope = 0,
+  muzzleHeightM = BEAM_HEIGHT_M,
+) {
+  return castPrefabBeam(
+    model,
+    origin,
+    angle,
+    rangeM,
+    stationBeamStartM(shooterFeetZ, deckElevationM, muzzleHeightM),
+    slope,
+  );
 }
 
 /** Handheld shots stop at full-height walls and closed doors, and at fixtures
@@ -488,6 +539,55 @@ export function stationHeadroom(
 ) {
   return stationSupport(station, at, load, radius) === true;
 }
+const overheadBoxes = new WeakMap<
+  CompiledStation,
+  Map<number, [number, number, number, number][]>
+>();
+function deckOverheadBoxes(station: CompiledStation, deck: number) {
+  let byDeck = overheadBoxes.get(station);
+  if (!byDeck) {
+    byDeck = new Map();
+    const ways = stationWaysOf(station);
+    const push = (
+      d: number,
+      wingId: string,
+      rect: readonly [number, number, number, number],
+    ) => {
+      const wing = station.plan.wings.find((w) => w.id === wingId)!;
+      const [x0, y0, x1, y1] = rect;
+      let a = Infinity,
+        b = Infinity,
+        c = -Infinity,
+        e = -Infinity;
+      const corners: StationPoint[] = [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+      ];
+      for (const p of corners) {
+        const [px, py] = wingToStation(wing, p);
+        if (px < a) a = px;
+        if (py < b) b = py;
+        if (px > c) c = px;
+        if (py > e) e = py;
+      }
+      const pad = STATION_BODY_RADIUS_M + 0.5;
+      const list = byDeck!.get(d) ?? [];
+      list.push([a - pad, b - pad, c + pad, e + pad]);
+      byDeck!.set(d, list);
+    };
+    for (const s of ways.stairs.values()) {
+      push(s.lower, s.link.wing, s.link.rect);
+      push(s.upper, s.link.wing, s.link.rect);
+    }
+    for (const { gantry } of ways.gantries.values())
+      for (const s of gantry.stairs) push(gantry.deck, gantry.wing, s.rect);
+    overheadBoxes.set(station, byDeck);
+  }
+  return byDeck.get(deck);
+}
+
 /** A free floor wins over any flight above it. Only an explicit placement
  * on the low steps or at the upper opening can start on a tread. */
 function stationSupport(
@@ -496,8 +596,24 @@ function stationSupport(
   load: StairLoad,
   radius: number,
 ) {
+  const boxes = deckOverheadBoxes(station, at.deck);
+  if (!boxes) return true;
+  const extra = Math.max(0, radius - STATION_BODY_RADIUS_M);
+  let nearBox = false;
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i]!;
+    if (
+      at.x >= b[0] - extra &&
+      at.x <= b[2] + extra &&
+      at.y >= b[1] - extra &&
+      at.y <= b[3] + extra
+    ) {
+      nearBox = true;
+      break;
+    }
+  }
+  if (!nearBox) return true;
   const ways = stationWaysOf(station);
-  if (!ways.stairs.size && !ways.gantries.size) return true;
   const place = wingPlace(station, at);
   if (!place) return true;
   const { wing, deck, x, y } = place;

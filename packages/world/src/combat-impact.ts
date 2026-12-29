@@ -17,7 +17,6 @@ import type world from "./index";
 import { sharedShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import {
-  BEAM_HEIGHT_M,
   castBeamWithShips,
   castPrefabBeam,
   castSegmentBeam,
@@ -28,6 +27,7 @@ import {
   type BeamShipTarget,
   type PrefabBeamModel,
 } from "@sidereal/sim/prefab-beam";
+import { castStationBeam } from "@sidereal/sim/station-walk";
 import {
   constructionCollision,
   instancePrefabOrigin,
@@ -211,12 +211,13 @@ export function resolveStructureImpact(
   });
   const station = stationShotModel(ctx, actor);
   if (station)
-    return castPrefabBeam(
+    return castStationBeam(
       station.model,
       origin,
       angle,
       rangeM,
-      BEAM_HEIGHT_M + station.offset,
+      station.feetZ,
+      station.deckElevationM,
       slope,
     );
   const instance = ctx.db.constructionInstance.id.find(actor.shipId);

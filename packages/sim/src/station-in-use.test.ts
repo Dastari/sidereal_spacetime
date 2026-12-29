@@ -259,3 +259,44 @@ test("who is up on a walkway keeps only that walkway from changing", () => {
     whyNotInUse(before, compile({ ...KEYSTONE_PLAN, gantries: rest }), up),
   ).toBe("Ana is on a walkway that changes. They have to come down first");
 });
+
+test("a station revision cannot place stairs onto a person", () => {
+  const after = compileStation(KEYSTONE_PLAN, furnishOf(KEYSTONE_PLAN)),
+    before = compileStation(
+      {
+        ...KEYSTONE_PLAN,
+        links: KEYSTONE_PLAN.links.filter((l) => l.id !== "l1-stair-1"),
+      },
+      furnishOf(KEYSTONE_PLAN),
+    ),
+    use = (people: StationUse["people"]): StationUse => ({
+      people,
+      outside: [],
+      ships: [],
+      lines: [],
+      things: [],
+    });
+  // Standing under the low steps, carrying a crate in standing-only clearance,
+  // or crouched where standing room disappears: all refused.
+  expect(
+    whyNotInUse(before, after, use([{ name: "Alice", deck: 2, x: 118, y: 65 }])),
+  ).toMatch("Alice is where stairs will be");
+  expect(
+    whyNotInUse(
+      before,
+      after,
+      use([{ name: "Alice", deck: 2, x: 118, y: 68.5, load: "loaded" }]),
+    ),
+  ).toMatch("Alice is where stairs will be");
+  expect(
+    whyNotInUse(
+      before,
+      after,
+      use([{ name: "Alice", deck: 2, x: 118, y: 67.5, load: "crouched" }]),
+    ),
+  ).toMatch("Alice is where stairs will be");
+  // Under the high end with full standing headroom: allowed.
+  expect(
+    whyNotInUse(before, after, use([{ name: "Alice", deck: 2, x: 118, y: 70 }])),
+  ).toBeUndefined();
+});

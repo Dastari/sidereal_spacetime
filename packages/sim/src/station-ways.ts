@@ -20,8 +20,19 @@ import {
 } from "@sidereal/content/station-plan";
 import { stationGateRed, type StationGateState } from "./station-checkpoint";
 import type { DeckColliderSegment } from "./construction-collision";
-export { STEP, stairCount, type StairLoad } from "./station-stairs";
-import { stairBarriers, stairCount, type StairLoad } from "./station-stairs";
+export {
+  STAIR_BOARD_RISE_M,
+  STEP,
+  stairCount,
+  stairLoadOf,
+  type StairLoad,
+} from "./station-stairs";
+import {
+  STAIR_BOARD_RISE_M,
+  stairBarriers,
+  stairCount,
+  type StairLoad,
+} from "./station-stairs";
 import { RAIL_HALF_M, stairSide } from "./station-rails";
 import {
   stationDockDeck,
@@ -674,7 +685,7 @@ export function stationStairPace(
 ) {
   if (!within(x, y, stair.link.rect)) return 1;
   const progress = stairProgress(stair, x, y);
-  if (!riding && progress * stair.rise > 1) return 1;
+  if (!riding && progress * stair.rise > STAIR_BOARD_RISE_M) return 1;
   const s = progress * stair.run,
     inside = Math.min(s, stair.run - s) / STAIR_PACE_EASE_M;
   return 1 - (1 - STAIR_PACE) * Math.max(0, Math.min(1, inside));
@@ -698,7 +709,7 @@ export function settleStationPlace(
       if (
         place.deck === stair.lower &&
         place.link !== stair.link.id &&
-        progress * stair.rise > 1
+        progress * stair.rise > STAIR_BOARD_RISE_M
       )
         continue;
       const deck = progress < 0.5 ? stair.lower : stair.upper;

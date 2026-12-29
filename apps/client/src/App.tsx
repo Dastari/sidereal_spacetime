@@ -8572,6 +8572,7 @@ export default function App({
       combat: {
         drawn: combatEnabled,
         active: combatEnabled && localStanceActive,
+        aiming: !!combat?.aimActive,
         presentation: "scoped",
         angle:
           evaView && evaShipPose
@@ -10129,10 +10130,17 @@ export default function App({
       sendAim: (active, angle) => {
         const current = connection.current;
         if (!current?.isActive || !live.current.ready) return Promise.resolve();
-        return current.reducers.setCombatAim({
-          active,
-          angle,
-        });
+        return current.reducers
+          .setCombatAim({
+            active,
+            angle,
+          })
+          .catch((error: unknown) => {
+            // If the server rejects raising a weapon while crouched (e.g. under low
+            // stairs), drop the local combat toggle so predicted stance stays aligned.
+            if (active && live.current.crouched) setCombatEnabled(false);
+            throw error;
+          });
       },
       fire: (itemId, expectedRevision, aimAngle) => {
         const reducers = connection.current!.reducers;
