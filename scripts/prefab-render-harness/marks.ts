@@ -7,10 +7,11 @@ import "./station-room";
 import { compareWays } from "./marks-compare";
 import { film } from "./marks-film";
 import type { Scene } from "@babylonjs/core/scene";
-import { RawTexture2DArray } from "@babylonjs/core/Materials/Textures/rawTexture2DArray";
+import { EngineStore } from "@babylonjs/core/Engines/engineStore";
 import { Ray } from "@babylonjs/core/Culling/ray";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { setEconomyFactors } from "@sidereal/content/economy-factors";
 import {
   SURFACE_MATERIALS,
   surfaceRow,
@@ -58,13 +59,16 @@ const page = window as unknown as {
   __marksReady?: boolean;
   __marks?: unknown;
 };
+// Here the address stands for the setting of the server.
+if (new URLSearchParams(location.search).get("marks") === "1")
+  setEconomyFactors({ "setting:battle-marks:enabled": { price: 2 } });
 /** The pictures are fetched after the first one of the game. */
-let pictures = false;
-const { update } = RawTexture2DArray.prototype;
-RawTexture2DArray.prototype.update = function (data) {
-  update.call(this, data);
-  if (this.name === "mark-pictures") pictures = true;
-};
+const pictures = () =>
+  EngineStore.Instances.some(({ scenes }) =>
+    scenes.some(({ textures }) =>
+      textures.some(({ name }) => name === "mark-pictures"),
+    ),
+  );
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 function block(at: readonly number[], size: readonly number[], round: number) {
@@ -228,8 +232,9 @@ async function main() {
     } = {},
   ) {
     if (!store) {
-      const { layers, size: points } = await loadRelief(512);
-      store = new SurfaceStore(scene, layers, points);
+      const relief = await loadRelief(512);
+      store = new SurfaceStore(scene, 512);
+      store.fill(relief);
       store.place(0, at[2]);
     }
     plates?.dispose();
@@ -402,7 +407,7 @@ async function main() {
     ...{ meet, add, wall },
     /** After the first `look`: the pictures of the marks are there. */
     async loaded() {
-      for (let i = 0; !pictures; i++) {
+      for (let i = 0; !pictures(); i++) {
         if (i > 300) throw Error("The pictures of the marks did not come");
         page.__kit.tick(33);
         await wait(200);

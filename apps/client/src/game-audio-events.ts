@@ -21,7 +21,7 @@ import type {
   StationMoment,
 } from "@sidereal/render";
 import type { WeaponEvent } from "@sidereal/render/weapon-events";
-import { marksWanted, onShards } from "@sidereal/render/glass-shards";
+import { onShards } from "@sidereal/render/glass-shards";
 import { hasHood } from "@sidereal/sim/structure/from-ship";
 import type { AmbienceMusic } from "@sidereal/content/ambience";
 import { findCrewItem } from "@sidereal/content/crew-items";
@@ -410,9 +410,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     };
   }
   const glassLies = (s: SceneState, x: number, y: number) =>
-    !!s.surfaceDamage?.length &&
-    marksWanted() &&
-    onShards(s.surfaceDamage, x, y);
+    !!s.surfaceDamage?.length && onShards(s.surfaceDamage, x, y);
   /** Everybody the server shows walks audibly; whom it hides stays silent. */
   function stepsOfOthers(s: SceneState) {
     const steps: {
@@ -654,7 +652,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       soon.push("step", "vault", "crouch", "stand", "hurt", "pickup", "equip");
       if (cabin?.hasCarpets) soon.push("soft-carpet");
       // From the first star on: nobody waits for a file when the pane gives way.
-      if (s.surfaceDamage?.some((row) => row.panes.length) && marksWanted())
+      if (s.surfaceDamage?.some((row) => row.panes.length))
         soon.push(
           "pane-crack",
           s.stationWays ? "pane-burst-tempered" : "pane-burst-laminated",

@@ -4,10 +4,10 @@
  */
 import type { SurfaceMaterialId } from "./surface-materials";
 
-/** Rooms where people work on their feet have a deck with grips. Everywhere else the floor is smooth.
- * Owner, 2026-12-29: "Grip pattern only in corridors, holds and engine rooms". */
+/** Owner, 2026-12-29: "Grip pattern only in corridors, holds and engine rooms". Everywhere else, workshops and
+ * airlocks too, the floor is smooth. `utility` is the engine room of the earlier Wayfarer. */
 export const hasGrips = (room: string | null | undefined) =>
-  /^(corridor|hall|cargo|hold|utility|engine|engineering|reactor|workshop|machinery|hangar|airlock)\b/i.test(
+  /^(corridor|hall|cargo|hold|utility|engine|engineering|reactor|machinery)\b/i.test(
     (room ?? "").replace(/[_:-].*$/, ""),
   );
 

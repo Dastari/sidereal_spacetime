@@ -1,11 +1,6 @@
 /** (#3024, #3025) What the sounds need to know of marks and broken glass. Without anything of the renderer. */
 import type { DamageRow } from "./from-server";
 
-/** Only `?marks=1` in the address asks for it, until it is switched on for everybody. */
-export const marksWanted = (
-  search: string | undefined = globalThis.location?.search,
-) => new URLSearchParams(search ?? "").get("marks") === "1";
-
 /** Seconds that the pieces of a pane lie on the floor, and in which the last of them are swept away. */
 export const LIE_S = 45,
   SWEEP_S = 12;

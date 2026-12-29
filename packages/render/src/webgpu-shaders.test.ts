@@ -411,15 +411,13 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
   it("compiles marks of hits in walls and glass, and the pieces of a pane", async () => {
     const scene = sceneWithCamera();
     createSeePlayer(scene);
-    const layers = new Uint8Array(0),
-      marks = createSurfaceMarks(scene, {
+    const marks = createSurfaceMarks(scene, {
         size: 128,
-        load: async () => ({ size: 128, count: 0, layers }),
+        load: async () => ({ size: 128, layers: [] }),
       }),
       station = new TransformNode("station", scene),
       wall = new PBRMaterial("wall", scene),
       glass = new PBRMaterial("glass", scene);
-    marks.pictures.atlas.update = () => {};
     glass.alpha = 0.3;
     for (const paint of [wall, glass]) {
       const mesh = setMeshRole(CreateBox(paint.name, {}, scene), "wall");
@@ -427,6 +425,7 @@ describe.each([false, true])("WebGPU native WGSL %s", (native) => {
       mesh.parent = station;
     }
     await marks.load();
+    marks.update();
     const defines = async () => {
         const texts: string[] = [];
         scene.incrementRenderId();

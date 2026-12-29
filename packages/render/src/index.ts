@@ -1,4 +1,5 @@
 import { homePadId } from "@sidereal/content/home-pad";
+import { BATTLE_MARKS } from "@sidereal/content/battle-marks";
 import { visiblePipelines } from "./visible-pipelines";
 import { createRosterArrivals, type ArrivalCue } from "./roster-arrivals";
 import { qualitySession } from "./quality-session";
@@ -250,7 +251,6 @@ import {
   createSurfaceMarks,
   burstWindows,
   createDamageOnScene,
-  marksWanted,
   shipPaneOf,
   type DamageRow,
   type PaneMoment,
@@ -1142,14 +1142,13 @@ async function buildWorld(
   const appearances = createAppearFades(scene),
     seePlayer = createSeePlayer(scene),
     shipLamps = createShipLamps(scene),
-    // Hits that stay (#3024), switched off until the owner has seen them.
-    surfaceMarks = marksWanted()
-      ? createSurfaceMarks(scene, {
-          deep: renderQuality.plastic,
-          // Phones and modest machines begin with one of these two.
-          size: ["low", "medium"].includes(renderQuality.preset) ? 128 : 256,
-        })
-      : undefined,
+    // Hits that stay (#3024). The setting of the server says whether there are any.
+    surfaceMarks = createSurfaceMarks(scene, {
+      deep: renderQuality.plastic,
+      // Phones and modest machines begin with one of these two.
+      size: ["low", "medium"].includes(renderQuality.preset) ? 128 : 256,
+    }),
+    marksOn = () => !!BATTLE_MARKS.enabled || !!state.surfaceDamage?.length,
     lampSources = createShipLampSources(),
     shipArea = createShipArea(),
     buildArea = createShipArea();
@@ -2729,7 +2728,7 @@ async function buildWorld(
         timeScale: presentationScale,
         onEvent: (event) => state.weaponAudio?.(event),
         wall: wallAhead,
-        marksStay: !!surfaceMarks,
+        marksStay: marksOn,
       })
     : undefined;
   const tornMachines =
@@ -3330,25 +3329,23 @@ async function buildWorld(
     crouched: state.crouched,
   });
   /** The hits that the server keeps, on the place the player is in and on the hulls in sight. */
-  const showDamage =
-    surfaceMarks &&
-    createDamageOnScene(surfaceMarks, {
-      onPane: (moment) => state.paneAudio?.(moment),
-      floorOf: (deckId) =>
-        stationVessel ? stationVessel.floorOf(deckId) : walkingElevation,
-      paneOf: (deckId, on, id) =>
-        stationVessel
-          ? stationVessel.windowOf(deckId, id)
-          : prefabBinding && shipPaneOf(prefabBinding, on, id, shipRoot),
-      surface: (deckId, ...hit) =>
-        stationVessel
-          ? stationVessel.surface(deckId, ...hit)
-          : prefabBeamClip?.surface(...hit),
-      nodeOf: (id, inside) =>
-        inside || id === state.mountShipId
-          ? shipRoot
-          : remoteShips?.activationTarget(id)?.root,
-    });
+  const showDamage = createDamageOnScene(surfaceMarks, {
+    onPane: (moment) => state.paneAudio?.(moment),
+    floorOf: (deckId) =>
+      stationVessel ? stationVessel.floorOf(deckId) : walkingElevation,
+    paneOf: (deckId, on, id) =>
+      stationVessel
+        ? stationVessel.windowOf(deckId, id)
+        : prefabBinding && shipPaneOf(prefabBinding, on, id, shipRoot),
+    surface: (deckId, ...hit) =>
+      stationVessel
+        ? stationVessel.surface(deckId, ...hit)
+        : prefabBeamClip?.surface(...hit),
+    nodeOf: (id, inside) =>
+      inside || id === state.mountShipId
+        ? shipRoot
+        : remoteShips?.activationTarget(id)?.root,
+  });
   let marksShown: SceneState["surfaceMarks"],
     panesShown: SceneState["breakingPanes"];
   let firstFrame = true;
@@ -5122,12 +5119,12 @@ async function buildWorld(
       pixelsPerM(),
     );
     salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
-    if (!firstFrame) void surfaceMarks?.load(shipRoot);
-    if (state.surfaceDamage) showDamage?.(state.surfaceDamage);
-    surfaceMarks?.panes.update(Date.now(), ({ middle, way }) =>
+    if (!firstFrame && marksOn()) void surfaceMarks.load(shipRoot);
+    if (state.surfaceDamage) showDamage(state.surfaceDamage);
+    surfaceMarks.panes.update(Date.now(), ({ middle, way }) =>
       stationVessel?.pane(middle, way),
     );
-    if (surfaceMarks?.update() || surfaceMarks?.panes.inSight)
+    if (surfaceMarks.update() || surfaceMarks.panes.inSight)
       fastSnapshot?.invalidate();
     if (showSensorPings()) {
       fastSnapshot?.invalidate();
@@ -7210,10 +7207,7 @@ async function buildWorld(
       abilityFx.sync(next.abilityCues ?? []);
       placedGear.sync(next.interior ? (next.placedGear ?? []) : []);
       partMark.sync(next.abilityCues ?? []);
-      if (
-        surfaceMarks &&
-        (next.surfaceMarks !== marksShown || next.breakingPanes !== panesShown)
-      )
+      if (next.surfaceMarks !== marksShown || next.breakingPanes !== panesShown)
         surfaceMarks.show(
           (marksShown = next.surfaceMarks) ?? [],
           () => shipRoot,

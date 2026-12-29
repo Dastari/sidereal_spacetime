@@ -2,8 +2,8 @@
  * (#3024) Marks of hits that stay: dents, chips, holes and cracks with depth, a set of pictures for each material.
  * The server keeps which there are; this draws them inside of the materials of walls, floors and hulls.
  *
- * Switched off until the owner has seen it: only `?marks=1` in the address asks for it. Without that nothing is
- * loaded and no shader changes.
+ * The setting of the server alone (`BATTLE_MARKS.enabled`) says whether there are any. Until it does or a row comes,
+ * nothing is loaded and no shader changes.
  */
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { RegisterMaterialPlugin } from "@babylonjs/core/Materials/materialPluginManager";
@@ -15,6 +15,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { SurfaceMaterialId } from "@sidereal/content/surface-materials";
 import { shareWithScene } from "../scene-block";
 import { loadLayers } from "../surface/relief-file";
+import { putLayer } from "../surface/surface-plugin";
 import { FADE_S } from "./code";
 import {
   FRAMES,
@@ -44,7 +45,6 @@ export {
   type PaneMoment,
 } from "./on-scene";
 export type { PaneNow } from "./panes";
-export { marksWanted } from "./shards";
 
 /** A hit as the server keeps it, on what it was found to be made of. */
 export interface SurfaceMark {
@@ -94,18 +94,24 @@ export function createSurfaceMarks(
   } = {},
 ) {
   const data = new RawTexture(
-      new Uint16Array(WIDE * TALL * 4),
-      WIDE,
-      TALL,
-      Constants.TEXTUREFORMAT_RGBA,
-      scene,
-      false,
-      false,
-      Texture.NEAREST_SAMPLINGMODE,
-      Constants.TEXTURETYPE_HALF_FLOAT,
-    ),
-    // Only the place for it: the pictures come when the game is on the screen.
-    atlas = new RawTexture2DArray(
+    new Uint16Array(WIDE * TALL * 4),
+    WIDE,
+    TALL,
+    Constants.TEXTUREFORMAT_RGBA,
+    scene,
+    false,
+    false,
+    Texture.NEAREST_SAMPLINGMODE,
+    Constants.TEXTURETYPE_HALF_FLOAT,
+  );
+  data.name = "mark-data";
+  const asked: MarkPictures["asked"] = new WeakMap(),
+    pieces = createMarkedPieces(scene, asked),
+    pictures: MarkPictures = { data, deep, asked };
+  systems.set(scene, pictures);
+  /** The place of the pictures on the graphics card, empty. */
+  const makeAtlas = () => {
+    const atlas = new RawTexture2DArray(
       null,
       size,
       size,
@@ -116,19 +122,18 @@ export function createSurfaceMarks(
       false,
       Texture.TRILINEAR_SAMPLINGMODE,
     );
-  data.name = "mark-data";
-  atlas.name = "mark-pictures";
-  atlas.wrapU = atlas.wrapV = Texture.WRAP_ADDRESSMODE;
-  atlas.anisotropicFilteringLevel = 4;
-  const asked: MarkPictures["asked"] = new WeakMap(),
-    pieces = createMarkedPieces(scene, asked);
-  systems.set(scene, { data, atlas, deep, asked });
+    atlas.wrapU = atlas.wrapV = Texture.WRAP_ADDRESSMODE;
+    atlas.anisotropicFilteringLevel = 4;
+    return atlas;
+  };
   let step = 0,
     /** The step that the last picture was drawn with. */
     told = 0,
     now = 0,
     loaded: Promise<void> | undefined,
     ready = false,
+    /** Brings the next picture to the graphics card, one in each frame. */
+    fill: (() => void) | undefined,
     grid: MarkGrid | undefined,
     /** Until when the picture changes by itself: something cools or fades. */
     busyUntil = 0,
@@ -178,9 +183,9 @@ export function createSurfaceMarks(
     step: () => step,
   });
   RegisterMaterialPlugin(PLUGIN, (material) => {
-    const pictures = systems.get(material.getScene());
-    return pictures && material.getClassName() === "PBRMaterial"
-      ? new SurfaceMarksPlugin(material, pictures)
+    const of = systems.get(material.getScene());
+    return of && material.getClassName() === "PBRMaterial"
+      ? new SurfaceMarksPlugin(material, of)
       : null;
   });
   scene.onDisposeObservable.addOnce(() => systems.delete(scene));
@@ -193,17 +198,23 @@ export function createSurfaceMarks(
     );
   const places = new WeakMap<TransformNode, Float32Array>();
   return {
-    pictures: { data, atlas },
-    /** Fetches the pictures. Call it when the first picture of the game is shown. */
+    /** Fetches the pictures. Call it when the first picture of the game is shown and marks are switched on. */
     load: (root?: TransformNode) =>
       (loaded ??= load(size)
         .then(({ layers }) => {
           if (scene.isDisposed) return;
-          atlas.update(layers);
-          ready = true;
-          step++;
-          carry();
-          if (root && !root.isDisposed()) panes.prepare(root);
+          const atlas = (pictures.atlas = makeAtlas());
+          let next = 0;
+          fill = () => {
+            const layer = layers[next];
+            if (layer) return putLayer(atlas, next++, size, layer);
+            fill = undefined;
+            atlas.name = "mark-pictures";
+            ready = true;
+            step++;
+            carry();
+            if (root && !root.isDisposed()) panes.prepare(root);
+          };
         })
         .catch((error) => console.warn("Hits leave no marks", error))),
     /** All marks that this player knows, and the node that each ship or station hangs from. Call it only when
@@ -266,6 +277,7 @@ export function createSurfaceMarks(
     /** Each frame, after ships have moved: costs nothing while they lie still and nothing cools or fades.
      * True when the picture changes. */
     update(ms = Date.now()) {
+      fill?.();
       if (!ready) return false;
       const at = seconds(ms);
       // Also when marks came: an old one that has long been cold must not glow again.

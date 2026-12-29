@@ -292,7 +292,7 @@ export interface FeelPlayerOptions {
   /** Level distance to the next wall, so that cases and broken parts stay on their side of it. */
   wall?: WallQuery;
   /** Hits stay where they are (#3024), so none of the marks that fade are drawn. */
-  marksStay?: boolean;
+  marksStay?: () => boolean;
 }
 
 /**
@@ -1004,7 +1004,7 @@ export function createFeelPlayer(
         },
         true,
       );
-    if (on.mark !== "none" && !options.marksStay) {
+    if (on.mark !== "none" && !options.marksStay?.()) {
       const mark =
         f.mark === "scorch"
           ? Shape.Scorch

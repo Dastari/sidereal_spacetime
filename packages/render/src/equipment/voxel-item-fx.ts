@@ -152,7 +152,7 @@ export function createVoxelFxPlayer(
     onEvent?: WeaponEventListener;
     /** Where loose pieces stop. */
     wall?: WallQuery;
-    marksStay?: boolean;
+    marksStay?: () => boolean;
   } = {},
 ) {
   const base = options.baseUrl ?? CREW_ITEM_CATALOG.assetBase;

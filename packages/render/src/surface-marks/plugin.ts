@@ -31,7 +31,8 @@ export interface Asked {
 }
 export interface MarkPictures {
   readonly data: BaseTexture;
-  readonly atlas: BaseTexture;
+  /** Not there until its file has come; nothing is asked to carry marks before. */
+  atlas?: BaseTexture;
   readonly deep: boolean;
   /** What a part of a mesh is drawn with; most have nothing. */
   readonly asked: WeakMap<SubMesh, Asked>;
@@ -158,9 +159,10 @@ export class SurfaceMarksPlugin extends MaterialPluginBase {
     _engine: AbstractEngine,
     part: SubMesh,
   ) {
-    if (!this.pictures.asked.get(part)?.marks) return;
-    buffer.setTexture("markData", this.pictures.data);
-    buffer.setTexture("markAtlas", this.pictures.atlas);
+    const { asked, data, atlas } = this.pictures;
+    if (!atlas || !asked.get(part)?.marks) return;
+    buffer.setTexture("markData", data);
+    buffer.setTexture("markAtlas", atlas);
   }
   override getCustomCode(type: string, language = ShaderLanguage.GLSL) {
     const gpu = language === ShaderLanguage.WGSL;
