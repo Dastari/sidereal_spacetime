@@ -1,3 +1,13 @@
+import { MAX_CHAT_LINKS, type ChatLink } from "@sidereal/content/chat-links";
+import { TALENTS } from "@sidereal/content/progression";
+import {
+  layoutLinkText,
+  drawLinkText,
+  drawLinkCard,
+  closeLinkCard,
+  linkTextHeight,
+} from "./talk/link-text";
+import type { TalkPart } from "./talk/view";
 import type { CanvasUI } from "./toolkit";
 import { overlaps, type Rect } from "./layout";
 import { palette } from "./toolkit";
@@ -21,6 +31,7 @@ export interface PlayerLine {
   own: boolean;
   speaker: string;
   sentMicros: bigint;
+  links?: readonly ChatLink[];
 }
 export interface ChatActions {
   invite?: (line: string) => void;
@@ -50,6 +61,26 @@ const field = "chat-message";
 const sentAt = (l: PlayerLine) => Number(l.sentMicros) / 1000;
 const matches = (filter: string, l: PlayerLine) =>
   filter === "all" || l.channel === filter || l.channel === "system";
+/** Cut the server's plain text only at server-provided offsets. Player prose is never reparsed. */
+function linkedParts(line: PlayerLine) {
+  const parts: TalkPart[] = [];
+  let at = 0;
+  for (const ref of line.links ?? []) {
+    const label = line.body.slice(ref.start, ref.end);
+    parts.push(line.body.slice(at, ref.start));
+    if (ref.kind === "skill") {
+      const node = TALENTS.find((n) => n.id === ref.id);
+      parts.push(node ? { label, link: { kind: "skill", node } } : label);
+    } else
+      parts.push({
+        label,
+        link: { kind: "item", definition: ref.definition, snapshot: ref },
+      });
+    at = ref.end;
+  }
+  parts.push(line.body.slice(at));
+  return parts;
+}
 export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
   const log = createChatLog(ui, "chat-history");
   let open = false,
@@ -62,10 +93,30 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     lines: PlayerLine[] = [],
     shown: ChatEntry[] = [],
     notes: PlayerLine[] = [];
+  // Keep instance keys out of the editable, spoken draft. Translate only labels inserted here.
+  const tokens = new Map<string, string>();
+  let drawCards: (() => void)[] = [];
+  function content(line: PlayerLine): ChatEntry["content"] {
+    if (!line.links?.length) return;
+    const parts = linkedParts(line);
+    let layout: ReturnType<typeof layoutLinkText>;
+    return (width) => {
+      if (layout?.width !== width)
+        layout = layoutLinkText(ui, parts, width, 16);
+      return {
+        height: linkTextHeight(layout),
+        draw(id, x, y, view) {
+          drawLinkText(ui, id, layout, x, y, Infinity, view);
+          drawCards.push(() => drawLinkCard(ui, id, layout.links));
+        },
+      };
+    };
+  }
   let serial = 0;
   let window: Rect | undefined, place: Rect | undefined;
   const unread = new Set<string>();
   const close = () => {
+    closeLinkCard(ui, "chat-history:");
     open = false;
     selected = undefined;
     ui.focus = "";
@@ -94,6 +145,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
         id: l.id,
         label: label(l),
         text: l.body,
+        content: content(l),
         color: color(l.channel),
         selectable: !!l.name && (!l.own || l.channel === "whisper"),
       }));
@@ -145,8 +197,22 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
       .reverse()
       .find((l) => l.channel === "whisper" && !l.own);
     const next = parseChat(draft, sending(), last, peer);
+    if (typeof next === "string") {
+      draft = "";
+      tokens.clear();
+      return note(next);
+    }
+    let count = 0;
+    next.body = next.body.replace(/\[[^\[\]]+\]/gu, (label) => {
+      const value = tokens.get(label);
+      if (value) count++;
+      return value ?? label;
+    });
+    if (count > MAX_CHAT_LINKS)
+      return note(`Send up to ${MAX_CHAT_LINKS} links at a time.`);
+    if (next.body.length > 1024) return note("Message too long.");
     draft = "";
-    if (typeof next === "string") return note(next);
+    tokens.clear();
     if (!next.body && ["say", "ship", "radio"].includes(next.channel))
       return pick(next.channel);
     if (!next.body && next.channel === "whisper")
@@ -158,6 +224,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
     if (actor !== now) {
       if (open) close();
       actor = now;
+      tokens.clear();
       draft = "";
       filter = "all";
       source = peer = selected = undefined;
@@ -346,6 +413,7 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
       );
       return { x: x + 10, y: y + 48, w: w - 20, h: h - 58 };
     };
+    drawCards = [];
     const r = frame();
     if (!r) return;
     const bar = phone ? 48 : 40,
@@ -442,8 +510,27 @@ export function createPlayerChat(ui: CanvasUI, actions: ChatActions) {
         { disabled: !draft.trim(), variant: "primary" },
       );
     }
+    for (const paint of drawCards) paint();
   };
   return {
+    insert(kind: "skill" | "item", id: string, name: string) {
+      update();
+      selected = undefined;
+      start();
+      const token = "{" + kind + ":" + id + "}";
+      let label = "[" + name + "]";
+      for (
+        let i = 2;
+        (tokens.has(label) && tokens.get(label) !== token) ||
+        (!tokens.has(label) && draft.includes(label));
+        i++
+      )
+        label = "[" + name + " " + i + "]";
+      const value = draft.trimEnd() + (draft.trim() ? " " : "") + label + " ";
+      if (value.length > 540) return note("Message too long.");
+      tokens.set(label, token);
+      draft = value;
+    },
     open: () => open,
     /** Where its window stands, so nothing else is put behind it. */
     window: () => (open ? window : undefined),
