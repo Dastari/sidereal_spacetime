@@ -247,6 +247,8 @@ interface Drawn {
   lastLight?: number;
   lastStage?: PaneStage;
   lastSee?: number;
+  lastAtMs?: number;
+  wasMoving?: boolean;
 }
 export type BreakingPanes = ReturnType<typeof createBreakingPanes>;
 export function createBreakingPanes(
@@ -373,12 +375,16 @@ export function createBreakingPanes(
       entry.lastCutM !== cutM ||
       entry.lastLight !== lamps ||
       entry.lastStage !== now.stage ||
-      entry.lastSee !== seeStrength;
+      entry.lastSee !== seeStrength ||
+      entry.lastAtMs !== now.atMs ||
+      entry.wasMoving !== moving;
     entry.lastShown = shown;
     entry.lastCutM = cutM;
     entry.lastLight = lamps;
     entry.lastStage = now.stage;
     entry.lastSee = seeStrength;
+    entry.lastAtMs = now.atMs;
+    entry.wasMoving = moving;
     if (mesh.isEnabled(false) !== shown) mesh.setEnabled(shown);
     if (!shown) return stateChanged;
     if (!moving && !stateChanged) return false;

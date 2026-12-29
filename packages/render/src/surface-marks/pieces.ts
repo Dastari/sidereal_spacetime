@@ -116,23 +116,27 @@ function pieceOf(
       order.push(first, first + i, first + i + 1);
     first += corners.length;
   }
-  const kinds = geometry!.getVerticesDataKinds().flatMap((kind) => {
-    const from = geometry!.getVertexBuffer(kind)!;
-    if (from.getIsInstanced()) return [];
-    const data = readFloatData(mesh, kind);
-    if (!data) return [];
-    const size = from.getSize(),
-      out = new Float32Array(corners * size);
-    let at = 0;
-    for (const { triangle, corners } of strips)
-      for (const share of corners)
-        for (let k = 0; k < size; k++)
-          out[at++] =
-            share[0] * data[indices[triangle * 3]! * size + k]! +
-            share[1] * data[indices[triangle * 3 + 1]! * size + k]! +
-            share[2] * data[indices[triangle * 3 + 2]! * size + k]!;
-    return [{ kind, size, out }];
-  });
+  const kinds = geometry!
+    .getVerticesDataKinds()
+    .slice()
+    .sort()
+    .flatMap((kind) => {
+      const from = geometry!.getVertexBuffer(kind)!;
+      if (from.getIsInstanced()) return [];
+      const data = readFloatData(mesh, kind);
+      if (!data) return [];
+      const size = from.getSize(),
+        out = new Float32Array(corners * size);
+      let at = 0;
+      for (const { triangle, corners } of strips)
+        for (const share of corners)
+          for (let k = 0; k < size; k++)
+            out[at++] =
+              share[0] * data[indices[triangle * 3]! * size + k]! +
+              share[1] * data[indices[triangle * 3 + 1]! * size + k]! +
+              share[2] * data[indices[triangle * 3 + 2]! * size + k]!;
+      return [{ kind, size, out }];
+    });
   return { kinds, order };
 }
 
@@ -242,16 +246,42 @@ export function createMarkedPieces(
         kind === "holes" && (source.hasThinInstances || source.hasInstances)
           ? 1
           : 0,
-      kinds = source.geometry
+      cull =
+        mat?.backFaceCulling === false
+          ? 0
+          : mat?.cullBackFaces === false
+            ? 2
+            : 1,
+      depthWrite = alpha
+        ? mat?.forceDepthWrite
+          ? 1
+          : 0
+        : mat?.disableDepthWrite
+          ? 0
+          : 1,
+      alphaMode = alpha ? (mat?.alphaMode ?? 0) : 0,
+      depthFn = mat?.depthFunction ?? 0,
+      detNeg =
+        typeof mesh._getWorldMatrixDeterminant === "function" &&
+        mesh._getWorldMatrixDeterminant() < 0
+          ? 1
+          : 0,
+      rawKinds = source.geometry
         ? source.geometry
             .getVerticesDataKinds()
             .filter(
               (k) => !source.geometry!.getVertexBuffer(k)?.getIsInstanced(),
             )
-            .sort()
-            .join(",")
-        : "";
-    return `${kind}|${effect.uniqueId}|${source.sideOrientation}|${source.renderingGroupId}|${alpha ? 1 : 0}|${inst}|${kind === "marks" && isDeep() ? 1 : 0}|${targetRev()}|${kinds}`;
+        : [],
+      kinds = (kind === "marks" ? rawKinds.slice().sort() : rawKinds)
+        .map((k) => {
+          const vb = source.geometry!.getVertexBuffer(k)!;
+          return kind === "holes"
+            ? `${k}:${vb.byteStride}:${vb.byteOffset}:${vb.getSize()}:${vb.type}:${vb.normalized ? 1 : 0}`
+            : `${k}:${vb.getSize()}`;
+        })
+        .join(",");
+    return `${kind}|${effect.uniqueId}|${source.sideOrientation}|${source.renderingGroupId}|${alpha ? 1 : 0}|${alphaMode}|${cull}|${depthWrite}|${depthFn}|${detNeg}|${inst}|${kind === "marks" && isDeep() ? 1 : 0}|${targetRev()}|${kinds}`;
   };
 
   /** Follows what the owner of a mesh changes on it. */
@@ -263,6 +293,24 @@ export function createMarkedPieces(
     mesh.layerMask = of.layerMask;
     mesh.renderingGroupId = source.renderingGroupId;
     mesh.receiveShadows = source.receiveShadows;
+    // Mirror source's lights into mesh's own array without aliasing source.lightSources
+    // (aliasing lets light-budgeting or dispose mutate source._lightSources in place).
+    const srcLights = source.lightSources,
+      dstLights = mesh.lightSources;
+    let lightsDiffer = dstLights.length !== srcLights.length;
+    if (!lightsDiffer) {
+      for (let i = 0; i < srcLights.length; i++) {
+        if (dstLights[i] !== srcLights[i]) {
+          lightsDiffer = true;
+          break;
+        }
+      }
+    }
+    if (lightsDiffer) {
+      dstLights.length = srcLights.length;
+      for (let i = 0; i < srcLights.length; i++) dstLights[i] = srcLights[i]!;
+      mesh._markSubMeshesAsLightDirty();
+    }
   }
   function make(
     of: AbstractMesh,
@@ -340,10 +388,7 @@ export function createMarkedPieces(
     mesh.hasVertexAlpha = source.hasVertexAlpha;
     mesh.cullingStrategy = source.cullingStrategy;
     bouncesLike(source, mesh);
-    // Lit by the lamps of its wall, whichever these are now.
-    Object.defineProperty(mesh, "lightSources", {
-      get: () => source.lightSources,
-    });
+    // Lit by the lamps of its wall, mirrored into mesh's own lightSources array in `follow`.
     mesh._resyncLightSources = mesh._resyncLightSource = () => {};
     mesh._removeLightSource = () => {};
     follow(mesh, of);
@@ -427,7 +472,7 @@ export function createMarkedPieces(
     // Check if SURFACE_PANES is already rehearsed (or no WebGPU prewarmer).
     const prewarmer = getWebGPUPipelinePrewarm(scene),
       hKey = variantKey(source, "holes");
-    if (prewarmer?.supported && hKey && !rehearsedHoles.has(hKey)) {
+    if (prewarmer?.supported && (!hKey || !rehearsedHoles.has(hKey))) {
       if (!pendingHoleWarm.has(source)) {
         const indices = source.getIndices();
         if (indices && indices.length >= 3) {
@@ -450,7 +495,12 @@ export function createMarkedPieces(
               useInstances,
             );
           probe.setEnabled(false);
-          pendingHoleWarm.set(source, { probe, hKey, useInstances, frames: 0 });
+          pendingHoleWarm.set(source, {
+            probe,
+            hKey: hKey ?? "",
+            useInstances,
+            frames: 0,
+          });
           pumpReady(probe, useInstances, "eva");
         }
       }
@@ -794,7 +844,7 @@ export function createMarkedPieces(
           pumpReady(job.probe, job.useInstances, "eva") ||
           ++job.frames >= 600
         ) {
-          if (job.frames < 600) rehearsedHoles.add(job.hKey);
+          if (job.hKey && job.frames < 600) rehearsedHoles.add(job.hKey);
           job.probe.dispose();
           pendingHoleWarm.delete(source);
           const first = source.subMeshes?.[0];

@@ -3395,7 +3395,8 @@ async function buildWorld(
     crouched: state.crouched,
   });
   /** The hits that the server keeps, on the place the player is in and on the hulls in sight. */
-  const REMOTE_MARK_MAX_DIST_M = 150;
+  const REMOTE_MARK_SHIP_DIST_M = 160,
+    REMOTE_MARK_CAM_DIST_M = 260;
   const ensureShowDamage = () => {
     if (showDamage) return showDamage;
     const marks = ensureSurfaceMarks();
@@ -3416,10 +3417,10 @@ async function buildWorld(
         if (inside || id === state.mountShipId) return shipRoot;
         const root = remoteShips?.rootOf(id);
         if (!root) return undefined;
-        return Vector3.Distance(
-          root.getAbsolutePosition(),
-          camera.globalPosition,
-        ) <= REMOTE_MARK_MAX_DIST_M
+        const pos = root.getAbsolutePosition();
+        return Vector3.Distance(pos, shipRoot.getAbsolutePosition()) <=
+          REMOTE_MARK_SHIP_DIST_M ||
+          Vector3.Distance(pos, camera.globalPosition) <= REMOTE_MARK_CAM_DIST_M
           ? root
           : undefined;
       },

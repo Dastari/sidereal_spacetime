@@ -10,8 +10,9 @@ import { fileURLToPath } from "node:url";
 import { FromHalfFloat } from "@babylonjs/core/Misc/textureTools";
 import { SURFACE_MATERIALS } from "@sidereal/content/surface-materials";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
-import { Matrix } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { SubMesh } from "@babylonjs/core/Meshes/subMesh";
@@ -694,10 +695,13 @@ describe("performance, correctness, and lifecycle invariants", () => {
       Math.hypot(bboxCenter.x - worldPos.x, bboxCenter.z - worldPos.z),
     ).toBeLessThan(0.05);
 
-    // Flying at t=1.5s invalidates; settled at t=10s does NOT invalidate fastSnapshot.
+    // Flying at t=1.5s invalidates; transition to settled uploads final rest pose once, then stays completely calm.
     expect(panes.update(2500)).toBe(true);
     expect(panes.inSight).toBe(true);
-    expect(panes.update(11_000)).toBe(false);
+    expect(panes.update(11_000)).toBe(true);
+    expect(panes.inSight).toBe(false);
+    expect(panes.update(11_033)).toBe(false);
+    expect(panes.update(12_000)).toBe(false);
     expect(panes.inSight).toBe(false);
     panes.dispose();
     engine.dispose();
@@ -858,6 +862,46 @@ describe("performance, correctness, and lifecycle invariants", () => {
     expect(marks.panes.most).toBe(PANE_PIECES.low);
     expect(aborted).toBe(true);
     scene.dispose();
+    engine.dispose();
+  });
+
+  it("mirrors source lightSources without aliasing so mark pieces cannot mutate or wipe receiver lights", () => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      root = new TransformNode("ship", scene),
+      mat = new PBRMaterial("floor", scene),
+      wall = CreateBox("deck-floor", { size: 2 }, scene),
+      l1 = new PointLight("lamp-a", new Vector3(0, 2, 0), scene),
+      l2 = new PointLight("lamp-b", new Vector3(1, 2, 0), scene);
+    wall.material = mat;
+    wall.parent = root;
+    wall.lightSources.splice(0, wall.lightSources.length, l1, l2);
+    const pieces = createMarkedPieces(scene, new WeakMap<SubMesh, Asked>());
+    pieces.show(
+      [
+        {
+          id: "m1",
+          node: root,
+          at: [1, 0, 0],
+          normal: [1, 0, 0],
+          radiusM: 0.2,
+          reachM: 0.3,
+        },
+      ],
+      [],
+      true,
+    );
+    const markMesh = scene.meshes.find((m) => m.metadata?.markPiece);
+    expect(markMesh).toBeTruthy();
+    expect(markMesh!.lightSources).not.toBe(wall.lightSources);
+    expect(markMesh!.lightSources).toEqual([l1, l2]);
+    // Mutating markMesh.lightSources or disposing markMesh must never touch wall.lightSources.
+    markMesh!.lightSources.length = 0;
+    expect(wall.lightSources).toEqual([l1, l2]);
+    pieces.step(false);
+    expect(markMesh!.lightSources).toEqual([l1, l2]);
+    pieces.show([], [], true);
+    expect(wall.lightSources).toEqual([l1, l2]);
     engine.dispose();
   });
 });
