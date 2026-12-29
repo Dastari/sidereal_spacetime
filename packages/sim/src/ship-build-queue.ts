@@ -137,6 +137,11 @@ export const STATION_BUILD_DRONES = {
 
 export type RepairStepTarget =
   | {
+      readonly kind: "surface";
+      readonly damageId: string;
+      readonly broken: boolean;
+    }
+  | {
       readonly kind: "hull";
       readonly deckIndex: number;
       readonly cell: readonly [number, number];

@@ -15,6 +15,8 @@ import { hasShipFinishes } from "./ship-finishes";
 // material has no compatible glow proxy (for example an access indicator).
 const hidden = new WeakSet<AbstractMesh>();
 export const inHelmBatch = (mesh: AbstractMesh) => hidden.has(mesh);
+/** Drawn in a mesh of all lamps for good (surface/lamp-batch.ts); the glow still asks the original. */
+export const hideInBatch = (mesh: AbstractMesh) => void hidden.add(mesh);
 
 /** Whether a part stands, points or is sized otherwise than at the last call. */
 function moved(

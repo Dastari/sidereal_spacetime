@@ -11,6 +11,7 @@
  *   exterior door is the only lane through the hull) and the renderer's door leaves.
  * Every consumption rechecks the actor (connected, authenticated, alive, in reach, access).
  */
+import { loadInDoorway } from "./salvage-doorway";
 import { questDeed } from "./rules/quests";
 import { propertyAllows, lockKey } from "./station-lock-rights";
 import { SenderError, t } from "spacetimedb/server";
@@ -200,6 +201,26 @@ export function logicDoorOpen(
   return s?.kind === "door" ? s.open : undefined;
 }
 
+export function logicChangedAt(
+  db: Pick<ReadDb, "shipLogicState">,
+  binding: ShipPrefabBinding,
+  deviceId: string,
+) {
+  const row = db.shipLogicState.key.find(stateKey(binding.shipId, deviceId));
+  return row?.instanceRevision === binding.revision ? row.updatedMicros : 0n;
+}
+
+/** Start of the current opening stroke, or zero for a door open from spawn. */
+export function logicDoorOpenSince(
+  db: Pick<ReadDb, "shipLogicState">,
+  binding: ShipPrefabBinding,
+  doorId: string,
+) {
+  const door = binding.logic?.doors.find((d) => d.doorId === doorId);
+  if (!door || !logicDoorOpen(db, binding, doorId)) return;
+  return logicChangedAt(db, binding, door.deviceId);
+}
+
 /** Ids of the ship's exterior doors that are open now. */
 export function openExteriorDoors(
   db: Pick<ReadDb, "shipLogicState">,
@@ -241,6 +262,7 @@ function doorObstructed(
   const { db } = ctx;
   const door = binding.logic?.doors.find((d) => d.deviceId === deviceId);
   if (!door) return false;
+  if (loadInDoorway(ctx, binding, door)) return true;
   // Crowd size is not an obstruction. Inspect the complete indexed membership;
   // stop only when a body actually occupies this doorway.
   const aboard: string[] = [],
@@ -511,6 +533,16 @@ export function pressShipButton(
           ? "Private room · Invitation only"
           : "The door is locked",
       );
+  }
+  // A manual request takes over an already open loading lock.
+  // Its automatic close timer must not shut the door on the caller.
+  for (const link of pressed ?? []) {
+    if (link.port !== "open_outer" && link.port !== "cycle") continue;
+    for (const row of [
+      ...(ctx.db.salvageDoor?.by_ship.filter(args.shipId) ?? []),
+    ])
+      if (row.controllerId === link.device)
+        ctx.db.salvageDoor.key.delete(row.key);
   }
   fireShipLogic(ctx, args.shipId, { kind: "press", device: panel.deviceId });
   questDeed(ctx, actor.id, body ? "press-outside" : "press-inside");

@@ -299,6 +299,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownShipVoxelDamage: "combat",
     ownShipServiceRoutes: "combat",
     ownCombat: "combat",
+    visibleSurfaceDamage: "combat",
     ownCombatImpact: "combat",
     ownCharacterVitals: "combat",
     ownStruck: "combat",

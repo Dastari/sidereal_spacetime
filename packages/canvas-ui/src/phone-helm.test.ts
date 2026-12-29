@@ -221,7 +221,7 @@ it("gives every percentage a separate place below the course on the smallest pho
   const at = (word: string) =>
     [...text.mock.calls].reverse().find(([label]) => label === word)!;
   const course = at("142.6 m/s  42°");
-  const meters = ["84", "51", "65", "71"].map(at);
+  const meters = ["84", "51", "100", "71"].map(at);
   for (const [, , y] of meters) expect(y).toBeGreaterThan(course[2]);
   for (let i = 1; i < meters.length; i++)
     expect(meters[i]![1] - meters[i - 1]![1]).toBeGreaterThan(30);

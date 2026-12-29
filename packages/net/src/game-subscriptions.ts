@@ -112,6 +112,7 @@ export const GAME_VIEW_KEYS = [
   "ownShipMiningNotice",
   "ownInteractions",
   "ownCombat",
+  "visibleSurfaceDamage",
   "ownCombatImpact",
   "ownCharacterVitals",
   "ownStruck",

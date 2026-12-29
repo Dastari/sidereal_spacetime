@@ -960,7 +960,27 @@ function canLeaveCrate(ctx: Context, actor: Actor, id: string, shipId: string) {
 // Only for impossible forced drops. Retry when the load moves, the deck is
 // refitted, a crate changes place or a reserved landing becomes available.
 // Keep the failed search in memory only. A restart can safely try once more.
-const failedDrops = new Map<string, string>();
+const failedDrops = new Map<
+  string,
+  { layout: string; blockers: string; checkAt: bigint }
+>();
+
+// A moving crew member must not trigger a whole-deck search every step.
+// Sample only this deck, and retry only if the occupied positions changed.
+function dropBlockers({ db }: Context, at: Place) {
+  const people: number[][] = [],
+    parcels: number[][] = [];
+  for (const person of db.character.by_ship.filter(at.shipId)) {
+    const loc = db.constructionLocation.characterId.find(person.id);
+    if (loc?.instanceId === at.shipId && loc.deckId === at.deckId)
+      people.push([person.localX, person.localY]);
+  }
+  for (const pile of db.salvageContainer.by_ship.filter(at.shipId))
+    if (pile.deckId === at.deckId && pile.id.startsWith("floor:"))
+      parcels.push([pile.x, pile.y]);
+  return JSON.stringify([people, parcels]);
+}
+
 function dropLayout(
   { db }: Context,
   row: Row,
@@ -1043,11 +1063,25 @@ export function letGo(
     if (!canLeaveCrate(ctx, actor, row.subjectId, at.shipId)) return false;
     const crates = standingCrates(ctx, at.shipId);
     if (crates.length >= MAX_CONTAINERS_PER_SHIP) return false;
-    const key = held ? undefined : dropLayout(ctx, row, at, crates);
-    if (key && failedDrops.get(characterId) === key) return false;
-    if (!dropCrate(ctx, row.subjectId, at, held)) {
-      if (key) failedDrops.set(characterId, key);
-      return false;
+    if (held) {
+      if (!dropCrate(ctx, row.subjectId, at, true)) return false;
+    } else {
+      const layout = dropLayout(ctx, row, at, crates),
+        failed = failedDrops.get(characterId),
+        now = ctx.timestamp.microsSinceUnixEpoch;
+      if (failed?.layout === layout && now < failed.checkAt) return false;
+      const blockers = dropBlockers(ctx, at);
+      if (
+        (failed?.layout === layout && failed.blockers === blockers) ||
+        !dropCrate(ctx, row.subjectId, at, false)
+      ) {
+        failedDrops.set(characterId, {
+          layout,
+          blockers,
+          checkAt: now + BigInt(Math.round(CARRY.retrySeconds * 1e6)),
+        });
+        return false;
+      }
     }
   } else lay(ctx, row.subjectId, at);
   forget(ctx, characterId);

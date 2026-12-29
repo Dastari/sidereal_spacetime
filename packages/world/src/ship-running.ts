@@ -69,6 +69,7 @@ export type RunningDb = Pick<
   Partial<
     Pick<
       Db,
+      | "shipWeaponCharge"
       | "shipRun"
       | "shipEnginesShown"
       | "shipPlumes"
@@ -279,6 +280,30 @@ export function devicesOf(
     return energyJ === undefined ? row : { ...row, energyJ };
   });
 }
+// Rail and plasma pulses share the private per-ship charge write. The suffix
+// belongs to the installed UUID, never to a mount or to the spendable grid.
+const PULSE = "pulse/";
+export const pulseSlot = (deviceId: string) => PULSE + deviceId;
+export const isPulseSlot = (id: string) => id.startsWith(PULSE);
+export function pendingPulses(db: ReadDb, shipId: string) {
+  const ids = orderOf(db, shipId)?.stores;
+  if (!ids?.length || !isPulseSlot(ids[ids.length - 1]!)) return;
+  const values = db.shipCharge?.shipId.find(shipId)?.energyJ;
+  if (!values) return;
+  const pulses = new Map<string, number>();
+  for (let i = ids.length - 1; i >= 0 && isPulseSlot(ids[i]!); --i)
+    pulses.set(ids[i]!.slice(PULSE.length), values[i]!);
+  return pulses;
+}
+function gridEnergy(db: ReadDb, shipId: string) {
+  const ids = orderOf(db, shipId)?.stores;
+  const values = db.shipCharge?.shipId.find(shipId)?.energyJ;
+  if (!ids || !values) return undefined;
+  let total = 0;
+  for (let i = 0; i < ids.length && !isPulseSlot(ids[i]!); ++i)
+    total += values[i]!;
+  return total;
+}
 type Figures = { energyJ: number; generationW: number; demandW: number };
 /** A stored power solve with the totals of the last step. */
 export function withFigures<T extends Figures & { shipId: string }>(
@@ -288,7 +313,13 @@ export function withFigures<T extends Figures & { shipId: string }>(
   const now = runRowOf(db, solve.shipId);
   if (!now) return solve;
   const { energyJ, generationW, demandW } = now;
-  return { ...solve, energyJ, generationW, demandW };
+  return {
+    ...solve,
+    energyJ:
+      energyJ < 0 ? (gridEnergy(db, solve.shipId) ?? solve.energyJ) : energyJ,
+    generationW,
+    demandW,
+  };
 }
 /** How the afterburner of a ship is set, and how hot its engines are now. */
 export function burnerOf(
@@ -571,7 +602,15 @@ export function saveCharge(
   db: RunningDb,
   shipId: string,
   stores: readonly Pick<Device, "id" | "energyJ">[],
+  pulses?: readonly Pick<Device, "id" | "energyJ">[],
 ): boolean {
+  // A ping or an emergency draw changes the grid only.
+  if (!pulses && !stores.some((s) => isPulseSlot(s.id)))
+    pulses = Array.from(
+      pendingPulses(db, shipId) ?? [],
+      ([deviceId, energyJ]) => ({ id: pulseSlot(deviceId), energyJ }),
+    ).reverse();
+  if (pulses?.length) stores = [...stores, ...pulses];
   const ids = stores.map(({ id }) => id),
     old = orderOf(db, shipId)?.stores ?? [];
   // A device that can no longer store anything keeps its last figure in its own row.
@@ -626,12 +665,20 @@ export const saveHeat = (db: RunningDb, shipId: string, heat: number) =>
   save(db, shipId, { heat });
 
 /** Before a change of which devices a ship has: their rows say again what they store. */
-export function settleCharge(
-  db: Pick<RunningDb, "shipCharge" | "shipRunningOrder" | "shipPowerDevice">,
-  shipId: string,
-) {
+export function settleCharge(db: RunningDb, shipId: string) {
   if (!db.shipCharge?.shipId.find(shipId)) return;
+  const pulses = pendingPulses(db, shipId);
+  if (runRowOf(db, shipId)?.energyJ === -1)
+    save(db, shipId, { energyJ: gridEnergy(db, shipId)! });
   for (const now of devicesOf(db, shipId)) {
+    const energyJ = pulses?.get(now.id);
+    if (energyJ && db.shipWeaponCharge) {
+      const row = db.shipWeaponCharge.key.find(
+        shipId + "/" + now.mountId.slice(6),
+      );
+      if (row?.deviceId === now.id && !row.energyJ)
+        db.shipWeaponCharge.key.update({ ...row, energyJ });
+    }
     if (db.shipPowerDevice.id.find(now.id)!.energyJ !== now.energyJ)
       updatePart(db, "shipPowerDevice", now);
   }

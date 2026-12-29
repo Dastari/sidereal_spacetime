@@ -1,3 +1,4 @@
+import { batchHullHits, deckHits } from "./surface-damage";
 import { EXTINGUISHER, FIRE, SPRAY_MS } from "@sidereal/sim/ship-fire";
 import { houseShot } from "./port-house";
 import {
@@ -726,18 +727,30 @@ function executeShot(
     targetId = "";
     points = [[landing.x, landing.y, 0]];
   } else {
-    const rays = resolveRays(
-      ctx,
-      actor,
-      item.definitionId,
-      definition,
-      angle,
-      now,
-      evaBody,
-      id,
-      reach,
-      slope,
+    const rays = batchHullHits(ctx, () =>
+      resolveRays(
+        ctx,
+        actor,
+        item.definitionId,
+        definition,
+        angle,
+        now,
+        evaBody,
+        id,
+        reach,
+        slope,
+      ),
     );
+    if (!evaBody && mode !== "melee")
+      deckHits(
+        ctx,
+        actor,
+        deckId,
+        item.definitionId,
+        rays.hits,
+        slope,
+        !!target && reach === horizontal && target.aimHeight < 0.02,
+      );
     applied = rays.applied;
     countShot(
       ctx,

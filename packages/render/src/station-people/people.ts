@@ -92,6 +92,7 @@ export interface PersonSpot {
   };
 }
 export interface PeopleFrame {
+  step?: import("../update-work").UpdateMark;
   gesture?: (id: string, x: number, y: number) => void;
   deck: number;
   /** The player first. */
@@ -447,6 +448,7 @@ export function createStationPeople(
     away: (id: string) => !!leaving?.away(id),
     /** True when somebody changed bodies: something else is drawn now. */
     update(frame: PeopleFrame) {
+      frame.step?.("updateStationRoutesMs");
       const player = frame.people[0];
       if (!player) return false;
       hush = Math.max(0, hush - frame.dt);
@@ -541,10 +543,12 @@ export function createStationPeople(
         : near.some(({ one }) => leaving?.away(one.spot.npc.id))
           ? LEAVING
           : LIVING;
+      frame.step?.("updateStationProximityMs");
       chatter(
         near.map(({ one }) => one),
         frame,
       );
+      frame.step?.("updateStationChatterMs");
       near.forEach(({ one, m }, i) => {
         const { spot } = one,
           walks = one.on ? true : !!spot.free?.walks,
