@@ -1,8 +1,6 @@
 import { noRoomFor, onShipsOf } from "./player-shares";
 import type { StationPlace } from "./station-near";
 import { crossBay, walkApron } from "./station-bays";
-import { hatchOffsets } from "@sidereal/sim/station-airlock";
-import { worldToStation } from "@sidereal/sim/station-docking";
 import { stationBeside, stationContact } from "./station-hull";
 import { fieldRocksForShot } from "./asteroid-fields";
 import { rockInStation } from "./station-rocks";
@@ -237,7 +235,7 @@ function cellOf(x: number, y: number) {
 }
 
 /** Ships with EVA geometry near a world point in one system (3×3 cells, bounded). */
-function nearbyShips(db: Db, systemId: string, x: number, y: number) {
+export function nearbyShips(db: Db, systemId: string, x: number, y: number) {
   const found: { motion: MotionRow; model: EvaShipModel }[] = [];
   let examined = 0;
   for (const cell of neighboringSpatialCells(spatialCell({ x, y })))
@@ -2308,22 +2306,7 @@ function stepBody(ctx: Context, body: EvaRow, tick: bigint) {
   if (!nearby.length && body.phase !== "curtain") return;
   const next = ctx.db.evaBody.characterId.find(actor.id);
   if (!next) return;
-  const crossing = crossBay(ctx, body, next, nearby, (host, bay) =>
-    nearbyShips(ctx.db, body.systemId, next.x, next.y).some(
-      ({ motion, model }) => {
-        const { side, out } = hatchOffsets(
-          bay.frame,
-          worldToStation(host, [motion.x, motion.y]),
-        );
-        const radius = model.radiusM + EVA.bodyRadiusM;
-        return (
-          Math.abs(side) < bay.halfM + radius &&
-          out < radius &&
-          out > -bay.depthM - radius
-        );
-      },
-    ),
-  );
+  const crossing = crossBay(ctx, body, next, nearby);
   if (crossing) writeBody(ctx, crossing);
   else if (
     next.phase === "curtain" &&

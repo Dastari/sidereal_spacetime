@@ -6,6 +6,7 @@ import { HOME_PAD_PLAN, coreOfPad } from "@sidereal/content/home-pad";
 import { WALK_SPEED_MPS } from "@sidereal/sim";
 import { EVA, headingOf, rotate } from "@sidereal/sim/eva";
 import {
+  STATION_AIRLOCK,
   bayPoint,
   hatchOffsets,
   suitBays,
@@ -15,7 +16,12 @@ import { stationToWorld, worldToStation } from "@sidereal/sim/station-docking";
 import { stationDistanceM } from "@sidereal/sim/station-structure";
 import type world from "./index";
 import { closeVisor, isDead } from "./combat-damage";
-import { leaveSuit } from "./eva";
+import {
+  defineSetting,
+  economyFactors,
+} from "@sidereal/content/economy-factors";
+import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
+import { leaveSuit, nearbyShips } from "./eva";
 import { padPowered } from "./home-pad-power";
 import { hatchState, suitReady } from "./station-hatches";
 import { placeOnStation, stationKnownTo } from "./station-plan-host";
@@ -85,22 +91,52 @@ export function bayAvailable(ctx: Context, host: Host, bay: SuitBay) {
     const phase = db.stationLiftState.id.find(stationId + "/" + lift)?.phase;
     if (phase && phase !== "idle" && phase !== "open") return false;
   }
-  return true;
+  const [x, y] = stationToWorld(host, bay.frame.at);
+  return !nearbyShips(db, host.systemId, x, y).some(({ motion, model }) => {
+    const { side, out } = hatchOffsets(
+      bay.frame,
+      worldToStation(host, [motion.x, motion.y]),
+    );
+    const radius = model.radiusM + EVA.bodyRadiusM;
+    return (
+      Math.abs(side) < bay.halfM + radius &&
+      out < radius &&
+      out > -bay.depthM - radius
+    );
+  });
 }
+
+const reserve = defineSetting({
+  id: "station-bay:suit-reserve",
+  group: "Station hangar",
+  name: "Minimum suit supply when walking out",
+  unit: "%",
+  base: 2,
+  min: 1,
+  max: 100,
+});
 
 /** Only a small emergency supply for getting clear, never a full service.
  * A powerless suit must have air even if the curtain closes behind it. */
 export function departureReserve(ctx: Context, characterId: string) {
   const suit = ctx.db.evaSuit.characterId.find(characterId);
   if (!suit) return;
+  const fraction = reserve.read(economyFactors()) / 100;
   ctx.db.evaSuit.characterId.update({
     ...suit,
-    oxygenLitres: Math.max(2, suit.oxygenLitres),
-    powerJ: Math.max(6000, suit.powerJ),
-    propellantKg: Math.max(0.25, suit.propellantKg),
+    oxygenLitres: Math.max(
+      fraction * EVA_SUIT_RESOURCES.maxOxygenLitres,
+      suit.oxygenLitres,
+    ),
+    powerJ: Math.max(fraction * EVA_SUIT_RESOURCES.maxPowerJ, suit.powerJ),
+    propellantKg: Math.max(
+      fraction * EVA_SUIT_RESOURCES.maxPropellantKg,
+      suit.propellantKg,
+    ),
     omega: 0,
     facingActive: false,
     lastExposureMicros: 0n,
+    revision: suit.revision + 1n,
   });
 }
 
@@ -144,7 +180,6 @@ export function crossBay(
   before: Body,
   body: Body,
   nearby: readonly Host[],
-  occupied: (host: Host, bay: SuitBay) => boolean,
 ) {
   const { db } = ctx;
   if (body.x === before.x && body.y === before.y) return;
@@ -161,7 +196,7 @@ export function crossBay(
       const fraction = Math.min(1, start.out / (start.out - end.out));
       const side = start.side + (end.side - start.side) * fraction;
       if (Math.abs(side) > bay.halfM + 0.001) continue;
-      if (admits(ctx, host, bay, body) && !occupied(host, bay)) {
+      if (admits(ctx, host, bay, body)) {
         if (end.out > 0) return;
         if (bay.berth.kind === "pad" && bay.apronM >= 1) {
           closeVisor(ctx, body.characterId);
@@ -226,7 +261,15 @@ export function walkApron(
         closeVisor(ctx, body.characterId);
         departureReserve(ctx, body.characterId);
         return {
-          ...foot(body, host, bay, side, EVA.bodyRadiusM + 0.01, "free", 1),
+          ...foot(
+            body,
+            host,
+            bay,
+            side,
+            EVA.bodyRadiusM + 0.01,
+            "free",
+            STATION_AIRLOCK.driftMs,
+          ),
           heading: headingOf(rotate(bay.frame.out, host.heading)),
           serverTick: tick,
         };

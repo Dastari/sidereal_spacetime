@@ -127,7 +127,7 @@ export function useStationAirlock(ctx: Context, args: { stationId: string }) {
       host,
       person,
       stationToWorld(host, bayPoint(exit.bay, exit.side, 0.35)),
-      dir,
+      [dir[0] * STATION_AIRLOCK.driftMs, dir[1] * STATION_AIRLOCK.driftMs],
       dir,
     );
     departureReserve(ctx, actor.id);

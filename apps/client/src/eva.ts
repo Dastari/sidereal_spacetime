@@ -952,6 +952,7 @@ export function evaStatusLabel(
     const left = Number(body.returnEndsMicros - nowMicros) / 1e6;
     return `Rescue in ${Math.max(0, Math.ceil(left))} s`;
   }
+  if (body.phase === "bay") return "EVA · On foot";
   if (suit && !suit.helmetSealed) return "EVA · Helmet not sealed";
   if (body.stranded) return "EVA · Stranded";
   if (
