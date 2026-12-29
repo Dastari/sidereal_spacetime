@@ -136,6 +136,20 @@ test("of several loads that wait, the one that needs somebody speaks", () => {
         "ship",
       );
   expect(says("Waiting for the previous load.")).toBeUndefined();
+  // Only when it takes much longer than a round of the door: something keeps the door from shutting.
+  const long = { pullStartMicros: hold.pullStartMicros! - 30_000_000n };
+  expect(
+    tractorNotice(
+      db([
+        pile("w", {
+          ...hold,
+          ...long,
+          pullNotice: "Waiting for the previous load.",
+        }),
+      ]),
+      "ship",
+    ),
+  ).toMatchObject({ title: "Waiting for the previous load", tone: "warning" });
   expect(says("Cycling the cargo door.")).toMatchObject({ tone: "news" });
   expect(
     says("Waiting for the previous load.", "Seal suits or leave the hold."),

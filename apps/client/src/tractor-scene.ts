@@ -109,6 +109,7 @@ const HELP: readonly (readonly [words: string, help?: string])[] = [
   ["Clear a metre", "The load is set down there until there is air again."],
   ["Clear the way", "Something stands between the door and the crate."],
   ["inner door", "It is locked, broken or without power."],
+  ["previous load", "The door cannot shut while somebody stands in it."],
   ["Waiting for power", "Open Systems to see what the ship lacks."],
   ["Waiting for the ship"],
   ["to finish using the airlock"],
@@ -116,7 +117,9 @@ const HELP: readonly (readonly [words: string, help?: string])[] = [
   ["Waiting for air"],
   ["Cycling the cargo door"],
 ];
-/** One message at a time, however many loads wait. Those that wait for each other say nothing. */
+/** Loads wait for each other for some seconds, which needs no words. */
+const PATIENCE_S = 20;
+/** One message at a time, however many loads wait. */
 export function tractorNotice(
   db: Db | undefined,
   shipId: string | undefined,
@@ -128,6 +131,8 @@ export function tractorNotice(
     if (!row.pullNotice || pullPathOf(row)?.shipId !== shipId) continue;
     const at = HELP.findIndex(([words]) => row.pullNotice.includes(words));
     if (at < 0 || at >= best) continue;
+    if (row.pullNotice.includes("previous load") && since(row) < PATIENCE_S)
+      continue;
     best = at;
     said = row.pullNotice;
   }
