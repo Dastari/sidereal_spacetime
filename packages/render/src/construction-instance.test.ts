@@ -7,6 +7,7 @@ import { emptyLayout, stampTile } from "../../content/src/ship-layout";
 import { bindConstructionLayout } from "../../sim/src/construction-layout";
 import { PINNED_FLOOR_KIT } from "../../sim/src/construction-transactions";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import { compileShownShip } from "@sidereal/sim/visitor-document";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 vi.mock("./installed-equipment", () => ({
@@ -178,6 +179,37 @@ test("a ship that is drawn whole asks for no floor of the old kit", async () => 
     // The place to walk on and the camera still come from its layout.
     expect(result.walkingElevation).toBe(PINNED_FLOOR_KIT.datums.floorTop / 32);
     expect(result.cameraFrame.halfExtent).toBeGreaterThan(5);
+    const compiled = JSON.parse(
+      compileShownShip(JSON.stringify(doc)).canonical,
+    );
+    const verts = compiled.layout.tiles
+      .filter((t: { deckId: string }) => t.deckId === "deck-0")
+      .flatMap((t: { vertices: [number, number][] }) => t.vertices);
+    const minX = Math.min(...verts.map((p: [number, number]) => p[0])) / 32;
+    const maxX = Math.max(...verts.map((p: [number, number]) => p[0])) / 32;
+    const minY = Math.min(...verts.map((p: [number, number]) => p[1])) / 32;
+    const maxY = Math.max(...verts.map((p: [number, number]) => p[1])) / 32;
+    expect(result.cameraFrame).toEqual({
+      centerX: (minX + maxX) / 2,
+      centerY: (minY + maxY) / 2,
+      halfExtent: Math.max(maxX - minX, maxY - minY) / 2,
+      halfX: (maxX - minX) / 2,
+      halfY: (maxY - minY) / 2,
+    });
+    await expect(
+      loadConstructionInstance(scene, root, {
+        instanceId: "wrong-instance",
+        deckId: "deck-0",
+        documentJson: JSON.stringify(doc),
+      }),
+    ).rejects.toThrow("mismatch");
+    await expect(
+      loadConstructionInstance(scene, root, {
+        instanceId: doc.layout.id,
+        deckId: "missing-deck",
+        documentJson: JSON.stringify(doc),
+      }),
+    ).rejects.toThrow("mismatch");
   } finally {
     scene.dispose();
     engine.dispose();

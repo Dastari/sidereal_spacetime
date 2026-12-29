@@ -60,6 +60,53 @@ export interface ConstructionRenderInput {
   furnishingRevision?: bigint;
   deckId: string;
 }
+function prefabFastFrame(
+  documentJson: string,
+  instanceId: string,
+  deckId: string,
+) {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(documentJson);
+  } catch {
+    return undefined;
+  }
+  if (!isPrefabConstruction(raw)) return undefined;
+  const document = raw as ConstructionDocument;
+  if (document.airlockRoom || document.pressureRoom) return undefined;
+  if (document.layout?.id !== instanceId) return undefined;
+  const deck = document.layout.decks?.find((d) => d.id === deckId);
+  if (!deck || typeof deck.elevation !== "number") return undefined;
+  let minX = Infinity,
+    maxX = -Infinity,
+    minY = Infinity,
+    maxY = -Infinity;
+  for (const tile of document.layout.tiles ?? []) {
+    if (tile.deckId !== deckId) continue;
+    for (const p of tile.vertices ?? []) {
+      const x = p[0] / 32,
+        y = p[1] / 32;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  if (!Number.isFinite(minX)) return undefined;
+  return {
+    cameraFrame: {
+      centerX: (minX + maxX) / 2,
+      centerY: (minY + maxY) / 2,
+      halfExtent: Math.max(maxX - minX, maxY - minY) / 2,
+      halfX: (maxX - minX) / 2,
+      halfY: (maxY - minY) / 2,
+    },
+    walkingElevation:
+      deck.elevation / 32 + PINNED_FLOOR_KIT.datums.floorTop / 32,
+  };
+}
+
 /** Native authored floors use exact server placement IDs. */
 export async function loadConstructionInstance(
   scene: Scene,
@@ -67,6 +114,22 @@ export async function loadConstructionInstance(
   input: ConstructionRenderInput,
 ) {
   parent.metadata = { ...parent.metadata, instanceId: input.instanceId };
+  // loadPrefabShipPresentation draws prefab ships whole; read the walking datum
+  // and camera frame directly without re-deriving and hashing the full layout.
+  const prefabFrame = prefabFastFrame(
+    input.documentJson,
+    input.instanceId,
+    input.deckId,
+  );
+  if (prefabFrame)
+    return {
+      ...prefabFrame,
+      placements: [],
+      meshes: [],
+      setDoors() {},
+      setView() {},
+      dispose() {},
+    };
   const document = JSON.parse(
     compileShownShip(input.documentJson).canonical,
   ) as ConstructionDocument;
