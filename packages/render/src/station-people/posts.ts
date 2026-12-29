@@ -29,7 +29,9 @@ export function attachStationPosts(
   people: Pick<StationPeople, "add" | "place"> &
     Partial<Pick<StationPeople, "aheadPriority" | "upcoming">>,
   bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake"> &
-    Partial<Pick<ReturnType<typeof createShopKeepers>, "prewarm" | "parkStill">>,
+    Partial<
+      Pick<ReturnType<typeof createShopKeepers>, "prewarm" | "parkStill">
+    >,
 ) {
   const { station, rooms } = view;
   const posts = stationPosts(station.plan).flatMap((post) => {
@@ -233,13 +235,10 @@ export function attachStationPosts(
       }
       if (bodies.prewarm && people.upcoming) {
         let queued = 0;
-        for (const { spot, priority } of people.upcoming(
-          (roomId) => {
-            const n = rooms.node(roomId);
-            return !!n && !n.isDisposed();
-          },
-          rooms.visible,
-        )) {
+        for (const { spot, priority } of people.upcoming((roomId) => {
+          const n = rooms.node(roomId);
+          return !!n && !n.isDisposed();
+        }, rooms.visible)) {
           if (spot.free) continue;
           if (postNpcIds.has(spot.npc.id)) {
             const post = posts.find((p) => p.npc.id === spot.npc.id);
@@ -248,12 +247,7 @@ export function attachStationPosts(
           if (prewarmed.has(spot.npc.id)) continue;
           prewarmed.add(spot.npc.id);
           void bodies
-            .prewarm(
-              spot.npc.look,
-              spot.post.seat,
-              priority,
-              () => !gone,
-            )
+            .prewarm(spot.npc.look, spot.post.seat, priority, () => !gone)
             .catch(() => {
               prewarmed.delete(spot.npc.id);
             });

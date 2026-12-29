@@ -303,11 +303,8 @@ export function attachStationVisitors(
         }
         if (node && one.posed < 0 && (isVisible || !one.parked)) {
           const priority =
-            people.aheadPriority?.(
-              place.deck,
-              [place.x, place.y],
-              isVisible,
-            ) ?? (isVisible ? 1 : 100);
+            people.aheadPriority?.(place.deck, [place.x, place.y], isVisible) ??
+            (isVisible ? 1 : 100);
           void dress(one, now.stop, priority);
         }
         spot.wakeM =

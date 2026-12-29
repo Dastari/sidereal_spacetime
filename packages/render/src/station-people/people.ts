@@ -808,10 +808,7 @@ export function createStationPeople(
         const built = roomBuilt(spot.room);
         if (!built) {
           if (!motion || spot.deck !== motion.deck) continue;
-          const dist = Math.hypot(
-            spot.at[0] - motion.x,
-            spot.at[1] - motion.y,
-          );
+          const dist = Math.hypot(spot.at[0] - motion.x, spot.at[1] - motion.y);
           if (dist > maxDistM) continue;
         }
         list.push({

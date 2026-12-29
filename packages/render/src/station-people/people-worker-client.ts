@@ -43,7 +43,13 @@ interface PendingJob {
 async function mainThreadSimplify(): Promise<SimplifyFn | undefined> {
   const tool = await loadSimplifier();
   if (!tool) return undefined;
-  return (indices, positions, normals, colors, wanted): StaticMeshDataCache | undefined => {
+  return (
+    indices,
+    positions,
+    normals,
+    colors,
+    wanted,
+  ): StaticMeshDataCache | undefined => {
     if (indices.length <= wanted) return undefined;
     const count = positions.length / 3;
     const looks = new Float32Array(count * 6);
@@ -197,7 +203,9 @@ export function createPeopleWorkerClient(
     get usesWorker() {
       return !broken && !disposed;
     },
-    wear(input: WornClothesJobInput): Promise<readonly WornSheetCache[] | undefined> {
+    wear(
+      input: WornClothesJobInput,
+    ): Promise<readonly WornSheetCache[] | undefined> {
       // If we have a live worker, keep a zero-copy transfer list; fallback only
       // runs if the worker fails before posting or is absent.
       const w = ensureWorker();
@@ -264,7 +272,9 @@ export type PeopleWorkerClient = ReturnType<typeof createPeopleWorkerClient>;
 
 const sceneWorkers = new WeakMap<Scene, PeopleWorkerClient>();
 
-export function peopleWorkerFor(scene: Scene | undefined): PeopleWorkerClient | undefined {
+export function peopleWorkerFor(
+  scene: Scene | undefined,
+): PeopleWorkerClient | undefined {
   if (!scene || scene.isDisposed) return undefined;
   let client = sceneWorkers.get(scene);
   if (!client) {

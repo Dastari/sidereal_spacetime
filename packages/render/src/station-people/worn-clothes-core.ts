@@ -204,7 +204,8 @@ function buildWorkSheet(input: WornSheetInput): WorkSheet {
     if (y > maxY) maxY = y;
     let best = 0;
     for (let c = 1; c < 4; c++) {
-      if (matricesWeights[i * 4 + c]! > matricesWeights[i * 4 + best]!) best = c;
+      if (matricesWeights[i * 4 + c]! > matricesWeights[i * 4 + best]!)
+        best = c;
     }
     bone[i] = input.bones[matricesIndices[i * 4 + best]!] ?? "";
   }
@@ -229,7 +230,15 @@ function buildWorkSheet(input: WornSheetInput): WorkSheet {
 }
 
 function cutUp(sheet: WorkSheet, dirt: number) {
-  const { positions: p, normals, colors, matricesIndices, matricesWeights, slot, bone } = sheet;
+  const {
+    positions: p,
+    normals,
+    colors,
+    matricesIndices,
+    matricesWeights,
+    slot,
+    bone,
+  } = sheet;
   const kinds = [
     [p, 3],
     [normals, 3],
@@ -448,10 +457,26 @@ function open(spot: Spot, size: number, sheets: readonly WorkSheet[]) {
   const m = spot.middle;
   const pts: Vec3[] = [
     m,
-    [m[0] + right[0] + top[0], m[1] + right[1] + top[1], m[2] + right[2] + top[2]],
-    [m[0] + right[0] - top[0], m[1] + right[1] - top[1], m[2] + right[2] - top[2]],
-    [m[0] - right[0] + top[0], m[1] - right[1] + top[1], m[2] - right[2] + top[2]],
-    [m[0] - right[0] - top[0], m[1] - right[1] - top[1], m[2] - right[2] - top[2]],
+    [
+      m[0] + right[0] + top[0],
+      m[1] + right[1] + top[1],
+      m[2] + right[2] + top[2],
+    ],
+    [
+      m[0] + right[0] - top[0],
+      m[1] + right[1] - top[1],
+      m[2] + right[2] - top[2],
+    ],
+    [
+      m[0] - right[0] + top[0],
+      m[1] - right[1] + top[1],
+      m[2] - right[2] + top[2],
+    ],
+    [
+      m[0] - right[0] - top[0],
+      m[1] - right[1] - top[1],
+      m[2] - right[2] - top[2],
+    ],
   ];
   return pts.every((point) => bare(point, spot.normal, sheets));
 }
@@ -488,13 +513,28 @@ function sew(
         [-1, 1],
       ] as const
     ).map(([x, y]) => [
-      middle[0] + across[0] * (x * size) + along[0] * (y * size) + normal[0] * off,
-      middle[1] + across[1] * (x * size) + along[1] * (y * size) + normal[1] * off,
-      middle[2] + across[2] * (x * size) + along[2] * (y * size) + normal[2] * off,
+      middle[0] +
+        across[0] * (x * size) +
+        along[0] * (y * size) +
+        normal[0] * off,
+      middle[1] +
+        across[1] * (x * size) +
+        along[1] * (y * size) +
+        normal[1] * off,
+      middle[2] +
+        across[2] * (x * size) +
+        along[2] * (y * size) +
+        normal[2] * off,
     ]);
 
-  const { positions, normals, colors, indices, matricesIndices: ids, matricesWeights: weights } =
-    sheet;
+  const {
+    positions,
+    normals,
+    colors,
+    indices,
+    matricesIndices: ids,
+    matricesWeights: weights,
+  } = sheet;
   const first = indices.indexOf(corner),
     base = first - (first % 3);
   const p0: Vec3 = [

@@ -9,10 +9,7 @@ import { expect, it } from "vitest";
 import { painted } from "../station-shops/bake";
 import { paintedFace } from "../station-shops/painted-face";
 import { extractMaterialPaint } from "./body";
-import {
-  mergeLivingPartsCore,
-  mergeStillPartsCore,
-} from "./body-merge-core";
+import { mergeLivingPartsCore, mergeStillPartsCore } from "./body-merge-core";
 import { createStationPeople } from "./people";
 import { createPeopleWorkerClient } from "./people-worker-client";
 
@@ -28,17 +25,25 @@ it("matches Babylon painted() winding flip, colours and transform in pure worker
     const data = new VertexData();
     data.positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
     data.normals = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]);
-    data.colors = new Float32Array([0.5, 0.5, 0.5, 1, 1, 1, 1, 1, 0.25, 0.75, 0.5, 1]);
+    data.colors = new Float32Array([
+      0.5, 0.5, 0.5, 1, 1, 1, 1, 1, 0.25, 0.75, 0.5, 1,
+    ]);
     data.indices = new Uint16Array([0, 1, 2]);
-    data.matricesIndices = new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    data.matricesWeights = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
+    data.matricesIndices = new Float32Array([
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ]);
+    data.matricesWeights = new Float32Array([
+      1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+    ]);
 
     const origPositions = Float32Array.from(data.positions);
     const origNormals = Float32Array.from(data.normals);
     const origColors = Float32Array.from(data.colors);
     const origIndices = Uint16Array.from(data.indices);
 
-    const place = Matrix.Scaling(1, 1, -1).multiply(Matrix.Translation(0.2, 0.5, -0.3));
+    const place = Matrix.Scaling(1, 1, -1).multiply(
+      Matrix.Translation(0.2, 0.5, -0.3),
+    );
     const expected = painted(mesh, data, place);
 
     const paint = extractMaterialPaint(mesh, true);
@@ -93,8 +98,7 @@ it("matches paintedFace() colours and triangles when baking faces in the worker 
   plate.indices = new Uint16Array([0, 1, 2, 0, 2, 3]);
   // 2x2 face: two distinct colours.
   const rgba = new Uint8Array([
-    200, 120, 80, 255, 40, 40, 40, 255,
-    200, 120, 80, 255, 200, 120, 80, 255,
+    200, 120, 80, 255, 40, 40, 40, 255, 200, 120, 80, 255, 200, 120, 80, 255,
   ]);
   const expected = paintedFace(plate, { size: 2, rgba }, 1.22);
   const merged = mergeStillPartsCore({

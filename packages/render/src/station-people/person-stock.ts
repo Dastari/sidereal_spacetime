@@ -55,8 +55,7 @@ function createLruStock<T>(
 
   function evictOldest() {
     const oldest = order.entries().next().value as
-      | [symbol, StockEntry<T>]
-      | undefined;
+      [symbol, StockEntry<T>] | undefined;
     if (!oldest) return;
     const [token, entry] = oldest;
     removeToken(token, entry.key);

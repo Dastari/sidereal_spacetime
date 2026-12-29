@@ -88,9 +88,15 @@ function materialSignature(mesh: Mesh): string {
 export function extractMaterialPaint(
   mesh: Mesh,
   hasVertexColors: boolean,
-): { kind: "lit" | "glow"; tint: readonly [number, number, number]; glows: boolean } {
+): {
+  kind: "lit" | "glow";
+  tint: readonly [number, number, number];
+  glows: boolean;
+} {
   const pbr = mesh.material instanceof PBRMaterial ? mesh.material : undefined;
-  const shine = pbr ? pbr.emissiveColor.scale(pbr.emissiveIntensity) : undefined;
+  const shine = pbr
+    ? pbr.emissiveColor.scale(pbr.emissiveIntensity)
+    : undefined;
   const glows = !!shine && Math.max(shine.r, shine.g, shine.b) > 0.2;
   if (glows && shine) {
     return { kind: "glow", tint: [shine.r, shine.g, shine.b], glows: true };
@@ -153,7 +159,13 @@ function buildLivingFromParts(
     mesh.layerMask = options?.hidden ? 0 : 0x0fffffff;
     dress(mesh);
   }
-  return attachLivingControls(scene, stage, { crew, body, leave }, finishes, drawn);
+  return attachLivingControls(
+    scene,
+    stage,
+    { crew, body, leave },
+    finishes,
+    drawn,
+  );
 }
 
 /**
@@ -166,7 +178,11 @@ export async function livingBodyAsync(
   stage: TransformNode,
   fitted: Fitted,
   finishes: Finishes,
-  options?: { hidden?: boolean; cacheKey?: string; isCancelled?: () => boolean },
+  options?: {
+    hidden?: boolean;
+    cacheKey?: string;
+    isCancelled?: () => boolean;
+  },
 ): Promise<LivingBody | undefined> {
   const { body } = fitted;
   const drawnFaces: Mesh[] = [];
@@ -362,7 +378,13 @@ export function livingBody(
     mesh.layerMask = options?.hidden ? 0 : 0x0fffffff;
     dress(mesh);
   }
-  return attachLivingControls(scene, stage, { crew, body, leave }, finishes, drawn);
+  return attachLivingControls(
+    scene,
+    stage,
+    { crew, body, leave },
+    finishes,
+    drawn,
+  );
 }
 
 function attachLivingControls(
@@ -372,7 +394,6 @@ function attachLivingControls(
   finishes: Finishes,
   drawn: Mesh[],
 ) {
-
   const prewarm = getWebGPUPipelinePrewarm(scene);
   const props = new Map<string, Mesh>();
   const readyProps = new Set<string>();

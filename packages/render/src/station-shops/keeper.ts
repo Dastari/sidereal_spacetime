@@ -45,7 +45,11 @@ import {
 } from "../station-people/people-budget";
 import { createPersonStock } from "../station-people/person-stock";
 import { peopleWorkerFor } from "../station-people/people-worker-client";
-import { createCompactMesh, pointsOf, replacePoints } from "../compact-geometry";
+import {
+  createCompactMesh,
+  pointsOf,
+  replacePoints,
+} from "../compact-geometry";
 import { canReadPackedLight } from "../packed-light";
 import {
   addFarVersion,
@@ -592,7 +596,8 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     inFlightStill.set(cacheKey, tracker);
 
     let syncNode: TransformNode | undefined;
-    let workerResultPromise: Promise<StillBodyCacheEntry | undefined> | undefined;
+    let workerResultPromise:
+      Promise<StillBodyCacheEntry | undefined> | undefined;
     let handedToWorker = false;
 
     const finishEntry = (entry: StillBodyCacheEntry | undefined) => {
@@ -649,7 +654,12 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
             workerResultPromise = worker
               .mergeStill(job)
               .then((merged) => {
-                if (merged && merged.parts.length && !disposed && !scene.isDisposed) {
+                if (
+                  merged &&
+                  merged.parts.length &&
+                  !disposed &&
+                  !scene.isDisposed
+                ) {
                   cache?.setStill(cacheKey, merged);
                   return merged;
                 }
@@ -729,7 +739,8 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     const isCancelled = () =>
       disposed || scene.isDisposed || (!!wanted && !wanted());
     const cache = !look.figure ? outfitCacheFor(scene) : undefined;
-    const key = cacheKey ?? (cache ? stillBodyKey(look, seat, asleep) : undefined);
+    const key =
+      cacheKey ?? (cache ? stillBodyKey(look, seat, asleep) : undefined);
     const cached = key ? cache?.getStill(key) : undefined;
     if (cached) {
       if (isCancelled() || cacheOnly) return { entry: cached };
@@ -824,7 +835,9 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       options?: { priority?: number; wanted?: () => boolean },
     ) => {
       const isCancelled = () =>
-        disposed || scene.isDisposed || (!!options?.wanted && !options.wanted());
+        disposed ||
+        scene.isDisposed ||
+        (!!options?.wanted && !options.wanted());
       if (isCancelled()) return undefined;
       const priority = options?.priority ?? 0;
       const stillKey = !look.figure

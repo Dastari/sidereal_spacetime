@@ -120,10 +120,22 @@ function transformPart(
   indices: Uint32Array,
   m: Float32Array,
 ) {
-  const m0 = m[0]!, m1 = m[1]!, m2 = m[2]!, m3 = m[3]!;
-  const m4 = m[4]!, m5 = m[5]!, m6 = m[6]!, m7 = m[7]!;
-  const m8 = m[8]!, m9 = m[9]!, m10 = m[10]!, m11 = m[11]!;
-  const m12 = m[12]!, m13 = m[13]!, m14 = m[14]!, m15 = m[15]!;
+  const m0 = m[0]!,
+    m1 = m[1]!,
+    m2 = m[2]!,
+    m3 = m[3]!;
+  const m4 = m[4]!,
+    m5 = m[5]!,
+    m6 = m[6]!,
+    m7 = m[7]!;
+  const m8 = m[8]!,
+    m9 = m[9]!,
+    m10 = m[10]!,
+    m11 = m[11]!;
+  const m12 = m[12]!,
+    m13 = m[13]!,
+    m14 = m[14]!,
+    m15 = m[15]!;
   const c00 = m5 * m10 - m6 * m9;
   const c01 = -(m4 * m10 - m6 * m8);
   const c02 = m4 * m9 - m5 * m8;
@@ -175,7 +187,8 @@ function paintPart(input: RawPartInput): PaintedBuffer {
   let normals: Float64Array | null = null;
   if (input.normals) {
     normals = new Float64Array(input.normals.length);
-    for (let i = 0; i < input.normals.length; i++) normals[i] = input.normals[i]!;
+    for (let i = 0; i < input.normals.length; i++)
+      normals[i] = input.normals[i]!;
   }
   const indices = new Uint32Array(input.indices.length);
   for (let i = 0; i < input.indices.length; i++) indices[i] = input.indices[i]!;
@@ -321,7 +334,9 @@ function paintFacePlate(
   const { positions: from, normals, uvs } = plate;
   const at = (x: number, y: number) => (y * size + x) * 4;
   const differs = (a: number, b: number) =>
-    rgba[a] !== rgba[b] || rgba[a + 1] !== rgba[b + 1] || rgba[a + 2] !== rgba[b + 2];
+    rgba[a] !== rgba[b] ||
+    rgba[a + 1] !== rgba[b + 1] ||
+    rgba[a + 2] !== rgba[b + 2];
   const lines = (line: (i: number, along: number) => number) => {
     const out: number[] = [];
     for (let i = 1; i < size; i++) {
@@ -342,15 +357,14 @@ function paintFacePlate(
   const outIndices: number[] = [];
 
   for (let first = 0; first < from.length / 3; first += 4) {
-    const point = (i: number) => [
-      from[(first + i) * 3]!,
-      from[(first + i) * 3 + 1]!,
-      from[(first + i) * 3 + 2]!,
-    ] as const;
-    const place = (i: number) => [
-      uvs[(first + i) * 2]! * size,
-      uvs[(first + i) * 2 + 1]! * size,
-    ] as const;
+    const point = (i: number) =>
+      [
+        from[(first + i) * 3]!,
+        from[(first + i) * 3 + 1]!,
+        from[(first + i) * 3 + 2]!,
+      ] as const;
+    const place = (i: number) =>
+      [uvs[(first + i) * 2]! * size, uvs[(first + i) * 2 + 1]! * size] as const;
     const corner = place(0);
     const sides = [1, 3].map((i) => ({ point: point(i), place: place(i) }));
     const wide = sides.find((s) => Math.abs(s.place[0] - corner[0]) > 1e-4)!;
@@ -476,7 +490,11 @@ export function mergeStillPartsCore(
     const merged = mergeStaticBuffers(list);
     if (!merged) continue;
     let far: StaticMeshDataCache | undefined;
-    if (simplify && targetIndices > 0 && merged.indices.length > targetIndices) {
+    if (
+      simplify &&
+      targetIndices > 0 &&
+      merged.indices.length > targetIndices
+    ) {
       far = simplify(
         Uint32Array.from(merged.indices),
         merged.positions,
@@ -486,13 +504,9 @@ export function mergeStillPartsCore(
       );
     }
     const finalNear =
-      kind === "lit" && faceMerged
-        ? concatStatic(merged, faceMerged)
-        : merged;
+      kind === "lit" && faceMerged ? concatStatic(merged, faceMerged) : merged;
     const finalFar =
-      kind === "lit" && faceMerged && far
-        ? concatStatic(far, faceMerged)
-        : far;
+      kind === "lit" && faceMerged && far ? concatStatic(far, faceMerged) : far;
     outParts.push({
       kind,
       near: finalNear,

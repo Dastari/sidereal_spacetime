@@ -85,19 +85,53 @@ it("shares worn clothes across people with identical outfits and keeps geometry/
     };
 
     const rootA = new TransformNode("a", scene);
-    const shirtA = makeMesh(scene, "GEO-shirt", "suit_primary", rootA, [0.5, 0.5, 0.5]);
-    const bodyA = makeMesh(scene, "GEO-crew-base-male", "skin", rootA, [0.8, 0.6, 0.5]);
+    const shirtA = makeMesh(
+      scene,
+      "GEO-shirt",
+      "suit_primary",
+      rootA,
+      [0.5, 0.5, 0.5],
+    );
+    const bodyA = makeMesh(
+      scene,
+      "GEO-crew-base-male",
+      "skin",
+      rootA,
+      [0.8, 0.6, 0.5],
+    );
     const rootB = new TransformNode("b", scene);
-    const shirtB = makeMesh(scene, "GEO-shirt", "suit_primary", rootB, [0.5, 0.5, 0.5]);
-    const bodyB = makeMesh(scene, "GEO-crew-base-male", "skin", rootB, [0.4, 0.25, 0.2]);
+    const shirtB = makeMesh(
+      scene,
+      "GEO-shirt",
+      "suit_primary",
+      rootB,
+      [0.5, 0.5, 0.5],
+    );
+    const bodyB = makeMesh(
+      scene,
+      "GEO-crew-base-male",
+      "skin",
+      rootB,
+      [0.4, 0.25, 0.2],
+    );
 
-    wearClothes({ root: rootA as never, setStudyCoverage() {} }, ["torso", "upperArms"], wear, lookA);
+    wearClothes(
+      { root: rootA as never, setStudyCoverage() {} },
+      ["torso", "upperArms"],
+      wear,
+      lookA,
+    );
     expect(cache.stats().misses).toBe(1);
     expect(cache.stats().hits).toBe(0);
 
     // Different skin tone with bareArm (no holes) still shares the cached outfit
     // without overwriting person B's own skin colour on the base body.
-    wearClothes({ root: rootB as never, setStudyCoverage() {} }, ["torso", "upperArms"], wear, lookB);
+    wearClothes(
+      { root: rootB as never, setStudyCoverage() {} },
+      ["torso", "upperArms"],
+      wear,
+      lookB,
+    );
     expect(cache.stats().hits).toBe(1);
     expect(channelsOf(shirtB)).toEqual(channelsOf(shirtA));
     expect(channelsOf(bodyB).indices).toEqual(channelsOf(bodyA).indices);
@@ -106,12 +140,34 @@ it("shares worn clothes across people with identical outfits and keeps geometry/
 
     // Holes depend on skin colour, so different skin tones must not collide.
     const rootC = new TransformNode("c", scene);
-    const shirtC = makeMesh(scene, "GEO-shirt", "suit_primary", rootC, [0.5, 0.5, 0.5]);
+    const shirtC = makeMesh(
+      scene,
+      "GEO-shirt",
+      "suit_primary",
+      rootC,
+      [0.5, 0.5, 0.5],
+    );
     const rootD = new TransformNode("d", scene);
-    const shirtD = makeMesh(scene, "GEO-shirt", "suit_primary", rootD, [0.5, 0.5, 0.5]);
+    const shirtD = makeMesh(
+      scene,
+      "GEO-shirt",
+      "suit_primary",
+      rootD,
+      [0.5, 0.5, 0.5],
+    );
     const holeWear = { dirt: 0.8, holes: 2 };
-    wearClothes({ root: rootC as never, setStudyCoverage() {} }, [], holeWear, lookA);
-    wearClothes({ root: rootD as never, setStudyCoverage() {} }, [], holeWear, lookB);
+    wearClothes(
+      { root: rootC as never, setStudyCoverage() {} },
+      [],
+      holeWear,
+      lookA,
+    );
+    wearClothes(
+      { root: rootD as never, setStudyCoverage() {} },
+      [],
+      holeWear,
+      lookB,
+    );
     expect(cache.stats().misses).toBe(3);
     expect(channelsOf(shirtC).colors).not.toEqual(channelsOf(shirtD).colors);
   } finally {

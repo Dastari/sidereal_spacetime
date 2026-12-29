@@ -16,7 +16,13 @@ import {
   type SimplifyFn,
   type StillMergeJobInput,
 } from "./body-merge-core";
-import { packIndices, type LivingBodyCacheEntry, type StaticMeshDataCache, type StillBodyCacheEntry, type WornSheetCache } from "./outfit-cache";
+import {
+  packIndices,
+  type LivingBodyCacheEntry,
+  type StaticMeshDataCache,
+  type StillBodyCacheEntry,
+  type WornSheetCache,
+} from "./outfit-cache";
 import {
   collectWornOutputTransfers,
   runWearClothesCore,
@@ -36,7 +42,8 @@ export type PeopleWorkerResponse =
 
 let simplifierPromise:
   | Promise<
-      (typeof import("meshoptimizer/simplifier"))["MeshoptSimplifier"] | undefined
+      | (typeof import("meshoptimizer/simplifier"))["MeshoptSimplifier"]
+      | undefined
     >
   | undefined;
 
@@ -55,7 +62,13 @@ function makeSimplify(
     | undefined,
 ): SimplifyFn | undefined {
   if (!tool) return undefined;
-  return (indices, positions, normals, colors, wanted): StaticMeshDataCache | undefined => {
+  return (
+    indices,
+    positions,
+    normals,
+    colors,
+    wanted,
+  ): StaticMeshDataCache | undefined => {
     if (indices.length <= wanted) return undefined;
     const count = positions.length / 3;
     const looks = new Float32Array(count * 6);
@@ -118,7 +131,10 @@ self.onmessage = async ({ data }: MessageEvent<PeopleWorkerRequest>) => {
   try {
     if (data.kind === "wear") {
       const result = runWearClothesCore(data.input);
-      post({ id: data.id, kind: "wear", result }, collectWornOutputTransfers(result));
+      post(
+        { id: data.id, kind: "wear", result },
+        collectWornOutputTransfers(result),
+      );
     } else if (data.kind === "mergeLiving") {
       const result = mergeLivingPartsCore(data.parts);
       post(
@@ -126,7 +142,8 @@ self.onmessage = async ({ data }: MessageEvent<PeopleWorkerRequest>) => {
         collectLivingOutputTransfers(result),
       );
     } else if (data.kind === "mergeStill") {
-      const tool = data.input.farTriangles > 0 ? await getSimplifier() : undefined;
+      const tool =
+        data.input.farTriangles > 0 ? await getSimplifier() : undefined;
       const result = mergeStillPartsCore(data.input, makeSimplify(tool));
       post(
         { id: data.id, kind: "mergeStill", result },

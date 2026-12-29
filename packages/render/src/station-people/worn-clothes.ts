@@ -112,7 +112,9 @@ function extractJobInput(
       body,
       positions: packFloat32(data.positions),
       normals: data.normals ? packFloat32(data.normals) : new Float32Array(0),
-      colors: data.colors ? packFloat32(data.colors) : new Float32Array(vCount * 4),
+      colors: data.colors
+        ? packFloat32(data.colors)
+        : new Float32Array(vCount * 4),
       matricesIndices: packFloat32(data.matricesIndices),
       matricesWeights: packFloat32(data.matricesWeights),
       indices: packIndices(data.indices, vCount),
@@ -235,7 +237,12 @@ export async function wearClothesAsync(
   } else {
     result = runWearClothesCore(job);
   }
-  if (!result || result.length !== eligible.length || isCancelled() || scene.isDisposed)
+  if (
+    !result ||
+    result.length !== eligible.length ||
+    isCancelled() ||
+    scene.isDisposed
+  )
     return true;
   cache?.setWorn(cacheKey, result);
   for (let i = 0; i < eligible.length; i++) {

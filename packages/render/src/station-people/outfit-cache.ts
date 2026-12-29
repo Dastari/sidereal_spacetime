@@ -117,7 +117,9 @@ const hashBuf = new Float32Array(1);
 const hashU32 = new Uint32Array(hashBuf.buffer);
 
 /** Fast deterministic 32-bit fingerprint of a float vertex channel (e.g. vertex colors). */
-export function hashFloats(values: ArrayLike<number> | null | undefined): number {
+export function hashFloats(
+  values: ArrayLike<number> | null | undefined,
+): number {
   if (!values || !values.length) return 0;
   let h = FNV_OFFSET ^ values.length;
   // Quantize to float32 bits so Array<number> and Float32Array hash identically.
@@ -195,9 +197,7 @@ export function wornOutfitKey(
 }
 
 /** Canonical key for a merged living-body skinned mesh pair (`lit` + `glow`). */
-export function livingBodyKey(
-  meshSignatures: readonly string[],
-): string {
+export function livingBodyKey(meshSignatures: readonly string[]): string {
   return JSON.stringify(meshSignatures);
 }
 
