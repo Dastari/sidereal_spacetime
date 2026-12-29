@@ -1456,7 +1456,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
         return;
       case "impact":
         audio.weapon(
-          { ...base, kind: "impact", surface: e.surface },
+          { ...base, kind: "impact", surface: e.surface, material: e.material },
           placeOf(s, e.x, e.y, ON_WALL),
         );
         return;

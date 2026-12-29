@@ -1217,3 +1217,108 @@ it("holds the r014 one-shots and restores the earlier hull hit", () => {
   ).toEqual([shipUrl("hull-hit")]);
   sound.dispose();
 });
+
+it("keeps the old cue until both material recordings are ready, with no late doubling", async () => {
+  const { sound, ctx, voices } = graph();
+  const from = {
+    contact: { object: "rubber", surface: "glass", kg: 5, speedMps: 1 },
+  };
+  const names = () =>
+    voices().map((n) =>
+      (n.buffer as unknown as { url: string }).url.split("/").pop(),
+    );
+  sound.play("step", 1, 0, 0, 1, from);
+  expect(names()).toEqual(["step.opus"]);
+  await sound.enableMaterialSounds();
+  const missing = "/audio/contacts/r001/glass.opus";
+  files.cold.add(missing);
+  try {
+    ctx.currentTime++;
+    sound.play("step", 1, 0, 0, 1, from);
+    expect(files.preload).toHaveBeenCalledWith(missing, false, "play");
+  } finally {
+    files.cold.delete(missing);
+  }
+  await Promise.resolve();
+  ctx.currentTime++;
+  sound.play("step", 1, 0, 0, 1, {
+    contact: { ...from.contact, surface: "unknown" },
+  });
+  expect(names()).toEqual(["step.opus", "step.opus", "step.opus"]);
+  ctx.currentTime++;
+  sound.play("step", 1, 0, 0, 1, from);
+  expect(names().slice(-2)).toEqual(["boot.opus", "glass.opus"]);
+  expect(voices().at(-1)?.offset).toBeLessThan(2.5);
+  sound.dispose();
+});
+
+it("picks distinct hard answers for heavy drops, suppresses airborne layers in vacuum and keeps the suit contact", async () => {
+  const { sound, ctx, voices } = graph();
+  await sound.enableMaterialSounds();
+  const contact = {
+    object: "steel",
+    surface: "deckplate",
+    kg: 35,
+    speedMps: 4,
+    wet: true,
+  };
+  const last = () => voices().slice(-3);
+  const names = () =>
+    last().map((n) =>
+      (n.buffer as unknown as { url: string }).url.split("/").pop(),
+    );
+  let prior: number[] = [];
+  for (let i = 0; i < 8; i++) {
+    ctx.currentTime++;
+    sound.play("crate-set", 1, 0, 0, 1, { contact });
+    expect(names()).toEqual(["crate.opus", "plate.opus", "splash.opus"]);
+    expect(last()[1].offset).toBeGreaterThanOrEqual(2.5);
+    last().forEach((v, j) => {
+      expect(v.offset).not.toBe(prior[j]);
+      expect(
+        Math.abs(12 * Math.log2(v.playbackRate.value)),
+      ).toBeLessThanOrEqual(3.000001);
+      v.onended?.();
+    });
+    prior = last().map((v) => v.offset);
+  }
+  sound.update({
+    scene: "eva",
+    powered: false,
+    thrust: 0,
+    speed: 0,
+    cruise: false,
+    hullContact: true,
+  });
+  sound.play("magboot", 0.7, 0, 0, 1, { contact });
+  expect(names()).toEqual(["clamp.opus", "plate.opus", "release.opus"]);
+  expect(last()[2].when).toBeGreaterThan(last()[0].when);
+  for (const v of last()) expect(v.outputs[0].frequency.value).toBe(400);
+  sound.dispose();
+});
+
+it("uses the disclosed material for ballistic hits and leaves other damage and unsupported materials alone", async () => {
+  const { sound, voices } = graph();
+  await sound.enableMaterialSounds();
+  const hit = {
+    kind: "impact",
+    surface: "metal",
+    material: "crate",
+    characterId: "listener",
+    profile: "ballistic.pistol",
+  } as const;
+  sound.weapon(hit);
+  sound.weapon({ ...hit, profile: "laser.pistol" });
+  sound.weapon({ ...hit, material: "machine" });
+  expect(
+    voices().map((n) =>
+      (n.buffer as unknown as { url: string }).url.split("/").pop(),
+    ),
+  ).toEqual([
+    "bullet.opus",
+    "panel.opus",
+    "impact.laser.metal.opus",
+    "impact.ballistic.metal.opus",
+  ]);
+  sound.dispose();
+});
