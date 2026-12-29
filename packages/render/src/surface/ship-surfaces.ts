@@ -8,9 +8,15 @@ import {
   SURFACE_MATERIALS,
   surfaceRow,
 } from "@sidereal/content/surface-materials";
-import { shipSurface } from "@sidereal/content/surface-parts";
+import { shipSurface, structureSurface } from "@sidereal/content/surface-parts";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
-import { putKeys, SurfaceBatch, type SurfaceShape } from "./surface-batch";
+import {
+  putKeys,
+  putSurface,
+  SurfaceBatch,
+  type SurfaceShape,
+} from "./surface-batch";
+import { surfaceOf } from "./open-surfaces";
 import type { SurfaceState } from "./surface-plugin";
 import type { SurfaceSystem } from "./surface-system";
 
@@ -32,14 +38,18 @@ export interface SurfaceMesh {
   /** How the light of the room is worked into its corners: like cloth, like painted fittings, or not at all. */
   light: "fabric_blue" | "primary" | "solid";
 }
-export const surfaceOf = (mesh: { metadata: unknown }) =>
-  (mesh.metadata as { surface?: SurfaceMesh } | null)?.surface;
 
 /** Parts of a ship that something can happen to: each device, and what stands in one room. */
 export const shipPart = (object: string, room?: string | null) => {
   const device = /^(?:mount|propulsion|core):(.+)$/.exec(object)?.[1];
   return device ? `mount:${device}` : `room:${(room ?? "").toLowerCase()}`;
 };
+export interface ShipRooms {
+  /** The room that a placed object stands in. */
+  of(object: string): string | null | undefined;
+  /** What kind of room it is, when its name does not say so. */
+  kind?(room: string): string | undefined;
+}
 /** So many parts are kept for one ship. The largest has some 90 devices and rooms. */
 const SHIP_PARTS = 192;
 
@@ -48,23 +58,29 @@ export class ShipSurfaces {
   private readonly materials = new Map<string, PBRMaterial>();
   private readonly states = new Map<string, Partial<SurfaceState>>();
   private closed = false;
+  private users = 1;
   private constructor(
     private readonly system: SurfaceSystem,
     private readonly first: number,
-    /** Room of a placed object. */
-    private readonly roomOf: (object: string) => string | null | undefined,
+    private rooms: ShipRooms,
   ) {}
   /** Nothing when the scene has no places left: that ship keeps the materials of today. */
   static open(
     system: SurfaceSystem | undefined,
-    roomOf: (object: string) => string | null | undefined,
+    rooms: ShipRooms,
   ) {
     // A ship has some 40 colours; leave room for those of another theme.
     if (!system || system.store.coloursLeft < 80) return undefined;
     const first = system.store.takeParts(SHIP_PARTS);
     return first === undefined
       ? undefined
-      : new ShipSurfaces(system, first, roomOf);
+      : new ShipSurfaces(system, first, rooms);
+  }
+  /** For another view of the same ship that keeps some of its meshes. Each of them lets go of it once. */
+  share(rooms: ShipRooms) {
+    this.users++;
+    this.rooms = rooms;
+    return this;
   }
   /** Everything that can have a state of its own. */
   get names() {
@@ -73,8 +89,7 @@ export class ShipSurfaces {
   get store() {
     return this.system.store;
   }
-  private part(object: string) {
-    const name = shipPart(object, this.roomOf(object));
+  private part(name: string) {
     let at = this.parts.get(name);
     if (at === undefined) {
       // Whoever comes after the last place shares it.
@@ -108,13 +123,14 @@ export class ShipSurfaces {
         },
       ) => {
         const { object, piece, paint, colour } = of,
+          room = this.rooms.of(object),
           material = surfaceRow(
-            shipSurface(piece, paint, of.family, this.roomOf(object)),
+            shipSurface(piece, paint, of.family, this.kind(room)),
           ),
           raised = SURFACE_MATERIALS[material]!.second === "raised",
           [first, second] = this.colours(colour, raised),
           at = batch.add(shape, matrix, {
-            ...{ material, first, second, part: this.part(object) },
+            ...{ material, first, second, part: this.part(shipPart(object, room)) },
           });
         spans.push({ start: at.corner, name: paint, piece, colour, raised });
         return at.index;
@@ -128,16 +144,60 @@ export class ShipSurfaces {
       },
     };
   }
+  private kind(room: string | null | undefined) {
+    return room && this.rooms.kind ? this.rooms.kind(room) : room;
+  }
+  /** Floors and walls built from layers: their paint stays in the corners, so a theme colours them as today. */
+  layered(
+    mesh: Mesh,
+    {
+      spans,
+      borders,
+      edges,
+    }: {
+      spans: readonly {
+        start: number;
+        slot: string;
+        layer: { part: string; zone: string };
+      }[];
+      borders: Uint16Array;
+      edges: Uint8Array;
+    },
+  ) {
+    const corners = edges.length,
+      keys = new Uint8Array(corners * 4),
+      parts = new Uint16Array(corners * 2);
+    spans.forEach(({ start, slot, layer: { part, zone } }, i) => {
+      const end = spans[i + 1]?.start ?? corners,
+        material = surfaceRow(structureSurface(part, slot, this.kind(zone))),
+        own = this.part(shipPart("", zone));
+      for (let at = start; at < end; at++) {
+        keys[at * 4] = material;
+        keys[at * 4 + 3] = edges[at]!;
+        parts[at * 2] = own;
+      }
+    });
+    putSurface(mesh, keys, parts, borders);
+    mesh.metadata = {
+      ...mesh.metadata,
+      surface: {
+        ...{ ship: this, spans: [], keys, light: "solid" },
+      } satisfies SurfaceMesh,
+    };
+  }
   /** One copy for each group of lamps: Babylon works a material out anew when its lamps change from draw to draw. */
-  material(lamps: string, like: PBRMaterial) {
+  material(
+    lamps: string,
+    like: Pick<PBRMaterial, "backFaceCulling" | "twoSidedLighting">,
+    skin?: (material: PBRMaterial) => unknown,
+  ) {
     const key = JSON.stringify([
-      lamps,
-      like.backFaceCulling,
-      like.twoSidedLighting,
+      ...[lamps, !!skin],
+      ...[like.backFaceCulling, like.twoSidedLighting],
     ]);
     let m = this.materials.get(key);
     if (!m) {
-      m = this.system.make();
+      m = this.system.make(skin);
       m.backFaceCulling = like.backFaceCulling;
       m.twoSidedLighting = like.twoSidedLighting;
       setPbrLightBudget(m, GAME_PBR_LIGHT_LIMIT);
@@ -184,7 +244,7 @@ export class ShipSurfaces {
     }
   }
   dispose() {
-    if (this.closed) return;
+    if (this.closed || --this.users) return;
     this.closed = true;
     for (const m of this.materials.values()) m.dispose(false, false);
     this.system.store.freeParts(this.first, SHIP_PARTS);

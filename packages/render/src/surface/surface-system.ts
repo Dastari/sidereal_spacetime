@@ -2,6 +2,7 @@
  * The one material system (#2969), the door the game goes through. It is switched off: only `?surfaces=1` in
  * the address asks for it, and until then no file is loaded, no picture made and no shader built.
  */
+import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Scene } from "@babylonjs/core/scene";
 import { surfacesWanted } from "./open-surfaces";
 import { afterStudioPrefilter } from "../studio-prefilter";
@@ -18,25 +19,56 @@ export { surfacesWanted } from "./open-surfaces";
 const systems = new WeakMap<Scene, Promise<SurfaceSystem | undefined>>();
 export type SurfaceSystem = ReturnType<typeof build>;
 
+/** How long a closed world may stay for the light tables of its materials, in milliseconds. */
+const LEAVING = 2000;
+/** Both light tables that a new material asks for, the studio and Babylon's own, are still worked on after a scene is
+ * gone. That throws, or leaves a picture on the graphics card that nobody can free. */
+function whenLit(scene: Scene, then: () => void) {
+  const until = performance.now() + LEAVING,
+    look = () => {
+      const table = scene.environmentBRDFTexture;
+      if (table && !table.isReady() && performance.now() < until)
+        setTimeout(look, 10);
+      else then();
+    };
+  afterStudioPrefilter(scene, look);
+}
+
 function build(scene: Scene, store: SurfaceStore, tier: SurfaceTier) {
   let shared: ReturnType<typeof surfaceMaterial> | undefined,
-    closed = false;
-  /** The studio light that the material asked for may still be on its way to the graphics card, and would come to
-   * something that is gone. So this waits for it; calling it twice is fine. */
-  const dispose = () => {
-    if (closed) return;
-    closed = true;
-    systems.delete(scene);
-    afterStudioPrefilter(scene, () => {
+    closed = false,
+    leaving = false;
+  const free = () => {
       shared?.dispose();
       store.dispose();
+    },
+    /** Calling it twice is fine. */
+    dispose = () => {
+      if (closed) return;
+      closed = true;
+      systems.delete(scene);
+      whenLit(scene, free);
+    },
+    end = scene.dispose.bind(scene);
+  scene.dispose = () => {
+    // An engine that closes asks until its scenes are gone, so only the first time waits.
+    if (leaving) return end();
+    leaving = true;
+    whenLit(scene, () => {
+      if (!scene.isDisposed) end();
     });
   };
   scene.onDisposeObservable.addOnce(dispose);
   return {
     store,
     /** A copy with lamps of its own. Whoever asks for it lets go of it. */
-    make: () => surfaceMaterial(store, tier),
+    make: (skin?: (material: PBRMaterial) => unknown) =>
+      surfaceMaterial(
+        store,
+        tier,
+        skin ? "surface:structure" : "surface",
+        skin,
+      ),
     /** The one material of everything solid. */
     get material() {
       return (shared ??= surfaceMaterial(store, tier));

@@ -14,7 +14,8 @@ import { Scene } from "@babylonjs/core/scene";
 import { reliefLayers } from "../../../../scripts/surface-relief/draw";
 import { LAYERS } from "./relief-layers";
 import { reliefLayer, reliefPictures } from "./relief-file";
-import { ShipSurfaces, surfaceOf } from "./ship-surfaces";
+import { ShipSurfaces } from "./ship-surfaces";
+import { surfaceOf } from "./open-surfaces";
 import { tintShipPaint } from "../prefab-ship/ship-palette";
 import { surfaceSystem, surfacesWanted } from "./surface-system";
 import {
@@ -265,6 +266,36 @@ describe("one material system", () => {
     engine.dispose();
   });
 
+  it("keeps a closed world until its light tables are there, but not when the engine closes", async () => {
+    const engine = capable(),
+      open = async () => {
+        const scene = new Scene(engine);
+        await surfaceSystem(
+          scene,
+          "high",
+          () => Promise.resolve({ size, layers: layers() }),
+          true,
+        );
+        let ready = false;
+        scene.environmentBRDFTexture = {
+          isReady: () => ready,
+          dispose() {},
+        } as never;
+        return { scene, light: () => (ready = true) };
+      };
+    const { scene, light } = await open();
+    scene.dispose();
+    await new Promise((done) => setTimeout(done, 30));
+    expect(scene.isDisposed).toBe(false);
+    light();
+    await new Promise((done) => setTimeout(done, 30));
+    expect(scene.isDisposed).toBe(true);
+    const last = await open();
+    last.scene.dispose();
+    engine.dispose();
+    expect(last.scene.isDisposed).toBe(true);
+  });
+
   it("says when its places are taken instead of failing or painting another ship", () => {
     const engine = capable(),
       store = new SurfaceStore(new Scene(engine), layers(), size),
@@ -282,6 +313,11 @@ describe("one material system", () => {
     expect(store.takeParts(1000)).toBe(1);
     expect(store.takeParts(24)).toBeUndefined();
     expect(store.takeParts(23)).toBe(1001);
+    // Only what was handed out comes back.
+    store.set(1001, { hit: 1 });
+    store.freeParts(1, SURFACE_PARTS);
+    store.freeParts(1001, 1);
+    expect(store.takeParts(1)).toBeUndefined();
     store.freeParts(1, 1000);
     expect(store.takeParts(24)).toBe(1);
     expect(() => store.set(SURFACE_PARTS, { worn: 1 })).not.toThrow();
@@ -297,9 +333,9 @@ describe("one material system", () => {
         () => Promise.resolve({ size, layers: layers() }),
         true,
       ))!,
-      ship = ShipSurfaces.open(system, (object) =>
-        object.startsWith("FLOOR_hall") ? "hall" : "lounge",
-      )!,
+      ship = ShipSurfaces.open(system, {
+        of: (object) => (object.startsWith("FLOOR_hall") ? "hall" : "lounge"),
+      })!,
       batch = ship.start(),
       add = (object: string, piece: string, paint: string) =>
         batch.add(square(0), still, {
@@ -340,13 +376,13 @@ describe("one material system", () => {
 
     // Five ships fit; the sixth keeps the materials of today until one leaves.
     const more = Array.from({ length: 4 }, () =>
-      ShipSurfaces.open(system, () => ""),
+      ShipSurfaces.open(system, { of: () => "" }),
     );
     expect(more.every(Boolean)).toBe(true);
-    expect(ShipSurfaces.open(system, () => "")).toBeUndefined();
+    expect(ShipSurfaces.open(system, { of: () => "" })).toBeUndefined();
     ship.dispose();
     ship.dispose();
-    expect(ShipSurfaces.open(system, () => "")).toBeDefined();
+    expect(ShipSurfaces.open(system, { of: () => "" })).toBeDefined();
     engine.dispose();
   });
 

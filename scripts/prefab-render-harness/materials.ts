@@ -14,10 +14,8 @@ import {
 } from "@sidereal/content/surface-materials";
 import { wearMap, type PlaceWear } from "@sidereal/content/surface-wear";
 import { SurfaceBatch } from "../../packages/render/src/surface/surface-batch";
-import {
-  surfaceOf,
-  type ShipSurfaces,
-} from "../../packages/render/src/surface/ship-surfaces";
+import type { ShipSurfaces } from "../../packages/render/src/surface/ship-surfaces";
+import { surfaceOf } from "../../packages/render/src/surface/open-surfaces";
 import type { SurfaceState } from "../../packages/render/src/surface/surface-plugin";
 import { moldedLightRig } from "../../packages/render/src/molded-plastic";
 

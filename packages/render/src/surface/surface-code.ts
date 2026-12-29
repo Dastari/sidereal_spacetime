@@ -65,7 +65,7 @@ FN F surfStep(F low, F high, F x) { F t=clamp((x-low)/(high-low),0.0,1.0); retur
  * stay where they are while somebody walks by. 1 is the brightness of the lamps. */
 FN F surfRoom(V3 r, V3 p, F tall, F rough) {
   F soft=0.06+rough*0.9;
-  F room=mix(0.05,0.42,surfStep(-0.55-soft,soft*0.7,r.y))*(1.0-0.35*surfStep(0.2,1.0,r.y));
+  F room=mix(0.12,0.42,surfStep(-0.55-soft,soft*0.7,r.y))*(1.0-0.35*surfStep(0.2,1.0,r.y));
   // The wall across the room has panels and posts, so that a flat plate is never one flat grey.
   F panel=fract((p.x+p.z+(r.x+r.z)*2.2+r.y*0.7)*0.8);
   room=room*mix(1.0,0.45+1.2*surfStep(0.0,0.5+soft*0.3,min(panel,1.0-panel)*1.6),clamp(1.35-rough,0.0,1.0));
@@ -89,6 +89,20 @@ export const BEFORE_LIGHTS = `
   V4 state=FETCH(surfaceState,part*2,0); V4 state2=FETCH(surfaceState,part*2+1,0);
   V3 first=FETCH(surfacePalette,INT(IN(vSurfKeys).y+0.5),paint).rgb;
   V3 second=FETCH(surfacePalette,INT(IN(vSurfKeys).z+0.5),paint).rgb;
+#ifdef SURFACE_SKIN
+  // Layered floors and walls bring their paint in the corners and their seams, rivets and marks in two pictures of
+  // their own (structure/skin.ts), and both are in the colour, the direction and the roughness by now.
+  F skinDim=1.0;
+#ifdef CABIN_BOUNCE
+  skinDim=max(abs(IN(vCabinLight).a),0.02);
+#endif
+  V3 skinBefore=surfaceAlbedo;
+  first=surfaceAlbedo/skinDim;
+  // The pile of a carpet is as bright as its paint on the whole; grips are a little paler than their plate.
+  F pile=step(1.5,kind.z);
+  second=first*mix(1.14,0.9,pile)+V3(0.004,0.004,0.004);
+  first=first*mix(1.0,1.16,pile);
+#endif
 
   V3 p=IN(vSurfPlace).xyz; F edge=IN(vSurfPlace).w;
   V3 nObj=normalize(IN(vSurfNormal).xyz);
@@ -113,6 +127,10 @@ export const BEFORE_LIGHTS = `
   // Fine relief. Patterns stop at the edge of the flat plate; grain goes round it.
   F density=build.z; F patterned=kind.y; F depth=kind.x; F strength=build.w;
   F relief=mix(1.0,flatFace*surfStep(0.0,0.012,border),patterned);
+#ifdef SURFACE_SKIN
+  // No grips across a seam, a hatch or a vent.
+  relief=relief*mix(1.0,surfStep(0.985,0.998,dot(skinFlat,normalW)),patterned);
+#endif
   V2 uv=m*density; V2 ux=dmx*density; V2 uy=dmy*density;
   F shadeDeep=1.0; F height=0.5;
 #ifdef SURFACE_PARALLAX
@@ -159,6 +177,12 @@ export const BEFORE_LIGHTS = `
   else { if (kind.z>0.5) { base=mix(first,second,surfStep(0.4,0.65,height)*relief); } }
   F metal=look.x; F rough=clamp(look.y*(1.0+gloss*0.22),0.04,1.0); F f0=look.z;
   F studio=build.x; F glint=build.y;
+#ifdef SURFACE_SKIN
+  // Large plates stay calm, or they would show the lamps of the studio instead of their colour.
+  F painted=1.0-step(0.5,look.x);
+  rough=mix(rough,clamp(skinRough*(1.0+gloss*0.22),0.04,1.0),painted);
+  studio=mix(studio,SKIN_STUDIO,painted); glint=mix(glint,SKIN_GLINT,painted);
+#endif
 
   V4 masks=surfMap(m*0.45,${layer("masks")},dmx*0.45,dmy*0.45);
   // Hardly there: no two plates are quite the same.
@@ -167,6 +191,7 @@ export const BEFORE_LIGHTS = `
   // Things look as their part does (damage of a ship) or as their place does (drawn by whoever laid it out).
   V4 home=FETCH(surfacePalette,PLACE_A,paint); V4 home2=FETCH(surfacePalette,PLACE_B,paint);
   F tall=p.y-home2.x;
+#ifndef SURFACE_SKIN
   if (home.w>0.5) {
     V2 spot=(p.xz-home.xy)*home.z;
     F page=FLOAT(paint); V2 still=V2(0.0,0.0);
@@ -174,6 +199,7 @@ export const BEFORE_LIGHTS = `
     state=V4(max(state.x,drawn.r),max(state.y,drawn.g),max(state.z,drawn.b),state.w);
     state2.z=max(state2.z,drawn.a);
   }
+#endif
   F aged=max(max(max(state.x,state.y),max(state.z,state.w)),max(max(state2.x,state2.y),state2.z));
   F relieved=0.0; F water=0.0;
   V3 weather=V3(0.0,0.0,0.0);
@@ -328,6 +354,12 @@ export const BEFORE_LIGHTS = `
   surfShade=clamp(1.0+dot(bentN-smoothN,V3(0.5,0.62,-0.38))*0.85,0.35,1.5)*shadeDeep;
   normalW=bentN;
   surfaceAlbedo=max(base,V3(0.0,0.0,0.0));
+#ifdef SURFACE_SKIN
+  surfaceAlbedo=surfaceAlbedo*skinDim;
+#ifdef CABIN_BOUNCE
+  cabinDiffuse=cabinDiffuse*surfaceAlbedo/max(skinBefore,V3(0.0001,0.0001,0.0001));
+#endif
+#endif
   surfMetal=clamp(metal,0.0,1.0); surfRough=clamp(rough,0.035,1.0); surfF0=f0; surfIor=look.w;
   V3 eyeW=viewDirectionW; V3 back=bentN*(2.0*dot(bentN,eyeW))-eyeW;
   F gleam=surfRoom(V3(dot(back,xW),dot(back,yW),dot(back,zW)),p,tall,surfRough);

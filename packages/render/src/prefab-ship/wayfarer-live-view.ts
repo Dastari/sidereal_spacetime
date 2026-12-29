@@ -382,7 +382,9 @@ export async function createWayfarerLiveView(
     );
     if (!options.exteriorOnly) {
       const rooms = new Map(instances.map((row) => [row.object, row.room]));
-      surfaces = await openSurfaces(scene, (object) => rooms.get(object));
+      surfaces = await openSurfaces(scene, {
+        of: (object) => rooms.get(object),
+      });
       candidate = await loadAuthoredStudy(
         scene,
         [

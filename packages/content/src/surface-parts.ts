@@ -33,6 +33,23 @@ export function shipSurface(
     return "cloth";
   if (family === "metal") return "steel";
   if (name === "rubber") return "rubber";
+  // Furniture of the cabins has the matt finish that is called rubber.
+  if (family === "rubber") {
+    const fixed = /^fix_(..)(..)(..)$/.exec(name);
+    if (fixed) {
+      const [r, g, b] = fixed.slice(1).map((x) => parseInt(x, 16)) as [
+        number,
+        number,
+        number,
+      ];
+      if (g > r && g > b * 1.3) return "leaf";
+      if (r > g * 1.3 && g > b * 1.2 && r < 180) return "board";
+    }
+    if (/^cab_accent/.test(name) && /bench|chair|seat|stool|bunk/.test(piece))
+      return "hide";
+    if (/^cab_metal/.test(name)) return "alloy";
+    return /^cab_dark/.test(name) ? "polymer" : "powder";
+  }
   if (piece.startsWith("floor.")) {
     if (name === "deck") return hasGrips(room) ? "deckplate" : "polymer";
     return name === "trim" && piece.startsWith("floor.grate")
@@ -47,4 +64,23 @@ export function shipSurface(
   if (family === "plastic-colour") return "gloss";
   if (family === "plastic-dark") return "polymer";
   return "shell";
+}
+
+/** The same for floors and walls that are built from layers (`packages/sim/src/structure`). */
+export function structureSurface(
+  part: string,
+  slot: string,
+  room?: string | null,
+): SurfaceMaterialId {
+  if (part === "wall.leaf") return "leaf";
+  if (part === "floor.carpet") return "carpet";
+  if (part === "floor.grate") return "steel";
+  if (part === "floor.tile") return "gloss";
+  if (part.startsWith("floor.")) {
+    if (!/field|plate/.test(part)) return "polymer";
+    // Plates of bare metal have their own small grips in the detail maps.
+    if (slot === "metal") return "enamel";
+    return hasGrips(room) ? "deckplate" : "polymer";
+  }
+  return /lamp/.test(part) ? "polymer" : "enamel";
 }
