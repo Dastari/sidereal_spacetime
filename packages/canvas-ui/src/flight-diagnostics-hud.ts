@@ -1,3 +1,4 @@
+import { powerMeter } from "./ship-hud";
 import { helmLine } from "./helm-strip";
 import type { GameUIState } from "./index";
 import { visualStateEqual } from "./toolkit";
@@ -43,6 +44,7 @@ export function flightHudPixels(s: GameUIState) {
       grid: grid && [
         Math.round(grid.demandW / 1000),
         Math.round(grid.generationW / 1000),
+        powerMeter(grid).summary,
         grid.brownout,
         grid.capacitors,
         // Without a reactor the plate shows the battery and how long it lasts.

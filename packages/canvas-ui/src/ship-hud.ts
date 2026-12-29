@@ -153,6 +153,61 @@ function ratio(value?: number, maximum?: number) {
   return Math.max(0, Math.min(1, value / maximum));
 }
 
+/** Share of the current load covered by generation. A shortfall never rounds up to full. */
+export function powerMeter(grid: NonNullable<ShipHudState["grid"]>) {
+  if (grid.battery?.source === "battery") {
+    const { level, left } = grid.battery,
+      empty = level <= 0,
+      charge = Math.round(level * 100) + "%";
+    return {
+      label: empty ? "No power" : "On battery",
+      icon: "bolt" as const,
+      fraction: level,
+      summary: empty ? "0%" : charge,
+      value: empty ? "Empty" : charge + (left ? " · " + left : ""),
+      color:
+        level <= 0.1
+          ? colors.signalRed
+          : level <= 0.25
+            ? palette.gold
+            : colors.energy,
+    };
+  }
+  const { demandW, generationW, brownout } = grid;
+  const known =
+    Number.isFinite(demandW) &&
+    demandW >= 0 &&
+    Number.isFinite(generationW) &&
+    generationW >= 0;
+  const fraction = !known
+    ? NaN
+    : generationW === 0
+      ? 0
+      : demandW === 0
+        ? 1
+        : Math.min(1, generationW / demandW);
+  const percent =
+    fraction === 1 ? 100 : Math.min(99, Math.round(fraction * 100));
+  return {
+    label: grid.battery ? "Station power" : "Grid",
+    icon: "bolt" as const,
+    fraction,
+    summary: known ? percent + "%" : "—",
+    color:
+      brownout || fraction === 0
+        ? colors.signalRed
+        : fraction < 1
+          ? palette.gold
+          : colors.energy,
+    value: known
+      ? Math.round(demandW / 1000) +
+        " / " +
+        Math.round(generationW / 1000) +
+        " kW"
+      : "—",
+  };
+}
+
 export function capacitorMeter(
   bank: NonNullable<ShipHudState["grid"]>["capacitors"],
 ) {
@@ -260,48 +315,7 @@ export function shipMeters(ship: ShipHudState, mass?: number): StatusMeter[] {
       color: healthColor(fraction, colors.shield),
     });
   }
-  if (grid?.battery?.source === "battery") {
-    const { level, left } = grid.battery,
-      empty = level <= 0,
-      charge = Math.round(level * 100) + "%";
-    rows.push({
-      label: empty ? "No power" : "On battery",
-      icon: "bolt",
-      fraction: level,
-      value: empty ? "Empty" : charge + (left ? " · " + left : ""),
-      color:
-        level <= 0.1
-          ? colors.signalRed
-          : level <= 0.25
-            ? palette.gold
-            : colors.energy,
-    });
-  } else if (grid) {
-    // A power bar is load relative to available generation. Preserve the
-    // actual demand in the text when the meter saturates during a brownout.
-    const known =
-      Number.isFinite(grid.demandW) && Number.isFinite(grid.generationW);
-    rows.push({
-      label: grid.battery ? "Station power" : "Grid",
-      icon: "bolt",
-      fraction:
-        known && grid.generationW === 0
-          ? 0
-          : (ratio(grid.demandW, grid.generationW) ?? NaN),
-      summary: !known
-        ? undefined
-        : grid.generationW > 0
-          ? Math.round((grid.demandW * 100) / grid.generationW) + "%"
-          : "Offline",
-      color: grid.brownout ? colors.signalRed : colors.energy,
-      value: known
-        ? Math.round(grid.demandW / 1000) +
-          " / " +
-          Math.round(grid.generationW / 1000) +
-          " kW"
-        : "—",
-    });
-  }
+  if (grid) rows.push(powerMeter(grid));
   const bank = capacitorMeter(grid?.capacitors);
   if (bank) rows.push(bank);
   if (propellant) {
@@ -418,7 +432,7 @@ export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
     });
     const from = at + size + (stacked ? 2 : 5),
       label =
-        icon === "power-cell" && summary
+        (icon === "power-cell" || icon === "bolt") && summary
           ? summary
           : known
             ? `${Math.round(fraction * 100)}`

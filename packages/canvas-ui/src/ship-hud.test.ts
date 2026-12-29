@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
+  powerMeter,
   shipMeters,
   drawHudStatus,
   drawShipActions,
@@ -447,12 +448,10 @@ test("outlined helm readings clear navigation, the centered guns and the seat ac
       expect(plate.y + plate.h).toBe(r.y + r.h);
       const labels = text.mock.calls.map((args) => args[0]);
       expect(labels).toEqual(
-        expect.arrayContaining(["0°", "0.0 m/s", "80%", "25%", "75%", "0%"]),
+        expect.arrayContaining(["0°", "0.0 m/s", "80%", "25%", "100%", "0%"]),
       );
       expect(labels).not.toContain("Core powered");
-      expect(bars.mock.calls.map((args) => args[2])).toEqual([
-        0.8, 0.25, 0.75, 0,
-      ]);
+      expect(bars.mock.calls.map((args) => args[2])).toEqual([0.8, 0.25, 1, 0]);
       for (const [, x, y, size] of text.mock.calls) {
         expect(size).toBeGreaterThanOrEqual(11);
         expect(x).toBeGreaterThan(plate.x);
@@ -516,9 +515,9 @@ test("an unknown reading stays undisclosed and a known offline shield has no cha
     },
   });
   // Hull and fuel are unknown: hatched bars, never an invented level.
-  expect(bars.mock.calls.map((args) => args[2])).toEqual([NaN, 0, 1, NaN]);
+  expect(bars.mock.calls.map((args) => args[2])).toEqual([NaN, 0, 2 / 3, NaN]);
   const labels = text.mock.calls.map(([s]) => s);
-  expect(labels).toEqual(expect.arrayContaining(["Offline", "150%", "—"]));
+  expect(labels).toEqual(expect.arrayContaining(["Offline", "67%", "—"]));
   expect(labels.join(" ")).not.toMatch(/NaN|Infinity/);
 });
 test("helm has a separate transit toggle and shows server field velocity", () => {
@@ -829,4 +828,33 @@ test("the capacitor meter sits beside grid, shows low charge and stays private",
   expect(
     shipMeters({ ...ship, grid: { ...grid, capacitors: undefined } }),
   ).toHaveLength(2);
+});
+
+test("the helm shows the share supplied by generation and keeps exact watts for inspection", () => {
+  const grid = { generationW: 100000, demandW: 244000, brownout: false };
+  const short = powerMeter(grid);
+  expect(short).toMatchObject({
+    summary: "41%",
+    fraction: 100 / 244,
+    value: "244 / 100 kW",
+  });
+  const full = powerMeter({ ...grid, demandW: 50000 });
+  expect(full).toMatchObject({
+    summary: "100%",
+    fraction: 1,
+    value: "50 / 100 kW",
+  });
+  expect(short.color).not.toBe(full.color);
+  expect(powerMeter({ ...grid, brownout: true }).color).not.toBe(short.color);
+  expect(powerMeter({ ...grid, demandW: 100001 }).summary).toBe("99%");
+  expect(powerMeter({ ...grid, demandW: 0 }).summary).toBe("100%");
+  expect(powerMeter({ ...grid, generationW: 0 }).summary).toBe("0%");
+  expect(powerMeter({ ...grid, generationW: -1 }).summary).toBe("—");
+  expect(
+    powerMeter({
+      ...grid,
+      generationW: 0,
+      battery: { source: "battery", level: 0.25 },
+    }).summary,
+  ).toBe("25%");
 });
