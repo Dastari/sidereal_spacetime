@@ -28,6 +28,26 @@ const holds = (bands: readonly Rect[], x: number, y: number) =>
   bands.filter((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)
     .length;
 
+it("uploads the old and new popup shadows only as far as they extend", () => {
+  const pen = new Pen() as unknown as CanvasRenderingContext2D,
+    ink = measureInk(pen);
+  pen.shadowBlur = 22;
+  pen.shadowOffsetY = 6;
+  const draw = (x: number) => {
+    ink.start();
+    pen.fillRect(x, 100, 207, 22);
+    return ink.end(640, 360);
+  };
+  expect(draw(100).ink).toEqual({ x: 64, y: 70, w: 279, h: 94 });
+  expect(draw(101).changed).toEqual([{ x: 64, y: 70, w: 280, h: 94 }]);
+  expect(draw(101).changed).toEqual([]);
+  // Offsets beyond the blur must still leave room for the panel.
+  pen.shadowBlur = 4;
+  pen.shadowOffsetX = -15;
+  pen.shadowOffsetY = 27;
+  expect(draw(101).ink).toEqual({ x: 77, y: 99, w: 232, h: 59 });
+});
+
 it("leaves out the empty middle of the picture", () => {
   const bands = bandsOf([10, 10, 370, 60], [200, 700, 180, 130]);
   expect(bands).toHaveLength(2);
