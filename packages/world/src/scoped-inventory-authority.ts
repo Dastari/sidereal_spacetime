@@ -1,5 +1,6 @@
 import { EXTINGUISHER } from "@sidereal/sim/ship-fire";
-import { fireLoan, checkBottleMove, emergencyHolders } from "./fire-loan";
+import { fireLoan } from "./fire-loan";
+import { checkBottleMove, emergencyHolders } from "./fire-holder-access";
 import { mayAboard } from "./ship-crew-access";
 import { needRoomFor, onShipsOf } from "./player-shares";
 import { mayInspect, rememberTaking } from "./station-lockers";
