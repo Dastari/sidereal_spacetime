@@ -472,7 +472,8 @@ test("gameplay mask batches differently lit emission, keeps moving parts separat
     batch.set([], lights);
     expect(batch.proxies[0].uniqueId).toBe(proxy.uniqueId);
     (lights[1].material as PBRMaterial).emissiveColor.r = 3;
-    layer.mainTexture.onBeforeRenderObservable.notifyObservers(0);
+    new FreeCamera("pilot", new Vector3(0, 0, -10), scene);
+    expect(layer.mainTexture._shouldRender()).toBe(true);
     batch.update();
     expect(batch.proxies[0].uniqueId).toBe(proxy.uniqueId);
     lights[0].setEnabled(false);
@@ -482,6 +483,46 @@ test("gameplay mask batches differently lit emission, keeps moving parts separat
   } finally {
     batch.dispose();
     scene.dispose();
+    engine.dispose();
+  }
+});
+
+test("a static emitter can sleep until its sampled colour changes", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  new FreeCamera("pilot", new Vector3(0, 0, -10), scene);
+  Object.assign(engine.getCaps(), { textureFloat: true, maxTextureSize: 2048 });
+  const root = new TransformNode("deck", scene),
+    layer = new GlowLayer("glow", scene),
+    batch = createShipGlowOccluders(scene, root, layer, true),
+    lamp = CreateBox("lamp", {}, scene),
+    mat = new PBRMaterial("lamp", scene);
+  lamp.parent = root;
+  lamp.material = mat;
+  lamp.metadata = {
+    role: "hull",
+    partId: "lamp",
+    authoredStudy: { receiverRegion: "a" },
+  };
+  mat.emissiveColor = Color3.White();
+  layer.customEmissiveColorSelector = (_, __, ___, c) =>
+    c.set(mat.emissiveColor.r, 0, 0, 1);
+  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+  const draw = () => layer.mainTexture._shouldRender();
+  try {
+    batch.set([], [lamp]);
+    expect(batch.proxies[0].metadata.glowPalette).toBe(true);
+    expect(draw()).toBe(true);
+    clock.mockReturnValue(1000);
+    expect(draw()).toBe(false);
+    mat.emissiveColor.r = 0.2;
+    clock.mockReturnValue(1040);
+    expect(draw()).toBe(true);
+    clock.mockReturnValue(1100);
+    expect(draw()).toBe(false);
+  } finally {
+    clock.mockRestore();
+    batch.dispose();
     engine.dispose();
   }
 });
@@ -496,15 +537,14 @@ test("stationary ship halo reuses its blurred texture and responds immediately t
   const clock = vi.spyOn(performance, "now").mockReturnValue(0);
   const frame = () => {
     scene.incrementRenderId();
-    scene.onBeforeCameraRenderObservable.notifyObservers(cam);
     return layer.mainTexture._shouldRender();
   };
   try {
     expect(frame()).toBe(true);
     clock.mockReturnValue(20);
     expect(frame()).toBe(false);
-    clock.mockReturnValue(35);
-    expect(frame()).toBe(true);
+    clock.mockReturnValue(3500);
+    expect(frame()).toBe(false);
     cam.position.x += 1;
     expect(frame()).toBe(true);
     cam.fov *= 0.9;
@@ -530,6 +570,7 @@ test("rigid hatch masks follow their moving leaf without rebuilding or merging c
     const scene = new Scene(engine),
       root = new TransformNode("ship", scene),
       leaf = new TransformNode("leaf", scene);
+    new FreeCamera("pilot", new Vector3(0, 0, -10), scene);
     leaf.parent = root;
     const panels = [0, 1].map((i) => {
       const mesh = CreateBox("trim" + i, {}, scene);
@@ -549,8 +590,12 @@ test("rigid hatch masks follow their moving leaf without rebuilding or merging c
     const mask = batch.proxies[0];
     expect(mask.parent).toBe(leaf);
     expect(mask.getTotalIndices()).toBe(72);
+    expect(layer.mainTexture._shouldRender()).toBe(true);
+    expect(layer.mainTexture._shouldRender()).toBe(false);
     leaf.position.x = 1.2;
+    scene.incrementRenderId();
     batch.update();
+    expect(layer.mainTexture._shouldRender()).toBe(true);
     expect(batch.proxies[0]).toBe(mask);
     expect(mask.computeWorldMatrix(true).m[12]).toBeCloseTo(1.2);
     panels[0].material!.clipPlane = new Plane(0, 1, 0, 0);

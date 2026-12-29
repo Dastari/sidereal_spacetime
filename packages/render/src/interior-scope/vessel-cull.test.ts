@@ -398,6 +398,31 @@ describe("drawing only the rooms a visitor is shown", () => {
     expect(gone.shipCargoContainers).toEqual([]);
   });
 
+  it("redraws the glow mask when equal-size room cuts exchange walls and on restore", () => {
+    const mesh = batch("shared", [2, 6]);
+    const layer = new GlowLayer("glow", scene);
+    const glow = createShipGlowOccluders(scene, root, layer, true);
+    glow.set([mesh]);
+    const { settle, frame } = setup(() => glow.proxies);
+    const mask = glow.proxies[0];
+    const draw = () => layer.mainTexture._shouldRender();
+    try {
+      settle(["a"]);
+      expect(triangles(mask)).toBe(2);
+      expect(draw()).toBe(true);
+      expect(draw()).toBe(false);
+      settle(["b"], 6);
+      expect(triangles(mask)).toBe(2);
+      expect(draw()).toBe(true);
+      expect(draw()).toBe(false);
+      frame(undefined, 6, { scope: undefined });
+      expect(triangles(mask)).toBe(4);
+      expect(draw()).toBe(true);
+    } finally {
+      glow.dispose();
+    }
+  });
+
   it("shortens the merged glow masks without rebuilding them", () => {
     const shared = batch("shared", [2, 6, 10]);
     const far = batch("far", [6, 10]);

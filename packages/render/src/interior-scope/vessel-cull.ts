@@ -5,6 +5,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import {
+  changedGlowCuts,
   keepGlowMask,
   setHiddenByRoom,
   type GlowPlacementRange,
@@ -283,6 +284,7 @@ export function createVesselCull(
           );
         }
         geometry.updateIndices(packed.out, 0, true);
+        if (mesh.metadata?.glowOccluder) changedGlowCuts.add(mesh);
         mesh.subMeshes[0].indexCount = count;
       }
     }
@@ -377,6 +379,7 @@ export function createVesselCull(
       // Anything that replaced the index list since has already uploaded a whole one.
       if (packed?.live && mesh.getIndices() === packed.full) {
         mesh.geometry!.updateIndices(packed.full, 0, true);
+        if (mesh.metadata?.glowOccluder) changedGlowCuts.add(mesh);
         mesh.subMeshes[0].indexCount = packed.full.length;
       }
       if (entry.hidden) {

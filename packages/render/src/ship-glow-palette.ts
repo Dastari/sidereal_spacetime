@@ -47,13 +47,14 @@ export function glowPalette(layer: GlowLayer, sources: readonly Mesh[]) {
     Constants.TEXTURETYPE_FLOAT,
   );
   texture.gammaSpace = true;
-  const observer = layer.mainTexture.onBeforeRenderObservable.add(() => {
-    if (sample()) texture.update(data);
-  });
   return {
     texture,
+    refresh() {
+      if (!sample()) return false;
+      texture.update(data);
+      return true;
+    },
     dispose() {
-      layer.mainTexture.onBeforeRenderObservable.remove(observer);
       texture.dispose();
     },
   };

@@ -29,6 +29,9 @@ const previewPatchedGeometries = new WeakSet<
   import("@babylonjs/core/Meshes/geometry").Geometry
 >();
 
+// A room cut can replace the GPU index contents without changing the count.
+export const changedGlowCuts = new WeakSet<AbstractMesh>();
+
 /** Meshes a visitor is not shown because their room is hidden. The merged masks still cover them:
  * the room cull shortens those masks itself, so opening a door never rebuilds them. */
 const hiddenByRoom = new WeakSet<AbstractMesh>();
@@ -492,7 +495,7 @@ export function createShipGlowOccluders(
           }),
         (mask) => {
           proxyIndicesMap.delete(mask);
-          lastMask = -Infinity;
+          maskDirty = true;
         },
         () => {
           const camera = scene.activeCamera;
@@ -582,7 +585,7 @@ export function createShipGlowOccluders(
         patched = true;
       }
     }
-    if (patched) lastMask = -Infinity;
+    if (patched) maskDirty = true;
   };
   const unregisterPatchSources = () => {
     for (let i = 0; i < registeredPatchSources.length; i++) {
@@ -631,6 +634,7 @@ export function createShipGlowOccluders(
         renderList.push(source);
     // Joined people are no part of the picture that the active meshes are.
     if (!previous) addBodyShapes(layer, renderList);
+    wasDynamic = movingMasks.length > 0 || renderList.length > 0;
     for (const proxy of proxies)
       if (proxy.isEnabled() && (!parked || !fullHullMasks.has(proxy)))
         renderList.push(proxy);
@@ -1171,35 +1175,78 @@ export function createShipGlowOccluders(
     dirty = false;
     thinner?.start(still);
   }
-  // The blurred halo can be reused briefly when ship and camera are stationary
-  // in render space. Keep composing it every frame. Never reuse across a view
-  // change, assembly rebuild, camera movement or rotation of the vessel.
-  const previousRate = layer.mainTexture.refreshRate;
-  const projection = new Matrix(),
-    view = new Matrix(),
+  // Decide at Babylon's mask request, after the active list is available
+  // (including frozen flight lists). Keep the existing lamp sample cadence.
+  // A moving door, room cut or camera change cannot wait for that sample.
+  const texture = layer.mainTexture,
+    previousRate = texture.refreshRate,
+    previousShouldRender = texture._shouldRender;
+  const view = new Matrix(),
+    projection = new Matrix(),
     ship = new Matrix();
-  let lastMask = -Infinity;
+  const poses = new WeakMap<Mesh, Matrix>();
+  let maskDirty = true,
+    lastSample = -Infinity,
+    wasDynamic = false;
   function refreshMask() {
     const camera = scene.activeCamera;
-    if (!batchMask || !camera || !layer.isEnabled || !root.isEnabled()) return;
-    const now = performance.now();
+    if (!camera || !layer.isEnabled || !root.isEnabled()) {
+      maskDirty = true;
+      return previousShouldRender.call(texture);
+    }
+    if (texture.refreshRate !== 0) texture.refreshRate = 0;
     const world = root.computeWorldMatrix(),
       v = camera.getViewMatrix(),
       p = camera.getProjectionMatrix();
-    const texture = layer.mainTexture;
-    if (texture.refreshRate !== 0) texture.refreshRate = 0;
+    let changed =
+      maskDirty ||
+      !view.equals(v) ||
+      !projection.equals(p) ||
+      !ship.equals(world);
+    maskDirty = false;
+    for (const mesh of proxies) {
+      const old = poses.get(mesh);
+      if (changedGlowCuts.delete(mesh)) changed = true;
+      if (
+        !mesh.isEnabled() ||
+        !mesh.isVisible ||
+        (parked && fullHullMasks.has(mesh))
+      ) {
+        if (poses.delete(mesh)) changed = true;
+        continue;
+      }
+      const matrix = mesh.computeWorldMatrix();
+      if (!old) {
+        poses.set(mesh, matrix.clone());
+        changed = true;
+      } else if (!old.equals(matrix)) {
+        old.copyFrom(matrix);
+        changed = true;
+      }
+    }
+    const now = performance.now();
     if (
-      now - lastMask < 1000 / 30 &&
-      view.equals(v) &&
-      projection.equals(p) &&
-      ship.equals(world)
-    )
-      return;
-    lastMask = now;
-    view.copyFrom(v);
-    projection.copyFrom(p);
-    ship.copyFrom(world);
-    texture.resetRefreshCounter();
+      changed ||
+      now - lastSample >= 1000 / 30 ||
+      texture.currentRefreshId === -1
+    ) {
+      lastSample = now;
+      for (const palette of palettes) if (palette.refresh()) changed = true;
+      // Only our rigid proxies have fully tracked inputs. An independent
+      // emitter or actor can also leave the list, so erase its last silhouette.
+      if (!changed) {
+        const previous = wasDynamic;
+        customRenderList(0, ownedList, 0);
+        changed = previous || wasDynamic;
+      }
+      if (changed) {
+        view.copyFrom(v);
+        projection.copyFrom(p);
+        ship.copyFrom(world);
+        texture.resetRefreshCounter();
+      }
+    }
+    return previousShouldRender.call(texture);
   }
   let lastParent: unknown = null;
   let lastParentOk = true;
@@ -1242,12 +1289,12 @@ export function createShipGlowOccluders(
     // The mask is consumed only by this layer. Keep dirty state until it
     // wakes, including geometry updates that arrive while bloom is off.
     if (disposed || !layer.isEnabled || (batchMask && !root.isEnabled())) {
-      lastMask = -Infinity;
+      maskDirty = true;
       return;
     }
     if (parked !== !!detail?.active) {
       parked = !!detail?.active;
-      lastMask = -Infinity;
+      maskDirty = true;
     }
     steadyFrame = (steadyFrame + 1) & 0x7fffffff;
     let bankToggled = false;
@@ -1437,15 +1484,13 @@ export function createShipGlowOccluders(
     if (moved(full)) dirty = true;
     if (dirty) {
       rebuild(keep);
-      lastMask = -Infinity;
+      maskDirty = true;
     }
     for (const move of movingMasks) move();
     thinner?.step(patchedRanges.size > 0);
   }
   const observer = scene.onBeforeRenderObservable.add(() => update(false));
-  const beforeCamera = batchMask
-    ? scene.onBeforeCameraRenderObservable.add(refreshMask)
-    : null;
+  if (batchMask) texture._shouldRender = refreshMask;
   return {
     set(meshes: readonly AbstractMesh[], lights: readonly AbstractMesh[] = []) {
       const nextLights = new Set(
@@ -1502,9 +1547,9 @@ export function createShipGlowOccluders(
       if (disposed) return;
       disposed = true;
       scene.onBeforeRenderObservable.remove(observer);
-      if (beforeCamera) {
-        scene.onBeforeCameraRenderObservable.remove(beforeCamera);
-        layer.mainTexture.refreshRate = previousRate;
+      if (texture._shouldRender === refreshMask) {
+        texture._shouldRender = previousShouldRender;
+        texture.refreshRate = previousRate;
       }
       clear();
       batched.clear();
