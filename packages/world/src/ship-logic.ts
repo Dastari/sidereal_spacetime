@@ -534,6 +534,16 @@ export function pressShipButton(
           : "The door is locked",
       );
   }
+  // A manual request takes over an already open loading lock.
+  // Its automatic close timer must not shut the door on the caller.
+  for (const link of pressed ?? []) {
+    if (link.port !== "open_outer" && link.port !== "cycle") continue;
+    for (const row of [
+      ...(ctx.db.salvageDoor?.by_ship.filter(args.shipId) ?? []),
+    ])
+      if (row.controllerId === link.device)
+        ctx.db.salvageDoor.key.delete(row.key);
+  }
   fireShipLogic(ctx, args.shipId, { kind: "press", device: panel.deviceId });
   questDeed(ctx, actor.id, body ? "press-outside" : "press-inside");
 }

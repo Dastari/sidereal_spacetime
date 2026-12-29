@@ -24,6 +24,7 @@ import type { CargoContainerSizeClass } from "@sidereal/content/cargo-containers
 import { CREW_WARDROBE_KITS } from "@sidereal/content/crew-wardrobe";
 import {
   prefabCargoGrids,
+  planRectsOverlap,
   prefabOrigin,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
@@ -35,6 +36,7 @@ import {
   validateCargoGridPlacement,
   verticallyDisjointCargoObstacleIds,
 } from "@sidereal/sim/cargo-containers";
+import { jumpDriveFootprints } from "@sidereal/sim/jump-drive-place";
 import { FIRST_CRATES } from "@sidereal/sim/first-crate";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import {
@@ -489,6 +491,14 @@ export function crateOnGrid(
     ctx.db.shipCargoContainer.count() >= mostCrates()
   )
     return undefined;
+  // Leave both supported drive and tank layouts available on issue.
+  // Their footprints can extend into a cargo grid (Bastion and Albatross).
+  const reserved = preferHold
+    ? (["medium", "large"] as const).flatMap((size) => {
+        const fit = jumpDriveFootprints(binding.doc, binding.catalog, size);
+        return fit?.tank && !fit.hasNativeDrive ? [fit.drive, fit.tank] : [];
+      })
+    : [];
   for (const { stack, corner } of crateCorners(
     ctx,
     shipId,
@@ -500,6 +510,19 @@ export function crateOnGrid(
       ? binding.eva.entries.filter((e) => !e.airlock).map((e) => e.room)
       : [],
   )) {
+    if (reserved.length) {
+      const [x, y] = corner;
+      const { width, height } = cargoFootprintForRotation(
+        cargoContainerSpec(stack.pieces[0].sizeClass)!,
+        stack.quarterTurns,
+      )!;
+      if (
+        reserved.some((area) =>
+          planRectsOverlap(area, [x, y, x + width, y + height]),
+        )
+      )
+        continue;
+    }
     const rows = tryStack(ctx, instance, deck.id, stack, corner);
     if (typeof rows === "string") continue;
     commitPiece(ctx, instance, rows[0]!, itemDefinitions(ctx));

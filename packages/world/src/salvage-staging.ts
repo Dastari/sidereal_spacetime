@@ -73,12 +73,14 @@ export function looseParcel(ctx: Context, id: string) {
   );
 }
 
+/** A movable obstruction (undefined) can clear. If even the empty
+ * deck has no place (null), hand each parcel through the lock alone. */
 export function floorPlace(
   ctx: Context,
   b: ShipPrefabBinding,
   chamber: LogicChamber,
   check?: FloorPlace,
-): FloorPlace | undefined {
+): FloorPlace | null | undefined {
   const { shipId } = b,
     { db } = ctx;
   const instance = db.constructionInstance.id.find(shipId);
@@ -125,9 +127,29 @@ export function floorPlace(
   const [x0, y0, x1, y1] = grid
     ? [oy - grid[3], grid[0] - ox, oy - grid[1], grid[2] - ox]
     : chamber.bounds;
-  for (let u = x0 + 0.5; u <= x1 - 0.5; u++)
-    for (let v = y0 + 0.5; v <= y1 - 0.5; v++) {
-      const place = free([u, v]);
-      if (place) return place;
-    }
+  const positions = function* () {
+    for (let u = x0 + 0.5; u <= x1 - 0.5; u++)
+      for (let v = y0 + 0.5; v <= y1 - 0.5; v++) {
+        yield [u, v] as P2;
+      }
+  };
+  for (const at of positions()) {
+    const place = free(at);
+    if (place) return place;
+  }
+  // Ignore moveable cargo on this second pass, retaining the drive,
+  // tank, deck walls and other installed machinery.
+  const fixed = ({ id }: { id: string }) => !id.startsWith("ship-cargo:");
+  const empty = {
+    ...frame,
+    obstacles: frame.obstacles.filter(fixed),
+    segments: frame.segments.filter(fixed),
+  };
+  for (const at of positions())
+    if (
+      !b.logic?.doors.some((d) => inDoorway(d, at, 0.5)) &&
+      canOccupyDeck(empty, { shipId, deckId: deck.id, position: at }, 0.5)
+    )
+      return undefined;
+  return null;
 }

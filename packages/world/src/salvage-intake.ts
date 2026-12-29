@@ -559,13 +559,14 @@ export function deliverFreight(ctx: Context, limit: number) {
     }
     const lock = logicDeviceState(ctx.db, b, transfer.controllerId);
     if (lock?.kind !== "airlock-controller" || lock.phase !== "pressurised") {
+      // Only stepSalvageDoors owns the automatic refill. A parcel
+      // already aboard must never reverse a cycle started by the crew.
       if (
-        lock?.kind === "airlock-controller" &&
-        lock.phase === "vacuum" &&
-        !ctx.db.salvageDoor.key.find(keyOf(shipId, doorId))
+        transfer.delivering ||
+        lock?.kind !== "airlock-controller" ||
+        (lock.phase === "vacuum" &&
+          !ctx.db.salvageDoor.key.find(keyOf(shipId, doorId)))
       )
-        signalShipLogic(ctx, shipId, transfer.controllerId, "return_air");
-      if (transfer.delivering || lock?.kind !== "airlock-controller")
         paused("Load on deck. Waiting for air.");
       continue;
     }
@@ -749,7 +750,8 @@ export function advanceIntake(
       }
       if (now - route.endMicros > micros(timeout())) return "drop";
       if (lock.phase === "vacuum") {
-        signalShipLogic(ctx, shipId, transfer.controllerId, "return_air");
+        if (ctx.db.salvageDoor.key.find(keyOf(shipId, doorId)))
+          signalShipLogic(ctx, shipId, transfer.controllerId, "return_air");
         return "wait";
       }
       if (lock.phase !== "pressurised") return "wait";
@@ -849,7 +851,7 @@ export function advanceIntake(
         if (
           target.way.length &&
           looseParcel(ctx, route.salvageId) &&
-          !floorPlace(ctx, b, chamber)
+          floorPlace(ctx, b, chamber) === undefined
         )
           return wait(noFloor);
         ctx.db.salvageDoor.insert({
@@ -865,6 +867,8 @@ export function advanceIntake(
       return wait("Cycling the cargo door.");
     }
     if (lock.phase !== "vacuum") return wait("Cycling the cargo door.");
+    if (!ctx.db.salvageDoor.key.find(key))
+      return wait("Waiting for the crew to finish using the airlock.");
     const opened = logicDoorOpenSince(ctx.db, b, doorId);
     if (opened === undefined) return "drop";
     if (now < opened + micros(doorTravel()))
@@ -875,7 +879,7 @@ export function advanceIntake(
     const { landing, way, dest, topM, crateId } = target;
     const stage = way.length > 0 && looseParcel(ctx, route.salvageId);
     const floor = stage ? floorPlace(ctx, b, chamber) : undefined;
-    if (stage && !floor) {
+    if (stage && floor === undefined) {
       signalShipLogic(ctx, shipId, controllerId, "return_air");
       return wait(noFloor);
     }
@@ -894,7 +898,14 @@ export function advanceIntake(
         "inside",
         inside,
         "",
-        JSON.stringify({ controllerId, way, dest, topM, floor, crateId }),
+        JSON.stringify({
+          controllerId,
+          way,
+          dest,
+          topM,
+          floor: floor ?? undefined,
+          crateId,
+        }),
       );
       return "wait";
     }
