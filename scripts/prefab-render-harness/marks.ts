@@ -5,12 +5,11 @@
  */
 import "./station-room";
 import { compareWays } from "./marks-compare";
+import { film } from "./marks-film";
 import type { Scene } from "@babylonjs/core/scene";
 import { Ray } from "@babylonjs/core/Culling/ray";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
-import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import {
   SURFACE_MATERIALS,
   surfaceRow,
@@ -23,11 +22,7 @@ import type {
 import { MARKED } from "../../packages/render/src/surface-marks/looks";
 import { moldedLightRig } from "../../packages/render/src/molded-plastic";
 import { loadRelief } from "../../packages/render/src/surface/relief-file";
-import {
-  joinSurfaces,
-  type Joined,
-  type Shape,
-} from "../../packages/render/src/surface/join-surfaces";
+import { SurfaceBatch } from "../../packages/render/src/surface/surface-batch";
 import {
   surfaceMaterial,
   SurfaceStore,
@@ -38,6 +33,7 @@ interface Kit {
   tick(ms: number): void;
   /** Hands the state to the game again. */
   refresh(): void;
+  now(): { x: number; y: number };
   scene: Scene;
   world: { update(state: unknown): void };
   station: {
@@ -62,32 +58,6 @@ const page = window as unknown as {
   __marks?: unknown;
 };
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
-function put(name: string, scene: Scene, data: Joined) {
-  const mesh = new Mesh(name, scene),
-    v = new VertexData();
-  v.positions = data.positions;
-  v.normals = data.normals;
-  v.indices = data.indices;
-  v.applyToMesh(mesh);
-  const engine = scene.getEngine(),
-    own = (
-      values: Uint8Array | Uint16Array | Float32Array,
-      kind: string,
-      size: number,
-      type: number,
-    ) =>
-      mesh.setVerticesBuffer(
-        new VertexBuffer(engine, values, kind, {
-          ...{ size, type, normalized: type !== VertexBuffer.FLOAT },
-          ...{ updatable: false, takeBufferOwnership: true },
-        }),
-      );
-  own(data.keys, "surfaceKey", 4, VertexBuffer.UNSIGNED_BYTE);
-  own(data.parts, "surfacePart", 2, VertexBuffer.UNSIGNED_SHORT);
-  own(data.plates, "surfacePlate", 4, VertexBuffer.FLOAT);
-  return mesh;
-}
 
 function block(at: readonly number[], size: readonly number[], round: number) {
   const positions: number[] = [],
@@ -233,6 +203,7 @@ async function main() {
     ...{ deckplate: [0.12, 0.14, 0.17], grating: [0.2, 0.21, 0.23] },
     ...{ rubber: [0.03, 0.03, 0.032], cloth: [0.13, 0.22, 0.36] },
     ...{ carpet: [0.26, 0.07, 0.06], hide: [0.08, 0.16, 0.3] },
+    powder: [0.36, 0.4, 0.33],
     ...{ glass: [0.2, 0.34, 0.38], lens: [0.03, 0.14, 0.2] },
     ...{ ceramic: [0.62, 0.64, 0.63], composite: [0.05, 0.055, 0.065] },
     ...{ board: [0.42, 0.29, 0.17], stone: [0.21, 0.2, 0.185] },
@@ -257,7 +228,7 @@ async function main() {
     const [fx, fy] = face as [number, number],
       // Seen from the front, to the right.
       along = [-fy, fx],
-      shapes: Shape[] = [],
+      batch = new SurfaceBatch(),
       places: Record<string, { x: number; y: number; z: number }> = {};
     ids.forEach((id, i) => {
       const column = i % columns,
@@ -270,22 +241,24 @@ async function main() {
         paint = material.natural ?? PAINT[id] ?? [0.4, 0.4, 0.4];
       places[id] = { x: x + fx * 0.02, y: y + fy * 0.02, z };
       const wide = Math.abs(along[0]!) > 0.5;
-      shapes.push({
-        ...block(
+      batch.add(
+        block(
           [x, z, -y],
           wide ? [size, size, 0.04] : [0.04, size, size],
           0.012,
         ),
-        ...{ material: surfaceRow(id), first: store!.colour(paint)! },
-        ...{
+        Matrix.IdentityReadOnly.m,
+        {
+          ...{ material: surfaceRow(id), first: store!.colour(0, paint)! },
           second: store!.colour(
+            0,
             paint.map((v) => v * (id === "carpet" ? 0.35 : 1.14) + 0.004),
           )!,
-          part: 0,
+          ...{ part: 0, paint: 0 },
         },
-      });
+      );
     });
-    plates = put("plates", scene, joinSurfaces(shapes));
+    plates = batch.mesh("plates", scene).mesh;
     plates.material = surfaceMaterial(store, "high");
     plates.metadata = { role: "wall" };
     // The boxes are wound like the parts of the game, not like Babylon's own.
@@ -330,6 +303,21 @@ async function main() {
         },
         () => page.__kit.tick(33),
       ),
+    film: film({
+      now: () => page.__kit.now(),
+      tick: (ms) => page.__kit.tick(ms),
+      refresh: () => page.__kit.refresh(),
+      pane,
+      clearPanes: () => (panes = []),
+      give: (state) => {
+        page.__kitState = {
+          ...page.__kitState,
+          breakingPanes: panes,
+          ...state,
+        };
+      },
+      canvas: document.getElementById("view") as HTMLCanvasElement,
+    }),
     clearPanes() {
       page.__kitState = { ...page.__kitState, breakingPanes: (panes = []) };
     },

@@ -412,6 +412,8 @@ async function main() {
   Object.assign(window, {
     __kit: {
       look,
+      /** What is looked at now; a film moves it from picture to picture. */
+      now: () => now,
       tick,
       refresh: () => world!.update(state()),
       scene,

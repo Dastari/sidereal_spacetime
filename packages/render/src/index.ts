@@ -2707,6 +2707,7 @@ async function buildWorld(
         timeScale: presentationScale,
         onEvent: (event) => state.weaponAudio?.(event),
         wall: wallAhead,
+        marksStay: !!surfaceMarks,
       })
     : undefined;
   const tornMachines =

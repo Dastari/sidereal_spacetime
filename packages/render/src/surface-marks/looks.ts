@@ -7,7 +7,16 @@ import {
   surfaceRow,
   type SurfaceMaterialId,
 } from "@sidereal/content/surface-materials";
-import { weaponFeel, type WeaponDamage } from "@sidereal/content/weapon-feel";
+import { findCrewItem } from "@sidereal/content/crew-items";
+import {
+  inventoryDefinition,
+  isInventoryItem,
+} from "@sidereal/content/inventory";
+import {
+  weaponFeel,
+  weaponFeelId,
+  type WeaponDamage,
+} from "@sidereal/content/weapon-feel";
 
 export type Colour = readonly [number, number, number];
 export interface MarkSet {
@@ -196,7 +205,7 @@ export const STEEPEST = 6;
 
 export interface MarkInput {
   material: SurfaceMaterialId;
-  /** Definition of the weapon: calibre and kind. */
+  /** Definition of the weapon in the inventory: calibre and kind. */
   weaponId?: string;
   /** Hits that lie together here. */
   hits: number;
@@ -225,7 +234,13 @@ function weaponOf(id: string | undefined): {
   markM: number;
 } {
   try {
-    const feel = id ? weaponFeel(id) : undefined;
+    // The server names the weapon as the inventory does.
+    const item =
+        id && isInventoryItem(id)
+          ? findCrewItem(inventoryDefinition(id).crewItemId ?? "")
+          : undefined,
+      look = item ? weaponFeelId(item, id) : id,
+      feel = look ? weaponFeel(look) : undefined;
     if (feel) return { damage: feel.damage, markM: feel.impact.markM };
   } catch {
     // A weapon that this build does not know yet.

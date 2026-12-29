@@ -1,6 +1,7 @@
 /**
  * Pictures of marks.html: each step is JavaScript that runs in the page, and a name when a picture is wanted.
  *   node scripts/prefab-render-harness/marks-capture.mjs OUT_DIR STEPS.json [--port 5593] [--size 1280x800] [--gpu]
+ * With "frames": n a step is a film, and its JavaScript gives picture i as a data address.
  * STEPS.json: { "query": "plan=keystone&marks=1", "steps": [{ "run": "await __marks.wall([0,0,0])", "name": "a" }] }
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -78,7 +79,20 @@ try {
     if (failed) throw Error(failed);
     if (i > 480) throw Error("The page did not load");
   }
-  for (const { run: script, name } of steps) {
+  for (const { run: script, name, frames } of steps) {
+    // A film: `run` gives picture i of them as a data address.
+    if (frames) {
+      const from = Date.now();
+      mkdirSync(join(out, name), { recursive: true });
+      await run(`window.__shoot=async(i)=>{${script}}`);
+      for (let i = 0; i < frames; i++)
+        writeFileSync(
+          join(out, name, `${String(i).padStart(4, "0")}.jpg`),
+          Buffer.from((await run(`__shoot(${i})`)).split(",")[1], "base64"),
+        );
+      console.log(name, frames, "pictures", Date.now() - from, "ms");
+      continue;
+    }
     const from = Date.now(),
       value = await run(`(async()=>{${script}})()`);
     if (name) {

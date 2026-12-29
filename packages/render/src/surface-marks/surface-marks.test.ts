@@ -129,13 +129,13 @@ describe("marks of hits", () => {
   it("lets energy melt and bullets not, and a torn place be larger than one hole", () => {
     const of = (weaponId: string, hits = 1) =>
       markFace({ material: "enamel", weaponId, hits, seed: 7 })!;
-    expect(of("ballistic.pistol").coolS).toBe(0);
+    expect(of("compact-pistol").coolS).toBe(0);
     expect(of("plasma.pistol").coolS).toBeGreaterThan(2);
-    expect(of("ballistic.pistol", 6).radiusM).toBeGreaterThan(
-      1.5 * of("ballistic.pistol").radiusM,
+    expect(of("compact-pistol", 6).radiusM).toBeGreaterThan(
+      1.5 * of("compact-pistol").radiusM,
     );
     expect(of("ballistic.sniper-rifle").radiusM).toBeGreaterThan(
-      of("ballistic.pistol").radiusM,
+      of("compact-pistol").radiusM,
     );
   });
 });
