@@ -34,6 +34,7 @@ import {
   flowWords,
   fullName,
   heading,
+  healthInk,
   icon,
   kindRow,
   manyNames,
@@ -279,11 +280,13 @@ export function verdict(p: ShipPageInput) {
     core = ship.parts.filter((q) => q.kind.startsWith("computer-core.")),
     forward = flight.flight?.acceleration[0] ?? 0,
     health = healthWords(ship.parts),
-    usual = health.bad ? palette.gold : palette.green;
+    usual = health.bad ? palette.gold : palette.green,
+    wordsInk = healthInk(health);
   if (dead)
     return {
       title: "The ship has no power",
       ink: palette.red,
+      wordsInk: palette.text,
       words:
         ship.access === "pilot"
           ? "Somebody has to start a reactor by hand, or dock the ship at a station."
@@ -295,35 +298,41 @@ export function verdict(p: ShipPageInput) {
     return {
       title: "Nobody can fly it now",
       ink: palette.red,
+      wordsInk: palette.text,
       words: `The computer core does not work. ${health.words}`,
     };
   if (ship.access === "pilot")
     return {
       title: "The ship has power",
       ink: palette.green,
+      wordsInk,
       words: health.words,
     };
   if (ship.access === "crew")
     return {
       title: health.bad ? "The ship needs work" : "Nothing needs repair",
       ink: usual,
+      wordsInk,
       words: `${health.words} ${FLIES}`,
     };
   if (!flight.flight)
     return {
       title: "No reading of how it flies",
       ink: palette.muted,
+      wordsInk,
       words: `${noFlight(p)} ${health.words}`,
     };
   if (!(forward > 0))
     return {
       title: "No main engine works",
       ink: palette.red,
+      wordsInk,
       words: health.words,
     };
   return {
     title: "Ready to fly",
     ink: usual,
+    wordsInk,
     words: health.words + (health.bad ? " None of them stops you." : ""),
   };
 }
@@ -716,7 +725,7 @@ function overview(ui: CanvasUI, r: Rect, p: ShipPageInput) {
           title = 8 + para(ui, v.title, s.x, s.y + 4, s.w, 32, v.ink, 2);
         return (
           title +
-          para(ui, v.words, s.x, s.y + title, s.w, 18, palette.text, 5) +
+          para(ui, v.words, s.x, s.y + title, s.w, 18, v.wordsInk, 5) +
           22
         );
       },

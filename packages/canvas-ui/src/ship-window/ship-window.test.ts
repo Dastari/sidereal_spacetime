@@ -7,7 +7,8 @@ import {
   type ShipWindowPart,
 } from "./model";
 import { partActions } from "./part-panel";
-import { newState, type ShipPageInput } from "./pieces";
+import { healthInk, newState, type ShipPageInput } from "./pieces";
+import { palette } from "../toolkit";
 import { chosen } from "./systems";
 import { batteryFigure, verdict } from "./tabs";
 
@@ -206,4 +207,40 @@ test("the state of several equal parts is said in words", () => {
   expect(healthWords([part("a"), lost, asleep]).words).toBe(
     "1 of 3 parts needs help. 1 of 3 parts is without power.",
   );
+});
+
+test("uses one colour rule for part health across overview and systems", () => {
+  const mk = (parts: ShipWindowPart[]) =>
+    verdict({
+      ship: { access: "owner", makers: { count: 1, kw: 9 }, parts },
+      flight: {
+        status: "ready",
+        flight: { acceleration: [10, 5, 5, 5] },
+        power: { generation: 5, demand: 5, stored: 1 },
+      },
+    } as unknown as ShipPageInput);
+  const ok = [part("a"), part("b")];
+  const switchedOff = [
+    part("a"),
+    part("spot", { tone: "off", state: "Switched off" }),
+  ];
+  const waiting = [part("a"), part("rad", { tone: "off", state: "No power" })];
+  const hurt = [part("a"), part("gun", { tone: "warning", state: "Damaged" })];
+  const unseen = [part("a", { tone: "unknown", state: "Unknown" })];
+
+  expect(healthInk(healthWords(ok))).toBe(palette.green);
+  expect(mk(ok).wordsInk).toBe(palette.green);
+
+  for (const parts of [switchedOff, waiting]) {
+    const ink = healthInk(healthWords(parts));
+    expect(ink).not.toBe(palette.green);
+    expect(ink).toBe(palette.text);
+    expect(mk(parts).wordsInk).toBe(ink);
+  }
+
+  expect(healthInk(healthWords(hurt))).toBe(palette.gold);
+  expect(mk(hurt).wordsInk).toBe(palette.gold);
+
+  expect(healthInk(healthWords(unseen))).toBe(palette.muted);
+  expect(mk(unseen).wordsInk).toBe(palette.muted);
 });

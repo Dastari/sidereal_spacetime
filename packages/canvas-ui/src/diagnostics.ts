@@ -24,11 +24,14 @@ import { drawStatusMessage } from "./kit/data/paint";
 import { createScrollArea } from "./kit/data/scroll-area";
 import {
   drawButton,
+  drawPlate,
   drawSectionHeading,
   drawText,
   iconPainter,
 } from "./kit/display";
+import { iconButton } from "./kit/overlays/parts";
 import { drawTabs } from "./kit/overlays/tabs";
+import { contains, type Rect } from "./layout";
 import {
   drawRendererSetting,
   renderBackendReadout,
@@ -267,6 +270,7 @@ export function createDiagnosticsUI(
   let cachedData: RenderDiagnostics | undefined;
   let lastSampledAt = -Infinity;
   let sampleDue = true;
+  let phoneRect: Rect | undefined;
   let enabled: Partial<Record<DebugFeature, boolean>> = {};
   let quality: RenderQuality = { ...RENDER_QUALITY_DEFAULTS };
   let tab: "metrics" | "visuals" | "pipelines" = "metrics";
@@ -295,6 +299,7 @@ export function createDiagnosticsUI(
     cachedData = undefined;
     lastSampledAt = -Infinity;
     sampleDue = true;
+    phoneRect = undefined;
     sample?.(false);
     ui.invalidate();
   };
@@ -336,8 +341,10 @@ export function createDiagnosticsUI(
   function report(at: Column, capture: CaptureControls) {
     const remaining = capture.remainingMs(),
       json = capture.json(),
-      w = (at.w - 12) / 3;
-    const box = (i: number) => ({ x: at.x + i * (w + 6), y: at.y, w, h: 34 });
+      w = (at.w - 12) / 3,
+      h = ui.phone ? 40 : 34,
+      fontSize = ui.phone ? 13 : 14;
+    const box = (i: number) => ({ x: at.x + i * (w + 6), y: at.y, w, h });
     drawButton(
       ui,
       "diagnostics-record",
@@ -348,7 +355,7 @@ export function createDiagnosticsUI(
         capture.start();
         refreshNow();
       },
-      { disabled: remaining > 0, variant: "primary", fontSize: 14 },
+      { disabled: remaining > 0, variant: "primary", fontSize },
     );
     drawButton(
       ui,
@@ -365,13 +372,13 @@ export function createDiagnosticsUI(
         }
         if (capture.json() === json) refreshNow();
       },
-      { disabled: !json, fontSize: 14 },
+      { disabled: !json, fontSize },
     );
     drawButton(ui, "diagnostics-save", "Save JSON", box(2), capture.download, {
       disabled: !json,
-      fontSize: 14,
+      fontSize,
     });
-    at.y += 46;
+    at.y += h + 12;
   }
 
   function visuals(at: Column, data: RenderDiagnostics) {
@@ -622,6 +629,12 @@ export function createDiagnosticsUI(
     },
     scroll(delta: number, x?: number, y?: number) {
       if (!parts || !isOpen()) return false;
+      if (phoneRect) {
+        if (x !== undefined && y !== undefined && !contains(phoneRect, x, y))
+          return false;
+        parts.page.scrollBy(0, delta);
+        return true;
+      }
       // Under a pointer the page takes the wheel itself.
       if (x !== undefined && y !== undefined)
         return parts.manager.scroll(delta, x, y);
@@ -647,6 +660,230 @@ export function createDiagnosticsUI(
           tab = "metrics";
           page.scrollTo({ y: 0 });
         }
+        const tabSpec = {
+          items: [
+            { id: "metrics", label: "Performance" },
+            {
+              id: "visuals",
+              label: pipelineHistory ? "Visuals" : "Visuals and debug",
+            },
+            ...(pipelineHistory
+              ? [{ id: "pipelines", label: "Pipelines" }]
+              : []),
+          ],
+          value: tab,
+          change: (next: string) => {
+            tab = next === "visuals" || next === "pipelines" ? next : "metrics";
+            page.scrollTo({ y: 0 });
+            refreshNow();
+          },
+        };
+        const drawBody = (area: Rect) => {
+          if (!data) {
+            drawStatusMessage(ui, ID, area, {
+              kind: "loading",
+              label: "Renderer starting…",
+            });
+            return;
+          }
+          page.draw(area, (view) => {
+            const at: Column = { x: view.x + 2, y: view.y, w: view.w - 8 };
+            if (tab === "pipelines" && pipelineHistory) {
+              heading(
+                at,
+                "Synchronous WebGPU builds",
+                String(pipelineHistory.length),
+              );
+              write(
+                at,
+                pipelineHistory.length
+                  ? "Newest first. Times start when the world scene opens. Each row marks a draw that needed a new pipeline."
+                  : "No synchronous pipelines created while the world was visible.",
+              );
+              const row = 50,
+                top = at.y;
+              const first = Math.max(
+                0,
+                Math.floor((view.viewport.y - top) / row),
+              );
+              const last = Math.min(
+                pipelineHistory.length,
+                Math.ceil((view.viewport.y + view.viewport.h - top) / row),
+              );
+              for (let i = first; i < last; i++) {
+                const entry = pipelineHistory[pipelineHistory.length - 1 - i]!;
+                const y = top + i * row;
+                drawText(ui, entry.name, at.x, y, {
+                  name: true,
+                  size: 14,
+                  width: at.w,
+                  least: 11,
+                });
+                drawText(
+                  ui,
+                  `${(entry.atMs / 1000).toFixed(3)} s  ·  ${entry.view}  ·  frame ${entry.frame}  ·  FX ${entry.effectId}  ·  ${entry.samples}×`,
+                  at.x,
+                  y + 20,
+                  {
+                    size: 13,
+                    width: at.w,
+                    color: palette.muted,
+                    face: "body",
+                  },
+                );
+              }
+              at.y += pipelineHistory.length * row;
+            } else if (tabs && tab === "visuals") visuals(at, data);
+            else {
+              if (controls?.capture) report(at, controls.capture);
+              const frames = controls?.frameReport?.();
+              if (frames) {
+                drawButton(
+                  ui,
+                  "diagnostics-frame-report",
+                  frames.label(),
+                  { x: at.x, y: at.y, w: at.w, h: ui.phone ? 40 : 32 },
+                  () => {
+                    if (controls?.frameReport?.()?.start()) close();
+                    else refreshNow();
+                  },
+                  { fontSize: 14 },
+                );
+                at.y += ui.phone ? 46 : 38;
+                write(
+                  at,
+                  "Closes F3 and copies the next 300 frames. Reopen F3 to check or retry.",
+                );
+                if (frames.jumpLabel) {
+                  drawButton(
+                    ui,
+                    "diagnostics-jump",
+                    frames.jumpLabel(),
+                    { x: at.x, y: at.y, w: at.w, h: ui.phone ? 40 : 32 },
+                    () => {
+                      if (controls?.frameReport?.()?.start(true)) close();
+                      else refreshNow();
+                    },
+                    { fontSize: 14 },
+                  );
+                  at.y += ui.phone ? 46 : 38;
+                  write(
+                    at,
+                    "Copies JSON five seconds after arrival. Reopen F3 to cancel or retry.",
+                  );
+                }
+              }
+              for (const [title, facts] of measured(
+                data,
+                controls?.backend?.(),
+              )) {
+                heading(at, title);
+                at.y +=
+                  drawFactList(ui, { ...at, h: 0 }, facts, { size: 14 }) + 16;
+              }
+              write(at, "Measured on this device, twice each second.");
+            }
+            return at.y - view.y;
+          });
+        };
+        if (ui.phone) {
+          if (manager.isOpen(ID)) manager.close(ID);
+          const safe = ui.phone.room(ui);
+          const tall = safe.h > safe.w;
+          const w = Math.min(356, safe.w);
+          const topGap = tall ? Math.min(58, Math.max(0, safe.h - 320)) : 0;
+          const h = Math.min(tall ? 540 : safe.h, safe.h - topGap);
+          const panel: Rect = {
+            x: safe.x,
+            y: safe.y + topGap,
+            w,
+            h: Math.max(180, h),
+          };
+          phoneRect = panel;
+          drawPlate(ui, panel, { opacity: 0.94 });
+          ui.hits.push({
+            id: `${ID}-surface`,
+            label: "Performance",
+            rect: panel,
+            skipTab: true,
+            action: () => {},
+          });
+          const pad = 10;
+          const ix = panel.x + pad;
+          const iw = panel.w - pad * 2;
+          const closeSize = Math.max(44, Math.ceil(44 / ui.scale));
+          const headW = Math.max(40, iw - closeSize - 8);
+          if (data) {
+            const fpsW = drawText(
+              ui,
+              `${data.fps.toFixed(0)} fps`,
+              ix + 2,
+              panel.y + pad + 2,
+              { size: 18, color: palette.blue },
+            );
+            if (headW - fpsW - 12 > 50)
+              drawText(
+                ui,
+                "PERFORMANCE",
+                ix + 2 + fpsW + 10,
+                panel.y + pad + 5,
+                {
+                  size: 12,
+                  color: palette.muted,
+                  width: headW - fpsW - 12,
+                },
+              );
+            drawText(
+              ui,
+              `${data.frameMs.toFixed(1)} ms · ${data.drawCalls} draws · ${data.renderWidth}×${data.renderHeight}`,
+              ix + 2,
+              panel.y + pad + 25,
+              { size: 13, color: palette.text, width: headW - 2, least: 11 },
+            );
+          } else {
+            drawText(ui, "PERFORMANCE", ix + 2, panel.y + pad + 4, {
+              size: 15,
+              color: palette.text,
+              width: headW - 2,
+            });
+            drawText(ui, "Renderer starting…", ix + 2, panel.y + pad + 25, {
+              size: 13,
+              color: palette.muted,
+              width: headW - 2,
+            });
+          }
+          iconButton(
+            ui,
+            `${ID}-close`,
+            "Close Performance",
+            "close",
+            {
+              x: ix + iw - closeSize,
+              y: panel.y + pad,
+              w: closeSize,
+              h: closeSize,
+            },
+            close,
+          );
+          let y = panel.y + pad + closeSize + 6;
+          if (tabs) {
+            drawTabs(
+              ui,
+              "diagnostics-tab",
+              { x: ix, y, w: iw, h: 40 },
+              tabSpec,
+            );
+            y += 46;
+          }
+          drawBody({
+            x: ix,
+            y,
+            w: iw,
+            h: Math.max(40, panel.y + panel.h - pad - y),
+          });
+          return;
+        }
+        phoneRect = undefined;
         const rect = { x: 8, y: 75, w: 396, h: Math.min(600, ui.height - 91) };
         if (!manager.isOpen(ID)) manager.open(ID, rect);
         manager.draw([
@@ -666,29 +903,7 @@ export function createDiagnosticsUI(
                   ui,
                   "diagnostics-tab",
                   { x: v.x, y, w: v.w, h: 36 },
-                  {
-                    items: [
-                      { id: "metrics", label: "Performance" },
-                      {
-                        id: "visuals",
-                        label: pipelineHistory
-                          ? "Visuals"
-                          : "Visuals and debug",
-                      },
-                      ...(pipelineHistory
-                        ? [{ id: "pipelines", label: "Pipelines" }]
-                        : []),
-                    ],
-                    value: tab,
-                    change: (next) => {
-                      tab =
-                        next === "visuals" || next === "pipelines"
-                          ? next
-                          : "metrics";
-                      page.scrollTo({ y: 0 });
-                      refreshNow();
-                    },
-                  },
+                  tabSpec,
                 );
                 y += 46;
               }
@@ -710,115 +925,7 @@ export function createDiagnosticsUI(
                 );
                 y += 30;
               }
-              const area = { x: v.x, y, w: v.w, h: v.y + v.h - y };
-              if (!data) {
-                drawStatusMessage(ui, ID, area, {
-                  kind: "loading",
-                  label: "Renderer starting…",
-                });
-                return;
-              }
-              page.draw(area, (view) => {
-                const at: Column = { x: view.x + 2, y: view.y, w: view.w - 8 };
-                if (tab === "pipelines" && pipelineHistory) {
-                  heading(
-                    at,
-                    "Synchronous WebGPU builds",
-                    String(pipelineHistory.length),
-                  );
-                  write(
-                    at,
-                    pipelineHistory.length
-                      ? "Newest first. Times start when the world scene opens. Each row marks a draw that needed a new pipeline."
-                      : "No synchronous pipelines created while the world was visible.",
-                  );
-                  const row = 50,
-                    top = at.y;
-                  const first = Math.max(
-                    0,
-                    Math.floor((view.viewport.y - top) / row),
-                  );
-                  const last = Math.min(
-                    pipelineHistory.length,
-                    Math.ceil((view.viewport.y + view.viewport.h - top) / row),
-                  );
-                  for (let i = first; i < last; i++) {
-                    const entry =
-                      pipelineHistory[pipelineHistory.length - 1 - i]!;
-                    const y = top + i * row;
-                    drawText(ui, entry.name, at.x, y, {
-                      name: true,
-                      size: 14,
-                      width: at.w,
-                      least: 11,
-                    });
-                    drawText(
-                      ui,
-                      `${(entry.atMs / 1000).toFixed(3)} s  ·  ${entry.view}  ·  frame ${entry.frame}  ·  FX ${entry.effectId}  ·  ${entry.samples}×`,
-                      at.x,
-                      y + 20,
-                      {
-                        size: 13,
-                        width: at.w,
-                        color: palette.muted,
-                        face: "body",
-                      },
-                    );
-                  }
-                  at.y += pipelineHistory.length * row;
-                } else if (tabs && tab === "visuals") visuals(at, data);
-                else {
-                  if (controls?.capture) report(at, controls.capture);
-                  const frames = controls?.frameReport?.();
-                  if (frames) {
-                    drawButton(
-                      ui,
-                      "diagnostics-frame-report",
-                      frames.label(),
-                      { x: at.x, y: at.y, w: at.w, h: 32 },
-                      () => {
-                        if (controls?.frameReport?.()?.start()) close();
-                        else refreshNow();
-                      },
-                      { fontSize: 14 },
-                    );
-                    at.y += 38;
-                    write(
-                      at,
-                      "Closes F3 and copies the next 300 frames. Reopen F3 to check or retry.",
-                    );
-                    if (frames.jumpLabel) {
-                      drawButton(
-                        ui,
-                        "diagnostics-jump",
-                        frames.jumpLabel(),
-                        { x: at.x, y: at.y, w: at.w, h: 32 },
-                        () => {
-                          if (controls?.frameReport?.()?.start(true)) close();
-                          else refreshNow();
-                        },
-                        { fontSize: 14 },
-                      );
-                      at.y += 38;
-                      write(
-                        at,
-                        "Copies JSON five seconds after arrival. Reopen F3 to cancel or retry.",
-                      );
-                    }
-                  }
-                  for (const [title, facts] of measured(
-                    data,
-                    controls?.backend?.(),
-                  )) {
-                    heading(at, title);
-                    at.y +=
-                      drawFactList(ui, { ...at, h: 0 }, facts, { size: 14 }) +
-                      16;
-                  }
-                  write(at, "Measured on this device, twice each second.");
-                }
-                return at.y - view.y;
-              });
+              drawBody({ x: v.x, y, w: v.w, h: v.y + v.h - y });
             },
           },
         ]);

@@ -4,7 +4,7 @@ import { palette, type CanvasUI } from "../../toolkit";
 import type { ManagedWindowSpec } from "../../window-manager";
 import { iconButton } from "../overlays/parts";
 import { drawButton } from "../display/button";
-import { drawText, nameText, alpha } from "../display/text";
+import { drawText, nameText, alpha, textWidth } from "../display/text";
 import { drawTabs } from "../overlays/tabs";
 
 export interface Insets {
@@ -77,8 +77,12 @@ export function frame(
   ui.ctx.fillStyle = alpha(uiTheme.colors.background, 0.96);
   ui.ctx.fillRect(bounds.x, bounds.y, bounds.w, bounds.h);
   const compact = w < 315 || h < 300,
-    backW = compact ? 68 : 92,
-    bh = compact ? Math.max(36, 48 / ui.scale) : 48;
+    gap = compact ? 8 : 12,
+    bh = compact ? Math.max(44, 48 / ui.scale) : 48,
+    backFont = compact ? 16 : 17,
+    backW = compact
+      ? Math.max(bh, Math.ceil(textWidth(ui, "Back", backFont) + 22))
+      : 92;
   let start = x,
     right = x + w;
   if (spec.closable !== false) {
@@ -91,17 +95,61 @@ export function frame(
       {
         icon: compact ? undefined : "arrow-left",
         disabled: spec.closeDisabled,
-        fontSize: 17,
+        fontSize: backFont,
       },
     );
-    start += backW + 12;
+    start += backW + gap;
   }
+  const titleText =
+      nameText(spec.title) + (spec.unsaved ? " *" : spec.busy ? " …" : ""),
+    titleSize = compact ? 18 : w < 400 ? 19 : 22,
+    titleLeast = Math.min(titleSize, 14),
+    titleWant = Math.ceil(textWidth(ui, titleText, titleSize)),
+    titleNeed = Math.ceil(textWidth(ui, titleText, titleLeast)),
+    toolFont = compact ? 15 : 16,
+    toolPad = compact ? 20 : 24,
+    toolGap = 8;
   const tools = [
     ...(spec.headerAction ? [spec.headerAction] : []),
     ...(spec.headerActions ?? []),
   ];
-  for (const a of tools.reverse()) {
-    const width = a.icon ? 48 : Math.min(150, (w - 112) / tools.length - 8);
+  const entries = tools.map((a) => {
+    const label = a.compactLabel ?? a.label;
+    const trailing = a.trailingIcon ? toolFont + 10 : 0;
+    const natural = a.icon
+      ? bh
+      : Math.max(
+          bh,
+          Math.ceil(textWidth(ui, label, toolFont) + toolPad + trailing),
+        );
+    return { a, label, natural, width: natural };
+  });
+  // Title gets its room first; tool buttons take only their words plus padding.
+  const rowRoom = Math.max(0, right - start);
+  const toolsGap = entries.length * toolGap;
+  const toolsWant = entries.reduce((sum, e) => sum + e.natural, 0);
+  if (entries.length && titleWant + toolsWant + toolsGap > rowRoom) {
+    const minTools = entries.length * bh;
+    const maxTitle = Math.max(0, rowRoom - toolsGap - minTools);
+    const titleReserve =
+      titleWant <= maxTitle
+        ? titleWant
+        : Math.max(
+            Math.min(Math.floor(rowRoom * 0.55), maxTitle),
+            Math.min(titleNeed, maxTitle),
+          );
+    const budget = Math.max(minTools, rowRoom - toolsGap - titleReserve);
+    const fixed = entries
+      .filter((e) => e.a.icon)
+      .reduce((sum, e) => sum + e.natural, 0);
+    const flex = entries.filter((e) => !e.a.icon);
+    const flexWant = flex.reduce((sum, e) => sum + e.natural, 0);
+    const flexBudget = Math.max(flex.length * bh, budget - fixed);
+    if (flexWant > flexBudget && flex.length)
+      for (const e of flex)
+        e.width = Math.max(bh, Math.floor((e.natural * flexBudget) / flexWant));
+  }
+  for (const { a, label, width } of [...entries].reverse()) {
     right -= width;
     const r = { x: right, y, w: width, h: bh };
     const act = () => a.onActivate(r);
@@ -110,21 +158,21 @@ export function frame(
         disabled: a.disabled,
       });
     else
-      drawButton(ui, a.id, a.compactLabel ?? a.label, r, act, {
+      drawButton(ui, a.id, label, r, act, {
         disabled: a.disabled,
         trailingIcon: a.trailingIcon,
-        fontSize: 16,
+        fontSize: toolFont,
       });
-    right -= 8;
+    right -= toolGap;
   }
-  if (right - start > 40)
-    drawText(
-      ui,
-      nameText(spec.title) + (spec.unsaved ? " *" : spec.busy ? " …" : ""),
-      start,
-      y + (bh - 22) / 2,
-      { size: w < 400 ? 19 : 22, width: right - start, color: palette.text },
-    );
+  const titleRoom = right - start;
+  if (titleRoom > 16)
+    drawText(ui, titleText, start, y + (bh - titleSize) / 2, {
+      size: titleSize,
+      least: titleLeast,
+      width: titleRoom,
+      color: palette.text,
+    });
   let dy = bh + 12;
   if (spec.tabs) {
     drawTabs(ui, spec.id + "-tabs", { x, y: y + dy, w, h: 48 }, spec.tabs);
