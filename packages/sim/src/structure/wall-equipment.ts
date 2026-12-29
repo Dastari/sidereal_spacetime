@@ -18,7 +18,8 @@ function bay(
   slot: StructureSlot = "metal",
 ): { u: Range; v: Range } {
   const w = Math.min(b - a, wide),
-    m = Math.round((a + b - w) / 2);
+    // One that fills its place ends where that does; others sit on whole texels.
+    m = w === b - a ? a : Math.round((a + b - w) / 2);
   for (const [u, v] of [
     [a, m],
     [m + w, b],

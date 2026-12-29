@@ -50,6 +50,7 @@ import { type ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import { moldedLightRig } from "../molded-plastic";
 import { registerLocalPbrLight } from "../pbr-light-budget";
 import { prefabFrameMatrix, prefabToShipLocal } from "./frames";
+import { authoredWallJoints } from "./authored-wall-joints";
 import { loadAuthoredStudy } from "./wayfarer-authored-study";
 import { mergeStillCasters } from "../still-casters";
 import {
@@ -359,6 +360,7 @@ export async function createWayfarerLiveView(
     // A room prop is exported into the exact local bounds of its source. Reuse
     // every object id and accepted placement, including moves and deletions.
 
+    const joints = authoredWallJoints(instances);
     const deckPieces = study.pieces.map((piece) => {
       const original = WAYFARER_POST_APERTURES[piece.id] ?? piece;
       const local =
@@ -407,7 +409,13 @@ export async function createWayfarerLiveView(
           deckCoating: mergePaint ? coated : undefined,
           assetLighting,
           reuseSources: true,
-          transformGeometry: surface,
+          transformGeometry: (row, geometry, transform, name) =>
+            surface(
+              row,
+              joints.fit(row, geometry, name, transform.m),
+              transform,
+              name,
+            ),
         },
       );
     const flightInstances = [

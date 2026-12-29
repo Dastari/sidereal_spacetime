@@ -1,5 +1,12 @@
 /** Walls of rooms: the ones between two rooms and the lining of the hull. */
 import { hash01 } from "@sidereal/content/construction-grammar";
+import {
+  evenParts,
+  jointKey,
+  wallJoints,
+  type JointOutline,
+  type JointWall,
+} from "../wall-joints";
 import { ribs } from "./hollow";
 import {
   TEXELS,
@@ -26,13 +33,20 @@ import {
   behind,
   FACE,
 } from "./pen";
-import { bendAt, curveAt, mitreOf, smoothAt } from "./outline";
+import { bendAt, curveAt, mitreOf, runsOn } from "./outline";
 import { equipment, NARROW_PLATE, service } from "./wall-equipment";
 import { doorway } from "./doors";
 import { glazingOf } from "./cockpit";
 
-/** Lengths of 4, 2 and 1 tiles that fill a run, the long ones first. */
+/** The plates that fill a run: of 4, 2 and 1 tiles, the long ones first. Where a post or the
+ * hull takes something away, all of them give a little, so that none is a sliver. */
 export function wallLengths(texels: number): number[] {
+  if (texels % 16) {
+    // On a fine step, so that the parts add up to the run to the last bit.
+    const out = evenParts(texels, 32).map((w) => Math.round(w * 64) / 64),
+      rest = out.slice(1).reduce((sum, w) => sum + w, 0);
+    return [texels - rest, ...out.slice(1)];
+  }
   const out: number[] = [];
   let left = texels;
   for (const size of [64, 48, 32, 16])
@@ -40,11 +54,6 @@ export function wallLengths(texels: number): number[] {
       out.push(size);
       left -= size;
     }
-  // What a post takes away goes off the last plate, never a sliver.
-  if (left > 0) {
-    if (left < 10 && out.length) out[out.length - 1]! += left;
-    else out.push(left);
-  }
   return out;
 }
 /** High walls, as on a station, have plates in several rows. */
@@ -63,9 +72,12 @@ function wallFace(
     seed: string;
     feature: boolean;
     lamp?: RoomFinish["lamp"] | undefined;
+    /** So far from both ends a slanted wall leans over it: nothing stands out there. */
+    clear?: Range | undefined;
   },
 ) {
-  const { works, seed } = look,
+  const { works, seed, clear = [0, 0] } = look,
+    open = (a: number, b: number) => a >= from + clear[0] && b <= to - clear[1],
     top = wall - 2,
     line = floor + 3,
     belt = floor + 9,
@@ -78,7 +90,7 @@ function wallFace(
     "across",
     [from, to],
     [0, 1],
-    [floor, wall],
+    [floor, top],
     { skip: "<|" },
   );
   pen.box(
@@ -147,9 +159,10 @@ function wallFace(
       { skip: "<", soft: [0, 0.6] },
     );
     const key = `${seed}:${i}`,
-      kind = pen.out.equipment.get(key);
+      free = open(a, b),
+      kind = free ? pen.out.equipment.get(key) : undefined;
     // Beside a door there is room for one narrow thing.
-    if (w >= NARROW_PLATE)
+    if (w >= NARROW_PLATE && free)
       pen.out.walls.push({
         key,
         room: pen.zone,
@@ -162,11 +175,13 @@ function wallFace(
       ? [a + (i ? 2 : 0), b - (i < lengths.length - 1 ? 2 : 0)]
       : [a, b];
     // Now and then a row of lockers in the second colour.
-    const lockers = !works && w === 32 && hash01(key, "lockers") < 0.4,
+    const lockers =
+        !works && w >= 24 && w <= 34 && hash01(key, "lockers") < 0.4,
       courses = coursesOf(belt + 2, top);
     courses.forEach((z, k) => {
       if (kind && !k) equipment(pen, upper, z, kind);
-      else if (i === special && w >= 16 && !k) service(pen, upper, z, seed);
+      else if (i === special && w >= 16 && !k && free)
+        service(pen, upper, z, seed);
       else
         pen.box(
           "wall.plate",
@@ -184,13 +199,20 @@ function wallFace(
           },
         );
     });
-    if (!works && w >= 16 && kind !== "shelf") {
+    const m = Math.round((a + b) / 2),
+      half = w >= 24 ? 7 : 4;
+    if (
+      !works &&
+      w >= 16 &&
+      kind !== "shelf" &&
+      open(m - half - 1.5, m + half + 1.5)
+    ) {
       // A lamp on the edge of the wall: more warm ones than cool ones.
-      const m = Math.round((a + b) / 2),
-        lamp = (look.lamp ? look.lamp === "warm" : hash01(key, "lamp") < 0.6)
-          ? "emit_b"
-          : "emit_a",
-        half = w >= 32 ? 7 : 4;
+      const lamp = (
+        look.lamp ? look.lamp === "warm" : hash01(key, "lamp") < 0.6
+      )
+        ? "emit_b"
+        : "emit_a";
       pen.box(
         "wall.lamp.back",
         "frame",
@@ -211,7 +233,7 @@ function wallFace(
         [top - 1.2, top + 0.7],
         { skip: "<" },
       );
-      pen.lamp(m, 7, top - 2, w >= 32 ? 7 : 5, lamp);
+      pen.lamp(m, 7, top - 2, w >= 24 ? 7 : 5, lamp);
     }
     if (works && i) {
       pen.box(
@@ -326,141 +348,141 @@ function glazedFace(
     { skip: "<|" },
   );
 }
-function post(pen: Pen, wall: number, floor: number) {
-  pen.box(
+/** A post stands out this far from its walls, texels. Less than half of one, so that its
+ * cells, and with them every hole in it, stay those of the wall. */
+const PROUD = 0.4,
+  /** Half of a wall between two rooms. */
+  HALF = 2,
+  /** The lining of the hull reaches this far into a room. */
+  LINING = 4,
+  /** What hangs on a wall stands out from the hull by less than this. */
+  REACH = 12,
+  JOINTS = { proud: PROUD / TEXELS, reach: 0.6 };
+/** A solid piece that stands upright, as thick as the walls it joins. */
+function upright(
+  pen: Pen,
+  outline: JointOutline,
+  { wall, floor }: StructureInput,
+  soft?: [number, number],
+) {
+  pen.prism(
     "wall.post",
     "frame",
     "secondary",
     "up",
-    // A hair wider than the walls and higher than the rails that end in it.
-    [-2.15, 2.15],
-    [-2.15, 2.15],
-    [floor, wall + 0.2],
-    { soft: EDGE, skip: "<", cut: 1 },
+    outline.map(([x, y]) => [
+      (x - pen.frame.x) * TEXELS,
+      (y - pen.frame.y) * TEXELS,
+    ]),
+    [floor, soft ? wall + 0.35 : wall],
+    // A wedge lies with its first side against its wall.
+    { skip: "<", ...(soft ? { soft } : { hide: [0] }) },
   );
 }
+/** What the walls of the rooms run into: the lining of the hull and the posts in its corners. */
+function hullSolids(input: StructureInput, volume: StructureVolume) {
+  const { outline } = volume;
+  return outline.flatMap((a, i): JointOutline[] => {
+    const b = outline[(i + 1) % outline.length]!,
+      frame = frameOf(a, b),
+      n = lengthOf(a, b) * TEXELS,
+      corner = cornerShape(input, volume, i),
+      // On a curve one side runs on into the next.
+      [from, to] = mitreOf(outline, i),
+      starts = runsOn(outline, i) ? from * LINING : 0,
+      stops = runsOn(outline, i + 1) ? to * LINING : 0;
+    return [
+      [a, b, toPlan(frame, n + stops, LINING), toPlan(frame, starts, LINING)],
+      ...(corner
+        ? [corner.points.map(([u, v]) => toPlan(corner.frame, u, v))]
+        : []),
+    ];
+  });
+}
+/** How the walls and doors between the rooms meet each other and the hull. */
+export function roomJoints(input: StructureInput) {
+  const volume = input.volumes.find((v) => v.rooms)!,
+    { outline } = volume,
+    onHull = (p: Pt2) =>
+      outline.some((a, i) => {
+        const b = outline[(i + 1) % outline.length]!,
+          l = lengthOf(a, b);
+        return Math.abs(lengthOf(a, p) + lengthOf(p, b) - l) < 1e-6;
+      }),
+    size = { half: HALF / TEXELS, top: input.wall },
+    doors = input.doors.filter(({ a, b }) => !(onHull(a) && onHull(b))),
+    solids = hullSolids(input, volume);
+  return {
+    doors,
+    solids,
+    ...wallJoints(
+      [
+        ...input.edges.map(({ a, b, kind, rooms }, i): JointWall => ({
+          ...{ id: `${i}`, a, b, ...size },
+          look: `${kind}:${[...rooms].sort().join()}`,
+        })),
+        ...doors.map(({ id, a, b }): JointWall => ({
+          ...{ id: `door:${id}`, a, b, ...size },
+          ...{ look: `door:${id}`, door: true },
+        })),
+      ],
+      solids,
+      JOINTS,
+    ),
+  };
+}
 export function walls(out: BuiltStructure, input: StructureInput) {
-  const { floor, wall, rooms, doors } = input,
+  const { rooms } = input,
     works = (id: string | null) =>
       rooms.find((r) => r.id === id)?.works ?? false,
-    outline = input.volumes.find((v) => v.rooms)!.outline;
-  // Straight walls between two corners, joins or doors.
-  const key = (p: Pt2) => `${p[0]},${p[1]}`,
-    ends = new Map<
-      string,
-      { kinds: Set<string>; dirs: Set<string>; door: boolean }
-    >(),
-    note = (p: Pt2, q: Pt2, kind: string, door = false) => {
-      let e = ends.get(key(p));
-      if (!e)
-        ends.set(
-          key(p),
-          (e = { kinds: new Set(), dirs: new Set(), door: false }),
-        );
-      e.kinds.add(kind);
-      e.dirs.add(`${Math.sign(q[0] - p[0])},${Math.sign(q[1] - p[1])}`);
-      e.door ||= door;
-    };
-  const onHull = (p: Pt2) =>
-    outline.some((a, i) => {
-      const b = outline[(i + 1) % outline.length]!,
-        l = lengthOf(a, b);
-      return Math.abs(lengthOf(a, p) + lengthOf(p, b) - l) < 1e-6;
-    });
-  for (const { a, b, kind, rooms: r } of input.edges) {
-    const name = `${kind}:${[...r].sort().join()}`;
-    note(a, b, name);
-    note(b, a, name);
-  }
-  for (const { a, b, id } of doors) {
-    if (onHull(a) && onHull(b)) continue;
-    note(a, b, `door:${id}`, true);
-    note(b, a, `door:${id}`, true);
-  }
-  const joint = (p: Pt2) => {
-    const e = ends.get(key(p))!;
-    return (
-      e.kinds.size > 1 ||
-      e.dirs.size !== 2 ||
-      [...e.dirs][0] !==
-        [...e.dirs][1]!
-          .split(",")
-          .map((n) => String(-Number(n) + 0))
-          .join()
+    { posts, runs, doors } = roomJoints(input);
+  for (const { key, at, outline } of posts.values()) {
+    const [x, y] = at,
+      zone = (
+        rooms.find(
+          ({ rect: [x0, y0, x1, y1] }) =>
+            x0 <= x && x1 >= x && y0 <= y && y1 >= y,
+        ) ?? rooms[0]!
+      ).id;
+    // Of its own, as a wall between rooms: it is covered with the rooms around it.
+    upright(
+      new Pen(out, zone, { x, y, turn: 0 }, `post:${key}`),
+      outline,
+      input,
+      [0.7, 0.6],
     );
-  };
-  const posts = new Set<string>();
-  for (const [k, e] of ends) {
-    const p = k.split(",").map(Number) as unknown as Pt2;
-    if (
-      !onHull(p) &&
-      joint(p) &&
-      !(
-        e.door &&
-        e.dirs.size === 2 &&
-        e.kinds.size === 2 &&
-        [...e.dirs][0]!.replace("-", "") === [...e.dirs][1]!.replace("-", "")
-      )
-    ) {
-      posts.add(k);
-      post(
-        new Pen(
-          out,
-          (
-            input.rooms.find(
-              (r) =>
-                r.rect[0] <= p[0] &&
-                r.rect[2] >= p[0] &&
-                r.rect[1] <= p[1] &&
-                r.rect[3] >= p[1],
-            ) ?? input.rooms[0]!
-          ).id,
-          { x: p[0], y: p[1], turn: 0 },
-          // Of its own, as a wall between rooms: it is covered with the rooms around it.
-          `post:${k}`,
-        ),
-        wall,
-        floor,
-      );
-    }
   }
-  const left = [...input.edges],
-    same = (p: Pt2, q: Pt2) => key(p) === key(q);
-  while (left.length) {
-    const first = left.shift()!;
-    let { a, b } = first;
-    for (let grown = true; grown;) {
-      grown = false;
-      for (let i = 0; i < left.length; i++) {
-        const e = left[i]!;
-        if (
-          e.kind !== first.kind ||
-          Math.abs(Math.sin(turnOf(e.a, e.b) - turnOf(a, b))) > 1e-6
-        )
-          continue;
-        if (same(e.a, b) && !joint(b)) b = e.b;
-        else if (same(e.b, a) && !joint(a)) a = e.a;
-        else continue;
-        left.splice(i, 1);
-        grown = true;
-        break;
-      }
+  const cuts = new Map<string, Range>();
+  for (const { walls: ids, a, b, start, end, wedges, door } of runs) {
+    const [from, to]: Range = [start * TEXELS, end * TEXELS];
+    if (door) {
+      cuts.set(ids[0]!, [from, to]);
+      continue;
     }
-    const trim = (p: Pt2) =>
-        onHull(p)
-          ? 4
-          : joint(p) &&
-              !(ends.get(key(p))!.door && ends.get(key(p))!.dirs.size === 2)
-            ? 2
-            : 0,
+    const first = input.edges[Number(ids[0])]!,
+      // Which room lies to its left is told by its first metre, and both run the same way.
+      turned = lengthOf(first.a, a) > lengthOf(first.b, a),
+      sides = turned ? [first.rooms[1], first.rooms[0]] : first.rooms,
       n = lengthOf(a, b) * TEXELS,
-      name = `wall:${key(a)}:${key(b)}`;
-    out.runs.set(name, { a, b });
+      name = `wall:${jointKey(a)}:${jointKey(b)}`;
+    out.runs.set(name, { a: [...a], b: [...b] });
+    for (const wedge of wedges)
+      if (wedge)
+        upright(
+          new Pen(
+            out,
+            sides[0] ?? sides[1]!,
+            { x: a[0], y: a[1], turn: 0 },
+            name,
+          ),
+          wedge,
+          input,
+        );
     for (const [side, frame, range] of [
-      [0, frameOf(a, b), [trim(a), n - trim(b)]],
-      [1, behind(a, b), [trim(b), n - trim(a)]],
+      [0, frameOf(a, b), [from, n - to]],
+      [1, behind(a, b), [to, n - from]],
     ] as const) {
-      const room = first.rooms[side] ?? first.rooms[1 - side]!,
+      const room = sides[side] ?? sides[1 - side]!,
         pen = new Pen(out, room, frame, name);
       if (first.kind === "glazed")
         glazedFace(pen, [...range], input, works(room));
@@ -474,9 +496,8 @@ export function walls(out: BuiltStructure, input: StructureInput) {
     }
   }
   for (const door of doors) {
-    if (onHull(door.a) && onHull(door.b)) continue;
     out.runs.set(`door:${door.id}`, door);
-    doorway(out, door, input, works, (p) => posts.has(key(p)));
+    doorway(out, door, input, works, cuts.get(`door:${door.id}`)!);
   }
 }
 /** Inner side of the hull: the wall of the rooms that lie against it. */
@@ -486,12 +507,38 @@ export function lining(
   volume: StructureVolume,
 ) {
   const { outline } = volume,
-    stops = [
-      ...input.edges.flatMap(({ a, b }) => [a, b]),
-      ...input.doors.flatMap(({ a, b }) => [a, b]),
-    ];
+    between = [...input.edges, ...input.doors],
+    stops = between.flatMap(({ a, b }) => [a, b]),
+    /** How far a wall from `at` leans over the side that runs from there along `turn`. */
+    lean = (at: Pt2, turn: number) =>
+      Math.max(
+        0,
+        ...between.flatMap(({ a, b }) =>
+          [
+            [a, b],
+            [b, a],
+          ].map(([p, q]) => {
+            if (lengthOf(p!, at) > 1e-6) return 0;
+            const by = turnOf(p!, q!) - turn;
+            return Math.abs(Math.sin(by)) > 0.02 && Math.cos(by) > 0.02
+              ? (REACH * Math.cos(by) + HALF) / Math.abs(Math.sin(by))
+              : 0;
+          }),
+        ),
+      );
   outline.forEach((a, i) => {
-    cornerPost(out, input, volume, i);
+    const corner = cornerShape(input, volume, i),
+      next = cornerShape(input, volume, (i + 1) % outline.length);
+    if (corner)
+      new Pen(out, corner.room, corner.frame).prism(
+        "wall.post",
+        "frame",
+        "secondary",
+        "up",
+        corner.points,
+        [input.floor, input.wall + 0.35],
+        { soft: EDGE, skip: "<" },
+      );
     if (volume.glass.includes(i)) return glassLining(out, input, volume, i);
     const n = outline.length,
       b = outline[(i + 1) % n]!,
@@ -516,9 +563,15 @@ export function lining(
       cuts = [
         ...new Set([
           // In a corner stands a post; on a curve the wall runs on.
-          smoothAt(outline, i) ? 0 : 4,
-          smoothAt(outline, i + 1) ? length : length - 4,
-          ...stops.map(alongOf).filter((u) => u > 4 && u < length - 4),
+          runsOn(outline, i) ? 0 : (corner?.reach ?? LINING),
+          length - (runsOn(outline, i + 1) ? 0 : (next?.reach ?? LINING)),
+          ...stops
+            .map(alongOf)
+            .filter(
+              (u) =>
+                u > (corner?.reach ?? LINING) &&
+                u < length - (next?.reach ?? LINING),
+            ),
           ...doors.flat(),
         ]),
       ].sort((p, q) => p - q);
@@ -526,6 +579,8 @@ export function lining(
     const inner = { ...frame, ...pointAt(frame, 0, 2) },
       curve = curveAt(outline, i);
     for (let k = 1; k < cuts.length; k++) {
+      // Two posts can stand side by side.
+      if (cuts[k]! - cuts[k - 1]! < 0.5) continue;
       const [u, v] = [cuts[k - 1]!, cuts[k]!],
         [px, py] = toPlan(frame, (u + v) / 2, 10),
         room = input.rooms.find(
@@ -569,6 +624,10 @@ export function lining(
         works: room.works,
         lamp: room.finish?.lamp,
         seed: `${i}:${k}`,
+        clear: [
+          lean(toPlan(frame, u, 0), frame.turn),
+          lean(toPlan(frame, v, 0), frame.turn + Math.PI),
+        ],
         feature: hash01(input.id, i, k) < (room.works ? 0.8 : 0.5),
       });
     }
@@ -576,49 +635,53 @@ export function lining(
 }
 /** The post in a corner of the hull, seen from the room. It reaches over the ends
  * of both walls, whatever the angle between them. */
-function cornerPost(
-  out: BuiltStructure,
+function cornerShape(
   input: StructureInput,
   { outline, glass }: StructureVolume,
   i: number,
 ) {
   const n = outline.length,
     before = (i + n - 1) % n;
-  if (smoothAt(outline, i) || (glass.includes(i) && glass.includes(before)))
-    return;
+  if (runsOn(outline, i) || (glass.includes(i) && glass.includes(before)))
+    return undefined;
   const a = outline[i]!,
     frame = frameOf(a, outline[(i + 1) % n]!),
     [px, py] = toPlan(frame, 12, 12),
     room = input.rooms.find(
       ({ rect: [x0, y0, x1, y1] }) => px > x0 && px < x1 && py > y0 && py < y1,
     );
-  if (!room) return;
+  if (!room) return undefined;
   const by = bendAt(outline, i),
     [c, s] = [Math.cos(by), Math.sin(by)],
     slope = Math.tan(by / 2),
     [back, face] = [2, 4.6],
-    reach = Math.max(face, slope * face + 0.6),
+    // Between two corners that lie close together, each post takes its half.
+    short = Math.min(
+      lengthOf(outline[before]!, a),
+      lengthOf(a, outline[(i + 1) % n]!),
+    ),
+    reach = Math.max(
+      Math.min(face, (short * TEXELS) / 2),
+      Math.abs(slope) * face + 0.6,
+    ),
     /** A place along the wall before the corner, in the frame of the next. */
     prior = (across: number): Pt2 => [
       -reach * c + across * s,
       reach * s + across * c,
     ];
-  new Pen(out, room.id, frame).prism(
-    "wall.post",
-    "frame",
-    "secondary",
-    "up",
-    [
+  return {
+    ...{ frame, room: room.id },
+    /** So far along both walls: they stop there. */
+    reach,
+    points: [
       [back * slope, back],
       [reach, back],
       [reach, face],
       ...(by < 0 ? [[face * slope, face] as const] : []),
       prior(face),
       prior(back),
-    ],
-    [input.floor, input.wall + 0.2],
-    { soft: EDGE, skip: "<" },
-  );
+    ] satisfies Pt2[],
+  };
 }
 /** A wall along one short side of a curve: the same bands as `wallFace`, in strips
  * that meet the next side. A plate goes on over several sides. */
@@ -696,10 +759,11 @@ function curvedWall(
 function glassLining(
   out: BuiltStructure,
   input: StructureInput,
-  { outline, nose }: StructureVolume,
+  volume: StructureVolume,
   i: number,
 ) {
-  const a = outline[i]!,
+  const { outline, nose } = volume,
+    a = outline[i]!,
     b = outline[(i + 1) % outline.length]!,
     frame = frameOf(a, b),
     length = lengthOf(a, b) * TEXELS,
@@ -714,8 +778,10 @@ function glassLining(
       const by = turnOf(q, r) - turnOf(p, q);
       return 4 * Math.tan(Math.atan2(Math.sin(by), Math.cos(by)) / 2);
     },
-    from = meet(outline[(i + n - 1) % n]!, a, b),
-    to = length - meet(a, b, outline[(i + 2) % n]!);
+    // A post in the corner ends it, as it ends any wall.
+    [first, last] = [i, (i + 1) % n].map((k) => cornerShape(input, volume, k)),
+    from = first?.reach ?? meet(outline[(i + n - 1) % n]!, a, b),
+    to = length - (last?.reach ?? meet(a, b, outline[(i + 2) % n]!));
   const pen = new Pen(out, room.id, { ...frame, ...pointAt(frame, 0, 2) }),
     { floor } = input,
     // Up to the sill.
@@ -723,14 +789,21 @@ function glassLining(
     rise = glazing ? glazing.profile[0]![1] - floor : 11;
   const curve = curveAt(outline, i),
     ends: Range = curve ? mitreOf(outline, i) : [0, 0],
-    along: Range = curve ? [2 * ends[0], length + 2 * ends[1]] : [from, to];
+    // Where the curve ends in a corner with a post, so does the wall.
+    shape: Range = [first ? 0 : ends[0], last ? 0 : ends[1]],
+    along: Range = curve
+      ? [
+          first ? first.reach : 2 * ends[0],
+          last ? length - last.reach : length + 2 * ends[1],
+        ]
+      : [from, to];
   pen.strip(
     "wall.core",
     "core",
     "dark",
     rectangle([0, 1], [floor, floor + rise - 2]),
     along,
-    ends,
+    shape,
     { hide: [0, 2, 3] },
   );
   pen.strip(
@@ -739,7 +812,7 @@ function glassLining(
     "secondary",
     rectangle([1, 2], [floor, floor + 2]),
     along,
-    ends,
+    shape,
     { hide: [0, 3] },
   );
   pen.box(
@@ -747,7 +820,7 @@ function glassLining(
     "light",
     "emit_a",
     "across",
-    curve ? [along[0] + ends[0], along[1] + ends[1]] : along,
+    curve ? [along[0] + shape[0], along[1] + shape[1]] : along,
     [0, 1.15],
     [floor + 2, floor + 3],
     { skip: "<", ...(curve && { glow: false }) },
@@ -767,7 +840,7 @@ function glassLining(
         [0, floor + rise - 1],
       ],
       along,
-      ends,
+      shape,
       { hide: [5] },
     );
   if (curve) {
@@ -777,7 +850,18 @@ function glassLining(
   for (let x = from + 8; x < to; x += 16)
     pen.lamp(x, 4, floor + 3, 1.4, "emit_a");
   if (room.use === "bridge" && rise > 10 && to - from > 40)
-    sillDesk(pen, [from + 6, to - 6], floor + rise);
+    // In a sharp corner two of them would run into each other.
+    sillDesk(
+      pen,
+      [
+        Math.max(from + 6, 9 * Math.tan(bendAt(outline, i) / 2) + 1),
+        Math.min(
+          to - 6,
+          length - 9 * Math.tan(bendAt(outline, (i + 1) % n) / 2) - 1,
+        ),
+      ],
+      floor + rise,
+    );
 }
 /** Under the windows of a bridge runs a narrow desk, full of screens. */
 function sillDesk(pen: Pen, [a, b]: Range, top: number) {
