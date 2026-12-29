@@ -1,3 +1,4 @@
+import { crateBindings } from "./item-binding";
 import { isBackdrop } from "@sidereal/content/shared-system";
 /**
  * Server-authoritative personal tractor beam (issue #186).
@@ -471,6 +472,13 @@ function resolveTractorTarget(
   const freight =
     salvage.id.startsWith("load:") &&
     ctx.db.shipCargoContainer.id.find(salvage.containerId);
+  if (
+    freight &&
+    crateBindings(ctx, salvage.containerId).some(
+      (b) => b.characterId !== actor.id,
+    )
+  )
+    return { status: "invalid", reason: "Only the owner can catch this crate" };
   const tare = salvage.id.startsWith("load:")
     ? freight
       ? cargoContainerSpec(freight.sizeClass)!.tareMassKg

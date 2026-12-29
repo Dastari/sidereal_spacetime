@@ -37,6 +37,16 @@ function fail(reason: string): never {
   throw new SenderError(reason);
 }
 
+// Concurrent releases can start with the same sequence of UUIDs (#3022).
+function freeMarkerId(ctx: Context, kind: string) {
+  const markers = ctx.db.salvageContainer;
+  for (let tries = markers.count(); tries >= 0n; tries--) {
+    const id = `load:${kind}:${ctx.newUuidV4()}`;
+    if (!markers.id.find(id)) return id;
+  }
+  return fail("Could not release the load");
+}
+
 export function floatFreight(ctx: Context, body: Body, row: Load) {
   // Clear the floating suit, still within reach of the same hand.
   const { systemId } = body,
@@ -49,7 +59,7 @@ export function floatFreight(ctx: Context, body: Body, row: Load) {
   // container itself never changes id, even when it is empty. The schedule
   // accounts for every pile, including ones that will never come due.
   const pile = ctx.db.salvageContainer.insert({
-    id: `load:${row.kind}:${ctx.newUuidV4()}`,
+    id: freeMarkerId(ctx, row.kind),
     kind: "loot_crate",
     sourceId: "",
     sourceName:

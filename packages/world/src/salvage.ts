@@ -82,7 +82,12 @@ import {
   type LifecycleCause,
 } from "./lifecycle";
 import { createRoll, forgetRoll } from "./item-rolls";
-import { bindPickedUp, holdsBoundItem, requireBoundMove } from "./item-binding";
+import {
+  bindPickedUp,
+  crateBindings,
+  holdsBoundItem,
+  requireBoundMove,
+} from "./item-binding";
 import { landFreight } from "./crew-carry";
 import { hasCrateSpace } from "./ship-stores-fit";
 import { containerContentsMassKg } from "./tractor-beam";
@@ -1436,6 +1441,8 @@ function fillStacks(
 /** Accept even a partial stack. An ammunition rack can still take rounds from a wreck. */
 export function holdRefusal(ctx: Context, pile: SalvageRow, shipId: string) {
   if (pile.id.startsWith("load:crate:")) {
+    if (crateBindings(ctx, pile.containerId).length)
+      return "Only the owner can catch this crate by hand";
     const crate = ctx.db.shipCargoContainer.id.find(pile.containerId),
       spec = crate && cargoContainerSpec(crate.sizeClass);
     return spec && hasCrateSpace(ctx, shipId, spec.sizeClass)
@@ -1495,7 +1502,10 @@ export function collectPile(
   const holds = shipHolds(ctx, shipId);
   if (pile.id.startsWith("load:")) {
     if (maxItems <= 0) return { moved: 0, done: false };
-    if (!landFreight(ctx, shipId, pile.containerId, holds[0]?.id))
+    if (
+      crateBindings(ctx, pile.containerId).length ||
+      !landFreight(ctx, shipId, pile.containerId, holds[0]?.id)
+    )
       return { moved: 0, done: true };
     unregisterSalvageExpiry(ctx, salvageId);
     ctx.db.salvageContainer.id.delete(salvageId);

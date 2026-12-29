@@ -61,7 +61,12 @@ import { waysAround } from "./crate-ways";
 import { createConstructionStandingSupport } from "./construction-standing-support";
 import { groundWrapper } from "./inventory-ground";
 import { groundItemsInSight } from "./inventory-operations";
-import { bindPickedUp, requireBoundMove, requireUnbound } from "./item-binding";
+import {
+  bindPickedUp,
+  crateBindings,
+  requireBoundMove,
+  requireUnbound,
+} from "./item-binding";
 import { itemDefinitions } from "./item-definitions";
 import { resolveCargoAccess } from "./scoped-inventory";
 import {
@@ -76,7 +81,9 @@ import { shipPrefabBinding } from "./ship-logic";
 import { placeCrate } from "./station-cargo";
 import { ownLocationOnStation, stationPlace } from "./station-visit";
 import { containerContentsMassKg } from "./tractor-beam";
-import { visibleEvaBodies, suitedMassKg } from "./eva";
+import { seesOutside, suitedMassKg } from "./eva";
+import { spaceObserver } from "./shared-world-views";
+import { furnishingState } from "./ship-furnishings-tables";
 
 import { holdGoods } from "./law-case";
 import {
@@ -217,6 +224,8 @@ function refreshPack(ctx: Context, id: string) {
     });
 }
 function forget(ctx: Context, characterId: string) {
+  failedDrops.delete(characterId);
+  noFloorAt.delete(characterId);
   ctx.db.crewCarry.characterId.delete(characterId);
   ctx.db.crewCarryStep.characterId.delete(characterId);
 }
@@ -323,6 +332,8 @@ function liftCrate(ctx: Context, actor: Actor, id: string) {
 function holdCrate(ctx: Context, actor: Actor, id: string) {
   const crate = ctx.db.shipCargoContainer.id.find(id);
   if (!crate || !crateFitsArms(crate.sizeClass)) fail("Too large to lift");
+  if (crateBindings(ctx, id).some((b) => b.characterId !== actor.id))
+    fail("Something in this crate is bound to another character");
   const spec = cargoContainerSpec(crate.sizeClass)!,
     massKg = spec.tareMassKg + massIn(ctx, id);
   takeUp(
@@ -547,6 +558,8 @@ function putDown(
     fail("You need permission to use this ship’s cargo. Keep holding the load");
   if (row.kind === "crate") {
     if (args.containerId) fail("A crate stands on a floor");
+    if (!canLeaveCrate(ctx, actor, row.subjectId, at.shipId))
+      fail("Keep bound goods on your own ship");
     forget(ctx, actor.id);
     standCrate(ctx, row.subjectId, { ...at, ...args });
     // Out of reach: the whole step is taken back, and the load is still in the arms.
@@ -765,11 +778,7 @@ function standCrate(
   if (!crate) fail("Cargo container not found");
   const { shipId, deckId, quarterTurns } = to,
     existing = standingCrates(ctx, shipId);
-  if (
-    shipId !== crate.shipId &&
-    [...ctx.db.shipCargoContainer.by_ship.filter(shipId)].length >=
-      MAX_CONTAINERS_PER_SHIP
-  )
+  if (existing.filter((c) => c.id !== id).length >= MAX_CONTAINERS_PER_SHIP)
     fail("Ship cargo container capacity reached");
   const check = validateCargoGridPlacement({
     deckId,
@@ -941,6 +950,63 @@ function tryCrate(...args: Parameters<typeof standCrate>): boolean {
   }
 }
 
+function canLeaveCrate(ctx: Context, actor: Actor, id: string, shipId: string) {
+  return (
+    ctx.db.ship.id.find(shipId)?.owner.isEqual(actor.owner) ||
+    !crateBindings(ctx, id).length
+  );
+}
+
+// Only for impossible forced drops. Retry when the load moves, the deck is
+// refitted, a crate changes place or a reserved landing becomes available.
+// Keep the failed search in memory only. A restart can safely try once more.
+const failedDrops = new Map<string, string>();
+function dropLayout(
+  { db }: Context,
+  row: Row,
+  at: Place,
+  crates: ReturnType<typeof standingCrates>,
+) {
+  const { shipId } = at,
+    crane = db.shipHoldCrane?.shipId.find(shipId),
+    drive = db.shipJumpDrive?.shipId.find(shipId);
+  return JSON.stringify([
+    row.subjectId,
+    String(row.startedMicros),
+    shipId,
+    at.deckId,
+    at.x,
+    at.y,
+    String(db.constructionInstance.id.find(shipId)?.revision),
+    String(furnishingState(db, shipId).revision),
+    drive?.installed && drive.tankSize,
+    crates.map((c) => [
+      c.id,
+      c.deckId,
+      c.x,
+      c.y,
+      c.baseZM,
+      c.quarterTurns,
+      c.sizeClass,
+    ]),
+    [...db.factoryLine.by_instance.filter(shipId)].map((l) => [
+      l.id,
+      l.deckId,
+      l.x,
+      l.y,
+      l.layoutJson,
+    ]),
+    crane && [crane.deckId, crane.x, crane.y, crane.width, crane.height],
+    [...db.stationBeamJob.by_ship.filter(shipId)].map((j) => [
+      j.deckId,
+      j.deckX,
+      j.deckY,
+      j.deckTurns,
+      j.sizeClass,
+    ]),
+  ]);
+}
+
 /** The load falls. It is there for everybody again, at the feet of the carrier or, when the body is
  * gone from the deck, where it stood last. With `held` a crate that finds no place near stays in the
  * arms. */
@@ -974,7 +1040,15 @@ export function letGo(
   )
     return false;
   if (row.kind === "crate") {
-    if (!dropCrate(ctx, row.subjectId, at, held)) return false;
+    if (!canLeaveCrate(ctx, actor, row.subjectId, at.shipId)) return false;
+    const crates = standingCrates(ctx, at.shipId);
+    if (crates.length >= MAX_CONTAINERS_PER_SHIP) return false;
+    const key = held ? undefined : dropLayout(ctx, row, at, crates);
+    if (key && failedDrops.get(characterId) === key) return false;
+    if (!dropCrate(ctx, row.subjectId, at, held)) {
+      if (key) failedDrops.set(characterId, key);
+      return false;
+    }
   } else lay(ctx, row.subjectId, at);
   forget(ctx, characterId);
   return true;
@@ -1131,7 +1205,17 @@ export function visibleCrewCarry(ctx: ReadContext) {
   )
     for (const { body } of visibleBodiesToDraw(ctx)?.bodies ?? [])
       visible(body.id);
-  if (othersAt(""))
-    for (const body of visibleEvaBodies(ctx)) visible(body.characterId);
+  let origin: ReturnType<typeof spaceObserver>;
+  for (const { characterId } of ctx.db.crewCarry.by_ship.filter("")) {
+    if (characterId === actor.id) continue;
+    const body = ctx.db.evaBody.characterId.find(characterId);
+    if (
+      body &&
+      (origin ??= spaceObserver(ctx)) &&
+      origin.admitted.systemId === body.systemId &&
+      seesOutside(origin, body)
+    )
+      visible(characterId);
+  }
   return rows.map(({ shipId: _, ...row }) => row);
 }

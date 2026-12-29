@@ -520,6 +520,12 @@ export function dropStationHaul(
   if (haul.state !== "taken") return void db.stationHaul.id.delete(haulId);
   const actor = db.character.id.find(characterId)!,
     crate = db.shipCargoContainer.id.find(haul.containerId);
+  if (crate && !crate.shipId) {
+    if (db.crewCarry.subjectId.find(crate.id))
+      fail("Put this crate aboard your ship first");
+    if (!db.stationCrate.containerId.find(crate.id))
+      fail("Catch the floating crate and bring it aboard first");
+  }
   if (crate && !db.ship.id.find(crate.shipId))
     fail("The station has this crate. Load it into your ship first");
   const back = standsReady(

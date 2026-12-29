@@ -291,7 +291,7 @@ export function stationCrateTips(
       const distance = Math.hypot(x - at.x, y - at.y);
       if (distance <= CARRY_REACH_M)
         tips.push({
-          id: row.containerId,
+          id: `cargo:${row.containerId}`,
           name: row.label,
           box: boxAt(x, y),
           offers: [lift(row.label, "crate", row.containerId, distance)],
@@ -311,7 +311,7 @@ export function stationCrateTips(
       const distance = Math.hypot(x - at.x, y - at.y);
       if (distance <= CARRY_REACH_M)
         tips.push({
-          id: row.containerId,
+          id: `cargo:${row.containerId}`,
           name: row.label,
           box: boxAt(x, y),
           offers: [lift(row.label, "crate", row.containerId, distance)],

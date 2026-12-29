@@ -4,7 +4,12 @@ import { collectPile } from "./salvage";
 import { placeOnStation, returnToShip } from "./station-plan-host";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
-import { expect, test } from "vitest";
+import { STATION_CARGO } from "@sidereal/sim/station-cargo";
+import * as ways from "./crate-ways";
+import { cratesAboard } from "./ship-build-queue";
+import { matchStorage, settleStorage } from "./ship-build";
+import { bindBought } from "./item-binding";
+import { expect, test, vi } from "vitest";
 import { every } from "@sidereal/content/test-every";
 import {
   liftLoad,
@@ -257,7 +262,10 @@ test("without a free place near, a crate stays in the arms, and goes back where 
     // Everything around is full. Its old place is not.
     for (let x = 8; x < 17; x++)
       for (let y = -8; y < 4; y++)
-        if (Math.hypot(x + 0.5 - 12, y + 0.5 + 2) > 0.9)
+        if (
+          Math.hypot(x + 0.5 - 12, y + 0.5 + 2) > 0.9 &&
+          Math.hypot(x + 0.5 - 12, y + 0.5 + 2) < 4
+        )
           db.shipCargoContainer.insert({
             ...{ ...crate, id: `full ${x} ${y}` },
             ...{ x, y },
@@ -273,6 +281,68 @@ test("without a free place near, a crate stays in the arms, and goes back where 
     x: 7,
     y: -3.5,
   });
+});
+
+test("a failed forced drop searches once until the deck changes", () => {
+  const p = hold(),
+    { me } = p;
+  expect(p.lift()).toBe("");
+  p.operator((ctx) =>
+    saveCharacter(ctx, { ...ctx.db.character.id.find(me), connected: false }),
+  );
+  const search = vi.spyOn(ways, "waysAround").mockReturnValue(() => false);
+  try {
+    p.seconds(0.4);
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(p.carried()?.subjectId).toBe(p.crate);
+    p.operator((ctx) =>
+      ctx.db.shipCargoContainer.insert({
+        ...ctx.db.shipCargoContainer.id.find(p.crate),
+        id: "next",
+        x: 10,
+      }),
+    );
+    p.seconds(0.3);
+    expect(search).toHaveBeenCalledTimes(2);
+    p.stand(...deck(12, -2));
+    p.seconds(0.3);
+    expect(search).toHaveBeenCalledTimes(3);
+  } finally {
+    search.mockRestore();
+  }
+  p.operator((ctx) => ctx.db.shipCargoContainer.id.delete("next"));
+  p.seconds(0.1);
+  expect(p.carried()).toBeFalsy();
+});
+
+test("a load in the arms leaves floor free for builders, and needs a slot to land", () => {
+  const p = hold(),
+    { db, me, shipId, crate } = p;
+  expect(p.lift()).toBe("");
+  const deckId = db.constructionLocation.characterId.find(me).deckId;
+  p.operator((ctx) => {
+    const held = ctx.db.shipCargoContainer.id.find(crate);
+    ctx.db.shipCargoContainer.id.update({ ...held, x: 0, y: 0 });
+    expect(cratesAboard(ctx.db, shipId)).toEqual([]);
+    const { doc: design, catalog } = shipPrefabBinding(ctx.db, shipId)!;
+    const instance = ctx.db.constructionInstance.id.find(shipId);
+    const berth = {
+      instance,
+      catalogPin: JSON.parse(instance.documentJson).prefab.catalog,
+      ship: ctx.db.ship.id.find(shipId),
+      deck: ctx.db.constructionDeck.id.find(deckId),
+      design,
+      catalog,
+    };
+    settleStorage(ctx, berth, matchStorage(ctx, berth, design));
+    for (let i = 0; i < 64; i++)
+      ctx.db.shipCargoContainer.insert({ ...held, id: "extra" + i, x: 40 + i });
+  });
+  expect(p.put(9.5, -3.5)).toMatch(/capacity/);
+  expect(p.carried()?.subjectId).toBe(crate);
+  p.operator((ctx) => ctx.db.shipCargoContainer.id.delete("extra0"));
+  expect(p.put(9.5, -3.5)).toBe("");
+  expect([...db.shipCargoContainer.by_ship.filter(shipId)]).toHaveLength(64);
 });
 
 test("whoever sits down at the helm with a crate can get up again", () => {
@@ -548,6 +618,61 @@ test("one crate follows the suit, survives a departing ship and a disconnect, an
   check(shipId, false);
 });
 
+test("only the owner can recover a floating crate containing bound goods", () => {
+  const p = hold(),
+    { db, me, shipId, crate } = p;
+  const other = p.wingman("Visitor", 42),
+    home = db.shipWorldMotion.shipId.find(shipId);
+  p.operator((ctx) => {
+    ctx.db.inventoryItem.insert({
+      id: "bound",
+      characterId: "",
+      containerId: crate,
+      definitionId: "contraband-bilgefire",
+      x: 0,
+      y: 0,
+      quantity: 1,
+      equipmentSlot: "",
+      rotated: false,
+    });
+    bindBought(ctx, me, "bound");
+  });
+  expect(p.lift()).toBe("");
+  for (const id of [me, other.id])
+    p.operator((ctx) =>
+      floatFree(ctx, ctx.db.character.id.find(id), {
+        x: home.x + 50,
+        y: home.y,
+        systemId: home.systemId,
+        vx: 0,
+        vy: 0,
+        heading: 0,
+        shipId: ctx.db.character.id.find(id).shipId,
+        deckId: ctx.db.constructionLocation.characterId.find(id).deckId,
+      }),
+    );
+  expect(p.put(0, 0)).toBe("");
+  const [pile] = p.see("visibleSalvageContainers");
+  expect(
+    p.callAs(other.id, (ctx) => liftLoad(ctx, { kind: "crate", id: pile.id })),
+  ).toMatch(/bound/);
+  p.operator((ctx) =>
+    expect(
+      collectPile(
+        ctx,
+        pile.id,
+        other.shipId,
+        { actorId: other.id, causationId: "drone" },
+        1,
+      ).moved,
+    ).toBe(0),
+  );
+  expect(db.salvageContainer.id.find(pile.id)?.containerId).toBe(crate);
+  expect(p.lift(pile.id)).toBe("");
+  expect(p.carried()?.subjectId).toBe(crate);
+  expect(db.inventoryItem.id.find("bound").containerId).toBe(crate);
+});
+
 test("a station passage keeps freight private on a hit, a cargo grid accepts it and the same crate comes back", () => {
   const p = hold(),
     { db, me, shipId, crate } = p,
@@ -597,6 +722,30 @@ test("a station passage keeps freight private on a hit, a cargo grid accepts it 
   expect(p.carried()?.subjectId).toBe(crate);
   const [a, b, c, d] = plan.cargoBays![0]!.landing;
   step(stationDockDeck(plan), (a + c) / 2, (b + d) / 2);
+  const full = (on: boolean) =>
+    p.operator((ctx) => {
+      for (let i = 0; i < STATION_CARGO.storeLimit; i++) {
+        const containerId = "stored-" + i;
+        if (on)
+          ctx.db.stationCrate.insert({
+            containerId,
+            stationId,
+            bayId: plan.cargoBays![0]!.id,
+            owner: ctx.db.character.id.find(me).owner,
+            place: "store",
+            liftId: "",
+            down: false,
+            readyMicros: 0n,
+            revision: 1n,
+          });
+        else ctx.db.stationCrate.containerId.delete(containerId);
+      }
+    });
+  full(true);
+  expect(p.put(0, 0)).toMatch(/store.*full/);
+  expect(p.carried()?.subjectId).toBe(crate);
+  expect(db.stationCrate.containerId.find(crate)).toBeFalsy();
+  full(false);
   expect(p.put(0, 0)).toBe("");
   expect(db.stationCrate.containerId.find(crate)?.stationId).toBe(stationId);
   expect(carriedContraband(db, me)).toHaveLength(0);
