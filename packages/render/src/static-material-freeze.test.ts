@@ -23,6 +23,7 @@ import {
   verifyBabylon940FrozenBindContract,
 } from "./static-material-freeze";
 import { createDrawMeshCandidates } from "./draw-mesh-candidates";
+import { materialScanWork } from "./interface-work";
 import { bindCabinBounce } from "./prefab-ship/orbital-bounce";
 
 test("freezing a group visits each draw pass once and leaves unrelated contexts ready", () => {
@@ -575,6 +576,17 @@ test("steady frames skip full materialUseScan between periodic hidden audits", (
   const defines = new MaterialDefines();
   defines.markAsProcessed();
   box.subMeshes[0].setEffect({ isReady: () => true } as Effect, defines);
+  // The crew's live shader has dirty defines every picture. It should not
+  // keep the independent hull in a permanent full-scene scan.
+  const crew = CreateBox("crew", {}, scene);
+  crew.metadata = { role: "crew" };
+  crew.material = new StandardMaterial("live", scene);
+  crew.subMeshes[0].setEffect(
+    { isReady: () => true } as Effect,
+    new MaterialDefines(),
+  );
+  const counts = { steady: 0, rescans: 0, hiddenAudits: 0 };
+  materialScanWork.set(scene, counts);
   const candidates = createDrawMeshCandidates(scene);
   const scanSpy = vi.spyOn(candidates, "materialUseScan");
   const owner = createStaticMaterialFreeze(
@@ -598,14 +610,33 @@ test("steady frames skip full materialUseScan between periodic hidden audits", (
   // Epoch 9 hits the periodic hidden audit (epoch % 8 === 1).
   tick();
   expect(scanSpy).toHaveBeenCalledTimes(1);
+  expect(crew.material.isFrozen).toBe(false);
+  expect(counts).toEqual({ steady: 6, rescans: 1, hiddenAudits: 2 });
   // Dirtying defines immediately breaks out of the steady path on the next frame.
   scanSpy.mockClear();
   defines.markAsLightDirty();
   scene.onBeforeRenderObservable.notifyObservers(scene);
   expect(scanSpy).toHaveBeenCalledTimes(1);
   expect(material.isFrozen).toBe(false);
+  // A dormant pass has not yet processed that change. After one live
+  // frame its next draw must remain armed across subsequent steady visits.
+  scene.onAfterRenderObservable.notifyObservers(scene);
+  tick();
+  tick();
+  const wrapper = box.subMeshes[0]._drawWrapper;
+  expect(material.isFrozen).toBe(true);
+  expect(wrapper._forceRebindOnNextCall).toBe(true);
+  scanSpy.mockClear();
+  tick();
+  expect(scanSpy).not.toHaveBeenCalled();
+  expect(wrapper._forceRebindOnNextCall).toBe(true);
+  expect(wrapper._wasPreviouslyReady).toBe(false);
+  wrapper._forceRebindOnNextCall = false;
+  tick();
+  expect(scanSpy).toHaveBeenCalledOnce();
   owner.dispose();
   candidates.dispose();
+  crew.subMeshes[0].setEffect(null);
   box.subMeshes[0].setEffect(null);
   scene.dispose();
   engine.dispose();
