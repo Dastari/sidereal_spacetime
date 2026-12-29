@@ -100,6 +100,15 @@ interface Shown {
   wave: number;
   seconds: number;
 }
+// The channel names come from the kit and do not change as the lamps animate.
+function parseLamp(channel: string) {
+  const [kind = "", phase] = channel.split("-");
+  const [name = "", step] = kind.split("@");
+  return { kind, phase: Number(phase ?? 0), name, step };
+}
+const lampsByChannel = new Map<string, ReturnType<typeof parseLamp>>(
+  CHANNELS.map((channel) => [channel, parseLamp(channel)]),
+);
 /** Light of a lamp, linear, into `out`; returns its strength. */
 export function stationMachineLamp(
   channel: string,
@@ -107,21 +116,19 @@ export function stationMachineLamp(
   out: Color3,
 ) {
   if (!speed) return 0;
-  const [kind = "", phase] = channel.split("-");
+  const { kind, phase, name, step } =
+    lampsByChannel.get(channel) ?? parseLamp(channel);
   if (kind === "core" || kind === "ion" || kind === "alarm") {
     reactorHeat(load, out);
-    return (
-      speed * reactorGlow(kind, load, phaseLevel(wave, Number(phase ?? 0)))
-    );
+    return speed * reactorGlow(kind, load, phaseLevel(wave, phase));
   }
   if (kind === "trace")
     return (
       TRACE_SHARE *
       speed *
-      traceLight(phaseLevel(seconds * TRACE_SPEED, Number(phase)), out)
+      traceLight(phaseLevel(seconds * TRACE_SPEED, phase), out)
     );
-  const [name = "", step] = kind.split("@"),
-    [color, strength] = STEADY[name]!;
+  const [color, strength] = STEADY[name]!;
   out.copyFrom(color);
   return speed * (step ? STEPS[step]! : strength);
 }
@@ -441,16 +448,16 @@ export function attachStationMachines(
     const bytes = WIDE * 4;
     light.copyWithin(to * bytes, from * bytes, (from + 1) * bytes);
   }
+  const channelByte = (value: number) =>
+    Math.round(255 * Math.min(1, Math.max(0, value)) ** (1 / 2.2));
   function shine(row: number, shown: Shown, part: number) {
     CHANNELS.forEach((channel, column) => {
       const strength =
           (stationMachineLamp(channel, shown, color) * part) / BRIGHTEST,
         at = (row * WIDE + column) * 4;
-      [color.r, color.g, color.b].forEach((v, k) => {
-        light[at + k] = Math.round(
-          255 * Math.min(1, Math.max(0, v * strength)) ** (1 / 2.2),
-        );
-      });
+      light[at] = channelByte(color.r * strength);
+      light[at + 1] = channelByte(color.g * strength);
+      light[at + 2] = channelByte(color.b * strength);
     });
   }
 
