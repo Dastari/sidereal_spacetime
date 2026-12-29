@@ -510,7 +510,7 @@ export function crateOnGrid(
 }
 
 type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
-function* crateCorners(
+export function* crateCorners(
   ctx: Read,
   shipId: string,
   deckId: string,

@@ -230,7 +230,18 @@ it("dulls a gun, steps and the hit on a wall behind the shut door of the hold", 
       see(state(open, { crewmates: [mate(there.x + 0.3 * (i % 2), there.y)] }));
     const steps = play.mock.calls.filter(([cue]) => cue === "step");
     expect(steps).not.toHaveLength(0);
-    expect(steps[0][5]).toEqual({ muffle: open ? 0 : 1, who: "mate" });
+    expect(steps[0][5]).toEqual({
+      muffle: open ? 0 : 1,
+      who: "mate",
+      contact: {
+        object: "rubber",
+        surface: "deckplate",
+        running: false,
+        wet: false,
+        kg: 6,
+        speedMps: 1.4,
+      },
+    });
   }
   play.mockClear();
   for (let i = 0; i < 4; i++) see(state(false));

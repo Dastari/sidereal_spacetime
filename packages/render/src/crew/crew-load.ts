@@ -299,12 +299,40 @@ export function createCrewLoad(
     world.multiplyToRef(inverse, local);
     local.decompose(scale, as, to);
   };
+  const pelvis = joints.get("pelvis"),
+    pitch = new Quaternion(),
+    vertical = new Vector3(),
+    back = new Vector3();
+  let outside = false;
   const held = (c: Carried) => {
     const [x, y, z] = c.hold!.at,
       // It goes up and down with the chest: over a step, and into the knees.
       sink = Math.max(-0.3, Math.min(0.1, chestY() - stands));
     holdAt.set(x, y + sink, z);
     Quaternion.RotationYawPitchRollToRef(yaw, 0, 0, holdTurn);
+    // The placement node stays level in EVA. Both the authored float and the
+    // fallback pitch move the trunk within it. Follow the actual trunk axis.
+    if (outside && pelvis) {
+      const centre = Vector3.TransformCoordinates(
+          chest.getAbsolutePosition(),
+          inverse,
+        ),
+        hips = Vector3.TransformCoordinates(
+          pelvis.computeWorldMatrix(true).getTranslation(),
+          inverse,
+        );
+      Quaternion.RotationYawPitchRollToRef(
+        0,
+        Math.atan2(centre.z - hips.z, centre.y - hips.y),
+        0,
+        pitch,
+      );
+      holdAt
+        .set(x, y - stands, z)
+        .rotateByQuaternionToRef(pitch, holdAt)
+        .addInPlace(centre);
+      pitch.multiplyToRef(holdTurn, holdTurn);
+    }
   };
   /** The turn in which its long side lies as it is held, and which is nearest to the present one. */
   const settle = (c: Carried) => {
@@ -327,19 +355,21 @@ export function createCrewLoad(
       z = Vector3.Forward(true).rotateByQuaternionToRef(turn, new Vector3()),
       wide = Math.abs(x.x) >= Math.abs(z.x);
     const right = wide ? x.scale(Math.sign(x.x) || 1) : z.scale(Math.sign(z.x)),
-      back = wide ? z.scale(Math.sign(z.z) || 1) : x.scale(Math.sign(x.z)),
       half = (wide ? w : d) / 2,
       deep = (wide ? d : w) / 2;
+    Vector3.Up().rotateByQuaternionToRef(turn, vertical);
+    // The long axis can pitch right through vertical while floating.
+    Vector3.CrossToRef(right, vertical, back);
     const place = (side: number, up: number, toMe: number) =>
       at
         .add(right.scale(side))
         .addInPlace(back.scale(toMe))
-        .addInPlaceFromFloats(0, up, 0);
+        .addInPlace(vertical.scale(up));
     const dir = (side: number, up: number, ahead: number) =>
       right
         .scale(side)
         .addInPlace(back.scale(-ahead))
-        .addInPlaceFromFloats(0, up, 0)
+        .addInPlace(vertical.scale(up))
         .asArray() as unknown as [number, number, number];
     const low = at.y < 0.12;
     const hold = (side: Side): Hands[Side] => {
@@ -550,6 +580,7 @@ export function createCrewLoad(
       load: CrewLoadState | undefined,
       state: {
         falls: boolean;
+        outside?: boolean;
         still: boolean;
         /** The storage it goes into or comes out of. */
         place?: VoxelCrewWork;
@@ -557,6 +588,7 @@ export function createCrewLoad(
         oneHand?: boolean;
       },
     ) {
+      outside = !!state.outside;
       lookAhead(dt, state.still ? undefined : state.place);
       const leans = now?.way ? leaning(now) : 0;
       lean += (leans - lean) * (1 - Math.exp((-Math.LN2 * dt) / 0.1));
@@ -567,6 +599,10 @@ export function createCrewLoad(
       }
       const c = now;
       if (!c) return hands.step(dt, {}, undefined);
+      if (!load && outside) {
+        clear(c);
+        return hands.step(dt, {}, undefined);
+      }
       if (!load && c.phase !== "put") {
         if (c.bearer?.target && c.model) {
           c.phase = "put";
@@ -609,7 +645,9 @@ export function createCrewLoad(
         else startTurn.set(0, 0, 0, 1);
         settle(c);
         c.phase =
-          c.from && !state.still && startAt.length() < OLD_M ? "take" : "hold";
+          c.from && !outside && !state.still && startAt.length() < OLD_M
+            ? "take"
+            : "hold";
         c.t = 0;
         c.drawn?.();
         if (!c.from && !state.still && ahead?.work.kind === "fetch")

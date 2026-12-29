@@ -1,3 +1,8 @@
+import {
+  COMPARTMENT_PRESSURE,
+  stepCompartmentPressure,
+  isBreathablePressure,
+} from "./compartment-pressure";
 import { test, expect } from "vitest";
 import {
   PREFAB_SHIPS,
@@ -42,4 +47,51 @@ test("two wall holders with an approach on crewed plans", () => {
     })
     .map((doc) => doc.id);
   expect(missing).toEqual([]);
+});
+
+test("thirty seconds to react and ten to fetch a bottle, but two minutes of ignoring a fire is dangerous", () => {
+  function incident(powered: boolean, startSpraying = Infinity) {
+    let pressure: number = COMPARTMENT_PRESSURE.nominalKpa,
+      strength = FIRE.ignition,
+      damage = 0,
+      sprayed = 0,
+      unsafe = 0;
+    for (let age = 1; age <= 120; age++) {
+      strength = burn(strength, pressure, 0, 1);
+      if (!strength) return { age, damage, sprayed, unsafe, strength };
+      pressure = stepCompartmentPressure(
+        pressure - FIRE.air * strength,
+        false,
+        true,
+        1,
+        powered,
+      );
+      if (!isBreathablePressure(pressure) && !unsafe) unsafe = age;
+      damage += FIRE.injury * strength;
+      if (age >= startSpraying) {
+        // Half the pulses miss.
+        sprayed++;
+        strength = Math.max(0, strength - FIRE.suppression / 2);
+        if (!strength) return { age, damage, sprayed, unsafe, strength };
+      }
+    }
+    return { age: 120, damage, sprayed, unsafe, strength };
+  }
+  for (const power of [false, true]) {
+    const fought = incident(power, 40);
+    expect(fought.strength).toBe(0);
+    expect(fought.age).toBeLessThan(FIRE.spreadOpen);
+    expect(fought.sprayed).toBeLessThan(FIRE.duration);
+    expect(fought.damage).toBeLessThan(50);
+    expect(fought.unsafe).toBe(0);
+  }
+  const fed = incident(true),
+    isolated = incident(false);
+  expect(fed.strength).toBe(1);
+  expect(fed.damage).toBeGreaterThan(100);
+  expect(2 * FIRE.spreadOpen).toBeLessThanOrEqual(120);
+  expect(FIRE.spreadClosed).toBeGreaterThan(120);
+  expect(isolated.unsafe).toBeGreaterThan(FIRE.spreadOpen);
+  expect(isolated.unsafe).toBeLessThanOrEqual(120);
+  expect(isolated.age).toBeGreaterThan(100);
 });

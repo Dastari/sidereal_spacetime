@@ -3,6 +3,9 @@
  * all of it again.
  */
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import { crateCentre, cargoGridHint } from "@sidereal/sim/station-cargo";
+import { stationDockDeck } from "@sidereal/sim/station-structure";
+import type { StationPlan } from "@sidereal/content/station-plan";
 import { actionText } from "@sidereal/canvas-ui/kit";
 import type { DbConnection } from "@sidereal/net";
 import type { CrewLoadState } from "@sidereal/render/crew/crew-load";
@@ -189,27 +192,35 @@ export function carriedTip(input: {
   body: Bearing;
   landing?: CrateLanding;
   near: readonly TipObject[];
+  space?: boolean;
+  station?: StationPlan;
 }): TipObject {
   const { load, body, landing, near } = input,
     name = spokenName(load),
     [x, y] = ahead(body, 0.45),
     offers: TipOffer[] = [
       {
-        ...{ id: "put-down", verb: "pick-up", distanceM: 0, reachM: 1 },
-        label: actionText("Put down", name),
+        ...{
+          id: "put-down",
+          verb: input.space ? "crate" : "pick-up",
+          distanceM: 0,
+          reachM: 1,
+        },
+        label: actionText(input.space ? "Let go of" : "Put down", name),
         ...(landing?.refusal && { refusal: landing.refusal }),
         run: { kind: "carry", action: "down" },
       },
     ];
-  if (load.kind === "crate") {
+  if (!input.space && load.kind === "crate") {
+    // Station bays choose a free spot and orientation on their own.
     const spec = cargoContainerSpec(load.look);
-    if (spec && spec.footprintCellsX !== spec.footprintCellsY)
+    if (!input.station && spec && spec.footprintCellsX !== spec.footprintCellsY)
       offers.push({
         ...{ id: "turn-load", verb: "pick-up", distanceM: 0, reachM: 1 },
         label: "Turn it",
         run: { kind: "carry", action: "turn" },
       });
-  } else
+  } else if (!input.space)
     offers.push(
       ...near
         .flatMap(({ name, box, offers }) =>
@@ -231,8 +242,14 @@ export function carriedTip(input: {
   return {
     id: "own-load",
     name: load.quantity > 1 ? `${name} ×${load.quantity}` : name,
-    note: weight(load.massKg) + (load.arms === 2 ? " · running drops it" : ""),
-    box: boxAt(x, y, 0.3, 0.5, 1.2),
+    note:
+      weight(load.massKg) +
+      (input.station
+        ? " · " + cargoGridHint(input.station, body)
+        : !input.space && load.arms === 2
+          ? " · running drops it"
+          : ""),
+    box: boxAt(x, y, 0.3, 0.5, input.space ? 2 : 1.2),
     part: true,
     carried: true,
     held: !near.some(
@@ -245,6 +262,63 @@ export function carriedTip(input: {
     ),
     offers,
   };
+}
+
+/** Only the carrier's own crates, on the same floor and clear of the lift. */
+export function stationCrateTips(
+  db: DbConnection["db"],
+  plan: StationPlan,
+  stationId: string,
+  deck: number,
+  at: { x: number; y: number },
+): TipObject[] {
+  const tips: TipObject[] = [];
+  for (const row of db.ownStationCargo.iter()) {
+    if (
+      row.stationId !== stationId ||
+      row.released ||
+      !crateFitsArms(row.sizeClass)
+    )
+      continue;
+    const bay = plan.cargoBays?.find((b) => b.id === row.bayId);
+    if (!bay) continue;
+    if (row.place === "store") {
+      const room = plan.rooms.find((r) => r.id === bay.store.room);
+      if (room?.deck !== deck) continue;
+      const [a, b, c, d] = bay.store.rect;
+      const x = Math.min(c, Math.max(a, at.x)),
+        y = Math.min(d, Math.max(b, at.y));
+      const distance = Math.hypot(x - at.x, y - at.y);
+      if (distance <= CARRY_REACH_M)
+        tips.push({
+          id: `cargo:${row.containerId}`,
+          name: row.label,
+          box: boxAt(x, y),
+          offers: [lift(row.label, "crate", row.containerId, distance)],
+        });
+    } else if (
+      deck === stationDockDeck(plan) &&
+      (row.place === "landing" || row.place === "quay")
+    ) {
+      const slot = db.visibleStationCargo.containerId.find(row.containerId);
+      if (!slot) continue;
+      const [x, y] = crateCentre({
+        sizeClass: row.sizeClass,
+        x: slot.slotX,
+        y: slot.slotY,
+        quarterTurns: slot.slotTurns,
+      });
+      const distance = Math.hypot(x - at.x, y - at.y);
+      if (distance <= CARRY_REACH_M)
+        tips.push({
+          id: `cargo:${row.containerId}`,
+          name: row.label,
+          box: boxAt(x, y),
+          offers: [lift(row.label, "crate", row.containerId, distance)],
+        });
+    }
+  }
+  return tips;
 }
 
 /** Sends what a hint offered. */

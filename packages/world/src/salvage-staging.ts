@@ -49,7 +49,7 @@ export function looseParcel(ctx: Context, id: string) {
     !pile ||
     pile.shipId ||
     !ctx.db.inventoryContainer.id.find(pile.containerId) ||
-    pile.sourceId.startsWith("load:") ||
+    pile.id.startsWith("load:") ||
     (pile.kind !== "scrap" &&
       pile.kind !== "ore_chunk" &&
       pile.kind !== "loot_crate")

@@ -35,12 +35,31 @@ const TOLD_MS = 20_000;
 /** How long the helm trusts its own command before the server has answered it. */
 const ANSWER_MS = 3000;
 
+/** Whoever comes so near by hand has reached the mark. */
+const REACH_M = 250;
+/** A jump lands two to five kilometres beside its goal, and a longer step than this is a jump. */
+const JUMP_STEP_M = 5000,
+  JUMP_REACH_M = 6000;
+/** How near the way from `a` to `b` comes to `p`: a fast ship may pass between two readings. */
+function passes(p: Fix, a: Fix, b: Fix) {
+  const dx = b.x - a.x,
+    dy = b.y - a.y,
+    long = dx * dx + dy * dy,
+    t = long
+      ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / long))
+      : 0;
+  return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
+}
+
 /** The mark on this player's chart, and the order the server flies. The server steers; the helm
  * only starts, changes and stops it. */
 export function createAutopilot(now = () => performance.now()) {
   let mark: (Fix & { scope: string }) | undefined,
     order: ShipOrder | undefined,
     scope = "",
+    /** The ship at the last reading, and how near it has to come to the mark. */
+    seen: Fix | undefined,
+    reachM = 0,
     gaveUp: { why: string; at: number } | undefined,
     asked:
       { on: boolean; at: number; before: ShipOrder | undefined } | undefined;
@@ -48,7 +67,7 @@ export function createAutopilot(now = () => performance.now()) {
     asked && now() - asked.at < ANSWER_MS ? asked : undefined;
   return {
     /** Every new state from the server. */
-    follow(nextScope: string, next: ShipOrder | undefined) {
+    follow(nextScope: string, next: ShipOrder | undefined, ship?: Fix) {
       // There: the mark has done its work, and would only point back at this place.
       if (
         order?.active &&
@@ -58,6 +77,23 @@ export function createAutopilot(now = () => performance.now()) {
         Math.hypot(mark.x - next.goalX, mark.y - next.goalY) < 1
       )
         mark = undefined;
+      const from = nextScope === scope ? seen : undefined;
+      seen = ship && { x: ship.x, y: ship.y };
+      // By hand, too. While the server flies, it says itself when the ship is there.
+      if (ship && mark?.scope === nextScope && !next?.active && !waiting()) {
+        const away = Math.hypot(mark.x - ship.x, mark.y - ship.y),
+          jumped =
+            !!from &&
+            Math.hypot(ship.x - from.x, ship.y - from.y) > JUMP_STEP_M;
+        // A mark set close by must not be gone at once.
+        reachM ||= Math.min(REACH_M, away / 2);
+        if (
+          jumped
+            ? away <= JUMP_REACH_M
+            : passes(mark, from ?? ship, ship) <= reachM
+        )
+          mark = undefined;
+      }
       if (next?.active || nextScope !== scope) gaveUp = undefined;
       else if (
         order?.active &&
@@ -110,6 +146,7 @@ export function createAutopilot(now = () => performance.now()) {
         : mark;
     },
     set(at: string, point: Fix | undefined) {
+      reachM = 0;
       mark =
         point &&
         [point.x, point.y].every(

@@ -1,7 +1,6 @@
-import { layout, type SoundOutput } from "./sound-engine";
 import { sampleBank } from "./sample-bank";
 
-export { layout, type SoundOutput } from "./sound-engine";
+export { layout } from "./sound-engine";
 export interface ThunderPart {
   key: "near" | "far" | "group" | "return" | "static";
   angle: number;
@@ -17,7 +16,8 @@ export interface ThunderFrame {
   alpha: number;
 }
 type Settings = {
-  output: SoundOutput;
+  /** The channels thunder is spread over: 2, 6 or 8. */
+  channels: number;
   master: number;
   effects: number;
   ambience: number;
@@ -83,11 +83,11 @@ export function createLightning(
   ambience: AudioNode,
 ) {
   const bank = sampleBank(ctx);
-  let mode: ReturnType<typeof layout> = "speakers",
+  let mode = 2,
     merger: ChannelMergerNode | undefined;
   let bedMerger: ChannelMergerNode | undefined;
   let settings: Settings = {
-    output: "automatic",
+    channels: 2,
     master: 1,
     muted: false,
     ambience: 1,
@@ -188,15 +188,12 @@ export function createLightning(
   function configure(s: Settings) {
     settings = s;
     if (!s.effects) releasePrimed();
-    let output: ReturnType<typeof layout> = layout(
-      s.output,
-      ctx.destination.maxChannelCount,
-    );
+    let output = s.channels;
     if (output !== mode) {
       stop();
       disconnect();
       try {
-        if (typeof output === "number") {
+        if (output > 2) {
           merger = ctx.createChannelMerger(output);
           bedMerger = ctx.createChannelMerger(output);
           merger.connect(effects);
@@ -204,7 +201,7 @@ export function createLightning(
         }
       } catch {
         disconnect();
-        output = "speakers";
+        output = 2;
       }
       mode = output;
     }
@@ -230,7 +227,7 @@ export function createLightning(
       }
       return trim;
     });
-    if (typeof mode !== "number") {
+    if (mode === 2) {
       const pair = ctx.createChannelMerger(2);
       channels.forEach((channel, i) => channel.connect(pair, 0, i));
       pair.connect(bed || v.key === "static" ? ambience : effects);

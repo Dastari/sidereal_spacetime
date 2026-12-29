@@ -1,5 +1,8 @@
+import { objectActions } from "@sidereal/sim/object-actions";
+import { salvageTips } from "./salvage";
 import { expect, test, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { prefabById } from "@sidereal/content/prefabs";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -13,7 +16,66 @@ import {
   crateLanding,
   liftCrateOffers,
   liftGoodsOffers,
+  stationCrateTips,
 } from "./crew-carry";
+
+import { projectedTips, readObjectTip } from "./object-tip";
+import { stationDockDeck } from "@sidereal/sim/station-structure";
+import { crateCentre } from "@sidereal/sim/station-cargo";
+
+test("point at a station crate to lift it from a grid or private storage", () => {
+  const plan = KEYSTONE_PLAN,
+    bay = plan.cargoBays![0]!;
+  for (const place of ["landing", "store"]) {
+    const store = place === "store",
+      [x, y] = store ? bay.store.rect : bay.landing;
+    const row = {
+      stationId: "port",
+      containerId: "box",
+      label: "Goods",
+      sizeClass: "cargo-crate-small",
+      bayId: bay.id,
+      place,
+    };
+    const db = {
+      ownStationCargo: { iter: () => [row] },
+      visibleStationCargo: {
+        containerId: { find: () => ({ slotX: x, slotY: y, slotTurns: 0 }) },
+      },
+    } as unknown as DbConnection["db"];
+    const deck = store
+      ? plan.rooms.find((r) => r.id === bay.store.room)!.deck
+      : stationDockDeck(plan);
+    const [cx, cy] = crateCentre({
+      x,
+      y,
+      sizeClass: row.sizeClass,
+      quarterTurns: 0,
+    });
+    const at = { x: cx, y: cy },
+      near = stationCrateTips(db, plan, "port", deck, at);
+    const [hit] = projectedTips(
+      { near, at, actor: { pose: "standing" } },
+      "pointer",
+    );
+    expect(hit?.id).toBe("cargo:box");
+    const tip = readObjectTip({
+      near,
+      at,
+      object: () => undefined,
+      actor: { pose: "standing" },
+      mode: "pointer",
+      pointer: hit!.id,
+      facing: 0,
+    });
+    expect(tip?.by).toBe("pointer");
+    expect(tip?.rows[0]?.id).toBe("lift");
+    expect(tip?.object.offers[0]?.run).toMatchObject({
+      action: "lift",
+      id: "box",
+    });
+  }
+});
 
 const wren = prefabById("fed.s.wren-plan")!,
   toShip = prefabToShipMetres(wren);
@@ -122,4 +184,31 @@ test("only what two arms can hold is offered, and what is too heavy says so", ()
     )[0];
   expect(goods(1)?.refusal).toBeUndefined();
   expect(goods(50)?.refusal).toMatch(/crane|drone|beam/);
+});
+
+test("the same load offers release outside and directions on a station", () => {
+  const input = { load, body: { x: 110, y: 47, facing: 0 }, near: [] };
+  const space = carriedTip({ ...input, space: true });
+  expect(space.offers.map((o) => o.label)).toEqual([
+    expect.stringMatching(/Let go of/),
+  ]);
+  const [floating] = salvageTips({
+    ship: { x: 0, y: 0, heading: 0, vx: 0, vy: 0, omega: 0 },
+    body: input.body,
+    piles: [
+      {
+        ...input.body,
+        id: "load:crate:1",
+        containerId: "held",
+        sourceName: "Small crate",
+      },
+    ],
+  });
+  for (const tip of [space, floating!])
+    expect(
+      objectActions(tip.offers, { pose: "space", dead: false })[0],
+    ).toMatchObject({ allowed: true, key: "E" });
+  const station = carriedTip({ ...input, station: KEYSTONE_PLAN });
+  expect(station.note).toMatch(/cargo grid/i);
+  expect(station.note).not.toContain("running");
 });

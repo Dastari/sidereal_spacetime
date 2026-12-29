@@ -2,7 +2,7 @@ import {
   advanceIntake,
   dropIntake,
   startIntake,
-  useIntake,
+  routePile,
   unavailable,
   intakePosition,
 } from "./salvage-intake";
@@ -160,7 +160,7 @@ export function collectSalvageByDrone(
     pile.systemId !== pose.systemId
   )
     return fail("It is no longer there");
-  if (useIntake() && unavailable(ctx, shipId))
+  if (routePile(salvageId) && unavailable(ctx, shipId))
     fail("Undock before collecting salvage");
   const heldDrone = drones.salvageId.find(salvageId);
   if (heldDrone?.shipId === shipId) return;
@@ -312,7 +312,7 @@ export function stepShipSalvageDrones(ctx: Context) {
       pile.expiresMicros <= now ||
       !bay ||
       pile.systemId !== pose.systemId ||
-      (useIntake()
+      (routePile(salvageId)
         ? unavailable(ctx, shipId)
         : isShipDestroyed(ctx, shipId) || isShipLockedInTransit(ctx.db, shipId))
     ) {
@@ -347,7 +347,7 @@ export function stepShipSalvageDrones(ctx: Context) {
       if (typeof result === "object") crateId = result.crateId;
       else if (result !== "ready") continue;
       dropIntake(ctx, salvageId);
-    } else if (useIntake()) {
+    } else if (routePile(salvageId)) {
       const spec = salvageDroneSpecFor(ctx, shipId, mountId, job.slot);
       const result = startIntake(
         ctx,

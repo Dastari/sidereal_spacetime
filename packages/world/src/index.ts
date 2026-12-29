@@ -1962,6 +1962,8 @@ function leaveGame(ctx: StepContext, logout: boolean) {
   if (lastDisconnected(ctx, logout)) {
     if (logout) passengers.endOwnerVisits(ctx);
     const actor = activeCharacterFor(ctx.db, ctx.sender);
+    if (actor?.connected && ctx.db.evaBody.characterId.find(actor.id))
+      crewCarryRules.letGo(ctx, actor.id);
     if (actor?.connected) shipBuildQueueOps.pauseHandWork(ctx, actor);
     trades.leaveTrade(ctx);
     screenUseRules.setScreenUse(ctx, { screenId: "" });

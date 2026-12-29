@@ -22,6 +22,12 @@ interface PartEngine {
   _unpackFlipY?(value: boolean): void;
   _device?: {
     queue: {
+      writeTexture(
+        target: object,
+        data: Uint8ClampedArray,
+        layout: object,
+        size: object,
+      ): void;
       copyExternalImageToTexture(
         source: object,
         target: object,
@@ -37,7 +43,7 @@ export class CanvasTexture extends DynamicTexture {
   /** Its size and content are on the card, so a part may follow. */
   private sent?: InternalTexture | null;
   /** `part` in pixels from the top left. Without it everything is sent. */
-  send(part?: CanvasPart) {
+  send(part?: CanvasPart, bottomUp?: Uint8ClampedArray) {
     if (part && (part.w <= 0 || part.h <= 0)) return;
     const texture = this.getInternalTexture();
     const canvas = (this.getContext() as unknown as CanvasRenderingContext2D)
@@ -58,7 +64,7 @@ export class CanvasTexture extends DynamicTexture {
       !texture ||
       texture !== this.sent ||
       (clamped.w >= canvas.width && clamped.h >= canvas.height) ||
-      !this.sendPart(texture, canvas, clamped)
+      !this.sendPart(texture, canvas, clamped, bottomUp)
     )
       this.update(true);
     else if (texture.generateMipMaps)
@@ -69,16 +75,30 @@ export class CanvasTexture extends DynamicTexture {
     texture: InternalTexture,
     canvas: HTMLCanvasElement,
     { x, y, w, h }: CanvasPart,
+    bottomUp?: Uint8ClampedArray,
   ) {
     const engine = this._getEngine() as unknown as PartEngine;
     const flipped = canvas.height - y - h;
     if (engine.isWebGPU) {
       const target = (
         texture as unknown as {
-          _hardwareTexture?: { underlyingResource?: unknown };
+          _hardwareTexture?: { underlyingResource?: { format?: string } };
         }
       )._hardwareTexture?.underlyingResource;
       if (!engine._device || !target) return false;
+      if (
+        bottomUp &&
+        bottomUp.length === w * h * 4 &&
+        target.format === "rgba8unorm"
+      ) {
+        engine._device.queue.writeTexture(
+          { texture: target, origin: { x, y: flipped } },
+          bottomUp,
+          { bytesPerRow: w * 4 },
+          { width: w, height: h },
+        );
+        return true;
+      }
       engine._device.queue.copyExternalImageToTexture(
         { source: canvas, origin: { x, y }, flipY: true },
         {
@@ -98,6 +118,22 @@ export class CanvasTexture extends DynamicTexture {
     )
       return false;
     const bound = engine._bindTextureDirectly(gl.TEXTURE_2D, texture, true);
+    if (bottomUp && bottomUp.length === w * h * 4) {
+      engine._unpackFlipY(false);
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        x,
+        flipped,
+        w,
+        h,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        bottomUp,
+      );
+      if (!bound) engine._bindTextureDirectly(gl.TEXTURE_2D, null);
+      return true;
+    }
     engine._unpackFlipY(true);
     // The rows are counted in the turned picture, on both sides.
     gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x);

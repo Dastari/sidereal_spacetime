@@ -1,8 +1,8 @@
+import type { Rect } from "./layout";
 /** The coordinate grid is fixed. Only light at its intersections pulses.
  * Rasterise the stars, meridians and terrain once per viewport. */
 export function entryGrid(canvas: HTMLCanvasElement) {
   const field = document.createElement("canvas");
-  const base = document.createElement("canvas");
   field.style.cssText =
     "position:fixed;inset:0;width:100%;height:100%;z-index:8998;pointer-events:none";
   field.style.zIndex = String((Number(canvas.style.zIndex) || 2) - 2);
@@ -10,9 +10,9 @@ export function entryGrid(canvas: HTMLCanvasElement) {
   canvas.before(field);
   const lamps: { x: number; y: number; phase: number }[] = [];
   function paint(w: number, h: number) {
-    field.width = base.width = w;
-    field.height = base.height = h;
-    const c = base.getContext("2d")!;
+    field.width = w;
+    field.height = h;
+    const c = field.getContext("2d")!;
     let seed = 4791;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const x = w / 2,
@@ -119,29 +119,99 @@ export function entryGrid(canvas: HTMLCanvasElement) {
     c.lineTo(w, horizon);
     stroke("#70efffa0");
   }
+  // The sky stays on its own canvas. Only the transparent lower half and
+  // the narrow strip of light on the loading bar change between frames.
+  let failed = false;
+  let motion: ReturnType<typeof start>;
+  function stop() {
+    motion?.worker.terminate();
+    motion?.lights.remove();
+    motion?.sweep.remove();
+    motion = undefined;
+  }
+  function start() {
+    if (failed || typeof field.transferControlToOffscreen !== "function")
+      return;
+    // Each layer transfers once. Reconnects and deck changes reuse both.
+    const lights = document.createElement("canvas");
+    const sweep = document.createElement("canvas");
+    let worker: Worker | undefined;
+    try {
+      worker = new Worker(new URL("./entry-grid.worker.ts", import.meta.url), {
+        type: "module",
+      });
+      worker.onerror = () => {
+        if (motion?.worker !== worker) return;
+        failed = true;
+        stop();
+      };
+      const grid = lights.transferControlToOffscreen();
+      const bar = sweep.transferControlToOffscreen();
+      worker.postMessage({ grid, bar }, [grid, bar]);
+      lights.style.cssText = field.style.cssText;
+      sweep.style.cssText = "position:fixed;pointer-events:none";
+      sweep.style.zIndex = canvas.style.zIndex;
+      lights.setAttribute("aria-hidden", "true");
+      sweep.setAttribute("aria-hidden", "true");
+      lights.style.top = "50%";
+      lights.style.height = "50%";
+      canvas.before(lights);
+      sweep.hidden = true;
+      canvas.after(sweep);
+      return { worker, lights, sweep };
+    } catch {
+      worker?.terminate();
+      failed = true;
+    }
+  }
+  let width = 0,
+    height = 0;
   return {
-    draw(time: number) {
-      field.style.visibility = "";
+    draw(animate: boolean, loading: boolean) {
+      field.hidden = false;
+
       const scale = Math.min(1, 2160 / Math.max(canvas.width, canvas.height));
       const w = Math.max(1, Math.round(canvas.width * scale)),
         h = Math.max(1, Math.round(canvas.height * scale));
-      if (w !== field.width || h !== field.height || !lamps.length) paint(w, h);
-      const c = field.getContext("2d")!;
-      c.drawImage(base, 0, 0);
-      c.shadowBlur = 9;
-      c.shadowColor = "#39dfff";
-      c.fillStyle = "#b5ffff";
-      for (const lamp of lamps) {
-        c.globalAlpha = 0.5 + 0.48 * Math.cos(time * 1.65 + lamp.phase);
-        c.fillRect(lamp.x - 3, lamp.y - 1, 6, 2);
+      const resize = w !== width || h !== height;
+      if (resize) {
+        width = w;
+        height = h;
+        paint(w, h);
       }
-      c.globalAlpha = 1;
-      c.shadowBlur = 0;
+      if (!animate) return stop();
+      const init = !motion || motion.lights.hidden;
+      motion ??= start();
+      if (!motion) return;
+      motion.lights.hidden = false;
+      if (resize || init) motion.worker.postMessage({ w, h, lamps });
+      if (!loading) motion.sweep.hidden = true;
+    },
+    light(r: Rect | undefined, scale: number, span: number) {
+      if (!motion) return;
+      const { worker, sweep } = motion;
+      if (!r) {
+        sweep.hidden = true;
+        return;
+      }
+      const { style } = sweep;
+      style.left = r.x * scale + "px";
+      style.top = r.y * scale + "px";
+      style.width = r.w * scale + "px";
+      style.height = r.h * scale + "px";
+      sweep.hidden = false;
+      worker.postMessage({ strip: r, span });
     },
     hide() {
-      field.style.visibility = "hidden";
+      field.hidden = true;
+      if (!motion || motion.lights.hidden) return;
+      // Tearing down a worker here can stall the first game frame while
+      // Chromium drains graphics work. Park it until the next load or dispose.
+      motion.lights.hidden = motion.sweep.hidden = true;
+      motion.worker.postMessage({ pause: true });
     },
     dispose() {
+      stop();
       field.remove();
     },
   };

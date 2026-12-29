@@ -3,7 +3,6 @@
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { numberSetting, useIntake } from "./salvage-doorway";
-export { useIntake } from "./salvage-doorway";
 import {
   shipToWorld,
   evaSolids,
@@ -56,7 +55,7 @@ import { stationStructureFor } from "./station-plans";
 import { isShipActivelyDocked, isShipLockedInTransit } from "./transit-gate";
 import { propertyAllows } from "./station-lock-rights";
 import {
-  landFreight,
+  stageParcel,
   receivingCrate,
   parcelCrates,
   collectPile,
@@ -72,6 +71,10 @@ import {
 } from "./salvage-staging";
 import { wakeShipPower } from "./ship-rest";
 import { prefabPowerReady, shipPowerExpired } from "./ship-power";
+
+/** A carried crate or wrapped item is the load itself. It uses the
+ * whole-load landing transaction, even when empty. */
+export const routePile = (id: string) => useIntake() && !id.startsWith("load:");
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Route = NonNullable<
@@ -730,7 +733,7 @@ export function advanceIntake(
           !floorPlace(ctx, b, chamber, transfer.floor)
         )
           return "drop";
-        const id = landFreight(
+        const id = stageParcel(
           ctx,
           route.salvageId,
           shipId,
