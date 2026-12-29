@@ -10,7 +10,7 @@ import {
   type ManagedWindowRenderContext,
 } from "./window-manager";
 import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
-import { paintedCellLimit, paintedIcon } from "./gear-paint";
+import { paintedIcon } from "./gear-paint";
 import type { Rect } from "./layout";
 import {
   drawStateRow,
@@ -37,7 +37,6 @@ export interface ServiceChoice {
   thumbnailPaint?: {
     mask: string;
     key: string;
-    weights?: readonly number[];
   };
   disabled?: boolean;
   run: () => void;
@@ -45,6 +44,7 @@ export interface ServiceChoice {
 
 // Two sources per painted tile. Retain only a working set for this canvas,
 // including failed requests so a missing mask does not retry on every frame.
+const IMAGES = 48;
 const images = new WeakMap<CanvasUI, Map<string, HTMLImageElement>>();
 export function requestImage(ui: CanvasUI, url: string) {
   let cache = images.get(ui);
@@ -55,7 +55,7 @@ export function requestImage(ui: CanvasUI, url: string) {
   let image = cache.get(url);
   if (image) cache.delete(url);
   else {
-    if (cache.size >= paintedCellLimit * 2) {
+    if (cache.size >= IMAGES) {
       const oldest = cache.keys().next().value!;
       const stale = cache.get(oldest)!;
       stale.onload = stale.onerror = null;
@@ -87,7 +87,6 @@ function thumbnail(
           0,
           size,
           paint.key,
-          paint.weights,
         )
       : undefined;
   return { image: tinted ?? base, fit: "contain", fallback: "◇" };

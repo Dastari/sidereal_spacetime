@@ -28,7 +28,7 @@ COVERS = "ship-components/covers-r001"
 # Engines and radiators as ships show them today (packages/render/src/prefab-ship/part-looks.ts).
 LOOKS = "ship-components/look-r001"
 OBJECTS = "ship-objects/r001"
-FREIGHT = "ship-objects/freight-r001"
+FREIGHT = "ship-objects/freight-r003"
 GRAMMAR = json.loads(
     (ROOT / "packages/content/src/construction-grammar.v1.json").read_text()
 )
@@ -644,7 +644,8 @@ def build():
         )
     )
     hashes = json.loads((ROOT / "packages/render/src/freight-hashes.json").read_text())
-    assert {k for k, v in freight.items() if v["stackable"]} == set(hashes)
+    # The box that a ship part comes in stands on the grid as well.
+    assert {k for k, v in freight.items() if v["stackable"]} | {"ship-part-box"} == set(hashes)
     assert all(f"{FREIGHT}/{k}.glb" in public for k in hashes)
     crew = json.loads((RUNTIME / CREW / "crew-manifest.json").read_text())
     pieces = json.loads((RUNTIME / TEMPLATE / "manifest.json").read_text())["pieces"]

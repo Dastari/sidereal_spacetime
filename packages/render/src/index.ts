@@ -128,7 +128,11 @@ import { createCabinLife } from "./cabin-life";
 import { createRoomFire } from "./room-fire";
 import { createShipCupboards } from "./ship-cupboards";
 import { createShipRacks } from "./ship-racks";
-import { createShipCargo, type ShipCargoPlacement } from "./ship-cargo";
+import {
+  createShipCargo,
+  freightShaderSamples,
+  type ShipCargoPlacement,
+} from "./ship-cargo";
 export type { ShipCargoPlacement } from "./ship-cargo";
 import {
   loadConstructionInstance,
@@ -5413,6 +5417,16 @@ async function buildWorld(
         () => !scene.isDisposed,
         "ship-bank",
       );
+      void freightShaderSamples(scene).then((samples) => {
+        if (scene.isDisposed || !samples.length) return;
+        moldedLightRig(scene).include(samples.slice(0, 2));
+        return prepareDrawsAhead(
+          scene,
+          samples,
+          () => !scene.isDisposed,
+          "ship-bank",
+        );
+      });
       evaPrewarmDirty = true;
       lateFiles.play();
       onReady("Vessel ready");

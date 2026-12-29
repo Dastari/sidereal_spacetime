@@ -3,6 +3,7 @@
  * then it opens like a crate, to take things out only. The server checks reach,
  * room and weight of every command again.
  */
+import { CARGO_CONTAINER_SPECS } from "@sidereal/content/cargo-containers";
 import type { InventoryState } from "@sidereal/canvas-ui";
 import type { DbConnection } from "@sidereal/net";
 import type {
@@ -439,6 +440,15 @@ export function shipSalvageTips(input: {
 }
 const xy = ([x, y]: readonly [number, number]): Point => ({ x, y });
 
+/** Which crate of a hold floats there. The marker of one has its name and its container. */
+function looseCrate({ id, sourceName, containerId }: Pile) {
+  const spec =
+    id.startsWith("load:crate:") &&
+    Object.values(CARGO_CONTAINER_SPECS).find(
+      ({ displayName }) => displayName === sourceName,
+    );
+  return spec ? { crate: { kind: spec.sizeClass, id: containerId } } : {};
+}
 /** The piles as the picture draws them. One in the beam of a ship flies to its projector. */
 export function pilesForScene(
   db: DbConnection["db"],
@@ -451,7 +461,7 @@ export function pilesForScene(
   return pilesInSpace(db).map((row) => {
     const { id, x, y, theme, debris, pulledBy, pulledMount, pullSeconds } = row,
       mined = id.startsWith("load:")
-        ? { find: "crate" as const }
+        ? { find: "crate" as const, ...looseCrate(row) }
         : minedFind(row),
       ship =
         pulledBy &&

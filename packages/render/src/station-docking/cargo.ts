@@ -31,6 +31,7 @@ import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { cargoOutlines } from "../cargo-preview";
 import { setMeshRole } from "../mesh-roles";
 import { createDockCrane } from "./dock-crane";
+import { dressFreight } from "../freight-paint";
 import { loadFreight } from "../ship-cargo";
 
 export interface StationCargoRow {
@@ -214,7 +215,10 @@ export function createStationCargo(
             break;
           }
         }
-      const kinds = new Map<CargoContainerSizeClass, Matrix[]>(),
+      const kinds = new Map<
+          CargoContainerSizeClass,
+          { ids: string[]; poses: Matrix[] }
+        >(),
         cones: Matrix[] = [];
       for (const row of rows) {
         const spec = cargoContainerSpec(row.sizeClass);
@@ -228,10 +232,10 @@ export function createStationCargo(
           frame = crane;
           paused = !row.heading;
         }
-        kinds.set(spec.sizeClass, [
-          ...(kinds.get(spec.sizeClass) ?? []),
-          matrixOf(pose),
-        ]);
+        let kind = kinds.get(spec.sizeClass);
+        if (!kind) kinds.set(spec.sizeClass, (kind = { ids: [], poses: [] }));
+        kind.ids.push(row.containerId);
+        kind.poses.push(matrixOf(pose));
         if (!emitter) continue;
         const from = new Vector3(emitter[0], emitter[2], -emitter[1]),
           to = new Vector3(pose.x, pose.z + spec.heightM * 0.6, -pose.y),
@@ -255,20 +259,17 @@ export function createStationCargo(
           batches.delete(kind);
           changed = true;
         }
-      for (const [kind, poses] of kinds) {
+      for (const [kind, { ids, poses }] of kinds) {
         let batch = batches.get(kind);
         if (!batch) {
           const fresh: Batch = { abort: new AbortController(), count: 0 };
           batches.set(kind, (batch = fresh));
-          void loadFreight(scene, kind, "", fresh.abort.signal).then(
-            (model) => {
-              fresh.model = model;
-              model?.asset.addAllToScene();
-              for (const node of model?.asset.rootNodes ?? [])
-                node.parent = root;
-              for (const mesh of model?.meshes ?? []) mesh.isPickable = false;
-            },
-          );
+          void loadFreight(scene, kind, fresh.abort.signal).then((model) => {
+            fresh.model = model;
+            model?.asset.addAllToScene();
+            for (const node of model?.asset.rootNodes ?? []) node.parent = root;
+            for (const mesh of model?.meshes ?? []) mesh.isPickable = false;
+          });
         }
         if (!batch.model) continue;
         const buffer = new Float32Array(poses.length * 16);
@@ -278,6 +279,7 @@ export function createStationCargo(
         for (const mesh of batch.model.meshes) {
           mesh.alwaysSelectAsActiveMesh = true;
           mesh.thinInstanceSetBuffer("matrix", buffer, 16, false);
+          dressFreight(mesh, ids);
         }
         if (batch.count !== poses.length) changed = true;
         batch.count = poses.length;

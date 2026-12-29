@@ -272,30 +272,38 @@ def gear_rack(model):
 
 
 def supply_crate(model):
+    """A small brother of the pressed cases of the freight set (freight.py), in the same yellow and white."""
     b = model.block
-    b(INK, 0, 0, .084, 1.041, .747, .14, .085, .017)
-    b(RED, 0, 0, .317, 1.015, .727, .444, .083, .027)
-    b(INK, 0, 0, .519, 1.031, .757, .071, .08, .012)
-    b(HULL, 0, 0, .607, 1.082, .771, .143, .089, .017)
-    b(NAVY, 0, 0, .666, .578, .54, .053, .101, .013)
-    # Recessed three-bar stock mark, large enough for the deck view.
-    for x in (-.121, 0, .121):
-        b(COPPER, x, 0, .692, .085, .261, .015, .022, 0)
+    deep, slate, yellow, white, red = "0b0f1d", "1b2338", "ffb300", "f4f6f8", "d4101f"
+    b(slate, 0, 0, .05, .98, .68, .1, .06, .012)
+    b(deep, 0, 0, .3, .94, .64, .48, .05)
+    b(yellow, 0, 0, .125, 1.04, .74, .05, .07, .012)
+    # The lid stands on a dark joint and carries its mark in a sunk field.
+    b(deep, 0, 0, .52, .98, .68, .06, .06)
+    b(yellow, 0, 0, .59, 1.06, .76, .1, .08, .02)
+    b(deep, 0, 0, .637, .7, .5, .012, .08)
+    b(yellow, 0, 0, .648, .62, .42, .03, .07, .01)
+    for x in (-.14, 0, .14):
+        b(white, x, 0, .665, .08, .26, .012, .02, 0)
     for s in (-1, 1):
-        b(SLATE, .414*s, 0, .622, .151, .759, .144, .046, .017)
-        b(NAVY, .414*s, 0, .695, .073, .463, .010, .023)
-        b(NAVY, .51*s, 0, .359, .053, .387, .162, .043, .009, "x")
-        b(INK, .536*s, 0, .344, .011, .276, .082, .019, 0, "x")
-        b(STEEL, .535*s, 0, .391, .026, .309, .045, .013, 0, "x")
-        b(NAVY, 0, .364*s, .349, .409, .03, .171, .032, .009, "y")
-        b(HULL, 0, .377*s, .359, .33, .02, .088, .017, 0, "y")
-        b(CYAN, 0, .384*s, .29, .124, .02, .017)
         for t in (-1, 1):
-            b(SLATE, .447*t, .299*s, .281, .184, .186, .562, .056, .018)
-            b(NAVY, .447*t, .299*s, .282, .206, .202, .393, .046, .014)
-            b(INK, .277*t, .349*s, .457, .133, .086, .287, .032, .012, "y")
-            b(COPPER, .277*t, .377*s, .437, .099, .046, .155, .014, 0, "y")
-            b(HULL, .277*t, .376*s, .545, .106, .048, .058, .014, 0, "y")
+            # Corners that stand proud, with a cap that the next one sits on.
+            b(yellow, .465*t, .315*s, .33, .17, .17, .42, .045, .016)
+            b(white, .47*t, .32*s, .635, .16, .16, .13, .045, .016)
+            b(deep, .47*t, .32*s, .6955, .07, .07, .009, .02)
+            b(white, .47*t, .32*s, .07, .16, .16, .14, .045, .016)
+        for x in (-.27, -.09, .09, .27):
+            b(yellow, x, .335*s, .33, .11, .05, .36, .018, .008, "y")
+        for y in (-.12, .12):
+            b(yellow, .485*s, y, .33, .05, .13, .36, .018, .008, "x")
+        # A white shield with two red clasps on the front and on the back.
+        b(white, 0, .366*s, .34, .34, .03, .2, .035, .008, "y")
+        b(slate, 0, .383*s, .34, .2, .01, .08, .02, 0, "y")
+        for t in (-1, 1):
+            b(red, .29*t, .372*s, .505, .1, .056, .15, .02, .01, "y")
+        # A grip on each end.
+        b(slate, .515*s, 0, .36, .03, .3, .13, .03, .008, "x")
+        b(red, .536*s, 0, .37, .028, .22, .04, .012, .006, "x")
 
 
 def practice_dummy(model):
@@ -367,11 +375,11 @@ def export(out, build, size):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
-    out = parser.parse_args(sys.argv[sys.argv.index("--") + 1:]).out.resolve()
+    parser.add_argument("--only", help="One of them, e.g. supply-crate")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
+    out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    export(out, suit_locker, (1.25, 2.25, 1))
-    export(out, suit_rack, (1.2, 2.2, .9))
-    export(out, mannequin_plinth, (.9, .1, .8))
-    export(out, practice_dummy, (.8, 1.88, .7))
-    export(out, gear_rack, (1.6, 1.75, .75))
-    export(out, supply_crate, (1.1, .7, .8))
+    for build, size in ((suit_locker, (1.25, 2.25, 1)), (suit_rack, (1.2, 2.2, .9)), (mannequin_plinth, (.9, .1, .8)),
+                        (practice_dummy, (.8, 1.88, .7)), (gear_rack, (1.6, 1.75, .75)), (supply_crate, (1.1, .7, .8))):
+        if args.only in (None, build.__name__.replace("_", "-")):
+            export(out, build, size)

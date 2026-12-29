@@ -50,7 +50,6 @@ import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { SPRINT_SPEED_MPS, WALK_SPEED_MPS } from "@sidereal/sim";
 import { VOXEL_CREW_ANKLE_HEIGHT_M } from "@sidereal/content/crew-voxel-bundle";
-import { freightPaintKey } from "@sidereal/content/freight-paint";
 import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import {
@@ -337,6 +336,46 @@ async function main() {
     state.constructionDeckId = deckId;
     state.factoryLines = [lineRow(design, place, now, q)];
   }
+  // `cargo=small@12,-4;medium@12,-3,1;quarter@12,-4,0,1`: crates on the grid of the ship: size, plan
+  // place, quarter turns, height, id (which gives it its colours).
+  const crates = (rows: string) => ({
+    constructionDeckId: "deck-0",
+    shipCargoContainers: rows
+      .split(";")
+      .filter(Boolean)
+      .map((one, i) => {
+        const [size, at = ""] = one.split("@"),
+          [x = 0, y = 0, quarterTurns = 0, baseZM = 0] = at
+            .split(",")
+            .map(Number);
+        const id = at.split(",")[4] ?? `cargo-${i}`;
+        const ids = { id, shipId: construction.layout.id };
+        const sizeClass = size.includes("-") ? size : `cargo-crate-${size}`;
+        return {
+          ...{ ...ids, deckId: "deck-0", sizeClass, revision: 1n },
+          ...{ x, y, quarterTurns, baseZM },
+        };
+      }),
+  });
+  if (q.get("cargo")) Object.assign(state, crates(q.get("cargo")!));
+  // Other crates in the same picture: `await __cargo("small@12,-4")`.
+  Object.assign(window, {
+    async __cargo(rows: string) {
+      Object.assign(state, crates(rows));
+      const want = state.shipCargoContainers!.map(({ id }) => id).sort();
+      for (let i = 0; i < 300; i++) {
+        // What has gone is drawn on for a moment; a later turn removes it.
+        world.update({ ...state });
+        const got = scene!.meshes.filter(
+          (m) => m.metadata?.shipCargoIds && m.isEnabled(),
+        );
+        const ids = got.flatMap((m) => m.metadata.shipCargoIds as string[]);
+        if (ids.sort().join() === want.join()) return got.length;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      throw Error("Crates missing");
+    },
+  });
   world.update(state);
   // Review camera override (alpha,beta,radius[,tx,ty] in ship metres); window.__crewCam changes it live.
   const holder = window as unknown as { __crewCam?: number[] };
@@ -646,7 +685,6 @@ async function main() {
           load: kind && {
             ...{ kind, look, arms: arms ? 1 : 2, pace: 1 },
             key: `review-${++lifts}`,
-            paint: freightPaintKey(doc.theme),
           },
         });
         world.update({ ...state });

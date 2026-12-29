@@ -185,14 +185,15 @@ for (const name of [
   ...Object.values(suitModels),
   "practice-dummy",
   "gear-rack",
-  "supply-crate",
 ])
   add("/assets/crew/displays/r002/" + name + ".glb");
+add("/assets/crew/displays/r003/supply-crate.glb");
 for (const name of ["air", "beacon", "bench", "triage"])
   add("/assets/equipment/skill-gear-r001/" + name + ".glb");
 add(
   "/assets/mining/r001/ore-chunks.glb",
-  "/assets/mining/r001/loot-crate.glb",
+  "/assets/mining/r002/strongbox.glb",
+  "/assets/mining/r002/crystal-chest.glb",
   "/assets/station/technology-r001/plinths.glb",
 );
 for (const kind of [
@@ -250,9 +251,9 @@ for (const id of DECK_OBJECT_DESIGNS) add(deckObjectVisualUrl(id));
 for (const { part } of covers.pieces) add(shipCoverUrl(part));
 for (const id of partsWithLook) add(partLookUrl(id));
 for (const kind of keys(freight))
-  add(`/assets/ship-objects/freight-r001/${kind}.glb`);
+  add(`/assets/ship-objects/freight-r003/${kind}.glb`);
 for (const kind of keys(distant))
-  add(`/assets/ship-objects/freight-far-r002/${kind}.glb`);
+  add(`/assets/ship-objects/freight-far-r003/${kind}.glb`);
 for (const spec of prefabComponentCatalogAt(
   SHIP_BUILD_CATALOG_REVISION,
 ).list()) {

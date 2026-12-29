@@ -18,40 +18,28 @@
     "triangles": 6048
   },
   "cargo-crate-flat": {
-    "triangles": 4412
-  },
-  "cargo-crate-half": {
-    "triangles": 4588
+    "triangles": 1838
   },
   "cargo-crate-large": {
-    "triangles": 9292
-  },
-  "cargo-crate-long": {
-    "triangles": 6796
+    "triangles": 4158
   },
   "cargo-crate-medium": {
-    "triangles": 9404
-  },
-  "cargo-crate-quarter": {
-    "triangles": 3908
-  },
-  "cargo-crate-small": {
-    "triangles": 7324
+    "triangles": 2542
   },
   "cargo-crate-tall": {
-    "triangles": 6864
+    "triangles": 2678
   },
   "cargo-tank-half": {
-    "triangles": 6192
+    "triangles": 3064
   },
   "cargo-tank-large": {
-    "triangles": 10472
+    "triangles": 2486
   },
   "cargo-tank-medium": {
-    "triangles": 6560
+    "triangles": 2430
   },
   "cargo-tank-small": {
-    "triangles": 5548
+    "triangles": 2430
   },
   "den.boards.a": {
     "triangles": 2411
@@ -329,7 +317,9 @@
   "hull.arc4c.c": {
     "triangles": 81884
   },
-  "hull.section.6": { "triangles": 4466 },
+  "hull.section.6": {
+    "triangles": 4466
+  },
   "hull.straight.a": {
     "triangles": 4320
   },
@@ -762,5 +752,8 @@
   },
   "den.tank.4": {
     "triangles": 2346
+  },
+  "ship-part-box": {
+    "triangles": 3586
   }
 }

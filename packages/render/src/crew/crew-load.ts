@@ -10,6 +10,8 @@ import {
 } from "@sidereal/sim/cargo-containers";
 import { layDown, loadGroundItem } from "../ground-items";
 import { loadHandover, type LoadBearer } from "../load-handover";
+import { dressFreight } from "../freight-paint";
+import { staysSolid } from "../see-player";
 import { loadFreight } from "../ship-cargo";
 import { createHands, type Hands, type Side } from "../station-people/hands";
 import { openings, type OpenedHere } from "../openings";
@@ -31,8 +33,8 @@ export interface CrewLoadState {
   arms: 1 | 2;
   /** Another one for each lift. */
   key: string;
-  /** The colours of the ship the crate belongs to. */
-  paint?: string;
+  /** Which crate it is, if that is known: it has its colours from there. */
+  id?: string;
 }
 
 /** Width, depth and height of a load, metres. */
@@ -122,6 +124,8 @@ const smooth = (n: number) => {
 interface Model {
   size: LoadSize;
   meshes: AbstractMesh[];
+  /** Gives a crate its own colours. */
+  dress?(id: string): void;
   dispose(): void;
 }
 
@@ -136,7 +140,7 @@ async function loadModel(
     const kind = load.look,
       spec = cargoContainerSpec(kind);
     if (!spec || !isCargoContainerSizeClass(kind)) return;
-    const crate = await loadFreight(scene, kind, load.paint ?? "", signal);
+    const crate = await loadFreight(scene, kind, signal);
     if (!crate) return;
     asset = crate.asset;
     asset.addAllToScene();
@@ -151,6 +155,9 @@ async function loadModel(
     return {
       size: [spec.footprintCellsX, spec.footprintCellsY, spec.heightM],
       meshes: crate.meshes,
+      dress: (id) => {
+        for (const mesh of crate.meshes) dressFreight(mesh, [id]);
+      },
       dispose: () => crate.asset.dispose(),
     };
   }
@@ -191,6 +198,8 @@ interface Carried {
   /** Where it comes from, or goes to, in render space. */
   from?: Matrix;
   drawn?: () => void;
+  /** Which crate it is. Without that it has some colours, always the same. */
+  id: string;
   bearer?: LoadBearer;
   /** It slips out of the hands instead of being put down. */
   falls?: boolean;
@@ -271,7 +280,7 @@ export function createCrewLoad(
       load,
       abort: new AbortController(),
       node,
-      phase: "wait",
+      ...{ phase: "wait", id: load.id ?? load.key },
       t: 0,
       gone: 0,
     };
@@ -284,10 +293,13 @@ export function createCrewLoad(
         if (!model) return;
         if (now !== c || c.abort.signal.aborted) return model.dispose();
         c.model = model;
+        model.dress?.(c.id);
         c.hold = holdOf(model.size, load.arms);
         for (const mesh of model.meshes) {
           mesh.isPickable = false;
           mesh.metadata = { ...mesh.metadata, partId: "crew-load" };
+          // Held between the body and the camera it does not hide the body, and stays whole.
+          if (load.kind === "crate") staysSolid(mesh);
         }
         shown?.(model.meshes);
       })
@@ -636,6 +648,10 @@ export function createCrewLoad(
         );
         c.drawn = taken?.drawn;
         c.from = taken?.at.clone();
+        if (taken?.id) {
+          c.id = taken.id;
+          c.model?.dress?.(c.id);
+        }
       }
       // The deck may say a picture later that it is gone there.
       if (!c.model || !c.hold || (c.phase === "wait" && !c.from && c.t < 0.05))
