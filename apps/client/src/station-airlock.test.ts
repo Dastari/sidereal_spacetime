@@ -171,6 +171,16 @@ it("draws the arrows of a hatch in the frame of the ship in view", () => {
     now(),
   );
   expect(more).toEqual([]);
+  // In reach the hint with the key takes over.
+  const [nx0, ny0] = stationToWorld(station, [59, 14]);
+  expect(
+    stationHatchCues(
+      [station],
+      { systemId: "sol", x: nx0, y: ny0 },
+      reference as never,
+      now(),
+    ),
+  ).toEqual([]);
   const turn = (a: number, b: number): [number, number] => [
     a * Math.cos(2.2) - b * Math.sin(2.2),
     a * Math.sin(2.2) + b * Math.cos(2.2),
