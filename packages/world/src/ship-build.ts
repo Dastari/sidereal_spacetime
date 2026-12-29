@@ -93,9 +93,11 @@ import {
   vesselPieces,
   type VesselCommand,
 } from "@sidereal/sim/vessel-edit";
+import { inSomeonesArms } from "./cargo-in-beam";
 import { requireGame } from "./auth";
 import {
   connectedActor,
+  standingCrates,
   resolveShipLocalCargoPlacement,
 } from "./cargo-containers";
 import { builtShipCatalog } from "./component-catalog";
@@ -600,7 +602,7 @@ export function settleStorage(
       );
     stand(containerId, [...spot, z], to.centreM);
   }
-  const crates = [...db.shipCargoContainer.by_ship.filter(ship.id)];
+  const crates = standingCrates(ctx, ship.id);
   for (const crate of crates) {
     const spec = cargoContainerSpec(crate.sizeClass),
       size = spec && cargoFootprintForRotation(spec, crate.quarterTurns);
@@ -641,6 +643,7 @@ export function settleStorage(
   for (const box of db.inventoryContainer.by_ship.filter(ship.id))
     if (
       !boxes.has(box.id) &&
+      !inSomeonesArms(db, box.id) &&
       !rounds.has(box.id) &&
       !box.carried &&
       !box.parentItemId &&
