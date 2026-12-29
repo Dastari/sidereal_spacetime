@@ -437,6 +437,10 @@ export function attachStationMachines(
         }
     }
   }
+  function copyLamps(to: number, from: number) {
+    const bytes = WIDE * 4;
+    light.copyWithin(to * bytes, from * bytes, (from + 1) * bytes);
+  }
   function shine(row: number, shown: Shown, part: number) {
     CHANNELS.forEach((channel, column) => {
       const strength =
@@ -484,6 +488,7 @@ export function attachStationMachines(
         if (!view.rooms.visible.has(id)) continue;
         let moves = fresh;
         const dim = now.dark.has(id) ? DARK_ROOM : 1;
+        let previous: Machine | undefined;
         for (const machine of own) {
           const row = rows?.find(
               (r) => r.deviceId === machine.id && r.stationId === view.input.id,
@@ -515,10 +520,23 @@ export function attachStationMachines(
           )
             moves = true;
           // While it rests its lamps are off, once.
-          if (moves || machine.speed) shine(machine.row, machine, dim);
+          if (moves || machine.speed) {
+            // Neighbours on the same load often run in lockstep. Only reuse a
+            // finished row in this room, this frame, with identical lamp inputs.
+            if (
+              previous &&
+              previous.speed === machine.speed &&
+              previous.load === machine.load &&
+              previous.wave === machine.wave &&
+              previous.seconds === machine.seconds
+            )
+              copyLamps(machine.row, previous.row);
+            else shine(machine.row, machine, dim);
+            previous = machine;
+          }
         }
         const running = own.find(({ speed }) => speed);
-        if (running) shine(movers.get(id)!, running, dim);
+        if (running) copyLamps(movers.get(id)!, running.row);
         lit = true;
         if (moves) {
           place(room!);
