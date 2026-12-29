@@ -1,3 +1,5 @@
+import { Constants } from "@babylonjs/core/Engines/constants";
+import type { Engine } from "@babylonjs/core/Engines/engine";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -28,6 +30,48 @@ type Printed = Material & {
 /** Pictures of the size of the portrait at most: a smaller copy is also smoother. */
 const LONG_PX = 256;
 const read = new WeakMap<object, Promise<PrintImage | undefined>>();
+/** The regular WebGL texture read is synchronous even though it returns a
+ * promise. Queue the read into Babylon's pixel pack buffer and let its fence
+ * signal when the bytes are ready, leaving the draw framebuffer alone. */
+function readPrint(texture: BaseTexture, level: number, w: number, h: number) {
+  const internal = texture.getInternalTexture();
+  const engine = internal?.getEngine() as Engine | undefined;
+  const gl = engine?._gl,
+    handle = internal?._hardwareTexture?.underlyingResource;
+  if (
+    !engine ||
+    !gl ||
+    !handle ||
+    engine.webGLVersion < 2 ||
+    !engine._readPixelsAsync ||
+    internal?.type !== Constants.TEXTURETYPE_UNSIGNED_BYTE
+  )
+    return texture.readPixels(0, level);
+  const framebuffer = gl.createFramebuffer();
+  if (!framebuffer) return null;
+  try {
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(
+      gl.READ_FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      handle,
+      level,
+    );
+    return engine._readPixelsAsync(
+      0,
+      0,
+      w,
+      h,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      new Uint8Array(w * h * 4),
+    );
+  } finally {
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, engine._currentFramebuffer);
+    gl.deleteFramebuffer(framebuffer);
+  }
+}
 function imageOf(texture: BaseTexture) {
   const source = texture.getInternalTexture() ?? texture;
   let image = read.get(source);
@@ -36,12 +80,14 @@ function imageOf(texture: BaseTexture) {
       level = texture.noMipmap
         ? 0
         : Math.max(0, Math.ceil(Math.log2(Math.max(width, height) / LONG_PX)));
-    image = Promise.resolve(texture.readPixels(0, level)).then(
+    const w = Math.max(1, width >> level),
+      h = Math.max(1, height >> level);
+    image = Promise.resolve(readPrint(texture, level, w, h)).then(
       (data) =>
         data
           ? {
-              width: Math.max(1, width >> level),
-              height: Math.max(1, height >> level),
+              width: w,
+              height: h,
               data: data as Uint8Array,
             }
           : undefined,
@@ -56,41 +102,30 @@ const picture = (texture: BaseTexture | null | undefined) =>
   texture && texture.getClassName() !== "RawTexture" ? texture : undefined;
 
 /** The print on some faces of a mesh. Its pictures come later: `changed` tells when. */
-export function facePrint(
-  mesh: Mesh,
-  vertices: readonly number[],
-  changed: () => void,
-): FacePrint | undefined {
+export function facePrint(mesh: Mesh, changed: () => void) {
   const material = mesh.material as Printed | null,
     paint = picture(material?.albedoTexture ?? material?.diffuseTexture),
     glow = picture(material?.emissiveTexture),
-    map = paint ?? glow,
-    from =
-      map && mesh.getVerticesData(map.coordinatesIndex === 1 ? "uv2" : "uv");
-  if (!material || !from) return;
-  const m = map.getTextureMatrix()?.m,
-    uv = new Float32Array(vertices.length * 2);
-  for (const [i, vertex] of vertices.entries()) {
-    const u = from[vertex * 2]!,
-      v = from[vertex * 2 + 1]!;
-    uv[i * 2] = m ? u * m[0]! + v * m[4]! + m[8]! : u;
-    uv[i * 2 + 1] = m ? u * m[1]! + v * m[5]! + m[9]! : v;
-  }
-  const print: FacePrint = {
-    uv,
+    map = paint ?? glow;
+  if (!material || !map) return;
+  const kind = map.coordinatesIndex === 1 ? "uv2" : "uv";
+  if (!mesh.isVerticesDataPresent(kind)) return;
+  const print: Omit<FacePrint, "uv"> = {
     cutOut: !!paint?.hasAlpha && !!material.transparencyMode,
   };
-  for (const [kind, texture] of [
-    ["paint", paint],
-    ["glow", glow],
-  ] as const)
-    if (texture)
-      void imageOf(texture).then((image) => {
-        if (!image) return;
-        print[kind] = image;
-        changed();
-      });
-  return print;
+  function load() {
+    for (const [kind, texture] of [
+      ["paint", paint],
+      ["glow", glow],
+    ] as const)
+      if (texture)
+        void imageOf(texture).then((image) => {
+          if (!image) return;
+          print[kind] = image;
+          changed();
+        });
+  }
+  return { kind, matrix: map.getTextureMatrix()?.m, print, load };
 }
 
 /** Where the picture has this place: the first of its four numbers. */

@@ -788,7 +788,7 @@ const media = page("media", "Media", (ui) => {
     label,
     draw: (r: Rect) => scene(ui, r, icon, color, label),
   }));
-  return ({ area }) => {
+  return ({ area, viewport, reducedMotion }) => {
     const now = performance.now();
     if (playing) {
       position = Math.min(204, position + (now - tick) / 1000);
@@ -837,6 +837,38 @@ const media = page("media", "Media", (ui) => {
               },
               { caption: "Captain chest armour", press: () => {} },
             ),
+        },
+        {
+          label: "Live picture, opaque inset",
+          height: 100,
+          draw: (r: Rect) => {
+            const box = { ...r, h: 88 };
+            const y = Math.max(box.y, viewport.y);
+            const h = Math.min(box.y + box.h, viewport.y + viewport.h) - y;
+            if (h <= 0) return;
+            ui.piece(
+              "gallery-live-inset",
+              () => {
+                ui.ctx.save();
+                ui.ctx.fillStyle = uiTheme.surface.inset;
+                ui.ctx.fillRect(box.x, box.y, box.w, box.h);
+                const x =
+                  (box.w - 64) *
+                  (0.5 +
+                    0.5 *
+                      Math.sin(reducedMotion ? 0 : performance.now() / 900));
+                drawIcon(
+                  ui,
+                  { x: box.x + x, y: box.y + 12, w: 64, h: 64 },
+                  "ship",
+                  { color: colors.primary },
+                );
+                ui.ctx.restore();
+                if (!reducedMotion) ui.wake(40);
+              },
+              { ...box, y, h },
+            );
+          },
         },
         ...(["pending", "error", "empty"] as const).map((status) => ({
           label: "Image, " + status,

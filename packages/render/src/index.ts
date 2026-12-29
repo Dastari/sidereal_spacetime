@@ -116,6 +116,7 @@ import {
 } from "./ground-items";
 import {
   createObjectOnScreenCache,
+  pickProjected,
   createScreenBounds,
   type SceneBox,
   type ScreenRect,
@@ -6706,9 +6707,7 @@ async function buildWorld(
       const rect = canvas.getBoundingClientRect(),
         x = pointerClient.x - rect.left,
         y = pointerClient.y - rect.top;
-      let best: T | undefined,
-        least = Infinity;
-      for (const thing of things) {
+      return pickProjected(things, x, y, previous, (thing) => {
         const [x0, y0, , x1, y1] = thing.box;
         if (
           !state.eva &&
@@ -6718,21 +6717,9 @@ async function buildWorld(
             arrivals.ownDeckY ?? avatar.position.y,
           )
         )
-          continue;
-        const box = this.objectOnScreen(thing).object;
-        if (!box) continue;
-        const dx = x - box.x - box.w / 2,
-          dy = y - box.y - box.h / 2,
-          stay = thing.id === previous ? 5 : 0;
-        if (
-          Math.abs(dx) > Math.max(17, box.w / 2) + stay ||
-          Math.abs(dy) > Math.max(17, box.h / 2) + stay
-        )
-          continue;
-        const off = Math.hypot(dx, dy) - stay;
-        if (off < least) [best, least] = [thing, off];
-      }
-      return best;
+          return;
+        return this.objectOnScreen(thing).object;
+      });
     },
     /** The pile under the pointer, for whoever flies a ship. */
     salvageAtPointer() {

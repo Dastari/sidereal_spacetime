@@ -26,6 +26,34 @@ export interface ScreenRect {
   w: number;
   h: number;
 }
+/** The closest visible area under the pointer, including a small margin
+ * around the last hit so a moving edge does not drop the offer. */
+export function pickProjected<T extends { id: string }>(
+  things: readonly T[],
+  x: number,
+  y: number,
+  previous: string | undefined,
+  project: (thing: T) => ScreenRect | undefined,
+): T | undefined {
+  let best: T | undefined,
+    least = Infinity;
+  for (const thing of things) {
+    const box = project(thing);
+    if (!box) continue;
+    const dx = x - box.x - box.w / 2,
+      dy = y - box.y - box.h / 2,
+      stay = thing.id === previous ? 5 : 0;
+    if (
+      Math.abs(dx) > Math.max(17, box.w / 2) + stay ||
+      Math.abs(dy) > Math.max(17, box.h / 2) + stay
+    )
+      continue;
+    const off = Math.hypot(dx, dy) - stay;
+    if (off < least) [best, least] = [thing, off];
+  }
+  return best;
+}
+
 /** Reads into the same few vectors: it runs for every picture. */
 export function createScreenBounds(scene: Scene, shipRoot: TransformNode) {
   const place = new Matrix(),

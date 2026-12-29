@@ -764,8 +764,27 @@ export function measureInk(c: CanvasRenderingContext2D) {
     /** How many calls the picture has so far, to name a piece of it. */
     at: () => now.length,
     /** The settings a piece begins with, or nothing where it stands in a clip or moved. */
-    setting: () =>
-      clipped || state.some(Boolean) ? undefined : { ...settings.now, at },
+    setting: (inset?: Rect) => {
+      if (clipped) return;
+      if (!inset)
+        return state.some(Boolean) ? undefined : { ...settings.now, at };
+      // A fixed opaque inset restores its own background. Only ink drawn
+      // later can cover it. Stay strictly inside the caller's clip.
+      if (
+        at[1] ||
+        at[2] ||
+        at[0] <= 0 ||
+        at[3] <= 0 ||
+        settings.now.globalAlpha !== 1
+      )
+        return;
+      const x = Math.ceil(inset.x * at[0] + at[4]),
+        y = Math.ceil(inset.y * at[3] + at[5]);
+      const w = Math.floor((inset.x + inset.w) * at[0] + at[4]) - x,
+        h = Math.floor((inset.y + inset.h) * at[3] + at[5]) - y;
+      if (w > 0 && h > 0 && x >= 0 && y >= 0)
+        return { ...settings.now, at, opaque: { x, y, w, h } };
+    },
     /** Paints the calls `from` to `to` of the picture again and leaves the rest. `draw` runs once to
      * see what differs, and once more only for these places. Tells them, and by how many calls the
      * piece grew. Nothing when that cannot be done: something else stands at such a place, and the
@@ -773,10 +792,10 @@ export function measureInk(c: CanvasRenderingContext2D) {
     again(
       from: number,
       to: number,
-      begin: Partial<Settings> & { at: Matrix },
+      begin: Partial<Settings> & { at: Matrix; opaque?: Rect },
       width: number,
       height: number,
-      draw: () => void,
+      draw: (opaque?: Rect) => void,
     ): { changed: Rect[]; grew: number; ink?: Rect } | undefined {
       const old = before;
       if (!old || loose || to > old.length) return;
@@ -786,7 +805,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
           bottom = area.y + area.h;
         for (let i = 0; i < length; i += 6)
           if (
-            (i < from || i >= to) &&
+            ((!begin.opaque && i < from) || i >= to) &&
             data[i + 2]! < right &&
             data[i + 4]! > area.x &&
             data[i + 3]! < bottom &&
@@ -795,24 +814,35 @@ export function measureInk(c: CanvasRenderingContext2D) {
             return false;
         return true;
       };
-      const { at: turned, ...set } = begin;
+      const { at: turned, opaque, ...set } = begin;
+      if (
+        opaque &&
+        (opaque.x + opaque.w > width || opaque.y + opaque.h > height)
+      )
+        return;
       const run = () => {
         c.setTransform(...turned);
         Object.assign(c, set);
-        draw();
+        draw(dry ? undefined : opaque);
       };
       now.length = 0;
       whole = false;
-      dry = true;
-      c.save();
-      try {
-        run();
-      } finally {
-        dry = false;
-        c.restore();
+      // A fixed inset occupies the same place on every frame. Its
+      // previous footprint remains valid without measuring a second time.
+      if (!opaque) {
+        dry = true;
+        c.save();
+        try {
+          run();
+        } finally {
+          dry = false;
+          c.restore();
+        }
+        if (whole) return;
       }
-      if (whole) return;
-      const changed = differing(old, from, to, width, height);
+      const changed = opaque
+        ? [opaque]
+        : differing(old, from, to, width, height);
       if (!changed.every(free)) return;
       if (changed.length) {
         c.save();
@@ -821,7 +851,8 @@ export function measureInk(c: CanvasRenderingContext2D) {
         for (const { x, y, w, h } of changed) c.rect(x, y, w, h);
         c.clip();
         clipped = true;
-        for (const { x, y, w, h } of changed) c.clearRect(x, y, w, h);
+        if (!opaque)
+          for (const { x, y, w, h } of changed) c.clearRect(x, y, w, h);
         try {
           run();
         } finally {
@@ -829,6 +860,7 @@ export function measureInk(c: CanvasRenderingContext2D) {
           c.restore();
         }
       }
+      if (opaque) return { changed, grew: 0, ink: opaque };
       const grew = now.length - (to - from),
         length = old.length + grew;
       if (length > old.data.length) {
