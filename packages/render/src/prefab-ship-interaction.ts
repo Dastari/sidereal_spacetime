@@ -602,6 +602,8 @@ export function objectProxyMesh(
       mesh.isEnabled() &&
       mesh.isVisible &&
       (mesh.layerMask !== 0 || inHelmBatch(mesh)) &&
+      // The single lamps are there themselves, with their colour.
+      !mesh.metadata?.lampJoin &&
       !mesh.hasThinInstances,
   );
   const parts = placementId

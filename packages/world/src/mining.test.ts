@@ -18,6 +18,7 @@ import {
 import { saveCharacter } from "./character-place";
 import * as worldModule from "./index";
 import { stepMiningContactCollect, stepShipMiningBeams } from "./mining";
+import { bindBought } from "./item-binding";
 import { gridCorner } from "./grid-storage-test-fixture";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_BASTION_PIN, SHIP_PLAN_PINS } from "./prefab-ship-pins";
@@ -386,6 +387,38 @@ describe("asteroid mining loop (#1180, #1045)", () => {
           });
         }),
       ).toThrow("No space left. Empty a crate.");
+
+      // A bound crate and a full hold give different refusals. Keep one
+      // notice without touching it again, even beyond the normal timeout.
+      const boundId = "load:crate:bound";
+      harness.withReducerTx(schedulerAuth, (ctx) => {
+        ctx.db.salvageContainer.insert({
+          ...firstPiece,
+          id: boundId,
+          kind: "loot_crate",
+          containerId: "bound-box",
+        });
+        ctx.db.inventoryItem.insert({
+          ...ctx.db.inventoryItem.id.find("blocker-full")!,
+          id: "bound",
+          containerId: "bound-box",
+        });
+        bindBought(ctx, "owner", "bound");
+        expect(stepMiningContactCollect(ctx)).toBe(0);
+      });
+      const notice = () => harness.db.shipMiningNotice.shipId.find(shipId);
+      const steady = notice();
+      expect(steady).toBeTruthy();
+      for (let i = 0; i < 20; i++) {
+        worldCtx.advanceMicros(250_000n);
+        harness.withReducerTx(schedulerAuth, (ctx) =>
+          expect(stepMiningContactCollect(ctx)).toBe(0),
+        );
+        expect(notice()).toEqual(steady);
+      }
+      harness.db.salvageContainer.id.delete(boundId);
+      harness.db.itemBinding.itemId.delete("bound");
+      harness.db.inventoryItem.id.delete("bound");
 
       // 4. Contact pickup (no window): clear blocker & expand hold, step -> ore enters hold, piece vanishes, notice clears.
       harness.db.inventoryItem.id.delete("blocker-full");

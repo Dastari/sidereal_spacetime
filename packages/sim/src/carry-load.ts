@@ -17,12 +17,15 @@ export const CARRY = tunedRow(
     slowest: 0.5,
     /** A hit of this size makes it fall. */
     hitDamage: 4,
+    /** Check for people moving out of the way after a failed forced drop. */
+    retrySeconds: 10,
   },
   {
     oneArmKg: ["Load for one arm", "kg", 1, 60, 1],
     twoArmsKg: ["Load for two arms", "kg", 5, 1000],
     slowest: ["Pace under the heaviest load", "share", 0.1, 1, 2],
     hitDamage: ["Damage that makes a load fall", "points", 0, 100, 1],
+    retrySeconds: ["Check for a clear drop spot", "s", 1, 60],
   },
   true,
 );

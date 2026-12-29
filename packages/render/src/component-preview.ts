@@ -12,6 +12,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { Color3 } from "@babylonjs/core/Maths/math.color";
 import { facePrint } from "./component-print";
+import { surfaceOf } from "./surface/open-surfaces";
 
 export interface SelectedPiece {
   mesh: Mesh;
@@ -179,10 +180,12 @@ export function selectionPose(
       // Babylon still owns the source buffers. Transfer only private copies.
       for (const { mesh, p, vertices, paint, uv, load } of sources) {
         load?.();
+        const surface = surfaceOf(mesh),
+          own = paint?.slice() ?? surface?.ship.paintOf(surface);
         yield {
           points: new Float32Array(p),
           indices: new Uint32Array(vertices),
-          paint: paint ? { data: paint.slice() } : copyAttribute(mesh, "color"),
+          paint: own ? { data: own } : copyAttribute(mesh, "color"),
           uv: uv ? copyAttribute(mesh, uv) : undefined,
         };
       }

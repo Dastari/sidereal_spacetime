@@ -585,7 +585,7 @@ test("steady frames skip full materialUseScan between periodic hidden audits", (
     { isReady: () => true } as Effect,
     new MaterialDefines(),
   );
-  const counts = { steady: 0, rescans: 0, hiddenAudits: 0 };
+  const counts = { steady: 0, rescans: 0, hiddenAudits: 0, reasons: {} };
   materialScanWork.set(scene, counts);
   const candidates = createDrawMeshCandidates(scene);
   const scanSpy = vi.spyOn(candidates, "materialUseScan");
@@ -611,7 +611,12 @@ test("steady frames skip full materialUseScan between periodic hidden audits", (
   tick();
   expect(scanSpy).toHaveBeenCalledTimes(1);
   expect(crew.material.isFrozen).toBe(false);
-  expect(counts).toEqual({ steady: 6, rescans: 1, hiddenAudits: 2 });
+  expect(counts).toEqual({
+    steady: 6,
+    rescans: 1,
+    hiddenAudits: 2,
+    reasons: { sceneGraph: 1 },
+  });
   // Dirtying defines immediately breaks out of the steady path on the next frame.
   scanSpy.mockClear();
   defines.markAsLightDirty();
@@ -638,6 +643,68 @@ test("steady frames skip full materialUseScan between periodic hidden audits", (
   candidates.dispose();
   crew.subMeshes[0].setEffect(null);
   box.subMeshes[0].setEffect(null);
+  scene.dispose();
+  engine.dispose();
+});
+
+test("two off-camera docking windows share a pending bind across scans and hidden audits", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const source = CreateBox("window source", {}, scene);
+  const glass = new StandardMaterial("glass", scene);
+  glass.metadata = { rests: true };
+  source.material = glass;
+  scene.removeMesh(source);
+  for (const side of ["left", "right"])
+    source.createInstance(side).metadata = { role: "environment" };
+  const sub = source.subMeshes[0],
+    defines = new MaterialDefines();
+  defines.markAsProcessed();
+  sub.setEffect({ isReady: () => true } as Effect, defines);
+  const candidates = createDrawMeshCandidates(scene);
+  const owner = createStaticMaterialFreeze(
+    scene,
+    () => true,
+    () => candidates.materialUses(),
+    (all) => candidates.materialUseScan(all),
+  );
+  const tick = () => {
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    scene.onAfterRenderObservable.notifyObservers(scene);
+  };
+  tick();
+  tick();
+  expect(glass.isFrozen).toBe(true);
+  defines.markAsLightDirty();
+  tick();
+  expect(glass.isFrozen).toBe(false);
+  tick();
+  tick();
+  expect(glass.isFrozen).toBe(true);
+  const counts = { steady: 0, rescans: 0, hiddenAudits: 0, reasons: {} };
+  materialScanWork.set(scene, counts);
+  for (let i = 0; i < 16; i++) tick();
+  expect(counts).toEqual({
+    steady: 14,
+    rescans: 0,
+    hiddenAudits: 2,
+    reasons: {},
+  });
+  expect(sub._drawWrapper._forceRebindOnNextCall).toBe(true);
+  expect(sub._drawWrapper._wasPreviouslyReady).toBe(false);
+  // Babylon drew the shared source. A later change must wake it again.
+  defines.markAsProcessed();
+  sub._drawWrapper._forceRebindOnNextCall = false;
+  sub._drawWrapper._wasPreviouslyReady = true;
+  tick();
+  defines.markAsLightDirty();
+  tick();
+  expect(counts.reasons).toEqual({ dirtyInstanceShader: 1 });
+  expect(glass.isFrozen).toBe(false);
+  owner.dispose();
+  candidates.dispose();
+  sub.setEffect(null);
+  source.dispose();
   scene.dispose();
   engine.dispose();
 });
