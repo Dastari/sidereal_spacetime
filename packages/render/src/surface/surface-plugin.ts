@@ -564,6 +564,7 @@ export class SurfacePlugin extends MaterialPluginBase {
 #ifdef CABIN_BOUNCE
         surfLamps+=${gpu ? "fragmentInputs." : ""}vCabinLight.rgb;
 #endif
+        finalEmissive+=surfGlow;
         finalRadianceScaled+=surfSheen*dot(surfLamps,${gpu ? "vec3f" : "vec3"}(0.3,0.6,0.1));
 #ifdef REFLECTION
         finalIrradiance*=surfStudio; finalRadianceScaled*=surfStudio;
