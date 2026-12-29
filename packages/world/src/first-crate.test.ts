@@ -2,11 +2,14 @@ import { expect, it } from "vitest";
 import { every } from "@sidereal/content/test-every";
 import { prefabById } from "@sidereal/content/prefabs";
 import {
+  prefabCargoGrids,
   prefabOrigin,
   prefabPilotChair,
   prefabWakePoint,
 } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { receivingDoor } from "@sidereal/sim/salvage-route";
+import { floorPlace } from "./salvage-staging";
 import { firstCrate } from "@sidereal/sim/first-crate";
 import {
   PREFAB_DECK_ID,
@@ -17,6 +20,7 @@ import { shipCargoContainerCollision } from "./construction-doors";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_WREN_PLAN_PIN, CURRENT_SHIP_PINS } from "./prefab-ship-pins";
 import { prefabShipSpawner } from "./ship-assign";
+import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 
 it("a new ship comes with one empty crate, the biggest that its cargo grid takes", () => {
@@ -53,6 +57,38 @@ it("a new ship comes with one empty crate, the biggest that its cargo grid takes
       const crates = [...db.shipCargoContainer.by_ship.filter(shipId)],
         wanted = firstCrate(prefabById(id)!);
       expect(crates.map((c) => c.sizeClass)).toEqual(wanted ? [wanted] : []);
+      const binding = shipPrefabBinding(db, shipId)!;
+      const holds = prefabCargoGrids(binding.doc).filter((grid) =>
+        binding.eva.entries.some((e) => !e.airlock && e.room === grid.room),
+      );
+      if (holds.length)
+        expect(
+          holds.some(
+            ({ rect: [a, b, c, d] }) =>
+              crates[0].x >= a &&
+              crates[0].x < c &&
+              crates[0].y >= b &&
+              crates[0].y < d,
+          ),
+          id,
+        ).toBe(true);
+      if (crates.length) {
+        const { x, y } = crates[0];
+        const target = receivingDoor(
+          binding.doc,
+          binding.eva,
+          binding.logic,
+          [x, y],
+          binding.catalog,
+        )!;
+        if (target.way.length)
+          expect(
+            world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+              floorPlace(ctx, binding, target.chamber),
+            ),
+            id,
+          ).toBeDefined();
+      }
       for (const { id } of crates)
         expect([...db.inventoryItem.by_container.filter(id)]).toEqual([]);
     },

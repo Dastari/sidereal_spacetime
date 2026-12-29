@@ -11,6 +11,7 @@
  *   exterior door is the only lane through the hull) and the renderer's door leaves.
  * Every consumption rechecks the actor (connected, authenticated, alive, in reach, access).
  */
+import { loadInDoorway } from "./salvage-doorway";
 import { questDeed } from "./rules/quests";
 import { propertyAllows, lockKey } from "./station-lock-rights";
 import { SenderError, t } from "spacetimedb/server";
@@ -200,6 +201,15 @@ export function logicDoorOpen(
   return s?.kind === "door" ? s.open : undefined;
 }
 
+export function logicChangedAt(
+  db: Pick<ReadDb, "shipLogicState">,
+  binding: ShipPrefabBinding,
+  deviceId: string,
+) {
+  const row = db.shipLogicState.key.find(stateKey(binding.shipId, deviceId));
+  return row?.instanceRevision === binding.revision ? row.updatedMicros : 0n;
+}
+
 /** Start of the current opening stroke, or zero for a door open from spawn. */
 export function logicDoorOpenSince(
   db: Pick<ReadDb, "shipLogicState">,
@@ -208,10 +218,7 @@ export function logicDoorOpenSince(
 ) {
   const door = binding.logic?.doors.find((d) => d.doorId === doorId);
   if (!door || !logicDoorOpen(db, binding, doorId)) return;
-  const row = db.shipLogicState.key.find(
-    stateKey(binding.shipId, door.deviceId),
-  );
-  return row?.instanceRevision === binding.revision ? row.updatedMicros : 0n;
+  return logicChangedAt(db, binding, door.deviceId);
 }
 
 /** Ids of the ship's exterior doors that are open now. */
@@ -255,6 +262,7 @@ function doorObstructed(
   const { db } = ctx;
   const door = binding.logic?.doors.find((d) => d.deviceId === deviceId);
   if (!door) return false;
+  if (loadInDoorway(ctx, binding, door)) return true;
   // Crowd size is not an obstruction. Inspect the complete indexed membership;
   // stop only when a body actually occupies this doorway.
   const aboard: string[] = [],

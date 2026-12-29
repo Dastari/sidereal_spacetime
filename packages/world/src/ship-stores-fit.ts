@@ -465,7 +465,8 @@ export function commitPiece(
  * move it or take it away like any other. Returns its id.
  */
 export const issueCargoCrate = (ctx: Context, shipId: string): string =>
-  crateOnGrid(ctx, shipId, FIRST_CRATES) ?? fail("No free place for a crate");
+  crateOnGrid(ctx, shipId, FIRST_CRATES, false, true) ??
+  fail("No free place for a crate");
 
 /** The first of these that finds a free place on the cargo grid, where it is in nobody's way, or on
  * top of a crate with `onCrates`. Returns its id. */
@@ -474,6 +475,7 @@ export function crateOnGrid(
   shipId: string,
   pieces: readonly Piece[],
   onCrates = false,
+  preferHold = false,
 ): string | undefined {
   const instance = ctx.db.constructionInstance.id.find(shipId),
     binding = instance && shipPrefabBinding(ctx.db, shipId),
@@ -494,6 +496,9 @@ export function crateOnGrid(
     binding.doc,
     pieces,
     onCrates,
+    preferHold
+      ? binding.eva.entries.filter((e) => !e.airlock).map((e) => e.room)
+      : [],
   )) {
     const rows = tryStack(ctx, instance, deck.id, stack, corner);
     if (typeof rows === "string") continue;
@@ -512,9 +517,17 @@ function* crateCorners(
   doc: ShipPrefabDocumentV1,
   pieces: readonly Piece[],
   onCrates: boolean,
+  holds: readonly (string | null)[] = [],
 ) {
+  // Keep the advertised size and every normal clearance check. Change
+  // only the grid search order when issuing a ship's first crate.
+  const grids = prefabCargoGrids(doc, 0);
+  if (holds.length)
+    grids.sort(
+      (a, b) => Number(holds.includes(b.room)) - Number(holds.includes(a.room)),
+    );
   for (const piece of pieces)
-    for (const { rect } of prefabCargoGrids(doc, 0))
+    for (const { rect } of grids)
       for (const quarterTurns of [0, 1]) {
         const { width, height } = cargoFootprintForRotation(
           cargoContainerSpec(piece.sizeClass)!,

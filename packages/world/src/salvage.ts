@@ -83,6 +83,7 @@ import {
 } from "./lifecycle";
 import { createRoll, forgetRoll } from "./item-rolls";
 import { bindPickedUp, holdsBoundItem, requireBoundMove } from "./item-binding";
+import { mayAboard } from "./ship-crew-access";
 import { spaceObserver, visibleShipIds } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
@@ -374,7 +375,19 @@ function projectSalvage(
   const beam =
     !route || seen ? ctx.db.shipSalvageBeam?.salvageId.find(row.id) : undefined;
   let pullPath = seen ? route.path : "";
-  if (seen && !ctx.db.ship.id.find(route.shipId)?.owner.isEqual(actor.owner)) {
+  if (
+    seen &&
+    !ctx.db.ship.id.find(route.shipId)?.owner.isEqual(actor.owner) &&
+    !(
+      actor.shipId === route.shipId &&
+      mayAboard(
+        { db: ctx.db, sender: actor.owner },
+        actor.id,
+        route.shipId,
+        "cargo",
+      )
+    )
+  ) {
     // Exterior observers see the handover, never the grid position of the receiving crate.
     const path = JSON.parse(pullPath);
     if (path.phase === "inside") {
@@ -553,6 +566,89 @@ function wreckOf(ctx: Pick<Context, "db">, shipId: string) {
     debris = addDebris(debris, { [debrisKindOf(component)]: kg });
   }
   return { theme: ship?.doc.theme ?? "", debris: writeDebris(debris) };
+}
+
+/** The space claim ends here. A fresh deck ID lets a collecting pilot
+ * continue the order. The inventory root and its items keep their UUIDs. */
+export function landFreight(
+  ctx: Context,
+  salvageId: string,
+  shipId: string,
+  deckId: string,
+  [x, y]: readonly number[],
+) {
+  const pile = ctx.db.salvageContainer.id.find(salvageId)!;
+  const root = ctx.db.inventoryContainer.id.find(pile.containerId)!;
+  const id = "floor:" + salvageId,
+    expiresMicros = (1n << 63n) - 1n;
+  unregisterSalvageExpiry(ctx, salvageId);
+  ctx.db.salvageContainer.id.delete(salvageId);
+  ctx.db.salvageContainer.insert({
+    ...pile,
+    id,
+    shipId,
+    deckId,
+    x,
+    y,
+    cellX: 0n,
+    cellY: 0n,
+    expiresMicros,
+    revision: pile.revision + 1n,
+  });
+  registerSalvageExpiry(ctx, id, expiresMicros);
+  ctx.db.inventoryContainer.id.update({
+    ...root,
+    shipId,
+    localX: x,
+    localY: y,
+  });
+  markShipFlightDirty(ctx, shipId);
+  return id;
+}
+
+/** Deck parcels survive the same destruction that creates the wreck.
+ * Return each root beside it, even when there is no space in the wreck. */
+function spillFreight(
+  ctx: Context,
+  shipId: string,
+  systemId: string,
+  x: number,
+  y: number,
+) {
+  if (!shipId) return;
+  for (const pile of [
+    ...(ctx.db.salvageContainer?.by_ship?.filter(shipId) ?? []),
+  ]) {
+    if (!pile.id.startsWith("floor:")) continue;
+    const { cellX, cellY } = spatialCell({ x, y }),
+      id = pile.id.slice(6);
+    const expiresMicros =
+      ctx.timestamp.microsSinceUnixEpoch + SALVAGE_LIMITS.shipWreckTtlMicros;
+    const root = ctx.db.inventoryContainer.id.find(pile.containerId)!;
+    ctx.db.inventoryContainer.id.update({
+      ...root,
+      shipId: "",
+      localX: x,
+      localY: y,
+    });
+    ctx.db.salvageIntake.salvageId.delete(pile.id);
+    unregisterSalvageExpiry(ctx, pile.id);
+    ctx.db.salvageContainer.id.delete(pile.id);
+    ctx.db.salvageContainer.insert({
+      ...pile,
+      id,
+      shipId: "",
+      deckId: "",
+      systemId,
+      x,
+      y,
+      cellX: BigInt(cellX),
+      cellY: BigInt(cellY),
+      expiresMicros,
+      revision: pile.revision + 1n,
+    });
+    registerSalvageExpiry(ctx, id, expiresMicros);
+  }
 }
 
 /** A pile in space with nothing in it yet. */
@@ -819,6 +915,7 @@ export function spawnShipWreckSalvage(
     }
   }
 
+  spillFreight(ctx, shipId, systemId, x, y);
   const ship = shipId ? ctx.db.ship?.id.find(shipId) : undefined;
   const row = newPile(ctx, {
     kind: "ship_wreck",
@@ -1867,6 +1964,11 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
 
   const eva = ctx.db.evaBody?.characterId.find(actor.id);
   if (salvage.shipId) {
+    if (
+      salvage.id.startsWith("floor:") &&
+      !mayAboard(ctx, actor.id, salvage.shipId, "cargo", now)
+    )
+      fail("You may not use the hold of this ship");
     if (eva || actor.shipId !== salvage.shipId)
       fail("Board the ship containing this salvage to loot it");
     const loc = ctx.db.constructionLocation?.characterId.find(actor.id);
@@ -1983,6 +2085,11 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
     },
   });
   if (refusal !== undefined) fail(refusal);
+  if (salvage.id.startsWith("floor:")) {
+    deleteEmptySalvageContainer(ctx, salvage.id);
+    ctx.db.salvageIntake.salvageId.delete(salvage.id);
+    markShipFlightDirty(ctx, salvage.shipId);
+  }
   tookSalvage(ctx, actor.id, salvage);
   writeReceipt(ctx, receipt.key, actor.id, requestJson, revision);
 }
@@ -2138,7 +2245,7 @@ export function visibleSalvageContainers(ctx: ReadContext) {
   const weigh =
     space.some((row) => row.kind === "ore_chunk") && oreReach(ctx, actor);
   const found = new Map(
-    [...salvageAboard(ctx, actor), ...space].map((row) => [
+    [...salvageAboard(ctx, actor, true), ...space].map((row) => [
       row.id,
       projectSalvage(
         ctx,
@@ -2154,7 +2261,11 @@ export function visibleSalvageContainers(ctx: ReadContext) {
   );
 }
 
-function salvageAboard(ctx: ReadContext, actor: CharacterRow) {
+function salvageAboard(
+  ctx: ReadContext,
+  actor: CharacterRow,
+  showTransfers = false,
+) {
   const found = [];
   if (!ctx.db.evaBody?.characterId.find(actor.id) && actor.shipId) {
     const loc = ctx.db.constructionLocation?.characterId.find(actor.id);
@@ -2183,6 +2294,15 @@ function salvageAboard(ctx: ReadContext, actor: CharacterRow) {
         if (++scanned > MAX_VISIBLE_SCAN) break;
         if (here && row.deckId && row.deckId !== here) continue;
         if (!holdsLoot(ctx, row.containerId)) continue;
+        if (row.id.startsWith("floor:")) {
+          if (!mayAboard(ctx, actor.id, actor.shipId, "cargo")) continue;
+          // An operator can follow freight through the closed inner door.
+          // Opening it still requires normal sight and reach.
+          if (showTransfers && ctx.db.salvageIntake.salvageId.find(row.id)) {
+            found.push(row);
+            continue;
+          }
+        }
         if (instance && deck && deck.instanceId === instance.id)
           visibility ??= resolveInteriorVisibility(ctx, actor, instance, deck);
         if (visibility && !visibility.isPointVisible(row.x, row.y)) continue;

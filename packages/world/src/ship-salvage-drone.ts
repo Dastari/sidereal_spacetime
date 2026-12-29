@@ -6,6 +6,7 @@ import {
   unavailable,
   intakePosition,
 } from "./salvage-intake";
+import { noteShipMining } from "./mining";
 import { mayAboard } from "./ship-crew-access";
 /**
  * Ship drone bays collecting scrap and wreck piles in space (#1034).
@@ -331,13 +332,33 @@ export function stepShipSalvageDrones(ctx: Context) {
     const route = ctx.db.salvageIntake?.salvageId.find(salvageId);
     if (route) {
       const result = advanceIntake(ctx, route, binding!, pose);
-      if (result === "drop") end();
+      if (result === "landed") end();
+      if (result === "drop") {
+        noteShipMining(
+          ctx,
+          shipId,
+          route.notice || "Drone lost the path to the hold",
+          now,
+        );
+        end();
+      }
       if (result !== "ready" || left <= 0) continue;
       dropIntake(ctx, salvageId);
     } else if (useIntake()) {
       const spec = salvageDroneSpecFor(ctx, shipId, mountId, job.slot);
-      if (!startIntake(ctx, job, binding!, pose, pile, bay.at, spec.speedMs))
+      const result = startIntake(
+        ctx,
+        job,
+        binding!,
+        pose,
+        pile,
+        bay.at,
+        spec.speedMs,
+      );
+      if (typeof result === "string") {
+        noteShipMining(ctx, shipId, result, now);
         end();
+      }
       continue;
     } else if (job.returnMicros > now || left <= 0) continue;
 
