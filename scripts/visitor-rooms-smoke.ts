@@ -6,6 +6,7 @@
  * Then the ship itself is changed: each room gets a name of its own, and the same must hold for the
  * names, the machines and the furniture of the rooms.
  */
+import { equipBottle, fightFire } from "./fire-smoke";
 import assert from "node:assert/strict";
 import { DbConnection, tables } from "../packages/net/src/generated";
 import { PLAIN_VIEWS, visitorRepairSmoke } from "./visibility-leak-smoke";
@@ -42,6 +43,10 @@ export async function visitorRoomsSmoke(options: {
       { shipId } = host.actor(),
       ownShipId = guest.actor().shipId;
 
+    const bottles = [
+      await equipBottle(host.c, options),
+      await equipBottle(guest.c, options),
+    ];
     const moved = new Map<string, { source: string; dx: number }>();
     for (const { sourceId, room } of prefabShipObjects(
       STARTER_PREFAB,
@@ -226,8 +231,14 @@ export async function visitorRoomsSmoke(options: {
     );
     const hidden = design.rooms.filter((room) => !ofShip().includes(room));
     assert.deepEqual(hidden.flatMap(found), [], "nothing of the hidden rooms");
+    const fire = await fightFire(host.c, guest.c, spy, bottles, options);
     await visitorRepairSmoke(host.c, spy, shipId, write, wait);
-    return { changedRooms: all.length, told: known, hidden: hidden.length };
+    return {
+      fire,
+      changedRooms: all.length,
+      told: known,
+      hidden: hidden.length,
+    };
   } finally {
     for (const c of open) c.disconnect();
   }

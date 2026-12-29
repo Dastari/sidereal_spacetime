@@ -80,6 +80,8 @@ export const WIPED_SHIP_TABLES = [
   "shieldFocus",
   "shipRadiation",
   "shipLightning",
+  "roomFire",
+  "fireSpray",
   "engineVent",
   "placedGear",
   "skillPact",

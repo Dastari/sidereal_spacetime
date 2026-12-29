@@ -1,3 +1,4 @@
+import { fitStationHolders } from "./station-extinguishers";
 /**
  * Placing plan stations, arriving, leaving and walking on them (#490).
  * Walking uses the ship's collision, speeds and step payments. Each
@@ -525,6 +526,8 @@ export function placeOnStation(
   else {
     if (old) return false;
     endAreaReady(db, characterId);
+    if (db.inventoryContainerSlotPolicy)
+      fitStationHolders(ctx, stationId, station);
     db.stationVisit.insert({
       characterId,
       owner: actor.owner,

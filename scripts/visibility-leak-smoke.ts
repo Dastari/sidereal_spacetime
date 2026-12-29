@@ -238,6 +238,8 @@ const PRIVATE_TABLES = [
   "ship_fuel_meter",
   "ship_power_meter",
   "ship_ping_charge",
+  "room_fire",
+  "fire_spray",
   "ship_instruments",
   "ship_reactor_start",
   "ship_tanks_shown",
@@ -1408,6 +1410,7 @@ export async function visitorRepairSmoke(
     "ownShipPowerDevices",
     "ownShipSwitches",
     "visiblePlacedGear",
+    "visibleFireScene",
     "ownInteriorRooms",
   ] as const)
     assert(

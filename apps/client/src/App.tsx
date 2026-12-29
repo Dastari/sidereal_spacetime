@@ -607,6 +607,8 @@ import {
   createRosterReader,
   plainError,
 } from "./character-roster";
+import { carriedStacks } from "./carried-goods";
+import { EXTINGUISHER } from "@sidereal/sim/ship-fire";
 import { combatNote, createReloadClock } from "./combat-status";
 import { resolveWorldStart } from "./world-start";
 import {
@@ -3278,6 +3280,21 @@ export default function App({
   const heldHandheld = itemDefinitionOf(
     inventory.items.find((item) => item.equipmentSlot === "hand"),
   );
+  const fireScene =
+    ready && c && actor?.connected ? [...c.db.visibleFireScene.iter()] : [];
+  useEffect(() => {
+    if (combat?.weaponDefinitionId === EXTINGUISHER) setCombatEnabled(true);
+  }, [combat?.weaponDefinitionId]);
+  const fireRoom = fireScene.find((f) => f.kind === "fire")?.roomId;
+  const spraying = fireScene.some((f) => f.kind === "spray");
+  useEffect(() => {
+    if (fireRoom)
+      setError(
+        "Fire in " +
+          fireRoom.replace(/[-_]/g, " ") +
+          " · Use an extinguisher or vent the room",
+      );
+  }, [fireRoom, setError]);
   const ownCombatAction =
     c && ready && actor?.connected
       ? (c.db.ownCombatAction.characterId.find(actor.id) ?? undefined)
@@ -5062,6 +5079,7 @@ export default function App({
     evaShipPose,
     couch: couch ?? constructionSeat,
     combat,
+    fireScene,
     combatEnabled,
     constructionInstance,
     detailsOf,
@@ -5112,6 +5130,7 @@ export default function App({
     evaShipPose,
     couch: couch ?? constructionSeat,
     combat,
+    fireScene,
     combatEnabled,
     constructionInstance,
     detailsOf,
@@ -6675,6 +6694,8 @@ export default function App({
                     worldSound.gateMoment(gates);
                     return gates;
                   },
+                  fireScene: () =>
+                    !onBench.current ? live.current.fireScene : [],
                   lamps: () => {
                     const conn = connection.current;
                     return shipLampsCache.get(
@@ -8206,16 +8227,21 @@ export default function App({
               revision: constructionInstance.revision,
               dark: !!c.db.ownShipRunningDark.shipId.find(ship.id)?.dark,
               losingAir: troubles.some((t) => t.losingAir),
-              pressureWarnings: pressureWarnings(
-                ship.id,
-                c.db.ownShipAtmosphere.iter(),
-                evaModelOfDocument(constructionInstance.documentJson)
-                  ?.entries ?? [],
-                {
-                  ...logicDoors,
-                  intoStation: hatchesIntoStation(c.db, ship.id),
-                },
-              ),
+              pressureWarnings: [
+                ...fireScene
+                  .filter((f) => f.kind === "fire" && f.shipId === ship.id)
+                  .map((f) => f.roomId),
+                ...pressureWarnings(
+                  ship.id,
+                  c.db.ownShipAtmosphere.iter(),
+                  evaModelOfDocument(constructionInstance.documentJson)
+                    ?.entries ?? [],
+                  {
+                    ...logicDoors,
+                    intoStation: hatchesIntoStation(c.db, ship.id),
+                  },
+                ),
+              ],
               power: shipPower && {
                 corePowered: shipPower.corePowered,
                 brownout: shipPower.brownout,
@@ -8285,6 +8311,8 @@ export default function App({
                 constructionScene,
               )
             : [],
+      heldCharge:
+        combat?.weaponDefinitionId === EXTINGUISHER ? combat.energy : undefined,
       combat: {
         drawn: combatEnabled,
         active: combatEnabled && localStanceActive,
@@ -8295,7 +8323,10 @@ export default function App({
             : (combat?.aimAngle ?? 0),
         range: combat?.rangeMeters ?? 60,
         itemId: combat?.weaponItemId,
-        shotSequence: combat?.shotSequence,
+        shotSequence:
+          combat?.weaponDefinitionId === EXTINGUISHER
+            ? 0n
+            : combat?.shotSequence,
         empty: !!combat?.weaponItemId && combat.energy < combat.shotCost,
         impact: combatImpact
           ? {
@@ -8832,6 +8863,8 @@ export default function App({
       damage: shipDefense?.lastDamage,
       struck: ownStruck?.hitMicros,
       pursued: shipOrder?.struckUntilMicros,
+      fireRoom,
+      spraying,
       repair: handRepairRow,
       dialogue: !!scenePlayer.talkView() || !!talk.read(),
       entered: enteredWorld,
@@ -9774,8 +9807,9 @@ export default function App({
                 spinUpMs: rules?.spinUpMs,
                 canStopReload: learned("half-load"),
                 canReload:
-                  (liveState.uiState.combat?.spares !== 0 || row.kept > 0) &&
-                  !!rules?.reloadMs,
+                  row.weaponDefinitionId === EXTINGUISHER ||
+                  ((liveState.uiState.combat?.spares !== 0 || row.kept > 0) &&
+                    !!rules?.reloadMs),
                 // The view shows a reloading weapon as full; hold fire until it completes.
                 reloading: reloadClock.current.now(),
               }
@@ -9805,6 +9839,12 @@ export default function App({
           expectedRevision,
           operationId: createOperationId(),
         };
+        if (live.current.combat?.weaponDefinitionId === EXTINGUISHER)
+          return reducers.sprayExtinguisher({
+            itemId,
+            expectedRevision,
+            aimAngle,
+          });
         if (live.current.evaPhase)
           return reducers.fireWeaponWithAim({ ...request, aimAngle });
         const aim = view.current?.deckAim();
@@ -9812,12 +9852,28 @@ export default function App({
           ? reducers.fireWeaponAt({ ...request, ...aim })
           : Promise.resolve();
       },
-      reload: (itemId, expectedRevision) =>
-        connection.current!.reducers.reloadWeapon({
+      reload: (itemId, expectedRevision) => {
+        if (live.current.combat?.weaponDefinitionId === EXTINGUISHER) {
+          const conn = connection.current!,
+            water = carriedStacks(conn.db).find(
+              (i) => i.definitionId === "distilled-water",
+            );
+          if (!water)
+            return Promise.reject(
+              new Error("Carry distilled water to refill the extinguisher"),
+            );
+          return conn.reducers.useInventoryItem({
+            itemId: water.id,
+            targetItemId: itemId,
+            ...inventoryCommand(),
+          });
+        }
+        return connection.current!.reducers.reloadWeapon({
           itemId,
           expectedRevision,
           operationId: createOperationId(),
-        }),
+        });
+      },
       empty: () => view.current?.emptyTrigger(),
       error: (error) => setError(String(error)),
     });
