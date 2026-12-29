@@ -279,6 +279,14 @@ export class ShipSurfaces {
     if (changed) putKeys(mesh, keys);
     this.system.store.send();
   }
+  /** The paint of each corner, for whoever draws a part by itself. Nothing where the corners carry their own. */
+  paintOf({ spans, keys }: SurfaceMesh) {
+    if (!spans.length) return undefined;
+    const paint = new Float32Array(keys.length);
+    for (let at = 0; at < keys.length; at += 4)
+      paint.set(this.store.colourAt(this.paint, keys[at + 1]!), at);
+    return paint;
+  }
   /** What happened to a part, from what the server says about it. Nothing: it looks new again. */
   state(name: string, state: Partial<SurfaceState> = {}) {
     const at = this.parts.get(name);

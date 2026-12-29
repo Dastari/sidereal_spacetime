@@ -361,6 +361,11 @@ export class SurfaceStore {
     this.colours.set(colour, (paint * COLOURS + at) * 4);
     this.write(paint, at, colour);
   }
+  /** The linear colour at a place of the palette. */
+  colourAt(paint: number, at: number) {
+    const from = (paint * COLOURS + at) * 4;
+    return this.colours.subarray(from, from + 4);
+  }
   private write(paint: number, column: number, values: ArrayLike<number>) {
     const at = (paint * WIDTH + column) * 4,
       span = this.changed[paint]!;
