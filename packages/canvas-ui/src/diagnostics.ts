@@ -792,7 +792,7 @@ export function createDiagnosticsUI(
           const tall = safe.h > safe.w;
           const w = Math.min(356, safe.w);
           const topGap = tall ? Math.min(58, Math.max(0, safe.h - 320)) : 0;
-          const h = Math.min(tall ? 540 : safe.h, safe.h - topGap);
+          const h = Math.min(tall ? 500 : safe.h, safe.h - topGap);
           const panel: Rect = {
             x: safe.x,
             y: safe.y + topGap,
