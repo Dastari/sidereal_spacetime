@@ -131,6 +131,18 @@ describe("marks of hits", () => {
       expect(found).toBe(true);
     }
   });
+  it("keeps no half of a hole where too many lie on one spot", () => {
+    const at = (i: number): GridMark => ({
+        ...{ frame: 0, normal: [0, 0, 1], coldAt: 0, endsAt: 60_000 },
+        // The first one lies across the border of two cells.
+        at: [i ? 0.7 + (i % 5) * 0.02 : 0.49, 0.25, 0.01 * (i % 7)],
+        face: markFace({ material: "enamel", hits: 1, seed: i })!,
+      }),
+      alone = markGrid([at(0)]),
+      crowd = Array.from({ length: LISTED + 1 }, (_, i) => at(i));
+    expect(alone.left).toBe(0);
+    expect(markGrid(crowd).texels).toEqual(markGrid(crowd.slice(1)).texels);
+  });
   it("lets energy melt and bullets not, and a torn place be larger than one hole", () => {
     const of = (weaponId: string, hits = 1) =>
       markFace({ material: "enamel", weaponId, hits, seed: 7 })!;

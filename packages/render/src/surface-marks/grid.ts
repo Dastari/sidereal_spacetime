@@ -17,8 +17,8 @@ export const FRAMES = 4;
 export const CELL_M = 0.5;
 export const HEAD_BITS = 13,
   HEADS = 1 << HEAD_BITS;
-/** The most marks that are looked at for one place. */
-export const LISTED = 10;
+/** The most marks that are looked at for one place: three shotgun hits on one spot. */
+export const LISTED = 24;
 export const WIDE = 256,
   TALL = 160;
 /** A surface that lies so far before or behind a mark still carries it: panels stand off the line of their wall. */
@@ -89,6 +89,7 @@ export function markGrid(marks: readonly GridMark[]): MarkGrid {
   );
   for (let i = 0; i < HEADS; i++) out[i * 4 + 3] = ToHalfFloat(-1);
   let left = 0;
+  const gone = new Set<GridMark>();
   for (const mark of marks.slice(-MARKS_DRAWN)) {
     const { at, normal, frame, reachM = REACH_M } = mark,
       r = mark.face.radiusM,
@@ -122,10 +123,9 @@ export function markGrid(marks: readonly GridMark[]): MarkGrid {
           if (!cell) cells.set(name, { key, marks: [mark] });
           else {
             cell.marks.push(mark);
-            if (cell.marks.length > LISTED) {
-              cell.marks.shift();
-              left++;
-            }
+            const kept = cell.marks.filter((m) => !gone.has(m));
+            // The oldest goes as a whole: it would be cut in half at the border of the cell.
+            if (kept.length > LISTED) gone.add(kept[0]!);
           }
         }
   }
@@ -134,7 +134,9 @@ export function markGrid(marks: readonly GridMark[]): MarkGrid {
     { key: [number, number, number]; first: number } | undefined
   )[] = [];
   let first = 0;
-  for (const { key, marks: near } of cells.values()) {
+  for (const { key, marks: all } of cells.values()) {
+    const near = all.filter((m) => !gone.has(m));
+    if (!near.length) continue;
     if (first + near.length > POOL) {
       left += near.length;
       continue;
@@ -177,5 +179,5 @@ export function markGrid(marks: readonly GridMark[]): MarkGrid {
     first = Math.ceil(first / whole) * whole;
   }
   heads.forEach((head, i) => head && put(i, [...head.key, head.first]));
-  return { texels: out, boxes, left };
+  return { texels: out, boxes, left: left + gone.size };
 }
