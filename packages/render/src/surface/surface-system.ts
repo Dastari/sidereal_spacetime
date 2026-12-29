@@ -1,6 +1,6 @@
 /**
- * The one material system (#2969), the door the game goes through. It is switched off: only `?surfaces=1` in
- * the address asks for it, and until then no file is loaded, no picture made and no shader built.
+ * The one material system (#2969), the door the game goes through. With `?surfaces=0` in the address no file is
+ * loaded, no picture made and no shader built, and ships wear the materials of before.
  */
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Scene } from "@babylonjs/core/scene";

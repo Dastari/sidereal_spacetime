@@ -1,11 +1,14 @@
-/** (#2969) The small part that every ship loads: without `?surfaces=1` nothing else of it is fetched. */
+/** (#2969) The small part that every ship loads. `?surfaces=0` in the address brings the materials of before back,
+ * and then nothing else of it is fetched. */
 import type { Scene } from "@babylonjs/core/scene";
 import { qualityOf } from "../quality-presets";
 import type { ShipRooms, SurfaceMesh } from "./ship-surfaces";
 
+/** On in every page; code that runs without one (tests, tools) asks for it itself. */
 export const surfacesWanted = (
   search: string | undefined = globalThis.location?.search,
-) => new URLSearchParams(search ?? "").get("surfaces") === "1";
+) =>
+  search !== undefined && new URLSearchParams(search).get("surfaces") !== "0";
 
 export const surfaceOf = (mesh: { metadata: unknown }) =>
   (mesh.metadata as { surface?: SurfaceMesh } | null)?.surface;
