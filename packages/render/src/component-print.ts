@@ -1,3 +1,5 @@
+import { Constants } from "@babylonjs/core/Engines/constants";
+import type { Engine } from "@babylonjs/core/Engines/engine";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -28,6 +30,48 @@ type Printed = Material & {
 /** Pictures of the size of the portrait at most: a smaller copy is also smoother. */
 const LONG_PX = 256;
 const read = new WeakMap<object, Promise<PrintImage | undefined>>();
+/** The regular WebGL texture read is synchronous even though it returns a
+ * promise. Queue the read into Babylon's pixel pack buffer and let its fence
+ * signal when the bytes are ready, leaving the draw framebuffer alone. */
+function readPrint(texture: BaseTexture, level: number, w: number, h: number) {
+  const internal = texture.getInternalTexture();
+  const engine = internal?.getEngine() as Engine | undefined;
+  const gl = engine?._gl,
+    handle = internal?._hardwareTexture?.underlyingResource;
+  if (
+    !engine ||
+    !gl ||
+    !handle ||
+    engine.webGLVersion < 2 ||
+    !engine._readPixelsAsync ||
+    internal?.type !== Constants.TEXTURETYPE_UNSIGNED_BYTE
+  )
+    return texture.readPixels(0, level);
+  const framebuffer = gl.createFramebuffer();
+  if (!framebuffer) return null;
+  try {
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(
+      gl.READ_FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      handle,
+      level,
+    );
+    return engine._readPixelsAsync(
+      0,
+      0,
+      w,
+      h,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      new Uint8Array(w * h * 4),
+    );
+  } finally {
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, engine._currentFramebuffer);
+    gl.deleteFramebuffer(framebuffer);
+  }
+}
 function imageOf(texture: BaseTexture) {
   const source = texture.getInternalTexture() ?? texture;
   let image = read.get(source);
@@ -36,12 +80,14 @@ function imageOf(texture: BaseTexture) {
       level = texture.noMipmap
         ? 0
         : Math.max(0, Math.ceil(Math.log2(Math.max(width, height) / LONG_PX)));
-    image = Promise.resolve(texture.readPixels(0, level)).then(
+    const w = Math.max(1, width >> level),
+      h = Math.max(1, height >> level);
+    image = Promise.resolve(readPrint(texture, level, w, h)).then(
       (data) =>
         data
           ? {
-              width: Math.max(1, width >> level),
-              height: Math.max(1, height >> level),
+              width: w,
+              height: h,
               data: data as Uint8Array,
             }
           : undefined,
@@ -67,17 +113,19 @@ export function facePrint(mesh: Mesh, changed: () => void) {
   const print: Omit<FacePrint, "uv"> = {
     cutOut: !!paint?.hasAlpha && !!material.transparencyMode,
   };
-  for (const [kind, texture] of [
-    ["paint", paint],
-    ["glow", glow],
-  ] as const)
-    if (texture)
-      void imageOf(texture).then((image) => {
-        if (!image) return;
-        print[kind] = image;
-        changed();
-      });
-  return { kind, matrix: map.getTextureMatrix()?.m, print };
+  function load() {
+    for (const [kind, texture] of [
+      ["paint", paint],
+      ["glow", glow],
+    ] as const)
+      if (texture)
+        void imageOf(texture).then((image) => {
+          if (!image) return;
+          print[kind] = image;
+          changed();
+        });
+  }
+  return { kind, matrix: map.getTextureMatrix()?.m, print, load };
 }
 
 /** Where the picture has this place: the first of its four numbers. */

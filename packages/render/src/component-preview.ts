@@ -77,6 +77,7 @@ export function selectionPose(
         p: mesh.getVerticesData("position")!,
         paint,
         uv: print?.kind,
+        load: print?.load,
         whole: !!paint,
         colour,
         tint,
@@ -172,6 +173,9 @@ export function selectionPose(
     },
     prints,
     geometry() {
+      // Selection and hover alone need no readbacks, including on phones
+      // where the window may not show a picture.
+      for (const source of sources) source.load?.();
       // Babylon still owns the source buffers. Transfer only private copies.
       return sources.map(({ mesh, p, vertices, paint, uv }) => ({
         points: new Float32Array(p),
