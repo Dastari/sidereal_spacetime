@@ -1,3 +1,4 @@
+import { nativeShadersRequested } from "@sidereal/render/native-shaders";
 import type {
   CaptureControls,
   RenderDiagnostics,
@@ -364,13 +365,13 @@ export function createDiagnosticsUI(
     if (data.renderBackend === "webgpu" && globalThis.location) {
       // A fresh engine keeps Babylon's cached effects separate between the two runs.
       const url = new URL(location.href);
-      const native = url.searchParams.get("wgsl") === "1";
+      const native = nativeShadersRequested(url.searchParams);
       drawButton(
         ui,
         "diagnostics-wgsl",
         native
-          ? "Disable native WGSL trial and reload"
-          : "Try native WGSL and reload",
+          ? "Use translated shaders and reload"
+          : "Use native WGSL and reload",
         { x: at.x, y: at.y, w: at.w, h: 36 },
         () => {
           url.searchParams.set("wgsl", native ? "0" : "1");
