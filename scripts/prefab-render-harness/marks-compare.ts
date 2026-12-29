@@ -44,6 +44,9 @@ export function compareWays(
     mesh.metadata = { role: "wall" };
     return mesh;
   });
+  // Only the panels: a whole station around them hides the difference behind its own time.
+  for (const mesh of scene.meshes)
+    if (!panels.includes(mesh as Mesh)) mesh.isVisible = false;
   const picture = new DynamicTexture("one-mark", 256, scene, true),
     pen = picture.getContext() as CanvasRenderingContext2D;
   pen.clearRect(0, 0, 256, 256);
@@ -83,6 +86,7 @@ export function compareWays(
     copies = undefined;
     give([]);
     for (const p of panels) {
+      p.isVisible = true;
       const decal = (p.material as PBRMaterial).decalMap;
       if (decal) decal.isEnabled = false;
       p.decalMap = null as never;
@@ -167,7 +171,7 @@ export function compareWays(
       whole: number[] = [],
       own: number[] = [];
     await wait();
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 12; i++) {
       const from = real();
       tick();
       own.push(real() - from);
