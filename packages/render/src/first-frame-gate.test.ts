@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import {
+  createEntryGate,
   createFirstFrameGate,
   createFirstViewPipelineLatch,
   pausePartialDraws,
@@ -222,4 +223,203 @@ it("invalidates the first-view pipeline latch on target revision change, unready
       nextViewBudgetMs: 2500,
     }),
   ).toBe(true);
+});
+
+it("waits 60 s on the character roster without patience, warnings, or first-view tags, then prepares and opens once at ENTER", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  let suspended = true;
+  let vesselRequested = false;
+  let vesselPresented = false;
+  let awaitingInterior = false;
+  let firstViewPending = 0;
+  let enqueuedTags = 0;
+  let openedCount = 0;
+  const targetRev = 1;
+
+  const entry = createEntryGate({
+    scene: { isReady: () => true },
+    patienceMs: 20_000,
+    unready: () => {
+      const parts: string[] = [];
+      if (awaitingInterior || (vesselRequested && !vesselPresented))
+        parts.push("vessel");
+      if (firstViewPending > 0) parts.push("deck-mesh");
+      else if (!entry.latch.isReady(targetRev, false, true))
+        parts.push("pipelines");
+      return parts;
+    },
+    extraReady: (nowMs) => {
+      if (awaitingInterior || (vesselRequested && !vesselPresented))
+        return false;
+      return entry.latch.canOpen({
+        nowMs,
+        pendingAA: false,
+        targetReady: true,
+        targetRevision: targetRev,
+        firstViewPending,
+        nextViewPending: 0,
+        nextViewBudgetMs: 2500,
+      });
+    },
+  });
+
+  const stepTick = (nowMs: number) => {
+    if (!entry.armed) return false;
+    if (suspended) {
+      entry.suspend();
+      return false;
+    }
+    entry.begin(nowMs);
+    const viewReady =
+      !awaitingInterior && (!vesselRequested || vesselPresented);
+    if (viewReady) {
+      enqueuedTags++;
+      entry.markEnqueued();
+      entry.latch.update({
+        pendingAA: false,
+        targetReady: true,
+        targetRevision: targetRev,
+        enqueued: entry.enqueued,
+        sceneReady: true,
+        firstViewPending,
+      });
+    } else {
+      entry.latch.invalidate();
+    }
+    if (entry.open(nowMs)) {
+      openedCount++;
+      return true;
+    }
+    return false;
+  };
+
+  // Sit on the character roster for 60 full seconds (3x patience).
+  for (let t = 0; t < 60_000; t += 100) {
+    expect(stepTick(t)).toBe(false);
+  }
+  expect(entry.armed).toBe(true);
+  expect(entry.enteredAt()).toBeUndefined();
+  expect(enqueuedTags).toBe(0);
+  expect(openedCount).toBe(0);
+  expect(warn).not.toHaveBeenCalled();
+
+  // Press ENTER at 60 s: ship is requested via setVessel, initially still loading.
+  suspended = false;
+  vesselRequested = true;
+  awaitingInterior = true;
+  expect(stepTick(60_000)).toBe(false);
+  expect(entry.enteredAt()).toBe(60_000);
+  expect(enqueuedTags).toBe(0);
+
+  // Vessel installs and presents at 61 s; first-view pipelines enqueue and compile until 62 s.
+  awaitingInterior = false;
+  vesselPresented = true;
+  firstViewPending = 3;
+  expect(stepTick(61_000)).toBe(false);
+  expect(enqueuedTags).toBe(1);
+  expect(openedCount).toBe(0);
+
+  firstViewPending = 0;
+  expect(stepTick(62_000)).toBe(true);
+  expect(openedCount).toBe(1);
+  expect(entry.armed).toBe(false);
+  // Subsequent ticks do not re-open.
+  expect(stepTick(62_100)).toBe(false);
+  expect(openedCount).toBe(1);
+  expect(warn).not.toHaveBeenCalled();
+  warn.mockRestore();
+});
+
+it("handles immediate ENTER, second character re-arm, world without a ship (suit/station/hangar), and post-ENTER patience", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  let vesselRequested = false;
+  let vesselPresented = false;
+  let stationSettled = true;
+  let stationsReady = true;
+  let firstViewPending = 0;
+  const targetRev = 1;
+
+  const entry = createEntryGate({
+    scene: { isReady: () => true },
+    patienceMs: 2_000,
+    unready: () => {
+      const parts: string[] = [];
+      if (vesselRequested && !vesselPresented) parts.push("vessel");
+      if (!stationSettled || !stationsReady) parts.push("station");
+      if (firstViewPending > 0) parts.push("pipelines");
+      return parts;
+    },
+    extraReady: (nowMs) =>
+      (!vesselRequested || vesselPresented) &&
+      stationSettled &&
+      stationsReady &&
+      entry.latch.canOpen({
+        nowMs,
+        pendingAA: false,
+        targetReady: true,
+        targetRevision: targetRev,
+        firstViewPending,
+        nextViewPending: 0,
+        nextViewBudgetMs: 2500,
+      }),
+  });
+
+  const latchAndOpen = (nowMs: number) => {
+    entry.begin(nowMs);
+    if (
+      (!vesselRequested || vesselPresented) &&
+      stationSettled &&
+      stationsReady
+    ) {
+      entry.markEnqueued();
+      entry.latch.update({
+        pendingAA: false,
+        targetReady: true,
+        targetRevision: targetRev,
+        enqueued: entry.enqueued,
+        sceneReady: true,
+        firstViewPending,
+      });
+    } else {
+      entry.latch.invalidate();
+    }
+    return entry.open(nowMs);
+  };
+
+  // 1. Immediate ENTER in a suit (no ship, no station): opens immediately once pipelines finish.
+  expect(latchAndOpen(100)).toBe(true);
+  expect(entry.armed).toBe(false);
+
+  // 2. Second character enters onto a station behind cover: re-arm waits for station + pipelines.
+  entry.rearm();
+  expect(entry.armed).toBe(true);
+  expect(entry.enteredAt()).toBeUndefined();
+  vesselRequested = true;
+  vesselPresented = false;
+  stationSettled = false;
+  stationsReady = false;
+  expect(latchAndOpen(5_000)).toBe(false);
+  expect(entry.enteredAt()).toBe(5_000);
+  vesselPresented = true;
+  stationSettled = true;
+  expect(latchAndOpen(5_200)).toBe(false); // still waiting on parallel stationsReady
+  stationsReady = true;
+  expect(latchAndOpen(5_400)).toBe(true);
+  expect(warn).not.toHaveBeenCalled();
+
+  // 3. New vessel in a hangar stalls after ENTER: patience still starts at ENTER and opens the gate.
+  entry.rearm();
+  vesselRequested = true;
+  vesselPresented = false;
+  firstViewPending = 1;
+  // Roster wait before ENTER does not consume patience.
+  entry.suspend();
+  expect(entry.enteredAt()).toBeUndefined();
+  for (let t = 10_000; t < 11_900; t += 100) {
+    expect(latchAndOpen(t)).toBe(false);
+  }
+  expect(warn).not.toHaveBeenCalled();
+  expect(latchAndOpen(12_000)).toBe(true);
+  expect(warn).toHaveBeenCalledTimes(1);
+  warn.mockRestore();
 });

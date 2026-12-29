@@ -67,8 +67,10 @@ it("composites a full-canvas UI and restores a cropped3D camera viewport", () =>
     "game-interface-marks",
     "game-interface",
   ]);
-  // Nothing marked yet must not hold up the first picture of the game.
+  // Nothing marked yet — nor holding the first scene draw behind a loading cover —
+  // must hold up the first picture of the game.
   expect(scene.layers[1]!.texture!.isReady()).toBe(true);
+  expect(scene.layers[2]!.texture!.isReady()).toBe(true);
   ui.dispose();
   scene.dispose();
   engine.dispose();

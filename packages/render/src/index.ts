@@ -471,8 +471,8 @@ import {
 export type { ShipLampState } from "./ship-lamps/ships";
 import { paceSlowLinks } from "./webgl-frame-pace";
 import {
+  createEntryGate,
   createFirstFrameGate,
-  createFirstViewPipelineLatch,
   pausePartialDraws,
   unreadyParts,
 } from "./first-frame-gate";
@@ -3211,48 +3211,51 @@ async function buildWorld(
   );
   /** Upper bound (ms) to spend under the loading cover on likely-next views after first-view pipelines finish. */
   const NEXT_VIEW_COVER_MS = 2500;
-  let firstViewEnqueued = false;
-  const firstViewLatch = createFirstViewPipelineLatch();
+  /** Parallel entry hook for nearby station exterior assembly under the cover (plugged by lane graph). */
+  const stationsReadyForEntry = (
+    _enteredAtMs: number | undefined,
+    _nowMs: number,
+  ) => true;
+  let stationsEntryReady = true;
+  const viewReadyForEntry = () => {
+    const vesselRequested =
+      !!(options.construction || options.station) && !state.eva;
+    return (
+      !state.awaitingInterior &&
+      (!vesselRequested || vesselPresented) &&
+      (stationVessel?.station.settled() ?? true)
+    );
+  };
   const nextViewPendingCount = () =>
     worldPipelinePrewarm.pendingForTag("ship-bank").total +
     worldPipelinePrewarm.pendingForTag("eva").total +
     worldPipelinePrewarm.pendingForTag("planet-arrival").total +
     worldPipelinePrewarm.pendingForTag("scene").total;
-  const loadingPipelinesReady = (nowMs: number) => {
-    if (
-      !worldPipelinePrewarm.supported ||
-      !worldPipelinePrewarm.snapshot().prewarmEnabled
-    )
-      return true;
-    return firstViewLatch.canOpen({
-      nowMs,
-      pendingAA: antialiasing.snapshot().pending,
-      targetReady: resolveScenePassTarget(scene).ready,
-      targetRevision: worldPipelinePrewarm.targetRevision(),
-      firstViewPending: worldPipelinePrewarm.pendingForTag("first-view").total,
-      nextViewPending: nextViewPendingCount(),
-      nextViewBudgetMs: NEXT_VIEW_COVER_MS,
-    });
-  };
-  const firstFrameGate = createFirstFrameGate(
+  const entryGate = createEntryGate({
     scene,
-    undefined,
-    () => {
+    unready: () => {
       const parts = unreadyParts(scene);
+      if (!viewReadyForEntry()) {
+        parts.push(options.station ? "station" : "vessel");
+      }
+      if (crewOutfit?.pending) parts.push("crew");
+      if (!stationsEntryReady) {
+        parts.push("station exterior");
+      }
       if (
         !worldPipelinePrewarm.supported ||
         !worldPipelinePrewarm.snapshot().prewarmEnabled
       )
-        return parts;
+        return [...new Set(parts)];
       const first = worldPipelinePrewarm.pendingForTag("first-view");
       if (first.total > 0) return [...new Set([...parts, ...first.names])];
       const pendingAA = antialiasing.snapshot().pending;
       const targetReady = resolveScenePassTarget(scene).ready;
       const targetRev = worldPipelinePrewarm.targetRevision();
-      if (!firstViewLatch.isReady(targetRev, pendingAA, targetReady))
+      if (!entryGate.latch.isReady(targetRev, pendingAA, targetReady))
         return [...new Set([...parts, "pipelines"])];
       if (
-        firstViewLatch.waitingForNextView(
+        entryGate.latch.waitingForNextView(
           performance.now(),
           targetRev,
           pendingAA,
@@ -3262,10 +3265,41 @@ async function buildWorld(
         )
       )
         return [...new Set([...parts, "next-view pipelines"])];
-      return parts;
+      return [...new Set(parts)];
     },
-    () => loadingPipelinesReady(performance.now()),
-  );
+    extraReady: (nowMs) => {
+      if (!viewReadyForEntry()) return false;
+      if (crewOutfit?.pending) return false;
+      if (!stationsEntryReady) return false;
+      if (!(!prepareEva || worldPipelinePrewarm.supported)) return false;
+      if (
+        !worldPipelinePrewarm.supported ||
+        !worldPipelinePrewarm.snapshot().prewarmEnabled
+      )
+        return true;
+      return entryGate.latch.canOpen({
+        nowMs,
+        pendingAA: antialiasing.snapshot().pending,
+        targetReady: resolveScenePassTarget(scene).ready,
+        targetRevision: worldPipelinePrewarm.targetRevision(),
+        firstViewPending:
+          worldPipelinePrewarm.pendingForTag("first-view").total,
+        nextViewPending: nextViewPendingCount(),
+        nextViewBudgetMs: NEXT_VIEW_COVER_MS,
+      });
+    },
+  });
+  const rearmFirstViewGate = () => {
+    firstFrame = true;
+    shownDeck = undefined;
+    stationsEntryReady = false;
+    entryGate.rearm();
+    presentationFrames.reset();
+    worldPipelinePrewarm.rearmFirstFrame();
+    stationGate = createStationGate();
+    lastPipelineTargetRevision = -1;
+    evaPrewarmDirty = true;
+  };
   const waitingForFiles = pausePartialDraws();
   /** The same for the rooms of a station, which the loading screen waits for. */
   const createStationGate = () =>
@@ -4978,6 +5012,13 @@ async function buildWorld(
       worldPipelinePrewarm.supported &&
       worldPipelinePrewarm.snapshot().prewarmEnabled;
     const drawStart = meter ? performance.now() : 0;
+    if (firstFrame && initialStateApplied) {
+      entryGate.begin(frameStarted);
+      stationsEntryReady = stationsReadyForEntry(
+        entryGate.enteredAt(),
+        frameStarted,
+      );
+    }
     if (holdFirstWebGPUDraw) {
       // Under the loading cover on WebGPU, prepare real targets and compile first-view
       // (and bounded next-view) pipelines asynchronously before issuing the first draw.
@@ -4992,12 +5033,12 @@ async function buildWorld(
         const sceneAssembled =
           initialStateApplied &&
           !crewOutfit?.pending &&
-          (stationVessel?.station.settled() ?? true) &&
-          (vesselPresented || !(options.construction || options.station));
+          viewReadyForEntry() &&
+          stationsEntryReady;
         const targetReady = resolveScenePassTarget(scene).ready;
         if (sceneAssembled && targetReady) {
           worldPipelinePrewarm.enqueueFirstView("first-view");
-          firstViewEnqueued = true;
+          entryGate.markEnqueued();
           const targetRev = worldPipelinePrewarm.targetRevision();
           if (targetRev !== lastPipelineTargetRevision || evaPrewarmDirty) {
             lastPipelineTargetRevision = targetRev;
@@ -5006,34 +5047,42 @@ async function buildWorld(
           }
           worldPipelinePrewarm.preferHelm(helmNext);
           worldPipelinePrewarm.stepLoading();
-          firstViewLatch.update({
+          entryGate.latch.update({
             pendingAA,
             targetReady: resolveScenePassTarget(scene).ready,
             targetRevision: worldPipelinePrewarm.targetRevision(),
-            enqueued: firstViewEnqueued,
+            enqueued: entryGate.enqueued,
             sceneReady: scene.isReady(),
             firstViewPending:
               worldPipelinePrewarm.pendingForTag("first-view").total,
           });
         } else {
-          firstViewLatch.invalidate();
+          entryGate.latch.invalidate();
         }
       } else {
-        firstViewLatch.invalidate();
+        entryGate.latch.invalidate();
       }
     } else if (firstFrame || !lastPicture.draw(frameStarted, resized)) {
       drawScene();
     }
     const drawMs = meter ? performance.now() - drawStart : 0;
-    // Installation precedes shader readiness, the first draw and the old picture fading out.
-    if (vesselPresented && !state.awaitingInterior && !lastPicture.active) {
-      const deck =
-        stationVessel?.station.input.id ?? options.construction?.instanceId;
-      if (deck && deck !== shownDeck && (!state.interior || cameraInterior)) {
-        shownDeck = deck;
-        options.onDeckShown?.(deck);
+    const reportDeckShown = () => {
+      // Installation precedes shader readiness, the first draw and the old picture fading out.
+      if (
+        !firstFrame &&
+        vesselPresented &&
+        !state.awaitingInterior &&
+        !lastPicture.active
+      ) {
+        const deck =
+          stationVessel?.station.input.id ?? options.construction?.instanceId;
+        if (deck && deck !== shownDeck && (!state.interior || cameraInterior)) {
+          shownDeck = deck;
+          options.onDeckShown?.(deck);
+        }
       }
-    }
+    };
+    reportDeckShown();
     if (!holdFirstWebGPUDraw) kickBack?.();
     if (sampleUntil && frameStarted > sampleUntil) {
       sampleUntil = 0;
@@ -5056,7 +5105,7 @@ async function buildWorld(
       updateCpuMs,
     });
     if (firstFrame) {
-      const waiting = firstFrameGate.waiting(frameStarted);
+      const waiting = entryGate.waiting(frameStarted);
       loadProgress.begin("finish");
       loadProgress.advance("finish", waiting.part, undefined, waiting.parts);
     }
@@ -5064,6 +5113,7 @@ async function buildWorld(
       firstFrame &&
       initialStateApplied &&
       !crewOutfit?.pending &&
+      viewReadyForEntry() &&
       (prepareEva || (worldPipelinePrewarm.supported && suitMeshes.length > 0))
     ) {
       // The uniform can arrive after the initial readiness pass, already
@@ -5073,18 +5123,15 @@ async function buildWorld(
     if (
       firstFrame &&
       initialStateApplied &&
-      !crewOutfit?.pending &&
-      (!prepareEva || worldPipelinePrewarm.supported) &&
-      // Not before the rooms in view stand.
-      (stationVessel?.station.settled() ?? true) &&
-      firstFrameGate.open(performance.now()) &&
-      !assetFailure
+      !assetFailure &&
+      entryGate.open(performance.now())
     ) {
       if (holdFirstWebGPUDraw) {
         drawScene();
         kickBack?.();
       }
       firstFrame = false;
+      reportDeckShown();
       quietAt = performance.now() + QUIET_MS;
       appearances.settle();
       loadProgress.end("finish");
@@ -5120,9 +5167,14 @@ async function buildWorld(
   const frames = guardFrames(
     scene,
     () => {
-      worldPipelinePrewarm.setSuspended(
-        !firstFrame && !!options.isPresentationSuspended?.(),
-      );
+      const suspended = !!options.isPresentationSuspended?.();
+      worldPipelinePrewarm.setSuspended(suspended);
+      if (firstFrame && suspended) {
+        // Keep the first-view gate disarmed while on the character roster or paused:
+        // no patience counted, no first-view latch, no first-view tags spent on an empty scene.
+        entryGate.suspend();
+        return;
+      }
       gatedRenderFrame();
     },
     {
@@ -5909,6 +5961,9 @@ async function buildWorld(
         prefabView = undefined;
         disposeConstruction = undefined;
       }
+      const prevKey = vesselKey(options);
+      const nextKey = vesselKey(input);
+      const cachedEvaReturn = evaReturn.has(input.construction, owner);
       const sameShipRebuild =
         !!source?.instanceId &&
         source.instanceId === input.construction?.instanceId &&
@@ -5925,8 +5980,24 @@ async function buildWorld(
       options.ownedVesselId = owner;
       options.construction = input.construction;
       options.station = input.station;
+      if (nextKey !== prevKey || !!options.isPresentationSuspended?.()) {
+        if (firstFrame) {
+          entryGate.invalidateView();
+        } else if (
+          !sameShipRebuild &&
+          !sameStationRebuild &&
+          !fromAhead &&
+          !cachedEvaReturn &&
+          (!!options.isPresentationSuspended?.() ||
+            ((!!input.construction || !!input.station) && !lastPicture.active))
+        ) {
+          // Entering as another character or loading a new vessel behind a cover:
+          // re-arm the first-view gate so its real first view prepares under the cover.
+          rearmFirstViewGate();
+        }
+      }
       const installed = vesselLifecycle.replace(
-        vesselKey(input),
+        nextKey,
         input.construction || input.station ? input : undefined,
         sameShipRebuild || sameStationRebuild,
       );

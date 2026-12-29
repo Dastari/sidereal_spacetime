@@ -1357,6 +1357,8 @@ export interface WebGPUPipelinePrewarmController {
   /** Inspect remaining queued and in-flight work for a specific tag (for loading progress and gating). */
   pendingForTag(tag: WebGPUPipelinePrewarmTag): WebGPUPipelineTagPending;
   markFirstFrameReady(): void;
+  /** Return to loading-cover mode when re-arming for a new vessel or character behind a cover. */
+  rearmFirstFrame(): void;
   setSuspended(suspended: boolean): void;
   setAsyncPipelineCreation(enabled: boolean, persist?: boolean): void;
   setPrewarmEnabled(enabled: boolean): void;
@@ -2336,6 +2338,12 @@ export function createWebGPUPipelinePrewarm(
     markFirstFrameReady() {
       if (disposed || firstFrameReady) return;
       firstFrameReady = true;
+      syncAsyncFlag();
+    },
+
+    rearmFirstFrame() {
+      if (disposed || !firstFrameReady) return;
+      firstFrameReady = false;
       syncAsyncFlag();
     },
 

@@ -934,6 +934,8 @@ export default function App({
   const wasReady = useRef(false);
   const entryBlocked = useRef(true);
   entryBlocked.current = !enteredWorld;
+  const enteringRef = useRef(false);
+  enteringRef.current = !!entering;
   const pausedRef = useRef(false);
   // HUD-only reload label timing (see combat-status.ts).
   const reloadClock = useRef(createReloadClock());
@@ -7944,7 +7946,7 @@ export default function App({
               (gui.current?.pointerBlocked() ?? false),
             isPresentationSuspended: () =>
               pausedRef.current ||
-              (entryBlocked.current && !loadingRef.current),
+              (entryBlocked.current && !enteringRef.current),
             blocksObjectSelection: () =>
               entryBlocked.current ||
               loadingRef.current ||
