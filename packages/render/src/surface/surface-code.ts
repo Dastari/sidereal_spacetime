@@ -409,6 +409,13 @@ export function surfaceCode(source: string, gpu: boolean) {
         /LOOP\((\d+)\)/g,
         gpu ? "for (var i=0; i<$1; i++)" : "for (int i=0; i<$1; i++)",
       )
+      // A loop that need not run at all: some cards work through the inside of an `if` for every pixel, but not through this.
+      .replace(
+        /ONCE\((\w+)\)/g,
+        gpu
+          ? "for (var once=0; once<$1; once++)"
+          : "for (int once=0; once<$1; once++)",
+      )
       .replace(/FETCH\((\w+), ?/g, "surf_$1(")
       .replace(
         /SAMPLE\((\w+), (\w+), (\w+), (\w+), (\w+)\)/g,

@@ -21,7 +21,6 @@ import { PANES_DRAWN } from "./panes";
 import { STEEPEST, SURFACE_LEVEL, VARIANTS, NOISE_LAYER } from "./looks";
 
 const n = (x: number) => (Number.isInteger(x) ? x + ".0" : String(x));
-/** Metres on both sides of the hit that still belong to the same surface. */
 /** So much of the last seconds of a mark at a station goes with dots. */
 export const FADE_S = 30;
 
@@ -34,7 +33,8 @@ FN V4 markPicture(V2 at, F layer, V2 dx, V2 dy) { return SAMPLE(markAtlas, at, l
 export const BEFORE_LIGHTS = `
 #ifdef SURFACE_MARKS
 markGone=0.0; markGlow=V3(0.0,0.0,0.0); markDim=1.0;
-if (MARK(markState).x>0.5) {
+I markAny=0; if (MARK(markState).x>0.5) { markAny=1; }
+ONCE(markAny) {
   V3 dpx=DDX(IN(vPositionW)); V3 dpy=DDY(IN(vPositionW));
   LOOP(${FRAMES}) {
     if (FLOAT(i)>MARK(markState).x-0.5) { break; }
@@ -42,14 +42,16 @@ if (MARK(markState).x>0.5) {
     V4 r0=MARK(markFrames)[i*5]; V4 r1=MARK(markFrames)[i*5+1]; V4 r2=MARK(markFrames)[i*5+2];
     V3 at=IN(vPositionW);
     V3 p=V3(dot(r0.xyz,at)+r0.w,dot(r1.xyz,at)+r1.w,dot(r2.xyz,at)+r2.w);
-    if (p.x<low.x || p.y<low.y || p.z<low.z || p.x>high.x || p.y>high.y || p.z>high.z) { continue; }
+    I boxed=1;
+    if (p.x<low.x || p.y<low.y || p.z<low.z || p.x>high.x || p.y>high.y || p.z>high.z) { boxed=0; }
+    ONCE(boxed) {
     V3 nor=V3(dot(r0.xyz,normalW),dot(r1.xyz,normalW),dot(r2.xyz,normalW));
     V3 cell=floor(p/${n(CELL_M)});
     V3 key=V3(cell.x,cell.y+low.w,cell.z);
     I hashed=(INT(key.x)*73856093)^(INT(key.y)*19349663)^(INT(key.z)*83492791);
     V4 head=markTexel(hashed&${HEADS - 1});
     if (head.x!=key.x || head.y!=key.y || head.z!=key.z || head.w<0.0) { head=markTexel((hashed>>${HEAD_BITS}u)&${HEADS - 1}); }
-    if (head.x!=key.x || head.y!=key.y || head.z!=key.z || head.w<0.0) { continue; }
+    if (head.x!=key.x || head.y!=key.y || head.z!=key.z || head.w<0.0) { break; }
     V3 eye=V3(dot(r0.xyz,viewDirectionW),dot(r1.xyz,viewDirectionW),dot(r2.xyz,viewDirectionW));
     V3 px=V3(dot(r0.xyz,dpx),dot(r1.xyz,dpx),dot(r2.xyz,dpx));
     V3 py=V3(dot(r0.xyz,dpy),dot(r1.xyz,dpy),dot(r2.xyz,dpy));
@@ -59,7 +61,8 @@ if (MARK(markState).x>0.5) {
       V3 d=p-(cell+V3(0.5,0.5,0.5))*${n(CELL_M)}-a.xyz;
       F wide=abs(a.w);
       V4 c=markTexel(first+i*4+2);
-      if (dot(d,d)<wide*wide+c.z*c.z) {
+      I close=0; if (dot(d,d)<wide*wide+c.z*c.z) { close=1; }
+      ONCE(close) {
         V4 b=markTexel(first+i*4+1); V4 e=markTexel(first+i*4+3);
         // The number of a pixel in a row of dots that are spread evenly.
         F dots=fract(dot(floor(MARK_PIXEL.xy),V2(0.7548777,0.5698403)));
@@ -72,7 +75,8 @@ if (MARK(markState).x>0.5) {
         if (own<-0.5) { left=0.0; }
         else { layer=own*${n(VARIANTS)}+layer-floor(layer/${n(VARIANTS)}+0.001)*${n(VARIANTS)}; }
 #endif
-        if (abs(off)<c.z && dot(nor,b.xyz)>0.6 && dots<left) {
+        I lies=0; if (abs(off)<c.z && dot(nor,b.xyz)>0.6 && dots<left) { lies=1; }
+        ONCE(lies) {
           V3 upward=V3(0.0,1.0,0.0); if (abs(b.y)>0.9) { upward=V3(0.0,0.0,-1.0); }
           V3 t0=normalize(cross(upward,b.xyz)); V3 u0=cross(b.xyz,t0);
           I row=${LOOKS_AT}+INT(layer/${n(VARIANTS)}+0.001)*4;
@@ -164,6 +168,7 @@ if (MARK(markState).x>0.5) {
       }
       if (a.w<0.0) { break; }
     }
+    }
   }
 }
 #endif
@@ -172,7 +177,8 @@ if (MARK(markState).x>0.5) {
 /** Glass that lies in pieces is not drawn in its frame any more: its pieces are (`panes.ts`). */
 export const PANE_HOLES = `
 #ifdef SURFACE_PANES
-if (MARK(markState).z>0.5) {
+I paneAny=0; if (MARK(markState).z>0.5) { paneAny=1; }
+ONCE(paneAny) {
   LOOP(${PANES_DRAWN}) {
     if (FLOAT(i)>MARK(markState).z-0.5) { break; }
     V4 a=MARK(markPanes)[i*2]; V4 b=MARK(markPanes)[i*2+1];
