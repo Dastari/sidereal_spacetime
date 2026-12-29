@@ -33,7 +33,18 @@ export interface StorageShortcut {
   slotId?: string;
   /** Why it cannot be done here. */
   refusal?: string;
+  /** What the first press does, before opening the window: something goes into empty hands. */
+  direct?: boolean;
 }
+/** The offers at a storage in the order of the keys. With full hands the window opens first. */
+export const inKeyOrder = <T>(
+  open: readonly T[],
+  shortcuts: readonly { offer: T; direct?: boolean }[],
+) => [
+  ...shortcuts.filter((s) => s.direct).map((s) => s.offer),
+  ...open,
+  ...shortcuts.filter((s) => !s.direct).map((s) => s.offer),
+];
 
 interface Thing {
   id: string;
@@ -83,6 +94,8 @@ export const carryRefusal = (massKg: number, roomKg: number | undefined) =>
 const MIN_L = 0.05;
 const isWeapon = (d: GridDefinition | undefined) =>
   !!d && itemTags(d).has("weapon");
+const goesInHand = (d: GridDefinition | undefined) =>
+  isWeapon(d) || d?.equipSlot === "hand";
 const forWeapons = (tags: readonly string[] | undefined) =>
   !!tags?.some((tag) => tag === "weapon" || tag.startsWith("weapon."));
 /** A rack or locker that is made for weapons. A shelf that takes anything is not. */
@@ -148,6 +161,10 @@ export function storageShortcuts({
         : []),
     ];
   }
+  const handsFree = !gear.some((i) => i.equipmentSlot === "hand");
+  /** One press, unless it would be refused: then the window opens and says why. */
+  const direct = (now: StorageShortcut, free = handsFree): StorageShortcut =>
+    free && !now.refusal ? { ...now, direct: true } : now;
   const heavy = (item: Thing | undefined) => {
     const refusal =
       item && carryRefusal(definitionOf(item)?.massKg ?? 0, roomKg);
@@ -160,18 +177,19 @@ export function storageShortcuts({
       );
     return inside
       ? [
-          {
+          direct({
             ...offer("take-extinguisher"),
             itemId: inside.id,
             ...heavy(inside),
-          },
+          }),
         ]
       : inHand
-        ? [offer("hang-extinguisher")]
+        ? [direct(offer("hang-extinguisher"), true)]
         : [];
   }
   if (isSuitLockerKind(policy.fixtureKind)) {
-    if (items.length) return [offer("equip-armour")];
+    // Both sets change places, so the next press gives the old one back.
+    if (items.length) return [direct(offer("equip-armour"))];
     const worn = gear.some(
       ({ equipmentSlot: slot }) =>
         slot &&
@@ -180,10 +198,12 @@ export function storageShortcuts({
     );
     return worn ? [offer("store-armour")] : [];
   }
-  if (!holdsWeapons(policy)) return [];
+  const rack = holdsWeapons(policy);
+  // Of a shelf with other goods nothing is meant until it is pointed at.
+  if (!rack && !slotId && items.length !== 1) return [];
   const weapons = items.flatMap((item) => {
       const d = definitionOf(item);
-      if (!d || !isWeapon(d)) return [];
+      if (!d || !goesInHand(d) || (item.quantity ?? 1) > 1) return [];
       const [width, height] = item.rotated
           ? [d.height, d.width]
           : [d.width, d.height],
@@ -199,6 +219,7 @@ export function storageShortcuts({
     held = gear.find(({ equipmentSlot }) => equipmentSlot === "hand"),
     heldDefinition = held && definitionOf(held),
     fits =
+      rack &&
       isWeapon(heldDefinition) &&
       planSlotPolicyStock(
         storage,
@@ -214,10 +235,11 @@ export function storageShortcuts({
       ).ok,
     equip = meant
       ? [
-          {
+          direct({
             ...offer("equip-weapon", meant),
             ...heavy(items.find(({ id }) => id === meant.itemId)),
-          },
+            ...(!rack && { label: "Take in hand" }),
+          }),
         ]
       : [],
     store = fits ? [offer("store-weapon")] : [];
