@@ -1,19 +1,29 @@
 import { expect, test, vi } from "vitest";
+import { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { ColorCurves } from "@babylonjs/core/Materials/colorCurves";
 import { Material } from "@babylonjs/core/Materials/material";
+import { PBRBaseMaterial } from "@babylonjs/core/Materials/PBR/pbrBaseMaterial";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
 import type { Effect } from "@babylonjs/core/Materials/effect";
 import {
+  WEBGPU_FROZEN_PBR_BABYLON_VERSION,
   createStaticMaterialFreeze,
+  frozenBindsEnabled,
   invalidateStaticMaterials,
+  isBabylon940WebGpuFastPathSupported,
+  verifyBabylon940FrozenBindContract,
 } from "./static-material-freeze";
 import { createDrawMeshCandidates } from "./draw-mesh-candidates";
+import { bindCabinBounce } from "./prefab-ship/orbital-bounce";
 
 test("freezing a group visits each draw pass once and leaves unrelated contexts ready", () => {
   const engine = new NullEngine(),
@@ -249,7 +259,7 @@ test("instances use the source shader readiness even when the prototype is outsi
   engine.dispose();
 });
 
-test("shared compiled static material stays live across different receiver light bindings", () => {
+test("shared compiled static material stays frozen across different receiver light bindings while rebinding lights on WebGL2", () => {
   const engine = new NullEngine(),
     scene = new Scene(engine);
   const material = new StandardMaterial("pooled", scene);
@@ -279,28 +289,79 @@ test("shared compiled static material stays live across different receiver light
     scene.onAfterRenderObservable.notifyObservers(scene);
   };
   tick();
-  expect(material.isFrozen).toBe(false);
-  // Sharing is safe again when the actual ordered contribution matches.
+  expect(material.isFrozen).toBe(true);
+  // Consecutive draws with different light lists reset the cached material on
+  // WebGL2 so BindLights runs without unfreezing the shared material.
+  const reset = vi.spyOn(scene, "resetCachedMaterial");
+  vi.spyOn(scene, "getCachedMaterial").mockReturnValue(material);
+  a.onBeforeBindObservable.notifyObservers(a);
+  expect(reset).toHaveBeenCalledTimes(1);
+  reset.mockClear();
+  a.onBeforeBindObservable.notifyObservers(a);
+  expect(reset).not.toHaveBeenCalled();
+  b.onBeforeBindObservable.notifyObservers(b);
+  expect(reset).toHaveBeenCalledTimes(1);
+  // Sharing without a per-draw guard returns once all receivers match lights.
   ownA.includedOnlyMeshes = [a, b];
   ownB.setEnabled(false);
   a._resyncLightSources();
   b._resyncLightSources();
   tick();
   expect(material.isFrozen).toBe(true);
+  expect(a.onBeforeBindObservable.hasObservers()).toBe(false);
+  expect(b.onBeforeBindObservable.hasObservers()).toBe(false);
   ownB.setEnabled(true);
   ownB.includedOnlyMeshes = [b];
   ownA.includedOnlyMeshes = [a];
   a._resyncLightSources();
   b._resyncLightSources();
-  scene.onBeforeRenderObservable.notifyObservers(scene);
-  expect(material.isFrozen).toBe(false);
-  // A light change in a single shared use must also release the previous UBO.
+  tick();
+  expect(material.isFrozen).toBe(true);
+  expect(a.onBeforeBindObservable.hasObservers()).toBe(true);
+  expect(b.onBeforeBindObservable.hasObservers()).toBe(true);
+  // A light change in a single shared use still releases the previous UBO on WebGL2.
   b.isVisible = false;
   tick();
   expect(material.isFrozen).toBe(true);
+  expect(a.onBeforeBindObservable.hasObservers()).toBe(false);
   a.lightSources.splice(0, a.lightSources.length, ownB);
   scene.onBeforeRenderObservable.notifyObservers(scene);
   expect(material.isFrozen).toBe(false);
+  owner.dispose();
+  for (const mesh of [a, b]) mesh.subMeshes[0].setEffect(null);
+  scene.dispose();
+  engine.dispose();
+});
+
+test("on WebGPU (needToAlwaysBindUniformBuffers), shared static materials stay frozen across light lists with no bind observer", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  engine._features.needToAlwaysBindUniformBuffers = true;
+  const material = new StandardMaterial("gpu-pooled", scene);
+  material.maxSimultaneousLights = 1;
+  const a = CreateBox("gpu-a", {}, scene),
+    b = CreateBox("gpu-b", {}, scene);
+  for (const mesh of [a, b]) {
+    mesh.material = material;
+    mesh.metadata = { role: "hull" };
+    const defines = new MaterialDefines();
+    defines.markAsProcessed();
+    mesh.subMeshes[0].setEffect({ isReady: () => true } as Effect, defines);
+  }
+  const ownA = new PointLight("gpu-light-a", Vector3.Zero(), scene);
+  const ownB = new PointLight("gpu-light-b", Vector3.Zero(), scene);
+  ownA.includedOnlyMeshes = [a];
+  ownB.includedOnlyMeshes = [b];
+  const owner = createStaticMaterialFreeze(scene);
+  for (const mesh of [a, b]) {
+    const defines = mesh.subMeshes[0]._drawWrapper.defines;
+    if (defines && typeof defines !== "string") defines.markAsProcessed();
+  }
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  scene.onAfterRenderObservable.notifyObservers(scene);
+  expect(material.isFrozen).toBe(true);
+  expect(a.onBeforeBindObservable.hasObservers()).toBe(false);
+  expect(b.onBeforeBindObservable.hasObservers()).toBe(false);
   owner.dispose();
   for (const mesh of [a, b]) mesh.subMeshes[0].setEffect(null);
   scene.dispose();
@@ -406,13 +467,16 @@ test("the paint of an original drawn in a batch is left alone until the original
   // Other lights at an original that is not drawn do not keep the shared paint busy.
   tick();
   expect([own.isFrozen, shared.isFrozen]).toEqual([false, true]);
-  // The batch gives way to its originals: the own paint rests again, two different sets of lights cannot.
+  // The batch gives way to its originals: both stay frozen, with the multi-light
+  // bind guard active on the shared material until the twin hides again.
   layer(mask);
   tick();
-  expect([own.isFrozen, shared.isFrozen]).toEqual([true, false]);
+  expect([own.isFrozen, shared.isFrozen]).toEqual([true, true]);
+  expect(twin.onBeforeBindObservable.hasObservers()).toBe(true);
   layer(0);
   tick();
   expect([own.isFrozen, shared.isFrozen]).toEqual([false, true]);
+  expect(twin.onBeforeBindObservable.hasObservers()).toBe(false);
   // One that something changes while it is not drawn still keeps the paint live.
   twin.metadata.mutableMaterial = true;
   for (let i = 0; i < 8; i++) tick();
@@ -497,6 +561,488 @@ test("a paint that says it never changes rests on signs and lamps too", async ()
   expect(paint.isFrozen).toBe(true);
   owner.dispose();
   candidates.dispose();
+  scene.dispose();
+  engine.dispose();
+});
+
+test("steady frames skip full materialUseScan between periodic hidden audits", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const material = new StandardMaterial("steady", scene);
+  const box = CreateBox("steady-box", {}, scene);
+  box.metadata = { role: "hull" };
+  box.material = material;
+  const defines = new MaterialDefines();
+  defines.markAsProcessed();
+  box.subMeshes[0].setEffect({ isReady: () => true } as Effect, defines);
+  const candidates = createDrawMeshCandidates(scene);
+  const scanSpy = vi.spyOn(candidates, "materialUseScan");
+  const owner = createStaticMaterialFreeze(
+    scene,
+    () => true,
+    () => candidates.materialUses(),
+    (hidden) => candidates.materialUseScan(hidden),
+  );
+  const tick = () => {
+    scene.onBeforeRenderObservable.notifyObservers(scene);
+    scene.onAfterRenderObservable.notifyObservers(scene);
+  };
+  // Frame 1 compiles/queues freeze, frame 2 settles steady snapshot.
+  tick();
+  tick();
+  expect(material.isFrozen).toBe(true);
+  scanSpy.mockClear();
+  // Next 6 steady frames (epochs 3..8) skip the full scene scan.
+  for (let i = 0; i < 6; i++) tick();
+  expect(scanSpy).not.toHaveBeenCalled();
+  // Epoch 9 hits the periodic hidden audit (epoch % 8 === 1).
+  tick();
+  expect(scanSpy).toHaveBeenCalledTimes(1);
+  // Dirtying defines immediately breaks out of the steady path on the next frame.
+  scanSpy.mockClear();
+  defines.markAsLightDirty();
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  expect(scanSpy).toHaveBeenCalledTimes(1);
+  expect(material.isFrozen).toBe(false);
+  owner.dispose();
+  candidates.dispose();
+  box.subMeshes[0].setEffect(null);
+  scene.dispose();
+  engine.dispose();
+});
+
+test("WebGPU frozen PBR fast-bind guard verifies Babylon 9.40.0 contract, URL switch, and fails closed on mismatch", () => {
+  expect(AbstractEngine.Version).toBe(WEBGPU_FROZEN_PBR_BABYLON_VERSION);
+  expect(verifyBabylon940FrozenBindContract()).toBe(true);
+  expect(verifyBabylon940FrozenBindContract("9.41.0")).toBe(false);
+  expect(frozenBindsEnabled("")).toBe(true);
+  expect(frozenBindsEnabled("?quality=high")).toBe(true);
+  expect(frozenBindsEnabled("?frozenBinds=0")).toBe(false);
+  expect(frozenBindsEnabled("?scene=D&frozenBinds=0&backend=webgpu")).toBe(
+    false,
+  );
+  const webGpuEngine = {
+    isWebGPU: true,
+    _useOwnerKeyedUniformBufferSlots: true,
+  };
+  expect(isBabylon940WebGpuFastPathSupported(webGpuEngine)).toBe(true);
+  expect(
+    isBabylon940WebGpuFastPathSupported(
+      webGpuEngine,
+      "9.40.0",
+      "?frozenBinds=0",
+    ),
+  ).toBe(false);
+  expect(isBabylon940WebGpuFastPathSupported(webGpuEngine, "9.41.0")).toBe(
+    false,
+  );
+  expect(
+    isBabylon940WebGpuFastPathSupported({
+      isWebGPU: false,
+      _useOwnerKeyedUniformBufferSlots: true,
+    }),
+  ).toBe(false);
+  expect(
+    isBabylon940WebGpuFastPathSupported({
+      isWebGPU: true,
+      _useOwnerKeyedUniformBufferSlots: false,
+    }),
+  ).toBe(false);
+});
+
+test("WebGPU frozen PBR fast-bind skips leftOver writes, light rebinds, and _buffersEqual on steady draws and falls back on changes", () => {
+  const engine = new NullEngine();
+  Object.defineProperty(engine, "isWebGPU", {
+    value: true,
+    configurable: true,
+  });
+  Object.defineProperty(engine, "supportsUniformBuffers", {
+    value: true,
+    configurable: true,
+  });
+  (
+    engine as unknown as Record<string, unknown>
+  )._useOwnerKeyedUniformBufferSlots = true;
+  engine._features.needToAlwaysBindUniformBuffers = true;
+  const scene = new Scene(engine);
+  const camera = new FreeCamera("cam", new Vector3(0, 5, -10), scene);
+  scene.activeCamera = camera;
+  engine.currentRenderPassId = camera.renderPassId;
+  const light = new PointLight("pt", new Vector3(1, 2, 3), scene);
+  const lightBuf = { uniqueId: 777 };
+  (
+    light as unknown as {
+      _uniformBuffer: {
+        useUbo: boolean;
+        getBuffer: () => unknown;
+        update: () => void;
+        bindToEffect: () => void;
+        bindUniformBuffer: () => void;
+        dispose: () => void;
+      };
+    }
+  )._uniformBuffer = {
+    useUbo: true,
+    getBuffer: () => lightBuf,
+    update: () => {},
+    bindToEffect: () => {},
+    bindUniformBuffer: () => {},
+    dispose: () => {},
+  };
+
+  const material = new PBRMaterial("gpu-fast-pbr", scene);
+  // Mirror WebGPU's UBO + forceNoUniformBuffer setup on Material
+  (material as unknown as { _useUBO: boolean })._useUBO = true;
+  (material as unknown as { _uniformBuffer: UniformBuffer })._uniformBuffer =
+    new UniformBuffer(engine, undefined, undefined, material.name, true);
+  const playback = {
+    paused: false,
+    state: "running" as const,
+    supply: 1,
+    darkRooms: 0,
+    display: 1,
+  };
+  const box = CreateBox("gpu-fast-box", {}, scene);
+  box.metadata = { role: "hull" };
+  box.material = material;
+  bindCabinBounce(box, material, playback, [0.4, 0.3, 0.2], [0.2, 0.3, 0.4]);
+
+  // Build a real UniformBuffer acting as WebGPU's per-effect leftOver UBO
+  const leftOver = new UniformBuffer(
+    engine,
+    undefined,
+    true,
+    "LeftOver",
+    false,
+  );
+  (leftOver as unknown as { _trackUBOsInFrame: boolean })._trackUBOsInFrame =
+    true;
+  const leftOverAny = leftOver as unknown as {
+    _buffers: [unknown, Float32Array][];
+    _buffer: unknown;
+    _bufferData: Float32Array;
+    _slotByOwner: WeakMap<object, number>;
+    _slotFrameId: number[];
+    _dataGeneration: number;
+    _buffersEqual: (a: Float32Array, b: Float32Array) => boolean;
+    _updateOwnerKeyed: (owner: object) => void;
+    _uniformLocations: Record<string, number>;
+  };
+  leftOverAny._bufferData = new Float32Array(32);
+  leftOverAny._uniformLocations = { cameraInfo: 0 };
+  const slotGpuBuf = { uniqueId: 901 };
+  leftOverAny._buffers = [[slotGpuBuf, new Float32Array(32)]];
+  leftOverAny._buffer = slotGpuBuf;
+  leftOverAny._slotByOwner = new WeakMap();
+  leftOverAny._slotFrameId = [-1];
+  (leftOverAny as unknown as Record<string, unknown>)._slotGeneration = [-1];
+  (leftOverAny as unknown as Record<string, unknown>)._freeSlots = [];
+  (leftOverAny as unknown as Record<string, unknown>)._ownerListsBySlot =
+    new Map();
+  leftOverAny._dataGeneration = 1;
+
+  const drawContext = {
+    buffers: {} as Record<string, unknown>,
+    setBuffer(name: string, buf: unknown) {
+      this.buffers[name] = buf;
+    },
+    reset() {},
+    dispose() {},
+  };
+  const materialContext = {
+    isDirty: false,
+    forceBindGroupCreation: false,
+    updateId: 1,
+    textures: {} as Record<string, { uniqueId: number }>,
+  };
+  (material as unknown as { _materialContext: unknown })._materialContext =
+    materialContext;
+  const sub = box.subMeshes[0];
+  const defines = new MaterialDefines();
+  defines.markAsProcessed();
+  let leftOverWrites = 0;
+  const fakeEffect = {
+    isReady: () => true,
+    _pipelineContext: { uniformBuffer: leftOver },
+    setFloat: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setFloat2: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setFloat3: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setFloat4: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setColor3: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setColor4: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setVector3: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setVector4: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setMatrix: () => {
+      leftOverWrites++;
+      leftOverAny._dataGeneration++;
+    },
+    setTexture: () => {},
+    bindUniformBuffer: () => {},
+    bindUniformBlock: () => {},
+    getUniformIndex: () => 0,
+  } as unknown as Effect;
+  sub.setEffect(fakeEffect, defines);
+  (sub._drawWrapper as unknown as Record<string, unknown>).drawContext =
+    drawContext;
+  (sub._drawWrapper as unknown as Record<string, unknown>).materialContext =
+    materialContext;
+
+  const origUpdateOwnerKeyed = leftOverAny._updateOwnerKeyed;
+  const buffersEqualSpy = vi.spyOn(leftOverAny, "_buffersEqual");
+  const lightBindSpy = vi.spyOn(light, "_bindLight").mockImplementation(() => {
+    (light as unknown as { _renderId: number })._renderId = scene.getRenderId();
+    (light as unknown as { _lastUseSpecular: boolean })._lastUseSpecular =
+      false;
+    drawContext.setBuffer("Light0", lightBuf);
+  });
+
+  const owner = createStaticMaterialFreeze(scene);
+  scene.onBeforeRenderObservable.notifyObservers(scene);
+  scene.onAfterRenderObservable.notifyObservers(scene);
+  expect(material.isFrozen).toBe(true);
+  expect(material.bindForSubMesh).not.toBe(
+    PBRBaseMaterial.prototype.bindForSubMesh,
+  );
+
+  const setFrame = (id: number) => {
+    (engine as unknown as { _frameId: number })._frameId = id;
+  };
+  // Frame 1 (cold): runs stock bind, writes leftOver uniforms, assigns slot 0.
+  scene.incrementRenderId();
+  setFrame(1);
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._slotByOwner.set(drawContext, 0);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(5);
+  expect(lightBindSpy).toHaveBeenCalledTimes(1);
+
+  // Frame 2 (steady): light already updated this frame -> 0 leftOver writes,
+  // 0 light._bindLight calls, 0 _buffersEqual scans, AND Scene UBO (which carries
+  // SeePlayer circle-of-dots uniforms) is still bound to the effect every draw.
+  const sceneUboBindSpy = vi.spyOn(
+    scene.getSceneUniformBuffer(),
+    "bindToEffect",
+  );
+  scene.incrementRenderId();
+  setFrame(2);
+  (light as unknown as { _renderId: number })._renderId = scene.getRenderId();
+  (light as unknown as { _lastUseSpecular: boolean })._lastUseSpecular = false;
+  leftOverWrites = 0;
+  lightBindSpy.mockClear();
+  buffersEqualSpy.mockClear();
+  sceneUboBindSpy.mockClear();
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBe(0);
+  expect(lightBindSpy).not.toHaveBeenCalled();
+  expect(buffersEqualSpy).not.toHaveBeenCalled();
+  expect(sceneUboBindSpy).toHaveBeenCalledTimes(1);
+
+  // Moving / changing a lamp on a new frame calls _bindLight once on the first
+  // frozen draw while still avoiding all leftOver uniform writes.
+  scene.incrementRenderId();
+  setFrame(20);
+  light.position.x = 5;
+  leftOverWrites = 0;
+  lightBindSpy.mockClear();
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBe(0);
+  expect(lightBindSpy).toHaveBeenCalledTimes(1);
+
+  // Switching a lamp off / changing light budget count immediately falls back.
+  scene.incrementRenderId();
+  setFrame(21);
+  light.setEnabled(false);
+  box.lightSources.length = 0;
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(5);
+  // Switching the lamp back on also falls back and binds the lamp again.
+  scene.incrementRenderId();
+  setFrame(22);
+  light.setEnabled(true);
+  box.lightSources.push(light);
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(5);
+
+  // Changing CabinBounce supply / darkRooms (power loss) immediately falls back.
+  scene.incrementRenderId();
+  setFrame(3);
+  playback.supply = 0.25;
+  playback.darkRooms = 1;
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(5);
+
+  // Damage / repair invalidation (unfreeze + mutate + refreeze, or invalidateStaticMaterials)
+  // clears the cached slot so new authored paint values always reach the GPU.
+  scene.incrementRenderId();
+  setFrame(23);
+  (light as unknown as { _renderId: number })._renderId = scene.getRenderId();
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBe(0);
+  material.unfreeze();
+  leftOverWrites = 0;
+  scene.incrementRenderId();
+  setFrame(24);
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(5);
+  material.freeze();
+  scene.incrementRenderId();
+  setFrame(25);
+  (light as unknown as { _renderId: number })._renderId = scene.getRenderId();
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(5);
+
+  // Quality toggles in F3 (shadowsEnabled / environmentIntensity) invalidate and refresh.
+  scene.incrementRenderId();
+  setFrame(26);
+  (light as unknown as { _renderId: number })._renderId = scene.getRenderId();
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBe(0);
+  scene.shadowsEnabled = false;
+  scene.environmentIntensity = 0.6;
+  scene.incrementRenderId();
+  setFrame(27);
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(5);
+  scene.shadowsEnabled = true;
+  scene.environmentIntensity = 1;
+  scene.incrementRenderId();
+  setFrame(28);
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(5);
+
+  // Next frame at the new supply value is back on the fast path.
+  scene.incrementRenderId();
+  setFrame(4);
+  (light as unknown as { _renderId: number })._renderId = scene.getRenderId();
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBe(0);
+
+  // Changing camera.minZ also falls back cleanly.
+  scene.incrementRenderId();
+  setFrame(5);
+  camera.minZ = 0.5;
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(5);
+
+  // Exposure, fog, and lost-device buffer replacement all fall back cleanly.
+  scene.incrementRenderId();
+  setFrame(6);
+  (light as unknown as { _renderId: number })._renderId = scene.getRenderId();
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBe(0);
+
+  scene.incrementRenderId();
+  setFrame(7);
+  scene.imageProcessingConfiguration.exposure = 1.4;
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(5);
+
+  scene.incrementRenderId();
+  setFrame(8);
+  (light as unknown as { _renderId: number })._renderId = scene.getRenderId();
+  scene.fogMode = Scene.FOGMODE_EXP;
+  scene.fogDensity = 0.02;
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(5);
+
+  scene.incrementRenderId();
+  setFrame(9);
+  (light as unknown as { _renderId: number })._renderId = scene.getRenderId();
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBe(0);
+
+  // Molded colorCurves stay on the fast path when steady and fall back when mutated.
+  const curves = new ColorCurves();
+  curves.globalSaturation = 10;
+  scene.imageProcessingConfiguration.colorCurves = curves;
+  scene.imageProcessingConfiguration.colorCurvesEnabled = true;
+  scene.resetCachedMaterial();
+  scene.incrementRenderId();
+  setFrame(10);
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(5);
+
+  scene.incrementRenderId();
+  setFrame(11);
+  (light as unknown as { _renderId: number })._renderId = scene.getRenderId();
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBe(0);
+
+  // Simulated device loss / buffer recreation invalidates cached slot immediately.
+  scene.incrementRenderId();
+  setFrame(12);
+  engine.onContextLostObservable.notifyObservers(engine);
+  leftOverWrites = 0;
+  material.bindForSubMesh(Matrix.Identity(), box, sub);
+  leftOverAny._updateOwnerKeyed(drawContext);
+  expect(leftOverWrites).toBeGreaterThan(5);
+
+  // Dispose restores stock bindForSubMesh and original _updateOwnerKeyed.
+  owner.dispose();
+  expect(material.bindForSubMesh).toBe(
+    PBRBaseMaterial.prototype.bindForSubMesh,
+  );
+  expect(leftOverAny._updateOwnerKeyed).toBe(origUpdateOwnerKeyed);
+  sub.setEffect(null);
   scene.dispose();
   engine.dispose();
 });
