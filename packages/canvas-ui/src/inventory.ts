@@ -114,6 +114,7 @@ import {
 import {
   bayRefusal,
   bayView,
+  bayFootprint,
   drawBay,
   hangsAt,
   layoutBays,
@@ -2418,13 +2419,13 @@ export function createInventoryUI(
           itemButton(
             state,
             stock,
-            body,
+            bay && view === "rack" ? bayFootprint(slot, bay, stock) : body,
             window,
             pending,
             !matches.has(stock.id),
             navigation,
             false,
-            true,
+            view !== "rack",
             bay && view === "rack" ? hangsAt(slot, bay) : undefined,
           );
           const hit = ui.hits.at(-1)!;
