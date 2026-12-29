@@ -249,7 +249,7 @@ export function helmTrigger() {
               return;
             }
             if (
-              /cooling down|travers|laser charging|weapon overheated/i.test(
+              /cooling down|travers|laser charging|plasma charging|weapon overheated/i.test(
                 String(err),
               )
             ) {

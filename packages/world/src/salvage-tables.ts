@@ -194,6 +194,9 @@ export const visibleSalvageContainerProjection = t.row(
     /** Only loose ore in the current pilot's reach. Never the contents of a crate. */
     oreRock: t.string(),
     looseKg: t.f64(),
+    pullPath: t.string(),
+    pullStartMicros: t.u64(),
+    pullNotice: t.string(),
   },
 );
 
@@ -208,3 +211,41 @@ export const visibleSalvageItemProjection = t.row("VisibleSalvageItemStatus", {
   quantity: t.u32(),
   grade: t.u8(),
 });
+
+/** Only active transfers. No inventory or ownership changes until collectPile. */
+export const salvageIntake = table(
+  {
+    name: "salvage_intake",
+    public: false,
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    salvageId: t.string().primaryKey(),
+    shipId: t.string(),
+    revision: t.u64(),
+    characterId: t.string(),
+    doorId: t.string(),
+    startMicros: t.u64(),
+    endMicros: t.u64(),
+    path: t.string(),
+    notice: t.string(),
+    transfer: t.string(),
+  },
+);
+
+/** Responsibility for returning one chamber to air, even after the last pull is gone. */
+export const salvageDoor = table(
+  {
+    name: "salvage_door",
+    public: false,
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    key: t.string().primaryKey(),
+    shipId: t.string(),
+    doorId: t.string(),
+    controllerId: t.string(),
+    revision: t.u64(),
+    closeMicros: t.u64(),
+  },
+);

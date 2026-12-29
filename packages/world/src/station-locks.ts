@@ -1,3 +1,5 @@
+import { deriveInterior } from "@sidereal/content/ship-prefab";
+import { openGaps } from "./surface-damage-tables";
 import { stationStaff } from "./station-staff";
 import {
   SenderError,
@@ -360,6 +362,34 @@ export function operateLock(
   if (after) showPanel(ctx, actor, after);
   else closePanel(ctx, actor.id);
 }
+
+// Closing a gap as a side effect of locking would skip the repair bill and
+// obstruction check. Match the boundaries protected by paneFor on future hits.
+function requireIntactWindows(
+  ctx: Context,
+  shipId: string,
+  lock: Lock,
+  action: string,
+) {
+  const gaps = openGaps(ctx.db, shipId);
+  if (!gaps.length) return;
+  const broken = (room: string | null) =>
+    gaps.some((g) => g.roomA === room || g.roomB === room);
+  if (action === "Mark private") {
+    if (!broken(lock.room)) return;
+  } else {
+    const binding = shipPrefabBinding(ctx.db, shipId);
+    const door = binding?.logic?.doors.find((d) => d.deviceId === lock.localId);
+    if (!binding || !door) return deny("No such control here");
+    const edge = deriveInterior(binding.doc, 0, binding.catalog).doors.find(
+      (d) => d.id === door.doorId,
+    );
+    if (!edge) return deny("No such control here");
+    if (!edge.rooms.some(broken)) return;
+  }
+  return deny("Repair the broken glass before restricting access");
+}
+
 function useControl(
   ctx: Context,
   actor: Actor,
@@ -389,6 +419,12 @@ function useControl(
     { action } = args,
     station = actor.shipId;
   if (lock.property) {
+    if (
+      lock.kind === "door" &&
+      (action === "Mark private" ||
+        (modes.includes(action) && action !== "Open"))
+    )
+      requireIntactWindows(ctx, station, lock, action);
     const old = ctx.db.propertyLock.id.find(target);
     const set = (mode: string, grade: number) => {
       const row = { id: target, mode, grade };

@@ -140,6 +140,14 @@ test("machines of a room move and shine while they run, and rest when they are o
   // The first two machines of the plan are its first two reactors.
   expect(Math.max(...row(0))).toBe(0);
   expect(Math.max(...row(1))).toBeGreaterThan(80);
+  // Neighbours in sync can share the lamp calculation. Changing the load
+  // alone must separate them, even with time and speed held fixed.
+  expect(row(1)).toEqual(row(2));
+  machines.update(
+    [{ deviceId: "reactor-2", stationId: input.id, running: true, load: 1 }],
+    { dt: 0, dark: new Set(), still: true },
+  );
+  expect(row(1)).not.toEqual(row(2));
   machines.dispose();
   scene.getEngine().dispose();
 });

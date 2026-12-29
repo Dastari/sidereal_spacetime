@@ -16,6 +16,7 @@
  * responsible for permission, revision and live-state checks. Deterministic
  * and bounded; inputs are never mutated.
  */
+import { capacitorPulseJ } from "@sidereal/content/pulse-power";
 import { shipAmmoItemId } from "@sidereal/content/ship-ammunition";
 import { ammoCapacity, ammoStore } from "./ship-ammo-store";
 import { gunPowerLack, withMount } from "./mount-draw";
@@ -1185,15 +1186,14 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
         `${cls} magazines feed ${feed} rounds/s, weapons use ${r2(need)}`,
       );
   }
-  const pulseKj = sum(weapons, (r) => r.d.weapon!.capacitorKjPerShot);
-  if (pulseKj > capacitorKj + 1e-9)
+  const peaks = weapons.filter(({ d }) => capacitorPulseJ(d) > 0);
+  const pulseKj = sum(peaks, ({ d }) => capacitorPulseJ(d) / 1000);
+  if (capacitorKj > 0 && pulseKj > capacitorKj + 1e-9)
     issue(
-      "error",
+      "warning",
       "capacitor-too-small",
-      weapons
-        .filter((r) => r.d.weapon!.capacitorKjPerShot > 0)
-        .map((r) => r.p.id),
-      `Pulse weapons need ${pulseKj} kJ of capacitors, ${capacitorKj} installed`,
+      peaks.map((r) => r.p.id),
+      `One volley uses ${r2(pulseKj)} kJ, capacitors hold ${r2(capacitorKj)} kJ. The grid supplies the remainder.`,
     );
 
   // Defense.

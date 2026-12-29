@@ -29,4 +29,7 @@ export default __t.row({
   pullSeconds: __t.f64().name("pull_seconds"),
   oreRock: __t.string().name("ore_rock"),
   looseKg: __t.f64().name("loose_kg"),
+  pullPath: __t.string().name("pull_path"),
+  pullStartMicros: __t.u64().name("pull_start_micros"),
+  pullNotice: __t.string().name("pull_notice"),
 });
