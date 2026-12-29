@@ -1,3 +1,4 @@
+import { cleanMarks } from "./surface-damage";
 import { updatePart } from "./ship-parts-kept";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import {
@@ -42,7 +43,10 @@ export function repairMount(
       revision: damaged.revision + 1n,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
-  } else db.shipComponentDamage.id.delete(row.id);
+  } else {
+    db.shipComponentDamage.id.delete(row.id);
+    cleanMarks(db, shipId, (m) => m.targetId === row.objectId);
+  }
   noteShipWounds(ctx, shipId);
   const binding = db.constructionFlightBinding.shipId.find(shipId);
   if (binding) {

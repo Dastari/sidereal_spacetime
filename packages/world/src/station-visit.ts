@@ -35,6 +35,7 @@ export type StationReadContext = {
     Partial<
       Pick<
         Db,
+        | "surfaceDamage"
         | "stationPlanHost"
         | "stationVisit"
         | "stationSight"

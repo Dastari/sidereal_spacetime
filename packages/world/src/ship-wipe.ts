@@ -87,6 +87,8 @@ export const WIPED_SHIP_TABLES = [
   "skillPact",
   "gunOvercharge",
   "emergencyPower",
+  "surfaceDamage",
+  "hullMarksShown",
   "shipVoxelDamage",
   "shipPieceShed",
   "scrapPending",

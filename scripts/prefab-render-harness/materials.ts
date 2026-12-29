@@ -268,7 +268,7 @@ async function start() {
     board(place: readonly [number, number, number], tilt = 0.6) {
       const [ship] = ships(),
         { store, paint } = ship!,
-        first = store.takeParts(3)!,
+        own = [0, 1, 2].map(() => store.takePart()),
         [x0, y0, z0] = [-1.85, 1.07, 0];
       const colours: Partial<
           Record<SurfaceMaterialId, [number, number, number]>
@@ -340,7 +340,7 @@ async function start() {
               first: store.nearest(paint, c),
               second: store.nearest(paint, c2),
               paint,
-              part: first + state,
+              part: own[state]!,
             },
           );
         };
@@ -379,8 +379,8 @@ async function start() {
         if (light.includedOnlyMeshes.includes(like))
           light.includedOnlyMeshes = [...light.includedOnlyMeshes, mesh];
       moldedLightRig(scene).include([mesh]);
-      store.set(first + 1, { worn: 1, rust: 0.7 });
-      store.set(first + 2, looks.wet!);
+      store.set(own[1]!, { worn: 1, rust: 0.7 });
+      store.set(own[2]!, looks.wet!);
       store.send();
     },
   };

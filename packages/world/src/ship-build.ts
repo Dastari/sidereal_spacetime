@@ -1,3 +1,4 @@
+import { deductBrokenGlass, rebindSurfaces } from "./surface-damage";
 import { removeItem } from "./ship-ammo-stores";
 import { fittedExtinguisher } from "@sidereal/sim/ship-fire";
 import { noteShot } from "./ship-shots-told";
@@ -83,6 +84,7 @@ import { ammoStore, ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
 import { mountSlotKey } from "@sidereal/sim/ship-mounts";
 import {
   changesNothing,
+  sameRooms,
   shipOrder,
   type ShipOrder,
 } from "@sidereal/sim/ship-order";
@@ -726,8 +728,10 @@ export function rebuild(
           ["shipInventoryGrant", "shipId"],
         ] as const)),
   ] as const)
-    for (const row of rowsOf(db, table, column, S))
+    for (const row of rowsOf(db, table, column, S)) {
+      if (table === "surfaceDamage") continue;
       (db[table] as unknown as { delete(row: Row): boolean }).delete(row);
+    }
   const built = installPrefabShip(
     ctx,
     actor,
@@ -764,6 +768,7 @@ export function rebuild(
     db.constructionFlightBinding.shipId.find(S)?.lifecycle !== "active"
   )
     throw Error("The changed ship is not the same ship");
+  rebindSurfaces(ctx, S, design, catalog, sameRooms(design, after));
   if (isOwnStation(db, S)) followRevision(ctx, next);
   settleBuiltJumpDrive(ctx, S, design, after);
   if (row.revision <= ship.revision)
@@ -972,6 +977,7 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
     contentsOf(ctx, shipId),
   );
   let back: Record<string, number> = { ...quote.back, ...rounds };
+  deductBrokenGlass(db, shipId, design, after, catalog, back);
   const [short] = quote.missing;
   if (short) fail(`The shops do not have enough: ${short.name}`);
   const credits = BigInt(quote.credits);

@@ -122,6 +122,8 @@ interface Bank {
   prints?: ReturnType<typeof attachPrints>;
   structure?: ShipStructureView;
   stop?: () => void;
+  /** All lamps that stand still, in one mesh (#2969). */
+  lamps?: ReturnType<ShipSurfaces["joinLamps"]>;
 }
 export interface AuthoredTemplateView {
   banks: Bank[];
@@ -534,6 +536,7 @@ export async function buildAuthoredTemplateView(
     for (const b of banks) {
       if (borrowed.has(b)) continue;
       b.stop?.();
+      b.lamps?.dispose();
       b.lights.dispose();
       b.structure?.dispose();
       b.loaded.dispose();
@@ -1390,6 +1393,10 @@ export async function buildAuthoredTemplateView(
         }
     };
     applyTheme(options.theme, true);
+    // Now each lamp has its place, its light and its colour.
+    for (const bank of banks)
+      if (bank.tag === "deck" && !borrowed.has(bank))
+        bank.lamps = surfaces?.joinLamps(bank.loaded.meshes, options.playback);
     return {
       plan,
       layered,
