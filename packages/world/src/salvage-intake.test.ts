@@ -16,11 +16,17 @@ import {
   worldToShip,
 } from "@sidereal/sim/eva";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
-import { shipLogicModel } from "@sidereal/sim/ship-logic-model";
+import {
+  inChamber,
+  inDoorway,
+  shipLogicModel,
+} from "@sidereal/sim/ship-logic-model";
 import {
   blocked,
+  pullPosition,
   receivingDoor,
   routeAround,
+  type PullPath,
 } from "@sidereal/sim/salvage-route";
 import * as world from "./index";
 import { createWorldTestContext } from "./module-test-harness";
@@ -62,6 +68,7 @@ import {
 } from "./ship-logic";
 import {
   deliverFreight,
+  releaseIntake,
   stepSalvageDoors,
   intakePosition,
 } from "./salvage-intake";
@@ -1940,6 +1947,665 @@ test(
           hullSurfaceAt(
             binding.eva,
             worldToShip(shipMotionOf(db, shipId)!, [pile.x, pile.y]),
+          ),
+        ).toBeUndefined();
+      },
+    );
+  },
+);
+
+test(
+  "proven case: unsuited guest entering hold at s=0 of inside keeps parcel 2.6 m outside and finishes return_air",
+  { timeout: 60000 },
+  () => {
+    const w = createWorldTestContext(),
+      { harness } = w,
+      { db } = harness;
+    const pin = SHIP_PLAN_PINS.find(
+      (p) => p.prefabId === "fed.l.bastion-plan",
+    )!;
+    w.configureStarterPrefab(pin);
+    const alice = w.connectDevPlayer("proven-owner"),
+      { shipId, characterId } = w.enterPlayer(alice, "Alice");
+    const bob = w.connectDevPlayer("proven-guest"),
+      guest = w.enterPlayer(bob, "Bob");
+    w.stepWorldTicks(2);
+    // Board Bob as an unsuited passenger onto Alice's Bastion (outside the hold initially).
+    const pose0 = shipMotionOf(db, shipId)!;
+    harness.withReducerTx(bob.auth, (ctx) =>
+      saveShipMotion(ctx.db, {
+        ...shipMotionOf(ctx.db, guest.shipId)!,
+        systemId: pose0.systemId,
+        x: pose0.x + 30,
+        y: pose0.y + 30,
+      }),
+    );
+    harness.withReducerTx(alice.auth, (ctx) =>
+      world.grantShipPassenger(ctx, {
+        shipId,
+        granteeId: guest.characterId,
+        expectedInstanceRevision:
+          ctx.db.constructionInstance.id.find(shipId)!.revision,
+        expectedFlightRevision:
+          ctx.db.constructionFlightBinding.shipId.find(shipId)!.revision,
+        durationSeconds: 3600,
+        operationId: "proven-invite",
+      }),
+    );
+    const grant = [
+      ...db.constructionPassengerGrant.by_grantee.filter(bob.identity),
+    ][0]!;
+    const place = db.constructionLocation.characterId.find(guest.characterId)!;
+    harness.withReducerTx(bob.auth, (ctx) =>
+      world.boardShipPassenger(ctx, {
+        grantId: grant.id,
+        expectedGrantRevision: grant.revision,
+        expectedVisitId: place.visitId,
+        expectedLocationRevision: place.revision,
+        expectedAdmissionRevision: ctx.db.worldAdmission.characterId.find(
+          guest.characterId,
+        )!.revision,
+        operationId: "proven-board",
+      }),
+    );
+    const seat = db.station.shipId.find(shipId)!;
+    harness.withReducerTx(alice.auth, (ctx) => {
+      world.claimInputControl(ctx, {});
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(characterId)!,
+        localX: seat.localX,
+        localY: seat.localY,
+      });
+    });
+    const flight = [
+      ...world.ownAuthoredFlights(harness.viewContext(alice.auth)),
+    ].find((row) => row.shipId === shipId)!;
+    harness.withReducerTx(alice.auth, (ctx) =>
+      world.enterAuthoredPilot(ctx, {
+        stationId: flight.stationId,
+        expectedStationRevision: flight.stationRevision,
+        operationId: "proven-seat",
+      }),
+    );
+    harness.withReducerTx(w.operatorAuth, (ctx) =>
+      applyShipJumpDriveConfig(ctx, {
+        shipId,
+        installed: true,
+        tankSize: "large",
+      }),
+    );
+    w.stepWorldTicks(6);
+
+    const binding = shipPrefabBinding(db, shipId)!;
+    const chamber = binding.logic!.chambers.find((c) => c.room === "hold")!;
+    const entry = binding.eva.entries.find((e) => e.id === "hold-outer")!;
+
+    withEconomyFactors(
+      { "setting:salvage-route:enabled": { price: 2 } },
+      () => {
+        const pose = shipMotionOf(db, shipId)!;
+        const [x, y] = shipToWorld(pose, [-30, 0]);
+        const pileId = harness.withReducerTx(alice.auth, (ctx) => {
+          layScrap(
+            ctx,
+            {
+              sourceId: "proven-ore",
+              systemId: pose.systemId,
+              x,
+              y,
+              sourceName: "Ore",
+              theme: "",
+              debris: "hull:100",
+            },
+            { "iron-ingot": 1 },
+            24,
+          );
+          const pile = [...ctx.db.salvageContainer.iter()].find(
+            (p) => p.sourceId === "proven-ore",
+          )!;
+          world.collectSalvage(ctx, { shipId, salvageId: pile.id });
+          return pile.id;
+        });
+
+        // Advance until the exact tick phase === "inside" begins (s = 0, still 2.6 m outside).
+        let startedInside = false;
+        for (let i = 0; i < 400; i++) {
+          w.stepShipPowerTicks(1, 50_000n);
+          harness.withReducerTx(w.operatorAuth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageBeams(ctx);
+          });
+          const r = db.salvageIntake.salvageId.find(pileId);
+          if (r && (JSON.parse(r.path) as PullPath).phase === "inside") {
+            startedInside = true;
+            break;
+          }
+        }
+        expect(startedInside).toBe(true);
+        const routeAtStart = db.salvageIntake.salvageId.find(pileId)!;
+        const now0 = harness.clock.now().microsSinceUnixEpoch;
+        const drawn0 = intakePosition(
+          routeAtStart,
+          shipMotionOf(db, shipId)!,
+          now0,
+        );
+        const local0 = worldToShip(shipMotionOf(db, shipId)!, drawn0);
+        expect(inChamber(chamber, local0)).toBe(false);
+        expect(hullSurfaceAt(binding.eva, local0)).toBeUndefined();
+
+        // Unsuited guest walks into Bastion's hold at s = 0 of "inside".
+        const holdMid: P2 = [
+          (chamber.bounds[0] + chamber.bounds[2]) / 2,
+          (chamber.bounds[1] + chamber.bounds[3]) / 2,
+        ];
+        harness.withReducerTx(w.operatorAuth, (ctx) => {
+          saveCharacter(ctx, {
+            ...ctx.db.character.id.find(guest.characterId)!,
+            localX: holdMid[0],
+            localY: holdMid[1],
+          });
+        });
+
+        // Next tick: return_air starts, beam drops; parcel MUST stay outside at drawn place.
+        harness.withReducerTx(w.operatorAuth, (ctx) => {
+          stepSalvageDoors(ctx);
+          stepShipLogic(ctx);
+          stepShipSalvageBeams(ctx);
+        });
+
+        expect(db.salvageIntake.salvageId.find(pileId)).toBeNull();
+        expect(db.salvageContainer.id.find("floor:" + pileId)).toBeNull();
+        const outsidePile = db.salvageContainer.id.find(pileId)!;
+        expect(outsidePile).toBeTruthy();
+        expect(outsidePile.shipId).toBe("");
+        expect(
+          Math.hypot(outsidePile.x - drawn0[0], outsidePile.y - drawn0[1]),
+        ).toBeLessThanOrEqual(0.5);
+        // Outside the door (~2.6 m from hatch), strictly clear of the hull.
+        const savedLocal = worldToShip(shipMotionOf(db, shipId)!, [
+          outsidePile.x,
+          outsidePile.y,
+        ]);
+        expect(hullSurfaceAt(binding.eva, savedLocal)).toBeUndefined();
+        expect(
+          Math.hypot(
+            savedLocal[0] - entry.hatch[0],
+            savedLocal[1] - entry.hatch[1],
+          ),
+        ).toBeGreaterThan(2);
+        // Goods neither lost nor doubled.
+        expect(
+          [
+            ...db.inventoryItem.by_container.filter(outsidePile.containerId),
+          ].reduce((sum, it) => sum + it.quantity, 0),
+        ).toBe(1);
+
+        // return_air finishes cleanly and restores hold to pressurised.
+        for (let i = 0; i < 40; i++) {
+          w.stepShipPowerTicks(1, 500_000n);
+          harness.withReducerTx(w.operatorAuth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageBeams(ctx);
+          });
+          const lock = logicDeviceState(db, binding, chamber.controllerId);
+          if (
+            lock?.kind === "airlock-controller" &&
+            lock.phase === "pressurised"
+          )
+            break;
+        }
+        expect(
+          logicDeviceState(db, binding, chamber.controllerId),
+        ).toMatchObject({ phase: "pressurised" });
+      },
+    );
+  },
+);
+
+test(
+  "break-off in the doorway finishes inside when open (moving off the doorway before closing) and stays outside when closed",
+  { timeout: 60000 },
+  () => {
+    const w = createWorldTestContext(),
+      { harness } = w,
+      { db } = harness;
+    const pin = SHIP_PLAN_PINS.find(
+      (p) => p.prefabId === "fed.l.bastion-plan",
+    )!;
+    w.configureStarterPrefab(pin);
+    const alice = w.connectDevPlayer("doorway-owner"),
+      { shipId, characterId } = w.enterPlayer(alice, "Alice");
+    const bob = w.connectDevPlayer("doorway-guest"),
+      guest = w.enterPlayer(bob, "Bob");
+    w.stepWorldTicks(2);
+    const pose0 = shipMotionOf(db, shipId)!;
+    harness.withReducerTx(bob.auth, (ctx) =>
+      saveShipMotion(ctx.db, {
+        ...shipMotionOf(ctx.db, guest.shipId)!,
+        systemId: pose0.systemId,
+        x: pose0.x + 30,
+        y: pose0.y + 30,
+      }),
+    );
+    harness.withReducerTx(alice.auth, (ctx) =>
+      world.grantShipPassenger(ctx, {
+        shipId,
+        granteeId: guest.characterId,
+        expectedInstanceRevision:
+          ctx.db.constructionInstance.id.find(shipId)!.revision,
+        expectedFlightRevision:
+          ctx.db.constructionFlightBinding.shipId.find(shipId)!.revision,
+        durationSeconds: 3600,
+        operationId: "doorway-invite",
+      }),
+    );
+    const grant = [
+      ...db.constructionPassengerGrant.by_grantee.filter(bob.identity),
+    ][0]!;
+    const place = db.constructionLocation.characterId.find(guest.characterId)!;
+    harness.withReducerTx(bob.auth, (ctx) =>
+      world.boardShipPassenger(ctx, {
+        grantId: grant.id,
+        expectedGrantRevision: grant.revision,
+        expectedVisitId: place.visitId,
+        expectedLocationRevision: place.revision,
+        expectedAdmissionRevision: ctx.db.worldAdmission.characterId.find(
+          guest.characterId,
+        )!.revision,
+        operationId: "doorway-board",
+      }),
+    );
+    const seat = db.station.shipId.find(shipId)!;
+    harness.withReducerTx(alice.auth, (ctx) => {
+      world.claimInputControl(ctx, {});
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(characterId)!,
+        localX: seat.localX,
+        localY: seat.localY,
+      });
+    });
+    const flight = [
+      ...world.ownAuthoredFlights(harness.viewContext(alice.auth)),
+    ].find((row) => row.shipId === shipId)!;
+    harness.withReducerTx(alice.auth, (ctx) =>
+      world.enterAuthoredPilot(ctx, {
+        stationId: flight.stationId,
+        expectedStationRevision: flight.stationRevision,
+        operationId: "doorway-seat",
+      }),
+    );
+    w.stepWorldTicks(6);
+
+    const binding = shipPrefabBinding(db, shipId)!;
+    const chamber = binding.logic!.chambers.find((c) => c.room === "hold")!;
+    const door = binding.logic!.doors.find((d) => d.doorId === "hold-outer")!;
+
+    withEconomyFactors(
+      { "setting:salvage-route:enabled": { price: 2 } },
+      () => {
+        const pose = shipMotionOf(db, shipId)!;
+        const [x, y] = shipToWorld(pose, [-30, 0]);
+        const pileId = harness.withReducerTx(alice.auth, (ctx) => {
+          layScrap(
+            ctx,
+            {
+              sourceId: "doorway-open-ore",
+              systemId: pose.systemId,
+              x,
+              y,
+              sourceName: "Ore",
+              theme: "",
+              debris: "hull:100",
+            },
+            { "iron-ingot": 1 },
+            24,
+          );
+          const pile = [...ctx.db.salvageContainer.iter()].find(
+            (p) => p.sourceId === "doorway-open-ore",
+          )!;
+          world.collectSalvage(ctx, { shipId, salvageId: pile.id });
+          return pile.id;
+        });
+
+        // Advance in 50 ms steps until the drawn place is inside hold-outer's doorway while open.
+        let inOpenDoorway = false;
+        for (let i = 0; i < 400; i++) {
+          w.stepShipPowerTicks(1, 50_000n);
+          harness.withReducerTx(w.operatorAuth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageBeams(ctx);
+          });
+          const r = db.salvageIntake.salvageId.find(pileId);
+          if (!r) continue;
+          const p = JSON.parse(r.path) as PullPath;
+          if (p.phase !== "inside") continue;
+          const now = harness.clock.now().microsSinceUnixEpoch;
+          const at = pullPosition(p.points, Number(now - r.startMicros) / 1e6);
+          if (
+            inDoorway(door, at, 0.5) &&
+            logicDoorOpen(db, binding, "hold-outer") === true
+          ) {
+            inOpenDoorway = true;
+            break;
+          }
+        }
+        expect(inOpenDoorway).toBe(true);
+
+        // Unsuited guest enters hold while the parcel is in the open doorway.
+        // Door must NOT close through the parcel: parcel moves inside first, then return_air proceeds.
+        harness.withReducerTx(w.operatorAuth, (ctx) => {
+          saveCharacter(ctx, {
+            ...ctx.db.character.id.find(guest.characterId)!,
+            localX: 7,
+            localY: -9,
+          });
+        });
+        harness.withReducerTx(w.operatorAuth, (ctx) => {
+          stepSalvageDoors(ctx);
+          stepShipLogic(ctx);
+          stepShipSalvageBeams(ctx);
+        });
+
+        // Exterior pile gone; staged on a free floor spot inside hold, clear of the doorway.
+        expect(db.salvageContainer.id.find(pileId)).toBeNull();
+        const landed = db.salvageContainer.id.find("floor:" + pileId)!;
+        expect(landed).toBeTruthy();
+        expect(landed.shipId).toBe(shipId);
+        expect(inChamber(chamber, [landed.x, landed.y])).toBe(true);
+        expect(inDoorway(door, [landed.x, landed.y], 0.5)).toBe(false);
+        // return_air already started closing the door (not stuck open in vacuum).
+        expect(logicDoorOpen(db, binding, "hold-outer")).toBe(false);
+        for (let i = 0; i < 40; i++) {
+          w.stepShipPowerTicks(1, 500_000n);
+          harness.withReducerTx(w.operatorAuth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageBeams(ctx);
+          });
+          const lock = logicDeviceState(db, binding, chamber.controllerId);
+          if (
+            lock?.kind === "airlock-controller" &&
+            lock.phase === "pressurised"
+          )
+            break;
+        }
+        expect(
+          logicDeviceState(db, binding, chamber.controllerId),
+        ).toMatchObject({ phase: "pressurised" });
+
+        // Part 2: doorway break-off while hold-outer is NOT open -> stays outside clear of hull.
+        const closedPileId = harness.withReducerTx(alice.auth, (ctx) => {
+          layScrap(
+            ctx,
+            {
+              sourceId: "doorway-closed-ore",
+              systemId: pose.systemId,
+              x,
+              y,
+              sourceName: "Ore",
+              theme: "",
+              debris: "hull:100",
+            },
+            { "iron-ingot": 1 },
+            24,
+          );
+          const pile = [...ctx.db.salvageContainer.iter()].find(
+            (p) => p.sourceId === "doorway-closed-ore",
+          )!;
+          const now = ctx.timestamp.microsSinceUnixEpoch;
+          ctx.db.salvageIntake.insert({
+            shipId,
+            salvageId: pile.id,
+            characterId,
+            doorId: "hold-outer",
+            revision: binding.revision,
+            startMicros: now,
+            endMicros: now + 1_000_000n,
+            notice: "",
+            path: JSON.stringify({
+              shipId,
+              doorId: "hold-outer",
+              mountId: "tractor",
+              kind: "beam",
+              phase: "inside",
+              points: [
+                { x: door.center[0], y: door.center[1], h: 1, s: 0 },
+                { x: 7, y: -9, h: 1, s: 1 },
+              ],
+            }),
+            transfer: "",
+          });
+          releaseIntake(ctx, pile.id);
+          return pile.id;
+        });
+        expect(db.salvageContainer.id.find("floor:" + closedPileId)).toBeNull();
+        const keptOutside = db.salvageContainer.id.find(closedPileId)!;
+        expect(keptOutside.shipId).toBe("");
+        const outLocal = worldToShip(shipMotionOf(db, shipId)!, [
+          keptOutside.x,
+          keptOutside.y,
+        ]);
+        expect(hullSurfaceAt(binding.eva, outLocal)).toBeUndefined();
+        expect(inDoorway(door, outLocal, 0.5)).toBe(false);
+      },
+    );
+  },
+);
+
+test(
+  "break-off inside the hold finishes onto the nearest reachable floor spot, triggers return_air on the last drive-side spot, and respects stow permission",
+  { timeout: 60000 },
+  () => {
+    const w = createWorldTestContext(),
+      { harness } = w,
+      { db } = harness;
+    const pin = SHIP_PLAN_PINS.find(
+      (p) => p.prefabId === "fed.l.bastion-plan",
+    )!;
+    w.configureStarterPrefab(pin);
+    const alice = w.connectDevPlayer("inside-owner"),
+      { shipId, characterId } = w.enterPlayer(alice, "Alice");
+    const bob = w.connectDevPlayer("inside-buyer"),
+      buyer = w.enterPlayer(bob, "Bob");
+    w.stepWorldTicks(2);
+    const seat = db.station.shipId.find(shipId)!;
+    harness.withReducerTx(alice.auth, (ctx) => {
+      world.claimInputControl(ctx, {});
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(characterId)!,
+        localX: seat.localX,
+        localY: seat.localY,
+      });
+    });
+    const flight = [
+      ...world.ownAuthoredFlights(harness.viewContext(alice.auth)),
+    ].find((row) => row.shipId === shipId)!;
+    harness.withReducerTx(alice.auth, (ctx) =>
+      world.enterAuthoredPilot(ctx, {
+        stationId: flight.stationId,
+        expectedStationRevision: flight.stationRevision,
+        operationId: "inside-seat",
+      }),
+    );
+    harness.withReducerTx(w.operatorAuth, (ctx) =>
+      applyShipJumpDriveConfig(ctx, {
+        shipId,
+        installed: true,
+        tankSize: "large",
+      }),
+    );
+    w.stepWorldTicks(6);
+
+    const binding = shipPrefabBinding(db, shipId)!;
+    const chamber = binding.logic!.chambers.find((c) => c.room === "hold")!;
+    const door = binding.logic!.doors.find((d) => d.doorId === "hold-outer")!;
+    const deckId = [...db.constructionDeck.by_instance.filter(shipId)][0]!.id;
+
+    // Pre-fill 3 of the 4 drive-side staging spots so the incoming parcel takes the last spot.
+    const pose = shipMotionOf(db, shipId)!;
+    const preSpots: P2[] = [];
+    for (let k = 0; k < 3; k++) {
+      harness.withReducerTx(w.operatorAuth, (ctx) => {
+        const spot = floorPlace(ctx, binding, chamber)!;
+        preSpots.push(spot.at);
+        const [sx, sy] = shipToWorld(pose, [-25 - k, 0]);
+        layScrap(
+          ctx,
+          {
+            sourceId: `pre-fill-${k}`,
+            systemId: pose.systemId,
+            x: sx,
+            y: sy,
+            sourceName: "Ore",
+            theme: "",
+            debris: "hull:100",
+          },
+          { "iron-ingot": 1 },
+          24,
+        );
+        const p = [...ctx.db.salvageContainer.iter()].find(
+          (r) => r.sourceId === `pre-fill-${k}`,
+        )!;
+        stageParcel(ctx, p.id, shipId, deckId, spot.at);
+      });
+    }
+
+    withEconomyFactors(
+      { "setting:salvage-route:enabled": { price: 2 } },
+      () => {
+        const [x, y] = shipToWorld(pose, [-30, 0]);
+        const pileId = harness.withReducerTx(alice.auth, (ctx) => {
+          layScrap(
+            ctx,
+            {
+              sourceId: "inside-break-ore",
+              systemId: pose.systemId,
+              x,
+              y,
+              sourceName: "Ore",
+              theme: "",
+              debris: "hull:100",
+            },
+            { "iron-ingot": 1 },
+            24,
+          );
+          const pile = [...ctx.db.salvageContainer.iter()].find(
+            (p) => p.sourceId === "inside-break-ore",
+          )!;
+          world.collectSalvage(ctx, { shipId, salvageId: pile.id });
+          return pile.id;
+        });
+
+        // Advance until the parcel is clearly inside the hold (past hold-outer's doorway).
+        let insideHold = false;
+        for (let i = 0; i < 400; i++) {
+          w.stepShipPowerTicks(1, 50_000n);
+          harness.withReducerTx(w.operatorAuth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageBeams(ctx);
+          });
+          const r = db.salvageIntake.salvageId.find(pileId);
+          if (!r) continue;
+          const p = JSON.parse(r.path) as PullPath;
+          if (p.phase !== "inside") continue;
+          const now = harness.clock.now().microsSinceUnixEpoch;
+          const at = pullPosition(p.points, Number(now - r.startMicros) / 1e6);
+          if (inChamber(chamber, at) && !inDoorway(door, at, 0.5)) {
+            insideHold = true;
+            break;
+          }
+        }
+        expect(insideHold).toBe(true);
+
+        // Break off by leaving the pilot seat while inside the hold.
+        harness.withReducerTx(alice.auth, (ctx) => {
+          world.leaveAuthoredPilot(ctx, {});
+        });
+        harness.withReducerTx(w.operatorAuth, (ctx) => {
+          stepShipSalvageBeams(ctx);
+        });
+
+        // Staged onto the last free drive-side spot inside hold, reachable on foot.
+        expect(db.salvageContainer.id.find(pileId)).toBeNull();
+        const landed = db.salvageContainer.id.find("floor:" + pileId)!;
+        expect(landed).toBeTruthy();
+        expect(landed.shipId).toBe(shipId);
+        expect(inChamber(chamber, [landed.x, landed.y])).toBe(true);
+        expect(inDoorway(door, [landed.x, landed.y], 0.5)).toBe(false);
+        // Distinct from the 3 pre-filled spots and reachable on foot.
+        for (const s of preSpots) {
+          expect(
+            Math.hypot(landed.x - s[0], landed.y - s[1]),
+          ).toBeGreaterThanOrEqual(0.9);
+        }
+        expect(
+          [...db.inventoryItem.by_container.filter(landed.containerId)].reduce(
+            (sum, it) => sum + it.quantity,
+            0,
+          ),
+        ).toBe(1);
+        // Immediate return_air fired because the last drive-side spot filled!
+        expect(logicDoorOpen(db, binding, "hold-outer")).toBe(false);
+
+        // Part 2: if the ship was sold (owner no longer allowed to stow), break-off inside
+        // must NOT finish into the new owner's hold — it places the pile outside instead.
+        const soldPileId = harness.withReducerTx(w.operatorAuth, (ctx) => {
+          ctx.db.ship.id.update({
+            ...ctx.db.ship.id.find(shipId)!,
+            owner: bob.identity,
+          });
+          layScrap(
+            ctx,
+            {
+              sourceId: "sold-inside-ore",
+              systemId: pose.systemId,
+              x,
+              y,
+              sourceName: "Ore",
+              theme: "",
+              debris: "hull:100",
+            },
+            { "iron-ingot": 1 },
+            24,
+          );
+          const p = [...ctx.db.salvageContainer.iter()].find(
+            (r) => r.sourceId === "sold-inside-ore",
+          )!;
+          const now = ctx.timestamp.microsSinceUnixEpoch;
+          ctx.db.salvageIntake.insert({
+            shipId,
+            salvageId: p.id,
+            characterId,
+            doorId: "hold-outer",
+            revision: binding.revision,
+            startMicros: now,
+            endMicros: now + 1_000_000n,
+            notice: "",
+            path: JSON.stringify({
+              shipId,
+              doorId: "hold-outer",
+              mountId: "tractor",
+              kind: "beam",
+              phase: "inside",
+              points: [{ x: 7, y: -9, h: 1, s: 0 }],
+            }),
+            transfer: "",
+          });
+          releaseIntake(ctx, p.id);
+          return p.id;
+        });
+        expect(buyer.characterId).toBeTruthy();
+        expect(db.salvageContainer.id.find("floor:" + soldPileId)).toBeNull();
+        const ejected = db.salvageContainer.id.find(soldPileId)!;
+        expect(ejected.shipId).toBe("");
+        expect(
+          hullSurfaceAt(
+            binding.eva,
+            worldToShip(shipMotionOf(db, shipId)!, [ejected.x, ejected.y]),
           ),
         ).toBeUndefined();
       },

@@ -10,7 +10,12 @@ import {
   walkRouteOnDeck,
   PREFAB_DECK_ID,
 } from "@sidereal/sim/prefab-construction";
-import { inDoorway, type LogicChamber } from "@sidereal/sim/ship-logic-model";
+import {
+  inChamber,
+  inDoorway,
+  type LogicChamber,
+} from "@sidereal/sim/ship-logic-model";
+import { deckRouteGroups } from "@sidereal/sim/ship-furnishings";
 import type { InnerDoor } from "@sidereal/sim/salvage-route";
 import type { P2 } from "@sidereal/sim/eva";
 import type world from "./index";
@@ -235,27 +240,20 @@ function staticChamberSpots(
   return result;
 }
 
-/** A movable obstruction (undefined) can clear. If even the empty
- * deck has no place (null), hand each parcel through the lock alone. */
-export function floorPlace(
+function freeChecker(
   ctx: Context,
-  b: ShipPrefabBinding,
-  chamber: LogicChamber,
-  check?: FloorPlace,
-  knownFrame?: DeckCollisionFrame,
-): FloorPlace | null | undefined {
-  const { shipId } = b,
-    { db } = ctx;
-  const frame = knownFrame ?? deckFrame(ctx, shipId);
-  if (!frame) return;
-  const { deckId } = frame;
+  shipId: string,
+  deckId: string,
+  ownFloor?: FloorPlace,
+) {
+  const { db } = ctx;
   const cargo = [...db.salvageContainer.by_ship.filter(shipId)].filter(
     (p) => p.deckId === deckId,
   );
   const crew = [...db.character.by_ship.filter(shipId)].filter(
     (c) => c.connected && !db.evaBody.characterId.find(c.id),
   );
-  const dynamicFree = (place: FloorPlace) => {
+  return (place: FloorPlace) => {
     const [u, v] = place.at;
     return (
       !cargo.some((c) => Math.abs(c.x - u) < 1 && Math.abs(c.y - v) < 1) &&
@@ -265,10 +263,26 @@ export function floorPlace(
         shipId,
         deckId,
         { x: place.x, y: place.y, width: 1, height: 1 },
-        check,
+        ownFloor,
       )
     );
   };
+}
+
+/** A movable obstruction (undefined) can clear. If even the empty
+ * deck has no place (null), hand each parcel through the lock alone. */
+export function floorPlace(
+  ctx: Context,
+  b: ShipPrefabBinding,
+  chamber: LogicChamber,
+  check?: FloorPlace,
+  knownFrame?: DeckCollisionFrame,
+): FloorPlace | null | undefined {
+  const { shipId } = b;
+  const frame = knownFrame ?? deckFrame(ctx, shipId);
+  if (!frame) return;
+  const { deckId } = frame;
+  const dynamicFree = freeChecker(ctx, shipId, deckId, check);
   if (check) {
     if (check.deckId !== deckId) return undefined;
     const [u, v] = check.at;
@@ -285,4 +299,97 @@ export function floorPlace(
     if (dynamicFree(place)) return place;
   }
   return spots.anyEmpty ? undefined : null;
+}
+
+/**
+ * Nearest free floor place inside `chamber` that is clear of doorways and
+ * reachable on foot from a chamber door approach (or hatch interior).
+ */
+export function nearestFloorPlace(
+  ctx: Context,
+  b: ShipPrefabBinding,
+  chamber: LogicChamber,
+  near: P2,
+  knownFrame?: DeckCollisionFrame,
+  ownFloor?: FloorPlace,
+): FloorPlace | undefined {
+  const { shipId } = b;
+  const frame = knownFrame ?? deckFrame(ctx, shipId);
+  if (!frame) return undefined;
+  const { deckId } = frame;
+  const [ox, oy] = prefabOrigin(b.doc);
+  const dynamicFree = freeChecker(ctx, shipId, deckId, ownFloor);
+  const candidates: FloorPlace[] = [];
+  const seen = new Set<string>();
+  const add = (place: FloorPlace) => {
+    const k = `${Math.round(place.at[0] * 16)},${Math.round(place.at[1] * 16)}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    if (!inChamber(chamber, place.at)) return;
+    if (b.logic?.doors.some((d) => inDoorway(d, place.at, 0.5))) return;
+    if (!canOccupyDeck(frame, { shipId, deckId, position: place.at }, 0.5))
+      return;
+    if (!dynamicFree(place)) return;
+    candidates.push(place);
+  };
+  for (const place of staticChamberSpots(frame, b, chamber).clear) add(place);
+  // Also consider clear 1 m floor tiles anywhere inside the chamber.
+  const [bx0, by0, bx1, by1] = chamber.bounds;
+  for (let u = Math.floor(bx0) + 0.5; u <= bx1 - 0.5; u += 1)
+    for (let v = Math.floor(by0) + 0.5; v <= by1 - 0.5; v += 1)
+      add({ at: [u, v], x: v + ox - 0.5, y: oy - u - 0.5, deckId });
+  if (!candidates.length) return undefined;
+
+  // Verify reachability on foot from inside a doorway of this chamber.
+  const anchors: P2[] = [];
+  const exteriorIds = new Set(b.eva.entries.map((e) => e.id));
+  for (const door of b.logic?.doors ?? []) {
+    if (exteriorIds.has(door.doorId)) continue;
+    for (const sign of [1, -1]) {
+      const p: P2 = [
+        door.center[0] + door.normal[0] * 0.75 * sign,
+        door.center[1] + door.normal[1] * 0.75 * sign,
+      ];
+      if (
+        inChamber(chamber, p) &&
+        canOccupyDeck(frame, { shipId, deckId, position: p }, 0.25)
+      )
+        anchors.push(p);
+    }
+  }
+  if (!anchors.length) {
+    for (const entry of b.eva.entries) {
+      if (
+        entry.room === chamber.room &&
+        inChamber(chamber, entry.inside) &&
+        canOccupyDeck(frame, { shipId, deckId, position: entry.inside }, 0.25)
+      )
+        anchors.push(entry.inside);
+    }
+  }
+  if (!anchors.length) return undefined;
+
+  const groups = deckRouteGroups(
+    frame,
+    [...anchors, ...candidates.map((c) => c.at)],
+    0.25,
+  );
+  const anchorGroups = new Set(
+    groups.slice(0, anchors.length).filter((g) => g >= 0),
+  );
+  if (!anchorGroups.size) return undefined;
+
+  let best: FloorPlace | undefined;
+  let bestDist = Infinity;
+  for (let i = 0; i < candidates.length; i++) {
+    const g = groups[anchors.length + i];
+    if (g === undefined || !anchorGroups.has(g)) continue;
+    const c = candidates[i]!;
+    const d = Math.hypot(c.at[0] - near[0], c.at[1] - near[1]);
+    if (d < bestDist) {
+      bestDist = d;
+      best = c;
+    }
+  }
+  return best;
 }
