@@ -1,4 +1,6 @@
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { extractMinAndMax } from "@babylonjs/core/Maths/math.functions";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { MOLDED_BASE_KEY, MOLDED_FINISH_KEY } from "./molded-plastic";
 
@@ -50,6 +52,10 @@ function paintKey(m: PBRMaterial, region: string, coating: boolean) {
     m.unlit,
     m.emissiveIntensity,
     m.emissiveColor.asArray(),
+    // An unpowered lens must still expose its original paint to the lamp code.
+    m.emissiveColor.r || m.emissiveColor.g || m.emissiveColor.b
+      ? m.albedoColor.asArray()
+      : null,
   ]);
 }
 
@@ -72,14 +78,32 @@ export function joinVertexPaints<
   const counts = new Map<PBRMaterial, number>();
   for (const { material } of groups.values())
     counts.set(material, (counts.get(material) ?? 0) + 1);
+  const candidates = [];
   for (const [id, group] of groups) {
     // A joint or another nonparticipating mesh may own the same material.
     if (counts.get(group.material) !== 1) continue;
     const kind = classify(group);
     if (!kind) continue;
-    const { geometry, material, region } = group;
-    const key = paintKey(material, region, kind.coating);
+    const key = paintKey(group.material, group.region, kind.coating);
     if (!key) continue;
+    const p = group.geometry.positions;
+    const { minimum, maximum } = extractMinAndMax(p, 0, p.length / 3);
+    candidates.push({
+      id,
+      group,
+      kind,
+      key,
+      minimum,
+      maximum,
+      size: Vector3.DistanceSquared(minimum, maximum),
+    });
+  }
+  // The star fits its shadow map to projected box corners. Joining distant
+  // pieces can introduce new extrema and shift every shadow. Keep the union
+  // inside an original fixed caster, preferring the largest available box.
+  const boxes = candidates.slice().sort((a, b) => b.size - a.size);
+  for (const { id, group, kind, key, minimum, maximum } of candidates) {
+    const { material, geometry } = group;
     let paint = paints.get(key);
     if (!paint) {
       paint = { material, varied: false };
@@ -87,7 +111,17 @@ export function joinVertexPaints<
     }
     if (!material.albedoColor.equals(paint.material.albedoColor))
       paint.varied = true;
+    const caster = boxes.findIndex(
+      (b) =>
+        b.minimum.x <= minimum.x &&
+        b.minimum.y <= minimum.y &&
+        b.minimum.z <= minimum.z &&
+        b.maximum.x >= maximum.x &&
+        b.maximum.y >= maximum.y &&
+        b.maximum.z >= maximum.z,
+    );
     const layout = JSON.stringify([
+      caster,
       key,
       kind.equipment,
       !!geometry.uvs,
@@ -130,9 +164,12 @@ export function paintedGeometry(batch: VertexPaint) {
     0,
   );
   const data = new VertexData();
-  const positions = (data.positions = new Float32Array(vertices * 3));
-  const normals = (data.normals = new Float32Array(vertices * 3));
-  const indices = (data.indices = new Uint32Array(batch.indices));
+  const positions = new Float32Array(vertices * 3);
+  const normals = new Float32Array(vertices * 3);
+  const indices = new Uint32Array(batch.indices);
+  data.positions = positions;
+  data.normals = normals;
+  data.indices = indices;
   const uv = layout.uvs ? (data.uvs = new Float32Array(vertices * 2)) : null;
   const uv2 = layout.uvs2 ? (data.uvs2 = new Float32Array(vertices * 2)) : null;
   const tangents = layout.tangents

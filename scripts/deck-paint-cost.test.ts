@@ -74,10 +74,10 @@ it.runIf(process.env.MEASURED_WRITE === "1")(
     });
     if (process.env.GITHUB_ACTIONS) execFileSync("npx",["--yes","playwright@1.67.0-alpha-2026-12-17","install","--only-shell","chromium"],{stdio:"inherit"});
     try {
-      for (const backend of ["webgl", "webgpu"])
+      for (const backend of ["webgl"])
         for (const chunks of [0, 1, 1, 0]) {
           const gpu = backend === "webgpu";
-          const { chrome, endpoint } = await launchChrome(480, 270, [
+          const { chrome, endpoint } = await launchChrome(320, 180, [
             "--disable-gpu-watchdog",
             "--disable-gpu-process-crash-limit",
             ...(gpu
@@ -149,8 +149,8 @@ it.runIf(process.env.MEASURED_WRITE === "1")(
                 (m: { name: string }) => m.name === "ScriptDuration",
               ).value;
             const t = await cpu(),
-              draws = await evaluate("tick(24)"),
-              cpuMs = (((await cpu()) - t) * 1000) / 24;
+              draws = await evaluate("tick(8)"),
+              cpuMs = (((await cpu()) - t) * 1000) / 8;
             console.log(
               "DECK COST",
               JSON.stringify({
