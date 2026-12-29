@@ -1,0 +1,171 @@
+{
+  "boot": {
+    "channels": 1,
+    "count": 4,
+    "frames": 11424,
+    "mp3": {
+      "bytes": 10100,
+      "sha256": "8bf36d3601410b7717475eb1cd686cbdfee02729e3ff9fe39d0a161561ef9ff9"
+    },
+    "opus": {
+      "bytes": 10677,
+      "sha256": "7f42a1cb918541b485371e241dc3159625dafa46ce1135c9695702c9948f5e63"
+    }
+  },
+  "bullet": {
+    "channels": 1,
+    "count": 5,
+    "frames": 9408,
+    "mp3": {
+      "bytes": 10340,
+      "sha256": "a54b47ad480c8dea0bc4bfacb279676c8c77274517c1974d50fea2ea4f17a18a"
+    },
+    "opus": {
+      "bytes": 12974,
+      "sha256": "89c9810e2f5038e0220cdac93fc78784e740cebdc0a84721945f3e354e2b8bb3"
+    }
+  },
+  "carpet": {
+    "channels": 1,
+    "count": 8,
+    "frames": 19440,
+    "mp3": {
+      "bytes": 32900,
+      "sha256": "76a97f2098a118fc2be68e3f95a3a869151ce5a21d3eb77ed6baa09b4776bf15"
+    },
+    "opus": {
+      "bytes": 30532,
+      "sha256": "963d0e413ef9c862e57a75ef88713e367f5484effb30d1f4d4934203fbb74574"
+    }
+  },
+  "clamp": {
+    "channels": 1,
+    "count": 5,
+    "frames": 10320,
+    "mp3": {
+      "bytes": 11300,
+      "sha256": "325605aa89deec9ec00bd2a9907a8244675bc881134b407c90b5c48ca5562b5c"
+    },
+    "opus": {
+      "bytes": 11311,
+      "sha256": "5ed33909a417d1ce07a6b4591bc5d5452fec4b5f7e810d4eef9f57a515ef5101"
+    }
+  },
+  "crate": {
+    "channels": 1,
+    "count": 4,
+    "frames": 12960,
+    "mp3": {
+      "bytes": 11300,
+      "sha256": "2927be68fae721cd2acd92a5caf82b8b61340f8fb20a4b83dcaa21e8c21a0e98"
+    },
+    "opus": {
+      "bytes": 11309,
+      "sha256": "51d40dba00528e0aaa64c4870e8da0431ceba61b9967a1daa0fb865d09fbd429"
+    }
+  },
+  "glass": {
+    "channels": 1,
+    "count": 8,
+    "frames": 27600,
+    "mp3": {
+      "bytes": 46580,
+      "sha256": "fbf3466605ab4277bbc85594ee4970e48318f4bec1ba838983a917b048a5a81f"
+    },
+    "opus": {
+      "bytes": 50628,
+      "sha256": "e6a0f7dbe6f155e4ae3fc5e89bd1863ecaf7a48fc0c831b802109bd7126cb294"
+    }
+  },
+  "grating": {
+    "channels": 1,
+    "count": 8,
+    "frames": 26880,
+    "mp3": {
+      "bytes": 45380,
+      "sha256": "e0edd725cf309564c45a0b341e2096dce1f1a57683eba7b2ea0ee8389f36c2fc"
+    },
+    "opus": {
+      "bytes": 42481,
+      "sha256": "41d4697b45bef6a99e7daaffbb7376ef4c779c4c459102bfec7e3af214783dae"
+    }
+  },
+  "panel": {
+    "channels": 1,
+    "count": 8,
+    "frames": 16320,
+    "mp3": {
+      "bytes": 27860,
+      "sha256": "833459bb276993399608798be2713644fe14ea88d372b7ac7e6606cb91b3bc35"
+    },
+    "opus": {
+      "bytes": 26155,
+      "sha256": "51097160651dca0773082aedeb31787e74a0b6cefdfd97bc2a10d28a5e8eded7"
+    }
+  },
+  "plate": {
+    "channels": 1,
+    "count": 8,
+    "frames": 30720,
+    "mp3": {
+      "bytes": 51860,
+      "sha256": "213a8a73cea54f728a45a896008622ec97d377caf84a6db7b21d20cf4ee4b4af"
+    },
+    "opus": {
+      "bytes": 41626,
+      "sha256": "14a975d36cb67954c73a8211a318b0a32a27f3523d280e9098526e01ba554382"
+    }
+  },
+  "release": {
+    "channels": 1,
+    "count": 4,
+    "frames": 7680,
+    "mp3": {
+      "bytes": 6980,
+      "sha256": "ae5c3b239b29909f639258ee7211125d327e8496bf77a18569d8b56232ba9711"
+    },
+    "opus": {
+      "bytes": 7789,
+      "sha256": "07cd51a98eb1acbe0261814875d8403a8868da882fc72e0b3a3d1f46d05ac3d1"
+    }
+  },
+  "rubber": {
+    "channels": 1,
+    "count": 8,
+    "frames": 15600,
+    "mp3": {
+      "bytes": 26660,
+      "sha256": "4083be93442d1228592cb060a7f6fe8d9309feb0560df5499530f3f249f75675"
+    },
+    "opus": {
+      "bytes": 28493,
+      "sha256": "0d1ddd477d664d8ad7906cc268c782f8fde3c5faf90204e2a406b20e7b02c8b8"
+    }
+  },
+  "small": {
+    "channels": 1,
+    "count": 4,
+    "frames": 12000,
+    "mp3": {
+      "bytes": 10580,
+      "sha256": "f51f4e13fedcc976e02025d10559fc77f443db380d4e5ba61d1fc3a9842721df"
+    },
+    "opus": {
+      "bytes": 12119,
+      "sha256": "eef98870db839425edb142d0bb0082fd31c7d1309e94d6c4610827c0f7744573"
+    }
+  },
+  "splash": {
+    "channels": 1,
+    "count": 6,
+    "frames": 23760,
+    "mp3": {
+      "bytes": 30260,
+      "sha256": "12919044955bd9d5997003e4e35e7f8fe322def00c1f193c6849b37c40914104"
+    },
+    "opus": {
+      "bytes": 29928,
+      "sha256": "245a08e12f35bdfe4a555ba2b4dde496d8c664d4f723398e61b2e4050b095b00"
+    }
+  }
+}
