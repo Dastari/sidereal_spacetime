@@ -406,6 +406,7 @@ import {
   type StationPersonSeen,
   type StationPose,
 } from "./station/exterior";
+import { markSceneOpened } from "./station/build-budget";
 import { FADE_IN_MS } from "./station/fade";
 import type { StationInput } from "./station/station-view";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
@@ -1544,6 +1545,7 @@ async function buildWorld(
     paintSets: stationFurnishPaintSets(),
     glow: stationGlow,
     fadeInMs: FADE_IN_MS,
+    worker: true,
     onError(error, kit) {
       console.warn("station exterior unavailable", error);
       if (!kit) return;
@@ -4631,12 +4633,14 @@ async function buildWorld(
       firstFrame && pad?.inside
         ? (state.stations ?? []).filter(({ id }) => id === docksNow?.stationId)
         : (state.stations ?? []);
-    if (firstFrame && initialStateApplied && !options.station)
+    if (firstFrame && initialStateApplied && !options.station) {
       stationExteriors.prepareEntry(
         exteriors,
         viewerPoint(),
         docksNow?.stationId,
       );
+      if (docksNow) void docks.fetchKit();
+    }
     if (
       stationExteriors.update(
         exteriors,
@@ -5164,6 +5168,7 @@ async function buildWorld(
         kickBack?.();
       }
       firstFrame = false;
+      markSceneOpened(scene, frameStarted);
       reportDeckShown();
       stationExteriors.stopLoading();
       quietAt = performance.now() + QUIET_MS;
@@ -5243,6 +5248,7 @@ async function buildWorld(
           debugOverlays: debugFeatures.overlaySnapshot(),
           localLightBudget: localLights.snapshot(),
           planetBuild: environment.planetBuildSnapshot(),
+          stationExteriorsReady: stationsEntryReady,
         }
       : undefined;
   };

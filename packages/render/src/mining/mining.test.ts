@@ -17,15 +17,20 @@ import {
 import { rockInside } from "@sidereal/sim/rock-carving";
 import { toldOre } from "@sidereal/sim/rock-sight";
 import { cutCells, type RockBody, type RockForm } from "./rocks";
+import { setRockBuilderSyncForTests } from "./look/rock-builder";
 
 let engine: NullEngine, scene: Scene;
 beforeAll(() => {
+  setRockBuilderSyncForTests(true);
   engine = new NullEngine();
   scene = new Scene(engine);
   scene.useRightHandedSystem = true;
   new ArcRotateCamera("eye", 0, 0.5, 80, Vector3.Zero(), scene);
 });
-afterAll(() => engine.dispose());
+afterAll(() => {
+  engine.dispose();
+  setRockBuilderSyncForTests(false);
+});
 
 const rock: RockBody = {
     id: "rock",
@@ -207,4 +212,20 @@ it("a crater glows however large it is, and the part that came loose with it doe
   const { gone, hit } = cutCells(before, now, grid, [packCells(own)]);
   expect(gone).toHaveLength(70);
   expect(hit).toEqual(crater);
+});
+
+it("keeps showing the uncut asteroid in the environment when the rock worker is unavailable", () => {
+  setRockBuilderSyncForTests(false);
+  const isolated = new Scene(engine);
+  const mining = createMining(isolated, () => {});
+  try {
+    // With no Worker API and sync disabled, carved build fails without marking ready,
+    // so mining does not hide the uncut rock from the environment.
+    expect(frame(mining, [rock, far], mined(40))).toEqual(["rock", "far"]);
+    expect(frame(mining, [rock, far], mined(20))).toEqual(["rock", "far"]);
+  } finally {
+    mining.dispose();
+    isolated.dispose();
+    setRockBuilderSyncForTests(true);
+  }
 });

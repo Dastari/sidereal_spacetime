@@ -146,7 +146,7 @@ export function createCarvedPicture(
         (rocks) => {
           done = true;
           stop = undefined;
-          if (disposed) return;
+          if (disposed || rocks.length < which.length) return;
           which.forEach((i, at) => {
             const rock = rocks[at];
             // What was cut long ago needs no heat any more.

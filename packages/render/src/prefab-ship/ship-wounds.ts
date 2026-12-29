@@ -36,6 +36,12 @@ import { shipFx, type PartKind, type Spot } from "../ship-breaks";
 import { HULL_SKIN_M, hullPaint, type Struck } from "../struck-surface";
 import { workOn } from "../frame-share";
 import { buildWhenQuiet } from "../shader-keeping";
+import {
+  backgroundPrepRemainingMs,
+  chargeBackgroundPrep,
+  isFirstMinute,
+  isStationBuilding,
+} from "../station/build-budget";
 import { openRooms, type OpenRooms } from "./design-rooms";
 import { paintAhead } from "./paint-ahead";
 import {
@@ -808,7 +814,7 @@ export function createShipWoundLayer(
   const shaders = paintAhead(scene);
   let looked = -Infinity,
     pause = LOOK_MS;
-  function readyShaders(now: number) {
+  function readyShaders(now: number, urgent = false) {
     if (now - looked > pause) {
       looked = now;
       const ask = () =>
@@ -823,7 +829,7 @@ export function createShipWoundLayer(
         options.closed?.(ask);
       }
     }
-    shaders.step();
+    shaders.step(urgent);
   }
   function putHole(id: string, spot: { at: Vector3; turn: Quaternion }) {
     let mesh = placed.get(id);
@@ -1275,8 +1281,27 @@ export function createShipWoundLayer(
         changed = true;
       } else if (enabled) stepRooms();
       if (pieces.step(now)) changed = true;
-      if (enabled && !ready) ready = workOn(scene, ahead);
-      else if (enabled && !wounds.ended) readyShaders(now);
+      const damaged =
+        wounds.holes.length > 0 || wounds.lost.length > 0 || wounds.ended;
+      if (enabled && !ready) {
+        if (damaged) {
+          // Visible damage never waits behind station exterior builds.
+          ready = workOn(scene, ahead);
+        } else if (!isStationBuilding(scene)) {
+          const share = backgroundPrepRemainingMs(scene);
+          if (share > 0) {
+            const started = performance.now();
+            ready = workOn(scene, ahead, share);
+            chargeBackgroundPrep(scene, started);
+          }
+        }
+      } else if (
+        enabled &&
+        !wounds.ended &&
+        (damaged || (!isStationBuilding(scene) && !isFirstMinute(scene)))
+      ) {
+        readyShaders(now, damaged);
+      }
       if (enabled) breakUp(now);
       const result = changed;
       changed = false;

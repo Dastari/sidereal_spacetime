@@ -22,6 +22,7 @@ export function netOf(
   /** So many steps a corner may move to the edge it belongs to. Where faces meet at every angle, a
    * long way folds the skin over. */
   reach = 0.85,
+  onProgress?: () => void,
 ): Net {
   const [x0, y0, z0, x1, y1, z1] = box,
     B = 4,
@@ -56,7 +57,8 @@ export function netOf(
       (k - kw) * layer + j * wide + i - iw;
   let asked = 0;
   const live: number[] = [];
-  for (let c = 0; c < bz; c++)
+  for (let c = 0; c < bz; c++) {
+    if (onProgress && (c & 3) === 0) onProgress();
     for (let b = 0; b < by; b++)
       for (let a = 0; a < bx; a++) {
         if (a * B > i1 || a * B + B < i0 || c * B > k1 || c * B + B < k0)
@@ -68,6 +70,7 @@ export function netOf(
         );
         if (Math.abs(v) < far) live.push(a, b, c);
       }
+  }
   const read = (i: number, j: number, k: number) => {
     const at = place(i, j, k);
     let v = value[at]!;
@@ -109,7 +112,8 @@ export function netOf(
     /** 1 where faces meet in an edge. */
     sharp: number[] = [],
     normal: number[] = [];
-  for (let q = 0; q < live.length; q += 3)
+  for (let q = 0; q < live.length; q += 3) {
+    if (onProgress && (q & 255) === 0) onProgress();
     for (let k = live[q + 2]! * B, ke = k + B; k < ke; k++)
       for (let j = live[q + 1]! * B, je = j + B; j < je; j++)
         for (let i = live[q]! * B, ie = i + B; i < ie; i++) {
@@ -196,6 +200,7 @@ export function netOf(
           sharp.push(apart < 0.93 ? 1 : 0);
           where.push(i, j, k);
         }
+  }
   const indices: number[] = [];
   for (let q = 0; q < where.length; q += 3) {
     const [i, j, k] = [where[q]!, where[q + 1]!, where[q + 2]!],

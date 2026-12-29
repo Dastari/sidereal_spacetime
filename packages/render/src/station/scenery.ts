@@ -3,32 +3,14 @@
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { StationFurnish } from "@sidereal/content/station-furnish";
-import type { StationSink } from "./geometry";
-import type { StationPieceSet } from "./pieces";
+export { drawScenery, WORN_LIGHT } from "./scenery-draw";
 
-/** How much of the light of day is left on old steel. */
-export const WORN_LIGHT = 0.5;
 /** Stones that move as one: a few such groups cost a few draws and never look like one block. */
 const GROUPS = 4;
 /** Metres and radians they wander, and the seconds for one round. */
 const SWAY_M = 1.6,
   TURN = 0.035,
   ROUND_S = 95;
-
-/** Everything that keeps its place. In the far version small things stay away. */
-export function drawScenery(
-  sink: StationSink,
-  pieces: StationPieceSet,
-  furnish: StationFurnish | undefined,
-  far = false,
-  /** What lies on a roof that opens belongs to that roof. */
-  roofAt: (x: number, y: number, z: number) => StationSink | undefined = () =>
-    undefined,
-) {
-  for (const row of furnish?.outside ?? [])
-    if (!far || !/\.(lamp|flood|aerials|scars|hoses|tarp)/.test(row[0]))
-      pieces.scenery?.(roofAt(row[1], row[2], row[3]) ?? sink, row, far);
-}
 
 export interface StationDrift {
   /** Their meshes come from the rock of the station (`rock-view.ts`). */

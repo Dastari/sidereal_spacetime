@@ -281,6 +281,7 @@
     "./station-hull": "./src/station-hull.ts",
     "./station-rock": "./src/station-rock.ts",
     "./station-structure": "./src/station-structure.ts",
+    "./station-structure-core": "./src/station-structure-core.ts",
     "./station-walk": "./src/station-walk.ts",
     "./station-outlook": "./src/station-outlook.ts",
     "./station-pad": "./src/station-pad.ts",

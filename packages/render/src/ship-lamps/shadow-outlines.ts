@@ -1,7 +1,13 @@
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type {
+  StationPlan,
+  StationPoint,
+  StationRoom,
+} from "@sidereal/content/station-plan-rules";
 import {
-  hostedStation,
-  type CompiledStation,
+  pinnedStationPlan,
+  stationRectCorners,
+  wingToStation,
 } from "@sidereal/sim/station-structure";
 import type { StationPose } from "../station/exterior";
 import type { LampBlocker, LampOutline } from "./types";
@@ -35,7 +41,72 @@ export function polygon(
   }
 }
 
-const stations = new WeakMap<CompiledStation, LampOutline>();
+function jointAxis(room: StationRoom, at: StationPoint): "x" | "y" | undefined {
+  if (at[1] === room.rect[1] || at[1] === room.rect[3]) return "x";
+  if (at[0] === room.rect[0] || at[0] === room.rect[2]) return "y";
+  return undefined;
+}
+
+function counterClockwise(points: StationPoint[]): StationPoint[] {
+  const kept = points.filter(
+    (p, i) =>
+      !points
+        .slice(0, i)
+        .some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.01),
+  );
+  if (kept.length < 3) return [];
+  let area = 0;
+  kept.forEach((p, i) => {
+    const q = kept[(i + 1) % kept.length]!;
+    area += p[0] * q[1] - q[0] * p[1];
+  });
+  if (Math.abs(area) < 0.02) return [];
+  return area > 0 ? kept : kept.reverse();
+}
+
+/** Builds station shadow outlines directly from `StationPlan` without triggering a full `compileStation`. */
+function planShadowOutline(plan: StationPlan): LampOutline {
+  const wings = new Map(plan.wings.map((w) => [w.id, w]));
+  const rooms = new Map(plan.rooms.map((r) => [r.id, r]));
+  const edges: number[] = [];
+  for (const room of plan.rooms) {
+    if (room.kind === "void") continue;
+    const wing = wings.get(room.wing);
+    if (!wing) continue;
+    polygon(
+      edges,
+      stationRectCorners(room.rect).map((p) => wingToStation(wing, p)),
+    );
+  }
+  for (const joint of plan.joints) {
+    const end = ({ wing: wId, room: rId, at }: typeof joint.a) => {
+      const w = wings.get(wId),
+        r = rooms.get(rId),
+        axis = r && jointAxis(r, at);
+      if (!w || !axis) return undefined;
+      const half = joint.width / 2,
+        [hx, hy] = axis === "x" ? [half, 0] : [0, half];
+      return [
+        wingToStation(w, [at[0] - hx, at[1] - hy]),
+        wingToStation(w, [at[0] + hx, at[1] + hy]),
+      ] as [StationPoint, StationPoint];
+    };
+    const a = end(joint.a),
+      b = end(joint.b);
+    if (!a || !b) continue;
+    const [a0, a1] = a;
+    let [b0, b1] = b;
+    const apart = (p: StationPoint, q: StationPoint) =>
+      Math.hypot(p[0] - q[0], p[1] - q[1]);
+    if (apart(a0, b0) + apart(a1, b1) > apart(a0, b1) + apart(a1, b0))
+      [b0, b1] = [b1, b0];
+    const poly = counterClockwise([a0, a1, b1, b0]);
+    if (poly.length >= 3) polygon(edges, poly);
+  }
+  return outline(edges);
+}
+
+const stations = new WeakMap<StationPlan, LampOutline>();
 export function* stationShadows(
   poses: readonly StationPose[],
   rootOf: (id: string) => TransformNode | undefined,
@@ -43,15 +114,10 @@ export function* stationShadows(
   for (const pose of poses) {
     const root = rootOf(pose.id);
     if (!root?.isEnabled()) continue;
-    const station = hostedStation({ ...pose, stationId: pose.id });
-    if (!station) continue;
-    let shape = stations.get(station);
-    if (!shape) {
-      const edges: number[] = [];
-      for (const room of station.rooms.values())
-        if (room.kind !== "void") polygon(edges, room.polygon);
-      stations.set(station, (shape = outline(edges)));
-    }
+    const plan = pinnedStationPlan(pose.planId, pose.planRevision)?.plan;
+    if (!plan) continue;
+    let shape = stations.get(plan);
+    if (!shape) stations.set(plan, (shape = planShadowOutline(plan)));
     yield {
       outline: shape,
       x: root.position.x,
@@ -124,18 +190,18 @@ export function setRockRim(
 }
 export function rockShadow(
   node: TransformNode,
-  share: number,
+  scale: number,
 ): LampBlocker | undefined {
   const rock = rocks.get(node);
-  if (!rock || share <= 0) return;
+  if (!rock || scale <= 0) return undefined;
   const cos = Math.cos(node.rotation.y),
     sin = -Math.sin(node.rotation.y);
   return {
     outline: rock.outline,
+    x: node.position.x + (rock.x * cos - rock.y * sin) * scale,
+    z: node.position.z + (rock.x * sin + rock.y * cos) * scale,
     cos,
     sin,
-    scale: share * rock.radius,
-    x: node.position.x - share * (rock.x * cos + rock.y * sin),
-    z: node.position.z - share * (rock.x * sin - rock.y * cos),
+    scale: rock.radius * scale,
   };
 }

@@ -72,8 +72,11 @@ const LIGHT: Record<StationRockLamp[3], RGB> = {
   cold: [0.62, 0.86, 1],
 };
 
+const worksPlanCache = new WeakMap<StationPlan, WorksPlan | undefined>();
+
 export function worksPlan(plan: StationPlan): WorksPlan | undefined {
   if (!plan.rock) return;
+  if (worksPlanCache.has(plan)) return worksPlanCache.get(plan);
   const wings = new Map(plan.wings.map((wing) => [wing.id, wing]));
   const rooms = plan.rooms.filter(({ kind }) => kind !== "void");
   // Stone keeps from the edge of a roof, but where two roofs meet is no edge: a third lies over the seam.
@@ -96,7 +99,7 @@ export function worksPlan(plan: StationPlan): WorksPlan | undefined {
       return rect ? [{ ...a, rect, deck: level(a) - 1, storeys: 1 }] : [];
     }),
   );
-  return {
+  const built: WorksPlan = {
     rock: plan.rock,
     boxes: [...rooms, ...seams].map(({ wing, rect, deck, storeys = 1 }) => {
       const { origin, angleDeg } = wings.get(wing)!;
@@ -108,6 +111,8 @@ export function worksPlan(plan: StationPlan): WorksPlan | undefined {
       };
     }),
   };
+  worksPlanCache.set(plan, built);
+  return built;
 }
 
 /** Metres behind the outline of all masses together, less than 0 before it. A side that a wall of the
@@ -368,7 +373,11 @@ function chipped(seed: number, field: Field): Field {
   };
 }
 
-export function buildWorks(plan: WorksPlan, step = 1.15): RockSkin {
+export function buildWorks(
+  plan: WorksPlan,
+  step = 1.15,
+  onProgress?: () => void,
+): RockSkin {
   const { rock } = plan,
     { seed } = rock,
     { field, bench } = worksFields(plan),
@@ -395,12 +404,15 @@ export function buildWorks(plan: WorksPlan, step = 1.15): RockSkin {
       step,
       undefined,
       0.35,
+      onProgress,
     ),
     // The camera looks down at 35 degrees at the least: what faces the depth more than that is never seen.
     // Higher up such a face may be one side of a fold, and without it there would be a hole.
     kept: number[] = [];
+  onProgress?.();
   // While all faces still look the same way.
   unfold(net);
+  onProgress?.();
   const at = (i: number, o: number) => net.positions[3 * i + o]!;
   for (let i = 0; i < net.indices.length; i += 3) {
     const [a, b, c] = [
@@ -415,7 +427,13 @@ export function buildWorks(plan: WorksPlan, step = 1.15): RockSkin {
     if (at(a, 1) > SHIP_LOW_M - 2 || ny / (Math.hypot(nx, ny, nz) || 1) < 0.85)
       kept.push(a, b, c);
   }
-  return paint({ ...net, indices: Uint32Array.from(kept) }, rock, skin, bench);
+  return paint(
+    { ...net, indices: Uint32Array.from(kept) },
+    rock,
+    skin,
+    bench,
+    onProgress,
+  );
 }
 
 /** Where the skin folded over itself, or runs out into a splinter, its corners go to the middle of their
@@ -526,6 +544,7 @@ function paint(
   rock: StationRock,
   field: Field,
   bench: ReturnType<typeof worksFields>["bench"],
+  onProgress?: () => void,
 ): RockSkin {
   const { seed } = rock,
     { positions: p, normals: q } = net,
@@ -542,6 +561,7 @@ function paint(
       ...{ x, h, z: -y, reach, color: LIGHT[color] },
     }));
   for (let i = 0; i < n; i++) {
+    if (onProgress && (i & 1023) === 0) onProgress();
     const [x, h, z] = [p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!],
       [a, b, c] = [q[3 * i]!, q[3 * i + 1]!, q[3 * i + 2]!],
       layer =

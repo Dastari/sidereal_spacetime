@@ -2,8 +2,12 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import type { GiantHeart, GiantShell } from "@sidereal/sim/giant-asteroid";
-import { expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 import { createGiants } from "./giants";
+import { setRockBuilderSyncForTests } from "./rock-builder";
+
+beforeAll(() => setRockBuilderSyncForTests(true));
+afterAll(() => setRockBuilderSyncForTests(false));
 
 const SHELL: GiantShell = {
     ...{ seed: 7, stone: "none", dents: [] },
