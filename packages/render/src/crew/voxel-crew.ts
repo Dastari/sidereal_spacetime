@@ -1672,6 +1672,7 @@ export async function createVoxelCrewVisual(
   const headCut = createHeadCut(container.meshes);
   let hairHiddenByLook = false;
   const refreshRegions = (hairHidden = hairHiddenByLook) => {
+    if (disposed || root.isDisposed()) return;
     hairHiddenByLook = hairHidden;
     for (const mesh of container.meshes) {
       const match =
@@ -2047,6 +2048,34 @@ export async function createVoxelCrewVisual(
       addStudyClips(source);
       update(lastInput);
     });
+  const disposeListeners = new Set<() => void>();
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    if (!root.isDisposed()) {
+      root.onDisposeObservable.remove(rootDisposeObserver);
+    }
+    for (const listener of [...disposeListeners]) listener();
+    disposeListeners.clear();
+    loaded?.dispose();
+    working?.dispose();
+    operatorPose = undefined;
+    enabledObserver?.remove();
+    blendObserver?.remove();
+    faceObserver?.remove();
+    seatResetObserver?.remove();
+    ikObserver?.remove();
+    face.dispose();
+    for (const g of owned) g.dispose();
+    if (options.studyAnimation) studyAnimationSource?.dispose();
+    for (const part of attached) part.dispose();
+    attached.clear();
+    studyCoverage.dispose();
+    headCut(false);
+    container.dispose();
+    if (!root.isDisposed()) root.dispose();
+  };
+  const rootDisposeObserver = root.onDisposeObservable.addOnce(dispose);
   return {
     /** Presentation choices used by linked held-item colours. */
     get appearance(): Readonly<CrewAppearance> {
@@ -2134,11 +2163,13 @@ export async function createVoxelCrewVisual(
     /** End the head at the chin seal of an open helmet. */
     setHeadCut: headCut,
     setStudyCoverage(regions: Iterable<string>) {
+      if (disposed || root.isDisposed()) return;
       studyCovered = new Set(regions);
       forgetWorn();
       refreshRegions();
     },
     setHiddenRegions(regions: Iterable<VoxelCrewBodyRegion>) {
+      if (disposed || root.isDisposed()) return;
       hiddenRegions.clear();
       for (const r of regions) hiddenRegions.add(r);
       refreshRegions();
@@ -2392,26 +2423,19 @@ export async function createVoxelCrewVisual(
     bindHeldEquipment(_value: unknown) {
       // Held items follow socket.hand.R through the authored aim/idle actions.
     },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      loaded?.dispose();
-      working?.dispose();
-      operatorPose = undefined;
-      enabledObserver?.remove();
-      blendObserver?.remove();
-      faceObserver?.remove();
-      seatResetObserver?.remove();
-      ikObserver?.remove();
-      face.dispose();
-      for (const g of owned) g.dispose();
-      if (options.studyAnimation) studyAnimationSource?.dispose();
-      for (const part of attached) part.dispose();
-      attached.clear();
-      studyCoverage.dispose();
-      headCut(false);
-      container.dispose();
-      root.dispose();
+    get disposed() {
+      return disposed || root.isDisposed();
     },
+    onDispose(fn: () => void) {
+      if (disposed || root.isDisposed()) {
+        fn();
+        return () => {};
+      }
+      disposeListeners.add(fn);
+      return () => {
+        disposeListeners.delete(fn);
+      };
+    },
+    dispose,
   };
 }

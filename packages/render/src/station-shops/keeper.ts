@@ -531,9 +531,9 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     }
     const outfit = createVoxelCrewOutfit(scene, crew);
     const leave = () => {
+      outfit.dispose();
       // A scene that went away took the body and its clothes with it.
       if (scene.isDisposed) return;
-      outfit.dispose();
       crew.dispose();
     };
     const ready = () => !outfit.pending && crew.face.ready;
