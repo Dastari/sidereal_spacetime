@@ -576,6 +576,11 @@ export class SurfacePlugin extends MaterialPluginBase {
     defines.SURFACE_ROUND = t.round;
     defines.SURFACE_PARALLAX = !!t.parallax;
     defines.SURFACE_SKIN = this.skin;
+    // Babylon keeps the falloff of a lamp that went out. The same shader would be built again under another name.
+    for (let i = +defines.LIGHTCOUNT || 0; i < defines.MAXLIGHTCOUNT; i++)
+      for (const kind of ["GLTF", "PHYSICAL", "STANDARD"])
+        if (defines[`LIGHT_FALLOFF_${kind}${i}`])
+          defines[`LIGHT_FALLOFF_${kind}${i}`] = false;
   }
   override getAttributes(attributes: string[]) {
     attributes.push("surfaceKey", "surfacePart", "surfacePlate");

@@ -24,6 +24,13 @@ import {
 } from "./relief-file";
 import { ShipSurfaces } from "./ship-surfaces";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { Light } from "@babylonjs/core/Lights/light";
+import { PointLight } from "@babylonjs/core/Lights/pointLight";
+import { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
+import { PrepareDefinesForLights } from "@babylonjs/core/Materials/materialHelper.functions";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { selectionPose } from "../component-preview";
 import { surfaceOf, surfaceTier } from "./open-surfaces";
 import { tintShipPaint } from "../prefab-ship/ship-palette";
@@ -33,6 +40,8 @@ import {
   SURFACE_PARTS,
   SurfaceStore,
   surfaceTable,
+  surfaceMaterial,
+  type SurfacePlugin,
 } from "./surface-plugin";
 import { startStudioPrefilter } from "../studio-prefilter";
 
@@ -233,6 +242,34 @@ describe("one material system", () => {
       );
       return engine;
     };
+
+  it("wants the same shader as before when the lamp of a fire goes out", () => {
+    const engine = capable(),
+      scene = new Scene(engine),
+      { store } = surfaceSystem(scene, "low", load, true)!,
+      box = CreateBox("box", {}, scene),
+      plugin = surfaceMaterial(store, "low").pluginManager!.getPlugin(
+        "Surface",
+      ) as SurfacePlugin,
+      defines = new MaterialDefines(),
+      wanted = () => {
+        defines.markAsLightDirty();
+        PrepareDefinesForLights(scene, box, defines, true);
+        plugin.prepareDefines(defines);
+        defines.rebuild();
+        return defines.toString();
+      };
+    new HemisphericLight("sky", Vector3.Up(), scene);
+    const fire = new PointLight("fire", Vector3.Zero(), scene);
+    fire.falloffType = Light.FALLOFF_GLTF;
+    const burning = wanted();
+    fire.setEnabled(false);
+    const out = wanted();
+    expect(burning).toContain("LIGHT_FALLOFF_GLTF1");
+    expect(out).toContain("LIGHTCOUNT 1");
+    expect(out).not.toContain("LIGHT_FALLOFF_GLTF1");
+    engine.dispose();
+  });
 
   it("builds at once and lets the relief come later, a layer a picture, into the texture that is there", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
