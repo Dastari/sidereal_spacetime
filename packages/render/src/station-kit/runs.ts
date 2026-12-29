@@ -50,9 +50,10 @@ export function plainRun(
   return laid(length, ids);
 }
 
+/** `bay.fire.2` is not among them: its bottles could not be taken. */
 const EQUIPMENT: Record<StationRoomStyle, string[]> = {
-  public: ["bay.screen.2", "bay.vent.2", "bay.fire.2"],
-  medical: ["bay.fire.2", "bay.screen.2", "bay.vent.2"],
+  public: ["bay.screen.2", "bay.vent.2"],
+  medical: ["bay.screen.2", "bay.vent.2"],
   garden: ["bay.vent.2"],
   works: [
     "bay.pipes.2",
@@ -60,13 +61,12 @@ const EQUIPMENT: Record<StationRoomStyle, string[]> = {
     "bay.riser.2",
     "bay.vent.2",
     "bay.battery.2",
-    "bay.fire.2",
   ],
-  bay: ["bay.pipes.2", "bay.fire.2", "bay.riser.2", "bay.vent.2"],
+  bay: ["bay.pipes.2", "bay.riser.2", "bay.vent.2"],
 };
 
 /** People read or use these: not behind a cupboard. */
-const FOR_HANDS = /^bay\.(fire|power|screen|battery)/,
+const FOR_HANDS = /^bay\.(power|screen|battery)/,
   /** Nor is an air grille. It looks like the door of a store. */
   BREATHES = /^bay\.vent/;
 

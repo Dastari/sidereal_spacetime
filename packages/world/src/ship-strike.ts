@@ -1,3 +1,4 @@
+import { ignitePart } from "./ship-fire";
 import { shipIdentifies } from "./space-witness";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
@@ -104,6 +105,7 @@ export function applyShipStrike(
   causationId: string,
   outward?: P2,
   aim?: P2,
+  operator?: string,
 ) {
   const other = shipPrefabBinding(ctx.db, victimId);
   if (
@@ -222,7 +224,7 @@ export function applyShipStrike(
   const penetration = structure?.penetration ?? physical;
   const cause = {
     causationId,
-    actorId: ctx.db.station?.shipId.find(shipId)?.occupantId,
+    actorId: operator ?? ctx.db.station?.shipId.find(shipId)?.occupantId,
   };
   let damage =
     penetration > 0 && objectId
@@ -242,6 +244,8 @@ export function applyShipStrike(
           },
         ).damage
       : 0;
+  if (damage > 0 && objectId && structure && penetration > 0)
+    ignitePart(ctx, victimId, objectId, "hit");
   const core =
     !selected &&
     penetration > 0 &&

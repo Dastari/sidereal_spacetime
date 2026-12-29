@@ -1,3 +1,5 @@
+import { removeItem } from "./ship-ammo-stores";
+import { fittedExtinguisher } from "@sidereal/sim/ship-fire";
 import { noteShot } from "./ship-shots-told";
 import { homePadQuote, padInWay } from "./home-pad";
 import {
@@ -423,7 +425,10 @@ export function socketsOf(
       socket,
       name: piece?.name ?? "Storage",
       // One that comes with the room, and not from the list, stands where it stood.
-      id: piece?.id ?? `${socket.designId}@${middle.join()}`,
+      id:
+        socket.designId === "extinguisher-holder"
+          ? socket.key
+          : (piece?.id ?? `${socket.designId}@${middle.join()}`),
     };
   });
 }
@@ -459,7 +464,14 @@ export function matchStorage(
       });
     else {
       if (
-        [...db.inventoryItemMembership.by_root.filter(bound.containerId)].length
+        [...db.inventoryItemMembership.by_root.filter(bound.containerId)].some(
+          ({ itemId, containerId }) =>
+            containerId !== bound.containerId ||
+            !fittedExtinguisher(
+              prefix + was.socket.key,
+              db.inventoryItem.id.find(itemId)?.definitionId ?? "",
+            ),
+        )
       )
         fail(`Empty the ${was.name.toUpperCase()} first`);
       gone.push(bound.containerId);
@@ -496,6 +508,14 @@ export function moveStorage(
     if (!ammoStoreMount(row.placedObjectId))
       db.instanceInventoryBinding.placedObjectId.delete(row.placedObjectId);
   for (const id of storage.gone) {
+    // matchStorage allows only a fitted bottle to go with a removed wall socket.
+    for (const item of [...db.inventoryItem.by_container.filter(id)]) {
+      const scope = db.inventoryContainerScope.containerId.find(id);
+      if (!fittedExtinguisher(scope?.placedObjectId, item.definitionId))
+        fail("Empty this storage first");
+      db.weaponEnergy.itemId.delete(item.id);
+      removeItem(ctx, item.id);
+    }
     for (const scope of [...db.inventoryContainerScope.by_root.filter(id)])
       db.inventoryContainerScope.containerId.delete(scope.containerId);
     db.inventoryContainerSlotPolicy.containerId.delete(id);

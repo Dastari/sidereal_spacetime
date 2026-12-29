@@ -831,7 +831,7 @@ export function applyShotDamage(
   return NO_DAMAGE;
 }
 
-function suitExposureFor(ctx: Pick<Context, "db">, characterId: string) {
+export function suitExposureFor(ctx: Pick<Context, "db">, characterId: string) {
   const equipped: { slot: string; id: string }[] = [];
   if (ctx.db.inventoryItem?.by_character) {
     for (const item of ctx.db.inventoryItem.by_character.filter(characterId))

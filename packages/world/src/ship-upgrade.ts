@@ -650,9 +650,11 @@ function deckRoutes(
       ...{ kind: "bed", id: b.placementId },
       points: [[b.approachX, b.approachY] as Point],
     })),
-    ...prefabCargoSockets(doc, 0, catalog, overrides).map((s) => ({
-      ...{ kind: "storage", id: s.key, points: s.approachesM },
-    })),
+    ...prefabCargoSockets(doc, 0, catalog, overrides)
+      .filter((s) => s.designId !== "extinguisher-holder")
+      .map((s) => ({
+        ...{ kind: "storage", id: s.key, points: s.approachesM },
+      })),
     ...doc.rooms
       .filter(
         (r) =>
@@ -1226,9 +1228,10 @@ export function planPrefabUpgrade(
       "inventoryContainerScope",
       (r) => r.rootContainerId === b.containerId,
     );
-    const found = furnishingRow
-      ? furnishingApproaches?.get(destination)
-      : to.approachesM.find((p) => standable(p));
+    const found =
+      furnishingRow && to.designId !== "extinguisher-holder"
+        ? furnishingApproaches?.get(destination)
+        : to.approachesM.find((p) => standable(p));
     // Not looked for when something else is in the way already.
     if (!found && !(furnishingRow && refusals.length))
       refuse(`storage socket ${key} has no standing approach`);
@@ -1961,7 +1964,7 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
   }
   if (actor || ammoBoxes(ctx.db, S).size)
     moveRounds(ctx, actor, next, plan.rounds!);
-  if (actor) issueMissingStorage(ctx, S);
+
   settleBuiltJumpDrive(ctx, S, plan.sourcePrefab, plan.targetPrefab);
   reseatInBerth(
     ctx,
@@ -2043,6 +2046,8 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
     fail("Upgraded ship has no active access for its owner");
   if (archiveJson(mapRowCounts(ctx.db)) !== mapBefore)
     fail("Upgrade would change map state; aborted");
+  // New safety stock is a one-time grant, after reconciling all existing goods.
+  if (actor) issueMissingStorage(ctx, S);
   record({
     mode: kind,
     ...plan.summary,

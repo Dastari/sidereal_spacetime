@@ -1,3 +1,4 @@
+import { SHIP_ROLES } from "../packages/sim/src/passenger-admission";
 /**
  * Visibility leak smoke (wiki `Architecture/Visibility and Interest Management`, hard rules 2 and
  * 6), run by scripts/smoke.ts against the isolated -smoke database over real websockets.
@@ -238,6 +239,8 @@ const PRIVATE_TABLES = [
   "ship_fuel_meter",
   "ship_power_meter",
   "ship_ping_charge",
+  "room_fire",
+  "fire_spray",
   "ship_instruments",
   "ship_reactor_start",
   "ship_tanks_shown",
@@ -1378,9 +1381,40 @@ export async function visitorRepairSmoke(
     "guest loses crew details without resubscribing",
   );
   assert.deepEqual(named(), []);
-  const grant = [...spy.db.ownPassengerGrants.iter()].find(
-    (g) => g.shipId === shipId,
-  )!;
+  // A passenger should gain only the named station data and lose it
+  // immediately on the same subscription, while still aboard (#3001).
+  const pass = () =>
+    [...spy.db.ownPassengerGrants.iter()].find((g) => g.shipId === shipId)!;
+  const helm = () =>
+    [...spy.db.ownStations.iter()].some((s) => s.shipId === shipId);
+  const guns = () =>
+    [...spy.db.ownShipWeapons.iter()].some((s) => s.shipId === shipId);
+  const rights = async (rights: number) => {
+    const g = pass();
+    await host.reducers.setShipRights({
+      shipId,
+      granteeId: actor.id,
+      grantId: g.id,
+      expectedRevision: g.revision,
+      rights,
+      oneVisit: true,
+      endWithOwner: false,
+      operationId: crypto.randomUUID(),
+    });
+    await wait(
+      () => pass()?.revision === g.revision + 1n,
+      "changed rights arrived",
+    );
+  };
+  assert(!helm() && !guns());
+  await rights(SHIP_ROLES.Pilot);
+  await wait(helm, "pilot reads helm");
+  assert(!guns());
+  await rights(SHIP_ROLES.Gunner);
+  await wait(() => !helm() && guns(), "gunner loses helm and reads guns");
+  await rights(SHIP_ROLES.Guest);
+  await wait(() => !helm() && !guns(), "guest loses both");
+  const grant = pass();
   await host.reducers.revokeShipPassenger({
     grantId: grant.id,
     expectedRevision: grant.revision,
@@ -1408,6 +1442,7 @@ export async function visitorRepairSmoke(
     "ownShipPowerDevices",
     "ownShipSwitches",
     "visiblePlacedGear",
+    "visibleFireScene",
     "ownInteriorRooms",
   ] as const)
     assert(

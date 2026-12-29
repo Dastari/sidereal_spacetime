@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 import { saveCharacter } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
@@ -503,6 +504,22 @@ export function interactWithConstructionObject(
   }
   if (
     args.action !== "stand" &&
+    !(
+      args.action === "sit" &&
+      acceptedPassengerAccess(ctx, actor.id, ctx.timestamp.microsSinceUnixEpoch)
+        .walkDeck
+    ) &&
+    !(
+      q.definition.kind === "light" &&
+      !q.instance.owner.isEqual(ctx.sender) &&
+      mayAboard(
+        ctx,
+        actor.id,
+        q.instance.id,
+        "machines",
+        ctx.timestamp.microsSinceUnixEpoch,
+      )
+    ) &&
     !ownedGameShipAccess(
       ctx,
       q.instance.id,
@@ -666,6 +683,8 @@ export function constructionInteractionView(ctx: ReadContext) {
     !grants.some((g) => g.capability === "draft.read")
   )
     return [];
+  const canSwitch =
+    passenger && mayAboard(ctx, actor.id, instance.id, "machines");
   const canInteract =
     !passenger &&
     (gameAccess.useObjects ||
@@ -706,7 +725,10 @@ export function constructionInteractionView(ctx: ReadContext) {
           seatedByYou,
           reachable:
             seatedByYou ||
-            (canInteract && reachesObject(ctx, reaches, actor, binding, q)),
+            ((canInteract ||
+              (passenger && q.definition.kind === "seat") ||
+              (canSwitch && q.definition.kind === "light")) &&
+              reachesObject(ctx, reaches, actor, binding, q)),
         },
       ];
     } catch {
@@ -745,7 +767,7 @@ export function constructionInteractionView(ctx: ReadContext) {
         occupied: !!seatedOn(ctx, instance.id, id, definition),
         seatedByYou: false,
         reachable:
-          canInteract &&
+          (canInteract || passenger) &&
           !!reaches(
             id,
             [deck, definition],

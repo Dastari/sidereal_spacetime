@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 import {
   flightFittings,
   shipPart,
@@ -267,7 +268,6 @@ export function constructionPilotRepository(
       if (
         !row ||
         !instance ||
-        !instance.owner.isEqual(row.owner) ||
         !admission?.owner.isEqual(row.owner) ||
         admission.shipId !== s.shipId ||
         a.ownerId !== principalId ||
@@ -276,6 +276,17 @@ export function constructionPilotRepository(
         instance.revision !== s.instanceRevision
       )
         return false;
+      if (!instance.owner.isEqual(row.owner))
+        return (
+          instance.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE &&
+          mayAboard(
+            { db: ctx.db, sender: row.owner },
+            row.id,
+            s.shipId,
+            "fly",
+            ctx.timestamp.microsSinceUnixEpoch,
+          )
+        );
       if (instance.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE)
         return ownedGameShipAccessForInstance(
           { ...ctx, sender: row.owner },

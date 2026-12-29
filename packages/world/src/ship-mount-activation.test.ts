@@ -97,6 +97,7 @@ const launchShipMissile: typeof commandLaunch = (ctx, command) => {
   stepMissileFlights(ctx);
 };
 const shipId = "wren";
+const hullOwner = { isEqual: (sender: string) => sender === "owner" };
 const cmd = { shipId, mountId: "turret", operationId: "test-1" };
 const document = prefabById("fed.s.wren")!;
 const catalog = defaultPrefabComponentCatalog().revision;
@@ -225,6 +226,12 @@ function fixture(
         id: { find: () => actor },
         by_owner: { filter: (id: string) => (id === "owner" ? [actor] : []) },
       },
+      ship: {
+        id: {
+          find: (id: string) =>
+            id === shipId ? { id, owner: hullOwner } : undefined,
+        },
+      },
       station: { shipId: { find: () => seat } },
       evaBody: { characterId: { find: () => undefined } },
       stationVisitorAdmission: { characterId: { find: () => undefined } },
@@ -324,9 +331,11 @@ test("powered Wren accepts all three roof mounts independently and bounds replay
 
 test("owner alone cannot activate a mount, including after pilot authority is lost", () => {
   const { ctx, actor, seat, events } = fixture();
-  expect(() => fire(ctx, { ...cmd, shipId: "other" })).toThrow(/pilot/);
+  expect(() => fire(ctx, { ...cmd, shipId: "other" })).toThrow(
+    /may not use the guns/,
+  );
   seat.occupantId = "stranger";
-  expect(() => fire(ctx, cmd)).toThrow(/pilot/);
+  expect(() => fire(ctx, cmd)).toThrow(/Sit down to use the guns/);
   seat.occupantId = actor.id;
   ctx.pilot = "revoked";
   expect(() => fire(ctx, cmd)).toThrow(/pilot/);
@@ -335,7 +344,7 @@ test("owner alone cannot activate a mount, including after pilot authority is lo
   );
   ctx.pilot = actor.id;
   ctx.db.evaBody.characterId.find = () => ({});
-  expect(() => fire(ctx, cmd)).toThrow(/pilot/);
+  expect(() => fire(ctx, cmd)).toThrow(/may not use the guns/);
   expect(events.size).toBe(0);
 });
 
@@ -566,6 +575,7 @@ test("a helm shot strikes the occupied hull cell it touched and records private 
   const { ctx } = fixture();
   ctx.db.shipVoxelDamage = rows("id");
   ctx.db.ship = rows("id");
+  ctx.db.ship.insert({ id: shipId, owner: hullOwner });
   const source = {
     shipId,
     x: 20,
@@ -1180,7 +1190,7 @@ const rocket = {
 };
 /** The ship lies 400 m north of a station that its owner knows; its nose points away. */
 function nearStation(ctx: any) {
-  ctx.db.ship = { id: { find: (id: string) => ({ id, owner: "owner" }) } };
+  ctx.db.ship = { id: { find: (id: string) => ({ id, owner: hullOwner }) } };
   ctx.db.stationTester = { owner: { find: () => ({}) } };
   ctx.db.stationAttacker = rows("id");
   ctx.db.stationCaution = rows("id");
@@ -1263,7 +1273,7 @@ test("ballistic missile salvo moves across several server frames, impacts only o
   const { ctx, advance } = lockFixture();
   ctx.observer = { admitted: { systemId: "home" }, point: { x: 0, y: 0 } };
   ctx.db.ship = rows("id");
-  ctx.db.ship.insert({ id: shipId });
+  ctx.db.ship.insert({ id: shipId, owner: hullOwner });
   launchShipMissile(ctx, rocket);
   launchShipMissile(ctx, rocket);
   expect(visibleMissiles(ctx)).toHaveLength(8);
@@ -1785,7 +1795,9 @@ test("registered defense platforms refuse manual firing even with stale seat cre
   db.defensePlatform = { shipId: { find: () => ({ id: "sentinel", shipId }) } };
   ctx.pilot = seat.occupantId = actor.id;
   seat.operational = true;
-  expect(() => fire(ctx, { ...cmd, mountId: guns[0].mount })).toThrow(/pilot/);
+  expect(() => fire(ctx, { ...cmd, mountId: guns[0].mount })).toThrow(
+    /may not use the guns/,
+  );
   tick();
   expect(events.size).toBe(0);
 });

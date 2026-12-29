@@ -351,6 +351,7 @@ function personalParts(item: InventoryDefinition): string | undefined {
   if (id === "medgun") return "med-gel servo metal-frame";
   if (id === "medkit-cuff") return "med-gel polymer-resin servo";
   if (/^medkit/.test(id)) return "med-gel polymer-resin";
+  if (id === "fire-extinguisher") return "pressure-vessel nozzle pressure-seal";
   if (id === "grapple") return "servo wire metal-frame";
   if (/welder|cutter|repair-tool/.test(id))
     return "weld-head battery-cell optics";

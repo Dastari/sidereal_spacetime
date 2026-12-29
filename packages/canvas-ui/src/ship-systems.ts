@@ -189,6 +189,7 @@ export function createShipSystemsWindow(
   actions: {
     close: () => void;
     inspect: () => void;
+    rights?: () => void;
     map?: () => SystemsMap | undefined;
     press?: (deviceId: string) => void;
     power: (id: string, connected: boolean) => void;
@@ -457,6 +458,17 @@ export function createShipSystemsWindow(
 
   function overview(ui: CanvasUI, r: Row, state: ShipSystemsState) {
     let y = r.y + status(ui, r, state);
+    if (actions.rights) {
+      drawButton(
+        ui,
+        "ship-rights",
+        "Rights aboard",
+        { x: r.x, y, w: r.w, h: 44 },
+        actions.rights,
+        { icon: "users" },
+      );
+      y += 56;
+    }
     y += repair(ui, { ...r, y }, state);
     y += fuel(ui, { ...r, y }, state);
     y += quantum(ui, { ...r, y }, state);

@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 /** Drone Foreman (#1465): the repair drones of a ship work on another one that is docked with it,
  * when its owner agrees. What they fix first aboard is in `repair-bay`. */
 import {
@@ -27,8 +28,16 @@ export function sendRepairDrones(ctx: Context, args: { shipId: string }) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) fail("Character unavailable");
   const { shipId } = actor;
-  if (!ctx.db.ship.id.find(shipId)?.owner.isEqual(ctx.sender))
-    fail("Current ship owner aboard required");
+  if (
+    !mayAboard(
+      ctx,
+      actor.id,
+      shipId,
+      "machines",
+      ctx.timestamp.microsSinceUnixEpoch,
+    )
+  )
+    fail("Machine and repair access required");
   if (!args.shipId) {
     leaveAll(ctx, DRONE_FOREMAN, shipId);
     ctx.db.abilityCue.key.delete(abilityKey(actor.id, DRONE_FOREMAN));
@@ -56,6 +65,16 @@ export function takeDrones(ctx: Context, giver: Actor, taker: Actor) {
 }
 function lend(ctx: Context, giver: Actor, taker: Actor, otherShipId: string) {
   const { shipId } = giver;
+  if (
+    !mayAboard(
+      { db: ctx.db, sender: giver.owner },
+      giver.id,
+      shipId,
+      "machines",
+      ctx.timestamp.microsSinceUnixEpoch,
+    )
+  )
+    fail("Machine and repair access required");
   leaveAll(ctx, DRONE_FOREMAN, shipId);
   ctx.db.skillPact.insert({
     key: JSON.stringify([DRONE_FOREMAN, shipId, otherShipId]),
@@ -69,8 +88,19 @@ function lend(ctx: Context, giver: Actor, taker: Actor, otherShipId: string) {
 export const lendHolds = (
   ctx: Context,
   pact: ReturnType<typeof pactsOf>[number],
-) =>
-  shipsActivelyDocked(ctx.db, pact.shipId, pact.otherShipId) &&
-  !!ctx.db.character.id.find(pact.characterId)?.connected &&
-  ctx.db.character.id.find(pact.characterId)?.shipId === pact.shipId &&
-  hasTalent(ctx.db, pact.characterId, DRONE_FOREMAN);
+) => {
+  const giver = ctx.db.character.id.find(pact.characterId);
+  return (
+    !!giver?.connected &&
+    giver.shipId === pact.shipId &&
+    shipsActivelyDocked(ctx.db, pact.shipId, pact.otherShipId) &&
+    mayAboard(
+      { db: ctx.db, sender: giver.owner },
+      giver.id,
+      pact.shipId,
+      "machines",
+      ctx.timestamp.microsSinceUnixEpoch,
+    ) &&
+    hasTalent(ctx.db, pact.characterId, DRONE_FOREMAN)
+  );
+};

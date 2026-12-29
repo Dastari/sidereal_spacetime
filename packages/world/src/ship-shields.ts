@@ -15,6 +15,8 @@ import {
 } from "@sidereal/sim/shield-endurance";
 import type world from "./index";
 import { focusedSector } from "./ability-state";
+import { activeCharacterFor } from "./active-character";
+import { mayAboard } from "./ship-crew-access";
 import { ownGameShipAccess } from "./game-ship-access-authority";
 import { visibleShipIds } from "./shared-world-views";
 import { wakeShipPower } from "./ship-rest";
@@ -336,9 +338,18 @@ export function flashShields(
 
 export function ownShipShields(ctx: ReadContext) {
   const [access] = ownGameShipAccess(ctx);
-  if (!access || !ctx.db.character.id.find(access.characterId)?.connected)
+  if (!access && !ctx.db.constructionPassengerVisit) return [];
+  const actor = access
+    ? ctx.db.character.id.find(access.characterId)
+    : activeCharacterFor(ctx.db, ctx.sender);
+  if (
+    !actor?.connected ||
+    (!access &&
+      (!ctx.db.constructionPassengerVisit?.characterId.find(actor.id) ||
+        !mayAboard(ctx, actor.id, actor.shipId, "guns")))
+  )
     return [];
-  return [...ctx.db.shieldSector.by_ship.filter(access.shipId)]
+  return [...ctx.db.shieldSector.by_ship.filter(access?.shipId ?? actor.shipId)]
     .filter((s) => s.capacityHp > 0)
     .map(
       ({
@@ -357,9 +368,9 @@ export function ownShipShields(ctx: ReadContext) {
         sector,
         chargeHp,
         capacityHp,
-        rechargePerS,
+        rechargePerS: access ? rechargePerS : 0,
         powered,
-        rechargeAtMicros,
+        rechargeAtMicros: access ? rechargeAtMicros : 0n,
         updatedMicros,
       }),
     );

@@ -47,22 +47,25 @@ export function drawShipRing(
   ship: ShipHudState,
 ): Rect {
   const exact = ui.passiveHover(r),
-    [hull, ...rest] = shipMeters(ship, state.mass),
+    meters = shipMeters(ship, state.mass),
+    hull = ship.crewReadings ? undefined : meters[0],
+    rest = hull ? meters.slice(1) : meters,
     at = { x: r.x, y: r.y, w: RING, h: RING },
-    known = Number.isFinite(hull!.fraction),
+    known = Number.isFinite(hull?.fraction),
     whole = known && hull!.fraction! >= 0.99,
     rows = [
       { icon: "compass" as const, value: facing(state.heading) },
       // Whole it says nothing: the ring does.
-      ...(whole && !exact ? [] : [hull!]),
+      ...(!hull || (whole && !exact) ? [] : [hull]),
       ...rest,
     ],
     x = at.x + RING + GAP,
     top = r.y + (r.h - rows.length * ROW) / 2,
     // The exact values are longer. Nothing stands so close beside it while they are read.
     w = exact ? 178 : ROWS,
-    words =
-      ship.flight !== "Core powered"
+    words = ship.crewReadings
+      ? ""
+      : ship.flight !== "Core powered"
         ? ship.flight === "Flight telemetry unavailable"
           ? "No flight data"
           : ship.flight
@@ -77,7 +80,7 @@ export function drawShipRing(
       radius,
     } = drawRingGauge(ui, at, {
       ...{ part: known ? hull!.fraction : undefined, sign: "hull" },
-      color: hull!.color,
+      color: hull?.color ?? palette.muted,
       faces: shieldFaces(ship.shields),
     }),
     speed =

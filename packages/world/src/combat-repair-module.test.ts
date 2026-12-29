@@ -522,7 +522,7 @@ describe("production world module: combat shields, hull damage, and repair trans
           enabled: true,
         });
       }),
-    ).toThrow(/Active pilot required/);
+    ).toThrow(/Sit down to use the guns/);
 
     expect(() =>
       harness.withReducerTx(alice.auth, (ctx) => {
@@ -533,7 +533,7 @@ describe("production world module: combat shields, hull damage, and repair trans
           localHeading: 0,
         });
       }),
-    ).toThrow(/Active pilot required/);
+    ).toThrow(/Sit down to use the guns/);
 
     expect([...harness.db.shipMountActivation.iter()]).toHaveLength(
       activationsBefore,

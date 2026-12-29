@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 /**
  * Server-authoritative multi-size cargo containers & cross-container transfers (#186).
  *
@@ -168,31 +169,6 @@ function writeCargoReceipt(
   });
 }
 
-function hasActiveInventoryGrant(
-  ctx: ReadContext,
-  shipId: string,
-  actor: Pick<CharacterRow, "id">,
-  nowMicros: bigint,
-  /** Whose it is: in a world step nobody sends anything. */
-  owner = ctx.sender,
-): boolean {
-  if (!ctx.db.shipInventoryGrant?.by_grantee) return false;
-  let count = 0;
-  for (const grant of ctx.db.shipInventoryGrant.by_grantee.filter(owner)) {
-    if (++count > 128) break;
-    if (
-      grant.shipId === shipId &&
-      grant.granteeOwner.isEqual(owner) &&
-      grant.granteeId === actor.id &&
-      grant.capability === "inventory.transfer" &&
-      !grant.revoked &&
-      (nowMicros === 0n || grant.expiresMicros > nowMicros)
-    )
-      return true;
-  }
-  return false;
-}
-
 /** True if the sender owns `shipId` or holds an active `ship_inventory_grant` crew ACL for it. */
 export function canAccessShipCargo(
   ctx: ReadContext,
@@ -200,10 +176,7 @@ export function canAccessShipCargo(
   actor: Pick<CharacterRow, "id">,
   nowMicros = 0n,
 ): boolean {
-  const ship = ctx.db.ship.id.find(shipId);
-  if (!ship) return false;
-  if (ship.owner.isEqual(ctx.sender)) return true;
-  return hasActiveInventoryGrant(ctx, shipId, actor, nowMicros);
+  return mayAboard(ctx, actor.id, shipId, "cargo", nowMicros);
 }
 
 /** True if `actor` owns `shipId` or holds an active `ship_inventory_grant` crew ACL for it.
@@ -214,10 +187,13 @@ export function canCharacterAccessShipCargo(
   actor: Pick<CharacterRow, "id" | "owner">,
   nowMicros = 0n,
 ): boolean {
-  const ship = ctx.db.ship.id.find(shipId);
-  if (!ship) return false;
-  if (ship.owner.isEqual(actor.owner)) return true;
-  return hasActiveInventoryGrant(ctx, shipId, actor, nowMicros, actor.owner);
+  return mayAboard(
+    { db: ctx.db, sender: actor.owner },
+    actor.id,
+    shipId,
+    "cargo",
+    nowMicros,
+  );
 }
 
 /** The crates of a ship that stand on something, not those that somebody carries. */
@@ -993,13 +969,14 @@ export function resolveContainerAccess(
   actor: CharacterRow,
   containerId: string,
   nowMicros: bigint,
+  right: "cargo" | "sell" = "cargo",
 ): ResolvedContainerAccess {
   const container = ctx.db.inventoryContainer.id.find(containerId);
   if (!container) fail("Container not found");
 
   const cargoRow = ctx.db.shipCargoContainer?.id.find(containerId);
   if (cargoRow) {
-    if (!canAccessShipCargo(ctx, cargoRow.shipId, actor, nowMicros))
+    if (!mayAboard(ctx, actor.id, cargoRow.shipId, right, nowMicros))
       fail("Cargo container access denied");
     if (crateInStationBeam(ctx.db, cargoRow.id)) fail(CRATE_IN_BEAM);
     if (cargoRow.sizeClass === "ship-part-box")
@@ -1646,6 +1623,11 @@ export function ownShipCargoContainers(ctx: ReadContext) {
     ownedShipIds.add(ship.id);
     shipIds.add(ship.id);
   }
+  if (
+    !shipIds.has(actor.shipId) &&
+    canAccessShipCargo(ctx, actor.shipId, actor)
+  )
+    shipIds.add(actor.shipId);
   if (ctx.db.shipInventoryGrant?.by_grantee) {
     count = 0;
     for (const grant of ctx.db.shipInventoryGrant.by_grantee.filter(

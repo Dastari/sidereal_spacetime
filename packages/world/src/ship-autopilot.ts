@@ -1,3 +1,4 @@
+import { mayAboard } from "./ship-crew-access";
 /**
  * The autopilot of a ship (wiki `Systems/Flight and IFCS`, "Autopilot"). Whoever may fly the ship
  * gives the order at the helm. From then on the world step steers with the ship's own thrusters,
@@ -661,6 +662,13 @@ function pilotAt(ctx: Context, sequence: bigint) {
   if (
     !seat?.operational ||
     seat.occupantId !== actor.id ||
+    !mayAboard(
+      ctx,
+      actor.id,
+      actor.shipId,
+      "fly",
+      ctx.timestamp.microsSinceUnixEpoch,
+    ) ||
     isDead(ctx, actor.id)
   )
     throw new SenderError("Occupy the helm first");

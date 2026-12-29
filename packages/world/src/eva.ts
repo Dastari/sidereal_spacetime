@@ -1,3 +1,7 @@
+import {
+  endOtherTrips,
+  finishPassengerVisit,
+} from "./construction-passenger-access";
 import { noRoomFor, onShipsOf } from "./player-shares";
 import type { StationPlace } from "./station-near";
 import { crossBay, walkApron } from "./station-bays";
@@ -317,11 +321,9 @@ function checkOwnedDeck(
     },
     // A return ticket can point to another system. This only validates
     // the home deck. The door being crossed must be here.
-    admission:
-      forReturn &&
-      ctx.db.stationVisit?.characterId.find(actor.id)?.returnShipId === shipId
-        ? { ...admission, systemId: motion.systemId }
-        : admission,
+    admission: forReturn
+      ? { ...admission, systemId: motion.systemId }
+      : admission,
     motion,
   });
   return allowed
@@ -1213,7 +1215,7 @@ export function tryStepOut(
     : location.visitId;
   ctx.db.constructionLocation.characterId.delete(actor.id);
   if (leavingForeignVisit) {
-    ctx.db.constructionPassengerVisit.characterId.delete(actor.id);
+    finishPassengerVisit(ctx.db, visit, true);
     const admission = ctx.db.worldAdmission.characterId.find(actor.id);
     if (admission && admission.shipId !== visit.sourceShipId) {
       ctx.db.worldAdmission.characterId.update({
@@ -1473,6 +1475,11 @@ export function commitAboard(
     });
   if (ctx.db.evaAirlockCycle.characterId.find(actor.id))
     ctx.db.evaAirlockCycle.characterId.delete(actor.id);
+  endOtherTrips(
+    ctx.db,
+    actor,
+    access?.kind === "passenger" ? access.grant.id : undefined,
+  );
   if (access?.kind === "passenger" && homeAccess) {
     const sourceVisitId =
       existingVisit?.sourceVisitId ||
@@ -1510,11 +1517,16 @@ export function commitAboard(
       recoveryReason: "",
       retryAfterMicros: 0n,
     };
+    if (access.grant.rights && !access.grant.accepted)
+      ctx.db.constructionPassengerGrant.id.update({
+        ...access.grant,
+        accepted: true,
+      });
     if (existingVisit)
       ctx.db.constructionPassengerVisit.characterId.update(visitRow);
     else ctx.db.constructionPassengerVisit.insert(visitRow);
   } else if (access?.kind === "owner" && existingVisit) {
-    ctx.db.constructionPassengerVisit.characterId.delete(actor.id);
+    finishPassengerVisit(ctx.db, existingVisit);
   }
   if (existing) ctx.db.constructionLocation.characterId.update(location);
   else ctx.db.constructionLocation.insert(location);

@@ -11,6 +11,7 @@ const NAMES: ReadonlyMap<string, string> = new Map([
   ...CABIN_FURNITURE.map(({ id, name }) => [id, name] as const),
   ...Object.entries({
     // The place for a canister at a tank is called like the tank.
+    "extinguisher-holder": "Fire extinguisher",
     "fuel-tank.canister": "Fuel tank",
     "quantum-tank.canister": "Quantum fuel tank",
     "cargo.fluid.medium": "Fluid canister",

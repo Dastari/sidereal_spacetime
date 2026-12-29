@@ -1125,6 +1125,14 @@ const ORDINARY_INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition
       inertiaKgM2: 0,
     },
     {
+      id: "inventory:fire-extinguisher",
+      revision: 1,
+      kind: "inventory",
+      massKg: 4,
+      centroid: [0, 0],
+      inertiaKgM2: 0,
+    },
+    {
       id: "inventory:welder",
       revision: 1,
       kind: "inventory",

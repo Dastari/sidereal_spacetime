@@ -1,3 +1,4 @@
+import { SHIP_RIGHT } from "@sidereal/sim/passenger-admission";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
@@ -151,6 +152,7 @@ function fixture() {
     inventoryContainerSlotPolicy: table("containerId"),
     shipCargoContainer: table("id", { by_ship: "shipId" }),
     constructionInstance: table("id"),
+    constructionPassengerGrant: table("id", { by_ship: "shipId" }),
     instanceInventoryBinding: table("containerId", {
       by_instance: "instanceId",
     }),
@@ -969,6 +971,50 @@ describe("station shops", () => {
           );
           expect(() => sellCargo(1n, "one")).toThrow(/^In Hold.*cargo grid$/);
           expect(f.snapshot()).toBe(before);
+        },
+      );
+      it.each([true, false])(
+        "cargo is not permission to sell, and only an accepted sale grant pays the seller (trip %s)",
+        (oneVisit) => {
+          const other = Identity.fromString("2".repeat(64));
+          f.db.ship.id.update({ id: "wren", owner: other });
+          const grants = f.db.constructionPassengerGrant;
+          const pass = {
+            id: "pass",
+            shipId: "wren",
+            owner: other,
+            granteeId: "me",
+            granteeOwner: owner,
+            accepted: true,
+            oneVisit,
+            endWithOwner: false,
+            instanceRevision: 1n,
+            expiresMicros: MINUTE * 2n,
+            rights: SHIP_RIGHT.board | SHIP_RIGHT.cargo,
+          };
+          grants.insert(pass);
+          const before = f.credits();
+          const forbid = () => {
+            expect(ownCargoResaleOffers(f.ctx)).toEqual([]);
+            expect(() => sellCargo(1n, "denied")).toThrow(/ship of yours/);
+            expect(aboard()).toBeTruthy();
+            expect(f.credits()).toBe(before);
+          };
+          forbid();
+          const seller = {
+            ...pass,
+            rights: SHIP_RIGHT.board | SHIP_RIGHT.sell,
+          };
+          grants.id.update({ ...seller, accepted: false });
+          forbid();
+          grants.id.update(seller);
+          expect(ownCargoResaleOffers(f.ctx)).toHaveLength(1);
+          grants.id.update(pass);
+          forbid();
+          grants.id.update(seller);
+          sellCargo(1n, "sale");
+          expect(aboard()).toBeFalsy();
+          expect(f.credits()).toBeGreaterThan(before);
         },
       );
       it("not out of somebody else's ship", () => {

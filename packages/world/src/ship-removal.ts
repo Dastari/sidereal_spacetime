@@ -33,6 +33,8 @@ export const SHIP_STATE_TABLES = [
 ] as const satisfies readonly (keyof Db)[];
 /** The same, but of a moment, and some name a connection: gone without a copy. */
 export const MOMENTARY = [
+  "roomFire",
+  "fireSpray",
   "engineVent",
   "placedGear",
   "skillPact",

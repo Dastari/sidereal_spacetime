@@ -1,3 +1,4 @@
+import { SHIP_RIGHT } from "@sidereal/sim/passenger-admission";
 import { t, type InferSchema, type ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import {
@@ -153,7 +154,50 @@ export const passengerGrantProjection = t.row("PassengerAdmission", {
   expiresMicros: t.u64(),
   revision: t.u64(),
   issuedByYou: t.bool(),
+  rights: t.u8(),
+  oneVisit: t.bool(),
+  endWithOwner: t.bool(),
+  accepted: t.bool(),
+  person: t.string(),
+  shipName: t.string(),
+  duty: t.string(),
+  pilotName: t.string(),
+  gunnerNames: t.array(t.string()),
 });
+/** Aboard we share names at the controls, never a roster of invitations,
+ * character ids or the positions of the people on the other side of a wall. */
+function onDuty(ctx: Context, shipId: string) {
+  const occupant = ctx.db.station.shipId.find(shipId)?.occupantId;
+  const pilot =
+    occupant && ctx.db.constructionPilotSeat.characterId.find(occupant);
+  const pilotName =
+    pilot && !pilot.recoveryRequested
+      ? (ctx.db.character.id.find(occupant!)?.name ?? "")
+      : "";
+  const gunnerNames: string[] = [];
+  for (const visit of ctx.db.constructionPassengerVisit.by_ship.filter(
+    shipId,
+  )) {
+    if (visit.recoveryReason) continue;
+    const seat = ctx.db.couchSeat.characterId.find(visit.characterId);
+    if (!seat) continue;
+    const binding = ctx.db.constructionInteractionBinding.objectId.find(
+      seat.objectId,
+    );
+    if (!binding || binding.recoveryRequested || binding.instanceId !== shipId)
+      continue;
+    const pass = ctx.db.constructionPassengerGrant.id.find(visit.grantId);
+    if (
+      !pass ||
+      !(pass.rights & SHIP_RIGHT.guns) ||
+      pass.revision !== visit.grantRevision
+    )
+      continue;
+    const person = ctx.db.character.id.find(visit.characterId);
+    if (person?.connected) gunnerNames.push(person.name);
+  }
+  return { pilotName, gunnerNames };
+}
 /** Owner sees their invitations; recipient sees only invitations naming their
  * current character. No account identity, documents or control grants leak. */
 export function ownPassengerGrants(ctx: Context) {
@@ -161,17 +205,9 @@ export function ownPassengerGrants(ctx: Context) {
   if (!a) return [];
   const out = new Map<
     string,
-    {
-      id: string;
-      shipId: string;
-      granteeId: string;
-      deckId: string;
-      instanceRevision: bigint;
-      expiresMicros: bigint;
-      revision: bigint;
-      issuedByYou: boolean;
-    }
+    import("spacetimedb/server").Infer<typeof passengerGrantProjection>
   >();
+  const duties = new Map<string, ReturnType<typeof onDuty>>();
   let count = 0;
   for (const rows of [
     ctx.db.constructionPassengerGrant.by_owner.filter(ctx.sender),
@@ -182,7 +218,44 @@ export function ownPassengerGrants(ctx: Context) {
       const own = g.owner.isEqual(ctx.sender),
         recipient = g.granteeOwner.isEqual(ctx.sender) && g.granteeId === a.id;
       if (!own && !recipient) continue;
+      const person = ctx.db.character.id.find(g.granteeId),
+        ship = ctx.db.ship.id.find(g.shipId);
+      if (
+        !person?.owner.isEqual(g.granteeOwner) ||
+        !ship?.owner.isEqual(g.owner)
+      )
+        continue;
+      const aboard =
+        ctx.db.constructionPassengerVisit.characterId.find(g.granteeId)
+          ?.grantId === g.id;
+      if (
+        (own ||
+          (aboard &&
+            !!g.rights &&
+            acceptedPassengerAccess(ctx, a.id).readInterior)) &&
+        !duties.has(g.shipId)
+      )
+        duties.set(g.shipId, onDuty(ctx, g.shipId));
       out.set(g.id, {
+        ...(duties.get(g.shipId) ?? { pilotName: "", gunnerNames: [] }),
+        person: person.name,
+        shipName: ship.name,
+        rights: g.rights ?? 0,
+        oneVisit: !!g.oneVisit,
+        endWithOwner: !!g.endWithOwner,
+        accepted: !!g.accepted,
+        duty: !aboard
+          ? ""
+          : g.rights & SHIP_RIGHT.fly &&
+              ctx.db.station.shipId.find(g.shipId)?.occupantId ===
+                g.granteeId &&
+              !ctx.db.constructionPilotSeat.characterId.find(g.granteeId)
+                ?.recoveryRequested
+            ? "Helm"
+            : g.rights & SHIP_RIGHT.guns &&
+                ctx.db.couchSeat.characterId.find(g.granteeId)
+              ? "Guns"
+              : "Aboard",
         id: g.id,
         shipId: g.shipId,
         granteeId: g.granteeId,

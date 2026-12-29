@@ -1,3 +1,4 @@
+import { fittedExtinguisher } from "@sidereal/sim/ship-fire";
 import { noteShot } from "./ship-shots-told";
 import { REPAIRS } from "@sidereal/content/industry-core";
 /**
@@ -85,8 +86,14 @@ function leftAboard({ db }: Reader, shipId: string): string[] {
   return [...boxes.values()]
     .flatMap((box) => {
       if (rounds.has(box.id)) return [];
+      const socket = db.inventoryContainerScope.containerId.find(
+        box.id,
+      )?.placedObjectId;
       const things = [...db.inventoryItem.by_container.filter(box.id)].reduce(
-        (sum, item) => sum + (item.quantity ?? 1),
+        (sum, item) =>
+          fittedExtinguisher(socket, item.definitionId)
+            ? sum
+            : sum + (item.quantity ?? 1),
         0,
       );
       if (!things && !(box.amountLitres > 0)) return [];
