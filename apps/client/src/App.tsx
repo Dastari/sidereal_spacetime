@@ -610,7 +610,7 @@ import {
   plainError,
 } from "./character-roster";
 import { carriedStacks } from "./carried-goods";
-import { EXTINGUISHER } from "@sidereal/sim/ship-fire";
+import { EXTINGUISHER, FIRE } from "@sidereal/sim/ship-fire";
 import { combatNote, createReloadClock } from "./combat-status";
 import { resolveWorldStart } from "./world-start";
 import {
@@ -3333,9 +3333,35 @@ export default function App({
           .join(", ")
       : "";
   const spraying = fireScene.some((f) => f.kind === "spray");
+  const nearFire =
+    actor &&
+    fireScene.some(
+      (f) =>
+        f.kind === "fire" &&
+        Math.hypot(f.x - actor.localX, f.y - actor.localY) <= FIRE.reach,
+    );
+  const lowFireAir =
+    !!fireRoom &&
+    !!actor &&
+    !!c &&
+    [...c.db.ownShipAtmosphere.iter()].some(
+      (r) =>
+        r.shipId === actor.shipId &&
+        r.pressureKpa <= FIRE.airWarning &&
+        fireScene.some(
+          (f) => f.kind === "fire" && f.roomId === r.compartmentId,
+        ),
+    );
   useEffect(() => {
-    if (fireRoom) setError("Fire in " + fireRoom + " · Spray or vent");
-  }, [fireRoom, setError]);
+    if (fireRoom) {
+      const warning = lowFireAir
+        ? "Low air · Leave or seal suit"
+        : nearFire
+          ? "Heat · Step back to spray"
+          : "Spray or vent";
+      setError("Fire in " + fireRoom + " · " + warning);
+    }
+  }, [fireRoom, nearFire, lowFireAir, setError]);
   const ownCombatAction =
     c && ready && actor?.connected
       ? (c.db.ownCombatAction.characterId.find(actor.id) ?? undefined)
