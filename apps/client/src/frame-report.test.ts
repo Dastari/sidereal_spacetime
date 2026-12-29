@@ -142,3 +142,21 @@ test("jump recording ignores another ship, spans the flight and ends five second
     engine.dispose();
   }
 }, 30000);
+
+test("ending the admin report keeps a concurrent F3 recording attached and vice versa", () => {
+  const { report, start } = setup();
+  const capture = vi.fn();
+  const observe = report.observe({ db: {} } as DbConnection);
+  const stop = observe(capture);
+  start(() => true);
+  report.reset();
+  report.app(3);
+  expect(capture).toHaveBeenCalledWith({ gapAppMs: 3 });
+  start(() => true);
+  stop();
+  expect(report.active).toBe(true);
+  report.app(4);
+  expect(capture).toHaveBeenCalledOnce();
+  report.reset();
+  expect(report.active).toBe(false);
+});
