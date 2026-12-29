@@ -83,7 +83,7 @@ export const contentDefinitionReceipt = table(
   },
 );
 
-/** "Where used" snapshot per definition, recomputed on request by `refresh_definition_usage`. */
+/** Historical dashboard snapshots. Retain the private table and its existing rows. */
 export const contentDefinitionUsage = table(
   {
     name: "content_definition_usage",

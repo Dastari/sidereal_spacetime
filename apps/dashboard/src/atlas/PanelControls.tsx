@@ -1,4 +1,3 @@
-import "./station.css";
 import {
   PANEL_FLOORS,
   PANEL_WALLS,

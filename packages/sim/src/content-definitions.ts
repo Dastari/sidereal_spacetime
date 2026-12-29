@@ -89,7 +89,7 @@ export const DEFINITION_LIMITS = {
   definitionsPerKind: 2048,
   revisionsPerDefinition: 256,
   receiptsPerPrincipal: 4096,
-  /** Rows `refresh_definition_usage` may scan in one transaction. */
+  /** Maximum inventory rows scanned for a developer definition detail. */
   usageScanRows: 200000,
 } as const;
 /** Definition IDs are lowercase, stable and URL-safe (`compact-pistol`, `wardrobe-t1-chest`). */

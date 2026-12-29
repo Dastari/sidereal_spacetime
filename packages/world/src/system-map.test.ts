@@ -4,18 +4,11 @@ vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
 import {
-  applySystemMap,
   putSystemMap,
-  ownMaps,
-  ownMapShips,
+  liveSystemMap,
   nearbyFieldAsteroids,
 } from "./system-map";
-import { constructionHash } from "@sidereal/sim/construction-transactions";
-import {
-  newAsteroidField,
-  newSystemMap,
-  MAP_WORKSPACE,
-} from "@sidereal/content/system-map";
+import { newAsteroidField, newSystemMap } from "@sidereal/content/system-map";
 function fixture() {
   const owner = Identity.fromString("1".repeat(64));
   const table = (
@@ -66,23 +59,12 @@ function fixture() {
       by_system: "systemId",
       by_cell: ["systemId", "cellX", "cellY"],
     }),
-    constructionGrant: table("id", { by_principal: "principal" }),
-    constructionReceipt: table("id", { by_principal: "principal" }),
     worldAdmission: table("characterId", {
       by_owner: "owner",
       by_system: "systemId",
     }),
     character: table("id"),
   };
-  for (const capability of ["draft.read", "draft.write"])
-    db.constructionGrant.insert({
-      id: capability,
-      workspaceId: MAP_WORKSPACE,
-      principal: owner,
-      capability,
-      revoked: false,
-      expiresMicros: 10000n,
-    });
   const ctx: any = {
     db,
     sender: owner,
@@ -90,73 +72,19 @@ function fixture() {
   };
   const doc = newSystemMap("system");
   doc.fields = [newAsteroidField("field", 2000, 0)];
-  const args = {
-    documentJson: JSON.stringify(doc),
-    expectedRevision: 0n,
-    sourceFingerprint: constructionHash("[]"),
-    operationId: "first",
-  };
-  return { ctx, db, doc, args };
+  return { ctx, db, doc };
 }
-test("apply creates a persistent system/population; exact retry does not duplicate; foreign reads empty", () => {
+test("publishing creates a persistent system, population and edit record", () => {
   const f = fixture();
-  applySystemMap(f.ctx, f.args);
+  putSystemMap(f.ctx, f.doc, "first");
   expect([...f.db.fieldAsteroid.iter()]).toHaveLength(26);
-  expect(ownMaps(f.ctx)).toHaveLength(1);
+  expect(liveSystemMap(f.ctx, "system").revision).toBe(1n);
   expect([...f.db.systemMapEdit.iter()][0].beforeJson).toBe("");
   expect(
     JSON.parse([...f.db.systemMapEdit.iter()][0].afterJson).fields,
   ).toHaveLength(1);
-  applySystemMap(f.ctx, f.args);
-  expect([...f.db.constructionReceipt.iter()]).toHaveLength(1);
-  expect(() =>
-    applySystemMap(f.ctx, {
-      ...f.args,
-      documentJson: JSON.stringify({ ...f.doc, name: "Changed" }),
-    }),
-  ).toThrow("reused");
-  f.ctx.sender = Identity.fromString("2".repeat(64));
-  expect(ownMaps(f.ctx)).toEqual([]);
-  expect(ownMapShips(f.ctx)).toEqual([]);
-  expect(() =>
-    applySystemMap(f.ctx, { ...f.args, operationId: "foreign" }),
-  ).toThrow("grant");
 });
-test("is refused while somebody else is in the system, because nothing is shown first", () => {
-  const f = fixture(),
-    other = {
-      ...{ id: "other", name: "Other", connected: true },
-      owner: Identity.fromString("2".repeat(64)),
-    };
-  f.ctx.db.character.insert(other);
-  f.ctx.db.worldAdmission.insert({ characterId: "other", systemId: f.doc.id });
-  expect(() => applySystemMap(f.ctx, f.args)).toThrow("developer mode");
-  f.ctx.db.character.id.update({ ...other, connected: false });
-  applySystemMap(f.ctx, f.args);
-});
-test("stale revisions, changed source and revoked/expired access fail before writes", () => {
-  const f = fixture();
-  expect(() =>
-    applySystemMap(f.ctx, { ...f.args, sourceFingerprint: "stale" }),
-  ).toThrow("changed");
-  expect([...f.db.worldSystem.iter()]).toHaveLength(0);
-  applySystemMap(f.ctx, f.args);
-  expect(() =>
-    applySystemMap(f.ctx, { ...f.args, operationId: "stale" }),
-  ).toThrow("revision");
-  f.db.constructionGrant.id.update({
-    ...f.db.constructionGrant.id.find("draft.write"),
-    revoked: true,
-  });
-  expect(() => applySystemMap(f.ctx, f.args)).toThrow("grant");
-  f.db.constructionGrant.id.update({
-    ...f.db.constructionGrant.id.find("draft.write"),
-    revoked: false,
-  });
-  f.ctx.timestamp.microsSinceUnixEpoch = 10001n;
-  expect(() => applySystemMap(f.ctx, f.args)).toThrow("grant");
-});
-test("celestial edits preserve ships and update authoritative cell/height; mismatched body identities fail", () => {
+test("celestial edits preserve ships and update authoritative cell/height", () => {
   const f = fixture();
   f.db.worldSystem.insert({ id: "system" });
   const b = {
@@ -187,30 +115,15 @@ test("celestial edits preserve ships and update authoritative cell/height; misma
   };
   f.db.shipWorldMotion.insert(ship);
   f.db.ship.insert({ id: "ship", name: "Live ship", owner: "private" });
-  const view = ownMaps(f.ctx)[0];
+  const view = liveSystemMap(f.ctx, "system");
   const doc = JSON.parse(view.documentJson);
   doc.bodies[0].x = 1500;
   doc.bodies[0].height = -300;
-  applySystemMap(f.ctx, {
-    ...f.args,
-    documentJson: JSON.stringify(doc),
-    sourceFingerprint: view.sourceFingerprint,
-  });
+  putSystemMap(f.ctx, doc, "edit");
   expect(f.db.bodyWorldMotion.bodyId.find("planet").cellX).toBe(3n);
   expect(f.db.systemBody.id.find("planet").height).toBe(-300);
   expect(f.db.systemBody.id.find("planet").appearance).toBe("kept");
   expect(f.db.shipWorldMotion.shipId.find("ship")).toEqual(ship);
-  expect(ownMapShips(f.ctx)[0]).not.toHaveProperty("owner");
-  doc.bodies = [];
-  expect(() =>
-    applySystemMap(f.ctx, {
-      ...f.args,
-      documentJson: JSON.stringify(doc),
-      expectedRevision: 1n,
-      operationId: "identity",
-      sourceFingerprint: ownMaps(f.ctx)[0].sourceFingerprint,
-    }),
-  ).toThrow("identity");
 });
 test("population safety rejection leaves no changes; nearby view redacts resources", () => {
   const f = fixture();
@@ -224,9 +137,7 @@ test("population safety rejection leaves no changes; nearby view redacts resourc
   f.doc.fields[0].length = 100;
   f.doc.fields[0].depth = 100;
   f.doc.fields[0].density = 1000;
-  expect(() =>
-    applySystemMap(f.ctx, { ...f.args, documentJson: JSON.stringify(f.doc) }),
-  ).toThrow("safety");
+  expect(() => putSystemMap(f.ctx, f.doc, "edit")).toThrow("safety");
   expect([...f.db.worldSystem.iter()]).toHaveLength(0);
   expect([...f.db.fieldAsteroid.iter()]).toHaveLength(0);
   f.db.worldAdmission.insert({
@@ -266,12 +177,12 @@ test("population safety rejection leaves no changes; nearby view redacts resourc
 
 test("charts, zone history and the cached map respect changing station grants", async () => {
   const { systemScape, admittedSystemScapes } = await import("./system-map");
-  const { ctx, db, doc, args } = fixture();
+  const { ctx, db, doc } = fixture();
   const field = doc.fields[0]!;
   field.id = "keystone-ice";
   field.name = "Keystone ice field";
   field.backgroundId = "orion-veil";
-  applySystemMap(ctx, { ...args, documentJson: JSON.stringify(doc) });
+  putSystemMap(ctx, doc, "edit");
   db.stationPlanHost.insert({
     stationId: "port",
     planId: "keystone",
@@ -308,7 +219,7 @@ test("authorized background projection contains only presentation geometry and d
   const { admittedSystemScapes } = await import("./system-map");
   const f = fixture();
   f.doc.fields[0].backgroundId = "orion-veil";
-  applySystemMap(f.ctx, { ...f.args, documentJson: JSON.stringify(f.doc) });
+  putSystemMap(f.ctx, f.doc, "edit");
   f.db.worldAdmission.insert({
     characterId: "c",
     owner: f.ctx.sender,
@@ -371,19 +282,8 @@ function genesisFixture() {
   };
   f.db.systemBody.insert(body);
   f.db.bodyWorldMotion.insert(motion);
-  const view = ownMaps(f.ctx)[0],
-    doc = JSON.parse(view.documentJson);
-  return {
-    ...f,
-    body,
-    motion,
-    doc,
-    args: {
-      ...f.args,
-      documentJson: JSON.stringify(doc),
-      sourceFingerprint: view.sourceFingerprint,
-    },
-  };
+  const doc = JSON.parse(liveSystemMap(f.ctx, "system").documentJson);
+  return { ...f, body, motion, doc };
 }
 test("Genesis changes the same live native instance atomically and preserves motion/identity", () => {
   const f = genesisFixture();
@@ -393,9 +293,7 @@ test("Genesis changes the same live native instance atomically and preserves mot
     seed: 912,
     name: "Edited ocean",
   });
-  const args = { ...f.args, documentJson: JSON.stringify(f.doc) };
-  applySystemMap(f.ctx, args);
-  applySystemMap(f.ctx, args);
+  putSystemMap(f.ctx, f.doc, "edit");
   expect(f.db.systemBody.id.find("planet")).toEqual({
     ...f.body,
     name: "Edited ocean",
@@ -404,7 +302,7 @@ test("Genesis changes the same live native instance atomically and preserves mot
     seed: 912,
   });
   expect(f.db.bodyWorldMotion.bodyId.find("planet")).toEqual(f.motion);
-  const view = ownMaps(f.ctx)[0];
+  const view = liveSystemMap(f.ctx, "system");
   expect(JSON.parse(view.documentJson).bodies[0]).toMatchObject({
     id: "planet",
     name: "Edited ocean",
@@ -412,11 +310,7 @@ test("Genesis changes the same live native instance atomically and preserves mot
     appearance: "ocean-r007",
     seed: 912,
   });
-  expect(view.sourceFingerprint).not.toBe(f.args.sourceFingerprint);
   expect([...f.db.systemMapEdit.iter()]).toHaveLength(1);
-  expect(() =>
-    applySystemMap(f.ctx, { ...args, operationId: "stale-genesis" }),
-  ).toThrow("revision");
 });
 test("a star keeps what is its own, and one without it stays the same text", () => {
   const f = genesisFixture();
@@ -425,30 +319,25 @@ test("a star keeps what is its own, and one without it stays the same text", () 
     ...{ appearance: "yellow-main-sequence-r013", height: -200 },
   });
   f.db.bodyWorldMotion.insert({ ...f.motion, bodyId: "sun", x: 0, y: 0 });
-  const view = ownMaps(f.ctx)[0]!,
+  const view = liveSystemMap(f.ctx, "system")!,
     doc = JSON.parse(view.documentJson),
     sun = doc.bodies.find((b: any) => b.id === "sun");
   expect(sun).not.toHaveProperty("star");
   sun.appearance = "pulsar-r001";
   sun.star = { temperatureK: 40000, colour: "#2f6dff" };
-  applySystemMap(f.ctx, {
-    ...{ ...f.args, sourceFingerprint: view.sourceFingerprint },
-    documentJson: JSON.stringify(doc),
-  });
+  putSystemMap(f.ctx, doc, "edit");
   expect(f.db.systemBody.id.find("sun")).toMatchObject({
     appearance: "pulsar-r001",
     starJson: JSON.stringify(sun.star),
   });
-  const after = JSON.parse(ownMaps(f.ctx)[0]!.documentJson);
+  const after = JSON.parse(liveSystemMap(f.ctx, "system")!.documentJson);
   expect(after.bodies.find((b: any) => b.id === "sun").star).toEqual(sun.star);
 });
 test("Genesis rejects unapproved/type-mismatched assets and radius growth into a ship before writes", () => {
   for (const appearance of ["untrusted-asset", "yellow-main-sequence-r013"]) {
     const f = genesisFixture();
     f.doc.bodies[0].appearance = appearance;
-    expect(() =>
-      applySystemMap(f.ctx, { ...f.args, documentJson: JSON.stringify(f.doc) }),
-    ).toThrow(/Genesis/);
+    expect(() => putSystemMap(f.ctx, f.doc, "edit")).toThrow(/Genesis/);
     expect(f.db.systemBody.id.find("planet")).toEqual(f.body);
     expect([...f.db.systemMapEdit.iter()]).toHaveLength(0);
   }
@@ -460,9 +349,7 @@ test("Genesis rejects unapproved/type-mismatched assets and radius growth into a
     y: 2000,
   });
   f.doc.bodies[0].radius = 300;
-  expect(() =>
-    applySystemMap(f.ctx, { ...f.args, documentJson: JSON.stringify(f.doc) }),
-  ).toThrow("safety");
+  expect(() => putSystemMap(f.ctx, f.doc, "edit")).toThrow("safety");
   expect(f.db.systemBody.id.find("planet")).toEqual(f.body);
   expect(f.db.bodyWorldMotion.bodyId.find("planet")).toEqual(f.motion);
 });

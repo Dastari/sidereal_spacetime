@@ -548,6 +548,7 @@ input {
   max-width: 1300px;
 }
 .suite-row {
+  text-decoration: none;
   display: flex;
   align-items: center;
   gap: 18px;
@@ -555,6 +556,9 @@ input {
   padding: 23px 5px;
   border-bottom: 1px solid #2c4b5a;
   min-width: 0;
+}
+.suite-row:hover {
+  background: var(--creator-hover);
 }
 .suite-icon {
   background: var(--creator-raised);
@@ -574,10 +578,6 @@ input {
   font-size: 13px;
   color: #8eabb8;
   max-width: 300px;
-}
-.suite-row > .status {
-  font-size: 10px;
-  padding: 3px 5px;
 }
 .suite-row > svg {
   color: #557c8f;
@@ -621,35 +621,6 @@ input {
 .tool-samples {
   display: flex;
   gap: 8px;
-}
-.detail-dialog {
-  position: fixed;
-  top: 30%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin: 0;
-  padding: 30px;
-  width: min(480px, 90vw);
-  border: 1px solid #71939e;
-  border-radius: 10px;
-  background: #1b3948;
-  color: #d5e5e8;
-  box-shadow: 0 30px 200px #000c;
-  z-index: 4;
-}
-.detail-dialog h2 {
-  font-size: 25px;
-  margin: 20px 0;
-}
-.detail-dialog p {
-  font-size: 15px;
-  color: #a8c3ce;
-  margin-bottom: 20px;
-}
-.close {
-  float: right;
-  text-decoration: underline;
-  color: #b5d1da;
 }
 .error-banner {
   position: absolute;
@@ -769,9 +740,6 @@ input {
   }
   .suite-row {
     gap: 10px;
-  }
-  .suite-row > .status {
-    display: none;
   }
   .error-banner {
     left: 55px;
@@ -905,4 +873,25 @@ input {
 .studio-auth-gate p {
   color: var(--muted);
   line-height: 1.5;
+}
+
+.old-notes {
+  flex: 1;
+  overflow: auto;
+  margin: 0 auto;
+  max-width: 52rem;
+  padding: clamp(20px, 5vw, 60px) 20px;
+  overflow-wrap: anywhere;
+}
+.old-notes p {
+  color: var(--muted);
+  margin: 1rem 0;
+}
+.old-notes ul {
+  list-style: none;
+  padding: 0;
+}
+.old-notes li {
+  border-bottom: 1px solid var(--line);
+  padding: 0.75rem 0;
 }
