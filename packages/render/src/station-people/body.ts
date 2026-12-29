@@ -45,6 +45,8 @@ export interface Fitted {
   crew: Awaited<ReturnType<typeof createVoxelCrewVisual>>;
   body: readonly Mesh[];
   leave(): void;
+  /** Disposes temporary outfit meshes, materials, textures and observers once merged. */
+  dropOutfit?(): void;
 }
 export interface Post {
   counter?: { topM: number; gapM: number };
@@ -136,7 +138,18 @@ function buildLivingFromParts(
     mesh.alwaysSelectAsActiveMesh = true;
     drawn.push(mesh);
   }
+  if (fitted.dropOutfit && (merged.lit || merged.glow)) {
+    fitted.dropOutfit();
+    const kept = new Set<unknown>(drawn);
+    for (const mesh of crew.root.getChildMeshes(false)) {
+      if (!kept.has(mesh) && !mesh.isDisposed()) {
+        mesh.layerMask = 0;
+        mesh.setEnabled(false);
+      }
+    }
+  }
   for (const mesh of drawn) {
+    mesh.setEnabled(true);
     mesh.layerMask = options?.hidden ? 0 : 0x0fffffff;
     dress(mesh);
   }
@@ -248,7 +261,7 @@ export async function livingBodyAsync(
 export function livingBody(
   scene: Scene,
   stage: TransformNode,
-  { crew, body, leave }: Fitted,
+  { crew, body, leave, dropOutfit }: Fitted,
   finishes: Finishes,
   options?: { hidden?: boolean; cacheKey?: string },
 ) {
@@ -334,7 +347,18 @@ export function livingBody(
       cache?.setLiving(cacheKey, entry as LivingBodyCacheEntry);
     }
   }
+  if (dropOutfit && drawn.some((m) => m.name.startsWith("station-person:"))) {
+    dropOutfit();
+    const kept = new Set<unknown>(drawn);
+    for (const mesh of crew.root.getChildMeshes(false)) {
+      if (!kept.has(mesh) && !mesh.isDisposed()) {
+        mesh.layerMask = 0;
+        mesh.setEnabled(false);
+      }
+    }
+  }
   for (const mesh of drawn) {
+    mesh.setEnabled(true);
     mesh.layerMask = options?.hidden ? 0 : 0x0fffffff;
     dress(mesh);
   }

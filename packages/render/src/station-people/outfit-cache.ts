@@ -17,7 +17,7 @@ import type { CrewAppearance } from "../crew/appearance";
 import type { VoxelCrewUse } from "../crew/crew-use";
 
 /** Default total byte cap across all cached outfit buffers in one scene. */
-export const DEFAULT_OUTFIT_CACHE_BYTES = 16 * 1024 * 1024;
+export const DEFAULT_OUTFIT_CACHE_BYTES = 32 * 1024 * 1024;
 
 export type IndexArray = Uint16Array | Uint32Array;
 

@@ -11,7 +11,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { LivingBody } from "./body";
 
 /** Maximum parked moving bodies kept ready for reuse per scene. */
-export const DEFAULT_MAX_PARKED_LIVING = 8;
+export const DEFAULT_MAX_PARKED_LIVING = 4;
 /** Maximum parked still bodies kept ready for reuse per scene. */
 export const DEFAULT_MAX_PARKED_STILL = 32;
 

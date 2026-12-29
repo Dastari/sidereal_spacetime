@@ -796,18 +796,27 @@ export function createStationPeople(
       }),
     /** Priority score (> 0) for dressing someone ahead of the player's walking direction. */
     aheadPriority,
-    /** Registered people in rooms built ahead behind closed doors, walking direction first. */
+    /** Registered people in unopened rooms ahead of the player (even before the room node is built), walking direction first. */
     upcoming(
       roomBuilt: (roomId: string) => boolean,
       visible: ReadonlySet<string>,
+      maxDistM = 35,
     ) {
       const list: { spot: PersonSpot; priority: number }[] = [];
       for (const { spot } of all.values()) {
-        if (!spot.room || visible.has(spot.room) || !roomBuilt(spot.room))
-          continue;
+        if (!spot.room || visible.has(spot.room)) continue;
+        const built = roomBuilt(spot.room);
+        if (!built) {
+          if (!motion || spot.deck !== motion.deck) continue;
+          const dist = Math.hypot(
+            spot.at[0] - motion.x,
+            spot.at[1] - motion.y,
+          );
+          if (dist > maxDistM) continue;
+        }
         list.push({
           spot,
-          priority: aheadPriority(spot.deck, spot.at),
+          priority: aheadPriority(spot.deck, spot.at, false),
         });
       }
       list.sort((a, b) => a.priority - b.priority);

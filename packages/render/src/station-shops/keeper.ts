@@ -275,10 +275,16 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       );
     }
     const outfit = createVoxelCrewOutfit(scene, crew);
+    let outfitDisposed = false;
+    const dropOutfit = () => {
+      if (outfitDisposed || scene.isDisposed) return;
+      outfitDisposed = true;
+      outfit.dispose();
+    };
     const leave = () => {
       // A scene that went away took the body and its clothes with it.
       if (scene.isDisposed) return;
-      outfit.dispose();
+      dropOutfit();
       crew.dispose();
     };
     try {
@@ -342,7 +348,7 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
           m.isEnabled() &&
           m.getTotalVertices() > 0,
       );
-    return { crew, body, leave };
+    return { crew, body, leave, dropOutfit };
   }
   async function waitPipelinesReady(
     meshes: readonly Mesh[],

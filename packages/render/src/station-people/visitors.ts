@@ -31,7 +31,7 @@ const NOTICE_M = 3.2,
   /** The stop of somebody who waits at the gate to leave. */
   LEAVING = 1000,
   /** Park still bodies out of unseen rooms before the room node lingers out (10 s). */
-  STILL_PARK_MS = 8500;
+  STILL_PARK_MS = 5000;
 
 export function attachStationVisitors(
   scene: Scene,

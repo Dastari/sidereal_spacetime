@@ -21,7 +21,7 @@ import type { StationPeople } from "./people";
 const BREATH = 0.02,
   BREATH_MS = 750,
   /** Park still bodies out of unseen rooms before the room node lingers out (10 s). */
-  STILL_PARK_MS = 8500;
+  STILL_PARK_MS = 5000;
 
 export function attachStationPosts(
   scene: Scene,
@@ -232,6 +232,7 @@ export function attachStationPosts(
         for (const { one, priority } of aheadPosts) void fill(one, priority);
       }
       if (bodies.prewarm && people.upcoming) {
+        let queued = 0;
         for (const { spot, priority } of people.upcoming(
           (roomId) => {
             const n = rooms.node(roomId);
@@ -239,20 +240,24 @@ export function attachStationPosts(
           },
           rooms.visible,
         )) {
-          if (postNpcIds.has(spot.npc.id) || spot.free) continue;
+          if (spot.free) continue;
+          if (postNpcIds.has(spot.npc.id)) {
+            const post = posts.find((p) => p.npc.id === spot.npc.id);
+            if (!post || filled.has(post)) continue;
+          }
           if (prewarmed.has(spot.npc.id)) continue;
           prewarmed.add(spot.npc.id);
-          const roomId = spot.room;
           void bodies
             .prewarm(
               spot.npc.look,
               spot.post.seat,
               priority,
-              () => !gone && !!rooms.node(roomId),
+              () => !gone,
             )
             .catch(() => {
               prewarmed.delete(spot.npc.id);
             });
+          if (++queued >= 6) break;
         }
       }
     },
