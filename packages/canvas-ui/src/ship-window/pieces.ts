@@ -20,6 +20,7 @@ import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
 import {
   figure,
+  healthWords,
   inTrouble,
   kindState,
   ofKind,
@@ -90,6 +91,20 @@ export const toneInk = (tone: PartTone) =>
       : tone === "danger"
         ? palette.red
         : palette.muted;
+/** One colour rule for the part-health summary on Overview and Systems. */
+export const healthInk = (
+  health: Pick<
+    ReturnType<typeof healthWords>,
+    "known" | "bad" | "off" | "wait"
+  >,
+) =>
+  !health.known
+    ? palette.muted
+    : health.bad
+      ? palette.gold
+      : health.off || health.wait
+        ? palette.text
+        : palette.green;
 export const TONE_ICON: Record<PartTone, KitIcon | undefined> = {
   good: undefined,
   warning: "warning",
