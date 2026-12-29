@@ -4142,6 +4142,18 @@ async function buildWorld(
       if (crew && !crew.root.isDisposed()) {
         const allCrew = crew.root.getChildMeshes();
         const pic = allCrew.filter(inPicture);
+        for (const mesh of pic) {
+          if (
+            !mesh.isVisible &&
+            mesh.isEnabled() &&
+            mesh.getTotalVertices() > 0 &&
+            mesh.material?.name.startsWith("crew.face")
+          ) {
+            // Rebind the composed RawTexture (#define GAMMAALBEDO) on the hidden
+            // worn face mesh so its pipeline is warmed before unjoining at helm/EVA.
+            mesh.isReady(true);
+          }
+        }
         worldPipelinePrewarm.enqueue(pic, "ship-bank");
         worldPipelinePrewarm.enqueueShadowCasters(allCrew, "ship-bank");
       }
