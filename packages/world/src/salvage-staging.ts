@@ -63,6 +63,11 @@ export function looseParcel(ctx: Context, id: string) {
     !!item &&
     !item.characterId &&
     !item.equipmentSlot &&
+    !ctx.db.itemRoll.itemId.find(item.id) &&
+    ctx.db.inventoryContainer.by_parent_item
+      .filter(item.id)
+      [Symbol.iterator]()
+      .next().done &&
     !holdsBoundItem(ctx, item.id) &&
     !!items.next().done
   );

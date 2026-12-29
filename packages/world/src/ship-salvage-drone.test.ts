@@ -1,11 +1,15 @@
 import { withEconomyFactors } from "@sidereal/content/economy-factors";
 import { shipPrefabBinding, stepShipLogic } from "./ship-logic";
-import { startIntake, stepSalvageDoors } from "./salvage-intake";
+import {
+  startIntake,
+  stepSalvageDoors,
+  deliverFreight,
+} from "./salvage-intake";
 import { describe, expect, test } from "vitest";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import * as worldModule from "./index";
 import { saveCharacter } from "./character-place";
-import { layScrap } from "./salvage";
+import { landFreight, layScrap } from "./salvage";
 import { saveShipMotion } from "./ship-place";
 import {
   findHitShipSalvageDrone,
@@ -95,6 +99,7 @@ describe("ship salvage drones (#1034)", () => {
       // the active tow on this old plan before the real dry run and apply.
       if (routed)
         harness.withReducerTx(alice0.auth, (ctx) => {
+          addCargoCrate(ctx.db, shipId, "before-refit", 8, 8);
           const pile = ctx.db.salvageContainer.id.find(pileNoBay)!;
           const job = {
             salvageId: pileNoBay,
@@ -113,10 +118,38 @@ describe("ship salvage drones (#1034)", () => {
             [0, 0],
           );
           if (typeof endMicros === "string") throw Error(endMicros);
+          ctx.db.shipCargoContainer.id.delete("before-refit");
+          ctx.db.inventoryContainerScope.containerId.delete("before-refit");
+          ctx.db.inventoryContainer.id.delete("before-refit");
           ctx.db.shipSalvageBeam.insert({
             ...job,
             startMicros: ctx.timestamp.microsSinceUnixEpoch,
             endMicros,
+          });
+        });
+      const staged = routed ? spawnPile(100, 10, 1) : undefined;
+      if (staged)
+        harness.withReducerTx(alice0.auth, (ctx) => {
+          const id = landFreight(
+            ctx,
+            staged,
+            shipId,
+            ctx.db.gameShipAccess.shipId.find(shipId)!.deckId,
+            [6, -10],
+          );
+          const job = ctx.db.salvageIntake.salvageId.find(pileNoBay)!;
+          ctx.db.salvageIntake.insert({
+            ...job,
+            salvageId: id,
+            transfer: JSON.stringify({
+              controllerId: shipPrefabBinding(ctx.db, shipId)!.logic!
+                .chambers[0].controllerId,
+              way: [],
+              floor: {
+                deckId: ctx.db.gameShipAccess.shipId.find(shipId)!.deckId,
+                at: [6, -10],
+              },
+            }),
           });
         });
       // Leave helm, upgrade Bastion to have a drone bay, and re-seat.
@@ -129,11 +162,47 @@ describe("ship salvage drones (#1034)", () => {
         "salvage-drone-refit",
       );
       if (routed) {
+        const kept = harness.db.salvageContainer.id.find("floor:" + staged)!;
+        expect(kept.shipId).toBe(shipId);
+        expect(harness.db.salvageIntake.salvageId.find(kept.id)?.shipId).toBe(
+          shipId,
+        );
+        expect([
+          ...harness.db.inventoryItem.by_container.filter(kept.containerId),
+        ]).toHaveLength(1);
         expect(harness.db.salvageIntake.salvageId.find(pileNoBay)).toBeNull();
         expect(harness.db.shipSalvageBeam.salvageId.find(pileNoBay)).toBeNull();
         expect(harness.db.salvageContainer.id.find(pileNoBay)).toBeTruthy();
       }
       worldCtx.stepWorldTicks(2);
+      if (staged)
+        withEconomyFactors(
+          { "setting:salvage-route:enabled": { price: 2 } },
+          () => {
+            const db = harness.db;
+            addCargoCrate(db, shipId, "after-refit", 8, 8);
+            const id = "floor:" + staged;
+            const parcel = db.salvageContainer.id.find(id)!;
+            const [before] = [
+              ...db.inventoryItem.by_container.filter(parcel.containerId),
+            ];
+            const move = () =>
+              harness.withReducerTx(worldCtx.operatorAuth, (ctx) =>
+                deliverFreight(ctx, 10),
+              );
+            move();
+            worldCtx.stepShipPowerTicks(1, 4_000_000n);
+            expect(move(), db.salvageIntake.salvageId.find(id)?.notice).toBe(1);
+            expect(db.inventoryItem.id.find(before.id)?.containerId).toBe(
+              "after-refit",
+            );
+            expect(db.salvageContainer.id.find(id)).toBeNull();
+            db.inventoryItem.id.delete(before.id);
+            db.shipCargoContainer.id.delete("after-refit");
+            db.inventoryContainerScope.containerId.delete("after-refit");
+            db.inventoryContainer.id.delete("after-refit");
+          },
+        );
       seat(alice);
 
       // 2. No crate on the cargo grid -> clear refusal, also with one that stands beside it.

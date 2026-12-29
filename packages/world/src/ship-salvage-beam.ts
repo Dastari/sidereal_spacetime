@@ -220,10 +220,12 @@ export function stepShipSalvageBeams(ctx: Context) {
       continue;
     }
     const route = ctx.db.salvageIntake?.salvageId.find(salvageId);
+    let crateId: string | undefined;
     if (route) {
       const result = advanceIntake(ctx, route, binding, pose);
       if (result === "drop" || result === "landed") end();
-      if (result !== "ready") continue;
+      if (typeof result === "object") crateId = result.crateId;
+      else if (result !== "ready") continue;
     }
     if (beam.endMicros > now || left <= 0) continue;
     const { moved, done } = collectPile(
@@ -235,6 +237,7 @@ export function stepShipSalvageBeams(ctx: Context) {
         actorId: beam.characterId,
       },
       left,
+      crateId,
     );
     left -= moved;
     if (!done) continue;

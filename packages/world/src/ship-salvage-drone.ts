@@ -330,6 +330,7 @@ export function stepShipSalvageDrones(ctx: Context) {
     }
     if (job.departMicros > now) continue;
     const route = ctx.db.salvageIntake?.salvageId.find(salvageId);
+    let crateId: string | undefined;
     if (route) {
       const result = advanceIntake(ctx, route, binding!, pose);
       if (result === "landed") end();
@@ -342,7 +343,9 @@ export function stepShipSalvageDrones(ctx: Context) {
         );
         end();
       }
-      if (result !== "ready" || left <= 0) continue;
+      if (left <= 0) continue;
+      if (typeof result === "object") crateId = result.crateId;
+      else if (result !== "ready") continue;
       dropIntake(ctx, salvageId);
     } else if (useIntake()) {
       const spec = salvageDroneSpecFor(ctx, shipId, mountId, job.slot);
@@ -372,6 +375,7 @@ export function stepShipSalvageDrones(ctx: Context) {
         actorId: job.characterId,
       },
       tripCap,
+      crateId,
     );
     left -= moved;
 

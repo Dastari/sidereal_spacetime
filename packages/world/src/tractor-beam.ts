@@ -461,6 +461,14 @@ function resolveTractorTarget(
   if (salvage.shipId) {
     if (pose.mode !== "aboard" || pose.shipId !== salvage.shipId)
       return { status: "missing" };
+    // Scheduled steps pass the holder's identity as sender too. Recheck
+    // every step so a revoked guest cannot steer ship freight.
+    if (
+      salvage.id.startsWith("floor:") &&
+      (!canAccessShipCargo(ctx, salvage.shipId, actor, nowMicros) ||
+        ctx.db.salvageIntake?.salvageId.find(salvage.id))
+    )
+      return { status: "missing" };
     if (pose.deckId && salvage.deckId && pose.deckId !== salvage.deckId)
       return { status: "missing" };
   } else {

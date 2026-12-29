@@ -291,6 +291,7 @@ function containerMassKg(
   ctx: Pick<ReadContext, "db">,
   defs: ReturnType<typeof itemDefinitions> | undefined,
   containerId: string,
+  contents?: ItemRow[],
 ): number {
   const container = ctx.db.inventoryContainer.id.find(containerId);
   if (!container) return 0;
@@ -300,7 +301,7 @@ function containerMassKg(
       (LIQUID_DENSITY_KG_PER_LITRE[container.liquidType] ?? 0)
     );
   let total = 0;
-  for (const item of itemsInContainer(ctx, containerId)) {
+  for (const item of contents ?? itemsInContainer(ctx, containerId)) {
     const def = defs?.find(item);
     total += (def?.massKg ?? 1) * (item.quantity ?? 1);
   }
@@ -411,7 +412,10 @@ function projectSalvage(
     debris: row.debris,
     pullPath,
     pullStartMicros: seen ? route.startMicros : 0n,
-    pullNotice: seen && actor.id === route.characterId ? route.notice : "",
+    pullNotice:
+      seen && (actor.id === route.characterId || row.id.startsWith("floor:"))
+        ? route.notice
+        : "",
     pulledBy: beam?.shipId ?? "",
     pulledMount: beam?.mountId ?? "",
     pullSeconds: beam ? Number(beam.endMicros - beam.startMicros) / 1e6 : 0,
@@ -1233,6 +1237,7 @@ function roomFor(
   ctx: Context,
   item: ItemRow,
   { dest, ownerId, carried }: Stowing,
+  destItems = itemsInContainer(ctx, dest.id),
 ): Room {
   const cargoRow = ctx.db.shipCargoContainer?.id.find(dest.id);
   const defs = ctx.db.contentDefinition ? itemDefinitions(ctx) : undefined;
@@ -1241,8 +1246,7 @@ function roomFor(
   const itemH = def?.height ?? 1;
   const itemMassKg = (def?.massKg ?? 1) * (item.quantity ?? 1);
 
-  const destItems = itemsInContainer(ctx, dest.id);
-  const destMassBefore = containerMassKg(ctx, defs, dest.id);
+  const destMassBefore = containerMassKg(ctx, defs, dest.id, destItems);
   if (destMassBefore + itemMassKg > dest.maxMassKg + 1e-8)
     return { refusal: OVERWEIGHT };
 
@@ -1423,6 +1427,7 @@ function openStacks(
   ctx: Pick<Context, "db">,
   item: ItemRow,
   dest: ContainerRow,
+  contents?: ItemRow[],
 ): { stack: ItemRow; units: number }[] {
   if (!ctx.db.contentDefinition) return [];
   const defs = itemDefinitions(ctx),
@@ -1437,7 +1442,8 @@ function openStacks(
       parseContainerSlotPolicy(policy.policyJson, dest)?.maxQuantityPerSlot ??
         0,
     );
-  const open = itemsInContainer(ctx, dest.id).filter(
+  const rows = contents ?? itemsInContainer(ctx, dest.id);
+  const open = rows.filter(
     (stack) =>
       stack.definitionId === item.definitionId &&
       (stack.quantity ?? 1) < most &&
@@ -1449,7 +1455,7 @@ function openStacks(
     left = Math.min(
       left,
       Math.floor(
-        (dest.maxMassKg - containerMassKg(ctx, defs, dest.id) + 1e-8) /
+        (dest.maxMassKg - containerMassKg(ctx, defs, dest.id, rows) + 1e-8) /
           def.massKg,
       ),
     );
@@ -1530,6 +1536,65 @@ function fillStacks(
   return rest;
 }
 
+/** Reserve complete parcels in memory, in landing order. A virtual crate
+ * uses the same weight, shape, stack and slot rules as the final move. */
+export function parcelCrates(ctx: Context, shipId: string, incoming?: string) {
+  const queue = [...ctx.db.salvageIntake.by_ship.filter(shipId)]
+    .filter((r) => r.salvageId.startsWith("floor:"))
+    .sort(
+      (a, b) =>
+        Number(a.startMicros - b.startMicros) ||
+        a.salvageId.localeCompare(b.salvageId),
+    )
+    .map((r) => r.salvageId);
+  if (incoming) queue.push(incoming);
+  const planned = new Map<string, string>();
+  const holds = shipHolds(ctx, shipId).map((dest) => ({
+    dest,
+    rows: itemsInContainer(ctx, dest.id),
+  }));
+  for (const id of queue) {
+    const pile = ctx.db.salvageContainer.id.find(id);
+    if (!pile) continue;
+    const [item] = itemsInContainer(ctx, pile.containerId);
+    if (!item) continue;
+    if (id === incoming && planned.size < queue.length - 1) break;
+    const options = holds.map((hold) => ({
+      hold,
+      joins: openStacks(ctx, item, hold.dest, hold.rows),
+    }));
+    for (const { hold, joins } of options.sort(
+      (a, b) => Number(!!b.joins.length) - Number(!!a.joins.length),
+    )) {
+      const { dest } = hold;
+      const rows = hold.rows.slice();
+      let quantity = item.quantity;
+      for (const { stack, units } of joins) {
+        rows[rows.indexOf(stack)] = {
+          ...stack,
+          quantity: stack.quantity + units,
+        };
+        quantity -= units;
+      }
+      if (quantity) {
+        const rest = { ...item, quantity, containerId: dest.id };
+        const { placement } = roomFor(
+          ctx,
+          rest,
+          { dest, ownerId: "", carried: false },
+          rows,
+        );
+        if (!placement) continue;
+        rows.push({ ...rest, ...placement });
+      }
+      planned.set(id, dest.id);
+      hold.rows = rows;
+      break;
+    }
+  }
+  return planned;
+}
+
 /** Mirror collectPile's stack-first order to aim at the first receiving crate.
  * Arrival still rechecks placement, capacity and the pile inside collectPile. */
 export function receivingCrate(
@@ -1601,10 +1666,13 @@ export function collectPile(
   shipId: string,
   cause: LifecycleCause,
   maxItems: number,
+  crateId?: string,
 ): { moved: number; done: boolean } {
   const pile = ctx.db.salvageContainer.id.find(salvageId);
   if (!pile) return { moved: 0, done: true };
-  const holds = shipHolds(ctx, shipId);
+  const holds = shipHolds(ctx, shipId).filter(
+    (d) => !crateId || d.id === crateId,
+  );
   let moved = 0;
   for (const item of itemsInContainer(ctx, pile.containerId)) {
     if (item.characterId || holdsBoundItem(ctx, item.id)) continue;
