@@ -1,3 +1,8 @@
+import type {
+  DeckColliderSegment,
+  DeckCollisionFrame,
+  DeckObstacle,
+} from "./construction-collision";
 /** Ship or station coordinates in metres. Height is measured from the deck floor. */
 export interface SurfaceImpact {
   targetId: string;
@@ -62,7 +67,8 @@ export function expireImpacts(patch: DamagePatch, now: number): DamagePatch {
   return { marks: patch.marks.filter(keep), panes: patch.panes.filter(keep) };
 }
 
-/** Fixed windows retain their solid sill and lintel. */
+/** Ship glazing rests on an eleven-texel wall. Stations also have a lintel. */
+export const SHIP_WINDOW_SILL_M = 11 / 16;
 export const WINDOW_SILL_M = 1.1;
 export const WINDOW_TOP_M = 2.25;
 
@@ -88,20 +94,20 @@ export interface Aperture {
   ay: number;
   bx: number;
   by: number;
-  full: boolean;
+  sillM: number;
 }
-export const walkablePane = (g: Aperture) =>
-  g.full && Math.hypot(g.bx - g.ax, g.by - g.ay) >= 0.8;
+export const vaultablePane = (g: Aperture) =>
+  g.sillM === SHIP_WINDOW_SILL_M && Math.hypot(g.bx - g.ax, g.by - g.ay) >= 0.8;
 
 /** Split a merged partition precisely at each missing one-metre pane. A body still
  * has to fit between the ends and stand on valid floor on the other side. */
 export function openPartitions(
-  walls: readonly import("./construction-collision").DeckColliderSegment[],
+  walls: readonly DeckColliderSegment[],
   gaps: readonly Aperture[],
 ) {
   let result = walls;
   for (const g of gaps) {
-    if (!walkablePane(g)) continue;
+    if (!vaultablePane(g)) continue;
     const horizontal = g.ay === g.by,
       axis = horizontal ? 0 : 1,
       cross = 1 - axis,
@@ -110,7 +116,7 @@ export function openPartitions(
       hi = Math.max(horizontal ? g.ax : g.ay, horizontal ? g.bx : g.by);
     result = result.flatMap((w) => {
       if (
-        w.id.startsWith("obstacle:") ||
+        !w.id.startsWith("partition:") ||
         w.a[cross] !== line ||
         w.b[cross] !== line
       )
@@ -131,4 +137,45 @@ export function openPartitions(
     });
   }
   return result;
+}
+
+/** Shared by ship walking and the vault prompt. A sill is a solid obstacle
+ * whose edges block walking. Only the existing vault rules can cross it. */
+export function withWindowSills(
+  frame: DeckCollisionFrame,
+  gaps: readonly Aperture[],
+): DeckCollisionFrame {
+  if (!gaps.length) return frame;
+  const sills: DeckObstacle[] = [];
+  const edges: DeckColliderSegment[] = [];
+  for (const g of gaps) {
+    if (!vaultablePane(g)) continue;
+    const { ax, ay, bx, by, sillM } = g;
+    const half = 1 / 16,
+      x = ay === by ? 0 : half,
+      y = ax === bx ? 0 : half;
+    const id = "window-sill:" + ax + "," + ay + ":" + bx + "," + by;
+    const vertices: DeckObstacle["vertices"] = [
+      [ax + x, ay + y],
+      [bx + x, by + y],
+      [bx - x, by - y],
+      [ax - x, ay - y],
+    ];
+    sills.push({ id, definitionId: "window-sill", vertices, topM: sillM });
+    vertices.forEach((a, i) =>
+      edges.push({
+        id: id + ":" + i,
+        a,
+        b: vertices[(i + 1) % 4],
+        halfWidthM: 0,
+      }),
+    );
+  }
+  return sills.length
+    ? {
+        ...frame,
+        obstacles: [...frame.obstacles, ...sills],
+        segments: [...openPartitions(frame.segments, gaps), ...edges],
+      }
+    : frame;
 }

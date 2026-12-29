@@ -8652,7 +8652,7 @@ export const SurfaceOpening = __t.object("SurfaceOpening", {
   ay: __t.f64(),
   bx: __t.f64(),
   by: __t.f64(),
-  full: __t.bool(),
+  sillM: __t.f64(),
 });
 export type SurfaceOpening = __Infer<typeof SurfaceOpening>;
 

@@ -1,5 +1,5 @@
 import { openGaps } from "./surface-damage-tables";
-import { openPartitions, walkablePane } from "@sidereal/sim/surface-damage";
+import { withWindowSills } from "@sidereal/sim/surface-damage";
 import { inSomeonesArms } from "./cargo-in-beam";
 import { deckGeometryCache } from "./deck-geometry-cache";
 import { activeCharacterFor } from "./active-character";
@@ -364,7 +364,7 @@ export function constructionCollision(
     instance.id,
     new Set(base.openings.map((o) => o.id).filter((id) => !native.has(id))),
   );
-  const broken = openGaps(ctx.db, instance.id, deckId).filter(walkablePane);
+  const broken = openGaps(ctx.db, instance.id, deckId);
   const carriers = cargoCarriersOn(ctx, instance.id, deckId);
   // Crates on carriers are only in review ships: with them everything is worked out each time.
   const now = carriers.length
@@ -385,14 +385,12 @@ export function constructionCollision(
         lines.map((l) => [l.id, l.vertices, l.topM, l.runs]),
       ]);
   if (now && cached.solid?.now === now) return cached.solid.frame;
-  const frame = resolveDeckCollision(
-    broken.length
-      ? { ...base, walls: openPartitions(base.walls, broken) }
-      : base,
-    [
+  const frame = withWindowSills(
+    resolveDeckCollision(base, [
       ...doors.map((d) => ({ openingId: d.id, passable: d.fraction === 1 })),
       ...logic,
-    ],
+    ]),
+    broken,
   );
   const obstacles = doors.map((d) =>
     doorLeafObstacle(

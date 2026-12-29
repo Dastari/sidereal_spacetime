@@ -30,6 +30,7 @@ import {
   addImpact,
   expireImpacts,
   WINDOW_SILL_M,
+  SHIP_WINDOW_SILL_M,
   WINDOW_TOP_M,
   type SurfaceImpact,
 } from "@sidereal/sim/surface-damage";
@@ -197,7 +198,7 @@ function stationPane(
     ay,
     bx,
     by,
-    full: false,
+    sillM: WINDOW_SILL_M,
   };
 }
 
@@ -283,7 +284,7 @@ function paneFor(
     ay,
     bx,
     by,
-    full: pane.type === "wall.glazed",
+    sillM: SHIP_WINDOW_SILL_M,
   };
 }
 
@@ -446,8 +447,7 @@ export function deckHits(
           : shipPane(ctx, shipId, targetId),
       );
     const gap = panes.get(targetId);
-    const inPane =
-      gap && (gap.full || (z >= WINDOW_SILL_M && z < WINDOW_TOP_M));
+    const inPane = gap && z >= gap.sillM && (!place || z < WINDOW_TOP_M);
     // Both sides address the same pane, even in a turned wing.
     const roomId = inPane
       ? paneRoom(gap, roomAt)
@@ -595,8 +595,7 @@ function obstructed(db: ReadContext["db"], row: SurfaceRow, gap: PaneGap) {
     [ax - x, ay - y],
   ];
   const crosses = (vertices: [number, number][], topM?: number) =>
-    (gap.full || topM === undefined || topM > WINDOW_SILL_M) &&
-    positiveOverlap(pane, vertices);
+    (topM === undefined || topM > gap.sillM) && positiveOverlap(pane, vertices);
   if (row.dueMs) {
     const crates = [
       ...(db.shipCargoContainer?.by_ship.filter(shipId) ?? []),

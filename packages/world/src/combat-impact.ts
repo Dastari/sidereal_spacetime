@@ -238,9 +238,9 @@ export function resolveStructureImpact(
     if (gaps.length)
       model = {
         ...model,
-        segments: model.segments.flatMap((s) => {
+        segments: model.segments.map((s) => {
           const gap = gaps.find((g) => g.targetId === s.id);
-          return !gap ? [s] : gap.full ? [] : [{ ...s, brokenWindow: true }];
+          return gap ? { ...s, brokenWindow: true, sillM: gap.sillM } : s;
         }),
       };
     const own = ctx.db.ship.id.find(actor.shipId);
