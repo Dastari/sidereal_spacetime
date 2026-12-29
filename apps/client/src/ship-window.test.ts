@@ -31,6 +31,10 @@ test("the owner and the crew read every part of the ship, a stranger reads none"
   expect(owner.parts.map((p) => p.id).sort()).toEqual(
     doc.mounts.map((m) => `mount:${m.id}`).sort(),
   );
+  // Equal parts are told apart by their place.
+  expect(new Set(owner.parts.map((p) => p.name + p.place)).size).toBe(
+    doc.mounts.length,
+  );
   // No switch and no repair where the server offers none.
   expect(owner.parts.filter((p) => p.switch || p.repair)).toEqual([]);
   const crew = world({ ...ship, ownPassengerGrants: [grant(0xffff)] });

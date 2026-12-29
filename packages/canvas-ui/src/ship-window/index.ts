@@ -48,8 +48,9 @@ export function createShipWindow(
     details = createFlightDetails(ui, history);
   const panel = createInstrumentWindow(ui, "ship-window", {
     look: "place",
-    // A wide screen gets a larger ship.
-    w: () => Math.max(1720, (ui.height - 32) * 2.45),
+    // A wide screen gets a larger ship. Beside the messages at the right it may use the full height.
+    w: () =>
+      Math.max(1720, Math.min((ui.height - 32) * 2.45, ui.width - 2 * 386)),
     h: 1080,
     tabId: "ship-tab",
     onClose: () => close(),

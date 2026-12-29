@@ -341,7 +341,8 @@ export function readShip(db: Db): ShipWindowReading | undefined {
       .filter(({ def }) => capacitorPulseJ(def) > 0)
       .sort((a, b) => capacitorPulseJ(b.def) - capacitorPulseJ(a.def)),
     generators = kinds.filter(({ def }) => (def.shield?.rechargePerS ?? 0) > 0),
-    several = (n: number, name: string) => (n > 1 ? `${n} × ${name}` : name),
+    several = (n: number, name: string) =>
+      (n > 1 ? `${n} × ` : "") + name.toUpperCase(),
     bank = store(true),
     battery = store(false);
   return {

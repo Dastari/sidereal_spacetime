@@ -114,18 +114,29 @@ export function partSpots(
       },
     ];
   });
-  // Equal parts at the same place are counted from the bow.
+  // Equal parts at the same place are counted from the bow, and those beside each other from port.
   const same = new Map<string, typeof spots>();
   for (const spot of spots) {
     const key = `${spot.component} ${spot.place}`;
     same.set(key, [...(same.get(key) ?? []), spot]);
   }
-  for (const all of same.values())
-    if (all.length > 1)
-      all
-        .sort((a, b) => b.fore - a.fore)
-        .forEach((spot, i) => {
-          spot.place += `, number ${i + 1} from the bow`;
-        });
+  for (const all of same.values()) {
+    const rows: (typeof spots)[] = [];
+    for (const spot of all.sort((a, b) => b.fore - a.fore)) {
+      const row = rows.at(-1);
+      if (row && row[0]!.fore - spot.fore < 0.5) row.push(spot);
+      else rows.push([spot]);
+    }
+    rows.forEach((row, i) =>
+      row
+        .sort((a, b) => a.box.x - b.box.x)
+        .forEach((spot, n) => {
+          if (rows.length > 1) spot.place += `, number ${i + 1} from the bow`;
+          if (row.length === 2)
+            spot.place += n ? ", the starboard one" : ", the port one";
+          else if (row.length > 2) spot.place += `, number ${n + 1} from port`;
+        }),
+    );
+  }
   return new Map(spots.map((s) => [s.id, s]));
 }

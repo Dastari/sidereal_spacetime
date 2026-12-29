@@ -209,7 +209,9 @@ export function healthWords(parts: readonly ShipWindowPart[]) {
     words:
       [
         bad && are(bad, "need help"),
-        off && are(off, "are switched off"),
+        off === 1
+          ? `${parts.find((p) => p.state === "Switched off")!.name.toUpperCase()} is switched off`
+          : off && are(off, "are switched off"),
         wait && are(wait, "are without power"),
       ]
         .filter(Boolean)
