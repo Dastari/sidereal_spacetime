@@ -35,10 +35,13 @@ interface Colliders {
   obstacles: DeckObstacle[];
   /** Of the obstacles, made once: the frame is built again at every step of a door. */
   edges?: DeckColliderSegment[];
+  fixed?: DeckColliderSegment[];
   openings: StationOpening[];
   links: { key: string; obstacle: DeckObstacle }[];
 }
 interface Index {
+  plan: CompiledStation["plan"];
+  revision: number;
   blockers: CompiledStationDeck["blockers"];
   whole: Colliders;
   cells: Map<string, Colliders>;
@@ -123,10 +126,16 @@ function gantryFrame(station: CompiledStation, model: GantryModel) {
 }
 function indexOf(station: CompiledStation, deck: CompiledStationDeck): Index {
   let index = indexes.get(deck);
-  if (index?.blockers !== deck.blockers)
+  if (
+    index?.plan !== station.plan ||
+    index.revision !== station.plan.revision ||
+    index.blockers !== deck.blockers
+  )
     indexes.set(
       deck,
       (index = {
+        plan: station.plan,
+        revision: station.plan.revision,
         blockers: deck.blockers,
         cells: new Map(),
         whole: {
@@ -228,37 +237,53 @@ export function stationDeckFrame(
   const extra = passages.extra?.(deckNumber, at),
     stairs = extra?.pace,
     gantries = gantryPaceOf(station, deckNumber);
-  const more = [
-    ...part.links
-      .filter(({ key }) => !passages.ownLinks && !passages.links?.has(key))
-      .map(({ obstacle }) => obstacle),
-    ...(extra?.obstacles ?? []),
-  ];
+  // Ask the live passages on every sweep. In a cell without any extra geometry
+  // the fixed walls and obstacle edges can keep their collision bounds.
+  const fixed =
+    !part.openings.length &&
+    !part.links.length &&
+    !extra?.obstacles?.length &&
+    !extra?.segments?.length;
+  const edges = (part.edges ??= part.obstacles.flatMap(obstacleEdges));
+  const more = fixed
+    ? []
+    : [
+        ...part.links
+          .filter(({ key }) => !passages.ownLinks && !passages.links?.has(key))
+          .map(({ obstacle }) => obstacle),
+        ...(extra?.obstacles ?? []),
+      ];
   return {
     shipId: stationId,
     deckId: stationDeckId(stationId, deckNumber),
     fingerprint: `${station.plan.id}@${station.plan.revision}`,
     elevationM: deck.elevationM,
-    floors: extra?.floors ? [...part.floors, ...extra.floors] : part.floors,
-    obstacles: [...part.obstacles, ...more],
-    segments: [
-      ...part.segments,
-      ...(extra?.segments ?? []),
-      ...part.openings
-        .filter(
-          (o) =>
-            !stationOpeningOpen(o, passages) &&
-            !(passages.ownDoors && o.passable && o.kind !== "berth"),
-        )
-        .map(({ id, a, b }) => ({
-          id: `opening:${id}`,
-          a,
-          b,
-          halfWidthM: STATION_WALL_HALF_M,
-        })),
-      ...(part.edges ??= part.obstacles.flatMap(obstacleEdges)),
-      ...more.flatMap(obstacleEdges),
-    ],
+    floors: extra?.floors?.length
+      ? [...part.floors, ...extra.floors]
+      : part.floors,
+    obstacles: more.length ? [...part.obstacles, ...more] : part.obstacles,
+    segments: fixed
+      ? (part.fixed ??= edges.length
+          ? [...part.segments, ...edges]
+          : part.segments)
+      : [
+          ...part.segments,
+          ...(extra?.segments ?? []),
+          ...part.openings
+            .filter(
+              (o) =>
+                !stationOpeningOpen(o, passages) &&
+                !(passages.ownDoors && o.passable && o.kind !== "berth"),
+            )
+            .map(({ id, a, b }) => ({
+              id: `opening:${id}`,
+              a,
+              b,
+              halfWidthM: STATION_WALL_HALF_M,
+            })),
+          ...edges,
+          ...more.flatMap(obstacleEdges),
+        ],
     pace:
       stairs && gantries
         ? (x, y) => Math.min(stairs(x, y), gantries(x, y))
