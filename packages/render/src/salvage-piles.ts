@@ -379,10 +379,16 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       /** Those that a drone is out for. */
       fetched?: ReadonlySet<string>,
       /** Those that a tractor beam leads on a way of their own (`./tractor`). */
-      lifted?: (
-        id: string,
-      ) =>
-        | { x: number; y: number; h: number; turn: number; size: number }
+      lifted?: (id: string) =>
+        | {
+            x: number;
+            y: number;
+            h: number;
+            turn: number;
+            size: number;
+            /** From the foot of a heap to its middle. */
+            foot: number;
+          }
         | undefined,
     ) {
       placed.clear();
@@ -474,7 +480,8 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
           x += (pull.x - x) * way;
           y += (pull.y - y) * way;
         }
-        pile.h = led?.h;
+        // A crate stands on its foot, a heap hangs at its middle.
+        pile.h = led && led.h + (find ? 0 : led.foot);
         pile.turn = led?.turn;
         pile.size = led?.size;
         if (led) {

@@ -2,6 +2,7 @@
  * Review of the tractor beam (#3030) with the real game renderer and no server: a class L ship, a crate and
  * scrap outside, and the way into the hold as the rules of the server count it (packages/world/src/salvage-intake.ts). The clock moves only when it is told to (tractor-film.mjs).
  *   ?w=1280&h=720&design=strands|rings|ribbon|today
+ *   &plain (reduced motion)  &low  &backend=webgpu
  *   await __tractor.at(seconds)   // that moment of the scene, with the camera of the film
  *   __tractor.camera = { at: [x, y, height], half, beta, alpha } holds another camera; `null` goes back
  */
@@ -156,7 +157,7 @@ async function main() {
     all = [crate, scrap, more],
     opens = crate.waits + RULES.cycle,
     shuts = more.landed + RULES.close,
-    END = shuts + 2.2;
+    END = shuts + 1.3;
   const world2 = (x: number, y: number) => shipToWorld(pose, local(x, y));
   const look = (
     x: number,
@@ -320,6 +321,8 @@ async function main() {
     ...{ interior: false, seated: true, grid: false, inspect: false },
     ...{ vx: 0, vy: 0, omega: 0 },
   };
+  if (q.has("backend"))
+    localStorage.setItem("sidereal.render-backend.v1", q.get("backend")!);
   const world = await createWorld(canvas, () => {}, {
     sharedWorld: {
       bodies: () => [],
@@ -373,6 +376,7 @@ async function main() {
           );
       }
       return {
+        backend: scene.getEngine().name,
         draws: drawsBefore,
         active: names.length,
         head,
@@ -415,6 +419,8 @@ async function main() {
       ).at(t, settle / pictures);
     },
   };
+  // The plain beam of a machine with little power.
+  if (q.has("low")) world.setRenderQuality({ glow: false });
   show();
   const counter = (
     scene!.getEngine() as unknown as { _drawCalls: { current: number } }

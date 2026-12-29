@@ -97,6 +97,8 @@ interface Held {
   turn: number;
   /** 1, and less while its crate takes it in. */
   size: number;
+  /** How far the middle of a heap is over its foot by now: in space heaps float at their middle. */
+  foot: number;
   seed: number;
 }
 
@@ -167,7 +169,7 @@ export function createTractor(scene: Scene, changed: () => void) {
               state: load,
               // Who comes later sees the beam as it is by now.
               on: load.phase === "approach" ? since : 9,
-              ...{ since, inside: 0, off: -1, turn: 0, size: 1 },
+              ...{ since, inside: 0, off: -1, turn: 0, size: 1, foot: 0 },
               tool: {
                 ...{ shipId: load.shipId, mountId: load.mountId },
                 target: { x: 0, y: 0 },
@@ -192,6 +194,7 @@ export function createTractor(scene: Scene, changed: () => void) {
         seat(hull);
         placeOnWay(load.points, gently(load.points, since), one.at);
         const end = load.points[load.points.length - 1]!.s;
+        one.foot = MIDDLE_M;
         if (load.phase === "approach") {
           // It is lifted when it has been caught, not before.
           const lift =
@@ -202,6 +205,7 @@ export function createTractor(scene: Scene, changed: () => void) {
             (Math.max(FLOAT_M, load.points[load.points.length - 1]!.h) -
               FLOAT_M) *
               up;
+          one.foot *= up;
         }
         const deck = onDeck(load);
         one.size =
@@ -259,6 +263,7 @@ export function createTractor(scene: Scene, changed: () => void) {
         ? {
             ...{ x: one.world.x, y: one.world.y, h: one.place.y },
             ...{ turn: one.turn, size: one.size },
+            foot: one.foot * one.size,
           }
         : undefined;
     },
