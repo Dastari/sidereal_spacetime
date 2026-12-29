@@ -32,13 +32,8 @@ export interface HelmActions {
   pilotActive?: boolean;
   comms?: () => void;
   commsOpen?: boolean;
-  map?: () => void;
   navigation?: () => void;
   navigationOpen?: boolean;
-  systems?: () => void;
-  factions?: () => void;
-  /** The map, the ship and the factions stand in the row of windows. */
-  row?: boolean;
 }
 
 const share = (part: number, whole: number) =>
@@ -117,7 +112,7 @@ export function helmModes(
     },
   ];
 }
-/** Windows that open from the helm. */
+/** What only the helm has. The windows of the player stand in the row at the top right. */
 export function helmPages(actions: HelmActions): StripCell[] {
   const page = (
     id: string,
@@ -132,29 +127,17 @@ export function helmPages(actions: HelmActions): StripCell[] {
     hint: actionHint(key, "helm"),
     state: open ? "on" : action ? "off" : "blocked",
   });
-  const { comms, commsOpen, map, navigation, navigationOpen } = actions,
-    elsewhere = actions.row
-      ? ["ship-map", "ship-systems", "ship-factions"]
-      : [];
+  const { comms, commsOpen, navigation, navigationOpen } = actions;
   return [
     page(
       ...(["comms", "/", "Comms", "antenna"] as const),
       ...(["Call a station or a gate.", comms, commsOpen] as const),
     ),
-    page("map", "M", "Map", "star-map", "The chart of this system.", map),
     page(
       ...(["navigation", "N", "Destinations", "compass"] as const),
       ...(["Places near you.", navigation, navigationOpen] as const),
     ),
-    page(
-      ...(["systems", "Y", "Ship systems", "gauge"] as const),
-      ...(["Power, parts and repairs.", actions.systems] as const),
-    ),
-    page(
-      ...(["factions", "F", "Factions", "flag"] as const),
-      ...(["Who is friend and who is at war.", actions.factions] as const),
-    ),
-  ].filter((cell) => !elsewhere.includes(cell.id));
+  ];
 }
 
 /** What stands in the one line of the ship: first what endangers it, then what it does, then what

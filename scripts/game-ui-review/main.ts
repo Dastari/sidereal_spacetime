@@ -8,8 +8,6 @@ import { createGameUI, type GameUIState } from "../../packages/canvas-ui/src";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 import { fixtureActions, states } from "./fixtures";
 import { createTalkReview } from "./talk";
-import { createMenuSheets } from "./menu88";
-import { windowLooks } from "../../packages/canvas-ui/src/screens/window-looks";
 
 const query = new URLSearchParams(location.search);
 const canvas = document.querySelector("canvas")!;
@@ -36,16 +34,13 @@ const actions = fixtureActions(
   (name, value) => calls.push([name, value]),
 );
 const talks = createTalkReview(() => ui?.invalidate());
-let sheets: ReturnType<typeof createMenuSheets> | undefined;
 let service: ReturnType<typeof talks.log | typeof talks.shop> | undefined;
 const { readService, objectTip } = actions;
 Object.assign(actions, talks.actions, {
   readService: () => service ?? readService?.(),
   // As in the game: a talk stands where the tooltip would.
   objectTip: () =>
-    talks.actions.talk.read() || service || sheets?.state.open
-      ? undefined
-      : objectTip?.(),
+    talks.actions.talk.read() || service ? undefined : objectTip?.(),
 });
 // No scene: the interface paints straight onto this canvas.
 const game = createGameUI(canvas, undefined as never, state, actions);
@@ -82,25 +77,6 @@ const centre = (name: string) => {
 };
 const review = {
   calls,
-  /** The directions of #3039: `{ way: "A", open: "settings" }`. */
-  async menu(
-    patch: Parameters<ReturnType<typeof createMenuSheets>["set"]>[0],
-    theme: Parameters<typeof windowLooks>[0] = "plain",
-  ) {
-    sheets ??= createMenuSheets(
-      ui,
-      talks.log(() => {}),
-    );
-    sheets.set(patch);
-    // Beside an open window there is no quest at the edge.
-    talks.track(!sheets.state.open || sheets.state.way === "A");
-    apply({
-      windowLooks: windowLooks(theme),
-      windowRow: sheets.state.way === "A",
-    });
-    await settle(500);
-    ui.invalidate();
-  },
   /** The talks, quests and warnings of talk.ts. */
   talks,
   page(...of: Parameters<typeof talks.page>) {

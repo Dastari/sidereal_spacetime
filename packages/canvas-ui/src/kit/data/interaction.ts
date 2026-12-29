@@ -1,11 +1,11 @@
+import { lessMotion } from "../../settings/saved";
 import type { Rect } from "../../layout";
 import type { CanvasKey, CanvasUI } from "../../toolkit";
 
 export type Hit = CanvasUI["hits"][number];
 
 /** Follows the player's system setting unless the host passes its own. */
-export const prefersReducedMotion = () =>
-  globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+export const prefersReducedMotion = () => lessMotion();
 
 export const clamp = (value: number, low: number, high: number) =>
   Math.max(low, Math.min(high, value));

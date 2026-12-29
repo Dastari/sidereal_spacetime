@@ -1131,7 +1131,7 @@ const hud = page("hud", "HUD instruments", (ui) => {
           label: "A strip: off, charging, on and not possible now",
           height: 40,
           draw: (r) => {
-            const box = { ...r, w: Math.min(r.w, 380) };
+            const box = { ...r, w: Math.min(r.w, 440) };
             drawPlate(ui, box);
             const at = drawStripCells(
               ui,
@@ -1139,10 +1139,21 @@ const hud = page("hud", "HUD instruments", (ui) => {
               cells("strip-"),
             );
             drawStripRule(ui, at + 4, box.y + 11, 18);
-            drawStripCells(
+            const quiet = drawStripCells(
               ui,
               { ...box, x: at + 9, y: box.y + 1, w: 36, h: 38 },
               cells("quiet-", true),
+            );
+            // What stands alone at the edge of the picture has a larger sign.
+            drawStripCells(
+              ui,
+              { ...box, x: quiet + 9, y: box.y + 1, w: 46, h: 38 },
+              [
+                {
+                  ...{ id: "large", label: "Quests", icon: "task-list" },
+                  ...{ large: true, action: () => {} },
+                },
+              ],
             );
           },
         },

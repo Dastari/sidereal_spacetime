@@ -1,3 +1,4 @@
+import { lessMotion } from "./settings/saved";
 import { phoneSize } from "./phone/layout";
 import {
   canvasFont,
@@ -1329,9 +1330,7 @@ export class CanvasUI {
    * (a held item following the pointer, a release glide). Cleared before each draw. */
   fluid = false;
   /** Motion preference. The game may replace it with its own setting. */
-  reducedMotion: () => boolean = () =>
-    globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
-    false;
+  reducedMotion: () => boolean = () => lessMotion();
   private wakeAt = 0;
   /** Repaint once after `ms`, unless something else repaints first. Slow
    * animation and delays use this instead of holding the 30 Hz cadence. */
@@ -1636,7 +1635,7 @@ export class CanvasUI {
     this.compact = !!options.compact;
     this.defaultLabel =
       options.label ??
-      "Sidereal game. WASD moves. Shift sprints on deck. E uses the control seat, and Tab there shows the outside view. Escape opens the console. F6 focuses interface controls.";
+      "Sidereal game. WASD moves. Shift sprints on deck. E uses the control seat, and Tab there shows the outside view. Escape opens the settings. F6 focuses interface controls.";
     if (surface) {
       this.surface = surface(
         () => this.paint(),

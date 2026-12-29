@@ -63,7 +63,7 @@ function play(
     createElement: () => ({ getContext: () => inkContext() }),
   });
   let state = { ...states[name]!, ...change },
-    revision = 17;
+    drift = 0;
   const actions = fixtureActions(
       () => state,
       () => {},
@@ -79,7 +79,8 @@ function play(
     for (let t = 0; t < ms; t += 10) {
       f.advance(10);
       if (t % 50 === 0) {
-        state = { ...state, revision: String(++revision), ...next(t) };
+        // Nobody can see so small a step.
+        state = { ...state, y: -402.1 + ++drift * 1e-9, ...next(t) };
         game.update(state, actions);
       }
       surface.paint();

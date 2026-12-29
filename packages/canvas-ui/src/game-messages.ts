@@ -189,7 +189,7 @@ export function gameMessages(s: MessageSources): Message[] {
       action: {
         id: "use-quality",
         label: `Use ${s.quality} graphics`,
-        note: "Menu, Graphics changes it back",
+        note: "Settings, Graphics changes it back",
         run: s.useQuality,
       },
     });

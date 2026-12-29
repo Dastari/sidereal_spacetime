@@ -162,7 +162,16 @@ export interface DeveloperHost {
     stations: readonly { planId: string; planRevision: number }[],
     onLoaded: () => void,
   ) => void;
+  /** Tools that open over the game itself. */
+  readonly tools?: () => readonly DeveloperTool[];
   readonly closed: (message?: string) => void;
+}
+export interface DeveloperTool {
+  readonly id: string;
+  readonly label: string;
+  readonly detail: string;
+  readonly shortcut?: string;
+  readonly run: () => void;
 }
 
 const LOOK_MS = 100,
@@ -829,6 +838,14 @@ export function openDeveloperMode(host: DeveloperHost) {
         ui.invalidate();
       },
     },
+    ...(host.tools?.() ?? []).map((tool) => ({
+      ...tool,
+      group: "Test tools",
+      run: () => {
+        close();
+        tool.run();
+      },
+    })),
     {
       id: "leave",
       label: "Back to the game",
