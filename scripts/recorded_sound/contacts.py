@@ -12,6 +12,18 @@ from kit import SR, WORK, db, fade, hp, loud, lp, load, path
 # Equal slices, 10 ms before and 20 ms after each contact. Answer takes 0..3 are soft.
 # Times locate the first transient in each original, not the model's requested timeline.
 PEAKS = {
+    "casting": [0.31, 1.43, 2.79, 4, 5.28, 6.65, 7.95, 9.19],
+    "cloth": [0.54, 2.76, 5.45, 8.01],
+    "ceramic": [0.18, 1.38, 2.72, 4.02, 5.3, 6.68, 7.92, 9.21],
+    "board": [0.36, 2.68, 5.3, 7.47],
+    "rock": [0.26, 1.42, 2.67, 4.07, 4.97, 6.65, 7.93, 9.23],
+    "ice": [0.18, 2.69, 5.27, 6.68],
+    "leaf": [0.48, 1.49, 2.74, 4.07, 5.31, 6.55, 7.92, 9.22],
+    "body": [1.41, 4.06, 6.53, 9.15],
+    "bare": [0.27, 1.42, 2.78, 4.09, 5.25, 6.63],
+    "tool": [0.1, 1.4, 2.64, 3.96, 5.28, 6.53],
+    "loose": [0.32, 1.36, 2.8, 3.97, 5.34, 6.51, 7.83, 9.21],
+
     "bolt": [.24, 1.94, 3.90, 5.82],
     "box": [.38, 2.76, 5.39, 7.91],
     "deck": [.30, 1.48, 2.71, 4.01, 5.25, 6.67, 7.91, 9.26],
@@ -31,6 +43,13 @@ APPROVED = {
     "magnet": "ship/r002/magboot",
     "latch": "ship/r003/engine-switch",
     "round": "weapons/r002/impact.ballistic.metal",
+    "energy": "weapons/r002/impact.laser.armor",
+    "bone": "weapons/r002/impact.ballistic.body",
+    "chips": "weapons/r002/impact.ballistic.glass",
+    "cloth_hit": "weapons/r002/impact.ballistic.soft",
+    "touchdown": "ship/r002/land",
+    "jump": "ship/r003/vault",
+    "hull": "ship/r003/hull-hit",
     "bars": "ship/r002/grating",
 }
 HERE = Path(__file__).parent
@@ -83,13 +102,21 @@ bank = {}
 
 def render(name, source, ms, target, top=16000, extra=None, trim=-6):
     takes = []
-    for i in range(len(clips[source])):
+    # Four sparse sessions use separate companion transients on each cut.
+    for i in range(8 if source in ("board", "cloth", "ice", "body") else len(clips[source])):
         length = ms * 48
         y = layer(source, i, length, top)
         if extra:
             detail = layer(extra, i, length, 14500)
+            if extra == "chips":
+                detail = hp(detail, 2400)
+            if source in ("board", "cloth", "ice", "body"):
+                # A tap leaves more of the material audible than a forceful strike.
+                if i < 4:
+                    detail = lp(detail, 3500)
+                    y = lp(y, 5500)
             # Friction and movement of the pile follow compression, just behind the initial tap.
-            if extra in ("squeak", "pile"):
+            if extra == "pile":
                 detail = np.pad(detail[:-2400], (2400, 0))
             if extra == "tools":
                 detail = np.pad(fade(detail[:6000], .001, .018), (3840, length-9840))
@@ -109,10 +136,26 @@ render("crate", "box", 240, -24)
 render("plate", "deck", 610, -27, 11500, "frame", 1)
 render("grating", "mesh", 530, -29, 14500, "bars", -5)
 render("panel", "plastic", 310, -29)
-render("rubber", "rubber", 295, -29, 3900, "squeak", -4)
+render("rubber", "rubber", 295, -29, 3900, "bare", -6)
 render("carpet", "carpet", 375, -29, 2500, "pile", 5)
-render("glass", "pane", 545, -27, 13000, "crystal", -7)
+render("glass", "pane", 355, -27, 13000, "chips", -10)
 render("splash", "wet", 465, -29)
+render("casting", "casting", 360, -27, 12500, "frame", -4)
+render("cloth", "cloth", 270, -31, 7100, "cloth_hit", -2)
+render("ceramic", "ceramic", 255, -28, 14500, "casting", -6)
+render("board", "board", 255, -27, 9000, "deck", -4)
+render("rock", "rock", 270, -27, 13500, "bone", -5)
+render("ice", "ice", 270, -28, 14500, "chips", -3)
+render("leaf", "leaf", 335, -28, 14500)
+render("body", "body", 265, -29, 8500, "bone", -3)
+render("bare", "bare", 155, -31)
+render("tool", "tool", 148, -27, 14500, "bolt", -6)
+render("energy", "energy", 184, -23)
+render("hull", "hull", 218, -23)
+render("run", "sole", 151, -27, 10500, "touchdown", -4)
+render("landing", "touchdown", 230, -25, 13500, "sole", -3)
+render("vault", "jump", 202, -29, 11500, "bare", -4)
+render("rattle", "loose", 283, -30)
 (folder/"bank.json").write_text(json.dumps(bank, indent=2, sort_keys=True)+"\n")
 publish.pack("contacts", "r001")
 for ext in ("opus", "mp3"):
