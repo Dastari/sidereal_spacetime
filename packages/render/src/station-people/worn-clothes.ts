@@ -61,12 +61,12 @@ const at = (x: number, y: number, z: number) => {
   n = Math.imul(n ^ (n >>> 13), 1103515245);
   return ((n ^ (n >>> 16)) >>> 0) / 0x100000000;
 };
+const ease = (t: number) => t * t * (3 - 2 * t);
 /** Soft spots in space, 0 to 1. */
 function cloud(x: number, y: number, z: number) {
   const X = Math.floor(x),
     Y = Math.floor(y),
     Z = Math.floor(z),
-    ease = (t: number) => t * t * (3 - 2 * t),
     u = ease(x - X),
     v = ease(y - Y),
     w = ease(z - Z);
@@ -98,6 +98,8 @@ interface Sheet {
   /** The paint slot of every point, and its bone. */
   slot: string[];
   bone: string[];
+  minY: number;
+  maxY: number;
 }
 /** A flat rectangle of cloth that something can be sewn on. */
 interface Spot {
@@ -116,11 +118,12 @@ function read(mesh: Mesh): Sheet | undefined {
   // Hair, skin and lenses stay as they are; of the body itself an arm may be needed.
   if (!isBody(mesh) && !spans?.some(([name]) => !BARE.has(name)))
     return undefined;
-  const data = VertexData.ExtractFromMesh(mesh, true, true),
+  const data = VertexData.ExtractFromMesh(mesh),
     bones = mesh.skeleton?.bones ?? [],
     { matricesIndices: ids, matricesWeights: weights } = data;
   if (!data.positions || !data.indices || !ids || !weights) return undefined;
-  // Patches are added at the end.
+  // The six buffers we edit need room to grow. Copy each directly into
+  // its working array, leaving the shared skin untouched.
   for (const kind of [
     "positions",
     "normals",
@@ -128,22 +131,29 @@ function read(mesh: Mesh): Sheet | undefined {
     "matricesIndices",
     "matricesWeights",
     "indices",
-  ] as const)
-    if (data[kind]) data[kind] = Array.from(data[kind]!);
-  const bone = Array.from({ length: data.positions.length / 3 }, (_, i) => {
+  ] as const) {
+    const source = data[kind];
+    if (!source) continue;
+    const copy = new Array<number>(source.length);
+    for (let i = 0; i < source.length; i++) copy[i] = source[i]!;
+    data[kind] = copy;
+  }
+  let minY = Infinity,
+    maxY = -Infinity;
+  const bone = new Array<string>(data.positions.length / 3);
+  for (let i = 0; i < bone.length; i++) {
+    const y = data.positions[i * 3 + 1]!;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
     let best = 0;
     for (let c = 1; c < 4; c++)
       if (weights[i * 4 + c]! > weights[i * 4 + best]!) best = c;
-    return bones[ids[i * 4 + best]!]?.name ?? "";
-  });
-  return {
-    mesh,
-    data,
-    bone,
-    slot: (spans ?? []).flatMap(([name, count]) =>
-      Array<string>(count).fill(name),
-    ),
-  };
+    bone[i] = bones[ids[i * 4 + best]!]?.name ?? "";
+  }
+  const slot: string[] = [];
+  for (const [name, count] of spans ?? [])
+    for (let i = 0; i < count; i++) slot.push(name);
+  return { mesh, data, bone, slot, minY, maxY };
 }
 
 /**
@@ -171,7 +181,9 @@ function cutUp({ data, slot, bone }: Sheet, dirt: number) {
       p[a * 3 + 2]! - p[b * 3 + 2]!,
     );
   while (todo.length) {
-    let [a, b, c] = todo.splice(-3) as [number, number, number];
+    let c = todo.pop()!,
+      b = todo.pop()!,
+      a = todo.pop()!;
     const ab = length(a, b),
       bc = length(b, c),
       ca = length(c, a),
@@ -190,8 +202,11 @@ function cutUp({ data, slot, bone }: Sheet, dirt: number) {
     // Turned until the longest side is the first.
     if (long === bc) [a, b, c] = [b, c, a];
     else if (long === ca) [a, b, c] = [c, a, b];
-    const half = (k: number) => (p[a * 3 + k]! + p[b * 3 + k]!) / 2,
-      here = stains(half(0), half(1), half(2)),
+    const here = stains(
+        (p[a * 3]! + p[b * 3]!) / 2,
+        (p[a * 3 + 1]! + p[b * 3 + 1]!) / 2,
+        (p[a * 3 + 2]! + p[b * 3 + 2]!) / 2,
+      ),
       flat = (soiled[a]! + soiled[b]!) / 2;
     if (Math.abs(here - flat) * dirt < STAIN) {
       done.push(a, b, c);
@@ -213,15 +228,18 @@ function cutUp({ data, slot, bone }: Sheet, dirt: number) {
     todo.push(a, middle, c, middle, b, c);
   }
   data.indices = done;
+  return soiled;
 }
 
-function dirty({ data, slot, bone }: Sheet, dirt: number) {
+function dirty(
+  { data, slot, bone }: Sheet,
+  dirt: number,
+  soiled: readonly number[],
+) {
   const { positions: p, colors: c, normals: n } = data;
   for (let i = 0; i < slot.length; i++) {
     if (BARE.has(slot[i]!)) continue;
-    const x = p![i * 3]!,
-      y = p![i * 3 + 1]!,
-      z = p![i * 3 + 2]!,
+    const y = p![i * 3 + 1]!,
       // One plane of cloth has one shade: it faded as a whole.
       side = n
         ? at(
@@ -233,10 +251,7 @@ function dirty({ data, slot, bone }: Sheet, dirt: number) {
       fade = 1 + (side - 0.6) * 0.5 * dirt,
       low = ramp(0.5, 0.04, y),
       cuff = /^(forearm|hand)\./.test(bone[i]!) ? 0.15 : 0,
-      much = Math.min(
-        0.88,
-        dirt * (0.08 + low * 0.22 + cuff + stains(x, y, z)),
-      ),
+      much = Math.min(0.88, dirt * (0.08 + low * 0.22 + cuff + soiled[i]!)),
       light = 0.3 * c![i * 4]! + 0.6 * c![i * 4 + 1]! + 0.1 * c![i * 4 + 2]!,
       soil = light < 0.045 ? DUST : OIL;
     for (let k = 0; k < 3; k++)
@@ -244,47 +259,58 @@ function dirty({ data, slot, bone }: Sheet, dirt: number) {
   }
 }
 
-function spotsOf(sheet: Sheet): Spot[] {
+// Both halves of a cloth panel have the same diagonal centre and facing.
+const rounded = ({ x, y, z }: Vector3) =>
+  `${Math.round(x * 200)},${Math.round(y * 200)},${Math.round(z * 200)}`;
+const fits = (half: number, least: number) => half * 0.8 >= least;
+
+function spotsOf(sheet: Sheet, least: number): Spot[] {
   const { positions, normals, indices } = sheet.data,
-    point = (i: number) => Vector3.FromArray(positions!, i * 3),
     out: Spot[] = [],
-    halves = new Map<string, Spot>();
+    halves = new Map<string, number>(),
+    corners = [new Vector3(), new Vector3(), new Vector3()],
+    middle = new Vector3(),
+    normal = new Vector3(),
+    u = new Vector3(),
+    v = new Vector3(),
+    shaded = new Vector3();
   for (let t = 0; t < indices!.length; t += 3) {
-    const ids = [indices![t]!, indices![t + 1]!, indices![t + 2]!];
-    if (BARE.has(sheet.slot[ids[0]!]!)) continue;
-    const corners = ids.map(point),
-      // The longest side goes from corner to corner of the rectangle.
-      sides = [0, 1, 2].map((k) =>
-        Vector3.Distance(corners[k]!, corners[(k + 1) % 3]!),
-      ),
-      long = sides.indexOf(Math.max(...sides)),
-      middle = corners[long]!.add(corners[(long + 1) % 3]!).scale(0.5),
-      normal = Vector3.Cross(
-        corners[1]!.subtract(corners[0]!),
-        corners[2]!.subtract(corners[0]!),
-      ).normalize(),
-      shaded = Vector3.FromArray(normals!, ids[0]! * 3);
+    const corner = indices![t]!;
+    if (BARE.has(sheet.slot[corner]!)) continue;
+    for (let k = 0; k < 3; k++)
+      Vector3.FromArrayToRef(positions!, indices![t + k]! * 3, corners[k]!);
+    // The longest side goes from corner to corner of the rectangle.
+    const a = Vector3.Distance(corners[0]!, corners[1]!),
+      b = Vector3.Distance(corners[1]!, corners[2]!),
+      c = Vector3.Distance(corners[2]!, corners[0]!),
+      long = a >= b && a >= c ? 0 : b >= c ? 1 : 2,
+      start = corners[long]!,
+      end = corners[(long + 1) % 3]!,
+      opposite = corners[(long + 2) % 3]!;
+    start.addToRef(end, middle).scaleInPlace(0.5);
+    corners[1]!.subtractToRef(corners[0]!, u);
+    corners[2]!.subtractToRef(corners[0]!, v);
+    Vector3.CrossToRef(u, v, normal).normalize();
+    Vector3.FromArrayToRef(normals!, corner * 3, shaded);
     if (Vector3.Dot(normal, shaded) < 0) normal.scaleInPlace(-1);
-    const key = [middle.x, middle.y, middle.z, normal.x, normal.y, normal.z]
-        .map((v) => Math.round(v * 200))
-        .join(),
-      spot: Spot = {
+    // Remember even the smallest first half: it limits the other half.
+    // Only allocate the vectors for a pair that could actually fit a repair.
+    const key = `${rounded(middle)},${rounded(normal)}`,
+      half = Math.min(a, b, c) / 2,
+      other = halves.get(key);
+    if (other === undefined) halves.set(key, half);
+    else if (fits(Math.min(half, other), least))
+      out.push({
         sheet,
-        corner: ids[0]!,
-        middle,
-        normal,
-        half: Math.min(...sides) / 2,
+        corner,
+        middle: middle.clone(),
+        normal: normal.clone(),
+        half: Math.min(half, other),
         sides: [
-          corners[(long + 2) % 3]!.subtract(corners[long]!).scale(0.5),
-          corners[(long + 2) % 3]!.subtract(corners[(long + 1) % 3]!).scale(
-            0.5,
-          ),
+          opposite.subtract(start).scaleInPlace(0.5),
+          opposite.subtract(end).scaleInPlace(0.5),
         ],
-      };
-    // Two triangles make a rectangle; one alone would let the patch hang over its edge.
-    const other = halves.get(key);
-    if (other) out.push({ ...spot, half: Math.min(spot.half, other.half) });
-    else halves.set(key, spot);
+      });
   }
   return out;
 }
@@ -310,22 +336,19 @@ function bare(middle: Vector3, normal: Vector3, sheets: readonly Sheet[]) {
     oz = middle.z + nz * off;
   // Whether a line straight out from the cloth meets another triangle, in plain numbers: a person has
   // thousands of them.
-  for (const { data } of sheets) {
+  for (const { data, minY, maxY } of sheets) {
+    // Reject a whole garment by the same height test as its triangles.
+    // Splitting edges stays inside this band. Sewing can extend it.
+    if (oy - maxY > REACH_M || oy - minY < -REACH_M) continue;
     const p = data.positions!,
       indices = data.indices!;
     for (let t = 0; t < indices.length; t += 3) {
       const a = indices[t]! * 3,
-        ax = ox - p[a]!,
-        ay = oy - p[a + 1]!,
+        ay = oy - p[a + 1]!;
+      if (ay > REACH_M || ay < -REACH_M) continue;
+      const ax = ox - p[a]!,
         az = oz - p[a + 2]!;
-      if (
-        ax > REACH_M ||
-        ax < -REACH_M ||
-        ay > REACH_M ||
-        ay < -REACH_M ||
-        az > REACH_M ||
-        az < -REACH_M
-      )
+      if (ax > REACH_M || ax < -REACH_M || az > REACH_M || az < -REACH_M)
         continue;
       const b = indices[t + 1]! * 3,
         c = indices[t + 2]! * 3,
@@ -407,6 +430,8 @@ function sew(
   const face = (points: Vector3[], out: Vector3, colour: Color3) => {
     const start = positions.length / 3;
     for (const point of points) {
+      sheet.minY = Math.min(sheet.minY, point.y);
+      sheet.maxY = Math.max(sheet.maxY, point.y);
       positions.push(point.x, point.y, point.z);
       normals.push(out.x, out.y, out.z);
       colors.push(colour.r, colour.g, colour.b, 1);
@@ -478,10 +503,15 @@ export function wearClothes(
     sheets.push(sheet);
   }
   const clothes = sheets.filter(({ mesh }) => !isBody(mesh));
-  const all = patches || holes ? clothes.flatMap(spotsOf) : [];
+  const all =
+    patches || holes
+      ? clothes.flatMap((sheet) =>
+          spotsOf(sheet, holes ? HOLE_M[0] : PATCH_M[0]),
+        )
+      : [];
   for (const sheet of clothes) {
-    cutUp(sheet, dirt);
-    dirty(sheet, dirt);
+    const soiled = cutUp(sheet, dirt);
+    dirty(sheet, dirt, soiled);
   }
 
   const place = (
@@ -495,7 +525,7 @@ export function wearClothes(
       from = all
         .filter(
           (spot) =>
-            spot.half * 0.8 >= least &&
+            fits(spot.half, least) &&
             where(spot, spot.sheet.bone[spot.corner]!),
         )
         .map((spot) => ({

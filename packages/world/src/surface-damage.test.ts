@@ -1,0 +1,826 @@
+import {
+  editVessel,
+  PLAYER_PROFILE,
+  type VesselCommand,
+} from "@sidereal/sim/vessel-edit";
+import { shipInBerth, rebuild } from "./ship-build";
+import { stepHandRepairs } from "./hand-repair";
+import { BinaryWriter } from "spacetimedb";
+import { deriveInterior, prefabOrigin } from "@sidereal/content/ship-prefab";
+import { STRUCTURE_MATERIALS } from "@sidereal/content/ship-materials";
+import { RECOVERY } from "@sidereal/content/recycling";
+import { afterEach, expect, test } from "vitest";
+import { setEconomyFactors } from "@sidereal/content/economy-factors";
+import { prefabById } from "@sidereal/content/prefabs";
+import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import {
+  compileDeckVisibilityGraph,
+  computeInteriorVisibility,
+} from "@sidereal/sim/interior-visibility";
+import { deckVisibilityGraphFor } from "./interior-visibility";
+import {
+  prefabLayout,
+  prefabToShipMetres,
+} from "@sidereal/sim/prefab-construction";
+import { stationDeckId } from "@sidereal/sim/station-structure";
+import { findVault } from "@sidereal/sim/cover";
+import { sweepDeckCircle } from "@sidereal/sim/construction-collision";
+import { constructionCollision } from "./construction-doors";
+import {
+  SHIP_WINDOW_SILL_M,
+  WINDOW_SILL_M,
+  openPartitions,
+  surfaceRepairId,
+} from "@sidereal/sim/surface-damage";
+import { saveCharacter } from "./character-place";
+import { resolveStructureImpact } from "./combat-impact";
+import {
+  compartmentGeometry,
+  openAirLinks,
+  shipAirLeaks,
+} from "./compartment-pressure";
+import { createWorldTestContext } from "./module-test-harness";
+import { giveItems } from "./rules/quests";
+import { shipPrefabBinding } from "./ship-logic";
+import { CURRENT_SHIP_PINS, FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import { stationWorld, table, STATION } from "./station-test-world";
+import {
+  batchHullHits,
+  cleanMarks,
+  clearSurfaceDamage,
+  projectSurface,
+  deductBrokenGlass,
+  deckHits,
+  hullHit,
+  stepSurfaceDamage,
+  visibleSurfaceDamage,
+  surfaceSteps,
+  finishSurface,
+} from "./surface-damage";
+import { openGaps, surfaceDamageProjection } from "./surface-damage-tables";
+import * as api from "./index";
+
+const enable = () =>
+  setEconomyFactors({ "setting:battle-marks:enabled": { price: 2 } });
+afterEach(() => setEconomyFactors({}));
+
+test("a ship window needs real glass and joins two rooms, never vacuum", () => {
+  const world = createWorldTestContext();
+  world.configureStarterPrefab(FED_WREN_PLAN_PIN);
+  const session = world.connectDevPlayer("glass");
+  const { shipId, characterId } = world.enterPlayer(session, "Engineer"),
+    { harness } = world,
+    { db } = harness;
+
+  const binding = shipPrefabBinding(db, shipId)!,
+    toShip = prefabToShipMetres(binding.doc);
+  const deck = db.constructionLocation.characterId.find(characterId)!.deckId;
+  const links = () =>
+    openAirLinks(db, binding, compartmentGeometry(binding), []).length;
+  const [localX, localY] = toShip([4.65, 1.5]);
+  const run = (fn: Parameters<typeof harness.withReducerTx>[1]) =>
+    harness.withReducerTx(session.auth, fn);
+  run((ctx) =>
+    saveCharacter(ctx, {
+      ...ctx.db.character.id.find(characterId)!,
+      localX,
+      localY,
+    }),
+  );
+
+  const before = links();
+  const shoot = () =>
+    run((ctx) => {
+      const actor = ctx.db.character.id.find(characterId)!;
+      const hit = resolveStructureImpact(ctx, actor, Math.PI, 1.1, 0);
+      expect(hit.kind).toBe("glass");
+      enable();
+      deckHits(ctx, actor, deck, "compact-pistol", [hit], 0, false);
+    });
+  enable();
+
+  shoot();
+  shoot();
+  shoot();
+
+  expect(openGaps(db, shipId)).toHaveLength(1);
+  expect(links()).toBe(before + 1);
+  expect(shipAirLeaks(db, shipId)).toBe(0);
+
+  const row = [...db.surfaceDamage.iter()][0]!;
+  const step = surfaceSteps(db, shipId, [0, 0])[0]!;
+  expect(step.materialBill).toEqual({ glass: 1 });
+  const targetId = surfaceRepairId(row.id, row.panes[0], true);
+  const mend = () =>
+    run((ctx) => api.startHandRepair(ctx, { targetId, withKits: true }));
+
+  const gap = row.gaps[0];
+  const [ox, oy] = prefabOrigin(binding.doc);
+  const crate = {
+    shipId,
+    deckId: deck,
+    id: "obstruction",
+    x: ox + (gap.ay + gap.by) / 2 - 0.5,
+    y: oy - (gap.ax + gap.bx) / 2 - 0.5,
+    sizeClass: "cargo-crate-tall",
+    quarterTurns: 0,
+    baseZM: 0,
+    label: "Box",
+    revision: 1n,
+    updatedMicros: 0n,
+  };
+  const standAt = (localX: number, localY: number) =>
+    run((ctx) =>
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(characterId)!,
+        localX,
+        localY,
+      }),
+    );
+  standAt((gap.ax + gap.bx) / 2, (gap.ay + gap.by) / 2);
+  expect(mend).toThrow(/in the way/);
+  standAt(localX, localY);
+  run((ctx) => ctx.db.shipCargoContainer.insert(crate));
+  expect(mend).toThrow(/in the way/);
+  run((ctx) => expect(finishSurface(ctx, shipId, targetId)).toBe(false));
+  run((ctx) => ctx.db.shipCargoContainer.id.delete(crate.id));
+  const glass = STRUCTURE_MATERIALS.window(1).glass;
+  const back = { glass: glass + 2 };
+  deductBrokenGlass(
+    db,
+    shipId,
+    binding.doc,
+    binding.doc,
+    binding.catalog,
+    back,
+  );
+  expect(back.glass).toBe(glass + 2);
+  const after = {
+    ...binding.doc,
+    edges: binding.doc.edges.filter((e) => !gap.edgeId.startsWith(e.id)),
+  };
+  deductBrokenGlass(db, shipId, binding.doc, after, binding.catalog, back);
+  expect(back.glass).toBe(2 + Math.floor(glass * RECOVERY.hull));
+  expect(mend).toThrow(/glass/);
+
+  run((ctx) => giveItems(ctx, characterId, [{ item: "glass", count: 1 }]));
+
+  mend();
+  run((ctx) => ctx.db.shipCargoContainer.insert(crate));
+  world.advanceMicros(60000000n);
+  world.stepWorldTicks();
+  expect(openGaps(db, shipId)).toHaveLength(1);
+  expect(db.handRepairEnd.characterId.find(characterId)?.outcome).toBe(
+    "blocked",
+  );
+  expect(
+    [...db.inventoryItem.by_character.filter(characterId)].some(
+      (i) => i.definitionId === "glass",
+    ),
+  ).toBe(true);
+  run((ctx) => ctx.db.shipCargoContainer.id.delete(crate.id));
+  mend();
+  world.advanceMicros(60000000n);
+
+  world.stepWorldTicks();
+
+  expect(openGaps(db, shipId)).toEqual([]);
+  expect(
+    [...db.inventoryItem.by_character.filter(characterId)].some(
+      (i) => i.definitionId === "glass",
+    ),
+  ).toBe(false);
+  run((ctx) => expect(finishSurface(ctx, shipId, targetId)).toBe(false));
+  const stable = JSON.stringify(["pane", shipId, deck, gap.targetId]);
+  expect(db.objectLifecycle.objectId.find(stable)).toBeTruthy();
+  expect(db.objectLifecycle.objectId.find(targetId)).toBeNull();
+  const id = JSON.stringify([shipId, "private", row.gaps[0].roomA]);
+  run((ctx) => ctx.db.propertyLock.insert({ id, mode: "Private", grade: 1 }));
+  shoot();
+  shoot();
+  shoot();
+  expect(openGaps(db, shipId)).toEqual([]);
+  const chip = [...db.surfaceDamage.iter()][0]!;
+  expect(chip.marks[0].hits).toBe(3);
+  const pass = surfaceRepairId(chip.id, chip.marks[0], false);
+  run((ctx) => expect(finishSurface(ctx, shipId, pass)).toBe(true));
+  expect(db.surfaceDamage.count()).toBe(0n);
+  run((ctx) => ctx.db.propertyLock.id.delete(id));
+  harness.withReducerTx(world.operatorAuth, (ctx) => {
+    const actor = ctx.db.character.id.find(characterId)!;
+    const hit = resolveStructureImpact(ctx, actor, Math.PI, 1.1, 0);
+    enable();
+    deckHits(ctx, actor, deck, "shotgun", [hit, hit, hit], 0, false);
+  });
+  expect(openGaps(db, shipId)).toEqual([]);
+  expect([...db.surfaceDamage.iter()][0]!.marks[0].hits).toBe(3);
+}, 60000);
+
+function testStation() {
+  const w = stationWorld();
+  w.db.stationDoorState = table("id", { by_station: "stationId" });
+  w.db.hullMarksShown = table("id", { by_ship: "shipId" });
+  w.db.surfaceDamage = table("id", {
+    by_ship: "shipId",
+    by_open: "openFrame",
+    by_due: "dueMs",
+  });
+  enable();
+  return w;
+}
+
+test("a fixed station pane lets a chest-high shot through until staff replace it, with the sill still solid", () => {
+  const w = testStation(),
+    ctx = w.as(1);
+  const pane = [...w.structure().decks.values()]
+    .flatMap((d) => d.openings)
+    .find((o) => o.id === "arrivals--wharf--window-1")!;
+  const [ax, ay] = pane.a,
+    [bx, by] = pane.b;
+  const angle = Math.atan2(by - ay, ax - bx);
+  w.add(1, [
+    (ax + bx) / 2 - Math.sin(angle) * 0.7,
+    (ay + by) / 2 - Math.cos(angle) * 0.7,
+  ]);
+  const actor = w.db.character.id.find("c1");
+  w.db.stationVisit.characterId.find(actor.id).deck = pane.deck;
+  const shot = (slope = 0) =>
+    resolveStructureImpact(ctx, actor, angle, 1.1, slope);
+  const hit = shot();
+  expect(hit.targetId).toBe(pane.id);
+  deckHits(
+    ctx,
+    actor,
+    stationDeckId(STATION, pane.deck),
+    "shotgun",
+    [hit, hit, hit],
+    0,
+    false,
+  );
+  expect(shot().targetId).not.toBe(pane.id);
+  expect(shot(-1).targetId).toBe(pane.id);
+  deckHits(
+    ctx,
+    actor,
+    stationDeckId(STATION, pane.deck),
+    "compact-pistol",
+    [shot(-1)],
+    -1,
+    false,
+  );
+  w.db.shipCargoContainer = table("id", { by_ship: "shipId" });
+  w.db.shipCargoContainer.insert({
+    id: "in-window",
+    shipId: STATION,
+    deckId: stationDeckId(STATION, pane.deck),
+    sizeClass: "cargo-crate-tall",
+    x: (ax + bx) / 2 - 0.5,
+    y: (ay + by) / 2 - 0.5,
+    quarterTurns: 0,
+  });
+  ctx.timestamp.microsSinceUnixEpoch += 300000000n;
+  stepSurfaceDamage(ctx);
+  expect(shot().targetId).not.toBe(pane.id);
+  w.db.shipCargoContainer.id.delete("in-window");
+  w.db.placedGear = table("id", { by_ship: "shipId" });
+  w.db.placedGear.insert({
+    id: "gear",
+    shipId: STATION,
+    deckId: stationDeckId(STATION, pane.deck),
+    localX: (ax + bx) / 2,
+    localY: (ay + by) / 2,
+  });
+  ctx.timestamp.microsSinceUnixEpoch += 15000000n;
+  stepSurfaceDamage(ctx);
+  expect(shot().targetId).not.toBe(pane.id);
+  w.db.placedGear.id.delete("gear");
+  ctx.timestamp.microsSinceUnixEpoch += 15000000n;
+  stepSurfaceDamage(ctx);
+  expect(shot().targetId).toBe(pane.id);
+  expect(w.db.surfaceDamage.iter().flatMap((r: any) => r.marks)).toHaveLength(
+    1,
+  );
+  ctx.timestamp.microsSinceUnixEpoch += 900000000n;
+  stepSurfaceDamage(ctx);
+  expect(w.db.surfaceDamage.count()).toBe(0n);
+});
+
+test("ten gunners at ten rounds per second cost ten writes on one side, including bursts", () => {
+  const { ctx, db } = testStation();
+  for (let tick = 0; tick < 20; tick++) {
+    ctx.timestamp.microsSinceUnixEpoch += 50000n;
+    batchHullHits(ctx, () => {
+      if (tick % 2 === 0)
+        for (let n = 0; n < 10; n++)
+          for (let pellet = 0; pellet < 8; pellet++)
+            hullHit(ctx, "ship", [4, n + pellet * 0.001], "kinetic", [1, 0]);
+    });
+  }
+  const [row] = db.surfaceDamage.iter();
+  expect(db.surfaceDamage.writes + Number(db.surfaceDamage.count())).toBe(10);
+  expect(row.marks).toHaveLength(10);
+  expect(row.marks[0]).toMatchObject({ hits: 80, y: 0 });
+  // Separate player commands commit separately. Each shotgun burst still costs one write.
+  const before = db.surfaceDamage.writes;
+  for (let n = 0; n < 100; n++)
+    batchHullHits(ctx, () => {
+      for (let pellet = 0; pellet < 8; pellet++)
+        hullHit(ctx, "ship", [4, n + 10], "kinetic", [1, 0]);
+    });
+  expect(db.surfaceDamage.writes - before).toBe(100);
+  expect(db.surfaceDamage.iter()[0].marks).toHaveLength(100);
+  expect(db.surfaceDamage.iter()[0].marks[0].y).toBe(10);
+});
+
+test("only the struck metre of ship glazing can be vaulted", () => {
+  const wall = {
+    id: "partition:wall",
+    a: [0, 0] as [number, number],
+    b: [4, 0] as [number, number],
+    halfWidthM: 0,
+  };
+  const gap = { ax: 1, ay: 0, bx: 2, by: 0, sillM: SHIP_WINDOW_SILL_M };
+  expect(openPartitions([wall], [gap]).map((s) => [s.a[0], s.b[0]])).toEqual([
+    [0, 1],
+    [2, 4],
+  ]);
+  expect(
+    openPartitions(
+      [wall],
+      [
+        { ...gap, sillM: WINDOW_SILL_M },
+        { ...gap, bx: 1.5 },
+      ],
+    ),
+  ).toEqual([wall]);
+});
+
+test("intact glass preserves the original guest sight graph on every current ship plan", () => {
+  for (const pin of CURRENT_SHIP_PINS) {
+    const doc = prefabById(pin.prefabId)!;
+    const layout = prefabLayout(
+      doc,
+      prefabComponentCatalogFor(pin.catalogRevision),
+    );
+    const instance = {
+      id: doc.id,
+      revision: 1n,
+      documentJson: JSON.stringify({
+        layout,
+        prefab: { document: doc, catalog: pin.catalogRevision },
+      }),
+    };
+    const ship = prefabToShipMetres(doc);
+    for (const deck of layout.decks) {
+      const edges = doc.edges.filter((e) => (e.deck ?? 0) === deck.order);
+      const transparentPortals = edges
+        .filter((e) =>
+          ["window", "wall.glazed", "canopy", "canopy.upright"].includes(
+            e.type,
+          ),
+        )
+        .map((e) => ({
+          id: e.id,
+          a: ship(e.a),
+          b: ship(e.b),
+          kind: "glazed" as const,
+        }));
+      const doors = edges.filter((e) => e.type.startsWith("door."));
+      const original = compileDeckVisibilityGraph(layout, deck.id, {
+        transparentPortals,
+        doorIdMap: Object.fromEntries(
+          doors.map((e) => ["opening-" + e.id, e.id]),
+        ),
+      });
+      const before = {
+        ...original,
+        portals: original.portals.map((p) =>
+          doors.some((d) => d.id === p.sourceId && d.type === "door.forcefield")
+            ? { ...p, opaqueWhenClosed: false }
+            : p,
+        ),
+      };
+      const current = deckVisibilityGraphFor(instance, deck)!;
+      // Graph equality covers all viewpoints and door combinations, including the auto doors.
+      expect(current, doc.id).toEqual(before);
+      for (const room of before.rooms) {
+        const tile = room.polygons[0];
+        const at = {
+          observerX: tile.reduce((n, p) => n + p[0], 0) / tile.length,
+          observerY: tile.reduce((n, p) => n + p[1], 0) / tile.length,
+          mode: "visitor_scoped" as const,
+        };
+        expect(
+          computeInteriorVisibility(current, at).visibleRoomIds,
+          doc.id + "/" + room.roomId,
+        ).toEqual(computeInteriorVisibility(before, at).visibleRoomIds);
+      }
+    }
+  }
+}, 60000);
+
+test("cleaning and replacing a ship in a firing step cannot resurrect earlier hits", () => {
+  const { ctx, db } = testStation();
+  const fire = (y: number) => hullHit(ctx, "ship", [4, y], "kinetic", [1, 0]);
+  fire(0);
+  batchHullHits(ctx, () => {
+    fire(1);
+    cleanMarks(db, "ship", (p) => p.y < 2);
+    fire(2);
+  });
+  expect(
+    db.surfaceDamage.iter()[0].marks.map((p: { y: number }) => p.y),
+  ).toEqual([2]);
+  batchHullHits(ctx, () => {
+    fire(3);
+    clearSurfaceDamage(db, "ship");
+  });
+  expect(db.surfaceDamage.count()).toBe(0n);
+  batchHullHits(ctx, () => {
+    fire(4);
+    clearSurfaceDamage(db, "ship");
+    fire(5);
+  });
+  expect(
+    db.surfaceDamage.iter()[0].marks.map((p: { y: number }) => p.y),
+  ).toEqual([5]);
+});
+test("one more hit on a full hull side sends only the groups that changed", () => {
+  const { ctx, db } = testStation();
+  const shipId = "00000000-0000-4000-8000-000000000001";
+  const fire = (n: number) =>
+    hullHit(ctx, shipId, [4, n / 10], "kinetic", [1, 0]);
+  const bytes = (row: ReturnType<typeof projectSurface>[number]) => {
+    const writer = new BinaryWriter(16384);
+    surfaceDamageProjection.serialize(writer, row);
+    return writer.offset;
+  };
+  for (let n = 0; n < 100; n++) fire(n);
+  const first = db.surfaceDamage.iter()[0],
+    views = projectSurface(first);
+  fire(100);
+  const next = projectSurface(db.surfaceDamage.iter()[0]);
+  const changed = next.filter(
+    (r) =>
+      JSON.stringify(r) !== JSON.stringify(views.find((v) => v.id === r.id)),
+  );
+  expect(changed.length).toBeLessThanOrEqual(2);
+  expect(next.flatMap((r) => r.marks)).toHaveLength(100);
+  const wire = changed.reduce((n, r) => n + bytes(r), 0);
+  expect(wire).toBeLessThan(bytes(first) / 3);
+  const shown = next[0];
+  expect(surfaceRepairId(shown.id, shown.marks[0], false)).toEqual(
+    surfaceRepairId(first.id, shown.marks[0], false),
+  );
+  // BSATN payload, before transport compression and subscription framing.
+  expect([bytes(first), wire]).toEqual([9431, 1383]);
+});
+
+function glassShip(pin: typeof FED_WREN_PLAN_PIN) {
+  const world = createWorldTestContext();
+  world.configureStarterPrefab(pin);
+  const session = world.connectDevPlayer("glazier");
+  const { characterId, shipId } = world.enterPlayer(session, "Engineer");
+  const { harness } = world,
+    { db } = harness;
+  const deck = db.constructionLocation.characterId.find(characterId)!.deckId;
+  const run = (fn: Parameters<typeof harness.withReducerTx>[1]) =>
+    harness.withReducerTx(session.auth, fn);
+  const binding = () => shipPrefabBinding(db, shipId)!;
+  const shoot = () =>
+    run((ctx) => {
+      const { doc, catalog } = shipPrefabBinding(ctx.db, shipId)!;
+      const toShip = prefabToShipMetres(doc);
+      const actor = ctx.db.character.id.find(characterId)!;
+      const hits = deriveInterior(doc, 0, catalog).partitions.flatMap(
+        ({ type, a, b }, i) => {
+          if (type !== "window" && type !== "wall.glazed") return [];
+          const hit: import("./combat-impact").ShotHit = {
+            kind: "glass",
+            targetId: "wall-" + i,
+            point: toShip([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]),
+            normal: [1, 0, 0],
+            distanceM: 1,
+          };
+          return [hit, hit, hit];
+        },
+      );
+      enable();
+      deckHits(ctx, actor, deck, "compact-pistol", hits, 0, false);
+    });
+  return { world, shipId, characterId, db, run, shoot, binding, session };
+}
+
+test.each([
+  ["fed.m.wayfarer-plan", 6, -7],
+  ["fed.m.crest-plan", 0, -6],
+  ["fed.m.heron-plan", 7, 8],
+  ["cw.m.cutter-plan", 0, -6],
+] as const)(
+  "adding hull to %s keeps broken glass on the same plan segment",
+  (id, x, y) => {
+    const { shipId, characterId, db, run, shoot, binding } = glassShip(
+      CURRENT_SHIP_PINS.find((p) => p.prefabId === id)!,
+    );
+    shoot();
+    const gaps = () => openGaps(db, shipId);
+    const before = gaps();
+    const change = (command: VesselCommand) =>
+      run((ctx) => {
+        const actor = ctx.db.character.id.find(characterId)!;
+        const ship = shipInBerth(ctx, actor, "", shipId, {
+          requireStation: false,
+          allowDamage: true,
+        });
+        const edit = editVessel(ship.design, [command], {
+          catalog: ship.catalog,
+          profile: PLAYER_PROFILE,
+        });
+        if (!edit.ok) throw Error(JSON.stringify(edit.problems));
+        rebuild(ctx, actor, ship, edit.document, ship.instance.revision + 1n);
+      });
+    change({ do: "hull-add", cell: [x, y] });
+    const { doc, catalog } = binding(),
+      parts = deriveInterior(doc, 0, catalog).partitions;
+    const after = gaps();
+    expect(after).toHaveLength(before.length);
+    expect(
+      after.some(
+        (g) =>
+          before.find((p) => p.edgeId === g.edgeId)?.targetId !== g.targetId,
+      ),
+    ).toBe(true);
+    for (const g of after) {
+      const p = parts[Number(g.targetId.slice(5))];
+      expect(prefabToShipMetres(doc)(p.a)).toEqual([g.ax, g.ay]);
+      expect(prefabToShipMetres(doc)(p.b)).toEqual([g.bx, g.by]);
+      expect(before.some((o) => o.edgeId === g.edgeId)).toBe(true);
+    }
+    shoot();
+    expect(gaps()).toEqual(after);
+    if (id === "fed.m.wayfarer-plan") {
+      // A room edit replaces just one broken pane with solid wall.
+      const { a, b } = parts[Number(after[0].targetId.slice(5))];
+      change({ do: "wall", a: [...a], b: [...b], to: "wall" });
+      expect(gaps().map((g) => g.targetId)).toEqual(
+        after.slice(1).map((g) => g.targetId),
+      );
+    }
+  },
+  60000,
+);
+
+test("every breakable pane on every current ship takes both hand and drone repairs", () => {
+  let count = 0;
+  for (const pin of CURRENT_SHIP_PINS) {
+    const { world, shipId, characterId, db, run, shoot } = glassShip(pin);
+    shoot();
+    const panes = () =>
+      [...db.surfaceDamage.by_ship.filter(shipId)].flatMap((r) =>
+        r.panes.map((p) => ({ p, id: surfaceRepairId(r.id, p, true) })),
+      );
+    const broken = panes();
+    count += broken.length;
+    for (const { p, id } of broken) {
+      const why = pin.prefabId + "/" + p.targetId;
+      expect(p.hits, why).toBe(3);
+      run((ctx) => {
+        saveCharacter(ctx, {
+          ...ctx.db.character.id.find(characterId)!,
+          localX: p.x + 1,
+          localY: p.y + 1,
+        });
+        giveItems(ctx, characterId, [{ item: "glass", count: 1 }]);
+        api.startHandRepair(ctx, { targetId: id, withKits: true });
+      });
+      world.advanceMicros(60000000n);
+      run(stepHandRepairs);
+      expect(db.handRepairEnd.characterId.find(characterId)?.outcome, why).toBe(
+        "done",
+      );
+    }
+    expect(panes(), pin.prefabId).toHaveLength(0);
+    shoot();
+    expect(panes()).toHaveLength(broken.length);
+    run((ctx) => {
+      for (const { repair } of surfaceSteps(ctx.db, shipId, [0, 0])) {
+        if (repair?.kind === "surface" && repair.damageId.startsWith("pane:"))
+          expect(
+            finishSurface(ctx, shipId, repair.damageId),
+            pin.prefabId,
+          ).toBe(true);
+      }
+    });
+    expect(openGaps(db, shipId)).toHaveLength(0);
+    expect(panes()).toHaveLength(0);
+  }
+  expect(count).toBeGreaterThanOrEqual(31);
+}, 120000);
+
+test("a broken ship window stops walking and low shots but allows a vault onto clear floor", () => {
+  const { world, shipId, db, run, shoot, characterId } =
+    glassShip(FED_WREN_PLAN_PIN);
+  world.stepWorldTicks(2);
+  shoot();
+  const all = openGaps(db, shipId);
+  expect(all.length).toBeGreaterThan(0);
+  const deckId = db.constructionLocation.characterId.find(characterId)!.deckId;
+  const frame = constructionCollision(
+    { db },
+    db.constructionInstance.id.find(shipId)!,
+    deckId,
+  );
+  for (const g of all) {
+    const { ax, ay, bx, by } = g;
+    expect(g.sillM).toBe(11 / 16);
+    for (const side of [1, -1]) {
+      const dx = (by - ay) * side,
+        dy = (ax - bx) * side;
+      const x = (ax + bx) / 2 - dx * 0.55,
+        y = (ay + by) / 2 - dy * 0.55;
+      const bearing = Math.atan2(dx, dy);
+      const over = findVault(frame, { x, y }, bearing, false);
+      if (!over || over.heightM !== SHIP_WINDOW_SILL_M) continue;
+      const walked = sweepDeckCircle(
+        frame,
+        { shipId, deckId, position: [x, y] },
+        [dx, dy],
+        0.3,
+      );
+      expect(walked.contacts.some((id) => id.startsWith("window-sill:"))).toBe(
+        true,
+      );
+      expect((over.toX - x) * dx + (over.toY - y) * dy).toBeGreaterThan(0.55);
+      run((ctx) => {
+        const actor = {
+          ...ctx.db.character.id.find(characterId)!,
+          localX: x,
+          localY: y,
+        };
+        saveCharacter(ctx, actor);
+        expect(
+          resolveStructureImpact(ctx, actor, bearing, 1, -1.3),
+        ).toMatchObject({ targetId: g.targetId, kind: "wall" });
+        expect(
+          resolveStructureImpact(ctx, actor, bearing, 1, 0).targetId,
+        ).not.toBe(g.targetId);
+      });
+      run((ctx) => api.claimInputControl(ctx, {}));
+      run((ctx) => api.vault(ctx, { bearing, sprint: false }));
+      expect(db.character.id.find(characterId)).toMatchObject({
+        localX: over.toX,
+        localY: over.toY,
+      });
+      return;
+    }
+  }
+  throw Error("No clear Wren window");
+}, 60000);
+
+test("two viewers share the published hull side while a pane breaks without waiting for the next update", () => {
+  const { world, shipId, session, run, shoot } = glassShip(FED_WREN_PLAN_PIN);
+  const other = world.connectDevPlayer("hull-observer");
+  world.enterPlayer(other, "Observer");
+  world.stepWorldTicks();
+  const seen = (viewer: typeof session) =>
+    world.harness.withReducerTx(viewer.auth, (ctx) =>
+      visibleSurfaceDamage(ctx).filter((row) => row.shipId === shipId),
+    );
+  const hit = (y: number) =>
+    run((ctx) => {
+      enable();
+      hullHit(ctx, shipId, [4, y], "kinetic", [1, 0]);
+    });
+  hit(1);
+  shoot();
+  expect(
+    seen(session)
+      .flatMap((r) => r.panes)
+      .some((p) => p.hits === 3),
+  ).toBe(true);
+  world.stepWorldTicks(6);
+  expect(seen(session).filter((r) => r.side)).toEqual([]);
+  hit(2);
+  world.stepWorldTicks();
+  const hull = seen(session).filter((r) => r.side);
+  expect(hull.flatMap((r) => r.marks)).toHaveLength(2);
+  expect(seen(other)).toEqual(hull);
+  hit(3);
+  expect(seen(other)).toEqual(hull);
+  world.stepWorldTicks(7);
+  expect(seen(other)).toEqual(seen(session).filter((r) => r.side));
+  expect(seen(other).flatMap((r) => r.marks)).toHaveLength(3);
+  run((ctx) => clearSurfaceDamage(ctx.db, shipId));
+  expect(seen(other)).toEqual([]);
+}, 60000);
+
+test("a side flushes once on the configured deadline, including same-step hits, and never restores a repair", () => {
+  const { ctx, db } = testStation();
+  setEconomyFactors({
+    "setting:battle-marks:enabled": { price: 2 },
+    "setting:battle-marks:hullHz": { price: 1 / 3 },
+  });
+  const fire = (y: number) => hullHit(ctx, "ship", [4, y], "kinetic", [1, 0]);
+  fire(0);
+  ctx.timestamp.microsSinceUnixEpoch += 999999n;
+  fire(1);
+  stepSurfaceDamage(ctx);
+  expect(db.hullMarksShown.count()).toBe(0n);
+  ctx.timestamp.microsSinceUnixEpoch += 1n;
+  batchHullHits(ctx, () => {
+    fire(2);
+    stepSurfaceDamage(ctx);
+  });
+  const shown = () =>
+    db.hullMarksShown.iter()[0].marks.map((m: { y: number }) => m.y);
+  expect(shown()).toEqual([0, 1, 2]);
+  cleanMarks(db, "ship", (m) => m.y === 0);
+  expect(shown()).toEqual([1, 2]);
+  fire(3);
+  cleanMarks(db, "ship", (m) => m.y === 1);
+  expect(shown()).toEqual([1, 2]);
+  ctx.timestamp.microsSinceUnixEpoch += 1000000n;
+  stepSurfaceDamage(ctx);
+  expect(shown()).toEqual([2, 3]);
+  const n = db.hullMarksShown.writes;
+  ctx.timestamp.microsSinceUnixEpoch += 1000000n;
+  stepSurfaceDamage(ctx);
+  expect(db.hullMarksShown.writes).toBe(n);
+  fire(4);
+  clearSurfaceDamage(db, "ship");
+  ctx.timestamp.microsSinceUnixEpoch += 1000000n;
+  stepSurfaceDamage(ctx);
+  expect(db.hullMarksShown.count()).toBe(0n);
+});
+
+test("one second of ten gunners on a full hull side counts both halves of each subscription change", () => {
+  function measure(together: boolean) {
+    const { ctx, db } = testStation(),
+      ship = "00000000-0000-4000-8000-000000000001";
+    const fire = (n: number) =>
+      hullHit(ctx, ship, [4, n / 10], "kinetic", [1, 0]);
+    for (let n = 0; n < 100; n++) fire(n);
+    ctx.timestamp.microsSinceUnixEpoch += 500000n;
+    stepSurfaceDamage(ctx);
+    const start = db.surfaceDamage.writes;
+    const snapshot = () =>
+      new Map(
+        projectSurface(db.hullMarksShown.iter()[0]).map((r) => [r.id, r]),
+      );
+    let old = snapshot(),
+      added = 0,
+      removed = 0;
+    const bytes = (
+      a: ReturnType<typeof snapshot>,
+      b: ReturnType<typeof snapshot>,
+    ) => {
+      const writer = new BinaryWriter(16384);
+      for (const [id, row] of a)
+        if (JSON.stringify(row) !== JSON.stringify(b.get(id)))
+          surfaceDamageProjection.serialize(writer, row);
+      return writer.offset;
+    };
+    // Each burst spreads across eight distinct places. Cycle through 200 positions.
+    // Ten synchronized volleys or a separate command every 10 ms. Check what a
+    // viewer receives after every transaction, including the final quiet flush.
+    const observe = () => {
+      const next = snapshot();
+      added += bytes(next, old);
+      removed += bytes(old, next);
+      old = next;
+    };
+    const width = together ? 10 : 1;
+    for (let i = 0; i < 100; i++) {
+      if (i % width === 0) {
+        batchHullHits(ctx, () => {
+          for (let gun = i; gun < i + width; gun++)
+            for (let pellet = 0; pellet < 8; pellet++)
+              fire((100 + gun * 8 + pellet) % 200);
+        });
+        observe();
+      }
+      ctx.timestamp.microsSinceUnixEpoch += 10000n;
+      if (i % 5 === 4) {
+        stepSurfaceDamage(ctx);
+        observe();
+      }
+    }
+    ctx.timestamp.microsSinceUnixEpoch += 500000n;
+    stepSurfaceDamage(ctx);
+    observe();
+    expect(db.hullMarksShown.iter()[0].marks).toEqual(
+      db.surfaceDamage.iter()[0].marks,
+    );
+    expect(added + removed).toBeLessThan(100000);
+    return {
+      privateWrites: db.surfaceDamage.writes - start,
+      shown: db.hullMarksShown.writes,
+      added,
+      removed,
+    };
+  }
+  expect([measure(true), measure(false)]).toEqual([
+    { privateWrites: 13, shown: 3, added: 34302, removed: 34302 },
+    { privateWrites: 103, shown: 3, added: 34302, removed: 34302 },
+  ]);
+});

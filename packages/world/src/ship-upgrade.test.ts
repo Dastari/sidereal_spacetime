@@ -1,3 +1,5 @@
+import { deckHits } from "./surface-damage";
+import { withEconomyFactors } from "@sidereal/content/economy-factors";
 import { shipLookOf } from "@sidereal/sim/ship-look";
 import { editVessel, PLAYER_PROFILE } from "@sidereal/sim/vessel-edit";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
@@ -19,6 +21,7 @@ import { readFileSync } from "node:fs";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import {
   prefabCargoGrids,
+  deriveInterior,
   readShipPrefab,
 } from "@sidereal/content/ship-prefab";
 import { prefabById } from "@sidereal/content/prefabs";
@@ -2325,6 +2328,14 @@ test(
   HEAVY,
   () => {
     const { f, shipId, old, args, plan } = fleetShip(FED_WREN_PIN);
+    const wear = { id: "outer", shipId, side: "aft", marks: [{ hits: 2 }] };
+    f.db.surfaceDamage.insert(wear);
+    f.db.surfaceDamage.insert({
+      id: "old-pane",
+      shipId,
+      side: "",
+      panes: [{ hits: 3 }],
+    });
     fillHolders(f, shipId, old, FED_WREN_PIN);
     settleAmmoStores(f.ctx, shipId);
     const before = goodsAboard(f, shipId),
@@ -2333,6 +2344,7 @@ test(
     expect(f.snapshot()).toBe(snapshot);
     requestNewest(f.ctx, args);
     expect(goodsAboard(f, shipId)).toEqual(before);
+    expect(f.db.surfaceDamage.rows).toEqual([wear]);
     expect(plan().action).toBe("current");
     expect(
       gridStorageOf(f.ctx.db, shipId).some(
@@ -2544,5 +2556,58 @@ test(
       instance.blueprintSha256,
     );
     expect(plan().action).toBe("current");
+  },
+);
+
+test(
+  "the Wayfarer upgrade retains cracked and broken panes in their original places",
+  HEAVY,
+  () => {
+    const { f, shipId, args, actor } = fleetShip(
+      SHIP_PLAN_UNLIT_PINS.find((p) => p.prefabId === "fed.m.wayfarer-plan")!,
+    );
+    const { db, ctx } = f;
+    const { doc, catalog } = shipPrefabBinding(ctx.db, shipId)!;
+    const deck = db.gameShipAccess.shipId.find(shipId).deckId;
+    const walls = deriveInterior(doc, 0, catalog).partitions;
+    f.as(OWNER);
+    withEconomyFactors({ "setting:battle-marks:enabled": { price: 2 } }, () => {
+      for (const [i, hits] of [
+        [67, 3],
+        [69, 2],
+      ]) {
+        const { a, b } = walls[i];
+        const point = prefabToShipMetres(doc)([
+          (a[0] + b[0]) / 2,
+          (a[1] + b[1]) / 2,
+        ]);
+        deckHits(
+          ctx,
+          { ...actor, shipId },
+          deck,
+          "compact-pistol",
+          Array.from({ length: hits }, () => ({
+            kind: "glass" as const,
+            targetId: "wall-" + i,
+            point,
+            normal: [1, 0, 0] as [number, number, number],
+            distanceM: 1,
+          })),
+          0,
+          false,
+        );
+      }
+    });
+    const panes = () =>
+      db.surfaceDamage.rows
+        .flatMap((r: Row) => r.panes)
+        .map(({ x, y, hits }: Row) => [x, y, hits])
+        .sort();
+    const before = panes();
+    expect(before).toHaveLength(2);
+    f.as(SHIP_OPERATOR);
+    requestNewest(f.ctx, args);
+    expect(panes()).toEqual(before);
+    expect(db.surfaceDamage.rows.flatMap((r: Row) => r.gaps)).toHaveLength(1);
   },
 );
