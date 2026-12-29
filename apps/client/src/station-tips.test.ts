@@ -224,7 +224,7 @@ test("the large crates of a line open for whoever may use them, and nobody else 
   expect(crate("{}", false)).toBeUndefined();
 });
 
-test("a gun in a rack can be equipped where it hangs, and the rack still opens", () => {
+test("the first press equips the gun in a rack that is pointed at, and the rack still opens", () => {
   const station = stationStructure("keystone", 3)!,
     rack = [...stationRacks(station).values()].find(({ policy }) =>
       holdsWeapons(policy),
@@ -245,10 +245,10 @@ test("a gun in a rack can be equipped where it hangs, and the rack still opens",
   });
   const gun = tips.object(`station:good:armoury:${rack.id}|${slotId}`);
   expect(gun?.offers.map(({ label }) => label)).toEqual([
-    expect.stringMatching(/^Open /),
     "Equip this weapon",
+    expect.stringMatching(/^Open /),
   ]);
-  expect(gun?.offers[1]?.run).toMatchObject({
+  expect(gun?.offers[0]?.run).toMatchObject({
     kind: "storage",
     rackId: rack.id,
     shortcut: { id: "equip-weapon", slotId },

@@ -65,7 +65,10 @@ import {
 } from "@sidereal/sim/station-structure";
 import { rackContainerId } from "@sidereal/sim/station-racks";
 import { finishSteps, stepUntil } from "@sidereal/sim/steps";
-import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
+import {
+  inKeyOrder,
+  type StorageShortcut,
+} from "@sidereal/sim/storage-shortcuts";
 import { stationDeckFrame } from "@sidereal/sim/station-walk";
 import {
   berthBoardGapM,
@@ -823,17 +826,23 @@ export function stationTips(
     ),
   };
   const rackOffers = (rackId: string, open: TipOffer, slotId?: string) =>
-    (input.rackShortcuts?.(rackId, slotId) ?? []).map((shortcut): TipOffer => ({
-      ...open,
-      id: shortcut.id,
-      label: shortcut.label,
-      run: {
-        kind: "storage",
-        containerId: rackContainerId(stationId, rackId),
-        rackId,
-        shortcut,
-      },
-    }));
+    inKeyOrder<TipOffer>(
+      [open],
+      (input.rackShortcuts?.(rackId, slotId) ?? []).map((shortcut) => ({
+        direct: shortcut.direct,
+        offer: {
+          ...open,
+          id: shortcut.id,
+          label: shortcut.label,
+          run: {
+            kind: "storage",
+            containerId: rackContainerId(stationId, rackId),
+            rackId,
+            shortcut,
+          },
+        },
+      })),
+    );
   /** One weapon in a rack, when the pointer is on it. */
   function goodThing(id: string): TipObject | undefined {
     const [rackId = "", slotId = ""] = id.slice("armoury:".length).split("|"),
@@ -856,7 +865,7 @@ export function stationTips(
         Math.max(a[1], b[1]),
         2,
       ],
-      offers: [open, ...rackOffers(rackId, open, slotId)],
+      offers: rackOffers(rackId, open, slotId),
     };
   }
   const pageOffers = ({ page, name }: Thing): TipOffer[] =>
@@ -912,7 +921,7 @@ export function stationTips(
           if (aBlocked !== bBlocked) return bBlocked ? a : b;
           return b.offer.distanceM < a.offer.distanceM ? b : a;
         });
-      offers.push(offer.offer, ...rackOffers(offer.crate.id, offer.offer));
+      offers.push(...rackOffers(offer.crate.id, offer.offer));
       if (offer.crate.kind === "drone-console") {
         const screen = stationPageScreens(station).find(
           (s) => s.id === "console:" + offer.crate.id,

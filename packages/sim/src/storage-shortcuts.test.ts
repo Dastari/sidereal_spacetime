@@ -10,7 +10,7 @@ import {
   planSlotPolicyStock,
 } from "./inventory-slot-policy";
 import { FITTED_STORAGE } from "./fitted-storage";
-import { storageShortcuts } from "./storage-shortcuts";
+import { inKeyOrder, storageShortcuts } from "./storage-shortcuts";
 
 const definitionOf = ({ definitionId }: { definitionId: string }) =>
   inventoryDefinition(definitionId);
@@ -221,4 +221,42 @@ it("an extinguisher is taken in one press, and one that is too heavy says so fir
     "Too heavy: put down 1.9 kg first",
   );
   expect(at([], 0, true)).toMatchObject([{ id: "hang-extinguisher" }]);
+});
+
+it("the first press puts one thing into empty hands; with full hands the window opens", () => {
+  const first = (
+    preset: Pick<typeof rack, "width" | "height" | "policy">,
+    items: Parameters<typeof storageShortcuts>[0]["items"],
+    gear: Parameters<typeof storageShortcuts>[0]["gear"],
+    roomKg = 100,
+  ) =>
+    inKeyOrder(
+      ["open"],
+      storageShortcuts({
+        storage: { ...preset, slotPolicy: preset.policy },
+        items,
+        gear,
+        definitionOf,
+        roomKg,
+      }).map(({ id, direct }) => ({ offer: id, direct })),
+    )[0];
+  const holder = FITTED_STORAGE["extinguisher-holder"]!,
+    at = (definitionId: string) => [
+      { id: "it", definitionId, x: 0, y: 0, rotated: false },
+    ],
+    bottle = at("fire-extinguisher");
+  expect(first(holder, bottle, [])).toBe("take-extinguisher");
+  expect(first(holder, bottle, [inHand])).toBe("open");
+  expect(first(holder, bottle, [], 1)).toBe("open");
+  expect(first(holder, [], [{ ...inHand, ...bottle[0]! }])).toBe(
+    "hang-extinguisher",
+  );
+  expect(first(rack, hang(1), [])).toBe("equip-weapon");
+  expect(first(rack, hang(1), [inHand])).toBe("open");
+  expect(first(rack, hang(2), [])).toBe("open");
+  const stand = buildSuitLockerPolicy("suit-mannequin"),
+    place = stand.policy.slots.find(({ slotId }) => slotId === "chest")!,
+    suit = [{ ...at(chest.id)[0]!, x: place.x, y: place.y }];
+  expect(first(stand, suit, [worn])).toBe("equip-armour");
+  expect(first(stand, suit, [inHand])).toBe("open");
 });
