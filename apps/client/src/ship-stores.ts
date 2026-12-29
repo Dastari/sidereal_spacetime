@@ -57,6 +57,47 @@ export function shipStoreReader(
       parts.set(definition, part(componentOf(definition)));
     return parts.get(definition);
   };
+  let previousBank:
+    | { shipId: string; capacityJ: number; percent: number; direction: number }
+    | undefined;
+  // Flow can reverse between meter steps. Require a visible change in charge
+  // before reversing the arrow, and ignore small oscillations near empty.
+  function bankReading(
+    shipId: string,
+    bank?: { capacityJ: number; level: number; flowW: number },
+  ) {
+    if (!bank) {
+      previousBank = undefined;
+      return;
+    }
+    const { capacityJ, level, flowW } = bank;
+    const percent = Math.round(level * 100);
+    const prev =
+      previousBank?.shipId === shipId && previousBank.capacityJ === capacityJ
+        ? previousBank
+        : undefined;
+    let direction = Math.sign(flowW);
+    if (percent === 0 || percent === 100) direction = 0;
+    else if (prev) {
+      const delta = percent - prev.percent;
+      if (Math.abs(delta) < 2)
+        direction = direction === prev.direction ? direction : 0;
+      else if (
+        Math.sign(delta) !== direction ||
+        (prev.percent === 0 && percent <= 5)
+      )
+        direction = 0;
+    }
+    const anchor =
+      prev &&
+      percent > 0 &&
+      percent < 100 &&
+      Math.abs(percent - prev.percent) < 2
+        ? prev.percent
+        : percent;
+    previousBank = { shipId, capacityJ, percent: anchor, direction };
+    return { percent, direction };
+  }
   let shown: ShipStores | undefined,
     key = "";
   /** The same object as before while it would show the same. */
@@ -105,11 +146,11 @@ export function shipStoreReader(
             flowW += store.flowW;
           }
         return capacityJ
-          ? { level: energyJ / capacityJ, energyJ, flowW }
+          ? { level: energyJ / capacityJ, capacityJ, energyJ, flowW }
           : undefined;
       };
       const battery = totals(false),
-        bank = totals(true);
+        capacitors = bankReading(shipId, totals(true));
       shown =
         reactors.size || stores.size || instruments.size
           ? {
@@ -117,10 +158,7 @@ export function shipStoreReader(
               reactors,
               stores,
               battery,
-              capacitors: bank && {
-                percent: Math.round(bank.level * 100),
-                direction: Math.sign(bank.flowW),
-              },
+              capacitors,
             }
           : undefined;
     }

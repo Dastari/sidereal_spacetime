@@ -1095,7 +1095,7 @@ const capacitorSpec: KindSpec = {
   techTier: [2, 2, 3],
   kitKey: (_i, s) => `x.capacitor.${s}`,
   notes:
-    "Supplies medium and large lasers, railguns, plasma and shield recovery. They recharge more slowly once the bank is spent.",
+    "Supplies medium and large lasers, railguns, plasma and shield recovery. Covers generation shortfalls and powers faster pulses during overcharge.",
 };
 const fuelTankSpec: KindSpec = {
   kind: "fuel-tank",

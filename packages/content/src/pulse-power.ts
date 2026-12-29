@@ -6,7 +6,7 @@ export const PULSE_FALLBACK = defineSetting({
   group: "Ship power",
   name: "Weapon and shield charge rate with an empty bank",
   unit: "%",
-  base: 80,
+  base: 100,
   min: 25,
   max: 100,
   visible: true,

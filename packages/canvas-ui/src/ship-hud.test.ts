@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
+  capacitorMeter,
   powerMeter,
   shipMeters,
   drawHudStatus,
@@ -863,4 +864,11 @@ test("the helm shows the share supplied by generation and keeps exact watts for 
       battery: { source: "battery", level: 0.25 },
     }).summary,
   ).toBe("25%");
+});
+
+test("the helm never draws a flow arrow on an empty or full bank", () => {
+  for (const direction of [-1, 1]) {
+    expect(capacitorMeter({ percent: 0, direction })?.summary).toBe("0%");
+    expect(capacitorMeter({ percent: 100, direction })?.summary).toBe("100%");
+  }
 });

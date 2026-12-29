@@ -3935,7 +3935,7 @@
         "glb": "assets/art-library/ship-components/r004/glb/capacitor.sm.glb",
         "artLibraryDesignId": null
       },
-      "notes": "Supplies medium and large lasers, railguns, plasma and shield recovery. They recharge more slowly once the bank is spent."
+      "notes": "Supplies medium and large lasers, railguns, plasma and shield recovery. Covers generation shortfalls and powers faster pulses during overcharge."
     },
     {
       "id": "capacitor.md",
@@ -4061,7 +4061,7 @@
         "glb": "assets/art-library/ship-components/r004/glb/capacitor.md.glb",
         "artLibraryDesignId": null
       },
-      "notes": "Supplies medium and large lasers, railguns, plasma and shield recovery. They recharge more slowly once the bank is spent."
+      "notes": "Supplies medium and large lasers, railguns, plasma and shield recovery. Covers generation shortfalls and powers faster pulses during overcharge."
     },
     {
       "id": "capacitor.lg",
@@ -4187,7 +4187,7 @@
         "glb": "assets/art-library/ship-components/r004/glb/capacitor.lg.glb",
         "artLibraryDesignId": null
       },
-      "notes": "Supplies medium and large lasers, railguns, plasma and shield recovery. They recharge more slowly once the bank is spent."
+      "notes": "Supplies medium and large lasers, railguns, plasma and shield recovery. Covers generation shortfalls and powers faster pulses during overcharge."
     },
     {
       "id": "fuel-tank.sm",

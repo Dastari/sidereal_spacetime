@@ -1193,7 +1193,7 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
       "warning",
       "capacitor-too-small",
       peaks.map((r) => r.p.id),
-      `One volley uses ${r2(pulseKj)} kJ, capacitors hold ${r2(capacitorKj)} kJ. Weapons refill more slowly when the bank runs dry.`,
+      `One volley uses ${r2(pulseKj)} kJ, capacitors hold ${r2(capacitorKj)} kJ. The grid supplies the remainder.`,
     );
 
   // Defense.

@@ -1104,7 +1104,7 @@ test("all shielded plans keep the field up at full thrust with weak or stopped r
   expect(shielded).toBeGreaterThan(0);
 });
 
-test("the large ship's rails and recovering shield share the bank, then both refill more slowly", () => {
+test("the large ship's rails and recovering shield share the bank, then keep normal cadence on the grid", () => {
   const f = fixture(prefabById("fed.l.bastion-plan")!);
   installPrefabPower(f.ctx, "ship");
   f.compile();
@@ -1134,8 +1134,8 @@ test("the large ship's rails and recovering shield share the bank, then both ref
   const before = rail();
   expect(before).toBe(progress);
   f.tick();
-  expect(rail() - before).toBeCloseTo(draw * 0.8);
-  expect(shield()).toBeCloseTo(recovery * 0.8);
+  expect(rail() - before).toBeCloseTo(draw);
+  expect(shield()).toBeCloseTo(recovery);
   expect(f.db.shieldSector.rows[0].powered).toBe(true);
 });
 

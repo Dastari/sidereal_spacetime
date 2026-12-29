@@ -217,7 +217,8 @@ export function capacitorMeter(
   bank: NonNullable<ShipHudState["grid"]>["capacitors"],
 ) {
   if (!bank) return;
-  const { percent, direction } = bank;
+  const { percent } = bank;
+  const direction = percent > 0 && percent < 100 ? bank.direction : 0;
   const arrow = direction > 0 ? "↑" : direction < 0 ? "↓" : "";
   return {
     label: "Capacitors",
