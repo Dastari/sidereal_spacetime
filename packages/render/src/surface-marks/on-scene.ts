@@ -42,7 +42,13 @@ export function stationPaneOf(
   return (
     window &&
     paneBetween(window.a, window.b, {
-      ...{ id, on, ...STATION_PANE, kind: "tempered" },
+      ...{
+        id,
+        on,
+        room: `d${deck}:${window.rooms.join(",")}`,
+        ...STATION_PANE,
+        kind: "tempered",
+      },
       floor: here!.elevationM,
     })
   );
@@ -86,11 +92,19 @@ export function shipPaneOf(
   on: string,
   id: string,
   drawn?: TransformNode,
+  room?: string,
 ): Pane | undefined {
   const ends = endsOf({ doc, catalog }, id);
   if (!ends) return;
   const pane = paneBetween(...ends, {
-    ...{ id, on, ...SHIP_PANE, kind: "laminated", floor: FLOOR_TOP_M },
+    ...{
+      id,
+      on,
+      room: room ?? doc.id,
+      ...SHIP_PANE,
+      kind: "laminated",
+      floor: FLOOR_TOP_M,
+    },
   });
   let known = heights.get(doc);
   if (!known) heights.set(doc, (known = new Map()));
@@ -125,22 +139,41 @@ export interface DamageHere {
   ): ReturnType<HitSurfaceQuery>;
   /** The ship or station the player is in, or another ship in sight. */
   nodeOf(id: string, inside: boolean): TransformNode | undefined;
+  /** Optional separate parent node for broken interior panes (e.g. vesselRoot on ships). */
+  paneNodeOf?(id: string, inside: boolean): TransformNode | undefined;
+  /** Clock for detecting fresh shatter events in previously undamaged rooms (default Date.now). */
+  nowMs?(): number;
 }
+/** Window (ms) within which a pane arriving in a brand-new room row is treated as a live break rather than pre-existing damage. */
+const FRESH_BREAK_MS = 3000;
+
 export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
   let shown: readonly DamageRow[] | undefined,
     ids: { id: string; inside: boolean }[] = [],
-    nodes: (TransformNode | undefined)[] = [];
+    nodes: (TransformNode | undefined)[] = [],
+    paneNodes: (TransformNode | undefined)[] = [],
+    primed = false;
+  const clock = () => here.nowMs?.() ?? Date.now();
   /** The stage of every pane by its row: what is there already when a room comes into sight makes no sound. */
   const stages = new Map<string, Map<string, number>>();
   const listen = (rows: readonly DamageRow[]) => {
-    const gone = new Set(stages.keys());
+    const gone = new Set(stages.keys()),
+      nowTime = clock();
     for (const { id: row, deckId, panes } of rows) {
       gone.delete(row);
       const before = stages.get(row),
         now = new Map(panes.map((p) => [p.targetId, p.hits]));
       stages.set(row, now);
-      for (const { targetId: id, hits, x, y, atMs } of before ? panes : []) {
-        if (hits < 2 || hits <= (before!.get(id) ?? 0)) continue;
+      if (!primed) continue;
+      for (const { targetId: id, hits, x, y, atMs } of panes) {
+        if (hits < 2) continue;
+        if (before) {
+          if (hits <= (before.get(id) ?? 0)) continue;
+        } else if (!(atMs > 0 && nowTime - atMs < FRESH_BREAK_MS)) {
+          // A newly streamed room with pre-existing old broken glass makes no shatter sound,
+          // whereas a first blast shattering glass in an undamaged room right now does.
+          continue;
+        }
         const burst = id.startsWith("wall-")
           ? "pane-burst-laminated"
           : "pane-burst-tempered";
@@ -152,6 +185,7 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
       }
     }
     for (const row of gone) stages.delete(row);
+    primed = true;
   };
   /** What a mark lies on is looked up once. */
   let known = new Map<string, SurfaceMark["material"]>();
@@ -163,10 +197,19 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
       ids = [...inside].map(([id, inside]) => ({ id, inside }));
       listen(rows);
     }
-    const now = ids.map(({ id, inside }) => here.nodeOf(id, inside));
-    if (rows === shown && now.every((node, i) => node === nodes[i])) return;
+    const now = ids.map(({ id, inside }) => here.nodeOf(id, inside)),
+      nowPanes = here.paneNodeOf
+        ? ids.map(({ id, inside }) => here.paneNodeOf!(id, inside))
+        : now;
+    if (
+      rows === shown &&
+      now.every((node, i) => node === nodes[i]) &&
+      nowPanes.every((node, i) => node === paneNodes[i])
+    )
+      return;
     shown = rows;
     nodes = now;
+    paneNodes = nowPanes;
     const decks = new Map(rows.map((r) => [r.id, r.deckId])),
       last = known;
     known = new Map();
@@ -191,6 +234,7 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
       list,
       (id) => nodes[ids.findIndex((known) => known.id === id)],
       panes,
+      (id) => paneNodes[ids.findIndex((known) => known.id === id)],
     );
   };
 }

@@ -62,7 +62,7 @@ const page = window as unknown as {
 // Here the address stands for the setting of the server.
 if (new URLSearchParams(location.search).get("marks") === "1")
   setEconomyFactors({ "setting:battle-marks:enabled": { price: 2 } });
-/** The pictures are fetched after the first one of the game. */
+/** The pictures are fetched on the first mark; with 0 marks, wait for quiet shader rehearsal. */
 const pictures = () =>
   EngineStore.Instances.some(({ scenes }) =>
     scenes.some(({ textures }) =>
@@ -272,6 +272,7 @@ async function main() {
       );
     });
     plates = batch.mesh("plates", scene).mesh;
+    plates.parent = scene.getTransformNodeByName("ship-frame");
     plates.material = surfaceMaterial(store, "high");
     plates.metadata = { role: "wall" };
     // The boxes are wound like the parts of the game, not like Babylon's own.
@@ -407,12 +408,20 @@ async function main() {
       page.__kitState = { ...page.__kitState, breakingPanes: (panes = []) };
     },
     ...{ meet, add, wall },
-    /** After the first `look`: the pictures of the marks are there. */
+    /** After the first `look`: waits for pictures if marks exist, else finishes quiet rehearsal (past 5s calm). */
     async loaded() {
-      for (let i = 0; !pictures(); i++) {
-        if (i > 300) throw Error("The pictures of the marks did not come");
+      if (marks.length) {
+        for (let i = 0; !pictures(); i++) {
+          if (i > 300) throw Error("The pictures of the marks did not come");
+          page.__kit.tick(33);
+          await wait(16);
+        }
+        return true;
+      }
+      // Advance past the 5s calm window + quiet rehearsal frames without forcing a 24 MB atlas download.
+      for (let i = 0; i < 240; i++) {
         page.__kit.tick(33);
-        await wait(200);
+        if (i % 8 === 0) await wait(4);
       }
       return true;
     },

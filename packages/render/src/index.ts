@@ -253,13 +253,18 @@ import {
   createSurfaceMarks,
   burstWindows,
   createDamageOnScene,
+  PANE_PIECES,
+  SHIP_PANE,
   shipPaneOf,
   type DamageRow,
   type PaneMoment,
   type PaneNow,
   type SurfaceMark,
+  type SurfaceMarks,
+  type SurfaceMarksQuality,
 } from "./surface-marks";
 export type { PaneMoment } from "./surface-marks";
+import { surfaceTier } from "./surface/open-surfaces";
 import { bodyInPicture, createSeePlayer } from "./see-player";
 import { createAppearFades } from "./appear-fade";
 import {
@@ -1144,19 +1149,65 @@ async function buildWorld(
     engine.maxFPS = renderQuality.frameLimit || undefined;
   };
   installQuality();
+  const markQualityOf = (q: RenderQuality): SurfaceMarksQuality => {
+    const tier = surfaceTier(q.preset);
+    return {
+      deep: tier === "high" && q.plastic,
+      size: tier === "low" ? 128 : 256,
+      most: tier === "low" ? PANE_PIECES.low : PANE_PIECES.high,
+    };
+  };
   const appearances = createAppearFades(scene),
     seePlayer = createSeePlayer(scene),
     shipLamps = createShipLamps(scene),
-    // Hits that stay (#3024). The setting of the server says whether there are any.
-    surfaceMarks = createSurfaceMarks(scene, {
-      deep: renderQuality.plastic,
-      // Phones and modest machines begin with one of these two.
-      size: ["low", "medium"].includes(renderQuality.preset) ? 128 : 256,
-    }),
-    marksOn = () => !!BATTLE_MARKS.enabled || !!state.surfaceDamage?.length,
+    marksOn = () =>
+      !!BATTLE_MARKS.enabled ||
+      !!state.surfaceDamage?.length ||
+      !!state.surfaceMarks?.length ||
+      !!state.breakingPanes?.length,
     lampSources = createShipLampSources(),
     shipArea = createShipArea(),
     buildArea = createShipArea();
+  // Hits that stay (#3024). When the server setting is OFF nothing is allocated: no texture, no Scene UBO fields, no plugin.
+  let surfaceMarks: SurfaceMarks | undefined;
+  let showDamage: ReturnType<typeof createDamageOnScene> | undefined;
+  const markCandidates = (
+    node: TransformNode,
+    at: readonly [number, number, number],
+    reachM: number,
+  ): readonly AbstractMesh[] => {
+    if (node === shipRoot && stationVessel) {
+      const near = stationVessel.meshesNear(at, reachM);
+      for (const child of shipRoot.getChildren(undefined, true)) {
+        if (
+          child !== vesselRoot &&
+          "getTotalIndices" in child &&
+          (child as AbstractMesh).getTotalIndices() > 2
+        )
+          near.push(child as AbstractMesh);
+      }
+      return near;
+    }
+    if (node === shipRoot && prefabView) {
+      const out: AbstractMesh[] = [
+        ...prefabView.meshesOf(state.interior ? "deck" : "flight"),
+      ];
+      for (const child of vesselRoot.getChildMeshes(false)) {
+        if (child.isEnabled() && !out.includes(child)) out.push(child);
+      }
+      return out;
+    }
+    return node.getChildMeshes(false);
+  };
+  const ensureSurfaceMarks = (): SurfaceMarks => {
+    if (surfaceMarks) return surfaceMarks;
+    surfaceMarks = createSurfaceMarks(scene, {
+      ...markQualityOf(renderQuality),
+      candidatesOf: markCandidates,
+    });
+    return surfaceMarks;
+  };
+  if (BATTLE_MARKS.enabled) ensureSurfaceMarks();
   /** The room in which the player plans a production line. */
   let buildRoom: LinePlan["room"];
   pipelinePrewarm = createWebGPUPipelinePrewarm(scene, {
@@ -2583,6 +2634,7 @@ async function buildWorld(
     const previous = renderQuality;
     renderQuality = normalizeRenderQuality(next);
     installQuality();
+    surfaceMarks?.setQuality(markQualityOf(renderQuality));
     // Display cadence and budget changes do not change the shader target.
     if (
       previous.ssao === next.ssao &&
@@ -3343,23 +3395,45 @@ async function buildWorld(
     crouched: state.crouched,
   });
   /** The hits that the server keeps, on the place the player is in and on the hulls in sight. */
-  const showDamage = createDamageOnScene(surfaceMarks, {
-    onPane: (moment) => state.paneAudio?.(moment),
-    floorOf: (deckId) =>
-      stationVessel ? stationVessel.floorOf(deckId) : walkingElevation,
-    paneOf: (deckId, on, id) =>
-      stationVessel
-        ? stationVessel.windowOf(deckId, id)
-        : prefabBinding && shipPaneOf(prefabBinding, on, id, shipRoot),
-    surface: (deckId, ...hit) =>
-      stationVessel
-        ? stationVessel.surface(deckId, ...hit)
-        : prefabBeamClip?.surface(...hit),
-    nodeOf: (id, inside) =>
-      inside || id === state.mountShipId
-        ? shipRoot
-        : remoteShips?.activationTarget(id)?.root,
-  });
+  const REMOTE_MARK_MAX_DIST_M = 150;
+  const ensureShowDamage = () => {
+    if (showDamage) return showDamage;
+    const marks = ensureSurfaceMarks();
+    showDamage = createDamageOnScene(marks, {
+      onPane: (moment) => state.paneAudio?.(moment),
+      floorOf: (deckId) =>
+        stationVessel ? stationVessel.floorOf(deckId) : walkingElevation,
+      paneOf: (deckId, on, id) =>
+        stationVessel
+          ? stationVessel.windowOf(deckId, id)
+          : prefabBinding &&
+            shipPaneOf(prefabBinding, on, id, shipRoot, deckId),
+      surface: (deckId, ...hit) =>
+        stationVessel
+          ? stationVessel.surface(deckId, ...hit)
+          : prefabBeamClip?.surface(...hit),
+      nodeOf: (id, inside) => {
+        if (inside || id === state.mountShipId) return shipRoot;
+        const target = remoteShips?.activationTarget(id);
+        if (!target) return undefined;
+        return Vector3.Distance(
+          target.root.getAbsolutePosition(),
+          camera.globalPosition,
+        ) <= REMOTE_MARK_MAX_DIST_M
+          ? target.root
+          : undefined;
+      },
+      paneNodeOf: (id, inside) =>
+        inside
+          ? stationVessel
+            ? shipRoot
+            : vesselRoot
+          : id === state.mountShipId
+            ? shipRoot
+            : remoteShips?.activationTarget(id)?.root,
+    });
+    return showDamage;
+  };
   let marksShown: SceneState["surfaceMarks"],
     panesShown: SceneState["breakingPanes"];
   let firstFrame = true;
@@ -5162,13 +5236,41 @@ async function buildWorld(
       pixelsPerM(),
     );
     salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
-    if (!firstFrame && marksOn()) void surfaceMarks.load(shipRoot);
-    if (state.surfaceDamage) showDamage(state.surfaceDamage);
-    surfaceMarks.panes.update(Date.now(), ({ middle, way }) =>
-      stationVessel?.pane(middle, way),
-    );
-    if (surfaceMarks.update() || surfaceMarks.panes.inSight)
-      fastSnapshot?.invalidate();
+    if (marksOn() || surfaceMarks) {
+      const marks = ensureSurfaceMarks();
+      if (state.surfaceDamage) ensureShowDamage()(state.surfaceDamage);
+      const nowMs = Date.now(),
+        paneSeen = (pane: PaneNow) => {
+          if (stationVessel) return stationVessel.pane(pane.middle, pane.way);
+          const x = pane.middle[0],
+            y = -pane.middle[2],
+            nx = pane.way[1],
+            ny = pane.way[0],
+            roomVisible =
+              roomShown(x + nx * 0.4, y + ny * 0.4, true) ||
+              roomShown(x - nx * 0.4, y - ny * 0.4, true),
+            shown =
+              cabinShown &&
+              vesselPresented &&
+              !state.eva &&
+              vesselRoot.isEnabled() &&
+              roomVisible,
+            dark = prefabView?.darkRooms?.() ?? 0,
+            unlit = prefabView?.unlitRooms?.() ?? 0;
+          return {
+            shown,
+            cutM: SHIP_PANE.high,
+            light: Math.max(0.08, 1 - 0.7 * dark - 0.22 * unlit),
+          };
+        };
+      const panesChanged = marks.panes.update(
+        nowMs,
+        paneSeen,
+        !firstFrame ? (stationVessel ? shipRoot : vesselRoot) : undefined,
+      );
+      if (marks.update(nowMs, !firstFrame) || panesChanged)
+        fastSnapshot?.invalidate();
+    }
     if (showSensorPings()) {
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -7262,12 +7364,21 @@ async function buildWorld(
       abilityFx.sync(next.abilityCues ?? []);
       placedGear.sync(next.interior ? (next.placedGear ?? []) : []);
       partMark.sync(next.abilityCues ?? []);
-      if (next.surfaceMarks !== marksShown || next.breakingPanes !== panesShown)
-        surfaceMarks.show(
-          (marksShown = next.surfaceMarks) ?? [],
-          () => shipRoot,
-          (panesShown = next.breakingPanes),
-        );
+      if (
+        next.surfaceMarks !== marksShown ||
+        next.breakingPanes !== panesShown
+      ) {
+        marksShown = next.surfaceMarks;
+        panesShown = next.breakingPanes;
+        if (marksShown?.length || panesShown?.length || surfaceMarks) {
+          ensureSurfaceMarks().show(
+            marksShown ?? [],
+            () => shipRoot,
+            panesShown,
+            () => (stationVessel ? shipRoot : vesselRoot),
+          );
+        }
+      }
       faultGlow.sync(next.interior ? (next.faults ?? []) : []);
       const impact = combatFx ? undefined : next.combat?.impact;
       if (impact && lastImpactSequence === undefined)

@@ -6,6 +6,7 @@
  * Only the triangles that carry a mark are drawn a second time with it (`pieces.ts`); everything else keeps its program.
  * Of these every pixel asks a grid which marks lie near it, and those without one end before any light.
  */
+import { SURFACE_MATERIALS } from "@sidereal/content/surface-materials";
 import { readers, surfaceCode } from "../surface/surface-code";
 import {
   CELL_M,
@@ -16,6 +17,7 @@ import {
   LOOKS_AT,
   OWN_AT,
   POOL_AT,
+  SLOT_AT,
   WIDE,
 } from "./grid";
 import { PANES_DRAWN } from "./panes";
@@ -72,7 +74,7 @@ export const EARLY = `
 
 export const BEFORE_LIGHTS = `
 #ifdef SURFACE_MARKS
-markGone=0.0; markGlow=V3(0.0,0.0,0.0); markDim=1.0; markCover=0.0;
+markGone=0.0; markMetal=0.0; markRough=0.5; markGlow=V3(0.0,0.0,0.0); markDim=1.0; markCover=0.0;
 {
   V3 dpx=DDX(IN(vPositionW)); V3 dpy=DDY(IN(vPositionW));
   ${FIND}
@@ -80,6 +82,7 @@ markGone=0.0; markGlow=V3(0.0,0.0,0.0); markDim=1.0; markCover=0.0;
     V3 eye=V3(dot(r0.xyz,viewDirectionW),dot(r1.xyz,viewDirectionW),dot(r2.xyz,viewDirectionW));
     V3 px=V3(dot(r0.xyz,dpx),dot(r1.xyz,dpx),dot(r2.xyz,dpx));
     V3 py=V3(dot(r0.xyz,dpy),dot(r1.xyz,dpy),dot(r2.xyz,dpy));
+    F noiseSlot=markTexel(${SLOT_AT}+${NOISE_LAYER}).x;
     LOOP(${LISTED}) {
       V4 a=markTexel(first+i*4);
       V3 d=p-(cell+V3(0.5,0.5,0.5))*${n(CELL_M)}-a.xyz;
@@ -94,11 +97,17 @@ markGone=0.0; markGlow=V3(0.0,0.0,0.0); markDim=1.0; markCover=0.0;
         F layer=c.x; F turned=b.w;
 #ifdef SURFACE_REVISION
         // This pixel knows what it is made of, better than the server: a hole through a frame and its panel looks like both.
-        F own=markTexel(${OWN_AT}+INT(IN(vSurfKeys).x+0.5)).x;
-        if (own<-0.5) { left=0.0; }
-        else { layer=own*${n(VARIANTS)}+layer-floor(layer/${n(VARIANTS)}+0.001)*${n(VARIANTS)}; }
+        // Guard against LAMP_ROW (255) and out-of-range rows so we never read past OWN_AT.
+        I surfRow=INT(IN(vSurfKeys).x+0.5);
+        if (surfRow>=0 && surfRow<${SURFACE_MATERIALS.length}) {
+          F own=markTexel(${OWN_AT}+surfRow).x;
+          if (own<-0.5) { left=0.0; }
+          else { layer=own*${n(VARIANTS)}+layer-floor(layer/${n(VARIANTS)}+0.001)*${n(VARIANTS)}; }
+        }
 #endif
-        if (abs(off)<c.z && dot(nor,b.xyz)>0.6 && dots<left) {
+        F slot=markTexel(${SLOT_AT}+INT(layer+0.5)).x;
+        if (slot<-0.5) { slot=markTexel(${SLOT_AT}+INT(c.x+0.5)).x; }
+        if (abs(off)<c.z && dot(nor,b.xyz)>0.6 && dots<left && slot>=-0.5 && noiseSlot>=-0.5) {
           V3 upward=V3(0.0,1.0,0.0); if (abs(b.y)>0.9) { upward=V3(0.0,0.0,-1.0); }
           V3 t0=normalize(cross(upward,b.xyz)); V3 u0=cross(b.xyz,t0);
           I row=${LOOKS_AT}+INT(layer/${n(VARIANTS)}+0.001)*4;
@@ -122,7 +131,7 @@ markGone=0.0; markGlow=V3(0.0,0.0,0.0); markDim=1.0; markCover=0.0;
             F last=0.0; F reach=0.0; F found=0.0;
             LOOP(14) {
               F now=(FLOAT(i)+1.0)/14.0;
-              F gap=1.0-now-markPicture((start+lean*now)*0.5+V2(0.5,0.5),layer,qx,qy).b;
+              F gap=1.0-now-markPicture((start+lean*now)*0.5+V2(0.5,0.5),slot,qx,qy).b;
               if (gap<=0.0) { reach=now; found=1.0; break; }
               last=now; reach=now;
             }
@@ -131,17 +140,17 @@ markGone=0.0; markGlow=V3(0.0,0.0,0.0); markDim=1.0; markCover=0.0;
               F low1=last; F high1=reach;
               LOOP(5) {
                 reach=(low1+high1)*0.5;
-                if (1.0-reach-markPicture((start+lean*reach)*0.5+V2(0.5,0.5),layer,qx,qy).b>0.0) { low1=reach; } else { high1=reach; }
+                if (1.0-reach-markPicture((start+lean*reach)*0.5+V2(0.5,0.5),slot,qx,qy).b>0.0) { low1=reach; } else { high1=reach; }
               }
             }
             q=start+lean*reach;
           }
 #endif
-          V4 m=markPicture(q*0.5+V2(0.5,0.5),layer,qx,qy);
+          V4 m=markPicture(q*0.5+V2(0.5,0.5),slot,qx,qy);
           F far=length(q);
           if (far<1.0) {
             V4 bare=markTexel(row); V4 inside=markTexel(row+1); V4 halo=markTexel(row+2); V4 more=markTexel(row+3);
-            V4 dust=markPicture(q*0.8+V2(layer*0.37,layer*0.61),${n(NOISE_LAYER)},qx*1.6,qy*1.6);
+            V4 dust=markPicture(q*0.8+V2(layer*0.37,layer*0.61),noiseSlot,qx*1.6,qy*1.6);
             V3 base=surfaceAlbedo;
             F around=1.0-markStep(more.x*0.45,more.x,far+(dust.r-0.5)*0.55);
             V3 round=halo.rgb;
@@ -164,7 +173,7 @@ markGone=0.0; markGlow=V3(0.0,0.0,0.0); markDim=1.0; markCover=0.0;
             F open=mix(0.16,1.0,markStep(0.0,${n(SURFACE_LEVEL * 0.92)},m.b));
 #ifdef SURFACE_MARKS_DEEP
             V2 toLamp=V2(dot(lamp,tx),dot(lamp,ty));
-            F wall=markPicture((q+toLamp*0.2)*0.5+V2(0.5,0.5),layer,qx,qy).b-m.b;
+            F wall=markPicture((q+toLamp*0.2)*0.5+V2(0.5,0.5),slot,qx,qy).b-m.b;
             open=open*(1.0-0.55*markStep(0.03,0.4,wall));
 #endif
             V3 seen=max(base*(lit*open),V3(0.0,0.0,0.0));
@@ -174,8 +183,11 @@ markGone=0.0; markGlow=V3(0.0,0.0,0.0); markDim=1.0; markCover=0.0;
             surfaceAlbedo=seen;
             normalW=normalize(r0.xyz*bent.x+r1.xyz*bent.y+r2.xyz*bent.z);
             F touched=max(max(gone,deep),soot*0.6);
-            markMetal=mix(markMetal,bare.w*(1.0-deep)*(1.0-soot),touched);
-            markRough=mix(mix(more.y,0.9,deep),0.85,soot);
+            F nextMetal=bare.w*(1.0-deep)*(1.0-soot);
+            F nextRough=mix(mix(more.y,0.9,deep),0.85,soot);
+            F prior=step(0.001,markGone);
+            markMetal=mix(nextMetal,mix(markMetal,nextMetal,touched),prior);
+            markRough=mix(nextRough,mix(markRough,nextRough,touched),prior);
             markGone=max(markGone,touched);
             markDim=markDim*(1.0-touched);
             markCover=mix(markCover,1.0,clamp(gone+0.5*halo.w*around+soot*0.5,0.0,1.0)*0.9);

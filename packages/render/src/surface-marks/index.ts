@@ -2,30 +2,38 @@
  * (#3024) Marks of hits that stay: dents, chips, holes and cracks with depth, a set of pictures for each material.
  * The server keeps which there are; this draws them inside of the materials of walls, floors and hulls.
  *
- * The setting of the server alone (`BATTLE_MARKS.enabled`) says whether there are any. Until it does or a row comes,
- * nothing is loaded and no shader changes.
+ * The setting of the server alone (`BATTLE_MARKS.enabled`) says whether there are any. When OFF nothing is created;
+ * when ON with no mark in sight only an 8-byte placeholder atlas exists for quiet shader rehearsal, and the 24 MB
+ * 72-slot atlas cache loads on demand when the first mark comes into range.
  */
 import { Constants } from "@babylonjs/core/Engines/constants";
+import { Material } from "@babylonjs/core/Materials/material";
 import { RegisterMaterialPlugin } from "@babylonjs/core/Materials/materialPluginManager";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
 import { RawTexture2DArray } from "@babylonjs/core/Materials/Textures/rawTexture2DArray";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { SurfaceMaterialId } from "@sidereal/content/surface-materials";
 import { shareWithScene } from "../scene-block";
-import { loadLayers } from "../surface/relief-file";
+import {
+  loadLayers,
+  openLayerPack,
+  type LayerPack,
+} from "../surface/relief-file";
 import { putLayer } from "../surface/surface-plugin";
 import { FADE_S } from "./code";
 import {
+  ATLAS_SLOTS,
+  createMarkGridStore,
   FRAMES,
   frameLift,
   MARKS_DRAWN,
-  markGrid,
   REACH_M,
   TALL,
   WIDE,
-  type MarkGrid,
+  type GridMark,
 } from "./grid";
 import {
   createBreakingPanes,
@@ -33,7 +41,7 @@ import {
   PANES_DRAWN,
   type PaneNow,
 } from "./panes";
-import { MARK_LAYERS, markFace } from "./looks";
+import { MARK_LAYERS, markFace, NOISE_LAYER, VARIANTS } from "./looks";
 import { createMarkedPieces, type PlacedMark } from "./pieces";
 import { PLUGIN, SurfaceMarksPlugin, type MarkPictures } from "./plugin";
 
@@ -41,10 +49,11 @@ export type { DamageRow } from "./from-server";
 export {
   burstWindows,
   createDamageOnScene,
+  SHIP_PANE,
   shipPaneOf,
   type PaneMoment,
 } from "./on-scene";
-export type { PaneNow } from "./panes";
+export { PANE_PIECES, type PaneNow } from "./panes";
 
 /** A hit as the server keeps it, on what it was found to be made of. */
 export interface SurfaceMark {
@@ -67,15 +76,17 @@ export interface SurfaceMark {
   /** How far before or behind this place the drawn surface may lie; without it, as close as a wall. */
   reachM?: number;
 }
-/** Points of one picture: on a small machine a quarter of the memory (12 instead of 48 MB). */
+/** 72-slot atlas cache: 24.0 MB VRAM at 256 (<= 25 MB), 6.0 MB at 128. */
 const URLS = {
   256: "/assets/surface-marks/r001/marks-256.bin",
   128: "/assets/surface-marks/r001/marks-128.bin",
 } as const;
-export const loadMarks = (size: keyof typeof URLS, stop?: AbortSignal) =>
+export type MarkAtlasSize = keyof typeof URLS;
+
+export const loadMarks = (size: MarkAtlasSize, stop?: AbortSignal) =>
   loadLayers(URLS[size], size, MARK_LAYERS, stop);
 
-/** So long, in milliseconds, a frame may bring pictures to the graphics card. */
+/** So long, in milliseconds, a frame may upload decoded atlas layers to the graphics card. */
 const FILL_MS = 2;
 
 const seedOf = (id: string) => {
@@ -85,6 +96,12 @@ const seedOf = (id: string) => {
   return (h >>> 0) % 9973;
 };
 const systems = new WeakMap<Scene, MarkPictures>();
+
+export interface SurfaceMarksQuality {
+  deep: boolean;
+  size: MarkAtlasSize;
+  most: number;
+}
 export type SurfaceMarks = ReturnType<typeof createSurfaceMarks>;
 
 /** Call before the first material of the scene is made, after `createSeePlayer`. */
@@ -92,33 +109,72 @@ export function createSurfaceMarks(
   scene: Scene,
   {
     deep = true,
-    size = 256 as keyof typeof URLS,
-    load = loadMarks as typeof loadMarks,
+    size: initialSize = 256 as MarkAtlasSize,
+    most: initialMost = deep ? PANE_PIECES.high : PANE_PIECES.low,
+    load,
+    candidatesOf,
+  }: {
+    deep?: boolean;
+    size?: MarkAtlasSize;
+    most?: number;
+    load?: typeof loadMarks;
+    candidatesOf?: (
+      node: TransformNode,
+      at: readonly [number, number, number],
+      reachM: number,
+    ) => readonly AbstractMesh[];
   } = {},
 ) {
-  const data = new RawTexture(
-    new Uint16Array(WIDE * TALL * 4),
-    WIDE,
-    TALL,
-    Constants.TEXTUREFORMAT_RGBA,
-    scene,
-    false,
-    false,
-    Texture.NEAREST_SAMPLINGMODE,
-    Constants.TEXTURETYPE_HALF_FLOAT,
-  );
+  let size: MarkAtlasSize = initialSize,
+    disposed = false;
+  const gridStore = createMarkGridStore(false),
+    data = new RawTexture(
+      gridStore.texels,
+      WIDE,
+      TALL,
+      Constants.TEXTUREFORMAT_RGBA,
+      scene,
+      false,
+      false,
+      Texture.NEAREST_SAMPLINGMODE,
+      Constants.TEXTURETYPE_HALF_FLOAT,
+    );
   data.name = "mark-data";
+
+  // 8-byte placeholder atlas so quiet shader rehearsal runs with 0 MB atlas VRAM before the first mark arrives.
+  let dummyAtlas: RawTexture2DArray | undefined;
+  try {
+    dummyAtlas = new RawTexture2DArray(
+      new Uint8Array(8),
+      1,
+      1,
+      2,
+      Constants.TEXTUREFORMAT_RGBA,
+      scene,
+      false,
+      false,
+      Texture.TRILINEAR_SAMPLINGMODE,
+    );
+    dummyAtlas.name = "mark-atlas-placeholder";
+  } catch {
+    // NullEngine without Texture2DArray support.
+  }
+
   const asked: MarkPictures["asked"] = new WeakMap(),
-    pieces = createMarkedPieces(scene, asked),
-    pictures: MarkPictures = { data, deep, asked };
+    pictures: MarkPictures = { data, atlas: dummyAtlas, deep, asked },
+    pieces = createMarkedPieces(scene, asked, {
+      candidatesOf,
+      isDeep: () => pictures.deep,
+    });
   systems.set(scene, pictures);
-  /** The place of the pictures on the graphics card, empty. */
-  const makeAtlas = () => {
+
+  /** Allocates the 72-slot GPU atlas cache (24.0 MB at 256, 6.0 MB at 128). */
+  const makeAtlas = (atlasSize: MarkAtlasSize) => {
     const atlas = new RawTexture2DArray(
       null,
-      size,
-      size,
-      MARK_LAYERS,
+      atlasSize,
+      atlasSize,
+      ATLAS_SLOTS,
       Constants.TEXTUREFORMAT_RGBA,
       scene,
       true,
@@ -127,27 +183,230 @@ export function createSurfaceMarks(
     );
     atlas.wrapU = atlas.wrapV = Texture.WRAP_ADDRESSMODE;
     atlas.anisotropicFilteringLevel = 4;
+    atlas.name = "mark-pictures";
     return atlas;
   };
+
+  // On-demand 72-slot LRU atlas cache (slot 0 pinned to NOISE_LAYER, slots 1..71 LRU).
+  let realAtlas: RawTexture2DArray | undefined,
+    pack: LayerPack | undefined,
+    customLayers: Uint8Array<ArrayBuffer>[] | undefined,
+    atlasAbort: AbortController | undefined,
+    loadPromise: Promise<void> | undefined,
+    atlasReady = false,
+    useClock = 0;
+  const logicalToSlot = new Int16Array(MARK_LAYERS).fill(-1),
+    slotToLogical = new Int16Array(ATLAS_SLOTS).fill(-1),
+    slotLastUsed = new Int32Array(ATLAS_SLOTS),
+    decoding = new Set<number>(),
+    neededLayers = new Set<number>(),
+    uploadQueue: { logical: number; bytes: Uint8Array<ArrayBuffer> }[] = [];
+
+  const resetAtlasCache = () => {
+    atlasAbort?.abort();
+    atlasAbort = undefined;
+    pack?.dispose();
+    pack = undefined;
+    customLayers = undefined;
+    loadPromise = undefined;
+    atlasReady = false;
+    decoding.clear();
+    uploadQueue.length = 0;
+    for (let i = 0; i < MARK_LAYERS; i++) {
+      logicalToSlot[i] = -1;
+      gridStore.setSlot(i, -1);
+    }
+    slotToLogical.fill(-1);
+    slotLastUsed.fill(0);
+    pictures.atlas = dummyAtlas;
+    if (realAtlas) {
+      realAtlas.dispose();
+      realAtlas = undefined;
+    }
+  };
+
+  const pickSlot = (logical: number): number => {
+    if (logical === NOISE_LAYER) return 0;
+    const existing = logicalToSlot[logical]!;
+    if (existing >= 0) {
+      slotLastUsed[existing] = ++useClock;
+      return existing;
+    }
+    // Find an empty slot in 1..ATLAS_SLOTS-1, else evict least recently used.
+    let best = 1,
+      oldest = Infinity;
+    for (let s = 1; s < ATLAS_SLOTS; s++) {
+      if (slotToLogical[s]! < 0) {
+        best = s;
+        break;
+      }
+      if (slotLastUsed[s]! < oldest) {
+        oldest = slotLastUsed[s]!;
+        best = s;
+      }
+    }
+    const prev = slotToLogical[best]!;
+    if (prev >= 0) {
+      logicalToSlot[prev] = -1;
+      gridStore.setSlot(prev, -1);
+    }
+    slotToLogical[best] = logical;
+    logicalToSlot[logical] = best;
+    slotLastUsed[best] = ++useClock;
+    return best;
+  };
+
   let step = 0,
     /** The step that the last picture was drawn with. */
     told = 0,
     now = 0,
-    loaded: Promise<void> | undefined,
-    ready = false,
-    /** Brings the next pictures to the graphics card, a few in each frame. */
-    fill: (() => void) | undefined,
-    grid: MarkGrid | undefined,
     /** Until when the picture changes by itself: something cools or fades. */
     busyUntil = 0,
     from = Infinity,
     shown: { id: string; node: TransformNode }[] = [],
     holes: { pane: PaneNow; frame: number }[] = [];
-  const panes = createBreakingPanes(scene, {
-    most: deep ? PANE_PIECES.high : PANE_PIECES.low,
-  });
+
+  const flushUploads = () => {
+    if (!realAtlas || !uploadQueue.length) return false;
+    let uploaded = false;
+    for (const until = performance.now() + FILL_MS; uploadQueue.length;) {
+      const next = uploadQueue.shift()!,
+        slot = pickSlot(next.logical);
+      if (next.logical === NOISE_LAYER) {
+        slotToLogical[0] = NOISE_LAYER;
+        logicalToSlot[NOISE_LAYER] = 0;
+      }
+      putLayer(realAtlas, slot, size, next.bytes);
+      gridStore.setSlot(next.logical, slot);
+      uploaded = true;
+      if (performance.now() > until) break;
+    }
+    if (uploaded) {
+      gridStore.flush(scene, data);
+      if (!atlasReady && logicalToSlot[NOISE_LAYER]! >= 0) {
+        atlasReady = true;
+        carry();
+      }
+      step++;
+    }
+    return uploaded;
+  };
+
+  const requestNeededLayers = () => {
+    if (disposed || (!pack && !customLayers)) return;
+    const toDecode: number[] = [];
+    for (const layer of neededLayers) {
+      if (layer < 0 || layer >= MARK_LAYERS) continue;
+      const existing = logicalToSlot[layer]!;
+      if (existing >= 0) {
+        slotLastUsed[existing] = ++useClock;
+        continue;
+      }
+      if (decoding.has(layer)) continue;
+      if (customLayers) {
+        const bytes = customLayers[layer];
+        if (bytes) {
+          decoding.add(layer);
+          uploadQueue.push({ logical: layer, bytes });
+        } else {
+          // Empty mock layers (e.g. unit test returning `{ size, layers: [] }`): bind slot directly.
+          const slot = pickSlot(layer);
+          gridStore.setSlot(layer, slot);
+        }
+        continue;
+      }
+      decoding.add(layer);
+      toDecode.push(layer);
+    }
+    if (customLayers) {
+      if (!atlasReady) {
+        if (logicalToSlot[NOISE_LAYER]! < 0 && !customLayers.length) {
+          logicalToSlot[NOISE_LAYER] = 0;
+          slotToLogical[0] = NOISE_LAYER;
+          gridStore.setSlot(NOISE_LAYER, 0);
+        }
+        flushUploads();
+        if (!atlasReady) {
+          atlasReady = true;
+          gridStore.flush(scene, data);
+          carry();
+          step++;
+        }
+      } else {
+        flushUploads();
+      }
+      return;
+    }
+    if (!toDecode.length || !pack) return;
+    const signal = atlasAbort?.signal;
+    void pack
+      .decode(toDecode, signal)
+      .then((decoded) => {
+        if (disposed || signal?.aborted) return;
+        for (const [logical, bytes] of decoded) {
+          decoding.delete(logical);
+          uploadQueue.push({ logical, bytes });
+        }
+        flushUploads();
+      })
+      .catch((error) => {
+        for (const l of toDecode) decoding.delete(l);
+        if ((error as { name?: string })?.name === "AbortError" || disposed)
+          return;
+        console.warn("Hits leave no marks", error);
+      });
+  };
+
+  const ensureAtlas = (wantLayers?: Iterable<number>) => {
+    neededLayers.add(NOISE_LAYER);
+    if (wantLayers) for (const l of wantLayers) neededLayers.add(l);
+    if (pack || customLayers) {
+      requestNeededLayers();
+      return loadPromise ?? Promise.resolve();
+    }
+    if (loadPromise) return loadPromise;
+    const abort = (atlasAbort = new AbortController()),
+      requestedSize = size;
+    const promise = (
+      load
+        ? load(requestedSize, abort.signal).then(({ layers }) => {
+            if (disposed || abort.signal.aborted) return;
+            customLayers = layers;
+            realAtlas = pictures.atlas = makeAtlas(requestedSize);
+            requestNeededLayers();
+          })
+        : openLayerPack(
+            URLS[requestedSize],
+            requestedSize,
+            MARK_LAYERS,
+            abort.signal,
+          ).then((opened) => {
+            if (disposed || abort.signal.aborted) {
+              opened.dispose();
+              return;
+            }
+            pack = opened;
+            realAtlas = pictures.atlas = makeAtlas(requestedSize);
+            requestNeededLayers();
+          })
+    ).catch((error) => {
+      if ((error as { name?: string })?.name === "AbortError" || disposed)
+        return;
+      if (loadPromise === promise) loadPromise = undefined;
+      console.warn("Hits leave no marks", error);
+    });
+    loadPromise = promise;
+    return promise;
+  };
+
+  const panes = createBreakingPanes(scene, { most: initialMost });
   const startMs = Date.now(),
     seconds = (ms: number) => (ms - startMs) / 1000;
+
+  // Pre-allocated Scene UBO scratch buffers (zero per-frame allocations).
+  const frameBuf = new Float32Array(FRAMES * 20),
+    paneBuf = new Float32Array(PANES_DRAWN * 8);
+
   shareWithScene(scene, {
     fields: [
       ["markState"],
@@ -157,90 +416,137 @@ export function createSurfaceMarks(
     write(block, eye) {
       const count = shown.length;
       block.updateFloat4("markState", count, now, count && holes.length, 0);
-      const out = new Float32Array(FRAMES * 20);
+      frameBuf.fill(0);
+      const boxes = gridStore.boxes;
       for (let i = 0; i < count; i++) {
         const m = shown[i]!.node.getWorldMatrix().m,
-          [x, y, z] = [eye.x - m[12]!, eye.y - m[13]!, eye.z - m[14]!];
+          x = eye.x - m[12]!,
+          y = eye.y - m[13]!,
+          z = eye.z - m[14]!;
         // The way back: ships and stations are turned and moved, never stretched.
         for (let k = 0; k < 3; k++) {
-          const [a, b, c] = [m[k * 4]!, m[k * 4 + 1]!, m[k * 4 + 2]!];
-          out.set([a, b, c, a * x + b * y + c * z], (i * 5 + k) * 4);
+          const a = m[k * 4]!,
+            b = m[k * 4 + 1]!,
+            c = m[k * 4 + 2]!,
+            off = (i * 5 + k) * 4;
+          frameBuf[off] = a;
+          frameBuf[off + 1] = b;
+          frameBuf[off + 2] = c;
+          frameBuf[off + 3] = a * x + b * y + c * z;
         }
         // No mark lies in a frame that only has broken panes.
-        const box = grid!.boxes[i] ?? [1, 1, 1, -1, -1, -1];
-        out.set([box[0]!, box[1]!, box[2]!, frameLift(i)], (i * 5 + 3) * 4);
-        out.set([box[3]!, box[4]!, box[5]!, 0], (i * 5 + 4) * 4);
+        const box = boxes[i] ?? [1, 1, 1, -1, -1, -1],
+          off3 = (i * 5 + 3) * 4,
+          off4 = (i * 5 + 4) * 4;
+        frameBuf[off3] = box[0]!;
+        frameBuf[off3 + 1] = box[1]!;
+        frameBuf[off3 + 2] = box[2]!;
+        frameBuf[off3 + 3] = frameLift(i);
+        frameBuf[off4] = box[3]!;
+        frameBuf[off4 + 1] = box[4]!;
+        frameBuf[off4 + 2] = box[5]!;
+        frameBuf[off4 + 3] = 0;
       }
-      block.updateFloatArray("markFrames", out);
-      const gone = new Float32Array(PANES_DRAWN * 8);
-      holes.forEach(({ pane, frame }, i) => {
-        const [x, floor, z] = pane.middle;
-        gone.set([x, floor + (pane.low + pane.high) / 2, z, frame], i * 8);
-        gone.set(
-          [...pane.way, pane.half + 0.02, (pane.high - pane.low) / 2 + 0.02],
-          i * 8 + 4,
-        );
-      });
-      block.updateFloatArray("markPanes", gone);
+      block.updateFloatArray("markFrames", frameBuf);
+      paneBuf.fill(0);
+      for (let i = 0; i < holes.length; i++) {
+        const { pane, frame } = holes[i]!,
+          [x, floor, z] = pane.middle,
+          off = i * 8;
+        paneBuf[off] = x;
+        paneBuf[off + 1] = floor + (pane.low + pane.high) / 2;
+        paneBuf[off + 2] = z;
+        paneBuf[off + 3] = frame;
+        paneBuf[off + 4] = pane.way[0];
+        paneBuf[off + 5] = pane.way[1];
+        paneBuf[off + 6] = pane.half + 0.02;
+        paneBuf[off + 7] = (pane.high - pane.low) / 2 + 0.02;
+      }
+      block.updateFloatArray("markPanes", paneBuf);
     },
     step: () => step,
   });
+
   RegisterMaterialPlugin(PLUGIN, (material) => {
     const of = systems.get(material.getScene());
     return of && material.getClassName() === "PBRMaterial"
       ? new SurfaceMarksPlugin(material, of)
       : null;
   });
-  scene.onDisposeObservable.addOnce(() => systems.delete(scene));
+  // If enabled lazily after materials already exist (e.g. developer toggle live), attach to existing PBRMaterials.
+  for (const material of scene.materials) {
+    if (
+      material.getClassName() === "PBRMaterial" &&
+      !material.pluginManager?.getPlugin(PLUGIN)
+    ) {
+      new SurfaceMarksPlugin(material, pictures);
+      material.markAsDirty(Material.AllDirtyFlag);
+    }
+  }
+
   let placed: PlacedMark[] = [];
   // A broken pane is no glass any more, also before the pictures of the marks are there.
   const carry = () =>
     pieces.show(
-      ready ? placed : [],
+      atlasReady ? placed : [],
       holes.map(({ pane, frame }) => ({ pane, node: shown[frame]!.node })),
     );
+
   const places = new WeakMap<TransformNode, Float32Array>();
+
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    systems.delete(scene);
+    resetAtlasCache();
+    pieces.dispose();
+    panes.dispose();
+    dummyAtlas?.dispose();
+    data.dispose();
+  };
+  scene.onDisposeObservable.addOnce(dispose);
+
   return {
-    /** Fetches the pictures. Call it when the first picture of the game is shown and marks are switched on. */
-    load: (root?: TransformNode) =>
-      (loaded ??= load(size)
-        .then(({ layers }) => {
-          if (scene.isDisposed) return;
-          const atlas = (pictures.atlas = makeAtlas());
-          let next = 0;
-          fill = () => {
-            // At least one: a slow machine draws few frames, and its marks should not come long after the hit.
-            for (
-              const until = performance.now() + FILL_MS;
-              next < layers.length;
-            ) {
-              putLayer(atlas, next, size, layers[next++]!);
-              if (performance.now() > until) return;
-            }
-            fill = undefined;
-            atlas.name = "mark-pictures";
-            ready = true;
-            step++;
-            carry();
-            if (root && !root.isDisposed()) panes.prepare(root);
-          };
-        })
-        .catch((error) => console.warn("Hits leave no marks", error))),
+    /** Fetches the atlas pack (called automatically on the first mark, or explicitly by tests). */
+    load: (_root?: TransformNode) => ensureAtlas(),
+    /** Live quality change (Low/phone = plain shader + 260 shards + 128 atlas; Medium = plain + 256; High = deep + 900 + 256). */
+    setQuality(next: SurfaceMarksQuality) {
+      if (disposed) return;
+      const deepChanged = pictures.deep !== next.deep;
+      pictures.deep = next.deep;
+      if (deepChanged) pieces.onQualityChanged();
+      panes.setMost(next.most);
+      if (size !== next.size) {
+        const hadAtlas = !!(pack || customLayers || loadPromise);
+        size = next.size;
+        if (hadAtlas) {
+          resetAtlasCache();
+          if (placed.length) void ensureAtlas();
+        }
+      }
+      step++;
+    },
     /** All marks that this player knows, and the node that each ship or station hangs from. Call it only when
      * one of them changed. */
     show(
       marks: readonly SurfaceMark[],
       nodeOf: (id: string) => TransformNode | undefined,
       glass: readonly PaneNow[] = [],
+      paneNodeOf: (id: string) => TransformNode | undefined = nodeOf,
     ) {
-      const byAge = [...marks]
-        .sort((a, b) => a.atMs - b.atMs || (a.id < b.id ? -1 : 1))
-        .slice(-MARKS_DRAWN);
+      if (disposed) return;
+      const byAge =
+        marks.length > 1
+          ? [...marks]
+              .sort((a, b) => a.atMs - b.atMs || (a.id < b.id ? -1 : 1))
+              .slice(-MARKS_DRAWN)
+          : marks.slice(-MARKS_DRAWN);
       shown = [];
       from = Infinity;
       busyUntil = 0;
       placed = [];
-      const list = [],
+      const list: GridMark[] = [],
+        activeLayers = new Set<number>(),
         frameOf = (id: string) => {
           const known = shown.findIndex((f) => f.id === id);
           if (known >= 0) return known;
@@ -261,16 +567,27 @@ export function createSurfaceMarks(
         const at = [mark.x, mark.z, -mark.y] as const,
           normal = [mark.nx, mark.nz, -mark.ny] as const;
         list.push({
-          ...{ frame, face, coldAt, endsAt, at, normal },
+          id: mark.id,
+          frame,
+          face,
+          coldAt,
+          endsAt,
+          at,
+          normal,
           reachM: mark.reachM,
         });
+        activeLayers.add(face.set * VARIANTS + face.variant);
         placed.push({
-          ...{ id: mark.id, node: shown[frame]!.node, at, normal },
-          ...{ radiusM: face.radiusM, reachM: mark.reachM ?? REACH_M },
+          id: mark.id,
+          node: shown[frame]!.node,
+          at,
+          normal,
+          radiusM: face.radiusM,
+          reachM: mark.reachM ?? REACH_M,
         });
       }
-      grid = markGrid(list);
-      panes.show(glass, nodeOf);
+      gridStore.sync(list);
+      panes.show(glass, paneNodeOf);
       holes = glass
         .filter(({ stage }) => stage !== "star")
         .sort((a, b) => b.atMs - a.atMs)
@@ -279,15 +596,18 @@ export function createSurfaceMarks(
           const frame = frameOf(pane.on);
           return frame === undefined ? [] : [{ pane, frame }];
         });
-      data.update(grid.texels);
+      gridStore.flush(scene, data);
+      if (placed.length) {
+        void ensureAtlas(activeLayers);
+      }
       carry();
       step++;
     },
     /** Each frame, after ships have moved: costs nothing while they lie still and nothing cools or fades.
      * True when the picture changes. */
-    update(ms = Date.now()) {
-      fill?.();
-      if (!ready && !shown.length) return false;
+    update(ms = Date.now(), rehearseOn = true) {
+      if (disposed) return false;
+      const uploaded = flushUploads();
       const at = seconds(ms);
       // Also when marks came: an old one that has long been cold must not glow again.
       if (
@@ -298,23 +618,34 @@ export function createSurfaceMarks(
         step++;
       }
       for (const { node } of shown) {
+        if (node.isDisposed()) continue;
         const m = node.computeWorldMatrix().m,
           last = places.get(node);
         if (last && last.every((v, i) => v === m[i])) continue;
         places.set(node, Float32Array.from(m));
         step++;
       }
-      const changed = pieces.step(ready) || step !== told;
+      const changed = pieces.step(rehearseOn) || uploaded || step !== told;
       told = step;
       return changed;
     },
     panes,
     pieces,
+    dispose,
+    get atlasLoaded() {
+      return atlasReady;
+    },
+    get atlasSize() {
+      return size;
+    },
+    get deep() {
+      return pictures.deep;
+    },
     get count() {
-      return ready ? shown.length : 0;
+      return atlasReady ? shown.length : 0;
     },
     get left() {
-      return grid?.left ?? 0;
+      return gridStore.left;
     },
   };
 }

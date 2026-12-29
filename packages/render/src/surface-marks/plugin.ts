@@ -31,21 +31,14 @@ export interface Asked {
 }
 export interface MarkPictures {
   readonly data: BaseTexture;
-  /** Not there until its file has come; nothing is asked to carry marks before. */
+  /** Placeholder before the real atlas loads, then the 72-slot atlas cache. */
   atlas?: BaseTexture;
-  readonly deep: boolean;
+  deep: boolean;
   /** What a part of a mesh is drawn with; most have nothing. */
   readonly asked: WeakMap<SubMesh, Asked>;
 }
 /** Never on these: people, the ground outside, the sky and what only glows. */
-const NONE = new Set([
-  "crew",
-  "remote",
-  "planet",
-  "environment",
-  "effect",
-  "proxy",
-]);
+const NONE = new Set(["crew", "planet", "environment", "effect", "proxy"]);
 export const takesMarks = ({ metadata }: Pick<AbstractMesh, "metadata">) =>
   (metadata?.marks as boolean | undefined) ?? !NONE.has(metadata?.role);
 
@@ -134,14 +127,20 @@ export class SurfaceMarksPlugin extends MaterialPluginBase {
   ) {
     const asked = this.pictures.asked.get(part),
       marks = !!asked?.marks,
-      holes = !!asked?.holes;
-    if (defines.SURFACE_MARKS !== marks || defines.SURFACE_PANES !== holes) {
-      const mesh = part.getMesh();
+      holes = !!asked?.holes,
+      deep = marks && this.pictures.deep,
+      mesh = part.getMesh(),
+      onGlass = marks && !!mesh.material?.needAlphaBlendingForMesh(mesh);
+    if (
+      defines.SURFACE_MARKS !== marks ||
+      defines.SURFACE_MARKS_DEEP !== deep ||
+      defines.SURFACE_PANES !== holes ||
+      defines.SURFACE_ON_GLASS !== onGlass
+    ) {
       defines.SURFACE_MARKS = marks;
-      defines.SURFACE_MARKS_DEEP = marks && this.pictures.deep;
+      defines.SURFACE_MARKS_DEEP = deep;
       defines.SURFACE_PANES = holes;
-      defines.SURFACE_ON_GLASS =
-        marks && !!mesh.material?.needAlphaBlendingForMesh(mesh);
+      defines.SURFACE_ON_GLASS = onGlass;
       defines.markAsUnprocessed();
     }
     return true;

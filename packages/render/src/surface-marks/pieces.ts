@@ -4,7 +4,6 @@
  * cut down, faded and hidden like its wall, and everything without a mark is drawn exactly as if there were none.
  */
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
-import type { Effect } from "@babylonjs/core/Materials/effect";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
@@ -14,12 +13,20 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { bouncesLike } from "../prefab-ship/orbital-bounce";
 import { shaderBudget } from "../shader-budget";
-import { cutUnder, type Disc, type Strip } from "./cut";
+import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
+import {
+  createTriGrid,
+  cutUnder,
+  type Disc,
+  type Strip,
+  type TriGrid,
+} from "./cut";
 import type { PaneNow } from "./panes";
 import { takesMarks, type Asked } from "./plugin";
 
-/** Meshes that are looked at again in one picture: rooms and ships come, doors move. */
-const LOOKED = 60;
+/** Maximum time (ms) spent cutting mark pieces in one frame: spreads bursts smoothly. */
+const CUT_BUDGET_MS = 1.0;
+
 /** A mark in the metres of its ship or station: x, up, -y. */
 export interface PlacedMark {
   id: string;
@@ -29,13 +36,30 @@ export interface PlacedMark {
   radiusM: number;
   reachM: number;
 }
+export interface MarkedPiecesOptions {
+  /** Fast spatial lookup of meshes near a hit (room/batch lists), avoiding full-scene scans. */
+  candidatesOf?: (
+    node: TransformNode,
+    at: readonly [number, number, number],
+    reachM: number,
+  ) => readonly AbstractMesh[];
+  /** Current deep-parallax flag (part of the variant cache key). */
+  isDeep?: () => boolean;
+}
 interface Piece {
   /** None when nothing of it lies under a mark after all. */
   mesh?: Mesh;
   of: AbstractMesh;
   /** Which marks it was cut for, and out of which triangles. */
   key: string;
+  markIds: Set<string>;
   indices: unknown;
+  /** Variant key for shader/pipeline readiness tracking. */
+  vKey: string;
+  /** Last seen thin-instance count on `of`. */
+  thinCount: number;
+  /** True while waiting on async shader/pipeline compilation (kept disabled until ready). */
+  waitingReady: boolean;
 }
 const isInstance = (mesh: AbstractMesh): mesh is InstancedMesh =>
   mesh.isAnInstance;
@@ -83,23 +107,59 @@ const turned = new Vector3(),
   back = new Matrix(),
   whole = new Matrix(),
   thin = new Matrix(),
-  one = new Matrix();
+  one = new Matrix(),
+  identityBuf = Float32Array.from(Matrix.IdentityReadOnly.m);
 
 export function createMarkedPieces(
   scene: Scene,
   asked: WeakMap<SubMesh, Asked>,
+  options: MarkedPiecesOptions = {},
 ) {
   const pieces = new Map<string, Piece>(),
+    /** Reverse index: mark id -> piece keys that include this mark. */
+    byMarkId = new Map<string, Set<string>>(),
     /** Glass that leaves out its broken panes. */
     open = new Set<Mesh>(),
-    /** Programs that were drawn with marks once: nothing is built when the first hit comes. */
-    rehearsed = new WeakSet<Effect>(),
-    turn = { at: 0 };
+    /** Variant keys whose shader + WebGPU pipeline are ready (never built synchronously on hit). */
+    rehearsedMarks = new Set<string>(),
+    rehearsedHoles = new Set<string>(),
+    /** Spatial triangle grids cached per geometry indices array. */
+    triGrids = new WeakMap<object, TriGrid | undefined>(),
+    /** Meshes queued for cutting in `step()` (coalesces multiple hits in one frame). */
+    pendingCut = new Set<AbstractMesh>(),
+    /** Glass meshes queued for hole-cutout checks. */
+    pendingHoles = new Set<AbstractMesh>(),
+    /** Glass meshes waiting on async `{ holes: true }` pipeline warm before enabling `SURFACE_PANES`. */
+    pendingHoleWarm = new Map<
+      Mesh,
+      { probe: Mesh; hKey: string; useInstances: boolean; frames: number }
+    >(),
+    /** Real mark pieces waiting on async shader/pipeline readiness (kept disabled until ready). */
+    pendingPieceReady = new Set<Piece>();
+
   let marks: readonly PlacedMark[] = [],
+    marksById = new Map<string, PlacedMark>(),
     panes: readonly { pane: PaneNow; node: TransformNode }[] = [],
-    rehearsal: { piece: Mesh; effect: Effect; frames: number } | undefined,
+    rehearsal:
+      | {
+          piece: Mesh;
+          key: string;
+          kind: "marks" | "holes";
+          useInstances: boolean;
+          frames: number;
+        }
+      | undefined,
+    rehearseDone = false,
+    rehearseDirty = true,
+    lastActiveCount = -1,
+    lastTargetRev = -1,
     pause = 0,
-    changed = false;
+    changed = false,
+    disposed = false;
+
+  const isDeep = () => options.isDeep?.() ?? true;
+  const targetRev = () =>
+    getWebGPUPipelinePrewarm(scene)?.targetRevision() ?? 0;
 
   const takes = (mesh: AbstractMesh) => {
     const { material } = mesh;
@@ -108,7 +168,8 @@ export function createMarkedPieces(
       material.getClassName() === "PBRMaterial" &&
       !mesh.skeleton &&
       !mesh.metadata?.markPiece &&
-      (takesMarks(mesh) || material.needAlphaBlendingForMesh(mesh))
+      !mesh.metadata?.markProbe &&
+      takesMarks(mesh)
     );
   };
   const usable = (mesh: AbstractMesh) =>
@@ -120,6 +181,31 @@ export function createMarkedPieces(
     for (let up: unknown = mesh; up; up = (up as TransformNode).parent)
       if (up === node) return true;
     return false;
+  };
+  const variantKey = (
+    mesh: AbstractMesh,
+    kind: "marks" | "holes",
+  ): string | undefined => {
+    const source = shape(mesh),
+      sub = source.subMeshes?.[0],
+      effect = sub?.effect;
+    if (!effect?.isReady()) return undefined;
+    const mat = source.material,
+      alpha = !!mat?.needAlphaBlendingForMesh(source),
+      inst =
+        kind === "holes" && (source.hasThinInstances || source.hasInstances)
+          ? 1
+          : 0,
+      kinds = source.geometry
+        ? source.geometry
+            .getVerticesDataKinds()
+            .filter(
+              (k) => !source.geometry!.getVertexBuffer(k)?.getIsInstanced(),
+            )
+            .sort()
+            .join(",")
+        : "";
+    return `${kind}|${effect.uniqueId}|${source.sideOrientation}|${source.renderingGroupId}|${alpha ? 1 : 0}|${inst}|${kind === "marks" && isDeep() ? 1 : 0}|${targetRev()}|${kinds}`;
   };
 
   /** Follows what the owner of a mesh changes on it. */
@@ -137,13 +223,24 @@ export function createMarkedPieces(
     strips: readonly Strip[],
     indices: ArrayLike<number>,
     place?: Matrix,
+    probeKind?: "marks" | "holes",
+    withThinInstance = false,
   ) {
     const source = shape(of),
-      mesh = new Mesh(`${of.name}:marks`, scene),
+      mesh = new Mesh(
+        probeKind ? `${of.name}:mark-probe-${probeKind}` : `${of.name}:marks`,
+        scene,
+      ),
       { role, seePlayer, shipLamps } = of.metadata ?? {},
       { kinds, order } = pieceOf(source, strips, indices);
     // What the shaders ask of the mesh. Nothing else may take it for a wall.
-    mesh.metadata = { role, seePlayer, shipLamps, markPiece: true };
+    mesh.metadata = {
+      role,
+      seePlayer,
+      shipLamps,
+      markPiece: true,
+      ...(probeKind ? { markProbe: true } : {}),
+    };
     mesh.isPickable = false;
     mesh.doNotSerialize = true;
     for (const { kind, size, out } of kinds)
@@ -165,21 +262,130 @@ export function createMarkedPieces(
     mesh._resyncLightSources = mesh._resyncLightSource = () => {};
     mesh._removeLightSource = () => {};
     follow(mesh, of);
-    for (const part of mesh.subMeshes) asked.set(part, { marks: true });
+    if (withThinInstance) {
+      mesh.thinInstanceSetBuffer("matrix", identityBuf.slice(), 16, true);
+    }
+    const flag: Asked =
+      probeKind === "holes" ? { holes: true } : { marks: true };
+    for (const part of mesh.subMeshes) asked.set(part, flag);
     return mesh;
+  }
+
+  /** Checks whether a mesh's effect + WebGPU pipeline are ready without synchronous pipeline creation. */
+  function pumpReady(
+    mesh: Mesh,
+    useInstances: boolean,
+    tag: "scene" | "eva",
+  ): boolean {
+    if (mesh.isDisposed() || !mesh.material || !mesh.subMeshes?.length)
+      return false;
+    const sub = mesh.subMeshes[0]!;
+    const ready = mesh.material.isReadyForSubMesh(mesh, sub, useInstances);
+    if (!ready || !sub.effect?.isReady()) return false;
+    const prewarmer = getWebGPUPipelinePrewarm(scene);
+    if (prewarmer?.supported) {
+      return prewarmer.ensureMeshReady([mesh], tag);
+    }
+    return true;
+  }
+
+  function unlinkPiece(id: string, piece: Piece) {
+    for (const markId of piece.markIds) {
+      const set = byMarkId.get(markId);
+      if (set) {
+        set.delete(id);
+        if (!set.size) byMarkId.delete(markId);
+      }
+    }
+    pendingPieceReady.delete(piece);
+    piece.mesh?.dispose();
+    pieces.delete(id);
+  }
+
+  function linkPiece(id: string, piece: Piece) {
+    pieces.set(id, piece);
+    for (const markId of piece.markIds) {
+      let set = byMarkId.get(markId);
+      if (!set) byMarkId.set(markId, (set = new Set()));
+      set.add(id);
+    }
+  }
+
+  function applyHoleState(source: Mesh, wanted: boolean) {
+    if (source.isDisposed() || !source.subMeshes?.length) {
+      open.delete(source);
+      return;
+    }
+    const first = source.subMeshes[0]!;
+    if (wanted === !!asked.get(first)?.holes) {
+      if (!wanted) open.delete(source);
+      return;
+    }
+    if (!wanted) {
+      open.delete(source);
+      const pending = pendingHoleWarm.get(source);
+      if (pending) {
+        pending.probe.dispose();
+        pendingHoleWarm.delete(source);
+      }
+      asked.set(first, { holes: false });
+      first._drawWrapper._wasPreviouslyReady = false;
+      first.materialDefines?.markAsUnprocessed();
+      changed = true;
+      return;
+    }
+    // Check if SURFACE_PANES is already rehearsed (or no WebGPU prewarmer).
+    const prewarmer = getWebGPUPipelinePrewarm(scene),
+      hKey = variantKey(source, "holes");
+    if (prewarmer?.supported && hKey && !rehearsedHoles.has(hKey)) {
+      if (!pendingHoleWarm.has(source)) {
+        const indices = source.getIndices();
+        if (indices && indices.length >= 3) {
+          const useInstances = source.hasThinInstances || source.hasInstances,
+            probe = make(
+              source,
+              [
+                {
+                  triangle: 0,
+                  corners: [
+                    [1, 0, 0],
+                    [0, 1, 0],
+                    [0, 0, 1],
+                  ],
+                },
+              ],
+              indices,
+              undefined,
+              "holes",
+              useInstances,
+            );
+          probe.setEnabled(false);
+          pendingHoleWarm.set(source, { probe, hKey, useInstances, frames: 0 });
+          pumpReady(probe, useInstances, "eva");
+        }
+      }
+      return;
+    }
+    asked.set(first, { holes: true });
+    // A frozen material asks no more by itself.
+    first._drawWrapper._wasPreviouslyReady = false;
+    first.materialDefines?.markAsUnprocessed();
+    changed = true;
   }
 
   function lookAt(
     of: AbstractMesh,
     world: Matrix,
     id: string,
-    thin?: Matrix,
+    thinMatrix?: Matrix,
+    onlyHoles = false,
   ): boolean {
     const source = shape(of),
       m = world.m,
       scale = Math.hypot(m[0]!, m[1]!, m[2]!) || 1,
       { minimum, maximum } = source.geometry!.extend,
-      discs: Disc[] = [];
+      discs: Disc[] = [],
+      hitIds = new Set<string>();
     let ready = false,
       key = "";
     /** Into the metres of the mesh, if it reaches so far. */
@@ -205,48 +411,100 @@ export function createMarkedPieces(
         below(of, node)
       );
     };
-    for (const { id, node, at, normal, radiusM, reachM } of marks) {
-      if (!near(node, at, Math.max(radiusM, reachM))) continue;
-      Vector3.TransformNormalFromFloatsToRef(...normal, whole, turned);
-      turned.normalize();
-      discs.push({
-        at: [moved.x, moved.y, moved.z],
-        normal: [turned.x, turned.y, turned.z],
-        radius: radiusM / scale,
-        reach: reachM / scale,
-      });
-      key += `${id}:${radiusM.toFixed(3)}:${discs
-        .at(-1)!
-        .at.map((v) => v.toFixed(3))
-        .join()};`;
-    }
-    const known = pieces.get(id),
-      indices = source.getIndices();
-    if (
-      (known?.key ?? "") !== key ||
-      (known && known.indices !== indices) ||
-      known?.mesh?.isDisposed()
-    ) {
-      changed = true;
-      known?.mesh?.dispose();
-      pieces.delete(id);
-      const positions =
-        key && source.getVerticesData(VertexBuffer.PositionKind);
-      if (positions && indices) {
-        const strips = cutUnder(positions, indices, discs, scale),
-          mesh = strips.length ? make(of, strips, indices, thin) : undefined;
-        pieces.set(id, { mesh, of, key, indices });
+    if (!onlyHoles) {
+      for (const mark of marks) {
+        if (!near(mark.node, mark.at, Math.max(mark.radiusM, mark.reachM)))
+          continue;
+        Vector3.TransformNormalFromFloatsToRef(...mark.normal, whole, turned);
+        turned.normalize();
+        discs.push({
+          at: [moved.x, moved.y, moved.z],
+          normal: [turned.x, turned.y, turned.z],
+          radius: mark.radiusM / scale,
+          reach: mark.reachM / scale,
+        });
+        hitIds.add(mark.id);
+        key += `${mark.id}:${mark.radiusM.toFixed(3)}:${discs
+          .at(-1)!
+          .at.map((v) => v.toFixed(3))
+          .join()};`;
+      }
+      const known = pieces.get(id),
+        indices = source.getIndices();
+      if (
+        (known?.key ?? "") !== key ||
+        (known && known.indices !== indices) ||
+        known?.mesh?.isDisposed()
+      ) {
+        changed = true;
+        if (known) unlinkPiece(id, known);
+        const positions =
+          key && source.getVerticesData(VertexBuffer.PositionKind);
+        if (positions && indices) {
+          let grid = triGrids.get(indices as object);
+          if (grid === undefined && !triGrids.has(indices as object)) {
+            grid = createTriGrid(positions, indices);
+            triGrids.set(indices as object, grid);
+          }
+          const normals =
+              source.getVerticesData(VertexBuffer.NormalKind) ?? undefined,
+            doubleSided = source.material?.backFaceCulling === false,
+            strips = cutUnder(positions, indices, discs, scale, {
+              normals,
+              doubleSided,
+              grid,
+            }),
+            mesh = strips.length
+              ? make(of, strips, indices, thinMatrix)
+              : undefined,
+            vKey = variantKey(of, "marks") ?? "",
+            prewarmer = getWebGPUPipelinePrewarm(scene);
+          let waitingReady = false;
+          if (
+            mesh &&
+            prewarmer?.supported &&
+            (!vKey || !rehearsedMarks.has(vKey))
+          ) {
+            // Never trigger a synchronous WebGPU pipeline build: warm asynchronously first.
+            mesh.setEnabled(false);
+            waitingReady = true;
+            if (pumpReady(mesh, false, "eva")) {
+              mesh.setEnabled(true);
+              waitingReady = false;
+              if (vKey) rehearsedMarks.add(vKey);
+            }
+          }
+          const entry: Piece = {
+            mesh,
+            of,
+            key,
+            markIds: hitIds,
+            indices,
+            vKey,
+            thinCount:
+              !isInstance(of) && (of as Mesh).hasThinInstances
+                ? (of as Mesh).thinInstanceCount
+                : 0,
+            waitingReady,
+          };
+          linkPiece(id, entry);
+          if (waitingReady) pendingPieceReady.add(entry);
+        }
       }
     }
     return (
       !!source.material?.needAlphaBlendingForMesh(source) &&
       panes.some(({ pane, node }) => {
         const [x, floor, z] = pane.middle;
-        return near(node, [x, floor + (pane.low + pane.high) / 2, z], 0.2);
+        return near(
+          node,
+          [x, floor + (pane.low + pane.high) / 2, z],
+          Math.max(0.2, pane.half + 0.1),
+        );
       })
     );
   }
-  function look(mesh: AbstractMesh) {
+  function look(mesh: AbstractMesh, onlyHoles = false) {
     if (!usable(mesh) || !takes(mesh)) return;
     const source = shape(mesh);
     let holes = false;
@@ -261,105 +519,465 @@ export function createMarkedPieces(
       for (let i = 0; i < count; i++) {
         Matrix.FromArrayToRef(matrixData!, i * 16, thin);
         thin.multiplyToRef(world, one);
-        if (lookAt(mesh, one, `${mesh.uniqueId}:${i}`, thin)) holes = true;
+        if (lookAt(mesh, one, `${mesh.uniqueId}:${i}`, thin, onlyHoles))
+          holes = true;
       }
-    } else holes = lookAt(mesh, mesh.computeWorldMatrix(), `${mesh.uniqueId}`);
+    } else
+      holes = lookAt(
+        mesh,
+        mesh.computeWorldMatrix(),
+        `${mesh.uniqueId}`,
+        undefined,
+        onlyHoles,
+      );
     // Copies share their glass: once one of them is broken, all of them ask where.
     if (holes) open.add(source);
-    const first = source.subMeshes[0]!,
-      wanted = panes.length > 0 && open.has(source);
-    if (wanted === !!asked.get(first)?.holes) return;
-    if (!wanted) open.delete(source);
-    asked.set(first, { holes: wanted });
-    // A frozen material asks no more by itself.
-    first._drawWrapper._wasPreviouslyReady = false;
-    first.materialDefines?.markAsUnprocessed();
-    changed = true;
+    else if (panes.length === 0) open.delete(source);
+    const wanted = panes.length > 0 && open.has(source);
+    applyHoleState(source, wanted);
   }
 
-  /** One program after the other is drawn with marks on a triangle that has none, so nothing is seen of it. */
+  function candidatesNear(
+    node: TransformNode,
+    at: readonly [number, number, number],
+    reachM: number,
+  ): readonly AbstractMesh[] {
+    if (node.isDisposed()) return [];
+    if (options.candidatesOf) return options.candidatesOf(node, at, reachM);
+    return node.getChildMeshes(false);
+  }
+
+  /** Rehearses every active material variant (`marks` and glass `holes`) asynchronously through `shaderBudget`. */
   function rehearse() {
+    const rev = targetRev();
+    if (rev !== lastTargetRev) {
+      lastTargetRev = rev;
+      rehearseDone = false;
+      rehearseDirty = true;
+    }
     if (rehearsal) {
-      const { piece, effect } = rehearsal,
-        ready = !piece.isDisposed() && piece.subMeshes[0]?.effect?.isReady();
-      if (ready && ++pause < 3) return;
+      const { piece, key, kind, useInstances } = rehearsal,
+        ready = pumpReady(piece, useInstances, "scene");
       if (!ready && !piece.isDisposed() && ++rehearsal.frames < 600) return;
-      if (ready) rehearsed.add(effect);
+      if (ready) {
+        if (kind === "marks") rehearsedMarks.add(key);
+        else rehearsedHoles.add(key);
+      }
       piece.dispose();
       rehearsal = undefined;
       pause = 0;
       return;
     }
-    // Not in a picture that builds a program already, and with a breath between two of these.
-    if (++pause < 8 || shaderBudget(scene).due("background")) return;
-    const active = scene.getActiveMeshes();
-    for (let i = 0; i < active.length; i++) {
-      const mesh = active.data[i]!,
-        source = shape(mesh);
-      if (!usable(mesh) || !takes(mesh)) continue;
-      const { effect } = source.subMeshes[0]!,
-        indices = source.getIndices();
-      if (!effect?.isReady() || rehearsed.has(effect) || !indices) continue;
-      const corners = [
-        [1, 0, 0],
-        [0, 1, 0],
-        [0, 0, 1],
-      ] as const;
-      rehearsal = {
-        ...{ effect, frames: 0 },
-        piece: make(mesh, [{ triangle: 0, corners }], indices),
-      };
-      rehearsal.piece.alwaysSelectAsActiveMesh = true;
-      pause = 0;
+    const active = scene.getActiveMeshes(),
+      activeLen = active.length;
+    // Stop scanning completely once every active variant is rehearsed.
+    if (
+      rehearseDone &&
+      !rehearseDirty &&
+      (activeLen === 0 || activeLen === lastActiveCount)
+    )
       return;
+    const budget = shaderBudget(scene);
+    // Never lengthen the loading cover, never run within 5s of a view change, respect frame shader budget.
+    if (budget.covered || budget.due("background")) return;
+    if (++pause < 4) return;
+    pause = 0;
+    const started = performance.now();
+    // Under WebGPU fastSnapshot replay, getActiveMeshes() is empty: inspect enabled visible meshes instead.
+    const list: readonly AbstractMesh[] =
+      activeLen > 0 ? (active.data as readonly AbstractMesh[]) : scene.meshes;
+    const count = activeLen > 0 ? activeLen : list.length;
+    let sawNotReady = false;
+    for (let i = 0; i < count; i++) {
+      const mesh = list[i]!;
+      if (!mesh) continue;
+      if (
+        activeLen === 0 &&
+        (!mesh.isEnabled() || !mesh.isVisible || mesh.visibility <= 0)
+      )
+        continue;
+      if (!usable(mesh) || !takes(mesh)) continue;
+      const source = shape(mesh),
+        sub = source.subMeshes[0]!,
+        indices = source.getIndices();
+      if (!indices || indices.length < 3) continue;
+      if (!sub.effect?.isReady()) {
+        sawNotReady = true;
+        continue;
+      }
+      const mKey = variantKey(mesh, "marks");
+      if (mKey && !rehearsedMarks.has(mKey)) {
+        const piece = make(
+          mesh,
+          [
+            {
+              triangle: 0,
+              corners: [
+                [1, 0, 0],
+                [0, 1, 0],
+                [0, 0, 1],
+              ],
+            },
+          ],
+          indices,
+          undefined,
+          "marks",
+        );
+        piece.setEnabled(false);
+        rehearsal = {
+          piece,
+          key: mKey,
+          kind: "marks",
+          useInstances: false,
+          frames: 0,
+        };
+        pumpReady(piece, false, "scene");
+        budget.charge(started);
+        return;
+      }
+      if (source.material?.needAlphaBlendingForMesh(source)) {
+        const hKey = variantKey(mesh, "holes");
+        if (hKey && !rehearsedHoles.has(hKey)) {
+          const useInstances = source.hasThinInstances || source.hasInstances,
+            piece = make(
+              mesh,
+              [
+                {
+                  triangle: 0,
+                  corners: [
+                    [1, 0, 0],
+                    [0, 1, 0],
+                    [0, 0, 1],
+                  ],
+                },
+              ],
+              indices,
+              undefined,
+              "holes",
+              useInstances,
+            );
+          piece.setEnabled(false);
+          rehearsal = {
+            piece,
+            key: hKey,
+            kind: "holes",
+            useInstances,
+            frames: 0,
+          };
+          pumpReady(piece, useInstances, "scene");
+          budget.charge(started);
+          return;
+        }
+      }
+    }
+    budget.charge(started);
+    lastActiveCount = activeLen;
+    rehearseDirty = false;
+    if (!sawNotReady) rehearseDone = true;
+  }
+
+  /** Advance any real mark pieces or glass holes waiting on async WebGPU pipeline creation. */
+  function pumpPendingReady() {
+    if (pendingPieceReady.size) {
+      for (const piece of [...pendingPieceReady]) {
+        const { mesh } = piece;
+        if (!mesh || mesh.isDisposed() || piece.of.isDisposed()) {
+          pendingPieceReady.delete(piece);
+          continue;
+        }
+        if (pumpReady(mesh, false, "eva")) {
+          mesh.setEnabled(true);
+          piece.waitingReady = false;
+          if (piece.vKey) rehearsedMarks.add(piece.vKey);
+          pendingPieceReady.delete(piece);
+          changed = true;
+        }
+      }
+    }
+    if (pendingHoleWarm.size) {
+      for (const [source, job] of [...pendingHoleWarm]) {
+        if (source.isDisposed() || !open.has(source) || !panes.length) {
+          job.probe.dispose();
+          pendingHoleWarm.delete(source);
+          continue;
+        }
+        if (
+          pumpReady(job.probe, job.useInstances, "eva") ||
+          ++job.frames >= 600
+        ) {
+          if (job.frames < 600) rehearsedHoles.add(job.hKey);
+          job.probe.dispose();
+          pendingHoleWarm.delete(source);
+          const first = source.subMeshes?.[0];
+          if (first) {
+            asked.set(first, { holes: true });
+            first._drawWrapper._wasPreviouslyReady = false;
+            first.materialDefines?.markAsUnprocessed();
+            changed = true;
+          }
+        }
+      }
     }
   }
-  function lookAtAll() {
-    for (const [id, { mesh, of }] of pieces)
-      if (of.isDisposed() || mesh?.isDisposed()) {
-        mesh?.dispose();
-        pieces.delete(id);
-        changed = true;
-      }
-    for (const mesh of [...scene.meshes]) look(mesh);
+
+  function drainPending(budgetMs: number) {
+    if (pendingHoles.size) {
+      for (const mesh of pendingHoles) look(mesh, true);
+      pendingHoles.clear();
+    }
+    if (!pendingCut.size) return;
+    const until = performance.now() + budgetMs;
+    for (const mesh of pendingCut) {
+      pendingCut.delete(mesh);
+      look(mesh);
+      if (pendingCut.size && performance.now() >= until) break;
+    }
   }
+
+  // Newly added meshes (e.g. streamed station rooms, arriving ships) notify us directly instead of scanning scene.meshes.
+  const addedObserver = scene.onNewMeshAddedObservable.add((mesh) => {
+    if (disposed || mesh.metadata?.markPiece || mesh.metadata?.markProbe)
+      return;
+    rehearseDirty = true;
+    rehearseDone = false;
+    if (marks.length) pendingCut.add(mesh);
+    else if (panes.length) pendingHoles.add(mesh);
+  });
+  const removedObserver = scene.onMeshRemovedObservable.add((mesh) => {
+    pendingCut.delete(mesh);
+    pendingHoles.delete(mesh);
+    open.delete(mesh as Mesh);
+    const warm = pendingHoleWarm.get(mesh as Mesh);
+    if (warm) {
+      warm.probe.dispose();
+      pendingHoleWarm.delete(mesh as Mesh);
+    }
+  });
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    scene.onNewMeshAddedObservable.remove(addedObserver);
+    scene.onMeshRemovedObservable.remove(removedObserver);
+    rehearsal?.piece.dispose();
+    rehearsal = undefined;
+    for (const job of pendingHoleWarm.values()) job.probe.dispose();
+    pendingHoleWarm.clear();
+    for (const piece of pieces.values()) piece.mesh?.dispose();
+    pieces.clear();
+    byMarkId.clear();
+    pendingPieceReady.clear();
+    pendingCut.clear();
+    pendingHoles.clear();
+    open.clear();
+  }
+
   return {
     show(
       next: readonly PlacedMark[],
       broken: readonly { pane: PaneNow; node: TransformNode }[],
+      /** Immediate flush within budget (true in direct unit tests; false to coalesce in step()). */
+      immediate = false,
     ) {
       if (!next.length && !broken.length && !marks.length && !panes.length)
         return;
+      const nextById = new Map<string, PlacedMark>();
+      for (const m of next) nextById.set(m.id, m);
+
+      // 1. Removed marks: only re-check existing pieces that carried them.
+      for (const [id, prev] of marksById) {
+        if (nextById.has(id)) continue;
+        const affected = byMarkId.get(id);
+        if (affected) {
+          for (const key of affected) {
+            const p = pieces.get(key);
+            if (p && !p.of.isDisposed()) pendingCut.add(p.of);
+          }
+        }
+        if (!prev.node.isDisposed() && !next.length) {
+          // Clearing all marks cleanly disposes all pieces.
+          for (const p of pieces.values())
+            if (!p.of.isDisposed()) pendingCut.add(p.of);
+        }
+      }
+      // 2. Added or modified marks: only query meshes near the changed mark (room/batch lists).
+      for (const [id, m] of nextById) {
+        const prev = marksById.get(id);
+        if (
+          prev &&
+          prev.node === m.node &&
+          prev.radiusM === m.radiusM &&
+          prev.reachM === m.reachM &&
+          prev.at[0] === m.at[0] &&
+          prev.at[1] === m.at[1] &&
+          prev.at[2] === m.at[2] &&
+          prev.normal[0] === m.normal[0] &&
+          prev.normal[1] === m.normal[1] &&
+          prev.normal[2] === m.normal[2]
+        )
+          continue;
+        if (prev) {
+          const affected = byMarkId.get(id);
+          if (affected)
+            for (const key of affected) {
+              const p = pieces.get(key);
+              if (p && !p.of.isDisposed()) pendingCut.add(p.of);
+            }
+        }
+        const near = candidatesNear(
+          m.node,
+          m.at,
+          Math.max(m.radiusM, m.reachM),
+        );
+        for (let i = 0; i < near.length; i++) {
+          const mesh = near[i]!;
+          if (usable(mesh) && takes(mesh)) pendingCut.add(mesh);
+        }
+      }
+      // 3. Panes: check glass meshes near any broken pane and clear closed panes.
+      const prevPanes = panes;
       marks = next;
+      marksById = nextById;
       panes = broken;
-      lookAtAll();
+      if (
+        broken.length !== prevPanes.length ||
+        broken.some(
+          (b, i) =>
+            b.pane.id !== prevPanes[i]?.pane.id ||
+            b.node !== prevPanes[i]?.node,
+        )
+      ) {
+        for (const source of [...open]) {
+          if (source.isDisposed()) open.delete(source);
+          else if (!broken.length) applyHoleState(source, false);
+          else pendingHoles.add(source);
+        }
+        for (const { pane, node } of broken) {
+          const [x, floor, z] = pane.middle,
+            near = candidatesNear(
+              node,
+              [x, floor + (pane.low + pane.high) / 2, z],
+              Math.max(0.5, pane.half + 0.5),
+            );
+          for (let i = 0; i < near.length; i++) {
+            const mesh = near[i]!;
+            if (
+              usable(mesh) &&
+              takes(mesh) &&
+              shape(mesh).material?.needAlphaBlendingForMesh(shape(mesh))
+            )
+              pendingHoles.add(mesh);
+          }
+        }
+        // Apply glass hole state promptly (cheap: only 1..4 glass meshes near the pane).
+        for (const mesh of pendingHoles) look(mesh, true);
+        pendingHoles.clear();
+      }
+      if (immediate) drainPending(CUT_BUDGET_MS);
     },
-    /** Each frame. True when something is drawn otherwise. `drawable`: the pictures of the marks are there. */
-    step(drawable: boolean) {
-      if (drawable) rehearse();
+    /** Re-queue meshes under a node (e.g. when a room becomes visible or LOD tier swaps). */
+    refreshNode(node: TransformNode) {
+      rehearseDirty = true;
+      rehearseDone = false;
+      if (!marks.length && !panes.length) return;
+      for (const m of marks) {
+        if (m.node !== node) continue;
+        for (const mesh of candidatesNear(
+          node,
+          m.at,
+          Math.max(m.radiusM, m.reachM),
+        ))
+          if (usable(mesh) && takes(mesh)) pendingCut.add(mesh);
+      }
+      for (const { pane, node: pNode } of panes) {
+        if (pNode !== node) continue;
+        const [x, floor, z] = pane.middle;
+        for (const mesh of candidatesNear(
+          node,
+          [x, floor + (pane.low + pane.high) / 2, z],
+          Math.max(0.5, pane.half + 0.5),
+        ))
+          if (
+            usable(mesh) &&
+            takes(mesh) &&
+            shape(mesh).material?.needAlphaBlendingForMesh(shape(mesh))
+          )
+            pendingHoles.add(mesh);
+      }
+    },
+    /** Called when quality (`deep`) changes live: marks existing pieces dirty and resets rehearsal. */
+    onQualityChanged() {
+      rehearseDone = false;
+      rehearseDirty = true;
+      const prewarmer = getWebGPUPipelinePrewarm(scene);
       for (const piece of pieces.values()) {
-        if (piece.of.isDisposed()) continue;
-        // The leaf of a door slides under the mark that it was hit with.
-        if (!isInstance(piece.of) && (piece.of as Mesh).hasThinInstances)
-          look(piece.of);
+        const mesh = piece.mesh;
+        if (!mesh || mesh.isDisposed()) continue;
+        for (const sub of mesh.subMeshes) {
+          sub._drawWrapper._wasPreviouslyReady = false;
+          sub.materialDefines?.markAsUnprocessed();
+        }
+        piece.vKey = variantKey(piece.of, "marks") ?? "";
+        if (
+          prewarmer?.supported &&
+          (!piece.vKey || !rehearsedMarks.has(piece.vKey))
+        ) {
+          mesh.setEnabled(false);
+          piece.waitingReady = true;
+          pendingPieceReady.add(piece);
+        }
+      }
+      changed = true;
+    },
+    /** Each frame. True when something is drawn otherwise. `rehearseOn`: allow background shader rehearsal. */
+    step(rehearseOn: boolean) {
+      if (rehearseOn) rehearse();
+      pumpPendingReady();
+      // Drain coalesced cuts within per-frame budget (~1 ms).
+      drainPending(CUT_BUDGET_MS);
+      // Clean up disposed entries in `pieces` and `open` immediately (no leaks).
+      for (const source of open) if (source.isDisposed()) open.delete(source);
+      for (const [id, piece] of [...pieces]) {
+        if (piece.of.isDisposed()) {
+          unlinkPiece(id, piece);
+          changed = true;
+          continue;
+        }
+        // Only re-cut a thin-instanced mesh if its instance count actually changed.
+        if (!isInstance(piece.of) && (piece.of as Mesh).hasThinInstances) {
+          const count = (piece.of as Mesh).thinInstanceCount;
+          if (count !== piece.thinCount) {
+            piece.thinCount = count;
+            pendingCut.add(piece.of);
+          }
+        }
         if (piece.mesh && !piece.mesh.isDisposed())
           follow(piece.mesh, piece.of);
-      }
-      if (marks.length || panes.length) {
-        const { meshes } = scene;
-        for (let i = Math.min(LOOKED, meshes.length); i > 0; i--)
-          look(meshes[turn.at++ % meshes.length]!);
       }
       const was = changed;
       changed = false;
       return was;
     },
+    dispose,
     /** Further draws now, for a test. */
     get parts() {
-      return [...pieces.values()].filter(({ mesh }) => mesh).length;
+      return [...pieces.values()].filter(
+        ({ mesh }) => mesh && !mesh.isDisposed(),
+      ).length;
     },
     get rehearsing() {
-      return !!rehearsal;
+      return (
+        !!rehearsal || pendingPieceReady.size > 0 || pendingHoleWarm.size > 0
+      );
+    },
+    get rehearsed() {
+      return rehearseDone && !rehearsal;
+    },
+    get pendingCuts() {
+      return pendingCut.size;
+    },
+    get openCount() {
+      return open.size;
     },
   };
 }

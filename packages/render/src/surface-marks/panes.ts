@@ -13,7 +13,10 @@ import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { setMeshRole } from "../mesh-roles";
 import { useNativeShaders } from "../native-shaders";
+import { seePlayerUniforms } from "../see-player";
+import { shaderBudget } from "../shader-budget";
 import { surfaceCode } from "../surface/surface-code";
+import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { panePieces, type GlassKind } from "./pane-pieces";
 import { LIE_S, SWEEP_S } from "./shards";
 
@@ -22,6 +25,8 @@ export interface Pane {
   id: string;
   /** Its ship or station. */
   on: string;
+  /** Optional room or deck identifier to prevent key collisions across decks/rooms. */
+  room?: string;
   /** The middle, on the floor in front of it. */
   middle: readonly [number, number, number];
   /** Direction of its width; the front looks along `cross(way, up)`. */
@@ -52,6 +57,10 @@ export interface PaneSeen {
 /** At most so many panes lie in pieces at once, and so many pieces are one pane. */
 export const PANES_DRAWN = 12;
 export const PANE_PIECES = { high: 900, low: 260 } as const;
+
+/** Seconds until shards have landed, bounced, and slid to rest (in gravity vs weightless). */
+const SETTLE_S = 4.0,
+  WEIGHTLESS_SETTLE_S = 8.0;
 
 /** Half as thick as the wall under a pane, with what stands out of it. */
 const WALL_HALF_M = 0.24;
@@ -116,9 +125,25 @@ const VERTEX = `
   if (hidden>0.5) { POSITION=V4(2.0,2.0,2.0,1.0); }
 `;
 const FRAGMENT = `
+  V4 look=IN(vLook);
+  F lies=look.w;
+  // Standing glass opens in the same circle of dots around the player as the wall beside it.
+  if (lies<0.5 && UNI(paneSee).w>0.0) {
+    V3 spWay=UNI(paneEye).xyz-UNI(paneSee).xyz;
+    F spFar=length(spWay);
+    V3 spAt=IN(vPlace).xyz-UNI(paneSee).xyz;
+    F spNear=dot(spAt,spWay)/max(spFar,0.001);
+    F spAhead=mix(dot(spAt.xz,normalize(spWay.xz+V2(0.00001,0.0))),spNear+0.25,UNI(paneDots).y);
+    if (spAhead>0.2 && spNear<spFar) {
+      F spOff=length(spAt-spWay*(spNear/max(spFar,0.001)))*spFar/max(spFar-spNear,0.001);
+      F spOpen=UNI(paneSee).w*(1.0-smoothstep(0.7,1.5,spOff))*smoothstep(0.2,0.3,spAhead)*smoothstep(-0.7,-0.45,spAt.y);
+      V2 spCell=fract(V2(PANE_PIXEL.x+PANE_PIXEL.y,PANE_PIXEL.x-PANE_PIXEL.y)*0.7071/UNI(paneDots).x)-V2(0.5,0.5);
+      if (spOpen>0.01 && dot(spCell,spCell)>0.5*(1.0-0.9*spOpen)) { discard; }
+    }
+  }
   V3 n=normalize(IN(vNormal).xyz); V3 eye=normalize(UNI(paneEye).xyz-IN(vPlace).xyz);
   if (dot(n,eye)<0.0) { n=-n; }
-  F side=IN(vNormal).w; F rim=IN(vPlace).w; V4 look=IN(vLook);
+  F side=IN(vNormal).w; F rim=IN(vPlace).w;
   F milk=UNI(paneGlass).w;
   // Lines of the same width near and far.
   F wide=fwidth2(rim)*1.1; F size=max(look.z,0.02);
@@ -128,7 +153,6 @@ const FRAGMENT = `
   F glint=pow(max(dot(back,normalize(V3(0.35,0.86,-0.3))),0.0),90.0)*1.5+pow(max(dot(back,normalize(V3(-0.6,0.72,0.35))),0.0),60.0)*0.8;
   F lamp=0.62+0.38*max(dot(n,V3(0.35,0.86,-0.3)),0.0);
   V3 tint=UNI(paneGlass).rgb;
-  F lies=look.w;
   F body=mix(0.10,0.34,lies)+milk*(0.10+0.16*look.x);
   F bright=line*(0.5+0.35*milk)+side*0.62+mirror*0.5;
   F cover=clamp(body+bright*0.8,0.0,0.96);
@@ -145,6 +169,8 @@ const UNIFORMS = [
     "paneEye",
     "paneGlass",
     "paneLight",
+    "paneSee",
+    "paneDots",
   ],
   VARYINGS = ["vNormal", "vPlace", "vLook"];
 /** The text for one language. */
@@ -154,6 +180,10 @@ export function paneShaders(gpu: boolean) {
         .replace(/ATT\((\w+)\)/g, gpu ? "vertexInputs.$1" : "$1")
         .replace(/UNI\((\w+)\)/g, gpu ? "uniforms.$1" : "$1")
         .replace(/OUT\((\w+)\)/g, gpu ? "vertexOutputs.$1" : "$1")
+        .replace(
+          /PANE_PIXEL/g,
+          gpu ? "fragmentInputs.position" : "gl_FragCoord",
+        )
         .replace(/POSITION/g, gpu ? "vertexOutputs.position" : "gl_Position")
         .replace(/COLOUR/g, gpu ? "fragmentOutputs.color" : "gl_FragColor")
         .replace(/fwidth2/g, "fwidth"),
@@ -200,17 +230,34 @@ const seedOf = (id: string) => {
     h = (Math.imul(h, 33) + id.charCodeAt(i)) | 0;
   return h >>> 1;
 };
+const paneCacheId = (now: PaneNow) =>
+  `${now.on}:${now.room ?? ""}:${now.id}:${now.kind}`;
+const paneGeomKey = (now: PaneNow, node: TransformNode, most: number) =>
+  `${paneCacheId(now)}|${node.uniqueId}|${now.middle.map((v) => v.toFixed(2)).join(",")}|${now.way.map((v) => v.toFixed(3)).join(",")}|${now.half.toFixed(2)}|${now.low.toFixed(2)}|${now.high.toFixed(2)}|${now.hit.map((v) => v.toFixed(2)).join(",")}|${most}`;
+
 interface Drawn {
   now: PaneNow;
+  node: TransformNode;
   mesh: Mesh;
   material: ShaderMaterial;
   key: string;
+  waitingReady: boolean;
+  lastShown?: boolean;
+  lastCutM?: number;
+  lastLight?: number;
+  lastStage?: PaneStage;
+  lastSee?: number;
 }
 export type BreakingPanes = ReturnType<typeof createBreakingPanes>;
 export function createBreakingPanes(
   scene: Scene,
-  { most = PANE_PIECES.high as number } = {},
+  { most: initialMost = PANE_PIECES.high as number } = {},
 ) {
+  let most = initialMost,
+    prepared = false,
+    preparedTargetRev = -1,
+    structureDirty = false,
+    anyMoving = false;
   const native = useNativeShaders(scene),
     drawn = new Map<string, Drawn>(),
     time = new Vector4(),
@@ -218,7 +265,10 @@ export function createBreakingPanes(
     cut = new Vector4(99, 0, 0, 0),
     eye = new Vector4(),
     glass = new Vector4(),
-    light = new Vector4(1, 0, 0, 0);
+    light = new Vector4(1, 0, 0, 0),
+    see = new Vector4(),
+    dots = new Vector4(4, 0, 0, 0);
+
   function make(name: string) {
     const material = new ShaderMaterial(name, scene, paneShaders(native), {
       shaderLanguage: native ? ShaderLanguage.WGSL : ShaderLanguage.GLSL,
@@ -231,10 +281,22 @@ export function createBreakingPanes(
     material.disableDepthWrite = true;
     return material;
   }
-  function build(now: PaneNow, node: TransformNode) {
+  function isPipelineReady(
+    mesh: Mesh,
+    material: ShaderMaterial,
+    tag: "scene" | "eva",
+  ): boolean {
+    if (mesh.isDisposed() || !mesh.subMeshes?.length) return false;
+    if (!material.isReadyForSubMesh(mesh, mesh.subMeshes[0]!, false))
+      return false;
+    const prewarmer = getWebGPUPipelinePrewarm(scene);
+    if (prewarmer?.supported) return prewarmer.ensureMeshReady([mesh], tag);
+    return true;
+  }
+  function build(now: PaneNow, node: TransformNode, warmOnly = false) {
     const { positions, normals, indices, piece, trait } = panePieces({
         ...{ half: now.half, low: now.low, high: now.high, hit: now.hit },
-        ...{ kind: now.kind, most, seed: seedOf(now.id) },
+        ...{ kind: now.kind, most: warmOnly ? 16 : most, seed: seedOf(now.id) },
       }),
       mesh = new Mesh(`pane:${now.id}`, scene),
       data = new VertexData();
@@ -246,33 +308,81 @@ export function createBreakingPanes(
     mesh.setVerticesData("shardMore", trait, false, 4);
     setMeshRole(mesh, "effect");
     mesh.isPickable = false;
-    // Pieces fly further than the pane is large.
+    // Pieces fly further than the pane is large; keep bounding info synced so turning ships never drop the pane.
     mesh.alwaysSelectAsActiveMesh = false;
     const reach = 5;
     mesh.buildBoundingInfo(
       new Vector3(-now.half - reach, -0.2, -reach),
       new Vector3(now.half + reach, now.high + 1, reach),
     );
-    mesh.doNotSyncBoundingInfo = true;
+    mesh.doNotSyncBoundingInfo = false;
     mesh.parent = node;
     mesh.position.set(...now.middle);
     mesh.rotation.y = -Math.atan2(now.way[1], now.way[0]);
     const material = make(`pane:${now.id}`);
     mesh.material = material;
-    return { now, mesh, material };
+    const prewarmer = getWebGPUPipelinePrewarm(scene),
+      targetRev = prewarmer?.targetRevision() ?? 0,
+      alreadyWarm = prepared && preparedTargetRev === targetRev;
+    let waitingReady = false;
+    if (warmOnly) {
+      mesh.setEnabled(false);
+    } else if (prewarmer?.supported && !alreadyWarm) {
+      // Never compile the pane pipeline synchronously on first burst: warm asynchronously first.
+      mesh.setEnabled(false);
+      waitingReady = true;
+      if (isPipelineReady(mesh, material, "eva")) {
+        prepared = true;
+        preparedTargetRev = targetRev;
+        waitingReady = false;
+      }
+    }
+    return { now, node, mesh, material, waitingReady };
   }
-  let warm: Drawn | undefined;
-  function dress({ now, mesh, material }: Drawn, ms: number, seen?: PaneSeen) {
+  let warm:
+    { mesh: Mesh; material: ShaderMaterial; frames: number } | undefined;
+
+  function isAnimating(now: PaneNow, age: number): boolean {
+    if (now.stage !== "broken") return false;
+    const settle = now.weightless ? WEIGHTLESS_SETTLE_S : SETTLE_S;
+    if (age < settle) return true;
+    return age >= LIE_S - 0.1 && age <= LIE_S + SWEEP_S + 0.6;
+  }
+
+  function dress(
+    entry: Drawn,
+    ms: number,
+    seen: PaneSeen | undefined,
+    seeStrength: number,
+  ): boolean {
+    const { now, mesh, material } = entry;
+    if (entry.waitingReady) {
+      if (!isPipelineReady(mesh, material, "eva")) return false;
+      entry.waitingReady = false;
+      const prewarmer = getWebGPUPipelinePrewarm(scene);
+      prepared = true;
+      preparedTargetRev = prewarmer?.targetRevision() ?? 0;
+      structureDirty = true;
+    }
     const { shown = true, cutM = 99, light: lamps = 1 } = seen ?? {};
-    mesh.setEnabled(shown);
-    if (!shown) return;
-    const broken = now.stage === "broken";
-    time.set(
-      broken ? Math.max(0, (ms - now.atMs) / 1000) : 0,
-      now.from,
-      broken ? 1 : 0,
-      now.weightless ? 1 : 0,
-    );
+    const broken = now.stage === "broken",
+      age = broken ? Math.max(0, (ms - now.atMs) / 1000) : 0,
+      moving = shown && isAnimating(now, age);
+    const stateChanged =
+      entry.lastShown !== shown ||
+      entry.lastCutM !== cutM ||
+      entry.lastLight !== lamps ||
+      entry.lastStage !== now.stage ||
+      entry.lastSee !== seeStrength;
+    entry.lastShown = shown;
+    entry.lastCutM = cutM;
+    entry.lastLight = lamps;
+    entry.lastStage = now.stage;
+    entry.lastSee = seeStrength;
+    if (mesh.isEnabled(false) !== shown) mesh.setEnabled(shown);
+    if (!shown) return stateChanged;
+    if (!moving && !stateChanged) return false;
+    time.set(age, now.from, broken ? 1 : 0, now.weightless ? 1 : 0);
     hit.set(now.hit[0], now.hit[1], LIE_S, 1);
     cut.x = cutM;
     cut.y = now.half;
@@ -288,7 +398,52 @@ export function createBreakingPanes(
     material.setVector4("paneEye", eye);
     material.setVector4("paneGlass", glass);
     material.setVector4("paneLight", light);
+    material.setVector4("paneSee", see);
+    material.setVector4("paneDots", dots);
+    return moving || stateChanged;
   }
+
+  function stepWarm(root?: TransformNode) {
+    const prewarmer = getWebGPUPipelinePrewarm(scene),
+      targetRev = prewarmer?.targetRevision() ?? 0;
+    if (prepared && preparedTargetRev === targetRev) return;
+    if (warm) {
+      if (
+        warm.mesh.isDisposed() ||
+        isPipelineReady(warm.mesh, warm.material, "scene") ||
+        ++warm.frames >= 600
+      ) {
+        if (!warm.mesh.isDisposed() && warm.frames < 600) {
+          prepared = true;
+          preparedTargetRev = targetRev;
+        }
+        warm.mesh.dispose(false, true);
+        warm = undefined;
+      }
+      return;
+    }
+    if (!root || root.isDisposed() || drawn.size) return;
+    const budget = shaderBudget(scene);
+    // Respect loading cover, 5s calm window after view changes, and per-frame shader budget.
+    if (budget.covered || budget.due("background")) return;
+    const started = performance.now(),
+      id = "prepare",
+      now: PaneNow = {
+        ...{ id, on: id, middle: [0, 0, 0], way: [1, 0], half: 0.2 },
+        ...{ low: 1, high: 1.2, kind: "tempered", stage: "cracked" },
+        ...{ hit: [0, 1.1], from: 1, atMs: 0 },
+      },
+      built = build(now, root, true);
+    warm = { mesh: built.mesh, material: built.material, frames: 0 };
+    if (isPipelineReady(warm.mesh, warm.material, "scene")) {
+      prepared = true;
+      preparedTargetRev = targetRev;
+      warm.mesh.dispose(false, true);
+      warm = undefined;
+    }
+    budget.charge(started);
+  }
+
   return {
     /** Panes that are more than starred. Others are taken away. */
     show(
@@ -302,56 +457,92 @@ export function createBreakingPanes(
         left = new Set(drawn.keys());
       for (const now of wanted) {
         const node = nodeOf(now.on);
-        if (!node) continue;
-        // The pieces follow from the place of the hit: another hit, other pieces.
-        const key = `${now.hit.map((v) => v.toFixed(2)).join()}`,
-          known = drawn.get(now.id);
-        left.delete(now.id);
-        if (known && known.key === key) {
+        if (!node || node.isDisposed()) continue;
+        const cacheId = paneCacheId(now),
+          key = paneGeomKey(now, node, most),
+          known = drawn.get(cacheId);
+        left.delete(cacheId);
+        if (known && known.key === key && !known.mesh.isDisposed()) {
           known.now = now;
           continue;
         }
         known?.mesh.dispose(false, true);
-        drawn.set(now.id, { ...build(now, node), key });
+        drawn.set(cacheId, { ...build(now, node), key });
+        structureDirty = true;
       }
       for (const id of left) {
         drawn.get(id)!.mesh.dispose(false, true);
         drawn.delete(id);
+        structureDirty = true;
       }
     },
-    /** Each frame. `seen`: how the wall of a pane is drawn now; nothing said is whole and lit. */
-    update(ms = Date.now(), seen?: (pane: PaneNow) => PaneSeen | undefined) {
-      for (const pane of drawn.values()) dress(pane, ms, seen?.(pane.now));
+    /** Change shard count live (Low/phone = 260, High = 900). */
+    setMost(nextMost: number) {
+      if (nextMost === most) return;
+      most = nextMost;
+      for (const [cacheId, entry] of [...drawn]) {
+        const { now, node } = entry;
+        entry.mesh.dispose(false, true);
+        if (node.isDisposed()) {
+          drawn.delete(cacheId);
+          continue;
+        }
+        const key = paneGeomKey(now, node, most);
+        drawn.set(cacheId, { ...build(now, node), key });
+      }
+      structureDirty = true;
     },
-    /** Draws a pane that nobody can see for a few pictures: so its shader is there before the first one bursts. */
+    /** Each frame. Returns true only when visual state changed or shards are actively flying/sweeping. */
+    update(
+      ms = Date.now(),
+      seen?: (pane: PaneNow) => PaneSeen | undefined,
+      warmRoot?: TransformNode,
+    ): boolean {
+      stepWarm(warmRoot);
+      const seeStrength = seePlayerUniforms(scene, see, dots);
+      let changed = structureDirty;
+      structureDirty = false;
+      anyMoving = false;
+      for (const [cacheId, pane] of [...drawn]) {
+        if (pane.mesh.isDisposed() || pane.node.isDisposed()) {
+          pane.mesh.dispose(false, true);
+          drawn.delete(cacheId);
+          changed = true;
+          continue;
+        }
+        if (dress(pane, ms, seen?.(pane.now), seeStrength)) changed = true;
+        if (
+          pane.mesh.isEnabled(false) &&
+          isAnimating(pane.now, Math.max(0, (ms - pane.now.atMs) / 1000))
+        )
+          anyMoving = true;
+      }
+      return changed;
+    },
+    /** Quietly compiles the pane shader & WebGPU pipeline ahead of the first burst, via shaderBudget. */
     prepare(node: TransformNode) {
-      if (warm || drawn.size) return;
-      const id = "prepare",
-        now: PaneNow = {
-          ...{ id, on: id, middle: [0, 0, 0], way: [1, 0], half: 0.2 },
-          ...{ low: 1, high: 1.2, kind: "tempered", stage: "cracked" },
-          ...{ hit: [0, 1.1], from: 1, atMs: 0 },
-        };
-      warm = { ...build(now, node), key: id };
-      warm.mesh.alwaysSelectAsActiveMesh = true;
-      dress(warm, 0, { cutM: 0 });
-      let pictures = 0;
-      const seen = scene.onAfterRenderObservable.add(() => {
-        if (!warm?.material.isReady(warm.mesh) || ++pictures < 3) return;
-        scene.onAfterRenderObservable.remove(seen);
-        warm.mesh.dispose(false, true);
-        warm = undefined;
-      });
+      stepWarm(node);
     },
-    /** Broken panes are in the picture: pieces fly, or the light on them follows the eye. */
+    /** True only while shards are actively flying/sweeping (at rest = false, so fastSnapshot stays armed). */
     get inSight() {
-      for (const { mesh } of drawn.values()) if (mesh.isEnabled()) return true;
-      return !!warm;
+      return anyMoving;
+    },
+    get prepared() {
+      const prewarmer = getWebGPUPipelinePrewarm(scene),
+        targetRev = prewarmer?.targetRevision() ?? 0;
+      return prepared && preparedTargetRev === targetRev;
+    },
+    get most() {
+      return most;
     },
     get meshes() {
       return [...drawn.values()].map(({ mesh }) => mesh);
     },
     dispose() {
+      if (warm) {
+        warm.mesh.dispose(false, true);
+        warm = undefined;
+      }
       for (const { mesh } of drawn.values()) mesh.dispose(false, true);
       drawn.clear();
     },

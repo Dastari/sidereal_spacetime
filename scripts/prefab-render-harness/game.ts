@@ -20,6 +20,7 @@ import { BOW_HOSTS } from "./bow-fixtures";
  * __prefabMetrics = [{ id, meshes, drawCalls }].
  */
 import { SHIP_REFERENCE_VISUAL } from "../art_library/ship_reference_revision";
+import { setEconomyFactors } from "@sidereal/content/economy-factors";
 import { createWorld, type SceneState } from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
@@ -277,6 +278,8 @@ async function main() {
   let scene: Scene | undefined;
   let probe: ReturnType<typeof createPerformanceProbe> | undefined;
   // Letters on signs and hulls are drawn once, so the typefaces come first.
+  if (q.get("marks") === "1")
+    setEconomyFactors({ "setting:battle-marks:enabled": { price: 2 } });
   await loadCanvasFonts();
   const world = await createWorld(
     canvas,

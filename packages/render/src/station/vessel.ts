@@ -473,6 +473,55 @@ export function createStationVessel(
         light: beside.length && beside.every((id) => dark.has(id)) ? 0.3 : 1,
       };
     },
+    /** Room batches and nearby station meshes around a hit point (renderer coords `[x, up, -y]`), avoiding full-scene scans. */
+    meshesNear(
+      at: readonly [number, number, number],
+      reachM: number,
+    ): AbstractMesh[] {
+      const x = at[0],
+        z = at[1],
+        y = -at[2],
+        pad = Math.max(0.5, reachM + 0.5),
+        { decks } = view.station;
+      let bestDeck: number | undefined,
+        bestOff = Infinity;
+      for (const [d, info] of decks) {
+        const off = Math.abs(info.elevationM - z);
+        if (off < bestOff) {
+          bestOff = off;
+          bestDeck = d;
+        }
+      }
+      const roomIds = new Set<string>();
+      if (bestDeck !== undefined) {
+        const probes: readonly [number, number][] = [
+          [0, 0],
+          [pad, 0],
+          [-pad, 0],
+          [0, pad],
+          [0, -pad],
+        ];
+        for (const [dx, dy] of probes) {
+          const room = view.station.roomAt(bestDeck, x + dx, y + dy);
+          if (room) roomIds.add(room.id);
+        }
+      }
+      const out: AbstractMesh[] = [];
+      for (const id of roomIds) {
+        const node = view.rooms.node(id);
+        if (!node || node.isDisposed()) continue;
+        for (const mesh of node.getChildMeshes(false)) out.push(mesh);
+      }
+      // Include direct non-room children of parent (e.g. station passage frames) that have geometry.
+      for (const child of parent.getChildren(undefined, true)) {
+        if (
+          "getTotalIndices" in child &&
+          (child as AbstractMesh).getTotalIndices() > 2
+        )
+          out.push(child as AbstractMesh);
+      }
+      return out;
+    },
     carry: <T extends { localX: number; localY: number; elevationM?: number }>(
       items: readonly T[],
     ) => (live ? ways.carry(items) : items),

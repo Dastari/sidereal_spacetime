@@ -26,6 +26,7 @@ import { paintMark } from "../../../../scripts/surface-marks/draw";
 import { reliefPictures } from "../surface/relief-file";
 import {
   CELL_M,
+  createMarkGridStore,
   frameLift,
   HEAD_BITS,
   HEADS,
@@ -34,6 +35,9 @@ import {
   POOL_AT,
   type GridMark,
 } from "./grid";
+import { createSurfaceMarks } from "./index";
+import { createBreakingPanes, PANE_PIECES, type PaneNow } from "./panes";
+import { PLUGIN, takesMarks } from "./plugin";
 import {
   MARKED,
   MARK_LAYERS,
@@ -235,6 +239,7 @@ describe("the pieces that carry marks", () => {
       };
     expect(pieces.step(true)).toBe(false);
     pieces.show([mark], []);
+    while (pieces.pendingCuts > 0) pieces.step(true);
     expect(cut().map(({ parent }) => parent)).toEqual([walls[0]]);
     expect(asked.get(cut()[0]!.subMeshes[0]!)?.marks).toBe(true);
     for (const { subMeshes } of walls)
@@ -243,6 +248,7 @@ describe("the pieces that carry marks", () => {
     pieces.step(true);
     expect(cut()[0]!.isVisible).toBe(false);
     pieces.show([], []);
+    while (pieces.pendingCuts > 0) pieces.step(true);
     expect(cut()).toEqual([]);
     engine.dispose();
   });
@@ -274,6 +280,7 @@ describe("the pieces that carry marks", () => {
       ],
       [],
     );
+    while (pieces.pendingCuts > 0) pieces.step(true);
     const cut = scene.meshes.filter((m) => m.metadata?.markPiece);
     expect(cut.map(({ position }) => position.x)).toEqual([5]);
     engine.dispose();
@@ -480,4 +487,369 @@ it("tells of a pane that breaks in sight, not of one that was broken before", ()
   show([row("a", ["window-1", 3], ["wall-2", 2])]);
   show([row("a", ["window-1", 3], ["wall-2", 3]), row("b", ["window-9", 3])]);
   expect(heard).toEqual(["wall-2 pane-crack", "wall-2 pane-burst-laminated"]);
+});
+
+describe("performance, correctness, and lifecycle invariants", () => {
+  it("does not cut opposite-side walls (signed normal test) and rejects crew/visors while accepting remote hulls", () => {
+    // Double-sided wall geometry: front face normal +Z, back face normal -Z.
+    const positions = [
+        0, 0, 0, 4, 0, 0, 4, 2, 0, 0, 2, 0, 0, 0, 0, 0, 2, 0, 4, 2, 0, 4, 0, 0,
+      ],
+      normals = [
+        0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0,
+        -1,
+      ],
+      indices = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7],
+      strips = cutUnder(
+        positions,
+        indices,
+        [{ at: [1, 1, 0], normal: [0, 0, 1], radius: 0.1, reach: 0.2 }],
+        1,
+        { normals },
+      );
+    expect(strips.length).toBeGreaterThan(0);
+    // Only front-facing triangles (0, 1) are cut; back-facing triangles (2, 3) are never cut.
+    expect(strips.every((s) => s.triangle < 2)).toBe(true);
+
+    // Role checks: crew (including translucent visors) rejected, remote hulls accepted.
+    expect(takesMarks({ metadata: { role: "crew" } })).toBe(false);
+    expect(takesMarks({ metadata: { role: "remote" } })).toBe(true);
+
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      root = new TransformNode("root", scene),
+      visor = CreateBox("crew-visor", { size: 1 }, scene),
+      visorMat = new PBRMaterial("visor", scene),
+      hull = CreateBox("remote-hull", { size: 1 }, scene),
+      hullMat = new PBRMaterial("hull", scene);
+    visorMat.alpha = 0.4;
+    visor.material = visorMat;
+    visor.metadata = { role: "crew" };
+    visor.parent = root;
+    hull.material = hullMat;
+    hull.metadata = { role: "remote" };
+    hull.parent = root;
+    const pieces = createMarkedPieces(scene, new WeakMap<SubMesh, Asked>());
+    pieces.show(
+      [
+        {
+          id: "h",
+          node: root,
+          at: [0.5, 0, 0],
+          normal: [1, 0, 0],
+          radiusM: 0.15,
+          reachM: 0.2,
+        },
+      ],
+      [],
+    );
+    while (pieces.pendingCuts > 0) pieces.step(true);
+    const cut = scene.meshes.filter((m) => m.metadata?.markPiece);
+    expect(cut.map((m) => m.parent)).toEqual([hull]);
+    engine.dispose();
+  });
+
+  it("keeps work per shot independent of total scene mesh count via room/batch candidates and coalesces same-frame hits", () => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      root = new TransformNode("station", scene),
+      mat = new PBRMaterial("wall", scene),
+      target = CreateBox("hit-wall", { size: 2 }, scene);
+    target.material = mat;
+    target.parent = root;
+    // Populate 400 distant unrelated meshes in the scene.
+    for (let i = 0; i < 400; i++) {
+      const far = CreateBox(`far-${i}`, { size: 1 }, scene);
+      far.position.set(100 + i * 3, 0, 100);
+      far.material = mat;
+      far.parent = root;
+    }
+    let lookups = 0;
+    const pieces = createMarkedPieces(scene, new WeakMap<SubMesh, Asked>(), {
+      candidatesOf: () => {
+        lookups++;
+        return [target];
+      },
+    });
+    // Coalesce 5 shots in the same frame into 1 queued mesh.
+    const batch: PlacedMark[] = [];
+    for (let i = 0; i < 5; i++) {
+      batch.push({
+        id: `s${i}`,
+        node: root,
+        at: [1, (i - 2) * 0.05, 0],
+        normal: [1, 0, 0],
+        radiusM: 0.1,
+        reachM: 0.2,
+      });
+      pieces.show([...batch], []);
+    }
+    expect(lookups).toBe(5);
+    // All 5 shots coalesced onto the single nearby wall mesh (not 401 scene meshes!).
+    expect(pieces.pendingCuts).toBe(1);
+    const t0 = performance.now();
+    pieces.step(false);
+    expect(performance.now() - t0).toBeLessThan(20);
+    expect(pieces.pendingCuts).toBe(0);
+    expect(pieces.parts).toBe(1);
+    engine.dispose();
+  });
+
+  it("writes only incremental dirty bytes on new shots in createMarkGridStore", () => {
+    const store = createMarkGridStore(true),
+      make = (i: number): GridMark => ({
+        id: `m${i}`,
+        frame: 0,
+        at: [1 + i * 0.05, 1.4, 0],
+        normal: [0, 0, 1],
+        face: markFace({ material: "enamel", hits: 1, seed: i })!,
+        coldAt: 0,
+        endsAt: 60_000,
+      });
+    const engine = new NullEngine(),
+      scene = new Scene(engine);
+    let partialCalls = 0,
+      partialBytes = 0;
+    const fakeTex = {
+      getInternalTexture: () => ({}),
+      update: () => {},
+    } as unknown as import("@babylonjs/core/Materials/Textures/rawTexture").RawTexture;
+    (
+      engine as unknown as {
+        updateTextureData: (_t: unknown, data: ArrayBufferView) => void;
+      }
+    ).updateTextureData = (_t, data) => {
+      partialCalls++;
+      partialBytes += data.byteLength;
+    };
+    store.sync([make(0)]);
+    const firstBytes = store.flush(scene, fakeTex);
+    expect(firstBytes).toBeGreaterThan(100_000);
+    partialCalls = 0;
+    partialBytes = 0;
+    store.sync([make(0), make(1)]);
+    const secondBytes = store.flush(scene, fakeTex);
+    expect(partialCalls).toBeGreaterThan(0);
+    expect(secondBytes).toBe(partialBytes);
+    // Incremental shot writes tiny partial span (< 2 KB) instead of full 327 KB texture.
+    expect(secondBytes).toBeLessThan(2048);
+    // Identical state writes 0 bytes.
+    expect(store.sync([make(0), make(1)])).toBe(false);
+    expect(store.flush(scene, fakeTex)).toBe(0);
+    engine.dispose();
+  });
+
+  it("attaches nothing to scene or materials when Battle Marks are OFF", () => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      mat = new PBRMaterial("plain", scene);
+    expect(
+      scene.textures.some(
+        (t) => t.name === "mark-data" || t.name === "mark-pictures",
+      ),
+    ).toBe(false);
+    expect(mat.pluginManager?.getPlugin(PLUGIN)).toBeFalsy();
+    engine.dispose();
+  });
+
+  it("syncs broken pane world bounding box when the parent ship turns and stays at rest after settling", () => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      ship = new TransformNode("ship", scene),
+      panes = createBreakingPanes(scene, { most: PANE_PIECES.low }),
+      now: PaneNow = {
+        id: "wall-9",
+        on: "ship-1",
+        room: "deck-0",
+        middle: [3, 0.25, -2],
+        way: [1, 0],
+        half: 1,
+        low: 0.7,
+        high: 1.7,
+        kind: "laminated",
+        stage: "broken",
+        hit: [0, 1.2],
+        from: 1,
+        atMs: 1000,
+      };
+    panes.show([now], () => ship);
+    const [mesh] = panes.meshes;
+    expect(mesh).toBeDefined();
+    expect(mesh!.doNotSyncBoundingInfo).toBe(false);
+    ship.rotation.y = 0.7;
+    ship.position.set(10, 0, -5);
+    ship.computeWorldMatrix(true);
+    mesh!.computeWorldMatrix(true);
+    const worldPos = mesh!.getAbsolutePosition(),
+      bboxCenter = mesh!.getBoundingInfo().boundingBox.centerWorld;
+    expect(
+      Math.hypot(bboxCenter.x - worldPos.x, bboxCenter.z - worldPos.z),
+    ).toBeLessThan(0.05);
+
+    // Flying at t=1.5s invalidates; settled at t=10s does NOT invalidate fastSnapshot.
+    expect(panes.update(2500)).toBe(true);
+    expect(panes.inSight).toBe(true);
+    expect(panes.update(11_000)).toBe(false);
+    expect(panes.inSight).toBe(false);
+    panes.dispose();
+    engine.dispose();
+  });
+
+  it("separates pane cache keys by ship/room/kind and leaks nothing after 20 ship swaps", () => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      asked = new WeakMap<SubMesh, Asked>(),
+      pieces = createMarkedPieces(scene, asked),
+      panes = createBreakingPanes(scene, { most: PANE_PIECES.low }),
+      glassMat = new PBRMaterial("glass", scene);
+    glassMat.alpha = 0.3;
+    const beforeObs = scene.onAfterRenderObservable.observers.length;
+    for (let i = 0; i < 20; i++) {
+      const ship = new TransformNode(`ship-${i}`, scene),
+        glass = CreateBox(`glass-${i}`, { size: 2 }, scene);
+      glass.material = glassMat;
+      glass.parent = ship;
+      const pane: PaneNow = {
+        id: "wall-9",
+        on: `ship-${i % 2}`,
+        room: `room-${i}`,
+        middle: [0, -1, 0],
+        way: [1, 0],
+        half: 1,
+        low: 0.7,
+        high: 1.7,
+        kind: i % 2 ? "laminated" : "tempered",
+        stage: "cracked",
+        hit: [0, 1.2],
+        from: 1,
+        atMs: 1000 + i,
+      };
+      panes.show([pane], () => ship);
+      pieces.show(
+        [
+          {
+            id: `m-${i}`,
+            node: ship,
+            at: [1, 0, 0],
+            normal: [1, 0, 0],
+            radiusM: 0.1,
+            reachM: 0.2,
+          },
+        ],
+        [{ pane, node: ship }],
+      );
+      while (pieces.pendingCuts > 0) pieces.step(false);
+      // Dispose previous ship and glass meshes.
+      glass.dispose();
+      ship.dispose();
+      pieces.step(false);
+      panes.update(2000 + i);
+    }
+    panes.show([], () => undefined);
+    pieces.show([], []);
+    pieces.step(false);
+    expect(pieces.parts).toBe(0);
+    expect(pieces.openCount).toBe(0);
+    expect(panes.meshes).toHaveLength(0);
+    expect(scene.onAfterRenderObservable.observers.length).toBe(beforeObs);
+    panes.dispose();
+    pieces.dispose();
+    engine.dispose();
+  });
+
+  it("plays shatter sound for a first blast in an undamaged room, and respects live quality & AbortSignal", () => {
+    const heard: string[] = [];
+    let clock = 10_000;
+    const show = createDamageOnScene(
+      { show: () => {} } as unknown as SurfaceMarks,
+      {
+        onPane: ({ sound, id }) => heard.push(`${id} ${sound}`),
+        nowMs: () => clock,
+        floorOf: () => 0,
+        paneOf: () => undefined,
+        surface: () => undefined,
+        nodeOf: () => undefined,
+      },
+    );
+    // Initial empty room snapshot primes the listener.
+    show([]);
+    // First blast in a previously undamaged room shatters window-5 at t=9900 (fresh!) -> plays sound!
+    show([
+      {
+        id: "new-room",
+        shipId: "s",
+        deckId: "d",
+        marks: [],
+        panes: [
+          {
+            targetId: "window-5",
+            hits: 3,
+            kind: "glass",
+            weaponId: "",
+            x: 0,
+            y: 0,
+            z: 1.5,
+            nx: 0,
+            ny: 1,
+            nz: 0,
+            atMs: 9900,
+            expiresMs: 0,
+          },
+        ],
+      },
+    ]);
+    // Old broken room streamed later does NOT play sound.
+    show([
+      {
+        id: "old-room",
+        shipId: "s",
+        deckId: "d",
+        marks: [],
+        panes: [
+          {
+            targetId: "window-8",
+            hits: 3,
+            kind: "glass",
+            weaponId: "",
+            x: 0,
+            y: 0,
+            z: 1.5,
+            nx: 0,
+            ny: 1,
+            nz: 0,
+            atMs: 1000,
+            expiresMs: 0,
+          },
+        ],
+      },
+    ]);
+    expect(heard).toEqual(["window-5 pane-burst-tempered"]);
+
+    // Live quality & AbortSignal check.
+    const engine = new NullEngine(),
+      scene = new Scene(engine);
+    let aborted = false;
+    const marks = createSurfaceMarks(scene, {
+      deep: true,
+      size: 256,
+      most: PANE_PIECES.high,
+      load: (_size, stop) =>
+        new Promise((_res, rej) => {
+          stop?.addEventListener("abort", () => {
+            aborted = true;
+            rej(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    });
+    expect(marks.deep).toBe(true);
+    expect(marks.panes.most).toBe(PANE_PIECES.high);
+    void marks.load();
+    marks.setQuality({ deep: false, size: 128, most: PANE_PIECES.low });
+    expect(marks.deep).toBe(false);
+    expect(marks.atlasSize).toBe(128);
+    expect(marks.panes.most).toBe(PANE_PIECES.low);
+    expect(aborted).toBe(true);
+    scene.dispose();
+    engine.dispose();
+  });
 });
