@@ -1,3 +1,4 @@
+import { layScrap, stageParcel } from "./salvage";
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
 import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
@@ -35,7 +36,7 @@ let me: string, wren: string;
 const db = () => world.harness.db as any;
 const run = <T>(f: (ctx: any) => T) =>
   world.harness.withReducerTx(session.auth, f);
-const operator = (f: (ctx: any) => void) =>
+const operator = <T>(f: (ctx: any) => T) =>
   world.harness.withReducerTx(world.operatorAuth, f);
 const [curlew, telfer] = YARD_SHIPS as [string, string, string];
 const price = yardShip(curlew)!.price;
@@ -243,6 +244,27 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
     const purse = ctx.db.stationEconomy.stationId.find(STATION);
     ctx.db.stationEconomy.stationId.update({ ...purse, purse: 24_000n });
   });
+  const parcel = operator((ctx) => {
+    layScrap(
+      ctx,
+      {
+        sourceId: "waiting",
+        systemId: "test",
+        x: 100,
+        y: 100,
+        sourceName: "Scrap",
+        theme: "",
+        debris: "hull:400",
+      },
+      { "iron-ingot": 3 },
+      24,
+    );
+    const pile = [...ctx.db.salvageContainer.by_system.filter("test")].find(
+      (p) => p.sourceId === "waiting",
+    )!;
+    const deck = [...ctx.db.constructionDeck.by_instance.filter(small)][0]!;
+    return stageParcel(ctx, pile.id, small, deck.id, [1, 1]);
+  });
   // A crate carried off at the hatch is not part of the ship sold to the yard.
   const buyer = db().character.id.find(me),
     visit = db().stationVisit.characterId.find(me);
@@ -342,7 +364,9 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
       r.quantity,
     ]),
   );
+  expect(db().salvageContainer.id.find(parcel)).toBeFalsy();
   expect(waits).toMatchObject({
+    "iron-ingot": 3,
     ...{ "patch-kit": 5, "alloy-sheet": 4, "pressure-seal": 1 },
     ...REPAIR_RECIPES["repair-drone"].inputs,
     ...{ [cover!.id]: 1, "copper-cathode": 7, "shield-emitter": 1 },

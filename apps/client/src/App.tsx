@@ -515,6 +515,7 @@ import { stationHatches } from "@sidereal/sim/station-airlock";
 import { stationSeatAt } from "@sidereal/sim/station-seats";
 import { openComponentControlService } from "./component-control-service";
 import { isCrewHere } from "./component-control-ship";
+import { shipWindowOf } from "./ship-window";
 import {
   openStationMap,
   remembersStation,
@@ -3512,6 +3513,8 @@ export default function App({
         )
       : undefined;
   // A guest reads only of the batteries in sight, which say nothing about the whole ship (#493).
+  const flyingByRight = seated && !!(rights & SHIP_RIGHT.fly);
+  const helmStores = ownsCurrentShip || flyingByRight ? shipStores : undefined;
   const allStores = ownsCurrentShip ? shipStores : undefined,
     lights = roomPower(allStores, shipPower);
   const [readPowerNews] = useState(powerNews),
@@ -4063,15 +4066,17 @@ export default function App({
       : undefined;
   const uiState: GameUIState = {
     networkTelemetry: network.read,
+    ownsShip: ownsCurrentShip,
     flightTelemetry:
       c &&
       ready &&
       actor?.connected &&
-      ownsCurrentShip &&
+      ((ownsCurrentShip && !passengerVisit) ||
+        worksHere ||
+        rights & SHIP_RIGHT.fly) &&
       ship &&
       prefabShip &&
       constructionInstance?.id === ship.id &&
-      !passengerVisit &&
       !evaBody
         ? {
             id: ship.id,
@@ -4089,7 +4094,13 @@ export default function App({
                 [...c.db.ownAuthoredFlightActuators.iter()].filter(
                   (a) => a.shipId === ship.id,
                 ),
-                currentShipDamage ?? [],
+                // The crew reads these too.
+                [...c.db.ownShipComponentDamage.iter()].filter(
+                  (d) => d.shipId === ship.id,
+                ),
+                [...c.db.ownShipSwitches.iter()].filter(
+                  (s) => s.shipId === ship.id,
+                ),
               ),
           }
         : undefined,
@@ -4445,7 +4456,8 @@ export default function App({
                   generationW: shipPower.generationW,
                   demandW: shipPower.demandW,
                   brownout: shipPower.brownout,
-                  battery: batteryReading(allStores, shipPower),
+                  battery: batteryReading(helmStores, shipPower),
+                  capacitors: helmStores?.capacitors,
                 }
               : undefined,
           weapons: seated && ready && prefabShip ? weapons : undefined,
@@ -4524,6 +4536,7 @@ export default function App({
             currentShipDamage ?? [],
           ),
           crewReadings: !!passengerVisit && !compiledPhysics,
+          crewPower: flyingByRight,
           flight:
             compiledPhysics?.status === "ready"
               ? flightComputer?.powered && shipPower?.corePowered
@@ -7485,6 +7498,11 @@ export default function App({
                         conn.reducers.updatePlayerTrade(intent),
                       );
                   },
+                  shipWindow: (refresh, close) =>
+                    shipWindowOf(
+                      connection.current!,
+                      () => view.current?.shipMap,
+                    )(refresh, close),
                   objectDetails: {
                     page: {
                       shape(id) {
@@ -7632,12 +7650,10 @@ export default function App({
                       connection.current!.reducers.enterLab({ name }),
                     ),
                   rename: (name) => {
-                    if (live.current.constructionInstance) {
-                      setError("Rename the construction template in Shipyard.");
-                      return;
-                    }
                     const current = live.current.ship;
-                    if (current && "revision" in current)
+                    if (!current || !("revision" in current))
+                      setError("Only the owner names a ship.");
+                    else
                       void perform(() =>
                         connection.current!.reducers.renameShip({
                           shipId: current.id,
@@ -9683,7 +9699,10 @@ export default function App({
             row &&
             !darkness?.dark &&
             (row.heatJ + row.heatPerShotJ > row.heatCapacityJ ||
-              (row.energyPerShotJ && !row.powered))
+              // Rail wind-up may overlap the refill. The server checks the pulse on release.
+              (row.energyPerShotJ &&
+                !row.powered &&
+                !row.component.startsWith("railgun.")))
           )
             return;
           return guided &&

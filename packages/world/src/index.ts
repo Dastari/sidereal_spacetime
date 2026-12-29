@@ -1,3 +1,4 @@
+import { stepSalvageDoors } from "./salvage-intake";
 import { mayAboard } from "./ship-crew-access";
 import {
   hullMarksShown,
@@ -963,6 +964,8 @@ import {
   scrapPending,
   shipPieceShed,
   shipSalvageBeam,
+  salvageIntake,
+  salvageDoor,
   shipSalvageDrone,
   visibleShipSalvageDroneProjection,
 } from "./salvage-tables";
@@ -1381,6 +1384,8 @@ const db = schema(
     shipPieceShed,
     scrapPending,
     shipSalvageBeam,
+    salvageIntake,
+    salvageDoor,
     shipSalvageDrone,
     stationConveyorLane,
     stationConveyorReceipt,
@@ -3447,6 +3452,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       (shipId) => skillPacts.convoyOf(ctx.db, shipId),
     );
     shipTows.stepShipTows(ctx);
+    stepSalvageDoors(ctx);
     shipLogic.stepShipLogic(ctx);
     shipMountActivations.stepShipDefense(ctx, previous?.last);
     stepDefensePlatforms(ctx, previous?.last);
@@ -6067,6 +6073,11 @@ export const sendChat = db.reducer(
     replyTo: t.string(),
   },
   auth.gameAction(chat.sendChat),
+);
+export const ownChatLinks = db.view(
+  { name: "own_chat_links", public: true },
+  t.array(chat.chatLinksRow),
+  auth.gameView(chat.ownChatLinks),
 );
 export const ownChat = db.view(
   { name: "own_chat", public: true },

@@ -78,6 +78,8 @@ export interface PrefabShipViewHandle {
   setInterior(interior: boolean): void;
   /** While `draw` runs, hull and roof are closed: see `PrefabShipView`. */
   withHullClosed(draw: () => void): void;
+  /** What stands in one of its two views, also while the other one is shown. */
+  meshesOf(view: "deck" | "flight"): AbstractMesh[];
   setDormant(dormant: boolean): void;
   /** Progressively compile shaders on inactive view banks without blocking startup or switches. */
   warmInactiveBank?(budget?: number): boolean;
@@ -704,15 +706,24 @@ export async function loadPrefabShipPresentation(
       for (const mesh of emissive) includeGlowMesh(mesh);
     };
     adapt();
-    // (#2969) The one material of the solid parts has few shaders. The one of a torn hull is made with them.
-    const torn = paintAhead(scene);
-    void torn.askNow(
-      view.root
-        .getChildMeshes()
-        .filter(surfaceOf)
-        .map((mesh) => ({ mesh, role: mesh.metadata.role, coloured: true })),
-    );
-    cleanups.push(() => torn.dispose());
+    // (#2969) The one material of the solid parts has few shaders. The one of a torn hull is made with them behind the
+    // loading screen, and when the ship is built again in play it waits for quiet.
+    const solid = view.root.getChildMeshes().filter(surfaceOf);
+    if (solid.length) {
+      const torn = paintAhead(scene);
+      void torn.askEarly(
+        solid.map((mesh) => ({
+          mesh,
+          role: mesh.metadata.role,
+          coloured: true,
+        })),
+      );
+      const turns = scene.onBeforeRenderObservable.add(() => torn.step());
+      cleanups.push(() => {
+        scene.onBeforeRenderObservable.remove(turns);
+        torn.dispose();
+      });
+    }
     const driveLights = new Map<
       TransformNode,
       ReturnType<typeof batchDriveLights>
@@ -962,6 +973,7 @@ export async function loadPrefabShipPresentation(
         }
         return warmBank(budget);
       },
+      meshesOf: (side) => view.meshesOf?.(side) ?? [],
       withHullClosed: (draw) =>
         view.withHullClosed ? view.withHullClosed(draw) : draw(),
       setInterior(next) {

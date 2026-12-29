@@ -9,7 +9,10 @@ import { drawCard, drawText, iconPainter, type KitIcon } from "./kit/display";
 import { drawTabs, type NavItem } from "./kit/overlays/tabs";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
-import { createWindowManager } from "./window-manager";
+import {
+  createWindowManager,
+  type ManagedWindowHeaderAction,
+} from "./window-manager";
 
 /** One card of readings: values, a chart of the last minute, or a drawing. */
 export interface Instrument {
@@ -32,7 +35,10 @@ export interface InstrumentPage {
   readonly columns?: readonly (readonly Instrument[])[];
   /** A page that fills the window with its own content. */
   readonly body?: (r: Rect) => void;
-  readonly note: string;
+  readonly note?: string;
+  readonly headerActions?: readonly ManagedWindowHeaderAction[];
+  /** Taken from the top of the screen for something else. */
+  readonly top?: number;
   /** Shown at the end of the row under the cards. */
   readonly reading?: { readonly text: string; readonly color: string };
 }
@@ -80,8 +86,9 @@ export function createInstrumentWindow(
   ui: CanvasUI,
   id: string,
   options: {
-    readonly w: number;
-    readonly h: number;
+    /** The most it takes of the screen. */
+    readonly w: number | (() => number);
+    readonly h: number | (() => number);
     readonly tabId: string;
     readonly look?: "place";
     readonly onClose: () => void;
@@ -97,6 +104,14 @@ export function createInstrumentWindow(
     return found;
   };
   let shown = "";
+  const size = () => {
+    const most = (n: number | (() => number)) =>
+      typeof n === "function" ? n() : n;
+    return {
+      w: Math.min(most(options.w), ui.width - 16),
+      h: Math.min(most(options.h), ui.height - 16),
+    };
+  };
 
   const pad = (w: number) => (w < 260 ? 12 : 16);
   /** The least height of a card at this width. */
@@ -141,13 +156,41 @@ export function createInstrumentWindow(
     return joined;
   }
 
+  /** Cards of readings that share the area, and scroll when there is too little of it. */
+  function readings(area: Rect, columns: InstrumentPage["columns"]) {
+    page.draw(area, (view) => {
+      const shares = arrange(columns, view.w);
+      const each = (view.w + GAP) / shares.length - GAP;
+      const least = shares.map(
+        (cards) => cards.reduce((n, c) => n + height(c, each) + GAP, 0) - GAP,
+      );
+      const total = Math.max(area.h, ...least);
+      shares.forEach((cards, i) => {
+        const flexible = cards.filter(grows).length;
+        const spare = flexible ? (total - least[i]) / flexible : 0;
+        let y = view.y;
+        for (const card of cards) {
+          const h = height(card, each) + (grows(card) ? spare : 0);
+          drawInstrument(card, {
+            x: view.x + i * (each + GAP),
+            y,
+            w: each,
+            h,
+          });
+          y += h + GAP;
+        }
+      });
+      return total;
+    });
+  }
+
   return {
+    readings,
     get open() {
       return manager.isOpen(id);
     },
     show() {
-      const w = Math.min(options.w, ui.width - 16),
-        h = Math.min(options.h, ui.height - 16);
+      const { w, h } = size();
       manager.open(id, {
         x: (ui.width - w) / 2,
         y: (ui.height - h) / 2,
@@ -159,80 +202,61 @@ export function createInstrumentWindow(
       manager.close(id);
     },
     draw(p: InstrumentPage) {
-      const w = Math.min(options.w, ui.width - 16),
-        h = Math.min(options.h, ui.height - 16);
-      manager.draw([
-        {
-          id,
-          look: options.look,
-          title: p.title,
-          icon: iconPainter(p.icon),
-          rect: { x: (ui.width - w) / 2, y: (ui.height - h) / 2, w, h },
-          minimumWidth: 320,
-          minimumHeight: 280,
-          minimizable: false,
-          onClose: options.onClose,
-          draw: ({ viewport: v }) => {
-            drawTabs(
-              ui,
-              options.tabId,
-              { x: v.x, y: v.y, w: v.w, h: 38 },
-              { items: p.tabs, value: p.tab, change: p.change },
-            );
-            if (shown !== p.tab) page.scrollTo({ y: 0 });
-            shown = p.tab;
-            const note = v.h > 300 ? 26 : 0;
-            const area = {
-              x: v.x,
-              y: v.y + 48,
-              w: v.w,
-              h: v.h - 48 - note,
-            };
-            if (p.body) p.body(area);
-            else
-              page.draw(area, (view) => {
-                const columns = arrange(p.columns, view.w);
-                const each = (view.w + GAP) / columns.length - GAP;
-                const least = columns.map(
-                  (cards) =>
-                    cards.reduce((n, c) => n + height(c, each) + GAP, 0) - GAP,
-                );
-                const total = Math.max(area.h, ...least);
-                columns.forEach((cards, i) => {
-                  const flexible = cards.filter(grows).length;
-                  const spare = flexible ? (total - least[i]) / flexible : 0;
-                  let y = view.y;
-                  for (const card of cards) {
-                    const h = height(card, each) + (grows(card) ? spare : 0);
-                    drawInstrument(card, {
-                      x: view.x + i * (each + GAP),
-                      y,
-                      w: each,
-                      h,
-                    });
-                    y += h + GAP;
-                  }
-                });
-                return total;
+      const { top = 0 } = p,
+        bounds = { x: 0, y: top, w: ui.width, h: ui.height - top },
+        { w, h: most } = size(),
+        h = Math.min(most, bounds.h - 16);
+      manager.draw(
+        [
+          {
+            id,
+            look: options.look,
+            title: p.title,
+            headerActions: p.headerActions,
+            icon: iconPainter(p.icon),
+            rect: { x: (ui.width - w) / 2, y: top + (bounds.h - h) / 2, w, h },
+            minimumWidth: 320,
+            minimumHeight: 280,
+            minimizable: false,
+            onClose: options.onClose,
+            draw: ({ viewport: v }) => {
+              drawTabs(
+                ui,
+                options.tabId,
+                { x: v.x, y: v.y, w: v.w, h: 38 },
+                { items: p.tabs, value: p.tab, change: p.change },
+              );
+              if (shown !== p.tab) page.scrollTo({ y: 0 });
+              shown = p.tab;
+              const note = p.note && v.h > 300 ? 26 : 0;
+              const area = {
+                x: v.x,
+                y: v.y + 48,
+                w: v.w,
+                h: v.h - 48 - note,
+              };
+              if (p.body) p.body(area);
+              else readings(area, p.columns);
+              if (!note) return;
+              const y = v.y + v.h - 16;
+              const end = p.reading
+                ? drawText(ui, p.reading.text, v.x + v.w, y, {
+                    size: 13,
+                    align: "right",
+                    color: p.reading.color,
+                    width: v.w * 0.45,
+                  }) + 16
+                : 0;
+              drawText(ui, p.note!, v.x, y, {
+                size: 13,
+                color: palette.muted,
+                width: v.w - end,
               });
-            if (!note) return;
-            const y = v.y + v.h - 16;
-            const end = p.reading
-              ? drawText(ui, p.reading.text, v.x + v.w, y, {
-                  size: 13,
-                  align: "right",
-                  color: p.reading.color,
-                  width: v.w * 0.45,
-                }) + 16
-              : 0;
-            drawText(ui, p.note, v.x, y, {
-              size: 13,
-              color: palette.muted,
-              width: v.w - end,
-            });
+            },
           },
-        },
-      ]);
+        ],
+        top ? { bounds } : {},
+      );
     },
   };
 }

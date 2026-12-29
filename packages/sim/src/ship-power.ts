@@ -4,6 +4,12 @@ import type {
   ShipSystemsReport,
   ShipSystemsMode,
 } from "./ship-systems";
+import {
+  PULSE_FALLBACK,
+  PULSE_UNBANKED,
+  capacitorPulseJ,
+  weaponPulseJ,
+} from "@sidereal/content/pulse-power";
 import { withMount } from "./mount-draw";
 import {
   degradeShipComponent,
@@ -34,6 +40,12 @@ export interface PowerDevice {
   reserve?: boolean;
   /** What it draws beyond its rest is a peak, and may come from a capacitor. */
   surge?: boolean;
+  /** Rated watts above rest and traverse for shield recovery or one pulse. */
+  peakW?: number;
+  /** Maintain the field at defense priority. Only its recovery waits for propulsion. */
+  recovery?: boolean;
+  /** One shot on the installed, undamaged part. */
+  pulseJ?: number;
 }
 export interface PowerDeviceState {
   id: string;
@@ -57,6 +69,8 @@ export interface PowerStep {
   devices: PowerDeviceState[];
   supply: Record<string, number>;
   networks: PowerNetworkStep[];
+  /** Actual requests after slowing recovery. Full supply at this rate is not a brownout. */
+  limitedW?: Record<string, number>;
 }
 const COMPONENTS = new Map<string, string>();
 /** `laser-cannon.sm@1` is `laser-cannon.sm`. A step asks some hundred times for the same few names. */
@@ -72,8 +86,9 @@ const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Exact pinned definitions + damage from S4-1, and its authoritative network islands. */
 export function powerDevices(
-  input: ShipSystemsInput,
+  input: Pick<ShipSystemsInput, "catalog" | "components" | "performance">,
   mode: ShipSystemsMode = "combat",
+  grid: "ship" | "station" = "ship",
 ): PowerDevice[] {
   const definitions = new Map(input.catalog.components.map((d) => [d.id, d]));
   return [...input.components]
@@ -91,16 +106,24 @@ export function powerDevices(
       const connected = d.ports.some((port) => port.channel === "power");
       const demandW = connected ? shipPowerDemandKw(d, mode, p) * 1000 : 0,
         idleW = d.power.idleKw * 1000;
+      // Station batteries budget continuous draw, independent of ship pulse stores.
+      const peak = grid === "ship" && (d.shield || capacitorPulseJ(original)),
+        pulseJ = weaponPulseJ(original);
+      const mountW =
+        p.mountDraw && demandW > idleW
+          ? (p.mountDraw.activeKw - p.mountDraw.restKw) * 1000
+          : 0;
       return {
         id: p.id,
         definition: `${original.id}@${original.revision}`,
         alive: performance > 0,
         demandW,
         idleW,
-        ...(p.mountDraw &&
-          demandW > idleW && {
-            mountW: (p.mountDraw.activeKw - p.mountDraw.restKw) * 1000,
-          }),
+        ...(mountW && { mountW }),
+        ...(pulseJ && { pulseJ }),
+        ...(peak && d.shield && { recovery: true }),
+        ...(peak &&
+          demandW > idleW + mountW && { peakW: demandW - idleW - mountW }),
         generationW: d.power.generationKw * 1000,
         capacityJ: original.power.storageKwh * 3_600_000,
         dischargeW: d.power.maxDischargeKw * 1000,
@@ -121,7 +144,7 @@ const byNeed = (a: PowerDevice, b: PowerDevice) =>
 
 /** The same ship with nobody at the helm and nothing to fight: guns, sensors, cooling and tools
  * only stay ready, the rooms run as always. Shields and engines draw what they do either way, and
- * a laser still fills its pulse (#1220). */
+ * each energy weapon still fills its pulse (#1220). */
 export function restingDevices(
   devices: readonly PowerDevice[],
 ): readonly PowerDevice[] {
@@ -139,9 +162,7 @@ export function restingDevices(
     const { mountW = 0, ...rest } = d;
     return {
       ...rest,
-      demandW: d.definition.startsWith("laser-cannon.")
-        ? d.demandW - mountW
-        : d.idleW,
+      demandW: d.pulseJ ? d.demandW - mountW : d.idleW,
     };
   });
 }
@@ -241,6 +262,8 @@ export function stepPower(
   islands: readonly Island[],
   previous: readonly PowerDeviceState[],
   seconds = POWER_STEP_SECONDS,
+  fallback = PULSE_FALLBACK.base / 100,
+  unbanked = PULSE_UNBANKED.base / 100,
 ): PowerStep {
   const { at, byId, groups } = orderFor(devices, islands);
   const old: (PowerDeviceState | undefined)[] = devices.map(() => undefined);
@@ -274,6 +297,7 @@ export function stepPower(
   );
   const dischargeLeft = devices.map(() => 0);
   const networks: PowerNetworkStep[] = [];
+  let limitedW: PowerStep["limitedW"];
   for (const group of groups) {
     const { members } = group;
     const row: PowerNetworkStep = {
@@ -317,9 +341,9 @@ export function stepPower(
       }
     }
     // Without a battery on the same net, a capacitor has to do for everything.
+    const banked = stores.some((i) => devices[i]!.reserve);
     const keeps =
-      stores.some((i) => devices[i]!.reserve) &&
-      stores.some((i) => devices[i]!.alive && !devices[i]!.reserve);
+      banked && stores.some((i) => devices[i]!.alive && !devices[i]!.reserve);
     const kept = (i: number) => keeps && !!devices[i]!.reserve;
     const drains = keeps
       ? [...stores.filter((i) => !kept(i)), ...stores.filter(kept)]
@@ -329,6 +353,13 @@ export function stepPower(
       for (const i of stores) if (peak || !kept(i)) stored += dischargeLeft[i]!;
       return netGeneration + stored;
     };
+    const draw = (i: number, amount: number) => {
+      const give = Math.min(dischargeLeft[i]!, amount);
+      states[i]!.energyJ -= give;
+      dischargeLeft[i]! -= give;
+      row.dischargeJ += give;
+      return give;
+    };
     const take = (amount: number, peak: boolean) => {
       const generated = Math.min(netGeneration, amount);
       netGeneration -= generated;
@@ -337,11 +368,7 @@ export function stepPower(
       for (const i of drains) {
         if (!(amount > 0)) return;
         if (!peak && kept(i)) continue;
-        const give = Math.min(dischargeLeft[i]!, amount);
-        states[i]!.energyJ -= give;
-        dischargeLeft[i]! -= give;
-        row.dischargeJ += give;
-        amount -= give;
+        amount -= draw(i, amount);
       }
       if (amount > 1e-6) throw Error("Power allocation exceeds budget");
     };
@@ -356,14 +383,46 @@ export function stepPower(
         supplied[i] = 1;
       }
     }
+    // Only the peak draws the bank. Idle, traverse and shield maintenance have
+    // already been paid. The final partial step must be able to finish a pulse.
+    const payPeak = (i: number) => {
+      const d = devices[i]!;
+      const held = d.idleW + (d.mountW ?? 0);
+      const peak = (d.demandW - held) * seconds;
+      let bank = 0;
+      if (banked)
+        for (const j of stores)
+          if (devices[j]!.reserve && peak > bank) bank += draw(j, peak - bank);
+      const rate = banked ? fallback : unbanked;
+      const goal = Math.min(peak, Math.max(bank, d.peakW! * seconds * rate));
+      // Ordinary generation, then batteries, carry the shortfall. If even that
+      // is short, a shield keeps its field and regains only what was paid for.
+      const net = Math.min(goal - bank, budget(false));
+      take(net, false);
+      const given = bank + net;
+      row.loadJ += given;
+      const requested = d.recovery ? given : goal;
+      if (requested < peak)
+        (limitedW ??= {})[d.id] = held + requested / seconds;
+      if (!d.recovery && given + 1e-6 < goal) {
+        supplied[i] = (held * seconds + given) / (held * seconds + goal);
+        row.brownout = true;
+      }
+    };
+    let recovery: number[] | undefined;
     for (const i of group.byNeed) {
       const d = devices[i]!;
+      if (recovery && d.priority > 4) {
+        for (const j of recovery) payPeak(j);
+        recovery = undefined;
+      }
       if (!d.alive || d.generationW !== 0) continue;
-      const required = d.demandW * seconds;
+      const held = d.idleW + (d.mountW ?? 0);
+      const peak = d.peakW && d.demandW > held;
+      const required = (peak ? held : d.demandW) * seconds;
       let give = Math.min(required, budget(false));
       take(give, false);
-      if (keeps && d.surge && give < required) {
-        // Its rest never comes from the capacitor.
+      if (keeps && d.surge && !d.peakW && give < required) {
         const more = Math.min(
           required - give,
           Math.max(0, d.demandW - d.idleW) * seconds,
@@ -374,8 +433,15 @@ export function stepPower(
       }
       row.loadJ += give;
       supplied[i] = required > 0 ? give / required : 1;
-      if (give < required) row.brownout = true;
+      if (give < required) {
+        row.brownout = true;
+        if (peak) (limitedW ??= {})[d.id] = held;
+      } else if (peak) {
+        if (d.recovery) (recovery ??= []).push(i);
+        else payPeak(i);
+      }
     }
+    if (recovery) for (const i of recovery) payPeak(i);
     for (const i of members)
       if (
         devices[i]!.alive &&
@@ -425,5 +491,5 @@ export function stepPower(
   }
   const supply: Record<string, number> = {};
   for (const i of byId) supply[devices[i]!.id] = supplied[i]!;
-  return { devices: byId.map((i) => states[i]!), supply, networks };
+  return { devices: byId.map((i) => states[i]!), supply, networks, limitedW };
 }

@@ -1,5 +1,6 @@
 import { aimRevision } from "./target-card";
 import { drawLockPanel, lockPanelHeight, type LockPanel } from "./lock-panel";
+import { skillReaders } from "./skill-link";
 import { createPlayerChat, type ChatActions } from "./player-chat";
 export type { PlayerLine } from "./player-chat";
 import { berthHoldsShip } from "@sidereal/sim/station-docking";
@@ -29,7 +30,7 @@ import {
   changedReadings,
   windowPixels,
 } from "./flight-diagnostics-hud";
-import { createFlightDiagnostics } from "./flight-diagnostics";
+import { createShipWindow, type OpenShipWindow } from "./ship-window";
 import {
   createNetworkDiagnostics,
   type NetworkReading,
@@ -37,6 +38,11 @@ import {
 export type { NetworkReading, SimulationStats } from "./network-diagnostics";
 import type { FlightReading } from "./flight-diagnostics-model";
 export type { FlightReading } from "./flight-diagnostics-model";
+export type {
+  OpenShipWindow,
+  ShipWindowPart,
+  ShipWindowReading,
+} from "./ship-window";
 import type { AudioMix } from "./settings/pages";
 import {
   createSystemMenu,
@@ -423,6 +429,12 @@ import {
 import { createDiagnosticsUI } from "./diagnostics";
 import { followPageNotice, holdPageNotice, pageNotice } from "./notice";
 import { setWorkArea } from "./work-area";
+import {
+  createHealthWatch,
+  drawAlertStrip,
+  presses,
+  type AlertCell,
+} from "./alert-strip";
 import { createRest, drawBarTitle } from "./bar";
 import { drawYou, showsBeside, showsYou, youRect } from "./you";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
@@ -595,6 +607,8 @@ export type GameUIState = {
   effects?: readonly EffectStatus[];
   suit?: CrewStatus["suit"];
   flightTelemetry?: { id: string; read(): FlightReading };
+  /** The ship under the feet of this player is their own: nobody else may name it. */
+  ownsShip?: boolean;
   networkTelemetry?: () => NetworkReading | undefined;
   shipHud?: ShipHudState;
   trade?: PlayerTrade;
@@ -875,6 +889,8 @@ export type GameUIActions = FireActions &
     trade?: (intent: TradeIntent) => void;
     inventory?: InventoryActions;
     objectDetails?: ObjectDetailsActions;
+    /** Reads the own ship for its window, only while that is open. */
+    shipWindow?: OpenShipWindow;
     /** Pages on glasses in the world, used from where the player stands. */
     nearPage?: InputNear;
     /** Once in every frame, before anything is read. */
@@ -1138,28 +1154,42 @@ export function createGameUI(
   let troubleOpen = false;
   let releaseCharacterPreview: (() => void) | undefined;
   const inventory = initialActions.inventory
-    ? createInventoryUI(ui, liveInventoryActions, {
-        presets: Object.keys(CREW_OUTFITS),
-        appearance: () => appearance,
-        biography: () => state.biography?.(),
-        change: (patch) => {
-          appearance = { ...appearance, ...patch };
-          customize();
+    ? createInventoryUI(
+        ui,
+        liveInventoryActions,
+        {
+          presets: Object.keys(CREW_OUTFITS),
+          appearance: () => appearance,
+          biography: () => state.biography?.(),
+          change: (patch) => {
+            appearance = { ...appearance, ...patch };
+            customize();
+          },
+          selected: () => resolveCrewAppearance(appearance).outfit,
+          reducedMotion: () => state.reducedMotion,
+          label: (preset) =>
+            CREW_OUTFITS[preset as keyof typeof CREW_OUTFITS]?.name ?? preset,
+          select: (preset) => {
+            appearance = mergeCrewAppearance(appearance, {
+              outfit: preset as CrewAppearance["outfit"],
+            });
+            customize();
+          },
+          onRegisterRelease: (release) => {
+            releaseCharacterPreview = release;
+          },
         },
-        selected: () => resolveCrewAppearance(appearance).outfit,
-        reducedMotion: () => state.reducedMotion,
-        label: (preset) =>
-          CREW_OUTFITS[preset as keyof typeof CREW_OUTFITS]?.name ?? preset,
-        select: (preset) => {
-          appearance = mergeCrewAppearance(appearance, {
-            outfit: preset as CrewAppearance["outfit"],
-          });
-          customize();
-        },
-        onRegisterRelease: (release) => {
-          releaseCharacterPreview = release;
-        },
-      })
+        chat
+          ? {
+              chatOpen: chat.open,
+              share: (id, name) => {
+                if (!canChat()) return;
+                if (ui.phone) inventory?.close();
+                chat.insert("item", id, name);
+              },
+            }
+          : undefined,
+      )
     : undefined;
   let state = initial,
     menu = false;
@@ -1177,13 +1207,27 @@ export function createGameUI(
     saveLabels(on);
     ui.invalidate();
   };
-  const flightInfo = createFlightDiagnostics(ui);
+  const flightInfo = createShipWindow(
+    ui,
+    () => currentActions.shipWindow,
+    () => openMenu("Ship"),
+  );
   const networkInfo = createNetworkDiagnostics(ui, (enabled) =>
     currentActions.diagnostics?.(enabled),
   );
   const tactical = createTacticalMap(ui, actions);
   const factions = createFactionWindow(ui, actions);
-  const skills = createSkillsWindow(ui, actions);
+  const skills = createSkillsWindow(
+    ui,
+    actions,
+    chat
+      ? (node) => {
+          if (!canChat()) return;
+          skills.close();
+          chat.insert("skill", node.id, node.name);
+        }
+      : undefined,
+  );
   const gainMessage = createGainMessage();
   /** Whoever wants to fire at the helm while they look at the deck reads where the guns are. */
   let gunsNote: { until: number } | undefined;
@@ -1193,6 +1237,15 @@ export function createGameUI(
     state.hasActor && state.connected && state.status === "ready"
       ? state.progress
       : undefined;
+  skillReaders.set(ui, {
+    owned: () => progressState()?.owned,
+    show(id) {
+      if (!progressState()) return;
+      chat?.close();
+      inventory?.close();
+      skills.show(id);
+    },
+  });
   const abilities = () => progressState()?.abilities;
   /** False when nothing lies on the key, so that it stays free for others. */
   const pressAbility = (seat: AbilitySeat, slot: number) => {
@@ -1223,6 +1276,10 @@ export function createGameUI(
   const hasShipSystems = () =>
     !!actions.openService &&
     state.vesselServices?.some((service) => service.id === "ship-systems");
+  /** The ship with all its parts. Where nobody may read them, or not yet, the list of its systems. */
+  const openShip = () => {
+    if (!flightInfo.toggle(state)) actions.openService?.("ship-systems");
+  };
   const toggleNavigation = () => {
     navVisible = !navVisible;
     actions.sound?.(navVisible ? "scan" : "close");
@@ -1251,6 +1308,9 @@ export function createGameUI(
     } else if (!stillOffered(s, intent)) return;
     actions.rearmShip?.(intent);
   };
+  ui.closesWindow = (code) =>
+    flightInfo.open &&
+    (code === "F2" || controls.bindings.keys("systems").includes(code));
   /** A key code, or "@map" for an action that came from a button or a finger. */
   ui.shortcut = (code) => {
     if (chat?.open()) return false;
@@ -1306,7 +1366,11 @@ export function createGameUI(
       !tactical.open
     )
       return flightInfo.toggle(state);
-    if (flightInfo.open) return false;
+    if (flightInfo.open) {
+      if (!on("systems")) return false;
+      flightInfo.close();
+      return true;
+    }
     if (skills.open) {
       if (!on("skills")) return false;
       skills.close();
@@ -1406,7 +1470,7 @@ export function createGameUI(
       state.status === "ready" &&
       hasShipSystems()
     ) {
-      actions.openService?.("ship-systems");
+      openShip();
       return true;
     }
     if (
@@ -1733,7 +1797,7 @@ export function createGameUI(
     if (currentActions.practice) return askLeave();
     if (sceneOverlay.key("Escape")) return change();
     if (networkInfo.open) return networkInfo.close();
-    if (flightInfo.open) return flightInfo.close();
+    if (flightInfo.open) return flightInfo.back();
     if (factions.open) return factions.close();
     if (skills.open) return skills.close();
     if (tactical.open) return tactical.close();
@@ -2177,10 +2241,40 @@ export function createGameUI(
     return alarmPlaces[alarmAt] && alarmRect(ui, alarm, alarmPlaces[alarmAt]!);
   };
 
+  const healthWatch = createHealthWatch(),
+    healthNow = () =>
+      healthWatch(
+        state.hasActor && state.vitals?.state !== "dead"
+          ? state.vitals
+          : undefined,
+        performance.now(),
+      );
+  /** The slow beat of the missile sign goes on over a window. */
+  const beatAlarm = () => {
+    const alarm = incoming();
+    if (alarm && (alarmBeat() !== lastBeat || alarmPlace(alarm) !== alarmAt))
+      ui.repaint(ALARM, 50);
+    lastBeat = alarmBeat();
+    return alarm;
+  };
+  /** The ship window is painted twice a second. A warning does not wait for that. */
+  const alertsRevision = () => {
+    const shout = warned(),
+      { suitWarning: suit, contextNotice: cue } = state;
+    return [
+      beatAlarm()?.text,
+      healthNow()?.message.title,
+      shout && shout.tone + shout.text + Math.ceil((shout.leftMs ?? 0) / 1000),
+      suit && suit.reason + suit.danger,
+      ...[state.error, state.stationAttackReport?.id, securitySays()],
+      ...[cue?.title, cue?.short, wayRevision(ui, state.stationNotice)],
+    ].join(";");
+  };
   ui.frameRevision = () => {
     if (ui.phone) ui.phonePage = !!(windowOpen() || talking());
     ui.worldMoved();
     actions.eachFrame?.();
+    healthNow();
     helmAim = undefined;
     overlay = undefined;
     tracked = undefined;
@@ -2195,7 +2289,7 @@ export function createGameUI(
     const revision = flightInfo.revision(state);
     const networkRevision = networkInfo.revision(state);
     if (networkRevision) return networkRevision;
-    if (revision) return revision;
+    if (revision) return revision + alertsRevision();
     if (factions.open || skills.open) return "";
     if (tactical.open)
       return tactical.revision() + targetRevision(targetView());
@@ -2230,10 +2324,7 @@ export function createGameUI(
       level = noticeMeterLevel(noticed);
     // Its words change the picture, its time only the ring around the eye.
     if (level !== lastLevel) ui.repaint(WATCHED, 50);
-    const alarm = incoming();
-    if (alarm && (alarmBeat() !== lastBeat || alarmPlace(alarm) !== alarmAt))
-      ui.repaint(ALARM, 50);
-    lastBeat = alarmBeat();
+    beatAlarm();
     lastLevel = level;
     const cue =
       (chat?.update() ?? "") +
@@ -2597,7 +2688,7 @@ export function createGameUI(
           character: bag ? () => inventory?.toggle("character") : undefined,
           skills: progressState() ? skills.show : undefined,
           ship: hasShipSystems()
-            ? () => actions.openService?.("ship-systems")
+            ? openShip
             : shipServices(state.vesselServices ?? []).length
               ? () => openMenu("Ship")
               : undefined,
@@ -2637,13 +2728,11 @@ export function createGameUI(
           run: fromMenu(action),
         })),
       ...command(
-        ...(["ship-systems", "Ship systems", "gauge"] as const),
-        hasShipSystems()
-          ? () => actions.openService?.("ship-systems")
-          : undefined,
+        ...(["ship", "Ship", "ship"] as const),
+        hasShipSystems() && state.flightTelemetry ? openShip : undefined,
       ),
       {
-        ...{ id: "open-ship", label: "Ship", icon: "ship" },
+        ...{ id: "open-ship-services", label: "Services", icon: "crate" },
         run: () => systemMenu.show("Ship"),
       },
       ...command(
@@ -2752,6 +2841,7 @@ export function createGameUI(
         rearm: (systemMenu.page === "Ship" && rearmState()) || undefined,
         sendRearm: !state.pending && actions.rearmShip ? sendRearm : undefined,
         visiting: !!state.stationAboard,
+        own: !!state.ownsShip,
         draft: shipDraft,
         setDraft(value) {
           shipDraft = value;
@@ -2906,7 +2996,10 @@ export function createGameUI(
           : state.connected
             ? state.status.charAt(0).toUpperCase() + state.status.slice(1)
             : "No connection",
-      error: messagesCover() && !columnSays() ? undefined : state.error,
+      error:
+        messagesCover() && !columnSays() && !flightInfo.open
+          ? undefined
+          : state.error,
       dismissError: actions.dismiss,
       page: columnSays() ? pageWords() : undefined,
       suit: connected && suitWarning ? suitMessage(suitWarning) : undefined,
@@ -2932,6 +3025,7 @@ export function createGameUI(
                 id: "station-attack-map",
                 label: attack.place.gate ? "Map to gate" : "Map",
                 run() {
+                  if (flightInfo.open) flightInfo.close();
                   tactical.show(state, { ...attack.place!, across: 1000 });
                   if (tactical.open)
                     currentActions.readStationAttack?.(attack.id);
@@ -3202,6 +3296,62 @@ export function createGameUI(
       over: (left: number) => rects.some((r) => r.x + r.w + 8 > left),
     };
   };
+  /** Over a window that has the screen: what presses, each with its button. Returns where the window
+   * may begin. */
+  const drawAlerts = (at: Pick<Rect, "x" | "y" | "w">): number => {
+    const health = healthNow(),
+      shout = warned(),
+      notice = state.stationNotice,
+      way = wayShown(ui, notice),
+      said = messagesNow().filter(presses),
+      { lines, signs } = messagesShown(ui, said, false, said.length),
+      line =
+        (m: Message, options?: Parameters<typeof drawMessageLine>[3]) =>
+        (cell: Parameters<AlertCell>[0]) =>
+          (options ? drawMessageLine : drawMessage)(ui, cell, m, options);
+    if (health?.leftMs) ui.wake(health.leftMs);
+    // What was folded away keeps its sign, beside the first row.
+    let x = at.x;
+    for (const m of signs) {
+      const h = ui.pointerType === "touch" ? 44 : 34;
+      drawMessageSign(ui, { x, y: at.y, w: 40, h }, m);
+      x += 46;
+    }
+    const cells: AlertCell[] = [
+      ...(incoming()
+        ? [
+            ({ x, y, w }: Parameters<AlertCell>[0]) =>
+              showAlarm({ x: x + w / 2, y, most: w })!,
+          ]
+        : []),
+      ...(shout
+        ? [
+            ({ x, y, w: free }: Parameters<AlertCell>[0]) => {
+              const w = Math.min(470, free),
+                r = { x: x + (free - w) / 2, y, w, h: WARNING_H };
+              drawWarning(ui, r, shout);
+              return r;
+            },
+          ]
+        : []),
+      ...(health ? [line(health.message, {})] : []),
+      ...lines.map((m) => line(m)),
+      ...(way?.danger && notice
+        ? [
+            line(wayMessage(way), {
+              ...{ id: WAY_LINE, press: "fold" },
+              hide: () => dismissWay(ui, notice),
+            }),
+          ]
+        : []),
+    ];
+    const end = drawAlertStrip(
+      { ...at, x, w: at.x + at.w - x },
+      cells,
+      ui.height,
+    );
+    return signs.length ? Math.max(end, at.y + 52) : end;
+  };
   /** A window or a conversation has its errors itself, or in a banner over it. */
   const messagesCover = () =>
     ui.modal ||
@@ -3263,12 +3413,11 @@ export function createGameUI(
     if (kitGallery.draw()) return;
     const service = currentActions.readService?.();
     lastService = service;
-    if (service) {
+    if (service && !skills.open) {
       tactical.close();
       if (flightInfo.open) flightInfo.close();
       if (networkInfo.open) networkInfo.close();
       if (factions.open) factions.close();
-      if (skills.open) skills.close();
       ui.modal = true;
       drawBeside(service.glass);
       service.draw(ui);
@@ -3292,7 +3441,22 @@ export function createGameUI(
       }
       skills.close();
     }
-    if (networkInfo.draw() || flightInfo.draw(state)) return;
+    if (networkInfo.draw()) return;
+    if (flightInfo.open) {
+      // The ship needs the height, so the window lies over the job.
+      const alone =
+        flightInfo.covers ||
+        !columnSays() ||
+        // Beside a window the column has room for two.
+        messagesNow().filter(presses).length + (warned() ? 1 : 0) > 2;
+      if (alone) setWorkArea(ui, undefined);
+      else {
+        drawBeside(true);
+        // Over the window, where the row of windows was.
+        showAlarm({ x: ui.width / 2, y: 18 });
+      }
+      if (flightInfo.draw(state, alone ? drawAlerts : undefined)) return;
+    }
     if (own(() => tactical.draw(state))) {
       if (!ui.phone && targetShown())
         own(() => objectDetails?.draw(state.objectDetails, state.pending));
@@ -5600,6 +5764,7 @@ export function createGameUI(
       disconnectControls();
       inventory?.dispose();
       objectDetails?.dispose();
+      flightInfo.close();
       networkInfo.close();
       clearTimeout(graphicsTimer);
       stopIdleInput?.();

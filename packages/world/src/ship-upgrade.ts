@@ -215,6 +215,8 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["shipPieceShed", "shipId"],
   ["scrapPending", "shipId"],
   ["shipSalvageBeam", "shipId"],
+  ["salvageIntake", "shipId"],
+  ["salvageDoor", "shipId"],
   ["shipSalvageDrone", "shipId"],
   ["shipSystemsState", "shipId"],
   ["shipSystemsDirty", "shipId"],
@@ -327,6 +329,7 @@ export const UPGRADE_KEPT_SHIP_TABLES = [
 
 /** Cold instance customization and placed cargo are retained only after target geometry qualification. */
 export const UPGRADE_QUALIFIED_SHIP_TABLES = [
+  "salvageContainer",
   "shipFurnishingState",
   "shipCargoContainer",
 ] as const satisfies readonly (keyof Db)[];
@@ -869,7 +872,19 @@ export function planPrefabUpgrade(
   if (berth && berth.phase !== "docked")
     refuse("the ship is on its way into or out of a berth");
   for (const table of WAIT_FOR)
-    if (rowsWhere(ctx.db, table, (r) => r.shipId === S).length)
+    if (
+      rowsWhere(
+        ctx.db,
+        table,
+        (r) =>
+          r.shipId === S &&
+          // A routed load is still an intact space pile. Rebuilding drops the claim and cycle.
+          !(
+            table === "shipSalvageBeam" &&
+            ctx.db.salvageIntake.salvageId.find(String(r.salvageId))
+          ),
+      ).length
+    )
       refuse("scrap is on its way out of or into the ship; try again shortly");
   for (const slot of ctx.db.shipMountSlot.by_ship.filter(S))
     if (
@@ -1268,7 +1283,13 @@ export function planPrefabUpgrade(
   const nestedOfPlacedCargo = new Set(
     placedCargo.flatMap((c) => c.nestedContainerIds),
   );
+  const parcels = new Map(
+    [...ctx.db.salvageContainer.by_ship.filter(S)]
+      .filter((p) => p.id.startsWith("floor:"))
+      .map((p) => [p.containerId, p]),
+  );
   const groundDrops: {
+    parcelId?: string;
     containerId: string;
     itemIds: string[];
     fromM: Point;
@@ -1300,10 +1321,12 @@ export function planPrefabUpgrade(
     const ground = [...ctx.db.storageBinding.iter()].find(
       (b) => b.containerId === c.id && b.placementId.startsWith("ground:"),
     );
-    if (ground) {
+    const parcel = parcels.get(c.id);
+    if (ground || parcel) {
       const from: Point = [c.localX, c.localY];
       const keep = standable(from);
       groundDrops.push({
+        ...(parcel ? { parcelId: parcel.id } : {}),
         containerId: c.id,
         itemIds: [...ctx.db.inventoryItem.iter()]
           .filter((i) => i.containerId === c.id)
@@ -1613,6 +1636,11 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
   const sequence = { next: 0 };
   const mapBefore = archiveJson(mapRowCounts(ctx.db));
   const inventoryBefore = shipInventory(ctx, S);
+  const transfers = new Map(
+    [...ctx.db.salvageIntake.by_ship.filter(S)]
+      .filter((r) => r.salvageId.startsWith("floor:"))
+      .map((r) => [r.salvageId, r]),
+  );
   const flightIdentityBySource = new Map(
     [...ctx.db.constructionFlightFitting.by_ship.filter(S)].map((row) => [
       row.sourceDeviceId,
@@ -1964,6 +1992,20 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
     }
   }
   for (const g of plan.summary.groundDrops) {
+    if (g.parcelId) {
+      const pile = ctx.db.salvageContainer.id.find(g.parcelId)!;
+      archiveRow(ctx.db, op, sequence, "salvageContainer", "updated", pile);
+      ctx.db.salvageContainer.id.update({
+        ...pile,
+        deckId: deck.id,
+        x: g.toM[0],
+        y: g.toM[1],
+        revision: pile.revision + 1n,
+      });
+      // Replan the indoor leg against the replacement deck at the next step.
+      const job = transfers.get(g.parcelId);
+      if (job) ctx.db.salvageIntake.insert(job);
+    }
     if (!g.moved) continue;
     const container = ctx.db.inventoryContainer.id.find(g.containerId)!;
     archiveRow(

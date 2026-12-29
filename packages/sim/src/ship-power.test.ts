@@ -9,7 +9,11 @@ import {
 } from "./ship-power";
 import { compilePrefabShipSystems } from "./prefab-ship-systems";
 import { POWER_CLASSES, powerClassOf } from "./ship-systems";
-import { prefabById } from "@sidereal/content/prefabs";
+import {
+  prefabById,
+  PREFAB_SHIPS,
+  SHIP_PLANS,
+} from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 const device = (id: string, patch: Partial<PowerDevice> = {}): PowerDevice => ({
   id,
@@ -260,7 +264,15 @@ test("a ship at rest keeps its rooms and lets its guns stand by (#1220)", () => 
         .filter((d) => d.generationW === 0 && d.priority === priority)
         .reduce((sum, d) => sum + d.demandW, 0) / 1000;
   expect(kw(rest, 0)).toBe(kw(devices, 0));
-  expect(kw(rest, 5)).toBeLessThan(kw(devices, 5) / 4);
+  expect(
+    kw(
+      rest.filter((d) => !d.pulseJ),
+      5,
+    ),
+  ).toBeLessThan(kw(devices, 5) / 4);
+  expect(rest.filter((d) => d.pulseJ).every((d) => d.demandW > d.idleW)).toBe(
+    true,
+  );
 });
 
 test("a ship short of power goes dark in three steps, flight and air last (#337)", () => {
@@ -282,6 +294,8 @@ test("a ship short of power goes dark in three steps, flight and air last (#337)
       [...all, device("store", { capacityJ: 1e12, dischargeW: watts })],
       [island("store", ...all.map((d) => d.id))],
       [state("store", 1e11)],
+      POWER_STEP_SECONDS,
+      1, // Test each priority boundary at the full rated load.
     );
     return POWER_CLASSES.filter((step) =>
       all.some(
@@ -296,3 +310,115 @@ test("a ship short of power goes dark in three steps, flight and air last (#337)
   expect(dark(flight! + 1)).toEqual(["comfort", "production"]);
   expect(dark(flight! / 2)).toEqual(["comfort", "production", "flight"]);
 });
+
+test("only the peak spends the bank and a reduced fallback setting leaves spare generation for refill", () => {
+  const bank = { ...battery, id: "cap", reserve: true };
+  const gun = device("gun", {
+    priority: 5,
+    demandW: 8000,
+    idleW: 1000,
+    mountW: 1000,
+    peakW: 6000,
+  });
+  const solve = (charge?: number, cells = 10000) => {
+    const devices = [
+      reactor,
+      battery,
+      gun,
+      ...(charge === undefined ? [] : [bank]),
+    ];
+    const result = stepPower(
+      devices,
+      [island(...devices.map((d) => d.id))],
+      [
+        state("reactor", 0, true),
+        state("battery", cells),
+        state("cap", charge),
+      ],
+      POWER_STEP_SECONDS,
+      0.8,
+    );
+    conserved(result);
+    expect(result.supply.gun).toBe(1);
+    expect(result.networks[0].brownout).toBe(false);
+    return {
+      battery: result.devices.find((d) => d.id === "battery")!.energyJ,
+      cap: result.devices.find((d) => d.id === "cap")?.energyJ,
+      limited: result.limitedW?.gun,
+    };
+  };
+  expect(solve(500)).toEqual({ battery: 10000, cap: 200, limited: undefined });
+  expect(solve(40)).toEqual({ battery: 10000, cap: 0, limited: 6800 });
+  expect(solve(0)).toEqual({ battery: 10000, cap: 50, limited: 6800 });
+  expect(solve(0, 0).limited).toBe(6800);
+  expect(solve()).toEqual({
+    battery: 10000,
+    cap: undefined,
+    limited: undefined,
+  });
+});
+
+test("a bank never costs a design shots or shield recovery over a minute of combat", () => {
+  const { revision } = defaultPrefabComponentCatalog();
+  let tested = 0;
+  for (const plan of [...PREFAB_SHIPS, ...SHIP_PLANS]) {
+    const { input, report } = compilePrefabShipSystems(plan, revision);
+    const combat = powerDevices(input, "combat");
+    if (!combat.some((d) => d.reserve)) continue;
+    tested++;
+    function minute(banked: boolean) {
+      const devices = combat
+        .filter((d) => banked || !d.reserve)
+        .map((d) => ({ ...d }));
+      const ids = new Set(devices.map((d) => d.id));
+      const networks = report.networks.map((n) => ({
+        channel: n.channel,
+        members: n.members.filter((id) => ids.has(id)),
+      }));
+      let states = devices.map((d) =>
+        state(d.id, d.capacityJ, d.generationW > 0),
+      );
+      // Fire as soon as a pulse is paid for, with the shield always recovering.
+      const loads = devices
+        .filter((d) => d.pulseJ || d.recovery)
+        .map((d) => ({
+          d,
+          rated: d.demandW,
+          held: d.idleW + (d.mountW ?? 0),
+          joules: 0,
+          shots: 0,
+        }));
+      for (let tick = 0; tick < 60 / POWER_STEP_SECONDS; tick++) {
+        for (const { d, rated, held, joules } of loads)
+          if (d.pulseJ)
+            d.demandW = Math.min(
+              rated,
+              held + (d.pulseJ - joules) / POWER_STEP_SECONDS,
+            );
+        const result = stepPower(devices, networks, states);
+        states = result.devices;
+        for (const load of loads) {
+          const { d, held } = load;
+          const draw = result.limitedW?.[d.id] ?? d.demandW;
+          load.joules +=
+            Math.max(0, draw * (result.supply[d.id] ?? 0) - held) *
+            POWER_STEP_SECONDS;
+          if (d.pulseJ && load.joules + 1e-6 >= d.pulseJ) {
+            load.shots++;
+            load.joules = 0;
+          }
+        }
+      }
+      return new Map(
+        loads.map(({ d, shots, joules }) => [
+          d.id,
+          d.recovery ? joules : shots,
+        ]),
+      );
+    }
+    const bank = minute(true);
+    for (const [id, amount] of minute(false))
+      expect(bank.get(id), plan.id + " " + id).toBeGreaterThanOrEqual(amount);
+  }
+  expect(tested).toBeGreaterThan(0);
+}, 30000);

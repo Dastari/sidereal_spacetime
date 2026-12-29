@@ -2,6 +2,7 @@ import { actionText } from "@sidereal/canvas-ui/kit";
 import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
 import { storageName } from "@sidereal/content/furniture-names";
 import {
+  canisterPlaceOf,
   prefabCargoSockets,
   storagePlaceDesign,
 } from "@sidereal/sim/prefab-cargo-sockets";
@@ -66,7 +67,9 @@ export function prefabStorageSocketKey(
     ship.furnishings,
   ).find((o) => PREFAB_OBJECT_PREFIX + o.id === selectedId);
   let key: string | undefined;
-  if (object?.kind === "component")
+  // Only tanks have a storage mount. Planning an entire deck (including
+  // every wall holder) is particularly expensive on the first inspection.
+  if (object?.kind === "component" && canisterPlaceOf(object.componentId))
     key = prefabCargoSockets(ship.doc, 0, ship.catalog).find(
       (s) => s.mountId === object.sourceId,
     )?.key;

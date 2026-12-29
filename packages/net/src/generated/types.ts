@@ -913,8 +913,15 @@ export const ChatLine = __t.object("ChatLine", {
   own: __t.bool(),
   body: __t.string(),
   speaker: __t.string(),
+  linksJson: __t.string(),
 });
 export type ChatLine = __Infer<typeof ChatLine>;
+
+export const ChatLinksRow = __t.object("ChatLinksRow", {
+  id: __t.string(),
+  linksJson: __t.string(),
+});
+export type ChatLinksRow = __Infer<typeof ChatLinksRow>;
 
 export const ChatRow = __t.object("ChatRow", {
   id: __t.string(),
@@ -3713,6 +3720,9 @@ export type OwnCharacters = __Infer<typeof OwnCharacters>;
 export const OwnChat = __t.object("OwnChat", {});
 export type OwnChat = __Infer<typeof OwnChat>;
 
+export const OwnChatLinks = __t.object("OwnChatLinks", {});
+export type OwnChatLinks = __Infer<typeof OwnChatLinks>;
+
 export const OwnCombat = __t.object("OwnCombat", {});
 export type OwnCombat = __Infer<typeof OwnCombat>;
 
@@ -5235,6 +5245,16 @@ export const SalvageContainer = __t.object("SalvageContainer", {
 });
 export type SalvageContainer = __Infer<typeof SalvageContainer>;
 
+export const SalvageDoor = __t.object("SalvageDoor", {
+  key: __t.string(),
+  shipId: __t.string(),
+  doorId: __t.string(),
+  controllerId: __t.string(),
+  revision: __t.u64(),
+  closeMicros: __t.u64(),
+});
+export type SalvageDoor = __Infer<typeof SalvageDoor>;
+
 export const SalvageExpiryCursor = __t.object("SalvageExpiryCursor", {
   id: __t.u32(),
   skipCount: __t.u64(),
@@ -5246,6 +5266,20 @@ export const SalvageExpirySchedule = __t.object("SalvageExpirySchedule", {
   expiresMicros: __t.u64(),
 });
 export type SalvageExpirySchedule = __Infer<typeof SalvageExpirySchedule>;
+
+export const SalvageIntake = __t.object("SalvageIntake", {
+  salvageId: __t.string(),
+  shipId: __t.string(),
+  revision: __t.u64(),
+  characterId: __t.string(),
+  doorId: __t.string(),
+  startMicros: __t.u64(),
+  endMicros: __t.u64(),
+  path: __t.string(),
+  notice: __t.string(),
+  transfer: __t.string(),
+});
+export type SalvageIntake = __Infer<typeof SalvageIntake>;
 
 export const SalvageReceipt = __t.object("SalvageReceipt", {
   key: __t.string(),
@@ -9364,6 +9398,9 @@ export const VisibleSalvageContainerStatus = __t.object("VisibleSalvageContainer
   pullSeconds: __t.f64(),
   oreRock: __t.string(),
   looseKg: __t.f64(),
+  pullPath: __t.string(),
+  pullStartMicros: __t.u64(),
+  pullNotice: __t.string(),
 });
 export type VisibleSalvageContainerStatus = __Infer<typeof VisibleSalvageContainerStatus>;
 

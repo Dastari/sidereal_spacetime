@@ -221,7 +221,10 @@ export function compileStationPower(
   const devices = (mode: ShipSystemsMode) => {
     let list = byMode.get(mode);
     if (!list)
-      byMode.set(mode, (list = [...powerDevices(input, mode), ...loads]));
+      byMode.set(
+        mode,
+        (list = [...powerDevices(input, mode, "station"), ...loads]),
+      );
     return list;
   };
   const drawing = devices("combat").filter(({ demandW }) => demandW > 0);

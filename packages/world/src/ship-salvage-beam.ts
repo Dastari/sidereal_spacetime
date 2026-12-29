@@ -1,3 +1,10 @@
+import {
+  advanceIntake,
+  deliverFreight,
+  dropIntake,
+  startIntake,
+  routePile,
+} from "./salvage-intake";
 import { mayAboard } from "./ship-crew-access";
 /**
  * The tractor projector of a ship brings a pile into its hold (#981). The way takes a few seconds,
@@ -137,17 +144,31 @@ export function collectSalvage(
     const no = idle(ctx, shipId, id);
     if (no) why = no;
     else if (busy.has(id)) why = "The beam still has something";
-    else if (hullBetween(ctx, pose.systemId, { x, y }, pile, shipId))
+    else if (
+      !routePile(salvageId) &&
+      hullBetween(ctx, pose.systemId, { x, y }, pile, shipId)
+    )
       why = "A hull is in the way";
     else {
       const micros = Math.round((EXTRA_S + apart / SPEED_MS) * 1e6);
+      const endMicros = routePile(salvageId)
+        ? startIntake(
+            ctx,
+            { shipId, salvageId, mountId: id, characterId: actor.id },
+            binding,
+            pose,
+            pile,
+            at,
+          )
+        : now + BigInt(micros);
+      if (typeof endMicros === "string") return fail(endMicros);
       beams.insert({
         salvageId,
         shipId,
         mountId: id,
         characterId: actor.id,
         startMicros: now,
-        endMicros: now + BigInt(micros),
+        endMicros,
       });
       return;
     }
@@ -159,10 +180,13 @@ export function collectSalvage(
 export function stepShipSalvageBeams(ctx: Context) {
   const now = ctx.timestamp.microsSinceUnixEpoch,
     beams = ctx.db.shipSalvageBeam;
-  let left = ITEMS_PER_STEP;
+  let left = ITEMS_PER_STEP - deliverFreight(ctx, ITEMS_PER_STEP);
   for (const beam of [...beams.iter()]) {
     const { salvageId, shipId, mountId } = beam,
-      end = () => beams.salvageId.delete(salvageId),
+      end = () => {
+        dropIntake(ctx, salvageId);
+        beams.salvageId.delete(salvageId);
+      },
       binding = shipPrefabBinding(ctx.db, shipId),
       pose = shipMotionOf(ctx.db, shipId),
       pile = ctx.db.salvageContainer.id.find(salvageId),
@@ -195,6 +219,14 @@ export function stepShipSalvageBeams(ctx: Context) {
       end();
       continue;
     }
+    const route = ctx.db.salvageIntake?.salvageId.find(salvageId);
+    let crateId: string | undefined;
+    if (route) {
+      const result = advanceIntake(ctx, route, binding, pose);
+      if (result === "drop" || result === "landed") end();
+      if (typeof result === "object") crateId = result.crateId;
+      else if (result !== "ready") continue;
+    }
     if (beam.endMicros > now || left <= 0) continue;
     const { moved, done } = collectPile(
       ctx,
@@ -205,6 +237,7 @@ export function stepShipSalvageBeams(ctx: Context) {
         actorId: beam.characterId,
       },
       left,
+      crateId,
     );
     left -= moved;
     if (!done) continue;

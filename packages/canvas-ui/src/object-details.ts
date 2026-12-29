@@ -1010,6 +1010,10 @@ export function createObjectDetailsUI(
         scroll.offset = room ? 0 : contentH + PAD;
       listed = listing;
       seen = { ...body, h: pinned ? space : r.h - head - bottom };
+      // Reserve the gutter on the first draw. Otherwise the facts and
+      // picture change width and the entire window is sent a second time.
+      if (!scroll.limit && contentH > seen.h && (pinned || !footerH))
+        scroll.limit = Math.ceil(contentH - seen.h);
       scrollView(
         ui,
         "object-details",
