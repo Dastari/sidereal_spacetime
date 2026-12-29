@@ -17,6 +17,7 @@ import {
   type LampWall,
 } from "../lamp-walls";
 import type { MeshRole } from "../mesh-roles";
+import { BEVELS, facesOf, plateBorders } from "../surface/piece-faces";
 import { drawLayers, type DrawnLayers, type StructureHole } from "./draw";
 import { PLAIN_AT } from "./skin-map";
 import { structureDecals } from "./marks";
@@ -133,15 +134,57 @@ function cabinWeights(
   return out;
 }
 
+/** (#2969) The lists that the one surface material reads: how far a corner is from the borders of its plate, and
+ * where the bevels are. A corner between two plates becomes two, triangles keep their place. */
+function plated(part: Part) {
+  const { positions, normals, indices, spans } = part,
+    faces = facesOf(positions, normals, indices),
+    { source, plate } = faces,
+    n = source.length,
+    take = (from: readonly number[], size: number) => {
+      const out: number[] = new Array(n * size);
+      for (let i = 0; i < n; i++)
+        for (let k = 0; k < size; k++)
+          out[i * size + k] = from[source[i]! * size + k]!;
+      return out;
+    },
+    borders = new Uint16Array(n * 4),
+    edges = new Uint8Array(n);
+  let next = 0;
+  const own = spans.map((span) => {
+    // Layers follow each other and share no corners, so theirs stay together.
+    while (next < n && source[next]! < span.start) next++;
+    return { ...span, start: next };
+  });
+  const placed = take(positions, 3);
+  plateBorders(faces, placed, [1, 0, 0, 0, 1, 0, 0, 0, 1], borders, 0);
+  for (let i = 0; i < n; i++) edges[i] = plate[i] === BEVELS ? 255 : 0;
+  return {
+    part: {
+      ...part,
+      positions: placed,
+      normals: take(normals, 3),
+      uvs: take(part.uvs, 2),
+      shades: take(part.shades, 1),
+      indices: Array.from(faces.indices),
+      spans: own,
+    },
+    borders,
+    edges,
+  };
+}
+
 export interface ShipTask {
   source: StructureInput | BuiltStructure;
   origin: readonly [number, number];
   inside: boolean;
   walls: readonly LampWall[];
   decals: boolean;
+  /** Floors and walls get what the one surface material reads. */
+  surfaces?: boolean;
 }
 export function shipBuffers(
-  { source, origin, inside, decals, walls }: ShipTask,
+  { source, origin, inside, decals, walls, surfaces }: ShipTask,
   holes?: readonly StructureHole[],
   drawn?: DrawnLayers,
 ) {
@@ -228,7 +271,14 @@ export function shipBuffers(
   const lamps = inside && cabinSources(walls, origin, built.lamps);
 
   const packed = new Map(
-    [...parts].map(([key, part]) => {
+    [...parts].map(([key, drawnPart]) => {
+      const plates =
+          surfaces &&
+          inside &&
+          (drawnPart.kind === "floor" || drawnPart.kind === "walls")
+            ? plated(drawnPart)
+            : undefined,
+        part = plates?.part ?? drawnPart;
       const {
         kind,
         positions,
@@ -260,6 +310,8 @@ export function shipBuffers(
           shades: Float64Array.from(shades),
           uvs: Float32Array.from(uvs),
           weights,
+          borders: plates?.borders,
+          edges: plates?.edges,
         },
       ] as const;
     }),

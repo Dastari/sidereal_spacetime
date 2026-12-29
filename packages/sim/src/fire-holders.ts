@@ -20,6 +20,9 @@ const SEEN = { aft: 0, port: 1, starboard: 5, fore: 6 };
 export function fireHolders(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
+  /** Only those in the room of the helm or the reactor itself: a guest who knows but some rooms
+   * finds the same ones. */
+  own = false,
 ) {
   const out: PrefabCargoSocket[] = [];
   const interior = deriveInterior(doc, 0, catalog),
@@ -104,9 +107,10 @@ export function fireHolders(
         )
       )
         continue;
-      const clear = (d: number, r: number) =>
+      const clear = (d: number, r: number, inside = false) =>
         parts.every(
           (p) =>
+            (inside && p.room !== room.id) ||
             p.view === "flight" ||
             p.min[2] > 1.9 ||
             p.max[2] < 0.25 ||
@@ -148,8 +152,8 @@ export function fireHolders(
           ),
         ),
       });
-      // Prefer a full metre to turn around with the cylinder.
-      if (!compact && !clear(0.86, 0.56)) tight.add(candidates.at(-1)!);
+      // Prefer a full metre to turn around with the cylinder. What stands behind a wall is not in the way.
+      if (!compact && !clear(0.86, 0.56, true)) tight.add(candidates.at(-1)!);
     }
   }
   for (const key of ["helm", "engine"]) {
@@ -191,7 +195,8 @@ export function fireHolders(
             ),
           ),
       );
-    if (best) out.push({ ...best, key: key + "/" + FIRE_HOLDER });
+    if (best && (!own || best.room === target?.room))
+      out.push({ ...best, key: key + "/" + FIRE_HOLDER });
   }
   return out;
 }

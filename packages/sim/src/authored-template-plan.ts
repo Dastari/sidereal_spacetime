@@ -1204,7 +1204,10 @@ export function compileAuthoredTemplatePlan(
       const w = interior.partitions[i],
         half = w.type === "wall.half",
         glazed = w.type === "wall.glazed" || w.type === "window";
-      const { start, end } = spans.get(w)!;
+      const span = spans.get(w);
+      // It lies on another wall, which is drawn.
+      if (!span) continue;
+      const { start, end } = span;
       const u = unit(w.a, w.b);
       const from: Pt = [w.a[0] + u[0] * start, w.a[1] + u[1] * start];
       const to: Pt = [w.b[0] - u[0] * end, w.b[1] - u[1] * end];

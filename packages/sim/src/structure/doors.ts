@@ -1,5 +1,5 @@
 /** Doors between rooms, and those that lead outside. */
-import { TEXELS, type Pt2 } from "./layers";
+import { TEXELS } from "./layers";
 import {
   type StructureDoor,
   type StructureInput,
@@ -14,11 +14,12 @@ export function doorway(
   door: StructureDoor,
   { floor, wall, doorsOpen = 0.55 }: StructureInput,
   works: (room: string | null) => boolean,
-  /** Is there a post at this end of the door? */
-  posts: (p: Pt2) => boolean,
+  /** So much a post or the hull takes at both ends. */
+  [first, last]: Range,
 ) {
   const w = lengthOf(door.a, door.b) * TEXELS,
-    jamb = w > 16 ? 6 : 2;
+    // Both sides of a door are alike, also where only one of them has a post.
+    jamb = Math.max(w > 16 ? 6 : 2, first, last);
   // Over the way through lies a beam with a lamp: one finds every door from above.
   {
     const room = door.rooms[0] ?? door.rooms[1]!,
@@ -51,10 +52,15 @@ export function doorway(
   ] as const) {
     const room = door.rooms[side] ?? door.rooms[1 - side]!,
       pen = new Pen(out, room, frame, `door:${door.id}`),
-      lamp = works(room) ? "emit_b" : "emit_a";
+      lamp = works(room) ? "emit_b" : "emit_a",
+      [near, far] = side ? [last, first] : [first, last],
+      // Beside a post there is less room: sign and lamp move together, clear of it.
+      tight = Math.max(near, far) > 1,
+      from = tight ? 0.7 : 1,
+      sign: Range = tight ? [near + 0.2, near + 1.7] : [1, 4];
     for (const [a, b, inner] of [
-      [posts(side ? door.b : door.a) ? 2 : 0, jamb, 1],
-      [w - jamb, posts(side ? door.a : door.b) ? w - 2 : w, -1],
+      [near, jamb, 1],
+      [w - jamb, w - far, -1],
     ] as const) {
       pen.box(
         "door.jamb",
@@ -68,7 +74,7 @@ export function doorway(
         { soft: EDGE, skip: "<", hide: [0] },
       );
       if (jamb < 6) continue;
-      const m = inner > 0 ? b - 2 : a + 1;
+      const m = inner > 0 ? b - 1 - from : a + from;
       // One line of light on each side, and a plate for the sign.
       pen.box(
         "door.line",
@@ -88,7 +94,7 @@ export function doorway(
         "paint",
         "dark",
         "across",
-        [1, 4],
+        sign,
         [2, 2.3],
         [wall - 12, wall - 7],
         { skip: "<", soft: [0.3, 0.2] },
@@ -98,7 +104,7 @@ export function doorway(
         "paint",
         lamp,
         "across",
-        [1.7, 3.3],
+        tight ? [sign[0] + 0.35, sign[1] - 0.35] : [1.7, 3.3],
         [2.3, 2.4],
         [wall - 10, wall - 9],
         { skip: "<" },
@@ -109,7 +115,7 @@ export function doorway(
       "paint",
       "metal",
       "up",
-      [0.1, w - 0.1],
+      [Math.max(0, near) + 0.1, w - Math.max(0, far) - 0.1],
       [0, 3],
       [floor, floor + 0.3],
       { soft: [0.3, 0.2], skip: "<", shade: 0.8, hide: [0] },

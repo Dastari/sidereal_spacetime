@@ -5,6 +5,7 @@ import {
   stationDeckId,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
+import { stationHolders } from "@sidereal/sim/station-holders";
 import {
   EXTINGUISHER,
   FIRE_HOLDER,
@@ -16,71 +17,6 @@ import { itemDefinitions } from "./item-definitions";
 import { stationSight, type StationPlace } from "./station-visit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
-type Spot = {
-  deck: number;
-  roomId: string;
-  x: number;
-  y: number;
-  dx: number;
-  dy: number;
-};
-const saved = new WeakMap<CompiledStation, Spot[]>();
-/** Two different public rooms if possible. Avoid the ends of a wall
- * (jambs, door leaves and corners) and the footprints of fixtures. */
-export function stationHolders(station: CompiledStation) {
-  const known = saved.get(station);
-  if (known) return known;
-  const spots: Spot[] = [];
-  for (const floor of station.decks.values()) {
-    for (const wall of floor.walls) {
-      if (wall.glass || (wall.kind !== "wall" && wall.kind !== "hull"))
-        continue;
-      const [ax, ay] = wall.a,
-        [bx, by] = wall.b,
-        length = Math.hypot(bx - ax, by - ay);
-      for (const [index, roomId] of wall.rooms.entries()) {
-        const room = roomId && station.rooms.get(roomId);
-        if (
-          !room ||
-          room.kind !== "room" ||
-          room.access !== "public" ||
-          room.secret ||
-          room.area === "restricted" ||
-          room.area === "private" ||
-          spots.some((s) => s.roomId === room.id)
-        )
-          continue;
-        const sign = index ? -1 : 1,
-          dx = (sign * (ay - by)) / length,
-          dy = (sign * (bx - ax)) / length;
-        for (let along = 1.25; along <= length - 1.25; along += 1) {
-          const x = ax + ((bx - ax) * along) / length + dx * 0.125,
-            y = ay + ((by - ay) * along) / length + dy * 0.125;
-          if (station.roomAt(floor.deck, x + dx, y + dy)?.id !== room.id)
-            continue;
-          if (
-            [...floor.blockers, ...floor.links].some(
-              (b) =>
-                b.room === room.id &&
-                b.polygon.some((p) => p[0] > x - 1.25) &&
-                b.polygon.some((p) => p[0] < x + 1.25) &&
-                b.polygon.some((p) => p[1] > y - 1.25) &&
-                b.polygon.some((p) => p[1] < y + 1.25),
-            )
-          )
-            continue;
-          spots.push({ deck: floor.deck, roomId: room.id, x, y, dx, dy });
-          break;
-        }
-      }
-    }
-  }
-  const score = (s: Spot) =>
-    /engine|power|reactor|control|dock|hall|arrival/i.test(s.roomId) ? 1 : 0;
-  const selected = spots.sort((a, b) => score(b) - score(a)).slice(0, 2);
-  saved.set(station, selected);
-  return selected;
-}
 const key = (stationId: string, index: number) =>
   `wall:${stationId}:${index}/${FIRE_HOLDER}`;
 /** A real shared stock. Leaving and coming back never fills it. */

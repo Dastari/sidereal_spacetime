@@ -692,12 +692,14 @@ export function createCanvasEntryUI(
         const visibility = active
           ? 1
           : Math.max(0, 1 - 4 * Math.min(spot.focus, 1 - spot.focus));
+        const action = active ? "enter-world" : "stage-" + target;
+        const hot = !busy && (ui.hover === action || ui.focus === action);
         drawNamePlate(ui, plate, {
           name:
             person.name.toUpperCase() +
             (person.level === undefined ? "" : "  ·  LV " + person.level),
           detail: person.location?.toUpperCase(),
-          emphasis: spot.focus,
+          emphasis: spot.focus + (hot ? 0.4 : 0),
           opacity: spot.body * spot.shown * visibility,
         });
         const label = active ? "Play as " : "Select ";
@@ -709,7 +711,7 @@ export function createCanvasEntryUI(
             : { ...body, h: plate.y + plate.h - body.y };
         drawHologram(
           ui,
-          active ? "enter-world" : "stage-" + target,
+          action,
           hit,
           label + person.name,
           active ? enter : () => select(target),

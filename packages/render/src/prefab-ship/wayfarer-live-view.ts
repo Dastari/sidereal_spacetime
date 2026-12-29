@@ -23,6 +23,8 @@ import {
   wayfarerAccessFurnitureMatrix,
 } from "@sidereal/content/wayfarer-access-profile";
 import type { Scene } from "@babylonjs/core/scene";
+import { openSurfaces } from "../surface/open-surfaces";
+import type { ShipSurfaces } from "../surface/ship-surfaces";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
@@ -50,6 +52,7 @@ import { type ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import { moldedLightRig } from "../molded-plastic";
 import { registerLocalPbrLight } from "../pbr-light-budget";
 import { prefabFrameMatrix, prefabToShipLocal } from "./frames";
+import { authoredWallJoints } from "./authored-wall-joints";
 import { loadAuthoredStudy } from "./wayfarer-authored-study";
 import { mergeStillCasters } from "../still-casters";
 import {
@@ -191,6 +194,7 @@ export async function createWayfarerLiveView(
     Awaited<ReturnType<typeof loadAuthoredStudy>> | undefined;
   const assetRigs: ReturnType<typeof createAuthoredAssetLighting>[] = [];
   let stillCasters: ReturnType<typeof mergeStillCasters> | undefined;
+  let surfaces: ShipSurfaces | undefined;
   const allMeshes = () => [
     ...(candidate?.meshes ?? []),
     ...(flightCandidate?.meshes ?? []),
@@ -359,6 +363,7 @@ export async function createWayfarerLiveView(
     // A room prop is exported into the exact local bounds of its source. Reuse
     // every object id and accepted placement, including moves and deletions.
 
+    const joints = authoredWallJoints(instances);
     const deckPieces = study.pieces.map((piece) => {
       const original = WAYFARER_POST_APERTURES[piece.id] ?? piece;
       const local =
@@ -377,7 +382,11 @@ export async function createWayfarerLiveView(
         `${options.exteriorOnly ? "exterior" : "own"}/${LOUNGE.has(row.object) || row.object === "HULL_far_bay04_cluster" ? "lounge" : "rest"}`,
       ]),
     );
-    if (!options.exteriorOnly)
+    if (!options.exteriorOnly) {
+      const rooms = new Map(instances.map((row) => [row.object, row.room]));
+      surfaces = await openSurfaces(scene, {
+        of: (object) => rooms.get(object),
+      });
       candidate = await loadAuthoredStudy(
         scene,
         [
@@ -405,11 +414,19 @@ export async function createWayfarerLiveView(
           regionPaints: true,
           mergeFurniture: mergePaint,
           deckCoating: mergePaint ? coated : undefined,
+          surfaces,
           assetLighting,
           reuseSources: true,
-          transformGeometry: surface,
+          transformGeometry: (row, geometry, transform, name) =>
+            surface(
+              row,
+              joints.fit(row, geometry, name, transform.m),
+              transform,
+              name,
+            ),
         },
       );
+    }
     const flightInstances = [
       ...flight.instances.filter(
         (row) =>
@@ -746,6 +763,7 @@ export async function createWayfarerLiveView(
         for (const rig of assetRigs) rig.dispose();
         for (const light of lights) light.dispose();
         candidate?.dispose();
+        surfaces?.dispose();
         flightCandidate!.dispose();
         root.dispose();
       },
@@ -755,6 +773,7 @@ export async function createWayfarerLiveView(
     for (const rig of assetRigs) rig.dispose();
     for (const light of lights) light.dispose();
     candidate?.dispose();
+    surfaces?.dispose();
     flightCandidate?.dispose();
     root.dispose();
     throw error;

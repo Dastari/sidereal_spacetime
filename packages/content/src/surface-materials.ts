@@ -284,6 +284,14 @@ const list = [
     ...{ depthM: 0, wear: 0, porous: 0.6, frost: 1, under: same(0.8) },
     ...{ sound: "leaf", kgM2: 2, floor: true },
   },
+  {
+    // The calm finish of cabin furniture today, on thin sheet.
+    ...{ id: "powder", label: "Powder-coated sheet, matt" },
+    ...{ ...metal, metal: 0, ior: 1.46, studio: 0.4, glint: 0.6 },
+    ...{ rough: 0.6, relief: "moulded", tileM: 0.4, slope: 0.04 },
+    ...{ wear: 0.8, rust: 0.5, dent: 0.9, under: steel },
+    ...{ hit: "crate", sound: "plate", kgM2: 8, hard: 3 },
+  },
 ] as const satisfies readonly SurfaceMaterial[];
 
 export type SurfaceMaterialId = (typeof list)[number]["id"];
