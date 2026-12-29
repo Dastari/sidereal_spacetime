@@ -706,18 +706,22 @@ export async function loadPrefabShipPresentation(
     adapt();
     // (#2969) The one material of the solid parts has few shaders. The one of a torn hull is made with them behind the
     // loading screen, and when the ship is built again in play it waits for quiet.
-    const torn = paintAhead(scene);
-    void torn.askEarly(
-      view.root
-        .getChildMeshes()
-        .filter(surfaceOf)
-        .map((mesh) => ({ mesh, role: mesh.metadata.role, coloured: true })),
-    );
-    const turns = scene.onBeforeRenderObservable.add(() => torn.step());
-    cleanups.push(() => {
-      scene.onBeforeRenderObservable.remove(turns);
-      torn.dispose();
-    });
+    const solid = view.root.getChildMeshes().filter(surfaceOf);
+    if (solid.length) {
+      const torn = paintAhead(scene);
+      void torn.askEarly(
+        solid.map((mesh) => ({
+          mesh,
+          role: mesh.metadata.role,
+          coloured: true,
+        })),
+      );
+      const turns = scene.onBeforeRenderObservable.add(() => torn.step());
+      cleanups.push(() => {
+        scene.onBeforeRenderObservable.remove(turns);
+        torn.dispose();
+      });
+    }
     const driveLights = new Map<
       TransformNode,
       ReturnType<typeof batchDriveLights>
