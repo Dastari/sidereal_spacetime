@@ -618,6 +618,30 @@ export interface RequestShipJumpDriveArgs {
   targetName: string;
 }
 
+const UNKNOWN_ROUTE = "Choose a destination you know on the map";
+
+/** A drive needs no gate power or clearance. For a jump between systems
+ * the pilot must nevertheless know a route, including its far end. */
+function knowsRoute(
+  db: ReadContext["db"],
+  pilot: Context["sender"],
+  from: string,
+  to: string,
+): boolean {
+  if (from === to) return true;
+  for (const gate of db.transitGateStructure.by_system.filter(from)) {
+    if (gate.destinationSystemId !== to) continue;
+    const end = db.transitGateStructure.gateId.find(gate.destinationGateId);
+    if (
+      end?.systemId === to &&
+      gateKnownTo(db, gate, lookOf(gate), pilot) &&
+      gateKnownTo(db, end, lookOf(end), pilot)
+    )
+      return true;
+  }
+  return false;
+}
+
 function validateTargetSystemBounds(
   db: Pick<Context["db"], "worldSystem" | "systemMapDefinition">,
   originSystemId: string,
@@ -728,6 +752,8 @@ export function startShipJump(
     fail("A destroyed ship cannot start its jump drive");
   }
 
+  if (!knowsRoute(ctx.db, actor.owner, motion.systemId, args.targetSystemId))
+    fail(UNKNOWN_ROUTE);
   validateTargetSystemBounds(
     ctx.db,
     motion.systemId,
@@ -1028,6 +1054,11 @@ export function stepShipJumpDrives(
     const pilot = preCommit
       ? pilotAtHelm(ctx, row.activePilotCharacterId, row.shipId)
       : undefined;
+    if (
+      pilot &&
+      !knowsRoute(ctx.db, pilot, motion!.systemId, row.targetSystemId)
+    )
+      arrivalBlockedReason = UNKNOWN_ROUTE;
     const stepResult = stepJumpDriveSequence(
       {
         phase: row.phase,
@@ -1306,6 +1337,10 @@ export function visibleShipJumpDrives(ctx: ReadContext) {
     const own =
       shipId === aboardShipId || (!!ship && ship.owner.isEqual(ctx.sender));
     if (!own && !isJumpDriveActivePhase(row.phase)) continue;
+    const knowsTarget =
+      own &&
+      !!row.targetSystemId &&
+      knowsRoute(ctx.db, ctx.sender, row.originSystemId, row.targetSystemId);
     out.push({
       shipId: row.shipId,
       own,
@@ -1318,8 +1353,8 @@ export function visibleShipJumpDrives(ctx: ReadContext) {
       phaseDurationMicros: row.phaseDurationMicros,
       cooldownUntilMicros: own ? row.cooldownUntilMicros : 0n,
       sequenceId: row.sequenceId,
-      targetSystemId: own ? row.targetSystemId : "",
-      targetName: own ? row.targetName : "",
+      targetSystemId: knowsTarget ? row.targetSystemId : "",
+      targetName: knowsTarget ? row.targetName : "",
       energyChargedMJ: row.energyChargedMJ,
       energyRequiredMJ: row.energyRequiredMJ,
       // Before a charge: what the drive would get, so that the pilot knows what is missing (#1208).
