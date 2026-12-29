@@ -1268,7 +1268,7 @@ async function buildWorld(
   const jumpPreparation = createJumpPreparation(
     scene,
     () => environment.prepareJump(),
-    () => jumpWaves.prepare(),
+    () => jumpWaves.prepare(antialiasing.waveTargets()),
   );
   let quietAt = Infinity,
     quietBuilt = false;

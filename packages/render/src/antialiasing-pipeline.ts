@@ -698,6 +698,14 @@ function install(
   }
   reconcile();
   return {
+    /** With a wave attached the combined scale pass splits back into capture
+     * and scale. The camera's current pass list may still show the shortcut. */
+    waveTargets() {
+      return {
+        capture: active?.first.at(-1),
+        beforeFinalPass: !!active?.last.length,
+      };
+    },
     snapshot(): AntialiasingSnapshot {
       return {
         requested: { ...requested },

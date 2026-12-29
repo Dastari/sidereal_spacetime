@@ -967,7 +967,7 @@ it("puts jump-wave, jump-sky and jump-sky-over in Babylon's WebGPU cache before 
     cache.setCullFace(1);
     cache.setBuffers(pp._vertexBuffers, pp._indexBuffer, null);
     cache.setDepthTestEnabled(false);
-    cache.setDepthWriteEnabled(false);
+    cache.setDepthWriteEnabled(true);
     cache.setCullEnabled(false);
     cache.setFrontFace(1);
     const draw: JumpDraws = {};
