@@ -38991,7 +38991,7 @@
       ]
     },
     {
-      "path": "assets/ci/lfs-freight-r090.tar.xz",
+      "path": "assets/ci/freight-r090-lfs.tar.xz",
       "bytes": 950836,
       "sha256": "4d897a3391b7f40bd9c834c7c25f4f5995a8460378e582e2685a5f9cab817531",
       "objects": [
