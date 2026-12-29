@@ -15,6 +15,7 @@ import { setMeshRole } from "../mesh-roles";
 import { useNativeShaders } from "../native-shaders";
 import { surfaceCode } from "../surface/surface-code";
 import { panePieces, type GlassKind } from "./pane-pieces";
+import { LIE_S, SWEEP_S } from "./shards";
 
 /** A pane that can break, in the metres of its ship or station: x, up, -y. */
 export interface Pane {
@@ -51,9 +52,6 @@ export interface PaneSeen {
 /** At most so many panes lie in pieces at once, and so many pieces are one pane. */
 export const PANES_DRAWN = 12;
 export const PANE_PIECES = { high: 900, low: 260 } as const;
-/** Seconds that the pieces lie on the floor before they are swept up one by one, and how long that takes. */
-export const LIE_S = 45,
-  SWEEP_S = 12;
 
 /** Half as thick as the wall under a pane, with what stands out of it. */
 const WALL_HALF_M = 0.24;
@@ -342,23 +340,6 @@ export function createBreakingPanes(
         warm.mesh.dispose(false, true);
         warm = undefined;
       });
-    },
-    /** Pieces that lie on the floor at a place, metres of the ship or station: x, up, -y. For the sound of a step. */
-    shardsAt(x: number, up: number, z: number, ms = Date.now()) {
-      for (const { now } of drawn.values()) {
-        const age = (ms - now.atMs) / 1000,
-          [dx, dz] = [x - now.middle[0], z - now.middle[2]];
-        if (
-          now.stage === "broken" &&
-          !now.weightless &&
-          age > 0.6 &&
-          age < LIE_S + SWEEP_S / 2 &&
-          Math.abs(up - now.middle[1]) < 0.5 &&
-          Math.abs(dx * now.way[0] + dz * now.way[1]) < now.half + 0.4 &&
-          Math.abs(dz * now.way[0] - dx * now.way[1]) < 1.3
-        )
-          return now.kind;
-      }
     },
     /** Broken panes are in the picture: pieces fly, or the light on them follows the eye. */
     get inSight() {

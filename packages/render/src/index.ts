@@ -255,6 +255,7 @@ import {
   type PaneNow,
   type SurfaceMark,
 } from "./surface-marks";
+export type { PaneMoment } from "./surface-marks";
 import { bodyInPicture, createSeePlayer } from "./see-player";
 import { createAppearFades } from "./appear-fade";
 import {

@@ -8425,6 +8425,7 @@ export default function App({
       },
       weaponAudio: worldSound.weaponEvent,
       surfaceDamage: damageRows.current,
+      paneAudio: worldSound.paneMoment,
       stationAudio: (moment) => {
         keepStationTime(moment.now);
         worldSound.stationMoment(moment);

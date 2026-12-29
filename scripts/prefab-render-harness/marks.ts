@@ -298,9 +298,14 @@ async function main() {
     ];
     page.__kitState = { ...page.__kitState, breakingPanes: panes };
   }
-  const seen = () =>
-    (scene as unknown as { __marks?: { rehearsing: boolean; parts: number } })
-      .__marks;
+  /** The pieces that carry marks; one that is always drawn only builds its program ahead. */
+  const seen = () => {
+    const parts = scene.meshes.filter((m) => m.metadata?.markPiece);
+    return {
+      parts: parts.length,
+      rehearsing: parts.some((m) => m.alwaysSelectAsActiveMesh),
+    };
+  };
   /** So many marks, all of them in the picture, and every program for them there. */
   async function spread(count: number) {
     const engine = scene.getEngine(),
@@ -326,7 +331,7 @@ async function main() {
     for (let i = 0, calm = 0; !count && i < 150 && calm < 12; i++) {
       page.__kit.tick(33);
       await wait(4);
-      calm = seen()?.rehearsing ? 0 : calm + 1;
+      calm = seen().rehearsing ? 0 : calm + 1;
     }
     spreads.push(marks);
     return marks.length;
@@ -355,7 +360,7 @@ async function main() {
     return {
       marks: marks.length,
       draws: engine._drawCalls?.current,
-      parts: seen()?.parts,
+      parts: seen().parts,
       programs: programs.length,
       withMarks: programs.filter(({ defines }) =>
         /SURFACE_MARKS\b/.test(defines),

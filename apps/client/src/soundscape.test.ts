@@ -319,3 +319,43 @@ it("routes only the occupied port hall, a nearby gesture and the drone that turn
   expect(play.mock.calls.map(([cue]) => cue)).toEqual(["sleeve", "drone-slew"]);
   expect(sounds.update(deck).loops).toBeUndefined();
 });
+
+it("cracks, bursts and crunches only with the marks switched on, and on the same deck", () => {
+  const play = vi.fn(),
+    audio = createGameAudio(),
+    pane = {
+      ...{ targetId: "w", kind: "window", weaponId: "pistol", x: 2, y: 0 },
+      ...{ z: 1.6, nx: 0, ny: 1, nz: 0, hits: 3, expiresMs: 0 },
+      atMs: Date.now() - 5000,
+    },
+    row = { id: "a", shipId: "ship", deckId: "deck", marks: [], panes: [pane] },
+    names = () => play.mock.calls.map(([cue]) => cue);
+  const walk = (at: string, rows = [row]) => {
+    vi.stubGlobal("location", { search: at });
+    play.mockClear();
+    const tick = createWorldSound({ ...audio, play });
+    for (let x = 0; x < 3; x += 0.25)
+      tick({ ...deck, localX: x, surfaceDamage: rows }, { cruise: false });
+    return tick;
+  };
+  try {
+    walk("");
+    expect(names()).toContain("step");
+    expect(names()).not.toContain("shards-step");
+    walk("?marks=1");
+    expect(names()).toContain("shards-step");
+    // Swept up again.
+    walk("?marks=1", [{ ...row, panes: [{ ...pane, atMs: 1 }] }]);
+    expect(names()).not.toContain("shards-step");
+    // Only cracked: nothing lies there.
+    const tick = walk("?marks=1", [{ ...row, panes: [{ ...pane, hits: 2 }] }]);
+    expect(names()).not.toContain("shards-step");
+    play.mockClear();
+    const moment = { id: "w", deckId: "deck", x: 2, y: 0, elevationM: 0 };
+    tick.paneMoment({ ...moment, sound: "pane-crack", atMs: 1 });
+    tick.paneMoment({ ...moment, sound: "pane-burst-laminated", atMs: 2 });
+    expect(names()).toEqual(["pane-crack", "pane-burst-laminated"]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

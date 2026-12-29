@@ -15,6 +15,7 @@ import {
   environmentSounds,
   handlingSounds,
   soundscapeSounds,
+  glassSounds,
   equipmentSounds,
   stellarSounds,
   stormShipSounds,
@@ -210,6 +211,7 @@ for (const [revision, keys] of [
   ["r012", environmentSounds],
   ["r013", handlingSounds],
   ["r014", soundscapeSounds],
+  ["r016", glassSounds],
 ] as const)
   for (const key of keys) shipRevision.set(key, revision);
 

@@ -1,0 +1,62 @@
+{
+  "status": "Approved by the owner with the film of marks and glass, 2026-12-29",
+  "originals": {
+    "crack": {
+      "sha256": "7e1c9353d894f1bb3d875731af266bce6ff367f961180b9e558a4095ffcb9ef9",
+      "tool": "OpenAI Sound",
+      "date": "2026-12-29",
+      "description": "A fracture running through a pane"
+    },
+    "tempered": {
+      "sha256": "8778d68d2b4f49e4c0d2cd4159b437acc43265aee5ff3232b2041f65a1e4e9b5",
+      "tool": "OpenAI Sound",
+      "date": "2026-12-29",
+      "description": "Safety glass falling apart into small cubes"
+    },
+    "laminated": {
+      "sha256": "4baa35f6495cfd2cd711bcd495b1a444985190b4baaa3a4804e0bb687b8e9cda",
+      "tool": "OpenAI Sound",
+      "date": "2026-12-29",
+      "description": "A larger sheet breaking away, with its trailing pieces"
+    },
+    "shards": {
+      "sha256": "db97e8bec5c40d1a519d967dd7c3660c981d86f32dd7a19067a90377073f888e",
+      "tool": "OpenAI Sound",
+      "date": "2026-12-29",
+      "description": "Boots on loose shards"
+    }
+  },
+  "cutting": "[original, from s, to s, low pass Hz, starts at s, gain]; high pass 75 Hz, mono, sum at a peak of 0.585 (a single cut 0.78)",
+  "clips": {
+    "pane-crack": {
+      "master": "pane-crack-edit.wav",
+      "sha256": "867d59b33221cf37c9dd7940d56ac631cf032a5a40911e591de6038cea631b9b",
+      "layers": [["crack", 0.14, 1.02, 12500, 0, 1]]
+    },
+    "pane-burst-tempered": {
+      "master": "pane-burst-tempered-edit.wav",
+      "sha256": "b41545d67e41a5eb039f55bd08910f08bae960e153bc79b0147e448d445462fa",
+      "layers": [
+        ["crack", 0.14, 1.02, 12500, 0, 0.43],
+        ["tempered", 0.36, 2.44, 13200, 0.03, 0.82],
+        ["shards", 1.53, 2.1, 15500, 0.26, 0.17]
+      ]
+    },
+    "pane-burst-laminated": {
+      "master": "pane-burst-laminated-edit.wav",
+      "sha256": "982b859f603f0ac1c95c1ff6a266dc5bde1406987fd2d7d877766efac8501d7b",
+      "layers": [
+        ["crack", 0.14, 1.02, 12500, 0, 0.46],
+        ["laminated", 0.18, 1.58, 8000, 0.04, 0.88],
+        ["laminated", 4.15, 5.97, 10200, 0.66, 0.53]
+      ]
+    },
+    "shards-step": {
+      "master": "shards-step-edit.wav",
+      "sha256": "2d83a54ef137f81605b20fc8d519d58500061854d6cd12e27100e3e62d7eddf9",
+      "layers": [["shards", 1.43, 5.48, 12900, 0, 1]],
+      "steps": [0.22, 1.22, 2.01, 2.8],
+      "seconds": 0.74
+    }
+  }
+}

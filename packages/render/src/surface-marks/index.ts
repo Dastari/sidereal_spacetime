@@ -39,9 +39,7 @@ import { PLUGIN, SurfaceMarksPlugin, type MarkPictures } from "./plugin";
 export type { DamageRow } from "./from-server";
 export { createDamageOnScene, shipPaneOf, type PaneMoment } from "./on-scene";
 export type { PaneNow } from "./panes";
-export const marksWanted = (
-  search: string | undefined = globalThis.location?.search,
-) => new URLSearchParams(search ?? "").get("marks") === "1";
+export { marksWanted } from "./shards";
 
 /** A hit as the server keeps it, on what it was found to be made of. */
 export interface SurfaceMark {
@@ -120,7 +118,6 @@ export function createSurfaceMarks(
   const asked: MarkPictures["asked"] = new WeakMap(),
     pieces = createMarkedPieces(scene, asked);
   systems.set(scene, { data, atlas, deep, asked });
-  (scene as Scene & { __marks?: typeof pieces }).__marks = pieces;
   let step = 0,
     /** The step that the last picture was drawn with. */
     told = 0,

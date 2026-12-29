@@ -24,7 +24,7 @@ import {
 } from "./code";
 
 export const PLUGIN = "SurfaceMarks";
-/** `marks`: only its marks, over the same triangles without them. `holes`: glass, but none where a pane is broken. */
+/** `marks`: only its marks, a piece in front of the whole. `holes`: glass, but none where a pane is broken. */
 export interface Asked {
   marks?: boolean;
   holes?: boolean;

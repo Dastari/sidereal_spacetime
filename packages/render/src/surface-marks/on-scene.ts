@@ -69,6 +69,8 @@ export interface PaneMoment {
   /** Metres on the deck. */
   x: number;
   y: number;
+  /** Height of that deck. */
+  elevationM: number;
   atMs: number;
 }
 export interface DamageHere {
@@ -104,6 +106,7 @@ export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
         here.onPane?.({
           sound: hits > 2 ? burst : "pane-crack",
           ...{ id, deckId, x, y, atMs },
+          elevationM: here.floorOf(deckId) ?? 0,
         });
       }
     }

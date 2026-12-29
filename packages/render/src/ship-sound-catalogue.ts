@@ -272,6 +272,10 @@ export const takes = {
   "suit-fasten": 4,
   "touch-glass": 4,
   "trade-change": 4,
+  "pane-burst-laminated": 1,
+  "pane-burst-tempered": 1,
+  "pane-crack": 1,
+  "shards-step": 4,
 } as const;
 export type ShipCue = keyof typeof takes;
 /** Default duration in seconds between the guards. */
@@ -391,6 +395,12 @@ const periods: Partial<Record<ShipLoop, number>> = {
   "winch-up": 9.0,
 };
 export const loopSeconds = (key: ShipLoop) => periods[key] ?? LOOP_SECONDS;
+export const glassSounds = new Set<string>([
+  "pane-burst-laminated",
+  "pane-burst-tempered",
+  "pane-crack",
+  "shards-step",
+]);
 export const soundscapeSounds = new Set<string>([
   "bearing",
   "body-fall",
@@ -792,6 +802,10 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "suit-fasten": [26650, 29060],
   "touch-glass": [9541, 7700],
   "trade-change": [22340, 18260],
+  "pane-burst-laminated": [21369, 25460],
+  "pane-burst-tempered": [19046, 21620],
+  "pane-crack": [9544, 9380],
+  "shards-step": [30422, 30260],
 };
 export const stormShipSounds = new Set<string>([
   "storm-bed",

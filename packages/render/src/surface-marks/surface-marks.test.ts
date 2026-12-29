@@ -5,6 +5,15 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { FromHalfFloat } from "@babylonjs/core/Misc/textureTools";
 import { SURFACE_MATERIALS } from "@sidereal/content/surface-materials";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import type { SubMesh } from "@babylonjs/core/Meshes/subMesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import { cutUnder, type Disc, type Strip } from "./cut";
+import { createMarkedPieces, type PlacedMark } from "./pieces";
+import type { Asked } from "./plugin";
 import { describe, expect, it } from "vitest";
 import { paintMark } from "../../../../scripts/surface-marks/draw";
 import { reliefPictures } from "../surface/relief-file";
@@ -157,6 +166,81 @@ describe("marks of hits", () => {
   });
 });
 
+describe("the pieces that carry marks", () => {
+  /** A wall of 4 x 2 m. */
+  const wall = {
+      positions: [0, 0, 0, 4, 0, 0, 4, 2, 0, 0, 2, 0],
+      indices: [0, 1, 2, 0, 2, 3],
+    },
+    disc = (x: number, y: number, radius = 0.1): Disc => ({
+      ...{ at: [x, y, 0], normal: [0, 0, 1], radius, reach: 0.2 },
+    }),
+    areaOf = (strips: readonly Strip[]) =>
+      strips.reduce((sum, { triangle, corners }) => {
+        const p = corners.map((share) =>
+          [0, 1].map((k) =>
+            share.reduce(
+              (v, s, i) =>
+                v +
+                s * wall.positions[wall.indices[triangle * 3 + i]! * 3 + k]!,
+              0,
+            ),
+          ),
+        );
+        return (
+          sum +
+          p.reduce((a, [x, y], i) => {
+            const [u, v] = p[(i + 1) % p.length]!;
+            return a + (x! * v! - u! * y!) / 2;
+          }, 0)
+        );
+      }, 0);
+  it("cuts only what lies under a mark, and only once", () => {
+    const one = cutUnder(wall.positions, wall.indices, [disc(1, 1)]),
+      area = areaOf(one);
+    expect(area).toBeGreaterThan(Math.PI * 0.1 ** 2);
+    expect(area).toBeLessThan(0.16);
+    // Ten hits on one spot are drawn once.
+    const ten = Array.from({ length: 10 }, () => disc(1, 1));
+    expect(areaOf(cutUnder(wall.positions, wall.indices, ten))).toBeCloseTo(
+      area,
+      5,
+    );
+    expect(cutUnder(wall.positions, wall.indices, [disc(9, 1)])).toEqual([]);
+  });
+  it("leaves walls without marks alone and goes with the mark", () => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      node = new TransformNode("station", scene),
+      walls = [0, 5].map((z) => {
+        const mesh = CreateBox(`wall-${z}`, { size: 1 }, scene);
+        mesh.position.z = z;
+        mesh.parent = node;
+        mesh.material = new PBRMaterial("paint", scene);
+        return mesh;
+      }),
+      asked = new WeakMap<SubMesh, Asked>(),
+      pieces = createMarkedPieces(scene, asked),
+      cut = () => scene.meshes.filter((m) => m.metadata?.markPiece),
+      mark: PlacedMark = {
+        ...{ id: "a", node, at: [0.5, 0, 0], normal: [1, 0, 0] },
+        ...{ radiusM: 0.1, reachM: 0.2 },
+      };
+    expect(pieces.step()).toBe(false);
+    pieces.show([mark], []);
+    expect(cut().map(({ parent }) => parent)).toEqual([walls[0]]);
+    expect(asked.get(cut()[0]!.subMeshes[0]!)?.marks).toBe(true);
+    for (const { subMeshes } of walls)
+      expect(asked.get(subMeshes[0]!)?.marks).toBeFalsy();
+    walls[0]!.isVisible = false;
+    pieces.step();
+    expect(cut()[0]!.isVisible).toBe(false);
+    pieces.show([], []);
+    expect(cut()).toEqual([]);
+    engine.dispose();
+  });
+});
+
 describe("glass that breaks", () => {
   it.each<GlassKind>(["tempered", "laminated"])(
     "cuts a %s pane into pieces without gaps",
@@ -193,6 +277,49 @@ describe("glass that breaks", () => {
       expect(staying / (indices.length / 9)).toBeLessThan(0.5);
     },
   );
+});
+
+describe("the pieces of safety glass", () => {
+  it("are small round the hit, larger away from it, and lie in no direction", () => {
+    const { positions, trait, indices } = panePieces({
+      ...{ half: 1.5, low: 1.1, high: 3.2, hit: [0.4, 1.8] },
+      ...{ kind: "tempered", seed: 3, most: 900 },
+    });
+    const cells = new Map<string, { area: number; x: number; y: number }>();
+    let level = 0,
+      edges = 0;
+    for (let i = 0; i < indices.length; i += 3) {
+      const three = [indices[i]!, indices[i + 1]!, indices[i + 2]!];
+      if (trait[three[0]! * 4 + 3]) continue;
+      const p = three.map((v) => [positions[v * 3]!, positions[v * 3 + 1]!]),
+        [a, b, c] = p as [number[], number[], number[]],
+        area =
+          Math.abs(
+            (b[0]! - a[0]!) * (c[1]! - a[1]!) -
+              (b[1]! - a[1]!) * (c[0]! - a[0]!),
+          ) / 2,
+        id = String(trait[three[0]! * 4]),
+        cell = cells.get(id) ?? { area: 0, x: 0, y: 0 };
+      cell.area += area;
+      cell.x += (area * (a[0]! + b[0]! + c[0]!)) / 3;
+      cell.y += (area * (a[1]! + b[1]! + c[1]!)) / 3;
+      cells.set(id, cell);
+      const [x, y] = [b[0]! - a[0]!, b[1]! - a[1]!];
+      if (Math.hypot(x, y) < 0.004) continue;
+      edges++;
+      if (Math.abs(y) < Math.abs(x) * 0.27) level++;
+    }
+    const size = (near: boolean) => {
+      const some = [...cells.values()].filter(
+        ({ area, x, y }) =>
+          Math.hypot(x / area - 0.4, y / area - 1.8) < 0.35 === near,
+      );
+      return some.reduce((sum, { area }) => sum + area, 0) / some.length;
+    };
+    expect(size(false)).toBeGreaterThan(size(true) * 2);
+    // Of all directions 15 degrees to both sides of level are a sixth.
+    expect(level / edges).toBeLessThan(0.28);
+  });
 });
 
 describe("what the server keeps", () => {

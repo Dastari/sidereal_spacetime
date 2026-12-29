@@ -16,6 +16,7 @@
     "./webgpu-shader-harness": "./src/webgpu-shader-harness.ts",
     "./game-sound": "./src/game-sound.ts",
     "./ship-sound": "./src/ship-sound.ts",
+    "./glass-shards": "./src/surface-marks/shards.ts",
     "./sensor-ping/wave": "./src/sensor-ping/wave.ts",
     "./floor-contact": "./src/station/floor-contact.ts",
     "./deck-rooms": "./src/interior-scope/deck-rooms.ts",

@@ -16,10 +16,12 @@ import { inOwnHangar } from "@sidereal/sim/station-pad";
 import type {
   AreaMoment,
   CombatActionState,
+  PaneMoment,
   SceneState,
   StationMoment,
 } from "@sidereal/render";
 import type { WeaponEvent } from "@sidereal/render/weapon-events";
+import { marksWanted, onShards } from "@sidereal/render/glass-shards";
 import { hasHood } from "@sidereal/sim/structure/from-ship";
 import type { AmbienceMusic } from "@sidereal/content/ambience";
 import { findCrewItem } from "@sidereal/content/crew-items";
@@ -171,6 +173,8 @@ const SUIT_M = 1;
 /** Steps of others: how far they carry, and how many at once. */
 const STEPS_HEARD_M = 14;
 const STEPS_AT_ONCE = 3;
+/** Breaking glass against the hit that breaks it, and boots on the pieces against the step itself (#3025). */
+const GLASS = { crack: 0.6, burst: 0.75, step: 0.6 } as const;
 /** A crouched step is this much quieter. */
 const CROUCHED_STEP = 0.35;
 const strideOf = (sprinting?: boolean) => (sprinting ? 0.91 : 0.67);
@@ -405,6 +409,10 @@ export function createWorldSound(audio: Audio = gameAudio) {
       speedMps: landing ? 3 : running ? 2.3 : 1.4,
     };
   }
+  const glassLies = (s: SceneState, x: number, y: number) =>
+    !!s.surfaceDamage?.length &&
+    marksWanted() &&
+    onShards(s.surfaceDamage, x, y);
   /** Everybody the server shows walks audibly; whom it hides stays silent. */
   function stepsOfOthers(s: SceneState) {
     const steps: {
@@ -412,6 +420,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       contact: ReturnType<typeof foot>;
       place: WeaponPlace;
       loud: number;
+      glass: boolean;
     }[] = [];
     const here = new Set<string>();
     for (const c of s.crewmates ?? []) {
@@ -442,13 +451,26 @@ export function createWorldSound(audio: Audio = gameAudio) {
             ),
             place,
             loud: c.sprinting ? 0.75 : 0.5 * (c.crouched ? CROUCHED_STEP : 1),
+            glass: glassLies(s, c.localX, c.localY),
           });
       }
       walkers.set(c.id, { x: c.localX, y: c.localY, gone });
     }
     for (const id of walkers.keys()) if (!here.has(id)) walkers.delete(id);
     steps.sort((a, b) => a.place.distance - b.place.distance);
-    for (const { id, contact, place, loud } of steps.slice(0, STEPS_AT_ONCE)) {
+    for (const { id, contact, place, loud, glass } of steps.slice(
+      0,
+      STEPS_AT_ONCE,
+    )) {
+      if (glass)
+        play(
+          "shards-step",
+          (GLASS.step * loud) / 0.63 / (1 + place.distance / 4),
+          place.pan,
+          0,
+          1,
+          { muffle: place.muffle, who: id },
+        );
       const carpet = contact.surface === "carpet";
       play(
         carpet ? "soft-carpet" : "step",
@@ -631,6 +653,13 @@ export function createWorldSound(audio: Audio = gameAudio) {
     else if (!s.seated) {
       soon.push("step", "vault", "crouch", "stand", "hurt", "pickup", "equip");
       if (cabin?.hasCarpets) soon.push("soft-carpet");
+      // From the first star on: nobody waits for a file when the pane gives way.
+      if (s.surfaceDamage?.some((row) => row.panes.length) && marksWanted())
+        soon.push(
+          "pane-crack",
+          s.stationWays ? "pane-burst-tempered" : "pane-burst-laminated",
+          "shards-step",
+        );
       if (cabin)
         soon.push("door-open", "door-close", "seat", "airlock", "repressurize");
     }
@@ -1511,6 +1540,11 @@ export function createWorldSound(audio: Audio = gameAudio) {
           carpet = surface === "carpet";
         if (!eva && onStation.loosePlates() && ++plateStep % 4 === 0)
           play("port-plate", 0.42, 0, 0.035);
+        if (!eva && glassLies(s, s.localX, s.localY))
+          play(
+            "shards-step",
+            GLASS.step * (s.sprinting ? 1.3 : s.crouched ? CROUCHED_STEP : 1),
+          );
         play(
           eva
             ? "magboot"
@@ -1630,6 +1664,24 @@ export function createWorldSound(audio: Audio = gameAudio) {
   return Object.assign(update, {
     weaponEvent,
     mountAudio,
+    /** Glass gives way before the eyes of the player. The hit itself is heard from its weapon. */
+    paneMoment({ sound, x, y, elevationM }: PaneMoment) {
+      const s = previous;
+      if (!s || s.dead || !s.interior) return;
+      const p = placeOf(s, x, y, {
+        deck: s.stationWays ? onStation.deckAt(elevationM) : undefined,
+        ...ON_WALL,
+      });
+      play(
+        sound,
+        (sound === "pane-crack" ? GLASS.crack : GLASS.burst) *
+          falloff(p.distance),
+        p.pan,
+        0,
+        1,
+        { muffle: p.muffle },
+      );
+    },
     screen(
       sound: ScreenSound,
       glass: PageScreenPlace | undefined,
