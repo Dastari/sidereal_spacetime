@@ -107,8 +107,7 @@ export function floorGoodsOnDeck(
     const id = route.salvageId;
     if (id && (seen.has(id) || seen.has("floor:" + id))) continue;
     const floor = JSON.parse(route.transfer).floor as
-      | { deckId?: string; at?: readonly [number, number] }
-      | undefined;
+      { deckId?: string; at?: readonly [number, number] } | undefined;
     if (!floor?.at) continue;
     if (deckId && floor.deckId !== deckId) continue;
     spots.push({

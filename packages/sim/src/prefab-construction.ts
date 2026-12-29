@@ -901,7 +901,10 @@ type WalkLattice = {
   /** 0 = unknown, 1 = blocked, 2 = free */
   cells: Uint8Array;
 };
-const walkLattices = new WeakMap<DeckCollisionFrame, Map<string, WalkLattice>>();
+const walkLattices = new WeakMap<
+  DeckCollisionFrame,
+  Map<string, WalkLattice>
+>();
 
 function walkLatticeFor(
   frame: DeckCollisionFrame,

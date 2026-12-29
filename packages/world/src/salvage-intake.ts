@@ -216,7 +216,10 @@ function planInsideWay(
   way: InnerDoor[],
   dest: P2,
   knownFrame?: DeckCollisionFrame,
-): { status: "ok"; legs: P2[] } | { status: "blocked" } | { status: "deferred" } {
+):
+  | { status: "ok"; legs: P2[] }
+  | { status: "blocked" }
+  | { status: "deferred" } {
   const frame = knownFrame ?? deckFrame(ctx, shipId);
   if (!frame) return { status: "blocked" };
   const now = ctx.timestamp.microsSinceUnixEpoch;
@@ -667,13 +670,7 @@ export function rebindFloorIntakes(
       (c) => c.controllerId === controllerId,
     );
     if (!doorValid || !controllerValid) {
-      const target = receivingDoor(
-        b.doc,
-        b.eva,
-        b.logic,
-        undefined,
-        b.catalog,
-      );
+      const target = receivingDoor(b.doc, b.eva, b.logic, undefined, b.catalog);
       if (!target) continue;
       doorId = target.entry.id;
       controllerId = target.chamber.controllerId;

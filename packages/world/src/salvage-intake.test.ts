@@ -1168,7 +1168,8 @@ test(
     const up = w.enterPlayer(upPlayer, "Upgrader");
     w.stepWorldTicks(2);
     const upInst = db.constructionInstance.id.find(up.shipId)!;
-    const upDeckId = [...db.constructionDeck.by_instance.filter(up.shipId)][0]!.id;
+    const upDeckId = [...db.constructionDeck.by_instance.filter(up.shipId)][0]!
+      .id;
     const upPose = shipMotionOf(db, up.shipId)!;
     const upFid = harness.withReducerTx(w.operatorAuth, (ctx) => {
       const [x, y] = shipToWorld(upPose, [-20, 0]);
@@ -1361,7 +1362,15 @@ test(
       return ids;
     };
 
-    const blockedIds = stageOn(s1.shipId, s1.characterId, deck1, b1, ch1, 4, "blk");
+    const blockedIds = stageOn(
+      s1.shipId,
+      s1.characterId,
+      deck1,
+      b1,
+      ch1,
+      4,
+      "blk",
+    );
     // Block the inner corridor on ship 1 with a factory store.
     const blockerId = s1.shipId + "/block-corridor";
     harness.withReducerTx(w.operatorAuth, (ctx) => {
@@ -1389,7 +1398,9 @@ test(
       () => {
         const tick = () => {
           w.stepShipPowerTicks(1, 50_000n);
-          harness.withReducerTx(w.operatorAuth, (ctx) => deliverFreight(ctx, 24));
+          harness.withReducerTx(w.operatorAuth, (ctx) =>
+            deliverFreight(ctx, 24),
+          );
         };
         // Tick 1: per-tick cap = 2, so only 2 of the 4 blocked parcels plan and get the notice.
         tick();
@@ -1411,7 +1422,15 @@ test(
 
         // Stage 2 unblocked parcels on ship 2. Because all 4 blocked parcels on ship 1 are
         // in backoff, ship 2's 2 parcels consume both slots immediately on tick 3.
-        const freeIds = stageOn(s2.shipId, s2.characterId, deck2, b2, ch2, 2, "ok");
+        const freeIds = stageOn(
+          s2.shipId,
+          s2.characterId,
+          deck2,
+          b2,
+          ch2,
+          2,
+          "ok",
+        );
         const snapBefore = blockedIds.map(
           (id) => db.salvageIntake.salvageId.find(id)!.endMicros,
         );
@@ -1425,7 +1444,9 @@ test(
         ).toHaveLength(2);
         // No writes to the 4 sleeping blocked parcels.
         expect(
-          blockedIds.map((id) => db.salvageIntake.salvageId.find(id)!.endMicros),
+          blockedIds.map(
+            (id) => db.salvageIntake.salvageId.find(id)!.endMicros,
+          ),
         ).toEqual(snapBefore);
 
         // Remove the obstacle while still well inside the 1 s backoff window (200 ms elapsed).
@@ -1512,74 +1533,83 @@ test(
       });
     });
 
-    withEconomyFactors({ "setting:salvage-route:enabled": { price: 2 } }, () => {
-      const pose = shipMotionOf(db, shipId)!;
-      const [x, y] = shipToWorld(pose, [-30, 0]);
-      const pileId = harness.withReducerTx(player.auth, (ctx) => {
-        layScrap(
-          ctx,
-          {
-            sourceId: "blocked-entry-ore",
-            systemId: pose.systemId,
-            x,
-            y,
-            sourceName: "Ore",
-            theme: "",
-            debris: "hull:100",
-          },
-          { "iron-ingot": 1 },
-          24,
+    withEconomyFactors(
+      { "setting:salvage-route:enabled": { price: 2 } },
+      () => {
+        const pose = shipMotionOf(db, shipId)!;
+        const [x, y] = shipToWorld(pose, [-30, 0]);
+        const pileId = harness.withReducerTx(player.auth, (ctx) => {
+          layScrap(
+            ctx,
+            {
+              sourceId: "blocked-entry-ore",
+              systemId: pose.systemId,
+              x,
+              y,
+              sourceName: "Ore",
+              theme: "",
+              debris: "hull:100",
+            },
+            { "iron-ingot": 1 },
+            24,
+          );
+          const pile = [...ctx.db.salvageContainer.iter()].find(
+            (p) => p.sourceId === "blocked-entry-ore",
+          )!;
+          world.collectSalvage(ctx, { shipId, salvageId: pile.id });
+          return pile.id;
+        });
+
+        // Step 25 s in 0.5 s increments: the parcel arrives outside hold-outer and waits.
+        // The outer door must never open and the chamber must stay pressurised.
+        let openedCount = 0;
+        let nonPressurisedCount = 0;
+        for (let i = 0; i < 50; i++) {
+          w.stepShipPowerTicks(1, 500_000n);
+          harness.withReducerTx(w.operatorAuth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageBeams(ctx);
+          });
+          if (logicDoorOpen(db, binding, "hold-outer")) openedCount++;
+          const lock = logicDeviceState(db, binding, chamber.controllerId);
+          if (
+            lock?.kind === "airlock-controller" &&
+            lock.phase !== "pressurised"
+          )
+            nonPressurisedCount++;
+        }
+        expect(openedCount).toBe(0);
+        expect(nonPressurisedCount).toBe(0);
+        expect([...db.salvageDoor.by_ship.filter(shipId)]).toHaveLength(0);
+        expect(db.salvageIntake.salvageId.find(pileId)?.notice).toBe(
+          "Clear the way to the receiving crate.",
         );
-        const pile = [...ctx.db.salvageContainer.iter()].find(
-          (p) => p.sourceId === "blocked-entry-ore",
-        )!;
-        world.collectSalvage(ctx, { shipId, salvageId: pile.id });
-        return pile.id;
-      });
 
-      // Step 25 s in 0.5 s increments: the parcel arrives outside hold-outer and waits.
-      // The outer door must never open and the chamber must stay pressurised.
-      let openedCount = 0;
-      let nonPressurisedCount = 0;
-      for (let i = 0; i < 50; i++) {
-        w.stepShipPowerTicks(1, 500_000n);
+        // Clearing the obstacle lets the door open and stow the parcel cleanly.
         harness.withReducerTx(w.operatorAuth, (ctx) => {
-          stepSalvageDoors(ctx);
-          stepShipLogic(ctx);
-          stepShipSalvageBeams(ctx);
+          ctx.db.factoryLine.id.delete(blockerId);
         });
-        if (logicDoorOpen(db, binding, "hold-outer")) openedCount++;
-        const lock = logicDeviceState(db, binding, chamber.controllerId);
-        if (lock?.kind === "airlock-controller" && lock.phase !== "pressurised")
-          nonPressurisedCount++;
-      }
-      expect(openedCount).toBe(0);
-      expect(nonPressurisedCount).toBe(0);
-      expect([...db.salvageDoor.by_ship.filter(shipId)]).toHaveLength(0);
-      expect(db.salvageIntake.salvageId.find(pileId)?.notice).toBe(
-        "Clear the way to the receiving crate.",
-      );
-
-      // Clearing the obstacle lets the door open and stow the parcel cleanly.
-      harness.withReducerTx(w.operatorAuth, (ctx) => {
-        ctx.db.factoryLine.id.delete(blockerId);
-      });
-      for (let i = 0; i < 40; i++) {
-        w.stepShipPowerTicks(1, 1_000_000n);
-        harness.withReducerTx(w.operatorAuth, (ctx) => {
-          stepSalvageDoors(ctx);
-          stepShipLogic(ctx);
-          stepShipSalvageBeams(ctx);
-        });
-        if (!db.salvageContainer.id.find(pileId) && !db.salvageContainer.id.find("floor:" + pileId))
-          break;
-      }
-      let stowed = 0;
-      for (const c of db.shipCargoContainer.by_ship.filter(shipId))
-        for (const it of db.inventoryItem.by_container.filter(c.id))
-          stowed += it.quantity;
-      expect(stowed).toBeGreaterThanOrEqual(1);
-    });
+        for (let i = 0; i < 40; i++) {
+          w.stepShipPowerTicks(1, 1_000_000n);
+          harness.withReducerTx(w.operatorAuth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageBeams(ctx);
+          });
+          if (
+            !db.salvageContainer.id.find(pileId) &&
+            !db.salvageContainer.id.find("floor:" + pileId)
+          )
+            break;
+        }
+        let stowed = 0;
+        for (const c of db.shipCargoContainer.by_ship.filter(shipId))
+          for (const it of db.inventoryItem.by_container.filter(c.id))
+            stowed += it.quantity;
+        expect(stowed).toBeGreaterThanOrEqual(1);
+      },
+    );
   },
 );
 
@@ -1664,137 +1694,149 @@ test(
       });
     });
 
-    withEconomyFactors({ "setting:salvage-route:enabled": { price: 2 } }, () => {
-      const pose = shipMotionOf(db, shipId)!;
-      const [x, y] = shipToWorld(pose, [-30, 0]);
-      const pileId = harness.withReducerTx(player.auth, (ctx) => {
-        layScrap(
-          ctx,
-          {
-            sourceId: "redirect-ore",
-            systemId: pose.systemId,
-            x,
-            y,
-            sourceName: "Ore",
-            theme: "",
-            debris: "hull:100",
-          },
-          { "iron-ingot": 1 },
-          24,
-        );
-        const pile = [...ctx.db.salvageContainer.iter()].find(
-          (p) => p.sourceId === "redirect-ore",
-        )!;
-        world.collectSalvage(ctx, { shipId, salvageId: pile.id });
-        return pile.id;
-      });
-
-      // Advance in 50 ms ticks until the parcel enters phase === "inside" and is near the crate.
-      let entered = false;
-      for (let i = 0; i < 400; i++) {
-        w.stepShipPowerTicks(1, 50_000n);
-        harness.withReducerTx(w.operatorAuth, (ctx) => {
-          stepSalvageDoors(ctx);
-          stepShipLogic(ctx);
-          stepShipSalvageBeams(ctx);
-        });
-        const r = db.salvageIntake.salvageId.find(pileId);
-        const now = harness.clock.now().microsSinceUnixEpoch;
-        if (
-          r &&
-          JSON.parse(r.path).phase === "inside" &&
-          r.endMicros - now <= 400_000n
-        ) {
-          entered = true;
-          break;
-        }
-      }
-      expect(entered).toBe(true);
-      const beforeRoute = db.salvageIntake.salvageId.find(pileId)!;
-      expect(beforeRoute.transfer).toBe("");
-
-      // Move the receiving crate across the factory tank obstacle while crossing!
-      const destPlanX = grid.rect[2] - 1;
-      const destPlanY = grid.rect[3] - 1;
-      harness.withReducerTx(w.operatorAuth, (ctx) => {
-        const cr = ctx.db.shipCargoContainer.id.find(crateId)!;
-        ctx.db.shipCargoContainer.id.update({
-          ...cr,
-          x: destPlanX,
-          y: destPlanY,
-        });
-      });
-
-      // Advance past beforeRoute.endMicros so advanceIntake detects the moved crate and redirects.
-      const waitMicros =
-        beforeRoute.endMicros - harness.clock.now().microsSinceUnixEpoch + 50_000n;
-      w.stepShipPowerTicks(1, waitMicros > 50_000n ? waitMicros : 50_000n);
-      harness.withReducerTx(w.operatorAuth, (ctx) => {
-        stepSalvageDoors(ctx);
-        stepShipLogic(ctx);
-        stepShipSalvageBeams(ctx);
-      });
-
-      const afterRoute = db.salvageIntake.salvageId.find(pileId)!;
-      expect(afterRoute.startMicros).toBeGreaterThan(beforeRoute.startMicros);
-      const afterPath = JSON.parse(afterRoute.path) as {
-        points: { x: number; y: number; h: number; s: number }[];
-      };
-      const added = afterPath.points;
-      expect(added.length).toBeGreaterThanOrEqual(4);
-
-      // Every redirected horizontal leg must clear the obstacle and move at indoor speed (5 m/s, not 34 m/s).
-      const frame = harness.withReducerTx(w.operatorAuth, (ctx) =>
-        deckFrame(ctx, shipId)!,
-      );
-      const raised = {
-        ...frame,
-        obstacles: frame.obstacles.filter((o) => !o.id.startsWith("ship-cargo:")),
-        segments: frame.segments.filter((s) => !s.id.startsWith("ship-cargo:")),
-      };
-      let totalDist = 0;
-      let totalMoveTime = 0;
-      let horizLegs = 0;
-      for (let i = 1; i < added.length; i++) {
-        const a = added[i - 1]!,
-          b = added[i]!;
-        const d = Math.hypot(b.x - a.x, b.y - a.y);
-        if (d > 1e-4) {
-          horizLegs++;
-          totalDist += d;
-          totalMoveTime += b.s - a.s;
-          const hit = sweepDeckCircle(
-            raised,
-            { shipId: raised.shipId, deckId: raised.deckId, position: [a.x, a.y] },
-            [b.x - a.x, b.y - a.y],
-            0.25,
+    withEconomyFactors(
+      { "setting:salvage-route:enabled": { price: 2 } },
+      () => {
+        const pose = shipMotionOf(db, shipId)!;
+        const [x, y] = shipToWorld(pose, [-30, 0]);
+        const pileId = harness.withReducerTx(player.auth, (ctx) => {
+          layScrap(
+            ctx,
+            {
+              sourceId: "redirect-ore",
+              systemId: pose.systemId,
+              x,
+              y,
+              sourceName: "Ore",
+              theme: "",
+              debris: "hull:100",
+            },
+            { "iron-ingot": 1 },
+            24,
           );
-          expect(hit.contacts).toEqual([]);
-          expect(hit.exhausted).toBe(false);
-        }
-      }
-      // Must take > 1 leg around the intervening obstacle rather than a straight line through it.
-      expect(horizLegs).toBeGreaterThanOrEqual(2);
-      expect(totalDist).toBeGreaterThan(2);
-      // Indoor speed is 5 m/s (outdoor speed would be 34 m/s).
-      expect(totalDist / totalMoveTime).toBeCloseTo(5, 1);
+          const pile = [...ctx.db.salvageContainer.iter()].find(
+            (p) => p.sourceId === "redirect-ore",
+          )!;
+          world.collectSalvage(ctx, { shipId, salvageId: pile.id });
+          return pile.id;
+        });
 
-      // Advance to completion and verify the parcel stows into the moved crate.
-      for (let i = 0; i < 80; i++) {
-        w.stepShipPowerTicks(1, 200_000n);
+        // Advance in 50 ms ticks until the parcel enters phase === "inside" and is near the crate.
+        let entered = false;
+        for (let i = 0; i < 400; i++) {
+          w.stepShipPowerTicks(1, 50_000n);
+          harness.withReducerTx(w.operatorAuth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageBeams(ctx);
+          });
+          const r = db.salvageIntake.salvageId.find(pileId);
+          const now = harness.clock.now().microsSinceUnixEpoch;
+          if (
+            r &&
+            JSON.parse(r.path).phase === "inside" &&
+            r.endMicros - now <= 400_000n
+          ) {
+            entered = true;
+            break;
+          }
+        }
+        expect(entered).toBe(true);
+        const beforeRoute = db.salvageIntake.salvageId.find(pileId)!;
+        expect(beforeRoute.transfer).toBe("");
+
+        // Move the receiving crate across the factory tank obstacle while crossing!
+        const destPlanX = grid.rect[2] - 1;
+        const destPlanY = grid.rect[3] - 1;
+        harness.withReducerTx(w.operatorAuth, (ctx) => {
+          const cr = ctx.db.shipCargoContainer.id.find(crateId)!;
+          ctx.db.shipCargoContainer.id.update({
+            ...cr,
+            x: destPlanX,
+            y: destPlanY,
+          });
+        });
+
+        // Advance past beforeRoute.endMicros so advanceIntake detects the moved crate and redirects.
+        const waitMicros =
+          beforeRoute.endMicros -
+          harness.clock.now().microsSinceUnixEpoch +
+          50_000n;
+        w.stepShipPowerTicks(1, waitMicros > 50_000n ? waitMicros : 50_000n);
         harness.withReducerTx(w.operatorAuth, (ctx) => {
           stepSalvageDoors(ctx);
           stepShipLogic(ctx);
           stepShipSalvageBeams(ctx);
         });
-        if (!db.salvageIntake.salvageId.find(pileId)) break;
-      }
-      const stowed = [...db.inventoryItem.by_container.filter(crateId)].reduce(
-        (sum, it) => sum + it.quantity,
-        0,
-      );
-      expect(stowed).toBe(1);
-    });
+
+        const afterRoute = db.salvageIntake.salvageId.find(pileId)!;
+        expect(afterRoute.startMicros).toBeGreaterThan(beforeRoute.startMicros);
+        const afterPath = JSON.parse(afterRoute.path) as {
+          points: { x: number; y: number; h: number; s: number }[];
+        };
+        const added = afterPath.points;
+        expect(added.length).toBeGreaterThanOrEqual(4);
+
+        // Every redirected horizontal leg must clear the obstacle and move at indoor speed (5 m/s, not 34 m/s).
+        const frame = harness.withReducerTx(w.operatorAuth, (ctx) =>
+          deckFrame(ctx, shipId)!,
+        );
+        const raised = {
+          ...frame,
+          obstacles: frame.obstacles.filter(
+            (o) => !o.id.startsWith("ship-cargo:"),
+          ),
+          segments: frame.segments.filter(
+            (s) => !s.id.startsWith("ship-cargo:"),
+          ),
+        };
+        let totalDist = 0;
+        let totalMoveTime = 0;
+        let horizLegs = 0;
+        for (let i = 1; i < added.length; i++) {
+          const a = added[i - 1]!,
+            b = added[i]!;
+          const d = Math.hypot(b.x - a.x, b.y - a.y);
+          if (d > 1e-4) {
+            horizLegs++;
+            totalDist += d;
+            totalMoveTime += b.s - a.s;
+            const hit = sweepDeckCircle(
+              raised,
+              {
+                shipId: raised.shipId,
+                deckId: raised.deckId,
+                position: [a.x, a.y],
+              },
+              [b.x - a.x, b.y - a.y],
+              0.25,
+            );
+            expect(hit.contacts).toEqual([]);
+            expect(hit.exhausted).toBe(false);
+          }
+        }
+        // Must take > 1 leg around the intervening obstacle rather than a straight line through it.
+        expect(horizLegs).toBeGreaterThanOrEqual(2);
+        expect(totalDist).toBeGreaterThan(2);
+        // Indoor speed is 5 m/s (outdoor speed would be 34 m/s).
+        expect(totalDist / totalMoveTime).toBeCloseTo(5, 1);
+
+        // Advance to completion and verify the parcel stows into the moved crate.
+        for (let i = 0; i < 80; i++) {
+          w.stepShipPowerTicks(1, 200_000n);
+          harness.withReducerTx(w.operatorAuth, (ctx) => {
+            stepSalvageDoors(ctx);
+            stepShipLogic(ctx);
+            stepShipSalvageBeams(ctx);
+          });
+          if (!db.salvageIntake.salvageId.find(pileId)) break;
+        }
+        const stowed = [
+          ...db.inventoryItem.by_container.filter(crateId),
+        ].reduce((sum, it) => sum + it.quantity, 0);
+        expect(stowed).toBe(1);
+      },
+    );
   },
 );
 
@@ -1834,68 +1876,73 @@ test(
     w.stepWorldTicks(4);
 
     const binding = shipPrefabBinding(db, shipId)!;
-    withEconomyFactors({ "setting:salvage-route:enabled": { price: 2 } }, () => {
-      const pose = shipMotionOf(db, shipId)!;
-      const [startX, startY] = shipToWorld(pose, [-60, 0]);
-      const pileId = harness.withReducerTx(player.auth, (ctx) => {
-        layScrap(
-          ctx,
-          {
-            sourceId: "breakoff-ore",
-            systemId: pose.systemId,
-            x: startX,
-            y: startY,
-            sourceName: "Ore",
-            theme: "",
-            debris: "hull:100",
-          },
-          { "iron-ingot": 1 },
-          24,
+    withEconomyFactors(
+      { "setting:salvage-route:enabled": { price: 2 } },
+      () => {
+        const pose = shipMotionOf(db, shipId)!;
+        const [startX, startY] = shipToWorld(pose, [-60, 0]);
+        const pileId = harness.withReducerTx(player.auth, (ctx) => {
+          layScrap(
+            ctx,
+            {
+              sourceId: "breakoff-ore",
+              systemId: pose.systemId,
+              x: startX,
+              y: startY,
+              sourceName: "Ore",
+              theme: "",
+              debris: "hull:100",
+            },
+            { "iron-ingot": 1 },
+            24,
+          );
+          const pile = [...ctx.db.salvageContainer.iter()].find(
+            (p) => p.sourceId === "breakoff-ore",
+          )!;
+          world.collectSalvage(ctx, { shipId, salvageId: pile.id });
+          return pile.id;
+        });
+
+        const route = db.salvageIntake.salvageId.find(pileId)!;
+        expect(route).toBeTruthy();
+        const halfMicros = (route.endMicros - route.startMicros) / 2n;
+        w.stepShipPowerTicks(1, halfMicros);
+
+        // Compute the exact drawn world position at the moment the beam breaks off.
+        const now = harness.clock.now().microsSinceUnixEpoch;
+        const drawn = intakePosition(route, shipMotionOf(db, shipId)!, now);
+
+        // Break off the beam pull by leaving the pilot seat.
+        harness.withReducerTx(player.auth, (ctx) => {
+          world.leaveAuthoredPilot(ctx, {});
+        });
+        harness.withReducerTx(w.operatorAuth, (ctx) => {
+          stepShipSalvageBeams(ctx);
+        });
+
+        expect(db.salvageIntake.salvageId.find(pileId)).toBeNull();
+        expect(db.shipSalvageBeam.salvageId.find(pileId)).toBeNull();
+        const pile = db.salvageContainer.id.find(pileId)!;
+        expect(pile).toBeTruthy();
+        expect(pile.shipId).toBe("");
+        // Row holds the drawn place within 0.5 m (not snapped back 30+ m to pickup).
+        expect(
+          Math.hypot(pile.x - drawn[0], pile.y - drawn[1]),
+        ).toBeLessThanOrEqual(0.5);
+        expect(Math.hypot(pile.x - startX, pile.y - startY)).toBeGreaterThan(
+          15,
         );
-        const pile = [...ctx.db.salvageContainer.iter()].find(
-          (p) => p.sourceId === "breakoff-ore",
-        )!;
-        world.collectSalvage(ctx, { shipId, salvageId: pile.id });
-        return pile.id;
-      });
-
-      const route = db.salvageIntake.salvageId.find(pileId)!;
-      expect(route).toBeTruthy();
-      const halfMicros = (route.endMicros - route.startMicros) / 2n;
-      w.stepShipPowerTicks(1, halfMicros);
-
-      // Compute the exact drawn world position at the moment the beam breaks off.
-      const now = harness.clock.now().microsSinceUnixEpoch;
-      const drawn = intakePosition(route, shipMotionOf(db, shipId)!, now);
-
-      // Break off the beam pull by leaving the pilot seat.
-      harness.withReducerTx(player.auth, (ctx) => {
-        world.leaveAuthoredPilot(ctx, {});
-      });
-      harness.withReducerTx(w.operatorAuth, (ctx) => {
-        stepShipSalvageBeams(ctx);
-      });
-
-      expect(db.salvageIntake.salvageId.find(pileId)).toBeNull();
-      expect(db.shipSalvageBeam.salvageId.find(pileId)).toBeNull();
-      const pile = db.salvageContainer.id.find(pileId)!;
-      expect(pile).toBeTruthy();
-      expect(pile.shipId).toBe("");
-      // Row holds the drawn place within 0.5 m (not snapped back 30+ m to pickup).
-      expect(Math.hypot(pile.x - drawn[0], pile.y - drawn[1])).toBeLessThanOrEqual(
-        0.5,
-      );
-      expect(Math.hypot(pile.x - startX, pile.y - startY)).toBeGreaterThan(15);
-      const expectedCell = spatialCell({ x: pile.x, y: pile.y });
-      expect(pile.cellX).toBe(BigInt(expectedCell.cellX));
-      expect(pile.cellY).toBe(BigInt(expectedCell.cellY));
-      // Saved place lies strictly outside the ship hull.
-      expect(
-        hullSurfaceAt(
-          binding.eva,
-          worldToShip(shipMotionOf(db, shipId)!, [pile.x, pile.y]),
-        ),
-      ).toBeUndefined();
-    });
+        const expectedCell = spatialCell({ x: pile.x, y: pile.y });
+        expect(pile.cellX).toBe(BigInt(expectedCell.cellX));
+        expect(pile.cellY).toBe(BigInt(expectedCell.cellY));
+        // Saved place lies strictly outside the ship hull.
+        expect(
+          hullSurfaceAt(
+            binding.eva,
+            worldToShip(shipMotionOf(db, shipId)!, [pile.x, pile.y]),
+          ),
+        ).toBeUndefined();
+      },
+    );
   },
 );

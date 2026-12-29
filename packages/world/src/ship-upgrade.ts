@@ -650,7 +650,11 @@ function deckRoutes(
   frame: DeckCollisionFrame,
   spawn: Point,
   step: 0.25 | 0.1,
-  more: readonly { kind: "crate" | "floor"; id: string; points: Point[] }[] = [],
+  more: readonly {
+    kind: "crate" | "floor";
+    id: string;
+    points: Point[];
+  }[] = [],
 ) {
   const toShip = prefabToShipMetres(doc),
     pilot = prefabFlightModel(doc, catalog).station;
@@ -1360,9 +1364,7 @@ export function planPrefabUpgrade(
     );
     const parcel = parcels.get(c.id);
     if (ground || parcel) {
-      const from: Point = parcel
-        ? [parcel.x, parcel.y]
-        : [c.localX, c.localY];
+      const from: Point = parcel ? [parcel.x, parcel.y] : [c.localX, c.localY];
       const reachableFromSpawn = (p: Point) => {
         const [g0, g1] = deckRouteGroups(effectiveFrame, [spawn, p], 0.25);
         return g0 !== undefined && g0 >= 0 && g1 === g0;
@@ -1413,7 +1415,9 @@ export function planPrefabUpgrade(
             radius,
           ) &&
           !polygonsOverlapFloorGoods(placedCratePolys, [p]) &&
-          !taken.some((t) => Math.abs(t[0] - p[0]) < 1 && Math.abs(t[1] - p[1]) < 1) &&
+          !taken.some(
+            (t) => Math.abs(t[0] - p[0]) < 1 && Math.abs(t[1] - p[1]) < 1,
+          ) &&
           reachableFromSpawn(p);
         const clearSpot =
           candidates.find((p) => fits(p, 0.5)) ??
@@ -2205,10 +2209,7 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
       fail("goods waiting on the floor would be obstructed");
     const [spawnGroup, ...parcelGroups] = deckRouteGroups(
       finalFrame,
-      [
-        plan.summary.spawnM,
-        ...floorGoodsAfter.map((p): Point => [p.x, p.y]),
-      ],
+      [plan.summary.spawnM, ...floorGoodsAfter.map((p): Point => [p.x, p.y])],
       0.25,
     );
     if (

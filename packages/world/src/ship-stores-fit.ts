@@ -63,10 +63,7 @@ import {
   insertShipStock,
   type PlannedStockItem,
 } from "./ship-cargo-operator";
-import {
-  floorGoodsBlockedByPolygons,
-  placeKeptForBeam,
-} from "./cargo-in-beam";
+import { floorGoodsBlockedByPolygons, placeKeptForBeam } from "./cargo-in-beam";
 import { shipPrefabBinding } from "./ship-logic";
 import {
   archiveJson,

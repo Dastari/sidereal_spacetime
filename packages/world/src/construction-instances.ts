@@ -42,10 +42,7 @@ import {
   NATIVE_PRESSURE_FLOW_POLICY,
 } from "@sidereal/sim/construction-native-room-published";
 import { validateNativePressureRoomDocument } from "@sidereal/sim/construction-pressure-document";
-import {
-  FLOOR_GOODS_WAITING,
-  floorGoodsOnDeck,
-} from "./cargo-in-beam";
+import { FLOOR_GOODS_WAITING, floorGoodsOnDeck } from "./cargo-in-beam";
 import { installDoors, constructionCollision } from "./construction-doors";
 import {
   SenderError,

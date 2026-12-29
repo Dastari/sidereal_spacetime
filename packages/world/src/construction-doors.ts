@@ -94,9 +94,7 @@ type BaseCacheEntry = {
   /** What is solid with the doors, crates and machines of `now`, as it was last asked for. */
   solid?: { now: string; frame: DeckCollisionFrame };
 };
-const baseCache = deckGeometryCache<BaseCacheEntry>(
-  (row) => row.source.length,
-);
+const baseCache = deckGeometryCache<BaseCacheEntry>((row) => row.source.length);
 /** Drop cached deck collision (tests: fixtures mint the same instance ids for different ships). */
 export function clearConstructionCollisionCache() {
   baseCache.clear();

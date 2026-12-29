@@ -7,10 +7,7 @@ import {
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import { requireGame } from "./auth";
-import {
-  FLOOR_GOODS_WAITING,
-  floorGoodsBlockedOnFrame,
-} from "./cargo-in-beam";
+import { FLOOR_GOODS_WAITING, floorGoodsBlockedOnFrame } from "./cargo-in-beam";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import {
   furnishingState,
