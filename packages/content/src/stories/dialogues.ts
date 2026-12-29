@@ -886,6 +886,17 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     alarm: "Behind the bar, {player}. Not at the bar. Behind it.",
     goods: false,
   }),
+  "port-heavy-pier": keeper({
+    name: "The heavy on the outer pier at Nelcynda",
+    people: ["nelcynda.heavy-pier"],
+    hello:
+      "Mind the door, {player}. Last time it opened I got a crate in the ribs.",
+    again: "Still got all my ribs. Thanks for asking.",
+    work: "I keep T2 clear for the big ships. Class L or XL. Anything smaller takes T1 or a pad.",
+    tip: "Coming in by suit? Slow down by the two white lamps under EVA. Use the door to call the lock. Give it a moment to put the air back in.",
+    alarm: "Get clear of the doors, {player}.",
+    goods: false,
+  }),
   "port-heavy-row": keeper({
     name: "The heavy at the cabins on Nelcynda",
     people: ["nelcynda.heavy-row"],
