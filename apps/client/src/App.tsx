@@ -3512,6 +3512,8 @@ export default function App({
         )
       : undefined;
   // A guest reads only of the batteries in sight, which say nothing about the whole ship (#493).
+  const flyingByRight = seated && !!(rights & SHIP_RIGHT.fly);
+  const helmStores = ownsCurrentShip || flyingByRight ? shipStores : undefined;
   const allStores = ownsCurrentShip ? shipStores : undefined,
     lights = roomPower(allStores, shipPower);
   const [readPowerNews] = useState(powerNews),
@@ -4445,7 +4447,8 @@ export default function App({
                   generationW: shipPower.generationW,
                   demandW: shipPower.demandW,
                   brownout: shipPower.brownout,
-                  battery: batteryReading(allStores, shipPower),
+                  battery: batteryReading(helmStores, shipPower),
+                  capacitors: helmStores?.capacitors,
                 }
               : undefined,
           weapons: seated && ready && prefabShip ? weapons : undefined,
@@ -4524,6 +4527,7 @@ export default function App({
             currentShipDamage ?? [],
           ),
           crewReadings: !!passengerVisit && !compiledPhysics,
+          crewPower: flyingByRight,
           flight:
             compiledPhysics?.status === "ready"
               ? flightComputer?.powered && shipPower?.corePowered
@@ -9683,7 +9687,10 @@ export default function App({
             row &&
             !darkness?.dark &&
             (row.heatJ + row.heatPerShotJ > row.heatCapacityJ ||
-              (row.energyPerShotJ && !row.powered))
+              // Rail wind-up may overlap the refill. The server checks the pulse on release.
+              (row.energyPerShotJ &&
+                !row.powered &&
+                !row.component.startsWith("railgun.")))
           )
             return;
           return guided &&
