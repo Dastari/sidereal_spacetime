@@ -367,6 +367,7 @@ export interface CanvasUIPaintMetrics {
 /** A part of the last picture, with its place in the lists of that picture. */
 interface Widget {
   readonly id: string;
+  readonly order: number;
   readonly draw: () => void;
   readonly begin: NonNullable<
     ReturnType<ReturnType<typeof measureInk>["setting"]>
@@ -1348,6 +1349,7 @@ export class CanvasUI {
   }
   /** The parts of the last picture that can be painted alone. */
   private widgets = new Map<string, Widget>();
+  private widgetOrder = 0;
   private widget?: Widget;
   /** Draws a part of the interface that can later be painted again without the rest: see
    * `repaint`. `draw` reads what it shows anew each time and says where it stands only by its own
@@ -1361,10 +1363,14 @@ export class CanvasUI {
   ) {
     const begin = !this.widget && this.ink?.setting(opaque);
     if (!begin) return draw();
+    if (this.widgets.has(id)) {
+      this.widgets.delete(id);
+      return draw();
+    }
     const { hits, panels } = this,
       regions = (this.passiveRegions ??= []),
       widget: Widget = {
-        ...{ id, draw, begin },
+        ...{ id, order: this.widgetOrder++, draw, begin },
         ...{ from: this.ink!.at(), hit: hits.length, panel: panels.length },
         ...{ region: regions.length, to: 0, hits: 0, panels: 0, regions: 0 },
         paintedAt: performance.now(),
@@ -1456,6 +1462,11 @@ export class CanvasUI {
         this.ctx = panel;
       }
       // Keep the panel current for subsequent window moves and overlays.
+      panel.globalAlpha = 1;
+      panel.globalCompositeOperation = "source-over";
+      panel.shadowBlur = 0;
+      panel.shadowOffsetX = 0;
+      panel.shadowOffsetY = 0;
       panel.setTransform(1, 0, 0, -1, x, y + h);
       panel.drawImage(scratch.canvas, 0, 0);
     };
@@ -1470,6 +1481,7 @@ export class CanvasUI {
         this.backingWidth,
         this.backingHeight,
         draw,
+        () => !this.overlayQueue.length && !this.dirty,
       );
     } finally {
       this.widget = undefined;
@@ -1495,7 +1507,7 @@ export class CanvasUI {
         widget.panels = own.panels.length;
         widget.regions = own.regions.length;
         for (const other of this.widgets.values())
-          if (other.from >= widget.from && other !== widget) {
+          if (other.order > widget.order) {
             other.from += more.ink;
             other.to += more.ink;
             other.hit += more.hits;
@@ -1504,7 +1516,11 @@ export class CanvasUI {
           }
       }
     }
-    if (!again || this.overlayQueue.length || this.dirty) return false;
+    if (!again) return false;
+    if (this.overlayQueue.length || this.dirty) {
+      for (const area of again.changed) ink.drop(area);
+      return false;
+    }
     widget.paintedAt = now;
     this.pieceCount++;
     this.countCause(widget.id + ", alone");
@@ -2763,11 +2779,16 @@ export class CanvasUI {
   ) {
     const now = lines.revision();
     const revision = now && `${now}:${this.width}:${this.height}`;
+    // A scene capture can restore the old layer after the last line went away.
+    if (!revision && layer.isEnabled) layer.isEnabled = false;
     if (revision === this.linesRevision) return;
     this.linesRevision = revision;
     layer.isEnabled = this.visible && !!revision;
-    if (!revision) return;
     layer.pen.clear();
+    if (!revision) {
+      layer.send(this.width, this.height);
+      return;
+    }
     lines.draw(layer.pen);
     this.uploadedBytes =
       (this.uploadedBytes ?? 0) + layer.send(this.width, this.height);
@@ -2966,14 +2987,14 @@ export class CanvasUI {
     this.width = w / this.scale;
     this.height = h / this.scale;
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.ctx.save();
     if (part) {
       // Everything is drawn, for the controls, but only this part is painted.
-      this.ctx.save();
       this.ctx.beginPath();
       this.ctx.rect(part.x, part.y, part.w, part.h);
       this.ctx.clip();
     }
-    this.ctx.clearRect(0, 0, w * pixelRatio, h * pixelRatio);
+    this.ctx.clearRect(0, 0, this.backingWidth, this.backingHeight);
     this.ink?.start(!!part);
     this.ctx.setTransform(
       pixelRatio * this.scale,
@@ -2996,14 +3017,18 @@ export class CanvasUI {
     this.actionMenu = undefined;
     this.overlayQueue = [];
     this.widgets?.clear();
-    if (marks) this.drawMarks(marks);
-    this.draw();
-    this.textKeyboard?.draw();
-    this.paintOverlays();
-    if (this.picker) this.paintPicker();
-    if (this.dialog) this.dress("own", () => this.paintDialog());
-    this.padPointer?.draw();
-    if (part) this.ctx.restore();
+    this.widgetOrder = 0;
+    try {
+      if (marks) this.drawMarks(marks);
+      this.draw();
+      this.textKeyboard?.draw();
+      this.paintOverlays();
+      if (this.picker) this.paintPicker();
+      if (this.dialog) this.dress("own", () => this.paintDialog());
+      this.padPointer?.draw();
+    } finally {
+      this.ctx.restore();
+    }
     this.textInput?.sync();
     const focused = this.hits.find((h) => h.id === this.focus);
     let nextAriaLabel = this.defaultLabel;

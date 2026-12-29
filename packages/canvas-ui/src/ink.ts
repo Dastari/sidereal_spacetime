@@ -133,6 +133,7 @@ function keepSettings(c: CanvasRenderingContext2D) {
     const key = name + value;
     let known = valid.get(key);
     if (known === undefined) {
+      const saved = real[name].get();
       const [a, b] = probes.map((probe) => {
         real[name].set(probe);
         real[name].set(value);
@@ -140,7 +141,7 @@ function keepSettings(c: CanvasRenderingContext2D) {
       });
       if (valid.size > 4096) valid.clear();
       valid.set(key, (known = a === b));
-      if (!known) real[name].set(now[name]);
+      if (!known) real[name].set(saved);
     }
     return known;
   };
@@ -331,6 +332,10 @@ export function measureInk(c: CanvasRenderingContext2D) {
   let clipped = false;
   /** Nothing is painted: only what would be painted is wanted. */
   let dry = false;
+  /** Second pass of `again`: verify every paint call matches the dry pass. */
+  let verifying = false;
+  let verifyAt = 0;
+  let verifyFailed = false;
   let loose: Rect | undefined;
 
   const place = () => {
@@ -402,6 +407,16 @@ export function measureInk(c: CanvasRenderingContext2D) {
       box[1] = box[1]! - Math.max(0, spread - shadowOffsetY);
       box[2] = box[2]! + Math.max(0, spread + shadowOffsetX);
       box[3] = box[3]! + Math.max(0, spread + shadowOffsetY);
+    }
+    if (verifying) {
+      if (
+        verifyAt + 6 > now.length ||
+        now.data[verifyAt] !== hash[0]! ||
+        now.data[verifyAt + 1] !== hash[1]!
+      )
+        verifyFailed = true;
+      verifyAt += 6;
+      return;
     }
     if (now.length === now.data.length) {
       const more = new Float64Array(2 * now.length);
@@ -787,7 +802,12 @@ export function measureInk(c: CanvasRenderingContext2D) {
         at[2] ||
         at[0] <= 0 ||
         at[3] <= 0 ||
-        settings.now.globalAlpha !== 1
+        settings.now.globalAlpha !== 1 ||
+        (settings.now.globalCompositeOperation &&
+          settings.now.globalCompositeOperation !== "source-over") ||
+        settings.now.shadowBlur ||
+        settings.now.shadowOffsetX ||
+        settings.now.shadowOffsetY
       )
         return;
       const x = Math.ceil(inset.x * at[0] + at[4]),
@@ -808,9 +828,10 @@ export function measureInk(c: CanvasRenderingContext2D) {
       width: number,
       height: number,
       draw: (opaque?: Rect) => void,
+      canCommit?: () => boolean,
     ): { changed: Rect[]; grew: number; ink?: Rect } | undefined {
       const old = before;
-      if (!old || loose || to > old.length) return;
+      if (!old || loose || from < 0 || to < from || to > old.length) return;
       const free = (area: Rect) => {
         const { data, length } = old,
           right = area.x + area.w,
@@ -835,6 +856,8 @@ export function measureInk(c: CanvasRenderingContext2D) {
       const run = () => {
         c.setTransform(...turned);
         Object.assign(c, set);
+        drawn.fill(0);
+        empty(path);
         draw(dry ? undefined : opaque);
       };
       now.length = 0;
@@ -845,12 +868,14 @@ export function measureInk(c: CanvasRenderingContext2D) {
         dry = true;
         c.save();
         try {
+          if (state[2] || state[3]) c.setLineDash([]);
+          state = [0, 0, 0, 0, 0];
           run();
         } finally {
           dry = false;
           c.restore();
         }
-        if (whole) return;
+        if (whole || (canCommit && !canCommit())) return;
       }
       const changed = opaque
         ? [opaque]
@@ -866,10 +891,31 @@ export function measureInk(c: CanvasRenderingContext2D) {
         if (!opaque)
           for (const { x, y, w, h } of changed) c.clearRect(x, y, w, h);
         try {
-          run();
+          if (opaque) {
+            run();
+          } else {
+            clipped = false;
+            if (state[2] || state[3]) c.setLineDash([]);
+            state = [0, 0, 0, 0, 0];
+            verifying = true;
+            verifyAt = 0;
+            verifyFailed = false;
+            whole = false;
+            run();
+          }
         } finally {
+          verifying = false;
           clipped = false;
           c.restore();
+        }
+        const diverged =
+          !opaque && (whole || verifyFailed || verifyAt !== now.length);
+        if (diverged || (canCommit && !canCommit())) {
+          // The 2D canvas inside `changed` was modified without uploading.
+          // Mark `changed` as loose without mutating `old`, so the fallback
+          // full paint uploads every affected pixel.
+          for (const area of changed) loose = unite(loose, area);
+          return;
         }
       }
       if (opaque) return { changed, grew: 0, ink: opaque };
@@ -949,11 +995,11 @@ export function widenBands(bands: readonly Rect[], part: Rect): Rect[] {
   let all = part;
   const apart: Rect[] = [];
   for (const band of [...bands].sort((a, b) => a.y - b.y))
-    if (band.y < all.y + all.h && all.y < band.y + band.h)
+    if (band.y <= all.y + all.h && all.y <= band.y + band.h)
       all = unite(all, band)!;
     else apart.push(band);
   // It has grown, and may now reach one that was passed.
-  return apart.some((b) => b.y < all.y + all.h && all.y < b.y + b.h)
+  return apart.some((b) => b.y <= all.y + all.h && all.y <= b.y + b.h)
     ? widenBands(apart, all)
     : [...apart, all];
 }
