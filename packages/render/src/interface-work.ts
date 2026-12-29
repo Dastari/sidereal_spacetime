@@ -26,6 +26,12 @@ export const frameWork = new WeakMap<
 /** The interface lies above this package, so it hands its counters in here. */
 export const interfaceWork = new WeakMap<Scene, () => InterfaceWork>();
 
+/** Counts for the duration of an F3 recording only. */
+export const materialScanWork = new WeakMap<
+  Scene,
+  { steady: number; rescans: number; hiddenAudits: number }
+>();
+
 /** Paint and draw just the game interface over a retained picture, without a camera pass. */
 export const drawInterface = new WeakMap<Scene, () => void>();
 

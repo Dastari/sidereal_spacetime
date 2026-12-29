@@ -12,7 +12,11 @@ import {
   type SessionResourceSnapshot,
 } from "./session-resources";
 import type { FrameErrors } from "./frame-guard";
-import { interfaceWork, type InterfaceWork } from "./interface-work";
+import {
+  interfaceWork,
+  materialScanWork,
+  type InterfaceWork,
+} from "./interface-work";
 import {
   readVisibleWork,
   watchRenderPasses,
@@ -227,6 +231,7 @@ export function createFrameCapture(
     clearTimeout(timer);
     timer = undefined;
     engine.onBeforeShaderCompilationObservable.removeCallback(shader);
+    materialScanWork.delete(scene);
     scene.onNewTextureAddedObservable.removeCallback(texture);
     parts?.stop();
     passes?.stop();
@@ -283,6 +288,7 @@ export function createFrameCapture(
         ...summarizeFrames(frames),
         passes: seen,
         frameParts: named,
+        materialScans: materialScanWork.get(scene),
         interfaceCauses: interfaceCauses(),
         // The same sum before and after: a busy computer shows here, not in the counts.
         computer: { before: computer, after: measureComputer() },
@@ -321,6 +327,7 @@ export function createFrameCapture(
       work = readVisibleWork(scene);
       computer = measureComputer();
       passes = watchRenderPasses(scene);
+      materialScanWork.set(scene, { steady: 0, rescans: 0, hiddenAudits: 0 });
       parts = watchFrameParts(scene);
       hidden = false;
       if (typeof document !== "undefined") {
