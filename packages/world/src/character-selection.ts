@@ -90,7 +90,16 @@ export function ensureActiveCharacterSession(
   characterId: string,
 ): void {
   const current = ctx.db.activeCharacterSession.owner.find(owner);
-  if (current?.characterId === characterId) return;
+  if (current?.characterId === characterId) {
+    // Refresh entry grace on a real reconnect only. A repeated enter command while aboard
+    // must not confer immunity or change the roster revision.
+    if (!ctx.db.character.id.find(characterId)?.connected)
+      ctx.db.activeCharacterSession.owner.update({
+        ...current,
+        updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+      });
+    return;
+  }
   upsertActiveCharacterSession(ctx, owner, characterId);
 }
 

@@ -1,3 +1,5 @@
+import { fireCrew, igniteAt } from "./ship-fire";
+import { FIRE } from "@sidereal/sim/ship-fire";
 /** Effects that start with a shot, and the world step that lets a fire burn. */
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
@@ -25,6 +27,7 @@ export function startShotEffects(
     item: { id: string; definitionId: string };
     definition: WeaponDefinition;
     sequence: bigint;
+    equipmentHit?: { point: readonly [number, number] };
     hits: readonly {
       kind: string;
       targetId: string;
@@ -37,6 +40,18 @@ export function startShotEffects(
   const { actor, item, definition } = shot,
     effects = effectsOfItem(ctx.db, item.id);
   if (!effects.length) return;
+  const impact = shot.equipmentHit ?? shot.hits.find((h) => h.kind !== "none");
+  if (
+    impact &&
+    effects.includes("burning") &&
+    actor.shipId &&
+    !ctx.db.evaBody.characterId.find(actor.id) &&
+    !ctx.db.stationVisit.characterId.find(actor.id) &&
+    (shot.equipmentHit ||
+      fireCrew(ctx, actor.shipId, ctx.db.character.id.find(actor.id)!)) &&
+    ctx.random() < FIRE.burning
+  )
+    igniteAt(ctx, actor.shipId, ...impact.point);
   const hit = shot.hits.find(
       (h) => h.kind === "character" || h.kind === "drone",
     ),

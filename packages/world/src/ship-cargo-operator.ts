@@ -25,6 +25,7 @@ import {
   commitPin,
   type PinnedItemDefinitions,
 } from "./item-definitions";
+import { EXTINGUISHER, FIRE_HOLDER } from "@sidereal/sim/ship-fire";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import {
   PREFAB_DECK_ID,
@@ -690,9 +691,19 @@ export function issueEmptySocketStorage(
     fail("Game-owned construction instance required");
   const { deck, socket } = prefabStorageSocket(ctx, instance, socketKey),
     defs = itemDefinitions(ctx);
-  if (socket.mountId && !standingApproach(ctx, instance, deck, socket))
+  if (
+    (socket.mountId || socket.designId === FIRE_HOLDER) &&
+    !standingApproach(ctx, instance, deck, socket)
+  )
     return undefined;
-  const plan = planSocketStock(ctx, instance, deck, socket, [], defs);
+  const stock =
+    socket.designId === FIRE_HOLDER &&
+    !ctx.db.instanceInventoryBinding.placedObjectId.find(
+      `${shipId}:${deck.id}:${socket.key}`,
+    )
+      ? [EXTINGUISHER]
+      : [];
+  const plan = planSocketStock(ctx, instance, deck, socket, stock, defs);
   if (plan.root) return plan.root.id;
   return commitSocketStock(ctx, instance, deck, socket, plan, name, defs);
 }
@@ -700,6 +711,7 @@ export function issueEmptySocketStorage(
 /** Furniture that became a storage after ships with it were issued: each of them gets it, also one that
  * its owner has changed. */
 const LATER_STORAGE: ReadonlySet<string> = new Set([
+  FIRE_HOLDER,
   "cabin.finds",
   KITCHEN_CUPBOARD_DESIGN,
 ]);

@@ -1,3 +1,5 @@
+import { fireHolders } from "./fire-holders";
+import { FIRE_HOLDER } from "./ship-fire";
 import { isWayfarerHullAccessProfile } from "@sidereal/content/hull-access-profile";
 import {
   effectiveWayfarerObjects,
@@ -56,6 +58,7 @@ export const PREFAB_STORAGE_DESIGNS: readonly string[] = [
   DRINKS_CABINET_DESIGN,
   KITCHEN_CUPBOARD_DESIGN,
   TOOL_CASE_DESIGN,
+  FIRE_HOLDER,
   FUEL_TANK_PLACE,
   QUANTUM_TANK_PLACE,
 ];
@@ -131,10 +134,13 @@ export function prefabCargoSockets(
   furnishings: FurnishingOverrides = {},
 ): PrefabCargoSocket[] {
   const local = planToShip(doc);
+  const holders = catalog && deck === 0 ? fireHolders(doc, catalog) : [];
   if (isWayfarerGameplay(doc))
     return deck === 0
-      ? WAYFARER_STORAGE_OBJECTS.filter((id) => !furnishings[id]?.deleted).map(
-          (id) => {
+      ? [
+          ...WAYFARER_STORAGE_OBJECTS.filter(
+            (id) => !furnishings[id]?.deleted,
+          ).map((id) => {
             const effective = effectiveWayfarerObjects(furnishings);
             const o = (
               isWayfarerAccessProfile(doc) || isWayfarerHullAccessProfile(doc)
@@ -171,8 +177,9 @@ export function prefabCargoSockets(
               facing: "starboard" as const,
               approachesM,
             };
-          },
-        )
+          }),
+          ...holders,
+        ]
       : [];
   const seen = new Map<string, number>();
   const out: PrefabCargoSocket[] = [];
@@ -228,5 +235,5 @@ export function prefabCargoSockets(
         ).map((at) => local(...at)),
       });
     }
-  return out;
+  return out.concat(holders);
 }

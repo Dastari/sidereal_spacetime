@@ -271,6 +271,7 @@ import {
   type VoxelHeldItem,
 } from "./crew/voxel-held-item";
 import { createVoxelFxPlayer } from "./equipment/voxel-item-fx";
+import { createFireStandin } from "./fire-standin";
 import { createTornMachines } from "./torn-machines";
 import type { WallQuery } from "./hit-surface";
 import {
@@ -657,6 +658,7 @@ export type SceneState = {
   /** Voxel crew: the r001 item in the authoritative hand (its inventory definition's crewItemId);
    * null = empty hand, omitted = follow the cosmetic weapon (previews). */
   heldItem?: string | null;
+  heldCharge?: { amount: number; broken?: boolean };
   /** The local character's id (combat actions of this body drive the local crew). */
   selfCharacterId?: string;
   /** Moments of handheld weapon effects, for sound. */
@@ -871,6 +873,7 @@ export interface WorldOptions {
         }
       | undefined;
     /** `visible_ship_lamps`: front lights and spot lights that shine, the player's own ship as well. */
+    fireScene?: () => readonly import("@sidereal/sim/ship-fire").FireSceneRow[];
     lamps?: () => ReadonlyMap<string, ShipLampState>;
     /** Where the pilot points the spot light now, ship-local, while it is on. Once a frame. */
     aimSpot?: (heading: number) => void;
@@ -2686,6 +2689,7 @@ async function buildWorld(
         wall: wallAhead,
       })
     : undefined;
+  const showFires = fxPlayer && createFireStandin(fxPlayer.feel.kit);
   const tornMachines =
     fxPlayer &&
     createTornMachines(scene, shipRoot, fxPlayer.feel.kit, wallAhead);
@@ -4082,6 +4086,8 @@ async function buildWorld(
     // Drawn only: undone right after the render, so picking and the aim sent never see it.
     feelSettings.reducedMotion = state.reducedMotion ?? false;
     feelSettings.reducedFlash = state.reducedFlash;
+    if ((cabinShown || stationVessel) && !state.practice)
+      showFires?.(dt, options.sharedWorld?.fireScene?.() ?? []);
     if (cabinShown || stationVessel)
       tornMachines?.(dt, [displayed.localX, displayed.localY]);
     const kicked =

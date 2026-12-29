@@ -1,3 +1,6 @@
+import { FIRE } from "@sidereal/sim/ship-fire";
+import { ignitePart } from "./ship-fire";
+import { fittedDevices } from "./ship-running";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { driveHeat, tankSample } from "@sidereal/sim/part-readings";
@@ -6,7 +9,6 @@ import { saveShipInstruments } from "./ship-parts-kept";
 import { shipRestOf } from "./ship-rest";
 import { tanksOf } from "./ship-running";
 
-type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type Reader = ViewCtx<InferSchema<typeof world>>["db"];
 export type Samples = {
   air?: AirCheckpoint;
@@ -60,11 +62,12 @@ export function readSamples(db: Reader, shipId: string) {
 /** Once per second, including cooling after the grid goes to sleep. Tank
  * differences include every way of moving fuel, even a hand refill. */
 export function sampleInstruments(
-  db: Db,
+  ctx: ReducerCtx<InferSchema<typeof world>>,
   shipId: string,
   tick: bigint,
   loads?: PropulsionSample,
 ) {
+  const { db } = ctx;
   const previous = db.shipInstruments.shipId.find(shipId)?.samplesJson;
   const before = previous ? (JSON.parse(previous) as Samples) : undefined;
   const now = Number(tick / 20n);
@@ -98,6 +101,13 @@ export function sampleInstruments(
     const { load = 0, lit = 0 } = work?.drives.get(id) ?? {};
     const next = driveHeat(before?.heat[id] ?? 0, load, lit);
     if (next) heat[id] = next;
+    if (
+      next >= FIRE.redline * 1000 &&
+      (before?.heat[id] ?? 0) < FIRE.redline * 1000
+    ) {
+      const drive = fittedDevices(db, shipId).find((d) => d.id === id);
+      if (drive) ignitePart(ctx, shipId, drive.mountId, "hot");
+    }
   }
   for (const tank of tanksOf(db, shipId).sort((a, b) =>
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0,

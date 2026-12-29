@@ -412,8 +412,18 @@ export function openInventoryOperations(
               if (!disposed) invalidate();
             }, 250);
         } else if (effect?.kind === "substance") use("", "Drink it now", false);
-        else if (effect?.kind === "ship_air") use("", effect.label, false);
-        else if (effect?.kind === "suit_oxygen") {
+        else if (effect?.kind === "ship_air") {
+          if (
+            effect.service === "water" &&
+            held?.weaponDefinitionId === "fire-extinguisher"
+          )
+            use(
+              held.weaponItemId,
+              "Refill fire extinguisher",
+              held.energy >= held.capacity,
+            );
+          use("", effect.label, false);
+        } else if (effect?.kind === "suit_oxygen") {
           const suit = [...db.ownEvaSuit.iter()][0],
             full =
               !suit ||

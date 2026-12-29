@@ -11,6 +11,7 @@
     "./own-station": "./src/own-station.ts",
     "./dock-pilot": "./src/dock-pilot.ts",
     "./ship-facts": "./src/ship-facts.ts",
+    "./ship-fire": "./src/ship-fire.ts",
     "./ship-captain": "./src/ship-captain.ts",
     "./ship-patrol": "./src/ship-patrol.ts",
     "./watch-beats": "./src/watch-beats.ts",

@@ -329,9 +329,11 @@ import SocketShipComponentReducer from "./socket_ship_component_reducer";
 import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_reducer";
 import SpawnDronesReducer from "./spawn_drones_reducer";
 import SplitInventoryStackReducer from "./split_inventory_stack_reducer";
+import SprayExtinguisherReducer from "./spray_extinguisher_reducer";
 import StampHomePadReducer from "./stamp_home_pad_reducer";
 import StartCustomOrderReducer from "./start_custom_order_reducer";
 import StartDraftFlightReducer from "./start_draft_flight_reducer";
+import StartFireHereReducer from "./start_fire_here_reducer";
 import StartHandRepairReducer from "./start_hand_repair_reducer";
 import StartMakingReducer from "./start_making_reducer";
 import StartMiningRockReducer from "./start_mining_rock_reducer";
@@ -479,6 +481,7 @@ import OwnEvaTetherLinksRow from "./own_eva_tether_links_table";
 import OwnExplorationChunksRow from "./own_exploration_chunks_table";
 import OwnExposureRow from "./own_exposure_table";
 import OwnFactionsRow from "./own_factions_table";
+import OwnFireAlarmsRow from "./own_fire_alarms_table";
 import OwnFlightCallsRow from "./own_flight_calls_table";
 import OwnGameShipAccessRow from "./own_game_ship_access_table";
 import OwnGiantDiscoveriesRow from "./own_giant_discoveries_table";
@@ -625,6 +628,7 @@ import VisibleEconomyRow from "./visible_economy_table";
 import VisibleEvaBodiesRow from "./visible_eva_bodies_table";
 import VisibleEvaTetherLinksRow from "./visible_eva_tether_links_table";
 import VisibleFactoryLinesRow from "./visible_factory_lines_table";
+import VisibleFireSceneRow from "./visible_fire_scene_table";
 import VisibleGroundItemsRow from "./visible_ground_items_table";
 import VisibleMedkitUseRow from "./visible_medkit_use_table";
 import VisibleMiningBeamsRow from "./visible_mining_beams_table";
@@ -1228,6 +1232,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnFactionsRow),
+  ownFireAlarms: __table({
+    name: 'own_fire_alarms',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnFireAlarmsRow),
   ownFlightCalls: __table({
     name: 'own_flight_calls',
     indexes: [
@@ -2250,6 +2261,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleFactoryLinesRow),
+  visibleFireScene: __table({
+    name: 'visible_fire_scene',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleFireSceneRow),
   visibleGroundItems: __table({
     name: 'visible_ground_items',
     indexes: [
@@ -2962,9 +2980,11 @@ const reducersSchema = __reducers(
   __reducerSchema("spawn_construction_blueprint", SpawnConstructionBlueprintReducer),
   __reducerSchema("spawn_drones", SpawnDronesReducer),
   __reducerSchema("split_inventory_stack", SplitInventoryStackReducer),
+  __reducerSchema("spray_extinguisher", SprayExtinguisherReducer),
   __reducerSchema("stamp_home_pad", StampHomePadReducer),
   __reducerSchema("start_custom_order", StartCustomOrderReducer),
   __reducerSchema("start_draft_flight", StartDraftFlightReducer),
+  __reducerSchema("start_fire_here", StartFireHereReducer),
   __reducerSchema("start_hand_repair", StartHandRepairReducer),
   __reducerSchema("start_making", StartMakingReducer),
   __reducerSchema("start_mining_rock", StartMiningRockReducer),

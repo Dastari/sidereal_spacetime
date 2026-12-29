@@ -1,3 +1,4 @@
+import { ignitePart } from "./ship-fire";
 /** What places in space do to ships: the radiation of a star (#1716), a plasma storm, glowing dust, and
  * lightning. Radiation reaches occupied ships even without a pilot and people outside at their own
  * position. Other hazards require a connected pilot. */
@@ -218,6 +219,7 @@ function hitShip(
     untilMicros = now + micros(LIGHTNING.tripS),
     old = ctx.db.shipDisruption.key.find(key);
   wakeShipPower(ctx.db, shipId);
+  if (!old) ignitePart(ctx, shipId, id, "short");
   if (!old) ctx.db.shipDisruption.insert({ key, shipId, mountId, untilMicros });
   else if (old.untilMicros < untilMicros)
     ctx.db.shipDisruption.key.update({ ...old, untilMicros });

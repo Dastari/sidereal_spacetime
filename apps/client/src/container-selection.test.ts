@@ -25,6 +25,19 @@ test("every Wren storage click resolves current geometry identity to its disclos
   const toShip = prefabToShipMetres(doc);
   const objects = prefabShipObjects(doc, catalog);
   for (const [i, socket] of prefabCargoSockets(doc, 0, catalog).entries()) {
+    if (socket.designId === "extinguisher-holder") {
+      // Wall holders are separate scene rows, picked by their exact placement id.
+      const placementId =
+        visit.instanceId + ":" + visit.deckId + ":" + socket.key;
+      expect(
+        containerSelection(
+          placementId,
+          [{ id: "holder", kind: "grid", placementId }],
+          visit,
+        ),
+      ).toEqual({ storage: true, containerId: "holder" });
+      continue;
+    }
     const object = objects.find(
       (o) =>
         (socket.mountId
@@ -84,6 +97,19 @@ test("Wayfarer storage inspection retains furnishing tools independently of inve
     documentJson: JSON.stringify(prefabConstructionDocument(doc, catalog)),
   };
   for (const socket of prefabCargoSockets(doc, 0, catalog)) {
+    if (socket.designId === "extinguisher-holder") {
+      // Wall holders are separate scene rows, picked by their exact placement id.
+      const placementId =
+        visit.instanceId + ":" + visit.deckId + ":" + socket.key;
+      expect(
+        containerSelection(
+          placementId,
+          [{ id: "holder", kind: "grid", placementId }],
+          visit,
+        ),
+      ).toEqual({ storage: true, containerId: "holder" });
+      continue;
+    }
     const id = `prefab:socket:${socket.key}`;
     const details = prefabObjectDetails(
       id,

@@ -81,6 +81,7 @@ const POWER_CELL = "power-cell";
 
 /** The whole vocabulary. A filter or an item with any other word fails the tests. */
 export const ITEM_TAGS: Readonly<Record<string, Tag>> = Object.freeze({
+  extinguisher: tag("what", "Fire extinguisher", "fire extinguishers"),
   weapon: tag("what", "Weapon", "weapons"),
   "weapon.long-gun": tag("what", "Long gun", "long guns"),
   "weapon.heavy": tag("what", "Heavy weapon", "heavy weapons"),

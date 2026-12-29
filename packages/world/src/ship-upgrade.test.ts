@@ -344,6 +344,7 @@ function liveWren(pin: PinnedPrefabShip, revision: number) {
 
 /** Guns that had no places for their rounds get them with the upgrade, and tanks one for a canister. */
 const isNew = (f: ReturnType<typeof fixture>, b: Row) =>
+  b.placedObjectId.endsWith("/extinguisher-holder") ||
   !!ammoStoreMount(b.placedObjectId) ||
   (/\/(fuel-tank\.canister|pale-studless\.kitchen)/.test(b.placedObjectId) &&
     !f.db.inventoryItem.rows.some((i: Row) => i.containerId === b.containerId));
@@ -542,7 +543,10 @@ test(
         ))
           expect(bound).toContain(key);
         // Not one round is lost, nor one made: those of a magazine that goes are in the guns and in crates.
-        expect(goodsAboard(f, shipId)).toEqual(goods);
+        expect(goodsAboard(f, shipId)).toEqual({
+          ...goods,
+          "fire-extinguisher": 2,
+        });
         expect(f.db.constructionInstance.id.find(shipId).blueprintSha256).toBe(
           target.blueprintSha256,
         );
@@ -740,7 +744,10 @@ test(
     expect(
       f.db.inventoryItem.rows.some((i: Row) => i.containerId === crate.id),
     ).toBe(true);
-    expect(goodsAboard(f, shipId)).toEqual(goods);
+    expect(goodsAboard(f, shipId)).toEqual({
+      ...goods,
+      "fire-extinguisher": 2,
+    });
     expect(f.db.shipComponentDamage.rows).toEqual(damage);
     expect(f.db.shipAutopilot.rows).toEqual([]);
     // The owner did not move, and comes back to the entrance of the ship as it is now.
@@ -1283,6 +1290,15 @@ test(
       overrides,
     );
     for (const socket of targetSockets) {
+      if (socket.designId === "extinguisher-holder") {
+        // This revision gains two new wall fittings after the existing cargo is reconciled.
+        expect(
+          f.db.instanceInventoryBinding.rows.some((b: Row) =>
+            b.placedObjectId.endsWith(":" + socket.key),
+          ),
+        ).toBe(true);
+        continue;
+      }
       const planned = plan.sockets.find((s: Row) => s.socketKey === socket.key);
       const c = f.db.inventoryContainer.id.find(planned.containerId);
       expect([c.localX, c.localY]).toEqual(socket.centreM);

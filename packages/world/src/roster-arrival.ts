@@ -27,6 +27,16 @@ export function arriveFromRoster(
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected || actor.id !== characterId) return;
   ctx.db.rosterArrival.insert({ connectionId });
+  // Selection can precede Play by minutes. Start the grace period at the handoff.
+  const session = ctx.db.activeCharacterSession.owner.find(actor.owner);
+  if (
+    session?.characterId === actor.id &&
+    session.updatedMicros !== ctx.timestamp.microsSinceUnixEpoch
+  )
+    ctx.db.activeCharacterSession.owner.update({
+      ...session,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
   // Use the ordinary, short-lived effects on visible bodies. The room pass
   // and the personal view withdraw them with the body, even mid-flight.
   startEffect(

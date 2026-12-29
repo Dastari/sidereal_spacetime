@@ -210,6 +210,21 @@ it("buys an empty ship back: the money is the station's, and all of the ship is 
     });
     ctx.db.inventoryItem.insert({ ...item, ...thing, equipmentSlot: "" });
   });
+  // The bottles stay fitted during the sale. A spare in an ordinary locker is still cargo.
+  const fitted = [...db().inventoryContainer.by_ship.filter(small)].flatMap(
+    (box: any) =>
+      [...db().inventoryItem.by_container.filter(box.id)].filter(
+        (item: any) =>
+          item.definitionId === "fire-extinguisher" && item.id !== thing.id,
+      ),
+  );
+  expect(fitted).toHaveLength(2);
+  operator((ctx) =>
+    ctx.db.inventoryItem.id.update({
+      ...ctx.db.inventoryItem.id.find(thing.id),
+      definitionId: "fire-extinguisher",
+    }),
+  );
   expect(offer(small).refusal).toMatch(/Still aboard: 3 things in Suit locker/);
   expect(() => sell(small, "full")).toThrow(/Suit locker/);
   operator((ctx) => {

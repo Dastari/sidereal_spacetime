@@ -1,3 +1,4 @@
+import { EXTINGUISHER, FIRE } from "@sidereal/sim/ship-fire";
 import { showSoon } from "./combat-told";
 import { serviceAir } from "./ship-air";
 import { isTestCopy, noteReload } from "./armoury";
@@ -84,7 +85,20 @@ export function useItemInternal(
     showUse(ctx, a.actor, item.definitionId, "mouth");
   } else if (effect?.kind === "ship_air") {
     if (free) fail("Use real supplies aboard your ship");
-    serviceAir(ctx, a.actor, effect.service);
+    const held = a.data.items.find(
+      (i) => i.equipmentSlot === "hand" && i.definitionId === EXTINGUISHER,
+    );
+    if (effect.service === "water" && targetItemId) {
+      if (!held || targetItemId !== held.id)
+        fail("Hold the extinguisher to refill it");
+      const charge = ctx.db.weaponEnergy.itemId.find(held.id);
+      if (!charge || charge.energy >= 1) fail("Extinguisher already full");
+      ctx.db.weaponEnergy.itemId.update({
+        ...charge,
+        energy: Math.min(1, charge.energy + FIRE.refill),
+        revision: charge.revision + 1n,
+      });
+    } else serviceAir(ctx, a.actor, effect.service);
   } else if (effect?.kind === "suit_oxygen") {
     addSuitOxygen(ctx, a, effect.litres);
     showUse(ctx, a.actor, item.definitionId, "suit");
