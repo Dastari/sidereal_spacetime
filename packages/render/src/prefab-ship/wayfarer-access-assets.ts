@@ -1,6 +1,5 @@
 import { HULL_ACCESS_PHYSICAL } from "@sidereal/content/hull-access-profile";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { verifyImmutableAssetSha256 } from "../asset-digest";
 import {
   SHIP_ACCESS_DOOR_PACK,
   type ShipAccessDoorPiece,
@@ -30,9 +29,13 @@ export function publishedShipAccessBytes(
       .then(async (response) => {
         if (!response.ok) throw Error("Published access model unavailable");
         const data = new Uint8Array(await response.arrayBuffer());
-        if (bytesToHex(sha256(data)) !== piece.sha256)
+        const { ok, actual } = await verifyImmutableAssetSha256(
+          data,
+          piece.sha256,
+        );
+        if (!ok)
           throw Error(
-            `Changed pinned access model ${piece.file}: expected ${piece.sha256}, received ${bytesToHex(sha256(data))}`,
+            `Changed pinned access model ${piece.file}: expected ${piece.sha256}, received ${actual}`,
           );
         return data;
       })

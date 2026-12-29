@@ -10,6 +10,7 @@ import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { Scene } from "@babylonjs/core/scene";
+import { keepForScene } from "../molded-plastic";
 
 const SKIN_ROOT = "/assets/ship-structure/r002/";
 export const SKIN_URLS = ["relief", "paint"].map(
@@ -33,6 +34,7 @@ function maps(scene: Scene) {
   let list = loaded.get(scene);
   if (!list) {
     const { small } = shipSkinOptions(scene);
+    const ends: (() => void)[] = [];
     list = ["relief", "paint"].map((name) => {
       const map = new Texture(
         `${SKIN_ROOT}${name}${small ? "-1024" : ""}.webp`,
@@ -46,10 +48,14 @@ function maps(scene: Scene) {
       map.wrapU = map.wrapV = Texture.CLAMP_ADDRESSMODE;
       // Plates are seen at a low angle from the deck.
       map.anisotropicFilteringLevel = 4;
+      ends.push(keepForScene(map));
       return map;
     });
     loaded.set(scene, list);
-    scene.onDisposeObservable.addOnce(() => loaded.delete(scene));
+    scene.onDisposeObservable.addOnce(() => {
+      for (const end of ends) end();
+      loaded.delete(scene);
+    });
   }
   return list as [Texture, Texture];
 }

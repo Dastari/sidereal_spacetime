@@ -389,11 +389,15 @@ function base64(bytes: Uint8Array) {
 }
 
 /** A shared texture belongs to the scene. A material that goes away with its textures
- * must not take it along: no material made after that would ever be ready. Returns
+ * must not take it along: no material made after that would ever be ready. Cloning a
+ * material that holds it must keep sharing it, never making an orphaned copy. Returns
  * what really disposes it. */
-export function keepForScene(texture: Pick<BaseTexture, "dispose">) {
+export function keepForScene(
+  texture: Pick<BaseTexture, "dispose"> & { clone?: () => unknown },
+) {
   const end = texture.dispose.bind(texture);
   texture.dispose = () => {};
+  if (typeof texture.clone === "function") texture.clone = () => texture;
   return end;
 }
 

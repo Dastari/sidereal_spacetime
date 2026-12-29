@@ -145,6 +145,7 @@ export function shipSystems(
   const lampsOut = offLamps(discrete);
   let covers: ReturnType<typeof shipCovers> | undefined,
     told = false;
+  root.onDisposeObservable.addOnce(() => covers?.dispose());
   let previous: ShipSystems | undefined;
   const health = new Map<string, { hp: number; revision: bigint }>();
   let lost: readonly string[] = [];

@@ -185,6 +185,35 @@ export function createStationPeople(
     alarmS = 0,
     /** What was called out in this alarm: nobody says the same after another. */
     called: string[] = [];
+  let motion:
+    | {
+        deck: number;
+        x: number;
+        y: number;
+        dirX: number;
+        dirY: number;
+        moving: boolean;
+      }
+    | undefined;
+
+  function aheadPriority(
+    deck: number,
+    at: StationPoint,
+    visible = false,
+  ): number {
+    if (!motion) return visible ? 1 : 100;
+    const dx = at[0] - motion.x;
+    const dy = at[1] - motion.y;
+    const dist = Math.hypot(dx, dy);
+    if (visible) return 1 + Math.min(40, dist * 0.5);
+    const deckPenalty = deck === motion.deck ? 0 : 15;
+    let dirBias = 0;
+    if (motion.moving && dist > 0.25) {
+      const cos = (dx * motion.dirX + dy * motion.dirY) / dist;
+      dirBias = -cos * 12;
+    }
+    return Math.max(45, 65 + dist + dirBias + deckPenalty);
+  }
 
   function sleep(one: One) {
     if (!one.body) return false;
@@ -451,6 +480,37 @@ export function createStationPeople(
       frame.step?.("updateStationRoutesMs");
       const player = frame.people[0];
       if (!player) return false;
+      if (!motion || motion.deck !== frame.deck) {
+        motion = {
+          deck: frame.deck,
+          x: player.at[0],
+          y: player.at[1],
+          dirX: 0,
+          dirY: 0,
+          moving: false,
+        };
+      } else {
+        const dx = player.at[0] - motion.x;
+        const dy = player.at[1] - motion.y;
+        const step = Math.hypot(dx, dy);
+        motion.x = player.at[0];
+        motion.y = player.at[1];
+        if (step > 0.04) {
+          const nx = dx / step;
+          const ny = dy / step;
+          if (motion.moving) {
+            const bx = motion.dirX * 0.65 + nx * 0.35;
+            const by = motion.dirY * 0.65 + ny * 0.35;
+            const bl = Math.hypot(bx, by) || 1;
+            motion.dirX = bx / bl;
+            motion.dirY = by / bl;
+          } else {
+            motion.dirX = nx;
+            motion.dirY = ny;
+          }
+          motion.moving = true;
+        }
+      }
       hush = Math.max(0, hush - frame.dt);
       let changed = false;
       const { alarm } = frame,
@@ -733,6 +793,31 @@ export function createStationPeople(
           },
         ];
       }),
+    /** Priority score (> 0) for dressing someone ahead of the player's walking direction. */
+    aheadPriority,
+    /** Registered people in unopened rooms ahead of the player (even before the room node is built), walking direction first. */
+    upcoming(
+      roomBuilt: (roomId: string) => boolean,
+      visible: ReadonlySet<string>,
+      maxDistM = 35,
+    ) {
+      const list: { spot: PersonSpot; priority: number }[] = [];
+      for (const { spot } of all.values()) {
+        if (!spot.room || visible.has(spot.room)) continue;
+        const built = roomBuilt(spot.room);
+        if (!built) {
+          if (!motion || spot.deck !== motion.deck) continue;
+          const dist = Math.hypot(spot.at[0] - motion.x, spot.at[1] - motion.y);
+          if (dist > maxDistM) continue;
+        }
+        list.push({
+          spot,
+          priority: aheadPriority(spot.deck, spot.at, false),
+        });
+      }
+      list.sort((a, b) => a.priority - b.priority);
+      return list;
+    },
     dispose() {
       for (const one of all.values()) one.body?.dispose();
       all.clear();
