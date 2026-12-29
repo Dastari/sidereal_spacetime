@@ -10,6 +10,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import type { BodyLampKind } from "@sidereal/content/body-lamps";
 import type { FireSceneRow } from "@sidereal/sim/ship-fire";
+import { extinguisherParts } from "../../packages/render/src/crew/extinguisher-hold";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 
@@ -49,7 +50,15 @@ interface Take extends Body {
   settleMs?: number;
   rows?: Partial<FireSceneRow>[];
   /** Files to stand at a place: metres in the ship, height, turn in radians. */
-  models?: { file: string; at: [number, number]; up?: number; turn?: number }[];
+  models?: {
+    file: string;
+    at: [number, number];
+    up?: number;
+    turn?: number;
+    /** An extinguisher stands upright, with so much in it. */
+    fill?: number;
+    broken?: boolean;
+  }[];
   /** Time that passes before the picture, once everything is there. */
   forMs?: number;
   /** Only the people, what they hold and `models`: nothing stands in the way. */
@@ -165,7 +174,7 @@ async function main() {
   const stood = new Map<string, TransformNode>();
   async function stand(models: Take["models"] = []) {
     for (const node of stood.values()) node.setEnabled(false);
-    for (const { file, at, up = 0, turn = 0 } of models) {
+    for (const { file, at, up = 0, turn = 0, fill, broken } of models) {
       const key = file + at;
       let node = stood.get(key);
       if (!node) {
@@ -176,7 +185,13 @@ async function main() {
           scene!,
         );
         got.addAllToScene();
-        for (const root of got.rootNodes) root.parent = node;
+        const upright = new TransformNode("upright", scene!);
+        upright.parent = node;
+        for (const root of got.rootNodes) root.parent = upright;
+        if (fill !== undefined) {
+          upright.rotation.x = -Math.PI / 2;
+          extinguisherParts(upright).fill(fill, broken);
+        }
         stood.set(key, node);
       }
       node.setEnabled(true);

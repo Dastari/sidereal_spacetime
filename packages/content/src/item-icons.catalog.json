@@ -87,8 +87,8 @@
       "suit": "#C96D22"
     },
     "item.fire_extinguisher": {
-      "sha256": "edab1caf837dd99e43b8f6341dff4279fbe9feae62127b48da506f4095e4a9b6",
-      "model": "48c828b9d2f5caf80c3ea1d39879de83dcfd54ae646911f7bd74a5d82fd55ed8",
+      "sha256": "fe4671e5ebb2bb6a51c49ec39096333742f42e9cafb15863c5d2b05da1352666",
+      "model": "31a61c8e3e07012e67254a7767dc720aed5157684452880a4b861a2dcc882926",
       "cells": [2, 3]
     },
     "item.flashlight": {

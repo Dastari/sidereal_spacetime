@@ -36,8 +36,8 @@ export function extinguisherParts(root: TransformNode) {
   const turn = (node: TransformNode | undefined, axis: Vector3, by: number) => {
     if (node) Quaternion.RotationAxisToRef(axis, by, node.rotationQuaternion!);
   };
-  // The dial stands across the bottle and leans up, so its needle turns round its own axis.
-  const dial = new Vector3(Math.cos(0.5), Math.sin(0.5), 0);
+  // The dial looks to the side and up along the bottle: its needle turns round that line.
+  const dial = new Vector3(Math.cos(0.5), 0, -Math.sin(0.5));
   damage?.setEnabled(false);
   return {
     /** `raised` 0 hanging, 1 ready to spray. */
@@ -48,7 +48,7 @@ export function extinguisherParts(root: TransformNode) {
     /** 0 empty, 1 full. */
     fill(amount: number, broken = false) {
       const left = Math.min(1, Math.max(0, broken ? 0 : amount));
-      turn(needle, dial, -(left - 0.5) * NEEDLE * 2);
+      turn(needle, dial, (left - 0.5) * NEEDLE * 2);
       // It shrinks towards the foot, which is where its node stands.
       if (level) {
         level.setEnabled(left > 0.01);

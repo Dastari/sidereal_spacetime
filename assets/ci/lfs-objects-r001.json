@@ -38714,8 +38714,8 @@
     },
     {
       "path": "assets/ci/fire-extinguisher-r001-lfs.tar.xz",
-      "bytes": 81324,
-      "sha256": "026cdcc5cb2601560e7ba0030b49b366889237a83cab1a86e602898d2b8ec3ac",
+      "bytes": 85216,
+      "sha256": "46eaba2f0cb4b2e2810648bedbb4e31f61fcb0e28920a909c983f946ab732475",
       "objects": [
         {
           "sha256": "51af6eff1b20d68ef58c8b9c5164c5ea3f80322a7d0fe00bd2394652b44dfd32",
@@ -38730,24 +38730,24 @@
           "bytes": 59552
         },
         {
-          "sha256": "48c828b9d2f5caf80c3ea1d39879de83dcfd54ae646911f7bd74a5d82fd55ed8",
-          "bytes": 122032
+          "sha256": "31a61c8e3e07012e67254a7767dc720aed5157684452880a4b861a2dcc882926",
+          "bytes": 132636
         },
         {
-          "sha256": "8d60fdbea6ae1a01fdfcaed6c6346ab9eacec93535b5cc8152496bf3ed3d77ec",
-          "bytes": 69808
+          "sha256": "c636a69bcf1df7eeb7138dfa173475f48de15189f0c9f1dec72caa8caa9f577f",
+          "bytes": 78040
         },
         {
-          "sha256": "f73742798ea300e636f6fe70455f3663dae1a3a8b1b92dfb81bce4638618f2c1",
-          "bytes": 132024
+          "sha256": "f2a8ace013e25483fd82655386d90da93c086406c93f0e6bc8f18b17b2f979cc",
+          "bytes": 141024
         },
         {
-          "sha256": "cd713122451f30431b0bc282bc081b4a62d5d1fc9de0b4cb523603fb24edb318",
-          "bytes": 77228
+          "sha256": "3f9d9a6671cf525c17f8d695feb7d9990eed330736ec8cb42c67db100dd66411",
+          "bytes": 85508
         },
         {
-          "sha256": "edab1caf837dd99e43b8f6341dff4279fbe9feae62127b48da506f4095e4a9b6",
-          "bytes": 25461
+          "sha256": "fe4671e5ebb2bb6a51c49ec39096333742f42e9cafb15863c5d2b05da1352666",
+          "bytes": 25476
         }
       ]
     }

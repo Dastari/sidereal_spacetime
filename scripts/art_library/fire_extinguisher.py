@@ -70,7 +70,7 @@ def around(p, slot, outline, z, r, turn, strip=.24):
         for k in range(first, last + 1):
             pts = beside(beside(whole, k * strip, 1), (k + 1) * strip, -1)
             if len({(round(a, 4), round(b, 4)) for a, b in pts}) > 2:
-                p.face(slot, [at(*q) for q in pts], [p.matrix.to_3x3() @ kit.forms.Vector((sin(turn + a / r), -cos(turn + a / r), 0)) for a, _ in pts])
+                p.face(slot, [at(*q) for q in pts], [kit.forms.Vector((sin(turn + a / r), -cos(turn + a / r), 0)) for a, _ in pts])
 
 
 def bottle(p, old):
@@ -169,9 +169,9 @@ def level(p):
 
 
 def damage(p, old):
-    """A torn dent in the shoulder. Hidden until it is broken."""
+    """Torn dents, one at least to every side. Hidden until it is broken."""
     with p.moving("damage", (0, 0, 0)):
-        for turn, z, s in ((.55, -2.18, .42), (-2.4, -4.6, .36)):
+        for turn, z, s in ((2.5, -2.55, .46), (-2.5, -2.9, .46), (1.5, -4.55, .36), (-1.2, -2.5, .4)):
             star = [(s * cos(a) * (1.15 if i % 2 else .55), s * sin(a) * (1.1 if i % 2 else .6)) for i, a in enumerate(2 * pi * k / 14 for k in range(14))]
             around(p, "bare", [(a * 1.35, b * 1.3) for a, b in star], z, BOTTLE + .06, turn)
             around(p, "ink", star, z, BOTTLE + .07, turn)
