@@ -88,6 +88,8 @@
     "keystone.suit-fitter": "Robert Gabai",
     "keystone.medic": "Nkanyezi Martino",
     "keystone.counter-clerk": "Ramesh Jayaweera",
+    "nelcynda.heavy-pier": "Eino Huber",
+    "nelcynda.pier-desk": "Onni Bauer",
     "keystone.hotel-host": "Milica Tabatadze"
   },
   "male": {
@@ -129,6 +131,8 @@
     "Mahmoud": "Egypt",
     "Robert": "Armenia",
     "Ramesh": "India",
+    "Eino": "Finland",
+    "Onni": "Finland",
     "Biel": "Andorra"
   },
   "female": {
@@ -254,6 +258,8 @@
     "Martino": "Italy",
     "Jayaweera": "Sri Lanka",
     "Tabatadze": "Georgia",
+    "Huber": "Austria",
+    "Bauer": "Austria",
     "Chun": "Taiwan"
   }
 }

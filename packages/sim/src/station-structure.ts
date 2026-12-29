@@ -21,6 +21,7 @@ import {
   KEYSTONE_PLAN,
   TUMBE_PLAN,
   NELCYNDA_PLAN,
+  NELCYNDA_V2,
   berthOpensToSpace,
   recordStationBaseRevision,
   stationDoorGlazed,
@@ -41,6 +42,7 @@ import {
   KEYSTONE_FURNISH,
   TUMBE_FURNISH,
   NELCYNDA_FURNISH,
+  NELCYNDA_FURNISH_V2,
   HOME_PAD_FURNISH,
   type StationFurnish,
   STATION_FURNISH_NOT_OVER,
@@ -901,6 +903,9 @@ export const pinnedStationPlan = (
     ? { plan: HOME_PAD_PLAN, furnish: HOME_PAD_FURNISH }
     : undefined) ??
   registeredPlans.get(`${planId}@${revision}`) ??
+  (planId === NELCYNDA_V2.id && revision === NELCYNDA_V2.revision
+    ? { plan: NELCYNDA_V2, furnish: NELCYNDA_FURNISH_V2 }
+    : undefined) ??
   PINNED_STATION_PLANS.find(
     ({ plan }) => plan.id === planId && plan.revision >= revision,
   );
