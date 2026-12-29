@@ -357,12 +357,23 @@ async function main() {
     /** Draws of the last picture, and those of the projector and of the beam in it. */
     cost() {
       const active = scene.getActiveMeshes(),
-        names: string[] = [];
-      for (let i = 0; i < active.length; i++) names.push(active.data[i]!.name);
+        names: string[] = [],
+        head: string[] = [];
+      for (let i = 0; i < active.length; i++) {
+        const { name, metadata } = active.data[i]!;
+        names.push(name);
+        if (
+          metadata?.orbitalJoint &&
+          /tractor/i.test(
+            JSON.stringify(metadata.authoredStudy?.placementRanges ?? []),
+          )
+        )
+          head.push(`${metadata.orbitalJoint}: ${name}`);
+      }
       return {
         draws: drawsBefore,
         active: names.length,
-        projector: names.filter((n) => /tractor-projector/.test(n)),
+        head,
         beam: names.filter((n) => /weapon|feel|tractor-eff/.test(n)),
       };
     },
