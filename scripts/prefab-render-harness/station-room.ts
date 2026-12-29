@@ -147,13 +147,25 @@ async function main() {
     pixel = new Uint8Array(4);
   let scene: Scene | undefined;
   size(160, 90);
-  const pump = setInterval(() => {
+  let waits = false;
+  /** Until the card has drawn what it was given. */
+  const drawn = async () => {
+      if (scene?.getEngine().isWebGPU)
+        await scene.getEngine().readPixels(0, 0, 1, 1);
+      else if (scene)
+        canvas.getContext("webgl2")!.readPixels(0, 0, 1, 1, 6408, 5121, pixel);
+    },
+    pump = setInterval(() => {
+      if (waits) return;
       tick(16);
       // No faster than the pictures are drawn, or thousands of them wait in line.
-      if (scene)
-        canvas.getContext("webgl2")!.readPixels(0, 0, 1, 1, 6408, 5121, pixel);
+      waits = true;
+      void drawn().finally(() => (waits = false));
     }, 4),
     drawing = (on: boolean) => {
+      // WebGPU cannot leave it out: it draws small ones instead.
+      if (scene!.getEngine().isWebGPU)
+        return scene!.getEngine().setHardwareScalingLevel(on ? 1 : 8);
       const gl = canvas.getContext("webgl2")!;
       if (!on) return void Object.assign(gl, NO_DRAWING);
       for (const name of Object.keys(NO_DRAWING))
@@ -352,6 +364,7 @@ async function main() {
     for (let i = 0; i < least || real() - from < leastMs; i++) {
       if (i % 6 === 0) world!.update(state());
       tick(50);
+      if (engine.isWebGPU) await drawn();
       await realWait(8);
     }
     drawing(true);
@@ -359,6 +372,7 @@ async function main() {
     engine.setHardwareScalingLevel(8);
     for (let i = 0; i < 12; i++) {
       tick(100);
+      if (engine.isWebGPU) await drawn();
       await realWait(8);
     }
     engine.setHardwareScalingLevel(1);
