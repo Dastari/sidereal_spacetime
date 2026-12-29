@@ -160,17 +160,28 @@ it("displays only a newly accepted impact and preserves the underlying pointer t
 
 it("flashes red for a blow, but not four times a second while the air is bad", () => {
   let flashes = 0;
+  const alphas: number[] = [];
   const said: string[] = [];
+  const rawCtx: Record<string, unknown> = { globalAlpha: 0.5 };
   const ui = {
-    ctx: new Proxy(
-      {},
-      {
-        get: (_, name) =>
-          name === "createRadialGradient"
+    ctx: new Proxy(rawCtx, {
+      get: (target, name) =>
+        name === "globalAlpha"
+          ? target.globalAlpha
+          : name === "createRadialGradient"
             ? () => (flashes++, { addColorStop() {} })
-            : () => {},
+            : name === "fillRect"
+              ? () => alphas.push(Number(target.globalAlpha))
+              : name === "restore"
+                ? () => {
+                    target.globalAlpha = 0.5;
+                  }
+                : () => {},
+      set: (target, name, value) => {
+        target[String(name)] = value;
+        return true;
       },
-    ),
+    }),
     panels: [],
     measureWidth: () => 10,
     text: (msg: string) => said.push(msg),
@@ -195,6 +206,14 @@ it("flashes red for a blow, but not four times a second while the air is bad", (
     // Shot while the breath is still held: that is a blow like any other.
     draw(ui, 640, 480, state(3n, 9_000_000n), () => {});
     expect(flashes).toBe(1);
+    // Hurt overlay multiplies prior globalAlpha rather than overwriting it.
+    expect(alphas.at(-1)).toBeCloseTo(0.5 * 0.55, 6);
+    // Repeated paints during the same flash reuse the cached full-screen gradient.
+    draw(ui, 640, 480, state(3n, 9_000_000n), () => {});
+    expect(flashes).toBe(1);
+    // Resizing rebuilds the cached gradient for the new dimensions.
+    draw(ui, 800, 600, state(3n, 9_000_000n), () => {});
+    expect(flashes).toBe(2);
   } finally {
     vi.unstubAllGlobals();
   }
