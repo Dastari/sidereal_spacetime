@@ -171,7 +171,9 @@ export interface UsedShip {
   readonly whole: readonly { item: string; bill: Readonly<Bill> }[];
   readonly credits: number;
 }
-type Damage = Parameters<typeof repairQueueSteps>[1];
+type Damage = Parameters<typeof repairQueueSteps>[1] & {
+  readonly paneGlass?: number;
+};
 const materialsNow = perEconomy(
   () =>
     new WeakMap<
@@ -250,6 +252,8 @@ export function usedShip(
     for (const [id, n] of Object.entries(required))
       addBill(bill, { [id]: -Math.min(n, bill[id] ?? 0) });
   }
+  if (damage.paneGlass)
+    addBill(bill, { glass: -Math.min(damage.paneGlass, bill.glass ?? 0) });
   const harmed = new Set(damage.components.map(({ objectId }) => objectId));
   return {
     bill,

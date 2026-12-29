@@ -311,25 +311,46 @@ export function rebindSurfaces(
   archive?: (row: SurfaceRow, action: "deleted" | "updated") => void,
 ) {
   const { db } = ctx;
-  const rows = [...(db.surfaceDamage?.by_ship.filter(shipId) ?? [])].filter(
-    (r) => !r.side,
-  );
+  const rows = [...(db.surfaceDamage?.by_ship.filter(shipId) ?? [])];
   if (!rows.length) return;
   const instance = db.constructionInstance.id.find(shipId)!;
   const binding = shipPrefabBinding(db, shipId);
   if (!binding) throw Error("Missing replacement ship plan");
+  const [ox, oy] = prefabOrigin(before),
+    [nx, ny] = prefabOrigin(binding.doc);
+  const move = (hit: SurfaceImpact) => ({
+    ...hit,
+    x: hit.x + (ny - oy),
+    y: hit.y + (ox - nx),
+  });
+  // Rebase both copies without publishing a waiting burst ahead of its deadline.
+  if (ox !== nx || oy !== ny) {
+    for (const row of rows) {
+      if (!row.side) continue;
+      archive?.(row, "updated");
+      if (row.dueMs) {
+        const shown = db.hullMarksShown.id.find(row.id);
+        if (shown)
+          db.hullMarksShown.id.update({
+            ...shown,
+            marks: shown.marks.map(move),
+          });
+      }
+      save(db, { ...row, marks: row.marks.map(move) });
+    }
+  }
+  const inside = rows.filter((row) => !row.side);
+  if (!inside.length) return;
   const old = deriveInterior(before, 0, catalog);
   const next = deriveInterior(binding.doc, 0, binding.catalog);
   // deriveInterior orders endpoints along the positive plan axis.
   const key = (p: (typeof next.partitions)[number]) =>
     JSON.stringify([p.a, p.b]);
   const byPlace = new Map(next.partitions.map((p, i) => [key(p), "wall-" + i]));
-  const [ox, oy] = prefabOrigin(before),
-    [nx, ny] = prefabOrigin(binding.doc);
   const batch: Batch = new Map();
-  for (const row of rows)
+  for (const row of inside)
     batch.set(row.id, { ...row, marks: [], panes: [], gaps: [] });
-  for (const row of rows) {
+  for (const row of inside) {
     const deck = db.constructionDeck.id.find(row.deckId);
     if (!deck || deck.instanceId !== shipId) continue;
     const graph = deckVisibilityGraphFor(instance, deck);
@@ -347,15 +368,15 @@ export function rebindSurfaces(
         ? paneFor(db, shipId, binding, next, targetId)
         : undefined;
       if (pane && !gap) return;
-      const x = hit.x + (ny - oy),
-        y = hit.y + (ox - nx);
+      const moved = move(hit);
+      const { x, y } = moved;
       const room =
         (gap
           ? paneRoom(gap, roomAt)
           : roomAt(x + 0.03 * hit.nx, y + 0.03 * hit.ny)) || roomAt(x, y);
       if (!room) return;
       const dest = patch(ctx, batch, shipId, row.deckId, room);
-      (gap ? dest.panes : dest.marks).push({ ...hit, targetId, x, y });
+      (gap ? dest.panes : dest.marks).push({ ...moved, targetId });
       if (gap && hit.hits === 3) dest.gaps.push(gap);
     };
     for (const p of row.panes) transfer(p, true);

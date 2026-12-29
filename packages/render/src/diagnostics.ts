@@ -2,6 +2,7 @@ import { frameWork } from "./interface-work";
 import type { FlightMetrics } from "./flight-motion";
 import { createFrameCapture, type CaptureControls } from "./frame-capture";
 export type { CaptureControls };
+export type { GapWork, ObserveGap } from "./update-work";
 import {
   createEffectErrorTracker,
   getSceneEffectErrorTracker,
@@ -317,8 +318,8 @@ export function createRenderDiagnostics(
         remainingMs: capture.remainingMs,
         json: capture.json,
         download: capture.download,
-        start: () => {
-          if (instrument) capture.start(instrument, snapshot);
+        start: (observe) => {
+          if (instrument) capture.start(instrument, snapshot, observe);
         },
       };
     },

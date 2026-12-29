@@ -1272,6 +1272,10 @@ const hud = page("hud", "HUD instruments", (ui) => {
                   })),
                   grid: {
                     ...{ generationW: 90_000, demandW: 58_000 },
+                    capacitors: {
+                      percent: hurt ? 15 : 75,
+                      direction: hurt ? -1 : 1,
+                    },
                     brownout: false,
                   },
                   propellant: { remainingL: hurt ? 9 : 71, capacityL: 100 },
