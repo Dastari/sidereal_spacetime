@@ -241,8 +241,8 @@ describe("one material system", () => {
 
   it("builds at once and lets the relief come later, a layer a picture, into the texture that is there", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(surfacesWanted("")).toBe(false);
-    expect(surfacesWanted("?surfaces=1")).toBe(true);
+    expect(surfacesWanted("")).toBe(true);
+    expect(surfacesWanted("?surfaces=0")).toBe(false);
     const engine = capable(),
       scene = new Scene(engine),
       put = vi.fn();

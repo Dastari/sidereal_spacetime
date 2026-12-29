@@ -813,6 +813,7 @@ export function createStudyCrewOutfit(
   let candidateState = "stand";
   let heldFor = 0;
   const observer = scene.onBeforeRenderObservable.add(() => {
+    if (!crew.root.isEnabled() || crew.posePaused) return;
     const clips = crew.activeClips;
     const dt = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
     for (const { motion } of active.values())
@@ -855,7 +856,8 @@ export function createStudyCrewOutfit(
     }
   });
   const hairObserver = scene.onAfterAnimationsObservable.add(() => {
-    if (hairState === "stand") return;
+    if (hairState === "stand" || !crew.root.isEnabled() || crew.posePaused)
+      return;
     for (const { joint, q, p } of rests)
       if (joint) {
         joint.rotationQuaternion = q?.clone() ?? Quaternion.Identity();

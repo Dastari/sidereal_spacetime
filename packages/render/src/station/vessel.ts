@@ -5,7 +5,12 @@ import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import type { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
+import {
+  sceneHasExternalWatchers,
+  sceneSphereInAnyFrustum,
+} from "../scene-watchers";
 import { preparePassageWhenQuiet } from "./ahead";
 import type { Scene } from "@babylonjs/core/scene";
 import {
@@ -226,6 +231,119 @@ export function createStationVessel(
           }),
   });
   const forgetPassage = preparePassageWhenQuiet(view, parent);
+  // While inside a covered station with no visible un-covered shadow receiver
+  // (e.g. sunlit bay or docked ship in view) and no active external watcher
+  // (camera-feed, target-view, monitor, mirror), skip the exterior sun's shadow
+  // RTT pass without toggling light.shadowEnabled (zero shader recompiles),
+  // preserving refreshRate and keeping shadowDirty until actually drawn.
+  type SunShadowControl = { setPaused(paused: boolean): void };
+  let shadowSkipped = false;
+  let savedFallbackRefreshRate: number | undefined;
+  const setSunShadowPaused = (
+    sun: ReturnType<Scene["getLightByName"]>,
+    paused: boolean,
+  ) => {
+    const ctrl = (
+      sun?.metadata as { sunShadowControl?: SunShadowControl } | undefined
+    )?.sunShadowControl;
+    if (ctrl) {
+      ctrl.setPaused(paused);
+      shadowSkipped = paused;
+      return;
+    }
+    const map = sun?.getShadowGenerator()?.getShadowMap();
+    if (!map) {
+      shadowSkipped = false;
+      savedFallbackRefreshRate = undefined;
+      return;
+    }
+    if (paused) {
+      if (!shadowSkipped) {
+        savedFallbackRefreshRate = map.refreshRate;
+        shadowSkipped = true;
+      }
+      if (map.refreshRate !== RenderTargetTexture.REFRESHRATE_RENDER_ONCE)
+        map.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+      const objRenderer = (
+        map as unknown as {
+          _objectRenderer?: { _currentRefreshId: number };
+        }
+      )._objectRenderer;
+      if (objRenderer) objRenderer._currentRefreshId = 1;
+      return;
+    }
+    if (!shadowSkipped) return;
+    shadowSkipped = false;
+    if (savedFallbackRefreshRate !== undefined) {
+      map.refreshRate = savedFallbackRefreshRate;
+      savedFallbackRefreshRate = undefined;
+    }
+    map.resetRefreshCounter();
+  };
+  const stationSunShadowGuard = scene.onBeforeRenderObservable.add(() => {
+    const sun = scene.getLightByName("construction-star");
+    if (!parent.isEnabled() || !scene.shadowsEnabled || !scene.lightsEnabled) {
+      if (shadowSkipped) setSunShadowPaused(sun, false);
+      return;
+    }
+    if (!sun) {
+      shadowSkipped = false;
+      savedFallbackRefreshRate = undefined;
+      return;
+    }
+    if (!sun.isEnabled() || !sun.shadowEnabled) {
+      if (shadowSkipped) setSunShadowPaused(sun, false);
+      return;
+    }
+    const map = sun.getShadowGenerator()?.getShadowMap();
+    if (!map) {
+      shadowSkipped = false;
+      savedFallbackRefreshRate = undefined;
+      return;
+    }
+    const excludeMask = sun.excludeWithLayerMask;
+    if (excludeMask === 0) {
+      if (shadowSkipped) setSunShadowPaused(sun, false);
+      return;
+    }
+    if (!scene.activeCamera || sceneHasExternalWatchers(scene, map)) {
+      if (shadowSkipped) setSunShadowPaused(sun, false);
+      return;
+    }
+    const includeMask = sun.includeOnlyWithLayerMask;
+    const excluded = sun.excludedMeshes;
+    const included = sun.includedOnlyMeshes;
+    const sceneMeshes = scene.meshes;
+    let hasReceiver = false;
+    for (let i = 0; i < sceneMeshes.length; i++) {
+      const m = sceneMeshes[i]!;
+      const mask = m.layerMask;
+      if (
+        mask === 0 ||
+        (mask & excludeMask) !== 0 ||
+        !m.receiveShadows ||
+        !m.isVisible ||
+        m.visibility <= 0 ||
+        (includeMask !== 0 && (mask & includeMask) === 0) ||
+        !m.isEnabled() ||
+        m.isDisposed()
+      )
+        continue;
+      if (included.length > 0 && included.indexOf(m) === -1) continue;
+      if (excluded.length > 0 && excluded.indexOf(m) !== -1) continue;
+      if (!m.alwaysSelectAsActiveMesh) {
+        const sphere = m.getBoundingInfo().boundingSphere;
+        const c = sphere.centerWorld;
+        if (
+          !sceneSphereInAnyFrustum(scene, c.x, c.y, c.z, sphere.radiusWorld + 5)
+        )
+          continue;
+      }
+      hasReceiver = true;
+      break;
+    }
+    setSunShadowPaused(sun, !hasReceiver);
+  });
   const ways = createStationWaysLink(
     scene,
     parent,
@@ -795,6 +913,10 @@ export function createStationVessel(
     },
     pages,
     dispose() {
+      scene.onBeforeRenderObservable.remove(stationSunShadowGuard);
+      if (shadowSkipped) {
+        setSunShadowPaused(scene.getLightByName("construction-star"), false);
+      }
       cancelLayout?.();
       forgetPassage();
       pages?.dispose();

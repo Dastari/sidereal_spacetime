@@ -76,20 +76,30 @@ function measure(mesh: AbstractMesh): Bands {
       /^(foot|toe|shin)\.[LR]$/.test(bone.name) ? bone.name : undefined,
     );
     const parts = new Map<string, Map<string, Vector3>>();
-    for (const v of mesh.getIndices() ?? [])
-      for (let k = 0; k < 4; k++) {
-        const name = weight[v * 4 + k] > 0.5 && wanted[index[v * 4 + k]];
-        if (!name) continue;
-        const p = new Vector3(at[v * 3], at[v * 3 + 1], at[v * 3 + 2]);
-        const points = parts.get(name) ?? new Map<string, Vector3>();
-        parts.set(
-          name,
-          points.set(
-            `${Math.round(p.x * 2000)},${Math.round(p.y * 2000)},${Math.round(p.z * 2000)}`,
-            p,
-          ),
-        );
+    const vertexCount = Math.floor(at.length / 3);
+    const seen = new Uint8Array(vertexCount);
+    const idx = mesh.getIndices();
+    if (idx) {
+      for (let i = 0; i < idx.length; i++) {
+        const v = idx[i]!;
+        if (v >= vertexCount || seen[v]) continue;
+        seen[v] = 1;
+        const wOff = v * 4;
+        for (let k = 0; k < 4; k++) {
+          if (weight[wOff + k]! <= 0.5) continue;
+          const name = wanted[index[wOff + k]!];
+          if (!name) continue;
+          const pOff = v * 3;
+          const px = at[pOff]!;
+          const py = at[pOff + 1]!;
+          const pz = at[pOff + 2]!;
+          const key = `${Math.round(px * 2000)},${Math.round(py * 2000)},${Math.round(pz * 2000)}`;
+          let points = parts.get(name);
+          if (!points) parts.set(name, (points = new Map()));
+          if (!points.has(key)) points.set(key, new Vector3(px, py, pz));
+        }
       }
+    }
     for (const [name, found] of parts) {
       const points = [...found.values()];
       const y = Math.min(...points.map((p) => p.y));

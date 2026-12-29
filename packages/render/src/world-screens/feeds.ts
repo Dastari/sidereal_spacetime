@@ -8,12 +8,15 @@ import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { withoutSeePlayer } from "../see-player";
 import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
+import { registerSceneWatcher } from "../scene-watchers";
+import { Frustum } from "@babylonjs/core/Maths/math.frustum";
+import { Plane } from "@babylonjs/core/Maths/math.plane";
 
 /** The lens looks down this far, and sees so much up and down, radians: the tops
  * of the far walls stay out of the picture, as rooms have no ceiling. */
@@ -163,6 +166,9 @@ interface Feed extends Turn {
   drawn: boolean;
   /** Where the lens points: it follows slowly. */
   aim?: Aim;
+  /** Cached frustum planes for scene-watchers queries. */
+  planesFrame?: number;
+  planes?: Plane[];
 }
 
 const keyOf = (camera: string, shape: number) =>
@@ -179,6 +185,55 @@ export function createCameraFeeds(
     pictures = 0,
     spentMs = 0;
   const along = new Vector3();
+  const feedVp = new Matrix();
+  const stopWatcher = registerSceneWatcher(scene, {
+    active: () => parent.isEnabled() && feeds.size > 0,
+    watchesAllShadows: true,
+    watchesPoint(worldPos, radiusM) {
+      if (!parent.isEnabled() || feeds.size === 0) return false;
+      const frame = scene.getFrameId();
+      const halfZ = scene.getEngine().isNDCHalfZRange;
+      const margin = radiusM + 2;
+      for (const feed of feeds.values()) {
+        if (!feed.drawn) return true;
+        let planes = feed.planes;
+        if (!planes) {
+          planes = [
+            new Plane(0, 0, 0, 0),
+            new Plane(0, 0, 0, 0),
+            new Plane(0, 0, 0, 0),
+            new Plane(0, 0, 0, 0),
+            new Plane(0, 0, 0, 0),
+            new Plane(0, 0, 0, 0),
+          ];
+          feed.planes = planes;
+        }
+        if (feed.planesFrame !== frame) {
+          feed.planesFrame = frame;
+          feed.eye
+            .getViewMatrix(false)
+            .multiplyToRef(feed.eye.getProjectionMatrix(), feedVp);
+          Frustum.GetPlanesToRef(feedVp, planes, halfZ);
+        }
+        let inside = true;
+        for (let i = 0; i < 6; i++) {
+          const p = planes[i]!;
+          if (
+            p.normal.x * worldPos.x +
+              p.normal.y * worldPos.y +
+              p.normal.z * worldPos.z +
+              p.d <=
+            -margin
+          ) {
+            inside = false;
+            break;
+          }
+        }
+        if (inside) return true;
+      }
+      return false;
+    },
+  });
   function create({ id: camera, shape }: WantedFeed, size: Feed["size"]): Feed {
     const id = keyOf(camera, shape),
       texture = new RenderTargetTexture(
@@ -337,6 +392,7 @@ export function createCameraFeeds(
     /** For measuring. */
     stats: () => ({ feeds: feeds.size, pictures, spentMs }),
     dispose() {
+      stopWatcher();
       for (const feed of [...feeds.values()]) drop(feed);
     },
   };

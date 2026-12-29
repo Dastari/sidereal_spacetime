@@ -717,7 +717,29 @@ export function createPbrLightBudget(
             : 4,
       );
       if (get() !== bounded) {
-        stockSet.call(material, bounded);
+        const raw = material as unknown as {
+          _blockDirtyMechanism?: boolean;
+          _uniformBufferLayoutBuilt?: boolean;
+          _activeEffect?: unknown;
+        };
+        // A brand-new PBR material that has never prepared an effect yet has no
+        // ready submeshes to invalidate; skip Babylon's full scene.meshes scan.
+        const skipDirty =
+          pbr &&
+          !material.isFrozen &&
+          raw._uniformBufferLayoutBuilt === false &&
+          !raw._activeEffect;
+        if (skipDirty) {
+          const before = raw._blockDirtyMechanism;
+          raw._blockDirtyMechanism = true;
+          try {
+            stockSet.call(material, bounded);
+          } finally {
+            raw._blockDirtyMechanism = before;
+          }
+        } else {
+          stockSet.call(material, bounded);
+        }
         if (pbr) pendingCaps.add(material as BudgetPbrMaterial);
       }
     };
@@ -865,13 +887,9 @@ export function createPbrLightBudget(
         if (preFiltered) {
           for (let i = 0; i < uses.length; i++) {
             const mesh = uses[i];
-            const ownerMesh =
-              mesh.constructor === Mesh
-                ? mesh
-                : mesh instanceof InstancedMesh
-                  ? mesh.sourceMesh
-                  : mesh;
-            owners.add(ownerMesh);
+            owners.add(
+              mesh.isAnInstance ? (mesh as InstancedMesh).sourceMesh : mesh,
+            );
           }
         } else {
           if (parentEnabled.size > 0) parentEnabled.clear();
@@ -899,11 +917,7 @@ export function createPbrLightBudget(
               if (!pEn) continue;
             }
             owners.add(
-              mesh.constructor === Mesh
-                ? mesh
-                : mesh instanceof InstancedMesh
-                  ? mesh.sourceMesh
-                  : mesh,
+              mesh.isAnInstance ? (mesh as InstancedMesh).sourceMesh : mesh,
             );
           }
         }
@@ -962,12 +976,15 @@ export function createPbrLightBudget(
         if (evictedMembership) s.localIndex.version = -1;
         if (globals.length > 1)
           globals.sort((a, b) => r.protected.get(a)! - r.protected.get(b)!);
-        let refresh = createOwnedTransformRefresh(receiverScales);
+        let refresh: ReturnType<typeof createOwnedTransformRefresh> | undefined;
         candidates.length = 0;
         let candidateCount = 0;
         for (const [light, id] of r.locals) {
           if (!enabledSet.has(light)) continue;
-          if (light.parent) refresh(light.parent);
+          if (light.parent)
+            (refresh ??= createOwnedTransformRefresh(receiverScales))(
+              light.parent,
+            );
           if (light instanceof ShadowLight)
             light.computeTransformedInformation();
           const position = light.getAbsolutePosition();

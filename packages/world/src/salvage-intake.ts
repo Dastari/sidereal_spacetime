@@ -16,6 +16,7 @@ import {
   inChamber,
   inDoorway,
   type LogicChamber,
+  type LogicDoor,
 } from "@sidereal/sim/ship-logic-model";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import {
@@ -55,7 +56,7 @@ import {
   signalShipLogic,
   type ShipPrefabBinding,
 } from "./ship-logic";
-import { atShipConsole } from "./ship-crew-access";
+import { atShipConsole, mayAboard } from "./ship-crew-access";
 import { berthClaimOf } from "./station-berths";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
@@ -76,6 +77,7 @@ import {
   deckFrame,
   insidePath,
   floorPlace,
+  nearestFloorPlace,
   looseParcel,
   type FloorPlace,
 } from "./salvage-staging";
@@ -508,12 +510,16 @@ export function dropIntake(ctx: Context, salvageId: string) {
 }
 
 /**
- * Shared early break-off handler for tractor beams and salvage drones: before
- * deleting a route that ended early (projector shot, seat left, drone shot down,
- * 60 s timeout, setting switched off, etc.), save its drawn world position and
- * spatial cells into `salvageContainer`, keeping the pile outside the hull (or
- * finishing the last piece into the hold if it was already accepted there).
- * One write only, and only when a route really ends early.
+ * Shared early break-off handler for tractor beams and salvage drones.
+ * Decides purely from where the parcel really is (its drawn place):
+ * - outside the hull, or in the doorway of a door that is not open -> stays
+ *   outside, placed just clear of the hull (one write);
+ * - in the doorway while the door is still open, or inside the chamber/hold ->
+ *   finished onto the nearest free floor place inside that room, in reach on
+ *   foot, only if the actor is still allowed to stow there; otherwise moved
+ *   just outside the door.
+ * Always clears the doorway before returning so a door never closes through a
+ * parcel, and triggers immediate `return_air` if the last staging spot filled.
  */
 export function releaseIntake(ctx: Context, salvageId: string) {
   const route = ctx.db.salvageIntake?.salvageId.find(salvageId);
@@ -536,36 +542,56 @@ export function releaseIntake(ctx: Context, salvageId: string) {
     Number(now - route.startMicros) / 1e6,
   );
   const entry = b?.eva.entries.find((e) => e.id === route.doorId);
+  const door = b?.logic?.doors.find((d) => d.doorId === route.doorId);
+  const chamber =
+    entry && b?.logic?.chambers.find((c) => c.room === entry.room);
   const hullModel = (b && evaModelFor(ctx.db, route.shipId)) ?? b?.eva;
-  const inDoorOrInside =
-    path.phase === "inside" ||
-    (!!hullModel && hullSurfaceAt(hullModel, localAt) !== undefined) ||
-    (!!b?.logic &&
-      b.logic.doors.some(
-        (d) => d.doorId === route.doorId && inDoorway(d, localAt, 0.5),
-      ));
+  const atDoor = !!door && inDoorway(door, localAt, 0.5);
+  const doorOpen =
+    !!b && !!route.doorId && logicDoorOpen(ctx.db, b, route.doorId) === true;
+  const inRoom = !!chamber && inChamber(chamber, localAt);
+  const insideHull =
+    !!hullModel && hullSurfaceAt(hullModel, localAt) !== undefined;
+  const mayFinishInside = atDoor ? doorOpen : inRoom;
 
   if (
-    inDoorOrInside &&
-    path.phase === "inside" &&
-    useIntake() &&
+    mayFinishInside &&
+    looseParcel(ctx, salvageId) &&
     b &&
+    chamber &&
     !unavailable(ctx, route.shipId, b)
   ) {
-    const transfer = route.transfer
-      ? (JSON.parse(route.transfer) as Transfer)
-      : undefined;
-    if (transfer?.floor && looseParcel(ctx, salvageId)) {
-      const chamber = b.logic?.chambers.find(
-        (c) => c.controllerId === transfer.controllerId,
-      );
-      const frame = chamber && deckFrame(ctx, route.shipId);
+    const actor = ctx.db.character.id.find(route.characterId);
+    const allowed =
+      !!actor &&
+      mayAboard(
+        { db: ctx.db, sender: actor.owner },
+        actor.id,
+        route.shipId,
+        "cargo",
+        now,
+      ) &&
+      (!door ||
+        propertyAllows(
+          { db: ctx.db, sender: actor.owner },
+          route.shipId,
+          "door",
+          door.deviceId,
+          actor,
+          now,
+        ));
+    if (allowed) {
+      const transfer = route.transfer
+        ? (JSON.parse(route.transfer) as Transfer)
+        : undefined;
+      const frame = deckFrame(ctx, route.shipId);
       const spot =
-        chamber && frame
-          ? (floorPlace(ctx, b, chamber, transfer.floor, frame) ??
-            floorPlace(ctx, b, chamber, undefined, frame))
-          : undefined;
-      if (spot && parcelCrates(ctx, route.shipId, salvageId).has(salvageId)) {
+        frame &&
+        nearestFloorPlace(ctx, b, chamber, localAt, frame, transfer?.floor);
+      if (spot) {
+        const canAutoDeliver =
+          useIntake() &&
+          parcelCrates(ctx, route.shipId, salvageId).has(salvageId);
         const id = stageParcel(
           ctx,
           salvageId,
@@ -573,74 +599,71 @@ export function releaseIntake(ctx: Context, salvageId: string) {
           spot.deckId,
           spot.at,
         );
-        ctx.db.salvageIntake.insert({
-          ...route,
-          salvageId: id,
-          endMicros: now,
-          path: JSON.stringify({
-            ...path,
-            points: [point(spot.at, 0, 0)],
-          }),
-          transfer: JSON.stringify({
-            ...transfer,
-            floor: spot,
-            delivering: false,
-          }),
-        });
         dropIntake(ctx, salvageId);
-        return;
-      }
-    }
-    if (!route.transfer) {
-      const target = destination(ctx, b, salvageId, route.doorId);
-      if (target && !target.way.length && target.crateId) {
-        const { done } = collectPile(
-          ctx,
-          salvageId,
-          route.shipId,
-          {
-            causationId: `ship-intake-finish:${salvageId}`,
-            actorId: route.characterId,
-          },
-          24,
-          target.crateId,
-        );
-        if (done && !ctx.db.salvageContainer.id.find(salvageId)) {
-          dropIntake(ctx, salvageId);
-          return;
+        if (canAutoDeliver) {
+          ctx.db.salvageIntake.insert({
+            ...route,
+            salvageId: id,
+            endMicros: now,
+            notice: "",
+            path: JSON.stringify({
+              ...path,
+              phase: "inside",
+              points: [point(spot.at, 0, 0)],
+            }),
+            transfer: JSON.stringify({
+              controllerId: transfer?.controllerId ?? chamber.controllerId,
+              way: transfer?.way ?? [],
+              dest: transfer?.dest ?? spot.at,
+              topM: transfer?.topM ?? 0,
+              delivering: false,
+              floor: spot,
+              crateId: transfer?.crateId,
+            }),
+          });
         }
+        if (
+          ctx.db.salvageDoor.key.find(keyOf(route.shipId, route.doorId)) &&
+          !floorPlace(ctx, b, chamber, undefined, frame)
+        )
+          signalShipLogic(
+            ctx,
+            route.shipId,
+            chamber.controllerId,
+            "return_air",
+          );
+        return;
       }
     }
   }
 
-  const remaining = ctx.db.salvageContainer.id.find(salvageId);
-  if (remaining && !remaining.shipId) {
-    let saveLocal: P2 = localAt;
-    if (inDoorOrInside) {
-      if (entry) {
-        const r = clearance();
-        saveLocal = [
-          entry.hatch[0] + entry.normal[0] * (r + 1),
-          entry.hatch[1] + entry.normal[1] * (r + 1),
-        ];
-      } else if (hullModel) {
-        saveLocal = outsideHull(hullModel, localAt);
-      }
+  // Otherwise stays outside, placed just clear of the hull (one write if moved).
+  const needsOutsidePush = atDoor || inRoom || insideHull;
+  let saveLocal: P2 = localAt;
+  if (needsOutsidePush) {
+    if (entry) {
+      const r = clearance();
+      saveLocal = [
+        entry.hatch[0] + entry.normal[0] * (r + 1),
+        entry.hatch[1] + entry.normal[1] * (r + 1),
+      ];
+    } else if (hullModel) {
+      saveLocal = outsideHull(hullModel, localAt);
     }
-    const [wx, wy] =
-      saveLocal === localAt
-        ? intakePosition(route, pose, now)
-        : shipToWorld(pose, saveLocal);
-    if (Math.hypot(wx - remaining.x, wy - remaining.y) > 1e-6) {
-      const { cellX, cellY } = spatialCell({ x: wx, y: wy });
-      ctx.db.salvageContainer.id.update({
-        ...remaining,
-        x: wx,
-        y: wy,
-        cellX: BigInt(cellX),
-        cellY: BigInt(cellY),
-      });
-    }
+  }
+  const [wx, wy] =
+    saveLocal === localAt
+      ? intakePosition(route, pose, now)
+      : shipToWorld(pose, saveLocal);
+  if (Math.hypot(wx - pile.x, wy - pile.y) > 1e-6) {
+    const { cellX, cellY } = spatialCell({ x: wx, y: wy });
+    ctx.db.salvageContainer.id.update({
+      ...pile,
+      x: wx,
+      y: wy,
+      cellX: BigInt(cellX),
+      cellY: BigInt(cellY),
+    });
   }
   dropIntake(ctx, salvageId);
 }
@@ -701,6 +724,36 @@ export function rebindFloorIntakes(
       transfer: JSON.stringify(nextTransfer),
     });
   }
+}
+
+const DOOR_PERSON_CLEARANCE_M = 0.8; // 0.5 m load footprint half-width + 0.3 m
+const stepOutOfCargoDoor = "Step out of the cargo door";
+
+function personInCargoDoor(
+  ctx: Context,
+  shipId: string,
+  door: LogicDoor,
+): boolean {
+  for (const c of ctx.db.character.by_ship.filter(shipId)) {
+    if (
+      c.connected &&
+      !isDead(ctx, c.id) &&
+      !ctx.db.evaBody.characterId.find(c.id) &&
+      inDoorway(door, [c.localX, c.localY], DOOR_PERSON_CLEARANCE_M)
+    )
+      return true;
+  }
+  for (const body of ctx.db.evaBody.by_anchor.filter(shipId)) {
+    if (body.phase !== "local") continue;
+    const c = ctx.db.character.id.find(body.characterId);
+    if (
+      c?.connected &&
+      !isDead(ctx, c.id) &&
+      inDoorway(door, [body.localX, body.localY], DOOR_PERSON_CLEARANCE_M)
+    )
+      return true;
+  }
+  return false;
 }
 
 function unsafe(ctx: Context, shipId: string, chamber: LogicChamber) {
@@ -783,8 +836,32 @@ export function stepSalvageDoors(ctx: Context) {
       continue;
     }
     if (!stop && lock.phase === "vacuum" && now < row.closeMicros) continue;
+    // Never close a door through a parcel: if we are aborting the cycle while a
+    // load is crossing the doorway, release it to one of the two sides first.
+    if (stop) {
+      const door = b.logic?.doors.find((d) => d.doorId === doorId);
+      if (door) {
+        for (const r of jobs) {
+          if (onDeck(r)) continue;
+          const p = JSON.parse(r.path) as PullPath;
+          if (p.phase !== "inside") continue;
+          const localAt = pullPosition(
+            p.points,
+            Number(now - r.startMicros) / 1e6,
+          );
+          if (!inDoorway(door, localAt, 0.5)) continue;
+          releaseIntake(ctx, r.salvageId);
+          if (ctx.db.shipSalvageBeam?.salvageId.find(r.salvageId))
+            ctx.db.shipSalvageBeam.salvageId.delete(r.salvageId);
+          if (ctx.db.shipSalvageDrone?.salvageId.find(r.salvageId))
+            ctx.db.shipSalvageDrone.salvageId.delete(r.salvageId);
+        }
+      }
+    }
     signalShipLogic(ctx, shipId, controllerId, "return_air");
-    forget();
+    const after = logicDeviceState(ctx.db, b, controllerId);
+    if (after?.kind !== "airlock-controller" || after.phase !== "vacuum")
+      forget();
   }
 }
 
@@ -1090,6 +1167,39 @@ export function advanceIntake(
   const { points, phase } = path;
   if (phase === "inside") {
     if (!doorId) return now >= route.endMicros ? "ready" : "wait";
+    // If someone steps into the cargo door opening before the load reaches
+    // the hatch, hold outside before the hatch instead of passing through them.
+    const outerDoor = b.logic?.doors.find((d) => d.doorId === doorId);
+    if (
+      outerDoor &&
+      !onDeck(route) &&
+      personInCargoDoor(ctx, shipId, outerDoor)
+    ) {
+      const entry = b.eva.entries.find((e) => e.id === doorId);
+      const chamber =
+        entry && b.logic?.chambers.find((c) => c.room === entry.room);
+      const localAt = pullPosition(
+        points,
+        Number(now - route.startMicros) / 1e6,
+      );
+      const hullModel = evaModelFor(ctx.db, shipId) ?? b.eva;
+      if (
+        (!chamber || !inChamber(chamber, localAt)) &&
+        !inDoorway(outerDoor, localAt, 0.5) &&
+        hullSurfaceAt(hullModel, localAt) === undefined
+      ) {
+        const holdPoint = point(localAt, points[0]?.h ?? height(), 0);
+        ctx.db.salvageIntake.salvageId.update({
+          ...route,
+          notice: stepOutOfCargoDoor,
+          transfer: "",
+          startMicros: now,
+          endMicros: now,
+          path: JSON.stringify({ ...path, phase: "hold", points: [holdPoint] }),
+        });
+        return "wait";
+      }
+    }
     // Local deliveries finish with the lock open. A remote crate needs a
     // second leg through the restored chamber and its real inner opening.
     if (!route.transfer) {
@@ -1249,6 +1359,9 @@ export function advanceIntake(
     if (!entry || !chamber) return "drop";
     if (unsafe(ctx, shipId, chamber))
       return wait("Seal suits or leave the hold.");
+    const door = b.logic?.doors.find((d) => d.doorId === doorId);
+    if (door && personInCargoDoor(ctx, shipId, door))
+      return wait(stepOutOfCargoDoor);
     const { controllerId } = chamber,
       key = keyOf(shipId, doorId);
     const lock = logicDeviceState(ctx.db, b, controllerId);
