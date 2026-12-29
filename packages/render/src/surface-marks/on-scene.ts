@@ -12,6 +12,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { FLOOR_TOP_M } from "@sidereal/sim/prefab-beam";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
+import { SHIP_WINDOW_SILL_M } from "@sidereal/sim/surface-damage";
 import type { CompiledStation } from "@sidereal/sim/station-structure-core";
 import type { HitSurfaceQuery } from "../hit-surface";
 import { damageOf, paneBetween, type DamageRow } from "./from-server";
@@ -23,7 +24,7 @@ type Point = readonly [number, number];
 /** Metres over the floor between which a pane is drawn: the shop windows of stations, and in ships until the picture says it. */
 export const STATION_PANE = { low: 1.1, high: 3.2 } as const,
   SHIP_PANE = {
-    low: 11 / 16,
+    low: SHIP_WINDOW_SILL_M,
     high: (CONSTRUCTION_GRAMMAR.deck.interiorCutTexels - 1) / 16,
   } as const;
 
@@ -70,7 +71,10 @@ export function shipPaneOf(
   if (!known) heights.set(doc, (known = new Map()));
   const glass = known.get(id) ?? (drawn && drawnGlass(drawn, pane));
   if (glass) known.set(id, glass);
-  return { ...pane, ...glass };
+  // Below the sill nothing breaks: one climbs over it, also where a kit draws glass there.
+  return glass
+    ? { ...pane, low: Math.max(pane.low, glass.low), high: glass.high }
+    : pane;
 }
 
 /** Glass that broke before the eyes of the player, by the name of its sound (#3025). */
