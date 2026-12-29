@@ -17,6 +17,14 @@ import type { VoxelCrewUse } from "../crew/crew-use";
 import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { dress, type Finishes, painted } from "../station-shops/bake";
 import {
+  livingBodyKey,
+  outfitCacheFor,
+  packFloat32,
+  packIndices,
+  type LivingBodyCacheEntry,
+  type SkinnedPartCache,
+} from "./outfit-cache";
+import {
   AT_COUNTER_M,
   createHands,
   jobHands,
@@ -42,15 +50,46 @@ export interface Post {
   seat?: VoxelCrewUse;
 }
 
+function packSkinned(data: VertexData): SkinnedPartCache {
+  const vertexCount = data.positions!.length / 3;
+  return {
+    positions: packFloat32(data.positions!),
+    normals: packFloat32(data.normals!),
+    colors: packFloat32(data.colors!),
+    matricesIndices: packFloat32(data.matricesIndices!),
+    matricesWeights: packFloat32(data.matricesWeights!),
+    indices: packIndices(data.indices!, vertexCount),
+  };
+}
+
+function applySkinned(mesh: Mesh, part: SkinnedPartCache) {
+  const data = new VertexData();
+  data.positions = part.positions;
+  data.normals = part.normals;
+  data.colors = part.colors;
+  data.matricesIndices = part.matricesIndices;
+  data.matricesWeights = part.matricesWeights;
+  data.indices = part.indices;
+  data.applyToMesh(mesh);
+}
+
+function materialSignature(mesh: Mesh): string {
+  const pbr = mesh.material instanceof PBRMaterial ? mesh.material : undefined;
+  if (!pbr) return "none";
+  const e = pbr.emissiveColor;
+  const a = pbr.albedoColor;
+  return `${pbr.emissiveIntensity.toFixed(4)}:${e.r.toFixed(4)},${e.g.toFixed(4)},${e.b.toFixed(4)}:${a.r.toFixed(4)},${a.g.toFixed(4)},${a.b.toFixed(4)}`;
+}
+
 export function livingBody(
   scene: Scene,
   stage: TransformNode,
   { crew, body, leave }: Fitted,
   finishes: Finishes,
-  options?: { hidden?: boolean },
+  options?: { hidden?: boolean; cacheKey?: string },
 ) {
   const drawn: Mesh[] = [];
-  const groups = { lit: [] as VertexData[], glow: [] as VertexData[] };
+  const mergeable: { mesh: Mesh; sig: string }[] = [];
   for (const mesh of body) {
     if (mesh.material instanceof PBRMaterial && mesh.material.albedoTexture) {
       // The same finish as the picture on the still face.
@@ -60,27 +99,76 @@ export function livingBody(
       drawn.push(mesh);
       continue;
     }
-    const data = VertexData.ExtractFromMesh(mesh, true, true);
-    if (!data.positions || !data.indices || !data.matricesIndices) continue;
-    // Every part of a body is bound to the same rig in the same pose, so the
-    // points can stay where they are.
-    const { kind, part } = painted(mesh, data, Matrix.Identity());
-    part.matricesIndices = data.matricesIndices;
-    part.matricesWeights = data.matricesWeights;
-    groups[kind].push(part);
-    mesh.layerMask = 0;
+    mergeable.push({
+      mesh,
+      sig: `${mesh.name}|${mesh.getTotalVertices()}|${mesh.getTotalIndices()}|${materialSignature(mesh)}`,
+    });
   }
-  for (const kind of ["lit", "glow"] as const) {
-    const [first, ...rest] = groups[kind];
-    if (!first) continue;
-    const mesh = new Mesh(`station-person:${kind}`, scene);
-    (rest.length ? first.merge(rest, true) : first).applyToMesh(mesh);
-    mesh.material = finishes[kind];
-    mesh.skeleton = crew.skeleton ?? null;
-    mesh.parent = crew.model;
-    // A raised arm must not leave the picture before the rest of the body.
-    mesh.alwaysSelectAsActiveMesh = true;
-    drawn.push(mesh);
+  mergeable.sort((a, b) => (a.sig < b.sig ? -1 : a.sig > b.sig ? 1 : 0));
+
+  const cache = options?.cacheKey ? outfitCacheFor(scene) : undefined;
+  const cacheKey =
+    cache && options?.cacheKey && mergeable.length
+      ? livingBodyKey([options.cacheKey, ...mergeable.map((m) => m.sig)])
+      : undefined;
+  const cached = cacheKey ? cache?.getLiving(cacheKey) : undefined;
+
+  if (cached) {
+    for (const { mesh } of mergeable) {
+      if (
+        mesh.getTotalVertices() > 0 &&
+        mesh.getTotalIndices() > 0 &&
+        mesh.isVerticesDataPresent("matricesIndices")
+      )
+        mesh.layerMask = 0;
+    }
+    for (const kind of ["lit", "glow"] as const) {
+      const part = cached[kind];
+      if (!part) continue;
+      const mesh = new Mesh(`station-person:${kind}`, scene);
+      applySkinned(mesh, part);
+      mesh.material = finishes[kind];
+      mesh.skeleton = crew.skeleton ?? null;
+      mesh.parent = crew.model;
+      mesh.alwaysSelectAsActiveMesh = true;
+      drawn.push(mesh);
+    }
+  } else {
+    const groups = { lit: [] as VertexData[], glow: [] as VertexData[] };
+    for (const { mesh } of mergeable) {
+      const data = VertexData.ExtractFromMesh(mesh, true, true);
+      if (!data.positions || !data.indices || !data.matricesIndices) continue;
+      // Every part of a body is bound to the same rig in the same pose, so the
+      // points can stay where they are.
+      const { kind, part } = painted(mesh, data, Matrix.Identity());
+      part.matricesIndices = data.matricesIndices;
+      part.matricesWeights = data.matricesWeights;
+      groups[kind].push(part);
+      mesh.layerMask = 0;
+    }
+    const entry: { lit?: SkinnedPartCache; glow?: SkinnedPartCache } = {};
+    for (const kind of ["lit", "glow"] as const) {
+      const [first, ...rest] = groups[kind];
+      if (!first) continue;
+      const merged = rest.length ? first.merge(rest, true) : first;
+      const mesh = new Mesh(`station-person:${kind}`, scene);
+      if (cacheKey) {
+        const packed = packSkinned(merged);
+        entry[kind] = packed;
+        applySkinned(mesh, packed);
+      } else {
+        merged.applyToMesh(mesh);
+      }
+      mesh.material = finishes[kind];
+      mesh.skeleton = crew.skeleton ?? null;
+      mesh.parent = crew.model;
+      // A raised arm must not leave the picture before the rest of the body.
+      mesh.alwaysSelectAsActiveMesh = true;
+      drawn.push(mesh);
+    }
+    if (cacheKey && (entry.lit || entry.glow)) {
+      cache?.setLiving(cacheKey, entry as LivingBodyCacheEntry);
+    }
   }
   for (const mesh of drawn) {
     mesh.layerMask = options?.hidden ? 0 : 0x0fffffff;

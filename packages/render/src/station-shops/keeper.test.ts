@@ -8,8 +8,10 @@ import { expect, it, vi } from "vitest";
 import { notifyFramePassed } from "../mesh-readiness";
 import { createShopKeepers } from "./keeper";
 
+let visualCalls = 0;
 vi.mock("../crew/voxel-crew", () => ({
   createVoxelCrewVisual: async (scene: Scene, root: TransformNode) => {
+    visualCalls++;
     const body = CreateBox("fitting", {}, scene);
     body.parent = root;
     return {
@@ -45,10 +47,14 @@ it("lets a picture through before baking, before simplifying and before the next
     ...shopKeeperLook({ id: "goods", planId: "keystone" }, "work"),
     wear: undefined,
   };
+  const otherLook = {
+    ...look,
+    skin: look.skin === "#CF9782" ? "#8F5B41" : "#CF9782",
+  };
   vi.useFakeTimers();
   try {
     const first = keepers.pose("first", look);
-    const second = keepers.pose("second", look);
+    const second = keepers.pose("second", otherLook);
     const fit = async () => {
       await vi.advanceTimersByTimeAsync(0);
       for (let i = 0; i < 3; i++) {
@@ -76,6 +82,50 @@ it("lets a picture through before baking, before simplifying and before the next
     expect(scene.getNodeByName("second")).toBeNull();
     expect(scene.meshes).toHaveLength(1);
   } finally {
+    vi.useRealTimers();
+    engine.dispose();
+  }
+});
+
+it("reuses a cached still body for the same look without creating another crew rig", async () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  vi.spyOn(scene, "getFrameId").mockReturnValue(1);
+  const keepers = createShopKeepers(scene, {
+    lit: new PBRMaterial("lit", scene),
+    glow: new PBRMaterial("glow", scene),
+  });
+  const look = {
+    ...shopKeeperLook({ id: "goods", planId: "keystone" }, "work"),
+    wear: undefined,
+  };
+  visualCalls = 0;
+  vi.useFakeTimers();
+  try {
+    const first = keepers.pose("first", look);
+    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 3; i++) {
+      scene.onBeforeActiveMeshesEvaluationObservable.notifyObservers(scene);
+      scene.onAfterRenderObservable.notifyObservers(scene);
+    }
+    await vi.runAllTimersAsync();
+    const firstNode = await first;
+    expect(firstNode?.getChildMeshes()).toHaveLength(1);
+    expect(visualCalls).toBe(1);
+
+    const second = keepers.pose("second", look);
+    await vi.runAllTimersAsync();
+    const secondNode = await second;
+    expect(secondNode?.getChildMeshes()).toHaveLength(1);
+    expect(visualCalls).toBe(1);
+    expect(secondNode?.getChildMeshes()[0]?.getTotalVertices()).toBe(
+      firstNode?.getChildMeshes()[0]?.getTotalVertices(),
+    );
+    expect(secondNode?.getChildMeshes()[0]?.getTotalIndices()).toBe(
+      firstNode?.getChildMeshes()[0]?.getTotalIndices(),
+    );
+  } finally {
+    keepers.dispose();
     vi.useRealTimers();
     engine.dispose();
   }

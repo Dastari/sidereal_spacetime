@@ -12,6 +12,14 @@ import type { ClothesWear } from "@sidereal/content/station-wardrobe";
 import type { CrewAppearance } from "../crew/appearance";
 import type { createVoxelCrewVisual } from "../crew/voxel-crew";
 import { crewBoneRegion } from "../crew/voxel-crew-regions";
+import {
+  hashFloats,
+  outfitCacheFor,
+  packFloat32,
+  packIndices,
+  wornOutfitKey,
+  type WornSheetCache,
+} from "./outfit-cache";
 
 type Crew = Pick<
   Awaited<ReturnType<typeof createVoxelCrewVisual>>,
@@ -464,11 +472,40 @@ function sew(
   }
 }
 
+function applyCachedSheet(mesh: Mesh, entry: WornSheetCache) {
+  mesh.makeGeometryUnique();
+  if (entry.body) {
+    mesh.setIndices(entry.indices);
+    return;
+  }
+  const data = new VertexData();
+  data.positions = entry.positions;
+  data.normals = entry.normals;
+  data.colors = entry.colors;
+  data.matricesIndices = entry.matricesIndices;
+  data.matricesWeights = entry.matricesWeights;
+  data.indices = entry.indices;
+  data.applyToMesh(mesh);
+}
+
 export function wearClothes(
   crew: Crew,
   covers: readonly string[],
   wear: ClothesWear,
-  look: Pick<CrewAppearance, "equippedComponents" | "skin">,
+  look: Pick<
+    CrewAppearance,
+    | "bodyType"
+    | "equippedComponents"
+    | "dyes"
+    | "skin"
+    | "suit"
+    | "trim"
+    | "insignia"
+    | "accent"
+    | "light"
+    | "visor"
+    | "civilianBase"
+  >,
 ) {
   const { dirt, patches = 0, holes = 0, bareArm, cloth = [] } = wear,
     arm = (bone: string, side: string) =>
@@ -477,14 +514,59 @@ export function wearClothes(
       !bone.startsWith("shoulder");
   if (bareArm)
     crew.setStudyCoverage(covers.filter((region) => !ARMS.includes(region)));
-  const roll = dice(JSON.stringify(look.equippedComponents ?? {})),
-    skin = Color3.FromHexString(look.skin ?? "#8F5B41").toLinearSpace();
-  const sheets: Sheet[] = [];
+
+  const eligible: { mesh: Mesh; body: boolean; sig: string }[] = [];
   for (const mesh of crew.root.getChildMeshes(false)) {
     if (!(mesh instanceof Mesh) || !mesh.isEnabled() || !mesh.isVisible)
       continue;
     const body = isBody(mesh);
     if (body && !bareArm) continue;
+    const spans: [string, number][] | undefined =
+      mesh.material?.metadata?.gltf?.extras?.crewPaint;
+    if (!body && !spans?.some(([name]) => !BARE.has(name))) continue;
+    const vCount = mesh.getTotalVertices();
+    const iCount = mesh.getTotalIndices();
+    if (
+      !vCount ||
+      !iCount ||
+      !mesh.isVerticesDataPresent("matricesIndices") ||
+      !mesh.isVerticesDataPresent("matricesWeights")
+    )
+      continue;
+    const bones = mesh.skeleton?.bones.map((b) => b.name).join(",") ?? "";
+    // Base-body meshes only drop arm indices under bareArm and never read or
+    // edit vertex colours, so different skin tones share the same cache key.
+    const sig = body
+      ? `b|${mesh.name}|${vCount}|${iCount}|${bones}`
+      : `c|${mesh.name}|${vCount}|${iCount}|${JSON.stringify(spans ?? [])}|${bones}|${hashFloats(mesh.getVerticesData("color"))}`;
+    eligible.push({ mesh, body, sig });
+  }
+  if (!eligible.length) return;
+  // Garment GLBs finish loading asynchronously in arbitrary order; sort
+  // deterministically so identical outfits share one cache entry and place
+  // patches identically across still/living bodies and visits.
+  eligible.sort((a, b) => (a.sig < b.sig ? -1 : a.sig > b.sig ? 1 : 0));
+
+  const scene = eligible[0]!.mesh.getScene();
+  const cache = outfitCacheFor(scene);
+  const cacheKey = wornOutfitKey(
+    look,
+    wear,
+    covers,
+    eligible.map((e) => e.sig),
+  );
+  const cached = cache?.getWorn(cacheKey);
+  if (cached && cached.length === eligible.length) {
+    for (let i = 0; i < eligible.length; i++) {
+      applyCachedSheet(eligible[i]!.mesh, cached[i]!);
+    }
+    return;
+  }
+
+  const roll = dice(JSON.stringify(look.equippedComponents ?? {})),
+    skin = Color3.FromHexString(look.skin ?? "#8F5B41").toLinearSpace();
+  const sheets: Sheet[] = [];
+  for (const { mesh, body } of eligible) {
     const sheet = read(mesh);
     if (!sheet) continue;
     if (bareArm) {
@@ -592,8 +674,27 @@ export function wearClothes(
         0.28,
       ),
   );
+  const packed: WornSheetCache[] = [];
   for (const { mesh, data } of sheets) {
-    mesh.makeGeometryUnique();
-    data.applyToMesh(mesh);
+    const body = isBody(mesh);
+    const entry: WornSheetCache = body
+      ? {
+          body: true,
+          name: mesh.name,
+          indices: packIndices(data.indices!, data.positions!.length / 3),
+        }
+      : {
+          body: false,
+          name: mesh.name,
+          positions: packFloat32(data.positions!),
+          normals: packFloat32(data.normals!),
+          colors: packFloat32(data.colors!),
+          matricesIndices: packFloat32(data.matricesIndices!),
+          matricesWeights: packFloat32(data.matricesWeights!),
+          indices: packIndices(data.indices!, data.positions!.length / 3),
+        };
+    packed.push(entry);
+    applyCachedSheet(mesh, entry);
   }
+  if (packed.length === eligible.length) cache?.setWorn(cacheKey, packed);
 }

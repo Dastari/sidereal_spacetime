@@ -20,7 +20,17 @@ import { createVoxelCrewOutfit } from "../crew/voxel-crew-outfit";
 import { prepareShopPaints } from "./prepare";
 import { type LivingBody, livingBody } from "../station-people/body";
 import { wearClothes } from "../station-people/worn-clothes";
-import { pointsOf, replacePoints } from "../compact-geometry";
+import {
+  outfitCacheFor,
+  packFloat32,
+  packIndices,
+  stillBodyKey,
+  type StaticMeshDataCache,
+  type StillBodyCacheEntry,
+  type StillPartCache,
+} from "../station-people/outfit-cache";
+import { createCompactMesh, pointsOf, replacePoints } from "../compact-geometry";
+import { canReadPackedLight } from "../packed-light";
 import {
   addFarVersion,
   makeFarForJoining,
@@ -28,7 +38,8 @@ import {
 } from "../screen-detail";
 import { framePassed } from "../mesh-readiness";
 import { getWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
-import { bake, type Finishes, painted, still } from "./bake";
+import { bake, dress, type Finishes, painted, still } from "./bake";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { type FacePicture, paintedFace } from "./painted-face";
 
 type Look = CrewAppearance & Pick<NpcLook, "wear"> & { figure?: true };
@@ -217,6 +228,65 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       });
     }
   }
+  function packStatic(data: VertexData): StaticMeshDataCache {
+    const vertexCount = data.positions!.length / 3;
+    return {
+      positions: packFloat32(data.positions!),
+      normals: packFloat32(data.normals!),
+      colors: packFloat32(data.colors!),
+      indices: packIndices(data.indices!, vertexCount),
+    };
+  }
+  function toVertexData(cached: StaticMeshDataCache): VertexData {
+    const data = new VertexData();
+    data.positions = cached.positions;
+    data.normals = cached.normals;
+    data.colors = cached.colors;
+    data.indices = cached.indices;
+    return data;
+  }
+  function buildStillFromCache(
+    name: string,
+    cached: StillBodyCacheEntry,
+  ): TransformNode {
+    const node = new TransformNode(name, scene);
+    node.setEnabled(false);
+    for (const part of cached.parts) {
+      const finish = finishes[part.kind];
+      const mesh = createCompactMesh(
+        `${name}:${part.kind}`,
+        scene,
+        toVertexData(part.near),
+        { light: canReadPackedLight(finish) ? "pack" : undefined },
+      );
+      mesh.material = finish;
+      mesh.isVisible = true;
+      dress(mesh);
+      mesh.parent = node;
+      if (part.far) addFarVersion(mesh, toVertexData(part.far));
+    }
+    node.setEnabled(true);
+    return node;
+  }
+  function livingLookKey(look: Look): string {
+    return JSON.stringify([
+      look.bodyType ?? "",
+      look.skin ?? "",
+      look.hair ?? "",
+      look.hairStyle ?? "",
+      look.facialHair ?? "",
+      look.equippedComponents ?? {},
+      look.dyes ?? null,
+      look.suit ?? "",
+      look.trim ?? "",
+      look.insignia ?? "",
+      look.accent ?? "",
+      look.light ?? "",
+      look.visor ?? "",
+      !!look.civilianBase,
+      look.wear ?? null,
+    ]);
+  }
   async function awake(
     look: Look,
     wanted: () => boolean,
@@ -230,14 +300,19 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
         if (!scene.isDisposed) stage.dispose();
         return undefined;
       }
+      // Yield between outfit fitting and living-body merge so neither stacks onto
+      // the other in one browser task.
+      await pause();
+      if (disposed || scene.isDisposed || !wanted()) {
+        fitted.leave();
+        if (!scene.isDisposed) stage.dispose();
+        return undefined;
+      }
       const prewarm = getWebGPUPipelinePrewarm(scene);
-      const living = livingBody(
-        scene,
-        stage,
-        fitted,
-        finishes,
-        prewarm?.supported ? { hidden: true } : undefined,
-      );
+      const living = livingBody(scene, stage, fitted, finishes, {
+        hidden: prewarm?.supported ? true : undefined,
+        cacheKey: livingLookKey(look),
+      });
       if (prewarm?.supported) {
         await waitPipelinesReady(living.meshes, wanted);
         if (disposed || scene.isDisposed || !wanted()) {
@@ -260,6 +335,13 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
     seat?: VoxelCrewUse,
     asleep?: boolean,
   ): Promise<TransformNode | undefined> {
+    const cache = !look.figure ? outfitCacheFor(scene) : undefined;
+    const cacheKey = cache ? stillBodyKey(look, seat, asleep) : undefined;
+    const cached = cacheKey ? cache?.getStill(cacheKey) : undefined;
+    if (cached) {
+      if (disposed || scene.isDisposed) return undefined;
+      return buildStillFromCache(name, cached);
+    }
     const stage = new TransformNode("shop-keeper-fitting", scene);
     let fitted: Awaited<ReturnType<typeof fit>> | undefined;
     let pending: TransformNode | undefined;
@@ -285,20 +367,34 @@ export function createShopKeepers(scene: Scene, finishes: Finishes) {
       for (const part of parts) part.parent = node;
       await pause();
       if (disposed || scene.isDisposed) return undefined;
+      const cachedParts: StillPartCache[] = [];
       for (const part of parts) {
         // Figures are joined with the goods around them later, with both versions.
         if (look.figure) await makeFarForJoining(part, FAR_TRIANGLES);
+        const nearPoints = pointsOf(part);
         const far = look.figure
           ? undefined
-          : await plainerVersion(pointsOf(part), FAR_TRIANGLES);
+          : await plainerVersion(nearPoints, FAR_TRIANGLES);
         if (disposed || scene.isDisposed) return undefined;
         part.isVisible = true;
         // Only now: a plainer version must not leave an eye out.
+        let finalNear = nearPoints;
         if (face && part.material === finishes.lit) {
-          replacePoints(part, pointsOf(part).merge(face));
+          finalNear = nearPoints.merge(face);
+          replacePoints(part, finalNear);
           far?.merge(face);
         }
+        if (cacheKey) {
+          cachedParts.push({
+            kind: part.material === finishes.glow ? "glow" : "lit",
+            near: packStatic(finalNear),
+            ...(far ? { far: packStatic(far) } : {}),
+          });
+        }
         if (far) addFarVersion(part, far);
+      }
+      if (cacheKey && cachedParts.length) {
+        cache?.setStill(cacheKey, { parts: cachedParts });
       }
       pending = undefined;
       node.setEnabled(true);
