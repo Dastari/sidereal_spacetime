@@ -11,6 +11,7 @@ import { applySurfaceFinish } from "../molded-plastic";
 import type { Playback } from "../orbital-motion";
 import { inHelmBatch } from "../prefab-ship/helm-detail-batches";
 import { storeLights } from "../prefab-ship/store-lights";
+import { setHiddenByRoom } from "../ship-glow-occluders";
 import { joinLamps } from "./lamp-batch";
 import { ShipSurfaces } from "./ship-surfaces";
 import { LAMP_ROW } from "./surface-code";
@@ -146,6 +147,15 @@ it("turns off only the lamps of a part that rests, and leaves out what was taken
   winding.setEnabled(true);
   frame();
   expect(corners()).toEqual([3, 3, 3]);
+  // Its room is not shown: the room cut does that in the joined mesh, and would lose its own list.
+  const list = meshes[0]!.getIndices();
+  winding.isVisible = false;
+  setHiddenByRoom(winding, true);
+  frame();
+  expect(meshes[0]!.getIndices()).toBe(list);
+  setHiddenByRoom(winding, false);
+  frame();
+  expect(corners()).toEqual([3, 3, 1]);
 });
 
 it("lights as many bars of a battery as it holds", () => {

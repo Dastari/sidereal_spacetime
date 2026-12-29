@@ -16,9 +16,9 @@ import { setMeshRole } from "../mesh-roles";
 import { isRotor, type Playback } from "../orbital-motion";
 import { hideInBatch } from "../prefab-ship/helm-detail-batches";
 import { InstrumentGlass } from "../prefab-ship/instrument-glass";
-
 import { restsWithPart } from "../prefab-ship/off-lamps";
 import type { ChargeBars } from "../prefab-ship/store-lights";
+import { isHiddenByRoom } from "../ship-glow-occluders";
 import type { ShipSurfaces } from "./ship-surfaces";
 import { putSurface } from "./surface-batch";
 import { LAMP_ROW } from "./surface-code";
@@ -271,7 +271,8 @@ function join(ship: ShipSurfaces, sources: Mesh[], controls?: Playback) {
         shown =
           !source.isDisposed() &&
           source.isEnabled(false) &&
-          (source.isVisible || !!barsOf(source));
+          // The rooms that are not shown are cut out of the joined mesh itself (interior-scope/vessel-cull.ts).
+          (source.isVisible || isHiddenByRoom(source) || !!barsOf(source));
       if (shown === part.shown) continue;
       part.shown = shown;
       hideRanges(mesh, part, shown ? [] : part.ranges);
