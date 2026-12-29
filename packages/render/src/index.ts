@@ -246,7 +246,11 @@ import { createObjectPresentation } from "./object-presentation";
 import { applyCutawayVisibility, prepareCutawayMeshes } from "./cutaway";
 import {
   createSurfaceMarks,
+  createDamageOnScene,
   marksWanted,
+  shipPaneOf,
+  type DamageRow,
+  type PaneMoment,
   type PaneNow,
   type SurfaceMark,
 } from "./surface-marks";
@@ -681,6 +685,8 @@ export type SceneState = {
   starAudio?: (star: StarHeard | undefined) => void;
   /** Machines and belts as they run in each frame, for sound. */
   factoryAudio?: (lines: ReadonlyMap<string, LiveLine>) => void;
+  /** A pane that cracks or bursts in sight, for its sound (#3025). */
+  paneAudio?: (moment: PaneMoment) => void;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
   combatActions?: readonly CombatActionState[];
   /** Fires, knock-outs and shields on bodies and drones in view (visible_active_effects). */
@@ -690,7 +696,10 @@ export type SceneState = {
   medkitUses?: readonly MedkitUseState[];
   /** Skills at work on bodies in view (#471). */
   abilityCues?: readonly AbilityCueState[];
-  /** Hits that stay on the ship or station the player is in; another list only when one of them changed. */
+  /** Hits that stay and broken glass as the server keeps them (visible_surface_damage); another list only when a
+   * row changed. */
+  surfaceDamage?: readonly DamageRow[];
+  /** The same for a review page: hits on the ship or station that is shown. */
   surfaceMarks?: readonly SurfaceMark[];
   /** The same for panes of glass that are starred, cracked or broken. */
   breakingPanes?: readonly PaneNow[];
@@ -3295,6 +3304,26 @@ async function buildWorld(
     seatContact: state.seatContact,
     crouched: state.crouched,
   });
+  /** The hits that the server keeps, on the place the player is in and on the hulls in sight. */
+  const showDamage =
+    surfaceMarks &&
+    createDamageOnScene(surfaceMarks, {
+      onPane: (moment) => state.paneAudio?.(moment),
+      floorOf: (deckId) =>
+        stationVessel ? stationVessel.floorOf(deckId) : walkingElevation,
+      paneOf: (deckId, on, id) =>
+        stationVessel
+          ? stationVessel.windowOf(deckId, id)
+          : prefabBinding && shipPaneOf(prefabBinding, on, id),
+      surface: (deckId, ...hit) =>
+        stationVessel
+          ? stationVessel.surface(deckId, ...hit)
+          : prefabBeamClip?.surface(...hit),
+      nodeOf: (id, inside) =>
+        inside || id === state.mountShipId
+          ? shipRoot
+          : remoteShips?.activationTarget(id)?.root,
+    });
   let marksShown: SceneState["surfaceMarks"],
     panesShown: SceneState["breakingPanes"];
   let firstFrame = true;
@@ -5069,6 +5098,7 @@ async function buildWorld(
     );
     salvageDrones.update(state.salvageDrones, displayed, dt, Date.now());
     if (!firstFrame) void surfaceMarks?.load(shipRoot);
+    if (state.surfaceDamage) showDamage?.(state.surfaceDamage);
     if (surfaceMarks?.update()) fastSnapshot?.invalidate();
     surfaceMarks?.panes.update(Date.now(), ({ middle, way }) =>
       stationVessel?.pane(middle, way),

@@ -1,4 +1,6 @@
 import { damageOf, paneBetween, type DamageRow } from "./from-server";
+import type { SurfaceMarks } from "./index";
+import { createDamageOnScene } from "./on-scene";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { FromHalfFloat } from "@babylonjs/core/Misc/textureTools";
@@ -94,6 +96,8 @@ describe("marks of hits", () => {
         normal: i % 3 ? [0, 0, 1] : [1, 0, 0],
         face: markFace({ material: "enamel", hits: 1 + (i % 5), seed: i })!,
         ...{ coldAt: 0, endsAt: 60_000 },
+        // Every other ship has its marks on a hull, which reach further.
+        reachM: i % 2 ? 0.5 : undefined,
       })),
       { texels, left } = markGrid(marks),
       read = (texel: number) =>
@@ -213,4 +217,25 @@ describe("what the server keeps", () => {
     expect(at(1, -1).marks).toMatchObject([{ material: "glass" }]);
     expect(at(3, -1).marks).toEqual([]);
   });
+});
+
+it("tells of a pane that breaks in sight, not of one that was broken before", () => {
+  const heard: string[] = [],
+    show = createDamageOnScene({ show: () => {} } as unknown as SurfaceMarks, {
+      onPane: ({ sound, id }) => heard.push(`${id} ${sound}`),
+      ...{ floorOf: () => 0, paneOf: () => undefined },
+      ...{ surface: () => undefined, nodeOf: () => undefined },
+    }),
+    row = (id: string, ...hits: [string, number][]): DamageRow => ({
+      ...{ id, shipId: "s", deckId: "d", marks: [] },
+      panes: hits.map(([targetId, hits]) => ({
+        ...{ targetId, hits, kind: "glass", weaponId: "" },
+        ...{ x: 0, y: 0, z: 1.5, nx: 0, ny: 1, nz: 0, atMs: 1, expiresMs: 0 },
+      })),
+    });
+  show([row("a", ["window-1", 3])]);
+  show([row("a", ["window-1", 3], ["wall-2", 1])]);
+  show([row("a", ["window-1", 3], ["wall-2", 2])]);
+  show([row("a", ["window-1", 3], ["wall-2", 3]), row("b", ["window-9", 3])]);
+  expect(heard).toEqual(["wall-2 pane-crack", "wall-2 pane-burst-laminated"]);
 });

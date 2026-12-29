@@ -34,6 +34,8 @@ import {
 import { MARK_LAYERS, markFace } from "./looks";
 import { PLUGIN, SurfaceMarksPlugin, type MarkPictures } from "./plugin";
 
+export type { DamageRow } from "./from-server";
+export { createDamageOnScene, shipPaneOf, type PaneMoment } from "./on-scene";
 export type { PaneNow } from "./panes";
 export const marksWanted = (
   search: string | undefined = globalThis.location?.search,
@@ -57,6 +59,8 @@ export interface SurfaceMark {
   atMs: number;
   /** 0: it stays until it is repaired. */
   expiresMs: number;
+  /** How far before or behind this place the drawn surface may lie; without it, as close as a wall. */
+  reachM?: number;
 }
 /** Points of one picture: on a small machine a quarter of the memory (11 instead of 46 MB). */
 export const MARK_PICTURE = { high: 256, low: 128 } as const;
@@ -218,7 +222,7 @@ export function createSurfaceMarks(
         busyUntil = Math.max(busyUntil, coldAt);
         if (mark.expiresMs) from = Math.min(from, endsAt - FADE_S);
         list.push({
-          ...{ frame, face, coldAt, endsAt },
+          ...{ frame, face, coldAt, endsAt, reachM: mark.reachM },
           at: [mark.x, mark.z, -mark.y] as const,
           normal: [mark.nx, mark.nz, -mark.ny] as const,
         });

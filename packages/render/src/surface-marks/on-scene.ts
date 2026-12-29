@@ -1,0 +1,152 @@
+/**
+ * (#3024, #3025) The rows of the server on what is drawn: the station or ship that the player is in, and the hulls of
+ * every ship in sight. A row is read again only when it changed or a ship came into the picture.
+ */
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { CONSTRUCTION_GRAMMAR } from "@sidereal/content/construction-grammar";
+import { HIT_MATERIAL } from "@sidereal/content/surface-materials";
+import {
+  deriveInterior,
+  type PrefabComponentCatalog,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
+import { FLOOR_TOP_M } from "@sidereal/sim/prefab-beam";
+import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
+import type { CompiledStation } from "@sidereal/sim/station-structure-core";
+import type { HitSurfaceQuery } from "../hit-surface";
+import { damageOf, paneBetween, type DamageRow } from "./from-server";
+import type { SurfaceMark, SurfaceMarks } from "./index";
+import type { Pane } from "./panes";
+
+type Point = readonly [number, number];
+/** Metres over the floor between which a pane is drawn: the shop windows of stations, and the glass on a half wall in ships. */
+export const STATION_PANE = { low: 1.1, high: 3.2 } as const,
+  SHIP_PANE = {
+    low: 11 / 16,
+    high: (CONSTRUCTION_GRAMMAR.deck.interiorCutTexels - 1) / 16,
+  } as const;
+
+export function stationPaneOf(
+  station: Pick<CompiledStation, "decks">,
+  deck: number,
+  on: string,
+  id: string,
+): Pane | undefined {
+  const here = station.decks.get(deck),
+    window = here?.openings.find((o) => o.id === id && o.kind === "window");
+  return (
+    window &&
+    paneBetween(window.a, window.b, {
+      ...{ id, on, ...STATION_PANE, kind: "tempered" },
+      floor: here!.elevationM,
+    })
+  );
+}
+export interface ShipPlan {
+  doc: ShipPrefabDocumentV1;
+  catalog: PrefabComponentCatalog;
+}
+export function shipPaneOf(
+  { doc, catalog }: ShipPlan,
+  on: string,
+  id: string,
+): Pane | undefined {
+  const wall = id.startsWith("wall-")
+    ? deriveInterior(doc, 0, catalog).partitions[Number(id.slice(5))]
+    : undefined;
+  if (!wall) return;
+  const toShip = prefabToShipMetres(doc);
+  return paneBetween(toShip(wall.a) as Point, toShip(wall.b) as Point, {
+    ...{ id, on, ...SHIP_PANE, kind: "laminated", floor: FLOOR_TOP_M },
+  });
+}
+
+/** Glass that broke before the eyes of the player, by the name of its sound (#3025). */
+export interface PaneMoment {
+  sound: "pane-crack" | "pane-burst-tempered" | "pane-burst-laminated";
+  id: string;
+  deckId: string;
+  /** Metres on the deck. */
+  x: number;
+  y: number;
+  atMs: number;
+}
+export interface DamageHere {
+  onPane?(moment: PaneMoment): void;
+  /** Height of a deck of the place the player is in. */
+  floorOf(deckId: string): number | undefined;
+  paneOf(deckId: string, on: string, id: string): Pane | undefined;
+  surface(
+    deckId: string,
+    ...hit: Parameters<HitSurfaceQuery>
+  ): ReturnType<HitSurfaceQuery>;
+  /** The ship or station the player is in, or another ship in sight. */
+  nodeOf(id: string, inside: boolean): TransformNode | undefined;
+}
+export function createDamageOnScene(marks: SurfaceMarks, here: DamageHere) {
+  let shown: readonly DamageRow[] | undefined,
+    ids: { id: string; inside: boolean }[] = [],
+    nodes: (TransformNode | undefined)[] = [];
+  /** The stage of every pane by its row: what is there already when a room comes into sight makes no sound. */
+  const stages = new Map<string, Map<string, number>>();
+  const listen = (rows: readonly DamageRow[]) => {
+    const gone = new Set(stages.keys());
+    for (const { id: row, deckId, panes } of rows) {
+      gone.delete(row);
+      const before = stages.get(row),
+        now = new Map(panes.map((p) => [p.targetId, p.hits]));
+      stages.set(row, now);
+      for (const { targetId: id, hits, x, y, atMs } of before ? panes : []) {
+        if (hits < 2 || hits <= (before!.get(id) ?? 0)) continue;
+        const burst = id.startsWith("wall-")
+          ? "pane-burst-laminated"
+          : "pane-burst-tempered";
+        here.onPane?.({
+          sound: hits > 2 ? burst : "pane-crack",
+          ...{ id, deckId, x, y, atMs },
+        });
+      }
+    }
+    for (const row of gone) stages.delete(row);
+  };
+  /** What a mark lies on is looked up once. */
+  let known = new Map<string, SurfaceMark["material"]>();
+  return (rows: readonly DamageRow[]) => {
+    if (rows !== shown) {
+      const inside = new Map<string, boolean>();
+      for (const { shipId, deckId } of rows)
+        inside.set(shipId, !!deckId || !!inside.get(shipId));
+      ids = [...inside].map(([id, inside]) => ({ id, inside }));
+      listen(rows);
+    }
+    const now = ids.map(({ id, inside }) => here.nodeOf(id, inside));
+    if (rows === shown && now.every((node, i) => node === nodes[i])) return;
+    shown = rows;
+    nodes = now;
+    const decks = new Map(rows.map((r) => [r.id, r.deckId])),
+      last = known;
+    known = new Map();
+    const { marks: list, panes } = damageOf(rows, {
+      floorOf: (_, deckId) => (deckId ? here.floorOf(deckId) : FLOOR_TOP_M),
+      paneOf: (row, id) =>
+        row.deckId ? here.paneOf(row.deckId, row.shipId, id) : undefined,
+      materialOf(row, { kind, x, y, z, nx, ny }, id) {
+        const deckId = decks.get(row.id);
+        if (!deckId || kind === "floor") return;
+        let material = last.get(id);
+        if (!material) {
+          const from: Point = [x + nx * 0.4, y + ny * 0.4],
+            found = here.surface(deckId, from, [x, y], z);
+          material = found && HIT_MATERIAL[found.material];
+        }
+        if (material) known.set(id, material);
+        return material;
+      },
+    });
+    marks.show(
+      list,
+      (id) => nodes[ids.findIndex((known) => known.id === id)],
+      panes,
+    );
+  };
+}

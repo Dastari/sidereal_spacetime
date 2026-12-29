@@ -15,12 +15,14 @@ import {
 /** Ships and stations with marks at the same time. */
 export const FRAMES = 4;
 export const CELL_M = 0.5;
-export const HEAD_BITS = 12,
+export const HEAD_BITS = 13,
   HEADS = 1 << HEAD_BITS;
 /** The most marks that are looked at for one place. */
 export const LISTED = 10;
 export const WIDE = 256,
-  TALL = 48;
+  TALL = 160;
+/** A surface that lies so far before or behind a mark still carries it: panels stand off the line of their wall. */
+export const REACH_M = 0.2;
 export const LOOKS_AT = HEADS,
   OWN_AT = HEADS + 160,
   POOL_AT = HEADS + WIDE;
@@ -38,6 +40,7 @@ export interface GridMark {
   /** Seconds on the clock of the shader. */
   coldAt: number;
   endsAt: number;
+  reachM?: number;
 }
 export interface MarkGrid {
   texels: Uint16Array;
@@ -87,7 +90,7 @@ export function markGrid(marks: readonly GridMark[]): MarkGrid {
   for (let i = 0; i < HEADS; i++) out[i * 4 + 3] = ToHalfFloat(-1);
   let left = 0;
   for (const mark of marks.slice(-MARKS_DRAWN)) {
-    const { at, normal, frame } = mark,
+    const { at, normal, frame, reachM = REACH_M } = mark,
       r = mark.face.radiusM,
       box = (boxes[frame] ??= [
         Infinity,
@@ -101,7 +104,10 @@ export function markGrid(marks: readonly GridMark[]): MarkGrid {
       to: number[] = [];
     for (let k = 0; k < 3; k++) {
       // A disc that stands across an axis is thin along it.
-      const half = r * Math.sqrt(Math.max(0, 1 - normal[k]! ** 2)) + 0.05;
+      const half =
+        r * Math.sqrt(Math.max(0, 1 - normal[k]! ** 2)) +
+        Math.abs(normal[k]!) * reachM +
+        0.03;
       box[k] = Math.min(box[k]!, at[k]! - half);
       box[k + 3] = Math.max(box[k + 3]!, at[k]! + half);
       from.push(Math.floor((at[k]! - half) / CELL_M));
@@ -133,7 +139,7 @@ export function markGrid(marks: readonly GridMark[]): MarkGrid {
       left += near.length;
       continue;
     }
-    near.forEach(({ at, normal, face, coldAt, endsAt }, i) => {
+    near.forEach(({ at, normal, face, coldAt, endsAt, reachM }, i) => {
       const middle = [key[0], key[1] - frameLift(near[i]!.frame), key[2]].map(
           (c) => (c + 0.5) * CELL_M,
         ),
@@ -145,7 +151,7 @@ export function markGrid(marks: readonly GridMark[]): MarkGrid {
         face.roll,
         face.set * VARIANTS + face.variant,
         face.depthM,
-        0,
+        reachM ?? REACH_M,
         face.soot,
         coldAt,
         face.coolS ? 1 / face.coolS : 0,
@@ -166,6 +172,9 @@ export function markGrid(marks: readonly GridMark[]): MarkGrid {
     }
     if (moving) left++;
     first += near.length;
+    // Half floats know only every second whole number above 2048, and every fourth above 4096.
+    const whole = first > 4096 ? 4 : first > 2048 ? 2 : 1;
+    first = Math.ceil(first / whole) * whole;
   }
   heads.forEach((head, i) => head && put(i, [...head.key, head.first]));
   return { texels: out, boxes, left };

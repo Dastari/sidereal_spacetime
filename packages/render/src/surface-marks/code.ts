@@ -22,7 +22,6 @@ import { STEEPEST, SURFACE_LEVEL, VARIANTS, NOISE_LAYER } from "./looks";
 
 const n = (x: number) => (Number.isInteger(x) ? x + ".0" : String(x));
 /** Metres on both sides of the hit that still belong to the same surface. */
-const BOX_M = 0.05;
 /** So much of the last seconds of a mark at a station goes with dots. */
 export const FADE_S = 30;
 
@@ -59,8 +58,9 @@ if (MARK(markState).x>0.5) {
       V4 a=markTexel(first+i*4);
       V3 d=p-(cell+V3(0.5,0.5,0.5))*${n(CELL_M)}-a.xyz;
       F wide=abs(a.w);
-      if (dot(d,d)<wide*wide+${n(BOX_M)}*${n(BOX_M)}) {
-        V4 b=markTexel(first+i*4+1); V4 c=markTexel(first+i*4+2); V4 e=markTexel(first+i*4+3);
+      V4 c=markTexel(first+i*4+2);
+      if (dot(d,d)<wide*wide+c.z*c.z) {
+        V4 b=markTexel(first+i*4+1); V4 e=markTexel(first+i*4+3);
         // The number of a pixel in a row of dots that are spread evenly.
         F dots=fract(dot(floor(MARK_PIXEL.xy),V2(0.7548777,0.5698403)));
         F left=clamp((e.z-MARK(markState).y)/${n(FADE_S)},0.0,1.0);
@@ -72,7 +72,7 @@ if (MARK(markState).x>0.5) {
         if (own<-0.5) { left=0.0; }
         else { layer=own*${n(VARIANTS)}+layer-floor(layer/${n(VARIANTS)}+0.001)*${n(VARIANTS)}; }
 #endif
-        if (abs(off)<${n(BOX_M)} && dot(nor,b.xyz)>0.6 && dots<left) {
+        if (abs(off)<c.z && dot(nor,b.xyz)>0.6 && dots<left) {
           V3 upward=V3(0.0,1.0,0.0); if (abs(b.y)>0.9) { upward=V3(0.0,0.0,-1.0); }
           V3 t0=normalize(cross(upward,b.xyz)); V3 u0=cross(b.xyz,t0);
           I row=${LOOKS_AT}+INT(layer/${n(VARIANTS)}+0.001)*4;

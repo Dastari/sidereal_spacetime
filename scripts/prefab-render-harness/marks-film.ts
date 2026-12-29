@@ -9,7 +9,8 @@ import type {
   SurfaceMark,
 } from "../../packages/render/src/surface-marks";
 
-const WALL = 87.93;
+/** The face that the server knows of a wall on the line y = 88. */
+const WALL = 87.875;
 interface Shot {
   t: number;
   weapon: "compact-pistol" | "shotgun" | "beam-rifle" | "rail-rifle";

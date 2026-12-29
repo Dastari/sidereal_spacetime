@@ -22,6 +22,7 @@ import {
 } from "@sidereal/sim/station-structure";
 import { seatSteps } from "@sidereal/sim/station-seats";
 import type { HitSurfaceQuery, WallQuery } from "../hit-surface";
+import { stationPaneOf } from "../surface-marks/on-scene";
 import { doorsNearPeople } from "@sidereal/sim/station-walk";
 import {
   attachStationArmoury,
@@ -418,6 +419,19 @@ export function createStationVessel(
         deck = [...decks.keys()].sort((a, b) => off(a) - off(b))[0]!,
         room = view.station.roomAt(deck, x, y);
       return !room || view.rooms.visible.has(room.id);
+    },
+    /** A window of a deck by its id, for the glass that breaks in it. */
+    windowOf(deckId: string, id: string) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return deck === undefined
+        ? undefined
+        : stationPaneOf(view.station, deck, input.id, id);
+    },
+    floorOf(deckId: string) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return deck === undefined
+        ? undefined
+        : view.station.decks.get(deck)?.elevationM;
     },
     /** How a pane in a wall is seen now: at all, how high the wall still stands, and by how much light. */
     pane(middle: readonly number[], way: readonly number[]) {

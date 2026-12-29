@@ -129,7 +129,8 @@ export const MARK_SETS = {
   },
   // A pit, a star of long cracks and a web between them.
   glass: {
-    ...{ size: 1.7, depth: 0.16, turn: "any" },
+    // The star of a pistol must be seen from above.
+    ...{ size: 3.1, depth: 0.08, turn: "any" },
     under: { colour: [0.86, 0.94, 0.95], metal: 0, rough: 0.35 },
     inside: hole(0.3, [0.55, 0.65, 0.68]),
     halo: { colour: [0.8, 0.9, 0.92], strength: 0.16, reach: 0.5 },

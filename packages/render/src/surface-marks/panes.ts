@@ -334,6 +334,23 @@ export function createBreakingPanes(
         warm = undefined;
       });
     },
+    /** Pieces that lie on the floor at a place, metres of the ship or station: x, up, -y. For the sound of a step. */
+    shardsAt(x: number, up: number, z: number, ms = Date.now()) {
+      for (const { now } of drawn.values()) {
+        const age = (ms - now.atMs) / 1000,
+          [dx, dz] = [x - now.middle[0], z - now.middle[2]];
+        if (
+          now.stage === "broken" &&
+          !now.weightless &&
+          age > 0.6 &&
+          age < LIE_S + SWEEP_S / 2 &&
+          Math.abs(up - now.middle[1]) < 0.5 &&
+          Math.abs(dx * now.way[0] + dz * now.way[1]) < now.half + 0.4 &&
+          Math.abs(dz * now.way[0] - dx * now.way[1]) < 1.3
+        )
+          return now.kind;
+      }
+    },
     /** True while pieces fly: the picture changes by itself. */
     moving: (ms = Date.now()) =>
       [...drawn.values()].some(

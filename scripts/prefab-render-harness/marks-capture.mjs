@@ -2,6 +2,7 @@
  * Pictures of marks.html: each step is JavaScript that runs in the page, and a name when a picture is wanted.
  *   node scripts/prefab-render-harness/marks-capture.mjs OUT_DIR STEPS.json [--port 5593] [--size 1280x800] [--gpu]
  * "page" and "ready" name another page of the harness and what it sets when it is loaded.
+ * A step { "go": "query" } opens the page anew, to compare two of them on one machine.
  * With "frames": n a step is a film, and its JavaScript gives picture i as a data address.
  * STEPS.json: { "query": "plan=keystone&marks=1", "steps": [{ "run": "await __marks.wall([0,0,0])", "name": "a" }] }
  */
@@ -75,17 +76,24 @@ try {
   await page("Emulation.setDeviceMetricsOverride", {
     ...{ width, height, deviceScaleFactor: 1, mobile: false },
   });
-  await page("Page.navigate", {
-    url: `http://127.0.0.1:${port}/${file}?${query}`,
-  });
-  for (let i = 0; ; i++) {
-    await sleep(250);
-    if (await run(`!!window.${ready}`).catch(() => false)) break;
-    const failed = await run("window.__kitError").catch(() => undefined);
-    if (failed) throw Error(failed);
-    if (i > 480) throw Error("The page did not load");
-  }
-  for (const { run: script, name, frames } of steps) {
+  const load = async (query) => {
+    await page("Page.navigate", {
+      url: `http://127.0.0.1:${port}/${file}?${query}`,
+    });
+    for (let i = 0; ; i++) {
+      await sleep(250);
+      if (await run(`!!window.${ready}`).catch(() => false)) break;
+      const failed = await run("window.__kitError").catch(() => undefined);
+      if (failed) throw Error(failed);
+      if (i > 480) throw Error("The page did not load");
+    }
+  };
+  await load(query);
+  for (const { run: script, name, frames, go } of steps) {
+    if (go) {
+      await load(go);
+      continue;
+    }
     // A film: `run` gives picture i of them as a data address.
     if (frames) {
       const from = Date.now();
