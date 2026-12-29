@@ -369,7 +369,7 @@ interface Hit {
   id: string;
 }
 /** Analytic moving point against a finite capsule (segment expanded by circle radius). */
-function sweepSegment(
+export function sweepSegment(
   p: Point,
   delta: Point,
   segment: DeckColliderSegment,
@@ -587,6 +587,7 @@ export function withoutPenetratedObstacles(
   position: Point,
   radiusM: number,
 ): DeckCollisionFrame {
+  if (!frame.obstacles.length) return frame;
   const touching = (o: DeckObstacle) =>
     inside(position, o.vertices) ||
     o.vertices.some(

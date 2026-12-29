@@ -2,9 +2,12 @@
  * over the walls of its plan: what stops a body is taken from the same layers as the picture. */
 import {
   prefabOrigin,
+  placeMount,
+  volumeGeometry,
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { drawnSizeM } from "@sidereal/content/ship-part-sizes";
 import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
 import {
   hullEdgeDistance,
@@ -13,6 +16,11 @@ import {
   type EvaShipModel,
   type P2,
 } from "../eva";
+import {
+  mountBox,
+  planRectToShip,
+  prefabComponentDefinition,
+} from "../prefab-deck-objects";
 import { outsideLayers } from "./button";
 import { layerBounds, layerHolds, TEXELS, type StructureLayer } from "./layers";
 
@@ -192,6 +200,34 @@ const area = (loop: P2[]) =>
     return sum + ax * by - bx * ay;
   }, 0) / 2;
 
+/** The hull layers stop at the sockets. Project fitted components with the same
+ * frame and catalogue envelope as the deck objects, including a refit's swaps. */
+function fittings(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): EvaHullPart[] {
+  const geometry = doc.volumes.map(volumeGeometry);
+  return doc.mounts.flatMap((mount) => {
+    if (mount.attach !== "face") return [];
+    const spec = catalog.get(mount.component);
+    const placement = placeMount(mount, spec, geometry, doc);
+    const { min, max } = mountBox(
+      placement,
+      prefabComponentDefinition(mount.component, catalog.revision),
+    );
+    if (max[2] * TEXELS <= LOW || min[2] * TEXELS >= LOW + SLICES * CELL)
+      return [];
+    // A small engine can be much shorter than its installation envelope.
+    // The nozzle is at the measured end of the model, aft of its socket.
+    if (mount.normal === "aft" && spec?.category === "propulsion") {
+      const size = drawnSizeM(mount.component);
+      if (size) min[0] = placement.anchor[0] - size[0];
+    }
+    const outer = planRectToShip(doc, [min[0], min[1], max[0], max[1]]);
+    return [{ id: mount.id, outline: { outer, holes: [] }, roofM: max[2] }];
+  });
+}
+
 function* skinOf(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
@@ -287,8 +323,12 @@ function* modelOf(
 ): Generator<undefined, EvaShipModel, undefined> {
   let model = prefabEvaModel(doc, catalog);
   yield;
-  if (shipWearsStructure(doc.id)) {
-    const hull = yield* skinOf(doc, catalog, model.hull);
+  const parts = [...model.hull, ...fittings(doc, catalog)];
+  if (shipWearsStructure(doc.id) || parts.length !== model.hull.length) {
+    // Trace a single skin so an internal seam cannot push a suit through a pod.
+    const hull = shipWearsStructure(doc.id)
+      ? yield* skinOf(doc, catalog, parts)
+      : parts;
     model = {
       ...model,
       hull,

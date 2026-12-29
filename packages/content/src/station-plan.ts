@@ -1,6 +1,7 @@
+import { extendOrePier } from "./station-nelcynda-pier";
 import type { Technology } from "./technology";
 import type { StationFurnish } from "./station-furnish";
-import type { StationPeople } from "./station-posts";
+import { NELCYNDA_PEOPLE_V2, type StationPeople } from "./station-posts";
 import type { Crane, Gantry } from "./gantry";
 import type { CameraLook } from "./camera-looks";
 import type { ScreenTheme } from "./world-screens";
@@ -14,6 +15,7 @@ import {
   stationServiceFixtures,
   TUMBE_SERVICES,
   NELCYNDA_SERVICES,
+  NELCYNDA_SERVICES_V2,
   type StationServices,
 } from "./station-services";
 
@@ -394,8 +396,12 @@ export const TUMBE_PLAN = withServices(
 );
 /** An ore works in a small rock that was given up, and what free traders and
  * raiders made of it. */
+export const NELCYNDA_V2 = withServices(
+  { ...(nelcynda as unknown as StationPlan), people: NELCYNDA_PEOPLE_V2 },
+  NELCYNDA_SERVICES_V2,
+);
 export const NELCYNDA_PLAN = withServices(
-  nelcynda as unknown as StationPlan,
+  extendOrePier(nelcynda as unknown as StationPlan),
   NELCYNDA_SERVICES,
 );
 /** Every station that ships with the game. */

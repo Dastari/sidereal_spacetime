@@ -38,7 +38,7 @@ it("marks the guards of the port with a red plate and strip that nobody else has
         npc.look.dyes?.belt,
       ]),
     guards = port.filter(({ trade }) => trade === "watch");
-  expect(guards).toHaveLength(3);
+  expect(guards).toHaveLength(4);
   expect(new Set(guards.map(mark)).size).toBe(1);
   expect(port.filter((npc) => mark(npc) === mark(guards[0]!))).toEqual(guards);
 });

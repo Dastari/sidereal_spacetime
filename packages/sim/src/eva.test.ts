@@ -14,6 +14,7 @@ import {
   inDoorwayLane,
   evaImpactDamage,
   evaPushOut,
+  evaSolids,
   evaReference,
   evaReleaseReason,
   evaStaysAtStation,
@@ -573,4 +574,31 @@ describe("EVA hull and circle raycasts", () => {
       castCircleBeam([0, 0], 0, 5, [{ id: "far", x: 0, y: 12, radius: 2 }]),
     ).toBeUndefined();
   });
+});
+
+it("keeps a suit on the approach side of a thin plate even when both endpoints are clear", () => {
+  const plate = evaSolids([
+    {
+      id: "plate",
+      outer: [
+        [-3, 0],
+        [3, 0],
+        [3, 0.0625],
+        [-3, 0.0625],
+      ],
+    },
+  ]);
+  const still = { x: 0, y: 0, vx: 0, vy: 0, heading: 0, omega: 0 };
+  const start = { ...still, y: -0.4, vy: 60, vx: 1 };
+  const local = stepEvaLocal(plate, start, push(0, 0, "free"), SHUT, MASS);
+  expect(local.state.y).toBeCloseTo(-EVA.bodyRadiusM, 4);
+  expect(local.state.vy).toBe(0);
+  expect(local.state.vx).toBeCloseTo(1);
+  const moving = { ...still, vy: -18 };
+  const contact = evaWorldContact(plate, moving, { ...still, y: 0.45 }, SHUT, {
+    x: 0,
+    y: 0.45,
+  });
+  expect(contact?.body.y).toBeCloseTo(-EVA.bodyRadiusM, 4);
+  expect(contact?.impactSpeed).toBe(18);
 });

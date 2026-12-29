@@ -24,7 +24,8 @@ vi.mock("./construction-standing-support", async (original) => ({
   ...(await original<typeof import("./construction-standing-support")>()),
   createConstructionStandingSupport: () => () => 0.1875,
 }));
-vi.mock("@sidereal/sim/construction-collision", () => ({
+vi.mock("@sidereal/sim/construction-collision", async (original) => ({
+  ...(await original<typeof import("@sidereal/sim/construction-collision")>()),
   canOccupyDeck: () => true,
   withoutPenetratedObstacles: (frame: unknown) => frame,
   sweepDeckCircle: (
@@ -1390,6 +1391,41 @@ describe("beside a station (#490)", () => {
 });
 
 describe("ship impacts with leeway", () => {
+  it("stops at a moving construction ship's offset flight hull without a prefab or boarding access", () => {
+    goOutside();
+    const db = ctx.db;
+    setShip("custom", { x: 25, y: 0, vx: -1 });
+    db.constructionFlightCompiled.insert({
+      shipId: "custom",
+      status: "ready",
+      hullJson: JSON.stringify({
+        authoredMidpointX: -3,
+        authoredMidpointY: 0,
+        radius: 2,
+        halfLength: 4,
+      }),
+    });
+    const b = db.evaBody.characterId.find("cap");
+    db.evaBody.characterId.update({
+      ...b,
+      x: 19.6,
+      y: 0,
+      localX: 19.6,
+      localY: 0,
+      vx: 4,
+      vy: 0,
+      refVx: 0,
+      refVy: 0,
+      ...cell(19.6, 0),
+    });
+    tick();
+    const after = db.evaBody.characterId.find("cap");
+    expect(after.x).toBeCloseTo(19.7, 4);
+    expect(after.vx).toBeCloseTo(-1, 4);
+    expect(db.character.id.find("cap").shipId).toBe("wren");
+    expect(db.characterVitals.characterId.find("cap")?.health ?? 100).toBe(100);
+  });
+
   it("keeps a non-reference foreign hull solid during ship-local EVA", () => {
     goOutside();
     addShip("kite", other, "other-cap");

@@ -729,6 +729,9 @@ export function markPointed(
     canvas.dataset.prefabObject = id ?? "";
 }
 
+/** Minimum interval between hover picks on pointer movement (~20 Hz). */
+export const HOVER_PICK_INTERVAL_MS = 50;
+
 export function createPrefabObjectPicker(
   scene: Scene,
   canvas: HTMLCanvasElement,
@@ -742,6 +745,10 @@ export function createPrefabObjectPicker(
     offers?(id: string): boolean;
     /** The room of what was selected has just been hidden. */
     onLost?(): void;
+    /** True while the user is actively turning the camera. */
+    isCameraTurning?(): boolean;
+    /** Clock in ms for hover throttling (defaults to performance.now). */
+    now?(): number;
   } = {},
 ) {
   const origin = prefabOrigin(binding.doc);
@@ -813,6 +820,41 @@ export function createPrefabObjectPicker(
   let hoverId: string | undefined;
   let selectedId: string | undefined;
   let selectedDeck: boolean | undefined;
+  let cachedRect:
+    { left: number; top: number; width: number; height: number } | undefined;
+  let rectRenderW = -1;
+  let rectRenderH = -1;
+  const invalidateRect = () => {
+    cachedRect = undefined;
+  };
+  const resizeObserver =
+    typeof ResizeObserver === "function" &&
+    typeof Element === "function" &&
+    canvas instanceof Element
+      ? new ResizeObserver(invalidateRect)
+      : undefined;
+  resizeObserver?.observe(canvas);
+  const hasWindow =
+    typeof window !== "undefined" &&
+    typeof window.addEventListener === "function";
+  if (hasWindow) {
+    window.addEventListener("resize", invalidateRect, { passive: true });
+    window.addEventListener("scroll", invalidateRect, { passive: true });
+  }
+  const readRect = (renderW: number, renderH: number) => {
+    if (!cachedRect || rectRenderW !== renderW || rectRenderH !== renderH) {
+      const r = canvas.getBoundingClientRect();
+      cachedRect = {
+        left: r.left,
+        top: r.top,
+        width: r.width,
+        height: r.height,
+      };
+      rectRenderW = renderW;
+      rectRenderH = renderH;
+    }
+    return cachedRect;
+  };
   function pickAt(
     clientX: number,
     clientY: number,
@@ -821,12 +863,14 @@ export function createPrefabObjectPicker(
   ): string | undefined {
     const camera = scene.activeCamera;
     if (!camera) return;
-    const rect = canvas.getBoundingClientRect();
     const engine = scene.getEngine();
+    const renderW = engine.getRenderWidth();
+    const renderH = engine.getRenderHeight();
+    const rect = readRect(renderW, renderH);
     const scaling = engine.getHardwareScalingLevel();
     scene.createPickingRayToRef(
-      ((clientX - rect.left) / rect.width) * engine.getRenderWidth() * scaling,
-      ((clientY - rect.top) / rect.height) * engine.getRenderHeight() * scaling,
+      ((clientX - rect.left) / rect.width) * renderW * scaling,
+      ((clientY - rect.top) / rect.height) * renderH * scaling,
       identity,
       pickRay,
       camera,
@@ -897,24 +941,84 @@ export function createPrefabObjectPicker(
     // HUD owns the canvas cursor and shows its themed "interact" pointer while this is set.
     markPointed(canvas, before, id);
   };
-  let pointer: { x: number; y: number } | undefined;
+  const clock = asks.now ?? (() => performance.now());
+  let lastHoverPickMs = -Infinity;
+  let lastPickView: Float32Array | undefined;
+  let lastCamera: unknown;
+  let lastPointer: { x: number; y: number } | undefined;
+  let pointerDirty = false;
+  let rmbTurning = false;
+  let wasTurning = false;
   const move = (event: PointerEvent) => {
-    if (event.pointerType !== "touch")
-      pointer = { x: event.clientX, y: event.clientY };
+    if (event.pointerType === "touch") return;
+    lastPointer = { x: event.clientX, y: event.clientY };
+    // Pause hover picking and clear hover while turning with the right mouse button.
+    if ((event.buttons & 2) !== 0) {
+      rmbTurning = true;
+      pointerDirty = false;
+      hover(undefined);
+      return;
+    }
+    rmbTurning = false;
+    pointerDirty = true;
+  };
+  const up = (event: PointerEvent) => {
+    if (event.button === 2 || (event.buttons & 2) === 0) rmbTurning = false;
   };
   const leave = () => {
-    pointer = undefined;
+    rmbTurning = false;
+    lastPointer = undefined;
+    pointerDirty = false;
     hover(undefined);
   };
-  /** One look in a frame at most, however often the mouse reports. */
+  const viewChanged = (camera: {
+    getViewMatrix(): { m: { readonly [index: number]: number } };
+  }) => {
+    const m = camera.getViewMatrix().m;
+    if (lastCamera !== camera || !lastPickView) return true;
+    for (let i = 0; i < 16; i++) {
+      if (Math.abs(lastPickView[i] - m[i]) > 1e-5) return true;
+    }
+    return false;
+  };
+  const snapshotView = (camera: {
+    getViewMatrix(): { m: { readonly [index: number]: number } };
+  }) => {
+    const m = camera.getViewMatrix().m;
+    lastCamera = camera;
+    if (!lastPickView) lastPickView = new Float32Array(16);
+    for (let i = 0; i < 16; i++) lastPickView[i] = m[i];
+  };
+  /** Hover picks run at most ~20 Hz (including when the camera moves under a
+   * resting cursor) and pause while turning the camera with the mouse button;
+   * clicks always pick immediately. */
   const frame = scene.onBeforeRenderObservable.add(() => {
     silhouette.update();
-    if (!pointer) return;
-    const id = pickAt(pointer.x, pointer.y);
-    pointer = undefined;
+    const turning = rmbTurning || !!asks.isCameraTurning?.();
+    if (turning) {
+      hover(undefined);
+      pointerDirty = false;
+      wasTurning = true;
+      return;
+    }
+    if (wasTurning) {
+      wasTurning = false;
+      if (lastPointer) pointerDirty = true;
+    }
+    if (!lastPointer) return;
+    const camera = scene.activeCamera;
+    if (!camera) return;
+    if (!pointerDirty && !viewChanged(camera)) return;
+    const nowMs = clock();
+    if (nowMs - lastHoverPickMs < HOVER_PICK_INTERVAL_MS) return;
+    lastHoverPickMs = nowMs;
+    pointerDirty = false;
+    snapshotView(camera);
+    const id = pickAt(lastPointer.x, lastPointer.y);
     hover(id && (asks.offers?.(id) ?? true) ? id : undefined);
   });
   canvas.addEventListener("pointermove", move);
+  canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointerleave", leave);
   canvas.addEventListener("pointercancel", leave);
   return {
@@ -954,8 +1058,14 @@ export function createPrefabObjectPicker(
     objectIds: () => objects.map((o) => o.prefixedId),
     dispose() {
       canvas.removeEventListener("pointermove", move);
+      canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointerleave", leave);
       canvas.removeEventListener("pointercancel", leave);
+      resizeObserver?.disconnect();
+      if (hasWindow) {
+        window.removeEventListener("resize", invalidateRect);
+        window.removeEventListener("scroll", invalidateRect);
+      }
       scene.onBeforeRenderObservable.remove(frame);
       selected.dispose();
       silhouette.dispose();

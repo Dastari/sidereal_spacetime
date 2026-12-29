@@ -102,6 +102,7 @@ import {
   createStaticMaterialFreeze,
   invalidateStaticMaterials,
 } from "./static-material-freeze";
+import { installOpaqueDrawOrder } from "./opaque-draw-order";
 import { createDebugVisibilityRevision } from "./debug-visibility-revision";
 import { createShipGlowOccluders } from "./ship-glow-occluders";
 import { createLocalGlowController } from "./local-glow-controller";
@@ -1983,6 +1984,7 @@ async function buildWorld(
   const objectAsks = {
     offers: (id: string) => options.offersAction?.(id) ?? false,
     onLost: () => options.onObjectSelected?.(undefined),
+    isCameraTurning: () => !!drag?.turns,
   };
   let prefabPicker: PrefabObjectPicker | undefined = prefabBinding
     ? createPrefabObjectPicker(
@@ -3131,6 +3133,7 @@ async function buildWorld(
     () => drawMeshCandidates.materialUses(),
     (hidden) => drawMeshCandidates.materialUseScan(hidden),
   );
+  const opaqueDrawOrder = installOpaqueDrawOrder(scene);
   const flightActiveSet = createFlightActiveSet(scene);
   const fastSnapshot = engine.isWebGPU ? createFastSnapshot(scene) : undefined;
   // Capture the installed deck floor once. The actor can subsequently
@@ -3209,6 +3212,13 @@ async function buildWorld(
     ...(state.crewmates ?? []).map((c) => ({ x: c.localX, y: c.localY })),
   ];
   const arrivals = createRosterArrivals();
+  const arrivingBody = () => ({
+    root: avatar,
+    marker,
+    seated: state.seated,
+    seatContact: state.seatContact,
+    crouched: state.crouched,
+  });
   let firstFrame = true;
   const pipelineHistory = visiblePipelines(scene, () =>
     firstFrame || options.isPresentationSuspended?.() || scene.isDisposed
@@ -4133,9 +4143,25 @@ async function buildWorld(
         );
       }
       if (crew && !crew.root.isDisposed()) {
-        const worn = crew.root.getChildMeshes().filter(inPicture);
+        const bodyMeshes = crew.root.getChildMeshes();
+        const worn = bodyMeshes.filter(inPicture);
         worldPipelinePrewarm.enqueue(worn, "ship-bank");
         worldPipelinePrewarm.enqueueShadowCasters(worn, "ship-bank");
+        if (
+          firstFrame &&
+          options.isCoverShown?.() &&
+          avatar.isEnabled() &&
+          !state.dead &&
+          !state.reducedMotion &&
+          !state.reducedFlash
+        ) {
+          const landing = arrivals.prepareOwn(arrivingBody());
+          worldPipelinePrewarm.enqueue(landing.column, "first-view");
+          // Joining replaces the separate clothes and requests another warm-up.
+          // Wait for that callback rather than building both sets of variants.
+          if (!landing.fixed && ownJoined?.joined)
+            worldPipelinePrewarm.enqueueArrival(bodyMeshes);
+        }
       }
       for (const pose of state.stations ?? []) {
         if (stationExteriors.assembling(pose.id)) continue;
@@ -4992,16 +5018,7 @@ async function buildWorld(
         arrivals.draw(
           frameStarted,
           (id) => {
-            if (!id)
-              return crew && !state.dead
-                ? {
-                    root: avatar,
-                    marker,
-                    seated: state.seated,
-                    seatContact: state.seatContact,
-                    crouched: state.crouched,
-                  }
-                : undefined;
+            if (!id) return crew && !state.dead ? arrivingBody() : undefined;
             const mate =
               state.crewmates?.find((person) => person.id === id) ??
               state.stationPeople?.find((person) => person.id === id);
@@ -7081,6 +7098,7 @@ async function buildWorld(
       fastSnapshot?.dispose();
       flightActiveSet.dispose();
       staticMaterials.dispose();
+      opaqueDrawOrder.dispose();
       drawMeshCandidates.dispose();
       updateConstructionDoors = undefined;
       updateConstructionView = undefined;

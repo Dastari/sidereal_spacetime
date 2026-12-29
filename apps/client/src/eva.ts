@@ -45,8 +45,16 @@ import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings"
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import { publishedPrefab } from "@sidereal/content/prefabs";
-import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
+import { SHIP_BUILD_CATALOG_REVISION } from "@sidereal/content/ship-components-source";
+import {
+  defaultPrefabComponentCatalog,
+  prefabComponentCatalogAt,
+} from "@sidereal/content/ship-prefab-catalog";
+import {
+  prefabIdOfExterior,
+  exteriorSwapsOf,
+  applyExteriorSwaps,
+} from "@sidereal/sim/ship-exterior";
 
 export interface EvaBodyRow {
   characterId: string;
@@ -130,12 +138,17 @@ export function publishedExteriorModels(
   revision: bigint,
 ): PublishedModels | null {
   const id = prefabIdOfExterior(assetId);
-  const doc = id ? publishedPrefab(id, revision) : undefined;
-  if (!doc) return null;
-  const key = `${id}@${doc.revision}`;
+  const base = id ? publishedPrefab(id, revision) : undefined;
+  if (!base) return null;
+  const key = `${assetId}@${base.revision}`;
   let result = publishedModels.get(key);
   if (!result) {
-    const catalog = defaultPrefabComponentCatalog();
+    // Use the same public hull and fitted parts as the remote exterior.
+    const swaps = exteriorSwapsOf(assetId);
+    const doc = swaps ? applyExteriorSwaps(base, swaps) : base;
+    const catalog = swaps
+      ? prefabComponentCatalogAt(SHIP_BUILD_CATALOG_REVISION)
+      : defaultPrefabComponentCatalog();
     result = {
       sizeClass: doc.sizeClass,
       eva: prefabEvaModel(doc, catalog),
@@ -143,6 +156,8 @@ export function publishedExteriorModels(
       plan: { doc, catalog },
       ship: { doc, catalog, furnishings: readFurnishingOverrides(undefined) },
     };
+    if (publishedModels.size >= 256)
+      publishedModels.delete(publishedModels.keys().next().value!);
     publishedModels.set(key, result);
   }
   return result;
