@@ -38,15 +38,27 @@ export class CanvasTexture extends DynamicTexture {
   private sent?: InternalTexture | null;
   /** `part` in pixels from the top left. Without it everything is sent. */
   send(part?: CanvasPart) {
+    if (part && (part.w <= 0 || part.h <= 0)) return;
     const texture = this.getInternalTexture();
     const canvas = (this.getContext() as unknown as CanvasRenderingContext2D)
       .canvas;
+    const clamped = part && {
+      x: Math.max(0, Math.floor(part.x)),
+      y: Math.max(0, Math.floor(part.y)),
+      w:
+        Math.min(canvas.width, Math.ceil(part.x + part.w)) -
+        Math.max(0, Math.floor(part.x)),
+      h:
+        Math.min(canvas.height, Math.ceil(part.y + part.h)) -
+        Math.max(0, Math.floor(part.y)),
+    };
+    if (clamped && (clamped.w <= 0 || clamped.h <= 0)) return;
     if (
-      !part ||
+      !clamped ||
       !texture ||
       texture !== this.sent ||
-      (part.w >= canvas.width && part.h >= canvas.height) ||
-      !this.sendPart(texture, canvas, part)
+      (clamped.w >= canvas.width && clamped.h >= canvas.height) ||
+      !this.sendPart(texture, canvas, clamped)
     )
       this.update(true);
     else if (texture.generateMipMaps)

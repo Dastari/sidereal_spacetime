@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { createDiagnosticsUI } from "./diagnostics";
 import { changedFields, changedReadings } from "./flight-diagnostics-hud";
 import type { GameUIState } from "./index";
+import { placeActionTip } from "./kit/overlays/action-tip";
+import { createAnchorHold, createPointHold } from "./label-hold";
 import type { Rect } from "./layout";
 import { CanvasUI, type CanvasSurface } from "./toolkit";
 import { inkContext as context } from "./kit/test-context";
@@ -29,7 +32,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function kit() {
+function kit(w = W, h = H) {
   const sent: { on: string; part?: Rect }[] = [];
   const layerOf = (on: string) => {
     const ctx = context();
@@ -53,8 +56,8 @@ function kit() {
   const ui = new CanvasUI(
     {
       style: {},
-      clientWidth: W,
-      clientHeight: H,
+      clientWidth: w,
+      clientHeight: h,
       addEventListener() {},
       removeEventListener() {},
       setAttribute() {},
@@ -407,4 +410,189 @@ test("fuel burnt in flight changes the readings only, also in the tank of the in
       inventory: { items: [{}] },
     } as unknown as GameUIState),
   ).toBeUndefined();
+});
+
+test("followByPiece repaints only the changed piece without falling back when an optional piece is absent", () => {
+  const { ui, frame } = kit();
+  let labelX = 100;
+  const all = vi.fn();
+  ui.followByPiece = () => ({ beside: String(labelX) });
+  ui.draw = () => {
+    all();
+    ui.ctx.fillRect(0, 0, 60, 20);
+    ui.piece("beside", () => {
+      ui.hits.push({
+        id: "tip-use",
+        label: "Use",
+        rect: { x: labelX, y: 100, w: 40, h: 20 },
+      } as never);
+      ui.ctx.fillRect(labelX, 100, 40, 20);
+    });
+  };
+  frame();
+  all.mockClear();
+  labelX = 112;
+  const sent = frame(5);
+  expect(sent).toEqual([
+    { on: "panels", part: { x: 199, y: 199, w: 106, h: 42 } },
+  ]);
+  expect(all).not.toHaveBeenCalled();
+  // Unchanged revision paints and uploads nothing.
+  expect(frame(16)).toEqual([]);
+});
+
+test("hovering a control inside a piece repaints only that piece immediately", () => {
+  const { ui, frame } = kit();
+  const all = vi.fn();
+  const pieceDraw = vi.fn();
+  ui.draw = () => {
+    all();
+    ui.ctx.fillRect(0, 0, 50, 20);
+    ui.piece("panel", () => {
+      pieceDraw();
+      const hot = ui.hover === "btn";
+      ui.hits.push({
+        id: "btn",
+        label: "Go",
+        rect: { x: 100, y: 100, w: 40, h: 20 },
+      } as never);
+      ui.ctx.fillStyle = hot ? "#fff" : "#888";
+      ui.ctx.fillRect(100, 100, 40, 20);
+    });
+  };
+  Object.assign(ui.canvas, {
+    getBoundingClientRect: () => ({ left: 0, top: 0 }),
+  });
+  frame();
+  all.mockClear();
+  pieceDraw.mockClear();
+  (ui as unknown as { move(e: unknown): void }).move({
+    clientX: 110,
+    clientY: 110,
+    pointerType: "mouse",
+    preventDefault() {},
+    stopImmediatePropagation() {},
+  });
+  const sent = frame(5);
+  expect(all).not.toHaveBeenCalled();
+  expect(pieceDraw).toHaveBeenCalled();
+  expect(sent).toEqual([
+    { on: "panels", part: { x: 199, y: 199, w: 82, h: 42 } },
+  ]);
+});
+
+test("F3 diagnostics samples at most twice a second and repaints as its own piece", () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    const { ui, frame } = kit(1280, 720);
+    const all = vi.fn();
+    let fps = 60;
+    const sample = vi.fn(() => ({
+      fps: fps++,
+      frameMs: 16.6,
+      renderCpuMs: 2.1,
+      drawCalls: 120,
+      activeMeshes: 40,
+      totalMeshes: 100,
+      activeIndices: 1000,
+      materials: 20,
+      textures: 10,
+      lights: 4,
+      shadowMaps: 1,
+      renderWidth: 1280,
+      renderHeight: 720,
+      hardwareScale: 1,
+    }));
+    const diag = createDiagnosticsUI(ui, sample);
+    ui.draw = () => {
+      all();
+      ui.ctx.fillRect(0, 0, 40, 20);
+      diag.draw();
+    };
+    diag.toggle();
+    frame(0);
+    // Let the scroll area's initial content-height measurement settle.
+    frame(50);
+    expect(sample).toHaveBeenCalledTimes(1);
+    // Unrelated full repaints within 480 ms reuse the cached sample.
+    ui.invalidate();
+    frame(50);
+    ui.invalidate();
+    frame(50);
+    expect(sample).toHaveBeenCalledTimes(1);
+    all.mockClear();
+    // The 500 ms timer repaints only the diagnostics piece, not the whole HUD.
+    now += 500;
+    vi.advanceTimersByTime(500);
+    const sent = frame(0);
+    expect(sample).toHaveBeenCalledTimes(2);
+    expect(all).not.toHaveBeenCalled();
+    expect(sent.length).toBeGreaterThan(0);
+    for (const { part } of sent) {
+      expect(part!.w).toBeLessThan(1280);
+      expect(part!.h).toBeLessThan(720);
+    }
+    expect(ui.paintMetrics().pieces).toBeGreaterThanOrEqual(1);
+    diag.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("placeActionTip snaps arrow coordinates to whole pixels so sub-pixel anchor jitter produces identical geometry", () => {
+  const bounds = { x: 0, y: 0, w: 1280, h: 720 };
+  const size = { w: 140, h: 48 };
+  const a = placeActionTip(
+    { x: 400.12, y: 300.21, w: 60, h: 40 },
+    size,
+    bounds,
+  );
+  const b = placeActionTip(
+    { x: 400.44, y: 300.48, w: 60, h: 40 },
+    size,
+    bounds,
+  );
+  expect(a).toEqual(b);
+  expect(Number.isInteger(a!.arrow.x)).toBe(true);
+  expect(Number.isInteger(a!.arrow.y)).toBe(true);
+});
+
+test("world-following anchor and point holds suppress 1-2 px drift repaints and follow >= 3 px moves", () => {
+  const anchorHold = createAnchorHold();
+  const base = anchorHold.hold(
+    "helm",
+    { x: 500, y: 300, w: 80, h: 60 },
+    240,
+    180,
+  );
+  // 1-2 px camera settle keeps the exact held rect
+  expect(
+    anchorHold.hold("helm", { x: 501, y: 301, w: 80, h: 60 }, 240, 180),
+  ).toEqual(base);
+  expect(
+    anchorHold.hold("helm", { x: 502.4, y: 302.1, w: 81, h: 60 }, 240, 180),
+  ).toEqual(base);
+  // >= 3 px movement updates cleanly
+  const moved = anchorHold.hold(
+    "helm",
+    { x: 503.2, y: 302.1, w: 80, h: 60 },
+    240,
+    180,
+  );
+  expect(moved.x).toBe(503);
+  // Switching target id snaps immediately
+  const other = anchorHold.hold(
+    "door",
+    { x: 504, y: 303, w: 80, h: 60 },
+    240,
+    180,
+  );
+  expect(other.x).toBe(504);
+
+  const pointHold = createPointHold();
+  const p0 = pointHold.hold("npc-1", 200.2, 150.4);
+  expect(pointHold.hold("npc-1", 201.9, 151.8)).toEqual(p0);
+  expect(pointHold.hold("npc-1", 203.1, 150.4)).toEqual({ x: 203, y: 150 });
+  pointHold.prune(new Set());
+  expect(pointHold.hold("npc-1", 204, 151)).toEqual({ x: 204, y: 151 });
 });

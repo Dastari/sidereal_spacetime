@@ -410,6 +410,11 @@ import { createRest, drawBarTitle } from "./bar";
 import { drawYou, showsBeside, showsYou, youRect } from "./you";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
 import { contains, destinationBearing, overlaps, type Rect } from "./layout";
+import {
+  createAnchorHold,
+  createPointHold,
+  LABEL_DRIFT_PX,
+} from "./label-hold";
 
 /** How long the note about the guns of the ship stands. */
 const GUNS_NOTE_S = 4;
@@ -1921,25 +1926,34 @@ export function createGameUI(
           : undefined,
     };
   };
+  const tipAnchorHold = createAnchorHold();
+  const speechHold = createPointHold();
+  const workMarkHold = createPointHold();
+  const groundHold = createPointHold();
+  const guideHold = createPointHold();
   /** The thing on the deck that the followed quest points at: a mark over it, or at the edge of the
    * picture when it is outside of it. */
   const questGuide = () => {
     const at = state.interior ? actions.questGuide?.() : undefined;
-    if (!at) return;
+    if (!at) {
+      guideHold.clear();
+      return;
+    }
     const texts = { label: at.label, waypoint: at.waypoint },
       free =
         at.sign &&
         talkMarker(onUi(at.sign), instruments, ui.width, ui.height, texts),
-      x = free?.x ?? at.x / ui.scale,
+      rawX = free?.x ?? at.x / ui.scale,
       over = aboveWords(
-        { x, y: free?.y ?? at.y / ui.scale, ...texts },
+        { x: rawX, y: free?.y ?? at.y / ui.scale, ...texts },
         (at.bodies ?? []).map((r) => ({
           ...{ x: r.x / ui.scale, y: r.y / ui.scale },
           ...{ w: r.w / ui.scale, h: r.h / ui.scale },
         })),
       ),
       // At the upper edge there is no room over somebody.
-      y = over > 40 ? over : (free?.y ?? at.y / ui.scale),
+      rawY = over > 40 ? over : (free?.y ?? at.y / ui.scale),
+      { x, y } = guideHold.hold(`${at.label}:${at.waypoint ?? ""}`, rawX, rawY),
       mark = markerBounds({ x, y, ...texts });
     return {
       player: at.bodies?.[0] && onUi(at.bodies[0]),
@@ -1990,7 +2004,14 @@ export function createGameUI(
    * Nothing while a window or the map has the whole screen. */
   let tracked: ReturnType<typeof bearings> | undefined;
   /** Labels, tooltips and words that move with the world over the panels. */
-  let following = "";
+  let followBeside = "",
+    followGround = "";
+  let frameTip: ReturnType<typeof tipNow> | undefined;
+  let frameSpeech: readonly SpeechBubble[] = [];
+  let frameMarks: readonly WorkMark[] = [];
+  let frameGround: readonly GroundItemLabel[] = [];
+  let frameTipValid = false;
+  let frameGroundValid = false;
   const marksRevision = () => {
     if (!tracked) return "";
     const { framed, edge, guide } = tracked;
@@ -2125,7 +2146,14 @@ export function createGameUI(
     helmAim = undefined;
     overlay = undefined;
     tracked = undefined;
-    following = "";
+    followBeside = "";
+    followGround = "";
+    frameTip = undefined;
+    frameSpeech = [];
+    frameMarks = [];
+    frameGround = [];
+    frameTipValid = false;
+    frameGroundValid = false;
     const revision = flightInfo.revision(state);
     const networkRevision = networkInfo.revision(state);
     if (networkRevision) return networkRevision;
@@ -2187,21 +2215,26 @@ export function createGameUI(
       controls.aiming()
         ? "aim"
         : "");
-    following =
-      speechRevision(speechNow()) +
-      workMarkRevision(marksNow()) +
-      tipRevision();
+    frameTip = tipNow();
+    frameSpeech = speechNow();
+    frameMarks = marksNow();
+    frameTipValid = true;
+    followBeside =
+      speechRevision(frameSpeech) +
+      workMarkRevision(frameMarks) +
+      tipRevision(frameTip);
     if (showHatches()) return cue;
     if (menu || kitGallery.isOpen() || actions.readService?.()) {
-      following = "";
+      followBeside = "";
+      followGround = "";
       return noticeMeterWords(noticed);
     }
+    frameGround = state.interior && showGroundLabels ? groundItemsNow() : [];
+    frameGroundValid = true;
     const ground =
-      state.interior && showGroundLabels
-        ? groundLootRevision(actions.groundItems?.() ?? [])
-        : "";
+      state.interior && showGroundLabels ? groundLootRevision(frameGround) : "";
     const cycle = airlockStatus()?.cycle;
-    following += ground;
+    followGround = ground;
     if (cycle) return "|" + airlockCountdown(cycle);
     if (ground) return cue;
     const banks = state.shipHud?.weapons;
@@ -2255,8 +2288,20 @@ export function createGameUI(
     currentActions.target?.whole?.save(on);
     ui.invalidate();
   };
-  ui.followRevision = () => following;
-  ui.followPieces = [BESIDE, GROUND];
+  ui.followByPiece = () => {
+    const pieces: Record<string, string> = {};
+    if (
+      state.hasActor &&
+      state.connected &&
+      !menu &&
+      !kitGallery.isOpen() &&
+      !actions.readService?.()
+    ) {
+      pieces[BESIDE] = followBeside;
+      if (showGroundLabels && state.interior) pieces[GROUND] = followGround;
+    }
+    return pieces;
+  };
   const reading = () => aimReading(overlay, state.shipHud?.fire?.missile);
   /** What the lock button of the missile panel says about the overlay. */
   const lockable = (frame: FireOverlay | undefined) => {
@@ -2304,37 +2349,83 @@ export function createGameUI(
     state.hasActor && state.connected && !menu
       ? actions.noticed?.()
       : undefined;
-  const speechNow = (playersOnly = false): readonly SpeechBubble[] =>
-    state.hasActor &&
-    state.connected &&
-    !menu &&
-    !inventory?.isOpen() &&
-    !warned() &&
-    !actions.readService?.()
-      ? [
-          ...(playersOnly ? [] : (actions.speech?.() ?? [])),
-          ...(chat?.bubbles() ?? []),
-        ].map((said) => ({
-          ...said,
-          x: said.x / ui.scale,
-          y: said.y / ui.scale,
-        }))
-      : [];
+  const speechNow = (playersOnly = false): readonly SpeechBubble[] => {
+    if (
+      !state.hasActor ||
+      !state.connected ||
+      menu ||
+      inventory?.isOpen() ||
+      warned() ||
+      actions.readService?.()
+    ) {
+      if (!playersOnly) speechHold.clear();
+      return [];
+    }
+    const raw = [
+      ...(playersOnly ? [] : (actions.speech?.() ?? [])),
+      ...(chat?.bubbles() ?? []),
+    ];
+    if (!raw.length) {
+      if (!playersOnly) speechHold.clear();
+      return [];
+    }
+    const seen = playersOnly ? undefined : new Set<string>();
+    const out = raw.map((said) => {
+      seen?.add(said.id);
+      const p = speechHold.hold(said.id, said.x / ui.scale, said.y / ui.scale);
+      return { ...said, x: p.x, y: p.y };
+    });
+    if (seen) speechHold.prune(seen);
+    return out;
+  };
   /** Not in a conversation: then the person speaks for themselves. */
-  const marksNow = (): readonly WorkMark[] =>
-    state.hasActor &&
-    state.connected &&
-    !menu &&
-    !inventory?.isOpen() &&
-    !actions.readService?.() &&
-    !currentActions.scene?.() &&
-    !currentActions.talk?.read()
-      ? (currentActions.workMarks?.() ?? []).map((mark) => ({
-          ...mark,
-          x: mark.x / ui.scale,
-          y: mark.y / ui.scale,
-        }))
-      : [];
+  const marksNow = (): readonly WorkMark[] => {
+    if (
+      !state.hasActor ||
+      !state.connected ||
+      menu ||
+      inventory?.isOpen() ||
+      actions.readService?.() ||
+      currentActions.scene?.() ||
+      currentActions.talk?.read()
+    ) {
+      workMarkHold.clear();
+      return [];
+    }
+    const raw = currentActions.workMarks?.() ?? [];
+    if (!raw.length) {
+      workMarkHold.clear();
+      return [];
+    }
+    const seen = new Set<string>();
+    const out = raw.map((mark) => {
+      seen.add(mark.id);
+      const p = workMarkHold.hold(
+        mark.id,
+        mark.x / ui.scale,
+        mark.y / ui.scale,
+      );
+      return { ...mark, x: p.x, y: p.y };
+    });
+    workMarkHold.prune(seen);
+    return out;
+  };
+  const groundItemsNow = (): readonly GroundItemLabel[] => {
+    const raw = actions.groundItems?.() ?? [];
+    if (!raw.length) {
+      groundHold.clear();
+      return [];
+    }
+    const seen = new Set<string>();
+    const threshold = LABEL_DRIFT_PX * ui.scale;
+    const out = raw.map((row) => {
+      seen.add(row.id);
+      const p = groundHold.hold(row.id, row.x, row.y, threshold);
+      return p.x === row.x && p.y === row.y ? row : { ...row, x: p.x, y: p.y };
+    });
+    groundHold.prune(seen);
+    return out;
+  };
   const dockingState = () =>
     state.hasActor &&
     state.connected &&
@@ -2390,11 +2481,25 @@ export function createGameUI(
   /** What is selected in space has its actions in the window, not beside it. */
   const tipNow = () => {
     const tip = anyTip();
-    return tip &&
-      state.objectDetails?.target &&
-      tip.id === state.objectDetails.placementId
-      ? undefined
-      : tip;
+    if (
+      !tip ||
+      (state.objectDetails?.target &&
+        tip.id === state.objectDetails.placementId)
+    ) {
+      tipAnchorHold.clear();
+      return undefined;
+    }
+    if (!tip.anchor) {
+      tipAnchorHold.clear();
+      return { ...tip, uiAnchor: undefined as Rect | undefined };
+    }
+    const uiAnchor = tipAnchorHold.hold(
+      tip.id ?? tip.name,
+      onUi(tip.anchor),
+      240,
+      180,
+    );
+    return { ...tip, uiAnchor };
   };
   const anyTip = () =>
     state.hasActor &&
@@ -2410,15 +2515,15 @@ export function createGameUI(
     !currentActions.scene?.()
       ? actions.objectTip?.()
       : undefined;
-  /** It follows its object, so it is painted again when that moved a pixel. */
-  const tipRevision = () => {
-    const tip = tipNow();
+  /** It follows its object, so it is painted again only when its text, state,
+   * or stabilized screen place changed past the drift dead-band. */
+  const tipRevision = (tip = tipNow()) => {
     if (!tip) return "";
-    const { anchor, name, rows, brief, leave } = tip;
-    return `;${name};${brief};${leave?.id}${leave?.key};${rows.map(({ id, label, key, why }) => id + label + key + why).join()};${
-      anchor &&
-      [anchor.x, anchor.y, anchor.w, anchor.h].map(Math.round).join(",")
-    }`;
+    const { uiAnchor, id, name, note, accent, named, rows, brief, leave } = tip;
+    const at = uiAnchor
+      ? `${uiAnchor.x},${uiAnchor.y},${uiAnchor.w},${uiAnchor.h}`
+      : "";
+    return `;${id ?? ""};${name};${note ?? ""};${accent ?? ""};${named ? 1 : 0};${brief ? 1 : 0};${leave?.id ?? ""}${leave?.key ?? ""}${leave?.allowed ? 1 : 0}${leave?.why ?? ""};${rows.map(({ id: rid, label, key, allowed, why }) => `${rid}:${label}:${key ?? ""}:${allowed ? 1 : 0}:${why ?? ""}`).join("|")};${at}`;
   };
   const airlockStatus = () =>
     state.hasActor &&
@@ -3344,7 +3449,7 @@ export function createGameUI(
       ui.piece(GROUND, () =>
         drawGroundLoot(
           ui,
-          actions.groundItems?.() ?? [],
+          frameGroundValid ? frameGround : groundItemsNow(),
           (id) => currentActions.inventory?.transferItem?.(id, ""),
           state.pending,
           {
@@ -3999,7 +4104,7 @@ export function createGameUI(
       }
       const details = objectDetails?.bounds();
       const drawBeside = () => {
-        const tip = tipNow(),
+        const tip = frameTipValid ? frameTip : tipNow(),
           before = docked;
         let tipAt: Rect | undefined;
         tipBox = docked = undefined;
@@ -4042,7 +4147,7 @@ export function createGameUI(
           const at = drawActionTip(ui, "object-tip", {
             ...tip,
             rows,
-            anchor: tip.anchor && belowTopHud(onUi(tip.anchor), topHud.bottom),
+            anchor: tip.uiAnchor && belowTopHud(tip.uiAnchor, topHud.bottom),
             avoid: [
               ...(tip.avoid ?? []).map(onUi),
               // Never over whoever the followed quest leads to.
@@ -4139,7 +4244,7 @@ export function createGameUI(
         );
         const placedBubbles: Rect[] = [];
         words = placedBubbles;
-        for (const bubble of speechNow()) {
+        for (const bubble of frameTipValid ? frameSpeech : speechNow()) {
           const box = drawSpeechBubble(ui, bubble, {
             bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
             avoid: [
@@ -4154,7 +4259,7 @@ export function createGameUI(
           if (box) placedBubbles.push(box);
         }
         const star = tracked?.guide;
-        for (const mark of marksNow())
+        for (const mark of frameTipValid ? frameMarks : marksNow())
           drawWorkMark(ui, mark, {
             bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
             avoid: [
