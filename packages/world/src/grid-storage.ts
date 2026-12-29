@@ -63,7 +63,10 @@ export function otherStorageOf(db: Db, shipId: string) {
   ]);
   return [...ids].sort().flatMap((id) => {
     const container = db.inventoryContainer.id.find(id);
-    return container?.kind === "grid" && !onGrid.has(id) && !crateSealed(db, id)
+    return container?.kind === "grid" &&
+      !onGrid.has(id) &&
+      !crateInStationBeam(db, id) &&
+      !crateSealed(db, id)
       ? [container]
       : [];
   });

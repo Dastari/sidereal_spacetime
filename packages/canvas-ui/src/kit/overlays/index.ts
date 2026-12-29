@@ -29,6 +29,12 @@ export {
   type SurfaceProps,
 } from "./dialog";
 export {
+  drawEdgeSheet,
+  EDGE_SHEET,
+  type EdgeSheetProps,
+  edgeSheetRect,
+} from "./edge-sheet";
+export {
   createWindowSwitcher,
   type DockProps,
   dockSize,

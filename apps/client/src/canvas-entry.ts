@@ -1,3 +1,5 @@
+import { lessMotion } from "@sidereal/canvas-ui/settings";
+import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import { signInToGame } from "./auth-popup";
 import { readReducedFlash } from "./reduced-flash";
 import { version } from "../../../package.json";
@@ -147,7 +149,7 @@ export function startCanvasClient(parent: HTMLElement) {
       failStage();
     }
   };
-  /** The hangar and its characters exist from sign-in until the world opens. */
+  /** Keep the roster ready for Back, but never leave a frozen figure on the load screen. */
   function updateStage(): void {
     if (
       !running ||
@@ -157,7 +159,22 @@ export function startCanvasClient(parent: HTMLElement) {
       (state.kind === "loading" && state.destination)
     )
       return disposeStage();
-    if (stage) return showCharacters();
+    if (state.kind === "loading") {
+      if (stageLoading) return disposeStage();
+      if (stage) {
+        clearStageTimer();
+        stage.canvas.style.visibility = "hidden";
+        stage.stop();
+      }
+      return;
+    }
+    if (stage) {
+      if (stage.canvas.style.visibility === "hidden") {
+        stage.canvas.style.visibility = "";
+        stage.start();
+      }
+      return showCharacters();
+    }
     if (stageLoading || stageFailed) return;
     stageLoading = true;
     const generation = ++stageGeneration;
@@ -175,14 +192,12 @@ export function startCanvasClient(parent: HTMLElement) {
           layout: ui.layout,
           measure: deviceStorage(),
           onInvalidate: invalidateEntry,
-          reducedMotion: () =>
-            matchMedia("(prefers-reduced-motion: reduce)").matches,
+          reducedMotion: lessMotion,
         });
         stage.canvas.style.cssText =
           "position:fixed;inset:0;width:100%;height:100%;display:block;z-index:8999;pointer-events:none";
         parent.insertBefore(stage.canvas, entry);
         showCharacters();
-        stage?.setBusy(state.kind === "loading");
         stage?.start();
         ui.invalidate();
       })
@@ -232,7 +247,6 @@ export function startCanvasClient(parent: HTMLElement) {
     }
     show();
     showOutage();
-    stage?.setBusy(state.kind === "loading");
     if (state.kind === "loading" && before !== "loading") {
       if (state.destination) loadProgress.begin("place");
       progress.restart(!!state.destination);
@@ -465,6 +479,40 @@ export function startCanvasClient(parent: HTMLElement) {
       start();
     }
   };
+  /** The settings, opened on one of the pages before the game. They know every key and every step of
+   * the picture, so they come only when somebody asks for them. */
+  let settings:
+    { page: EntryState["kind"]; view: CanvasServiceView } | undefined;
+  const openSettings = () => {
+    const page = state.kind;
+    void import("./entry-settings").then(
+      ({ openEntrySettings }) => {
+        if (disposed || state.kind !== page) return;
+        settings = {
+          page,
+          view: openEntrySettings({
+            close() {
+              settings = undefined;
+              invalidateEntry();
+            },
+            invalidate: invalidateEntry,
+            live: () => presentation?.graphics(),
+            account:
+              state.kind === "character"
+                ? {
+                    name: state.accountName,
+                    signOut: () => void signOut(),
+                  }
+                : {},
+          }),
+        };
+        invalidateEntry();
+      },
+      () => {
+        // The file did not arrive: the sign stays, so it can be pressed again.
+      },
+    );
+  };
   const ui = createCanvasEntryUI(
     entry,
     () => state,
@@ -472,7 +520,12 @@ export function startCanvasClient(parent: HTMLElement) {
       version,
       account: () => presentation?.account(),
       readService: () =>
-        state.kind === "loading" && review ? review : presentation?.service(),
+        settings?.page === state.kind
+          ? settings.view
+          : state.kind === "loading" && review
+            ? review
+            : presentation?.service(),
+      settings: openSettings,
       signIn: () => void signIn(),
       signOut: () => void signOut(),
       development: () => {

@@ -1,3 +1,4 @@
+import { lessMotion } from "./settings/saved";
 import { entryGrid } from "./entry-grid";
 import { drawHologram } from "./kit/display/hologram";
 import type {
@@ -125,6 +126,7 @@ export type EntryActions = {
   account?: () => void;
   signIn: () => void;
   signOut: () => void;
+  settings?: () => void;
   development: () => void;
   enter: () => void;
   /** Leave the loading screen and return to the characters. */
@@ -197,9 +199,7 @@ export function createCanvasEntryUI(
     });
     void gallery.open();
   }
-  const reduced = () =>
-    globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
-    false;
+  const reduced = () => lessMotion();
 
   const layout: StageLayout = createStageLayout();
   const castChanged = () => {
@@ -426,7 +426,11 @@ export function createCanvasEntryUI(
       performance.now(),
       reduced() || (!!ui.phone && read().kind === "loading"),
     );
-    return layout.revision + (moving ? ":" + performance.now() : "");
+    return (
+      layout.revision +
+      (reduced() ? ":still" : "") +
+      (moving ? ":" + performance.now() : "")
+    );
   };
 
   /** One arrow-key group for the crew list. */
@@ -1139,17 +1143,19 @@ export function createCanvasEntryUI(
       bh = compact ? 34 : 42,
       gap = 12;
     const row = buttons.length * (bw + gap) - gap;
-    drawLoadBar(
+    const sweep = drawLoadBar(
       ui,
       { x: r.x, y: r.y, w: r.w, h: loadBarHeight(compact) },
       {
         fraction: now.fraction,
+        stepped: true,
         label: stopped ? "Loading stopped" : now.stuck ? label : "",
         detail: !stopped && now.stuck ? now.detail : undefined,
         stopped,
         compact,
       },
     );
+    grid?.light(sweep?.rect, ui.scale, sweep?.span ?? 0);
     if (stopped) {
       const size = compact ? 13 : 15;
       const w = compact ? r.w - row - 14 : r.w;
@@ -1353,8 +1359,8 @@ export function createCanvasEntryUI(
     if (state.kind === "character" && mode === "select")
       shownSelection = id ?? "";
     aim(l, state, id);
-    grid?.draw(reduced() ? 0 : performance.now() / 1000);
-    if (!reduced()) ui.wake(40);
+    const service = actions.readService?.();
+    grid?.draw(!reduced(), !!loading && !ui.phone && !service);
     if (actions.version && (state.kind !== "character" || mode === "select"))
       drawText(ui, "v" + actions.version, l.margin, ui.height - 24, {
         size: 14,
@@ -1362,7 +1368,6 @@ export function createCanvasEntryUI(
         tracking: 1,
       });
 
-    const service = actions.readService?.();
     if (service) {
       service.draw(ui);
       return;
@@ -1389,6 +1394,7 @@ export function createCanvasEntryUI(
         play: enter,
         create: startCreate,
         signOut: actions.signOut,
+        settings: actions.settings,
         waiting: state.busy === "select" || !!wanted,
       });
       canvas.setAttribute(
@@ -1412,7 +1418,10 @@ export function createCanvasEntryUI(
         drawStage(l, state, id);
         drawProgress(loading!, state);
         if (state.error && !state.cancellable) drawSignOut(l);
-      } else drawCard(l, state);
+      } else {
+        drawCard(l, state);
+        if (state.kind === "sign-in") drawSettings(l);
+      }
       return;
     }
     const character = roster.find((c) => c.id === id);
@@ -1441,6 +1450,7 @@ export function createCanvasEntryUI(
     drawStage(l, state, id);
     if (mode === "select") {
       drawSignOut(l);
+      drawSettings(l, 1);
       if (error)
         drawText(ui, error, ui.width / 2, ui.height - 34, {
           size: 16,
@@ -1519,14 +1529,25 @@ export function createCanvasEntryUI(
           : "Select a character.",
     );
   };
-  function drawSignOut(l: EntryLayout) {
+  /** The signs at the top right, counted from the edge. */
+  function corner(l: EntryLayout, place = 0) {
     const w = ui.phone ? 48 : 44;
-    const box = {
-      x: ui.width - l.margin - w,
+    return {
+      x: ui.width - l.margin - w - place * (w + 8),
       y: l.shape === "wide" ? 30 : 3,
       w,
       h: 44,
     };
+  }
+  function drawSettings(l: EntryLayout, place = 0) {
+    if (!actions.settings) return;
+    drawIconButton(
+      ...([ui, "settings", "settings", "Settings"] as const),
+      ...([corner(l, place), actions.settings] as const),
+    );
+  }
+  function drawSignOut(l: EntryLayout) {
+    const box = corner(l);
     drawIconButton(
       ui,
       "sign-out",

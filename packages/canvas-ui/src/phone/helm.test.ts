@@ -228,7 +228,7 @@ it("takes the station right here with one press", () => {
   expect(select).toHaveBeenCalledExactlyOnceWith("space:station:k");
 });
 
-it.each([320, 390])(
+it.each([320, 360, 390])(
   "keeps grid coverage separate from capacitor charge at %i px",
   (width) => {
     const f = kitFixture(width, 700),
@@ -258,28 +258,19 @@ it.each([320, 390])(
       actions: {} as Play["actions"],
       menu: vi.fn(),
       map: vi.fn(),
+      quests: { open: vi.fn(), ready: 0 },
       say: () => false,
     };
     f.ui.draw = () => helm(p);
     f.paint();
+    expect(f.ui.hits.some((hit) => hit.id === "quests")).toBe(width >= 360);
     expect(words).toEqual(
-      expect.arrayContaining([
-        "41%",
-        ...(width === 320 ? ["95%", "↓"] : ["95%↓"]),
-        "55%",
-        "10%",
-      ]),
+      expect.arrayContaining(["41%", "95%↓", "55%", "10%"]),
     );
     words.length = 0;
     grid.demandW = 50000;
     grid.capacitors = { percent: 15, direction: 1 };
     f.paint();
-    expect(words).toEqual(
-      expect.arrayContaining([
-        "100%",
-        "Low",
-        ...(width === 320 ? ["15%", "↑"] : ["15%↑"]),
-      ]),
-    );
+    expect(words).toEqual(expect.arrayContaining(["100%", "Low", "15%↑"]));
   },
 );

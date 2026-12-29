@@ -1,3 +1,4 @@
+import { fireLoan } from "./fire-loan";
 /**
  * Binding: who may hold an item, and when it becomes theirs for good. The rule of each model and
  * quality is `bindRule` in `@sidereal/content/item-rolls`. This module stays low, so that every path
@@ -50,6 +51,13 @@ export function bindBought(
     boundMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
 }
+/** A crate can contain bags of its own, including bound contents. */
+export function crateBindings(ctx: Db, containerId: string) {
+  return [...ctx.db.inventoryItem.by_container.filter(containerId)].flatMap(
+    (item) => boundInside(ctx, item.id),
+  );
+}
+
 export const holdsBoundItem = (ctx: Db, itemId: string) =>
   boundInside(ctx, itemId).length > 0;
 
@@ -138,8 +146,10 @@ export const itemBindingProjection = t.row("OwnItemBinding", {
 export function ownItemBindings(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   return actor
-    ? [...ctx.db.itemBinding.by_character.filter(actor.id)].map((b) => ({
-        itemId: b.itemId,
-      }))
+    ? [...ctx.db.itemBinding.by_character.filter(actor.id)]
+        .filter((b) => !fireLoan(b.cause))
+        .map((b) => ({
+          itemId: b.itemId,
+        }))
     : [];
 }

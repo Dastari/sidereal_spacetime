@@ -480,15 +480,19 @@ function placedParts(meshes: Mesh[], id: string, drawnAs = id) {
     if (!aperture && !ranges?.some((r) => names.has(r.object))) continue;
     const indices = mesh.getIndices();
     if (!indices || !mesh.isVerticesDataPresent("position")) continue;
+    if (
+      aperture ||
+      (ranges!.every((r) => names.has(r.object)) &&
+        ranges!.reduce((n, r) => n + r.indexCount, 0) === indices.length)
+    ) {
+      result.push({ mesh, vertices: indices });
+      continue;
+    }
     const vertices: number[] = [];
-    if (aperture) {
-      for (let i = 0; i < indices.length; i++) vertices.push(indices[i]);
-    } else {
-      for (const range of ranges!) {
-        if (!names.has(range.object)) continue;
-        const end = range.indexStart + range.indexCount;
-        for (let i = range.indexStart; i < end; i++) vertices.push(indices[i]);
-      }
+    for (const range of ranges!) {
+      if (!names.has(range.object)) continue;
+      const end = range.indexStart + range.indexCount;
+      for (let i = range.indexStart; i < end; i++) vertices.push(indices[i]);
     }
     if (vertices.length) result.push({ mesh, vertices });
   }
@@ -508,13 +512,29 @@ export function followingProxy(
   name: string,
   /** The side its picture shows; the bow side when nothing says so. */
   front: PrefabShipObject["front"] = "fore",
+  outline?: Mesh[],
 ) {
-  const pose = selectionPose(parts, shipRoot);
+  // Whole meshes can already draw their own mask, including their movement.
+  // Only a selection cut from a larger batch needs a separate vertex buffer.
+  const direct =
+    outline &&
+    parts.every(
+      (p) =>
+        !p.instance &&
+        !p.mesh.hasThinInstances &&
+        !p.mesh.hasInstances &&
+        p.vertices === p.mesh.getIndices(),
+    );
+  const pose = selectionPose(parts, shipRoot, !direct);
   const proxy = new Mesh(name, scene);
-  const data = new VertexData();
-  data.positions = pose.positions;
-  data.indices = Array.from({ length: pose.positions.length / 3 }, (_, i) => i);
-  data.applyToMesh(proxy, true);
+  if (direct) outline.push(...parts.map((p) => p.mesh));
+  else {
+    const data = new VertexData();
+    data.positions = pose.positions;
+    data.indices = new Uint32Array(pose.positions.length / 3);
+    for (let i = 0; i < data.indices.length; i++) data.indices[i] = i;
+    data.applyToMesh(proxy, true);
+  }
   const portrait = createComponentPreview(pose, FRONT_TURNS[front]);
   portraits.set(proxy, portrait);
   const observer = scene.onBeforeRenderObservable.add(() => {
@@ -522,9 +542,10 @@ export function followingProxy(
       proxy.updateVerticesData("position", pose.positions, true);
     portrait.changed();
   });
-  proxy.onDisposeObservable.addOnce(() =>
-    scene.onBeforeRenderObservable.remove(observer),
-  );
+  proxy.onDisposeObservable.addOnce(() => {
+    portrait.dispose();
+    scene.onBeforeRenderObservable.remove(observer);
+  });
   return hiddenProxy(proxy, shipRoot);
 }
 /** Never drawn itself, only its outline. */
@@ -552,6 +573,7 @@ export function objectProxyMesh(
   exclude: readonly Box[] = [],
   placementId?: string,
   look: Pick<PrefabShipObject, "drawnAs" | "front"> = {},
+  outline?: Mesh[],
 ) {
   // Batches merge every role per material, so the object is cut out by containment: every
   // vertex within the box (plus a small tolerance) and the centroid strictly inside it. Large
@@ -689,7 +711,7 @@ export function objectProxyMesh(
     }
   }
   if (parts.length)
-    return followingProxy(scene, shipRoot, parts, name, look.front);
+    return followingProxy(scene, shipRoot, parts, name, look.front, outline);
   const proxy = CreateBox(
     name,
     {
@@ -784,6 +806,7 @@ export function createPrefabObjectPicker(
           .getChildTransformNodes(false)
           .find((n) => n.name === viewRootName);
         const deck = isDeckView() || isWayfarerGameplay(binding.doc);
+        const direct: Mesh[] = [];
         mesh = objectProxyMesh(
           scene,
           shipRoot,
@@ -799,8 +822,9 @@ export function createPrefabObjectPicker(
           ),
           hit.object.id,
           hit.object,
+          direct,
         );
-        silhouette.select([[mesh]]);
+        silhouette.select([direct.length ? direct : [mesh]]);
       },
       portrait(refresh: () => void) {
         return mesh && portraits.get(mesh)?.read(refresh);
@@ -946,6 +970,7 @@ export function createPrefabObjectPicker(
   let lastPickView: Float32Array | undefined;
   let lastCamera: unknown;
   let lastPointer: { x: number; y: number } | undefined;
+  let underPointer: string | undefined;
   let pointerDirty = false;
   let rmbTurning = false;
   let wasTurning = false;
@@ -1008,13 +1033,22 @@ export function createPrefabObjectPicker(
     if (!lastPointer) return;
     const camera = scene.activeCamera;
     if (!camera) return;
-    if (!pointerDirty && !viewChanged(camera)) return;
+    if (!pointerDirty && !viewChanged(camera)) {
+      // Changing device or raising a weapon may change the offer without moving the mouse.
+      hover(
+        underPointer && (asks.offers?.(underPointer) ?? true)
+          ? underPointer
+          : undefined,
+      );
+      return;
+    }
     const nowMs = clock();
     if (nowMs - lastHoverPickMs < HOVER_PICK_INTERVAL_MS) return;
     lastHoverPickMs = nowMs;
     pointerDirty = false;
     snapshotView(camera);
     const id = pickAt(lastPointer.x, lastPointer.y);
+    underPointer = id;
     hover(id && (asks.offers?.(id) ?? true) ? id : undefined);
   });
   canvas.addEventListener("pointermove", move);

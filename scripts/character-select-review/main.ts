@@ -14,6 +14,7 @@ import {
 import { createCharacterStage } from "@sidereal/render/character-stage";
 import { HANGAR_PLATE } from "@sidereal/render/character-stage-layout";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
+import { openEntrySettings } from "../../apps/client/src/entry-settings";
 import { stageCharacters } from "../../apps/client/src/character-roster";
 import { fixtureEntry, ROSTERS, type FixtureCharacter } from "./fixtures";
 
@@ -103,6 +104,7 @@ const act = async (name: typeof busy, commit: () => void) => {
 };
 
 let stage: ReturnType<typeof createCharacterStage> | undefined;
+let settings: ReturnType<typeof openEntrySettings> | undefined;
 const changed = () => {
   stage?.setCharacters(stageCharacters(ui.cast()));
   ui.invalidate();
@@ -118,6 +120,21 @@ const ui = createCanvasEntryUI(
   {
     signIn: () => log.push("sign-in"),
     signOut: () => log.push("sign-out"),
+    readService: () => settings,
+    settings: () => {
+      settings = openEntrySettings({
+        close() {
+          settings = undefined;
+          ui.invalidate();
+        },
+        invalidate: () => ui.invalidate(),
+        account:
+          kind === "select"
+            ? { name: "review-fixture", signOut: () => log.push("sign-out") }
+            : {},
+      });
+      ui.invalidate();
+    },
     development: () => log.push("development"),
     account: () => log.push("account"),
     enter: () => {

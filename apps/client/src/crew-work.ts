@@ -143,6 +143,8 @@ export function workPlace(
 
 /** A repair of a machine is over at once, but the hands take their time. */
 const MEND_MS = 2600;
+/** A load is through the hands after this time. */
+const LOAD_MS = 1200;
 /** Whoever has moved further than this since has walked away, metres. */
 const LEFT_M = 0.2;
 /** After a step of its own, the news of it take so long to get here. */
@@ -233,7 +235,10 @@ export function createCrewWork(
         : undefined;
       if (load && load.key !== begun && !lock) {
         // Not what was over before the player came.
-        if (begun !== undefined) [work, from] = [load, { ...body }];
+        if (begun !== undefined) {
+          [work, from] = [load, { ...body }];
+          until = now() + LOAD_MS;
+        }
         begun = load.key;
       } else begun ??= "";
       if (lock) {
@@ -246,7 +251,12 @@ export function createCrewWork(
       // The server ends it by itself for whoever walks.
       // A button stays where it was pressed. After stepping into EVA its
       // coordinates belong to the old deck and cannot guide the suit's hands.
-      if (moved && (work.kind === "touch" || !isShortWork(work.kind)))
+      // The arms finish with a load on the way. Kept any longer, the body would turn
+      // back to that place at every stop.
+      if (
+        moved &&
+        (work.kind === "touch" || !isShortWork(work.kind) || now() > until)
+      )
         end(false);
       else if (work.kind === "pick" || work.kind === "cut") end();
       else if (/^(type|search|talk|read)$/.test(work.kind)) {

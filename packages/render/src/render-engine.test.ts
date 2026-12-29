@@ -140,6 +140,34 @@ test("engine selection loads WebGPU only on request and falls back without retai
   engine.dispose();
 });
 
+test("WebGPU reuses draw bundles unless the URL requests direct encoding", async () => {
+  vi.stubGlobal("navigator", { gpu: {} });
+  vi.doMock("./webgpu-backend", () => ({
+    createWebGPUEngine: async () => ({ compatibilityMode: true }),
+  }));
+  try {
+    for (const search of [
+      "",
+      "?bundles=1",
+      "?bundles=0&webgpuFramesInFlight=2",
+    ]) {
+      vi.stubGlobal("location", { search });
+      const result = await createRenderEngine(
+        {} as HTMLCanvasElement,
+        "webgpu",
+      );
+      expect(result.active).toBe("webgpu");
+      expect(result.engine).toMatchObject({
+        compatibilityMode: search.includes("bundles=0"),
+        maxFramesInFlight: search.includes("webgpuFramesInFlight") ? 2 : 0,
+      });
+    }
+  } finally {
+    vi.doUnmock("./webgpu-backend");
+    vi.unstubAllGlobals();
+  }
+});
+
 test("createRenderEngine defaults preserveDrawingBuffer to false and allows explicit opt-in", async () => {
   const seenOptions: Array<Record<string, unknown> | undefined> = [];
   const fakeCanvas = {

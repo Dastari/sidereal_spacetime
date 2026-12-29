@@ -37,6 +37,7 @@ import {
 import { drawTabs } from "./kit/overlays/tabs";
 import { vitalColors } from "./kit/charts/colors";
 import { CanvasUI, palette } from "./toolkit";
+import { createEntryEditor } from "./entry-editor";
 import { itemRarity, rarityLabel } from "./item-frame";
 import type { Rect } from "./layout";
 import { availableGear, drawGearRow, gearRowHeight } from "./gear-list";
@@ -66,6 +67,25 @@ export function wornLook(
   const look = cosmetics?.appearance?.() ?? {};
   return { ...look, ...wornColours(look, items) };
 }
+/** The person beside the choices, or above them where it is narrow. */
+function looksLayout(r: Rect, room: number) {
+  if (r.w >= 470) {
+    const height = Math.max(360, room - 4),
+      w = Math.floor(r.w * 0.42);
+    return {
+      height,
+      view: { ...r, w, h: height },
+      editor: { x: r.x + w + 16, y: r.y, w: r.w - w - 16, h: height },
+    };
+  }
+  const h = Math.max(170, Math.min(230, room * 0.4)),
+    rest = Math.max(260, room - h - 16);
+  return {
+    height: h + 12 + rest,
+    view: { ...r, h },
+    editor: { ...r, y: r.y + h + 12, h: rest },
+  };
+}
 export type LiveHealth = { health: number; maxHealth: number };
 export type CrewStatus = {
   connected: boolean;
@@ -82,6 +102,7 @@ export type CrewStatus = {
     maglockRequested: boolean;
   };
   openSuit?: () => void;
+  openWallet?: () => void;
   /** Own level (#471). Absent until the server sends it. */
   progress?: {
     level: number;
@@ -342,7 +363,27 @@ export function createCharacterSheet(
       );
       return 190;
     }
-    const { progress, openSkills } = status;
+    const { progress, openSkills, openSuit, openWallet } = status,
+      top = r.y;
+    // What belongs to the person and opens a window of its own.
+    const doors = [
+      ["vitals-suit", "EVA suit", "helmet", openSuit],
+      ["vitals-wallet", "Wallet", "coins", openWallet],
+    ] as const;
+    const shown = doors.filter((d) => d[3]);
+    if (shown.length) {
+      const h = ui.phone ? 48 : 40,
+        w = Math.min(200, (r.w - 8) / 2);
+      shown.forEach(([id, label, icon, open], i) =>
+        drawButton(
+          ...([ui, id, label] as const),
+          { x: r.x + i * (w + 8), y: r.y, w, h },
+          open!,
+          { icon },
+        ),
+      );
+      r = { ...r, y: r.y + h + 16, h: r.h - h - 16 };
+    }
     if (progress) {
       const button = openSkills ? 104 : 0;
       drawText(ui, `Level ${progress.level}`, r.x, r.y, { size: 20 });
@@ -371,9 +412,14 @@ export function createCharacterSheet(
           { icon: "star" },
         );
       drawSeparator(ui, { x: r.x, y: r.y + 54, w: r.w, h: 1 });
-      return 68 + readings({ ...r, y: r.y + 68, h: r.h - 68 }, state, status);
+      return (
+        r.y -
+        top +
+        68 +
+        readings({ ...r, y: r.y + 68, h: r.h - 68 }, state, status)
+      );
     }
-    return readings(r, state, status);
+    return r.y - top + readings(r, state, status);
   }
   function readings(r: Rect, state: InventoryState, status: CrewStatus) {
     const wide = r.w >= 500;
@@ -497,23 +543,31 @@ export function createCharacterSheet(
     return Math.max(left - 11, y - 14) - r.y;
   }
   const drawPaint = createGearPaintControls("character-paint");
+  const drawLooks = createEntryEditor(ui, () => ui.invalidate(), {
+    tabs: ["body", "face", "hair"],
+    custom: false,
+  });
   function equipment(
     r: Rect,
     state: InventoryState,
     pending: boolean,
     liveStatus?: CrewStatus,
   ) {
-    const painting = page === "Paint";
+    const painting = page === "Paint",
+      looks = page === "Looks";
     const { gap, columns, slot: cell, side } = paperDoll(r);
     const controls = ui.phone ? 48 : controlHeight(ui);
-    const view = painting
-      ? paintViewport(r, controls)
-      : {
-          x: r.x + side,
-          y: r.y,
-          w: r.w - 2 * side,
-          h: r.h - controls - 6,
-        };
+    const parts = looks && looksLayout(r, viewport?.h ?? r.h);
+    const view = parts
+      ? parts.view
+      : painting
+        ? paintViewport(r, controlHeight(ui))
+        : {
+            x: r.x + side,
+            y: r.y,
+            w: r.w - 2 * side,
+            h: r.h - controls - 6,
+          };
     const visible =
       !viewport ||
       (view.y + view.h > viewport.y && view.y < viewport.y + viewport.h);
@@ -540,7 +594,12 @@ export function createCharacterSheet(
           ...wornLook(options.cosmetics, state.items),
           visorOpen: liveStatus?.suit && !liveStatus.suit.helmetSealed,
           civilianBase: true,
-          equippedComponents: characterEquipmentFromInventory(state.items),
+          // Face and hair are chosen without the helmet over them.
+          equippedComponents: characterEquipmentFromInventory(
+            looks
+              ? state.items.filter((i) => i.equipmentSlot !== "helmet")
+              : state.items,
+          ),
           weapon: heldDef?.pose ?? "none",
           backpack: state.items.some((i) => i.equipmentSlot === "back"),
           backpackStyle: "utility",
@@ -650,7 +709,15 @@ export function createCharacterSheet(
       );
     let height = r.h;
     const look = wornLook(options.cosmetics, state.items);
-    if (painting && options.cosmetics?.change)
+    if (parts && options.cosmetics?.change) {
+      height = parts.height;
+      drawLooks.draw(
+        parts.editor,
+        options.cosmetics.appearance?.() ?? {},
+        options.cosmetics.change,
+        { disabled: pending, compact: !ui.phone },
+      );
+    } else if (painting && options.cosmetics?.change)
       height = drawPaint(
         ui,
         r,
@@ -737,10 +804,11 @@ export function createCharacterSheet(
       });
     if (status !== "ready") return height;
     // Beside the paint controls there is no room under the portrait.
-    const controlsY = view.y + view.h + (painting ? -controls - 6 : 6);
-    const controlsWidth = painting ? view.w - 12 : Math.min(240, view.w);
+    const controlsY = view.y + view.h + (painting || looks ? -controls - 6 : 6);
+    const controlsWidth =
+      painting || looks ? view.w - 12 : Math.min(240, view.w);
     const controlsX = view.x + (view.w - controlsWidth) / 2;
-    if (!painting && controlsWidth - controls * 2 >= 96)
+    if (!painting && !looks && controlsWidth - controls * 2 >= 96)
       drawText(
         ui,
         "Drag to turn",
@@ -939,7 +1007,8 @@ export function createCharacterSheet(
         ["Equipment", "Equipment", "shirt"],
         ["Vitals", "Vitals", "heart"],
       ];
-      if (options.cosmetics?.change) pages.push(["Paint", "Paint", "palette"]);
+      if (options.cosmetics?.change)
+        pages.push(["Looks", "Looks", "user"], ["Paint", "Paint", "palette"]);
       const biography = options.cosmetics?.biography?.();
       if (biography) pages.push(["Story", "Story", "book"]);
       const shown = page === "Gear" ? "Equipment" : page;
@@ -977,15 +1046,11 @@ export function createCharacterSheet(
         y: r.y + top,
         h: Math.max(r.h - top, page === "Paint" ? 0 : 240),
       };
-      if (page === "Equipment" || page === "Paint")
+      const own = page === "Paint" || page === "Looks";
+      if (page === "Equipment" || own)
         return (
           top +
-          equipment(
-            body,
-            state,
-            pending || (page === "Paint" && !status?.connected),
-            status,
-          )
+          equipment(body, state, pending || (own && !status?.connected), status)
         );
       cancelIdleInvalidation();
       cancelDeadline();

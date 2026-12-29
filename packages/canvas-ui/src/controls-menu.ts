@@ -1,8 +1,7 @@
 import { drawSegmented, drawSwitch } from "./kit/choices/toggles";
 import { drawSlider, sliderHeight } from "./kit/choices/sliders";
-import { drawButton } from "./kit/display/button";
 import { hintLabel } from "./kit/display/input-hint";
-import { drawSectionHeading, drawText, textWidth } from "./kit/display/text";
+import { drawSectionHeading, drawText } from "./kit/display/text";
 import { drawKeybindField, drawKeyCaps } from "./kit/forms/settings";
 import {
   ACTION_IDS,
@@ -10,11 +9,7 @@ import {
   type ActionGroup,
   type ActionId,
 } from "./input/actions";
-import {
-  DEFAULT_CONTROL_SETTINGS,
-  type ControlSettings,
-  type InputDevice,
-} from "./input/bindings";
+import type { ControlSettings, InputDevice } from "./input/bindings";
 import type { PlayerControls } from "./input/controls";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
@@ -32,7 +27,6 @@ const NOTES: Readonly<Record<InputDevice, readonly string[]>> = {
   keyboard: [
     "Hold the right mouse button to turn the view. The wheel zooms.",
     "In windows the arrow keys move to the next control, Enter presses it and Escape goes back. F6 moves the keyboard to the interface and back.",
-    "F2 shows ship diagnostics, F3 and F4 show render and network diagnostics.",
   ],
   gamepad: [
     "The left stick walks and flies. Pull it back to end cruise; any push ends the autopilot. The right stick aims a raised weapon, or turns the view and zooms.",
@@ -225,7 +219,7 @@ export function createControlsMenu(ui: CanvasUI) {
     );
     y += ui.phone ? 60 : 54;
     const key = (id: ActionId) => hintLabel(bindings.current("keys", id));
-    const flying = `Forward, left, back and right also fly the ship and the suit. ${key("back")} ends cruise. ${key("forward")}, ${key("left")}, ${key("back")} or ${key("right")} ends the autopilot.`;
+    const flying = `In EVA, hold ${key("forward")} to fly toward the pointer, ${key("back")} to back away or ${key("left")}/${key("right")} to strafe. Move the mouse to steer. Release to brake with the stabiliser on or drift with it off. At the helm, ${key("back")} ends cruise. ${key("forward")}, ${key("left")}, ${key("back")} or ${key("right")} ends the autopilot.`;
     const notes = NOTES[device];
     for (const note of device === "keyboard" ? [flying, ...notes] : notes) {
       for (const line of ui.wrap(note, r.w, NOTE, "body")) {
@@ -240,34 +234,6 @@ export function createControlsMenu(ui: CanvasUI) {
     }
     y += 10;
     y += settings(controls, device, { ...r, y });
-    const changed =
-      Object.entries(DEFAULT_CONTROL_SETTINGS).some(
-        ([name, value]) =>
-          bindings.settings[name as keyof ControlSettings] !== value,
-      ) ||
-      ACTION_IDS.some(
-        (id) => bindings.changed("keys", id) || bindings.changed("pad", id),
-      );
-    if (changed) {
-      const label = "Reset all controls";
-      drawButton(
-        ui,
-        "controls-reset",
-        label,
-        {
-          x: r.x,
-          y,
-          w: Math.min(r.w, textWidth(ui, label, 15) + 56),
-          h: ui.phone ? 48 : 40,
-        },
-        () => {
-          bindings.reset();
-          answer = undefined;
-        },
-        { icon: "refresh", fontSize: 15 },
-      );
-      y += ui.phone ? 56 : 52;
-    }
     if (device === "touch") return y - r.y;
 
     if (answer) {

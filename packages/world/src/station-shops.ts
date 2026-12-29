@@ -73,7 +73,7 @@ import { isTestCopy } from "./armoury";
 import { showPassing } from "./crew-work";
 import { access, transaction } from "./inventory";
 import { freighterNews } from "./freighters";
-import { commitPin } from "./item-definitions";
+import { commitPin, itemDefinitions } from "./item-definitions";
 import { hasSilencer } from "./gun-looks";
 import { rollOf } from "./item-gear";
 import { createRoll } from "./item-rolls";
@@ -1016,4 +1016,27 @@ export function ownResaleOffers(ctx: ReadContext) {
       ? [{ itemId: item.id, credits: resale.worth }]
       : [];
   });
+}
+
+/** Only an open counter within reach which actually trades in these goods. */
+export function counterTakes(
+  ctx: Context,
+  characterId: string,
+  containerId: string,
+) {
+  const actor = ctx.db.character.id.find(characterId),
+    place = actor && shopPlace(ctx, actor);
+  if (!place?.visitor) return false;
+  const goods = [...ctx.db.inventoryItem.by_container.filter(containerId)];
+  if (!goods.length) return false;
+  const defs = itemDefinitions(ctx);
+  return reachableShops(
+    place,
+    undefined,
+    reachNow(ctx, characterId, "screen", Infinity) ?? -1,
+  ).some(
+    (shop) =>
+      !shutReason(ctx, place, shop) &&
+      goods.every((item) => shopTakesBack(shop, defs.item(item))),
+  );
 }

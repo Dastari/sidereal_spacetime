@@ -788,7 +788,7 @@ const media = page("media", "Media", (ui) => {
     label,
     draw: (r: Rect) => scene(ui, r, icon, color, label),
   }));
-  return ({ area }) => {
+  return ({ area, viewport, reducedMotion }) => {
     const now = performance.now();
     if (playing) {
       position = Math.min(204, position + (now - tick) / 1000);
@@ -837,6 +837,38 @@ const media = page("media", "Media", (ui) => {
               },
               { caption: "Captain chest armour", press: () => {} },
             ),
+        },
+        {
+          label: "Live picture, opaque inset",
+          height: 100,
+          draw: (r: Rect) => {
+            const box = { ...r, h: 88 };
+            const y = Math.max(box.y, viewport.y);
+            const h = Math.min(box.y + box.h, viewport.y + viewport.h) - y;
+            if (h <= 0) return;
+            ui.piece(
+              "gallery-live-inset",
+              () => {
+                ui.ctx.save();
+                ui.ctx.fillStyle = uiTheme.surface.inset;
+                ui.ctx.fillRect(box.x, box.y, box.w, box.h);
+                const x =
+                  (box.w - 64) *
+                  (0.5 +
+                    0.5 *
+                      Math.sin(reducedMotion ? 0 : performance.now() / 900));
+                drawIcon(
+                  ui,
+                  { x: box.x + x, y: box.y + 12, w: 64, h: 64 },
+                  "ship",
+                  { color: colors.primary },
+                );
+                ui.ctx.restore();
+                if (!reducedMotion) ui.wake(40);
+              },
+              { ...box, y, h },
+            );
+          },
         },
         ...(["pending", "error", "empty"] as const).map((status) => ({
           label: "Image, " + status,
@@ -1131,7 +1163,7 @@ const hud = page("hud", "HUD instruments", (ui) => {
           label: "A strip: off, charging, on and not possible now",
           height: 40,
           draw: (r) => {
-            const box = { ...r, w: Math.min(r.w, 380) };
+            const box = { ...r, w: Math.min(r.w, 440) };
             drawPlate(ui, box);
             const at = drawStripCells(
               ui,
@@ -1139,10 +1171,21 @@ const hud = page("hud", "HUD instruments", (ui) => {
               cells("strip-"),
             );
             drawStripRule(ui, at + 4, box.y + 11, 18);
-            drawStripCells(
+            const quiet = drawStripCells(
               ui,
               { ...box, x: at + 9, y: box.y + 1, w: 36, h: 38 },
               cells("quiet-", true),
+            );
+            // What stands alone at the edge of the picture has a larger sign.
+            drawStripCells(
+              ui,
+              { ...box, x: quiet + 9, y: box.y + 1, w: 46, h: 38 },
+              [
+                {
+                  ...{ id: "large", label: "Quests", icon: "task-list" },
+                  ...{ large: true, action: () => {} },
+                },
+              ],
             );
           },
         },

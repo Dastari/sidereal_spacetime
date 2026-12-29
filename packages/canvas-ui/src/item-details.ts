@@ -320,9 +320,9 @@ function plainDescription(d: InventoryDefinition) {
   if (rating?.helmet)
     return "Its visor opens and closes with H, and closes by itself when the air goes. A sealed suit and an EVA jetpack complete the protection.";
   if (rating?.pack)
-    return "Wear on your back for EVA life support and propulsion. Check oxygen, battery and propellant in Vessel → EVA suit.";
+    return "Wear on your back for EVA life support and propulsion. Check oxygen, battery and propellant in Character → Vitals → EVA suit.";
   if (rating?.magBoots)
-    return "Seals the feet as part of a full pressure set. Enable magnetic grip in Vessel → EVA suit while aboard.";
+    return "Seals the feet as part of a full pressure set. Enable magnetic grip in Character → Vitals → EVA suit while aboard.";
   const piece = rating && PRESSURE_PIECES[d.equipSlot ?? ""];
   if (piece)
     return `Seals the ${piece}. With a visored helmet, the other sealed pieces and a jetpack it works as an EVA suit.`;

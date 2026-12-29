@@ -5,6 +5,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { shopKeeperLook } from "@sidereal/content/station-shop-keepers";
 import { expect, it, vi } from "vitest";
+import { notifyFramePassed } from "../mesh-readiness";
 import { createShopKeepers } from "./keeper";
 
 vi.mock("../crew/voxel-crew", () => ({
@@ -21,13 +22,21 @@ vi.mock("../crew/voxel-crew", () => ({
     };
   },
 }));
+let pending = 0;
 vi.mock("../crew/voxel-crew-outfit", () => ({
-  createVoxelCrewOutfit: () => ({ apply() {}, dispose() {} }),
+  createVoxelCrewOutfit: () => ({
+    apply() {},
+    get pending() {
+      return pending;
+    },
+    dispose() {},
+  }),
 }));
 
 it("lets a picture through before baking, before simplifying and before the next fitting", async () => {
   const engine = new NullEngine();
   const scene = new Scene(engine);
+  vi.spyOn(scene, "getFrameId").mockReturnValue(1);
   const keepers = createShopKeepers(scene, {
     lit: new PBRMaterial("lit", scene),
     glow: new PBRMaterial("glow", scene),
@@ -67,6 +76,38 @@ it("lets a picture through before baking, before simplifying and before the next
     expect(scene.getNodeByName("second")).toBeNull();
     expect(scene.meshes).toHaveLength(1);
   } finally {
+    vi.useRealTimers();
+    engine.dispose();
+  }
+});
+
+it("bakes a standing keeper once dressed under the cover, before the first world draw", async () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  const keepers = createShopKeepers(scene, {
+    lit: new PBRMaterial("lit", scene),
+    glow: new PBRMaterial("glow", scene),
+  });
+  vi.useFakeTimers();
+  try {
+    pending = 1;
+    const keeper = keepers.pose("counter", {
+      ...shopKeeperLook({ id: "goods", planId: "keystone" }, "work"),
+      wear: undefined,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    notifyFramePassed(scene);
+    await vi.runAllTimersAsync();
+    expect(scene.getNodeByName("counter")).toBeNull();
+    pending = 0;
+    notifyFramePassed(scene);
+    await vi.runAllTimersAsync();
+    expect((await keeper)?.getChildMeshes()[0]?.isEnabled()).toBe(true);
+    expect(scene.getMeshByName("fitting")).toBeNull();
+    expect(scene.getFrameId()).toBe(0);
+  } finally {
+    pending = 0;
+    keepers.dispose();
     vi.useRealTimers();
     engine.dispose();
   }

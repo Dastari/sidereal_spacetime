@@ -59,10 +59,8 @@ it("says why a way to fly is not possible, and still lets the field drop", () =>
 });
 
 it("marks the page that is open and the one that is not there", () => {
-  const pages = helmPages({ comms: run, commsOpen: true, map: run });
-  expect(pages.map((cell) => cell.state)).toEqual([
-    ...["on", "off", "blocked", "blocked", "blocked"],
-  ]);
+  const pages = helmPages({ comms: run, commsOpen: true });
+  expect(pages.map((cell) => cell.state)).toEqual(["on", "blocked"]);
 });
 
 it("says one thing in the line: danger, then the flight, then what can wait", () => {
