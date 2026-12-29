@@ -8,7 +8,13 @@ import type { GameUIState } from "../index";
 import { createInstrumentWindow } from "../instruments";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
-import { inTrouble, type OpenShipWindow, type ShipWindowSource } from "./model";
+import { forgetShip } from "./map";
+import {
+  inTrouble,
+  mayRead,
+  type OpenShipWindow,
+  type ShipWindowSource,
+} from "./model";
 import { drawPhone, phoneBack } from "./phone";
 import {
   button,
@@ -55,6 +61,8 @@ export function createShipWindow(
     tabId: "ship-tab",
     onClose: () => close(),
   });
+  /** Where the page of the desk finds no room, the layout of the phone does. */
+  const small = () => ui.phone || ui.height < 600 || ui.width < 1100;
   const refresh = () => {
     drawn = undefined;
     if (open) ui.invalidate();
@@ -64,6 +72,7 @@ export function createShipWindow(
     game?.dispose();
     game = drawn = lastInput = undefined;
     panel.hide();
+    forgetShip(ui, "ship-map");
     ui.keyboard = false;
     ui.focus = "";
     ui.invalidate();
@@ -91,7 +100,7 @@ export function createShipWindow(
   };
   /** A page of old readings, with the way back. */
   function drawDetails(s: GameUIState, r: Rect) {
-    const head = ui.phone ? 0 : 54;
+    const head = small() ? 0 : 54;
     if (head) {
       button(
         ui,
@@ -122,6 +131,15 @@ export function createShipWindow(
   function input(s: GameUIState): ShipPageInput | undefined {
     const flight = history.current,
       ship = (drawn ??= game?.read());
+    // The rights can change while the window is open.
+    if (
+      ship &&
+      (!mayRead(ship, view.tab) || (view.details && ship.access === "pilot"))
+    )
+      Object.assign(view, {
+        tab: mayRead(ship, view.tab) ? view.tab : "Overview",
+        details: false,
+      });
     return (
       flight &&
       ship &&
@@ -141,6 +159,10 @@ export function createShipWindow(
   return {
     get open() {
       return open;
+    },
+    /** Nothing else is seen beside it. */
+    get covers() {
+      return open && small();
     },
     toggle(s: GameUIState) {
       if (open) {
@@ -162,7 +184,7 @@ export function createShipWindow(
     /** Escape and the button of a controller: one step back, then out. */
     back() {
       if (view.details) return go({ details: false });
-      const to = ui.phone && lastInput ? phoneBack(lastInput) : undefined;
+      const to = small() && lastInput ? phoneBack(lastInput) : undefined;
       if (to) return to();
       close();
     },
@@ -189,7 +211,7 @@ export function createShipWindow(
             align: "center",
           },
         );
-      if (ui.phone) {
+      if (small()) {
         if (p) drawPhone(ui, title, p, close, (r) => drawDetails(s, r));
         else waiting({ x: 0, y: 0, w: ui.width, h: ui.height });
         return true;
@@ -197,7 +219,7 @@ export function createShipWindow(
       panel.draw({
         title,
         icon: "ship",
-        tabs: SHIP_TABS.map((id) => ({
+        tabs: SHIP_TABS.filter((id) => !p || mayRead(p.ship, id)).map((id) => ({
           id,
           label: id,
           count: id === "Systems" ? p?.ship.parts.length : undefined,
@@ -209,7 +231,7 @@ export function createShipWindow(
         headerActions: services && [
           {
             id: "ship-services",
-            label: "Cargo, name and services",
+            label: s.ownsShip ? "Cargo, name and services" : "Services",
             compactLabel: "Services",
             onActivate() {
               close();

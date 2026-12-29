@@ -1,6 +1,7 @@
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import {
+  allowsAboard,
   SHIP_RIGHT,
   validShipRights,
   type ShipRight,
@@ -66,25 +67,19 @@ export function mayAboard(
     }
     return false;
   }
-  if (right === "cargo" && inventoryPass(ctx, shipId, id, now)) return true;
-  const visit = ctx.db.constructionPassengerVisit?.characterId.find(id);
-  if (!visit?.grantId || visit.shipId !== shipId) return false;
-  const grant = ctx.db.constructionPassengerGrant.id.find(visit.grantId);
-  if (
-    !grant ||
-    !acceptedPassengerAccess(ctx, id, now || undefined).readInterior
-  )
-    return false;
-  if (!grant.rights)
-    return (
-      right === "repair" ||
-      right === "board" ||
-      (right === "machines" && inventoryPass(ctx, shipId, id, now))
-    );
-  return (
-    validShipRights(grant.rights) &&
-    !!(grant.rights & SHIP_RIGHT[right === "repair" ? "machines" : right])
-  );
+  return allowsAboard(right, {
+    owner: false,
+    pass: () => inventoryPass(ctx, shipId, id, now),
+    rights() {
+      const visit = ctx.db.constructionPassengerVisit?.characterId.find(id);
+      if (!visit?.grantId || visit.shipId !== shipId) return undefined;
+      const grant = ctx.db.constructionPassengerGrant.id.find(visit.grantId);
+      return grant &&
+        acceptedPassengerAccess(ctx, id, now || undefined).readInterior
+        ? grant.rights || 0
+        : undefined;
+    },
+  });
 }
 
 export const isShipCrew = (

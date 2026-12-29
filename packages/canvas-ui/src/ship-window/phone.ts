@@ -10,6 +10,7 @@ import {
   inTrouble,
   kindsOf,
   kindState,
+  mayRead,
   ofKind,
   sideFor,
   type ShipWindowPart,
@@ -17,6 +18,7 @@ import {
 import { drawActions, partActions, partDetails, partMeant } from "./part-panel";
 import {
   bar,
+  button,
   capacitorBlock,
   choice,
   energy,
@@ -47,9 +49,11 @@ import {
 import {
   balance,
   batteryBlock,
+  figures,
   fuelBar,
   heatFigures,
   LOUD_ADVICE,
+  noFlight,
   overviewFigures,
   powerFigures,
   powerParts,
@@ -57,7 +61,6 @@ import {
   shares,
   signatureShares,
   verdict,
-  type Big,
 } from "./tabs";
 
 const TAB_ICONS: Record<ShipTab, KitIcon> = {
@@ -77,31 +80,8 @@ export function phoneBack(p: ShipPageInput) {
   if (view.tab !== "Systems") return undefined;
   if (view.kind) return () => p.go({ kind: "", id: "" });
   if (view.search) return () => p.go({ search: "" });
-  if (view.choice !== "all") return () => p.go({ choice: "all" });
+  if (chosen(p).choice !== "all") return () => p.go({ choice: "all" });
   return undefined;
-}
-function figures(
-  ui: CanvasUI,
-  list: readonly Big[],
-  x: number,
-  y: number,
-  w: number,
-) {
-  const top = y;
-  for (const b of list) {
-    say(ui, b.name, x, y, 15, palette.muted, { width: w });
-    const used = say(ui, b.value, x, y + 18, 32, b.tone ?? palette.text, {
-      width: w * 0.42,
-      least: 18,
-    });
-    if (b.unit) say(ui, b.unit, x + used + 6, y + 31, 17, palette.muted);
-    const lx = x + Math.max(w * 0.42, used + 60),
-      h = para(ui, b.words, lx, y + 20, x + w - lx, 15, palette.text, 3);
-    y += Math.max(62, 30 + h);
-    fill(ui, { x, y: y - 6, w, h: 1 }, palette.line);
-    y += 8;
-  }
-  return y - top;
 }
 export function drawPhone(
   ui: CanvasUI,
@@ -122,7 +102,7 @@ export function drawPhone(
     );
   const nav = { x: r.x, y: r.y + r.h - BAR, w: r.w, h: BAR };
   drawBottomTabBar(ui, "ship-nav", nav, {
-    items: SHIP_TABS.map((id): NavItem => ({
+    items: SHIP_TABS.filter((id) => mayRead(ship, id)).map((id): NavItem => ({
       id,
       label: id,
       icon: (ui, r, color) => drawIcon(ui, r, TAB_ICONS[id], { color }),
@@ -137,7 +117,7 @@ export function drawPhone(
   if (view.details) return details(page);
   // On its side the ship stands at the left, upright it is on top.
   const flat = page.w > page.h * 1.25,
-    { shown, whole, kinds, kind } = chosen(p),
+    { choice: group, shown, whole, kinds, kind } = chosen(p),
     systems = view.tab === "Systems",
     one = systems && view.kind ? ofKind(shown, kind) : [],
     map = flat
@@ -282,7 +262,7 @@ export function drawPhone(
     else
       say(
         ui,
-        groupRows(ship.parts).find((g) => g.id === view.choice)?.name ??
+        groupRows(ship.parts).find((g) => g.id === group)?.name ??
           "The whole ship",
         list.x,
         list.y,
@@ -363,6 +343,8 @@ export function drawPhone(
       y += figures(ui, overviewFigures(p), x, y, w);
     }
     if (view.tab === "Propulsion") {
+      if (!p.flight.flight)
+        y += para(ui, noFlight(p), x, y, w, 17, palette.text, 4) + 14;
       y += figures(ui, propulsionFigures(p), x, y, w) + 6;
       y += fuelBar(ui, p, x, y, w);
       const words = balance(p);
@@ -399,6 +381,17 @@ export function drawPhone(
       y += shares(ui, x, y, w, signatureShares(p), 1) + 6;
       y += heading(ui, "To be harder to find", x, y, w);
       y += para(ui, LOUD_ADVICE, x, y, w, 16, palette.text, 4) + 8;
+    }
+    if (ship.access !== "pilot") {
+      button(
+        ui,
+        "ship-details",
+        "Details",
+        { x, y: y + 8, w, h: 50 },
+        () => p.go({ details: true }),
+        { icon: "list-ordered" },
+      );
+      y += 66;
     }
     return y - top;
   });

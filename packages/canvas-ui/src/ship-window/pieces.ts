@@ -94,6 +94,7 @@ export const TONE_ICON: Record<PartTone, KitIcon | undefined> = {
   warning: "warning",
   danger: "error",
   off: "power",
+  unknown: undefined,
 };
 export const partColor = (part: ShipWindowPart, usual = palette.blue) =>
   inTrouble(part) ? toneInk(part.tone) : usual;
@@ -256,13 +257,15 @@ export const manyNames = (all: readonly ShipWindowPart[]) =>
 // ---- the capacitor
 
 const chargeInk = (share: number) => (share > 0.2 ? energy() : palette.red);
-/** "Enough for 5 railgun shots" */
-export function shotsLeft({ shot, holds }: ShipCapacitor) {
+/** "Enough for 5 railgun shots". A gun never stops for want of it: then the generators fill the shot. */
+export function shotsLeft({ shot, holds, slow }: ShipCapacitor) {
   if (!shot) return undefined;
   const n = Math.floor(holds / shot.kj);
   return n
     ? `Enough for ${n} ${shot.name} ${n === 1 ? "shot" : "shots"}`
-    : `Too little for a ${shot.name} shot`;
+    : slow
+      ? `The ${shot.name} fires more slowly now`
+      : `The ${shot.name} fires on generator power`;
 }
 export const flowWords = ({ flowKw, share, time }: ShipStore) =>
   Math.abs(flowKw) >= 0.5

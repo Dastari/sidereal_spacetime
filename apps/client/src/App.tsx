@@ -4066,11 +4066,14 @@ export default function App({
       : undefined;
   const uiState: GameUIState = {
     networkTelemetry: network.read,
+    ownsShip: ownsCurrentShip,
     flightTelemetry:
       c &&
       ready &&
       actor?.connected &&
-      ((ownsCurrentShip && !passengerVisit) || worksHere) &&
+      ((ownsCurrentShip && !passengerVisit) ||
+        worksHere ||
+        rights & SHIP_RIGHT.fly) &&
       ship &&
       prefabShip &&
       constructionInstance?.id === ship.id &&
@@ -4091,7 +4094,13 @@ export default function App({
                 [...c.db.ownAuthoredFlightActuators.iter()].filter(
                   (a) => a.shipId === ship.id,
                 ),
-                currentShipDamage ?? [],
+                // The crew reads these too.
+                [...c.db.ownShipComponentDamage.iter()].filter(
+                  (d) => d.shipId === ship.id,
+                ),
+                [...c.db.ownShipSwitches.iter()].filter(
+                  (s) => s.shipId === ship.id,
+                ),
               ),
           }
         : undefined,
@@ -7641,12 +7650,10 @@ export default function App({
                       connection.current!.reducers.enterLab({ name }),
                     ),
                   rename: (name) => {
-                    if (live.current.constructionInstance) {
-                      setError("Rename the construction template in Shipyard.");
-                      return;
-                    }
                     const current = live.current.ship;
-                    if (current && "revision" in current)
+                    if (!current || !("revision" in current))
+                      setError("Only the owner names a ship.");
+                    else
                       void perform(() =>
                         connection.current!.reducers.renameShip({
                           shipId: current.id,

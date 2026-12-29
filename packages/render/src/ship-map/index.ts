@@ -29,6 +29,8 @@ interface Source {
 }
 /** Milliseconds of one frame. */
 const SLICE_MS = 1.5;
+/** So long the pictures stay after somebody last looked: they fill tens of megabytes. */
+const KEEP_MS = 60_000;
 
 export function createShipMap(
   source: () => Source | undefined,
@@ -38,7 +40,8 @@ export function createShipMap(
   let key = "",
     of: TransformNode | undefined,
     picture: ShipMapPicture | undefined,
-    stop: (() => void) | undefined;
+    stop: (() => void) | undefined,
+    unused: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   function release(old: ShipMapPicture | undefined) {
     old?.roof?.close();
@@ -49,6 +52,7 @@ export function createShipMap(
     }
   }
   function drop() {
+    clearTimeout(unused);
     stop?.();
     release(picture);
     picture = of = undefined;
@@ -70,6 +74,9 @@ export function createShipMap(
       cancelAnimationFrame(timer);
       worker.terminate();
       stop = undefined;
+      // Half a picture that nobody was shown.
+      if (next !== picture) release(next);
+      next = undefined;
     };
     stop = end;
     worker.onmessage = ({ data }: MessageEvent<MapAnswer>) => {
@@ -81,9 +88,9 @@ export function createShipMap(
         parts: new Map([...(next?.parts ?? []), ...data.parts]),
       };
       const whole = data.side === "inside";
-      if (whole) end();
       if (old && !whole) return;
       picture = next;
+      if (whole) end();
       release(old);
       for (const tell of listeners) tell();
     };
@@ -137,8 +144,13 @@ export function createShipMap(
     },
     /** `tell` runs when there is more to see. */
     watch(tell: () => void) {
+      clearTimeout(unused);
       listeners.add(tell);
-      return () => void listeners.delete(tell);
+      return () => {
+        if (!listeners.delete(tell) || listeners.size) return;
+        clearTimeout(unused);
+        unused = setTimeout(drop, KEEP_MS);
+      };
     },
     drop,
   };

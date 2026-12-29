@@ -10,15 +10,18 @@ import type {
 import { G } from "@sidereal/content/construction-grammar";
 import { shipPartIcon } from "@sidereal/content/item-models";
 import { distance, partPurpose } from "@sidereal/content/part-purposes";
-import { capacitorPulseJ } from "@sidereal/content/pulse-power";
+import { economyFactors } from "@sidereal/content/economy-factors";
+import { capacitorPulseJ, PULSE_FALLBACK } from "@sidereal/content/pulse-power";
 import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
 import { tables, type DbConnection } from "@sidereal/net";
 import { kilowatts } from "@sidereal/sim/component-control";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
-import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
+import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
+import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { addComponentSignature } from "@sidereal/sim/sensor-signature";
-import { shipFitments, shipHere, shipSwitch } from "./component-control-ship";
+import { shipAboard, shipFitments, shipSwitch } from "./component-control-ship";
 import { gameAudio } from "./game-audio";
+import { shieldShare, shipNumbers, withRealReach } from "./ship-numbers";
 import { partDamageDirectoryEntries } from "./ship-repair-fit";
 import { meteredDevices, roughTime, storeTime } from "./ship-stores";
 import { partSpots } from "./ship-window-place";
@@ -37,11 +40,15 @@ const SIZES: Record<Def["sizeClass"], string> = {
   XL: "Extra large",
   XXL: "Largest",
 };
-const whole = (value: number) => Math.round(value).toLocaleString("en-GB");
-const kilojoules = (j: number) => `${whole(j / 1000)} kJ`;
+const count = (value: number) => Math.round(value).toLocaleString("en-GB");
+const kilojoules = (j: number) => `${count(j / 1000)} kJ`;
 
-/** What a part can do, from its own numbers. */
-export function partFacts(def: Def): [label: string, value: string][] {
+/** What a part can do, from its numbers as `shipNumbers` gives them. */
+export function partFacts(
+  def: Def,
+  /** What it adds to the shield of this ship. */
+  share = { hp: 0, perS: 0 },
+): [label: string, value: string][] {
   const { weapon, tool, shield, sensor, power, heat, fluids, propulsion } = def,
     pulse = capacitorPulseJ(def),
     rows: [string, string | false | 0 | null | undefined][] = [
@@ -52,22 +59,22 @@ export function partFacts(def: Def): [label: string, value: string][] {
         "Pulls",
         tool?.kind === "tractor" &&
           tool.maxTargetMassKg > 0 &&
-          `up to ${whole(tool.maxTargetMassKg / 1000)} t`,
+          `up to ${count(tool.maxTargetMassKg / 1000)} t`,
       ],
       ["Drones", tool && tool.drones > 0 && String(tool.drones)],
       ["Reach", sensor && sensor.rangeM > 0 && distance(sensor.rangeM)],
-      ["Shield", shield && shield.capacityHp > 0 && whole(shield.capacityHp)],
+      ["Shield", share.hp > 0 && count(share.hp)],
       [
         "Refills",
         shield &&
-          shield.rechargePerS > 0 &&
-          `${whole(shield.rechargePerS)} a second, ${shield.rechargeDelayS} s after a hit`,
+          share.perS > 0 &&
+          `${count(share.perS)} a second, ${shield.rechargeDelayS} s after a hit`,
       ],
       [
         "Thrust",
         propulsion &&
           propulsion.thrustKn > 0 &&
-          `${whole(propulsion.thrustKn)} kN`,
+          `${count(propulsion.thrustKn)} kN`,
       ],
       [
         "Makes",
@@ -78,7 +85,7 @@ export function partFacts(def: Def): [label: string, value: string][] {
         power.storageKwh > 0 &&
           (def.kind === "capacitor"
             ? kilojoules(power.storageKwh * 3.6e6)
-            : `${whole(power.storageKwh)} kWh`),
+            : `${count(power.storageKwh)} kWh`),
       ],
       [
         "Gives",
@@ -87,11 +94,11 @@ export function partFacts(def: Def): [label: string, value: string][] {
           `up to ${kilowatts(power.maxDischargeKw)}`,
       ],
       ["Cooling", heat.rejectionKw > 0 && kilowatts(heat.rejectionKw)],
-      ["Fuel", fluids.fuelCapacityL > 0 && `${whole(fluids.fuelCapacityL)} l`],
+      ["Fuel", fluids.fuelCapacityL > 0 && `${count(fluids.fuelCapacityL)} l`],
       [
         "Jump fuel",
         !!fluids.quantumFuelCapacityL &&
-          `${whole(fluids.quantumFuelCapacityL)} l`,
+          `${count(fluids.quantumFuelCapacityL)} l`,
       ],
       [
         "Air for",
@@ -158,44 +165,111 @@ export function partState(
   };
 }
 
+/** All that a pilot is told of a part: whether a generator runs, and how full a store is. */
+function pilotsState(
+  row: { running: boolean; energyJ: number } | undefined,
+  { power }: Def,
+  fullJ: number,
+): Pick<ShipWindowPart, "tone" | "state"> {
+  if (row && power.generationKw > 0)
+    return row.running
+      ? { tone: "good", state: "Runs" }
+      : { tone: "off", state: "Stands still" };
+  if (row && fullJ > 0)
+    return {
+      tone: "good",
+      state: `${Math.round((row.energyJ / fullJ) * 100)}% charged`,
+    };
+  return { tone: "unknown", state: "No reading" };
+}
+
+/** The ship that this player may look at in the window: the owner and the crew all of it, a pilot what
+ * the server tells whoever flies. */
+function shipShown(db: Db) {
+  const aboard = shipAboard(db);
+  if (!aboard) return undefined;
+  const { owner, may } = aboard.rights,
+    access = owner
+      ? ("owner" as const)
+      : may("machines")
+        ? ("crew" as const)
+        : may("fly")
+          ? ("pilot" as const)
+          : undefined;
+  return access && { ...aboard, access };
+}
+
 /** Everything the window shows. Undefined for somebody whom the server tells nothing of the machines. */
 export function readShip(db: Db): ShipWindowReading | undefined {
-  const aboard = shipHere(db);
+  const aboard = shipShown(db);
   if (!aboard) return undefined;
   const {
       shipId,
+      access,
+      rights,
       source: { doc, catalogRevision },
     } = aboard,
+    /** The server tells the state of the parts. */
+    told = access !== "pilot",
     here = <T extends { shipId: string }>(rows: Iterable<T> | undefined) =>
       [...(rows ?? [])].filter((row) => row.shipId === shipId),
     catalog = prefabComponentCatalogFor(catalogRevision),
-    defs = new Map(
-      shipComponentCatalogFor(catalogRevision).components.map((d) => [d.id, d]),
-    ),
+    slots = here(db.ownShipMountSlots.iter()),
     fitted = new Map(doc.mounts.map((m) => [m.id, m.component]));
-  for (const slot of here(db.ownShipMountSlots.iter()))
+  for (const slot of slots)
     fitted.set(
       slot.mountId,
       slot.socketedItemId ? slot.componentDefinitionId : "",
     );
   const spots = spotsOf(doc, catalog, fitted),
-    entries = new Map(shipFitments(db, aboard).fitments.map((e) => [e.id, e])),
-    damage = new Map(
-      here(db.ownShipComponentDamage.iter()).map((d) => [d.objectId, d]),
+    entries = new Map(
+      told
+        ? shipFitments(db, {
+            ...aboard,
+            crew: access === "crew",
+          }).fitments.map((e) => [e.id, e])
+        : [],
+    ),
+    hits = here(db.ownShipComponentDamage.iter()),
+    damage = new Map(hits.map((d) => [d.objectId, d])),
+    { parts: numbers, cooling } = shipNumbers(
+      doc,
+      catalogRevision,
+      slots,
+      hits,
+      new Set([...entries.values()].filter((e) => !e.on).map((e) => e.id)),
     ),
     repairs = new Map(
-      partDamageDirectoryEntries(db, shipId, doc, catalog).flatMap((e) =>
-        e.partRepair ? [[e.partRepair.targetId, e.partRepair]] : [],
-      ),
+      rights.may("repair")
+        ? partDamageDirectoryEntries(db, shipId, doc, catalog).flatMap((e) =>
+            e.partRepair ? [[e.partRepair.targetId, e.partRepair]] : [],
+          )
+        : [],
     ),
     guns = new Map(here(db.ownShipWeapons?.iter()).map((g) => [g.mountId, g])),
     grid = here(db.ownShipPower.iter())[0],
-    devices = here(meteredDevices(db)),
+    devices = here(meteredDevices(db)).map((row) => {
+      const number = numbers.get(row.mountId),
+        // A pilot is told of stores and generators in rooms that they do not see.
+        def =
+          number?.def ??
+          prefabComponentDefinition(
+            row.definition.split("/").at(-1)!.split("@")[0]!,
+            catalogRevision,
+          );
+      return {
+        row,
+        def,
+        works: number?.works ?? true,
+        fullJ: number?.device.capacityJ ?? (def?.power.storageKwh ?? 0) * 3.6e6,
+      };
+    }),
+    metered = new Map(devices.map(({ row }) => [row.mountId, row])),
     throttles = new Map<string, number>();
   for (const a of here(db.ownAuthoredFlightActuators?.iter())) {
     // `ship:mount-engine-p:…`
-    const mount = [...fitted.keys()].find((id) =>
-      a.placedObjectId.slice(shipId.length + 1).startsWith(`mount-${id}`),
+    const mount = prefabSourceMountId(
+      a.placedObjectId.slice(shipId.length + 1),
     );
     if (mount)
       throttles.set(mount, Math.max(throttles.get(mount) ?? 0, a.throttle));
@@ -209,36 +283,40 @@ export function readShip(db: Db): ShipWindowReading | undefined {
     !!grid &&
     !grid.corePowered &&
     grid.generationW <= 0 &&
-    devices.every((d) => !d.running && d.energyJ < 1);
+    devices.every(({ row }) => !row.running && row.energyJ < 1);
   let beds = 0;
   for (const spot of spots.values()) {
     const id = `mount:${spot.id}`,
-      def = defs.get(spot.component),
+      number = numbers.get(id),
+      def = number && withRealReach(number.def),
       use = def && partPurpose(def),
       entry = entries.get(id);
-    if (!def || !use || !entry) continue;
+    if (!def || !use || (told && !entry)) continue;
     const hit = damage.get(id),
       gone = hit?.state === "detached",
-      performance = gone ? 0 : (hit?.performance ?? 1),
-      state = partState(
-        entry,
-        performance,
-        gone,
-        dark && !def.power.generationKw,
-      ),
-      works = !gone && state.tone !== "danger" && entry.on,
+      whole = !gone && hit?.state !== "destroyed",
+      { works } = number,
+      state = entry
+        ? partState(
+            entry,
+            gone ? 0 : (hit?.performance ?? 1),
+            gone,
+            dark && !def.power.generationKw,
+          )
+        : pilotsState(metered.get(id), def, number.device.capacityJ),
       repair = repairs.get(id),
       gun = guns.get(spot.id),
       { propulsion, power, heat } = def,
       signal = { thermal: 0, em: 0, mass: 0 };
-    addComponentSignature(
-      signal,
-      def,
-      +works,
-      propulsion ? (throttles.get(spot.id) ?? 0) : def.weapon ? 0 : load,
-      gun?.heatJ ?? 0,
-    );
-    if (!gone) beds += def.crew.berths;
+    if (told)
+      addComponentSignature(
+        signal,
+        def,
+        +(works && state.tone !== "danger"),
+        propulsion ? (throttles.get(spot.id) ?? 0) : def.weapon ? 0 : load,
+        gun?.heatJ ?? 0,
+      );
+    if (whole) beds += def.crew.berths;
     parts.push({
       id,
       kind: def.id,
@@ -252,22 +330,27 @@ export function readShip(db: Db): ShipWindowReading | undefined {
       box: spot.box,
       ...state,
       facts: [
-        ...partFacts(def),
-        ...(gun && !gone && gun.ammoCapacity > 0 && !gun.unlimited
+        // A destroyed one can do nothing.
+        ...(whole
+          ? partFacts(def, def.shield ? shieldShare(def, doc) : undefined)
+          : []),
+        ...(gun && whole && gun.ammoCapacity > 0 && !gun.unlimited
           ? [
               [
                 "Rounds",
-                `${whole(gun.ammoLeft)} of ${whole(gun.ammoCapacity)}`,
+                `${count(gun.ammoLeft)} of ${count(gun.ammoCapacity)}`,
               ] as const,
             ]
           : []),
         ["Size", SIZES[def.sizeClass]] as const,
       ],
       picture: shipPartIcon(def.id),
-      needsKw: power.generationKw ? 0 : power.activeKw,
-      makesKw: power.generationKw * performance,
-      heatKw: heat.activeKw,
-      coolsKw: works ? heat.rejectionKw * performance : 0,
+      needsKw: works ? number.device.demandW / 1000 : 0,
+      makes:
+        (prefabComponentDefinition(def.id, catalogRevision)?.power
+          .generationKw ?? 0) > 0,
+      heatKw: works ? heat.activeKw : 0,
+      coolsKw: works ? heat.rejectionKw : 0,
       loud: signal.thermal + signal.em + signal.mass,
       drive:
         propulsion?.role === "main"
@@ -276,7 +359,7 @@ export function readShip(db: Db): ShipWindowReading | undefined {
             ? "side"
             : undefined,
       switch:
-        entry.switchable && !gone && shipSwitch(db, shipId, id)
+        entry?.switchable && !gone && shipSwitch(db, shipId, id)
           ? { on: entry.on, refusal: entry.refusal }
           : undefined,
       repair: repair && {
@@ -297,21 +380,13 @@ export function readShip(db: Db): ShipWindowReading | undefined {
       full = 0,
       flow = 0,
       gives = 0;
-    for (const row of devices) {
-      const def = defs.get(
-        fitted.get(row.mountId.replace(/^mount:/, "")) ?? "",
-      );
-      if (
-        !def?.power.storageKwh ||
-        (def.kind === "capacitor") !== capacitor ||
-        damage.get(`mount:${row.mountId.replace(/^mount:/, "")}`)?.state ===
-          "detached"
-      )
+    for (const { row, def, works, fullJ } of devices) {
+      if (!works || !fullJ || (def?.kind === "capacitor") !== capacitor)
         continue;
       holds += row.energyJ;
-      full += def.power.storageKwh * 3.6e6;
+      full += fullJ;
       flow += row.flowW;
-      gives += def.power.maxDischargeKw;
+      gives += def?.power.maxDischargeKw ?? 0;
     }
     return full
       ? {
@@ -330,13 +405,14 @@ export function readShip(db: Db): ShipWindowReading | undefined {
     filling = sectors.some(
       (s) => s.powered && s.rechargePerS > 0 && s.chargeHp < s.capacityHp - 1,
     );
-  const kinds = [...new Set(parts.map((p) => p.kind))]
-      .map((kind) => ({
-        kind,
-        def: defs.get(kind)!,
-        all: parts.filter((p) => p.kind === kind && p.state !== "Gone"),
-      }))
-      .filter(({ all }) => all.length),
+  // What works of each kind.
+  const kinds = [...new Set(parts.map((p) => p.kind))].flatMap((kind) => {
+      const all = parts.flatMap((p) => {
+        const number = p.kind === kind ? numbers.get(p.id) : undefined;
+        return number?.works ? [number] : [];
+      });
+      return all[0] ? [{ kind, def: all[0].def, all }] : [];
+    }),
     pulses = kinds
       .filter(({ def }) => capacitorPulseJ(def) > 0)
       .sort((a, b) => capacitorPulseJ(b.def) - capacitorPulseJ(a.def)),
@@ -344,11 +420,25 @@ export function readShip(db: Db): ShipWindowReading | undefined {
     several = (n: number, name: string) =>
       (n > 1 ? `${n} × ` : "") + name.toUpperCase(),
     bank = store(true),
-    battery = store(false);
+    battery = store(false),
+    makers = devices.filter(
+      ({ row, def, works }) =>
+        works && row.running && (def?.power.generationKw ?? 0) > 0,
+    );
   return {
+    access,
     parts,
+    makers: {
+      count: makers.length,
+      // How damaged they are is not for a pilot, so neither is what they can give.
+      kw: told
+        ? makers.reduce((n, { def }) => n + def!.power.generationKw, 0)
+        : undefined,
+    },
+    cooling: told ? cooling : undefined,
     capacitor: bank && {
       ...bank,
+      slow: PULSE_FALLBACK.read(economyFactors()) < 100,
       shot: pulses[0] && {
         name: pulses[0].def.kind.replace(/-/g, " "),
         kj: capacitorPulseJ(pulses[0].def) / 1000,
@@ -357,7 +447,9 @@ export function readShip(db: Db): ShipWindowReading | undefined {
         ...generators.map(({ kind, def, all }) => ({
           kind,
           name: several(all.length, def.name),
-          words: `Fills the shield after a hit, up to ${kilowatts(def.power.activeKw * all.length)}`,
+          words: `Fills the shield after a hit, up to ${kilowatts(
+            all.reduce((n, { device }) => n + (device.peakW ?? 0), 0) / 1000,
+          )}`,
           now: filling ? "Filling" : undefined,
         })),
         ...pulses.map(({ kind, def, all }) => ({
@@ -406,9 +498,11 @@ function spotsOf(...args: Parameters<typeof partSpots>): Spots {
 const plans = new WeakMap<object, number>();
 let counted = 0;
 /** Another key: the ship looks different. A new plan, another part, a part shot away. */
-function lookOf(db: Db, parts: readonly ShipWindowPart[]) {
-  const aboard = shipHere(db)!,
-    { doc } = aboard.source;
+export function lookOf(db: Db, parts: readonly ShipWindowPart[]) {
+  // The ship can go away while its window still stands there.
+  const aboard = shipShown(db);
+  if (!aboard) return undefined;
+  const { doc } = aboard.source;
   if (!plans.has(doc)) plans.set(doc, ++counted);
   return `${aboard.shipId} ${plans.get(doc)} ${parts
     .map(
@@ -418,36 +512,77 @@ function lookOf(db: Db, parts: readonly ShipWindowPart[]) {
     .join(",")}`;
 }
 
+/** A change of these shows at once. All other readings are taken once a second. */
+const AT_ONCE = new Set<string | symbol>([
+  "ownShips",
+  "ownPassengerGrants",
+  "ownShipInventoryGrants",
+  "ownShipSwitches",
+  "ownShipMountSlots",
+  "ownShipComponentDamage",
+  "ownShipServiceRoutes",
+]);
+type Listened = Record<
+  "onInsert" | "onDelete" | "removeOnInsert" | "removeOnDelete",
+  (tell: () => void) => void
+> &
+  Partial<Record<"onUpdate" | "removeOnUpdate", (tell: () => void) => void>>;
+
 /** Reads while the window is open. */
 export const shipWindowOf =
   (connection: DbConnection, map: () => ShipMap | undefined): OpenShipWindow =>
   (invalidate, close) => {
-    const { db } = connection;
     gameAudio.prepare("engine-switch");
     let disposed = false,
-      known: ShipWindowReading | undefined,
+      stale = false,
+      known: { reading: ShipWindowReading | undefined } | undefined,
+      look: string | undefined,
       pending: string | undefined,
-      error: string | undefined;
+      error: string | undefined,
+      drawn: ShipMap | undefined,
+      unwatch: (() => void) | undefined;
     const refresh = () => {
       if (disposed) return;
       known = undefined;
+      stale = false;
       invalidate();
     };
-    const drawn = map(),
-      // A new picture changes nothing in the readings.
-      unwatch = drawn?.watch(invalidate);
-    const timer = setInterval(refresh, 1000);
-    const watched = [
-      db.ownShipSwitches,
-      db.ownShipMountSlots,
-      db.ownShipComponentDamage,
-      db.ownShipServiceRoutes,
-    ];
-    for (const table of watched) {
-      table.onInsert(refresh);
-      table.onUpdate?.(refresh);
-      table.onDelete(refresh);
-    }
+    const later = () => void (stale = true);
+    // It listens to every table that it has read, so nothing is read again until something changed.
+    const watched = new Map<string | symbol, () => void>();
+    const db = new Proxy(connection.db, {
+      get(tables, name) {
+        const table = Reflect.get(tables, name, tables) as Listened | undefined;
+        if (!disposed && table?.onInsert && !watched.has(name)) {
+          const tell = AT_ONCE.has(name) ? refresh : later;
+          table.onInsert(tell);
+          table.onUpdate?.(tell);
+          table.onDelete(tell);
+          watched.set(name, () => {
+            table.removeOnInsert(tell);
+            table.removeOnUpdate?.(tell);
+            table.removeOnDelete(tell);
+          });
+        }
+        return table;
+      },
+    });
+    /** The picture may come later than the window: the renderer starts by itself. */
+    const pictures = () => {
+      const now = map();
+      if (now !== drawn) {
+        unwatch?.();
+        drawn = now;
+        // A new picture changes nothing in the readings.
+        unwatch = now?.watch(invalidate);
+      }
+      return now;
+    };
+    pictures();
+    const timer = setInterval(() => {
+      if (stale) refresh();
+      else if (map() !== drawn) invalidate();
+    }, 1000);
     const subscription = connection
       .subscriptionBuilder()
       .onApplied(() => {
@@ -475,7 +610,7 @@ export const shipWindowOf =
       if (pending || disposed || !connection.isActive) return;
       pending = id;
       error = undefined;
-      refresh();
+      invalidate();
       try {
         await work();
       } catch (reason) {
@@ -485,26 +620,31 @@ export const shipWindowOf =
         refresh();
       }
     }
-    const read = () => {
-      known ??= readShip(db);
-      return known && { ...known, pending, error };
+    const reading = () => {
+      if (!known) {
+        known = { reading: readShip(db) };
+        look = known.reading && lookOf(db, known.reading.parts);
+      }
+      return known.reading;
     };
     return {
-      read,
+      read() {
+        const now = reading();
+        return now && { ...now, pending, error };
+      },
       picture(long) {
-        const parts = read()?.parts;
-        return (
-          parts &&
-          map()?.read({
-            key: lookOf(db, parts),
-            parts: parts.map(({ id, inside }) => ({ id, inside })),
-            long,
-          })
-        );
+        const parts = reading()?.parts;
+        return parts && look
+          ? pictures()?.read({
+              key: look,
+              parts: parts.map(({ id, inside }) => ({ id, inside })),
+              long,
+            })
+          : undefined;
       },
       flip: (id, on) =>
         void run(id, async () => {
-          const aboard = shipHere(db),
+          const aboard = shipShown(db),
             control = aboard && shipSwitch(db, aboard.shipId, id);
           if (!control) throw new Error("That machine has no switch");
           await connection.reducers.setShipDeviceEnabled({
@@ -533,11 +673,7 @@ export const shipWindowOf =
         disposed = true;
         clearInterval(timer);
         unwatch?.();
-        for (const table of watched) {
-          table.removeOnInsert(refresh);
-          table.removeOnUpdate?.(refresh);
-          table.removeOnDelete(refresh);
-        }
+        for (const stop of watched.values()) stop();
         if (subscription.isActive()) subscription.unsubscribe();
       },
     };

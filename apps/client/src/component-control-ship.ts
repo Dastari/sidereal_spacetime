@@ -1,4 +1,3 @@
-import { SHIP_RIGHT } from "@sidereal/sim/passenger-admission";
 /** The machines and lines of the ship somebody is on, for the shared control
  * window (#337). It reads only what the server's views already show its owner. */
 import type {
@@ -44,6 +43,7 @@ import {
   numbered,
   productionEntries,
 } from "./component-control-aboard";
+import { aboardRights } from "./aboard-rights";
 import { partReading } from "./part-readings";
 import { shipEngines } from "./engine-names";
 import { meteredDevices, powerText } from "./ship-stores";
@@ -216,41 +216,30 @@ export function shipLaying(db: Db) {
   };
 }
 
-/** Somebody works on the ship of another person, who let them aboard and use the cargo. Not told by
- * the switches: in an airlock or on the stairs there are none, for the owner either. */
+/** Somebody works on the ship of another person, who let them at its machines. Not told by the
+ * switches: in an airlock or on the stairs there are none, for the owner either. */
 export function isCrewHere(db: Db) {
-  const actor = [...db.ownCharacters.iter()].find((c) => c.connected);
-  const grant =
-    actor &&
-    [...(db.ownPassengerGrants?.iter() ?? [])].find(
-      (g) =>
-        !g.issuedByYou &&
-        g.granteeId === actor.id &&
-        g.shipId === actor.shipId &&
-        g.duty,
-    );
-  if (grant?.rights) return !!(grant.rights & SHIP_RIGHT.machines);
-  return (
-    !!actor &&
-    ![...db.ownShips.iter()].some((s) => s.id === actor.shipId) &&
-    [...db.ownShipInventoryGrants.iter()].some(
-      (g) =>
-        g.shipId === actor.shipId && g.granteeId === actor.id && !g.revoked,
-    )
-  );
+  const { owner, may } = aboardRights(db);
+  return !owner && may("machines");
 }
 
-/** The ship whose machines somebody may read here: their own, or one they work on. */
-export function shipHere(db: Db) {
-  const actor = [...db.ownCharacters.iter()].find((c) => c.connected),
-    instance = constructionInstances(db).find((i) => i.id === actor?.shipId),
-    owned = [...db.ownShips.iter()].some((s) => s.id === actor?.shipId),
-    // The server answers the owner and the crew, nobody else.
-    crew = isCrewHere(db),
-    source = (owned || crew) && instance && sourceOf(instance);
+/** The ship under somebody's feet, with what they may do on it. */
+export function shipAboard(db: Db) {
+  const rights = aboardRights(db),
+    { actor, shipId } = rights,
+    instance = constructionInstances(db).find((i) => i.id === shipId),
+    source = instance && sourceOf(instance);
   return instance && source
-    ? { actor, instance, shipId: instance.id, crew, source }
+    ? { actor, instance, shipId: instance.id, source, rights }
     : undefined;
+}
+/** The ship whose machines somebody may read here: their own, or one they work on. The server
+ * answers the owner and the crew, nobody else. */
+export function shipHere(db: Db) {
+  const { owner, may } = aboardRights(db);
+  if (!owner && !may("machines")) return undefined;
+  const aboard = shipAboard(db);
+  return aboard && { ...aboard, crew: !owner };
 }
 
 /** Hull and walls of each deck, to find one's way under the floor. */

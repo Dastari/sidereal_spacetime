@@ -600,6 +600,8 @@ export type GameUIState = {
   effects?: readonly EffectStatus[];
   suit?: CrewStatus["suit"];
   flightTelemetry?: { id: string; read(): FlightReading };
+  /** The ship under the feet of this player is their own: nobody else may name it. */
+  ownsShip?: boolean;
   networkTelemetry?: () => NetworkReading | undefined;
   shipHud?: ShipHudState;
   trade?: PlayerTrade;
@@ -1266,6 +1268,9 @@ export function createGameUI(
     } else if (!stillOffered(s, intent)) return;
     actions.rearmShip?.(intent);
   };
+  ui.closesWindow = (code) =>
+    flightInfo.open &&
+    (code === "F2" || controls.bindings.keys("systems").includes(code));
   /** A key code, or "@map" for an action that came from a button or a finger. */
   ui.shortcut = (code) => {
     if (chat?.open()) return false;
@@ -2769,6 +2774,7 @@ export function createGameUI(
         rearm: (systemMenu.page === "Ship" && rearmState()) || undefined,
         sendRearm: !state.pending && actions.rearmShip ? sendRearm : undefined,
         visiting: !!state.stationAboard,
+        own: !!state.ownsShip,
         draft: shipDraft,
         setDraft(value) {
           shipDraft = value;
@@ -3312,7 +3318,7 @@ export function createGameUI(
     if (networkInfo.draw()) return;
     if (flightInfo.open) {
       // The ship needs the height, so the window lies over the job.
-      drawBeside(true);
+      if (ui.phone || !flightInfo.covers) drawBeside(true);
       if (flightInfo.draw(state)) return;
     }
     if (own(() => tactical.draw(state))) {

@@ -3,8 +3,9 @@ import { PART_GROUPS, type PartGroupId } from "@sidereal/content/part-purposes";
 import type { Rect } from "../layout";
 
 export { PART_GROUPS };
-/** `off`: switched off, or asleep on a ship without power. That is no trouble of its own. */
-export type PartTone = "good" | "warning" | "danger" | "off";
+/** `off`: switched off, or asleep on a ship without power. That is no trouble of its own. `unknown`:
+ * this player is not told. */
+export type PartTone = "good" | "warning" | "danger" | "off" | "unknown";
 export interface PartRepair {
   readonly targetId: string;
   /** Metres to it, and how far a hand reaches. */
@@ -40,11 +41,12 @@ export interface ShipWindowPart {
   readonly why?: string;
   readonly facts: readonly (readonly [label: string, value: string])[];
   readonly picture?: string;
-  /** Kilowatts at full work, by the catalogue. */
+  /** Kilowatts at full work, as damaged as it is. All of them 0 while it is broken or switched off. */
   readonly needsKw: number;
-  readonly makesKw: number;
+  /** A generator, also one that stands still. */
+  readonly makes?: boolean;
   readonly heatKw: number;
-  /** Heat it gives away, as damaged as it is. */
+  /** Heat it gives away. */
   readonly coolsKw: number;
   /** How much others notice of it now. */
   readonly loud: number;
@@ -64,6 +66,8 @@ export interface ShipStore {
   readonly time?: string;
 }
 export interface ShipCapacitor extends ShipStore {
+  /** With an empty capacitor guns and shields fill more slowly from the generators. */
+  readonly slow?: boolean;
   /** The heaviest gun that takes a pulse from it. */
   readonly shot?: { readonly name: string; readonly kj: number };
   readonly draws: readonly {
@@ -74,6 +78,16 @@ export interface ShipCapacitor extends ShipStore {
   }[];
 }
 export interface ShipWindowReading {
+  /** The owner reads all of it. The crew does not read how the ship flies, and a pilot reads its power
+   * and which parts they see. */
+  readonly access: "owner" | "crew" | "pilot";
+  /** Generators that run, and what they can give together where this player may know it. */
+  readonly makers: { readonly count: number; readonly kw?: number };
+  /** Heat that the ship gives away, and what is left of that after the loss of one radiator, two… */
+  readonly cooling?: {
+    readonly kw: number;
+    readonly without: readonly number[];
+  };
   readonly parts: readonly ShipWindowPart[];
   readonly capacitor?: ShipCapacitor;
   readonly battery?: ShipStore & { readonly lasts?: string };
@@ -129,6 +143,10 @@ export const inTrouble = ({ tone }: Pick<ShipWindowPart, "tone">) =>
   tone === "warning" || tone === "danger";
 export const ofKind = (parts: readonly ShipWindowPart[], kind: string) =>
   parts.filter((p) => p.kind === kind);
+
+/** What this player may read. A pilot is told of the power, and of the parts in sight. */
+export const mayRead = ({ access }: ShipWindowReading, page: string) =>
+  access !== "pilot" || ["Overview", "Systems", "Power"].includes(page);
 
 /** The parts that a group or a search means. */
 export function partsShown(
@@ -188,9 +206,12 @@ export function kindState(all: readonly ShipWindowPart[]): {
       words: of(off.length, same ? lowered(off[0]!.state) : "do not run"),
     };
   }
-  const same = all.every((p) => p.state === first.state);
+  const same = all.every((p) => p.state === first.state),
+    dark = all.filter((p) => p.tone === "unknown").length;
+  if (dark && !same)
+    return { tone: "unknown", words: of(dark, "without a reading") };
   return {
-    tone: "good",
+    tone: same ? first.tone : "good",
     words:
       same && first.state !== "Works" ? first.state : of(all.length, "work"),
   };
@@ -199,6 +220,12 @@ const lowered = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /** All parts in one sentence. */
 export function healthWords(parts: readonly ShipWindowPart[]) {
+  if (parts.some((p) => p.tone === "unknown"))
+    return {
+      bad: 0,
+      known: false,
+      words: `You see ${parts.length} of its parts. How they do is for the owner to read, and for crew who may work on the machines.`,
+    };
   const bad = parts.filter(inTrouble).length,
     off = parts.filter((p) => p.state === "Switched off").length,
     wait = parts.filter((p) => p.tone === "off").length - off,
@@ -206,6 +233,7 @@ export function healthWords(parts: readonly ShipWindowPart[]) {
       `${n} of ${parts.length} parts ${n === 1 ? words.replace(/^are/, "is").replace(/^need/, "needs") : words}`;
   return {
     bad,
+    known: true,
     words:
       [
         bad && are(bad, "need help"),

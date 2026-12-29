@@ -2,7 +2,7 @@
 import { textWidth } from "../kit/display/text";
 import { drawSearchBox } from "../kit/forms/text-fields";
 import { pushControl } from "../kit/data/interaction";
-import { scrollView } from "../kit/overlays/parts";
+import { local, scrollView } from "../kit/overlays/parts";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
 import {
@@ -52,11 +52,15 @@ import type { KitIcon } from "../kit/display/icon";
 
 /** What the player looks at now, and the kind that the panel tells about. */
 export function chosen({ ship, view }: ShipPageInput) {
-  const shown = partsShown(ship.parts, view.choice, view.search),
-    whole = view.choice === "all" && !view.search.trim(),
+  // The last trouble was put right, or the last part of a group is gone: then the whole ship stands there.
+  const choice = partsShown(ship.parts, view.choice).length
+      ? view.choice
+      : "all",
+    shown = partsShown(ship.parts, choice, view.search),
+    whole = choice === "all" && !view.search.trim(),
     kinds = whole && !view.kind ? [] : kindsOf(shown),
     kind = kinds.includes(view.kind) ? view.kind : (kinds[0] ?? "");
-  return { shown, whole, kinds, kind };
+  return { choice, shown, whole, kinds, kind };
 }
 export function searchField(
   ui: CanvasUI,
@@ -228,6 +232,7 @@ function rail(ui: CanvasUI, p: ShipPageInput, r: Rect) {
     return;
   }
   const rows = groupRows(ship.parts),
+    now = chosen(p).choice,
     step = Math.max(42, Math.min(62, list.h / rows.length));
   scrollView(ui, "ship-groups", list, view.scroll.rail, ({ x, y, w }) => {
     rows.forEach((row, i) =>
@@ -235,7 +240,7 @@ function rail(ui: CanvasUI, p: ShipPageInput, r: Rect) {
         ui,
         row,
         { x, y: y + i * step, w, h: step - 5 },
-        view.choice === row.id,
+        now === row.id,
         () => {
           view.scroll.about.offset = 0;
           p.go({ choice: row.id, kind: "", id: "", page: 0 });
@@ -256,8 +261,7 @@ function marks(
   if (all.length < 2 || all.length > 8) return 0;
   all.forEach((part, i) => {
     const r = { x: x + i * 14, y, w: 10, h: 10 };
-    if (!inTrouble(part) && part.tone !== "off")
-      return fill(ui, r, toneInk(part.tone));
+    if (part.tone === "good") return fill(ui, r, toneInk(part.tone));
     ui.ctx.strokeStyle = toneInk(part.tone);
     ui.ctx.lineWidth = 2;
     ui.ctx.strokeRect(r.x + 1, r.y + 1, 8, 8);
@@ -474,7 +478,14 @@ function mapWithCards(ui: CanvasUI, p: ShipPageInput, r: Rect) {
     .flatMap(({ all }) => all)
     .filter((part) => !wires.some((wire) => wire.part === part))
     .map((part) => placed.box(part));
-  layWires(wires, others).forEach((path, i) => {
+  const kept = local(ui, "ship-wires", () => ({
+      key: "",
+      paths: [] as ReturnType<typeof layWires>,
+    })),
+    key = JSON.stringify([wires.map((w) => [w.card, w.end, w.box]), others]);
+  if (kept.key !== key)
+    Object.assign(kept, { key, paths: layWires(wires, others) });
+  kept.paths.forEach((path, i) => {
     const { item, part, end } = wires[i]!,
       on = item.id === kind,
       strong = on && (part === meant || item.all.length === 1);
@@ -538,7 +549,7 @@ export function drawSystems(ui: CanvasUI, r: Rect, p: ShipPageInput) {
       y,
       side.w,
       18,
-      health.bad ? palette.gold : palette.green,
+      health.bad ? palette.gold : health.known ? palette.green : palette.muted,
     ) + 12;
   para(
     ui,

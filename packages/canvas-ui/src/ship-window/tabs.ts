@@ -4,9 +4,10 @@ import { scrollView } from "../kit/overlays/parts";
 import { pushControl } from "../kit/data/interaction";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
-import { textWidth } from "../kit/display/text";
+import { nameLines, textWidth } from "../kit/display/text";
 import {
   drawShip,
+  layWires,
   mapGround,
   onMap,
   placeShip,
@@ -77,18 +78,46 @@ function tile(ui: CanvasUI, r: Rect, b: Big, p: ShipPageInput) {
   if (b.unit) say(ui, b.unit, r.x + w + 9, r.y + 62, 22, palette.muted);
   para(ui, b.words, r.x, r.y + 98, r.w, 16, palette.text, 3);
 }
+/** The same figures below each other, for a narrow column. */
+export function figures(
+  ui: CanvasUI,
+  list: readonly Big[],
+  x: number,
+  y: number,
+  w: number,
+) {
+  const top = y;
+  for (const b of list) {
+    say(ui, b.name, x, y, 15, palette.muted, { width: w });
+    const used = say(ui, b.value, x, y + 18, 32, b.tone ?? palette.text, {
+      width: w * 0.42,
+      least: 18,
+    });
+    if (b.unit) say(ui, b.unit, x + used + 6, y + 31, 17, palette.muted);
+    const lx = x + Math.max(w * 0.42, used + 60),
+      h = para(ui, b.words, lx, y + 20, x + w - lx, 15, palette.text, 3);
+    y += Math.max(62, 30 + h);
+    fill(ui, { x, y: y - 6, w, h: 1 }, palette.line);
+    y += 8;
+  }
+  return y - top;
+}
+/** The least width in which a large figure and its sentence can stand. */
+const TILE = 168;
 function page(
   ui: CanvasUI,
   r: Rect,
   p: ShipPageInput,
   /** Asked on the ground of the map, whose colours may differ. */
   look: () => MapView,
-  big: readonly Big[],
+  all: readonly Big[],
   side: (r: Rect) => number,
   options: {
     zoom?: number;
     over?: (ship: Rect, placed: Placed, lit: readonly LitPart[]) => void;
     details?: string;
+    /** Said where there is no figure. */
+    none?: string;
   } = {},
 ) {
   const narrow = r.w < 1200,
@@ -124,7 +153,14 @@ function page(
     },
     ship,
   );
-  const tw = (w - 28 * (big.length - 1)) / big.length;
+  // What finds no room below the ship stands at the top of the column.
+  const big = all.slice(0, Math.max(1, Math.floor((w + 28) / (TILE + 28)))),
+    more = all.slice(big.length),
+    tw = (w - 28 * (big.length - 1)) / (big.length || 1);
+  if (!big.length && options.none) {
+    fill(ui, { x: r.x, y: r.y + r.h - 156, w, h: 2 }, palette.line);
+    para(ui, options.none, r.x, r.y + r.h - 134, w, 18, palette.text, 3);
+  }
   big.forEach((b, i) =>
     tile(
       ui,
@@ -134,26 +170,21 @@ function page(
     ),
   );
   const panel = { x: r.x + r.w - sideW, y: r.y, w: sideW, h: r.h },
-    foot = options.details ? 58 : 0;
+    details = p.ship.access === "pilot" ? undefined : options.details,
+    foot = details ? 58 : 0;
   scrollView(
     ui,
     "ship-side",
     { ...panel, h: panel.h - foot },
     p.view.scroll.about,
-    side,
+    (s) => {
+      const used = more.length ? figures(ui, more, s.x, s.y + 4, s.w) + 14 : 0;
+      return used + side({ ...s, y: s.y + used });
+    },
   );
-  if (!options.details) return;
+  if (!details) return;
   const y = panel.y + panel.h - 44;
-  para(
-    ui,
-    options.details,
-    panel.x,
-    y + 4,
-    panel.w - 146,
-    14,
-    palette.muted,
-    2,
-  );
+  para(ui, details, panel.x, y + 4, panel.w - 146, 14, palette.muted, 2);
   button(
     ui,
     "ship-details",
@@ -214,30 +245,48 @@ const rowsOf = (
 
 export function powerFacts({ ship, flight }: ShipPageInput) {
   const grid = flight.power,
-    running = ship.parts.filter((q) => q.makesKw > 0 && q.tone === "good"),
-    makes = running.reduce((s, q) => s + q.makesKw, 0),
-    all = ship.parts
-      .filter((q) => !q.makesKw)
-      .reduce((s, q) => s + q.needsKw, 0),
+    { count, kw: makes } = ship.makers,
+    all = ship.parts.reduce((s, q) => s + q.needsKw, 0),
     dead =
       !!grid && grid.generation <= 0 && !(ship.battery?.holds ?? grid.stored),
-    share = grid && makes > 0 ? grid.demand / makes : undefined;
-  return { grid, running, makes, all, dead, share };
+    share = grid && count && makes ? grid.demand / makes : undefined,
+    many = count > 1 ? `${count} generators` : "one generator",
+    /** Where the power comes from while nobody can say how much there is. */
+    from = dead
+      ? "Nothing gives power."
+      : count
+        ? `It comes from ${many}.`
+        : (grid?.generation ?? 0) > 0
+          ? "It comes from the station."
+          : "It comes from the battery.";
+  return { grid, count, makes, many, all, dead, share, from };
 }
+const FLIES = "Speed, thrust and weight are for the owner of the ship to read.";
+/** Why there is no reading of how it flies. */
+export const noFlight = ({ ship, flight }: ShipPageInput) =>
+  ship.access !== "owner"
+    ? FLIES
+    : flight.status === "pending" || flight.status === "ready"
+      ? "How it flies is being worked out. It takes a moment."
+      : "The ship computer finds no way to fly this ship as it is built now.";
 /** What the ship can do now, in one line and one colour. */
 export function verdict(p: ShipPageInput) {
   const { ship, flight } = p,
     { dead } = powerFacts(p),
     core = ship.parts.filter((q) => q.kind.startsWith("computer-core.")),
     forward = flight.flight?.acceleration[0] ?? 0,
-    health = healthWords(ship.parts);
+    health = healthWords(ship.parts),
+    usual = health.bad ? palette.gold : palette.green;
   if (dead)
     return {
       title: "The ship has no power",
       ink: palette.red,
-      words: ship.parts.some((q) => q.makesKw > 0)
-        ? "Go to a reactor and hold the key shown there to start it by hand. The other parts wake up by themselves."
-        : "Dock at a station to get power.",
+      words:
+        ship.access === "pilot"
+          ? "Somebody has to start a reactor by hand, or dock the ship at a station."
+          : ship.parts.some((q) => q.group === "power" && q.makes)
+            ? "Go to a reactor and hold the key shown there to start it by hand. The other parts wake up by themselves."
+            : "Dock at a station to get power.",
     };
   if (core.length && core.every((q) => q.tone === "danger" || q.tone === "off"))
     return {
@@ -245,11 +294,23 @@ export function verdict(p: ShipPageInput) {
       ink: palette.red,
       words: `The computer core does not work. ${health.words}`,
     };
+  if (ship.access === "pilot")
+    return {
+      title: "The ship has power",
+      ink: palette.green,
+      words: health.words,
+    };
+  if (ship.access === "crew")
+    return {
+      title: health.bad ? "The ship needs work" : "Nothing needs repair",
+      ink: usual,
+      words: `${health.words} ${FLIES}`,
+    };
   if (!flight.flight)
     return {
-      title: "Readings are on their way",
+      title: "No reading of how it flies",
       ink: palette.muted,
-      words: health.words,
+      words: `${noFlight(p)} ${health.words}`,
     };
   if (!(forward > 0))
     return {
@@ -259,7 +320,7 @@ export function verdict(p: ShipPageInput) {
     };
   return {
     title: "Ready to fly",
-    ink: health.bad ? palette.gold : palette.green,
+    ink: usual,
     words: health.words + (health.bad ? " None of them stops you." : ""),
   };
 }
@@ -267,8 +328,8 @@ export function overviewFigures(p: ShipPageInput): Big[] {
   const { ship, flight, fuel } = p,
     f = flight.flight,
     m = f && manoeuvres(f),
-    { grid, share, makes, dead } = powerFacts(p),
-    { shield } = ship,
+    { grid, share, makes, dead, count, from } = powerFacts(p),
+    { shield, cooling } = ship,
     heat = flight.heat,
     full = ship.parts.reduce((s, q) => s + q.heatKw, 0),
     big: Big[] = [];
@@ -315,13 +376,10 @@ export function overviewFigures(p: ShipPageInput): Big[] {
             name: "Power needed",
             value: figure(grid.demand),
             unit: "kW",
-            words: dead
-              ? "There is none."
-              : grid.generation > 0
-                ? "It comes from the station."
-                : ship.battery?.lasts
-                  ? `From the battery, for ${ship.battery.lasts}.`
-                  : "It comes from the battery.",
+            words:
+              !count && grid.generation <= 0 && ship.battery?.lasts
+                ? `From the battery, for ${ship.battery.lasts}.`
+                : from,
             tone: dead ? palette.red : undefined,
             tab: "Power",
           }
@@ -331,23 +389,23 @@ export function overviewFigures(p: ShipPageInput): Big[] {
             unit: "%",
             words: grid.brownout
               ? "Too little for everything."
-              : `${figure(Math.max(0, makes - grid.demand))} kW to spare.`,
+              : `${figure(Math.max(0, makes! - grid.demand))} kW to spare.`,
             tone: grid.brownout ? palette.red : undefined,
             tab: "Power",
           },
     );
-  if (heat !== undefined && flight.rejection > 0)
+  if (heat !== undefined && cooling && cooling.kw > 0)
     big.push({
       name: "Cooling in use",
-      value: figure((heat / flight.rejection) * 100),
+      value: figure((heat / cooling.kw) * 100),
       unit: "%",
       words:
-        heat > flight.rejection
+        heat > cooling.kw
           ? "Too little. The machines get hot."
-          : full <= flight.rejection
+          : full <= cooling.kw
             ? "Enough, even with everything at full work."
             : "Enough for now. Not for everything at full work.",
-      tone: heat > flight.rejection ? palette.red : undefined,
+      tone: heat > cooling.kw ? palette.red : undefined,
       tab: "Heat",
     });
   return big;
@@ -408,32 +466,26 @@ export function propulsionFigures({ flight }: ShipPageInput): Big[] {
   ];
 }
 export function powerFigures(p: ShipPageInput): Big[] {
-  const { grid, running, makes, all, share, dead } = powerFacts(p),
-    { battery } = p.ship;
+  const { grid, count, makes, many, all, share, dead, from } = powerFacts(p),
+    { battery, access } = p.ship;
   if (!grid) return [];
-  const many =
-    running.length > 1 ? `${running.length} generators` : "one generator";
   return [
     share === undefined
       ? {
           name: "Needed now",
           value: figure(grid.demand),
           unit: "kW",
-          words: dead
-            ? "Nothing gives power."
-            : grid.generation > 0
-              ? "It comes from the station."
-              : "It comes from the battery.",
+          words: from,
           tone: dead ? palette.red : undefined,
         }
       : {
           name: "In use now",
           value: figure(share * 100),
           unit: "%",
-          words: `${figure(grid.demand)} of ${figure(makes)} kW from ${many}.`,
+          words: `${figure(grid.demand)} of ${figure(makes!)} kW from ${many}.`,
           tone: grid.brownout ? palette.red : undefined,
         },
-    ...(makes > 0
+    ...(share !== undefined && makes
       ? [
           {
             name: "To spare",
@@ -444,39 +496,50 @@ export function powerFigures(p: ShipPageInput): Big[] {
           },
         ]
       : []),
-    ...(battery
-      ? [
-          {
-            name:
-              grid.generation > 0
-                ? "If no generator runs"
-                : "The battery lasts",
-            value: battery.lasts?.split(" ")[0] ?? "0",
-            unit: battery.lasts?.split(" ")[1] ?? "min",
-            words: battery.lasts
-              ? "The battery keeps running what runs now."
-              : "The battery is empty.",
-            tone: battery.lasts ? undefined : palette.red,
-          },
-        ]
-      : []),
+    ...(battery ? [batteryFigure(battery, grid, { count, access })] : []),
   ];
 }
+export function batteryFigure(
+  {
+    holds,
+    share,
+    lasts,
+    givesKw,
+  }: NonNullable<ShipPageInput["ship"]["battery"]>,
+  grid: NonNullable<ShipPageInput["flight"]["power"]>,
+  { count, access }: { count: number; access: string },
+): Big {
+  const name =
+    count || grid.generation > 0 ? "If no generator runs" : "The battery lasts";
+  if (!(holds > 0))
+    return {
+      ...{ name, value: "0", unit: "min", tone: palette.red },
+      words: "The battery is empty.",
+    };
+  if (!lasts)
+    return {
+      ...{ name: "Battery", value: String(percent(share)), unit: "%" },
+      words: "Nothing on the ship needs power now.",
+    };
+  const [value = "", unit] = lasts.split(" "),
+    // A pilot is not told how damaged the batteries are.
+    weak = access !== "pilot" && grid.demand > givesKw;
+  return {
+    ...{ name, value, unit },
+    words: weak
+      ? `It gives ${figure(givesKw)} kW at most: too little for all that runs now.`
+      : "The battery keeps running what runs now.",
+    tone: weak ? palette.gold : undefined,
+  };
+}
 export function heatFigures({ ship, flight }: ShipPageInput): Big[] {
-  const { heat, rejection } = flight;
-  if (heat === undefined) return [];
+  const { heat } = flight,
+    { cooling } = ship;
+  if (heat === undefined || !cooling) return [];
   const full = ship.parts.reduce((s, q) => s + q.heatKw, 0),
-    coolers = ship.parts
-      .map((q) => q.coolsKw)
-      .filter((kw) => kw > 0)
-      .sort((a, b) => b - a);
-  let spare = rejection - heat,
-    lose = 0;
-  for (const kw of coolers) {
-    if (spare < kw) break;
-    spare -= kw;
-    lose++;
-  }
+    { kw: rejection, without } = cooling,
+    enough = without.findIndex((kw) => kw < heat),
+    lose = heat > rejection ? 0 : enough < 0 ? without.length : enough;
   return [
     {
       name: "Cooling in use",
@@ -496,13 +559,13 @@ export function heatFigures({ ship, flight }: ShipPageInput): Big[] {
           : "That is more than it can give away."),
       tone: heat > rejection ? palette.red : palette.green,
     },
-    ...(coolers.length
+    ...(without.length
       ? [
           {
             name: "Radiators you can lose",
             value: figure(lose),
-            unit: `of ${coolers.length}`,
-            words: "With as much heat as the ship makes now.",
+            unit: `of ${without.length}`,
+            words: "Even the strongest, with as much heat as there is now.",
           },
         ]
       : []),
@@ -663,7 +726,7 @@ export function balance({ flight: { plan, flight: f } }: ShipPageInput) {
 const ofDrives = (p: ShipPageInput) => p.ship.parts.filter((q) => q.drive);
 function arrows(ui: CanvasUI, p: ShipPageInput, ship: Rect, placed: Placed) {
   const f = p.flight.flight;
-  if (!f) return;
+  if (!f) return directions(ui, placed, ship.x);
   const most = Math.max(...f.acceleration, 0.01);
   const arrow = (
     x: number,
@@ -784,6 +847,7 @@ function propulsion(ui: CanvasUI, r: Rect, p: ShipPageInput) {
     {
       zoom: 0.76,
       over: (ship, placed) => arrows(ui, p, ship, placed),
+      none: noFlight(p),
       details: "Thrust in kN, every nozzle, the last minute",
     },
   );
@@ -807,65 +871,103 @@ function tags(
   placed: Placed,
   lit: readonly LitPart[],
 ) {
-  const groups = kindsOf(lit.map((l) => l.part)).map((kind) => {
-    const own = lit.filter((l) => l.part.kind === kind),
-      spots = own.map((l) => placed.spot(l.part)),
-      words =
-        (own.length > 1 ? `${own.length} × ` : "") +
-        own[0]!.part.name.toUpperCase();
-    return {
-      words,
-      spots,
-      color: own[0]!.color,
-      w: textWidth(ui, words, 16) + 24,
-      x: spots.reduce((s, q) => s + q[0], 0) / spots.length,
-      y: spots.reduce((s, q) => s + q[1], 0) / spots.length,
-    };
-  });
+  const gap = 10,
+    groups = kindsOf(lit.map((l) => l.part)).map((kind) => {
+      const own = lit.filter((l) => l.part.kind === kind),
+        spots = own.map((l) => placed.spot(l.part)),
+        words =
+          (own.length > 1 ? `${own.length} × ` : "") +
+          own[0]!.part.name.toUpperCase();
+      return {
+        words,
+        own,
+        w: textWidth(ui, words, 16) + 24,
+        x: spots.reduce((s, q) => s + q[0], 0) / spots.length,
+        y: spots.reduce((s, q) => s + q[1], 0) / spots.length,
+      };
+    });
   const middle = ship.y + ship.h / 2,
-    c = ui.ctx;
-  for (const low of [false, true]) {
-    const row = groups
-        .filter((_, i) => groups[i]!.y > middle === low)
-        .sort((a, b) => a.x - b.x),
-      y = low ? ship.y + ship.h - 32 : ship.y;
+    c = ui.ctx,
+    rows = [
+      groups.filter((g) => g.y <= middle),
+      groups.filter((g) => g.y > middle),
+    ] as const,
+    wide = (row: typeof groups) => row.reduce((s, g) => s + g.w + gap, -gap);
+  // A row that is too long gives the name nearest to the middle to the other one.
+  for (const from of [0, 1] as const)
+    while (wide(rows[from]) > ship.w && rows[from].length > 1) {
+      const row = rows[from],
+        near = row.reduce((a, b) =>
+          Math.abs(b.y - middle) < Math.abs(a.y - middle) ? b : a,
+        );
+      if (wide([...rows[1 - from]!, near]) >= wide(row)) break;
+      row.splice(row.indexOf(near), 1);
+      rows[1 - from]!.push(near);
+    }
+  const places = rows.flatMap((row, low) => {
+    row.sort((a, b) => a.x - b.x);
+    // Still too long: narrower names, on two lines.
+    const fit = Math.min(
+        1,
+        (ship.w - gap * (row.length - 1)) /
+          (wide(row) - gap * (row.length - 1)),
+      ),
+      h = fit < 1 ? 46 : 32,
+      y = low ? ship.y + ship.h - h : ship.y;
     let least = ship.x;
-    const places = row.map((g) => {
-      const x = Math.max(least, g.x - g.w / 2);
-      least = x + g.w + 10;
+    const xs = row.map((g) => {
+      const x = Math.max(least, g.x - (g.w * fit) / 2);
+      least = x + g.w * fit + gap;
       return x;
     });
     let most = ship.x + ship.w;
     for (let i = row.length - 1; i >= 0; i--) {
-      places[i] = Math.min(places[i]!, most - row[i]!.w);
-      most = places[i]! - 10;
+      xs[i] = Math.min(xs[i]!, most - row[i]!.w * fit);
+      most = xs[i]! - gap;
     }
-    row.forEach((g, i) => {
-      const x = places[i]!,
-        from = x + g.w / 2,
-        edge = low ? y : y + 32,
-        level = edge + (low ? -1 : 1) * (8 + (i % 3) * 7);
-      c.strokeStyle = c.fillStyle = g.color;
-      c.lineWidth = 2;
-      for (const [sx, sy] of g.spots) {
-        c.beginPath();
-        c.moveTo(from, edge);
-        c.lineTo(from, level);
-        c.lineTo(sx, level);
-        c.lineTo(sx, sy);
-        c.stroke();
-        c.beginPath();
-        c.arc(sx, sy, 4, 0, 7);
-        c.fill();
-      }
-      fill(ui, { x, y, w: g.w, h: 32 }, mapGround());
-      c.strokeRect(x + 1, y + 1, g.w - 2, 30);
-      say(ui, g.words, from, y + 8, 16, palette.text, {
-        align: "center",
-        width: g.w - 12,
-        least: 11,
-      });
-    });
+    return row.map((g, i) => ({
+      ...g,
+      low: !!low,
+      level: (low ? y : y + h) + (low ? -1 : 1) * (8 + (i % 3) * 7),
+      rect: { x: xs[i]!, y, w: g.w * fit, h },
+    }));
+  });
+  const wires = places.flatMap(({ own, rect, low, level }) =>
+    own.map(({ part, color }) => ({
+      ...{ color, card: rect, low, level },
+      end: placed.spot(part),
+      box: placed.box(part),
+    })),
+  );
+  layWires(wires).forEach((path, i) => {
+    const { color, end } = wires[i]!;
+    c.strokeStyle = c.fillStyle = color;
+    c.lineWidth = 2;
+    c.beginPath();
+    path.forEach(([x, y], n) => (n ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.stroke();
+    c.beginPath();
+    c.arc(...end, 4, 0, 7);
+    c.fill();
+  });
+  for (const { own, words, rect: r } of places) {
+    fill(ui, r, mapGround());
+    c.strokeStyle = own[0]!.color;
+    c.lineWidth = 2;
+    c.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+    const fit = nameLines(ui, words, r.w - 12, r.h > 40 ? 2 : 1, 16),
+      step = Math.round(fit.size * 1.15);
+    fit.lines.forEach((line, i) =>
+      say(
+        ui,
+        line,
+        r.x + r.w / 2,
+        r.y + (r.h - step * fit.lines.length) / 2 + 1 + i * step,
+        fit.size,
+        palette.text,
+        { align: "center" },
+      ),
+    );
   }
 }
 function power(ui: CanvasUI, r: Rect, p: ShipPageInput) {
@@ -887,7 +989,7 @@ function power(ui: CanvasUI, r: Rect, p: ShipPageInput) {
         y += heading(ui, "Battery", s.x, y, s.w);
         y += batteryBlock(ui, p, s.x, y, s.w);
       }
-      const makers = p.ship.parts.filter((q) => q.makesKw > 0);
+      const makers = p.ship.parts.filter((q) => q.makes);
       if (makers.length) {
         y += heading(ui, "What makes power", s.x, y, s.w) + 6;
         for (const kind of kindsOf(makers))

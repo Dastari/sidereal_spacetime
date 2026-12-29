@@ -164,6 +164,15 @@ function outline(
     c.stroke();
   }
 }
+/** The page that was drawn last. */
+const pageOf = (ui: CanvasUI, id: string) =>
+  local(ui, `${id}:page`, () => ({
+    key: "",
+    page: undefined as HTMLCanvasElement | undefined,
+  }));
+/** Gives its memory back. */
+export const forgetShip = (ui: CanvasUI, id: string) =>
+  Object.assign(pageOf(ui, id), { key: "", page: undefined });
 let serial = 0;
 const numbers = new WeakMap<object, number>();
 const numberOf = (it?: object) => {
@@ -192,10 +201,7 @@ export function drawShip(
     [r.w, r.h, ox - r.x, oy - r.y, placed.k],
     lit?.map((l) => [l.part.id, l.color, l.strong, l.part.tone]),
   ]);
-  const kept = local(ui, `${id}:page`, () => ({
-    key: "",
-    page: undefined as HTMLCanvasElement | undefined,
-  }));
+  const kept = pageOf(ui, id);
   if (kept.key !== key) {
     const page = sheet(r.w * sharp, r.h * sharp),
       c = page.getContext("2d")!;
@@ -334,7 +340,11 @@ export interface Wire {
   readonly low: boolean;
   readonly level: number;
 }
-/** The corners of each line. It goes straight to its part, or beside what it would run over: another
+/** How far a line may go beside its part, in steps of 8 points, and what one step costs. Running over
+ * something costs 1. */
+const LANES = 45,
+  LANE_COST = 0.02;
+/** The corners of each line. It goes straight to its part, or round what it would run over: another
  * line, or a part that is not its own. */
 export function layWires(
   wires: readonly Wire[],
@@ -355,23 +365,35 @@ export function layWires(
     const { card, low, level } = wire,
       [x, y] = wire.end,
       top = Math.min(level, y),
-      bottom = Math.max(level, y);
+      bottom = Math.max(level, y),
+      foreign = boxes.filter((_, n) => n !== i),
+      meets = (left: number, right: number, high: number, deep: number) =>
+        foreign.filter(
+          (b) =>
+            right > b.x - 3 &&
+            left < b.x + b.w + 3 &&
+            b.y < deep &&
+            b.y + b.h > high,
+        ).length;
     let best = x,
       least = Infinity;
-    for (let step = 0; step <= 12; step++)
+    for (let step = 0; step <= LANES && step * LANE_COST < least; step++)
       for (const lane of step ? [x + step * 8, x - step * 8] : [x]) {
-        const over = boxes.filter(
-            (b, n) =>
-              n !== i &&
-              lane > b.x - 3 &&
-              lane < b.x + b.w + 3 &&
-              b.y < bottom &&
-              b.y + b.h > top,
-          ).length,
-          along = laid.filter(
-            (l) => Math.abs(l.x - lane) < 7 && l.top < bottom && l.bottom > top,
-          ).length,
-          cost = over + along + step * 0.05;
+        const left = Math.min(lane, x),
+          right = Math.max(lane, x),
+          cost =
+            step * LANE_COST +
+            meets(lane, lane, top, bottom) +
+            // The last piece goes sideways, to the part.
+            (step ? meets(left, right, y - 1, y + 1) : 0) +
+            laid.filter(
+              (l) =>
+                l.x > left - 7 &&
+                l.x < right + 7 &&
+                l.top < bottom &&
+                l.bottom > top &&
+                (Math.abs(l.x - lane) < 7 || (l.top < y && l.bottom > y)),
+            ).length;
         if (cost < least - 1e-6) [best, least] = [lane, cost];
       }
     laid.push({ x: best, top, bottom });

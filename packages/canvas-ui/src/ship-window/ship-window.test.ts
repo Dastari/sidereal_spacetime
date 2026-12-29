@@ -7,7 +7,9 @@ import {
   type ShipWindowPart,
 } from "./model";
 import { partActions } from "./part-panel";
-import type { ShipPageInput } from "./pieces";
+import { newState, type ShipPageInput } from "./pieces";
+import { chosen } from "./systems";
+import { batteryFigure, verdict } from "./tabs";
 
 const part = (
   id: string,
@@ -27,7 +29,6 @@ const part = (
   state: "Works",
   facts: [],
   needsKw: 0,
-  makesKw: 0,
   heatKw: 0,
   coolsKw: 0,
   loud: 0,
@@ -131,6 +132,51 @@ test("buttons only for what this player may and can do; the rest is said in word
   expect(
     does(part("a", { repair: { ...repair, dronesFirst: false } })),
   ).toEqual(["repair", "drones"]);
+});
+
+test("a group that has emptied gives way to the whole ship", () => {
+  const view = { ...newState(), choice: "trouble" as const },
+    at = (tone: ShipWindowPart["tone"], kind = "") =>
+      chosen({
+        view: { ...view, kind },
+        ship: { parts: [part("a", { tone })] },
+      } as unknown as ShipPageInput);
+  expect(at("danger")).toMatchObject({ choice: "trouble", kind: "a" });
+  expect(at("good")).toMatchObject({ choice: "all", whole: true, kinds: [] });
+  // The part that was just repaired stays in the panel.
+  expect(at("good", "a").kind).toBe("a");
+});
+
+test("nobody waits for a reading that the server does not give them", () => {
+  const told = (access: "owner" | "crew" | "pilot", status: string) => {
+    const { title, words } = verdict({
+      ship: {
+        access,
+        makers: { count: 1, kw: 9 },
+        parts: [part("a", { tone: access === "pilot" ? "unknown" : "good" })],
+      },
+      flight: { status, power: { generation: 5, demand: 5, stored: 1 } },
+    } as unknown as ShipPageInput);
+    return `${title}. ${words}`;
+  };
+  expect(told("owner", "pending")).toMatch(/takes a moment/);
+  expect(told("owner", "rejected")).toMatch(/no way to fly/);
+  expect(told("crew", "pending")).toMatch(/for the owner/);
+  expect(told("pilot", "pending")).toMatch(/for the owner/);
+  expect(told("pilot", "pending")).not.toMatch(/All 1 parts work/);
+});
+
+test("a battery that is not empty is never called empty", () => {
+  const said = (holds: number, demand: number, lasts?: string) =>
+    batteryFigure(
+      { share: 0.8, holds, full: 100, flowKw: 0, givesKw: 50, lasts },
+      { demand, generation: 0 } as never,
+      { count: 0, access: "owner" },
+    ).words;
+  expect(said(0, 5)).toMatch(/empty/);
+  expect(said(80, 0)).toMatch(/Nothing on the ship needs power/);
+  expect(said(80, 20, "4 min")).toMatch(/keeps running/);
+  expect(said(80, 90, "1 min")).toMatch(/too little/);
 });
 
 test("a search knows what a part does, and puts what does it before what has to do with it", () => {

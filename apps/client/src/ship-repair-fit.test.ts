@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { prefabById } from "@sidereal/content/prefabs";
+import { prefabCargoGrids } from "@sidereal/content/ship-prefab";
 import { prefabMountObjectId } from "@sidereal/sim/prefab-ship-systems";
 import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
 import {
@@ -26,6 +27,10 @@ function makeDb(tables: Record<string, unknown[]>) {
   ) as DbConnection["db"];
 }
 
+const doc = prefabById("fed.s.wren")!,
+  hauler = prefabById("fed.m.wayfarer-plan")!;
+const [gridX, gridY] = prefabCargoGrids(hauler, 0)[0]!.rect;
+
 test("hullDamageDirectoryEntries checks reach + patch kit count across bag, bay, and crates", async () => {
   const calls: [string, Record<string, unknown>][] = [];
   const db = makeDb({
@@ -45,7 +50,13 @@ test("hullDamageDirectoryEntries checks reach + patch kit count across bag, bay,
       },
     ],
     ownRepairBays: [{ deviceId: "bay-1", shipId: "ship-1", patches: 1 }],
-    ownShipCargoContainers: [{ id: "crate-1", shipId: "ship-1" }],
+    ownShips: [{ id: "ship-1" }],
+    ownShipCargoContainers: [
+      {
+        ...{ id: "crate-1", shipId: "ship-1", deckId: "d", sizeClass: "cargo-crate-half" },
+        ...{ x: gridX, y: gridY, quarterTurns: 0, sealed: false },
+      },
+    ],
     ownReachableCargoItems: [
       {
         id: "crate-kit",
@@ -92,8 +103,9 @@ test("hullDamageDirectoryEntries checks reach + patch kit count across bag, bay,
     ],
   });
 
-  const doc = prefabById("fed.s.wren")!;
-  expect(availablePatchKits(db, "ship-1")).toBe(3);
+  // As on the server: a crate counts only on a cargo grid, and the first Wren has none.
+  expect(availablePatchKits(db, "ship-1", hauler)).toBe(3);
+  expect(availablePatchKits(db, "ship-1", doc)).toBe(2);
   const entries = hullDamageDirectoryEntries(db, "ship-1", doc);
   expect(entries).toHaveLength(3);
   // Plain-word names by nearest room + side, numbered only when two read the same.
@@ -105,7 +117,7 @@ test("hullDamageDirectoryEntries checks reach + patch kit count across bag, bay,
   expect(entries[0]?.details).toEqual([]);
   expect(entries[0]?.hullRepair?.inReach).toBe(true);
   expect(entries[0]?.hullRepair?.refusal).toBeUndefined();
-  expect(entries[0]?.hullRepair?.materialNote).toBe("1 PATCH KIT · YOU HAVE 3");
+  expect(entries[0]?.hullRepair?.materialNote).toBe("1 PATCH KIT · YOU HAVE 2");
   expect(entries[2]?.hullRepair?.inReach).toBe(false);
   expect(entries[2]?.hullRepair?.refusal).toMatch(/4\.0 m/);
 
