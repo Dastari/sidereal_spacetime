@@ -14,20 +14,29 @@ import type {
 } from "@sidereal/content/station-plan";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import {
-  createStationGeometry,
+  createStationGeometryCore,
   STATION_PALETTE_COLUMNS,
   STATION_PALETTE_ROWS,
   STATION_SLOTS,
   STATION_TABLE_ROWS,
   type PackedStationMesh,
-  type StationGeometry,
+  type StationGeometryBase,
+  type StationGeometryCore,
   type StationSink,
   type StationSlot,
-} from "./geometry";
-import { lightOf } from "../compact-geometry";
-import { unpackLight } from "../packed-light";
+} from "./geometry-core";
+import { unpackLight } from "./packed-light-math";
 import { ROOF_DROP_M } from "./layout";
 import { STATION_OUTSIDE_ROW, stationWingRow } from "./paint-tables";
+
+/** WebGL / Babylon `VertexBuffer.UNSIGNED_BYTE` constant (avoids importing `@babylonjs/core` into workers). */
+const UNSIGNED_BYTE = 5121;
+function readMeshLight(mesh: Mesh) {
+  const colors = mesh.getVerticesData("color");
+  return colors && mesh.getVertexBuffer("color")?.type === UNSIGNED_BYTE
+    ? unpackLight(colors)
+    : colors;
+}
 
 /** Samples of the roof stand this far apart, metres. */
 const SAMPLE_M = 0.5;
@@ -289,7 +298,7 @@ function measure({ station, meshes, paint }: FarViewSource) {
   function* read({ mesh, at }: FarViewSource["meshes"][number]) {
     const positions = mesh.getVerticesData("position"),
       paints = mesh.getVerticesData("uv2"),
-      tints = lightOf(mesh),
+      tints = readMeshLight(mesh),
       indices = mesh.getIndices();
     if (!positions || !paints || !tints || !indices) return;
     yield* readRaw(positions, paints, tints, indices, at.m);
@@ -449,10 +458,15 @@ function strips({ columns, rows, cells }: Field) {
 }
 
 /** Hands back control between its parts, so it can be spread over frames. */
-export function* stationFarView(
+export function* stationFarView<
+  T extends StationGeometryBase = StationGeometryCore,
+>(
   source: FarViewSource,
   /** Simple stand-ins for what stands on the outside as a mesh of its own. */
-  standIns?: (sink: StationGeometry, plan: StationPlan) => void,
+  standIns?: (sink: T, plan: StationPlan) => void,
+  makeGeometry: (
+    palette: number,
+  ) => T = createStationGeometryCore as unknown as (palette: number) => T,
 ) {
   const { station, meshes, packed, roofs, paint } = source,
     seenFromAbove = measure(source);
@@ -566,7 +580,7 @@ export function* stationFarView(
   }
   yield;
 
-  const far = createStationGeometry(STATION_OUTSIDE_ROW);
+  const far = makeGeometry(STATION_OUTSIDE_ROW);
   // They come first and get their light alone: the colours of the plates are measured with the light on them.
   standIns?.(far, station.plan);
   const quad = (
@@ -728,7 +742,7 @@ export function buildQuickStationFar(
   dirty = false,
 ): PackedStationMesh | undefined {
   const { plan } = station;
-  const far = createStationGeometry(STATION_OUTSIDE_ROW);
+  const far = createStationGeometryCore(STATION_OUTSIDE_ROW);
   const turn = (wing: string) => {
     const found = plan.wings.find(({ id }) => id === wing)!;
     return { origin: found.origin, angle: (found.angleDeg * Math.PI) / 180 };

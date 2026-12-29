@@ -16,8 +16,7 @@ import {
   hasPackedLight,
   pointsOf,
 } from "../compact-geometry";
-import type { PackedStationMesh } from "./geometry";
-import { sortTiltIndices } from "./tilt";
+export { joinPackedMeshes } from "./geometry-core";
 
 const KINDS = [
   ["positions", 3],
@@ -140,61 +139,4 @@ export function* joinedMesh(
   else data.applyToMesh((mesh = new Mesh(name, scene)));
   mesh.isPickable = false;
   return mesh;
-}
-
-/** Joins pre-packed station meshes that share the same parent frame (identity transform) in a worker. */
-export function joinPackedMeshes(
-  parts: readonly PackedStationMesh[],
-  tilt = true,
-): PackedStationMesh | undefined {
-  let points = 0,
-    corners = 0;
-  for (const part of parts) {
-    points += part.positions.length / 3;
-    corners += part.indices.length;
-  }
-  if (!corners) return undefined;
-  const positions = new Float32Array(points * 3),
-    normals = new Int16Array(points * 4),
-    uvs2 = new Uint16Array(points * 2),
-    packedLight = new Uint8Array(points * 4),
-    indices =
-      points < 65_536 ? new Uint16Array(corners) : new Uint32Array(corners);
-  let point = 0,
-    corner = 0;
-  const min: [number, number, number] = [Infinity, Infinity, Infinity],
-    max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  for (const part of parts) {
-    const count = part.positions.length / 3;
-    positions.set(part.positions, point * 3);
-    normals.set(part.normals, point * 4);
-    uvs2.set(part.uvs2, point * 2);
-    packedLight.set(part.packedLight, point * 4);
-    for (let k = 0; k < 3; k++) {
-      if (part.min[k]! < min[k]!) min[k] = part.min[k]!;
-      if (part.max[k]! > max[k]!) max[k] = part.max[k]!;
-    }
-    for (let i = 0; i < part.indices.length; i++)
-      indices[corner++] = point + part.indices[i]!;
-    point += count;
-  }
-  let outIndices: Uint16Array | Uint32Array = indices;
-  let tiltEnds: Uint32Array | undefined;
-  if (tilt) {
-    const sorted = sortTiltIndices(positions, outIndices);
-    if (sorted) {
-      outIndices = sorted.indices;
-      tiltEnds = sorted.ends;
-    }
-  }
-  return {
-    positions,
-    normals,
-    uvs2,
-    packedLight,
-    indices: outIndices,
-    ...(tiltEnds && { tiltEnds }),
-    min,
-    max,
-  };
 }

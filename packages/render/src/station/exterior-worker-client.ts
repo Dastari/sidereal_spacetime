@@ -1,7 +1,8 @@
 /**
  * Main-thread client for `exterior-worker.ts`: keeps a single shared module
  * worker per scene/manager, routes 3-stage responses (`quickFar`, `near`, `far`),
- * supports cancellation, and falls back gracefully when Workers are absent.
+ * enforces a progress timeout so a silent/hung worker triggers main-thread
+ * fallback, supports cancellation, and falls back gracefully when Workers are absent.
  */
 import type {
   ExteriorFarResult,
@@ -11,6 +12,9 @@ import type {
   ExteriorWorkerRequest,
 } from "./exterior-build";
 
+/** Maximum time without any progress message for an active build before terminating the worker. */
+export const WORKER_STALL_TIMEOUT_MS = 10_000;
+
 export interface ExteriorWorkerCallbacks {
   onQuickFar(data: ExteriorQuickFarResult): void;
   onNear(data: ExteriorNearResult): void;
@@ -18,50 +22,95 @@ export interface ExteriorWorkerCallbacks {
   onError(message: string): void;
 }
 
-export function createExteriorWorkerClient() {
+export interface ExteriorWorkerClientOptions {
+  /** Custom worker factory for tests. */
+  createWorker?: () => Worker;
+  /** Milliseconds without progress before marking the worker broken and falling back. */
+  timeoutMs?: number;
+}
+
+interface ActiveBuild {
+  callbacks: ExteriorWorkerCallbacks;
+  timer?: ReturnType<typeof setTimeout>;
+  lastProgressMs: number;
+}
+
+export function createExteriorWorkerClient(
+  options: ExteriorWorkerClientOptions = {},
+) {
+  const timeoutMs = options.timeoutMs ?? WORKER_STALL_TIMEOUT_MS;
+  const makeWorker =
+    options.createWorker ??
+    (() =>
+      new Worker(new URL("./exterior-worker.ts", import.meta.url), {
+        type: "module",
+      }));
   let worker: Worker | undefined;
-  let broken = typeof Worker === "undefined";
+  let broken = !options.createWorker && typeof Worker === "undefined";
   let nextId = 0;
   let disposed = false;
-  const active = new Map<number, ExteriorWorkerCallbacks>();
+  const active = new Map<number, ActiveBuild>();
+
+  function clearTimer(entry: ActiveBuild) {
+    if (entry.timer !== undefined) {
+      clearTimeout(entry.timer);
+      entry.timer = undefined;
+    }
+  }
 
   function failAll(reason: string) {
     const pending = [...active.values()];
     active.clear();
-    for (const cb of pending) cb.onError(reason);
+    for (const entry of pending) clearTimer(entry);
+    for (const entry of pending) entry.callbacks.onError(reason);
+  }
+
+  function failBroken(reason: string) {
+    broken = true;
+    worker?.terminate();
+    worker = undefined;
+    failAll(reason);
+  }
+
+  function armTimer(id: number, entry: ActiveBuild) {
+    clearTimer(entry);
+    entry.lastProgressMs = performance.now();
+    if (timeoutMs <= 0 || !Number.isFinite(timeoutMs)) return;
+    entry.timer = setTimeout(() => {
+      if (disposed || !active.has(id)) return;
+      failBroken("Station exterior worker timed out without progress");
+    }, timeoutMs);
   }
 
   function ensureWorker(): Worker | undefined {
     if (disposed || broken) return undefined;
     if (worker) return worker;
     try {
-      worker = new Worker(new URL("./exterior-worker.ts", import.meta.url), {
-        type: "module",
-      });
+      worker = makeWorker();
       worker.onmessage = ({ data }: MessageEvent<ExteriorWorkerMessage>) => {
-        const cb = active.get(data.id);
-        if (!cb) return;
-        if (data.kind === "quickFar") cb.onQuickFar(data.data);
-        else if (data.kind === "near") cb.onNear(data.data);
-        else if (data.kind === "far") {
+        const entry = active.get(data.id);
+        if (!entry) return;
+        if (data.kind === "quickFar") {
+          armTimer(data.id, entry);
+          entry.callbacks.onQuickFar(data.data);
+        } else if (data.kind === "near") {
+          armTimer(data.id, entry);
+          entry.callbacks.onNear(data.data);
+        } else if (data.kind === "far") {
+          clearTimer(entry);
           active.delete(data.id);
-          cb.onFar(data.data);
+          entry.callbacks.onFar(data.data);
         } else if (data.kind === "error") {
+          clearTimer(entry);
           active.delete(data.id);
-          cb.onError(data.message);
+          entry.callbacks.onError(data.message);
         }
       };
       worker.onerror = (ev) => {
-        broken = true;
-        worker?.terminate();
-        worker = undefined;
-        failAll(ev.message || "Station exterior worker error");
+        failBroken(ev.message || "Station exterior worker error");
       };
       worker.onmessageerror = () => {
-        broken = true;
-        worker?.terminate();
-        worker = undefined;
-        failAll("Station exterior worker message error");
+        failBroken("Station exterior worker message error");
       };
       return worker;
     } catch {
@@ -74,6 +123,17 @@ export function createExteriorWorkerClient() {
     get available() {
       return !disposed && !broken;
     },
+    /** Checks active builds against `nowMs` so stalled workers fail over even when timers are throttled or simulated. */
+    checkStalls(nowMs = performance.now()) {
+      if (disposed || broken || timeoutMs <= 0 || !Number.isFinite(timeoutMs))
+        return;
+      for (const entry of active.values()) {
+        if (nowMs - entry.lastProgressMs >= timeoutMs) {
+          failBroken("Station exterior worker timed out without progress");
+          return;
+        }
+      }
+    },
     start(
       request: Omit<ExteriorWorkerRequest, "id">,
       callbacks: ExteriorWorkerCallbacks,
@@ -81,15 +141,39 @@ export function createExteriorWorkerClient() {
       const w = ensureWorker();
       if (!w) return undefined;
       const id = ++nextId;
-      active.set(id, callbacks);
-      w.postMessage({ kind: "build", request: { ...request, id } });
+      const entry: ActiveBuild = {
+        callbacks,
+        lastProgressMs: performance.now(),
+      };
+      active.set(id, entry);
+      armTimer(id, entry);
+      try {
+        w.postMessage({ kind: "build", request: { ...request, id } });
+      } catch (err) {
+        clearTimer(entry);
+        active.delete(id);
+        failBroken(
+          err instanceof Error
+            ? err.message
+            : "Station exterior worker postMessage failed",
+        );
+        return undefined;
+      }
       return () => {
-        if (!active.delete(id)) return;
-        worker?.postMessage({ kind: "cancel", id });
+        const cur = active.get(id);
+        if (!cur) return;
+        clearTimer(cur);
+        active.delete(id);
+        try {
+          worker?.postMessage({ kind: "cancel", id });
+        } catch {
+          // Worker already broken or terminated; ignore cancel send failures.
+        }
       };
     },
     dispose() {
       disposed = true;
+      for (const entry of active.values()) clearTimer(entry);
       active.clear();
       worker?.terminate();
       worker = undefined;

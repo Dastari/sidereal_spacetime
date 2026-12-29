@@ -19,27 +19,28 @@ import {
   compileStation,
   pinnedStationPlan,
   rectsWithout,
+  registerStationPlanDocument,
   type CompiledStation,
   type CompiledStationRoom,
   type StationWall,
 } from "@sidereal/sim/station-structure";
 import type { StationKitPaint } from "../station-kit/paints";
+import { finishSteps } from "../steps";
 import {
-  createStationGeometry,
-  finishSteps,
+  createStationGeometryCore as createStationGeometry,
+  joinPackedMeshes,
   OUTSIDE_PART_M,
   type PackedStationMesh,
-  type StationGeometry,
+  type StationGeometryCore as StationGeometry,
   type StationSink,
-} from "./geometry";
+} from "./geometry-core";
 import {
   buildQuickStationFar,
   stationFarView,
   type PackedFarMesh,
 } from "./far-view";
 import { stationFronts } from "./facades";
-import { stationGlowCards } from "./glow-cards";
-import { joinPackedMeshes } from "./joined";
+import { stationGlowCards } from "./glow-cards-core";
 import { ROOF_DROP_M, stationRoomStyle, stationSeed } from "./layout";
 import { approachFront, padRooms } from "./pad-fronts";
 import {
@@ -49,7 +50,7 @@ import {
 } from "./paint-tables";
 import type { StationPieceSet } from "./pieces";
 import { stationRoofBatteries, stationRoofFields } from "./roof-fields";
-import { drawScenery, WORN_LIGHT } from "./scenery";
+import { drawScenery, WORN_LIGHT } from "./scenery-draw";
 
 export interface StationRoof {
   room: CompiledStationRoom;
@@ -96,9 +97,12 @@ export function stationRoofs(station: CompiledStation): StationRoof[] {
 /** What is installed on the roofs, each on its own whole tiles: shield emitters,
  * radiators, solar panels, aerials. Guns are drawn by themselves. */
 export const stationRoofItems = (
-  plan: Pick<StationPlan, "id" | "revision">,
+  plan: Pick<StationPlan, "id" | "revision" | "baseRevision">,
 ): StationRoofItem[] =>
-  (stationServicesOf(plan.id, plan.revision)?.equipment ?? []).flatMap(
+  (
+    stationServicesOf(plan.id, plan.revision, plan.baseRevision)?.equipment ??
+    []
+  ).flatMap(
     ({ component, mount, arm, room, at, quarterTurns, size: [w, d] }) => {
       if (mount !== "roof" || arm) return [];
       const [width, depth] = quarterTurns % 2 ? [d, w] : [w, d];
@@ -217,6 +221,8 @@ export interface ExteriorNearResult {
   radius: number;
   worn: boolean;
   hasCargoRooms: boolean;
+  /** Outside furnish GLB URLs that failed to load (e.g. transient 503) so `askAgain` can retry. */
+  missingFurnish?: string[];
 }
 
 export interface ExteriorFarResult {
@@ -246,6 +252,7 @@ export type ExteriorWorkerMessage =
 export function compileForWorker(
   req: ExteriorWorkerRequest,
 ): CompiledStation | undefined {
+  if (req.customPlan) registerStationPlanDocument(req.customPlan);
   const doc = req.customPlan ?? pinnedStationPlan(req.planId, req.planRevision);
   if (!doc) return undefined;
   let station = compileStation(doc.plan, doc.furnish);

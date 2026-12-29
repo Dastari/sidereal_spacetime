@@ -24,8 +24,13 @@ export function createStationRock(
 ) {
   const works = worksPlan(plan);
   if (!works) return;
-  const material = rockMaterial(scene),
+  let builder: ReturnType<typeof createRockBuilder>;
+  try {
     builder = createRockBuilder();
+  } catch {
+    return;
+  }
+  const material = rockMaterial(scene);
   fadeableMaterial(material);
   // Where a sharp edge folds the skin over one would look through it into the dark. Every corner knows
   // where the open side is, so both sides of a face have the same light.
@@ -46,32 +51,38 @@ export function createStationRock(
     news = true;
     return mesh;
   };
-  builder.build(
-    { kind: "works", works, step: FAR_STEP_M, drift: [] },
-    () => 0,
-    ([body]) => {
-      far = take(body, parent);
-      if (far) far.name = "station-exterior:rock:far";
-      show();
-    },
-  );
-  builder.build(
-    {
-      ...{ kind: "works", works, step: NEAR_STEP_M },
-      drift: (drift?.groups ?? []).map(({ middle, stones }) => ({
-        middle,
-        stones,
-      })),
-    },
-    () => 1,
-    ([body, ...loose]) => {
-      near = take(body, parent);
-      if (near) near.name = "station-exterior:rock";
-      loose.forEach((rock, i) => take(rock, drift!.groups[i]!.node));
-      show();
-      builder.dispose();
-    },
-  );
+  try {
+    builder.build(
+      { kind: "works", works, step: FAR_STEP_M, drift: [] },
+      () => 0,
+      ([body]) => {
+        far = take(body, parent);
+        if (far) far.name = "station-exterior:rock:far";
+        show();
+      },
+    );
+    builder.build(
+      {
+        ...{ kind: "works", works, step: NEAR_STEP_M },
+        drift: (drift?.groups ?? []).map(({ middle, stones }) => ({
+          middle,
+          stones,
+        })),
+      },
+      () => 1,
+      ([body, ...loose]) => {
+        near = take(body, parent);
+        if (near) near.name = "station-exterior:rock";
+        loose.forEach((rock, i) => take(rock, drift!.groups[i]!.node));
+        show();
+        builder.dispose();
+      },
+    );
+  } catch {
+    builder.dispose();
+    material.dispose();
+    return;
+  }
   return {
     /** True once after some of it has come. */
     show(next: { far: boolean; hidden: boolean }) {
