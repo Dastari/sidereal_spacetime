@@ -15,6 +15,7 @@ import "@babylonjs/core/ShadersWGSL/default.fragment";
 import {
   createDefineCache,
   definesThatMatter,
+  pbrWGSLDefines,
   NEVER_READ,
   ONLY_WITH,
 } from "./shader-defines";
@@ -164,4 +165,34 @@ test("repeated raw defines are sorted once, including empty results, until evict
   expect(normalize(b)).toBe(text(["NORMAL", "PBR", "UV1"]));
   expect(normalize(blank)).toBe("");
   expect(calls).toEqual([blank, a, b, blank]);
+});
+
+test("only opaque PBR WGSL shares the over-alpha switches", () => {
+  const over = ["SPECULAROVERALPHA", "RADIANCEOVERALPHA"];
+  const lit = [
+    "PBR",
+    "NORMAL",
+    "SPECULARTERM",
+    "REFLECTION",
+    "LIGHT0",
+    "DIRLIGHT0",
+  ];
+  for (const list of [lit, [...lit, "ALPHATEST"]]) {
+    expect(shader("pbr", true, [...list, ...over])).toEqual(
+      shader("pbr", true, list),
+    );
+    expect(pbrWGSLDefines(text([...list, ...over]))).toBe(
+      pbrWGSLDefines(text(list)),
+    );
+    expect(definesThatMatter(text([...list, ...over]))).not.toBe(
+      definesThatMatter(text(list)),
+    );
+  }
+  const blend = [...lit, "ALPHABLEND"];
+  expect(shader("pbr", true, [...blend, ...over])).not.toEqual(
+    shader("pbr", true, blend),
+  );
+  expect(pbrWGSLDefines(text([...blend, ...over]))).toBe(
+    definesThatMatter(text([...blend, ...over])),
+  );
 });

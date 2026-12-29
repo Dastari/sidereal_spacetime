@@ -587,6 +587,7 @@ export function withoutPenetratedObstacles(
   position: Point,
   radiusM: number,
 ): DeckCollisionFrame {
+  if (!frame.obstacles.length) return frame;
   const touching = (o: DeckObstacle) =>
     inside(position, o.vertices) ||
     o.vertices.some(

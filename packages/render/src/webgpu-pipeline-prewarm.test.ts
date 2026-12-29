@@ -6,6 +6,7 @@ import {
 } from "./jump-pipelines";
 import { createJumpSky } from "./environment/hyperspace";
 import { createJumpWaves } from "./environment/jump-wave-pass";
+import { keepShaders } from "./shader-keeping";
 import { createIsolatedPipelinesAsync } from "./webgpu-pipeline-prewarm-mrt";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
@@ -1732,3 +1733,59 @@ it("re-enqueues a glowing own-material mesh in enqueueFirstView when its compile
     engine.dispose();
   }
 });
+
+it("warms the folded arrival while leaving the walking pose and shader bound", async () => {
+  vi.spyOn(BaseTexture.prototype, "isReady").mockReturnValue(true);
+  vi.spyOn(BaseTexture.prototype, "isReadyOrNotBlocking").mockReturnValue(true);
+  const harness = await createWebGPUShaderHarness();
+  keepShaders(harness.engine);
+  const scene = new Scene(harness.engine);
+  scene.environmentBRDFTexture = new BaseTexture(scene);
+  const camera = new ArcRotateCamera("cam", 0.4, 1, 20, Vector3.Zero(), scene);
+  const prewarm = createWebGPUPipelinePrewarm(scene);
+  try {
+    const mesh = CreateBox("crew", {}, scene);
+    const material = new PBRMaterial("crew", scene);
+    mesh.material = material;
+    await material.forceCompilationAsync(mesh);
+    const engine = harness.engine;
+    const previous = engine.currentRenderPassId;
+    engine.currentRenderPassId = camera.renderPassId;
+    expect(mesh.isReady(true)).toBe(true);
+    const walking = mesh.subMeshes[0]!.effect;
+    expect(walking?.defines).not.toContain("#define NONUNIFORMSCALING");
+    engine.currentRenderPassId = previous;
+    expect(prewarm.enqueueArrival([mesh])).toBe(1);
+    expect(prewarm.enqueueArrival([mesh])).toBe(0);
+    await vi.waitFor(() => {
+      prewarm.stepLoading();
+      expect(prewarm.pendingForTag("first-view").total).toBe(0);
+    });
+    expect(engine.currentRenderPassId).toBe(previous);
+    engine.currentRenderPassId = camera.renderPassId;
+    expect(mesh.scaling.y).toBe(1);
+    expect(mesh.nonUniformScaling).toBe(false);
+    expect(mesh.subMeshes[0]!.effect).toBe(walking);
+    mesh.scaling.y = 0.25;
+    scene.incrementRenderId();
+    expect(mesh.isReady(true)).toBe(true);
+    expect(mesh.subMeshes[0]!.effect?.defines).toContain(
+      "#define NONUNIFORMSCALING",
+    );
+    const built = buildMeshPipelineOptions(
+      scene,
+      mesh,
+      resolveScenePassTarget(scene),
+    );
+    expect(built.status).toBe("ready");
+    if (built.status === "ready")
+      expect(
+        harness.engine.createRenderPipelineAsync(built.entries),
+      ).toHaveLength(0);
+    expect(harness.failures).toEqual([]);
+  } finally {
+    prewarm.dispose();
+    scene.dispose();
+    harness.dispose();
+  }
+}, 60_000);

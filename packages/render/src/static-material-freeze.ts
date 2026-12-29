@@ -1,7 +1,13 @@
+import { AbstractEngine } from "@babylonjs/core/Engines/abstractEngine";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { Node } from "@babylonjs/core/node";
+import type { Observable, Observer } from "@babylonjs/core/Misc/observable";
 import type { Scene } from "@babylonjs/core/scene";
 import { Material } from "@babylonjs/core/Materials/material";
+import { MaterialFlags } from "@babylonjs/core/Materials/materialFlags";
+import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
+import { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { DrawWrapper } from "@babylonjs/core/Materials/drawWrapper";
 import type { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -9,6 +15,7 @@ import { PBRBaseMaterial } from "@babylonjs/core/Materials/PBR/pbrBaseMaterial";
 import type { Light } from "@babylonjs/core/Lights/light";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { MaterialUseScan } from "./draw-mesh-candidates";
+import { pbrLightRevision } from "./pbr-light-budget";
 
 const staticRoles = new Set([
   "hull",
@@ -63,6 +70,890 @@ function effectiveLightCount(length: number, cap: number | undefined): number {
 
 const stockStdTextures = StandardMaterial.prototype.getActiveTextures;
 const stockPbrTextures = PBRBaseMaterial.prototype.getActiveTextures;
+const stockPbrBind = PBRBaseMaterial.prototype.bindForSubMesh;
+const stockPluginBind = MaterialPluginBase.prototype.bindForSubMesh;
+
+/** Exact Babylon version whose WebGPU leftOver UBO and PBRBaseMaterial bind
+ * internals the frozen-material fast path is verified against. */
+export const WEBGPU_FROZEN_PBR_BABYLON_VERSION = "9.40.0";
+
+const LIGHT_UBOS = Array.from({ length: 8 }, (_, i) => `Light${i}`);
+const LIGHT_MATS = Array.from({ length: 8 }, (_, i) => `lightMatrix${i}`);
+const SHADOW_TEXS = Array.from({ length: 8 }, (_, i) => `shadowTexture${i}`);
+const SAFE_STATIC_PLUGINS = new Set([
+  "PBRClearCoatConfiguration",
+  "PBRAnisotropicConfiguration",
+  "PBRBRDFConfiguration",
+  "PBRSheenConfiguration",
+  "PBRIridescenceConfiguration",
+  "DetailMapConfiguration",
+  "ShipLamps",
+  "ShipFinishes",
+  "ShipSkin",
+]);
+
+/** URL switch (?frozenBinds=0) to compare WebGPU frozen-bind fast path off vs on. */
+export function frozenBindsEnabled(
+  search: string | undefined = globalThis.location?.search,
+): boolean {
+  return !search || new URLSearchParams(search).get("frozenBinds") !== "0";
+}
+
+/** Verifies Babylon's version and patched internal methods match our expectations.
+ * Tested loudly so a Babylon upgrade cannot silently break the fast path. */
+export function verifyBabylon940FrozenBindContract(
+  version: string = AbstractEngine.Version,
+): boolean {
+  if (version !== WEBGPU_FROZEN_PBR_BABYLON_VERSION) return false;
+  const uboFn = (
+    UniformBuffer.prototype as unknown as { _updateOwnerKeyed?: unknown }
+  )._updateOwnerKeyed;
+  const bindFn = PBRBaseMaterial.prototype.bindForSubMesh;
+  const afterFn = (Material.prototype as unknown as { _afterBind?: unknown })
+    ._afterBind;
+  if (
+    typeof uboFn !== "function" ||
+    typeof bindFn !== "function" ||
+    typeof afterFn !== "function"
+  )
+    return false;
+  const uboSrc = Function.prototype.toString.call(uboFn);
+  const bindSrc = Function.prototype.toString.call(bindFn);
+  const afterSrc = Function.prototype.toString.call(afterFn);
+  return (
+    uboSrc.includes("_slotByOwner") &&
+    uboSrc.includes("_slotFrameId") &&
+    uboSrc.includes("_dataGeneration") &&
+    uboSrc.includes("_buffersEqual") &&
+    bindSrc.includes(".useUbo") &&
+    bindSrc.includes(".isFrozen") &&
+    bindSrc.includes("._forceRebindOnNextCall") &&
+    bindSrc.includes("._afterBind") &&
+    afterSrc.includes("._needToBindSceneUbo") &&
+    afterSrc.includes("._cachedMaterial")
+  );
+}
+
+export function isBabylon940WebGpuFastPathSupported(
+  engine: unknown,
+  version: string = AbstractEngine.Version,
+  search: string | undefined = globalThis.location?.search,
+): boolean {
+  const eng = engine as {
+    isWebGPU?: boolean;
+    _useOwnerKeyedUniformBufferSlots?: boolean;
+  } | null;
+  return (
+    frozenBindsEnabled(search) &&
+    !!eng?.isWebGPU &&
+    eng._useOwnerKeyedUniformBufferSlots === true &&
+    verifyBabylon940FrozenBindContract(version)
+  );
+}
+
+type FastUbo = {
+  _noUBO: boolean;
+  _trackUBOsInFrame: boolean;
+  _buffer: unknown;
+  _bufferIndex: number;
+  _buffers: [unknown, Float32Array | undefined][];
+  _bufferData: Float32Array;
+  _slotByOwner: WeakMap<object, number>;
+  _slotFrameId: number[];
+  _currentFrameId: number;
+  _dataGeneration: number;
+  _needSync: boolean;
+  _createBufferOnWrite: boolean;
+  _bufferUpdatedLastFrame: boolean;
+  _uniformLocations: Record<string, number | undefined>;
+  _engine: {
+    frameId: number;
+    updateUniformBuffer(b: unknown, d: Float32Array): void;
+  };
+  bindUniformBuffer(): void;
+  _checkNewFrame(): void;
+  _updateOwnerKeyed(owner: object): void;
+};
+type FastDrawCtx = {
+  buffers: Record<string, unknown>;
+  setBuffer(n: string, b: unknown): void;
+};
+type FastMatCtx = {
+  isDirty: boolean;
+  forceBindGroupCreation: boolean;
+  updateId: number;
+  textures: Record<string, { uniqueId: number } | undefined>;
+};
+type FastLight = {
+  shadowEnabled: boolean;
+  getTypeID(): number;
+  getShadowGenerator(cam?: unknown): unknown;
+  needCube?: () => boolean;
+  _renderId?: number;
+  _lastUseSpecular?: boolean;
+  _uniformBuffer?: { useUbo?: boolean; getBuffer(): unknown };
+  projectionTexture?: unknown;
+  iesProfileTexture?: unknown;
+  _bindLight(i: number, s: Scene, e: unknown, spec: boolean, sh: boolean): void;
+};
+type PbrMatInternal = {
+  _forceGLSL?: boolean;
+  _useUBO?: boolean;
+  _uniformBuffer?: { _noUBO?: boolean };
+  _vertexPullingMetadata?: unknown;
+  _materialContext?: FastMatCtx;
+  _activeEffect?: unknown;
+  _needToBindSceneUbo?: boolean;
+  _disableLighting?: boolean;
+  _maxSimultaneousLights?: number;
+  _reflectionTexture?: {
+    getReflectionTextureMatrix?: () => { updateFlag: number };
+    level?: number;
+    sphericalPolynomial?: unknown;
+    irradianceTexture?: unknown;
+    getSize?: () => { width: number };
+  } | null;
+  _imageProcessingConfiguration?: {
+    exposure: number;
+    contrast: number;
+    vignetteEnabled: boolean;
+    ditheringEnabled: boolean;
+    colorCurvesEnabled: boolean;
+    colorGradingEnabled: boolean;
+    whiteBalanceEnabled: boolean;
+    colorCurves?: {
+      _dirty?: boolean;
+      _globalHue: number;
+      _globalDensity: number;
+      _globalSaturation: number;
+      _globalExposure: number;
+      _highlightsHue: number;
+      _highlightsDensity: number;
+      _highlightsSaturation: number;
+      _highlightsExposure: number;
+      _midtonesHue: number;
+      _midtonesDensity: number;
+      _midtonesSaturation: number;
+      _midtonesExposure: number;
+      _shadowsHue: number;
+      _shadowsDensity: number;
+      _shadowsSaturation: number;
+      _shadowsExposure: number;
+    } | null;
+  };
+  _onBindObservable?: { hasObservers(): boolean };
+  subSurface?: {
+    _isRefractionEnabled?: boolean;
+    _isTranslucencyEnabled?: boolean;
+    _isScatteringEnabled?: boolean;
+  };
+  pluginManager?: { _plugins?: unknown[] };
+  _afterBind(m: Mesh, e: unknown, s: SubMesh): void;
+};
+type LivePlugins = {
+  cb: {
+    controls: {
+      state?: string;
+      supply?: number;
+      darkRooms?: number;
+      low?: readonly number[];
+      unlit?: number;
+      display?: number;
+    };
+    warm: readonly number[];
+    cool: readonly number[];
+  } | null;
+  pc: { finish?: { floor: number; wall: number; wear: number } } | null;
+  pp: {
+    getPattern?(): { a: readonly number[]; b: readonly number[] } | undefined;
+  } | null;
+  len: number;
+};
+
+const tmpVals: number[] = [];
+const tmpRefs: unknown[] = [];
+
+function isValidLeftOver(ubo: unknown): ubo is FastUbo {
+  const u = ubo as Partial<FastUbo> | null | undefined;
+  return !!(
+    u &&
+    u._noUBO === false &&
+    u._trackUBOsInFrame === true &&
+    u._slotByOwner instanceof WeakMap &&
+    Array.isArray(u._buffers) &&
+    Array.isArray(u._slotFrameId) &&
+    u._bufferData instanceof Float32Array &&
+    typeof u._dataGeneration === "number" &&
+    typeof u._checkNewFrame === "function" &&
+    typeof u.bindUniformBuffer === "function" &&
+    typeof u._updateOwnerKeyed === "function" &&
+    u._uniformLocations &&
+    u._buffer
+  );
+}
+
+function inspectPbrPlugins(material: PBRBaseMaterial): LivePlugins | null {
+  const plugins = (
+    material.pluginManager as {
+      _plugins?: {
+        getClassName(): string;
+        registerForExtraEvents?: boolean;
+        bindForSubMesh?: unknown;
+      }[];
+    }
+  )?._plugins;
+  if (!plugins?.length) return { cb: null, pc: null, pp: null, len: 0 };
+  let cb: LivePlugins["cb"] = null,
+    pc: LivePlugins["pc"] = null,
+    pp: LivePlugins["pp"] = null;
+  for (const p of plugins) {
+    const name = p.getClassName();
+    if (
+      (p.bindForSubMesh === stockPluginBind && !p.registerForExtraEvents) ||
+      SAFE_STATIC_PLUGINS.has(name) ||
+      name === "SeePlayer"
+    ) {
+      if (p.registerForExtraEvents) return null;
+    } else if (name === "PBRSubSurfaceConfiguration") {
+      const ss = p as unknown as {
+        _isRefractionEnabled?: boolean;
+        _isTranslucencyEnabled?: boolean;
+        _isScatteringEnabled?: boolean;
+      };
+      if (
+        ss._isRefractionEnabled ||
+        ss._isTranslucencyEnabled ||
+        ss._isScatteringEnabled
+      )
+        return null;
+    } else if (name === "CabinBounce") {
+      if (cb) return null;
+      cb = p as unknown as LivePlugins["cb"];
+    } else if (name === "PanelCoating") {
+      if (pc) return null;
+      pc = p as unknown as LivePlugins["pc"];
+    } else if (name === "PatternPaint") {
+      if (pp) return null;
+      pp = p as unknown as LivePlugins["pp"];
+    } else return null;
+  }
+  return { cb, pc, pp, len: plugins.length };
+}
+
+function materialFlagsMask(): number {
+  return (
+    (MaterialFlags.DiffuseTextureEnabled ? 1 : 0) |
+    (MaterialFlags.AmbientTextureEnabled ? 2 : 0) |
+    (MaterialFlags.OpacityTextureEnabled ? 4 : 0) |
+    (MaterialFlags.ReflectionTextureEnabled ? 8 : 0) |
+    (MaterialFlags.EmissiveTextureEnabled ? 16 : 0) |
+    (MaterialFlags.SpecularTextureEnabled ? 32 : 0) |
+    (MaterialFlags.BumpTextureEnabled ? 64 : 0) |
+    (MaterialFlags.LightmapTextureEnabled ? 128 : 0) |
+    (MaterialFlags.BaseWeightTextureEnabled ? 256 : 0) |
+    (MaterialFlags.BaseDiffuseRoughnessTextureEnabled ? 512 : 0)
+  );
+}
+
+/** WebGPU builds PBRMaterial._uniformBuffer with forceNoUniformBuffer=true, so
+ * Babylon's !ubo.useUbo branch re-writes all material uniforms into the effect's
+ * leftOver UBO and re-binds all lights on every frozen draw. Reuse each
+ * drawContext's owned leftOver GPU slot and cached Light UBO bindings whenever
+ * every material, scene, camera, plugin and light input is unchanged. */
+function createWebGpuFrozenPbrBinder(scene: Scene) {
+  const engine = scene.getEngine() as unknown as {
+    isWebGPU?: boolean;
+    frameId: number;
+    currentRenderPassId: number;
+    _useOwnerKeyedUniformBufferSlots?: boolean;
+    _snapshotRendering?: { record?: boolean };
+    onContextLostObservable?: Observable<unknown>;
+    onContextRestoredObservable?: Observable<unknown>;
+  };
+  const enabled = isBabylon940WebGpuFastPathSupported(engine);
+  const wrappedMats = new Set<PBRBaseMaterial>();
+  const wrappedUbos = new Map<
+    FastUbo,
+    {
+      orig: FastUbo["_updateOwnerKeyed"];
+      skip: { owner: object | null; gen: number; uploadShadow: boolean };
+    }
+  >();
+  let slotCache = new WeakMap<
+    FastDrawCtx,
+    { slotIdx: number; vals: number[]; refs: unknown[] }
+  >();
+  let shadowSnaps = new WeakMap<
+    object,
+    {
+      renderId: number;
+      lightBuf: unknown;
+      shadowTexId: number;
+      fx: number;
+      fy: number;
+      fz: number;
+      matrix: Float32Array;
+    }
+  >();
+  let fastEpoch = 0;
+  let flagsRenderId = -1;
+  let cachedFlags = 0;
+  const frameMaterialFlags = () => {
+    const rid = scene.getRenderId();
+    if (rid !== flagsRenderId) {
+      flagsRenderId = rid;
+      cachedFlags = materialFlagsMask();
+    }
+    return cachedFlags;
+  };
+
+  const resetOnContext = () => {
+    fastEpoch++;
+    slotCache = new WeakMap();
+    shadowSnaps = new WeakMap();
+    for (const [ubo, e] of wrappedUbos) {
+      ubo._updateOwnerKeyed = e.orig;
+      e.skip.owner = null;
+      e.skip.uploadShadow = false;
+    }
+    wrappedUbos.clear();
+  };
+  const obsLost = enabled
+    ? engine.onContextLostObservable?.add(resetOnContext)
+    : undefined;
+  const obsRestored = enabled
+    ? engine.onContextRestoredObservable?.add(resetOnContext)
+    : undefined;
+
+  const ensureWrappedUbo = (ubo: FastUbo) => {
+    let entry = wrappedUbos.get(ubo);
+    if (entry) return entry.skip;
+    const orig = ubo._updateOwnerKeyed;
+    const skip = { owner: null as object | null, gen: -1, uploadShadow: false };
+    entry = { orig, skip };
+    wrappedUbos.set(ubo, entry);
+    ubo._updateOwnerKeyed = function (this: FastUbo, owner: object) {
+      if (owner && skip.owner === owner && skip.gen === this._dataGeneration) {
+        skip.owner = null;
+        const upload = skip.uploadShadow;
+        skip.uploadShadow = false;
+        const idx = this._slotByOwner.get(owner);
+        if (idx !== undefined && this._buffer && this._buffers[idx]) {
+          this._checkNewFrame();
+          const slotBuf = this._buffers[idx][0];
+          const shadow = this._buffers[idx][1];
+          this._bufferIndex = idx;
+          this._buffer = slotBuf;
+          this.bindUniformBuffer();
+          if (upload && shadow) {
+            this._bufferUpdatedLastFrame = true;
+            this._engine.updateUniformBuffer(slotBuf, shadow);
+          }
+          this._slotFrameId[idx] = this._currentFrameId;
+          this._needSync = false;
+          this._createBufferOnWrite = false;
+          return;
+        }
+      }
+      skip.owner = null;
+      skip.uploadShadow = false;
+      orig.call(this, owner);
+    };
+    return skip;
+  };
+
+  const mainPassId = () => {
+    const cam = scene.activeCamera;
+    const fn = (
+      scene as unknown as { _getCameraRenderPassId?: (c: unknown) => number }
+    )._getCameraRenderPassId;
+    return cam && typeof fn === "function" ? fn.call(scene, cam) : 0;
+  };
+
+  const fillStamp = (
+    vals: number[],
+    refs: unknown[],
+    mat: PBRBaseMaterial,
+    matAny: PbrMatInternal,
+    mesh: AbstractMesh,
+    effect: unknown,
+    ubo: FastUbo,
+    slotBuf: unknown,
+    mc: FastMatCtx,
+    lightCount: number,
+    receiveShadows: boolean,
+    plugins: LivePlugins,
+  ) => {
+    const cam = scene.activeCamera!;
+    const refl =
+      matAny._reflectionTexture ??
+      (scene.environmentTexture as PbrMatInternal["_reflectionTexture"]) ??
+      null;
+    const hex = mat.textureRepetitionHexTilingParams;
+    const fogOn = !!(scene.fogEnabled && mesh.applyFog && scene.fogMode !== 0);
+    const ip = matAny._imageProcessingConfiguration!;
+    const cc = ip.colorCurvesEnabled ? (ip.colorCurves ?? null) : null;
+    const cb = plugins.cb,
+      ctrl = cb?.controls,
+      low = ctrl?.low,
+      pc = plugins.pc?.finish,
+      pat = plugins.pp?.getPattern?.() ?? null;
+    refs.length = 0;
+    refs.push(
+      effect,
+      ubo,
+      slotBuf,
+      refl,
+      refl?.sphericalPolynomial ?? null,
+      refl?.irradianceTexture ?? null,
+      pat,
+      ctrl?.state,
+      cc,
+    );
+    vals.length = 0;
+    vals.push(
+      fastEpoch,
+      engine.currentRenderPassId,
+      mc.updateId,
+      cam.minZ,
+      cam.maxZ,
+      scene._mirroredCameraPosition ? 1 : 0,
+      scene.iblIntensity,
+      scene.environmentIntensity,
+      scene.ambientColor.r,
+      scene.ambientColor.g,
+      scene.ambientColor.b,
+      hex[0],
+      hex[1],
+      hex[2],
+      hex[3],
+      frameMaterialFlags(),
+      refl?.getReflectionTextureMatrix
+        ? refl.getReflectionTextureMatrix().updateFlag
+        : -1,
+      refl?.level ?? 0,
+      refl?.getSize ? refl.getSize().width : 0,
+      fogOn ? 1 : 0,
+      fogOn ? scene.fogMode : 0,
+      fogOn ? scene.fogDensity : 0,
+      fogOn ? scene.fogStart : 0,
+      fogOn ? scene.fogEnd : 0,
+      fogOn ? scene.fogColor.r : 0,
+      fogOn ? scene.fogColor.g : 0,
+      fogOn ? scene.fogColor.b : 0,
+      ip.exposure,
+      ip.contrast,
+      cc ? 1 : 0,
+      cc ? cc._globalHue : 0,
+      cc ? cc._globalDensity : 0,
+      cc ? cc._globalSaturation : 0,
+      cc ? cc._globalExposure : 0,
+      cc ? cc._highlightsHue : 0,
+      cc ? cc._highlightsDensity : 0,
+      cc ? cc._highlightsSaturation : 0,
+      cc ? cc._highlightsExposure : 0,
+      cc ? cc._midtonesHue : 0,
+      cc ? cc._midtonesDensity : 0,
+      cc ? cc._midtonesSaturation : 0,
+      cc ? cc._midtonesExposure : 0,
+      cc ? cc._shadowsHue : 0,
+      cc ? cc._shadowsDensity : 0,
+      cc ? cc._shadowsSaturation : 0,
+      cc ? cc._shadowsExposure : 0,
+      lightCount,
+      receiveShadows ? 1 : 0,
+      ctrl?.supply ?? NaN,
+      ctrl?.darkRooms ?? NaN,
+      low?.[0] ?? NaN,
+      low?.[1] ?? NaN,
+      low?.[2] ?? NaN,
+      ctrl?.unlit ?? NaN,
+      ctrl?.display ?? NaN,
+      cb ? cb.warm[0] : 0,
+      cb ? cb.warm[1] : 0,
+      cb ? cb.warm[2] : 0,
+      cb ? cb.cool[0] : 0,
+      cb ? cb.cool[1] : 0,
+      cb ? cb.cool[2] : 0,
+      pc ? pc.floor : 0,
+      pc ? pc.wall : 0,
+      pc ? pc.wear : 0,
+      pat ? pat.a[0] : 0,
+      pat ? pat.a[1] : 0,
+      pat ? pat.a[2] : 0,
+      pat ? pat.b[0] : 0,
+      pat ? pat.b[1] : 0,
+      pat ? pat.b[2] : 0,
+    );
+  };
+
+  const attach = (material: Material) => {
+    if (!enabled || !(material instanceof PBRBaseMaterial)) return;
+    if (wrappedMats.has(material)) return;
+    const matAny = material as unknown as PbrMatInternal;
+    if (
+      material.bindForSubMesh !== stockPbrBind ||
+      matAny._forceGLSL ||
+      !matAny._useUBO ||
+      !matAny._uniformBuffer?._noUBO ||
+      matAny._vertexPullingMetadata
+    )
+      return;
+    const plugins = inspectPbrPlugins(material);
+    if (!plugins) return;
+    wrappedMats.add(material);
+
+    material.bindForSubMesh = function fastBindForSubMesh(
+      this: PBRBaseMaterial,
+      world,
+      mesh,
+      subMesh,
+    ) {
+      const defines = subMesh.materialDefines as Record<string, unknown> | null;
+      const effect = subMesh.effect as {
+        _pipelineContext?: { uniformBuffer?: unknown };
+      } | null;
+      const uboRaw = effect?._pipelineContext?.uniformBuffer;
+
+      const fallback = (record: boolean) => {
+        const wrapped = wrappedUbos.get(uboRaw as FastUbo);
+        if (wrapped) {
+          wrapped.skip.owner = null;
+          wrapped.skip.uploadShadow = false;
+        }
+        if (!record) {
+          const prevDc = (
+            subMesh._drawWrapper as unknown as { drawContext?: FastDrawCtx }
+          )?.drawContext;
+          if (prevDc) slotCache.delete(prevDc);
+        }
+        stockPbrBind.call(this, world, mesh, subMesh);
+        if (!record || !defines || !effect || !isValidLeftOver(uboRaw)) return;
+        const dw = subMesh._drawWrapper as unknown as {
+          drawContext?: FastDrawCtx;
+          materialContext?: FastMatCtx;
+        };
+        const dc = dw?.drawContext,
+          mc = dw?.materialContext,
+          cam = scene.activeCamera;
+        if (!dc || !mc || mc !== matAny._materialContext || !cam) return;
+        const renderId = scene.getRenderId();
+        const receiveShadows = !!(mesh.receiveShadows && scene.shadowsEnabled);
+        const lights = mesh.lightSources;
+        const lightCount =
+          scene.lightsEnabled && !matAny._disableLighting
+            ? Math.min(lights.length, matAny._maxSimultaneousLights ?? 4)
+            : 0;
+        if (receiveShadows) {
+          const offset = scene.floatingOriginOffset;
+          for (let i = 0; i < lightCount && i < LIGHT_MATS.length; i++) {
+            const light = lights[i] as unknown as FastLight;
+            if (!light.shadowEnabled || light.needCube?.()) continue;
+            const sg = (light.getShadowGenerator(cam) ??
+              light.getShadowGenerator()) as
+              | (object & {
+                  _numCascades?: number;
+                  useContactHardeningShadow?: boolean;
+                })
+              | null;
+            if (
+              !sg ||
+              sg._numCascades !== undefined ||
+              sg.useContactHardeningShadow
+            )
+              continue;
+            const off = uboRaw._uniformLocations[LIGHT_MATS[i]];
+            if (typeof off !== "number") continue;
+            let snap = shadowSnaps.get(sg);
+            if (!snap) {
+              snap = {
+                renderId: -1,
+                lightBuf: null,
+                shadowTexId: -1,
+                fx: 0,
+                fy: 0,
+                fz: 0,
+                matrix: new Float32Array(16),
+              };
+              shadowSnaps.set(sg, snap);
+            }
+            snap.renderId = renderId;
+            snap.lightBuf = light._uniformBuffer?.getBuffer() ?? null;
+            snap.shadowTexId = mc.textures[SHADOW_TEXS[i]]?.uniqueId ?? -1;
+            snap.fx = offset.x;
+            snap.fy = offset.y;
+            snap.fz = offset.z;
+            for (let k = 0; k < 16; k++)
+              snap.matrix[k] = uboRaw._bufferData[off + k];
+          }
+        }
+        const idx = uboRaw._slotByOwner.get(dc) ?? -1;
+        const slotBuf = idx >= 0 ? uboRaw._buffers[idx]?.[0] : null;
+        let rec = slotCache.get(dc);
+        if (!rec) {
+          rec = { slotIdx: idx, vals: [], refs: [] };
+          slotCache.set(dc, rec);
+        } else rec.slotIdx = idx;
+        fillStamp(
+          rec.vals,
+          rec.refs,
+          this,
+          matAny,
+          mesh,
+          effect,
+          uboRaw,
+          slotBuf,
+          mc,
+          lightCount,
+          receiveShadows,
+          plugins,
+        );
+      };
+
+      const camera = scene.activeCamera;
+      const ip = matAny._imageProcessingConfiguration;
+      if (
+        !this.isFrozen ||
+        !defines ||
+        !effect ||
+        !camera ||
+        engine._snapshotRendering?.record ||
+        engine.currentRenderPassId !== mainPassId() ||
+        scene.prePassRenderer?.enabled ||
+        scene.useOrderIndependentTransparency ||
+        matAny._vertexPullingMetadata ||
+        matAny._onBindObservable?.hasObservers() ||
+        scene.clipPlane ||
+        scene.clipPlane2 ||
+        scene.clipPlane3 ||
+        scene.clipPlane4 ||
+        scene.clipPlane5 ||
+        scene.clipPlane6 ||
+        this.clipPlane ||
+        this.clipPlane2 ||
+        this.clipPlane3 ||
+        this.clipPlane4 ||
+        this.clipPlane5 ||
+        this.clipPlane6 ||
+        defines.OBJECTSPACE_NORMALMAP ||
+        defines.NUM_MORPH_INFLUENCERS ||
+        defines.BAKED_VERTEX_ANIMATION_TEXTURE ||
+        defines.LOGARITHMICDEPTH ||
+        defines.CLUSTLIGHT_BATCH ||
+        (mesh.useBones && mesh.computeBonesUsingShaders && mesh.skeleton) ||
+        matAny.subSurface?._isRefractionEnabled ||
+        matAny.subSurface?._isTranslucencyEnabled ||
+        matAny.subSurface?._isScatteringEnabled ||
+        (matAny.pluginManager?._plugins?.length ?? 0) !== plugins.len ||
+        !ip ||
+        ip.vignetteEnabled ||
+        ip.ditheringEnabled ||
+        ip.colorGradingEnabled ||
+        ip.whiteBalanceEnabled
+      ) {
+        fallback(false);
+        return;
+      }
+
+      const dw = subMesh._drawWrapper as unknown as {
+        _forceRebindOnNextCall?: boolean;
+        drawContext?: FastDrawCtx;
+        materialContext?: FastMatCtx;
+      };
+      const dc = dw?.drawContext,
+        mc = dw?.materialContext;
+      if (
+        dw._forceRebindOnNextCall ||
+        (ip.colorCurvesEnabled && ip.colorCurves?._dirty) ||
+        !dc ||
+        !mc ||
+        mc !== matAny._materialContext ||
+        mc.isDirty ||
+        mc.forceBindGroupCreation ||
+        !isValidLeftOver(uboRaw)
+      ) {
+        fallback(true);
+        return;
+      }
+      const slotIdx = uboRaw._slotByOwner.get(dc);
+      const rec = slotCache.get(dc);
+      const slotPair = slotIdx !== undefined ? uboRaw._buffers[slotIdx] : null;
+      if (!rec || slotIdx === undefined || !slotPair?.[0] || !slotPair[1]) {
+        fallback(true);
+        return;
+      }
+      if (rec.slotIdx === -1) {
+        rec.slotIdx = slotIdx;
+        rec.refs[2] = slotPair[0];
+      }
+      const lights = mesh.lightSources;
+      const lightCount =
+        scene.lightsEnabled && !matAny._disableLighting
+          ? Math.min(lights.length, matAny._maxSimultaneousLights ?? 4)
+          : 0;
+      const receiveShadows = !!(mesh.receiveShadows && scene.shadowsEnabled);
+      if (rec.slotIdx !== slotIdx || lightCount > LIGHT_UBOS.length) {
+        fallback(true);
+        return;
+      }
+      fillStamp(
+        tmpVals,
+        tmpRefs,
+        this,
+        matAny,
+        mesh,
+        effect,
+        uboRaw,
+        slotPair[0],
+        mc,
+        lightCount,
+        receiveShadows,
+        plugins,
+      );
+      for (let i = 0; i < tmpRefs.length; i++) {
+        if (rec.refs[i] !== tmpRefs[i]) {
+          fallback(true);
+          return;
+        }
+      }
+      for (let i = 0; i < tmpVals.length; i++) {
+        if (!Object.is(rec.vals[i], tmpVals[i])) {
+          fallback(true);
+          return;
+        }
+      }
+
+      const renderId = scene.getRenderId();
+      const useSpecular = !!defines.SPECULARTERM;
+      const slotShadow = slotPair[1];
+      const offset = scene.floatingOriginOffset;
+      let uploadShadow = false;
+      for (let i = 0; i < lightCount; i++) {
+        const light = lights[i] as unknown as FastLight;
+        if (
+          !light._uniformBuffer?.useUbo ||
+          light.projectionTexture ||
+          light.iesProfileTexture ||
+          light.getTypeID() > 3
+        ) {
+          fallback(true);
+          return;
+        }
+        const sg =
+          receiveShadows && light.shadowEnabled
+            ? ((light.getShadowGenerator(camera) ??
+                light.getShadowGenerator()) as
+                | (object & {
+                    _numCascades?: number;
+                    useContactHardeningShadow?: boolean;
+                  })
+                | null)
+            : null;
+        if (sg) {
+          if (
+            light.needCube?.() ||
+            sg._numCascades !== undefined ||
+            sg.useContactHardeningShadow
+          ) {
+            fallback(true);
+            return;
+          }
+          const snap = shadowSnaps.get(sg);
+          if (
+            !snap ||
+            snap.renderId !== renderId ||
+            snap.fx !== offset.x ||
+            snap.fy !== offset.y ||
+            snap.fz !== offset.z ||
+            light._renderId !== renderId ||
+            light._lastUseSpecular !== useSpecular ||
+            !snap.lightBuf ||
+            mc.textures[SHADOW_TEXS[i]]?.uniqueId !== snap.shadowTexId
+          ) {
+            fallback(true);
+            return;
+          }
+          const off = uboRaw._uniformLocations[LIGHT_MATS[i]];
+          if (typeof off !== "number") {
+            fallback(true);
+            return;
+          }
+          let diff = false;
+          for (let k = 0; k < 16; k++)
+            if (slotShadow[off + k] !== snap.matrix[k]) {
+              diff = true;
+              break;
+            }
+          if (diff) {
+            if (uboRaw._slotFrameId[slotIdx] === engine.frameId) {
+              fallback(true);
+              return;
+            }
+            for (let k = 0; k < 16; k++) slotShadow[off + k] = snap.matrix[k];
+            uploadShadow = true;
+          }
+        }
+      }
+
+      const genBefore = uboRaw._dataGeneration;
+      matAny._activeEffect = effect;
+      mesh.getMeshUniformBuffer().bindToEffect(effect as never, "Mesh");
+      mesh.transferToEffect(world);
+      this._uniformBuffer.bindToEffect(effect as never, "Material");
+      matAny._needToBindSceneUbo = true;
+      for (let i = 0; i < lightCount; i++) {
+        const light = lights[i] as unknown as FastLight;
+        if (
+          light._renderId === renderId &&
+          light._lastUseSpecular === useSpecular
+        ) {
+          const buf = light._uniformBuffer?.getBuffer();
+          const name = LIGHT_UBOS[i];
+          if (dc.buffers[name] !== buf) {
+            if (!buf) {
+              fallback(true);
+              return;
+            }
+            dc.setBuffer(name, buf);
+          }
+        } else {
+          light._bindLight(i, scene, effect, useSpecular, false);
+        }
+      }
+      if (uboRaw._dataGeneration !== genBefore) {
+        fallback(true);
+        return;
+      }
+      matAny._afterBind(mesh, effect, subMesh);
+      const skip = ensureWrappedUbo(uboRaw);
+      skip.owner = dc;
+      skip.gen = uboRaw._dataGeneration;
+      skip.uploadShadow = uploadShadow;
+    };
+  };
+
+  const detach = (material: Material) => {
+    if (material instanceof PBRBaseMaterial && wrappedMats.delete(material))
+      delete (material as { bindForSubMesh?: unknown }).bindForSubMesh;
+  };
+
+  return {
+    enabled,
+    attach,
+    detach,
+    invalidate: () => {
+      fastEpoch++;
+    },
+    dispose: () => {
+      if (obsLost) engine.onContextLostObservable?.remove(obsLost);
+      if (obsRestored) engine.onContextRestoredObservable?.remove(obsRestored);
+      for (const m of wrappedMats)
+        delete (m as { bindForSubMesh?: unknown }).bindForSubMesh;
+      wrappedMats.clear();
+      resetOnContext();
+    },
+  };
+}
 
 /** Babylon's stock freeze and unfreeze each call markDirty(false), which walks
  * every submesh of the scene. Do the same pass once for the whole group. Check
@@ -182,13 +1073,219 @@ export function createStaticMaterialFreeze(
     bindings: Set<SubMesh>;
     hasLights: boolean;
     hasFrameLights: boolean;
+    multiLight: boolean;
+    lights: Light[];
+    lightMeshes: Set<Mesh>;
+    guardedMeshes: Map<Mesh, Observer<Mesh>>;
+    boundRenderId: number;
+    boundCount: number;
+    boundLights: Light[];
+  };
+  type SteadyVisibleUse = {
+    mesh: AbstractMesh;
+    parent: Node | null;
+    layerMask: number;
+    subCount: number;
+    firstMat: Material | null;
+    mutable: unknown;
+    role: unknown;
+    staticMat: unknown;
+    lightCount: number;
     lights: Light[];
   };
+  const alwaysBindsUniformBuffers =
+    !!scene.getEngine()._features?.needToAlwaysBindUniformBuffers;
+  const webGpuFastBind = createWebGpuFrozenPbrBinder(scene);
   const entries = new Map<Material, FreezeEntry>();
   const entryList: FreezeEntry[] = [];
   const parentEnabled = new Map<unknown, boolean>();
   let epoch = 0,
     disposed = false;
+  let sceneGraphDirty = true;
+  let steadyValid = false;
+  let steadySkipHidden = true;
+  let steadyPbrRev = -1;
+  let steadyMeshLen = -1;
+  let steadyMatLen = -1;
+  let steadyLightLen = -1;
+  const steadyVisible: SteadyVisibleUse[] = [];
+  const steadyDisabledParents: Node[] = [];
+  const steadyStandaloneHidden: AbstractMesh[] = [];
+  const markGraphDirty = () => {
+    sceneGraphDirty = true;
+    steadyValid = false;
+  };
+  const obsNewMesh = scene.onNewMeshAddedObservable.add(markGraphDirty);
+  const obsRemMesh = scene.onMeshRemovedObservable.add(markGraphDirty);
+  const obsNewMat = scene.onNewMaterialAddedObservable.add(markGraphDirty);
+  const obsRemMat = scene.onMaterialRemovedObservable.add(markGraphDirty);
+  const obsNewLight = scene.onNewLightAddedObservable.add(markGraphDirty);
+  const obsRemLight = scene.onLightRemovedObservable.add(markGraphDirty);
+  const clearLightGuards = (entry: FreezeEntry) => {
+    if (!entry.guardedMeshes.size) return;
+    for (const [mesh, obs] of entry.guardedMeshes)
+      if (!mesh.isDisposed()) mesh.onBeforeBindObservable.remove(obs);
+    entry.guardedMeshes.clear();
+    entry.boundRenderId = -1;
+    entry.boundCount = -1;
+    entry.boundLights.length = 0;
+  };
+  const syncLightGuards = (entry: FreezeEntry) => {
+    if (
+      alwaysBindsUniformBuffers ||
+      !entry.eligible ||
+      !entry.used ||
+      !entry.multiLight ||
+      entry.disableLighting
+    ) {
+      clearLightGuards(entry);
+      return;
+    }
+    for (const [mesh, obs] of entry.guardedMeshes) {
+      if (mesh.isDisposed() || !entry.lightMeshes.has(mesh)) {
+        if (!mesh.isDisposed()) mesh.onBeforeBindObservable.remove(obs);
+        entry.guardedMeshes.delete(mesh);
+      }
+    }
+    const material = entry.material;
+    for (const mesh of entry.lightMeshes) {
+      if (entry.guardedMeshes.has(mesh) || mesh.isDisposed()) continue;
+      // On WebGL2, adjacent draws of one frozen material with the same effect
+      // skip BindLights when scene._cachedMaterial stays set. Resetting the
+      // cached material only on an actual light-list switch forces BindLights
+      // without setting _forceRebindOnNextCall, so the material UBO stays
+      // frozen and untouched.
+      const obs = mesh.onBeforeBindObservable.add((boundMesh) => {
+        if (!material.isFrozen || !scene.lightsEnabled || entry.disableLighting)
+          return;
+        const currentLights = boundMesh.lightSources;
+        const count = effectiveLightCount(
+          currentLights.length,
+          entry.maxLights,
+        );
+        const renderId = scene.getRenderId();
+        if (
+          scene.getCachedMaterial() === material &&
+          (entry.boundRenderId !== renderId ||
+            entry.boundCount !== count ||
+            !samePrefix(entry.boundLights, currentLights, count))
+        ) {
+          scene.resetCachedMaterial();
+        }
+        entry.boundRenderId = renderId;
+        entry.boundCount = count;
+        entry.boundLights.length = count;
+        for (let i = 0; i < count; i++) entry.boundLights[i] = currentLights[i];
+      });
+      entry.guardedMeshes.set(mesh, obs);
+    }
+  };
+  const captureSteadyHidden = () => {
+    steadyDisabledParents.length = 0;
+    steadyStandaloneHidden.length = 0;
+    const seenDisabled = new Set<Node>();
+    const all = scene.meshes;
+    for (let i = 0; i < all.length; i++) {
+      const m = all[i];
+      if (m.layerMask !== 0 && m.isVisible && m.visibility > 0 && m.isEnabled())
+        continue;
+      let disabledAncestor: Node | null = null;
+      for (let p = m.parent; p; p = p.parent) {
+        if (!p.isEnabled(false)) disabledAncestor = p;
+      }
+      if (disabledAncestor) {
+        if (!seenDisabled.has(disabledAncestor)) {
+          seenDisabled.add(disabledAncestor);
+          steadyDisabledParents.push(disabledAncestor);
+        }
+      } else {
+        steadyStandaloneHidden.push(m);
+      }
+    }
+  };
+  const isSteadyFrame = (skipHidden: boolean, pbrRev: number) => {
+    if (
+      !steadyValid ||
+      sceneGraphDirty ||
+      pendingFreeze.length > 0 ||
+      skipHidden !== steadySkipHidden ||
+      pbrRev !== steadyPbrRev ||
+      scene.meshes.length !== steadyMeshLen ||
+      scene.materials.length !== steadyMatLen ||
+      scene.lights.length !== steadyLightLen
+    )
+      return false;
+    for (let i = 0; i < steadyDisabledParents.length; i++) {
+      const p = steadyDisabledParents[i];
+      if (p.isDisposed() || p.isEnabled(false)) return false;
+    }
+    for (let i = 0; i < steadyStandaloneHidden.length; i++) {
+      const m = steadyStandaloneHidden[i];
+      if (
+        m.isDisposed() ||
+        (m.layerMask !== 0 && m.isVisible && m.visibility > 0 && m.isEnabled())
+      )
+        return false;
+    }
+    for (let i = 0; i < steadyVisible.length; i++) {
+      const s = steadyVisible[i];
+      const m = s.mesh;
+      if (
+        m.isDisposed() ||
+        m.parent !== s.parent ||
+        m.layerMask !== s.layerMask ||
+        !m.isVisible ||
+        m.visibility <= 0 ||
+        !m.isEnabled(false) ||
+        (m.metadata?.mutableMaterial ?? undefined) !== s.mutable ||
+        (m.metadata?.role ?? undefined) !== s.role ||
+        (m.metadata?.staticMaterial ?? undefined) !== s.staticMat
+      )
+        return false;
+      const subs = m.subMeshes;
+      const subCount = subs ? subs.length : 0;
+      if (subCount !== s.subCount) return false;
+      if (subCount > 0 && subs[0].getMaterial() !== s.firstMat) return false;
+      const lights = m.lightSources;
+      if (
+        lights.length !== s.lightCount ||
+        !samePrefix(s.lights, lights, s.lightCount)
+      )
+        return false;
+      const isInst = m.constructor !== Mesh && m instanceof InstancedMesh;
+      for (let si = 0; si < subCount; si++) {
+        const sub = subs[si];
+        const binding = isInst ? (m.sourceMesh.subMeshes[sub._id] ?? sub) : sub;
+        const wrappers = binding._drawWrappers;
+        for (let w = 0; w < wrappers.length; w++) {
+          const wrapper = wrappers[w];
+          if (
+            wrapper?.defines &&
+            typeof wrapper.defines !== "string" &&
+            wrapper.defines.isDirty
+          )
+            return false;
+        }
+      }
+    }
+    for (let i = 0; i < entryList.length; i++) {
+      const e = entryList[i];
+      const mat = e.material;
+      if (e.owned) {
+        if (
+          !mat.isFrozen ||
+          mat.metadata?.mutableMaterial ||
+          mat.animations?.length
+        )
+          return false;
+      } else if (e.eligible && e.used && e.ready && !e.dirty) {
+        return false;
+      } else if (mat.metadata?.rests === true && !mat.isFrozen) {
+        return false;
+      }
+    }
+    return true;
+  };
   const pendingFreeze: FreezeEntry[] = [];
   /** Materials that a hidden, live use keeps from freezing. Such uses are many and hardly ever change, so
    * they are looked at in every eighth frame and when the scene has another number of meshes. A use in
@@ -208,8 +1305,12 @@ export function createStaticMaterialFreeze(
   let prevAmbientG = NaN;
   let prevAmbientB = NaN;
   const invalidate = () => {
+    markGraphDirty();
+    webGpuFastBind.invalidate();
     for (const entry of entryList) {
+      clearLightGuards(entry);
       if (entry.owned) {
+        webGpuFastBind.detach(entry.material);
         changes.add(entry.material);
         entry.owned = false;
       }
@@ -263,11 +1364,16 @@ export function createStaticMaterialFreeze(
     const hiddenToo =
       epoch % HIDDEN_EVERY === 1 || meshesThen !== scene.meshes.length;
     meshesThen = scene.meshes.length;
+    const skipHidden = skipUndrawn();
+    const pbrRev = pbrLightRevision(scene);
+    if (materialUseScan && !hiddenToo && isSteadyFrame(skipHidden, pbrRev))
+      return;
     const scan = materialUseScan?.(hiddenToo);
     if (hiddenToo) vetoed.clear();
     const uses = scan ? scan.meshes : materialUses();
     const useCount = scan ? scan.length : uses.length;
-    const skipHidden = skipUndrawn();
+    const recordSteady = !!scan;
+    if (recordSteady) steadyVisible.length = 0;
     if (!scan && parentEnabled.size > 0) parentEnabled.clear();
     let lastParent: unknown = null;
     let lastParentEnabled = true;
@@ -313,6 +1419,21 @@ export function createStaticMaterialFreeze(
       }
       const isInstance =
         mesh.constructor !== Mesh && mesh instanceof InstancedMesh;
+      if (recordSteady && visible) {
+        const lights = mesh.lightSources;
+        steadyVisible.push({
+          mesh,
+          parent: mesh.parent,
+          layerMask: mesh.layerMask,
+          subCount: subMeshes.length,
+          firstMat: subMeshes[0].getMaterial(),
+          mutable: mesh.metadata?.mutableMaterial,
+          role: mesh.metadata?.role,
+          staticMat: mesh.metadata?.staticMaterial,
+          lightCount: lights.length,
+          lights: lights.slice(),
+        });
+      }
       for (let s = 0; s < subMeshes.length; s++) {
         const sub = subMeshes[s];
         const material = sub.getMaterial();
@@ -336,7 +1457,13 @@ export function createStaticMaterialFreeze(
             bindings: new Set(),
             hasLights: false,
             hasFrameLights: false,
+            multiLight: false,
             lights: [],
+            lightMeshes: new Set(),
+            guardedMeshes: new Map(),
+            boundRenderId: -1,
+            boundCount: -1,
+            boundLights: [],
           };
           entries.set(material, entry);
           entryList.push(entry);
@@ -346,7 +1473,9 @@ export function createStaticMaterialFreeze(
           entry.ready = false;
           entry.used = false;
           entry.dirty = false;
+          entry.multiLight = false;
           if (entry.bindings.size > 0) entry.bindings.clear();
+          if (entry.lightMeshes.size > 0) entry.lightMeshes.clear();
           entry.hasFrameLights = false;
           let elig =
             still &&
@@ -383,15 +1512,26 @@ export function createStaticMaterialFreeze(
             lightsEnabled && !entry.disableLighting
               ? effectiveLightCount(currentLights.length, entry.maxLights)
               : 0;
+          const boundMesh = isInstance
+            ? mesh.sourceMesh
+            : mesh instanceof Mesh
+              ? mesh
+              : undefined;
           if (!entry.hasFrameLights) {
             entry.hasFrameLights = true;
-            // WebGL can skip binding frozen material uniforms on an adjacent
-            // draw with the same effect. Never carry a previous receiver's UBO.
+            if (!alwaysBindsUniformBuffers && boundMesh)
+              entry.lightMeshes.add(boundMesh);
+            // On WebGL2, if a single shared use's light list changes without
+            // dirtying defines, release the previous cached light UBO once.
             if (
               !entry.hasLights ||
               !samePrefix(entry.lights, currentLights, count)
             ) {
-              if (entry.owned && entry.hasLights) {
+              if (
+                !alwaysBindsUniformBuffers &&
+                entry.owned &&
+                entry.hasLights
+              ) {
                 changes.add(material);
                 entry.owned = false;
               }
@@ -400,9 +1540,12 @@ export function createStaticMaterialFreeze(
                 entry.lights[i] = currentLights[i];
               entry.hasLights = true;
             }
-          } else if (!samePrefix(entry.lights, currentLights, count)) {
-            entry.eligible = false;
-            continue;
+          } else {
+            if (!alwaysBindsUniformBuffers && boundMesh)
+              entry.lightMeshes.add(boundMesh);
+            if (!samePrefix(entry.lights, currentLights, count)) {
+              entry.multiLight = true;
+            }
           }
           entry.used = true;
           // A new/off-screen copy has no ready draw wrapper yet. Babylon still
@@ -438,7 +1581,10 @@ export function createStaticMaterialFreeze(
       const entry = entryList[i];
       const material = entry.material;
       if (vetoed.has(material)) entry.eligible = false;
-      if (entry.owned && !material.isFrozen) entry.owned = false;
+      if (entry.owned && !material.isFrozen) {
+        webGpuFastBind.detach(material);
+        entry.owned = false;
+      }
       if (
         entry.owned &&
         (entry.epoch !== epoch ||
@@ -446,13 +1592,16 @@ export function createStaticMaterialFreeze(
           !entry.ready ||
           entry.dirty)
       ) {
+        webGpuFastBind.detach(material);
         changes.add(material);
         entry.owned = false;
       }
       if (entry.epoch !== epoch) {
+        clearLightGuards(entry);
         entry.lights.length = 0;
         entries.delete(material);
       } else {
+        syncLightGuards(entry);
         entryList[write++] = entry;
         if (
           entry.eligible &&
@@ -467,7 +1616,20 @@ export function createStaticMaterialFreeze(
       }
     }
     entryList.length = write;
+    const hadUnfreezes = changes.size > 0;
     setFrozen(scene, changes, false);
+    if (recordSteady && !hadUnfreezes && pendingFreeze.length === 0) {
+      if (hiddenToo || sceneGraphDirty || !steadyValid) captureSteadyHidden();
+      sceneGraphDirty = false;
+      steadySkipHidden = skipHidden;
+      steadyPbrRev = pbrRev;
+      steadyMeshLen = scene.meshes.length;
+      steadyMatLen = scene.materials.length;
+      steadyLightLen = scene.lights.length;
+      steadyValid = true;
+    } else {
+      steadyValid = false;
+    }
   });
   const after = scene.onAfterRenderObservable.add(() => {
     for (let i = 0; i < pendingFreeze.length; i++) {
@@ -486,6 +1648,7 @@ export function createStaticMaterialFreeze(
         entry.owned = true;
       }
     }
+    for (const material of changes) webGpuFastBind.attach(material);
     setFrozen(scene, changes, true);
     pendingFreeze.length = 0;
   });
@@ -500,12 +1663,25 @@ export function createStaticMaterialFreeze(
       if (disposed) return;
       disposed = true;
       invalidate();
+      webGpuFastBind.dispose();
       scene.onBeforeRenderObservable.remove(before);
       scene.onAfterRenderObservable.remove(after);
-      for (let i = 0; i < entryList.length; i++) entryList[i].lights.length = 0;
+      scene.onNewMeshAddedObservable.remove(obsNewMesh);
+      scene.onMeshRemovedObservable.remove(obsRemMesh);
+      scene.onNewMaterialAddedObservable.remove(obsNewMat);
+      scene.onMaterialRemovedObservable.remove(obsRemMat);
+      scene.onNewLightAddedObservable.remove(obsNewLight);
+      scene.onLightRemovedObservable.remove(obsRemLight);
+      for (let i = 0; i < entryList.length; i++) {
+        clearLightGuards(entryList[i]);
+        entryList[i].lights.length = 0;
+      }
       entryList.length = 0;
       entries.clear();
       parentEnabled.clear();
+      steadyVisible.length = 0;
+      steadyDisabledParents.length = 0;
+      steadyStandaloneHidden.length = 0;
       if (owners.get(scene) === owner) owners.delete(scene);
     },
   };
