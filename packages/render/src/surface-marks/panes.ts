@@ -323,6 +323,29 @@ export function createBreakingPanes(
     mesh.rotation.y = -Math.atan2(now.way[1], now.way[0]);
     const material = make(`pane:${now.id}`);
     mesh.material = material;
+    const layers = scene.effectLayers;
+    if (layers?.length) {
+      const excluded: { removeExcludedMesh(m: Mesh): void }[] = [];
+      for (let i = 0; i < layers.length; i++) {
+        const layer = layers[i] as unknown as {
+          addExcludedMesh?: (m: Mesh) => void;
+          removeExcludedMesh?: (m: Mesh) => void;
+        };
+        if (
+          typeof layer.addExcludedMesh === "function" &&
+          typeof layer.removeExcludedMesh === "function"
+        ) {
+          layer.addExcludedMesh(mesh);
+          excluded.push(layer as { removeExcludedMesh(m: Mesh): void });
+        }
+      }
+      if (excluded.length) {
+        mesh.onDisposeObservable.addOnce(() => {
+          for (let i = 0; i < excluded.length; i++)
+            excluded[i]!.removeExcludedMesh(mesh);
+        });
+      }
+    }
     const prewarmer = getWebGPUPipelinePrewarm(scene),
       targetRev = prewarmer?.targetRevision() ?? 0,
       alreadyWarm = prepared && preparedTargetRev === targetRev;

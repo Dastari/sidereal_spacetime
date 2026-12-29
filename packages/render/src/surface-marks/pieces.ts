@@ -229,15 +229,15 @@ export function createMarkedPieces(
   let marks: readonly PlacedMark[] = [],
     marksById = new Map<string, PlacedMark>(),
     panes: readonly { pane: PaneNow; node: TransformNode }[] = [],
-    rehearsal:
-      | {
-          piece: Mesh;
-          key: string;
-          kind: "marks" | "holes";
-          useInstances: boolean;
-          frames: number;
-        }
-      | undefined,
+    rehearsal: {
+      piece: Mesh;
+      key: string;
+      kind: "marks" | "holes";
+      useInstances: boolean;
+      frames: number;
+    }[] = [],
+    rehearsingMarks = new Set<string>(),
+    rehearsingHoles = new Set<string>(),
     rehearseDone = false,
     rehearseDirty = true,
     lastSceneMeshCount = -1,
@@ -272,7 +272,8 @@ export function createMarkedPieces(
       pad.diffuse.set(0, 0, 0);
       // Non-zero specular with intensity = 0 keeps SPECULARTERM uniform across all rooms while contributing 0 light.
       pad.specular.set(0.0001, 0.0001, 0.0001);
-      pad.falloffType = Light.FALLOFF_STANDARD;
+      // Match ship/station local point lights (FALLOFF_GLTF) so 0..cap real point lights share ONE shader pair.
+      pad.falloffType = Light.FALLOFF_GLTF;
       pad.shadowEnabled = false;
       pad.doNotSerialize = true;
       pad.setEnabled(false);
@@ -306,14 +307,52 @@ export function createMarkedPieces(
     }
     return out;
   };
-  const lightSigOf = (lights: readonly Light[], receiveShadows: boolean) => {
-    let sig = "";
+  const lightSigOf = (
+    lights: readonly Light[],
+    receiveShadows: boolean,
+    mat: PBRMaterial | null,
+  ) => {
+    if (mat?.disableLighting || mat?.unlit) return "unlit";
+    let sig = "",
+      spec = 0;
     for (let i = 0; i < lights.length; i++) {
-      const l = lights[i]!,
-        sh = receiveShadows && l.shadowEnabled ? 1 : 0;
+      const l = lights[i]!;
+      if (!spec && !l.specular.equalsFloats(0, 0, 0)) spec = 1;
+      let sh = 0;
+      if (receiveShadows && scene.shadowsEnabled && l.shadowEnabled) {
+        const sg =
+            l.getShadowGenerator?.(scene.activeCamera) ??
+            l.getShadowGenerator?.(),
+          sm = sg?.getShadowMap?.();
+        if (sm?.renderList && sm.renderList.length > 0) sh = 1;
+      }
       sig += `${i ? "," : ""}${l.getTypeID()}:${l.falloffType}:${sh}`;
     }
-    return sig;
+    return `${sig}|s${spec}`;
+  };
+  const excludeFromEffectLayers = (mesh: Mesh) => {
+    const layers = scene.effectLayers;
+    if (!layers?.length) return;
+    const excluded: { removeExcludedMesh(m: AbstractMesh): void }[] = [];
+    for (let i = 0; i < layers.length; i++) {
+      const layer = layers[i] as unknown as {
+        addExcludedMesh?: (m: AbstractMesh) => void;
+        removeExcludedMesh?: (m: AbstractMesh) => void;
+      };
+      if (
+        typeof layer.addExcludedMesh === "function" &&
+        typeof layer.removeExcludedMesh === "function"
+      ) {
+        layer.addExcludedMesh(mesh);
+        excluded.push(layer as { removeExcludedMesh(m: AbstractMesh): void });
+      }
+    }
+    if (excluded.length) {
+      mesh.onDisposeObservable.addOnce(() => {
+        for (let i = 0; i < excluded.length; i++)
+          excluded[i]!.removeExcludedMesh(mesh);
+      });
+    }
   };
 
   const isDeep = () => options.isDeep?.() ?? true;
@@ -401,7 +440,7 @@ export function createMarkedPieces(
         .join(","),
       effectKey =
         kind === "marks"
-          ? `${baseDefinesNoLights(effect)}|${lightSigOf(buildPaddedLights(source, tmpLights), source.receiveShadows)}`
+          ? `${baseDefinesNoLights(effect)}|${lightSigOf(buildPaddedLights(source, tmpLights), source.receiveShadows, mat as PBRMaterial | null)}`
           : `${effect.uniqueId}`;
     return `${kind}|${effectKey}|${source.sideOrientation}|${source.renderingGroupId}|${alpha ? 1 : 0}|${alphaMode}|${cull}|${depthWrite}|${depthFn}|${detNeg}|${inst}|${kind === "marks" && isDeep() ? 1 : 0}|${targetRev()}|${kinds}`;
   };
@@ -523,6 +562,7 @@ export function createMarkedPieces(
     const flag: Asked =
       probeKind === "holes" ? { holes: true } : { marks: true };
     for (const part of mesh.subMeshes) asked.set(part, flag);
+    if (probeKind !== "holes") excludeFromEffectLayers(mesh);
     return mesh;
   }
 
@@ -859,22 +899,25 @@ export function createMarkedPieces(
       rehearseDone = false;
       rehearseDirty = true;
     }
-    if (rehearsal) {
-      const { piece, key, kind, useInstances } = rehearsal,
-        ready = pumpReady(piece, useInstances, "scene");
-      if (!ready && !piece.isDisposed() && ++rehearsal.frames < 600) return;
+    for (let i = rehearsal.length - 1; i >= 0; i--) {
+      const job = rehearsal[i]!,
+        ready = pumpReady(job.piece, job.useInstances, "scene");
+      if (!ready && !job.piece.isDisposed() && ++job.frames < 600) continue;
       if (ready) {
-        if (kind === "marks") rehearsedMarks.add(key);
-        else rehearsedHoles.add(key);
+        if (job.kind === "marks") rehearsedMarks.add(job.key);
+        else rehearsedHoles.add(job.key);
       }
-      piece.dispose();
-      rehearsal = undefined;
+      if (job.kind === "marks") rehearsingMarks.delete(job.key);
+      else rehearsingHoles.delete(job.key);
+      job.piece.dispose();
+      rehearsal.splice(i, 1);
     }
     const meshCount = scene.meshes.length;
     // Stop scanning completely once every ready variant is rehearsed; wake only on new mesh/shader/view.
     if (
       rehearseDone &&
       !rehearseDirty &&
+      rehearsal.length === 0 &&
       baseCompiled === lastBaseCompiled &&
       meshCount === lastSceneMeshCount
     )
@@ -882,24 +925,35 @@ export function createMarkedPieces(
     const budget = shaderBudget(scene);
     // Never lengthen the loading cover, never run within 5s of a view change, respect frame shader budget.
     if (budget.covered || budget.due("background")) return;
+    const prewarmer = getWebGPUPipelinePrewarm(scene),
+      maxConcurrent = prewarmer?.supported ? 4 : 1,
+      maxSpawnPerFrame = prewarmer?.supported ? 2 : 1;
+    if (rehearsal.length >= maxConcurrent) return;
     const started = performance.now();
     // Scan all enabled, visible scene meshes (not only the current frustum) so turning toward
     // another wall, floor, machine or glass pane hits already-rehearsed variants on WebGPU & WebGL2.
+    // Pass 0 prioritizes structural/surface/equipment/hull meshes and glass holes; pass 1 covers the rest.
     const list = scene.meshes;
-    for (let i = 0; i < list.length; i++) {
-      const mesh = list[i]!;
-      if (!mesh || !mesh.isEnabled() || !mesh.isVisible || mesh.visibility <= 0)
-        continue;
-      if (!usable(mesh) || !takes(mesh)) continue;
-      const source = shape(mesh),
-        sub = mesh.subMeshes[0] ?? source.subMeshes[0]!,
-        indices = source.getIndices(false, false);
-      if (!indices || indices.length < 3) continue;
-      if (!(sub?.effect?.isReady() || source.subMeshes[0]?.effect?.isReady()))
-        continue;
-      const mKey = variantKey(mesh, "marks");
-      if (mKey && !rehearsedMarks.has(mKey)) {
-        const piece = make(
+    let spawned = 0,
+      missing = false;
+    const trySpawn = (
+      mesh: AbstractMesh,
+      source: Mesh,
+      indices: ArrayLike<number>,
+      kind: "marks" | "holes",
+    ): boolean => {
+      const key = variantKey(mesh, kind);
+      if (!key) return false;
+      const done = kind === "marks" ? rehearsedMarks : rehearsedHoles,
+        active = kind === "marks" ? rehearsingMarks : rehearsingHoles;
+      if (done.has(key) || active.has(key)) return false;
+      if (rehearsal.length >= maxConcurrent || spawned >= maxSpawnPerFrame) {
+        missing = true;
+        return false;
+      }
+      const useInstances =
+          kind === "holes" && (source.hasThinInstances || source.hasInstances),
+        piece = make(
           mesh,
           [
             {
@@ -913,60 +967,60 @@ export function createMarkedPieces(
           ],
           indices,
           undefined,
-          "marks",
+          kind,
+          useInstances,
         );
-        piece.setEnabled(false);
-        rehearsal = {
-          piece,
-          key: mKey,
-          kind: "marks",
-          useInstances: false,
-          frames: 0,
-        };
-        pumpReady(piece, false, "scene");
-        budget.charge(started);
-        return;
+      piece.setEnabled(false);
+      active.add(key);
+      const job = { piece, key, kind, useInstances, frames: 0 };
+      if (pumpReady(piece, useInstances, "scene")) {
+        done.add(key);
+        active.delete(key);
+        piece.dispose();
+      } else {
+        rehearsal.push(job);
       }
-      if (source.material?.needAlphaBlendingForMesh(source)) {
-        const hKey = variantKey(mesh, "holes");
-        if (hKey && !rehearsedHoles.has(hKey)) {
-          const useInstances = source.hasThinInstances || source.hasInstances,
-            piece = make(
-              mesh,
-              [
-                {
-                  triangle: 0,
-                  corners: [
-                    [1, 0, 0],
-                    [0, 1, 0],
-                    [0, 0, 1],
-                  ],
-                },
-              ],
-              indices,
-              undefined,
-              "holes",
-              useInstances,
-            );
-          piece.setEnabled(false);
-          rehearsal = {
-            piece,
-            key: hKey,
-            kind: "holes",
-            useInstances,
-            frames: 0,
-          };
-          pumpReady(piece, useInstances, "scene");
-          budget.charge(started);
-          return;
+      spawned++;
+      return true;
+    };
+    for (let pass = 0; pass < 2 && !missing; pass++) {
+      for (let i = 0; i < list.length; i++) {
+        const mesh = list[i]!;
+        if (
+          !mesh ||
+          !mesh.isEnabled() ||
+          !mesh.isVisible ||
+          mesh.visibility <= 0
+        )
+          continue;
+        if (!usable(mesh) || !takes(mesh)) continue;
+        const source = shape(mesh),
+          isPriority =
+            !!source.geometry?.getVertexBuffer("surfaceKey") ||
+            !!source.material?.needAlphaBlendingForMesh(source) ||
+            source.metadata?.role === "equipment" ||
+            source.metadata?.role === "hull" ||
+            source.metadata?.role === "remote";
+        if ((pass === 0) !== isPriority) continue;
+        const sub = mesh.subMeshes[0] ?? source.subMeshes[0]!,
+          indices = source.getIndices(false, false);
+        if (!indices || indices.length < 3) continue;
+        if (!(sub?.effect?.isReady() || source.subMeshes[0]?.effect?.isReady()))
+          continue;
+        trySpawn(mesh, source, indices, "marks");
+        if (source.material?.needAlphaBlendingForMesh(source)) {
+          trySpawn(mesh, source, indices, "holes");
         }
+        if (missing) break;
       }
     }
     budget.charge(started);
-    lastSceneMeshCount = meshCount;
-    lastBaseCompiled = baseCompiled;
-    rehearseDirty = false;
-    rehearseDone = true;
+    if (!missing && rehearsal.length === 0) {
+      lastSceneMeshCount = meshCount;
+      lastBaseCompiled = baseCompiled;
+      rehearseDirty = false;
+      rehearseDone = true;
+    }
   }
 
   /** Advance any real mark pieces or glass holes waiting on async WebGPU pipeline creation. */
@@ -1060,8 +1114,10 @@ export function createMarkedPieces(
       .onBeforeShaderCompilationObservable.remove(compileObserver);
     scene.onNewMeshAddedObservable.remove(addedObserver);
     scene.onMeshRemovedObservable.remove(removedObserver);
-    rehearsal?.piece.dispose();
-    rehearsal = undefined;
+    for (const job of rehearsal) job.piece.dispose();
+    rehearsal.length = 0;
+    rehearsingMarks.clear();
+    rehearsingHoles.clear();
     for (const job of pendingHoleWarm.values()) job.probe.dispose();
     pendingHoleWarm.clear();
     for (const piece of pieces.values()) piece.mesh?.dispose();
@@ -1277,11 +1333,13 @@ export function createMarkedPieces(
     },
     get rehearsing() {
       return (
-        !!rehearsal || pendingPieceReady.size > 0 || pendingHoleWarm.size > 0
+        rehearsal.length > 0 ||
+        pendingPieceReady.size > 0 ||
+        pendingHoleWarm.size > 0
       );
     },
     get rehearsed() {
-      return rehearseDone && !rehearsal;
+      return rehearseDone && rehearsal.length === 0;
     },
     get pendingCuts() {
       return pendingCut.size;

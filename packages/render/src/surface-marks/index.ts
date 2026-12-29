@@ -146,6 +146,7 @@ export function createSurfaceMarks(
   data.name = "mark-data";
 
   // 8-byte placeholder atlas so quiet shader rehearsal runs with 0 MB atlas VRAM before the first mark arrives.
+  // Match realAtlas mipmap/wrap/anisotropy state so sampler/bind-group state stays identical on swap.
   let dummyAtlas: RawTexture2DArray | undefined;
   try {
     dummyAtlas = new RawTexture2DArray(
@@ -155,10 +156,12 @@ export function createSurfaceMarks(
       2,
       Constants.TEXTUREFORMAT_RGBA,
       scene,
-      false,
+      true,
       false,
       Texture.TRILINEAR_SAMPLINGMODE,
     );
+    dummyAtlas.wrapU = dummyAtlas.wrapV = Texture.WRAP_ADDRESSMODE;
+    dummyAtlas.anisotropicFilteringLevel = 4;
     dummyAtlas.name = "mark-atlas-placeholder";
   } catch {
     // NullEngine without Texture2DArray support.

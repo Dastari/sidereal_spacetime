@@ -1208,12 +1208,34 @@ async function buildWorld(
       return near;
     }
     if (node === shipRoot && prefabView) {
-      const out: AbstractMesh[] = [
-        ...prefabView.meshesOf(state.interior ? "deck" : "flight"),
-      ];
-      for (const child of vesselRoot.getChildMeshes(false)) {
-        if (child.isEnabled() && !out.includes(child)) out.push(child);
-      }
+      const list = prefabView.meshesOf(state.interior ? "deck" : "flight"),
+        wm = shipRoot.computeWorldMatrix().m,
+        wx = at[0] * wm[0]! + at[1] * wm[4]! + at[2] * wm[8]! + wm[12]!,
+        wy = at[0] * wm[1]! + at[1] * wm[5]! + at[2] * wm[9]! + wm[13]!,
+        wz = at[0] * wm[2]! + at[1] * wm[6]! + at[2] * wm[10]! + wm[14]!,
+        pad = reachM + 0.5,
+        out: AbstractMesh[] = [],
+        seen = new Set<AbstractMesh>();
+      const pushIfNear = (m: AbstractMesh) => {
+        if (!m.isEnabled() || seen.has(m)) return;
+        seen.add(m);
+        if (!m.hasThinInstances) {
+          const bb = m.getBoundingInfo()?.boundingBox;
+          if (
+            bb &&
+            (wx < bb.minimumWorld.x - pad ||
+              wx > bb.maximumWorld.x + pad ||
+              wy < bb.minimumWorld.y - pad ||
+              wy > bb.maximumWorld.y + pad ||
+              wz < bb.minimumWorld.z - pad ||
+              wz > bb.maximumWorld.z + pad)
+          )
+            return;
+        }
+        out.push(m);
+      };
+      for (let i = 0; i < list.length; i++) pushIfNear(list[i]!);
+      for (const child of vesselRoot.getChildMeshes(false)) pushIfNear(child);
       return out;
     }
     return node.getChildMeshes(false);
