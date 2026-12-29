@@ -5032,9 +5032,11 @@ async function buildWorld(
       },
       new Set(state.salvageDrones?.map(({ salvageId }) => salvageId)),
     );
+    // In the tunnel the place the ship left is not around it any more (#3043).
+    const left = jumpNow()?.phase === "travel";
     spaceFinds.update(
-      state.airCaches ?? [],
-      state.shipWakes ?? [],
+      left ? [] : (state.airCaches ?? []),
+      left ? [] : (state.shipWakes ?? []),
       displayed,
       pixelsPerM(),
     );

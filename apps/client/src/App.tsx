@@ -3590,7 +3590,12 @@ export default function App({
     c && ship
       ? (c.db.ownShipAutopilot.shipId.find(ship.id) ?? undefined)
       : undefined;
-  autopilot.follow(routeScope ?? "", shipOrder);
+  autopilot.follow(
+    routeScope ?? "",
+    shipOrder,
+    // The place of a station that holds the ship is no place of the ship.
+    stationHere ? undefined : evaShipPose,
+  );
   const job =
     c && ready ? jobObjective(c, sharedAdmission?.systemId) : undefined;
   const shipRoute =
