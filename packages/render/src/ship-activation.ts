@@ -803,7 +803,7 @@ function aimTool(
         origin.rest,
     last = controls.headings.get(origin.id) ?? 0,
     way = Math.atan2(Math.sin(wanted - last), Math.cos(wanted - last)),
-    turned = last + (reduced ? way : way * 0.14);
+    turned = last + (reduced ? way : way * (tool.ease ?? 0.14));
   controls.headings.set(origin.id, turned);
   if (!reduced) controls.active.add(origin.id);
   const bearing = yaw + origin.rest + turned,

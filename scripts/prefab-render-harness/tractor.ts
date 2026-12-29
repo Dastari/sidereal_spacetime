@@ -374,10 +374,12 @@ async function main() {
       } while (now < t - 1e-6);
     },
     /** Straight to a moment, and then still for so many seconds. */
-    async jump(t: number, settle = 0.5) {
+    async jump(t: number, settle = 0.9, pictures = 5) {
       now = Math.max(0, t - settle);
       clock += 5000;
-      await (page.__tractor as { at(t: number): Promise<void> }).at(t);
+      await (
+        page.__tractor as { at(t: number, step: number): Promise<void> }
+      ).at(t, settle / pictures);
     },
   };
   show();

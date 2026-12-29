@@ -184,12 +184,14 @@ export function createTractor(scene: Scene, changed: () => void) {
           if (one.off > GONE_S) held.delete(id);
         }
       const busy = new Set<string>();
+      const ease = 1 - Math.exp(-dt * 7);
       for (const one of held.values()) {
         // At the door it hands over and is free for the next one.
         if (one.state.phase === "inside" && one.inside > GONE_S) continue;
         const id = key(one.state.shipId, one.state.mountId);
         if (busy.has(id)) continue;
         busy.add(id);
+        one.tool.ease = ease;
         tools.push(one.tool);
       }
       for (const { shipId, mountId } of state.heads) {
@@ -201,6 +203,7 @@ export function createTractor(scene: Scene, changed: () => void) {
             id,
             (tool = { shipId, mountId, target: { x: 0, y: 0 }, rests: true }),
           );
+        tool.ease = ease;
         tools.push(tool);
       }
     },

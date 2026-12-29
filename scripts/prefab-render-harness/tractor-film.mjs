@@ -106,7 +106,7 @@ try {
         Number(option("to", await run("__tractor.times.end"))) * fps,
       );
     // What the first picture shows has settled, wherever the piece of film begins.
-    await run(`__tractor.jump(${first / fps}, 1.2)`);
+    await run(`__tractor.jump(${first / fps}, 1.2, 24)`);
     for (let i = first; i < last; i++) {
       await run(`__tractor.at(${i / fps})`);
       await shoot(`f${String(i).padStart(5, "0")}`);
