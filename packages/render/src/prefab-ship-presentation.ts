@@ -24,6 +24,7 @@ import { flightBank, turningBatches } from "./prefab-ship/helm-detail-batches";
 import { createShipShutters } from "./prefab-ship/shutters";
 import { createShipCovers } from "./prefab-ship/ship-covers";
 import { createHiddenPieces } from "./prefab-ship/loose-pieces";
+import { paintAhead } from "./prefab-ship/paint-ahead";
 import {
   createShipWoundLayer,
   type ShipWoundLayer,
@@ -35,6 +36,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { fetchAhead } from "./asset-downloads";
 import { shipModelUrls } from "./prefab-ship/ship-models";
 import { buildShadersAhead } from "./mesh-readiness";
+import { surfaceOf } from "./surface/open-surfaces";
 import { pbrLightOrder } from "./pbr-light-budget";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
 import type { Light } from "@babylonjs/core/Lights/light";
@@ -702,6 +704,15 @@ export async function loadPrefabShipPresentation(
       for (const mesh of emissive) includeGlowMesh(mesh);
     };
     adapt();
+    // (#2969) The one material of the solid parts has few shaders. The one of a torn hull is made with them.
+    const torn = paintAhead(scene);
+    void torn.askNow(
+      view.root
+        .getChildMeshes()
+        .filter(surfaceOf)
+        .map((mesh) => ({ mesh, role: mesh.metadata.role, coloured: true })),
+    );
+    cleanups.push(() => torn.dispose());
     const driveLights = new Map<
       TransformNode,
       ReturnType<typeof batchDriveLights>

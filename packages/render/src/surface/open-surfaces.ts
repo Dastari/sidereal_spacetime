@@ -10,6 +10,12 @@ export const surfacesWanted = (
 export const surfaceOf = (mesh: { metadata: unknown }) =>
   (mesh.metadata as { surface?: SurfaceMesh } | null)?.surface;
 
+/** On a phone the fine relief is not worth its download, whatever the graphics step. */
+export const surfaceTier = (
+  preset: ReturnType<typeof qualityOf>["preset"],
+  phone = !!globalThis.matchMedia?.("(pointer: coarse)").matches,
+) => (phone ? "low" : preset === "ultra" ? "high" : preset);
+
 const fetchCode = () =>
   Promise.all([import("./surface-system"), import("./ship-surfaces")]);
 let code: ReturnType<typeof fetchCode> | undefined;
@@ -27,11 +33,8 @@ export async function openSurfaces(scene: Scene, rooms: ShipRooms) {
   try {
     const [{ surfaceSystem }, { ShipSurfaces }] = await surfaceCode(),
       // Like the detail maps, it follows the graphics step the world was loaded with.
-      { preset } = qualityOf(scene);
-    return ShipSurfaces.open(
-      surfaceSystem(scene, preset === "ultra" ? "high" : preset),
-      rooms,
-    );
+      tier = surfaceTier(qualityOf(scene).preset);
+    return ShipSurfaces.open(surfaceSystem(scene, tier), rooms);
   } catch (error) {
     console.warn("The materials of today stay", error);
     return undefined;

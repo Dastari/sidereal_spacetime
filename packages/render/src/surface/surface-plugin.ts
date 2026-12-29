@@ -126,7 +126,11 @@ function putLayer(
       isWebGPU?: boolean;
       _device?: GPUDevice;
       _gl?: WebGL2RenderingContext;
-      _bindTextureDirectly?(target: number, texture: unknown): boolean;
+      _bindTextureDirectly?(
+        target: number,
+        texture: unknown,
+        upload?: boolean,
+      ): boolean;
       _unpackFlipY?(flip: boolean): void;
     },
     target = (
@@ -137,7 +141,8 @@ function putLayer(
     gl = engine._gl;
   if (!texture || (engine.isWebGPU ? !target : !gl?.texSubImage3D)) return;
   if (gl) {
-    engine._bindTextureDirectly!(gl.TEXTURE_2D_ARRAY, texture);
+    // As an upload: bound for drawing it would set the sampler of whatever is drawn at the moment.
+    engine._bindTextureDirectly!(gl.TEXTURE_2D_ARRAY, texture, true);
     engine._unpackFlipY!(false);
   }
   for (let from = 0, level = 0; size >= 1; size /= 2, level++) {
